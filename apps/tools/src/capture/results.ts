@@ -41,11 +41,11 @@ export function resultsPane(epId: string, o: { side: boolean; onClose?(): void }
       act('trash', t('capRemove'), () => void (async () => { if (await confirmDelete(1)) await deleteItems([it.path]); })())));
   };
   const tile = (it: LibItem, list: LibItem[]) => {
-    const im = h('img', { alt: '', loading: 'lazy' }) as HTMLImageElement; void url(it.path).then((u) => { if (u) im.src = u; });
+    const im = (it.kind === 'clip' ? h('video', { muted: true, preload: 'metadata', playsinline: true }) : h('img', { alt: '', loading: 'lazy' })) as HTMLImageElement; void url(it.path).then((u) => { if (u) im.src = it.kind === 'clip' ? `${u}#t=0.1` : u; });
     const on = picked.has(it.path);
     const b = h('button', { type: 'button', class: 'cap-rtile' + (it.pinned ? ' pinned' : ''), 'data-kind': it.kind, 'data-path': it.path, 'aria-pressed': selecting ? String(on) : null, 'aria-label': `${it.name}${it.t !== undefined ? ` — ${timeLabel(it.t)}` : ''}`,
-      onclick: () => { if (selecting) { if (picked.has(it.path)) picked.delete(it.path); else picked.add(it.path); draw(); return; } const xs = list; openViewer(xs.map((x) => ({ path: x.path, name: x.name, kind: x.kind, t: x.t })), xs.indexOf(it)); } },
-      im, it.t !== undefined ? h('span', { class: 'cap-time', dir: 'ltr' }, timeLabel(it.t)) : h('span', { class: 'cap-time' }, it.kind === 'grid' ? t('capGrid') : 'GIF'),
+      onclick: () => { if (selecting) { if (picked.has(it.path)) picked.delete(it.path); else picked.add(it.path); draw(); return; } const xs = list; openViewer(xs.map((x) => ({ path: x.path, name: x.name, kind: x.kind, t: x.t, end: x.end })), xs.indexOf(it)); } },
+      im, it.kind === 'clip' ? h('span', { class: 'cap-clipmark', 'aria-hidden': 'true' }, icon('play')) : null, it.t !== undefined ? h('span', { class: 'cap-time', dir: 'ltr' }, timeLabel(it.t)) : h('span', { class: 'cap-time' }, it.kind === 'grid' ? t('capGrid') : 'GIF'),
       it.pinned ? h('span', { class: 'cap-pinmark', 'aria-hidden': 'true' }, icon('pin')) : null, selecting ? h('span', { class: 'cap-selmark' + (on ? ' on' : ''), 'aria-hidden': 'true' }, icon(on ? 'check' : 'circle')) : null);
     b.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!selecting) menu(it, e); });
     onLongPress(b, (e) => { if (!selecting) menu(it, e); });
@@ -58,20 +58,20 @@ export function resultsPane(epId: string, o: { side: boolean; onClose?(): void }
     const ep = findEp(getLib(), epId); if (!ep) { root.replaceChildren(h('p', { class: 'hint' }, t('capGone'))); return; }
     const batches = ep.batches.filter((b) => !b.all); const latest: LibBatch | undefined = batches[0];
     const items = batches.flatMap((b) => b.items); for (const p of [...picked]) if (!items.some((x) => x.path === p)) picked.delete(p);
-    const stills = items.filter((x) => x.kind === 'still'), grids = items.filter((x) => x.kind === 'grid'), gifs = items.filter((x) => x.kind === 'gif');
+    const stills = items.filter((x) => x.kind === 'still'), grids = items.filter((x) => x.kind === 'grid'), gifs = items.filter((x) => x.kind === 'gif'), clips = items.filter((x) => x.kind === 'clip');
     const allB = ep.batches.filter((b) => b.all);
     const head = h('div', { class: 'cap-res-head' }, h('h3', { class: 'grow', dir: 'auto' }, o.side ? ep.name : t('capResults')), o.onClose ? iconButton('close', t('close'), () => o.onClose?.()) : null);
     const acts = selecting
       ? h('div', { class: 'cap-res-selbar' }, h('span', { class: 'grow' }, t('capSelected', { n: num(picked.size) })),
         h('button', { type: 'button', class: 'btn tonal small', disabled: !picked.size, onclick: () => void run(t('capSaveTo'), async () => { const r = await saveItemsTo([...picked]); if (r === 'done') toast(t('capCopied')); }) }, icon('download'), h('span', null, io0() ? t('capSaveZip') : t('capSaveTo'))),
-        h('button', { type: 'button', class: 'btn tonal small', disabled: picked.size < 1, onclick: () => void (async () => { const { openGridTool } = await import('./gridtool'); const sel = items.filter((x) => picked.has(x.path) && x.kind !== 'gif'); openGridTool({ items: sel.map((x) => ({ path: x.path, name: x.name, t: x.t })), header: (await import('./grid')).headerLine({ ...(await import('./naming')).parseEpisode(ep.name), width: ep.info?.width, height: ep.info?.height, duration: ep.info?.duration, file: ep.name }), name: ep.name.replace(/\.[^.]+$/, ''), dir: sel[0] && !isWeb(sel[0].path) ? dirOf(sel[0].path) : undefined }); })() }, icon('grid'), h('span', null, t('capMakeGrid'))),
+        h('button', { type: 'button', class: 'btn tonal small', disabled: picked.size < 1, onclick: () => void (async () => { const { openGridTool } = await import('./gridtool'); const sel = items.filter((x) => picked.has(x.path) && x.kind !== 'gif' && x.kind !== 'clip'); openGridTool({ items: sel.map((x) => ({ path: x.path, name: x.name, t: x.t })), header: (await import('./grid')).headerLine({ ...(await import('./naming')).parseEpisode(ep.name), width: ep.info?.width, height: ep.info?.height, duration: ep.info?.duration, file: ep.name }), name: ep.name.replace(/\.[^.]+$/, ''), dir: sel[0] && !isWeb(sel[0].path) ? dirOf(sel[0].path) : undefined }); })() }, icon('grid'), h('span', null, t('capMakeGrid'))),
         h('button', { type: 'button', class: 'btn tonal small danger', disabled: !picked.size, onclick: () => void (async () => { const ps = [...picked]; if (await confirmDelete(ps.length)) { await deleteItems(ps); picked.clear(); draw(); } })() }, icon('trash'), h('span', null, t('delete'))),
         iconButton('close', t('capSelectDone'), () => { selecting = false; picked.clear(); draw(); }))
       : h('div', { class: 'cap-res-acts' },
         h('button', { type: 'button', class: 'btn tonal', disabled: !!busy || !latest || !latest.items.some((x) => x.kind === 'still' && !x.pinned), onclick: () => void run(t('capPickAgain'), async () => { await pickAgain(epId, latest!.id, (d, n) => { status.textContent = t('capRemaking', { n: `${d}/${n}` }); }); status.textContent = ''; }) }, icon('shuffle'), h('span', null, t('capPickAgain'))),
         h('button', { type: 'button', class: 'btn tonal', disabled: !items.length, onclick: () => { selecting = true; draw(); } }, icon('check'), h('span', null, t('capSelect'))));
     const body: (HTMLElement | null)[] = [
-      group(t('capStills'), stills, 'stills'), group(t('capGrids'), grids, 'grids'), group(t('capGifs'), gifs, 'gifs'),
+      group(t('capStills'), stills, 'stills'), group(t('capGrids'), grids, 'grids'), group(t('capGifs'), gifs, 'gifs'), group(t('capClips'), clips, 'clips'),
       ...allB.map((b) => h('div', { class: 'cap-res-all' }, icon('images'), h('span', { class: 'grow' }, t('capAllBatch', { n: countLabel(b.count ?? 0) })), isPc() ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void captureIO().open(b.dir).catch(() => undefined) }, icon('folder'), h('span', null, t('openFolder'))) : null)),
       !items.length && !allB.length ? h('p', { class: 'hint' }, t('capNoResults')) : null];
     tiles.replaceChildren(...body.filter((x): x is HTMLElement => !!x));

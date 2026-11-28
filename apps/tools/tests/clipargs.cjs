@@ -1,5 +1,5 @@
 // node tests/clipargs.cjs: the clip sheet's ffmpeg argument lists (src/player/clipArgs.ts, pure — no ffmpeg run) for each
-// subtitle choice: none, burnt into the picture (exact mode, the subtitles= filter), kept as a track in MP4 (mov_text,
+// subtitle choice: none, burnt into the picture (exact mode, the ass= filter with complex shaping), kept as a track in MP4 (mov_text,
 // no fonts) or in MKV (the track as it is, the video's fonts copied and the app's own attached), in fast and exact
 // mode; the container each gives; subtitles made of pictures known; a plain subtitle turned into ASS in the player's look.
 const esbuild = require('esbuild'); const path = require('node:path');
@@ -16,8 +16,8 @@ let r = run({}); ok('none, fast: one copy attempt', r.length === 1 && has(r[0], 
 ok('none, fast: no subtitle input, no attach', !r[0].includes('-attach') && r[0].filter((x) => x === '-i').length === 1);
 r = run({ mode: 'exact' }); ok('none, exact on a phone: three encoders tried', r.length === 3 && r[0].includes('h264_mediacodec') && r[1].includes('libx264') && r[2].includes('mpeg4') && r.every((a) => has(a, '-movflags', '+faststart')));
 // Burn
-r = run({ mode: 'exact', subs: 'burn', burnFilter: "subtitles='/c/clip.ass':fontsdir='/c/fonts'" });
-ok('burn, exact: the subtitles filter on every encoder', r.every((a) => { const vf = a[a.indexOf('-vf') + 1]; return vf.startsWith("subtitles='/c/clip.ass':fontsdir='/c/fonts',format="); }), r.map((a) => a[a.indexOf('-vf') + 1]));
+r = run({ mode: 'exact', subs: 'burn', burnFilter: "ass='/c/clip.ass':fontsdir='/c/fonts':shaping=complex" });
+ok('burn, exact: the ass filter (complex shaping) on every encoder', r.every((a) => { const vf = a[a.indexOf('-vf') + 1]; return vf.startsWith("ass='/c/clip.ass':fontsdir='/c/fonts':shaping=complex,format="); }), r.map((a) => a[a.indexOf('-vf') + 1]));
 ok('burn, exact: no subtitle stream mapped', r.every((a) => !a.includes('-c:s') && !a.some((x) => /^0:s/.test(x))));
 r = run({ mode: 'fast', subs: 'burn', burnFilter: 'subtitles=x' }); ok('burn needs exact: in fast mode nothing is drawn', r.length === 1 && !r[0].includes('-vf'));
 // Soft, MKV

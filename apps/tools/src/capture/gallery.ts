@@ -23,7 +23,7 @@ export function galleryPane(): HTMLElement & { dispose(): void } {
   const count = h('p', { class: 'src cap-gal-count', 'aria-live': 'polite' });
   const root = h('div', { class: 'cap-gallery' }, chips, controls, count, grid) as unknown as HTMLElement & { dispose(): void };
   const search = h('input', { type: 'search', class: 'cap-text cap-gal-search', dir: 'auto', 'aria-label': t('capGallerySearch'), placeholder: t('capGallerySearch'), oninput: () => { q = { ...q, q: search.value }; drawGrid(); } }) as HTMLInputElement;
-  const drawChips = () => chips.replaceChildren(...([['all', t('capGalAll')], ['still', t('capStills')], ['grid', t('capGrids')], ['gif', t('capGifs')]] as [GalleryKind, string][]).map(([k, l]) => h('button', { type: 'button', class: 'chip' + (q.kind === k ? ' on' : ''), 'aria-pressed': String(q.kind === k), 'data-kind': k, onclick: () => { q = { ...q, kind: k }; keep(); drawChips(); drawGrid(); } }, l)));
+  const drawChips = () => chips.replaceChildren(...([['all', t('capGalAll')], ['still', t('capStills')], ['grid', t('capGrids')], ['gif', t('capGifs')], ['clip', t('capClips')]] as [GalleryKind, string][]).map(([k, l]) => h('button', { type: 'button', class: 'chip' + (q.kind === k ? ' on' : ''), 'aria-pressed': String(q.kind === k), 'data-kind': k, onclick: () => { q = { ...q, kind: k }; keep(); drawChips(); drawGrid(); } }, l)));
   const drawControls = () => {
     const eps = getLib().episodes.filter((e) => e.batches.length);
     const epPick = pickButton(t('capGalEpisode'), [['', t('capGalAllEpisodes')], ...eps.map((e) => [e.id, e.name] as [string, string])], q.ep && eps.some((e) => e.id === q.ep) ? q.ep : '', (v) => { q = { ...q, ep: v || undefined }; drawGrid(); }, t('close'));
@@ -36,9 +36,9 @@ export function galleryPane(): HTMLElement & { dispose(): void } {
     const allB = q.kind === 'all' || q.kind === 'still' ? getLib().episodes.filter((e) => !q.ep || e.id === q.ep).flatMap((e) => e.batches.filter((b) => b.all).map((b) => ({ e, b }))) : [];
     count.textContent = countLabel(list.length);
     grid.replaceChildren(...shown.map((x, i) => {
-      const im = h('img', { alt: '', loading: 'lazy' }) as HTMLImageElement; let u = urls.get(x.path); if (!u) { u = itemUrl(x.path); urls.set(x.path, u); } void u.then((s) => { if (s) im.src = s; });
-      return h('button', { type: 'button', class: 'cap-rtile', 'data-kind': x.kind, 'aria-label': x.name, title: x.name, onclick: () => openViewer(shown.map((y) => ({ path: y.path, name: y.name, kind: y.kind, t: y.t })), i, { onGone: () => drawGrid() }) },
-        im, h('span', { class: 'cap-time', dir: 'ltr' }, x.t !== undefined ? timeLabel(x.t) : x.kind === 'grid' ? t('capGrid') : 'GIF'));
+      const im = (x.kind === 'clip' ? h('video', { muted: true, preload: 'metadata', playsinline: true }) : h('img', { alt: '', loading: 'lazy' })) as HTMLImageElement; let u = urls.get(x.path); if (!u) { u = itemUrl(x.path); urls.set(x.path, u); } void u.then((s) => { if (s) im.src = x.kind === 'clip' ? `${s}#t=0.1` : s; });
+      return h('button', { type: 'button', class: 'cap-rtile', 'data-kind': x.kind, 'aria-label': x.name, title: x.name, onclick: () => openViewer(shown.map((y) => ({ path: y.path, name: y.name, kind: y.kind, t: y.t, end: y.end })), i, { onGone: () => drawGrid() }) },
+        im, x.kind === 'clip' ? h('span', { class: 'cap-clipmark', 'aria-hidden': 'true' }, icon('play')) : null, h('span', { class: 'cap-time', dir: 'ltr' }, x.t !== undefined ? timeLabel(x.t) : x.kind === 'grid' ? t('capGrid') : 'GIF'));
     }), ...allB.map(({ e, b }) => h('div', { class: 'cap-res-all' }, icon('images'), h('span', { class: 'grow', dir: 'auto' }, `${e.name} — ${t('capAllBatch', { n: countLabel(b.count ?? 0) })}`), isPc() ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void captureIO().open(b.dir).catch(() => undefined) }, icon('folder'), h('span', null, t('openFolder'))) : null)),
       ...(list.length || allB.length ? [] : [h('div', { class: 'empty cap-empty' }, h('div', { class: 'glyph' }, icon('images')), h('p', null, t('capGalleryEmpty')))]));
   }

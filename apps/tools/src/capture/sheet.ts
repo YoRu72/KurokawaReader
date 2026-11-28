@@ -190,7 +190,7 @@ export function openCapture(ctx: CaptureCtx): void {
   };
   const why = (e: unknown) => { const m = String((e as Error)?.message ?? e); return /pack:ffmpeg/.test(m) ? t('capNeedsFfmpeg') : t('capFailed', { why: m.slice(0, 200) }); };
   const progressLine = (label: string, p: number) => h('div', { class: 'cap-prog' }, h('span', null, label), h('div', { class: 'cap-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(p * 100)) }, h('i', { style: { width: `${Math.round(p * 100)}%` } })));
-  const PHASE: Record<string, string> = { scan: 'capPhaseScan', pick: 'capPhasePick', stills: 'capPhaseStills', grid: 'capPhaseGrid', gifs: 'capPhaseGifs', finish: 'capPhaseFinish' };
+  const PHASE: Record<string, string> = { scan: 'capPhaseScan', pick: 'capPhasePick', stills: 'capPhaseStills', grid: 'capPhaseGrid', gifs: 'capPhaseGifs', clip: 'capPhaseClip', finish: 'capPhaseFinish' };
 
   const saveAll = async () => {
     busy = true; drawActions(); status.replaceChildren(progressLine(t('capAllEstimating'), 0));

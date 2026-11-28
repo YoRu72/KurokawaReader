@@ -5,7 +5,7 @@ import type { Recipe } from './recipe';
 import type { Pick, GifMoment } from './types';
 
 export type EpState = 'new' | 'download' | 'queued' | 'scanning' | 'saving' | 'saved' | 'failed' | 'cancelled';
-export type ItemKind = 'still' | 'grid' | 'gif';
+export type ItemKind = 'still' | 'grid' | 'gif' | 'clip';
 export interface LibItem {
   kind: ItemKind; path: string; name: string;
   /** Where in the episode (seconds): a still's frame, a GIF's start. */
@@ -64,9 +64,9 @@ export const removeEpisode = (lib: Library, id: string): Library => ({ v: 1, epi
 export const savedFiles = (e: LibEpisode): string[] => e.batches.flatMap((b) => (b.all ? [b.dir] : b.items.map((x) => x.path)));
 /** «Clear history»: the list emptied; the files the runs saved given back, for the separate question whether to delete them. */
 export function clearHistory(lib: Library): { lib: Library; files: string[] } { return { lib: emptyLib(), files: lib.episodes.flatMap(savedFiles) }; }
-export function counts(e: LibEpisode): { stills: number; grids: number; gifs: number; all: number } {
-  const c = { stills: 0, grids: 0, gifs: 0, all: 0 };
-  for (const b of e.batches) { if (b.all) c.all += b.count ?? 0; for (const x of b.items) { if (x.kind === 'still') c.stills++; else if (x.kind === 'grid') c.grids++; else c.gifs++; } }
+export function counts(e: LibEpisode): { stills: number; grids: number; gifs: number; clips: number; all: number } {
+  const c = { stills: 0, grids: 0, gifs: 0, clips: 0, all: 0 };
+  for (const b of e.batches) { if (b.all) c.all += b.count ?? 0; for (const x of b.items) { if (x.kind === 'still') c.stills++; else if (x.kind === 'grid') c.grids++; else if (x.kind === 'clip') c.clips++; else c.gifs++; } }
   return c;
 }
 /** The episode's picture: its first still kept (pinned first), else none. */
@@ -88,6 +88,11 @@ export function batchFromRun(res: { dir: string; files: string[]; count: number 
   }
   return { id, dir: res.dir, at: now, recipe, items };
 }
+/** What a clip export saved, as a batch: each file with the segment it was made from (several joined: the first's start, the last's end). */
+export function batchFromClips(res: { dir: string; files: string[] }, recipe: Recipe | undefined, spans: { a: number; b: number; name?: string }[][], now = Date.now()): LibBatch {
+  const items: LibItem[] = res.files.map((f, i) => { const sp = spans[i] ?? []; const k: ItemKind = extOf(f) === 'gif' ? 'gif' : 'clip'; return { kind: k, path: f, name: baseOf(f), t: sp[0]?.a, end: sp[sp.length - 1]?.b, at: now }; });
+  return { id: nid('b', now), dir: res.dir, at: now, recipe, items };
+}
 /** A batch added to an episode (newest first; the oldest let go past the cap — their files stay). */
 export function addBatch(lib: Library, epId: string, b: LibBatch): Library { return patchEp(lib, epId, (e) => ({ ...e, state: 'saved', progress: 1, error: undefined, batches: [b, ...e.batches].slice(0, MAX_BATCHES) })); }
 /** One item put in another's place (a still made again: swapped, nudged). */
@@ -98,7 +103,7 @@ export function replaceItem(lib: Library, oldPath: string, next: LibItem): Libra
 export function addItem(lib: Library, batchId: string, it: LibItem): Library {
   return { v: 1, episodes: lib.episodes.map((e) => ({ ...e, batches: e.batches.map((b) => (b.id !== batchId ? b : { ...b, items: [...b.items, it].sort((x, y) => (x.kind === y.kind ? (x.t ?? 0) - (y.t ?? 0) : order[x.kind] - order[y.kind])) })) })) };
 }
-const order: Record<ItemKind, number> = { still: 0, grid: 1, gif: 2 };
+const order: Record<ItemKind, number> = { still: 0, grid: 1, gif: 2, clip: 3 };
 /** Items taken off the list (their files deleted by the caller); a batch left empty goes too. */
 export function removeItems(lib: Library, paths: Iterable<string>): Library {
   const gone = new Set(paths);
@@ -129,7 +134,7 @@ export function galleryList(lib: Library, o: GalleryQuery): GalleryItem[] {
   return out.sort((a, b) => (desc ? -cmp(a, b) : cmp(a, b)));
 }
 /** The files of a saved folder the gallery shows (pictures and GIFs; the run's staging names left out). */
-export const isShowable = (name: string): boolean => /\.(png|jpe?g|webp|gif)$/i.test(name) && !/\.kt-part/i.test(name) && !name.startsWith('.');
+export const isShowable = (name: string): boolean => /\.(png|jpe?g|webp|gif|mp4|mkv)$/i.test(name) && !/\.kt-part/i.test(name) && !name.startsWith('.');
 
 /** A library read back: runs that were going when the app closed become waiting again; nothing else changed. */
 export function settle(lib: Library): Library {

@@ -28,6 +28,7 @@ import { request } from '../http';
 import { ktPlugin } from '../native';
 import { pushLayer } from '../ui/backstack';
 import { siblingFiles, readLocal } from './files';
+import { fileSegs, setFileSegs, onSegs, segKey, pressA, pressB, type AbState, type Segment } from '../capture/segments';
 import { SoundGraph, EQ_FREQS, EQ_PRESETS, presetValues } from './audio';
 import { Picture, FILTER_PRESETS, CROPS } from './vfx';
 import { SeekPreview } from './thumbs';
@@ -496,7 +497,7 @@ export function openPlayer(src: PlayerSource): void {
     else if (k === 'Escape') { e.preventDefault(); if (isFull()) void exitFull(); else close(); }
     else if (k === 'a') abPress(); else if (k === 's' || k === 'S') void saveFrame(); else if (k === 'v') cycleSub(); else if (k === 'b') cycleAudio(); else if (k === 'c') cycleCrop(); else if (k === 'r') { rotate = ((rotate + 90) % 360) as 0; applyTransform(); flashText(`${localDigits(rotate)}°`); }
     else if (k === 'z' || k === 'g') nudgeSub(-0.1); else if (k === 'x' || k === 'h') nudgeSub(0.1); else if (k === 'H') syncMark('heard'); else if (k === 'J') syncMark('seen');
-    else if (k === 'n') neighbour(1); else if (k === 'p') neighbour(-1); else if (k === 't') flashText(`${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`, true); else if (k === 'i') infoSheet(); else if (k === 'B') addBookmark();
+    else if (k === 'n') neighbour(1); else if (k === 'p') neighbour(-1); else if (k === 't') flashText(`${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`, true); else if (k === 'i' && markerOn()) markA(); else if (k === 'o' && markerOn()) markB(); else if (k === 'i' || k === 'I') infoSheet(); else if (k === 'B') addBookmark();
     else if (k === '?') shortcutsSheet(); else if (k === 'Home') seekTo(0); else if (k === 'End') seekTo((video.duration || 1) - 1); else if (/^[0-9]$/.test(k) && video.duration) seekTo(video.duration * Number(k) / 10);
     else return;
     showControls();
@@ -508,7 +509,54 @@ export function openPlayer(src: PlayerSource): void {
   function drawMarks() {
     const d = video.duration || 1; const a = bar.querySelector('.kt-mark.a') as HTMLElement, b = bar.querySelector('.kt-mark.b') as HTMLElement; a.hidden = abA === null; b.hidden = abB === null; if (abA !== null) a.style.insetInlineStart = `${(abA / d) * 100}%`; if (abB !== null) b.style.insetInlineStart = `${(abB / d) * 100}%`;
     bar.querySelectorAll('.kt-bm').forEach((x) => x.remove()); if (video.duration) for (const m of marks) bar.append(h('i', { class: 'kt-bm', title: m.label, style: { insetInlineStart: `${(m.t / d) * 100}%` } }));
+    drawSegBar();
   }
+  // ---- the floating A|B marker (Capture's segments): A where a scene starts, B where it ends → a segment of this
+  // file's list (the one the Capture editor and the clip sheet use), shown as a range on the seek bar; A again before
+  // B moves the start. A small pill, dragged where it suits (kept), bigger on a phone; hidden with the controls unless
+  // a mark is pending. Keys on a computer: I and O. Shown on a computer by default, on a phone once switched on.
+  const segSrc = src.localPath ?? src.url; let abState: AbState = { pending: null }; let segList: Segment[] = fileSegs(segSrc);
+  const markerOn = () => { const m = getPrefs().abMarker ?? 'auto'; return m === 'on' || (m === 'auto' && document.documentElement.classList.contains('pc')); };
+  const editable = !!src.localPath || /^blob:/.test(src.url);
+  const abGrip = h('span', { class: 'kt-abgrip', 'aria-hidden': 'true' });
+  const abA0 = h('button', { type: 'button', class: 'kt-ab-a', 'aria-label': t('abMarkA'), title: `${t('abMarkA')} (I)`, onclick: (e: Event) => { e.stopPropagation(); markA(); } }, 'A');
+  const abB0 = h('button', { type: 'button', class: 'kt-ab-b', 'aria-label': t('abMarkB'), title: `${t('abMarkB')} (O)`, onclick: (e: Event) => { e.stopPropagation(); markB(); } }, 'B');
+  const abPill = h('div', { class: 'kt-abpill', role: 'group', 'aria-label': t('abMarker'), dir: 'ltr', hidden: !markerOn() }, abGrip, abA0, abB0);
+  const ABPOS = 'kt.player.abpos';
+  const placePill = () => { let pos: { x: number; y: number } | null = null; try { pos = JSON.parse(localStorage.getItem(ABPOS) || 'null'); } catch { /* none */ } if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) { abPill.style.left = `${Math.max(0, Math.min(0.95, pos.x)) * 100}%`; abPill.style.top = `${Math.max(0.05, Math.min(0.9, pos.y)) * 100}%`; abPill.style.insetInlineEnd = 'auto'; } };
+  placePill();
+  abPill.addEventListener('pointerdown', (e) => {
+    if ((e.target as HTMLElement).closest('button')) { e.stopPropagation(); return; }
+    e.preventDefault(); e.stopPropagation(); try { abPill.setPointerCapture(e.pointerId); } catch { /* gone */ } const r0 = root.getBoundingClientRect(); const p0 = abPill.getBoundingClientRect(); const dx = e.clientX - p0.left, dy = e.clientY - p0.top;
+    const mv = (m: PointerEvent) => { const x = Math.max(0, Math.min(r0.width - p0.width, m.clientX - r0.left - dx)), y = Math.max(0, Math.min(r0.height - p0.height, m.clientY - r0.top - dy)); abPill.style.left = `${(x / r0.width) * 100}%`; abPill.style.top = `${(y / r0.height) * 100}%`; abPill.style.insetInlineEnd = 'auto'; };
+    const up = () => { abPill.removeEventListener('pointermove', mv); abPill.removeEventListener('pointerup', up); abPill.removeEventListener('pointercancel', up); const r = root.getBoundingClientRect(), p1 = abPill.getBoundingClientRect(); try { localStorage.setItem(ABPOS, JSON.stringify({ x: (p1.left - r.left) / r.width, y: (p1.top - r.top) / r.height })); } catch { /* private */ } };
+    abPill.addEventListener('pointermove', mv); abPill.addEventListener('pointerup', up); abPill.addEventListener('pointercancel', up);
+  });
+  function drawSegBar() {
+    bar.querySelectorAll('.kt-segr, .kt-segp').forEach((x) => x.remove()); const d = video.duration; if (!d || !isFinite(d)) return;
+    segList.forEach((s, i) => bar.append(h('i', { class: 'kt-segr', 'data-n': String(i + 1), title: `${t('abSegN', { n: localDigits(i + 1) })} ${fmtTime(s.a)}–${fmtTime(s.b)}`, style: { insetInlineStart: `${(s.a / d) * 100}%`, width: `${((s.b - s.a) / d) * 100}%` } })));
+    if (abState.pending !== null) bar.append(h('i', { class: 'kt-segp', style: { insetInlineStart: `${(abState.pending / d) * 100}%` } }));
+  }
+  function markA() { abState = pressA(abState, video.currentTime); abPill.classList.add('pending'); abA0.setAttribute('aria-pressed', 'true'); flashText(`A ${fmtTime(abState.pending ?? 0)}`); drawSegBar(); }
+  function markB() {
+    if (abState.pending === null) { flashText(t('abNeedA')); return; }
+    const r = pressB(abState, video.currentTime, segList, video.duration || 0); if (!r.added) { flashText(t('abBAfterA')); return; }
+    abState = r.state; segList = r.segs; abPill.classList.remove('pending'); abA0.removeAttribute('aria-pressed'); setFileSegs(segSrc, segList); drawSegBar();
+    flashText(`B ${fmtTime(r.added.b)}`); segDone(r.added);
+  }
+  /** The new segment's card: open it in the editor, or save it as a clip now. */
+  function segDone(sg: Segment) {
+    root.querySelector('.kt-abdone')?.remove(); const n = segList.findIndex((x) => x.id === sg.id) + 1;
+    const el = h('div', { class: 'kt-abdone', role: 'status' }, h('span', { class: 'grow' }, h('b', null, t('abSegAdded', { n: localDigits(n) })), ' ', h('bdi', { dir: 'ltr' }, `${fmtTime(sg.a)}–${fmtTime(sg.b)}`)),
+      editable ? h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'open-editor', onclick: () => { el.remove(); const name = src.name; close(); void import('../capture/live').then((L) => L.openInEditor(segSrc, name)); } }, t('abOpenEditor')) : null,
+      h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'save-clip', onclick: () => { el.remove(); void cutSheet(undefined, sg); } }, t('abSaveClip')),
+      iconButton('close', t('close'), () => el.remove()));
+    root.append(el); window.setTimeout(() => el.remove(), 9000);
+  }
+  offs.push(onSegs((k) => { if (k === segKey(segSrc)) { segList = fileSegs(segSrc); drawSegBar(); } }));
+  root.append(abPill);
+  listen(window, 'kt-abmarker', () => { abPill.hidden = !markerOn(); });
+
   const ASPECTS: PlayerPrefs['aspect'][] = ['fit', 'fill', 'stretch', '16:9', '4:3', '21:9'];
   function cycleAspect() { aspect = ASPECTS[(ASPECTS.indexOf(aspect) + 1) % ASPECTS.length]; applyAspect(); flashText(aspectName(aspect)); remember(key, { aspect }); }
   const aspectName = (a: PlayerPrefs['aspect']) => (a === 'fit' ? t('aspectFit') : a === 'fill' ? t('aspectFill') : a === 'stretch' ? t('aspectStretch') : localDigits(a));
@@ -1457,7 +1505,7 @@ export function openPlayer(src: PlayerSource): void {
   /** The keys, as a list (a computer's keyboard). */
   function shortcutsSheet() {
     const sh = openSheet(t('shortcutsTitle'), t('close'));
-    const keys: [string, string][] = [['Space / K', t('play') + ' / ' + t('pause')], ['← →', t('scSeek')], ['↑ ↓', t('scVolume')], ['F', t('fullscreen')], ['M', t('scMute')], [', .', t('frameBack') + ' / ' + t('frameForward')], ['A', t('toolAbLoop')], ['S', t('screenshot')], ['V', t('scNextSub')], ['B', t('scNextAudio')], ['C', t('scCrop')], ['R', t('scRotate')], ['Z X', t('scSubDelay')], ['N P', t('next') + ' / ' + t('previous')], ['T', t('scShowTime')], ['I', t('mediaInfo')], ['0–9', t('scJumpPct')], ['Home / End', t('scStartEnd')], ['Esc', t('close')], ['?', t('shortcutsTitle')]];
+    const keys: [string, string][] = [['Space / K', t('play') + ' / ' + t('pause')], ['← →', t('scSeek')], ['↑ ↓', t('scVolume')], ['F', t('fullscreen')], ['M', t('scMute')], [', .', t('frameBack') + ' / ' + t('frameForward')], ['A', t('toolAbLoop')], ['S', t('screenshot')], ['V', t('scNextSub')], ['B', t('scNextAudio')], ['C', t('scCrop')], ['R', t('scRotate')], ['Z X', t('scSubDelay')], ['N P', t('next') + ' / ' + t('previous')], ['T', t('scShowTime')], ['I / O', t('abKeys')], ['Shift+I', t('mediaInfo')], ['0–9', t('scJumpPct')], ['Home / End', t('scStartEnd')], ['Esc', t('close')], ['?', t('shortcutsTitle')]];
     sh.body.append(h('div', { class: 'info-list' }, ...keys.map(([k, v]) => h('div', { class: 'row' }, h('kbd', { dir: 'ltr' }, k), h('span', null, v)))));
   }
   drawTools();
@@ -1528,13 +1576,15 @@ export function openPlayer(src: PlayerSource): void {
     })));
   }
   /** The clip sheet: on the A/B set, or (`from`: «Make a clip from here») begun at that frame, ten seconds long. */
-  async function cutSheet(from?: number) {
+  async function cutSheet(from?: number, seg?: Segment) {
     const { cutClipSheet } = await import('./cut');
     // (mpv showing the file's own subtitle track, none loaded by the page: that track, by its number among the file's.)
     const own = mpv && !current ? mpv.tracks().filter((x) => x.type === 'sub' && !x.external) : []; const ownAt = own.findIndex((x) => x.selected);
     const embeddedSub = ownAt >= 0 ? { index: ownAt, name: own[ownAt].title || own[ownAt].lang || `#${ownAt + 1}`, codec: own[ownAt].codec } : undefined;
-    const D0 = video.duration || 0; const a0 = from !== undefined ? from : abA ?? Math.max(0, video.currentTime - 30); const b0 = from !== undefined ? (D0 ? Math.min(D0, from + 10) : from + 10) : abB ?? video.currentTime;
-    await cutClipSheet({ src, a: a0, b: b0, duration: video.duration, embeddedSub, subtitle: current ? { name: current.name, lang: current.lang, ass: current.ass ? (await import('./subFont')).styledText(current.ass) : undefined, cues: current.cues, delay: subDelay , style: { font: getPrefs().subFont, size: getPrefs().subSize, color: getPrefs().subColor, outline: getPrefs().subOutline, outlineWidth: getPrefs().subOutlineWidth, bold: getPrefs().subBold, italic: getPrefs().subItalic, pos: getPrefs().subPos, background: getPrefs().subBackground } } : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; abBtn.classList.add('on'); drawMarks(); } }); }
+    // (The trimmer works on this file's segments: the one given, else the A/B loop, else the newest segment.)
+    const last = seg ?? (abA === null && from === undefined ? segList[segList.length - 1] : undefined);
+    const D0 = video.duration || 0; const a0 = last ? last.a : from !== undefined ? from : abA ?? Math.max(0, video.currentTime - 30); const b0 = last ? last.b : from !== undefined ? (D0 ? Math.min(D0, from + 10) : from + 10) : abB ?? video.currentTime;
+    await cutClipSheet({ src, a: a0, b: b0, segments: segList, segId: last?.id, saveSeg: (id, x, y) => { segList = segList.map((q) => (q.id === id ? { ...q, a: x, b: y } : q)); setFileSegs(segSrc, segList); drawSegBar(); }, duration: video.duration, embeddedSub, subtitle: current ? { name: current.name, lang: current.lang, ass: current.ass ? (await import('./subFont')).styledText(current.ass) : undefined, cues: current.cues, delay: subDelay , style: { font: getPrefs().subFont, size: getPrefs().subSize, color: getPrefs().subColor, outline: getPrefs().subOutline, outlineWidth: getPrefs().subOutlineWidth, bold: getPrefs().subBold, italic: getPrefs().subItalic, pos: getPrefs().subPos, background: getPrefs().subBackground } } : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; abBtn.classList.add('on'); drawMarks(); } }); }
 
   /** Capture: the episode's main scenes taken as stills, a grid, GIFs (src/capture). A stream is captured once whole. */
   async function captureSheet() {

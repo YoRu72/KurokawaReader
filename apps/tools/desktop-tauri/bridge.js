@@ -364,6 +364,10 @@
     ffmpegCancel: function (id) { return call('kt_ffmpeg_cancel', { id: str(id) }); },
     ffprobe: function (p) { return call('kt_ffprobe', { p: str(p) }); },
     onFfmpegProgress: function (cb) { return subscribe('kt:ffmpegProgress', cb); },
+    // (Tools 0.24: the Capture editor's clips, planned and run by the shell — vtburn.rs.)
+    burn: function (o) { return call('kt_burn', { o: obj(o) }); },
+    burnCancel: function (id) { return call('kt_burn_cancel', { id: str(id) }); },
+    burnEncoders: function () { return call('kt_burn_encoders'); },
     packStatus: function () { return call('kt_pack_status'); },
     packInstall: function (o) { return call('kt_pack_install', { o: obj(o) }); },
     packCancel: function (n) { return call('kt_pack_cancel', { n: str(n) }); },

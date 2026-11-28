@@ -143,7 +143,7 @@ async function run(br, port, lang, kind) {
   await p.addInitScript(pc ? PC : PHONE, [lang, port, out, { auto: true, side: false, keep: true, recipe: RECIPE(out) }]);
   await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-empty', { timeout: 30000 });
   ok(`${L}: Capture in the navigation`, !!(await p.$(pc ? '.nav-rail [data-dest="capture"]' : '.bottom-nav [data-dest="capture"]')));
-  ok(`${L}: Library — Episodes | Gallery, no editor yet`, (await p.$$eval('.cap-tabs [data-tab]', (e) => e.map((x) => x.dataset.tab).join())) === 'episodes,gallery');
+  ok(`${L}: Library — Episodes | Gallery, then the Editor`, (await p.$$eval('.cap-tabs [data-tab]', (e) => e.map((x) => x.dataset.tab).join())) === 'episodes,gallery,editor');
   ok(`${L}: ${pc ? 'the drop hint shown on a computer' : 'no drop hint or typed path on a phone'}`, pc ? !!(await p.$('.cap-drop-hint')) : !(await p.$('.cap-drop-hint')));
   await shot(p, `section-empty-${kind}-${lang}`); await fit(p, `${L} empty`);
 

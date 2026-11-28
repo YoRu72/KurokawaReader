@@ -177,3 +177,79 @@ html.pc .cap-gt-layout { grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1
 .cap-settings > *:not(summary) + *:not(summary) { margin-top: 8px; }
 /* (Every target at least 40 px, the small buttons too.) */
 .cap-view .btn.small, .cap-settings-sheet .btn.small, .cap-gridtool .btn.small, .cap-res-sheet .btn.small, .cap-viewer .btn.small, .cap-map-tip .btn.small { min-height: 40px; height: auto; }
+
+/* Tools 0.24 (CP3): the Editor (src/capture/editor.ts) — a computer: three columns; a phone: stacked, export in a sheet. */
+.cap-view.cap-editing .cap-pane { max-width: none; }
+.cap-ed { display: grid; gap: 14px; margin-block: 4px 24px; }
+.cap-ed.pc { grid-template-columns: minmax(180px, 230px) minmax(0, 1fr) minmax(260px, 330px); align-items: start; }
+.cap-ed.phone { grid-template-columns: minmax(0, 1fr); }
+.cap-ed-left, .cap-ed-side, .cap-ed-center { min-width: 0; border-radius: 24px; background: var(--md-surface-container-low); padding: 12px; box-sizing: border-box; }
+.cap-ed.phone .cap-ed-center { padding: 0; background: none; }
+.cap-ed-side { position: sticky; top: 8px; max-height: calc(100vh - 120px); overflow-y: auto; overscroll-behavior: contain; }
+.cap-ed-eps { display: flex; flex-direction: column; gap: 6px; }
+.cap-ed-ep { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 52px; padding: 8px 12px; border: 0; border-radius: 16px; background: transparent; color: var(--md-on-surface); text-align: start; cursor: pointer; }
+.cap-ed-ep b { font-weight: 500; overflow-wrap: anywhere; }
+.cap-ed-ep.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.cap-ed-h3 { margin: 0 0 6px; font-size: 16px; }
+.cap-ed-h4 { margin: 10px 0 6px; font-size: 12.5px; font-weight: 600; letter-spacing: .03em; color: var(--md-on-surface-variant); }
+.cap-ed-screen { position: relative; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: #000; display: grid; place-items: center; }
+.cap-ed-video, .cap-ed-still { width: 100%; height: 100%; object-fit: contain; display: block; }
+.cap-ed-video[hidden], .cap-ed-still[hidden], .cap-ed-noep[hidden] { display: none; }
+.cap-ed-noep { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 16px; color: var(--md-on-surface-variant); background: var(--md-surface-container); }
+.cap-ed-controls { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.cap-ed-transport { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; align-items: center; }
+.cap-ed-transport .btn, .cap-ed-transport .icon-btn { min-height: 44px; width: 100%; justify-content: center; padding-inline: 6px; }
+.cap-ed-transport .cap-ed-play { grid-column: span 2; }
+.cap-ed-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-items: center; }
+.cap-ed-tools .btn { min-height: 44px; justify-content: center; }
+.cap-ed-tools .cap-ed-time { grid-column: 1 / -1; }
+.cap-ed-mark b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--md-primary-container); color: var(--md-on-primary-container); font-size: 12px; }
+.cap-ed-mark.on { outline: 2px solid var(--md-primary); outline-offset: 1px; }
+.cap-ed-time { flex: 1 1 200px; font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); font-size: 13.5px; }
+.cap-ed-tlbox { margin-top: 12px; padding: 10px; border-radius: 18px; background: var(--md-surface-container); }
+.cap-ed-tlhead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.cap-ed-tlhead .cap-ed-h4 { margin: 0; }
+.cap-ed-tl { position: relative; overflow-x: auto; overflow-y: hidden; padding-block: 6px 2px; touch-action: pan-x; outline: none; }
+.cap-ed-tl:focus-visible { box-shadow: 0 0 0 2px var(--md-primary); border-radius: 10px; }
+.cap-ed-inner { position: relative; width: 100%; min-width: 100%; }
+.cap-ed-strip { position: relative; height: 26px; border-radius: 8px; overflow: hidden; background: var(--md-surface-container-highest); }
+.cap-ed-scene { position: absolute; top: 0; bottom: 0; box-shadow: inset -1px 0 0 rgba(0,0,0,.45); }
+.cap-ed-range { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, rgba(0,0,0,.55) 0 4px, transparent 4px 8px); }
+.cap-ed-lane { position: relative; height: 48px; margin-top: 8px; border-radius: 10px; background: var(--md-surface-container-lowest); }
+.cap-ed-seg { position: absolute; top: 4px; bottom: 4px; min-width: 14px; border-radius: 10px; background: var(--md-primary-container); color: var(--md-on-primary-container); display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; box-sizing: border-box; }
+.cap-ed-seg.sel { outline: 2px solid var(--md-primary); outline-offset: 1px; }
+.cap-ed-seg-n { font-size: 12px; font-weight: 700; pointer-events: none; }
+.cap-ed-h { position: absolute; top: 0; bottom: 0; width: 12px; cursor: ew-resize; }
+.cap-ed-h::after { content: ''; position: absolute; top: 25%; bottom: 25%; left: 4px; width: 4px; border-radius: 2px; background: var(--md-on-primary-container); opacity: .7; }
+.cap-ed-h.a { left: 0; } .cap-ed-h.b { right: 0; }
+.cap-ed-sug { position: absolute; top: 6px; bottom: 6px; min-width: 22px; padding: 0; border: 2px dashed var(--md-tertiary); border-radius: 10px; background: color-mix(in srgb, var(--md-tertiary) 14%, transparent); color: var(--md-tertiary); font-size: 11px; font-weight: 700; cursor: pointer; }
+.cap-ed-ruler { position: relative; height: 18px; margin-top: 4px; font-size: 11px; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.cap-ed-ruler span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.cap-ed-ruler span:first-child { transform: none; } .cap-ed-ruler span:last-child { transform: translateX(-100%); }
+.cap-ed-head { position: absolute; top: 0; bottom: 18px; width: 2px; margin-left: -1px; background: var(--md-tertiary); pointer-events: none; z-index: 3; }
+.cap-ed-tltools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.cap-ed-tltools .btn { min-height: 44px; }
+.cap-ed-tltools .grow { flex: 1 1 0; }
+.cap-ed-list { display: flex; flex-direction: column; gap: 6px; }
+.cap-ed-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 16px; background: var(--md-surface-container); }
+.cap-ed-row.sel { background: var(--md-surface-container-high); }
+.cap-ed-pick { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--md-on-surface-variant); cursor: pointer; }
+.cap-ed-pick.on { color: var(--md-primary); }
+.cap-ed-rowmain { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; border: 0; background: none; color: var(--md-on-surface); text-align: start; cursor: pointer; padding: 4px 6px; }
+.cap-ed-rowmain .src { font-variant-numeric: tabular-nums; }
+.cap-ed-export .cap-seg button { min-width: 0; padding-inline: 10px; }
+.cap-ed-note { display: block; margin: -2px 0 6px; }
+.cap-ed-sum { margin: 10px 0 6px; color: var(--md-on-surface-variant); }
+.cap-ed-go { width: 100%; min-height: 48px; justify-content: center; margin-top: 6px; }
+.cap-ed-queue { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 16px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.cap-ed-queue[hidden] { display: none; }
+.cap-ed-queue .cap-bar { flex: 1 1 100%; }
+.cap-ed-qacts { display: flex; gap: 8px; } .cap-ed-qacts .btn { min-height: 40px; min-width: 96px; justify-content: center; }
+.cap-ed-phonebar { display: flex; gap: 8px; align-items: center; }
+.cap-ed-phonebar .cap-ed-eps { flex: 1; min-width: 0; }
+.cap-ed-phonebar .btn { flex: none; min-height: 44px; justify-content: center; }
+.cap-ed.phone .cap-ed-eps .pick-btn { width: 100%; min-height: 44px; }
+.cap-ed-sheet .cap-ed-export { padding-bottom: 8px; }
+.cap-clipmark { position: absolute; inset: 0; margin: auto; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; pointer-events: none; }
+.cap-rtile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cap-view-vid { background: #000; }

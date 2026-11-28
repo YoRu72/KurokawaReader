@@ -65,6 +65,9 @@ mod torrentmake;
 mod vtfake;
 mod vtfetch;
 mod vtffmpeg;
+// (Tools 0.24: the Capture editor's clips — the planner, std only, and its job.)
+mod burnplan;
+mod vtburn;
 mod vtjobs;
 mod vtools;
 mod vtproc;
@@ -295,6 +298,9 @@ fn main() {
             vtffmpeg::kt_pack_install,
             vtffmpeg::kt_pack_cancel,
             vtffmpeg::kt_pack_remove,
+            vtburn::kt_burn,
+            vtburn::kt_burn_cancel,
+            vtburn::kt_burn_encoders,
             vtselftest::kt_selftest_vt,
             // (Screen translator.)
             screentr::kt_screen_config,

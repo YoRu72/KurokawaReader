@@ -1,0 +1,1092 @@
+# The clip planner's shared cases: the page's twin (src/capture/clipPlan.ts, tests/cliplogic.cjs) and the shell's
+# Rust (desktop-tauri/src-tauri/src/burnplan.rs, rustc --test) must give these lists. Made by the page's twin; tab-separated.
+
+case	mp4 re-encode, hardware first
+set	input	/v/Made-up Show - 01.mkv
+set	out	/o/clip.mp4
+set	a	10
+set	b	14.5
+set	output	mp4
+set	shape	original
+set	cropPos	0.5
+set	srcW	1920
+set	srcH	1080
+set	res	keep
+set	quality	balanced
+set	mute	false
+set	subs	none
+set	copy	false
+set	gifFps	12
+set	gifWidth	480
+set	available	libx264,h264_nvenc,gif
+set	phone	false
+enc	h264_nvenc
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-vf
+arg	format=yuv420p
+arg	-c:v
+arg	h264_nvenc
+arg	-preset
+arg	p5
+arg	-rc
+arg	vbr
+arg	-cq
+arg	24
+arg	-b:v
+arg	0
+arg	-c:a
+arg	aac
+arg	-b:a
+arg	160k
+arg	-sn
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	/o/clip.mp4
+enc	libx264
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-vf
+arg	format=yuv420p
+arg	-c:v
+arg	libx264
+arg	-preset
+arg	medium
+arg	-crf
+arg	23
+arg	-c:a
+arg	aac
+arg	-b:a
+arg	160k
+arg	-sn
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	/o/clip.mp4
+enc	mpeg4
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-vf
+arg	format=yuv420p
+arg	-c:v
+arg	mpeg4
+arg	-q:v
+arg	5
+arg	-c:a
+arg	aac
+arg	-b:a
+arg	160k
+arg	-sn
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	/o/clip.mp4
+
+case	mp4 burned in, Windows paths, 9:16, 720, best
+set	input	C:\Users\Me\Videos\Show [01].mkv
+set	out	C:\Users\Me\Clips\a.mp4
+set	a	10
+set	b	14.5
+set	output	mp4
+set	shape	9:16
+set	cropPos	0.5
+set	srcW	1920
+set	srcH	1080
+set	res	720
+set	quality	best
+set	mute	false
+set	subs	burn
+set	copy	false
+set	gifFps	12
+set	gifWidth	480
+set	ass	C:\Temp\kt-burn-x\clip.ass
+set	fontsDir	C:\Temp\kt-burn-x\fonts, it's
+set	phone	false
+enc	libx264
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	C:\Users\Me\Videos\Show [01].mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-vf
+arg	setpts=PTS+10.000/TB,ass='C\:/Temp/kt-burn-x/clip.ass':fontsdir='C\:/Temp/kt-burn-x/fonts\, it\'s':shaping=complex,setpts=PTS-STARTPTS,crop=608:1080:656:0,format=yuv420p
+arg	-c:v
+arg	libx264
+arg	-preset
+arg	medium
+arg	-crf
+arg	18
+arg	-c:a
+arg	aac
+arg	-b:a
+arg	160k
+arg	-sn
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	C:\Users\Me\Clips\a.mp4
+enc	mpeg4
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	C:\Users\Me\Videos\Show [01].mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-vf
+arg	setpts=PTS+10.000/TB,ass='C\:/Temp/kt-burn-x/clip.ass':fontsdir='C\:/Temp/kt-burn-x/fonts\, it\'s':shaping=complex,setpts=PTS-STARTPTS,crop=608:1080:656:0,format=yuv420p
+arg	-c:v
+arg	mpeg4
+arg	-q:v
+arg	3
+arg	-c:a
+arg	aac
+arg	-b:a
+arg	160k
+arg	-sn
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	C:\Users\Me\Clips\a.mp4
+
+case	mkv soft, copy
+set	input	/v/Made-up Show - 01.mkv
+set	out	/o/clip.mkv
+set	a	8.342
+set	b	14.5
+set	output	mkv
+set	shape	original
+set	cropPos	0.5
+set	srcW	1920
+set	srcH	1080
+set	res	keep
+set	quality	balanced
+set	mute	false
+set	subs	soft
+set	copy	true
+set	gifFps	12
+set	gifWidth	480
+set	softTrack	0
+set	softText	true
+set	available	libx264
+set	phone	false
+enc	copy
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	8.592
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	5.908
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-map
+arg	0:s:0
+arg	-map
+arg	0:t?
+arg	-c
+arg	copy
+arg	-avoid_negative_ts
+arg	make_zero
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	matroska
+arg	/o/clip.mkv
+
+case	mp4 soft text, copy (mov_text)
+set	input	/v/Made-up Show - 01.mkv
+set	out	/o/clip.mp4
+set	a	10
+set	b	14.5
+set	output	mp4
+set	shape	original
+set	cropPos	0.5
+set	srcW	1920
+set	srcH	1080
+set	res	keep
+set	quality	balanced
+set	mute	false
+set	subs	soft
+set	copy	true
+set	gifFps	12
+set	gifWidth	480
+set	softTrack	1
+set	softText	true
+set	available	libx264
+set	phone	false
+enc	copy
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.250
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.250
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-map
+arg	0:s:1
+arg	-c
+arg	copy
+arg	-c:s
+arg	mov_text
+arg	-avoid_negative_ts
+arg	make_zero
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	/o/clip.mp4
+
+case	mp4 soft picture subtitle cannot go in: left out
+set	input	/v/Made-up Show - 01.mkv
+set	out	/o/clip.mp4
+set	a	10
+set	b	14.5
+set	output	mp4
+set	shape	original
+set	cropPos	0.5
+set	srcW	1920
+set	srcH	1080
+set	res	keep
+set	quality	balanced
+set	mute	false
+set	subs	soft
+set	copy	false
+set	gifFps	12
+set	gifWidth	480
+set	softTrack	0
+set	softText	false
+set	available	libx264
+set	phone	false
+enc	libx264
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-vf
+arg	format=yuv420p
+arg	-c:v
+arg	libx264
+arg	-preset
+arg	medium
+arg	-crf
+arg	23
+arg	-c:a
+arg	aac
+arg	-b:a
+arg	160k
+arg	-sn
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	/o/clip.mp4
+enc	mpeg4
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-vf
+arg	format=yuv420p
+arg	-c:v
+arg	mpeg4
+arg	-q:v
+arg	5
+arg	-c:a
+arg	aac
+arg	-b:a
+arg	160k
+arg	-sn
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	/o/clip.mp4
+
+case	gif burned in, 1:1 from the left
+set	input	/v/Made-up Show - 01.mkv
+set	out	/o/a.gif
+set	a	10
+set	b	14.5
+set	output	gif
+set	shape	1:1
+set	cropPos	0
+set	srcW	1920
+set	srcH	1080
+set	res	keep
+set	quality	balanced
+set	mute	false
+set	subs	burn
+set	copy	false
+set	gifFps	15
+set	gifWidth	480
+set	ass	/t/c.ass
+set	fontsDir	/t/fonts
+set	available	libx264
+set	phone	false
+enc	gif
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-an
+arg	-sn
+arg	-vf
+arg	setpts=PTS+10.000/TB,ass='/t/c.ass':fontsdir='/t/fonts':shaping=complex,setpts=PTS-STARTPTS,crop=1080:1080:0:0,fps=15,scale=480:-2:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4
+arg	-loop
+arg	0
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	gif
+arg	/o/a.gif
+
+case	gif of a small source
+set	input	/v/Made-up Show - 01.mkv
+set	out	/o/b.gif
+set	a	10
+set	b	14.5
+set	output	gif
+set	shape	original
+set	cropPos	0.5
+set	srcW	320
+set	srcH	240
+set	res	keep
+set	quality	balanced
+set	mute	false
+set	subs	none
+set	copy	false
+set	gifFps	12
+set	gifWidth	480
+set	phone	false
+enc	gif
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-an
+arg	-sn
+arg	-vf
+arg	fps=12,scale=320:-2:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4
+arg	-loop
+arg	0
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	gif
+arg	/o/b.gif
+
+case	mkv mute 4:5 480 small, qsv
+set	input	/v/Made-up Show - 01.mkv
+set	out	/o/c.mkv
+set	a	10
+set	b	14.5
+set	output	mkv
+set	shape	4:5
+set	cropPos	0.25
+set	srcW	1920
+set	srcH	1080
+set	res	480
+set	quality	small
+set	mute	true
+set	subs	none
+set	copy	false
+set	gifFps	12
+set	gifWidth	480
+set	available	h264_qsv,libx264,mpeg4
+set	phone	false
+enc	h264_qsv
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-vf
+arg	crop=864:1080:264:0,scale=480:-2:flags=lanczos,format=nv12
+arg	-c:v
+arg	h264_qsv
+arg	-preset
+arg	medium
+arg	-global_quality
+arg	30
+arg	-an
+arg	-sn
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	matroska
+arg	/o/c.mkv
+enc	libx264
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-vf
+arg	crop=864:1080:264:0,scale=480:-2:flags=lanczos,format=yuv420p
+arg	-c:v
+arg	libx264
+arg	-preset
+arg	veryfast
+arg	-crf
+arg	28
+arg	-an
+arg	-sn
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	matroska
+arg	/o/c.mkv
+enc	mpeg4
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-vf
+arg	crop=864:1080:264:0,scale=480:-2:flags=lanczos,format=yuv420p
+arg	-c:v
+arg	mpeg4
+arg	-q:v
+arg	8
+arg	-an
+arg	-sn
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	matroska
+arg	/o/c.mkv
+
+case	phone: software only
+set	input	/v/Made-up Show - 01.mkv
+set	out	/o/clip.mp4
+set	a	10
+set	b	14.5
+set	output	mp4
+set	shape	original
+set	cropPos	0.5
+set	srcW	1920
+set	srcH	1080
+set	res	480
+set	quality	small
+set	mute	false
+set	subs	none
+set	copy	false
+set	gifFps	12
+set	gifWidth	480
+set	available	h264_nvenc,libx264,h264_mediacodec
+set	phone	true
+enc	libx264
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-vf
+arg	scale=-2:480:flags=lanczos,format=yuv420p
+arg	-c:v
+arg	libx264
+arg	-preset
+arg	veryfast
+arg	-crf
+arg	28
+arg	-c:a
+arg	aac
+arg	-b:a
+arg	160k
+arg	-sn
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	/o/clip.mp4
+enc	mpeg4
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-vf
+arg	scale=-2:480:flags=lanczos,format=yuv420p
+arg	-c:v
+arg	mpeg4
+arg	-q:v
+arg	8
+arg	-c:a
+arg	aac
+arg	-b:a
+arg	160k
+arg	-sn
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	/o/clip.mp4
+
+case	amf and videotoolbox listed
+set	input	/v/Made-up Show - 01.mkv
+set	out	/o/clip.mp4
+set	a	10
+set	b	14.5
+set	output	mp4
+set	shape	original
+set	cropPos	0.5
+set	srcW	1920
+set	srcH	1080
+set	res	keep
+set	quality	best
+set	mute	false
+set	subs	none
+set	copy	false
+set	gifFps	12
+set	gifWidth	480
+set	available	h264_videotoolbox,h264_amf,mpeg4
+set	phone	false
+enc	h264_amf
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-vf
+arg	format=nv12
+arg	-c:v
+arg	h264_amf
+arg	-quality
+arg	balanced
+arg	-rc
+arg	cqp
+arg	-qp_i
+arg	19
+arg	-qp_p
+arg	21
+arg	-c:a
+arg	aac
+arg	-b:a
+arg	160k
+arg	-sn
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	/o/clip.mp4
+enc	h264_videotoolbox
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-vf
+arg	format=nv12
+arg	-c:v
+arg	h264_videotoolbox
+arg	-q:v
+arg	75
+arg	-c:a
+arg	aac
+arg	-b:a
+arg	160k
+arg	-sn
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	/o/clip.mp4
+enc	mpeg4
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-vf
+arg	format=yuv420p
+arg	-c:v
+arg	mpeg4
+arg	-q:v
+arg	3
+arg	-c:a
+arg	aac
+arg	-b:a
+arg	160k
+arg	-sn
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	/o/clip.mp4
+
+case	mkv soft re-encoded with a shape
+set	input	/v/Made-up Show - 01.mkv
+set	out	/o/d.mkv
+set	a	10
+set	b	14.5
+set	output	mkv
+set	shape	1:1
+set	cropPos	1
+set	srcW	1920
+set	srcH	1080
+set	res	keep
+set	quality	balanced
+set	mute	false
+set	subs	soft
+set	copy	false
+set	gifFps	12
+set	gifWidth	480
+set	softTrack	2
+set	available	libx264
+set	phone	false
+enc	libx264
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-map
+arg	0:s:2
+arg	-map
+arg	0:t?
+arg	-vf
+arg	crop=1080:1080:840:0,format=yuv420p
+arg	-c:v
+arg	libx264
+arg	-preset
+arg	medium
+arg	-crf
+arg	23
+arg	-c:a
+arg	copy
+arg	-c:s
+arg	copy
+arg	-c:t
+arg	copy
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	matroska
+arg	/o/d.mkv
+enc	mpeg4
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-map
+arg	0:s:2
+arg	-map
+arg	0:t?
+arg	-vf
+arg	crop=1080:1080:840:0,format=yuv420p
+arg	-c:v
+arg	mpeg4
+arg	-q:v
+arg	5
+arg	-c:a
+arg	copy
+arg	-c:s
+arg	copy
+arg	-c:t
+arg	copy
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	matroska
+arg	/o/d.mkv
+
+case	mp4 copy muted
+set	input	/v/Made-up Show - 01.mkv
+set	out	/o/clip.mp4
+set	a	10
+set	b	14.5
+set	output	mp4
+set	shape	original
+set	cropPos	0.5
+set	srcW	1920
+set	srcH	1080
+set	res	keep
+set	quality	balanced
+set	mute	true
+set	subs	none
+set	copy	true
+set	gifFps	12
+set	gifWidth	480
+set	phone	false
+enc	copy
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.250
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.250
+arg	-map
+arg	0:v:0
+arg	-c
+arg	copy
+arg	-an
+arg	-sn
+arg	-avoid_negative_ts
+arg	make_zero
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	/o/clip.mp4
+
+case	portrait source, 9:16 already, 720
+set	input	/v/Made-up Show - 01.mkv
+set	out	/o/clip.mp4
+set	a	10
+set	b	14.5
+set	output	mp4
+set	shape	9:16
+set	cropPos	0.5
+set	srcW	1080
+set	srcH	1920
+set	res	720
+set	quality	balanced
+set	mute	false
+set	subs	none
+set	copy	false
+set	gifFps	12
+set	gifWidth	480
+set	available	
+set	phone	false
+enc	libx264
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-vf
+arg	scale=720:-2:flags=lanczos,format=yuv420p
+arg	-c:v
+arg	libx264
+arg	-preset
+arg	medium
+arg	-crf
+arg	23
+arg	-c:a
+arg	aac
+arg	-b:a
+arg	160k
+arg	-sn
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	/o/clip.mp4
+enc	mpeg4
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-map
+arg	0:a:0?
+arg	-vf
+arg	scale=720:-2:flags=lanczos,format=yuv420p
+arg	-c:v
+arg	mpeg4
+arg	-q:v
+arg	5
+arg	-c:a
+arg	aac
+arg	-b:a
+arg	160k
+arg	-sn
+arg	-movflags
+arg	+faststart
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-f
+arg	mp4
+arg	/o/clip.mp4
+
+asscase	mixed style copied for its Arabic lines
+have	here font
+in	[Script Info]
+in	ScriptType: v4.00+
+in	
+in	[V4+ Styles]
+in	Format: Name, Fontname, Fontsize, PrimaryColour
+in	Style: Default,Gone Arabic,48,&H00FFFFFF
+in	Style: Sign,Here Font,30,&H00FFFFFF
+in	Style: Latin,Gone Latin,30,&H00FFFFFF
+in	
+in	[Events]
+in	Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+in	Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,مرحبًا بك، يا صديقي
+in	Dialogue: 0,0:00:02.00,0:00:03.00,Default,,0,0,0,,{\i1}Hello, friend
+in	Dialogue: 0,0:00:03.00,0:00:04.00,Sign,,0,0,0,,{\fnLost Font\b1}لافتة{\fn@Here Font}هنا
+in	Dialogue: 0,0:00:04.00,0:00:05.00,Latin,,0,0,0,,{\fnLost Font}Only Latin
+want	[Script Info]
+want	ScriptType: v4.00+
+want	
+want	[V4+ Styles]
+want	Format: Name, Fontname, Fontsize, PrimaryColour
+want	Style: Default,Gone Arabic,48,&H00FFFFFF
+want	Style: Default KT-AR,KFGQPC Uthman Taha Naskh,48,&H00FFFFFF
+want	Style: Sign,Here Font,30,&H00FFFFFF
+want	Style: Latin,Gone Latin,30,&H00FFFFFF
+want	
+want	[Events]
+want	Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+want	Dialogue: 0,0:00:01.00,0:00:02.00,Default KT-AR,,0,0,0,,مرحبًا بك، يا صديقي
+want	Dialogue: 0,0:00:02.00,0:00:03.00,Default,,0,0,0,,{\i1}Hello, friend
+want	Dialogue: 0,0:00:03.00,0:00:04.00,Sign,,0,0,0,,{\fnKFGQPC Uthman Taha Naskh\b1}لافتة{\fn@Here Font}هنا
+want	Dialogue: 0,0:00:04.00,0:00:05.00,Latin,,0,0,0,,{\fnLost Font}Only Latin
+
+asscase	an Arabic-only style changed, «@» font names
+in	[V4+ Styles]
+in	Format: Name, Fontname, Fontsize
+in	Style: Main, Missing One,40
+in	[Events]
+in	Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+in	Dialogue: 0,0:00:01.00,0:00:02.00,Main,,0,0,0,,ا ب {\fn @Gone}ـة
+in	Comment: 0,0:00:01.00,0:00:02.00,Main,,0,0,0,,ignored
+want	[V4+ Styles]
+want	Format: Name, Fontname, Fontsize
+want	Style: Main, KFGQPC Uthman Taha Naskh,40
+want	[Events]
+want	Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+want	Dialogue: 0,0:00:01.00,0:00:02.00,Main,,0,0,0,,ا ب {\fnKFGQPC Uthman Taha Naskh}ـة
+want	Comment: 0,0:00:01.00,0:00:02.00,Main,,0,0,0,,ignored

@@ -8,7 +8,7 @@ import { itemUrl, deleteItems, showFolder, shareItems, isWeb } from './ops';
 import { timeLabel } from './job';
 import type { ItemKind } from './library';
 
-export interface ViewItem { path: string; name: string; kind: ItemKind; t?: number }
+export interface ViewItem { path: string; name: string; kind: ItemKind; t?: number; end?: number }
 const isPc = () => document.documentElement.classList.contains('pc');
 
 /** A question before pictures are deleted; true when the user said yes. */
@@ -24,7 +24,9 @@ export function confirmDelete(n: number): Promise<boolean> {
 export function openViewer(items: ViewItem[], start: number, o: { onGone?(path: string): void } = {}): () => void {
   let i = Math.max(0, Math.min(items.length - 1, start)); let zoom = 1; let px = 0, py = 0;
   const img = h('img', { class: 'cap-view-img', alt: '', draggable: false }) as HTMLImageElement;
-  const stage = h('div', { class: 'cap-view-stage' }, img);
+  // (A clip plays in place of the picture.)
+  const vid = h('video', { class: 'cap-view-img cap-view-vid', controls: true, playsinline: true, preload: 'metadata', hidden: true }) as HTMLVideoElement;
+  const stage = h('div', { class: 'cap-view-stage' }, img, vid);
   const title = h('b', { class: 'grow cap-view-name', dir: 'auto' }); const count = h('span', { class: 'cap-view-count', dir: 'ltr' });
   const details = h('p', { class: 'cap-view-details', dir: 'auto' });
   const rtl = () => document.documentElement.dir === 'rtl';
@@ -42,13 +44,15 @@ export function openViewer(items: ViewItem[], start: number, o: { onGone?(path: 
   const show = async () => {
     const it = items[i]; const my = ++seq; zoom = 1; px = 0; py = 0; paintZoom();
     title.textContent = it.name; count.textContent = `${i + 1} / ${items.length}`; prev.disabled = i <= 0; next.disabled = i >= items.length - 1;
-    const u = await itemUrl(it.path); if (my !== seq) return; img.src = u ?? '';
+    const u = await itemUrl(it.path); if (my !== seq) return; const clip = it.kind === 'clip';
+    img.hidden = clip; vid.hidden = !clip; if (clip) { img.removeAttribute('src'); vid.src = u ?? ''; } else { vid.pause(); vid.removeAttribute('src'); img.src = u ?? ''; }
     const parts: string[] = []; if (it.t !== undefined) parts.push(t('capAtTime', { time: timeLabel(it.t) }));
     details.textContent = parts.join(' · ');
     const fill = async () => {
       if (my !== seq) return; const more = [...parts]; if (img.naturalWidth) more.push(`${img.naturalWidth}×${img.naturalHeight}`);
       const size = await sizeOf(it.path); if (size) more.push(formatBytes(size)); if (my === seq) details.textContent = more.join(' · ');
     };
+    if (clip) { if (it.end !== undefined && it.t !== undefined) parts.push(`${timeLabel(it.t)} – ${timeLabel(it.end)}`); const sz = await sizeOf(it.path); if (my === seq) details.textContent = [...parts, ...(sz ? [formatBytes(sz)] : [])].join(' · '); return; }
     if (img.complete && img.naturalWidth) void fill(); else img.onload = () => void fill();
   };
   const go = (d: number) => { const j = i + d; if (j < 0 || j >= items.length) return; i = j; void show(); };
@@ -69,7 +73,7 @@ export function openViewer(items: ViewItem[], start: number, o: { onGone?(path: 
   const unLayer = pushLayer({ kind: 'overlay', back: () => { close(); return true; }, on: () => root.isConnected, name: 'capture viewer' });
   window.addEventListener('keydown', onKey, true);
   let shut = false;
-  function close(): void { if (shut) return; shut = true; window.removeEventListener('keydown', onKey, true); unLayer(); root.remove(); }
+  function close(): void { if (shut) return; shut = true; vid.pause(); vid.removeAttribute('src'); window.removeEventListener('keydown', onKey, true); unLayer(); root.remove(); }
   document.body.append(root); void show(); setTimeout(() => (isPc() ? next : root).focus?.(), 30);
   return close;
 }

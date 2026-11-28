@@ -8,7 +8,7 @@ import { h, icon, iconButton, openSheet, toast, pickButton } from '../ui/dom';
 import { t, countLabel, countNum, getLang, formatBytes } from '../i18n';
 import { onBack } from '../ui/backstack';
 import { captureIO } from './io';
-import { getLib, setLib, onLib, onRuns, prefs, setPrefs, sectionRecipe, addFiles, downloadVideos, runEpisode, jobOf, isBusy, thumbFor, forgetThumb, estimateFor, startLive } from './live';
+import { getLib, setLib, onLib, onRuns, prefs, setPrefs, sectionRecipe, addFiles, downloadVideos, runEpisode, jobOf, isBusy, thumbFor, forgetThumb, estimateFor, startLive, peekEditor, onEditorAsk as onEditorAskS } from './live';
 import { counts, findEp, removeEpisode, clearHistory, thumbOf, type LibEpisode } from './library';
 import { allPresets, cleanRecipe, savePreset, removePreset, renamePreset, type Recipe } from './recipe';
 import { GRID_PRESETS, type GridPreset } from './grid';
@@ -25,7 +25,7 @@ let started = false;
 export function captureView(): HTMLElement & { dispose?: () => void } {
   if (!started) { started = true; startLive(); }
   const io = captureIO(); const web = io.kind === 'web';
-  let tab: 'episodes' | 'gallery' = 'episodes'; let open: string | null = null;
+  let tab: 'episodes' | 'gallery' | 'editor' = 'episodes'; let open: string | null = null;
   const offs: (() => void)[] = [];
   const fileIn = h('input', { type: 'file', accept: 'video/*,.mkv,.ts,.m2ts,.mts', multiple: true, hidden: true, onchange: () => { const fs = Array.from(fileIn.files ?? []); fileIn.value = ''; void addWebFiles(fs); } }) as HTMLInputElement;
   const body = h('div', { class: 'body cap-section' });
@@ -37,11 +37,11 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
       iconButton('grid', t('capGridTool'), () => void import('./gridtool').then((m) => m.openGridTool({}))), iconButton('settings', t('capSectionSettings'), () => settingsSheet()))),
     h('div', { class: 'cap-split' }, main, grip, side), fileIn) as HTMLElement & { dispose?: () => void };
 
-  // ---- top: the Library's two parts (the editor comes later)
+  // ---- top: the Library's two parts and the Editor (optional: only trimming and clipping need it)
   const tabs = h('div', { class: 'segmented cap-tabs', role: 'tablist', 'aria-label': t('capLibrary') });
   const pane = h('div', { class: 'cap-pane' });
   let paneCtl: { dispose(): void } | null = null;
-  const drawTabs = () => tabs.replaceChildren(...([['episodes', t('capEpisodes'), 'film'], ['gallery', t('capGallery'), 'images']] as const).map(([k, l, ic]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === k), 'aria-pressed': String(tab === k), 'data-tab': k, onclick: () => { tab = k; drawTabs(); drawPane(); } }, icon(ic), h('span', null, l))));
+  const drawTabs = () => tabs.replaceChildren(...([['episodes', t('capEpisodes'), 'film'], ['gallery', t('capGallery'), 'images'], ['editor', t('capEditor'), 'scissors']] as const).map(([k, l, ic]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === k), 'aria-pressed': String(tab === k), 'data-tab': k, onclick: () => { tab = k; drawTabs(); drawPane(); } }, icon(ic), h('span', null, l))));
 
   // ---- the episodes
   const queueLine = h('div', { class: 'cap-queue', role: 'status', 'aria-live': 'polite' });
@@ -64,7 +64,7 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
       case 'queued': return j?.state === 'waiting' ? t('capStDownload') : t('capStQueued');
       case 'scanning': return t('capStScanning', { n: `${Math.round((e.progress ?? 0) * 100)}%` });
       case 'saving': return t('capStSaving', { n: `${Math.round((e.progress ?? 0) * 100)}%` });
-      case 'saved': return t('capStSaved', { what: [c.stills ? t('capSumStills', { n: num(c.stills) }) : '', c.grids ? t('capSumGrids', { n: num(c.grids) }) : '', c.gifs ? t('capSumGifs', { n: num(c.gifs) }) : '', c.all ? t('capSumAll', { n: num(c.all) }) : ''].filter(Boolean).join(' · ') || '—' });
+      case 'saved': return t('capStSaved', { what: [c.stills ? t('capSumStills', { n: num(c.stills) }) : '', c.grids ? t('capSumGrids', { n: num(c.grids) }) : '', c.gifs ? t('capSumGifs', { n: num(c.gifs) }) : '', c.clips ? t('capSumClips', { n: num(c.clips) }) : '', c.all ? t('capSumAll', { n: num(c.all) }) : ''].filter(Boolean).join(' · ') || '—' });
       case 'failed': return t('capFailed', { why: (e.error ?? '').slice(0, 120) });
       case 'cancelled': return t('capStCancelled');
       default: return prefs().auto ? t('capStReady') : t('capStWaitsPick');
@@ -75,7 +75,7 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
     for (const x of [i.width && i.height ? h('bdi', { dir: 'ltr' }, `${i.width}×${i.height}`) : null, i.duration ? h('bdi', { dir: 'ltr' }, timeLabel(i.duration)) : null, h('bdi', null, i.subs ? t('capSubsInfo', { what: i.subName || num(i.subs) }) : t('capNoSubs'))]) { if (!x) continue; if (parts.length) parts.push(document.createTextNode(' · ')); parts.push(x); }
     return parts; };
   const card = (e: LibEpisode): HTMLElement => {
-    const busy = isBusy(e.id); const c = counts(e); const has = c.stills + c.grids + c.gifs + c.all > 0; const j = jobOf(e.id);
+    const busy = isBusy(e.id); const c = counts(e); const has = c.stills + c.grids + c.gifs + c.clips + c.all > 0; const j = jobOf(e.id);
     const im = h('img', { alt: '' }) as HTMLImageElement; const tp = thumbOf(e);
     void (tp ? itemUrl(tp) : thumbFor(e.id)).then((u) => { if (u) im.src = u; else im.replaceWith(h('span', { class: 'cap-ep-ph' }, icon('film'))); });
     const running = busy && (e.state === 'scanning' || e.state === 'saving');
@@ -116,7 +116,7 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
     if (!cur && !waiting) { queueLine.replaceChildren(); queueLine.hidden = true; return; }
     queueLine.hidden = false;
     queueLine.replaceChildren(...[
-      cur ? h('div', { class: 'cap-q-run' }, h('span', { class: 'grow', dir: 'auto' }, h('b', null, cur.e.name), ' — ', t(({ scan: 'capPhaseScan', pick: 'capPhasePick', stills: 'capPhaseStills', grid: 'capPhaseGrid', gifs: 'capPhaseGifs', finish: 'capPhaseFinish' } as const)[cur.j.phase]), ` ${Math.round(cur.j.progress * 100)}%`),
+      cur ? h('div', { class: 'cap-q-run' }, h('span', { class: 'grow', dir: 'auto' }, h('b', null, cur.e.name), ' — ', t(({ scan: 'capPhaseScan', pick: 'capPhasePick', stills: 'capPhaseStills', grid: 'capPhaseGrid', gifs: 'capPhaseGifs', clip: 'capPhaseClip', finish: 'capPhaseFinish' } as const)[cur.j.phase]), ` ${Math.round(cur.j.progress * 100)}%`),
         h('button', { type: 'button', class: 'btn tonal small', onclick: () => (cur.j.state === 'paused' ? cur.j.resume() : cur.j.pause()) }, t(cur.j.state === 'paused' ? 'capResume' : 'capPause')), h('button', { type: 'button', class: 'btn small', onclick: () => cur.j.cancel() }, t('cancel'))) : null,
       cur ? h('div', { class: 'cap-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(cur.j.progress * 100)) }, h('i', { style: { width: `${Math.round(cur.j.progress * 100)}%` } })) : null,
       waiting ? h('small', { class: 'src' }, t('capQueueWaiting', { n: countLabel(waiting) })) : null].filter((x): x is NonNullable<typeof x> => !!x));
@@ -255,9 +255,14 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   // ---- the pane shown
   function drawPane(): void {
     paneCtl?.dispose(); paneCtl = null;
+    root.classList.toggle('cap-editing', tab === 'editor');
+    if (tab === 'editor') { void import('./editor').then((m) => { if (tab !== 'editor') return; const e = m.editorPane(); paneCtl = e; pane.replaceChildren(e); }); return; }
     if (tab === 'gallery') { void import('./gallery').then((m) => { if (tab !== 'gallery') return; const g = m.galleryPane(); paneCtl = g; pane.replaceChildren(g); }); return; }
     pane.replaceChildren(...[adds(), isPc() && !web ? h('p', { class: 'src cap-drop-hint' }, icon('upload'), h('span', null, t('capDropHint'))) : null, recipeLine, queueLine, list].filter((x): x is NonNullable<typeof x> => !!x)); drawList();
   }
+  // (The player's «Open in editor»: the editor shown on that episode.)
+  offs.push(onEditorAskS(() => { if (tab !== 'editor') { tab = 'editor'; drawTabs(); drawPane(); } }));
+  if (peekEditor()) tab = 'editor';
   body.append(tabs, pane); drawTabs(); drawPane();
   offs.push(onLib(() => { if (tab === 'episodes' && root.isConnected) drawList(); }));
   offs.push(onRuns(() => { if (root.isConnected) drawQueue(); }));
@@ -267,7 +272,7 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
     const mv = (m: PointerEvent) => { const w = Math.max(320, Math.min(window.innerWidth * 0.6, w0 + (rtl ? m.clientX - x0 : x0 - m.clientX))); root.style.setProperty('--cap-side-w', `${Math.round(w)}px`); };
     const up = () => { grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); try { localStorage.setItem(SIDE_W, String(Math.round(side.getBoundingClientRect().width))); } catch { /* private */ } };
     grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); });
-  offs.push(onBack(() => { if (!root.isConnected) return false; if (open) { toggleResults(open); return true; } if (tab === 'gallery') { tab = 'episodes'; drawTabs(); drawPane(); return true; } return false; }, 'subpage', 'capture results'));
+  offs.push(onBack(() => { if (!root.isConnected) return false; if (open) { toggleResults(open); return true; } if (tab !== 'episodes') { tab = 'episodes'; drawTabs(); drawPane(); return true; } return false; }, 'subpage', 'capture results'));
   root.dispose = () => { for (const f of offs) f(); paneCtl?.dispose(); for (const r of results.values()) r.dispose(); sheetClose?.(); };
   return root;
 }

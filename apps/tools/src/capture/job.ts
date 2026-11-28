@@ -30,10 +30,11 @@ export interface CaptureSource {
   stream?: { complete(): boolean; onComplete(fn: () => void): () => void };
 }
 export type JobState = 'waiting' | 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled';
-export type Phase = 'scan' | 'pick' | 'stills' | 'grid' | 'gifs' | 'finish';
-export interface JobResult { dir: string; files: string[]; count: number; zip?: Blob; skipped?: string[] }
+export type Phase = 'scan' | 'pick' | 'stills' | 'grid' | 'gifs' | 'clip' | 'finish';
+export interface JobResult { dir: string; files: string[]; count: number; zip?: Blob; skipped?: string[]; /** Clips: the segments each file was made from. */ spans?: { a: number; b: number; name?: string }[][]; /** Clips: the encoder that made each (the computer's report). */ encoders?: string[] }
 export interface CaptureJob {
   id: string; source: CaptureSource; recipe: Recipe; state: JobState; phase: Phase; progress: number; error?: string; result?: JobResult;
+  /** A clip export (the editor's), not a capture run. */ kind?: 'capture' | 'clip';
   picks?: Pick[]; gifs?: GifMoment[]; /** All frames: the estimate the user agreed to. */ estimate?: AllEstimate;
   on(fn: (j: CaptureJob) => void): () => void; cancel(): void; pause(): void; resume(): void;
 }
@@ -62,11 +63,11 @@ export async function previewTiles(s: CaptureSource, picks: Pick[], width: numbe
   for (let i = 0; i < picks.length; i++) { if (o.isCancelled?.()) return; const r = await io.frame(s.src, picks[i].t, { width: 0, format: 'jpg', quality: 80, tile: width }, `${o.id}-tile`).catch(() => null); if (r?.tile) each(i, r.tile); }
 }
 
-const UTHMAN = (): Promise<Uint8Array> => import('../assets/fonts/UthmanTN1.woff2').then(async (m) => new Uint8Array(await (await fetch(new URL((m as { default: string }).default, new URL('assets/', document.baseURI)).href)).arrayBuffer()));
+export const UTHMAN = (): Promise<Uint8Array> => import('../assets/fonts/UthmanTN1.woff2').then(async (m) => new Uint8Array(await (await fetch(new URL((m as { default: string }).default, new URL('assets/', document.baseURI)).href)).arrayBuffer()));
 /** The subtitles to draw in: the ASS (the player's, or a plain one turned into ASS in the player's look, or the chosen
  *  file), Arabic in missing fonts given Uthman Taha Naskh, written beside its fonts — the video's attachments, the
  *  pack's, the user's library — for libass. */
-async function subPlan(io: CaptureIO, s: CaptureSource, r: Recipe, probe: ProbeInfo, id: string, made: string[]): Promise<SubPlan | null> {
+export async function subPlan(io: CaptureIO, s: CaptureSource, r: Recipe, probe: ProbeInfo, id: string, made: string[]): Promise<SubPlan | null> {
   let ass = s.subtitle?.ass ? (s.subtitle.delay ? (await import('../player/subs')).shiftAss(s.subtitle.ass, s.subtitle.delay) : s.subtitle.ass) : '';
   const h0 = probe.height || 1080;
   if (!ass && s.subtitle?.cues?.length) { const { cuesToStyledAss } = await import('../player/clipArgs'); const st: SubStyle = s.subtitle.style ?? { font: '', size: 100, color: '#ffffff', outline: '#000000', outlineWidth: 2, bold: false, italic: false, pos: 100, background: 'none' }; ass = cuesToStyledAss(s.subtitle.cues.map((c) => ({ ...c, start: c.start + (s.subtitle?.delay ?? 0), end: c.end + (s.subtitle?.delay ?? 0) })), st, h0); }
@@ -79,7 +80,7 @@ async function subPlan(io: CaptureIO, s: CaptureSource, r: Recipe, probe: ProbeI
     const b = await extractSub(io, s.src, tmp, id); if (b) ass = b;
   }
   if (!ass) return null;
-  const F = await import('../player/fonts'); const { assArabicFallback } = await import('./assFallback');
+  const F = await import('../player/fonts'); const { assArabicOnly } = await import('./clipPlan');
   const sub = `capfonts-${id}`; const uth = await UTHMAN().catch(() => null); const first = await io.tempBytes('KT-Uthman.woff2', uth ?? new Uint8Array(0), sub); made.push(first);
   const dir = first.replace(/[\\/][^\\/]*$/, '');
   const have = new Set<string>();
@@ -87,10 +88,11 @@ async function subPlan(io: CaptureIO, s: CaptureSource, r: Recipe, probe: ProbeI
   for (const [name, b] of Object.entries(s.fonts ?? {})) { made.push(await io.tempBytes(name.replace(/[\\/]/g, '_'), b, sub)); for (const f of F.familyNames(b)) have.add(f); }
   const used = F.fontsUsed(ass).filter((x) => !have.has(x.toLowerCase()) && ![...have].some((h) => h.toLowerCase() === x.toLowerCase()));
   try { const lib = await F.fontFiles(used); for (const [fam, b] of Object.entries(lib)) { made.push(await io.tempBytes(`${fam.replace(/[^\w.-]+/g, '_')}.ttf`, b, sub)); have.add(fam); } } catch { /* none */ }
-  const fixed = assArabicFallback(ass, have).ass; const assPath = await io.temp(`cap-${id}.ass`, fixed); made.push(assPath);
+  // (Arabic text only: a style shared with Latin lines is copied for its Arabic ones — the shell's rule too.)
+  const fixed = assArabicOnly(ass, have).ass; const assPath = await io.temp(`cap-${id}.ass`, fixed); made.push(assPath);
   return { assPath, fontsDir: dir };
 }
-async function extractSub(io: CaptureIO, src: string, out: string, id: string): Promise<string | null> {
+export async function extractSub(io: CaptureIO, src: string, out: string, id: string): Promise<string | null> {
   const host = ((window.kurokawaTools as unknown as Partial<FfRun> | undefined)?.ffmpeg ? window.kurokawaTools : (await import('../native')).ktPlugin()) as unknown as Partial<FfRun> | null;
   if (!host?.ffmpeg) return null; const r = await host.ffmpeg({ id: `${id}-sub`, args: ['-hide_banner', '-nostdin', '-v', 'error', '-y', '-i', src, '-map', '0:s:0', '-c:s', 'ass', '-f', 'ass', out] }).catch(() => null);
   if (!r || r.code !== 0) return null; const b = await io.read(out); return b ? new TextDecoder().decode(b) : null;
@@ -156,16 +158,17 @@ async function runAllIn(job: CaptureJob, c: Ctl, io: CaptureIO, written: string[
 }
 
 /* ---------- GIFs: one small interface, so another encoder can take the place of ffmpeg's ---------- */
-export interface GifAsk { src: string; start: number; end: number; out: string; width: number; fps: number; /** Subtitles to draw in (a computer only), or null. */ subs: SubPlan | null; id: string; index: number }
+export interface GifAsk { src: string; start: number; end: number; out: string; width: number; fps: number; /** Subtitles to draw in (a computer only), or null. */ subs: SubPlan | null; id: string; index: number;
+  /** The editor's shape (cut out of the picture) and the source's size; none: the whole picture. */ shape?: import('./clipPlan').ClipShape; cropPos?: number; srcW?: number; srcH?: number }
 export interface GifEncoder { encode(o: GifAsk, io: CaptureIO, made: string[]): Promise<void> }
 type FfRun = { ffmpeg(o: { id: string; args: string[] }): Promise<{ code: number; log: string }> };
 /** The player's own GIF cut (clipArgs: a palette made for the clip), with the subtitles drawn in first when asked. */
 export const ffmpegGif: GifEncoder = {
   async encode(o, io, made) {
-    const { clipArgs } = await import('../player/clipArgs');
-    const args = clipArgs({ input: o.src, a: o.start, b: o.end, from: o.start, out: o.out, kind: 'gif', mode: 'exact', subs: 'none', mute: true, res: '', codec: 'h264', quality: 23, gifWidth: o.width, gifFps: o.fps, android: io.kind === 'android' })[0];
-    if (o.subs) { const vi = args.indexOf('-vf'); const S = await import('../player/subs'); const ass = await io.read(o.subs.assPath); if (vi > 0 && ass) { const sh = await io.temp(`cap-${o.id}-g${o.index}.ass`, S.shiftAss(new TextDecoder().decode(ass), -o.start)); made.push(sh); const { assFilter } = await import('./io'); args[vi + 1] = `${assFilter({ assPath: sh, fontsDir: o.subs.fontsDir })},${args[vi + 1]}`; } }
-    const k = args.indexOf(o.out); if (k > 0) args.splice(k, 0, '-f', 'gif');
+    // (The editor's planner — the same lists as the computer's shell — with the subtitles drawn at the file's own
+    // times, so no shifted copy of them is needed; the shape cut out first when one is asked.)
+    void made; const { clipArgsFor } = await import('./clipPlan');
+    const args = clipArgsFor({ input: o.src, out: o.out, a: o.start, b: o.end, output: 'gif', shape: o.shape ?? 'original', cropPos: o.cropPos ?? 0.5, srcW: o.srcW ?? 0, srcH: o.srcH ?? 0, res: 'keep', quality: 'balanced', mute: true, subs: o.subs ? 'burn' : 'none', ass: o.subs?.assPath, fontsDir: o.subs?.fontsDir, copy: false, gifFps: o.fps, gifWidth: o.width }, '');
     const host = (io.kind === 'pc' ? window.kurokawaTools : (await import('../native')).ktPlugin()) as unknown as FfRun;
     const res = await host.ffmpeg({ id: o.id, args }); if (res.code !== 0) throw new Error((res.log || 'gif').split('\n').slice(-2).join(' ').slice(0, 300));
   },
@@ -173,6 +176,7 @@ export const ffmpegGif: GifEncoder = {
 let gifEncoder: GifEncoder = ffmpegGif;
 /** Another GIF encoder put in (a later piece: the app's own). */
 export function setGifEncoder(e: GifEncoder): void { gifEncoder = e; }
+export const currentGifEncoder = (): GifEncoder => gifEncoder;
 
 /* ---------- the queue ---------- */
 const jobs: CaptureJob[] = []; const watchers = new Set<(all: CaptureJob[]) => void>(); let running: CaptureJob | null = null;
@@ -181,12 +185,13 @@ export function onCaptureJobs(fn: (all: CaptureJob[]) => void): () => void { wat
 const tell = () => { for (const w of watchers) w(jobs.slice()); };
 let seq = 0;
 /** A run queued. `picks`/`gifs`: the ones chosen in the preview (else picked anew from the scan). */
-export function enqueue(source: CaptureSource, recipe: Recipe, o: { picks?: Pick[]; gifs?: GifMoment[]; seed?: number; estimate?: AllEstimate; onWaitEnd?(): void } = {}): CaptureJob {
+export type JobTask = (job: CaptureJob, c: Ctl) => Promise<JobResult>;
+export function enqueue(source: CaptureSource, recipe: Recipe, o: { picks?: Pick[]; gifs?: GifMoment[]; seed?: number; estimate?: AllEstimate; onWaitEnd?(): void; /** Another run in the same queue (the editor's clips), with its own cancel. */ task?: JobTask; onCancel?(): void } = {}): CaptureJob {
   const subs = new Set<(j: CaptureJob) => void>(); let cancelled = false, paused = false; let wake: (() => void) | null = null; let unhook: (() => void) | null = null;
   const job: CaptureJob = {
-    id: `cap${Date.now().toString(36)}${(seq++).toString(36)}`, source, recipe, state: 'queued', phase: 'scan', progress: 0, picks: o.picks, gifs: o.gifs, estimate: o.estimate,
+    id: `cap${Date.now().toString(36)}${(seq++).toString(36)}`, source, recipe, state: 'queued', phase: o.task ? 'clip' : 'scan', progress: 0, picks: o.picks, gifs: o.gifs, estimate: o.estimate, kind: o.task ? 'clip' : 'capture',
     on(fn) { subs.add(fn); return () => subs.delete(fn); },
-    cancel() { cancelled = true; unhook?.(); if (job.state === 'waiting' || job.state === 'queued') set('cancelled'); else { void captureIO().cancel(`${job.id}-scan`); void captureIO().cancel(`${job.id}-f`); void captureIO().cancel(`${job.id}-gif`); } wake?.(); },
+    cancel() { cancelled = true; unhook?.(); if (job.state === 'waiting' || job.state === 'queued') set('cancelled'); else { o.onCancel?.(); void captureIO().cancel(`${job.id}-scan`); void captureIO().cancel(`${job.id}-f`); void captureIO().cancel(`${job.id}-gif`); } wake?.(); },
     pause() { if (job.state === 'running') { paused = true; set('paused'); } },
     resume() { if (paused) { paused = false; set('running'); wake?.(); } },
   };
@@ -194,7 +199,7 @@ export function enqueue(source: CaptureSource, recipe: Recipe, o: { picks?: Pick
   const ctl = { isCancelled: () => cancelled, waitIfPaused: () => (paused && !cancelled ? new Promise<void>((res) => { wake = () => { wake = null; res(); }; }) : Promise.resolve()), progress: (ph: Phase, p: number) => { job.phase = ph; job.progress = Math.max(0, Math.min(1, p)); for (const f of subs) f(job); tell(); } };
   (job as CaptureJob & { _run?: () => Promise<void> })._run = async () => {
     set('running');
-    try { job.result = await runJob(job, ctl, o.seed ?? (Date.now() >>> 0)); set(cancelled ? 'cancelled' : 'done'); }
+    try { job.result = o.task ? await o.task(job, ctl) : await runJob(job, ctl, o.seed ?? (Date.now() >>> 0)); set(cancelled ? 'cancelled' : 'done'); }
     catch (e) { if (cancelled || /cancel/i.test(String((e as Error)?.message))) set('cancelled'); else { job.error = String((e as Error)?.message ?? e); set('failed'); } }
   };
   jobs.push(job); while (jobs.length > 30) { const k = jobs.findIndex((j) => ['done', 'failed', 'cancelled'].includes(j.state)); if (k < 0) break; jobs.splice(k, 1); }
@@ -206,7 +211,7 @@ function next(): void {
   void (j as CaptureJob & { _run?: () => Promise<void> })._run?.();
 }
 
-type Ctl = { isCancelled(): boolean; waitIfPaused(): Promise<void>; progress(ph: Phase, p: number): void };
+export type Ctl = { isCancelled(): boolean; waitIfPaused(): Promise<void>; progress(ph: Phase, p: number): void };
 async function runJob(job: CaptureJob, c: Ctl, seed: number): Promise<JobResult> {
   const io = captureIO(); const r = job.recipe; const s = job.source; const made: string[] = []; const written: string[] = [];
   const ok = await io.ready(); if (!ok.ok) throw new Error(ok.why ?? 'unavailable');

@@ -6,9 +6,10 @@ import { getSettings, updateSettings } from '../settings';
 import { captureIO } from './io';
 import { enqueue, estimateAll, type CaptureSource, type CaptureJob, type AllEstimate } from './job';
 import { allPresets, cleanRecipe, sectionPrefs, DEFAULT_RECIPE, type Recipe, type SectionPrefs } from './recipe';
-import { addEpisodes, addBatch, batchFromRun, findEp, loadLib, patchEp, saveLib, type Library, type LibEpisode, type NewFile } from './library';
+import { addEpisodes, addBatch, batchFromRun, batchFromClips, findEp, loadLib, patchEp, saveLib, type Library, type LibEpisode, type NewFile } from './library';
 import { db } from '../db';
 import type { Task } from '../engine/types';
+import type { Pick } from './types';
 
 let lib: Library = loadLib();
 const subs = new Set<(l: Library) => void>();
@@ -117,15 +118,21 @@ const listeners = new Set<(id: string, j: CaptureJob) => void>();
 /** Every run's news (the section's queue line): which episode, and its job. */
 export function onRuns(fn: (id: string, j: CaptureJob) => void): () => void { listeners.add(fn); return () => listeners.delete(fn); }
 /** The episode run with the section's recipe (or the one given): queued behind the others; one still downloading waits. */
-export function runEpisode(id: string, o: { recipe?: Recipe; estimate?: AllEstimate } = {}): CaptureJob | null {
+export function runEpisode(id: string, o: { recipe?: Recipe; estimate?: AllEstimate; picks?: Pick[] } = {}): CaptureJob | null {
   const ep = findEp(lib, id); if (!ep || isBusy(id)) return jobs.get(id) ?? null;
   const r = o.recipe ?? sectionRecipe();
-  const job = enqueue(sourceOf(ep), r, { estimate: o.estimate });
+  const job = enqueue(sourceOf(ep), r, { estimate: o.estimate, picks: o.picks });
+  trackJob(id, job); return job;
+}
+/** A run of an episode followed: its state on the card, what it saved added as a batch (a clip export's too). */
+export function trackJob(id: string, job: CaptureJob): void {
+  const ep = findEp(lib, id); if (!ep) return; const r = job.recipe;
   jobs.set(id, job); patch(id, { state: job.state === 'waiting' ? 'download' : 'queued', progress: 0, error: undefined, want: job.state === 'waiting' ? true : undefined });
   job.on((j) => {
     const st = j.state; const cur = findEp(lib, id); for (const f of listeners) f(id, j); if (!cur) return;
     if (st === 'running' || st === 'paused') { const state = j.phase === 'scan' || j.phase === 'pick' ? 'scanning' : 'saving'; if (cur.state !== state || Math.abs((cur.progress ?? 0) - j.progress) > 0.009) { lib = patchEp(lib, id, { state, progress: j.progress }); for (const f of subs) f(lib); } }
     else if (st === 'queued' && cur.state !== 'queued') patch(id, { state: 'queued', want: undefined });
+    else if (st === 'done' && j.result && j.kind === 'clip') setLib(addBatch(lib, id, batchFromClips(j.result, undefined, j.result.spans ?? [])));
     else if (st === 'done' && j.result) {
       const res = j.result; const picks = j.picks ?? [], gifs = j.gifs ?? [];
       // (The web build: the zip handed over, its pictures kept in memory to be shown.)
@@ -134,9 +141,23 @@ export function runEpisode(id: string, o: { recipe?: Recipe; estimate?: AllEstim
     } else if (st === 'failed') patch(id, { state: 'failed', error: j.error });
     else if (st === 'cancelled') patch(id, { state: cur.batches.length ? 'saved' : cur.task ? 'download' : 'cancelled' });
   });
-  return job;
 }
 /** «All frames» first measured: how many pictures and how much room (the section asks before a large one). */
 export async function estimateFor(id: string): Promise<AllEstimate | null> { const ep = findEp(lib, id); if (!ep) return null; return estimateAll(sourceOf(ep), sectionRecipe()).catch(() => null); }
 /** At the start: downloads still waited for are watched again. */
 export function startLive(): void { for (const e of lib.episodes) if (e.task) hookDownload(e); }
+
+/* ---- the editor asked for (the player's «Open in editor»): the episode it opens on ---- */
+let editorAsk: string | null = null;
+export function askEditor(id: string): void { editorAsk = id; }
+export const peekEditor = (): string | null => editorAsk;
+export function takeEditor(): string | null { const x = editorAsk; editorAsk = null; return x; }
+/** A file opened in the editor from elsewhere (the player): listed without running, the editor asked for, the section shown. */
+export async function openInEditor(src: string, name: string): Promise<void> {
+  const r = await addFiles([{ src, name }], { run: false }); const id = r.added[0] ?? r.known[0]; if (!id) return;
+  askEditor(id); const { navigate } = await import('../router');
+  if (/^#\/capture\b/.test(location.hash)) { for (const f of editorWatch) f(); } else navigate('/capture');
+}
+const editorWatch = new Set<() => void>();
+/** Told when the editor is asked for while the section is already shown. */
+export function onEditorAsk(fn: () => void): () => void { editorWatch.add(fn); return () => editorWatch.delete(fn); }
