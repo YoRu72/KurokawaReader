@@ -679,7 +679,7 @@ html.pc .view > .filter-chips { padding-inline: max(40px, calc((100% - 1100px) /
 .ipa-installers { display: flex; flex-wrap: wrap; gap: 8px; } .ipa-installers a { text-decoration: none; }
 /* The bottom bar always fits: its items share the width (six of them — Downloads, Search, Anime, TV & films,
    Videos, Settings — no longer push Settings off a phone's screen), the pill and the label shrinking with it. */
-.bottom-nav { gap: 2px; padding-inline: 4px; }
+.bottom-nav { gap: 4px; padding-inline: 4px; }
 .bottom-nav .nav-item { flex: 1 1 0; min-width: 0; max-width: 96px; }
 .bottom-nav .nav-pill { width: min(64px, 100%); }
 .bottom-nav .nav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
@@ -1050,10 +1050,10 @@ html.kb-open .view .body { padding-bottom: 12px; }
 /* A bottom bar with more than five places: Material 3's way — every place by its icon, the open one named too —, so
    no name is cut to «Downloa…». */
 .bottom-nav[data-count="6"] .nav-item:not(.active) .nav-label, .bottom-nav[data-count="7"] .nav-item:not(.active) .nav-label,
-.bottom-nav[data-count="8"] .nav-item:not(.active) .nav-label { display: none; }
-.bottom-nav[data-count="6"], .bottom-nav[data-count="7"], .bottom-nav[data-count="8"] { align-items: center; }
-.bottom-nav[data-count="6"] .nav-item.active .nav-label, .bottom-nav[data-count="7"] .nav-item.active .nav-label, .bottom-nav[data-count="8"] .nav-item.active .nav-label { font-size: 11.5px; overflow: visible; max-width: none; }
-.bottom-nav[data-count="6"] .nav-item, .bottom-nav[data-count="7"] .nav-item, .bottom-nav[data-count="8"] .nav-item { min-height: 52px; justify-content: center; }
+.bottom-nav[data-count="8"] .nav-item:not(.active) .nav-label, .bottom-nav[data-count="9"] .nav-item:not(.active) .nav-label { display: none; }
+.bottom-nav[data-count="6"], .bottom-nav[data-count="7"], .bottom-nav[data-count="8"], .bottom-nav[data-count="9"] { align-items: center; }
+.bottom-nav[data-count="6"] .nav-item.active .nav-label, .bottom-nav[data-count="7"] .nav-item.active .nav-label, .bottom-nav[data-count="8"] .nav-item.active .nav-label, .bottom-nav[data-count="9"] .nav-item.active .nav-label { font-size: 11.5px; overflow: visible; max-width: none; }
+.bottom-nav[data-count="6"] .nav-item, .bottom-nav[data-count="7"] .nav-item, .bottom-nav[data-count="8"] .nav-item, .bottom-nav[data-count="9"] .nav-item { min-height: 52px; justify-content: center; }
 /* Settings on a phone: the sections as one tight list, in sentence case — not a column of capitals far apart. */
 html:not(.pc) .settings-body .card { margin-bottom: 8px; }
 html:not(.pc) .settings-body .card.collapsed { padding-block: 13px; }

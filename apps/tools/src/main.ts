@@ -2,6 +2,7 @@ import './styles/fonts.css';
 import './styles/base.css';
 import './styles/tools.css';
 import './styles/anime.css';
+import './styles/capture.css';
 import './theme/glass.css';
 import './theme/gallery.css';
 import './theme/editor.css';
@@ -42,7 +43,11 @@ const ALL_DESTS = (): [string, string, string, () => void][] => navPlacesAll(get
 const DESTS = (): [string, string, string, () => void][] => {
   const s = getSettings(); const all = ALL_DESTS(); const order = s.navOrder ?? []; const hidden = new Set(s.navHidden ?? []);
   const rank = (n: string) => { const i = order.indexOf(n); return i < 0 ? 100 + all.findIndex((d) => d[0] === n) : i; };
-  return [...all.filter((d) => d[0] !== 'settings' && !hidden.has(d[0])).sort((a, b) => rank(a[0]) - rank(b[0])), all[all.length - 1]];
+  let shown = all.filter((d) => d[0] !== 'settings' && !hidden.has(d[0]));
+  // (A phone's bar holds eight places at most at a 40-px target: Capture, the newest, steps aside on a full bar unless
+  // the reader placed it — Settings → The app — or reaches it from Files.)
+  if (!isPc() && shown.length > 7 && !order.includes('capture')) shown = shown.filter((d) => d[0] !== 'capture');
+  return [...shown.sort((a, b) => rank(a[0]) - rank(b[0])), all[all.length - 1]];
 };
 const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], s.navHidden ?? []]);
 const wide = matchMedia('(min-width: 1024px) and (pointer: fine)');
@@ -125,6 +130,7 @@ function mountInner(route: Route): void {
     case 'animeStudio': current = lazyView(() => import('./views/animeStudio').then((m) => m.animeStudioView(route.id, route.studio))); break;
     case 'install': { const pth = route.p; current = downloadsView(); setTimeout(() => void import('./views/apk').then((m) => m.installSheet(pth)), 80); break; }
     case 'screen': current = lazyView(() => import('./views/screen').then((m) => m.screenView())); break;
+    case 'capture': current = lazyView(() => import('./capture/section').then((m) => m.captureView())); break;
     // (0.21 P2: Android has its own, smaller page — the paired Bluetooth devices — views/batphone.ts.)
     case 'battery': current = lazyView(() => (nativePlatform() === 'android' ? import('./views/batphone').then((m) => m.batPhoneView()) : import('./views/battery').then((m) => m.batteryView()))); break;
     case 'files': current = lazyView(() => import('./views/files').then((m) => m.filesView(route))); break;

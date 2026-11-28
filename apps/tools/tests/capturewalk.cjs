@@ -112,7 +112,7 @@ async function fit(p, label) {
     const vw = innerWidth, vh = innerHeight; const box = document.querySelector('.kt-cap-panel') || document.querySelector('.cap-sheet'); if (!box) return { none: true };
     const els = [...box.querySelectorAll('button, input, .pick-btn, summary')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).visibility !== 'hidden'; });
     const out = [...els.filter((e) => !e.closest('.cap-tiles')), ...box.querySelectorAll('.cap-tiles')].filter((e) => { const r = e.getBoundingClientRect(); return r.left < -1 || r.right > vw + 1; }).map((e) => e.textContent || e.getAttribute('aria-label'));
-    const small = els.filter((e) => { const r = e.getBoundingClientRect(); return (r.height < 40 || r.width < 40) && !e.closest('.cap-more:not([open])') && e.type !== 'checkbox'; }).map((e) => `${(e.textContent || e.getAttribute('aria-label') || e.className).slice(0, 30)} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`);
+    const small = els.filter((e) => { const r = e.getBoundingClientRect(); return (r.height < 40 || r.width < 40) && !e.closest('.cap-more:not([open]), .cap-settings:not([open])') && e.type !== 'checkbox'; }).map((e) => `${(e.textContent || e.getAttribute('aria-label') || e.className).slice(0, 30)} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`);
     const acts = [...box.querySelectorAll('.cap-actions > .btn')].map((e) => Math.round(e.getBoundingClientRect().width));
     const over = []; const rows = els.filter((e) => !e.closest('.cap-tiles') && !e.closest('.cap-actions')); for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) { if (rows[i].contains(rows[j]) || rows[j].contains(rows[i])) continue; const a = rows[i].getBoundingClientRect(), b = rows[j].getBoundingClientRect(); if (a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2) over.push(`${rows[i].textContent.slice(0, 20)} / ${rows[j].textContent.slice(0, 20)}`); }
     const yellow = [...box.querySelectorAll('*')].some((e) => { const c = getComputedStyle(e).backgroundColor; const m = /rgba?\((\d+), (\d+), (\d+)/.exec(c); if (!m) return false; const [r, g, b] = m.slice(1).map(Number); return r > 180 && g > 120 && b < 90 && r - b > 120; });
@@ -150,6 +150,7 @@ async function run(br, port, lang, kind) {
   ok(`${L}: four picks proposed, each with its picture and time`, tiles.length === 4 && (await p.$$('.cap-tile img')).length === 4, tiles);
   ok(`${L}: one per scene (never two from one 3 s scene)`, new Set(tiles.map((x) => Math.floor((Number(x.split(':')[0]) * 60 + Number(x.split(':')[1])) / 3))).size === 4, tiles);
   ok(`${L}: the picks marked on the seek bar`, (await p.$$('.kt-seek .kt-capmark')).length === 4);
+  ok(`${L}: the picks right under the mode switch, the settings folded under «Settings»`, await p.evaluate((b) => { const box = document.querySelector(b); const mode = box.querySelector('.cap-mode'), tiles = box.querySelector('.cap-tiles'), st = box.querySelector('.cap-settings'); return !!mode && !!tiles && !!st && !st.open && mode.getBoundingClientRect().bottom <= tiles.getBoundingClientRect().top && tiles.getBoundingClientRect().bottom <= st.getBoundingClientRect().top; }, box));
   const ex = await p.$eval('.cap-example', (e) => e.textContent);
   ok(`${L}: the live example of the first name`, /Made-up Show - 03 1 0m0\ds\.png/.test(ex), ex);
   await fit(p, `${L} sheet`);
@@ -197,6 +198,8 @@ async function run(br, port, lang, kind) {
   await p.waitForFunction(() => /cancel|أُلغي/i.test(document.querySelector('.cap-status')?.textContent || ''), null, { timeout: 30000 }).catch(() => undefined); slow = 0;
   ok(`${L}: a cancelled run leaves nothing behind`, walk(out).length === beforeCancel && !walk(out).some((f) => /cancelled|kt-part/.test(f)), walk(out).slice(-6));
   // The preset saved here is there when the sheet opens again.
+  // (The settings are folded under «Settings», below the picks: opened first.)
+  if (!(await p.$('.cap-settings[open]'))) await p.locator('.cap-settings > summary').click();
   await p.locator('.cap-more summary').click(); await p.waitForSelector('.cap-more[open] .cap-presets');
   await p.locator('.cap-presets button[aria-label]').first().click(); await p.locator('.sheet input.cap-text').last().fill('Walk preset'); await p.locator('.sheet .btn.primary').last().evaluate((e) => e.click()); await p.waitForFunction(() => (JSON.parse(localStorage.getItem('kt.settings')).capture?.presets ?? []).length > 0, null, { timeout: 5000 }).catch(() => undefined);
   const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).capture.presets.map((x) => x.name));

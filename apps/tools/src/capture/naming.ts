@@ -68,3 +68,9 @@ export function folderName(mode: 'episode' | 'custom', file: string, custom: str
   const stem = safePart(mode === 'custom' && custom.trim() ? custom : file.replace(/\.[^./\\]+$/, '')) || 'Capture';
   return unique(stem, '', new Set([...existing].map((x) => x.toLowerCase())));
 }
+/** One picture of a batch named again (made anew at another time: swapped, nudged, added on the scene map): picture
+ *  `i` of `count` at `t`, safe, apart from `existing`. */
+export function oneName(o: NamingOptions, i: number, count: number, t: number, ext: string, ctx: NameContext, existing: Iterable<string> = []): string {
+  const taken = new Set<string>([...existing].map((x) => x.toLowerCase())); const stem = safePart(fillPattern(patternOf(o), i, count, t, { ...ctx, custom: ctx.custom ?? o.custom })) || String(i + 1).padStart(String(count).length, '0');
+  return unique(stem, ext, taken);
+}

@@ -37,7 +37,7 @@ export interface CaptureJob {
   picks?: Pick[]; gifs?: GifMoment[]; /** All frames: the estimate the user agreed to. */ estimate?: AllEstimate;
   on(fn: (j: CaptureJob) => void): () => void; cancel(): void; pause(): void; resume(): void;
 }
-export interface PreparedPicks { scan: ScanResult; picks: Pick[]; gifs: GifMoment[]; probe: ProbeInfo }
+export interface PreparedPicks { scan: ScanResult; picks: Pick[]; gifs: GifMoment[]; probe: ProbeInfo; /** The lines read (the subtitle shown, or the file's own text track): the scene map's speech track. */ cues: CueLite[] }
 
 export const pickOptions = (r: Recipe, seed: number): PickOptions => ({ skipRanges: r.skipRanges, dropDupes: r.dropDupes, rejectBad: r.rejectBad, random: r.random, seed });
 export const gifOptions = (r: Recipe, seed: number, cues: CueLite[]): GifOptions => ({ ...pickOptions(r, seed), minLen: r.gif.minLen, maxLen: r.gif.maxLen, byLine: r.gif.byLine, cues });
@@ -55,7 +55,7 @@ export async function prepare(s: CaptureSource, r: Recipe, seed: number, o: { id
   const scan = await scanVideo(io, s.src, keyOf(s), { id: o.id, probe, chapters: s.chapters ?? probe.chapters, cues, onProgress: (d) => o.onProgress?.(d), isCancelled: o.isCancelled, waitIfPaused: o.waitIfPaused });
   const picks = r.stills || r.grid ? pickStills(scan, r.count, pickOptions(r, seed)) : [];
   const gifs = r.gifs && io.kind !== 'web' ? pickGifMoments(scan, r.gifCount, gifOptions(r, seed, cues)) : [];
-  return { scan, picks, gifs, probe };
+  return { scan, picks, gifs, probe, cues };
 }
 /** Small pictures of the picks (the preview's grid), one by one as they come. */
 export async function previewTiles(s: CaptureSource, picks: Pick[], width: number, each: (i: number, img: Uint8Array) => void, o: { id: string; isCancelled?(): boolean }, io: CaptureIO = captureIO()): Promise<void> {
@@ -94,6 +94,19 @@ async function extractSub(io: CaptureIO, src: string, out: string, id: string): 
   const host = ((window.kurokawaTools as unknown as Partial<FfRun> | undefined)?.ffmpeg ? window.kurokawaTools : (await import('../native')).ktPlugin()) as unknown as Partial<FfRun> | null;
   if (!host?.ffmpeg) return null; const r = await host.ffmpeg({ id: `${id}-sub`, args: ['-hide_banner', '-nostdin', '-v', 'error', '-y', '-i', src, '-map', '0:s:0', '-c:s', 'ass', '-f', 'ass', out] }).catch(() => null);
   if (!r || r.code !== 0) return null; const b = await io.read(out); return b ? new TextDecoder().decode(b) : null;
+}
+
+/** One still made again (the section's swap, nudge, a pick added by hand): the frame at `t` written to `out` as the
+ *  recipe asks — its width, format, quality, the subtitles drawn in —, nothing temporary left behind. The web build
+ *  gives its bytes back instead. `tile`: also a small JPEG of that width. */
+export async function renderStill(s: CaptureSource, r: Recipe, t: number, out: string, id: string, o: { tile?: number } = {}, io: CaptureIO = captureIO()): Promise<{ bytes?: Uint8Array; tile?: Uint8Array }> {
+  const made: string[] = []; const web = io.kind === 'web';
+  try {
+    const probe = await io.probe(s.src);
+    if (web) (await import('./webSubs')).setWebCues(r.subs === 'drawn' ? sourceCues(s) : []);
+    const plan = r.subs === 'drawn' && !web ? await subPlan(io, s, r, probe, id, made).catch(() => null) : null;
+    return await io.frame(s.src, t, { width: r.width, format: r.format, quality: r.quality, subs: plan, out: web ? undefined : out, tile: o.tile || undefined }, `${id}-f`);
+  } finally { for (const p of made) await io.remove(p).catch(() => undefined); }
 }
 
 /* ---------- All frames ---------- */

@@ -25,6 +25,10 @@ async function store(r: ScanResult): Promise<void> {
     await db.setMeta(IX, ix);
   } catch { /* private mode: no cache */ }
 }
+/** The scan cache: how many files, and roughly how much room (the section's «Clear cache» line). */
+export async function scanCacheInfo(): Promise<{ count: number; bytes: number }> {
+  try { const ix = (await db.getMeta<{ key: string }[]>(IX)) ?? []; let bytes = 0; for (const x of ix) { const p = await db.getMeta<Packed>(`capture:scan:${x.key}`); if (p) bytes += p.s.length * (p.s[0]?.length ?? 22) * 8 + 200; } return { count: ix.length, bytes }; } catch { return { count: 0, bytes: 0 }; }
+}
 export async function forgetScans(): Promise<void> { try { for (const x of (await db.getMeta<{ key: string }[]>(IX)) ?? []) await db.deleteMeta(`capture:scan:${x.key}`); await db.deleteMeta(IX); } catch { /* none */ } }
 
 export interface ScanOptions { fps?: number; chunk?: number; chapters?: Chapter[]; cues?: CueLite[]; onProgress?(done: number, total: number): void; isCancelled?(): boolean; waitIfPaused?(): Promise<void>; id: string; probe?: ProbeInfo }

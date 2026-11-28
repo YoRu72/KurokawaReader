@@ -20,6 +20,8 @@ interface Cand { scene: Scene; i: number; t: number; score: number; mid: number;
 /** Two picks look alike: the same shot's colours (quarters within this mean distance), whatever their time. */
 export const LOOKALIKE = 16;
 /** Every sixth stretch prefers a scene with no one in it, so a batch keeps some scenery. */
+/** A candidate «has a subject» from this share of its skin-toned middle (relative to 12 %: about 3.6 % of it). */
+export const SUBJECT = 0.3;
 export const isSceneryBucket = (k: number, n: number): boolean => n >= 4 && k % 6 === 5 % Math.min(6, n);
 /** The candidate frame of each usable scene (its best sample), with a quality score. */
 function candidates(scan: ScanResult, o: PickOptions): Cand[] {
@@ -66,6 +68,9 @@ function choose(pool: Cand[], taken: Pick[], o: PickOptions, scan: ScanResult, r
     worth.set(c, c.score + (scenery ? (c.subject < 0.2 ? 0.8 : 0) : 0.4 * c.subject) - 1.0 * alike);
   }
   ok.sort((a, b) => worth.get(b)! - worth.get(a)!);
+  // (Outside a scenery stretch, a frame with a subject always wins over one without — an empty table, an empty boat —
+  // when the stretch has one at all: scenery stays about one pick in six.)
+  if (!scenery && ok.some((c) => c.subject >= SUBJECT)) { const withOne = ok.filter((c) => c.subject >= SUBJECT); ok.length = 0; ok.push(...withOne); }
   if (!o.random) return ok[0];
   // (The good ones: the better half of what is left, at least three; one of them by the seeded draw.)
   const good = ok.slice(0, Math.max(3, Math.ceil(ok.length / 2))); return good[Math.floor(rand() * good.length)];
@@ -98,10 +103,32 @@ export function rerollOne(scan: ScanResult, picks: Pick[], index: number, o: Pic
   const n = picks.length; const cur = picks[index]; if (!cur) return picks; const others = picks.filter((_, i) => i !== index);
   const bucket = bucketer(scan, o, n); const cands = candidates(scan, o).filter((c) => c.scene.index !== cur.scene);
   const rand = rng(seed); const k = cur.bucket >= 0 ? cur.bucket : bucket(cur.t);
-  const c = choose(cands.filter((x) => bucket(x.mid) === k), others, { ...o, random: true }, scan, rand) ?? choose(cands, others, { ...o, random: true }, scan, rand);
+  const sc = isSceneryBucket(k, n);
+  const c = choose(cands.filter((x) => bucket(x.mid) === k), others, { ...o, random: true }, scan, rand, sc) ?? choose(cands, others, { ...o, random: true }, scan, rand, sc);
   if (!c) return picks;
   const next = picks.slice(); next[index] = { t: c.t, scene: c.scene.index, bucket: k, reason: 'reroll' }; return next;
 }
+/** Another frame of the SAME scene as `p` (the section's «another from this scene»): a sharp, bright, calm sample at least
+ *  half a second from the one shown, by the seeded draw among the better half; null when the scene has no other. */
+export function swapInScene(scan: ScanResult, p: Pick, seed: number): Pick | null {
+  const sc = scan.scenes.find((x) => x.index === p.scene) ?? scan.scenes.find((x) => p.t >= x.start && p.t < x.end); if (!sc) return null;
+  const s = scan.samples; const pool: { t: number; q: number }[] = [];
+  for (let i = sc.samples[0]; i <= sc.samples[1]; i++) {
+    const x = s[i]; if (!x || Math.abs(x.t - p.t) < 0.5 || x.luma < DARK + 6 || inTransition(scan.cuts, x.t, 0.25)) continue;
+    pool.push({ t: x.t, q: x.sharp - x.motion * 20 });
+  }
+  if (!pool.length) return null; pool.sort((a, b) => b.q - a.q);
+  const good = pool.slice(0, Math.max(2, Math.ceil(pool.length / 2))); const g = good[Math.floor(rng(seed)() * good.length)];
+  return { t: Math.round(g.t * 1000) / 1000, scene: sc.index, bucket: p.bucket, reason: 'reroll' };
+}
+/** A pick for a scene chosen by hand (the scene map's «pick this scene»): its sharpest usable frame, else its middle. */
+export function pickScene(scan: ScanResult, index: number): Pick | null {
+  const sc = scan.scenes.find((x) => x.index === index); if (!sc) return null;
+  const t = sc.best >= 0 ? scan.samples[sc.best].t : (sc.start + sc.end) / 2;
+  return { t: Math.round(t * 1000) / 1000, scene: sc.index, bucket: -1, reason: 'manual' };
+}
+/** A pick at an exact moment (the scene map clicked there). */
+export const pickAt = (scan: ScanResult, t: number): Pick => { const x = Math.min(Math.max(0, t), Math.max(0, scan.duration - 0.05)); return { t: Math.round(x * 1000) / 1000, scene: sceneAt(scan, x), bucket: -1, reason: 'manual' }; };
 /** A pick moved: by frames (`unit` 'frame', at the video's rate) or seconds; kept inside the video. */
 export function nudge(scan: ScanResult, p: Pick, by: number, unit: 'frame' | 'second'): Pick {
   const step = unit === 'frame' ? 1 / (scan.fps || 24) : 1; const t = Math.min(Math.max(0, p.t + by * step), Math.max(0, scan.duration - step));

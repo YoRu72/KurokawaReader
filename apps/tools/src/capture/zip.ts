@@ -16,3 +16,13 @@ export function zipStore(files: { name: string; bytes: Uint8Array }[], when = ne
   E.setUint32(0, 0x06054b50, true); E.setUint16(8, files.length, true); E.setUint16(10, files.length, true); E.setUint32(12, csize, true); E.setUint32(16, off, true);
   const parts = [...locals, ...centrals, new Uint8Array(E.buffer)]; const out = new Uint8Array(parts.reduce((a, b) => a + b.length, 0)); let k = 0; for (const p of parts) { out.set(p, k); k += p.length; } return out;
 }
+/** The files of a zip this app made (stored entries, read by their local headers): the web build's results shown again. */
+export function unzipStore(z: Uint8Array): { name: string; bytes: Uint8Array }[] {
+  const dv = new DataView(z.buffer, z.byteOffset, z.byteLength); const dec = new TextDecoder(); const out: { name: string; bytes: Uint8Array }[] = []; let o = 0;
+  while (o + 30 <= z.length && dv.getUint32(o, true) === 0x04034b50) {
+    const method = dv.getUint16(o + 8, true); const size = dv.getUint32(o + 18, true); const nl = dv.getUint16(o + 26, true), xl = dv.getUint16(o + 28, true);
+    const name = dec.decode(z.subarray(o + 30, o + 30 + nl)); const at = o + 30 + nl + xl; if (at + size > z.length) break;
+    if (method === 0) out.push({ name, bytes: z.slice(at, at + size) }); o = at + size;
+  }
+  return out;
+}

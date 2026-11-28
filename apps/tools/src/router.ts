@@ -15,6 +15,8 @@ export type Route =
   | { name: 'videos'; tab?: string; folder?: string; srv?: string; p?: string }
   | { name: 'courses'; url?: string }
   | { name: 'screen' }
+  /** Capture: the section of stills, grids and GIFs taken from episodes (its Library: the episodes, the gallery). */
+  | { name: 'capture' }
   /** Device battery (a computer's: the batteries of mice, keyboards, headsets, controllers). */
   | { name: 'battery' }
   | { name: 'files'; p?: string; save?: string; c?: string; /** A stamp that only forces the page to be built anew (panes toggled). */ t?: string }
@@ -40,6 +42,7 @@ export function parseRoute(hash = location.hash): Route {
   if (p.startsWith('/subs')) return { name: 'subs', q: sp.get('q') ?? undefined };
   const tvt = /^\/tv\/(movie|series)\/(tt\d+)/.exec(p); if (tvt) return { name: 'tvTitle', type: tvt[1] as 'movie', id: tvt[2], season: sp.get('s') ? Number(sp.get('s')) : undefined };
   if (p.startsWith('/screen')) return { name: 'screen' };
+  if (p.startsWith('/capture')) return { name: 'capture' };
   if (p.startsWith('/battery')) return { name: 'battery' };
   if (p.startsWith('/pick')) return { name: 'pick', t: sp.get('t') ?? undefined };
   if (p.startsWith('/files')) return { name: 'files', p: sp.get('p') ?? undefined, save: sp.get('save') ?? undefined, c: sp.get('c') ?? undefined, t: sp.get('t') ?? undefined };
@@ -73,6 +76,7 @@ export function sectionOfRoute(r: Route): string {
     case 'videos': case 'courses': return 'videos';
     case 'files': case 'pick': case 'openWith': return 'files';
     case 'subs': return 'subs';
+    case 'capture': return 'capture';
     case 'search': return 'search';
     default: { const never: never = r; return never; }
   }

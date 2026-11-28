@@ -30,7 +30,21 @@ export interface Recipe {
   gif: { minLen: number; maxLen: number; byLine: boolean; width: number; fps: number };
 }
 export interface Preset { id: string; name: string; /** A built-in preset's name is its string key. */ builtin?: boolean; recipe: Recipe }
-export interface CaptureStore { presets: Preset[]; last?: Recipe; lastPreset?: string }
+/** The Capture section's own choices. */
+export interface SectionPrefs {
+  /** Run the recipe by itself when a file is added (on by default); off: each episode waits for «Smart pick». */
+  auto: boolean;
+  /** Results in a docked side panel (a computer) / a sheet (a phone) instead of under the episode (off by default). */
+  side: boolean;
+  /** Keep the episodes listed across restarts (on by default). */
+  keep: boolean;
+  /** The preset the section runs (its own; the player's sheet keeps `lastPreset`). */
+  preset?: string;
+  recipe?: Recipe;
+}
+export const SECTION_DEFAULTS: SectionPrefs = { auto: true, side: false, keep: true };
+export const sectionPrefs = (st: CaptureStore | undefined): SectionPrefs => ({ ...SECTION_DEFAULTS, ...(st?.section ?? {}), recipe: st?.section?.recipe ? cleanRecipe(st.section.recipe) : undefined });
+export interface CaptureStore { presets: Preset[]; last?: Recipe; lastPreset?: string; section?: Partial<SectionPrefs> }
 
 export const DEFAULT_RECIPE: Recipe = {
   mode: 'pick', allDistinct: true, range: null,
@@ -72,3 +86,8 @@ export function savePreset(st: CaptureStore | undefined, name: string, recipe: R
   return { ...(st ?? {}), presets: next.slice(-30), lastPreset: pid };
 }
 export function removePreset(st: CaptureStore | undefined, id: string): CaptureStore { return { ...(st ?? { presets: [] }), presets: (st?.presets ?? []).filter((p) => p.id !== id) }; }
+/** One of the user's presets given another name (a built-in one keeps its own). */
+export function renamePreset(st: CaptureStore | undefined, id: string, name: string): CaptureStore {
+  const nm = name.trim(); if (!nm) return st ?? { presets: [] };
+  return { ...(st ?? { presets: [] }), presets: (st?.presets ?? []).map((p) => (p.id === id && !p.builtin ? { ...p, name: nm } : p)) };
+}

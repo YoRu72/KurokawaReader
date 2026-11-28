@@ -747,10 +747,14 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
       { ic: 'trash', label: t('delete'), prio: 5, danger: true, run: () => void confirmDelete([...picked]) },
       ...(plug() && !isVirtual(at) ? [{ ic: 'lock', label: t('vaultLock'), prio: 8, run: () => { const ps = [...picked]; leaveSel(); void import('./filesMore').then((m) => { if (!m.canVault()) { toast(t('vaultUnavailable'), 'error'); return; } m.vaultSheet(!ps.every((x) => /\.kurokawa$/i.test(x)), ps, jobRow, () => void load()); }); } }] : []),
       ...(one ? [{ ic: 'pen', label: t('rename'), prio: 4, run: () => renameSheet(one) }] : []),
-      { ic: 'share', label: t('share'), prio: 6, run: () => void shareMany([...picked]) }];
+      { ic: 'share', label: t('share'), prio: 6, run: () => void shareMany([...picked]) },
+      ...(capturable([...picked]).length ? [{ ic: 'aperture', label: t('capInCapture'), prio: 7, run: () => toCapture(capturable([...picked])) }] : [])];
     paintSelBar();
   };
   const leaveSel = () => { selecting = false; picked.clear(); applySel(); drawSel(); };
+  /** Video files sent to the Capture section (it lists them and, as set there, captures them by itself). */
+  const capturable = (ps: string[]): Entry[] => ps.map((p) => entries.find((x) => x.path === p)).filter((x): x is Entry => !!x && !x.dir && !isVirtual(x.path) && !isArc(x.path) && kindOfFile(x.name) === 'video');
+  const toCapture = (es: Entry[]): void => { if (!es.length) return; leaveSel(); void import('../capture/live').then(async (m) => { await m.addFiles(es.map((x) => ({ src: x.path, name: x.name, size: x.size > 0 ? x.size : undefined, mtime: x.mtime > 0 ? x.mtime : undefined }))); navigate('/capture'); }); };
   const invertSel = () => { for (const e of shown()) { if (picked.has(e.path)) picked.delete(e.path); else picked.add(e.path); } if (!picked.size) selecting = false; applySel(); drawSel(); };
   // (Drag-choosing: after the long press, the finger moving on over rows chooses the rows it passes; at the screen's top or
   // bottom edge the list scrolls. The touch is the drag's alone — taken through the touch owner — until the finger is up.)
@@ -770,7 +774,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
   const multiMoreSheet = (): void => {
     const sh = openSheet(t('filesSelCount', { n: localDigits(picked.size) }), t('close')); const ps = [...picked];
     const act = (ic: string, label: string, fn: () => void) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'name' }, label));
-    const g1: HTMLElement[] = [act('share', t('share'), () => void shareMany(ps))];
+    const vids = capturable(ps); const g1: HTMLElement[] = [act('share', t('share'), () => void shareMany(ps)), ...(vids.length ? [act('aperture', t('capInCaptureN', { n: localDigits(vids.length) }), () => toCapture(vids))] : [])];
     const g2: HTMLElement[] = [act('pen', t('filesBatchRename'), () => void batchRename()), ...(arcOk() ? [act('archive', t('filesCompress'), () => void compress(ps))] : []), ...(comparePair() ? [act('columns', t('filesCompare'), () => { const pr = comparePair(); if (pr) runCompare(pr); })] : [])];
     const g3: HTMLElement[] = plug() && !isVirtual(at) ? [act('lock', t('vaultLock'), () => { leaveSel(); void import('./filesMore').then((m) => { if (!m.canVault()) { toast(t('vaultUnavailable'), 'error'); return; } m.vaultSheet(!ps.every((x) => /\.kurokawa$/i.test(x)), ps, jobRow, () => void load()); }); })] : [];
     sh.body.append(...[g1, g2, g3].filter((g) => g.length).map((g) => h('div', { class: 'dest-list more-grp' }, ...g)));
@@ -969,6 +973,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
       ...G(1, (pl && !e.dir ? [act('apps', t('openWith'), () => { if (pl.appsFor) void chooseThenOpen(e); else void pl.openWith({ path: e.path, mime: mimeOf(e.name), title: e.name }); }), act('type', t('filesOpenAs'), () => openAs(e))] : [])),
       ...G(1, (!pl && !e.dir && !isVirtual(e.path) && !isArc(e.path) && desk()?.openPath ? [act('apps', t('openWith'), () => void chooseThenOpen(e))] : [])),
       ...G(1, (pl ? [act('share', t('share'), () => void pl.shareFile({ path: e.path, title: e.name }))] : [])),
+      ...G(1, (capturable([e.path]).length ? [act('aperture', t('capInCapture'), () => toCapture([e]))] : [])),
       ...G(0, (canJobs() ? [act('copy', t('filesCopy'), () => copyPicked('copy', [e.path])), act('scissors', t('filesCut'), () => copyPicked('move', [e.path]))] : [])),
       ...G(0, [act('pen', t('rename'), () => renameSheet(e))]),
       ...G(4, (pl ? [act('lock', /\.kurokawa$/i.test(e.name) ? t('vaultUnlock') : t('vaultLock'), () => void import('./filesMore').then((m) => { if (!m.canVault()) { toast(t('vaultUnavailable'), 'error'); return; } m.vaultSheet(!/\.kurokawa$/i.test(e.name), [e.path], jobRow, () => void load()); }))] : [])),

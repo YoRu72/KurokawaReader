@@ -85,7 +85,7 @@ export function openCapture(ctx: CaptureCtx): void {
 
   // ---- the form
   const form = h('div', { class: 'cap-form' });
-  let moreOpen = false;
+  let moreOpen = false; let settingsOpen: boolean | undefined; const settingsBox = h('div', { class: 'cap-settings-box' });
   function draw(): void {
     const web = io.kind === 'web'; const pc = isPc(); const widths = [0, 1920, 1280, 960, 640].filter((w) => !w || !srcW() || w < srcW());
     const gridChip = r.grid ? h('button', { type: 'button', class: 'chip cap-chip', dir: 'ltr', 'aria-label': t('capGridColumns'), onclick: () => { moreOpen = true; draw(); } }, `${r.grid_.cols}×${Math.max(1, Math.ceil(r.count / r.grid_.cols))}`) : null;
@@ -131,10 +131,15 @@ export function openCapture(ctx: CaptureCtx): void {
       moreSet = pc ? [h('small', { class: 'src' }, t('capAllNames'))] : [width, ...whereRows, h('small', { class: 'src' }, t('capAllNames'))];
     }
     const more = h('details', { class: 'cap-more', open: moreOpen, ontoggle: (e: Event) => { moreOpen = (e.target as HTMLDetailsElement).open; } }, h('summary', null, t('capMoreOptions')), ...moreSet.filter((x): x is HTMLElement => !!x));
+    // (The picks come first, right under the mode switch; the settings folded under «Settings» — open by themselves
+    // when there are no picks to show: all frames, a stream still downloading.)
     form.replaceChildren(...([
       ...(streaming ? [h('p', { class: 'cap-note', role: 'status' }, icon('download'), h('span', null, t('capStreamWait')))] : []),
-      ...shortSet, more,
+      shortSet[0] === modeRow ? modeRow : null,
     ] as (HTMLElement | null)[]).filter((x): x is HTMLElement => !!x));
+    const open = settingsOpen ?? (r.mode === 'all' || streaming);
+    settingsBox.replaceChildren(h('details', { class: 'cap-settings', open, ontoggle: (e: Event) => { settingsOpen = (e.target as HTMLDetailsElement).open; } }, h('summary', null, icon('settings'), h('span', null, t('capSettings'))),
+      ...[...shortSet.filter((x) => x !== modeRow), more].filter((x): x is HTMLElement => !!x)));
     paintExample(); drawActions(); drawPreview();
   }
   const gridPresetOf = (): GridPreset => (Object.keys(GRID_PRESETS) as GridPreset[]).find((k) => GRID_PRESETS[k].cols === r.grid_.cols && GRID_PRESETS[k].width === r.grid_.width) ?? 'storyboard';
@@ -242,7 +247,7 @@ export function openCapture(ctx: CaptureCtx): void {
       h('button', { type: 'button', class: 'btn tonal', disabled: busy, onclick: pickAgain }, icon('shuffle'), h('span', null, prep ? t('capPickAgain') : t('capPreview'))),
       h('button', { type: 'button', class: 'btn primary', disabled: busy, onclick: save }, h('span', null, isPc() || io.kind === 'web' || r.dest ? t(what as 'capSaveStills', { n: num(n), g: num(r.gifCount) }) : t('capSaveToPictures'))));
   }
-  body.append(form, status, preview); draw();
+  body.append(form, status, preview, settingsBox); draw();
   // (The picks proposed at once — a scanned episode's from its cache; a stream's only once it is whole.)
   if (!streaming && r.mode === 'pick' && (r.stills || r.grid)) void runPreview();
 }

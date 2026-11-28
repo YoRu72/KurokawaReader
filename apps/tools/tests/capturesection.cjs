@@ -1,0 +1,359 @@
+// node tests/capturesection.cjs [en|ar]: the Capture section end to end, on made-up clips (scenes of ffmpeg's own test
+// sources, hard cuts every 3 s), at a computer's width (the shell's bridge faked) and a phone's (the plugin faked);
+// both fakes run this machine's real ffmpeg on files in a temporary folder (nothing outside it is read or written).
+// Checked: episodes added (several at once) are run by themselves with «Run by itself» on, wait for «Smart pick» with
+// it off, one at a time (the next waits in line); results under the episode or in the side panel (a sheet on a
+// phone), their thumbnails seen without scrolling; a still swapped for another of its scene, nudged a frame, pinned,
+// removed; «Pick again» keeps the pinned one; the scene map with a pick added on it; the options that appear only
+// when relevant (all frames, the grid, GIFs, subtitles drawn in); the grid tool's output at the size it says; the
+// gallery's filters and a file deleted outside the app dropped; the list kept across a restart; «Clear history»
+// keeping the files; a download in progress waiting and starting by itself when it completes (the download engine's
+// signal faked); nothing past the screen's edges, targets of 40 px, no yellow. KR_REAL_VIDEO=<episode> adds a timed
+// run of the section's «Smart pick» on it (skipped when unset); CAP_SHOTS=<dir> keeps screenshots, CAP_VIDEO=<dir> a
+// recording of the computer's walk.
+const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os'); const { execFileSync, spawn } = require('node:child_process');
+const DIST = path.join(__dirname, '..', 'dist'); const LANGS = process.argv[2] ? [process.argv[2]] : ['en', 'ar'];
+const ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kt-capsec-'))); const MEDIA = path.join(ROOT, 'media'), TMP = path.join(ROOT, 'tmp'), OUT = path.join(ROOT, 'out');
+for (const d of [MEDIA, TMP, OUT]) fs.mkdirSync(d, { recursive: true });
+const SHOTS = process.env.CAP_SHOTS || ''; const VIDEO = process.env.CAP_VIDEO || ''; const REAL = process.env.KR_REAL_VIDEO || '';
+let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); };
+setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, (REAL ? 1500 : 900) * 1000).unref();
+// Three made-up clips: eight scenes each (moving test patterns, no text drawn by ffmpeg), a hard cut every 3 s.
+const clip = (name, order) => {
+  const srcs = ['testsrc2=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=30', 'life=size=640x360:rate=25:mold=10:ratio=0.5', 'testsrc=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=110', 'mptestsrc=rate=25', 'cellauto=size=640x360:rate=25:rule=90', 'life=size=640x360:rate=25:mold=4:ratio=0.3:seed=7'];
+  const ss = order.map((i) => srcs[i]); const args = ['-loglevel', 'error', '-y']; ss.forEach((s) => args.push('-f', 'lavfi', '-t', '3', '-i', s));
+  args.push('-filter_complex', ss.map((_, i) => `[${i}:v]scale=640:360,format=yuv420p,setsar=1,fps=25[v${i}]`).join(';') + ';' + ss.map((_, i) => `[v${i}]`).join('') + `concat=n=${ss.length}:v=1:a=0[o]`, '-map', '[o]', '-c:v', 'libvpx', '-b:v', '800k', '-g', '25', path.join(MEDIA, name));
+  execFileSync('ffmpeg', args);
+};
+try { clip('Made-up Show - 01.webm', [0, 1, 2, 3, 4, 5, 6, 7]); clip('Made-up Show - 02.webm', [3, 4, 0, 5, 1, 2, 7, 6]); clip('Made-up Show - 03.webm', [5, 2, 4, 1, 3, 0, 6, 7]); }
+catch { if (process.env.KT_REQUIRE_FFMPEG) { console.log('FAIL ffmpeg is required here (KT_REQUIRE_FFMPEG)'); process.exit(1); } console.log('ffmpeg not available - capturesection skipped'); process.exit(0); }
+const C1 = path.join(MEDIA, 'Made-up Show - 01.webm'), C2 = path.join(MEDIA, 'Made-up Show - 02.webm'), C3 = path.join(MEDIA, 'Made-up Show - 03.webm');
+
+/* ---- the node side of both fakes: only inside ROOT (and the real episode, read-only, when asked) ---- */
+const REAL_OUT = REAL ? path.resolve(process.env.CAP_REAL_OUT || path.join(ROOT, 'real')) : '';
+const inside = (p) => typeof p === 'string' && (p === REAL || path.resolve(p).startsWith(ROOT + path.sep) || path.resolve(p) === ROOT || (!!REAL_OUT && (path.resolve(p) === REAL_OUT || path.resolve(p).startsWith(REAL_OUT + path.sep))));
+const guard = (p) => { if (!inside(p)) throw new Error(`outside the test folder: ${p}`); return p; };
+const procs = new Map(); let slow = 0;
+const node = {
+  async ffmpeg({ id, args }) {
+    for (const a of args) if (/^\//.test(a) && !inside(a)) return { code: 1, log: `refused path ${a}` };
+    if (slow) await new Promise((r) => setTimeout(r, slow));
+    return await new Promise((res) => { const p = spawn('ffmpeg', args.filter((a) => a !== '-progress' && a !== 'pipe:1' && a !== '-nostats'), { stdio: ['ignore', 'ignore', 'pipe'] }); procs.set(id, p); let log = ''; p.stderr.on('data', (d) => { log += d; if (log.length > 20000) log = log.slice(-20000); }); p.on('close', (code, sig) => { procs.delete(id); res({ code: sig ? 255 : code ?? 1, log }); }); });
+  },
+  ffmpegCancel({ id }) { const p = procs.get(id); if (p) p.kill('SIGINT'); return null; },
+  ffprobe({ path: p }) { guard(p); return execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-show_chapters', '-of', 'json', p], { maxBuffer: 1 << 26 }).toString(); },
+  writeTemp({ name, text }) { const f = path.join(TMP, name.replace(/[\\/]/g, '_')); fs.writeFileSync(f, text); return f; },
+  writeTempBytes({ name, b64, sub }) { const d = path.join(TMP, (sub || '').replace(/[\\/]/g, '_')); fs.mkdirSync(d, { recursive: true }); const f = path.join(d, name.replace(/[\\/]/g, '_')); fs.writeFileSync(f, Buffer.from(b64, 'base64')); return f; },
+  read({ path: p }) { guard(p); return fs.readFileSync(p).toString('base64'); },
+  write({ path: p, b64 }) { guard(p); fs.writeFileSync(p, Buffer.from(b64, 'base64')); return null; },
+  remove({ path: p }) { guard(p); fs.rmSync(p, { recursive: true, force: true }); return null; },
+  mkdir({ path: p }) { guard(p); fs.mkdirSync(p, { recursive: true }); return { ok: true, path: p }; },
+  rename({ path: p, name }) { guard(p); const to = path.join(path.dirname(p), name); if (fs.existsSync(to)) return { ok: false }; fs.renameSync(p, to); return { ok: true, path: to }; },
+  list({ path: p }) { guard(p); return fs.existsSync(p) ? fs.readdirSync(p).map((name) => ({ name })) : []; },
+  stat({ path: p }) { if (!inside(p)) return { exists: false }; if (!fs.existsSync(p)) return { exists: false }; const s = fs.statSync(p); return { exists: true, size: s.size, mtime: s.mtimeMs, dir: s.isDirectory() }; },
+  copy({ paths, dest }) { guard(dest); for (const p of paths) { guard(p); fs.copyFileSync(p, path.join(dest, path.basename(p))); } return { id: 'c' }; },
+};
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webm': 'video/webm', '.png': 'image/png', '.jpg': 'image/jpeg', '.gif': 'image/gif' };
+const web = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x'); let p = decodeURIComponent(u.pathname); if (p === '/') p = '/index.html';
+  const f = p === '/file' ? u.searchParams.get('p') : p.startsWith('/media/') ? path.join(MEDIA, p.slice(7)) : path.join(DIST, p);
+  if (!f || (p === '/file' && !inside(f)) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'content-type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' }); fs.createReadStream(f).pipe(res);
+});
+
+/* ---- the two made-up hosts (run in the page) ---- */
+const PHONE = ([lang, port, out, section]) => {
+  const call = (op, o) => window.__node(op, o);
+  window.__tasks = window.__tasks || []; window.__ls = {}; window.__emit = (ev, data) => { for (const f of window.__ls[ev] || []) f(data); };
+  const api = {
+    addListener: async (ev, fn) => { (window.__ls[ev] ||= []).push(fn); return { remove() { window.__ls[ev] = (window.__ls[ev] || []).filter((x) => x !== fn); } }; },
+    list: async () => ({ tasks: window.__tasks }), defaultDir: async () => ({ dir: out }), localUrl: async (o) => ({ url: `http://127.0.0.1:${port}/file?p=${encodeURIComponent(o.path)}` }),
+    packStatus: async () => ({ python: { version: null, size: 0 }, ffmpeg: { version: '7', size: 1 }, mpv: { version: null, size: 0 } }),
+    ffmpeg: (o) => call('ffmpeg', o), ffmpegCancel: (o) => call('ffmpegCancel', o), ffprobe: async (o) => ({ json: await call('ffprobe', o) }),
+    writeTemp: async (o) => ({ path: await call('writeTemp', o) }), writeTempBytes: async (o) => ({ path: await call('writeTempBytes', o) }),
+    uriRead: async (o) => { const b64 = await call('read', o); return { b64, size: atob(b64).length, whole: true }; }, uriWrite: (o) => call('write', o), deletePath: (o) => call('remove', o),
+    filesMkdir: (o) => call('mkdir', o), filesRename: (o) => call('rename', o), filesList: async (o) => ({ items: await call('list', o) }), filesStat: (o) => call('stat', o),
+    pickDir: async () => ({ dir: out }), clipsDir: async () => ({ dir: `${out}/Movies/KUROKAWACLIPS` }), openWith: async (o) => { window.__opened = o; }, mediaScan: async () => ({}),
+    pickFile: async () => ({ paths: window.__pick || [] }), shareFiles: async (o) => { window.__shared = o; },
+  };
+  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }) }, PluginHeaders: [] };
+  try { localStorage.setItem('kr.lang', lang); if (!sessionStorage.getItem('cap-init')) { sessionStorage.setItem('cap-init', '1'); localStorage.removeItem('kt.capture.lib'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player', 'files'], navOrder: ['downloads'], playerWith: 'app', capture: { presets: [], section } })); } } catch { /* blank */ }
+};
+const PC = ([lang, port, out, section]) => {
+  const call = (op, o) => window.__node(op, o);
+  const ab = (b64) => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
+  const api = {
+    platform: 'desktop', available: true, os: 'linux', list: async () => [], onTasks: (fn) => { setTimeout(() => fn([]), 50); return () => {}; }, freeSpace: async () => 5e11,
+    fileUrl: async (p) => `http://127.0.0.1:${port}/file?p=${encodeURIComponent(p)}`,
+    ffmpeg: (o) => call('ffmpeg', o), ffmpegCancel: (id) => call('ffmpegCancel', { id }), ffprobe: async (p) => JSON.parse(await call('ffprobe', { path: p })), ffmpegAvailable: async () => ({ ok: true, path: 'ffmpeg' }), onFfmpegProgress: () => () => {},
+    writeTemp: (name, text) => call('writeTemp', { name, text }), writeTempBytes: (o) => call('writeTempBytes', o), readFile: async (p) => ab(await call('read', { path: p })), removeFile: (p) => call('remove', { path: p }), deletePath: (p) => call('remove', { path: p }),
+    filesMkdir: (o) => call('mkdir', o), filesRename: (o) => call('rename', o), filesStat: (o) => call('stat', o), listDir: async (p) => ({ entries: await call('list', { path: p }) }), openPath: async (p) => { window.__opened = p; }, defaultDir: async () => out, pickDir: async () => out,
+    pickFile: async () => window.__pick || [], filesJob: (o) => call('copy', o),
+  };
+  window.kurokawaTools = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => undefined) });
+  try { localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.pc.starter', '1'); if (!sessionStorage.getItem('cap-init')) { sessionStorage.setItem('cap-init', '1'); localStorage.removeItem('kt.capture.lib'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player', 'files'], playerWith: 'app', capture: { presets: [], section } })); } } catch { /* blank */ }
+  document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('pc'));
+};
+const RECIPE = (dest) => ({ mode: 'pick', allDistinct: true, stills: true, grid: true, gifs: false, count: 4, gifCount: 2, skipRanges: true, dropDupes: true, rejectBad: true, random: false, subs: 'off', format: 'png', quality: 92, width: 0, naming: { preset: 'file', includeTime: true, custom: '' }, folder: { make: true, mode: 'episode', custom: '' }, dest, grid_: { cols: 2, rows: 0, maxRows: 8, gap: 12, margin: 24, radius: 8, background: 'ink', labels: true, labelPos: 'bl', labelSize: 7, header: true, palette: false, width: 1280, format: 'jpg', quality: 90 }, gif: { minLen: 1, maxLen: 2, byLine: false, width: 320, fps: 10 } });
+
+const png = (f) => { try { const b = fs.readFileSync(f); return b.readUInt32BE(0) === 0x89504e47 ? { w: b.readUInt32BE(16), h: b.readUInt32BE(20) } : null; } catch { return null; } };
+const dims = (f) => { const o = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', f]).toString().trim().split(','); return { w: Number(o[0]), h: Number(o[1]) }; };
+const walk = (d) => (fs.existsSync(d) ? fs.readdirSync(d).flatMap((n) => { const p = path.join(d, n); return fs.statSync(p).isDirectory() ? [p + '/', ...walk(p)] : [p]; }) : []);
+const lib = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('kt.capture.lib') || '{"episodes":[]}'));
+const until = async (p, fn, arg, ms = 60000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true).catch(() => false);
+const stateOf = (p, name) => p.evaluate((n) => [...document.querySelectorAll('.cap-ep')].find((e) => e.querySelector('.cap-ep-name')?.textContent === n)?.dataset.state ?? null, name);
+const cardSel = (name) => `.cap-ep:has(.cap-ep-name[title="${name}"])`;
+
+async function fit(p, label) {
+  const r = await p.evaluate(() => {
+    const vw = innerWidth; const box = document.querySelector('.cap-view'); if (!box) return { none: true };
+    const vis = (e) => { const r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden], details:not([open]) > :not(summary)'); };
+    // (A sheet open: only what is on it — what lies under its scrim is not reachable.)
+    const sheets = document.querySelectorAll('.sheet'); const scope = sheets.length ? sheets[sheets.length - 1] : box;
+    const els = [...scope.querySelectorAll('button, input:not([type=checkbox]), .pick-btn, summary')].filter(vis);
+    const out = els.filter((e) => { const r = e.getBoundingClientRect(); return (r.left < -1 || r.right > vw + 1) && !e.closest('.cap-map-scroll, .cap-gt-strip'); }).map((e) => (e.textContent || e.getAttribute('aria-label') || '').slice(0, 30));
+    const small = els.filter((e) => { const r = e.getBoundingClientRect(); return (r.height < 39.5 || r.width < 39.5) && !e.closest('.bottom-nav, .nav-rail'); }).map((e) => `${(e.textContent || e.getAttribute('aria-label') || e.className).slice(0, 30)} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`);
+    const rows = els.filter((e) => !e.closest('.cap-res-tiles, .cap-gal-tiles')); const over = [];
+    for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) { if (rows[i].contains(rows[j]) || rows[j].contains(rows[i])) continue; if (!!rows[i].closest('.topbar') !== !!rows[j].closest('.topbar')) continue; /* (content scrolled under the sticky bar) */ const a = rows[i].getBoundingClientRect(), b = rows[j].getBoundingClientRect(); if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) over.push(`${(rows[i].textContent || rows[i].getAttribute('aria-label')).slice(0, 20)} / ${(rows[j].textContent || rows[j].getAttribute('aria-label')).slice(0, 20)}`); }
+    const pairs = [...document.querySelectorAll('.cap-ep-acts, .cap-res-acts, .cap-adds')].map((g) => [...g.children].filter((x) => x.classList.contains('btn') && vis(x)).map((x) => Math.round(x.getBoundingClientRect().width))).filter((w) => w.length > 1 && Math.max(...w) - Math.min(...w) > 2);
+    const yellow = [...document.querySelectorAll('.cap-view *, .sheet *')].some((e) => { const c = getComputedStyle(e).backgroundColor; const m = /rgba?\((\d+), (\d+), (\d+)/.exec(c); if (!m) return false; const [r, g, b] = m.slice(1).map(Number); return r > 180 && g > 120 && b < 90 && r - b > 120; });
+    return { out, small, over: over.slice(0, 5), pairs, yellow, hscroll: document.documentElement.scrollWidth > vw + 1 };
+  });
+  if (r.none) { ok(`${label}: the section is shown`, false); return; }
+  ok(`${label}: nothing past the screen's edges`, !r.out.length && !r.hscroll, r.out);
+  ok(`${label}: targets at least 40 px`, !r.small.length, r.small);
+  ok(`${label}: no overlapping controls`, !r.over.length, r.over);
+  ok(`${label}: buttons side by side of equal width`, !r.pairs.length, r.pairs);
+  ok(`${label}: no yellow, amber or orange`, !r.yellow);
+}
+const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `CP2-${name}.png`) }); };
+const settings = async (p) => { await p.click('.cap-view .topbar-actions button[aria-label]:last-child'); await p.waitForSelector('.cap-settings-sheet'); };
+const closeSheet = async (p) => { await p.keyboard.press('Escape'); await until(p, () => !document.querySelector('.cap-settings-sheet'), null, 5000); };
+const menu = async (p, tile, which) => { await p.locator(`${tile} .cap-rtile-more`).first().click(); await p.waitForSelector('.cap-menu-row'); await p.locator('.cap-menu-row').nth(which).click(); };
+
+async function run(br, port, lang, kind) {
+  const W = kind === 'pc' ? 1280 : 360, H = 800; const L = `${kind} ${lang}`; const pc = kind === 'pc';
+  const out = path.join(OUT, `${kind}-${lang}`); fs.mkdirSync(out, { recursive: true });
+  const rec = VIDEO && pc && lang === 'en' ? { recordVideo: { dir: VIDEO, size: { width: W, height: H } } } : {};
+  const ctx = await br.newContext(pc ? { viewport: { width: W, height: H }, colorScheme: 'dark', ...rec } : { viewport: { width: W, height: H }, hasTouch: true, isMobile: true, colorScheme: 'dark' });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+  const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message)); p.setDefaultTimeout(20000);
+  if (process.env.CAP_DEBUG) p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('console', m.text().slice(0, 300)); });
+  await p.exposeFunction('__node', async (op, o) => { try { return await node[op](o); } catch (e) { throw new Error(String(e.message || e)); } });
+  await p.addInitScript(pc ? PC : PHONE, [lang, port, out, { auto: true, side: false, keep: true, recipe: RECIPE(out) }]);
+  await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-empty', { timeout: 30000 });
+  ok(`${L}: Capture in the navigation`, !!(await p.$(pc ? '.nav-rail [data-dest="capture"]' : '.bottom-nav [data-dest="capture"]')));
+  ok(`${L}: Library — Episodes | Gallery, no editor yet`, (await p.$$eval('.cap-tabs [data-tab]', (e) => e.map((x) => x.dataset.tab).join())) === 'episodes,gallery');
+  ok(`${L}: ${pc ? 'the drop hint shown on a computer' : 'no drop hint or typed path on a phone'}`, pc ? !!(await p.$('.cap-drop-hint')) : !(await p.$('.cap-drop-hint')));
+  await shot(p, `section-empty-${kind}-${lang}`); await fit(p, `${L} empty`);
+
+  // Two at once, «Run by itself» on: both run, one at a time (the second waits in line).
+  await p.evaluate((ps) => { window.__pick = ps; }, [C1, C2]); slow = 300;
+  await p.click('.cap-adds .btn.primary');
+  await p.waitForSelector('.cap-ep', { timeout: 10000 });
+  const both = await until(p, () => { const s = [...document.querySelectorAll('.cap-ep')].map((e) => e.dataset.state); return s.length === 2 && s.some((x) => x === 'scanning' || x === 'saving') && s.includes('queued'); }, null, 30000);
+  ok(`${L}: two added at once run one at a time (one scanning, one waiting in line)`, both, await p.$$eval('.cap-ep', (e) => e.map((x) => x.dataset.state)));
+  ok(`${L}: the queue line shows the running one and the waiting count`, both && /\S/.test(await p.$eval('.cap-queue', (e) => e.textContent).catch(() => '')));
+  if (pc && lang === 'en') await shot(p, 'scanning-pc-en');
+  slow = 0;
+  const saved2 = await until(p, () => [...document.querySelectorAll('.cap-ep')].every((e) => e.dataset.state === 'saved') && document.querySelectorAll('.cap-ep').length === 2, null, 120000);
+  ok(`${L}: both saved by themselves`, saved2, await p.$$eval('.cap-ep', (e) => e.map((x) => x.dataset.state)));
+  const f1 = path.join(out, 'Made-up Show - 01'); const files1 = fs.existsSync(f1) ? fs.readdirSync(f1).sort() : [];
+  ok(`${L}: the first episode's folder: 4 stills and a grid`, files1.filter((f) => /\.png$/.test(f)).length === 4 && files1.filter((f) => /grid\.jpg$/.test(f)).length === 1, files1);
+  ok(`${L}: each card says what was saved, its resolution and runtime`, /640×360/.test(await p.$eval('.cap-ep .cap-ep-meta', (e) => e.textContent)) && (await p.$$('.cap-ep-thumb img[src]')).length === 2);
+  await shot(p, `section-episodes-${kind}-${lang}`); await fit(p, `${L} episodes`);
+
+  // «Run by itself» off: the third waits for «Smart pick».
+  await p.click('.cap-recipe [data-sw="auto"]');
+  await p.evaluate((ps) => { window.__pick = ps; }, [C3]); await p.click('.cap-adds .btn.primary');
+  await until(p, (n) => !!document.querySelector(`.cap-ep-name[title="${n}"]`), 'Made-up Show - 03.webm', 10000);
+  await until(p, (n) => /640×360/.test([...document.querySelectorAll('.cap-ep')].find((e) => e.querySelector('.cap-ep-name')?.title === n)?.querySelector('.cap-ep-meta')?.textContent || ''), 'Made-up Show - 03.webm', 15000); // (read, and left waiting)
+  ok(`${L}: «Run by itself» off — the new episode waits for «Smart pick»`, (await stateOf(p, 'Made-up Show - 03.webm')) === 'new', await stateOf(p, 'Made-up Show - 03.webm'));
+  await p.click(`${cardSel('Made-up Show - 03.webm')} [data-act="smart"]`);
+  ok(`${L}: «Smart pick» runs it`, await until(p, (n) => [...document.querySelectorAll('.cap-ep')].find((e) => e.querySelector('.cap-ep-name')?.title === n)?.dataset.state === 'saved', 'Made-up Show - 03.webm', 90000));
+  await p.click('.cap-recipe [data-sw="auto"]');
+
+  // Results under the episode: the thumbnails first, seen without scrolling.
+  const c1 = cardSel('Made-up Show - 01.webm');
+  await p.click(`${c1} [data-act="results"]`); await p.waitForSelector(`${c1} .cap-results .cap-rtile img[src]`, { timeout: 15000 });
+  const vis = await p.evaluate((sel) => { const t = document.querySelector(`${sel} .cap-results .cap-rtile`); const r = t.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }, c1);
+  ok(`${L}: results open under the episode; its first thumbnail seen without scrolling`, vis);
+  ok(`${L}: stills first, then the grid`, (await p.$$eval(`${c1} .cap-res-group`, (e) => e.map((x) => x.dataset.group).join())) === 'stills,grids');
+  await shot(p, `results-inside-${kind}-${lang}`); await fit(p, `${L} results`);
+  const items = async () => (await lib(p)).episodes.find((e) => e.name === 'Made-up Show - 01.webm').batches[0].items.filter((x) => x.kind === 'still');
+  // Swap, nudge, remove, pin, pick again.
+  let before = await items();
+  // (A scene too short to hold another good frame says so and keeps its still: the next one is tried.)
+  let si = -1; let after = before;
+  for (let k = 0; k < 4 && si < 0; k++) {
+    await menu(p, `${c1} .cap-res-group[data-group="stills"] .cap-rtile-wrap:nth-child(${k + 1})`, 0);
+    if (await until(p, (o) => { const it = JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === o.n).batches[0].items.filter((x) => x.kind === 'still'); return it[o.k] && it[o.k].path !== o.was; }, { n: 'Made-up Show - 01.webm', was: before[k].path, k }, 10000)) si = k;
+  }
+  after = await items();
+  ok(`${L}: swap — another frame of the same scene, the old file replaced`, si >= 0 && after[si].path !== before[si].path && after[si].scene === before[si].scene && fs.existsSync(after[si].path) && !fs.existsSync(before[si].path), [si, before, after]);
+  before = after; await menu(p, `${c1} .cap-res-group[data-group="stills"] .cap-rtile-wrap:nth-child(3)`, 2);
+  await until(p, (o) => { const it = JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === o.n).batches[0].items.filter((x) => x.kind === 'still'); return it[2] && it[2].t !== o.was; }, { n: 'Made-up Show - 01.webm', was: before[2].t }, 30000);
+  after = await items(); ok(`${L}: nudge — one frame later (1/25 s)`, Math.abs(after[2].t - before[2].t - 0.04) < 0.011 && fs.existsSync(after[2].path), [before[2].t, after[2].t]);
+  before = after; await menu(p, `${c1} .cap-res-group[data-group="stills"] .cap-rtile-wrap:nth-child(1)`, 3); // pin
+  await until(p, (n) => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === n).batches[0].items[0].pinned === true, 'Made-up Show - 01.webm', 5000);
+  ok(`${L}: pinned (marked on its tile)`, !!(await p.$(`${c1} .cap-rtile.pinned`)));
+  await p.click(`${c1} .cap-res-acts .btn:first-child`);
+  await until(p, (o) => { const it = JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === o.n).batches[0].items.filter((x) => x.kind === 'still'); return it.slice(1).some((x, i) => x.path !== o.was[i + 1]); }, { n: 'Made-up Show - 01.webm', was: before.map((x) => x.path) }, 60000);
+  await until(p, (s) => !document.querySelector(`${s} .cap-res-acts .btn:first-child[disabled]`), c1, 60000);
+  after = await items();
+  ok(`${L}: «Pick again» re-rolls the rest, keeps the pinned one`, after[0].path === before[0].path && after.slice(1).some((x, i) => x.path !== before[i + 1].path) && after.every((x) => fs.existsSync(x.path)), [before.map((x) => x.t), after.map((x) => x.t)]);
+  before = after; await menu(p, `${c1} .cap-res-group[data-group="stills"] .cap-rtile-wrap:nth-child(4)`, pc ? 6 : 6);
+  await p.waitForSelector('.sheet .btn.primary.danger'); await p.click('.sheet .btn.primary.danger');
+  await until(p, (n) => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === n).batches[0].items.filter((x) => x.kind === 'still').length === 3, 'Made-up Show - 01.webm', 10000);
+  after = await items(); ok(`${L}: remove — asked first, then the file deleted and off the list`, after.length === 3 && !fs.existsSync(before[3].path), after.length);
+
+  // The scene map: the strip drawn; a scene tapped; «Pick this scene» adds a still.
+  await p.click(`${c1} .cap-map > summary`); await p.waitForSelector(`${c1} .cap-map-canvas`, { timeout: 30000 });
+  const cw = await p.$eval(`${c1} .cap-map-canvas`, (e) => e.getBoundingClientRect().width); ok(`${L}: the scene map drawn across its width`, cw > 200, cw);
+  await p.$eval(`${c1} .cap-map-canvas`, (e) => e.scrollIntoView({ block: 'center' }));
+  const box = await p.$eval(`${c1} .cap-map-canvas`, (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width }; });
+  await p.mouse.click(box.x + box.w * (10.5 / 24), box.y + 12); await p.waitForSelector(`${c1} .cap-map-tip:not([hidden]) .btn`, { timeout: 5000 }).catch(() => undefined);
+  const tipT = await p.$eval(`${c1} .cap-map-tiptime`, (e) => e.textContent).catch(() => '');
+  ok(`${L}: a tapped scene shows its time and «Pick this scene»`, /0:0[89]\s*–\s*0:1[12]/.test(tipT), tipT);
+  await shot(p, `scenemap-${kind}-${lang}`);
+  await p.click(`${c1} .cap-map-tipacts .btn:first-child`);
+  ok(`${L}: «Pick this scene» adds a still from it`, await until(p, (n) => { const it = JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === n).batches[0].items.filter((x) => x.kind === 'still'); return it.length === 4 && it.some((x) => x.t >= 9 && x.t < 12); }, 'Made-up Show - 01.webm', 30000));
+
+  // A selection made into a grid with the grid tool: the file at the size the tool says.
+  await p.click(`${c1} .cap-res-acts .btn:nth-child(2)`);
+  await p.locator(`${c1} .cap-res-group[data-group="stills"] .cap-rtile`).nth(0).click(); await p.locator(`${c1} .cap-res-group[data-group="stills"] .cap-rtile`).nth(1).click(); await p.locator(`${c1} .cap-res-group[data-group="stills"] .cap-rtile`).nth(2).click();
+  await p.click(`${c1} .cap-res-selbar .btn:nth-of-type(2)`); await p.waitForSelector('.cap-gridtool');
+  await until(p, () => /\d+ × \d+ px/.test(document.querySelector('.cap-gt-size')?.textContent || ''), null, 20000);
+  await shot(p, `gridtool-${kind}-${lang}`); await fit(p, `${L} grid tool`);
+  const said = await p.$eval('.cap-gt-size', (e) => e.textContent); const [gw, gh] = said.match(/(\d+) × (\d+)/).slice(1).map(Number);
+  const gridsBefore = walk(f1).filter((f) => /grid.*\.jpg$/.test(f)); await p.click('.cap-gridtool .sheet-actions .btn.primary');
+  await until(p, () => !document.querySelector('.cap-gridtool'), null, 20000);
+  const made = walk(f1).filter((f) => /grid.*\.jpg$/.test(f) && !gridsBefore.includes(f)); const md = made[0] ? dims(made[0]) : null;
+  ok(`${L}: grid tool — 3 pictures, saved at the size shown (${said})`, md && md.w === gw && md.h === gh && gw === 1920, { made, md });
+  await p.click(`${c1} .cap-res-selbar .icon-btn:last-child`);
+
+  // Results in a side panel (a computer) / a sheet (a phone).
+  await settings(p); await p.click('.cap-settings-sheet [data-sw="side"]'); await closeSheet(p);
+  await p.click(`${cardSel('Made-up Show - 02.webm')} [data-act="results"]`);
+  if (pc) { await p.waitForSelector('.cap-side .cap-results .cap-rtile img[src]', { timeout: 15000 }); ok(`${L}: results in the docked side panel, not under the episode`, !(await p.$('.cap-eps .cap-results')) && (await p.$eval('.cap-side', (e) => e.getBoundingClientRect().width)) >= 320); }
+  else { await p.waitForSelector('.cap-res-sheet .cap-results .cap-rtile img[src]', { timeout: 15000 }); ok(`${L}: results in a sheet on a phone`, !(await p.$('.cap-eps .cap-results'))); }
+  const sv = await p.evaluate(() => { const t = document.querySelector('.cap-side .cap-rtile, .cap-res-sheet .cap-rtile'); const r = t.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }); ok(`${L}: …its thumbnails seen without scrolling`, sv);
+  await shot(p, `results-side-${kind}-${lang}`); await fit(p, `${L} side`);
+  if (pc) await p.click('.cap-side .cap-res-head .icon-btn'); else await p.keyboard.press('Escape');
+  await settings(p); await p.click('.cap-settings-sheet [data-sw="side"]');
+
+  // Options that appear only when they matter.
+  const has = (s) => p.$(`.cap-settings-sheet ${s}`).then(Boolean);
+  ok(`${L}: GIF length hidden while GIFs are off`, !(await has('[data-step="gifmin"]')));
+  await p.click('.cap-settings-sheet [data-step="gifs"] button:last-child'); ok(`${L}: GIFs on → their length appears`, (await has('[data-step="gifmin"]')) && (await has('[data-step="gifmax"]')));
+  await p.click('.cap-settings-sheet [data-step="gifs"] button:first-child');
+  ok(`${L}: grid on → its layout, gaps and header shown`, (await has('[data-seg="gridlook"]')) && (await has('[data-step="gap"]')) && (await has('[data-sw="header"]')));
+  await p.click('.cap-settings-sheet [data-sw="grid"]'); ok(`${L}: grid off → its options gone`, !(await has('[data-seg="gridlook"]')));
+  await p.click('.cap-settings-sheet [data-sw="grid"]');
+  ok(`${L}: subtitles hidden → no subtitle file choice`, !(await has('.cap-subfile')));
+  await p.click('.cap-settings-sheet [data-seg="subs"] [data-v="drawn"]'); ok(`${L}: drawn in → «Choose a subtitle file» appears`, await has('.cap-subfile'));
+  await p.click('.cap-settings-sheet [data-seg="subs"] [data-v="off"]');
+  ok(`${L}: all-frames options hidden in Smart pick`, !(await has('[data-sw="distinct"]')));
+  await p.click('.cap-settings-sheet [data-seg="mode"] [data-v="all"]');
+  ok(`${L}: «All frames» → exclude repetitive (on), range, format, the estimate`, (await p.$eval('.cap-settings-sheet [data-sw="distinct"]', (e) => e.checked).catch(() => false)) && (await has('[data-seg="range"]')) && (await has('[data-seg="format"]')) && (await has('.cap-est')));
+  await p.click('.cap-settings-sheet [data-seg="range"] [data-v="part"]'); ok(`${L}: a part of the episode → from and to`, (await p.$$('.cap-settings-sheet .cap-range input')).length === 2);
+  await p.click('.cap-settings-sheet [data-seg="range"] [data-v="whole"]'); await p.click('.cap-settings-sheet [data-seg="mode"] [data-v="pick"]');
+  ok(`${L}: ${pc ? 'a typed path and «Make a folder for each episode» on a computer' : 'no typed path on a phone, its folder chooser instead'}`, pc ? (await has('.cap-path input')) && (await has('[data-sw="folder"]')) : !(await has('.cap-path')) && !(await has('[data-sw="folder"]')));
+  ok(`${L}: the scan cache shown with «Clear cache»`, await until(p, () => /[1-9]/.test(document.querySelector('[data-cache]')?.textContent || '') && !document.querySelector('[data-act="clear-cache"]')?.disabled, null, 8000));
+  await shot(p, `settings-${kind}-${lang}`); await fit(p, `${L} settings`);
+  await closeSheet(p);
+
+  // The gallery: filters, a file deleted outside the app dropped quietly.
+  await p.click('.cap-tabs [data-tab="gallery"]'); await p.waitForSelector('.cap-gallery .cap-rtile');
+  const L0 = await lib(p); const all = L0.episodes.flatMap((e) => e.batches.flatMap((b) => b.items)); const n = (k) => all.filter((x) => !k || x.kind === k).length;
+  const shown = () => p.$$eval('.cap-gal-tiles .cap-rtile', (e) => e.length);
+  ok(`${L}: gallery — all ${n()}`, (await shown()) === n(), [await shown(), n()]);
+  await p.click('.cap-gal-chips [data-kind="still"]'); ok(`${L}: gallery — stills ${n('still')}`, (await shown()) === n('still'));
+  await p.click('.cap-gal-chips [data-kind="grid"]'); ok(`${L}: gallery — grids ${n('grid')}`, (await shown()) === n('grid'));
+  await p.click('.cap-gal-chips [data-kind="gif"]'); ok(`${L}: gallery — GIFs none`, (await shown()) === 0);
+  await p.click('.cap-gal-chips [data-kind="all"]'); await p.fill('.cap-gal-search', 'grid'); ok(`${L}: gallery — found by file name`, (await shown()) === n('grid')); await p.fill('.cap-gal-search', '');
+  await shot(p, `gallery-${kind}-${lang}`); await fit(p, `${L} gallery`);
+  await p.locator('.cap-gal-tiles .cap-rtile').first().click(); await p.waitForSelector('.cap-viewer .cap-view-img[src]');
+  ok(`${L}: the large view with its details`, await until(p, () => /\d+×\d+/.test(document.querySelector('.cap-view-details')?.textContent || ''), null, 8000), await p.$eval('.cap-view-details', (e) => e.textContent).catch(() => ''));
+  const c0 = await p.$eval('.cap-view-count', (e) => e.textContent); if (pc) await p.keyboard.press(lang === 'ar' ? 'ArrowLeft' : 'ArrowRight'); else { /* (a finger's swipe toward the reading side's start: the next picture) */ await p.$eval('.cap-view-stage', (e, rtl) => { const r = e.getBoundingClientRect(); const y = r.top + r.height / 2, x = r.left + r.width / 2; const ev = (t, cx) => e.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 7, pointerType: 'touch', clientX: cx, clientY: y, isPrimary: true })); ev('pointerdown', rtl ? x - 90 : x + 90); ev('pointermove', x); ev('pointerup', rtl ? x + 90 : x - 90); }, lang === 'ar'); }
+  ok(`${L}: ${pc ? 'the keyboard\'s arrow' : 'a swipe'} goes to the next`, (await p.$eval('.cap-view-count', (e) => e.textContent)) !== c0, c0);
+  await shot(p, `viewer-${kind}-${lang}`);
+  await p.keyboard.press('Escape'); await until(p, () => !document.querySelector('.cap-viewer'), null, 5000); if (await p.$('.cap-viewer')) await p.click('.cap-viewer .cap-view-head .icon-btn');
+  const victim = all.find((x) => x.kind === 'still'); fs.rmSync(victim.path);
+  await p.click('.cap-tabs [data-tab="episodes"]'); await p.click('.cap-tabs [data-tab="gallery"]');
+  ok(`${L}: a file deleted outside the app is dropped from the gallery quietly`, await until(p, (want) => document.querySelectorAll('.cap-gal-tiles .cap-rtile').length === want, n() - 1, 8000), [await shown(), n() - 1]);
+  await p.click('.cap-tabs [data-tab="episodes"]');
+
+  // Kept across a restart; «Clear history» keeps the files unless asked.
+  await p.reload(); await p.waitForSelector('.cap-ep', { timeout: 30000 });
+  ok(`${L}: the episodes still listed after a restart`, (await p.$$('.cap-ep')).length === 3 && (await p.$$eval('.cap-ep', (e) => e.every((x) => x.dataset.state === 'saved'))));
+  const kept = walk(out).filter((f) => /\.(png|jpg)$/.test(f)).length;
+  await settings(p); await p.click('.cap-settings-sheet [data-act="clear-history"]'); await p.waitForSelector('[data-act="confirm-clear"]');
+  ok(`${L}: «Clear history» asks apart whether to delete the files (off by default)`, (await p.$eval('[data-sw="delete-files"]', (e) => e.checked)) === false);
+  await p.click('[data-act="confirm-clear"]'); await until(p, () => !document.querySelector('.cap-ep'), null, 8000); await closeSheet(p).catch(() => undefined);
+  ok(`${L}: history cleared, every file kept`, !(await p.$('.cap-ep')) && walk(out).filter((f) => /\.(png|jpg)$/.test(f)).length === kept && kept > 8, kept);
+  ok(`${L}: no page errors`, !errors.length, errors);
+  const vid = p.video(); await ctx.close(); if (vid) console.log('recording:', await vid.path());
+}
+
+/* A download in progress (a phone): added from «From downloads», waits, starts by itself when the engine says it is whole. */
+async function download(br, port, lang) {
+  const out = path.join(OUT, `dl-${lang}`); fs.mkdirSync(out, { recursive: true }); const L = `download ${lang}`;
+  const ctx = await br.newContext({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true, colorScheme: 'dark' }); const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message));
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+  await p.exposeFunction('__node', async (op, o) => node[op](o));
+  await p.addInitScript(([media]) => { window.__tasks = [{ id: 'v', kind: 'http', name: 'Made-up Show - 02.webm', source: { url: 'https://x/v' }, dir: media, state: 'downloading', done: 0.5, total: 1, downSpeed: 1000, upSpeed: 0, files: [{ index: 0, path: 'Made-up Show - 02.webm', size: 100, done: 50, priority: 2 }], addedAt: Date.now() - 6e4, engine: 'native' }]; }, [MEDIA]);
+  await p.addInitScript(PHONE, [lang, port, out, { auto: true, side: false, keep: true, recipe: RECIPE(out) }]);
+  await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-empty', { timeout: 30000 });
+  await p.click('.cap-adds .btn.tonal'); await p.waitForSelector('.cap-dl-row input'); await p.click('.cap-dl-row input'); await p.click('.sheet-actions .btn.primary');
+  await p.waitForSelector('.cap-ep[data-state]', { timeout: 10000 });
+  ok(`${L}: listed as waiting for its download; nothing scanned or written`, (await p.$eval('.cap-ep', (e) => e.dataset.state)) === 'download' && walk(out).length === 0, await p.$eval('.cap-ep', (e) => e.dataset.state));
+  await shot(p, `download-wait-phone-${lang}`);
+  await p.evaluate(() => { window.__tasks = window.__tasks.map((x) => ({ ...x, state: 'done', done: 1, files: x.files.map((f) => ({ ...f, done: f.size })) })); window.__emit('tasksChanged', { tasks: window.__tasks }); });
+  ok(`${L}: started by itself when the download completed, and saved`, await until(p, () => document.querySelector('.cap-ep')?.dataset.state === 'saved', null, 90000) && walk(out).filter((f) => /\.png$/.test(f)).length === 4, walk(out));
+  ok(`${L}: no page errors`, !errors.length, errors);
+  await ctx.close();
+}
+
+/* The lent episode (only with KR_REAL_VIDEO): the computer's «Smart pick» on it, timed; its pictures to CAP_REAL_OUT. */
+async function real(br, port) {
+  if (!REAL) { console.log('skip real-file part (KR_REAL_VIDEO not set)'); return; }
+  const dest = REAL_OUT; fs.mkdirSync(dest, { recursive: true });
+  const rec = VIDEO ? { recordVideo: { dir: VIDEO, size: { width: 1280, height: 800 } } } : {};
+  const ctx = await br.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark', ...rec }); const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message)); p.setDefaultTimeout(30000);
+  await p.exposeFunction('__node', async (op, o) => { try { return await node[op](o); } catch (e) { throw new Error(String(e.message || e)); } });
+  const recipe = { ...RECIPE(dest), count: 12, random: true, subs: 'drawn', format: 'jpg', quality: 90, grid_: { ...RECIPE(dest).grid_, cols: 4, width: 1920 } };
+  await p.addInitScript(PC, ['en', port, dest, { auto: false, side: false, keep: true, recipe }]);
+  await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-empty', { timeout: 30000 });
+  await p.evaluate((ps) => { window.__pick = ps; }, [REAL]); await p.click('.cap-adds .btn.primary'); await p.waitForSelector('.cap-ep [data-act="smart"]');
+  await p.waitForTimeout(1500); const t0 = Date.now(); await p.click('.cap-ep [data-act="smart"]');
+  const tick = setInterval(() => { void p.$eval('.cap-ep .cap-ep-state', (e) => e.textContent).then((x) => console.log(`REAL ${Math.round((Date.now() - t0) / 1000)} s: ${x}`)).catch(() => undefined); }, 30000);
+  await p.waitForFunction(() => ['saved', 'failed'].includes(document.querySelector('.cap-ep')?.dataset.state), null, { timeout: 900000 }).catch(() => undefined); clearInterval(tick);
+  console.log(`REAL smart pick: ${((Date.now() - t0) / 1000).toFixed(1)} s — ${await p.$eval('.cap-ep .cap-ep-state', (e) => e.textContent).catch(() => '')}`);
+  await p.click('.cap-ep [data-act="results"]'); await p.waitForSelector('.cap-results .cap-rtile img[src]', { timeout: 30000 }).catch(() => undefined); await p.waitForTimeout(1500);
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'CP2-real-results-pc.png') });
+  await p.click('.cap-map > summary'); await p.waitForSelector('.cap-map-canvas', { timeout: 120000 }).catch(() => undefined); await p.waitForTimeout(800);
+  const bx = await p.$eval('.cap-map-canvas', (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width }; }).catch(() => null);
+  if (bx) { await p.mouse.click(bx.x + bx.w * 0.42, bx.y + 12); await p.waitForTimeout(2500); await p.evaluate(() => document.querySelector('.cap-map')?.scrollIntoView({ block: 'center' })); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'CP2-real-scenemap-pc.png') }); }
+  await p.keyboard.press('Escape');
+  await p.locator('.cap-results .cap-rtile').first().click(); await p.waitForSelector('.cap-viewer .cap-view-img[src]').catch(() => undefined); await p.waitForTimeout(1500); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'CP2-real-viewer-pc.png') }); await p.keyboard.press('Escape');
+  await p.click('.cap-res-acts .btn:nth-child(2)'); for (let i = 0; i < 6; i++) await p.locator('.cap-res-group[data-group="stills"] .cap-rtile').nth(i).click();
+  await p.click('.cap-res-selbar .btn:nth-of-type(2)'); await p.waitForSelector('.cap-gridtool'); await p.waitForFunction(() => /\d+ × \d+ px/.test(document.querySelector('.cap-gt-size')?.textContent || ''), null, { timeout: 60000 }).catch(() => undefined); await p.waitForTimeout(800);
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'CP2-real-gridtool-pc.png') });
+  await p.click('.cap-gridtool .sheet-actions .btn.primary'); await p.waitForTimeout(3000);
+  const files = walk(dest); console.log('REAL files:', files.map((f) => path.relative(dest, f)).join(' | '));
+  ok('real: 12 stills and a grid saved by «Smart pick»', files.filter((f) => /\.jpg$/.test(f) && !/grid/.test(f)).length === 12 && files.some((f) => /grid\.jpg$/.test(f)), files.length);
+  ok('real: no page errors', !errors.length, errors);
+  const vid = p.video(); await ctx.close(); if (vid) console.log('recording:', await vid.path());
+}
+
+web.listen(0, '127.0.0.1', async () => {
+  const port = web.address().port; const br = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  try {
+    const only = process.env.CAP_ONLY || ''; // (pc, phone, download or real: one part alone, when looking into it)
+    for (const lang of LANGS) { if (!only || only === 'pc') await run(br, port, lang, 'pc'); if (!only || only === 'phone') await run(br, port, lang, 'phone'); if (!only || only === 'download') await download(br, port, lang); }
+    if (!only || only === 'real') await real(br, port);
+  } catch (e) { ok('walk ran to its end', false, String(e && e.stack || e)); }
+  await br.close(); web.close(); for (const pr of procs.values()) pr.kill('SIGKILL'); fs.rmSync(ROOT, { recursive: true, force: true });
+  console.log(fails ? `capturesection: ${fails} FAILED, ${passes} passed` : `capturesection: all ${passes} passed`); process.exit(fails ? 1 : 0);
+});

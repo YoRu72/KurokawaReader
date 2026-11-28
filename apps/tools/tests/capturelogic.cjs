@@ -7,7 +7,7 @@
 const esbuild = require('esbuild'); const path = require('node:path');
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else { fails++; console.log('FAIL ' + n + (x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); } };
 const src = path.join(__dirname, '..', 'src/capture');
-const entry = ['features', 'analyze', 'pick', 'naming', 'grid', 'assFallback', 'zip', 'recipe', 'allframes'].map((m) => `export * from ${JSON.stringify(path.join(src, m))};`).join('\n') + `\nexport { scanArgs, frameArgs, readProbe, filterPath } from ${JSON.stringify(path.join(src, 'io'))};`;
+const entry = ['features', 'analyze', 'pick', 'naming', 'grid', 'assFallback', 'zip', 'recipe', 'allframes', 'library', 'scenemap'].map((m) => `export * from ${JSON.stringify(path.join(src, m))};`).join('\n') + `\nexport { scanArgs, frameArgs, readProbe, filterPath } from ${JSON.stringify(path.join(src, 'io'))};`;
 const out = esbuild.buildSync({ stdin: { contents: entry, resolveDir: src, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node' });
 const m = {}; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports = {}, require); const C = m.exports;
 
@@ -138,6 +138,67 @@ ok('a person in the first stretches over the scenery beside it', (Ss[C.nearest(s
 ok('…yet some scenery kept (a scenery stretch)', pS.length - withPerson >= 1, pS.length - withPerson);
 const alikeN = pS.filter((p) => JSON.stringify(Ss[C.nearest(scS, p.t)].sig) === JSON.stringify(sigA)).length;
 ok('the same shot\'s look (colour signature) taken at most twice, whatever the time gap', alikeN <= 2, alikeN);
+// (The owner on real output: a frame with a character over pure scenery; scenery about one pick in six at most.)
+const sq = []; for (let i = 0; i < 24; i++) sq.push({ scene: 4, sharp: i % 2 === 0 ? 900 : 500 }); const Sq = build(sq); const scQ = scanOf(Sq, Sq[Sq.length - 1].t + 0.34);
+scQ.scenes.forEach((sc, k) => { for (let i = sc.samples[0]; i <= sc.samples[1]; i++) { Sq[i].skin = k % 2 ? 0.15 : 0; Sq[i].sig = Array.from({ length: 12 }, (_, j) => (k * 53 + j * 17) % 250); } });
+for (const rand of [false, true]) {
+  const pq = C.pickStills(scQ, 6, { ...O, random: rand, seed: 9 }); const has = (p) => (Sq[C.nearest(scQ, p.t)].skin || 0) > 0.1;
+  ok(`subject first (${rand ? 'random' : 'sharpest'}): every stretch but the scenery one takes a frame with a character, though the scenery is sharper`, pq.filter((p) => !C.isSceneryBucket(p.bucket, 6)).every(has), pq.map((p) => [p.bucket, has(p)]));
+  ok(`…scenery at most one in six (${rand ? 'random' : 'sharpest'})`, pq.filter((p) => !has(p)).length <= Math.ceil(pq.length / 6), pq.filter((p) => !has(p)).length);
+}
+const p12 = C.pickStills(scQ, 12, { ...O, random: true, seed: 4 }); ok('12 picks: scenery at most 2', p12.filter((p) => !((Sq[C.nearest(scQ, p.t)].skin || 0) > 0.1)).length <= 2, p12.length);
+const p6 = C.pickStills(scQ, 6, { ...O, random: false }); const rq = C.rerollOne(scQ, p6, 1, { ...O, random: true }, 77); ok("a re-roll in a stretch of characters keeps a character", ((Sq[C.nearest(scQ, rq[1].t)].skin || 0) > 0.1 || C.isSceneryBucket(rq[1].bucket, 6)) && rq[1].t !== p6[1].t, [p6[1], rq[1]]);
+const only = build([{ scene: 4 }, { scene: 4 }, { scene: 4 }]); const scO = scanOf(only, only[only.length - 1].t + 0.34);
+ok('no character anywhere: scenery still picked (never nothing)', C.pickStills(scO, 3, { ...O, random: false }).length === 3);
+// Swap («another from this scene»), a scene picked by hand, a pick at a moment
+const sw0 = C.pickStills(sc1, 3, { ...O, random: false })[1]; const sw1 = C.swapInScene(sc1, sw0, 3);
+ok('swap: another frame of the same scene, at least half a second away', sw1 && sw1.scene === sw0.scene && Math.abs(sw1.t - sw0.t) >= 0.5 && sw1.t >= sc1.scenes[sw0.scene].start && sw1.t < sc1.scenes[sw0.scene].end, [sw0, sw1]);
+ok('swap: the same seed the same frame', JSON.stringify(C.swapInScene(sc1, sw0, 3)) === JSON.stringify(sw1));
+ok('swap: a scene of one sample has no other', C.swapInScene({ ...sc1, scenes: [{ ...sc1.scenes[0], samples: [0, 0] }] }, { ...sw0, scene: 0, t: sc1.samples[0].t }, 1) === null);
+const ps0 = C.pickScene(sc1, 2); ok('pick this scene: its sharpest frame, a hand-made pick', ps0 && ps0.scene === 2 && ps0.reason === 'manual' && ps0.bucket === -1 && ps0.t === sc1.samples[sc1.scenes[2].best].t, ps0);
+const pa = C.pickAt(sc1, 7.25); ok('a pick at a moment: that time, its scene', pa.t === 7.25 && pa.scene === C.sceneAt(sc1, 7.25) && pa.reason === 'manual');
+ok('a pick at a moment kept inside the video', C.pickAt(sc1, 1e9).t < sc1.duration && C.pickAt(sc1, -3).t === 0);
+// The scene map's model
+const mm = C.sceneMapModel(sc1, [{ start: 1, end: 3, text: 'a' }, { start: 2, end: 4, text: 'b', sign: true }, { start: 5, end: 6, text: 'c', karaoke: true }], [4, 2], 40); const mf = C.sceneMapModel(sc1, [{ start: 1, end: 3, text: 'a' }, { start: 2, end: 4, text: 'b', sign: true }, { start: 5, end: 6, text: 'c', karaoke: true }], [], Math.round(sc1.duration * 2));
+ok('scene map: one strip piece per scene, colours as #rrggbb', mm.scenes.length === sc1.scenes.length && mm.scenes.every((x) => /^#[0-9a-f]{6}$/.test(x.color)));
+ok('scene map: a tick per cut (a transition at its middle)', mm.cuts.length === sc1.cuts.length && mm.cuts.every((x, i) => Math.abs(x - (sc1.cuts[i].kind === 'cut' ? sc1.cuts[i].at : (sc1.cuts[i].from + sc1.cuts[i].to) / 2)) < 1e-9));
+ok('scene map: motion and speech per bin, 0…1', mm.motion.length === 40 && mm.speech.length === 40 && mm.motion.every((x) => x >= 0 && x <= 1) && mm.speech.every((x) => x >= 0 && x <= 1) && Math.max(...mm.motion) > 0.5);
+const wB = mf.duration / mf.speech.length; ok('scene map: speech only where a spoken line is (signs and sung lines left out)', mf.speech[Math.floor(2 / wB)] > 0.9 && mf.speech[Math.floor(5.5 / wB)] === 0 && mf.speech[Math.floor(3.7 / wB)] === 0, mf.speech.slice(0, 14));
+ok('scene map: picks sorted', JSON.stringify(mm.picks) === '[2,4]');
+ok('scene map: time under a point, scene at a time', Math.abs(C.timeAtX(mm, 50, 100) - mm.duration / 2) < 1e-9 && C.sceneAtTime(mm, sc1.scenes[3].start + 0.1).index === 3 && C.sceneAtTime(mm, 1e9).index === mm.scenes[mm.scenes.length - 1].index);
+ok('scene map: the ranges named at their times', C.rangeAt({ ...mm, ranges: [{ kind: 'opening', start: 1, end: 2 }] }, 1.5) === 'opening' && C.rangeAt(mm, 1e9) === null);
+// The zip read back (the web build's results)
+const zz = C.zipStore([{ name: 'a 1.png', bytes: new Uint8Array([1, 2, 3]) }, { name: 'مجلد/ب 2.jpg', bytes: new Uint8Array([9]) }]); const un = C.unzipStore(zz);
+ok('unzip: the names (UTF-8) and bytes back', un.length === 2 && un[1].name === 'مجلد/ب 2.jpg' && un[0].bytes.join() === '1,2,3' && un[1].bytes.join() === '9', un.map((x) => x.name));
+// The section's library
+{
+  const L = C; let lib = L.emptyLib(); let r = L.addEpisodes(lib, [{ src: '/v/a.mkv', name: 'a.mkv', size: 5 }, { src: '/v/b.mkv', name: 'b.mkv' }, { src: '/v/a.mkv', name: 'a.mkv' }], 1000); lib = r.lib;
+  ok('library: files added on top in order, a file twice once', lib.episodes.map((e) => e.name).join() === 'a.mkv,b.mkv' && r.added.length === 2, lib.episodes.map((e) => e.name));
+  r = L.addEpisodes(lib, [{ src: '/v/c.mkv', name: 'c.mkv', task: { id: 't1', file: 0 } }, { src: '/v/b.mkv', name: 'b.mkv' }], 2000); lib = r.lib;
+  ok('library: a known file not added again (reported), a download waits', r.added.length === 1 && r.known.length === 1 && lib.episodes[0].state === 'download' && lib.episodes.length === 3);
+  const epA = lib.episodes.find((e) => e.name === 'a.mkv'); const rec = { ...C.DEFAULT_RECIPE, stills: true, grid: true, gifs: true };
+  const b = L.batchFromRun({ dir: '/o/a', count: 5, files: ['/o/a/a 1 0m10s.png', '/o/a/a 2 0m20s.png', '/o/a/a grid.jpg', '/o/a/a 1 0m05s.gif', '/o/a/a 2 0m30s.gif'] }, rec, [{ t: 10, scene: 1, bucket: 0, reason: 'random' }, { t: 15, scene: 2, bucket: 1, reason: 'random', off: true }, { t: 20, scene: 3, bucket: 1, reason: 'random' }], [{ start: 5, end: 7, scene: 0, bucket: 0, reason: 'motion', loop: 3 }, { start: 30, end: 33, scene: 5, bucket: 1, reason: 'loop', loop: 1 }], 3000);
+  ok('library: a run\'s files as stills (with their times; left-out ones skipped), the grid, GIFs', b.items.map((x) => `${x.kind}:${x.t ?? ''}`).join() === 'still:10,still:20,grid:,gif:5,gif:30', b.items.map((x) => `${x.kind}:${x.t}`));
+  lib = L.addBatch(lib, epA.id, b); const eA = L.findEp(lib, epA.id);
+  ok('library: counts and the thumbnail', JSON.stringify(L.counts(eA)) === JSON.stringify({ stills: 2, grids: 1, gifs: 2, all: 0 }) && L.thumbOf(eA) === '/o/a/a 1 0m10s.png' && eA.state === 'saved');
+  lib = L.setPinned(lib, '/o/a/a 2 0m20s.png', true); ok('library: pinned one is the thumbnail', L.thumbOf(L.findEp(lib, epA.id)) === '/o/a/a 2 0m20s.png');
+  lib = L.replaceItem(lib, '/o/a/a 1 0m10s.png', { kind: 'still', path: '/o/a/a 1 0m11s.png', name: 'a 1 0m11s.png', t: 11, at: 4000 }); ok('library: an item replaced in place', L.findEp(lib, epA.id).batches[0].items[0].t === 11);
+  lib = L.addItem(lib, b.id, { kind: 'still', path: '/o/a/a 3 0m15s.png', name: 'a 3 0m15s.png', t: 15, at: 5000 }); ok('library: an added still sorted among the stills', L.findEp(lib, epA.id).batches[0].items.map((x) => x.t ?? '-').join() === '11,15,20,-,5,30');
+  const all = L.galleryList(lib, { kind: 'all', sort: 'name' }); ok('gallery: everything, by name', all.length === 6 && all[0].name < all[1].name);
+  ok('gallery: GIFs only, stills only, grids only', L.galleryList(lib, { kind: 'gif', sort: 'date' }).length === 2 && L.galleryList(lib, { kind: 'still', sort: 'date' }).length === 3 && L.galleryList(lib, { kind: 'grid', sort: 'date' }).length === 1);
+  ok('gallery: search by file name, by episode', L.galleryList(lib, { kind: 'all', sort: 'date', q: 'GRID' }).length === 1 && L.galleryList(lib, { kind: 'all', sort: 'date', ep: lib.episodes[0].id }).length === 0);
+  ok('gallery: newest first by date', L.galleryList(lib, { kind: 'all', sort: 'date' })[0].at === 5000);
+  const kept = L.dropMissing(lib, new Set(['/o/a/a 1 0m11s.png', '/o/a/a grid.jpg'])); ok('gallery: files gone outside the app dropped quietly', L.galleryList(kept, { kind: 'all', sort: 'date' }).length === 2 && L.dropMissing(lib, new Set(L.savedFiles(L.findEp(lib, epA.id)))) === lib);
+  const gone = L.removeItems(lib, L.savedFiles(L.findEp(lib, epA.id))); ok('library: every item removed: the batch goes, the episode is new again', L.findEp(gone, epA.id).batches.length === 0 && L.findEp(gone, epA.id).state === 'new');
+  const ch = L.clearHistory(lib); ok('clear history: the list empty, the saved files handed back for the separate question', ch.lib.episodes.length === 0 && ch.files.length === 6);
+  ok('library: removed one episode only', L.removeEpisode(lib, epA.id).episodes.length === 2);
+  const back = L.parseLib(JSON.stringify(L.patchEp(lib, epA.id, { state: 'scanning', progress: 0.4 }))); ok('library read back: a run cut short is not «scanning» any more', L.findEp(back, epA.id).state === 'saved' && back.episodes.length === 3);
+  ok('library read back: junk gives an empty one', L.parseLib('{x').episodes.length === 0 && L.parseLib(JSON.stringify({ v: 2, episodes: [] })).episodes.length === 0);
+  const ab = L.batchFromRun({ dir: '/o', count: 900, files: ['/o/a'] }, { ...C.DEFAULT_RECIPE, mode: 'all' }, [], [], 1); ok('library: an All-frames run is one folder batch', ab.all && ab.count === 900 && ab.dir === '/o/a' && L.savedFiles({ batches: [ab] }).join() === '/o/a');
+  ok('gallery shows pictures and GIFs, not staging names', L.isShowable('x.png') && L.isShowable('y.GIF') && !L.isShowable('.x.kt-part') && !L.isShowable('a.kt-part.png') && !L.isShowable('z.txt'));
+  ok('section prefs: auto on, side off, history kept by default', JSON.stringify((({ auto, side, keep }) => ({ auto, side, keep }))(C.sectionPrefs(undefined))) === '{"auto":true,"side":false,"keep":true}' && C.sectionPrefs({ presets: [], section: { side: true } }).side === true);
+  let st = C.savePreset(undefined, 'Mine', C.DEFAULT_RECIPE); st = C.renamePreset(st, st.presets[0].id, 'Renamed'); ok('preset renamed (a built-in cannot be)', st.presets[0].name === 'Renamed' && C.renamePreset(st, 'b:stills', 'X').presets.length === 1 && C.renamePreset(st, st.presets[0].id, '  ').presets[0].name === 'Renamed');
+}
 ok('colour signature distance', C.sigDist(sigA, sigA) === 0 && C.sigDist(sigA, sigA.map((x) => x + 40)) === 40 && C.sigDist(undefined, sigA) === 255);
 const skinPx = new Uint8Array(16 * 9 * 3); for (let i = 0; i < 16 * 9; i++) { skinPx[i * 3] = 240; skinPx[i * 3 + 1] = 200; skinPx[i * 3 + 2] = 175; }
 const skyPx = new Uint8Array(16 * 9 * 3); for (let i = 0; i < 16 * 9; i++) { skyPx[i * 3] = 90; skyPx[i * 3 + 1] = 150; skyPx[i * 3 + 2] = 230; }

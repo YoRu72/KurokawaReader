@@ -34,7 +34,8 @@
       "pickwalk.cjs": 644,
       "animewalk.cjs": 904,
       "subauto.cjs": 1060,
-      "capturewalk.cjs": 660
+      "capturewalk.cjs": 660,
+      "capturesection.cjs": 400
     },
     "budgets": {
       "perfstart.cjs": {

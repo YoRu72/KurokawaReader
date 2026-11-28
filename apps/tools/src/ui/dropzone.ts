@@ -10,7 +10,8 @@ import { getSettings, updateSettings } from '../settings';
 import { clipboardText } from '../native';
 
 const typing = (e: Event) => { const el = e.target as HTMLElement | null; return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)); };
-const sheetOpen = () => !!document.querySelector('.sheet, .kt-player, .player-view');
+// (The Capture section takes dropped episodes itself.)
+const sheetOpen = () => !!document.querySelector('.sheet, .kt-player, .player-view, .cap-view');
 
 export function startDropAndKeys(): void {
   let depth = 0; let veil: HTMLElement | null = null;
