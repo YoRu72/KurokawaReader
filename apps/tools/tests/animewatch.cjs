@@ -251,7 +251,7 @@ const MEDIA_AL = () => ({ id: ID, idMal: IDMAL, title: { romaji: 'Hoshizora Kiss
     await q.evaluate((ID) => { sessionStorage.setItem('kt.anime.reviewAsk', JSON.stringify({ id: ID, ep: 5, at: Date.now() })); window.dispatchEvent(new CustomEvent('kt-anime-watched', { detail: { id: ID, ep: 5 } })); }, ID);
     await q.waitForSelector('.review-bar');
     // (A real download from this page: the episode's «Download the best release» needs sources; the Subtitles page's is used.)
-    await q.goto(`${BASE}/#/settings/addons`); await q.waitForSelector('.addon-row', { state: 'attached' }); await q.evaluate(() => [...document.querySelectorAll('.addon-row')].find((r) => /Subtitles|الترجمات/.test(r.textContent))?.querySelector('.btn')?.click());
+    await q.goto(`${BASE}/#/settings/addons`); await q.waitForFunction(() => !![...document.querySelectorAll('.addon-row')].find((r) => /Subtitles|الترجمات/.test(r.textContent))?.querySelector('.btn'), null, { timeout: 15000 }); await q.evaluate(() => [...document.querySelectorAll('.addon-row')].find((r) => /Subtitles|الترجمات/.test(r.textContent)).querySelector('.btn').click());
     await q.waitForFunction(() => JSON.parse(localStorage.getItem('kt.settings')).addons.includes('subtitles'), null, { timeout: 15000 });
     await q.goto(`${BASE}/#/subs?q=${encodeURIComponent('Starlit Cafe')}`); await q.waitForSelector('.title-card', { timeout: 15000 }); await q.click('.title-card'); await q.waitForSelector('.sub-row', { timeout: 15000 });
     await q.click('.sub-row >> nth=0'); await q.click('.sub-row >> nth=1'); await q.waitForSelector('.dl-float');
