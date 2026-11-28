@@ -35,7 +35,7 @@ env:
   # (The release tag and its commit, both pinned. GIF_COMMIT empty: the run builds and tests, prints the commit the
   # tag points at, and publishes nothing — fill it in from that run's summary first.)
   GIF_TAG: '1.32.0'
-  GIF_COMMIT: ''
+  GIF_COMMIT: 'bb9676eafb91dac24090759f3dfea63761cce06f'
   # (Flags the app passes: the one table, burnplan.rs PACK_FLAGS / clipPlan.ts PACK_FLAGS.)
   GIF_FLAGS: '--fps --width --quality --motion-quality --lossy-quality --fast --repeat --output'
 
