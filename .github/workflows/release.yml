@@ -53,7 +53,7 @@ jobs:
     name: Web build & tests
     needs: version
     runs-on: ubuntu-latest
-    timeout-minutes: 90   # (47 minutes in the 0.64.0 run)
+    timeout-minutes: 240  # (the full chain on one machine passes 90 minutes when no green Preflight stands in)
     permissions: { contents: read, actions: read }   # (actions: the lookup of the green Preflight)
     defaults: { run: { working-directory: apps/reader } }
     steps:
