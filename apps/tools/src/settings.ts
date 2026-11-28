@@ -11,6 +11,8 @@ export type DarkTone = 'default' | 'grey' | 'black';
 export type Accent = 'theme' | 'graphite' | 'mono' | 'teal' | 'aqua' | 'mint' | 'olive' | 'gold' | 'sand' | 'coral' | 'rose' | 'violet' | 'custom';
 
 export interface Settings {
+  /** Capture (stills, grids, GIFs from a video): the named presets and the last recipe used, shared by the player's sheet and the Capture section. */
+  capture?: import('./capture/recipe').CaptureStore;
   uiMode: UiMode;
   /** The interface's size, in percent (phones with big system fonts want less). */
   uiScale: number;

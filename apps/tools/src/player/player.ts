@@ -1277,6 +1277,7 @@ export function openPlayer(src: PlayerSource): void {
     { id: 'quality', icon: 'hq', label: t('toolQuality'), run: () => qualitySheet() },
     { id: 'cut', icon: 'scissors', label: t('toolCut'), run: () => void cutSheet() },
     { id: 'shot', icon: 'camera', label: t('screenshot'), run: () => toggleFramePad(!(framePad && padMode === 'shot'), 'shot'), on: () => !!framePad && padMode === 'shot' },
+    { id: 'capture', icon: 'grid', label: t('capTool'), run: () => void captureSheet() },
     { id: 'bookmark', icon: 'bookmarkAdd', label: t('addBookmark'), run: () => addBookmark() },
     { id: 'jump', icon: 'clock', label: t('jumpToTime'), run: () => jumpSheet() },
     { id: 'info', icon: 'info', label: t('mediaInfo'), run: () => infoSheet() },
@@ -1288,7 +1289,7 @@ export function openPlayer(src: PlayerSource): void {
   function toolButton(x: Tool, withLabel = false): HTMLElement {
     // (The bar's own speed, A/B, aspect and skip buttons kept: their labels follow what they set.)
     if (!withLabel && x.id === 'speed') return speedBtn; if (!withLabel && x.id === 'ab') return abBtn; if (!withLabel && x.id === 'aspect') return aspectBtn; if (!withLabel && x.id === 'skip') return skipBtn;
-    const b = h('button', { type: 'button', class: (withLabel ? 'kt-tool' : 'icon-btn') + (x.on?.() ? ' on' : ''), title: x.label, 'aria-label': x.label, 'aria-pressed': x.on ? String(!!x.on()) : null, onclick: () => x.run() }, x.text ? h('b', { class: 'kt-tool-text' }, x.text) : icon(x.icon), withLabel ? h('span', null, x.label) : null);
+    const b = h('button', { type: 'button', class: (withLabel ? 'kt-tool' : 'icon-btn') + (x.on?.() ? ' on' : ''), 'data-tool': x.id, title: x.label, 'aria-label': x.label, 'aria-pressed': x.on ? String(!!x.on()) : null, onclick: () => x.run() }, x.text ? h('b', { class: 'kt-tool-text' }, x.text) : icon(x.icon), withLabel ? h('span', null, x.label) : null);
     // (The camera held: the frame saved at once, with the pad's remembered choices.)
     if (x.id === 'shot' && !withLabel) onLongPress(b, () => void saveFrame());
     return b;
@@ -1371,6 +1372,8 @@ export function openPlayer(src: PlayerSource): void {
         h('div', { class: 'kt-fp-acts' },
           h('button', { type: 'button', class: 'btn primary small', onclick: (e: Event) => { e.stopPropagation(); void saveFrame(); } }, icon('camera'), h('span', null, t('frameSavePicture'))),
           h('button', { type: 'button', class: 'btn tonal small', onclick: (e: Event) => { e.stopPropagation(); const at = video.currentTime; toggleFramePad(false); void cutSheet(at); } }, icon('scissors'), h('span', null, t('frameClipHere')))),
+        // (Many at once — the episode's main scenes as pictures, a grid, GIFs: Capture, the single picture's neighbour.)
+        h('button', { type: 'button', class: 'btn tonal small kt-fp-capture', onclick: (e: Event) => { e.stopPropagation(); toggleFramePad(false); void captureSheet(); } }, icon('grid'), h('span', null, t('capTitle'))),
         h('small', { class: 'kt-fp-hint' }, t('frameQuickHint')));
       root.append(framePad); paint(); padPaint = paint; video.addEventListener('seeked', paint); drawTools(); return;
     }
@@ -1532,6 +1535,23 @@ export function openPlayer(src: PlayerSource): void {
     const embeddedSub = ownAt >= 0 ? { index: ownAt, name: own[ownAt].title || own[ownAt].lang || `#${ownAt + 1}`, codec: own[ownAt].codec } : undefined;
     const D0 = video.duration || 0; const a0 = from !== undefined ? from : abA ?? Math.max(0, video.currentTime - 30); const b0 = from !== undefined ? (D0 ? Math.min(D0, from + 10) : from + 10) : abB ?? video.currentTime;
     await cutClipSheet({ src, a: a0, b: b0, duration: video.duration, embeddedSub, subtitle: current ? { name: current.name, lang: current.lang, ass: current.ass ? (await import('./subFont')).styledText(current.ass) : undefined, cues: current.cues, delay: subDelay , style: { font: getPrefs().subFont, size: getPrefs().subSize, color: getPrefs().subColor, outline: getPrefs().subOutline, outlineWidth: getPrefs().subOutlineWidth, bold: getPrefs().subBold, italic: getPrefs().subItalic, pos: getPrefs().subPos, background: getPrefs().subBackground } } : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; abBtn.classList.add('on'); drawMarks(); } }); }
+
+  /** Capture: the episode's main scenes taken as stills, a grid, GIFs (src/capture). A stream is captured once whole. */
+  async function captureSheet() {
+    const { openCapture } = await import('../capture/sheet');
+    const tk = src.task; const fi = src.fileIndex ?? 0; const whole = (x?: Task) => !!x && (x.state === 'done' || x.state === 'seeding' || x.files.some((f) => f.index === fi && f.size > 0 && f.done >= f.size));
+    let stream: import('../capture/job').CaptureSource['stream'];
+    if (tk) {
+      // (The download's state now, not as it was when the player opened.)
+      const { getEngine } = await import('../engine'); const eng = getEngine(); const cur = (await eng.list().catch(() => [] as Task[])).find((y) => y.id === tk.id); let now = cur ? whole(cur) : whole(tk);
+      if (!now) stream = { complete: () => now, onComplete: (fn) => { let un: (() => void) | null = eng.onChange((ts) => { if (!now && whole(ts.find((y) => y.id === tk.id))) { now = true; un?.(); un = null; fn(); } }); return () => { un?.(); un = null; }; } };
+    }
+    const fonts: Record<string, Uint8Array> = {}; for (let i = 0; i < packFonts.length; i++) { try { fonts[`pack-font-${i}.ttf`] = new Uint8Array(await (await fetch(packFonts[i])).arrayBuffer()); } catch { /* gone */ } }
+    const P = getPrefs();
+    const capMarks = (times: number[] | null) => { bar.querySelectorAll('.kt-capmark').forEach((x) => x.remove()); const D = video.duration; if (!times || !D || !isFinite(D)) return; for (const tm of times) bar.append(h('i', { class: 'kt-capmark', 'aria-hidden': 'true', style: { left: `${Math.max(0, Math.min(100, (tm / D) * 100))}%` } })); };
+    openCapture({ video, marks: capMarks, ab: abA !== null && abB !== null ? { a: abA, b: abB } : null, seek: (tm) => { video.pause(); seekTo(tm); }, hasSubtitle: !!current || !!(mpv && mpv.tracks().some((x) => x.type === 'sub')), source: { src: src.localPath ?? src.url, name: src.name, meta: src.meta ? { show: (src.meta as { title?: string }).title, ep: (src.meta as { episode?: number }).episode !== undefined ? String((src.meta as { episode?: number }).episode) : undefined } : undefined, chapters: chapters.length ? chapters : undefined, fonts, stream,
+      subtitle: current ? { name: current.name, ass: current.ass ? (await import('./subFont')).styledText(current.ass) : undefined, cues: current.cues, delay: subDelay, style: { font: P.subFont, size: P.subSize, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, bold: P.subBold, italic: P.subItalic, pos: P.subPos, background: P.subBackground } } : undefined } });
+  }
 
   // ---- REX Player's extras: the ambient glow, chapters, skipping openings (AniSkip), another player
   // The ambient glow: the picture's average colour spilled around it, a few times a second.
