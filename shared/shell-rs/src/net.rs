@@ -23,7 +23,7 @@ use serde_json::{json, Map, Value};
 use crate::{cookiejar, doh, util};
 
 /// The repository both apps update from (desktop/package.json's kurokawa.repo / build.publish).
-pub const REPO: &str = "YoRu72/KurokawaReader";
+pub const REPO: &str = "kawafurina/Kurokawapersonalstuff";
 
 /// The client used while no DoH resolver is chosen (the system's DNS), the one used while one is, and the one that
 /// asks the resolver itself.

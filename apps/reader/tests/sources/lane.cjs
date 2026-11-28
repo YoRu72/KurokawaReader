@@ -15,7 +15,7 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
 const MOCK = 'http://localhost:5411';
 const SITE = 'https://server.elscione.com';
 const OTL_URL = `${SITE}/Officially%20Translated%20Light%20Novels/`;
-const MANIFEST = 'https://raw.githubusercontent.com/YoRu72/KurokawaReader/main/extensions/otl.json';
+const MANIFEST = 'https://raw.githubusercontent.com/kawafurina/Kurokawapersonalstuff/main/extensions/otl.json';
 const toMock = (u) => (u === MANIFEST ? `${MOCK}/extensions/otl.json` : u.startsWith(SITE) ? MOCK + u.slice(SITE.length) : u);
 const shield = (q) => fetch(`${MOCK}/__otl/shield?${q}`).then((r) => r.json());
 

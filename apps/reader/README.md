@@ -4,7 +4,7 @@ Part of the [Kurokawa apps](../../README.md), beside **Kurokawa Tools** (downloa
 
 EPUB · PDF · Word · Excel · PowerPoint · text & Markdown · HTML · FictionBook · OpenDocument · comics · images — one offline library.
 
-**Download:** [Releases](../../releases) — Android · Windows · macOS · Linux · iOS (web app, TrollStore, AltStore/SideStore source) · **[Web app](https://yoru72.github.io/KurokawaReader/)** (install from the browser, no signing) · [install notes](docs/INSTALL.md)
+**Download:** [Releases](../../releases) — Android · Windows · macOS · Linux · iOS (web app, TrollStore, AltStore/SideStore source) · **[Web app](https://kawafurina.github.io/Kurokawapersonalstuff/)** (install from the browser, no signing) · [install notes](docs/INSTALL.md)
 
 **Computer (from 0.62.0): a new, far smaller app** — Windows `KurokawaReader-<v>-windows-x64.exe` (about 13 MB, installs in seconds, no administrator prompt; also a portable zip), macOS `…-macos-universal.DMG`, Linux `…-linux-x64.appimage` or `.deb` (about 11 MB). The computer app is this one build; the previous program (an old engine, about 82 MB) is no longer built or offered. A copy of it still updates itself to the new app, and your whole library comes over; nothing is deleted.
 

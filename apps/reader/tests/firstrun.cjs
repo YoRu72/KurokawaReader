@@ -33,13 +33,13 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
 
 const SIZE = 9858211;
 const RELEASES = [{
-  tag_name: 'v0.72.0', html_url: 'https://github.com/YoRu72/KurokawaReader/releases/tag/v0.72.0', draft: false, prerelease: false, published_at: '2026-11-20T10:00:00Z',
+  tag_name: 'v0.72.0', html_url: 'https://github.com/kawafurina/Kurokawapersonalstuff/releases/tag/v0.72.0', draft: false, prerelease: false, published_at: '2026-11-20T10:00:00Z',
   body: "## What's new\n- The computer app moves to a new engine: a tenth of the download, a faster start\n- A one-page installer that installs in seconds\n- Updates resume where they stopped, and are checked before they install\n\n## Files\n",
   assets: [
-    { name: 'KurokawaReader-0.72.0-win-x64.exe', browser_download_url: 'https://github.com/YoRu72/KurokawaReader/releases/download/v0.72.0/KurokawaReader-0.72.0-win-x64.exe', size: 85600000 },
-    { name: 'KurokawaReader-0.72.0-windows-x64-setup.exe', browser_download_url: 'https://github.com/YoRu72/KurokawaReader/releases/download/v0.72.0/KurokawaReader-0.72.0-windows-x64-setup.exe', size: SIZE, digest: 'sha256:' + 'ab'.repeat(32) },
-    { name: 'KurokawaReader-0.72.0-windows-x64-portable.zip', browser_download_url: 'https://github.com/YoRu72/KurokawaReader/releases/download/v0.72.0/KurokawaReader-0.72.0-windows-x64-portable.zip', size: 6100000 },
-    { name: 'KurokawaReader-0.72.0-SHA256SUMS.txt', browser_download_url: 'https://github.com/YoRu72/KurokawaReader/releases/download/v0.72.0/KurokawaReader-0.72.0-SHA256SUMS.txt', size: 600 },
+    { name: 'KurokawaReader-0.72.0-win-x64.exe', browser_download_url: 'https://github.com/kawafurina/Kurokawapersonalstuff/releases/download/v0.72.0/KurokawaReader-0.72.0-win-x64.exe', size: 85600000 },
+    { name: 'KurokawaReader-0.72.0-windows-x64-setup.exe', browser_download_url: 'https://github.com/kawafurina/Kurokawapersonalstuff/releases/download/v0.72.0/KurokawaReader-0.72.0-windows-x64-setup.exe', size: SIZE, digest: 'sha256:' + 'ab'.repeat(32) },
+    { name: 'KurokawaReader-0.72.0-windows-x64-portable.zip', browser_download_url: 'https://github.com/kawafurina/Kurokawapersonalstuff/releases/download/v0.72.0/KurokawaReader-0.72.0-windows-x64-portable.zip', size: 6100000 },
+    { name: 'KurokawaReader-0.72.0-SHA256SUMS.txt', browser_download_url: 'https://github.com/kawafurina/Kurokawapersonalstuff/releases/download/v0.72.0/KurokawaReader-0.72.0-SHA256SUMS.txt', size: 600 },
   ],
 }];
 
