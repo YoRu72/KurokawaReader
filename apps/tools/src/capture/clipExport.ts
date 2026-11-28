@@ -156,7 +156,7 @@ async function clipTask(job: CaptureJob, c: Ctl, epId: string, segs: Segment[], 
       const part = out.replace(/(\.[^.]+)$/, '.kt-part$1'); curPart = d?.burn && spec.output !== 'gif' ? '' : part;
       if (spec.output === 'gif') {
         const s0 = g[0];
-        await currentGifEncoder().encode({ src, start: s0.a, end: Math.min(s0.b, s0.a + GIF_MAX), out: part, width: spec.gifWidth, fps: spec.gifFps, subs: io.kind === 'pc' ? plan : null, id: runId, index: gi, shape: spec.shape, cropPos: spec.cropPos, srcW: probe.width, srcH: probe.height }, io, made);
+        await currentGifEncoder().encode({ src, start: s0.a, end: Math.min(s0.b, s0.a + GIF_MAX), out: part, width: spec.gifWidth, fps: spec.gifFps, subs: io.kind === 'pc' ? plan : null, id: runId, index: gi, shape: spec.shape, cropPos: spec.cropPos, srcW: probe.width, srcH: probe.height, quality: spec.quality }, io, made);
         if (c.isCancelled()) { await io.remove(part).catch(() => undefined); throw new Error('cancelled'); }
         files.push(await io.rename(part, name)); encoders.push('gif');
       } else {

@@ -29,17 +29,17 @@ use crate::{vtffmpeg, vtproc};
 static ENCODERS: Mutex<Option<Vec<String>>> = Mutex::new(None);
 static CANCELLED: Mutex<Vec<(String, Instant)>> = Mutex::new(Vec::new());
 
-fn text(o: &Value, k: &str) -> String {
+pub(crate) fn text(o: &Value, k: &str) -> String {
     match o.get(k) {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Null) | None => String::new(),
         Some(v) => v.to_string(),
     }
 }
-fn num(o: &Value, k: &str, d: f64) -> f64 {
+pub(crate) fn num(o: &Value, k: &str, d: f64) -> f64 {
     o.get(k).and_then(|v| v.as_f64()).filter(|x| x.is_finite()).unwrap_or(d)
 }
-fn flag(o: &Value, k: &str) -> bool {
+pub(crate) fn flag(o: &Value, k: &str) -> bool {
     o.get(k).and_then(|v| v.as_bool()).unwrap_or(false)
 }
 fn or(s: String, d: &str) -> String {
@@ -48,14 +48,14 @@ fn or(s: String, d: &str) -> String {
 fn lossy(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
-fn strings(o: &Value, k: &str) -> Vec<String> {
+pub(crate) fn strings(o: &Value, k: &str) -> Vec<String> {
     match o.get(k) {
         Some(Value::Array(xs)) => xs.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect(),
         _ => Vec::new(),
     }
 }
 
-fn request(o: &Value) -> Request {
+pub(crate) fn request(o: &Value) -> Request {
     Request {
         input: text(o, "input"),
         out: text(o, "out"),
@@ -135,14 +135,14 @@ pub fn cancel(id: &str) {
     vtffmpeg::cancel(id);
 }
 
-fn safe_name(s: &str) -> String {
+pub(crate) fn safe_name(s: &str) -> String {
     let t: String = s.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '-' || c == '_' || c == ' ' { c } else { '_' }).collect();
     let t = t.trim().trim_matches('.').to_string();
     if t.is_empty() { "font".to_string() } else { t }
 }
 
 /// The fonts folder for libass: the video's attachments, the fonts handed over and the fallback; their families.
-fn fonts_folder(id: &str, input: &str, dir: &Path, fonts: &[String], fallback: &str) -> Vec<String> {
+pub(crate) fn fonts_folder(id: &str, input: &str, dir: &Path, fonts: &[String], fallback: &str) -> Vec<String> {
     let _ = std::fs::create_dir_all(dir);
     // The video's own fonts.
     let probe = vtffmpeg::probe(input);
@@ -205,7 +205,7 @@ fn fonts_folder(id: &str, input: &str, dir: &Path, fonts: &[String], fallback: &
 }
 
 /// ffmpeg's reason in its log: its error lines, not the progress lines.
-fn reason(log: &str) -> String {
+pub(crate) fn reason(log: &str) -> String {
     let lines: Vec<&str> = log.lines().map(|l| l.trim()).filter(|l| !l.is_empty() && !l.contains('=') || l.contains("rror")).collect();
     let bad: Vec<&str> = lines.iter().copied().filter(|l| {
         let x = l.to_ascii_lowercase();

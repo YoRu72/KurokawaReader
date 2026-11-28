@@ -368,6 +368,10 @@
     burn: function (o) { return call('kt_burn', { o: obj(o) }); },
     burnCancel: function (id) { return call('kt_burn_cancel', { id: str(id) }); },
     burnEncoders: function () { return call('kt_burn_encoders'); },
+    // (Tools 0.24: the app's own GIF encoder — vtgif.rs: frames from ffmpeg, then gifenc.rs.)
+    gif: function (o) { return call('kt_gif', { o: obj(o) }); },
+    gifStills: function (o) { return call('kt_gif_stills', { o: obj(o) }); },
+    gifCancel: function (id) { return call('kt_gif_cancel', { id: str(id) }); },
     packStatus: function () { return call('kt_pack_status'); },
     packInstall: function (o) { return call('kt_pack_install', { o: obj(o) }); },
     packCancel: function (n) { return call('kt_pack_cancel', { n: str(n) }); },

@@ -316,10 +316,18 @@ pub fn clip_args_for(q: &Request, enc: &str) -> Vec<String> {
     let len = (q.b - ss).max(0.04);
     let mut args = sv(&["-y", "-hide_banner", "-nostdin", "-ss"]);
     args.push(r3(ss));
+    // (A GIF: its length read as an INPUT option — palettegen gives its palette only at the end of its input, so with
+    // the length on the output side ffmpeg read the whole rest of the file before writing a frame.)
+    if q.output == Output::Gif {
+        args.push("-t".into());
+        args.push(r3(len));
+    }
     args.push("-i".into());
     args.push(q.input.clone());
-    args.push("-t".into());
-    args.push(r3(len));
+    if q.output != Output::Gif {
+        args.push("-t".into());
+        args.push(r3(len));
+    }
     let soft = q.subs == Subs::Soft && q.soft_track.is_some() && soft_problem(&q.output, q.soft_text).is_empty();
     let st = q.soft_track.unwrap_or(0);
     let mkv = q.output == Output::Mkv;
@@ -404,6 +412,75 @@ pub fn clip_attempts(q: &Request, available: Option<&[String]>, phone: bool) -> 
         return vec![(if q.copy { "copy" } else { "gif" }.to_string(), clip_args_for(q, ""))];
     }
     encoder_order(available, phone).into_iter().map(|e| { let a = clip_args_for(q, &e); (e, a) }).collect()
+}
+/// The app's own GIF encoder (gifenc.rs, fed by vtgif.rs): the frames' size — the shape's width held to the GIF's
+/// width (never up), even numbers — or (0, 0) when the source's size is not known (vtgif.rs asks ffprobe then).
+pub fn gif_frame_size(q: &Request) -> (u32, u32) {
+    let (w, h) = shaped_size(&q.shape, q.crop_pos, q.src_w, q.src_h);
+    if w == 0 || h == 0 {
+        return (0, 0);
+    }
+    let gw = even(q.gif_width.min(w) as f64);
+    (gw, even(h as f64 * gw as f64 / w as f64))
+}
+/// …and the frames it is fed: the segment decoded with the subtitles drawn in (at the file's own times) and the shape
+/// cut out, at the GIF's rate and size, as raw RGBA written to `raw` («pipe:1»: vtgif.rs reads them as they come, so
+/// no progress lines there — the frames read are the progress). The page's twin: clipPlan.ts gifFramesArgs.
+pub fn gif_frames_args(q: &Request, raw: &str) -> Vec<String> {
+    let len = (q.b - q.a).max(0.04);
+    let mut args = sv(&["-y", "-hide_banner", "-nostdin", "-ss"]);
+    args.push(r3(q.a));
+    args.push("-i".into());
+    args.push(q.input.clone());
+    args.push("-t".into());
+    args.push(r3(len));
+    let mut vf = if q.subs == Subs::Burn { burn_filters(q) } else { Vec::new() };
+    if let Some(c) = crop_text(q) {
+        vf.push(c);
+    }
+    let (gw, gh) = gif_frame_size(q);
+    vf.push(format!("fps={}", q.gif_fps));
+    vf.push(if gw > 0 { format!("scale={}:{}:flags=lanczos", gw, gh) } else { format!("scale={}:-2:flags=lanczos", even(q.gif_width as f64)) });
+    push(&mut args, &["-map", "0:v:0", "-an", "-sn", "-vf"]);
+    args.push(vf.join(","));
+    push(&mut args, &["-pix_fmt", "rgba", "-nostats", "-f", "rawvideo"]);
+    args.push(raw.to_string());
+    args
+}
+/// Stills made into a GIF (the gallery's «frames → GIF»): stage 1's list for ffmpeg's concat reader — each picture
+/// shown 1/fps s, the last one written twice (the reader takes the last duration only from a picture after it).
+pub fn images_list(files: &[String], fps: u32) -> String {
+    let d = format!("{:.6}", 1.0 / fps.max(1) as f64);
+    let mut s = String::from("ffconcat version 1.0\n");
+    for f in files {
+        s.push_str("file '");
+        s.push_str(&f.replace('\\', "/").replace('\'', "'\\''"));
+        s.push_str("'\nduration ");
+        s.push_str(&d);
+        s.push('\n');
+    }
+    if let Some(f) = files.last() {
+        s.push_str("file '");
+        s.push_str(&f.replace('\\', "/").replace('\'', "'\\''"));
+        s.push_str("'\n");
+    }
+    s
+}
+/// The frames' size for stills: the first picture's held to `max_w` (never up), even numbers.
+pub fn images_size(first_w: u32, first_h: u32, max_w: u32) -> (u32, u32) {
+    if first_w == 0 || first_h == 0 {
+        return (0, 0);
+    }
+    let w = even(max_w.max(16).min(first_w) as f64);
+    (w, even(first_h as f64 * w as f64 / first_w as f64))
+}
+/// …and ffmpeg's arguments: every picture fitted into that size (letterboxed when its shape differs), at `fps`, as
+/// raw RGBA on stdout.
+pub fn images_frames_args(list: &str, fps: u32, w: u32, h: u32) -> Vec<String> {
+    let mut a = sv(&["-y", "-hide_banner", "-nostdin", "-f", "concat", "-safe", "0", "-i", list, "-map", "0:v:0", "-an", "-sn", "-vf"]);
+    a.push(format!("scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,fps={fps}", w = w, h = h, fps = fps.max(1)));
+    push(&mut a, &["-pix_fmt", "rgba", "-nostats", "-f", "rawvideo", "pipe:1"]);
+    a
 }
 /// Joined segments' parts put one after another without re-encoding.
 pub fn concat_args(list: &str, out: &str, o: &Output) -> Vec<String> {
@@ -588,6 +665,7 @@ mod tests {
         have: Vec<String>,
         ass_want: Vec<String>,
         kind: String,
+        size: (u32, u32),
     }
     fn cases() -> Vec<Case> {
         let mut out = Vec::new();
@@ -601,11 +679,11 @@ mod tests {
             let a = it.next().unwrap_or("");
             let b = it.next().unwrap_or("");
             match k {
-                "case" | "asscase" => {
+                "case" | "asscase" | "framescase" => {
                     if let Some(c) = cur.take() {
                         out.push(c);
                     }
-                    cur = Some(Case { name: a.to_string(), q: Request::default(), available: None, phone: false, want: Vec::new(), ass_in: Vec::new(), have: Vec::new(), ass_want: Vec::new(), kind: k.to_string() });
+                    cur = Some(Case { name: a.to_string(), q: Request::default(), available: None, phone: false, want: Vec::new(), ass_in: Vec::new(), have: Vec::new(), ass_want: Vec::new(), kind: k.to_string(), size: (0, 0) });
                 }
                 "set" => {
                     let c = cur.as_mut().unwrap();
@@ -639,6 +717,7 @@ mod tests {
                 "enc" => cur.as_mut().unwrap().want.push((a.to_string(), Vec::new())),
                 "arg" => cur.as_mut().unwrap().want.last_mut().unwrap().1.push(unesc(a)),
                 "have" => cur.as_mut().unwrap().have.push(a.to_string()),
+                "size" => cur.as_mut().unwrap().size = (a.parse().unwrap(), b.parse().unwrap()),
                 "in" => cur.as_mut().unwrap().ass_in.push(a.to_string()),
                 "want" => cur.as_mut().unwrap().ass_want.push(a.to_string()),
                 _ => panic!("bad line {}", line),
@@ -658,6 +737,12 @@ mod tests {
             if c.kind == "asscase" {
                 let (got, _) = ass_arabic_only(&c.ass_in.join("\n"), &c.have, FALLBACK_FAMILY);
                 assert_eq!(got, c.ass_want.join("\n"), "ass case {}", c.name);
+                continue;
+            }
+            if c.kind == "framescase" {
+                // (The GIF encoder's frames: the raw file's path is the case's `out`.)
+                assert_eq!(gif_frame_size(&c.q), c.size, "frames case {}: size", c.name);
+                assert_eq!(gif_frames_args(&c.q, &c.q.out), c.want[0].1, "frames case {}", c.name);
                 continue;
             }
             let got = clip_attempts(&c.q, c.available.as_deref(), c.phone);
@@ -710,6 +795,18 @@ mod tests {
         assert!(can_copy(&q));
         assert_eq!(soft_problem(&Output::Mp4, Some(false)), "picture-mp4");
     }
+    #[test]
+    fn stills_to_frames() {
+        let l = images_list(&["C:\\s\\a 1.png".to_string(), "/s/it's.jpg".to_string()], 10);
+        assert_eq!(l, "ffconcat version 1.0\nfile 'C:/s/a 1.png'\nduration 0.100000\nfile '/s/it'\\''s.jpg'\nduration 0.100000\nfile '/s/it'\\''s.jpg'\n");
+        assert_eq!(images_size(1920, 1080, 480), (480, 270));
+        assert_eq!(images_size(300, 500, 480), (300, 500));
+        assert_eq!(images_size(0, 0, 480), (0, 0));
+        let a = images_frames_args("/t/list.txt", 12, 480, 270);
+        assert!(a.iter().any(|x| x == "scale=480:270:force_original_aspect_ratio=decrease:flags=lanczos,pad=480:270:(ow-iw)/2:(oh-ih)/2:color=black,fps=12"));
+        assert_eq!(&a[a.len() - 3..], &["-f".to_string(), "rawvideo".to_string(), "pipe:1".to_string()]);
+    }
+
     #[test]
     fn filter_paths() {
         assert_eq!(filter_path("C:\\Users\\a b\\x's [1].ass"), "C\\:/Users/a b/x\\'s \\[1\\].ass");

@@ -12,7 +12,11 @@ type Plug = { ffmpeg(o: { id: string; args: string[] }): Promise<{ code: number;
 const desk = (): Desk | null => { const d = window.kurokawaTools as unknown as Desk | undefined; return d?.ffmpeg ? d : null; };
 const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null; return p?.ffmpeg ? p : null; };
 
-export interface ClipRun { id: string; title: string; out: string; mime: string; total: number; attempts: string[][]; from?: number; srcName: string }
+export interface ClipRun { id: string; title: string; out: string; mime: string; total: number; attempts: string[][]; from?: number; srcName: string;
+  /** A GIF for the computer's own encoder (kt:gif, vtgif.rs) instead of the attempts; they stay the fallback when the
+   *  shell has no such call. */
+  gif?: Record<string, unknown> }
+type GifDesk = { gif?(o: Record<string, unknown>): Promise<{ code: number; log?: string; cancelled?: boolean }>; gifCancel?(id: string): Promise<void> };
 
 /** ffmpeg's reason in its log: the lines that say what went wrong, not the progress line nor «Conversion failed!». */
 export function ffmpegReason(log: string): string {
@@ -29,7 +33,7 @@ export async function runClip(o: ClipRun): Promise<void> {
   const d = desk(); const p = plug(); if (!d && !p) return;
   const bar = h('div', { class: 'task-bar thin' }, h('i', { style: { width: '2%' } })); const line = h('small', { dir: 'auto' }, t('cutPreparing'));
   let cancelled = false; let runId = o.id;
-  const stopBtn = h('button', { type: 'button', class: 'icon-btn', title: t('cancel'), 'aria-label': t('cancel'), onclick: () => { cancelled = true; void (d ? d.ffmpegCancel(runId) : p!.ffmpegCancel({ id: runId })).catch(() => undefined); } }, icon('close'));
+  const stopBtn = h('button', { type: 'button', class: 'icon-btn', title: t('cancel'), 'aria-label': t('cancel'), onclick: () => { cancelled = true; void (d ? d.ffmpegCancel(runId) : p!.ffmpegCancel({ id: runId })).catch(() => undefined); if (d) void (d as unknown as GifDesk).gifCancel?.(runId).catch(() => undefined); } }, icon('close'));
   const card = h('div', { class: 'get-card clip-card' }, h('div', { class: 'get-head' }, h('span', { class: 'get-ic' }, icon('scissors')), h('div', { class: 'grow' }, h('b', { dir: 'auto' }, o.title), line), stopBtn), bar);
   trayEl().append(card);
   toast(t('clipBackground'));
@@ -40,7 +44,13 @@ export async function runClip(o: ClipRun): Promise<void> {
   note(0);
   let reason = '';
   try {
-    for (let i = 0; i < o.attempts.length && !cancelled; i++) {
+    const g = d as unknown as GifDesk | null;
+    if (o.gif && g?.gif) {
+      const r = await g.gif({ ...o.gif, id: runId }).catch((e: unknown) => ({ code: -1, log: String((e as Error).message ?? e), cancelled: false }));
+      // (No reply of its kind — an older shell —: ffmpeg's attempts below instead.)
+      if (!r || typeof r.code !== 'number') o.gif = undefined; else if (r.cancelled) cancelled = true; else if (r.code !== 0) reason = r.log || `gif ${r.code}`;
+    }
+    if (!(o.gif && g?.gif)) for (let i = 0; i < o.attempts.length && !cancelled; i++) {
       runId = i ? `${o.id}-${i}` : o.id;
       const r = await (d ? d.ffmpeg({ id: runId, args: o.attempts[i] }) : p!.ffmpeg({ id: runId, args: o.attempts[i] })).catch((e: unknown) => ({ code: -1, log: String((e as Error).message ?? e) }));
       if (r.code === 0) { reason = ''; break; }

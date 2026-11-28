@@ -159,8 +159,11 @@ async function runAllIn(job: CaptureJob, c: Ctl, io: CaptureIO, written: string[
 
 /* ---------- GIFs: one small interface, so another encoder can take the place of ffmpeg's ---------- */
 export interface GifAsk { src: string; start: number; end: number; out: string; width: number; fps: number; /** Subtitles to draw in (a computer only), or null. */ subs: SubPlan | null; id: string; index: number;
-  /** The editor's shape (cut out of the picture) and the source's size; none: the whole picture. */ shape?: import('./clipPlan').ClipShape; cropPos?: number; srcW?: number; srcH?: number }
-export interface GifEncoder { encode(o: GifAsk, io: CaptureIO, made: string[]): Promise<void> }
+  /** The editor's shape (cut out of the picture) and the source's size; none: the whole picture. */ shape?: import('./clipPlan').ClipShape; cropPos?: number; srcW?: number; srcH?: number;
+  /** The app's own encoder's settings (ffmpeg's path takes none of them): quality (colours, dithering), motion quality
+   *  and lossy LZW 0–100 (the quality's own when not given), «fast», loop (0 for ever, -1 once, n more times). */
+  quality?: 'small' | 'balanced' | 'best'; motion?: number; lossy?: number; fast?: boolean; loop?: number }
+export interface GifEncoder { encode(o: GifAsk, io: CaptureIO, made: string[]): Promise<void>; /** The size in bytes, measured on a sample (when the encoder can). */ estimate?(o: GifAsk, io: CaptureIO): Promise<number | null> }
 type FfRun = { ffmpeg(o: { id: string; args: string[] }): Promise<{ code: number; log: string }> };
 /** The player's own GIF cut (clipArgs: a palette made for the clip), with the subtitles drawn in first when asked. */
 export const ffmpegGif: GifEncoder = {
@@ -173,8 +176,17 @@ export const ffmpegGif: GifEncoder = {
     const res = await host.ffmpeg({ id: o.id, args }); if (res.code !== 0) throw new Error((res.log || 'gif').split('\n').slice(-2).join(' ').slice(0, 300));
   },
 };
-let gifEncoder: GifEncoder = ffmpegGif;
-/** Another GIF encoder put in (a later piece: the app's own). */
+/** The default: on a computer whose shell has the app's own encoder (vtgif.rs), that one (loaded when first used);
+ *  elsewhere — a phone, the web build, an older shell — ffmpeg's palette path above. */
+export const autoGif: GifEncoder = {
+  async encode(o, io, made) {
+    const S = io.kind === 'pc' ? await import('./gifShell') : null; if (!S?.shellGifAvailable()) return ffmpegGif.encode(o, io, made);
+    try { await S.shellGif.encode(o, io, made); } catch (e) { if ((e as Error).message === 'unavailable') return ffmpegGif.encode(o, io, made); throw e; }
+  },
+  async estimate(o, io) { const S = io.kind === 'pc' ? await import('./gifShell') : null; return S?.shellGifAvailable() && S.shellGif.estimate ? S.shellGif.estimate(o, io) : null; },
+};
+let gifEncoder: GifEncoder = autoGif;
+/** Another GIF encoder put in. */
 export function setGifEncoder(e: GifEncoder): void { gifEncoder = e; }
 export const currentGifEncoder = (): GifEncoder => gifEncoder;
 

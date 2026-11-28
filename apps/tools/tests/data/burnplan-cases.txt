@@ -436,10 +436,10 @@ arg	-hide_banner
 arg	-nostdin
 arg	-ss
 arg	10.000
-arg	-i
-arg	/v/Made-up Show - 01.mkv
 arg	-t
 arg	4.500
+arg	-i
+arg	/v/Made-up Show - 01.mkv
 arg	-map
 arg	0:v:0
 arg	-an
@@ -479,10 +479,10 @@ arg	-hide_banner
 arg	-nostdin
 arg	-ss
 arg	10.000
-arg	-i
-arg	/v/Made-up Show - 01.mkv
 arg	-t
 arg	4.500
+arg	-i
+arg	/v/Made-up Show - 01.mkv
 arg	-map
 arg	0:v:0
 arg	-an
@@ -1090,3 +1090,169 @@ want	[Events]
 want	Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 want	Dialogue: 0,0:00:01.00,0:00:02.00,Main,,0,0,0,,ا ب {\fnKFGQPC Uthman Taha Naskh}ـة
 want	Comment: 0,0:00:01.00,0:00:02.00,Main,,0,0,0,,ignored
+
+framescase	GIF frames: whole picture, 480 wide
+set	input	/v/Made-up Show - 01.mkv
+set	out	pipe:1
+set	a	10
+set	b	14.5
+set	output	gif
+set	shape	original
+set	cropPos	0.5
+set	srcW	1920
+set	srcH	1080
+set	res	keep
+set	quality	balanced
+set	mute	true
+set	subs	none
+set	copy	false
+set	gifFps	12
+set	gifWidth	480
+size	480	270
+enc	frames
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-an
+arg	-sn
+arg	-vf
+arg	fps=12,scale=480:270:flags=lanczos
+arg	-pix_fmt
+arg	rgba
+arg	-nostats
+arg	-f
+arg	rawvideo
+arg	pipe:1
+
+framescase	GIF frames: burned in, Windows paths, 9:16
+set	input	C:\Videos\Made-up.mkv
+set	out	pipe:1
+set	a	10
+set	b	14.5
+set	output	gif
+set	shape	9:16
+set	cropPos	0.5
+set	srcW	1920
+set	srcH	1080
+set	res	keep
+set	quality	balanced
+set	mute	true
+set	subs	burn
+set	copy	false
+set	gifFps	15
+set	gifWidth	480
+set	ass	C:\Temp\kt-gif-x\clip.ass
+set	fontsDir	C:\Temp\kt-gif-x\fonts
+size	480	852
+enc	frames
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	C:\Videos\Made-up.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-an
+arg	-sn
+arg	-vf
+arg	setpts=PTS+10.000/TB,ass='C\:/Temp/kt-gif-x/clip.ass':fontsdir='C\:/Temp/kt-gif-x/fonts':shaping=complex,setpts=PTS-STARTPTS,crop=608:1080:656:0,fps=15,scale=480:852:flags=lanczos
+arg	-pix_fmt
+arg	rgba
+arg	-nostats
+arg	-f
+arg	rawvideo
+arg	pipe:1
+
+framescase	GIF frames: size not known
+set	input	/v/Made-up Show - 01.mkv
+set	out	pipe:1
+set	a	10
+set	b	14.5
+set	output	gif
+set	shape	original
+set	cropPos	0.5
+set	srcW	0
+set	srcH	0
+set	res	keep
+set	quality	balanced
+set	mute	true
+set	subs	none
+set	copy	false
+set	gifFps	12
+set	gifWidth	480
+size	0	0
+enc	frames
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-an
+arg	-sn
+arg	-vf
+arg	fps=12,scale=480:-2:flags=lanczos
+arg	-pix_fmt
+arg	rgba
+arg	-nostats
+arg	-f
+arg	rawvideo
+arg	pipe:1
+
+framescase	GIF frames: never wider than the picture, 1:1 at the left
+set	input	/v/Made-up Show - 01.mkv
+set	out	pipe:1
+set	a	10
+set	b	14.5
+set	output	gif
+set	shape	1:1
+set	cropPos	0
+set	srcW	640
+set	srcH	360
+set	res	keep
+set	quality	balanced
+set	mute	true
+set	subs	none
+set	copy	false
+set	gifFps	12
+set	gifWidth	800
+size	360	360
+enc	frames
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	4.500
+arg	-map
+arg	0:v:0
+arg	-an
+arg	-sn
+arg	-vf
+arg	crop=360:360:0:0,fps=12,scale=360:360:flags=lanczos
+arg	-pix_fmt
+arg	rgba
+arg	-nostats
+arg	-f
+arg	rawvideo
+arg	pipe:1

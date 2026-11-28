@@ -164,12 +164,16 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
         } else if (job.embeddedSub) { plan.softTrack = job.embeddedSub.index; plan.softTitle = job.embeddedSub.name; }
       }
       const attempts = clipArgs(plan);
+      // (A GIF on a computer whose shell has the app's own encoder: made by it — frames from ffmpeg, then the GIF —;
+      // a stream with headers, and every other case, keep ffmpeg's palette path.)
+      const ownGif = kind === 'gif' && d && typeof (window.kurokawaTools as unknown as { gif?: unknown } | undefined)?.gif === 'function' && !job.src.headers
+        ? { input, out, a, b, gifFps, gifWidth, quality: 'balanced', loop: 0, subs: 'none', shape: 'original', srcW: job.video.videoWidth || 0, srcH: job.video.videoHeight || 0 } : undefined;
       // (From here the clip is cut in the background: the sheet closes, the progress is in a card and the
       // notifications, and it goes on wherever you go; a pop-up says when it is done.)
       const mime = kind === 'audio' ? 'audio/*' : kind === 'gif' ? 'image/gif' : 'video/*';
       const { runClip } = await import('./clipJob');
       sh.close();
-      void runClip({ id, title: out.split(/[\\/]/).pop()!, out, mime, total: b - from, attempts, from: from < a - 0.05 ? from : undefined, srcName: job.src.name });
+      void runClip({ id, title: out.split(/[\\/]/).pop()!, out, mime, total: b - from, attempts, from: from < a - 0.05 ? from : undefined, srcName: job.src.name, gif: ownGif });
       return;
     } catch (e) { const m = String((e as Error).message ?? e); sh.body.replaceChildren(h('p', { class: 'empty small' }, /cancel|stopped|255/i.test(m) ? t('cancelled') : m)); sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', onclick: () => { sh.close(); void cutClipSheet(job); } }, t('back'))); }
   }

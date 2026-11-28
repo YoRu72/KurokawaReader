@@ -68,6 +68,9 @@ mod vtffmpeg;
 // (Tools 0.24: the Capture editor's clips — the planner, std only, and its job.)
 mod burnplan;
 mod vtburn;
+// (Tools 0.24: the app's own GIF encoder, std only, and its two-stage job — frames from ffmpeg, then the GIF.)
+mod gifenc;
+mod vtgif;
 mod vtjobs;
 mod vtools;
 mod vtproc;
@@ -301,6 +304,9 @@ fn main() {
             vtburn::kt_burn,
             vtburn::kt_burn_cancel,
             vtburn::kt_burn_encoders,
+            vtgif::kt_gif,
+            vtgif::kt_gif_stills,
+            vtgif::kt_gif_cancel,
             vtselftest::kt_selftest_vt,
             // (Screen translator.)
             screentr::kt_screen_config,

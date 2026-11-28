@@ -67,14 +67,16 @@ const lines = fs.readFileSync(path.join(__dirname, 'data/burnplan-cases.txt'), '
 const cases = []; let cur = null;
 for (const l of lines) {
   if (!l || l.startsWith('#')) continue; const [k, a, b = ''] = (() => { const i = l.indexOf('\t'); const j = l.indexOf('\t', i + 1); return j < 0 ? [l.slice(0, i), l.slice(i + 1)] : [l.slice(0, i), l.slice(i + 1, j), l.slice(j + 1)]; })();
-  if (k === 'case' || k === 'asscase') { cur = { kind: k, name: a, q: {}, available: null, phone: false, want: [], ins: [], have: [], wants: [] }; cases.push(cur); }
+  if (k === 'case' || k === 'asscase' || k === 'framescase') { cur = { kind: k, name: a, q: {}, available: null, phone: false, want: [], ins: [], have: [], wants: [], size: null }; cases.push(cur); }
+  else if (k === 'size') cur.size = [Number(a), Number(b)];
   else if (k === 'set') { if (a === 'available') cur.available = b ? b.split(',') : []; else if (a === 'phone') cur.phone = b === 'true'; else cur.q[a] = ['a', 'b', 'cropPos', 'srcW', 'srcH', 'softTrack', 'gifFps', 'gifWidth'].includes(a) ? Number(b) : ['mute', 'copy', 'softText'].includes(a) ? b === 'true' : b; }
   else if (k === 'enc') cur.want.push([a, []]); else if (k === 'arg') cur.want[cur.want.length - 1][1].push(a);
   else if (k === 'have') cur.have.push(a); else if (k === 'in') cur.ins.push(a); else if (k === 'want') cur.wants.push(a);
 }
-ok('the shared table: at least 13 cases and 2 ASS cases', cases.filter((c) => c.kind === 'case').length >= 13 && cases.filter((c) => c.kind === 'asscase').length >= 2);
+ok('the shared table: at least 13 cases, 2 ASS cases and 4 GIF frames cases', cases.filter((c) => c.kind === 'case').length >= 13 && cases.filter((c) => c.kind === 'asscase').length >= 2 && cases.filter((c) => c.kind === 'framescase').length >= 4);
 for (const c of cases) {
   if (c.kind === 'asscase') { const got = C.assArabicOnly(c.ins.join('\n'), c.have).ass; ok(`shared ASS case: ${c.name}`, got === c.wants.join('\n'), got); continue; }
+  if (c.kind === 'framescase') { const sz = C.gifFrameSize(c.q); const got = C.gifFramesArgs(c.q, c.q.out); ok(`shared GIF frames case: ${c.name}`, JSON.stringify(sz) === JSON.stringify(c.size) && JSON.stringify(got) === JSON.stringify(c.want[0][1]), { sz, got }); continue; }
   const got = C.clipAttempts(c.q, c.available, c.phone); ok(`shared case: ${c.name}`, JSON.stringify(got) === JSON.stringify(c.want), { got: got.map((x) => x[0]), want: c.want.map((x) => x[0]) });
 }
 const find = (name) => cases.find((c) => c.name === name);

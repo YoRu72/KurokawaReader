@@ -326,7 +326,10 @@ async function real(br, port) {
   if (!REAL) { console.log('KR_REAL_VIDEO not set - the real-file part skipped'); return; }
   const tmpAss = path.join(TMP, 'real.ass'); execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', REAL, '-map', '0:s:0', '-c:s', 'ass', tmpAss]);
   const toS = (x) => { const [h, m, s] = x.split(':').map(Number); return h * 3600 + m * 60 + s; };
-  const line = fs.readFileSync(tmpAss, 'utf8').split('\n').filter((l) => /^Dialogue:/.test(l)).map((l) => l.split(',')).find((x) => toS(x[1]) > 400 && /[؀-ۿ]/.test(x.slice(9).join(',').replace(/\{[^}]*\}/g, '')) && toS(x[2]) - toS(x[1]) > 1.5);
+  // (A line with «هذه» when there is one — its final heh is the letter the owner checks — else any Arabic line.)
+  const all = fs.readFileSync(tmpAss, 'utf8').split('\n').filter((l) => /^Dialogue:/.test(l)).map((l) => l.split(','));
+  const arabic = (x) => toS(x[2]) - toS(x[1]) > 1.5 && /[؀-ۿ]/.test(x.slice(9).join(',').replace(/\{[^}]*\}/g, ''));
+  const line = all.find((x) => arabic(x) && /هذه(?![\u0600-\u06FF])/.test(x.slice(9).join(',').replace(/\{[^}]*\}/g, '')) && !/\\t\(/.test(x.slice(9).join(','))) ?? all.find((x) => toS(x[1]) > 400 && arabic(x));
   fs.rmSync(tmpAss, { force: true }); if (!line) { ok('real: an Arabic line found', false); return; }
   const a = toS(line[1]) - 0.4, b = toS(line[1]) + 2.6; const out = path.join(OUT, 'real'); fs.mkdirSync(out, { recursive: true });
   const ctx = await br.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }); const p = await ctx.newPage(); p.setDefaultTimeout(30000);

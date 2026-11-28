@@ -132,7 +132,9 @@ export function clipArgsFor(q: ClipRequest, enc: string): string[] {
   // (A copy begins on the keyframe `a`; asked a little after it — a container's index, with reordered frames, lands
   // on the keyframe before when asked at its very time — and its length counted from there, so it still ends at b.)
   const ss = q.copy ? q.a + COPY_LEAD : q.a; const len = Math.max(0.04, q.b - ss);
-  const args = ['-y', '-hide_banner', '-nostdin', '-ss', r3(ss), '-i', q.input, '-t', r3(len)];
+  // (A GIF: its length read as an INPUT option — palettegen gives its palette only at the end of its input, so with
+  // the length on the output side ffmpeg read the whole rest of the file before writing a frame.)
+  const args = q.output === 'gif' ? ['-y', '-hide_banner', '-nostdin', '-ss', r3(ss), '-t', r3(len), '-i', q.input] : ['-y', '-hide_banner', '-nostdin', '-ss', r3(ss), '-i', q.input, '-t', r3(len)];
   const soft = q.subs === 'soft' && q.softTrack !== undefined && !softProblem(q.output, q.softText);
   if (q.output === 'gif') {
     const pre = q.subs === 'burn' ? burnFilters(q) : []; const c = cropBox(q.shape, q.cropPos, q.srcW, q.srcH); if (c) pre.push(`crop=${c[0]}:${c[1]}:${c[2]}:${c[3]}`);
@@ -161,6 +163,33 @@ export function clipArgsFor(q: ClipRequest, enc: string): string[] {
 export function clipAttempts(q: ClipRequest, available: string[] | null, phone: boolean): [string, string[]][] {
   if (q.copy || q.output === 'gif') return [[q.copy ? 'copy' : 'gif', clipArgsFor(q, '')]];
   return encoderOrder(available, phone).map((e) => [e, clipArgsFor(q, e)]);
+}
+/** The app's own GIF encoder (the PC shell's gifenc.rs, fed by vtgif.rs): the frames' size — the shape's width held
+ *  to the GIF's width (never up), even numbers — or [0, 0] when the source's size is not known (the shell asks). */
+export function gifFrameSize(q: Pick<ClipRequest, 'shape' | 'cropPos' | 'srcW' | 'srcH' | 'gifWidth'>): [number, number] {
+  const [w, h] = shapedSize(q.shape, q.cropPos, q.srcW, q.srcH); if (!w || !h) return [0, 0];
+  const gw = even(Math.min(q.gifWidth, w)); return [gw, even((h * gw) / w)];
+}
+/** …and the frames it is fed: the segment decoded with the subtitles drawn in (at the file's own times) and the shape
+ *  cut out, at the GIF's rate and size, as raw RGBA written to `raw` («pipe:1»: the shell reads them as they come, so
+ *  no progress lines there — the frames read are the progress). The Rust twin: burnplan::gif_frames_args. */
+export function gifFramesArgs(q: ClipRequest, raw: string): string[] {
+  const len = Math.max(0.04, q.b - q.a); const args = ['-y', '-hide_banner', '-nostdin', '-ss', r3(q.a), '-i', q.input, '-t', r3(len)];
+  const vf = q.subs === 'burn' ? burnFilters(q) : []; const c = cropBox(q.shape, q.cropPos, q.srcW, q.srcH); if (c) vf.push(`crop=${c[0]}:${c[1]}:${c[2]}:${c[3]}`);
+  const [gw, gh] = gifFrameSize(q); vf.push(`fps=${q.gifFps}`, gw ? `scale=${gw}:${gh}:flags=lanczos` : `scale=${even(q.gifWidth)}:-2:flags=lanczos`);
+  args.push('-map', '0:v:0', '-an', '-sn', '-vf', vf.join(','), '-pix_fmt', 'rgba', '-nostats', '-f', 'rawvideo', raw);
+  return args;
+}
+/** «frames → GIF» from still pictures (the shell's twin: burnplan::images_list / images_size / images_frames_args):
+ *  ffmpeg's concat list — each picture 1/fps s, the last one twice —, the frames' size (the first picture's, held to
+ *  `maxW`, never up) and the arguments (each fitted, letterboxed, raw RGBA on stdout). */
+export function imagesList(files: string[], fps: number): string {
+  const d = (1 / Math.max(1, fps)).toFixed(6); const q = (f: string) => `file '${f.replace(/\\/g, '/').replace(/'/g, "'\\''")}'\n`;
+  return `ffconcat version 1.0\n${files.map((f) => `${q(f)}duration ${d}\n`).join('')}${files.length ? q(files[files.length - 1]) : ''}`;
+}
+export function imagesSize(w: number, h: number, maxW: number): [number, number] { if (!w || !h) return [0, 0]; const gw = even(Math.min(Math.max(16, maxW), w)); return [gw, even((h * gw) / w)]; }
+export function imagesFramesArgs(list: string, fps: number, w: number, h: number): string[] {
+  return ['-y', '-hide_banner', '-nostdin', '-f', 'concat', '-safe', '0', '-i', list, '-map', '0:v:0', '-an', '-sn', '-vf', `scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${Math.max(1, fps)}`, '-pix_fmt', 'rgba', '-nostats', '-f', 'rawvideo', 'pipe:1'];
 }
 /** Joined segments: their parts (made alike) put one after another without re-encoding. */
 export function concatArgs(list: string, out: string, output: ClipOutput): string[] {
