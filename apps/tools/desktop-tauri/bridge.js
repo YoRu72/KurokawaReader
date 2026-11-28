@@ -372,6 +372,10 @@
     gif: function (o) { return call('kt_gif', { o: obj(o) }); },
     gifStills: function (o) { return call('kt_gif_stills', { o: obj(o) }); },
     gifCancel: function (id) { return call('kt_gif_cancel', { id: str(id) }); },
+    // (Tools 0.24: the High-quality GIF add-on — vtgifpack.rs: PNG frames from ffmpeg, then the add-on's own program.)
+    gifAddon: function (o) { return call('kt_gif_addon', { o: obj(o) }); },
+    gifAddonCancel: function (id) { return call('kt_gif_addon_cancel', { id: str(id) }); },
+    gifAddonStatus: function () { return call('kt_gif_addon_status', {}); },
     packStatus: function () { return call('kt_pack_status'); },
     packInstall: function (o) { return call('kt_pack_install', { o: obj(o) }); },
     packCancel: function (n) { return call('kt_pack_cancel', { n: str(n) }); },

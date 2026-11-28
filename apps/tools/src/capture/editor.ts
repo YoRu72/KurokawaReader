@@ -14,7 +14,8 @@ import { captureIO, type ProbeInfo } from './io';
 import { getLib, onLib, runEpisode, sectionRecipe, onRuns, jobOf, takeEditor, onEditorAsk } from './live';
 import { findEp, type LibEpisode } from './library';
 import { fileSegs, setFileSegs, onSegs, segKey, splitSeg, deleteSeg, renameSeg, setEdge, moveSeg, replaceSeg, addSeg, snapTargets, neighbourCut, segTime, frameOf, segId, MIN_LEN, type Segment } from './segments';
-import { DEFAULT_SPEC, fitSpec, outputsFor, subsFor, platform, probeOf, estimateFor, softNote, fastPossible, exportClips, keyframeFor, shaped, type ExportSpec, type ExportOutput } from './clipExport';
+import { gifControls, engineLine } from './gifControls';
+import { DEFAULT_SPEC, specLook, fitSpec, outputsFor, subsFor, platform, probeOf, estimateFor, softNote, fastPossible, exportClips, keyframeFor, shaped, type ExportSpec, type ExportOutput } from './clipExport';
 import { GIF_MAX, type ClipShape, type ClipRes, type ClipQuality, type ClipSubsMode } from './clipPlan';
 import { timeLabel, type CaptureJob } from './job';
 import type { CueLite, GifMoment, ScanResult } from './types';
@@ -32,6 +33,9 @@ export function editorPane(): HTMLElement & { dispose(): void } {
   let probe: ProbeInfo | null = null; let scan: ScanResult | null = null; let cues: CueLite[] = []; let scanPct = -1;
   let segs: Segment[] = []; let sel: string | null = null; const chosen = new Set<string>(); let sugs: GifMoment[] = [];
   let tNow = 0; let zoom = 1; let loop = false; let frameMode = false; let spec = fitSpec(loadSpec(), p); let fastNote = '';
+  // (GIF: the engine that makes it here, and the size measured on a sample by the encoder — when it can.)
+  let gifEngineNow: 'addon' | 'builtin' = 'builtin'; let gifEst: { key: string; bytes: number | null } | null = null; let gifEstTimer = 0;
+  void import('./gifAddon').then((m) => m.engineNow()).then((e) => { gifEngineNow = e; if (spec.output === 'gif') drawPanel(); }).catch(() => undefined);
   let gen = 0;
   const root = h('div', { class: `cap-ed ${pc ? 'pc' : 'phone'}`, 'data-platform': p }) as unknown as HTMLElement & { dispose(): void };
 
@@ -187,8 +191,8 @@ export function editorPane(): HTMLElement & { dispose(): void } {
       video0 ? seg(t('resolution'), 'res', ([['keep', t('capEdResKeep')], ['1080', '1080p'], ['720', '720p'], ['480', '480p']] as [ClipRes, string][]), spec.res, (v) => setSpec({ res: v })) : null,
       video0 ? seg(t('quality'), 'quality', ([['small', t('capEdQSmall')], ['balanced', t('capEdQBalanced')], ['best', t('capEdQBest')]] as [ClipQuality, string][]), spec.quality, (v) => setSpec({ quality: v })) : null,
       video0 ? seg(t('capEdSound'), 'sound', ([['keep', t('capEdSoundKeep')], ['mute', t('capEdSoundMute')]] as ['keep' | 'mute', string][]), spec.mute ? 'mute' : 'keep', (v) => setSpec({ mute: v === 'mute' })) : null,
-      gif ? seg(t('cutGifWidth'), 'gifw', ([['320', '320'], ['480', '480'], ['640', '640']] as ['320' | '480' | '640', string][]), String(spec.gifWidth) as '480', (v) => setSpec({ gifWidth: Number(v) })) : null,
-      gif ? seg(t('cutGifFps'), 'giffps', ([['10', '10'], ['12', '12'], ['15', '15']] as ['10' | '12' | '15', string][]), String(spec.gifFps) as '12', (v) => setSpec({ gifFps: Number(v) })) : null,
+      ...(gif ? gifControls(specLook(spec), (l) => setSpec({ gifLook: l, gifFps: l.fps, gifWidth: l.width }), { srcW: probe?.width }) : []),
+      gif && p !== 'web' ? engineLine(gifEngineNow) : null,
       tooLong ? h('small', { class: 'src cap-ed-note' }, t('capEdGifCap', { s: String(GIF_MAX) })) : null,
       pics ? h('div', { class: 'row cap-steprow', 'data-step': 'stills' }, h('span', null, t('capStills')), h('div', { class: 'cap-step', dir: 'ltr' }, h('button', { type: 'button', class: 'icon-btn', 'aria-label': `${t('capLess')} — ${t('capStills')}`, disabled: spec.stills <= 1, onclick: () => setSpec({ stills: spec.stills - 1 }) }, '−'), h('output', null, String(spec.stills)), h('button', { type: 'button', class: 'icon-btn', 'aria-label': `${t('capMore')} — ${t('capStills')}`, disabled: spec.stills >= 60, onclick: () => setSpec({ stills: spec.stills + 1 }) }, '+'))) : null,
       video0 && picked.length > 1 ? seg(t('capEdFiles'), 'join', ([['each', t('capEdEach')], ['join', t('capEdJoin')]] as ['each' | 'join', string][]), spec.join ? 'join' : 'each', (v) => setSpec({ join: v === 'join' })) : null,
@@ -197,10 +201,24 @@ export function editorPane(): HTMLElement & { dispose(): void } {
       p === 'web' ? null : pc
         ? h('div', { class: 'cap-field' }, h('span', { class: 'cap-label' }, t('capWhere')), h('div', { class: 'cap-path' }, h('input', { type: 'text', class: 'cap-text', dir: 'ltr', 'aria-label': t('capPath'), placeholder: t('capEdClipsDefault'), value: spec.dest, onchange: (e: Event) => setSpec({ dest: (e.target as HTMLInputElement).value.trim() }) }), h('button', { type: 'button', class: 'btn tonal', onclick: () => void chooseDir() }, t('capBrowse'))))
         : h('div', { class: 'row' }, h('span', { dir: 'auto', class: 'cap-dest grow' }, spec.dest ? spec.dest.split('/').slice(-2).join('/') : t('capEdClipsDefaultPhone')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void chooseDir() }, icon('folder'), h('span', null, t('capChooseFolder')))),
-      h('p', { class: 'cap-ed-sum', 'data-sum': '' }, picked.length ? t('capEdSummary', { n: countLabel(picked.length), len: `${total.toFixed(1)}s`, size: est ? formatBytes(est) : '—' }) : t('capEdPickSegs')),
+      h('p', { class: 'cap-ed-sum', 'data-sum': '', 'data-est': gif && gifEst?.key === gifKey(picked) && gifEst.bytes !== null ? 'sample' : 'formula' }, picked.length ? t('capEdSummary', { n: countLabel(picked.length), len: `${total.toFixed(1)}s`, size: gif && gifEst?.key === gifKey(picked) && gifEst.bytes !== null ? formatBytes(gifEst.bytes) : est ? formatBytes(est) : '—' }) : t('capEdPickSegs')),
       pc ? queueLine : null,
       h('button', { type: 'button', class: 'btn primary cap-ed-go', 'data-act': 'export', disabled: !picked.length || !cur(), title: pc ? `${t('capEdExportGo')} (Ctrl+E)` : t('capEdExportGo'), onclick: () => go() }, icon('download'), h('span', null, t('capEdExportGo'))),
     ].filter((x): x is HTMLElement => !!x));
+    if (gif && picked.length && gifEst?.key !== gifKey(picked)) sampleGif(picked);
+  }
+  // (The GIF's size measured on a sample — the first 1.5 s of each segment, made by the encoder in use — where the
+  // encoder can; the formula's estimate until then and where it cannot.)
+  const gifKey = (xs: Segment[]) => JSON.stringify([cur()?.id, xs.map((x) => [x.a, x.b]), specLook(spec), spec.shape, spec.cropPos, spec.subs]);
+  function sampleGif(xs: Segment[]): void {
+    window.clearTimeout(gifEstTimer); const key = gifKey(xs); const ep = cur(); if (!ep || p === 'web') return;
+    gifEstTimer = window.setTimeout(async () => {
+      try {
+        const { currentGifEncoder } = await import('./job'); const { lookAsk } = await import('./gifLook'); const enc = currentGifEncoder(); if (!enc.estimate) { gifEst = { key, bytes: null }; return; }
+        let sum = 0; for (const [i, s0] of xs.entries()) { const b = await enc.estimate({ src: ep.src, start: s0.a, end: Math.min(s0.b, s0.a + GIF_MAX), out: '', subs: null, id: `ed-est-${i}`, index: i, shape: spec.shape, cropPos: spec.cropPos, srcW: probe?.width, srcH: probe?.height, ...lookAsk(specLook(spec)) }, captureIO()); if (b === null) { sum = -1; break; } sum += b; }
+        gifEst = { key, bytes: sum >= 0 ? sum : null }; if (gifKey(segs.filter((s) => chosen.has(s.id))) === key && spec.output === 'gif') drawPanel();
+      } catch { gifEst = { key, bytes: null }; }
+    }, 600);
   }
   let watching: CaptureJob | null = null;
   const drawQueue = () => {

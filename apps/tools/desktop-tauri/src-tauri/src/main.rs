@@ -71,6 +71,8 @@ mod vtburn;
 // (Tools 0.24: the app's own GIF encoder, std only, and its two-stage job — frames from ffmpeg, then the GIF.)
 mod gifenc;
 mod vtgif;
+// (Tools 0.24: the High-quality GIF add-on — a separate program from its own pack, run as a child; never linked in.)
+mod vtgifpack;
 mod vtjobs;
 mod vtools;
 mod vtproc;
@@ -307,6 +309,9 @@ fn main() {
             vtgif::kt_gif,
             vtgif::kt_gif_stills,
             vtgif::kt_gif_cancel,
+            vtgifpack::kt_gif_addon,
+            vtgifpack::kt_gif_addon_cancel,
+            vtgifpack::kt_gif_addon_status,
             vtselftest::kt_selftest_vt,
             // (Screen translator.)
             screentr::kt_screen_config,

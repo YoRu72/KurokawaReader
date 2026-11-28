@@ -3,6 +3,7 @@
 // Capture section. Pure apart from reading and writing the settings through the two functions given.
 import type { NamingOptions } from './naming';
 import { GRID_PRESETS, type GridOptions } from './grid';
+import { cleanLook } from './gifLook';
 
 export type StillFormat = 'png' | 'jpg' | 'webp';
 export interface Recipe {
@@ -27,7 +28,9 @@ export interface Recipe {
   /** Where to save (a path on a computer, the chosen folder on a phone; empty = the default). */
   dest: string;
   grid_: GridOptions;
-  gif: { minLen: number; maxLen: number; byLine: boolean; width: number; fps: number };
+  gif: { minLen: number; maxLen: number; byLine: boolean; width: number; fps: number;
+    /** The GIFs' look (quality and the Advanced fold; its fps and width are the two above). */
+    look?: import('./gifLook').GifLook };
 }
 export interface Preset { id: string; name: string; /** A built-in preset's name is its string key. */ builtin?: boolean; recipe: Recipe }
 /** The Capture section's own choices. */
@@ -44,7 +47,11 @@ export interface SectionPrefs {
 }
 export const SECTION_DEFAULTS: SectionPrefs = { auto: true, side: false, keep: true };
 export const sectionPrefs = (st: CaptureStore | undefined): SectionPrefs => ({ ...SECTION_DEFAULTS, ...(st?.section ?? {}), recipe: st?.section?.recipe ? cleanRecipe(st.section.recipe) : undefined });
-export interface CaptureStore { presets: Preset[]; last?: Recipe; lastPreset?: string; section?: Partial<SectionPrefs> }
+export interface CaptureStore { presets: Preset[]; last?: Recipe; lastPreset?: string; section?: Partial<SectionPrefs>;
+  /** «GIF engine»: Automatic (the High-quality GIF add-on when it is installed) / Built-in / Add-on. */
+  gifEngine?: 'auto' | 'builtin' | 'addon';
+  /** The GIF look last chosen (quality and the Advanced fold), shared by the player's sheet, the editor and «frames → GIF». */
+  gifLook?: import('./gifLook').GifLook }
 
 export const DEFAULT_RECIPE: Recipe = {
   mode: 'pick', allDistinct: true, range: null,
@@ -72,6 +79,7 @@ export function cleanRecipe(x: unknown): Recipe {
   r.count = n(r.count, 1, 200, 12); r.gifCount = n(r.gifCount, 1, 30, 4); r.quality = n(r.quality, 30, 100, 92); r.width = n(r.width, 0, 7680, 0);
   if (!['png', 'jpg', 'webp'].includes(r.format)) r.format = 'png'; if (r.subs !== 'drawn') r.subs = 'off';
   r.grid_.cols = n(r.grid_.cols, 1, 12, 3); r.grid_.rows = n(r.grid_.rows, 0, 40, 0); r.grid_.width = n(r.grid_.width, 320, 8192, 1920); r.grid_.gap = n(r.grid_.gap, 0, 64, 8); r.grid_.margin = n(r.grid_.margin, 0, 128, 16);
+  if (r.gif.look) { r.gif.look = cleanLook({ ...r.gif.look, fps: r.gif.fps, width: r.gif.width }); }
   r.gif.minLen = Math.min(10, Math.max(0.5, Number(r.gif.minLen) || 2)); r.gif.maxLen = Math.min(15, Math.max(r.gif.minLen, Number(r.gif.maxLen) || 6));
   if (!r.stills && !r.grid && !r.gifs) r.stills = true; if (r.mode !== 'all') r.mode = 'pick'; r.allDistinct = r.allDistinct !== false;
   if (r.range && !(Number.isFinite(r.range.a) && Number.isFinite(r.range.b) && r.range.b > r.range.a)) r.range = null;

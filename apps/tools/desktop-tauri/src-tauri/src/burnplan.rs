@@ -646,6 +646,176 @@ pub fn ass_arabic_only(ass: &str, have: &[String], family: &str) -> (String, Vec
     (out.join("\n"), changed)
 }
 
+/* ---------- the High-quality GIF add-on: a separate program the shell runs (vtgifpack.rs) ---------- */
+// Stage 1: ffmpeg writes the frames as numbered PNG files into a work folder of their own (pack_png_args, from the
+// same lists as the built-in encoder's stage 1 with only the tail changed); stage 2: the add-on's program made to
+// encode them (pack_args). The page's twin: src/capture/clipPlan.ts packArgs / packPngArgs / packDiskNeed /
+// packProgress, both run on apps/tools/tests/data/gifpack-cases.txt.
+
+/// The ONE flag table (our setting → the add-on's command-line flag), mirrored by clipPlan.ts PACK_FLAGS and checked
+/// against the program's own help text in .github/workflows/pack-gif.yml.
+pub const PACK_FLAGS: &[(&str, &str)] = &[
+    ("fps", "--fps"),
+    ("width", "--width"),
+    ("quality", "--quality"),
+    ("motion", "--motion-quality"),
+    ("lossy", "--lossy-quality"),
+    ("fast", "--fast"),
+    ("loop", "--repeat"),
+    ("out", "-o"),
+];
+fn flag_of(k: &str) -> &'static str {
+    PACK_FLAGS.iter().find(|(a, _)| *a == k).map(|(_, f)| *f).unwrap_or("")
+}
+/// The most frames one run hands over (each is one argument: a Windows command line holds 32 767 characters).
+pub const PACK_MAX_FRAMES: usize = 1500;
+/// The frame files' pattern inside the work folder, and the name of the n-th (1-based).
+pub const PACK_PATTERN: &str = "frame%06d.png";
+pub fn pack_frame_name(n: usize) -> String {
+    format!("frame{:06}.png", n)
+}
+
+/// One add-on run's settings, as the page sends them (the same as the built-in encoder's).
+#[derive(Clone, Debug)]
+pub struct PackAsk {
+    pub fps: u32,
+    pub width: u32,
+    /// "small", "balanced", "best".
+    pub quality: String,
+    /// 0–100 (100: every small change kept); None: the add-on's own (its quality).
+    pub motion: Option<u8>,
+    /// The lossy AMOUNT 0–100 as our encoder takes it (0: lossless); the add-on is given 100 − it.
+    pub lossy: Option<u8>,
+    pub fast: bool,
+    /// 0 for ever, -1 once (no repeat), n more times — the add-on's own meaning of its repeat count.
+    pub loops: i64,
+    pub out: String,
+}
+impl Default for PackAsk {
+    fn default() -> Self {
+        PackAsk { fps: 12, width: 480, quality: "balanced".into(), motion: None, lossy: None, fast: false, loops: 0, out: String::new() }
+    }
+}
+/// Our quality → the add-on's quality 1–100 (90 is its own default).
+pub fn pack_quality(q: &str) -> u32 {
+    match q {
+        "small" => 70,
+        "best" => 100,
+        _ => 90,
+    }
+}
+/// Stage 2's arguments: the flags in the table's order, then the frames (names relative to the work folder, which
+/// is the program's working folder), in order. Valued long flags as `--flag=value` (so `--repeat=-1` is never read
+/// as a flag of its own).
+pub fn pack_args(a: &PackAsk, frames: &[String]) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    v.push(format!("{}={}", flag_of("fps"), a.fps.clamp(1, 50)));
+    v.push(format!("{}={}", flag_of("width"), a.width.clamp(16, 4096)));
+    v.push(format!("{}={}", flag_of("quality"), pack_quality(&a.quality)));
+    if let Some(m) = a.motion {
+        v.push(format!("{}={}", flag_of("motion"), m.clamp(1, 100)));
+    }
+    if let Some(l) = a.lossy {
+        v.push(format!("{}={}", flag_of("lossy"), (100 - l.min(100) as u32).max(1)));
+    }
+    if a.fast {
+        v.push(flag_of("fast").to_string());
+    }
+    v.push(format!("{}={}", flag_of("loop"), a.loops.clamp(-1, 65535)));
+    v.push(flag_of("out").to_string());
+    v.push(a.out.clone());
+    v.extend(frames.iter().cloned());
+    v
+}
+/// Stage 1 for the add-on: a built-in stage-1 list (gif_frames_args / images_frames_args) with its tail — raw RGBA
+/// on a pipe — changed to numbered PNG files in `dir`, with ffmpeg's progress lines on stdout.
+pub fn pack_png_args(raw_args: &[String], dir: &str) -> Vec<String> {
+    let cut = raw_args.iter().rposition(|x| x == "-pix_fmt").unwrap_or(raw_args.len());
+    let mut v: Vec<String> = raw_args[..cut].to_vec();
+    let sep = if dir.contains('\\') && !dir.contains('/') { '\\' } else { '/' };
+    let d = dir.trim_end_matches(['/', '\\']);
+    push(&mut v, &["-pix_fmt", "rgba", "-progress", "pipe:1", "-nostats", "-start_number", "1", "-f", "image2"]);
+    v.push(format!("{}{}{}", d, sep, PACK_PATTERN));
+    v
+}
+/// The frames a range gives at `fps` (stage 1 writes at most this many, one more for rounding).
+pub fn pack_frame_count(len: f64, fps: u32) -> usize {
+    ((len.max(0.0) * fps.max(1) as f64).ceil() as usize).saturating_add(1)
+}
+/// What the work folder may take: every frame as large as raw RGBA (a PNG is never much larger), the GIF beside them
+/// as large as one byte a pixel a frame, and 16 MiB to spare.
+pub fn pack_disk_need(w: u32, h: u32, frames: usize) -> u64 {
+    let px = w as u64 * h as u64;
+    frames as u64 * (px * 4 + 1024) + frames as u64 * px + 16 * 1024 * 1024
+}
+/// Whether a run fits: the space free where the work folder is against the need (free unknown, 0: refused too —
+/// never a disk filled by surprise).
+pub fn pack_fits(free: u64, need: u64) -> bool {
+    free > 0 && free >= need
+}
+/// The add-on's progress from a line of its output: «12/40», «Frame 12 / 40», «12 of 40» → (12, 40); None if none.
+pub fn pack_progress(line: &str) -> Option<(u32, u32)> {
+    let b: Vec<char> = line.chars().collect();
+    let mut i = 0;
+    let mut best: Option<(u32, u32)> = None;
+    let num = |b: &[char], mut j: usize| -> Option<(u32, usize)> {
+        let s = j;
+        while j < b.len() && b[j].is_ascii_digit() {
+            j += 1;
+        }
+        if j == s || j - s > 9 {
+            return None;
+        }
+        b[s..j].iter().collect::<String>().parse().ok().map(|n| (n, j))
+    };
+    while i < b.len() {
+        if b[i].is_ascii_digit() && (i == 0 || !b[i - 1].is_ascii_digit()) {
+            if let Some((n, mut j)) = num(&b, i) {
+                while j < b.len() && b[j] == ' ' {
+                    j += 1;
+                }
+                let k = if j < b.len() && b[j] == '/' {
+                    Some(j + 1)
+                } else if b.len() >= j + 2 && b[j] == 'o' && b[j + 1] == 'f' {
+                    Some(j + 2)
+                } else {
+                    None
+                };
+                if let Some(mut k) = k {
+                    while k < b.len() && b[k] == ' ' {
+                        k += 1;
+                    }
+                    if let Some((m, _)) = num(&b, k) {
+                        if m > 0 && n <= m {
+                            best = Some((n, m));
+                        }
+                    }
+                }
+                i = j.max(i + 1);
+                continue;
+            }
+        }
+        i += 1;
+    }
+    best
+}
+/// Where one run works and what is removed after it, whatever happens (done, failed, cancelled): the work folder
+/// (`<temp>/kt-gifpack-<id>`) and nothing else — the GIF itself is written straight to `out`, outside it.
+pub fn pack_work_dir(temp: &str, id: &str) -> String {
+    let safe: String = id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).take(80).collect();
+    let sep = if temp.contains('\\') && !temp.contains('/') { '\\' } else { '/' };
+    format!("{}{}kt-gifpack-{}", temp.trim_end_matches(['/', '\\']), sep, if safe.is_empty() { "run".to_string() } else { safe })
+}
+pub fn pack_cleanup(work: &str, out: &str) -> Vec<String> {
+    // (Never the GIF's own folder: a work folder that would hold the output is no work folder of ours.)
+    let o = out.replace('\\', "/");
+    let w = work.replace('\\', "/");
+    if o.starts_with(&format!("{}/", w.trim_end_matches('/'))) || w.is_empty() {
+        return Vec::new();
+    }
+    vec![work.to_string()]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -822,5 +992,117 @@ mod tests {
         assert!(got.contains("Style: Sign,Here Font,30"), "a font that is here is kept");
         assert!(got.contains("{\\fnKFGQPC Uthman Taha Naskh}نص"));
         assert_eq!(changed, vec!["Gone Font", "Lost"]);
+    }
+    const PACK_CASES: &str = include_str!("../../../tests/data/gifpack-cases.txt");
+    fn req_set(q: &mut Request, a: &str, b: &str) -> bool {
+        match a {
+            "input" => q.input = b.to_string(),
+            "out" => q.out = b.to_string(),
+            "a" => q.a = b.parse().unwrap(),
+            "b" => q.b = b.parse().unwrap(),
+            "output" => q.output = output_of(b),
+            "shape" => q.shape = b.to_string(),
+            "cropPos" => q.crop_pos = b.parse().unwrap(),
+            "srcW" => q.src_w = b.parse().unwrap(),
+            "srcH" => q.src_h = b.parse().unwrap(),
+            "res" => q.res = b.to_string(),
+            "quality" => q.quality = b.to_string(),
+            "mute" => q.mute = b == "true",
+            "subs" => q.subs = subs_of(b),
+            "ass" => q.ass = Some(b.to_string()),
+            "fontsDir" => q.fonts_dir = Some(b.to_string()),
+            "copy" => q.copy = b == "true",
+            "gifFps" => q.gif_fps = b.parse().unwrap(),
+            "gifWidth" => q.gif_width = b.parse().unwrap(),
+            _ => return false,
+        }
+        true
+    }
+    #[test]
+    fn the_shared_pack_cases() {
+        // (kind, name, sets, frames, args, extra lines)
+        let mut cs: Vec<(String, String, Vec<(String, String)>, Vec<String>, Vec<String>, Vec<(String, String, String)>)> = Vec::new();
+        for line in PACK_CASES.lines() {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let mut it = line.splitn(3, '\t');
+            let k = it.next().unwrap_or("");
+            let a = it.next().unwrap_or("").to_string();
+            let b = it.next().unwrap_or("").to_string();
+            match k {
+                "packcase" | "pngcase" | "stillcase" | "spacecase" | "progresscase" | "workcase" => cs.push((k.to_string(), a, Vec::new(), Vec::new(), Vec::new(), Vec::new())),
+                "set" => cs.last_mut().unwrap().2.push((a, b)),
+                "frame" => cs.last_mut().unwrap().3.push(a),
+                "arg" => cs.last_mut().unwrap().4.push(a),
+                other => cs.last_mut().unwrap().5.push((other.to_string(), a, b)),
+            }
+        }
+        assert!(cs.iter().filter(|c| c.0 == "packcase").count() >= 4 && cs.iter().any(|c| c.0 == "pngcase") && cs.iter().any(|c| c.0 == "spacecase"), "pack cases");
+        for (kind, name, sets, frames, args, extra) in &cs {
+            let get = |k: &str| sets.iter().find(|(a, _)| a == k).map(|(_, b)| b.clone()).unwrap_or_default();
+            match kind.as_str() {
+                "packcase" => {
+                    let opt = |k: &str| { let v = get(k); if v.is_empty() { None } else { Some(v.parse::<i64>().unwrap().clamp(0, 255) as u8) } };
+                    let a = PackAsk { fps: get("fps").parse().unwrap(), width: get("width").parse().unwrap(), quality: get("quality"), motion: opt("motion"), lossy: opt("lossy"), fast: get("fast") == "true", loops: get("loop").parse().unwrap(), out: get("out") };
+                    assert_eq!(&pack_args(&a, frames), args, "pack case {}", name);
+                }
+                "pngcase" => {
+                    let mut q = Request::default();
+                    for (a, b) in sets {
+                        if a != "dir" {
+                            assert!(req_set(&mut q, a, b), "field {}", a);
+                        }
+                    }
+                    assert_eq!(&pack_png_args(&gif_frames_args(&q, "pipe:1"), &get("dir")), args, "png case {}", name);
+                }
+                "stillcase" => {
+                    let raw = images_frames_args(&get("list"), get("fps").parse().unwrap(), get("w").parse().unwrap(), get("h").parse().unwrap());
+                    assert_eq!(&pack_png_args(&raw, &get("dir")), args, "still case {}", name);
+                }
+                "spacecase" => {
+                    let n = pack_frame_count(get("len").parse().unwrap(), get("fps").parse().unwrap());
+                    let need = pack_disk_need(get("w").parse().unwrap(), get("h").parse().unwrap(), n);
+                    let free: f64 = get("free").parse().unwrap();
+                    for (k, a, _) in extra {
+                        match k.as_str() {
+                            "frames" => assert_eq!(n.to_string(), *a, "space case {}: frames", name),
+                            "need" => assert_eq!(need.to_string(), *a, "space case {}: need", name),
+                            "fits" => assert_eq!(pack_fits(free as u64, need).to_string(), *a, "space case {}: fits", name),
+                            _ => panic!("bad line {}", k),
+                        }
+                    }
+                }
+                "progresscase" => {
+                    assert!(extra.len() >= 6);
+                    for (_, line, want) in extra {
+                        let got = pack_progress(line).map(|(n, m)| format!("{}/{}", n, m)).unwrap_or_else(|| "-".to_string());
+                        assert_eq!(&got, want, "progress «{}»", line);
+                    }
+                }
+                "workcase" => {
+                    for (_, input, want) in extra {
+                        let p: Vec<&str> = input.split('|').collect();
+                        let w = pack_work_dir(p[0], p[1]);
+                        assert_eq!(format!("{}|{}", w, pack_cleanup(&w, p[2]).join(",")), *want, "work case {}", input);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    #[test]
+    fn pack_flag_table() {
+        // (One table: every setting has its flag, each flag once; the frames' names in order.)
+        let keys: Vec<&str> = PACK_FLAGS.iter().map(|(k, _)| *k).collect();
+        assert_eq!(keys, vec!["fps", "width", "quality", "motion", "lossy", "fast", "loop", "out"]);
+        let mut fl: Vec<&str> = PACK_FLAGS.iter().map(|(_, f)| *f).collect();
+        fl.sort();
+        fl.dedup();
+        assert_eq!(fl.len(), PACK_FLAGS.len());
+        assert_eq!(pack_frame_name(7), "frame000007.png");
+        assert_eq!(pack_quality("small") < pack_quality("balanced") && pack_quality("balanced") < pack_quality("best"), true);
+        assert!(!pack_fits(0, 1) && pack_fits(10, 10) && !pack_fits(9, 10));
+        assert!(pack_cleanup("/tmp/kt-gifpack-x", "/tmp/kt-gifpack-x/out.gif").is_empty(), "never a folder that holds the GIF");
     }
 }

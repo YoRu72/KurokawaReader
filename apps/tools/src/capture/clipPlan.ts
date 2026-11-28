@@ -252,3 +252,51 @@ export function assArabicOnly(ass: string, have: Iterable<string>, family = FALL
   }
   return { ass: out.join('\n'), changed: [...changed] };
 }
+
+/* ---------- the High-quality GIF add-on: a separate program the shell (vtgifpack.rs) or the phone (KtPacks) runs ----------
+   Stage 1: ffmpeg writes the frames as numbered PNG files into a work folder of their own (packPngArgs: the built-in
+   encoder's stage-1 list with its tail changed); stage 2: the add-on's program encodes them (packArgs). The Rust twin:
+   burnplan.rs PACK_FLAGS / pack_args / pack_png_args / pack_disk_need / pack_progress — the same table of cases,
+   tests/data/gifpack-cases.txt. */
+/** The ONE flag table (our setting → the add-on's flag), checked against the program's help in pack-gif.yml. */
+export const PACK_FLAGS: Readonly<Record<'fps' | 'width' | 'quality' | 'motion' | 'lossy' | 'fast' | 'loop' | 'out', string>> = { fps: '--fps', width: '--width', quality: '--quality', motion: '--motion-quality', lossy: '--lossy-quality', fast: '--fast', loop: '--repeat', out: '-o' };
+/** The most frames one run hands over (one argument each: a Windows command line holds 32 767 characters). */
+export const PACK_MAX_FRAMES = 1500;
+export const PACK_PATTERN = 'frame%06d.png';
+export const packFrameName = (n: number): string => `frame${String(n).padStart(6, '0')}.png`;
+export interface PackAsk { fps: number; width: number; quality: ClipQuality; /** 0–100; none: the add-on's own. */ motion?: number; /** The lossy AMOUNT (0 lossless) — the add-on is given 100 − it. */ lossy?: number; fast: boolean; /** 0 for ever, -1 once, n more times. */ loop: number; out: string }
+const clampI = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(x)));
+export const packQuality = (q: string): number => (q === 'small' ? 70 : q === 'best' ? 100 : 90);
+/** Stage 2's arguments: the flags in the table's order, then the frames (relative to the work folder) in order. */
+export function packArgs(a: PackAsk, frames: string[]): string[] {
+  const v = [`${PACK_FLAGS.fps}=${clampI(a.fps, 1, 50)}`, `${PACK_FLAGS.width}=${clampI(a.width, 16, 4096)}`, `${PACK_FLAGS.quality}=${packQuality(a.quality)}`];
+  if (a.motion !== undefined && a.motion !== null) v.push(`${PACK_FLAGS.motion}=${clampI(a.motion, 1, 100)}`);
+  if (a.lossy !== undefined && a.lossy !== null) v.push(`${PACK_FLAGS.lossy}=${Math.max(1, 100 - clampI(a.lossy, 0, 100))}`);
+  if (a.fast) v.push(PACK_FLAGS.fast);
+  v.push(`${PACK_FLAGS.loop}=${clampI(a.loop, -1, 65535)}`, PACK_FLAGS.out, a.out, ...frames);
+  return v;
+}
+/** Stage 1 for the add-on: a built-in stage-1 list with its raw-RGBA tail changed to numbered PNGs in `dir`. */
+export function packPngArgs(raw: string[], dir: string): string[] {
+  const cut = raw.lastIndexOf('-pix_fmt'); const sep = dir.includes('\\') && !dir.includes('/') ? '\\' : '/';
+  return [...(cut < 0 ? raw : raw.slice(0, cut)), '-pix_fmt', 'rgba', '-progress', 'pipe:1', '-nostats', '-start_number', '1', '-f', 'image2', `${dir.replace(/[\\/]+$/, '')}${sep}${PACK_PATTERN}`];
+}
+export const packFrameCount = (len: number, fps: number): number => Math.ceil(Math.max(0, len) * Math.max(1, fps)) + 1;
+/** What the work folder may take (every frame as large as raw RGBA, the GIF beside them, 16 MiB to spare). */
+export const packDiskNeed = (w: number, h: number, frames: number): number => frames * (w * h * 4 + 1024) + frames * w * h + 16 * 1024 * 1024;
+export const packFits = (free: number, need: number): boolean => free > 0 && free >= need;
+/** The add-on's progress from a line of its output («12/40», «Frame 12 / 40», «12 of 40»), the last such pair. */
+export function packProgress(line: string): [number, number] | null {
+  let best: [number, number] | null = null; const re = /(?<!\d)(\d{1,9}) *(?:\/|of) *(\d{1,9})/g; let m: RegExpExecArray | null;
+  while ((m = re.exec(line))) { const n = Number(m[1]), d = Number(m[2]); if (d > 0 && n <= d) best = [n, d]; re.lastIndex = m.index + m[1].length; }
+  return best;
+}
+/** The run's work folder (`<temp>/kt-gifpack-<id>`), and what is removed after it whatever happens: that folder only. */
+export function packWorkDir(temp: string, id: string): string {
+  const safe = [...id].map((c) => (/[A-Za-z0-9_-]/.test(c) ? c : '_')).slice(0, 80).join(''); const sep = temp.includes('\\') && !temp.includes('/') ? '\\' : '/';
+  return `${temp.replace(/[\\/]+$/, '')}${sep}kt-gifpack-${safe || 'run'}`;
+}
+export function packCleanup(work: string, out: string): string[] {
+  const o = out.replace(/\\/g, '/'); const w = work.replace(/\\/g, '/');
+  return !w || o.startsWith(`${w.replace(/\/+$/, '')}/`) ? [] : [work];
+}

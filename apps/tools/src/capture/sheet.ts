@@ -16,6 +16,8 @@ import { captureIO } from './io';
 import { prepare, previewTiles, enqueue, pickOptions, timeLabel, estimateAll, type CaptureSource, type CaptureJob, type PreparedPicks } from './job';
 import { formatBytes } from '../i18n';
 import { rerollOne, nudge, pickStills } from './pick';
+import { gifControls } from './gifControls';
+import { cleanLook } from './gifLook';
 import type { Pick } from './types';
 
 export interface CaptureCtx { source: CaptureSource; video: HTMLVideoElement; hasSubtitle: boolean; /** The picks shown on the player's seek bar (null: none). */ marks?(times: number[] | null): void; /** Jump the player to a time. */ seek?(t: number): void; /** The player's A–B segment, when set. */ ab?: { a: number; b: number } | null }
@@ -103,6 +105,8 @@ export function openCapture(ctx: CaptureCtx): void {
     const counts = [stepper(t('capStills'), r.count, 1, 60, (v) => set({ count: v })),
       h('div', { class: 'row switch-row' }, h('span', null, t('capAlsoGrid')), gridChip, h('input', { type: 'checkbox', checked: r.grid, 'aria-label': t('capAlsoGrid'), onchange: (e: Event) => set({ grid: (e.target as HTMLInputElement).checked }) }))];
     const gifRow = web ? null : stepper(t('capGifs'), r.gifs ? r.gifCount : 0, 0, 12, (v) => set(v ? { gifs: true, gifCount: v } : { gifs: false }));
+    // (Under the GIFs, when there are some: their quality and the Advanced fold — gifControls.ts.)
+    const gifLook = !web && r.gifs ? h('div', { class: 'cap-giflook' }, ...gifControls(cleanLook({ ...(r.gif.look ?? {}), fps: r.gif.fps, width: r.gif.width }), (l) => set({ gif: { ...r.gif, look: l, fps: l.fps, width: l.width } }), { srcW: srcW() })) : null;
     const skip = sw(t('capSkipRanges'), r.skipRanges, (v) => set({ skipRanges: v }), pc ? undefined : undefined);
     const dupes = sw(t('capDropDupes'), r.dropDupes, (v) => set({ dropDupes: v }));
     const finer = [presetRow(), sw(t('capRejectBad'), r.rejectBad, (v) => set({ rejectBad: v })), sw(t('capRandom'), r.random, (v) => set({ random: v }), t('capRandomHint')),
@@ -118,8 +122,8 @@ export function openCapture(ctx: CaptureCtx): void {
         h('input', { type: 'color', class: 'cap-swatch', 'aria-label': t('capGridBackground'), value: /^#/.test(r.grid_.background) ? r.grid_.background : '#101317', onchange: (e: Event) => set({ grid_: { ...r.grid_, background: (e.target as HTMLInputElement).value } }) }))) : null,
       sw(t('capNameTime'), r.naming.includeTime, (v) => set({ naming: { ...r.naming, includeTime: v } }))];
     const modeRow = web ? null : h('div', { class: 'segmented cap-seg cap-mode', role: 'group', 'aria-label': t('capMode') }, h('button', { type: 'button', 'aria-pressed': String(r.mode === 'pick'), onclick: () => set({ mode: 'pick' }) }, t('capModePick')), h('button', { type: 'button', 'aria-pressed': String(r.mode === 'all'), onclick: () => set({ mode: 'all' }) }, t('capModeAll')));
-    let shortSet: (HTMLElement | null)[] = pc ? [modeRow, ...counts, gifRow, skip, dupes, subsRow, nameRow, ...whereRows] : [modeRow, ...counts, skip, subsRow];
-    let moreSet: (HTMLElement | null)[] = pc ? finer : [gifRow, dupes, nameRow, ...whereRows, ...finer];
+    let shortSet: (HTMLElement | null)[] = pc ? [modeRow, ...counts, gifRow, gifLook, skip, dupes, subsRow, nameRow, ...whereRows] : [modeRow, ...counts, skip, subsRow];
+    let moreSet: (HTMLElement | null)[] = pc ? finer : [gifRow, gifLook, dupes, nameRow, ...whereRows, ...finer];
     if (r.mode === 'all') {
       // «All frames»: every distinct frame (or every frame) of the episode or of the A–B segment, in numbered folders of 1,000.
       const rangeRow = h('div', { class: 'cap-field' }, h('span', { class: 'cap-label' }, t('capAllRange')), h('div', { class: 'segmented cap-seg', role: 'group', 'aria-label': t('capAllRange') },

@@ -1448,7 +1448,7 @@ public class KtPlugin extends Plugin {
     /* ---------- packs: the heavy native parts, downloaded when an add-on needs them ---------- */
     private final java.util.Map<String, java.util.concurrent.atomic.AtomicBoolean> packJobs = new java.util.concurrent.ConcurrentHashMap<>();
     @PluginMethod public void packStatus(PluginCall call) {
-        bg.execute(() -> { JSObject r = new JSObject(); for (String n : new String[] { "python", "ffmpeg", "mpv" }) { JSObject o = new JSObject(); String v = KtPacks.installed(getContext(), n); o.put("version", v == null ? JSObject.NULL : v); o.put("size", v == null ? 0 : KtPacks.sizeOnDisk(getContext(), n)); r.put(n, o); } r.put("abi", android.os.Build.SUPPORTED_ABIS[0]); call.resolve(r); });
+        bg.execute(() -> { JSObject r = new JSObject(); for (String n : new String[] { "python", "ffmpeg", "mpv", KtPacks.GIF }) { JSObject o = new JSObject(); String v = KtPacks.installed(getContext(), n); o.put("version", v == null ? JSObject.NULL : v); o.put("size", v == null ? 0 : KtPacks.sizeOnDisk(getContext(), n)); r.put(n, o); } r.put("abi", android.os.Build.SUPPORTED_ABIS[0]); call.resolve(r); });
     }
     @PluginMethod public void packInstall(PluginCall call) {
         final String name = call.getString("name", ""); final String url = call.getString("url", ""); final String sha = call.getString("sha256", ""); final String ver = call.getString("version", "1");
@@ -1459,6 +1459,57 @@ public class KtPlugin extends Plugin {
             finally { packJobs.remove(name); }
         });
     }
+    /* ---------- Tools 0.24: GIFs by the High-quality GIF add-on (its own pack; a separate program) ----------
+       The page's plan (src/capture/gifAddon.ts, from clipPlan.ts's twin of the shell's planner): stage 1 — ffmpeg (the
+       ffmpeg pack's) writes the frames as numbered PNGs into a work folder in the cache; stage 2 — the add-on's program
+       encodes them (KtPacks.gifCommand). Refused before anything is written when the frames would not fit
+       («space:<need>:<free>») or are too many; progress as ffmpegProgress { id, time }; gifPackCancel ends the running
+       program; the work folder is removed whatever happens, and a GIF left unfinished too. */
+    private final java.util.Map<String, Process> gifJobs = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<String> gifCancelled = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    @PluginMethod public void gifPack(PluginCall call) {
+        final String id = call.getString("id", ""); final String outPath = call.getString("out", "");
+        final java.util.List<String> frames = new java.util.ArrayList<>(), flags = new java.util.ArrayList<>();
+        try { JSArray a = call.getArray("frames"); for (int i = 0; i < a.length(); i++) frames.add(a.getString(i)); JSArray b = call.getArray("pack"); for (int i = 0; i < b.length(); i++) flags.add(b.getString(i)); } catch (Exception e) { call.reject("args"); return; }
+        final long need = call.getLong("need", 0L) == null ? 0L : call.getLong("need", 0L); final long count = call.getLong("count", 0L) == null ? 0L : call.getLong("count", 0L); final long max = call.getLong("maxFrames", 0L) == null ? 0L : call.getLong("maxFrames", 0L);
+        gifCancelled.remove(id);
+        bg.execute(() -> {
+            JSObject res = new JSObject(); File work = new File(getContext().getCacheDir(), KtGifPackPlan.workName(id)); File out = new File(outPath);
+            try {
+                if (KtPacks.installed(getContext(), KtPacks.GIF) == null) { res.put("code", 127); res.put("log", "pack:gif"); call.resolve(res); return; }
+                KtPacks.removeTree(work); work.mkdirs();
+                String why = KtGifPackPlan.refusal(count, max, need, work.getUsableSpace()); if (!why.isEmpty()) { res.put("code", 1); res.put("log", why); call.resolve(res); return; }
+                // Stage 1: the frames as PNG files.
+                Process p1 = KtPacks.command(getContext(), KtPacks.ffmpegBin(getContext()), KtGifPackPlan.stage1(frames, work.getAbsolutePath())).redirectErrorStream(true).start(); gifJobs.put(id, p1);
+                StringBuilder log = new StringBuilder();
+                try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p1.getInputStream()))) { for (String l; (l = r.readLine()) != null; ) { if (log.length() < 40000) log.append(l).append('\n'); } }
+                int c1 = p1.waitFor(); gifJobs.remove(id);
+                if (gifCancelled.contains(id)) { res.put("code", 255); res.put("cancelled", true); res.put("log", "cancelled"); call.resolve(res); return; }
+                java.util.List<String> names = KtGifPackPlan.frames(work.list());
+                if (c1 != 0 || names.isEmpty()) { res.put("code", 1); res.put("log", names.isEmpty() ? "no frame decoded" : log.substring(Math.max(0, log.length() - 600))); call.resolve(res); return; }
+                // Stage 2: the add-on's program on them, in the work folder.
+                Process p2 = KtPacks.gifCommand(getContext(), flags, names, work).start(); gifJobs.put(id, p2);
+                StringBuilder log2 = new StringBuilder(); long last = 0;
+                try (java.io.InputStream in = p2.getInputStream()) {
+                    StringBuilder line = new StringBuilder(); int ch;
+                    while ((ch = in.read()) >= 0) {
+                        if (ch == '\n' || ch == '\r') { if (line.length() > 0) { String l = line.toString(); if (log2.length() < 20000) log2.append(l).append('\n'); int[] pr = KtGifPackPlan.progress(l); long now = System.currentTimeMillis(); if (pr != null && now - last > 300) { last = now; JSObject ev = new JSObject(); ev.put("id", id); ev.put("time", (double) pr[0] / pr[1]); ev.put("stage", "gif"); notifyListeners("ffmpegProgress", ev); } line.setLength(0); } }
+                        else if (line.length() < 4096) line.append((char) ch);
+                    }
+                }
+                int c2 = p2.waitFor(); gifJobs.remove(id);
+                if (gifCancelled.contains(id) || c2 != 0 || !out.isFile() || out.length() == 0) {
+                    out.delete();
+                    if (gifCancelled.contains(id)) { res.put("code", 255); res.put("cancelled", true); res.put("log", "cancelled"); }
+                    else { String[] ls = log2.toString().trim().split("\n"); res.put("code", 1); res.put("log", ls.length > 0 && !ls[ls.length - 1].isEmpty() ? ls[ls.length - 1] : "the add-on failed (" + c2 + ")"); }
+                    call.resolve(res); return;
+                }
+                res.put("code", 0); res.put("out", outPath); res.put("bytes", out.length()); res.put("frames", names.size()); res.put("encoder", "addon"); call.resolve(res);
+            } catch (Throwable e) { out.delete(); res.put("code", 1); res.put("log", String.valueOf(e.getMessage())); call.resolve(res); }
+            finally { gifJobs.remove(id); gifCancelled.remove(id); KtPacks.removeTree(work); }
+        });
+    }
+    @PluginMethod public void gifPackCancel(PluginCall call) { String id = call.getString("id", ""); gifCancelled.add(id); Process p = gifJobs.remove(id); if (p != null) p.destroyForcibly(); call.resolve(); }
     @PluginMethod public void packCancel(PluginCall call) { java.util.concurrent.atomic.AtomicBoolean c = packJobs.get(call.getString("name", "")); if (c != null) c.set(true); call.resolve(); }
     @PluginMethod public void packRemove(PluginCall call) { bg.execute(() -> { KtPacks.remove(getContext(), call.getString("name", "")); call.resolve(); }); }
 

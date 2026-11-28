@@ -98,7 +98,9 @@ export function openGridTool(o: { items?: GridSrc[]; header?: string; dir?: stri
       await io.write(path, made.bytes); toast(t('capGtSavedAt', { name }), 'info', 5000, isPc() ? { label: t('openFolder'), run: () => void io.open(dir) } : undefined); sh.close();
     } catch (e) { toast(t('capFailed', { why: String((e as Error)?.message ?? e).slice(0, 160) }), 'error'); }
   };
-  const acts = h('div', { class: 'cap-gt-adds' }, h('button', { type: 'button', class: 'btn tonal', onclick: fromGallery }, t('capGtFromGallery')), h('button', { type: 'button', class: 'btn tonal', onclick: () => void addFiles() }, t('capGtAddFiles')));
+  // (Tools 0.24: the same pictures, in this order, made into a GIF instead — framesGif.ts; a computer or a phone.)
+  const gifBtn = io.kind === 'web' ? null : h('button', { type: 'button', class: 'btn tonal', 'data-act': 'gt-gif', onclick: () => { const xs = items.filter((x) => x.path).map((x) => ({ path: x.path!, name: x.name, t: x.t })); if (xs.length < 2) { toast(t('framesGifNone'), 'error'); return; } void import('./framesGif').then((m) => m.openFramesGif({ items: xs, name: o.name, dir: o.dir })); } }, t('framesGifMake'));
+  const acts = h('div', { class: 'cap-gt-adds' }, h('button', { type: 'button', class: 'btn tonal', onclick: fromGallery }, t('capGtFromGallery')), h('button', { type: 'button', class: 'btn tonal', onclick: () => void addFiles() }, t('capGtAddFiles')), gifBtn);
   const saveBtn = h('button', { type: 'button', class: 'btn primary', onclick: () => void save() }, t('capSave')) as HTMLButtonElement;
   const paintActs = () => { saveBtn.disabled = !items.length; };
   sh.body.append(h('div', { class: 'cap-gt-layout' }, h('div', { class: 'cap-gt-left' }, strip, acts, h('div', { class: 'cap-gt-pv' }, preview, size)), form));

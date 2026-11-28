@@ -171,6 +171,7 @@ async function fit(p, label) {
   ok(`${label}: no overlapping controls`, !r.over.length, r.over);
   ok(`${label}: no yellow, amber or orange`, !r.yellow);
 }
+const shot2 = async (p, name) => { if (!SHOTS) return; await until(p, () => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming?.().iterations === Infinity), null, 3000); await p.screenshot({ path: path.join(SHOTS, `GIF2-${name}.png`) }); };
 const shot = async (p, name) => { if (!SHOTS) return; await until(p, () => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming?.().iterations === Infinity), null, 3000); await p.screenshot({ path: path.join(SHOTS, `CP3-${name}.png`) }); };
 const seekVideo = (p, sel, t) => p.evaluate(([s, x]) => new Promise((res) => { const v = document.querySelector(s); v.pause(); const done = () => { v.removeEventListener('seeked', done); res(); }; v.addEventListener('seeked', done); v.currentTime = x; setTimeout(res, 3000); }), [sel, t]);
 const pickSeg = async (p, name, v) => { await p.click(`.cap-ed-export [data-seg="${name}"] [data-v="${v}"]`); };
@@ -284,9 +285,19 @@ async function run(br, port, lang, kind) {
   if (pc) ok(`${L}: it was a stream copy (-c copy, begun just after its keyframe)`, !!burns[0] && burns[0].o.copy === true && burns[0].attempts[0].args.includes('copy'), burns[0] && burns[0].attempts.map((x) => x.enc));
   // GIF through the engine's GIF encoder.
   await only(1); await exportPanel(); await pickSeg(p, 'output', 'gif');
+  // (GIF2: under GIF its quality and the «Advanced» fold — motion, lossy, fast, loop, frames a second, maximum width —
+  // and which engine makes it; no video quality, no sound.)
+  const gl = await p.evaluate(() => { const x = document.querySelector('.cap-ed-export'); const q = (s) => !!x.querySelector(s); return { q: [...x.querySelectorAll('[data-seg="gifq"] [data-v]')].map((b) => b.dataset.v).join(), fold: q('[data-fold="gif-advanced"]'), open: x.querySelector('[data-fold="gif-advanced"]')?.open, inFold: ['[data-step="gifmotion"]', '[data-step="giflossy"]', '[data-sw="giffast"]', '[data-seg="gifloop"]', '[data-seg="giffps"]', '[data-seg="gifw"]'].every((s) => !!x.querySelector(`[data-fold="gif-advanced"] ${s}`)), engine: x.querySelector('.gif-engine-line')?.dataset.engine, video: q('[data-seg="quality"]') || q('[data-seg="sound"]') }; });
+  ok(`${L}: GIF — Quality Smaller/Balanced/Best and an Advanced fold (motion, lossy, fast, loop, fps, max width), the engine named`, gl.q === 'small,balanced,best' && gl.fold && gl.inFold && gl.engine === 'builtin' && !gl.video, gl);
+  await pickSeg(p, 'gifq', 'small'); await p.click('.cap-ed-export [data-fold="gif-advanced"] > summary');
+  await p.click('.cap-ed-export [data-step="gifmotion"] button:last-child'); await p.click('.cap-ed-export [data-seg="gifloop"] [data-v="n"]');
+  const g2 = await p.evaluate(() => { const x = document.querySelector('.cap-ed-export'); return { open: x.querySelector('[data-fold="gif-advanced"]').open, motion: x.querySelector('[data-step="gifmotion"] output').dataset.v, times: !!x.querySelector('[data-step="gifloopn"]'), q: x.querySelector('[data-seg="gifq"] [aria-pressed="true"]')?.dataset.v, kept: JSON.parse(localStorage.getItem('kt.capture.edspec') || '{}').gifLook }; });
+  ok(`${L}: GIF — Smaller chosen and kept; the fold stays open; motion from «Auto» to 10; «Times» shows how many`, g2.open && g2.q === 'small' && g2.motion === '10' && g2.times && g2.kept?.quality === 'small' && g2.kept?.loop === 'n', g2);
+  await pickSeg(p, 'gifw', '320');
+  await p.$eval('.cap-ed-export [data-seg="gifq"]', (e) => e.scrollIntoView({ block: 'start' })); await shot2(p, `editor-gif-${pc ? 'pc' : 'phone'}-${lang}`);
   if (!pc) await p.click('[data-act="export"]'); const gDone = pc ? await doExport() : await waitJob(p);
   const gifs = walk(clipsDir).filter((f) => /\.gif$/.test(f));
-  ok(`${L}: GIF saved (480 wide at most)`, gDone && gifs.length === 1 && dims(gifs[0]).w <= 480, gifs);
+  ok(`${L}: GIF saved (320 wide at most, the Advanced fold's width)`, gDone && gifs.length === 1 && dims(gifs[0]).w <= 320, gifs.map((f) => [path.basename(f), dims(f)]));
   // Two segments joined into one MP4 (a phone: software encoders).
   await p.click('.cap-ed-row:nth-child(1) .cap-ed-pick'); await exportPanel(); await pickSeg(p, 'output', 'mp4'); await pickSeg(p, 'subs', 'none'); await pickSeg(p, 'join', 'join'); if (await p.$('.cap-ed-export [data-sw="fast"]:checked')) await p.uncheck('.cap-ed-export [data-sw="fast"]');
   if (pc) await pickSeg(p, 'shape', '1:1');

@@ -15,6 +15,8 @@ import { GRID_PRESETS, type GridPreset } from './grid';
 import { getSettings, updateSettings } from '../settings';
 import { timeLabel, type CaptureJob } from './job';
 import { itemUrl } from './ops';
+import { gifControls } from './gifControls';
+import { cleanLook } from './gifLook';
 
 const isPc = () => document.documentElement.classList.contains('pc');
 const num = (n: number): string => (getLang() === 'ar' ? countNum(n) : String(n));
@@ -176,6 +178,8 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   function settingsSheet(): void {
     const sh = openSheet(t('capSectionSettings'), t('close')); sh.el.classList.add('cap-settings-sheet'); const box = h('div', { class: 'cap-form' }); sh.body.append(box);
     let r: Recipe = sectionRecipe(); let cache = { count: 0, bytes: 0 }; let estLine = '';
+    let gifHere = false; let gifAddonHere = false;
+    void import('../packs').then(async (P) => { gifHere = P.packNames().includes('gif'); if (!gifHere) return; gifAddonHere = !!(await P.statusKept().catch(() => null))?.gif?.version; draw(); }).catch(() => undefined);
     const setR = (p: Partial<Recipe>) => { r = cleanRecipe({ ...r, ...p }); setPrefs({ recipe: r }); draw(); drawRecipe(); drawList(); };
     const sw = (label: string, on: boolean, fn: (v: boolean) => void, hint?: string, name?: string) => h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', checked: on, 'data-sw': name ?? null, onchange: (e: Event) => fn((e.target as HTMLInputElement).checked) }));
     const seg = <T extends string>(label: string, opts: [T, string][], v: T, fn: (x: T) => void, name?: string) => h('div', { class: 'cap-field' }, h('span', { class: 'cap-label' }, label), h('div', { class: 'segmented cap-seg', role: 'group', 'aria-label': label, 'data-seg': name ?? null }, ...opts.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(k === v), 'data-v': k, onclick: () => fn(k) }, l))));
@@ -212,7 +216,8 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
               step(t('capGridColumns'), r.grid_.cols, 1, 8, (v) => setR({ grid_: { ...r.grid_, cols: v } }), 1, 'cols'), step(t('capGtGap'), r.grid_.gap, 0, 48, (v) => setR({ grid_: { ...r.grid_, gap: v } }), 4, 'gap'),
               sw(t('capGridHeader'), r.grid_.header, (v) => setR({ grid_: { ...r.grid_, header: v } }), undefined, 'header'), sw(t('capGridLabels'), r.grid_.labels, (v) => setR({ grid_: { ...r.grid_, labels: v } }))] : []),
             web ? null : step(t('capGifs'), r.gifs ? r.gifCount : 0, 0, 12, (v) => setR(v ? { gifs: true, gifCount: v } : { gifs: false }), 1, 'gifs'),
-            ...(r.gifs && !web ? [step(t('capGifMin'), r.gif.minLen, 0.5, 10, (v) => setR({ gif: { ...r.gif, minLen: v } }), 0.5, 'gifmin'), step(t('capGifMax'), r.gif.maxLen, 1, 15, (v) => setR({ gif: { ...r.gif, maxLen: v } }), 0.5, 'gifmax')] : []),
+            ...(r.gifs && !web ? [step(t('capGifMin'), r.gif.minLen, 0.5, 10, (v) => setR({ gif: { ...r.gif, minLen: v } }), 0.5, 'gifmin'), step(t('capGifMax'), r.gif.maxLen, 1, 15, (v) => setR({ gif: { ...r.gif, maxLen: v } }), 0.5, 'gifmax'),
+              ...gifControls(cleanLook({ ...(r.gif.look ?? {}), fps: r.gif.fps, width: r.gif.width }), (l) => setR({ gif: { ...r.gif, look: l, fps: l.fps, width: l.width } }))] : []),
             sw(t('capSkipRanges'), r.skipRanges, (v) => setR({ skipRanges: v }), t('capSkipRangesHint')), sw(t('capDropDupes'), r.dropDupes, (v) => setR({ dropDupes: v })), sw(t('capRejectBad'), r.rejectBad, (v) => setR({ rejectBad: v })),
           ] : [
             sw(t('capAllDistinct'), r.allDistinct, (v) => setR({ allDistinct: v }), t('capAllDistinctHint'), 'distinct'),
@@ -233,6 +238,10 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
           pc ? h('div', { class: 'cap-path' }, h('input', { type: 'text', class: 'cap-text', dir: 'ltr', 'aria-label': t('capPath'), placeholder: t('capPathDefault'), value: r.dest, onchange: (e: Event) => setR({ dest: (e.target as HTMLInputElement).value.trim() }) }), h('button', { type: 'button', class: 'btn tonal', onclick: () => void chooseDir() }, t('capBrowse')))
             : h('div', { class: 'row' }, h('span', { dir: 'auto', class: 'cap-dest grow' }, r.dest ? r.dest.split('/').slice(-2).join('/') : t('capFolderDefault')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void chooseDir() }, icon('folder'), h('span', null, t('capChooseFolder')))),
           pc ? sw(t('capFolderEach'), r.folder.make, (v) => setR({ folder: { ...r.folder, make: v, mode: 'episode' } }), undefined, 'folder') : null),
+        // (Tools 0.24: «GIF engine» — Automatic / Built-in / the High-quality GIF add-on —, only where the add-on can be.)
+        gifHere ? group(t('capGifs'), seg(t('gifEngine'), [['auto', t('gifEngineAuto')], ['builtin', t('gifEngineBuiltin')], ['addon', t('gifEngineAddon')]], getSettings().capture?.gifEngine ?? 'auto', (v) => { updateSettings({ capture: { ...(getSettings().capture ?? { presets: [] }), gifEngine: v } }); draw(); }, 'gifengine'),
+          h('div', { class: 'row cap-gifaddon' }, h('small', { class: 'grow src', 'data-addon': gifAddonHere ? 'here' : 'none' }, gifAddonHere ? t('gifAddonHere') : t('gifAddonNone')),
+            gifAddonHere ? null : h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'get-gif-addon', onclick: async () => { const P = await import('../packs'); if (await P.ensurePacks(['gif'], t('gifAddonWhy'))) { gifAddonHere = true; draw(); } } }, icon('download'), h('span', null, t('gifAddonGet'))))) : null,
         group(t('capSetHistory'),
           sw(t('capNoHistory'), !p.keep, (v) => { setPrefs({ keep: !v }); draw(); }, t('capNoHistoryHint'), 'nohistory'),
           h('button', { type: 'button', class: 'btn tonal cap-clear', 'data-act': 'clear-history', disabled: !getLib().episodes.length, onclick: () => clearAsk() }, icon('history'), h('span', null, t('capClearHistory')))),

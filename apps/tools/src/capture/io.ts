@@ -131,7 +131,7 @@ function pcIO(d: Desk): CaptureIO {
     async ready() { const a = await d.ffmpegAvailable?.().catch(() => null); return a && !a.ok ? { ok: false, why: a.why ?? 'pack:ffmpeg' } : { ok: true }; },
     async probe(src) { const p = await sh.probe(src); srcW = p.width; return p; },
     // (A cancel reaches the app's own GIF encoder's run of that id too — vtgif.rs.)
-    scan: sh.scan, frame: (src, t, o, id) => sh.frame(src, t, o, id, srcW), cancel: async (id) => { const g = (d as unknown as { gifCancel?(id: string): Promise<void> }).gifCancel; await Promise.all([d.ffmpegCancel(id), g ? g.call(d, id).catch(() => undefined) : undefined]); }, dumpFonts: sh.dumpFonts, ff: (args, id) => d.ffmpeg({ id, args }),
+    scan: sh.scan, frame: (src, t, o, id) => sh.frame(src, t, o, id, srcW), cancel: async (id) => { const x = d as unknown as { gifCancel?(id: string): Promise<void>; gifAddonCancel?(id: string): Promise<void> }; await Promise.all([d.ffmpegCancel(id), x.gifCancel ? x.gifCancel.call(d, id).catch(() => undefined) : undefined, x.gifAddonCancel ? x.gifAddonCancel.call(d, id).catch(() => undefined) : undefined]); }, dumpFonts: sh.dumpFonts, ff: (args, id) => d.ffmpeg({ id, args }),
     join: (dir, name) => `${dir.replace(/[\\/]+$/, '')}${sep(dir)}${name}`,
     async names(dir) { try { const r = await d.listDir(dir) as { entries?: { name: string }[] } | { name: string }[] | null; const xs = Array.isArray(r) ? r : r?.entries ?? []; return xs.map((e) => e.name); } catch { return []; } },
     async mkdir(dir) { const r = await d.filesMkdir({ path: dir }); if (r && r.ok === false) throw new Error('mkdir'); },
@@ -156,7 +156,7 @@ function androidIO(p: Plug): CaptureIO {
     kind: 'android',
     async ready() { return { ok: true }; },
     async probe(src) { const r = await sh.probe(src); srcW = r.width; return r; },
-    scan: sh.scan, frame: (src, t, o, id) => sh.frame(src, t, o, id, srcW), cancel: (id) => p.ffmpegCancel({ id }), dumpFonts: sh.dumpFonts, ff: (args, id) => p.ffmpeg({ id, args }),
+    scan: sh.scan, frame: (src, t, o, id) => sh.frame(src, t, o, id, srcW), cancel: async (id) => { const x = p as unknown as { gifPackCancel?(o: { id: string }): Promise<void> }; await Promise.all([p.ffmpegCancel({ id }), x.gifPackCancel ? x.gifPackCancel.call(p, { id }).catch(() => undefined) : undefined]); }, dumpFonts: sh.dumpFonts, ff: (args, id) => p.ffmpeg({ id, args }),
     join: (dir, name) => `${dir.replace(/\/+$/, '')}/${name}`,
     async names(dir) { try { const r = await p.filesList({ path: dir }) as { items?: { name: string }[]; entries?: { name: string }[] }; return (r.items ?? r.entries ?? []).map((e) => e.name); } catch { return []; } },
     async mkdir(dir) { await p.filesMkdir({ path: dir }); },

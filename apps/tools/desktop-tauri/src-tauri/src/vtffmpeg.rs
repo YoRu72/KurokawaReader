@@ -211,13 +211,28 @@ pub fn deno_installed() -> Option<String> {
     }
     std::fs::read_to_string(dirs().packs.join(vt::DENO_PACK).join(vt::PACK_MARKER)).ok().map(|t| t.trim().to_string())
 }
-/// packs.cjs status() (+ the «deno» pack, which only this shell has).
+/// The «gif» pack — the High-quality GIF add-on: a separate program (its own source, licence and SOURCE.txt in the
+/// release; pack-gif.yml builds it), run by vtgifpack.rs, never linked into this shell —, whether or not it is there.
+pub const GIF_PACK: &str = "gif";
+pub fn pack_gif() -> PathBuf {
+    dirs().packs.join(GIF_PACK).join(if cfg!(windows) { "gif-encoder.exe" } else { "gif-encoder" })
+}
+/// The «gif» pack's version when its program is there.
+pub fn gif_installed() -> Option<String> {
+    if !pack_gif().is_file() {
+        return None;
+    }
+    std::fs::read_to_string(dirs().packs.join(GIF_PACK).join(vt::PACK_MARKER)).ok().map(|t| t.trim().to_string())
+}
+/// packs.cjs status() (+ the «deno» and «gif» packs, which only this shell has).
 pub fn status() -> Value {
     let v = installed();
     let size = if v.is_some() { std::fs::metadata(pack_ffmpeg()).map(|m| m.len()).unwrap_or(0) } else { 0 };
     let dv = deno_installed();
     let dsize = if dv.is_some() { std::fs::metadata(pack_deno()).map(|m| m.len()).unwrap_or(0) } else { 0 };
-    json!({ "ffmpeg": { "version": v, "size": size }, "python": { "version": null, "size": 0 }, "deno": { "version": dv, "size": dsize }, "platform": util::node_platform(), "arch": util::node_arch() })
+    let gv = gif_installed();
+    let gsize = if gv.is_some() { std::fs::metadata(pack_gif()).map(|m| m.len()).unwrap_or(0) } else { 0 };
+    json!({ "ffmpeg": { "version": v, "size": size }, "python": { "version": null, "size": 0 }, "deno": { "version": dv, "size": dsize }, "gif": { "version": gv, "size": gsize }, "platform": util::node_platform(), "arch": util::node_arch() })
 }
 
 fn text(o: &Value, k: &str) -> String {
@@ -235,6 +250,8 @@ pub async fn install(app: &AppHandle, o: &Value) -> Result<(), String> {
     let (d, dest) = match name.as_str() {
         "ffmpeg" => (pack_dir(), pack_ffmpeg()),
         "deno" => (dirs().packs.join(vt::DENO_PACK), pack_deno()),
+        // (The High-quality GIF add-on: the gzipped program alone, as deno's — the same fetch, SHA-256 and marker.)
+        GIF_PACK => (dirs().packs.join(GIF_PACK), pack_gif()),
         _ => return Err(format!("pack {}", name)),
     };
     let url = text(o, "url");

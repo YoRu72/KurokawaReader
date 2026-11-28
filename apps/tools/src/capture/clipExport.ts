@@ -19,6 +19,7 @@ import { findEp } from './library';
 import type { Pick } from './types';
 import { ktPlugin } from '../native';
 import { t } from '../i18n';
+import { cleanLook, lookAsk, type GifLook } from './gifLook';
 
 export type ExportOutput = ClipOutput | 'stills' | 'grid';
 export interface ExportSpec {
@@ -34,10 +35,14 @@ export interface ExportSpec {
   /** Where (empty: the downloads folder on a computer, Movies/KUROKAWACLIPS on a phone). */
   dest: string;
   gifFps: number; gifWidth: number;
+  /** GIF: its look (quality, the Advanced fold); fps and width mirror gifFps / gifWidth. */
+  gifLook?: GifLook;
   /** Stills: how many over the segments. */
   stills: number;
 }
 export const DEFAULT_SPEC: ExportSpec = { output: 'mp4', join: false, shape: 'original', cropPos: 0.5, res: 'keep', quality: 'balanced', mute: false, subs: 'none', fast: false, dest: '', gifFps: 12, gifWidth: 480, stills: 6 };
+/** The spec's GIF look (an older spec — fps and width only — given the rest's defaults). */
+export const specLook = (s: ExportSpec): GifLook => cleanLook({ ...(s.gifLook ?? {}), fps: s.gifLook?.fps ?? s.gifFps, width: s.gifLook?.width ?? s.gifWidth });
 export type Platform = 'pc' | 'android' | 'web';
 export const platform = (): Platform => captureIO().kind;
 /** What each platform can make. */
@@ -156,7 +161,7 @@ async function clipTask(job: CaptureJob, c: Ctl, epId: string, segs: Segment[], 
       const part = out.replace(/(\.[^.]+)$/, '.kt-part$1'); curPart = d?.burn && spec.output !== 'gif' ? '' : part;
       if (spec.output === 'gif') {
         const s0 = g[0];
-        await currentGifEncoder().encode({ src, start: s0.a, end: Math.min(s0.b, s0.a + GIF_MAX), out: part, width: spec.gifWidth, fps: spec.gifFps, subs: io.kind === 'pc' ? plan : null, id: runId, index: gi, shape: spec.shape, cropPos: spec.cropPos, srcW: probe.width, srcH: probe.height, quality: spec.quality }, io, made);
+        await currentGifEncoder().encode({ src, start: s0.a, end: Math.min(s0.b, s0.a + GIF_MAX), out: part, subs: io.kind === 'pc' ? plan : null, id: runId, index: gi, shape: spec.shape, cropPos: spec.cropPos, srcW: probe.width, srcH: probe.height, ...lookAsk(specLook(spec)) }, io, made);
         if (c.isCancelled()) { await io.remove(part).catch(() => undefined); throw new Error('cancelled'); }
         files.push(await io.rename(part, name)); encoders.push('gif');
       } else {

@@ -107,14 +107,17 @@ const cardSel = (name) => `.cap-ep:has(.cap-ep-name[title="${name}"])`;
 async function fit(p, label) {
   const r = await p.evaluate(() => {
     const vw = innerWidth; const box = document.querySelector('.cap-view'); if (!box) return { none: true };
-    const vis = (e) => { const r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden], details:not([open]) > :not(summary)'); };
+    // (What is seen of a control: its box cut to every scrolling box around it — a part scrolled out of a sheet's body
+    // is not under the sheet's buttons.)
+    const seen = (e) => { const r = e.getBoundingClientRect(); let t = r.top, b = r.bottom, l = r.left, rr = r.right; for (let a = e.parentElement; a; a = a.parentElement) { if (/(auto|scroll|hidden)/.test(getComputedStyle(a).overflowY) && a !== document.documentElement && a !== document.body) { const q = a.getBoundingClientRect(); t = Math.max(t, q.top); b = Math.min(b, q.bottom); } } return { top: t, bottom: b, left: l, right: rr, width: rr - l, height: b - t }; };
+    const vis = (e) => { const r = e.getBoundingClientRect(); return r.width && r.height && seen(e).height > 1 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden], details:not([open]) > :not(summary)'); };
     // (A sheet open: only what is on it — what lies under its scrim is not reachable.)
     const sheets = document.querySelectorAll('.sheet'); const scope = sheets.length ? sheets[sheets.length - 1] : box;
     const els = [...scope.querySelectorAll('button, input:not([type=checkbox]), .pick-btn, summary')].filter(vis);
     const out = els.filter((e) => { const r = e.getBoundingClientRect(); return (r.left < -1 || r.right > vw + 1) && !e.closest('.cap-map-scroll, .cap-gt-strip'); }).map((e) => (e.textContent || e.getAttribute('aria-label') || '').slice(0, 30));
     const small = els.filter((e) => { const r = e.getBoundingClientRect(); return (r.height < 39.5 || r.width < 39.5) && !e.closest('.bottom-nav, .nav-rail'); }).map((e) => `${(e.textContent || e.getAttribute('aria-label') || e.className).slice(0, 30)} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`);
     const rows = els.filter((e) => !e.closest('.cap-res-tiles, .cap-gal-tiles')); const over = [];
-    for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) { if (rows[i].contains(rows[j]) || rows[j].contains(rows[i])) continue; if (!!rows[i].closest('.topbar') !== !!rows[j].closest('.topbar')) continue; /* (content scrolled under the sticky bar) */ const a = rows[i].getBoundingClientRect(), b = rows[j].getBoundingClientRect(); if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) over.push(`${(rows[i].textContent || rows[i].getAttribute('aria-label')).slice(0, 20)} / ${(rows[j].textContent || rows[j].getAttribute('aria-label')).slice(0, 20)}`); }
+    for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) { if (rows[i].contains(rows[j]) || rows[j].contains(rows[i])) continue; if (!!rows[i].closest('.topbar') !== !!rows[j].closest('.topbar')) continue; /* (content scrolled under the sticky bar) */ const a = seen(rows[i]), b = seen(rows[j]); if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) over.push(`${(rows[i].textContent || rows[i].getAttribute('aria-label')).slice(0, 20)} / ${(rows[j].textContent || rows[j].getAttribute('aria-label')).slice(0, 20)}`); }
     const pairs = [...document.querySelectorAll('.cap-ep-acts, .cap-res-acts, .cap-adds')].map((g) => [...g.children].filter((x) => x.classList.contains('btn') && vis(x)).map((x) => Math.round(x.getBoundingClientRect().width))).filter((w) => w.length > 1 && Math.max(...w) - Math.min(...w) > 2);
     const yellow = [...document.querySelectorAll('.cap-view *, .sheet *')].some((e) => { const c = getComputedStyle(e).backgroundColor; const m = /rgba?\((\d+), (\d+), (\d+)/.exec(c); if (!m) return false; const [r, g, b] = m.slice(1).map(Number); return r > 180 && g > 120 && b < 90 && r - b > 120; });
     return { out, small, over: over.slice(0, 5), pairs, yellow, hscroll: document.documentElement.scrollWidth > vw + 1 };
@@ -127,6 +130,8 @@ async function fit(p, label) {
   ok(`${label}: no yellow, amber or orange`, !r.yellow);
 }
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `CP2-${name}.png`) }); };
+const settled = (p) => until(p, () => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming?.().iterations === Infinity), null, 4000).catch(() => undefined);
+const shot2 = async (p, name) => { await settled(p); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `GIF2-${name}.png`) }); };
 const settings = async (p) => { await p.click('.cap-view .topbar-actions button[aria-label]:last-child'); await p.waitForSelector('.cap-settings-sheet'); };
 const closeSheet = async (p) => { await p.keyboard.press('Escape'); await until(p, () => !document.querySelector('.cap-settings-sheet'), null, 5000); };
 const menu = async (p, tile, which) => { await p.locator(`${tile} .cap-rtile-more`).first().click(); await p.waitForSelector('.cap-menu-row'); await p.locator('.cap-menu-row').nth(which).click(); };
@@ -246,6 +251,14 @@ async function run(br, port, lang, kind) {
   const has = (s) => p.$(`.cap-settings-sheet ${s}`).then(Boolean);
   ok(`${L}: GIF length hidden while GIFs are off`, !(await has('[data-step="gifmin"]')));
   await p.click('.cap-settings-sheet [data-step="gifs"] button:last-child'); ok(`${L}: GIFs on → their length appears`, (await has('[data-step="gifmin"]')) && (await has('[data-step="gifmax"]')));
+  // (GIF2: their quality and the Advanced fold; «GIF engine» where the add-on can be — these stubs can run it —,
+  // the add-on not installed here, so «Get the add-on» beside it.)
+  ok(`${L}: GIFs on → their quality and the Advanced fold too`, (await has('[data-seg="gifq"]')) && (await has('[data-fold="gif-advanced"]')));
+  ok(`${L}: «GIF engine» Automatic / Built-in / Add-on, the add-on not installed, «Get the add-on»`, await until(p, () => [...document.querySelectorAll('.cap-settings-sheet [data-seg="gifengine"] [data-v]')].map((b) => b.dataset.v).join() === 'auto,builtin,addon' && document.querySelector('.cap-settings-sheet [data-seg="gifengine"] [aria-pressed="true"]')?.dataset.v === 'auto' && !!document.querySelector('[data-act="get-gif-addon"]') && document.querySelector('.cap-gifaddon [data-addon]')?.dataset.addon === 'none', null, 8000));
+  await p.click('.cap-settings-sheet [data-seg="gifengine"] [data-v="builtin"]');
+  ok(`${L}: «Built-in» kept in the settings`, await until(p, () => JSON.parse(localStorage.getItem('kt.settings') || '{}').capture?.gifEngine === 'builtin', null, 4000));
+  await p.evaluate(() => { for (const e of document.querySelectorAll('.cap-settings-sheet, .cap-settings-sheet *')) if (e.scrollTop) e.scrollTop = 0; }); await settled(p); await fit(p, `${L} settings GIF engine`); await p.$eval('.cap-settings-sheet [data-seg="gifengine"]', (e) => e.scrollIntoView({ block: 'center' })); await shot2(p, `settings-engine-${kind}-${lang}`);
+  await p.click('.cap-settings-sheet [data-seg="gifengine"] [data-v="auto"]');
   await p.click('.cap-settings-sheet [data-step="gifs"] button:first-child');
   ok(`${L}: grid on → its layout, gaps and header shown`, (await has('[data-seg="gridlook"]')) && (await has('[data-step="gap"]')) && (await has('[data-sw="header"]')));
   await p.click('.cap-settings-sheet [data-sw="grid"]'); ok(`${L}: grid off → its options gone`, !(await has('[data-seg="gridlook"]')));
@@ -283,6 +296,28 @@ async function run(br, port, lang, kind) {
   await p.click('.cap-tabs [data-tab="episodes"]'); await p.click('.cap-tabs [data-tab="gallery"]');
   ok(`${L}: a file deleted outside the app is dropped from the gallery quietly`, await until(p, (want) => document.querySelectorAll('.cap-gal-tiles .cap-rtile').length === want, n() - 1, 8000), [await shown(), n() - 1]);
   await p.click('.cap-tabs [data-tab="episodes"]');
+
+  // GIF2: «Frames → GIF» from a selection in the gallery — the sheet (the order, the frame rate and size first, the
+  // quality, the Advanced fold, the first frames playing, the engine), saved (ffmpeg's path here: no add-on, no
+  // built-in stills encoder in these stubs) and listed under the gallery's GIFs.
+  await p.click('.cap-tabs [data-tab="gallery"]'); await p.waitForSelector('.cap-gal-tiles .cap-rtile');
+  await p.click('.cap-gal-chips [data-kind="still"]'); await p.click('[data-act="gal-select"]');
+  const tl = p.locator('.cap-gal-tiles .cap-rtile'); await tl.nth(0).click();
+  ok(`${L}: gallery selection — «Make a GIF» waits for a second still`, await p.$eval('[data-act="make-gif"]', (e) => e.disabled));
+  await tl.nth(1).click(); await tl.nth(2).click();
+  ok(`${L}: gallery selection — three chosen, «Make a GIF» ready, the viewer not opened`, (await p.$eval('[data-act="make-gif"]', (e) => !e.disabled)) && (await p.$$('.cap-gal-tiles .cap-rtile[aria-pressed="true"]')).length === 3 && !(await p.$('.cap-viewer')));
+  await shot2(p, `gallery-select-${kind}-${lang}`);
+  await p.click('[data-act="make-gif"]'); await p.waitForSelector('.cap-framesgif .cap-fg-item');
+  const fg = await p.evaluate(() => { const x = document.querySelector('.cap-framesgif'); const fold = x.querySelector('[data-fold="gif-advanced"]'); return { items: x.querySelectorAll('.cap-fg-item').length, order: [...x.querySelectorAll('[data-seg="fgorder"] [data-v]')].map((b) => b.dataset.v).join(), on: x.querySelector('[data-seg="fgorder"] [aria-pressed="true"]')?.dataset.v, lifted: !!x.querySelector('[data-seg="giffps"]') && !!x.querySelector('[data-seg="gifw"]') && !fold?.querySelector('[data-seg="giffps"]') && !fold?.querySelector('[data-seg="gifw"]'), q: !!x.querySelector('[data-seg="gifq"]'), fold: !!fold?.querySelector('[data-seg="gifloop"]') && !!fold?.querySelector('[data-step="gifmotion"]'), engine: x.querySelector('.gif-engine-line')?.dataset.engine }; });
+  ok(`${L}: frames → GIF — three frames, order by time, frame rate and size first, quality, the Advanced fold, the built-in engine`, fg.items === 3 && fg.order === 'selection,time' && fg.on === 'time' && fg.lifted && fg.q && fg.fold && fg.engine === 'builtin', fg);
+  ok(`${L}: frames → GIF — the preview plays the first frames`, await until(p, () => !!document.querySelector('.cap-fg-preview')?.getAttribute('src'), null, 8000));
+  await shot2(p, `framesgif-${kind}-${lang}`); await fit(p, `${L} frames to GIF`);
+  await p.click('.cap-framesgif [data-seg="giffps"] [data-v="10"]'); await p.click('.cap-framesgif [data-seg="fgorder"] [data-v="selection"]'); await p.click('[data-act="framesgif-save"]');
+  ok(`${L}: frames → GIF saved beside the stills`, await until(p, () => !document.querySelector('.cap-framesgif'), null, 45000) && walk(out).some((f) => / GIF\.gif$/.test(f)), walk(out).filter((f) => /\.gif$/.test(f)));
+  const gf = walk(out).find((f) => / GIF\.gif$/.test(f)); if (gf) { const fr = Number(execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', gf]).toString().trim()); ok(`${L}: …a GIF of the three pictures`, fr === 3, fr); }
+  await p.click('.cap-gal-selbar .icon-btn'); await p.click('.cap-gal-chips [data-kind="gif"]');
+  ok(`${L}: …listed under the gallery's GIFs`, await until(p, () => document.querySelectorAll('.cap-gal-tiles .cap-rtile').length === 1, null, 8000));
+  await p.click('.cap-gal-chips [data-kind="all"]'); await p.click('.cap-tabs [data-tab="episodes"]');
 
   // Kept across a restart; «Clear history» keeps the files unless asked.
   await p.reload(); await p.waitForSelector('.cap-ep', { timeout: 30000 });

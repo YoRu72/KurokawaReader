@@ -25,11 +25,15 @@ final class KtPacks {
     static File dir(Context ctx, String name) { return new File(ctx.getNoBackupFilesDir(), "youtubedl-android/packages/" + name); }
     private static File marker(Context ctx, String name) { return new File(dir(ctx, name), ".kurokawa-pack"); }
     private static String prefKey(String name) { return "python".equals(name) ? "pythonLibVersion" : "ffmpegLibVersion"; }
-    static boolean valid(String name) { return "python".equals(name) || "ffmpeg".equals(name) || "mpv".equals(name); }
+    static boolean valid(String name) { return "python".equals(name) || "ffmpeg".equals(name) || "mpv".equals(name) || GIF.equals(name); }
+    /** Tools 0.24: «gif», the High-quality GIF add-on — a separate program (its zip: bin/gif-encoder, LICENSE,
+     *  SOURCE.txt; built from its own source by .github/workflows/pack-gif.yml), run by gifCommand, never loaded into the app. */
+    static final String GIF = "gif";
+    static File gifBin(Context ctx) { return new File(dir(ctx, GIF), "bin/gif-encoder"); }
 
     /** The version of an installed pack, or null. */
     static String installed(Context ctx, String name) {
-        File m = marker(ctx, name); if (!m.isFile() || !new File(dir(ctx, name), "usr/lib").isDirectory()) return null;
+        File m = marker(ctx, name); if (!m.isFile() || !(GIF.equals(name) ? gifBin(ctx).isFile() : new File(dir(ctx, name), "usr/lib").isDirectory())) return null;
         try (InputStream in = new java.io.FileInputStream(m)) { return new String(readAll(in), java.nio.charset.StandardCharsets.UTF_8).trim(); } catch (Exception e) { return null; }
     }
     static long sizeOnDisk(Context ctx, String name) { return du(dir(ctx, name)); }
@@ -98,18 +102,21 @@ final class KtPacks {
             if (sha256 != null && !sha256.isEmpty() && !hex.toString().equalsIgnoreCase(sha256)) throw new java.io.IOException("checksum");
             File d = dir(ctx, name); deleteTree(d); d.mkdirs();
             com.yausername.youtubedl_common.utils.ZipUtils.INSTANCE.unzip(tmp, d);
+            // (The GIF add-on's program: readable and executable by this app only; it is started through the linker.)
+            if (GIF.equals(name)) { File b = gifBin(ctx); if (!b.isFile()) throw new java.io.IOException("the pack has no program"); b.setReadable(true, true); b.setExecutable(true, true); }
             try (OutputStream m = new FileOutputStream(marker(ctx, name))) { m.write((version == null ? "1" : version).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
             // (What youtubedl-android compares with the size of the bundle in the APK — none there, so 0.)
-            ctx.getSharedPreferences("youtubedl-android", Context.MODE_PRIVATE).edit().putString(prefKey(name), "0").apply();
-            KtVideo.reset();
+            if (!GIF.equals(name)) { ctx.getSharedPreferences("youtubedl-android", Context.MODE_PRIVATE).edit().putString(prefKey(name), "0").apply(); KtVideo.reset(); }
         } finally { tmp.delete(); }
     }
     static void remove(Context ctx, String name) {
         if (!valid(name)) return;
         deleteTree(dir(ctx, name));
+        if (GIF.equals(name)) return;
         ctx.getSharedPreferences("youtubedl-android", Context.MODE_PRIVATE).edit().remove(prefKey(name)).apply();
         KtVideo.reset();
     }
+    static void removeTree(File f) { deleteTree(f); }
     private static void deleteTree(File f) { boolean link = isLink(f); if (!link && !f.exists()) return; if (!link && f.isDirectory()) { File[] k = f.listFiles(); if (k != null) for (File x : k) deleteTree(x); } f.delete(); }
     private static byte[] readAll(InputStream in) throws java.io.IOException { java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[4096]; int n; while ((n = in.read(buf)) > 0) b.write(buf, 0, n); return b.toByteArray(); }
 
@@ -124,6 +131,17 @@ final class KtPacks {
         pb.environment().put("LD_LIBRARY_PATH", lib.getAbsolutePath());
         pb.environment().put("TMPDIR", ctx.getCacheDir().getAbsolutePath());
         File fc = new File(dir(ctx, "ffmpeg"), "usr/etc/fonts"); if (fc.isDirectory()) pb.environment().put("FONTCONFIG_PATH", fc.getAbsolutePath());
+        return pb;
+    }
+
+    /** The GIF add-on's program run in `work`: flags then frames (KtGifPackPlan.command — through the system's linker on
+     *  Android 10+, as an app may not exec a file of its own data folder there). */
+    static ProcessBuilder gifCommand(Context ctx, java.util.List<String> flags, java.util.List<String> frames, File work) {
+        if (installed(ctx, GIF) == null) throw new IllegalStateException("pack:gif");
+        boolean is64 = android.os.Build.SUPPORTED_64_BIT_ABIS.length > 0;
+        ProcessBuilder pb = new ProcessBuilder(KtGifPackPlan.command(android.os.Build.VERSION.SDK_INT, is64, gifBin(ctx).getAbsolutePath(), flags, frames));
+        pb.directory(work); pb.redirectErrorStream(true);
+        pb.environment().put("TMPDIR", ctx.getCacheDir().getAbsolutePath());
         return pb;
     }
 }

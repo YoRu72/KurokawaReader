@@ -94,7 +94,7 @@ pub fn gif(app: &AppHandle, id: &str, o: &Value) -> Value {
 }
 
 /// The encoder's options from a request.
-fn options(o: &Value) -> gifenc::Options {
+pub(crate) fn options(o: &Value) -> gifenc::Options {
     let pct = |k: &str| o.get(k).and_then(|v| v.as_f64()).filter(|x| x.is_finite()).map(|x| x.clamp(0.0, 100.0) as u8);
     gifenc::Options {
         quality: gifenc::Quality::parse(&text(o, "quality")),
@@ -110,16 +110,17 @@ fn options(o: &Value) -> gifenc::Options {
 }
 
 /// Stage 1's work, ready to run: ffmpeg's arguments (frames on stdout), the frames' size and rate, the length in s.
-struct Frames {
-    args: Vec<String>,
-    w: u32,
-    h: u32,
-    fps: f64,
-    len: f64,
+/// (Also the High-quality GIF add-on's stage 1 — vtgifpack.rs —, with the tail made numbered PNG files.)
+pub(crate) struct Frames {
+    pub(crate) args: Vec<String>,
+    pub(crate) w: u32,
+    pub(crate) h: u32,
+    pub(crate) fps: f64,
+    pub(crate) len: f64,
 }
 
 /// Stage 1 for a video's range: the subtitles' fonts folder made (when they are drawn in), the plan.
-fn frames_of_video(app: &AppHandle, id: &str, o: &Value, work: &Path, estimate: bool) -> Result<(Frames, String), Value> {
+pub(crate) fn frames_of_video(app: &AppHandle, id: &str, o: &Value, work: &Path, estimate: bool) -> Result<(Frames, String), Value> {
     let mut q = request(o);
     q.output = bp::Output::Gif;
     if q.src_w == 0 || q.src_h == 0 {
@@ -172,7 +173,7 @@ fn frames_of_video(app: &AppHandle, id: &str, o: &Value, work: &Path, estimate: 
 }
 
 /// Stage 1 for still pictures in order (the gallery's «frames → GIF»).
-fn frames_of_stills(o: &Value, work: &Path) -> Result<(Frames, String), Value> {
+pub(crate) fn frames_of_stills(o: &Value, work: &Path) -> Result<(Frames, String), Value> {
     let files = strings(o, "files");
     if files.is_empty() {
         return Err(json!({ "code": 1, "log": "no pictures" }));

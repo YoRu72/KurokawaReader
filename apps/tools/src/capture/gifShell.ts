@@ -26,7 +26,7 @@ export interface StillsGif { id: string; files: string[]; out: string; fps: numb
 /** «frames → GIF»: pictures in order, one every 1/fps s, made into one GIF (a computer whose shell has the encoder). */
 export async function gifFromStills(o: StillsGif): Promise<{ out: string; bytes: number; frames: number }> {
   const d = desk(); if (!d?.gifStills) throw new Error('unavailable');
-  const r = await d.gifStills({ ...o, quality: o.quality ?? 'balanced', loop: o.loop ?? 0 }); if (r.code !== 0) fail(r);
+  const r = await d.gifStills({ ...o, quality: o.quality ?? 'balanced', loop: o.loop ?? 0 }); if (!r || typeof r.code !== 'number') throw new Error('unavailable'); if (r.code !== 0) fail(r);
   return { out: r.out ?? o.out, bytes: r.bytes ?? 0, frames: r.frames ?? 0 };
 }
 export const cancelShellGif = (id: string): Promise<void> => desk()?.gifCancel?.(id) ?? Promise.resolve();

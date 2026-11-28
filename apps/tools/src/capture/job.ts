@@ -13,6 +13,7 @@ import { pickStills, pickGifMoments, nearest } from './pick';
 import { batchNames, folderName, parseEpisode, safePart, unique } from './naming';
 import { headerLine } from './grid';
 import { assCues } from './analyze';
+import { lookAsk } from './gifLook';
 
 export interface CaptureSource {
   /** A path (PC, Android) or an address the web view plays (web build). */
@@ -176,14 +177,24 @@ export const ffmpegGif: GifEncoder = {
     const res = await host.ffmpeg({ id: o.id, args }); if (res.code !== 0) throw new Error((res.log || 'gif').split('\n').slice(-2).join(' ').slice(0, 300));
   },
 };
-/** The default: on a computer whose shell has the app's own encoder (vtgif.rs), that one (loaded when first used);
- *  elsewhere — a phone, the web build, an older shell — ffmpeg's palette path above. */
+/** The default, by the setting «GIF engine» (gifAddon.ts): the High-quality GIF add-on when it is chosen or —
+ *  Automatic — installed (a computer's shell, a phone's plugin); else, on a computer whose shell has the app's own
+ *  encoder (vtgif.rs), that one (loaded when first used); elsewhere — a phone, the web build, an older shell —
+ *  ffmpeg's palette path above. «Add-on» chosen but not installed: the add-on is offered (its download card) first. */
 export const autoGif: GifEncoder = {
   async encode(o, io, made) {
+    if (io.kind !== 'web') {
+      const A = await import('./gifAddon'); const eng = A.gifEngine();
+      if (eng === 'addon' && !(await A.addonInstalled())) { const P = await import('../packs'); const { t } = await import('../i18n'); if (P.packNames().includes('gif')) await P.ensurePacks(['gif'], t('gifAddonWhy')); }
+      if (eng !== 'builtin' && (await A.addonInstalled())) { try { return await A.addonGif.encode(o, io, made); } catch (e) { if ((e as Error).message !== 'unavailable') throw e; } }
+    }
     const S = io.kind === 'pc' ? await import('./gifShell') : null; if (!S?.shellGifAvailable()) return ffmpegGif.encode(o, io, made);
     try { await S.shellGif.encode(o, io, made); } catch (e) { if ((e as Error).message === 'unavailable') return ffmpegGif.encode(o, io, made); throw e; }
   },
-  async estimate(o, io) { const S = io.kind === 'pc' ? await import('./gifShell') : null; return S?.shellGifAvailable() && S.shellGif.estimate ? S.shellGif.estimate(o, io) : null; },
+  async estimate(o, io) {
+    if (io.kind === 'pc') { const A = await import('./gifAddon'); if ((await A.engineNow()) === 'addon' && A.addonGif.estimate) { const b = await A.addonGif.estimate(o, io); if (b !== null) return b; } }
+    const S = io.kind === 'pc' ? await import('./gifShell') : null; return S?.shellGifAvailable() && S.shellGif.estimate ? S.shellGif.estimate(o, io) : null;
+  },
 };
 let gifEncoder: GifEncoder = autoGif;
 /** Another GIF encoder put in. */
@@ -280,7 +291,7 @@ async function runJob(job: CaptureJob, c: Ctl, seed: number): Promise<JobResult>
       const gnames = batchNames({ ...r.naming }, gifs.map((g) => g.start), 'gif', ctx, [...taken]);
       for (let i = 0; i < gifs.length; i++) {
         if (c.isCancelled()) throw new Error('cancelled'); await c.waitIfPaused(); const g = gifs[i]; const p = at(gnames[i]); taken.add(gnames[i].toLowerCase());
-        await gifEncoder.encode({ src: s.src, start: g.start, end: g.end, out: p, width: r.gif.width, fps: r.gif.fps, subs: io.kind === 'pc' ? plan : null, id: `${job.id}-gif`, index: i }, io, made);
+        await gifEncoder.encode({ src: s.src, start: g.start, end: g.end, out: p, ...(r.gif.look ? lookAsk(r.gif.look) : {}), width: r.gif.width, fps: r.gif.fps, subs: io.kind === 'pc' ? plan : null, id: `${job.id}-gif`, index: i }, io, made);
         written.push(p); outputs.push({ staged: p, name: gnames[i] }); c.progress('gifs', (i + 1) / gifs.length);
       }
     }
