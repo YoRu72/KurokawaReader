@@ -497,6 +497,8 @@ jobs:
         run: |
           TAG=$(node scripts/bridge-assets.mjs tools --tag)
           mkdir -p artifacts/bridge
+          # (A repository that never held the bridge release has no old Electron copies looking at it: nothing to carry.)
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "::notice::no release $TAG in this repository: no bridge files to carry forward"; echo "BRIDGE=0" >> "$GITHUB_ENV"; exit 0; fi
           for n in $(node scripts/bridge-assets.mjs tools --names); do gh release download "$TAG" --pattern "$n" --dir artifacts/bridge --clobber -R "$GITHUB_REPOSITORY"; done
           node scripts/bridge-assets.mjs tools --verify artifacts/bridge
           ls -la artifacts/bridge
@@ -516,7 +518,7 @@ jobs:
           need() { if ! ls artifacts/*/"$1" > /dev/null 2>&1; then echo "::error::missing from the release: $1"; missing=1; fi; }
           for abi in arm64-v8a armeabi-v7a x86_64 universal; do need "KurokawaTools-$V-$abi.apk"; need "KurokawaTools-$V-$abi-a11y.apk"; done
           need "KurokawaTools-$V-windows-x64-setup.exe"; need "KurokawaTools-$V-windows-x64-portable.zip"; need "KurokawaTools-$V-linux-x64.appimage"
-          for n in $(node scripts/bridge-assets.mjs tools --names); do need "$n"; done
+          if [ "${BRIDGE:-1}" != 0 ]; then for n in $(node scripts/bridge-assets.mjs tools --names); do need "$n"; done; fi
           ls artifacts/packs-*/KurokawaTools-pack-ffmpeg-*.gz > /dev/null 2>&1 || { echo "::error::no computer ffmpeg pack"; missing=1; }
           need "KurokawaTools-web.zip"; need "KurokawaTools-packs.json"
           # (The scene engine, when this checkout has it: inside the web package, which the site and the apps serve.)
