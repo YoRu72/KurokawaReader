@@ -1,0 +1,26 @@
+name: Signing check
+on: { workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Does the Android signing key open
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          AL: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::ANDROID_KEYSTORE_BASE64 is empty"; exit 1; fi
+          echo "$KEYSTORE_B64" | tr -d ' \n\r' | base64 -d > ks || { echo "::error::base64 did not decode"; exit 1; }
+          test -s ks || { echo "::error::decoded keystore is empty"; exit 1; }
+          [ -n "$AL" ] || AL=kurokawa
+          [ -n "$KP" ] || KP="$SP"
+          if keytool -list -keystore ks -storepass "$SP" -alias "$AL" >/dev/null 2>err; then
+            echo "SIGNING OK: the keystore opens and alias '$AL' is present."
+          else
+            echo "::error::SIGNING FAILS: alias/password do not open the keystore."
+            sed -e 's/'"$SP"'/***/g' -e 's/'"$KP"'/***/g' err || true
+            exit 1
+          fi
