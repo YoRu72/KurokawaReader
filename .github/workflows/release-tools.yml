@@ -221,8 +221,6 @@ jobs:
       matrix:
         include:
           - { name: Windows, os: windows-latest, extra: '', optional: false }
-          - { name: Linux, os: ubuntu-latest, extra: '', optional: false }
-          - { name: macOS, os: macos-15, extra: 'x64', optional: true }
     defaults: { run: { shell: bash, working-directory: apps/tools/desktop } }
     steps:
       - uses: actions/checkout@v4
@@ -255,8 +253,6 @@ jobs:
       matrix:
         include:
           - { name: Windows, os: windows-latest, bundles: 'nsis', target: '', optional: false }
-          - { name: Linux, os: ubuntu-22.04, bundles: 'appimage,deb', target: '', optional: false }
-          - { name: macOS, os: macos-15, bundles: 'dmg', target: 'universal-apple-darwin', optional: true }
     defaults: { run: { shell: bash, working-directory: apps/tools } }
     steps:
       - uses: actions/checkout@v4
@@ -517,7 +513,7 @@ jobs:
           V=${{ needs.version.outputs.v }}; missing=0
           need() { if ! ls artifacts/*/"$1" > /dev/null 2>&1; then echo "::error::missing from the release: $1"; missing=1; fi; }
           for abi in arm64-v8a armeabi-v7a x86_64 universal; do need "KurokawaTools-$V-$abi.apk"; need "KurokawaTools-$V-$abi-a11y.apk"; done
-          need "KurokawaTools-$V-windows-x64-setup.exe"; need "KurokawaTools-$V-windows-x64-portable.zip"; need "KurokawaTools-$V-linux-x64.appimage"
+          need "KurokawaTools-$V-windows-x64-setup.exe"; need "KurokawaTools-$V-windows-x64-portable.zip"
           if [ "${BRIDGE:-1}" != 0 ]; then for n in $(node scripts/bridge-assets.mjs tools --names); do need "$n"; done; fi
           ls artifacts/packs-*/KurokawaTools-pack-ffmpeg-*.gz > /dev/null 2>&1 || { echo "::error::no computer ffmpeg pack"; missing=1; }
           need "KurokawaTools-web.zip"; need "KurokawaTools-packs.json"
