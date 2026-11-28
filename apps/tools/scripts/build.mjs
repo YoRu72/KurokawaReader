@@ -101,7 +101,7 @@ const options = {
   outdir: path.join(dist, 'assets'), entryNames: '[name]', splitting: true, chunkNames: 'chunk-[name]-[hash]', assetNames: 'fonts/[name]-[hash]',
   minify: !watch && !process.env.NOMINIFY, charset: 'utf8', sourcemap: watch || !!process.env.KR_MAPS,
   loader: { '.ttf': 'file', '.woff2': 'file', '.svg': 'file' }, logLevel: 'info',
-  define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"', __APP_VERSION__: JSON.stringify(pkg.version), __REPO_SLUG__: JSON.stringify(process.env.GITHUB_REPOSITORY || 'YoRu72/KurokawaReader') },
+  define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"', __APP_VERSION__: JSON.stringify(pkg.version), __REPO_SLUG__: JSON.stringify(process.env.GITHUB_REPOSITORY || 'kawafurina/Kurokawapersonalstuff') },
 };
 await fs.rm(dist, { recursive: true, force: true });
 await copyDir(path.join(root, 'public'), dist);

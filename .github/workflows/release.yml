@@ -384,6 +384,8 @@ jobs:
           V=${{ needs.version.outputs.v }}
           TAG=$(node scripts/bridge-assets.mjs reader --tag)
           mkdir -p artifacts/bridge
+          # (A repository that never held the bridge release has no old Electron copies looking at it: nothing to carry.)
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "::notice::no release $TAG in this repository: no bridge files to carry forward"; echo "BRIDGE=0" >> "$GITHUB_ENV"; exit 0; fi
           for n in $(node scripts/bridge-assets.mjs reader --names); do gh release download "$TAG" --pattern "$n" --dir artifacts/bridge --clobber -R "$GITHUB_REPOSITORY"; done
           node scripts/bridge-assets.mjs reader --verify artifacts/bridge
           node scripts/bridge-assets.mjs reader --yml artifacts/bridge --version "$V"
@@ -404,7 +406,7 @@ jobs:
           need() { if ! ls artifacts/*/"$1" > /dev/null 2>&1; then echo "::error::missing from the release: $1"; missing=1; fi; }
           for abi in arm64-v8a armeabi-v7a x86_64 universal; do need "KurokawaReader-$V-$abi.apk"; done
           need "KurokawaReader-$V-windows-x64-setup.exe"; need "KurokawaReader-$V-windows-x64-portable.zip"; need "KurokawaReader-$V-linux-x64.appimage"; need "KurokawaReader-web.zip"
-          for n in $(node scripts/bridge-assets.mjs reader --names) latest.yml latest-linux.yml; do need "$n"; done
+          if [ "${BRIDGE:-1}" != 0 ]; then for n in $(node scripts/bridge-assets.mjs reader --names) latest.yml latest-linux.yml; do need "$n"; done; fi
           [ -s "KurokawaReader-$V-SHA256SUMS.txt" ] || { echo "::error::no checksums file"; missing=1; }
           exit $missing
       - uses: softprops/action-gh-release@v2

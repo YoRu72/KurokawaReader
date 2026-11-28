@@ -30,14 +30,14 @@ Apple only lets an app run if it is signed, so there are three routes; pick the 
 | **TrollStore** | permanent | one tap from the app | iOS 14.0–16.6.1 or 17.0 with TrollStore installed |
 | **AltStore / SideStore** | 7 days (free Apple ID) · 1 year (developer account) | from their catalogue | AltServer on a computer (AltStore) or SideStore set up once |
 
-**Web app — install once, no signing, updates itself.** Open **https://yoru72.github.io/KurokawaReader/** in Safari, tap *Share → Add to Home Screen*. It runs offline after that, keeps your library on the device, and picks up every release on its own. (Camera scanning and opening files from other apps work through the share sheet and file picker; a few native-only features — opening a file straight from WhatsApp, volume-key paging — stay with the native app.)
+**Web app — install once, no signing, updates itself.** Open **https://kawafurina.github.io/Kurokawapersonalstuff/** in Safari, tap *Share → Add to Home Screen*. It runs offline after that, keeps your library on the device, and picks up every release on its own. (Camera scanning and opening files from other apps work through the share sheet and file picker; a few native-only features — opening a file straight from WhatsApp, volume-key paging — stay with the native app.)
 
 **TrollStore — permanent, no computer.** If your iOS version supports TrollStore, open the IPA link in it once (or tap *Install with TrollStore* inside the app when an update is offered). TrollStore signs it for good; nothing expires.
 
 **AltStore / SideStore — your own Apple ID.**
 1. Set up AltStore (altstore.io, needs AltServer on a PC/Mac) or SideStore (sidestore.io, works without a computer after the first setup).
 2. Add the KurokawaReader source: in AltStore/SideStore go to *Sources → +* and paste
-   `https://yoru72.github.io/KurokawaReader/altstore.json`
+   `https://kawafurina.github.io/Kurokawapersonalstuff/altstore.json`
    — or tap *Add source* inside the app. KurokawaReader then appears in their catalogue and every new release shows up there as an update.
 3. Install it from the source and sign in with your Apple ID when asked.
 4. With a **free Apple ID** Apple limits every sideloaded app to 7 days; AltStore and SideStore re-sign in the background before it runs out (AltStore while AltServer is reachable, SideStore on its own). With a **paid developer account** ($99/year) the signature lasts a year. This limit is Apple's and no app can lift it — which is why the web app and TrollStore routes exist.
@@ -45,4 +45,4 @@ Apple only lets an app run if it is signed, so there are three routes; pick the 
 Other ways: **Sideloadly** (drag the IPA in, same 7-day rule) or any signing service you trust.
 
 ### Web
-The hosted app at **https://yoru72.github.io/KurokawaReader/** installs from any browser (Chrome, Edge, Safari: *Install app* / *Add to Home Screen*) and updates itself. To self-host, unzip `KurokawaReader-web.zip` onto any static host served over HTTPS — it works from a sub-folder too.
+The hosted app at **https://kawafurina.github.io/Kurokawapersonalstuff/** installs from any browser (Chrome, Edge, Safari: *Install app* / *Add to Home Screen*) and updates itself. To self-host, unzip `KurokawaReader-web.zip` onto any static host served over HTTPS — it works from a sub-folder too.

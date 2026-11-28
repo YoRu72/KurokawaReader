@@ -176,7 +176,7 @@ const buildOptions = {
   external: ['module'],
   logLevel: 'info',
   plugins: [(await import('./patch-pdfjs.mjs')).pdfjsMainPlugin, lazyCss],
-  define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"', __APP_VERSION__: JSON.stringify(JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).version), __REPO_SLUG__: JSON.stringify(process.env.GITHUB_REPOSITORY || 'YoRu72/KurokawaReader') },
+  define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"', __APP_VERSION__: JSON.stringify(JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).version), __REPO_SLUG__: JSON.stringify(process.env.GITHUB_REPOSITORY || 'kawafurina/Kurokawapersonalstuff') },
 };
 
 // The extension sandbox's runtime: built alone (no app code, no chunks), inlined into a frame at run time.

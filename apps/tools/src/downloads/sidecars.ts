@@ -69,7 +69,7 @@ async function lyrics(title: string, artist: string, album?: string, duration?: 
   let track = title, who = artist; const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(title); if (m && !artist) { who = m[1]; track = m[2]; }
   track = track.replace(/\s*[([](official|lyrics?|audio|video|hd|4k|mv)[^)\]]*[)\]]/gi, '').trim(); if (!track) return null;
   const q = `track_name=${encodeURIComponent(track)}&artist_name=${encodeURIComponent(who)}${album ? `&album_name=${encodeURIComponent(album)}` : ''}${duration ? `&duration=${Math.round(duration)}` : ''}`;
-  let r = await request(`https://lrclib.net/api/get?${q}`, { headers: { 'User-Agent': 'KurokawaTools (https://github.com/YoRu72/KurokawaReader)' } });
+  let r = await request(`https://lrclib.net/api/get?${q}`, { headers: { 'User-Agent': 'KurokawaTools (https://github.com/kawafurina/Kurokawapersonalstuff)' } });
   if (r.status === 404) { const s = await request(`https://lrclib.net/api/search?q=${encodeURIComponent(`${who} ${track}`.trim())}`, { headers: { 'User-Agent': 'KurokawaTools' } }); if (s.status !== 200) return null; const list = JSON.parse(s.body) as { syncedLyrics?: string; plainLyrics?: string }[]; const hit = list.find((x) => x.syncedLyrics) ?? list[0]; return hit?.syncedLyrics ?? hit?.plainLyrics ?? null; }
   if (r.status !== 200) return null; const j = JSON.parse(r.body) as { syncedLyrics?: string; plainLyrics?: string }; return j.syncedLyrics ?? j.plainLyrics ?? null;
 }

@@ -29,7 +29,7 @@ type Plug = {
   screenShortcut?(o: { show?: boolean; pin?: boolean }): Promise<{ shown: boolean; pinned: boolean }>;
 };
 const plug = (): Plug | null => ktPlugin() as unknown as Plug | null;
-const A11Y_RELEASES = 'https://github.com/YoRu72/KurokawaReader/releases/latest';
+const A11Y_RELEASES = 'https://github.com/kawafurina/Kurokawapersonalstuff/releases/latest';
 
 type PcStatus = { platform: string; on: boolean; keys: Record<string, { acc: string; ok: boolean }>; tray: boolean; auto: boolean; region: unknown; ocr: 'windows' | 'vision' | 'tesseract' | 'ai' | 'none';
   /** The Tauri shell's own: how the screen is taken here (and why it cannot be); a Mac's Screen Recording permission. */

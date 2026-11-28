@@ -690,6 +690,6 @@ mod tests {
         assert!(!is_loopback("http://example.org/?h=127.0.0.1"));
         assert_eq!(feed_url(Some("http://127.0.0.1:9/r"), "a/b"), "http://127.0.0.1:9/r");
         assert_eq!(feed_url(Some("https://evil.example/r"), "a/b"), "https://api.github.com/repos/a/b/releases?per_page=60");
-        assert_eq!(feed_url(None, "YoRu72/KurokawaReader"), "https://api.github.com/repos/YoRu72/KurokawaReader/releases?per_page=60");
+        assert_eq!(feed_url(None, "kawafurina/Kurokawapersonalstuff"), "https://api.github.com/repos/kawafurina/Kurokawapersonalstuff/releases?per_page=60");
     }
 }
