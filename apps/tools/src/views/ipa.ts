@@ -14,7 +14,7 @@ export const isIpaName = (n: string): boolean => IPA_RE.test(n);
 /** An iPhone or iPad (iPadOS shows itself as a Mac with a touch screen). */
 export const isIos = (): boolean => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 /** The Kurokawa apps' AltStore/SideStore source (the Reader, published with each release). */
-export const KUROKAWA_SOURCE = 'https://yoru72.github.io/KurokawaReader/altstore.json';
+export const KUROKAWA_SOURCE = 'https://kawafurina.github.io/Kurokawapersonalstuff/altstore.json';
 
 /** The installers an iPhone can hand an IPA's link to (each opens with the link and installs it). */
 export const INSTALLERS: { id: string; name: string; scheme: (url: string) => string }[] = [

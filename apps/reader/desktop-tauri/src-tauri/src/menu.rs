@@ -92,7 +92,7 @@ pub fn set(app: &AppHandle, l: &Value) -> tauri::Result<()> {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn on_event(app: &AppHandle, id: &str) {
     if id == "releases" {
-        let _ = kurokawa_shell::shell::open_external(app, "https://github.com/YoRu72/KurokawaReader/releases".to_string());
+        let _ = kurokawa_shell::shell::open_external(app, "https://github.com/kawafurina/Kurokawapersonalstuff/releases".to_string());
         return;
     }
     if let Some(c) = command_of(id) {

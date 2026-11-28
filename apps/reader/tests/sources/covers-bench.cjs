@@ -10,7 +10,7 @@ const MOCK = 'http://localhost:5431';
   await new Promise((r) => server.listen(5432, r));
   const mock = spawn('node', [path.join(__dirname, 'server.cjs'), '5431', BOOKS], { stdio: 'ignore' }); await new Promise((r) => setTimeout(r, 700));
   const browser = await chromium.launch(); const ctx = await browser.newContext({ ...devices['Pixel 7'], locale: 'en' }); const page = await ctx.newPage();
-  await ctx.route('https://raw.githubusercontent.com/YoRu72/KurokawaReader/main/extensions/otl.json', async (route) => route.fulfill({ response: await route.fetch({ url: `${MOCK}/extensions/otl.json` }) }));
+  await ctx.route('https://raw.githubusercontent.com/kawafurina/Kurokawapersonalstuff/main/extensions/otl.json', async (route) => route.fulfill({ response: await route.fetch({ url: `${MOCK}/extensions/otl.json` }) }));
   await ctx.route('https://server.elscione.com/**', async (route) => { const req = route.request(); const u = new URL(req.url()); if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' } }); return route.fulfill({ response: await route.fetch({ url: MOCK + u.pathname + u.search }) }); });
   const base = 'http://localhost:5432/';
   const hits = async () => (await fetch(`${MOCK}/__otl/files`)).json();

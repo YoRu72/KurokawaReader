@@ -10,7 +10,7 @@ let fails = 0; const ok = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); 
   for (const online of [true, false]) {
     const ctx = await b.newContext({ locale: 'en', serviceWorkers: 'block' }); const p = await ctx.newPage();
     let asked = 0;
-    await p.route('https://yoru72.github.io/**', (r) => { asked++; if (!online) return r.abort(); return r.fulfill({ status: 200, contentType: 'application/epub+zip', headers: { 'access-control-allow-origin': '*' }, body: fs.readFileSync(path.join(DIST, 'samples/alice-in-wonderland.epub')) }); });
+    await p.route('https://kawafurina.github.io/**', (r) => { asked++; if (!online) return r.abort(); return r.fulfill({ status: 200, contentType: 'application/epub+zip', headers: { 'access-control-allow-origin': '*' }, body: fs.readFileSync(path.join(DIST, 'samples/alice-in-wonderland.epub')) }); });
     await p.goto('http://localhost:5447/'); await p.evaluate(() => { localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kr.update.lastCheck', String(Date.now())); }); await p.reload(); await p.waitForSelector('.library-view');
     // (Through the app's own button on the empty library.)
     await p.waitForSelector('button:has-text("Add two books to start")', { timeout: 15000 });

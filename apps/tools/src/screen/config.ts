@@ -91,7 +91,7 @@ export function screenLabels(): Record<string, string> {
 /** What is sent to the phone: the settings, the AI's address and model filled from its preset, the labels. */
 export function nativeConfig(c: ScreenConfig): Record<string, unknown> {
   const p = AI_PRESETS.find((x) => x.id === c.ai.preset) ?? AI_PRESETS[0];
-  const ai = { style: c.ai.preset === 'custom' ? c.ai.style : p.style, base: (c.ai.base.trim() || p.base).replace(/\/+$/, ''), key: c.ai.key.trim(), model: c.ai.model.trim() || p.model, prompt: c.ai.prompt, headers: c.ai.preset === 'openrouter' ? { 'HTTP-Referer': 'https://github.com/yoru72/KurokawaReader', 'X-Title': 'Kurokawa Tools' } : {} };
+  const ai = { style: c.ai.preset === 'custom' ? c.ai.style : p.style, base: (c.ai.base.trim() || p.base).replace(/\/+$/, ''), key: c.ai.key.trim(), model: c.ai.model.trim() || p.model, prompt: c.ai.prompt, headers: c.ai.preset === 'openrouter' ? { 'HTTP-Referer': 'https://github.com/kawafurina/Kurokawapersonalstuff', 'X-Title': 'Kurokawa Tools' } : {} };
   return { ...c, ai, labels: screenLabels(), langs: SCREEN_LANGS };
 }
 /** Whether the chosen translator has what it needs (a key, a model address). */
