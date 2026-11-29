@@ -76,6 +76,16 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
     // (The three volumes show as one series card — «3 volumes» — beside the merged book.)
     ok('the library holds the EPUB, the three volumes as one series, and the merged book', titles.length === 3 && titles.filter((x) => /History of Everything/.test(x)).length === 2 && titles.some((x) => /History of Everything/.test(x) && /3 volumes/.test(x)));
     if (titles.length !== 5) console.log('  titles:', JSON.stringify(titles));
+    // archive.org: a file the archive names "Unknown", known by its extension; an item with no files at all.
+    await page.goto(base + '#/sources/archive/book/unknown-label-test'); await page.waitForSelector('.src-files .src-file', { timeout: 15000 });
+    ok('archive: a file of an unknown kind offered by its extension', /EPUB/.test(await page.$eval('.src-files', (e) => e.textContent)));
+    await page.goto(base + '#/sources/archive/book/empty-item-test'); await page.waitForFunction(() => /no readable files/.test(document.body.textContent || ''), null, { timeout: 15000 }).catch(() => undefined);
+    ok('archive: an item with no files says so', await page.evaluate(() => /This item has no readable files\./.test(document.body.textContent || '')));
+    // Shamela: a site whose pages are not recognised says so (not an empty shelf).
+    await page.evaluate(() => localStorage.setItem('kr.shamela.base', 'http://localhost:5401/broken')); await page.reload();
+    await page.goto(base + '#/sources/shamela'); await page.waitForFunction(() => /changed its layout/.test(document.body.textContent || ''), null, { timeout: 15000 }).catch(() => undefined);
+    ok('shamela: a page it does not recognise is said so', await page.evaluate(() => /Shamela's page could not be read/.test(document.body.textContent || '')));
+    await page.evaluate(() => localStorage.setItem('kr.shamela.base', 'http://localhost:5401')); await page.reload();
     // Shamela: categories as shelves.
     await page.goto(base + '#/sources/shamela'); await page.waitForSelector('.src-shelves .chip', { timeout: 15000 }); await page.waitForTimeout(300);
     ok('shamela categories as shelves', (await page.$$('.src-shelves .chip')).length >= 3);
@@ -124,9 +134,12 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
     // Text search asks for the sign-in.
     await page.evaluate(() => localStorage.setItem('kr.src.shamela.filters', JSON.stringify({ mode: 'texts' })));
     await page.goto(base + '#/sources/shamela?q=' + encodeURIComponent('الذكر') + '&v=1'); await page.waitForTimeout(1200);
-    ok('text search on the site, no account: hits with the page and a snippet', (await page.$$('.src-grid .src-card')).length >= 3 && /ص 5/.test(await page.$eval('.src-grid .src-card', (e) => e.textContent)) && /نتيجة/.test(await page.$eval('.title', (e) => e.textContent)));
+    await page.waitForSelector('.src-grid .hit-row', { timeout: 15000 }).catch(() => undefined);
+    const hit = await page.evaluate(() => ({ n: document.querySelectorAll('.src-grid .hit-row').length, text: document.querySelector('.src-grid .hit-row')?.textContent || '', marks: document.querySelectorAll('.src-grid .hit-row mark').length }));
+    ok('text search on the site, no account: hits with the page, the author and a snippet', hit.n >= 3 && /ص 5/.test(hit.text) && /أبو حنيفة/.test(hit.text) && !/عرض المزيد/.test(hit.text) && hit.marks >= 1);
+    if (!(hit.n >= 3 && /ص 5/.test(hit.text) && /أبو حنيفة/.test(hit.text))) console.log('  hit:', JSON.stringify(hit));
     await page.evaluate(() => { document.querySelector('.src-body').scrollTop = 99999; window.scrollTo(0, 99999); }); await page.waitForTimeout(1200);
-    ok('every page of hits (the short pages ask for the next)', (await page.$$('.src-grid .src-card')).length === 4);
+    ok('every page of hits (the short pages ask for the next)', (await page.$$('.src-grid .hit-row')).length === 4);
     // Chapter titles need وصلة الشاملة: a sign-in note, not an error.
     await page.evaluate(() => localStorage.setItem('kr.src.shamela.filters', JSON.stringify({ mode: 'chapters' })));
     await page.goto(base + '#/sources/shamela?q=الإيمان&v=2'); await page.waitForTimeout(1500);
@@ -137,6 +150,7 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
     ok('in-book search on the site finds the pages', (await page.$$('.src-hits .src-hit')).length === 2 && /mark/.test(await page.$eval('.src-hits', (e) => e.innerHTML)));
     // A page two chapters start on is cut at their titles, each piece in its chapter.
     await page.goto(base + '#/sources/shamela/book/23635'); await page.waitForSelector('.src-files .btn.primary', { timeout: 15000 }); await page.waitForTimeout(300);
+    ok('a book in volumes: its volumes from the pager, its folded contents listed', await page.evaluate(() => /2 volumes/.test(document.querySelector('.src-chips')?.textContent || '')) && (await page.$$('.src-chapters li')).length >= 2);
     await page.click('.src-files .btn.primary'); await page.waitForSelector('.reader-scroll .kr-shamela', { timeout: 20000 });
     await page.waitForFunction(() => document.querySelectorAll('.kr-shamela .kr-page[data-page="3"]:not(.pending) .kr-page-body').length >= 3, null, { timeout: 20000 });
     const split = await page.evaluate(() => [...document.querySelectorAll('.kr-shamela .kr-page[data-page="3"]')].map((p) => ({ part: p.dataset.part, hidden: p.hidden, head: (p.previousElementSibling?.matches('h3') ? p.previousElementSibling.textContent : '') , text: p.querySelector('.kr-page-body')?.textContent?.slice(0, 14) })));
@@ -479,7 +493,8 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
     // A volume published in a followed series: the check finds it — in the bell, on the series' cover — until the series is opened.
     await fetch('http://localhost:5401/__otl/add?folder=' + encodeURIComponent("Didn't I Say to Make My Abilities Average") + '&name=' + encodeURIComponent("Didn't I Say to Make My Abilities Average - Volume 10 [J-Novel Club][Premium].epub"));
     await page.goto(base + '#/sources'); await page.waitForSelector('.sources-hub'); await page.waitForTimeout(300);
-    await page.click('.bell-btn'); await page.waitForSelector('.sheet'); await page.click('.sheet button:has-text("Check now")');
+    // (The bell shows only once something waits: opened by its handler, and the check run from its sheet.)
+    await page.evaluate(() => document.querySelector('.bell-btn').click()); await page.waitForSelector('.sheet'); await page.click('.sheet .upd-state button');
     await page.waitForFunction(() => /New volumes/.test(document.querySelector('.sheet')?.textContent || ''), null, { timeout: 30000 });
     ok('the check finds the new volume of a followed series (in the bell)', await page.$eval('.sheet', (e) => /Didn't I Say to Make My Abilities Average/.test(e.textContent) && /\+1/.test(e.textContent)));
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
@@ -503,6 +518,20 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
     const redrawn = await page.evaluate(() => window.__changed);
     ok('a series\' page from the index at once; a volume published since appears when the site has answered', redrawn === 1 && gamma.join() === 'Volume 1,Volume 2,Volume 3');
     if (redrawn !== 1 || gamma.length !== 3) console.log('  gamma:', JSON.stringify({ redrawn, gamma }));
+    // A repository whose list is gone: the refresh fails, the reason shown where it is listed; a refresh that works clears it.
+    const MANIFEST_URL = 'https://raw.githubusercontent.com/kawafurina/Kurokawapersonalstuff/main/repo/reader/otl.json';
+    const gone = (route) => route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '404: Not Found' });
+    await page.route(MANIFEST_URL, gone);
+    const refresh = async () => { await page.goto(base + '#/sources'); await page.waitForSelector('.folder-card', { timeout: 15000 }); await page.waitForTimeout(300); await page.click('.folder-card:has-text("Officially Translated") button[data-icon="more"]'); await page.waitForSelector('.sheet'); await page.click('.sheet button:has-text("Fetch the list again")'); await page.waitForTimeout(1200); };
+    await refresh();
+    await page.goto(base + '#/sources'); await page.waitForSelector('.folder-card', { timeout: 15000 }); await page.waitForTimeout(300);
+    const warn = await page.$eval('.folder-card:has-text("Officially Translated")', (c) => c.querySelector('.hint.warn')?.textContent || '');
+    ok('a repository whose list is gone says so where it is listed (not a bare HTTP 404)', /no longer at its address/.test(warn) && !/HTTP 404/.test(warn));
+    if (!/no longer at its address/.test(warn)) console.log('  warn:', JSON.stringify(warn));
+    await page.unroute(MANIFEST_URL, gone);
+    await refresh();
+    await page.goto(base + '#/sources'); await page.waitForSelector('.folder-card', { timeout: 15000 }); await page.waitForTimeout(300);
+    ok('… and a refresh that works clears it', !(await page.$eval('.folder-card:has-text("Officially Translated")', (c) => !!c.querySelector('.hint.warn'))));
     // Removed, and added again by the site's own address: found to be h5ai's, indexed at once.
     page.once('dialog', (d) => void d.accept());
     await page.goto(base + '#/sources'); await page.waitForSelector('.folder-card', { timeout: 15000 }); await page.waitForTimeout(300);

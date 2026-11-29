@@ -2882,6 +2882,16 @@ export const en = {
   archTooBig: "«{name}» is too large to prepare on this device. The file was left as it was.",
   archMadeFrom: "Made from",
   archCredit: "Comics in RAR, 7z and tar archives are read with libarchive.js (MIT) and libarchive (BSD 2-Clause).",
+  shamelaUnrecognised: "Shamela's page could not be read: the site has changed its layout, and the Reader does not recognise it yet.",
+  archiveNoFiles: "This item has no readable files.",
+  archiveBadAnswer: "archive.org sent an answer the Reader could not read. Try again later.",
+  shamelaLinkBadAnswer: "shamela.link sent an answer the Reader could not read. Try again later.",
+  repoErrNotFound: "The repository's list is no longer at its address (not found).",
+  repoErrNotManifest: "The repository's address no longer holds a list of extensions.",
+  repoErrOffline: "The repository could not be reached: check the connection.",
+  repoErrTimeout: "The repository did not answer in time.",
+  repoErrBlocked: "The repository's site refused the request.",
+  repoErrFailed: "The repository's list could not be fetched.",
 };
 
 export type Strings = typeof en;

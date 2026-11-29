@@ -6,6 +6,7 @@
 import { http } from '../net';
 import { nativePlatform } from '../native';
 import { SourceError } from './types';
+import { t as tr } from '../i18n';
 
 const ORIGIN = 'https://shamela.link';
 const MCP = `${ORIGIN}/mcp`;
@@ -15,6 +16,11 @@ const K_CLIENT = 'kr.shamelalink.client', K_TOKENS = 'kr.shamelalink.tokens', K_
 
 interface Tokens { access: string; refresh?: string; exp: number }
 interface Meta { authorization_endpoint: string; token_endpoint: string; registration_endpoint?: string }
+
+/** The service's answer as JSON; one that is not is said so (as `kind`: a sign-in's step, or a search). */
+function parseJson<T>(body: string, kind: 'auth' | 'parse'): T {
+  try { return JSON.parse(body) as T; } catch { throw new SourceError(tr('shamelaLinkBadAnswer'), kind); }
+}
 
 export function redirectUri(): string { return nativePlatform() === 'web' ? `${location.origin}${location.pathname}` : 'kurokawareader://oauth'; }
 export function isConnected(): boolean { return !!tokens(); }
@@ -31,7 +37,7 @@ async function clientId(meta: Meta): Promise<string> {
   if (!meta.registration_endpoint) throw new SourceError('no registration', 'auth');
   const r = await http(meta.registration_endpoint, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ client_name: 'KurokawaReader', redirect_uris: [uri], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', scope: 'openid offline_access' }) });
   if (r.status >= 400) throw new SourceError(`register ${r.status}`, 'auth', r.status);
-  const j = JSON.parse(r.body) as { client_id?: string };
+  const j = parseJson<{ client_id?: string }>(r.body, 'auth');
   if (!j.client_id) throw new SourceError('register', 'auth');
   localStorage.setItem(K_CLIENT, JSON.stringify({ id: j.client_id, uri }));
   return j.client_id;
@@ -60,7 +66,8 @@ export async function finishSignIn(url: string): Promise<boolean> {
   const body = new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri(), client_id: flow.id, code_verifier: flow.verifier, resource: MCP }).toString();
   const r = await http(flow.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body });
   if (r.status >= 400) throw new SourceError(`token ${r.status}`, 'auth', r.status);
-  const j = JSON.parse(r.body) as { access_token: string; refresh_token?: string; expires_in?: number };
+  const j = parseJson<{ access_token?: string; refresh_token?: string; expires_in?: number }>(r.body, 'auth');
+  if (!j.access_token) throw new SourceError(tr('shamelaLinkBadAnswer'), 'auth');
   localStorage.setItem(K_TOKENS, JSON.stringify({ access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in ?? 3600) * 1000 } satisfies Tokens));
   localStorage.removeItem(K_FLOW);
   return true;
@@ -72,7 +79,8 @@ async function accessToken(): Promise<string> {
   const meta = await metadata(); const id = await clientId(meta);
   const r = await http(meta.token_endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: id, resource: MCP }).toString() });
   if (r.status >= 400) { disconnect(); throw new SourceError('auth', 'auth', r.status); }
-  const j = JSON.parse(r.body) as { access_token: string; refresh_token?: string; expires_in?: number };
+  const j = parseJson<{ access_token?: string; refresh_token?: string; expires_in?: number }>(r.body, 'auth');
+  if (!j.access_token) { disconnect(); throw new SourceError(tr('shamelaLinkBadAnswer'), 'auth'); }
   const next: Tokens = { access: j.access_token, refresh: j.refresh_token ?? t.refresh, exp: Date.now() + (j.expires_in ?? 3600) * 1000 };
   localStorage.setItem(K_TOKENS, JSON.stringify(next));
   return next.access;
@@ -95,9 +103,9 @@ async function rpc(method: string, params: unknown, token: string, sid?: string)
   if (!id) return { json: null, sid: newSid, status: r.status };
   const body = r.body.trim();
   // A reply as JSON, or as an event stream whose data lines hold the JSON.
-  if (body.startsWith('{')) return { json: JSON.parse(body) as RpcResult, sid: newSid, status: r.status };
+  if (body.startsWith('{')) return { json: parseJson<RpcResult>(body, 'parse'), sid: newSid, status: r.status };
   for (const line of body.split('\n')) if (line.startsWith('data:')) { try { const j = JSON.parse(line.slice(5).trim()) as RpcResult & { id?: number }; if (j.id === id || j.result || j.error) return { json: j, sid: newSid, status: r.status }; } catch { /* next */ } }
-  throw new SourceError('parse', 'parse');
+  throw new SourceError(tr('shamelaLinkBadAnswer'), 'parse');
 }
 async function ensureSession(token: string): Promise<string | undefined> {
   if (!session) {
@@ -121,7 +129,7 @@ export async function callTool<T = unknown>(name: string, args: Record<string, u
   if (r.json?.error && /session/i.test(r.json.error.message)) { session = null; sid = await ensureSession(token); r = await rpc('tools/call', { name, arguments: { response_format: 'json', ...args } }, token, sid); }
   if (r.json?.error) throw new SourceError(r.json.error.message, 'http');
   const res = r.json?.result;
-  if (!res) throw new SourceError('parse', 'parse');
+  if (!res) throw new SourceError(tr('shamelaLinkBadAnswer'), 'parse');
   if (res.structuredContent !== undefined) return res.structuredContent as T;
   const text = (res.content ?? []).filter((c) => c.type === 'text').map((c) => c.text ?? '').join('\n');
   if (res.isError) throw new SourceError(text || 'error', 'http');
