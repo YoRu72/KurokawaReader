@@ -4,6 +4,8 @@ const { chromium } = require('playwright'); const http = require('node:http'); c
 const DIST = path.join(__dirname, '..', 'dist'); const REPO = path.join(__dirname, '..', '..', '..', 'repo');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 const serve = (root) => http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(root, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); });
+// (A place not on a full phone bar is reached through its «≡» menu.)
+const navTo = async (p, d) => { if (!(await p.$(`.bottom-nav [data-dest="${d}"], .nav-rail [data-dest="${d}"]`)) && (await p.$('.nav-more'))) { await p.click('.nav-more'); await p.click(`.nav-menu-go[data-dest="${d}"]`); } else await p.click(`[data-dest="${d}"]`); };
 (async () => {
   const web = serve(DIST).listen(0); const port = web.address().port;
   const br = await chromium.launch(); const p = await br.newPage({ viewport: { width: 420, height: 860 } });
@@ -22,8 +24,8 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.route(/^https:\/\/([a-z.]*\.)?(yifysubtitles\.ch|jimaku\.cc|subdl\.com|opensubtitles\.com|subsource\.net)\//, (r) => r.fulfill({ status: 404, body: '' }));
   await p.addInitScript(() => { if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ subLangs: ['ar', 'en'] })); });
   await p.goto(`http://127.0.0.1:${port}/#/settings/addons`); await p.waitForSelector('.addon-row');
-  await p.click('.addon-row:has-text("Subtitles") .btn'); await p.waitForSelector('.toast'); console.log('toast:', await p.$eval('.toast', (e) => e.textContent), 'addons:', await p.evaluate(() => (JSON.parse(localStorage.getItem('kt.settings')).addons || []).join(','))); await p.reload(); await p.waitForSelector('[data-dest="subs"]');
-  await p.click('[data-dest="subs"]'); await p.fill('.search-input', 'One Piece'); await p.press('.search-input', 'Enter'); await p.waitForSelector('.title-card');
+  await p.click('.addon-row:has-text("Subtitles") .btn'); await p.waitForSelector('.toast'); console.log('toast:', await p.$eval('.toast', (e) => e.textContent), 'addons:', await p.evaluate(() => (JSON.parse(localStorage.getItem('kt.settings')).addons || []).join(','))); await p.reload(); await p.waitForSelector('[data-dest="subs"], .nav-more');
+  await navTo(p, 'subs'); await p.fill('.search-input', 'One Piece'); await p.press('.search-input', 'Enter'); await p.waitForSelector('.title-card');
   console.log('cards:', await p.$$eval('.title-card b', (e) => e.map((x) => x.textContent)).then((x) => x.join(' | ')), '| kinds:', await p.$$eval('.title-card small', (e) => e.map((x) => x.textContent)).then((x) => x.join(' | ')));
   await p.click('.title-card'); await p.waitForSelector('.picked-card');
   console.log('picked:', await p.$eval('.picked-card small', (e) => e.textContent));

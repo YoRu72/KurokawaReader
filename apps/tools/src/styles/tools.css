@@ -22,6 +22,22 @@ html.pc :is(.chip-row.files-kinds, .filter-chips) { flex-wrap: wrap; overflow: v
 .nav-item.active .nav-pill { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .nav-item:active .nav-pill { transform: scale(.94); }
 html.pc .bottom-nav { display: none; }
+/* A phone's «≡» menu: the places not on the bar, as large rows (icon, name, a pin), the open one marked. */
+.nav-menu-list { display: flex; flex-direction: column; gap: 6px; }
+.nav-menu-row { display: flex; align-items: center; gap: 8px; border-radius: 16px; padding-inline-end: 4px; background: var(--md-surface-container-high, var(--md-surface-container)); }
+.nav-menu-row.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.nav-menu-go { all: unset; cursor: pointer; flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 56px; padding-inline: 16px; font: 500 16px/1.2 var(--font-ui); border-radius: 16px; -webkit-touch-callout: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.nav-menu-go:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.nav-menu-go svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.nav-menu-sheet .sheet-body { padding-bottom: calc(16px + var(--safe-bottom, 0px)); }
+.nav-menu-sheet .hint { margin: 12px 4px 10px; }
+.nav-menu-edit { width: 100%; justify-content: center; }
+.nav-split-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 14px 4px 6px; font: 600 13px/1.2 var(--font-ui); color: var(--md-on-surface-variant); }
+.nav-split-head:first-child { margin-top: 0; }
+.nav-custom .dest-row[data-in] { grid-template-columns: auto auto minmax(0, 1fr) repeat(3, auto); gap: 6px; }
+.nav-custom .dest-row[data-in] .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-custom .dest-row[data-in] .icon-btn { width: 36px; height: 36px; }
+.nav-custom .dest-row[data-in] .icon-btn:disabled { opacity: .38; }
 .fab { position: fixed; inset-inline-end: 16px; bottom: calc(84px + var(--safe-bottom, 0px)); z-index: 31; }
 html.pc .fab { display: none; }
 

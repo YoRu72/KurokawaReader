@@ -16,3 +16,13 @@ export function navPlacesAll(s: Settings): [id: string, icon: string, key: strin
     ['settings', 'settings', 'navSettings', '/settings'],
   ];
 }
+
+/** A phone's bar: this many main places at most, the rest (Settings among them) in its «≡» menu. */
+export const BAR_MAX = 4;
+/** The phone's bar split, from the places shown in the reader's order (Settings last): null when all fit on the bar. */
+export function phoneSplit<T extends [string, ...unknown[]]>(s: Settings, shown: T[]): { main: T[]; menu: T[] } | null {
+  if (shown.length <= BAR_MAX + 1) return null;
+  const rest = shown.filter((d) => d[0] !== 'settings');
+  const ids = s.navMain ? s.navMain.filter((id) => rest.some((d) => d[0] === id)).slice(0, BAR_MAX) : rest.slice(0, BAR_MAX).map((d) => d[0]);
+  return { main: ids.map((id) => rest.find((d) => d[0] === id)!), menu: shown.filter((d) => !ids.includes(d[0])) };
+}

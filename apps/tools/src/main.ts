@@ -13,7 +13,7 @@ import { h, icon, closeSheets } from './ui/dom';
 import { noteTab, tabPath } from './ui/backstack';
 const backNav = () => import('./ui/backnav');
 import { applyChrome, onSettingsChange, getSettings, MAIN_NOTE_KEY } from './settings';
-import { navPlacesAll } from './ui/navPlaces';
+import { navPlacesAll, phoneSplit } from './ui/navPlaces';
 import { registerNativePlugins, isNative, nativePlatform } from './native';
 import { downloadsView } from './views/downloads';
 // (undo-redo) The snackbar's Undo / Redo, a computer's Ctrl+Z, and a settings restore that can still be taken back.
@@ -43,19 +43,17 @@ const ALL_DESTS = (): [string, string, string, () => void][] => navPlacesAll(get
 const DESTS = (): [string, string, string, () => void][] => {
   const s = getSettings(); const all = ALL_DESTS(); const order = s.navOrder ?? []; const hidden = new Set(s.navHidden ?? []);
   const rank = (n: string) => { const i = order.indexOf(n); return i < 0 ? 100 + all.findIndex((d) => d[0] === n) : i; };
-  let shown = all.filter((d) => d[0] !== 'settings' && !hidden.has(d[0]));
-  // (A phone's bar holds eight places at most at a 40-px target: Capture, the newest, steps aside on a full bar unless
-  // the reader placed it — Settings → The app — or reaches it from Files.)
-  if (!isPc() && shown.length > 7 && !order.includes('capture')) shown = shown.filter((d) => d[0] !== 'capture');
+  // (A phone's bar too full for them all keeps its main places and puts the rest in its «≡» menu — buildNav.)
+  const shown = all.filter((d) => d[0] !== 'settings' && !hidden.has(d[0]));
   return [...shown.sort((a, b) => rank(a[0]) - rank(b[0])), all[all.length - 1]];
 };
-const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], s.navHidden ?? []]);
+const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], s.navHidden ?? [], s.navMain ?? null]);
 const wide = matchMedia('(min-width: 1024px) and (pointer: fine)');
 const isPc = () => (!!window.kurokawaTools && matchMedia('(min-width: 720px)').matches) || wide.matches;
 let nav: HTMLElement | null = null;
 function buildNav(): HTMLElement {
-  const pc = isPc();
-  const items = DESTS().map(([name, ic, key, go]) => h('button', { type: 'button', class: pc ? 'rail-item' : 'nav-item', 'data-dest': name, onclick: go, title: t(key as 'navDownloads') },
+  const pc = isPc(); const dests = DESTS();
+  const items = dests.map(([name, ic, key, go]) => h('button', { type: 'button', class: pc ? 'rail-item' : 'nav-item', 'data-dest': name, onclick: go, title: t(key as 'navDownloads') },
     h('span', { class: pc ? 'rail-pill' : 'nav-pill' }, icon(ic)), h('span', { class: pc ? 'rail-label' : 'nav-label' }, t(key as 'navDownloads'))));
   // (A computer: a sidebar — the app's name, «New download», each place by its icon and its name —, folded down to
   // the icons by its button or when the window is narrow.)
@@ -64,7 +62,13 @@ function buildNav(): HTMLElement {
       h('button', { type: 'button', class: 'icon-btn rail-fold', title: t('railFold'), 'aria-label': t('railFold'), onclick: () => { const mini = !document.documentElement.classList.contains('rail-mini'); try { localStorage.setItem(RAIL_KEY, mini ? '1' : '0'); } catch { /* private */ } fitRail(); } }, icon('sidebar'))),
     h('button', { type: 'button', class: 'rail-fab', title: t('addDownload'), 'aria-label': t('addDownload'), 'aria-haspopup': 'menu', onclick: (e: Event) => { const b = e.currentTarget as HTMLElement; void import('./views/fabMenu').then((m) => m.fabMenu(b)); } }, icon('plus'), h('span', { class: 'rail-fab-label' }, t('addDownload'))),
     h('div', { class: 'rail-items' }, ...items.slice(0, -1)), h('div', { class: 'rail-end' }, items[items.length - 1]));
-  return h('nav', { class: 'bottom-nav', 'aria-label': t('appName') }, ...items);
+  // (A phone with more places than fit: the reader's main ones, then «≡» at the end — the rest, Settings among them.)
+  const split = phoneSplit(getSettings(), dests);
+  if (!split) return h('nav', { class: 'bottom-nav', 'aria-label': t('appName') }, ...items);
+  const more = h('button', { type: 'button', class: 'nav-item nav-more', 'data-menu': split.menu.map((d) => d[0]).join(), 'aria-haspopup': 'dialog', title: t('navMore'),
+    onclick: () => void import('./views/navMenu').then((m) => m.navMenuSheet(split.menu, split.main.map((d) => d[0]), destOf(parseRoute()))) },
+  h('span', { class: 'nav-pill' }, icon('menu')), h('span', { class: 'nav-label' }, t('navMore')));
+  return h('nav', { class: 'bottom-nav has-more', 'aria-label': t('appName') }, ...split.main.map((d) => items[dests.indexOf(d)]), more);
 }
 const RAIL_KEY = 'kt.rail.mini';
 /** The animated background (a computer, when chosen): its module fetched only then, after the first screen. */
@@ -93,7 +97,7 @@ function goTab(dest: string, root: string): void {
 }
 function markNav(r: Route): void {
   const dest = destOf(r);
-  nav?.querySelectorAll<HTMLElement>('[data-dest]').forEach((b) => { const on = b.dataset.dest === dest; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  nav?.querySelectorAll<HTMLElement>('[data-dest], [data-menu]').forEach((b) => { const on = b.dataset.dest ? b.dataset.dest === dest : b.dataset.menu!.split(',').includes(dest); b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
 }
 wide.addEventListener('change', placeNav);
 

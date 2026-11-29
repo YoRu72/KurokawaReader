@@ -52,6 +52,8 @@ export interface Settings {
   maxVideo?: number;
   /** The bottom bar's places in the reader's order, and those left off it (Settings always stays). */
   navOrder?: string[]; navHidden?: string[];
+  /** A phone's bar when not every place fits: its main places, in order (unset: the first four); the rest in its «≡» menu. */
+  navMain?: string[];
   /** A page swiped sideways goes to the bottom bar's next or previous place (on by default). */
   swipeTabs?: boolean;
   /** The + menu's entries in the reader's order, and those left off. */

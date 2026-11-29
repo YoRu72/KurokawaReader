@@ -6,6 +6,8 @@ const { chromium } = require('playwright'); const path = require('path'); const 
 const SHOTS = process.argv.includes('--shots') ? process.env.KT_SHOTS || '/tmp' : null;
 let fails = 0; const ok = (what, cond, x) => { console.log((cond ? 'ok   ' : 'FAIL ') + what + (cond || x === undefined ? '' : '  ' + JSON.stringify(x))); if (!cond) fails++; };
 const WELL = ['Download', 'DCIM', 'Pictures', 'Music', 'Movies', 'Documents', 'Android', 'Alarms', 'Books', 'Podcasts', 'Recordings'];
+// (A place not on a full phone bar is reached through its «≡» menu.)
+const navTo = async (p, d) => { if (!(await p.$(`.bottom-nav [data-dest="${d}"], .nav-rail [data-dest="${d}"]`)) && (await p.$('.nav-more'))) { await p.click('.nav-more'); await p.click(`.nav-menu-go[data-dest="${d}"]`); } else await p.click(`[data-dest="${d}"]`); };
 async function run(browser, port, lang, pc, z) {
   const L = (s) => `[${lang}-${pc ? 'pc' : 'phone'}] ${s}`;
   const { page: p, errors } = await F.open(browser, { lang, pc, z, width: 360, height: 800, dense: true });
@@ -14,7 +16,7 @@ async function run(browser, port, lang, pc, z) {
   await p.addInitScript(() => { if (sessionStorage.getItem('kComfy')) { const v = JSON.parse(localStorage.getItem('kt.files.prefs') || '{}'); v.density = 'comfortable'; localStorage.setItem('kt.files.prefs', JSON.stringify(v)); } });
   await p.goto(`http://localhost:${port}/#/search`); await p.waitForTimeout(600);
   await p.evaluate(({ K, WELL }) => { for (const n of WELL) window.__put(`${K}/${n}`, true); window.__put(`${K}/Emptied`, true); window.__put(`${K}/nocount`, true); window.__put(`${K}/${'Download'}/a.txt`, false, 10); window.__put(`${K}/today.txt`, false, 4096, Date.now()); for (let i = 0; i < 6; i++) window.__put(`${K}/note ${i}.txt`, false, 100 * i, 1760000000000 + i * 86400000); }, { K, WELL });
-  await p.click('[data-dest="files"]'); await p.waitForSelector('.files-row'); await p.waitForTimeout(600);
+  await navTo(p, 'files'); await p.waitForSelector('.files-row'); await p.waitForTimeout(600);
   const rtl = lang === 'ar'; const rowOf = (n) => p.locator(`.files-row:has(.files-name[title="${n}"])`).first();
   const view = async () => { if (await p.$('.files-list.grid')) { await p.click('.files-view .topbar [data-icon="list"]'); await p.waitForTimeout(300); } };
   await view();
@@ -58,7 +60,7 @@ async function run(browser, port, lang, pc, z) {
     await p.evaluate(() => window.__back()); await p.waitForTimeout(400);
     // the density setting: comfortable brings the old row and its ⋮ back, and is kept
     await p.evaluate(() => sessionStorage.setItem('kComfy', '1')); await p.reload(); await p.waitForTimeout(700);
-    if (!(await p.$('.files-row'))) await p.click('[data-dest="files"]'); await p.waitForSelector('.files-row'); await view();
+    if (!(await p.$('.files-row'))) await navTo(p, 'files'); await p.waitForSelector('.files-row'); await view();
     const hc = await p.$eval('.files-row', (r) => r.getBoundingClientRect().height); ok(L('comfortable: the old row (taller) with its ⋮'), hc > 56 && !!(await p.$('.files-row .icon-btn[data-icon="more"]')), hc);
     ok(L('comfortable: no date cell at the end'), await p.$eval('.files-row', (r) => !r.querySelector('.files-date')));
   } else {

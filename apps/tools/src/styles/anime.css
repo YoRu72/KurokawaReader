@@ -810,7 +810,16 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 .ep-sub-row .btn { flex: none; min-height: 40px; }
 .sub-find-status { margin: 8px 0; flex-wrap: wrap; gap: 8px; }
 .sub-find-status .chip.failed { background: color-mix(in srgb, var(--md-error) 14%, transparent); color: var(--md-error); cursor: pointer; }
-.sub-find-fail { flex-basis: 100%; font-size: 13px; color: var(--md-error); }
+.sub-find-fail { margin: 2px 0; flex-basis: 100%; font-size: 13px; color: var(--md-error); }
+.sub-sources { margin: 6px 0 8px; }
+.sub-sources > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; border-radius: 10px; padding-inline: 4px; }
+.sub-sources > summary:focus-visible { outline: 2px solid var(--md-primary); }
+.sub-sources-sum { font-weight: 400; }
+.sub-find-reasons { padding-inline: 4px; }
+.sub-lang-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 2px; }
+.sub-lang-chips .chip { min-height: 34px; display: inline-flex; align-items: center; gap: 4px; }
+.sub-lang-chips .chip svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.sub-preview .sub-pv-actions { flex-wrap: wrap; } .sub-preview .sub-pv-actions .btn { flex: 1 1 auto; }
 .sub-find-slow { margin: 0 0 8px; }
 .sub-search .sub-find-num { height: 40px; }
 .sub-result { border-radius: 14px; }

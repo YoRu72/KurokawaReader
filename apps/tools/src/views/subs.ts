@@ -1,17 +1,14 @@
 // The Subtitles tab (with the Subtitles add-on): one box — a name, or an AniList / MAL / IMDb link — the title
 // chosen from AniList and IMDb cards, the season and episode and languages picked, then every subtitle site at
 // once, results grouped and ranked; a tap downloads the file (archives are unpacked by the Archives add-on).
-import { h, icon, iconButton, toast, debounce, openSheet } from '../ui/dom';
-import { t, localDigits, formatBytes, countResults, getLang } from '../i18n';
+import { h, icon, iconButton, toast, debounce } from '../ui/dom';
+import { t, localDigits, formatBytes, countResults } from '../i18n';
 import { navigate } from '../router';
 import { getSettings, updateSettings } from '../settings';
-import { getEngine } from '../engine';
-import { ktPlugin, openExternal } from '../native';
-import type { AddonEntry } from '../addons';
 import { lookup, enrich, parseRef, type TitleCard } from '../subs/lookup';
-import { searchSubtitles, subtitleSources, queryFor, rankSubs, resolveLink, type SubResult, type SubQuery } from '../subs/search';
+import { searchSubtitles, subtitleSources, queryFor, rankSubs, type SubResult, type SubQuery } from '../subs/search';
+import { LANG_NAMES, langSheet, problemChip, saveSubtitle } from '../subs/common';
 
-export const LANG_NAMES: Record<string, string> = { en: 'English', ar: 'العربية', ja: '日本語', ko: '한국어', zh: '中文', fr: 'Français', de: 'Deutsch', es: 'Español', pt: 'Português', it: 'Italiano', ru: 'Русский', tr: 'Türkçe', fa: 'فارسی', id: 'Indonesia', vi: 'Tiếng Việt', th: 'ไทย', nl: 'Nederlands', pl: 'Polski', sv: 'Svenska', he: 'עברית', hi: 'हिन्दी', ms: 'Melayu', el: 'Ελληνικά', ro: 'Română', hu: 'Magyar', cs: 'Čeština', uk: 'Українська', bg: 'Български', hr: 'Hrvatski', sr: 'Srpski', da: 'Dansk', fi: 'Suomi', no: 'Norsk', bn: 'বাংলা' };
 const kindName = (k: TitleCard['kind']) => t(k === 'anime' ? 'kindAnime' : k === 'movie' ? 'formatMovie' : 'kindSeries');
 
 export function subsView(q?: string): HTMLElement & { dispose?: () => void } {
@@ -71,13 +68,7 @@ export function subsView(q?: string): HTMLElement & { dispose?: () => void } {
     h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, r.title), h('small', { class: 'src' }, [r.site, r.season && r.episode ? `S${localDigits(r.season)}E${localDigits(r.episode)}` : r.episode ? t('episodeN', { n: r.episode }) : '', r.hi ? t('subsHI') : '', r.partial ? t('subsPartial') : '', r.ai ? t('subsAI') : '', r.downloads ? `↓${localDigits(r.downloads)}` : '', r.size ? formatBytes(r.size) : '', r.archive ?? '', r.note ?? ''].filter(Boolean).join(' · '))),
     icon('download'));
   const download = async (r: SubResult, query: SubQuery) => {
-    try {
-      const { url, name } = await resolveLink(r, query);
-      const base = `${current?.title ?? r.title}${query.season ? ` S${String(query.season).padStart(2, '0')}` : ''}${r.episode ?? query.episode ? `E${String(r.episode ?? query.episode).padStart(2, '0')}` : ''} [${(r.language ?? 'xx').toUpperCase()}] ${r.site}`.replace(/[\\/:*?"<>|]+/g, ' ');
-      const ext = r.archive ? `.${r.archive}` : /\.(srt|ass|ssa|vtt|sub)$/i.exec(name ?? url)?.[0] ?? '.srt';
-      const tk = await getEngine().add({ source: { url }, name: name && !r.archive ? name : `${base}${ext}`, dir: subsDir(), meta: { kind: 'subtitle', title: current?.title, episode: r.episode ?? query.episode, season: query.season, anilistId: query.anilistId, imdbId: query.imdbId, addon: r.addon, archive: r.archive, lang: r.language } });
-      void import('../ui/dlFloat').then((m) => m.downloadStarted(tk, base));
-    } catch (e) { toast(t('taskFailed', { error: String((e as Error).message ?? e) }), 'error', 5000); }
+    try { await saveSubtitle(r, query, current?.title); } catch (e) { toast(t('taskFailed', { error: String((e as Error).message ?? e) }), 'error', 5000); }
   };
   // A pasted link is looked up at once; a name once typing pauses.
   input.addEventListener('input', debounce(() => { const v = input.value.trim(); if (parseRef(v) || v.length >= 3) void find(); }, 700));
@@ -85,35 +76,3 @@ export function subsView(q?: string): HTMLElement & { dispose?: () => void } {
   root.dispose = () => { token++; };
   return root;
 }
-const subsDir = (): string | undefined => { const d = getSettings().downloadDir; return d && !d.startsWith('content:') ? `${d.replace(/[\\/]$/, '')}/Subtitles` : undefined; };
-
-export function langSheet(done: () => void): void {
-  const sh = openSheet(t('subsLanguages'), t('close'), { stack: true });
-  const cur = new Set(getSettings().subLangs);
-  sh.body.append(h('div', { class: 'dest-list' }, ...Object.entries(LANG_NAMES).map(([code, name]) => h('label', { class: 'dest-row' + (cur.has(code) ? ' on' : '') }, h('input', { type: 'checkbox', checked: cur.has(code), onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) cur.add(code); else cur.delete(code); updateSettings({ subLangs: [...cur] }); } }), h('span', { class: 'name', dir: 'auto' }, name), h('small', { class: 'src' }, code)))));
-  sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { sh.close(); done(); } }, t('done')));
-  void getLang;
-}
-
-/** A source that did not answer, shown for what it needs: its key (asked for there and then), a browser check
- *  passed once in the site's own window (the app then shares that window's cookies), or else the error. */
-function problemChip(chip: HTMLElement, a: AddonEntry, e: Error & { code?: string; site?: string }, again: () => void): void {
-  chip.title = e.message;
-  if (e.code === 'key') {
-    chip.classList.add('needs'); chip.prepend(icon('key')); chip.append(h('small', null, ` ${t('subsNeedsKey')}`));
-    chip.onclick = () => void import('./settings').then((m) => m.addonSettingsSheet([a], getLang(), { note: h('p', { class: 'hint' }, t('subsKeyHint', { name: a.name }), ' ', e.site ? h('a', { href: e.site, target: '_blank', rel: 'noopener' }, e.site.replace(/^https?:\/\//, '')) : ''), done: again }));
-  } else if (e.code === 'check' && e.site) {
-    chip.classList.add('needs'); chip.prepend(icon('shield')); chip.append(h('small', null, ` ${t('subsCheck')}`));
-    chip.onclick = () => void siteCheck(e.site!, a.name).then(again);
-  } else { chip.classList.add('failed'); chip.prepend(icon('alert')); chip.onclick = () => toast(e.message, 'error', 6000); }
-}
-/** The site opened in the app's own window (the phone's WebView, or a window of the computer app sharing its
- *  cookies) for the user to pass its check; resolves when the window is closed. */
-async function siteCheck(url: string, name: string): Promise<void> {
-  const d = window.kurokawaTools as unknown as { siteWindow?(o: { url: string; title: string }): Promise<void> } | undefined;
-  if (d?.siteWindow) { await d.siteWindow({ url, title: name }); return; }
-  const p = ktPlugin() as unknown as { captureUrl?(o: { url: string; marker: string; title: string }): Promise<{ url: string | null }> } | null;
-  if (p?.captureUrl) { toast(t('subsCheckHint')); await p.captureUrl({ url, marker: '\u0000never', title: name }); return; }
-  void openExternal(url);
-}
-

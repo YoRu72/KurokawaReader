@@ -5,11 +5,14 @@
 // for the next time it opens on the same show. A result can be previewed (its first lines, the files an archive holds)
 // before it is applied, applied in one tap, and — a season's pack — used for the show (it becomes one of its sources);
 // what is done with the one applied is the caller's — loaded into the player, or saved into the show's subtitles
-// folder from its page.
+// folder from its page. Language chips narrow the results already found (a language added searches again); a pasted
+// AniList / MyAnimeList / IMDb link is looked up at once; «Save too» also downloads it into the Subtitles folder;
+// each source's answer, and a short reason when it failed, under «Sources».
 import { h, icon, iconButton, toast, openSheet } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { getSettings } from '../settings';
 import type { SubQuery, SubResult, RankedSub } from './search';
+import { LANG_NAMES, langSheet, problemChip, saveSubtitle } from './common';
 
 export interface FindOptions { title: string; anilistId?: number; imdbId?: string; season?: number; episode?: number;
   /** A season field too (a series' page). */ askSeason?: boolean; /** Only results the app can open itself (a .zip/.gz or a plain file). */ openableOnly?: boolean;
@@ -47,7 +50,20 @@ export function findSubsSheet(o: FindOptions): void {
   const seIn = o.askSeason ? num(last.season ?? (o.season != null ? String(o.season) : undefined), t('tvSeason')) : null; const epIn = num(last.ep ?? (o.episode != null ? String(o.episode) : undefined), t('subsEpisode'));
   const out = h('div', { class: 'sub-results' }); const status = h('div', { class: 'chips provider-chips sub-find-status', 'aria-live': 'polite' });
   const form = h('form', { class: 'row sub-search', onsubmit: (e: Event) => { e.preventDefault(); void run(); } }, q, ...(seIn ? [seIn] : []), epIn, h('button', { type: 'submit', class: 'btn tonal small' }, icon('search'), t('search')));
-  sh.body.append(form, ...(o.openableOnly ? [h('p', { class: 'hint' }, t('subsWholeSeasonHint'))] : []), status, out);
+  // (Each source: its count, or why it did not answer — folded away under «Sources», opened when none answered.)
+  const reasons = h('div', { class: 'sub-find-reasons' }); const sum = h('span', { class: 'src sub-sources-sum' });
+  const sources = h('details', { class: 'sub-sources' }, h('summary', null, t('subsSources'), ' ', sum), status, reasons);
+  // (The languages: the user's own, a chip to add one, «All languages» last; a chip narrows what was found.)
+  let langPick = 'all'; let redraw: (() => void) | null = null; const langRow = h('div', { class: 'chips sub-lang-chips', role: 'group', 'aria-label': t('subsLanguages') });
+  const drawLangs = () => {
+    const mine = getSettings().subLangs; if (langPick !== 'all' && !mine.includes(langPick)) langPick = 'all';
+    const chip = (id: string, label: string) => h('button', { type: 'button', class: 'chip small' + (langPick === id ? ' on' : ''), 'aria-pressed': String(langPick === id), dataset: { lang: id }, onclick: () => { langPick = id; drawLangs(); redraw?.(); } }, label);
+    langRow.replaceChildren(...mine.map((l) => chip(l, LANG_NAMES[l] ?? l)), h('button', { type: 'button', class: 'chip small sub-lang-add', onclick: () => langSheet(() => { drawLangs(); void run(); }) }, icon('plus'), t('subsAddLang')), chip('all', t('subsAllLangs')));
+  };
+  drawLangs();
+  sh.body.append(form, langRow, ...(o.openableOnly ? [h('p', { class: 'hint' }, t('subsWholeSeasonHint'))] : []), sources, out);
+  // (A pasted link is looked up at once, as on the Subtitles page.)
+  let pasted = 0; q.addEventListener('input', () => { window.clearTimeout(pasted); pasted = window.setTimeout(() => void import('./lookup').then((L) => { if (L.parseRef(q.value)) void run(); }), 400); });
   let token = 0; const timers: number[] = [];
   const stopTimers = () => { while (timers.length) window.clearTimeout(timers.pop()); };
   const obs = new MutationObserver(() => { if (!sh.el.isConnected) { token++; stopTimers(); obs.disconnect(); } }); obs.observe(document.body, { childList: true, subtree: true });
@@ -57,7 +73,7 @@ export function findSubsSheet(o: FindOptions): void {
   const run = async () => {
     const S = await import('./search'); const { lookup, enrich } = await import('./lookup');
     const my = ++token; stopTimers(); keep(); const words = q.value.trim(); const ep = numOf(epIn); const season = seIn ? numOf(seIn) : o.season;
-    status.replaceChildren();
+    status.replaceChildren(); reasons.replaceChildren(); sum.textContent = ''; redraw = null;
     if (!words) { out.replaceChildren(h('p', { class: 'empty small' }, t('subsSearchHint'))); return; }
     out.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner' })));
     let query: SubQuery; let title = words;
@@ -75,36 +91,44 @@ export function findSubsSheet(o: FindOptions): void {
     // (Each source's wait seen; one still silent after a few seconds said by name.)
     const chips = new Map(srcs.map((a) => [a.id, h('span', { class: 'chip small busy', dataset: { id: a.id } }, h('span', { class: 'spinner tiny' }), a.name)]));
     status.replaceChildren(...chips.values());
-    const slow = h('p', { class: 'hint sub-find-slow', hidden: true }); status.after(slow);
+    const slow = h('p', { class: 'hint sub-find-slow', hidden: true }); sources.after(slow);
+    const tally = () => { const busy = [...chips.values()].filter((c) => c.classList.contains('busy')).length; sum.textContent = `· ${localDigits(srcs.length - busy - failed.length)}/${localDigits(srcs.length)}${failed.length ? ` · ${t('subsSourcesFailed', { n: failed.length })}` : ''}`; };
     timers.push(window.setTimeout(() => { if (my !== token) return; const waiting = srcs.filter((a) => chips.get(a.id)?.classList.contains('busy')); if (waiting.length) { slow.hidden = false; slow.textContent = t('subsWaiting', { name: waiting.map((a) => a.name).join(', ') }); } }, SLOW_MS));
     const applied = o.showKey ? S.appliedFor(o.showKey, season, ep) : undefined;
-    let found: SubResult[] = []; let shown = 60; const failed: string[] = [];
+    let found: SubResult[] = []; let shown = 60; const failed: string[] = []; tally();
     const draw = async () => {
-      const rs = await S.rankForEpisode(found, { langs: getSettings().subLangs, episode: ep, season, videoName: o.videoName, applied }); if (my !== token) return;
+      const pick = langPick; const all = await S.rankForEpisode(found, { langs: pick === 'all' ? getSettings().subLangs : [pick], episode: ep, season, videoName: o.videoName, applied }); if (my !== token) return;
+      const rs = pick === 'all' ? all : all.filter((x) => !x.otherLang);
       const rows: HTMLElement[] = []; let otherHead = false;
-      for (const x of rs.slice(0, shown)) { if (x.otherLang && !otherHead) { otherHead = true; rows.push(h('h4', { class: 'sub-other-head' }, t('subsOtherLangs'))); } rows.push(row(x, query, ep, season)); }
+      for (const x of rs.slice(0, shown)) { if (x.otherLang && !otherHead) { otherHead = true; rows.push(h('h4', { class: 'sub-other-head' }, t('subsOtherLangs'))); } rows.push(row(x, query, ep, season, title)); }
       list.replaceChildren(...rows);
       more.replaceChildren(...(rs.length > shown ? [h('button', { type: 'button', class: 'btn text small sub-more', onclick: () => { shown += 60; void draw(); } }, t('subsMoreResults'))] : []));
       const busy = [...chips.values()].some((c) => c.classList.contains('busy'));
-      if (!rs.length && !busy) list.append(h('div', { class: 'empty small' }, h('p', null, failed.length === srcs.length ? failed.join(' · ') : t('noResults')), ...(failed.length ? [retryBtn()] : [])));
+      if (!rs.length && !busy) list.append(h('div', { class: 'empty small' }, h('p', null, failed.length === srcs.length ? t('subsNoneAnswered') : t('noResults')), ...(failed.length ? [retryBtn()] : [])));
     };
+    redraw = () => { shown = 60; void draw(); };
     await S.searchSubtitles(query, (a, res) => {
       if (my !== token) return; const chip = chips.get(a.id);
       if (chip) { chip.classList.remove('busy'); chip.querySelector('.spinner')?.remove(); }
       if (res instanceof Error) {
         const why = /timed out/i.test(res.message) ? t('subsTimeout', { name: a.name }) : t('subsFailedOne', { name: a.name, why: res.message.replace(new RegExp(`^${a.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:\\s*`), '') });
-        failed.push(why); chip?.classList.add('failed'); if (chip) { chip.prepend(icon('alert')); chip.title = why; chip.append(h('small', null, ` ${t('subsTryAgain')}`)); chip.onclick = () => void run(); }
-        status.append(h('span', { class: 'sub-find-fail' }, why));
+        failed.push(why); const code = (res as Error & { code?: string }).code;
+        if (chip && (code === 'key' || code === 'check')) problemChip(chip, a, res, () => void run());
+        else if (chip) { chip.classList.add('failed'); chip.prepend(icon('alert')); chip.title = why; chip.append(h('small', null, ` ${t('subsTryAgain')}`)); chip.onclick = () => void run(); }
+        const short = why.split('\n')[0]; reasons.append(h('p', { class: 'sub-find-fail', dir: 'auto' }, short.length > 140 ? `${short.slice(0, 139)}…` : short));
+        if (failed.length === srcs.length) sources.open = true;
       } else { found = found.concat(res.filter((r) => !o.openableOnly || !r.archive || /^(zip|gz)$/i.test(r.archive))); chip?.append(h('small', null, ` ${localDigits(res.length)}`)); }
       if (![...chips.values()].some((c) => c.classList.contains('busy'))) slow.hidden = true;
-      void draw();
+      tally(); void draw();
     });
     if (my === token) void draw();
   };
-  const row = (x: RankedSub, query: SubQuery, ep: number | undefined, season: number | undefined) => {
+  const row = (x: RankedSub, query: SubQuery, ep: number | undefined, season: number | undefined, title: string) => {
     const r = x.r; const pv = h('div', { class: 'sub-preview', hidden: true }); let files: { name: string; bytes: Uint8Array }[] | null = null;
     const get = async () => (files ??= await fetchResult(r, query));
-    const apply = async () => { try { const fs = await get(); if (o.showKey) (await import('./search')).rememberApplied(o.showKey, season, ep, r); await o.onPick(r, query, () => sh.close(), fs); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } };
+    // («Save too»: downloaded into the Subtitles folder as well, and applied all the same.)
+    const save = async () => { try { await saveSubtitle(r, query, title); } catch (e) { toast(t('taskFailed', { error: String((e as Error).message ?? e) }), 'error', 5000); } };
+    const apply = async (andSave = false) => { if (andSave) void save(); try { const fs = await get(); if (o.showKey) (await import('./search')).rememberApplied(o.showKey, season, ep, r); await o.onPick(r, query, () => sh.close(), fs); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } };
     const badges = [h('span', { class: 'lang-badge' }, (r.language ?? '?').toUpperCase()), ...(x.format ? [h('span', { class: 'chip small sub-badge' }, x.format)] : []), ...(x.pack ? [h('span', { class: 'chip small sub-badge pack' }, t('subsBadgeSeason'))] : []), ...(x.applied ? [h('span', { class: 'chip small sub-badge on' }, t('subsAppliedBefore'))] : [])];
     const preview = async () => {
       if (!pv.hidden) { pv.hidden = true; return; }
@@ -114,13 +138,14 @@ export function findSubsSheet(o: FindOptions): void {
         pv.replaceChildren(...(fs.length > 1 ? [h('small', { class: 'src' }, t('subsBadgeFiles', { n: localDigits(fs.length) }))] : []), ...(first ? [h('small', { class: 'src', dir: 'auto' }, t('subsPreviewOf', { name: first.name }))] : []),
           ...(lines.length ? lines.map((l) => h('p', { class: 'sub-line', dir: 'auto' }, l)) : [h('p', { class: 'hint' }, t('subsPreviewEmpty'))]),
           h('div', { class: 'row-actions sub-pv-actions' }, h('button', { type: 'button', class: 'btn filled small sub-apply', onclick: () => void apply() }, icon('check'), t('subsApply')),
+            h('button', { type: 'button', class: 'btn tonal small sub-save-too', onclick: () => void apply(true) }, icon('download'), t('subsSaveToo')),
             ...(o.onUseForShow && (x.pack || fs.length > 1) ? [h('button', { type: 'button', class: 'btn tonal small sub-use-show', onclick: async () => { try { await o.onUseForShow!(fs, r, () => sh.close()); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } } }, icon('folder'), t('subsUseForShow'))] : [])));
       } catch (e) { pv.replaceChildren(h('p', { class: 'hint' }, String((e as Error).message ?? e)), retryBtn()); files = null; }
     };
     return h('div', { class: 'sub-result' + (x.applied ? ' applied' : '') + (x.otherLang ? ' other-lang' : '') },
       h('div', { class: 'result-row sub-row' },
         h('button', { type: 'button', class: 'grow sub-row-main', dir: 'auto', onclick: () => void apply() }, h('span', { class: 'sub-badges' }, ...badges), h('span', { class: 'result-title' }, r.title), h('small', { class: 'src' }, [r.site, r.season && r.episode ? `S${localDigits(r.season)}E${localDigits(r.episode)}` : r.episode ? t('episodeN', { n: r.episode }) : '', r.hi ? t('subsHI') : '', r.archive ?? ''].filter(Boolean).join(' · '))),
-        iconButton('eye', t('subsPreview'), () => void preview())),
+        iconButton('download', t('subsSaveToo'), () => void apply(true)), iconButton('eye', t('subsPreview'), () => void preview())),
       pv);
   };
   void run();
