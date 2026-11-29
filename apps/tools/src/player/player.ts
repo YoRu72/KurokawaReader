@@ -102,6 +102,19 @@ export function openPlayer(src: PlayerSource): void {
   const stage = h('div', { class: 'kt-stage' }, video, h('canvas', { class: 'kt-ass' }), h('div', { class: 'kt-subs' }), h('div', { class: 'kt-subs top' }));
   const assCanvas = stage.querySelector('.kt-ass') as HTMLCanvasElement; const subBox = stage.querySelector('.kt-subs:not(.top)') as HTMLElement; const subTop = stage.querySelector('.kt-subs.top') as HTMLElement;
   const mem = memoryOf(key) ?? (key !== urlKey ? memoryOf(urlKey) : undefined);
+  // (The next episode's card — src/streams/nextUp.ts —: asked for once, near the end, when «Play the next one» is on.)
+  let nextAsked = false; let nextAsking = false; let nextUp: { remove(): void; live(): boolean } | null = null;
+  const offerNext = () => {
+    if (nextAsked || playerGone) return; nextAsked = true;
+    const m = src.task?.meta ?? src.meta; const list = src.playlist ?? [];
+    if (!getPrefs().autoplayNext || !m?.episode || !(m.anilistId || m.imdbId) || list.length > 1) return;
+    nextAsking = true;
+    void import('../streams/nextUp').then(async (N) => {
+      const n = await N.nextOf(m).catch(() => null); nextAsking = false; if (playerGone) return;
+      if (n) nextUp = N.nextCard(root, n, { running: () => !video.paused || video.ended, leave: () => { goingOn = true; close(); } });
+      else if (video.ended && getPrefs().closeAtEnd) close();
+    }).catch(() => { nextAsking = false; });
+  };
   let sourcesAsked = false; const preLead = Math.min(30_000, Math.max(10_000, (Number(getSettings().streamPick?.streamAutoPlayTimeoutSeconds ?? 3) || 0) * 1000)) / 1000;
   // (Everything the player hangs on the window or the document is taken off in one place when it closes.)
   const offs: (() => void)[] = []; const listen = <K extends string>(target: EventTarget, type: K, fn: (e: never) => void, opts?: AddEventListenerOptions) => { target.addEventListener(type, fn as EventListener, opts); offs.push(() => target.removeEventListener(type, fn as EventListener, opts)); };
@@ -266,6 +279,8 @@ export function openPlayer(src: PlayerSource): void {
     markWatched(true);
     const list = src.playlist ?? []; const i = list.findIndex((x) => x.url === src.url);
     if (list.length && (getPrefs().autoplayNext || repeat === 'all') && (i + 1 < list.length || repeat === 'all' || getPrefs().shuffle)) { neighbour(1, true); return; }
+    // (The next episode's card counts down over the last picture, or offers the list: the end is its.)
+    offerNext(); if (nextAsking || nextUp?.live()) { showControls(); return; }
     if (getPrefs().closeAtEnd) { close(); return; }
     showControls();
   });
@@ -331,6 +346,7 @@ export function openPlayer(src: PlayerSource): void {
     if (d && P.markWatched && !watchedSent && (guard ? guard.played() : c) / d * 100 >= P.watchedAt) markWatched(false);
     // (Halfway through an episode: the next one's best release starts coming — Seanime's and Hayase's preload.)
     // (The next episode's streams asked for shortly before the end, when that is set — src/streams/preload.ts.)
+    if (d > 60 && !nextAsked && d - c <= 20) offerNext();
     if (d && !sourcesAsked && d - c <= preLead) { sourcesAsked = true; const m = src.task?.meta ?? src.meta; if (m?.episode && getSettings().streamPick?.preloadNextEpisodeSources === true) void import('../streams/preload').then((x) => x.preloadNextSources(m)).catch(() => undefined); }
     if (d && !preloadSent && c / d >= 0.5) { preloadSent = true; const m = src.task?.meta ?? src.meta; if (m?.anilistId && m.episode && getSettings().animePreloadNext !== false) void import('../anime/watch').then((w) => w.preloadNext(m.anilistId!, m.episode!)).catch(() => undefined); }
     if (sleepAt && Date.now() >= sleepAt) { video.pause(); sleepAt = 0; toast(t('sleepTimerDone')); }
@@ -1705,6 +1721,7 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- closing
   function close() {
+    nextUp?.remove(); nextUp = null;
     barRo.disconnect(); stageRo.disconnect(); pipArm(false); window.removeEventListener('ktpip', onPipChange);
     saveNow(); playerGone = true; for (const off of offs.splice(0)) off();
     for (const id of [levelTimer, hintTimer, bigTimer, hideTimer, tapTimer, pressTimer, waitTimer, noticeTimer, firstFrameTimer, seekAcc.timer, (flash as HTMLElement & { _t?: number })._t ?? 0]) window.clearTimeout(id);

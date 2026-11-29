@@ -170,9 +170,14 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
   await syncBuiltins().catch(() => undefined);
   const ps = (await providers()).filter((p) => p.enabled && p.role !== 'stream' && servesStreams(p));
   if (!ps.length) { sh.body.append(h('div', { class: 'empty small' }, h('p', null, t('animeNoProviders')), h('button', { type: 'button', class: 'btn primary small', onclick: () => { sh.close(); navigate('/settings/anime'); } }, icon('puzzle'), t('animeProviders')))); return; }
+  // (The releases source by source, as the stream list shows them — src/views/streamList.ts —: a group per source in
+  // the sources' order, each ranked as the show's choices say; the best of them all first, on its own. A source's chip
+  // shows that source alone.)
   const status = h('div', { class: 'chips provider-chips' });
-  const resetChips = () => status.replaceChildren(...ps.map((p) => h('span', { class: 'chip small busy', dataset: { id: p.id } }, h('span', { class: 'spinner tiny' }), p.name)));
-  const list = h('div', { class: 'torrent-list' });
+  const states = new Map<string, { state: 'loading' | 'done' | 'failed'; error?: string; items: TorrentResult[] }>(); let onlySrc = ''; const provs: ProviderEntry[] = [...ps];
+  const resetChips = () => { onlySrc = ''; for (const p of ps) states.set(p.id, { state: 'loading', items: [] }); status.replaceChildren(...ps.map((p) => h('span', { class: 'chip small busy', dataset: { id: p.id } }, h('span', { class: 'spinner tiny' }), p.name))); };
+  const list = h('div', { class: 'torrent-list stream-list' });
+  const { streamGroup } = await import('./streamList');
   const want = getSettings().animeQuality;
   const filterOn = h('label', { class: 'switch-row small' }, h('span', { class: 'grow' }, t('animeOnlyMatching')), h('input', { type: 'checkbox', checked: true, onchange: () => redraw() }));
   let qual = ''; let sort: 'rank' | 'seeds' | 'size' = 'rank';
@@ -197,10 +202,14 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
   const canPick = () => !!getEngine().torrentInfo && getEngine().can.pickFiles && !(getSettings().debridDefault && getSettings().addons.includes('debrid'));
   const redraw = () => {
     const only = episode && (filterOn.querySelector('input') as HTMLInputElement).checked;
-    let shown = rank(all.filter((r) => (!only || r.accuracy === 'high' || matchesEpisode(parseFilename(r.title), episode)) && (!qual || (r.resolution ?? parseFilename(r.title).resolution ?? '').startsWith(qual))), want);
-    if (sort === 'seeds') shown = [...shown].sort((x, y) => y.seeders - x.seeders); else if (sort === 'size') shown = [...shown].sort((x, y) => y.size - x.size);
-    list.replaceChildren(...shown.slice(0, 80).map(row));
-    if (!shown.length && !status.querySelector('.busy')) list.append(h('p', { class: 'empty small' }, t('noResults')));
+    const keep = (r: TorrentResult) => (!only || r.accuracy === 'high' || matchesEpisode(parseFilename(r.title), episode)) && (!qual || (r.resolution ?? parseFilename(r.title).resolution ?? '').startsWith(qual));
+    const order = (rs: TorrentResult[]) => { const x = rank(rs.filter(keep), want); return sort === 'seeds' ? [...x].sort((p, q) => q.seeders - p.seeders) : sort === 'size' ? [...x].sort((p, q) => q.size - p.size) : x; };
+    status.querySelectorAll<HTMLElement>('.chip[data-id]').forEach((c) => c.classList.toggle('on', c.dataset.id === onlySrc));
+    const shownPs = provs.filter((p) => !onlySrc || p.id === onlySrc);
+    const best = rank(shownPs.flatMap((p) => states.get(p.id)?.items ?? []).filter(keep), want)[0];
+    const groups = shownPs.map((p) => { const st = states.get(p.id) ?? { state: 'loading' as const, items: [] }; const rs = order(st.items); return streamGroup({ id: p.id, name: p.name, state: st.state, error: st.error, count: rs.length, rows: rs.slice(0, 60).map(row) }); });
+    list.replaceChildren(...(best ? [streamGroup({ id: 'best', name: t('animeBest'), state: 'done', count: 1, rows: [row(best)], cls: 'stream-best' })] : []), ...groups);
+    if (!all.some(keep) && !status.querySelector('.busy')) list.append(h('p', { class: 'empty small' }, t('noResults')));
   };
   /** One release added: a batch (or any torrent, when asked) shows its files first — this episode's ticked. */
   const add = async (r: TorrentResult, choose = false) => {
@@ -235,7 +244,9 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
     await searchAll(q, (p: ProviderEntry, res) => {
       if (my !== token) return;
       const chip = status.querySelector<HTMLElement>(`[data-id="${CSS.escape(p.id)}"]`);
-      if (chip) { chip.classList.remove('busy'); chip.querySelector('.spinner')?.remove(); if (res instanceof Error) { chip.classList.add('failed'); chip.title = res.message; chip.prepend(icon('alert')); chip.onclick = () => toast(`${p.name}: ${res.message}`, 'error', 6000); } else chip.append(h('small', null, ` ${countResults(res.length)}`)); }
+      if (chip) { chip.classList.remove('busy'); chip.querySelector('.spinner')?.remove(); if (res instanceof Error) { chip.classList.add('failed'); chip.title = res.message; chip.prepend(icon('alert')); chip.onclick = () => toast(`${p.name}: ${res.message}`, 'error', 6000); } else { chip.append(h('small', null, ` ${countResults(res.length)}`)); chip.setAttribute('role', 'button'); chip.tabIndex = 0; chip.onclick = () => { onlySrc = onlySrc === p.id ? '' : p.id; redraw(); }; } }
+      if (!provs.some((x) => x.id === p.id)) provs.push(p);
+      states.set(p.id, res instanceof Error ? { state: 'failed', error: res.message, items: [] } : { state: 'done', items: res });
       if (!(res instanceof Error)) { all = all.concat(res); redraw(); }
       else redraw();
     });

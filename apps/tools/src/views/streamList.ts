@@ -24,6 +24,14 @@ export interface StreamListOpts {
 export interface StreamList { el: HTMLElement; close: () => void; addGroup: (g: Group) => void; setNote: (text: string) => void; session: () => Session | null }
 
 const QUALS = [0, 2160, 1080, 720, 480];
+/** One source's group as the list shows it — its name, its state (a spinner and grey rows while it asks, the reason
+ *  when it failed, else how many) and its rows —: the anime release sheet draws its sources with it too. */
+export function streamGroup(g: { id: string; name: string; state: Group['state']; error?: string; count: number; rows: HTMLElement[]; cls?: string }): HTMLElement {
+  const head = h('div', { class: 'stream-group-head' }, h('b', { dir: 'auto' }, g.name),
+    g.state === 'loading' ? h('span', { class: 'spinner tiny', 'aria-label': t('loading') }) : g.state === 'failed' ? h('small', { class: 'stream-group-error', dir: 'auto' }, g.error ?? '') : h('small', { class: 'src' }, localDigits(g.count)));
+  const body = g.state === 'loading' && !g.rows.length ? [h('div', { class: 'stream-skel', 'aria-hidden': 'true' }), h('div', { class: 'stream-skel', 'aria-hidden': 'true' })] : g.rows;
+  return h('section', { class: `stream-group s-${g.state}${g.cls ? ` ${g.cls}` : ''}`, dataset: { source: g.id } }, head, ...body);
+}
 export function streamListSheet(o: StreamListOpts): StreamList {
   const sh = openSheet(o.title, t('close')); sh.el.classList.add('stream-sheet-list');
   const list = h('div', { class: 'torrent-list stream-list', role: 'list' });
@@ -75,10 +83,7 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     const shown = groups.filter((g) => !only || g.id === only);
     const els = shown.map((g) => {
       const items = g.items.filter((s) => !qual || s.resolution === qual);
-      const head = h('div', { class: 'stream-group-head' }, h('b', { dir: 'auto' }, name(g)),
-        g.state === 'loading' ? h('span', { class: 'spinner tiny', 'aria-label': t('loading') }) : g.state === 'failed' ? h('small', { class: 'stream-group-error', dir: 'auto' }, g.error ?? '') : h('small', { class: 'src' }, localDigits(items.length)));
-      const body = g.state === 'loading' ? [h('div', { class: 'stream-skel', 'aria-hidden': 'true' }), h('div', { class: 'stream-skel', 'aria-hidden': 'true' })] : items.map(row);
-      return h('section', { class: `stream-group s-${g.state}`, dataset: { source: g.id } }, head, ...body);
+      return streamGroup({ id: g.id, name: name(g), state: g.state, error: g.error, count: items.length, rows: g.state === 'loading' ? [] : items.map(row) });
     });
     const anyItems = groups.some((g) => g.items.length); const loading = !!session?.loading;
     if (!anyItems && !loading) {

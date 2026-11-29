@@ -142,7 +142,9 @@ const PROBE = () => {
     S.pageswipe = {
       axis: [-fwd, 0], thr: () => Math.min(120, Math.round(W * 0.28)), flick: true, follow: 0.1,
       async setup() { await fresh('#/'); },
-      async start() { return [W / 2 + fwd * 80, Math.round(H * 0.74)]; },
+      // (On the page's title line: a fixed height on the screen lands on a download card at 360 px now the filter chips
+      // wrap to three lines, and a card's own sideways swipe — Pause, Remove — rightly takes the finger there.)
+      async start() { const r = await rectOf('.downloads-view .title'); return [W / 2 + fwd * 80, Math.round(r.cy)]; },
       async nested() { const r = await p.$eval('.filter-chips', (e) => { const b = e.getBoundingClientRect(); return { sw: e.scrollWidth, cw: e.clientWidth, cx: b.x + b.width / 2, cy: b.y + b.height / 2 }; }).catch(() => null); return r && r.sw > r.cw + 2 ? [r.cx, r.cy] : null; },
       async offset() { return p.evaluate(() => { const v = document.querySelector('#app > *'); return v ? new DOMMatrix(getComputedStyle(v).transform).m41 : 0; }); },
       state: () => p.evaluate(() => location.hash), committedIf: (s, s0) => s !== s0, edgeX: () => (rtl ? W - 8 : 8),

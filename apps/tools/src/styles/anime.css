@@ -744,6 +744,12 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 /* (A file with no audio track and the like: a small notice under the player's top bar — player.ts notice().) */
 .kt-notice { position: absolute; top: calc(64px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 6; max-width: min(90vw, 520px); padding: 10px 18px; border-radius: 999px; background: rgba(18, 20, 24, 0.82); color: #f1f3f6; font-size: 14px; line-height: 1.4; text-align: center; pointer-events: none; }
 .kt-notice[hidden] { display: none; }
+/* The next episode's card (src/streams/nextUp.ts): at the end side, above the controls; a phone's full width. */
+.kt-next { position: absolute; inset-inline-end: 16px; bottom: calc(96px + var(--safe-bottom, 0px)); z-index: 7; width: min(360px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 16px; background: rgba(18, 20, 24, 0.9); color: #f1f3f6; box-shadow: 0 6px 24px rgb(0 0 0 / .4); }
+.kt-next-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .kt-next-text b { overflow-wrap: anywhere; } .kt-next-text small { opacity: .8; }
+.kt-next-actions { display: flex; gap: 8px; flex-wrap: wrap; } .kt-next-actions .btn { min-height: 40px; flex: 1 1 auto; justify-content: center; }
+.kt-next-play { position: relative; overflow: hidden; } .kt-next-ring { position: absolute; inset: auto 0 0 0; height: 3px; background: rgb(255 255 255 / .25); } .kt-next-ring i { display: block; height: 100%; width: 0; background: #fff; transition: width 1s linear; }
+html:not(.pc) .kt-next { inset-inline: 12px; width: auto; }
 .kt-problem p.kt-problem-msg { margin: 4px 0 12px; line-height: 1.55; }
 
 /* The level at the side while the volume or brightness changes; the time bubble on the seek bar; the one-time hint */

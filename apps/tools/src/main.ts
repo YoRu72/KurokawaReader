@@ -262,7 +262,8 @@ else {
   void import('./ui/gestures').then((g) => g.pageSwipe({
     enabled: () => getSettings().swipeTabs !== false,
     view: () => current,
-    step: (dir) => { const ds = DESTS(); const i = ds.findIndex((d) => d[0] === destOf(parseRoute())); const nx = ds[i + dir]; if (i < 0 || !nx) return false; nx[3](); return true; },
+    // (The bar's places in the bar's order: with the «≡» menu, only the main ones — a menu-only page does not swipe.)
+    step: (dir) => { const all = DESTS(); const ds = isPc() ? all : phoneSplit(getSettings(), all)?.main ?? all; const i = ds.findIndex((d) => d[0] === destOf(parseRoute())); const nx = ds[i + dir]; if (i < 0 || !nx) return false; nx[3](); return true; },
   }));
   // (The Player add-on comes with ffmpeg — for the sound a web view cannot play, clips and chapters —: one installed
   // before it came with it gets it now, offered once, a while after the app opens.)

@@ -145,6 +145,15 @@ const watchTarget = (m: TvMeta, v?: TvEpisode): WatchTarget => {
 async function watch(m: TvMeta, v?: TvEpisode): Promise<void> {
   const A = await import('../streams/autoplay'); await A.watchAuto(watchTarget(m, v));
 }
+/** The episode after this one for the player's next-episode card (src/streams/nextUp.ts): null when there is none or
+ *  it has not aired; a download already holding it is ready — played as it is. */
+export async function nextUpTv(imdbId: string, season: number, episode: number): Promise<import('../streams/nextUp').NextUp | null> {
+  const m = await cm.meta('series', imdbId);
+  const vs = (m.videos ?? []).filter((x) => x.season > 0); const i = vs.findIndex((x) => x.season === season && x.episode === episode); const v = i >= 0 ? vs[i + 1] : undefined;
+  if (!v || !cm.aired(v)) return null;
+  const got = (await tasksOf(m.id)).find((x) => x.meta?.season === v.season && x.meta?.episode === v.episode);
+  return { label: titleOf(m, v), w: watchTarget(m, v), ...(got ? { ready: () => plainWatch(m, v) } : {}) };
+}
 /** «Watch now» as the app does it when picking by itself is off: the best release by the quality settings. */
 async function plainWatch(m: TvMeta, v?: TvEpisode): Promise<void> {
   const { watchWith } = await import('../anime/watch');

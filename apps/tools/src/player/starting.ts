@@ -39,8 +39,10 @@ export function openStart(o: { title: string; meta?: { anilistId?: number; episo
     status(text, pct) { if (gone) return; line.textContent = text; if (pct !== undefined && isFinite(pct)) { bar.hidden = false; (bar.firstChild as HTMLElement).style.width = `${Math.max(3, Math.min(100, Math.round(pct)))}%`; } },
     fail(why, a) {
       if (gone || sheetClose) return; failed = true; root.querySelector('.kt-centre')?.classList.remove('busy');
-      const sh = openSheet(t('streamDeadTitle'), t('close'), { stack: true, onClose: () => { sheetClose = null; } }); sheetClose = sh.close; sh.body.classList.add('kt-problem');
-      const act = (label: string, ic: string, cls: string, fn: () => void) => h('button', { type: 'button', class: `btn ${cls}`, onclick: () => { sh.close(); fn(); } }, icon(ic), label);
+      // (The sheet put away without a choice — its close button, the scrim, Escape, Back — is Back: no dead black screen left behind.)
+      let acted = false;
+      const sh = openSheet(t('streamDeadTitle'), t('close'), { stack: true, onClose: () => { sheetClose = null; if (!acted) cancel(); } }); sheetClose = sh.close; sh.body.classList.add('kt-problem');
+      const act = (label: string, ic: string, cls: string, fn: () => void) => h('button', { type: 'button', class: `btn ${cls}`, onclick: () => { acted = true; sh.close(); fn(); } }, icon(ic), label);
       sh.body.append(h('p', { class: 'kt-problem-msg', dir: 'auto' }, why), h('div', { class: 'ext-error-actions' },
         ...(a.retry ? [act(t('streamRetry'), 'refresh', 'primary', () => { failed = false; root.querySelector('.kt-centre')?.classList.add('busy'); line.textContent = t('streamStarting'); a.retry!(); })] : []),
         act(t('streamBack'), 'back', 'tonal', () => cancel()),

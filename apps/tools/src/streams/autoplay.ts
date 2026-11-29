@@ -12,7 +12,7 @@ import type { TorrentResult } from '../anime/providers';
 import { gather, type Session, type Target } from './gather';
 import type { StreamItem } from './parse';
 import { canPlayExternally } from '../views/player';
-import { lastLinkKey, pickPrefs, isEffectivelyEnabled, pickStream, lastLink, saveLastLink, dropLastLink, saveBinge, bingeOf, fallbackActive, FallbackRun, nextCandidate, UNLIMITED, HARD_TIMEOUT_MS, type PickCtx, type PickPrefs } from './pick';
+import { lastLinkKey, pickPrefs, isEffectivelyEnabled, effectivePrefs, pickStream, lastLink, saveLastLink, dropLastLink, saveBinge, bingeOf, fallbackActive, FallbackRun, nextCandidate, UNLIMITED, HARD_TIMEOUT_MS, type PickCtx, type PickPrefs } from './pick';
 
 /** What a failing start is told: the reason; true when the next stream is taken (the failing start then ends quietly). */
 export type StartFail = (why: string) => boolean;
@@ -28,6 +28,8 @@ export interface WatchTarget {
   list: () => void;
   /** Picking by itself is off: the app's own «Watch now». */
   plain: () => Promise<void>;
+  /** Played on from the previous episode (the next-episode rules — src/streams/nextUp.ts). */
+  next?: boolean;
 }
 // (Another app plays it: failing over is off — what happens there is not seen from here.)
 const external = (): boolean => canPlayExternally() && getSettings().playerWith === 'external';
@@ -63,7 +65,9 @@ export async function waitForPick(s: Session, ctx: PickCtx, p: PickPrefs = ctx.p
 
 /** «Watch now» for a target: the last link, the pick, or the list. */
 export async function watchAuto(w: WatchTarget): Promise<void> {
-  const prefs = pickPrefs(); const key = lastKeyFor(w);
+  // (The next episode played on: «I choose» with next-episode playing or the release group becomes «the first stream»,
+  // for the pick and for failing over alike.)
+  const prefs = w.next ? effectivePrefs(pickPrefs(), true) : pickPrefs(); const key = lastKeyFor(w);
   if (prefs.streamReuseLastLinkEnabled) {
     const e = lastLink(key, prefs.streamReuseLastLinkCacheHours);
     if (e?.item) { await play(w, e.item, prefs, { auto: true, session: null }); return; }
@@ -78,7 +82,7 @@ export async function watchAuto(w: WatchTarget): Promise<void> {
   if (!pick) { w.list(); return; }
   await play(w, pick, prefs, { auto: true, session });
 }
-const ctxOf = (w: WatchTarget, prefs: PickPrefs): PickCtx => ({ prefs, torrents: torrentsHere(), binge: bingeOf(w.parentId), season: w.season, episode: w.episode });
+const ctxOf = (w: WatchTarget, prefs: PickPrefs): PickCtx => ({ prefs, torrents: torrentsHere(), binge: bingeOf(w.parentId), season: w.season, episode: w.episode, ...(w.next ? { nextEpisode: true } : {}) });
 
 /** One stream started: kept as the last link and the release group; a picked one with failover when that is on. */
 export async function play(w: WatchTarget, s: StreamItem, prefs: PickPrefs = pickPrefs(), o: { auto: boolean; session: Session | null; run?: FallbackRun }): Promise<void> {
