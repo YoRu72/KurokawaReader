@@ -27,7 +27,8 @@ async function phone(br, port, lang) {
   const full = () => p.evaluate(() => { const r = document.querySelector('.kt-player'); return !!r && (document.fullscreenElement === r || r.classList.contains('kt-full')); });
   const top = () => p.evaluate(() => { const l = window.__ktBack.layers.filter((x) => !x.on || x.on()); return l[l.length - 1]?.kind; });
   const turn = async (v) => { await p.setViewportSize(v); await p.waitForTimeout(400); };
-  const open = async (w, hh) => { await p.evaluate(() => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: 'http://127.0.0.1:1/none.mp4', name: 'Test video' } }))); await p.waitForSelector('.kt-player'); await p.waitForTimeout(300); await p.evaluate(([w, hh]) => { const v = document.querySelector('.kt-player video'); Object.defineProperty(v, 'videoWidth', { configurable: true, get: () => w }); Object.defineProperty(v, 'videoHeight', { configurable: true, get: () => hh }); }, [w, hh]); };
+  // (A file on the phone, not a stream: an address nothing answers is a dead stream since the stream guard — its «The stream stopped» sheet would take the first Back.)
+  const open = async (w, hh) => { await p.evaluate(() => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: 'http://127.0.0.1:1/none.mp4', path: '/storage/emulated/0/Movies/none.mp4', name: 'Test video' } }))); await p.waitForSelector('.kt-player'); await p.waitForTimeout(300); await p.evaluate(([w, hh]) => { const v = document.querySelector('.kt-player video'); Object.defineProperty(v, 'videoWidth', { configurable: true, get: () => w }); Object.defineProperty(v, 'videoHeight', { configurable: true, get: () => hh }); }, [w, hh]); };
   await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForFunction(() => !!window.__ktBack); await p.waitForTimeout(300);
   if (lang === 'en') {
     await open(1920, 1080);

@@ -122,11 +122,11 @@ export function findRanges(s: Sample[], cuts: Cut[], duration: number, chapters:
   const out: MarkedRange[] = []; const cap = hasCues ? 1 : 0.75; const conf = (sc: number) => Math.round(Math.min(cap, Math.max(0, sc)) * 100) / 100;
   const op = best(0, Math.min(Math.round(D * 0.35), 600) + 95);
   if (op && conf(op.sc) >= 0.45) out.push({ kind: 'opening', start: op.a, end: op.a + op.L, source: 'detected', confidence: conf(op.sc) });
-  const lo = Math.max(Math.round(D * 0.6), D - 420, op ? op.a + op.L : 0);
-  const ed = best(lo, D);
-  if (ed && conf(ed.sc) >= 0.45) {
-    out.push({ kind: 'ending', start: ed.a, end: ed.a + ed.L, source: 'detected', confidence: conf(ed.sc) });
-    const rest = duration - (ed.a + ed.L); if (rest >= 5 && rest <= 75) out.push({ kind: 'preview', start: ed.a + ed.L, end: duration, source: 'detected', confidence: Math.round(conf(ed.sc) * 80) / 100 });
+  const endFrom = Math.max(Math.round(D * 0.6), D - 420, op ? op.a + op.L : 0);
+  const en = best(endFrom, D);
+  if (en && conf(en.sc) >= 0.45) {
+    out.push({ kind: 'ending', start: en.a, end: en.a + en.L, source: 'detected', confidence: conf(en.sc) });
+    const rest = duration - (en.a + en.L); if (rest >= 5 && rest <= 75) out.push({ kind: 'preview', start: en.a + en.L, end: duration, source: 'detected', confidence: Math.round(conf(en.sc) * 80) / 100 });
   }
   return out;
 }

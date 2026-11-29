@@ -97,6 +97,8 @@ jobs:
         run: |
           npm install --no-save playwright@1.64.1 ts-api@npm:typescript@6.0.3
           cd desktop && for i in 1 2 3; do npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund && break; [ $i = 3 ] && exit 1; echo "npm install failed; again in 20 s"; sleep 20; done
+          # (node-datachannel's install script alone: its prebuilt node_datachannel.node, which WebTorrent's WebRTC loads.)
+          for i in 1 2 3; do npm rebuild node-datachannel && break; [ $i = 3 ] && exit 1; echo "node-datachannel failed; again in 20 s"; sleep 20; done
       - name: Tests (the full chain)
         if: steps.green.outputs.found != 'true'
         run: |

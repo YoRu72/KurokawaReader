@@ -5,7 +5,7 @@ name: Preflight
 #   · a push to a work-* branch (apps/**, shared/**, repo/** or the preflight itself): the QUICK preflight on Linux
 #     (build, type check, string parity, version and notes, budgets, the tests the diff touches and a smoke set), and the
 #     Android compile check of the app when the branch changes what the APK is made from;
-#   · the FULL preflight (every test of the release workflow), the Tauri checks (Windows, Linux and macOS, runtime
+#   · the FULL preflight (every test of the release workflow), the Tauri checks (Windows only for now — Linux and macOS are not released —, runtime
 #     self-test included) and, for Tools, the Rust core for Android: by hand (Actions → Preflight → Run workflow, app
 #     tools, reader or all), or on a push whose head commit message contains «[full]».
 # The tests of an app are split over parallel machines (shards: scripts/preflight.mjs --shard i/n, split by the measured
@@ -34,7 +34,7 @@ on:
         type: boolean
         default: false
       compile:
-        description: 'Also compile the Android and Tauri sides (slow: the Tauri checks run on three systems)'
+        description: 'Also compile the Android and Tauri sides (slow: the Tauri checks build the Windows shell)'
         type: boolean
         default: true
   push:
@@ -180,6 +180,8 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      # (Tools: the desktop's packages for tests/webstream.cjs with --ignore-scripts — ffmpeg-static's download kept out —, then
+      # node-datachannel's own install script alone: WebTorrent's WebRTC needs its prebuilt node_datachannel.node.)
       # (As the release workflows do it: the app's own packages, then Playwright with its Chromium — tried again, then
       # without the system packages, because the runner's package server is sometimes unreachable.)
       - name: Install
@@ -187,7 +189,7 @@ jobs:
         shell: bash
         run: |
           npm install
-          if [ "${{ matrix.app }}" = tools ]; then npm install --no-save playwright@1.64.1 ts-api@npm:typescript@6.0.3; (cd desktop && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund); else npm install --no-save playwright@1.64.1 kuromoji@0.1.2 ts-api@npm:typescript@6.0.3; fi
+          if [ "${{ matrix.app }}" = tools ]; then npm install --no-save playwright@1.64.1 ts-api@npm:typescript@6.0.3; (cd desktop && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund && npm rebuild node-datachannel); else npm install --no-save playwright@1.64.1 kuromoji@0.1.2 ts-api@npm:typescript@6.0.3; fi
           npx playwright@1.64.1 install --with-deps chromium || (sleep 30; npx playwright@1.64.1 install --with-deps chromium) || npx playwright@1.64.1 install chromium
       # (Tools, full runs only, once the scene engine is in the checkout: its wasm is built before the preflight builds the web app, so
       # that tests/scene.cjs and the start-up budget run on the real engine, as the release does. The guard is the action's file,

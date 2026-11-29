@@ -4,6 +4,8 @@
 import { ktPlugin } from './native';
 import { uid } from './db';
 import { t, localDigits } from './i18n';
+import { canArchive, ARCHIVE_RE, PHONE_ARC_RE, isArchiveName } from './archiveNames';
+export { canArchive, ARCHIVE_RE, PHONE_ARC_RE, isArchiveName };
 
 export interface ArchiveEntry { path: string; size: number; compressed?: number; dir: boolean; /** When the archive keeps it (epoch ms). */ mtime?: number }
 export interface ArchiveInfo { format: string; entries: ArchiveEntry[]; total: number; encrypted: boolean; inPlaceOk: boolean; resumable?: boolean; largest?: number; free?: number; unsafe?: string; duplicate?: string; sfv?: string; /** How many volumes a split archive has. */ volumes?: number }
@@ -16,18 +18,12 @@ type Plugin = { archiveList(o: { path: string; password?: string; charset?: stri
 const desk = () => (window.kurokawaTools as unknown as Bridge | undefined)?.archiveList ? (window.kurokawaTools as unknown as Bridge) : null;
 const plug = () => { const p = ktPlugin() as unknown as Plugin | null; return p?.archiveList ? p : null; };
 
-export const canArchive = (): boolean => !!(desk() || plug());
-export const ARCHIVE_RE = /\.(zip|cbz|7z|rar|tar|tgz|tar\.gz|tar\.xz|txz|tar\.bz2|tbz2|gz|xz|bz2|7z\.\d{3}|zip\.\d{3}|z\d{2}|part\d+\.rar|r\d{2})$/i;
 /** A split archive's first volume («x.7z.002» → «x.7z.001», «x.part3.rar» → «x.part1.rar», «x.z01» → «x.zip», «x.r00» → «x.rar»): the one to open. */
 export function firstVolume(path: string): string {
   return path.replace(/\.(7z|zip)\.\d{3}$/i, '.$1.001').replace(/\.part\d+(\.rar)$/i, '.part1$1').replace(/\.z\d{2}$/i, '.zip').replace(/\.r\d{2}$/i, '.rar');
 }
 /** Whether a name is a later volume of a split archive (opened through its first). */
 export const isLaterVolume = (n: string): boolean => firstVolume(n) !== n;
-/** Formats only the phone's engine reads (read-only: list and extract; from commons-compress and xz, already in the app): .lzma (and tar.lzma), compress's .Z (and tar.Z), cpio, ar, .deb. */
-/** (The compress program's .Z is upper case: a lower-case «.z» is not taken for it; the engine checks the file's own first bytes in any case.) */
-export const PHONE_ARC_RE = /\.(?:lzma|tlz|taz|cpio|ar|deb)$|\.Z$/;
-export const isArchiveName = (n: string): boolean => ARCHIVE_RE.test(n) || (!!plug() && PHONE_ARC_RE.test(n));
 
 export async function listArchive(path: string, password?: string, charset?: string): Promise<ArchiveInfo> {
   path = firstVolume(path);

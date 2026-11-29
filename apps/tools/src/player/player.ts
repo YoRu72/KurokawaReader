@@ -394,6 +394,7 @@ export function openPlayer(src: PlayerSource): void {
   function saveNow() { if (!playerGone && video.currentTime > 0) remember(key, { pos: video.currentTime, duration: video.duration, speed, sub: current?.id, subDelay }); }
   listen(window, 'pagehide', saveNow);
   // ---- controls visibility
+  let scrubbing = false; let handlesHeld = 0; let scrubFrom = 0;
   function showControls() { controlsOn = true; root.classList.remove('hide-ui'); scheduleHide(); }
   // (The timer never hides them while paused; a tap does — `byTap`.)
   function hideControls(byTap = false) { if ((video.paused && byTap !== true) || locked || scrubbing || handlesHeld) { if (scrubbing || handlesHeld) scheduleHide(); return; } controlsOn = false; root.classList.add('hide-ui'); hidePreview(); }
@@ -410,7 +411,6 @@ export function openPlayer(src: PlayerSource): void {
   const previewAt = (clientX: number) => { if (!video.duration) return; if (!canPreview()) { bubbleAt(clientX, fracAt(clientX) * video.duration); return; } if (!preview) { preview = new SeekPreview(video.currentSrc || src.url, fmtTime); bar.parentElement!.append(preview.el); } const rr = bar.parentElement!.getBoundingClientRect(); const f = fracAt(clientX); preview.show(f * video.duration, clientX - rr.left, rr.width); };
   const fracAt = (clientX: number) => { const r = bar.getBoundingClientRect(); const rtl = getComputedStyle(bar).direction === 'rtl'; let f = (clientX - r.left) / r.width; if (rtl) f = 1 - f; return Math.max(0, Math.min(1, f)); };
   const seekToX = (clientX: number) => { if (video.duration) seekTo(fracAt(clientX) * video.duration); };
-  let scrubbing = false; let handlesHeld = 0; let scrubFrom = 0;
   bar.addEventListener('pointerdown', (e) => { if (locked || scrubbing) return; scrubbing = true; scrubFrom = video.currentTime; bar.setPointerCapture(e.pointerId); seekToX(e.clientX); previewAt(e.clientX); e.stopPropagation(); showControls(); });
   bar.addEventListener('pointermove', (e) => { if (scrubbing) { seekToX(e.clientX); flashText(fmtTime(video.currentTime)); previewAt(e.clientX); scheduleHide(); } else if (e.pointerType === 'mouse') previewAt(e.clientX); });
   // (A cancel — the browser took the finger — puts the video back where it was; a release leaves it where the finger was.)

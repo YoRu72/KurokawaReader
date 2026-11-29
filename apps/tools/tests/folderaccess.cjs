@@ -27,7 +27,8 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   }, lang);
   await p.goto(`http://127.0.0.1:${port}/`); await p.waitForSelector('.task-card');
   const card = await p.textContent('.task-card'); console.log('card:', card.replace(/\s+/g, ' ').slice(0, 160));
-  check('the card says the folder is not allowed, not EPERM', /Folder not allowed|المجلّد غير مسموح/.test(card) && !/EPERM|noFolderAccess/.test(card));
+  // (Since the cards' plain reasons (D4, src/downloads/errors.ts failureOf): «The folder can’t be written», as for EPERM / EACCES.)
+  check('the card says the folder cannot be written, not EPERM', /The folder can’t be written|تتعذّر الكتابة في المجلّد/.test(card) && !/EPERM|noFolderAccess/.test(card));
   // The app's browser, no address needed.
   await p.click('.topbar .browse-btn'); await p.waitForTimeout(200);
   check('the browser opened from Downloads with no address', (await p.evaluate(() => window.__calls)).some((c) => c[0] === 'browse' && c[1] === ''));

@@ -14,7 +14,7 @@ import type { Task, TaskState } from '../engine/types';
 import { navigate } from '../router';
 import { getSettings, onSettingsChange } from '../settings';
 import { nativePlatform, ktPlugin, clipboardText } from '../native';
-import { canArchive, isArchiveName } from '../archives';
+import { canArchive, isArchiveName } from '../archiveNames';
 import { allCategories, categoryOf, categoryName } from '../downloads/categories';
 import { updateSettings } from '../settings';
 import { dlPrefs, applyFilters, sortTasks, groupOf, activeFilters, downloadsOptionsSheet } from './downloadsOptions';
@@ -41,7 +41,8 @@ const addSheet = (...a: Parameters<typeof import('./add').addSheet>): void => { 
 const isMedia = (n: string): boolean => /\.(mkv|mp4|m4v|webm|avi|mov|ts|m2ts|mts|wmv|flv|ogv|3gp|mp3|m4a|flac|ogg|opus|wav|aac)$/i.test(n);
 
 const ACTIVE: TaskState[] = ['queued', 'metadata', 'downloading', 'checking', 'seeding'];
-export const stateLabel = (s: TaskState): string => t(({ queued: 'stateQueued', metadata: 'stateMetadata', downloading: 'stateDownloading', seeding: 'stateSeeding', paused: 'statePaused', done: 'stateDone', failed: 'stateFailed', checking: 'stateChecking' } as const)[s]);
+// (A state this build does not know — an engine newer than the page — is shown as it came, never as undefined.)
+export const stateLabel = (s: TaskState): string => { const k = ({ queued: 'stateQueued', metadata: 'stateMetadata', downloading: 'stateDownloading', seeding: 'stateSeeding', paused: 'statePaused', done: 'stateDone', failed: 'stateFailed', checking: 'stateChecking' } as const)[s]; return k ? t(k) : String(s); };
 /** Time left as a clock (3:15, 1:02:40), the way the details page shows it — no unit words to translate. */
 export const fmtEta = (s: number): string => { s = Math.max(0, Math.round(s)); const hh = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60; return localDigits(hh ? `${hh}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`); };
 

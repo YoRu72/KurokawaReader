@@ -53,9 +53,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Linux, os: ubuntu-22.04, bundles: 'appimage,deb', target: '' }
           - { name: Windows, os: windows-latest, bundles: 'nsis', target: '' }
-          - { name: macOS, os: macos-latest, bundles: 'dmg', target: '' }
+          # (Only the PC (Windows) and Android versions are released for now: the Linux and macOS rows return when those platforms are released again.)
+          # - { name: Linux, os: ubuntu-22.04, bundles: 'appimage,deb', target: '' }
+          # - { name: macOS, os: macos-latest, bundles: 'dmg', target: '' }
     defaults:
       run:
         shell: bash
