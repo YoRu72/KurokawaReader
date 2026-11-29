@@ -89,6 +89,9 @@ html.pc .fab { display: none; }
 .post-tile:not(.on) > img { opacity: .45; }
 .post-kind { position: absolute; inset-inline-start: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px 2px 5px; border-radius: 999px; background: rgb(0 0 0 / .62); color: #fff; font-size: 10.5px; font-weight: 600; }
 .post-kind svg { width: 11px; height: 11px; }
+.post-meta { position: absolute; inset-inline-start: 6px; top: 6px; padding: 2px 6px; border-radius: 999px; background: rgb(0 0 0 / .62); color: #fff; font-size: 10px; font-weight: 600; }
+.post-quote-head { margin: 12px 2px 0; display: flex; align-items: center; gap: 4px; color: var(--md-on-surface-variant); }
+.post-quote-head svg { width: 14px; height: 14px; }
 .post-tick { position: absolute; top: 6px; inset-inline-end: 6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / .45); color: transparent; border: 2px solid #fff; box-sizing: border-box; }
 .post-tile.on .post-tick { background: var(--md-primary); color: var(--md-on-primary); border-color: var(--md-primary); }
 .post-tick svg { width: 13px; height: 13px; }
@@ -547,6 +550,8 @@ html.mini .bottom-nav, html.mini .nav-rail { display: none !important; }
 .settings-view .card .row > span:first-child { flex: 1 1 11em; }
 .settings-view .card .row > :not(span):last-child { margin-inline-start: auto; }
 .grab-row .grab-thumb { width: 52px; height: 52px; object-fit: cover; border-radius: 10px; flex: none; background: var(--md-surface-container-high); }
+.grab-row svg.grab-thumb { padding: 14px; box-sizing: border-box; color: var(--md-on-surface-variant); }
+.grab-more { width: 100%; justify-content: center; margin-top: 6px; }
 
 /* A torrent up close: its swarm, peers, trackers, own limits. */
 .kt-swarm .swarm-head { display: flex; flex-wrap: wrap; gap: 6px; }
