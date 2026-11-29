@@ -16,7 +16,8 @@ type PlayOpts = { task?: Task; fileIndex?: number; localPath?: string; playlist?
   /** The screen opened at once while the source is still being found (src/player/starting.ts): the real player takes its place. */ start?: import('../player/starting').Start;
   /** Called when the player is left (back, the end): the chooser the stream was picked in is put back. */ after?: () => void;
   /** The way to choose another stream when this one fails (the chooser again). */ another?: () => void;
-  /** The start asked again (Try again on the start's failure sheet). */ retry?: () => void };
+  /** The start asked again (Try again on the start's failure sheet). */ retry?: () => void;
+  /** A stream picked by itself: told when it does not start (src/player/player.ts). */ startup?: { ms: number; fail: (why: string) => boolean } };
 export type PlayWith = 'ask' | 'app' | 'external';
 export const canPlayExternally = (): boolean => { const p = nativePlatform(); return p === 'android' || p === 'desktop'; };
 
@@ -86,7 +87,7 @@ function bare(url: string, name: string, meta?: { anilistId?: number; episode?: 
 }
 /** A task's file in the player: streamed while it comes, or the finished file from disk; the task's other videos as the playlist. */
 import { localPathOf } from '../engine/localPath';
-export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayOpts, 'start' | 'after' | 'another'> = {}): Promise<void> {
+export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayOpts, 'start' | 'after' | 'another' | 'startup'> = {}): Promise<void> {
   const eng = getEngine();
   // (A download still coming, played from where the user is — a card's Stream button —: the player's own screen opens at
   // once and waits for the stream's address and first data; Back there stops it and leaves the page as it was.)

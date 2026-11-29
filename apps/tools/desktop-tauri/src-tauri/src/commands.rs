@@ -363,7 +363,72 @@ pub async fn kt_clipboard_text(app: AppHandle) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn kt_http(o: Value) -> Result<Value, String> {
-    net::http(&o).await
+    let no_redirect = o.get("noRedirect").and_then(|v| v.as_bool()).unwrap_or(false);
+    let max = o.get("maxBytes").and_then(|v| v.as_f64()).filter(|m| *m > 0.0).map(|m| m as usize);
+    if !no_redirect && max.is_none() {
+        return net::http(&o).await;
+    }
+    http_checked(&o, no_redirect, max).await
+}
+
+/// kt:http with the plugin proxy's limits: `noRedirect` — a 3xx handed back as it is (the page checks each hop's host
+/// itself before asking for the next); `maxBytes` — the body read only that far, the rest never downloaded
+/// (`truncated` says so).
+async fn http_checked(o: &Value, no_redirect: bool, max: Option<usize>) -> Result<Value, String> {
+    let url = text_of(o, "url");
+    let m = text_of(o, "method");
+    let m = if m.is_empty() { "GET".to_string() } else { m.to_uppercase() };
+    let method = reqwest::Method::from_bytes(m.as_bytes()).map_err(|e| e.to_string())?;
+    let client = if no_redirect { net::client_no_redirect()? } else { net::client()? };
+    let mut rb = client.request(method, url.as_str());
+    if let Some(ms) = o.get("timeoutMs").and_then(|v| v.as_f64()).filter(|m| *m > 0.0) {
+        rb = rb.timeout(std::time::Duration::from_millis(ms.min(600_000.0) as u64));
+    }
+    if let Some(Value::Object(h)) = o.get("headers") {
+        for (k, v) in h.iter() {
+            let val = match v {
+                Value::String(s) => s.clone(),
+                other => other.to_string(),
+            };
+            rb = rb.header(k.as_str(), val.as_str());
+        }
+    }
+    let body = text_of(o, "body");
+    if !body.is_empty() {
+        if o.get("bodyBase64").and_then(|v| v.as_bool()).unwrap_or(false) {
+            rb = rb.body(util::b64_decode(&body));
+        } else {
+            rb = rb.body(body);
+        }
+    }
+    let mut resp = rb.send().await.map_err(|e| e.to_string())?;
+    let status: u16 = resp.status().as_u16();
+    let final_url: String = resp.url().to_string();
+    let mut headers = serde_json::Map::new();
+    for (k, v) in resp.headers().iter() {
+        let key = k.as_str().to_ascii_lowercase();
+        let val = String::from_utf8_lossy(v.as_bytes()).into_owned();
+        let joined = match headers.get(&key) {
+            Some(Value::String(prev)) => format!("{}, {}", prev, val),
+            _ => val,
+        };
+        headers.insert(key, Value::String(joined));
+    }
+    let cap = max.unwrap_or(usize::MAX);
+    let mut bytes: Vec<u8> = Vec::new();
+    let mut truncated = false;
+    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+        let room = cap - bytes.len();
+        if chunk.len() > room {
+            bytes.extend_from_slice(&chunk[..room]);
+            truncated = true;
+            break;
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let binary = o.get("binary").and_then(|v| v.as_bool()).unwrap_or(false);
+    let body = if binary { util::b64_encode(&bytes) } else { String::from_utf8_lossy(&bytes).into_owned() };
+    Ok(json!({ "status": status, "url": final_url, "headers": Value::Object(headers), "body": body, "truncated": truncated }))
 }
 
 /// kt:setDoh({ provider, allowSystem }) → { provider, allowSystem, on }: DNS over HTTPS for the app's own requests and

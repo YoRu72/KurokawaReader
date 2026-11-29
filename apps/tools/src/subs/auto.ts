@@ -24,7 +24,7 @@ export async function networkAllows(): Promise<boolean> {
 }
 export interface AutoFile { name: string; bytes: Uint8Array }
 export interface AutoResult { applied?: { r: SubResult; file: AutoFile; files: AutoFile[] }; cands: RankedSub[]; errors: string[]; sources: number; query?: SubQuery }
-export interface AutoAsk { title: string; anilistId?: number; imdbId?: string; season?: number; episode?: number; videoName?: string; duration?: number; stop: () => boolean }
+export interface AutoAsk { title: string; anilistId?: number; imdbId?: string; season?: number; episode?: number; videoName?: string; /** The stream's own size (its add-on's hint), for the sources that match by it. */ videoSize?: number; duration?: number; stop: () => boolean }
 
 /** One background search for the episode; never throws (errors are in the result). */
 export async function autoFind(o: AutoAsk): Promise<AutoResult> {
@@ -35,7 +35,7 @@ export async function autoFind(o: AutoAsk): Promise<AutoResult> {
     const srcs = (await S.subtitleSources()).filter(only); out.sources = srcs.length; if (!srcs.length || o.stop()) return out;
     const cards = o.anilistId ? await lookup(`anilist:${o.anilistId}`) : o.imdbId ? await lookup(o.imdbId) : await lookup(o.title); if (!cards.length || o.stop()) return out;
     const c = await enrich(cards[0]); if (o.stop()) return out;
-    const langs = getSettings().subLangs; const query = S.queryFor(c, o.season, o.episode, langs); if (o.videoName) query.fileName = o.videoName; out.query = query;
+    const langs = getSettings().subLangs; const query = S.queryFor(c, o.season, o.episode, langs); if (o.videoName) query.fileName = o.videoName; if (o.videoSize) query.videoSize = o.videoSize; out.query = query;
     const found = await S.searchSubtitles(query, (a, res) => { if (res instanceof Error) out.errors.push(`${a.name}: ${res.message.replace(/^[^:]*:\s*/, '')}`); }, only);
     if (o.stop()) return out;
     out.cands = await S.rankForEpisode(found, { langs, episode: o.episode, season: o.season, videoName: o.videoName });

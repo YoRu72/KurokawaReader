@@ -2,7 +2,7 @@
 // when the call answers, fails or runs out of time — the script is never trusted to stop. The worker's requests
 // come here and go out through the app's request layer under fixed rules (http/https only, no local or private
 // address, nothing of the app's added, a size cap and a time limit); the worker never holds a network object.
-import { request } from '../http';
+import { request, type HttpResult } from '../http';
 import { runtimeSource } from './pluginRuntime';
 import { forbiddenUrl, PLUGIN_BODY_CAP, PLUGIN_CALL_MS, PLUGIN_FETCH_MS, PLUGIN_MAX_CALLS } from './plugins';
 
@@ -53,21 +53,44 @@ export async function callPlugin(c: PluginCall): Promise<PluginAnswer> {
 
 const failed = (why: string): FetchRes => ({ status: 0, statusText: why, url: '', headers: {}, body: '' });
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
+/** At most this many redirects followed for a plugin, each hop's host checked again. */
+export const PLUGIN_MAX_HOPS = 5;
 /** A plugin's request, performed for it: refused (as a failed answer, the way the format reports transport errors)
- *  unless it is http(s) to a public host; its own headers only; a body over the cap cut; the time limited. */
+ *  unless it is http(s) to a public host; its own headers only; the time limited. Redirects are never followed by
+ *  the layers below: each hop is asked here, one at a time (at most five), and its address checked like the first —
+ *  or, when the plugin asked for `redirect: 'manual'`, the 3xx handed back to it. The body is read only up to the
+ *  cap (every layer — the desktop shell, the phone's plugin, the web's fetch — stops reading there and says so); one
+ *  that still came longer (an older shell) is cut. */
 export async function pluginFetch(q: FetchReq): Promise<FetchRes> {
   const own = typeof location !== 'undefined' ? location.hostname : '';
-  const why = forbiddenUrl(String(q.url ?? ''), own); if (why) return failed(`blocked: ${why}`);
-  const method = String(q.method ?? 'GET').toUpperCase(); if (!METHODS.has(method)) return failed('blocked: method');
+  let url = String(q.url ?? ''); let method = String(q.method ?? 'GET').toUpperCase(); if (!METHODS.has(method)) return failed('blocked: method');
   const headers: Record<string, string> = {};
   for (const [k, v] of Object.entries(q.headers ?? {})) { if (typeof k === 'string' && /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(k) && k.toLowerCase() !== 'accept-encoding') headers[k] = String(v).replace(/[\r\n]+/g, ' '); }
+  let body = typeof q.body === 'string' ? q.body : undefined; let b64 = !!q.bodyB64;
+  const manual = q.redirect === 'manual';
   try {
-    const r = await request(q.url, { method, headers, body: typeof q.body === 'string' ? q.body : undefined, bodyBase64: !!q.bodyB64, binary: true, timeoutMs: PLUGIN_FETCH_MS });
-    // (Redirects are followed by the request layer; where they ended is checked again.)
-    const end = r.url || q.url; const whyEnd = forbiddenUrl(end, own); if (whyEnd) return failed(`blocked: ${whyEnd}`);
-    let body = r.body ?? ''; let truncated = false;
-    const cap = Math.ceil(PLUGIN_BODY_CAP / 3) * 4; if (body.length > cap) { body = body.slice(0, cap); truncated = true; }
-    const hs: Record<string, string> = {}; for (const [k, v] of Object.entries(r.headers ?? {})) { const s = String(v); hs[k.toLowerCase()] = s.length > 8192 ? `${s.slice(0, 8192)}...[truncated]` : s; }
-    return { status: r.status, statusText: '', url: end, headers: hs, body, truncated };
-  } catch (e) { return failed(String((e as Error)?.message ?? e).slice(0, 200)); }
+    for (let hop = 0; ; hop++) {
+      const why = forbiddenUrl(url, own); if (why) return failed(`blocked: ${why}`);
+      const r = await request(url, { method, headers: { ...headers }, body, bodyBase64: b64, binary: true, timeoutMs: PLUGIN_FETCH_MS, noRedirect: true, maxBytes: PLUGIN_BODY_CAP });
+      // (A layer that followed anyway — an older shell —: where it ended is checked as the last line.)
+      const end = r.url || url; const whyEnd = forbiddenUrl(end, own); if (whyEnd) return failed(`blocked: ${whyEnd}`);
+      const loc = r.status >= 300 && r.status < 400 ? (r.headers?.location ?? r.headers?.Location) : undefined;
+      if (loc && !manual) {
+        if (hop >= PLUGIN_MAX_HOPS) return failed('blocked: too many redirects');
+        let next: string; try { next = new URL(loc, end).href; } catch { return failed('blocked: bad redirect'); }
+        // (303, and 301/302 after a POST, go on as GET without the body, as browsers do.)
+        if (r.status === 303 || ((r.status === 301 || r.status === 302) && method === 'POST')) { method = 'GET'; body = undefined; b64 = false; delete headers['Content-Type']; delete headers['content-type']; }
+        // (Credentials are not carried to another host.)
+        if (new URL(next).host !== new URL(end).host) for (const k of Object.keys(headers)) if (/^(authorization|cookie)$/i.test(k)) delete headers[k];
+        url = next; continue;
+      }
+      return answer(r, end);
+    }
+  } catch (e) { const m = String((e as Error)?.message ?? e); return failed(/redirect not readable/.test(m) ? 'blocked: redirects cannot be checked on this platform' : m.slice(0, 200)); }
+}
+function answer(r: HttpResult, end: string): FetchRes {
+  const hs: Record<string, string> = {}; for (const [k, v] of Object.entries(r.headers ?? {})) { const s = String(v); hs[k.toLowerCase()] = s.length > 8192 ? `${s.slice(0, 8192)}...[truncated]` : s; }
+  const cap = Math.ceil(PLUGIN_BODY_CAP / 3) * 4; let body = r.body ?? ''; let truncated = !!r.truncated;
+  if (body.length > cap) { body = body.slice(0, cap); truncated = true; }
+  return { status: r.status, statusText: '', url: end, headers: hs, body, truncated };
 }

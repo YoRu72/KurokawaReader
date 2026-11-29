@@ -1517,13 +1517,17 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void httpRequest(PluginCall call) {
         final String urlStr = call.getString("url", ""); final String method = call.getString("method", "GET"); final String body = call.getString("body", null);
         final JSObject headers = call.getObject("headers", new JSObject()); final boolean binary = Boolean.TRUE.equals(call.getBoolean("binary", false));
+        // (The plugin proxy's limits: a 3xx handed back as it is — the page checks each hop's host before the next —, and
+        // the body read only up to maxBytes, the rest never downloaded.)
+        final boolean noRedirect = Boolean.TRUE.equals(call.getBoolean("noRedirect", false));
+        final long maxBytes = call.getData().has("maxBytes") ? Math.max(0L, call.getData().optLong("maxBytes", 0L)) : 0L;
         bg.execute(() -> {
             try {
                 // With DNS over HTTPS on, the connection goes to the address the resolver gave and redirects are
                 // followed here, each by its own name.
                 URL at = new URL(urlStr); HttpURLConnection conn; int code; int hop = 0;
                 while (true) {
-                    conn = KrDoh.open(at); if (!KrDoh.on()) conn.setInstanceFollowRedirects(true);
+                    conn = KrDoh.open(at); if (noRedirect) conn.setInstanceFollowRedirects(false); else if (!KrDoh.on()) conn.setInstanceFollowRedirects(true);
                     conn.setRequestMethod(method); conn.setConnectTimeout(20000); conn.setReadTimeout(60000);
                     boolean hasUa = false; Iterator<String> it = headers.keys();
                     while (it.hasNext()) { String k = it.next(); if (k.equalsIgnoreCase("accept-encoding")) continue; conn.setRequestProperty(k, headers.getString(k)); if (k.equalsIgnoreCase("user-agent")) hasUa = true; }
@@ -1532,16 +1536,18 @@ public class KtPlugin extends Plugin {
                     if (body != null) { conn.setDoOutput(true); try (java.io.OutputStream os = conn.getOutputStream()) { os.write(Boolean.TRUE.equals(call.getBoolean("bodyBase64", false)) ? android.util.Base64.decode(body, android.util.Base64.DEFAULT) : body.getBytes(java.nio.charset.StandardCharsets.UTF_8)); } }
                     code = conn.getResponseCode();
                     String loc = conn.getHeaderField("Location");
-                    if (!KrDoh.on() || code < 300 || code >= 400 || loc == null || hop++ >= 9) break;
+                    if (noRedirect || !KrDoh.on() || code < 300 || code >= 400 || loc == null || hop++ >= 9) break;
                     at = new URL(at, loc); conn.disconnect();
                 }
                 final URL finalUrl = at;
                 try { java.util.List<String> set = conn.getHeaderFields().get("Set-Cookie"); if (set != null) { android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance(); for (String c : set) cm.setCookie(urlStr, c); } } catch (Exception ignored) {}
                 java.io.InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
                 java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-                if (in != null) { byte[] buf = new byte[1 << 16]; int n; while ((n = in.read(buf)) > 0) { bos.write(buf, 0, n); if (bos.size() > 50_000_000) break; } }
+                final long cap = maxBytes > 0 ? Math.min(maxBytes, 50_000_000L) : 50_000_000L; boolean truncated = false;
+                if (in != null) { byte[] buf = new byte[1 << 16]; int n; while ((n = in.read(buf)) > 0) { long room = cap - bos.size(); if (n > room) { bos.write(buf, 0, (int) room); truncated = maxBytes > 0; break; } bos.write(buf, 0, n); } }
+                if (truncated) { try { in.close(); } catch (Exception ignored) {} conn.disconnect(); }
                 byte[] bytes = bos.toByteArray();
-                JSObject ret = new JSObject(); ret.put("status", code); ret.put("url", KrDoh.on() ? finalUrl.toString() : conn.getURL().toString());
+                JSObject ret = new JSObject(); ret.put("status", code); ret.put("truncated", truncated); ret.put("url", KrDoh.on() ? finalUrl.toString() : conn.getURL().toString());
                 if (binary) ret.put("body", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)); else ret.put("body", new String(bytes, charsetOf(conn.getContentType(), bytes)));
                 JSObject hs = new JSObject(); for (java.util.Map.Entry<String, java.util.List<String>> e : conn.getHeaderFields().entrySet()) if (e.getKey() != null && !e.getValue().isEmpty()) hs.put(e.getKey().toLowerCase(), e.getValue().get(0));
                 ret.put("headers", hs); call.resolve(ret);

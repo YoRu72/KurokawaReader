@@ -78,6 +78,23 @@ export async function watchPlan(a: Anime, ep: number): Promise<{ task?: Task; pi
   return picked?.batch && covers ? { picked } : {};
 }
 export async function watchEpisode(a: Anime, ep: number, title: string, release?: TorrentResult, after?: () => void): Promise<void> {
+  // (Picking by itself on — Settings → Streaming —, nothing downloaded yet: the stream picked from every source, the
+  // next one tried when it does not start.)
+  if (!release) {
+    const P = await import('../streams/pick');
+    if (P.isEffectivelyEnabled(P.pickPrefs()) && !(await taskFor(a.id, ep))) {
+      const A = await import('../streams/autoplay'); const query = await buildQuery(a, ep);
+      const meta = { anilistId: a.id, title, episode: ep || undefined, cover: a.cover };
+      await A.watchAuto({ title, target: { kind: 'anime', query }, parentId: `anime:${a.id}`, type: 'series', videoId: `anilist:${a.id}:${ep}`, season: 1, episode: ep, meta,
+        torrent: (r, startup) => watchWith({ title, find: async () => r, meta: (best) => ({ ...meta, provider: best.provider, hash: best.hash, fileIdx: best.fileIdx }), pick: (x) => episodeFile(x, ep), picked: (r2) => rememberPick(a.id, r2), choose: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')), after, ...(startup ? { startup } : {}) }),
+        list: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')),
+        plain: () => plainEpisode(a, ep, title, undefined, after) });
+      return;
+    }
+  }
+  return plainEpisode(a, ep, title, release, after);
+}
+async function plainEpisode(a: Anime, ep: number, title: string, release?: TorrentResult, after?: () => void): Promise<void> {
   // (As in Hayase: the releases to choose from, the best one first — unless one is already here (or a batch
   // picked before goes on), or picking by itself was chosen.)
   if (!release && !getSettings().animeWatchAuto) { const plan = await watchPlan(a, ep); if (!plan.task && !plan.picked) { const m = await import('../views/animeEntry'); await m.torrentSheet(a, ep, 'stream'); return; } }
@@ -102,7 +119,10 @@ export async function watchEpisode(a: Anime, ep: number, title: string, release?
 /** The watcher itself, for anime and for films and series: a download already there, or the release `find`
  *  gives added to play in order (only its one file when it names one), then played as soon as its files are known. */
 export async function watchWith(o: { title: string; have?: () => Promise<Task | undefined>; find: () => Promise<TorrentResult | null>; meta: (r: TorrentResult) => Task['meta']; pick: (x: Task, r?: TorrentResult) => number; picked?: (r: TorrentResult) => void; choose?: () => void;
-  /** The chooser sheet the stream was picked in: put back when the player is left. */ after?: () => void }): Promise<void> {
+  /** The chooser sheet the stream was picked in: put back when the player is left. */ after?: () => void;
+  /** A release picked by itself (src/streams/autoplay.ts): told when it does not start — the download failed, or its
+   *  details or first data did not come within `ms` —; true when the next one is taken (this start then ends). */
+  startup?: { ms: number; fail: (why: string) => boolean } }): Promise<void> {
   running?.stop();
   const title = o.title;
   let stopped = false; let taskId = ''; let madeHere = false; let off: (() => void) | null = null; let chosen: TorrentResult | undefined; let gen = 0;
@@ -157,13 +177,17 @@ export async function watchWith(o: { title: string; have?: () => Promise<Task | 
         if (my !== gen) return;
         start.status(t('watchOpening'), 100); running = null;
         // (The same screen goes on as the real player: its own guard says «Starting the stream…» from the first moment.)
-        const { playTaskFile } = await import('../views/player'); await playTaskFile(x, fi, { start, after: o.after, another: o.choose });
+        const { playTaskFile } = await import('../views/player'); await playTaskFile(x, fi, { start, after: o.after, another: o.choose, ...(o.startup ? { startup: o.startup } : {}) });
       };
       if (ready(task)) { await go(task); return; }
       start.status(t('watchMeta'), 40);
+      // (A picked release whose details do not come in time, or whose download fails, gives way to the next one.)
+      const giveUp = (why: string): boolean => { if (my !== gen || !o.startup?.fail(why)) return false; stop(); start.close(); void leave(); return true; };
+      const suTimer = o.startup ? window.setTimeout(() => { if (my === gen && !ready(task!)) giveUp(t('streamNoStart')); }, o.startup.ms) : 0;
       off = eng.onChange((ts) => {
-        const x = ts.find((y) => y.id === taskId); if (!x || my !== gen) return;
-        if (x.state === 'failed') { off?.(); off = null; fail(x.error ?? t('watchNone')); return; }
+        const x = ts.find((y) => y.id === taskId); if (!x || my !== gen) { if (my !== gen) window.clearTimeout(suTimer); return; }
+        if (x.state === 'failed') { off?.(); off = null; window.clearTimeout(suTimer); if (giveUp(x.error ?? t('watchNone'))) return; fail(x.error ?? t('watchNone')); return; }
+        if (ready(x)) window.clearTimeout(suTimer);
         if (ready(x)) { void go(x); return; }
         start.status(`${t('watchMeta')} · ${t('peersN', { n: localDigits(x.peers ?? 0) })}`, 40);
       });

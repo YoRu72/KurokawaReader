@@ -62,7 +62,10 @@ export interface PlayerSource { url: string; name: string; task?: Task; fileInde
   /** Called when the player is left for good (not for the next episode): the chooser the stream was picked in is put back. */
   after?: () => void;
   /** Another stream to choose when this one fails (the chooser again). */
-  another?: () => void }
+  another?: () => void;
+  /** A stream picked by itself (src/streams/autoplay.ts): told when it does not start — an error before its first data,
+   *  or no first data within `ms` —; true when the next stream is taken (this player then closes quietly). */
+  startup?: { ms: number; fail: (why: string) => boolean } }
 interface SubTrack { id: string; name: string; lang?: string; cues: Cue[]; ass?: string; fmt: string }
 
 const fmtTime = (s: number): string => { if (!isFinite(s)) return '–:––'; s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60; return localDigits((h ? `${h}:${String(m).padStart(2, '0')}:` : `${m}:`) + String(sec).padStart(2, '0')); };
@@ -86,9 +89,20 @@ export function openPlayer(src: PlayerSource): void {
   const slang = (getSettings().subLangs ?? []).flatMap((l) => [l, ISO3[l] ?? '']).filter(Boolean).join(',');
   const video = (src.engine === 'mpv' ? mpvVideo(src.localPath ?? src.url, { start: src.startAt ? src.startAt : memoryOf(key)?.pos && P.resume === 'always' ? memoryOf(key)!.pos : 0, slang, alang: P.audioLangs.flatMap((l) => [l, ISO3[l] ?? '']).filter(Boolean).join(','), speed: P.defaultSpeed, headers: src.headers, extra: mpvExtra(P) }) : h('video', { playsinline: true, preload: 'auto', class: 'kt-video', crossorigin: 'anonymous' })) as HTMLVideoElement;
   const mpv: MpvControl | null = (video as HTMLVideoElement & { _mpv?: MpvControl })._mpv ?? null;
+  // (A picked stream that does not start gives way to the next one: an error before the first data — on mpv the
+  // web view is tried first, as always —, or nothing within the start-up time while the app is in front.)
+  if (src.startup) {
+    const su = src.startup; let first = false; let suTimer = 0;
+    const giveUp = (why: string): boolean => { if (first || playerGone) return false; window.clearTimeout(suTimer); first = true; if (!su.fail(why)) return false; goingOn = true; close(); return true; };
+    const arm = () => { suTimer = window.setTimeout(() => { if (document.hidden) { arm(); return; } giveUp(t('streamNoStart')); }, su.ms); };
+    video.addEventListener('loadeddata', () => { first = true; window.clearTimeout(suTimer); }, { once: true });
+    video.addEventListener('error', (e) => { if (mpv || first) return; if (giveUp(video.error?.message || t('stateFailed'))) e.stopImmediatePropagation(); });
+    arm();
+  }
   const stage = h('div', { class: 'kt-stage' }, video, h('canvas', { class: 'kt-ass' }), h('div', { class: 'kt-subs' }), h('div', { class: 'kt-subs top' }));
   const assCanvas = stage.querySelector('.kt-ass') as HTMLCanvasElement; const subBox = stage.querySelector('.kt-subs:not(.top)') as HTMLElement; const subTop = stage.querySelector('.kt-subs.top') as HTMLElement;
   const mem = memoryOf(key) ?? (key !== urlKey ? memoryOf(urlKey) : undefined);
+  let sourcesAsked = false; const preLead = Math.min(30_000, Math.max(10_000, (Number(getSettings().streamPick?.streamAutoPlayTimeoutSeconds ?? 3) || 0) * 1000)) / 1000;
   // (Everything the player hangs on the window or the document is taken off in one place when it closes.)
   const offs: (() => void)[] = []; const listen = <K extends string>(target: EventTarget, type: K, fn: (e: never) => void, opts?: AddEventListenerOptions) => { target.addEventListener(type, fn as EventListener, opts); offs.push(() => target.removeEventListener(type, fn as EventListener, opts)); };
   // ---- state
@@ -316,6 +330,8 @@ export function openPlayer(src: PlayerSource): void {
     // (A stream's place as played — not a jump to the end where its data stopped short.)
     if (d && P.markWatched && !watchedSent && (guard ? guard.played() : c) / d * 100 >= P.watchedAt) markWatched(false);
     // (Halfway through an episode: the next one's best release starts coming — Seanime's and Hayase's preload.)
+    // (The next episode's streams asked for shortly before the end, when that is set — src/streams/preload.ts.)
+    if (d && !sourcesAsked && d - c <= preLead) { sourcesAsked = true; const m = src.task?.meta ?? src.meta; if (m?.episode && getSettings().streamPick?.preloadNextEpisodeSources === true) void import('../streams/preload').then((x) => x.preloadNextSources(m)).catch(() => undefined); }
     if (d && !preloadSent && c / d >= 0.5) { preloadSent = true; const m = src.task?.meta ?? src.meta; if (m?.anilistId && m.episode && getSettings().animePreloadNext !== false) void import('../anime/watch').then((w) => w.preloadNext(m.anilistId!, m.episode!)).catch(() => undefined); }
     if (sleepAt && Date.now() >= sleepAt) { video.pause(); sleepAt = 0; toast(t('sleepTimerDone')); }
     if ('mediaSession' in navigator && d && Date.now() - lastPosState > 4000) { lastPosState = Date.now(); try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(c, d), playbackRate: video.playbackRate || 1 }); } catch { /* not supported */ } }
@@ -1092,7 +1108,7 @@ export function openPlayer(src: PlayerSource): void {
     const A = await import('../subs/auto'); const mine = () => chosenByHand || (!!current && !ownTracks.has(current.id));
     const { parseFilename } = await import('../anime/anitomy'); const m = src.task?.meta ?? src.meta; const parsed = parseFilename(src.name);
     autoState = { state: 'looking' }; refreshAuto();
-    const res = await A.autoFind({ title: m?.title ?? parsed.title ?? '', anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, episode: m?.episode ?? parsed.episode, videoName: (src.localPath ?? src.name).split(/[\\/]/).pop(), duration: video.duration > 0 ? video.duration : undefined, stop: () => playerGone || (apply && mine()) });
+    const res = await A.autoFind({ title: m?.title ?? parsed.title ?? '', anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, episode: m?.episode ?? parsed.episode, videoName: (m as { filename?: string } | undefined)?.filename ?? (src.localPath ?? src.name).split(/[\\/]/).pop(), videoSize: (m as { videoSize?: number } | undefined)?.videoSize, duration: video.duration > 0 ? video.duration : undefined, stop: () => playerGone || (apply && mine()) });
     if (playerGone) return;
     autoState = { state: !res.cands.length && res.errors.length && res.errors.length >= res.sources ? 'failed' : 'done', res }; refreshAuto();
     if (!apply || !res.applied || mine()) return;

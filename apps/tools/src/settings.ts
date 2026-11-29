@@ -120,6 +120,9 @@ export interface Settings {
   animeRepos: string[];
   /** «Ask for streams from»: every source, the installed add-ons only, or the plugins only (plugins.ts). */
   pluginScope?: 'all' | 'addons' | 'plugins';
+  /** Picking a stream by itself and going on to the next when one does not start (src/streams/pick.ts), and what the
+   *  stream list keeps of each source (src/streams/filters.ts); unset fields take their defaults. */
+  streamPick?: Partial<import('./streams/pick').PickPrefs>; streamChoice?: Partial<import('./streams/filters').ChoicePrefs>;
   /** A metadata-service (TMDB) key the user gives the plugins, empty by default. */
   pluginTmdbKey?: string;
   /** Auto-download rules (anime/auto.ts): a show's choices and the next episode to fetch. */

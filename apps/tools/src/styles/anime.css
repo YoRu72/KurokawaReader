@@ -958,3 +958,30 @@ html:not(.pc) .kt-abpill button { width: 52px; height: 52px; font-size: 18px; }
 .cut-segs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .cut-segs .chip { min-height: 40px; }
 .cut-segs .chip.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+/* The stream list (src/views/streamList.ts): one group per source, grey rows while it answers, its reason when it
+   failed; the chips and the refresh button above; the stream used last marked. Logical sides, so right-to-left
+   mirrors; the list ends clear of the sheet's footer. */
+.stream-tools { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0 2px; }
+.stream-tools .chip-row { margin-bottom: 6px; }
+.stream-refresh { flex: none; }
+.stream-list { padding-bottom: calc(12px + var(--safe-bottom, 0px)); }
+.stream-group { display: flex; flex-direction: column; gap: 2px; padding: 4px 0 8px; border-top: 1px solid color-mix(in srgb, var(--md-on-surface) 10%, transparent); }
+.stream-group:first-child { border-top: 0; }
+.stream-group-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 2px; min-height: 28px; }
+.stream-group-head b { font: 600 13px/1.3 var(--font-ui); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stream-group-head small { margin-inline-start: auto; }
+.stream-group-error { color: var(--md-error); text-align: end; overflow-wrap: anywhere; }
+.stream-skel { height: 52px; margin: 2px 8px; border-radius: 12px; background: var(--md-surface-container-high); position: relative; overflow: hidden; }
+.stream-skel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--md-on-surface) 8%, transparent) 50%, transparent 70%); background-size: 250% 100%; animation: kr-shimmer 1.3s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .stream-skel::after { animation: none; } }
+.result-row.last-used { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.rel-tag.t-last { background: var(--md-primary); color: var(--md-on-primary); }
+.result-play { flex: none; }
+.chip.failed { color: var(--md-error); }
+.stream-regex { width: 100%; box-sizing: border-box; font-family: var(--font-mono, monospace); }
+.stream-regex[aria-invalid='true'] { outline: 2px solid var(--md-error); }
+.stream-regex-error { color: var(--md-error); min-height: 1em; }
+.stream-presets { margin-bottom: 8px; }
+.stream-pick-names .chip-row { margin: 4px 0 8px; }
+html.pc .stream-sheet-list .result-row { padding: 8px 10px; }
+html.pc .stream-group-head { padding-inline: 10px; }

@@ -288,7 +288,9 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // Streaming: what becomes of an episode that was only downloaded to be watched now, once the player is left
     // (asked each time until a choice is remembered in the question itself).
     const streaming = s.addons.includes('anime') || s.addons.includes('tv') || s.addons.includes('player') ? card('streaming', t('streamSection'), h('p', { class: 'hint' }, t('streamKeepHint')),
-      row(t('streamKeepRow'), pickButton(t('streamKeepRow'), [['ask', t('streamKeepAsk')], ['keep', t('keepEpisodeKeep')], ['delete', t('keepEpisodeDelete')]], s.streamKeep ?? 'ask', (v) => { updateSettings({ streamKeep: v as 'ask' | 'keep' | 'delete' }); rerender(); }, t('close')))) : null;
+      row(t('streamKeepRow'), pickButton(t('streamKeepRow'), [['ask', t('streamKeepAsk')], ['keep', t('keepEpisodeKeep')], ['delete', t('keepEpisodeDelete')]], s.streamKeep ?? 'ask', (v) => { updateSettings({ streamKeep: v as 'ask' | 'keep' | 'delete' }); rerender(); }, t('close'))),
+      // (Picking a stream by itself, failing over, and what the stream list keeps — ../streams/settingsRows.)
+      (() => { const box = h('div', { class: 'stream-pick-settings' }); void import('../streams/settingsRows').then((m) => box.replaceChildren(...m.streamPickRows({ row, toggle, rerender }))).catch(() => undefined); return box; })()) : null;
     // Subtitles (with the Subtitles or Player add-on): the one ordered list of languages (packs, search, auto-find
     // and the video's own tracks read it), and «Find subtitles automatically» with its sources — ../subs/autoSettings.
     const subLangs = s.addons.includes('subtitles') || s.addons.includes('player') ? (() => {

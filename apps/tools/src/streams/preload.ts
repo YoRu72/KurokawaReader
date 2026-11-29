@@ -1,0 +1,24 @@
+// The next episode's streams asked for before this one ends (Settings → Streaming, off by default): the same
+// search the page would start, kept as its session, so «Watch now» on the next episode has its answers at once.
+// Only an episode that has aired, and only online.
+import { gather } from './gather';
+import { pickPrefs } from './pick';
+
+/** How long before the end the search starts: the wait setting, at least 10 s, at most 30 s. */
+export const leadMs = (timeoutSeconds = pickPrefs().streamAutoPlayTimeoutSeconds): number => Math.min(30_000, Math.max(10_000, timeoutSeconds * 1000));
+const done = new Set<string>();
+export async function preloadNextSources(m: { anilistId?: number; imdbId?: string; season?: number; episode?: number }): Promise<void> {
+  if (!pickPrefs().preloadNextEpisodeSources || (typeof navigator !== 'undefined' && navigator.onLine === false) || !m.episode) return;
+  const key = `${m.anilistId ?? m.imdbId}:${m.season ?? ''}:${m.episode}`; if (done.has(key)) return; done.add(key);
+  if (m.imdbId && m.season !== undefined) {
+    const cm = await import('../tv/cinemeta'); const meta = await cm.meta('series', m.imdbId);
+    const vs = (meta.videos ?? []).filter((v) => v.season > 0); const i = vs.findIndex((v) => v.season === m.season && v.episode === m.episode); const next = i >= 0 ? vs[i + 1] : undefined;
+    if (!next || !cm.aired(next)) return;
+    await gather({ kind: 'title', type: 'series', metaId: meta.id, season: next.season, episode: next.episode, videoId: next.id, tmdbId: meta.tmdb });
+  } else if (m.anilistId) {
+    const al = await import('../anilist'); const a = await al.media(m.anilistId);
+    const aired = a.nextAiring ? a.nextAiring.episode - 1 : a.episodes ?? 0; if (aired && m.episode + 1 > aired) return;
+    const { buildQuery } = await import('../anime/providers');
+    await gather({ kind: 'anime', query: await buildQuery(a, m.episode + 1) });
+  }
+}

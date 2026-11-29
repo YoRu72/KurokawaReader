@@ -98,12 +98,19 @@ const enc = (text, pass) => { const salt = crypto.randomBytes(8); let d = Buffer
   const t0 = Date.now();
   await p.locator('.tv-movie .btn.text').first().click();
   await p.waitForSelector('.torrent-list .result-row', { timeout: 20000 }).catch(() => undefined);
+  const firstAt = Date.now() - t0;
+  // (Each source is its own group, shown as it answers: the good plugin's rows come first, the hanging one's group stays
+  // grey until its limit.)
+  ok('the good plugin\'s rows show before the hanging one has ended (each group as it answers)', firstAt < 3500 && !!(await p.$('.stream-group.s-loading')), firstAt);
+  await p.waitForFunction(() => !document.querySelector('.stream-group.s-loading'), null, { timeout: 20000 }).catch(() => undefined);
   const took = Date.now() - t0;
+  const groups = await p.$$eval('.stream-group', (es) => es.map((e) => e.className + ' ' + e.innerText.replace(/\s+/g, ' ')));
+  ok('the failing plugins\' groups say why', groups.some((g) => /s-failed/.test(g) && /Throwing Plugin/.test(g) && /boom from plugin/.test(g)) && groups.some((g) => /s-failed/.test(g) && /Hanging Plugin/.test(g) && /timed out/.test(g)), groups);
   const list = await p.$$eval('.torrent-list .result-row', (es) => es.map((e) => e.innerText.replace(/\s+/g, ' ')));
   console.log('stream list:', list, `(${took} ms)`);
   ok('the stream list shows the good plugin\'s two streams, labelled with its name', list.length === 2 && list.every((x) => /Good Plugin/.test(x)) && list.some((x) => /Good 1080p/.test(x)) && list.some((x) => /1080p/.test(x)), list);
   ok('nothing from the other three (no forged or leaked result)', !list.some((x) => /LEAK|forged|evil/.test(x)));
-  ok('the hanging plugin ended at the limit (the list came after it, not later)', took >= 3500 && took < 15000, took);
+  ok('the hanging plugin ended at the limit (its group stopped loading then, not later)', took >= 3500 && took < 15000, took);
   ok('the good plugin\'s request went out through the app (its own header, no cookie)', siteHits.length === 1 && siteHits[0].path === '/film/603?type=movie' && siteHits[0].asked === 'yes' && !siteHits[0].cookie, siteHits);
   // Health, back on the Sources screen.
   await p.goto(`${LOCAL}/#/settings/anime`); await p.reload(); await p.waitForSelector('.plugin-row');

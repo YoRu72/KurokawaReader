@@ -3,8 +3,13 @@
 // it will answer.
 import { ktPlugin } from './native';
 
-export interface HttpResult { status: number; url: string; headers: Record<string, string>; body: string }
-export interface HttpInit { method?: string; headers?: Record<string, string>; body?: string; bodyBase64?: boolean; binary?: boolean; /** Given up after this long (the shells stop the request too; the page stops waiting either way). */ timeoutMs?: number }
+export interface HttpResult { status: number; url: string; headers: Record<string, string>; body: string; /** The body was cut at `maxBytes` (the rest never read). */ truncated?: boolean }
+export interface HttpInit { method?: string; headers?: Record<string, string>; body?: string; bodyBase64?: boolean; binary?: boolean; /** Given up after this long (the shells stop the request too; the page stops waiting either way). */ timeoutMs?: number;
+  /** A redirect handed back as it is (3xx with its Location) instead of followed — the caller checks each hop. Where a
+   *  layer cannot read a redirect (the web's fetch), the request fails rather than follow it unchecked. */ noRedirect?: boolean;
+  /** The body read only this far (bytes); the rest is never downloaded and `truncated` is set. */ maxBytes?: number }
+/** A redirect the layer could not hand back readable (the web's fetch hides it): never followed. */
+export const REDIRECT_HIDDEN = 'redirect not readable here';
 
 export async function request(url: string, init: HttpInit = {}): Promise<HttpResult> {
   if (!init.timeoutMs) return requestNow(url, init);
@@ -39,11 +44,19 @@ const viaWeb = (host: string): boolean => { const at = webHosts()[host]; return 
 const rememberWeb = (host: string): void => { const w = webHosts(); w[host] = Date.now(); try { localStorage.setItem(WEB_KEY, JSON.stringify(w)); } catch { /* full */ } };
 const forgetWeb = (host: string): void => { const w = webHosts(); delete w[host]; try { localStorage.setItem(WEB_KEY, JSON.stringify(w)); } catch { /* full */ } };
 async function webFetch(url: string, init: HttpInit): Promise<HttpResult> {
-  const r = await fetch(url, { method: init.method ?? 'GET', headers: init.headers, signal: init.timeoutMs && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(init.timeoutMs) : undefined, body: init.body ? (init.bodyBase64 ? Uint8Array.from(atob(init.body), (c) => c.charCodeAt(0)) : init.body) : undefined });
+  const r = await fetch(url, { method: init.method ?? 'GET', headers: init.headers, redirect: init.noRedirect ? 'manual' : 'follow', signal: init.timeoutMs && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(init.timeoutMs) : undefined, body: init.body ? (init.bodyBase64 ? Uint8Array.from(atob(init.body), (c) => c.charCodeAt(0)) : init.body) : undefined });
+  // (The browser hides a redirect's address from the page: it is refused, never followed blind.)
+  if (init.noRedirect && (r.type === 'opaqueredirect' || (r.redirected && r.url !== url))) throw new Error(REDIRECT_HIDDEN);
   const headers: Record<string, string> = {}; r.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });
-  const buf = new Uint8Array(await r.arrayBuffer());
+  let truncated = false; let buf: Uint8Array;
+  if (init.maxBytes && init.maxBytes > 0 && r.body) {
+    // (Read only up to the cap; the rest of the answer is let go unread.)
+    const rd = r.body.getReader(); const parts: Uint8Array[] = []; let n = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done || !value) break; const room = init.maxBytes - n; if (value.length > room) { parts.push(value.subarray(0, room)); n += room; truncated = true; void rd.cancel().catch(() => undefined); break; } parts.push(value); n += value.length; }
+    buf = new Uint8Array(n); let at = 0; for (const p of parts) { buf.set(p, at); at += p.length; }
+  } else buf = new Uint8Array(await r.arrayBuffer());
   let body: string; if (init.binary) { let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000)); body = btoa(s); } else body = new TextDecoder().decode(buf);
-  return { status: r.status, url: r.url, headers, body };
+  return { status: r.status, url: r.url || url, headers, body, ...(truncated ? { truncated } : {}) };
 }
 /** A fetch-like function handed to add-ons: the app's request layer behind the Response they expect. */
 export function addonFetch(): (input: string, init?: RequestInit) => Promise<Response> {
