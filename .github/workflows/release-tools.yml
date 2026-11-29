@@ -248,6 +248,10 @@ jobs:
   gif-pack:
     needs: version
     name: GIF add-on pack
+    # (The called workflow's own «publish» job asks for contents: write; a caller that grants less cannot start at all.
+    # That job never runs from here — it is for a manual run of pack-gif.yml.)
+    permissions:
+      contents: write
     uses: ./.github/workflows/pack-gif.yml
 
   # ---------- The Rust (Tauri) build: the computer app ----------
