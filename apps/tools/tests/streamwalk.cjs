@@ -105,6 +105,10 @@ async function hlsPart() {
   const lists = [...body.matchAll(/strs\(&\[([\s\S]*?)\]\)/g)].map((m) => ({ at: m.index, w: [...m[1].matchAll(/"([^"]*)"/g)].map((x) => x[1]) }));
   const iAt = body.indexOf('v.push("-i"'); const pre = lists.filter((l) => l.at < iAt); const post = lists.filter((l) => l.at > iAt);
   const args = (u) => [...pre[0].w, 'kt-walk', ...pre.slice(1).flatMap((l) => l.w), '-i', u, ...post.flatMap((l) => l.w).map((w) => (w === 'pipe:1' ? path.join(dir, `out-${crypto.randomBytes(3).toString('hex')}.mp4`) : w))];
+  // (The ffmpeg that reads the network here: on Linux the app's static build (first on PATH in the release run) dies on
+  // any network input — a static glibc cannot resolve — so the system's own is used when there is one. What is
+  // checked is remux_args, not the program; no Linux build is shipped.)
+  const NETFF = process.platform === 'linux' && fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : 'ffmpeg';
   const results = {};
   for (const mode of ['ok', '404once', 'never']) {
     let hit = 0; const seen = new Set();
@@ -114,7 +118,7 @@ async function hlsPart() {
       if (!fs.existsSync(f)) { r.writeHead(404); r.end(); return; } r.writeHead(200); fs.createReadStream(f).pipe(r);
     }).listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
     const t0 = Date.now(); const a = args(`http://127.0.0.1:${srv.address().port}/list.m3u8`); const out = a[a.length - 1];
-    const code = await new Promise((res) => { const pr = spawn('ffmpeg', a, { stdio: ['ignore', 'ignore', 'pipe'] }); let err = ''; pr.stderr.on('data', (d) => { err += d; }); const kill = setTimeout(() => { pr.kill('SIGKILL'); }, 60000); pr.on('close', (c) => { clearTimeout(kill); res({ c, err: err.slice(-300) }); }); });
+    const code = await new Promise((res) => { const pr = spawn(NETFF, a, { stdio: ['ignore', 'ignore', 'pipe'] }); let err = ''; pr.stderr.on('data', (d) => { err += d; }); const kill = setTimeout(() => { pr.kill('SIGKILL'); }, 60000); pr.on('close', (c) => { clearTimeout(kill); res({ c, err: err.slice(-300) }); }); });
     let dur = 0; try { dur = Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', out]).toString().trim()) / 25 || 0; } catch { /* none */ }
     results[mode] = { secs: (Date.now() - t0) / 1000, code: code.c, dur, hit }; srv.close(); srv.closeAllConnections?.();
   }
