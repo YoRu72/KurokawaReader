@@ -35,8 +35,11 @@ export function postPanel(onChange: () => void, onChooser?: () => void): PostPan
   };
   const tile = (x: Item, i: number) => h('button', { type: 'button', class: 'post-tile', title: x.text || x.name || '', onclick: () => { if (on.has(i)) on.delete(i); else on.add(i); paint(); } },
     x.thumb || x.kind === 'image' ? h('img', { src: x.thumb || x.href, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(icon(x.kind === 'image' ? 'image' : 'film')); } }) : icon('film'),
-    x.kind !== 'image' ? h('span', { class: 'post-kind' }, icon(x.kind === 'gif' ? 'images' : 'play'), x.kind === 'gif' ? 'GIF' : t('videoKind')) : null,
-    tileMeta(x) ? h('span', { class: 'post-meta', dir: 'ltr' }, tileMeta(x)) : null,
+    // (One pill at the bottom: the kind's glyph, then the size and length when known, else the kind's word. Two pills did not fit a tile.)
+    x.kind !== 'image' || tileMeta(x) ? h('span', { class: 'post-kind' },
+      x.kind !== 'image' ? icon(x.kind === 'gif' ? 'images' : 'play') : null,
+      x.kind === 'gif' ? 'GIF' : (x.kind === 'video' && !tileMeta(x) ? t('videoKind') : null),
+      tileMeta(x) ? h('span', { class: 'post-meta', dir: 'ltr' }, tileMeta(x)) : null) : null,
     h('span', { class: 'post-tick' }, icon('check')));
   const quoteGrid = h('div', { class: 'post-grid' });
   const show = (title: string, list0: Item[]) => {

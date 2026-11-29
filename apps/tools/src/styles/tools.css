@@ -87,9 +87,9 @@ html.pc .fab { display: none; }
 .post-tile:active { transform: scale(.97); }
 .post-tile.on { outline-color: var(--md-primary); }
 .post-tile:not(.on) > img { opacity: .45; }
-.post-kind { position: absolute; inset-inline-start: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px 2px 5px; border-radius: 999px; background: rgb(0 0 0 / .62); color: #fff; font-size: 10.5px; font-weight: 600; }
+.post-kind { position: absolute; inset-inline-start: 6px; bottom: 6px; display: inline-flex; max-width: calc(100% - 12px); box-sizing: border-box; white-space: nowrap; overflow: hidden; align-items: center; gap: 3px; padding: 2px 7px 2px 5px; border-radius: 999px; background: rgb(0 0 0 / .62); color: #fff; font-size: 10.5px; font-weight: 600; }
 .post-kind svg { width: 11px; height: 11px; }
-.post-meta { position: absolute; inset-inline-start: 6px; top: 6px; padding: 2px 6px; border-radius: 999px; background: rgb(0 0 0 / .62); color: #fff; font-size: 10px; font-weight: 600; }
+.post-meta { unicode-bidi: isolate; }
 .post-quote-head { margin: 12px 2px 0; display: flex; align-items: center; gap: 4px; color: var(--md-on-surface-variant); }
 .post-quote-head svg { width: 14px; height: 14px; }
 .post-tick { position: absolute; top: 6px; inset-inline-end: 6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / .45); color: transparent; border: 2px solid #fff; box-sizing: border-box; }
