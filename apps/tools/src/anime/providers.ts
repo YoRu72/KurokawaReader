@@ -31,9 +31,11 @@ export interface TorrentResult {
   accuracy: Accuracy; date?: Date; type?: 'batch' | 'best' | 'alt'; provider: string; resolution?: string; episode?: number; group?: string; fileIdx?: number;
   /** A direct URL (a debrid-resolved stream) instead of a torrent. */
   url?: string;
+  /** Request headers the direct URL needs (a plugin's stream), handed to the player and the downloader. */
+  headers?: Record<string, string>;
 }
 
-export type ProviderFormat = 'module' | 'hayase' | 'seanime' | 'stremio';
+export type ProviderFormat = 'module' | 'hayase' | 'seanime' | 'stremio' | 'plugin';
 export interface ProviderEntry {
   id: string; name: string; description?: string; version: string; format: ProviderFormat; icon?: string;
   /** Where the code is (and, for Hayase/Seanime, where the manifest came from). */
@@ -48,6 +50,9 @@ export interface ProviderEntry {
   /** A manifest add-on's catalogues, the types and id prefixes of its title data, its hints, and the query string of
    *  its manifest address (carried onto every request). */
   catalogs?: AddonCatalogDef[]; metaRes?: { types?: string[]; idPrefixes?: string[] }; hints?: AddonHints; query?: string;
+  /** A plugin (plugins.ts): its script's pinned SHA-256, a newer script waiting for review, the types it declares,
+   *  whether it has a settings sheet, whether its manifest allows it on, whether its repository is off. */
+  sha256?: string; pending?: { sha256: string; version: string; entry: Partial<ProviderEntry> }; pluginTypes?: string[]; hasSettings?: boolean; manifestEnabled?: boolean; repoOff?: boolean; formats?: string[];
 }
 export type AddonResource = 'stream' | 'subtitles' | 'catalog' | 'meta';
 export interface AddonCatalogDef { type: string; id: string; name?: string; extra?: { name: string; isRequired?: boolean; options?: string[] }[]; extraSupported?: string[]; extraRequired?: string[] }
@@ -58,6 +63,7 @@ const KEY = 'anime:providers';
 let list: ProviderEntry[] | null = null;
 export async function providers(): Promise<ProviderEntry[]> { list ??= (await db.getMeta<ProviderEntry[]>(KEY)) ?? []; return list; }
 async function keep(l: ProviderEntry[]): Promise<void> { list = l; await db.setMeta(KEY, l); }
+export const saveProviders = keep;
 
 /* ---------- installing ---------- */
 type HayaseManifest = { manifestVersion: number; id: string; name: string; description?: string; version: string; type: string; accuracy?: Accuracy; icon?: string; media?: string; languages?: string[]; code: string; options?: ProviderEntry['options'] };
@@ -147,11 +153,11 @@ export async function installRepo(url: string): Promise<ProviderEntry[]> {
   const repos = getSettings().animeRepos; if (!repos.includes(url)) updateSettings({ animeRepos: [...repos, url] });
   return found;
 }
-export async function removeProvider(id: string): Promise<void> { await db.deleteFile(`provider:${id}`).catch(() => undefined); await keep((await providers()).filter((x) => x.id !== id)); modules.delete(id); }
+export async function removeProvider(id: string): Promise<void> { await db.deleteFile(`provider:${id}`).catch(() => undefined); await db.deleteFile(`provider-pending:${id}`).catch(() => undefined); await keep((await providers()).filter((x) => x.id !== id)); modules.delete(id); }
 export async function setEnabled(id: string, on: boolean): Promise<void> { const l = await providers(); const p = l.find((x) => x.id === id); if (p) { p.enabled = on; await keep([...l]); } }
 /** One provider moved up (-1) or down (1): the order streams are asked in and add-on rows are shown in. */
 export async function moveProvider(id: string, dir: -1 | 1): Promise<void> { const l = [...(await providers())]; const i = l.findIndex((x) => x.id === id); const j = i + dir; if (i < 0 || j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; await keep(l); }
-export async function updateAll(): Promise<number> { let n = 0; for (const u of getSettings().animeRepos) { try { n += (await installRepo(u)).length; } catch { /* offline */ } } return n; }
+export async function updateAll(): Promise<number> { let n = 0; for (const u of getSettings().animeRepos) { try { n += (await installRepo(u)).length; } catch { /* offline */ } } n += await import('./plugins').then((P) => P.refreshDuePluginRepos(true)).catch(() => 0); return n; }
 export const optionsOf = (p: ProviderEntry): Record<string, string | number | boolean> => { const out: Record<string, string | number | boolean> = {}; for (const [k, v] of Object.entries(p.options ?? {})) if (v.default !== undefined) out[k] = v.default as string; return { ...out, ...(getSettings().addonSettings[p.code.startsWith('addon:') ? p.code.slice(6) : p.id] ?? {}) }; };
 
 /* ---------- running ---------- */
@@ -310,6 +316,7 @@ const withTimeout = <T>(p: Promise<T>, ms: number, what: string): Promise<T> => 
 /** Runs one provider for a query: `single` for an episode, `batch`/`movie` otherwise (Seanime's `smartSearch`/`search`). */
 export async function runProvider(p: ProviderEntry, q: AnimeQuery): Promise<TorrentResult[]> {
   if (p.format === 'stremio') return servesStreams(p) ? runStremio(p, q) : [];
+  if (p.format === 'plugin') { const P = await import('./plugins'); const r = await P.runPlugin(p, P.animePluginTitle(q)); if (r.error) throw new Error(r.error); if (r.skip && !r.quiet) throw new Error(r.skip); return r.results; }
   const mod = await load(p); const opts = optionsOf(p);
   const isMovie = q.media.format === 'MOVIE' || (q.media.episodes === 1 && q.episode <= 1);
   let raw: unknown[] = [];
@@ -373,7 +380,8 @@ const answers = new Map<string, { at: number; res: TorrentResult[] }>(); const K
 const keyOf = (p: ProviderEntry, q: AnimeQuery) => [p.id, q.anilistId, q.episode, q.query ?? '', q.resolution ?? '', (q.exclusions ?? []).join()].join('|');
 export async function searchAll(q: AnimeQuery, onEach: (p: ProviderEntry, res: TorrentResult[] | Error) => void, opt: { enough?: (all: TorrentResult[]) => boolean; grace?: number; fresh?: boolean } = {}): Promise<TorrentResult[]> {
   await syncBuiltins().catch(() => undefined);
-  const ps = (await providers()).filter((p) => p.enabled && p.role !== 'stream' && servesStreams(p));
+  const P = await import('./plugins'); const scope = P.pluginScope(); void P.refreshDuePluginRepos().catch(() => undefined);
+  const ps = (await providers()).filter((p) => p.enabled && p.role !== 'stream' && servesStreams(p) && P.inScope(p, scope) && (p.format !== 'plugin' || P.pluginUsable(p)));
   const all: TorrentResult[] = []; const seen = new Map<string, TorrentResult>();
   let early: (() => void) | null = null; let graceTimer = 0;
   const took = (p: ProviderEntry, r: TorrentResult[]) => {

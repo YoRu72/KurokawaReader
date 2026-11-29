@@ -118,6 +118,10 @@ export interface Settings {
   anilistAutoProgress: boolean;
   /** Anime: extension repositories (Hayase index.json or Seanime marketplace URLs), the preferred quality, adult shows. */
   animeRepos: string[];
+  /** «Ask for streams from»: every source, the installed add-ons only, or the plugins only (plugins.ts). */
+  pluginScope?: 'all' | 'addons' | 'plugins';
+  /** A metadata-service (TMDB) key the user gives the plugins, empty by default. */
+  pluginTmdbKey?: string;
   /** Auto-download rules (anime/auto.ts): a show's choices and the next episode to fetch. */
   animeAuto: unknown[];
   animeQuality: '' | '2160' | '1080' | '720' | '480';

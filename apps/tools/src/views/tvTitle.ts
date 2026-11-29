@@ -134,18 +134,26 @@ function pickFile(x: Task, v?: TvEpisode): number {
 }
 async function watch(m: TvMeta, v?: TvEpisode): Promise<void> {
   const { watchWith } = await import('../anime/watch');
-  await watchWith({ title: titleOf(m, v), have: async () => (await tasksOf(m.id)).find((x) => (v ? x.meta?.season === v.season && x.meta?.episode === v.episode : true)), find: async () => bestOf(await streams(m.type, idOf(m, v))), meta: (r) => metaOf(m, r as TvRelease, v), pick: (x) => pickFile(x, v) });
+  await watchWith({ title: titleOf(m, v), have: async () => (await tasksOf(m.id)).find((x) => (v ? x.meta?.season === v.season && x.meta?.episode === v.episode : true)), find: async () => bestOf(await found(m, v)), meta: (r) => metaOf(m, r as TvRelease, v), pick: (x) => pickFile(x, v) });
 }
 async function downloadBest(m: TvMeta, v?: TvEpisode): Promise<void> {
   toast(t('watchFinding'));
-  try { const best = bestOf(await streams(m.type, idOf(m, v))); if (!best) { toast(t('watchNone'), 'error', 5000); void releasesSheet(m, v); return; } await addRelease(m, best, v); }
+  try { const best = bestOf(await found(m, v)); if (!best) { toast(t('watchNone'), 'error', 5000); void releasesSheet(m, v); return; } await addRelease(m, best, v); }
   catch (e) { toast(String((e as Error).message ?? e), 'error', 6000); }
+}
+/** A film's or an episode's releases: Torrentio's and the plugins', as «Ask for streams from» says (one failing
+ *  does not hide the other's); `onSkip` told why the plugins could not be asked. */
+async function found(m: TvMeta, v?: TvEpisode, onSkip?: (why: string) => void): Promise<TvRelease[]> {
+  const P = await import('../anime/plugins'); const scope = P.pluginScope();
+  const [a, b] = await Promise.allSettled([scope === 'plugins' ? Promise.resolve([]) : streams(m.type, idOf(m, v)), P.pluginReleases({ tmdbId: m.tmdb, kind: m.type === 'movie' ? 'movie' : 'tv', season: v?.season, episode: v?.episode }, onSkip)]);
+  if (a.status === 'rejected' && (b.status === 'rejected' || !b.value.length)) throw a.reason;
+  return [...(a.status === 'fulfilled' ? a.value : []), ...(b.status === 'fulfilled' ? (b.value as TvRelease[]) : [])];
 }
 const canPick = () => !!getEngine().torrentInfo && getEngine().can.pickFiles;
 /** A release added: only the episode's file of a season pack (Torrentio names it); `choose` shows the pack's
  *  files to tick first. False when the choice was cancelled. */
 async function addRelease(m: TvMeta, r: TvRelease, v?: TvEpisode, choose = false): Promise<boolean> {
-  const source = r.url ? { url: r.url } : { magnet: magnetOf(r) };
+  const source = r.url ? { url: r.url, ...(r.headers ? { headers: r.headers } : {}) } : { magnet: magnetOf(r) };
   let files = !r.url && r.fileIdx !== undefined ? [r.fileIdx] : undefined;
   if (choose && !r.url) {
     const { pickFiles } = await import('./pickFiles');
@@ -209,7 +217,7 @@ async function releasesSheet(m: TvMeta, v?: TvEpisode): Promise<void> {
       return r.url || !canPick() ? main : h('div', { class: 'result-wrap' }, main, h('button', { type: 'button', class: 'icon-btn result-files', title: t('pickFilesTitle'), 'aria-label': t('pickFilesTitle'), onclick: () => go(r, true) }, icon('list')));
     }) : [h('p', { class: 'empty small' }, t('noResults'))]));
   };
-  try { all = await streams(m.type, idOf(m, v)); redraw(); } catch (e) { list.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); }
+  try { all = await found(m, v, (why) => { byName.textContent = t('pluginSkipped', { why }); }); redraw(); } catch (e) { list.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); }
 }
 /** Following a series: new episodes fetched as they come out, from the one set, in the quality set. */
 function followSheet(m: TvMeta, changed: () => void): void {
