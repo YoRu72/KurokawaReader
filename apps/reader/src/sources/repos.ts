@@ -63,8 +63,21 @@ let cache: Repo[] | null = null;
 
 export async function listRepos(): Promise<Repo[]> {
   if (cache) return cache;
-  cache = (await db.getMeta<Repo[]>(META)) ?? [];
+  const stored = (await db.getMeta<Repo[]>(META)) ?? [];
+  let moved = false;
+  cache = stored.map((r) => { const to = rehomed(r); if (to !== r) moved = true; return to; });
+  if (moved) await db.setMeta(META, cache);
   return cache;
+}
+/** The app's repository moved: an extension added from its add-on folder (a word like «otl», or the file's
+ *  address in the old repository) is fetched from where that folder is now. The key stays, so nothing
+ *  installed or kept from it is lost. */
+const OLD_ADDON = /^https?:\/\/raw\.githubusercontent\.com\/[^/]+\/KurokawaReader\/(?:refs\/heads\/)?[^/]+\/repo\/(.+)$/i;
+export function rehomed(r: Repo): Repo {
+  const word = hiddenAddress(r.given);
+  const old = OLD_ADDON.exec(r.url);
+  const url = word ?? (old ? addonUrl(old[1]) : r.url);
+  return url === r.url ? r : { ...r, url, error: undefined };
 }
 async function saveRepos(list: Repo[]): Promise<void> { cache = list; await db.setMeta(META, list); }
 
