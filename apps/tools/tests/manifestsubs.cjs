@@ -52,9 +52,9 @@ globalThis.__settings = { animeRepos: [], subLangs: ['en', 'ar'], addonSettings:
 globalThis.window = globalThis; globalThis.addEventListener = () => {};
 
 (async () => {
-  const entry = `export * as P from './anime/providers'; export * as S from './subs/search'; export * as M from './subs/manifestSubs';`;
+  const entry = `export * as P from './anime/providers'; export * as S from './subs/search'; export * as M from './subs/manifestSubs'; export * as K from './anime/market';`;
   const out = await esb.build({ stdin: { contents: entry, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', write: false, plugins: [stubPlugin], logLevel: 'error' });
-  const { P, S, M } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+  const { P, S, M, K } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
 
   // ---------- installing ----------
   for (const u of ['https://subs.example.test/cfg/manifest.json', 'https://both.example.test/manifest.json', 'https://broken.example.test/manifest.json', 'https://badjson.example.test/manifest.json']) await P.installRepo(u);
@@ -107,5 +107,12 @@ globalThis.window = globalThis; globalThis.addEventListener = () => {};
   ok('runProvider on a subtitles-only add-on answers nothing, asks nothing', (await P.runProvider(by('stremio:sub.only'), aq)).length === 0 && !asked.some((x) => x.u.startsWith('https://subs.example.test/cfg/stream')));
   ok('the old stream record is never asked for subtitles', ever.length > 0 && !ever.some((u) => u.startsWith('https://old.example.test/subtitles')));
 
+  // ---------- a community list of manifest add-ons, read as a marketplace ----------
+  const L = (o) => K.listedEntry(o);
+  const good = L({ transportUrl: 'https://one.example.test/x/manifest.json', manifest: { id: 'one', name: 'One', resources: ['catalog', { name: 'stream', types: ['series'] }], idPrefixes: ['tt', 'kitsu'] } });
+  ok('a listed add-on that hands out streams becomes an entry', !!good && good.entry.id === 'stremio:one' && good.entry.code === 'https://one.example.test/x' && good.entry.serves.join() === 'stream' && good.entry.media === 'tt,kitsu', good);
+  ok('a catalogue-only add-on is left out', L({ transportUrl: 'https://two.example.test/manifest.json', manifest: { id: 'two', name: 'Two', resources: ['catalog'] } }) === null);
+  ok('one that must be configured first is left out', L({ transportUrl: 'https://three.example.test/manifest.json', manifest: { id: 'three', name: 'Three', resources: ['stream'], behaviorHints: { configurationRequired: true } } }) === null);
+  ok('a plain-http or malformed address is left out', L({ transportUrl: 'http://four.example.test/manifest.json', manifest: { id: 'four', name: 'Four', resources: ['stream'] } }) === null && L({ manifest: { id: 'five', name: 'Five', resources: ['stream'] } }) === null && L(null) === null);
   console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
