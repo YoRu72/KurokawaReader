@@ -4879,4 +4879,6 @@ export const ar: Partial<Strings> = {
   framesGifSaved: "حُفِظت صورة GIF: «{name}» ({size})",
   framesGifMake: "صنع صورة GIF",
   framesGifNone: "اختر صورتين على الأقلّ.",
+  // Manifest add-ons: what they serve, set-up, health, Discover rows, links that add one
+  addonServesStream: "البثّ", addonServesCatalog: "فهرس", addonServesMeta: "بيانات العناوين", addonConfigure: "الإعداد", addonNeedsSetup: "يحتاج إلى إعداد", addonNeedsSetupHint: "أتمَّ الإعداد في صفحة الإضافة، ثم ألصِق العنوان الذي تعطيك إيّاه تحت «مستودعات الامتدادات».", addonHealthOk: "آخر استجابة {when}", addonHealthErr: "آخر خطأ: {why}", addonHealthNone: "لم تُسأل بعد", addonRowHide: "أخفِ هذا الصفّ", addonRowHidden: "أُخفي الصفّ", addonRowsShow: "أظهِر صفوف «اكتشف» المخفيّة ({n})", addonLinkTitle: "أتُضاف هذه الإضافة؟", addonLinkHint: "يطلب رابطٌ إضافةَ إضافةٍ ذات بيان. لا تُضِفها إلّا إن وثقتَ بمصدرها.", addonLinkBad: "رابط الإضافة هذا غير صالح.", tvMoreLikeThis: "المزيد ممّا يشبهه",
 };

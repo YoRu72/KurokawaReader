@@ -3789,4 +3789,6 @@ export const ja: Partial<Strings> = {
   framesGifSaved: "GIF を保存しました: {name}（{size}）",
   framesGifMake: "GIF を作る",
   framesGifNone: "2 枚以上の画像を選んでください。",
+  // Manifest add-ons: what they serve, set-up, health, Discover rows, links that add one
+  addonServesStream: "ストリーム", addonServesCatalog: "カタログ", addonServesMeta: "作品データ", addonConfigure: "設定する", addonNeedsSetup: "設定が必要", addonNeedsSetupHint: "アドオンのページで設定を終えたら、表示されたアドレスを「拡張機能リポジトリ」に貼り付けてください。", addonHealthOk: "最後の応答 {when}", addonHealthErr: "最後のエラー: {why}", addonHealthNone: "まだ問い合わせていません", addonRowHide: "この行を隠す", addonRowHidden: "行を隠しました", addonRowsShow: "隠した「見つける」の行を表示 ({n})", addonLinkTitle: "このアドオンを追加しますか？", addonLinkHint: "リンクがマニフェストアドオンの追加を求めています。出どころを信頼できる場合のみ追加してください。", addonLinkBad: "このアドオンのリンクは無効です。", tvMoreLikeThis: "似た作品",
 };

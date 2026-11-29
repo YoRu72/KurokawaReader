@@ -3,7 +3,7 @@
 // Stremio add-ons; each anime torrent source installed by itself with one tap. The lists are read where their
 // owners publish them, never copied.
 import { request } from '../http';
-import { readRepo, type ProviderEntry } from './providers';
+import { readRepo, manifestEntry, type ProviderEntry, type StremioManifest } from './providers';
 
 export interface Market { id: string; name: string; url: string; kind: 'seanime' | 'hayase' | 'stremio' | 'addon-list'; note?: string }
 export const MARKETS: Market[] = [
@@ -22,21 +22,20 @@ export const STREMIO_SUGGESTED: { name: string; url: string }[] = [
   { name: 'MediaFusion', url: 'https://mediafusion.elfhosted.com/manifest.json' },
 ];
 
-export interface MarketItem { entry: ProviderEntry; lang?: string; status?: 'working' | 'broken' | 'deprecated'; author?: string; updatedAt?: string }
+export interface MarketItem { entry: ProviderEntry; lang?: string; status?: 'working' | 'broken' | 'deprecated'; author?: string; updatedAt?: string; /** Must be set up on its own page before it can be installed. */ needsSetup?: boolean }
 type SeaRaw = { id: string; name: string; version?: string; description?: string; type: string; lang?: string; language?: string; icon?: string; author?: string; manifestURI?: string; payloadURI?: string; payload?: string; workingTag?: boolean; brokenTag?: boolean; deprecatedTag?: boolean; updatedAt?: string };
 
-type ListedAddon = { transportUrl?: string; manifest?: { id?: string; name?: string; version?: string; description?: string; logo?: string; types?: string[]; idPrefixes?: string[]; resources?: (string | { name?: string; types?: string[]; idPrefixes?: string[] })[]; behaviorHints?: { configurationRequired?: boolean; adult?: boolean } } };
-/** One listed manifest add-on as an entry the app can install: only those that hand out streams or subtitles, reached
- *  over https, and usable as listed (one that must be configured on its own page first is left out). */
+type ListedAddon = { transportUrl?: string; manifest?: StremioManifest };
+/** One listed manifest add-on as an entry the app can install: one that serves streams, subtitles, catalogues or
+ *  title data, reached over https; one meant for adults is left out, and one that must be set up on its own page first
+ *  is listed as needing that (its Configure page opened instead of installing; the personalised address it gives is
+ *  pasted afterwards). */
 export function listedEntry(a: ListedAddon): MarketItem | null {
   const m = a?.manifest; const url = a?.transportUrl;
   if (!m?.id || !m.name || !url || !/^https:\/\/[^/]+\/.*manifest\.json(\?.*)?$/.test(url) || !Array.isArray(m.resources)) return null;
-  if (m.behaviorHints?.configurationRequired || m.behaviorHints?.adult) return null;
-  const names = m.resources.map((r) => (typeof r === 'string' ? r : r?.name));
-  const serves = (['stream', 'subtitles'] as const).filter((x) => names.includes(x)); if (!serves.length) return null;
-  const sub = m.resources.find((r): r is Exclude<typeof r, string> => typeof r === 'object' && r?.name === 'subtitles');
-  return { entry: { id: `stremio:${m.id}`, name: m.name, description: m.description, version: m.version ?? '0', format: 'stremio', icon: m.logo, code: url.replace(/\/manifest\.json(\?.*)?$/, ''), repo: url, media: (m.idPrefixes ?? []).join(','), enabled: true, serves: [...serves],
-    ...(serves.includes('subtitles') ? { subtitles: { types: sub?.types ?? m.types, idPrefixes: sub?.idPrefixes ?? m.idPrefixes } } : {}) } };
+  if (m.behaviorHints?.adult) return null;
+  const entry = manifestEntry(m, url); if (!entry) return null;
+  return { entry, ...(m.behaviorHints?.configurationRequired ? { needsSetup: true } : {}) };
 }
 
 const cache = new Map<string, { at: number; items: MarketItem[] }>();

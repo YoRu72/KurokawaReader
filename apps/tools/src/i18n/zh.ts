@@ -3789,4 +3789,6 @@ export const zh: Partial<Strings> = {
   framesGifSaved: "GIF 已保存：{name}（{size}）",
   framesGifMake: "制作 GIF",
   framesGifNone: "请至少选择两张图片。",
+  // Manifest add-ons: what they serve, set-up, health, Discover rows, links that add one
+  addonServesStream: "流", addonServesCatalog: "目录", addonServesMeta: "作品资料", addonConfigure: "配置", addonNeedsSetup: "需要设置", addonNeedsSetupHint: "在附加组件的页面完成设置后，把它给出的地址粘贴到“扩展仓库”下。", addonHealthOk: "上次响应 {when}", addonHealthErr: "上次错误：{why}", addonHealthNone: "尚未请求", addonRowHide: "隐藏此行", addonRowHidden: "已隐藏此行", addonRowsShow: "显示已隐藏的“发现”行（{n}）", addonLinkTitle: "添加此附加组件？", addonLinkHint: "有链接请求添加一个清单附加组件。仅在信任其来源时添加。", addonLinkBad: "此附加组件链接无效。", tvMoreLikeThis: "更多类似内容",
 };

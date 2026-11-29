@@ -194,6 +194,8 @@ export interface Settings {
   /** The TV & Movies add-on: Torrentio's options, and the series followed. */
   tv?: Partial<import('./tv/torrentio').TvPrefs>;
   tvFollows?: import('./tv/library').Follow[];
+  /** Discover rows of manifest add-on catalogues the user hid (`addonId:type:catalogId`). */
+  tvHiddenRows?: string[];
   /** Hayase's lookup preference: among equally good releases, the best quality, the smallest, or the most seeded. */
   animeLookup?: 'quality' | 'size' | 'seeders';
   /** The antivirus check after a download (the computer): which scanner, a command of one's own, which kinds of file. */

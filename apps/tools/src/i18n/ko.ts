@@ -3789,4 +3789,6 @@ export const ko: Partial<Strings> = {
   framesGifSaved: "GIF 저장됨: {name} ({size})",
   framesGifMake: "GIF 만들기",
   framesGifNone: "사진을 두 장 이상 고르세요.",
+  // Manifest add-ons: what they serve, set-up, health, Discover rows, links that add one
+  addonServesStream: "스트림", addonServesCatalog: "카탈로그", addonServesMeta: "작품 정보", addonConfigure: "설정", addonNeedsSetup: "설정 필요", addonNeedsSetupHint: "부가 기능 페이지에서 설정을 마친 뒤, 받은 주소를 확장 저장소 아래에 붙여 넣으세요.", addonHealthOk: "마지막 응답 {when}", addonHealthErr: "마지막 오류: {why}", addonHealthNone: "아직 요청하지 않음", addonRowHide: "이 줄 숨기기", addonRowHidden: "줄을 숨겼습니다", addonRowsShow: "숨긴 둘러보기 줄 표시 ({n})", addonLinkTitle: "이 부가 기능을 추가할까요?", addonLinkHint: "링크가 매니페스트 부가 기능 추가를 요청합니다. 출처를 믿을 수 있을 때만 추가하세요.", addonLinkBad: "올바르지 않은 부가 기능 링크입니다.", tvMoreLikeThis: "비슷한 작품",
 };

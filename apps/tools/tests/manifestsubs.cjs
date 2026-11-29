@@ -1,7 +1,7 @@
 // Subtitles from manifest add-ons (src/subs/manifestSubs.ts), with fakes only — no site is ever asked: the app's
 // own modules (providers.ts, search.ts) compiled for this test with the database, the network, the settings and the
 // add-on index replaced. Checked: a manifest serving subtitles (with or without streams) is taken, one serving
-// neither is not; the request for an episode (IMDb, and Kitsu when the add-on takes it), the video's name and size;
+// none of streams, subtitles, catalogues or title data is not; the request for an episode (IMDb, and Kitsu when the add-on takes it), the video's name and size;
 // its results beside an installed source's, languages as the app's codes; a broken add-on (HTTP 500, bad JSON) not
 // holding the others back; the per-source switch; a subtitles-only add-on never asked for streams, and a record
 // kept before (streams only) never asked for subtitles.
@@ -32,6 +32,7 @@ const MANIFESTS = {
   'https://broken.example.test/manifest.json': { id: 'broken', name: 'Broken', version: '1.0.0', resources: [{ name: 'subtitles' }], idPrefixes: ['tt'] },
   'https://badjson.example.test/manifest.json': { id: 'badjson', name: 'Bad JSON', version: '1.0.0', resources: ['subtitles'] },
   'https://catalog.example.test/manifest.json': { id: 'catalog', name: 'Catalog', version: '1.0.0', resources: ['catalog', 'meta'] },
+  'https://none.example.test/manifest.json': { id: 'none', name: 'None', version: '1.0.0', resources: ['addon_catalog'] },
 };
 const asked = []; const ever = [];
 globalThis.__net = async (u, init) => {
@@ -61,8 +62,10 @@ globalThis.window = globalThis; globalThis.addEventListener = () => {};
   const list = await P.providers(); const by = (id) => list.find((p) => p.id === id);
   ok('a subtitles-only manifest is taken, its resources kept', JSON.stringify(by('stremio:sub.only')?.serves) === '["subtitles"]' && by('stremio:sub.only').code === 'https://subs.example.test/cfg', by('stremio:sub.only'));
   ok('a manifest with streams and subtitles keeps both, and its subtitles\' own types and prefixes', JSON.stringify(by('stremio:both')?.serves) === '["stream","subtitles"]' && JSON.stringify(by('stremio:both').subtitles) === '{"types":["series"],"idPrefixes":["kitsu","tt"]}', by('stremio:both'));
-  let err = null; try { await P.installRepo('https://catalog.example.test/manifest.json'); } catch (e) { err = e; }
-  ok('a manifest serving neither streams nor subtitles is refused', !!err && !(await P.providers()).some((p) => p.id === 'stremio:catalog'), err?.message);
+  let err = null; try { await P.installRepo('https://none.example.test/manifest.json'); } catch (e) { err = e; }
+  ok('a manifest serving none of streams, subtitles, catalogues, title data is refused', !!err && !(await P.providers()).some((p) => p.id === 'stremio:none'), err?.message);
+  await P.installRepo('https://catalog.example.test/manifest.json');
+  ok('a catalogue / title-data add-on is taken, its resources kept', JSON.stringify((await P.providers()).find((p) => p.id === 'stremio:catalog')?.serves) === '["catalog","meta"]');
   ok('streams: the old record and a streaming add-on yes, a subtitles-only one no', P.servesStreams(by('stremio:old')) && P.servesStreams(by('stremio:both')) && !P.servesStreams(by('stremio:sub.only')));
 
   // ---------- the sources listed ----------
@@ -109,10 +112,13 @@ globalThis.window = globalThis; globalThis.addEventListener = () => {};
 
   // ---------- a community list of manifest add-ons, read as a marketplace ----------
   const L = (o) => K.listedEntry(o);
-  const good = L({ transportUrl: 'https://one.example.test/x/manifest.json', manifest: { id: 'one', name: 'One', resources: ['catalog', { name: 'stream', types: ['series'] }], idPrefixes: ['tt', 'kitsu'] } });
-  ok('a listed add-on that hands out streams becomes an entry', !!good && good.entry.id === 'stremio:one' && good.entry.code === 'https://one.example.test/x' && good.entry.serves.join() === 'stream' && good.entry.media === 'tt,kitsu', good);
-  ok('a catalogue-only add-on is left out', L({ transportUrl: 'https://two.example.test/manifest.json', manifest: { id: 'two', name: 'Two', resources: ['catalog'] } }) === null);
-  ok('one that must be configured first is left out', L({ transportUrl: 'https://three.example.test/manifest.json', manifest: { id: 'three', name: 'Three', resources: ['stream'], behaviorHints: { configurationRequired: true } } }) === null);
+  const good = L({ transportUrl: 'https://one.example.test/x/manifest.json', manifest: { id: 'one', name: 'One', version: '1', resources: ['catalog', { name: 'stream', types: ['series'] }], idPrefixes: ['tt', 'kitsu'] } });
+  ok('a listed add-on that hands out streams becomes an entry', !!good && good.entry.id === 'stremio:one' && good.entry.code === 'https://one.example.test/x' && good.entry.serves.join() === 'stream,catalog' && good.entry.media === 'tt,kitsu' && !good.needsSetup, good);
+  ok('a catalogue-only add-on is listed too', L({ transportUrl: 'https://two.example.test/manifest.json', manifest: { id: 'two', name: 'Two', version: '1', resources: ['catalog'] } })?.entry.serves.join() === 'catalog');
+  const three = L({ transportUrl: 'https://three.example.test/manifest.json', manifest: { id: 'three', name: 'Three', version: '1', resources: ['stream'], behaviorHints: { configurationRequired: true } } });
+  ok('one that must be configured first is listed as needing setting up', !!three && three.needsSetup === true && three.entry.hints.configurationRequired === true, three);
+  ok('one meant for adults, or serving nothing the app uses, is left out', L({ transportUrl: 'https://six.example.test/manifest.json', manifest: { id: 'six', name: 'Six', version: '1', resources: ['stream'], behaviorHints: { adult: true } } }) === null && L({ transportUrl: 'https://seven.example.test/manifest.json', manifest: { id: 'seven', name: 'Seven', version: '1', resources: ['addon_catalog'] } }) === null);
+  ok('a manifest without a version is left out', L({ transportUrl: 'https://eight.example.test/manifest.json', manifest: { id: 'eight', name: 'Eight', resources: ['stream'] } }) === null);
   ok('a plain-http or malformed address is left out', L({ transportUrl: 'http://four.example.test/manifest.json', manifest: { id: 'four', name: 'Four', resources: ['stream'] } }) === null && L({ manifest: { id: 'five', name: 'Five', resources: ['stream'] } }) === null && L(null) === null);
   console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

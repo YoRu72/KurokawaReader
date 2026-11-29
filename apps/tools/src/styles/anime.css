@@ -173,6 +173,19 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .stream-sheet .row-busy { display: flex; align-items: center; gap: 8px; padding: 8px 0; color: var(--md-on-surface-variant); }
 .chip-icon { width: 16px; height: 16px; border-radius: 4px; margin-inline-end: 4px; vertical-align: middle; }
 .market-badge.s-deprecated { background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
+.market-badge.s-serves { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.market-badge.s-setup { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.addon-health { display: block; }
+.addon-health.good { color: var(--md-primary); }
+.addon-health.bad { color: var(--md-error); }
+.addon-link-host { display: flex; align-items: center; gap: 8px; font-size: 17px; margin: 8px 0 4px; }
+.addon-link-url { overflow-wrap: anywhere; }
+/* (A manifest add-on's Discover row: its name under the title, a «more» card at the end.) */
+.dc-caption { color: var(--md-on-surface-variant); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dc-more { all: unset; flex: none; cursor: pointer; width: 136px; aspect-ratio: 2 / 3; display: grid; place-content: center; justify-items: center; gap: 6px; border-radius: 12px; background: var(--md-surface-container-high); color: var(--md-primary); font-weight: 600; text-align: center; }
+.dc-more:disabled { opacity: .5; cursor: default; }
+.dc-more:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.tv-like { margin-top: 12px; }
 .addon-row.dim { opacity: .62; }
 .market-stremio { border-top: 1px solid var(--md-outline-variant); padding-top: 8px; }
 /* REX Player's extras */

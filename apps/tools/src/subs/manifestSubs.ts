@@ -4,6 +4,7 @@
 // expected shape is no results, not an error.
 import { providers, type ProviderEntry } from '../anime/providers';
 import { request } from '../http';
+import { noteHealth } from '../anime/addonHealth';
 import type { SubQuery, SubResult } from './search';
 
 /** The prefix of these sources' ids beside the installed ones (`manifest:<provider id>`). */
@@ -39,7 +40,7 @@ export function subtitlesUrl(p: ProviderEntry, q: SubQuery): string | null {
   const extra = [q.fileName ? `filename=${encodeURIComponent(q.fileName)}` : '', q.videoSize ? `videoSize=${Math.round(q.videoSize)}` : ''].filter(Boolean).join('&');
   let base: URL; try { base = new URL(p.code); } catch { return null; }
   if (base.protocol !== 'https:' && base.protocol !== 'http:') return null;
-  const u = `${p.code.replace(/\/+$/, '')}/subtitles/${type}/${id}${extra ? `/${extra}` : ''}.json`;
+  const u = `${p.code.replace(/\/+$/, '')}/subtitles/${type}/${id}${extra ? `/${extra}` : ''}.json${p.query ?? ''}`;
   return new URL(u).origin === base.origin ? u : null;
 }
 
@@ -47,8 +48,10 @@ type Item = { id?: unknown; url?: unknown; lang?: unknown };
 /** One add-on asked; its items as results (an HTTP error is thrown — the page says it beside the add-on's name). */
 export async function searchManifest(p: ProviderEntry, q: SubQuery): Promise<SubResult[]> {
   const u = subtitlesUrl(p, q); if (!u) return [];
-  const r = await request(u, { timeoutMs: 20000, headers: { Accept: 'application/json' } });
-  if (r.status !== 200) throw new Error(r.status === 429 ? 'too many requests; try again later' : `HTTP ${r.status}`);
+  let r: Awaited<ReturnType<typeof request>>;
+  try { r = await request(u, { timeoutMs: 20000, headers: { Accept: 'application/json' } }); if (r.status !== 200) throw new Error(r.status === 429 ? 'too many requests; try again later' : `HTTP ${r.status}`); }
+  catch (e) { noteHealth(p.id, e); throw e; }
+  noteHealth(p.id);
   let j: unknown; try { j = JSON.parse(r.body); } catch { return []; }
   const items = (j as { subtitles?: unknown } | null)?.subtitles; if (!Array.isArray(items)) return [];
   const ep = q.kind === 'movie' ? undefined : q.episode; const pad = (n: number) => String(n).padStart(2, '0');

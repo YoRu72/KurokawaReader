@@ -4884,6 +4884,8 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   framesGifSaved: "GIF saved: {name} ({size})",
   framesGifMake: "Make a GIF",
   framesGifNone: "Choose at least two pictures.",
+  // Manifest add-ons: what they serve, set-up, health, Discover rows, links that add one
+  addonServesStream: "Streams", addonServesCatalog: "Catalogue", addonServesMeta: "Title data", addonConfigure: "Configure", addonNeedsSetup: "Needs setting up", addonNeedsSetupHint: "Finish on the add-on’s page, then paste the address it gives you under Repositories.", addonHealthOk: "Last answered {when}", addonHealthErr: "Last error: {why}", addonHealthNone: "Not asked yet", addonRowHide: "Hide this row", addonRowHidden: "Row hidden", addonRowsShow: "Show hidden Discover rows ({n})", addonLinkTitle: "Add this add-on?", addonLinkHint: "A link asks to add a manifest add-on. Add it only if you trust where it comes from.", addonLinkBad: "This add-on link is not valid.", tvMoreLikeThis: "More like this",
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

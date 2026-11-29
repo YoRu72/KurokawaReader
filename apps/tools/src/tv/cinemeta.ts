@@ -8,7 +8,11 @@ export interface TvMeta {
   id: string; type: TvKind; name: string; poster?: string; background?: string; logo?: string; description?: string; year?: string; releaseInfo?: string;
   imdbRating?: string; genres: string[]; runtime?: string; cast?: string[]; director?: string[]; country?: string; status?: string; tvdb?: number; tmdb?: number;
   trailer?: string; videos?: TvEpisode[];
+  /** A title that came from a manifest add-on: the add-on's id and its own type name (for its title data). */
+  addon?: string; addonType?: string;
 }
+/** A title's page address (an add-on's title with its add-on and type, so its page can ask that add-on). */
+export const titleHref = (m: { id: string; type: TvKind; addon?: string; addonType?: string }): string => `/tv/${m.type}/${encodeURIComponent(m.id)}${m.addon ? `?a=${encodeURIComponent(m.addon)}&t=${encodeURIComponent(m.addonType ?? m.type)}` : ''}`;
 export interface TvEpisode { id: string; season: number; episode: number; name: string; released?: string; thumbnail?: string; overview?: string }
 const META = 'https://v3-cinemeta.strem.io'; const CAT = 'https://cinemeta-catalogs.strem.io';
 export const GENRES: Record<TvKind, string[]> = {

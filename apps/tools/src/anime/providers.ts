@@ -16,6 +16,7 @@ import { parseFilename } from './anitomy';
 import { idsOf, titlesOf, type Anime } from '../anilist';
 import { CryptoJS } from './cryptojs';
 import { toJs } from './tsjs';
+import { noteHealth } from './addonHealth';
 
 export type Accuracy = 'high' | 'medium' | 'low';
 export interface AnimeQuery {
@@ -43,8 +44,14 @@ export interface ProviderEntry {
   role?: 'stream';
   /** A manifest add-on's resources (a record kept before these were noted: streams only), and its subtitles' own
    *  types and id prefixes when the manifest names them. */
-  serves?: ('stream' | 'subtitles')[]; subtitles?: { types?: string[]; idPrefixes?: string[] };
+  serves?: AddonResource[]; subtitles?: { types?: string[]; idPrefixes?: string[] };
+  /** A manifest add-on's catalogues, the types and id prefixes of its title data, its hints, and the query string of
+   *  its manifest address (carried onto every request). */
+  catalogs?: AddonCatalogDef[]; metaRes?: { types?: string[]; idPrefixes?: string[] }; hints?: AddonHints; query?: string;
 }
+export type AddonResource = 'stream' | 'subtitles' | 'catalog' | 'meta';
+export interface AddonCatalogDef { type: string; id: string; name?: string; extra?: { name: string; isRequired?: boolean; options?: string[] }[]; extraSupported?: string[]; extraRequired?: string[] }
+export interface AddonHints { configurable?: boolean; configurationRequired?: boolean; adult?: boolean; p2p?: boolean }
 /** Whether a provider is asked for streams (a manifest add-on serving only subtitles is not). */
 export const servesStreams = (p: ProviderEntry): boolean => p.format !== 'stremio' || !p.serves || p.serves.includes('stream');
 const KEY = 'anime:providers';
@@ -73,13 +80,49 @@ export async function readRepo(url: string): Promise<ProviderEntry[]> {
   const takeHay = (m: HayaseManifest, from: string) => { if (m.type !== 'torrent' || !m.code) return; out.push({ id: `hay:${m.id}`, name: m.name, description: m.description, version: m.version, format: 'hayase', icon: m.icon, code: ghCode(m.code), repo: from, options: m.options, accuracy: m.accuracy, media: m.media, languages: m.languages, enabled: true }); };
   if (Array.isArray(j)) { for (const m of j as (HayaseManifest & SeanimeManifest)[]) { if ('manifestVersion' in m) takeHay(m, url); else await takeSea(m, url); } }
   else if (j && typeof j === 'object' && Array.isArray((j as { urls?: string[] }).urls)) { for (const u of (j as { urls: string[] }).urls) { try { out.push(...(await readRepo(u))); } catch { /* one bad manifest */ } } }
-  else if (j && typeof j === 'object' && Array.isArray((j as { resources?: unknown[] }).resources)) { const m = j as StremioManifest; const serves = manifestServes(m); if (serves.length) { const sub = m.resources.find((r): r is Exclude<typeof r, string> => typeof r === 'object' && r?.name === 'subtitles'); out.push({ id: `stremio:${m.id}`, name: m.name, description: m.description, version: m.version ?? '0', format: 'stremio', icon: m.logo, code: url.replace(/\/manifest\.json(\?.*)?$/, ''), repo: url, media: (m.idPrefixes ?? []).join(','), enabled: true, serves, ...(serves.includes('subtitles') ? { subtitles: { types: sub?.types ?? m.types, idPrefixes: sub?.idPrefixes ?? m.idPrefixes } } : {}) }); } }
+  else if (j && typeof j === 'object' && Array.isArray((j as { resources?: unknown[] }).resources)) { const e = manifestEntry(j as StremioManifest, url); if (e) out.push(e); }
   else if (j && typeof j === 'object') { const m = j as HayaseManifest & SeanimeManifest; if ('manifestVersion' in m) takeHay(m, url); else await takeSea(m, url); }
   return out;
 }
 /** A Stremio add-on that hands out streams for series (Torrentio, AIOStreams, Comet, MediaFusion, …). */
-type StremioManifest = { id: string; name: string; version?: string; description?: string; logo?: string; resources: (string | { name: string; types?: string[]; idPrefixes?: string[] })[]; types?: string[]; idPrefixes?: string[] };
-const manifestServes = (m: StremioManifest): ('stream' | 'subtitles')[] => { const names = m.resources.map((r) => (typeof r === 'string' ? r : r?.name)); return (['stream', 'subtitles'] as const).filter((x) => names.includes(x)); };
+export type StremioManifest = { id: string; name: string; version?: string; description?: string; logo?: string; resources: (string | { name?: string; types?: string[]; idPrefixes?: string[] })[]; types?: string[]; idPrefixes?: string[]; catalogs?: unknown[]; behaviorHints?: AddonHints };
+const manifestServes = (m: StremioManifest): AddonResource[] => { const names = m.resources.map((r) => (typeof r === 'string' ? r : r?.name)); return (['stream', 'subtitles', 'catalog', 'meta'] as const).filter((x) => names.includes(x)); };
+const strs = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim()) : undefined);
+const filled = (s: unknown): s is string => typeof s === 'string' && !!s.trim();
+/** A manifest's logo as an address: absolute http(s) or data: kept; `//` given https; `/…` joined to the manifest's
+ *  scheme and host; anything else joined to the manifest's folder. */
+export function logoOf(logo: unknown, manifestUrl: string): string | undefined {
+  if (typeof logo !== 'string') return undefined;
+  if (/^(https?:|data:)/i.test(logo)) return logo;
+  if (logo.startsWith('//')) return `https:${logo}`;
+  let u: URL; try { u = new URL(manifestUrl); } catch { return undefined; }
+  if (logo.startsWith('/')) return `${u.protocol}//${u.host}${logo}`;
+  const dir = manifestUrl.split('?')[0].replace(/\/[^/]*$/, '');
+  return `${dir}/${logo}`;
+}
+/** A manifest add-on's record: what it serves (any of streams, subtitles, catalogues, title data), its catalogues,
+ *  hints and address (the manifest's query string kept aside); null when it is not a valid manifest (an id, a name and
+ *  a version; every catalogue with a type and an id) or serves none of them. */
+export function manifestEntry(m: StremioManifest, url: string): ProviderEntry | null {
+  if (!m || !filled(m.id) || !filled(m.name) || !filled(m.version) || !Array.isArray(m.resources)) return null;
+  const types = strs(m.types) ?? []; const prefixes = strs(m.idPrefixes) ?? [];
+  const resources = m.resources.filter((r) => filled(r) || (!!r && typeof r === 'object' && filled(r.name)));
+  const serves = manifestServes({ ...m, resources }); if (!serves.length) return null;
+  // (A resource named alone, or one whose lists are empty, takes the manifest's own types and id prefixes.)
+  const res = (n: string) => { const r = resources.find((x) => (typeof x === 'string' ? x : x.name) === n); const o = typeof r === 'object' ? r : undefined; const ty = strs(o?.types); const px = strs(o?.idPrefixes); return { types: ty?.length ? ty : types, idPrefixes: px?.length ? px : prefixes }; };
+  const raw = Array.isArray(m.catalogs) ? (m.catalogs as Record<string, unknown>[]) : [];
+  if (raw.some((c) => !c || !filled(c.type) || !filled(c.id))) return null;
+  const catalogs: AddonCatalogDef[] = !serves.includes('catalog') ? [] : raw.slice(0, 60).map((c) => ({
+    type: c.type as string, id: c.id as string, name: filled(c.name) ? c.name : (c.id as string),
+    extra: Array.isArray(c.extra) ? (c.extra as Record<string, unknown>[]).filter((x) => x && filled(x.name)).map((x) => ({ name: x.name as string, isRequired: x.isRequired === true, options: strs(x.options)?.slice(0, 200) })) : undefined,
+    extraSupported: strs(c.extraSupported), extraRequired: strs(c.extraRequired) }));
+  const bh = (m.behaviorHints ?? {}) as Record<string, unknown>; const hints: AddonHints = { configurable: bh.configurable === true, configurationRequired: bh.configurationRequired === true, adult: bh.adult === true, p2p: bh.p2p === true };
+  const q = /\/manifest\.json(\?[^#]*)?$/.exec(url)?.[1];
+  return { id: `stremio:${m.id}`, name: m.name, description: m.description, version: m.version, format: 'stremio', icon: logoOf(m.logo, url), code: url.replace(/\/manifest\.json(\?.*)?$/, ''), repo: url, media: prefixes.join(','), enabled: true, serves,
+    ...(serves.includes('subtitles') ? { subtitles: res('subtitles') } : {}),
+    ...(catalogs.length ? { catalogs } : {}), ...(serves.includes('meta') ? { metaRes: res('meta') } : {}),
+    hints, ...(q && q.length > 1 ? { query: q } : {}) };
+}
 /** One entry of a marketplace installed by itself (the user picks from the list instead of taking everything). */
 export async function installEntry(p: ProviderEntry): Promise<void> {
   if (p.format !== 'stremio') {
@@ -106,6 +149,8 @@ export async function installRepo(url: string): Promise<ProviderEntry[]> {
 }
 export async function removeProvider(id: string): Promise<void> { await db.deleteFile(`provider:${id}`).catch(() => undefined); await keep((await providers()).filter((x) => x.id !== id)); modules.delete(id); }
 export async function setEnabled(id: string, on: boolean): Promise<void> { const l = await providers(); const p = l.find((x) => x.id === id); if (p) { p.enabled = on; await keep([...l]); } }
+/** One provider moved up (-1) or down (1): the order streams are asked in and add-on rows are shown in. */
+export async function moveProvider(id: string, dir: -1 | 1): Promise<void> { const l = [...(await providers())]; const i = l.findIndex((x) => x.id === id); const j = i + dir; if (i < 0 || j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; await keep(l); }
 export async function updateAll(): Promise<number> { let n = 0; for (const u of getSettings().animeRepos) { try { n += (await installRepo(u)).length; } catch { /* offline */ } } return n; }
 export const optionsOf = (p: ProviderEntry): Record<string, string | number | boolean> => { const out: Record<string, string | number | boolean> = {}; for (const [k, v] of Object.entries(p.options ?? {})) if (v.default !== undefined) out[k] = v.default as string; return { ...out, ...(getSettings().addonSettings[p.code.startsWith('addon:') ? p.code.slice(6) : p.id] ?? {}) }; };
 
@@ -291,7 +336,10 @@ async function runStremio(p: ProviderEntry, q: AnimeQuery): Promise<TorrentResul
   const id = q.kitsuId && (!prefixes.length || prefixes.includes('kitsu')) ? `kitsu:${q.kitsuId}${isMovie ? '' : `:${ep}`}` : q.imdbId ? (isMovie ? q.imdbId : `${q.imdbId}:1:${ep}`) : null;
   if (!id) return [];
   const type = isMovie && !id.startsWith('kitsu:') ? 'movie' : 'series';
-  const r = await withTimeout(request(`${p.code}/stream/${type}/${id}.json`), TIMEOUT, p.name); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+  let r: Awaited<ReturnType<typeof request>>;
+  try { r = await withTimeout(request(`${p.code}/stream/${type}/${id}.json${p.query ?? ''}`), TIMEOUT, p.name); if (r.status !== 200) throw new Error(`HTTP ${r.status}`); }
+  catch (e) { noteHealth(p.id, e); throw e; }
+  noteHealth(p.id);
   const streams = ((JSON.parse(r.body) as { streams?: { name?: string; title?: string; description?: string; infoHash?: string; fileIdx?: number; url?: string; sources?: string[]; behaviorHints?: { filename?: string; videoSize?: number } }[] }).streams ?? []);
   const out: TorrentResult[] = [];
   for (const st of streams) {

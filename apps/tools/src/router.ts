@@ -11,7 +11,7 @@ export type Route =
   | { name: 'animeStudio'; id: number; studio?: string }
   | { name: 'subs'; q?: string }
   | { name: 'tv'; tab?: string; q?: string }
-  | { name: 'tvTitle'; type: 'movie' | 'series'; id: string; season?: number }
+  | { name: 'tvTitle'; type: 'movie' | 'series'; id: string; season?: number; addon?: string; addonType?: string }
   | { name: 'videos'; tab?: string; folder?: string; srv?: string; p?: string }
   | { name: 'courses'; url?: string }
   | { name: 'screen' }
@@ -40,7 +40,8 @@ export function parseRoute(hash = location.hash): Route {
   const sto = /^\/anime\/studio\/(\d+)/.exec(p); if (sto) return { name: 'animeStudio', id: Number(sto[1]), studio: sp.get('name') ?? undefined };
   const an = /^\/anime\/(\d+)/.exec(p); if (an) return { name: 'animeEntry', id: Number(an[1]) };
   if (p.startsWith('/subs')) return { name: 'subs', q: sp.get('q') ?? undefined };
-  const tvt = /^\/tv\/(movie|series)\/(tt\d+)/.exec(p); if (tvt) return { name: 'tvTitle', type: tvt[1] as 'movie', id: tvt[2], season: sp.get('s') ? Number(sp.get('s')) : undefined };
+  // (An add-on's title: any id, with the add-on and its own type name.)
+  const tvt = /^\/tv\/(movie|series)\/([^/?#]+)/.exec(p); if (tvt) { let id = tvt[2]; try { id = decodeURIComponent(id); } catch { /* as it is */ } return { name: 'tvTitle', type: tvt[1] as 'movie', id, season: sp.get('s') ? Number(sp.get('s')) : undefined, addon: sp.get('a') ?? undefined, addonType: sp.get('t') ?? undefined }; }
   if (p.startsWith('/screen')) return { name: 'screen' };
   if (p.startsWith('/capture')) return { name: 'capture' };
   if (p.startsWith('/battery')) return { name: 'battery' };
