@@ -3,11 +3,11 @@
 Goal: correct result, fewest tokens.
 
 ## Models
-- Haiku: search, mapping, running tests, screenshots, small edits.
-- Sonnet: medium work (default) — UI, features, merges, test fixes.
-- Opus: tough work only — hard native/core logic, tricky bugs, final review.
-- Start at the cheapest tier that fits; escalate only after it fails.
-- Fable: advice only, when stuck or facing a risky design call. Ask one short, specific question with the relevant file/lines; it does not do the work.
+Tree: the root delegates on demand, then integrates and verifies itself.
+- Root / orchestrator: Fable 5.2, medium. Plans, briefs, reads results, verifies, merges. Does not do bulk edits or searches.
+- Explorer: Haiku 5.5. Finds files, maps code, read-only.
+- Worker: Opus 5.5 (`claude-opus-5-5`, never an older Opus), medium. Edits code.
+- Tester: Haiku 5.5. Runs tests and screenshots, reports pass/fail with the failing lines.
 - One subagent at a time (two only for small, disjoint jobs). Brief with exact files/lines; reports ≤250 words.
 
 ## Read
@@ -31,7 +31,7 @@ Goal: correct result, fewest tokens.
 - Conventional, one-line commit subjects. Commit only when asked.
 
 ## Project: Kurokawa apps
-Code is on this repo's branches: `work-1126` newest work, `work-rehome` release candidate, `main` released (created by the first release merge).
+Code is on this repo's branches: `work-1126` newest work, `main` released (created by the first release merge).
 - `apps/reader` (KurokawaReader), `apps/tools` (Kurokawa Tools): TypeScript in `src/`, tests in `tests/*.cjs`, Rust shell in `desktop-tauri/`, Android/iOS overlays in `native/`.
 - `shared/shell-rs` shared Rust; `repo/` add-on/theme/scene catalogue; `scripts/` preflight + release; `.github/workflows/` CI.
 - Per app (`cd apps/<app>`): `npm run typecheck`, `npm run build`, one test: `node tests/<name>.cjs` (reader takes `en`/`ar`).
