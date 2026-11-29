@@ -432,10 +432,10 @@
       "descriptions": {
         "ar": "subdl.com — الأفلام والمسلسلات بمعرّف IMDb؛ مفتاح مجاني من حسابك في SubDL."
       },
-      "version": "0.2.0",
+      "version": "0.2.1",
       "module": "subs/subdl.mjs",
-      "sha256": "5e21e6003ccb8e713239e866253d78818c329fd2c1787a12aaaa87aed8ec850b",
-      "size": 1252,
+      "sha256": "969cd0ad51cb86b1fece2dc5aa76aea43e4c3c96019d163bf24ef8bac3077c49",
+      "size": 2166,
       "icon": "subtitles",
       "settings": [
         {
@@ -457,10 +457,10 @@
       "descriptions": {
         "ar": "opensubtitles.com — أكبر مكتبة؛ تعمل بلا مفتاح، وبمفتاحك المجّاني (opensubtitles.com/consumers) إن أضفته."
       },
-      "version": "0.2.0",
+      "version": "0.2.1",
       "module": "subs/opensubtitles.mjs",
-      "sha256": "7bb756025bcb85860677a6393fb7b375adc090a5f660dbcb47739944e6ffbdb0",
-      "size": 4584,
+      "sha256": "524508b0a6bec0563e4e66d5941c4de0c6d2bdad31d19b17fd57ce46edd2299c",
+      "size": 5126,
       "icon": "subtitles",
       "settings": [
         {
@@ -482,10 +482,10 @@
       "descriptions": {
         "ar": "subsource.net — الأفلام والمسلسلات والأنمي؛ بلا مفتاح."
       },
-      "version": "0.2.0",
+      "version": "0.2.1",
       "module": "subs/subsource.mjs",
-      "sha256": "07f77640d7328b4b2ba46c07910d8801938b4b3f109f0199c0acb7f2ad8152ca",
-      "size": 3912,
+      "sha256": "969f7e590dc0ea0dc3c6f536a8c35c64e478b6c99926e17de3300b121fcaa8d6",
+      "size": 4316,
       "icon": "subtitles"
     },
     {
@@ -497,10 +497,10 @@
       "descriptions": {
         "ar": "ترجمات المسلسلات من مرآة Addic7ed؛ بلا مفتاح."
       },
-      "version": "0.1.0",
+      "version": "0.1.1",
       "module": "subs/gestdown.mjs",
-      "sha256": "5f44da654af86b3bb33819f4aa4fa92c6ba7867e8a2b33447a505e56adddc315",
-      "size": 1912,
+      "sha256": "24a89ec6df571e65b421a5a646cb3b781b72d4675c0992d89ae8a94f50876b90",
+      "size": 2445,
       "icon": "subtitles"
     },
     {
@@ -527,10 +527,10 @@
       "descriptions": {
         "ar": "subf2m.co (خلف Subscene)؛ بلا مفتاح — وقد يرفض الموقع الطلبات الآلية."
       },
-      "version": "0.1.0",
+      "version": "0.1.1",
       "module": "subs/subf2m.mjs",
-      "sha256": "11943129b95f5a058350f593108234eae6935a84cacca1077bf6d7a8754a05d5",
-      "size": 3028,
+      "sha256": "acd12f14815503632bd02a123401ecc278363ca39d68e0786e149a5c71c4db22",
+      "size": 3412,
       "icon": "subtitles"
     },
     {
@@ -542,10 +542,10 @@
       "descriptions": {
         "ar": "ترجمات مستخرجة من إصدارات الأنمي (للأنمي فقط)؛ بلا مفتاح."
       },
-      "version": "0.2.0",
+      "version": "0.2.1",
       "module": "subs/animetosho.mjs",
-      "sha256": "9f5b1ea6d457d99de8038d00c82727e98375da020052f8a30fb79412275a3c79",
-      "size": 3179,
+      "sha256": "1755d1827a5b7d2027eea1f1431b6ada6d8ca963cf1aa001782dd8c989424301",
+      "size": 3915,
       "icon": "subtitles"
     },
     {
@@ -557,10 +557,10 @@
       "descriptions": {
         "ar": "jimaku.cc — ترجمات الأنمي اليابانية بمعرّف AniList؛ مفتاح مجاني من حسابك."
       },
-      "version": "0.2.0",
+      "version": "0.2.1",
       "module": "subs/jimaku.mjs",
-      "sha256": "02189a14652fe98b4a91acce48a9329206337de6259ceec800065fe7fd1fbcdd",
-      "size": 1232,
+      "sha256": "449793df97967e81829827102848d4a0c908653a07b5e6637be0359db33334e9",
+      "size": 2031,
       "icon": "subtitles",
       "settings": [
         {
@@ -582,10 +582,10 @@
       "descriptions": {
         "ar": "yifysubtitles.ch — الأفلام بمعرّف IMDb؛ بلا مفتاح."
       },
-      "version": "0.1.0",
+      "version": "0.1.1",
       "module": "subs/yify.mjs",
-      "sha256": "1f5cbbb203ab43f79d30ffe5598525aa7051f31acfceb9906669e042a6ea3525",
-      "size": 1829,
+      "sha256": "5fc851f2d7c2effe43c75a140afe69ff1a42a3a142945446fe63b21ad0664c1d",
+      "size": 2281,
       "icon": "subtitles"
     },
     {

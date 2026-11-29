@@ -66,7 +66,7 @@ export function findSubsSheet(o: FindOptions): void {
       const same = words === o.title; const ref = same && o.anilistId ? `anilist:${o.anilistId}` : same && o.imdbId ? o.imdbId : words;
       const cards = await lookup(ref); if (my !== token) return;
       if (!cards.length) { out.replaceChildren(h('p', { class: 'empty small' }, t('noResults'))); return; }
-      const c = await enrich(cards[0]); if (my !== token) return; title = c.title; query = S.queryFor(c, season, ep, getSettings().subLangs);
+      const c = await enrich(cards[0]); if (my !== token) return; title = c.title; query = S.queryFor(c, season, ep, getSettings().subLangs); if (same && o.videoName) query.fileName = o.videoName;
     } catch (e) { if (my === token) out.replaceChildren(h('div', { class: 'empty small sub-find-error' }, h('p', null, String((e as Error).message ?? e)), retryBtn())); return; }
     const srcs = await S.subtitleSources(); if (my !== token) return;
     if (!srcs.length) { out.replaceChildren(h('p', { class: 'empty small' }, t('subsNoSources'))); return; }

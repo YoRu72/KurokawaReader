@@ -10,7 +10,7 @@ import * as al from '../anilist';
 import { episodePic } from '../ui/discover';
 import type { Anime, AlEntry } from '../anilist';
 import { fmtUntil, titleOf, fmtFormat, statusName, tickCountdowns } from './anime';
-import { buildQuery, searchAll, rank, releaseTags, providers, syncBuiltins, magnetOf, type TorrentResult, type ProviderEntry } from '../anime/providers';
+import { buildQuery, searchAll, rank, releaseTags, providers, servesStreams, syncBuiltins, magnetOf, type TorrentResult, type ProviderEntry } from '../anime/providers';
 import { parseFilename, matchesEpisode } from '../anime/anitomy';
 import { ruleOf, saveRule, dropRule, downloadRange, downloadedEpisodes, fillersOf, checkRules, startAuto, type AutoRule } from '../anime/auto';
 import type { Task } from '../engine/types';
@@ -168,7 +168,7 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
   const sh = openSheet(episode ? `${titleOf(a)} · ${t('episodeN', { n: episode })}` : titleOf(a), t('close'));
   if (mode === 'stream') sh.body.append(h('p', { class: 'hint' }, t('chooseToWatchHint')), h('label', { class: 'switch-row small' }, h('span', { class: 'grow' }, t('watchAutoNext')), h('input', { type: 'checkbox', checked: !!getSettings().animeWatchAuto, onchange: (e: Event) => updateSettings({ animeWatchAuto: (e.target as HTMLInputElement).checked }) })));
   await syncBuiltins().catch(() => undefined);
-  const ps = (await providers()).filter((p) => p.enabled && p.role !== 'stream');
+  const ps = (await providers()).filter((p) => p.enabled && p.role !== 'stream' && servesStreams(p));
   if (!ps.length) { sh.body.append(h('div', { class: 'empty small' }, h('p', null, t('animeNoProviders')), h('button', { type: 'button', class: 'btn primary small', onclick: () => { sh.close(); navigate('/settings/anime'); } }, icon('puzzle'), t('animeProviders')))); return; }
   const status = h('div', { class: 'chips provider-chips' });
   const resetChips = () => status.replaceChildren(...ps.map((p) => h('span', { class: 'chip small busy', dataset: { id: p.id } }, h('span', { class: 'spinner tiny' }), p.name)));
