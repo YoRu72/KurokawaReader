@@ -1,5 +1,5 @@
 {
-  "_": "Settings of scripts/preflight.mjs. timeoutSec: seconds one test may run (per file name, else default). smoke: tests --quick always runs (they must be in the release workflow's chain). budgets: the tests that carry a start-JS budget — output is a regex over the test's output whose first group is the size in KB, limit a regex over the test's source whose first group is the limit. parts: a test that runs as separate entries (own shard parts) with these arguments instead of once without; each part is timed and placed on its own (the test file is unchanged: uihunt.cjs en / ar select one language). Timings of the split live in scripts/preflight.timings.json.",
+  "_": "Settings of scripts/preflight.mjs. timeoutSec: seconds one test may run (per file name, else default). smoke: tests --quick always runs (they must be in the release workflow's chain). budgets: the tests that carry a start-JS budget — output is a regex over the test's output whose first group is the size in KB, limit a regex over the test's source whose first group is the limit. parts: a test that runs as separate entries (own shard parts) with these arguments instead of once without; each part is timed and placed on its own (the test file is unchanged: uihunt.cjs en / ar select one language). Timings of the split live in scripts/preflight.timings.json. noRetry: tests that --retry never re-runs (the updater, signing and installer checks must pass the first time; matched by file name, or by the full label).",
   "maxAddedFileKB": 1024,
   "allowBig": [
     "apps/*/public/samples/**",
@@ -18,6 +18,17 @@
       "backnav.cjs",
       "pcui.cjs",
       "screen.cjs en"
+    ],
+    "noRetry": [
+      "updater.cjs",
+      "updatenames.cjs",
+      "installerpatch.cjs",
+      "installroute.cjs",
+      "apk.cjs",
+      "handover.cjs",
+      "handover-fixture.cjs",
+      "setupui.cjs",
+      "native/sign.sh"
     ],
     "timeoutSec": {
       "default": 300,
@@ -52,6 +63,14 @@
       "pcui.cjs",
       "readpos.cjs",
       "pdfroom.cjs"
+    ],
+    "noRetry": [
+      "updater.cjs",
+      "updatenames.cjs",
+      "installerpatch.cjs",
+      "handover.cjs",
+      "handover-fixture.cjs",
+      "setupui.cjs"
     ],
     "timeoutSec": {
       "default": 300,

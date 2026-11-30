@@ -32,6 +32,14 @@
 //                                  scripts/preflight.timings.json, and exit (by hand, after a full run)
 //           --logs-dir <dir>       where the whole output of every FAIL and FLAKY test is written (default
 //                                  $RUNNER_TEMP/preflight-logs, else <tmp>/preflight-logs)
+//           --release              the release workflow's own test chain and nothing else: the RELEASE_CHAIN line of
+//                                  release(-tools).yml, each «&&» item run exactly as written (bash -c, in apps/<app>, its
+//                                  env prefixes included), split with --shard like the rest. No build, tsc or static checks
+//                                  (the release's build job did them and hands dist over); known-failures.json is not
+//                                  consulted (the release never accepted a failure). With --retry, «noRetry» in the config
+//                                  (the updater, signing and installer checks) is never retried.
+//           --deadline-min <m>     the shard's own time limit: a test is given at most the time left, a retry is made only
+//                                  when it still fits, and a test that can no longer start is a FAIL «not run» (never dropped)
 //
 // Tests run one after another on purpose: they use fixed ports (e.g. 5483 is taken by both filesjobs and hunt in
 // Tools, 5196/5197/5199 by several pdf2docx tests in Reader) and shared temp folders, so running them in parallel
@@ -55,7 +63,8 @@ const flag = (n) => argv.includes(n);
 const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
 const target = argv.find((a) => ['tools', 'reader', 'all'].includes(a));
 if (!target && !opt('--write-timings')) { console.error('usage: node scripts/preflight.mjs tools|reader|all [--quick] [--only name] [--retry] [--no-tests] [--base ref] [--shard i/n] [--list] [--write-i18n-baseline] [--verbose] [--json file]  |  --write-timings <json>'); process.exit(2); }
-const QUICK = flag('--quick'), RETRY = flag('--retry'), VERBOSE = flag('--verbose'), NO_TESTS = flag('--no-tests'), LIST = flag('--list');
+const QUICK = flag('--quick'), RETRY = flag('--retry'), VERBOSE = flag('--verbose'), NO_TESTS = flag('--no-tests'), LIST = flag('--list'), RELEASE = flag('--release');
+const T_START = Date.now(); const DEADLINE = opt('--deadline-min') ? T_START + Number(opt('--deadline-min')) * 60000 : Infinity;
 const ONLY = opt('--only');
 const DIFF_FROM = opt('--diff-from'), DIFF_NOTE = opt('--diff-note') || '';
 const LOGS_DIR = opt('--logs-dir') || path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'preflight-logs');
@@ -159,6 +168,22 @@ function planShards(items, n, firstLoad = 0) {
   return bins;
 }
 
+// The release workflow's chain: the one line «RELEASE_CHAIN: <cmd> && <cmd> …» (the step's env; the shards run it). Each item:
+// {cmd (as written), env prefixes stripped for the label, file (tests/-relative, for ports and timeouts), args, label (the
+// timings key: «x.cjs en» for node tests/x.cjs en, else the command without its env prefixes)}.
+function releaseChain(wfText) {
+  const line = wfText.split('\n').find((l) => /^\s*RELEASE_CHAIN:\s*\S/.test(l));
+  if (!line) return null;
+  const body = line.replace(/^\s*RELEASE_CHAIN:\s*/, '').trim().replace(/^(['"])(.*)\1$/, '$2');
+  return body.split(' && ').map((cmd) => cmd.trim()).filter(Boolean).map((cmd) => {
+    const bare = cmd.replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+)*/, '');
+    const n = bare.match(/^node tests\/(\S+\.cjs)((?:\s+\S+)*)$/);
+    if (n) { const args = n[2].trim() ? n[2].trim().split(/\s+/) : []; return { cmd, file: n[1], args, label: [n[1], ...args].join(' ') }; }
+    const sh = bare.match(/^(?:sh|bash) tests\/(\S+)/);
+    return { cmd, file: sh ? sh[1] : null, args: [], label: bare };
+  });
+}
+
 // ---------- the per-app run ----------
 async function preflight(app) {
   const APP = path.join(ROOT, 'apps', app);
@@ -195,7 +220,8 @@ async function preflight(app) {
   const wf = app === 'tools' ? 'release-tools.yml' : 'release.yml';
   const wfText = fs.readFileSync(path.join(ROOT, '.github/workflows', wf), 'utf8');
   const chain = []; // {file, args:[]}
-  { const seenC = new Set(); for (const line of wfText.split('\n')) { if (/^\s*#/.test(line)) continue; for (const m of line.matchAll(/node tests\/([\w./-]+\.cjs)((?: [\w.-]+)*)(?= *(?:&&|\)|$|;))/g)) { const key = m[1] + ' ' + m[2].trim(); if (seenC.has(key)) continue; seenC.add(key); chain.push({ file: m[1], args: m[2].trim() ? m[2].trim().split(/\s+/) : [] }); } } }
+  // (The RELEASE_CHAIN line first — the release's whole chain, in its order —, then any other line, e.g. the short chain.)
+  { const seenC = new Set(); const wfLines = wfText.split('\n'); for (const line of [...wfLines.filter((l) => /^\s*RELEASE_CHAIN:/.test(l)), ...wfLines.filter((l) => !/^\s*RELEASE_CHAIN:/.test(l))]) { if (/^\s*#/.test(line)) continue; for (const m of line.matchAll(/node tests\/([\w./-]+\.cjs)((?: [\w.-]+)*)(?= *(?:&&|\)|$|;))/g)) { const key = m[1] + ' ' + m[2].trim(); if (seenC.has(key)) continue; seenC.add(key); chain.push({ file: m[1], args: m[2].trim() ? m[2].trim().split(/\s+/) : [] }); } } }
   const otherWf = fs.readdirSync(path.join(ROOT, '.github/workflows')).filter((f) => f.endsWith('.yml') && f !== wf).map((f) => fs.readFileSync(path.join(ROOT, '.github/workflows', f), 'utf8')).join('\n');
   const allTests = fs.readdirSync(TESTS).filter((f) => f.endsWith('.cjs')).sort();
   const known = readJson(path.join(TESTS, 'known-failures.json'), { failures: [] }).failures;
@@ -205,12 +231,17 @@ async function preflight(app) {
   for (const t of allTests) { if (inChain.has(t)) continue; const n = notInCi.find((x) => x.name === t); if (n && n.run === false) { plan.push({ file: t, args: [], from: 'skip', reason: n.reason }); continue; } plan.push({ file: t, args: (n?.args || []).map((a) => (a === '$TMP' ? (LIST ? '$TMP' : tmpDir()) : a)), env: n?.env, fixtures: !!n?.needsFixtures, from: n ? 'not-in-ci' : 'extra' }); }
   // «own shard part»: a test the config splits into parts that run (and are timed and placed) separately, e.g. uihunt.cjs en / uihunt.cjs ar.
   plan = plan.flatMap((p) => { const parts = !p.args.length && cfg.parts && cfg.parts[p.file]; return parts ? parts.map((a) => ({ ...p, args: a })) : [p]; });
-  const labelOf = (p) => [p.file, ...p.args].join(' ');
+  // --release: the release's own chain, item for item as the workflow writes it (and nothing else: the not-in-ci tests and the
+  // config's «parts» are the Preflight's, not the release's).
+  const relChain = RELEASE ? releaseChain(wfText) : null;
+  if (RELEASE) { const seenR = new Set(); plan = (relChain || []).filter((it) => !seenR.has(it.cmd) && seenR.add(it.cmd)).map((it) => ({ ...it, from: 'release' })); }
+  const labelOf = (p) => p.label || [p.file, ...p.args].join(' ');
   // which files count as «changed» for choosing the quick tests: this push's, else the branch's
-  let changedSel = changed, selMode = 'full: every test of ' + wf + ' and the tests outside it';
+  let changedSel = changed, selMode = RELEASE ? `release: every item of ${wf}'s RELEASE_CHAIN, run as written` : 'full: every test of ' + wf + ' and the tests outside it';
   let sel = plan;
+  if (RELEASE && !relChain) { add('release chain', 'FAIL', `no «RELEASE_CHAIN: …» line in .github/workflows/${wf}`); return { app, version, rows }; }
   if (ONLY) { sel = plan.filter((p) => ONLY.split(',').some((o) => p.file === o + '.cjs' || p.file === o)); selMode = `--only ${ONLY}`; }
-  else if (QUICK) {
+  else if (QUICK && !RELEASE) {
     let why = `quick: the tests the changed files touch, plus the smoke set; changed files = the branch's diff against ${BASE_REF || '(no base)'}${DIFF_NOTE ? ' (' + DIFF_NOTE + ')' : ''}`;
     if (DIFF_FROM && git(['rev-parse', '--verify', '--quiet', DIFF_FROM + '^{commit}']) !== null) {
       changedSel = new Map();
@@ -229,29 +260,30 @@ async function preflight(app) {
   }
   if (NO_TESTS) sel = [];
   // the split: greedy, longest first, into n bins by the measured seconds; the static steps count in bin 1
-  const TIM = readJson(TIMINGS_FILE, {}); const defSec = typeof TIM.defaultSec === 'number' ? TIM.defaultSec : 20; const staticSec = (TIM.staticSec || {})[app] ?? 15;
-  const isSkipped = (p) => p.from === 'skip' || known.some((k) => k.name === p.file && k.mode === 'skip' && (!k.args || k.args === p.args.join(' ')));
+  const TIM = readJson(TIMINGS_FILE, {}); const defSec = typeof TIM.defaultSec === 'number' ? TIM.defaultSec : 20; const staticSec = RELEASE ? 0 : (TIM.staticSec || {})[app] ?? 15;
+  const isSkipped = (p) => p.from === 'skip' || (!RELEASE && known.some((k) => k.name === p.file && k.mode === 'skip' && (!k.args || k.args === p.args.join(' '))));
   const secOf = (p) => (isSkipped(p) ? 0 : typeof (TIM[app] || {})[labelOf(p)] === 'number' ? TIM[app][labelOf(p)] : defSec);
   const N = SHARD ? SHARD.n : 1, I = SHARD ? SHARD.i : 1;
   const bins = planShards(sel.map((p, idx) => ({ p, idx, sec: secOf(p) })), N, staticSec);
   const mine = bins[I - 1].items.map((x) => x.p);
-  const S1 = I === 1; // build/tsc/static checks run in shard 1 only; every shard builds when it has tests
+  const S1 = I === 1 && !RELEASE; // build/tsc/static checks run in shard 1 only; every shard builds when it has tests (--release: none of them)
   if (LIST) {
     const secs = bins.map((b) => Math.round(b.sec));
-    return { app, version, rows: [], list: { app, mode: selMode, shards: N, shard: SHARD ? I : null, total: sel.length, plannedSecTotal: secs.reduce((a, b) => a + b, 0), plannedSecByShard: secs, staticSec: S1 ? staticSec : 0, plannedSec: secs[I - 1], tests: (SHARD ? bins[I - 1].items : bins.flatMap((b) => b.items).sort((a, b) => a.idx - b.idx)).map((x) => ({ label: labelOf(x.p), sec: x.sec })) } };
+    return { app, version, rows: [], list: { app, mode: selMode, shards: N, shard: SHARD ? I : null, total: sel.length, plannedSecTotal: secs.reduce((a, b) => a + b, 0), plannedSecByShard: secs, staticSec: S1 ? staticSec : 0, plannedSec: secs[I - 1], tests: (SHARD ? bins[I - 1].items : bins.flatMap((b) => b.items).sort((a, b) => a.idx - b.idx)).map((x) => ({ label: labelOf(x.p), sec: x.sec, ...(x.p.cmd ? { cmd: x.p.cmd } : {}) })) } };
   }
   add('tests chosen by', 'INFO', `${selMode}${SHARD ? `; shard ${I}/${N}: ${mine.length} of ${sel.length}, planned ${(bins[I - 1].sec / 60).toFixed(1)} min` : ''}`);
 
   // 0. the tools the steps need (versions; a missing one is named once here and again, plainly, by the step that needs it)
-  {
+  if (!RELEASE) {
     const py = spawnSync('python3', ['--version'], { encoding: 'utf8' });
     const v = { node: process.versions.node, tsc: pkgVersion(APP, 'typescript'), 'compiler API': pkgVersion(APP, 'ts-api') || pkgVersion(APP, 'typescript'), esbuild: pkgVersion(APP, 'esbuild'), playwright: pkgVersion(APP, 'playwright') || pkgVersion(APP, 'playwright-core'), python3: py.status === 0 ? (py.stdout || py.stderr).trim().replace(/^Python /, '') : null };
     const missing = Object.entries(v).filter(([k, x]) => !x && k !== 'python3' && k !== 'compiler API').map(([k]) => k);
     add('tools present', missing.length ? 'FAIL' : 'PASS', Object.entries(v).map(([k, x]) => `${k} ${x || 'MISSING'}`).join(', ') + (missing.length ? ` — run npm install in apps/${app} (the release workflows do), then npx playwright install chromium` : '') + ' (the i18n step needs a typescript with the compiler API: ts-api, else typescript)');
   }
 
-  // 1. build
-  if (S1 || mine.length) {
+  // 1. build (--release: the build job's dist, handed over as an artifact, must be here)
+  if (RELEASE) add('build (from the release\'s build job)', fs.existsSync(path.join(APP, 'dist', 'index.html')) ? 'PASS' : 'FAIL', fs.existsSync(path.join(APP, 'dist', 'index.html')) ? 'dist/ present' : `apps/${app}/dist/index.html is missing: the build artifact did not arrive`);
+  else if (S1 || mine.length) {
     const b = await run('node', ['scripts/build.mjs'], { cwd: APP, env: { KR_META: '1', NODE_PATH }, timeoutMs: 300000 });
     if (b.code !== 0) writeLog('build', b.out);
     add('build', b.code === 0 ? 'PASS' : 'FAIL', b.code === 0 ? sec(b.ms) : tail(b.out, 8));
@@ -360,6 +392,15 @@ async function preflight(app) {
     add('bridge assets list (scripts/bridge-assets.test.mjs)', r.code === 0 ? 'PASS' : 'FAIL', r.code === 0 ? sec(r.ms) : tail(r.out, 8));
   });
 
+  // 6d. the release's sharded chain (scripts/release-shards.test.mjs: both workflows' RELEASE_CHAIN split 1..8 ways with nothing
+  // dropped, and --release's retry / noRetry / deadline rules on a made-up app; ~15 s, no network): a broken split is found here,
+  // not on release day.
+  if (S1) await guard('release shards test', async () => {
+    const r = await run('node', ['scripts/release-shards.test.mjs'], { cwd: ROOT, timeoutMs: 180000 });
+    if (r.code !== 0) writeLog('release-shards-test', r.out);
+    add('release chain shards (scripts/release-shards.test.mjs)', r.code === 0 ? 'PASS' : 'FAIL', r.code === 0 ? sec(r.ms) : tail(r.out, 8));
+  });
+
   // 7. tests (this shard's part of the plan made at the top of this function)
   if (!NO_TESTS) {
     if (S1 && fs.existsSync(path.join(APP, 'scripts/themes.mjs')) && app === 'tools') { const th = await run('node', ['scripts/themes.mjs', '--check'], { cwd: APP }); add('themes up to date (themes.mjs --check)', th.code === 0 ? 'PASS' : 'FAIL', th.code === 0 ? '' : tail(th.out, 6)); }
@@ -371,20 +412,32 @@ async function preflight(app) {
     let i = 0;
     for (const p of sel) {
       i++; const label = labelOf(p); const name = `test ${label}`;
-      const kn = known.find((k) => k.name === p.file && (!k.args || k.args === p.args.join(' ')));
+      const kn = RELEASE ? null : known.find((k) => k.name === p.file && (!k.args || k.args === p.args.join(' ')));
       if (p.from === 'skip') { add(name, 'SKIP', p.reason); continue; }
       if (kn && kn.mode === 'skip') { add(name, 'SKIP', `known: ${kn.reason}`); continue; }
-      const tmo = (timeouts[p.file] || timeouts.default || 180) * 1000 * TIMEOUT_SCALE;
-      const ports = fixedPorts(path.join(TESTS, p.file));
+      // (--deadline-min: never more than the shard's time left; a test that can no longer start is a FAIL, not dropped)
+      const left = () => DEADLINE - Date.now();
+      if (left() < 30000) { add(`${name}  (${i}/${sel.length})`, 'FAIL', 'not run: the shard\'s time (--deadline-min) ran out before it could start'); Object.assign(rows[rows.length - 1], { tests: true, label, shard: SHARD ? `${SHARD.i}/${SHARD.n}` : null }); continue; }
+      const tmoFull = (timeouts[p.file] || timeouts.default || 180) * 1000 * TIMEOUT_SCALE;
+      const tmo = Math.min(tmoFull, Math.max(30000, left() - 15000));
+      const ports = p.file ? fixedPorts(path.join(TESTS, p.file)) : [];
       if (ports.length) { const busy = await waitPorts(ports); if (busy !== null) { add(`${name}  (${i}/${sel.length})`, 'FAIL', `another test run is using port ${busy}; wait for it or stop it (tests/${p.file} listens on ${ports.join(', ')})`); continue; } }
       const env = { NODE_PATH }; for (const [k, v] of Object.entries(p.env || {})) env[k] = v === '$TMPZIP' ? tmpZip() : v;
-      const exec = () => run('node', [path.join('tests', p.file), ...p.args], { cwd: APP, env, timeoutMs: tmo });
-      let r = await exec(); const firstOut = r.out; let retried = false;
+      // (--release: the item exactly as the workflow writes it, env prefixes and all, through bash in apps/<app>, with the job's env)
+      const exec = (ms = tmo) => (p.cmd ? run('bash', ['-c', p.cmd], { cwd: APP, timeoutMs: ms }) : run('node', [path.join('tests', p.file), ...p.args], { cwd: APP, env, timeoutMs: ms }));
+      let r = await exec(); const firstOut = r.out; let retried = false, noRetryWhy = '';
       let status = r.code === 0 ? 'PASS' : 'FAIL', detail = sec(r.ms);
-      if (status === 'FAIL' && RETRY && !kn) { const r2 = await exec(); retried = true; if (r2.code === 0) { status = 'FLAKY'; detail = `passed on retry (first run: ${tail(r.out, 2).replace(/\n/g, ' | ').slice(0, 160)})`; r = r2; } }
+      // One retry of a failing test (that test alone, once): a one-off timing failure on a slow runner must not cost the run.
+      // Never for the config's «noRetry» (updater, signing, installer: they must pass the first time), never past the deadline.
+      const noRetry = (cfg.noRetry || []).some((n) => n === p.file || n === label);
+      if (status === 'FAIL' && RETRY && !kn) {
+        if (noRetry) noRetryWhy = 'not retried: an updater/signing/installer check must pass the first time (noRetry in scripts/preflight.config.json)';
+        else if (left() < r.ms * 1.2 + 60000) noRetryWhy = `not retried: ${sec(Math.max(0, left()))} left in the shard, the first run took ${sec(r.ms)}`;
+        else { const r2 = await exec(Math.min(tmoFull, Math.max(30000, left() - 15000))); retried = true; if (r2.code === 0) { status = 'FLAKY'; detail = `passed on retry (first run: ${tail(r.out, 2).replace(/\n/g, ' | ').slice(0, 160)})`; r = r2; } else r = { ...r2, firstMs: r.ms }; }
+      }
       if (status === 'PASS' && /^FAIL /m.test(r.out)) { status = 'WARN'; detail = 'exit 0 but the output has FAIL lines'; }
       let shown = '';
-      if (status === 'FAIL') { detail = r.timedOut ? `timed out after ${sec(tmo)}` : `exit ${r.code} after ${sec(r.ms)}`; const fl = r.out.split('\n').filter((l) => /^FAIL |\bFAILED\b|Error/.test(l)).slice(0, 6); shown = [...new Set([...fl, ...tail(r.out, VERBOSE ? 60 : 4).split('\n')])].join('\n'); }
+      if (status === 'FAIL') { detail = (r.timedOut ? `timed out after ${sec(r.ms)}` : `exit ${r.code} after ${sec(r.ms)}`) + (retried ? ' (failed twice: the first run and its retry)' : '') + (noRetryWhy ? ` (${noRetryWhy})` : ''); const fl = r.out.split('\n').filter((l) => /^FAIL |\bFAILED\b|Error/.test(l)).slice(0, 6); shown = [...new Set([...fl, ...tail(r.out, VERBOSE ? 60 : 4).split('\n')])].join('\n'); }
       if (kn) { if (status === 'FAIL') { status = 'KNOWN'; detail = kn.reason; shown = ''; } else if (status === 'PASS' && !kn.flaky) { status = 'FIXED'; detail = 'now passes, remove it from known-failures.json'; } }
       // the whole output of every FAIL and FLAKY test, for the artifact (the table keeps only the last lines)
       let logFile = null;

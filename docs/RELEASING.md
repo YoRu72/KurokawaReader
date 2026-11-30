@@ -37,8 +37,9 @@ The **Preflight** workflow is cheap on an ordinary push and complete on request:
   of that app (Tools also `tests/native/**`). That is the intended rule for the «skipped» Android jobs you see on a
   push that touched no Android paths. When a push itself already starts the Android check by its own trigger, the
   preflight does not start it a second time.
-- **Full run**: Actions → Preflight → Run workflow (app: tools, reader or all), or a push whose head commit message
-  contains **`[full]`**. It runs the full preflight (every test the release workflow runs) and also the Tauri checks
+- **Full run**: Actions → Preflight → Run workflow (app: tools, reader or all), a push whose head commit message
+  contains **`[full]`**, or any push of a **release branch** (an `apps/*/package.json` version differs from the merge base's:
+  the commit you merge then has the green full verdict the release looks for). It runs the full preflight (every test the release workflow runs) and also the Tauri checks
   (Windows, Linux, macOS, with the runtime self-test) and, for Tools, the Rust core for Android, when the branch changes
   that Rust code (always, when started by hand). Do this before the final push.
 
@@ -80,7 +81,14 @@ checkout keeps two commits so it can be compared).
 - **Found:** only the short chain runs after the build (the updater tests, the start-up budget and the smoke tests), and the
   run's summary names the Preflight run that stood in. About 90 minutes less.
 - **Not found** (no full run, a quick run, a failed verdict, other files, a changed chain, or any trouble reaching GitHub): the
-  full chain runs, exactly as before. It is never weaker than that.
+  full chain runs — every item of the workflow's one `RELEASE_CHAIN:` line, exactly as written — split over parallel jobs
+  **Release tests i/n** (`scripts/release-shards.mjs` picks n from the timings: about 15 minutes each, at most 8;
+  `scripts/preflight.mjs <app> --release --shard i/n` runs a shard, from the build job's `dist`). A failing test is run once
+  more, alone (FLAKY, «passed on retry»); failing twice fails the release; the updater, signing and installer checks
+  (`noRetry` in `scripts/preflight.config.json`) are never retried. **Release tests verdict** puts every shard's rows in one
+  table and is what **Publish release** waits for; each shard keeps its whole log as `rel-logs-<shard>`. It is never weaker
+  than the old single chain. Two branches that both add to `RELEASE_CHAIN` conflict in git: `node scripts/merge-chain.mjs
+  .github/workflows/release.yml` (or `release-tools.yml`) resolves it.
 
 A release whose job GitHub cancelled before any step ran (no machine; on 25 Nov the Reader's macOS and iOS jobs) is re-run once
 by itself: `rerun-unstarted.yml` starts when a release run has completed without success, and `scripts/rerun-unstarted.mjs`
