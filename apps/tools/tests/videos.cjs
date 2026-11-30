@@ -1,5 +1,5 @@
 // The Videos tab (the Player add-on's library; the Android plugin faked): access asked, the phone's videos by
-// folder with their counts, a folder's videos with how far each was watched, search; the recent ones; a Jellyfin
+// folder with their counts, a folder's videos with how far each was watched, search; the recent ones; a media server
 // server signed in to, its libraries browsed and a film played from it; a WebDAV folder listed.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist');
@@ -49,7 +49,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.locator('.videos-view .chip', { hasText: 'Recent' }).click(); await p.waitForSelector('.videos-view .chip.on:has-text("Recent")'); await p.waitForSelector('.video-row');
   const rec = await p.$$eval('.video-row b', (e) => e.map((x) => x.textContent)); console.log('recent:', rec.join(' | '));
   check('recent: the last played first', rec[0] === 'Film A.mkv' && rec[1] === 'clip.mp4');
-  // Jellyfin.
+  // a media server.
   await p.locator('.videos-view .chip', { hasText: 'Servers' }).click(); await p.locator('.videos-view .btn.primary', { hasText: 'Add a server' }).click();
   await p.fill('.sheet input[type=url]', 'http://jelly.local:8096/'); await p.fill('.sheet input[autocomplete=username]', 'me'); await p.fill('.sheet input[type=password]', 'pw');
   await p.locator('.sheet .btn.primary', { hasText: 'Connect' }).click(); await p.waitForSelector('.video-folder b:has-text("Films")', { timeout: 8000 });

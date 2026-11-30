@@ -117,8 +117,8 @@ export function packRow(n: PackName, st: Status, redraw: () => void): HTMLElemen
   const credit = n === 'gif' ? h('small', { class: 'src pack-credit', dir: 'auto' }) : null;
   if (credit) { const fill = (c: typeof GIF_ADDON_CREDIT) => credit.replaceChildren(h('span', null, t('packGifCredit', { name: `\u2068${c.name}\u2069`, licence: c.licence })), ' ', h('a', { href: c.source, target: '_blank', rel: 'noopener', dir: 'ltr', class: 'pack-source', onclick: (e: Event) => { e.preventDefault(); void openExternal(c.source); } }, t('packGifSource'))); fill(GIF_ADDON_CREDIT); void gifCredit().then(fill); }
   return h('div', { class: 'addon-row pack-row', dataset: { pack: n } }, icon(n === 'python' ? 'puzzle' : n === 'gif' ? 'images' : 'film'), h('div', { class: 'grow' }, h('b', null, packLabel(n)), n === 'gif' ? h('small', { class: 'src', dir: 'auto' }, t('packGifDesc')) : null, credit, h('small', { class: 'src' }, size)),
-    v ? h('button', { type: 'button', class: 'btn text small', onclick: async () => { await removePack(n); toast(t('packRemoved', { what: packLabel(n), size: formatBytes(st[n].size) })); redraw(); } }, icon('trash'), t('remove'))
-      : h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { if (await ensurePacks([n], t('packManual'))) redraw(); } }, icon('download'), t('download')));
+    h('div', { class: 'row-btns' }, v ? h('button', { type: 'button', class: 'btn text small', onclick: async () => { await removePack(n); toast(t('packRemoved', { what: packLabel(n), size: formatBytes(st[n].size) })); redraw(); } }, icon('trash'), t('remove'))
+      : h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { if (await ensurePacks([n], t('packManual'))) redraw(); } }, icon('download'), t('download'))));
 }
 /** Settings → Storage: each pack, its size here, and Remove. */
 export function packsCard(): HTMLElement | null {

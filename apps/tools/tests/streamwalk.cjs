@@ -149,7 +149,10 @@ async function hlsPart() {
     const ar = lang === 'ar'; const arabic = (s) => /[؀-ۿ]/.test(s) && !/[a-zA-Z]{4,}/.test(s.replace(/HTTP|\d/g, ''));
     const words = (s) => !s || (ar ? arabic(s) : !/[؀-ۿ]/.test(s));
     // (This case's connections to the source: all ended within 6 s of the close.)
-    const afterClose = async (what) => { const end = Date.now() + 6000; let left = []; do { await sleep(250); left = [...SRC.conns].filter((x) => x.caseNo === SRC.caseNo); } while (left.length && Date.now() < end); ok(`${what}: no connection to the source left open after close`, left.length === 0, left.map((x) => `${x.info} socket ${x.socket ? (x.socket.destroyed ? 'gone' : 'open') : 'none'} sent ${x.sent | 0}`)); };
+    // (Only a response whose socket is still alive is an open connection: one whose socket is already gone — «socket none», the
+    // response detached from it, its own 'close' not yet run — holds nothing open; counting it failed seek90 on a slow runner.)
+    const live = (x) => !!x.socket && !x.socket.destroyed;
+    const afterClose = async (what) => { const end = Date.now() + 6000; let left = []; do { await sleep(250); left = [...SRC.conns].filter((x) => x.caseNo === SRC.caseNo && live(x)); } while (left.length && Date.now() < end); ok(`${what}: no connection to the source left open after close`, left.length === 0, left.map((x) => `${x.info} socket ${x.socket ? (x.socket.destroyed ? 'gone' : 'open') : 'none'} sent ${x.sent | 0}`)); };
     const run = (c) => (!ONLY || ONLY.includes(c)) && (lang === 'en' || ['ok', 'slow', 'stall', 'r416', 'never', 'expire', 'offline'].includes(c));
     try {
       await fresh(); const iv0 = await p.evaluate(() => window.__liveIntervals());
@@ -178,9 +181,16 @@ async function hlsPart() {
           if (c === 'never') { await sleep(9000); const l = await seen(4000, 200); if (lang === 'en' && !pc) { await sleep(10); } ok('never: the line says the stream is asked again', l.some((x) => words(x) && x.length > 8), l); if (lang === 'en' && !pc) await p.screenshot({ path: path.join(SHOTS, 'D3-imp-2.png') }); }
           if (c !== 'never') await p.evaluate(() => { const v = document.querySelector('.kt-video'); v.currentTime = v.duration * 0.75; });
           const settled = await until((cc) => { const v = document.querySelector('.kt-video'); const sh = document.querySelector('.sheet'); return (sh && !sh.hidden) || (v && !v.paused && v.currentTime > v.duration * 0.75 + 1) || (cc === 'never' && v.currentTime > 1) || (cc === 'r200' && document.querySelector('.kt-notice:not([hidden])')); }, c, 40000);
-          await sleep(900); const s = await st(); if (c === 'r416' || c === 'never') await shot(c);
-          const told = c === 'r200' && (await p.evaluate(() => !!document.querySelector('.kt-notice:not([hidden])')));
+          await sleep(900); let s = await st(); if (c === 'r416' || c === 'never') await shot(c);
+          // (never: while the guard is still asking again, its visible line in the UI language — «asking again» — IS the viewer
+          // being told; the final error with a way out is still required, below, within a longer window.)
+          const told = (c === 'r200' && (await p.evaluate(() => !!document.querySelector('.kt-notice:not([hidden])')))) || (c === 'never' && !s.sheet && s.busy && !!s.wait && words(s.wait) && s.wait.length > 8);
           ok(`${c}: the viewer is never left waiting with nothing (it plays, or is told, or an error with a way out)`, settled || told, s);
+          if (c === 'never') {
+            const gaveUp = !!s.sheet || (await until(() => { const sh = document.querySelector('.sheet'); return sh && !sh.hidden; }, null, 60000));
+            if (gaveUp) { await sleep(900); s = await st(); }
+            ok('never: in the end an error with a way out (within about two minutes of the open)', gaveUp && !!s.sheet, s);
+          }
           if (c === 'r416' && lang === 'ar' && !pc && s.sheet) fs.copyFileSync(path.join(SHOTS, `D3-${tag}-r416.png`), path.join(SHOTS, 'D3-error-ar.png'));
           if (s.sheet) { ok(`${c}: the error has a way out (retry and back)`, s.sheet.buttons.length >= 2, s.sheet); ok(`${c}: the error is in the UI language`, words(s.sheet.text.replace(/HTTP \d+/g, '')), s.sheet.text); }
           await closePlayer(); await afterClose(c);

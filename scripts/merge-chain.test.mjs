@@ -38,5 +38,16 @@ git('add', '-A'); git('commit', '-qm', 'merged');
 m = git('merge', '--no-ff', '-q', 'three', '-m', 'm3'); ok('third merge conflicts', m.status !== 0, m);
 r = resolve(F); ok('merge-chain applies a removal of theirs (b.cjs, two.cjs, two2.cjs, one.cjs were not in its base chain: only b.cjs is removed)', items(F).includes('three.cjs') && !items(F).includes('b.cjs') && items(F).includes('one.cjs') && items(F).includes('two.cjs'), items(F));
 r = resolve('.github/workflows/nothing.yml'); ok('a file without conflict stages is refused', r.status === 2, r);
+// The release chain's own line (RELEASE_CHAIN: the shards' single source), in release.yml
+const R = '.github/workflows/release.yml';
+const rel = (tests) => `jobs:\n  web-tests:\n    steps:\n      - env:\n          RELEASE_CHAIN: ${tests.map((t) => (/^[A-Z_]+=/.test(t) ? t : 'node tests/' + t)).join(' && ')}\n        run: node ../../scripts/preflight.mjs reader --release\n`;
+const relItems = () => get(R).split('\n').find((l) => /RELEASE_CHAIN:/.test(l)).replace(/^\s*RELEASE_CHAIN: /, '').split(' && ');
+git('checkout', '-q', 'main'); put(R, rel(['a.cjs', 'KT_X=1 node tests/b.cjs en'])); git('add', '-A'); git('commit', '-qm', 'rel base');
+git('checkout', '-qb', 'r1'); put(R, rel(['a.cjs', 'r1.cjs', 'KT_X=1 node tests/b.cjs en'])); git('commit', '-qam', 'r1');
+git('checkout', '-q', 'main'); git('checkout', '-qb', 'r2'); put(R, rel(['a.cjs', 'KT_X=1 node tests/b.cjs en', 'r2.cjs ar'])); git('commit', '-qam', 'r2');
+git('checkout', '-q', 'main'); git('merge', '--no-ff', '-q', 'r1', '-m', 'mr1');
+m = git('merge', '--no-ff', '-q', 'r2', '-m', 'mr2'); ok('RELEASE_CHAIN: the second branch conflicts', m.status !== 0, m.stdout);
+r = resolve(R); ok('RELEASE_CHAIN: merge-chain resolves it', r.status === 0 && /test chain/.test(r.stdout), r.stdout + r.stderr);
+ok('RELEASE_CHAIN: the union once, in place, env prefixes kept', relItems().join(',') === 'node tests/a.cjs,node tests/r1.cjs,KT_X=1 node tests/b.cjs en,node tests/r2.cjs ar', relItems());
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);

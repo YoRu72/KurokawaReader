@@ -1,4 +1,4 @@
-// node tests/ytfail.cjs: YouTube and X in the Add sheet, stand-ins only (a fake desktop bridge, the readers answered in the
+// node tests/ytfail.cjs: a video site and X in the Add sheet, stand-ins only (a fake desktop bridge, the readers answered in the
 // page, a loopback server for a short link — never a real site, never a real yt-dlp):
 // 1. the error table (src/video/errors.ts, pure): yt-dlp's raw lines → a plain message and an action, per platform;
 // 2. the failure as shown: the message, its action in view (Sign in / Try again), the raw line under «Details», and no
@@ -7,7 +7,7 @@
 //    reader's states said; «Choose a quality» asks yt-dlp only then;
 // 4. FxTwitter slow → VxTwitter after its head start wins; VxTwitter's non-media left out, a GIF named as one;
 // 5. a t.co link followed once (loopback) and read as the post it leads to;
-// 6. no HEAD probe of a video site's page; Return YouTube Dislike asked once per video, after the qualities.
+// 6. no HEAD probe of a video site's page; an open dislikes API asked once per video, after the qualities.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const esbuild = require('esbuild');
 const DIST = path.join(__dirname, '..', 'dist'); const FXV = fs.readFileSync(path.join(__dirname, 'data', 'fxtwitter-video.json'), 'utf8');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
@@ -36,7 +36,7 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
     ['ERROR: [youtube] abc: Sign in to confirm your age.', 'web', 'ageGate', null],
   ];
   for (const [line, shell, kind, action] of T) { const r = E.videoError(new Error(line), shell); ok(`table: ${kind} on ${shell}`, r.kind === kind && r.action === action && !!r.key && !/^ERROR/.test(r.raw), r); }
-  ok('table: the raw line tidied («ERROR: [youtube] abc:» off)', E.rawLine(new Error('ERROR: [youtube] abc: Video unavailable')) === 'Video unavailable');
+  ok('table: the raw line tidied (the «ERROR: [site] abc:» prefix off)', E.rawLine(new Error('ERROR: [youtube] abc: Video unavailable')) === 'Video unavailable');
   ok('table: every key is a string the app has', (() => { const en = fs.readFileSync(path.join(__dirname, '..', 'src/i18n/en.ts'), 'utf8'); return T.every(([l, s]) => new RegExp(`\\b${E.videoError(l, s).key}:`).test(en)) && /\bvErrNoJsElectron:/.test(en); })());
   ok('table: healable kinds', E.healable('outdated') && E.healable('noJs') && !E.healable('private'));
 }
@@ -117,7 +117,7 @@ const serve = () => http.createServer((req, res) => {
   // 5. A t.co link, followed on loopback.
   { const s = await open(); await s.paste('https://t.co/Sample01'); await s.p.waitForSelector('.post-tile', { timeout: 8000 }); const v = await s.p.$eval('.add-input', (e) => e.value); const n = await s.n();
     ok('t.co: followed once, the field shows where it leads, the post read', v === 'https://x.com/sample_user/status/1700000000000000042' && n.http.filter((x) => /t\.co/.test(x)).length === 1, { v, http: n.http }); await s.ctx.close(); }
-  // 6. A YouTube page: no probe; RYD once, after the qualities, whatever is redrawn.
+  // 6. A video site page: no probe; RYD once, after the qualities, whatever is redrawn.
   { const s = await open(); await s.paste('https://www.youtube.com/watch?v=abc'); await s.p.waitForSelector('.video-choices'); await s.p.waitForTimeout(200);
     for (let i = 0; i < 3; i++) { await s.p.click('.video-choices .chip >> nth=1').catch(() => undefined); await s.p.waitForTimeout(60); }
     const n = await s.n(); ok('YouTube: no HEAD or range probe of the page', !n.http.some((x) => /^HEAD .*youtube/.test(x) || /youtube\.com\/watch/.test(x)), n.http);

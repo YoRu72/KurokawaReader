@@ -2,8 +2,8 @@
 // The person sees two ways only: the app's own player, and one outside way — «Another app» on a phone (the phone's
 // own list of apps), «A player on this PC» on a computer (the first known player found, one of them, or a program
 // the person picked). What the app knows of players stays inside:
-//   · on a phone, one intent carries the union of the documented extras of VLC, MX Player, mpv-android and Just
-//     Player (title, start, subtitles, the result asked for), and whichever known answer comes back is read;
+//   · on a phone, one intent carries the union of the documented extras of several known players
+//     (title, start, subtitles, the result asked for), and whichever known answer comes back is read;
 //   · on a computer, the shell holds the table of players and builds their arguments (desktop/extcmd.cjs and its
 //     Rust twin); here only what each can take, to plan the hand-over: headers on its own command line or through
 //     the app's relay, subtitles by address or saved to a file, whether it tells where it stopped.
@@ -105,9 +105,9 @@ export function withPackSubs(src: ExtSource, pack: { subs: { url: string; name: 
 export type Extra = { k: string; t: 's' | 'i' | 'l' | 'b' | 'sa' | 'ua'; v: string | number | boolean | string[] };
 export interface AndroidIntent { data: string; path?: string; mime: string; title: string; extras: Extra[] }
 export interface Ready { target: string; isPath: boolean; title: string; start?: number; subs: { at: string; name: string; isDefault?: boolean }[] }
-/** VLC («Intent API»), MX Player («API»), mpv-android and Just Player (which follows MX's): title; position as int ms
- *  (MX, mpv, Just; VLC reads an int too); from_start false; subtitles as Uri[] with names and the one to show, and
- *  VLC's single subtitles_location; return_result. Headers never ride along: a source that needs them comes through
+/** The known players' intent extras: title; position as int ms
+ *  (most read an int too); from_start false; subtitles as Uri[] with names and the one to show, and
+ *  one single subtitles_location; return_result. Headers never ride along: a source that needs them comes through
  *  the relay. */
 export function androidIntent(r: Ready): AndroidIntent {
   const ms = r.start && r.start > 0 ? Math.round(r.start * 1000) : 0;
@@ -118,8 +118,8 @@ export function androidIntent(r: Ready): AndroidIntent {
   return { data: r.isPath ? '' : r.target, path: r.isPath ? r.target : undefined, mime: /\.m3u8(\?|$)/i.test(r.target) ? 'application/x-mpegURL' : 'video/*', title: r.title, extras: ex };
 }
 const RESULT_OK = -1;
-/** Whatever known answer came back: VLC's extra_position / extra_duration; MX's and Just Player's position /
- *  duration / end_by; mpv-android's position / duration — and mpv-android's plain «OK» with nothing when it played to
+/** Whatever known answer came back: the players' position /
+ *  duration / end_by; a known player's position / duration — and its plain «OK» with nothing when it played to
  *  the end. Seconds. `told` false: nothing known came back. */
 export function androidResult(res: { code?: number; action?: string; extras?: Record<string, unknown> | null } | null | undefined): { pos?: number; dur?: number; ended: boolean; told: boolean } {
   const e = res?.extras ?? {}; const num = (k: string) => { const v = e[k]; return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v / 1000 : undefined; };

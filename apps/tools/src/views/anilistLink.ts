@@ -27,17 +27,27 @@ export async function capture(url: string, marker: string, title: string): Promi
 
 /** One tap: AniList's sign-in and «Authorize» in the app's window, the account linked as
  *  soon as AniList hands the token back. Where no window can be watched (the web), the sheet to paste it. */
+/** Links with the token: AniList busy — said once, in plain words, and tried again by itself (three times, half a
+ *  minute apart); a real refusal says what AniList answered. Never «Too Many Requests». */
+export async function linkToken(token: string, done: (u: al.AlUser) => void, tries = 0): Promise<boolean> {
+  let said = tries > 0; const busy = () => { if (!said) { said = true; toast(t('anilistSignInBusy'), undefined, 6000); } };
+  try { const u = await al.link(token, { onWait: (n) => { if (n > 0) busy(); } }); toast(t('anilistLinkedAs', { name: u.name })); done(u); return true; }
+  catch (e) {
+    if (al.isLater(e) && al.faultKind(e) !== 'offline' && tries < 3) { busy(); window.setTimeout(() => void linkToken(token, done, tries + 1), 30000); return false; }
+    const { reasonOf } = await import('./animeNet'); toast(t('anilistSignInFailed', { why: al.isLater(e) || al.faultKind(e) ? reasonOf(e) : String((e as Error)?.message ?? e) }), 'error', 6000); return false;
+  }
+}
 export async function anilistSignIn(linked: () => void): Promise<void> {
   if (!clientId()) { anilistLinkSheet(linked); return; }
   const at = await capture(al.authUrl(), 'access_token=', t('anilistSignInWindow'));
   if (at === undefined) { anilistLinkSheet(linked, true); return; }
   const token = at ? /access_token=([^&]+)/.exec(at)?.[1] : null;
   if (!token) { if (at) toast(t('anilistDenied'), 'error', 6000); return; }
-  try { const u = await al.link(decodeURIComponent(token)); toast(t('anilistLinkedAs', { name: u.name })); linked(); } catch (e) { toast(`AniList: ${(e as Error).message}`, 'error', 6000); }
+  await linkToken(decodeURIComponent(token), () => linked());
 }
 export function anilistLinkSheet(linked: () => void, paste = false): void {
   const sh = openSheet(t('anilistLinkTitle'), t('close')); sh.el.classList.add('al-link');
-  const linkWith = async (token: string) => { try { const u = await al.link(token.trim()); toast(t('anilistLinkedAs', { name: u.name })); sh.close(); linked(); } catch (e) { toast(`AniList: ${(e as Error).message}`, 'error', 6000); } };
+  const linkWith = async (token: string) => { await linkToken(token.trim(), () => { sh.close(); linked(); }); };
   const tokenBox = h('textarea', { rows: 3, placeholder: t('anilistTokenPlaceholder'), dir: 'ltr', class: 'al-token' }) as HTMLTextAreaElement;
   const pasteRow = h('div', { class: 'al-paste', hidden: true }, h('p', { class: 'hint' }, t('anilistPasteToken')), tokenBox, h('button', { type: 'button', class: 'btn primary small', onclick: () => void linkWith(tokenBox.value) }, icon('check'), t('anilistLink')));
   const signIn = async () => {

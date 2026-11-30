@@ -89,7 +89,7 @@ globalThis.__call = async (c) => { pluginCalls++; await new Promise((r) => setTi
 
   const ep = { kind: 'title', type: 'series', metaId: 'tt100', season: 1, episode: 2, videoId: 'tt100:1:2', tmdbId: 77 };
   let { sources, empty } = await G.sourcesFor(ep);
-  ok('asked for an episode: the built-in torrents, Alpha, Beta (its streams are for series), Broken and the plugin that takes series — not the subtitles-only, kitsu-only, «TT», switched-off or films-only ones', eq(sources.map((x) => x.name).sort(), ['Alpha', 'Beta', 'Broken', 'Plug', 'builtin']) && empty === null, sources.map((x) => x.name));
+  ok('asked for an episode: the built-in torrents, Alpha, Beta (its streams are for series), Broken and the plugin that takes series — not the subtitles-only, catalogue-id-only, «TT», switched-off or films-only ones', eq(sources.map((x) => x.name).sort(), ['Alpha', 'Beta', 'Broken', 'Plug', 'builtin']) && empty === null, sources.map((x) => x.name));
   ok('order: built-in first, add-ons in the user\'s order, plugins last', eq([...sources].sort((a, b) => a.order - b.order).map((x) => x.name), ['builtin', 'Alpha', 'Beta', 'Broken', 'Plug']));
   ({ sources } = await G.sourcesFor({ ...ep, type: 'movie', season: undefined, episode: undefined, videoId: undefined }));
   ok('a film: Beta (series only) not asked, the films-only plugin is', !sources.some((x) => x.name === 'Beta') && sources.some((x) => x.name === 'Films only'), sources.map((x) => x.name));
@@ -177,7 +177,7 @@ globalThis.__call = async (c) => { pluginCalls++; await new Promise((r) => setTi
   const kit = V.manifestEntry(man('alpha', ['stream'], { idPrefixes: ['kitsu'] }), 'https://alpha.example.test/manifest.json');
   await V.saveProviders([kit]);
   const an = await G.gather({ kind: 'anime', query: { media: { id: 9, format: 'TV', episodes: 12 }, anilistId: 9, kitsuId: 44, titles: ['Show'], episode: 3, resolution: '1080', exclusions: [] } }); await an.done;
-  ok('anime: an add-on asked by kitsu id and episode, its hints kept on the release', asked[0] === 'https://alpha.example.test/stream/series/kitsu%3A44%3A3.json' && an.items().some((x) => x.url === 'https://cdn.alpha.example.test/720.mp4' && x.release.hints && x.resolution === 720) && an.items().every((x) => x.url || x.infoHash), asked);
+  ok('anime: an add-on asked by its catalogue id and episode, its hints kept on the release', asked[0] === 'https://alpha.example.test/stream/series/kitsu%3A44%3A3.json' && an.items().some((x) => x.url === 'https://cdn.alpha.example.test/720.mp4' && x.release.hints && x.resolution === 720) && an.items().every((x) => x.url || x.infoHash), asked);
 
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

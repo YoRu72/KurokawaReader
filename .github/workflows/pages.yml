@@ -1,7 +1,7 @@
 name: Pages
 
 # The site: the reader's web app at the root (as it has always been), Kurokawa Tools' under /tools/, and the
-# AltStore/SideStore source for the reader's IPA, and the releases page under /releases/. Deployed after either app's release workflow, and on demand.
+# and the releases page under /releases/. Deployed after either app's release workflow, and on demand.
 on:
   workflow_run:
     workflows: ['Release reader', 'Release tools']
@@ -18,7 +18,7 @@ concurrency: { group: pages, cancel-in-progress: true }
 
 jobs:
   site:
-    name: Web apps & AltStore source
+    name: Web apps
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     environment:
@@ -46,10 +46,6 @@ jobs:
           mkdir -p site/releases && cp -r apps/reader/releases/. site/releases/
           gh api --paginate --slurp "repos/${{ github.repository }}/releases?per_page=100" > releases.raw.json
           node apps/reader/scripts/releases.mjs releases.raw.json > site/releases/releases.json
-          V=$(node -p "require('./apps/reader/package.json').version")
-          mkdir -p ipa && (gh release download "v$V" --pattern '*.ipa' --dir ipa || true)
-          node apps/reader/scripts/altstore.mjs "$V" "${{ github.repository }}" "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}" ipa > site/altstore.json
-          node -e "JSON.parse(require('fs').readFileSync('site/altstore.json','utf8')); console.log('altstore.json ok')"
       - uses: actions/configure-pages@v5
         with: { enablement: true }
       - uses: actions/upload-pages-artifact@v3

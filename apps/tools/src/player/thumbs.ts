@@ -1,4 +1,4 @@
-// Seek previews (VLC's and REX Player's): a frame of the time under the finger, shown over the seek bar while it
+// Seek previews (another player's): a frame of the time under the finger, shown over the seek bar while it
 // is dragged — read from a second, silent copy of the video (local files and the app's own streams), drawn small.
 export class SeekPreview {
   private v: HTMLVideoElement; private c: HTMLCanvasElement; private busy = false; private want: number | null = null; private ok = true;

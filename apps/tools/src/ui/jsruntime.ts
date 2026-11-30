@@ -1,4 +1,4 @@
-// yt-dlp without a JavaScript runtime (the Tauri shell): YouTube's pages need one since yt-dlp 2025.11 — without it
+// yt-dlp without a JavaScript runtime (the Tauri shell): a video site's pages need one since yt-dlp 2025.11 — without it
 // formats thin out or vanish. Electron gave yt-dlp its own Node; this shell names one found on the computer, else the
 // person is told here ONCE, with the small «deno» component (a pack: fetched from this version's release, checked
 // against its SHA-256, kept in the packs folder, removable in Settings → Storage; src-tauri/src/vtools.rs then names

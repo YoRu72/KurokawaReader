@@ -1,6 +1,6 @@
 name: Release tools
 
-# Every push to main that touches Kurokawa Tools builds it for Android, Windows, macOS and Linux and publishes
+# Every push to main that touches Kurokawa Tools builds it for Android and Windows (the PC) and publishes
 # (or refreshes) the pre-release tools-v<version> (apps/tools/package.json). Pre-releases, so the reader's own
 # updater — which asks GitHub for the latest release — never mistakes a Tools release for one of its own.
 # The computer app is the Rust (Tauri) build (the rust-desktop job); the Electron build is no longer built. Each release
@@ -41,13 +41,27 @@ jobs:
       - id: v
         run: node scripts/release-check.mjs tools --github-output "$GITHUB_OUTPUT"
 
+  # ---------- The web build, then the tests: the release's own chain (RELEASE_CHAIN below) ----------
+  # The build happens once (here) and is handed to the test shards as an artifact (dist/, meta.json and the scene engine's wasm:
+  # a few MB, seconds to move, while every shard would otherwise build the scene engine with its Rust toolchain again — and the
+  # shards test the very bytes that are packaged). Then, as before, a green FULL Preflight of the same files stands in for
+  # the long chain (scripts/find-green-preflight.mjs) and only the short chain runs here. Without one the chain runs as
+  # parallel shards («Release tests i/n»: scripts/preflight.mjs --release, split by scripts/preflight.timings.json, at most
+  # 8 machines, about 15 minutes each) and «Release tests verdict» puts their results in one table. «Publish release»
+  # waits for that verdict.
   web:
     name: Web build & tests
     needs: version
     runs-on: ubuntu-latest
     permissions: { contents: read, actions: read }   # (actions: the lookup of the green Preflight)
-    timeout-minutes: 150  # (21 minutes in the 0.20.0 run; with the ffmpeg tests running and 0.22's tests the whole chain passed 75 minutes and 0.22.0's re-run was cut off there)
+    timeout-minutes: 45   # (the build ~3 minutes; the short chain ~10. The full chain no longer runs here: «Release tests i/n»)
     defaults: { run: { working-directory: apps/tools } }
+    outputs:
+      found: ${{ steps.green.outputs.found }}
+      reason: ${{ steps.green.outputs.reason }}
+      # (A matrix is always given — one placeholder shard when the short chain ran — so the shards' job never reads an empty one.)
+      matrix: ${{ steps.shards.outputs.matrix || '{"include":[{"shard":1,"of":1}]}' }}
+      shards: ${{ steps.shards.outputs.n || '0' }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 2 }   # (the merge commit and both its parents: the Preflight ran on the second)
@@ -61,8 +75,86 @@ jobs:
         with: { tests: 'true' }
       - run: npm run build
         env: { KR_META: '1' }
+      # (Before the long chain: is there a green FULL Preflight of exactly these files — the same trees of apps/tools, shared, repo,
+      # .github/actions and of this workflow? Then the chain was run on them an hour ago, and only the short chain runs
+      # here. No such run — or any trouble finding it — and the full chain runs, in shards. scripts/find-green-preflight.mjs.)
+      - name: Is there a green Preflight of these files
+        id: green
+        continue-on-error: true   # (any trouble here means «not found»: the full chain runs)
+        working-directory: ${{ github.workspace }}
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
+        run: node scripts/find-green-preflight.mjs tools --github-output "$GITHUB_OUTPUT"
+      # (How many shards, from the measured seconds, and the proof that the split drops no item of the chain.)
+      - name: The shards of the full chain
+        id: shards
+        if: steps.green.outputs.found != 'true'
+        working-directory: ${{ github.workspace }}
+        env: { REASON: '${{ steps.green.outputs.reason }}' }
+        run: |
+          node scripts/release-shards.mjs tools --github-output "$GITHUB_OUTPUT" | tee "$RUNNER_TEMP/shards.txt"
+          { echo '### Release tests: the full chain, in parallel shards'; echo "No green full Preflight of these files: $REASON"; echo; echo '```'; cat "$RUNNER_TEMP/shards.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Hand the build to the shards
+        if: steps.green.outputs.found != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: |
+            apps/tools/dist
+            apps/tools/meta.json
+            apps/tools/public/scene/ktscene.wasm
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+      # ---- the short chain (a green Preflight stands in for the rest): the test tools, then the tests, here ----
       # (The runner's package server is sometimes unreachable: tried twice with its system packages, then without
       # them — the runner already has what Chromium needs.)
+      - name: Chromium for the tests
+        if: steps.green.outputs.found == 'true'
+        run: npx playwright@1.64.1 install --with-deps chromium || (sleep 30; npx playwright@1.64.1 install --with-deps chromium) || npx playwright@1.64.1 install chromium
+      # (webtorrent is what tests/webstream.cjs watches a local torrent with — desktop/package.json pins it; --ignore-scripts keeps
+      # ffmpeg-static's download out of this step.)
+      - name: Test tools (Playwright, ts-api, webtorrent)
+        if: steps.green.outputs.found == 'true'
+        run: |
+          npm install --no-save playwright@1.64.1 ts-api@npm:typescript@6.0.3
+          cd desktop && for i in 1 2 3; do npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund && break; [ $i = 3 ] && exit 1; echo "npm install failed; again in 20 s"; sleep 20; done
+          # (node-datachannel's install script alone: its prebuilt node_datachannel.node, which WebTorrent's WebRTC loads.)
+          for i in 1 2 3; do npm rebuild node-datachannel && break; [ $i = 3 ] && exit 1; echo "node-datachannel failed; again in 20 s"; sleep 20; done
+      # (The short chain: the updater, the start-up budget and the smoke set. Their sources are in the chain too.)
+      - name: Tests (the short chain, a green Preflight stands in for the rest)
+        if: steps.green.outputs.found == 'true'
+        run: |
+          { echo '### Release tests: the short chain'; echo "The full chain ran in Preflight [run $RUN_ID]($RUN_URL) on $SHA: $REASON"; } >> "$GITHUB_STEP_SUMMARY"
+          node tests/updater.cjs && node tests/updatenames.cjs && node tests/installerpatch.cjs && node tests/handover.cjs && node tests/handover-fixture.cjs && node tests/perfstart.cjs && node tests/smoke.cjs en && node tests/smoke.cjs ar && node tests/settingscards.cjs && node tests/backnav.cjs && node tests/pcui.cjs
+        env: { KT_SCENE_REQUIRED: '1', RUN_ID: '${{ steps.green.outputs.run_id }}', RUN_URL: '${{ steps.green.outputs.run_url }}', SHA: '${{ steps.green.outputs.sha }}', REASON: '${{ steps.green.outputs.reason }}' }
+      - name: Package web build
+        run: cd dist && zip -r ../KurokawaTools-web.zip . && cd ..
+      - uses: actions/upload-artifact@v4
+        with: { name: web, path: apps/tools/KurokawaTools-web.zip }
+
+  # The full chain, split: shard i of n runs its part of RELEASE_CHAIN (scripts/preflight.mjs --release --shard i/n), each item
+  # exactly as written there. A failing test is run once more, alone (shown as FLAKY «passed on retry»); failing twice fails the
+  # release. The updater, signing and installer checks are never retried (noRetry in scripts/preflight.config.json). Each shard
+  # keeps its result for the verdict and, always, its whole log and the failing tests' output as an artifact.
+  web-tests:
+    name: Release tests ${{ matrix.shard }}/${{ matrix.of }}
+    needs: web
+    if: needs.web.result == 'success' && needs.web.outputs.found != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45   # (a shard plans ~15-22 minutes plus ~3 of setup; its tests stop at 38, so the logs are always kept)
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix: ${{ fromJSON(needs.web.outputs.matrix) }}
+    defaults: { run: { working-directory: apps/tools } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install
+      - uses: actions/download-artifact@v4
+        with: { name: web-build, path: apps/tools }
+      - run: test -s dist/index.html && test -s dist/scene/ktscene.wasm && test -s meta.json && ls -la dist meta.json
       - run: npx playwright@1.64.1 install --with-deps chromium || (sleep 30; npx playwright@1.64.1 install --with-deps chromium) || npx playwright@1.64.1 install chromium
       # (ffmpeg for the player's tests — KT_REQUIRE_FFMPEG=1 makes playerhealth and playerleak fail without it —: the
       # app's own, the ffmpeg-static the desktop build ships as its ffmpeg pack (desktop/package.json, ffmpeg-pack.cjs),
@@ -82,15 +174,6 @@ jobs:
           command -v ffprobe >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
           ffprobe -hide_banner -version | head -n 1
           echo "$B" >> "$GITHUB_PATH"; "$B/ffmpeg" -hide_banner -version | head -n 1
-      # (Before the long chain: is there a green FULL Preflight of exactly these files — the same trees of apps/tools, shared, repo,
-      # .github/actions and of this workflow? Then the chain below was run on them an hour ago, and only the short chain runs
-      # here. No such run — or any trouble finding it — and the full chain runs, as it always did. scripts/find-green-preflight.mjs.)
-      - name: Is there a green Preflight of these files
-        id: green
-        continue-on-error: true   # (any trouble here means «not found»: the full chain runs)
-        working-directory: ${{ github.workspace }}
-        env: { GITHUB_TOKEN: '${{ github.token }}' }
-        run: node scripts/find-green-preflight.mjs tools --github-output "$GITHUB_OUTPUT"
       # (webtorrent is what tests/webstream.cjs watches a local torrent with — desktop/package.json pins it; --ignore-scripts keeps
       # ffmpeg-static's download out of this step.)
       - name: Test tools (Playwright, ts-api, webtorrent)
@@ -99,26 +182,71 @@ jobs:
           cd desktop && for i in 1 2 3; do npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund && break; [ $i = 3 ] && exit 1; echo "npm install failed; again in 20 s"; sleep 20; done
           # (node-datachannel's install script alone: its prebuilt node_datachannel.node, which WebTorrent's WebRTC loads.)
           for i in 1 2 3; do npm rebuild node-datachannel && break; [ $i = 3 ] && exit 1; echo "node-datachannel failed; again in 20 s"; sleep 20; done
-      - name: Tests (the full chain)
-        if: steps.green.outputs.found != 'true'
+      # (RELEASE_CHAIN is the release's whole test chain, ONE line of «&&» items — the single source the shards are cut from, and
+      # what scripts/merge-chain.mjs resolves when two branches add to it. arabicshaping and captureeditor run with the runner's
+      # own ffmpeg — /usr/bin first: the package's static Linux build draws Arabic and times cuts differently from the runner's
+      # (seen in 0.24.0's release runs), and these two compare exact output. scene.cjs, scenemix.cjs and scenehydro.cjs fail,
+      # rather than testing only the fallback, when the engine is missing: KT_SCENE_REQUIRED.)
+      - name: Tests (shard ${{ matrix.shard }}/${{ matrix.of }} of the full chain)
+        timeout-minutes: 40
+        shell: bash
+        env:
+          KT_SCENE_REQUIRED: '1'
+          RELEASE_CHAIN: node tests/desktop-files.cjs && node tests/ytdlp-js.cjs && node tests/aria2-start.cjs && node tests/shared-copies.cjs && node tests/native-stub.cjs && node tests/packs.cjs && node tests/downloads-options.cjs en && node tests/done.cjs en && node tests/models.cjs en && node tests/models.cjs ar && node tests/engine2.cjs en && node tests/engine2.cjs ar && node tests/grab.cjs en && node tests/mini.cjs en && node tests/mini.cjs ar && node tests/tabs.cjs && node tests/browser.cjs en && node tests/browser.cjs ar && node tests/library.cjs && node tests/pick.cjs && node tests/files.cjs && node tests/social.cjs && node tests/grabrank.cjs && node tests/grabjs.cjs && node tests/av.cjs && node tests/tv.cjs && node tests/tvsearch.cjs && node tests/torrentstream.cjs && node tests/soundbeside.cjs && node tests/transcode.cjs && node tests/lettering.cjs && node tests/subfont.cjs && node tests/speedtest.cjs && node tests/inpaint.cjs && node tests/swipe.cjs && node tests/gestures.cjs && node tests/gesturewalk.cjs && node tests/playerwalk.cjs && node tests/streamwalk.cjs && node tests/streamenter.cjs en && node tests/streamenter.cjs ar && node tests/subpackwalk.cjs en && node tests/subpackwalk.cjs ar && node tests/subauto.cjs en && node tests/subauto.cjs ar && node tests/capturelogic.cjs && KT_REQUIRE_FFMPEG=1 node tests/capturewalk.cjs en && KT_REQUIRE_FFMPEG=1 node tests/capturewalk.cjs ar && KT_REQUIRE_FFMPEG=1 node tests/capturesection.cjs en && KT_REQUIRE_FFMPEG=1 node tests/capturesection.cjs ar && node tests/cliplogic.cjs && KT_REQUIRE_FFMPEG=1 KT_REQUIRE_RUSTC=1 node tests/gifenc.cjs && KT_REQUIRE_FFMPEG=1 KT_REQUIRE_RUSTC=1 node tests/gifaddon.cjs && sh tests/native/gifpack.sh && PATH="/usr/bin:$PATH" KT_REQUIRE_FFMPEG=1 node tests/arabicshaping.cjs && PATH="/usr/bin:$PATH" KT_REQUIRE_FFMPEG=1 node tests/captureeditor.cjs en && PATH="/usr/bin:$PATH" KT_REQUIRE_FFMPEG=1 node tests/captureeditor.cjs ar && node tests/dlwalk.cjs && node tests/animewalk.cjs && node tests/anicache.cjs en && node tests/anicache.cjs ar && node tests/browsewalk.cjs && node tests/pickwalk.cjs && node tests/filesnames.cjs && node tests/filesjobs.cjs && node tests/filesclip.cjs && node tests/filesback.cjs && node tests/filesselect.cjs en && node tests/filesselect.cjs ar && node tests/filesmenu.cjs en && node tests/filesmenu.cjs ar && node tests/filesview.cjs && node tests/filesrows.cjs en && node tests/filesrows.cjs ar && node tests/filesbatch.cjs && node tests/videoargs.cjs && node tests/clipargs.cjs && node tests/videojob.cjs && node tests/videochoice.cjs en && node tests/videochoice.cjs ar && node tests/aria2poll.cjs && node tests/dlfix.cjs en && node tests/dlfix.cjs ar && node tests/desktoppaths.cjs && node tests/submatch.cjs && node tests/subpacks.cjs en && node tests/subpacks.cjs ar && node tests/mega.cjs && node tests/gdrive.cjs && node tests/mpvplayer.cjs && node tests/apk.cjs && node tests/swarm.cjs && node tests/settingscards.cjs && node tests/backnav.cjs && node tests/backlayers.cjs && node tests/videoback.cjs && node tests/thumbs.cjs && node tests/playerrotate.cjs && node tests/sharedsave.cjs && node tests/uihunt.cjs && node tests/picker.cjs && node tests/settingstabs.cjs && node tests/updater.cjs && node tests/player.cjs && KT_REQUIRE_FFMPEG=1 node tests/extplayer.cjs en && KT_REQUIRE_FFMPEG=1 node tests/extplayer.cjs ar && KT_REQUIRE_FFMPEG=1 node tests/playerleak.cjs && KT_REQUIRE_FFMPEG=1 node tests/playerhealth.cjs en && KT_REQUIRE_FFMPEG=1 node tests/playerhealth.cjs ar && node tests/videos.cjs && node tests/taskfiles.cjs en && node tests/taskfiles.cjs ar && node tests/anilistlink.cjs en && node tests/anilistlink.cjs ar && node tests/animenotes.cjs en && node tests/animenotes.cjs ar && node tests/animewatch.cjs en && node tests/animewatch.cjs ar && node tests/subsearchpack.cjs en && node tests/subsearchpack.cjs ar && node tests/ipa.cjs en && node tests/ipa.cjs ar && node tests/archive.cjs && node tests/tdz.cjs en && node tests/library.cjs ar && sh tests/native/downloader.sh && sh tests/native/screen.sh && sh tests/native/hls.sh && sh tests/native/sign.sh && sh tests/native/fileplan.sh && sh tests/native/video.sh && node tests/screen.cjs en && node tests/screen.cjs ar && node tests/screenpc.cjs en && node tests/screenpc.cjs ar && node tests/folderaccess.cjs en && node tests/folderaccess.cjs ar && node tests/relink.cjs en && node tests/relink.cjs ar && node tests/installroute.cjs && node tests/replay.cjs && node tests/playertr.cjs && node tests/intake.cjs && node tests/playerpad.cjs && node tests/navtabs.cjs && node tests/anime.cjs && node tests/pcui.cjs && node tests/pcengine.cjs && node tests/pcmenu.cjs && node tests/pcsettings.cjs && node tests/titlebar.cjs tools && node tests/desktopstarter.cjs && node tests/appicon.cjs && node tests/smoke.cjs en && node tests/smoke.cjs ar && node tests/aria2.cjs && node tests/discover.cjs && node tests/addonrows.cjs && node tests/mpvclear.cjs && node tests/mpvsee.cjs && node tests/tlsfallback.cjs && node tests/imgretry.cjs && node tests/nativelint.cjs && node tests/installerpatch.cjs && node tests/updatenames.cjs && node tests/handover.cjs && node tests/handover-fixture.cjs && node tests/firstrun.cjs && node tests/setupui.cjs && node tests/hybridcookies.cjs && node tests/themes.cjs && node tests/themepacks.cjs && node tests/livecatalog.cjs && node tests/themeeditor.cjs && node tests/undo.cjs && node tests/dlengine.cjs && node tests/torengine.cjs && node tests/screenengine.cjs && node tests/rustcore.cjs && node tests/advancedrows.cjs && node tests/ytspeed.cjs && node tests/ytfail.cjs && node tests/ytjobs.cjs && node tests/rowpatch.cjs && node tests/videohosts.cjs && node tests/perfidle.cjs && node tests/longlist.cjs && node tests/ghcache.cjs && node tests/addprobe.cjs && node tests/debrid.cjs && node tests/desktauri.cjs && node tests/filestauri.cjs && node tests/filespc.cjs en && node tests/filespc.cjs ar && node tests/filesearch.cjs en && node tests/filesearch.cjs ar && node tests/archive7z.cjs && node tests/archiveformat.cjs && node tests/screentauri.cjs && node tests/streamtauri.cjs && node tests/ownerlock.cjs && node tests/rqbitfeature.cjs && node tests/videotauri.cjs && node tests/stream.cjs en && node tests/stream.cjs ar && node tests/webstream.cjs && node tests/tauribrowsertools.cjs && node tests/search.cjs && node tests/subs.cjs && node tests/manifestsubs.cjs && node tests/addoncatalog.cjs && node tests/plugins.cjs && node tests/pluginsandbox.cjs && node tests/pluginproxy.cjs && node tests/streamgather.cjs && node tests/streampick.cjs && node tests/streamauto.cjs && node tests/nextup.cjs && node tests/video.cjs && node tests/strings.cjs && node tests/perfviews.cjs && node tests/directfile.cjs en && node tests/directfile.cjs ar && node tests/filename.cjs && node tests/themedefault.cjs && node tests/animbg.cjs && node tests/scene.cjs && node tests/scene.cjs ar && node tests/scenemix.cjs && node tests/scenemix.cjs ar && node tests/scenehydro.cjs && node tests/scenehydro.cjs ar && node tests/bglibrary.cjs && node tests/bglibrary.cjs ar && node tests/openwith.cjs && node tests/extractsafe.cjs && node tests/extractsheet.cjs && sh tests/native/arc.sh && node tests/filesextras.cjs && node tests/filesextras-edit.cjs && node tests/filesextras-check.cjs && node tests/filesextras-misc.cjs && node tests/filesqueue.cjs && node tests/filesstable.cjs && node tests/filesrestore.cjs && node tests/filesmem.cjs && node tests/filesspeed.cjs && node tests/files7z.cjs && node tests/perfstart.cjs && node scripts/themes.mjs --check && sh tests/native/doh.sh && node tests/dohchain.cjs && node tests/dohui.cjs en && node tests/dohui.cjs ar && node tests/battery.cjs en && node tests/battery.cjs ar && node tests/batplat.cjs en && node tests/batplat.cjs ar && node tests/batteach.cjs en && node tests/batteach.cjs ar && node tests/batphone.cjs en && node tests/batphone.cjs ar && sh tests/native/batphone.sh && sh tests/native/pickprov.sh && node tests/sysmon.cjs en && node tests/sysmon.cjs ar
         run: |
-          { echo '### Release tests: the full chain'; echo "No green full Preflight of these files: $REASON"; } >> "$GITHUB_STEP_SUMMARY"
-          # (arabicshaping and captureeditor run with the runner's own ffmpeg — /usr/bin first: the package's static Linux build
-          # draws Arabic and times cuts differently from the runner's (seen in 0.24.0's release runs), and these two compare exact output.)
-          node tests/desktop-files.cjs && node tests/ytdlp-js.cjs && node tests/aria2-start.cjs && node tests/shared-copies.cjs && node tests/native-stub.cjs && node tests/packs.cjs && node tests/downloads-options.cjs en && node tests/done.cjs en && node tests/models.cjs en && node tests/models.cjs ar && node tests/engine2.cjs en && node tests/engine2.cjs ar && node tests/grab.cjs en && node tests/mini.cjs en && node tests/mini.cjs ar && node tests/tabs.cjs && node tests/browser.cjs en && node tests/browser.cjs ar && node tests/library.cjs && node tests/pick.cjs && node tests/files.cjs && node tests/social.cjs && node tests/grabrank.cjs && node tests/grabjs.cjs && node tests/av.cjs && node tests/tv.cjs && node tests/tvsearch.cjs && node tests/torrentstream.cjs && node tests/soundbeside.cjs && node tests/transcode.cjs && node tests/lettering.cjs && node tests/subfont.cjs && node tests/speedtest.cjs && node tests/inpaint.cjs && node tests/swipe.cjs && node tests/gestures.cjs && node tests/gesturewalk.cjs && node tests/playerwalk.cjs && node tests/streamwalk.cjs && node tests/streamenter.cjs en && node tests/streamenter.cjs ar && node tests/subpackwalk.cjs en && node tests/subpackwalk.cjs ar && node tests/subauto.cjs en && node tests/subauto.cjs ar && node tests/capturelogic.cjs && KT_REQUIRE_FFMPEG=1 node tests/capturewalk.cjs en && KT_REQUIRE_FFMPEG=1 node tests/capturewalk.cjs ar && KT_REQUIRE_FFMPEG=1 node tests/capturesection.cjs en && KT_REQUIRE_FFMPEG=1 node tests/capturesection.cjs ar && node tests/cliplogic.cjs && KT_REQUIRE_FFMPEG=1 KT_REQUIRE_RUSTC=1 node tests/gifenc.cjs && KT_REQUIRE_FFMPEG=1 KT_REQUIRE_RUSTC=1 node tests/gifaddon.cjs && sh tests/native/gifpack.sh && PATH="/usr/bin:$PATH" KT_REQUIRE_FFMPEG=1 node tests/arabicshaping.cjs && PATH="/usr/bin:$PATH" KT_REQUIRE_FFMPEG=1 node tests/captureeditor.cjs en && PATH="/usr/bin:$PATH" KT_REQUIRE_FFMPEG=1 node tests/captureeditor.cjs ar && node tests/dlwalk.cjs && node tests/animewalk.cjs && node tests/browsewalk.cjs && node tests/pickwalk.cjs && node tests/filesnames.cjs && node tests/filesjobs.cjs && node tests/filesclip.cjs && node tests/filesback.cjs && node tests/filesselect.cjs en && node tests/filesselect.cjs ar && node tests/filesmenu.cjs en && node tests/filesmenu.cjs ar && node tests/filesview.cjs && node tests/filesrows.cjs en && node tests/filesrows.cjs ar && node tests/filesbatch.cjs && node tests/videoargs.cjs && node tests/clipargs.cjs && node tests/videojob.cjs && node tests/videochoice.cjs en && node tests/videochoice.cjs ar && node tests/aria2poll.cjs && node tests/dlfix.cjs en && node tests/dlfix.cjs ar && node tests/desktoppaths.cjs && node tests/submatch.cjs && node tests/subpacks.cjs en && node tests/subpacks.cjs ar && node tests/mega.cjs && node tests/gdrive.cjs && node tests/mpvplayer.cjs && node tests/apk.cjs && node tests/swarm.cjs && node tests/settingscards.cjs && node tests/backnav.cjs && node tests/backlayers.cjs && node tests/videoback.cjs && node tests/thumbs.cjs && node tests/playerrotate.cjs && node tests/sharedsave.cjs && node tests/uihunt.cjs && node tests/picker.cjs && node tests/settingstabs.cjs && node tests/updater.cjs && node tests/player.cjs && KT_REQUIRE_FFMPEG=1 node tests/extplayer.cjs en && KT_REQUIRE_FFMPEG=1 node tests/extplayer.cjs ar && KT_REQUIRE_FFMPEG=1 node tests/playerleak.cjs && KT_REQUIRE_FFMPEG=1 node tests/playerhealth.cjs en && KT_REQUIRE_FFMPEG=1 node tests/playerhealth.cjs ar && node tests/videos.cjs && node tests/taskfiles.cjs en && node tests/taskfiles.cjs ar && node tests/anilistlink.cjs en && node tests/anilistlink.cjs ar && node tests/animenotes.cjs en && node tests/animenotes.cjs ar && node tests/animewatch.cjs en && node tests/animewatch.cjs ar && node tests/subsearchpack.cjs en && node tests/subsearchpack.cjs ar && node tests/ipa.cjs en && node tests/ipa.cjs ar && node tests/archive.cjs && node tests/tdz.cjs en && node tests/library.cjs ar && sh tests/native/downloader.sh && sh tests/native/screen.sh && sh tests/native/hls.sh && sh tests/native/sign.sh && sh tests/native/fileplan.sh && sh tests/native/video.sh && node tests/screen.cjs en && node tests/screen.cjs ar && node tests/screenpc.cjs en && node tests/screenpc.cjs ar && node tests/folderaccess.cjs en && node tests/folderaccess.cjs ar && node tests/relink.cjs en && node tests/relink.cjs ar && node tests/installroute.cjs && node tests/replay.cjs && node tests/playertr.cjs && node tests/intake.cjs && node tests/playerpad.cjs && node tests/navtabs.cjs && node tests/anime.cjs && node tests/pcui.cjs && node tests/pcengine.cjs && node tests/pcmenu.cjs && node tests/pcsettings.cjs && node tests/titlebar.cjs tools && node tests/desktopstarter.cjs && node tests/appicon.cjs && node tests/smoke.cjs en && node tests/smoke.cjs ar && node tests/aria2.cjs && node tests/discover.cjs && node tests/addonrows.cjs && node tests/mpvclear.cjs && node tests/mpvsee.cjs && node tests/tlsfallback.cjs && node tests/imgretry.cjs && node tests/nativelint.cjs && node tests/installerpatch.cjs && node tests/updatenames.cjs && node tests/handover.cjs && node tests/handover-fixture.cjs && node tests/firstrun.cjs && node tests/setupui.cjs && node tests/hybridcookies.cjs && node tests/themes.cjs && node tests/themepacks.cjs && node tests/livecatalog.cjs && node tests/themeeditor.cjs && node tests/undo.cjs && node tests/dlengine.cjs && node tests/torengine.cjs && node tests/screenengine.cjs && node tests/rustcore.cjs && node tests/advancedrows.cjs && node tests/ytspeed.cjs && node tests/ytfail.cjs && node tests/ytjobs.cjs && node tests/rowpatch.cjs && node tests/videohosts.cjs && node tests/perfidle.cjs && node tests/longlist.cjs && node tests/ghcache.cjs && node tests/addprobe.cjs && node tests/debrid.cjs && node tests/desktauri.cjs && node tests/filestauri.cjs && node tests/filespc.cjs en && node tests/filespc.cjs ar && node tests/filesearch.cjs en && node tests/filesearch.cjs ar && node tests/archive7z.cjs && node tests/archiveformat.cjs && node tests/screentauri.cjs && node tests/streamtauri.cjs && node tests/stream.cjs en && node tests/stream.cjs ar && node tests/webstream.cjs && node tests/tauribrowsertools.cjs && node tests/search.cjs && node tests/subs.cjs && node tests/manifestsubs.cjs && node tests/addoncatalog.cjs && node tests/plugins.cjs && node tests/pluginsandbox.cjs && node tests/pluginproxy.cjs && node tests/streamgather.cjs && node tests/streampick.cjs && node tests/streamauto.cjs && node tests/nextup.cjs && node tests/video.cjs && node tests/strings.cjs && node tests/perfviews.cjs && node tests/directfile.cjs en && node tests/directfile.cjs ar && node tests/filename.cjs && node tests/themedefault.cjs && node tests/animbg.cjs && node tests/scene.cjs && node tests/scene.cjs ar && node tests/scenemix.cjs && node tests/scenemix.cjs ar && node tests/scenehydro.cjs && node tests/scenehydro.cjs ar && node tests/bglibrary.cjs && node tests/bglibrary.cjs ar && node tests/openwith.cjs && node tests/extractsafe.cjs && node tests/extractsheet.cjs && sh tests/native/arc.sh && node tests/filesextras.cjs && node tests/filesextras-edit.cjs && node tests/filesextras-check.cjs && node tests/filesextras-misc.cjs && node tests/filesqueue.cjs && node tests/filesstable.cjs && node tests/filesrestore.cjs && node tests/filesmem.cjs && node tests/filesspeed.cjs && node tests/files7z.cjs && node tests/perfstart.cjs && node scripts/themes.mjs --check && sh tests/native/doh.sh && node tests/dohchain.cjs && node tests/dohui.cjs en && node tests/dohui.cjs ar && node tests/battery.cjs en && node tests/battery.cjs ar && node tests/batplat.cjs en && node tests/batplat.cjs ar && node tests/batteach.cjs en && node tests/batteach.cjs ar && node tests/batphone.cjs en && node tests/batphone.cjs ar && sh tests/native/batphone.sh && sh tests/native/pickprov.sh && node tests/sysmon.cjs en && node tests/sysmon.cjs ar
-        # (scene.cjs, scenemix.cjs and scenehydro.cjs fail, rather than testing only the fallback, when the engine is missing.)
-        env: { KT_SCENE_REQUIRED: '1', REASON: '${{ steps.green.outputs.reason }}' }
-      # (The short chain: the updater, the start-up budget and the smoke set. Their sources are in the chain above too.)
-      - name: Tests (the short chain, a green Preflight stands in for the rest)
-        if: steps.green.outputs.found == 'true'
+          mkdir -p "$RUNNER_TEMP/rel-json" "$RUNNER_TEMP/rel-logs"
+          set +e
+          node ../../scripts/preflight.mjs tools --release --shard ${{ matrix.shard }}/${{ matrix.of }} --retry --deadline-min 38 --json "$RUNNER_TEMP/rel-json/release-tools-${{ matrix.shard }}.json" --logs-dir "$RUNNER_TEMP/rel-logs" 2>&1 | tee "$RUNNER_TEMP/rel-logs/shard-${{ matrix.shard }}-of-${{ matrix.of }}.txt"
+          code=${PIPESTATUS[0]}
+          echo "Release tests ${{ matrix.shard }}/${{ matrix.of }}: $([ $code = 0 ] && echo passed || echo FAILED) — $(grep -E '^  -- ' "$RUNNER_TEMP/rel-logs/shard-${{ matrix.shard }}-of-${{ matrix.of }}.txt" | tail -n 1)" >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+      - name: Keep this shard's result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'rel-json-${{ matrix.shard }}', path: '${{ runner.temp }}/rel-json', if-no-files-found: ignore, retention-days: 7 }
+      # (The shard's whole output, every failing or flaky test's whole output and the tests' pictures.)
+      - name: Keep the whole log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rel-logs-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/rel-logs
+            apps/tools/tests/shots*
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The one result of the release's tests: every shard's rows in one table (scripts/preflight-verdict.mjs, as Preflight's); fails
+  # when a row is a FAIL or a shard left no result. When a green Preflight stood in, it says so and passes (the short chain
+  # ran in «Web build & tests», whose own result «Publish release» also needs).
+  web-verdict:
+    name: Release tests verdict
+    needs: [web, web-tests]
+    if: ${{ !cancelled() && needs.web.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: A green Preflight stood in
+        if: needs.web.outputs.found == 'true'
         run: |
-          { echo '### Release tests: the short chain'; echo "The full chain ran in Preflight [run $RUN_ID]($RUN_URL) on $SHA: $REASON"; } >> "$GITHUB_STEP_SUMMARY"
-          node tests/updater.cjs && node tests/updatenames.cjs && node tests/installerpatch.cjs && node tests/handover.cjs && node tests/handover-fixture.cjs && node tests/perfstart.cjs && node tests/smoke.cjs en && node tests/smoke.cjs ar && node tests/settingscards.cjs && node tests/backnav.cjs && node tests/pcui.cjs
-        env: { KT_SCENE_REQUIRED: '1', RUN_ID: '${{ steps.green.outputs.run_id }}', RUN_URL: '${{ steps.green.outputs.run_url }}', SHA: '${{ steps.green.outputs.sha }}', REASON: '${{ steps.green.outputs.reason }}' }
-      - name: Package web build
-        run: cd dist && zip -r ../KurokawaTools-web.zip . && cd ..
-      - uses: actions/upload-artifact@v4
-        with: { name: web, path: apps/tools/KurokawaTools-web.zip }
+          echo "### Release tests verdict: the short chain ran in «Web build & tests»; a green full Preflight stood in for the rest" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v4
+        if: needs.web.outputs.found != 'true'
+        with: { sparse-checkout: scripts, sparse-checkout-cone-mode: true }
+      - uses: actions/download-artifact@v4
+        if: needs.web.outputs.found != 'true'
+        continue-on-error: true   # (no result at all must reach the table as «left no result», not stop here)
+        with: { pattern: rel-json-*, path: rel-json }
+      - name: One table
+        if: needs.web.outputs.found != 'true'
+        env: { MATRIX: '${{ needs.web.outputs.matrix }}' }
+        run: |
+          expect=$(node -e "console.log(JSON.stringify(JSON.parse(process.env.MATRIX).include.map((x) => ({ app: 'tools', ...x }))))")
+          set +e
+          node scripts/preflight-verdict.mjs rel-json --expect "$expect" --title "Release tests (Tools, ${{ needs.web.outputs.shards }} shards)" > verdict.md
+          code=$?
+          cat verdict.md >> "$GITHUB_STEP_SUMMARY"; cat verdict.md
+          exit $code
 
   android:
     needs: version
@@ -259,9 +387,9 @@ jobs:
   # ---------- The Rust (Tauri) build: the computer app ----------
   # Its files never take the old Electron build's names, so no old copy's own updater takes one by mistake:
   # KurokawaTools-<v>-windows-x64.exe (the setup program), …-windows-x64-setup.exe (the plain installer: the updater
-  # and the Electron switch take this one), …-windows-x64-portable.zip, …-macos-universal.DMG, …-linux-x64.appimage,
-  # …-linux-x64.deb (kt-core updatelogic.rs — tests/updatenames.cjs). (An old Electron copy picks
-  # /win-x64\.exe$/, the first /\.dmg$/ and the first /\.AppImage$/ — case-sensitive —: none of these.)
+  # and the Electron switch take this one), …-windows-x64-portable.zip
+  # (kt-core updatelogic.rs — tests/updatenames.cjs). (An old Windows Electron copy picks
+  # /win-x64\.exe$/ — case-sensitive —: none of these.) Only Windows and Android are released: no Linux, macOS or iOS.
   rust-desktop:
     needs: version
     name: Rust ${{ matrix.name }}
@@ -285,17 +413,12 @@ jobs:
       # (A release must carry the scene engine: no wasm in the build, no package.)
       - run: test -s dist/scene/ktscene.wasm || { echo '::error::dist/scene/ktscene.wasm is missing'; exit 1; }
         shell: bash
-      - name: Linux packages
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf build-essential libssl-dev libxdo-dev file
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target == 'universal-apple-darwin' && 'x86_64-apple-darwin,aarch64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: 'apps/tools/desktop-tauri/src-tauri -> target'
           key: release-${{ matrix.target }}
-      # (aria2c as the Electron build gets it — none for macOS: Homebrew's at run time —, and 7-Zip from 7zip-bin.)
+      # (aria2c as the Electron build gets it, and 7-Zip from 7zip-bin.)
       - name: aria2c and 7-Zip for the bundle
         working-directory: apps/tools/desktop
         run: |
@@ -303,19 +426,18 @@ jobs:
           mkdir -p aria2 ../desktop-tauri/aria2
           for d in aria2/*/; do [ -d "$d" ] && cp -R "${d%/}" ../desktop-tauri/aria2/; done
           npm install --omit=dev --ignore-scripts --no-audit --no-fund
-          if [ "${{ matrix.target }}" = universal-apple-darwin ]; then archs="x64 arm64"; else archs=$(node -p process.arch); fi
-          plat=$(node -p "({ win32: 'win', darwin: 'mac' })[process.platform] || 'linux'")
+          archs=$(node -p process.arch); plat=win
           for arch in $archs; do src="node_modules/7zip-bin/$plat/$arch"; if [ -d "$src" ]; then mkdir -p "../desktop-tauri/7zip/$plat/$arch"; cp "$src"/7za* "../desktop-tauri/7zip/$plat/$arch/"; chmod +x "../desktop-tauri/7zip/$plat/$arch/"7za* || true; fi; done
           find node_modules/7zip-bin -maxdepth 1 -type f \( -iname '*licen*' -o -iname 'copying*' \) -exec cp {} ../desktop-tauri/7zip/ \;
       # (The original system — PORTING.md «The original Rust system — piece by piece» —, chosen as tauri-check.yml does:
-      # the piece not yet on by default for this system (Windows native-toast, Linux wkgtk; none for the universal Mac)
+      # the piece not yet on by default for this system (Windows native-toast)
       # is checked first on the committed Cargo.toml and built in only when it compiles; never the build broken by it.)
       - name: Original system — compile try
         if: matrix.target == ''
         continue-on-error: true
         working-directory: apps/tools/desktop-tauri/src-tauri
         run: |
-          case "$RUNNER_OS" in Windows) f=native-toast ;; Linux) f=wkgtk ;; *) f="" ;; esac
+          case "$RUNNER_OS" in Windows) f=native-toast ;; *) f="" ;; esac
           if [ -z "$f" ]; then echo "nothing to try on $RUNNER_OS"; exit 0; fi
           set +e
           cargo check --release --features "$f" --message-format short > "$RUNNER_TEMP/original.log" 2>&1
@@ -381,11 +503,6 @@ jobs:
             for r in aria2 7zip; do [ -d "target/release/$r" ] && cp -r "target/release/$r" "$p/"; done
             echo 'This copy is portable: it never updates itself. Download the new portable zip from the release page.' > "$p/KurokawaTools.portable"
             (cd "$p" && 7z a -tzip -mx=7 "$GITHUB_WORKSPACE/apps/tools/desktop-tauri/src-tauri/out/KurokawaTools-$V-windows-x64-portable.zip" . > /dev/null)
-          elif [ "$RUNNER_OS" = macOS ]; then
-            cp target/universal-apple-darwin/release/bundle/dmg/*.dmg "out/KurokawaTools-$V-macos-universal.DMG"
-          else
-            cp target/release/bundle/appimage/*.AppImage "out/KurokawaTools-$V-linux-x64.appimage"
-            cp target/release/bundle/deb/*.deb "out/KurokawaTools-$V-linux-x64.deb"
           fi
           ls -la out
       - name: Sizes (for the notes' size table)
@@ -403,15 +520,18 @@ jobs:
     name: Publish release
     timeout-minutes: 30
     permissions: { contents: write }   # (creates the release, uploads its files)
-    needs: [version, web, android, desktop-packs, rust-desktop, gif-pack]
-    # (The Rust macOS build and its pack are optional: no macOS runner may come; continue-on-error keeps a failure there from failing the job.)
-    if: ${{ !cancelled() && needs.version.result == 'success' && needs.web.result == 'success' && needs.android.result == 'success' && needs.desktop-packs.result == 'success' && needs.rust-desktop.result == 'success' }}
+    needs: [version, web, web-tests, web-verdict, android, desktop-packs, rust-desktop, gif-pack]
+    # (The tests: «Release tests verdict» — every shard of the full chain passed, or the short chain passed with a green Preflight.)
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.web.result == 'success' && needs.web-verdict.result == 'success' && needs.android.result == 'success' && needs.desktop-packs.result == 'success' && needs.rust-desktop.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: actions/download-artifact@v4
         with: { path: artifacts }
+      # (The test shards' artifacts — the build handed to them, their results and logs — are not release files: out before the checksums.)
+      - name: Leave out the test shards' artifacts
+        run: rm -rf artifacts/web-build artifacts/rel-json-* artifacts/rel-logs-* && ls artifacts
       - name: Packs file (Android's, with the desktop's ffmpeg merged in)
         run: |
           python3 - <<'PY'
@@ -448,7 +568,7 @@ jobs:
           import hashlib, json, re, subprocess, sys
           rel, out = json.load(open(sys.argv[1])), sys.argv[2]
           assets = {a['name']: a for a in rel.get('assets', [])}
-          want = ['deno-x86_64-pc-windows-msvc.zip', 'deno-x86_64-apple-darwin.zip', 'deno-aarch64-apple-darwin.zip', 'deno-x86_64-unknown-linux-gnu.zip', 'deno-aarch64-unknown-linux-gnu.zip']
+          want = ['deno-x86_64-pc-windows-msvc.zip']
           def fetch(url, path): subprocess.run(['curl', '-fsSL', '--retry', '3', '-o', path, url], check=True)
           took = 0
           for name in want:
@@ -486,9 +606,6 @@ jobs:
             echo
             echo "## What's new"
             cat "$APP/docs/notes/v$V.md"   # (there is no fallback text: the version job has already refused a missing or empty file)
-            # (The computer build is optional on macOS only: without it the previous release's disk image stays the Mac download, and
-            # a Mac copy keeps updating from there — it takes the newest release that has one.)
-            if [ ! -d artifacts/rust-macOS ]; then echo; echo "_macOS: the new build did not come this time (no macOS runner came); the previous release's disk image stays the Mac download._"; fi
             # (A Rust build that fell back to the plain one — without librqbit — says so.)
             for f in artifacts/note-rust-*/*.md; do [ -f "$f" ] && { echo; cat "$f"; }; done
             # (No deno pack this time — «The deno pack» refused or could not fetch deno's files: the notes' «Get deno» does not hold.)
@@ -503,18 +620,16 @@ jobs:
             echo "| Android (any, larger) | \`*-universal.apk\` |"
             echo "| Android, a11y variant | \`*-a11y.apk\` — the same app with the screen translator's accessibility service (reads the screen's exact text); Google Play Protect may ask you to allow it. The ordinary APKs read the screen as a picture and install without a question |"
             echo "| Windows | \`*-windows-x64.exe\` — the installer (a few seconds, no administrator rights). The classic installer is \`*-windows-x64-setup.exe\`; the portable build is \`*-windows-x64-portable.zip\` |"
-            echo "| macOS | \`*-macos-universal.DMG\` (unsigned: right-click → Open the first time; torrents need \`brew install aria2\`) |"
-            echo "| Linux | \`*-linux-x64.appimage\` (chmod +x, then run), or \`*-linux-x64.deb\` |"
             echo "| Android packs | \`KurokawaTools-pack-*.zip\` — Python and ffmpeg, downloaded by the app itself when an add-on needs them; nothing to install by hand |"
             echo "| Computer packs | \`KurokawaTools-pack-*.gz\` — ffmpeg, and deno when the release has it (what YouTube's formats need in the video tools), downloaded by the computer app itself when needed and checked; nothing to install by hand |"
             if ls artifacts/packs-gif-*/KurokawaTools-pack-gif-* > /dev/null 2>&1; then echo "| High-quality GIF add-on | \`KurokawaTools-pack-gif-*\` — [gifski](https://github.com/ImageOptim/gifski) (AGPL-3.0-or-later), a separate program the app runs for GIFs when the add-on is installed; built unchanged from its source — \`KurokawaTools-pack-gif-SOURCE.txt\` names the tag and commit, \`KurokawaTools-pack-gif-LICENSE.txt\` is its licence |"; fi
             echo "| Web | \`KurokawaTools-web.zip\` — or https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/tools/ (downloads through the browser; torrents through a remote aria2) |"
             echo
-            echo "_\`*-SHA256SUMS.txt\` holds every file's SHA-256, which the computer app's updater checks before it installs anything. The files named \`*-win-x64.exe\`, \`*-mac-universal.dmg\` and \`*-linux-x86_64.AppImage\` are the last copy of the program this app replaced, repeated in every release only so that an older copy can update itself to the new app: they are not downloads to choose._"
+            echo "_\`*-SHA256SUMS.txt\` holds every file's SHA-256, which the computer app's updater checks before it installs anything. The file named \`*-win-x64.exe\` is the last copy of the program this app replaced, repeated in every release only so that an older copy can update itself to the new app: they are not downloads to choose._"
           } > notes.md
           rm -rf artifacts/note-rust-*
       # (The frozen Electron «bridge» build's files — scripts/bridge-assets.json —, repeated in every release: an OLD Electron
-      # copy has no update file, it picks by name (/win-x64\.exe$/, the first /\.dmg$/, the first /\.AppImage$/) among the
+      # copy has no update file, it picks by name (/win-x64\.exe$/) among the
       # newest release's files, downloads it and runs it; this one is the bridge build, which makes the hand-over and installs
       # the Rust build. Fetched from the bridge release's tag with this job's token and checked against the SHA-256 committed in
       # the list: a list not yet filled, or a file missing or different, stops the release here, before anything is published.)
@@ -536,7 +651,7 @@ jobs:
           cat "KurokawaTools-$V-SHA256SUMS.txt"
       # (What a release must carry, by name: the files the job conditions above promise. A name that is not there stops
       # the release before anything is published, instead of a release with a hole in it. The computer app is the Rust build:
-      # its Windows and Linux files must be there (the macOS ones are optional — the notes say when they are missing), and the
+      # its Windows files must be there, and the
       # bridge build's, which the step above fetched and checked.)
       - name: The release's files are all there
         run: |

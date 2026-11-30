@@ -5,11 +5,11 @@
 //    source (a torrent's loopback stream, a file, a plain link, a site's stream with headers, HLS) on a phone and with
 //    each computer player (one that does not tell where it stopped always reads through the relay; PotPlayer and an
 //    arguments line without {ua}/{referrer} get the relay for headers); the phone's one intent with the union of the
-//    known players' extras, and each known answer (VLC, MX/Just, mpv's position, mpv's plain OK at the end); «watched»;
+//    known players' extras, and each known answer (another player's, MX/Just, mpv's position, mpv's plain OK at the end); «watched»;
 //    settings that name a program or arguments cleaned on the way in (backup restore, hand-over).
-// 2. The computer's shell: the command lines it builds itself (mpv, VLC, IINA --keep-running, MPC, PotPlayer, the
+// 2. The computer's shell: the command lines it builds itself (mpv, another player's, IINA --keep-running, MPC, PotPlayer, the
 //    chosen program's arguments line, no shell); the request's checks (http(s) only, subtitles only from its temp
-//    folder, no line breaks in headers); the programs (a fake mpv speaking JSON IPC, a fake VLC) found only on
+//    folder, no line breaks in headers); the programs (a fake mpv speaking JSON IPC, a fake another player's) found only on
 //    absolute PATH folders, started only by a name the shell resolved, the chosen program kept by the shell.
 // 3. The relay: wrong token, headers, ranges, HLS rewrite (relative, absolute, key, map, sub-playlist; file: dropped),
 //    the cookie only to the source's origin (not to a CDN in the playlist nor after a redirect elsewhere), file: never
@@ -307,7 +307,7 @@ async function page() {
     await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'streamDone'), null, { timeout: 5000 }).catch(() => undefined);
     ok('chooser cancelled (a torrent from the list): its stream let go', await p.evaluate(() => window.__calls.some((c) => c[0] === 'streamDone' && c[1].id === 't1')));
     await p.goto(base); await p.waitForSelector('.task-card');
-    // A player that does not tell (VLC) on the torrent stream, with a subtitle: through the relay; kept until ten quiet minutes.
+    // A player that does not tell (another player's) on the torrent stream, with a subtitle: through the relay; kept until ten quiet minutes.
     await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); s.extPcPlayer = 'vlc'; s.extPlayers.desktop.http = 'out'; localStorage.setItem('kt.settings', JSON.stringify(s)); });
     await p.reload(); await p.waitForSelector('.task-card'); await p.evaluate(() => { window.__calls = []; window.__relayReads = 0; window.__quietAfter = 2; window.__lastRead = () => Date.now() - 120e3; window.__waitedAt = Date.now(); });
     // (A video handed in with its subtitle — Android's «Kurokawa Player» path; any source with a subtitle would do.)
@@ -360,7 +360,7 @@ async function page() {
       // (Reloaded just after the app's player was open: the app goes back to the page it was opened from; then home.)
       await p.goto(base); await p.reload(); await p.waitForTimeout(500); await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.task-card');
     }
-    // «Mark as watched?» for a tracked episode with VLC.
+    // «Mark as watched?» for a tracked episode with another player's.
     await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); s.extPcPlayer = 'vlc'; localStorage.setItem('kt.settings', JSON.stringify(s)); localStorage.removeItem('kt.player.memory'); });
     await p.reload(); await p.waitForSelector('.task-card'); await p.evaluate(() => { window.__quietAfter = 0; window.__calls = []; });
     await p.evaluate(() => { window.addEventListener('kt-anime-watched', (e) => { (window.__watched ??= []).push(e.detail); }); });

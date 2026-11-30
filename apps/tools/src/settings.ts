@@ -112,11 +112,11 @@ export interface Settings {
   addonSettings: Record<string, Record<string, string | number | boolean>>;
   /** AniList: the OAuth client id the user made, changes queued while offline, progress marked as episodes are watched. */
   anilistClientId: string;
-  /** «Watch now» plays the best release by itself (else the releases are shown to choose from, as in Hayase). */
+  /** «Watch now» plays the best release by itself (else the releases are shown to choose from, as in another app). */
   animeWatchAuto?: boolean;
   anilistPending: Record<string, unknown>;
   anilistAutoProgress: boolean;
-  /** Anime: extension repositories (Hayase index.json or Seanime marketplace URLs), the preferred quality, adult shows. */
+  /** Anime: extension repositories (index.json or marketplace URLs), the preferred quality, adult shows. */
   animeRepos: string[];
   /** «Ask for streams from»: every source, the installed add-ons only, or the plugins only (plugins.ts). */
   pluginScope?: 'all' | 'addons' | 'plugins';
@@ -130,6 +130,8 @@ export interface Settings {
   animeQuality: '' | '2160' | '1080' | '720' | '480';
   animeAdult: boolean;
   animeTitleLang: 'preferred' | 'romaji' | 'english' | 'native';
+  /** Where the Anime catalogue is read from: AniList with the mirror (MyAnimeList through Jikan) beside it, AniList only, the mirror only. */
+  animeSource?: 'auto' | 'anilist' | 'mirror';
   /** Subtitles: the languages wanted, in order (the one list the pack matcher, the search, the auto-find and the player's
    *  choice of the video's own tracks read). */
   subLangs: string[];
@@ -140,7 +142,7 @@ export interface Settings {
   settingsLayout: 'tabs' | 'list';
   /** The Videos tab (the Player add-on's library: the phone's videos, the recent ones, media servers). */
   videosTab?: boolean;
-  /** Media servers (Jellyfin, WebDAV) the library browses. */
+  /** Media servers (a media server, WebDAV) the library browses. */
   mediaServers?: { id: string; type: 'jellyfin' | 'webdav'; name: string; url: string; user: string; pass?: string; token?: string; userId?: string }[];
   /** Archives: unpack subtitle archives as they arrive; unpack every downloaded archive. */
   autoUnpackSubs: boolean;
@@ -158,7 +160,7 @@ export interface Settings {
   clipboardWatch: boolean;
   /** A post's link (X, Instagram, Bluesky, Reddit, Telegram…) opens its photos and videos at once (off: «Show them» first). */
   socialAuto?: boolean;
-  /** Torrent options (Senpwai's): peer discovery, encryption, when seeding stops (0 = never). */
+  /** Torrent options (another app's): peer discovery, encryption, when seeding stops (0 = never). */
   torrent: { dht: boolean; lsd: boolean; upnp: boolean; natpmp: boolean; enc: 'enabled' | 'forced' | 'disabled'; seedRatio: number; seedMinutes: number; addTrackers?: boolean; simpleDisk?: boolean; connsPerTorrent?: number; connsTotal?: number; torrentProxy?: boolean; bindIface?: string; anonymous?: boolean };
   /** Privacy (from the reader): DNS over HTTPS (off, a provider, or a resolver's address) and screenshots blocked. */
   doh: string; dohSplit?: 'auto' | 'always' | 'off'; /** (0.21 P9) the system's DNS when every DoH resolver failed — off by default. */ dohSystem?: boolean; secureScreen: boolean;
@@ -178,7 +180,7 @@ export interface Settings {
   playerFontsDir?: string; /** A computer's installed fonts used for styled subtitles (on unless turned off). */ playerSystemFonts?: boolean; /** Slow mode on: the limits it replaced, put back when it is turned off. */ slowMode?: { prev?: { down: number; up: number } }; /** Finished entries cleared from the list after this many days (0: never; the files stay). */ dlAutoClean?: number; /** When downloads may run (Wi-Fi only, not on a low battery) and the computer's side (kept awake, when all are done). */ power?: import('./downloads/power').Power; /** The player's engine on Android: mpv (when its pack is here; the default) or the web view's own. */ playerEngine?: 'mpv' | 'web';
   /** More folders for the anime library. */
   animeLibraryDirs?: string[];
-  /** Hayase's «hide spoilers»: episodes past the one you are on keep their titles and pictures hidden. */
+  /** another app's «hide spoilers»: episodes past the one you are on keep their titles and pictures hidden. */
   animeHideSpoilers?: boolean;
   /** Where an episode's note goes when Send is pressed on AniList: an activity, the list entry's notes, or nowhere. */
   animeNotesMode?: 'local' | 'activity' | 'notes';
@@ -196,14 +198,14 @@ export interface Settings {
   animePreloadNext?: boolean;
   /** Episodes downloaded to be watched: kept, deleted once watched, or deleted some days after. */
   episodeCache?: { mode: 'keep' | 'watched' | 'days'; days: number };
-  /** Senpwai's review of the picks before a range is added. */
+  /** another app's review of the picks before a range is added. */
   animeReview?: boolean;
-  /** The TV & Movies add-on: Torrentio's options, and the series followed. */
+  /** The TV & Movies add-on: the stream service's options, and the series followed. */
   tv?: Partial<import('./tv/torrentio').TvPrefs>;
   tvFollows?: import('./tv/library').Follow[];
   /** Discover rows of manifest add-on catalogues the user hid (`addonId:type:catalogId`). */
   tvHiddenRows?: string[];
-  /** Hayase's lookup preference: among equally good releases, the best quality, the smallest, or the most seeded. */
+  /** another app's lookup preference: among equally good releases, the best quality, the smallest, or the most seeded. */
   animeLookup?: 'quality' | 'size' | 'seeders';
   /** The antivirus check after a download (the computer): which scanner, a command of one's own, which kinds of file. */
   /** Hugging Face: the server (or a mirror), the access token, the models folder. */
@@ -215,7 +217,7 @@ export interface Settings {
   videoQuality: 'best' | '2160' | '1440' | '1080' | '720' | '480' | 'audio'; videoContainer: 'mp4' | 'mkv' | 'webm'; videoEmbedThumb: boolean; videoSponsor: boolean;
   /** SponsorBlock: cut the segments out, or mark them as chapters; which categories (comma-separated yt-dlp names). */
   videoSponsorMode?: 'off' | 'remove' | 'mark'; videoSponsorCats?: string[];
-  /** Sidecars beside finished videos for media servers: a Kodi/Jellyfin .nfo (and the info.json kept), the cover picture. */
+  /** Sidecars beside finished videos for media servers: a media-server .nfo (and the info.json kept), the cover picture. */
   sidecarNfo?: boolean; sidecarKeepJson?: boolean; sidecarCover?: boolean;
   /** More beside a video: its comments and chapters as text, a live stream's chat; lyrics (.lrc from LRCLIB) beside music. */
   videoRyd?: boolean; sidecarComments?: boolean; sidecarChapters?: boolean; sidecarLiveChat?: boolean; sidecarLyrics?: boolean;

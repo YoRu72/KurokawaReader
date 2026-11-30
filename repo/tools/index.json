@@ -261,9 +261,9 @@
         "ko": "애니메이션",
         "zh": "动画"
       },
-      "description": "An Anime tab: AniList search, your list with tracking, the season chart with countdowns (as AniChart), the week's schedule (as LiveChart), and every episode found as a torrent through the sources below — or through Hayase and Seanime extension repositories you add.",
+      "description": "An Anime tab: AniList search, your list with tracking, the season chart with countdowns, the week's schedule, and every episode found as a torrent through the sources below — or through extension repositories you add.",
       "descriptions": {
-        "ar": "تبويب للأنمي: بحث AniList، وقائمتك مع التتبّع، وجدول الموسم بالعدّ التنازلي (كما في AniChart)، وجدول الأسبوع (كما في LiveChart)، وكل حلقة تُوجد تورنتًا عبر المصادر أدناه — أو عبر مستودعات امتدادات Hayase وSeanime التي تضيفها."
+        "ar": "تبويب للأنمي: بحث AniList، وقائمتك مع التتبّع، وجدول الموسم بالعدّ التنازلي، وجدول الأسبوع، وكل حلقة تُوجد تورنتًا عبر المصادر أدناه — أو عبر مستودعات امتدادات تضيفها."
       },
       "version": "0.1.0",
       "icon": "tv",
@@ -405,9 +405,9 @@
         "ko": "자막",
         "zh": "字幕"
       },
-      "description": "A Subtitles tab: a title — or an AniList, MyAnimeList or IMDb link — resolved to the show or film, then every site below searched at once, by episode and language; the file downloaded in a tap.",
+      "description": "A Subtitles tab: a title — or a link to its AniList or MyAnimeList page — resolved to the show or film, then every site below searched at once, by episode and language; the file downloaded in a tap.",
       "descriptions": {
-        "ar": "تبويب للترجمات: عنوان — أو رابط AniList أو MyAnimeList أو IMDb — يُحلّ إلى العمل، ثم تُبحث كل المواقع أدناه دفعةً واحدةً بالحلقة واللغة؛ ويُنزَّل الملف بلمسة."
+        "ar": "تبويب للترجمات: عنوان — أو رابط صفحته في AniList أو MyAnimeList — يُحلّ إلى العمل، ثم تُبحث كل المواقع أدناه دفعةً واحدةً بالحلقة واللغة؛ ويُنزَّل الملف بلمسة."
       },
       "version": "0.1.0",
       "icon": "subtitles",
@@ -598,12 +598,12 @@
         "ko": "동영상",
         "zh": "视频"
       },
-      "description": "Paste a link from YouTube and over a thousand other sites into the Add bar: the downloader reads the page with yt-dlp, shows the qualities, audio and subtitles, and downloads it like any other task — playlists too. yt-dlp comes from its own GitHub releases and keeps itself up to date.",
+      "description": "Paste a link from any of over a thousand video sites into the Add bar: the downloader reads the page with yt-dlp, shows the qualities, audio and subtitles, and downloads it like any other task — playlists too. yt-dlp comes from its own GitHub releases and keeps itself up to date.",
       "descriptions": {
-        "ar": "الصق رابطًا من يوتيوب أو من أكثر من ألف موقع آخر في خانة الإضافة: يقرأ المنزِّل الصفحة بأداة yt-dlp، ويعرض الجودات والصوت والترجمات، ثم ينزّله كأي مهمة أخرى، وكذا قوائم التشغيل. تُجلَب yt-dlp من إصداراتها على GitHub وتُحدِّث نفسها.",
-        "ja": "YouTube など千以上のサイトのリンクを追加欄に貼るだけ。yt-dlp でページを読み、画質・音声・字幕を表示して通常のタスクとしてダウンロードします（再生リストも）。yt-dlp は GitHub の公式リリースから取得し、自動で更新されます。",
-        "ko": "YouTube 등 천 개가 넘는 사이트의 링크를 추가 창에 붙여 넣으세요. yt-dlp로 페이지를 읽어 화질·오디오·자막을 보여 주고 일반 작업처럼 받습니다(재생목록 포함). yt-dlp는 GitHub 공식 릴리스에서 받아 스스로 업데이트합니다.",
-        "zh": "把 YouTube 及上千个其他网站的链接粘贴到添加栏：下载器用 yt-dlp 读取页面，列出画质、音频和字幕，像其他任务一样下载（包括播放列表）。yt-dlp 取自其 GitHub 官方发布，并会自动更新。"
+        "ar": "الصق رابطًا من أي موقع من أكثر من ألف موقع فيديو في خانة الإضافة: يقرأ المنزِّل الصفحة بأداة yt-dlp، ويعرض الجودات والصوت والترجمات، ثم ينزّله كأي مهمة أخرى، وكذا قوائم التشغيل. تُجلَب yt-dlp من إصداراتها على GitHub وتُحدِّث نفسها.",
+        "ja": "千以上の動画サイトのリンクを追加欄に貼るだけ。yt-dlp でページを読み、画質・音声・字幕を表示して通常のタスクとしてダウンロードします（再生リストも）。yt-dlp は GitHub の公式リリースから取得し、自動で更新されます。",
+        "ko": "천 개가 넘는 동영상 사이트의 링크를 추가 창에 붙여 넣으세요. yt-dlp로 페이지를 읽어 화질·오디오·자막을 보여 주고 일반 작업처럼 받습니다(재생목록 포함). yt-dlp는 GitHub 공식 릴리스에서 받아 스스로 업데이트합니다.",
+        "zh": "把上千个视频网站的链接粘贴到添加栏：下载器用 yt-dlp 读取页面，列出画质、音频和字幕，像其他任务一样下载（包括播放列表）。yt-dlp 取自其 GitHub 官方发布，并会自动更新。"
       },
       "version": "0.1.0",
       "icon": "film",
@@ -626,12 +626,12 @@
         "ko": "플레이어",
         "zh": "播放器"
       },
-      "description": "The in-app player, for when you would rather not hand a video to another app: subtitles with their styles (ASS), a second subtitle line, gestures for seeking, volume and brightness, openings and endings skipped (AniSkip and chapters), picture filters, a sleep timer, clips cut to a file, and anime episodes marked watched on AniList. It comes with ffmpeg (on Android about 35 MB, on a computer about 30 MB), which also does Convert, Make smaller and chapters. Without it, videos open in the app you pick (VLC, MX Player, mpv…).",
+      "description": "The in-app player, for when you would rather not hand a video to another app: subtitles with their styles (ASS), a second subtitle line, gestures for seeking, volume and brightness, openings and endings skipped (a skip-times service and chapters), picture filters, a sleep timer, clips cut to a file, and anime episodes marked watched on AniList. It comes with ffmpeg (on Android about 35 MB, on a computer about 30 MB), which also does Convert, Make smaller and chapters. Without it, videos open in the app you pick.",
       "descriptions": {
-        "ar": "المشغّل داخل التطبيق، لمن لا يريد تسليم الفيديو إلى تطبيق آخر: ترجمات بتنسيقها (ASS) وسطر ترجمة ثانٍ، وإيماءات للتقديم والصوت والسطوع، وتخطّي الشارة والخاتمة (AniSkip والفصول)، ومرشِّحات للصورة، ومؤقِّت للنوم، واقتطاع مقاطع إلى ملف، وتسجيل ما شاهدتَه من حلقات الأنمي في AniList. ويأتي معه ffmpeg (نحو ٣٥ م.ب على أندرويد، ونحو ٣٠ م.ب على الحاسوب)، وبه يكون التحويل وتصغير الحجم والفصول. ومن دونه يُفتح الفيديو في التطبيق الذي تختاره (VLC وMX Player وmpv…).",
-        "ja": "動画をほかのアプリに渡したくないときのためのアプリ内プレーヤー：書式付き字幕（ASS）と二行目の字幕、シーク・音量・明るさのジェスチャー、OP/ED のスキップ（AniSkip とチャプター）、画質フィルター、スリープタイマー、クリップの切り出し、AniList への視聴済み記録。ffmpeg（Android で約 35 MB、PC で約 30 MB）が付属し、変換・サイズ縮小・チャプターにも使われます。これがない場合は、選んだアプリ（VLC、MX Player、mpv など）で開きます。",
-        "ko": "동영상을 다른 앱에 넘기고 싶지 않을 때 쓰는 앱 안 플레이어: 서식 있는 자막(ASS)과 두 번째 자막 줄, 탐색·볼륨·밝기 제스처, 오프닝·엔딩 건너뛰기(AniSkip과 챕터), 화면 필터, 수면 타이머, 클립 잘라내기, AniList 시청 기록. ffmpeg(안드로이드 약 35MB, 컴퓨터 약 30MB)가 함께 오며 변환·크기 줄이기·챕터에도 쓰입니다. 없으면 고른 앱(VLC, MX Player, mpv 등)에서 열립니다.",
-        "zh": "不想把视频交给其他应用时使用的应用内播放器：带样式的字幕（ASS）与第二行字幕、拖动/音量/亮度手势、跳过片头片尾（AniSkip 与章节）、画面滤镜、睡眠定时、剪辑导出，以及在 AniList 标记已看。附带 ffmpeg（安卓约 35 MB，电脑约 30 MB），也用于转换、缩小文件和章节。没有它时，视频会在你选择的应用（VLC、MX Player、mpv 等）中打开。"
+        "ar": "المشغّل داخل التطبيق، لمن لا يريد تسليم الفيديو إلى تطبيق آخر: ترجمات بتنسيقها (ASS) وسطر ترجمة ثانٍ، وإيماءات للتقديم والصوت والسطوع، وتخطّي الشارة والخاتمة (خدمة مواقيت التخطّي والفصول)، ومرشِّحات للصورة، ومؤقِّت للنوم، واقتطاع مقاطع إلى ملف، وتسجيل ما شاهدتَه من حلقات الأنمي في AniList. ويأتي معه ffmpeg (نحو ٣٥ م.ب على أندرويد، ونحو ٣٠ م.ب على الحاسوب)، وبه يكون التحويل وتصغير الحجم والفصول. ومن دونه يُفتح الفيديو في التطبيق الذي تختاره.",
+        "ja": "動画をほかのアプリに渡したくないときのためのアプリ内プレーヤー：書式付き字幕（ASS）と二行目の字幕、シーク・音量・明るさのジェスチャー、OP/ED のスキップ（スキップ時間サービスとチャプター）、画質フィルター、スリープタイマー、クリップの切り出し、AniList への視聴済み記録。ffmpeg（Android で約 35 MB、PC で約 30 MB）が付属し、変換・サイズ縮小・チャプターにも使われます。これがない場合は、選んだアプリで開きます。",
+        "ko": "동영상을 다른 앱에 넘기고 싶지 않을 때 쓰는 앱 안 플레이어: 서식 있는 자막(ASS)과 두 번째 자막 줄, 탐색·볼륨·밝기 제스처, 오프닝·엔딩 건너뛰기(건너뛰기 시간 서비스와 챕터), 화면 필터, 수면 타이머, 클립 잘라내기, AniList 시청 기록. ffmpeg(안드로이드 약 35MB, 컴퓨터 약 30MB)가 함께 오며 변환·크기 줄이기·챕터에도 쓰입니다. 없으면 고른 앱에서 열립니다.",
+        "zh": "不想把视频交给其他应用时使用的应用内播放器：带样式的字幕（ASS）与第二行字幕、拖动/音量/亮度手势、跳过片头片尾（跳过时间服务与章节）、画面滤镜、睡眠定时、剪辑导出，以及在 AniList 标记已看。附带 ffmpeg（安卓约 35 MB，电脑约 30 MB），也用于转换、缩小文件和章节。没有它时，视频会在你选择的应用中打开。"
       },
       "version": "1.0.0",
       "platforms": [
@@ -762,9 +762,9 @@
         "ko": "영화·드라마",
         "zh": "影视"
       },
-      "description": "A TV & Movies tab: popular, new and top-rated films and series by genre (Cinemeta), search, a watchlist, «continue watching», and every film or episode watched now or downloaded from Torrentio — only the episode's file of a season pack, in the quality you set (a debrid key from the Debrid add-on resolves them to direct links). Followed series download their new episodes as they air.",
+      "description": "A TV & Movies tab: popular, new and top-rated films and series by genre, search, a watchlist, «continue watching», and every film or episode watched now or downloaded as a torrent — only the episode's file of a season pack, in the quality you set (a debrid key from the Debrid add-on resolves them to direct links). Followed series download their new episodes as they air.",
       "descriptions": {
-        "ar": "تبويب للأفلام والمسلسلات: الرائج والجديد والأعلى تقييمًا حسب النوع (من Cinemeta)، والبحث، وقائمة المشاهدة، و«تابِع المشاهدة»، وكل فيلم أو حلقة تُشاهَد فورًا أو تُنزَّل من Torrentio — ملف الحلقة وحده من حزمة الموسم، بالجودة التي تختارها (ومفتاح إضافة Debrid يحوّلها إلى روابط مباشرة). والمسلسلات المتابَعة تُنزَّل حلقاتها الجديدة فور عرضها."
+        "ar": "تبويب للأفلام والمسلسلات: الرائج والجديد والأعلى تقييمًا حسب النوع، والبحث، وقائمة المشاهدة، و«تابِع المشاهدة»، وكل فيلم أو حلقة تُشاهَد فورًا أو تُنزَّل تورنتًا — ملف الحلقة وحده من حزمة الموسم، بالجودة التي تختارها (ومفتاح إضافة Debrid يحوّلها إلى روابط مباشرة). والمسلسلات المتابَعة تُنزَّل حلقاتها الجديدة فور عرضها."
       },
       "version": "0.1.0",
       "icon": "film"

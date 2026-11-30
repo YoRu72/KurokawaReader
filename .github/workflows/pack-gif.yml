@@ -6,7 +6,7 @@ name: GIF add-on pack
 # native/android/KtPacks.java on a phone). Nothing of it is linked into or copied into the app. Its pack ships with its
 # LICENSE and a SOURCE.txt naming the repository, the tag and the commit.
 #
-# One job per system: windows-x64, macos-arm64, macos-x64, linux-x64 (each built, stripped, run on made-up frames and
+# One job per system: windows-x64 (built, stripped, run on made-up frames and
 # its GIF decoded and counted) and android-arm64 (cross-built with the runner's NDK, checked as a 64-bit ARM PIE; it
 # cannot run here). The packs are published the way the ffmpeg pack is (release-tools.yml): the release job of
 # «Release tools» calls this workflow, merges the gif-*.packpart.json files and gif.credits.json into
@@ -49,9 +49,6 @@ jobs:
       matrix:
         include:
           - { key: win32-x64, os: windows-latest, target: x86_64-pc-windows-msvc, exe: '.exe', kind: desktop, run: 'yes' }
-          - { key: darwin-arm64, os: macos-15, target: aarch64-apple-darwin, exe: '', kind: desktop, run: 'yes' }
-          - { key: darwin-x64, os: macos-15, target: x86_64-apple-darwin, exe: '', kind: desktop, run: 'rosetta' }
-          - { key: linux-x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, exe: '', kind: desktop, run: 'yes' }
           - { key: arm64-v8a, os: ubuntu-latest, target: aarch64-linux-android, exe: '', kind: android, run: 'no' }
     defaults: { run: { shell: bash } }
     outputs:
@@ -120,8 +117,6 @@ jobs:
           cargo build --release $lock --target "${{ matrix.target }}" --bin gifski $FEAT
           b="target/${{ matrix.target }}/release/gifski${{ matrix.exe }}"; test -s "$b"
           mkdir -p "$RUNNER_TEMP/bin"; cp "$b" "$RUNNER_TEMP/bin/gif-encoder${{ matrix.exe }}"
-          # (A Mac program must be signed to run on Apple silicon: stripping can break the linker's ad-hoc signature.)
-          if [ "$RUNNER_OS" = macOS ]; then codesign -s - -f "$RUNNER_TEMP/bin/gif-encoder"; codesign -v "$RUNNER_TEMP/bin/gif-encoder"; fi
           ls -la "$RUNNER_TEMP/bin"; file "$RUNNER_TEMP/bin/gif-encoder${{ matrix.exe }}" || true
       - name: Android program is a 64-bit ARM PIE
         if: matrix.kind == 'android'
@@ -135,8 +130,7 @@ jobs:
       - name: Self-test on made-up frames
         if: matrix.run != 'no'
         run: |
-          B="$RUNNER_TEMP/bin/gif-encoder${{ matrix.exe }}"; run=""; [ "${{ matrix.run }}" = rosetta ] && run="arch -x86_64"
-          if [ "${{ matrix.run }}" = rosetta ] && ! $run /usr/bin/true 2>/dev/null; then echo "::warning::no Rosetta on this runner: the x64 Mac program is built but not run"; exit 0; fi
+          B="$RUNNER_TEMP/bin/gif-encoder${{ matrix.exe }}"; run=""
           $run "$B" --help > "$RUNNER_TEMP/help.txt" 2>&1 || true; cat "$RUNNER_TEMP/help.txt"
           $PY apps/tools/scripts/gifpack.py help "$RUNNER_TEMP/help.txt" $GIF_FLAGS
           W="$RUNNER_TEMP/frames"; N=24
@@ -166,15 +160,15 @@ jobs:
           path: |
             ${{ runner.temp }}/out/KurokawaTools-pack-gif-*
             ${{ runner.temp }}/out/gif-*.packpart.json
-      # (Once, from the Linux job: the licence, where the source is, and the credit the app shows.)
+      # (Once, from the Windows job: the licence, where the source is, and the credit the app shows.)
       - name: Licence, source and credit files
-        if: matrix.key == 'linux-x64'
+        if: matrix.key == 'win32-x64'
         run: |
           M="$RUNNER_TEMP/meta"; O="$RUNNER_TEMP/shared"; mkdir -p "$O"
           cp "$M/LICENSE" "$O/KurokawaTools-pack-gif-LICENSE.txt"; cp "$M/SOURCE.txt" "$O/KurokawaTools-pack-gif-SOURCE.txt"
           $PY apps/tools/scripts/gifpack.py credits "$GIF_REPO" "$GIF_TAG" "${{ steps.src.outputs.commit }}" "AGPL-3.0-or-later" "$O"
       - uses: actions/upload-artifact@v4
-        if: matrix.key == 'linux-x64'
+        if: matrix.key == 'win32-x64'
         with: { name: packs-gif-shared, path: '${{ runner.temp }}/shared/*' }
 
   # (The pack's own SHA-256 list; and nothing goes out unpinned: the release job leaves the gif files out then.)

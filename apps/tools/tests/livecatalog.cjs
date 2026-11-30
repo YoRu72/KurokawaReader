@@ -100,8 +100,8 @@ const until = async (what, fn, ms = 15000) => { const end = Date.now() + ms; for
   /* ---------- 1. add-ons ---------- */
   const mine = JSON.stringify([{ v: 1, id: 'my-abc123', name: 'Mine on mint', base: 'fx-mint', radius: 1, accent: 'theme', at: 1, dark: mode('#88ccbb') }]);
   const { ctx, p } = await newPage({ addons: [], theme: 'frost' }, { mine });
-  await p.goto(base + '#/settings/addons'); await p.waitForSelector('#addons .addon-row[data-id="fx-a"] > button.btn');
-  await p.click('#addons .addon-row[data-id="fx-a"] > button.btn');
+  await p.goto(base + '#/settings/addons'); await p.waitForSelector('#addons .addon-row[data-id="fx-a"] > .row-btns > button.btn');
+  await p.click('#addons .addon-row[data-id="fx-a"] > .row-btns > button.btn');
   await until('installed', async () => (await idb(p, 'meta', 'addon-version:fx-a')) === '1.2');
   ok('an add-on installs from a list with checksums (its module checked and kept)', (await idb(p, 'files', 'addon:fx-a'))?.includes("'1.2'"));
 

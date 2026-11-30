@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Resolves the one conflict every work branch of a release makes in the same two workflow files: the test chain
-// of release-tools.yml (one very long «npm install … && node tests/a.cjs && node tests/b.cjs …» line, to which every
-// branch adds its tests) and the list of std-only Rust test files of tauri-check.yml («for f in a.rs b.rs …; do»).
+// Resolves the one conflict every work branch of a release makes in the same workflow files: the test chain of
+// release-tools.yml / release.yml (one very long «RELEASE_CHAIN: node tests/a.cjs && node tests/b.cjs …» line — the
+// shards' single source —, or the older «npm install … && node tests/a.cjs …» line, to which every branch adds its tests) and the list of std-only Rust test files of tauri-check.yml («for f in a.rs b.rs …; do»).
 // Two branches that each add to such a line always conflict in git, although what they mean is a union.
 //
 //   git merge --no-ff work-t21-anime            (conflict in .github/workflows/release-tools.yml)
@@ -28,6 +28,7 @@ if (base === null || ours === null || theirs === null) { console.error(`merge-ch
 
 // The two shapes of line: where it is and how it splits into items.
 const SHAPES = [
+  { name: 'test chain', find: (l) => /^\s*RELEASE_CHAIN: \S/.test(l), split: (l) => { const m = l.match(/^(\s*RELEASE_CHAIN: )(.*)$/); return { items: [m[1], ...m[2].split(' && ')], join: (it) => it[0] + it.slice(1).join(' && ') }; } },
   { name: 'test chain', find: (l) => /^\s*- run: npm install --no-save playwright@[\d.]+ .*&& node tests\/\S+\.cjs/.test(l), split: (l) => { const p = l.split(' && '); return { items: p, join: (it) => it.join(' && ') }; } },
   { name: 'rust test files', find: (l) => /^\s*for f in (\S+\.rs ?)+; do\s*$/.test(l), split: (l) => { const m = l.match(/^(\s*for f in )(.*?)(; do\s*)$/); return { items: [m[1], ...m[2].split(' ')], join: (it) => it[0] + it.slice(1).join(' ') + m[3] }; } },
 ];

@@ -188,7 +188,7 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .tv-like { margin-top: 12px; }
 .addon-row.dim { opacity: .62; }
 .market-stremio { border-top: 1px solid var(--md-outline-variant); padding-top: 8px; }
-/* REX Player's extras */
+/* another player's extras */
 .kt-player .kt-cue { pointer-events: auto; touch-action: none; }
 .kt-player .kt-time.end { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: flex-end; min-width: 3em; min-height: 40px; cursor: pointer; font: inherit; color: inherit; font-variant-numeric: tabular-nums; direction: ltr; }
 .kt-skip-op { position: absolute; inset-inline-end: 24px; bottom: 120px; z-index: 6; padding: 10px 18px; border-radius: 999px; border: 0; background: color-mix(in srgb, #fff 92%, transparent); color: #111; font: 600 14px var(--font-ui); box-shadow: 0 6px 20px rgb(0 0 0 / .35); cursor: pointer; }
@@ -196,7 +196,7 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .kt-seek .kt-chapter { position: absolute; top: 50%; width: 3px; height: 9px; transform: translate(-50%, -50%); background: rgb(0 0 0 / .55); border-radius: 1px; pointer-events: none; }
 .kt-player.ambient .kt-stage { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--ambient, #000) 35%, #000); transition: box-shadow .6s; }
 .kt-player.ambient .kt-video { filter: drop-shadow(0 0 60px var(--ambient, transparent)); }
-/* Downloading episodes (Senpwai / Seanime) */
+/* Downloading episodes (other apps) */
 .ep-badge { display: inline-block; margin-inline-start: 6px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; vertical-align: middle; }
 .ep-badge.filler { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
 .ep-badge.have { background: var(--md-primary-container); color: var(--md-on-primary-container); }
@@ -272,7 +272,7 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .mini-cover { width: 34px; height: 48px; object-fit: cover; border-radius: 6px; }
 .range-row.s-unsure b { color: var(--md-tertiary, #e0a33a); } .range-row.review .grow { display: grid; gap: 2px; min-width: 0; } .review-count { font-weight: 600; }
 
-/* The player, round 3 (REX Player and VLC): subtitle outline and opacity, a second track on top, the seek
+/* The player, round 3 (other players'): subtitle outline and opacity, a second track on top, the seek
    ripple, previews over the bar, bookmarks on it, a clock, the equaliser, «sound only». */
 .kt-player { --sub-outline: #000; --sub-outline-w: 2px; --sub-bg-a: .6; --sub2-lift: 0; --sub2-size: 85; }
 .kt-player[data-sub-bg='shadow'] .kt-cue { text-shadow: 0 0 var(--sub-outline-w) var(--sub-outline), 0 0 calc(var(--sub-outline-w) * 1.5) var(--sub-outline), 0 2px 3px rgb(0 0 0 / .8); }
@@ -344,7 +344,7 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .torrent-name .btn { flex: none; }
 .alt-titles { margin-bottom: 8px; } .alt-titles .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .archive-browse .kt-files-list { max-height: none; }
-/* A release's tags (SeaDex's best, the source, the video, the audio…). */
+/* A release's tags (a best-release list's best, the source, the video, the audio…). */
 .rel-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
 .rel-tag { font: 600 11px/1 var(--font-ui); padding: 4px 7px; border-radius: 6px; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
 .rel-tag.good { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
@@ -387,7 +387,7 @@ html.kt-mpv-on .kt-mpv-video, .kt-mpv-video { background: transparent !important
 html.kt-mpv-on .kt-player.ambient .kt-stage { box-shadow: none !important; }
 .kt-mpv-video { position: absolute; inset: 0; pointer-events: none; }
 
-/* REX Player's tools: the bar's chosen ones, the grid of all of them, frame navigation */
+/* another player's tools: the bar's chosen ones, the grid of all of them, frame navigation */
 .kt-tools { display: inline-flex; align-items: center; gap: 2px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 60vw; }
 .kt-tools::-webkit-scrollbar { display: none; }
 .kt-tools .icon-btn.on, .kt-tool.on { color: var(--primary, #8ab4ff); }
@@ -430,7 +430,7 @@ kbd { display: inline-block; min-width: 2.2em; padding: 2px 8px; border-radius: 
 .pp-layout .icon-btn.small { width: 32px; height: 32px; font-size: 16px; }
 .pp-search { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
 .pp-hidden { display: none !important; }
-/* REX Player's extra looks: the seek bar under the buttons, glass controls, fewer animations, always dark, more seek styles */
+/* another player's extra looks: the seek bar under the buttons, glass controls, fewer animations, always dark, more seek styles */
 .kt-player.seek-below .kt-bottom { display: flex; flex-direction: column-reverse; }
 .kt-player.glass .kt-top, .kt-player.glass .kt-bottom { backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); background: rgb(20 20 24 / .35) !important; }
 .kt-player.reduce-motion *, .kt-player.reduce-motion *::before, .kt-player.reduce-motion *::after { transition: none !important; animation: none !important; }
@@ -539,7 +539,7 @@ html.pc .dc-cont, html.pc .dc-row.dc-k-cont > .dc-ph { width: 380px; }
 .studio-box .dc-rail { margin-bottom: 8px; }
 @media (prefers-reduced-motion: reduce) { .dc-ph, .dc-hero.skeleton { animation: none; } .dc-tile-img, .dc-poster-pic, .dc-dot { transition: none; } }
 
-/* The player's sheets (chapters, subtitles, audio, more): compact, as REX Player's — a side panel when the phone is on
+/* The player's sheets (chapters, subtitles, audio, more): compact, as another player's — a side panel when the phone is on
    its side, a short sheet otherwise; the rows smaller. */
 body:has(> .kt-player) > .sheet { max-width: 560px; max-height: 62vh; }
 body:has(> .kt-player) > .sheet .sheet-head { padding: 2px 8px 2px 18px; }
@@ -556,7 +556,7 @@ body:has(> .kt-player) > .sheet .ep-num { width: 30px; height: 30px; border-radi
 }
 .dest-row:has(> .ep-num) { grid-template-columns: auto 1fr auto; }
 
-/* REX Player's floating frame controls: two pills at the end side over the video, the time above them. */
+/* another player's floating frame controls: two pills at the end side over the video, the time above them. */
 .kt-framepad { position: absolute; inset-inline-end: 16px; bottom: 120px; z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .kt-fp-info { all: unset; cursor: pointer; font: 12px/1 ui-monospace, Menlo, monospace; color: #fff; background: rgb(0 0 0 / .55); padding: 6px 10px; border-radius: 999px; }
 .kt-fp-row { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: rgb(28 28 32 / .72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / .08); }
@@ -778,6 +778,8 @@ html:not(.pc) .kt-next { inset-inline: 12px; width: auto; }
 .net-note { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px; border-radius: var(--sh-lg); background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 14px; line-height: 1.45; min-height: 48px; }
 .net-note[hidden] { display: none; }
 .net-note.bad { background: var(--md-error-container); color: var(--md-on-error-container); }
+.net-note.updating, .net-note.quiet { background: transparent; color: var(--md-on-surface-variant); min-height: 32px; padding: 4px 4px; font-size: 13px; }
+.net-note .net-badge { flex: none; padding: 2px 10px; border-radius: var(--sh-full, 999px); background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); font-size: 12px; font-weight: 600; }
 .net-note > svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .net-note .net-text { flex: 1 1 180px; min-width: 0; }
 .net-note .mini-spinner { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2.5px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; animation: net-spin .9s linear infinite; }

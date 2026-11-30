@@ -1,5 +1,5 @@
 // The player's own preferences and per-video memory (position, chosen subtitle, speed, zoom, bookmarks), kept
-// apart from the app's settings; the keys are REX Player's and VLC's ideas in the app's words.
+// apart from the app's settings; the keys are other players' ideas in the app's words.
 export type TapAction = 'seek' | 'playpause' | 'none' | 'chapter';
 export type EqBands = [number, number, number, number, number, number, number, number, number, number];
 export interface PlayerPrefs {
@@ -9,20 +9,20 @@ export interface PlayerPrefs {
   resume: 'always' | 'ask' | 'never'; watchedAt: number; markWatched: boolean; autoplayNext: boolean; keepScreenOn: boolean; orientation: 'auto' | 'landscape' | 'sensor'; /** (Phones) the player's full screen follows the phone's turn; the button's picks the video's shape. */ autoRotateFull: boolean;
   aspect: 'fit' | 'fill' | 'stretch' | '16:9' | '4:3' | '21:9';
   sleepTimer: number;
-  /** REX Player's extras: a skip button's amount, skipping openings/endings (AniSkip, chapters), the picture's filters, the ambient glow, the remaining time, the double-tap zones' width (%), shuffle. */
+  /** another player's extras: a skip button's amount, skipping openings/endings (the skip-times service, chapters), the picture's filters, the ambient glow, the remaining time, the double-tap zones' width (%), shuffle. */
   skipAmount: number; autoSkip: 'off' | 'button' | 'auto';
   /** SponsorBlock chapters (yt-dlp's «mark» mode): a button, skipped on their own, or left; silences jumped over (Smart Speed); the replay heatmap drawn. */
   skipSponsor: 'off' | 'button' | 'auto'; skipSilence: boolean; heatmap: boolean; filters: { brightness: number; contrast: number; saturation: number; hue: number; gamma: number; sharpness: number; temperature: number }; ambient: boolean; showRemaining: boolean; doubleTapArea: number; shuffle: boolean;
-  /** Gestures (REX Player): what a double tap does on each side and in the middle, the sides swapped (volume on
+  /** Gestures (another player's): what a double tap does on each side and in the middle, the sides swapped (volume on
    *  the left), how far a swipe seeks, a swipe while holding for speed changing it, the held speed remembered. */
   tapLeft: TapAction; tapCentre: TapAction; tapRight: TapAction; swapSides: boolean; swipeSensitivity: number; holdSwipeSpeed: boolean; rememberHoldSpeed: boolean;
   /** Controls: how long they stay, the seek bar's previews, a clock on top, the seek time shown while seeking. */
   controlsTimeout: number; seekPreview: boolean; showClock: boolean;
   /** The floating A|B marker (Capture's segments): auto = shown on a computer, hidden on a phone until switched on. */
   abMarker?: 'auto' | 'on' | 'off';
-  /** REX Player's layout: the buttons on the bar, in their order (the rest in the tools menu). */
+  /** another player's layout: the buttons on the bar, in their order (the rest in the tools menu). */
   bar: string[];
-  /** Appearance (REX Player's page): the accent colour (empty: the app's), the seek bar's look, how dark the controls' shade is, the title shown, the chapter marks on the bar, the controls' size. */
+  /** Appearance (another player's page): the accent colour (empty: the app's), the seek bar's look, how dark the controls' shade is, the title shown, the chapter marks on the bar, the controls' size. */
   accent: string; seekStyle: 'thin' | 'thick' | 'wave' | 'simple' | 'rounded'; controlsDim: number; showTitle: boolean; chapterMarks: boolean; controlSize: 'small' | 'normal' | 'large';
   /** Decoder (mpv): hardware (MediaCodec), hardware with copying (works with filters and screenshots), software; GPU
    *  debanding; the newer renderer. */
@@ -43,17 +43,17 @@ export interface PlayerPrefs {
   pipOnLeave: boolean;
   /** The tools an update put on the bar once (each only once, so a tool taken off stays off). */
   barAdded?: string[];
-  /** Subtitles (REX Player / VLC): italic, outline colour and width, background opacity, the second track's
+  /** Subtitles (other players'): italic, outline colour and width, background opacity, the second track's
    *  position and size, timing stretched (a 25 fps file on a 23.976 video), the line direction kept left-to-right. */
   subItalic: boolean; subOutline: string; subOutlineWidth: number; subBgOpacity: number; sub2Pos: number; sub2Size: number; subSpeed: number; subForceLtr: boolean;
-  /** Audio (VLC): a 10-band equaliser and its preamp, a preset's name, loudness evened out (night mode), mono,
+  /** Audio (another player's): a 10-band equaliser and its preamp, a preset's name, loudness evened out (night mode), mono,
    *  left/right balance, the sound delayed against the picture. */
   eqOn: boolean; eq: EqBands; eqPreamp: number; eqPreset: string; normalize: boolean; mono: boolean; balance: number; audioDelay: number;
-  /** Video (VLC): rotation, mirroring, cropping; the filter preset chosen. */
+  /** Video (another player's): rotation, mirroring, cropping; the filter preset chosen. */
   rotate: 0 | 90 | 180 | 270; flipH: boolean; flipV: boolean; crop: string; filterPreset: string;
-  /** REX Player's custom buttons: your own on the bar — seek by, a speed, a time to jump to, A/B, a screenshot, the next subtitle or audio track. */
+  /** another player's custom buttons: your own on the bar — seek by, a speed, a time to jump to, A/B, a screenshot, the next subtitle or audio track. */
   customButtons: { act: 'seek' | 'speed' | 'jump' | 'ab' | 'shot' | 'sub' | 'audio' | 'subline'; v?: number }[];
-  /** REX Player's layout groups: the tools on the top bar's end (besides the bottom bar's `bar`), and the extra ones shown only upright (portrait). */
+  /** another player's layout groups: the tools on the top bar's end (besides the bottom bar's `bar`), and the extra ones shown only upright (portrait). */
   topTools: string[]; portraitTools: string[]; seekBelowButtons: boolean;
   /** Gestures: what one tap does; panning the picture when zoomed; a swipe up or down on the subtitle for the next or previous line. */
   singleTap: 'controls' | 'playpause'; panZoomed: boolean; subtitleSwipe: boolean;

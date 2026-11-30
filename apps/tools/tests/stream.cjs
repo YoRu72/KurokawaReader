@@ -1,4 +1,4 @@
-// Seanime's online-streaming extensions in a browser: a mock extension written the way the community ones are
+// another app's online-streaming extensions in a browser: a mock extension written the way the community ones are
 // (TypeScript, a `Provider` class, `LoadDoc` scraping, a passphrase-encrypted source decrypted with `CryptoJS`,
 // `Buffer` base64) installed from a repository URL, then a show's «Watch online»: matched, episode found, the
 // server's qualities listed, Play opening the player with the episode's subtitles and tracking.

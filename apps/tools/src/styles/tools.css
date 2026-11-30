@@ -134,6 +134,29 @@ html.pc .post-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)
 .addon-row > svg { width: 24px; height: 24px; flex: none; fill: none; stroke: var(--md-primary); stroke-width: 1.8; }
 .addon-row .grow, .app-row .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .addon-row small, .app-row small { color: var(--md-on-surface-dim); }
 .addon-row.child { padding-inline-start: 36px; }
+.addon-row { flex-wrap: wrap; }
+.addon-row > .grow { flex: 1 1 0; }
+.addon-row .row-btns { display: flex; align-items: center; gap: 8px; flex: none; }
+.addon-row .row-btns > * { white-space: nowrap; }
+.addon-row .row-btns > .btn, .addon-row .row-btns > .icon-btn { min-height: 40px; min-width: 40px; }
+.addon-row small.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--clamp, 3); line-clamp: var(--clamp, 3); overflow: hidden; }
+.addon-row small.clamp.open { display: block; overflow: visible; -webkit-line-clamp: unset; line-clamp: unset; }
+.addon-row .clamp-more { align-self: flex-start; min-height: 40px; padding: 0 12px; margin-inline-start: -12px; border: 0; background: none; color: var(--md-primary); font: 600 13px/1 var(--font-ui); border-radius: var(--sh-full); cursor: pointer; }
+.addon-row .clamp-more[hidden] { display: none; }
+/* On a computer an action with a label is the plain icon it always was (the label is its tooltip). */
+html.pc .addon-row .icon-btn.has-label { width: 40px; padding: 0; background: transparent; color: var(--md-on-surface-variant); }
+html.pc .addon-row .icon-btn.has-label > span { display: none; }
+/* A phone: the icon, name and description take the whole width; the actions are a row of their own below, equal
+   widths, 48 px high, 8 px apart (as many to a row as fit, the rest on the next row). */
+html:not(.pc) .addon-row { row-gap: 4px; align-items: flex-start; }
+html:not(.pc) .addon-row > svg, html:not(.pc) .addon-row > .addon-icon { margin-top: 2px; }
+html:not(.pc) .addon-row > .grow { flex: 1 1 calc(100% - 36px); min-width: 0; }
+html:not(.pc) .addon-row > .row-btns { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 8px; margin-top: 4px; }
+html:not(.pc) .addon-row > .row-btns:empty { display: none; }
+html:not(.pc) .addon-row > .row-btns > .btn, html:not(.pc) .addon-row > .row-btns > .icon-btn, html:not(.pc) .addon-row > .row-btns > .switch-row { width: auto; min-width: 0; height: 48px; min-height: 48px; padding-inline: 12px; justify-content: center; box-sizing: border-box; }
+html:not(.pc) .addon-row > .row-btns > .icon-btn:not(.has-label) { background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-radius: var(--sh-full); }
+html:not(.pc) .addon-row > .row-btns > .switch-row { padding-block: 0; }
+html:not(.pc) .addon-row .clamp-more { min-height: 48px; }
 .app-icon { width: 44px; height: 44px; border-radius: 12px; }
 .app-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .release-notes { white-space: pre-wrap; font: 13.5px/1.55 var(--font-ui); background: var(--md-surface-container-low); border-radius: 14px; padding: 12px; max-height: 40vh; overflow: auto; }
@@ -1166,7 +1189,7 @@ html[dir='rtl'] .fr-start svg { transform: scaleX(-1); }
 /* A quality chip: the label and its size on one baseline, the size smaller and muted. */
 .video-chooser .chip.small, .video-choices .chip.small { align-items: baseline; }
 .video-chooser .chip.small > small.src, .video-choices .chip.small > small.src { display: inline; font-size: .82em; line-height: 1; margin: 0; margin-inline-start: 6px; padding: 0; color: var(--md-on-surface-variant); opacity: 1; font-weight: 400; vertical-align: baseline; }
-/* Return YouTube Dislike: the app's own line icons, in the muted text colour. */
+/* an open dislikes API: the app's own line icons, in the muted text colour. */
 .video-ryd { display: flex; align-items: center; gap: 6px; color: var(--md-on-surface-variant); }
 .video-ryd svg { width: 16px; height: 16px; flex: none; }
 .video-ryd .sep { opacity: .6; margin-inline: 2px; }

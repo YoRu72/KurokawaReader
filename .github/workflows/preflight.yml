@@ -7,7 +7,8 @@ name: Preflight
 #     Android compile check of the app when the branch changes what the APK is made from;
 #   · the FULL preflight (every test of the release workflow), the Tauri checks (Windows only for now — Linux and macOS are not released —, runtime
 #     self-test included) and, for Tools, the Rust core for Android: by hand (Actions → Preflight → Run workflow, app
-#     tools, reader or all), or on a push whose head commit message contains «[full]».
+#     tools, reader or all), on a push whose head commit message contains «[full]», and on every push of a release branch
+#     (one whose apps/*/package.json version differs from main's: the merged commit then has its green full verdict).
 # The tests of an app are split over parallel machines (shards: scripts/preflight.mjs --shard i/n, split by the measured
 # seconds in scripts/preflight.timings.json: 4 per app on a full run, 1 or 2 on a quick one). The job «Preflight verdict»
 # waits for every shard, merges their results into ONE table in the run's summary, and is the single result to look at (and
@@ -119,6 +120,16 @@ jobs:
           out diff_note "$note"
           # Cheap by default: only a «[full]» in the head commit's message turns on the full preflight, the Tauri checks and the Rust core for Android.
           if printf '%s' "$HEAD_MSG" | grep -qF '[full]'; then full=true; else full=false; fi
+          # …or a release branch: an apps/*/package.json «version» differs from the merge base's (the branch bumps a version).
+          # Then every push of it runs full, so the commit that is merged has a green FULL Preflight and the release on main
+          # finds it (scripts/find-green-preflight.mjs: same trees) and runs only the short chain.
+          bumped=''
+          for a in tools reader; do
+            was=$(git show "$base:apps/$a/package.json" 2>/dev/null | node -e "let s='';process.stdin.on('data',(d)=>{s+=d}).on('end',()=>{try{console.log(JSON.parse(s).version||'')}catch{console.log('')}})")
+            now=$(node -p "require('./apps/$a/package.json').version" 2>/dev/null || true)
+            if [ -n "$now" ] && [ "$was" != "$now" ]; then bumped="$bumped $a ${was:-none}->$now"; fi
+          done
+          if [ -n "$bumped" ] && [ $full != true ]; then full=true; echo "release branch (version bumped:$bumped): the full preflight, as with [full]"; fi
           out quick $([ $full = true ] && echo false || echo true)
           has() { grep -qE "$2" "$1"; }
           tf() { if "$@"; then echo true; else echo false; fi; }

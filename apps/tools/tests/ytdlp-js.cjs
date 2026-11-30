@@ -1,5 +1,5 @@
 // The computer's yt-dlp is given a JavaScript runtime — the app's own Node (Electron's program with
-// ELECTRON_RUN_AS_NODE) — without which YouTube reads nothing since yt-dlp 2025.11; a yt-dlp older than the option
+// ELECTRON_RUN_AS_NODE) — without which a video site reads nothing since yt-dlp 2025.11; a yt-dlp older than the option
 // (one of the user's own) is not given it.
 const Module = require('node:module'); const path = require('node:path'); const fs = require('node:fs'); const os = require('node:os');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ktjs-')); const errors = [];

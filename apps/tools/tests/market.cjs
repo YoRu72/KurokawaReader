@@ -1,5 +1,5 @@
-// The extension marketplace: the real Seanime Marketplace list and the Hayase repository (served from local
-// copies), browsed in Settings → Anime; one Seanime source and one Hayase source installed and listed.
+// The extension marketplace: the real marketplace list and a repository (served from local
+// copies), browsed in Settings → Anime; two sources installed and listed.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist'); const REPO = path.join(__dirname, '..', '..', '..', 'repo');
 const MP = process.env.MARKET_DIR;

@@ -1,4 +1,4 @@
-// Sidecars for media servers: a Kodi/Jellyfin/Emby «.nfo» beside a finished video (from yt-dlp's info.json, or from
+// Sidecars for media servers: a media-server «.nfo» beside a finished video (from yt-dlp's info.json, or from
 // the anime add-on's own knowledge), written when a download finishes; the cover is yt-dlp's thumbnail kept beside it.
 import { getEngine, onEngineChange } from '../engine';
 import type { Task } from '../engine/types';

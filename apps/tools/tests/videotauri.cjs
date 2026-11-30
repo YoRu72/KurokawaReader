@@ -3,7 +3,7 @@
 // side does (vtools.rs, vtjobs.rs, vtffmpeg.rs, vtstream.rs, vtselftest.rs): every check passes; a shell that keeps a
 // broken release instead of rolling it back, one that leaves a cancelled ffmpeg's child running, and one whose pack
 // download never resumes each fail the check that guards it; a build without the methods checks nothing.
-// Part 2 — the page on the real desktop-tauri/bridge.js over a pretend Tauri IPC: a YouTube link in the Add sheet asks
+// Part 2 — the page on the real desktop-tauri/bridge.js over a pretend Tauri IPC: a video site link in the Add sheet asks
 // kt_video_ready / kt_video_info and offers the qualities; Add sends kt_add with o.video; the video task pushed as
 // kt:tasks shows in the list; Settings → Video shows the version and rolls back through kt_video_rollback; a newer
 // release the shell rolled back at once (its code) is told in the page's words.

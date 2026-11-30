@@ -1,6 +1,6 @@
-// The TV & Movies tab (the add-on of that name): Discover — Cinemeta's popular, new and best-rated films and
+// The TV & Movies tab (the add-on of that name): Discover — the catalogue's popular, new and best-rated films and
 // series, by genre —, Search, the Watchlist, and «Continue watching» (the next episode of what you are in). Each
-// card leads to the title's page, where episodes and films are watched now or downloaded from Torrentio.
+// card leads to the title's page, where episodes and films are watched now or downloaded from the stream service.
 import { h, icon, iconButton, debounce } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { navigate } from '../router';
