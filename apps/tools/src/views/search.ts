@@ -1,4 +1,4 @@
-// Torrent search, the OTL way: what is typed is looked up on AniList and IMDb (through Cinemeta) as covers to
+// Torrent search, as another app does it: what is typed is looked up on AniList and IMDb (through the catalogue) as covers to
 // pick from, while every torrent-search add-on is asked; the releases that come back are taken apart and put
 // under the work each belongs to — its cover, title, year and ids — the best releases first. Picking a work
 // asks the sources again by its ids (a series by season and episode), and an anime opens its own page when
@@ -113,7 +113,7 @@ export function searchView(q?: string): HTMLElement & { dispose?: () => void } {
     list.replaceChildren(...works.slice(0, 40).map((w) => groupCard(w, w.card, false)));
     // Covers for the groups not yet matched: the ones on top first, a few at a time.
     const todo = [...groups.values()].filter((g) => !matched.has(g.key)).sort((a, b) => b.rows.length - a.rows.length).slice(0, 10);
-    // (Three at a time: each is a lookup on AniList or Cinemeta, and one slow answer no longer holds the rest.)
+    // (Three at a time: each is a lookup on AniList or the catalogue, and one slow answer no longer holds the rest.)
     const my = token; let next = 0;
     const worker = async () => { while (next < todo.length) { const g = todo[next++]; if (my !== token) return; if (matched.has(g.key)) continue; matched.set(g.key, null); const c = await matchRelease(g.rel, found, getSettings().animeAdult).catch(() => null); if (my !== token) return; matched.set(g.key, c); if (c) regroup(); } };
     for (let k = 0; k < 3; k++) void worker();

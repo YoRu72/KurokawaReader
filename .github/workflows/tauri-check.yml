@@ -1,12 +1,12 @@
 name: Tauri check
 
-# The Tauri shell of Kurokawa Tools (apps/tools/desktop-tauri, stages P1–P3) built on Windows, Linux and macOS beside
+# The Tauri shell of Kurokawa Tools (apps/tools/desktop-tauri, stages P1–P3) built on Windows beside
 # the Electron one, to see that it builds, how big its bundles are, and that it runs: the built app is started with
 # KT_SELFTEST set and checks its own bridge, files, http, the recycle bin, free space, fonts, MEGA, the Files page's
 # copy / move / delete jobs (on temp folders, across disks where the machine has two) and the download engine against
-# a loopback test server, and (stage P7) the archives with the 7-Zip the app ships (desktop-tauri/selftest.js). Linux
-# and Windows must pass; macOS is reported without failing
-# the job for now. Since P3 the shell is built on the shared crate (shared/shell-rs, the Reader's too) and Tools' own
+# a loopback test server, and (stage P7) the archives with the 7-Zip the app ships (desktop-tauri/selftest.js). Windows
+# must pass (only Windows and Android are released: no Linux or macOS check).
+# Since P3 the shell is built on the shared crate (shared/shell-rs, the Reader's too) and Tools' own
 # kt-core (apps/tools/core/kt-core), so a change to either runs this. Since P6–P8 also the app icon of the user's
 # choosing, DNS over HTTPS and the updater's download and checks (against the test server). Nothing is signed or
 # released: no workflow publishes this shell's builds yet (stage P9).
@@ -39,10 +39,7 @@ jobs:
       matrix:
         include:
           - { name: Windows, os: windows-latest, bundles: 'nsis', target: '' }
-          # (Only the PC (Windows) and Android versions are released for now: the Linux and macOS rows return when those platforms are released again.)
-          # - { name: Linux, os: ubuntu-22.04, bundles: 'appimage,deb', target: '' }
-          # - { name: macOS, os: macos-latest, bundles: 'dmg', target: '' }
-          # - { name: macOS universal, os: macos-latest, bundles: 'dmg', target: 'universal-apple-darwin' }
+          # (Only the PC (Windows) and Android versions are released: no Linux or macOS row.)
     defaults:
       run:
         shell: bash
@@ -60,46 +57,11 @@ jobs:
           node scripts/build.mjs
           node tests/tauribridge.cjs
 
-      - name: Linux packages
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf build-essential libssl-dev libxdo-dev file xvfb xauth at-spi2-core dbus-x11
 
-      # (Screen translator: Tesseract with its English data — what a Linux user installs for the screen translator's
-      # OCR —, so the self-test's OCR row reads the text it draws; not needed to build.)
-      - name: Tesseract for the screen translator's OCR row
-        if: runner.os == 'Linux'
-        run: sudo apt-get install -y tesseract-ocr tesseract-ocr-eng || echo "no Tesseract — the OCR row is then reported, not required"
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target == 'universal-apple-darwin' && 'x86_64-apple-darwin,aarch64-apple-darwin' || '' }}
 
-      # The std-only modules' own tests, with rustc alone (the same ones run in the workspace): kt-core, the shell's
-      # recycle bin and API detection, and the shared crate's std-only parts. (Tools 0.21 P11: the extraction engine
-      # through its test root, stdroots/extractjob.rs, which brings in archsafe.rs and vidjson.rs.) On Linux (/dev/shm is a second disk
-      # there, so the file jobs' moves across disks are tested too).
-      - name: Std-only unit tests
-        if: runner.os == 'Linux'
-        run: |
-          d="$RUNNER_TEMP/rs-tests"; mkdir -p "$d"
-          for f in apps/tools/core/kt-core/src/engine_core.rs apps/tools/core/kt-core/src/filejobs.rs apps/tools/core/kt-core/src/fontnames.rs apps/tools/core/kt-core/src/mega.rs apps/tools/core/kt-core/src/places.rs apps/tools/core/kt-core/src/updatelogic.rs apps/tools/core/kt-core/src/dohchain.rs apps/tools/core/kt-core/src/dohproxy.rs apps/tools/core/kt-core/src/streamlogic.rs apps/tools/desktop-tauri/src-tauri/src/torrentmake.rs apps/tools/desktop-tauri/src-tauri/src/rpc.rs apps/tools/desktop-tauri/src-tauri/src/trash.rs apps/tools/desktop-tauri/src-tauri/apidetect.rs shared/shell-rs/src/util.rs shared/shell-rs/src/files.rs shared/shell-rs/src/testserver.rs shared/shell-rs/src/cookiejar.rs shared/shell-rs/src/doh.rs shared/shell-rs/src/archive.rs shared/shell-rs/src/iconlogic.rs apps/tools/core/kt-core/stdroots/extractjob.rs; do
-            n=$(basename "$f" .rs)
-            rustc --edition 2021 --test "$f" -o "$d/$n"
-            "$d/$n"
-          done
 
-      # (Stages P6–P8: the desktop integration's, the in-app browser's and the local servers' std-only rules.)
-      - name: Std-only unit tests (P6-P8)
-        if: runner.os == 'Linux'
-        run: |
-          d="$RUNNER_TEMP/rs-tests-p6"; mkdir -p "$d"
-          for f in apps/tools/desktop-tauri/src-tauri/src/desklogic.rs apps/tools/desktop-tauri/src-tauri/src/lanlogic.rs shared/shell-rs/src/browserlogic.rs; do
-            n=$(basename "$f" .rs)
-            rustc --edition 2021 --test "$f" -o "$d/$n"
-            "$d/$n"
-          done
 
       # (Stage P5: the video tools' std-only parts — kt-core's rules and JSON, the self-test's stand-in programs and
       # their loopback server, the process runner with its tree kill — on every system, since running and killing
@@ -118,7 +80,7 @@ jobs:
 
       # (Tools 0.21: fast file search's index core — src/fileindex/, a folder of modules, through its test root
       # stdroots/fileindex.rs — on every system: the Windows watcher (ReadDirectoryChangesW, declared by hand) is
-      # compiled and run only here, inotify on Linux, the mtime poller everywhere. Built -O, as the shell runs it.)
+      # compiled and run only here, the mtime poller. Built -O, as the shell runs it.)
       - name: Std-only unit tests (file index)
         shell: bash
         run: |
@@ -138,8 +100,7 @@ jobs:
           "$d/screenlogic$ext"
 
       # (The hybrid — PORTING.md «Closed by the hybrid»: its std-only rules — a notice's click address and toast, Electron's
-      # content-type rule and the header probe's limits, the handed cookies' lines, the programs' digests —, on every
-      # system; the Electron half of the carried sign-ins in plain node, Linux.)
+      # content-type rule and the header probe's limits, the handed cookies' lines, the programs' digests —.)
       - name: Std-only unit tests (the four gaps, hybrid and original)
         shell: bash
         run: |
@@ -147,7 +108,6 @@ jobs:
           ext=""; if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
           rustc --edition 2021 --test apps/tools/desktop-tauri/src-tauri/src/gaplogic.rs -o "$d/gaplogic$ext"
           "$d/gaplogic$ext"
-          if [ "$RUNNER_OS" = Linux ]; then (cd apps/tools && node tests/hybridcookies.cjs); fi
 
       # (0.21, device battery: kt-battery's core — model, allow-list, registry, readers' rules, identity, scheduler and
       # its threaded runner with a stuck fake device — tested together through its test root; the Windows declarations'
@@ -164,15 +124,6 @@ jobs:
           done
           rustc --edition 2021 --crate-type lib --emit=metadata apps/tools/core/kt-battery/stdroots/wincheck.rs -o "$d/batt-wincheck.rmeta"
 
-      # (Stage P4, the hybrid torrent engine: its std-only rules — which engine serves a watched torrent, one owner per
-      # info-hash, the fallback to aria2, where librqbit writes — and the switch that turns librqbit on in CI's copy.)
-      - name: Std-only unit tests (stage P4, hybrid torrent engine)
-        if: runner.os == 'Linux'
-        run: |
-          d="$RUNNER_TEMP/rs-tests-hy"; mkdir -p "$d"
-          rustc --edition 2021 --test apps/tools/desktop-tauri/src-tauri/src/hybridlogic.rs -o "$d/hybridlogic"
-          "$d/hybridlogic"
-          (cd apps/tools && node tests/rqbitfeature.cjs)
 
       # (Stage P9: the switch-over's own checks. Plain node: the installer's one screen put into Tauri's script and the
       # hooks' keep/replace rule, the release files' names alike everywhere (the Electron switch's too), the hand-over's
@@ -181,9 +132,6 @@ jobs:
       - name: Switch-over checks (stage P9)
         shell: bash
         run: |
-          # (The node checks on Linux only: a Windows checkout turns line ends into CRLF, which the copies' compare and the
-          # installer's script checks are not written for — the same lesson as grab.js in run 43543617161.)
-          if [ "$RUNNER_OS" = Linux ]; then (cd apps/tools && node tests/installerpatch.cjs && node tests/updatenames.cjs && node tests/shared-copies.cjs); fi
           d="$RUNNER_TEMP/rs-tests-p9"; mkdir -p "$d"
           ext=""; if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
           for f in apps/tools/core/kt-core/src/handoverlogic.rs apps/tools/core/kt-core/src/ownerlogic.rs apps/tools/desktop-tauri/setup/src-tauri/src/logic.rs; do
@@ -197,7 +145,7 @@ jobs:
           workspaces: 'apps/tools/desktop-tauri/src-tauri -> target'
           key: ${{ matrix.target }}
 
-      # aria2c as the Electron build gets it (desktop/fetch-aria2.mjs → desktop/aria2/<plat>-<arch>/; none for macOS),
+      # aria2c as the Electron build gets it (desktop/fetch-aria2.mjs → desktop/aria2/<plat>-<arch>/),
       # copied into desktop-tauri/aria2/, which tauri.conf.json bundles as resources/aria2/.
       - name: aria2c for the bundle
         working-directory: apps/tools/desktop
@@ -208,13 +156,13 @@ jobs:
           find ../desktop-tauri/aria2 -type f -exec ls -la {} \;
 
       # (0.21 P9: the bundled aria2c checks certificates — «--check-certificate=false» is gone. The only place the Windows build of
-      # aria2c, the one that ships, meets a self-signed server on a real Windows machine; Linux's static build too. It runs
+      # aria2c, the one that ships, meets a self-signed server on a real Windows machine. It runs
       # tests/aria2cert.cjs against the binary fetched just above (KT_ARIA2_RES = the folder whose aria2/<system>/ holds it;
       # KT_REQUIRE_ARIA2 makes «no aria2c» a failure instead of a quiet skip). It is a verdict in the job summary and does not
       # stop the job: read the line «aria2 certificates» of the run. Only on a checkout that has the test.)
       - name: aria2c refuses a self-signed certificate (the bundled one)
         id: aria2cert
-        if: runner.os != 'macOS' && hashFiles('apps/tools/tests/aria2cert.cjs') != ''
+        if: hashFiles('apps/tools/tests/aria2cert.cjs') != ''
         continue-on-error: true
         working-directory: apps/tools
         env: { KT_ARIA2_RES: '${{ github.workspace }}/apps/tools/desktop', KT_REQUIRE_ARIA2: '1' }
@@ -240,7 +188,7 @@ jobs:
           d="../.ci-7zip-bin"; mkdir -p "$d"
           for i in 1 2 3; do npm install --prefix "$d" --ignore-scripts --no-audit --no-fund --no-save "7zip-bin@$v" && break; [ $i = 3 ] && exit 1; echo "npm install failed; again in 20 s"; sleep 20; done
           pkg="$d/node_modules/7zip-bin"
-          plat=$(node -p "({ win32: 'win', darwin: 'mac' })[process.platform] || 'linux'"); arch=$(node -p process.arch)
+          plat=win; arch=$(node -p process.arch)
           echo "7zip-bin $(node -p "require(require('path').resolve(process.argv[1], 'package.json')).version" "$pkg"), this system: $plat/$arch"
           if [ -d "$pkg/$plat/$arch" ]; then
             mkdir -p "../desktop-tauri/7zip/$plat/$arch"
@@ -259,7 +207,7 @@ jobs:
           ls -la src-tauri/icons
 
       # (The original system — PORTING.md «The original Rust system — piece by piece». Its native pieces not yet proven
-      # are Cargo features that are off (native-toast on Windows, wkgtk on Linux). Each is checked here first; what
+      # are Cargo features that are off (native-toast on Windows). Each is checked here first; what
       # compiles on this runner is built into this run's program (KT_ORIGINAL → --features of BOTH builds below: the one
       # with librqbit and, should that fail, the plain one — so the self-test's rows mean the same in either), so the
       # self-test proves it; what does not prints the compiler's errors and is left out — never the main build broken
@@ -270,7 +218,7 @@ jobs:
         continue-on-error: true
         working-directory: apps/tools/desktop-tauri/src-tauri
         run: |
-          case "$RUNNER_OS" in Windows) f=native-toast ;; Linux) f=wkgtk ;; *) f="" ;; esac
+          case "$RUNNER_OS" in Windows) f=native-toast ;; *) f="" ;; esac
           if [ -z "$f" ]; then echo "nothing to try on $RUNNER_OS"; exit 0; fi
           set +e
           cargo check --release --features "$f" --message-format short > "$RUNNER_TEMP/original.log" 2>&1
@@ -391,7 +339,7 @@ jobs:
             echo ""
             echo "| File | Size (MB) |"
             echo "|---|---:|"
-            find target -path '*/release/bundle/*' -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.dmg' \) | sort | while read -r f; do
+            find target -path '*/release/bundle/*' -type f \( -name '*.exe' -o -name '*.msi' \) | sort | while read -r f; do
               b=$(wc -c < "$f" | tr -d ' ')
               echo "| \`$f\` | $(awk -v b="$b" 'BEGIN { printf "%.2f", b / 1048576 }') |"
             done
@@ -408,87 +356,8 @@ jobs:
           if-no-files-found: warn
           path: |
             apps/tools/desktop-tauri/src-tauri/target/**/release/bundle/nsis/*.exe
-            apps/tools/desktop-tauri/src-tauri/target/**/release/bundle/appimage/*.AppImage
-            apps/tools/desktop-tauri/src-tauri/target/**/release/bundle/deb/*.deb
-            apps/tools/desktop-tauri/src-tauri/target/**/release/bundle/dmg/*.dmg
 
-      # The runtime self-test: the built app started with KT_SELFTEST=<file>; it writes its results there and exits
-      # 0 (all required checks passed), 1 (one failed) or 2 (its own watchdog, KT_SELFTEST_TIMEOUT seconds).
-      - name: Self-test (Linux, under Xvfb)
-        if: runner.os == 'Linux'
-        working-directory: apps/tools/desktop-tauri/src-tauri
-        env:
-          KT_SELFTEST_TIMEOUT: '290'
-          KT_SELFTEST_BUNDLED: '1'
-          WEBKIT_DISABLE_COMPOSITING_MODE: '1'
-          WEBKIT_DISABLE_DMABUF_RENDERER: '1'
-          NO_AT_BRIDGE: '1'
-        run: |
-          find target/release/aria2 -type f -exec ls -la {} \; || echo "no aria2/ beside the executable"
-          find target/release/7zip -type f -exec ls -la {} \; || echo "no 7zip/ beside the executable"
-          # (Two launches since P5 merged — KT_SELFTEST_PART 1 and 2, selftest.js says which checks each runs —, each
-          # under its own watchdog; the step fails with the first failing launch's code, after both have run.)
-          # (A session bus of its own, so the single-instance hand-over has one for certain: in run 43543617161 the
-          # second launch did not end. The self-test row now also prints what that launch said.)
-          bus=""; if command -v dbus-run-session >/dev/null; then bus="dbus-run-session --"; fi
-          code=0
-          for part in 1 2; do
-            out="$RUNNER_TEMP/kt-selftest-$part.json"
-            set +e
-            KT_SELFTEST="$out" KT_SELFTEST_PART="$part" $bus timeout 340 xvfb-run -a -s '-screen 0 1280x900x24' ./target/release/kurokawa-tools
-            c=$?
-            set -e
-            node ../selftest-report.cjs "$out" "$c" "${{ matrix.name }} (part $part of 2)" | tee -a "$GITHUB_STEP_SUMMARY"
-            if [ "$c" != 0 ] && [ "$code" = 0 ]; then code=$c; fi
-          done
-          exit $code
 
-      # (Stage P4, hybrid engine — Linux, right after the self-test of the build with librqbit (its bundles uploaded
-      # already): what librqbit adds (crates, the bundles' and the program's sizes, with − without), then the SAME app
-      # built WITHOUT it and its torrent rows self-tested (part 2: the stand-in librqbit's fallback and ownership rows are
-      # required there too), so the plain build — the release's fallback — is proven on every run; the steps after this
-      # one run the plain program. Fails when the plain build or its self-test fails.)
-      - name: librqbit — what it adds, and the plain build self-tested (Linux, stage P4)
-        if: ${{ !cancelled() && runner.os == 'Linux' && steps.build.outcome == 'success' }}
-        working-directory: apps/tools/desktop-tauri/src-tauri
-        env:
-          KT_SELFTEST_TIMEOUT: '290'
-          KT_SELFTEST_BUNDLED: '1'
-          WEBKIT_DISABLE_COMPOSITING_MODE: '1'
-          WEBKIT_DISABLE_DMABUF_RENDERER: '1'
-          NO_AT_BRIDGE: '1'
-        run: |
-          sizes() {
-            find target/release/bundle -type f \( -name '*.AppImage' -o -name '*.deb' \) | sort | while read -r f; do echo "$(basename "$f" | sed 's/_[0-9.]*_/_/')|$(wc -c < "$f" | tr -d ' ')"; done
-            echo "kurokawa-tools (bare executable)|$(wc -c < target/release/kurokawa-tools | tr -d ' ')"
-          }
-          sizes > "$RUNNER_TEMP/kt-with.txt"
-          on=$( (cargo tree -e normal --prefix none 2>/dev/null || true) | sed 's/ (\*)$//' | sort -u | wc -l)
-          node ../rqbit-feature.cjs off
-          off=$( (cargo tree -e normal --prefix none 2>/dev/null || true) | sed 's/ (\*)$//' | sort -u | wc -l)
-          # (With the original system's pieces this run built in, as the build with librqbit had them: only librqbit differs.)
-          feats=""; if [ -n "${KT_ORIGINAL:-}" ]; then feats="--features $KT_ORIGINAL"; fi
-          (cd .. && npx --yes @tauri-apps/cli@^2 build --bundles ${{ matrix.bundles }} $feats)
-          sizes > "$RUNNER_TEMP/kt-without.txt"
-          {
-            echo "### Linux — what librqbit adds (stage P4, hybrid engine)"
-            echo ""
-            echo "Crates in the build: $on with librqbit, $off without (+$((on - off)))."
-            echo ""
-            echo "| File | With librqbit (MB) | Without (MB) | Added (MB) |"
-            echo "|---|---:|---:|---:|"
-            join -t'|' <(sort "$RUNNER_TEMP/kt-with.txt") <(sort "$RUNNER_TEMP/kt-without.txt") | while IFS='|' read -r n w o; do
-              awk -v n="$n" -v w="$w" -v o="$o" 'BEGIN { printf "| `%s` | %.2f | %.2f | %+.2f |\n", n, w / 1048576, o / 1048576, (w - o) / 1048576 }'
-            done
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          bus=""; if command -v dbus-run-session >/dev/null; then bus="dbus-run-session --"; fi
-          out="$RUNNER_TEMP/kt-selftest-plain.json"
-          set +e
-          KT_SELFTEST="$out" KT_SELFTEST_PART=2 $bus timeout 340 xvfb-run -a -s '-screen 0 1280x900x24' ./target/release/kurokawa-tools
-          c=$?
-          set -e
-          node ../selftest-report.cjs "$out" "$c" "Linux WITHOUT librqbit (part 2 of 2)" | tee -a "$GITHUB_STEP_SUMMARY"
-          exit $c
 
       - name: Self-test (Windows)
         if: runner.os == 'Windows'
@@ -501,7 +370,7 @@ jobs:
         run: |
           if (Test-Path 'target/release/aria2') { Get-ChildItem 'target/release/aria2' -Recurse -File | Format-Table FullName, Length } else { 'no aria2/ beside the executable' }
           $exe = (Resolve-Path 'target/release/kurokawa-tools.exe').Path
-          # (Two launches, KT_SELFTEST_PART 1 and 2, each under its own watchdog — as on Linux.)
+          # (Two launches, KT_SELFTEST_PART 1 and 2, each under its own watchdog.)
           $code = 0
           foreach ($part in 1, 2) {
             $out = Join-Path $env:RUNNER_TEMP "kt-selftest-$part.json"
@@ -515,30 +384,6 @@ jobs:
           }
           exit $code
 
-      - name: Self-test (macOS)
-        if: runner.os == 'macOS'
-        continue-on-error: true
-        working-directory: apps/tools/desktop-tauri/src-tauri
-        env:
-          KT_SELFTEST_TIMEOUT: '290'
-        run: |
-          # (The bare executable, as on Linux: the web UI is built into it; macOS bundles no aria2c.)
-          if [ -n "${{ matrix.target }}" ]; then bin="target/${{ matrix.target }}/release/kurokawa-tools"; else bin="target/release/kurokawa-tools"; fi
-          [ -x "$bin" ] || { echo "no executable at $bin"; exit 1; }
-          echo "running $bin"
-          # (Two launches, KT_SELFTEST_PART 1 and 2, each under its own watchdog — as on Linux.)
-          code=0
-          for part in 1 2; do
-            out="$RUNNER_TEMP/kt-selftest-$part.json"
-            set +e
-            # (No `timeout` on macOS: perl's alarm ends it after 340 s.)
-            KT_SELFTEST="$out" KT_SELFTEST_PART="$part" perl -e 'alarm 340; exec @ARGV' "$bin"
-            c=$?
-            set -e
-            node ../selftest-report.cjs "$out" "$c" "${{ matrix.name }} (part $part of 2)" | tee -a "$GITHUB_STEP_SUMMARY"
-            if [ "$c" != 0 ] && [ "$code" = 0 ]; then code=$c; fi
-          done
-          exit $code
 
       # (Stage P9, Windows required.) The installer end to end (desktop-tauri/installtest.ps1: an Electron Tools made to
       # look installed — kept beside the new program with its links and .torrent while its data is not handed over,
@@ -577,31 +422,10 @@ jobs:
       # it, committed), kt-core's handoverlogic.rs tests. A proof with the real bridge build's files, run from the release
       # they are carried in, is not yet written.)
 
-      # (Stage P9.) The setup program's page and the first run / the hand-over's pages in Chromium (tests/setupui.cjs:
-      # every state in English and Arabic, light and dark; tests/handover.cjs, tests/firstrun.cjs). Linux only.
-      - name: Switch-over pages (Linux, Chromium, stage P9)
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
-        working-directory: apps/tools
-        run: |
-          for i in 1 2 3; do npm install --no-save --no-audit --no-fund playwright@1.48.2 && break; [ $i = 3 ] && exit 1; sleep 20; done
-          npx playwright install --with-deps chromium
-          node tests/setupui.cjs
-          node tests/handover.cjs
-          node tests/handover-fixture.cjs
-          node tests/firstrun.cjs
-          node tests/rowpatch.cjs
-          # (After the switch-over: one program runs the shared downloads — the owner rule's table, races and page.)
-          node tests/ownerlock.cjs
-          node tests/videotauri.cjs
-          # (The hybrid: the browser's grab with the page's resource timing listed for the header probe.)
-          node tests/tauribrowsertools.cjs
 
       # (The hybrid and the original system.) What the native pieces resolved to, on every system — notify-rust and
       # webkit2gtk (named by this shell too: build.rs uses them only when the lock holds one version of each), the cookie
-      # crate, webview2-com and windows (Cargo.toml's wv2, on by default since run 43599725459 checked it clean) —; on
-      # Linux the lines of tauri's source that declare with_webview and PlatformWebview::inner (why WebKitGTK's own
-      # object was not found); on macOS the `mac-unc` draft tried: this runner's copy only, objc2's crates added,
-      # `cargo check --features mac-unc`, the compiler's errors printed. Never required; last, Cargo.toml put back.
+      # crate, webview2-com and windows (Cargo.toml's wv2, on by default since run 43599725459 checked it clean) —. Never required.
       - name: Hybrid and original try (not required)
         if: always() && steps.build.outcome != 'skipped'
         continue-on-error: true
@@ -612,27 +436,6 @@ jobs:
             v=$(grep -A1 "^name = \"$c\"$" Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p' | tr '\n' ' ')
             echo "$c: ${v:-not resolved}"
           done | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$RUNNER_OS" = Linux ]; then
-            tv=$(grep -A1 '^name = "tauri"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1)
-            src=$(ls -d "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/tauri-"$tv"/src 2>/dev/null | head -1)
-            echo "tauri $tv source: ${src:-not found}"
-            if [ -n "$src" ]; then grep -rn -A2 'fn with_webview\|fn inner(&self)' "$src" | head -40 || true; fi
-          fi
-          if [ "$RUNNER_OS" != "macOS" ] || [ -n "${{ matrix.target }}" ]; then exit 0; fi
-          cp Cargo.toml "$RUNNER_TEMP/Cargo.toml.orig"
-          sed -i '' 's/^mac-unc = \[\]$/mac-unc = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-user-notifications", "dep:block2"]/' Cargo.toml
-          printf '\n[target.%s.dependencies]\nobjc2 = { version = "0.6", optional = true }\nobjc2-foundation = { version = "0.3", optional = true }\nobjc2-user-notifications = { version = "0.3", optional = true }\nblock2 = { version = "0.6", optional = true }\n' "'cfg(target_os = \"macos\")'" >> Cargo.toml
-          grep -n 'mac-unc\|objc2\|block2' Cargo.toml | tail -8
-          set +e
-          cargo check --release --features mac-unc --message-format short > "$RUNNER_TEMP/macunc.log" 2>&1
-          code=$?
-          set -e
-          cp "$RUNNER_TEMP/Cargo.toml.orig" Cargo.toml
-          grep -A1 '^name = "objc2-user-notifications"$' Cargo.lock || echo "objc2-user-notifications not resolved"
-          grep -E 'error|warning: unused' "$RUNNER_TEMP/macunc.log" | head -120 || true
-          tail -5 "$RUNNER_TEMP/macunc.log"
-          echo "cargo check --features mac-unc (macOS): exit $code" | tee -a "$GITHUB_STEP_SUMMARY"
-          exit $code
 
       # (Stage P4: a build with librqbit that failed — the job ran on the plain build — fails the job here, at its end.)
       - name: librqbit verdict (stage P4)

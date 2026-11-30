@@ -27,7 +27,7 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
   const input = job.src.localPath ?? job.src.url; const isLocal = !!job.src.localPath || /^https?:\/\/127\.0\.0\.1/.test(job.src.url);
   if (!isLocal) sh.body.append(h('p', { class: 'hint' }, t('cutRemoteNote')));
   let a = job.a, b = job.b; let mode: 'fast' | 'exact' = 'fast'; let subs: ClipSubs = 'none'; /* (Asked for, not assumed: none until chosen.) */ const hasSubs = !!job.subtitle || !!job.embeddedSub; let res: '' | '1080' | '720' | '480' = ''; let codec: 'h264' | 'hevc' = 'h264'; let quality = 23;
-  // REX Player's clip sheet: what comes out (a video, its sound, a GIF), the sound kept or not.
+  // another player's clip sheet: what comes out (a video, its sound, a GIF), the sound kept or not.
   let kind: 'video' | 'audio' | 'gif' = 'video'; let mute = false; let gifWidth = 480; let gifFps = 12;
   const D = job.duration || job.video.duration || Math.max(b, 1); const frame = 1 / (job.fps || 30);
   let segId = job.segId;

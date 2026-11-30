@@ -1,4 +1,4 @@
-// The Discover pages (Anime and TV) and a studio's page: AniList and Cinemeta answered by stubs, pictures by a
+// The Discover pages (Anime and TV) and a studio's page: AniList and the catalogue answered by stubs, pictures by a
 // generated one. Checks the hero, the rails, the badges, the tiles, the studio search and a studio's works.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist'); const SHOTS = process.env.SHOTS;

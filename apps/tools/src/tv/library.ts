@@ -1,4 +1,4 @@
-// What the user follows and has seen (kept on the device, as Trakt would keep it): the watchlist, the episodes and
+// What the user follows and has seen (kept on the device, as a tracking service would keep it): the watchlist, the episodes and
 // films watched, «continue watching» (the next aired episode of a series you are in), and the series followed so
 // their new episodes download by themselves as they come out (checked when the app opens and every hour).
 import type { TvKind, TvMeta, TvEpisode } from './cinemeta';

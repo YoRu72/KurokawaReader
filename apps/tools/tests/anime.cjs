@@ -43,7 +43,7 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
   console.log('providers:', await p.$$eval('.provider-chips .chip', (e) => e.map((x) => x.textContent.trim())).then((x) => x.join(' | ')));
   { const rs = await p.$$eval('.torrent-list .result-row .result-title', (e) => e.map((x) => x.textContent)); console.log('results:', rs.join(' | ')); if (!rs.length) errors.push('torrent results'); }
   await p.screenshot({ path: 'shot-anime-torrents.png' });
-  // Each release's tags read from its name; SeaDex's best first.
+  // Each release's tags read from its name; a best-release list's best first.
   const tagRows = await p.$$eval('.torrent-list .result-row', (e) => e.map((x) => [...x.querySelectorAll('.rel-tag')].map((y) => y.textContent).join(',')));
   console.log('tags:', tagRows.join(' | ')); if (!/SeaDex/.test(tagRows[0] ?? '')) errors.push('the best release first, tagged');
   // Source by source, as the stream list (src/views/streamList.ts): the best release first in its own group, then a
@@ -79,13 +79,13 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
   const epRows = await p.$$eval('.ep-sheet .dest-row', (r) => r.map((x) => x.innerText.split('\n')[0]));
   console.log('episode sheet:', epRows.join(' | '));
   if (!epRows.some((x) => /Watch now/.test(x)) || !epRows.some((x) => /Choose a release/.test(x))) errors.push('episode sheet');
-  // Watch now, as in Hayase: the releases to choose from (searched by any name), the best first; the pick remembered.
+  // Watch now, as in another app: the releases to choose from (searched by any name), the best first; the pick remembered.
   await p.locator('.ep-sheet .dest-row', { hasText: 'Watch now' }).click(); await p.waitForSelector('.sheet .torrent-name'); await p.waitForSelector('.torrent-list .result-row', { timeout: 20000 });
   if (!(await p.$('.sheet .hint'))) errors.push('the watching sheet says what it is for');
   await p.click('.torrent-list .result-row >> nth=0'); await p.waitForTimeout(600);
   const picked = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.watchPick') || '{}')); console.log('remembered:', JSON.stringify(picked));
   if (!Object.values(picked).length) errors.push('the release picked to watch remembered');
-  // A range reviewed before adding (Senpwai's): episodes 4–5, each with its pick.
+  // A range reviewed before adding (another app's): episodes 4–5, each with its pick.
   await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
   await p.locator('.anime-episodes .btn.primary').first().click(); await p.waitForSelector('.sheet .num-row');
   await p.fill('.sheet .num-row input >> nth=0', '4'); await p.dispatchEvent('.sheet .num-row input >> nth=0', 'change'); await p.fill('.sheet .num-row input >> nth=1', '5'); await p.dispatchEvent('.sheet .num-row input >> nth=1', 'change');
@@ -96,7 +96,7 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
   // Search by genre and tag: the filters sheet, a genre and a tag (and one left out), results asked with them.
   await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
   {
-    // A word not finished yet («Grot»): AniList finds nothing (whole words only), MyAnimeList's search (Jikan) finds the
+    // A word not finished yet («Grot»): AniList finds nothing (whole words only), MyAnimeList's search (an open MAL API) finds the
     // start of the word, and its show is read from AniList by its MyAnimeList id.
     await p.route('https://graphql.anilist.co/**', (r) => { const b = JSON.parse(r.request().postData() || '{}'); if (b.variables?.q === 'Grot' || (b.variables?.q && /^Grot/.test(b.variables.q))) return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: [] } } } }); if (b.variables?.mal) return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: b.variables.mal.includes(77) ? [MEDIA(77, 'Grotesqque')] : [] } } } }); return r.fallback(); });
     await p.route('https://api.jikan.moe/**', (r) => r.fulfill({ json: { data: /q=Grot/.test(r.request().url()) ? [{ mal_id: 77 }] : [] }, headers: { 'access-control-allow-origin': '*' } }));

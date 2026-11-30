@@ -1,6 +1,6 @@
 name: Release reader
 
-# Every push to main that touches the reader builds all its platforms and publishes (or refreshes) the
+# Every push to main that touches the reader builds Android and Windows (the PC) and publishes (or refreshes) the
 # GitHub Release named after apps/reader/package.json's version, e.g. v0.2.0. (The repository holds several
 # apps — apps/<name> — each with a workflow of its own; the add-on repository they share is under repo/.)
 on:
@@ -46,7 +46,7 @@ jobs:
         run: |
           gh api -X PUT "repos/$GITHUB_REPOSITORY/topics" -H "Accept: application/vnd.github+json" \
             --input - <<'JSON'
-          {"names":["ebook-reader","epub-reader","pdf-reader","pdf-tools","document-scanner","reader","epub","pdf","docx","arabic","rtl","english","japanese","chinese","korean","android","ios","windows","macos","linux"]}
+          {"names":["ebook-reader","epub-reader","pdf-reader","pdf-tools","document-scanner","reader","epub","pdf","docx","arabic","rtl","english","japanese","chinese","korean","android","windows"]}
           JSON
 
   # ---------- The web build, then the tests: the release's own chain (RELEASE_CHAIN below) ----------
@@ -279,61 +279,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: android, path: apps/reader/out/*.apk }
 
-  ios:
-    needs: version
-    # (Not built for now: this release carries Android and Windows only.)
-    if: false
-    name: iOS IPA (unsigned, for AltStore / SideStore)
-    runs-on: macos-15
-    # (A macOS runner that never comes is not a reason to hold the release: the IPA is attached when it does.)
-    timeout-minutes: 40
-    continue-on-error: true
-    defaults: { run: { working-directory: apps/reader } }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm install
-      - run: npm run build
-        env: { KR_SLIM: '1' }
-      - name: Create iOS project
-        shell: bash
-        run: |
-          set -o pipefail
-          { npx cap add ios && node native/ios/overlay.mjs && npx cap sync ios && rm -f ios/App/App/public/samples/alice-in-wonderland.epub; } 2>&1 | tee $RUNNER_TEMP/ios-prepare.log
-      - name: Archive without signing
-        shell: bash
-        run: |
-          set -o pipefail
-          cd ios/App
-          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos \
-            -archivePath $RUNNER_TEMP/App.xcarchive archive \
-            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
-            PRODUCT_BUNDLE_IDENTIFIER=app.kurokawa.reader 2>&1 | tee $RUNNER_TEMP/ios-build.log | grep -E "error|warning: .*fail|BUILD|ARCHIVE" || true
-          test -d $RUNNER_TEMP/App.xcarchive/Products/Applications/App.app
-      - name: Report failure
-        if: failure()
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          { echo "### iOS job failed"; echo '```'; tail -n 120 $RUNNER_TEMP/ios-prepare.log 2>/dev/null; grep -E "error:" $RUNNER_TEMP/ios-build.log 2>/dev/null | head -n 60; tail -n 40 $RUNNER_TEMP/ios-build.log 2>/dev/null; echo '```'; } | tail -c 60000 > body.md
-          gh api repos/${{ github.repository }}/commits/${{ github.sha }}/comments -F body=@body.md > /dev/null || true
-      - name: Package IPA
-        run: |
-          V=${{ needs.version.outputs.v }}
-          mkdir -p Payload out
-          cp -R $RUNNER_TEMP/App.xcarchive/Products/Applications/App.app Payload/
-          zip -qry "out/KurokawaReader-$V-ios-unsigned.ipa" Payload
-          ls -la out
-      - uses: actions/upload-artifact@v4
-        with: { name: ios, path: apps/reader/out/*.ipa }
-
   # ---------- The Rust (Tauri) build: the computer app (the Electron build is no longer built) ----------
   # Its files never take the old Electron build's names, so no old copy's own updater takes one by mistake:
-  # KurokawaReader-<v>-windows-x64-setup.exe, …-windows-x64-portable.zip, …-macos-universal.DMG, …-linux-x64.appimage,
-  # …-linux-x64.deb (desktop-tauri/src-tauri/src/updatelogic.rs, src/updateCore.ts). (An old Electron copy's page takes
-  # the first /\.dmg$/ and the first /\.AppImage$/ — case-sensitive —: the Rust disk image and AppImage end «.DMG» and
-  # «.appimage», which those patterns cannot match, whatever the order of the files. What those copies DO find is the
-  # frozen bridge build, carried forward by the «Carry forward» step of the release job.)
+  # KurokawaReader-<v>-windows-x64-setup.exe, …-windows-x64-portable.zip
+  # (desktop-tauri/src-tauri/src/updatelogic.rs, src/updateCore.ts). Only Windows and Android are released: no Linux, macOS
+  # or iOS. What an old Windows Electron copy DOES find is the frozen bridge build, carried forward by the «Carry forward»
+  # step of the release job.)
   rust-desktop:
     needs: version
     name: Rust ${{ matrix.name }}
@@ -352,12 +303,7 @@ jobs:
         with: { node-version: 22 }
       - run: npm install
       - run: npm run build && rm -f dist/samples/alice-in-wonderland.epub
-      - name: Linux packages
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf build-essential libssl-dev libxdo-dev file
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target == 'universal-apple-darwin' && 'x86_64-apple-darwin,aarch64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: 'apps/reader/desktop-tauri/src-tauri -> target'
@@ -366,8 +312,7 @@ jobs:
         working-directory: apps/reader/desktop
         run: |
           npm install --omit=dev --ignore-scripts --no-audit --no-fund
-          if [ "${{ matrix.target }}" = universal-apple-darwin ]; then archs="x64 arm64"; else archs=$(node -p process.arch); fi
-          plat=$(node -p "({ win32: 'win', darwin: 'mac' })[process.platform] || 'linux'")
+          archs=$(node -p process.arch); plat=win
           for arch in $archs; do src="node_modules/7zip-bin/$plat/$arch"; if [ -d "$src" ]; then mkdir -p "../desktop-tauri/7zip/$plat/$arch"; cp "$src"/7za* "../desktop-tauri/7zip/$plat/$arch/"; chmod +x "../desktop-tauri/7zip/$plat/$arch/"7za* || true; fi; done
           find node_modules/7zip-bin -maxdepth 1 -type f \( -iname '*licen*' -o -iname 'copying*' \) -exec cp {} ../desktop-tauri/7zip/ \;
       - name: Build
@@ -411,11 +356,6 @@ jobs:
             p="$RUNNER_TEMP/kr-portable"; mkdir -p "$p"; cp target/release/KurokawaReader.exe "$p/"; [ -d target/release/7zip ] && cp -r target/release/7zip "$p/"
             echo 'This copy is portable: it never updates itself. Download the new portable zip from the release page.' > "$p/KurokawaReader.portable"
             (cd "$p" && 7z a -tzip -mx=7 "$GITHUB_WORKSPACE/apps/reader/desktop-tauri/src-tauri/out/KurokawaReader-$V-windows-x64-portable.zip" . > /dev/null)
-          elif [ "$RUNNER_OS" = macOS ]; then
-            cp target/universal-apple-darwin/release/bundle/dmg/*.dmg "out/KurokawaReader-$V-macos-universal.DMG"
-          else
-            cp target/release/bundle/appimage/*.AppImage "out/KurokawaReader-$V-linux-x64.appimage"
-            cp target/release/bundle/deb/*.deb "out/KurokawaReader-$V-linux-x64.deb"
           fi
           ls -la out
       - uses: actions/upload-artifact@v4
@@ -423,10 +363,8 @@ jobs:
 
   release:
     name: Publish release
-    needs: [version, web, web-tests, web-verdict, android, ios, rust-desktop]
-    # Published when every build but the macOS one succeeded (the Rust macOS build is optional: no macOS runner may come;
-    # the matrix's continue-on-error makes its failure no failure of the job). The Windows and Linux Rust files are asked
-    # for by name below.
+    needs: [version, web, web-tests, web-verdict, android, rust-desktop]
+    # Published when every build (Android, Windows) succeeded. The Windows Rust files are asked for by name below.
     # (The tests: «Release tests verdict» — every shard of the full chain passed, or the short chain passed with a green Preflight.)
     if: ${{ !cancelled() && needs.version.result == 'success' && needs.web.result == 'success' && needs.web-verdict.result == 'success' && needs.android.result == 'success' && needs.rust-desktop.result == 'success' }}
     runs-on: ubuntu-latest
@@ -440,9 +378,6 @@ jobs:
       # (The test shards' artifacts — the build handed to them, their results and logs — are not release files: out before the checksums.)
       - name: Leave out the test shards' artifacts
         run: rm -rf artifacts/web-build artifacts/rel-json-* artifacts/rel-logs-* && ls artifacts
-      - name: Note a missing IPA
-        if: ${{ needs.ios.result != 'success' }}
-        run: echo "IOS_NOTE=- _The iOS build did not run this time (no macOS runner came); the previous release's IPA still works, and the next release will carry a new one._" >> $GITHUB_ENV
       - name: Release notes
         run: |
           [ -s "$APP/docs/notes/v${{ needs.version.outputs.v }}.md" ] || { echo "::error::$APP/docs/notes/v${{ needs.version.outputs.v }}.md is missing or empty"; exit 1; }
@@ -457,10 +392,6 @@ jobs:
             echo "## What's new"
             # (The notes written for this version, docs/notes/v<version>.md: the version job has already refused a missing or empty file, and there is no fallback text — the commit subjects above are only kept for the log.)
             cat "$APP/docs/notes/v${{ needs.version.outputs.v }}.md"
-            if [ -n "$IOS_NOTE" ]; then echo "$IOS_NOTE"; fi
-            # (The computer build is optional on macOS only: without it the previous release's disk image stays the Mac download, and
-            # a Mac copy keeps updating from there — it takes the newest release that has one.)
-            if [ ! -d artifacts/rust-macOS ]; then echo "- _macOS: the new build did not come this time (no macOS runner came); the previous release's disk image stays the Mac download._"; fi
             echo
             echo "## Files"
             echo
@@ -471,12 +402,9 @@ jobs:
             echo "| Android (emulators / x86 tablets) | \`*-x86_64.apk\` |"
             echo "| Android (any, larger) | \`*-universal.apk\` |"
             echo "| Windows | \`*-windows-x64.exe\` — the installer (a few seconds, no administrator rights). The classic installer is \`*-windows-x64-setup.exe\`; the portable build is \`*-windows-x64-portable.zip\` |"
-            echo "| macOS | \`*-macos-universal.DMG\` (unsigned: right-click → Open the first time) |"
-            echo "| Linux | \`*-linux-x64.appimage\` (chmod +x, then run), or \`*-linux-x64.deb\` |"
-            echo "| iOS | \`*-ios-unsigned.ipa\` — AltStore / SideStore source: \`https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/altstore.json\` · TrollStore · or install the web app from https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/ |"
             echo "| Web (self-host) | \`KurokawaReader-web.zip\` — or use the hosted app above |"
             echo
-            echo "_\`*-SHA256SUMS.txt\` holds every file's SHA-256, which the app's updater checks before it installs anything. The files named \`*-win-x64*.exe\`, \`*-mac-universal.dmg\`, \`*-linux-x86_64.AppImage\`, \`latest*.yml\` and \`*.blockmap\` are the last copy of the program this app replaced, repeated in every release only so that an older copy can update itself to the new app: they are not downloads to choose._"
+            echo "_\`*-SHA256SUMS.txt\` holds every file's SHA-256, which the app's updater checks before it installs anything. The files named \`*-win-x64*.exe\`, \`latest.yml\` and \`*.blockmap\` are the last copy of the program this app replaced, repeated in every release only so that an older copy can update itself to the new app: they are not downloads to choose._"
             echo
             cat $APP/docs/INSTALL.md
           } > notes.md
@@ -487,11 +415,10 @@ jobs:
           git fetch --quiet origin main
           if git diff --quiet ${{ github.sha }} origin/main -- $APP shared repo; then echo "TARGET=$(git rev-parse origin/main)" >> $GITHUB_ENV; else echo "TARGET=${{ github.sha }}" >> $GITHUB_ENV; fi
       # (The frozen Electron «bridge» build's files — scripts/bridge-assets.json —, repeated in every release. An OLD installed
-      # Electron copy finds its update by name: the page takes /win-x64.*\.exe$/ (portable: …portable), the first /\.dmg$/ and the
-      # first /\.AppImage$/ of the newest release, and electron-updater reads latest.yml (Windows installer) and
-      # latest-linux.yml (AppImage) of it. They are fetched from the bridge release's tag with this job's token, each
+      # Electron copy finds its update by name: the page takes /win-x64.*\.exe$/ (portable: …portable) of the newest release,
+      # and electron-updater reads latest.yml (Windows installer) of it. They are fetched from the bridge release's tag with this job's token, each
       # checked against the SHA-256 committed in the list — a list not yet filled, a file missing or different stops the
-      # release here, before anything is published —, and the two yml files are written afresh: the NEW version, over the
+      # release here, before anything is published —, and the yml file is written afresh: the NEW version, over the
       # bridge's own files, so the old copy sees a newer version, downloads the bridge build (the hash it checks is of the
       # very file it gets) and the bridge makes the hand-over and installs the Rust build.)
       - name: Carry forward the bridge build's files (old Electron copies still reach the new app)
@@ -505,7 +432,7 @@ jobs:
           for n in $(node scripts/bridge-assets.mjs reader --names); do gh release download "$TAG" --pattern "$n" --dir artifacts/bridge --clobber -R "$GITHUB_REPOSITORY"; done
           node scripts/bridge-assets.mjs reader --verify artifacts/bridge
           node scripts/bridge-assets.mjs reader --yml artifacts/bridge --version "$V"
-          cat artifacts/bridge/latest.yml artifacts/bridge/latest-linux.yml
+          cat artifacts/bridge/latest.yml
           ls -la artifacts/bridge
       # (Every file's SHA-256, under its published name: the Rust build's updater refuses a file that does not match.)
       - name: Checksums
@@ -513,8 +440,7 @@ jobs:
           V=${{ needs.version.outputs.v }}
           (cd artifacts && find . -type f ! -name '*.blockmap' -print0 | sort -z | xargs -0 sha256sum | sed -E 's#  \./[^/]+/#  #') > "KurokawaReader-$V-SHA256SUMS.txt"
           cat "KurokawaReader-$V-SHA256SUMS.txt"
-      # (What a release must carry, by name — the files the job conditions above promise; the iOS and macOS files are optional by
-      # design and are not asked for. The computer app is the Rust build: its Windows and Linux files must be there, and the
+      # (What a release must carry, by name — the files the job conditions above promise; The computer app is the Rust build: its Windows files must be there, and the
       # bridge build's, which the step above fetched and checked.)
       - name: The release's files are all there
         run: |
@@ -522,7 +448,7 @@ jobs:
           need() { if ! ls artifacts/*/"$1" > /dev/null 2>&1; then echo "::error::missing from the release: $1"; missing=1; fi; }
           for abi in arm64-v8a armeabi-v7a x86_64 universal; do need "KurokawaReader-$V-$abi.apk"; done
           need "KurokawaReader-$V-windows-x64-setup.exe"; need "KurokawaReader-$V-windows-x64-portable.zip"; need "KurokawaReader-web.zip"
-          if [ "${BRIDGE:-1}" != 0 ]; then for n in $(node scripts/bridge-assets.mjs reader --names) latest.yml latest-linux.yml; do need "$n"; done; fi
+          if [ "${BRIDGE:-1}" != 0 ]; then for n in $(node scripts/bridge-assets.mjs reader --names) latest.yml; do need "$n"; done; fi
           [ -s "KurokawaReader-$V-SHA256SUMS.txt" ] || { echo "::error::no checksums file"; missing=1; }
           exit $missing
       - uses: softprops/action-gh-release@v2
@@ -535,15 +461,14 @@ jobs:
           files: |
             artifacts/web/*
             artifacts/android/*
-            artifacts/ios/*
             artifacts/bridge/*
             KurokawaReader-*-SHA256SUMS.txt
       # (The Rust build's files, uploaded after the others. Their names already keep every old Electron copy's updater off
-      # them — «.DMG», «.appimage», «windows-…» —, so the order no longer matters: an Electron copy takes the bridge
+      # them — «windows-…» —, so the order no longer matters: an Electron copy takes the bridge
       # build, which makes the hand-over and then offers the move itself.)
       - name: The Rust build's files
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           for d in artifacts/rust-*; do [ -d "$d" ] && gh release upload "${{ needs.version.outputs.tag }}" "$d"/* --clobber -R "$GITHUB_REPOSITORY"; done
 
-  # (The Pages site — both apps' web builds and the AltStore source — is deployed by pages.yml once this run ends.)
+  # (The Pages site — both apps' web builds — is deployed by pages.yml once this run ends.)

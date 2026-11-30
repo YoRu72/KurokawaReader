@@ -1,4 +1,4 @@
-// The TV & Movies add-on (the repository served from disk, Cinemeta and Torrentio answered by stubs, the desktop
+// The TV & Movies add-on (the repository served from disk, the catalogue and the stream service answered by stubs, the desktop
 // bridge faked): installed from Settings, its tab, Discover, a series' page, an episode's releases — one added
 // with only its own file of the season pack —, and a pack's files chosen by hand.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
@@ -14,7 +14,7 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
   const check = (what, ok) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) errors.push(what); };
   await p.route(/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/main\/repo\/(.*)/, (r) => { const f = path.join(REPO, r.request().url().split('/main/repo/')[1]); if (!fs.existsSync(f)) return r.fulfill({ status: 404 }); r.fulfill({ body: fs.readFileSync(f), contentType: /\.mjs$/.test(f) ? 'text/plain' : (MIME[path.extname(f)] || 'application/octet-stream') }); });
-  // (TVmaze for the pictures Cinemeta lacks; every picture a small PNG.)
+  // (a schedule service for the pictures the catalogue lacks; every picture a small PNG.)
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAYAAAA7KqwyAAAAEklEQVR42mP8z8DwnxEPYBxVSAoA0KkFE3ZgS1AAAAAASUVORK5CYII=', 'base64');
   await p.route(/episodes\.metahub\.space|static\.tvmaze\.com/, (r) => r.fulfill({ contentType: 'image/png', body: PNG }));
   await p.route('https://api.tvmaze.com/lookup/shows**', (r) => r.fulfill({ headers: cors, json: { id: 99 } }));
@@ -67,7 +67,7 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
   check('holding an episode opens its options', opts.some((x) => /Watch now/.test(x)) && opts.some((x) => /Mark watched up to episode 3/.test(x)));
   await p.locator('.ep-menu .dest-row', { hasText: 'Mark watched up to' }).click(); await p.waitForTimeout(300);
   check('marked watched up to it', (await p.$$('.ep-row.seen')).length === 3);
-  // Schedule: the week's episodes from TVmaze, day by day; a show on your list first and under «Yours».
+  // Schedule: the week's episodes from a schedule service, day by day; a show on your list first and under «Yours».
   {
     // (The three episodes must air TODAY by the UTC date the schedule is asked for: late in the UTC day «in 2–4 hours»
     //  is tomorrow, and the check then failed by the clock. The step shrinks so that all three stay inside today.)

@@ -1,5 +1,5 @@
 // The next episode's card in the player (src/streams/nextUp.ts), in a browser with fakes only (one stand-in add-on,
-// Cinemeta answered here, the video made here by ffmpeg). Checked: near the end of a series' episode the card comes;
+// the catalogue answered here, the video made here by ffmpeg). Checked: near the end of a series' episode the card comes;
 // with «I choose» and nothing ready it has no countdown, starts nothing by itself and offers «Choose a release» (the
 // next episode's list); with «the first stream» it counts down, Cancel stops it, and when it runs out the next
 // episode's stream is picked by the mode and plays; «Play the next one» off: no card.

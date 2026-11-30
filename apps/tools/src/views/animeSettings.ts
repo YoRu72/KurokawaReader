@@ -1,8 +1,8 @@
 // Settings → Anime (present once the Anime add-on is installed): the AniList account, how titles and
 // qualities are chosen, and the anime sources — the add-on's own providers and the extension repositories the
-// user adds (Hayase, Seanime), each provider switchable, removable, updatable.
-import { h, icon, iconButton, toast, pickButton, openSheet } from '../ui/dom';
-import { t, getLang, countSources, formatRowDate } from '../i18n';
+// user adds (other apps), each provider switchable, removable, updatable.
+import { h, icon, iconButton, toast, pickButton, openSheet, clampable } from '../ui/dom';
+import { t, getLang, countSources, formatRowDate, localDigits } from '../i18n';
 import { openExternal } from '../native';
 import { healthOf } from '../anime/addonHealth';
 import { addonLink, normalizeManifestUrl } from '../tv/addonCatalog';
@@ -51,14 +51,15 @@ export function animeSettingsCard(rerender: () => void): HTMLElement {
       const manifest = p.format === 'stremio';
       if (p.format === 'plugin') return pluginRow(p, sw as HTMLInputElement, () => void drawList());
       return h('div', { class: 'addon-row' }, p.icon ? h('img', { class: 'addon-icon', src: p.icon, alt: '' }) : icon(p.role === 'stream' ? 'play' : 'magnet'),
-        h('div', { class: 'grow' }, h('b', { dir: 'auto' }, p.name, p.role === 'stream' ? h('span', { class: 'market-badge s-stream' }, t('marketStream')) : null, ...(manifest ? servesBadges(p) : [])), h('small', { class: 'src', dir: 'auto' }, [p.description, p.builtin ? t('animeProviderBuiltin') : p.repo ? new URL(p.repo).host : '', p.format === 'seanime' ? 'Seanime' : p.format === 'hayase' ? 'Hayase' : p.format === 'stremio' ? 'Stremio' : '', p.hints?.p2p ? 'P2P' : ''].filter(Boolean).join(' · ')),
+        h('div', { class: 'grow' }, h('b', { dir: 'auto' }, p.name, p.role === 'stream' ? h('span', { class: 'market-badge s-stream' }, t('marketStream')) : null, ...(manifest ? servesBadges(p) : [])), ...clampable(h('small', { class: 'src', dir: 'auto' }, [p.description, p.builtin ? t('animeProviderBuiltin') : p.repo ? new URL(p.repo).host : '', p.hints?.p2p ? 'P2P' : ''].filter(Boolean).join(' · ')), t('more'), t('showLess')),
           manifest ? healthLine(p.id) : null),
-        manifest && (p.hints?.configurable || p.hints?.configurationRequired) ? iconButton('external', t('addonConfigure'), () => void openExternal(configureUrl(p.code))) : null,
-        Object.keys(p.options ?? {}).length ? iconButton('settings', t('addonSettings'), () => optionsSheet(p, lang)) : null,
+        h('div', { class: 'row-btns' },
+        manifest && (p.hints?.configurable || p.hints?.configurationRequired) ? iconButton('external', t('addonConfigure'), () => void openExternal(configureUrl(p.code)), { text: true }) : null,
+        Object.keys(p.options ?? {}).length ? iconButton('settings', t('addonSettings'), () => optionsSheet(p, lang), { text: true }) : null,
         // (The order: streams asked, and add-on rows shown on Discover, in it.)
         iconButton('arrowUp', t('moveUp'), async () => { await moveProvider(p.id, -1); void drawList(); }), iconButton('arrowDown', t('moveDown'), async () => { await moveProvider(p.id, 1); void drawList(); }),
-        p.builtin ? null : iconButton('trash', t('remove'), async () => { await removeProvider(p.id); void drawList(); }),
-        h('label', { class: 'switch-row inline' }, sw));
+        p.builtin ? null : iconButton('trash', t('remove'), async () => { await removeProvider(p.id); void drawList(); }, { text: true }),
+        h('label', { class: 'switch-row inline' }, sw)));
     }));
   };
   void drawList();
@@ -91,11 +92,12 @@ function pluginRow(p: ProviderEntry, sw: HTMLInputElement, redraw: () => void): 
     h('button', { type: 'button', class: 'btn tonal small', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { await PL.acceptPluginUpdate(p.id); toast(t('pluginAccepted')); redraw(); } catch (er) { toast(String((er as Error).message ?? er), 'error'); b.disabled = false; } } }, icon('check'), t('pluginAccept'))) : null;
   return h('div', { class: 'addon-row plugin-row' + (p.repoOff ? ' dim' : '') }, p.icon ? h('img', { class: 'addon-icon', src: p.icon, alt: '', referrerpolicy: 'no-referrer' }) : icon('play'),
     h('div', { class: 'grow' }, h('b', { dir: 'auto' }, p.name, h('span', { class: 'market-badge s-serves' }, t('pluginBadge'))),
-      h('small', { class: 'src', dir: 'auto' }, [p.description, langs, p.repo ? hostOf(p.repo) : '', `v${p.version}`, p.manifestEnabled === false ? t('pluginOffByRepo') : ''].filter(Boolean).join(' · ')),
+      ...clampable(h('small', { class: 'src', dir: 'auto' }, [p.description, langs, p.repo ? hostOf(p.repo) : '', `v${p.version}`, p.manifestEnabled === false ? t('pluginOffByRepo') : ''].filter(Boolean).join(' · ')), t('more'), t('showLess')),
       healthLine(p.id), review),
-    p.hasSettings ? iconButton('settings', t('addonSettings'), () => void pluginSettingsSheet(p)) : null,
+    h('div', { class: 'row-btns' },
+    p.hasSettings ? iconButton('settings', t('addonSettings'), () => void pluginSettingsSheet(p), { text: true }) : null,
     iconButton('arrowUp', t('moveUp'), async () => { await moveProvider(p.id, -1); redraw(); }), iconButton('arrowDown', t('moveDown'), async () => { await moveProvider(p.id, 1); redraw(); }),
-    h('label', { class: 'switch-row inline' }, sw));
+    h('label', { class: 'switch-row inline' }, sw)));
 }
 const hostOf = (u: string): string => { try { return new URL(u).host; } catch { return u; } };
 /** The plugin repositories with the other repositories: each one's switch, its last refresh's error, removal. */
@@ -179,9 +181,9 @@ function marketSheet(changed: () => void): void {
   let market = MARKETS[0]; let q = ''; let lang = ''; let role: '' | 'torrent' | 'stream' = ''; let items: MarketItem[] = []; let mine = new Map<string, ProviderEntry>();
   const tabs = h('div', { class: 'chip-row wrap' }); const filters = h('div', { class: 'chip-row wrap' }); const list = h('div', { class: 'addons-list market-list' });
   const search = h('input', { type: 'search', class: 'search-input', placeholder: t('search'), oninput: (e: Event) => { q = (e.target as HTMLInputElement).value.trim().toLowerCase(); draw(); } }) as HTMLInputElement;
-  const stremio = h('div', { class: 'market-stremio' }, h('h4', null, 'Stremio'), h('p', { class: 'hint' }, t('animeStremioHint')), h('div', { class: 'chip-row wrap' }, ...STREMIO_SUGGESTED.map((x) => h('button', { type: 'button', class: 'chip small', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { await installRepo(x.url); toast(t('addonInstalledToast', { name: x.name })); changed(); } catch (er) { toast(`${x.name}: ${(er as Error).message}`, 'error'); } b.disabled = false; } }, icon('plus'), x.name))));
+  const stremio = h('div', { class: 'market-stremio' }, h('h4', null, t('animeManifestTitle')), h('p', { class: 'hint' }, t('animeStremioHint')), h('div', { class: 'chip-row wrap' }, ...STREMIO_SUGGESTED.map((x, xi) => h('button', { type: 'button', class: 'chip small', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { await installRepo(x.url); toast(t('addonInstalledToast', { name: `\u2068${t('animeSuggestedN', { n: localDigits(xi + 1) })}\u2069` })); changed(); } catch (er) { toast((er as Error).message, 'error'); } b.disabled = false; } }, icon('plus'), t('animeSuggestedN', { n: localDigits(xi + 1) })))));
   sh.body.append(tabs, search, filters, list, stremio);
-  const drawTabs = () => tabs.replaceChildren(...MARKETS.map((m) => h('button', { type: 'button', class: 'chip small' + (m === market ? ' on' : ''), onclick: () => { market = m; lang = ''; drawTabs(); void load(); } }, m.name)));
+  const drawTabs = () => tabs.replaceChildren(...MARKETS.map((m, mi) => h('button', { type: 'button', class: 'chip small' + (m === market ? ' on' : ''), onclick: () => { market = m; lang = ''; drawTabs(); void load(); } }, t('animeMarketN', { n: localDigits(mi + 1) }))));
   const load = async () => {
     list.replaceChildren(h('div', { class: 'center small' }, h('div', { class: 'spinner small' }))); filters.replaceChildren();
     try { const [its, ps] = await Promise.all([readMarket(market), providers()]); items = its; mine = new Map(ps.map((p) => [p.id, p])); draw(); }
@@ -205,7 +207,7 @@ function marketSheet(changed: () => void): void {
       else btn.addEventListener('click', async () => { btn.disabled = true; try { await installEntry(await resolveEntry(it)); mine.set(e.id, e); toast(t('addonInstalledToast', { name: e.name })); changed(); draw(); } catch (er) { toast(`${e.name}: ${(er as Error).message}`, 'error'); btn.disabled = false; } });
       const badge = it.status ? h('span', { class: `market-badge s-${it.status}` }, t(it.status === 'working' ? 'marketWorking' : it.status === 'broken' ? 'marketBroken' : 'marketDeprecated')) : null;
       return h('div', { class: 'addon-row' + (it.status === 'broken' || it.status === 'deprecated' ? ' dim' : '') }, e.icon ? h('img', { class: 'addon-icon', src: e.icon, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (ev: Event) => { (ev.target as HTMLElement).replaceWith(icon('magnet')); } }) : icon('magnet'),
-        h('div', { class: 'grow' }, h('b', { dir: 'auto' }, e.name, ' ', badge, e.role === 'stream' ? h('span', { class: 'market-badge s-stream' }, t('marketStream')) : null, ...(e.format === 'stremio' ? servesBadges(e) : []), it.needsSetup ? h('span', { class: 'market-badge s-setup' }, t('addonNeedsSetup')) : null), h('small', { class: 'src', dir: 'auto' }, [e.description, it.lang ? it.lang.toUpperCase() : '', it.author, `v${e.version}`].filter(Boolean).join(' · '))), btn);
+        h('div', { class: 'grow' }, h('b', { dir: 'auto' }, e.name, ' ', badge, e.role === 'stream' ? h('span', { class: 'market-badge s-stream' }, t('marketStream')) : null, ...(e.format === 'stremio' ? servesBadges(e) : []), it.needsSetup ? h('span', { class: 'market-badge s-setup' }, t('addonNeedsSetup')) : null), ...clampable(h('small', { class: 'src', dir: 'auto' }, [e.description, it.lang ? it.lang.toUpperCase() : '', it.author, `v${e.version}`].filter(Boolean).join(' · ')), t('more'), t('showLess'))), h('div', { class: 'row-btns' }, btn));
     }));
   };
   drawTabs(); void load();

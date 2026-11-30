@@ -1,4 +1,4 @@
-// The files of a batch, before anything is downloaded (Seanime's analyzer, Senpwai's planner, Hayase's picker):
+// The files of a batch, before anything is downloaded (an analyzer, a planner, a picker):
 // the torrent's list read first, each file's episode found in its name, extras (openings and endings without
 // credits, previews, menus, samples) told apart — the wanted episodes ticked, the rest left out — then changed by
 // hand as you like, and only those downloaded.

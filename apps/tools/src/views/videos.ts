@@ -1,6 +1,6 @@
-// Videos (the Player add-on's library — REX Player's): the phone's videos by folder (Android's media index, with
+// Videos (the Player add-on's library — another player's): the phone's videos by folder (Android's media index, with
 // its thumbnails), each with how far it was watched; the ones played lately, to carry on; and media servers —
-// Jellyfin (signed in, its libraries browsed, played straight from it) and WebDAV (a NAS, a cloud folder) — whose
+// a media server (signed in, its libraries browsed, played straight from it) and WebDAV (a NAS, a cloud folder) — whose
 // videos play in the app's player like any other. A video file can also be opened from anywhere.
 import { h, icon, iconButton, toast, openSheet, pickButton, onLongPress } from '../ui/dom';
 import { offerUndo } from '../ui/undo';
@@ -154,7 +154,7 @@ function recent(out: HTMLElement): void {
   out.append(list, ...(all.length ? [h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small danger', onclick: () => { if (!confirm(t('videosClearAsk'))) return; localStorage.removeItem('kt.player.memory'); all.length = 0; draw(); } }, icon('trash'), t('videosClear')))] : []));
 }
 
-/* ---------- media servers: Jellyfin, WebDAV ---------- */
+/* ---------- media servers: a media server, WebDAV ---------- */
 const servers_ = (): Server[] => getSettings().mediaServers ?? [];
 const saveServers = (l: Server[]) => updateSettings({ mediaServers: l });
 const DEVICE = (() => { try { let d = localStorage.getItem('kt.deviceId'); if (!d) { d = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('kt.deviceId', d); } return d; } catch { return 'kt'; } })();
@@ -166,7 +166,7 @@ function servers(out: HTMLElement): void {
   const list = servers_();
   out.append(h('p', { class: 'hint' }, t('serversHint')),
     h('div', { class: 'videos-list' }, ...(list.length ? list.map((s) => h('div', { class: 'video-folder' }, h('span', { class: 'video-thumb' }, icon(s.type === 'jellyfin' ? 'tv' : 'cloud')),
-      h('button', { type: 'button', class: 'grow plain', onclick: () => navigate(`/videos?tab=servers&srv=${s.id}`) }, h('b', { dir: 'auto' }, s.name), h('small', { class: 'src', dir: 'ltr' }, `${s.type === 'jellyfin' ? 'Jellyfin' : 'WebDAV'} · ${s.url}`)),
+      h('button', { type: 'button', class: 'grow plain', onclick: () => navigate(`/videos?tab=servers&srv=${s.id}`) }, h('b', { dir: 'auto' }, s.name), h('small', { class: 'src', dir: 'ltr' }, `${s.type === 'jellyfin' ? t('serverMedia') : 'WebDAV'} · ${s.url}`)),
       iconButton('trash', t('delete'), () => { if (!confirm(t('serversRemoveAsk', { name: s.name }))) return; saveServers(servers_().filter((x) => x.id !== s.id)); navigate('/videos?tab=servers', true); }))) : [h('p', { class: 'empty small' }, t('serversNone'))])),
     h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => addServer() }, icon('plus'), t('serversAdd'))));
 }
@@ -177,7 +177,7 @@ function addServer(): void {
   const pass = h('input', { type: 'password', dir: 'ltr', autocomplete: 'current-password', placeholder: t('password') }) as HTMLInputElement;
   const name = h('input', { type: 'text', dir: 'auto', placeholder: t('serversName') }) as HTMLInputElement;
   const note = h('p', { class: 'hint' });
-  const kind = pickButton(t('serversType'), [['jellyfin', 'Jellyfin'], ['webdav', 'WebDAV']], type, (v) => { type = v; url.placeholder = v === 'jellyfin' ? 'http://192.168.1.10:8096' : 'https://nas.local/dav/Videos'; note.textContent = v === 'webdav' ? t('serversWebdavNote') : ''; }, t('close'));
+  const kind = pickButton(t('serversType'), [['jellyfin', t('serverMedia')], ['webdav', 'WebDAV']], type, (v) => { type = v; url.placeholder = v === 'jellyfin' ? 'http://192.168.1.10:8096' : 'https://nas.local/dav/Videos'; note.textContent = v === 'webdav' ? t('serversWebdavNote') : ''; }, t('close'));
   const status = h('p', { class: 'src' });
   sh.body.append(h('div', { class: 'row' }, h('span', null, t('serversType')), kind), url, user, pass, name, note, status);
   const go = h('button', { type: 'button', class: 'btn primary', onclick: async () => {
@@ -213,7 +213,7 @@ async function browse(out: HTMLElement, srvId: string, at?: string): Promise<voi
       h('span', { class: 'grow' }, h('b', { dir: 'auto' }, x.name), x.sub || x.size ? h('small', { class: 'src' }, [x.sub ?? '', x.size ? formatBytes(x.size) : ''].filter(Boolean).join(' · ')) : null), x.folder ? icon('chevronRight') : null)) : [h('p', { class: 'empty small' }, t('videosNone'))]));
   } catch (e) { list.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); }
 }
-/** A server's video: Jellyfin's straight stream (its key in the address); WebDAV's through the app's own local
+/** A server's video: a media server's straight stream (its key in the address); WebDAV's through the app's own local
  *  relay where it can sign the request, else as it is. */
 async function playRemote(s: Server, vids: Entry[], i: number): Promise<void> {
   const resolve = async (x: Entry) => { if (!x.url) return ''; if (x.headers && plug()?.proxyUrl) return (await plug()!.proxyUrl!({ url: x.url, headers: x.headers })).url; return x.url; };
@@ -268,7 +268,7 @@ async function followed(content: HTMLElement): Promise<void> {
   };
   const editSheet = (f: import('../video/follow').Follow | null) => {
     const sh = openSheet(f ? f.title : t('followAdd'), t('cancel'));
-    const url = h('input', { type: 'url', dir: 'ltr', value: f?.url ?? '', placeholder: 'https://www.youtube.com/@channel/videos', autocapitalize: 'off', spellcheck: 'false' }) as HTMLInputElement;
+    const url = h('input', { type: 'url', dir: 'ltr', value: f?.url ?? '', placeholder: 'https://example.com/@channel/videos', autocapitalize: 'off', spellcheck: 'false' }) as HTMLInputElement;
     const title = h('input', { type: 'text', dir: 'auto', value: f?.title && f.title !== f.url ? f.title : '', placeholder: t('followTitleHint') }) as HTMLInputElement;
     let every = f?.every ?? 6; const everyBtn = pickButton(t('followEveryLabel'), [['1', t('followEvery', { h: localDigits(1) })], ['3', t('followEvery', { h: localDigits(3) })], ['6', t('followEvery', { h: localDigits(6) })], ['12', t('followEvery', { h: localDigits(12) })], ['24', t('followEvery', { h: localDigits(24) })]], String(every), (v) => { every = Number(v); }, t('close'));
     const auto = h('input', { type: 'checkbox', checked: !!f?.auto }) as HTMLInputElement; const max = h('input', { type: 'number', value: String(f?.max ?? 5), min: '1', max: '50' }) as HTMLInputElement; const dir = h('input', { type: 'text', dir: 'ltr', value: f?.dir ?? '', placeholder: t('ruleDirHint') }) as HTMLInputElement;

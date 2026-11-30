@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kurokawa Releases</title>
-<meta name="description" content="Download Kurokawa Reader for Android, iOS, Windows, macOS, Linux and the web — every release and its notes.">
+<meta name="description" content="Download Kurokawa Reader for Android, Windows and the web — every release and its notes.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#eef0ff">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
@@ -505,8 +505,7 @@ footer { color: var(--muted); font-size: 14px; text-align: center; padding: 24px
 (() => {
   const REPO = 'YoRu72/KurokawaReader';
   const SITE = 'https://yoru72.github.io/KurokawaReader/';
-  const ALTSTORE = SITE + 'altstore.json';
-  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
+    const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
   // ── Shapes for the morphing badges: a cookie and a flower, the same number of points so they blend ───────
@@ -669,7 +668,7 @@ footer { color: var(--muted); font-size: 14px; text-align: center; padding: 24px
     if (/^latest.*\.yml$|\.blockmap$|mac-universal\.zip$/.test(n)) return ['updater'];
     if (/-pack-|packs\.json$/.test(n)) return ['packs'];
     if (n.endsWith('.apk')) return ['android', n.includes('arm64') ? 'arm64' : n.includes('armeabi') ? 'v7a' : n.includes('x86') ? 'x86' : 'universal'];
-    if (n.endsWith('.ipa')) return ['ios', 'ipa'];
+    if (n.endsWith('.ipa')) return ['hidden'];   // (Only Android and Windows are released now; an older release's iOS, macOS and Linux files are not offered.)
     if (/-sha256sums\.txt$/.test(n)) return ['updater'];
     // (From 0.62.0 the computer app is the new, far smaller build: its files are named «windows-…», «.DMG» (upper
     // case), «.appimage» (lower case), «.deb». The previous program's files — «win-x64», «.dmg», «.AppImage» — are in a
@@ -678,20 +677,16 @@ footer { color: var(--muted); font-size: 14px; text-align: center; padding: 24px
     if (/-windows-x64\.exe$/.test(n)) return ['windows', 'installer'];
     if (/-windows-x64-setup\.exe$/.test(n)) return ['windows', 'classic'];
     if (/-windows-x64-portable\.zip$/.test(n)) return ['windows', 'portable'];
-    const old = r.assets && r.assets.some((a) => /-windows-x64|\.DMG$|\.appimage$/.test(a.name));
+    const old = r.assets && r.assets.some((a) => /-windows-x64/.test(a.name));
     if (n.endsWith('-portable.exe')) return old ? ['hidden'] : ['windows', 'portable'];
     if (n.endsWith('.exe')) return old ? ['hidden'] : ['windows', 'installer'];
-    if (name.endsWith('.DMG')) return ['mac', 'dmg'];
-    if (n.endsWith('.dmg')) return old ? ['hidden'] : ['mac', 'dmg'];
-    if (name.endsWith('.appimage')) return ['linux', 'appimage'];
-    if (n.endsWith('.appimage')) return old ? ['hidden'] : ['linux', 'appimage'];
-    if (n.endsWith('.deb')) return ['linux', 'deb'];
+    if (/\.(dmg|appimage|deb)$/.test(n)) return ['hidden'];
     if (n.endsWith('web.zip')) return ['web', 'webZip'];
     return ['other'];
   };
   const ORDER = { arm64: 0, v7a: 1, x86: 2, universal: 3, installer: 0, classic: 1, portable: 2, dmg: 0, appimage: 0, deb: 1 };
-  const PLATS = [['android', 'phone'], ['ios', 'tablet'], ['windows', 'monitor'], ['mac', 'laptop'], ['linux', 'terminal'], ['web', 'globe']];
-  const ua = navigator.userAgent; const mine = /android/i.test(ua) ? 'android' : /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1) ? 'ios' : /windows/i.test(ua) ? 'windows' : /mac os x|macintosh/i.test(ua) ? 'mac' : /linux|x11|cros/i.test(ua) ? 'linux' : 'web';
+  const PLATS = [['android', 'phone'], ['windows', 'monitor'], ['web', 'globe']];
+  const ua = navigator.userAgent; const mine = /android/i.test(ua) ? 'android' : /windows/i.test(ua) ? 'windows' : 'web';
 
   const fileLink = (a, label, sub) => `<a class="file" href="${esc(a.url)}" rel="nofollow">${I.down}<span class="t"><b>${esc(label)}</b>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span><span class="sz">${size(a.size)}</span></a>`;
 
@@ -754,7 +749,7 @@ footer { color: var(--muted); font-size: 14px; text-align: center; padding: 24px
     $('heroMeta').innerHTML = `<span class="chip">${esc(t('version'))} <bdi dir="ltr">${esc(r.version)}</bdi></span><span class="chip ghost">${esc(t('published'))} ${esc(ago(r.date))}</span>`;
     const pick = (p) => r.assets.filter((a) => kindOf(a.name, r)[0] === p).sort((a, b) => (ORDER[kindOf(a.name, r)[1]] ?? 9) - (ORDER[kindOf(b.name, r)[1]] ?? 9))[0];
     let main = '';
-    if (mine === 'web' || (mine === 'ios' && !pick('ios'))) main = `<a class="btn" href="${SITE}">${I.open}<span>${esc(t('openWeb'))}</span></a>`;
+    if (mine === 'web') main = `<a class="btn" href="${SITE}">${I.open}<span>${esc(t('openWeb'))}</span></a>`;
     else { const a = pick(mine); if (a) main = `<a class="btn" href="${esc(a.url)}" rel="nofollow">${I.down}<span>${esc(t('dl')(t(mine)))} <small>· <bdi dir="ltr">${size(a.size)}</bdi></small></span></a>`; }
     $('cta').innerHTML = `${main}<a class="btn ton" href="#plats" id="toPlats">${esc(t('allPlatforms'))}</a><a class="btn ton" href="${esc(r.url)}">${esc(t('viewGh'))}</a>`;
     $('toPlats').onclick = (e) => { e.preventDefault(); $('platTitle').scrollIntoView({ behavior: reduce.matches ? 'auto' : 'smooth', block: 'start' }); };
@@ -771,9 +766,8 @@ footer { color: var(--muted); font-size: 14px; text-align: center; padding: 24px
       if (!files.length && p !== 'web') continue;
       let rows = '', after = '';
       if (p === 'android') { rows = files.map(([k, a]) => fileLink(a, tail(a).replace(/\.apk$/, ''), t(k))).join(''); after = `<p class="hint">${esc(t('androidHint'))}</p>`; }
-      else if (p === 'ios') { rows = files.map(([, a]) => fileLink(a, 'IPA', t('ipa'))).join(''); after = `<p class="hint">${esc(t('altstore'))}</p><div class="copy"><code>${esc(ALTSTORE)}</code><button type="button" data-copy="${esc(ALTSTORE)}">${esc(t('copy'))}</button></div>`; }
       else if (p === 'web') rows = `<a class="file" href="${SITE}">${I.open}<span class="t"><b>${esc(t('openWeb'))}</b><span class="sub">${esc(t('webApp'))}</span></span></a>` + files.map(([k, a]) => fileLink(a, a.name, t(k))).join('');
-      else rows = files.map(([k, a]) => fileLink(a, k === 'installer' ? t('installer') : k === 'classic' ? t('classic') : k === 'portable' ? t('portableName') : k === 'appimage' ? 'AppImage' : k === 'deb' ? '.deb' : k === 'dmg' ? 'DMG' : tail(a),
+      else rows = files.map(([k, a]) => fileLink(a, k === 'installer' ? t('installer') : k === 'classic' ? t('classic') : k === 'portable' ? t('portableName') : tail(a),
         k === 'portable' ? t('portable') : k === 'installer' ? t('installerSub') : k === 'classic' ? t('classicSub') : t(k))).join('');
       html += `<section class="card plat${p === mine ? ' mine' : ''}"><div class="plat-h"><div class="badge-ic">${I[ic]}</div><div><h3>${esc(t(p))}</h3>${p === mine ? `<div class="you">${esc(t('thisDevice'))}</div>` : ''}</div></div><div class="rows">${rows}</div>${after}</section>`;
     }
@@ -788,7 +782,7 @@ footer { color: var(--muted); font-size: 14px; text-align: center; padding: 24px
     if (!rs.length) { $('list').innerHTML = `<div class="empty">${esc(t('none'))}</div>`; $('moreBtn').hidden = true; return; }
     $('list').innerHTML = rs.slice(0, shown).map((r, i) => {
       const groups = {}; for (const a of r.assets) { const [p, k] = kindOf(a.name, r); (groups[p] ??= []).push([k, a]); }
-      const main = r.assets.filter((a) => !['updater', 'packs'].includes(kindOf(a.name, r)[0]));
+      const main = r.assets.filter((a) => !['updater', 'packs', 'hidden'].includes(kindOf(a.name, r)[0]));
       const files = main.map((a) => { const [p, k] = kindOf(a.name, r); return fileLink(a, a.name, p === 'other' ? '' : `${t(p)}${k && T[lang][k] && p !== 'web' ? ' — ' + t(k) : ''}`); }).join('');
       const extra = [['packs', 'packs'], ['updater', 'updater']].map(([g, l]) => groups[g]?.length ? `<p class="hint">${esc(t(l))}</p>` + groups[g].map(([, a]) => fileLink(a, a.name, '')).join('') : '').join('');
       const noteOpen = openNotes.has(r.tag) ? openNotes.get(r.tag) : i === 0 && !q;

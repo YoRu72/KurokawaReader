@@ -1,4 +1,4 @@
-// Torrentio (the Stremio add-on's open API): a film's or an episode's torrents from the sites it reads — the
+// The stream service (the add-on's open API): a film's or an episode's torrents from the sites it reads — the
 // providers, order, qualities left out and language put first as the user sets them (its own configuration
 // string); with a debrid key (the Debrid add-on's), links come back resolved to direct downloads. Each result
 // names the one file it means in a season pack, so only that file is downloaded.
@@ -8,14 +8,15 @@ import { parseFilename } from '../anime/anitomy';
 import type { TorrentResult } from '../anime/providers';
 import type { TvKind } from './cinemeta';
 
-export const PROVIDERS: [string, string][] = [['yts', 'YTS'], ['eztv', 'EZTV'], ['rarbg', 'RARBG'], ['1337x', '1337x'], ['thepiratebay', 'The Pirate Bay'], ['kickasstorrents', 'KickassTorrents'], ['torrentgalaxy', 'TorrentGalaxy'], ['magnetdl', 'MagnetDL'], ['horriblesubs', 'HorribleSubs'], ['nyaasi', 'Nyaa'], ['tokyotosho', 'TokyoTosho'], ['anidex', 'AniDex'], ['nekobt', 'nekoBT'], ['rutor', 'Rutor'], ['rutracker', 'Rutracker'], ['comando', 'Comando'], ['bludv', 'BluDV'], ['torrent9', 'Torrent9'], ['ilcorsaronero', 'ilCorSaRoNeRo'], ['mejortorrent', 'MejorTorrent'], ['wolfmax4k', 'Wolfmax4k'], ['cinecalidad', 'Cinecalidad'], ['besttorrents', 'BestTorrents']];
+/** The sites it can read: their ids as its configuration string spells them (shown as «Torrent site N», never by name). */
+export const PROVIDERS: [string, string][] = ['yts', 'eztv', 'rarbg', '1337x', 'thepiratebay', 'kickasstorrents', 'torrentgalaxy', 'magnetdl', 'horriblesubs', 'nyaasi', 'tokyotosho', 'anidex', 'nekobt', 'rutor', 'rutracker', 'comando', 'bludv', 'torrent9', 'ilcorsaronero', 'mejortorrent', 'wolfmax4k', 'cinecalidad', 'besttorrents'].map((id) => [id, id]);
 export const DEFAULT_PROVIDERS = ['yts', 'eztv', 'rarbg', '1337x', 'thepiratebay', 'kickasstorrents', 'torrentgalaxy', 'magnetdl'];
 export const QUALITY_OUT: [string, string][] = [['4k', '4K'], ['1080p', '1080p'], ['720p', '720p'], ['480p', '480p'], ['scr', 'Screener'], ['cam', 'CAM'], ['unknown', '?'], ['brremux', 'BluRay REMUX'], ['hdrall', 'HDR'], ['dolbyvision', 'Dolby Vision'], ['threed', '3D']];
 export interface TvPrefs { providers: string[]; sort: 'quality' | 'qualitysize' | 'seeders' | 'size'; qualityOut: string[]; language: string; quality: '' | '2160' | '1080' | '720' | '480'; lookup: 'quality' | 'size' | 'seeders'; custom: string; debrid: boolean }
 export const TV_DEFAULT: TvPrefs = { providers: DEFAULT_PROVIDERS, sort: 'qualitysize', qualityOut: ['scr', 'cam', 'unknown', 'threed'], language: '', quality: '1080', lookup: 'quality', custom: '', debrid: true };
 export const tvPrefs = (): TvPrefs => ({ ...TV_DEFAULT, ...(getSettings().tv ?? {}) });
 
-/** Torrentio's configuration string, as its configure page writes it. */
+/** The stream service's configuration string, as its configure page writes it. */
 export async function configString(p = tvPrefs()): Promise<string> {
   if (p.custom.trim()) return p.custom.trim().replace(/^https?:\/\/[^/]+\//, '').replace(/\/manifest\.json$/, '');
   const parts = [`providers=${p.providers.join(',')}`, `sort=${p.sort}`];
@@ -36,7 +37,7 @@ export function parseStream(st: Stream): TvRelease | null {
   const info = lines.find((l) => /👤|💾|⚙️/.test(l)) ?? '';
   const seeds = Number(/👤\s*(\d+)/.exec(info)?.[1]) || 0; const sz = /💾\s*([\d.]+)\s*(TB|GB|MB|KB)/.exec(info);
   const packSize = sz ? Math.round(Number(sz[1]) * ({ TB: 1099511627776, GB: 1073741824, MB: 1048576, KB: 1024 } as Record<string, number>)[sz[2]]) : 0;
-  const provider = /⚙️\s*(.+)$/.exec(info)?.[1]?.trim() ?? 'Torrentio';
+  const provider = /⚙️\s*(.+)$/.exec(info)?.[1]?.trim() ?? '';
   const hash = (st.infoHash ?? '').toLowerCase(); if (!HEX.test(hash) && !st.url) return null;
   const title = head || file || ''; if (!title) return null;
   const res = /\b(2160p|4k|1440p|1080p|720p|576p|480p)\b/i.exec(`${st.name ?? ''} ${title} ${file ?? ''}`)?.[1]?.toLowerCase().replace('4k', '2160p');
@@ -54,7 +55,7 @@ export async function streams(type: TvKind, id: string): Promise<TvRelease[]> {
 export async function streamEntries(type: TvKind, id: string): Promise<{ raw: Stream; rel: TvRelease }[]> {
   const cfg = await configString();
   const r = await request(`https://torrentio.strem.fun/${cfg}/stream/${type}/${id}.json`);
-  if (r.status !== 200) throw new Error(`Torrentio: HTTP ${r.status}`);
+  if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
   return ((JSON.parse(r.body) as { streams?: Stream[] }).streams ?? []).flatMap((raw) => { const rel = parseStream(raw); return rel ? [{ raw, rel }] : []; });
 }
 /** The release to use: the wanted quality first (else the nearest below, else any), then the lookup preference. */

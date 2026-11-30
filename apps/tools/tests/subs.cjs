@@ -1,4 +1,4 @@
-// The Subtitles add-on in a browser: installed from Settings, a title resolved from AniList + Cinemeta (stubbed),
+// The Subtitles add-on in a browser: installed from Settings, a title resolved from AniList + the catalogue (stubbed),
 // the sites answered by stubs, results ranked by language; a tap adds a download.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist'); const REPO = path.join(__dirname, '..', '..', '..', 'repo');

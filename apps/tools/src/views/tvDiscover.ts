@@ -106,5 +106,5 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   return () => { io?.disconnect(); aio?.disconnect(); };
 }
 const browseType = (): TvKind => { try { return (JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') as { type?: TvKind }).type ?? 'series'; } catch { return 'series'; } };
-/** A genre's name in the app's language (Cinemeta's own names otherwise). */
+/** A genre's name in the app's language (the catalogue's own names otherwise). */
 export function tvGenreName(g: string): string { const k = `tvGenre_${g.replace(/[^a-zA-Z]/g, '')}`; const v = t(k as 'tvFilm'); return v && v !== k ? v : g; }

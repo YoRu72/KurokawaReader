@@ -1,4 +1,4 @@
-// Films and series from Cinemeta (Stremio's catalogue, built on IMDb): what is popular, new and best rated —
+// Films and series from the catalogue (the add-on protocol's catalogue, built on IMDb): what is popular, new and best rated —
 // by genre or year —, searching, and a title's page (its seasons and episodes with their dates, pictures and
 // summaries). Answers are kept a while: they change slowly, and the same pages are opened again and again.
 import { request } from '../http';
@@ -24,7 +24,7 @@ export type Catalog = 'top' | 'year' | 'imdbRating';
 const cache = new Map<string, { at: number; v: unknown }>();
 async function get<T>(url: string, ttl = 30 * 60000): Promise<T> {
   const had = cache.get(url); if (had && Date.now() - had.at < ttl) return had.v as T;
-  const r = await request(url); if (r.status !== 200) throw new Error(`Cinemeta: HTTP ${r.status}`);
+  const r = await request(url); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
   const v = JSON.parse(r.body) as T; cache.set(url, { at: Date.now(), v }); if (cache.size > 120) cache.delete(cache.keys().next().value!);
   return v;
 }
@@ -44,19 +44,19 @@ export async function catalog(type: TvKind, cat: Catalog, genre?: string, skip =
 }
 export async function search(q: string): Promise<TvMeta[]> {
   const [mv, sr] = await Promise.all((['movie', 'series'] as const).map((type) => get<{ metas?: Raw[] }>(`${META}/catalog/${type}/top/search=${encodeURIComponent(q.trim())}.json`, 10 * 60000).then((j) => (j.metas ?? []).map((m) => toMeta(m, type))).catch(() => [] as TvMeta[])));
-  // (Films and series together, the better known first: Cinemeta orders each list by popularity.)
+  // (Films and series together, the better known first: the catalogue orders each list by popularity.)
   const out: TvMeta[] = []; for (let i = 0; i < Math.max(mv.length, sr.length); i++) { if (sr[i]) out.push(sr[i]); if (mv[i]) out.push(mv[i]); }
   return out.filter((m) => m.id.startsWith('tt'));
 }
 export async function meta(type: TvKind, id: string): Promise<TvMeta> {
-  const j = await get<{ meta?: Raw }>(`${META}/meta/${type}/${id}.json`, 60 * 60000); if (!j.meta) throw new Error('Cinemeta: not found');
+  const j = await get<{ meta?: Raw }>(`${META}/meta/${type}/${id}.json`, 60 * 60000); if (!j.meta) throw new Error('not found');
   return toMeta(j.meta, type);
 }
 /** A series' seasons (specials, season 0, last). */
 export const seasonsOf = (m: TvMeta): number[] => { const s = [...new Set((m.videos ?? []).map((v) => v.season))]; return [...s.filter((x) => x > 0).sort((a, b) => a - b), ...s.filter((x) => x === 0)]; };
 export const aired = (v: TvEpisode, now = Date.now()): boolean => !v.released || Date.parse(v.released) <= now;
 
-/** What was typed, made into something Cinemeta's title search finds: an IMDb link or id kept as it is; a file's
+/** What was typed, made into something the catalogue's title search finds: an IMDb link or id kept as it is; a file's
  *  name read as one (dots, brackets, quality, «S01E02» left out); a year taken aside (the search finds titles, not
  *  years); «season 2», «part 1» and the like dropped. */
 export function cleanQuery(raw: string): { q: string; year?: number; imdb?: string; season?: number } {
@@ -95,7 +95,7 @@ export async function fillIn(ms: TvMeta[], each: (m: TvMeta, i: number) => void,
   await Promise.all(Array.from({ length: 6 }, () => worker()));
 }
 
-/** The episodes Cinemeta has no picture (or title) for filled from TVmaze — free, no key —, found by the IMDb id;
+/** The episodes the catalogue has no picture (or title) for filled from a schedule service — free, no key —, found by the IMDb id;
  *  true when anything was added. Asked once a session for each series. */
 const stillsAsked = new Set<string>();
 export async function fillStills(m: TvMeta): Promise<boolean> {

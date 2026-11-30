@@ -1,4 +1,4 @@
-// Episodes kept or let go (Hayase's storage choices): an anime or TV episode downloaded to be watched can stay,
+// Episodes kept or let go (another app's storage choices): an anime or TV episode downloaded to be watched can stay,
 // go once it is watched (when the player closes), or go a number of days after it was watched; how much room the
 // episodes take, and the watched ones (or all of them) deleted at once.
 import { getEngine } from '../engine';

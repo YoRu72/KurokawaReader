@@ -193,6 +193,30 @@ export function icon(name: keyof typeof PATHS | string): SVGElement {
   return svg;
 }
 
+/** A sideways row of chips that fades where it is cut (left and right as drawn, so a right-to-left page is the same),
+ *  and brings the chosen chip (`.on`) to the middle. Safe to call again after the row's children change. */
+export function fadeEdges(bar: HTMLElement): void {
+  bar.classList.add('pick-fade');
+  const upd = () => { const max = bar.scrollWidth - bar.clientWidth; const x = bar.scrollLeft; const rtl = getComputedStyle(bar).direction === 'rtl';
+    const left = max > 1 && (rtl ? -x < max - 1 : x > 1); const right = max > 1 && (rtl ? x < -1 : x < max - 1);
+    bar.classList.toggle('cut-l', left); bar.classList.toggle('cut-r', right); };
+  if (!(bar as HTMLElement & { _fade?: boolean })._fade) { (bar as HTMLElement & { _fade?: boolean })._fade = true; bar.addEventListener('scroll', upd, { passive: true }); if (typeof ResizeObserver !== 'undefined') new ResizeObserver(upd).observe(bar); }
+  requestAnimationFrame(() => { const on = bar.querySelector<HTMLElement>('.chip.on, .chip[aria-selected="true"]');
+    if (on) { const a = on.getBoundingClientRect(); const b = bar.getBoundingClientRect(); bar.scrollLeft += (a.left + a.width / 2) - (b.left + b.width / 2); }
+    upd(); });
+}
+
+/** A long description folded to three lines with «More» (labels given by the caller): returns the text and its button,
+ *  the button shown only when the text really is cut (it follows the width, so a phone and a computer each decide). */
+export function clampable(el: HTMLElement, more: string, less: string, lines = 3): HTMLElement[] {
+  el.classList.add('clamp'); el.style.setProperty('--clamp', String(lines));
+  const btn = h('button', { type: 'button', class: 'clamp-more', hidden: true, 'aria-expanded': 'false' }, more);
+  const measure = () => { if (el.classList.contains('open')) return; btn.hidden = !(el.scrollHeight > el.clientHeight + 1); };
+  btn.addEventListener('click', () => { const on = el.classList.toggle('open'); btn.textContent = on ? less : more; btn.setAttribute('aria-expanded', String(on)); if (!on) measure(); });
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measure).observe(el); else setTimeout(measure, 0);
+  return [el, btn];
+}
+
 export function iconButton(name: string, label: string, onClick?: (e: MouseEvent) => void, opts: { pressed?: boolean; text?: boolean } = {}): HTMLButtonElement {
   const b = h('button', { class: 'icon-btn' + (opts.text ? ' has-label' : ''), type: 'button', title: label, 'aria-label': label, 'data-icon': name }, icon(name), opts.text ? h('span', null, label) : null);
   if (opts.pressed !== undefined) b.setAttribute('aria-pressed', String(opts.pressed));

@@ -128,7 +128,7 @@ function progressLine(x: Task): HTMLElement {
 const idOf = (m: TvMeta, v?: TvEpisode) => (v ? `${m.id}:${v.season}:${v.episode}` : m.id);
 const titleOf = (m: TvMeta, v?: TvEpisode) => (v ? `${m.name} · S${String(v.season).padStart(2, '0')}E${String(v.episode).padStart(2, '0')}` : m.name);
 const metaOf = (m: TvMeta, r: TvRelease, v?: TvEpisode): Task['meta'] => ({ imdbId: m.id, title: m.name, season: v?.season, episode: v?.episode, cover: m.poster, provider: r.provider, hash: r.hash, fileIdx: r.fileIdx });
-/** The episode's file in a release (its own index from Torrentio, else matched by S/E, else the largest video). */
+/** The episode's file in a release (its own index from the stream service, else matched by S/E, else the largest video). */
 function pickFile(x: Task, v?: TvEpisode): number {
   const vids = x.files.filter((f) => /\.(mkv|mp4|m4v|webm|avi|mov|ts)$/i.test(f.path)); if (!vids.length) return x.files[0]?.index ?? 0;
   if (v && vids.length > 1) { const m = vids.find((f) => { const p = parseFilename(f.path.split('/').pop() ?? f.path); return p.episode === v.episode && (p.season ?? v.season) === v.season; }); if (m) return m.index; }
@@ -180,7 +180,7 @@ async function found(m: TvMeta, v?: TvEpisode): Promise<TvRelease[]> {
   return items.filter((x) => x.url || x.infoHash).map((x) => x.release as TvRelease);
 }
 const canPick = () => !!getEngine().torrentInfo && getEngine().can.pickFiles;
-/** A release added: only the episode's file of a season pack (Torrentio names it); `choose` shows the pack's
+/** A release added: only the episode's file of a season pack (the stream service names it); `choose` shows the pack's
  *  files to tick first. False when the choice was cancelled. */
 async function addRelease(m: TvMeta, r: TvRelease, v?: TvEpisode, choose = false): Promise<boolean> {
   const source = r.url ? { url: r.url, ...(r.headers ? { headers: r.headers } : {}) } : { magnet: magnetOf(r) };

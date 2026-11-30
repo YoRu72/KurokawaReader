@@ -93,13 +93,13 @@ assert.equal(typeof ho.prepare, 'function');
 {
   const br = JSON.parse(fs.readFileSync(path.join(ROOT, '..', '..', 'scripts', 'bridge-assets.json'), 'utf8')).reader;
   const bnames = br.assets.map((x) => x.name);
-  for (const os of ['win32', 'darwin', 'linux']) for (const order of [[...bnames, ...mixed.slice(0, 5).filter((n) => !bnames.includes(n))], [...mixed.slice(0, 5), ...bnames], [...bnames].reverse()]) {
+  for (const os of ['win32']) for (const order of [[...bnames, ...mixed.slice(0, 5).filter((n) => !bnames.includes(n))], [...mixed.slice(0, 5), ...bnames], [...bnames].reverse()]) {
     const got = electronPick(order, os); assert.ok(got && bnames.includes(got.name), `an old ${os} copy takes the bridge's own file (${got && got.name})`);
   }
   assert.equal(electronPick(bnames, 'win32').name, `KurokawaReader-${br.version}-win-x64.exe`, 'old installer');
   const portablePick = (names) => names.find((n) => /win-x64.*\.exe$/.test(n) && /portable/.test(n));
   assert.equal(portablePick(bnames), `KurokawaReader-${br.version}-win-x64-portable.exe`, 'old portable copy');
-  assert.ok(bnames.includes(`KurokawaReader-${br.version}-mac-universal.dmg`) && bnames.includes(`KurokawaReader-${br.version}-linux-x86_64.AppImage`));
+  assert.ok(!bnames.some((n) => /mac-universal|linux-x86_64/.test(n)), 'only the Windows bridge files are carried');
   // …and the bridge build itself still finds the Rust build of a release made today (its own frozen pickRust).
   const rn = (vv) => [`KurokawaReader-${vv}-windows-x64-setup.exe`, `KurokawaReader-${vv}-SHA256SUMS.txt`, `KurokawaReader-${vv}-linux-x64.appimage`, `KurokawaReader-${vv}-macos-universal.DMG`, ...bnames];
   const today = [rel('v0.80.0', rn('0.80.0'))];

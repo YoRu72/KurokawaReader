@@ -1,6 +1,6 @@
 // Debrid services (the Debrid add-on): a magnet, a .torrent or a hoster link handed to the service, which
 // fetches it in the cloud and gives back direct links the app downloads at full speed — Real-Debrid,
-// AllDebrid, Premiumize and TorBox behind one interface (Seanime's). Keys live in the add-on's settings.
+// AllDebrid, Premiumize and TorBox behind one interface (another app's). Keys live in the add-on's settings.
 import { request } from '../http';
 import { safeDecode } from '../downloads/probe';
 import { addonSettings, loadIndex } from '../addons';

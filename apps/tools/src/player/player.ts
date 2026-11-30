@@ -1,5 +1,5 @@
-// The video player (the Player add-on): the browser's decoder with the controls and gestures of REX Player and
-// VLC around it.
+// The video player (the Player add-on): the browser's decoder with the controls and gestures of another player's and
+// another player's around it.
 //   Gestures — taps (each side's and the middle's double tap chosen: seek, play/pause, chapter, nothing; seeks
 //   adding up while tapped again), swipes for seek / volume / brightness (sides swappable, the swipe's reach
 //   set), a long press for speed (a swipe while held changing it, the speed remembered), pinch zoom and pan.
@@ -10,12 +10,12 @@
 //   at the end, picture-in-picture, casting where the system offers it, the system's media controls.
 //   Picture — aspect modes, crop ratios, rotation and mirroring, filters (brightness, contrast, saturation, hue,
 //   gamma, sharpness, colour temperature) and presets of them, the ambient glow, screenshots.
-//   Sound — volume past 100%, VLC's 10-band equaliser and its presets, loudness evened out, mono, balance, the
+//   Sound — volume past 100%, another player's 10-band equaliser and its presets, loudness evened out, mono, balance, the
 //   sound delayed against the picture, the video's audio tracks where the browser lists them.
 //   Subtitles — SRT/VTT/ASS (libass when bundled), size, colours, outline, background, italic, position, a second
-//   track on top, delay, timing stretched, line by line seeking, VLC's two-tap sync, files beside the video,
+//   track on top, delay, timing stretched, line by line seeking, another player's two-tap sync, files beside the video,
 //   the Subtitles add-on's search, preferred languages.
-//   And: openings/endings skipped (AniSkip, chapters), the episode marked watched on AniList, the A/B range cut to
+//   And: openings/endings skipped (the skip-times service, chapters), the episode marked watched on AniList, the A/B range cut to
 //   a file through ffmpeg, another player.
 import { getSettings } from '../settings';
 import { h, icon, iconButton, toast, openSheet, pickButton, onLongPress, closeSheets } from '../ui/dom';
@@ -50,7 +50,7 @@ const VIDEO_EXT = /\.(mkv|mp4|m4v|webm|avi|mov|wmv|flv|ts|m2ts|mts|mpg|mpeg|ogv|
 export interface PlayerSource { url: string; name: string; task?: Task; fileIndex?: number; localPath?: string; headers?: Record<string, string>; playlist?: PlayerSource[];
   /** Which engine plays it: mpv (the Player add-on's, on Android with its pack) or the web view's own. */
   engine?: 'mpv' | 'web';
-  /** The show and episode when it is not a download's (an online source): for tracking, AniSkip, subtitles. */
+  /** The show and episode when it is not a download's (an online source): for tracking, the skip-times service, subtitles. */
   meta?: Task['meta'];
   /** Subtitles that come with an online source. */
   subtitles?: { url: string; name: string; lang?: string; isDefault?: boolean }[];
@@ -155,7 +155,7 @@ export function openPlayer(src: PlayerSource): void {
   const abBtn = h('button', { type: 'button', class: 'kt-chip', onclick: () => abPress() }, 'A/B');
   const aspectBtn = h('button', { type: 'button', class: 'kt-chip', onclick: () => cycleAspect() }, t('aspectFit'));
   const skipBtn = h('button', { type: 'button', class: 'kt-chip', title: t('skipAhead'), onclick: () => seekBy(getPrefs().skipAmount) }, `+${localDigits(P.skipAmount)}`);
-  // Your own buttons (REX Player's custom buttons), before the built-in ones.
+  // Your own buttons (another player's custom buttons), before the built-in ones.
   const customBox = h('span', { class: 'kt-custom' }); const toolBox = h('span', { class: 'kt-tools' });
   const customLabel = (b: PlayerPrefs['customButtons'][number]) => (b.act === 'seek' ? `${(b.v ?? 0) > 0 ? '+' : '−'}${localDigits(Math.abs(b.v ?? 0))}s` : b.act === 'speed' ? `${localDigits(b.v ?? 1)}×` : b.act === 'jump' ? `→${fmtTime(b.v ?? 0)}` : b.act === 'ab' ? 'A/B' : b.act === 'shot' ? '📷' : b.act === 'sub' ? 'CC' : b.act === 'audio' ? '♪' : '⇥CC');
   const runCustom = (b: PlayerPrefs['customButtons'][number]) => { if (b.act === 'seek') seekBy(b.v ?? 10); else if (b.act === 'speed') { setSpeed(speed === (b.v ?? 1) ? 1 : (b.v ?? 1)); flashText(`${localDigits(speed)}×`); } else if (b.act === 'jump') seekTo(b.v ?? 0); else if (b.act === 'ab') abPress(); else if (b.act === 'shot') screenshot(); else if (b.act === 'sub') cycleSub(); else if (b.act === 'audio') cycleAudio(); else subLine(1); };
@@ -344,7 +344,7 @@ export function openPlayer(src: PlayerSource): void {
     if (Math.abs(c - lastSavedAt) >= 5 || c < lastSavedAt) { lastSavedAt = c; void import('./returnTo').then((r) => r.touchPlayerOpen()); const m = src.task?.meta ?? src.meta; remember(key, { pos: c, duration: d, speed, sub: current?.id, subDelay, ...(m?.anilistId || m?.imdbId ? { anilistId: m.anilistId, imdbId: m.imdbId, season: m.season, episode: m.episode, show: m.title, cover: m.cover } : {}) }); }
     // (A stream's place as played — not a jump to the end where its data stopped short.)
     if (d && P.markWatched && !watchedSent && (guard ? guard.played() : c) / d * 100 >= P.watchedAt) markWatched(false);
-    // (Halfway through an episode: the next one's best release starts coming — Seanime's and Hayase's preload.)
+    // (Halfway through an episode: the next one's best release starts coming — other apps' preload.)
     // (The next episode's streams asked for shortly before the end, when that is set — src/streams/preload.ts.)
     if (d > 60 && !nextAsked && d - c <= 20) offerNext();
     if (d && !sourcesAsked && d - c <= preLead) { sourcesAsked = true; const m = src.task?.meta ?? src.meta; if (m?.episode && getSettings().streamPick?.preloadNextEpisodeSources === true) void import('../streams/preload').then((x) => x.preloadNextSources(m)).catch(() => undefined); }
@@ -445,7 +445,7 @@ export function openPlayer(src: PlayerSource): void {
     if (locked) return; const p = pts.get(e.pointerId); if (!p) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (gesture === 'pinch' && pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); zoom = Math.max(1, Math.min(6, zoomStart * (d / pinchStart))); applyTransform(); flashText(`${localDigits(Math.round(zoom * 100))}%`); return; }
     const dx = e.clientX - start.x, dy = e.clientY - start.y; track.add(e.clientX, e.clientY);
-    // Held for speed: a swipe sideways changes it (a quarter for each 40 px), REX Player's way.
+    // Held for speed: a swipe sideways changes it (a quarter for each 40 px), another player's way.
     if (pressing) { if (getPrefs().holdSwipeSpeed && Math.abs(dx) > 20) { const v = Math.max(0.25, Math.min(8, Math.round((speed * getPrefs().longPressSpeed + Math.trunc(dx / 40) * 0.25) * 100) / 100)); if (v !== heldSpeed) { heldSpeed = v; video.playbackRate = v; flashText(`${localDigits(v)}×`, true); } } return; }
     if (!moved && Math.hypot(dx, dy) > 18) { moved = true; window.clearTimeout(pressTimer); }
     if (!moved) return;
@@ -513,7 +513,7 @@ export function openPlayer(src: PlayerSource): void {
   function setVolume(v: number) { if (v > 1) { video.volume = 1; boost = v; } else { video.volume = v; boost = 1; } applySound(); }
   applySound();
 
-  // ---- keyboard (desktop): YouTube's and VLC's keys
+  // ---- keyboard (desktop): a video site's and another player's keys
   const onKey = (e: KeyboardEvent) => {
     if (!root.isConnected) return; if ((e.target as HTMLElement).closest('.sheet, input, textarea')) return;
     const k = e.key;
@@ -689,14 +689,14 @@ export function openPlayer(src: PlayerSource): void {
     st.setProperty('--sub-size', String(p.subSize)); st.setProperty('--sub-color', p.subColor); st.setProperty('--sub-lift', String(Math.max(0, 100 - p.subPos) / 100)); st.setProperty('--sub-font', p.subFont ? `"${p.subFont}", ` : ''); if (p.subFont) void import('./subFont').then((m) => m.ensureFace(p.subFont));
     st.setProperty('--sub-outline', p.subOutline); st.setProperty('--sub-outline-w', `${p.subOutlineWidth}px`); st.setProperty('--sub-bg-a', String(p.subBgOpacity / 100)); st.setProperty('--sub2-lift', String(Math.max(0, p.sub2Pos - 10) / 100)); st.setProperty('--sub2-size', String(p.sub2Size));
     root.classList.toggle('sub-bold', p.subBold); root.classList.toggle('sub-italic', p.subItalic); root.dataset.subBg = p.subBackground;
-    // (Appearance: the accent, the seek bar, the shade, the title, the marks, the size — REX Player's page.)
+    // (Appearance: the accent, the seek bar, the shade, the title, the marks, the size — another player's page.)
     if (p.accent) st.setProperty('--kt-accent', p.accent); else st.removeProperty('--kt-accent');
     st.setProperty('--kt-dim', String(p.controlsDim / 100)); root.dataset.seek = p.seekStyle; root.dataset.size = p.controlSize;
     title.hidden = !p.showTitle; root.classList.toggle('no-chapter-marks', !p.chapterMarks);
   }
   applySubStyle(); drawCustom();
   const nudgeSub = (d: number) => { subDelay = Math.round((subDelay + d) * 100) / 100; ass?.setOffset(-subDelay); remember(key, { subDelay }); flashText(t('subDelayNow', { s: subDelay.toFixed(1) })); };
-  /** The line before or after the one on screen (REX Player's subtitle seek; mpv's Ctrl+arrows). */
+  /** The line before or after the one on screen (another player's subtitle seek; mpv's Ctrl+arrows). */
   function subLine(dir: number) {
     const tr = current ?? secondary; if (!tr?.cues.length) { toast(t('subsNone')); return; }
     const tm = subTime(video.currentTime); const sp = getPrefs().subSpeed || 1;
@@ -731,7 +731,7 @@ export function openPlayer(src: PlayerSource): void {
     } catch (e) { status.textContent = /deeplKey/.test(String((e as Error).message)) ? t('scrNeedEngine') : String((e as Error).message ?? e); }
     finally { if (translating === id) translating = null; }
   }
-  // VLC's sync: press when a line is heard, then when its subtitle shows — the delay is the difference.
+  // another player's sync: press when a line is heard, then when its subtitle shows — the delay is the difference.
   let heardAt: number | null = null;
   function syncMark(which: 'heard' | 'seen') {
     if (which === 'heard') { heardAt = video.currentTime; flashText(t('subSyncHeard')); return; }
@@ -1233,7 +1233,7 @@ export function openPlayer(src: PlayerSource): void {
     else sh.body.append(h('p', { class: 'src' }, a ? t('audioOneTrack') : t('audioTracksNote')));
     const vol = h('input', { type: 'range', min: '0', max: String(100 + p.volumeBoost), step: '1', value: String(Math.round(video.volume * boost * 100)), oninput: () => { setVolume(Number(vol.value) / 100); volOut.textContent = `${localDigits(vol.value)}%`; } }) as HTMLInputElement;
     const volOut = h('b', null, `${localDigits(Math.round(video.volume * boost * 100))}%`);
-    // The equaliser: ten sliders (−20…+20 dB), a preamp, VLC's presets.
+    // The equaliser: ten sliders (−20…+20 dB), a preamp, another player's presets.
     const eqBox = h('div', { class: 'kt-eq' });
     const drawEq = () => { const q = getPrefs(); eqBox.replaceChildren(...EQ_FREQS.map((f, i) => { const r = h('input', { type: 'range', min: '-20', max: '20', step: '0.5', value: String(q.eq[i]), 'aria-label': `${f} Hz`, oninput: (e: Event) => { const eq = [...getPrefs().eq] as PlayerPrefs['eq']; eq[i] = Number((e.target as HTMLInputElement).value); updatePrefs({ eq, eqOn: true, eqPreset: 'custom' }); onSw.checked = true; presetBtn.setValue('custom'); applySound(); } }); return h('label', { class: 'kt-eq-band' }, r, h('small', null, f >= 1000 ? `${localDigits(f / 1000)}k` : localDigits(f))); })); };
     const onSw = h('input', { type: 'checkbox', checked: p.eqOn, onchange: () => { updatePrefs({ eqOn: onSw.checked }); applySound(); } }) as HTMLInputElement;
@@ -1302,7 +1302,7 @@ export function openPlayer(src: PlayerSource): void {
     sh.body.append(h('div', { class: 'dest-list' }, ...list.map((it, i) => { const seen = memoryOf(it.localPath ?? it.url.replace(/^http:\/\/127\.0\.0\.1:\d+/, 'stream:')); return h('button', { type: 'button', class: 'dest-row' + (it.url === src.url ? ' on' : ''), onclick: () => { sh.close(); if (it.url !== src.url) playAt(it); } }, h('span', { class: 'ep-num' }, localDigits(i + 1)), h('span', { class: 'name grow', dir: 'auto' }, it.name), seen?.watched ? icon('check') : seen?.pos && seen.duration ? h('small', { class: 'src' }, `${localDigits(Math.round((seen.pos / seen.duration) * 100))}%`) : null); })));
   }
   const repeatName = () => (repeat === 'one' ? t('repeatOne') : repeat === 'all' ? t('repeatAll') : t('repeatOff'));
-  // ---- the other files of a torrent (Hayase's picker): when the file chosen for an episode was the wrong one, any
+  // ---- the other files of a torrent (another app's picker): when the file chosen for an episode was the wrong one, any
   // video of the release played instead — it is fetched first, the one left behind stops downloading.
   function batchFiles(): Task['files'] {
     const tk = src.task; if (!tk || tk.kind !== 'torrent') return [];
@@ -1330,7 +1330,7 @@ export function openPlayer(src: PlayerSource): void {
     const fresh = (await eng.list().catch(() => [] as Task[])).find((x) => x.id === tk.id) ?? live;
     close(); const { playTaskFile } = await import('../views/player'); await playTaskFile({ ...fresh, files: fresh.files.map((f) => (f.index === index ? { ...f, priority: 2 as const } : f)) }, index);
   }
-  // ---- REX Player's tools: every button of its legend, those chosen on the bar (in their order), all in the grid
+  // ---- another player's tools: every button of its legend, those chosen on the bar (in their order), all in the grid
   type Tool = { id: string; icon: string; label: string; run: () => void; text?: string; on?: () => boolean; show?: () => boolean };
   const TOOLS: Tool[] = [
     { id: 'chapters', icon: 'chapters', label: t('toolChaptersBookmarks'), run: () => (chapters.length ? chaptersSheet() : bookmarksSheet()) },
@@ -1391,7 +1391,7 @@ export function openPlayer(src: PlayerSource): void {
   listen(window, 'resize', drawTools); requestAnimationFrame(() => { if (!playerGone) drawTools(); });
   // (The subtitles lifted over the control bar by its real height, whatever the layout gives it.)
   const barRo = new ResizeObserver(() => { root.style.setProperty('--kt-bottom-h', `${bottom.getBoundingClientRect().height}px`); }); barRo.observe(bottom);
-  /** The grid of every tool, as REX Player's legend shows them; and the bar's layout, chosen there. */
+  /** The grid of every tool, as another player's legend shows them; and the bar's layout, chosen there. */
   function toolsSheet() {
     const sh = openSheet(t('playerTools'), t('close'));
     sh.body.append(h('div', { class: 'kt-tool-grid' }, ...toolsHere().map((x) => { const b = toolButton(x, true); b.addEventListener('click', () => sh.close()); return b; })),
@@ -1418,13 +1418,13 @@ export function openPlayer(src: PlayerSource): void {
     draw(); sh.body.prepend(h('p', { class: 'hint' }, t('playerLayoutHint2'))); sh.body.append(list);
     sh.actions.append(h('button', { type: 'button', class: 'btn text', onclick: () => { const p0 = getPrefs(); const was = { bar: [...p0.bar], topTools: [...(p0.topTools ?? [])] }; const dflt = () => { updatePrefs({ bar: [...DEFAULT_PREFS.bar], topTools: [...(DEFAULT_PREFS.topTools ?? [])] }); draw(); drawTools(); }; dflt(); offerUndo(t('layoutReset'), () => { updatePrefs({ bar: [...was.bar], topTools: [...was.topTools] }); draw(); drawTools(); }, dflt, { scope: 'player' }); } }, t('reset')));
   }
-  /** Frame by frame (REX Player's frame navigation): a frame back or on, ten at a time, the frame's number and time,
+  /** Frame by frame (another player's frame navigation): a frame back or on, ten at a time, the frame's number and time,
    *  saved as a picture, made A or B of the cut. */
-  // ---- REX Player's floating frame controls: on the video while switched on — a frame back, the frame saved, a frame
+  // ---- another player's floating frame controls: on the video while switched on — a frame back, the frame saved, a frame
   // on, A, clear, B and cut —, so stepping through frames needs no menu each time (the full sheet: a tap on the time).
   let framePad: HTMLElement | null = null; let padPaint: (() => void) | null = null; let padMode: 'frames' | 'shot' = 'frames'; let repeatTimer = 0;
   const stopRepeat = () => { window.clearTimeout(repeatTimer); window.clearInterval(repeatTimer); repeatTimer = 0; };
-  /** The pad on the video: `frames` (REX Player's frame controls) or `shot` — the «Save frame» pad: a frame back or on
+  /** The pad on the video: `frames` (another player's frame controls) or `shot` — the «Save frame» pad: a frame back or on
    *  (held: on and on), a second back or on, the exact time, the subtitles drawn on or not, PNG or JPG, the picture
    *  saved, or a clip begun at this frame. The paused video itself is the preview. */
   function toggleFramePad(on = !framePad, mode: 'frames' | 'shot' = 'frames') {
@@ -1635,7 +1635,7 @@ export function openPlayer(src: PlayerSource): void {
       subtitle: current ? { name: current.name, ass: current.ass ? (await import('./subFont')).styledText(current.ass) : undefined, cues: current.cues, delay: subDelay, style: { font: P.subFont, size: P.subSize, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, bold: P.subBold, italic: P.subItalic, pos: P.subPos, background: P.subBackground } } : undefined } });
   }
 
-  // ---- REX Player's extras: the ambient glow, chapters, skipping openings (AniSkip), another player
+  // ---- another player's extras: the ambient glow, chapters, skipping openings (the skip-times service), another player
   // The ambient glow: the picture's average colour spilled around it, a few times a second.
   const amb = document.createElement('canvas'); amb.width = 8; amb.height = 5; let ambTimer = 0;
   function ambientTick() { window.clearInterval(ambTimer); root.classList.toggle('ambient', getPrefs().ambient); if (!getPrefs().ambient) return; const g = amb.getContext('2d', { willReadFrequently: true }); ambTimer = window.setInterval(() => { if (!g || video.paused || !video.videoWidth) return; try { g.drawImage(video, 0, 0, 8, 5); const d = g.getImageData(0, 0, 8, 5).data; let r = 0, gg = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; } const n = d.length / 4; root.style.setProperty('--ambient', `rgb(${Math.round(r / n)} ${Math.round(gg / n)} ${Math.round(b / n)})`); } catch { /* a protected stream */ } }, 350); }
@@ -1665,7 +1665,7 @@ export function openPlayer(src: PlayerSource): void {
   })();
   function chapterStep(dir: number) { if (!chapters.length) { seekBy(dir * getPrefs().doubleTapSeek); return; } const c = video.currentTime; const i = chapters.findIndex((x) => c >= x.start && c < x.end); const nx = chapters[(i < 0 ? 0 : i) + dir]; if (nx) { seekTo(nx.start); flashText(nx.title || t('chapterN', { n: chapters.indexOf(nx) + 1 })); } }
   function chaptersSheet() { const sh = openSheet(t('chapters'), t('close')); sh.body.append(h('div', { class: 'dest-list' }, ...chapters.map((c, i) => h('button', { type: 'button', class: 'dest-row' + (video.currentTime >= c.start && video.currentTime < c.end ? ' on' : ''), onclick: () => { video.currentTime = c.start; sh.close(); } }, h('span', { class: 'ep-num' }, localDigits(i + 1)), h('span', { class: 'name grow', dir: 'auto' }, c.title || t('chapterN', { n: i + 1 })), h('small', { class: 'src' }, fmtTime(c.start)))))); }
-  // AniSkip: an anime episode's opening and ending times, shared by its viewers (by MyAnimeList id and episode).
+  // the skip-times service: an anime episode's opening and ending times, shared by its viewers (by MyAnimeList id and episode).
   void (async () => {
     const m = (src.task?.meta ?? src.meta) as { anilistId?: number; episode?: number } | undefined; if (!m?.anilistId || !m.episode || getPrefs().autoSkip === 'off') return;
     const { idsOf } = await import('../anilist'); const ids = await idsOf(m.anilistId).catch(() => ({} as { mal?: number })); if (!ids.mal) return;
@@ -1687,7 +1687,7 @@ export function openPlayer(src: PlayerSource): void {
     if (mode === 'auto' && !skipped.has(i)) { skipped.add(i); video.currentTime = sk.end; flashText(label(true)); return; }
     skipOp.hidden = false; skipOp.textContent = label(false); skipOp.onclick = () => { video.currentTime = sk.end; skipOp.hidden = true; };
   }
-  // Dragging the subtitles up or down moves them (REX Player's way); the position is kept. A pinch on them
+  // Dragging the subtitles up or down moves them (another player's way); the position is kept. A pinch on them
   // resizes them.
   // (A swipe sideways on them goes to the next or the previous line; two fingers pinching them change their size.)
   const subPointers = new Map<number, { x: number; y: number }>(); let pinch0 = 0; let size0 = 0;
@@ -1704,7 +1704,7 @@ export function openPlayer(src: PlayerSource): void {
     const up = (ev: PointerEvent) => { subPointers.delete(ev.pointerId); if (subPointers.size < 2) pinch0 = 0; box.removeEventListener('pointermove', mv); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up); };
     box.addEventListener('pointermove', mv); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
   });
-  // Another player (VLC, MX, mpv…) through Android's chooser.
+  // Another player (another app) through Android's chooser.
   function canOpenWith() { return !!window.kurokawaTools || !!(window as unknown as { Capacitor?: { isNativePlatform?(): boolean } }).Capacitor?.isNativePlatform?.(); }
   /** Another app from here (external/run.ts): the player chooser always, from where it is now; this player closed so
    *  what the other app tells back is the one «watched»; «the in-app player» brings it back at the same place. */
