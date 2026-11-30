@@ -1,4 +1,4 @@
-// The smart Add bar: a YouTube link without the Video add-on offers it; with it, yt-dlp's answer (faked) shows the
+// The smart Add bar: a video site link without the Video add-on offers it; with it, yt-dlp's answer (faked) shows the
 // qualities; Download adds a video task with the chosen format. A plain file link stays an ordinary download.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist'); const REPO = path.join(__dirname, '..', '..', '..', 'repo');
@@ -21,7 +21,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   }, lang);
   const base = `http://127.0.0.1:${port}/`;
   await p.goto(base + '#/'); await p.waitForSelector('.fab'); await p.click('.fab'); await p.click('.fab-item >> nth=0'); await p.waitForSelector('.sheet');
-  // (The video add-on off: a YouTube link sets it up by itself — no offer to tap — and its qualities follow.)
+  // (The video add-on off: a video site link sets it up by itself — no offer to tap — and its qualities follow.)
   await p.fill('.add-input', 'https://www.youtube.com/watch?v=abc');
   const setup = await p.waitForFunction(() => /video downloader|yt-dlp/i.test(document.querySelector('.video-panel')?.innerText || '') || !!document.querySelector('.video-choices'), null, { timeout: 4000 }).then(() => true, () => false);
   await p.waitForSelector('.video-choices', { timeout: 8000 }); if (!setup || await p.$('.video-card.offer')) errors.push('the video add-on set up by itself');

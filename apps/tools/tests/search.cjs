@@ -1,6 +1,6 @@
 // Torrent search in a browser, every site faked: the Torrent search add-on installed, a name typed, covers from
-// AniList and Cinemeta, releases from Nyaa / Knaben / TPB / YTS grouped under the works they match; a work
-// picked asks again by its ids (Torrentio by IMDb, YTS by IMDb).
+// AniList and the catalogue, releases from several torrent sites grouped under the works they match; a work
+// picked asks again by its ids (the stream service by IMDb, a torrent site by IMDb).
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist'); const REPO = path.join(__dirname, '..', '..', '..', 'repo');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };

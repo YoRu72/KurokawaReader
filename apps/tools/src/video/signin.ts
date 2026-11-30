@@ -44,7 +44,7 @@ export function keptSitesCard(): HTMLElement | null {
   const draw = async () => {
     const xs = await keptSites();
     list.replaceChildren(...(xs.length ? xs.map((x) => h('div', { class: 'addon-row' }, icon('key'), h('div', { class: 'grow' }, h('b', { dir: 'ltr' }, x.site), h('small', { class: 'src' }, t('vSignedInCount', { n: localDigits(x.count) }))),
-      h('button', { type: 'button', class: 'btn text small', onclick: async () => { await forgetSite(x.site); toast(t('vSignedInRemoved', { site: x.site })); void draw(); } }, icon('trash'), t('remove')))) : [h('p', { class: 'src small' }, t('vSignedInNone'))]));
+      h('div', { class: 'row-btns' }, h('button', { type: 'button', class: 'btn text small', onclick: async () => { await forgetSite(x.site); toast(t('vSignedInRemoved', { site: x.site })); void draw(); } }, icon('trash'), t('remove'))))) : [h('p', { class: 'src small' }, t('vSignedInNone'))]));
   };
   void draw();
   return h('div', { class: 'kept-sites-box' }, h('div', { class: 'row' }, h('span', null, t('vSignedInSites'), h('small', { class: 'src' }, t('vSignedInHint')))), list);

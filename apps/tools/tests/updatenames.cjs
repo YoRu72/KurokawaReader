@@ -59,10 +59,10 @@ assert.equal(RS.pickRust([relOf(`tools-v${v}`, electron)], '0.16.32', 'win32', '
 {
   const br = JSON.parse(fs.readFileSync(path.join(ROOT, '..', '..', 'scripts', 'bridge-assets.json'), 'utf8')).tools;
   const bnames = br.assets.map((x) => x.name);
-  for (const pick of [page, shell]) for (const os of ['win32', 'darwin', 'linux']) for (const order of [[...bnames, ...rust], [...rust, ...bnames], [...bnames].reverse()]) {
+  for (const pick of [page, shell]) for (const os of ['win32']) for (const order of [[...bnames, ...rust], [...rust, ...bnames], [...bnames].reverse()]) {
     const got = pick(order, os); assert.ok(got && bnames.includes(got.name), `${os}: an old copy takes the bridge's own file (${got && got.name})`);
   }
-  assert.ok(bnames.includes(`KurokawaTools-${br.version}-win-x64.exe`) && bnames.includes(`KurokawaTools-${br.version}-mac-universal.dmg`) && bnames.includes(`KurokawaTools-${br.version}-linux-x86_64.AppImage`));
+  assert.ok(bnames.includes(`KurokawaTools-${br.version}-win-x64.exe`) && !bnames.some((n) => /mac-universal|linux-x86_64/.test(n)), 'only the Windows bridge file is carried');
   assert.ok(br.tag === `tools-v${br.version}`);
   // …and the bridge itself still finds the Rust build in a release made today that also carries its own files.
   const today = [relOf('tools-v0.30.0', [...bnames, ...rust.map((n) => n.replace(v, '0.30.0'))])];

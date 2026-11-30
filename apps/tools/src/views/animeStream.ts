@@ -1,4 +1,4 @@
-// Watch an episode online, through Seanime's streaming extensions: the extension (the last one used first), sub
+// Watch an episode online, through another app's streaming extensions: the extension (the last one used first), sub
 // or dub, the show it matched (changeable — the choice is kept), the server, then each quality with Play (in the
 // app's player, its subtitles loaded, the episode marked watched near the end) and Download (yt-dlp, which
 // handles HLS, with the headers the site wants, named after the show and episode).

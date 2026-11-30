@@ -1,6 +1,6 @@
 name: Release tools
 
-# Every push to main that touches Kurokawa Tools builds it for Android, Windows, macOS and Linux and publishes
+# Every push to main that touches Kurokawa Tools builds it for Android and Windows (the PC) and publishes
 # (or refreshes) the pre-release tools-v<version> (apps/tools/package.json). Pre-releases, so the reader's own
 # updater — which asks GitHub for the latest release — never mistakes a Tools release for one of its own.
 # The computer app is the Rust (Tauri) build (the rust-desktop job); the Electron build is no longer built. Each release
@@ -387,9 +387,9 @@ jobs:
   # ---------- The Rust (Tauri) build: the computer app ----------
   # Its files never take the old Electron build's names, so no old copy's own updater takes one by mistake:
   # KurokawaTools-<v>-windows-x64.exe (the setup program), …-windows-x64-setup.exe (the plain installer: the updater
-  # and the Electron switch take this one), …-windows-x64-portable.zip, …-macos-universal.DMG, …-linux-x64.appimage,
-  # …-linux-x64.deb (kt-core updatelogic.rs — tests/updatenames.cjs). (An old Electron copy picks
-  # /win-x64\.exe$/, the first /\.dmg$/ and the first /\.AppImage$/ — case-sensitive —: none of these.)
+  # and the Electron switch take this one), …-windows-x64-portable.zip
+  # (kt-core updatelogic.rs — tests/updatenames.cjs). (An old Windows Electron copy picks
+  # /win-x64\.exe$/ — case-sensitive —: none of these.) Only Windows and Android are released: no Linux, macOS or iOS.
   rust-desktop:
     needs: version
     name: Rust ${{ matrix.name }}
@@ -413,17 +413,12 @@ jobs:
       # (A release must carry the scene engine: no wasm in the build, no package.)
       - run: test -s dist/scene/ktscene.wasm || { echo '::error::dist/scene/ktscene.wasm is missing'; exit 1; }
         shell: bash
-      - name: Linux packages
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf build-essential libssl-dev libxdo-dev file
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target == 'universal-apple-darwin' && 'x86_64-apple-darwin,aarch64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: 'apps/tools/desktop-tauri/src-tauri -> target'
           key: release-${{ matrix.target }}
-      # (aria2c as the Electron build gets it — none for macOS: Homebrew's at run time —, and 7-Zip from 7zip-bin.)
+      # (aria2c as the Electron build gets it, and 7-Zip from 7zip-bin.)
       - name: aria2c and 7-Zip for the bundle
         working-directory: apps/tools/desktop
         run: |
@@ -431,19 +426,18 @@ jobs:
           mkdir -p aria2 ../desktop-tauri/aria2
           for d in aria2/*/; do [ -d "$d" ] && cp -R "${d%/}" ../desktop-tauri/aria2/; done
           npm install --omit=dev --ignore-scripts --no-audit --no-fund
-          if [ "${{ matrix.target }}" = universal-apple-darwin ]; then archs="x64 arm64"; else archs=$(node -p process.arch); fi
-          plat=$(node -p "({ win32: 'win', darwin: 'mac' })[process.platform] || 'linux'")
+          archs=$(node -p process.arch); plat=win
           for arch in $archs; do src="node_modules/7zip-bin/$plat/$arch"; if [ -d "$src" ]; then mkdir -p "../desktop-tauri/7zip/$plat/$arch"; cp "$src"/7za* "../desktop-tauri/7zip/$plat/$arch/"; chmod +x "../desktop-tauri/7zip/$plat/$arch/"7za* || true; fi; done
           find node_modules/7zip-bin -maxdepth 1 -type f \( -iname '*licen*' -o -iname 'copying*' \) -exec cp {} ../desktop-tauri/7zip/ \;
       # (The original system — PORTING.md «The original Rust system — piece by piece» —, chosen as tauri-check.yml does:
-      # the piece not yet on by default for this system (Windows native-toast, Linux wkgtk; none for the universal Mac)
+      # the piece not yet on by default for this system (Windows native-toast)
       # is checked first on the committed Cargo.toml and built in only when it compiles; never the build broken by it.)
       - name: Original system — compile try
         if: matrix.target == ''
         continue-on-error: true
         working-directory: apps/tools/desktop-tauri/src-tauri
         run: |
-          case "$RUNNER_OS" in Windows) f=native-toast ;; Linux) f=wkgtk ;; *) f="" ;; esac
+          case "$RUNNER_OS" in Windows) f=native-toast ;; *) f="" ;; esac
           if [ -z "$f" ]; then echo "nothing to try on $RUNNER_OS"; exit 0; fi
           set +e
           cargo check --release --features "$f" --message-format short > "$RUNNER_TEMP/original.log" 2>&1
@@ -509,11 +503,6 @@ jobs:
             for r in aria2 7zip; do [ -d "target/release/$r" ] && cp -r "target/release/$r" "$p/"; done
             echo 'This copy is portable: it never updates itself. Download the new portable zip from the release page.' > "$p/KurokawaTools.portable"
             (cd "$p" && 7z a -tzip -mx=7 "$GITHUB_WORKSPACE/apps/tools/desktop-tauri/src-tauri/out/KurokawaTools-$V-windows-x64-portable.zip" . > /dev/null)
-          elif [ "$RUNNER_OS" = macOS ]; then
-            cp target/universal-apple-darwin/release/bundle/dmg/*.dmg "out/KurokawaTools-$V-macos-universal.DMG"
-          else
-            cp target/release/bundle/appimage/*.AppImage "out/KurokawaTools-$V-linux-x64.appimage"
-            cp target/release/bundle/deb/*.deb "out/KurokawaTools-$V-linux-x64.deb"
           fi
           ls -la out
       - name: Sizes (for the notes' size table)
@@ -532,7 +521,6 @@ jobs:
     timeout-minutes: 30
     permissions: { contents: write }   # (creates the release, uploads its files)
     needs: [version, web, web-tests, web-verdict, android, desktop-packs, rust-desktop, gif-pack]
-    # (The Rust macOS build and its pack are optional: no macOS runner may come; continue-on-error keeps a failure there from failing the job.)
     # (The tests: «Release tests verdict» — every shard of the full chain passed, or the short chain passed with a green Preflight.)
     if: ${{ !cancelled() && needs.version.result == 'success' && needs.web.result == 'success' && needs.web-verdict.result == 'success' && needs.android.result == 'success' && needs.desktop-packs.result == 'success' && needs.rust-desktop.result == 'success' }}
     runs-on: ubuntu-latest
@@ -580,7 +568,7 @@ jobs:
           import hashlib, json, re, subprocess, sys
           rel, out = json.load(open(sys.argv[1])), sys.argv[2]
           assets = {a['name']: a for a in rel.get('assets', [])}
-          want = ['deno-x86_64-pc-windows-msvc.zip', 'deno-x86_64-apple-darwin.zip', 'deno-aarch64-apple-darwin.zip', 'deno-x86_64-unknown-linux-gnu.zip', 'deno-aarch64-unknown-linux-gnu.zip']
+          want = ['deno-x86_64-pc-windows-msvc.zip']
           def fetch(url, path): subprocess.run(['curl', '-fsSL', '--retry', '3', '-o', path, url], check=True)
           took = 0
           for name in want:
@@ -618,9 +606,6 @@ jobs:
             echo
             echo "## What's new"
             cat "$APP/docs/notes/v$V.md"   # (there is no fallback text: the version job has already refused a missing or empty file)
-            # (The computer build is optional on macOS only: without it the previous release's disk image stays the Mac download, and
-            # a Mac copy keeps updating from there — it takes the newest release that has one.)
-            if [ ! -d artifacts/rust-macOS ]; then echo; echo "_macOS: the new build did not come this time (no macOS runner came); the previous release's disk image stays the Mac download._"; fi
             # (A Rust build that fell back to the plain one — without librqbit — says so.)
             for f in artifacts/note-rust-*/*.md; do [ -f "$f" ] && { echo; cat "$f"; }; done
             # (No deno pack this time — «The deno pack» refused or could not fetch deno's files: the notes' «Get deno» does not hold.)
@@ -635,18 +620,16 @@ jobs:
             echo "| Android (any, larger) | \`*-universal.apk\` |"
             echo "| Android, a11y variant | \`*-a11y.apk\` — the same app with the screen translator's accessibility service (reads the screen's exact text); Google Play Protect may ask you to allow it. The ordinary APKs read the screen as a picture and install without a question |"
             echo "| Windows | \`*-windows-x64.exe\` — the installer (a few seconds, no administrator rights). The classic installer is \`*-windows-x64-setup.exe\`; the portable build is \`*-windows-x64-portable.zip\` |"
-            echo "| macOS | \`*-macos-universal.DMG\` (unsigned: right-click → Open the first time; torrents need \`brew install aria2\`) |"
-            echo "| Linux | \`*-linux-x64.appimage\` (chmod +x, then run), or \`*-linux-x64.deb\` |"
             echo "| Android packs | \`KurokawaTools-pack-*.zip\` — Python and ffmpeg, downloaded by the app itself when an add-on needs them; nothing to install by hand |"
             echo "| Computer packs | \`KurokawaTools-pack-*.gz\` — ffmpeg, and deno when the release has it (what YouTube's formats need in the video tools), downloaded by the computer app itself when needed and checked; nothing to install by hand |"
             if ls artifacts/packs-gif-*/KurokawaTools-pack-gif-* > /dev/null 2>&1; then echo "| High-quality GIF add-on | \`KurokawaTools-pack-gif-*\` — [gifski](https://github.com/ImageOptim/gifski) (AGPL-3.0-or-later), a separate program the app runs for GIFs when the add-on is installed; built unchanged from its source — \`KurokawaTools-pack-gif-SOURCE.txt\` names the tag and commit, \`KurokawaTools-pack-gif-LICENSE.txt\` is its licence |"; fi
             echo "| Web | \`KurokawaTools-web.zip\` — or https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/tools/ (downloads through the browser; torrents through a remote aria2) |"
             echo
-            echo "_\`*-SHA256SUMS.txt\` holds every file's SHA-256, which the computer app's updater checks before it installs anything. The files named \`*-win-x64.exe\`, \`*-mac-universal.dmg\` and \`*-linux-x86_64.AppImage\` are the last copy of the program this app replaced, repeated in every release only so that an older copy can update itself to the new app: they are not downloads to choose._"
+            echo "_\`*-SHA256SUMS.txt\` holds every file's SHA-256, which the computer app's updater checks before it installs anything. The file named \`*-win-x64.exe\` is the last copy of the program this app replaced, repeated in every release only so that an older copy can update itself to the new app: they are not downloads to choose._"
           } > notes.md
           rm -rf artifacts/note-rust-*
       # (The frozen Electron «bridge» build's files — scripts/bridge-assets.json —, repeated in every release: an OLD Electron
-      # copy has no update file, it picks by name (/win-x64\.exe$/, the first /\.dmg$/, the first /\.AppImage$/) among the
+      # copy has no update file, it picks by name (/win-x64\.exe$/) among the
       # newest release's files, downloads it and runs it; this one is the bridge build, which makes the hand-over and installs
       # the Rust build. Fetched from the bridge release's tag with this job's token and checked against the SHA-256 committed in
       # the list: a list not yet filled, or a file missing or different, stops the release here, before anything is published.)
@@ -668,7 +651,7 @@ jobs:
           cat "KurokawaTools-$V-SHA256SUMS.txt"
       # (What a release must carry, by name: the files the job conditions above promise. A name that is not there stops
       # the release before anything is published, instead of a release with a hole in it. The computer app is the Rust build:
-      # its Windows and Linux files must be there (the macOS ones are optional — the notes say when they are missing), and the
+      # its Windows files must be there, and the
       # bridge build's, which the step above fetched and checked.)
       - name: The release's files are all there
         run: |

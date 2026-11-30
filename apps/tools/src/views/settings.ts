@@ -1,7 +1,7 @@
 // Settings: the look and the language, the downloads (folder, limits, seeding, port), a remote aria2, the
 // add-ons from the Kurokawa repository, the other Kurokawa apps (installed, or fetched from here), updates, about.
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
-import { h, icon, iconButton, toast, openSheet, pickButton } from '../ui/dom';
+import { h, icon, iconButton, toast, openSheet, pickButton, clampable, fadeEdges } from '../ui/dom';
 import { t, getLang, getLangPref, setLangPref, LANGS, formatBytes, localDigits, dateLocale, countAddons, getDirPref, setDirPref, digitsPref, type DirPref } from '../i18n';
 import { BUILT_IN, getSettings, updateSettings } from '../settings';
 import { appearanceCard } from './appearance';
@@ -71,7 +71,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     if (tab !== 'all' && tab !== 'app' && !mine.some((m) => m.id === tab)) tab = 'all';
     const btn = (id: string, label: string, ic?: string) => h('button', { type: 'button', role: 'tab', class: 'chip' + (tab === id ? ' on' : ''), 'aria-selected': String(tab === id), onclick: () => { tab = id; search.value = ''; rerender(); body.scrollTop = 0; } }, ic ? icon(ic) : null, h('span', null, label));
     tabsBar.replaceChildren(btn('all', t('settingsAll'), 'list'), btn('app', t('settingsApp'), 'settings'), ...mine.map((m) => btn(m.id, m.entry ? nameOf(m.entry, lang) : localAddonName(m.id), m.entry?.icon ?? 'puzzle')));
-    tabsBar.querySelector('.chip.on')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+    if (!document.documentElement.classList.contains('pc')) fadeEdges(tabsBar);
   };
   const inTab = (all: HTMLElement[]): HTMLElement[] => {
     const s = getSettings(); if (s.settingsLayout !== 'tabs' || tab === 'all') return all;
@@ -103,6 +103,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       title.onclick = flip; title.onkeydown = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } };
       nav.append(h('button', { type: 'button', class: 'chip small', 'data-sec': card.id, onclick: () => { if (pc()) { showSec(card.id); return; } open.add(card.id); card.classList.remove('collapsed'); title.setAttribute('aria-expanded', 'true'); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, h('span', null, title.textContent ?? ''), title.querySelector('.new-dot:not([hidden])') ? h('i', { class: 'new-dot', 'aria-hidden': 'true' }) : null));
     }
+    if (!pc()) fadeEdges(nav);
     applySearch();
   };
   const applySearch = () => {
@@ -244,8 +245,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
             void import('../ui/undo').then((u) => u.offerUndo(t('addonRemovedToast', { name: nameOf(a, lang) }), () => { updateSettings({ addons: was }); void drawAddons(); }, off, { commit: async () => { if (!getSettings().addons.includes(a.id)) await uninstall(a.id); } })); return; } else { await install(a.id); toast(t('addonInstalledToast', { name: nameOf(a, lang) })); } await drawAddons(); } catch (e) { if ((e as Error).name !== 'AbortError') toast(String((e as Error).message ?? e), 'error'); btn.disabled = false; } });
           const kids = (a.children ?? []).map((id) => ix.addons.find((x) => x.id === id)).filter(Boolean) as AddonEntry[];
           const withSettings = [a, ...kids].filter((x) => x.settings?.length && installed(x.id));
-          const gear = withSettings.length ? iconButton('settings', t('addonSettings'), () => addonSettingsSheet(withSettings, lang)) : null;
-          return h('div', { class: 'addon-row' + (child ? ' child' : ''), dataset: { id: a.id } }, icon(a.icon ?? 'puzzle'), h('div', { class: 'grow' }, h('b', { dir: 'auto' }, nameOf(a, lang)), h('small', { class: 'src', dir: 'auto' }, descOf(a, lang)), lineOf(a), kids.length ? h('small', { class: 'src' }, `${t('addonChildren')}: ${kids.map((k) => nameOf(k, lang)).join(' · ')}`) : null), gear, btn);
+          const gear = withSettings.length ? iconButton('settings', t('addonSettings'), () => addonSettingsSheet(withSettings, lang), { text: true }) : null;
+          return h('div', { class: 'addon-row' + (child ? ' child' : ''), dataset: { id: a.id } }, icon(a.icon ?? 'puzzle'), h('div', { class: 'grow' }, h('b', { dir: 'auto' }, nameOf(a, lang)), ...clampable(h('small', { class: 'src', dir: 'auto' }, descOf(a, lang)), t('more'), t('showLess')), lineOf(a), kids.length ? h('small', { class: 'src' }, t('addonIncludesN', { n: localDigits(kids.length) })) : null), h('div', { class: 'row-btns' }, gear, btn));
         };
         addonsBox.replaceChildren(...parents.map((a) => rowOf(a)));
       } catch (e) { addonsBox.replaceChildren(h('p', { class: 'src' }, t('addonsFailed', { error: String((e as Error).message ?? e) }))); }
@@ -272,7 +273,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       h('button', { type: 'button', class: 'btn text small', onclick: () => void import('../downloads/recorder').then((m) => recorderSheet(m)) }, icon('history'), t('recorderTitle'))));
     const anime = s.addons.includes('anime') ? animeSettingsCard(rerender) : null;
     const anilist = s.addons.includes('anime') ? anilistCard(rerender) : null;
-    // Watched episodes (Hayase's storage choices): kept, let go once watched, or some days after; the room they
+    // Watched episodes (another app's storage choices): kept, let go once watched, or some days after; the room they
     // take, and the watched ones or all of them deleted at once.
     const episodes = s.addons.includes('anime') || s.addons.includes('tv') ? (() => {
       const ec = { mode: 'keep' as 'keep' | 'watched' | 'days', days: 7, ...(s.episodeCache ?? {}) };
@@ -354,7 +355,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       ...(s.addons.includes('player') ? [...(plat === 'android' ? [toggle(t('playerEngine') + ' — mpv', s.playerEngine !== 'web', (v) => updateSettings({ playerEngine: v ? 'mpv' : 'web' }), t('playerEngineHint'))] : []), toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint')), ...fontRows(plat === 'desktop')] : [])) : null;
     // (Another app for each kind of video — src/player/external/settingsRows.ts, loaded with the page's card.)
     if (player && s.playerWith !== 'app') { const slot = h('div', { class: 'ext-slot' }); player.insertBefore(slot, player.children[2] ?? null); void import('../player/external/settingsRows').then((m) => { const el = m.externalRows(); if (el) slot.replaceWith(el); else slot.remove(); }); }
-    // The player's own preferences (REX Player's groups), with the Player add-on.
+    // The player's own preferences (another player's groups), with the Player add-on.
     // (The player's own preferences go into the Player card — one «Player», not a second «Player settings» beside it.)
     const playerPrefs = s.addons.includes('player') ? (() => { const into = player ?? card('playerprefs', t('playerSettings')); into.append(h('p', { class: 'hint player-prefs-hint' }, t('playerPrefsHint'))); void import('../player/panel').then((m) => into.append(m.playerPrefsPanel())); return player ? null : into; })() : null;
     // Sounds (Prism's): when a download finishes or fails and when all are done; the «Download complete» card.
@@ -389,7 +390,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./models').then((m) => m.modelsSheet()) }, icon('search'), t('hfBrowse'))));
     // Storage: the packs (Python, ffmpeg) fetched for add-ons, with their sizes, removable.
     const packsBox = h('div'); void import('../packs').then((m) => { const c = m.packsCard(); if (c) packsBox.replaceChildren(c); });
-    // Senpwai's storage view: what the downloads take, by kind, and what is left on the disk.
+    // another app's storage view: what the downloads take, by kind, and what is left on the disk.
     const usage = h('div', { class: 'usage' }, h('div', { class: 'spinner small' }));
     void (async () => {
       const ts = await getEngine().list().catch(() => []); const { categoryOf, categoryName } = await import('../downloads/categories'); const { displayName } = await import('../engine');

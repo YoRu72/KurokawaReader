@@ -92,7 +92,7 @@ const enc = (text, pass) => { const salt = crypto.randomBytes(8); let d = Buffer
   const rows = await p.$$eval('.plugin-row', (es) => es.map((e) => e.innerText.replace(/\s+/g, ' ')));
   ok('the four plugins listed with the other sources, each badged «Plugin», with its switch and order', rows.length === 4 && rows.every((r) => /Plugin/.test(r)) && (await p.$$('.plugin-row input[type=checkbox]')).length === 4 && (await p.$$('.plugin-row button[data-icon="arrowUp"]')).length === 4, rows);
   ok('the repository listed with the others', /Sandbox test plugins/.test(await p.$eval('.plugin-repos', (e) => e.innerText)));
-  // A film's releases: Torrentio has none; the plugins are asked (the hanging one ended at the test's limit).
+  // A film's releases: the stream service has none; the plugins are asked (the hanging one ended at the test's limit).
   await p.evaluate(() => { globalThis.__ktPluginLimitMs = 4000; });
   await p.evaluate(() => { location.hash = '#/tv/movie/tt0000603'; }); await p.waitForSelector('.tv-movie', { timeout: 15000 });
   const t0 = Date.now();

@@ -1,7 +1,7 @@
 name: Tauri check (Reader)
 
 # The Reader's Tauri shell (apps/reader/desktop-tauri, stages R0–R5 of docs/RUST-PORT-READER.md) and the crate it
-# shares with Kurokawa Tools' (shared/shell-rs) built on Windows, Linux and macOS beside the Electron one, to see that
+# shares with Kurokawa Tools' (shared/shell-rs) built on Windows beside the Electron one, to see that
 # it builds, how big its bundles are, and that it runs: the built app is started with KR_SELFTEST set, waits for the
 # library to render and checks its own bridge — files, the whole-computer scan, web requests and charsets, the update
 # check, window state, the clipboard, the stubs — against a loopback test server (desktop-tauri/selftest.js); and
@@ -20,8 +20,8 @@ name: Tauri check (Reader)
 # imported, kept over a reload, opened, searched, highlighted, a text book's place kept, PDFs drawn (one of 300
 # pages), the PDF → Word converter, fonts and Arabic, read-aloud, full screen — with screenshots for a person to
 # compare (desktop-tauri/enginetest.js) — since R5 also the Archives button opening and extracting an archive, and
-# the title bar with a custom icon after a start —; its report and pictures are kept as artifacts. Linux and Windows must pass
-# both; macOS is reported without failing the job for now. Modelled on tauri-check.yml (Tools'). The bundles are kept
+# the title bar with a custom icon after a start —; its report and pictures are kept as artifacts. Windows must pass
+# (only Windows and Android are released: no Linux or macOS check). Modelled on tauri-check.yml (Tools'). The bundles are kept
 # as workflow artifacts for 7 days; nothing is signed, published or released. Not run on main.
 on:
   # (Also called by preflight.yml, which runs it on a work branch before the final push.)
@@ -54,9 +54,7 @@ jobs:
       matrix:
         include:
           - { name: Windows, os: windows-latest, bundles: 'nsis', target: '' }
-          # (Only the PC (Windows) and Android versions are released for now: the Linux and macOS rows return when those platforms are released again.)
-          # - { name: Linux, os: ubuntu-22.04, bundles: 'appimage,deb', target: '' }
-          # - { name: macOS, os: macos-latest, bundles: 'dmg', target: '' }
+          # (Only the PC (Windows) and Android versions are released: no Linux or macOS row.)
     defaults:
       run:
         shell: bash
@@ -81,26 +79,9 @@ jobs:
           # (Left out of the computer apps, as the Electron build leaves it out: fetched from the web app when asked.)
           rm -f dist/samples/alice-in-wonderland.epub
 
-      - name: Linux packages
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf build-essential libssl-dev libxdo-dev file xvfb xauth at-spi2-core dbus-x11 imagemagick
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target == 'universal-apple-darwin' && 'x86_64-apple-darwin,aarch64-apple-darwin' || '' }}
 
-      # (The shared crate's and the Reader's std-only modules, tested alone: no crates needed.)
-      - name: Std-only unit tests
-        if: runner.os == 'Linux'
-        run: |
-          d="$RUNNER_TEMP/rs-tests"; mkdir -p "$d"
-          for f in shared/shell-rs/src/util.rs shared/shell-rs/src/files.rs shared/shell-rs/src/testserver.rs shared/shell-rs/src/cookiejar.rs shared/shell-rs/src/doh.rs apps/reader/desktop-tauri/src-tauri/src/scan.rs apps/reader/desktop-tauri/src-tauri/src/openargs.rs apps/reader/desktop-tauri/src-tauri/src/dlplan.rs shared/shell-rs/src/browserlogic.rs apps/reader/desktop-tauri/src-tauri/apidetect.rs shared/shell-rs/src/archive.rs shared/shell-rs/src/iconlogic.rs apps/reader/desktop-tauri/src-tauri/src/updatelogic.rs apps/reader/desktop-tauri/src-tauri/src/bootlogic.rs apps/reader/desktop-tauri/src-tauri/bootdetect.rs apps/reader/desktop-tauri/src-tauri/src/handoverlogic.rs apps/reader/desktop-tauri/src-tauri/src/savelogic.rs apps/reader/desktop-tauri/setup/src-tauri/src/logic.rs; do
-            n=$(basename "$f" .rs)
-            rustc --edition 2021 --test "$f" -o "$d/$n"
-            "$d/$n"
-          done
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -116,7 +97,7 @@ jobs:
         working-directory: apps/reader/desktop
         run: |
           for i in 1 2 3; do npm install --omit=dev --ignore-scripts --no-audit --no-fund && break; [ $i = 3 ] && exit 1; echo "npm install failed; again in 20 s"; sleep 20; done
-          plat=$(node -p "({ win32: 'win', darwin: 'mac' })[process.platform] || 'linux'"); arch=$(node -p process.arch)
+          plat=win; arch=$(node -p process.arch)
           src="node_modules/7zip-bin/$plat/$arch"
           echo "7zip-bin $(node -p "require('./node_modules/7zip-bin/package.json').version"), this system: $plat/$arch"
           if [ -d "$src" ]; then
@@ -203,7 +184,7 @@ jobs:
             echo ""
             echo "| File | Size (MB) |"
             echo "|---|---:|"
-            find target -path '*/release/bundle/*' -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.dmg' -o -name '*-portable.zip' \) | sort | while read -r f; do
+            find target -path '*/release/bundle/*' -type f \( -name '*.exe' -o -name '*.msi' -o -name '*-portable.zip' \) | sort | while read -r f; do
               b=$(wc -c < "$f" | tr -d ' ')
               echo "| \`$f\` | $(awk -v b="$b" 'BEGIN { printf "%.2f", b / 1048576 }') |"
             done
@@ -212,7 +193,7 @@ jobs:
               echo "| \`$f\` (bare executable) | $(awk -v b="$b" 'BEGIN { printf "%.2f", b / 1048576 }') |"
             done
             echo ""
-            echo "Electron today: Windows installer 81.6 MB, portable 81.5 MB, macOS 166 MB, Linux AppImage 82.5 MB."
+            echo "Electron today: Windows installer 81.6 MB, portable 81.5 MB."
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
@@ -222,39 +203,9 @@ jobs:
           if-no-files-found: warn
           path: |
             apps/reader/desktop-tauri/src-tauri/target/**/release/bundle/nsis/*.exe
-            apps/reader/desktop-tauri/src-tauri/target/**/release/bundle/appimage/*.AppImage
-            apps/reader/desktop-tauri/src-tauri/target/**/release/bundle/deb/*.deb
-            apps/reader/desktop-tauri/src-tauri/target/**/release/bundle/dmg/*.dmg
             apps/reader/desktop-tauri/src-tauri/target/**/release/bundle/portable/*.zip
             apps/reader/desktop-tauri/src-tauri/target/**/release/bundle/setup/*.exe
 
-      # The runtime self-test: the built app started with KR_SELFTEST=<file>; it writes its results there and exits
-      # 0 (all required checks passed), 1 (one failed) or 2 (its own watchdog, KR_SELFTEST_TIMEOUT seconds). (Longer
-      # than Tools': the whole-computer scan walks up to 20000 folders; since R4 the in-app browser's checks.)
-      - name: Self-test (Linux, under Xvfb)
-        if: runner.os == 'Linux'
-        working-directory: apps/reader/desktop-tauri/src-tauri
-        env:
-          KR_SELFTEST_TIMEOUT: '330'
-          # (Xvfb without a window manager: the title bar's maximise is not tried — the row says «skipped».)
-          KR_SELFTEST_NO_WM: '1'
-          WEBKIT_DISABLE_COMPOSITING_MODE: '1'
-          WEBKIT_DISABLE_DMABUF_RENDERER: '1'
-          NO_AT_BRIDGE: '1'
-        run: |
-          out="$RUNNER_TEMP/kr-selftest.json"
-          # (R2: a file given on the command line, as «Open with» gives one — the page must receive it; the second
-          # launch the self-test makes needs a D-Bus session bus for the single-instance plugin: dbus-run-session.)
-          d="$RUNNER_TEMP/kr-open"; mkdir -p "$d"; f="$d/kr open-first.txt"; printf 'Opened at start, from the command line.\n' > "$f"
-          bus=""; command -v dbus-run-session >/dev/null && bus="dbus-run-session --"
-          echo "D-Bus: ${bus:-none}"
-          set +e
-          find target/release/7zip -type f -exec ls -la {} \; || echo "no 7zip/ beside the executable"
-          KR_SELFTEST="$out" KR_SELFTEST_OPEN="$f" timeout 400 $bus xvfb-run -a -s '-screen 0 1280x900x24' ./target/release/KurokawaReader "$f"
-          code=$?
-          set -e
-          node ../selftest-report.cjs "$out" "$code" "${{ matrix.name }}" | tee -a "$GITHUB_STEP_SUMMARY"
-          exit $code
 
       - name: Self-test (Windows)
         if: runner.os == 'Windows'
@@ -279,52 +230,7 @@ jobs:
           node ../selftest-report.cjs $out $code '${{ matrix.name }}' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           exit $code
 
-      - name: Self-test (macOS)
-        if: runner.os == 'macOS'
-        continue-on-error: true
-        working-directory: apps/reader/desktop-tauri/src-tauri
-        env:
-          KR_SELFTEST_TIMEOUT: '330'
-        run: |
-          out="$RUNNER_TEMP/kr-selftest.json"
-          # (The bare executable, as on Linux: the web UI is built into it.)
-          if [ -n "${{ matrix.target }}" ]; then bin="target/${{ matrix.target }}/release/KurokawaReader"; else bin="target/release/KurokawaReader"; fi
-          [ -x "$bin" ] || { echo "no executable at $bin"; exit 1; }
-          echo "running $bin"
-          # (R2: a file given on the command line — the page must receive it.)
-          d="$RUNNER_TEMP/kr-open"; mkdir -p "$d"; f="$d/kr open-first.txt"; printf 'Opened at start, from the command line.\n' > "$f"
-          set +e
-          find target/release/7zip -type f -exec ls -la {} \; || echo "no 7zip/ beside the executable"
-          # (No `timeout` on macOS: perl's alarm ends it after 400 s.)
-          KR_SELFTEST="$out" KR_SELFTEST_OPEN="$f" perl -e 'alarm 400; exec @ARGV' "$bin" "$f"
-          code=$?
-          set -e
-          node ../selftest-report.cjs "$out" "$code" "${{ matrix.name }}" | tee -a "$GITHUB_STEP_SUMMARY"
-          exit $code
 
-      # The engine test (stage R1): the built app started with KR_ENGINETEST=<file>; the web app's key cases run in
-      # this system's web view, screenshots are taken with the system's tool (KR_ENGINETEST_SHOTS), and it exits 0
-      # (every required check passed), 1 (one failed) or 2 (the watchdog, KR_ENGINETEST_TIMEOUT seconds). It runs
-      # even when the self-test failed, to learn as much as one run can. KR_ENGINETEST_BUDGET: the seconds after
-      # which the cases not yet run are written as skipped.
-      - name: Engine test (Linux, under Xvfb)
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
-        working-directory: apps/reader/desktop-tauri/src-tauri
-        env:
-          KR_ENGINETEST_TIMEOUT: '560'
-          KR_ENGINETEST_BUDGET: '500'
-          WEBKIT_DISABLE_COMPOSITING_MODE: '1'
-          WEBKIT_DISABLE_DMABUF_RENDERER: '1'
-          NO_AT_BRIDGE: '1'
-        run: |
-          d="$RUNNER_TEMP/kr-engine"; mkdir -p "$d"
-          { echo "WebKitGTK $(pkg-config --modversion webkit2gtk-4.1 2>/dev/null)"; echo "$(lsb_release -ds 2>/dev/null)"; echo "ImageMagick: $(command -v import || echo none)"; } | tee "$d/versions.txt"
-          set +e
-          KR_ENGINETEST="$d/report.json" KR_ENGINETEST_SHOTS="$d" timeout 640 xvfb-run -a -s '-screen 0 1280x900x24' ./target/release/KurokawaReader
-          code=$?
-          set -e
-          { node ../enginetest-report.cjs "$d/report.json" "$code" "${{ matrix.name }}" "$d/report.md"; echo "Versions: $(tr '\n' ' ' < "$d/versions.txt")"; echo; } | tee -a "$GITHUB_STEP_SUMMARY"
-          exit $code
 
       - name: Engine test (Windows)
         if: ${{ !cancelled() && runner.os == 'Windows' }}
@@ -348,26 +254,6 @@ jobs:
           "Versions: $(Get-Content (Join-Path $d 'versions.txt'))`n" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           exit $code
 
-      # (Required since the switch-over work: its two unsteady checks were the test's own scroll put back by a re-settle
-      # — «a highlight added» — and the engine's last move after a full-screen animation — «the place saved and
-      # restored» —; both fixed. Page errors are required on every system.)
-      - name: Engine test (macOS)
-        if: ${{ !cancelled() && runner.os == 'macOS' }}
-        working-directory: apps/reader/desktop-tauri/src-tauri
-        env:
-          KR_ENGINETEST_TIMEOUT: '560'
-          KR_ENGINETEST_BUDGET: '500'
-        run: |
-          d="$RUNNER_TEMP/kr-engine"; mkdir -p "$d"
-          { echo "macOS $(sw_vers -productVersion)"; echo "Safari $(defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString 2>/dev/null)"; } | tee "$d/versions.txt"
-          if [ -n "${{ matrix.target }}" ]; then bin="target/${{ matrix.target }}/release/KurokawaReader"; else bin="target/release/KurokawaReader"; fi
-          [ -x "$bin" ] || { echo "no executable at $bin"; exit 1; }
-          set +e
-          KR_ENGINETEST="$d/report.json" KR_ENGINETEST_SHOTS="$d" perl -e 'alarm 640; exec @ARGV' "$bin"
-          code=$?
-          set -e
-          { node ../enginetest-report.cjs "$d/report.json" "$code" "${{ matrix.name }}" "$d/report.md"; echo "Versions: $(tr '\n' ' ' < "$d/versions.txt")"; echo; } | tee -a "$GITHUB_STEP_SUMMARY"
-          exit $code
 
       # (Stage R6b.) The Windows installer end to end (desktop-tauri/installtest.ps1): an Electron install made to look
       # present; real screenshots of the installer's window and the first-run screen; a silent install — its time, its
@@ -423,13 +309,3 @@ jobs:
       # A proof with the real bridge build's files — run, in CI, from the release it is carried in — is a release-time check
       # scripts/bridge-assets.json makes possible, not yet written.)
 
-      # (Stage R6c.) The setup program's page (desktop-tauri/setup/ui) in Chromium with its fake of the Rust side: every
-      # state in English and Arabic, light and dark, 100 % and 125 %, keyboard, right to left (tests/setupui.cjs). It
-      # needs no build. Last, and on Linux only, so it never keeps a build or a run above from happening.
-      - name: Setup program's page (Linux, Chromium)
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
-        working-directory: apps/reader
-        run: |
-          for i in 1 2 3; do npm install --no-save --no-audit --no-fund playwright@1.48.2 && break; [ $i = 3 ] && exit 1; sleep 20; done
-          npx playwright install --with-deps chromium
-          node tests/setupui.cjs

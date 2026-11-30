@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The frozen Electron «bridge» builds' files, carried forward into every release (see scripts/bridge-assets.json).
-// Old installed Electron copies look for their update by file name (Tools: /win-x64\.exe$/, /\.dmg$/, /\.AppImage$/;
-// the Reader: the same, plus electron-updater's latest.yml / latest-linux.yml). The bridge build is the last Electron
+// Old installed Windows Electron copies look for their update by file name (Tools: /win-x64\.exe$/;
+// the Reader: the same, plus electron-updater's latest.yml). Only Windows (and Android) are released now: the old Linux and
+// macOS files are no longer carried. The bridge build is the last Electron
 // build: it makes the hand-over and installs the Rust build. So each new release carries those files again, byte for
 // byte, checked against the SHA-256 listed in bridge-assets.json.
 //
@@ -11,7 +12,7 @@
 //                                                                       REFUSES (exit 3) while any hash is «TODO»
 //   node scripts/bridge-assets.mjs <app> --fill <dir>                   writes the hashes of a real download into the list
 //   node scripts/bridge-assets.mjs reader --yml <dir> --version <v> [--date <iso>]
-//                                                                       writes latest.yml and latest-linux.yml into <dir>: a «newer»
+//                                                                       writes latest.yml into <dir>: a «newer»
 //                                                                       version (the release's) whose files are the bridge's own
 //   --require-filled   with the shape check: exit 3 while any hash is «TODO»
 //
@@ -48,8 +49,8 @@ for (const a of assets) {
 }
 // The names an old copy looks for (what makes the carry-forward work at all): they must stay in the list.
 const need = app === 'reader'
-  ? [/-win-x64\.exe$/, /-win-x64-portable\.exe$/, /-mac-universal\.dmg$/, /-linux-x86_64\.AppImage$/]
-  : [/-win-x64\.exe$/, /-mac-universal\.dmg$/, /-linux-x86_64\.AppImage$/];
+  ? [/-win-x64\.exe$/, /-win-x64-portable\.exe$/]
+  : [/-win-x64\.exe$/];
 for (const re of need) if (!assets.some((a) => a && re.test(String(a.name)))) problems.push(`no listed file matches ${re}`);
 if (problems.length) { for (const p of problems) console.error('bridge-assets: ' + p); die(2, `bridge-assets ${app}: ${problems.length} problem(s)`); }
 const unfilled = assets.filter((a) => a.sha256 === 'TODO');
@@ -102,7 +103,6 @@ async function main() {
       fs.writeFileSync(path.join(dir, name), yml); console.log(`wrote ${name}: version ${v}, file ${a.name} (${size} bytes)`);
     };
     await one('win-installer', 'latest.yml');
-    await one('linux-appimage', 'latest-linux.yml');
     return;
   }
   console.log(`bridge-assets ${app}: list is well-formed — ${entry.tag}, ${assets.length} files, ${unfilled.length ? `${unfilled.length} hash(es) still «TODO» (the release workflow refuses until they are filled)` : 'all hashes filled'}`);

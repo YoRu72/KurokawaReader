@@ -1,6 +1,6 @@
 // What the user is looking for subtitles of: a name typed, or an AniList / MyAnimeList / IMDb link or id
 // pasted — resolved to one card with every id the sites want (IMDb, AniList, MAL, TVDB, AniDB), by asking
-// AniList (anime), Cinemeta (films and series, with IMDb ids) and Jikan (a MAL id) at once — as OTL in the
+// AniList (anime), the catalogue (films and series, with IMDb ids) and an open MAL API (a MAL id) at once — as another app in the
 // reader turns a title into a book across its sources.
 import { request } from '../http';
 import * as al from '../anilist';
@@ -43,7 +43,7 @@ export async function lookup(q: string, adult = false, only?: 'anime' | 'video')
     only === 'anime' ? Promise.resolve([] as Meta[]) : request(`https://v3-cinemeta.strem.io/catalog/series/top/search=${encodeURIComponent(q)}.json`).then((r) => (r.status === 200 ? ((JSON.parse(r.body) as { metas?: Meta[] }).metas ?? []) : [])).catch(() => [] as Meta[]),
   ]);
   const cards = [...anime.slice(0, 8).map(fromAnime), ...movies.slice(0, 6).map((m) => fromMeta(m, 'movie')), ...series.slice(0, 6).map((m) => fromMeta(m, 'series'))];
-  // The same work in two catalogues (an anime film is also in Cinemeta): one card, the ids merged.
+  // The same work in two catalogues (an anime film is also in the catalogue): one card, the ids merged.
   const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
   const out: TitleCard[] = [];
   for (const c of cards) { const twin = out.find((o) => o.kind !== c.kind && (o.kind === 'anime' || c.kind === 'anime') && o.year === c.year && (norm(o.title) === norm(c.title) || o.titles.some((t) => norm(t) === norm(c.title)))); if (twin) { twin.ids = { ...c.ids, ...twin.ids }; if (!twin.cover) twin.cover = c.cover; continue; } out.push(c); }

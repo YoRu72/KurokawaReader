@@ -1,7 +1,7 @@
-// TV & Movies → Schedule, as Anime's: the week's new episodes, day by day, from TVmaze's open schedule (the
+// TV & Movies → Schedule, as Anime's: the week's new episodes, day by day, from a schedule service's open schedule (the
 // streaming services' and the US channels'), each with its time, its show's picture, its season and episode and how
 // long until it airs; the shows you watch or keep on your list first, and a «Yours» filter. A tap opens the show's
-// page (by its IMDb id, the way Cinemeta knows it).
+// page (by its IMDb id, the way the catalogue knows it).
 import { h, icon } from '../ui/dom';
 import { t, localDigits, dateLocale } from '../i18n';
 import { navigate } from '../router';
@@ -53,7 +53,7 @@ export function tvSchedule(body: HTMLElement, live: () => boolean): () => void {
       const mine = new Set([...watchlist().map((w) => w.id), ...watchingIds()]);
       const dates = Array.from({ length: 7 }, (_, i) => day(new Date(Date.now() + i * 86400_000)));
       const urls = dates.flatMap((d) => [`https://api.tvmaze.com/schedule/web?date=${d}`, `https://api.tvmaze.com/schedule?country=US&date=${d}`]);
-      // (Four at a time: TVmaze asks callers to go easy.)
+      // (Four at a time: a schedule service asks callers to go easy.)
       const got: MazeEp[][] = []; let next = 0;
       await Promise.all(Array.from({ length: 4 }, async () => { while (next < urls.length) { const i = next++; got[i] = await dayOf(urls[i]).catch(() => []); } }));
       if (!live()) return;

@@ -1,7 +1,7 @@
 // Subtitles from manifest add-ons (src/subs/manifestSubs.ts), with fakes only — no site is ever asked: the app's
 // own modules (providers.ts, search.ts) compiled for this test with the database, the network, the settings and the
 // add-on index replaced. Checked: a manifest serving subtitles (with or without streams) is taken, one serving
-// none of streams, subtitles, catalogues or title data is not; the request for an episode (IMDb, and Kitsu when the add-on takes it), the video's name and size;
+// none of streams, subtitles, catalogues or title data is not; the request for an episode (IMDb, and another catalogue when the add-on takes it), the video's name and size;
 // its results beside an installed source's, languages as the app's codes; a broken add-on (HTTP 500, bad JSON) not
 // holding the others back; the per-source switch; a subtitles-only add-on never asked for streams, and a record
 // kept before (streams only) never asked for subtitles.

@@ -1,6 +1,6 @@
 // node tests/videohosts.cjs: the sites yt-dlp is always asked about are one list on every platform — the page's
 // (src/video/ytdlp.ts, the source), Electron's (desktop/ytdlp.cjs) and the Rust core's (core/kt-core videotools.rs) —;
-// this fails when one drifts. Also: the forms of a YouTube address (music., m., nocookie, shorts, live) are all covered.
+// this fails when one drifts. Also: the forms of a video site address (music., m., nocookie, shorts, live) are all covered.
 const fs = require('node:fs'); const path = require('node:path');
 const R = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c ? '' : '  ' + JSON.stringify(x))); if (!c) fails++; };

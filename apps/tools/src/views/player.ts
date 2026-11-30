@@ -1,4 +1,4 @@
-// Playing a video: in another app (VLC, MX Player, mpv… on a phone; the system's player on a computer) or in the
+// Playing a video: in another app (another app on a phone; the system's player on a computer) or in the
 // app's own player — the Player add-on, installed on the spot the first time it is chosen. Which one is asked each
 // time until a choice is remembered (Settings → Player). The web has only the in-app way.
 import { h, icon, iconButton, toast, openSheet } from '../ui/dom';

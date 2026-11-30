@@ -1,4 +1,4 @@
-// The TV & Movies add-on (the repository served from disk, Cinemeta and Torrentio answered by stubs, the desktop
+// The TV & Movies add-on (the repository served from disk, the catalogue and the stream service answered by stubs, the desktop
 // bridge faked): installed from Settings, its tab, Discover, a series' page, an episode's releases — one added
 // with only its own file of the season pack —, and a pack's files chosen by hand.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');

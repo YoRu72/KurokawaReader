@@ -1,4 +1,4 @@
-// The picture, VLC's and REX Player's way: brightness, contrast, saturation, hue (the browser's own filters),
+// The picture, another player's way: brightness, contrast, saturation, hue (the browser's own filters),
 // gamma, sharpness and colour temperature (an SVG filter of the app's), presets of them, rotation, mirroring and
 // cropping to a ratio.
 import type { PlayerPrefs } from './prefs';

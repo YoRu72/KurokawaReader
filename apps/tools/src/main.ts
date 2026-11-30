@@ -146,7 +146,7 @@ function mountInner(route: Route): void {
     case 'tvTitle': current = lazyView(() => import('./views/tvTitle').then((m) => m.tvTitleView(route.type, route.id, route.season, { addon: route.addon, addonType: route.addonType }))); break;
     case 'search': current = lazyView(() => import('./views/search').then((m) => m.searchView(route.q))); break;
     case 'add': {
-      // An AniList or MyAnimeList page opened with the app goes to the show's page (Open in Seanime's idea);
+      // An AniList or MyAnimeList page opened with the app goes to the show's page (Open in another app's idea);
       // anything else into the Add sheet.
       const u = route.u ?? '';
       // (A link that adds a manifest add-on: a sheet that shows its host and asks first — never installed by itself.)

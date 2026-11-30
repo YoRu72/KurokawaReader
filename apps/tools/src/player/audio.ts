@@ -1,11 +1,11 @@
-// The player's sound, VLC's way, through the browser's audio graph: a 10-band equaliser (VLC's bands and
-// presets) with its preamp, loudness evened out (a compressor: VLC's «normalize», a night mode), mono, the
+// The player's sound, another player's way, through the browser's audio graph: a 10-band equaliser (another player's bands and
+// presets) with its preamp, loudness evened out (a compressor: another player's «normalize», a night mode), mono, the
 // left/right balance, the sound delayed against the picture, and a boost past 100%. The graph is made only when
 // one of these is first used (a video's sound, once routed through it, stays routed).
 import type { EqBands } from './prefs';
 
 export const EQ_FREQS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
-/** VLC's presets (preamp, then the ten bands in dB); the preamp is given relative to Flat's (+12 dB in VLC). */
+/** another player's presets (preamp, then the ten bands in dB); the preamp is given relative to Flat's (+12 dB in another player's). */
 export const EQ_PRESETS: Record<string, { pre: number; bands: EqBands }> = {
   flat: { pre: 12, bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
   classical: { pre: 12, bands: [0, 0, 0, 0, 0, 0, -7.2, -7.2, -7.2, -9.6] },

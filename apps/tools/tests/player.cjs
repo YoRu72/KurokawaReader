@@ -1,7 +1,7 @@
-// The player (REX Player's and VLC's features) on a finished download (the Android plugin faked, a short WebM
+// The player (other players' features) on a finished download (the Android plugin faked, a short WebM
 // made by ffmpeg and served here, its subtitle beside it): the subtitle found and shown; double taps seeking and
 // adding up; the equaliser's presets; rotation, looks and sharpness; bookmarks on the bar; jumping to a time;
-// line-by-line subtitle seeking and VLC's two-tap sync; previews over the seek bar; the preferences panel.
+// line-by-line subtitle seeking and another player's two-tap sync; previews over the seek bar; the preferences panel.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os'); const { execFileSync } = require('node:child_process');
 const DIST = path.join(__dirname, '..', 'dist');
 const MEDIA = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-player-'));

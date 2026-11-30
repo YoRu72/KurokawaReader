@@ -97,7 +97,7 @@ export function videoPanel(onChange: () => void): VideoPanel {
     }
     const i = info;
     const meta = [i.uploader, dur(i.duration), i.site].filter(Boolean).join(' · '); const changed = changeNote;
-    // (Return YouTube Dislike: likes and dislikes of a YouTube video from its open API, when the setting asks.)
+    // (an open dislikes API: likes and dislikes of a video from a video site from its open API, when the setting asks.)
     // (Asked once per video and kept — not on every redraw —, and only after the qualities are on screen: never in their way.)
     const rydLine = h('p', { class: 'src video-ryd', dir: 'ltr', hidden: true }); if (s.videoRyd !== false && /youtube/i.test(i.site ?? '') && i.id) { const put = (v: Ryd | null) => { if (!v) return; rydLine.hidden = false; rydLine.replaceChildren(icon('thumbUp'), h('span', null, localDigits(v.likes)), h('span', { class: 'sep' }, '·'), icon('thumbDown'), h('span', null, localDigits(v.dislikes))); }; const kept = RYD.get(i.id); if (kept) void kept.then(put); else setTimeout(() => { if (!rydLine.isConnected) return; const p = rydOf(i.id); void p.then(put); }, 0); }
     const langs = s.subLangs.filter((l) => i.subtitles.some((x) => x === l || x.startsWith(`${l}-`)));
