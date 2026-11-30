@@ -278,7 +278,7 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
     ok('the same folder again is refused', /already/i.test(await page.$eval('.sheet .hint', (e) => e.textContent)) && (await page.$$('.folder-card')).length === 1);
     // The hidden extension: "OTL" in the + sheet fetches its manifest from the app's repository (listed
     // nowhere) and adds server.elscione.com's folder — an h5ai server, here a mock shaped like the real one.
-    await ctx.route('https://raw.githubusercontent.com/kawafurina/Kurokawapersonalstuff/main/repo/reader/otl.json', async (route) => route.fulfill({ response: await route.fetch({ url: 'http://localhost:5401/extensions/otl.json' }) }));
+    await ctx.route('https://raw.githubusercontent.com/YoRu72/KurokawaReader/main/repo/reader/otl.json', async (route) => route.fulfill({ response: await route.fetch({ url: 'http://localhost:5401/extensions/otl.json' }) }));
     await ctx.route('https://server.elscione.com/**', async (route) => {
       const req = route.request(); const u = new URL(req.url());
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' } });
@@ -519,7 +519,7 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
     ok('a series\' page from the index at once; a volume published since appears when the site has answered', redrawn === 1 && gamma.join() === 'Volume 1,Volume 2,Volume 3');
     if (redrawn !== 1 || gamma.length !== 3) console.log('  gamma:', JSON.stringify({ redrawn, gamma }));
     // A repository whose list is gone: the refresh fails, the reason shown where it is listed; a refresh that works clears it.
-    const MANIFEST_URL = 'https://raw.githubusercontent.com/kawafurina/Kurokawapersonalstuff/main/repo/reader/otl.json';
+    const MANIFEST_URL = 'https://raw.githubusercontent.com/YoRu72/KurokawaReader/main/repo/reader/otl.json';
     const gone = (route) => route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '404: Not Found' });
     await page.route(MANIFEST_URL, gone);
     const refresh = async () => { await page.goto(base + '#/sources'); await page.waitForSelector('.folder-card', { timeout: 15000 }); await page.waitForTimeout(300); await page.click('.folder-card:has-text("Officially Translated") button[data-icon="more"]'); await page.waitForSelector('.sheet'); await page.click('.sheet button:has-text("Fetch the list again")'); await page.waitForTimeout(1200); };

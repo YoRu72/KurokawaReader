@@ -128,7 +128,7 @@ def main():
         open(os.path.join(out, 'SOURCE.txt'), 'w').write(
             'The High-quality GIF add-on of Kurokawa Tools is this program, built without changes from its own source:\n'
             'repository: %s\ntag: %s\ncommit: %s\nlicence: see LICENSE (GNU Affero General Public License, version 3 or later)\n'
-            'built by: .github/workflows/pack-gif.yml of https://github.com/kawafurina/Kurokawapersonalstuff\n' % (repo, tag, commit))
+            'built by: .github/workflows/pack-gif.yml of https://github.com/YoRu72/KurokawaReader\n' % (repo, tag, commit))
         print(open(os.path.join(out, 'SOURCE.txt')).read())
     elif cmd == 'credits':
         repo, tag, commit, lic, out = a[1:6]

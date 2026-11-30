@@ -15,6 +15,7 @@ const OLD = 'https://raw.githubusercontent.com/Someone/KurokawaReader/main/repo/
 const stored = [
   { key: 'otlkey', url: `${OLD}/otl.json`, given: 'otl', name: 'Officially Translated Light Novels', kind: 'folder', addedAt: 1, items: [], folder: 'https://books.example/OTL/', flavor: 'h5ai', version: '1.2.0', error: 'HTTP 404' },
   { key: 'rankey', url: `${OLD.replace('/main/', '/refs/heads/main/')}/ranobe.json`, given: `${OLD}/ranobe.json`, name: 'Site', kind: 'site', addedAt: 2, items: [] },
+  { key: 'awaykey', url: 'https://raw.githubusercontent.com/kawafurina/Kurokawapersonalstuff/main/repo/reader/otl.json', given: 'https://raw.githubusercontent.com/kawafurina/Kurokawapersonalstuff/main/repo/reader/otl.json', name: 'Away', kind: 'folder', addedAt: 4, items: [] },
   { key: 'other', url: 'https://raw.githubusercontent.com/someone-else/novels/main/index.json', given: 'https://github.com/someone-else/novels', name: 'Theirs', kind: 'lnreader', addedAt: 3, items: [{ id: 'a', name: 'A', lang: 'en', site: '', version: '1', icon: '', url: 'https://x.example/a.js' }] },
 ];
 
@@ -26,12 +27,13 @@ const stored = [
     await p.goto(`http://127.0.0.1:${port}/`); await p.addScriptTag({ url: '/t.js' }); await p.waitForFunction(() => !!window.T);
     await p.evaluate((s) => window.T.db.db.setMeta('sources:repos', s), stored);
     const r = await p.evaluate(async () => { const list = await window.T.repos.listRepos(); const again = await window.T.db.db.getMeta('sources:repos'); return { list, again, otl: window.T.home.addonUrl('reader/otl.json'), ranobe: window.T.home.addonUrl('reader/ranobe.json') }; });
-    const [otl, ran, other] = r.list;
+    const [otl, ran, away, other] = r.list;
     ok('the word «otl» now points at the add-on folder where the repository is', otl.url === r.otl, otl.url);
     ok('… its key, name, folder, server and version are the same', otl.key === 'otlkey' && otl.name === stored[0].name && otl.folder === stored[0].folder && otl.flavor === 'h5ai' && otl.version === '1.2.0');
     ok('… and the old «not found» is cleared, so it is not shown as broken', !otl.error);
     ok('a manifest added by its old address follows the move as well', ran.url === r.ranobe && ran.key === 'rankey', ran.url);
-    ok('someone else\'s repository is left exactly as it was', JSON.stringify(other) === JSON.stringify(stored[2]));
+    ok('one added while the app lived in its temporary home comes back too', away.url === r.otl && away.key === 'awaykey', away.url);
+    ok('someone else\'s repository is left exactly as it was', JSON.stringify(other) === JSON.stringify(stored[3]));
     ok('the new addresses are kept, not worked out again on every start', JSON.stringify(r.again) === JSON.stringify(r.list));
     ok('nothing is fetched to do it', outside.length === 0, outside);
     ok('no page errors', errors.length === 0, errors);

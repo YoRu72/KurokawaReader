@@ -71,10 +71,10 @@ export async function listRepos(): Promise<Repo[]> {
   if (moved) await db.setMeta(META, cache);
   return cache;
 }
-/** The app's repository moved: an extension added from its add-on folder (a word like «otl», or the file's
+/** The app's repository moved (and moved back): an extension added from either home's add-on folder (a word like «otl», or the file's
  *  address in the old repository) is fetched from where that folder is now. The key stays, so nothing
  *  installed or kept from it is lost. */
-const OLD_ADDON = /^https?:\/\/raw\.githubusercontent\.com\/[^/]+\/KurokawaReader\/(?:refs\/heads\/)?[^/]+\/repo\/(.+)$/i;
+const OLD_ADDON = /^https?:\/\/raw\.githubusercontent\.com\/[^/]+\/(?:KurokawaReader|Kurokawapersonalstuff)\/(?:refs\/heads\/)?[^/]+\/repo\/(.+)$/i;
 export function rehomed(r: Repo): Repo {
   const word = hiddenAddress(r.given);
   const old = OLD_ADDON.exec(r.url);
