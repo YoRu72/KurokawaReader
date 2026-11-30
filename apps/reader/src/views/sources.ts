@@ -17,7 +17,7 @@ import { archiveSource } from '../sources/archive';
 import { shamelaSource, addToLibrary, downloadBook, readBookFile, expandToc, catalogueState, buildCatalogue, isWeb, type ShamelaToc } from '../sources/shamela';
 import * as link from '../sources/shamelalink';
 import { passChallenge, forgetSite, openSite, openBrowser, resetBrowser } from '../sources/http';
-import { listRepos, addRepo, removeRepo, refreshRepo, renameRepo, langLabel, KIND_APP, cachedVersion, pluginCode, installedItems, installExtension, uninstallExtension, addExtensionByLink, installedVersions, newer, type Repo, type ExtItem } from '../sources/repos';
+import { listRepos, addRepo, removeRepo, refreshRepo, renameRepo, langLabel, KIND_APP, cachedVersion, pluginCode, installedItems, installExtension, uninstallExtension, addExtensionByLink, installedVersions, newer, repoErrorText, repoFailure, type Repo, type ExtItem } from '../sources/repos';
 import { folderSource } from '../sources/folder';
 import { buildExtIndex, searchExts, type ExtEntry, type ExtState } from '../sources/extsearch';
 import { schedule, peekLog, coverSource, fullCover } from '../sources/peek';
@@ -324,7 +324,7 @@ function repoSection(r: Repo, redraw: () => void): HTMLElement {
     h('span', { class: 'source-text' }, h('b', { dir: 'auto' }, r.name), h('small', null, `${kind} · ${stats}`)),
     h('span', { class: 'repo-chevron' }, icon('chevronDown')));
   sec.append(h('div', { class: 'repo-head' }, head, menu));
-  if (r.error) sec.append(h('p', { class: 'hint warn' }, r.error));
+  if (r.error) sec.append(h('p', { class: 'hint warn', dir: 'auto' }, repoErrorText(r.error)));
   const kids = h('div', { class: 'repo-kids', hidden: !open });
   if (!runnable.length) kids.append(h('p', { class: 'hint' }, novels ? t('extNotRunnable') : t('repoNoNovels', { app: kind })));
   else {
@@ -388,7 +388,7 @@ function folderSection(r: Repo, redraw: () => void): HTMLElement {
     h('span', { class: 'source-text' }, h('b', { dir: 'auto' }, r.name), h('small', { dir: 'ltr' }, where)),
     icon('chevronRight'));
   card.append(h('div', { class: 'repo-head' }, head, iconButton('more', t('more'), () => repoMenu(r, redraw))), h('p', { class: 'source-desc', dir: 'auto' }, r.kind === 'site' ? t('ranobeDesc') : t('folderSourceDesc')));
-  if (r.error) card.append(h('p', { class: 'hint warn' }, r.error));
+  if (r.error) card.append(h('p', { class: 'hint warn', dir: 'auto' }, repoErrorText(r.error)));
   return card;
 }
 /** The extension's own menu: its site, an update when there is one, opening it, its removal. `changed` runs after an
@@ -532,7 +532,7 @@ function addRepoSheet(after: () => void, kind: 'repo' | 'ext' | 'folder' = 'repo
     } catch (e) {
       const err = e as SourceError;
       const at = err instanceof SourceError ? /^noIndexAt:(\d+):(.*):(https?:.*)$/.exec(err.message) : null;
-      status.textContent = at ? t('repoNoIndexAt', { status: at[1], title: at[2] ? t('repoNoIndexTitle', { title: at[2] }) : '' }) : err instanceof SourceError && err.kind === 'parse' ? (err.message === 'badRepoUrl' ? t('repoBadUrl') : err.message === 'noIndex' ? t('repoNoIndex') : err.message === 'notExtension' ? t('notExtension') : describe(e)) : describe(e);
+      status.textContent = at ? t('repoNoIndexAt', { status: at[1], title: at[2] ? t('repoNoIndexTitle', { title: at[2] }) : '' }) : err instanceof SourceError && err.kind === 'parse' ? (err.message === 'badRepoUrl' ? t('repoBadUrl') : err.message === 'noIndex' ? t('repoNoIndex') : err.message === 'notExtension' ? t('notExtension') : describe(e)) : err instanceof SourceError && (/^HTTP \d+$/.test(err.message) || /time ?out|timed out/i.test(err.message)) ? repoErrorText(repoFailure(e)) : describe(e);
       // (A site whose check wants a person: passed from here, then the address is read again.)
       if (err instanceof SourceError && err.kind === 'cloudflare' && /^https?:\/\//i.test(given) && !sh.body.querySelector('.check-btn')) {
         status.after(h('button', { type: 'button', class: 'btn tonal check-btn', onclick: (ev: Event) => { (ev.currentTarget as HTMLElement).remove(); void passChallenge(given).then(() => go.click()); } }, icon('globe'), t('passCheck')));
@@ -2119,7 +2119,7 @@ function describe(e: unknown): string {
     if (err.kind === 'blocked') return t('sourceBlocked', { what: err.detail ? t('siteSaid', { title: err.detail }) : '' }) + oldWebView();
     if (err.kind === 'rate') return t('sourceRate');
     // (A sentence a source wrote for the reader — a folder refused, a page of its own — is said as it is.)
-    const said = /\s/.test(err.message) && err.message.length > 12 && /[.!?…]$/.test(err.message.trim());
+    const said = (/\s/.test(err.message) || /[\u3000-\u9fff\uac00-\ud7af]/.test(err.message)) && err.message.length > 8 && /[.!?…。！？]$/.test(err.message.trim());
     if (err.kind === 'auth') return said ? err.message : t('shamelaLinkNeeded');
     if (err.kind === 'cors') return t('sourceNeedsApp');
     if (err.kind === 'parse') return err.message === 'notRunnable' ? t('extNotRunnable') : err.message === 'noExtension' ? t('extGone') : said ? err.message : t('sourceParse');

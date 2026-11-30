@@ -11,7 +11,9 @@ import { swipeable } from '../ui/swipe';
 import { claimTouch } from '../ui/touchOwner';
 import { pullToRefresh } from '../ui/gestures';
 import { h, icon, iconButton, toast, openSheet, pickSheet, onLongPress } from '../ui/dom';
-import { t, formatBytes, formatDate, formatDateShort, formatRowDate, localDigits, countFiles, countItems, countFolders } from '../i18n';
+import { t, formatBytes, formatDate, formatDateShort, formatRowDate, localDigits, countFiles, countItems, countFolders, countLabel, getLang } from '../i18n';
+/** A count of files standing alone: «العدد: 2» in Arabic, «2 files» elsewhere. */
+const countLabelFiles = (n: number): string => (getLang() === 'ar' ? countLabel(n) : countFiles(n));
 import { ktPlugin, listen, nativePlatform } from '../native';
 import { navigate, previousPath } from '../router';
 import { onBack as onBackStep } from '../ui/backstack';
@@ -245,8 +247,19 @@ const dayOf = (ms: number): string => { const d = new Date(ms); const now = new 
  *  address; embedded (two panes) it keeps quiet and tells the other pane through `peer`. */
 export type Pane = HTMLElement & { dispose?: () => void; pathNow: () => string; dropIn: (op: 'copy' | 'move', paths: string[]) => Promise<void>; reload: () => void; /** The view (list or grid) changed: button and rows redrawn in place. */ restyle: () => void; /** A computer's keyboard focus moved here from the other pane (F6, Tab). */ focusPc?: () => void };
 /** Another app's «pick a file» (views/pick.ts): the page as a picker — files of the kind asked chosen, folders walked. */
+/** (D5) Where a picker opens: the folder this asking app last picked from, else the last one any app did. */
+const PICK_BY = 'kt.files.pickLast.by', PICK_RECENT = 'kt.files.pickRecent';
+const readJson = <T,>(k: string, d: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? 'null') as T | null; return v ?? d; } catch { return d; } };
+function pickStart(caller: string): string { const by = readJson<Record<string, string>>(PICK_BY, {}); if (caller && typeof by[caller] === 'string') return by[caller]; try { return localStorage.getItem('kt.files.pickLast') ?? ''; } catch { return ''; } }
+/** The folder a pick came from, kept: for this app, for any app, and among the last four picked from. */
+function notePick(caller: string, dir: string): void {
+  try { localStorage.setItem('kt.files.pickLast', dir); } catch { /* none */ }
+  if (caller) { const by = readJson<Record<string, string>>(PICK_BY, {}); delete by[caller]; by[caller] = dir; const keys = Object.keys(by); for (const k of keys.slice(0, Math.max(0, keys.length - 30))) delete by[k]; try { localStorage.setItem(PICK_BY, JSON.stringify(by)); } catch { /* none */ } }
+  const rec = [dir, ...readJson<string[]>(PICK_RECENT, []).filter((x) => typeof x === 'string' && x !== dir)].slice(0, 4); try { localStorage.setItem(PICK_RECENT, JSON.stringify(rec)); } catch { /* none */ }
+}
+const pickRecent = (): string[] => readJson<string[]>(PICK_RECENT, []).filter((x) => typeof x === 'string' && !!x).slice(0, 4);
 /** `done` may answer the paths that could not be handed over (nothing was): the screen says so and waits. */
-export type PickMode = { req: PickRequest; done: (paths: string[]) => void | Promise<string[] | void>; cancel: () => void };
+export type PickMode = { req: PickRequest; done: (paths: string[]) => void | Promise<string[] | { refused: string[]; why?: string } | void>; cancel: () => void };
 type PaneOpts = { embedded?: boolean; side?: 'a' | 'b'; peer?: () => Pane | null; pick?: PickMode; /** Opened by another app («Open with»): its folders walked inside the page; Back at `start` hands back to that app. */ handedIn?: { start: string; leave: () => void } };
 /** Two panes when the reader asked and the screen is wide enough, else one. */
 export function filesView(route: { p?: string; save?: string; c?: string }): HTMLElement {
@@ -265,7 +278,8 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
   // (A picker, like a pane beside another, keeps the address as it is: its folders are walked inside the page.)
   const pk = po.pick; const quiet = !!po.embedded || !!pk || !!po.handedIn;
   // (Another app's picker: like the reference pickers, a list with each folder's count and date — its own view.)
-  if (pk) { if (!pageView) pageView = prefs.view; prefs.view = (() => { try { const v = localStorage.getItem('kt.files.pickView'); return v === 'grid' || v === 'gallery' ? v : 'list'; } catch { return 'list'; } })(); }
+  // (D5: a request for pictures or videos only — «attach a photo» — opens on the pictures themselves, until a view is chosen here.)
+  if (pk) { if (!pageView) pageView = prefs.view; const media = pk.req.mimes.length > 0 && pk.req.mimes.every((m) => /^(image|video)\//.test(m)); prefs.view = (() => { try { const v = localStorage.getItem('kt.files.pickView'); return v === 'grid' || v === 'gallery' || v === 'list' ? v : media ? 'gallery' : 'list'; } catch { return media ? 'gallery' : 'list'; } })(); }
   // (A computer's file manager — details list, navigation pane, address bar, status bar, keys — in views/filesPc.ts, loaded on the first folder shown there.)
   let pcm: typeof import('./filesPc') | null = null; let pcCtl: import('./filesPc').PcCtl | null = null;
   const body = h('div', { class: 'files-body' }); const sizeNote = h('p', { class: 'hint files-sizenote', hidden: true });
@@ -325,7 +339,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
   { let byTouch = false; let last: { el: Element | null; at: number } = { el: null, at: 0 };
     root.addEventListener('pointerdown', (e) => { byTouch = e.pointerType === 'touch'; }, true);
     root.addEventListener('click', (e) => { if (!byTouch) return; const b = (e.target as Element).closest?.('button, [role="button"]'); if (!b) return; const now = performance.now(); if (last.el === b && now - last.at < 450) { e.stopPropagation(); e.preventDefault(); return; } last = { el: b, at: now }; }, true); }
-  let at = mendScheme(route.p ?? (route.c ? '' : pk ? (() => { try { return localStorage.getItem('kt.files.pickLast') ?? ''; } catch { return ''; } })() || prefs.home || '' : (prefs.rememberLast === false ? prefs.home ?? '' : (po.side === 'b' ? prefs.lastB : prefs.last) ?? prefs.home ?? ''))); let remotes: Conn[] = [];
+  let at = mendScheme(route.p ?? (route.c ? '' : pk ? pickStart(pk.req.caller) || prefs.home || '' : (prefs.rememberLast === false ? prefs.home ?? '' : (po.side === 'b' ? prefs.lastB : prefs.last) ?? prefs.home ?? ''))); let remotes: Conn[] = [];
   let vroots: VRoots = { shell: null, trees: [], shizuku: false };
   const remoteNow = (): Conn | null => (isRemote(at) ? remotes.find((c) => c.id === parseRemote(at).id) ?? null : null); void remoteNow; let collection: string | null = route.c ?? null; let entries: Entry[] = []; let query = ''; let selecting = false; const picked = new Set<string>(); let roots: Root[] = []; let allFiles = true; let gone = false;
   // (Pictures: asked for only as rows come near the screen, a few at a time — ui/thumbs.ts —; the phone's from its
@@ -666,7 +680,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
     // (A phone: a row swiped back toward the reading's start is deleted (asked first, as always) — the other way
     // is the drawer's.)
     if (!quiet && !ae.special && !isApps(e.path) && !isVirtual(e.path) && plug()) {
-      const del = { label: t('delete'), icon: 'trash', run: () => void confirmDelete([e.path]) }; const back = () => (getComputedStyle(document.documentElement).direction === 'rtl' ? { right: del } : { left: del });
+      const del = { label: t('delete'), icon: 'trash', run: () => void confirmDelete([e.path]) }; const back = () => ({ left: del });   // (toward the line's start: ui/swipe.ts mirrors it in Arabic)
       swipeable(el, back, icon, () => !selecting && !collection);
     }
     if (po.embedded) { el.draggable = true; el.addEventListener('dragstart', (ev) => { const ps = picked.has(e.path) ? [...picked] : [e.path]; ev.dataTransfer?.setData('text/kt-paths', JSON.stringify(ps)); ev.dataTransfer?.setData('text/plain', ps.join('\n')); if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'copyMove'; }); }
@@ -733,10 +747,14 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
       { ic: 'trash', label: t('delete'), prio: 5, danger: true, run: () => void confirmDelete([...picked]) },
       ...(plug() && !isVirtual(at) ? [{ ic: 'lock', label: t('vaultLock'), prio: 8, run: () => { const ps = [...picked]; leaveSel(); void import('./filesMore').then((m) => { if (!m.canVault()) { toast(t('vaultUnavailable'), 'error'); return; } m.vaultSheet(!ps.every((x) => /\.kurokawa$/i.test(x)), ps, jobRow, () => void load()); }); } }] : []),
       ...(one ? [{ ic: 'pen', label: t('rename'), prio: 4, run: () => renameSheet(one) }] : []),
-      { ic: 'share', label: t('share'), prio: 6, run: () => void shareMany([...picked]) }];
+      { ic: 'share', label: t('share'), prio: 6, run: () => void shareMany([...picked]) },
+      ...(capturable([...picked]).length ? [{ ic: 'aperture', label: t('capInCapture'), prio: 7, run: () => toCapture(capturable([...picked])) }] : [])];
     paintSelBar();
   };
   const leaveSel = () => { selecting = false; picked.clear(); applySel(); drawSel(); };
+  /** Video files sent to the Capture section (it lists them and, as set there, captures them by itself). */
+  const capturable = (ps: string[]): Entry[] => ps.map((p) => entries.find((x) => x.path === p)).filter((x): x is Entry => !!x && !x.dir && !isVirtual(x.path) && !isArc(x.path) && kindOfFile(x.name) === 'video');
+  const toCapture = (es: Entry[]): void => { if (!es.length) return; leaveSel(); void import('../capture/live').then(async (m) => { await m.addFiles(es.map((x) => ({ src: x.path, name: x.name, size: x.size > 0 ? x.size : undefined, mtime: x.mtime > 0 ? x.mtime : undefined }))); navigate('/capture'); }); };
   const invertSel = () => { for (const e of shown()) { if (picked.has(e.path)) picked.delete(e.path); else picked.add(e.path); } if (!picked.size) selecting = false; applySel(); drawSel(); };
   // (Drag-choosing: after the long press, the finger moving on over rows chooses the rows it passes; at the screen's top or
   // bottom edge the list scrolls. The touch is the drag's alone — taken through the touch owner — until the finger is up.)
@@ -756,7 +774,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
   const multiMoreSheet = (): void => {
     const sh = openSheet(t('filesSelCount', { n: localDigits(picked.size) }), t('close')); const ps = [...picked];
     const act = (ic: string, label: string, fn: () => void) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'name' }, label));
-    const g1: HTMLElement[] = [act('share', t('share'), () => void shareMany(ps))];
+    const vids = capturable(ps); const g1: HTMLElement[] = [act('share', t('share'), () => void shareMany(ps)), ...(vids.length ? [act('aperture', t('capInCaptureN', { n: localDigits(vids.length) }), () => toCapture(vids))] : [])];
     const g2: HTMLElement[] = [act('pen', t('filesBatchRename'), () => void batchRename()), ...(arcOk() ? [act('archive', t('filesCompress'), () => void compress(ps))] : []), ...(comparePair() ? [act('columns', t('filesCompare'), () => { const pr = comparePair(); if (pr) runCompare(pr); })] : [])];
     const g3: HTMLElement[] = plug() && !isVirtual(at) ? [act('lock', t('vaultLock'), () => { leaveSel(); void import('./filesMore').then((m) => { if (!m.canVault()) { toast(t('vaultUnavailable'), 'error'); return; } m.vaultSheet(!ps.every((x) => /\.kurokawa$/i.test(x)), ps, jobRow, () => void load()); }); })] : [];
     sh.body.append(...[g1, g2, g3].filter((g) => g.length).map((g) => h('div', { class: 'dest-list more-grp' }, ...g)));
@@ -787,25 +805,25 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
 
   // ---- the picker: what is chosen (kept while folders are walked), the bar with Cancel and Select
   const chosen = new Map<string, Entry>();
-  let showAll = false; const pickLastKey = 'kt.files.pickLast';
+  let showAll = false;
   const pickable = (e: Entry): boolean => !!pk && !e.dir && !isVirtual(e.path) && !isApps(e.path) && (showAll || mimeMatches(mimeOfName(e.name), pk.req.mimes));
   /** The answer: the folder it came from is kept (apart from ordinary browsing) for next time. */
   const finishPick = (paths: string[]) => {
     if (!pk || !paths.length) return; if (paths.some((x) => refused.has(x))) { drawPick(); return; }
-    const dir = paths[0].replace(/\/[^/]*$/, '') || '/'; try { localStorage.setItem(pickLastKey, dir); } catch { /* none */ }
-    void Promise.resolve(pk.done(pickResult(pk.req, paths))).then((r) => { if (gone || !Array.isArray(r) || !r.length) return; for (const x of r) refused.add(x); drawPick(); });
+    const dir = paths[0].replace(/\/[^/]*$/, '') || '/'; notePick(pk.req.caller, dir);
+    void Promise.resolve(pk.done(pickResult(pk.req, paths))).then((r) => { const list = Array.isArray(r) ? r : r && Array.isArray(r.refused) ? r.refused : []; if (gone || !list.length) return; refusedWhy = !Array.isArray(r) && r?.why === 'gone' ? 'gone' : 'nolink'; for (const x of list) refused.add(x); drawPick(); });
   };
   // (Files Android could not give the asking app a link to: said here — which, and why —, and nothing handed back
   // until they are taken out of the choice, or Cancel.)
-  const refused = new Set<string>(); const pickNote = h('p', { class: 'pick-refused', role: 'alert', hidden: true });
+  const refused = new Set<string>(); let refusedWhy: 'nolink' | 'gone' = 'nolink'; const pickNote = h('p', { class: 'pick-refused', role: 'alert', hidden: true });
   const pickCount = h('span', { class: 'pick-count' });
   const pickGo = h('button', { type: 'button', class: 'btn primary', onclick: () => { if (pk && chosen.size) finishPick([...chosen.keys()]); } }) as HTMLButtonElement;
   const drawPick = () => {
     if (!pk) return; const n = chosen.size; const one = n === 1 ? [...chosen.values()][0] : undefined;
-    pickCount.classList.toggle('has', n > 0); pickCount.textContent = !n ? t('pickNothingYet') : one ? one.name : countFiles(n);
+    pickCount.classList.toggle('has', n > 0); pickCount.textContent = !n ? t('pickNothingYet') : one ? one.name : countLabelFiles(n);
     const bad = [...chosen.values()].filter((e) => refused.has(e.path)); pickNote.hidden = !bad.length;
-    if (bad.length) pickNote.textContent = `${bad.length === 1 ? t('pickRefusedOne', { name: bad[0].name }) : t('pickRefusedMany', { n: localDigits(bad.length) })} ${pk.req.multiple ? t('pickRefusedFix') : t('pickRefusedFixOne')}`;
-    pickGo.replaceChildren(icon('check'), n ? t('pickAddN', { n: localDigits(n) }) : t('pickAdd')); pickGo.disabled = !n || bad.length > 0;
+    if (bad.length) pickNote.textContent = `${refusedWhy === 'gone' ? (bad.length === 1 ? t('pickGoneOne', { name: bad[0].name }) : t('pickGoneMany', { n: localDigits(bad.length) })) : bad.length === 1 ? t('pickRefusedOne', { name: bad[0].name }) : t('pickRefusedMany', { n: localDigits(bad.length) })} ${pk.req.multiple ? t('pickRefusedFix') : t('pickRefusedFixOne')}`;
+    pickGo.replaceChildren(icon('check'), n && getLang() !== 'ar' ? t('pickAddN', { n: localDigits(n) }) : t('pickAdd')); /* (Arabic: the count said once, «العدد: n» beside, never squeezed into the button) */ pickGo.disabled = !n || bad.length > 0;
   };
   const choose = (e: Entry) => {
     if (!pk) return;
@@ -955,6 +973,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
       ...G(1, (pl && !e.dir ? [act('apps', t('openWith'), () => { if (pl.appsFor) void chooseThenOpen(e); else void pl.openWith({ path: e.path, mime: mimeOf(e.name), title: e.name }); }), act('type', t('filesOpenAs'), () => openAs(e))] : [])),
       ...G(1, (!pl && !e.dir && !isVirtual(e.path) && !isArc(e.path) && desk()?.openPath ? [act('apps', t('openWith'), () => void chooseThenOpen(e))] : [])),
       ...G(1, (pl ? [act('share', t('share'), () => void pl.shareFile({ path: e.path, title: e.name }))] : [])),
+      ...G(1, (capturable([e.path]).length ? [act('aperture', t('capInCapture'), () => toCapture([e]))] : [])),
       ...G(0, (canJobs() ? [act('copy', t('filesCopy'), () => copyPicked('copy', [e.path])), act('scissors', t('filesCut'), () => copyPicked('move', [e.path]))] : [])),
       ...G(0, [act('pen', t('rename'), () => renameSheet(e))]),
       ...G(4, (pl ? [act('lock', /\.kurokawa$/i.test(e.name) ? t('vaultUnlock') : t('vaultLock'), () => void import('./filesMore').then((m) => { if (!m.canVault()) { toast(t('vaultUnavailable'), 'error'); return; } m.vaultSheet(!/\.kurokawa$/i.test(e.name), [e.path], jobRow, () => void load()); }))] : [])),
@@ -1427,6 +1446,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
     draw();
   };
 
+  let offFades: (() => void) | null = null;
   if (pk) {
     // (The picker: who asked and for what, above; Cancel and Select below; nothing that changes files.)
     root.classList.add('picker'); fab.remove(); root.querySelector('.topbar-actions button[data-icon="more"]')?.remove();
@@ -1436,8 +1456,20 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
     const kinds = kindsAsked(pk.req.mimes, { image: t('filesKindImages'), video: t('filesKindVideo'), audio: t('filesKindMusic'), text: t('filesKindDocs') });
     const sub = [pk.req.caller ? t('pickFor', { app: pk.req.caller }) : '', kinds.length ? t('pickKinds', { kinds: kinds.join(document.documentElement.lang === 'ar' ? '، ' : ', ') }) : ''].filter(Boolean).join(' · ');
     (crumbs.parentElement ?? crumbs).before(h('div', { class: 'pick-head' }, icon(pk.req.multiple ? 'copy' : 'file'), h('span', { class: 'grow' }, h('b', null, pk.req.multiple ? t('pickTitleMany') : t('pickTitle')), sub ? h('small', { dir: 'auto' }, sub) : null), ...(pk.req.mimes.length && !pk.req.mimes.includes('*/*') ? [h('label', { class: 'switch-row pick-all' }, h('span', null, t('pickShowAll')), h('input', { type: 'checkbox', onchange: (ev: Event) => { showAll = (ev.target as HTMLInputElement).checked; draw(); } }))] : [])));
-    root.append(pickNote, h('div', { class: 'pick-bar' + (pk.req.multiple ? '' : ' single'), role: 'toolbar' }, ...(pk.req.multiple ? [pickCount] : [h('span', { class: 'grow' })]), h('button', { type: 'button', class: 'btn text', onclick: () => pk.cancel() }, t('cancel')), ...(pk.req.multiple ? [pickGo] : [])));
+    // (D5: the folders picked from lately, a tap away.)
+    const rec = pickRecent();
+    if (rec.length) (crumbs.parentElement ?? crumbs).before(h('div', { class: 'pick-recent', role: 'group', 'aria-label': t('pickRecent') }, h('span', { class: 'label' }, t('pickRecent')), ...rec.map((d) => h('button', { type: 'button', class: 'chip', title: d, dir: 'auto', onclick: () => go(d) }, icon('folder'), h('bdi', null, d.split('/').pop() || d)))));
+    // (Cancel and Add of one width: the pair in a grid whose columns share the wider one's width.)
+    root.append(pickNote, h('div', { class: 'pick-bar' + (pk.req.multiple ? '' : ' single'), role: 'toolbar' }, ...(pk.req.multiple ? [pickCount] : [h('span', { class: 'grow' })]), h('span', { class: 'pick-acts' }, h('button', { type: 'button', class: 'btn tonal pick-cancel', onclick: () => pk.cancel() }, t('cancel')), ...(pk.req.multiple ? [pickGo] : []))));
     drawPick();
+    // (D5b: a row that scrolls sideways fades where it is cut — the storages and the recent folders.)
+    const fades = [root.querySelector<HTMLElement>('.files-strip'), root.querySelector<HTMLElement>('.pick-recent')].filter((x): x is HTMLElement => !!x);
+    const edge = () => { for (const el of fades) { const r = el.getBoundingClientRect(); const kids = [...el.querySelectorAll<HTMLElement>('.chip, button')].map((k) => k.getBoundingClientRect()).filter((k) => k.width > 0); if (!kids.length || !r.width) { el.classList.remove('cut-l', 'cut-r'); continue; } const lo = Math.min(...kids.map((k) => k.left)), hi = Math.max(...kids.map((k) => k.right)); el.classList.add('pick-fade'); el.classList.toggle('cut-l', lo < r.left - 1); el.classList.toggle('cut-r', hi > r.right + 1); } };
+    for (const el of fades) el.addEventListener('scroll', edge, { passive: true });
+    const fadeObs = new MutationObserver(() => requestAnimationFrame(edge)); for (const el of fades) fadeObs.observe(el, { childList: true, subtree: true });
+    const fadeRo = new ResizeObserver(() => edge()); for (const el of fades) fadeRo.observe(el);
+    offFades = () => { fadeObs.disconnect(); fadeRo.disconnect(); for (const el of fades) el.removeEventListener('scroll', edge); };
+    requestAnimationFrame(edge);
   }
   // ---- «Everywhere in my folders» (a computer's Tauri shell): its panel over the folder, loaded on first use
   let ew: import('./filesearch').Everywhere | null = null;
@@ -1531,7 +1563,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
   const unSwipe = swipeToOpen(root, () => drawer());
   // (Pulled down at the top: the folder read again — what another app changed shows.)
   const unPull = po.embedded ? () => undefined : pullToRefresh(root, () => load(), { scroller: () => body });
-  root.dispose = () => { if (pk && pageView) { prefs.view = pageView; pageView = null; } pcCtl?.dispose(); pcCtl = null; pcObs.disconnect(); stopSub?.(); stopSub = null; window.visualViewport?.removeEventListener('resize', onVv); keepScroll(); gone = true; cntReset(); dragOff?.(); document.documentElement.classList.remove('files-selecting'); offPath(); mqW.removeEventListener('change', onMqW); clearTimeout(mqT); watchSelBar(false); clipWatch.delete(drawPaste); paneWatch.delete(drawActive); for (const r of liveJobs.values()) if (r.owner === me) r.owner = null; unSwipe(); unPull(); for (const [ev, fn] of [['touchstart', onTouchStart], ['touchmove', onTouchMove], ['touchend', onTouchEnd], ['touchcancel', onTouchEnd], ['wheel', onWheel]] as const) listEl.removeEventListener(ev, fn as EventListener); fast?.dispose(); fast = null; moreIo?.disconnect(); chunkIo?.disconnect(); dropThumbs(listEl); sub?.remove(); offQ?.(); offQ = null; offUnfinished?.(); unBack(); window.removeEventListener('keydown', onKeys); window.removeEventListener('scroll', onScrollKeep); body.removeEventListener('scroll', onScrollKeep); window.removeEventListener('kt:filesearch', onEverywhere); ew?.dispose(); ew = null; void wake?.release().catch(() => undefined); };
+  root.dispose = () => { offFades?.(); offFades = null; if (pk && pageView) { prefs.view = pageView; pageView = null; } pcCtl?.dispose(); pcCtl = null; pcObs.disconnect(); stopSub?.(); stopSub = null; window.visualViewport?.removeEventListener('resize', onVv); keepScroll(); gone = true; cntReset(); dragOff?.(); document.documentElement.classList.remove('files-selecting'); offPath(); mqW.removeEventListener('change', onMqW); clearTimeout(mqT); watchSelBar(false); clipWatch.delete(drawPaste); paneWatch.delete(drawActive); for (const r of liveJobs.values()) if (r.owner === me) r.owner = null; unSwipe(); unPull(); for (const [ev, fn] of [['touchstart', onTouchStart], ['touchmove', onTouchMove], ['touchend', onTouchEnd], ['touchcancel', onTouchEnd], ['wheel', onWheel]] as const) listEl.removeEventListener(ev, fn as EventListener); fast?.dispose(); fast = null; moreIo?.disconnect(); chunkIo?.disconnect(); dropThumbs(listEl); sub?.remove(); offQ?.(); offQ = null; offUnfinished?.(); unBack(); window.removeEventListener('keydown', onKeys); window.removeEventListener('scroll', onScrollKeep); body.removeEventListener('scroll', onScrollKeep); window.removeEventListener('kt:filesearch', onEverywhere); ew?.dispose(); ew = null; void wake?.release().catch(() => undefined); };
   /** What the computer's file manager (views/filesPc.ts) may reach of this pane. */
   const pcHost = (): import('./filesPc').PcHost => ({
     root, body, listEl, side: po.side, dual: !!po.embedded, peer: () => po.peer?.() ?? null,

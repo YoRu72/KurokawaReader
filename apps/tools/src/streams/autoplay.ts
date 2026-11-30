@@ -1,0 +1,120 @@
+// «Watch now» with picking by itself: the last link reused while it is young; else the sources gathered and, as the
+// wait setting says, the pick made once (the release group of the last episode first, then the first stream or the
+// first matching the pattern); nothing picked — the list. A picked stream that does not start (an error, or nothing
+// within the start-up time) gives way to the next one after it, from where it would have started, as many times as
+// set; a message names the source it moved to; Back stops it; the user's own choice is never replaced.
+import { toast } from '../ui/dom';
+import { t } from '../i18n';
+import { getSettings } from '../settings';
+import { getEngine } from '../engine';
+import type { Task } from '../engine/types';
+import type { TorrentResult } from '../anime/providers';
+import { gather, type Session, type Target } from './gather';
+import type { StreamItem } from './parse';
+import { canPlayExternally } from '../views/player';
+import { lastLinkKey, pickPrefs, isEffectivelyEnabled, effectivePrefs, pickStream, lastLink, saveLastLink, dropLastLink, saveBinge, bingeOf, fallbackActive, FallbackRun, nextCandidate, UNLIMITED, HARD_TIMEOUT_MS, type PickCtx, type PickPrefs } from './pick';
+
+/** What a failing start is told: the reason; true when the next stream is taken (the failing start then ends quietly). */
+export type StartFail = (why: string) => boolean;
+export interface Startup { ms: number; fail: StartFail }
+export interface WatchTarget {
+  title: string; target: Target;
+  /** The title the release group and the last link belong to, and this episode's place. */
+  parentId: string; type: string; videoId: string; season?: number; episode?: number;
+  meta: Task['meta'];
+  /** A torrent started with the app's own watcher. */
+  torrent: (r: TorrentResult, startup?: Startup) => Promise<void>;
+  /** The list to choose from (nothing picked, or «Another stream»). */
+  list: () => void;
+  /** Picking by itself is off: the app's own «Watch now». */
+  plain: () => Promise<void>;
+  /** Played on from the previous episode (the next-episode rules — src/streams/nextUp.ts). */
+  next?: boolean;
+}
+// (Another app plays it: failing over is off — what happens there is not seen from here.)
+const external = (): boolean => canPlayExternally() && getSettings().playerWith === 'external';
+const torrentsHere = (): boolean => !!getEngine().streamUrl;
+/** The last link's key for this episode. */
+export const lastKeyFor = (w: Pick<WatchTarget, 'type' | 'videoId' | 'parentId' | 'season' | 'episode'>): string => lastLinkKey(w.type, w.videoId, w.parentId, w.season, w.episode);
+
+/** The pick as the wait setting says: at once on each arrival (0), after N seconds or when every source answered, or
+ *  on each arrival with no limit (the list after a minute all the same); settled once. */
+export async function waitForPick(s: Session, ctx: PickCtx, p: PickPrefs = ctx.prefs, cancelled: () => boolean = () => false): Promise<StreamItem | null> {
+  const secs = p.streamAutoPlayTimeoutSeconds; const unlimited = secs >= UNLIMITED;
+  return new Promise<StreamItem | null>((resolve) => {
+    let settled = false; let busy = false; let again = false; let timer: ReturnType<typeof setTimeout> | undefined; let off = () => {};
+    const end = (x: StreamItem | null) => { if (settled) return; settled = true; clearTimeout(timer); off(); resolve(x); };
+    const elapsed = { v: secs === 0 };
+    const evaluate = async () => {
+      if (settled) return; if (cancelled()) { end(null); return; }
+      if (busy) { again = true; return; } busy = true;
+      try {
+        const arrived = s.groups.some((g) => g.state !== 'loading'); const full = elapsed.v || !s.loading || unlimited;
+        // (Before the wait is over only the release group's own match may start; after it, the full pick.)
+        const r = await pickStream(s.items(), full ? ctx : { ...ctx, prefs: { ...ctx.prefs, streamAutoPlayMode: 'MANUAL' } });
+        if (r.pick) { end(r.pick); return; }
+        if (!s.loading) { end(null); return; }
+        if (secs === 0 && arrived) { end(null); return; }
+        if (elapsed.v && !unlimited && secs > 0) { end(null); return; }
+      } finally { busy = false; if (again && !settled) { again = false; void evaluate(); } }
+    };
+    off = s.subscribe(() => void evaluate());
+    timer = setTimeout(() => { if (unlimited) { end(null); return; } elapsed.v = true; void evaluate(); }, unlimited ? HARD_TIMEOUT_MS : secs * 1000);
+  });
+}
+
+/** «Watch now» for a target: the last link, the pick, or the list. */
+export async function watchAuto(w: WatchTarget): Promise<void> {
+  // (The next episode played on: «I choose» with next-episode playing or the release group becomes «the first stream»,
+  // for the pick and for failing over alike.)
+  const prefs = w.next ? effectivePrefs(pickPrefs(), true) : pickPrefs(); const key = lastKeyFor(w);
+  if (prefs.streamReuseLastLinkEnabled) {
+    const e = lastLink(key, prefs.streamReuseLastLinkCacheHours);
+    if (e?.item) { await play(w, e.item, prefs, { auto: true, session: null }); return; }
+  }
+  if (!isEffectivelyEnabled(prefs)) { await w.plain(); return; }
+  const { openStart } = await import('../player/starting');
+  let stop = false; const start = openStart({ title: w.title, meta: w.meta, onCancel: () => { stop = true; } }); start.status(t('watchFinding'), 8);
+  const session = await gather(w.target); if (stop) return;
+  const ctx = ctxOf(w, prefs);
+  const pick = await waitForPick(session, ctx, prefs, () => stop || start.cancelled); if (stop || start.cancelled) return;
+  start.close();
+  if (!pick) { w.list(); return; }
+  await play(w, pick, prefs, { auto: true, session });
+}
+const ctxOf = (w: WatchTarget, prefs: PickPrefs): PickCtx => ({ prefs, torrents: torrentsHere(), binge: bingeOf(w.parentId), season: w.season, episode: w.episode, ...(w.next ? { nextEpisode: true } : {}) });
+
+/** One stream started: kept as the last link and the release group; a picked one with failover when that is on. */
+export async function play(w: WatchTarget, s: StreamItem, prefs: PickPrefs = pickPrefs(), o: { auto: boolean; session: Session | null; run?: FallbackRun }): Promise<void> {
+  const key = lastKeyFor(w); saveLastLink(key, s); if (s.bingeGroup) saveBinge(w.parentId, s);
+  let run = o.run; const active = o.auto && fallbackActive(prefs, external());
+  if (active && !run) { run = new FallbackRun(prefs.streamAutoPlayFallbackMaxSources); run.mark(s, false); }
+  const startup: Startup | undefined = active && run ? { ms: prefs.streamAutoPlayFallbackStartupTimeoutSeconds * 1000, fail: (why) => failOver(w, s, prefs, run!, o.session, why) } : undefined;
+  if (s.url) await playUrl(w, s, startup);
+  else if (s.infoHash) await w.torrent(s.release, startup);
+  else { toast(t('streamCantPlay'), 'error'); w.list(); }
+}
+/** The next stream after a failed one, or the end: its last link forgotten and the reason shown. */
+function failOver(w: WatchTarget, failed: StreamItem, prefs: PickPrefs, run: FallbackRun, session: Session | null, why: string): boolean {
+  if (run.left <= 0 || run.cancelled) { dropLastLink(lastKeyFor(w)); return false; }
+  void (async () => {
+    const { openStart } = await import('../player/starting');
+    const start = openStart({ title: w.title, meta: w.meta, onCancel: () => { run.cancelled = true; } }); start.status(t('streamTryingNext'), 10);
+    const s = session ?? (await gather(w.target));
+    const next = await nextCandidate(run, failed, ctxOf(w, prefs), () => s.items(), () => s.loading);
+    if (start.cancelled || run.cancelled) return;
+    if (!next) { dropLastLink(lastKeyFor(w)); start.fail(t('streamFallbackNone', { why }), { another: w.list }); return; }
+    run.mark(next, true); start.close();
+    toast(t('streamFellBack', { name: next.sourceKind === 'builtin' ? t('streamBuiltin') : next.sourceName }), 'info', 4000);
+    await play(w, next, prefs, { auto: true, session: s, run });
+  })();
+  return true;
+}
+async function playUrl(w: WatchTarget, s: StreamItem, startup?: Startup): Promise<void> {
+  const { openPlayer } = await import('../views/player'); const { openStart } = await import('../player/starting');
+  const headers = s.headers ?? {}; const label = s.filename || s.release.title || w.title;
+  const start = openStart({ title: w.title, meta: w.meta, onCancel: () => undefined }); start.status(t('streamStarting'));
+  const meta = { ...(w.meta ?? {}), provider: s.sourceName, ...(s.filename ? { filename: s.filename } : {}), ...(s.videoSize ? { videoSize: s.videoSize } : {}) } as Task['meta'];
+  const inAppUrl = async () => { const S = await import('../anime/stream'); return S.playableUrl({ url: s.url!, type: /\.m3u8(\?|$)/i.test(s.url!) ? 'm3u8' : 'mp4' } as never, headers); };
+  await openPlayer('', label, { meta, origin: { url: s.url!, headers, hls: /\.m3u8(\?|$)/i.test(s.url!) }, inAppUrl, start, another: w.list, retry: () => void playUrl(w, s, startup), ...(startup ? { startup } : {}) });
+}

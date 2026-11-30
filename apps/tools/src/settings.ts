@@ -11,6 +11,8 @@ export type DarkTone = 'default' | 'grey' | 'black';
 export type Accent = 'theme' | 'graphite' | 'mono' | 'teal' | 'aqua' | 'mint' | 'olive' | 'gold' | 'sand' | 'coral' | 'rose' | 'violet' | 'custom';
 
 export interface Settings {
+  /** Capture (stills, grids, GIFs from a video): the named presets and the last recipe used, shared by the player's sheet and the Capture section. */
+  capture?: import('./capture/recipe').CaptureStore;
   uiMode: UiMode;
   /** The interface's size, in percent (phones with big system fonts want less). */
   uiScale: number;
@@ -50,6 +52,8 @@ export interface Settings {
   maxVideo?: number;
   /** The bottom bar's places in the reader's order, and those left off it (Settings always stays). */
   navOrder?: string[]; navHidden?: string[];
+  /** A phone's bar when not every place fits: its main places, in order (unset: the first four); the rest in its «≡» menu. */
+  navMain?: string[];
   /** A page swiped sideways goes to the bottom bar's next or previous place (on by default). */
   swipeTabs?: boolean;
   /** The + menu's entries in the reader's order, and those left off. */
@@ -114,13 +118,24 @@ export interface Settings {
   anilistAutoProgress: boolean;
   /** Anime: extension repositories (Hayase index.json or Seanime marketplace URLs), the preferred quality, adult shows. */
   animeRepos: string[];
+  /** «Ask for streams from»: every source, the installed add-ons only, or the plugins only (plugins.ts). */
+  pluginScope?: 'all' | 'addons' | 'plugins';
+  /** Picking a stream by itself and going on to the next when one does not start (src/streams/pick.ts), and what the
+   *  stream list keeps of each source (src/streams/filters.ts); unset fields take their defaults. */
+  streamPick?: Partial<import('./streams/pick').PickPrefs>; streamChoice?: Partial<import('./streams/filters').ChoicePrefs>;
+  /** A metadata-service (TMDB) key the user gives the plugins, empty by default. */
+  pluginTmdbKey?: string;
   /** Auto-download rules (anime/auto.ts): a show's choices and the next episode to fetch. */
   animeAuto: unknown[];
   animeQuality: '' | '2160' | '1080' | '720' | '480';
   animeAdult: boolean;
   animeTitleLang: 'preferred' | 'romaji' | 'english' | 'native';
-  /** Subtitles: the languages wanted, in order. */
+  /** Subtitles: the languages wanted, in order (the one list the pack matcher, the search, the auto-find and the player's
+   *  choice of the video's own tracks read). */
   subLangs: string[];
+  /** Auto-find (the player's «Find subtitles automatically», kept in its preferences): the installed sources switched
+   *  off for it (add-on ids), whether only the languages above may be applied (default on), Wi-Fi only on a phone (default on). */
+  subAutoOff?: string[]; subAutoOnly?: boolean; subAutoWifi?: boolean;
   /** Settings shown as one list, or with a bar of tabs above: all, the app's own, each add-on's. */
   settingsLayout: 'tabs' | 'list';
   /** The Videos tab (the Player add-on's library: the phone's videos, the recent ones, media servers). */
@@ -175,6 +190,8 @@ export interface Settings {
   animeAskReview?: boolean;
   /** Starting a download goes to the Downloads page (default off: a small floating progress bar instead). */
   openDownloadsOnStart?: boolean;
+  /** What becomes of the data a streamed episode left on the device when the player is left: asked each time (default), kept, or deleted. */
+  streamKeep?: 'ask' | 'keep' | 'delete';
   /** Halfway through an episode, the next one starts downloading. */
   animePreloadNext?: boolean;
   /** Episodes downloaded to be watched: kept, deleted once watched, or deleted some days after. */
@@ -184,6 +201,8 @@ export interface Settings {
   /** The TV & Movies add-on: Torrentio's options, and the series followed. */
   tv?: Partial<import('./tv/torrentio').TvPrefs>;
   tvFollows?: import('./tv/library').Follow[];
+  /** Discover rows of manifest add-on catalogues the user hid (`addonId:type:catalogId`). */
+  tvHiddenRows?: string[];
   /** Hayase's lookup preference: among equally good releases, the best quality, the smallest, or the most seeded. */
   animeLookup?: 'quality' | 'size' | 'seeders';
   /** The antivirus check after a download (the computer): which scanner, a command of one's own, which kinds of file. */

@@ -7,6 +7,7 @@
 import { db, uid, type Book } from '../db';
 import { fetchDoc, fetchText, pool } from './http';
 import { isWebOnly } from '../net';
+import { t } from '../i18n';
 import * as link from './shamelalink';
 import { SourceError, type Source, type SourceFilter, type FilterValues, type SourcePage, type SourceBook, type SourceDetails, type SourceTag, type SourceChapter } from './types';
 
@@ -15,6 +16,10 @@ export const SHAMELA = (typeof localStorage !== 'undefined' && localStorage.getI
 const num = (s: string | null | undefined) => { const m = /\/(\d+)(?:[#?]|$)/.exec(s ?? ''); return m ? Number(m[1]) : 0; };
 const arDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
 const clean = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
+/** A page of the site the reader cannot read (its layout changed): said so, rather than shown as empty. */
+const unrecognised = () => new SourceError(t('shamelaUnrecognised'), 'parse');
+/** A link to a book of the site (the site's own address, or the one standing in for it). */
+const isBookLink = (href: string) => href.startsWith(`${SHAMELA}/book/`) || /^https?:\/\/(www\.)?shamela\.ws\/book\//.test(href) || href.startsWith('/book/');
 
 /* ---------- the catalogue ---------- */
 export interface Category { id: number; name: string; count: number }
@@ -26,13 +31,17 @@ export async function categories(force = false): Promise<Category[]> {
   if (cached && !force && Date.now() - cached.at < CAT_TTL) return cached.list;
   const doc = await fetchDoc(`${SHAMELA}/`);
   const list: Category[] = [];
-  for (const a of doc.querySelectorAll<HTMLAnchorElement>('a.cat_title')) {
-    const id = num(a.getAttribute('href')); if (!id) continue;
-    const count = Number(arDigits(clean(a.querySelector('.badge')?.textContent))) || 0;
-    const name = clean(a.textContent).replace(clean(a.querySelector('.badge')?.textContent), '').replace(/^\d+\.\s*/, '').trim();
+  // (The list as the site draws it now — <li class="cat_title"><a><span class="cat-name">…<span class="cat-num">808 كتاب —
+  // or as it did — <a class="cat_title">… <span class="badge">808.)
+  const seen = new Set<number>();
+  for (const a of doc.querySelectorAll<HTMLAnchorElement>('a.cat_title, .cat_title > a[href*="/category/"]')) {
+    const id = num(a.getAttribute('href')); if (!id || seen.has(id)) continue; seen.add(id);
+    const badge = clean(a.querySelector('.badge, .cat-num')?.textContent);
+    const count = Number(arDigits(badge).replace(/\D+/g, '')) || 0;
+    const name = clean(a.querySelector('.cat-name')?.textContent) || clean(a.textContent).replace(badge, '').replace(/^\d+\.\s*/, '').trim();
     list.push({ id, name, count });
   }
-  if (!list.length) throw new SourceError('parse', 'parse');
+  if (!list.length) throw unrecognised();
   await db.setMeta('shamela:cats', { at: Date.now(), list });
   return list;
 }
@@ -40,7 +49,7 @@ function parseBookItems(doc: Document, cat: number): CatalogueBook[] {
   const out: CatalogueBook[] = [];
   for (const it of doc.querySelectorAll('.book_item')) {
     const t = it.querySelector<HTMLAnchorElement>('a.book_title'); const id = num(t?.getAttribute('href')); if (!t || !id) continue;
-    const au = it.querySelector<HTMLAnchorElement>('a.text-gray');
+    const au = it.querySelector<HTMLAnchorElement>('a.book-author, a.text-gray, a[href*="/author/"]');
     const des = (it.querySelector('p.des')?.innerHTML ?? '').replace(/<br\s*\/?>/g, '\n').replace(/<[^>]+>/g, '');
     const pages = /عدد الصفحات:\s*([٠-٩\d]+)/.exec(des), vols = /عدد الأجزاء:\s*([٠-٩\d]+)/.exec(des);
     out.push({ id, title: clean(t.textContent), author: clean(au?.textContent), authorId: num(au?.getAttribute('href')), cat, pages: pages ? Number(arDigits(pages[1])) : undefined, volumes: vols ? Number(arDigits(vols[1])) : undefined, info: des.trim() });
@@ -54,13 +63,14 @@ export async function categoryBooks(cat: number, force = false): Promise<Catalog
   if (cached && !force && Date.now() - cached.at < CAT_TTL) return cached.list;
   const doc = await fetchDoc(`${SHAMELA}/category/${cat}`);
   const list = parseBookItems(doc, cat);
+  if (!list.length && !doc.querySelector('#cat_books, .book-list, .book_item')) throw unrecognised();
   await db.setMeta(key, { at: Date.now(), list });
   return list;
 }
 export interface Author { id: number; name: string; bio: string; books: CatalogueBook[] }
 export async function author(id: number): Promise<Author> {
   const doc = await fetchDoc(`${SHAMELA}/author/${id}`);
-  return { id, name: clean(doc.querySelector('h1')?.textContent), bio: clean([...doc.querySelectorAll('.heading-title + .alert')].map((e) => e.textContent).join('\n')), books: parseBookItems(doc, 0) };
+  return { id, name: clean(doc.querySelector('h1')?.textContent), bio: clean([...doc.querySelectorAll('.heading-title + .alert, .author-bio')].map((e) => e.textContent).join('\n')), books: parseBookItems(doc, 0) };
 }
 /** Every category's list, fetched once (a few dozen requests) so titles and authors can be searched without
  *  the site — and offline. */
@@ -117,7 +127,8 @@ function parseToc(ul: Element, level: number, out: ShamelaToc[], bookId: number)
     if (li.tagName !== 'LI') continue;
     const links = Array.from(li.children).filter((c) => c.tagName === 'A') as HTMLAnchorElement[];
     const a = links.find((x) => /\/book\/\d+\/\d+/.test(x.getAttribute('href') ?? ''));
-    const more = links.find((x) => x.classList.contains('exp_bu'))?.getAttribute('data-id') ?? undefined;
+    // (The [+] that folds a branch: a link once, a button now.)
+    const more = Array.from(li.children).find((x) => x.classList.contains('exp_bu'))?.getAttribute('data-id') ?? undefined;
     if (a) out.push({ title: clean(a.textContent), page: num(a.getAttribute('href')), level, more: more && !li.querySelector(':scope > ul') ? `${bookId}/${more}` : undefined });
     const sub = Array.from(li.children).find((c) => c.tagName === 'UL');
     if (sub) parseToc(sub, level + 1, out, bookId);
@@ -138,7 +149,8 @@ export async function expandToc(toc: ShamelaToc[], live?: () => boolean, budgetM
       if (!going()) return;
       try {
         const html = await fetchText(`${SHAMELA}/ajax/titlechilds/${n.more}`);
-        const doc = new DOMParser().parseFromString(`<ul>${html}</ul>`, 'text/html');
+        // (The branches as bare <li>s, or — as the site answers now — in a <ul> of their own.)
+        const doc = new DOMParser().parseFromString(/^\s*<ul[\s>]/i.test(html) ? html : `<ul>${html}</ul>`, 'text/html');
         const kids: ShamelaToc[] = []; parseToc(doc.querySelector('ul')!, n.level + 1, kids, Number(n.more!.split('/')[0]));
         n.kids = kids.map((k) => ({ ...k })); n.more = undefined;
         next.push(...n.kids.filter((k) => k.more));
@@ -175,11 +187,15 @@ async function readBookInfo(id: number): Promise<ShamelaBook> {
   const [doc, first] = await Promise.all([fetchDoc(`${SHAMELA}/book/${id}`), fetchDoc(`${SHAMELA}/book/${id}/1`)]);
   // The heading names the book ("كتاب الفقه الأكبر"); the card has the full title ("الكتاب: الفقه الأكبر (مطبوع مع…)").
   const heading = (clean(doc.querySelector('h1 a')?.textContent) || clean(doc.querySelector('h1')?.textContent)).replace(/^كتاب\s+/, '');
-  const au = doc.querySelector<HTMLAnchorElement>('h1 + div a');
+  const au = doc.querySelector<HTMLAnchorElement>('h1 + div a[href*="/author/"], h1 + p a[href*="/author/"]');
   const nass = doc.querySelector('.nass');
-  if (!nass) throw new SourceError('parse', 'parse');
+  if (!nass) throw unrecognised();
   const card = nass.cloneNode(true) as HTMLElement;
-  card.querySelectorAll('.text-left, .betaka-index, h3, div').forEach((e) => e.remove());
+  // (The card's lines: once loose in the box, now in a <div> of their own; the box's tools, headings, the
+  // contents and the author's link left out.)
+  card.querySelectorAll('.text-left, .betaka-index, .page-sub, #cont_srchBook, .reader-tools, h2, h3, h4').forEach((e) => e.remove());
+  for (const d of Array.from(card.querySelectorAll('div'))) { if (/^\s*\[?\s*صفحة المؤلف/.test(d.textContent ?? '')) d.remove(); }
+  for (const d of Array.from(card.querySelectorAll('div'))) d.replaceWith('\n', ...Array.from(d.childNodes), '\n');
   const meta: { label: string; value: string }[] = [];
   for (const line of card.innerHTML.replace(/<br\s*\/?>/g, '\n').replace(/<[^>]+>/g, '').split('\n')) {
     const m = /^\s*([^:：]{2,24})[:：]\s*(.+)$/.exec(line); if (m) meta.push({ label: clean(m[1]), value: clean(m[2]) });
@@ -188,10 +204,14 @@ async function readBookInfo(id: number): Promise<ShamelaBook> {
   const toc: ShamelaToc[] = [];
   const index = doc.querySelector('.betaka-index > ul, .betaka-index ul');
   if (index) parseToc(index, 0, toc, id);
-  const last = num(first.querySelector('input#fld_goto_bottom + a + a')?.getAttribute('href')) || num(first.querySelector('input#fld_goto_top + a + a')?.getAttribute('href'));
+  // (The last page: the pager's last link after the page box — «>>» once, «الصفحة الأخيرة» now, a button between.)
+  const lastAfter = (id: string) => { const box = first.querySelector(`input#${id}`); if (!box?.parentElement) return 0; const after = Array.from(box.parentElement.querySelectorAll('a[href*="/book/"]')).filter((a) => box.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING); return num(after[after.length - 1]?.getAttribute('href')); };
+  const last = num(first.querySelector('a[aria-label="الصفحة الأخيرة"]')?.getAttribute('href')) || lastAfter('fld_goto_bottom') || lastAfter('fld_goto_top');
   const pages = Math.max(last, 1, ...toc.map((e) => e.page));
   const volumes: ShamelaBook['volumes'] = [];
-  const parts = Array.from(first.querySelectorAll<HTMLAnchorElement>('#fld_part_top ~ div ul[role="menu"] li a')).slice(1).map((a) => ({ name: clean(a.textContent), page: num(a.getAttribute('href')) })).filter((p) => p.name && p.page);
+  // (The volumes: the menu beside the page box — after it once, its first entry a heading; before it now, in .dropdown-menu.)
+  const oldParts = Array.from(first.querySelectorAll<HTMLAnchorElement>('#fld_part_top ~ div ul[role="menu"] li a')).slice(1);
+  const parts = (oldParts.length ? oldParts : Array.from(first.querySelector('#fld_part_top')?.parentElement?.querySelectorAll<HTMLAnchorElement>('.dropdown-menu li a[href*="/book/"]') ?? [])).map((a) => ({ name: clean(a.textContent), page: num(a.getAttribute('href')) })).filter((p) => p.name && p.page);
   parts.sort((a, b) => a.page - b.page).forEach((p, i) => volumes.push({ name: p.name, from: p.page, to: parts[i + 1] ? parts[i + 1].page - 1 : pages }));
   const cat = num(doc.querySelector<HTMLAnchorElement>('.breadcrumb a[href*="/category/"], a[href*="/category/"]')?.getAttribute('href')) || undefined;
   // The title: the heading's, when the card's full title begins with it (its short form); else the card's
@@ -215,7 +235,7 @@ async function readBookInfo(id: number): Promise<ShamelaBook> {
 export function cleanPage(nass: Element): string {
   const el = nass.cloneNode(true) as HTMLElement;
   el.querySelectorAll('a.btn_tag, span.anchor, script, style, .text-left').forEach((x) => x.remove());
-  el.querySelectorAll('a').forEach((a) => { const href = a.getAttribute('href') ?? ''; if (!/^https?:\/\/shamela\.ws\/book\//.test(href) && !href.startsWith('#')) return; a.replaceWith(...Array.from(a.childNodes)); });
+  el.querySelectorAll('a').forEach((a) => { const href = a.getAttribute('href') ?? ''; if (!isBookLink(href) && !href.startsWith('#')) return; a.replaceWith(...Array.from(a.childNodes)); });
   for (const p of Array.from(el.querySelectorAll('p'))) {
     const d = document.createElement('div'); d.className = p.classList.contains('hamesh') ? 'kr-para kr-hamesh' : 'kr-para';
     if (p.classList.contains('text-center')) d.classList.add('kr-center');
@@ -242,8 +262,8 @@ export function cleanPage(nass: Element): string {
 export async function page(id: number, n: number): Promise<ShamelaPageData> {
   const doc = await fetchDoc(`${SHAMELA}/book/${id}/${n}`);
   const nass = doc.querySelector('.nass[data-page-id]') ?? doc.querySelector('.nass');
-  if (!nass) throw new SourceError('parse', 'parse');
-  const part = clean(doc.querySelector('#fld_part_top ~ div button, #fld_part_bottom ~ div button')?.textContent) || undefined;
+  if (!nass) throw unrecognised();
+  const part = clean(doc.querySelector('#fld_part_top ~ div button, #fld_part_bottom ~ div button, .pager .dropdown-toggle')?.textContent) || undefined;
   return { p: arDigits(nass.getAttribute('data-page-num') ?? (doc.querySelector<HTMLInputElement>('#fld_goto_bottom')?.value ?? String(n))), part: part && !/^\s*$/.test(part) ? part : undefined, html: cleanPage(nass) };
 }
 
@@ -338,8 +358,10 @@ export async function siteSearch(term: string, o: { page?: number; cats?: number
     const key = `${m[1]}/${m[2]}`; if (seen.has(key)) continue; seen.add(key);
     const holder = (a?.closest('div') ?? a) as Element;
     const title = clean(holder.querySelector('b, strong, .book_title')?.textContent) || clean(a?.textContent).split('[')[0].trim();
-    const author = clean(holder.querySelector('span')?.textContent).replace(/^\[|\]$/g, '').trim();
+    // (The author: the grey name after the title — not the page reference beside it, nor the title's own span.)
+    const author = clean((holder.querySelector('a span.text-gray, span.text-gray:not(.srch-page-ref)') ?? holder.querySelector('span'))?.textContent).replace(/^\[|\]$/g, '').trim();
     const sn = snip.cloneNode(true) as HTMLElement;
+    sn.querySelectorAll('button, .srch-full-toggle').forEach((e) => e.remove());
     sn.querySelectorAll('b, strong, mark, font, span[style*="color"], em').forEach((e) => { const mk = document.createElement('mark'); mk.textContent = e.textContent; e.replaceWith(mk); });
     const snippet = sn.innerHTML.replace(/<(?!\/?mark>)[^>]*>/g, '').trim();
     hits.push({ bookId: Number(m[1]), page: Number(m[2]), title, author, snippet, url: /^https?:/.test(href) ? href : `${SHAMELA}${href}` });
@@ -349,7 +371,8 @@ export async function siteSearch(term: string, o: { page?: number; cats?: number
   const total = totalM ? Number(arDigits(totalM[1]).replace(/,/g, '')) : undefined;
   const nextEl = doc.querySelector('#bu_srch_more, [data-page]');
   const next = nextEl ? Number(nextEl.getAttribute('data-page')) || undefined : undefined;
-  if (!hits.length && !/النتائج|لا توجد|لم يتم العثور|srch/.test(html) && html.length > 20000) throw new SourceError('parse', 'parse');
+  // (No hits: an answer that says so is an empty page; one the reader does not recognise is said to be one.)
+  if (!hits.length && !/النتائج|لا توجد|لم يتم العثور|لا نتائج|srch/.test(html)) throw unrecognised();
   return { hits, total, next: next && next > (o.page ?? 1) ? next : undefined };
 }
 /** The words of `q` wrapped in <mark> inside `html` (a snippet that came without them), the site's own marks kept. */

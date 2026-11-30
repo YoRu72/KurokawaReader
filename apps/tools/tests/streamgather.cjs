@@ -1,0 +1,183 @@
+// Stream gathering (src/streams/gather.ts, parse.ts, filters.ts) with fakes only — every request is answered here,
+// nothing leaves this machine. Checked: the id a film and an episode are asked by and how it is written in the
+// address (the manifest's query kept); which sources are asked (stream types and id prefixes, case-sensitive; a
+// subtitles-only or switched-off add-on not; the «Ask for streams from» setting; plugins only for their types, one
+// with no metadata id shown failing with why); all asked at once, each answer its own group as it comes, in the
+// user's order with the built-in torrents first and plugins last in the order they answered; a failed source a
+// group with its reason; copies merged inside a group (not across); every field and hint of an entry (proxy request
+// headers with Range dropped, file name and size, hash, binge group); quality, size and codec read from the text and
+// the size badge; the list choices (order, lowest quality, how many, per quality, size range, codecs); a search
+// joined, reused for fifteen minutes, dropped when empty, twelve at most, started over when refreshed.
+const path = require('node:path'); const nodeCrypto = require('node:crypto'); const esb = require('esbuild');
+const SRC = path.join(__dirname, '..', 'src');
+let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const STUBS = {
+  db: `const store = globalThis.__store; const files = globalThis.__files; export const db = { getMeta: async (k) => store[k], setMeta: async (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); }, putFile: async (k, b) => { files[k] = await b.text(); }, getFile: async (k) => (k in files ? new Blob([files[k]]) : undefined), deleteFile: async (k) => { delete files[k]; } };`,
+  http: `export const request = (u, i) => globalThis.__net(u, i || {}); export const addonFetch = () => async () => { throw new Error('no'); };`,
+  settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p);`,
+  native: `export const nativePlatform = () => 'android'; export const ktPlugin = () => null; export const listen = () => {}; export const openExternal = () => {};`,
+  addons: `export const loadIndex = async () => ({ addons: [] }); export const installed = () => false;`,
+  anilist: `export const idsOf = () => ({}); export const titlesOf = () => [];`,
+  'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
+  'anime/pluginHost': `export const callPlugin = (c) => globalThis.__call(c);`,
+};
+const stubPlugin = { name: 'stubs', setup(b) {
+  b.onResolve({ filter: /^\.\.?\// }, (a) => { const rel = path.relative(SRC, path.resolve(a.resolveDir, a.path)).replace(/\\/g, '/').replace(/\.ts$/, ''); return STUBS[rel] !== undefined ? { path: rel, namespace: 'stub' } : undefined; });
+  b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js' }));
+} };
+globalThis.__store = {}; globalThis.__files = {}; globalThis.__settings = { animeRepos: [], addonSettings: {}, addons: [], pluginScope: 'all', pluginTmdbKey: '' };
+const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } };
+globalThis.window = globalThis; globalThis.location = { hostname: 'app.example.test' };
+
+// ---------- the fake sources ----------
+const HASH = (c) => c.repeat(40);
+const asked = []; let inFlight = 0; let maxInFlight = 0; const delay = {}; const fail = {};
+const answers = {
+  alpha: [
+    { name: 'Alpha 1080p', title: 'Show.S01E02.1080p.WEB-DL.x265\n👤 12 💾 1.5 GB', infoHash: HASH('a'), fileIdx: 2, behaviorHints: { bingeGroup: 'alpha-1080', filename: 'Show.S01E02.1080p.mkv', videoSize: 1610612736, videoHash: 'abc123', proxyHeaders: { request: { Referer: ' https://ref.example.test/ ', Range: 'bytes=0-', ' ': 'x', Empty: ' ' }, response: { 'X-R': '1' } } } },
+    { name: 'Alpha dup', title: 'same hash, same file — replaces the first', infoHash: HASH('A'), fileIdx: 2 },
+    { name: 'Alpha 720', description: 'Show 720p H.264 700 MB', url: 'https://cdn.alpha.example.test/720.mp4' },
+    { name: 'Alpha nothing', title: 'no address of any kind' },
+    { name: 'Alpha yt', ytId: ' abc ', type: ' YouTube ' },
+    { name: 'Alpha ext', externalUrl: 'https://watch.example.test/page' },
+    { name: 'Alpha magnet', url: 'magnet:?xt=urn:btih:' + HASH('c') + '&dn=x', title: 'From a magnet 2160p HDR' },
+  ],
+  beta: [{ name: 'Beta 4K', title: 'Show S01E02 4K AV1 3,5 GB', url: 'https://cdn.beta.example.test/4k.mkv', behaviorHints: { notWebReady: true } }, { name: 'Alpha 1080p', title: 'the same hash as Alpha\'s, another source', infoHash: HASH('a'), fileIdx: 2 }],
+  builtin: [{ name: 'Built\n1080p', title: 'Show.S01E02.1080p\n👤 50 💾 1.4 GB ⚙️ Site', infoHash: HASH('b'), fileIdx: 0, behaviorHints: { filename: 'Show.S01E02.1080p.mkv' } }],
+};
+globalThis.__net = async (u) => {
+  asked.push(u); inFlight++; maxInFlight = Math.max(maxInFlight, inFlight);
+  try {
+    const host = /^https:\/\/([^/]+)/.exec(u)?.[1] ?? '';
+    const key = host.startsWith('alpha') ? 'alpha' : host.startsWith('beta') ? 'beta' : host.startsWith('broken') ? 'broken' : /\/stream\/(movie|series)\//.test(u) ? 'builtin' : '';
+    await new Promise((r) => setTimeout(r, delay[key] ?? 5));
+    if (key === 'broken' || fail[key]) return { status: 500, url: u, headers: {}, body: '' };
+    return { status: 200, url: u, headers: {}, body: JSON.stringify({ streams: answers[key] ?? [] }) };
+  } finally { inFlight--; }
+};
+let pluginCalls = 0;
+globalThis.__call = async (c) => { pluginCalls++; await new Promise((r) => setTimeout(r, 30)); return { ok: true, json: JSON.stringify([{ url: `https://cdn.plug.example.test/${c.args[0]}.mp4`, name: 'Plug 1080p', title: 'Plug stream', size: '2 GB' }]), logs: [] }; };
+
+(async () => {
+  const entry = `export * as G from './streams/gather'; export * as S from './streams/parse'; export * as F from './streams/filters'; export * as V from './anime/providers';`;
+  const out = await esb.build({ stdin: { contents: entry, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, plugins: [stubPlugin], logLevel: 'error' });
+  const { G, S, F, V } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+
+  // ---------- ids and addresses ----------
+  ok('a film is asked by its own id; an episode by its own video id, else «id:season:episode»', S.videoIdFor('tt1', undefined, undefined) === 'tt1' && S.videoIdFor('tt1', 1, 2, 'tt1:1:2') === 'tt1:1:2' && S.videoIdFor('tt1', 1, 2, '  ') === 'tt1:1:2' && S.videoIdFor('tmdb:5', 3, 4, 'custom-ep') === 'custom-ep');
+  ok('an id written as a path segment: letters, digits, - _ . ~ kept; «:», «*», spaces and UTF-8 escaped (upper-case hex)', S.encodeId('tt1:1:2') === 'tt1%3A1%3A2' && S.encodeId('a*b~c d') === 'a%2Ab~c%20d' && S.encodeId('é') === '%C3%A9', [S.encodeId('tt1:1:2'), S.encodeId('a*b~c d')]);
+  ok('the stream address: base, stream/<type>/<id>.json, the manifest\'s query kept as it was', S.streamUrl({ code: 'https://alpha.example.test/cfg', query: '?k=a%2Fb' }, 'series', 'tt1:1:2') === 'https://alpha.example.test/cfg/stream/series/tt1%3A1%3A2.json?k=a%2Fb');
+
+  // ---------- the installed sources ----------
+  const man = (id, resources, extra = {}) => ({ id, name: id[0].toUpperCase() + id.slice(1), version: '1.0.0', resources, types: ['movie', 'series'], idPrefixes: ['tt'], ...extra });
+  const entries = [
+    V.manifestEntry(man('alpha', ['stream']), 'https://alpha.example.test/manifest.json?k=1'),
+    V.manifestEntry(man('gamma', ['subtitles']), 'https://gamma.example.test/manifest.json'),
+    V.manifestEntry(man('beta', [{ name: 'stream', types: ['series'], idPrefixes: ['tt'] }]), 'https://beta.example.test/manifest.json'),
+    V.manifestEntry(man('delta', ['stream'], { idPrefixes: ['kitsu'] }), 'https://delta.example.test/manifest.json'),
+    V.manifestEntry(man('upper', ['stream'], { idPrefixes: ['TT'] }), 'https://upper.example.test/manifest.json'),
+    { ...V.manifestEntry(man('off', ['stream']), 'https://off.example.test/manifest.json'), enabled: false },
+    V.manifestEntry(man('broken', ['stream']), 'https://broken.example.test/manifest.json'),
+  ];
+  ok('a manifest\'s stream resource types and prefixes are kept', eq(entries[2].streamRes, { types: ['series'], idPrefixes: ['tt'] }) && eq(entries[0].streamRes, { types: ['movie', 'series'], idPrefixes: ['tt'] }), entries[2].streamRes);
+  const code = 'module.exports.getStreams = async () => [];'; const sha = nodeCrypto.createHash('sha256').update(code).digest('hex');
+  const plugin = { id: 'plugin:https://plug.example.test/manifest.json:p1', name: 'Plug', version: '1', format: 'plugin', code: 'https://plug.example.test/p1.js', enabled: true, sha256: sha, pluginTypes: ['movie', 'tv'], manifestEnabled: true };
+  const movieOnly = { ...plugin, id: 'plugin:https://plug.example.test/manifest.json:p2', name: 'Films only', pluginTypes: ['movie'] };
+  globalThis.__files[`provider:${plugin.id}`] = code; globalThis.__files[`provider:${movieOnly.id}`] = code;
+  await V.saveProviders([plugin, ...entries, movieOnly]);
+
+  const ep = { kind: 'title', type: 'series', metaId: 'tt100', season: 1, episode: 2, videoId: 'tt100:1:2', tmdbId: 77 };
+  let { sources, empty } = await G.sourcesFor(ep);
+  ok('asked for an episode: the built-in torrents, Alpha, Beta (its streams are for series), Broken and the plugin that takes series — not the subtitles-only, kitsu-only, «TT», switched-off or films-only ones', eq(sources.map((x) => x.name).sort(), ['Alpha', 'Beta', 'Broken', 'Plug', 'builtin']) && empty === null, sources.map((x) => x.name));
+  ok('order: built-in first, add-ons in the user\'s order, plugins last', eq([...sources].sort((a, b) => a.order - b.order).map((x) => x.name), ['builtin', 'Alpha', 'Beta', 'Broken', 'Plug']));
+  ({ sources } = await G.sourcesFor({ ...ep, type: 'movie', season: undefined, episode: undefined, videoId: undefined }));
+  ok('a film: Beta (series only) not asked, the films-only plugin is', !sources.some((x) => x.name === 'Beta') && sources.some((x) => x.name === 'Films only'), sources.map((x) => x.name));
+  globalThis.__settings.pluginScope = 'addons'; ({ sources } = await G.sourcesFor(ep));
+  ok('«Installed add-ons only»: no plugin', !sources.some((x) => x.kind === 'plugin') && sources.some((x) => x.kind === 'builtin'));
+  globalThis.__settings.pluginScope = 'plugins'; ({ sources } = await G.sourcesFor(ep));
+  ok('«Plugins only»: no add-on, no built-in torrents', sources.every((x) => x.kind === 'plugin'), sources.map((x) => x.kind));
+  globalThis.__settings.pluginScope = 'all';
+  const noTmdb = await G.sourcesFor({ ...ep, tmdbId: undefined });
+  ok('a plugin that cannot be asked (no metadata id) is listed to say why', noTmdb.sources.find((x) => x.name === 'Plug')?.skip === 'no TMDB id for this title');
+  ok('an id no add-on serves: the built-in torrents only for a «tt» id', (await G.sourcesFor({ ...ep, metaId: 'mal:5', videoId: 'mal:5:1:2', tmdbId: undefined })).sources.every((x) => x.kind !== 'addon' && x.kind !== 'builtin'));
+  await V.saveProviders([]);
+  ok('nothing installed and no built-in for this id: «none»', (await G.sourcesFor({ ...ep, metaId: 'mal:5', videoId: 'mal:5:1:2' })).empty === 'none');
+  await V.saveProviders([entries[3]]);
+  ok('only add-ons that do not serve this id: «incompatible»', (await G.sourcesFor({ ...ep, metaId: 'mal:5', videoId: 'mal:5:1:2' })).empty === 'incompatible');
+  await V.saveProviders([plugin, ...entries, movieOnly]);
+
+  // ---------- gathering ----------
+  delay.builtin = 120; delay.alpha = 10; delay.beta = 60;
+  asked.length = 0; maxInFlight = 0; const states = [];
+  const s = await G.gather(ep);
+  s.subscribe((x) => states.push(x.groups.map((g) => `${g.name}:${g.state}`).join(',')));
+  await s.done;
+  ok('every source asked at once', maxInFlight >= 4, maxInFlight);
+  ok('each group shown as it answers (first all loading, Alpha done before the built-in)', states[0].split(',').every((x) => x.endsWith(':loading')) && states.some((x) => /Alpha:done/.test(x) && /builtin:loading/.test(x)) && states.length >= 5, states);
+  ok('the add-on asked at its address with the encoded id and its query', asked.includes('https://alpha.example.test/stream/series/tt100%3A1%3A2.json?k=1'), asked);
+  ok('final order: built-in, Alpha, Beta, Broken, then the plugin', eq(s.groups.map((g) => g.name), ['builtin', 'Alpha', 'Beta', 'Broken', 'Plug']), s.groups.map((g) => g.name));
+  const broken = s.groups.find((g) => g.name === 'Broken');
+  ok('a failing source is a group with its reason; the others unaffected', broken.state === 'failed' && /HTTP 500/.test(broken.error) && s.groups.filter((g) => g.state === 'done').length === 4, broken);
+  const alpha = s.groups.find((g) => g.name === 'Alpha').items;
+  ok('kept: an address, a hash, a video id, an outside address; an entry with none of them dropped', alpha.length === 5 && !alpha.some((x) => x.name === 'Alpha nothing'), alpha.map((x) => x.name));
+  ok('copies inside a group merged: the later one in the earlier one\'s place', alpha[0].name === 'Alpha dup' && alpha.filter((x) => x.infoHash === HASH('a')).length === 1);
+  ok('across sources not merged (Beta keeps its copy of the same hash)', s.groups.find((g) => g.name === 'Beta').items.some((x) => x.infoHash === HASH('a')));
+  const rawA = S.parseStreamEntry(answers.alpha[0], { id: 'x', name: 'Alpha', kind: 'addon' });
+  ok('hints: binge group, file name, size, hash', rawA.bingeGroup === 'alpha-1080' && rawA.filename === 'Show.S01E02.1080p.mkv' && rawA.videoSize === 1610612736 && rawA.videoHash === 'abc123' && rawA.fileIdx === 2);
+  ok('proxy request headers: trimmed, blanks dropped, Range removed; response headers kept; not web-ready because of them', eq(rawA.headers, { Referer: 'https://ref.example.test/' }) && eq(rawA.responseHeaders, { 'X-R': '1' }) && rawA.notWebReady === true, rawA.headers);
+  ok('the headers reach the player\'s release', eq(rawA.release.headers, { Referer: 'https://ref.example.test/' }) && rawA.release.hints.filename === 'Show.S01E02.1080p.mkv');
+  const yt = alpha.find((x) => x.name === 'Alpha yt'); const mg = alpha.find((x) => x.name === 'Alpha magnet'); const u720 = alpha.find((x) => x.name === 'Alpha 720');
+  ok('a video id trimmed, a type lower-cased; a magnet\'s hash read from it; the description falls back to the title', yt.ytId === 'abc' && yt.type === 'youtube' && mg.infoHash === HASH('c') && !mg.url && rawA.description === rawA.title);
+  ok('quality, size and codec: the size hint first, else the text (binary units, comma decimals)', rawA.resolution === 1080 && rawA.size === 1610612736 && rawA.codec === 'hevc' && u720.resolution === 720 && u720.size === 700 * 1024 ** 2 && u720.codec === 'avc' && mg.resolution === 2160 && s.groups.find((g) => g.name === 'Beta').items[0].size === Math.round(3.5 * 1024 ** 3) && s.groups.find((g) => g.name === 'Beta').items[0].codec === 'av1');
+  ok('resolution as whole words: 4K, UHD, FHD, HD (not inside HDR), SD', S.resolutionOf('Film 4K') === 2160 && S.resolutionOf('uhd') === 2160 && S.resolutionOf('FHD rip') === 1080 && S.resolutionOf('HDR only') === 0 && S.resolutionOf('a HD b') === 720 && S.resolutionOf('x.SD.y') === 480 && S.resolutionOf('1440p') === 1440 && S.resolutionOf('720pp') === 0);
+  ok('size badge: one decimal in GB from 1 GiB, whole MB below', S.sizeBadge(1610612736) === '1.5 GB' && S.sizeBadge(700 * 1024 ** 2) === '700 MB' && S.sizeBadge(0) === '' && S.sizeOfText('0 GB') === 0);
+  const built = s.groups[0].items[0];
+  ok('the built-in torrents: every field read, its own release kept (seeders, site, file)', built.infoHash === HASH('b') && built.filename === 'Show.S01E02.1080p.mkv' && built.seeders === 50 && built.release.provider === 'Site' && built.release.hints.filename === 'Show.S01E02.1080p.mkv');
+  const plug = s.groups.at(-1).items[0];
+  ok('a plugin\'s stream, asked with the metadata id, as a stream of its group', plug.url === 'https://cdn.plug.example.test/77.mp4' && plug.sourceKind === 'plugin' && plug.size === 2e9 && plug.resolution === 1080);
+
+  // ---------- sessions ----------
+  const n0 = asked.length; const s2 = await G.gather(ep);
+  ok('the same episode again: the same search, nothing asked again', s2 === s && asked.length === n0);
+  const s3 = await G.gather(ep, { fresh: true }); await s3.done;
+  ok('a refresh starts over (the old search cancelled)', s3 !== s && s.cancelled && asked.length > n0);
+  const realNow = Date.now; Date.now = () => realNow() + 16 * 60_000;
+  const s4 = await G.gather(ep); Date.now = realNow; await s4.done;
+  ok('after fifteen minutes the search is made again', s4 !== s3);
+  fail.alpha = true; fail.beta = true; delay.builtin = 1; answers.builtinSave = answers.builtin; answers.builtin = [];
+  const film = { kind: 'title', type: 'movie', metaId: 'tt200', tmdbId: undefined };
+  await V.saveProviders(entries);
+  const e1 = await G.gather(film); await e1.done; const e2 = await G.gather(film);
+  ok('a search that found nothing is not kept', e1 !== e2 && !e1.items().length);
+  fail.alpha = false; fail.beta = false; answers.builtin = answers.builtinSave;
+  G.clearSessions(); const many = []; for (let i = 0; i < 14; i++) { const x = await G.gather({ ...film, metaId: `tt3${String(i).padStart(2, '0')}` }); await x.done; many.push(x); }
+  const again = await G.gather({ ...film, metaId: 'tt300' }); const kept = await G.gather({ ...film, metaId: 'tt313' });
+  ok('twelve searches at most: the oldest goes', again !== many[0] && kept === many[13], [again === many[0], kept === many[13], many.map((x) => x.items().length).join()]);
+
+  // ---------- what the list keeps ----------
+  const mk = (r, gb, codec, i) => ({ key: `k${i}`, resolution: r, size: gb * 1024 ** 3, codec, name: `s${i}` });
+  const xs = [mk(720, 1, 'avc', 0), mk(2160, 8, 'hevc', 1), mk(1080, 2, 'avc', 2), mk(1080, 4, 'av1', 3), mk(0, 0, undefined, 4), mk(1080, 3, 'avc', 5)];
+  const ap = (p) => F.applyChoice(xs, F.normalizeChoice(p)).map((x) => x.name);
+  ok('default: as the source gives them', eq(ap({}), ['s0', 's1', 's2', 's3', 's4', 's5']));
+  ok('by quality (then size), equals in the source\'s order', eq(ap({ sort: 'quality' }), ['s1', 's3', 's5', 's2', 's0', 's4']), ap({ sort: 'quality' }));
+  ok('by size', eq(ap({ sort: 'size' }), ['s1', 's3', 's5', 's2', 's0', 's4']));
+  ok('lowest quality 1080p (unknown kept)', eq(ap({ minQuality: 1080 }), ['s1', 's2', 's3', 's4', 's5']));
+  ok('at most 3 in all, at most 1 per quality', eq(ap({ maxResults: 3 }), ['s0', 's1', 's2']) && eq(ap({ perResolution: 1 }), ['s0', 's1', 's2', 's4']));
+  ok('size range 1.5–5 GB (unknown kept)', eq(ap({ sizeMinGb: 1.5, sizeMaxGb: 5 }), ['s2', 's3', 's4', 's5']));
+  ok('codecs left out', eq(ap({ codecsOut: ['hevc', 'av1'] }), ['s0', 's2', 's4', 's5']));
+  ok('bad stored values fall back to the defaults', eq(F.normalizeChoice({ sort: 'weird', minQuality: 999, maxResults: -4, codecsOut: ['x', 'avc'] }), { ...F.CHOICE_DEFAULT, codecsOut: ['avc'] }));
+  globalThis.__settings.streamChoice = { sort: 'quality', minQuality: 1080 };
+  const sc = await G.gather(ep); await sc.done;
+  ok('the choices are applied in the gathering, for every kind of source', sc !== s4 && sc.groups.find((g) => g.name === 'Alpha').items.every((x) => !x.resolution || x.resolution >= 1080) && sc.groups[0].items.length === 1 && sc.groups.find((g) => g.name === 'Alpha').items[0].resolution === 2160, sc.groups.find((g) => g.name === 'Alpha').items.map((x) => x.resolution));
+  delete globalThis.__settings.streamChoice;
+
+  // ---------- anime ----------
+  G.clearSessions(); asked.length = 0;
+  const kit = V.manifestEntry(man('alpha', ['stream'], { idPrefixes: ['kitsu'] }), 'https://alpha.example.test/manifest.json');
+  await V.saveProviders([kit]);
+  const an = await G.gather({ kind: 'anime', query: { media: { id: 9, format: 'TV', episodes: 12 }, anilistId: 9, kitsuId: 44, titles: ['Show'], episode: 3, resolution: '1080', exclusions: [] } }); await an.done;
+  ok('anime: an add-on asked by kitsu id and episode, its hints kept on the release', asked[0] === 'https://alpha.example.test/stream/series/kitsu%3A44%3A3.json' && an.items().some((x) => x.url === 'https://cdn.alpha.example.test/720.mp4' && x.release.hints && x.resolution === 720) && an.items().every((x) => x.url || x.infoHash), asked);
+
+  console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

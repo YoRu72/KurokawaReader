@@ -4,10 +4,13 @@ const BASE = 'https://subf2m.co';
 const PATHS = { en: 'english', ar: 'arabic', ja: 'japanese', ko: 'korean', zh: 'chinese_bg_code', fr: 'french', de: 'german', es: 'spanish', pt: 'portuguese', it: 'italian', ru: 'russian', tr: 'turkish', fa: 'farsi_persian', id: 'indonesian', vi: 'vietnamese', th: 'thai', nl: 'dutch', pl: 'polish', sv: 'swedish', he: 'hebrew', hi: 'hindi', ms: 'malay', el: 'greek', ro: 'romanian', hu: 'hungarian', cs: 'czech', uk: 'ukrainian', bg: 'bulgarian', hr: 'croatian', sr: 'serbian', da: 'danish', fi: 'finnish', no: 'norwegian', bn: 'big 5 code' };
 const doc = (html) => new DOMParser().parseFromString(html, 'text/html');
 const ord = ['', 'First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth', 'Eleventh', 'Twelfth'];
+// (A page read: a short reason for a refusal or a bot-check page, which would otherwise read as no results.)
+const botCheck = (text) => /just a moment|cf-chl|challenge-platform/i.test(String(text).slice(0, 4000));
+const why = (r, text = '') => (botCheck(text) ? 'the site asks for a browser check' : r.status === 429 ? 'too many requests; try again later' : `HTTP ${r.status}`);
 export default {
   async search(q) {
-    const r = await q.fetch(`${BASE}/subtitles/searchbytitle?query=${encodeURIComponent(q.imdbId || q.title)}&l=`); if (!r.ok) throw new Error(`Subf2m: HTTP ${r.status}${r.status === 403 ? ' (Cloudflare)' : ''}`);
-    const d = doc(await r.text()); let links = Array.from(d.querySelectorAll('li div.title a')).map((a) => ({ href: a.getAttribute('href'), text: a.textContent.trim() })).filter((x) => x.href);
+    const r = await q.fetch(`${BASE}/subtitles/searchbytitle?query=${encodeURIComponent(q.imdbId || q.title)}&l=`); const text = await r.text(); if (!r.ok || botCheck(text)) throw new Error(why(r, text));
+    const d = doc(text); let links = Array.from(d.querySelectorAll('li div.title a')).map((a) => ({ href: a.getAttribute('href'), text: a.textContent.trim() })).filter((x) => x.href);
     if (q.kind !== 'movie' && q.season) { const want = links.filter((x) => new RegExp(`\\b(${ord[q.season] || 'zz'} Season|Season ${q.season}\\b|S${String(q.season).padStart(2, '0')})`, 'i').test(x.text)); if (want.length) links = want; }
     const out = [];
     for (const l of links.slice(0, 2)) for (const lang of q.languages) {
@@ -21,5 +24,5 @@ export default {
     }
     return out;
   },
-  async resolve(res, q) { const r = await q.fetch(res.resolve.page); if (!r.ok) throw new Error(`Subf2m: HTTP ${r.status}`); const a = doc(await r.text()).querySelector('a#downloadButton'); if (!a) throw new Error('Subf2m: no download button'); return { url: `${BASE}${a.getAttribute('href')}` }; },
+  async resolve(res, q) { const r = await q.fetch(res.resolve.page); const text = await r.text(); if (!r.ok || botCheck(text)) throw new Error(why(r, text)); const a = doc(text).querySelector('a#downloadButton'); if (!a) throw new Error('Subf2m: no download button'); return { url: `${BASE}${a.getAttribute('href')}` }; },
 };

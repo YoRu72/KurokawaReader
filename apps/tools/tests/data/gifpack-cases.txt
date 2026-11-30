@@ -1,0 +1,261 @@
+# The High-quality GIF add-on's shared cases: the page's twin (src/capture/clipPlan.ts, tests/cliplogic.cjs) and the
+# shell's Rust (burnplan.rs pack_*, rustc --test) must give these. Made by the page's twin; tab-separated.
+
+packcase	balanced, the add-on's own motion and lossy, for ever
+set	fps	12
+set	width	480
+set	quality	balanced
+set	fast	false
+set	loop	0
+set	out	/o/Made-up Show - 01 GIF 1.gif
+frame	frame000001.png
+frame	frame000002.png
+frame	frame000003.png
+arg	--fps=12
+arg	--width=480
+arg	--quality=90
+arg	--repeat=0
+arg	-o
+arg	/o/Made-up Show - 01 GIF 1.gif
+arg	frame000001.png
+arg	frame000002.png
+arg	frame000003.png
+
+packcase	best, motion 80, lossy amount 30, fast, once
+set	fps	15
+set	width	640
+set	quality	best
+set	motion	80
+set	lossy	30
+set	fast	true
+set	loop	-1
+set	out	C:\Users\a b\clip.gif
+frame	frame000001.png
+frame	frame000002.png
+frame	frame000003.png
+arg	--fps=15
+arg	--width=640
+arg	--quality=100
+arg	--motion-quality=80
+arg	--lossy-quality=70
+arg	--fast
+arg	--repeat=-1
+arg	-o
+arg	C:\Users\a b\clip.gif
+arg	frame000001.png
+arg	frame000002.png
+arg	frame000003.png
+
+packcase	smaller, three more times, 320 wide
+set	fps	10
+set	width	320
+set	quality	small
+set	lossy	0
+set	fast	false
+set	loop	3
+set	out	/o/s.gif
+frame	frame000001.png
+frame	frame000002.png
+frame	frame000003.png
+arg	--fps=10
+arg	--width=320
+arg	--quality=70
+arg	--lossy-quality=100
+arg	--repeat=3
+arg	-o
+arg	/o/s.gif
+arg	frame000001.png
+arg	frame000002.png
+arg	frame000003.png
+
+packcase	held in range: fps 99, width 9000, motion 0, lossy 100
+set	fps	99
+set	width	9000
+set	quality	balanced
+set	motion	0
+set	lossy	100
+set	fast	false
+set	loop	70000
+set	out	/o/x.gif
+frame	frame000001.png
+frame	frame000002.png
+frame	frame000003.png
+arg	--fps=50
+arg	--width=4096
+arg	--quality=90
+arg	--motion-quality=1
+arg	--lossy-quality=1
+arg	--repeat=65535
+arg	-o
+arg	/o/x.gif
+arg	frame000001.png
+arg	frame000002.png
+arg	frame000003.png
+
+pngcase	video range to PNGs, burned in, 9:16
+set	input	/v/Made-up Show - 01.mkv
+set	out	
+set	a	10
+set	b	13.5
+set	output	gif
+set	shape	9:16
+set	cropPos	0.5
+set	srcW	1920
+set	srcH	1080
+set	res	keep
+set	quality	balanced
+set	mute	true
+set	subs	burn
+set	ass	/tmp/kt-gif-x/clip.ass
+set	fontsDir	/tmp/kt-gif-x/fonts
+set	copy	false
+set	gifFps	12
+set	gifWidth	480
+set	dir	/tmp/kt-gifpack-run1
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	10.000
+arg	-i
+arg	/v/Made-up Show - 01.mkv
+arg	-t
+arg	3.500
+arg	-map
+arg	0:v:0
+arg	-an
+arg	-sn
+arg	-vf
+arg	setpts=PTS+10.000/TB,ass='/tmp/kt-gif-x/clip.ass':fontsdir='/tmp/kt-gif-x/fonts':shaping=complex,setpts=PTS-STARTPTS,crop=608:1080:656:0,fps=12,scale=480:852:flags=lanczos
+arg	-pix_fmt
+arg	rgba
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-start_number
+arg	1
+arg	-f
+arg	image2
+arg	/tmp/kt-gifpack-run1/frame%06d.png
+
+pngcase	video range to PNGs, Windows work folder
+set	input	C:\v\ep 02.mkv
+set	out	
+set	a	0
+set	b	2
+set	output	gif
+set	shape	original
+set	cropPos	0.5
+set	srcW	1280
+set	srcH	720
+set	res	keep
+set	quality	best
+set	mute	true
+set	subs	none
+set	copy	false
+set	gifFps	15
+set	gifWidth	640
+set	dir	C:\Temp\kt-gifpack-run2\
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-ss
+arg	0.000
+arg	-i
+arg	C:\v\ep 02.mkv
+arg	-t
+arg	2.000
+arg	-map
+arg	0:v:0
+arg	-an
+arg	-sn
+arg	-vf
+arg	fps=15,scale=640:360:flags=lanczos
+arg	-pix_fmt
+arg	rgba
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-start_number
+arg	1
+arg	-f
+arg	image2
+arg	C:\Temp\kt-gifpack-run2\frame%06d.png
+
+stillcase	stills to PNGs
+set	list	/tmp/kt-gifpack-s/stills.txt
+set	fps	8
+set	w	480
+set	h	270
+set	dir	/tmp/kt-gifpack-s
+arg	-y
+arg	-hide_banner
+arg	-nostdin
+arg	-f
+arg	concat
+arg	-safe
+arg	0
+arg	-i
+arg	/tmp/kt-gifpack-s/stills.txt
+arg	-map
+arg	0:v:0
+arg	-an
+arg	-sn
+arg	-vf
+arg	scale=480:270:force_original_aspect_ratio=decrease:flags=lanczos,pad=480:270:(ow-iw)/2:(oh-ih)/2:color=black,fps=8
+arg	-pix_fmt
+arg	rgba
+arg	-progress
+arg	pipe:1
+arg	-nostats
+arg	-start_number
+arg	1
+arg	-f
+arg	image2
+arg	/tmp/kt-gifpack-s/frame%06d.png
+
+spacecase	480x270 4s at 12
+set	w	480
+set	h	270
+set	len	4
+set	fps	12
+set	free	2000000000
+frames	49
+need	48579392
+fits	true
+
+spacecase	1920x1080 6s at 15
+set	w	1920
+set	h	1080
+set	len	6
+set	fps	15
+set	free	500000000
+frames	91
+need	960358400
+fits	false
+
+spacecase	320x180 0.5s at 10
+set	w	320
+set	h	180
+set	len	0.5
+set	fps	10
+set	free	0
+frames	6
+need	18511360
+fits	false
+
+progresscase	the add-on's output lines
+line	Frame 12 / 40 ▕██▏	12/40
+line	12/40	12/40
+line	3 of 9 frames	3/9
+line	no numbers here	-
+line	7/0	-
+line	50/40	-
+line	1/3/9	3/9
+line	  41 / 41 done	41/41
+line	Writing 1920x1080	-
+
+workcase	work folder and what is removed
+work	/tmp|cap-1-gif|/o/a.gif	/tmp/kt-gifpack-cap-1-gif|/tmp/kt-gifpack-cap-1-gif
+work	C:\Temp\|clip x/1|D:\o\b.gif	C:\Temp\kt-gifpack-clip_x_1|C:\Temp\kt-gifpack-clip_x_1
+work	/tmp||/tmp/kt-gifpack-run/x.gif	/tmp/kt-gifpack-run|

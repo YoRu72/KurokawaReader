@@ -16,6 +16,7 @@ import { parseFilename } from './anitomy';
 import { idsOf, titlesOf, type Anime } from '../anilist';
 import { CryptoJS } from './cryptojs';
 import { toJs } from './tsjs';
+import { noteHealth } from './addonHealth';
 
 export type Accuracy = 'high' | 'medium' | 'low';
 export interface AnimeQuery {
@@ -30,9 +31,13 @@ export interface TorrentResult {
   accuracy: Accuracy; date?: Date; type?: 'batch' | 'best' | 'alt'; provider: string; resolution?: string; episode?: number; group?: string; fileIdx?: number;
   /** A direct URL (a debrid-resolved stream) instead of a torrent. */
   url?: string;
+  /** Request headers the direct URL needs (a plugin's stream), handed to the player and the downloader. */
+  headers?: Record<string, string>;
+  /** A manifest add-on stream's hints (src/streams/parse.ts): its binge group, file name and size, hash, web-readiness. */
+  hints?: { bingeGroup?: string; filename?: string; videoSize?: number; videoHash?: string; notWebReady?: boolean };
 }
 
-export type ProviderFormat = 'module' | 'hayase' | 'seanime' | 'stremio';
+export type ProviderFormat = 'module' | 'hayase' | 'seanime' | 'stremio' | 'plugin';
 export interface ProviderEntry {
   id: string; name: string; description?: string; version: string; format: ProviderFormat; icon?: string;
   /** Where the code is (and, for Hayase/Seanime, where the manifest came from). */
@@ -41,11 +46,28 @@ export interface ProviderEntry {
   accuracy?: Accuracy; media?: string; languages?: string[]; enabled: boolean; builtin?: boolean;
   /** A Seanime online-streaming extension (search → episodes → a server's video links) rather than a torrent source. */
   role?: 'stream';
+  /** A manifest add-on's resources (a record kept before these were noted: streams only), and its subtitles' own
+   *  types and id prefixes when the manifest names them. */
+  serves?: AddonResource[]; subtitles?: { types?: string[]; idPrefixes?: string[] };
+  /** Its streams' own types and id prefixes (the stream resource's, else the manifest's). */
+  streamRes?: { types?: string[]; idPrefixes?: string[] };
+  /** A manifest add-on's catalogues, the types and id prefixes of its title data, its hints, and the query string of
+   *  its manifest address (carried onto every request). */
+  catalogs?: AddonCatalogDef[]; metaRes?: { types?: string[]; idPrefixes?: string[] }; hints?: AddonHints; query?: string;
+  /** A plugin (plugins.ts): its script's pinned SHA-256, a newer script waiting for review, the types it declares,
+   *  whether it has a settings sheet, whether its manifest allows it on, whether its repository is off. */
+  sha256?: string; pending?: { sha256: string; version: string; entry: Partial<ProviderEntry> }; pluginTypes?: string[]; hasSettings?: boolean; manifestEnabled?: boolean; repoOff?: boolean; formats?: string[];
 }
+export type AddonResource = 'stream' | 'subtitles' | 'catalog' | 'meta';
+export interface AddonCatalogDef { type: string; id: string; name?: string; extra?: { name: string; isRequired?: boolean; options?: string[] }[]; extraSupported?: string[]; extraRequired?: string[] }
+export interface AddonHints { configurable?: boolean; configurationRequired?: boolean; adult?: boolean; p2p?: boolean }
+/** Whether a provider is asked for streams (a manifest add-on serving only subtitles is not). */
+export const servesStreams = (p: ProviderEntry): boolean => p.format !== 'stremio' || !p.serves || p.serves.includes('stream');
 const KEY = 'anime:providers';
 let list: ProviderEntry[] | null = null;
 export async function providers(): Promise<ProviderEntry[]> { list ??= (await db.getMeta<ProviderEntry[]>(KEY)) ?? []; return list; }
 async function keep(l: ProviderEntry[]): Promise<void> { list = l; await db.setMeta(KEY, l); }
+export const saveProviders = keep;
 
 /* ---------- installing ---------- */
 type HayaseManifest = { manifestVersion: number; id: string; name: string; description?: string; version: string; type: string; accuracy?: Accuracy; icon?: string; media?: string; languages?: string[]; code: string; options?: ProviderEntry['options'] };
@@ -68,13 +90,49 @@ export async function readRepo(url: string): Promise<ProviderEntry[]> {
   const takeHay = (m: HayaseManifest, from: string) => { if (m.type !== 'torrent' || !m.code) return; out.push({ id: `hay:${m.id}`, name: m.name, description: m.description, version: m.version, format: 'hayase', icon: m.icon, code: ghCode(m.code), repo: from, options: m.options, accuracy: m.accuracy, media: m.media, languages: m.languages, enabled: true }); };
   if (Array.isArray(j)) { for (const m of j as (HayaseManifest & SeanimeManifest)[]) { if ('manifestVersion' in m) takeHay(m, url); else await takeSea(m, url); } }
   else if (j && typeof j === 'object' && Array.isArray((j as { urls?: string[] }).urls)) { for (const u of (j as { urls: string[] }).urls) { try { out.push(...(await readRepo(u))); } catch { /* one bad manifest */ } } }
-  else if (j && typeof j === 'object' && Array.isArray((j as { resources?: unknown[] }).resources)) { const m = j as StremioManifest; if (stremioStreams(m)) out.push({ id: `stremio:${m.id}`, name: m.name, description: m.description, version: m.version ?? '0', format: 'stremio', icon: m.logo, code: url.replace(/\/manifest\.json(\?.*)?$/, ''), repo: url, media: (m.idPrefixes ?? []).join(','), enabled: true }); }
+  else if (j && typeof j === 'object' && Array.isArray((j as { resources?: unknown[] }).resources)) { const e = manifestEntry(j as StremioManifest, url); if (e) out.push(e); }
   else if (j && typeof j === 'object') { const m = j as HayaseManifest & SeanimeManifest; if ('manifestVersion' in m) takeHay(m, url); else await takeSea(m, url); }
   return out;
 }
 /** A Stremio add-on that hands out streams for series (Torrentio, AIOStreams, Comet, MediaFusion, …). */
-type StremioManifest = { id: string; name: string; version?: string; description?: string; logo?: string; resources: (string | { name: string; types?: string[]; idPrefixes?: string[] })[]; types?: string[]; idPrefixes?: string[] };
-const stremioStreams = (m: StremioManifest): boolean => m.resources.some((r) => (typeof r === 'string' ? r : r.name) === 'stream');
+export type StremioManifest = { id: string; name: string; version?: string; description?: string; logo?: string; resources: (string | { name?: string; types?: string[]; idPrefixes?: string[] })[]; types?: string[]; idPrefixes?: string[]; catalogs?: unknown[]; behaviorHints?: AddonHints };
+const manifestServes = (m: StremioManifest): AddonResource[] => { const names = m.resources.map((r) => (typeof r === 'string' ? r : r?.name)); return (['stream', 'subtitles', 'catalog', 'meta'] as const).filter((x) => names.includes(x)); };
+const strs = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim()) : undefined);
+const filled = (s: unknown): s is string => typeof s === 'string' && !!s.trim();
+/** A manifest's logo as an address: absolute http(s) or data: kept; `//` given https; `/…` joined to the manifest's
+ *  scheme and host; anything else joined to the manifest's folder. */
+export function logoOf(logo: unknown, manifestUrl: string): string | undefined {
+  if (typeof logo !== 'string') return undefined;
+  if (/^(https?:|data:)/i.test(logo)) return logo;
+  if (logo.startsWith('//')) return `https:${logo}`;
+  let u: URL; try { u = new URL(manifestUrl); } catch { return undefined; }
+  if (logo.startsWith('/')) return `${u.protocol}//${u.host}${logo}`;
+  const dir = manifestUrl.split('?')[0].replace(/\/[^/]*$/, '');
+  return `${dir}/${logo}`;
+}
+/** A manifest add-on's record: what it serves (any of streams, subtitles, catalogues, title data), its catalogues,
+ *  hints and address (the manifest's query string kept aside); null when it is not a valid manifest (an id, a name and
+ *  a version; every catalogue with a type and an id) or serves none of them. */
+export function manifestEntry(m: StremioManifest, url: string): ProviderEntry | null {
+  if (!m || !filled(m.id) || !filled(m.name) || !filled(m.version) || !Array.isArray(m.resources)) return null;
+  const types = strs(m.types) ?? []; const prefixes = strs(m.idPrefixes) ?? [];
+  const resources = m.resources.filter((r) => filled(r) || (!!r && typeof r === 'object' && filled(r.name)));
+  const serves = manifestServes({ ...m, resources }); if (!serves.length) return null;
+  // (A resource named alone, or one whose lists are empty, takes the manifest's own types and id prefixes.)
+  const res = (n: string) => { const r = resources.find((x) => (typeof x === 'string' ? x : x.name) === n); const o = typeof r === 'object' ? r : undefined; const ty = strs(o?.types); const px = strs(o?.idPrefixes); return { types: ty?.length ? ty : types, idPrefixes: px?.length ? px : prefixes }; };
+  const raw = Array.isArray(m.catalogs) ? (m.catalogs as Record<string, unknown>[]) : [];
+  if (raw.some((c) => !c || !filled(c.type) || !filled(c.id))) return null;
+  const catalogs: AddonCatalogDef[] = !serves.includes('catalog') ? [] : raw.slice(0, 60).map((c) => ({
+    type: c.type as string, id: c.id as string, name: filled(c.name) ? c.name : (c.id as string),
+    extra: Array.isArray(c.extra) ? (c.extra as Record<string, unknown>[]).filter((x) => x && filled(x.name)).map((x) => ({ name: x.name as string, isRequired: x.isRequired === true, options: strs(x.options)?.slice(0, 200) })) : undefined,
+    extraSupported: strs(c.extraSupported), extraRequired: strs(c.extraRequired) }));
+  const bh = (m.behaviorHints ?? {}) as Record<string, unknown>; const hints: AddonHints = { configurable: bh.configurable === true, configurationRequired: bh.configurationRequired === true, adult: bh.adult === true, p2p: bh.p2p === true };
+  const q = /\/manifest\.json(\?[^#]*)?$/.exec(url)?.[1];
+  return { id: `stremio:${m.id}`, name: m.name, description: m.description, version: m.version, format: 'stremio', icon: logoOf(m.logo, url), code: url.replace(/\/manifest\.json(\?.*)?$/, ''), repo: url, media: prefixes.join(','), enabled: true, serves,
+    ...(serves.includes('subtitles') ? { subtitles: res('subtitles') } : {}), ...(serves.includes('stream') ? { streamRes: res('stream') } : {}),
+    ...(catalogs.length ? { catalogs } : {}), ...(serves.includes('meta') ? { metaRes: res('meta') } : {}),
+    hints, ...(q && q.length > 1 ? { query: q } : {}) };
+}
 /** One entry of a marketplace installed by itself (the user picks from the list instead of taking everything). */
 export async function installEntry(p: ProviderEntry): Promise<void> {
   if (p.format !== 'stremio') {
@@ -99,9 +157,11 @@ export async function installRepo(url: string): Promise<ProviderEntry[]> {
   const repos = getSettings().animeRepos; if (!repos.includes(url)) updateSettings({ animeRepos: [...repos, url] });
   return found;
 }
-export async function removeProvider(id: string): Promise<void> { await db.deleteFile(`provider:${id}`).catch(() => undefined); await keep((await providers()).filter((x) => x.id !== id)); modules.delete(id); }
+export async function removeProvider(id: string): Promise<void> { await db.deleteFile(`provider:${id}`).catch(() => undefined); await db.deleteFile(`provider-pending:${id}`).catch(() => undefined); await keep((await providers()).filter((x) => x.id !== id)); modules.delete(id); }
 export async function setEnabled(id: string, on: boolean): Promise<void> { const l = await providers(); const p = l.find((x) => x.id === id); if (p) { p.enabled = on; await keep([...l]); } }
-export async function updateAll(): Promise<number> { let n = 0; for (const u of getSettings().animeRepos) { try { n += (await installRepo(u)).length; } catch { /* offline */ } } return n; }
+/** One provider moved up (-1) or down (1): the order streams are asked in and add-on rows are shown in. */
+export async function moveProvider(id: string, dir: -1 | 1): Promise<void> { const l = [...(await providers())]; const i = l.findIndex((x) => x.id === id); const j = i + dir; if (i < 0 || j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; await keep(l); }
+export async function updateAll(): Promise<number> { let n = 0; for (const u of getSettings().animeRepos) { try { n += (await installRepo(u)).length; } catch { /* offline */ } } n += await import('./plugins').then((P) => P.refreshDuePluginRepos(true)).catch(() => 0); return n; }
 export const optionsOf = (p: ProviderEntry): Record<string, string | number | boolean> => { const out: Record<string, string | number | boolean> = {}; for (const [k, v] of Object.entries(p.options ?? {})) if (v.default !== undefined) out[k] = v.default as string; return { ...out, ...(getSettings().addonSettings[p.code.startsWith('addon:') ? p.code.slice(6) : p.id] ?? {}) }; };
 
 /* ---------- running ---------- */
@@ -259,7 +319,8 @@ const withTimeout = <T>(p: Promise<T>, ms: number, what: string): Promise<T> => 
 
 /** Runs one provider for a query: `single` for an episode, `batch`/`movie` otherwise (Seanime's `smartSearch`/`search`). */
 export async function runProvider(p: ProviderEntry, q: AnimeQuery): Promise<TorrentResult[]> {
-  if (p.format === 'stremio') return runStremio(p, q);
+  if (p.format === 'stremio') return servesStreams(p) ? runStremio(p, q) : [];
+  if (p.format === 'plugin') { const P = await import('./plugins'); const r = await P.runPlugin(p, P.animePluginTitle(q)); if (r.error) throw new Error(r.error); if (r.skip && !r.quiet) throw new Error(r.skip); return r.results; }
   const mod = await load(p); const opts = optionsOf(p);
   const isMovie = q.media.format === 'MOVIE' || (q.media.episodes === 1 && q.episode <= 1);
   let raw: unknown[] = [];
@@ -281,22 +342,22 @@ export async function runProvider(p: ProviderEntry, q: AnimeQuery): Promise<Torr
 /** A Stremio add-on asked for an episode: by Kitsu id when it takes them (anime numbering), else by IMDb id and
  *  episode (season 1 — the IMDb seasons of a long anime rarely line up with AniList's entries). */
 async function runStremio(p: ProviderEntry, q: AnimeQuery): Promise<TorrentResult[]> {
-  const prefixes = (p.media ?? '').split(',').filter(Boolean); const isMovie = q.media.format === 'MOVIE';
+  const prefixes = (p.streamRes?.idPrefixes ?? (p.media ?? '').split(',')).filter(Boolean); const isMovie = q.media.format === 'MOVIE';
   const ep = q.episode || 1;
   const id = q.kitsuId && (!prefixes.length || prefixes.includes('kitsu')) ? `kitsu:${q.kitsuId}${isMovie ? '' : `:${ep}`}` : q.imdbId ? (isMovie ? q.imdbId : `${q.imdbId}:1:${ep}`) : null;
   if (!id) return [];
   const type = isMovie && !id.startsWith('kitsu:') ? 'movie' : 'series';
-  const r = await withTimeout(request(`${p.code}/stream/${type}/${id}.json`), TIMEOUT, p.name); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
-  const streams = ((JSON.parse(r.body) as { streams?: { name?: string; title?: string; description?: string; infoHash?: string; fileIdx?: number; url?: string; sources?: string[]; behaviorHints?: { filename?: string; videoSize?: number } }[] }).streams ?? []);
+  const S = await import('../streams/parse');
+  let r: Awaited<ReturnType<typeof request>>;
+  try { r = await withTimeout(request(S.streamUrl(p, type, id)), TIMEOUT, p.name); if (r.status !== 200) throw new Error(`HTTP ${r.status}`); }
+  catch (e) { noteHealth(p.id, e); throw e; }
+  noteHealth(p.id);
+  let raw: unknown[] = []; try { const j = JSON.parse(r.body) as { streams?: unknown }; raw = Array.isArray(j.streams) ? j.streams : []; } catch { throw new Error(`${p.name}: not JSON`); }
   const out: TorrentResult[] = [];
-  for (const st of streams) {
-    const text = st.description || st.title || ''; const lines = text.split('\n'); const title = (st.behaviorHints?.filename || lines[0] || st.name || '').trim(); if (!title) continue;
-    const info = text; const seeds = Number(/👤\s*(\d+)/.exec(info)?.[1]) || 0; const sz = /💾\s*([\d.]+)\s*(TB|GB|MB)/.exec(info);
-    const size = st.behaviorHints?.videoSize || (sz ? Math.round(Number(sz[1]) * ({ TB: 1099511627776, GB: 1073741824, MB: 1048576 } as Record<string, number>)[sz[2]]) : 0);
-    const hash = (st.infoHash ?? '').toLowerCase(); if (!HEX.test(hash) && !st.url) continue;
-    const parsed = parseFilename(title);
-    const trackers = (st.sources ?? []).filter((x) => x.startsWith('tracker:')).map((x) => `&tr=${encodeURIComponent(x.slice(8))}`).join('');
-    out.push({ title, link: hash ? `magnet:?xt=urn:btih:${hash}&dn=${encodeURIComponent(title)}${trackers}` : st.url!, hash, size, seeders: seeds, leechers: 0, downloads: 0, accuracy: id.startsWith('kitsu:') ? 'high' : 'medium', provider: p.name, resolution: /\b(2160p|4k|1080p|720p|480p)\b/i.exec(`${st.name ?? ''} ${title}`)?.[1]?.toLowerCase().replace('4k', '2160p') ?? parsed.resolution, episode: parsed.episode, group: parsed.group, url: hash ? undefined : st.url, fileIdx: st.fileIdx });
+  for (const st of raw) {
+    const it = S.parseStreamEntry(st, { id: p.id, name: p.name, kind: 'addon' }); if (!it || (!it.infoHash && !it.url)) continue;
+    const rel = it.release; const parsed = parseFilename(rel.title);
+    out.push({ ...rel, accuracy: id.startsWith('kitsu:') ? 'high' : 'medium', resolution: rel.resolution ?? parsed.resolution, episode: parsed.episode, group: parsed.group });
   }
   return out;
 }
@@ -312,31 +373,34 @@ function fromSeanime(t: Record<string, unknown>, p: ProviderEntry): TorrentResul
   return { title: String(t.name ?? ''), link: link || magnetOf({ hash, title: String(t.name ?? '') } as TorrentResult), hash, size: Number(t.size) || 0, seeders: Number(t.seeders) || 0, leechers: Number(t.leechers) || 0, downloads: Number(t.downloadCount) || 0, accuracy: t.confirmed ? 'high' : 'medium', date: t.date ? new Date(t.date as string) : undefined, type: t.isBestRelease ? 'best' : t.isBatch ? 'batch' : undefined, provider: p.name, resolution: (t.resolution as string) || parsed.resolution, episode: typeof t.episodeNumber === 'number' && t.episodeNumber >= 0 ? t.episodeNumber : parsed.episode, group: (t.releaseGroup as string) || parsed.group };
 }
 
-/** All enabled providers at once; each one's results (or its error) reported as it answers. A source's answer is
- *  kept ten minutes (the same episode asked again — the sheet reopened, Watch after looking — answers at once).
- *  `enough`: an answer good enough to go on with — then the search resolves `grace` ms later without waiting for the
- *  slow sources (up to 35 s on a bad day), which still finish behind it and are kept for next time. */
-const answers = new Map<string, { at: number; res: TorrentResult[] }>(); const KEEP = 10 * 60_000;
-const keyOf = (p: ProviderEntry, q: AnimeQuery) => [p.id, q.anilistId, q.episode, q.query ?? '', q.resolution ?? '', (q.exclusions ?? []).join()].join('|');
+/** All enabled providers at once, through the one stream gathering (src/streams/gather.ts: the same search joined
+ *  or reused for fifteen minutes — the sheet reopened, Watch after looking — answers at once); each one's results (or
+ *  its error) reported as it answers, copies across sources merged here. `enough`: an answer good enough to go on
+ *  with — then the search resolves `grace` ms later without waiting for the slow sources (up to 35 s on a bad day),
+ *  which still finish behind it and are kept for next time. */
 export async function searchAll(q: AnimeQuery, onEach: (p: ProviderEntry, res: TorrentResult[] | Error) => void, opt: { enough?: (all: TorrentResult[]) => boolean; grace?: number; fresh?: boolean } = {}): Promise<TorrentResult[]> {
-  await syncBuiltins().catch(() => undefined);
-  const ps = (await providers()).filter((p) => p.enabled && p.role !== 'stream');
-  const all: TorrentResult[] = []; const seen = new Map<string, TorrentResult>();
-  let early: (() => void) | null = null; let graceTimer = 0;
-  const took = (p: ProviderEntry, r: TorrentResult[]) => {
-    const fresh: TorrentResult[] = []; for (const x of r) { const k = x.hash || x.url || x.link; const had = seen.get(k); if (had) { had.seeders = Math.max(had.seeders, x.seeders); if (x.accuracy === 'high') had.accuracy = 'high'; continue; } const c = { ...x }; seen.set(k, c); fresh.push(c); all.push(c); }
-    onEach(p, fresh);
-    if (opt.enough && !graceTimer && early && opt.enough(all)) graceTimer = window.setTimeout(() => early?.(), opt.grace ?? 2000);
-  };
-  const work = Promise.all(ps.map(async (p) => {
-    const k = keyOf(p, q); const had = answers.get(k);
-    if (had && !opt.fresh && Date.now() - had.at < KEEP) { took(p, had.res); return; }
-    try { const r = await runProvider(p, q); answers.set(k, { at: Date.now(), res: r }); took(p, r); }
-    catch (e) { onEach(p, e as Error); }
-  }));
-  await Promise.race([work, new Promise<void>((r) => { early = r; if (opt.enough && opt.enough(all)) graceTimer = window.setTimeout(r, 0); })]);
-  window.clearTimeout(graceTimer); early = null;
-  return [...all];
+  const G = await import('../streams/gather');
+  const s = await G.gather({ kind: 'anime', query: q }, { fresh: opt.fresh }); const ps = await providers();
+  const all: TorrentResult[] = []; const seen = new Map<string, TorrentResult>(); const told = new Set<string>();
+  return new Promise<TorrentResult[]>((resolve) => {
+    let over = false; let graceTimer = 0; let off = () => {};
+    const end = () => { if (over) return; over = true; window.clearTimeout(graceTimer); off(); resolve([...all]); };
+    const took = (p: ProviderEntry, r: TorrentResult[]) => {
+      const fresh: TorrentResult[] = []; for (const x of r) { const k = x.hash || x.url || x.link; const had = seen.get(k); if (had) { had.seeders = Math.max(had.seeders, x.seeders); if (x.accuracy === 'high') had.accuracy = 'high'; continue; } const c = { ...x }; seen.set(k, c); fresh.push(c); all.push(c); }
+      onEach(p, fresh);
+    };
+    off = s.subscribe(() => {
+      if (over) return;
+      for (const g of s.groups) {
+        if (g.state === 'loading' || told.has(g.id)) continue; told.add(g.id); const p = ps.find((x) => x.id === g.id); if (!p) continue;
+        if (g.state === 'failed') onEach(p, new Error(g.error)); else took(p, g.items.map((x) => x.release));
+      }
+      if (!s.loading) { end(); return; }
+      if (opt.enough && !graceTimer && opt.enough(all)) graceTimer = window.setTimeout(end, opt.grace ?? 2000);
+    });
+    if (over) off();
+    if (!s.groups.length) end();
+  });
 }
 /** A release's tags, read from its name (Seanime's and Hayase's badges): SeaDex's best, a batch, the quality, the
  *  source (BD, web), the video (HEVC, AV1, 10-bit, HDR, remux), the audio (dual, dubbed), subtitles, a fixed v2. */

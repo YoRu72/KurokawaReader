@@ -1,7 +1,9 @@
 // The TV & Movies tab's «Discover» page: a hero of what is popular (each title's own wide picture and logo), continue
 // watching (how much of an episode or a film is left, the next episode once it is out), the popular series and films
 // ranked, the best rated, what came out this year, and the genres as picture tiles that open «Browse» on them.
-import { h } from '../ui/dom';
+import { h, icon, iconButton } from '../ui/dom';
+import { getSettings, updateSettings } from '../settings';
+import { offerUndo } from '../ui/undo';
 import { t, localDigits, countMinutes } from '../i18n';
 import { navigate } from '../router';
 import * as cm from '../tv/cinemeta';
@@ -10,7 +12,7 @@ import { watchingIds, nextUp } from '../tv/library';
 import { hero, rail, poster, tile, continueCard, hueOf } from '../ui/discover';
 
 const PREF_KEY = 'kt.tv.discover'; const ART_KEY = 'kt.tv.art';
-const open = (m: { type: TvKind; id: string }) => () => navigate(`/tv/${m.type}/${m.id}`);
+const open = (m: { type: TvKind; id: string; addon?: string; addonType?: string }) => () => navigate(cm.titleHref(m));
 const kindName = (m: TvMeta) => (m.type === 'movie' ? t('tvFilm') : t('tvSeries'));
 const overlayOf = (m: TvMeta) => [kindName(m), m.imdbRating ? `★ ${localDigits(m.imdbRating)}` : ''].filter(Boolean).join(' • ');
 const yearOf = (m: TvMeta) => (m.releaseInfo ?? m.year ?? '').replace(/\d+/g, (d) => localDigits(d));
@@ -67,7 +69,41 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { for (const e of es) { if (!e.isIntersecting) continue; const el = e.target as HTMLElement; io!.unobserve(el); const g = el.dataset.genre!; if (art.v[g]) continue;
     void cm.catalog('movie', 'top', g).then((r) => { const pic = r.metas.find((m) => m.background)?.background; if (!pic || !o.live()) return; art.v[g] = pic; try { localStorage.setItem(ART_KEY, JSON.stringify(art)); } catch { /* full */ } el.prepend(h('img', { class: 'dc-tile-img', src: pic, alt: '', loading: 'lazy' })); }).catch(() => undefined); } }, { rootMargin: '200px' }) : null;
   if (io) tiles.forEach((el) => io.observe(el));
-  return () => io?.disconnect();
+
+  // ---- the manifest add-ons' own catalogues: a row each after the built-in ones (the add-on's name under its title),
+  // loaded as it comes near, «more» paging; each row can be hidden (Settings → Anime shows them again)
+  const addonBox = h('div', { class: 'dc-addon-rows' }); body.append(addonBox);
+  let aio: IntersectionObserver | null = null;
+  void import('../tv/addonCatalog').then(async (A) => {
+    const s = getSettings(); const defs = await A.catalogRows(s.tvHiddenRows ?? [], !!s.animeAdult); if (!o.live() || !defs.length) return;
+    const loaders = new Map<Element, () => void>();
+    aio = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { aio!.unobserve(e.target); loaders.get(e.target)?.(); } }, { rootMargin: '300px' }) : null;
+    for (const d of defs) {
+      const kind = d.cat.type === 'movie' ? t('tvFilmsPl') : d.cat.type === 'series' ? t('tvSeriesPl') : d.cat.type;
+      const r = rail(`${d.cat.name || d.cat.id} · ${kind}`, 'apps'); r.el.classList.add('dc-addon-rail'); r.el.dataset.row = d.key;
+      const head = r.el.querySelector('.dc-head');
+      head?.querySelector('.dc-title')?.after(h('small', { class: 'dc-caption', dir: 'auto' }, d.addon.name));
+      const hide = (on: boolean) => { const cur = new Set(getSettings().tvHiddenRows ?? []); if (on) cur.add(d.key); else cur.delete(d.key); updateSettings({ tvHiddenRows: [...cur] }); r.el.hidden = on; };
+      head?.append(iconButton('eyeOff', t('addonRowHide'), () => { hide(true); offerUndo(t('addonRowHidden'), () => hide(false), () => hide(true)); }));
+      // (18 shown at first; «more» shows what the page held beyond them, then asks the next page.)
+      const pg = A.pager(d.addon, d.cat); const cards: HTMLElement[] = []; let shown = 0;
+      const more = h('button', { type: 'button', class: 'dc-more' }, icon('plus'), h('span', null, t('loadMore'))) as HTMLButtonElement;
+      const load = async () => {
+        more.disabled = true;
+        try {
+          if (shown >= cards.length) { const got = await pg.next(); if (!o.live()) return; cards.push(...got.map((m) => card(m))); }
+          if (!cards.length) { r.el.hidden = true; return; }
+          shown = Math.min(cards.length, shown + 18); r.fill(pg.done && shown >= cards.length ? cards : [...cards.slice(0, shown), more]);
+        }
+        catch (e) { if (o.live() && !cards.length) r.fail(`${d.addon.name}: ${String((e as Error)?.message ?? e)}`); }
+        finally { more.disabled = false; }
+      };
+      more.addEventListener('click', () => void load());
+      addonBox.append(r.el); loaders.set(r.el, () => void load());
+      if (aio) aio.observe(r.el); else void load();
+    }
+  }).catch(() => undefined);
+  return () => { io?.disconnect(); aio?.disconnect(); };
 }
 const browseType = (): TvKind => { try { return (JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') as { type?: TvKind }).type ?? 'series'; } catch { return 'series'; } };
 /** A genre's name in the app's language (Cinemeta's own names otherwise). */

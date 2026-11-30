@@ -175,6 +175,9 @@ async function phone(browser, port, z, lang) {
   ok(L('a tap right after a short swipe of the same row is not lost'), (await p.evaluate(() => decodeURIComponent(location.hash))).endsWith(`${K}/Sub`), await p.evaluate(() => location.hash));
   // the fast scroller dragged at the top: no pull to refresh
   await go(`/files?p=${encodeURIComponent(`${K}/Many`)}`); await p.waitForSelector('.files-fast-thumb'); await p.evaluate(() => { window.scrollTo(0, 0); document.querySelector('.files-body').scrollTop = 0; window.__ptr = 0; new MutationObserver(() => { if (document.querySelector('.ptr-mark')) window.__ptr++; }).observe(document.body, { childList: true }); });
+  // (Grabbed as a finger finds it: shown by a scroll and back at the top — hidden, it is out of reach since the gestures piece.)
+  await p.evaluate(() => window.scrollBy(0, 80)); await p.waitForTimeout(150); await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForSelector('.files-fast.on');
+  ok(L('back at the top, the handle is still shown'), await p.evaluate(() => window.scrollY === 0 && !!document.querySelector('.files-fast.on')));
   { const [cx, cy] = await center('.files-fast-thumb'); await touch(line(cx, cy, cx, cy + 160, 10), 10); }
   await p.evaluate(() => new Promise((r) => setTimeout(r, 150)));
   ok(L('the fast scroller dragged at the top never pulls to refresh'), (await p.evaluate(() => window.__ptr)) === 0);

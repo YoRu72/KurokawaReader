@@ -22,6 +22,22 @@ html.pc :is(.chip-row.files-kinds, .filter-chips) { flex-wrap: wrap; overflow: v
 .nav-item.active .nav-pill { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .nav-item:active .nav-pill { transform: scale(.94); }
 html.pc .bottom-nav { display: none; }
+/* A phone's «≡» menu: the places not on the bar, as large rows (icon, name, a pin), the open one marked. */
+.nav-menu-list { display: flex; flex-direction: column; gap: 6px; }
+.nav-menu-row { display: flex; align-items: center; gap: 8px; border-radius: 16px; padding-inline-end: 4px; background: var(--md-surface-container-high, var(--md-surface-container)); }
+.nav-menu-row.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.nav-menu-go { all: unset; cursor: pointer; flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 56px; padding-inline: 16px; font: 500 16px/1.2 var(--font-ui); border-radius: 16px; -webkit-touch-callout: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.nav-menu-go:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.nav-menu-go svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.nav-menu-sheet .sheet-body { padding-bottom: calc(16px + var(--safe-bottom, 0px)); }
+.nav-menu-sheet .hint { margin: 12px 4px 10px; }
+.nav-menu-edit { width: 100%; justify-content: center; }
+.nav-split-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 14px 4px 6px; font: 600 13px/1.2 var(--font-ui); color: var(--md-on-surface-variant); }
+.nav-split-head:first-child { margin-top: 0; }
+.nav-custom .dest-row[data-in] { grid-template-columns: auto auto minmax(0, 1fr) repeat(3, auto); gap: 6px; }
+.nav-custom .dest-row[data-in] .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-custom .dest-row[data-in] .icon-btn { width: 36px; height: 36px; }
+.nav-custom .dest-row[data-in] .icon-btn:disabled { opacity: .38; }
 .fab { position: fixed; inset-inline-end: 16px; bottom: calc(84px + var(--safe-bottom, 0px)); z-index: 31; }
 html.pc .fab { display: none; }
 
@@ -35,6 +51,12 @@ html.pc .fab { display: none; }
 .task-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .task-name { font-weight: 600; font-size: 15px; color: var(--md-on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-line { font-size: 12.5px; color: var(--md-on-surface-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (D4/D4b: the line wraps between its parts instead of ending in «…» — the state, the sizes and the speed are never cut;
+   on a narrow phone it may take a third line. A failure's reason, its first part, may wrap inside itself.) */
+.task-line { white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+.task-line > .lp { white-space: nowrap; }
+.task-line > .lp.why { white-space: normal; }
+.task-card.state-failed .task-line { color: var(--md-error, var(--md-on-surface-dim)); }
 .task-bar { display: block; height: 5px; border-radius: 5px; background: color-mix(in srgb, var(--md-on-surface) 10%, transparent); overflow: hidden; }
 .task-bar i { display: block; height: 100%; border-radius: inherit; background: var(--th-progress, var(--md-primary)); transition: width .4s ease; }
 .task-bar.big { height: 8px; margin-bottom: 12px; }
@@ -81,8 +103,11 @@ html.pc .fab { display: none; }
 .post-tile:active { transform: scale(.97); }
 .post-tile.on { outline-color: var(--md-primary); }
 .post-tile:not(.on) > img { opacity: .45; }
-.post-kind { position: absolute; inset-inline-start: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px 2px 5px; border-radius: 999px; background: rgb(0 0 0 / .62); color: #fff; font-size: 10.5px; font-weight: 600; }
+.post-kind { position: absolute; inset-inline-start: 6px; bottom: 6px; display: inline-flex; max-width: calc(100% - 12px); box-sizing: border-box; white-space: nowrap; overflow: hidden; align-items: center; gap: 3px; padding: 2px 7px 2px 5px; border-radius: 999px; background: rgb(0 0 0 / .62); color: #fff; font-size: 10.5px; font-weight: 600; }
 .post-kind svg { width: 11px; height: 11px; }
+.post-meta { unicode-bidi: isolate; }
+.post-quote-head { margin: 12px 2px 0; display: flex; align-items: center; gap: 4px; color: var(--md-on-surface-variant); }
+.post-quote-head svg { width: 14px; height: 14px; }
 .post-tick { position: absolute; top: 6px; inset-inline-end: 6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / .45); color: transparent; border: 2px solid #fff; box-sizing: border-box; }
 .post-tile.on .post-tick { background: var(--md-primary); color: var(--md-on-primary); border-color: var(--md-primary); }
 .post-tick svg { width: 13px; height: 13px; }
@@ -541,6 +566,8 @@ html.mini .bottom-nav, html.mini .nav-rail { display: none !important; }
 .settings-view .card .row > span:first-child { flex: 1 1 11em; }
 .settings-view .card .row > :not(span):last-child { margin-inline-start: auto; }
 .grab-row .grab-thumb { width: 52px; height: 52px; object-fit: cover; border-radius: 10px; flex: none; background: var(--md-surface-container-high); }
+.grab-row svg.grab-thumb { padding: 14px; box-sizing: border-box; color: var(--md-on-surface-variant); }
+.grab-more { width: 100%; justify-content: center; margin-top: 6px; }
 
 /* A torrent up close: its swarm, peers, trackers, own limits. */
 .kt-swarm .swarm-head { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -673,7 +700,7 @@ html.pc .view > .filter-chips { padding-inline: max(40px, calc((100% - 1100px) /
 .ipa-installers { display: flex; flex-wrap: wrap; gap: 8px; } .ipa-installers a { text-decoration: none; }
 /* The bottom bar always fits: its items share the width (six of them — Downloads, Search, Anime, TV & films,
    Videos, Settings — no longer push Settings off a phone's screen), the pill and the label shrinking with it. */
-.bottom-nav { gap: 2px; padding-inline: 4px; }
+.bottom-nav { gap: 4px; padding-inline: 4px; }
 .bottom-nav .nav-item { flex: 1 1 0; min-width: 0; max-width: 96px; }
 .bottom-nav .nav-pill { width: min(64px, 100%); }
 .bottom-nav .nav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
@@ -1044,10 +1071,10 @@ html.kb-open .view .body { padding-bottom: 12px; }
 /* A bottom bar with more than five places: Material 3's way — every place by its icon, the open one named too —, so
    no name is cut to «Downloa…». */
 .bottom-nav[data-count="6"] .nav-item:not(.active) .nav-label, .bottom-nav[data-count="7"] .nav-item:not(.active) .nav-label,
-.bottom-nav[data-count="8"] .nav-item:not(.active) .nav-label { display: none; }
-.bottom-nav[data-count="6"], .bottom-nav[data-count="7"], .bottom-nav[data-count="8"] { align-items: center; }
-.bottom-nav[data-count="6"] .nav-item.active .nav-label, .bottom-nav[data-count="7"] .nav-item.active .nav-label, .bottom-nav[data-count="8"] .nav-item.active .nav-label { font-size: 11.5px; overflow: visible; max-width: none; }
-.bottom-nav[data-count="6"] .nav-item, .bottom-nav[data-count="7"] .nav-item, .bottom-nav[data-count="8"] .nav-item { min-height: 52px; justify-content: center; }
+.bottom-nav[data-count="8"] .nav-item:not(.active) .nav-label, .bottom-nav[data-count="9"] .nav-item:not(.active) .nav-label { display: none; }
+.bottom-nav[data-count="6"], .bottom-nav[data-count="7"], .bottom-nav[data-count="8"], .bottom-nav[data-count="9"] { align-items: center; }
+.bottom-nav[data-count="6"] .nav-item.active .nav-label, .bottom-nav[data-count="7"] .nav-item.active .nav-label, .bottom-nav[data-count="8"] .nav-item.active .nav-label, .bottom-nav[data-count="9"] .nav-item.active .nav-label { font-size: 11.5px; overflow: visible; max-width: none; }
+.bottom-nav[data-count="6"] .nav-item, .bottom-nav[data-count="7"] .nav-item, .bottom-nav[data-count="8"] .nav-item, .bottom-nav[data-count="9"] .nav-item { min-height: 52px; justify-content: center; }
 /* Settings on a phone: the sections as one tight list, in sentence case — not a column of capitals far apart. */
 html:not(.pc) .settings-body .card { margin-bottom: 8px; }
 html:not(.pc) .settings-body .card.collapsed { padding-block: 13px; }
@@ -1199,6 +1226,10 @@ html.picking { --nav-h: 0px; }
 .files-row .pick-mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; color: var(--md-on-surface-variant); }
 .files-row .pick-mark svg { width: 22px; height: 22px; }
 .files-row.picked .pick-mark { color: var(--md-primary); }
+/* (D5) The picker's gallery tile: the name at the foot, under the mark's corner, never under the mark. */
+.files-view.picker .files-list.grid.gallery .files-row { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; }
+.files-view.picker .files-list.grid.gallery .files-row > .files-main { flex: 0 0 auto; margin-top: auto; padding: 0 6px 6px; }
+.files-view.picker .files-list.grid.gallery .files-row .pick-mark { z-index: 3; }
 .files-list.grid .files-row .pick-mark { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; width: 32px; height: 32px; border-radius: 50%; background: rgb(0 0 0 / .45); }
 .pick-bar { position: fixed; inset-inline: 12px; bottom: calc(12px + var(--safe-bottom, 0px)); z-index: 31; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 18px; border-radius: 28px; background: var(--md-surface-container-highest); box-shadow: 0 6px 24px rgb(0 0 0 / .35); }
 .pick-refused { position: fixed; inset-inline: 12px; bottom: calc(84px + var(--safe-bottom, 0px)); z-index: 31; margin: 0; padding: 12px 18px; border-radius: 20px; background: var(--md-error-container); color: var(--md-on-error-container); font-size: 14px; line-height: 1.4; }
@@ -1206,6 +1237,22 @@ html.picking { --nav-h: 0px; }
 .pick-bar .pick-count { flex: 1 1 auto; min-width: 0; font: 500 14px/1.3 var(--font-ui); color: var(--md-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-bar .pick-count.has { color: var(--md-on-surface); }
 .pick-bar .btn { flex: none; min-height: 44px; }
+.pick-bar .pick-acts { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.pick-bar .pick-acts .btn { justify-content: center; min-width: 112px; }
+/* (D5b) Cancel a button like Add (tonal, the same width), alone or beside it. */
+.pick-bar .pick-cancel { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+/* (D5b) The picker's sideways rows start at the content's padding and fade where they are cut. */
+html:not(.pc) .files-view.picker .files-strip, .pick-recent { padding-inline: 16px; scroll-padding-inline: 16px; }
+.pick-fade.cut-l, .pick-fade.cut-r { --fl: 0px; --fr: 0px; -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%); }
+.pick-fade.cut-l { --fl: 28px; } .pick-fade.cut-r { --fr: 28px; }
+.pick-recent { display: flex; align-items: center; gap: 8px; padding: 0 16px 8px; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; }
+.pick-recent::-webkit-scrollbar { display: none; }
+.pick-recent .label { flex: none; font: 500 12.5px/1.3 var(--font-ui); color: var(--md-on-surface-variant); }
+.pick-recent .chip { flex: none; height: 40px; max-width: 60vw; }
+.pick-recent .chip bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (D5) The picker's storages and kinds: 40 px targets (the Files page keeps its compact strip). */
+html:not(.pc) .files-view.picker .files-strip { height: 44px; }
+html:not(.pc) .files-view.picker .files-strip .chip { height: 40px; }
 
 /* ---------- a download's page: its error, its actions (one main action; real gaps; the same height and shape) ---------- */
 .task-error { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 0; }
@@ -1380,9 +1427,11 @@ html[dir='rtl'] .ow-open-settings > svg, html[dir='rtl'] .ow-open-defaults > svg
 .files-list[class*="ts-"] .files-section { font-size: calc(13px * var(--ts)); }
 
 /* The fast scroller (views/filesScroll.ts): a handle on the end edge, a bubble beside it. */
-.files-fast { position: fixed; inset-inline-end: 0; width: 22px; z-index: 30; pointer-events: none; opacity: 0; transition: opacity .2s; }
+/* (z-index under the top bar's 20: the wider handle must never lie over a button of the bar.) */
+.files-fast { position: fixed; inset-inline-end: 0; width: 48px; z-index: 19; pointer-events: none; opacity: 0; transition: opacity .2s; }
 .files-fast.on { opacity: 1; }
-.files-fast-thumb { position: absolute; inset-inline-end: 0; top: 0; width: 22px; height: 56px; pointer-events: auto; touch-action: none; display: grid; place-items: center end; cursor: grab; outline: none; }
+.files-fast:not(.on):not(.pc) .files-fast-thumb { pointer-events: none; }   /* (out of sight, out of reach: a touch at the edge is not an invisible grab) */
+.files-fast-thumb { position: absolute; inset-inline-end: 0; top: 0; width: 48px; height: 56px; pointer-events: auto; touch-action: none; display: grid; place-items: center end; padding-inline-end: 6px; box-sizing: border-box; cursor: grab; outline: none; }
 .files-fast-grip { width: 4px; height: 40px; border-radius: 3px; background: var(--md-primary); opacity: .75; transition: width .15s, height .15s, opacity .15s; }
 .files-fast.drag .files-fast-grip, .files-fast-thumb:focus-visible .files-fast-grip { width: 12px; height: 48px; border-radius: 8px; opacity: 1; }
 .files-fast-bubble { position: absolute; inset-inline-end: 96px; top: 0; min-width: 48px; max-width: 140px; height: 40px; padding: 0 14px; box-sizing: border-box; border-radius: 20px; background: var(--md-primary-container); color: var(--md-on-primary-container); font: 600 17px/40px var(--font-ui); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 1px 6px rgb(0 0 0 / .25); opacity: 0; transform-origin: right center; transition: opacity .12s; }

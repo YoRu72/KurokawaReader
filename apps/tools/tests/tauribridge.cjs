@@ -56,7 +56,11 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   // (0.21, device battery piece 3: connecting Bluetooth devices, battery.rs.)
   btList: ['kt_bt_list', []], btScan: ['kt_bt_scan', ['o']], btAct: ['kt_bt_act', ['o']], btOpenSettings: ['kt_bt_settings', []],
   // (0.21, piece S1: the system on the taskbar, battery.rs.)
-  sysmonProbe: ['kt_sysmon_probe', []] };
+  sysmonProbe: ['kt_sysmon_probe', []],
+  // (Tools 0.24, Capture: the editor's clips — vtburn.rs; the app's own GIF encoder — vtgif.rs; the High-quality GIF add-on — vtgifpack.rs.)
+  burn: ['kt_burn', ['o']], burnCancel: ['kt_burn_cancel', ['id']], burnEncoders: ['kt_burn_encoders', []],
+  gif: ['kt_gif', ['o']], gifStills: ['kt_gif_stills', ['o']], gifCancel: ['kt_gif_cancel', ['id']],
+  gifAddon: ['kt_gif_addon', ['o']], gifAddonCancel: ['kt_gif_addon_cancel', ['id']], gifAddonStatus: ['kt_gif_addon_status', []] };
 // (The shell's own events: no channel in the preload.)
 const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt'];
 // (Preload methods the Tauri bridge has none of. Empty since Tools 0.21 P11 ported the safe-extraction engine —
@@ -127,7 +131,7 @@ function loadBridge(boot) {
     list: [], defaultDir: [], roots: [], listDir: ['/x'], pathInfo: ['/x/a.mkv'], exists: [['/a', '/b']], siblings: ['/x/a.mkv'], readFile: ['/x/a.ass'],
     writeText: [{ path: '/x/a.ass', text: 'نص' }], writeTemp: ['a.ass', 'text'], writeTempBytes: [{ name: 'f.ttf', b64: 'AAEC', sub: 'fonts' }], removeFile: ['/x/a'],
     hashFile: ['/x/a'], openPath: ['/x/a'], openExternal: ['https://example.org/'], open: ['t1', -1], pickDir: [], pickFile: [{ multiple: true, filters: [{ name: 'Subs', extensions: ['ass', 'srt'] }] }],
-    saveText: [{ name: 'a.txt', text: 't' }], clipboardText: [], http: [{ url: 'https://example.org/', method: 'POST', headers: { a: 'b' }, body: 'x', binary: true }], checkUpdate: [{ beta: false }],
+    saveText: [{ name: 'a.txt', text: 't' }], clipboardText: [], http: [{ url: 'https://example.org/', method: 'POST', headers: { a: 'b' }, body: 'x', binary: true, noRedirect: true, maxBytes: 65536 }], checkUpdate: [{ beta: false }],
     deletePath: ['/x/a.mkv'], archiveFree: [{ dir: '/x' }], fontDirs: [], fontIndex: [['/usr/share/fonts', '/home/u/.fonts']], megaDecrypt: [{ path: '/x/a.mp4', key: 'abc_-' }],
     screenFontAdd: [{ name: 'a.ttf', b64: 'AAEC' }], screenFontRemove: [{ path: '/d/screen-fonts/1-a.ttf' }], titleBar: [{ own: true, act: 'maximize' }],
     archiveList: [{ path: '/x/a.7z', password: 'p' }], archiveExtract: [{ id: 'a1', path: '/x/a.zip', dest: 'cache:', only: ['d/', 'e.txt'], replace: 'both' }], archiveTest: [{ id: 'a2', path: '/x/a.7z', password: 'p' }],
@@ -168,12 +172,15 @@ function loadBridge(boot) {
     batteryRefresh: { key: 'hid:046D:C547:s:A1' }, batteryHistory: { key: 'hid:046D:C547:s:A1', range: 'week' }, batteryHistoryClear: { key: 'bt:{A}' }, batterySettings: { set: { names: { 'bt:{A}': 'Desk mouse' }, noQuery: ['hid:1'], background: true, startup: true, thresholds: { 'bt:{A}': 15 } } },
     btScan: { seconds: 20 }, btAct: { op: 'connect', addr: '00:11:22:33:44:55' },
     batteryDefImport: { text: '{"kurokawaDevice":1}', mineFirst: true }, batteryDefExport: { id: 'd1a2b' }, batteryDefRemove: { id: 'd1a2b' }, batteryDefSet: { id: 'd1a2b', on: false, mineFirst: false },
-    batteryTeachStart: { id: 'hid:1234:5678:c:x|FF00:0001:1', seconds: 600, o: 'sheet-1a2b' }, batteryTeachClose: { o: 'sheet-1a2b' }, batteryTeachMark: { mark: 'full' }, batteryTeachSave: { level: 0, charging: 1, name: 'Desk pad', kind: 'controller' } };
+    batteryTeachStart: { id: 'hid:1234:5678:c:x|FF00:0001:1', seconds: 600, o: 'sheet-1a2b' }, batteryTeachClose: { o: 'sheet-1a2b' }, batteryTeachMark: { mark: 'full' }, batteryTeachSave: { level: 0, charging: 1, name: 'Desk pad', kind: 'controller' },
+    burn: { id: 'c1-clip', src: '/v/a.mkv', segs: [{ from: 12.5, to: 40 }], out: '/v/a clip.mp4', subs: '/v/a.ass', encoder: 'libx264' }, burnCancel: 'c1-clip',
+    gif: { id: 'g1', src: '/v/a.mkv', from: 12.5, to: 16, width: 480, fps: 15, out: '/v/a.gif' }, gifStills: { id: 'g2', frames: ['/t/1.png', '/t/2.png'], delay: 500, out: '/v/s.gif' }, gifCancel: 'g1',
+    gifAddon: { id: 'g3', kind: 'video', src: '/v/a.mkv', from: 12.5, to: 16, quality: 'balanced', loop: 0, out: '/v/b.gif' }, gifAddonCancel: 'g3' };
   for (const [m, [cmd, ks]] of Object.entries(OWN)) {
     tCalls = []; await kt[m](ownSamples[m]);
     tCalls = tCalls.filter((c) => c.cmd !== 'kt_state');
     assert.equal(tCalls.length, 1, `${m}: bridge calls`); assert.equal(tCalls[0].cmd, cmd, `${m} → ${cmd}`);
-    assert.deepEqual(Object.keys(tCalls[0].args), ks); if (ks.length) assert.deepEqual(JSON.parse(JSON.stringify(tCalls[0].args.o)), ownSamples[m]);
+    assert.deepEqual(Object.keys(tCalls[0].args), ks); if (ks.length) assert.deepEqual(JSON.parse(JSON.stringify(tCalls[0].args[ks[0]])), ownSamples[m], `${m}: what the page gave, under «${ks[0]}»`);
     sent[cmd] = ks;
   }
 

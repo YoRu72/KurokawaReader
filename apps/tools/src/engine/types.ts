@@ -53,6 +53,8 @@ export interface Task {
   /** Sequential piece order (so the file plays while it comes). */
   sequential?: boolean;
   error?: string;
+  /** Waiting to ask the server again (a busy answer, no connection): until when (ms since 1970), and why — «HTTP 503», «net» (D4). */
+  retryAt?: number; retryWhy?: string;
   addedAt: number;
   doneAt?: number;
   /** What added it: a search add-on, a page, the user — for the list's groups and the anime add-on's tracking. */
@@ -62,7 +64,7 @@ export interface Task {
   pieceMap?: string; numPieces?: number; havePieces?: number;
   /** A torrent's video file whose head and tail are here: playable while the rest comes. */
   readyFile?: number;
-  meta?: { kind?: 'subtitle' | 'apk' | 'video'; lang?: string; archive?: string; debrid?: string; addon?: string; title?: string; episode?: number; batch?: boolean; anilistId?: number; imdbId?: string; cover?: string; season?: number; quality?: string; provider?: string; hash?: string; fileIdx?: number; /** Was running when the app died (the engine marks it at start; cleared when resumed or dismissed). */ interrupted?: boolean;
+  meta?: { kind?: 'subtitle' | 'apk' | 'video'; lang?: string; archive?: string; debrid?: string; addon?: string; title?: string; episode?: number; batch?: boolean; anilistId?: number; imdbId?: string; cover?: string; season?: number; quality?: string; provider?: string; hash?: string; fileIdx?: number; /** A stream's own file name and size (its add-on's hints), for subtitle lookups. */ filename?: string; videoSize?: number; /** Was running when the app died (the engine marks it at start; cleared when resumed or dismissed). */ interrupted?: boolean;
     /** A Hugging Face file: its repository, and the SHA-256 it is checked against when done. */
     hf?: string; sha256?: string;
     /** Waits for Wi-Fi (Android); not retried when it fails; a hidden file (a dot name); waits for the schedule's window. */

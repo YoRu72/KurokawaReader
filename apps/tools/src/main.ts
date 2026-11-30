@@ -2,6 +2,7 @@ import './styles/fonts.css';
 import './styles/base.css';
 import './styles/tools.css';
 import './styles/anime.css';
+import './styles/capture.css';
 import './theme/glass.css';
 import './theme/gallery.css';
 import './theme/editor.css';
@@ -12,7 +13,7 @@ import { h, icon, closeSheets } from './ui/dom';
 import { noteTab, tabPath } from './ui/backstack';
 const backNav = () => import('./ui/backnav');
 import { applyChrome, onSettingsChange, getSettings, MAIN_NOTE_KEY } from './settings';
-import { navPlacesAll } from './ui/navPlaces';
+import { navPlacesAll, phoneSplit } from './ui/navPlaces';
 import { registerNativePlugins, isNative, nativePlatform } from './native';
 import { downloadsView } from './views/downloads';
 // (undo-redo) The snackbar's Undo / Redo, a computer's Ctrl+Z, and a settings restore that can still be taken back.
@@ -42,15 +43,17 @@ const ALL_DESTS = (): [string, string, string, () => void][] => navPlacesAll(get
 const DESTS = (): [string, string, string, () => void][] => {
   const s = getSettings(); const all = ALL_DESTS(); const order = s.navOrder ?? []; const hidden = new Set(s.navHidden ?? []);
   const rank = (n: string) => { const i = order.indexOf(n); return i < 0 ? 100 + all.findIndex((d) => d[0] === n) : i; };
-  return [...all.filter((d) => d[0] !== 'settings' && !hidden.has(d[0])).sort((a, b) => rank(a[0]) - rank(b[0])), all[all.length - 1]];
+  // (A phone's bar too full for them all keeps its main places and puts the rest in its «≡» menu — buildNav.)
+  const shown = all.filter((d) => d[0] !== 'settings' && !hidden.has(d[0]));
+  return [...shown.sort((a, b) => rank(a[0]) - rank(b[0])), all[all.length - 1]];
 };
-const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], s.navHidden ?? []]);
+const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], s.navHidden ?? [], s.navMain ?? null]);
 const wide = matchMedia('(min-width: 1024px) and (pointer: fine)');
 const isPc = () => (!!window.kurokawaTools && matchMedia('(min-width: 720px)').matches) || wide.matches;
 let nav: HTMLElement | null = null;
 function buildNav(): HTMLElement {
-  const pc = isPc();
-  const items = DESTS().map(([name, ic, key, go]) => h('button', { type: 'button', class: pc ? 'rail-item' : 'nav-item', 'data-dest': name, onclick: go, title: t(key as 'navDownloads') },
+  const pc = isPc(); const dests = DESTS();
+  const items = dests.map(([name, ic, key, go]) => h('button', { type: 'button', class: pc ? 'rail-item' : 'nav-item', 'data-dest': name, onclick: go, title: t(key as 'navDownloads') },
     h('span', { class: pc ? 'rail-pill' : 'nav-pill' }, icon(ic)), h('span', { class: pc ? 'rail-label' : 'nav-label' }, t(key as 'navDownloads'))));
   // (A computer: a sidebar — the app's name, «New download», each place by its icon and its name —, folded down to
   // the icons by its button or when the window is narrow.)
@@ -59,7 +62,13 @@ function buildNav(): HTMLElement {
       h('button', { type: 'button', class: 'icon-btn rail-fold', title: t('railFold'), 'aria-label': t('railFold'), onclick: () => { const mini = !document.documentElement.classList.contains('rail-mini'); try { localStorage.setItem(RAIL_KEY, mini ? '1' : '0'); } catch { /* private */ } fitRail(); } }, icon('sidebar'))),
     h('button', { type: 'button', class: 'rail-fab', title: t('addDownload'), 'aria-label': t('addDownload'), 'aria-haspopup': 'menu', onclick: (e: Event) => { const b = e.currentTarget as HTMLElement; void import('./views/fabMenu').then((m) => m.fabMenu(b)); } }, icon('plus'), h('span', { class: 'rail-fab-label' }, t('addDownload'))),
     h('div', { class: 'rail-items' }, ...items.slice(0, -1)), h('div', { class: 'rail-end' }, items[items.length - 1]));
-  return h('nav', { class: 'bottom-nav', 'aria-label': t('appName') }, ...items);
+  // (A phone with more places than fit: the reader's main ones, then «≡» at the end — the rest, Settings among them.)
+  const split = phoneSplit(getSettings(), dests);
+  if (!split) return h('nav', { class: 'bottom-nav', 'aria-label': t('appName') }, ...items);
+  const more = h('button', { type: 'button', class: 'nav-item nav-more', 'data-menu': split.menu.map((d) => d[0]).join(), 'aria-haspopup': 'dialog', title: t('navMore'),
+    onclick: () => void import('./views/navMenu').then((m) => m.navMenuSheet(split.menu, split.main.map((d) => d[0]), destOf(parseRoute()))) },
+  h('span', { class: 'nav-pill' }, icon('menu')), h('span', { class: 'nav-label' }, t('navMore')));
+  return h('nav', { class: 'bottom-nav has-more', 'aria-label': t('appName') }, ...split.main.map((d) => items[dests.indexOf(d)]), more);
 }
 const RAIL_KEY = 'kt.rail.mini';
 /** The animated background (a computer, when chosen): its module fetched only then, after the first screen. */
@@ -88,7 +97,7 @@ function goTab(dest: string, root: string): void {
 }
 function markNav(r: Route): void {
   const dest = destOf(r);
-  nav?.querySelectorAll<HTMLElement>('[data-dest]').forEach((b) => { const on = b.dataset.dest === dest; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  nav?.querySelectorAll<HTMLElement>('[data-dest], [data-menu]').forEach((b) => { const on = b.dataset.dest ? b.dataset.dest === dest : b.dataset.menu!.split(',').includes(dest); b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
 }
 wide.addEventListener('change', placeNav);
 
@@ -125,6 +134,7 @@ function mountInner(route: Route): void {
     case 'animeStudio': current = lazyView(() => import('./views/animeStudio').then((m) => m.animeStudioView(route.id, route.studio))); break;
     case 'install': { const pth = route.p; current = downloadsView(); setTimeout(() => void import('./views/apk').then((m) => m.installSheet(pth)), 80); break; }
     case 'screen': current = lazyView(() => import('./views/screen').then((m) => m.screenView())); break;
+    case 'capture': current = lazyView(() => import('./capture/section').then((m) => m.captureView())); break;
     // (0.21 P2: Android has its own, smaller page — the paired Bluetooth devices — views/batphone.ts.)
     case 'battery': current = lazyView(() => (nativePlatform() === 'android' ? import('./views/batphone').then((m) => m.batPhoneView()) : import('./views/battery').then((m) => m.batteryView()))); break;
     case 'files': current = lazyView(() => import('./views/files').then((m) => m.filesView(route))); break;
@@ -133,12 +143,15 @@ function mountInner(route: Route): void {
     case 'videos': current = lazyView(() => import('./views/videos').then((m) => m.videosView(route))); break;
     case 'courses': current = lazyView(() => import('./views/courses').then((m) => m.coursesView(route))); break;
     case 'tv': current = lazyView(() => import('./views/tv').then((m) => m.tvView(route.tab as 'discover' | undefined, route.q))); break;
-    case 'tvTitle': current = lazyView(() => import('./views/tvTitle').then((m) => m.tvTitleView(route.type, route.id, route.season))); break;
+    case 'tvTitle': current = lazyView(() => import('./views/tvTitle').then((m) => m.tvTitleView(route.type, route.id, route.season, { addon: route.addon, addonType: route.addonType }))); break;
     case 'search': current = lazyView(() => import('./views/search').then((m) => m.searchView(route.q))); break;
     case 'add': {
       // An AniList or MyAnimeList page opened with the app goes to the show's page (Open in Seanime's idea);
       // anything else into the Add sheet.
-      const u = route.u ?? ''; const al = /anilist\.co\/anime\/(\d+)/i.exec(u); const mal = /myanimelist\.net\/anime\/(\d+)/i.exec(u);
+      const u = route.u ?? '';
+      // (A link that adds a manifest add-on: a sheet that shows its host and asks first — never installed by itself.)
+      if (/^(kurokawatools:\/\/addon\b|stremio:\/\/)/i.test(u)) { current = downloadsView(); void import('./views/addonLink').then((m) => m.addonLinkSheet(u)); break; }
+      const al = /anilist\.co\/anime\/(\d+)/i.exec(u); const mal = /myanimelist\.net\/anime\/(\d+)/i.exec(u);
       if (al || mal) {
         current = downloadsView();
         // (An AniList / MyAnimeList show: its page in the Anime tab — the add-on offered first when it is missing.)
@@ -231,6 +244,9 @@ else {
   onRoute(mount);
   mount(parseRoute());
   if (nativePlatform() === 'android') void import('./ui/restore').then((m) => m.afterRendererLoss(routeWas)).catch(() => undefined);
+  // (Another app's «pick a file» waiting when the page starts — the app opened cold by the request, the hand-over's own
+  // address lost —: the picker, once the hand-over has had its moment.)
+  if (nativePlatform() === 'android') window.setTimeout(() => void import('./native').then(async ({ ktPlugin }) => { const p = ktPlugin() as unknown as { pickRequest?(): Promise<{ request: string | null }> } | null; const r = p?.pickRequest ? await p.pickRequest().catch(() => null) : null; if (r?.request && parseRoute().name !== 'pick') navigate(`/pick?t=${Date.now()}`); }), 1200);
   // (The rest — heavy or periodic work nobody waits for — once the first screen is drawn.)
   afterFirstPaint(() => {
   animBg();
@@ -246,7 +262,8 @@ else {
   void import('./ui/gestures').then((g) => g.pageSwipe({
     enabled: () => getSettings().swipeTabs !== false,
     view: () => current,
-    step: (dir) => { const ds = DESTS(); const i = ds.findIndex((d) => d[0] === destOf(parseRoute())); const nx = ds[i + dir]; if (i < 0 || !nx) return false; nx[3](); return true; },
+    // (The bar's places in the bar's order: with the «≡» menu, only the main ones — a menu-only page does not swipe.)
+    step: (dir) => { const all = DESTS(); const ds = isPc() ? all : phoneSplit(getSettings(), all)?.main ?? all; const i = ds.findIndex((d) => d[0] === destOf(parseRoute())); const nx = ds[i + dir]; if (i < 0 || !nx) return false; nx[3](); return true; },
   }));
   // (The Player add-on comes with ffmpeg — for the sound a web view cannot play, clips and chapters —: one installed
   // before it came with it gets it now, offered once, a while after the app opens.)

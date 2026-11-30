@@ -19,6 +19,16 @@ Device battery is derived from Wireless Device Battery Monitor by krisgfx9 and i
 https://github.com/krisgfx9/Wireless-Device-Battery-Monitor (commit 285d64254216857e94ca3ea3e1deb536f863e282).
 The source of Kurokawa Tools, with the changes made, is at https://github.com/YoRu72/KurokawaReader.`;
 
+// (Tools 0.24: the High-quality GIF add-on — a separate program from its own pack, run by the app, never part of it —
+// credited by name with its source, as its licence asks; shown where this build can have it.)
+const GIF_ADDON_NOTICE = (c: { name: string; source: string; licence: string; tag?: string; commit?: string }) => `${c.name} — the High-quality GIF add-on (an optional, separate program).
+
+Licensed under the GNU Affero General Public License, version 3 or (at your option) any later version
+(${c.licence}). It is not part of Kurokawa Tools: the app runs it as a program of its own when the add-on is
+installed. Its complete source: ${c.source}${c.tag ? ` (tag ${c.tag}${c.commit ? `, commit ${c.commit}` : ''})` : ''}.
+The pack carries its LICENSE and a SOURCE.txt naming the exact version it was built from; the licence's full
+text: <https://www.gnu.org/licenses/agpl-3.0.html>.`;
+
 export function licencesSheet(): void {
   const { body } = openSheet(t('licenses'), t('close'));
   const seen = new Map<string, string[]>();
@@ -27,4 +37,10 @@ export function licencesSheet(): void {
     // (0.21: Tools itself, GPL-3.0-or-later, and the work its device battery is derived from — apps/tools/NOTICE.md.)
     h('section', { class: 'licence' }, h('h4', null, t('batLicenceHead')), h('p', { class: 'hint' }, t('aboutLicence')), h('pre', { class: 'licence-text', dir: 'ltr' }, TOOLS_NOTICE)),
     ...[...seen].map(([notice, names]) => h('section', { class: 'licence' }, h('h4', null, names.join(', ')), h('pre', { class: 'licence-text', dir: 'ltr' }, notice))));
+  void import('../packs').then(async (m) => {
+    if (!m.packsHere() || !m.packNames().includes('gif')) return;
+    const pre = h('pre', { class: 'licence-text', dir: 'ltr' }, GIF_ADDON_NOTICE(m.GIF_ADDON_CREDIT));
+    body.append(h('section', { class: 'licence', dataset: { licence: 'gif' } }, h('h4', null, t('packGif')), pre));
+    const c = await m.gifCredit(); pre.textContent = GIF_ADDON_NOTICE(c);
+  }).catch(() => undefined);
 }

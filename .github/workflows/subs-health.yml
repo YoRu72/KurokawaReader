@@ -1,0 +1,20 @@
+name: Subtitle sources health
+
+# The app's own subtitle sources asked once each (one ordinary request per source) and the answers listed as a
+# table in the run's summary. Run by hand only; a source being down never fails the run.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: apps/tools } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/subs-health.mjs

@@ -11,15 +11,18 @@ export type Route =
   | { name: 'animeStudio'; id: number; studio?: string }
   | { name: 'subs'; q?: string }
   | { name: 'tv'; tab?: string; q?: string }
-  | { name: 'tvTitle'; type: 'movie' | 'series'; id: string; season?: number }
+  | { name: 'tvTitle'; type: 'movie' | 'series'; id: string; season?: number; addon?: string; addonType?: string }
   | { name: 'videos'; tab?: string; folder?: string; srv?: string; p?: string }
   | { name: 'courses'; url?: string }
   | { name: 'screen' }
+  /** Capture: the section of stills, grids and GIFs taken from episodes (its Library: the episodes, the gallery). */
+  | { name: 'capture' }
   /** Device battery (a computer's: the batteries of mice, keyboards, headsets, controllers). */
   | { name: 'battery' }
   | { name: 'files'; p?: string; save?: string; c?: string; /** A stamp that only forces the page to be built anew (panes toggled). */ t?: string }
   | { name: 'install'; p: string }
-  | { name: 'pick' }
+  /** Another app's «pick a file»; `t` marks each request, so a second one rebuilds the picker. */
+  | { name: 'pick'; t?: string }
   /** Files, a file or a folder handed in by another app through one of Kurokawa's «Open with» entries (Android). */
   | { name: 'openWith'; kind: string; id: string; t?: string };
 
@@ -37,10 +40,12 @@ export function parseRoute(hash = location.hash): Route {
   const sto = /^\/anime\/studio\/(\d+)/.exec(p); if (sto) return { name: 'animeStudio', id: Number(sto[1]), studio: sp.get('name') ?? undefined };
   const an = /^\/anime\/(\d+)/.exec(p); if (an) return { name: 'animeEntry', id: Number(an[1]) };
   if (p.startsWith('/subs')) return { name: 'subs', q: sp.get('q') ?? undefined };
-  const tvt = /^\/tv\/(movie|series)\/(tt\d+)/.exec(p); if (tvt) return { name: 'tvTitle', type: tvt[1] as 'movie', id: tvt[2], season: sp.get('s') ? Number(sp.get('s')) : undefined };
+  // (An add-on's title: any id, with the add-on and its own type name.)
+  const tvt = /^\/tv\/(movie|series)\/([^/?#]+)/.exec(p); if (tvt) { let id = tvt[2]; try { id = decodeURIComponent(id); } catch { /* as it is */ } return { name: 'tvTitle', type: tvt[1] as 'movie', id, season: sp.get('s') ? Number(sp.get('s')) : undefined, addon: sp.get('a') ?? undefined, addonType: sp.get('t') ?? undefined }; }
   if (p.startsWith('/screen')) return { name: 'screen' };
+  if (p.startsWith('/capture')) return { name: 'capture' };
   if (p.startsWith('/battery')) return { name: 'battery' };
-  if (p.startsWith('/pick')) return { name: 'pick' };
+  if (p.startsWith('/pick')) return { name: 'pick', t: sp.get('t') ?? undefined };
   if (p.startsWith('/files')) return { name: 'files', p: sp.get('p') ?? undefined, save: sp.get('save') ?? undefined, c: sp.get('c') ?? undefined, t: sp.get('t') ?? undefined };
   // (An app opened with «Kurokawa Installer»: the app's installer for it.)
   if (p.startsWith('/install') && sp.get('p')) return { name: 'install', p: sp.get('p')! };
@@ -72,6 +77,7 @@ export function sectionOfRoute(r: Route): string {
     case 'videos': case 'courses': return 'videos';
     case 'files': case 'pick': case 'openWith': return 'files';
     case 'subs': return 'subs';
+    case 'capture': return 'capture';
     case 'search': return 'search';
     default: { const never: never = r; return never; }
   }

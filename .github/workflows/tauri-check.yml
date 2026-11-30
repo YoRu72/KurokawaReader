@@ -38,10 +38,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Linux, os: ubuntu-22.04, bundles: 'appimage,deb', target: '' }
           - { name: Windows, os: windows-latest, bundles: 'nsis', target: '' }
-          - { name: macOS, os: macos-latest, bundles: 'dmg', target: '' }
-          - { name: macOS universal, os: macos-latest, bundles: 'dmg', target: 'universal-apple-darwin' }
+          # (Only the PC (Windows) and Android versions are released for now: the Linux and macOS rows return when those platforms are released again.)
+          # - { name: Linux, os: ubuntu-22.04, bundles: 'appimage,deb', target: '' }
+          # - { name: macOS, os: macos-latest, bundles: 'dmg', target: '' }
+          # - { name: macOS universal, os: macos-latest, bundles: 'dmg', target: 'universal-apple-darwin' }
     defaults:
       run:
         shell: bash
@@ -109,7 +110,7 @@ jobs:
         run: |
           d="$RUNNER_TEMP/rs-tests-p5"; mkdir -p "$d"
           ext=""; if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
-          for f in apps/tools/core/kt-core/stdroots/videotools.rs apps/tools/core/kt-core/src/vidjson.rs apps/tools/desktop-tauri/src-tauri/src/vtfake.rs apps/tools/desktop-tauri/src-tauri/src/vtproc.rs; do
+          for f in apps/tools/core/kt-core/stdroots/videotools.rs apps/tools/core/kt-core/src/vidjson.rs apps/tools/desktop-tauri/src-tauri/src/vtfake.rs apps/tools/desktop-tauri/src-tauri/src/vtproc.rs apps/tools/desktop-tauri/src-tauri/src/burnplan.rs apps/tools/desktop-tauri/src-tauri/src/gifenc.rs; do
             n=$(basename "$f" .rs)
             rustc --edition 2021 --test "$f" -o "$d/$n$ext"
             "$d/$n$ext"

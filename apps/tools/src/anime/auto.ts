@@ -46,7 +46,7 @@ export async function downloadedEpisodes(anilistId: number): Promise<Map<number,
 /** A release added for an episode (or `eps`, a batch's wanted ones): from a batch, only those episodes' files
  *  (read from its list first), not the whole of it. */
 export async function addFor(a: al.Anime, r: TorrentResult, ep: number, eps?: number[]): Promise<Task | null> {
-  const source = r.url ? { url: r.url } : { magnet: magnetOf(r) };
+  const source = r.url ? { url: r.url, ...(r.headers ? { headers: r.headers } : {}) } : { magnet: magnetOf(r) };
   const meta = { anilistId: a.id, title: a.title, episode: ep || undefined, batch: (!ep && !!eps) || undefined, cover: a.cover, provider: r.provider, hash: r.hash, fileIdx: r.fileIdx } as Task['meta'];
   if (!r.url && getSettings().debridDefault && getSettings().addons.includes('debrid')) { const { sendToDebrid } = await import('../debrid/transfers'); await sendToDebrid(source, { meta }); return null; }
   const want = eps ?? (ep ? [ep] : []);

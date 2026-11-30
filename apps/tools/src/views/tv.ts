@@ -11,11 +11,11 @@ import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
 
 export type TvTab = 'discover' | 'browse' | 'schedule' | 'search' | 'watchlist';
 const TAB_KEY = 'kt.tv.tab'; const PREF_KEY = 'kt.tv.discover';
-export function tvCard(m: { id: string; type: TvKind; name: string; poster?: string; year?: string; releaseInfo?: string; imdbRating?: string }, extra?: HTMLElement | null): HTMLElement {
+export function tvCard(m: { id: string; type: TvKind; name: string; poster?: string; year?: string; releaseInfo?: string; imdbRating?: string; addon?: string; addonType?: string }, extra?: HTMLElement | null): HTMLElement {
   const facts = [m.type === 'movie' ? t('tvFilm') : t('tvSeries'), m.releaseInfo ?? m.year ?? '', m.imdbRating ? `★ ${localDigits(m.imdbRating)}` : ''].filter(Boolean).join(' · ');
   // (In the watchlist, or being watched: marked on the card.)
   const listed = watchlist().some((w) => w.id === m.id), watching = m.type === 'series' && watchingIds().includes(m.id);
-  return h('button', { type: 'button', class: 'anime-card tv-card' + (listed ? ' listed' : ''), onclick: () => navigate(`/tv/${m.type}/${m.id}`) }, listed || watching ? h('span', { class: 'tv-mark', title: watching ? t('tvWatching') : t('tvInWatchlist') }, icon(watching ? 'play' : 'bookmark')) : null,
+  return h('button', { type: 'button', class: 'anime-card tv-card' + (listed ? ' listed' : ''), onclick: () => navigate(cm.titleHref(m)) }, listed || watching ? h('span', { class: 'tv-mark', title: watching ? t('tvWatching') : t('tvInWatchlist') }, icon(watching ? 'play' : 'bookmark')) : null,
     h('span', { class: 'anime-cover' }, m.poster ? h('img', { src: m.poster, alt: '', loading: 'lazy', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(icon('film')); } }) : icon('film')),
     h('span', { class: 'anime-text' }, h('span', { class: 'anime-title', dir: 'auto' }, m.name), h('span', { class: 'anime-facts' }, facts), extra ?? null));
 }
@@ -84,6 +84,8 @@ export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () =>
           if (r.imdb && r.metas.length === 1) { navigate(`/tv/${r.metas[0].type}/${r.metas[0].id}`); return; }
           found = r.metas; note = r.used.toLowerCase() !== s.toLowerCase() && found.length ? t('searchShowingFor', { q: r.used + (r.year ? ` (${localDigits(r.year)})` : '') }) : '';
           drawBar(); drawGrid();
+          // (The manifest add-ons' catalogues that take a search: their titles after the built-in ones, without repeats.)
+          void import('../tv/addonCatalog').then((A) => A.searchAddons(r.used || s)).then((more) => { if (mine !== runs || my !== token) return; const have = new Set(found.map((m) => m.id)); const add = more.filter((m) => !have.has(m.id)); if (add.length) { found = [...found, ...add]; drawBar(); drawGrid(); } }).catch(() => undefined);
           let pending = 0; void cm.fillIn(found, () => { if (mine !== runs || my !== token) return; if (pending++ % 6 === 5 || pending >= Math.min(found.length, 40)) { drawBar(); drawGrid(); } }).then(() => { if (mine === runs && my === token) { drawBar(); drawGrid(); } });
         } catch (e) { if (mine === runs) gridBox.replaceChildren(fail(e)); }
       };

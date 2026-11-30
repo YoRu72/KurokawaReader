@@ -64,7 +64,8 @@ public class MainActivity extends BridgeActivity {
             // (A video or a sound file opened with «Kurokawa Player»: straight into the player, with what the caller
             // says — where to start, the title, subtitles, headers (MX Player's extras) —, the position handed back.)
             if (isMedia(intent, d)) { handMedia(intent, d); return; }
-            if ("magnet".equals(d.getScheme()) || "http".equals(d.getScheme()) || "https".equals(d.getScheme())) u = d.toString();
+            // (A link that adds a manifest add-on: handed to the page, which asks before installing anything.)
+            if ("magnet".equals(d.getScheme()) || "http".equals(d.getScheme()) || "https".equals(d.getScheme()) || ("kurokawatools".equals(d.getScheme()) && "addon".equals(d.getHost()))) u = d.toString();
             else if ("content".equals(d.getScheme()) || "file".equals(d.getScheme())) {
                 u = readTorrent(d);
                 // (Not a torrent after all — a file manager calls many files «octet-stream», a subtitle among them —:

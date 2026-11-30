@@ -18,6 +18,8 @@ export interface PlayerPrefs {
   tapLeft: TapAction; tapCentre: TapAction; tapRight: TapAction; swapSides: boolean; swipeSensitivity: number; holdSwipeSpeed: boolean; rememberHoldSpeed: boolean;
   /** Controls: how long they stay, the seek bar's previews, a clock on top, the seek time shown while seeking. */
   controlsTimeout: number; seekPreview: boolean; showClock: boolean;
+  /** The floating A|B marker (Capture's segments): auto = shown on a computer, hidden on a phone until switched on. */
+  abMarker?: 'auto' | 'on' | 'off';
   /** REX Player's layout: the buttons on the bar, in their order (the rest in the tools menu). */
   bar: string[];
   /** Appearance (REX Player's page): the accent colour (empty: the app's), the seek bar's look, how dark the controls' shade is, the title shown, the chapter marks on the bar, the controls' size. */

@@ -9,9 +9,9 @@ import { ktPlugin } from '../native';
 import { getSettings } from '../settings';
 import { shiftAss, cuesToSrt, type Cue } from './subs';
 import type { PlayerSource } from './player';
-import { clipArgs, clipOutExt, pictureSub, shiftCues, forceStyle, cuesToStyledAss, type ClipPlan, type ClipSubs } from './clipArgs';
+import { clipArgs, clipOutExt, pictureSub, shiftCues, cuesToStyledAss, type ClipPlan, type ClipSubs } from './clipArgs';
 
-export interface CutJob { src: PlayerSource; a: number; b: number; duration: number; subtitle?: { name: string; lang?: string; ass?: string; cues: Cue[]; delay: number; /** How the player draws it (SRT/VTT): font family, size (% of the player's), colours, outline, bold, position. */ style?: { font: string; size: number; color: string; outline: string; outlineWidth: number; bold: boolean; italic: boolean; pos: number; background: string } }; video: HTMLVideoElement; fps?: number; setRange?(a: number, b: number): void; /** The file's own subtitle track shown by mpv (its number among the file's subtitle streams), kept as a track when asked. */ embeddedSub?: { index: number; name: string; codec?: string } }
+export interface CutJob { src: PlayerSource; a: number; b: number; /** This file's segments (the A|B marker's): picked here, and the one being trimmed kept up to date. */ segments?: { id: string; a: number; b: number; name?: string }[]; segId?: string; saveSeg?(id: string, a: number, b: number): void; duration: number; subtitle?: { name: string; lang?: string; ass?: string; cues: Cue[]; delay: number; /** How the player draws it (SRT/VTT): font family, size (% of the player's), colours, outline, bold, position. */ style?: { font: string; size: number; color: string; outline: string; outlineWidth: number; bold: boolean; italic: boolean; pos: number; background: string } }; video: HTMLVideoElement; fps?: number; setRange?(a: number, b: number): void; /** The file's own subtitle track shown by mpv (its number among the file's subtitle streams), kept as a track when asked. */ embeddedSub?: { index: number; name: string; codec?: string } }
 type FfProgress = { id: string; time: number; size?: number; speed?: number; done?: boolean; error?: string };
 type Bridge = { ffmpeg(o: { id: string; args: string[]; cwd?: string }): Promise<{ code: number; log: string }>; ffmpegCancel(id: string): Promise<void>; ffprobe(path: string): Promise<unknown>; writeTemp(name: string, text: string): Promise<string>; writeTempBytes?(o: { name: string; b64: string; sub?: string }): Promise<string>; onFfmpegProgress(cb: (p: FfProgress) => void): () => void; ffmpegAvailable(): Promise<{ ok: boolean; path?: string; why?: string }> };
 type Plugin = { ffmpeg(o: { id: string; args: string[] }): Promise<{ code: number; log: string }>; ffmpegCancel(o: { id: string }): Promise<void>; ffprobe(o: { path: string }): Promise<{ json: string }>; writeTemp(o: { name: string; text: string }): Promise<{ path: string }>; writeTempBytes?(o: { name: string; b64: string; sub?: string }): Promise<{ path: string }>; clipsDir(): Promise<{ dir: string }>; addListener(ev: 'ffmpegProgress', fn: (p: FfProgress) => void): Promise<{ remove(): void }> };
@@ -30,7 +30,8 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
   // REX Player's clip sheet: what comes out (a video, its sound, a GIF), the sound kept or not.
   let kind: 'video' | 'audio' | 'gif' = 'video'; let mute = false; let gifWidth = 480; let gifFps = 12;
   const D = job.duration || job.video.duration || Math.max(b, 1); const frame = 1 / (job.fps || 30);
-  const clamp = () => { a = Math.max(0, Math.min(a, D)); b = Math.max(0, Math.min(b, D)); if (b - a < 0.1) b = Math.min(D, a + 0.1); job.setRange?.(a, b); };
+  let segId = job.segId;
+  const clamp = () => { a = Math.max(0, Math.min(a, D)); b = Math.max(0, Math.min(b, D)); if (b - a < 0.1) b = Math.min(D, a + 0.1); job.setRange?.(a, b); if (segId) job.saveSeg?.(segId, a, b); };
   const parse = (v: string) => { const s2 = v.trim().split(':').map(Number); return s2.length === 3 ? s2[0] * 3600 + s2[1] * 60 + s2[2] : s2.length === 2 ? s2[0] * 60 + s2[1] : Number(s2[0]) || 0; };
   // The range on a strip of its own: A and B dragged, the stretch between them coloured, its length in a badge.
   const track = h('div', { class: 'cut-track', dir: 'ltr' }, h('i', { class: 'cut-range' }), h('b', { class: 'cut-h a', tabindex: '0', 'aria-label': 'A' }, 'A'), h('b', { class: 'cut-h b', tabindex: '0', 'aria-label': 'B' }, 'B'));
@@ -54,6 +55,9 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
       h('button', { type: 'button', class: 'chip small', title: t('cutSetNow'), onclick: () => { const now = job.video.currentTime; if (which === 'a') a = now; else b = now; clamp(); paint(); } }, which === 'a' ? t('framePointA') : t('framePointB')),
       h('button', { type: 'button', class: 'chip small', title: t('cutShow'), onclick: () => show(which === 'a' ? a : b) }, '▶')));
   const preview = h('button', { type: 'button', class: 'btn tonal small', onclick: () => { job.setRange?.(a, b); show(a); void job.video.play().catch(() => undefined); sh.close(); toast(t('cutPreviewing')); } }, icon('play'), t('cutPreview'));
+  // (The file's segments as chips: one tapped is the range trimmed — and kept trimmed in the list.)
+  const segRow = job.segments?.length ? h('div', { class: 'chips cut-segs', role: 'group', 'aria-label': t('abSegments') }, ...job.segments.map((sg, i) => h('button', { type: 'button', class: 'chip' + (sg.id === segId ? ' on' : ''), 'aria-pressed': String(sg.id === segId), 'data-seg': sg.id, onclick: (e: Event) => { segId = sg.id; a = sg.a; b = sg.b; job.setRange?.(a, b); paint(); show(a); (e.currentTarget as HTMLElement).parentElement!.querySelectorAll('.chip').forEach((c) => { c.classList.toggle('on', c === e.currentTarget); c.setAttribute('aria-pressed', String(c === e.currentTarget)); }); } }, sg.name || t('abSegN', { n: localDigits(i + 1) })))) : null;
+  if (segRow) sh.body.append(segRow);
   sh.body.append(h('div', { class: 'cut-head' }, track, h('div', { class: 'row' }, h('span', null, t('cutLength')), badge)), endRow('a', aIn), endRow('b', bIn), h('div', { class: 'row-actions' }, preview));
   const modePick = pickButton(t('cutMode'), [['fast', t('cutFast')], ['exact', t('cutExact')]], mode, (v) => { mode = v; if (v === 'fast' && subs === 'burn') { subs = 'none'; subsPick.setValue('none'); } draw(); }, t('close'));
   // The subtitles: none, burnt into the picture (re-encoded, so the exact mode), or kept as a track of their own (MKV,
@@ -119,20 +123,33 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
       const probeStreams = async () => { if (!isLocal) return null; const probe = d ? await d.ffprobe(input).catch(() => null) : await p!.ffprobe({ path: input }).then((r) => JSON.parse(r.json)).catch(() => null); return ((probe as { streams?: { index: number; codec_type: string; tags?: { filename?: string } }[] } | null)?.streams ?? null); };
       const h0 = job.video.videoHeight || 720;
       if (subs === 'burn' && job.subtitle) {
-        const content = job.subtitle.ass ? shiftAss(job.subtitle.ass, -from + job.subtitle.delay) : cuesToSrt(shiftCues(job.subtitle.cues, -from + job.subtitle.delay));
-        const subName = job.subtitle.ass ? 'clip.ass' : 'clip.srt'; const subPath = await writeText(subName, content);
-        const fontsDir = subPath.replace(/[\\/][^\\/]*$/, '/fonts');
+        // (Always ASS for libass's `ass=` filter with complex shaping: with `subtitles=` and its simple shaping an
+        // isolated alef or a final ba vanished in Uthman Taha Naskh. A plain SRT/VTT is turned into ASS in the
+        // player's look — its font, size, colours, outline and place — or in a plain white one when that is off.)
+        const plainLook = { font: '', size: 100, color: '#ffffff', outline: '#000000', outlineWidth: 2, bold: false, italic: false, pos: 100, background: 'none' };
+        let content = job.subtitle.ass ? shiftAss(job.subtitle.ass, -from + job.subtitle.delay) : cuesToStyledAss(shiftCues(job.subtitle.cues, -from + job.subtitle.delay), styled && job.subtitle.style ? job.subtitle.style : plainLook, h0);
+        const probe0 = await writeText('clip-probe.txt', ''); const fontsDir = probe0.replace(/[\\/][^\\/]*$/, '/fonts');
         // The video's attached fonts, dumped beside the subtitle so libass finds them.
         const streams = (await probeStreams())?.filter((s) => s.codec_type === 'attachment' && s.tags?.filename) ?? [];
         if (streams.length) { const dumpArgs = ['-y', '-hide_banner', '-nostdin']; streams.forEach((s, i) => dumpArgs.push(`-dump_attachment:${s.index}`, `${fontsDir}/${s.tags!.filename!.replace(/[\\/]/g, '_') || `font${i}`}`)); dumpArgs.push('-i', input); line.textContent = t('cutDumpingFonts'); await (d ? d.ffmpeg({ id: `${id}-fonts`, args: dumpArgs }) : p!.ffmpeg({ id: `${id}-fonts`, args: dumpArgs })).catch(() => undefined); }
         // The fonts the subtitle names (an ASS's styles), and the player's own font for a plain SRT/VTT, written beside it;
-        // the player's style handed to libass as force_style so the clip looks as the screen did.
-        let force = '';
+        // Arabic text whose font is not among them drawn in the app's Uthman Taha Naskh (and only Arabic text).
         try {
-          const F = await import('./fonts'); await writeFonts(job.subtitle.ass ? F.fontsUsed(job.subtitle.ass) : (styled && job.subtitle.style?.font ? [job.subtitle.style.font] : []));
-          if (styled && !job.subtitle.ass && job.subtitle.style) force = forceStyle(job.subtitle.style, h0);
-        } catch { /* the default look then */ }
-        plan.burnFilter = `subtitles='${esc(subPath)}':fontsdir='${esc(fontsDir)}'${force ? `:force_style='${esc(force)}'` : ''}`;
+          const F = await import('./fonts'); const wrote = await writeFonts(job.subtitle.ass ? F.fontsUsed(job.subtitle.ass) : (styled && job.subtitle.style?.font ? [job.subtitle.style.font] : []));
+          const have = new Set<string>(); const { readLocal } = await import('./files');
+          for (const s of streams) for (const f of F.familyNames((await readLocal(`${fontsDir}/${s.tags!.filename!.replace(/[\\/]/g, '_')}`).catch(() => null)) ?? new Uint8Array(0))) have.add(f);
+          for (const w of wrote) for (const f of F.familyNames((await readLocal(w.path).catch(() => null)) ?? new Uint8Array(0))) have.add(f);
+          const { assArabicOnly } = await import('../capture/clipPlan');
+          const fixed = assArabicOnly(content, have);
+          if (fixed.changed.length) {
+            const m = await import('../assets/fonts/UthmanTN1.woff2'); const uth = new Uint8Array(await (await fetch(new URL((m as { default: string }).default, new URL('assets/', document.baseURI)).href)).arrayBuffer());
+            let b64 = ''; for (let i = 0; i < uth.length; i += 0x8000) b64 += String.fromCharCode(...uth.subarray(i, i + 0x8000));
+            if (d?.writeTempBytes) await d.writeTempBytes({ name: 'KT-Uthman.woff2', b64: btoa(b64), sub: 'fonts' }); else if (p?.writeTempBytes) await p.writeTempBytes({ name: 'KT-Uthman.woff2', b64: btoa(b64), sub: 'fonts' });
+            content = fixed.ass;
+          }
+        } catch { /* the fonts as they are then */ }
+        const subPath = await writeText('clip.ass', content);
+        plan.burnFilter = `ass='${esc(subPath)}':fontsdir='${esc(fontsDir)}':shaping=complex`;
       } else if (subs === 'soft') {
         // Kept as a track: the loaded subtitle written for the clip (a plain one turned into ASS in the player's look when
         // asked, so it shows the same elsewhere), or the file's own track copied; the video's fonts and the ones it
@@ -147,12 +164,16 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
         } else if (job.embeddedSub) { plan.softTrack = job.embeddedSub.index; plan.softTitle = job.embeddedSub.name; }
       }
       const attempts = clipArgs(plan);
+      // (A GIF on a computer whose shell has the app's own encoder: made by it — frames from ffmpeg, then the GIF —;
+      // a stream with headers, and every other case, keep ffmpeg's palette path.)
+      const ownGif = kind === 'gif' && d && typeof (window.kurokawaTools as unknown as { gif?: unknown } | undefined)?.gif === 'function' && !job.src.headers
+        ? { input, out, a, b, gifFps, gifWidth, quality: 'balanced', loop: 0, subs: 'none', shape: 'original', srcW: job.video.videoWidth || 0, srcH: job.video.videoHeight || 0 } : undefined;
       // (From here the clip is cut in the background: the sheet closes, the progress is in a card and the
       // notifications, and it goes on wherever you go; a pop-up says when it is done.)
       const mime = kind === 'audio' ? 'audio/*' : kind === 'gif' ? 'image/gif' : 'video/*';
       const { runClip } = await import('./clipJob');
       sh.close();
-      void runClip({ id, title: out.split(/[\\/]/).pop()!, out, mime, total: b - from, attempts, from: from < a - 0.05 ? from : undefined, srcName: job.src.name });
+      void runClip({ id, title: out.split(/[\\/]/).pop()!, out, mime, total: b - from, attempts, from: from < a - 0.05 ? from : undefined, srcName: job.src.name, gif: ownGif });
       return;
     } catch (e) { const m = String((e as Error).message ?? e); sh.body.replaceChildren(h('p', { class: 'empty small' }, /cancel|stopped|255/i.test(m) ? t('cancelled') : m)); sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', onclick: () => { sh.close(); void cutClipSheet(job); } }, t('back'))); }
   }
@@ -160,7 +181,7 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
 
 /** The last keyframe at or before `t` seconds (where a fast cut can begin), by ffmpeg copying the twelve seconds
  *  before it and listing its packets (framecrc: a packet with no «F=» flags is a keyframe). Null when unknown. */
-async function keyframeBefore(input: string, t: number, headers?: Record<string, string>): Promise<number | null> {
+export async function keyframeBefore(input: string, t: number, headers?: Record<string, string>): Promise<number | null> {
   const d = desk(); const p = plug(); if (!d && !p) return null;
   const t0 = Math.max(0, t - 12); const name = `kf-${Date.now()}.txt`;
   const tmp = d ? await d.writeTemp(name, '') : (await p!.writeTemp({ name, text: '' })).path;

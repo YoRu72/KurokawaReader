@@ -28,9 +28,11 @@ import { request } from '../http';
 import { ktPlugin } from '../native';
 import { pushLayer } from '../ui/backstack';
 import { siblingFiles, readLocal } from './files';
+import { fileSegs, setFileSegs, onSegs, segKey, pressA, pressB, type AbState, type Segment } from '../capture/segments';
 import { SoundGraph, EQ_FREQS, EQ_PRESETS, presetValues } from './audio';
 import { Picture, FILTER_PRESETS, CROPS } from './vfx';
 import { SeekPreview } from './thumbs';
+import { Track } from '../ui/drag';
 import { mpvVideo, mpvDone, type MpvControl } from './mpv';
 /** Two-letter language codes and the three-letter ones files often carry (mpv matches either). */
 const ISO3: Record<string, string> = { ar: 'ara', en: 'eng', ja: 'jpn', fr: 'fre,fra', de: 'ger,deu', es: 'spa', it: 'ita', pt: 'por', ru: 'rus', zh: 'chi,zho', ko: 'kor', tr: 'tur', fa: 'per,fas', ur: 'urd', hi: 'hin', id: 'ind', ms: 'may,msa', th: 'tha', vi: 'vie', nl: 'dut,nld', pl: 'pol', uk: 'ukr', sv: 'swe', he: 'heb' };
@@ -53,7 +55,17 @@ export interface PlayerSource { url: string; name: string; task?: Task; fileInde
   /** Subtitles that come with an online source. */
   subtitles?: { url: string; name: string; lang?: string; isDefault?: boolean }[];
   /** Opened by another app (Android's «Kurokawa Player»): where it asked to start, and whether it wants the position back when the player closes. */
-  startAt?: number; forCaller?: boolean }
+  startAt?: number; forCaller?: boolean;
+  /** A stream's fresh address when the one it has expired (an online episode's server asked again). A download's
+   *  stream asks the engine again by itself. */
+  renew?: () => Promise<string>;
+  /** Called when the player is left for good (not for the next episode): the chooser the stream was picked in is put back. */
+  after?: () => void;
+  /** Another stream to choose when this one fails (the chooser again). */
+  another?: () => void;
+  /** A stream picked by itself (src/streams/autoplay.ts): told when it does not start — an error before its first data,
+   *  or no first data within `ms` —; true when the next stream is taken (this player then closes quietly). */
+  startup?: { ms: number; fail: (why: string) => boolean } }
 interface SubTrack { id: string; name: string; lang?: string; cues: Cue[]; ass?: string; fmt: string }
 
 const fmtTime = (s: number): string => { if (!isFinite(s)) return '–:––'; s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60; return localDigits((h ? `${h}:${String(m).padStart(2, '0')}:` : `${m}:`) + String(sec).padStart(2, '0')); };
@@ -66,14 +78,46 @@ export function parseTime(s: string): number | null {
 }
 
 export function openPlayer(src: PlayerSource): void {
-  const P = getPrefs(); const key = src.localPath ?? src.url.replace(/^http:\/\/127\.0\.0\.1:\d+/, 'stream:');
+  const P = getPrefs(); const urlKey = src.url.replace(/^http:\/\/127\.0\.0\.1:\d+/, 'stream:');
+  // (A stream's place is kept by what it is, not by its address — the computer's stream server puts a new session in
+  // the address each open, an online source's proxy address is signed with an expiry: a download watched while it
+  // comes is «stream:/<task>/<file>» (the phone's address had that form already), an online episode its show and
+  // episode; the address's memory still read when there is none under the new name.)
+  const sm = src.task?.meta ?? src.meta;
+  const key = src.localPath ?? (src.task ? `stream:/${src.task.id}/${src.fileIndex ?? 0}` : sm && (sm.anilistId || sm.imdbId) ? `online:${sm.anilistId ?? sm.imdbId}:${sm.season ?? ''}:${sm.episode ?? ''}` : urlKey);
   // (mpv when it is here — every codec, the file's own subtitles —, else the web view's <video>; the player is the same.)
   const slang = (getSettings().subLangs ?? []).flatMap((l) => [l, ISO3[l] ?? '']).filter(Boolean).join(',');
   const video = (src.engine === 'mpv' ? mpvVideo(src.localPath ?? src.url, { start: src.startAt ? src.startAt : memoryOf(key)?.pos && P.resume === 'always' ? memoryOf(key)!.pos : 0, slang, alang: P.audioLangs.flatMap((l) => [l, ISO3[l] ?? '']).filter(Boolean).join(','), speed: P.defaultSpeed, headers: src.headers, extra: mpvExtra(P) }) : h('video', { playsinline: true, preload: 'auto', class: 'kt-video', crossorigin: 'anonymous' })) as HTMLVideoElement;
   const mpv: MpvControl | null = (video as HTMLVideoElement & { _mpv?: MpvControl })._mpv ?? null;
+  // (A picked stream that does not start gives way to the next one: an error before the first data — on mpv the
+  // web view is tried first, as always —, or nothing within the start-up time while the app is in front.)
+  if (src.startup) {
+    const su = src.startup; let first = false; let suTimer = 0;
+    const giveUp = (why: string): boolean => { if (first || playerGone) return false; window.clearTimeout(suTimer); first = true; if (!su.fail(why)) return false; goingOn = true; close(); return true; };
+    const arm = () => { suTimer = window.setTimeout(() => { if (document.hidden) { arm(); return; } giveUp(t('streamNoStart')); }, su.ms); };
+    video.addEventListener('loadeddata', () => { first = true; window.clearTimeout(suTimer); }, { once: true });
+    video.addEventListener('error', (e) => { if (mpv || first) return; if (giveUp(video.error?.message || t('stateFailed'))) e.stopImmediatePropagation(); });
+    arm();
+  }
   const stage = h('div', { class: 'kt-stage' }, video, h('canvas', { class: 'kt-ass' }), h('div', { class: 'kt-subs' }), h('div', { class: 'kt-subs top' }));
   const assCanvas = stage.querySelector('.kt-ass') as HTMLCanvasElement; const subBox = stage.querySelector('.kt-subs:not(.top)') as HTMLElement; const subTop = stage.querySelector('.kt-subs.top') as HTMLElement;
-  const mem = memoryOf(key);
+  const mem = memoryOf(key) ?? (key !== urlKey ? memoryOf(urlKey) : undefined);
+  // (The next episode's card — src/streams/nextUp.ts —: asked for once, near the end, when «Play the next one» is on.)
+  let nextAsked = false; let nextAsking = false; let nextUp: { remove(): void; live(): boolean } | null = null;
+  const offerNext = () => {
+    if (nextAsked || playerGone) return; nextAsked = true;
+    const m = src.task?.meta ?? src.meta; const list = src.playlist ?? [];
+    if (!getPrefs().autoplayNext || !m?.episode || !(m.anilistId || m.imdbId) || list.length > 1) return;
+    nextAsking = true;
+    void import('../streams/nextUp').then(async (N) => {
+      const n = await N.nextOf(m).catch(() => null); nextAsking = false; if (playerGone) return;
+      if (n) nextUp = N.nextCard(root, n, { running: () => !video.paused || video.ended, leave: () => { goingOn = true; close(); } });
+      else if (video.ended && getPrefs().closeAtEnd) close();
+    }).catch(() => { nextAsking = false; });
+  };
+  let sourcesAsked = false; const preLead = Math.min(30_000, Math.max(10_000, (Number(getSettings().streamPick?.streamAutoPlayTimeoutSeconds ?? 3) || 0) * 1000)) / 1000;
+  // (Everything the player hangs on the window or the document is taken off in one place when it closes.)
+  const offs: (() => void)[] = []; const listen = <K extends string>(target: EventTarget, type: K, fn: (e: never) => void, opts?: AddEventListenerOptions) => { target.addEventListener(type, fn as EventListener, opts); offs.push(() => target.removeEventListener(type, fn as EventListener, opts)); };
   // ---- state
   let controlsOn = true; let hideTimer = 0; let locked = false; let speed = P.defaultSpeed; let zoom = 1; let panX = 0, panY = 0; let aspect = (P.rememberAspect !== false ? mem?.aspect : undefined) ?? P.aspect; let abA: number | null = null, abB: number | null = null;
   let repeat = P.repeat; let rotate = 0; let flipH = false, flipV = false; let crop = ''; let marks: Bookmark[] = mem?.marks ?? [];
@@ -84,6 +128,26 @@ export function openPlayer(src: PlayerSource): void {
   const clock = h('span', { class: 'kt-clock', hidden: !P.showClock });
   const topToolBox = h('span', { class: 'kt-tools kt-top-tools' });
   const top = h('div', { class: 'kt-top' }, iconButton('back', t('back'), () => close()), title, clock, topToolBox, iconButton('subtitles', t('navSubs'), () => subsSheet()), iconButton('music', t('audioSection'), () => audioSheet()), batchFiles().length > 1 ? iconButton('list', t('batchFiles'), () => batchSheet()) : null, iconButton('more', t('more'), () => moreSheet()));
+  // ---- a download coming while it plays (a stream): one slim line under the title row — percent, speed, «n of m», the
+  // peers when the engine knows them — shown with the controls (hidden with them, in the picture-in-picture too);
+  // finished: «Downloaded» for a moment, then gone. Numbers are isolated so they read the same in right-to-left.
+  const dlLine = h('div', { class: 'kt-dl', hidden: true, role: 'status', 'aria-live': 'off' }); top.append(dlLine);
+  if (src.task && !src.localPath && src.task.state !== 'done') {
+    let doneAt = 0; let doneTm = 0; const tid = src.task.id;
+    const num = (txt: string) => h('bdi', { dir: 'ltr' }, txt);
+    const paintDl = (x: Task | undefined) => {
+      if (!x || playerGone || doneAt) return;
+      const total = Number.isFinite(x.total) && x.total > 0 ? x.total : 0; const got = Number.isFinite(x.done) && x.done > 0 ? (total ? Math.min(x.done, total) : x.done) : 0;
+      if (x.state === 'done' || x.state === 'seeding') { doneAt = Date.now(); dlLine.replaceChildren(h('span', null, t('downloaded'))); dlLine.hidden = false; doneTm = window.setTimeout(() => { dlLine.hidden = true; }, 2500); return; }
+      const parts: (HTMLElement | string)[] = [];
+      if (total) parts.push(num(`${localDigits(Math.max(0, Math.min(100, Math.floor((got / total) * 100))))}%`));
+      if (Number.isFinite(x.downSpeed) && x.downSpeed > 0) parts.push(num(`${formatBytes(x.downSpeed)}/s`));
+      if (total) parts.push(h('span', null, ...t('dlOfTotal', { a: '\u0001', b: '\u0002' }).split(/(\u0001|\u0002)/).map((seg) => (seg === '\u0001' ? num(formatBytes(got)) : seg === '\u0002' ? num(formatBytes(total)) : seg))));
+      if (x.kind === 'torrent' && typeof x.peers === 'number' && Number.isFinite(x.peers)) parts.push(h('bdi', null, t('peersN', { n: localDigits(Math.max(0, x.peers)) })));
+      dlLine.replaceChildren(...parts.flatMap((el, i) => (i ? [h('span', { class: 'sep', 'aria-hidden': 'true' }, '·'), el] : [el]))); dlLine.hidden = !parts.length;
+    };
+    void import('../engine').then(({ getEngine }) => { if (playerGone) return; const eng = getEngine(); void eng.list().then((ts) => paintDl(ts.find((y) => y.id === tid))).catch(() => undefined); const un = eng.onChange((ts) => paintDl(ts.find((y) => y.id === tid))); offs.push(un, () => window.clearTimeout(doneTm)); });
+  }
   const timeNow = h('span', { class: 'kt-time' }, '0:00'); const timeEnd = h('button', { type: 'button', class: 'kt-time end', title: t('showRemaining'), onclick: () => { const p = getPrefs(); if (p.showRemaining && !endsAt) { endsAt = true; } else { endsAt = false; updatePrefs({ showRemaining: !p.showRemaining }); } onTime(); } }, '–:––'); let endsAt = false;
   const bar = h('div', { class: 'kt-seek', role: 'slider', tabindex: '0', 'aria-label': t('seekBar') }, h('div', { class: 'kt-buf' }), h('div', { class: 'kt-played' }), h('div', { class: 'kt-knob' }), h('i', { class: 'kt-mark a', hidden: true }), h('i', { class: 'kt-mark b', hidden: true }));
   const playBtn = iconButton('play', t('play'), () => toggle()); playBtn.classList.add('kt-play');
@@ -104,10 +168,13 @@ export function openPlayer(src: PlayerSource): void {
   const volBox = h('div', { class: 'kt-vol' }, volIcon, volSlider);
   const paintVol = () => { const v = video.muted ? 0 : Math.min(1, video.volume * boost); volSlider.value = String(Math.round(v * 100)); volSlider.style.setProperty('--v', `${Math.round(v * 100)}%`); volIcon.replaceChildren(icon(v === 0 ? 'volumeOff' : 'volume')); };
   video.addEventListener('volumechange', paintVol); queueMicrotask(paintVol);
+  const lockBtn = iconButton('lock', t('lockScreen'), () => lock(true)); const gridBtn = iconButton('grid', t('playerTools'), () => toolsSheet());
+  const fsBtn = iconButton('fullscreen', t('fullscreen'), () => void fullscreen());
   const bottom = h('div', { class: 'kt-bottom' },
-    h('div', { class: 'kt-row' }, timeNow, bar, timeEnd),
-    h('div', { class: 'kt-row buttons' }, iconButton('lock', t('lockScreen'), () => lock(true)), src.playlist?.length ? iconButton('chevronLeft', t('previous'), () => neighbour(-1)) : null, iconButton('undo', t('frameBack'), () => frameStep(-1)), playBtn, iconButton('rotate', t('frameForward'), () => frameStep(1)), src.playlist?.length ? iconButton('chevronRight', t('next'), () => neighbour(1)) : null, volBox,
-      h('span', { class: 'grow' }), customBox, toolBox, iconButton('grid', t('playerTools'), () => toolsSheet()), iconButton('fullscreen', t('fullscreen'), () => void fullscreen())));
+    // (Playback runs left to right in every language, as on every player: elapsed at the left, the thumb moving right, rewind · play · forward in that order.)
+    h('div', { class: 'kt-row', dir: 'ltr' }, timeNow, bar, timeEnd),
+    h('div', { class: 'kt-row buttons' }, lockBtn, h('span', { class: 'kt-transport', dir: 'ltr' }, src.playlist?.length ? iconButton('chevronLeft', t('previous'), () => neighbour(-1)) : null, iconButton('rewind', t('frameBack'), () => frameStep(-1)), playBtn, iconButton('fastForward', t('frameForward'), () => frameStep(1)), src.playlist?.length ? iconButton('chevronRight', t('next'), () => neighbour(1)) : null), volBox,
+      h('span', { class: 'grow' }), customBox, toolBox, gridBtn, fsBtn));
   // The big round play/pause in the middle (phone and computer): shown and hidden with the controls; only its own
   // disc takes a tap — the rest of the middle stays the stage's, for taps, double-taps and swipes.
   const bigPlay = h('button', { type: 'button', class: 'kt-bigplay', 'aria-label': t('play'), title: t('play'), onclick: (e: Event) => { e.stopPropagation(); toggle(); showControls(); } }, icon('play'));
@@ -115,7 +182,11 @@ export function openPlayer(src: PlayerSource): void {
   const ripple = h('div', { class: 'kt-ripple', hidden: true });
   const unlockBtn = iconButton('lock', t('unlock'), () => lock(false)); unlockBtn.classList.add('kt-unlock'); unlockBtn.hidden = true;
   const root = h('div', { class: 'player-view kt-player', role: 'dialog', 'aria-label': src.name }, stage, centre, ripple, top, bottom, unlockBtn, skipOp);
-  document.body.append(root);
+  // (Improvements: the volume / brightness level at the side, the time bubble on the seek bar, and the one-time hint.)
+  const levelFill = h('i', { class: 'kt-level-fill' }); const levelPct = h('b', null, ''); const levelIcon = h('span', { class: 'kt-level-icon' });
+  const level = h('div', { class: 'kt-level', role: 'status', hidden: true }, levelIcon, h('span', { class: 'kt-level-track' }, levelFill), levelPct);
+  const bubble = h('b', { class: 'kt-bubble', hidden: true }); const hint = h('div', { class: 'kt-hint', role: 'note', hidden: true });
+  root.append(level, hint); document.body.append(root); let levelTimer = 0; let hintTimer = 0;
   // (On the back stack: Back with the screen locked only shows the unlock button; else the player closes. Its full
   // screen is a layer of its own above it — Back leaves the full screen first.)
   const unBackPlayer = pushLayer({ kind: 'player', name: 'player', on: () => root.isConnected, back: () => { if (locked) { unlockBtn.hidden = false; unlockBtn.classList.remove('faded'); return true; } close(); return true; } });
@@ -126,11 +197,13 @@ export function openPlayer(src: PlayerSource): void {
   const isFull = () => document.fullscreenElement === root || pseudoFull;
   const onFullChange = () => {
     const on = isFull(); root.classList.toggle('kt-full', on);
+    // (The button draws what it will do: the corners out to enter, in to leave.)
+    fsBtn.replaceChildren(icon(on ? 'fullscreenExit' : 'fullscreen')); fsBtn.title = t(on ? 'fullscreenExit' : 'fullscreen'); fsBtn.setAttribute('aria-label', fsBtn.title); fsBtn.setAttribute('aria-pressed', String(on));
     if (on && !unBackFull) unBackFull = pushLayer({ kind: 'fullscreen', name: 'player full screen', on: () => root.isConnected, back: () => { void exitFull(); return true; } });
     else if (!on && unBackFull) { unBackFull(); unBackFull = null; }
     if (wasFull && !on) afterFull(); wasFull = on;
   };
-  document.addEventListener('fullscreenchange', onFullChange);
+  listen(document, 'fullscreenchange', onFullChange);
   // ---- the phone's turn («Rotate for full screen», phones only): turned sideways while playing, the full screen;
   // turned upright again, out of it. A full screen left while sideways (Back, the button) is not opened again until the
   // phone has been upright once. The button picks the turn from the video's shape — wide: either landscape side, as
@@ -143,7 +216,7 @@ export function openPlayer(src: PlayerSource): void {
     if (!landscape.matches) { armed = true; if (autoFull && isFull()) void exitFull(); return; }
     if (armed && !isFull() && !locked) { armed = false; autoFull = true; void enterFull(); }
   };
-  landscape.addEventListener('change', onTurn);
+  listen(landscape, 'change', onTurn);
   function afterFull() {
     autoFull = false; armed = !landscape.matches;
     if (turnedByButton) { turnedByButton = false; void turnScreen(getPrefs().orientation !== 'auto' ? 'landscape' : 'auto').catch(() => undefined); }
@@ -168,7 +241,7 @@ export function openPlayer(src: PlayerSource): void {
   const firstFrame = new Promise<void>((ok) => { const done = () => { window.clearTimeout(firstFrameTimer); video.removeEventListener('playing', done); ok(); }; video.addEventListener('playing', done); firstFrameTimer = window.setTimeout(done, 4000); });
   clockTick(); let clockTimer = 0;
   const gateTimers = () => { const live = !video.paused && !document.hidden && !playerGone; window.clearInterval(clockTimer); clockTimer = 0; if (live) { clockTick(); clockTimer = window.setInterval(clockTick, 20000); ambientTick(); } else window.clearInterval(ambTimer); };
-  video.addEventListener('play', gateTimers); video.addEventListener('pause', gateTimers); document.addEventListener('visibilitychange', gateTimers);
+  video.addEventListener('play', gateTimers); video.addEventListener('pause', gateTimers); listen(document, 'visibilitychange', gateTimers);
 
   // ---- playback
   if (src.headers && Object.keys(src.headers).length) toast(t('playerHeadersNote'));
@@ -189,21 +262,33 @@ export function openPlayer(src: PlayerSource): void {
     measureFps(); void checkSound(); window.setTimeout(() => void autoSubs(), 4000);
   }, { once: true });
   video.addEventListener('timeupdate', onTime); video.addEventListener('progress', drawBuffer);
+  // (Said once, the first time a video plays: what the picture answers to — the touches on a phone, the keys on a computer.)
+  const hintSeen = () => { try { return localStorage.getItem('kt.player.hint') === '1'; } catch { return true; } };
+  const dismissHint = () => { window.clearTimeout(hintTimer); if (!hint.hidden) hint.hidden = true; };
+  if (!hintSeen()) video.addEventListener('playing', () => { if (playerGone || hintSeen() || locked) return; try { localStorage.setItem('kt.player.hint', '1'); } catch { /* none */ } hint.textContent = t(phoneUi() ? 'playerHintTouch' : 'playerHintKeys'); hint.hidden = false; hintTimer = window.setTimeout(dismissHint, 7000); }, { once: true });
+
   const paintBig = () => { const on = !video.paused; bigPlay.replaceChildren(icon(on ? 'pause' : 'play')); bigPlay.setAttribute('aria-label', on ? t('pause') : t('play')); bigPlay.title = on ? t('pause') : t('play'); bigPlay.classList.toggle('playing', on); };
   video.addEventListener('play', paintBig); video.addEventListener('pause', paintBig);
   video.addEventListener('play', () => { playBtn.replaceChildren(icon('pause')); playBtn.setAttribute('aria-label', t('pause')); scheduleHide(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
   video.addEventListener('pause', () => { playBtn.replaceChildren(icon('play')); playBtn.setAttribute('aria-label', t('play')); showControls(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; });
   video.addEventListener('ended', () => {
+    // (A stream that stopped short — the time jumped to the end with no seek — is not the end: streamGuard.ts.)
+    if (guard?.earlyEnd()) return;
     if (sleepAtEnd) { sleepAtEnd = false; toast(t('sleepTimerDone')); close(); return; }
     if (repeat === 'one') { video.currentTime = 0; void video.play(); return; }
     markWatched(true);
     const list = src.playlist ?? []; const i = list.findIndex((x) => x.url === src.url);
     if (list.length && (getPrefs().autoplayNext || repeat === 'all') && (i + 1 < list.length || repeat === 'all' || getPrefs().shuffle)) { neighbour(1, true); return; }
+    // (The next episode's card counts down over the last picture, or offers the list: the end is its.)
+    offerNext(); if (nextAsking || nextUp?.live()) { showControls(); return; }
     if (getPrefs().closeAtEnd) { close(); return; }
     showControls();
   });
-  video.addEventListener('error', () => { const err = video.error; if (!mpv && !converted && !pictureTried && (err?.code === 4 || err?.code === 3)) { void import('./transcode').then(async (T) => { if (T.canConvert()) { const c = await import('./compat'); const pr = await c.probe(src.url).catch(() => null); if (pr) tracksFound = pr; if (await startPicture(T.pictureProblem(pr?.video) ?? (pr?.video?.codec ?? '?').toUpperCase(), Math.max(0, pr?.audio.findIndex((a) => a.isDefault) ?? 0), pr?.duration)) return; } const why = await fetch(src.url, { method: 'HEAD' }).then((r) => (r.ok ? '' : `HTTP ${r.status}`), (e2: unknown) => String((e2 as Error).message ?? e2)).catch(() => '');
-        if (why) toast(t('playerSourceFailed', { why }), 'error', 8000); else problem(err?.code === 3 ? 'damaged' : 'format', err?.message); showControls(); }); return; } if (err?.code === 4 || err?.code === 3) problem(err.code === 3 ? 'damaged' : 'format', err.message); else toast(t('stateFailed'), 'error', 7000); showControls(); });
+  // (A stream's network trouble — a dropped connection, an expired address, offline — is streamGuard.ts's; what is
+  // left is the file's.)
+  video.addEventListener('error', () => { if (guard?.onError()) return; fileError(); });
+  function fileError() { const err = video.error; if (!mpv && !converted && !pictureTried && (err?.code === 4 || err?.code === 3)) { void import('./transcode').then(async (T) => { if (T.canConvert()) { const c = await import('./compat'); const pr = await c.probe(src.url).catch(() => null); if (pr) tracksFound = pr; if (await startPicture(T.pictureProblem(pr?.video) ?? (pr?.video?.codec ?? '?').toUpperCase(), Math.max(0, pr?.audio.findIndex((a) => a.isDefault) ?? 0), pr?.duration)) return; } const why = await fetch(src.url, { method: 'HEAD' }).then((r) => (r.ok ? '' : `HTTP ${r.status}`), (e2: unknown) => String((e2 as Error).message ?? e2)).catch(() => '');
+        if (why) toast(t('playerSourceFailed', { why }), 'error', 8000); else problem(err?.code === 3 ? 'damaged' : 'format', err?.message); showControls(); }); return; } if (err?.code === 4 || err?.code === 3) problem(err.code === 3 ? 'damaged' : 'format', err.message); else toast(t('stateFailed'), 'error', 7000); showControls(); }
   // (Never a silent black screen: a file with no audio track, or whose picture does not decode, is said plainly —
   // health.ts, loaded after the first frame.)
   let healthOff: (() => void) | null = null;
@@ -229,22 +314,40 @@ export function openPlayer(src: PlayerSource): void {
       const d = window.kurokawaTools as unknown as { streamStats?(o: { id: string }): Promise<{ down: number; peers: number } | null> } | undefined;
       const st = await d?.streamStats?.({ id: tk.id }).catch(() => null);
       if (st) { down = st.down; peers = st.peers; } else { const { getEngine } = await import('../engine'); const x = (await getEngine().list().catch(() => [] as Task[])).find((y) => y.id === tk.id); if (x) { down = x.downSpeed; peers = x.peers; } }
-      waitLine.textContent = peers === 0 ? t('waitNoPeers') : t('waitSwarm', { speed: `${formatBytes(down)}/s`, n: localDigits(peers ?? 0) });
-    } else waitLine.textContent = t('waitBuffering');
+      waitLine.textContent = guard?.line() ?? (peers === 0 ? t('waitNoPeers') : t('waitSwarm', { speed: `${formatBytes(down)}/s`, n: localDigits(peers ?? 0) }));
+    } else waitLine.textContent = guard?.line() ?? t('waitBuffering');
     waitLine.hidden = false; waitTimer = window.setTimeout(() => void waitTick(), 1000);
   };
-  video.addEventListener('waiting', () => { centre.classList.add('busy'); clearTimeout(waitTimer); waitTimer = window.setTimeout(() => void waitTick(), 1500); });
+  const setBusy = () => { if (centre.classList.contains('busy')) return; centre.classList.add('busy'); clearTimeout(waitTimer); waitTimer = window.setTimeout(() => void waitTick(), 1500); };
+  video.addEventListener('waiting', setBusy);
   const unbusy = () => { centre.classList.remove('busy'); clearTimeout(waitTimer); waitLine.hidden = true; };
   video.addEventListener('playing', unbusy); video.addEventListener('canplay', unbusy);
-  let lastPosState = 0;
+  // (A stream — not a file on this device, not mpv's —: the spinner from the first moment, its trouble watched.)
+  let guard: import('./streamGuard').Guard | null = null;
+  if (!mpv && !src.localPath && /^https?:/i.test(src.url)) {
+    setBusy();
+    void import('./streamGuard').then((G) => {
+      if (playerGone) return;
+      const tk = src.task;
+      const renew = src.renew ?? (tk ? async () => { const { getEngine } = await import('../engine'); const e = getEngine(); if (!e.streamUrl) throw new Error('no stream'); return e.streamUrl(tk.id, src.fileIndex ?? 0); } : undefined);
+      guard = G.guardStream({ video, busy: () => centre.classList.contains('busy'), setBusy: (on) => { if (on) setBusy(); else unbusy(); }, notice, url: () => src.url, setUrl: (u) => { src.url = u; }, renew, torrent: tk?.kind === 'torrent', back: () => close(), another: src.another || src.after ? () => { const go = src.another; const hadAfter = !!src.after; close(); if (go && !hadAfter) go(); } : undefined, fileError, fmt: fmtTime });
+    });
+  }
+  let lastPosState = 0; let lastSavedAt = -99;
   function onTime() {
+    // (Nothing read while there is no video — the close's or a stream's new request emptied it: its 0 is not a place.)
+    if (playerGone || video.readyState < 1) return;
     const d = video.duration || 0, c = video.currentTime;
     if (abA !== null && abB !== null && c >= abB) video.currentTime = abA;
     timeNow.textContent = fmtTime(c); if (d) timeEnd.textContent = endsAt ? t('endsAt', { t: new Date(Date.now() + ((d - c) / (video.playbackRate || 1)) * 1000).toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' }) }) : getPrefs().showRemaining ? `−${fmtTime((d - c) / (video.playbackRate || 1))}` : fmtTime(d); skipCheck(c); if (d) (bar.querySelector('.kt-played') as HTMLElement).style.width = `${(c / d) * 100}%`; (bar.querySelector('.kt-knob') as HTMLElement).style.insetInlineStart = d ? `${(c / d) * 100}%` : '0';
-    drawSubs(c);
-    if (Math.floor(c) % 5 === 0) { void import('./returnTo').then((r) => r.touchPlayerOpen()); const m = src.task?.meta ?? src.meta; remember(key, { pos: c, duration: d, speed, sub: current?.id, subDelay, ...(m?.anilistId || m?.imdbId ? { anilistId: m.anilistId, imdbId: m.imdbId, season: m.season, episode: m.episode, show: m.title, cover: m.cover } : {}) }); }
-    if (d && P.markWatched && !watchedSent && c / d * 100 >= P.watchedAt) markWatched(false);
+    drawSubs(c); if (d) { bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', String(Math.round(d))); bar.setAttribute('aria-valuenow', String(Math.round(c))); bar.setAttribute('aria-valuetext', fmtTime(c)); }
+    if (Math.abs(c - lastSavedAt) >= 5 || c < lastSavedAt) { lastSavedAt = c; void import('./returnTo').then((r) => r.touchPlayerOpen()); const m = src.task?.meta ?? src.meta; remember(key, { pos: c, duration: d, speed, sub: current?.id, subDelay, ...(m?.anilistId || m?.imdbId ? { anilistId: m.anilistId, imdbId: m.imdbId, season: m.season, episode: m.episode, show: m.title, cover: m.cover } : {}) }); }
+    // (A stream's place as played — not a jump to the end where its data stopped short.)
+    if (d && P.markWatched && !watchedSent && (guard ? guard.played() : c) / d * 100 >= P.watchedAt) markWatched(false);
     // (Halfway through an episode: the next one's best release starts coming — Seanime's and Hayase's preload.)
+    // (The next episode's streams asked for shortly before the end, when that is set — src/streams/preload.ts.)
+    if (d > 60 && !nextAsked && d - c <= 20) offerNext();
+    if (d && !sourcesAsked && d - c <= preLead) { sourcesAsked = true; const m = src.task?.meta ?? src.meta; if (m?.episode && getSettings().streamPick?.preloadNextEpisodeSources === true) void import('../streams/preload').then((x) => x.preloadNextSources(m)).catch(() => undefined); }
     if (d && !preloadSent && c / d >= 0.5) { preloadSent = true; const m = src.task?.meta ?? src.meta; if (m?.anilistId && m.episode && getSettings().animePreloadNext !== false) void import('../anime/watch').then((w) => w.preloadNext(m.anilistId!, m.episode!)).catch(() => undefined); }
     if (sleepAt && Date.now() >= sleepAt) { video.pause(); sleepAt = 0; toast(t('sleepTimerDone')); }
     if ('mediaSession' in navigator && d && Date.now() - lastPosState > 4000) { lastPosState = Date.now(); try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(c, d), playbackRate: video.playbackRate || 1 }); } catch { /* not supported */ } }
@@ -271,9 +374,9 @@ export function openPlayer(src: PlayerSource): void {
     let nx = getPrefs().shuffle && dir > 0 && list.length > 1 ? list.filter((x) => x.url !== src.url)[Math.floor(Math.random() * (list.length - 1))] : list[i + dir];
     if (!nx && repeat === 'all' && list.length) nx = dir > 0 ? list[0] : list[list.length - 1];
     if (!nx) { if (!auto) toast(t(dir > 0 ? 'noNextFile' : 'noPreviousFile')); else showControls(); return; }
-    goingOn = true; close(); openPlayer({ ...nx, playlist: list });
+    goingOn = true; close(); openPlayer({ ...nx, playlist: list, after: src.after, another: src.another });
   }
-  const playAt = (item: PlayerSource) => { goingOn = true; close(); openPlayer({ ...item, playlist: src.playlist }); };
+  const playAt = (item: PlayerSource) => { goingOn = true; close(); openPlayer({ ...item, playlist: src.playlist, after: src.after, another: src.another }); };
 
   // ---- the system's media controls (desktop keys, a notification where the browser shows one)
   if ('mediaSession' in navigator) {
@@ -284,13 +387,17 @@ export function openPlayer(src: PlayerSource): void {
     if (src.playlist?.length) { on('previoustrack', () => neighbour(-1)); on('nexttrack', () => neighbour(1)); }
   }
   // (Away from the app: paused, unless playing on in the background was chosen or the picture floats.)
-  const onHidden = () => { if (document.visibilityState === 'hidden' && !getPrefs().backgroundPlay && !document.pictureInPictureElement && !video.paused) video.pause(); };
-  document.addEventListener('visibilitychange', onHidden);
+  const onHidden = () => { if (document.visibilityState === 'hidden') saveNow(); if (document.visibilityState === 'hidden' && !getPrefs().backgroundPlay && !document.pictureInPictureElement && !video.paused) video.pause(); };
+  listen(document, 'visibilitychange', onHidden);
 
+  // (The place kept the moment the page is hidden or going away — the app killed, the tab shut — not only every few seconds.)
+  function saveNow() { if (!playerGone && video.currentTime > 0) remember(key, { pos: video.currentTime, duration: video.duration, speed, sub: current?.id, subDelay }); }
+  listen(window, 'pagehide', saveNow);
   // ---- controls visibility
+  let scrubbing = false; let handlesHeld = 0; let scrubFrom = 0;
   function showControls() { controlsOn = true; root.classList.remove('hide-ui'); scheduleHide(); }
   // (The timer never hides them while paused; a tap does — `byTap`.)
-  function hideControls(byTap = false) { if ((video.paused && byTap !== true) || locked) return; controlsOn = false; root.classList.add('hide-ui'); preview?.hide(); }
+  function hideControls(byTap = false) { if ((video.paused && byTap !== true) || locked || scrubbing || handlesHeld) { if (scrubbing || handlesHeld) scheduleHide(); return; } controlsOn = false; root.classList.add('hide-ui'); hidePreview(); }
   function scheduleHide() { window.clearTimeout(hideTimer); hideTimer = window.setTimeout(hideControls, Math.max(1, getPrefs().controlsTimeout) * 1000); }
   function lock(on: boolean) { locked = on; root.classList.toggle('locked', on); unlockBtn.hidden = !on; if (on) { root.classList.add('hide-ui'); setTimeout(() => { unlockBtn.classList.add('faded'); }, 2500); } else { unlockBtn.classList.remove('faded'); showControls(); } }
   scheduleHide();
@@ -298,51 +405,66 @@ export function openPlayer(src: PlayerSource): void {
   // ---- seek bar (with previews of the time under the finger)
   // (Not for a torrent still coming: each preview would fetch pieces far from where it plays.)
   const canPreview = () => !converted && getPrefs().seekPreview && !(src.task?.kind === 'torrent' && src.task.state !== 'done') && !(src.headers && Object.keys(src.headers).length) && (!!src.localPath || /^(http:\/\/127\.0\.0\.1|blob:|file:|https?:\/\/localhost)/.test(src.url));
-  const previewAt = (clientX: number) => { if (!canPreview() || !video.duration) return; if (!preview) { preview = new SeekPreview(video.currentSrc || src.url, fmtTime); bar.parentElement!.append(preview.el); } const rr = bar.parentElement!.getBoundingClientRect(); const f = fracAt(clientX); preview.show(f * video.duration, clientX - rr.left, rr.width); };
+  // (No picture to show — a stream coming, one that needs headers, the setting off —: the time alone, in a bubble over the bar.)
+  function hidePreview() { preview?.hide(); bubble.hidden = true; }
+  function bubbleAt(clientX: number, t: number) { if (!video.duration) return; if (!bubble.isConnected) bar.append(bubble); const r = bar.getBoundingClientRect(); bubble.hidden = false; bubble.textContent = fmtTime(t); const w = bubble.offsetWidth || 56; bubble.style.left = `${Math.max(0, Math.min(r.width - w, clientX - r.left - w / 2))}px`; }
+  const previewAt = (clientX: number) => { if (!video.duration) return; if (!canPreview()) { bubbleAt(clientX, fracAt(clientX) * video.duration); return; } if (!preview) { preview = new SeekPreview(video.currentSrc || src.url, fmtTime); bar.parentElement!.append(preview.el); } const rr = bar.parentElement!.getBoundingClientRect(); const f = fracAt(clientX); preview.show(f * video.duration, clientX - rr.left, rr.width); };
   const fracAt = (clientX: number) => { const r = bar.getBoundingClientRect(); const rtl = getComputedStyle(bar).direction === 'rtl'; let f = (clientX - r.left) / r.width; if (rtl) f = 1 - f; return Math.max(0, Math.min(1, f)); };
   const seekToX = (clientX: number) => { if (video.duration) seekTo(fracAt(clientX) * video.duration); };
-  let scrubbing = false;
-  bar.addEventListener('pointerdown', (e) => { if (locked) return; scrubbing = true; bar.setPointerCapture(e.pointerId); seekToX(e.clientX); previewAt(e.clientX); e.stopPropagation(); showControls(); });
+  bar.addEventListener('pointerdown', (e) => { if (locked || scrubbing) return; scrubbing = true; scrubFrom = video.currentTime; bar.setPointerCapture(e.pointerId); seekToX(e.clientX); previewAt(e.clientX); e.stopPropagation(); showControls(); });
   bar.addEventListener('pointermove', (e) => { if (scrubbing) { seekToX(e.clientX); flashText(fmtTime(video.currentTime)); previewAt(e.clientX); scheduleHide(); } else if (e.pointerType === 'mouse') previewAt(e.clientX); });
-  const endScrub = () => { scrubbing = false; preview?.hide(); };
-  bar.addEventListener('pointerup', endScrub); bar.addEventListener('pointercancel', endScrub); bar.addEventListener('pointerleave', () => { if (!scrubbing) preview?.hide(); });
-  bar.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') seekBy(5); else if (e.key === 'ArrowLeft') seekBy(-5); });
+  // (A cancel — the browser took the finger — puts the video back where it was; a release leaves it where the finger was.)
+  const endScrub = (e: Event) => { if (!scrubbing) return; scrubbing = false; hidePreview(); if (e.type === 'pointercancel') seekTo(scrubFrom); scheduleHide(); };
+  bar.addEventListener('pointerup', endScrub); bar.addEventListener('pointercancel', endScrub); bar.addEventListener('pointerleave', () => { if (!scrubbing) hidePreview(); });
+  // (Arrow keys on the focused bar are the window's own — one step size everywhere, not a second seek on top of it.)
   // A and B dragged along the bar (the frame shown as they move); a long press on «A/B» opens the clip sheet.
   for (const which of ['a', 'b'] as const) {
     const mk = bar.querySelector(`.kt-mark.${which}`) as HTMLElement;
-    mk.addEventListener('pointerdown', (e) => { if (locked) return; e.stopPropagation(); e.preventDefault(); mk.setPointerCapture(e.pointerId); video.pause();
+    mk.addEventListener('pointerdown', (e) => { if (locked) return; e.stopPropagation(); e.preventDefault(); mk.setPointerCapture(e.pointerId); video.pause(); handlesHeld++; const was = [abA, abB];
       const mv = (ev: PointerEvent) => { if (!video.duration) return; const v = fracAt(ev.clientX) * video.duration; if (which === 'a' && abB !== null) abA = Math.min(v, abB - 0.2); else if (which === 'a') abA = v; else if (abA !== null) abB = Math.max(v, abA + 0.2); seekTo(which === 'a' ? abA! : abB!); flashText(`${which.toUpperCase()} ${fmtTime(which === 'a' ? abA! : abB!)}`); drawMarks(); };
-      const up = () => { mk.removeEventListener('pointermove', mv); mk.removeEventListener('pointerup', up); mk.removeEventListener('pointercancel', up); };
+      const up = (ev: Event) => { mk.removeEventListener('pointermove', mv); mk.removeEventListener('pointerup', up); mk.removeEventListener('pointercancel', up); handlesHeld = Math.max(0, handlesHeld - 1); if (ev.type === 'pointercancel') { [abA, abB] = was; drawMarks(); } scheduleHide(); };
       mk.addEventListener('pointermove', mv); mk.addEventListener('pointerup', up); mk.addEventListener('pointercancel', up); });
   }
   onLongPress(abBtn, () => void cutSheet());
 
   // ---- gestures on the stage
-  let tapTimer = 0; let lastTap = 0; let lastTapZone = -1; let pressTimer = 0; let pressing = false; let heldSpeed = 0; let gesture: 'none' | 'seek' | 'volume' | 'bright' | 'pinch' = 'none'; let start = { x: 0, y: 0, t: 0, vol: 1, br: 1 }; const pts = new Map<number, { x: number; y: number }>(); let pinchStart = 0; let zoomStart = 1; let moved = false;
+  const EDGE = 28; const phoneUi = (): boolean => !document.documentElement.classList.contains('pc');
+  let tapTimer = 0; let lastTap = 0; let lastTapZone = -1; let pressTimer = 0; let pressing = false; let heldSpeed = 0; let gesture: 'none' | 'seek' | 'volume' | 'bright' | 'pinch' = 'none'; let start = { x: 0, y: 0, t: 0, vol: 1, br: 1 }; const pts = new Map<number, { x: number; y: number }>(); let pinchStart = 0; let zoomStart = 1; let moved = false; let edgeStart = false; let track = new Track(0, 0);
   let seekAcc = { side: 0, total: 0, timer: 0 };
   stage.addEventListener('pointerdown', (e) => {
+    dismissHint();
     if (locked) { unlockBtn.classList.remove('faded'); setTimeout(() => unlockBtn.classList.add('faded'), 2500); return; }
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); stage.setPointerCapture(e.pointerId); moved = false;
+    // (The screen's own edges belong to the system's Back gesture: a drag that starts there seeks nothing, changes no volume.)
+    edgeStart = pts.size === 1 && (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE);
     if (pts.size === 2 && P.pinchZoom) { const [a, b] = [...pts.values()]; pinchStart = Math.hypot(a.x - b.x, a.y - b.y); zoomStart = zoom; gesture = 'pinch'; window.clearTimeout(pressTimer); return; }
-    start = { x: e.clientX, y: e.clientY, t: video.currentTime, vol: video.volume * boost, br: brightness }; gesture = 'none';
+    start = { x: e.clientX, y: e.clientY, t: video.currentTime, vol: video.volume * boost, br: brightness }; gesture = 'none'; track = new Track(e.clientX, e.clientY);
     pressTimer = window.setTimeout(() => { if (moved || pts.size !== 1) return; pressing = true; heldSpeed = speed * getPrefs().longPressSpeed; video.playbackRate = heldSpeed; flashText(`${localDigits(heldSpeed)}× ${getPrefs().holdSwipeSpeed ? '⇆' : ''}`, true); root.classList.add('holding'); if (navigator.vibrate) navigator.vibrate(10); }, 450);
   });
   stage.addEventListener('pointermove', (e) => {
     if (locked) return; const p = pts.get(e.pointerId); if (!p) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (gesture === 'pinch' && pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); zoom = Math.max(1, Math.min(6, zoomStart * (d / pinchStart))); applyTransform(); flashText(`${localDigits(Math.round(zoom * 100))}%`); return; }
-    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y; track.add(e.clientX, e.clientY);
     // Held for speed: a swipe sideways changes it (a quarter for each 40 px), REX Player's way.
     if (pressing) { if (getPrefs().holdSwipeSpeed && Math.abs(dx) > 20) { const v = Math.max(0.25, Math.min(8, Math.round((speed * getPrefs().longPressSpeed + Math.trunc(dx / 40) * 0.25) * 100) / 100)); if (v !== heldSpeed) { heldSpeed = v; video.playbackRate = v; flashText(`${localDigits(v)}×`, true); } } return; }
     if (!moved && Math.hypot(dx, dy) > 18) { moved = true; window.clearTimeout(pressTimer); }
     if (!moved) return;
+    if (edgeStart && gesture === 'none') return;
     const r = stage.getBoundingClientRect(); const left = start.x < r.left + r.width / 2; const volSide = getPrefs().swapSides ? left : !left;
-    if (gesture === 'none') { if (zoom > 1 && e.pointerType === 'touch') gesture = 'pinch'; else if (Math.abs(dx) > Math.abs(dy)) gesture = P.swipeSeek ? 'seek' : 'none'; else gesture = volSide ? (P.swipeVolume ? 'volume' : 'none') : (P.swipeBrightness ? 'bright' : 'none'); }
+    if (gesture === 'none') { const axis = track.read(18, 1.2); if (zoom > 1 && e.pointerType === 'touch') gesture = 'pinch'; else if (axis === 'x') gesture = P.swipeSeek ? 'seek' : 'none'; else if (axis === 'y') gesture = !phoneUi() ? 'none' : volSide ? (P.swipeVolume ? 'volume' : 'none') : (P.swipeBrightness ? 'bright' : 'none'); else return; }
     if (gesture === 'pinch' && getPrefs().panZoomed !== false) { panX += e.movementX; panY += e.movementY; applyTransform(); }
-    else if (gesture === 'seek') { const dt = (dx / r.width) * Math.min(video.duration || 600, 600) * (getPrefs().swipeSensitivity / 100); const to = Math.max(0, Math.min(video.duration || 0, start.t + dt)); flashText(`${fmtTime(to)}  (${dt >= 0 ? '+' : '−'}${fmtTime(Math.abs(dt))})`, true); (stage as HTMLElement & { _seekTo?: number })._seekTo = to; if (canPreview()) { if (!preview) { preview = new SeekPreview(video.currentSrc || src.url, fmtTime); bar.parentElement!.append(preview.el); } showControls(); const rr = bar.parentElement!.getBoundingClientRect(); const br = bar.getBoundingClientRect(); const f = video.duration ? to / video.duration : 0; const rtl = getComputedStyle(bar).direction === 'rtl'; preview.show(to, (br.left - rr.left) + (rtl ? 1 - f : f) * br.width, rr.width); } }
-    else if (gesture === 'volume') { const v = Math.max(0, Math.min(1 + P.volumeBoost / 100, start.vol - dy / (r.height * 0.6) * 1.5)); setVolume(v); flashText(`🔊 ${localDigits(Math.round(v * 100))}%`); }
-    else if (gesture === 'bright') { brightness = Math.max(0.2, Math.min(1.6, start.br - dy / (r.height * 0.6) * 1.2)); applyFilters(); flashText(`☀ ${localDigits(Math.round(brightness * 100))}%`); if (getPrefs().rememberBrightness) updatePrefs({ brightness }); }
+    else if (gesture === 'seek') { const dt = (dx / r.width) * Math.min(video.duration || 600, 600) * (getPrefs().swipeSensitivity / 100); const to = Math.max(0, Math.min(video.duration || 0, start.t + dt)); flashText(`${fmtTime(to)}  (${dt >= 0 ? '+' : '−'}${fmtTime(Math.abs(dt))})`, true); (stage as HTMLElement & { _seekTo?: number })._seekTo = to; if (!canPreview() && video.duration) { showControls(); const br0 = bar.getBoundingClientRect(); const f0 = to / video.duration; bubbleAt(br0.left + (getComputedStyle(bar).direction === 'rtl' ? 1 - f0 : f0) * br0.width, to); } if (canPreview()) { if (!preview) { preview = new SeekPreview(video.currentSrc || src.url, fmtTime); bar.parentElement!.append(preview.el); } showControls(); const rr = bar.parentElement!.getBoundingClientRect(); const br = bar.getBoundingClientRect(); const f = video.duration ? to / video.duration : 0; const rtl = getComputedStyle(bar).direction === 'rtl'; preview.show(to, (br.left - rr.left) + (rtl ? 1 - f : f) * br.width, rr.width); } }
+    else if (gesture === 'volume') { const v = Math.max(0, Math.min(1 + P.volumeBoost / 100, start.vol - dy / (r.height * 0.6) * 1.5)); setVolume(v); showLevel('vol', v, start.x >= r.left + r.width / 2); }
+    else if (gesture === 'bright') { brightness = Math.max(0.2, Math.min(1.6, start.br - dy / (r.height * 0.6) * 1.2)); applyFilters(); showLevel('bright', brightness, start.x >= r.left + r.width / 2); if (getPrefs().rememberBrightness) updatePrefs({ brightness }); }
   });
   let bigTimer = 0;
+  /** The level drawn at the side of the picture while it changes (volume past the full mark and brightness too), for a moment. */
+  function showLevel(kind: 'vol' | 'bright', v: number, right = true) {
+    const max = kind === 'vol' ? 1 + P.volumeBoost / 100 : 1.6; const shown = video.muted && kind === 'vol' ? 0 : v;
+    levelFill.style.height = `${Math.max(0, Math.min(100, (shown / max) * 100))}%`; levelPct.textContent = `${localDigits(Math.round(shown * 100))}%`;
+    levelIcon.replaceChildren(icon(kind === 'bright' ? 'brightness' : shown === 0 ? 'volumeOff' : 'volume')); level.classList.toggle('left', !right); level.classList.toggle('over', kind === 'vol' && shown > 1);
+    level.hidden = false; window.clearTimeout(levelTimer); levelTimer = window.setTimeout(() => { level.hidden = true; }, 900);
+  }
   /** The big button shown for a moment over hidden controls (a tap that played or paused). */
   const flashBig = () => { root.classList.add('big-flash'); window.clearTimeout(bigTimer); bigTimer = window.setTimeout(() => root.classList.remove('big-flash'), 700); };
   const runTap = (a: TapAction, side: number) => {
@@ -357,9 +479,11 @@ export function openPlayer(src: PlayerSource): void {
     window.clearTimeout(seekAcc.timer); seekAcc.timer = window.setTimeout(() => { ripple.hidden = true; seekAcc = { side: 0, total: 0, timer: 0 }; }, 800);
   };
   const endPointer = (e: PointerEvent) => {
-    pts.delete(e.pointerId); window.clearTimeout(pressTimer);
+    // (A cancel — the browser took the finger, the system's Back gesture began — is not a release: no seek is made, no tap counted; a held speed goes back.)
+    const cancelled = e.type === 'pointercancel'; pts.delete(e.pointerId); window.clearTimeout(pressTimer);
     if (pressing) { pressing = false; root.classList.remove('holding'); if (getPrefs().rememberHoldSpeed && heldSpeed && speed) updatePrefs({ longPressSpeed: Math.round((heldSpeed / speed) * 100) / 100 }); video.playbackRate = speed; flashText(`${localDigits(speed)}×`); return; }
-    if (gesture === 'seek') { const to = (stage as HTMLElement & { _seekTo?: number })._seekTo; if (to !== undefined) seekTo(to); gesture = 'none'; preview?.hide(); return; }
+    if (cancelled) { if (gesture === 'seek') { hidePreview(); (stage as HTMLElement & { _seekTo?: number })._seekTo = undefined; } if (gesture !== 'pinch' || pts.size === 0) gesture = 'none'; moved = false; edgeStart = false; return; }
+    if (gesture === 'seek') { const to = (stage as HTMLElement & { _seekTo?: number })._seekTo; if (to !== undefined) seekTo(to); gesture = 'none'; hidePreview(); return; }
     if (gesture === 'pinch') { if (pts.size === 0) gesture = 'none'; return; }
     if (gesture !== 'none') { gesture = 'none'; return; }
     if (moved || locked) return;
@@ -377,7 +501,7 @@ export function openPlayer(src: PlayerSource): void {
       if (controlsOn) hideControls(true); else showControls(); }, 280);
   };
   stage.addEventListener('pointerup', endPointer); stage.addEventListener('pointercancel', endPointer);
-  stage.addEventListener('wheel', (e) => { if (locked) return; e.preventDefault(); if (e.ctrlKey) { zoom = Math.max(1, Math.min(6, zoom - e.deltaY / 500)); applyTransform(); } else setVolume(Math.max(0, Math.min(1 + P.volumeBoost / 100, (video.volume * boost) - e.deltaY / 1000))); showControls(); }, { passive: false });
+  stage.addEventListener('wheel', (e) => { if (locked) return; e.preventDefault(); if (e.ctrlKey) { zoom = Math.max(1, Math.min(6, zoom - e.deltaY / 500)); applyTransform(); } else { setVolume(Math.max(0, Math.min(1 + P.volumeBoost / 100, (video.volume * boost) - e.deltaY / 1000))); showLevel('vol', video.volume * boost); } showControls(); }, { passive: false });
 
   // ---- picture: aspect, crop, rotation, mirroring, zoom, filters
   function applyTransform() { if (zoom <= 1.001) { zoom = 1; panX = 0; panY = 0; } assCanvas.style.transform = pic.transform({ rotate, flipH, flipV, zoom, panX, panY, crop }); remember(key, { zoom, rotate, flipH, flipV, crop }); }
@@ -393,29 +517,78 @@ export function openPlayer(src: PlayerSource): void {
   const onKey = (e: KeyboardEvent) => {
     if (!root.isConnected) return; if ((e.target as HTMLElement).closest('.sheet, input, textarea')) return;
     const k = e.key;
+    // (Locked: no key does anything, as no touch does; Escape only shows the unlock button, like Back.)
+    if (locked) { if (k === 'Escape') { e.preventDefault(); unlockBtn.hidden = false; unlockBtn.classList.remove('faded'); } return; }
     if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(k)) return;   // (undo-redo) Ctrl+Z / Ctrl+Y: Undo and Redo (ui/undo.ts); z alone stays the subtitle delay
     if (k === ' ' || k === 'k') { e.preventDefault(); toggle(); }
     else if (e.ctrlKey && (k === 'ArrowRight' || k === 'ArrowLeft')) subLine(k === 'ArrowRight' ? 1 : -1);
     else if (k === 'ArrowRight' || k === 'l') seekBy(e.shiftKey ? 60 : P.doubleTapSeek); else if (k === 'ArrowLeft' || k === 'j') seekBy(e.shiftKey ? -60 : -P.doubleTapSeek);
-    else if (k === 'ArrowUp') setVolume(Math.min(1 + P.volumeBoost / 100, video.volume * boost + 0.05)); else if (k === 'ArrowDown') setVolume(Math.max(0, video.volume * boost - 0.05));
-    else if (k === 'f') void fullscreen(); else if (k === 'm') { video.muted = !video.muted; flashText(video.muted ? '🔇' : '🔊'); } else if (k === '.' || k === 'e') frameStep(1); else if (k === ',') frameStep(-1);
+    else if (k === 'ArrowUp') { setVolume(Math.min(1 + P.volumeBoost / 100, video.volume * boost + 0.05)); showLevel('vol', video.volume * boost); } else if (k === 'ArrowDown') { setVolume(Math.max(0, video.volume * boost - 0.05)); showLevel('vol', video.volume * boost); }
+    else if (k === 'f') void fullscreen(); else if (k === 'm') { video.muted = !video.muted; showLevel('vol', video.volume * boost); } else if (k === '.' || k === 'e') frameStep(1); else if (k === ',') frameStep(-1);
     else if (k === '>' || k === ']' || k === '+') setSpeed(speed + (k === '+' ? 0.05 : 0.1)); else if (k === '<' || k === '[' || k === '-') setSpeed(speed - (k === '-' ? 0.05 : 0.1)); else if (k === '=') setSpeed(1);
     else if (k === 'Escape') { e.preventDefault(); if (isFull()) void exitFull(); else close(); }
     else if (k === 'a') abPress(); else if (k === 's' || k === 'S') void saveFrame(); else if (k === 'v') cycleSub(); else if (k === 'b') cycleAudio(); else if (k === 'c') cycleCrop(); else if (k === 'r') { rotate = ((rotate + 90) % 360) as 0; applyTransform(); flashText(`${localDigits(rotate)}°`); }
     else if (k === 'z' || k === 'g') nudgeSub(-0.1); else if (k === 'x' || k === 'h') nudgeSub(0.1); else if (k === 'H') syncMark('heard'); else if (k === 'J') syncMark('seen');
-    else if (k === 'n') neighbour(1); else if (k === 'p') neighbour(-1); else if (k === 't') flashText(`${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`, true); else if (k === 'i') infoSheet(); else if (k === 'B') addBookmark();
+    else if (k === 'n') neighbour(1); else if (k === 'p') neighbour(-1); else if (k === 't') flashText(`${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`, true); else if (k === 'i' && markerOn()) markA(); else if (k === 'o' && markerOn()) markB(); else if (k === 'i' || k === 'I') infoSheet(); else if (k === 'B') addBookmark();
     else if (k === '?') shortcutsSheet(); else if (k === 'Home') seekTo(0); else if (k === 'End') seekTo((video.duration || 1) - 1); else if (/^[0-9]$/.test(k) && video.duration) seekTo(video.duration * Number(k) / 10);
     else return;
     showControls();
   };
-  window.addEventListener('keydown', onKey);
+  listen(window, 'keydown', onKey);
 
   // ---- A/B, aspect, screenshot, pip, fullscreen
   function abPress() { if (abA === null) { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); } else if (abB === null) { abB = Math.max(abA + 0.5, video.currentTime); flashText(`B ${fmtTime(abB)}`); abBtn.classList.add('on'); } else { abA = abB = null; abBtn.classList.remove('on'); flashText(t('abOff')); } drawMarks(); }
   function drawMarks() {
     const d = video.duration || 1; const a = bar.querySelector('.kt-mark.a') as HTMLElement, b = bar.querySelector('.kt-mark.b') as HTMLElement; a.hidden = abA === null; b.hidden = abB === null; if (abA !== null) a.style.insetInlineStart = `${(abA / d) * 100}%`; if (abB !== null) b.style.insetInlineStart = `${(abB / d) * 100}%`;
     bar.querySelectorAll('.kt-bm').forEach((x) => x.remove()); if (video.duration) for (const m of marks) bar.append(h('i', { class: 'kt-bm', title: m.label, style: { insetInlineStart: `${(m.t / d) * 100}%` } }));
+    drawSegBar();
   }
+  // ---- the floating A|B marker (Capture's segments): A where a scene starts, B where it ends → a segment of this
+  // file's list (the one the Capture editor and the clip sheet use), shown as a range on the seek bar; A again before
+  // B moves the start. A small pill, dragged where it suits (kept), bigger on a phone; hidden with the controls unless
+  // a mark is pending. Keys on a computer: I and O. Shown on a computer by default, on a phone once switched on.
+  const segSrc = src.localPath ?? src.url; let abState: AbState = { pending: null }; let segList: Segment[] = fileSegs(segSrc);
+  const markerOn = () => { const m = getPrefs().abMarker ?? 'auto'; return m === 'on' || (m === 'auto' && document.documentElement.classList.contains('pc')); };
+  const editable = !!src.localPath || /^blob:/.test(src.url);
+  const abGrip = h('span', { class: 'kt-abgrip', 'aria-hidden': 'true' });
+  const abA0 = h('button', { type: 'button', class: 'kt-ab-a', 'aria-label': t('abMarkA'), title: `${t('abMarkA')} (I)`, onclick: (e: Event) => { e.stopPropagation(); markA(); } }, 'A');
+  const abB0 = h('button', { type: 'button', class: 'kt-ab-b', 'aria-label': t('abMarkB'), title: `${t('abMarkB')} (O)`, onclick: (e: Event) => { e.stopPropagation(); markB(); } }, 'B');
+  const abPill = h('div', { class: 'kt-abpill', role: 'group', 'aria-label': t('abMarker'), dir: 'ltr', hidden: !markerOn() }, abGrip, abA0, abB0);
+  const ABPOS = 'kt.player.abpos';
+  const placePill = () => { let pos: { x: number; y: number } | null = null; try { pos = JSON.parse(localStorage.getItem(ABPOS) || 'null'); } catch { /* none */ } if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) { abPill.style.left = `${Math.max(0, Math.min(0.95, pos.x)) * 100}%`; abPill.style.top = `${Math.max(0.05, Math.min(0.9, pos.y)) * 100}%`; abPill.style.insetInlineEnd = 'auto'; } };
+  placePill();
+  abPill.addEventListener('pointerdown', (e) => {
+    if ((e.target as HTMLElement).closest('button')) { e.stopPropagation(); return; }
+    e.preventDefault(); e.stopPropagation(); try { abPill.setPointerCapture(e.pointerId); } catch { /* gone */ } const r0 = root.getBoundingClientRect(); const p0 = abPill.getBoundingClientRect(); const dx = e.clientX - p0.left, dy = e.clientY - p0.top;
+    const mv = (m: PointerEvent) => { const x = Math.max(0, Math.min(r0.width - p0.width, m.clientX - r0.left - dx)), y = Math.max(0, Math.min(r0.height - p0.height, m.clientY - r0.top - dy)); abPill.style.left = `${(x / r0.width) * 100}%`; abPill.style.top = `${(y / r0.height) * 100}%`; abPill.style.insetInlineEnd = 'auto'; };
+    const up = () => { abPill.removeEventListener('pointermove', mv); abPill.removeEventListener('pointerup', up); abPill.removeEventListener('pointercancel', up); const r = root.getBoundingClientRect(), p1 = abPill.getBoundingClientRect(); try { localStorage.setItem(ABPOS, JSON.stringify({ x: (p1.left - r.left) / r.width, y: (p1.top - r.top) / r.height })); } catch { /* private */ } };
+    abPill.addEventListener('pointermove', mv); abPill.addEventListener('pointerup', up); abPill.addEventListener('pointercancel', up);
+  });
+  function drawSegBar() {
+    bar.querySelectorAll('.kt-segr, .kt-segp').forEach((x) => x.remove()); const d = video.duration; if (!d || !isFinite(d)) return;
+    segList.forEach((s, i) => bar.append(h('i', { class: 'kt-segr', 'data-n': String(i + 1), title: `${t('abSegN', { n: localDigits(i + 1) })} ${fmtTime(s.a)}–${fmtTime(s.b)}`, style: { insetInlineStart: `${(s.a / d) * 100}%`, width: `${((s.b - s.a) / d) * 100}%` } })));
+    if (abState.pending !== null) bar.append(h('i', { class: 'kt-segp', style: { insetInlineStart: `${(abState.pending / d) * 100}%` } }));
+  }
+  function markA() { abState = pressA(abState, video.currentTime); abPill.classList.add('pending'); abA0.setAttribute('aria-pressed', 'true'); flashText(`A ${fmtTime(abState.pending ?? 0)}`); drawSegBar(); }
+  function markB() {
+    if (abState.pending === null) { flashText(t('abNeedA')); return; }
+    const r = pressB(abState, video.currentTime, segList, video.duration || 0); if (!r.added) { flashText(t('abBAfterA')); return; }
+    abState = r.state; segList = r.segs; abPill.classList.remove('pending'); abA0.removeAttribute('aria-pressed'); setFileSegs(segSrc, segList); drawSegBar();
+    flashText(`B ${fmtTime(r.added.b)}`); segDone(r.added);
+  }
+  /** The new segment's card: open it in the editor, or save it as a clip now. */
+  function segDone(sg: Segment) {
+    root.querySelector('.kt-abdone')?.remove(); const n = segList.findIndex((x) => x.id === sg.id) + 1;
+    const el = h('div', { class: 'kt-abdone', role: 'status' }, h('span', { class: 'grow' }, h('b', null, t('abSegAdded', { n: localDigits(n) })), ' ', h('bdi', { dir: 'ltr' }, `${fmtTime(sg.a)}–${fmtTime(sg.b)}`)),
+      editable ? h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'open-editor', onclick: () => { el.remove(); const name = src.name; close(); void import('../capture/live').then((L) => L.openInEditor(segSrc, name)); } }, t('abOpenEditor')) : null,
+      h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'save-clip', onclick: () => { el.remove(); void cutSheet(undefined, sg); } }, t('abSaveClip')),
+      iconButton('close', t('close'), () => el.remove()));
+    root.append(el); window.setTimeout(() => el.remove(), 9000);
+  }
+  offs.push(onSegs((k) => { if (k === segKey(segSrc)) { segList = fileSegs(segSrc); drawSegBar(); } }));
+  root.append(abPill);
+  listen(window, 'kt-abmarker', () => { abPill.hidden = !markerOn(); });
+
   const ASPECTS: PlayerPrefs['aspect'][] = ['fit', 'fill', 'stretch', '16:9', '4:3', '21:9'];
   function cycleAspect() { aspect = ASPECTS[(ASPECTS.indexOf(aspect) + 1) % ASPECTS.length]; applyAspect(); flashText(aspectName(aspect)); remember(key, { aspect }); }
   const aspectName = (a: PlayerPrefs['aspect']) => (a === 'fit' ? t('aspectFit') : a === 'fill' ? t('aspectFill') : a === 'stretch' ? t('aspectStretch') : localDigits(a));
@@ -481,7 +654,7 @@ export function openPlayer(src: PlayerSource): void {
     try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await video.requestPictureInPicture(); } catch { toast(t('pipFailed'), 'error'); }
   }
   const pipArm = (on: boolean) => { if (nativePip()) void pipPlug()!.pipAuto?.({ on: on && getPrefs().pipOnLeave !== false, ...dims() }).catch(() => undefined); };
-  const onPipChange = (e: Event) => { const on = !!(e as CustomEvent<boolean>).detail; root.classList.toggle('kt-pip', on); if (on) { controlsOn = false; root.classList.add('hide-ui'); preview?.hide(); closeSheets(); } };
+  const onPipChange = (e: Event) => { const on = !!(e as CustomEvent<boolean>).detail; root.classList.toggle('kt-pip', on); if (on) { controlsOn = false; root.classList.add('hide-ui'); hidePreview(); closeSheets(); } else showControls(); };
   window.addEventListener('ktpip', onPipChange);
   video.addEventListener('play', () => pipArm(true)); video.addEventListener('pause', () => pipArm(false));
   async function fullscreen() {
@@ -596,6 +769,8 @@ export function openPlayer(src: PlayerSource): void {
   // (The subtitle in the first of the preferred languages that came is the one shown — unless one was chosen by
   // hand, or this video's own choice was remembered.)
   let chosenByHand = false;
+  /** The video's own subtitles (inside the file, or the ones its source came with), by track id. */
+  const ownTracks = new Set<string>();
   const langRank = (tr: SubTrack): number => { const l = langOfTrack(tr); const i = l ? getSettings().subLangs.indexOf(l) : -1; return i < 0 ? 999 : i; };
   function offer(tr: SubTrack, fallback: boolean): void {
     if (chosenByHand) return;
@@ -623,9 +798,9 @@ export function openPlayer(src: PlayerSource): void {
   }
   async function loadSubtitleUrl(url: string, name: string, lang?: string) { try { const r = await request(url, { binary: true }); if (r.status >= 400) throw new Error(`HTTP ${r.status}`); const bytes = Uint8Array.from(atob(r.body), (c) => c.charCodeAt(0)); const tr = await addTrackFromBytes(name, bytes, lang); if (tr) { await useTrack(tr); toast(t('subsLoaded', { name })); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); } }
   // Subtitles that came with an online source: the default one (or the only one) turned on.
-  void (async () => { const subs = src.subtitles ?? []; for (const sb of subs.slice(0, 12)) { try { const r = await request(sb.url, { binary: true }); if (r.status >= 400) continue; const tr = await addTrackFromBytes(sb.name, Uint8Array.from(atob(r.body), (c) => c.charCodeAt(0)), sb.lang); if (tr) offer(tr, !!sb.isDefault || subs.length === 1); } catch { /* one missing */ } } })();
+  void (async () => { const subs = src.subtitles ?? []; for (const sb of subs.slice(0, 12)) { try { const r = await request(sb.url, { binary: true }); if (r.status >= 400) continue; const tr = await addTrackFromBytes(sb.name, Uint8Array.from(atob(r.body), (c) => c.charCodeAt(0)), sb.lang); if (tr) { ownTracks.add(tr.id); offer(tr, !!sb.isDefault || subs.length === 1); } } catch { /* one missing */ } } })();
   // The subtitles inside the file itself (a Matroska's SRT/ASS tracks), read out by ffmpeg for the page's player.
-  void (async () => { if (mpv || !src.localPath) return; const { canReadEmbedded, embeddedSubs } = await import('./embedded'); if (!canReadEmbedded()) return; let n = 0; await embeddedSubs(src.localPath, (e) => { void addTrackFromBytes(e.name, e.bytes, e.lang).then((tr) => { if (tr && !playerGone) { n++; offer(tr, e.isDefault || n === 1); } }); }); })();
+  void (async () => { if (mpv || !src.localPath) return; const { canReadEmbedded, embeddedSubs } = await import('./embedded'); if (!canReadEmbedded()) return; let n = 0; await embeddedSubs(src.localPath, (e) => { void addTrackFromBytes(e.name, e.bytes, e.lang).then((tr) => { if (tr && !playerGone) { n++; ownTracks.add(tr.id); offer(tr, e.isDefault || n === 1); } }); }); })();
   // A subtitle file (or a site's .zip) dropped onto the player, on a computer: loaded and turned on.
   root.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; root.classList.add('kt-drop'); } });
   root.addEventListener('dragleave', (e) => { if (e.target === root || !root.contains(e.relatedTarget as Node)) root.classList.remove('kt-drop'); });
@@ -655,62 +830,98 @@ export function openPlayer(src: PlayerSource): void {
   // The show's subtitle pack (./subPacks): this episode's file loaded by itself — the one chosen by hand for it, else
   // the match — before the online search, which then leaves it be; every candidate a track to switch to.
   let trackFonts: string[] = []; const dropFontUrls = () => { for (const u of trackFonts) URL.revokeObjectURL(u); trackFonts = []; };
-  let packFonts: string[] = []; let packInfo: { key: string; want: import('./subMatch').Want; scan: import('./subPacks').PackScan; file?: import('./subPacks').PackFile; cands: import('./subPacks').PackFile[]; manual: boolean } | null = null;
+  let packFonts: string[] = []; let packInfo: { key: string; want: import('./subMatch').Want; scan: import('./subPacks').PackScan; file?: import('./subPacks').PackFile; cands: import('./subPacks').PackFile[]; manual: boolean; ranked: import('./subPacks').PickResult['ranked']; guess: boolean } | null = null;
   const packTracks = new Map<string, import('./subPacks').PackFile>();
+  /** The cue spans read of the pack's files loaded so far (by ./subPacks packFileId), for the tie-break by length. */
+  const packSpans = new Map<string, { first: number; last: number }>();
   const showMeta = async () => { const { parseFilename } = await import('../anime/anitomy'); const m = src.task?.meta ?? src.meta; const parsed = parseFilename(src.name); return { key: (await import('./subPacks')).showKey(m ?? { title: parsed.title }), episode: m?.episode ?? parsed.episode, season: m?.season ?? parsed.season, title: m?.title ?? parsed.title }; };
+  const pickExtra = (title?: string): import('./subPacks').PickExtra => ({ videoName: (src.localPath ?? src.name).split(/[\\/]/).pop(), duration: Number.isFinite(video.duration) && video.duration > 0 ? video.duration : undefined, titles: title ? [title] : undefined, spans: packSpans });
   async function packFile(f: import('./subPacks').PackFile, also: import('./subPacks').PackFile[] = []): Promise<SubTrack | null> {
     const PK = await import('./subPacks'); let mine: SubTrack | null = null;
     if (/\.(ass|ssa)$/i.test(f.path) && !packFonts.length && packInfo) for (const ft of packInfo.scan.fonts.slice(0, 80)) { const b = await PK.readPackFile(ft).catch(() => null); if (b) packFonts.push(URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>]))); }
-    for (const c of [f, ...also.filter((x) => x !== f)].slice(0, 12)) { const b = await PK.readPackFile(c).catch(() => null); if (!b) continue; const tr = await addTrackFromBytes(c.path.split('/').pop() ?? c.path, b); if (tr) { packTracks.set(tr.id, c); if (c === f) mine = tr; } }
+    for (const c of [f, ...also.filter((x) => x !== f)].slice(0, 12)) { const b = await PK.readPackFile(c).catch(() => null); if (!b) continue; const tr = await addTrackFromBytes(c.path.split('/').pop() ?? c.path, b); if (tr) { packTracks.set(tr.id, c); if (tr.cues.length) packSpans.set(PK.packFileId(c), { first: tr.cues[0].start, last: Math.max(...tr.cues.map((x) => x.end)) }); if (c === f) mine = tr; } }
     return mine;
   }
+  const trackOfPack = (f: import('./subPacks').PackFile): SubTrack | null => { for (const [id, pf] of packTracks) if (pf === f) return tracks.find((x) => x.id === id) ?? null; return null; };
   async function packSubs(): Promise<void> {
     const PK = await import('./subPacks'); const s = await showMeta(); const p = PK.packOf(s.key); if (!s.key || !p?.on || (s.episode === undefined && !p.movie)) return;
     // (A film's pack: no episode — its best file by title, year and language, the others beside it as languages.)
     const want = p.movie ? { episode: 0 } : PK.wantFor(p, s.season, s.episode!); let scan: import('./subPacks').PackScan;
     try { scan = await PK.scanPack(p); } catch (e) { toast(t('packUnreadable', { name: String((e as Error).message ?? e) }), 'error'); return; }
-    const r = p.movie ? PK.movieFileFor(p, scan, (src.task?.meta ?? src.meta)?.title ?? p.title ?? '', undefined, getSettings().subLangs) : PK.fileFor(p, scan, want, getSettings().subLangs); packInfo = { key: s.key, want, scan, ...r };
+    const langs = getSettings().subLangs;
+    let r: Omit<NonNullable<typeof packInfo>, 'key' | 'want' | 'scan'> = p.movie ? { ...PK.movieFileFor(p, scan, (src.task?.meta ?? src.meta)?.title ?? p.title ?? '', undefined, langs), ranked: [], guess: false } : PK.fileFor(p, scan, want, langs, pickExtra(s.title ?? p.title));
+    packInfo = { key: s.key, want, scan, ...r };
     if (!r.file) { if (s.episode !== undefined) toast(t('packNoEpisode', { n: localDigits(s.episode) })); return; }
-    const tr = await packFile(r.file, r.cands); if (!tr || playerGone) return;
+    let tr = await packFile(r.file, r.cands); if (playerGone) return;
+    // (The candidates read: their cue spans against the video's length break a tie.)
+    if (!p.movie && !r.manual && r.cands.length > 1) {
+      if (!(video.duration > 0)) await new Promise<void>((ok) => { const done = () => { video.removeEventListener('loadedmetadata', done); window.clearTimeout(tm); ok(); }; const tm = window.setTimeout(done, 4000); video.addEventListener('loadedmetadata', done); });
+      const r2 = PK.fileFor(p, scan, want, langs, pickExtra(s.title ?? p.title)); if (r2.file && r2.file !== r.file) { r = r2; tr = trackOfPack(r2.file) ?? (await packFile(r2.file)); } else r = { ...r, ranked: r2.ranked, guess: r2.guess };
+      packInfo = { key: s.key, want, scan, ...r };
+    }
+    if (!tr || playerGone) return;
     chosenByHand = true; await useTrack(tr);
+    if (r.guess) toast(t('packGuess'), 'info', 8000, { label: t('packGuessChange'), run: () => void subsSheet().then(() => document.querySelector('.sheet .kt-pack')?.scrollIntoView({ block: 'start' })) });
   }
   const packRun: Promise<void> | null = packSubs().catch(() => undefined);
-  /** A pack file chosen in the subtitles sheet (or null: back to automatic), kept for this episode and loaded. */
+  /** A pack file chosen in the subtitles sheet (or null: back to automatic): kept for this episode, what it teaches
+   *  kept for the next ones, and loaded at once (with the pack's fonts). */
   async function packChose(f: import('./subPacks').PackFile | null): Promise<void> {
     if (!packInfo) return; const PK = await import('./subPacks'); const { pickedByHand } = await import('../views/subPackSheet');
     const asked = pickedByHand(packInfo.key, packInfo.want, f); const p = PK.packOf(packInfo.key); if (!p) return;
-    const r = PK.fileFor(p, packInfo.scan, PK.wantFor(p, packInfo.want.season, packInfo.want.episode), getSettings().subLangs); packInfo = { ...packInfo, ...r };
-    if (!r.file) return; const tr = await packFile(r.file); if (tr) { chosenByHand = true; await useTrack(tr); if (!asked) toast(t('subsLoaded', { name: tr.name })); } // (the shift's question left on screen)
+    const s = await showMeta(); const r = PK.fileFor(p, packInfo.scan, PK.wantFor(p, packInfo.want.season, packInfo.want.episode), getSettings().subLangs, pickExtra(s.title ?? p.title)); packInfo = { ...packInfo, ...r };
+    if (!r.file) return; const tr = trackOfPack(r.file) ?? (await packFile(r.file)); if (tr) { chosenByHand = true; await useTrack(tr); if (!asked) toast(t('subsLoaded', { name: tr.name })); } // (the learned shift's toast left on screen)
   }
-  /** The pack rows of the subtitles sheet: the pack, this episode's file, «Choose another file», «Back to automatic»;
-   *  assigning one when there is none. */
+  /** The pack section of the subtitles list: every file of the show's sources, grouped by source, this episode's pick
+   *  marked with why, the episodes near this one first, a filter past twelve; one tap loads a file (a correction). */
   async function packRows(close: () => void): Promise<HTMLElement> {
-    const PK = await import('./subPacks'); const s = await showMeta(); const p = PK.packOf(s.key); const box = h('div', { class: 'kt-pack' }, h('h4', null, t('subPackTitle')));
-    const assign = async (kind: 'folder' | 'archive') => { if (!s.key) return; const sr = await PK.pickPackSource(kind).catch(() => null); if (!sr) return; if (/^content:/.test(sr.path)) { toast(t('packPhoneFolder'), 'error', 6000); return; } PK.setPack(s.key, { ...sr, at: Date.now(), on: true, title: s.title }); toast(t('packSet', { name: sr.path.split(/[\\/]/).pop() ?? sr.path })); close(); packInfo = null; chosenByHand = false; await packSubs(); };
-    const pickRow = h('div', { class: 'row-actions wrap' }, h('button', { type: 'button', class: 'btn tonal small pack-pick-folder', onclick: () => void assign('folder') }, icon('folder'), t('packFolder')), h('button', { type: 'button', class: 'btn tonal small pack-pick-archive', onclick: () => void assign('archive') }, icon('archive'), t('packArchive')),
-      p && s.key ? h('button', { type: 'button', class: 'btn text small pack-remove', onclick: () => { PK.setPack(s.key!, null); packInfo = null; toast(t('subPackRemoved')); close(); } }, icon('trash'), t('packRemove')) : null);
-    if (!p || !s.key) { box.append(h('p', { class: 'hint' }, t('packNone')), pickRow); return box; }
-    const count = h('small', { class: 'src pack-count' }); void PK.scanPack(p).then((sc) => import('./subMatch').then((M) => { count.textContent = t('packEpisodes', { n: localDigits(M.covered(sc.files).length) }); })).catch(() => { count.textContent = t('packUnreadable', { name: p.path }); });
-    box.append(h('div', { class: 'dest-row pack-current' }, icon(p.kind === 'folder' ? 'folder' : 'archive'), h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'ltr' }, p.path.split(/[\\/]/).pop() ?? p.path), count)));
-    if (packInfo) {
-      const pi = packInfo; box.append(h('p', { class: 'src pack-this', dir: 'auto' }, pi.file ? t('packFile', { name: pi.file.path.split('/').pop() ?? pi.file.path }) : t('packNoEpisode', { n: localDigits(pi.want.episode) }), pi.manual ? ` · ${t('packByHand')}` : ''),
-        h('div', { class: 'row-actions wrap' }, h('button', { type: 'button', class: 'btn tonal small pack-choose', onclick: () => void import('../views/subPackSheet').then((m) => m.chooseFileSheet(pi.scan, pi.want, pi.manual, pi.file, (f) => { close(); void packChose(f); })) }, icon('list'), t('packChoose')),
-          pi.manual ? h('button', { type: 'button', class: 'btn text small pack-auto', onclick: () => { close(); void packChose(null); } }, icon('undo'), t('packAuto')) : null));
-    }
-    box.append(pickRow); return box;
+    const PK = await import('./subPacks'); const SM = await import('../views/subPackSheet'); const s = await showMeta(); const p = PK.packOf(s.key);
+    const box = h('div', { class: 'kt-pack' }, h('h4', null, t('packPlayerFiles')));
+    const reload = async () => { close(); packInfo = null; chosenByHand = false; await packSubs(); };
+    const addRow = h('div', { class: 'row-actions wrap' },
+      h('button', { type: 'button', class: 'btn tonal small pack-pick-folder', onclick: async () => { if (s.key && (await SM.addSource(s.key, s.title ?? '', 'folder'))) await reload(); } }, icon('folder'), p ? t('packAddFolder') : t('packFolder')),
+      h('button', { type: 'button', class: 'btn tonal small pack-pick-archive', onclick: async () => { if (s.key && (await SM.addSource(s.key, s.title ?? '', 'archive'))) await reload(); } }, icon('archive'), p ? t('packAddArchive') : t('packArchive')));
+    if (!p || !s.key) { box.append(h('p', { class: 'hint' }, t('packNone')), addRow); return box; }
+    if (!packInfo) { try { await packRun; } catch { /* */ } }
+    const pi = packInfo; let scan: import('./subPacks').PackScan | null = pi?.scan ?? null;
+    if (!scan) { try { scan = await PK.scanPack(p); } catch { box.append(h('p', { class: 'src' }, t('packUnreadable', { name: p.path })), addRow); return box; } }
+    const E = pi?.want.episode; const rankOf = (f: import('./subPacks').PackFile) => pi?.ranked.find((x) => x.file === f);
+    const epText = (f: import('./subPacks').PackFile) => (f.episode !== undefined && !f.batch && !f.special ? (f.season !== undefined ? `S${localDigits(String(f.season).padStart(2, '0'))}E${localDigits(String(f.episode).padStart(2, '0'))}` : localDigits(f.episode)) : '');
+    if (pi?.file) box.append(h('div', { class: 'dest-row pack-picked on' }, icon('subtitles'), h('span', { class: 'grow' }, h('b', null, t('packPicked')), h('span', { class: 'name', dir: 'auto' }, pi.file.path.split('/').pop() ?? pi.file.path), h('small', { class: 'src pack-why' }, SM.reasonText(rankOf(pi.file), pi.manual))), pi.manual ? h('button', { type: 'button', class: 'btn text small pack-auto', onclick: () => { close(); void packChose(null); } }, icon('undo'), t('packAuto')) : null));
+    else if (pi && !p.movie) box.append(h('p', { class: 'src pack-this' }, t('packNoEpisode', { n: localDigits(E ?? 0) })));
+    const list = h('div', { class: 'dest-list pack-files' }); const q = h('input', { type: 'search', class: 'search-input pack-filter', dir: 'auto', placeholder: t('packFilter'), 'aria-label': t('packFilter'), oninput: () => draw() }) as HTMLInputElement;
+    const srcs = PK.sourcesOf(p); const files = scan.files;
+    const near = (f: import('./subPacks').PackFile) => (E !== undefined && f.episode !== undefined && !f.batch && !f.special ? Math.abs(f.episode - E) : 1e6);
+    const row = (f: import('./subPacks').PackFile) => h('button', { type: 'button', class: 'dest-row pack-file' + (f === pi?.file ? ' on' : ''), dataset: { path: f.path }, onclick: () => { close(); void packChose(f); } }, icon(rankOf(f) ? 'subtitles' : 'file'), h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, f.path.split('/').pop() ?? f.path), f === pi?.file ? h('small', { class: 'src' }, t('packPicked')) : f.path.includes('/') ? h('small', { class: 'src', dir: 'auto' }, f.path.replace(/\/[^/]*$/, '')) : null), epText(f) ? h('span', { class: 'chip small' + (near(f) === 0 ? ' on' : '') }, epText(f)) : null);
+    const draw = () => {
+      const w = q.value.trim().toLowerCase(); const out: HTMLElement[] = [];
+      for (const src0 of srcs) {
+        const mine = files.filter((f) => f.src.path === src0.path && (!w || f.path.toLowerCase().includes(w)));
+        if (!mine.length) continue;
+        const byNear = [...mine].sort((a, b) => Math.min(near(a), 3) - Math.min(near(b), 3) || a.path.localeCompare(b.path, undefined, { numeric: true }));
+        const close2 = byNear.filter((f) => near(f) <= 2); const rest = byNear.filter((f) => near(f) > 2);
+        if (srcs.length > 1) out.push(h('h5', { class: 'pack-src-head', dir: 'auto' }, SM.sourceName(src0)));
+        if (close2.length && rest.length) out.push(h('small', { class: 'src pack-near-head' }, t('packNearby')));
+        out.push(...close2.slice(0, 200).map(row)); if (rest.length && close2.length) out.push(h('small', { class: 'src pack-near-head' }, t('packOtherEps')));
+        out.push(...rest.slice(0, 300).map(row));
+      }
+      list.replaceChildren(...(out.length ? out : [h('p', { class: 'empty small' }, t('noResults'))]));
+    };
+    box.append(...(files.length > 12 ? [q] : []), list, addRow); draw();
+    return box;
   }
 
   async function subsSheet() {
     const subFontRows = (await import('./subFont')).fontRows(() => { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); if (current?.ass || mpv) void useTrack(current); });
     const sh = openSheet(t('navSubs'), t('close')); const p = getPrefs();
     const list = h('div', { class: 'dest-list' }, h('label', { class: 'dest-row' + (!current ? ' on' : '') }, h('input', { type: 'radio', name: 'kt-sub', checked: !current, onchange: () => { chosenByHand = true; void useTrack(null); } }), icon('close'), h('span', { class: 'name' }, t('subsOff'))),
-      ...tracks.map((tr) => h('label', { class: 'dest-row' + (current === tr ? ' on' : '') }, h('input', { type: 'radio', name: 'kt-sub', checked: current === tr, onchange: () => { chosenByHand = true; void useTrack(tr); const pf = packTracks.get(tr.id); if (pf && packInfo) void import('./subMatch').then((M) => import('./subPacks').then((PK) => PK.updatePack(packInfo!.key, { filter: M.variantOf(pf.path) }))); } }), icon('subtitles'), h('span', { class: 'name', dir: 'auto' }, tr.name), h('small', { class: 'src' }, `${tr.fmt.toUpperCase()}${tr.lang ? ` · ${tr.lang}` : ''}`), iconButton(secondary === tr ? 'bookmark' : 'bookmarkAdd', t('subsSecondary'), () => { secondary = secondary === tr ? null : tr; toast(secondary ? t('subsSecondaryOn', { name: tr.name }) : t('subsSecondaryOff')); drawSubs(video.currentTime); }))));
+      ...tracks.map((tr) => h('label', { class: 'dest-row' + (current === tr ? ' on' : '') }, h('input', { type: 'radio', name: 'kt-sub', checked: current === tr, onchange: () => { chosenByHand = true; void useTrack(tr); const pf = packTracks.get(tr.id); if (pf && packInfo && pf !== packInfo.file) void packChose(pf); } }), icon('subtitles'), h('span', { class: 'name', dir: 'auto' }, tr.name), h('small', { class: 'src' }, `${tr.fmt.toUpperCase()}${tr.lang ? ` · ${tr.lang}` : ''}`), iconButton(secondary === tr ? 'bookmark' : 'bookmarkAdd', t('subsSecondary'), () => { secondary = secondary === tr ? null : tr; toast(secondary ? t('subsSecondaryOn', { name: tr.name }) : t('subsSecondaryOff')); drawSubs(video.currentTime); }))));
     // (mpv: the subtitles inside the file — every one it carries, text or picture —, chosen here; the preferred
     // languages are picked by themselves when the file opens.)
     if (mpv) { const inFile = mpv.tracks().filter((x) => x.type === 'sub' && !x.external); if (inFile.length) list.append(h('h4', null, t('subsInVideo')), ...inFile.map((x) => h('label', { class: 'dest-row' + (x.selected && !current ? ' on' : '') }, h('input', { type: 'radio', name: 'kt-sub', checked: x.selected && !current, onchange: () => { chosenByHand = true; void useTrack(null).then(() => mpv.setTrack('sub', x.id)); } }), icon('subtitles'), h('span', { class: 'name', dir: 'auto' }, x.title || x.lang || `#${x.id}`), h('small', { class: 'src' }, [(x.codec ?? '').toUpperCase(), x.lang].filter(Boolean).join(' · '))))); }
     const fileIn = h('input', { type: 'file', ...(ktPlugin() ? {} : { accept: '.srt,.ass,.ssa,.vtt,.sub,.txt,.zip,.gz' }), hidden: true, onchange: async () => { const f = fileIn.files?.[0]; if (!f) return; const bytes = new Uint8Array(await f.arrayBuffer()); const tr = await addTrackFromBytes(f.name, bytes); if (tr) { await useTrack(tr); sh.close(); } void offerFrom(f, bytes); } }) as HTMLInputElement;
     const actions = h('div', { class: 'row-actions wrap' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => fileIn.click() }, icon('upload'), t('subsFromFile')),
-      h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); void findSubs(); } }, icon('search'), t('subsFind')),
+      h('button', { type: 'button', class: 'btn tonal small sub-find-btn', onclick: () => { sh.close(); void findSubs(); } }, icon('search'), t('subsFind')),
       h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); void voiceSheet(); } }, icon('mic'), t('voiceSubs')),
       ...(ktPlugin() ? [h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); void localSubs(); } }, icon('folder'), t('subsOnPhone'))] : []));
     const delay = h('input', { type: 'number', class: 'kt-delay-box', step: '0.05', value: subDelay.toFixed(2), style: { width: '6em' }, onchange: () => { subDelay = Number(delay.value) || 0; ass?.setOffset(-subDelay); remember(key, { subDelay }); } }) as HTMLInputElement;
@@ -737,8 +948,10 @@ export function openPlayer(src: PlayerSource): void {
         h('label', { class: 'row switch-row' }, h('span', null, t('subTrKeep')), h('input', { type: 'checkbox', checked: true, onchange: (e: Event) => { keep = (e.target as HTMLInputElement).checked; } })),
         h('button', { type: 'button', class: 'btn tonal', onclick: () => void translateTrack(src.id.includes('→') ? (tracks.find((x) => src.id.startsWith(x.id + '→')) ?? src) : src, target, keep, status) }, icon('translate'), t('subTrGo')), status);
     })();
-    const packBox = await packRows(() => sh.close());
-    sh.body.append(list, fileIn, actions, packBox, ...(exportRow ? [exportRow] : []), ...(second ? [second] : []), trBox,
+    const packBox = await packRows(() => sh.close()); const autoBox = autoRows(() => sh.close());
+    // (The video has its own subtitles: other ones on demand — the same search, nothing applied by itself.)
+    if (ownLangs().count && autoState?.state !== 'looking' && getSettings().addons.includes('subtitles')) list.append(h('button', { type: 'button', class: 'dest-row kt-auto-get', onclick: () => { sh.close(); void runAuto(false).then(() => { if (!playerGone) void subsSheet().then(() => document.querySelector('.sheet .kt-auto')?.scrollIntoView({ block: 'start' })); }); } }, icon('search'), h('span', { class: 'name' }, t('subGetOther'))));
+    sh.body.append(list, ...(autoBox ? [autoBox] : []), packBox, fileIn, actions, ...(exportRow ? [exportRow] : []), ...(second ? [second] : []), trBox,
       h('h4', null, t('subTiming')),
       h('div', { class: 'row' }, h('span', null, t('subDelay'), h('small', { class: 'src' }, t('subDelayHint'))), h('div', { class: 'progress-ctl' }, iconButton('minus', t('less'), () => nudge(-0.1)), delay, iconButton('plus', t('more'), () => nudge(0.1)),
         // (undo-redo) Back to no delay in one tap, and Undo for it.
@@ -872,28 +1085,85 @@ export function openPlayer(src: PlayerSource): void {
     };
   }
   async function findSubs() {
-    const { findSubsSheet } = await import('../subs/findSheet'); const { resolveLink } = await import('../subs/search'); const { parseFilename } = await import('../anime/anitomy');
-    const m = src.task?.meta ?? src.meta; const parsed = parseFilename(src.name);
-    findSubsSheet({ title: m?.title ?? parsed.title ?? '', anilistId: m?.anilistId, season: parsed.season, episode: m?.episode ?? parsed.episode, onGetAddon: () => close(),
-      onPick: async (r, query, done) => { const { url, name } = await resolveLink(r, query); done(); await loadSubtitleUrl(url, name ?? `${r.title}.${r.archive ?? 'srt'}`, r.language); } });
+    const { findSubsSheet } = await import('../subs/findSheet'); const { parseFilename } = await import('../anime/anitomy');
+    // (The words: the show's own title and episode as the app knows them — its download's or the show page's —, the
+    // pack's title, and only then what the file's name says.)
+    const m = src.task?.meta ?? src.meta; const parsed = parseFilename(src.name); const s = await showMeta(); const PK = await import('./subPacks'); const pk = PK.packOf(s.key);
+    findSubsSheet({ title: m?.title ?? pk?.title ?? parsed.title ?? '', anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, askSeason: !!(m?.imdbId && m?.season !== undefined), episode: m?.episode ?? parsed.episode, videoName: (src.localPath ?? src.name).split(/[\\/]/).pop(), showKey: s.key, onGetAddon: () => close(),
+      onPick: async (r, _query, done, files) => { done(); if (!files?.length) { toast(t('subsPackEmpty', { name: r.title }), 'error'); return; } let first: SubTrack | null = null; for (const f of files.slice(0, 40)) { const tr = await addTrackFromBytes(f.name, f.bytes, r.language); first ??= tr; } if (first) { chosenByHand = true; await useTrack(first); toast(t('subsLoaded', { name: first.name })); } },
+      onUseForShow: s.key ? async (files, r, done) => { const { saveToShow } = await import('../views/subPackSheet'); const dir = await saveToShow(s.key!, s.title || m?.title || r.title, files); done(); toast(t('subsUsedForShow'), 'info', 6000); void dir; packInfo = null; chosenByHand = false; await packSubs(); } : undefined });
   }
 
-  /** Subtitles fetched by themselves (the Subtitles add-on, the preferred languages) when the video has none of
-   *  its own in them after a few seconds: the best-ranked one loaded, quietly. */
-  async function autoSubs() {
+  /** «Find subtitles automatically» (../subs/auto; off unless turned on): when the video has none of its own in the
+   *  user's languages after a few seconds and the pack gave none, the installed sources asked in the background; the
+   *  best applied only when confident (a toast says so, with «Change»), else the subtitles button shows how many were
+   *  found; never over a subtitle the user chose; nothing applied once the player has closed. */
+  let autoState: { state: 'looking' | 'done' | 'failed'; res?: import('../subs/auto').AutoResult } | null = null;
+  const subsBtn = () => root.querySelector<HTMLElement>('.kt-top button[data-icon="subtitles"]');
+  async function autoSubs(again = false) {
     await packRun?.catch(() => undefined); // (the show's subtitle pack first: what it loaded is not replaced)
-    const { getSettings } = await import('../settings'); if (!getPrefs().autoSubs || !getSettings().addons.includes('subtitles') || playerGone || packInfo?.file) return;
-    const langs = getSettings().subLangs ?? []; const inFile = mpv ? mpv.tracks().filter((x) => x.type === 'sub') : [];
-    if (current || inFile.some((x) => !langs.length || langs.some((l) => (x.lang ?? '').startsWith(l) || (ISO3[l] ?? '').split(',').includes(x.lang ?? '')))) return;
-    try {
-      const { lookup, enrich } = await import('../subs/lookup'); const { searchSubtitles, queryFor, rankSubs, resolveLink } = await import('../subs/search'); const { parseFilename } = await import('../anime/anitomy');
-      const m = src.task?.meta ?? src.meta; const parsed = parseFilename(src.name); const q = m?.title ?? parsed.title; const ep = m?.episode ?? parsed.episode;
-      const cards = m?.anilistId ? await lookup(`anilist:${m.anilistId}`) : await lookup(q); if (!cards.length || playerGone || current) return;
-      const c = await enrich(cards[0]); const query = queryFor(c, parsed.season, ep, langs); let all: Awaited<ReturnType<typeof searchSubtitles>> = [];
-      await searchSubtitles(query, (_a, res) => { if (!(res instanceof Error)) all = all.concat(res); });
-      const best = rankSubs(all, langs, ep).find((r) => !r.archive || /^(zip|gz)$/i.test(r.archive)); if (!best || playerGone || current) return;
-      const { url, name } = await resolveLink(best, query); await loadSubtitleUrl(url, name ?? `${best.title}.srt`, best.language);
-    } catch { /* none found: left as it is */ }
+    const A = await import('../subs/auto'); if (!A.autoOn() || playerGone || packInfo?.file || (autoState?.state === 'looking')) return;
+    const langs = getSettings().subLangs ?? []; const mine = () => chosenByHand || (!!current && !ownTracks.has(current.id));
+    // (The video has subtitles of its own: nothing searched by itself — the list offers «Get other subtitles», and when
+    // none of them is in the user's languages, one quiet question, unless declined for this show.)
+    const own = ownLangs();
+    if (own.count) { if (!own.langs.some((l) => langs.includes(l)) && !again) void askOther(); return; }
+    if (mine()) return;
+    if (!(await A.networkAllows())) return;
+    await runAuto(true);
+  }
+  /** The languages of the video's own subtitles (mpv's tracks in the file, or the ones read here). */
+  function ownLangs(): { count: number; langs: string[] } {
+    const inFile = mpv ? mpv.tracks().filter((x) => x.type === 'sub' && !x.external) : [];
+    const mine = tracks.filter((x) => ownTracks.has(x.id));
+    const fromMpv = inFile.map((x) => { const l = (x.lang ?? '').toLowerCase(); return Object.entries(ISO3).find(([k, v]) => k === l || v.split(',').includes(l))?.[0] ?? l.slice(0, 2); });
+    return { count: inFile.length + mine.length, langs: [...fromMpv, ...mine.map((x) => langOfTrack(x) ?? '')].filter(Boolean) };
+  }
+  /** The search itself (by itself, or asked for): `apply` — the best applied when confident. */
+  async function runAuto(apply: boolean): Promise<void> {
+    const A = await import('../subs/auto'); const mine = () => chosenByHand || (!!current && !ownTracks.has(current.id));
+    const { parseFilename } = await import('../anime/anitomy'); const m = src.task?.meta ?? src.meta; const parsed = parseFilename(src.name);
+    autoState = { state: 'looking' }; refreshAuto();
+    const res = await A.autoFind({ title: m?.title ?? parsed.title ?? '', anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, episode: m?.episode ?? parsed.episode, videoName: (m as { filename?: string } | undefined)?.filename ?? (src.localPath ?? src.name).split(/[\\/]/).pop(), videoSize: (m as { videoSize?: number } | undefined)?.videoSize, duration: video.duration > 0 ? video.duration : undefined, stop: () => playerGone || (apply && mine()) });
+    if (playerGone) return;
+    autoState = { state: !res.cands.length && res.errors.length && res.errors.length >= res.sources ? 'failed' : 'done', res }; refreshAuto();
+    if (!apply || !res.applied || mine()) return;
+    const tr = await addTrackFromBytes(res.applied.file.name, res.applied.file.bytes, res.applied.r.language); if (!tr || playerGone || mine()) return;
+    await useTrack(tr); autoTrack = tr.id;
+    const s = await showMeta(); if (s.key) (await import('../subs/search')).rememberApplied(s.key, m?.season ?? parsed.season, m?.episode ?? parsed.episode, res.applied.r);
+    toast(t('subAutoFound'), 'info', 8000, { label: t('packGuessChange'), run: () => void subsSheet().then(() => document.querySelector('.sheet .kt-auto')?.scrollIntoView({ block: 'start' })) });
+  }
+  /** «No subtitle in your language — look for one?» on the subtitles button: once per episode; «Don't ask for this
+   *  show» kept. */
+  async function askOther(): Promise<void> {
+    const s = await showMeta(); const NO = 'kt.subAutoNoAsk'; let no: string[] = []; try { no = JSON.parse(localStorage.getItem(NO) ?? '[]'); } catch { /* */ }
+    if (playerGone || (s.key && no.includes(s.key)) || root.querySelector('.kt-sub-offer')) return;
+    const el = h('div', { class: 'kt-sub-offer', role: 'status' }, h('span', { class: 'grow' }, t('subAskOther')),
+      h('button', { type: 'button', class: 'btn tonal small kt-offer-yes', onclick: () => { el.remove(); void runAuto(true).then(() => { if (!current || ownTracks.has(current.id)) void subsSheet().then(() => document.querySelector('.sheet .kt-auto')?.scrollIntoView({ block: 'start' })); }); } }, t('subAskYes')),
+      h('button', { type: 'button', class: 'btn text small kt-offer-never', onclick: () => { el.remove(); if (s.key) { try { localStorage.setItem(NO, JSON.stringify([...no, s.key].slice(-300))); } catch { /* */ } } } }, t('subAskNever')),
+      iconButton('close', t('close'), () => el.remove()));
+    root.append(el); window.setTimeout(() => el.remove(), 20000);
+  }
+  let autoTrack = '';
+  /** The subtitles button's dot: how many were found when none was applied. */
+  function refreshAuto(): void {
+    const b = subsBtn(); if (!b) return; b.querySelector('.kt-dot')?.remove();
+    const n = autoState?.state === 'done' && !autoState.res?.applied ? autoState.res?.cands.length ?? 0 : 0;
+    if (n) b.append(h('span', { class: 'kt-dot', 'aria-label': t('subAutoN', { n: localDigits(n) }) }, localDigits(Math.min(n, 99))));
+  }
+  /** The subtitles list's «Found automatically» part: the wait, a plain failure with «Try again», and every candidate
+   *  from every source (marked by source); one tap applies it (the user's choice). */
+  function autoRows(close: () => void): HTMLElement | null {
+    if (!autoState) return null; const box = h('div', { class: 'kt-auto' }, h('h4', null, t('subAutoTitle')));
+    if (autoState.state === 'looking') box.append(h('p', { class: 'src kt-auto-wait' }, h('span', { class: 'spinner tiny' }), ' ', t('subAutoLooking')));
+    else if (autoState.state === 'failed') box.append(h('p', { class: 'src kt-auto-fail' }, t('subAutoFailed', { why: autoState.res?.errors.join(' · ') ?? '' })), h('button', { type: 'button', class: 'btn tonal small kt-auto-retry', onclick: () => { close(); autoState = null; void autoSubs(true); } }, icon('refresh'), t('subsTryAgain')));
+    else {
+      const res = autoState.res!; if (!res.cands.length) { box.append(h('p', { class: 'src' }, t('noResults'))); return box; }
+      box.append(...res.cands.slice(0, 30).map((x) => h('button', { type: 'button', class: 'dest-row kt-auto-row' + (res.applied?.r === x.r ? ' on' : ''), onclick: async () => {
+        close(); try { const { fetchResult } = await import('../subs/findSheet'); const fs = await fetchResult(x.r, res.query!); const f = fs[0]; if (!f) return; const tr = await addTrackFromBytes(f.name, f.bytes, x.r.language); if (tr) { chosenByHand = true; await useTrack(tr); toast(t('subsLoaded', { name: tr.name })); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
+      } }, h('span', { class: 'lang-badge' }, (x.r.language ?? '?').toUpperCase()), h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, x.r.title), h('small', { class: 'src' }, [x.r.site, x.pack ? t('subsBadgeSeason') : '', res.applied?.r === x.r ? t('subAutoApplied') : ''].filter(Boolean).join(' · '))))));
+    }
+    return box;
   }
   // ---- sound sheet: tracks, volume, the equaliser, evening out, mono, balance, delay
   type AT = { length: number; [i: number]: { enabled: boolean; label: string; language: string; id: string } };
@@ -1087,6 +1357,7 @@ export function openPlayer(src: PlayerSource): void {
     { id: 'quality', icon: 'hq', label: t('toolQuality'), run: () => qualitySheet() },
     { id: 'cut', icon: 'scissors', label: t('toolCut'), run: () => void cutSheet() },
     { id: 'shot', icon: 'camera', label: t('screenshot'), run: () => toggleFramePad(!(framePad && padMode === 'shot'), 'shot'), on: () => !!framePad && padMode === 'shot' },
+    { id: 'capture', icon: 'grid', label: t('capTool'), run: () => void captureSheet() },
     { id: 'bookmark', icon: 'bookmarkAdd', label: t('addBookmark'), run: () => addBookmark() },
     { id: 'jump', icon: 'clock', label: t('jumpToTime'), run: () => jumpSheet() },
     { id: 'info', icon: 'info', label: t('mediaInfo'), run: () => infoSheet() },
@@ -1098,7 +1369,7 @@ export function openPlayer(src: PlayerSource): void {
   function toolButton(x: Tool, withLabel = false): HTMLElement {
     // (The bar's own speed, A/B, aspect and skip buttons kept: their labels follow what they set.)
     if (!withLabel && x.id === 'speed') return speedBtn; if (!withLabel && x.id === 'ab') return abBtn; if (!withLabel && x.id === 'aspect') return aspectBtn; if (!withLabel && x.id === 'skip') return skipBtn;
-    const b = h('button', { type: 'button', class: (withLabel ? 'kt-tool' : 'icon-btn') + (x.on?.() ? ' on' : ''), title: x.label, 'aria-label': x.label, 'aria-pressed': x.on ? String(!!x.on()) : null, onclick: () => x.run() }, x.text ? h('b', { class: 'kt-tool-text' }, x.text) : icon(x.icon), withLabel ? h('span', null, x.label) : null);
+    const b = h('button', { type: 'button', class: (withLabel ? 'kt-tool' : 'icon-btn') + (x.on?.() ? ' on' : ''), 'data-tool': x.id, title: x.label, 'aria-label': x.label, 'aria-pressed': x.on ? String(!!x.on()) : null, onclick: () => x.run() }, x.text ? h('b', { class: 'kt-tool-text' }, x.text) : icon(x.icon), withLabel ? h('span', null, x.label) : null);
     // (The camera held: the frame saved at once, with the pad's remembered choices.)
     if (x.id === 'shot' && !withLabel) onLongPress(b, () => void saveFrame());
     return b;
@@ -1107,9 +1378,17 @@ export function openPlayer(src: PlayerSource): void {
     const P2 = getPrefs(); const portrait = window.innerHeight > window.innerWidth; const ids = [...P2.bar, ...(portrait ? (P2.portraitTools ?? []) : [])];
     toolBox.replaceChildren(...ids.map((id) => toolsHere().find((x) => x.id === id)).filter((x): x is Tool => !!x).map((x) => toolButton(x)));
     topToolBox.replaceChildren(...(P2.topTools ?? []).map((id) => toolsHere().find((x) => x.id === id)).filter((x): x is Tool => !!x).map((x) => toolButton(x)));
+    // (No sideways scroller in the bar: the tools that do not fit in the line are left to the tools grid, never half shown.)
+    // (The strip — tools, grid, full screen — is one line: beside the transport buttons in a short landscape screen, else a line of its own.)
+    if (root.isConnected) for (let n = 0; n < 24 && toolBox.lastElementChild; n++) {
+      const strip = [...toolBox.children, gridBtn, fsBtn]; const ts = strip.map((c) => c.getBoundingClientRect().top); const lo = Math.min(...ts), hi = Math.max(...ts);
+      const rr = toolBox.parentElement!.getBoundingClientRect(); const out = strip.some((c) => { const r = c.getBoundingClientRect(); return r.width > 0 && (r.right > rr.right + 0.5 || r.left < rr.left - 0.5); });
+      if (!out && hi - lo <= 8 && (window.innerHeight >= 420 || Math.abs(lockBtn.getBoundingClientRect().top - lo) <= 8)) break;
+      toolBox.lastElementChild.remove();
+    }
     root.classList.toggle('seek-below', !!P2.seekBelowButtons); root.classList.toggle('glass', !!P2.glassControls); root.classList.toggle('reduce-motion', !!P2.reduceMotion); root.classList.toggle('always-dark', P2.alwaysDark !== false);
   }
-  window.addEventListener('resize', drawTools);
+  listen(window, 'resize', drawTools); requestAnimationFrame(() => { if (!playerGone) drawTools(); });
   // (The subtitles lifted over the control bar by its real height, whatever the layout gives it.)
   const barRo = new ResizeObserver(() => { root.style.setProperty('--kt-bottom-h', `${bottom.getBoundingClientRect().height}px`); }); barRo.observe(bottom);
   /** The grid of every tool, as REX Player's legend shows them; and the bar's layout, chosen there. */
@@ -1173,6 +1452,8 @@ export function openPlayer(src: PlayerSource): void {
         h('div', { class: 'kt-fp-acts' },
           h('button', { type: 'button', class: 'btn primary small', onclick: (e: Event) => { e.stopPropagation(); void saveFrame(); } }, icon('camera'), h('span', null, t('frameSavePicture'))),
           h('button', { type: 'button', class: 'btn tonal small', onclick: (e: Event) => { e.stopPropagation(); const at = video.currentTime; toggleFramePad(false); void cutSheet(at); } }, icon('scissors'), h('span', null, t('frameClipHere')))),
+        // (Many at once — the episode's main scenes as pictures, a grid, GIFs: Capture, the single picture's neighbour.)
+        h('button', { type: 'button', class: 'btn tonal small kt-fp-capture', onclick: (e: Event) => { e.stopPropagation(); toggleFramePad(false); void captureSheet(); } }, icon('grid'), h('span', null, t('capTitle'))),
         h('small', { class: 'kt-fp-hint' }, t('frameQuickHint')));
       root.append(framePad); paint(); padPaint = paint; video.addEventListener('seeked', paint); drawTools(); return;
     }
@@ -1256,7 +1537,7 @@ export function openPlayer(src: PlayerSource): void {
   /** The keys, as a list (a computer's keyboard). */
   function shortcutsSheet() {
     const sh = openSheet(t('shortcutsTitle'), t('close'));
-    const keys: [string, string][] = [['Space / K', t('play') + ' / ' + t('pause')], ['← →', t('scSeek')], ['↑ ↓', t('scVolume')], ['F', t('fullscreen')], ['M', t('scMute')], [', .', t('frameBack') + ' / ' + t('frameForward')], ['A', t('toolAbLoop')], ['S', t('screenshot')], ['V', t('scNextSub')], ['B', t('scNextAudio')], ['C', t('scCrop')], ['R', t('scRotate')], ['Z X', t('scSubDelay')], ['N P', t('next') + ' / ' + t('previous')], ['T', t('scShowTime')], ['I', t('mediaInfo')], ['0–9', t('scJumpPct')], ['Home / End', t('scStartEnd')], ['Esc', t('close')], ['?', t('shortcutsTitle')]];
+    const keys: [string, string][] = [['Space / K', t('play') + ' / ' + t('pause')], ['← →', t('scSeek')], ['↑ ↓', t('scVolume')], ['F', t('fullscreen')], ['M', t('scMute')], [', .', t('frameBack') + ' / ' + t('frameForward')], ['A', t('toolAbLoop')], ['S', t('screenshot')], ['V', t('scNextSub')], ['B', t('scNextAudio')], ['C', t('scCrop')], ['R', t('scRotate')], ['Z X', t('scSubDelay')], ['N P', t('next') + ' / ' + t('previous')], ['T', t('scShowTime')], ['I / O', t('abKeys')], ['Shift+I', t('mediaInfo')], ['0–9', t('scJumpPct')], ['Home / End', t('scStartEnd')], ['Esc', t('close')], ['?', t('shortcutsTitle')]];
     sh.body.append(h('div', { class: 'info-list' }, ...keys.map(([k, v]) => h('div', { class: 'row' }, h('kbd', { dir: 'ltr' }, k), h('span', null, v)))));
   }
   drawTools();
@@ -1327,13 +1608,32 @@ export function openPlayer(src: PlayerSource): void {
     })));
   }
   /** The clip sheet: on the A/B set, or (`from`: «Make a clip from here») begun at that frame, ten seconds long. */
-  async function cutSheet(from?: number) {
+  async function cutSheet(from?: number, seg?: Segment) {
     const { cutClipSheet } = await import('./cut');
     // (mpv showing the file's own subtitle track, none loaded by the page: that track, by its number among the file's.)
     const own = mpv && !current ? mpv.tracks().filter((x) => x.type === 'sub' && !x.external) : []; const ownAt = own.findIndex((x) => x.selected);
     const embeddedSub = ownAt >= 0 ? { index: ownAt, name: own[ownAt].title || own[ownAt].lang || `#${ownAt + 1}`, codec: own[ownAt].codec } : undefined;
-    const D0 = video.duration || 0; const a0 = from !== undefined ? from : abA ?? Math.max(0, video.currentTime - 30); const b0 = from !== undefined ? (D0 ? Math.min(D0, from + 10) : from + 10) : abB ?? video.currentTime;
-    await cutClipSheet({ src, a: a0, b: b0, duration: video.duration, embeddedSub, subtitle: current ? { name: current.name, lang: current.lang, ass: current.ass ? (await import('./subFont')).styledText(current.ass) : undefined, cues: current.cues, delay: subDelay , style: { font: getPrefs().subFont, size: getPrefs().subSize, color: getPrefs().subColor, outline: getPrefs().subOutline, outlineWidth: getPrefs().subOutlineWidth, bold: getPrefs().subBold, italic: getPrefs().subItalic, pos: getPrefs().subPos, background: getPrefs().subBackground } } : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; abBtn.classList.add('on'); drawMarks(); } }); }
+    // (The trimmer works on this file's segments: the one given, else the A/B loop, else the newest segment.)
+    const last = seg ?? (abA === null && from === undefined ? segList[segList.length - 1] : undefined);
+    const D0 = video.duration || 0; const a0 = last ? last.a : from !== undefined ? from : abA ?? Math.max(0, video.currentTime - 30); const b0 = last ? last.b : from !== undefined ? (D0 ? Math.min(D0, from + 10) : from + 10) : abB ?? video.currentTime;
+    await cutClipSheet({ src, a: a0, b: b0, segments: segList, segId: last?.id, saveSeg: (id, x, y) => { segList = segList.map((q) => (q.id === id ? { ...q, a: x, b: y } : q)); setFileSegs(segSrc, segList); drawSegBar(); }, duration: video.duration, embeddedSub, subtitle: current ? { name: current.name, lang: current.lang, ass: current.ass ? (await import('./subFont')).styledText(current.ass) : undefined, cues: current.cues, delay: subDelay , style: { font: getPrefs().subFont, size: getPrefs().subSize, color: getPrefs().subColor, outline: getPrefs().subOutline, outlineWidth: getPrefs().subOutlineWidth, bold: getPrefs().subBold, italic: getPrefs().subItalic, pos: getPrefs().subPos, background: getPrefs().subBackground } } : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; abBtn.classList.add('on'); drawMarks(); } }); }
+
+  /** Capture: the episode's main scenes taken as stills, a grid, GIFs (src/capture). A stream is captured once whole. */
+  async function captureSheet() {
+    const { openCapture } = await import('../capture/sheet');
+    const tk = src.task; const fi = src.fileIndex ?? 0; const whole = (x?: Task) => !!x && (x.state === 'done' || x.state === 'seeding' || x.files.some((f) => f.index === fi && f.size > 0 && f.done >= f.size));
+    let stream: import('../capture/job').CaptureSource['stream'];
+    if (tk) {
+      // (The download's state now, not as it was when the player opened.)
+      const { getEngine } = await import('../engine'); const eng = getEngine(); const cur = (await eng.list().catch(() => [] as Task[])).find((y) => y.id === tk.id); let now = cur ? whole(cur) : whole(tk);
+      if (!now) stream = { complete: () => now, onComplete: (fn) => { let un: (() => void) | null = eng.onChange((ts) => { if (!now && whole(ts.find((y) => y.id === tk.id))) { now = true; un?.(); un = null; fn(); } }); return () => { un?.(); un = null; }; } };
+    }
+    const fonts: Record<string, Uint8Array> = {}; for (let i = 0; i < packFonts.length; i++) { try { fonts[`pack-font-${i}.ttf`] = new Uint8Array(await (await fetch(packFonts[i])).arrayBuffer()); } catch { /* gone */ } }
+    const P = getPrefs();
+    const capMarks = (times: number[] | null) => { bar.querySelectorAll('.kt-capmark').forEach((x) => x.remove()); const D = video.duration; if (!times || !D || !isFinite(D)) return; for (const tm of times) bar.append(h('i', { class: 'kt-capmark', 'aria-hidden': 'true', style: { left: `${Math.max(0, Math.min(100, (tm / D) * 100))}%` } })); };
+    openCapture({ video, marks: capMarks, ab: abA !== null && abB !== null ? { a: abA, b: abB } : null, seek: (tm) => { video.pause(); seekTo(tm); }, hasSubtitle: !!current || !!(mpv && mpv.tracks().some((x) => x.type === 'sub')), source: { src: src.localPath ?? src.url, name: src.name, meta: src.meta ? { show: (src.meta as { title?: string }).title, ep: (src.meta as { episode?: number }).episode !== undefined ? String((src.meta as { episode?: number }).episode) : undefined } : undefined, chapters: chapters.length ? chapters : undefined, fonts, stream,
+      subtitle: current ? { name: current.name, ass: current.ass ? (await import('./subFont')).styledText(current.ass) : undefined, cues: current.cues, delay: subDelay, style: { font: P.subFont, size: P.subSize, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, bold: P.subBold, italic: P.subItalic, pos: P.subPos, background: P.subBackground } } : undefined } });
+  }
 
   // ---- REX Player's extras: the ambient glow, chapters, skipping openings (AniSkip), another player
   // The ambient glow: the picture's average colour spilled around it, a few times a second.
@@ -1421,14 +1721,19 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- closing
   function close() {
-    barRo.disconnect(); pipArm(false); window.removeEventListener('ktpip', onPipChange);
-    playerGone = true; window.clearTimeout(bigTimer); stopRepeat(); if (framePad) toggleFramePad(false);
+    nextUp?.remove(); nextUp = null;
+    barRo.disconnect(); stageRo.disconnect(); pipArm(false); window.removeEventListener('ktpip', onPipChange);
+    saveNow(); playerGone = true; for (const off of offs.splice(0)) off();
+    for (const id of [levelTimer, hintTimer, bigTimer, hideTimer, tapTimer, pressTimer, waitTimer, noticeTimer, firstFrameTimer, seekAcc.timer, (flash as HTMLElement & { _t?: number })._t ?? 0]) window.clearTimeout(id);
+    window.clearTimeout(bigTimer); stopRepeat(); if (framePad) toggleFramePad(false);
     remember(key, { pos: video.currentTime, duration: video.duration, speed, sub: current?.id, subDelay });
     // (Opened by another app: the position and the length handed back to it, and the app steps aside.)
     if (src.forCaller) void import('../native').then(({ ktPlugin }) => (ktPlugin() as unknown as { playerDone?(o: { position: number; duration: number; endBy: string }): Promise<void> } | null)?.playerDone?.({ position: Math.round(video.currentTime * 1000), duration: Math.round((video.duration || 0) * 1000), endBy: video.ended ? 'playback_completion' : 'user' })).catch(() => undefined);
     // (A watched episode let go now, when that is the choice — once the player has let go of its file.)
     if (watchedSent && src.task) { const tk = src.task; setTimeout(() => void import('../downloads/episodeCache').then((c) => c.afterPlayback(tk)).then((gone) => { if (gone) toast(t('episodeDeletedWatched')); }), 800); }
-    converted?.stop(); converted = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; void d?.streamDone?.({ id: src.task.id }).catch(() => undefined); } window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); window.clearInterval(statsTimer); beside?.stop(); ass?.free(); sound?.close(); if (mpv) { mpv.close(); mpvDone(); } preview?.dispose(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onHidden); window.removeEventListener('resize', drawTools); stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); dropFontUrls(); for (const u of packFonts) URL.revokeObjectURL(u); packFonts = []; window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); if (!goingOn) { const at = location.hash; void import('./returnTo').then((r) => r.playerClosed({ watched: watchedSent, meta: src.task?.meta ?? src.meta, at })); }
+    guard?.stop(); guard = null; converted?.stop(); converted = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; void d?.streamDone?.({ id: src.task.id }).catch(() => undefined); } window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); window.clearInterval(statsTimer); beside?.stop(); ass?.free(); sound?.close(); if (mpv) { mpv.close(); mpvDone(); } preview?.dispose(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onHidden); window.removeEventListener('resize', drawTools); stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); dropFontUrls(); for (const u of packFonts) URL.revokeObjectURL(u); packFonts = []; window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); { const at = location.hash; const tk = src.task; const after = src.after; const on = goingOn; const asked = () => import('./streamKeep').then((K) => K.left(tk, on)).catch(() => undefined);
+      // (The page and its sheet are put back first; the question about the episode comes over them.)
+      if (on) void asked(); else void import('./returnTo').then((r) => { r.playerClosed({ watched: watchedSent, meta: src.task?.meta ?? src.meta, at }); try { after?.(); } catch { /* none */ } }).then(asked); }
     if ('mediaSession' in navigator) { try { navigator.mediaSession.metadata = null; for (const a of ['play', 'pause', 'seekbackward', 'seekforward', 'seekto', 'previoustrack', 'nexttrack'] as MediaSessionAction[]) navigator.mediaSession.setActionHandler(a, null); } catch { /* old */ } }
     void barsPlug?.systemBars?.({ mode: 'show' }).catch(() => undefined);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); void wake?.then((w) => w?.release()); void turnScreen('auto').catch(() => undefined);

@@ -28,7 +28,7 @@ export async function configString(p = tvPrefs()): Promise<string> {
 }
 
 const HEX = /^[0-9a-f]{40}$/;
-type Stream = { name?: string; title?: string; description?: string; infoHash?: string; fileIdx?: number; url?: string; sources?: string[]; behaviorHints?: { filename?: string; videoSize?: number; bingeGroup?: string } };
+export type Stream = { name?: string; title?: string; description?: string; infoHash?: string; fileIdx?: number; url?: string; sources?: string[]; behaviorHints?: { filename?: string; videoSize?: number; bingeGroup?: string } };
 export interface TvRelease extends TorrentResult { file?: string; packSize?: number; languages?: string; cached?: boolean }
 export function parseStream(st: Stream): TvRelease | null {
   const text = st.title || st.description || ''; const lines = text.split('\n');
@@ -48,10 +48,14 @@ export function parseStream(st: Stream): TvRelease | null {
 }
 /** A film's (`tt…`) or an episode's (`tt…:season:episode`) releases. */
 export async function streams(type: TvKind, id: string): Promise<TvRelease[]> {
+  return (await streamEntries(type, id)).map((x) => x.rel);
+}
+/** The same, each release beside the entry it was read from (the stream list reads every field of it). */
+export async function streamEntries(type: TvKind, id: string): Promise<{ raw: Stream; rel: TvRelease }[]> {
   const cfg = await configString();
   const r = await request(`https://torrentio.strem.fun/${cfg}/stream/${type}/${id}.json`);
   if (r.status !== 200) throw new Error(`Torrentio: HTTP ${r.status}`);
-  return ((JSON.parse(r.body) as { streams?: Stream[] }).streams ?? []).map(parseStream).filter((x): x is TvRelease => !!x);
+  return ((JSON.parse(r.body) as { streams?: Stream[] }).streams ?? []).flatMap((raw) => { const rel = parseStream(raw); return rel ? [{ raw, rel }] : []; });
 }
 /** The release to use: the wanted quality first (else the nearest below, else any), then the lookup preference. */
 export function bestOf(rs: TvRelease[], p = tvPrefs()): TvRelease | null {

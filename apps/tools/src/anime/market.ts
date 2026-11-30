@@ -3,15 +3,17 @@
 // Stremio add-ons; each anime torrent source installed by itself with one tap. The lists are read where their
 // owners publish them, never copied.
 import { request } from '../http';
-import { readRepo, type ProviderEntry } from './providers';
+import { readRepo, manifestEntry, type ProviderEntry, type StremioManifest } from './providers';
 
-export interface Market { id: string; name: string; url: string; kind: 'seanime' | 'hayase' | 'stremio'; note?: string }
+export interface Market { id: string; name: string; url: string; kind: 'seanime' | 'hayase' | 'stremio' | 'addon-list'; note?: string }
 export const MARKETS: Market[] = [
   { id: 'seanime', name: 'Seanime Marketplace', url: 'https://raw.githubusercontent.com/Bas1874/Seanime-Marketplace/refs/heads/main/Marketplace/Main.json', kind: 'seanime' },
   { id: 'hayase-tanzim', name: 'Hayase extensions (tanzim2000)', url: 'https://raw.githubusercontent.com/tanzim2000/hayase-extension/refs/heads/main/index.json', kind: 'hayase' },
   { id: 'asleepy', name: 'ASleepyDrink', url: 'https://raw.githubusercontent.com/ASleepyDrink/Seanime-Stuff/refs/heads/main/marketplace.json', kind: 'seanime' },
   { id: 'paldroid', name: 'Pal-droid', url: 'https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/marketplace/main.json', kind: 'seanime' },
   { id: 'jhoorodre', name: 'Jhoorodre (PT-BR)', url: 'https://raw.githubusercontent.com/Jhoorodre/seanime-provider/master/marketplace.json', kind: 'seanime' },
+  // (A community catalogue of manifest add-ons, read from its own add-on catalogue answer.)
+  { id: 'addons-net', name: 'Stremio Addons', url: 'https://stremio-addons.net/api/addon_catalog/all/stremio-addons.net.json', kind: 'addon-list' },
 ];
 /** Stremio add-ons that answer for anime (by Kitsu id) — added from their manifest address. */
 export const STREMIO_SUGGESTED: { name: string; url: string }[] = [
@@ -20,8 +22,21 @@ export const STREMIO_SUGGESTED: { name: string; url: string }[] = [
   { name: 'MediaFusion', url: 'https://mediafusion.elfhosted.com/manifest.json' },
 ];
 
-export interface MarketItem { entry: ProviderEntry; lang?: string; status?: 'working' | 'broken' | 'deprecated'; author?: string; updatedAt?: string }
+export interface MarketItem { entry: ProviderEntry; lang?: string; status?: 'working' | 'broken' | 'deprecated'; author?: string; updatedAt?: string; /** Must be set up on its own page before it can be installed. */ needsSetup?: boolean }
 type SeaRaw = { id: string; name: string; version?: string; description?: string; type: string; lang?: string; language?: string; icon?: string; author?: string; manifestURI?: string; payloadURI?: string; payload?: string; workingTag?: boolean; brokenTag?: boolean; deprecatedTag?: boolean; updatedAt?: string };
+
+type ListedAddon = { transportUrl?: string; manifest?: StremioManifest };
+/** One listed manifest add-on as an entry the app can install: one that serves streams, subtitles, catalogues or
+ *  title data, reached over https; one meant for adults is left out, and one that must be set up on its own page first
+ *  is listed as needing that (its Configure page opened instead of installing; the personalised address it gives is
+ *  pasted afterwards). */
+export function listedEntry(a: ListedAddon): MarketItem | null {
+  const m = a?.manifest; const url = a?.transportUrl;
+  if (!m?.id || !m.name || !url || !/^https:\/\/[^/]+\/.*manifest\.json(\?.*)?$/.test(url) || !Array.isArray(m.resources)) return null;
+  if (m.behaviorHints?.adult) return null;
+  const entry = manifestEntry(m, url); if (!entry) return null;
+  return { entry, ...(m.behaviorHints?.configurationRequired ? { needsSetup: true } : {}) };
+}
 
 const cache = new Map<string, { at: number; items: MarketItem[] }>();
 /** The anime sources a marketplace lists (torrent sources and online-streaming ones) (fetched fresh after ten minutes). */
@@ -38,6 +53,10 @@ export async function readMarket(m: Market): Promise<MarketItem[]> {
       lang: x.lang ?? (x.language && x.language.length <= 5 ? x.language : undefined), author: x.author, updatedAt: x.updatedAt,
       status: x.deprecatedTag ? 'deprecated' : x.brokenTag ? 'broken' : x.workingTag ? 'working' : undefined,
     }));
+  } else if (m.kind === 'addon-list') {
+    const r = await request(m.url); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+    let j: { addons?: ListedAddon[] }; try { j = JSON.parse(r.body) as { addons?: ListedAddon[] }; } catch { throw new Error('not a list'); }
+    items = (j.addons ?? []).map(listedEntry).filter((x): x is MarketItem => !!x);
   } else items = (await readRepo(m.url)).map((entry) => ({ entry }));
   cache.set(m.id, { at: Date.now(), items });
   return items;

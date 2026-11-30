@@ -11,6 +11,7 @@ import { db } from '../db';
 import { fetchText, request } from './http';
 import { isListing, isH5ai, parseListing, folderName, forgetListings, forgetFolder } from './folder';
 import { SourceError } from './types';
+import { t } from '../i18n';
 
 export type RepoKind = 'lnreader' | 'mangayomi' | 'shosetsu' | 'ireader' | 'mihon' | 'sora' | 'suwatte' | 'aidoku' | 'paperback' | 'kotatsu' | 'folder' | 'site' | 'unknown';
 export const KIND_APP: Record<RepoKind, string> = { lnreader: 'LNReader', mangayomi: 'Mangayomi', shosetsu: 'Shosetsu', ireader: 'IReader', mihon: 'Mihon / Tachiyomi', sora: 'Sora', suwatte: 'Suwatte', aidoku: 'Aidoku', paperback: 'Paperback', kotatsu: 'Kotatsu', folder: 'Web folder', site: 'Site', unknown: '?' };
@@ -42,6 +43,7 @@ export interface Repo {
   fetchedAt?: number;
   items: ExtItem[];
   count?: { novel: number; other: number };
+  /** Why its last fetch failed (a RepoFailure; see repoErrorText), cleared by the next that succeeds. */
   error?: string;
   /** A web folder's server, when known: h5ai lists its folders through its own API as well as its page. */
   flavor?: 'h5ai' | 'ranobe';
@@ -63,8 +65,21 @@ let cache: Repo[] | null = null;
 
 export async function listRepos(): Promise<Repo[]> {
   if (cache) return cache;
-  cache = (await db.getMeta<Repo[]>(META)) ?? [];
+  const stored = (await db.getMeta<Repo[]>(META)) ?? [];
+  let moved = false;
+  cache = stored.map((r) => { const to = rehomed(r); if (to !== r) moved = true; return to; });
+  if (moved) await db.setMeta(META, cache);
   return cache;
+}
+/** The app's repository moved (and moved back): an extension added from either home's add-on folder (a word like «otl», or the file's
+ *  address in the old repository) is fetched from where that folder is now. The key stays, so nothing
+ *  installed or kept from it is lost. */
+const OLD_ADDON = /^https?:\/\/raw\.githubusercontent\.com\/[^/]+\/(?:KurokawaReader|Kurokawapersonalstuff)\/(?:refs\/heads\/)?[^/]+\/repo\/(.+)$/i;
+export function rehomed(r: Repo): Repo {
+  const word = hiddenAddress(r.given);
+  const old = OLD_ADDON.exec(r.url);
+  const url = word ?? (old ? addonUrl(old[1]) : r.url);
+  return url === r.url ? r : { ...r, url, error: undefined };
 }
 async function saveRepos(list: Repo[]): Promise<void> { cache = list; await db.setMeta(META, list); }
 
@@ -312,9 +327,38 @@ export async function removeRepo(key: string): Promise<void> {
 export async function renameRepo(key: string, name: string): Promise<void> {
   const repos = await listRepos(); const r = repos.find((x) => x.key === key); if (!r) return; r.name = name; await saveRepos([...repos]);
 }
-/** Fetch the index again; the items change, the key stays. Returns the items whose version moved. */
+/** Why a repository's list could not be fetched, in a word: gone from its address, no longer a list, no
+ *  connection, no answer in time, refused, or something else. */
+export type RepoFailure = 'notFound' | 'notManifest' | 'offline' | 'timeout' | 'blocked' | 'failed';
+export function repoFailure(e: unknown): RepoFailure {
+  const err = e as SourceError; const msg = String(err?.message ?? e);
+  if (/time ?out|timed out/i.test(msg)) return 'timeout';
+  if (err instanceof SourceError) {
+    if (err.kind === 'offline' || err.kind === 'cors') return 'offline';
+    if (err.kind === 'cloudflare' || err.kind === 'blocked' || err.kind === 'auth' || err.status === 401 || err.status === 403) return 'blocked';
+    if (err.status === 404 || err.status === 410) return 'notFound';
+    if (err.kind === 'parse') return 'notManifest';
+  }
+  return 'failed';
+}
+const FAILURE_TEXT: Record<RepoFailure, 'repoErrNotFound' | 'repoErrNotManifest' | 'repoErrOffline' | 'repoErrTimeout' | 'repoErrBlocked' | 'repoErrFailed'> = { notFound: 'repoErrNotFound', notManifest: 'repoErrNotManifest', offline: 'repoErrOffline', timeout: 'repoErrTimeout', blocked: 'repoErrBlocked', failed: 'repoErrFailed' };
+/** A repository's `error` as the reader reads it (a text kept from before is shown as it is). */
+export function repoErrorText(error: string): string {
+  return error in FAILURE_TEXT ? t(FAILURE_TEXT[error as RepoFailure]) : error;
+}
+/** Fetch the index again; the items change, the key stays. Returns the items whose version moved. A fetch that
+ *  fails is kept on the repository (its `error`, shown where it is listed) and thrown in a sentence. */
 export async function refreshRepo(key: string): Promise<{ repo: Repo; updated: ExtItem[] }> {
   const repos = await listRepos(); const r = repos.find((x) => x.key === key); if (!r) throw new SourceError('noRepo', 'parse');
+  try { return await refreshOne(r, repos); }
+  catch (e) {
+    const why = repoFailure(e);
+    r.error = why; await saveRepos([...repos]).catch(() => undefined);
+    throw new SourceError(repoErrorText(why), e instanceof SourceError && (e.kind === 'offline' || e.kind === 'cloudflare') ? e.kind : 'http', (e as SourceError)?.status);
+  }
+}
+async function refreshOne(r: Repo, repos: Repo[]): Promise<{ repo: Repo; updated: ExtItem[] }> {
+  const key = r.key;
   // (A folder has no index of extensions: its manifest, if it came from one, is read again; its listings are
   // fetched again as they are opened.)
   if (r.kind === 'folder' || r.kind === 'site') {

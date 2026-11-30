@@ -46,6 +46,23 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
   // Each release's tags read from its name; SeaDex's best first.
   const tagRows = await p.$$eval('.torrent-list .result-row', (e) => e.map((x) => [...x.querySelectorAll('.rel-tag')].map((y) => y.textContent).join(',')));
   console.log('tags:', tagRows.join(' | ')); if (!/SeaDex/.test(tagRows[0] ?? '')) errors.push('the best release first, tagged');
+  // Source by source, as the stream list (src/views/streamList.ts): the best release first in its own group, then a
+  // group per source in the sources' order, each with its count; the season pack still a row with its «Batch»; a
+  // source's chip shows that source alone.
+  {
+    const groups = await p.$$eval('.torrent-list .stream-group', (e) => e.map((x) => ({ id: x.dataset.source, head: x.querySelector('.stream-group-head').innerText.replace(/\s+/g, ' '), rows: x.querySelectorAll('.result-row').length })));
+    console.log('groups:', JSON.stringify(groups));
+    if (groups[0]?.id !== 'best' || !/Best release/.test(groups[0].head) || groups[0].rows !== 1) errors.push('the best release first, in its own group');
+    if (groups.length < 4 || !groups.slice(1).every((g) => /\d/.test(g.head))) errors.push('a group per source with its count');
+    const nyaa = groups.find((g) => /^Nyaa/.test(g.head)); if (!nyaa || nyaa.rows < 2) errors.push('the Nyaa group with its rows');
+    const pack = await p.$$eval('.torrent-list .stream-group .result-row', (e) => e.filter((x) => /Batch/.test(x.innerText)).map((x) => x.querySelector('.result-title').textContent));
+    if (!pack.some((x) => /Season 1/.test(x))) errors.push('the season pack still offered, marked Batch');
+    await p.click('.provider-chips .chip:has-text("Torrentio")');
+    const one = await p.$$eval('.torrent-list .stream-group', (e) => e.map((x) => x.dataset.source)); console.log('one source:', one.join(','));
+    if (one.filter((x) => x !== 'best').length !== 1) errors.push('a source chip shows that source alone');
+    await p.click('.provider-chips .chip:has-text("Torrentio")');
+    if ((await p.$$('.torrent-list .stream-group')).length !== groups.length) errors.push('the chip tapped again shows every source');
+  }
   await p.click('.switch-row.small input'); console.log('unfiltered:', await p.$$eval('.torrent-list .result-row', (e) => e.length));
   // The same episode's releases again: the sources' answers kept, not asked for again.
   {

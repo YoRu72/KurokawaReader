@@ -23,7 +23,6 @@ import { updateRows } from '../updates';
 import { latestRelease, suitableAsset, fetchAndInstall } from '../installer';
 
 /** A language's own name (the Subtitles add-on's list, else the browser's names). */
-const langName = (code: string): string => { try { return new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code; } catch { return code; } };
 const card = (id: string, title: string, ...kids: (Node | null)[]) => h('section', { class: 'card', id }, h('h3', null, title), ...kids);
 const row = (label: string, control: Node, hint?: string) => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control);
 const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: string) => { const c = h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }); return h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), c); };
@@ -214,7 +213,9 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { saveAria(); testOut.textContent = t('checking'); try { const v = await new Aria2Rpc(url.value.trim(), secret.value).version(); testOut.textContent = t('aria2Ok', { v: v.version }); } catch (e) { testOut.textContent = t('aria2Fail', { error: String((e as Error).message ?? e) }); } } }, icon('wifi'), t('aria2Test'))), testOut);
     // Add-ons
     const addonsBox = h('div', { class: 'addons-list' }, h('div', { class: 'center small' }, h('div', { class: 'spinner small' })));
-    const addons = card('addons', t('addons'), h('p', { class: 'hint' }, t('addonsHint')), addonsBox, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: () => void drawAddons(true) }, icon('refresh'), t('addonsRefresh'))));
+    // (Tools 0.24: the add-on packs that are add-ons of their own — the High-quality GIF add-on —, under the list.)
+    const addonPacksBox = h('div'); void import('../packs').then((m) => { const r = m.addonPackRows(); if (r) addonPacksBox.replaceChildren(r); });
+    const addons = card('addons', t('addons'), h('p', { class: 'hint' }, t('addonsHint')), addonsBox, addonPacksBox, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: () => void drawAddons(true) }, icon('refresh'), t('addonsRefresh'))));
     const drawAddons = async (fresh = false) => {
       try {
         const ix = await loadIndex(fresh); const lang = getLang();
@@ -284,13 +285,17 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
         ec.mode === 'days' ? row(t('episodesDays'), numberField(ec.days, (v) => updateSettings({ episodeCache: { ...ec, days: Math.max(1, Math.min(365, v)) } }), { min: 1, max: 365 })) : null,
         use, h('div', { class: 'row-actions wrap' }, del(true), del(false)));
     })() : null;
-    // Subtitle languages (with the Subtitles or Player add-on): the order they are wanted in — the first is
-    // the one searched first and the one the player shows by itself; a tap puts a language first.
+    // Streaming: what becomes of an episode that was only downloaded to be watched now, once the player is left
+    // (asked each time until a choice is remembered in the question itself).
+    const streaming = s.addons.includes('anime') || s.addons.includes('tv') || s.addons.includes('player') ? card('streaming', t('streamSection'), h('p', { class: 'hint' }, t('streamKeepHint')),
+      row(t('streamKeepRow'), pickButton(t('streamKeepRow'), [['ask', t('streamKeepAsk')], ['keep', t('keepEpisodeKeep')], ['delete', t('keepEpisodeDelete')]], s.streamKeep ?? 'ask', (v) => { updateSettings({ streamKeep: v as 'ask' | 'keep' | 'delete' }); rerender(); }, t('close'))),
+      // (Picking a stream by itself, failing over, and what the stream list keeps — ../streams/settingsRows.)
+      (() => { const box = h('div', { class: 'stream-pick-settings' }); void import('../streams/settingsRows').then((m) => box.replaceChildren(...m.streamPickRows({ row, toggle, rerender }))).catch(() => undefined); return box; })()) : null;
+    // Subtitles (with the Subtitles or Player add-on): the one ordered list of languages (packs, search, auto-find
+    // and the video's own tracks read it), and «Find subtitles automatically» with its sources — ../subs/autoSettings.
     const subLangs = s.addons.includes('subtitles') || s.addons.includes('player') ? (() => {
-      const box = h('div', { class: 'chips lang-chips' });
-      const draw = () => { const l = getSettings().subLangs; box.replaceChildren(...l.map((code, i) => h('button', { type: 'button', class: 'chip small' + (i === 0 ? ' on' : ''), title: t('subLangFirst'), onclick: () => { updateSettings({ subLangs: [code, ...l.filter((x) => x !== code)] }); draw(); } }, i === 0 ? icon('star') : null, langName(code)))); };
-      draw();
-      return card('sublangs', t('subLangsTitle'), h('p', { class: 'hint' }, t('subLangsHint')), box, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./subs').then((m) => m.langSheet(() => draw())) }, icon('pen'), t('subLangsChange'))));
+      const box = h('div', { class: 'sub-settings' }); void import('../subs/autoSettings').then((m) => box.replaceChildren(...m.subtitleSettings()));
+      return card('sublangs', t('navSubs'), box);
     })() : null;
     const tvCard = s.addons.includes('tv') ? tvSettingsCard(rerender) : null;
     // Privacy (from the reader): DNS over HTTPS — sites blocked by the network's resolver reached through another —
@@ -404,7 +409,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const battery = plat === 'desktop' || plat === 'android' ? card('battery', t('batTitle'), h('p', { class: 'hint' }, t(plat === 'android' ? 'bphCardHint' : 'batCardHint')), h('a', { class: 'btn filled', href: '#/battery' }, icon('gauge'), t('batOpenPage'))) : null;
     // Advanced (phones that carry the Rust core): the download engine — views/engineSettings.ts.
     const advanced = advancedCard(rerender);
-    return [general, anilist, episodes, appearance, downloads, connection, sounds, player, playerPrefs, screen, battery, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
+    return [general, anilist, episodes, streaming, appearance, downloads, connection, sounds, player, playerPrefs, screen, battery, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
   };
   rerender();
   // (Back: a search typed is let go first, then a tab of the bar back to «All»; then Settings is left.)
@@ -492,7 +497,7 @@ function fontRows(desktop: boolean): HTMLElement[] {
 
 
 /** Which settings cards belong to which add-on (a card may belong to two: AniList to Anime and to TV & Movies). */
-const ADDON_CARDS: Record<string, string[]> = { anime: ['anime', 'anilist', 'episodes'], tv: ['tv', 'anilist', 'episodes'], player: ['playerprefs', 'player', 'sublangs'], subtitles: ['sublangs'], video: ['video'], archives: ['archives'], screen: ['screen'] };
+const ADDON_CARDS: Record<string, string[]> = { anime: ['anime', 'anilist', 'episodes', 'streaming'], tv: ['tv', 'anilist', 'episodes', 'streaming'], player: ['playerprefs', 'player', 'sublangs', 'streaming'], subtitles: ['sublangs'], video: ['video'], archives: ['archives'], screen: ['screen'] };
 /** The installed add-ons that have something to set: their cards here, and their (and their sources') options. */
 export function addonTabs(addons: string[], index: { addons: AddonEntry[] } | null, cardIds: Set<string>): { id: string; entry?: AddonEntry; cards: string[]; sources: AddonEntry[] }[] {
   const out: { id: string; entry?: AddonEntry; cards: string[]; sources: AddonEntry[] }[] = [];

@@ -15,15 +15,23 @@ const pageHtml = (book, n) => {
     ? { html: '<p>بقية الكلام على الاستعاذة وما فيها من الفوائد.</p><p>تفسير البسملة: اعلم أن البسملة آية من كل سورة عند بعضهم.</p><p>وفيها مباحث كثيرة.</p><p>نعم الله تعالى التي لا تحصى على العبد في كل لحظة.</p><p>فيجب الشكر عليها.</p>' }
     : nass[(n - 1) % nass.length] || nass[0];
   const num = 4 + n;
-  return wrap(`<body><div id="wrapper"><div class="s-nav"><div class="s-nav-head"><h4>فهرس الكتاب</h4></div><ul><li>-<a href="/book/${book}/1">بيان أصول الإيمان</a></li></ul></div>
-<div><input type="hidden" id="fld_part_top" value=""> ص: <input type="number" id="fld_goto_top" value="${num}"> <a href="/book/${book}/${Math.min(92, n + 1)}#p1" class="btn">&gt;</a> <a href="/book/${book}/92#p1" class="btn">&gt;&gt;</a></div>
-<div class="nass margin-top-10" data-page-id="${n}" data-page-num="${num}">${src.html}${n % 7 === 0 ? '<p class="hamesh">(١) هامشٌ تجريبيّ.</p>' : ''}</div>
-<div><input type="hidden" id="fld_part_bottom" value=""> ص: <input type="number" id="fld_goto_bottom" value="${num}"> <a href="/book/${book}/${Math.min(92, n + 1)}#p1" class="btn">&gt;</a> <a href="/book/${book}/92#p1" class="btn">&gt;&gt;</a></div></div></body>`);
+  // (The pager as the site draws it now: first and previous, the volumes' menu for a book in volumes, the page box
+  // and its button, next and last.)
+  const parts = book === '23635' ? ` <span class="btn-group"> <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-label="الجزء ${n < 50 ? 1 : 2}، اختر جزءًا">ج ${n < 50 ? 1 : 2} <span class="fa fa-caret-down" aria-hidden="true"></span></button> <ul class="dropdown-menu"> <li class="dropdown-header">رقم الجزء</li> <li><a href="https://shamela.ws/book/${book}/1#p1">1</a></li> <li><a href="https://shamela.ws/book/${book}/50#p1">2</a></li> </ul> </span>` : '';
+  const pager = (where) => `<div class="pager" role="group" aria-label="التنقل بين الصفحات"> ${n > 1 ? `<a href="https://shamela.ws/book/${book}/1#p1" class="btn btn-default" aria-label="الصفحة الأولى"></a> <a href="https://shamela.ws/book/${book}/${n - 1}#p1" class="btn btn-default" aria-label="الصفحة السابقة"></a>` : '<button type="button" class="btn btn-default" disabled aria-label="الصفحة الأولى"></button> <button type="button" class="btn btn-default" disabled aria-label="الصفحة السابقة"></button>'}${parts} <input type="hidden" id="fld_part_${where}" value="${parts ? (n < 50 ? 1 : 2) : ''}"> <label for="fld_goto_${where}">ص</label> <input type="number" id="fld_goto_${where}" value="${num}" inputmode="numeric"> <button type="button" class="btn btn-default btn-sm" data-book_id="${book}" id="bu_goto_${where}">اذهب</button> <a href="https://shamela.ws/book/${book}/${Math.min(92, n + 1)}#p1" class="btn btn-default" aria-label="الصفحة التالية" title="الصفحة التالية"></a> <a href="https://shamela.ws/book/${book}/92#p1" class="btn btn-default" aria-label="الصفحة الأخيرة" title="الصفحة الأخيرة"></a> </div>`;
+  return wrap(`<body><main id="main-content"><section class="page-head"> <div class="container"> <h1><a href="https://shamela.ws/book/${book}">كتاب</a></h1> </div></section><div class="container reader" data-book-id="${book}"> <aside class="s-nav" aria-label="فصول الكتاب"> <div class="s-nav-head"> <h2>فصول الكتاب</h2> </div> <ul><li>-<a class="active" href="https://shamela.ws/book/${book}/1">بيان أصول الإيمان</a></li></ul> </aside> <div class="reader-main"> <div class="reader-bar">${pager('top')}</div> <article class="paper"> <div id="prepended_pages"></div> <div class="nass" data-page-id="${n}" data-page-num="${num}">${src.html}${n % 7 === 0 ? '<p class="hamesh">(١) هامشٌ تجريبيّ.</p>' : ''}</div> <div id="appended_pages"></div> </article> <div class="reader-bottom">${pager('bottom')}</div> </div></div></main></body>`);
 };
 const books = [
   { identifier: 'alice-wonderland-test', title: 'Alice in Wonderland', creator: 'Lewis Carroll', year: '1865', language: 'English', subject: ['Fantasy', 'Children', 'Classics'], downloads: 120000, mediatype: 'texts', collection: ['gutenberg', 'texts'], description: '<p>Down the rabbit hole.</p>', file: 'alice-in-wonderland.epub', formats: [['alice.epub', 'EPUB'], ['alice.pdf', 'Text PDF']] },
   { identifier: 'maqamat-test', title: 'مقامات الحريري', creator: 'الحريري', year: '1100', language: 'Arabic', subject: ['Adab', 'Classics', 'Fantasy'], downloads: 3400, mediatype: 'texts', collection: ['opensource'], description: 'خمسون مقامة', file: 'maqamat-al-hariri.epub', formats: [['maqamat.epub', 'EPUB']] },
-  { identifier: 'pride-test', title: 'Pride and Prejudice', creator: 'Jane Austen', year: '1813', language: 'English', subject: ['Classics', 'Romance'], downloads: 90000, mediatype: 'texts', collection: ['gutenberg'], description: 'A truth universally acknowledged.', file: null, formats: [['pride.pdf', 'Text PDF']] },
+  { identifier: 'pride-test', title: 'Pride and Prejudice', creator: 'Jane Austen', year: '1813', language: 'English', subject: ['Classics', 'Romance'], downloads: 90000, mediatype: 'texts', collection: ['gutenberg'], description: 'A truth universally acknowledged.', file: null, formats: [['pride.pdf', 'Text PDF', 'derivative'], ['pride_bw.pdf', 'Grayscale PDF', 'derivative'], ['pride_hocr.html', 'hOCR', 'derivative'], ['pride_archive.torrent', 'Archive BitTorrent', 'metadata']] },
+  // (As half the most downloaded "texts" are today: a torrent and a ZIP, nothing to read — a search for the
+  // downloadable leaves it out by its formats.)
+  { identifier: 'junk-zip-test', title: 'Free Download Pack', creator: 'Uploader', year: '2023', language: 'English', subject: ['Misc'], downloads: 999999, mediatype: 'texts', collection: ['opensource'], description: 'zip', file: null, formats: [['pack.zip', 'ZIP'], ['pack_archive.torrent', 'Archive BitTorrent', 'metadata']] },
+  // (Opened by its address only: a book whose file the archive names "Unknown" — known by its extension — and an
+  // item the archive answers {} for.)
+  { identifier: 'unknown-label-test', title: 'A Story Uploaded Plainly', creator: 'Someone Else', year: '2020', language: 'English', subject: ['Fiction'], downloads: 10, mediatype: 'texts', collection: ['opensource'], description: 'epub', file: 'alice-in-wonderland.epub', formats: [['A Story.epub', 'Unknown'], ['A Story_files.xml', 'Metadata', 'metadata']], unlisted: true },
+  { identifier: 'empty-item-test', title: 'Gone', creator: '', year: '', language: '', subject: [], downloads: 0, mediatype: 'texts', collection: [], description: '', file: null, formats: [], unlisted: true, empty: true },
   { identifier: 'borrow-only-test', title: 'A Lending Book', creator: 'Someone', year: '1990', language: 'English', subject: ['Fantasy'], downloads: 50, mediatype: 'texts', collection: ['inlibrary'], description: 'borrow', file: null, formats: [] },
 ];
 // A work in three volumes, as three PDFs (and the archive's own derivatives beside them).
@@ -241,14 +249,21 @@ const server = http.createServer((req, res) => {
   if (req.method === 'OPTIONS') { res.end(); return; }
   const html = (s) => { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(s); };
   const json = (o) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); };
-  // shamela.ws
+  // shamela.ws (under /broken/, a site whose pages the reader does not recognise: a maintenance page for all)
+  if (p.startsWith('/broken/')) return html('<!doctype html><html lang="ar"><head><meta charset="utf-8"><title>صيانة</title></head><body><h1>الموقع تحت الصيانة</h1><p>نعود قريبًا.</p></body></html>');
   if (p === '/' || p === '') return html(wrap(read('home.html')));
   if (/^\/category\/\d+$/.test(p)) return html(wrap(read('category.html')));
   if (/^\/author\/\d+$/.test(p)) return html(wrap(read('author.html')));
   if (p === '/book/23635') return html(wrap(read('book-toc.html')));
   if (/^\/book\/\d+$/.test(p)) return html(wrap(read('book.html')));
   { const m = /^\/book\/(\d+)\/(\d+)$/.exec(p); if (m) { if (+m[2] === 50 && u.searchParams.get('cf') !== 'ok') { /* a Cloudflare-looking refusal once */ } return html(pageHtml(m[1], +m[2])); } }
-  if (/^\/ajax\/titlechilds\//.test(p)) return html(`<li>-<a href="/book/23635/3">فصل فرعي أ</a></li><li>-<a href="/book/23635/5">فصل فرعي ب</a></li>`);
+  // (A folded branch's children, as the site answers now: in a <ul> of their own, a branch inside folded again.)
+  { const m = /^\/ajax\/titlechilds\/(\d+)\/(\d+)$/.exec(p); if (m) {
+    const kids = { 1: '<li><button type="button" data-id="2" data-book-id="23635" class="exp_bu" aria-label="عرض الفروع" aria-expanded="false"></button><a href="https://shamela.ws/book/23635/1">سورة الفاتحة</a></li>',
+      2: ['تفسير الاستعاذة', 2, 'تفسير البسملة', 3, 'نعم الله تعالى التي لا تحصى', 3, 'أنواع العالم', 4, 'أحوال الآخرة', 5].reduce((o, x, i, a) => (i % 2 ? o : o + `<li>-<a href="https://shamela.ws/book/23635/${a[i + 1]}">${x}</a></li>`), ''),
+      80: '<li>-<a href="https://shamela.ws/book/23635/50">سورة البقرة</a></li>' }[m[2]];
+    return html(`<ul>${kids ?? '<li>-<a href="https://shamela.ws/book/23635/60">فصل فرعي</a></li>'}</ul>`);
+  } }
   // The site's own text search (POST /ajax/search, as its search page does): hits with snippets, the count, a next page.
   if (p === '/ajax/search' && req.method === 'POST') {
     let body = ''; req.on('data', (c) => { body += c; }); req.on('end', () => {
@@ -256,20 +271,26 @@ const server = http.createServer((req, res) => {
       const word = term.replace(/[+"]/g, ' ').trim().split(/\s+/)[0] || '';
       const all = [{ book: 6388, page: 5, title: 'الفقه الأكبر', author: 'أبو حنيفة' }, { book: 6388, page: 9, title: 'الفقه الأكبر', author: 'أبو حنيفة' }, { book: 23635, page: 2, title: 'مفاتيح الغيب', author: 'الرازي' }, { book: 23635, page: 7, title: 'مفاتيح الغيب', author: 'الرازي' }].filter((h) => !books.length || books.includes(String(h.book)));
       const per = 3; const slice = all.slice((pageNo - 1) * per, pageNo * per);
-      const items = slice.map((h) => `<div><a href="https://shamela.ws/book/${h.book}/${h.page}" class="list-group-item"><b>${h.title}</b> <span class="text-gray">[${h.author}]</span><p class="srch-snippet">ومن ذلك قوله في <b>${word}</b> وما يتصل به من الكلام</p></a></div>`).join('');
-      html(`<div class="srch-head">النتائج ${(pageNo - 1) * per + 1} إلى ${Math.min(pageNo * per, all.length)} من ${all.length}</div>${items}${pageNo * per < all.length ? `<a id="bu_srch_more" data-page="${pageNo + 1}" href="#">المزيد</a>` : ''}`);
+      // (The answer's shape as the site gives it now: an article per hit, the title and author in a link, the page
+      // reference beside it, the snippet with the words in <em> and a «show more» button; no total, a «more» button.)
+      const items = slice.map((h) => `<article class="srch-result"><div class="srch-result-title"><a target="_blank" href="https://shamela.ws/book/${h.book}/${h.page}"><b><span class="text-primaryy">${h.title}</span></b> <span class="text-gray">[${h.author}]</span></a> <span class="text-gray srch-page-ref">(ص ${h.page + 4})</span></div><p class="srch-snippet"> <span class="srch-snippet-text">ومن ذلك قوله في <em>${word}</em> وما يتصل به من الكلام</span> <button type="button" class="btn btn-link btn-xs srch-full-toggle" data-cid="${h.book}_${h.page}" data-term="${term}">عرض المزيد</button> </p><div class="srch-full-snippet softhide" data-loaded="0" data-book-url="https://shamela.ws/book/${h.book}/${h.page}"></div></article>`).join('');
+      html(slice.length ? `<span style="display:none">${pageNo}</span><div class="alert">النتائج ${(pageNo - 1) * per + 1} إلى ${Math.min(pageNo * per, all.length)}</div>${items}${pageNo * per < all.length ? `<button class="btn btn-primary btn-3d" id="bu_srch_more" data-page="${pageNo + 1}" data-term='${term}'> المزيـــد..</button>` : ''}` : '<span style="display:none">0</span><div>عفوا لم يتم العثور على نتائج للبحث</div>');
     }); return;
   }
   // archive.org
   if (p === '/advancedsearch.php') {
     const q = u.searchParams.get('q') || ''; const page = +(u.searchParams.get('page') || 1);
-    const term = /title:\((\w+)\)/.exec(q)?.[1]; let docs = books.filter((b) => !term || new RegExp(term, 'i').test(b.title + b.creator + b.subject.join(' ')));
+    const term = /title:\((\w+)\)/.exec(q)?.[1]; let docs = books.filter((b) => !b.unlisted && (!term || new RegExp(term, 'i').test(b.title + b.creator + b.subject.join(' '))));
+    // (format:("EPUB" OR …): the items with one of those formats.)
+    const fmts = /format:\(([^)]*)\)/.exec(q)?.[1]; if (fmts) { const want = [...fmts.matchAll(/"([^"]+)"/g)].map((x) => x[1]); docs = docs.filter((b) => b.formats.some((f) => want.includes(f[1]))); }
     if (/NOT collection:\(inlibrary\)/.test(q)) docs = docs.filter((b) => !b.collection.includes('inlibrary'));
     if (/language:\("Arabic"\)/.test(q)) docs = docs.filter((b) => b.language === 'Arabic');
     if (/subject:\("Fantasy"\)/.test(q)) docs = docs.filter((b) => b.subject.includes('Fantasy'));
-    return json({ response: { numFound: docs.length, start: 0, docs: page === 1 ? docs.map(({ file, formats, ...d }) => ({ ...d, format: formats.map((f) => f[1]) })) : [] } });
+    return json({ responseHeader: { status: 0, QTime: 12, params: { query: q, rows: u.searchParams.get('rows'), start: 0, wt: 'json' } }, response: { numFound: docs.length, start: 0, docs: page === 1 ? docs.map(({ file, formats, unlisted, empty, ...d }) => ({ ...d, format: [...new Set([...formats.map((f) => f[1]), 'Metadata'])] })) : [] } });
   }
-  { const m = /^\/metadata\/(.+)$/.exec(p); if (m) { const b = books.find((x) => x.identifier === decodeURIComponent(m[1])); if (!b) { res.statusCode = 404; return res.end(); } return json({ metadata: { title: b.title, creator: b.creator, year: b.year, language: b.language, subject: b.subject, description: b.description, collection: b.collection, 'access-restricted-item': b.collection.includes('inlibrary') ? 'true' : undefined }, files: b.formats.map(([name, format, source]) => ({ name, format, source: source || 'original', size: volumes[name] ? String(volumes[name].length) : name.includes('sample') ? '900' : '2345678' })) }); } }
+  { const m = /^\/metadata\/(.+)$/.exec(p); if (m) { const b = books.find((x) => x.identifier === decodeURIComponent(m[1])); if (!b) { res.statusCode = 404; return res.end(); } if (b.empty) return json({});
+    // (The keys the archive answers with today: where the item lives, its files with their checksums, its metadata.)
+    return json({ created: 1795946715, d1: 'ia600000.us.archive.org', dir: `/0/items/${b.identifier}`, files_count: b.formats.length, item_size: 2345678, server: 'ia600000.us.archive.org', uniq: 1, workable_servers: ['ia600000.us.archive.org'], metadata: { identifier: b.identifier, mediatype: b.mediatype, title: b.title, creator: b.creator, year: b.year, language: b.language, subject: b.subject, description: b.description, collection: b.collection, 'access-restricted-item': b.collection.includes('inlibrary') ? 'true' : undefined }, files: b.formats.map(([name, format, source]) => ({ name, format, source: source || 'original', mtime: '1698823456', md5: '7466e5d4bedb9764c917c52158c7fbc4', size: volumes[name] ? String(volumes[name].length) : name.includes('sample') ? '900' : '2345678' })) }); } }
   { const m = /^\/download\/([^/]+)\/(.+)$/.exec(p); if (m) { const vol = volumes[decodeURIComponent(m[2])]; if (vol) { res.setHeader('Content-Type', 'application/pdf'); return res.end(vol); } const b = books.find((x) => x.identifier === decodeURIComponent(m[1])); const f = b && b.file ? path.join(dir, b.file) : null; if (!f || !fs.existsSync(f)) { res.statusCode = 404; return res.end(); } res.setHeader('Content-Type', 'application/epub+zip'); return fs.createReadStream(f).pipe(res); } }
   if (/^\/services\/img\//.test(p)) { res.setHeader('Content-Type', 'image/png'); return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')); }
   res.statusCode = 404; res.end('nope');

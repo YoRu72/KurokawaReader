@@ -8,6 +8,8 @@ const { chromium } = require('playwright'); const F = require('./filesphone-fixt
 let fails = 0; const ok = (what, cond, x) => { console.log((cond ? 'ok   ' : 'FAIL ') + what + (cond || x === undefined ? '' : '  ' + JSON.stringify(x))); if (!cond) fails++; };
 const arcOf = (archive, inner = '') => `arc://${encodeURIComponent(archive)}${inner ? '/' + inner : ''}`;
 
+// (A place not on a full phone bar is reached through its «≡» menu.)
+const navTo = async (p, d) => { if (!(await p.$(`.bottom-nav [data-dest="${d}"], .nav-rail [data-dest="${d}"]`)) && (await p.$('.nav-more'))) { await p.click('.nav-more'); await p.click(`.nav-menu-go[data-dest="${d}"]`); } else await p.click(`[data-dest="${d}"]`); };
 async function phone(browser, port, z, lang) {
   const L = (s) => `[${lang}-phone] ${s}`; const { page: p, errors } = await F.open(browser, { lang, pc: false, z, many: 120, dense: true });
   const where = async () => { const h = await p.evaluate(() => location.hash); const m = /[?&]p=([^&]*)/.exec(h); return m ? decodeURIComponent(m[1]) : h; };
@@ -15,7 +17,7 @@ async function phone(browser, port, z, lang) {
   const row = (name) => p.locator(`.files-row:has(.files-name[title="${name}"])`).first();
   const tap = async (name) => { await row(name).locator('.files-main').click(); await p.waitForTimeout(500); };
   await p.goto(`http://localhost:${port}/#/search`); await p.waitForTimeout(600);
-  await p.click('[data-dest="files"]'); await p.waitForSelector('.files-row'); await p.waitForTimeout(500);
+  await navTo(p, 'files'); await p.waitForSelector('.files-row'); await p.waitForTimeout(500);
   ok(L('Files opens on its folder; no arrow at the top'), (await p.textContent('.files-title')) === 'Kurokawa' && await p.$eval('.files-view .files-back', (b) => b.hidden), await where());
   await tap('Sub'); await tap('Deeper');
   ok(L('down two folders (the «..» row stands in for the arrow)'), (await where()) === `${K}/Sub/Deeper` && !!(await p.$('.files-uprow')));

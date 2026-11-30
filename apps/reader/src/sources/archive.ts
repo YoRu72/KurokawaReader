@@ -2,7 +2,7 @@
 // API for a book's page and files. Free to read, no key; the files come straight from the archive.
 import { fetchJson, fetchBytes } from './http';
 import { SourceError, type Source, type SourceFilter, type SourcePage, type SourceBook, type SourceDetails, type SourceTag, type SourceFile } from './types';
-import { getLang } from '../i18n';
+import { getLang, t } from '../i18n';
 
 const API = (typeof localStorage !== 'undefined' && localStorage.getItem('kr.archive.base')) || 'https://archive.org';
 const FIELDS = ['identifier', 'title', 'creator', 'year', 'language', 'subject', 'downloads', 'mediatype', 'collection', 'description', 'publicdate', 'format'];
@@ -35,8 +35,29 @@ const FORMATS: [RegExp, string, string, string][] = [
   [/^Kindle$/, 'Kindle (MOBI)', 'mobi', 'application/x-mobipocket-ebook'], [/^DjVuTXT$/, 'Text', 'txt', 'text/plain'], [/^Comic Book ZIP$/, 'CBZ', 'cbz', 'application/vnd.comicbook+zip'],
   [/^Comic Book RAR$/, 'CBR', 'cbr', 'application/vnd.comicbook-rar'], [/^(Additional Text )?PDF$/, 'PDF', 'pdf', 'application/pdf'], [/^Word Document$/, 'Word', 'docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
   [/^Rich Text Format$/, 'RTF', 'rtf', 'application/rtf'], [/^HTML$/, 'HTML', 'html', 'text/html'], [/^FictionBook$/, 'FB2', 'fb2', 'application/x-fictionbook+xml'],
+  [/^Text$/, 'Text', 'txt', 'text/plain'], [/^Hypertext$/, 'HTML', 'html', 'text/html'], [/^(Grayscale|Image Container) PDF$/, 'PDF', 'pdf', 'application/pdf'],
   [/^VBR MP3$/, 'MP3 (audio)', 'mp3', 'audio/mpeg'], [/^64Kbps MP3$/, 'MP3 64k (audio)', 'mp3', 'audio/mpeg'], [/^Ogg Vorbis$/, 'OGG (audio)', 'ogg', 'audio/ogg'], [/^M4B$/, 'M4B (audiobook)', 'm4b', 'audio/mp4'],
 ];
+/** The archive's names of the common readable formats, of texts and of audio (what a search asks the items to
+ *  have: a short list, the archive's search slowing with every name). */
+const TEXT_LABELS = ['EPUB', 'Text PDF', 'PDF', 'DjVu', 'Kindle', 'DjVuTXT', 'Text', 'Comic Book ZIP', 'Comic Book RAR'];
+const AUDIO_LABELS = ['VBR MP3', '64Kbps MP3', 'Ogg Vorbis', 'M4B'];
+/** A file's kind: by the archive's name for its format, else — a name it has no entry for — by its extension. */
+const BY_EXT: Record<string, [RegExp, string, string, string]> = {};
+for (const f of FORMATS) if (!BY_EXT[f[2]]) BY_EXT[f[2]] = f;
+const SKIP_NAME = /(_djvu\.xml|_meta\.xml|_files\.xml|_reviews\.xml|_hocr\.html|_chocr\.html|_page_numbers\.json|__ia_thumb\.jpg)$/i;
+function formatOf(f: { name: string; format?: string }): [RegExp, string, string, string] | undefined {
+  const byLabel = FORMATS.find(([re]) => re.test(f.format ?? ''));
+  if (byLabel) return byLabel;
+  // (Not the archive's own by-products — OCR layers, indexes, logs, thumbnails — whatever their extension.)
+  if (SKIP_NAME.test(f.name) || /OCR|XML|JSON|Metadata|Log|Thumb|Tile|Torrent|Scandata|Dublin Core|MARC/i.test(f.format ?? '')) return undefined;
+  const ext = /\.([a-z0-9]{2,5})$/i.exec(f.name)?.[1]?.toLowerCase();
+  return ext ? BY_EXT[ext === 'htm' ? 'html' : ext] : undefined;
+}
+/** archive.org's answer, as JSON; an answer that is not said so in a sentence. */
+async function archiveJson<T>(url: string): Promise<T> {
+  try { return await fetchJson<T>(url); } catch (e) { if (e instanceof SourceError && e.kind === 'parse') throw new SourceError(t('archiveBadAnswer'), 'parse'); throw e; }
+}
 const first = (v: unknown): string => (Array.isArray(v) ? String(v[0] ?? '') : v == null ? '' : String(v));
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : v == null || v === '' ? [] : String(v).split(';').map((s) => s.trim()).filter(Boolean));
 const plain = (html: string): string => { const d = new DOMParser().parseFromString(html, 'text/html'); return (d.body.textContent ?? '').replace(/\s+/g, ' ').trim(); };
@@ -86,12 +107,15 @@ export const archiveSource: Source = {
     if (f.language) parts.push(`language:(${quote(String(f.language))})`);
     const from = String(f.from ?? '').trim(), to = String(f.to ?? '').trim();
     if (/^\d{3,4}$/.test(from) || /^\d{3,4}$/.test(to)) parts.push(`year:[${from || '*'} TO ${to || '*'}]`);
-    if (f.free !== false) parts.push('NOT collection:(inlibrary) AND NOT access-restricted-item:(true)');
+    // (Downloadable: not the lending library's, and with a file the reader opens — half the most downloaded "texts"
+    // are bare torrents, ZIPs and programs.)
+    if (f.free !== false) parts.push(`NOT collection:(inlibrary) AND NOT access-restricted-item:(true) AND format:(${(media === 'texts' ? TEXT_LABELS : media === 'audio' ? AUDIO_LABELS : [...TEXT_LABELS, ...AUDIO_LABELS]).map(quote).join(' OR ')})`);
     for (const tag of Array.isArray(f.tags) ? f.tags : []) parts.push(`subject:(${quote(tag)})`);
     if (!parts.length) parts.push('mediatype:(texts)');
     const sort = String(f.sort ?? 'downloads desc');
     const url = `${API}/advancedsearch.php?q=${encodeURIComponent(parts.join(' AND '))}${FIELDS.map((x) => `&fl[]=${x}`).join('')}${sort ? `&sort[]=${encodeURIComponent(sort)}` : ''}&rows=40&page=${page}&output=json`;
-    const j = await fetchJson<SearchResponse>(url);
+    const j = await archiveJson<SearchResponse>(url);
+    if (!Array.isArray(j?.response?.docs)) throw new SourceError(t('archiveBadAnswer'), 'parse');
     const docs = j.response?.docs ?? [];
     const items: SourceBook[] = docs.map((d) => ({
       id: d.identifier, title: first(d.title) || d.identifier, author: list(d.creator).slice(0, 2).join(', ') || undefined,
@@ -108,27 +132,32 @@ export const archiveSource: Source = {
     return { items, hasMore: page * 40 < total, tags, title: shelf ? SHELVES.find((s) => s.id === shelf)?.label : undefined };
   },
   async details(id): Promise<SourceDetails> {
-    const j = await fetchJson<MetaResponse>(`${API}/metadata/${encodeURIComponent(id)}`);
-    const m = j.metadata ?? {};
-    if (!j.files) throw new SourceError('parse', 'parse');
+    const j = await archiveJson<MetaResponse>(`${API}/metadata/${encodeURIComponent(id)}`);
+    const m = j?.metadata ?? {};
+    // (An item with no files at all — or none the archive will list, as {} for one gone — has nothing to read.)
+    if (!j || !Array.isArray(j.files) || !j.files.length) throw new SourceError(t('archiveNoFiles'), 'parse');
     // The files the reader can open, with their real sizes; the uploader's own files before the archive's
     // derivatives of them (an OCR'd "_text.pdf", a black-and-white "_bw.pdf", a sample); several of one kind
     // are the work in parts (volumes, sides), offered together.
-    const byExt = new Map<string, { orig: SourceFile[]; deriv: SourceFile[] }>();
+    // (A file known only by its extension, or by a lesser copy's name — the greyscale and image-only PDFs the
+    // archive makes beside its text PDF — is offered only when nothing better of its kind is there.)
+    const byExt = new Map<string, { orig: SourceFile[]; deriv: SourceFile[]; weak: SourceFile[] }>();
     for (const f of j.files) {
-      const fmt = FORMATS.find(([re]) => re.test(f.format ?? ''));
+      if (!f || typeof f.name !== 'string') continue;
+      const fmt = formatOf(f);
       if (!fmt) continue;
       const file: SourceFile = { id: f.name, label: fmt[1], ext: fmt[2], mime: fmt[3], size: f.size ? Number(f.size) : undefined, url: `${API}/download/${encodeURIComponent(id)}/${encodeURIComponent(f.name).replace(/%2F/g, '/')}` };
       const derivative = f.source === 'derivative' || /_text\.pdf$|_bw\.pdf$|_sample\.|_preview\./i.test(f.name);
-      let g = byExt.get(fmt[2]); if (!g) { g = { orig: [], deriv: [] }; byExt.set(fmt[2], g); }
-      (derivative ? g.deriv : g.orig).push(file);
+      const weak = !fmt[0].test(f.format ?? '') || /^(Grayscale|Image Container) PDF$/.test(f.format ?? '');
+      let g = byExt.get(fmt[2]); if (!g) { g = { orig: [], deriv: [], weak: [] }; byExt.set(fmt[2], g); }
+      (!derivative ? g.orig : weak ? g.weak : g.deriv).push(file);
     }
     const order = ORDER;
     const natural = (a: SourceFile, b: SourceFile) => a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: 'base' });
     const kept: SourceFile[] = [];
     for (const [ext, g] of [...byExt.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))) {
       const audio = ext === 'mp3' || ext === 'ogg' || ext === 'm4b';
-      const chosen = (g.orig.length ? g.orig : g.deriv).sort(natural);
+      const chosen = (g.orig.length ? g.orig : g.deriv.length ? g.deriv : g.weak.slice(0, 1)).sort(natural);
       if (!chosen.length) continue;
       if (audio) { kept.push(...chosen); continue; }
       if (chosen.length === 1) { kept.push(chosen[0]); continue; }

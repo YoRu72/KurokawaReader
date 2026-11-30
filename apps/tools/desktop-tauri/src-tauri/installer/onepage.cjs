@@ -109,7 +109,14 @@ function pickSetups(all, version) {
 function makensis() {
   const c = [process.env.MAKENSIS, process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'tauri', 'NSIS', 'makensis.exe'), process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'tauri', 'NSIS', 'Bin', 'makensis.exe'), 'C:\\Program Files (x86)\\NSIS\\makensis.exe', 'C:\\Program Files\\NSIS\\makensis.exe'].filter(Boolean);
   for (const p of c) if (fs.existsSync(p)) return p;
-  return 'makensis';
+  // (Tauri's own copy moves between versions: look for it under its tools folder.)
+  const walk = (d, n) => { let l = []; try { l = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return ''; }
+    for (const e of l) if (e.isFile() && e.name.toLowerCase() === 'makensis.exe') return path.join(d, e.name);
+    if (n > 0) for (const e of l) if (e.isDirectory()) { const r = walk(path.join(d, e.name), n - 1); if (r) return r; }
+    return ''; };
+  const found = process.env.LOCALAPPDATA ? walk(path.join(process.env.LOCALAPPDATA, 'tauri'), 4) : '';
+  if (!found) { try { console.log('makensis not found; Tauri tools folder: ' + JSON.stringify(fs.readdirSync(path.join(process.env.LOCALAPPDATA || '', 'tauri')))); } catch (e) { console.log('makensis not found; no Tauri tools folder (' + e.code + ')'); } }
+  return found || 'makensis';
 }
 
 function main() {
