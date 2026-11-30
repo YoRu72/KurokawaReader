@@ -99,7 +99,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     if (cards.length && o.live()) cont.fill(cards);
     if (!al.linked()) return;
     const ck = `cont:${al.user()?.id ?? 0}`; const keptList = cached<Anime[]>(ck)?.v;
-    const fill = (list: Anime[]) => { const out = [...cards]; fillCont(list, out, had); if (o.live()) cont.fill(out); };
+    const fill = (items: Anime[]) => { const out = [...cards]; fillCont(items, out, had); if (o.live()) cont.fill(out); };
     if (keptList?.length) fill(keptList);
     const list = await al.myList(undefined, { signal: o.signal }).catch(() => null); if (!o.live() || !list) return; keep(ck, list); fill(list);
   })();

@@ -8,11 +8,11 @@
 //     «wait» card nor a countdown nor a Cancel), and AniList's answer replaces it by itself once AniList is free;
 //   · «AniList only» never asks the mirror; «Mirror only» never asks AniList for the catalogue;
 //   · signing in while AniList answers 429: never «Too Many Requests», signed in by itself;
-//   · Arabic labels; shots (phone 412 + computer 1440, English and Arabic, dark) into AN1_SHOTS (default /home/claude/shots).
+//   · Arabic labels; shots (phone 412 + computer 1440, English and Arabic, dark) into AN1_SHOTS (KT_SHOTS_DIR); with neither set, a temp dir.
 // Env: AN1_DIST=<another build> with AN1_MEASURE=1 only counts and times (no assertions): for the build before the change.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const url = require('node:url');
 const ROOT = path.join(__dirname, '..'); const DIST = process.env.AN1_DIST || path.join(ROOT, 'dist'); const MEASURE = !!process.env.AN1_MEASURE;
-const SHOTS = process.env.AN1_SHOTS || '/home/claude/shots';
+const SHOTS = process.env.AN1_SHOTS || process.env.KT_SHOTS_DIR || path.join(require('os').tmpdir(), 'kt-anicache-shots');
 const LANGS = process.argv[2] === 'en' || process.argv[2] === 'ar' ? [process.argv[2]] : ['en', 'ar'];
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.wasm': 'application/wasm' };
 let fails = 0, passes = 0;
@@ -104,7 +104,7 @@ const state = (p) => p.evaluate(() => {
 });
 const until = async (p, pred, ms = 10000) => { const t0 = Date.now(); for (;;) { const s = await state(p); if (pred(s)) return s; if (Date.now() - t0 > ms) return Object.assign(s, { timedOut: true }); await sleep(100); } };
 const WAIT_CARD = /asked us to wait|طلب الفهرس منّا الانتظار|Too Many Requests/;
-const shot = async (p, name) => { fs.mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: path.join(SHOTS, `AN1-${name}.png`) }); };
+const shot = async (p, name) => { try { fs.mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: path.join(SHOTS, `AN1-${name}.png`) }); } catch {} };
 // The full first paint of Discover: every row filled (no placeholder left), the posters there, the continue row drawn.
 const FULL = `(() => { const vis = (e) => e.getBoundingClientRect().height > 0; return document.querySelectorAll('.dc-poster').length >= 40 && ![...document.querySelectorAll('.dc-rail:not([hidden]) .dc-ph')].some(vis) && !!document.querySelector('.dc-cont .dc-poster-title, .dc-cont .dc-cont-text, .dc-rail .dc-cont'); })()`;
 const timeTo = (p, hash) => p.evaluate(async ([h, full]) => { const t0 = performance.now(); location.hash = h; await new Promise((r) => { const f = () => { if (eval(full)) r(); else if (performance.now() - t0 > 15000) r(); else requestAnimationFrame(f); }; f(); }); return Math.round(performance.now() - t0); }, [hash, FULL]);

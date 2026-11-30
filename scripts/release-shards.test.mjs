@@ -18,7 +18,11 @@ let fails = 0;
 const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c ? '' : ' ' + JSON.stringify(x ?? '').slice(0, 600))); if (!c) fails++; };
 
 // ---------- 1. the real workflows ----------
-const node = (args, cwd = ROOT) => spawnSync(process.execPath, args, { cwd, encoding: 'utf8', maxBuffer: 64 << 20 });
+// (Each child gets its own TMPDIR: preflight.mjs keeps a per-app run lock in os.tmpdir(), and when this test runs INSIDE a
+// preflight of «tools» (step 6d, as on the CI runner) the made-up «tools» app below would find that outer run holding the lock
+// and stop at «run lock» with no rows. A private temp folder makes the result the same inside and outside a preflight.)
+const childTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-relshards-tmp-'));
+const node = (args, cwd = ROOT) => spawnSync(process.execPath, args, { cwd, encoding: 'utf8', maxBuffer: 64 << 20, env: { ...process.env, TMPDIR: childTmp, TMP: childTmp, TEMP: childTmp } });
 for (const [app, wf] of [['tools', 'release-tools.yml'], ['reader', 'release.yml']]) {
   const text = fs.readFileSync(path.join(ROOT, '.github/workflows', wf), 'utf8');
   const lines = text.split('\n').filter((l) => /^\s*RELEASE_CHAIN:/.test(l));
