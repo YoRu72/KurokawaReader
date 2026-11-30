@@ -51,9 +51,10 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
 
   // ---- the rows from AniList, in one request
   const fillFrom = (d: al.DiscoverData) => {
-    const heroes = d.trending.filter((a) => a.banner).slice(0, 8);
+    // (The mirror has no banners: its covers stand in, so the hero is never an empty card.)
+    const withBanner = d.trending.filter((a) => a.banner); const heroes = (withBanner.length ? withBanner : d.trending.filter((a) => a.cover)).slice(0, 8);
     heroBox.replaceChildren(hero(each(heroes, (a) => ({
-      image: a.banner, title: titleOf(a), color: a.color, onClick: open(a),
+      image: a.banner ?? a.cover, title: titleOf(a), color: a.color, onClick: open(a),
       facts: [a.format ? fmtFormat(a.format) : '', ...a.genres.slice(0, 2).map(genreName), a.duration ? countMinutes(a.duration) : '', yearsOf(a)].filter(Boolean),
       chips: [a.status === 'RELEASING' ? t('dcOngoing') : a.status === 'FINISHED' ? t('dcFinished') : '', a.score ? `${localDigits(a.score)}%` : '', a.studio ?? ''].filter(Boolean),
       text: a.description?.replace(/\s+/g, ' ').slice(0, 260),
@@ -69,19 +70,22 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   const note = notice(); body.prepend(note.el);
   const key = `discover:${adult ? 1 : 0}`; const had = cached<al.DiscoverData>(key); let painted = false;
   if (had) { try { fillFrom(had.v); painted = true; note.refreshing(); } catch { /* asked for below */ } }
-  const run = () => {
-    const ctl = new AbortController(); let user = false; let ended = false;
+  const run = (again = false): void => {
+    const ctl = new AbortController(); let ended = false; let src: 'anilist' | 'mirror' = 'anilist';
     const slow = window.setTimeout(() => { if (!ended && o.live() && !painted) note.slow(); }, 6000);
     const stop = () => { ended = true; window.clearTimeout(slow); o.signal.removeEventListener('abort', onAbort); };
     const onAbort = () => ctl.abort(); o.signal.addEventListener('abort', onAbort);
-    al.discover(adult, { signal: ctl.signal, onWait: (n) => { if (!ended && o.live()) { if (n > 0) note.wait(n, () => { user = true; ctl.abort(); }); else if (painted) note.refreshing(); else note.clear(); } } }).then((d) => {
+    // (Kept page first; then whichever source answers first — AniList, or the mirror beside it —, AniList's merged over
+    // it when it comes. A busy AniList only makes a quiet «Updating…»; the mirror's page asks AniList again by itself.)
+    al.discover(adult, { signal: ctl.signal, have: painted && !again, onSource: (s) => { src = s; }, part: ((d: al.DiscoverData) => { if (!ended && o.live()) { try { fillFrom(d); painted = true; window.clearTimeout(slow); note.mirror(); } catch { /* the full answer follows */ } } }) as never,
+      onWait: (n) => { if (!ended && o.live()) { if (n > 0) note.wait(n); else if (painted) note.refreshing(); else note.clear(); } } }).then((d) => {
       stop(); if (!o.live()) return;
       try { fillFrom(d); painted = true; } catch (e) { note.plain(e, o.retry); return; }
+      if (src === 'mirror') { note.mirror(); const tm = window.setTimeout(() => { if (o.live()) run(true); }, al.alQueue.paused() > 0 ? al.alQueue.paused() + 400 : 30000); o.signal.addEventListener('abort', () => window.clearTimeout(tm), { once: true }); return; }
       keep(key, d); note.clear();
     }).catch((e) => {
-      stop(); if (!o.live() || (al.faultKind(e) === 'cancelled' && !user)) return;
-      const err = user ? new Error(t('animeNetCancelled')) : e;
-      if (painted) note.failed(err, false, run); else { heroBox.replaceChildren(); for (const r of [trending, airing, season, top, movies]) r.el.hidden = true; note.plain(err, o.retry); }
+      stop(); if (!o.live() || al.faultKind(e) === 'cancelled') return;
+      if (painted) note.failed(e, false, () => run()); else { heroBox.replaceChildren(); for (const r of [trending, airing, season, top, movies]) r.el.hidden = true; note.plain(e, o.retry); }
     });
   };
   run();
@@ -94,7 +98,12 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     for (const m of half) { if (had.has(m.anilistId!)) continue; had.add(m.anilistId!); cards.push(continueCard({ image: coverFor(m.anilistId, m.cover), title: m.show ?? '', line: m.episode ? t('episodeN', { n: m.episode }) : undefined, chip: t('timeLeft', { t: countMinutes(Math.max(1, Math.round((m.duration - m.pos) / 60))) }), progress: m.pos / m.duration, onClick: () => navigate(`/anime/${m.anilistId}`) })); }
     if (cards.length && o.live()) cont.fill(cards);
     if (!al.linked()) return;
-    const list = await al.myList(undefined, { signal: o.signal }).catch(() => [] as Anime[]); if (!o.live()) return;
+    const ck = `cont:${al.user()?.id ?? 0}`; const keptList = cached<Anime[]>(ck)?.v;
+    const fill = (list: Anime[]) => { const out = [...cards]; fillCont(list, out, had); if (o.live()) cont.fill(out); };
+    if (keptList?.length) fill(keptList);
+    const list = await al.myList(undefined, { signal: o.signal }).catch(() => null); if (!o.live() || !list) return; keep(ck, list); fill(list);
+  })();
+  function fillCont(list: Anime[], cards: HTMLElement[], had: Set<number>): void {
     const now = Date.now() / 1000;
     for (const a of list) {
       if (had.has(a.id) || cards.length >= 16) continue; const e = a.entry; if (!e) continue; const next = e.progress + 1;
@@ -104,8 +113,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
       if (!chip) continue;
       cards.push(continueCard({ image: customCover(a.id) ?? a.banner ?? a.cover, title: titleOf(a), line: t('episodeN', { n: next }), chip, progress: a.episodes ? e.progress / a.episodes : undefined, onClick: open(a) }));
     }
-    if (o.live()) cont.fill(cards);
-  })();
+  }
 
   // ---- the studios, each with the picture of its best known show
   void al.famousStudios({ signal: o.signal }).then((ss) => { if (o.live()) studios.fill(ss.map((s) => tile({ image: s.image, label: s.name, color: s.color ?? hueOf(s.name), onClick: () => navigate(studioPath(s.id, s.name)) }, true))); }).catch(() => { if (o.live()) studios.el.hidden = true; });

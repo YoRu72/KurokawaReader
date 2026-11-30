@@ -38,7 +38,7 @@ export async function markWatched(anilistId: number, episode: number, title?: st
   const k = `${anilistId}:${episode}`; if (!fromDownload && sentList().includes(k)) return;
   const mal = await malNow(); if (!al.linked() && !mal) return;
   try {
-    const a = await al.media(anilistId);
+    const a = await al.media(anilistId, undefined, true);
     if (mal) await mal.malProgress(a.idMal, episode, a.episodes).catch(() => undefined);
     if (al.linked()) {
       const e = a.entry;

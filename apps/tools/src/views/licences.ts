@@ -17,7 +17,10 @@ details: <https://www.gnu.org/licenses/>.
 
 Device battery is derived from Wireless Device Battery Monitor by krisgfx9 and its contributors (GPL-3.0-or-later):
 https://github.com/krisgfx9/Wireless-Device-Battery-Monitor (commit 285d64254216857e94ca3ea3e1deb536f863e282).
-The source of Kurokawa Tools, with the changes made, is at https://github.com/YoRu72/KurokawaReader.`;
+The source of Kurokawa Tools, with the changes made, is at https://github.com/YoRu72/KurokawaReader.
+
+Anime catalogue data: AniList (https://anilist.co) and, as its mirror, MyAnimeList's public data read through Jikan
+(https://jikan.moe), an unofficial MyAnimeList API.`;
 
 // (Tools 0.24: the High-quality GIF add-on — a separate program from its own pack, run by the app, never part of it —
 // credited by name with its source, as its licence asks; shown where this build can have it.)

@@ -1,8 +1,8 @@
 // node tests/animewalk.cjs [en|ar] : the Anime tabs walked against a catalogue that misbehaves on purpose. The catalogue is a
 // made-up server on 127.0.0.1 (the page's requests to the real address are answered through it; every other address is
 // refused). Each case is made for every tab (Discover, Search, Season, Schedule, My list, Diary), a show's page and a studio's
-// page: the catalogue never answers · answers only after the budget · 429 with Retry-After 30 (the wait shown, counted down,
-// cancelled, then asked again) · 500 twice then fine · a cut connection · a garbage body · an empty list · odd items (no
+// page: the catalogue never answers · answers only after the budget · 429 with Retry-After (a quiet line only — no count,
+// no Cancel —, the list by itself after the pause) · 500 twice then fine · a cut connection · a garbage body · an empty list · odd items (no
 // title, no cover, null dates and studios, a string where a number goes) · a slow first page then fast ones · the phone going
 // offline and back. The rule checked for each: the screen ends in the list, in an empty message or in a failure that says why
 // with «Try again» — never in a spinner alone, never in a blank — and the page raises no error. Also: the last good list shown
@@ -42,6 +42,8 @@ function answer(q, mode) {
   if (/MediaListCollection/.test(text)) { const ms = list(mode, 14); return { MediaListCollection: { lists: mode === 'empty' ? [] : [{ entries: ms.map((m, k) => (m && typeof m === 'object' ? { id: 90 + k, status: 'CURRENT', progress: 2, score: 0, updatedAt: NOW - 5000, startedAt: null, completedAt: null, media: m } : { id: 90 + k, status: 'CURRENT', progress: 2, score: 0, media: m })).concat(mode === 'odd' ? [null, { id: 1, media: null }] : []) }] } }; }
   if (/trending: Page/.test(text)) { const l = (n, k) => ({ media: list(mode, n).map((m) => (m && typeof m === 'object' && mode === 'ok' ? { ...m, id: m.id + k } : m)) }); return { trending: l(10, 0), airing: l(10, 100), season: l(10, 200), top: l(10, 300), movies: l(10, 400) }; }
   if (/works: media/.test(text)) return { Studio: { id: 5, name: 'Test Studio', isAnimationStudio: true, favourites: 12, media: { pageInfo: { total: 30 }, nodes: [{ bannerImage: null, coverImage: { extraLarge: null, color: null } }] }, works: { pageInfo: { hasNextPage: false, total: 30 }, nodes: list(mode, 20) } } };
+  // (A show's page is asked for in batches now — Page(perPage: 5) { media(id_in: $ids) } —: the same show, in a page.)
+  if (/Page\(perPage: 5\) \{ media\(id_in: \$ids, type: ANIME\)/.test(text)) { const one = answer({ query: 'Media(id: $id, type: ANIME)', variables: { id: (v.ids || [])[0] } }, mode).Media; return { Page: { media: one ? [one] : [] } }; }
   if (/Media\(id: \$id, type: ANIME\)/.test(text)) return { Media: mode === 'empty' ? null : mode === 'odd' ? { id: 1001, title: null, siteUrl: null, genres: null, studios: null, relations: { edges: [null, { relationType: 'SEQUEL', node: null }] }, airingSchedule: null, streamingEpisodes: null, externalLinks: null, startDate: null, episodes: 'x' } : mk(1, { description: 'A made-up show.', relations: { edges: [] }, airingSchedule: { nodes: [] }, streamingEpisodes: [], externalLinks: [], trailer: null }) };
   if (/GenreCollection/.test(text)) return { GenreCollection: ['Action'], MediaTagCollection: [] };
   if (/perPage: 30\) \{ pageInfo/.test(text)) return { Page: { pageInfo: { hasNextPage: false }, media: list(mode, 12) } };
@@ -94,7 +96,7 @@ const see = (p, tab) => p.evaluate(([sel, disc]) => {
   const spin = [...document.querySelectorAll('.view .spinner')].filter(vis).length > 0; const ph = disc ? [...document.querySelectorAll('.dc-rail:not([hidden]) .dc-ph')].filter(vis).length > 0 : false;
   const empty = [...document.querySelectorAll('.empty.small, .empty:not(.net-fail)')].filter(vis).map((e) => e.textContent.trim()).filter(Boolean)[0] || '';
   const bar = document.querySelector('.view');
-  return { content: [...document.querySelectorAll(sel)].filter(vis).length, noteText: note ? note.innerText.replace(/\s+/g, ' ').trim() : '', noteBad: !!note && note.classList.contains('bad'), noteWait: !!note && note.classList.contains('wait'), failText: fail ? fail.innerText.replace(/\s+/g, ' ').trim() : '', retry: !!retry, cancel: !!cancel, spinner: spin, placeholders: ph, empty, wide: document.documentElement.scrollWidth - innerWidth, text: bar ? bar.innerText.replace(/\s+/g, ' ').slice(0, 300) : '' };
+  return { content: [...document.querySelectorAll(sel)].filter(vis).length, noteText: note ? note.innerText.replace(/\s+/g, ' ').trim() : '', noteBad: !!note && note.classList.contains('bad'), noteWait: !!note && (note.classList.contains('wait') || note.classList.contains('updating')), failText: fail ? fail.innerText.replace(/\s+/g, ' ').trim() : '', retry: !!retry, cancel: !!cancel, spinner: spin, placeholders: ph, empty, wide: document.documentElement.scrollWidth - innerWidth, text: bar ? bar.innerText.replace(/\s+/g, ' ').slice(0, 300) : '' };
 }, [TABS[tab].content, !!TABS[tab].discover]);
 const said = (s) => [s.failText, s.noteBad || s.noteWait ? s.noteText : ''].filter(Boolean).join(' | ');
 const settledE = (p, tab, want) => settledImpl(p, tab, want);
@@ -179,7 +181,8 @@ async function walk(tab, cs, combo, shots) {
       const s2 = await waitFor(p, tab, (s) => s.content > 0 && !s.noteBad); saw.push(`back online: ${s2.content} items${T.auto ? ' by itself' : ' after Try again'}`);
       check('back online, the list appears', s2.content > 0 && !s2.timedOut, s2);
     } else {
-      const s = cs === '429' ? await waitFor(p, tab, (x) => x.noteWait, 12000) : await settledE(p, tab);
+      if (cs === '429') S.ra = 2;
+      const s = cs === '429' ? await waitFor(p, tab, (x) => x.noteWait || x.content > 0, 12000) : await settledE(p, tab);
       if (cs === 'ok' || cs === 'firstslow') { saw.push(`${s.content} items`); check('the list appears, no failure', s.content > 0 && !s.failText && !s.noteBad && !s.timedOut, s); if (tab === 'season' && cs === 'ok') { const rt = await ratingWalk(p, check, combo, shots, 'rating: '); saw.push(rt && !rt.none ? `rating table ${rt.n} rows` : 'no rating table'); } }
       else if (cs === 'empty') {
         const emptyOk = T.discover || tab === 'diary' || tab === 'entry' ? true : !!s.empty; saw.push(T.discover || tab === 'diary' ? `${s.content} items, no failure` : tab === 'entry' ? `${said(s) || s.text.slice(0, 80)}` : `"${s.empty}"`);
@@ -193,12 +196,11 @@ async function walk(tab, cs, combo, shots) {
           await p.evaluate(() => { const chips = [...document.querySelectorAll('.season-head .chip')]; chips[chips.length - 1].click(); }); const s4 = await settledE(p, tab); check('odd items under «For you» (taste ordering)', !s4.timedOut && s4.content >= 1 && !s4.failText, s4);
         }
       } else if (cs === '429') {
-        const m1 = say.wait.exec(s.noteText); saw.push(`wait notice: «${s.noteText}»`); check('the 429 wait is shown, counted in seconds', !!m1 && Number(m1[1]) >= 25 && Number(m1[1]) <= 31, s.noteText); check('the wait can be cancelled (button ≥ 40 px)', s.cancel && (await boxes(p)).every(([w, h]) => w >= 40 && h >= 40), s);
-        await p.waitForTimeout(1300); const s1 = await see(p, tab); const m2 = say.wait.exec(s1.noteText); check('the countdown counts down', !!m1 && !!m2 && Number(m2[1]) < Number(m1[1]), [s.noteText, s1.noteText]);
+        // (AniList's 429 never blocks: a quiet line — no count, nothing to press —, the request waits in the background and
+        // the list comes by itself once the pause is over; the mirror is refused here, so AniList's answer is waited for.)
+        saw.push(`quiet line: «${s.noteText}»`); check('the 429 shows a quiet line, no countdown, no Cancel, no «asked us to wait»', !!s.noteText && !say.wait.test(s.noteText) && !/\d/.test(s.noteText.replace(/AniList/g, '')) && !s.cancel, s);
         if (shots && combo.lang === 'en' && combo.phone && combo.w === 412 && tab === 'season') await p.screenshot({ path: path.join(OUT, 'AN-season-waiting-en.png') });
-        await clickCancel(p); const s2 = await waitFor(p, tab, (x) => (x.failText || x.noteBad) && !x.noteWait); saw.push(`cancelled: «${said(s2)}»`);
-        check('cancelled: says so, with Try again, no spinner', say.cancelled.test(said(s2)) && s2.retry && !s2.spinner, s2);
-        S.mode = 'ok'; await clickRetry(p); const s3 = await waitFor(p, tab, (x) => x.content > 0 && !x.noteBad && !x.failText); check('Try again then shows the list', s3.content > 0 && !s3.timedOut, s3);
+        S.mode = 'ok'; const s3 = await waitFor(p, tab, (x) => x.content > 0 && !x.noteBad && !x.failText, 10000); saw.push(`then ${s3.content} items by itself`); check('the list comes by itself after the pause', s3.content > 0 && !s3.timedOut, s3);
       } else {
         const kind = cs === 'never' || cs === 'slow' ? 'timeout' : cs === '500x2' ? 'server' : cs === 'cut' ? 'cut' : 'bad';
         saw.push(`«${said(s)}»${s.retry ? ' + Try again' : ''}`);

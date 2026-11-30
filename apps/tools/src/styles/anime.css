@@ -778,6 +778,8 @@ html:not(.pc) .kt-next { inset-inline: 12px; width: auto; }
 .net-note { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px; border-radius: var(--sh-lg); background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 14px; line-height: 1.45; min-height: 48px; }
 .net-note[hidden] { display: none; }
 .net-note.bad { background: var(--md-error-container); color: var(--md-on-error-container); }
+.net-note.updating, .net-note.quiet { background: transparent; color: var(--md-on-surface-variant); min-height: 32px; padding: 4px 4px; font-size: 13px; }
+.net-note .net-badge { flex: none; padding: 2px 10px; border-radius: var(--sh-full, 999px); background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); font-size: 12px; font-weight: 600; }
 .net-note > svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .net-note .net-text { flex: 1 1 180px; min-width: 0; }
 .net-note .mini-spinner { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2.5px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; animation: net-spin .9s linear infinite; }

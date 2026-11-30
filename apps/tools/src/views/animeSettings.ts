@@ -39,6 +39,8 @@ export function animeSettingsCard(rerender: () => void): HTMLElement {
     row(t('animeLookup'), pickButton(t('animeLookup'), [['quality', t('lookupQuality')], ['size', t('lookupSize')], ['seeders', t('lookupSeeders')]], s.animeLookup ?? 'quality', (v) => updateSettings({ animeLookup: v as 'quality' }), t('close'))),
     row(t('animeTitleLang'), pickButton(t('animeTitleLang'), [['preferred', t('titlePreferred')], ['romaji', t('titleRomaji')], ['english', t('titleEnglish')], ['native', t('titleNative')]], s.animeTitleLang, (v) => updateSettings({ animeTitleLang: v as 'preferred' }), t('close'))),
     toggle(t('animeAdult'), s.animeAdult, (v) => updateSettings({ animeAdult: v })),
+    // (Where the catalogue is read from: AniList with the mirror beside it, or one of them; the list itself is always AniList's.)
+    h('div', { class: 'anime-source' }, row(t('animeSourceTitle'), pickButton(t('animeSourceTitle'), [['auto', t('animeSourceAuto')], ['anilist', t('animeSourceAniList')], ['mirror', t('animeSourceMirror')]], s.animeSource ?? 'auto', (v) => updateSettings({ animeSource: v as 'auto' }), t('close')), t('animeSourceHint'))),
   ];
   // Sources
   const list = h('div', { class: 'addons-list' }, h('div', { class: 'center small' }, h('div', { class: 'spinner small' })));

@@ -130,6 +130,8 @@ export interface Settings {
   animeQuality: '' | '2160' | '1080' | '720' | '480';
   animeAdult: boolean;
   animeTitleLang: 'preferred' | 'romaji' | 'english' | 'native';
+  /** Where the Anime catalogue is read from: AniList with the mirror (MyAnimeList through Jikan) beside it, AniList only, the mirror only. */
+  animeSource?: 'auto' | 'anilist' | 'mirror';
   /** Subtitles: the languages wanted, in order (the one list the pack matcher, the search, the auto-find and the player's
    *  choice of the video's own tracks read). */
   subLangs: string[];

@@ -113,7 +113,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
         const any = f.q || f.genres?.length || f.tags?.length || f.formats?.length || f.status || f.season || f.year || f.minScore || f.from || f.sort;
         if (!any) { results.replaceChildren(...[historyChips('anime', (q) => { input.value = q; void run(); })].filter((x): x is HTMLElement => !!x), h('p', { class: 'hint' }, t('animeSearchStart'))); more.hidden = true; void tagSuggestions(results, (g) => { f.genres = [...new Set([...(f.genres ?? []), g])]; saveFilters(f); drawActive(); void run(); }); return; }
         if (!next) { page = 1; all = []; if (results.querySelector('.anime-grid, .grid, .empty:not(.net-fail)')) results.classList.add('refreshing'); else results.replaceChildren(spinner()); } else { page++; more.disabled = true; }
-        const net: al.Net = { signal: sc.next(), onWait: (n) => { if (my === token && mine === runs) sNote.wait(n, () => sc.stop()); } };
+        const net: al.HybridNet = { signal: sc.next(), have: true, onWait: (n) => { if (my === token && mine === runs) sNote.wait(n, () => sc.stop()); } };
         try {
           const r = await al.searchBy({ ...f, adult: getSettings().animeAdult }, page, net); if (my !== token || mine !== runs) return; sNote.clear();
           all = all.concat(r.media); if (!next) used = r.used; results.classList.remove('refreshing'); results.replaceChildren(...(used && all.length ? [h('p', { class: 'hint small' }, t('searchShowingFor', { q: used }))] : []), studioBox, all.length ? grid(all) : h('p', { class: 'empty small' }, t('noResults')), more); more.hidden = !r.hasNext; more.disabled = false;
@@ -149,7 +149,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
           ask: async (net, part) => {
             if (lo) { const p = al.seasonShift(when, -1); return { r: await al.leftovers(p.season, p.year, adult, net) }; }
             const r: Anime[] = [];
-            for (let page = 1; page <= 4; page++) { const c = await al.seasonChart(when.season, when.year, { adult, sort: by === 'FOR_YOU' ? 'POPULARITY_DESC' : by, page, net }); r.push(...c.media); if (page === 1 && by !== 'FOR_YOU') part({ r: [...r] }); if (!c.hasNext) break; }
+            for (let page = 1; page <= 4; page++) { const c = await al.seasonChart(when.season, when.year, { adult, sort: by === 'FOR_YOU' ? 'POPULARITY_DESC' : by, page, net: page === 1 && by !== 'FOR_YOU' ? { ...net, part: (x: { media: Anime[] }) => part({ r: x.media }) } as al.HybridNet : net }); r.push(...c.media); if (page === 1 && by !== 'FOR_YOU') part({ r: [...r] }); if (!c.hasNext) break; }
             if (by !== 'FOR_YOU') return { r };
             const w = await guide.taste(net).catch((e) => { if (al.faultKind(e) === 'cancelled') throw e; return new Map<string, number>(); });
             const fits: Record<number, number> = {}; for (const a of r) { try { fits[a.id] = guide.fit(a, w); } catch { fits[a.id] = 0; } }
@@ -163,7 +163,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       const list = h('div'); body.append(list);
       netLoad<al.AiringItem[]>({
         host: list, signal: sc.next(), live: () => my === token, key: `schedule:${getSettings().animeAdult ? 1 : 0}`, empty: (x) => !x.length,
-        ask: async (net) => { const now = Math.floor(Date.now() / 1000); return (await al.airing(now - 6 * 3600, now + 7 * 86400, net)).filter((x) => getSettings().animeAdult || !x.media.isAdult); },
+        ask: async (net, part) => { const now = Math.floor(Date.now() / 1000); const keep = (xs: al.AiringItem[]) => xs.filter((x) => getSettings().animeAdult || !x.media.isAdult); return keep(await al.airing(now - 6 * 3600, now + 7 * 86400, { ...net, part: (x: al.AiringItem[]) => part(keep(x)) } as al.HybridNet, getSettings().animeAdult)); },
         show: (items, box) => {
           const now = Math.floor(Date.now() / 1000);
           const days = new Map<string, HTMLElement[]>(); const shown: al.AiringItem[] = [];
