@@ -31,6 +31,8 @@ export interface LibEpisode {
   /** Its run was asked for while the file was still downloading (started once whole, even after a restart). */
   want?: boolean;
   batches: LibBatch[];
+  /** Moments «Pick again» has offered for this episode (and let go since): never offered again until none is left. */
+  offered?: { stills: number[]; gifs: { start: number; end: number }[] };
 }
 export interface Library { v: 1; episodes: LibEpisode[] }
 export interface NewFile { src: string; name: string; size?: number; mtime?: number; task?: { id: string; file: number } }
@@ -124,6 +126,22 @@ export function savedMoments(e: LibEpisode): { gifs: { start: number; end: numbe
   const xs = e.batches.flatMap((b) => b.items);
   return { gifs: xs.filter((x) => x.kind === 'gif' && x.t !== undefined && x.end !== undefined).map((x) => ({ start: x.t!, end: x.end! })), stills: xs.filter((x) => x.kind === 'still' && x.t !== undefined).map((x) => x.t!) };
 }
+/** Every moment the episode has had: saved now, or offered by «Pick again» before (Tools 0.24.4: a fresh pick keeps away from all). */
+export function seenMoments(e: LibEpisode): { gifs: { start: number; end: number }[]; stills: number[] } {
+  const s = savedMoments(e); return { stills: [...s.stills, ...(e.offered?.stills ?? [])], gifs: [...s.gifs, ...(e.offered?.gifs ?? [])] };
+}
+/** How many offered moments an episode keeps of each kind (the oldest let go past it). */
+export const OFFERED_MAX = 400;
+/** Moments offered, remembered for the episode (kept with the list, so a restart does not offer them again).
+ *  `reset`: that kind starts over from these (every moment had been offered: the cycle begins again). */
+export function noteOffered(lib: Library, epId: string, o: { stills?: number[]; gifs?: { start: number; end: number }[]; reset?: { stills?: boolean; gifs?: boolean } }): Library {
+  return patchEp(lib, epId, (e) => {
+    const was = e.offered ?? { stills: [], gifs: [] }; const r = o.reset ?? {};
+    const stills = [...(r.stills ? [] : was.stills), ...(o.stills ?? [])].map((t) => Math.round(t * 1000) / 1000).slice(-OFFERED_MAX);
+    const gifs = [...(r.gifs ? [] : was.gifs), ...(o.gifs ?? []).map((g) => ({ start: g.start, end: g.end }))].slice(-OFFERED_MAX);
+    return { ...e, offered: { stills, gifs } };
+  });
+}
 /** One item put in another's place (a still made again: swapped, nudged). */
 export function replaceItem(lib: Library, oldPath: string, next: LibItem): Library {
   return { v: 1, episodes: lib.episodes.map((e) => (e.batches.some((b) => b.items.some((x) => x.path === oldPath)) ? { ...e, batches: e.batches.map((b) => ({ ...b, items: b.items.map((x) => (x.path === oldPath ? next : x)) })) } : e)) };
@@ -171,7 +189,7 @@ export function settle(lib: Library): Library {
   return { v: 1, episodes: lib.episodes.map((e) => (['queued', 'scanning', 'saving'].includes(e.state) ? { ...e, state: e.batches.length ? 'saved' : e.task ? 'download' : 'new', progress: undefined } : e)) };
 }
 export function parseLib(raw: string | null): Library {
-  try { const x = JSON.parse(raw ?? '') as Library; if (x && x.v === 1 && Array.isArray(x.episodes)) return dedupeLib(settle({ v: 1, episodes: x.episodes.filter((e) => e && typeof e.src === 'string' && typeof e.id === 'string').map((e) => ({ ...e, batches: Array.isArray(e.batches) ? e.batches : [] })) })); } catch { /* none */ }
+  try { const x = JSON.parse(raw ?? '') as Library; if (x && x.v === 1 && Array.isArray(x.episodes)) return dedupeLib(settle({ v: 1, episodes: x.episodes.filter((e) => e && typeof e.src === 'string' && typeof e.id === 'string').map((e) => ({ ...e, batches: Array.isArray(e.batches) ? e.batches : [], offered: e.offered && Array.isArray(e.offered.stills) && Array.isArray(e.offered.gifs) ? { stills: e.offered.stills.filter((t) => typeof t === 'number'), gifs: e.offered.gifs.filter((g) => g && typeof g.start === 'number' && typeof g.end === 'number') } : undefined })) })); } catch { /* none */ }
   return emptyLib();
 }
 export function loadLib(): Library { try { return parseLib(localStorage.getItem(LIB_KEY)); } catch { return emptyLib(); } }

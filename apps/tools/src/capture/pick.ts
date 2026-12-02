@@ -108,6 +108,64 @@ export function rerollOne(scan: ScanResult, picks: Pick[], index: number, o: Pic
   if (!c) return picks;
   const next = picks.slice(); next[index] = { t: c.t, scene: c.scene.index, bucket: k, reason: 'reroll' }; return next;
 }
+/* ---------- «Pick again»: fresh moments (Tools 0.24.4) ----------
+ * The re-roll above looked only inside a pick's own stretch and remembered nothing, so with two or three usable
+ * scenes a stretch it went from A to B and back to A: «Pick again» kept bringing the same pictures. A fresh moment
+ * is now one never offered or saved for the episode: at least `freshGap` seconds from every moment seen, from a scene
+ * not seen yet when there is one (else another frame of a seen scene, far enough and not alike), in the slot's own
+ * stretch first, then the nearest stretches; chosen among the best remaining by the seeded draw. A slot with nothing
+ * fresh left anywhere gets the best frame again, and says so (`stale`). */
+
+/** How far (s) a fresh moment keeps from every moment already offered, saved or kept: a twelfth of a stretch, 1.5–8 s. */
+export const freshGap = (scan: ScanResult, n: number): number => Math.max(1.5, Math.min(8, scan.duration / (Math.max(1, n) * 12)));
+/** Every usable frame of every scene (the scene's best first), each with its own score: the pool fresh picks come from. */
+function frames(scan: ScanResult, o: PickOptions): Cand[] {
+  const best = candidates(scan, o); const out: Cand[] = [...best]; const s = scan.samples;
+  const sharp = s.map((x) => x.sharp).sort((a, b) => a - b); const p50 = sharp[sharp.length >> 1] || 1;
+  const mot = s.map((x) => x.motion).sort((a, b) => a - b); const p90 = mot[Math.floor(mot.length * 0.9)] || 255;
+  for (const c of best) {
+    const sc = c.scene;
+    for (let i = sc.samples[0]; i <= sc.samples[1]; i++) {
+      const b = s[i]; if (!b || i === c.i || b.luma < DARK + 6 || inTransition(scan.cuts, b.t, 0.25) || b.sharp < 0.35 * p50 || (b.motion > p90 && b.motion > 18)) continue;
+      const score = Math.min(2, b.sharp / p50) + Math.min(1, sc.length / 4) * 0.6 - (b.motion / 40) - (b.luma > 235 ? 0.5 : 0) - 0.05;
+      out.push({ scene: sc, i, t: b.t, score, mid: b.t, subject: Math.min(1, (b.skin ?? 0) / 0.12) });
+    }
+  }
+  return out;
+}
+const far = (t: number, xs: number[], gap: number) => xs.every((x) => Math.abs(x - t) >= gap);
+/** Fresh moments for the slots `redo` of `picks` (the rest kept as they are): never within `freshGap` of a moment in
+ *  `seen` (offered before, saved) nor of another pick, spread by stretch, good frames only. `stale`: the slots that
+ *  had nothing fresh left (given the best frame again). The count stays the same. */
+export function freshStills(scan: ScanResult, picks: Pick[], redo: number[], o: PickOptions, seen: number[], seed: number): { picks: Pick[]; stale: number[] } {
+  const n = picks.length; const gap = freshGap(scan, n); const bucket = bucketer(scan, o, n); const rand = rng(seed);
+  const pool = frames(scan, o); const seenScenes = new Set(seen.map((t) => sceneAt(scan, t))); const dd = o.dupDistance ?? 10;
+  const seenHash = seen.map((t) => hashAt(scan, t));
+  const next = picks.slice(); const todo = new Set(redo.filter((i) => i >= 0 && i < n)); const stale: number[] = [];
+  const opt = { ...o, random: true };
+  for (const i of [...todo].sort((a, b) => a - b)) {
+    const cur = picks[i]; const k = cur.bucket >= 0 && cur.bucket < n ? cur.bucket : bucket(cur.t); const scenery = isSceneryBucket(k, n);
+    const others = next.filter((_, j) => j !== i && !(todo.has(j) && j > i)); const times = [...seen, ...others.map((p) => p.t), cur.t];
+    const fresh = pool.filter((c) => far(c.t, times, gap) && c.scene.index !== cur.scene);
+    const tier1 = fresh.filter((c) => !seenScenes.has(c.scene.index));
+    const tier2 = fresh.filter((c) => seenScenes.has(c.scene.index) && (!o.dropDupes || seenHash.every((h) => hashDist(scan.samples[c.i].hash, h) >= dd)));
+    let got: Cand | null = null;
+    for (const tier of [tier1, tier2]) {
+      if (!tier.length) continue;
+      // (Its own stretch first, then the nearest ones, one ring at a time.)
+      for (let d = 0; d < n && !got; d++) { const ring = tier.filter((c) => Math.abs(bucket(c.mid) - k) === d); if (ring.length) got = choose(ring, others, opt, scan, rand, scenery); }
+      if (got) break;
+    }
+    if (got) { next[i] = { t: Math.round(got.t * 1000) / 1000, scene: got.scene.index, bucket: k, reason: 'reroll' }; continue; }
+    // (Nothing fresh anywhere: the best of the stretch again — said so by the caller.)
+    stale.push(i); const again = choose(pool.filter((c) => bucket(c.mid) === k && c.scene.index !== cur.scene), others, { ...o, random: false }, scan, rand, scenery) ?? choose(candidates(scan, o), others, { ...o, random: false }, scan, rand, scenery);
+    if (again) next[i] = { t: Math.round(again.t * 1000) / 1000, scene: again.scene.index, bucket: k, reason: 'fallback' };
+  }
+  return { picks: next, stale };
+}
+/** The slots of a run's picks that fall on a moment already seen (within `freshGap`): the ones a run again redoes. */
+export const seenSlots = (scan: ScanResult, picks: Pick[], seen: number[]): number[] => { const gap = freshGap(scan, picks.length); return picks.map((p, i) => (far(p.t, seen, gap) ? -1 : i)).filter((i) => i >= 0); };
+
 /** Another frame of the SAME scene as `p` (the section's «another from this scene»): a sharp, bright, calm sample at least
  *  half a second from the one shown, by the seeded draw among the better half; null when the scene has no other. */
 export function swapInScene(scan: ScanResult, p: Pick, seed: number): Pick | null {
@@ -135,13 +193,13 @@ export function nudge(scan: ScanResult, p: Pick, by: number, unit: 'frame' | 'se
   return { ...p, t: Math.round(t * 1000) / 1000, scene: sceneAt(scan, t), reason: 'nudged' };
 }
 
-/** M short moments inside one scene each, with motion, spread out; looping ones preferred; or one per subtitle line. */
-export function pickGifMoments(scan: ScanResult, m: number, o: GifOptions): GifMoment[] {
-  m = Math.max(1, Math.floor(m)); const s = scan.samples; const R = rangesOf(scan, o); const rand = rng(o.seed ^ 0x51f15e);
-  const minL = Math.max(0.5, o.minLen), maxL = Math.max(minL, o.maxLen); const dd = o.dupDistance ?? 10;
+type GifWin = { start: number; end: number; scene: number; loop: number; score: number; mid: number; cue?: string; h: [number, number] };
+/** Every candidate GIF window (inside one scene, with motion, or bound by a line), scored. */
+function gifWindows(scan: ScanResult, o: GifOptions): GifWin[] {
+  const s = scan.samples; const R = rangesOf(scan, o);
+  const minL = Math.max(0.5, o.minLen), maxL = Math.max(minL, o.maxLen);
   const mot = s.map((x) => x.motion).sort((a, b) => a - b); const p40 = Math.max(1.5, mot[Math.floor(mot.length * 0.4)] || 0);
-  type W = { start: number; end: number; scene: number; loop: number; score: number; mid: number; cue?: string; h: [number, number] };
-  const wins: W[] = []; const edge = 0.3;
+  const wins: GifWin[] = []; const edge = 0.3;
   for (const sc of scan.scenes) {
     const a0 = sc.start + edge, b0 = sc.end - edge; if (b0 - a0 < minL) continue;
     if (R.length && (inRanges(R, a0) || inRanges(R, b0) || inRanges(R, (a0 + b0) / 2))) continue;
@@ -165,12 +223,44 @@ export function pickGifMoments(scan: ScanResult, m: number, o: GifOptions): GifM
       wins.push({ start: Math.round(sp.a * 1000) / 1000, end: Math.round(sp.b * 1000) / 1000, scene: sc.index, loop, score, mid: (sp.a + sp.b) / 2, cue: sp.cue, h: s[(i0 + i1) >> 1].hash });
     }
   }
+  return wins;
+}
+const gifOf = (w: GifWin, k: number): GifMoment => ({ start: w.start, end: w.end, scene: w.scene, bucket: k, reason: w.cue !== undefined ? 'line' : w.loop <= 8 ? 'loop' : 'motion', loop: w.loop, cue: w.cue });
+/** M short moments inside one scene each, with motion, spread out; looping ones preferred; or one per subtitle line. */
+export function pickGifMoments(scan: ScanResult, m: number, o: GifOptions): GifMoment[] {
+  m = Math.max(1, Math.floor(m)); const rand = rng(o.seed ^ 0x51f15e); const dd = o.dupDistance ?? 10;
+  const wins = gifWindows(scan, o);
   const bucket = bucketer(scan, o, m); const out: (GifMoment & { h: [number, number] })[] = [];
-  const pickFrom = (pool: W[]) => {
+  const pickFrom = (pool: GifWin[]) => {
     const ok = pool.filter((w) => !out.some((g) => g.scene === w.scene || (o.dropDupes && hashDist(g.h, w.h) < dd))).sort((a, b) => b.score - a.score);
     if (!ok.length) return null; if (!o.random) return ok[0]; const good = ok.slice(0, Math.max(3, Math.ceil(ok.length / 2))); return good[Math.floor(rand() * good.length)];
   };
-  for (let k = 0; k < m; k++) { const w = pickFrom(wins.filter((x) => bucket(x.mid) === k)); if (w) out.push({ start: w.start, end: w.end, scene: w.scene, bucket: k, reason: w.cue !== undefined ? 'line' : w.loop <= 8 ? 'loop' : 'motion', loop: w.loop, cue: w.cue, h: w.h }); }
-  for (let k = 0; k < m && out.length < m; k++) { if (out.some((g) => g.bucket === k)) continue; const w = pickFrom(wins); if (w) out.push({ start: w.start, end: w.end, scene: w.scene, bucket: k, reason: w.cue !== undefined ? 'line' : w.loop <= 8 ? 'loop' : 'motion', loop: w.loop, cue: w.cue, h: w.h }); }
+  for (let k = 0; k < m; k++) { const w = pickFrom(wins.filter((x) => bucket(x.mid) === k)); if (w) out.push({ ...gifOf(w, k), h: w.h }); }
+  for (let k = 0; k < m && out.length < m; k++) { if (out.some((g) => g.bucket === k)) continue; const w = pickFrom(wins); if (w) out.push({ ...gifOf(w, k), h: w.h }); }
   return out.sort((a, b) => a.start - b.start).map(({ h: _h, ...g }) => g);
 }
+/** A span's distance from another (0 when they overlap). */
+const spanGap = (a: { start: number; end: number }, b: { start: number; end: number }) => Math.max(0, Math.max(a.start, b.start) - Math.min(a.end, b.end));
+/** Fresh GIF moments for the slots `redo` (the same rule as the stills: never overlapping nor within `freshGap` of a
+ *  moment seen or kept, an unseen scene first, its stretch first, among the best windows left; `stale`: none left). */
+export function freshGifs(scan: ScanResult, gifs: GifMoment[], redo: number[], o: GifOptions, seen: { start: number; end: number }[], seed: number): { gifs: GifMoment[]; stale: number[] } {
+  const m = gifs.length; const gap = freshGap(scan, m); const bucket = bucketer(scan, o, m); const rand = rng(seed ^ 0x51f15e); const dd = o.dupDistance ?? 10;
+  const wins = gifWindows(scan, o); const seenScenes = new Set(seen.map((g) => sceneAt(scan, (g.start + g.end) / 2)));
+  const seenHash = seen.map((g) => hashAt(scan, (g.start + g.end) / 2));
+  const next = gifs.slice(); const todo = new Set(redo.filter((i) => i >= 0 && i < m)); const stale: number[] = [];
+  const best = (pool: GifWin[], random: boolean) => { const ok = pool.slice().sort((a, b) => b.score - a.score); if (!ok.length) return null; if (!random) return ok[0]; const good = ok.slice(0, Math.max(3, Math.ceil(ok.length / 2))); return good[Math.floor(rand() * good.length)]; };
+  for (const i of [...todo].sort((a, b) => a - b)) {
+    const cur = gifs[i]; const k = cur.bucket >= 0 && cur.bucket < m ? cur.bucket : bucket((cur.start + cur.end) / 2);
+    const others = next.filter((_, j) => j !== i && !(todo.has(j) && j > i)); const spans = [...seen, ...others, cur];
+    const usable = wins.filter((w) => w.scene !== cur.scene && !others.some((g) => g.scene === w.scene || (o.dropDupes && hashDist(hashAt(scan, (g.start + g.end) / 2), w.h) < dd)));
+    const fresh = usable.filter((w) => spans.every((x) => spanGap(w, x) >= gap));
+    const tier1 = fresh.filter((w) => !seenScenes.has(w.scene)); const tier2 = fresh.filter((w) => seenScenes.has(w.scene) && (!o.dropDupes || seenHash.every((h) => hashDist(w.h, h) >= dd)));
+    let got: GifWin | null = null;
+    for (const tier of [tier1, tier2]) { for (let d = 0; d < m && !got && tier.length; d++) { const ring = tier.filter((w) => Math.abs(bucket(w.mid) - k) === d); if (ring.length) got = best(ring, true); } if (got) break; }
+    if (got) { next[i] = gifOf(got, k); continue; }
+    stale.push(i); const again = best(usable.filter((w) => bucket(w.mid) === k), false) ?? best(usable, false); if (again) next[i] = gifOf(again, k);
+  }
+  return { gifs: next, stale };
+}
+/** The GIF slots that fall on a moment already seen (overlapping or within `freshGap`): the ones a run again redoes. */
+export const seenGifSlots = (scan: ScanResult, gifs: GifMoment[], seen: { start: number; end: number }[]): number[] => { const gap = freshGap(scan, gifs.length); return gifs.map((g, i) => (seen.some((x) => spanGap(g, x) < gap) ? i : -1)).filter((i) => i >= 0); };

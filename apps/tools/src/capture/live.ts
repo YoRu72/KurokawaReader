@@ -6,7 +6,7 @@ import { getSettings, updateSettings } from '../settings';
 import { captureIO } from './io';
 import { enqueue, estimateAll, type CaptureSource, type CaptureJob, type AllEstimate } from './job';
 import { allPresets, cleanRecipe, sectionPrefs, DEFAULT_RECIPE, type Recipe, type SectionPrefs } from './recipe';
-import { addEpisodes, addBatch, batchFromRun, batchFromClips, findEp, loadLib, patchEp, saveLib, savedMoments, type Library, type LibEpisode, type NewFile } from './library';
+import { addEpisodes, addBatch, batchFromRun, batchFromClips, findEp, loadLib, patchEp, saveLib, savedMoments, seenMoments, type Library, type LibEpisode, type NewFile } from './library';
 import { db } from '../db';
 import type { Task } from '../engine/types';
 import type { Pick } from './types';
@@ -145,8 +145,9 @@ export function runEpisode(id: string, o: { recipe?: Recipe; estimate?: AllEstim
   const ep = findEp(lib, id); if (!ep || isBusy(id)) return jobs.get(id) ?? null;
   const r = o.recipe ?? sectionRecipe();
   // (Tools 0.24.3: a run again of an episode does not make again the GIFs and stills it already has — the moments
-  // are chosen the same way each time, so a second run listed the same GIFs twice.)
-  const job = enqueue(sourceOf(ep), r, { estimate: o.estimate, picks: o.picks, skip: o.picks ? undefined : savedMoments(ep) });
+  // are chosen the same way each time, so a second run listed the same GIFs twice. Tools 0.24.4: the moments it has
+  // or was offered are taken in their place by fresh ones — the count kept —, see job.ts.)
+  const job = enqueue(sourceOf(ep), r, { estimate: o.estimate, picks: o.picks, skip: o.picks ? undefined : seenMoments(ep) });
   trackJob(id, job); return job;
 }
 /** A run of an episode followed: its state on the card, what it saved added as a batch (a clip export's too). */

@@ -316,3 +316,5 @@ html:not(.pc) .cap-ep-acts .icon-btn { width: 48px; height: 48px; }
 html:not(.pc) .cap-ep-acts .btn { padding-inline: 8px; gap: 6px; }
 html:not(.pc) .cap-adds .btn { white-space: nowrap; padding-inline: 10px; gap: 6px; min-height: 48px; }
 @media (max-width: 380px) { html:not(.pc) .cap-ep-acts .btn svg { display: none; } }
+/* Tools 0.24.4: the save log (plain text, copied whole). */
+.cap-savelog { white-space: pre-wrap; word-break: break-word; font-size: 0.8rem; line-height: 1.45; max-height: 60vh; overflow: auto; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-2, rgba(127, 127, 127, 0.12)); unicode-bidi: plaintext; }

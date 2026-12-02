@@ -399,5 +399,56 @@ ok('preset removed', C.allPresets(C.removePreset(st, st.presets[0].id)).length =
   ok('progress: one bar for the whole run, never going back, ending at 1', seq.every((x, i) => !i || x >= seq[i - 1] - 1e-9) && Math.abs(seq[seq.length - 1] - 1) < 1e-9 && seq[0] === 0, seq.map((x) => x.toFixed(2)));
 }
 
+/* ---------- Tools 0.24.4: «Pick again» — fresh moments every time ---------- */
+{
+  // A 10-minute made-up episode: 120 scenes of 3–7 s, every ninth one dark.
+  const P = []; for (let i = 0; i < 120; i++) P.push({ scene: 3 + (i % 5), luma: i % 9 === 4 ? 12 : 110 }); const SE = build(P); const DE = SE[SE.length - 1].t + 0.34; const scE = scanOf(SE, DE);
+  const O4 = { skipRanges: true, dropDupes: true, rejectBad: true, random: false, seed: 1 };
+  const n = 12; const gap = C.freshGap(scE, n); let picks = C.pickStills(scE, n, O4); const pinned = picks[0];
+  const seen = picks.map((p) => p.t); const rounds = [picks.map((p) => p.t)]; let anyStale = false;
+  for (let r = 0; r < 3; r++) {
+    const redo = picks.map((_, i) => i).filter((i) => i !== 0); const f = C.freshStills(scE, picks, redo, { ...O4, seed: 100 + r }, seen, 100 + r);
+    anyStale = anyStale || f.stale.length > 0; seen.push(...f.picks.map((p) => p.t)); picks = f.picks; rounds.push(picks.map((p) => p.t));
+  }
+  const unpinned = rounds.map((r) => r.slice(1)); const flat = unpinned.flat();
+  if (process.env.SHOW) console.log(rounds.map((r) => r.map((x) => x.toFixed(1)).join(' ')).join('\n'));
+  ok('pick again: three presses give three sets with no moment in common (nor with the first)', !anyStale && flat.every((t, i) => flat.every((u, j) => i === j || Math.abs(t - u) >= gap - 1e-6)), rounds.map((r) => r.map((x) => x.toFixed(1)).join(' ')));
+  ok('pick again: the pinned one kept every time', rounds.every((r) => r[0] === pinned.t));
+  ok('pick again: the count stays the same', rounds.every((r) => r.length === n));
+  ok(`pick again: every new moment at least ${gap.toFixed(1)} s from every moment shown before`, rounds.slice(1).every((r, k) => r.slice(1).every((t) => rounds.slice(0, k + 1).flat().every((u) => u === pinned.t && t === u ? true : Math.abs(t - u) >= gap - 1e-6))));
+  const bucketOf = (t) => Math.min(n - 1, Math.floor((t / DE) * n));
+  ok('pick again: spread over the episode (each in or beside its own stretch, most stretches covered)', rounds.slice(1).every((r) => new Set(r.map(bucketOf)).size >= n - 2 && r.every((t, i) => Math.abs(bucketOf(t) - bucketOf(rounds[0][i])) <= 1)), rounds.slice(1).map((r) => r.map(bucketOf)));
+  ok('pick again: never a dark frame, never inside a transition', flat.every((t) => SE[C.nearest(scE, t)].luma >= 20 && !C.inTransition(scE.cuts, t, 0.2)));
+  // One slot only
+  const before = picks.slice(); const one = C.freshStills(scE, before, [5], { ...O4, seed: 9 }, seen, 9);
+  ok('pick again one slot: that one changes to a fresh moment, the rest stay', one.picks.every((p, i) => (i === 5 ? seen.every((u) => Math.abs(u - p.t) >= gap - 1e-6) : p.t === before[i].t)), one.picks[5]);
+  // Exhaustion: a short clip of 6 scenes, 3 asked
+  const SX = build([{ scene: 4 }, { scene: 4 }, { scene: 4 }, { scene: 4 }, { scene: 4 }, { scene: 4 }]); const scX = scanOf(SX, SX[SX.length - 1].t + 0.34);
+  let px = C.pickStills(scX, 3, O4); const sx = px.map((p) => p.t); let stale = null; let presses = 0;
+  while (presses < 8 && !stale) { presses++; const f = C.freshStills(scX, px, [0, 1, 2], { ...O4, seed: presses }, sx, presses); if (f.stale.length) stale = f; sx.push(...f.picks.map((p) => p.t)); px = f.picks; }
+  ok('pick again: when nothing fresh is left it says so (stale) and still gives the count asked — the best again', !!stale && stale.picks.length === 3 && stale.picks.every((p) => p && p.t >= 0), { presses, stale });
+  // GIF moments
+  const GO = { ...O4, minLen: 1, maxLen: 2, byLine: false }; let gm = C.pickGifMoments(scE, 4, GO); const gpin = gm[1]; const gseen = gm.map((g) => ({ start: g.start, end: g.end })); const grounds = [gm];
+  let gStale = false; for (let r = 0; r < 3; r++) { const f = C.freshGifs(scE, gm, [0, 2, 3], { ...GO, seed: 50 + r }, gseen, 50 + r); gStale = gStale || f.stale.length > 0; gseen.push(...f.gifs.map((g) => ({ start: g.start, end: g.end }))); gm = f.gifs; grounds.push(gm); }
+  const gflat = grounds.flatMap((r) => r.filter((_, i) => i !== 1)); const gg = C.freshGap(scE, 4);
+  const sgap = (a, b) => Math.max(0, Math.max(a.start, b.start) - Math.min(a.end, b.end));
+  ok('pick again GIFs: three presses, three sets of moments, none overlapping or near another', !gStale && gflat.every((a, i) => gflat.every((b, j) => i === j || sgap(a, b) >= gg - 1e-6)), grounds.map((r) => r.map((g) => `${g.start}-${g.end}`).join(' ')));
+  ok('pick again GIFs: the pinned one kept, the count the same, each inside one scene', grounds.every((r) => r.length === 4 && r[1].start === gpin.start && r.every((g) => C.sceneAt(scE, g.start) === C.sceneAt(scE, g.end - 0.01))));
+  // A run again (Smart pick twice): the same count, no moment the episode has
+  const savedS = C.pickStills(scE, n, O4); const savedT = savedS.map((p) => p.t); const first = C.pickStills(scE, n, O4);
+  const redo = C.seenSlots(scE, first, savedT); const again = C.freshStills(scE, first, redo, O4, savedT, 3).picks; const kept = C.skipSaved(again, [], { stills: savedT, gifs: [] }, 24).picks;
+  ok('run again: every slot on a saved moment moved to a fresh one — the count kept, no duplicate', redo.length === n && kept.length === n && kept.every((p) => savedT.every((u) => Math.abs(u - p.t) >= gap - 1e-6)), { redo: redo.length, kept: kept.length });
+  ok('first pick of a new episode: unchanged and the same each time', JSON.stringify(C.pickStills(scE, n, O4)) === JSON.stringify(first) && C.seenSlots(scE, first, []).length === 0);
+  // The episode's memory of offered moments, kept across a restart
+  let lib = C.addEpisodes(C.emptyLib(), [{ src: '/v/e.mkv', name: 'e.mkv' }], 1).lib; const eid = lib.episodes[0].id;
+  lib = C.addBatch(lib, eid, { id: 'b1', dir: '/o', at: 1, items: [{ kind: 'still', path: '/o/e 1.png', name: 'e 1.png', t: 10, at: 1 }] });
+  lib = C.noteOffered(lib, eid, { stills: [33.3, 61], gifs: [{ start: 5, end: 7 }] }); const back = C.parseLib(JSON.stringify(lib));
+  const sm = C.seenMoments(back.episodes[0]);
+  ok('memory: offered moments kept with the list (after a restart) and counted as seen with the saved ones', sm.stills.includes(10) && sm.stills.includes(33.3) && sm.stills.includes(61) && sm.gifs.length === 1, sm);
+  lib = C.noteOffered(back, eid, { stills: [80], reset: { stills: true } }); ok('memory: starts over when everything was offered', JSON.stringify(lib.episodes[0].offered.stills) === '[80]' && lib.episodes[0].offered.gifs.length === 1, lib.episodes[0].offered);
+  let big = lib; for (let i = 0; i < 9; i++) big = C.noteOffered(big, eid, { stills: Array.from({ length: 100 }, (_, k) => i * 100 + k) }); ok('memory: kept to its cap', big.episodes[0].offered.stills.length === C.OFFERED_MAX);
+  ok('memory: a malformed one read back is dropped, not trusted', C.parseLib(JSON.stringify({ v: 1, episodes: [{ ...lib.episodes[0], offered: { stills: 'x' } }] })).episodes[0].offered === undefined);
+}
+
 console.log(fails ? `capturelogic: ${fails} FAILED, ${passes} passed` : `capturelogic: all ${passes} passed`);
 process.exit(fails ? 1 : 0);
