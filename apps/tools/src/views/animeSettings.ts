@@ -14,7 +14,7 @@ import * as PL from '../anime/plugins';
 
 const card = (id: string, title: string, ...kids: (Node | null)[]) => h('section', { class: 'card', id }, h('h3', null, title), ...kids.filter((k): k is Node => !!k));
 const row = (label: string, control: Node, hint?: string) => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control);
-const toggle = (label: string, on: boolean, set: (v: boolean) => void) => { const c = h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }); return h('label', { class: 'row switch-row' }, h('span', null, label), c); };
+const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: string) => { const c = h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }); return h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), c); };
 
 /** The AniList account (Settings shows it on its own, near the top, once the Anime add-on is in): linked, who it is
  *  and the progress sent by itself; else how to link it. */
@@ -39,6 +39,7 @@ export function animeSettingsCard(rerender: () => void): HTMLElement {
     row(t('animeLookup'), pickButton(t('animeLookup'), [['quality', t('lookupQuality')], ['size', t('lookupSize')], ['seeders', t('lookupSeeders')]], s.animeLookup ?? 'quality', (v) => updateSettings({ animeLookup: v as 'quality' }), t('close'))),
     row(t('animeTitleLang'), pickButton(t('animeTitleLang'), [['preferred', t('titlePreferred')], ['romaji', t('titleRomaji')], ['english', t('titleEnglish')], ['native', t('titleNative')]], s.animeTitleLang, (v) => updateSettings({ animeTitleLang: v as 'preferred' }), t('close'))),
     toggle(t('animeAdult'), s.animeAdult, (v) => updateSettings({ animeAdult: v })),
+    toggle(t('hideUnreleased'), !!s.hideUnreleased, (v) => updateSettings({ hideUnreleased: v }), t('hideUnreleasedHint')),
     // (Where the catalogue is read from: AniList with the mirror beside it, or one of them; the list itself is always AniList's.)
     h('div', { class: 'anime-source' }, row(t('animeSourceTitle'), pickButton(t('animeSourceTitle'), [['auto', t('animeSourceAuto')], ['anilist', t('animeSourceAniList')], ['mirror', t('animeSourceMirror')]], s.animeSource ?? 'auto', (v) => updateSettings({ animeSource: v as 'auto' }), t('close')), t('animeSourceHint'))),
   ];

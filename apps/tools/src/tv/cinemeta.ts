@@ -5,7 +5,7 @@ import { request } from '../http';
 
 export type TvKind = 'movie' | 'series';
 export interface TvMeta {
-  id: string; type: TvKind; name: string; poster?: string; background?: string; logo?: string; description?: string; year?: string; releaseInfo?: string;
+  id: string; type: TvKind; name: string; poster?: string; background?: string; logo?: string; description?: string; year?: string; releaseInfo?: string; /** the release date (ISO), when the catalogue gives it */ released?: string;
   imdbRating?: string; genres: string[]; runtime?: string; cast?: string[]; director?: string[]; country?: string; status?: string; tvdb?: number; tmdb?: number;
   trailer?: string; videos?: TvEpisode[];
   /** A title that came from a manifest add-on: the add-on's id and its own type name (for its title data). */
@@ -28,10 +28,10 @@ async function get<T>(url: string, ttl = 30 * 60000): Promise<T> {
   const v = JSON.parse(r.body) as T; cache.set(url, { at: Date.now(), v }); if (cache.size > 120) cache.delete(cache.keys().next().value!);
   return v;
 }
-type Raw = { id?: string; imdb_id?: string; type?: string; name: string; poster?: string; background?: string; logo?: string; description?: string; year?: string | number; releaseInfo?: string; imdbRating?: string; genres?: string[]; genre?: string[]; runtime?: string; cast?: string[]; director?: string[] | string; country?: string; status?: string; tvdb_id?: number | string; moviedb_id?: number; trailers?: { source: string; type: string }[]; videos?: { id: string; season: number; episode?: number; number?: number; name?: string; title?: string; released?: string; firstAired?: string; thumbnail?: string; overview?: string; description?: string }[] };
+type Raw = { id?: string; imdb_id?: string; type?: string; name: string; poster?: string; background?: string; logo?: string; description?: string; year?: string | number; releaseInfo?: string; released?: string; imdbRating?: string; genres?: string[]; genre?: string[]; runtime?: string; cast?: string[]; director?: string[] | string; country?: string; status?: string; tvdb_id?: number | string; moviedb_id?: number; trailers?: { source: string; type: string }[]; videos?: { id: string; season: number; episode?: number; number?: number; name?: string; title?: string; released?: string; firstAired?: string; thumbnail?: string; overview?: string; description?: string }[] };
 const toMeta = (m: Raw, type: TvKind): TvMeta => ({
   id: m.imdb_id || m.id || '', type: (m.type as TvKind) || type, name: m.name, poster: m.poster, background: m.background, logo: m.logo, description: m.description,
-  year: m.year ? String(m.year) : undefined, releaseInfo: m.releaseInfo, imdbRating: m.imdbRating, genres: m.genres ?? m.genre ?? [], runtime: m.runtime, cast: m.cast?.slice(0, 12),
+  year: m.year ? String(m.year) : undefined, releaseInfo: m.releaseInfo, released: m.released, imdbRating: m.imdbRating, genres: m.genres ?? m.genre ?? [], runtime: m.runtime, cast: m.cast?.slice(0, 12),
   director: Array.isArray(m.director) ? m.director : m.director ? [m.director] : undefined, country: m.country, status: m.status, tvdb: m.tvdb_id ? Number(m.tvdb_id) : undefined, tmdb: m.moviedb_id,
   trailer: m.trailers?.find((x) => x.type === 'Trailer')?.source ?? m.trailers?.[0]?.source,
   videos: m.videos?.filter((v) => v.season !== undefined).map((v) => ({ id: v.id, season: v.season, episode: v.episode ?? v.number ?? 0, name: v.name ?? v.title ?? '', released: v.released ?? v.firstAired, thumbnail: v.thumbnail, overview: v.overview ?? v.description })).sort((a, b) => a.season - b.season || a.episode - b.episode),

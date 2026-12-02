@@ -4915,6 +4915,8 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   nextUpTitle: "Next: {name}", nextUpIn: "Starts in {n} s", nextUpPlay: "Play now", nextUpManual: "Picking a stream by itself is off for the next episode.",
   // Cards, rows and the offline state (src/ui/cards.ts, src/ui/offline.ts)
   cardWatched: "Watched", cardWatchedPct: "{n}% watched", rowLoading: "Loading this row", offlineTitle: "You are offline", offlineHint: "Connect to the internet and this loads again by itself.", offlineRetry: "Retry",
+  // The home: hero, rows, the rows' index, the search field, the first row of tiles (src/ui/homeHero.ts, src/ui/homeRows.ts)
+  viewAll: "View all", heroOpen: "Open", heroPlay: "Play", heroDetails: "Details", heroAddList: "Add to list", heroInList: "In your list", heroLabel: "Featured titles", heroDots: "Featured titles, one by one", heroDotN: "Title {n} of {all}", homeRowsIndex: "Rows of this page", homeSearchHint: "Search or paste link", homeCatalogues: "Catalogues and genres", hideUnreleased: "Hide unreleased", hideUnreleasedHint: "Titles not out yet are left out of the home's rows and its featured titles.",
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

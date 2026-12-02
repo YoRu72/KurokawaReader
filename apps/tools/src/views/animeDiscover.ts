@@ -8,7 +8,9 @@ import { navigate } from '../router';
 import { getSettings } from '../settings';
 import * as al from '../anilist';
 import type { Anime } from '../anilist';
-import { hero, rail, poster, tile, continueCard, hueOf } from '../ui/discover';
+import { hero, rail, poster, tile, continueCard, hueOf, type PosterItem } from '../ui/discover';
+import { heroApi, pickHeroItems, hideUnreleased, type HeroItem } from '../ui/homeHero';
+import { homeSearch, rowKeys, scrubber, catTile, goToRow, type CatTile } from '../ui/homeRows';
 import { titleOf, fmtFormat, fmtUntil, seasonName, presetSearch, type AnimeTab } from './anime';
 import { coverOf, coverFor, customCover, coversReady } from '../anime/covers';
 import { cached, keep } from '../anime/listCache';
@@ -32,40 +34,59 @@ function airingBadge(a: Anime & { sequel?: boolean }): { text: string; kind: 'ne
   return null;
 }
 
+/** The home rows' card of a show: 16:9, its banner (its cover, cropped, when it has none), its name over it. */
+const land = (a: Anime, p: Omit<PosterItem, 'shape' | 'key' | 'backdrop' | 'image' | 'title' | 'onClick'>): HTMLElement => poster({ ...p, key: String(a.id), shape: 'landscape', backdrop: customCover(a.id) ? undefined : a.banner, image: coverOf(a), title: titleOf(a), onClick: open(a) });
+const notOut = (a: Anime) => a.status === 'NOT_YET_RELEASED';
+/** «Hide unreleased» applied to a row. */
+const out = (xs: Anime[]) => (hideUnreleased() ? xs.filter((a) => !notOut(a)) : xs);
 /** A row's items made into cards: one that cannot be made (an odd show) is left out, the row stays. */
 const each = <X, Y>(xs: X[], f: (x: X, i: number) => Y): Y[] => xs.flatMap((x, i) => { try { return [f(x, i)]; } catch { return []; } });
 
 export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signal: AbortSignal; retry: () => void; goTab: (tab: AnimeTab) => void }): void {
   const adult = getSettings().animeAdult;
   const heroBox = h('div', { class: 'dc-hero-box' }, hero([]));
+  const top = h('div', { class: 'dc-top' }, homeSearch('anime'), heroBox);
   const cont = rail(t('continueWatching'), 'history', { kind: 'cont', count: 3 }); cont.el.hidden = true;
-  const trending = rail(t('dcTrendingToday'), 'flash');
-  const airing = rail(t('dcAiringNow'), 'tv', { seeAll: () => o.goTab('schedule') });
-  const season = rail(`${seasonName(al.seasonOf().season)} ${localDigits(al.seasonOf().year)}`, 'calendar', { seeAll: () => o.goTab('season') });
+  const trending = rail(t('dcTrendingToday'), 'flash', { kind: 'land' });
+  const airing = rail(t('dcAiringNow'), 'tv', { kind: 'land', seeAll: () => o.goTab('schedule') });
+  const season = rail(`${seasonName(al.seasonOf().season)} ${localDigits(al.seasonOf().year)}`, 'calendar', { kind: 'land', seeAll: () => o.goTab('season') });
   const studios = rail(t('dcStudios'), 'apps', { kind: 'square', seeAll: () => { presetSearch({}); o.goTab('search'); } });
   const genres = rail(t('dcGenres'), 'grid', { kind: 'tile' });
   const seasons = rail(t('dcSeasons'), 'calendar', { kind: 'tile', count: 4 });
   const decades = rail(t('dcDecades'), 'clock', { kind: 'tile' });
-  const top = rail(t('dcTopRated'), 'star', { seeAll: () => { presetSearch({ sort: 'SCORE_DESC' }); o.goTab('search'); } });
-  const movies = rail(t('dcMovies'), 'film', { seeAll: () => { presetSearch({ formats: ['MOVIE'] }); o.goTab('search'); } });
-  body.append(heroBox, cont.el, trending.el, airing.el, season.el, studios.el, genres.el, seasons.el, decades.el, top.el, movies.el);
+  const top10 = rail(t('dcTopRated'), 'star', { kind: 'land', seeAll: () => { presetSearch({ sort: 'SCORE_DESC' }); o.goTab('search'); } });
+  const movies = rail(t('dcMovies'), 'film', { kind: 'land', seeAll: () => { presetSearch({ formats: ['MOVIE'] }); o.goTab('search'); } });
+  // (The first row of big tiles: the page's own rows — each goes to it —, the schedule and the list, then the genres.)
+  const cats = rail(t('homeCatalogues'), 'apps', { kind: 'square', count: 6 }); cats.row.classList.add('dc-k-cat');
+  const toRow = (r: { el: HTMLElement }, ic: string): CatTile => ({ label: r.el.getAttribute('aria-label') ?? '', icon: ic, onClick: () => goToRow(r.el) });
+  cats.fill([toRow(trending, 'flash'), toRow(airing, 'tv'), toRow(season, 'calendar'), toRow(top10, 'star'), toRow(movies, 'film'), toRow(studios, 'apps'),
+    { label: t('animeSchedule'), icon: 'clock', onClick: () => o.goTab('schedule') }, ...(al.linked() ? [{ label: t('animeMyList'), icon: 'bookmark', onClick: () => o.goTab('list') }] : []),
+    ...GENRES.slice(0, 8).map((g) => ({ label: genreName(g), icon: 'grid', sub: t('dcGenres'), onClick: () => { presetSearch({ genres: [g] }); o.goTab('search'); } }))].map(catTile));
+  body.append(top, cont.el, trending.el, cats.el, airing.el, season.el, studios.el, genres.el, seasons.el, decades.el, top10.el, movies.el);
   body.classList.add('dc-page');
+  rowKeys(body); const stopScrub = scrubber(body); o.signal.addEventListener('abort', stopScrub, { once: true });
 
   // ---- the rows from AniList, in one request
+  const heroOf = (a: Anime): HeroItem => ({
+    key: String(a.id), image: a.banner ?? a.cover, title: titleOf(a), color: a.color, onClick: open(a),
+    play: { label: a.entry?.status === 'CURRENT' ? t('heroPlay') : undefined, run: open(a) },
+    facts: [a.format ? fmtFormat(a.format) : '', ...a.genres.slice(0, 2).map(genreName), a.duration ? countMinutes(a.duration) : '', yearsOf(a)].filter(Boolean),
+    chips: [...(a.status === 'RELEASING' ? [{ text: t('dcOngoing'), kind: 'status' as const }] : a.status === 'FINISHED' ? [{ text: t('dcFinished'), kind: 'status' as const }] : []), ...(a.score ? [{ text: `${localDigits(a.score)}%`, kind: 'score' as const }] : []), ...(a.studio ? [a.studio] : [])],
+    text: a.description?.replace(/\s+/g, ' ').slice(0, 400),
+    list: al.linked() ? { on: !!a.entry, run: async () => { await al.saveOrQueue(a.id, { status: 'PLANNING', progress: 0, score: 0 }, null); return true; } } : undefined,
+  });
   const fillFrom = (d: al.DiscoverData) => {
     // (The mirror has no banners: its covers stand in, so the hero is never an empty card.)
-    const withBanner = d.trending.filter((a) => a.banner); const heroes = (withBanner.length ? withBanner : d.trending.filter((a) => a.cover)).slice(0, 8);
-    heroBox.replaceChildren(hero(each(heroes, (a) => ({
-      image: a.banner ?? a.cover, title: titleOf(a), color: a.color, onClick: open(a),
-      facts: [a.format ? fmtFormat(a.format) : '', ...a.genres.slice(0, 2).map(genreName), a.duration ? countMinutes(a.duration) : '', yearsOf(a)].filter(Boolean),
-      chips: [a.status === 'RELEASING' ? t('dcOngoing') : a.status === 'FINISHED' ? t('dcFinished') : '', a.score ? `${localDigits(a.score)}%` : '', a.studio ?? ''].filter(Boolean),
-      text: a.description?.replace(/\s+/g, ' ').slice(0, 260),
-    }))));
-    trending.fill(each(d.trending, (a, i) => poster({ image: coverOf(a), title: titleOf(a), ...seenOf(a), sub: yearsOf(a), color: a.color, badge: t('dcRank', { n: localDigits(i + 1) }), badgeKind: i < 3 ? 'rank' : 'plain', overlay: overlayOf(a), onClick: open(a) })));
-    airing.fill(each(d.airing, (a) => { const b = airingBadge(a); return poster({ image: coverOf(a), title: titleOf(a), ...seenOf(a), sub: a.nextAiring ? t('animeNextEp', { n: a.nextAiring.episode, t: fmtUntil(a.nextAiring.airingAt - Date.now() / 1000) }) : yearsOf(a), color: a.color, badge: b?.text, badgeKind: b?.kind, overlay: overlayOf(a), onClick: open(a) }); }));
-    season.fill(each(d.season, (a) => poster({ image: coverOf(a), title: titleOf(a), ...seenOf(a), sub: a.episodes ? countEpisodes(a.episodes) : yearsOf(a), color: a.color, overlay: overlayOf(a), onClick: open(a) })));
-    top.fill(each(d.top, (a, i) => poster({ image: coverOf(a), title: titleOf(a), ...seenOf(a), sub: yearsOf(a), color: a.color, badge: `#${localDigits(i + 1)}`, badgeKind: 'plain', overlay: overlayOf(a), onClick: open(a) })));
-    movies.fill(each(d.movies, (a) => poster({ image: coverOf(a), title: titleOf(a), ...seenOf(a), sub: yearsOf(a), color: a.color, overlay: score10(a), onClick: open(a) })));
+    const byId = new Map<string, Anime>(); for (const a of [...d.trending, ...d.airing]) byId.set(String(a.id), a);
+    const withBanner = d.trending.filter((a) => a.banner);
+    const heroes = pickHeroItems([{ key: 'trending', items: withBanner.length ? withBanner : d.trending.filter((a) => a.cover) }], { id: (a) => String(a.id), art: (a) => !!(a.banner ?? a.cover), unreleased: notOut });
+    const el = hero(each(heroes, heroOf), { itemFor: (k) => { const a = byId.get(k); return a ? heroOf(a) : null; } });
+    heroBox.replaceChildren(el); heroApi(el)?.follow(trending.row);
+    trending.fill(each(out(d.trending), (a, i) => land(a, { ...seenOf(a), sub: yearsOf(a), color: a.color, badge: t('dcRank', { n: localDigits(i + 1) }), badgeKind: i < 3 ? 'rank' : 'plain', overlay: overlayOf(a) })));
+    airing.fill(each(out(d.airing), (a) => { const b = airingBadge(a); return land(a, { ...seenOf(a), sub: a.nextAiring ? t('animeNextEp', { n: a.nextAiring.episode, t: fmtUntil(a.nextAiring.airingAt - Date.now() / 1000) }) : yearsOf(a), color: a.color, badge: b?.text, badgeKind: b?.kind, overlay: overlayOf(a) }); }));
+    season.fill(each(out(d.season), (a) => land(a, { ...seenOf(a), sub: a.episodes ? countEpisodes(a.episodes) : yearsOf(a), color: a.color, overlay: overlayOf(a) })));
+    top10.fill(each(out(d.top), (a, i) => land(a, { ...seenOf(a), sub: yearsOf(a), color: a.color, badge: `#${localDigits(i + 1)}`, badgeKind: 'plain', overlay: overlayOf(a) })));
+    movies.fill(each(out(d.movies), (a) => land(a, { ...seenOf(a), sub: yearsOf(a), color: a.color, overlay: score10(a) })));
   };
   // (The page's own request: the last good page painted at once with the quiet «refreshing» mark; AniList asked without
   // waiting on a pause, the mirror beside it only when AniList is held, failed or slow (anilist.ts hybrid). A rate
@@ -91,7 +112,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
       if (painted && busy) { note.refreshing(); later(Math.max(al.scaled(1500), al.alQueue.paused() + 400), () => run(mirrorSeed)); return; }
       if (painted) { note.failed(e, false, () => run(mirrorSeed)); return; }
       if (!retried && al.faultKind(e) !== 'offline' && al.faultKind(e) !== 'bad') { later(busy ? Math.max(al.scaled(1500), al.alQueue.paused() + 400) : al.scaled(1500), () => run(mirrorSeed, true)); return; }
-      heroBox.replaceChildren(); for (const r of [trending, airing, season, top, movies]) r.el.hidden = true; note.plain(e, o.retry);
+      heroBox.replaceChildren(); for (const r of [trending, airing, season, top10, movies]) r.el.hidden = true; note.plain(e, o.retry);
     });
   };
   run();

@@ -1,0 +1,121 @@
+// node tests/homerows.cjs [en|ar] : the home's rows (src/ui/discover.ts rail and landscape card, src/ui/homeRows.ts),
+// with fakes only (catalogue, AniList and pictures made here; nothing else reached):
+//   · landscape cards: base x 1.9 wide, the picture 16:9, the title's logo over it (its name when it has none), the
+//     name and a line of facts under it; on the computer, the card under the pointer grows a little and glows;
+//   · ‹ › turn a row by one screen: the card cut at the far edge comes to the near edge; ‹ is greyed at the start;
+//   · keys: → / ← (mirrored right-to-left) walk a row, ↓ goes to the next row, Enter opens the title;
+//   · «View all» (the computer) / «See all» (the phone, 48 px tall) opens the whole catalogue;
+//   · rows load when near: the anime page's studios are asked only once that row is scrolled near;
+//   · the first row of tiles: our own icon and name on a tinted surface (no picture, no other service's art); a tile goes
+//     to its row; the «Search or paste link» field at the top sends a word to the search and a magnet to «Add»;
+//   · «Hide unreleased» keeps a title not out yet out of the rows and the hero;
+//   · the phone: no arrows, rows scroll by touch.
+const { chromium } = require('playwright'); const F = require('./homefix.cjs');
+const LANGS = process.argv[2] === 'en' || process.argv[2] === 'ar' ? [process.argv[2]] : ['en', 'ar'];
+let fails = 0, passes = 0; const ok = (name, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + name + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); };
+setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 600000).unref();
+const near = (a, b, e = 1) => Math.abs(a - b) <= e;
+const BASE = `(() => { const pr = document.createElement('i'); pr.style.cssText = 'position:fixed;visibility:hidden;width:var(--card-base)'; document.body.append(pr); const b = pr.getBoundingClientRect().width; pr.remove(); return b; })()`;
+
+(async () => {
+  const web = F.serve(); const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
+  for (const lang of LANGS) {
+    // ---------- the computer
+    {
+      const tag = `${lang} pc 1280`; const { ctx, p } = await F.open(br, { pc: true, w: 1280, h: 860, lang });
+      await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-k-land .dc-land'); await p.waitForTimeout(500);
+      const b = await p.evaluate(BASE);
+      const g = await p.evaluate(() => [...document.querySelectorAll('.dc-k-land')[0].querySelectorAll('.dc-land')].slice(0, 4).map((c) => { const r = c.getBoundingClientRect(); const pic = c.querySelector('.kc-pic').getBoundingClientRect(); return { key: c.dataset.key, w: r.width, pw: pic.width, ph: pic.height, logo: !!c.querySelector('img.dc-land-logo'), name: c.querySelector('.dc-land-name')?.textContent ?? '', title: c.querySelector('.kc-title').textContent, sub: c.querySelector('.kc-sub').textContent }; }));
+      ok(`${tag}: landscape cards are base x 1.9 (${(b * 1.9).toFixed(0)} px), their picture 16:9`, g.every((c) => near(c.w, b * 1.9) && near(c.ph, (c.pw * 9) / 16, 1)), { b, g });
+      ok(`${tag}: a title with a logo shows it over the picture; one without shows its name; name and facts under it`, g[0].logo && !g[1].logo && g[1].name.length > 2 && g.every((c) => c.title.length > 2 && c.sub.length > 2), g);
+      // hover: grows and glows
+      await p.evaluate(() => document.querySelector('.tv-body').scrollTo(0, 380)); await p.waitForTimeout(200);
+      await p.hover('.dc-k-land >> nth=0 >> .dc-land >> nth=1'); await p.waitForTimeout(450);
+      const hv = await p.evaluate(() => { const pic = document.querySelectorAll('.dc-k-land')[0].querySelectorAll('.dc-land')[1].querySelector('.kc-pic'); const cs = getComputedStyle(pic); const m = new DOMMatrix(cs.transform); return { scale: m.a, shadow: cs.boxShadow }; });
+      ok(`${tag}: the card under the pointer grows a little (x${hv.scale.toFixed(3)}) and glows`, hv.scale > 1.02 && hv.scale < 1.08 && /px/.test(hv.shadow) && hv.shadow !== 'none', hv);
+      // arrows
+      const row0 = p.locator('.dc-rail >> nth=1'); // (the first title row: the continue row is hidden)
+      const st0 = await p.evaluate(() => { const rail = [...document.querySelectorAll('.dc-rail')].find((r) => !r.hidden && r.querySelector('.dc-k-land')); const row = rail.querySelector('.kc-row'); const rr = row.getBoundingClientRect(); const cs = getComputedStyle(row); const rtl = cs.direction === 'rtl'; const padS = parseFloat(cs.paddingInlineStart), padE = parseFloat(cs.paddingInlineEnd);
+        const cut = [...row.children].findIndex((c) => { const b = c.getBoundingClientRect(); return rtl ? b.left < rr.left + padE - 1 : b.right > rr.right - padE + 1; });
+        return { x: row.scrollLeft, cw: row.clientWidth, cut, prevOff: rail.querySelector('.dc-prev').disabled, padS }; });
+      await p.evaluate(() => { const rail = [...document.querySelectorAll('.dc-rail')].find((r) => !r.hidden && r.querySelector('.dc-k-land')); rail.querySelector('.dc-next').click(); }); await p.waitForTimeout(900);
+      const st1 = await p.evaluate((cut) => { const rail = [...document.querySelectorAll('.dc-rail')].find((r) => !r.hidden && r.querySelector('.dc-k-land')); const row = rail.querySelector('.kc-row'); const rr = row.getBoundingClientRect(); const cs = getComputedStyle(row); const rtl = cs.direction === 'rtl'; const c = row.children[cut].getBoundingClientRect(); return { x: row.scrollLeft, start: rtl ? rr.right - c.right : c.left - rr.left, padS: parseFloat(cs.paddingInlineStart), prevOff: rail.querySelector('.dc-prev').disabled }; }, st0.cut);
+      const moved = Math.abs(st1.x - st0.x);
+      ok(`${tag}: ‹ is greyed at the start; › turns the row by a screen (${moved.toFixed(0)} of ${st0.cw} px) and the card that was cut comes to the near edge`, st0.prevOff && !st1.prevOff && moved > st0.cw * 0.55 && moved <= st0.cw && near(st1.start, st1.padS, 3), { st0, st1 });
+      await p.evaluate(() => { const rail = [...document.querySelectorAll('.dc-rail')].find((r) => !r.hidden && r.querySelector('.dc-k-land')); rail.querySelector('.dc-prev').click(); }); await p.waitForTimeout(900);
+      ok(`${tag}: ‹ turns it back to the start`, await p.evaluate(() => Math.abs([...document.querySelectorAll('.dc-rail')].find((r) => !r.hidden && r.querySelector('.dc-k-land')).querySelector('.kc-row').scrollLeft) < 2));
+      // keys
+      await p.evaluate(() => document.querySelector('.dc-k-land .dc-land').focus());
+      await p.keyboard.press(lang === 'ar' ? 'ArrowLeft' : 'ArrowRight');
+      const k1 = await p.evaluate(() => { const a = document.activeElement; return { key: a.dataset.key, idx: [...a.parentElement.children].indexOf(a) }; });
+      await p.keyboard.press(lang === 'ar' ? 'ArrowRight' : 'ArrowLeft'); const k0 = await p.evaluate(() => [...document.activeElement.parentElement.children].indexOf(document.activeElement));
+      await p.keyboard.press('ArrowDown'); const kd = await p.evaluate(() => ({ cls: document.activeElement.className, row: [...document.querySelectorAll('.kc-row')].indexOf(document.activeElement.parentElement) }));
+      await p.keyboard.press('ArrowUp'); const ku = await p.evaluate(() => document.activeElement.classList.contains('dc-land'));
+      ok(`${tag}: ${lang === 'ar' ? '← / →' : '→ / ←'} walk the row, ↓ goes to the next row (the tiles), ↑ back`, k1.idx === 1 && k0 === 0 && /dc-cat/.test(kd.cls) && ku, { k1, k0, kd, ku });
+      await p.keyboard.press('Enter'); await p.waitForFunction(() => location.hash.startsWith('#/tv/series/'));
+      ok(`${tag}: Enter opens the title`, /#\/tv\/series\/tt3/.test(await p.evaluate(() => location.hash)));
+      await p.goBack(); await p.waitForSelector('.dc-k-land .dc-land');
+      // View all
+      const va = await p.evaluate(() => { const b = document.querySelector('.dc-k-land').closest('.dc-rail').querySelector('.dc-all'); const r = b.getBoundingClientRect(); return { text: b.innerText.trim(), h: r.height }; });
+      ok(`${tag}: «View all» on the computer, at least 40 px tall`, va.h >= 40 && va.text.length > 2 && (lang === 'ar' || va.text !== (await p.evaluate(() => document.querySelector('.dc-all-phone').textContent))), va);
+      await p.click('.dc-all >> nth=0'); await p.waitForFunction(() => location.hash.includes('browse'));
+      ok(`${tag}: «View all» opens the whole catalogue`, true);
+      await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-k-cat .dc-cat');
+      // tiles
+      const tl = await p.evaluate(() => { const cs = [...document.querySelectorAll('.dc-cat')]; return { n: cs.length, imgs: document.querySelectorAll('.dc-k-cat img').length, icons: cs.every((c) => c.querySelector('.dc-cat-ic svg')), labels: cs.map((c) => c.querySelector('b').textContent), bg: cs.map((c) => getComputedStyle(c).backgroundColor), w: cs[0].getBoundingClientRect().width, h: cs[0].getBoundingClientRect().height }; });
+      ok(`${tag}: the first row of tiles: ${tl.n} tiles, each an icon and a name on a tinted surface, no picture`, tl.n >= 10 && tl.imgs === 0 && tl.icons && tl.labels.every((x) => x.length > 1) && new Set(tl.bg).size > 2 && near(tl.w, tl.h, 1), tl);
+      const warm = tl.bg.filter((c) => { const [r, g, bl] = c.match(/[\d.]+/g).map(Number); return r > bl + 30 && g > bl + 10; });
+      ok(`${tag}: no tile is yellow, amber or orange`, warm.length === 0, warm);
+      const y0 = await p.evaluate(() => document.querySelector('.tv-body').scrollTop);
+      await p.click('.dc-cat >> nth=3'); await p.waitForTimeout(900);
+      const y1 = await p.evaluate(() => { const body = document.querySelector('.tv-body'); const rail = [...document.querySelectorAll('.dc-rail')].find((r) => r.getAttribute('aria-label') === document.querySelectorAll('.dc-cat')[3].querySelector('b').textContent); return { y: body.scrollTop, top: rail.getBoundingClientRect().top - body.getBoundingClientRect().top }; });
+      ok(`${tag}: a catalogue tile goes to its row`, y1.y > y0 + 100 && y1.top >= -2 && y1.top < 60, { y0, y1 });
+      // search field
+      await p.evaluate(() => document.querySelector('.tv-body').scrollTo(0, 0));
+      const sf = await p.evaluate(() => { const f = document.querySelector('.dc-search'); const i = f.querySelector('input'); const g = f.querySelector('.dc-search-go').getBoundingClientRect(); return { ph: i.placeholder, h: f.getBoundingClientRect().height, gw: g.width, gh: g.height, top: f.getBoundingClientRect().top }; });
+      ok(`${tag}: «${sf.ph}» at the top, its button at least 40 px`, sf.ph.length > 4 && sf.h >= 40 && sf.gw >= 40 && sf.gh >= 40 && sf.top < 220, sf);
+      await p.fill('.dc-search input', 'harbour'); await p.press('.dc-search input', 'Enter'); await p.waitForFunction(() => location.hash.includes('tab=search'));
+      ok(`${tag}: a word goes to the search`, /q=harbour/.test(await p.evaluate(() => location.hash)));
+      await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-search input');
+      await p.fill('.dc-search input', 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567'); await p.press('.dc-search input', 'Enter'); await p.waitForFunction(() => location.hash.startsWith('#/add'));
+      ok(`${tag}: a pasted magnet goes to «Add a download»`, true);
+      ok(`${tag}: the page raised no error`, p.errs.length === 0, p.errs);
+      await ctx.close();
+    }
+    // ---------- lazy rows (the anime home: the studios asked only when near)
+    {
+      const tag = `${lang} pc 1280 anime`; const counts = {}; const { ctx, p } = await F.open(br, { pc: true, w: 1280, h: 860, lang });
+      await F.anilist(ctx, counts);
+      await p.goto(`${base}#/anime?tab=discover`); await p.waitForSelector('.dc-k-land .dc-land'); await p.waitForTimeout(1200);
+      const before = counts.studios ?? 0;
+      await p.evaluate(() => { const r = [...document.querySelectorAll('.dc-rail')].find((x) => x.querySelector('.dc-k-square:not(.dc-k-cat)')); r.scrollIntoView(); }); await p.waitForTimeout(1500);
+      ok(`${tag}: the studios row is asked for only when it comes near (${before} → ${counts.studios ?? 0})`, before === 0 && (counts.studios ?? 0) === 1, counts);
+      ok(`${tag}: the anime rows are landscape too (trending first)`, (await p.$$('.dc-k-land')).length >= 5);
+      ok(`${tag}: the page raised no error`, p.errs.length === 0, p.errs);
+      await ctx.close();
+    }
+    // ---------- «Hide unreleased»
+    for (const hide of [false, true]) {
+      const tag = `${lang} pc «Hide unreleased» ${hide ? 'on' : 'off'}`;
+      const { ctx, p } = await F.open(br, { pc: true, w: 1280, h: 860, lang, settings: { hideUnreleased: hide }, meta: (i, type) => (i === 1 && type === 'series' ? { released: '2099-05-01T00:00:00.000Z', releaseInfo: '2099' } : {}) });
+      await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-k-land .dc-land'); await p.waitForSelector('.dc-hero-slide'); await p.waitForTimeout(300);
+      const has = await p.evaluate(() => ({ cards: document.querySelectorAll('.dc-land[data-key="tt300001"]').length, hero: document.querySelectorAll('.dc-hero-slide[data-key="tt300001"]').length }));
+      ok(`${tag}: the title not out yet is ${hide ? 'left out of' : 'in'} the rows and the hero`, hide ? has.cards === 0 && has.hero === 0 : has.cards > 0 && has.hero === 1, has);
+      await ctx.close();
+    }
+    // ---------- the phone
+    for (const [vw, vh] of [[360, 800], [412, 860]]) {
+      const tag = `${lang} phone ${vw}`; const { ctx, p } = await F.open(br, { pc: false, w: vw, h: vh, lang });
+      await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-k-land .dc-land'); await p.waitForTimeout(400);
+      const b = await p.evaluate(BASE);
+      const ph = await p.evaluate(() => { const rail = document.querySelector('.dc-k-land').closest('.dc-rail'); const arrows = [...rail.querySelectorAll('.dc-arrow')].map((a) => getComputedStyle(a).display); const all = rail.querySelector('.dc-all').getBoundingClientRect(); const c = rail.querySelector('.dc-land').getBoundingClientRect(); const row = rail.querySelector('.kc-row'); return { arrows, allH: all.height, allW: all.width, allText: rail.querySelector('.dc-all').innerText.trim(), w: c.width, ox: getComputedStyle(row).overflowX, scrollable: row.scrollWidth > row.clientWidth, search: document.querySelector('.dc-search').getBoundingClientRect().height }; });
+      ok(`${tag}: no arrows; «See all» at least 48 px tall`, ph.arrows.every((d) => d === 'none') && ph.allH >= 48 && ph.allText.length > 2, ph);
+      ok(`${tag}: landscape cards are the phone's base x 1.9, the row scrolls by touch`, near(ph.w, b * 1.9) && ph.ox === 'auto' && ph.scrollable, { b, ph });
+      ok(`${tag}: the search field is at the top, at least 48 px`, ph.search >= 48, ph);
+      ok(`${tag}: no index on the phone`, (await p.$$('.dc-scrub')).length === 0);
+      ok(`${tag}: the page raised no error`, p.errs.length === 0, p.errs);
+      await ctx.close();
+    }
+  }
+  await br.close(); web.close(); console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
+})();

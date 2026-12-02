@@ -205,6 +205,10 @@ export interface Settings {
   tvFollows?: import('./tv/library').Follow[];
   /** Discover rows of manifest add-on catalogues the user hid (`addonId:type:catalogId`). */
   tvHiddenRows?: string[];
+  /** The home pages: titles not out yet left out of the rows and the hero. */
+  hideUnreleased?: boolean;
+  /** Where the home hero's titles come from (ui/homeHero.ts heroSource): «first-rows», «off», or row keys. */
+  homeHeroSource?: 'first-rows' | 'off' | string[];
   /** another app's lookup preference: among equally good releases, the best quality, the smallest, or the most seeded. */
   animeLookup?: 'quality' | 'size' | 'seeders';
   /** The antivirus check after a download (the computer): which scanner, a command of one's own, which kinds of file. */

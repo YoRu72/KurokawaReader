@@ -106,7 +106,8 @@ const until = async (p, pred, ms = 10000) => { const t0 = Date.now(); for (;;) {
 const WAIT_CARD = /asked us to wait|طلب الفهرس منّا الانتظار|Too Many Requests/;
 const shot = async (p, name) => { try { fs.mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: path.join(SHOTS, `AN1-${name}.png`) }); } catch {} };
 // The full first paint of Discover: every row filled (no placeholder left), the posters there, the continue row drawn.
-const FULL = `(() => { const vis = (e) => e.getBoundingClientRect().height > 0; return document.querySelectorAll('.dc-poster').length >= 40 && ![...document.querySelectorAll('.dc-rail:not([hidden]) .dc-ph')].some(vis) && !!document.querySelector('.dc-cont .dc-poster-title, .dc-cont .dc-cont-text, .dc-rail .dc-cont'); })()`;
+// (Painted in full = no placeholder left on the screen; a row further down that waits to come near is not asked for yet.)
+const FULL = `(() => { const vis = (e) => { const r = e.getBoundingClientRect(); return r.height > 0 && r.top < innerHeight; }; return document.querySelectorAll('.dc-poster').length >= 40 && ![...document.querySelectorAll('.dc-rail:not([hidden]) .dc-ph')].some(vis) && !!document.querySelector('.dc-cont .dc-poster-title, .dc-cont .dc-cont-text, .dc-rail .dc-cont'); })()`;
 const timeTo = (p, hash) => p.evaluate(async ([h, full]) => { const t0 = performance.now(); location.hash = h; await new Promise((r) => { const f = () => { if (eval(full)) r(); else if (performance.now() - t0 > 15000) r(); else requestAnimationFrame(f); }; f(); }); return Math.round(performance.now() - t0); }, [hash, FULL]);
 
 // ---------------------------------------------------------------- 1. the queue and the batcher on their own

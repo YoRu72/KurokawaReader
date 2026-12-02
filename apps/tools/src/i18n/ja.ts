@@ -3820,4 +3820,5 @@ export const ja: Partial<Strings> = {
   nextUpTitle: "次: {name}", nextUpIn: "{n} 秒後に再生", nextUpPlay: "今すぐ再生", nextUpManual: "次のエピソードではストリームの自動選択がオフです。",
   // Cards, rows and the offline state (src/ui/cards.ts, src/ui/offline.ts)
   cardWatched: "視聴済み", cardWatchedPct: "{n}% 視聴済み", rowLoading: "この行を読み込み中", offlineTitle: "オフラインです", offlineHint: "ネットワークに接続すると、自動でもう一度読み込みます。", offlineRetry: "再試行",
+  viewAll: "すべて表示", heroOpen: "開く", heroPlay: "再生", heroDetails: "詳細", heroAddList: "リストに追加", heroInList: "リストにあり", heroLabel: "注目の作品", heroDots: "注目の作品を切り替え", heroDotN: "{all} 件中 {n} 件目", homeRowsIndex: "このページの行", homeSearchHint: "検索またはリンクを貼り付け", homeCatalogues: "カタログとジャンル", hideUnreleased: "未公開を隠す", hideUnreleasedHint: "まだ公開されていない作品をホームの行と注目の作品から外します。",
 };

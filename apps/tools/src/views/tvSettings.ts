@@ -4,7 +4,7 @@
 import { h, icon, pickButton, toast } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
-import { updateSettings } from '../settings';
+import { updateSettings, getSettings } from '../settings';
 import { PROVIDERS, QUALITY_OUT, tvPrefs, type TvPrefs } from '../tv/torrentio';
 import { follows, dropFollow } from '../tv/library';
 
@@ -22,6 +22,7 @@ export function tvSettingsCard(rerender: () => void): HTMLElement {
     h('span', { class: 'label' }, t('tvLeaveOut')), multi(QUALITY_OUT, p.qualityOut, (v) => set({ qualityOut: v })),
     row(t('tvLanguage'), pickButton(t('tvLanguage'), LANGS, p.language, (v) => set({ language: v }), t('close')), t('tvLanguageHint')),
     h('label', { class: 'row switch-row' }, h('span', null, t('tvUseDebrid'), h('small', { class: 'src' }, t('tvUseDebridHint'))), h('input', { type: 'checkbox', checked: p.debrid, onchange: (e: Event) => set({ debrid: (e.target as HTMLInputElement).checked }) })),
+    h('label', { class: 'row switch-row' }, h('span', null, t('hideUnreleased'), h('small', { class: 'src' }, t('hideUnreleasedHint'))), h('input', { type: 'checkbox', role: 'switch', checked: !!getSettings().hideUnreleased, onchange: (e: Event) => updateSettings({ hideUnreleased: (e.target as HTMLInputElement).checked }) })),
     row(t('tvCustom'), h('input', { type: 'text', dir: 'ltr', value: p.custom, placeholder: 'https://…/manifest.json', autocomplete: 'off', onchange: (e: Event) => { set({ custom: (e.target as HTMLInputElement).value.trim() }); toast(t('save')); } }), t('tvCustomHint')),
     ...(fl.length ? [h('h4', null, t('tvFollowed')), ...fl.map((f) => h('div', { class: 'dest-row' }, icon('bell'), h('span', { class: 'grow' }, h('span', { dir: 'auto' }, f.name), h('small', { class: 'src' }, ` · S${f.season}E${f.episode}${f.quality ? ` · ${f.quality}p` : ''}`)), h('button', { type: 'button', class: 'btn text small', onclick: () => { /* (undo-redo) */ const was = follows(); dropFollow(f.id); rerender(); offerUndo(t('autoOff'), () => { updateSettings({ tvFollows: was }); rerender(); }, () => { dropFollow(f.id); rerender(); }); } }, t('autoStop'))))] : []));
 }

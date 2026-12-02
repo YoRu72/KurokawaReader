@@ -6,19 +6,19 @@ import { t } from '../i18n';
 
 export type CardShape = 'poster' | 'square' | 'landscape' | 'wide';
 /** The rail kinds of the Discover pages, as shapes. */
-export const shapeOfKind = (kind: 'poster' | 'tile' | 'wide' | 'square' | 'cont'): CardShape => (kind === 'tile' ? 'landscape' : kind === 'cont' || kind === 'wide' ? 'wide' : kind);
+export const shapeOfKind = (kind: 'poster' | 'tile' | 'wide' | 'square' | 'cont' | 'land'): CardShape => (kind === 'tile' || kind === 'land' ? 'landscape' : kind === 'cont' || kind === 'wide' ? 'wide' : kind);
 
 /** A card that is only its picture (a tile, «continue watching») is the picture; a poster has its picture, its title
  *  and a line of facts under it. */
 const hasLines = (s: CardShape): boolean => s === 'poster';
 
 /** The placeholder of one card: same shape, same picture box, same lines (fixed heights) as the real one. */
-export function skeletonCard(shape: CardShape): HTMLElement {
-  if (!hasLines(shape)) return h('div', { class: `kc kc-${shape} kc-pic kc-skel dc-ph`, 'aria-hidden': 'true' });
+export function skeletonCard(shape: CardShape, lines = hasLines(shape)): HTMLElement {
+  if (!lines) return h('div', { class: `kc kc-${shape} kc-pic kc-skel dc-ph`, 'aria-hidden': 'true' });
   return h('div', { class: `kc kc-${shape} kc-text kc-skel dc-ph`, 'aria-hidden': 'true' }, h('span', { class: 'kc-pic' }), h('span', { class: 'kc-title' }, h('span', { class: 'kc-skel-bar', style: { width: '76%' } })), h('span', { class: 'kc-sub' }, h('span', { class: 'kc-skel-bar', style: { width: '48%' } })));
 }
 /** A row of placeholders: the row element is the one the real cards go into. */
-export function skeletonCards(shape: CardShape, count: number): HTMLElement[] { return Array.from({ length: count }, () => skeletonCard(shape)); }
+export function skeletonCards(shape: CardShape, count: number, lines?: boolean): HTMLElement[] { return Array.from({ length: count }, () => skeletonCard(shape, lines)); }
 /** A grid of placeholders (for a page of results). */
 export function skeletonGrid(count = 12): HTMLElement {
   return h('div', { class: 'kc-grid kc-grid-skel', role: 'status', 'aria-label': t('rowLoading') }, ...skeletonCards('poster', count));

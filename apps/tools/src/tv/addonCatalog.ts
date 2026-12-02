@@ -118,7 +118,7 @@ export function mapMeta(raw: unknown, addonId: string): TvMeta | null {
   if (!isMeta(raw)) return null; const id = str(raw.id)!; const name = str(raw.name)!; const type = str(raw.type)!;
   const tr = Array.isArray(raw.trailers) ? raw.trailers.filter(obj) : []; const ts = Array.isArray(raw.trailerStreams) ? raw.trailerStreams.filter(obj) : [];
   const rating = typeof raw.imdbRating === 'number' ? String(raw.imdbRating) : str(raw.imdbRating);
-  return { id, type: toKind(type), name, poster: str(raw.poster), background: str(raw.background) ?? str(raw.landscapePoster), logo: str(raw.logo), description: str(raw.description), releaseInfo: typeof raw.releaseInfo === 'number' ? String(raw.releaseInfo) : str(raw.releaseInfo),
+  return { id, type: toKind(type), name, poster: str(raw.poster), background: str(raw.background) ?? str(raw.landscapePoster), logo: str(raw.logo), description: str(raw.description), releaseInfo: typeof raw.releaseInfo === 'number' ? String(raw.releaseInfo) : str(raw.releaseInfo), released: str(raw.released),
     imdbRating: rating, genres: strs(raw.genres) ?? strs(raw.genre) ?? [], runtime: str(raw.runtime), cast: strs(raw.cast)?.slice(0, 12), director: strs(raw.director),
     trailer: str(tr[0]?.source) ?? str(ts[0]?.ytId), videos: episodesOf(raw.videos), addon: addonId, addonType: type };
 }

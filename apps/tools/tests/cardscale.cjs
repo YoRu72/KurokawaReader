@@ -26,7 +26,10 @@ const MEASURE = `(() => {
   const probe = document.createElement('i'); probe.style.cssText = 'position:fixed;visibility:hidden;width:var(--card-base);height:0'; document.body.append(probe);
   const base = probe.getBoundingClientRect().width; probe.remove();
   const box = (sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return { w: r.width, h: r.height }; };
-  return { base, pc: document.documentElement.classList.contains('pc'), poster: box('.dc-poster'), posterPic: box('.dc-poster .kc-pic'), tile: box('.dc-tile:not(.square)'), cont: box('.dc-cont'), vw: innerWidth };
+  // (The home rows are landscape now: a poster is measured as the Browse grid and the search draw it, put into a row.)
+  const row = document.querySelector('.kc-row') ?? document.body; const pe = document.createElement('div'); pe.className = 'dc-poster kc kc-poster kc-text'; pe.innerHTML = '<span class="kc-pic"></span><span class="kc-title">x</span><span class="kc-sub">y</span>'; row.append(pe);
+  const pb = pe.getBoundingClientRect(), ppb = pe.firstChild.getBoundingClientRect(); pe.remove();
+  return { base, pc: document.documentElement.classList.contains('pc'), poster: { w: pb.width, h: pb.height }, posterPic: { w: ppb.width, h: ppb.height }, land: box('.dc-land'), landPic: box('.dc-land .kc-pic'), tile: box('.dc-tile:not(.square)'), cont: box('.dc-cont'), vw: innerWidth };
 })()`;
 // The phone's base: clamp(120px, 32vw, 152px); the computer's: clamp(160px, 13.5vw, 208px).
 const expectBase = (pc, vw) => (pc ? Math.min(208, Math.max(160, 0.135 * vw)) : Math.min(152, Math.max(120, 0.32 * vw)));
@@ -74,6 +77,7 @@ async function open(br, lang, vw, vh, pc, hold) {
         ok(`${tag}: ${pc ? 'the computer' : 'the phone'} layout`, m.pc === pc, m);
         ok(`${tag}: the base is ${expectBase(pc, m.vw).toFixed(1)} px (floor, width, ceiling)`, near(m.base, expectBase(pc, m.vw), 1), m.base);
         ok(`${tag}: a poster is the base wide, 2:3`, near(m.poster.w, m.base) && near(m.posterPic.h, m.base * 1.5, 1.2), m);
+        ok(`${tag}: a home row's landscape card is base x 1.9, its picture 16:9`, near(m.land.w, m.base * 1.9, 1) && near(m.landPic.h, (m.base * 1.9 * 9) / 16, 1.2), m);
         ok(`${tag}: a landscape tile is base x 1.9, 16:9`, near(m.tile.w, m.base * 1.9, 1) && near(m.tile.h, (m.base * 1.9 * 9) / 16, 1.2), m);
         ok(`${tag}: a wide card is base x 2.2, 16:9`, near(m.cont.w, m.base * 2.2, 1) && near(m.cont.h, (m.base * 2.2 * 9) / 16, 1.2), m);
         // (The square, in a row: the same classes the studios' tiles carry.)
@@ -103,14 +107,14 @@ async function open(br, lang, vw, vh, pc, hold) {
       ok(`${tag}: skeletons shimmer (no spinner), and are hidden from a screen reader`, skels.every((s) => /shimmer/.test(s.shimmer)) && (await p.$$eval('.kc-skel', (xs) => xs.every((x) => x.getAttribute('aria-hidden') === 'true'))));
       await p.evaluate(() => document.querySelectorAll('.dc-rail')[2].scrollIntoView({ block: 'start' })); await p.waitForTimeout(250);
       await p.screenshot({ path: path.join(SHOTS, `${PRE}skeleton-${pc ? 'pc1280' : 'phone412'}-${lang}.png`) });
-      p.release(); await p.waitForSelector('.dc-poster', { timeout: 20000 }); await p.waitForTimeout(400);
+      p.release(); await p.waitForSelector('.dc-land', { timeout: 20000 }); await p.waitForTimeout(400);
       const sw = await p.evaluate(() => window.__swaps);
       const by = (k) => sw.filter((s) => s.kind === k);
-      for (const k of ['dc-k-poster', 'dc-k-tile', 'dc-k-cont']) {
+      for (const k of ['dc-k-land', 'dc-k-tile', 'dc-k-cont']) {
         const s = by(k)[0];
         ok(`${tag}: the ${k.slice(5)} row — the first card and the row are the placeholder's size when the cards come`, !!s && s.before.skel && s.before.w > 0 && near(s.before.w, s.after.w, 0.6) && near(s.before.h, s.after.h, 0.6) && near(s.before.rowH, s.after.rowH, 0.6) && near(s.before.top, s.after.top, 0.6), s);
       }
-      ok(`${tag}: every poster row of the page kept its height (${by('dc-k-poster').length} rows)`, by('dc-k-poster').length >= 6 && by('dc-k-poster').every((s) => near(s.before.rowH, s.after.rowH, 0.6) && near(s.before.h, s.after.h, 0.6)), by('dc-k-poster').map((s) => [s.before.rowH, s.after.rowH]));
+      ok(`${tag}: every landscape row of the page kept its height (${by('dc-k-land').length} rows)`, by('dc-k-land').length >= 6 && by('dc-k-land').every((s) => near(s.before.rowH, s.after.rowH, 0.6) && near(s.before.h, s.after.h, 0.6)), by('dc-k-land').map((s) => [s.before.rowH, s.after.rowH]));
       ok(`${tag}: the page raised no error`, p.errs.length === 0, p.errs);
       await ctx.close();
     }

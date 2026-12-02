@@ -3,6 +3,7 @@ import './styles/base.css';
 import './styles/tools.css';
 import './styles/anime.css';
 import './styles/cards.css';
+import './styles/home.css';
 import './styles/capture.css';
 import './theme/glass.css';
 import './theme/gallery.css';

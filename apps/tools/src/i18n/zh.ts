@@ -3820,4 +3820,5 @@ export const zh: Partial<Strings> = {
   nextUpTitle: "下一集：{name}", nextUpIn: "{n} 秒后播放", nextUpPlay: "立即播放", nextUpManual: "下一集未开启自动选择片源。",
   // Cards, rows and the offline state (src/ui/cards.ts, src/ui/offline.ts)
   cardWatched: "已观看", cardWatchedPct: "已观看 {n}%", rowLoading: "正在加载此栏", offlineTitle: "当前处于离线状态", offlineHint: "联网后会自动重新加载。", offlineRetry: "重试",
+  viewAll: "查看全部", heroOpen: "打开", heroPlay: "播放", heroDetails: "详情", heroAddList: "加入列表", heroInList: "已在列表中", heroLabel: "精选作品", heroDots: "切换精选作品", heroDotN: "第 {n} 个，共 {all} 个", homeRowsIndex: "本页各栏", homeSearchHint: "搜索或粘贴链接", homeCatalogues: "目录与类型", hideUnreleased: "隐藏未上映", hideUnreleasedHint: "尚未上映的作品不出现在首页各栏和精选作品中。",
 };
