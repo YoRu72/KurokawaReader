@@ -31,7 +31,7 @@ const answer = (q, v) => {
   if (/mediaListEntry \{ id notes \}/.test(q)) return { Media: { mediaListEntry: { id: 77, notes: listNotes } } };
   if (/Viewer/.test(q)) return { Viewer: { id: 9001, name: 'Test Viewer', mediaListOptions: { scoreFormat: 'POINT_10' } } };
   if (/Media\(id/.test(q)) return { Media: MEDIA(101) };
-  if (/airingSchedules/.test(q)) return { Page: { pageInfo: { hasNextPage: false }, airingSchedules: [{ airingAt: Math.floor(Date.now() / 1000) + 3600, episode: 6, media: MEDIA(101) }] } };
+  if (/airingSchedules/.test(q)) return ((d) => ({ ...d, p1: d.Page }))({ Page: { pageInfo: { hasNextPage: false }, airingSchedules: [{ airingAt: Math.floor(Date.now() / 1000) + 3600, episode: 6, media: MEDIA(101) }] } });
   if (/trending: Page/.test(q)) { const p = { media: [MEDIA(101)] }; return { trending: p, airing: p, season: p, top: p, movies: p }; }
   if (/GenreCollection/.test(q)) return { GenreCollection: ['Slice of Life'], MediaTagCollection: [] };
   if (/MediaListCollection/.test(q)) return { MediaListCollection: { lists: [] } };

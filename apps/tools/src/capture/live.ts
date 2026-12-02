@@ -6,7 +6,7 @@ import { getSettings, updateSettings } from '../settings';
 import { captureIO } from './io';
 import { enqueue, estimateAll, type CaptureSource, type CaptureJob, type AllEstimate } from './job';
 import { allPresets, cleanRecipe, sectionPrefs, DEFAULT_RECIPE, type Recipe, type SectionPrefs } from './recipe';
-import { addEpisodes, addBatch, batchFromRun, batchFromClips, findEp, loadLib, patchEp, saveLib, type Library, type LibEpisode, type NewFile } from './library';
+import { addEpisodes, addBatch, batchFromRun, batchFromClips, findEp, loadLib, patchEp, saveLib, savedMoments, type Library, type LibEpisode, type NewFile } from './library';
 import { db } from '../db';
 import type { Task } from '../engine/types';
 import type { Pick } from './types';
@@ -50,15 +50,38 @@ const thumbs = new Map<string, string>();
 /** The picture of an episode not yet captured: a frame a tenth of the way in (kept in the app's own store). */
 export async function thumbFor(id: string): Promise<string | null> {
   const had = thumbs.get(id); if (had) return had;
-  let b = await db.getMeta<Uint8Array>(`capture:thumb:${id}`).catch(() => undefined);
+  let b = await db.getMeta<Uint8Array>(`capture:thumb2:${id}`).catch(() => undefined);
   if (!b) {
     const ep = findEp(lib, id); if (!ep || ep.state === 'download') return null; const io = captureIO();
-    try { const pr = await io.probe(ep.src); const t = Math.min(pr.duration * 0.1 || 0, 90); const r = await io.frame(ep.src, t, { width: 0, format: 'jpg', quality: 80, tile: 320 }, `capthumb-${id}`); b = r.tile ?? undefined; } catch { b = undefined; }
-    if (b) await db.setMeta(`capture:thumb:${id}`, b).catch(() => undefined);
+    // (Tools 0.24.3: the frame a tenth of the way in may be black — a fade, a title card, a dark HDR scene. A few
+    // moments are tried and the first that is not dark nor flat is kept; none: the file's own mark stays.)
+    try {
+      const pr = await io.probe(ep.src); let best: { b: Uint8Array; lv: number } | null = null;
+      for (const t of thumbTimes(pr.duration)) {
+        const r = await io.frame(ep.src, t, { width: 0, format: 'jpg', quality: 80, tile: 320 }, `capthumb-${id}`).catch(() => null); if (!r?.tile?.length) continue;
+        const lv = await frameLevel(r.tile); if (lv === null) { best = { b: r.tile, lv: 255 }; break; }
+        if (!best || lv > best.lv) best = { b: r.tile, lv }; if (lv >= THUMB_OK) break;
+      }
+      b = best && best.lv >= THUMB_MIN ? best.b : undefined;
+    } catch { b = undefined; }
+    if (b) await db.setMeta(`capture:thumb2:${id}`, b).catch(() => undefined);
   }
   if (!b) return null; const u = URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' })); thumbs.set(id, u); return u;
 }
-export function forgetThumb(id: string): void { const u = thumbs.get(id); if (u) URL.revokeObjectURL(u); thumbs.delete(id); void db.deleteMeta(`capture:thumb:${id}`).catch(() => undefined); }
+export function forgetThumb(id: string): void { const u = thumbs.get(id); if (u) URL.revokeObjectURL(u); thumbs.delete(id); void db.deleteMeta(`capture:thumb:${id}`).catch(() => undefined); void db.deleteMeta(`capture:thumb2:${id}`).catch(() => undefined); }
+/** The moments tried for an episode's picture: a tenth of the way in (90 s at most), then a quarter, two fifths, half, three fifths, three quarters. */
+export function thumbTimes(duration: number): number[] { const d = duration > 0 ? duration : 0; if (!d) return [0]; return [Math.min(d * 0.1, 90), d * 0.25, d * 0.4, d * 0.5, d * 0.6, d * 0.75].map((x) => Math.max(0, Math.min(d - 0.5, x))).filter((x, i, a) => a.indexOf(x) === i); }
+const THUMB_OK = 28, THUMB_MIN = 6;
+/** How much there is to see in a small JPEG: its mean brightness when it is not flat (else 0); null: cannot be read here. */
+async function frameLevel(jpg: Uint8Array): Promise<number | null> {
+  try {
+    if (typeof createImageBitmap !== 'function') return null; const bm = await createImageBitmap(new Blob([jpg as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }));
+    const c = document.createElement('canvas'); c.width = 32; c.height = 18; const g = c.getContext('2d', { willReadFrequently: true }); if (!g) return null; g.drawImage(bm, 0, 0, 32, 18); bm.close?.();
+    const d = g.getImageData(0, 0, 32, 18).data; let sum = 0, sq = 0; const n = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) { const y = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; sum += y; sq += y * y; }
+    const mean = sum / n; const sd = Math.sqrt(Math.max(0, sq / n - mean * mean)); return sd < 3 ? Math.min(mean, 5) : mean;
+  } catch { return null; }
+}
 /** An episode's resolution, runtime and subtitles read (once). */
 export async function probeEp(id: string): Promise<void> {
   const ep = findEp(lib, id); if (!ep || ep.info || ep.state === 'download') return;
@@ -121,26 +144,44 @@ export function onRuns(fn: (id: string, j: CaptureJob) => void): () => void { li
 export function runEpisode(id: string, o: { recipe?: Recipe; estimate?: AllEstimate; picks?: Pick[] } = {}): CaptureJob | null {
   const ep = findEp(lib, id); if (!ep || isBusy(id)) return jobs.get(id) ?? null;
   const r = o.recipe ?? sectionRecipe();
-  const job = enqueue(sourceOf(ep), r, { estimate: o.estimate, picks: o.picks });
+  // (Tools 0.24.3: a run again of an episode does not make again the GIFs and stills it already has — the moments
+  // are chosen the same way each time, so a second run listed the same GIFs twice.)
+  const job = enqueue(sourceOf(ep), r, { estimate: o.estimate, picks: o.picks, skip: o.picks ? undefined : savedMoments(ep) });
   trackJob(id, job); return job;
 }
 /** A run of an episode followed: its state on the card, what it saved added as a batch (a clip export's too). */
+const tracked = new WeakSet<CaptureJob>();
 export function trackJob(id: string, job: CaptureJob): void {
   const ep = findEp(lib, id); if (!ep) return; const r = job.recipe;
+  // (Followed once; what it saved recorded once — its end heard again, or followed twice, adds nothing.)
+  if (tracked.has(job)) return; tracked.add(job); let recorded = false;
   jobs.set(id, job); patch(id, { state: job.state === 'waiting' ? 'download' : 'queued', progress: 0, error: undefined, want: job.state === 'waiting' ? true : undefined });
   job.on((j) => {
     const st = j.state; const cur = findEp(lib, id); for (const f of listeners) f(id, j); if (!cur) return;
-    if (st === 'running' || st === 'paused') { const state = j.phase === 'scan' || j.phase === 'pick' ? 'scanning' : 'saving'; if (cur.state !== state || Math.abs((cur.progress ?? 0) - j.progress) > 0.009) { lib = patchEp(lib, id, { state, progress: j.progress }); for (const f of subs) f(lib); } }
+    if (st === 'running' || st === 'paused') { const state = j.phase === 'scan' || j.phase === 'pick' ? 'scanning' : 'saving'; const pr = j.overall ?? j.progress; if (cur.state !== state || Math.abs((cur.progress ?? 0) - pr) > 0.009) { lib = patchEp(lib, id, { state, progress: pr }); for (const f of subs) f(lib); } }
     else if (st === 'queued' && cur.state !== 'queued') patch(id, { state: 'queued', want: undefined });
-    else if (st === 'done' && j.result && j.kind === 'clip') setLib(addBatch(lib, id, batchFromClips(j.result, undefined, j.result.spans ?? [])));
+    else if (st === 'done' && recorded) { if (cur.state !== 'saved' && cur.batches.length) patch(id, { state: 'saved', progress: 1 }); }
+    else if (st === 'done' && j.result && j.kind === 'clip') { recorded = true; setLib(addBatch(lib, id, batchFromClips(j.result, undefined, j.result.spans ?? []))); }
     else if (st === 'done' && j.result) {
-      const res = j.result; const picks = j.picks ?? [], gifs = j.gifs ?? [];
+      recorded = true; const res = j.result; const picks = j.picks ?? [], gifs = j.gifs ?? [];
       // (The web build: the zip handed over, its pictures kept in memory to be shown.)
       if (res.zip) void import('./webkeep').then(async (m) => setLib(addBatch(lib, id, batchFromRun(await m.keepZip(j.id, res, ep.name), r, picks, gifs))));
-      else setLib(addBatch(lib, id, batchFromRun(res, r, picks, gifs)));
+      else { const b = batchFromRun(res, r, picks, gifs); setLib(addBatch(lib, id, b)); if (!b.all && !b.items.length) void import('../ui/dom').then(async (D) => D.toast((await import('../i18n')).t('capNothingNew'))); }
     } else if (st === 'failed') patch(id, { state: 'failed', error: j.error });
     else if (st === 'cancelled') patch(id, { state: cur.batches.length ? 'saved' : cur.task ? 'download' : 'cancelled' });
   });
+}
+/** An episode shown as still working whose run is over (its end missed — the view re-drawn as it ended, a window in
+ *  the background): put right from the run itself. True when something was changed. */
+export function settleEnded(): boolean {
+  let next = lib;
+  for (const e of lib.episodes) {
+    if (!['queued', 'scanning', 'saving'].includes(e.state) || isBusy(e.id)) continue; const j = jobs.get(e.id);
+    if (j && j.state === 'waiting') continue;
+    const state = j?.state === 'failed' ? 'failed' : e.batches.length ? 'saved' : e.task ? 'download' : j?.state === 'cancelled' ? 'cancelled' : 'new';
+    next = patchEp(next, e.id, { state, progress: state === 'saved' ? 1 : undefined, error: j?.state === 'failed' ? j.error : e.error });
+  }
+  if (next === lib) return false; setLib(next); return true;
 }
 /** «All frames» first measured: how many pictures and how much room (the section asks before a large one). */
 export async function estimateFor(id: string): Promise<AllEstimate | null> { const ep = findEp(lib, id); if (!ep) return null; return estimateAll(sourceOf(ep), sectionRecipe()).catch(() => null); }

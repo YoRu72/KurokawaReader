@@ -393,6 +393,9 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void pickDir(PluginCall call) {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        // (Tools 0.24.3: opened on the folder chosen last, when one is given.)
+        String start = call.getString("start", "");
+        if (start != null && start.startsWith("content:") && Build.VERSION.SDK_INT >= 26) { try { Uri t = Uri.parse(start); i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, android.provider.DocumentsContract.buildDocumentUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t))); } catch (Exception ignored) {} }
         startActivityForResult(call, i, "dirPicked");
     }
     @ActivityCallback private void dirPicked(PluginCall call, ActivityResult result) {
@@ -404,7 +407,53 @@ public class KtPlugin extends Plugin {
         // another storage keeps the URI, and the engine downloads into the app's folder — the limitation is said
         // in the docs.)
         String path = pathOfTree(tree);
-        JSObject r = new JSObject(); r.put("dir", path != null ? path : tree.toString()); r.put("writable", path != null && KtEngine.writable(new File(path))); call.resolve(r);
+        JSObject r = new JSObject(); r.put("dir", path != null ? path : tree.toString()); r.put("uri", tree.toString()); r.put("writable", path != null && KtEngine.writable(new File(path))); call.resolve(r);
+    }
+    /** Tools 0.24.3 — files copied into a folder chosen with the system's picker, written through its document provider
+     *  (a path in Pictures/ refuses the copier's «.ktpart» names without All files access, and a memory card has no path
+     *  at all). Each file: a new document of the same name (the provider adds « (1)» when it is taken); a failure is
+     *  said with its reason and leaves no half file. Progress as «files» events of `id`; the answer: what was saved,
+     *  what was not and why, and the folder's name. */
+    @PluginMethod public void treeSave(PluginCall call) {
+        final String uri = call.getString("uri", ""); final String id = call.getString("id", "treesave"); final java.util.List<String> paths = strings(call.getArray("paths"));
+        bg.execute(() -> {
+            try {
+                DocumentFile root = DocumentFile.fromTreeUri(getContext(), Uri.parse(uri));
+                if (root == null || !root.isDirectory() || !root.canWrite()) { call.reject("noAccess"); return; }
+                JSArray saved = new JSArray(); JSArray failed = new JSArray(); int n = 0;
+                for (String p : paths) {
+                    File src = fileOf(p); String name = src.getName(); DocumentFile out = null;
+                    try {
+                        if (!src.isFile()) throw new java.io.IOException("missing");
+                        String mime = mimeOf(name); out = root.createFile(mime == null ? "application/octet-stream" : mime, name);
+                        if (out == null) throw new java.io.IOException("noAccess");
+                        try (java.io.InputStream in = new java.io.FileInputStream(src); java.io.OutputStream os = getContext().getContentResolver().openOutputStream(out.getUri(), "w")) {
+                            if (os == null) throw new java.io.IOException("noAccess");
+                            byte[] b = new byte[1 << 16]; int k; while ((k = in.read(b)) > 0) os.write(b, 0, k);
+                        }
+                        saved.put(out.getName() != null ? out.getName() : name); out = null;
+                    } catch (Exception e) {
+                        if (out != null) try { out.delete(); } catch (Exception ignored) {}
+                        JSObject f = new JSObject(); f.put("name", name); f.put("why", e.getMessage() == null ? e.toString() : e.getMessage()); failed.put(f);
+                    }
+                    n++; JSObject ev = new JSObject(); ev.put("id", id); ev.put("status", "progress"); ev.put("files", n); ev.put("ofFiles", paths.size()); notifyListeners("files", ev, true);
+                }
+                JSObject r = new JSObject(); r.put("saved", saved); r.put("failed", failed); r.put("name", root.getName()); call.resolve(r);
+            } catch (Exception e) { call.reject(e.getMessage() == null ? e.toString() : e.getMessage()); }
+        });
+    }
+    /** Whether a folder chosen before can still be written to (its grant held, the folder there); its name. */
+    @PluginMethod public void treeOk(PluginCall call) {
+        final String uri = call.getString("uri", "");
+        bg.execute(() -> {
+            JSObject r = new JSObject(); boolean ok = false; String name = null;
+            try {
+                Uri u = Uri.parse(uri); boolean held = false;
+                for (android.content.UriPermission g : getContext().getContentResolver().getPersistedUriPermissions()) if (g.getUri().equals(u) && g.isWritePermission()) held = true;
+                if (held) { DocumentFile d = DocumentFile.fromTreeUri(getContext(), u); ok = d != null && d.isDirectory() && d.canWrite(); name = d != null ? d.getName() : null; }
+            } catch (Exception ignored) { ok = false; }
+            r.put("ok", ok); r.put("name", name); call.resolve(r);
+        });
     }
     /** A folder chosen on a storage the app has no path for (a content: tree — a memory card, another app's
      *  storage): the files whose names match `pattern` copied, three levels deep at most, into `dest`; their paths. */

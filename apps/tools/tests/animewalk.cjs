@@ -37,7 +37,7 @@ const S = { mode: 'ok', delay: 5000, ra: 30, fails: 2, n: 0, seen: new Map() }; 
 const list = (mode, n = 60) => (mode === 'empty' ? [] : mode === 'odd' ? oddList() : many(n));
 function answer(q, mode) {
   const text = q.query || ''; const v = q.variables || {};
-  if (/airingSchedules/.test(text)) return { Page: { pageInfo: { hasNextPage: false }, airingSchedules: mode === 'empty' ? [] : mode === 'odd' ? [null, { airingAt: 'x', episode: 1, media: null }, { airingAt: NOW + 600, episode: 2, media: null }, { airingAt: NOW + 900, episode: 'two', media: { id: 4000 } }, ...many(14).map((m, k) => ({ airingAt: NOW + 600 * (k + 2), episode: 3, media: m }))] : many(14).map((m, k) => ({ airingAt: NOW + 600 * (k + 1), episode: 3, media: m })) } };
+  if (/airingSchedules/.test(text)) return ((d) => ({ ...d, p1: d.Page }))({ Page: { pageInfo: { hasNextPage: false }, airingSchedules: mode === 'empty' ? [] : mode === 'odd' ? [null, { airingAt: 'x', episode: 1, media: null }, { airingAt: NOW + 600, episode: 2, media: null }, { airingAt: NOW + 900, episode: 'two', media: { id: 4000 } }, ...many(14).map((m, k) => ({ airingAt: NOW + 600 * (k + 2), episode: 3, media: m }))] : many(14).map((m, k) => ({ airingAt: NOW + 600 * (k + 1), episode: 3, media: m })) } });
   if (/activities\(/.test(text)) return { Page: { pageInfo: { hasNextPage: false }, activities: [] } };
   if (/MediaListCollection/.test(text)) { const ms = list(mode, 14); return { MediaListCollection: { lists: mode === 'empty' ? [] : [{ entries: ms.map((m, k) => (m && typeof m === 'object' ? { id: 90 + k, status: 'CURRENT', progress: 2, score: 0, updatedAt: NOW - 5000, startedAt: null, completedAt: null, media: m } : { id: 90 + k, status: 'CURRENT', progress: 2, score: 0, media: m })).concat(mode === 'odd' ? [null, { id: 1, media: null }] : []) }] } }; }
   if (/trending: Page/.test(text)) { const l = (n, k) => ({ media: list(mode, n).map((m) => (m && typeof m === 'object' && mode === 'ok' ? { ...m, id: m.id + k } : m)) }); return { trending: l(10, 0), airing: l(10, 100), season: l(10, 200), top: l(10, 300), movies: l(10, 400) }; }
@@ -93,7 +93,7 @@ const see = (p, tab) => p.evaluate(([sel, disc]) => {
   const fail = [...document.querySelectorAll('.net-fail')].filter(vis)[0];
   const retry = [...document.querySelectorAll('.net-btn')].filter(vis).find((b) => /Try again|إعادة المحاولة/.test(b.textContent));
   const cancel = [...document.querySelectorAll('.net-note .net-btn')].filter(vis).find((b) => /Cancel|إلغاء/.test(b.textContent));
-  const spin = [...document.querySelectorAll('.view .spinner')].filter(vis).length > 0; const ph = disc ? [...document.querySelectorAll('.dc-rail:not([hidden]) .dc-ph')].filter(vis).length > 0 : false;
+  const spin = [...document.querySelectorAll('.view .spinner')].filter(vis).length > 0; const ph = disc ? [...document.querySelectorAll('.dc-rail:not([hidden]) .dc-ph')].filter(vis).filter((e) => e.getBoundingClientRect().top < innerHeight + 600).length > 0 : false; // (rows further down are asked for only when scrolled near)
   const empty = [...document.querySelectorAll('.empty.small, .empty:not(.net-fail)')].filter(vis).map((e) => e.textContent.trim()).filter(Boolean)[0] || '';
   const bar = document.querySelector('.view');
   return { content: [...document.querySelectorAll(sel)].filter(vis).length, noteText: note ? note.innerText.replace(/\s+/g, ' ').trim() : '', noteBad: !!note && note.classList.contains('bad'), noteWait: !!note && (note.classList.contains('wait') || note.classList.contains('updating')), failText: fail ? fail.innerText.replace(/\s+/g, ' ').trim() : '', retry: !!retry, cancel: !!cancel, spinner: spin, placeholders: ph, empty, wide: document.documentElement.scrollWidth - innerWidth, text: bar ? bar.innerText.replace(/\s+/g, ' ').slice(0, 300) : '' };
@@ -182,7 +182,7 @@ async function walk(tab, cs, combo, shots) {
       check('back online, the list appears', s2.content > 0 && !s2.timedOut, s2);
     } else {
       if (cs === '429') S.ra = 2;
-      const s = cs === '429' ? await waitFor(p, tab, (x) => x.noteWait || x.content > 0, 12000) : await settledE(p, tab);
+      const s = cs === '429' ? await (async () => { await p.waitForTimeout(1200); return see(p, tab); })() : cs === '500x2' ? await waitFor(p, tab, (x) => x.content > 0 || x.failText || x.noteBad, 12000) : await settledE(p, tab);
       if (cs === 'ok' || cs === 'firstslow') { saw.push(`${s.content} items`); check('the list appears, no failure', s.content > 0 && !s.failText && !s.noteBad && !s.timedOut, s); if (tab === 'season' && cs === 'ok') { const rt = await ratingWalk(p, check, combo, shots, 'rating: '); saw.push(rt && !rt.none ? `rating table ${rt.n} rows` : 'no rating table'); } }
       else if (cs === 'empty') {
         const emptyOk = T.discover || tab === 'diary' || tab === 'entry' ? true : !!s.empty; saw.push(T.discover || tab === 'diary' ? `${s.content} items, no failure` : tab === 'entry' ? `${said(s) || s.text.slice(0, 80)}` : `"${s.empty}"`);
@@ -195,10 +195,15 @@ async function walk(tab, cs, combo, shots) {
           for (const pick of ['sort', 'leftovers']) { await p.evaluate((w) => { const chips = [...document.querySelectorAll('.season-head .chip')]; (w === 'sort' ? chips[chips.length - 1] : chips[0]).click(); }, pick); const s3 = await settledE(p, tab); check(`odd items after the ${pick} chip`, !s3.timedOut && s3.content >= 1 && !s3.failText, s3); }
           await p.evaluate(() => { const chips = [...document.querySelectorAll('.season-head .chip')]; chips[chips.length - 1].click(); }); const s4 = await settledE(p, tab); check('odd items under «For you» (taste ordering)', !s4.timedOut && s4.content >= 1 && !s4.failText, s4);
         }
+      } else if (cs === '500x2') {
+        // (Two server errors in a row, nothing on screen: one try more in the queue, one silent retry of the screen —
+        // the list comes by itself, nothing said.)
+        saw.push(`${s.content} items by itself`); check('two server errors with nothing to show: retried by itself, the list appears, no failure said', s.content > 0 && !s.failText && !s.noteBad && !s.timedOut, s);
       } else if (cs === '429') {
-        // (AniList's 429 never blocks: a quiet line — no count, nothing to press —, the request waits in the background and
-        // the list comes by itself once the pause is over; the mirror is refused here, so AniList's answer is waited for.)
-        saw.push(`quiet line: «${s.noteText}»`); check('the 429 shows a quiet line, no countdown, no Cancel, no «asked us to wait»', !!s.noteText && !say.wait.test(s.noteText) && !/\d/.test(s.noteText.replace(/AniList/g, '')) && !s.cancel, s);
+        // (AniList's 429 never blocks and, with nothing to show, says nothing: the spinner alone — no count, no message,
+        // nothing to press —, the request waits in the background and the list comes by itself once the pause is over;
+        // the mirror is refused here, so AniList's answer is waited for.)
+        saw.push(`while held: ${s.spinner ? 'spinner' : s.content + ' items'}${s.noteText ? `, «${s.noteText}»` : ''}`); check('the 429 says nothing while nothing is on screen: the spinner only, no countdown, no Cancel, no «asked us to wait»', (s.spinner || s.placeholders || s.content > 0) && !s.noteBad && !s.failText && !say.wait.test(s.text) && !s.cancel && (!s.noteText || say.refreshing.test(s.noteText)), s);
         if (shots && combo.lang === 'en' && combo.phone && combo.w === 412 && tab === 'season') await p.screenshot({ path: path.join(OUT, 'AN-season-waiting-en.png') });
         S.mode = 'ok'; const s3 = await waitFor(p, tab, (x) => x.content > 0 && !x.noteBad && !x.failText, 10000); saw.push(`then ${s3.content} items by itself`); check('the list comes by itself after the pause', s3.content > 0 && !s3.timedOut, s3);
       } else {
@@ -222,7 +227,7 @@ async function cached(tab, combo, shots) {
   const T = TABS[tab]; const say = SAY[combo.lang]; const name = `${tab} cached ${combo.w}x${combo.h}${combo.phone ? '' : ' pc'} ${combo.lang}`; const { ctx, p, base } = await newPage(combo); const saw = [];
   try {
     await p.goto(base + '/' + T.hash); const s = await settledE(p, tab); ok(`${name}: first load fine`, s.content > 0 && !s.failText, s);
-    await p.waitForTimeout(400); const kept = await p.evaluate(() => localStorage.getItem('kt.cache.animeLists')); ok(`${name}: the answer was kept (${kept ? kept.length : 0} chars, at most 600000)`, !!kept && kept.length <= 600000, kept && kept.length);
+    await p.waitForTimeout(400); const kept = await p.evaluate(() => { const ix = JSON.parse(localStorage.getItem('kt.cache.animeIdx') || '{}'); const ks = Object.keys(ix); return ks.length ? ks.reduce((n, k) => n + (localStorage.getItem('kt.cache.animeList.' + k) || '').length, 0) : 0; }); ok(`${name}: the answer was kept (${kept} chars, at most 600000)`, kept > 0 && kept <= 600000, kept);
     S.mode = 'never'; const t0 = Date.now(); await p.reload(); const s1 = await waitFor(p, tab, (x) => x.content > 0, 3000); const ms = Date.now() - t0;
     ok(`${name}: the old list at once (${ms} ms)`, s1.content > 0 && ms < 2500, s1); ok(`${name}: marked as being refreshed`, say.refreshing.test(s1.noteText) || s1.noteWait || say.kept.test(s1.noteText), s1.noteText);
     saw.push(`${s1.content} items at once, strip «${s1.noteText}»`);
@@ -242,11 +247,18 @@ async function cap() {
   const store = new Map(); globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } };
   let C; try { C = await import(require('node:url').pathToFileURL(path.join(ROOT, 'src/anime/listCache.ts')).href); } catch (e) { console.log('skip  cap (this node cannot read .ts: ' + String(e.message).slice(0, 80) + ')'); return; }
   for (let i = 0; i < 30; i++) C.keep('k' + i, { r: 'x'.repeat(40000) });
-  const kept = JSON.parse(store.get('kt.cache.animeLists')); const n = Object.keys(kept).length; const chars = Object.values(kept).reduce((a, e) => a + JSON.stringify(e.v).length, 0);
-  ok(`cap: thirty lists of 40 000 characters kept one after another: ${n} stay (at most ${C.MAX_LISTS}), ${chars} characters (at most ${C.MAX_CHARS}); the newest is there`, n <= C.MAX_LISTS && chars <= C.MAX_CHARS && 'k29' in kept && !('k0' in kept), [n, chars]);
-  C.keep('big', { r: 'y'.repeat(300000) }); ok('cap: one list over 250 000 characters is not kept', !('big' in JSON.parse(store.get('kt.cache.animeLists'))));
+  const idx = () => JSON.parse(store.get('kt.cache.animeIdx') || '{}');
+  const lists = () => [...store.keys()].filter((k) => k.startsWith('kt.cache.animeList.')).map((k) => k.slice('kt.cache.animeList.'.length));
+  const kept = lists(); const n = kept.length; const chars = kept.reduce((a, k) => a + store.get('kt.cache.animeList.' + k).length, 0);
+  ok(`cap: thirty lists of 40 000 characters kept one after another: ${n} stay (at most ${C.MAX_LISTS}), ${chars} characters (at most ${C.MAX_CHARS}); the newest is there; the index matches`, n <= C.MAX_LISTS && chars <= C.MAX_CHARS && kept.includes('k29') && !kept.includes('k0') && Object.keys(idx()).sort().join() === kept.sort().join(), [n, chars]);
+  C.keep('big', { r: 'y'.repeat(300000) }); ok('cap: one list over 250 000 characters is not kept', !lists().includes('big') && !('big' in idx()));
   ok('cap: a kept list is read back with its time', !!C.cached('k29') && typeof C.cached('k29').at === 'number' && C.cached('nothing') === null);
-  store.set('kt.cache.animeLists', '{not json'); ok('cap: damaged storage reads as nothing, and is written over', C.cached('k1') === null && (C.keep('a', 1), C.cached('a').v === 1));
+  { let writes = 0; const set0 = globalThis.localStorage.setItem; globalThis.localStorage.setItem = (k, v) => { writes += String(v).length; set0(k, v); }; C.keep('small', [1, 2, 3]); globalThis.localStorage.setItem = set0;
+    ok(`cap: keeping a small list writes only it and the index (${writes} characters written, not the other lists)`, writes < 5000, writes); }
+  { store.clear(); store.set('kt.cache.animeLists', JSON.stringify({ old1: { at: 5, v: [1] }, bad: 7 })); const C2 = await import(require('node:url').pathToFileURL(path.join(ROOT, 'src/anime/listCache.ts')).href + '?fresh=1');
+    ok('cap: the lists kept by the build before (one blob) are moved into their own keys once', C2.cached('old1') && C2.cached('old1').v[0] === 1 && C2.cached('bad') === null && !store.has('kt.cache.animeLists'));
+    store.set('kt.cache.animeList.x', '{not json'); store.set('kt.cache.animeIdx', JSON.stringify({ ...JSON.parse(store.get('kt.cache.animeIdx')), x: { at: 1, n: 9 } }));
+    ok('cap: a damaged list reads as nothing, and is written over', C2.cached('x') === null && (C2.keep('x', 1), C2.cached('x').v === 1)); }
   delete globalThis.localStorage;
 }
 
@@ -254,7 +266,7 @@ async function cap() {
 async function leaving(combo) {
   const name = `leaving ${combo.w}x${combo.h} ${combo.lang}`; const { ctx, p, base } = await newPage(combo);
   try {
-    S.mode = '429'; S.ra = 1; await p.goto(base + '/#/anime?tab=season'); const s = await waitFor(p, 'season', (x) => x.noteWait, 8000); ok(`${name}: the wait is shown`, s.noteWait, s);
+    S.mode = '429'; S.ra = 1; await p.goto(base + '/#/anime?tab=season'); await p.waitForTimeout(800); const s = await see(p, 'season'); ok(`${name}: while held, the spinner only (no message)`, s.spinner && !s.noteText && !s.failText, s);
     const n0 = S.seasonN; await p.evaluate(() => { [...document.querySelectorAll('.chip')].find((c) => /Search|بحث/.test(c.textContent) && c.closest('.filter-chips')).click(); });
     await p.waitForTimeout(3500); const s1 = await see(p, 'season');
     ok(`${name}: no season request after leaving (${n0} → ${S.seasonN})`, S.seasonN === n0, [n0, S.seasonN]); ok(`${name}: nothing of the season's wait or list painted over the other tab`, !s1.noteText && !/season-head/.test(await p.evaluate(() => document.querySelector('.anime-body')?.innerHTML.slice(0, 2000) || '')) && !(await p.$('.season-head')), s1);

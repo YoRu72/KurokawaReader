@@ -11,6 +11,15 @@ export interface HttpInit { method?: string; headers?: Record<string, string>; b
 /** A redirect the layer could not hand back readable (the web's fetch hides it): never followed. */
 export const REDIRECT_HIDDEN = 'redirect not readable here';
 
+/** A header of an answer by its name, whatever case the layer gave it in (the web's fetch lowercases names; the
+ *  phone's and the desktop's layers may keep the server's own case). */
+export function header(r: { headers?: Record<string, string> | null }, name: string): string | undefined {
+  const hs = r.headers; if (!hs) return undefined; const want = name.toLowerCase();
+  if (want in hs) return hs[want];
+  for (const k of Object.keys(hs)) if (k.toLowerCase() === want) return hs[k];
+  return undefined;
+}
+
 export async function request(url: string, init: HttpInit = {}): Promise<HttpResult> {
   if (!init.timeoutMs) return requestNow(url, init);
   // (A budget: the page stops waiting at once, and the shell — told the same budget — lets go of the connection.)

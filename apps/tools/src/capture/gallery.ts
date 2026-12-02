@@ -3,13 +3,15 @@
 // (asked first) and its folder. It reads the save folders of the batches it remembers: a picture moved or deleted
 // outside the app is quietly left off.
 import { h, icon, pickButton } from '../ui/dom';
-import { t, countLabel } from '../i18n';
+import { t, countLabel, countNum, getLang } from '../i18n';
 import { captureIO } from './io';
 import { getLib, onLib, setLib, stillThere } from './live';
 import { galleryList, dropMissing, type GalleryKind, type GalleryQuery } from './library';
 import { itemUrl, dirOf, baseOf, isWeb } from './ops';
 import { timeLabel } from './job';
-import { openViewer } from './viewer';
+import { openViewer, confirmDelete } from './viewer';
+import { selectionBar } from './selbar';
+import { saveSelection } from './saveTo';
 
 const isPc = () => document.documentElement.classList.contains('pc');
 const KEY = 'kt.capture.gallery';
@@ -22,17 +24,21 @@ export function galleryPane(): HTMLElement & { dispose(): void } {
   const grid = h('div', { class: 'cap-res-tiles cap-gal-tiles' });
   const count = h('p', { class: 'src cap-gal-count', 'aria-live': 'polite' });
   // (Tools 0.24: a selection — «Make a GIF» of the stills chosen, «Make a grid» of the pictures chosen.)
-  let selecting = false; const picked: string[] = []; const selbar = h('div', { class: 'cap-res-selbar cap-gal-selbar', hidden: true });
+  let selecting = false; let saving = false; const picked: string[] = []; const selbar = h('div', { class: 'cap-gal-selbar', hidden: true });
   const root = h('div', { class: 'cap-gallery' }, chips, controls, selbar, count, grid) as unknown as HTMLElement & { dispose(): void };
   const drawSel = () => {
     selbar.hidden = !selecting; if (!selecting) { selbar.replaceChildren(); return; }
     const all = galleryList(getLib(), { kind: 'all', sort: 'date' }); const sel = picked.map((p) => all.find((x) => x.path === p)).filter((x): x is NonNullable<typeof x> => !!x);
     const stills = sel.filter((x) => x.kind === 'still'); const pics = sel.filter((x) => x.kind === 'still' || x.kind === 'grid');
     const web = captureIO().kind === 'web';
-    selbar.replaceChildren(...[h('span', { class: 'grow' }, t('capSelected', { n: countLabel(sel.length) })),
-      web ? null : h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'make-gif', disabled: stills.length < 2, onclick: () => void import('./framesGif').then((m) => m.openFramesGif({ items: stills.map((x) => ({ path: x.path, name: x.name, t: x.t })), epId: stills.every((x) => x.ep === stills[0].ep) ? stills[0].ep : undefined, name: stills[0]?.epName.replace(/\.[^.]+$/, ''), dir: stills[0] && !isWeb(stills[0].path) ? dirOf(stills[0].path) : undefined })) }, icon('images'), h('span', null, t('framesGifMake'))),
-      h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'make-grid', disabled: !pics.length, onclick: () => void import('./gridtool').then((m) => m.openGridTool({ items: pics.map((x) => ({ path: x.path, name: x.name, t: x.t })), name: pics[0]?.epName.replace(/\.[^.]+$/, ''), dir: pics[0] && !isWeb(pics[0].path) ? dirOf(pics[0].path) : undefined })) }, icon('grid'), h('span', null, t('capMakeGrid'))),
-      h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('capSelectDone'), title: t('capSelectDone'), onclick: () => { selecting = false; picked.length = 0; drawSel(); drawControls(); drawGrid(); } }, icon('close'))].filter((x): x is HTMLElement => !!x));
+    const done = () => { selecting = false; picked.length = 0; drawSel(); drawControls(); drawGrid(); };
+    const bar = selectionBar({ count: t('capSelected', { n: getLang() === 'ar' ? countNum(sel.length) : String(sel.length) }), onDone: done, extraClass: 'cap-gal-selbar-in',
+      actions: [
+        { key: 'save', icon: 'download', label: web ? t('capSaveZip') : t('capSaveTo'), disabled: !sel.length || saving, run: () => void (async () => { saving = true; drawSel(); try { await saveSelection(sel.map((x) => x.path), (x) => { count.textContent = x || countLabel(galleryList(getLib(), q).length); }); } finally { saving = false; drawSel(); } })() },
+        { key: 'make-grid', icon: 'grid', label: t('capMakeGrid'), disabled: !pics.length, run: () => void import('./gridtool').then((m) => m.openGridTool({ items: pics.map((x) => ({ path: x.path, name: x.name, t: x.t })), name: pics[0]?.epName.replace(/\.[^.]+$/, ''), dir: pics[0] && !isWeb(pics[0].path) ? dirOf(pics[0].path) : undefined })) },
+        ...(web ? [] : [{ key: 'make-gif', icon: 'images', label: t('framesGifMake'), disabled: stills.length < 2, run: () => void import('./framesGif').then((m) => m.openFramesGif({ items: stills.map((x) => ({ path: x.path, name: x.name, t: x.t })), epId: stills.every((x) => x.ep === stills[0].ep) ? stills[0].ep : undefined, name: stills[0]?.epName.replace(/\.[^.]+$/, ''), dir: stills[0] && !isWeb(stills[0].path) ? dirOf(stills[0].path) : undefined })) }])],
+      del: { disabled: !sel.length || saving, run: () => void (async () => { const ps = sel.map((x) => x.path); if (await confirmDelete(ps.length)) { const { deleteItems } = await import('./ops'); await deleteItems(ps); picked.length = 0; drawSel(); drawGrid(); } })() } });
+    selbar.replaceChildren(bar);
   };
   const search = h('input', { type: 'search', class: 'cap-text cap-gal-search', dir: 'auto', 'aria-label': t('capGallerySearch'), placeholder: t('capGallerySearch'), oninput: () => { q = { ...q, q: search.value }; drawGrid(); } }) as HTMLInputElement;
   const drawChips = () => chips.replaceChildren(...([['all', t('capGalAll')], ['still', t('capStills')], ['grid', t('capGrids')], ['gif', t('capGifs')], ['clip', t('capClips')]] as [GalleryKind, string][]).map(([k, l]) => h('button', { type: 'button', class: 'chip' + (q.kind === k ? ' on' : ''), 'aria-pressed': String(q.kind === k), 'data-kind': k, onclick: () => { q = { ...q, kind: k }; keep(); drawChips(); drawGrid(); } }, l)));

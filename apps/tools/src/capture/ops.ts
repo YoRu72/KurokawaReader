@@ -101,19 +101,91 @@ export async function deleteItems(paths: string[]): Promise<void> {
 export async function openItem(path: string): Promise<void> { if (!isWeb(path)) await captureIO().open(path).catch(() => undefined); }
 export async function showFolder(path: string): Promise<void> { if (!isWeb(path)) await captureIO().open(dirOf(path) || path).catch(() => undefined); }
 export async function shareItems(paths: string[]): Promise<void> { const { shareFiles } = await import('../ui/shareMany'); await shareFiles(paths.filter((p) => !isWeb(p))); }
-/** A selection copied into a folder chosen now (the shell's own copy; the web build: one zip). */
-export async function saveItemsTo(paths: string[]): Promise<'done' | 'none' | 'zip'> {
-  const io = captureIO();
-  if (io.kind === 'web' || paths.every(isWeb)) {
-    const W = await import('./webkeep'); const { zipStore } = await import('./zip'); const files: { name: string; bytes: Uint8Array }[] = [];
-    for (const p of paths) { const b = await W.webBytes(p); if (b) files.push({ name: baseOf(p), bytes: b }); }
-    W.download(new Blob([zipStore(files) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), 'capture.zip'); return 'zip';
+/** What «Save to…» did: how many files are now in the folder, which were not and why, and where. */
+export interface SaveReport { kind: 'saved' | 'none' | 'zip'; saved: number; failed: { name: string; why: string }[]; where: string }
+/** A folder «Save to…» wrote to last (a phone: the system picker's folder, its grant kept; a computer: a path). */
+export interface SaveDest { uri?: string; dir?: string; name: string }
+const LAST_DEST = 'kt.capture.saveTo';
+export function lastSaveDest(): SaveDest | null { try { const x = JSON.parse(localStorage.getItem(LAST_DEST) ?? 'null') as SaveDest | null; return x && (x.uri || x.dir) ? x : null; } catch { return null; } }
+const keepDest = (d: SaveDest) => { try { localStorage.setItem(LAST_DEST, JSON.stringify(d)); } catch { /* private */ } };
+const treeName = (uri: string): string => { try { const id = decodeURIComponent(uri.split('/tree/').pop() ?? ''); return id.split(':').pop()?.split('/').filter(Boolean).pop() || id || uri; } catch { return uri; } };
+type TreePlug = { pickDir(o?: { start?: string }): Promise<{ dir: string; uri?: string }>; treeSave?(o: { id: string; uri: string; paths: string[] }): Promise<{ saved?: string[]; failed?: { name: string; why: string }[]; name?: string }>; treeOk?(o: { uri: string }): Promise<{ ok: boolean; name?: string }>; addListener?(ev: string, fn: (d: { id?: string; status?: string; files?: number; ofFiles?: number }) => void): Promise<{ remove(): void }> };
+type JobEnd = { id?: string; status?: string; files?: number; ofFiles?: number; failed?: string[]; message?: string };
+type JobHost = { filesJob?(o: { id: string; op: 'copy'; paths: string[]; dest: string; conflict: string }): Promise<unknown>; onFilesJob?(cb: (ev: JobEnd) => void): () => void; addListener?(ev: string, fn: (d: JobEnd) => void): Promise<{ remove(): void }> };
+/** Whether the folder chosen last can still be written to (a phone: its grant is still held). */
+export async function lastDestOk(d: SaveDest | null = lastSaveDest()): Promise<boolean> {
+  if (!d) return false; const io = captureIO();
+  if (d.uri) { if (io.kind !== 'android') return false; const pl = (await import('../native')).ktPlugin() as unknown as TreePlug | null; try { return !!(await pl?.treeOk?.({ uri: d.uri }))?.ok; } catch { return false; } }
+  return io.kind === 'pc' && !!d.dir;
+}
+/** A selection saved into a folder (the one given — the last one — or chosen now). A phone writes through the system's
+ *  document provider into the folder its picker gave (the grant kept, so the folder is offered again next time); a
+ *  computer copies with its shell. The report says what is really there afterwards, never what was only asked; the
+ *  web build hands over one zip. */
+export async function saveItemsTo(paths: string[], o: { dest?: SaveDest | 'pick'; onStep?(done: number, total: number): void } = {}): Promise<SaveReport> {
+  const io = captureIO(); const files = paths.filter((p) => !isWeb(p));
+  if (io.kind === 'web' || !files.length) {
+    const W = await import('./webkeep'); const { zipStore } = await import('./zip'); const got: { name: string; bytes: Uint8Array }[] = [];
+    for (const p of paths) { const b = await W.webBytes(p); if (b) got.push({ name: baseOf(p), bytes: b }); }
+    W.download(new Blob([zipStore(got) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), 'capture.zip'); return { kind: 'zip', saved: got.length, failed: [], where: 'capture.zip' };
   }
-  const dest = await io.pickDir(); if (!dest) return 'none';
-  const host = (window.kurokawaTools ?? (await import('../native')).ktPlugin()) as unknown as { filesJob?(o: { id: string; op: 'copy'; paths: string[]; dest: string; conflict: string }): Promise<unknown> } | null;
-  if (host?.filesJob) { await host.filesJob({ id: `capcopy${Date.now().toString(36)}`, op: 'copy', paths, dest, conflict: 'keep' }); return 'done'; }
-  for (const p of paths) { const b = await io.read(p); if (b) await io.write(io.join(dest, baseOf(p)), b); }
-  return 'done';
+  const none: SaveReport = { kind: 'none', saved: 0, failed: [], where: '' };
+  let dest: SaveDest | null = o.dest && o.dest !== 'pick' ? o.dest : null;
+  if (io.kind === 'android') {
+    const pl = (await import('../native')).ktPlugin() as unknown as TreePlug | null; if (!pl) return none;
+    if (!dest) { const last = lastSaveDest(); const r = await pl.pickDir(last?.uri ? { start: last.uri } : undefined).catch(() => null); if (!r) return none; const uri = r.uri ?? (r.dir.startsWith('content:') ? r.dir : undefined); dest = { uri, dir: uri ? undefined : r.dir, name: uri ? treeName(uri) : baseOf(r.dir) }; }
+    if (dest.uri && pl.treeSave) {
+      const id = `capsave${Date.now().toString(36)}`; const sub = await pl.addListener?.('files', (d) => { if (d.id === id && d.status === 'progress' && d.ofFiles) o.onStep?.(d.files ?? 0, d.ofFiles); }).catch(() => null);
+      try {
+        const r = await pl.treeSave({ id, uri: dest.uri, paths: files });
+        const saved = Array.isArray(r?.saved) ? r.saved.length : 0; const failed = Array.isArray(r?.failed) ? r.failed : [];
+        // (A plugin that answers without saying what it saved: nothing is claimed.)
+        if (!Array.isArray(r?.saved)) return { kind: 'saved', saved: 0, failed: files.map((p) => ({ name: baseOf(p), why: 'unknown' })), where: dest.name };
+        keepDest({ ...dest, name: r.name || dest.name }); return { kind: 'saved', saved, failed, where: r.name || dest.name };
+      } catch (e) {
+        const why = String((e as Error)?.message ?? e);
+        if (!/not implemented|unimplemented/i.test(why)) return { kind: 'saved', saved: 0, failed: files.map((p) => ({ name: baseOf(p), why })), where: dest.name };
+      } finally { sub?.remove(); }
+    }
+    if (!dest.dir) return { kind: 'saved', saved: 0, failed: files.map((p) => ({ name: baseOf(p), why: 'noAccess' })), where: dest.name };
+  } else if (!dest) { const d = await io.pickDir(); if (!d) return none; dest = { dir: d, name: baseOf(d) || d }; }
+  // A path (a computer; a phone without the provider's writer): the shell's copy, its end awaited; else one by one.
+  const dir = dest.dir!; const report = await copyInto(files, dir, o.onStep); if (report.saved) keepDest(dest); return { ...report, where: dest.name };
+}
+async function copyInto(files: string[], dir: string, onStep?: (d: number, n: number) => void): Promise<Omit<SaveReport, 'where'>> {
+  const io = captureIO(); const before = new Set((await io.names(dir)).map((x) => x.toLowerCase()));
+  const host = (window.kurokawaTools ?? (await import('../native')).ktPlugin()) as unknown as JobHost | null;
+  if (host?.filesJob && (host.onFilesJob || host.addListener)) {
+    const id = `capcopy${Date.now().toString(36)}`; let res: (ev: JobEnd) => void = () => undefined; const end = new Promise<JobEnd>((r) => { res = r; });
+    const on = (ev: JobEnd) => { if (ev.id !== id) return; heard = Date.now(); if (ev.status === 'progress' && ev.ofFiles) onStep?.(ev.files ?? 0, ev.ofFiles); if (ev.status === 'done' || ev.status === 'failed' || ev.status === 'cancelled') res(ev); };
+    // (Listened to before the job starts: its end cannot pass unheard.)
+    const u0 = host.onFilesJob ? host.onFilesJob(on) : await host.addListener!('files', on).then((x) => () => x.remove(), () => () => undefined);
+    const un: () => void = typeof u0 === 'function' ? u0 : () => undefined;
+    // (A shell whose end never comes: the folder itself watched — every file there, or nothing new for 20 s, ends it.)
+    let heard = Date.now(); const watch = setInterval(() => void (async () => {
+      const now = (await io.names(dir)).map((x) => x.toLowerCase()).filter((x) => !before.has(x)); const k = files.filter((p) => { const n = baseOf(p).toLowerCase(); const st = n.replace(/\.[^.]+$/, ''); return now.includes(n) || now.some((x) => x.startsWith(`${st} (`) && x.endsWith(n.slice(st.length))); }).length;
+      if (k !== seen) { seen = k; heard = Date.now(); onStep?.(k, files.length); }
+      if (k >= files.length || Date.now() - heard > 20000) res({ id, status: 'done' });
+    })(), 800); let seen = -1;
+    try { await host.filesJob({ id, op: 'copy', paths: files, dest: dir, conflict: 'keep' }); const ev = await end; return measured(files, dir, before, ev.status === 'failed' ? ev.message ?? 'failed' : '', ev.failed ?? []); }
+    catch (e) { return measured(files, dir, before, String((e as Error)?.message ?? e), []); } finally { un(); clearInterval(watch); }
+  }
+  const failed: { name: string; why: string }[] = []; let saved = 0; let k = 0;
+  for (const p of files) { try { const b = await io.read(p); if (!b) throw new Error('unreadable'); await io.write(io.join(dir, baseOf(p)), b); saved++; } catch (e) { failed.push({ name: baseOf(p), why: String((e as Error)?.message ?? e) }); } onStep?.(++k, files.length); }
+  return { kind: 'saved', saved, failed };
+}
+/** What a copy really left in the folder: each file's name (or the name it was given beside a file of the same name) counted there. */
+async function measured(files: string[], dir: string, before: Set<string>, err: string, said: string[]): Promise<Omit<SaveReport, 'where'>> {
+  const now = (await captureIO().names(dir)).map((x) => x.toLowerCase()); const fresh = now.filter((x) => !before.has(x));
+  // (A folder this side cannot list: the copy's own account taken.)
+  if (!now.length && !err) { const bad = said.map((x) => ({ name: x.split(': ')[0], why: x.split(': ').slice(1).join(': ') || 'unknown' })); return { kind: 'saved', saved: Math.max(0, files.length - bad.length), failed: bad }; }
+  const failed: { name: string; why: string }[] = []; let saved = 0;
+  for (const p of files) {
+    const n = baseOf(p).toLowerCase(); const stem = n.replace(/\.[^.]+$/, ''); const ext = n.slice(stem.length);
+    const there = fresh.includes(n) || fresh.some((x) => x.startsWith(`${stem} (`) && x.endsWith(ext));
+    if (there) saved++; else failed.push({ name: baseOf(p), why: said.find((x) => x.startsWith(baseOf(p)))?.split(': ').slice(1).join(': ') || err || 'unknown' });
+  }
+  return { kind: 'saved', saved, failed };
 }
 /** A picture's bytes (the grid tool's input). */
 export async function itemBytes(path: string): Promise<Uint8Array | null> { if (isWeb(path)) return (await import('./webkeep')).webBytes(path); return captureIO().read(path); }

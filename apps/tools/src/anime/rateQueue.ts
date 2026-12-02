@@ -2,7 +2,8 @@
 // bucket keeps the pace under the service's limit; at most `concurrency` run at once; the same request asked twice while
 // the first is still waiting or running is that one request; a «slow down» answer (429 + Retry-After) pauses the whole
 // queue for that long — in the background: what is waiting stays queued and goes on by itself, and a caller that has
-// something else to show (a kept list, the mirror) is told at once instead of being made to wait (`quick`).
+// something else to show (a kept list, the mirror) is told at once instead of being made to wait (`quick`). The user's
+// own actions (prio 0) are not held by a pause: their first try goes at once (see pump).
 export interface QueueState { pausedFor: number; waiting: number; running: number }
 export interface RunOpts { signal?: AbortSignal; /** Do not wait out a pause: fail at once with a «limited» error. */ quick?: boolean; /** 0 the user's own actions, 1 a screen, 2 background. */ prio?: number; /** Tries at most (the queue's own number otherwise). */ maxTries?: number }
 export interface Queue {
@@ -34,20 +35,32 @@ export function makeQueue(o: { name: string; perMin: number; burst: number; conc
   const refill = () => { const n = Date.now(); tokens = Math.min(o.burst, tokens + (n - last) * rate); last = n; };
   const wake = (ms: number) => { clearTimeout(timer); timer = setTimeout(pump, Math.max(5, ms)) as unknown as number; };
   const drop = (j: Job, e: unknown) => { const i = jobs.indexOf(j); if (i >= 0) jobs.splice(i, 1); if (j.key) live.delete(j.key); j.no(e); };
+  // (Starts one job: the slot and the token taken, its answer handed on, a retry put back at the head.)
+  const start = (j: Job): void => {
+    const i = jobs.indexOf(j); if (i >= 0) jobs.splice(i, 1); j.started = true; running++; started++; tell();
+    j.fn().then((v) => { running--; if (j.key) live.delete(j.key); j.ok(v); }, (e) => {
+      running--;
+      if ((e as { requeue?: boolean })?.requeue && ++j.tries < j.max) {
+        if (j.quick && until > Date.now()) { if (j.key) live.delete(j.key); j.no(limitedError(o.name)); }
+        else { j.started = false; jobs.unshift(j); }
+      } else { if (j.key) live.delete(j.key); j.no(e); }
+      pump();
+    }).finally(() => { tell(); pump(); });
+  };
   function pump(): void {
     const held = until - Date.now();
-    if (held > 0) { for (const j of [...jobs]) if (j.quick) drop(j, limitedError(o.name)); if (jobs.length) wake(held); tell(); return; }
+    if (held > 0) {
+      for (const j of [...jobs]) if (j.quick) drop(j, limitedError(o.name));
+      // (The pause is scoped: it holds the screens' and the background's requests; the user's own action — a save, a
+      // sign-in — is not made to wait behind it: its first try goes at once, one at a time, so he is told its outcome
+      // now — sent, or kept to be sent — instead of a silent minute.)
+      const own = jobs.find((j) => j.prio === 0 && j.tries === 0);
+      if (own && running < o.concurrency) { tokens = Math.max(0, tokens - 1); start(own); }
+      if (jobs.length) wake(held); tell(); return;
+    }
     while (running < o.concurrency && jobs.length) {
       refill(); if (tokens < 1) { wake((1 - tokens) / rate); return; }
-      tokens -= 1; jobs.sort((a, b) => a.prio - b.prio); const j = jobs.shift()!; j.started = true; running++; started++; tell();
-      j.fn().then((v) => { running--; if (j.key) live.delete(j.key); j.ok(v); }, (e) => {
-        running--;
-        if ((e as { requeue?: boolean })?.requeue && ++j.tries < j.max) {
-          if (j.quick && until > Date.now()) { if (j.key) live.delete(j.key); j.no(limitedError(o.name)); }
-          else { j.started = false; jobs.unshift(j); }
-        } else { if (j.key) live.delete(j.key); j.no(e); }
-        pump();
-      }).finally(() => { tell(); pump(); });
+      tokens -= 1; jobs.sort((a, b) => a.prio - b.prio); start(jobs[0]);
     }
     tell();
   }

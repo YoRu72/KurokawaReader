@@ -7,7 +7,7 @@
 const esbuild = require('esbuild'); const path = require('node:path');
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else { fails++; console.log('FAIL ' + n + (x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); } };
 const src = path.join(__dirname, '..', 'src/capture');
-const entry = ['features', 'analyze', 'pick', 'naming', 'grid', 'assFallback', 'zip', 'recipe', 'allframes', 'library', 'scenemap'].map((m) => `export * from ${JSON.stringify(path.join(src, m))};`).join('\n') + `\nexport { scanArgs, frameArgs, readProbe, filterPath } from ${JSON.stringify(path.join(src, 'io'))};`;
+const entry = ['features', 'analyze', 'pick', 'naming', 'grid', 'assFallback', 'zip', 'recipe', 'allframes', 'library', 'scenemap', 'runcheck'].map((m) => `export * from ${JSON.stringify(path.join(src, m))};`).join('\n') + `\nexport { scanArgs, frameArgs, readProbe, filterPath } from ${JSON.stringify(path.join(src, 'io'))};`;
 const out = esbuild.buildSync({ stdin: { contents: entry, resolveDir: src, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node' });
 const m = {}; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports = {}, require); const C = m.exports;
 
@@ -379,6 +379,25 @@ ok('default: a folder per batch, episode-named', C.DEFAULT_RECIPE.folder.make ==
 let st = C.savePreset(undefined, 'Mine', { ...C.DEFAULT_RECIPE, count: 7 }); ok('preset saved', C.allPresets(st).some((p) => p.name === 'Mine' && p.recipe.count === 7) && C.allPresets(st).length === C.BUILTIN_PRESETS.length + 1);
 st = C.savePreset(st, 'Mine 2', { ...C.DEFAULT_RECIPE, count: 8 }, st.presets[0].id); ok('preset replaced by id', st.presets.length === 1 && st.presets[0].recipe.count === 8);
 ok('preset removed', C.allPresets(C.removePreset(st, st.presets[0].id)).length === C.BUILTIN_PRESETS.length);
+
+/* ---------- Tools 0.24.3: nothing listed twice; one bar that only goes forward ---------- */
+{
+  const L = C; let lib = L.addEpisodes(L.emptyLib(), [{ src: '/v/x.mkv', name: 'x.mkv' }], 1).lib; const id = lib.episodes[0].id;
+  const items = [{ kind: 'still', path: '/o/x 1.png', name: 'x 1.png', t: 3, at: 1 }, { kind: 'gif', path: '/o/x 1.gif', name: 'x 1.gif', t: 46, end: 48, at: 1 }];
+  const b1 = { id: 'b1', dir: '/o', at: 1, items };
+  lib = L.addBatch(lib, id, b1); lib = L.addBatch(lib, id, b1); lib = L.addBatch(lib, id, { ...b1, id: 'b2' });
+  const all = lib.episodes[0].batches.flatMap((b) => b.items.map((x) => x.path));
+  ok('dupes: a batch recorded twice (its end heard again) lists each file once', all.length === 2 && new Set(all).size === 2, all);
+  const old = { v: 1, episodes: [{ ...lib.episodes[0], batches: [b1, { ...b1, id: 'b3' }] }] }; const fixed = L.parseLib(JSON.stringify(old));
+  ok('dupes: an older list with a file twice is read back with it once (files untouched)', fixed.episodes[0].batches.flatMap((b) => b.items).length === 2);
+  ok('dupes: the gallery lists a path once', L.galleryList(old, { kind: 'all', sort: 'date' }).length === 2);
+  const sm = L.savedMoments(lib.episodes[0]);
+  const fr = L.skipSaved([{ t: 3.01, scene: 1, bucket: 0, reason: 'random' }, { t: 9, scene: 2, bucket: 0, reason: 'random' }], [{ start: 46.1, end: 48.2, scene: 3, bucket: 0, reason: 'motion' }, { start: 77, end: 79, scene: 4, bucket: 0, reason: 'motion' }], sm, 24);
+  ok('dupes: a run again leaves out the still and the GIF the episode has', fr.picks.length === 1 && fr.picks[0].t === 9 && fr.gifs.length === 1 && fr.gifs[0].start === 77, fr);
+  const r = { ...C.DEFAULT_RECIPE, mode: 'pick', stills: true, grid: true, gifs: true }; const seq = [];
+  for (const [ph, n] of [['scan', 5], ['pick', 1], ['stills', 5], ['grid', 2], ['gifs', 5], ['finish', 2]]) for (let i = 0; i <= n; i++) seq.push(L.overallOf(r, ph, i / n));
+  ok('progress: one bar for the whole run, never going back, ending at 1', seq.every((x, i) => !i || x >= seq[i - 1] - 1e-9) && Math.abs(seq[seq.length - 1] - 1) < 1e-9 && seq[0] === 0, seq.map((x) => x.toFixed(2)));
+}
 
 console.log(fails ? `capturelogic: ${fails} FAILED, ${passes} passed` : `capturelogic: all ${passes} passed`);
 process.exit(fails ? 1 : 0);

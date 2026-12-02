@@ -6,8 +6,10 @@
 import { h, icon, iconButton, openSheet, toast, onLongPress } from '../ui/dom';
 import { t, countLabel, countNum, getLang } from '../i18n';
 import { getLib, onLib, setLib } from './live';
-import { findEp, setPinned, type LibItem, type LibBatch } from './library';
-import { itemUrl, swapItem, nudgeItem, pickAgain, deleteItems, openItem, showFolder, shareItems, saveItemsTo, isWeb, dirOf } from './ops';
+import { findEp, setPinned, uniqueItems, type LibItem, type LibBatch } from './library';
+import { itemUrl, swapItem, nudgeItem, pickAgain, deleteItems, openItem, showFolder, shareItems, isWeb, dirOf } from './ops';
+import { selectionBar } from './selbar';
+import { saveSelection } from './saveTo';
 import { timeLabel } from './job';
 import { captureIO } from './io';
 import { openViewer, confirmDelete } from './viewer';
@@ -57,18 +59,19 @@ export function resultsPane(epId: string, o: { side: boolean; onClose?(): void }
   function draw(): void {
     const ep = findEp(getLib(), epId); if (!ep) { root.replaceChildren(h('p', { class: 'hint' }, t('capGone'))); return; }
     const batches = ep.batches.filter((b) => !b.all); const latest: LibBatch | undefined = batches[0];
-    const items = batches.flatMap((b) => b.items); for (const p of [...picked]) if (!items.some((x) => x.path === p)) picked.delete(p);
+    const items = uniqueItems(batches.flatMap((b) => b.items)); for (const p of [...picked]) if (!items.some((x) => x.path === p)) picked.delete(p);
     const stills = items.filter((x) => x.kind === 'still'), grids = items.filter((x) => x.kind === 'grid'), gifs = items.filter((x) => x.kind === 'gif'), clips = items.filter((x) => x.kind === 'clip');
     const allB = ep.batches.filter((b) => b.all);
     const head = h('div', { class: 'cap-res-head' }, h('h3', { class: 'grow', dir: 'auto' }, o.side ? ep.name : t('capResults')), o.onClose ? iconButton('close', t('close'), () => o.onClose?.()) : null);
+    const selItems = items.filter((x) => picked.has(x.path)); const selPics = selItems.filter((x) => x.kind !== 'gif' && x.kind !== 'clip'); const selStills = selItems.filter((x) => x.kind === 'still');
     const acts = selecting
-      ? h('div', { class: 'cap-res-selbar' }, h('span', { class: 'grow' }, t('capSelected', { n: num(picked.size) })),
-        h('button', { type: 'button', class: 'btn tonal small', disabled: !picked.size, onclick: () => void run(t('capSaveTo'), async () => { const r = await saveItemsTo([...picked]); if (r === 'done') toast(t('capCopied')); }) }, icon('download'), h('span', null, io0() ? t('capSaveZip') : t('capSaveTo'))),
-        h('button', { type: 'button', class: 'btn tonal small', disabled: picked.size < 1, onclick: () => void (async () => { const { openGridTool } = await import('./gridtool'); const sel = items.filter((x) => picked.has(x.path) && x.kind !== 'gif' && x.kind !== 'clip'); openGridTool({ items: sel.map((x) => ({ path: x.path, name: x.name, t: x.t })), header: (await import('./grid')).headerLine({ ...(await import('./naming')).parseEpisode(ep.name), width: ep.info?.width, height: ep.info?.height, duration: ep.info?.duration, file: ep.name }), name: ep.name.replace(/\.[^.]+$/, ''), dir: sel[0] && !isWeb(sel[0].path) ? dirOf(sel[0].path) : undefined }); })() }, icon('grid'), h('span', null, t('capMakeGrid'))),
-        // (Tools 0.24: «Frames → GIF» from the stills chosen — framesGif.ts.)
-        io0() ? null : h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'make-gif', disabled: items.filter((x) => picked.has(x.path) && x.kind === 'still').length < 2, onclick: () => void (async () => { const sel = items.filter((x) => picked.has(x.path) && x.kind === 'still'); const { openFramesGif } = await import('./framesGif'); openFramesGif({ items: sel.map((x) => ({ path: x.path, name: x.name, t: x.t })), epId, name: ep.name.replace(/\.[^.]+$/, ''), dir: sel[0] && !isWeb(sel[0].path) ? dirOf(sel[0].path) : undefined }); })() }, icon('images'), h('span', null, t('framesGifMake'))),
-        h('button', { type: 'button', class: 'btn tonal small danger', disabled: !picked.size, onclick: () => void (async () => { const ps = [...picked]; if (await confirmDelete(ps.length)) { await deleteItems(ps); picked.clear(); draw(); } })() }, icon('trash'), h('span', null, t('delete'))),
-        iconButton('close', t('capSelectDone'), () => { selecting = false; picked.clear(); draw(); }))
+      ? selectionBar({ count: t('capSelected', { n: num(picked.size) }), onDone: () => { selecting = false; picked.clear(); draw(); },
+        actions: [
+          { key: 'save', icon: 'download', label: io0() ? t('capSaveZip') : t('capSaveTo'), disabled: !picked.size || !!busy, run: () => void run(t('capSaveTo'), async () => { await saveSelection([...picked], (x) => { status.textContent = x; }); }) },
+          { key: 'make-grid', icon: 'grid', label: t('capMakeGrid'), disabled: !selPics.length, run: () => void (async () => { const { openGridTool } = await import('./gridtool'); openGridTool({ items: selPics.map((x) => ({ path: x.path, name: x.name, t: x.t })), header: (await import('./grid')).headerLine({ ...(await import('./naming')).parseEpisode(ep.name), width: ep.info?.width, height: ep.info?.height, duration: ep.info?.duration, file: ep.name }), name: ep.name.replace(/\.[^.]+$/, ''), dir: selPics[0] && !isWeb(selPics[0].path) ? dirOf(selPics[0].path) : undefined }); })() },
+          // (Tools 0.24: «Frames → GIF» from the stills chosen — framesGif.ts.)
+          ...(io0() ? [] : [{ key: 'make-gif', icon: 'images', label: t('framesGifMake'), disabled: selStills.length < 2, run: () => void (async () => { const { openFramesGif } = await import('./framesGif'); openFramesGif({ items: selStills.map((x) => ({ path: x.path, name: x.name, t: x.t })), epId, name: ep.name.replace(/\.[^.]+$/, ''), dir: selStills[0] && !isWeb(selStills[0].path) ? dirOf(selStills[0].path) : undefined }); })() }])],
+        del: { disabled: !picked.size || !!busy, run: () => void (async () => { const ps = [...picked]; if (await confirmDelete(ps.length)) { await deleteItems(ps); picked.clear(); draw(); } })() } })
       : h('div', { class: 'cap-res-acts' },
         h('button', { type: 'button', class: 'btn tonal', disabled: !!busy || !latest || !latest.items.some((x) => x.kind === 'still' && !x.pinned), onclick: () => void run(t('capPickAgain'), async () => { await pickAgain(epId, latest!.id, (d, n) => { status.textContent = t('capRemaking', { n: `${d}/${n}` }); }); status.textContent = ''; }) }, icon('shuffle'), h('span', null, t('capPickAgain'))),
         h('button', { type: 'button', class: 'btn tonal', disabled: !items.length, onclick: () => { selecting = true; draw(); } }, icon('check'), h('span', null, t('capSelect'))));
