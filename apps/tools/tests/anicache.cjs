@@ -31,7 +31,7 @@ function alAnswer(q, v) {
   if (k === 'viewer') return { Viewer: { id: 9001, name: 'Test Viewer', avatar: null, mediaListOptions: { scoreFormat: 'POINT_10' } } };
   if (k === 'discover') return { trending: { media: many(12) }, airing: { media: many(12, 20) }, season: { media: many(12, 40) }, top: { media: many(12, 60) }, movies: { media: many(12, 80) } };
   if (k === 'list') return { MediaListCollection: { lists: [{ entries: many(6).map((m, i) => ({ id: 90 + i, status: 'CURRENT', progress: 2, score: 0, updatedAt: NOW - 5000, startedAt: null, completedAt: null, media: m })) }] } };
-  if (k === 'schedule') return { Page: { pageInfo: { hasNextPage: false }, airingSchedules: many(20).map((m, i) => ({ airingAt: NOW + 1800 * (i + 1), episode: 5, media: m })) } };
+  if (k === 'schedule') { const pg = { pageInfo: { hasNextPage: false }, airingSchedules: many(20).map((m, i) => ({ airingAt: NOW + 1800 * (i + 1), episode: 5, media: m })) }; if (/p1: Page/.test(q)) return { p1: pg, p2: { pageInfo: { hasNextPage: false }, airingSchedules: [] }, p3: { pageInfo: { hasNextPage: false }, airingSchedules: [] } }; return { Page: pg }; }
   if (k === 'season') { const page = v.page || 1; return { Page: { pageInfo: { hasNextPage: false }, media: page === 1 ? many(30) : [] } }; }
   if (k === 'media') return { Page: { media: (v.ids || []).map((id) => mk(id - 1000)) } };
   if (k === 'media1') return { Media: mk((v.id || 1001) - 1000) };
@@ -80,7 +80,7 @@ const web = http.createServer((req, res) => {
 let br;
 async function page(o = {}) {
   S.al = 'ok'; S.alLog = []; S.miLog = []; S.limit30 = !!o.limit30; S.hits = []; S.refused = 0; S.viewer429 = 0; S.alLat = o.alLat ?? 500; S.miLat = o.miLat ?? 250;
-  const ctx = await br.newContext(o.pc ? { viewport: { width: 1440, height: 900 } } : { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  const ctx = await br.newContext(o.pc ? { viewport: { width: o.w || 1440, height: 900 } } : { viewport: { width: o.w || 412, height: 915 }, hasTouch: true, isMobile: true });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, route);
   const p = await ctx.newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message)); p.toasts = [];
   await p.exposeFunction('__an1Toast', (s) => p.toasts.push(s));
@@ -152,6 +152,8 @@ async function counts(lang) {
   ok(`${lang}: busy use never runs into AniList's degraded limit (${out.storm.refused} answers of 429; ${out.storm.al} requests in 20 s)`, out.storm.refused === 0, out.storm);
   ok(`${lang}: one open of the Anime tab makes at most 4 AniList requests (${out.discover.al})`, out.discover.al <= 4, out.discover);
   ok(`${lang}: the second open paints in full from what is kept in < 300 ms (${out.secondInApp} ms)`, out.secondInApp < 300, out.secondInApp);
+  ok(`${lang}: the schedule is one batched AniList request (${out.schedule.al}: ${out.schedule.kinds})`, out.schedule.al === 1, out.schedule);
+  ok(`${lang}: AniList answering in time, the first open asks the mirror nothing (${out.discover.mirror} mirror requests)`, out.discover.mirror === 0, out.discover);
   ok(`${lang}: the season chart opens with at most 2 AniList requests (${out.season.al}), the schedule with at most 2 (${out.schedule.al})`, out.season.al <= 2 && out.schedule.al <= 2, out);
   return out;
 }
@@ -187,7 +189,7 @@ async function limited(lang, pc) {
 async function choices(lang) {
   { const { ctx, p } = await page({ lang, source: 'anilist', alLat: 150 }); try {
     S.al = '429'; S.ra = 2; const t0 = Date.now(); await p.goto(p.base + '#/anime?tab=season');
-    const s = await until(p, (x) => !!x.note, 4000); ok(`${lang}: AniList only, AniList limited: a quiet line (${s.note}), no countdown, no Cancel`, !!s.note && !WAIT_CARD.test(s.text) && s.cancel === 0 && !/\d/.test(s.note.replace(/AniList/g, '')), [s.note, s.cancel]);
+    await sleep(1200); const s = await state(p); ok(`${lang}: AniList only, AniList limited, nothing kept: only the spinner — no message, no countdown, no Cancel (note «${s.note}»)`, s.spinner > 0 && !s.note && !WAIT_CARD.test(s.text) && s.cancel === 0, [s.note, s.cancel, s.spinner]);
     await sleep(800); S.al = 'ok'; const s2 = await until(p, (x) => x.titles.length >= 10, 10000);
     ok(`${lang}: AniList only: the list comes by itself after the pause (${Date.now() - t0} ms)`, !s2.timedOut, s2.titles.length);
     ok(`${lang}: AniList only: the mirror never asked (${S.miLog.length})`, S.miLog.length === 0, S.miLog.map((x) => x.p));
@@ -234,14 +236,90 @@ async function settings(lang, pc) {
   } finally { await ctx.close(); }
 }
 
+// ---------------------------------------------------------------- 7. never made to wait (AN2)
+//   · a 429 with rows on screen: no message (only the quiet mark), no mirror, refreshed by itself after the pause;
+//   · a 429 with nothing kept: the mirror's rows; AniList slow: the mirror only after the short budget;
+//   · a filtered search under a pause: its kept answer at once, no message; nothing kept: the spinner only, then the answer;
+//   · the user's own save goes past a pause (the queue on its own); Retry-After read whatever the case of its name.
+const QUIET = /refreshing|Mirror|الرديف|التحديث/;
+async function never(lang) {
+  const AR = lang === 'ar';
+  // (a) Discover kept, then AniList limited
+  for (const [tag, o] of [['phone360', { w: 360 }], ['phone412', { w: 412 }], ['pc1280', { pc: true, w: 1280 }]]) {
+    const { ctx, p } = await page({ lang, ...o, alLat: 150, miLat: 150 });
+    try {
+      await p.goto(p.base + '#/anime?tab=discover'); await until(p, (x) => x.titles.length >= 20, 10000); await quiet(1000);
+      S.al = '429'; S.ra = 4; S.miLog = []; S.alLog = [];
+      await p.reload(); const t0 = Date.now(); const s0 = await until(p, (x) => x.titles.some((y) => /^Show \d/.test(y)), 3000);
+      ok(`${lang} ${tag}: 429 with a kept Discover: the kept rows painted at once (${Date.now() - t0} ms)`, !s0.timedOut, s0.titles.slice(0, 2));
+      let worst = ''; const tEnd = Date.now() + 2500; while (Date.now() < tEnd) { const x = await state(p); if (x.note && !QUIET.test(x.note)) worst = x.note; if (x.cancel) worst = worst || 'a button'; if (WAIT_CARD.test(x.text)) worst = 'wait card'; await sleep(150); }
+      ok(`${lang} ${tag}: 429 with rows on screen shows no message (only the quiet mark) — ${worst || 'none'}`, !worst, worst);
+      ok(`${lang} ${tag}: 429 with a kept copy: the mirror not asked (${S.miLog.length})`, S.miLog.length === 0, S.miLog.map((x) => x.p));
+      await shot2(p, `discover-limited-kept-${tag}-${lang}`);
+      S.al = 'ok'; const s2 = await until(p, (x) => !x.note && x.titles.length >= 20, 12000);
+      ok(`${lang} ${tag}: once the pause is over, refreshed by itself, the mark gone (${Date.now() - t0} ms)`, !s2.timedOut, s2.note);
+      ok(`${lang} ${tag}: no page error`, p.errors.length === 0, p.errors);
+    } finally { await ctx.close(); }
+    // (b) nothing kept, AniList limited: the mirror's rows
+    { const { ctx, p } = await page({ lang, ...o, alLat: 150, miLat: 150 }); try {
+      S.al = '429'; S.ra = 4; const t0 = Date.now(); await p.goto(p.base + '#/anime?tab=discover');
+      const s = await until(p, (x) => x.titles.some((y) => /Mirror Show/.test(y)), 6000);
+      ok(`${lang} ${tag}: 429 with nothing kept falls to the mirror (${Date.now() - t0} ms)`, !s.timedOut && !WAIT_CARD.test(s.text) && s.cancel === 0, [s.note, s.titles.slice(0, 2)]);
+      await sleep(400); await shot2(p, `discover-limited-empty-${tag}-${lang}`); S.al = 'ok';
+    } finally { await ctx.close(); } }
+  }
+  // (c) AniList slow, nothing kept: the mirror asked only after the short budget, its rows shown meanwhile
+  { const { ctx, p } = await page({ lang, alLat: 4000, miLat: 100 }); try {
+    const t0 = Date.now(); await p.goto(p.base + '#/anime?tab=discover');
+    const s = await until(p, (x) => x.titles.some((y) => /Mirror Show/.test(y)), 6000); const first = S.miLog.length ? S.miLog[0].at - t0 : -1;
+    ok(`${lang}: AniList slow: the mirror asked after the short budget (${first} ms), its rows shown in ${Date.now() - t0} ms`, !s.timedOut && first >= 1200, first);
+    const s2 = await until(p, (x) => x.titles.some((y) => /^Show \d/.test(y)), 9000); ok(`${lang}: AniList slow: its rows replace the mirror's when they come`, !s2.timedOut, s2.titles.slice(0, 2));
+  } finally { await ctx.close(); } }
+  // (d) a filtered search (a genre) under a pause
+  { const { ctx, p } = await page({ lang, alLat: 150, miLat: 150 }); try {
+    await p.addInitScript(() => localStorage.setItem('kt.anime.search', JSON.stringify({ genres: ['Action'] })));
+    await p.goto(p.base + '#/anime?tab=search'); let s = await until(p, (x) => x.titles.length >= 10, 8000); ok(`${lang}: filtered search answers (${s.titles.length})`, !s.timedOut, s.titles.length);
+    await quiet(800); S.al = '429'; S.ra = 4; S.alLog = []; S.miLog = [];
+    await p.reload(); const t0 = Date.now(); s = await until(p, (x) => x.titles.length >= 10, 2000);
+    ok(`${lang}: filtered search under a pause: its kept answer at once (${Date.now() - t0} ms)`, !s.timedOut, s.titles.length);
+    let bad = ''; const tEnd = Date.now() + 2000; while (Date.now() < tEnd) { const x = await state(p); if ((x.note && !QUIET.test(x.note)) || /net-fail/.test(await p.evaluate(() => document.querySelector('.net-fail') ? 'net-fail' : ''))) bad = x.note || 'fail block'; await sleep(150); }
+    ok(`${lang}: filtered search under a pause: no message (${bad || 'none'})`, !bad, bad);
+    S.al = 'ok'; s = await until(p, (x) => !x.note && x.titles.length >= 10, 10000); ok(`${lang}: filtered search: refreshed by itself after the pause`, !s.timedOut, s.note);
+    // nothing kept: another genre
+    await p.evaluate(() => { localStorage.setItem('kt.anime.search', JSON.stringify({ genres: ['Drama'] })); }); await p.addInitScript(() => localStorage.setItem('kt.anime.search', JSON.stringify({ genres: ['Drama'] })));
+    S.al = '429'; S.ra = 3; await p.reload(); await sleep(1500); const w = await state(p); const fb = await p.evaluate(() => !!document.querySelector('.net-fail'));
+    ok(`${lang}: filtered search, nothing kept, under a pause: the spinner only, no message (note «${w.note}»)`, !fb && !w.note && !WAIT_CARD.test(w.text), [w.note, fb]);
+    S.al = 'ok'; s = await until(p, (x) => x.titles.length >= 10, 12000); ok(`${lang}: filtered search, nothing kept: the answer comes by itself after the pause`, !s.timedOut, s.titles.length);
+    ok(`${lang}: search: no page error`, p.errors.length === 0, p.errors);
+  } finally { await ctx.close(); } }
+}
+async function unit2() {
+  const Q = await import(url.pathToFileURL(path.join(ROOT, 'src/anime/rateQueue.ts')).href + '?an2');
+  { const q = Q.makeQueue({ name: 'T', perMin: 6000, burst: 5, concurrency: 2 }); q.pause(3000); const t0 = Date.now(); let bg = 0;
+    const view = q.run('v', async () => 'view'); const back = q.run('b', async () => { bg = Date.now() - t0; return 'bg'; }, { prio: 2 });
+    const save = await q.run(null, async () => 'saved', { prio: 0 }); const ms = Date.now() - t0;
+    ok(`queue: a save during a pause goes at once (${ms} ms), not behind the pause`, save === 'saved' && ms < 200, ms);
+    let e1 = null; try { await q.run('vq', async () => 1, { quick: true }); } catch (e) { e1 = e; } ok('queue: a visible row asked during a pause is told at once (it shows its kept copy or the mirror)', Q.isLimited(e1));
+    let n = 0; const t1 = Date.now(); const second = await q.run(null, async () => { if (n++ === 0) { q.pause(400); throw Q.requeue(new Error('429')); } return 'again'; }, { prio: 0, maxTries: 1 }).catch((e) => e);
+    ok(`queue: a save refused with a 429 is answered at once (${Date.now() - t1} ms) — kept and sent later, never a silent wait`, second instanceof Error && Date.now() - t1 < 200 && n === 1, String(second));
+    const [v, b] = await Promise.all([view, back]); ok(`queue: the held screen and background requests still go on after the pause (background after ${bg} ms)`, v === 'view' && b === 'bg' && bg >= 2900, [v, b, bg]); }
+  { const src = fs.readFileSync(path.join(ROOT, 'src/http.ts'), 'utf8'); const m = /export function header\([\s\S]*?\n}\n/.exec(src); const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'kt-an2-')); const f = path.join(dir, 'h.ts'); fs.writeFileSync(f, m ? m[0] : 'export function header() {}');
+    const H = await import(url.pathToFileURL(f).href); const r1 = { headers: { 'Retry-After': '7', 'X-RateLimit-Limit': '30' } }; const r2 = { headers: { 'retry-after': '5' } };
+    ok(`header case: Retry-After read whatever the case of its name (${H.header(r1, 'retry-after')}, ${H.header(r1, 'x-ratelimit-limit')}, ${H.header(r2, 'Retry-After')})`, H.header(r1, 'retry-after') === '7' && H.header(r1, 'x-ratelimit-limit') === '30' && H.header(r2, 'Retry-After') === '5' && H.header(r2, 'none') === undefined);
+    const al = fs.readFileSync(path.join(ROOT, 'src/anilist.ts'), 'utf8') + fs.readFileSync(path.join(ROOT, 'src/anime/mirror.ts'), 'utf8');
+    ok('header case: no answer header read by a lowercase key alone (anilist.ts, mirror.ts)', !/r\.headers\[['"]/.test(al), (al.match(/r\.headers\[['"][^\]]+\]/g) || []).join()); }
+}
+const SHOTS2 = process.env.AN2_SHOTS || '/home/claude/shots';
+const shot2 = async (p, name) => { try { fs.mkdirSync(SHOTS2, { recursive: true }); await p.screenshot({ path: path.join(SHOTS2, `AN2-${name}.png`) }); } catch {} };
+
 (async () => {
   await new Promise((r) => web.listen(0, '127.0.0.1', r)); br = await chromium.launch();
   try {
-    if (!MEASURE) await unit();
+    if (!MEASURE) { await unit(); await unit2(); }
     for (const lang of LANGS) {
       await counts(lang); if (MEASURE) continue;
       await limited(lang, false); await limited(lang, true);
-      await choices(lang); await signIn(lang); await settings(lang, false); await settings(lang, true);
+      await never(lang); await choices(lang); await signIn(lang); await settings(lang, false); await settings(lang, true);
       if (lang === 'en' || lang === 'ar') { const { ctx, p } = await page({ lang, pc: true }); try { await p.goto(p.base + '#/anime?tab=discover'); await until(p, (s) => s.titles.length >= 20, 10000); await quiet(); await p.evaluate(() => { location.hash = '#/settings'; }); await sleep(300); await p.evaluate(() => { location.hash = '#/anime?tab=discover'; }); await sleep(500); await shot(p, `discover-cache-pc-${lang}`); } finally { await ctx.close(); } }
       if (lang === 'ar') { const { ctx, p } = await page({ lang }); try { await p.goto(p.base + '#/anime?tab=discover'); await until(p, (s) => s.titles.length >= 20, 10000); await quiet(); await p.evaluate(() => { location.hash = '#/settings'; }); await sleep(300); await p.evaluate(() => { location.hash = '#/anime?tab=discover'; }); await sleep(500); await shot(p, 'discover-cache-phone-ar'); } finally { await ctx.close(); } }
     }

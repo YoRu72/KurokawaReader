@@ -3,7 +3,7 @@
 // by the MyAnimeList id AniList's shows carry (idMal), so the two are merged and a show opens on its AniList page when
 // its AniList id is known (learned from every AniList answer; a show whose AniList id is not known yet is -its MAL id,
 // and its page is read from the mirror). Its own queue: Jikan allows about 3 a second and 60 a minute.
-import { request } from '../http';
+import { request, header } from '../http';
 import { getSettings } from '../settings';
 import { makeQueue, requeue } from './rateQueue';
 import type { Anime, AiringItem, DiscoverData, Season, SearchFilters } from '../anilist';
@@ -34,7 +34,7 @@ export async function get<T>(path: string, o: { signal?: AbortSignal; prio?: num
   const v = await mirrorQueue.run(url, async () => {
     let r: Awaited<ReturnType<typeof request>>;
     try { r = await request(url, { headers: { Accept: 'application/json' }, timeoutMs: 12000 }); } catch (e) { throw later(String((e as Error)?.message ?? e), navigator.onLine === false ? 'offline' : 'cut'); }
-    if (r.status === 429) { const ra = Number(r.headers['retry-after']); mirrorQueue.pause((isFinite(ra) && ra > 0 ? ra : 2) * 1000); throw requeue(later('Jikan: busy', 'busy')); }
+    if (r.status === 429) { const ra = Number(header(r, 'retry-after')); mirrorQueue.pause((isFinite(ra) && ra > 0 ? ra : 2) * 1000); throw requeue(later('Jikan: busy', 'busy')); }
     if (r.status >= 500 || r.status === 0) throw later(`Jikan: HTTP ${r.status}`, 'server');
     if (r.status >= 400) throw Object.assign(new Error(`Jikan: HTTP ${r.status}`), { kind: 'bad' });
     try { return JSON.parse(r.body) as T; } catch { throw Object.assign(new Error('Jikan: unreadable'), { kind: 'bad' }); }

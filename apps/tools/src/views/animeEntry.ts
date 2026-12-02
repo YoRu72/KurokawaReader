@@ -114,7 +114,8 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const notesSec = NV ? NV.notesCard(a, notes, notesChanged) : null;
     body.replaceChildren(...[head, track, syn, epsSec, notesSec, relSec, linkSec].filter((x): x is HTMLElement => !!x));
   };
-  const saveEntry = async (entry: AlEntry) => { if (!a) return; try { const r = await al.saveOrQueue(a.id, entry, a.entry ?? null); a.entry = r.entry; draw(); toast(r.sent ? t('animeSaved') : t('animeQueued')); } catch (e) { toast(`AniList: ${(e as Error).message}`, 'error'); } };
+  // (A save is never silent: «Saving…» when it takes a moment, then whether it was sent or kept to be sent.)
+  const saveEntry = async (entry: AlEntry) => { if (!a) return; const slow = window.setTimeout(() => toast(t('animeSaving')), 400); try { const r = await al.saveOrQueue(a.id, entry, a.entry ?? null); a.entry = r.entry; draw(); toast(r.sent ? t('animeSaved') : t('animeQueued')); } catch (e) { toast(`AniList: ${(e as Error).message}`, 'error'); } finally { window.clearTimeout(slow); } };
   // (undo-redo) Unmarking episode n sets the progress to n − 1 — below the later episodes too. Shown at once, with the
   // progress it was in the Undo's line; sent to AniList only when the Undo is over (an Undo after sending would post a
   // second change, and its activity, where none was meant): Undo leaves AniList untouched and the entry exactly as it was.

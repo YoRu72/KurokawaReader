@@ -2,7 +2,7 @@
 // catalogue, an entry's status, progress and score read and written (the reader's tracking, for episodes), the
 // season chart and the airing schedule — all from the one GraphQL
 // endpoint, through the app's own HTTP so the phone and the desktop are not held back by CORS.
-import { request } from './http';
+import { request, header } from './http';
 import { parseFilename } from './anime/anitomy';
 import { getSettings, updateSettings } from './settings';
 import { makeQueue, requeue } from './anime/rateQueue';
@@ -11,10 +11,12 @@ import { db } from './db';
 import * as mirror from './anime/mirror';
 
 const API = 'https://graphql.anilist.co';
-// (The user's own covers — anime/covers.ts — read once, lazily, before the first answer is made into shows; a slow or
-// stuck IndexedDB is waited for 1.5 s at most, then AniList's answers go on without them.)
+// (The user's own covers — anime/covers.ts — read once, lazily, while the first request is on its way (never before
+// it: the request is not held for them); an answer waits for them 1.5 s at most, a kept copy a quarter of a second —
+// a slow or stuck IndexedDB never holds the first paint.)
 let coversP: Promise<void> | null = null;
 const coversFirst = (): Promise<void> => (coversP ??= Promise.race([import('./anime/covers').then((m) => m.coversReady()).catch(() => undefined), new Promise<void>((r) => setTimeout(r, 1500))]));
+const coversSoon = (): Promise<void> => Promise.race([coversFirst(), new Promise<void>((r) => setTimeout(r, 250))]);
 const TOKEN_KEY = 'kt.anilist.token';
 const USER_KEY = 'kt.anilist.user';
 
@@ -66,7 +68,7 @@ export const retryAfterOf = (e: unknown): number | undefined => (e as { retryAft
  *  holding requests (a 429), fail at once (kind «busy», limited) instead of waiting — the screen has something else to
  *  show (a kept list, the mirror); `onWait`: told when the request waits for AniList (seconds; 0 once it goes on) — the
  *  screens show a quiet «Updating…», never a countdown; `prio`: 0 the user's own action, 1 a screen, 2 background. */
-export interface Net { signal?: AbortSignal; onWait?: (secs: number) => void; quick?: boolean; prio?: number }
+export interface Net { signal?: AbortSignal; onWait?: (secs: number) => void; quick?: boolean; prio?: number; /** Tries at most (a list entry's save: one — refused, it is kept and sent later). */ tries?: number }
 /** Why a request failed, in a word the screens say in plain language (none: the catalogue's own message is shown). */
 export type FaultKind = 'offline' | 'timeout' | 'cut' | 'busy' | 'server' | 'bad' | 'cancelled';
 export const faultKind = (e: unknown): FaultKind | undefined => (e as { kind?: FaultKind })?.kind;
@@ -75,7 +77,9 @@ export { isLimited };
 /** The answer is waited for this long. */
 const BUDGET_MS = 12000;
 // (A test hook: the budget scaled down so a stand-in that never answers is not waited on for half a minute.)
-const budget = (): number => Math.max(60, Math.round(BUDGET_MS * ((window as unknown as { __ktAlScale?: number }).__ktAlScale ?? 1)));
+/** A wait of the Anime screens, scaled by the same test hook. */
+export const scaled = (ms: number): number => Math.max(30, Math.round(ms * ((window as unknown as { __ktAlScale?: number }).__ktAlScale ?? 1)));
+const budget = (): number => Math.max(60, scaled(BUDGET_MS));
 /** The one queue of every AniList request of the app: under its limit (90 a minute, 30 when it is degraded) with room to
  *  spare, two at a time, the same query asked twice at once sent once, a 429 holding the whole queue for its
  *  Retry-After (in the background) — the cause of the old «asked us to wait» was each screen and each show asking on
@@ -83,7 +87,7 @@ const budget = (): number => Math.max(60, Math.round(BUDGET_MS * ((window as unk
 export const alQueue = makeQueue({ name: 'AniList', perMin: 60, burst: 10, concurrency: 2, maxTries: 4 });
 // (The pace follows the limit AniList says it has now — its X-RateLimit-Limit: 90, or 30 when it is degraded — a little
 // under it; a 429 drops it to 25 a minute until AniList says otherwise.)
-const pace = (r: { headers: Record<string, string> }): void => { const lim = Number(r.headers['x-ratelimit-limit']); if (isFinite(lim) && lim > 0) alQueue.setRate(Math.max(10, Math.floor(lim * 0.9))); };
+const pace = (r: { headers: Record<string, string> }): void => { const lim = Number(header(r, 'x-ratelimit-limit')); if (isFinite(lim) && lim > 0) alQueue.setRate(Math.max(10, Math.floor(lim * 0.9))); };
 /** One POST with the time budget. */
 function post(headers: Record<string, string>, body: string, creates: boolean): Promise<Awaited<ReturnType<typeof request>>> {
   return request(API, { method: 'POST', headers, body, timeoutMs: budget() }).catch((e) => {
@@ -95,7 +99,7 @@ function post(headers: Record<string, string>, body: string, creates: boolean): 
  *  review) — never sent twice by itself: a 5xx or a lost answer is reported as «may have been sent» (a 429, refused
  *  before any work, goes back in the queue). A lost answer or a 5xx of anything else is tried once more, in the queue. */
 export async function gql<T>(query: string, variables: Record<string, unknown> = {}, auth = true, creates = false, net?: Net): Promise<T> {
-  await coversFirst();
+  const cv = coversFirst();
   const mutation = /^\s*mutation/.test(query);
   const tk = token(); const key = mutation ? null : `${auth && tk ? tk.slice(-12) : ''}|${query}|${JSON.stringify(variables)}`;
   let tries = 0;
@@ -104,8 +108,10 @@ export async function gql<T>(query: string, variables: Record<string, unknown> =
     const tk2 = token(); if (auth && tk2) headers.Authorization = `Bearer ${tk2}`;
     let r: Awaited<ReturnType<typeof request>>;
     try { r = await post(headers, JSON.stringify({ query, variables }), creates); }
-    catch (e) { const k = faultKind(e); if (!creates && k !== 'offline' && tries++ < 1) throw requeue(e as Error); throw e; }
-    const ra = Number(r.headers['retry-after']); pace(r);
+    // (A cut connection is tried once more; a time-out is not — it has already cost the whole budget, and the screen
+    // has its kept copy or the mirror to show meanwhile.)
+    catch (e) { const k = faultKind(e); if (!creates && k === 'cut' && tries++ < 1) throw requeue(e as Error); throw e; }
+    const ra = Number(header(r, 'retry-after')); pace(r);
     if (r.status === 429) { alQueue.setRate(25); alQueue.pause(Math.min(120, isFinite(ra) && ra > 0 ? ra : 60) * 1000); throw requeue(later('AniList: busy', ra || 60, false, 'busy')); }
     if ((r.status >= 500 || r.status === 0) && !creates && tries++ < 1) throw requeue(later(`AniList: HTTP ${r.status}`, undefined, false, 'server'));
     const busy = r.status >= 500 || r.status === 0;
@@ -126,8 +132,10 @@ export async function gql<T>(query: string, variables: Record<string, unknown> =
     return json.data;
   };
   const end = watchWait(net);
-  // (A post the user is sending waits out one 429, then the sheet says when to try again — it is not held for minutes.)
-  try { return await alQueue.run<T>(key, once, { signal: net?.signal, quick: net?.quick, prio: net?.prio ?? (mutation ? 0 : 1), maxTries: mutation ? 2 : undefined }); }
+  // (A change the user makes goes first, past a pause (rateQueue). A post waits out one 429, then its sheet says when to
+  // try again; a list entry's save is tried once — refused, it is kept and sent by itself once AniList is free
+  // (saveOrQueue): he is told so at once, never left waiting in silence.)
+  try { const v = await alQueue.run<T>(key, once, { signal: net?.signal, quick: net?.quick, prio: net?.prio ?? (mutation ? 0 : 1), maxTries: net?.tries ?? (mutation ? 2 : undefined) }); await cv; return v; }
   finally { end(); }
 }
 /** While a request waits because AniList asked: the screen told, quietly, and told again when it goes on. */
@@ -152,27 +160,31 @@ export async function link(tk: string, net?: Net): Promise<AlUser> {
 
 
 /* ---------- AniList and the mirror together (Settings → Anime → Catalogue source) ---------- */
-/** One answer from the source chosen. Automatic: AniList asked without waiting on it (a 429 holds it in the background)
- *  and, when the screen has nothing kept or AniList is holding, the mirror asked at the same time — the first answer
- *  painted (`part`), AniList's merged over the mirror's when it comes; AniList busy or away and the mirror answered:
- *  the mirror's answer (the screen told by `onSource`, to ask AniList again once it is free); both away: AniList waited
- *  for, quietly. AniList only: AniList waited for, quietly. Mirror only: the mirror. */
-export interface HybridNet extends Net { part?: (v: never) => void; onSource?: (s: 'anilist' | 'mirror') => void; have?: boolean }
+/** One answer from the source chosen. Automatic: AniList asked without waiting on a pause (a 429 holds it in the
+ *  background); the mirror asked only when it can help — AniList is held, has failed, or has not answered within a
+ *  short budget (MIRROR_AFTER_MS) —, never on every open; its answer painted (`part`) and AniList's merged over it when
+ *  it comes. With a kept copy on screen (`have`) the mirror is not asked: the copy is AniList's own and better; AniList
+ *  is then waited for, quietly. AniList only: AniList waited for, quietly. Mirror only: the mirror. `mirrorSeed`: the
+ *  mirror's last answer for the same list, merged again when AniList answers, so a gap it filled stays filled. */
+export interface HybridNet extends Net { part?: (v: never) => void; onSource?: (s: 'anilist' | 'mirror') => void; have?: boolean; mirrorSeed?: unknown }
 const fallsBack = (e: unknown): boolean => { const k = faultKind(e); return k === 'busy' || k === 'server' || k === 'timeout' || k === 'cut' || isLater(e); };
+/** How long AniList is given before the mirror is asked beside it (ms). */
+export const MIRROR_AFTER_MS = 1500;
 export async function hybrid<T>(o: { al: (net: Net) => Promise<T>; mi?: ((signal?: AbortSignal) => Promise<T>) | null; merge?: (a: T, m: T | null) => T; net?: HybridNet }): Promise<T> {
   const net = o.net ?? {}; const part = net.part as ((v: T) => void) | undefined;
-  await coversFirst();
+  const cv = coversFirst();
   const mode = o.mi ? mirror.sourceMode() : 'anilist';
-  if (mode === 'mirror') { const v = await o.mi!(net.signal); net.onSource?.('mirror'); return v; }
+  if (mode === 'mirror') { const v = await o.mi!(net.signal); await cv; net.onSource?.('mirror'); return v; }
   if (mode === 'anilist') { const v = await o.al(net); net.onSource?.('anilist'); return v; }
-  let alDone = false; let mv: T | null = null; let miP: Promise<T | null> | null = null;
+  let alDone = false; let mv: T | null = (net.mirrorSeed as T | undefined) ?? null; let miP: Promise<T | null> | null = null; let tm = 0;
   const startMi = () => (miP ??= o.mi!(net.signal).then((v) => { mv = v; if (!alDone && part) { try { part(v); net.onSource?.('mirror'); } catch { /* the screen's */ } } return v; }, () => null));
-  if (!net.have || alQueue.paused() > 0) void startMi();
-  try { const a = await o.al({ ...net, quick: true }); alDone = true; net.onSource?.('anilist'); return o.merge ? o.merge(a, mv) : a; }
+  if (!net.have) { if (alQueue.paused() > 0) void startMi(); else tm = window.setTimeout(() => { if (!alDone) void startMi(); }, scaled(MIRROR_AFTER_MS)); }
+  try { const a = await o.al({ ...net, quick: true }); alDone = true; window.clearTimeout(tm); net.onSource?.('anilist'); return o.merge ? o.merge(a, mv) : a; }
   catch (e) {
+    window.clearTimeout(tm);
     if (faultKind(e) === 'cancelled' || !fallsBack(e)) throw e;
-    const m = await startMi(); if (m !== null) { net.onSource?.('mirror'); return m; }
-    if (alQueue.paused() > 0 || isLimited(e)) { const a = await o.al({ ...net, quick: false }); net.onSource?.('anilist'); return a; }
+    if (!net.have) { const m = await startMi(); if (m !== null) { net.onSource?.('mirror'); return m; } }
+    if (alQueue.paused() > 0 || isLimited(e)) { const a = await o.al({ ...net, quick: false }); alDone = true; net.onSource?.('anilist'); return o.merge ? o.merge(a, mv) : a; }
     throw e;
   }
 }
@@ -317,7 +329,7 @@ function batchedMedia(id: number, net?: Net): Promise<Anime> {
 /** A show's whole page. `fresh`: AniList's answer now (before changing the entry), never a kept copy nor the mirror.
  *  An id below zero is a show the mirror knows by its MyAnimeList id (-id) whose AniList id is not known yet. */
 export async function media(id: number, net?: HybridNet, fresh = false): Promise<Anime> {
-  await coversFirst();   // (the user's own covers known before a kept copy is shown)
+  await coversSoon();   // (the user's own covers known before a kept copy is shown, if they come within a moment)
   if (id < 0) { const a = mirror.alIdOf(-id); if (!a) return mirror.media(-id, net?.signal); id = a; }
   if (fresh) { const a = await batchedMedia(id, { ...net, prio: 0 }); keepMedia(a); return a; }
   const kept = await keptMedia(id);
@@ -348,12 +360,21 @@ export interface AiringItem { airingAt: number; episode: number; media: Anime }
 export async function airing(start: number, end: number, net?: HybridNet, adult = false): Promise<AiringItem[]> {
   return hybrid({ al: (n) => airingAl(start, end, n), mi: (sig) => mirror.airing(start, end, { adult, signal: sig }), net });
 }
+/** The week's schedule in one request: three pages of fifty asked together (aliases); a busier week asks for the next
+ *  three the same way. */
 async function airingAl(start: number, end: number, net?: Net): Promise<AiringItem[]> {
+  type P = { pageInfo: { hasNextPage: boolean }; airingSchedules: { airingAt: number; episode: number; media: Raw }[] } | null;
   const out: AiringItem[] = [];
-  for (let page = 1; page <= 6; page++) {
-    const d = await gql<{ Page: { pageInfo: { hasNextPage: boolean }; airingSchedules: { airingAt: number; episode: number; media: Raw }[] } }>(`query ($start: Int, $end: Int, $page: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) { airingAt episode media { ${CARD} } } } }`, { start, end, page }, true, false, net);
-    for (const a of d.Page?.airingSchedules ?? []) { if (!a || typeof a.airingAt !== 'number') continue; const m = toAnimes([a.media])[0]; if (m) out.push({ airingAt: a.airingAt, episode: a.episode, media: m }); }
-    if (!d.Page?.pageInfo?.hasNextPage) break;
+  for (let first = 1; first <= 6; first += 3) {
+    const pages = [first, first + 1, first + 2];
+    const d = await gql<Record<string, P>>(`query ($start: Int, $end: Int) { ${pages.map((p) => `p${p}: Page(page: ${p}, perPage: 50) { pageInfo { hasNextPage } airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) { airingAt episode media { ${CARD} } } }`).join(' ')} }`, { start, end }, true, false, net);
+    let more = false;
+    for (const p of pages) {
+      const pg = d?.[`p${p}`];
+      for (const a of pg?.airingSchedules ?? []) { if (!a || typeof a.airingAt !== 'number') continue; const m = toAnimes([a.media])[0]; if (m) out.push({ airingAt: a.airingAt, episode: a.episode, media: m }); }
+      more = !!pg?.pageInfo?.hasNextPage; if (!more) break;
+    }
+    if (!more) break;
   }
   return out;
 }
@@ -372,7 +393,7 @@ export async function save(mediaId: number, e: AlEntry): Promise<AlEntry> {
   // (A show known only to the mirror so far: its AniList id, when learned; else nothing is sent.)
   if (mediaId < 0) { const x = mirror.alIdOf(-mediaId); if (!x) throw fault('bad', 'AniList: this show is not on AniList yet'); mediaId = x; }
   const d = await gql<{ SaveMediaListEntry: NonNullable<RawEntry> }>('mutation ($mediaId: Int, $status: MediaListStatus, $progress: Int, $score: Float, $startedAt: FuzzyDateInput, $completedAt: FuzzyDateInput) { SaveMediaListEntry(mediaId: $mediaId, status: $status, progress: $progress, score: $score, startedAt: $startedAt, completedAt: $completedAt) { id status progress score startedAt { year month day } completedAt { year month day } } }',
-    { mediaId, status: e.status, progress: Math.max(0, Math.round(e.progress)), score: e.score, startedAt: dateIn(e.startedAt), completedAt: dateIn(e.completedAt) });
+    { mediaId, status: e.status, progress: Math.max(0, Math.round(e.progress)), score: e.score, startedAt: dateIn(e.startedAt), completedAt: dateIn(e.completedAt) }, true, false, { prio: 0, tries: 1 });
   forgetMedia(mediaId); return entryOf(d.SaveMediaListEntry)!;
 }
 export async function remove(entryId: number): Promise<void> { await gql('mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }', { id: entryId }); }
@@ -388,8 +409,11 @@ const keepPending = (p: Pending) => updateSettings({ anilistPending: p });
 /** The entry written — or, when AniList cannot be reached, queued and reported as not yet sent. */
 export async function saveOrQueue(mediaId: number, entry: AlEntry, was?: AlEntry | null): Promise<{ entry: AlEntry; sent: boolean }> {
   try { const e = await save(mediaId, entry); const p = pendingNow(); if (p[mediaId]) { delete p[mediaId]; keepPending(p); } return { entry: e, sent: true }; }
-  catch (err) { if (!isLater(err)) throw err; const p = pendingNow(); const before = p[mediaId]?.was !== undefined ? p[mediaId].was : was ?? null; p[mediaId] = { entry, was: before, tries: 0 }; keepPending(p); return { entry, sent: false }; }
+  catch (err) { if (!isLater(err)) throw err; const p = pendingNow(); const before = p[mediaId]?.was !== undefined ? p[mediaId].was : was ?? null; p[mediaId] = { entry, was: before, tries: 0 }; keepPending(p); flushLater(); return { entry, sent: false }; }
 }
+// (A change kept because AniList was holding requests is sent by itself once the pause is over, not at the next start.)
+let flushTm = 0;
+function flushLater(): void { if (navigator.onLine === false) return; window.clearTimeout(flushTm); flushTm = window.setTimeout(() => void flushPending(), Math.max(2000, alQueue.paused() + 500)); }
 const sameDate = (a?: AlDate, b?: AlDate) => (a?.year ?? null) === (b?.year ?? null) && (a?.month ?? null) === (b?.month ?? null) && (a?.day ?? null) === (b?.day ?? null);
 /** The queued change put on the entry as AniList has it now (see Pending). */
 export function mergeQueued(now: AlEntry | undefined, want: AlEntry, was: AlEntry | null | undefined): AlEntry {
@@ -409,6 +433,7 @@ export async function flushPending(): Promise<void> {
   if (flushing || !linked()) return; const p = pendingNow(); if (!Object.keys(p).length) return;
   flushing = true;
   try { for (const [id, q] of Object.entries(p)) { try { const now = (await media(Number(id), undefined, true)).entry; await save(Number(id), mergeQueued(now, q.entry, q.was)); delete p[id]; } catch (err) { if (!isLater(err) || ++q.tries >= 8) delete p[id]; } } keepPending(p); } finally { flushing = false; }
+  if (Object.keys(p).length && alQueue.paused() > 0) flushLater();
 }
 window.addEventListener('online', () => void flushPending());
 
@@ -482,6 +507,11 @@ async function discoverAl(adult: boolean, net?: Net): Promise<DiscoverData> {
 }
 export interface Art { image?: string; color?: string }
 const ART_KEY = 'kt.anime.art';
+/** The tiles' pictures when every one wanted is kept and fresh (no request needed), else null. */
+export function tileArtKept(want: { key: string }[]): Record<string, Art> | null {
+  try { const k = JSON.parse(localStorage.getItem(ART_KEY) ?? 'null') as { at: number; v: Record<string, Art> } | null; if (k && Date.now() - k.at < 3 * 86400e3 && want.every((w) => w.key in k.v)) return k.v; } catch { /* none */ }
+  return null;
+}
 /** A picture for each tile (the best known show of a genre, a season, a decade): asked for in one request, kept three days. */
 export async function tileArt(want: { key: string; filter: string }[], net?: Net): Promise<Record<string, Art>> {
   let kept: { at: number; v: Record<string, Art> } = { at: 0, v: {} }; try { kept = JSON.parse(localStorage.getItem(ART_KEY) ?? 'null') ?? kept; } catch { /* first time */ }
@@ -522,6 +552,8 @@ export async function searchStudios(q: string): Promise<Studio[]> {
 }
 const FAMOUS = ['MAPPA', 'ufotable', 'Kyoto Animation', 'Madhouse', 'Production I.G', 'Bones', 'Wit Studio', 'A-1 Pictures', 'CloverWorks', 'Trigger', 'Shaft', 'Pierrot', 'Toei Animation', 'Sunrise', 'David Production', 'Science SARU', 'P.A. Works', 'J.C.Staff', 'Studio Ghibli', 'Kinema Citrus'];
 const STUDIOS_KEY = 'kt.anime.studios';
+/** The best known studios are kept and fresh (no request needed). */
+export function studiosKept(): boolean { try { const k = JSON.parse(localStorage.getItem(STUDIOS_KEY) ?? 'null') as { at: number; v: Studio[] } | null; return !!k && Date.now() - k.at < 7 * 86400e3 && k.v.length > 0; } catch { return false; } }
 /** The best known studios, each with its id and its best known show's picture (asked once, kept a week). */
 export async function famousStudios(net?: Net): Promise<Studio[]> {
   try { const k = JSON.parse(localStorage.getItem(STUDIOS_KEY) ?? 'null') as { at: number; v: Studio[] } | null; if (k && Date.now() - k.at < 7 * 86400e3 && k.v.length) return k.v; } catch { /* first time */ }

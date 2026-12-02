@@ -65,27 +65,31 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     top.fill(each(d.top, (a, i) => poster({ image: coverOf(a), title: titleOf(a), sub: yearsOf(a), color: a.color, badge: `#${localDigits(i + 1)}`, badgeKind: 'plain', overlay: overlayOf(a), onClick: open(a) })));
     movies.fill(each(d.movies, (a) => poster({ image: coverOf(a), title: titleOf(a), sub: yearsOf(a), color: a.color, overlay: score10(a), onClick: open(a) })));
   };
-  // (The page's own request: a time budget, the wait the catalogue asked for shown with Cancel, the last good page shown at once
-  // and refreshed, a failure said in words with «Try again». The rows below it that are only pictures fail quietly.)
+  // (The page's own request: the last good page painted at once with the quiet «refreshing» mark; AniList asked without
+  // waiting on a pause, the mirror beside it only when AniList is held, failed or slow (anilist.ts hybrid). A rate
+  // limit says nothing while the page shows something: it is asked again by itself once the pause is over. With nothing
+  // to show, a failure is tried again once by itself before it is said, with «Try again».)
   const note = notice(); body.prepend(note.el);
-  const key = `discover:${adult ? 1 : 0}`; const had = cached<al.DiscoverData>(key); let painted = false;
-  if (had) { try { fillFrom(had.v); painted = true; note.refreshing(); } catch { /* asked for below */ } }
-  const run = (again = false): void => {
+  const key = `discover:${adult ? 1 : 0}`; const had = cached<al.DiscoverData>(key); let painted = false; let kept = false;
+  if (had) { try { fillFrom(had.v); painted = true; kept = true; note.refreshing(); } catch { /* asked for below */ } }
+  const later = (ms: number, f: () => void) => { const tm = window.setTimeout(() => { if (o.live()) f(); }, ms); o.signal.addEventListener('abort', () => window.clearTimeout(tm), { once: true }); };
+  const run = (mirrorSeed?: al.DiscoverData, retried = false): void => {
     const ctl = new AbortController(); let ended = false; let src: 'anilist' | 'mirror' = 'anilist';
-    const slow = window.setTimeout(() => { if (!ended && o.live() && !painted) note.slow(); }, 6000);
-    const stop = () => { ended = true; window.clearTimeout(slow); o.signal.removeEventListener('abort', onAbort); };
+    const stop = () => { ended = true; o.signal.removeEventListener('abort', onAbort); };
     const onAbort = () => ctl.abort(); o.signal.addEventListener('abort', onAbort);
-    // (Kept page first; then whichever source answers first — AniList, or the mirror beside it —, AniList's merged over
-    // it when it comes. A busy AniList only makes a quiet «Updating…»; the mirror's page asks AniList again by itself.)
-    al.discover(adult, { signal: ctl.signal, have: painted && !again, onSource: (s) => { src = s; }, part: ((d: al.DiscoverData) => { if (!ended && o.live()) { try { fillFrom(d); painted = true; window.clearTimeout(slow); note.mirror(); } catch { /* the full answer follows */ } } }) as never,
-      onWait: (n) => { if (!ended && o.live()) { if (n > 0) note.wait(n); else if (painted) note.refreshing(); else note.clear(); } } }).then((d) => {
+    al.discover(adult, { signal: ctl.signal, have: kept && !mirrorSeed, mirrorSeed, onSource: (s) => { src = s; }, part: ((d: al.DiscoverData) => { if (!ended && o.live()) { try { fillFrom(d); painted = true; note.mirror(); } catch { /* the full answer follows */ } } }) as never,
+      onWait: (n) => { if (!ended && o.live() && painted && n > 0) note.refreshing(); } }).then((d) => {
       stop(); if (!o.live()) return;
       try { fillFrom(d); painted = true; } catch (e) { note.plain(e, o.retry); return; }
-      if (src === 'mirror') { note.mirror(); const tm = window.setTimeout(() => { if (o.live()) run(true); }, al.alQueue.paused() > 0 ? al.alQueue.paused() + 400 : 30000); o.signal.addEventListener('abort', () => window.clearTimeout(tm), { once: true }); return; }
-      keep(key, d); note.clear();
+      if (src === 'mirror') { note.mirror(); later(al.alQueue.paused() > 0 ? al.alQueue.paused() + 400 : 30000, () => run(d)); return; }
+      keep(key, d); kept = true; note.clear();
     }).catch((e) => {
       stop(); if (!o.live() || al.faultKind(e) === 'cancelled') return;
-      if (painted) note.failed(e, false, () => run()); else { heroBox.replaceChildren(); for (const r of [trending, airing, season, top, movies]) r.el.hidden = true; note.plain(e, o.retry); }
+      const busy = al.faultKind(e) === 'busy' || al.isLimited(e);
+      if (painted && busy) { note.refreshing(); later(Math.max(al.scaled(1500), al.alQueue.paused() + 400), () => run(mirrorSeed)); return; }
+      if (painted) { note.failed(e, false, () => run(mirrorSeed)); return; }
+      if (!retried && al.faultKind(e) !== 'offline' && al.faultKind(e) !== 'bad') { later(busy ? Math.max(al.scaled(1500), al.alQueue.paused() + 400) : al.scaled(1500), () => run(mirrorSeed, true)); return; }
+      heroBox.replaceChildren(); for (const r of [trending, airing, season, top, movies]) r.el.hidden = true; note.plain(e, o.retry);
     });
   };
   run();
@@ -115,8 +119,22 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     }
   }
 
+  // ---- the rows below the first screen: what is kept drawn at once; what must be asked for asked only when the row is
+  // scrolled near (the visible rows' requests go first, and a page left at the top costs nothing more).
+  const whenNear = (el: HTMLElement, f: () => void): void => {
+    if (typeof IntersectionObserver !== 'function') { f(); return; }
+    // (The margin counts against the scrolling box the page sits in — found once the page is on screen —, so «near» is
+    // near on the phone and the computer.)
+    requestAnimationFrame(() => {
+      if (!o.live()) return;
+      let root: HTMLElement | null = body; while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement;
+      const io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) { io.disconnect(); if (o.live()) f(); } }, { root, rootMargin: '600px 0px' });
+      io.observe(el); o.signal.addEventListener('abort', () => io.disconnect(), { once: true });
+    });
+  };
   // ---- the studios, each with the picture of its best known show
-  void al.famousStudios({ signal: o.signal }).then((ss) => { if (o.live()) studios.fill(ss.map((s) => tile({ image: s.image, label: s.name, color: s.color ?? hueOf(s.name), onClick: () => navigate(studioPath(s.id, s.name)) }, true))); }).catch(() => { if (o.live()) studios.el.hidden = true; });
+  const askStudios = () => void al.famousStudios({ signal: o.signal }).then((ss) => { if (o.live()) studios.fill(ss.map((s) => tile({ image: s.image, label: s.name, color: s.color ?? hueOf(s.name), onClick: () => navigate(studioPath(s.id, s.name)) }, true))); }).catch(() => { if (o.live()) studios.el.hidden = true; });
+  if (al.studiosKept()) askStudios(); else whenNear(studios.el, askStudios);
 
   // ---- genres, seasons, decades: picture tiles that open the search on them
   const now = al.seasonOf(); const lastFour = [-3, -2, -1, 0].map((k) => al.seasonShift(now, k)).reverse();
@@ -131,7 +149,8 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     seasons.fill(lastFour.map((s) => tile({ image: art[`s:${s.season}${s.year}`]?.image, label: seasonName(s.season), sub: localDigits(s.year), color: hueOf(s.season), onClick: () => { presetSearch({ season: s.season, year: s.year }); o.goTab('search'); } })));
     decades.fill(DECADES.map((y) => tile({ image: art[`d:${y}`]?.image, label: t('dcDecade', { y: localDigits(y), z: localDigits(y + 9) }), color: hueOf(String(y)), onClick: () => { presetSearch({ from: y, to: y + 9 }); o.goTab('search'); } })));
   };
-  draw({}); void al.tileArt(want, { signal: o.signal }).then(draw).catch(() => undefined);
+  const kArt = al.tileArtKept(want); draw(kArt ?? {});
+  if (!kArt) whenNear(genres.el, () => void al.tileArt(want, { signal: o.signal }).then(draw).catch(() => undefined));
 }
 
 /** A genre's name in the app's language (AniList's own names otherwise). */

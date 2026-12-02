@@ -34,7 +34,7 @@ const studio = (i) => ({ id: i + 1, name: ['MAPPA', 'ufotable', 'Kyoto Animation
     await p.addInitScript((lang) => { if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime', 'tv'], lang })); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.anime.tab', 'discover'); localStorage.setItem('kt.tv.tab', 'discover');
       localStorage.setItem('kt.player.memory', JSON.stringify({ '/x/ep5.mkv': { pos: 300, duration: 1440, at: Date.now(), anilistId: 101, episode: 5, show: 'Show number 1', cover: 'https://img.example/b1.svg' } })); }, process.env.LANG_UI || 'en');
     await p.goto(`http://127.0.0.1:${port}/#/anime?tab=discover`);
-    await p.waitForSelector('.dc-hero-slide', { timeout: 15000 }); await p.waitForSelector('.dc-tile-img'); await p.waitForTimeout(600);
+    await p.waitForSelector('.dc-hero-slide', { timeout: 15000 }); await p.evaluate(() => { const r = [...document.querySelectorAll('.dc-rail')]; r[r.length - 4].scrollIntoView(); }); await p.waitForSelector('.dc-tile-img'); await p.evaluate(() => { document.querySelector('.anime-body').scrollTop = 0; }); await p.waitForTimeout(600);
     check(`${tag}: hero slides`, (await p.$$('.dc-hero-slide')).length === 8);
     check(`${tag}: trending ranked`, (await p.textContent('.dc-rail:nth-of-type(3) .dc-badge')) !== null);
     check(`${tag}: airing badges`, (await p.$$('.dc-badge.k-new, .dc-badge.k-live')).length > 0);
