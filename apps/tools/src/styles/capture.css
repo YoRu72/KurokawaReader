@@ -272,3 +272,47 @@ html.pc .cap-fg-preview { max-height: 46vh; }
 .cap-clipmark { position: absolute; inset: 0; margin: auto; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; pointer-events: none; }
 .cap-rtile video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cap-view-vid { background: #000; }
+
+/* Tools 0.24.3 — the selection bar (selbar.ts). A phone: two lines, equal targets of 48 px that never wrap, Delete
+   apart on the first line, held above the bottom bar. A computer: one line, the actions of one width, Delete apart. */
+.cap-selbar { display: flex; gap: 8px; padding: 8px 10px; border-radius: 20px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.cap-selbar .btn { white-space: nowrap; min-width: 0; height: auto; }
+.cap-selbar .cap-sel-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cap-selbar .cap-sel-count { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cap-selbar .cap-sel-del { background: color-mix(in srgb, var(--md-error) 16%, transparent); color: var(--md-error); }
+.cap-selbar.phone { flex-direction: column; position: sticky; bottom: calc(var(--nav-h, 64px) + 8px + var(--safe-bottom, 0px)); z-index: 5; box-shadow: 0 6px 20px rgba(0, 0, 0, .28); }
+.sheet .cap-selbar.phone, .cap-results.side .cap-selbar.phone { bottom: 8px; }
+.cap-selbar.phone .cap-sel-top { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.cap-selbar.phone .cap-sel-top .cap-sel-count { flex: 1 1 auto; }
+.cap-selbar.phone .cap-sel-done { width: 48px; height: 48px; flex: none; }
+.cap-selbar.phone .cap-sel-del { min-height: 48px; min-width: 104px; padding: 0 14px; justify-content: center; flex: none; margin-inline-start: 8px; }
+.cap-selbar.phone .cap-sel-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.cap-selbar.phone .cap-sel-act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 60px; padding: 6px 4px; border-radius: 16px; font-size: 12.5px; line-height: 1.2; }
+.cap-selbar.phone .cap-sel-act svg { width: 22px; height: 22px; flex: none; }
+.cap-selbar.phone .cap-sel-label { max-width: 100%; }
+.cap-selbar.pc { align-items: center; flex-wrap: nowrap; }
+.cap-selbar.pc .cap-sel-count { flex: 1 1 auto; }
+.cap-selbar.pc .cap-sel-acts { display: grid; grid-auto-flow: column; grid-auto-columns: 168px; gap: 8px; }
+.cap-selbar.pc .cap-sel-act, .cap-selbar.pc .cap-sel-del { min-height: 40px; justify-content: center; padding: 0 14px; }
+.cap-selbar.pc .cap-sel-del { margin-inline-start: 16px; min-width: 120px; }
+.cap-selbar.pc .cap-sel-done { width: 40px; height: 40px; flex: none; }
+@media (max-width: 1100px) { .cap-selbar.pc .cap-sel-acts { grid-auto-columns: 140px; } }
+.cap-gal-selbar { display: block; }
+.cap-gal-selbar[hidden] { display: none; }
+/* the episode's picture: the file's mark until a frame is there */
+.cap-ep-thumb { position: relative; display: grid; }
+.cap-ep-thumb > * { grid-area: 1 / 1; }
+.cap-ep-thumb img[hidden] { display: none; }
+/* the run's line: the one progress shown */
+.cap-q-run .cap-q-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap-q-run .cap-q-what { display: block; font-size: 13px; opacity: .9; }
+.cap-q-run .btn { min-width: 112px; }
+.cap-ep-state svg { width: 16px; height: 16px; vertical-align: -3px; margin-inline-end: 4px; }
+/* a phone: the card's and the results' buttons 48 px, their labels on one line */
+html:not(.pc) .cap-ep-acts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 48px; }
+html:not(.pc) .cap-ep-acts .btn, html:not(.pc) .cap-res-acts .btn { min-height: 48px; white-space: nowrap; overflow: hidden; }
+html:not(.pc) .cap-ep-acts .btn > span, html:not(.pc) .cap-res-acts .btn > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+html:not(.pc) .cap-ep-acts .icon-btn { width: 48px; height: 48px; }
+html:not(.pc) .cap-ep-acts .btn { padding-inline: 8px; gap: 6px; }
+html:not(.pc) .cap-adds .btn { white-space: nowrap; padding-inline: 10px; gap: 6px; min-height: 48px; }
+@media (max-width: 380px) { html:not(.pc) .cap-ep-acts .btn svg { display: none; } }

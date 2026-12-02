@@ -8,7 +8,7 @@ import { h, icon, iconButton, openSheet, toast, pickButton } from '../ui/dom';
 import { t, countLabel, countNum, getLang, formatBytes } from '../i18n';
 import { onBack } from '../ui/backstack';
 import { captureIO } from './io';
-import { getLib, setLib, onLib, onRuns, prefs, setPrefs, sectionRecipe, addFiles, downloadVideos, runEpisode, jobOf, isBusy, thumbFor, forgetThumb, estimateFor, startLive, peekEditor, onEditorAsk as onEditorAskS } from './live';
+import { getLib, setLib, onLib, onRuns, prefs, setPrefs, sectionRecipe, addFiles, downloadVideos, runEpisode, jobOf, isBusy, thumbFor, forgetThumb, estimateFor, startLive, peekEditor, settleEnded, onEditorAsk as onEditorAskS } from './live';
 import { counts, findEp, removeEpisode, clearHistory, thumbOf, type LibEpisode } from './library';
 import { allPresets, cleanRecipe, savePreset, removePreset, renamePreset, type Recipe } from './recipe';
 import { GRID_PRESETS, type GridPreset } from './grid';
@@ -64,8 +64,9 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
     switch (e.state) {
       case 'download': return t('capStDownload');
       case 'queued': return j?.state === 'waiting' ? t('capStDownload') : t('capStQueued');
-      case 'scanning': return t('capStScanning', { n: `${Math.round((e.progress ?? 0) * 100)}%` });
-      case 'saving': return t('capStSaving', { n: `${Math.round((e.progress ?? 0) * 100)}%` });
+      // (Tools 0.24.3: how far is said once — on the run's line above, with its bar; the card says only what it does.)
+      case 'scanning': return isBusy(e.id) ? t('capStScanningNow') : t('capStQueued');
+      case 'saving': return isBusy(e.id) ? t('capStSavingNow') : t('capStQueued');
       case 'saved': return t('capStSaved', { what: [c.stills ? t('capSumStills', { n: num(c.stills) }) : '', c.grids ? t('capSumGrids', { n: num(c.grids) }) : '', c.gifs ? t('capSumGifs', { n: num(c.gifs) }) : '', c.clips ? t('capSumClips', { n: num(c.clips) }) : '', c.all ? t('capSumAll', { n: num(c.all) }) : ''].filter(Boolean).join(' · ') || '—' });
       case 'failed': return t('capFailed', { why: (e.error ?? '').slice(0, 120) });
       case 'cancelled': return t('capStCancelled');
@@ -78,16 +79,16 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
     return parts; };
   const card = (e: LibEpisode): HTMLElement => {
     const busy = isBusy(e.id); const c = counts(e); const has = c.stills + c.grids + c.gifs + c.clips + c.all > 0; const j = jobOf(e.id);
-    const im = h('img', { alt: '' }) as HTMLImageElement; const tp = thumbOf(e);
-    void (tp ? itemUrl(tp) : thumbFor(e.id)).then((u) => { if (u) im.src = u; else im.replaceWith(h('span', { class: 'cap-ep-ph' }, icon('film'))); });
-    const running = busy && (e.state === 'scanning' || e.state === 'saving');
+    // (The file's own mark until a real frame is there — never an empty dark box; a frame that cannot be read keeps it.)
+    const ph = h('span', { class: 'cap-ep-ph', 'aria-hidden': 'true' }, icon('film')); const im = h('img', { alt: '', hidden: true }) as HTMLImageElement; const tp = thumbOf(e);
+    im.onload = () => { if (im.naturalWidth) { im.hidden = false; ph.remove(); } }; im.onerror = () => { im.remove(); };
+    void (tp ? itemUrl(tp) : thumbFor(e.id)).then((u) => { if (u) im.src = u; });
     const smart = h('button', { type: 'button', class: 'btn tonal', 'data-act': 'smart', disabled: busy, onclick: () => void smartPick(e.id) }, icon(sectionRecipe().mode === 'all' ? 'images' : 'aperture'), h('span', null, sectionRecipe().mode === 'all' ? t('capModeAll') : t('capModePick')));
     const res = h('button', { type: 'button', class: 'btn tonal', 'data-act': 'results', disabled: !has, 'aria-expanded': String(open === e.id), onclick: () => toggleResults(e.id) }, icon('images'), h('span', null, open === e.id ? t('capHideResults') : t('capOpenResults')));
     const el = h('article', { class: 'cap-ep' + (open === e.id ? ' open' : ''), 'data-id': e.id, 'data-state': e.state },
-      h('button', { type: 'button', class: 'cap-ep-thumb', 'aria-label': `${t('capOpenResults')} — ${e.name}`, disabled: !has, onclick: () => toggleResults(e.id) }, im),
+      h('button', { type: 'button', class: 'cap-ep-thumb', 'aria-label': `${t('capOpenResults')} — ${e.name}`, disabled: !has, onclick: () => toggleResults(e.id) }, ph, im),
       h('div', { class: 'cap-ep-main' }, h('b', { class: 'cap-ep-name', title: e.name }, h('bdi', null, e.name)), h('small', { class: 'src cap-ep-meta' }, ...meta(e)),
-        h('span', { class: 'cap-ep-state', 'data-state': e.state }, e.state === 'download' ? icon('download') : null, h('span', null, stateText(e))),
-        running ? h('div', { class: 'cap-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round((e.progress ?? 0) * 100)) }, h('i', { style: { width: `${Math.round((e.progress ?? 0) * 100)}%` } })) : null),
+        h('span', { class: 'cap-ep-state', 'data-state': e.state }, e.state === 'download' ? icon('download') : e.state === 'saved' ? icon('check') : null, h('span', null, stateText(e)))),
       h('div', { class: 'cap-ep-acts' }, smart, res, busy && j ? iconButton('close', t('cancel'), () => j.cancel()) : iconButton('trash', t('capRemoveEp'), () => removeEp(e.id))));
     if (open === e.id && !prefs().side) { let r = results.get(e.id); if (!r) { r = resultsFor(e.id, false); results.set(e.id, r); } el.append(r); }
     return el;
@@ -104,6 +105,8 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
     drawList();
   };
   function drawList(): void {
+    // (A run whose end was missed is put right first — then the list is drawn from what is true.)
+    settleEnded();
     const eps = getLib().episodes; if (open && !findEp(getLib(), open)) open = null;
     const keepR = new Map(results);
     list.replaceChildren(...eps.map(card));
@@ -111,16 +114,18 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
     drawRecipe(); drawQueue();
     if (!eps.length) list.replaceChildren(h('div', { class: 'empty cap-empty' }, h('div', { class: 'glyph' }, icon('aperture')), h('h2', null, t('capEmptyTitle')), h('p', null, isPc() ? t('capEmptyPc') : t('capEmptyPhone'))));
   }
-  // (The running job's line: which episode, what it does, how far; pause or cancel it; how many wait.)
+  const pct = (j: CaptureJob) => Math.round((j.overall ?? j.progress) * 100);
+  // (The running job's line: which episode, what it does, how far; pause or cancel it; how many wait. The one place a
+  // run's progress is drawn.)
   const drawQueue = () => {
     const eps = getLib().episodes; const runs = eps.map((e) => ({ e, j: jobOf(e.id) })).filter((x): x is { e: LibEpisode; j: CaptureJob } => !!x.j && ['running', 'paused', 'queued', 'waiting'].includes(x.j.state));
     const cur = runs.find((x) => x.j.state === 'running' || x.j.state === 'paused'); const waiting = runs.filter((x) => x !== cur).length;
     if (!cur && !waiting) { queueLine.replaceChildren(); queueLine.hidden = true; return; }
     queueLine.hidden = false;
     queueLine.replaceChildren(...[
-      cur ? h('div', { class: 'cap-q-run' }, h('span', { class: 'grow', dir: 'auto' }, h('b', null, cur.e.name), ' — ', t(({ scan: 'capPhaseScan', pick: 'capPhasePick', stills: 'capPhaseStills', grid: 'capPhaseGrid', gifs: 'capPhaseGifs', clip: 'capPhaseClip', finish: 'capPhaseFinish' } as const)[cur.j.phase]), ` ${Math.round(cur.j.progress * 100)}%`),
+      cur ? h('div', { class: 'cap-q-run' }, h('span', { class: 'grow', dir: 'auto' }, h('b', { class: 'cap-q-name' }, h('bdi', null, cur.e.name)), h('span', { class: 'cap-q-what' }, t(({ scan: 'capPhaseScan', pick: 'capPhasePick', stills: 'capPhaseStills', grid: 'capPhaseGrid', gifs: 'capPhaseGifs', clip: 'capPhaseClip', finish: 'capPhaseFinish' } as const)[cur.j.phase]), ' ', h('bdi', { dir: 'ltr' }, `${pct(cur.j)}%`), cur.j.state === 'paused' ? ` · ${t('capPausedNow')}` : '')),
         h('button', { type: 'button', class: 'btn tonal small', onclick: () => (cur.j.state === 'paused' ? cur.j.resume() : cur.j.pause()) }, t(cur.j.state === 'paused' ? 'capResume' : 'capPause')), h('button', { type: 'button', class: 'btn small', onclick: () => cur.j.cancel() }, t('cancel'))) : null,
-      cur ? h('div', { class: 'cap-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(cur.j.progress * 100)) }, h('i', { style: { width: `${Math.round(cur.j.progress * 100)}%` } })) : null,
+      cur ? h('div', { class: 'cap-bar', role: 'progressbar', 'aria-label': cur.e.name, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct(cur.j)) }, h('i', { style: { width: `${pct(cur.j)}%` } })) : null,
       waiting ? h('small', { class: 'src' }, t('capQueueWaiting', { n: countLabel(waiting) })) : null].filter((x): x is NonNullable<typeof x> => !!x));
   };
 
@@ -274,7 +279,10 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   if (peekEditor()) tab = 'editor';
   body.append(tabs, pane); drawTabs(); drawPane();
   offs.push(onLib(() => { if (tab === 'episodes' && root.isConnected) drawList(); }));
-  offs.push(onRuns(() => { if (root.isConnected) drawQueue(); }));
+  offs.push(onRuns((_id, j) => { if (!root.isConnected) return; if (j.state === 'done' || j.state === 'failed' || j.state === 'cancelled') { if (tab === 'episodes') queueMicrotask(() => drawList()); else drawQueue(); } else drawQueue(); }));
+  // (A window brought back from the background: drawn again from the runs' own state — an end missed meanwhile shown.)
+  const vis = () => { if (document.visibilityState === 'visible' && root.isConnected && tab === 'episodes') drawList(); };
+  document.addEventListener('visibilitychange', vis); offs.push(() => document.removeEventListener('visibilitychange', vis));
   // (The side panel's width: dragged, kept.)
   let sw0 = 420; try { sw0 = Number(localStorage.getItem(SIDE_W)) || 420; } catch { /* private */ } root.style.setProperty('--cap-side-w', `${sw0}px`);
   grip.addEventListener('pointerdown', (e) => { e.preventDefault(); grip.setPointerCapture(e.pointerId); const x0 = e.clientX, w0 = side.getBoundingClientRect().width; const rtl = document.documentElement.dir === 'rtl';

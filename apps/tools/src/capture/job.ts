@@ -14,6 +14,8 @@ import { batchNames, folderName, parseEpisode, safePart, unique } from './naming
 import { headerLine } from './grid';
 import { assCues } from './analyze';
 import { lookAsk } from './gifLook';
+import { overallOf, skipSaved } from './runcheck';
+export { overallOf, skipSaved };
 
 export interface CaptureSource {
   /** A path (PC, Android) or an address the web view plays (web build). */
@@ -35,8 +37,10 @@ export type Phase = 'scan' | 'pick' | 'stills' | 'grid' | 'gifs' | 'clip' | 'fin
 export interface JobResult { dir: string; files: string[]; count: number; zip?: Blob; skipped?: string[]; /** Clips: the segments each file was made from. */ spans?: { a: number; b: number; name?: string }[][]; /** Clips: the encoder that made each (the computer's report). */ encoders?: string[] }
 export interface CaptureJob {
   id: string; source: CaptureSource; recipe: Recipe; state: JobState; phase: Phase; progress: number; error?: string; result?: JobResult;
+  /** The whole run's share done, 0–1, never going back (the phases weighted by what the recipe asks); 1 once done. */ overall?: number;
   /** A clip export (the editor's), not a capture run. */ kind?: 'capture' | 'clip';
   picks?: Pick[]; gifs?: GifMoment[]; /** All frames: the estimate the user agreed to. */ estimate?: AllEstimate;
+  /** The moments the episode already has (not made again by this run). */ skip?: { gifs: { start: number; end: number }[]; stills: number[] };
   on(fn: (j: CaptureJob) => void): () => void; cancel(): void; pause(): void; resume(): void;
 }
 export interface PreparedPicks { scan: ScanResult; picks: Pick[]; gifs: GifMoment[]; probe: ProbeInfo; /** The lines read (the subtitle shown, or the file's own text track): the scene map's speech track. */ cues: CueLite[] }
@@ -209,17 +213,20 @@ const tell = () => { for (const w of watchers) w(jobs.slice()); };
 let seq = 0;
 /** A run queued. `picks`/`gifs`: the ones chosen in the preview (else picked anew from the scan). */
 export type JobTask = (job: CaptureJob, c: Ctl) => Promise<JobResult>;
-export function enqueue(source: CaptureSource, recipe: Recipe, o: { picks?: Pick[]; gifs?: GifMoment[]; seed?: number; estimate?: AllEstimate; onWaitEnd?(): void; /** Another run in the same queue (the editor's clips), with its own cancel. */ task?: JobTask; onCancel?(): void } = {}): CaptureJob {
+export function enqueue(source: CaptureSource, recipe: Recipe, o: { picks?: Pick[]; gifs?: GifMoment[]; seed?: number; estimate?: AllEstimate; skip?: CaptureJob['skip']; onWaitEnd?(): void; /** Another run in the same queue (the editor's clips), with its own cancel. */ task?: JobTask; onCancel?(): void } = {}): CaptureJob {
   const subs = new Set<(j: CaptureJob) => void>(); let cancelled = false, paused = false; let wake: (() => void) | null = null; let unhook: (() => void) | null = null;
   const job: CaptureJob = {
-    id: `cap${Date.now().toString(36)}${(seq++).toString(36)}`, source, recipe, state: 'queued', phase: o.task ? 'clip' : 'scan', progress: 0, picks: o.picks, gifs: o.gifs, estimate: o.estimate, kind: o.task ? 'clip' : 'capture',
+    id: `cap${Date.now().toString(36)}${(seq++).toString(36)}`, source, recipe, state: 'queued', phase: o.task ? 'clip' : 'scan', progress: 0, picks: o.picks, gifs: o.gifs, estimate: o.estimate, skip: o.skip, kind: o.task ? 'clip' : 'capture',
     on(fn) { subs.add(fn); return () => subs.delete(fn); },
     cancel() { cancelled = true; unhook?.(); if (job.state === 'waiting' || job.state === 'queued') set('cancelled'); else { o.onCancel?.(); void captureIO().cancel(`${job.id}-scan`); void captureIO().cancel(`${job.id}-f`); void captureIO().cancel(`${job.id}-gif`); } wake?.(); },
     pause() { if (job.state === 'running') { paused = true; set('paused'); } },
     resume() { if (paused) { paused = false; set('running'); wake?.(); } },
   };
-  const set = (st: JobState) => { job.state = st; for (const f of subs) f(job); tell(); if (st === 'done' || st === 'failed' || st === 'cancelled') { if (running === job) running = null; queueMicrotask(next); } };
-  const ctl = { isCancelled: () => cancelled, waitIfPaused: () => (paused && !cancelled ? new Promise<void>((res) => { wake = () => { wake = null; res(); }; }) : Promise.resolve()), progress: (ph: Phase, p: number) => { job.phase = ph; job.progress = Math.max(0, Math.min(1, p)); for (const f of subs) f(job); tell(); } };
+  const set = (st: JobState) => { job.state = st; if (st === 'done') { job.overall = 1; job.progress = 1; } for (const f of subs) f(job); tell(); if (st === 'done' || st === 'failed' || st === 'cancelled') { if (running === job) running = null; queueMicrotask(next); } };
+  const ctl = { isCancelled: () => cancelled, waitIfPaused: () => (paused && !cancelled ? new Promise<void>((res) => { wake = () => { wake = null; res(); }; }) : Promise.resolve()), progress: (ph: Phase, p: number) => {
+    // (A phase's news after the run ended is not told: an end is final.)
+    if (job.state === 'done' || job.state === 'failed' || job.state === 'cancelled') return;
+    job.phase = ph; job.progress = Math.max(0, Math.min(1, p)); job.overall = Math.max(job.overall ?? 0, overallOf(recipe, ph, job.progress, o.task ? 'clip' : 'capture')); for (const f of subs) f(job); tell(); } };
   (job as CaptureJob & { _run?: () => Promise<void> })._run = async () => {
     set('running');
     try { job.result = o.task ? await o.task(job, ctl) : await runJob(job, ctl, o.seed ?? (Date.now() >>> 0)); set(cancelled ? 'cancelled' : 'done'); }
@@ -244,7 +251,8 @@ async function runJob(job: CaptureJob, c: Ctl, seed: number): Promise<JobResult>
   try {
     const prep = await prepare(s, r, seed, { id: job.id, onProgress: (p) => c.progress('scan', p), isCancelled: c.isCancelled, waitIfPaused: c.waitIfPaused }, io);
     c.progress('pick', 1);
-    const picks = (job.picks ?? prep.picks).filter((p) => !p.off); const gifs = r.gifs && io.kind !== 'web' ? (job.gifs ?? prep.gifs) : [];
+    const fresh = skipSaved(job.picks ? [] : prep.picks, job.gifs ? [] : prep.gifs, job.skip, prep.probe.fps);
+    const picks = (job.picks ?? fresh.picks).filter((p) => !p.off); const gifs = r.gifs && io.kind !== 'web' ? (job.gifs ?? fresh.gifs) : [];
     job.picks = picks; job.gifs = gifs;
     const ep = { ...parseEpisode(s.name), ...(s.meta ?? {}) } as { show: string; ep: string };
     const ctx = { name: s.name, custom: r.naming.custom, show: ep.show, ep: ep.ep, date: new Date().toISOString().slice(0, 10) };
