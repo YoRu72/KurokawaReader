@@ -20,6 +20,8 @@ const score10 = (a: Anime) => (a.score ? `★ ${localDigits((a.score / 10).toFix
 const overlayOf = (a: Anime) => [a.format ? fmtFormat(a.format) : '', score10(a)].filter(Boolean).join(' • ');
 const yearsOf = (a: Anime) => { const s = a.startDate?.year ?? a.seasonYear; if (!s) return ''; const e = a.endDate?.year; return a.status === 'RELEASING' ? `${localDigits(s)}–` : e && e !== s ? `${localDigits(s)}–${localDigits(e)}` : localDigits(s); };
 const open = (a: { id: number }) => () => navigate(`/anime/${a.id}`);
+/** What the user's list says of a show: seen to the end (the «Watched» mark) or part-way (the bar). */
+const seenOf = (a: Anime): { watched?: boolean; progress?: number } => { const e = a.entry; if (!e) return {}; if (e.status === 'COMPLETED') return { watched: true }; return e.status === 'CURRENT' && a.episodes && e.progress > 0 ? { progress: Math.min(1, e.progress / a.episodes) } : {}; };
 export const studioPath = (id: number, name?: string): string => `/anime/studio/${id}${name ? `?name=${encodeURIComponent(name)}` : ''}`;
 
 /** The badge of a show that is airing: a new episode out these two days, a new series or season starting, else none. */
@@ -59,11 +61,11 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
       chips: [a.status === 'RELEASING' ? t('dcOngoing') : a.status === 'FINISHED' ? t('dcFinished') : '', a.score ? `${localDigits(a.score)}%` : '', a.studio ?? ''].filter(Boolean),
       text: a.description?.replace(/\s+/g, ' ').slice(0, 260),
     }))));
-    trending.fill(each(d.trending, (a, i) => poster({ image: coverOf(a), title: titleOf(a), sub: yearsOf(a), color: a.color, badge: t('dcRank', { n: localDigits(i + 1) }), badgeKind: i < 3 ? 'rank' : 'plain', overlay: overlayOf(a), onClick: open(a) })));
-    airing.fill(each(d.airing, (a) => { const b = airingBadge(a); return poster({ image: coverOf(a), title: titleOf(a), sub: a.nextAiring ? t('animeNextEp', { n: a.nextAiring.episode, t: fmtUntil(a.nextAiring.airingAt - Date.now() / 1000) }) : yearsOf(a), color: a.color, badge: b?.text, badgeKind: b?.kind, overlay: overlayOf(a), onClick: open(a) }); }));
-    season.fill(each(d.season, (a) => poster({ image: coverOf(a), title: titleOf(a), sub: a.episodes ? countEpisodes(a.episodes) : yearsOf(a), color: a.color, overlay: overlayOf(a), onClick: open(a) })));
-    top.fill(each(d.top, (a, i) => poster({ image: coverOf(a), title: titleOf(a), sub: yearsOf(a), color: a.color, badge: `#${localDigits(i + 1)}`, badgeKind: 'plain', overlay: overlayOf(a), onClick: open(a) })));
-    movies.fill(each(d.movies, (a) => poster({ image: coverOf(a), title: titleOf(a), sub: yearsOf(a), color: a.color, overlay: score10(a), onClick: open(a) })));
+    trending.fill(each(d.trending, (a, i) => poster({ image: coverOf(a), title: titleOf(a), ...seenOf(a), sub: yearsOf(a), color: a.color, badge: t('dcRank', { n: localDigits(i + 1) }), badgeKind: i < 3 ? 'rank' : 'plain', overlay: overlayOf(a), onClick: open(a) })));
+    airing.fill(each(d.airing, (a) => { const b = airingBadge(a); return poster({ image: coverOf(a), title: titleOf(a), ...seenOf(a), sub: a.nextAiring ? t('animeNextEp', { n: a.nextAiring.episode, t: fmtUntil(a.nextAiring.airingAt - Date.now() / 1000) }) : yearsOf(a), color: a.color, badge: b?.text, badgeKind: b?.kind, overlay: overlayOf(a), onClick: open(a) }); }));
+    season.fill(each(d.season, (a) => poster({ image: coverOf(a), title: titleOf(a), ...seenOf(a), sub: a.episodes ? countEpisodes(a.episodes) : yearsOf(a), color: a.color, overlay: overlayOf(a), onClick: open(a) })));
+    top.fill(each(d.top, (a, i) => poster({ image: coverOf(a), title: titleOf(a), ...seenOf(a), sub: yearsOf(a), color: a.color, badge: `#${localDigits(i + 1)}`, badgeKind: 'plain', overlay: overlayOf(a), onClick: open(a) })));
+    movies.fill(each(d.movies, (a) => poster({ image: coverOf(a), title: titleOf(a), ...seenOf(a), sub: yearsOf(a), color: a.color, overlay: score10(a), onClick: open(a) })));
   };
   // (The page's own request: the last good page painted at once with the quiet «refreshing» mark; AniList asked without
   // waiting on a pause, the mirror beside it only when AniList is held, failed or slow (anilist.ts hybrid). A rate

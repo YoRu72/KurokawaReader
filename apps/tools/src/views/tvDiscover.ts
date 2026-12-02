@@ -8,7 +8,7 @@ import { t, localDigits, countMinutes } from '../i18n';
 import { navigate } from '../router';
 import * as cm from '../tv/cinemeta';
 import type { TvMeta, TvKind } from '../tv/cinemeta';
-import { watchingIds, nextUp } from '../tv/library';
+import { watchingIds, nextUp, isSeen } from '../tv/library';
 import { hero, rail, poster, tile, continueCard, hueOf } from '../ui/discover';
 
 const PREF_KEY = 'kt.tv.discover'; const ART_KEY = 'kt.tv.art';
@@ -16,7 +16,7 @@ const open = (m: { type: TvKind; id: string; addon?: string; addonType?: string 
 const kindName = (m: TvMeta) => (m.type === 'movie' ? t('tvFilm') : t('tvSeries'));
 const overlayOf = (m: TvMeta) => [kindName(m), m.imdbRating ? `★ ${localDigits(m.imdbRating)}` : ''].filter(Boolean).join(' • ');
 const yearOf = (m: TvMeta) => (m.releaseInfo ?? m.year ?? '').replace(/\d+/g, (d) => localDigits(d));
-const card = (m: TvMeta, badge?: string, rank = false) => poster({ image: m.poster, title: m.name, sub: yearOf(m), badge, badgeKind: rank ? 'rank' : 'plain', overlay: overlayOf(m), onClick: open(m) });
+const card = (m: TvMeta, badge?: string, rank = false) => poster({ image: m.poster, title: m.name, sub: yearOf(m), badge, badgeKind: rank ? 'rank' : 'plain', overlay: overlayOf(m), watched: isSeen(m.id), onClick: open(m) });
 
 /** The Discover page drawn into `body`; what it answers lets go of what it watches (the genre tiles' observer). */
 export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: (p: { type: TvKind; cat: cm.Catalog; genre: string }) => void }): () => void {
@@ -43,7 +43,11 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
       facts: [kindName(x), ...x.genres.slice(0, 2), x.runtime ?? '', yearOf(x)].filter(Boolean),
       chips: [x.imdbRating ? `IMDb ${localDigits(x.imdbRating)}` : ''].filter(Boolean), text: x.description?.slice(0, 260) }))));
   }).catch(() => { if (o.live()) heroBox.replaceChildren(); });
-  for (const row of rows) void cm.catalog(row.type, row.cat, row.genre).then((r) => { if (o.live()) row.r.fill(r.metas.slice(0, 24).map((m, i) => card(m, row.rank ? `#${localDigits(i + 1)}` : undefined, row.rank && i < 3))); }).catch((e) => { if (o.live()) row.r.fail(String((e as Error)?.message ?? e)); });
+  // (Each row asks for itself, and asks again — «Retry», or the connection coming back — through its own `reload`.)
+  for (const row of rows) {
+    const ask = () => void cm.catalog(row.type, row.cat, row.genre).then((r) => { if (o.live()) row.r.fill(r.metas.slice(0, 24).map((m, i) => card(m, row.rank ? `#${localDigits(i + 1)}` : undefined, row.rank && i < 3))); }).catch((e) => { if (o.live()) row.r.fail(String((e as Error)?.message ?? e), e); });
+    row.r.reload = ask; ask();
+  }
   void cm.catalog('movie', 'top', 'Animation').then((r) => { if (o.live()) anim.fill(r.metas.slice(0, 24).map((m) => card(m))); }).catch(() => { anim.el.hidden = true; });
 
   // ---- continue watching: what the player left half-way, then the next episode of the series being watched
@@ -95,10 +99,11 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
           if (!cards.length) { r.el.hidden = true; return; }
           shown = Math.min(cards.length, shown + 18); r.fill(pg.done && shown >= cards.length ? cards : [...cards.slice(0, shown), more]);
         }
-        catch (e) { if (o.live() && !cards.length) r.fail(`${d.addon.name}: ${String((e as Error)?.message ?? e)}`); }
+        catch (e) { if (o.live() && !cards.length) r.fail(`${d.addon.name}: ${String((e as Error)?.message ?? e)}`, e); }
         finally { more.disabled = false; }
       };
       more.addEventListener('click', () => void load());
+      r.reload = () => void load();
       addonBox.append(r.el); loaders.set(r.el, () => void load());
       if (aio) aio.observe(r.el); else void load();
     }

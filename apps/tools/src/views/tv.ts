@@ -6,7 +6,8 @@ import { t, localDigits } from '../i18n';
 import { navigate } from '../router';
 import * as cm from '../tv/cinemeta';
 import type { TvMeta, TvKind, Catalog } from '../tv/cinemeta';
-import { watchlist, watchingIds, nextUp } from '../tv/library';
+import { watchlist, watchingIds, nextUp, isSeen } from '../tv/library';
+import { markWatched } from '../ui/cards';
 import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
 
 export type TvTab = 'discover' | 'browse' | 'schedule' | 'search' | 'watchlist';
@@ -15,9 +16,11 @@ export function tvCard(m: { id: string; type: TvKind; name: string; poster?: str
   const facts = [m.type === 'movie' ? t('tvFilm') : t('tvSeries'), m.releaseInfo ?? m.year ?? '', m.imdbRating ? `★ ${localDigits(m.imdbRating)}` : ''].filter(Boolean).join(' · ');
   // (In the watchlist, or being watched: marked on the card.)
   const listed = watchlist().some((w) => w.id === m.id), watching = m.type === 'series' && watchingIds().includes(m.id);
-  return h('button', { type: 'button', class: 'anime-card tv-card' + (listed ? ' listed' : ''), onclick: () => navigate(cm.titleHref(m)) }, listed || watching ? h('span', { class: 'tv-mark', title: watching ? t('tvWatching') : t('tvInWatchlist') }, icon(watching ? 'play' : 'bookmark')) : null,
-    h('span', { class: 'anime-cover' }, m.poster ? h('img', { src: m.poster, alt: '', loading: 'lazy', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(icon('film')); } }) : icon('film')),
+  const card = h('button', { type: 'button', class: 'anime-card kc kc-poster tv-card' + (listed ? ' listed' : ''), onclick: () => navigate(cm.titleHref(m)) }, listed || watching ? h('span', { class: 'tv-mark', title: watching ? t('tvWatching') : t('tvInWatchlist') }, icon(watching ? 'play' : 'bookmark')) : null,
+    h('span', { class: 'anime-cover kc-pic' }, m.poster ? h('img', { src: m.poster, alt: '', loading: 'lazy', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(icon('film')); } }) : icon('film')),
     h('span', { class: 'anime-text' }, h('span', { class: 'anime-title', dir: 'auto' }, m.name), h('span', { class: 'anime-facts' }, facts), extra ?? null));
+  if (isSeen(m.id)) markWatched(card, card.querySelector('.anime-cover'));
+  return card;
 }
 export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () => void } {
   let current: TvTab = tab ?? ((localStorage.getItem(TAB_KEY) as TvTab | null) ?? 'discover');
@@ -27,7 +30,7 @@ export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () =>
   const TABS: [TvTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ['browse', t('tvBrowse'), 'grid'], ['schedule', t('animeSchedule'), 'clock'], ['search', t('navSearch'), 'search'], ['watchlist', t('tvWatchlist'), 'bookmark']];
   const spinner = () => h('div', { class: 'center' }, h('div', { class: 'spinner' }));
   const fail = (e: unknown) => h('p', { class: 'empty small' }, String((e as Error)?.message ?? e));
-  const grid = (ms: { id: string; type: TvKind; name: string; poster?: string; year?: string; releaseInfo?: string; imdbRating?: string }[]) => h('div', { class: 'anime-grid' }, ...ms.map((m) => tvCard(m)));
+  const grid = (ms: { id: string; type: TvKind; name: string; poster?: string; year?: string; releaseInfo?: string; imdbRating?: string }[]) => h('div', { class: 'anime-grid kc-grid' }, ...ms.map((m) => tvCard(m)));
   const drawChips = () => chips.replaceChildren(...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), onclick: () => { current = k; try { localStorage.setItem(TAB_KEY, k); } catch { /* none */ } navigate(`/tv?tab=${k}`, true); draw(); } }, icon(ic), label)));
   /** «Continue watching»: the series you are in whose next episode is out. */
   const continueRow = async (out: HTMLElement, my: number) => {

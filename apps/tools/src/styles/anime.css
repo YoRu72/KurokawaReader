@@ -1,11 +1,10 @@
 /* Anime: cards, the season head, the schedule, the entry page, the torrent picker. */
 .anime-body { display: flex; flex-direction: column; gap: 14px; }
 .anime-body > *, .subs-body > * { flex: none; }
-.anime-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
-.pc .anime-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+/* (the grid's columns and gaps: .kc-grid, styles/cards.css) */
 .anime-card { display: flex; flex-direction: column; gap: 8px; text-align: start; padding: 0; background: none; border-radius: var(--sh-lg); transition: transform var(--dur-short) var(--ease-spring); }
 .anime-card:active { transform: scale(.97); }
-.anime-cover { position: relative; aspect-ratio: 2 / 3; border-radius: var(--sh-lg); overflow: hidden; background: var(--cover-color, var(--md-surface-container-high)); display: grid; place-items: center; color: var(--md-on-surface-variant); }
+.anime-cover { position: relative; aspect-ratio: 2 / 3; border-radius: var(--card-radius, var(--sh-lg)); overflow: hidden; background: var(--cover-color, var(--md-surface-container-high)); display: grid; place-items: center; color: var(--md-on-surface-variant); }
 .anime-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .anime-cover.big { width: 120px; flex: none; }
 .anime-badge { position: absolute; inset-inline-end: 6px; bottom: 6px; padding: 2px 8px; border-radius: var(--sh-full); background: var(--md-primary); color: var(--md-on-primary); font-size: 12px; font-weight: 700; }
@@ -182,7 +181,7 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .addon-link-url { overflow-wrap: anywhere; }
 /* (A manifest add-on's Discover row: its name under the title, a «more» card at the end.) */
 .dc-caption { color: var(--md-on-surface-variant); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.dc-more { all: unset; flex: none; cursor: pointer; width: 136px; aspect-ratio: 2 / 3; display: grid; place-content: center; justify-items: center; gap: 6px; border-radius: 12px; background: var(--md-surface-container-high); color: var(--md-primary); font-weight: 600; text-align: center; }
+.dc-more { all: unset; flex: none; cursor: pointer; aspect-ratio: 2 / 3; display: grid; place-content: center; justify-items: center; gap: 6px; border-radius: 12px; background: var(--md-surface-container-high); color: var(--md-primary); font-weight: 600; text-align: center; }
 .dc-more:disabled { opacity: .5; cursor: default; }
 .dc-more:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
 .tv-like { margin-top: 12px; }
@@ -477,20 +476,14 @@ html.pc .dc-hero-dots { inset-inline-start: 48px; bottom: 26px; }
 .dc-arrow { display: none; }
 html.pc .dc-arrow { display: inline-grid; }
 [dir='rtl'] .dc-arrow svg { transform: scaleX(-1); }
-.dc-row { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin-inline: -16px; padding: 2px 16px 6px; scroll-padding-inline: 16px; overscroll-behavior-x: contain; }
-html.pc .dc-row { margin-inline: -40px; padding-inline: 40px; scroll-padding-inline: 40px; gap: 16px; }
-.dc-row > * { flex: none; scroll-snap-align: start; }
+/* (a row: .kc-row, styles/cards.css) */
 .dc-fail { padding: 18px 0; }
 
-.dc-ph { border-radius: var(--sh-lg); background: var(--md-surface-container-high); animation: dc-pulse 1.4s ease-in-out infinite; }
-.dc-row.dc-k-poster > .dc-ph { width: 136px; aspect-ratio: 2 / 3; }
-.dc-row.dc-k-tile > .dc-ph, .dc-row.dc-k-cont > .dc-ph { width: 260px; aspect-ratio: 16 / 9; }
-.dc-row.dc-k-square > .dc-ph { width: 132px; aspect-ratio: 1; }
+/* (a placeholder card: .kc-skel, styles/cards.css) */
 @keyframes dc-pulse { 50% { opacity: .55; } }
 
-.dc-poster { all: unset; flex: none; scroll-snap-align: start; cursor: pointer; width: 136px; display: grid; gap: 6px; align-content: start; -webkit-tap-highlight-color: transparent; }
-html.pc .dc-poster, html.pc .dc-row.dc-k-poster > .dc-ph { width: 176px; }
-.dc-poster-pic { position: relative; aspect-ratio: 2 / 3; border-radius: var(--sh-lg); overflow: hidden; background: var(--cover-color, var(--md-surface-container-high)); display: grid; place-items: center; color: var(--md-on-surface-variant); transition: transform var(--dur-short, .15s) var(--ease-spring), box-shadow .2s; }
+.dc-poster { all: unset; flex: none; scroll-snap-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.dc-poster-pic { position: relative; border-radius: var(--card-radius); overflow: hidden; background: var(--cover-color, var(--md-surface-container-high)); display: grid; place-items: center; color: var(--md-on-surface-variant); transition: transform var(--dur-short, .15s) var(--ease-spring), box-shadow .2s; }
 .dc-poster-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .dc-poster:hover .dc-poster-pic, .dc-poster:focus-visible .dc-poster-pic { transform: translateY(-3px); box-shadow: 0 10px 26px rgb(0 0 0 / .35); }
 .dc-poster:active .dc-poster-pic { transform: scale(.96); }
@@ -499,11 +492,9 @@ html.pc .dc-poster, html.pc .dc-row.dc-k-poster > .dc-ph { width: 176px; }
 .dc-badge.k-new { background: rgb(240 240 240 / .92); color: #111; }
 .dc-badge.k-live { background: #2f9e8f; color: #fff; }
 .dc-overlay { position: absolute; inset-inline: 0; bottom: 0; padding: 26px 8px 10px; text-align: center; font-size: 13px; font-weight: 700; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / .78)); z-index: 1; }
-.dc-poster-title { font-size: 14px; font-weight: 600; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dc-poster-sub { font-size: 12.5px; color: var(--md-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: -3px; }
+/* (the lines under a poster: .kc-title, .kc-sub) */
 
-.dc-tile { all: unset; flex: none; scroll-snap-align: start; cursor: pointer; position: relative; width: 260px; aspect-ratio: 16 / 9; border-radius: var(--sh-lg); overflow: hidden; background: var(--dc-tint, var(--md-surface-container-high)); -webkit-tap-highlight-color: transparent; transition: transform var(--dur-short, .15s) var(--ease-spring); }
-html.pc .dc-tile, html.pc .dc-row.dc-k-tile > .dc-ph { width: 320px; }
+.dc-tile { all: unset; flex: none; scroll-snap-align: start; cursor: pointer; position: relative; border-radius: var(--card-radius); overflow: hidden; background: var(--dc-tint, var(--md-surface-container-high)); -webkit-tap-highlight-color: transparent; transition: transform var(--dur-short, .15s) var(--ease-spring); }
 .dc-tile:active { transform: scale(.97); }
 .dc-tile-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .5s ease; }
 .dc-tile:hover .dc-tile-img { transform: scale(1.05); }
@@ -511,21 +502,17 @@ html.pc .dc-tile, html.pc .dc-row.dc-k-tile > .dc-ph { width: 320px; }
 .dc-tile-text { position: absolute; inset-inline: 14px; bottom: 12px; display: grid; color: #fff; text-shadow: 0 2px 10px rgb(0 0 0 / .6); }
 .dc-tile-label { font-size: 26px; line-height: 1; font-weight: 900; letter-spacing: -.01em; text-transform: uppercase; font-stretch: condensed; }
 .dc-tile-text small { font-size: 12px; font-weight: 600; opacity: .85; margin-top: 4px; }
-.dc-tile.square { width: 132px; aspect-ratio: 1; }
-html.pc .dc-tile.square, html.pc .dc-row.dc-k-square > .dc-ph { width: 168px; }
 .dc-tile.square .dc-tile-shade { background: linear-gradient(rgb(0 0 0 / .35), rgb(0 0 0 / .72)); }
 .dc-tile.square .dc-tile-text { inset: 10px; place-content: center; text-align: center; }
 .dc-tile.square .dc-tile-label { font-size: 17px; line-height: 1.15; text-transform: none; font-weight: 800; overflow-wrap: anywhere; }
 
-.dc-cont { all: unset; flex: none; scroll-snap-align: start; cursor: pointer; position: relative; width: 290px; aspect-ratio: 16 / 9; border-radius: var(--sh-lg); overflow: hidden; background: var(--md-surface-container-high); -webkit-tap-highlight-color: transparent; }
-html.pc .dc-cont, html.pc .dc-row.dc-k-cont > .dc-ph { width: 380px; }
+.dc-cont { all: unset; flex: none; scroll-snap-align: start; cursor: pointer; position: relative; border-radius: var(--card-radius); overflow: hidden; background: var(--md-surface-container-high); -webkit-tap-highlight-color: transparent; }
 .dc-cont-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .dc-cont-chip { inset-inline: auto 10px; top: 10px; margin: 0; border-radius: var(--sh-sm); }
 .dc-cont-text { position: absolute; inset-inline: 14px; bottom: 14px; display: grid; gap: 2px; color: #fff; text-shadow: 0 1px 8px rgb(0 0 0 / .6); }
 .dc-cont-text small { font-size: 12px; font-weight: 700; opacity: .9; letter-spacing: .03em; }
 .dc-cont-text b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dc-cont-bar { position: absolute; inset-inline: 0; bottom: 0; height: 4px; background: rgb(255 255 255 / .25); }
-.dc-cont-bar i { display: block; height: 100%; background: var(--md-primary); }
+/* (the progress bar: .kc-bar, styles/cards.css) */
 
 /* A studio's page */
 .studio-head { position: relative; min-height: 180px; border-radius: var(--sh-xl); overflow: hidden; background: var(--dc-tint, var(--md-surface-container-high)); display: flex; align-items: flex-end; }
@@ -537,7 +524,7 @@ html.pc .dc-cont, html.pc .dc-row.dc-k-cont > .dc-ph { width: 380px; }
 .studio-link { color: var(--md-primary); font-weight: 600; text-decoration: none; }
 .studio-box:empty { display: none; }
 .studio-box .dc-rail { margin-bottom: 8px; }
-@media (prefers-reduced-motion: reduce) { .dc-ph, .dc-hero.skeleton { animation: none; } .dc-tile-img, .dc-poster-pic, .dc-dot { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .dc-hero.skeleton { animation: none; } .dc-tile-img, .dc-poster-pic, .dc-dot { transition: none; } }
 
 /* The player's sheets (chapters, subtitles, audio, more): compact, as another player's — a side panel when the phone is on
    its side, a short sheet otherwise; the rows smaller. */

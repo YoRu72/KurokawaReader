@@ -1,0 +1,39 @@
+// The card system's small parts (the sizes themselves are CSS: styles/cards.css, one base size → poster, square,
+// landscape, wide): the four shapes, the skeleton card and row (the very box of the real card, so nothing jumps when
+// the data comes), the «Watched» mark and the progress bar of a part-watched title.
+import { h, icon } from './dom';
+import { t } from '../i18n';
+
+export type CardShape = 'poster' | 'square' | 'landscape' | 'wide';
+/** The rail kinds of the Discover pages, as shapes. */
+export const shapeOfKind = (kind: 'poster' | 'tile' | 'wide' | 'square' | 'cont'): CardShape => (kind === 'tile' ? 'landscape' : kind === 'cont' || kind === 'wide' ? 'wide' : kind);
+
+/** A card that is only its picture (a tile, «continue watching») is the picture; a poster has its picture, its title
+ *  and a line of facts under it. */
+const hasLines = (s: CardShape): boolean => s === 'poster';
+
+/** The placeholder of one card: same shape, same picture box, same lines (fixed heights) as the real one. */
+export function skeletonCard(shape: CardShape): HTMLElement {
+  if (!hasLines(shape)) return h('div', { class: `kc kc-${shape} kc-pic kc-skel dc-ph`, 'aria-hidden': 'true' });
+  return h('div', { class: `kc kc-${shape} kc-text kc-skel dc-ph`, 'aria-hidden': 'true' }, h('span', { class: 'kc-pic' }), h('span', { class: 'kc-title' }, h('span', { class: 'kc-skel-bar', style: { width: '76%' } })), h('span', { class: 'kc-sub' }, h('span', { class: 'kc-skel-bar', style: { width: '48%' } })));
+}
+/** A row of placeholders: the row element is the one the real cards go into. */
+export function skeletonCards(shape: CardShape, count: number): HTMLElement[] { return Array.from({ length: count }, () => skeletonCard(shape)); }
+/** A grid of placeholders (for a page of results). */
+export function skeletonGrid(count = 12): HTMLElement {
+  return h('div', { class: 'kc-grid kc-grid-skel', role: 'status', 'aria-label': t('rowLoading') }, ...skeletonCards('poster', count));
+}
+
+/** The «Watched» mark: a round badge at the top corner (the word beside the tick on the wide shapes), named for a reader. */
+export function watchedMark(): HTMLElement {
+  return h('span', { class: 'kc-watched', role: 'img', 'aria-label': t('cardWatched'), title: t('cardWatched') }, icon('check'), h('span', { class: 'kc-watched-t', 'aria-hidden': 'true' }, t('cardWatched')));
+}
+/** The progress bar of a title partly watched (0..1), over the foot of its picture. */
+export function progressBar(frac: number): HTMLElement {
+  const pct = Math.max(2, Math.min(100, Math.round(frac * 100)));
+  return h('span', { class: 'kc-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct), 'aria-label': t('cardWatchedPct', { n: pct }) }, h('i', { style: { width: `${pct}%` } }));
+}
+/** Marks a card as watched: the badge into its picture, and the class that makes room for it. */
+export function markWatched(card: HTMLElement, pic?: HTMLElement | null): void {
+  card.classList.add('kc-watched-on'); (pic ?? card).append(watchedMark());
+}
