@@ -9,7 +9,7 @@ import { t, countLabel, countNum, getLang, formatBytes } from '../i18n';
 import { onBack } from '../ui/backstack';
 import { captureIO } from './io';
 import { getLib, setLib, onLib, onRuns, prefs, setPrefs, sectionRecipe, addFiles, downloadVideos, runEpisode, jobOf, isBusy, thumbFor, forgetThumb, estimateFor, startLive, peekEditor, settleEnded, onEditorAsk as onEditorAskS } from './live';
-import { counts, findEp, removeEpisode, clearHistory, thumbOf, type LibEpisode } from './library';
+import { counts, findEp, removeEpisode, clearHistory, thumbOf, episodesOnly, type LibEpisode } from './library';
 import { allPresets, cleanRecipe, savePreset, removePreset, renamePreset, type Recipe } from './recipe';
 import { GRID_PRESETS, type GridPreset } from './grid';
 import { getSettings, updateSettings } from '../settings';
@@ -52,7 +52,8 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   const results = new Map<string, HTMLElement & { dispose(): void }>();
   const adds = () => h('div', { class: 'cap-adds' },
     h('button', { type: 'button', class: 'btn primary', onclick: () => void pickEpisodes() }, icon('plus'), h('span', null, t('capAddEpisodes'))),
-    web ? null : h('button', { type: 'button', class: 'btn tonal', onclick: () => void fromDownloads() }, icon('download'), h('span', null, t('capFromDownloads'))));
+    web ? null : h('button', { type: 'button', class: 'btn tonal', onclick: () => void fromDownloads() }, icon('download'), h('span', null, t('capFromDownloads'))),
+    h('button', { type: 'button', class: 'btn tonal', 'data-act': 'cap-link', onclick: () => void import('../links/sheet').then((m) => m.openLinkSheet({ target: 'capture' })) }, icon('link'), h('span', null, t('lkAction'))));
   const drawRecipe = () => {
     const r = sectionRecipe(); const p = prefs();
     const what = r.mode === 'all' ? t('capModeAll') : [r.stills ? t('capSumStills', { n: num(r.count) }) : '', r.grid ? t('capGrid') : '', r.gifs ? t('capSumGifs', { n: num(r.gifCount) }) : ''].filter(Boolean).join(' · ');
@@ -107,7 +108,7 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   function drawList(): void {
     // (A run whose end was missed is put right first — then the list is drawn from what is true.)
     settleEnded();
-    const eps = getLib().episodes; if (open && !findEp(getLib(), open)) open = null;
+    const eps = episodesOnly(getLib()); if (open && !findEp(getLib(), open)) open = null;
     const keepR = new Map(results);
     list.replaceChildren(...eps.map(card));
     for (const [id, r] of keepR) if (!r.isConnected && !side.contains(r) && !document.querySelector('.cap-res-sheet')?.contains(r)) { r.dispose(); results.delete(id); }
@@ -293,6 +294,12 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
     grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); });
   offs.push(onBack(() => { if (!root.isConnected) return false; if (open) { toggleResults(open); return true; } if (tab !== 'episodes') { tab = 'episodes'; drawTabs(); drawPane(); return true; } return false; }, 'subpage', 'capture results'));
   root.dispose = () => { for (const f of offs) f(); paneCtl?.dispose(); for (const r of results.values()) r.dispose(); sheetClose?.(); };
+  // (A link handed to the section — «#/capture?link=…», from a share or another view —: the 🔗 sheet with it, read at once.)
+  const linkAsked = () => { const q = /[?&]link=([^&]+)/.exec(location.hash); if (!q) return; let l = ''; try { l = decodeURIComponent(q[1]); } catch { /* as is */ }
+    // (Taken off the address once read: Back or a redraw does not open it again.)
+    history.replaceState(history.state, '', location.href.replace(/([?&])link=[^&]*&?/, '$1').replace(/[?&]$/, ''));
+    void import('../links/sheet').then((m) => m.openLinkSheet({ target: 'capture', text: l })); };
+  linkAsked(); window.addEventListener('hashchange', linkAsked); offs.push(() => window.removeEventListener('hashchange', linkAsked));
   return root;
 }
 

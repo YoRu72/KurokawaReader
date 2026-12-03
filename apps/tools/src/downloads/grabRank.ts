@@ -3,7 +3,7 @@
 // behind «Show everything». Pure: no page, no network.
 
 /** What the ranking reads of a link. `role`: where the page put it (its own player, its sharing tags, its article). */
-export interface Rankable { href: string; text?: string; kind?: string; w?: number; h?: number; role?: 'player' | 'og' | 'article'; from?: 'quote' }
+export interface Rankable { href: string; text?: string; kind?: string; w?: number; h?: number; role?: 'player' | 'og' | 'article'; from?: 'quote' | 'reply' }
 
 /** Below this a link is put away behind «Show everything». */
 export const LOW = -20;
@@ -39,7 +39,9 @@ export function grabScore(l: Rankable): number {
 /** The links best first (a stable order among equals), split into the main ones and the ones put away. When nothing
  *  is main, everything is (a page of small things still shows them). */
 export function rankLinks<T extends Rankable>(ls: T[]): { main: T[]; rest: T[] } {
-  const sc = ls.map((l, i) => ({ l, i, s: grabScore(l) })).sort((a, b) => b.s - a.s || a.i - b.i);
+  // (The main post's or page's own first, a quoted post's next, replies and comments last — whatever their score.)
+  const grp = (l: Rankable) => (l.from === 'reply' ? 2 : l.from === 'quote' ? 1 : 0);
+  const sc = ls.map((l, i) => ({ l, i, s: grabScore(l) })).sort((a, b) => grp(a.l) - grp(b.l) || b.s - a.s || a.i - b.i);
   const main = sc.filter((x) => x.s >= LOW).map((x) => x.l); const rest = sc.filter((x) => x.s < LOW).map((x) => x.l);
   return main.length ? { main, rest } : { main: rest, rest: [] };
 }

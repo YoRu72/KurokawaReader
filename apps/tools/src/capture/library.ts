@@ -5,7 +5,9 @@ import type { Recipe } from './recipe';
 import type { Pick, GifMoment } from './types';
 
 export type EpState = 'new' | 'download' | 'queued' | 'scanning' | 'saving' | 'saved' | 'failed' | 'cancelled';
-export type ItemKind = 'still' | 'grid' | 'gif' | 'clip';
+export type ItemKind = 'still' | 'grid' | 'gif' | 'clip' | 'pic';
+/** Where a picture taken from a link came from (shown in its details; nothing else is kept). */
+export interface LinkSource { link: string; author?: string; text?: string; href?: string }
 export interface LibItem {
   kind: ItemKind; path: string; name: string;
   /** Where in the episode (seconds): a still's frame, a GIF's start. */
@@ -13,6 +15,8 @@ export interface LibItem {
   /** Kept when «Pick again» re-rolls the rest. */
   pinned?: boolean;
   at: number;
+  /** A picture added from a link: its post. */
+  from?: LinkSource;
 }
 export interface LibBatch {
   id: string; dir: string; at: number;
@@ -33,6 +37,8 @@ export interface LibEpisode {
   batches: LibBatch[];
   /** Moments «Pick again» has offered for this episode (and let go since): never offered again until none is left. */
   offered?: { stills: number[]; gifs: { start: number; end: number }[] };
+  /** Not an episode: the pictures added from one post's link (kept for the gallery only, never run). */
+  post?: LinkSource;
 }
 export interface Library { v: 1; episodes: LibEpisode[] }
 export interface NewFile { src: string; name: string; size?: number; mtime?: number; task?: { id: string; file: number } }
@@ -189,7 +195,7 @@ export function replaceItem(lib: Library, oldPath: string, next: LibItem): Libra
 export function addItem(lib: Library, batchId: string, it: LibItem): Library {
   return { v: 1, episodes: lib.episodes.map((e) => ({ ...e, batches: e.batches.map((b) => (b.id !== batchId ? b : { ...b, items: [...b.items, it].sort((x, y) => (x.kind === y.kind ? (x.t ?? 0) - (y.t ?? 0) : order[x.kind] - order[y.kind])) })) })) };
 }
-const order: Record<ItemKind, number> = { still: 0, grid: 1, gif: 2, clip: 3 };
+const order: Record<ItemKind, number> = { still: 0, grid: 1, gif: 2, clip: 3, pic: 4 };
 /** Items taken off the list (their files deleted by the caller); a batch left empty goes too. */
 export function removeItems(lib: Library, paths: Iterable<string>): Library {
   const gone = new Set(paths);
@@ -202,6 +208,21 @@ export function setPinned(lib: Library, path: string, pinned: boolean): Library 
 export function dropMissing(lib: Library, present: Set<string>): Library {
   const all = lib.episodes.flatMap(savedFiles); const gone = all.filter((p) => !present.has(p));
   return gone.length ? removeItems(lib, gone) : lib;
+}
+
+/** The real episodes (a post's pictures left out). */
+export const episodesOnly = (lib: Library): LibEpisode[] => lib.episodes.filter((e) => !e.post);
+/** Pictures saved from a post's link put in the gallery: under that post's record (made once), each picture once
+ *  (one already saved from the same address is not added again). */
+export function addLinkPictures(lib: Library, post: LinkSource, dir: string, pics: { path: string; name: string; href: string }[], now = Date.now()): { lib: Library; added: string[]; known: number } {
+  const had = new Set(lib.episodes.flatMap((e) => e.batches.flatMap((b) => b.items.map((x) => x.from?.href).filter(Boolean))));
+  const fresh = pics.filter((p) => !had.has(p.href)); const known = pics.length - fresh.length;
+  if (!fresh.length) return { lib, added: [], known };
+  const items: LibItem[] = fresh.map((p) => ({ kind: 'pic', path: p.path, name: p.name, at: now, from: { ...post, href: p.href } }));
+  const batch: LibBatch = { id: nid('lb', now), dir, at: now, items };
+  const ex = lib.episodes.find((e) => e.post?.link === post.link);
+  const eps = ex ? lib.episodes.map((e) => (e === ex ? { ...e, batches: [...e.batches, batch] } : e)) : [{ id: nid('lp', now), src: post.link, name: post.author || post.link, size: 0, mtime: 0, addedAt: now, state: 'saved' as EpState, batches: [batch], post }, ...lib.episodes];
+  return { lib: { v: 1, episodes: eps.slice(0, MAX_EPISODES) }, added: items.map((x) => x.path), known };
 }
 
 export type GalleryKind = 'all' | ItemKind;

@@ -3,10 +3,10 @@
 // gallery-dl knows. Each with its picture, its kind and a tick, all ticked at first; «Download» adds the ones ticked.
 // A post with nothing to list leaves the sheet as it was (the Video add-on's panel, «Show them»).
 import { h, icon } from '../ui/dom';
-import { t, localDigits } from '../i18n';
+import { t, localDigits, getLang, countNum } from '../i18n';
 
 export interface PostPick { href: string; text?: string; name?: string; viaVideo?: boolean }
-interface Item extends PostPick { thumb?: string; kind: 'image' | 'video' | 'gif'; from?: 'quote'; width?: number; height?: number; duration?: number }
+interface Item extends PostPick { thumb?: string; kind: 'image' | 'video' | 'gif'; from?: 'quote' | 'reply'; width?: number; height?: number; duration?: number }
 /** What a tile says of its item when known: «1080p», «0:09». */
 export const tileMeta = (x: { kind: string; width?: number; height?: number; duration?: number }): string => { const d = Math.round(x.duration ?? 0); return [!x.height ? '' : x.kind !== 'image' ? `${x.height}p` : x.width ? `${x.width}×${x.height}` : '', d ? `${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}` : ''].filter(Boolean).join(' · '); };
 
@@ -44,13 +44,16 @@ export function postPanel(onChange: () => void, onChooser?: () => void): PostPan
   const quoteGrid = h('div', { class: 'post-grid' });
   const show = (title: string, list0: Item[]) => {
     // (The post's own media first; the quoted post's after, in a group of their own.)
-    const own = list0.filter((x) => !x.from); const quoted = list0.filter((x) => x.from === 'quote'); const list = [...own, ...quoted];
-    items = list; on.clear(); list.forEach((_, i) => on.add(i)); shown = list.length > 0;
+    // (Then the replies' media: collapsed under «From replies» with their count, never ticked at first.)
+    const own = list0.filter((x) => !x.from); const quoted = list0.filter((x) => x.from === 'quote'); const replies = list0.filter((x) => x.from === 'reply'); const list = [...own, ...quoted, ...replies];
+    items = list; on.clear(); list.forEach((x, i) => { if (x.from !== 'reply') on.add(i); }); shown = list.length > 0;
     el.hidden = !shown; if (!shown) { el.replaceChildren(); onChange(); return; }
     grid.replaceChildren(...own.map((x, i) => tile(x, i))); quoteGrid.replaceChildren(...quoted.map((x, i) => tile(x, own.length + i)));
+    const replyGrid = h('div', { class: 'post-grid' }, ...replies.map((x, i) => tile(x, own.length + quoted.length + i)));
     const videos = list.some((x) => x.kind !== 'image');
     el.replaceChildren(h('div', { class: 'post-head' }, icon('images'), h('div', { class: 'grow' }, h('b', null, t('postFromThis')), title ? h('small', { dir: 'auto' }, title) : null), all), ...(own.length ? [grid] : []),
       ...(quoted.length ? [h('p', { class: 'post-quote-head small' }, icon('link'), ' ', t('postFromQuote')), quoteGrid] : []),
+      ...(replies.length ? [h('details', { class: 'post-replies lk-replies' }, h('summary', { class: 'lk-sum' }, icon('chevronDown'), h('span', null, t('lkReplies', { n: getLang() === 'ar' ? countNum(replies.length) : localDigits(replies.length) }))), replyGrid)] : []),
       h('div', { class: 'post-foot' }, h('span', { class: 'hint grow' }, count), videos && onChooser ? h('button', { type: 'button', class: 'btn tonal small post-chooser', onclick: (e: Event) => { (e.currentTarget as HTMLButtonElement).hidden = true; onChooser(); } }, icon('hq'), t('postChooseQuality')) : null));
     paint();
   };
@@ -59,13 +62,14 @@ export function postPanel(onChange: () => void, onChooser?: () => void): PostPan
   const read = async (u: string | null): Promise<boolean> => {
     const my = ++token; items = []; on.clear(); shown = false; el.hidden = true; el.replaceChildren(); onChange();
     if (!u) return false;
-    const S = await import('../downloads/social'); const G = await import('../downloads/galleries');
-    const social = !!S.socialOf(u); const gal = !social && G.galleryOf(u);
+    const G = await import('../downloads/galleries'); const R = await import('../links/resolve');
+    // (A post a link family reads — its media with their roles: the post, a quoted post, the replies.)
+    const social = await R.readsAsPost(u); const gal = !social && G.galleryOf(u);
     if (!social && !gal) return false;
     el.hidden = false; el.replaceChildren(h('div', { class: 'post-head loading' }, h('span', { class: 'spinner small' }), h('span', null, t('grabSocial'))));
     try {
       let title = ''; let list: Item[] = [];
-      if (social) { const p = await S.socialPost(u); if (p) { title = [p.author, p.title].filter(Boolean).join(' · '); list = p.items.map((x) => ({ href: x.href, text: x.text, name: x.name, thumb: x.thumb, kind: x.kind, viaVideo: x.viaVideo, from: x.from, width: x.width, height: x.height, duration: x.duration })); } }
+      if (social) { const p = await R.resolveLink(u); title = [p.author, p.text].filter(Boolean).join(' · '); list = p.media.map((x) => ({ href: x.href, text: x.text, name: x.name, thumb: x.thumb, kind: x.kind, viaVideo: x.viaVideo, from: x.role === 'quoted' ? 'quote' : x.role === 'reply' ? 'reply' : undefined, width: x.width, height: x.height, duration: x.duration })); }
       else { const g = await G.gallery(u); title = g.title; list = g.items.map((x) => ({ href: x.href, text: x.text, name: x.name, thumb: x.thumb, kind: x.kind === 'image' ? 'image' : 'video' })); }
       if (my !== token) return false;
       if (!list.length) { note('postStateEmpty', 'info'); return false; }
@@ -73,7 +77,8 @@ export function postPanel(onChange: () => void, onChooser?: () => void): PostPan
     } catch (e) {
       if (my !== token) return false;
       const kind = (e as { kind?: string }).kind;
-      note(kind === 'notFound' ? 'postStateNotFound' : kind === 'private' ? 'postStatePrivate' : kind === 'sensitive' ? 'postStateSensitive' : 'postStateDown', kind === 'down' || !kind ? 'info' : 'alert');
+      if (kind === 'empty') { note('postStateEmpty', 'info'); return false; }
+      note(kind === 'notFound' ? 'postStateNotFound' : kind === 'private' || kind === 'signin' || kind === 'refused' ? 'postStatePrivate' : kind === 'sensitive' ? 'postStateSensitive' : 'postStateDown', kind === 'down' || kind === 'network' || !kind ? 'info' : 'alert');
       return false;
     }
   };

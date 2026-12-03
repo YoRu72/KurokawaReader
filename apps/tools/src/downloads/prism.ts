@@ -14,6 +14,7 @@ import { categoryOf } from './categories';
 import { safeDecode } from './probe';
 import { canBrowse, openBrowser } from '../browser';
 import { rankLinks } from './grabRank';
+import { roleOf } from '../links/fam/page';
 import { tileMeta } from '../views/addPost';
 
 /* ---------- checksums ---------- */
@@ -75,7 +76,7 @@ export function mediaInHtml(doc: Document, html: string, page: string): Link[] {
 
 /** A link found: on a page, or a post's media (with the name to save it under, a thumbnail, and whether it is a
  *  stream for the Video add-on). */
-type Link = { href: string; text: string; kind?: string; name?: string; thumb?: string; viaVideo?: boolean; size?: number; est?: boolean; type?: string; status?: number; w?: number; h?: number; dur?: number; role?: 'player' | 'og' | 'article'; from?: 'quote' };
+type Link = { href: string; text: string; kind?: string; name?: string; thumb?: string; viaVideo?: boolean; size?: number; est?: boolean; type?: string; status?: number; w?: number; h?: number; dur?: number; role?: 'player' | 'og' | 'article'; from?: 'quote' | 'reply' };
 export async function grabberSheet(start = '', project?: GrabProject, pre?: { links: { href: string; text: string; kind?: string }[]; title?: string; ua?: string }): Promise<void> {
   const sh = openSheet(t('grabTitle'), t('close'));
   const url = h('input', { type: 'url', dir: 'ltr', value: project?.url ?? start, placeholder: t('grabPasteHint'), title: t('grabPasteHint'), spellcheck: 'false', autocapitalize: 'off' }) as HTMLInputElement;
@@ -98,7 +99,7 @@ export async function grabberSheet(start = '', project?: GrabProject, pre?: { li
     const social = await import('./social'); const feed = social.feedOf(u); const G = await import('./galleries');
     // (A post the social reader knows — an X post among them — goes to it, not to gallery-dl: X refuses gallery-dl
     // without an account, so its GIFs and videos came back broken on a computer.)
-    const gal = social.socialOf(u) || feed ? null : G.galleryOf(u); const isPost = !!social.socialOf(u) || !!feed || !!gal; depthPick.hidden = isPost; if (isPost) belowRow.hidden = true; else belowRow.hidden = depth === 0;
+    const asPost = await (await import('../links/resolve')).readsAsPost(u); const gal = social.socialOf(u) || asPost || feed ? null : G.galleryOf(u); const isPost = !!social.socialOf(u) || asPost || !!feed || !!gal; depthPick.hidden = isPost; if (isPost) belowRow.hidden = true; else belowRow.hidden = depth === 0;
     // (A picture site: a booru's post or tag search, or — on a computer — any gallery gallery-dl reads.)
     if (gal) {
       status.textContent = ` ${t('grabGallery')}`;
@@ -119,9 +120,9 @@ export async function grabberSheet(start = '', project?: GrabProject, pre?: { li
     }
     if (isPost) {
       status.textContent = ` ${t('grabSocial')}`;
-      try { const post = (await social.socialPost(u).catch((e) => { if (/telegramDocument/.test(String((e as Error).message))) throw new Error(t('grabTelegramDoc')); throw e; }))!; if (!post.items.length) { list.replaceChildren(h('p', { class: 'empty small' }, t('grabSocialNone'))); return; }
-        fromPage(post.items.map((x) => ({ href: x.href, text: x.text, kind: x.kind === 'image' ? 'images' : 'video', name: x.name, thumb: x.thumb, viaVideo: x.viaVideo, from: x.from, w: x.width, h: x.height, dur: x.duration })), true);
-        list.prepend(h('p', { class: 'hint', dir: 'auto' }, [post.author, post.title].filter(Boolean).join(' · ')));
+      try { const R = await import('../links/resolve'); const post = await R.resolveLink(u).catch((e) => { const k = (e as { kind?: string }).kind; if (k === 'empty') return null; if (k === 'unsupported' && /telegramDocument/.test(String((e as { detail?: string }).detail))) throw new Error(t('grabTelegramDoc')); throw k ? new Error(t(R.failKey(k as 'empty') as 'lkFailEmpty')) : e; }); if (!post) { list.replaceChildren(h('p', { class: 'empty small' }, t('grabSocialNone'))); return; }
+        fromPage(post.media.map((x) => ({ href: x.href, text: x.text ?? '', kind: x.kind === 'image' ? 'images' : 'video', name: x.name, thumb: x.thumb, viaVideo: x.viaVideo, from: x.role === 'quoted' ? 'quote' as const : x.role === 'reply' ? 'reply' as const : undefined, w: x.width, h: x.height, dur: x.duration })), true);
+        list.prepend(h('p', { class: 'hint', dir: 'auto' }, [post.author, post.text].filter(Boolean).join(' · ')));
       } catch (e) { list.replaceChildren(h('div', { class: 'empty small' }, h('p', null, t('grabSocialFailed', { error: String((e as Error).message ?? e) })), ...(canBrowse() ? [h('button', { type: 'button', class: 'btn primary small', onclick: () => { sh.close(); openBrowser(u); } }, icon('globe'), t('grabInBrowser'))] : []))); }
       return;
     }
@@ -153,11 +154,11 @@ export async function grabberSheet(start = '', project?: GrabProject, pre?: { li
         // (What ranks it: a picture's size as written, whether it is in the page's article, a link's own picture.)
         const img = el.tagName === 'IMG' ? el : el.tagName === 'A' ? el.querySelector('img[src]') : null; const dim = (n: string) => { const v = parseInt(img?.getAttribute(n) ?? '', 10); return v > 0 ? v : undefined; };
         let thumb: string | undefined; try { thumb = img ? new URL(img.getAttribute('src')!, page).href : undefined; } catch { /* none */ }
-        seen.add(bare); links.push({ href: bare, text: (el.textContent ?? '').trim() || safeDecode(bare.split('?')[0].split('/').pop() ?? bare), thumb: thumb && /^https?:/.test(thumb) ? thumb : undefined, w: el.tagName === 'IMG' ? dim('width') : undefined, h: el.tagName === 'IMG' ? dim('height') : undefined, role: el.closest('article, main, figure, [role="main"]') ? 'article' : undefined });
+        seen.add(bare); links.push({ href: bare, text: (el.textContent ?? '').trim() || safeDecode(bare.split('?')[0].split('/').pop() ?? bare), thumb: thumb && /^https?:/.test(thumb) ? thumb : undefined, w: el.tagName === 'IMG' ? dim('width') : undefined, h: el.tagName === 'IMG' ? dim('height') : undefined, role: el.closest('article, main, figure, [role="main"]') ? 'article' : undefined, from: roleOf(el) === 'reply' ? 'reply' : undefined });
       }
     }
     if (firstErr && !links.length) { list.replaceChildren(h('p', { class: 'empty small' }, String((firstErr as Error).message ?? firstErr))); return; }
-    const want = kind; fromPage(links); if (want && links.some((x) => kindL(x) === want)) { kind = want; chosen.clear(); for (const x of visible()) chosen.add(x.href); draw(); }
+    const want = kind; fromPage(links); if (want && links.some((x) => kindL(x) === want)) { kind = want; chosen.clear(); for (const x of visible()) if (x.from !== 'reply') chosen.add(x.href); draw(); }
     if (!links.length && canBrowse()) list.replaceChildren(h('div', { class: 'empty small' }, h('p', null, t('grabNothing')), h('button', { type: 'button', class: 'btn primary small', onclick: () => { sh.close(); openBrowser(u); } }, icon('globe'), t('grabInBrowser'))));
     if (read > 1) list.prepend(h('p', { class: 'hint' }, t('grabRead', { n: localDigits(read), files: localDigits(links.length) })));
     // (A video the page plays by script, from a site yt-dlp knows: the Video add-on finds it where a read cannot.)
@@ -171,12 +172,14 @@ export async function grabberSheet(start = '', project?: GrabProject, pre?: { li
   let lastCounts: readonly (readonly [string, string, number])[] = [];
   const drawChips = (counts: readonly (readonly [string, string, number])[]) => (lastCounts = counts, chips.replaceChildren(
     h('button', { type: 'button', class: 'chip small' + (kind === '' ? ' on' : ''), onclick: () => { kind = ''; drawChips(counts); draw(); } }, `${t('allFiles')} · ${localDigits(links.length)}`),
-    ...counts.map(([k, label, n]) => h('button', { type: 'button', class: 'chip small' + (kind === k ? ' on' : ''), onclick: () => { kind = k; showAll = false; chosen.clear(); for (const x of visible()) chosen.add(x.href); drawChips(counts); draw(); } }, `${t(label as 'catVideo')} · ${localDigits(n)}`)), ...sizeChips()));
+    ...counts.map(([k, label, n]) => h('button', { type: 'button', class: 'chip small' + (kind === k ? ' on' : ''), onclick: () => { kind = k; showAll = false; chosen.clear(); for (const x of visible()) if (x.from !== 'reply') chosen.add(x.href); drawChips(counts); draw(); } }, `${t(label as 'catVideo')} · ${localDigits(n)}`)), ...sizeChips()));
   let minBytes = 0;
   const shown = () => (kind ? links.filter((x) => kindL(x) === kind) : links).filter((x) => !minBytes || (x.size ?? 0) >= minBytes);
   // (The page's own content first; ads, icons, avatars and tiny pictures put away until «Show everything».)
   let showAll = false;
-  const visible = () => { const r = rankLinks(shown()); return showAll ? [...r.main, ...r.rest] : r.main; };
+  // (A post's media keep the post's own order — main, quoted, replies —; a page's are ranked.)
+  let ordered = false;
+  const visible = () => { if (ordered) { const xs = shown(); return [...xs.filter((x) => !x.from), ...xs.filter((x) => x.from === 'quote'), ...xs.filter((x) => x.from === 'reply')]; } const r = rankLinks(shown()); return showAll ? [...r.main, ...r.rest] : r.main; };
   const isPic = (x: Link) => kindL(x) === 'images' || /\.(jpe?g|png|gif|webp|avif|bmp)(\?|#|$)/i.test(x.href);
   const thumbOf = (x: Link): Element => { const src = x.thumb ?? (isPic(x) ? x.href : undefined); const glyph = () => { const g = icon(kindL(x) === 'video' || kindL(x) === 'music' || x.viaVideo ? 'film' : isPic(x) ? 'image' : 'file'); g.setAttribute('class', 'grab-thumb'); return g; };
     return src ? h('img', { class: 'grab-thumb', src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(glyph()); } }) : glyph(); };
@@ -186,6 +189,9 @@ export async function grabberSheet(start = '', project?: GrabProject, pre?: { li
     const bar = list.querySelector<HTMLElement>('.grab-bar'); if (!bar) return; const xs = visible(); const picked = xs.filter((x) => chosen.has(x.href)).length; const [all, none] = bar.querySelectorAll('button');
     all.disabled = picked === xs.length; none.disabled = !picked; bar.querySelector('.grab-count')!.textContent = t('grabSelectedN', { n: localDigits(picked) });
   };
+  const row = (x: Link) => { const nm = x.name ?? safeDecode(((/[?&](?:f|filename|name|file)=([^&]+)/.exec(x.href)?.[1]) ?? x.href.split('?')[0].split('/').pop() ?? x.href).replace(/\+/g, ' ')); return h('label', { class: 'check-row file-row grab-row' }, h('input', { type: 'checkbox', checked: chosen.has(x.href), onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) chosen.add(x.href); else chosen.delete(x.href); sync(); } }),
+        thumbOf(x),
+        h('span', { class: 'grow' }, h('span', { class: 'result-title', dir: 'auto' }, x.text && x.text.length < 120 && x.text !== x.href ? x.text : nm || x.href), x.from === 'quote' ? h('small', { class: 'grab-from' }, t('postFromQuote')) : x.from === 'reply' && x.name ? h('small', { class: 'grab-from' }, x.name) : null, h('small', { class: 'src', dir: 'ltr' }, ...((): (string | HTMLElement)[] => { /* (D5: the file's name isolated — a right-to-left name read in its own order inside this left-to-right line) */ const rest = [host(x.href), tileMeta({ kind: isPic(x) ? 'image' : 'video', width: x.w, height: x.h, duration: x.dur }), x.size ? (x.est ? '~' : '') + formatBytes(x.size) : '', x.type && !/octet-stream/.test(x.type) ? x.type.replace(/^application\//, '') : '', x.status ? `HTTP ${x.status}` : ''].filter(Boolean).join(' · '); return nm && nm !== x.text ? [h('bdi', null, nm), rest ? ` · ${rest}` : ''] : [rest]; })()))); };
   const draw = () => {
     const xs = visible(); const away = shown().length - xs.length;
     const picked = xs.filter((x) => chosen.has(x.href)).length;
@@ -193,9 +199,8 @@ export async function grabberSheet(start = '', project?: GrabProject, pre?: { li
         h('button', { type: 'button', class: 'btn text small', disabled: picked === xs.length, onclick: () => { xs.forEach((x) => chosen.add(x.href)); draw(); } }, t('grabSelectAll', { n: localDigits(xs.length) })),
         h('button', { type: 'button', class: 'btn text small', disabled: !picked, onclick: () => { xs.forEach((x) => chosen.delete(x.href)); draw(); } }, t('grabSelectNone')),
         h('span', { class: 'grab-count' }, t('grabSelectedN', { n: localDigits(picked) }))),
-      ...xs.slice(0, 600).map((x) => { const nm = x.name ?? safeDecode(((/[?&](?:f|filename|name|file)=([^&]+)/.exec(x.href)?.[1]) ?? x.href.split('?')[0].split('/').pop() ?? x.href).replace(/\+/g, ' ')); return h('label', { class: 'check-row file-row grab-row' }, h('input', { type: 'checkbox', checked: chosen.has(x.href), onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) chosen.add(x.href); else chosen.delete(x.href); sync(); } }),
-        thumbOf(x),
-        h('span', { class: 'grow' }, h('span', { class: 'result-title', dir: 'auto' }, x.text && x.text.length < 120 && x.text !== x.href ? x.text : nm || x.href), x.from === 'quote' ? h('small', { class: 'grab-from' }, t('postFromQuote')) : null, h('small', { class: 'src', dir: 'ltr' }, ...((): (string | HTMLElement)[] => { /* (D5: the file's name isolated — a right-to-left name read in its own order inside this left-to-right line) */ const rest = [host(x.href), tileMeta({ kind: isPic(x) ? 'image' : 'video', width: x.w, height: x.h, duration: x.dur }), x.size ? (x.est ? '~' : '') + formatBytes(x.size) : '', x.type && !/octet-stream/.test(x.type) ? x.type.replace(/^application\//, '') : '', x.status ? `HTTP ${x.status}` : ''].filter(Boolean).join(' · '); return nm && nm !== x.text ? [h('bdi', null, nm), rest ? ` · ${rest}` : ''] : [rest]; })()))); }),
+      ...xs.filter((x) => x.from !== 'reply').slice(0, 600).map((x) => row(x)),
+      ...(xs.some((x) => x.from === 'reply') ? [h('details', { class: 'grab-replies lk-replies' }, h('summary', { class: 'lk-sum' }, icon('chevronDown'), h('span', null, t('lkReplies', { n: nFiles(xs.filter((x) => x.from === 'reply').length) }))), ...xs.filter((x) => x.from === 'reply').slice(0, 600).map((x) => row(x)))] : []),
       ...(away > 0 ? [h('button', { type: 'button', class: 'btn text small grab-more', onclick: () => { showAll = true; draw(); } }, t('grabShowAll', { n: localDigits(away) }))] : []),
       ...(showAll && rankLinks(shown()).rest.length ? [h('button', { type: 'button', class: 'btn text small grab-more', onclick: () => { showAll = false; draw(); } }, t('grabShowMain'))] : []));
     sync();
@@ -205,7 +210,7 @@ export async function grabberSheet(start = '', project?: GrabProject, pre?: { li
     const seen = new Set<string>(); links = [];
     for (const l of ls) { const bare = l.href.startsWith('magnet:') || /mega(?:\.co)?\.nz\//i.test(l.href) ? l.href : l.href.split('#')[0]; if (seen.has(bare) || /^(javascript|mailto|tel|data):/i.test(bare)) continue; seen.add(bare); links.push({ ...l, href: bare, text: (l.text ?? '').trim(), kind: l.kind && KINDS.some((k) => k[0] === l.kind) ? l.kind : undefined }); }
     const counts = [...KINDS.map(([k, label]) => [k, label, links.filter((x) => kindL(x) === k).length] as const), ['other', 'grabOther', links.filter((x) => kindL(x) === 'other').length] as const].filter((x) => x[2] > 0);
-    kind = whole ? '' : counts.find((c) => c[0] !== 'other')?.[0] ?? ''; showAll = false; chosen.clear(); for (const x of visible()) chosen.add(x.href);
+    ordered = whole; kind = whole ? '' : counts.find((c) => c[0] !== 'other')?.[0] ?? ''; showAll = false; chosen.clear(); for (const x of visible()) if (x.from !== 'reply') chosen.add(x.href);
     keep.disabled = false; drawChips(counts); draw();
   };
   // Links handed by a page opened in the app's browser (its scripts ran: what a plain read misses is there).

@@ -6,9 +6,9 @@ import { t, formatBytes } from '../i18n';
 import { pushLayer } from '../ui/backstack';
 import { itemUrl, deleteItems, showFolder, shareItems, isWeb } from './ops';
 import { timeLabel } from './job';
-import type { ItemKind } from './library';
+import type { ItemKind, LinkSource } from './library';
 
-export interface ViewItem { path: string; name: string; kind: ItemKind; t?: number; end?: number }
+export interface ViewItem { path: string; name: string; kind: ItemKind; t?: number; end?: number; from?: LinkSource }
 const isPc = () => document.documentElement.classList.contains('pc');
 
 /** A question before pictures are deleted; true when the user said yes. */
@@ -47,6 +47,8 @@ export function openViewer(items: ViewItem[], start: number, o: { onGone?(path: 
     const u = await itemUrl(it.path); if (my !== seq) return; const clip = it.kind === 'clip';
     img.hidden = clip; vid.hidden = !clip; if (clip) { img.removeAttribute('src'); vid.src = u ?? ''; } else { vid.pause(); vid.removeAttribute('src'); img.src = u ?? ''; }
     const parts: string[] = []; if (it.t !== undefined) parts.push(t('capAtTime', { time: timeLabel(it.t) }));
+    // (A picture from a link: its post — the author, the link, the post's words.)
+    if (it.from) { if (it.from.author) parts.push(t('lkByAuthor', { name: it.from.author })); parts.push(t('lkFromLink', { link: it.from.link })); if (it.from.text) parts.push(it.from.text.slice(0, 200)); }
     details.textContent = parts.join(' · ');
     const fill = async () => {
       if (my !== seq) return; const more = [...parts]; if (img.naturalWidth) more.push(`${img.naturalWidth}×${img.naturalHeight}`);
