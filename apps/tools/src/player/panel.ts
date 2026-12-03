@@ -1,4 +1,4 @@
-// The player's preferences, grouped as REX Player groups them (Gestures, Controls, Playback, Subtitles, Audio,
+// The player's preferences, in groups (Gestures, Controls, Playback, Subtitles, Audio,
 // Video): one panel, shown in the player's own sheet and on the Player add-on's page in Settings.
 import { DECODING_KEYS } from './mpvOptions';
 import { markDecodingChanged } from './decodingState';
@@ -32,7 +32,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       const reset = () => { resetPrefs(keys); onChange(keys); redraw(); };
       reset(); offerUndo(t('groupReset', { name: title }), () => { updatePrefs(JSON.parse(JSON.stringify(was)) as Partial<PlayerPrefs>); onChange(keys); redraw(); }, reset);
     } }, t('reset'))));
-  // (The bar's tools — REX Player's Layout page —: ticked on or off, moved up or down, as in the player's own sheet.)
+  // (The bar's tools — the Layout page —: ticked on or off, moved up or down, as in the player's own sheet.)
   const TOOL_NAMES: [string, string][] = [['chapters', t('toolChaptersBookmarks')], ['speed', t('playbackSpeed')], ['decoder', t('toolDecoder')], ['rotation', t('toolScreenRotation')], ['frames', t('toolFrames')], ['zoom', t('toolZoom')], ['pip', t('pip')], ['aspect', t('toolAspect')], ['lock', t('lockScreen')], ['audio', t('audioTracks')], ['subs', t('navSubs')], ['chapter', t('toolCurrentChapter')], ['repeat', t('repeatMode')], ['shuffle', t('toolShuffle')], ['flipH', t('toolFlipH')], ['flipV', t('toolFlipV')], ['ab', t('toolAbLoop')], ['skip', t('toolCustomSkip')], ['background', t('backgroundPlay')], ['ambient', t('ambientMode')], ['sleep', t('sleepTimer')], ['quality', t('toolQuality')], ['cut', t('toolCut')], ['shot', t('screenshot')], ['capture', t('capTool')], ['bookmark', t('addBookmark')], ['jump', t('jumpToTime')], ['info', t('mediaInfo')], ['stats', t('statsOverlay')], ['keys', t('shortcutsTitle')], ['copyTime', t('copyTime')]];
   const layoutList = h('div', { class: 'dest-list pp-layout' });
   const drawLayout = () => { const bar = getPrefs().bar; const all = [...bar.map((id) => TOOL_NAMES.find((x) => x[0] === id)).filter((x): x is [string, string] => !!x), ...TOOL_NAMES.filter((x) => !bar.includes(x[0]))];
@@ -41,7 +41,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
         on ? h('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('moveUp'), disabled: i <= 0, onclick: () => { const b2 = [...bar]; [b2[i - 1], b2[i]] = [b2[i], b2[i - 1]]; set({ bar: b2 }); drawLayout(); } }, '↑') : null,
         on ? h('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('moveDown'), disabled: i >= bar.length - 1, onclick: () => { const b2 = [...bar]; [b2[i + 1], b2[i]] = [b2[i], b2[i + 1]]; set({ bar: b2 }); drawLayout(); } }, '↓') : null); })); };
   drawLayout();
-  // (REX Player's layout groups: each tool in the bottom bar, at the top bar's end, upright only, or in the tools sheet; moved between groups and reordered.)
+  // (The layout groups: each tool in the bottom bar, at the top bar's end, upright only, or in the tools sheet; moved between groups and reordered.)
   const groupsList = h('div', { class: 'dest-list pp-layout-groups' });
   const drawGroups = () => {
     const P2 = getPrefs(); const groups: [string, 'bar' | 'topTools' | 'portraitTools', string[]][] = [[t('ppGroupBottom'), 'bar', P2.bar], [t('ppGroupTop'), 'topTools', P2.topTools ?? []], [t('ppGroupPortrait'), 'portraitTools', P2.portraitTools ?? []]];
@@ -55,7 +55,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
   };
   drawGroups();
   const accentRow = h('div', { class: 'row' }, h('span', null, t('ppAccent'), h('small', { class: 'src' }, t('ppAccentHint'))), h('div', { class: 'row-actions' }, h('input', { type: 'color', value: p.accent || '#6750a4', oninput: (e: Event) => set({ accent: (e.target as HTMLInputElement).value }) }), h('button', { type: 'button', class: 'btn text small', onclick: () => { set({ accent: '' }); } }, t('ppAccentApp'))));
-  // (REX Player's settings search: the rows whose words match are shown, their groups opened; the rest hidden.)
+  // (The settings search: the rows whose words match are shown, their groups opened; the rest hidden.)
   const search = h('input', { type: 'search', class: 'pp-search', placeholder: t('settingsSearch'), oninput: () => { const q = search.value.trim().toLowerCase(); const panel = search.closest('.pp-panel'); if (!panel) return; for (const g of panel.querySelectorAll<HTMLDetailsElement>('.pp-group')) { let any = false; for (const row of g.querySelectorAll<HTMLElement>(':scope > .row, :scope > .switch-row, :scope > .dest-list > .dest-row, :scope > .hint')) { const hit = !q || (row.textContent ?? '').toLowerCase().includes(q); row.classList.toggle('pp-hidden', !hit); any ||= hit; } g.classList.toggle('pp-hidden', !!q && !any); if (q && any) g.open = true; } } }) as HTMLInputElement;
   return h('div', { class: 'pp-panel' }, search,
     group(t('ppAppearance'), ['accent', 'seekStyle', 'controlsDim', 'showTitle', 'chapterMarks', 'controlSize', 'showClock', 'showRemaining'],

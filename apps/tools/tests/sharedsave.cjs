@@ -8,7 +8,7 @@
 const LANG = process.argv[2] === 'ar' ? 'ar' : 'en';
 const { chromium } = require('playwright'); const F = require('./filesphone-fixture.cjs'); const path = require('node:path');
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x))); if (!c) fails++; };
-const NAME = '[LazySano] Seitokai ni mo Ana wa Aru! - 07 (1080p) [Arabic Karaoke Signs Final v3].ass';
+const NAME = '[Kumo] Quiet Harbor - 07 (1080p) [Arabic Karaoke Signs Final v3].ass';
 
 async function run(browser, port, z, variant) {
   const L = (s) => `[${variant}] ${s}`;
@@ -16,7 +16,7 @@ async function run(browser, port, z, variant) {
   await p.addInitScript(([NAME, variant, K]) => {
     const kt = window.Capacitor.Plugins.KurokawaTools; window.__browser = []; window.__saved = 0;
     const orig = kt.addListener; kt.addListener = async (ev, fn) => { if (ev === 'browser') window.__browser.push(fn); return orig(ev, fn); };
-    kt.sharedPending = async () => (variant === 'plain' ? { items: [{ uri: 'content://com.whatsapp.provider/item/77', name: NAME, size: 2516582, mime: 'text/x-ssa' }] } : { items: [{ uri: 'content://media/external/file/HOREMAJO_03_ED.ass', name: null, size: null }, null, 'junk'] });
+    kt.sharedPending = async () => (variant === 'plain' ? { items: [{ uri: 'content://com.whatsapp.provider/item/77', name: NAME, size: 2516582, mime: 'text/x-ssa' }] } : { items: [{ uri: 'content://media/external/file/LANTERN_GROVE_03_ED.ass', name: null, size: null }, null, 'junk'] });
     kt.sharedSave = async (o) => { window.__saved++; window.__savedTo = o.dir; return variant === 'plain' ? { saved: [`${o.dir}/${NAME}`], failed: [], dir: o.dir } : {}; };
     kt.sharedClear = async () => {};
   }, [NAME, variant, F.K]);
@@ -33,7 +33,7 @@ async function run(browser, port, z, variant) {
   if (variant === 'plain') {
     ok(L('one line: the name cut in the middle, its end («….ass») kept'), row.h < 64 && row.mid && row.headCut && /\.ass$/.test(row.tail), row);
     ok(L('the size near the row\'s end (the remove button after it), on the name\'s line'), /2\.4\s*MB/.test(row.size) && row.sizeEnd < 80 && row.sameLine, row);
-  } else ok(L('a file the sending app gave no name: its link\'s last part, no size'), row.name === 'HOREMAJO_03_ED.ass' && row.size === '', row);
+  } else ok(L('a file the sending app gave no name: its link\'s last part, no size'), row.name === 'LANTERN_GROVE_03_ED.ass' && row.size === '', row);
   if (process.env.KT_SHOTS && variant === 'plain') await p.screenshot({ path: path.join(process.env.KT_SHOTS, 'save-to-device-sheet-' + LANG + '.png') });
   await p.locator('.sheet .btn.primary').last().click(); await p.waitForTimeout(900);
   const after = await p.$$eval('.toast', (ts) => ts.map((t) => [t.textContent, t.className]));

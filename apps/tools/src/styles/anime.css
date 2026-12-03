@@ -855,6 +855,18 @@ html:not(.pc) .kt-next { inset-inline: 12px; width: auto; }
 .kt-dot { position: absolute; top: 4px; inset-inline-end: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--md-primary); color: var(--md-on-primary); font: 700 10px/16px var(--font-ui); text-align: center; pointer-events: none; }
 .kt-auto-row { gap: 12px; } .kt-auto-row .grow { display: flex; flex-direction: column; min-width: 0; } .kt-auto-row .name { overflow-wrap: anywhere; }
 .kt-auto-wait { display: flex; align-items: center; gap: 8px; }
+/* «Sync to speech» in the subtitles sheet: the button (≥ 40 px, 48 on a phone), the app's own bar, the result line with its Undo. */
+.kt-sync { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
+.kt-sync .row > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kt-sync .kt-sync-speech { min-height: 48px; min-width: 11em; justify-content: center; flex: none; }
+.kt-sync .kt-sync-speech:disabled { opacity: .6; }
+.kt-sync-result { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kt-sync-result .kt-sync-line { margin: 0; flex: 1 1 200px; color: var(--md-on-surface-variant); }
+.kt-sync[data-state="moved"] .kt-sync-line, .kt-sync[data-state="insync"] .kt-sync-line { color: var(--md-on-surface); }
+.kt-sync[data-state="fail"] .kt-sync-line { color: var(--md-error); }
+.kt-sync-result .kt-sync-undo { min-height: 48px; min-width: 7em; justify-content: center; }
+.sheet .progress-ctl .icon-btn { min-width: 48px; min-height: 48px; }
+html.pc .kt-sync .kt-sync-speech, html.pc .kt-sync-result .kt-sync-undo { min-height: 40px; } html.pc .sheet .progress-ctl .icon-btn { min-width: 40px; min-height: 40px; }
 .kt-sub-offer { position: absolute; top: calc(64px + env(safe-area-inset-top, 0px)); inset-inline: 12px; margin-inline: auto; max-width: 520px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px 10px 16px; border-radius: 20px; background: rgb(18 20 24 / .88); color: #f1f3f6; font-size: 14px; line-height: 1.4; }
 .kt-sub-offer .grow { flex: 1 1 180px; min-width: 0; }
 .kt-sub-offer .btn { min-height: 40px; }

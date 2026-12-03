@@ -1,4 +1,4 @@
-// The Player add-on's engine on Android — mpv (libmpv, as mpv-android, mpvEx and REX Player use it), from the mpv
+// The Player add-on's engine on Android — mpv (libmpv, the library itself), from the mpv
 // pack — made to look to the player like the <video> it was written for: an element with currentTime, duration,
 // paused, play(), pause(), playbackRate, volume, muted, buffered, the media events and the audio tracks, each
 // one turned into mpv's properties and commands (KtMpv on the native side). So every control, gesture, subtitle

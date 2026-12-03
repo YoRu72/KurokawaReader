@@ -81,7 +81,7 @@ async function suite(browser, port, z, lang, pc) {
   else { const nav = await p.$eval('.bottom-nav', (e) => e.getBoundingClientRect().top); ok(L('a phone: the bar floats above the bottom bar'), !!b && b.box.bottom <= nav && b.box.bottom > nav - 60, { nav, b }); }
   await shot('clipbar');
   // Ctrl+X inside the archive (a computer): a copy, said so
-  if (pc) { await hold('Horemajo_03_OP_Karaoke.ass'); await p.keyboard.press('Control+x'); await p.waitForTimeout(250); const c = await p.evaluate(() => document.querySelector('.toast')?.textContent ?? ''); ok(L('Ctrl+X in an archive copies, and says so'), c === S.arcCutAsCopy && (await bar())?.name.length > 0, c); await pick('notes.txt', 'Fonts', LONG); await p.keyboard.press('Control+c'); await p.waitForTimeout(250); }
+  if (pc) { await hold('Lantern_Grove_03_OP_Karaoke.ass'); await p.keyboard.press('Control+x'); await p.waitForTimeout(250); const c = await p.evaluate(() => document.querySelector('.toast')?.textContent ?? ''); ok(L('Ctrl+X in an archive copies, and says so'), c === S.arcCutAsCopy && (await bar())?.name.length > 0, c); await pick('notes.txt', 'Fonts', LONG); await p.keyboard.press('Control+c'); await p.waitForTimeout(250); }
 
   // ---- 3. Back out of the zip: the folder that holds it; the bar is still there; Paste extracts
   await back();

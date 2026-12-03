@@ -42,6 +42,28 @@ export function allowedOnly(plat: MpvPlatform, o: Record<string, unknown>): Reco
   return out;
 }
 
+/** Every option the phone's in-app mpv takes when a file opens (KtMpv.java's OPEN_OPTIONS holds the same pairs — a
+ *  test reads the Java and compares): the name and the value it goes back to when a file does not send it, so one
+ *  turned off does not linger from the last file (null: left as it is — always sent, or set by the player while it
+ *  plays; «=base»: the value mpv was started with). vo is the native side's own (it changes only with a surface);
+ *  start and paused are per file. Anything else sent at open is dropped, here and there. Properties set while
+ *  playing (af, audio-delay, volume, sub-delay…) go through mpv's property setter, any name. */
+export const MPV_OPEN_OPTIONS: Record<string, string | null> = {
+  // where it starts and what it picks (mpv.ts)
+  aid: 'auto', sid: 'auto', alang: '', slang: '', speed: '1', volume: null, 'user-agent': 'libmpv', 'http-header-fields': '',
+  // the decoding (above)
+  hwdec: null, deband: null, vf: '', 'sub-ass-override': 'scale', 'blend-subtitles': 'no', 'sub-ass-scale-with-window': 'no',
+  // the sound (engine.ts: up to 200 %, the channels)
+  'audio-channels': null, 'volume-max': '130',
+  // buffering (buffer.ts)
+  cache: '=base', 'cache-secs': '1000', 'demuxer-readahead-secs': '1', 'demuxer-max-bytes': '=base',
+};
+export const MPV_OPEN_KEYS = Object.keys(MPV_OPEN_OPTIONS);
+/** Only the options the phone's mpv takes at open (the reader's own mpv.conf lines go through this too). */
+export function openOptionsOnly(o: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {}; for (const [k, v] of Object.entries(o)) if (k === 'vo' || MPV_OPEN_KEYS.includes(k)) out[k] = v; return out;
+}
+
 /** The settings read leniently: a value of the wrong kind is its default. */
 export function decodingOf(p: Partial<Record<DecodingKey, unknown>> | undefined): Decoding {
   const x = p ?? {}; const d = DECODING_DEFAULTS; const b = (k: DecodingKey) => (typeof x[k] === 'boolean' ? (x[k] as boolean) : (d[k] as boolean));

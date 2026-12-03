@@ -200,7 +200,7 @@ export const sane = (list: unknown): Entry[] => {
 };
 /** A row's second line with each part isolated — «4 B» and a date stay whole in the Arabic page (no «2025/03/B · 094»). */
 const metaNodes = (meta: string): (Node | string)[] => meta ? meta.split(' · ').flatMap((x, i) => (i ? [' · ', h('bdi', null, x)] : [h('bdi', null, x)])) : [];
-/** A file's name in a row: cut in its middle when too long, the extension always in sight («HOREMAJO_03_KARAO…D (1).zip»),
+/** A file's name in a row: cut in its middle when too long, the extension always in sight («LANTERN_GROVE_03_K…D (1).zip»),
  *  isolated in its own direction so an English name's brackets do not jump about in the Arabic page (and the reverse). */
 export function nameEl(name: string, dir = false, cls = 'files-name'): HTMLElement {
   const np = nameParts(name, dir);

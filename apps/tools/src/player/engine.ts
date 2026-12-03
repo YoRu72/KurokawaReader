@@ -6,7 +6,7 @@ import { h } from '../ui/dom';
 import { memoryOf, type PlayerPrefs } from './prefs';
 import { mpvVideo, type MpvControl } from './mpv';
 import { clampBuffer, mpvBufferOptions } from './buffer';
-import { mpvDecoding } from './mpvOptions';
+import { mpvDecoding, openOptionsOnly } from './mpvOptions';
 import type { PlayerSource } from './source';
 
 /** Two-letter language codes and the three-letter ones files often carry (mpv matches either). */
@@ -18,8 +18,9 @@ export const mpvLangs = (ls: string[]): string => ls.flatMap((l) => [l, ISO3[l] 
 export const mpvExtra = (P: PlayerPrefs, opt: { softwareOnce?: boolean } = {}): Record<string, string> => {
   const o: Record<string, string> = { ...mpvDecoding('android', P, opt), 'audio-channels': P.audioChannels === 'stereo' ? 'stereo' : 'auto-safe', 'volume-max': '200' };
   // (The reader's own mpv.conf lines, «key=value», last — they win over the choices above; comments and blanks skipped.)
+  // (Only names the phone's mpv takes at open — mpvOptions.ts MPV_OPEN_OPTIONS —: any other is dropped here, not sent.)
   for (const line of (P.mpvConf ?? '').split('\n')) { const l = line.trim(); if (!l || l.startsWith('#')) continue; const i = l.indexOf('='); if (i <= 0) { o[l] = 'yes'; continue; } o[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
-  return o;
+  return openOptionsOnly(o);
 };
 export const nativePlatformIs = (p: string): boolean => { const c = (window as unknown as { Capacitor?: { getPlatform?(): string } }).Capacitor; const k = (window as unknown as { kurokawaTools?: unknown }).kurokawaTools; return p === 'desktop' ? !!k : p === 'web' ? !k && (!c || c.getPlatform?.() === 'web') : c?.getPlatform?.() === p; };
 

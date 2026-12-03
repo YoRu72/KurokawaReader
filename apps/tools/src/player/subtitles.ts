@@ -24,8 +24,15 @@ export type Subtitles = ReturnType<typeof subtitlesPart>;
 export function subtitlesPart(c: SubsCtx) {
   const { P, src, video, mpv, root, title, subBox, subTop, assCanvas, key, mem, firstFrame, flashText, seekTo, drawCustom } = c;
   let tracks: SubTrack[] = []; let current: SubTrack | null = null; let secondary: SubTrack | null = null; let subDelay = P.subDelay; let ass: AssRenderer | null = null;
+  /** The scale «Sync to speech» set for this video (1: none — the Subtitle speed setting then). */
+  let subScale = 1;
   let translating: string | null = null;
-  const subTime = (c: number) => (c - subDelay) / (getPrefs().subSpeed || 1);
+  const speedNow = () => (subScale !== 1 ? subScale : getPrefs().subSpeed || 1);
+  const subTime = (c: number) => (c - subDelay) / speedNow();
+  /** The delay (±60 s) and scale put where they are drawn: the page's lines, the styled renderer's offset, and mpv's
+   *  own (sub-delay, sub-speed: the subtitles it draws itself — the file's own, the styled ones handed to it). */
+  const clampDelay = (v: number) => Math.round(Math.max(-60, Math.min(60, v)) * 100) / 100;
+  function applyTiming() { ass?.setOffset(-subDelay); if (mpv) { mpv.set('sub-delay', subDelay); mpv.set('sub-speed', speedNow()); } delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }
   function drawSubs(c: number) {
     const tm = subTime(c);
     const render = (box: HTMLElement, tr: SubTrack | null, topOnly: boolean | null) => { if (!tr || (tr.ass && ass && tr === current)) { box.replaceChildren(); delete box.dataset.last; return; } const cs = cuesAt(tr.cues, tm).filter((x) => topOnly === null || !!x.top === topOnly); const html = cs.map((x) => x.text).join('\n'); if (box.dataset.last === html) return; box.dataset.last = html; box.replaceChildren(...cs.map((x) => h('span', { class: 'kt-cue', dir: getPrefs().subForceLtr ? 'ltr' : 'auto' }, ...x.text.split('\n').flatMap((l, i) => (i ? [h('br'), l] : [l]))))); };
@@ -43,11 +50,11 @@ export function subtitlesPart(c: SubsCtx) {
     title.hidden = !p.showTitle; root.classList.toggle('no-chapter-marks', !p.chapterMarks);
   }
   applySubStyle(); drawCustom();
-  const nudgeSub = (d: number) => { subDelay = Math.round((subDelay + d) * 100) / 100; ass?.setOffset(-subDelay); remember(key, { subDelay }); flashText(t('subDelayNow', { s: subDelay.toFixed(1) })); };
+  const nudgeSub = (d: number) => { subDelay = clampDelay(subDelay + d); applyTiming(); remember(key, { subDelay }); flashText(t('subDelayNow', { s: subDelay.toFixed(2) })); };
   /** The line before or after the one on screen (another player's subtitle seek; mpv's Ctrl+arrows). */
   function subLine(dir: number) {
     const tr = current ?? secondary; if (!tr?.cues.length) { toast(t('subsNone')); return; }
-    const tm = subTime(video.currentTime); const sp = getPrefs().subSpeed || 1;
+    const tm = subTime(video.currentTime); const sp = speedNow();
     const c = dir > 0 ? tr.cues.find((x) => x.start > tm + 0.05) : [...tr.cues].reverse().find((x) => x.start < tm - 0.6);
     if (!c) return; seekTo(c.start * sp + subDelay); flashText(c.text.split('\n')[0].slice(0, 60), true);
   }
@@ -82,11 +89,11 @@ export function subtitlesPart(c: SubsCtx) {
   function syncMark(which: 'heard' | 'seen') {
     if (which === 'heard') { heardAt = video.currentTime; flashText(t('subSyncHeard')); return; }
     if (heardAt === null) { flashText(t('subSyncFirst')); return; }
-    const was = subDelay; subDelay = Math.round((subDelay + heardAt - video.currentTime) * 100) / 100; heardAt = null; ass?.setOffset(-subDelay); remember(key, { subDelay }); flashText(t('subDelayNow', { s: subDelay.toFixed(2) }), true);
+    const was = subDelay; subDelay = clampDelay(subDelay + heardAt - video.currentTime); heardAt = null; applyTiming(); remember(key, { subDelay }); flashText(t('subDelayNow', { s: subDelay.toFixed(2) }), true);
     const now = subDelay; offerUndo(t('subDelayNow', { s: now.toFixed(2) }), () => setSubDelay(was), () => setSubDelay(now), { scope: 'player' });   // (undo-redo)
   }
   /** (undo-redo) The subtitle delay set outright (an Undo, the «0»), the sheet's box told when it is open. */
-  function setSubDelay(v: number) { subDelay = v; ass?.setOffset(-subDelay); remember(key, { subDelay }); const box = document.querySelector<HTMLInputElement>('.kt-delay-box'); if (box) box.value = subDelay.toFixed(2); flashText(t('subDelayNow', { s: subDelay.toFixed(2) })); }
+  function setSubDelay(v: number) { subDelay = clampDelay(v); applyTiming(); remember(key, { subDelay }); const box = document.querySelector<HTMLInputElement>('.kt-delay-box'); if (box) box.value = subDelay.toFixed(2); flashText(t('subDelayNow', { s: subDelay.toFixed(2) })); }
   /** The fonts the release itself brings for its styled subtitles: the video's attachments (a Matroska's), and font
    *  files in its torrent (a «Fonts» folder) once they are on the disk. */
   async function fileFonts(): Promise<string[]> {
@@ -98,8 +105,10 @@ export function subtitlesPart(c: SubsCtx) {
   }
   async function useTrack(tr: SubTrack | null) {
     current = tr; ass?.free(); ass = null; dropFontUrls(); subBox.replaceChildren(); subTop.replaceChildren(); delete subBox.dataset.last; delete subTop.dataset.last;
-    const SF = await import('./subFont'); const styled = tr?.ass ? SF.styledText(tr.ass) : '';
-    if (mpv) { await SF.mpvFont((n, v) => mpv!.set(n, v)); mpv.setTrack('sub', 'no'); if (tr?.ass && !getPrefs().subAssOverride) { mpv.addSub(styled, tr.name, true); assCanvas.hidden = true; remember(key, { sub: tr.id }); return; } }
+    const SF = await import('./subFont'); const styled0 = tr?.ass ? SF.styledText(tr.ass) : '';
+    // (A scale from «Sync to speech»: mpv takes it as sub-speed; the page's styled renderer has none, so its times are scaled.)
+    const styled = styled0 && !mpv && speedNow() !== 1 ? (await import('./subsync')).scaleAssTimes(styled0, speedNow()) : styled0;
+    if (mpv) { await SF.mpvFont((n, v) => mpv!.set(n, v)); mpv.setTrack('sub', 'no'); applyTiming(); if (tr?.ass && !getPrefs().subAssOverride) { mpv.addSub(styled, tr.name, true); assCanvas.hidden = true; remember(key, { sub: tr.id }); return; } }
     // (Start first: the styled-subtitle renderer, its fonts and the fonts in the video wait for the first frame.)
     if (tr?.ass && !getPrefs().subAssOverride && !mpv) { await firstFrame; if (current !== tr || c.gone()) return; }
     if (tr?.ass && !getPrefs().subAssOverride) { const own = await import('./fonts').then((m) => m.availableFor(styled)).catch(() => ({})); const ff = await fileFonts();
@@ -257,6 +266,80 @@ export function subtitlesPart(c: SubsCtx) {
     return box;
   }
 
+  /** A button that repeats while held (after 0.4 s, every 70 ms); a tap is one step. */
+  function holdButton(name: string, label: string, fn: () => void): HTMLElement {
+    const b = iconButton(name, label, () => { if (held) { held = false; return; } fn(); }); let held = false; let tm = 0; let iv = 0;
+    const stop = () => { window.clearTimeout(tm); window.clearInterval(iv); };
+    b.addEventListener('pointerdown', () => { held = false; stop(); tm = window.setTimeout(() => { held = true; fn(); iv = window.setInterval(fn, 70); }, 400); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
+    return b;
+  }
+  /* ---------- «Sync to speech» (subsync.ts, subsyncRun.ts): the delay (and scale) that lines the subtitle up with the voices ---------- */
+  type SyncState = { kind: 'idle' | 'insync' | 'fail' | 'picture' } | { kind: 'working'; done: number; of: number } | { kind: 'moved'; by: number; scaled: boolean; was: [number, number]; now: [number, number] };
+  let syncState: SyncState = { kind: 'idle' }; let syncPaint: (() => void) | null = null; let syncFor = '';
+  /** The delay and scale set outright (a sync, its Undo, the video's memory), the sheet's box told. */
+  function setTiming(d: number, k: number, keep = true, track?: string) {
+    const scaleChanged = k !== subScale; subDelay = clampDelay(d); subScale = k; applyTiming();
+    if (scaleChanged && !mpv && current?.ass) void useTrack(current);
+    if (keep) remember(key, { subDelay, subScale, subSyncTrack: track ?? syncFor });
+    const box = document.querySelector<HTMLInputElement>('.kt-delay-box'); if (box) box.value = subDelay.toFixed(2);
+  }
+  /** The subtitle on screen as mpv shows it (none when the page draws it). */
+  const mpvSub = () => (mpv && !current ? mpv.tracks().find((x) => x.type === 'sub' && x.selected) ?? null : null);
+  const isPicture = (codec?: string) => /pgs|dvd_?sub|dvb_?sub|xsub|vobsub|hdmv/i.test(codec ?? '');
+  /** Whether the row is shown: a subtitle on, and the file on this device with ffmpeg's route to it. */
+  const canSync = async () => (current || mpvSub()) && (await import('./subsyncRun')).canSyncSpeech(src.localPath);
+  async function syncToSpeech(): Promise<void> {
+    if (syncState.kind === 'working' || !src.localPath) return;
+    const R = await import('./subsyncRun'); const S = await import('./subsync');
+    const ms = mpvSub(); if (ms && isPicture(ms.codec)) { syncState = { kind: 'picture' }; syncPaint?.(); return; }
+    if (!(await R.readyToSync(t('subSyncPackWhy')))) return;
+    const paint = (x: SyncState) => { syncState = x; syncPaint?.(); };
+    paint({ kind: 'working', done: 0, of: 3 });
+    try {
+      let lines: { start: number; end: number; text: string }[]; let assText: string | undefined;
+      if (current) { lines = current.cues; assText = current.ass; syncFor = current.id; }
+      else if (ms) {
+        const order = mpv!.tracks().filter((x) => x.type === 'sub' && !x.external).findIndex((x) => x.id === ms.id);
+        const got = order >= 0 ? await R.innerSubtitle(src.localPath, order) : null;
+        if (got === 'picture') { paint({ kind: 'picture' }); return; } if (!got) { paint({ kind: 'fail' }); return; }
+        lines = got.cues; assText = got.ass; syncFor = `mpv:${ms.id}`;
+      } else { paint({ kind: 'idle' }); return; }
+      const sp = S.dialogueSpans(lines, assText);
+      const at = mpv ? mpv.tracks().filter((x) => x.type === 'audio').findIndex((x) => x.selected) : (() => { const a = (video as HTMLVideoElement & { audioTracks?: ArrayLike<{ enabled: boolean }> }).audioTracks; if (!a) return 0; for (let i = 0; i < a.length; i++) if (a[i].enabled) return i; return 0; })();
+      const ws = await R.readSpeech(src.localPath, video.duration, sp, Math.max(0, at), (done, of) => paint({ kind: 'working', done, of }), c.gone);
+      if (c.gone()) return;
+      await new Promise((ok) => window.setTimeout(ok, 30));
+      const r = ws.length ? S.alignSpeech(ws, sp) : ({ ok: false, why: 'no-speech' } as const);
+      const now = { delay: subDelay, scale: speedNow() }; const v = S.verdictOf(r, now, ws.length && r.ok ? S.fitOf(ws, sp, now.scale, now.delay) : 0);
+      if (v.kind === 'fail') { paint({ kind: 'fail' }); return; }
+      if (v.kind === 'insync') { paint({ kind: 'insync' }); return; }
+      const was: [number, number] = [subDelay, subScale]; const to: [number, number] = [v.delay, v.scale];
+      setTiming(to[0], to[1]); paint({ kind: 'moved', by: v.by, scaled: Math.abs(v.scale - 1) > 1e-4, was, now: to });
+      offerUndo(t('subSyncMoved', { s: S.signed(v.by) }), () => { setTiming(was[0], was[1]); paint({ kind: 'idle' }); }, () => { setTiming(to[0], to[1]); paint({ kind: 'moved', by: v.by, scaled: Math.abs(v.scale - 1) > 1e-4, was, now: to }); }, { scope: 'player' });
+    } catch { paint({ kind: 'fail' }); }
+  }
+  /** The sheet's «Sync to speech» row: the button, the progress (the app's bar), the result line and its Undo. */
+  function speechRow(delayBox: HTMLInputElement): HTMLElement[] {
+    const btn = h('button', { type: 'button', class: 'btn tonal kt-sync-speech', onclick: () => void syncToSpeech() }) as HTMLButtonElement;
+    const bar = h('div', { class: 'task-bar kt-sync-bar', hidden: true }, h('i', { style: { width: '0%' } }));
+    const line = h('p', { class: 'src kt-sync-line', 'aria-live': 'polite' });
+    const undoBtn = h('button', { type: 'button', class: 'btn text small kt-sync-undo', hidden: true, onclick: () => { const st = syncState; if (st.kind !== 'moved') return; setTiming(st.was[0], st.was[1]); syncState = { kind: 'idle' }; paint(); } }, icon('undo'), t('undo'));
+    const row = h('div', { class: 'kt-sync', hidden: true }, h('div', { class: 'row' }, h('span', null, t('subSyncSpeech'), h('small', { class: 'src' }, t('subSyncSpeechHint'))), btn), bar, h('div', { class: 'kt-sync-result' }, line, undoBtn));
+    const paint = () => {
+      if (!row.isConnected && syncPaint === paint && row.dataset.drawn) { syncPaint = null; return; } row.dataset.drawn = '1';
+      const st = syncState; const ms = mpvSub(); const pic = st.kind === 'picture' || (!!ms && isPicture(ms.codec));
+      row.dataset.state = pic ? 'picture' : st.kind;
+      btn.replaceChildren(icon('speak'), h('span', null, st.kind === 'working' ? t('subSyncWorking') : t('subSyncSpeech'))); btn.disabled = st.kind === 'working' || pic;
+      bar.hidden = st.kind !== 'working'; (bar.firstChild as HTMLElement).style.width = st.kind === 'working' ? `${Math.round(((st.done + 0.15) / st.of) * 100)}%` : '0%';
+      line.textContent = pic ? t('subSyncPicture') : st.kind === 'working' ? t('subSyncStep', { n: localDigits(Math.min(st.of, st.done + 1)), total: localDigits(st.of) }) : st.kind === 'moved' ? (st.scaled ? t('subSyncMovedScaled', { s: (subsyncSigned ?? String)(st.by) }) : t('subSyncMoved', { s: (subsyncSigned ?? String)(st.by) })) : st.kind === 'insync' ? t('subSyncInSync') : st.kind === 'fail' ? t('subSyncFailed') : '';
+      line.hidden = !line.textContent; undoBtn.hidden = st.kind !== 'moved'; delayBox.value = subDelay.toFixed(2);
+    };
+    syncPaint = paint; void import('./subsync').then((m) => { subsyncSigned = m.signed; paint(); });
+    void canSync().then((yes) => { row.hidden = !yes; paint(); });
+    return [row];
+  }
+  let subsyncSigned: ((v: number) => string) | null = null;
   async function subsSheet() {
     const subFontRows = (await import('./subFont')).fontRows(() => { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); if (current?.ass || mpv) void useTrack(current); });
     const sh = openSheet(t('navSubs'), t('close')); const p = getPrefs();
@@ -270,7 +353,7 @@ export function subtitlesPart(c: SubsCtx) {
       h('button', { type: 'button', class: 'btn tonal small sub-find-btn', onclick: () => { sh.close(); void findSubs(); } }, icon('search'), t('subsFind')),
       h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); void voiceSheet(); } }, icon('mic'), t('voiceSubs')),
       ...(ktPlugin() ? [h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); void localSubs(); } }, icon('folder'), t('subsOnPhone'))] : []));
-    const delay = h('input', { type: 'number', class: 'kt-delay-box', step: '0.05', value: subDelay.toFixed(2), style: { width: '6em' }, onchange: () => { subDelay = Number(delay.value) || 0; ass?.setOffset(-subDelay); remember(key, { subDelay }); } }) as HTMLInputElement;
+    const delay = h('input', { type: 'number', class: 'kt-delay-box', step: '0.05', min: '-60', max: '60', dir: 'ltr', value: subDelay.toFixed(2), style: { width: '6em' }, onchange: () => { subDelay = clampDelay(Number(delay.value) || 0); delay.value = subDelay.toFixed(2); applyTiming(); remember(key, { subDelay }); } }) as HTMLInputElement;
     const nudge = (d: number) => { nudgeSub(d); delay.value = subDelay.toFixed(2); };
     const size = h('input', { type: 'range', min: '40', max: '250', step: '5', value: String(p.subSize), oninput: () => { updatePrefs({ subSize: Number(size.value) }); applySubStyle(); } });
     const pos = h('input', { type: 'range', min: '0', max: '100', step: '1', value: String(p.subPos), oninput: () => { updatePrefs({ subPos: Number(pos.value) }); applySubStyle(); } });
@@ -298,8 +381,8 @@ export function subtitlesPart(c: SubsCtx) {
     // (The video has its own subtitles: other ones on demand — the same search, nothing applied by itself.)
     if (ownLangs().count && autoState?.state !== 'looking' && getSettings().addons.includes('subtitles')) list.append(h('button', { type: 'button', class: 'dest-row kt-auto-get', onclick: () => { sh.close(); void runAuto(false).then(() => { if (!c.gone()) void subsSheet().then(() => document.querySelector('.sheet .kt-auto')?.scrollIntoView({ block: 'start' })); }); } }, icon('search'), h('span', { class: 'name' }, t('subGetOther'))));
     sh.body.append(list, ...(autoBox ? [autoBox] : []), packBox, fileIn, actions, ...(exportRow ? [exportRow] : []), ...(second ? [second] : []), trBox,
-      h('h4', null, t('subTiming')),
-      h('div', { class: 'row' }, h('span', null, t('subDelay'), h('small', { class: 'src' }, t('subDelayHint'))), h('div', { class: 'progress-ctl' }, iconButton('minus', t('less'), () => nudge(-0.1)), delay, iconButton('plus', t('more'), () => nudge(0.1)),
+      h('h4', null, t('subTiming')), ...speechRow(delay),
+      h('div', { class: 'row' }, h('span', null, t('subDelay'), h('small', { class: 'src' }, t('subDelayHint'))), h('div', { class: 'progress-ctl' }, holdButton('minus', t('less'), () => nudge(-0.05)), delay, holdButton('plus', t('more'), () => nudge(0.05)),
         // (undo-redo) Back to no delay in one tap, and Undo for it.
         h('button', { type: 'button', class: 'btn text small kt-delay-zero', title: t('subDelayZero'), 'aria-label': t('subDelayZero'), onclick: () => { const was = subDelay; if (!was) return; setSubDelay(0); offerUndo(t('subDelayZeroed'), () => setSubDelay(was), () => setSubDelay(0), { scope: 'player' }); } }, localDigits(0)))),
       h('div', { class: 'row' }, h('span', null, t('subSync'), h('small', { class: 'src' }, t('subSyncHint'))), h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => syncMark('heard') }, icon('speak'), t('subSyncHeardBtn')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => { syncMark('seen'); delay.value = subDelay.toFixed(2); } }, icon('eye'), t('subSyncSeenBtn')))),
@@ -513,7 +596,7 @@ export function subtitlesPart(c: SubsCtx) {
   }
   return {
     get tracks() { return tracks; }, get current() { return current; }, get secondary() { return secondary; }, get ass() { return ass; }, get packFonts() { return packFonts; },
-    get subDelay() { return subDelay; }, set subDelay(v: number) { subDelay = v; },
+    get subDelay() { return subDelay; }, set subDelay(v: number) { subDelay = v; }, get subScale() { return subScale; }, speedNow, setTiming,
     drawSubs, applySubStyle, nudgeSub, subLine, plain, syncMark, cycleSub, subsSheet, autoSubs, dropFontUrls,
     /** Everything the subtitles hold let go (the player's close). */
     free() { ass?.free(); dropFontUrls(); for (const u of packFonts) URL.revokeObjectURL(u); packFonts = []; },

@@ -66,6 +66,26 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   ok('display mode: 23.976 fps → 48 Hz (same size, a whole multiple), not the 24 Hz of another size', M.refreshModeFor(23.976, modes, modes[0])?.id === 3);
   ok('display mode: 30 fps at 60 Hz → none (fits already); 25 fps → none fits; unknown fps → none', M.refreshModeFor(30, modes, modes[0]) === null && M.refreshModeFor(25, modes, modes[0]) === null && M.refreshModeFor(NaN, modes, modes[0]) === null);
 
+  // ---- the phone's mpv: every option the page can send at open is one the native side really applies
+  const java = fs.readFileSync(path.join(__dirname, '..', 'native', 'android', 'KtMpv.java'), 'utf8');
+  const blk = (java.split('// open-options:begin')[1] || '').split('// open-options:end')[0];
+  const jPairs = {}; for (const m of blk.matchAll(/\{\s*"([^"]+)",\s*(null|"([^"]*)")\s*\}/g)) jPairs[m[1]] = m[2] === 'null' ? null : m[3];
+  ok('KtMpv.java\'s open list has the very pairs of MPV_OPEN_OPTIONS (names and reset values)', eq(jPairs, M.MPV_OPEN_OPTIONS), { java: jPairs, ts: M.MPV_OPEN_OPTIONS });
+  ok('KtMpv.java applies the open list (no second, shorter list of names)', /for \(String\[\] kv : OPEN_OPTIONS\)/.test(java) && !/new String\[\] \{ "aid", "sid"/.test(java));
+  const B = await load('player/buffer.ts');
+  const sent = new Set(['start', 'paused', 'alang', 'slang', 'speed', 'http-header-fields']);
+  const decoSets = [{}, { hwdec: 'direct' }, { hwdec: 'sw' }, { gpuNext: true, deband: true, yuv420p: true, mpvAssPlain: true, mpvAssRes: 'video', mpvAssScale: true }];
+  for (const s of decoSets) for (const k of Object.keys(E.mpvExtra({ ...P0, ...s }))) sent.add(k);
+  for (const k of Object.keys(B.mpvBufferOptions(B.clampBuffer({ on: true }, 'phone')))) sent.add(k);
+  for (const k of Object.keys(M.MPV_ALLOWED.android)) sent.add(k);
+  const missing = [...sent].filter((k) => !['start', 'paused', 'vo'].includes(k) && !(k in jPairs));
+  ok(`every option the page sends at open (${sent.size}: decoding, sound, buffering, tracks) is in the native list`, missing.length === 0, missing);
+  ok('volume-max 200, the buffer options and the channels among them', ['volume-max', 'cache-secs', 'demuxer-readahead-secs', 'demuxer-max-bytes', 'cache', 'audio-channels'].every((k) => sent.has(k) && k in jPairs));
+  ok('start / paused / vo: handled apart by the native side', /opt\.has\("start"\)/.test(java) && /optBoolean\("paused"/.test(java) && /optString\("vo"/.test(java));
+  ok('properties set while playing (af, audio-delay, sub-delay) are kept until mpv is made, never dropped', /early\.put\(name, value\)/.test(java) && /early\.entrySet\(\)/.test(java));
+  const conf = E.mpvExtra({ ...P0, mpvConf: 'cache-secs=60\nsub-ass-override=force\nscript=/x.lua\n# c\nprofile=low-latency' });
+  ok('the reader\'s own mpv.conf: names the phone takes are kept, others dropped (not sent to be ignored)', conf['cache-secs'] === '60' && conf['sub-ass-override'] === 'force' && !('script' in conf) && !('profile' in conf), conf);
+
   // ---- the real episode on a real mpv (local only)
   const REAL = process.env.KR_REAL_VIDEO || '';
   if (REAL) {

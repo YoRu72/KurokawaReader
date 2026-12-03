@@ -6,14 +6,14 @@
 const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os'); const zlib = require('node:zlib'); const http = require('node:http');
 
 const K = '/storage/emulated/0/Download/Kurokawa', P = '/storage/emulated/0', SD = '/storage/1234-5678';
-const ZIP = 'HOREMAJO_03_KARAOKE_OP_ED (1).ZIP';
-const LONG = '[ReDEJA] Horemajo - 03 (1080p) [B6A1C0D2] Karaoke Signs Final Version.ass';
+const ZIP = 'LANTERN_GROVE_03_KARAOKE_OP_ED (1).ZIP';
+const LONG = '[Kumo] Lantern Grove - 03 (1080p) [B6A1C0D2] Karaoke Signs Final Version.ass';
 const ARABIC = 'أغنية النهاية (كاريوكي).ass';
 const WHEN = new Date(2025, 2, 9, 14, 30, 20).getTime();
 
 /** A zip of stored entries (folders included), each dated `WHEN` plus its index in minutes. */
 function buildZip(file) {
-  const items = [['Fonts/', null], ['Fonts/Arial (Bold).ttf', 'font-a'], ['Fonts/sub/', null], ['Fonts/sub/Noto.otf', 'font-b'], [LONG, 'long'], ['Horemajo_03_ED_Karaoke (Arabic Version Final).ass', 'ed'], [ARABIC, 'ar'], ['notes.txt', 'hello'], ['Horemajo_03_OP_Karaoke.ass', 'op']];
+  const items = [['Fonts/', null], ['Fonts/Arial (Bold).ttf', 'font-a'], ['Fonts/sub/', null], ['Fonts/sub/Noto.otf', 'font-b'], [LONG, 'long'], ['Lantern_Grove_03_ED_Karaoke (Arabic Version Final).ass', 'ed'], [ARABIC, 'ar'], ['notes.txt', 'hello'], ['Lantern_Grove_03_OP_Karaoke.ass', 'op']];
   const locals = []; const central = []; let off = 0;
   items.forEach(([name, text], i) => {
     const data = Buffer.from(text ?? '', 'utf8'); const nb = Buffer.from(name, 'utf8'); const d = new Date(WHEN + i * 60000);

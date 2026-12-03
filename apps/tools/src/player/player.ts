@@ -198,7 +198,7 @@ export function openPlayer(src: PlayerSource): void {
   video.addEventListener('loadedmetadata', () => {
     timeEnd.textContent = fmtTime(video.duration); applyAspect(); applyTransform(); drawMarks();
     { const sc = startChoice({ startAt: src.startAt, mem, duration: video.duration, resume: P.resume, mpv: !!mpv }); if (sc.seek !== undefined) video.currentTime = sc.seek; else if (sc.ask !== undefined) askResume(sc.ask, (s) => { video.currentTime = s; }); }
-    if (mem?.speed) setSpeed(mem.speed); if (mem?.subDelay) S.subDelay = mem.subDelay;
+    if (mem?.speed) setSpeed(mem.speed); if (mem?.subDelay || (mem?.subScale && mem.subScale !== 1)) S.setTiming(mem.subDelay ?? 0, mem.subScale ?? 1, false);
     // (This video's picture as it was left: zoom, turn, mirror, crop.)
     if (mem && (mem.zoom || mem.rotate || mem.flipH || mem.flipV || mem.crop)) { zoom = mem.zoom ?? 1; rotate = (mem.rotate ?? 0) as typeof rotate; flipH = !!mem.flipH; flipV = !!mem.flipV; crop = mem.crop ?? ''; applyTransform(); }
     void video.play().catch(() => undefined);
@@ -603,7 +603,7 @@ export function openPlayer(src: PlayerSource): void {
   function screenshot() { toggleFramePad(true, 'shot'); }
   /** The lines on screen now (an SRT/VTT the page draws) painted onto a saved frame in the player's style. */
   function drawCuesOn(g: CanvasRenderingContext2D, w: number, hh: number): void {
-    if (!S.current || S.current.ass) return; const now = cuesAt(S.current.cues, (video.currentTime - S.subDelay) * getPrefs().subSpeed); if (!now.length) return;
+    if (!S.current || S.current.ass) return; const now = cuesAt(S.current.cues, (video.currentTime - S.subDelay) / S.speedNow()); if (!now.length) return;
     const P = getPrefs(); const size = Math.round((hh / 18) * (P.subSize / 100)); g.save();
     g.font = `${P.subItalic ? 'italic ' : ''}${P.subBold ? '700' : '500'} ${size}px ${P.subFont ? `"${P.subFont}", ` : ''}sans-serif`; g.textAlign = 'center'; g.textBaseline = 'bottom';
     const lines = now.filter((c) => !c.top).flatMap((c) => S.plain(c.text).split('\n')); const topLines = now.filter((c) => c.top).flatMap((c) => S.plain(c.text).split('\n'));
@@ -1214,5 +1214,5 @@ export function openPlayer(src: PlayerSource): void {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); void wake?.then((w) => w?.release()); void turnScreen('auto').catch(() => undefined);
   }
   root.addEventListener('kt-close', close);
-  (root as HTMLElement & { _kt?: unknown })._kt = { setVolume, applySound, get soundState() { return sound ? sound.state : graphFailed ? "failed" : null; }, get delayNow() { return delayNow; }, subLine: (d: number) => S.subLine(d), syncMark: (w: 'heard' | 'seen') => S.syncMark(w), get subDelay() { return S.subDelay; }, get boost() { return boost; }, addBookmark, cycleCrop };
+  (root as HTMLElement & { _kt?: unknown })._kt = { setVolume, applySound, get soundState() { return sound ? sound.state : graphFailed ? "failed" : null; }, get delayNow() { return delayNow; }, subLine: (d: number) => S.subLine(d), syncMark: (w: 'heard' | 'seen') => S.syncMark(w), get subDelay() { return S.subDelay; }, get subScale() { return S.subScale; }, get boost() { return boost; }, addBookmark, cycleCrop };
 }
