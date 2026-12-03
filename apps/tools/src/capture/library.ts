@@ -31,6 +31,8 @@ export interface LibEpisode {
   /** Its run was asked for while the file was still downloading (started once whole, even after a restart). */
   want?: boolean;
   batches: LibBatch[];
+  /** Moments «Pick again» has offered for this episode (and let go since): never offered again until none is left. */
+  offered?: { stills: number[]; gifs: { start: number; end: number }[] };
 }
 export interface Library { v: 1; episodes: LibEpisode[] }
 export interface NewFile { src: string; name: string; size?: number; mtime?: number; task?: { id: string; file: number } }
@@ -41,12 +43,25 @@ export const emptyLib = (): Library => ({ v: 1, episodes: [] });
 let seq = 0;
 const nid = (p: string, now: number) => `${p}${now.toString(36)}${(seq++).toString(36)}`;
 
+/** One file however it was named (Tools 0.24.4: a path and its file: address, two Unicode forms of one name, a Windows
+ *  path in another case or with other slashes — one episode, not two). */
+export function srcKey(src: string): string {
+  let p = src;
+  if (/^file:\/\//i.test(p)) { try { p = decodeURIComponent(p.replace(/^file:\/\//i, '')); } catch { /* as is */ } if (/^\/[a-z]:/i.test(p)) p = p.slice(1); }
+  p = p.normalize('NFC');
+  if (/^[a-z]:[\\/]/i.test(p) || p.includes('\\')) p = p.replace(/\\/g, '/').toLowerCase();
+  return p;
+}
+const nameKey = (n: string) => n.normalize('NFC').toLowerCase();
+/** The same file reached another way (a content: address from a picker, a path from the downloads): its name and size. */
+const sameFile = (e: { src: string; name: string; size: number }, f: { src: string; name?: string; size?: number }): boolean =>
+  srcKey(e.src) === srcKey(f.src) || (!!f.size && e.size === f.size && !!f.name && nameKey(e.name) === nameKey(f.name) && (/^content:/i.test(e.src) || /^content:/i.test(f.src)));
 /** Files added: the new ones on top, in the order given; a file already listed stays where it is (its id kept), so adding twice does nothing. */
 export function addEpisodes(lib: Library, files: NewFile[], now = Date.now()): { lib: Library; added: string[]; known: string[] } {
   const eps = lib.episodes.slice(); const added: string[] = []; const known: string[] = []; const fresh: LibEpisode[] = [];
   for (const f of files) {
     if (!f.src) continue;
-    const had = eps.find((e) => e.src === f.src) ?? fresh.find((e) => e.src === f.src);
+    const had = eps.find((e) => sameFile(e, f)) ?? fresh.find((e) => sameFile(e, f));
     if (had) { known.push(had.id); continue; }
     const ep: LibEpisode = { id: nid('ep', now), src: f.src, name: f.name || f.src.split(/[\\/]/).pop() || f.src, size: f.size ?? 0, mtime: f.mtime ?? 0, addedAt: now, state: f.task ? 'download' : 'new', task: f.task, batches: [] };
     fresh.push(ep); added.push(ep.id);
@@ -93,14 +108,30 @@ export function batchFromClips(res: { dir: string; files: string[] }, recipe: Re
   const items: LibItem[] = res.files.map((f, i) => { const sp = spans[i] ?? []; const k: ItemKind = extOf(f) === 'gif' ? 'gif' : 'clip'; return { kind: k, path: f, name: baseOf(f), t: sp[0]?.a, end: sp[sp.length - 1]?.b, at: now }; });
   return { id: nid('b', now), dir: res.dir, at: now, recipe, items };
 }
+/** Two results that are the same picture: the same kind at the same moment (a still within half a frame; a picked GIF
+ *  within 0.05 s at both ends). Grids and the editor's clips: only their path tells them apart. */
+export function sameMoment(a: LibItem, b: LibItem): boolean {
+  if (a.kind !== b.kind || a.t === undefined || b.t === undefined) return false;
+  if (a.kind === 'still') return Math.abs(a.t - b.t) <= 0.02;
+  // (Only the picker's GIFs (they carry their scene): the editor's clips and GIFs of one span in other shapes, sizes or
+  // formats are different files made on purpose.)
+  if (a.kind !== 'gif' || a.scene === undefined || b.scene === undefined) return false;
+  return Math.abs(a.t - b.t) <= 0.05 && Math.abs((a.end ?? a.t) - (b.end ?? b.t)) <= 0.05;
+}
+/** Each path once and each moment once (the first kept: the newest, as batches are newest first). */
+export function uniqueResults<T extends LibItem>(xs: T[]): T[] {
+  const seen = new Set<string>(); const kept: T[] = [];
+  for (const x of xs) { if (seen.has(x.path) || kept.some((y) => sameMoment(x, y))) continue; seen.add(x.path); kept.push(x); }
+  return kept;
+}
 /** A batch added to an episode (newest first; the oldest let go past the cap — their files stay). */
 export function addBatch(lib: Library, epId: string, b: LibBatch): Library {
   return patchEp(lib, epId, (e) => {
     // (Tools 0.24.3: a file already listed is never listed again — a run's end heard twice, a batch recorded twice;
-    // the batch already there keeps it. Files are not touched.)
-    const had = new Set(e.batches.flatMap((x) => (x.all ? [x.dir] : x.items.map((y) => y.path))));
+    // the batch already there keeps it. Tools 0.24.4: nor the same moment under another name. Files are not touched.)
+    const had = new Set(e.batches.flatMap((x) => (x.all ? [x.dir] : x.items.map((y) => y.path)))); const listed = e.batches.flatMap((x) => x.items);
     if (e.batches.some((x) => x.id === b.id) || (b.all && had.has(b.dir))) return { ...e, state: 'saved', progress: 1, error: undefined };
-    const items = uniqueItems(b.items).filter((x) => !had.has(x.path));
+    const items = uniqueResults(b.items).filter((x) => !had.has(x.path) && !listed.some((y) => sameMoment(x, y)));
     if (!b.all && !items.length) return { ...e, state: e.batches.length ? 'saved' : 'new', progress: undefined, error: undefined };
     return { ...e, state: 'saved', progress: 1, error: undefined, batches: [{ ...b, items }, ...e.batches].slice(0, MAX_BATCHES) };
   });
@@ -110,12 +141,22 @@ export function uniqueItems<T extends { path: string }>(xs: T[]): T[] { const se
 /** A library whose episodes list each file once (an older list with a batch recorded twice, read back). */
 export function dedupeLib(lib: Library): Library {
   let changed = false;
-  const episodes = lib.episodes.map((e) => {
-    const seen = new Set<string>(); const ids = new Set<string>();
-    const batches = e.batches.filter((b) => (ids.has(b.id) ? ((changed = true), false) : (ids.add(b.id), true))).map((b) => {
-      if (b.all) return b; const items = b.items.filter((x) => (seen.has(x.path) ? ((changed = true), false) : (seen.add(x.path), true))); return items.length === b.items.length ? b : { ...b, items };
+  // (Tools 0.24.4: one file listed as two episodes — added by the picker and from the downloads, a path and its file:
+  // address — becomes one, its batches together, newest first.)
+  const eps: LibEpisode[] = [];
+  for (const e of lib.episodes) {
+    const k = eps.findIndex((x) => sameFile(x, e));
+    if (k < 0) { eps.push(e); continue; }
+    changed = true; const a = eps[k]; eps[k] = { ...a, batches: [...a.batches, ...e.batches].sort((x, y) => y.at - x.at), offered: a.offered || e.offered ? { stills: [...(a.offered?.stills ?? []), ...(e.offered?.stills ?? [])], gifs: [...(a.offered?.gifs ?? []), ...(e.offered?.gifs ?? [])] } : undefined };
+  }
+  const episodes = eps.map((e) => {
+    const seen = new Set<string>(); const ids = new Set<string>(); const kept: LibItem[] = []; let ch = false;
+    const batches = e.batches.filter((b) => (ids.has(b.id) ? ((ch = true), false) : (ids.add(b.id), true))).map((b) => {
+      // (The same path twice, or the same moment under two names — 0.24.3's «Pick again» could land on a moment an
+      // older batch has —: listed once, the newest kept. The other file stays on disk, unlisted.)
+      if (b.all) return b; const items = b.items.filter((x) => (seen.has(x.path) || kept.some((y) => sameMoment(x, y)) ? ((ch = true), false) : (seen.add(x.path), kept.push(x), true))); return items.length === b.items.length ? b : { ...b, items };
     }).filter((b) => b.all || b.items.length);
-    return batches.length === e.batches.length && !changed ? e : { ...e, batches };
+    if (ch) changed = true; return ch ? { ...e, batches } : e;
   });
   return changed ? { v: 1, episodes } : lib;
 }
@@ -123,6 +164,22 @@ export function dedupeLib(lib: Library): Library {
 export function savedMoments(e: LibEpisode): { gifs: { start: number; end: number }[]; stills: number[] } {
   const xs = e.batches.flatMap((b) => b.items);
   return { gifs: xs.filter((x) => x.kind === 'gif' && x.t !== undefined && x.end !== undefined).map((x) => ({ start: x.t!, end: x.end! })), stills: xs.filter((x) => x.kind === 'still' && x.t !== undefined).map((x) => x.t!) };
+}
+/** Every moment the episode has had: saved now, or offered by «Pick again» before (Tools 0.24.4: a fresh pick keeps away from all). */
+export function seenMoments(e: LibEpisode): { gifs: { start: number; end: number }[]; stills: number[] } {
+  const s = savedMoments(e); return { stills: [...s.stills, ...(e.offered?.stills ?? [])], gifs: [...s.gifs, ...(e.offered?.gifs ?? [])] };
+}
+/** How many offered moments an episode keeps of each kind (the oldest let go past it). */
+export const OFFERED_MAX = 400;
+/** Moments offered, remembered for the episode (kept with the list, so a restart does not offer them again).
+ *  `reset`: that kind starts over from these (every moment had been offered: the cycle begins again). */
+export function noteOffered(lib: Library, epId: string, o: { stills?: number[]; gifs?: { start: number; end: number }[]; reset?: { stills?: boolean; gifs?: boolean } }): Library {
+  return patchEp(lib, epId, (e) => {
+    const was = e.offered ?? { stills: [], gifs: [] }; const r = o.reset ?? {};
+    const stills = [...(r.stills ? [] : was.stills), ...(o.stills ?? [])].map((t) => Math.round(t * 1000) / 1000).slice(-OFFERED_MAX);
+    const gifs = [...(r.gifs ? [] : was.gifs), ...(o.gifs ?? []).map((g) => ({ start: g.start, end: g.end }))].slice(-OFFERED_MAX);
+    return { ...e, offered: { stills, gifs } };
+  });
 }
 /** One item put in another's place (a still made again: swapped, nudged). */
 export function replaceItem(lib: Library, oldPath: string, next: LibItem): Library {
@@ -156,7 +213,7 @@ export function galleryList(lib: Library, o: GalleryQuery): GalleryItem[] {
   const out: GalleryItem[] = []; const seen = new Set<string>();
   for (const e of lib.episodes) { if (o.ep && e.id !== o.ep) continue; for (const b of e.batches) for (const x of b.items) {
     if (o.kind !== 'all' && x.kind !== o.kind) continue; if (q && !x.name.toLowerCase().includes(q)) continue;
-    if (seen.has(x.path)) continue; seen.add(x.path);
+    if (seen.has(x.path) || out.some((y) => y.ep === e.id && sameMoment(x, y))) continue; seen.add(x.path);
     out.push({ ...x, ep: e.id, epName: e.name, batch: b.id, dir: b.dir });
   } }
   const desc = o.desc ?? o.sort === 'date';
@@ -171,7 +228,7 @@ export function settle(lib: Library): Library {
   return { v: 1, episodes: lib.episodes.map((e) => (['queued', 'scanning', 'saving'].includes(e.state) ? { ...e, state: e.batches.length ? 'saved' : e.task ? 'download' : 'new', progress: undefined } : e)) };
 }
 export function parseLib(raw: string | null): Library {
-  try { const x = JSON.parse(raw ?? '') as Library; if (x && x.v === 1 && Array.isArray(x.episodes)) return dedupeLib(settle({ v: 1, episodes: x.episodes.filter((e) => e && typeof e.src === 'string' && typeof e.id === 'string').map((e) => ({ ...e, batches: Array.isArray(e.batches) ? e.batches : [] })) })); } catch { /* none */ }
+  try { const x = JSON.parse(raw ?? '') as Library; if (x && x.v === 1 && Array.isArray(x.episodes)) return dedupeLib(settle({ v: 1, episodes: x.episodes.filter((e) => e && typeof e.src === 'string' && typeof e.id === 'string').map((e) => ({ ...e, batches: Array.isArray(e.batches) ? e.batches : [], offered: e.offered && Array.isArray(e.offered.stills) && Array.isArray(e.offered.gifs) ? { stills: e.offered.stills.filter((t) => typeof t === 'number'), gifs: e.offered.gifs.filter((g) => g && typeof g.start === 'number' && typeof g.end === 'number') } : undefined })) })); } catch { /* none */ }
   return emptyLib();
 }
 export function loadLib(): Library { try { return parseLib(localStorage.getItem(LIB_KEY)); } catch { return emptyLib(); } }

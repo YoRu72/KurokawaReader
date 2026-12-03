@@ -218,3 +218,11 @@ export function captureIO(): CaptureIO {
   if (!io || ioFor !== k) { io = d ? pcIO(d) : p ? androidIO(p) : webIO(); ioFor = k; }
   return io;
 }
+
+/** New pictures told to the phone's media index (Tools 0.24.4: a run's stills and GIFs, written by path into Pictures/,
+ *  shown in the gallery at once; a file renamed out of a hidden staging folder is not always noticed by itself). */
+export async function scanMedia(paths: string[]): Promise<void> {
+  if (captureIO().kind !== 'android' || !paths.length) return;
+  const pl = (await import('../native')).ktPlugin() as unknown as { mediaScan?(o: { path: string }): Promise<void> } | null;
+  for (const p of paths) await pl?.mediaScan?.({ path: p }).catch(() => undefined);
+}

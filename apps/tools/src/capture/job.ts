@@ -7,9 +7,9 @@ import type { Chapter, CueLite, Pick, GifMoment, ScanResult, PickOptions, GifOpt
 import type { Recipe } from './recipe';
 import type { Cue } from '../player/subs';
 import type { SubStyle } from '../player/clipArgs';
-import { captureIO, type CaptureIO, type ProbeInfo, type SubPlan } from './io';
+import { captureIO, scanMedia, type CaptureIO, type ProbeInfo, type SubPlan } from './io';
 import { scanVideo, scanKey } from './scan';
-import { pickStills, pickGifMoments, nearest } from './pick';
+import { pickStills, pickGifMoments, nearest, freshStills, freshGifs, seenSlots, seenGifSlots, nextSeed } from './pick';
 import { batchNames, folderName, parseEpisode, safePart, unique } from './naming';
 import { headerLine } from './grid';
 import { assCues } from './analyze';
@@ -113,6 +113,30 @@ export async function renderStill(s: CaptureSource, r: Recipe, t: number, out: s
     if (web) (await import('./webSubs')).setWebCues(r.subs === 'drawn' ? sourceCues(s) : []);
     const plan = r.subs === 'drawn' && !web ? await subPlan(io, s, r, probe, id, made).catch(() => null) : null;
     return await io.frame(s.src, t, { width: r.width, format: r.format, quality: r.quality, subs: plan, out: web ? undefined : out, tile: o.tile || undefined }, `${id}-f`);
+  } finally { for (const p of made) await io.remove(p).catch(() => undefined); }
+}
+
+/** One GIF made again («Pick again», Tools 0.24.4): the moment `g` written to `out` as the recipe asks (its width,
+ *  rate and look, the subtitles drawn in on a computer), with the same encoder a run uses. */
+export async function renderGif(s: CaptureSource, r: Recipe, g: { start: number; end: number }, out: string, id: string, io: CaptureIO = captureIO()): Promise<void> {
+  const made: string[] = [];
+  try {
+    const probe = await io.probe(s.src); const plan = r.subs === 'drawn' && io.kind === 'pc' ? await subPlan(io, s, r, probe, id, made).catch(() => null) : null;
+    await gifEncoder.encode({ src: s.src, start: g.start, end: g.end, out, ...(r.gif.look ? lookAsk(r.gif.look) : {}), width: r.gif.width, fps: r.gif.fps, subs: plan, id: `${id}-gif`, index: 0 }, io, made);
+  } finally { for (const p of made) await io.remove(p).catch(() => undefined); }
+}
+/** A batch's grid drawn again from its stills' moments (after «Pick again»): the first sheet's bytes (a grid of more
+ *  sheets than one keeps only its first in the batch's place). */
+export async function renderGrid(s: CaptureSource, r: Recipe, times: number[], scan: ScanResult | null, id: string, io: CaptureIO = captureIO()): Promise<Uint8Array | null> {
+  const made: string[] = [];
+  try {
+    const probe = await io.probe(s.src); const plan = r.subs === 'drawn' && io.kind !== 'web' ? await subPlan(io, s, r, probe, id, made).catch(() => null) : null;
+    const tileW = Math.max(160, Math.min(960, Math.ceil(r.grid_.width / Math.max(1, r.grid_.cols)))); const items: { image: Uint8Array; label: string; color?: [number, number, number] }[] = [];
+    for (const t of times) { const f = await io.frame(s.src, t, { width: r.width, format: 'jpg', quality: 80, subs: plan, tile: tileW }, `${id}-f`).catch(() => null); if (f?.tile) items.push({ image: f.tile, label: timeLabel(t), color: scan ? scan.samples[nearest(scan, t)]?.color : undefined }); }
+    if (!items.length) return null; const { drawGrid } = await import('./gridDraw'); const ep = { ...parseEpisode(s.name), ...(s.meta ?? {}) } as { show: string; ep: string };
+    const aspect = probe.width && probe.height ? probe.width / probe.height : 16 / 9;
+    const sheets = await drawGrid(items, aspect, r.grid_, headerLine({ show: ep.show, ep: ep.ep, width: probe.width, height: probe.height, duration: scan?.duration ?? probe.duration, file: s.name }));
+    return sheets[0]?.bytes ?? null;
   } finally { for (const p of made) await io.remove(p).catch(() => undefined); }
 }
 
@@ -229,7 +253,7 @@ export function enqueue(source: CaptureSource, recipe: Recipe, o: { picks?: Pick
     job.phase = ph; job.progress = Math.max(0, Math.min(1, p)); job.overall = Math.max(job.overall ?? 0, overallOf(recipe, ph, job.progress, o.task ? 'clip' : 'capture')); for (const f of subs) f(job); tell(); } };
   (job as CaptureJob & { _run?: () => Promise<void> })._run = async () => {
     set('running');
-    try { job.result = o.task ? await o.task(job, ctl) : await runJob(job, ctl, o.seed ?? (Date.now() >>> 0)); set(cancelled ? 'cancelled' : 'done'); }
+    try { job.result = o.task ? await o.task(job, ctl) : await runJob(job, ctl, o.seed ?? nextSeed()); set(cancelled ? 'cancelled' : 'done'); }
     catch (e) { if (cancelled || /cancel/i.test(String((e as Error)?.message))) set('cancelled'); else { job.error = String((e as Error)?.message ?? e); set('failed'); } }
   };
   jobs.push(job); while (jobs.length > 30) { const k = jobs.findIndex((j) => ['done', 'failed', 'cancelled'].includes(j.state)); if (k < 0) break; jobs.splice(k, 1); }
@@ -251,7 +275,13 @@ async function runJob(job: CaptureJob, c: Ctl, seed: number): Promise<JobResult>
   try {
     const prep = await prepare(s, r, seed, { id: job.id, onProgress: (p) => c.progress('scan', p), isCancelled: c.isCancelled, waitIfPaused: c.waitIfPaused }, io);
     c.progress('pick', 1);
-    const fresh = skipSaved(job.picks ? [] : prep.picks, job.gifs ? [] : prep.gifs, job.skip, prep.probe.fps);
+    // (A run again: the picks on a moment the episode has had are put in fresh places first (Tools 0.24.4); a slot with
+    // nothing fresh left is dropped — never «the best again», which may stand a second from a saved one —, then
+    // whatever still falls on a saved moment is left out as before.)
+    let first = prep.picks, firstG = prep.gifs;
+    if (job.skip && !job.picks && first.length) { const redo = seenSlots(prep.scan, first, job.skip.stills); if (redo.length) { const f = freshStills(prep.scan, first, redo, pickOptions(r, seed), job.skip.stills, seed); first = f.picks.filter((_, i) => !f.stale.includes(i)).sort((a, b) => a.t - b.t); } }
+    if (job.skip && !job.gifs && firstG.length) { const redo = seenGifSlots(prep.scan, firstG, job.skip.gifs); if (redo.length) { const f = freshGifs(prep.scan, firstG, redo, gifOptions(r, seed, prep.cues), job.skip.gifs, seed); firstG = f.gifs.filter((_, i) => !f.stale.includes(i)).sort((a, b) => a.start - b.start); } }
+    const fresh = skipSaved(job.picks ? [] : first, job.gifs ? [] : firstG, job.skip, prep.probe.fps);
     const picks = (job.picks ?? fresh.picks).filter((p) => !p.off); const gifs = r.gifs && io.kind !== 'web' ? (job.gifs ?? fresh.gifs) : [];
     job.picks = picks; job.gifs = gifs;
     const ep = { ...parseEpisode(s.name), ...(s.meta ?? {}) } as { show: string; ep: string };
@@ -314,7 +344,7 @@ async function runJob(job: CaptureJob, c: Ctl, seed: number): Promise<JobResult>
     const files: string[] = [];
     if (stagingIsFolder) { const placed = await io.rename(staging, batchFolder); stagingIsFolder = false; written.length = 0; for (const o of outputs) files.push(io.join(placed, o.name)); finalDir = placed; }
     else { for (const o of outputs) { files.push(await io.rename(o.staged, o.name)); written.splice(written.indexOf(o.staged), 1); } }
-    c.progress('finish', 1);
+    c.progress('finish', 1); void scanMedia(files);
     return { dir: finalDir, files, count: files.length };
   } catch (e) { await cleanup(); throw e; }
   finally { for (const p of made) await io.remove(p).catch(() => undefined); }

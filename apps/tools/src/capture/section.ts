@@ -250,6 +250,8 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
         group(t('capSetHistory'),
           sw(t('capNoHistory'), !p.keep, (v) => { setPrefs({ keep: !v }); draw(); }, t('capNoHistoryHint'), 'nohistory'),
           h('button', { type: 'button', class: 'btn tonal cap-clear', 'data-act': 'clear-history', disabled: !getLib().episodes.length, onclick: () => clearAsk() }, icon('history'), h('span', null, t('capClearHistory')))),
+        // (Tools 0.24.4: what could not be saved, and why — copied whole for the owner's report.)
+        captureIO().kind === 'web' ? null : group(t('capSaveLog'), h('div', { class: 'row' }, h('small', { class: 'grow src' }, t('capSaveLogHint')), h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'save-log', onclick: () => void import('./savelog').then((m) => m.openSaveLog()) }, icon('info'), h('span', null, t('details'))))),
         group(t('capSetCache'), h('div', { class: 'row' }, h('span', { class: 'grow', 'data-cache': '' }, t('capCacheLine', { n: countLabel(cache.count), size: formatBytes(cache.bytes) })), h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'clear-cache', disabled: !cache.count, onclick: async () => { const { forgetScans } = await import('./scan'); await forgetScans(); (await import('./ops')).forgetPrep(); cache = { count: 0, bytes: 0 }; toast(t('capCacheCleared')); draw(); } }, t('capClearCache')))),
       ].filter((x): x is NonNullable<typeof x> => !!x));
     }

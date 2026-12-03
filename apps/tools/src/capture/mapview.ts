@@ -60,7 +60,7 @@ export function sceneMap(epId: string, host: HTMLElement, o: { onPicked?(): void
   };
   const doPick = async (w: { t?: number; scene?: number }) => {
     tip.hidden = true; const ep = findEp(getLib(), epId); if (!ep?.batches.some((b) => !b.all)) { toast(t('capMapNeedRun')); return; }
-    try { const it = await addPick(epId, w); if (it) { toast(t('capPickAdded', { time: timeLabel(it.t ?? 0) })); o.onPicked?.(); } } catch (e) { toast(t('capFailed', { why: String((e as Error)?.message ?? e).slice(0, 160) }), 'error'); }
+    try { const it = await addPick(epId, w); if (it) { toast(t(it.had ? 'capPickHad' : 'capPickAdded', { time: timeLabel(it.t ?? 0) })); o.onPicked?.(); } } catch (e) { toast(t('capFailed', { why: String((e as Error)?.message ?? e).slice(0, 160) }), 'error'); }
   };
   let hoverT = 0;
   canvas.addEventListener('pointermove', (e) => { if (!isPc() || e.pointerType !== 'mouse' || tip.dataset.pinned) return; clearTimeout(hoverT); const x = e.clientX; hoverT = window.setTimeout(() => void showTip(x, false), 120); });
