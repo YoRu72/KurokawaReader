@@ -4,8 +4,8 @@
 //   «auto» → each kind skipped by itself, «button» → buttons;
 // - sponsor stretches: the player's own «Sponsor segments» choice (off / button / auto), as it was;
 // - silences: «Skip silences» (on = skipped by itself), as it was;
-// - the shared skip-times source: asked by default at its built-in address; switched off, or an emptied address, asks
-//   nothing. Next episode: the card at 99 %, «Still watching?» off.
+// - the shared skip-times source: asked by default at its built-in address (kept here only, never shown); an address
+//   of one's own replaces it; its switch alone turns it on or off (an empty address is the built-in one). Next episode: the card at 99 %, «Still watching?» off.
 import { getSettings } from '../settings';
 import { getPrefs } from './prefs';
 import { SKIP_DEFAULTS, type SkipPrefs, type SkipMode } from './skipState';
@@ -27,11 +27,12 @@ export function skipPrefs(): SkipPrefs {
 }
 /** The buttons of the episode's parts shown (Settings' switch, or the older choice). */
 export const skipButtonsOn = (): boolean => { const s = getSettings().playerSkip ?? {}; return typeof s.buttons === 'boolean' ? s.buttons : getPrefs().autoSkip !== 'off'; };
-/** The timestamp source's address: the built-in one unless changed; '' — none asked (switched off, or emptied). */
+/** The address of one's own typed in Settings ('' — none: the built-in one). */
+export const customSkipSource = (): string => { const b = (getSettings().playerSkip?.base ?? '').trim(); return b === DEFAULT_SKIP_SOURCE ? '' : b; };
+/** The timestamp source's address: one's own, else the built-in one; '' — none asked (switched off). */
 export function segmentService(): string {
-  const s = getSettings().playerSkip ?? {};
-  if (s.shared === false) return '';
-  return (s.base === undefined ? DEFAULT_SKIP_SOURCE : s.base).trim();
+  if (getSettings().playerSkip?.shared === false) return '';
+  return customSkipSource() || DEFAULT_SKIP_SOURCE;
 }
 export const nextPrefs = (): NextPrefs => clampNext(getSettings().playerNext);
 export { SKIP_DEFAULTS };

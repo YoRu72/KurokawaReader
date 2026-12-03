@@ -17,7 +17,7 @@ const STUBS = {
   addons: `export const loadIndex = async () => ({ addons: [] }); export const installed = () => false;`,
   anilist: `export const idsOf = () => ({}); export const titlesOf = () => [];`,
   'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
-  i18n: `export const t = (k, v) => k + (v ? ' ' + JSON.stringify(v) : '');`,
+  i18n: `export const t = (k, v) => k + (v ? ' ' + JSON.stringify(v) : ''); export const localDigits = (n) => String(n);`,
   'ui/dom': `const mk = (tag, a, ...kids) => ({ tag, a: a || {}, kids: kids.flat().filter((k) => k !== null && k !== undefined && k !== false), disabled: false, get text() { return this.kids.map((k) => typeof k === 'string' ? k : k.text || '').join(''); } });
     export const h = mk; export const icon = (n) => mk('i', { name: n });
     export const toast = (m, kind) => globalThis.__toasts.push({ m, kind });

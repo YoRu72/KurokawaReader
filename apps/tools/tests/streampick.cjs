@@ -14,7 +14,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const STUBS = {
   settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p);`,
   'ui/dom': `export const toast = (m) => (globalThis.__toasts = globalThis.__toasts || []).push(m);`,
-  i18n: `export const t = (k, v) => k + (v ? JSON.stringify(v) : '');`,
+  i18n: `export const t = (k, v) => k + (v ? JSON.stringify(v) : ''); export const localDigits = (n) => String(n);`,
   engine: `export const getEngine = () => ({});`, 'views/player': `export const canPlayExternally = () => false; export const openPlayer = async () => {};`,
   'streams/gather': `export const gather = async () => { throw new Error('not here'); };`,
   'player/starting': `export const openStart = () => ({ status() {}, fail() {}, close() {}, cancelled: false });`, 'anime/stream': `export const playableUrl = async (s) => s.url;`,

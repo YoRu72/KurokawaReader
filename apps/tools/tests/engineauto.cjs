@@ -1,6 +1,6 @@
 // Which engine plays a source on Android (src/player/engineRule.ts, views/player.ts, the player's Decoder sheet,
-// recoverHost.ts). The rule table alone: HDR or Dolby Vision in a container the web view opens → the web view; a
-// container it cannot open → mpv (HDR or not); a codec it usually cannot play → mpv; anime (an anime catalogue's
+// recoverHost.ts). The rule table alone: a container the web view cannot open → mpv; HDR or Dolby Vision in a name
+// changes nothing (such files follow the container and codec rules); a codec it usually cannot play → mpv; anime (an anime catalogue's
 // id, the genre, animation from Japan) → mpv; a file or a download → mpv; an online stream → the web view; whole
 // words only. The title's own choice: kept, used before the rule and the setting, given back by Automatic, the
 // newest 200 kept. Then on a stubbed phone through the mpv fake: Automatic plays an MKV download on mpv; the Decoder
@@ -18,10 +18,10 @@ const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : nu
   const E = (() => { const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; })();
   const r = (texts, o = {}) => E.autoEngine({ texts, section: 'online', ...o });
   const TABLE = [
-    ['HDR in MP4 → web view', r(['Show.S01E02.2160p.HDR.mp4']), 'web', 'hdr'],
-    ['HDR10+ in a stream title → web view', r(['Film 2160p HDR10+ WEB']), 'web', 'hdr'],
-    ['Dolby Vision (spaced) → web view', r(['Film Dolby Vision 2160p']), 'web', 'hdr'],
-    ['DV.mkv → mpv (the container wins)', r(['Film.2160p.DV.mkv']), 'mpv', 'container'],
+    ['HDR in an online MP4: no rule of its own → the section (web view)', r(['Show.S01E02.2160p.HDR.mp4']), 'web', 'default'],
+    ['HDR in a downloaded MP4: no rule of its own → the section (mpv)', r(['Show.S01E02.2160p.HDR.mp4'], { section: 'downloads' }), 'mpv', 'section'],
+    ['HDR10+ with HEVC named → the codec rule', r(['Film 2160p HDR10+ WEB HEVC']), 'mpv', 'codec'],
+    ['DV.mkv → mpv (the container)', r(['Film.2160p.DV.mkv']), 'mpv', 'container'],
     ['MKV → mpv', r(['Film.mkv']), 'mpv', 'container'],
     ['an address with a query: .ts? → mpv', r(['https://cdn.test/seg/film.ts?token=1']), 'mpv', 'container'],
     ['x265 10bit in an MP4 → mpv', r(['Film.1080p.x265.10bit.mp4']), 'mpv', 'codec'],
@@ -36,13 +36,12 @@ const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : nu
     ['a file on the phone → mpv', r(['clip.mp4'], { section: 'files' }), 'mpv', 'section'],
     ['a download → mpv', r(['clip.mp4'], { section: 'downloads' }), 'mpv', 'section'],
     ['an online MP4 → web view', r(['https://cdn.test/film.mp4']), 'web', 'default'],
-    ['«DVD» is not «DV»; «hdrx» is not HDR', r(['Film.DVDRip.hdrx.mp4']), 'web', 'default'],
     ['«AC3» inside a word is not a codec', r(['Film.mac3pro.mp4']), 'web', 'default'],
   ];
   for (const [what, got, engine, rule] of TABLE) ok(`rule: ${what}`, got.engine === engine && got.rule === rule, got);
   ok('sections: a download, an anime episode, a file, an online stream', E.sectionOf({ task: {} }) === 'downloads' && E.sectionOf({ meta: { anilistId: 1 } }) === 'anime' && E.sectionOf({ localPath: '/a.mp4' }) === 'files' && E.sectionOf({}) === 'online');
   const hints = E.hintsOf({ url: 'https://cdn.test/v.mp4?sig=1', name: 'Film', meta: { filename: 'Film.2160p.HDR.mp4' } });
-  ok('hints: the stream\'s file name read (HDR → web view)', E.autoEngine(hints).rule === 'hdr', hints);
+  ok('hints: the stream\'s file name read (an MKV file name behind an MP4 address → mpv)', E.autoEngine(E.hintsOf({ url: 'https://cdn.test/v.mp4?sig=1', name: 'Film', meta: { filename: 'Film.2160p.mkv' } })).rule === 'container', hints);
   // The title's own choice.
   ok('no choice kept: the setting (mpv) is followed', eq(E.chooseEngine('mpv', 'al:1', hints), { engine: 'mpv', rule: 'setting' }));
   E.setEngineOverride('al:1', 'web');

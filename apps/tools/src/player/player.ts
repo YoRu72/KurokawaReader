@@ -30,6 +30,7 @@ import { pushLayer } from '../ui/backstack';
 import { siblingFiles, readLocal } from './files';
 import { fileSegs, setFileSegs, onSegs, segKey, pressA, pressB, type AbState, type Segment } from '../capture/segments';
 import { SoundGraph, EQ_FREQS, EQ_PRESETS, presetValues } from './audio';
+import { AUDIO_PRESETS, BOOST_MAX, clampBoost, graphNeeded, mpvAudio, titleAudio, rememberTitleAudio, matchTrack, type AudioPreset } from './audioPreset';
 import { Picture, FILTER_PRESETS, CROPS } from './vfx';
 import { SeekPreview } from './thumbs';
 import { Track } from '../ui/drag';
@@ -43,6 +44,7 @@ import { keepPlace, startChoice, askResume, type PlaceNow } from './resume';
 import { attachRecovery } from './recoverHost';
 import { attachSkip, type SkipHost } from './skipHost';
 import { attachNext, type NextHost } from './nextHost';
+import { attachPauseOverlay, type PauseOverlay } from './pauseOverlay';
 import { watchedAt as watchedPoint, cardAt, preloadDue } from './nextRules';
 import { nextPrefs } from './skipPrefs';
 import type { Chapter } from './chapterKinds';
@@ -67,7 +69,7 @@ export function openPlayer(src: PlayerSource): void {
   const mem = memoryOf(key) ?? (key !== urlKey ? memoryOf(urlKey) : undefined);
   // (The end — the next episode's card or a film's post-play screen: nextHost.ts —; the skip button: skipHost.ts.
   // Both made once the player's root exists.)
-  let nextH: NextHost | null = null; let skipH: SkipHost | null = null;
+  let nextH: NextHost | null = null; let skipH: SkipHost | null = null; let pauseOv: PauseOverlay | null = null;
   let sourcesAsked = false; const preLead = Math.min(30_000, Math.max(10_000, (Number(getSettings().streamPick?.streamAutoPlayTimeoutSeconds ?? 3) || 0) * 1000)) / 1000;
   // (Everything the player hangs on the window or the document is taken off in one place when it closes.)
   const offs: (() => void)[] = []; const listen = <K extends string>(target: EventTarget, type: K, fn: (e: never) => void, opts?: AddEventListenerOptions) => { target.addEventListener(type, fn as EventListener, opts); offs.push(() => target.removeEventListener(type, fn as EventListener, opts)); };
@@ -75,6 +77,8 @@ export function openPlayer(src: PlayerSource): void {
   let controlsOn = true; let hideTimer = 0; let locked = false; let speed = P.defaultSpeed; let zoom = 1; let panX = 0, panY = 0; let aspect = (P.rememberAspect !== false ? mem?.aspect : undefined) ?? P.aspect; let abA: number | null = null, abB: number | null = null;
   let repeat = P.repeat; let rotate = 0; let flipH = false, flipV = false; let crop = ''; let marks: Bookmark[] = mem?.marks ?? [];
   let sound: SoundGraph | null = null; let preview: SeekPreview | null = null; let boost = 1; let brightness = P.rememberBrightness ? P.brightness : 1; let sleepAt = 0; let watchedSent = false; let fps = 0; let pictureOff = false;
+  let graphFailed = false;
+  const volMax = () => (graphFailed ? 1 : Math.min(BOOST_MAX, 1 + Math.max(0, getPrefs().volumeBoost) / 100));
   // ---- chrome
   const title = h('span', { class: 'kt-title grow', dir: 'auto' }, src.name);
   const clock = h('span', { class: 'kt-clock', hidden: !P.showClock });
@@ -116,6 +120,8 @@ export function openPlayer(src: PlayerSource): void {
   const root = h('div', { class: 'player-view kt-player', role: 'dialog', 'aria-label': src.name }, stage, centre, ripple, top, bottom, unlockBtn);
   {
     const m = src.task?.meta ?? src.meta;
+    // (The pause overlay — pauseOverlay.ts —: not over a sheet, a card, a locked screen or a recovery screen.)
+    if (getSettings().playerPauseOverlay !== false) pauseOv = attachPauseOverlay({ root, video, src, compact: !document.documentElement.classList.contains('pc'), busy: () => locked || scrubbing || !!nextH?.cardUp() || !!document.querySelector('.sheet, .kt-fail-tried, .kt-player.kt-start, .kt-postplay, .kt-next') });
     nextH = attachNext({ root, video, src, segments: () => skipH?.segments() ?? [], leave: () => { goingOn = true; close(); }, close: () => close(), gone: () => playerGone });
     skipH = attachSkip({ root, video, controls: () => controlsOn, scrubbing: () => scrubbing, locked: () => locked, cardUp: () => !!nextH?.cardUp(), offerNext: () => nextH?.offerNow(),
       chapters: () => Promise.race([chaptersReady, new Promise<Chapter[]>((r) => window.setTimeout(() => r([]), 8000))]),
@@ -208,8 +214,8 @@ export function openPlayer(src: PlayerSource): void {
 
   const paintBig = () => { const on = !video.paused; bigPlay.replaceChildren(icon(on ? 'pause' : 'play')); bigPlay.setAttribute('aria-label', on ? t('pause') : t('play')); bigPlay.title = on ? t('pause') : t('play'); bigPlay.classList.toggle('playing', on); };
   video.addEventListener('play', paintBig); video.addEventListener('pause', paintBig);
-  video.addEventListener('play', () => { playBtn.replaceChildren(icon('pause')); playBtn.setAttribute('aria-label', t('pause')); scheduleHide(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
-  video.addEventListener('pause', () => { playBtn.replaceChildren(icon('play')); playBtn.setAttribute('aria-label', t('play')); showControls(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; });
+  video.addEventListener('play', () => { playBtn.replaceChildren(icon('pause')); playBtn.setAttribute('aria-label', t('pause')); scheduleHide(); });
+  video.addEventListener('pause', () => { playBtn.replaceChildren(icon('play')); playBtn.setAttribute('aria-label', t('play')); showControls(); });
   video.addEventListener('ended', () => {
     // (A stream that stopped short — the time jumped to the end with no seek — is not the end: streamGuard.ts.)
     if (guard?.earlyEnd()) return;
@@ -274,7 +280,7 @@ export function openPlayer(src: PlayerSource): void {
       guard = G.guardStream({ video, busy: () => centre.classList.contains('busy'), setBusy: (on) => { if (on) setBusy(); else unbusy(); }, notice, url: () => src.url, setUrl: (u) => { src.url = u; }, renew, torrent: tk?.kind === 'torrent', back: () => close(), another: src.another || src.after ? () => { const go = src.another; const hadAfter = !!src.after; close(); if (go && !hadAfter) go(); } : undefined, fileError, fmt: fmtTime, fail: (why) => rec.fail(why) });
     });
   }
-  let lastPosState = 0; let lastSavedAt = -99;
+  let lastSavedAt = -99;
   function onTime() {
     // (Nothing read while there is no video — the close's or a stream's new request emptied it: its 0 is not a place.)
     if (playerGone || video.readyState < 1) return;
@@ -291,7 +297,6 @@ export function openPlayer(src: PlayerSource): void {
     if (d && !sourcesAsked && preloadDue(c, d, cardAt(d, skipH?.segments() ?? [], nextPrefs()), preLead)) { sourcesAsked = true; const m = src.task?.meta ?? src.meta; if (m?.episode && getSettings().streamPick?.preloadNextEpisodeSources === true) void import('../streams/preload').then((x) => x.preloadNextSources(m)).catch(() => undefined); }
     if (d && !preloadSent && c / d >= 0.5) { preloadSent = true; const m = src.task?.meta ?? src.meta; if (m?.anilistId && m.episode && getSettings().animePreloadNext !== false) void import('../anime/watch').then((w) => w.preloadNext(m.anilistId!, m.episode!)).catch(() => undefined); }
     if (sleepAt && Date.now() >= sleepAt) { video.pause(); sleepAt = 0; toast(t('sleepTimerDone')); }
-    if ('mediaSession' in navigator && d && Date.now() - lastPosState > 4000) { lastPosState = Date.now(); try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(c, d), playbackRate: video.playbackRate || 1 }); } catch { /* not supported */ } }
   }
   function drawBuffer() { const d = video.duration; if (!d) return; let end = 0; for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= video.currentTime + 0.1 && video.buffered.end(i) > end) end = video.buffered.end(i); (bar.querySelector('.kt-buf') as HTMLElement).style.width = `${(end / d) * 100}%`; }
   const toggle = () => { if (video.paused) void video.play(); else video.pause(); };
@@ -319,7 +324,14 @@ export function openPlayer(src: PlayerSource): void {
   const playAt = (item: PlayerSource) => { goingOn = true; close(); openPlayer({ ...item, playlist: src.playlist, after: src.after, another: src.another }); };
 
   // ---- the system's media controls (desktop keys, a notification where the browser shows one): mediaSession.ts
-  mediaSessionOn(src, video, { seekBy, seekTo, neighbour, step: P.doubleTapSeek });
+  let sessionOff: (() => void) | null = null;
+  if (getSettings().playerMediaKeys !== false) {
+    const list = src.playlist ?? []; const at = list.findIndex((x) => x.url === src.url); const m = src.task?.meta ?? src.meta;
+    const hasNext = list.length > 1 ? at + 1 < list.length || repeat === 'all' || !!getPrefs().shuffle : !!(m?.episode && (m.anilistId || m.imdbId));
+    const hasPrev = list.length > 1 && (at > 0 || repeat === 'all');
+    sessionOff = mediaSessionOn(src, video, { seekBy: (dt) => seekBy(dt), seekTo, stop: () => close(), step: P.doubleTapSeek,
+      next: hasNext ? () => { if (list.length > 1) neighbour(1); else nextH?.offerNow(); } : undefined, previous: hasPrev ? () => neighbour(-1) : undefined });
+  }
   // (Away from the app: paused, unless playing on in the background was chosen or the picture floats.)
   const onHidden = () => { if (document.visibilityState === 'hidden') saveNow(); if (document.visibilityState === 'hidden' && !getPrefs().backgroundPlay && !document.pictureInPictureElement && !video.paused) video.pause(); };
   listen(document, 'visibilitychange', onHidden);
@@ -389,13 +401,13 @@ export function openPlayer(src: PlayerSource): void {
     if (gesture === 'none') { const axis = track.read(18, 1.2); if (zoom > 1 && e.pointerType === 'touch') gesture = 'pinch'; else if (axis === 'x') gesture = P.swipeSeek ? 'seek' : 'none'; else if (axis === 'y') gesture = !phoneUi() ? 'none' : volSide ? (P.swipeVolume ? 'volume' : 'none') : (P.swipeBrightness ? 'bright' : 'none'); else return; }
     if (gesture === 'pinch' && getPrefs().panZoomed !== false) { panX += e.movementX; panY += e.movementY; applyTransform(); }
     else if (gesture === 'seek') { const dt = (dx / r.width) * Math.min(video.duration || 600, 600) * (getPrefs().swipeSensitivity / 100); const to = Math.max(0, Math.min(video.duration || 0, start.t + dt)); flashText(`${fmtTime(to)}  (${dt >= 0 ? '+' : '−'}${fmtTime(Math.abs(dt))})`, true); (stage as HTMLElement & { _seekTo?: number })._seekTo = to; if (!canPreview() && video.duration) { showControls(); const br0 = bar.getBoundingClientRect(); const f0 = to / video.duration; bubbleAt(br0.left + (getComputedStyle(bar).direction === 'rtl' ? 1 - f0 : f0) * br0.width, to); } if (canPreview()) { if (!preview) { preview = new SeekPreview(video.currentSrc || src.url, fmtTime); bar.parentElement!.append(preview.el); } showControls(); const rr = bar.parentElement!.getBoundingClientRect(); const br = bar.getBoundingClientRect(); const f = video.duration ? to / video.duration : 0; const rtl = getComputedStyle(bar).direction === 'rtl'; preview.show(to, (br.left - rr.left) + (rtl ? 1 - f : f) * br.width, rr.width); } }
-    else if (gesture === 'volume') { const v = Math.max(0, Math.min(1 + P.volumeBoost / 100, start.vol - dy / (r.height * 0.6) * 1.5)); setVolume(v); showLevel('vol', v, start.x >= r.left + r.width / 2); }
+    else if (gesture === 'volume') { const v = Math.max(0, Math.min(volMax(), start.vol - dy / (r.height * 0.6) * 1.5)); setVolume(v); showLevel('vol', v, start.x >= r.left + r.width / 2); }
     else if (gesture === 'bright') { brightness = Math.max(0.2, Math.min(1.6, start.br - dy / (r.height * 0.6) * 1.2)); applyFilters(); showLevel('bright', brightness, start.x >= r.left + r.width / 2); if (getPrefs().rememberBrightness) updatePrefs({ brightness }); }
   });
   let bigTimer = 0;
   /** The level drawn at the side of the picture while it changes (volume past the full mark and brightness too), for a moment. */
   function showLevel(kind: 'vol' | 'bright', v: number, right = true) {
-    const max = kind === 'vol' ? 1 + P.volumeBoost / 100 : 1.6; const shown = video.muted && kind === 'vol' ? 0 : v;
+    const max = kind === 'vol' ? volMax() : 1.6; const shown = video.muted && kind === 'vol' ? 0 : v;
     levelFill.style.height = `${Math.max(0, Math.min(100, (shown / max) * 100))}%`; levelPct.textContent = `${localDigits(Math.round(shown * 100))}%`;
     levelIcon.replaceChildren(icon(kind === 'bright' ? 'brightness' : shown === 0 ? 'volumeOff' : 'volume')); level.classList.toggle('left', !right); level.classList.toggle('over', kind === 'vol' && shown > 1);
     level.hidden = false; window.clearTimeout(levelTimer); levelTimer = window.setTimeout(() => { level.hidden = true; }, 900);
@@ -436,17 +448,37 @@ export function openPlayer(src: PlayerSource): void {
       if (controlsOn) hideControls(true); else showControls(); }, 280);
   };
   stage.addEventListener('pointerup', endPointer); stage.addEventListener('pointercancel', endPointer);
-  stage.addEventListener('wheel', (e) => { if (locked) return; e.preventDefault(); if (e.ctrlKey) { zoom = Math.max(1, Math.min(6, zoom - e.deltaY / 500)); applyTransform(); } else { setVolume(Math.max(0, Math.min(1 + P.volumeBoost / 100, (video.volume * boost) - e.deltaY / 1000))); showLevel('vol', video.volume * boost); } showControls(); }, { passive: false });
+  stage.addEventListener('wheel', (e) => { if (locked) return; e.preventDefault(); if (e.ctrlKey) { zoom = Math.max(1, Math.min(6, zoom - e.deltaY / 500)); applyTransform(); } else { setVolume(Math.max(0, Math.min(volMax(), (video.volume * boost) - e.deltaY / 1000))); showLevel('vol', video.volume * boost); } showControls(); }, { passive: false });
 
   // ---- picture: aspect, crop, rotation, mirroring, zoom, filters
   function applyTransform() { if (zoom <= 1.001) { zoom = 1; panX = 0; panY = 0; } assCanvas.style.transform = pic.transform({ rotate, flipH, flipV, zoom, panX, panY, crop }); remember(key, { zoom, rotate, flipH, flipV, crop }); }
   function applyFilters() { pic.apply(getPrefs().filters, brightness, getPrefs().filterPreset); }
   applyFilters();
   // ---- sound: volume past 100%, the equaliser and the rest (the audio graph made when first needed)
-  const soundNeeded = () => { const p = getPrefs(); return boost > 1 || p.eqOn || p.normalize || p.mono || p.balance !== 0 || p.audioDelay > 0; };
-  function applySound() { if (!sound && !soundNeeded()) return; try { sound ??= new SoundGraph(video); const p = getPrefs(); sound.apply({ eqOn: p.eqOn, eq: p.eq, eqPreamp: p.eqPreamp, normalize: p.normalize, mono: p.mono, balance: p.balance, audioDelay: p.audioDelay, gain: boost }); } catch { sound = null; } }
-  function setVolume(v: number) { if (v > 1) { video.volume = 1; boost = v; } else { video.volume = v; boost = 1; } applySound(); }
+  // (Normal at ≤ 100 % with nothing else: no graph made — or, made already, the sound straight through it. Android's
+  // mpv: the preset as its audio filter, the volume up to 200 %, the delay its own. No audio graph here at all: the
+  // element's own volume, never past 100 %, and playback goes on.)
+  const titleKey = titleKeyOf(src); const tAudio = titleAudio(titleKey); let delayNow = tAudio?.delay ?? P.audioDelay; let mpvAf = '';
+  const others = () => { const p = getPrefs(); return p.eqOn || p.normalize || p.mono || p.balance !== 0 || delayNow > 0; };
+  const soundNeeded = () => graphNeeded({ preset: getPrefs().audioPreset ?? 'normal', gain: boost, others: others() });
+  function applySound() {
+    const p = getPrefs();
+    if (mpv) { const m = mpvAudio({ preset: p.audioPreset ?? 'normal', volume: video.volume }); if (m.af !== mpvAf) { mpvAf = m.af; mpv.set('af', m.af); } mpv.set('audio-delay', delayNow); return; }
+    if (!sound && (!soundNeeded() || graphFailed)) return;
+    try { sound ??= new SoundGraph(video); sound.apply({ eqOn: p.eqOn, eq: p.eq, eqPreamp: p.eqPreamp, normalize: p.normalize, mono: p.mono, balance: p.balance, audioDelay: delayNow, gain: boost, preset: p.audioPreset ?? 'normal' }); } catch { sound = null; graphFailed = true; if (boost > 1) { boost = 1; video.volume = 1; } }
+  }
+  function setVolume(v: number) { v = clampBoost(v); if (mpv) { video.volume = v; boost = 1; applySound(); return; } if (v > 1 && !graphFailed) { video.volume = 1; boost = v; } else { video.volume = Math.min(1, v); boost = 1; } applySound(); }
+  function setPreset(v: AudioPreset) { updatePrefs({ audioPreset: v }); applySound(); }
+  function setDelay(v: number) { delayNow = Math.max(0, Math.min(5, v)); rememberTitleAudio(titleKey, { delay: delayNow }); applySound(); }
+  video.addEventListener('play', () => sound?.resume());
   applySound();
+  // (The audio track remembered for this title, chosen again when the tracks are known; a choice made is kept.)
+  type ATL = { length: number; [i: number]: { enabled: boolean; label: string; language: string } };
+  const trackList = (a: ATL) => Array.from({ length: a.length }, (_x, i) => ({ lang: a[i].language || '', label: a[i].label || '' }));
+  let trackRestored = false;
+  const restoreTrack = () => { if (trackRestored || !tAudio?.track) return; const a = (video as HTMLVideoElement & { audioTracks?: ATL }).audioTracks; if (!a || a.length < 2) return; trackRestored = true; const i = matchTrack(tAudio.track, trackList(a)); if (i >= 0 && !a[i].enabled) for (let k = 0; k < a.length; k++) a[k].enabled = k === i; };
+  const keepTrack = (i: number) => { const a = (video as HTMLVideoElement & { audioTracks?: ATL }).audioTracks; if (!a || i < 0 || i >= a.length) return; trackRestored = true; rememberTitleAudio(titleKey, { track: { lang: a[i].language || '', label: a[i].label || '', i } }); };
+  if (mpv) mpv.onTracks(restoreTrack); else video.addEventListener('loadedmetadata', restoreTrack);
 
   // ---- keyboard (desktop): a video site's and another player's keys
   const onKey = (e: KeyboardEvent) => {
@@ -459,7 +491,7 @@ export function openPlayer(src: PlayerSource): void {
     if (k === ' ' || k === 'k') { e.preventDefault(); toggle(); }
     else if (e.ctrlKey && (k === 'ArrowRight' || k === 'ArrowLeft')) S.subLine(k === 'ArrowRight' ? 1 : -1);
     else if (k === 'ArrowRight' || k === 'l') seekBy(e.shiftKey ? 60 : P.doubleTapSeek); else if (k === 'ArrowLeft' || k === 'j') seekBy(e.shiftKey ? -60 : -P.doubleTapSeek);
-    else if (k === 'ArrowUp') { setVolume(Math.min(1 + P.volumeBoost / 100, video.volume * boost + 0.05)); showLevel('vol', video.volume * boost); } else if (k === 'ArrowDown') { setVolume(Math.max(0, video.volume * boost - 0.05)); showLevel('vol', video.volume * boost); }
+    else if (k === 'ArrowUp') { setVolume(Math.min(volMax(), video.volume * boost + 0.05)); showLevel('vol', video.volume * boost); } else if (k === 'ArrowDown') { setVolume(Math.max(0, video.volume * boost - 0.05)); showLevel('vol', video.volume * boost); }
     else if (k === 'f') void fullscreen(); else if (k === 'm') { video.muted = !video.muted; showLevel('vol', video.volume * boost); } else if (k === '.' || k === 'e') frameStep(1); else if (k === ',') frameStep(-1);
     else if (k === '>' || k === ']' || k === '+') setSpeed(speed + (k === '+' ? 0.05 : 0.1)); else if (k === '<' || k === '[' || k === '-') setSpeed(speed - (k === '-' ? 0.05 : 0.1)); else if (k === '=') setSpeed(1);
     else if (k === 'Escape') { e.preventDefault(); if (isFull()) void exitFull(); else close(); }
@@ -619,7 +651,7 @@ export function openPlayer(src: PlayerSource): void {
   // ---- sound sheet: S.tracks, volume, the equaliser, evening out, mono, balance, delay
   type AT = { length: number; [i: number]: { enabled: boolean; label: string; language: string; id: string } };
   const audioTracks = () => (video as HTMLVideoElement & { audioTracks?: AT }).audioTracks;
-  function cycleAudio() { const a = audioTracks(); if (!a || a.length < 2) { flashText(t('audioOneTrack')); return; } let i = 0; for (let k = 0; k < a.length; k++) if (a[k].enabled) i = k; const n = (i + 1) % a.length; for (let k = 0; k < a.length; k++) a[k].enabled = k === n; flashText(a[n].label || a[n].language || `#${n + 1}`); }
+  function cycleAudio() { const a = audioTracks(); if (!a || a.length < 2) { flashText(t('audioOneTrack')); return; } let i = 0; for (let k = 0; k < a.length; k++) if (a[k].enabled) i = k; const n = (i + 1) % a.length; for (let k = 0; k < a.length; k++) a[k].enabled = k === n; keepTrack(n); flashText(a[n].label || a[n].language || `#${n + 1}`); }
   // ---- sound the decoder cannot play: turned into AAC by ffmpeg and played beside the video (./compat)
   let beside: import('./compat').SoundBeside | null = null; let tracksFound: import('./compat').Probe | null = null;
   // (While the sound is being settled — the probe, the sound beside starting — no verdict on it: health.ts waits.)
@@ -680,9 +712,9 @@ export function openPlayer(src: PlayerSource): void {
     // (The S.tracks ffprobe found, when the browser does not list them or one is played beside the video: each one
     // either played by the browser or turned into AAC beside it.)
     if (tracksFound && tracksFound.audio.length > 1 && (beside || converted || !a || a.length < 2)) { const pr = tracksFound; sh.body.append(h('h4', null, t('audioTracks')), h('div', { class: 'dest-list' }, ...pr.audio.map((x) => h('label', { class: 'dest-row' + ((beside ? beside.track === x.index : x.isDefault) ? ' on' : '') }, h('input', { type: 'radio', name: 'kt-pt', checked: converted ? converted.track === x.index : beside ? beside.track === x.index : !!x.isDefault, onchange: () => { if (converted) { converted.setTrack(x.index); return; } void import('./compat').then((c) => { if (c.audioPlayable(x.codec) && !beside && a && a.length > x.index) { for (let k = 0; k < a.length; k++) a[k].enabled = k === x.index; } else if (beside) beside.restart(x.index); else void startBeside(x.index, x.codec); }); } }), icon('music'), h('span', { class: 'grow', dir: 'auto' }, [x.title, x.lang, `${x.codec.toUpperCase()}${x.channels ? ` ${localDigits(x.channels)}ch` : ''}`].filter(Boolean).join(' · ')))))); }
-    else if (a && a.length > 1) sh.body.append(h('h4', null, t('audioTracks')), h('div', { class: 'dest-list' }, ...Array.from({ length: a.length }, (_x, i) => h('label', { class: 'dest-row' + (a[i].enabled ? ' on' : '') }, h('input', { type: 'radio', name: 'kt-at', checked: a[i].enabled, onchange: () => { for (let k = 0; k < a.length; k++) a[k].enabled = k === i; } }), icon('music'), h('span', { class: 'name', dir: 'auto' }, a[i].label || `${t('audioTrack')} ${localDigits(i + 1)}`), h('small', { class: 'src' }, a[i].language || '')))));
+    else if (a && a.length > 1) sh.body.append(h('h4', null, t('audioTracks')), h('div', { class: 'dest-list' }, ...Array.from({ length: a.length }, (_x, i) => h('label', { class: 'dest-row' + (a[i].enabled ? ' on' : '') }, h('input', { type: 'radio', name: 'kt-at', checked: a[i].enabled, onchange: () => { for (let k = 0; k < a.length; k++) a[k].enabled = k === i; keepTrack(i); } }), icon('music'), h('span', { class: 'name', dir: 'auto' }, a[i].label || `${t('audioTrack')} ${localDigits(i + 1)}`), h('small', { class: 'src' }, a[i].language || '')))));
     else sh.body.append(h('p', { class: 'src' }, a ? t('audioOneTrack') : t('audioTracksNote')));
-    const vol = h('input', { type: 'range', min: '0', max: String(100 + p.volumeBoost), step: '1', value: String(Math.round(video.volume * boost * 100)), oninput: () => { setVolume(Number(vol.value) / 100); volOut.textContent = `${localDigits(vol.value)}%`; } }) as HTMLInputElement;
+    const vol = h('input', { type: 'range', class: 'kt-vol-boost', min: '0', max: String(Math.round(volMax() * 100)), step: '1', 'aria-label': t('volume'), value: String(Math.round(video.volume * boost * 100)), oninput: () => { setVolume(Number(vol.value) / 100); volOut.textContent = `${localDigits(vol.value)}%`; } }) as HTMLInputElement;
     const volOut = h('b', null, `${localDigits(Math.round(video.volume * boost * 100))}%`);
     // The equaliser: ten sliders (−20…+20 dB), a preamp, another player's presets.
     const eqBox = h('div', { class: 'kt-eq' });
@@ -694,13 +726,15 @@ export function openPlayer(src: PlayerSource): void {
     drawEq();
     const sw = (label: string, k: 'normalize' | 'mono', hint?: string) => h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', checked: p[k], onchange: (e: Event) => { updatePrefs({ [k]: (e.target as HTMLInputElement).checked }); applySound(); } }));
     const bal = h('input', { type: 'range', min: '-100', max: '100', step: '5', value: String(p.balance), oninput: () => { updatePrefs({ balance: Number(bal.value) }); applySound(); } }) as HTMLInputElement;
-    const del = h('input', { type: 'number', min: '0', max: '5', step: '0.05', value: String(p.audioDelay), style: { width: '6em' }, onchange: () => { updatePrefs({ audioDelay: Math.max(0, Math.min(5, Number(del.value) || 0)) }); applySound(); } }) as HTMLInputElement;
-    sh.body.append(h('label', { class: 'field' }, h('span', { class: 'row' }, h('span', null, t('volume')), volOut), vol),
+    const del = h('input', { type: 'number', class: 'kt-audio-delay', min: '0', max: '5', step: '0.05', dir: 'ltr', value: String(delayNow), style: { width: '6em' }, onchange: () => setDelay(Number(del.value) || 0) }) as HTMLInputElement;
+    // (The sound presets: four equal buttons in a row — two rows of two on a narrow phone —, the one on pressed.)
+    const presetRow = h('div', { class: 'kt-presets', role: 'group', 'aria-label': t('audioPresetTitle') }, ...AUDIO_PRESETS.map((k) => h('button', { type: 'button', class: 'btn tonal small kt-preset', 'data-preset': k, 'aria-pressed': String((getPrefs().audioPreset ?? 'normal') === k), onclick: (e: Event) => { setPreset(k); for (const b of presetRow.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === e.currentTarget)); } }, t(`audioPreset_${k}` as 'audioPreset_normal'))));
+    sh.body.append(h('h4', null, t('audioPresetTitle')), h('p', { class: 'src kt-preset-hint' }, t('audioPresetHint')), presetRow, h('label', { class: 'field' }, h('span', { class: 'row' }, h('span', null, t('volume'), h('small', { class: 'src' }, t('volumeBoostHint', { n: localDigits(Math.round(volMax() * 100)) }))), volOut), vol),
       h('h4', null, t('equalizer')), h('label', { class: 'row switch-row' }, h('span', null, t('eqOn')), onSw), h('div', { class: 'row' }, h('span', null, t('eqPreset')), presetBtn), h('label', { class: 'field' }, h('span', null, t('eqPreamp')), pre), eqBox,
       sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'),
       h('label', { class: 'field' }, h('span', null, t('audioBalance')), bal),
-      h('div', { class: 'row' }, h('span', null, t('audioDelay'), h('small', { class: 'src' }, t('audioDelayHint'))), del));
-    sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { const p0 = getPrefs(); const was = { eqOn: p0.eqOn, eq: [...p0.eq] as typeof p0.eq, eqPreamp: p0.eqPreamp, eqPreset: p0.eqPreset, normalize: p0.normalize, mono: p0.mono, balance: p0.balance, audioDelay: p0.audioDelay }; const flat = () => { updatePrefs({ eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', normalize: false, mono: false, balance: 0, audioDelay: 0 }); applySound(); }; flat(); sh.close(); offerUndo(t('soundReset'), () => { updatePrefs({ ...was, eq: [...was.eq] as typeof was.eq }); applySound(); }, flat, { scope: 'player' }); } }, t('reset')));
+      h('div', { class: 'row' }, h('span', null, t('audioDelay'), h('small', { class: 'src' }, t('audioDelayTitleHint'))), del));
+    sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { const p0 = getPrefs(); const was = { eqOn: p0.eqOn, eq: [...p0.eq] as typeof p0.eq, eqPreamp: p0.eqPreamp, eqPreset: p0.eqPreset, normalize: p0.normalize, mono: p0.mono, balance: p0.balance, audioPreset: p0.audioPreset }; const wasDelay = delayNow; const flat = () => { updatePrefs({ eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', normalize: false, mono: false, balance: 0, audioPreset: 'normal' }); setDelay(0); }; flat(); sh.close(); offerUndo(t('soundReset'), () => { updatePrefs({ ...was, eq: [...was.eq] as typeof was.eq }); setDelay(wasDelay); }, flat, { scope: 'player' }); } }, t('reset')));
   }
 
   // ---- picture sheet: rotation, mirroring, crop, zoom, filters and their presets
@@ -1162,7 +1196,7 @@ export function openPlayer(src: PlayerSource): void {
   // ---- closing
   function close() {
     rec.stop(!goingOn);
-    skipH?.stop(); skipH = null; nextH?.stop(); nextH = null; root.querySelectorAll('.kt-next').forEach((x) => x.remove());
+    skipH?.stop(); skipH = null; nextH?.stop(); nextH = null; pauseOv?.dispose(); pauseOv = null; root.querySelectorAll('.kt-next').forEach((x) => x.remove());
     barRo.disconnect(); stageRo.disconnect(); pipArm(false); window.removeEventListener('ktpip', onPipChange);
     saveNow(); playerGone = true; for (const off of offs.splice(0)) off();
     for (const id of [levelTimer, hintTimer, bigTimer, hideTimer, tapTimer, pressTimer, waitTimer, noticeTimer, firstFrameTimer, seekAcc.timer, (flash as HTMLElement & { _t?: number })._t ?? 0]) window.clearTimeout(id);
@@ -1175,10 +1209,10 @@ export function openPlayer(src: PlayerSource): void {
     guard?.stop(); guard = null; converted?.stop(); converted = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; void d?.streamDone?.({ id: src.task.id }).catch(() => undefined); } window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); window.clearInterval(statsTimer); beside?.stop(); sound?.close(); if (mpv) { mpv.close(); mpvDone(); } preview?.dispose(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onHidden); window.removeEventListener('resize', drawTools); stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); S.free(); window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); { const at = location.hash; const tk = src.task; const after = src.after; const on = goingOn; const asked = () => import('./streamKeep').then((K) => K.left(tk, on)).catch(() => undefined);
       // (The page and its sheet are put back first; the question about the episode comes over them.)
       if (on) void asked(); else void import('./returnTo').then((r) => { r.playerClosed({ watched: watchedSent, meta: src.task?.meta ?? src.meta, at }); try { after?.(); } catch { /* none */ } }).then(asked); }
-    mediaSessionOff();
+    sessionOff?.(); mediaSessionOff();
     void barsPlug?.systemBars?.({ mode: 'show' }).catch(() => undefined);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); void wake?.then((w) => w?.release()); void turnScreen('auto').catch(() => undefined);
   }
   root.addEventListener('kt-close', close);
-  (root as HTMLElement & { _kt?: unknown })._kt = { setVolume, applySound, subLine: (d: number) => S.subLine(d), syncMark: (w: 'heard' | 'seen') => S.syncMark(w), get subDelay() { return S.subDelay; }, get boost() { return boost; }, addBookmark, cycleCrop };
+  (root as HTMLElement & { _kt?: unknown })._kt = { setVolume, applySound, get soundState() { return sound ? sound.state : graphFailed ? "failed" : null; }, get delayNow() { return delayNow; }, subLine: (d: number) => S.subLine(d), syncMark: (w: 'heard' | 'seen') => S.syncMark(w), get subDelay() { return S.subDelay; }, get boost() { return boost; }, addBookmark, cycleCrop };
 }

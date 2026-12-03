@@ -1,13 +1,11 @@
 // Which engine plays a source on Android when the engine setting is Automatic, and the engine chosen by hand for a
 // title (kept, and used before the rule the next time that title plays). The rules, in order:
-//   1. HDR or Dolby Vision in the name or details, in a container the web view opens → the web view (the phone's
-//      own decoder shows HDR as it is; mpv here would tone-map it);
-//   2. a container the web view cannot open (MKV, AVI, TS…) → mpv;
-//   3. a codec the web view usually cannot play (HEVC, 10-bit, AC-3, E-AC-3, DTS, TrueHD, FLAC) named → mpv;
-//   4. anime (an anime catalogue's id; the genre «anime»; «animation» from Japan) → mpv (styled subtitles);
-//   5. by section: a file on the phone or a download → mpv; an online stream → the web view (its stream guard,
+//   1. a container the web view cannot open (MKV, AVI, TS…) → mpv;
+//   2. a codec the web view usually cannot play (HEVC, 10-bit, AC-3, E-AC-3, DTS, TrueHD, FLAC) named → mpv;
+//   3. anime (an anime catalogue's id; the genre «anime»; «animation» from Japan) → mpv (styled subtitles);
+//   4. by section: a file on the phone or a download → mpv; an online stream → the web view (its stream guard,
 //      new addresses when one expires);
-//   6. otherwise the web view.
+//   5. otherwise the web view.
 export type EngineChoice = 'auto' | 'mpv' | 'web';
 export type Engine = 'mpv' | 'web';
 export type Section = 'files' | 'downloads' | 'anime' | 'online';
@@ -17,9 +15,8 @@ export interface EngineHints {
   videoId?: string; anilistId?: number; genres?: string[]; country?: string;
   section: Section;
 }
-export type EngineRule = 'hdr' | 'container' | 'codec' | 'anime' | 'section' | 'default';
+export type EngineRule = 'container' | 'codec' | 'anime' | 'section' | 'default';
 
-const HDR = /(?<![a-z0-9])(?:hdr10\+|hdr10|hdr|dv|dolby[\s._-]?vision)(?![a-z0-9])/i;
 const NOT_WEB = /\.(mkv|avi|wmv|flv|ts|m2ts|mts|mpg|mpeg|ogv|rmvb|vob)(?:[?#]|$)/i;
 const CODEC = /(?<![a-z0-9])(?:hevc|x265|h\.?265|10[\s._-]?bit|hi10p?|e-?ac-?3|ac-?3|ddp(?:5\.1)?|dts(?:-hd)?|truehd|flac)(?![a-z0-9])/i;
 const tokens = (s: string | undefined): string[] => (s ?? '').toLowerCase().split(/[\s,;/|]+/).filter(Boolean);
@@ -27,7 +24,6 @@ const tokens = (s: string | undefined): string[] => (s ?? '').toLowerCase().spli
 export function autoEngine(x: EngineHints): { engine: Engine; rule: EngineRule } {
   const texts = x.texts.filter((s): s is string => !!s);
   const notWeb = texts.some((s) => NOT_WEB.test(s.trim()));
-  if (!notWeb && texts.some((s) => HDR.test(s))) return { engine: 'web', rule: 'hdr' };
   if (notWeb) return { engine: 'mpv', rule: 'container' };
   if (texts.some((s) => CODEC.test(s))) return { engine: 'mpv', rule: 'codec' };
   const g = (x.genres ?? []).map((s) => s.toLowerCase());

@@ -108,7 +108,7 @@ const brief = (l) => l.map((s) => `${s.kind}${s.of ? '/' + s.of : ''}@${s.start}
   let base = '';
   const prov = P.timestampsProvider({ base: () => base, fetch: fetcher, malOf: async (id) => id + 1000, online: () => true });
   const q = { key: 'al:5:3', listId: 5, episode: 3, duration: 1420, film: false, chapters: [] };
-  ok('the service: an empty address (the default) → nothing asked at all', (await prov.find(q)).length === 0 && asked.length === 0);
+  ok('the service: no address given to it (switched off) → nothing asked at all', (await prov.find(q)).length === 0 && asked.length === 0);
   base = BASE;
   const got = await prov.find(q);
   ok('…an address: asked as base/list/episode?duration=', asked[0] === '/5/3?duration=1420', asked);
@@ -135,7 +135,8 @@ const brief = (l) => l.map((s) => `${s.kind}${s.of ? '/' + s.of : ''}@${s.start}
   const DEF = pr.DEFAULT_SKIP_SOURCE;
   ok('the shared source: on by default, at its built-in https address', pr.segmentService() === DEF && /^https:\/\//.test(DEF) && /\{mal\}/.test(DEF) && /\{episode\}/.test(DEF) && /\{duration\}/.test(DEF));
   pr.updateSettings({ playerSkip: { shared: false } }); ok('…switched off → nothing asked', pr.segmentService() === '');
-  pr.updateSettings({ playerSkip: { base: '' } }); ok('…its address emptied → nothing asked', pr.segmentService() === '');
+  pr.updateSettings({ playerSkip: { base: '' } }); ok('…an empty address → the built-in one (not off)', pr.segmentService() === DEF && pr.customSkipSource() === '');
+  pr.updateSettings({ playerSkip: { base: BASE + '/y', shared: false } }); ok('…switched off with an address of one\'s own → nothing asked', pr.segmentService() === '');
   pr.updateSettings({ playerSkip: { base: BASE + '/x/{episode}' } }); ok('…an address of one\'s own used', pr.segmentService() === BASE + '/x/{episode}');
   pr.updateSettings({ playerSkip: {} });
   mode = 'common'; const nShape = asked.length;

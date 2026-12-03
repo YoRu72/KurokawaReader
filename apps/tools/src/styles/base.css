@@ -2102,3 +2102,6 @@ html.pc .kt-seg-addr { min-height: 40px; } html.pc .kt-skip-rows > .switch-row, 
 .settings-view .kt-next-rows .row > .pick-btn { min-height: 48px; } html.pc .settings-view .card .kt-next-rows .row > .pick-btn { min-height: 40px; height: auto; }
 .kt-seg-addr-row { display: flex; gap: 8px; align-items: center; } .kt-seg-addr-row > .kt-seg-addr { flex: 1 1 auto; min-width: 0; }
 .kt-seg-reset { min-height: 48px; flex: 0 0 auto; } html.pc .kt-seg-reset { min-height: 40px; }
+/* P08: Settings → Player → While playing: the same heights as the skip rows. */
+.kt-extra-rows > .switch-row { min-height: 48px; box-sizing: border-box; padding-block: 6px; } html.pc .kt-extra-rows > .switch-row { min-height: 40px; }
+.settings-view .kt-extra-rows .row > .pick-btn { min-height: 48px; } html.pc .settings-view .card .kt-extra-rows .row > .pick-btn { min-height: 40px; height: auto; }

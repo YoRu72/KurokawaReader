@@ -124,7 +124,9 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
     await sleep(3000); const c1 = await card(p);
     ok(`${tag}: …the card at the outro's start, naming S01E02, counting down`, !!c1 && /auto/.test(c1.cls) && /S01E02/.test(c1.text) && (ar ? /يبدأ بعد/.test(c1.text) : /Starts in \d+ s/.test(c1.text)), c1);
     ok(`${tag}: «watched» kept at the outro's start (80 %, before 90 %)`, await watched(p));
-    await clean(p); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P07-nextcard-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) });
+    const bw = await p.$$eval('.kt-next .kt-next-actions .btn', (bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.top)]; }));
+    ok(`${tag}: the card's buttons share one row, equal widths`, bw.length === 2 && Math.abs(bw[0][0] - bw[1][0]) <= 1 && bw[0][1] === bw[1][1], bw);
+    await clean(p); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P08-nextcard-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) });
     const n0 = await p.$eval('.kt-next-count', (e) => e.textContent).catch(() => '');
     await p.keyboard.press('t'); await sleep(2300);
     const c2 = await p.evaluate(() => { const c = document.querySelector('.kt-next'); return c ? { stopped: c.classList.contains('stopped'), count: c.querySelector('.kt-next-count')?.hidden, playing: !!document.querySelector('.kt-player:not(.kt-start) video.kt-video') } : null; });
@@ -164,6 +166,7 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
     const want = lang === 'ar' ? ['مشاهدة الشارة', 'إعادة المشاهدة', 'إغلاق المشغّل'] : ['Watch the credits', 'Watch again', 'Close the player'];
     ok(`${kind} ${lang}: …at the credits the post-play screen (no next-episode card)`, pp && JSON.stringify(pp.buttons) === JSON.stringify(want) && (lang === 'ar' ? /النهاية: A Film/.test(pp.text) : /The end: A Film/.test(pp.text)) && !(await p.$('.kt-next:not(.kt-postplay)')), pp);
     const sizes = await p.$$eval('.kt-postplay button', (bs) => bs.map((b) => b.getBoundingClientRect().height)); ok(`${kind} ${lang}: its buttons ≥ ${kind === 'pc' ? 40 : 48} px`, sizes.every((x) => x >= (kind === 'pc' ? 40 : 48)), sizes);
+    const pw = await p.$$eval('.kt-postplay button', (bs) => bs.map((b) => Math.round(b.getBoundingClientRect().width))); ok(`${kind} ${lang}: its buttons equal widths`, pw.length > 1 && Math.max(...pw) - Math.min(...pw) <= 1, pw);
     await clean(p); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P07-postplay-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) });
     await p.$eval('.kt-post-again', (b) => b.click()); await sleep(800); const at = await p.evaluate(() => document.querySelector('.kt-video').currentTime);
     ok(`${kind} ${lang}: Watch again → back to the start`, at < 3 && !(await p.$('.kt-postplay')), at);
@@ -174,10 +177,10 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
     const tag = `${kind} ${lang}`; const ar = lang === 'ar';
     const { p, ctx } = await page(kind, lang); await p.goto(`${BASE}/#/settings/player`); await p.waitForSelector('.kt-skip-rows', { timeout: 15000 }).catch(() => undefined);
     if (await p.$('#player.collapsed')) await p.click('#player > h3').catch(() => undefined);
-    const g = await p.evaluate(() => { const s = document.querySelector('.kt-skip-rows'); const n = document.querySelector('.kt-next-rows'); return s && n ? { s: s.innerText, n: n.innerText, autos: [...s.querySelectorAll('[data-skip] input')].map((i) => [i.closest('[data-skip]').dataset.skip, i.checked]), addr: s.querySelector('.kt-seg-addr').value } : null; });
+    const g = await p.evaluate(() => { const s = document.querySelector('.kt-skip-rows'); const n = document.querySelector('.kt-next-rows'); return s && n ? { s: s.innerText, n: n.innerText, autos: [...s.querySelectorAll('[data-skip] input')].map((i) => [i.closest('[data-skip]').dataset.skip, i.checked]), addr: s.querySelector('.kt-seg-addr').value, ph: s.querySelector('.kt-seg-addr').placeholder } : null; });
     ok(`${tag}: both groups there`, !!g && (ar ? /التخطّي/.test(g.s) && /الحلقة التالية/.test(g.n) : /Skipping/.test(g.s) && /Next episode/.test(g.n)), g);
     if (!g) { await ctx.close(); continue; }
-    ok(`${tag}: defaults — the buttons on, every auto-skip off, the shared skip-times source on at its own address`, JSON.stringify(g.autos) === JSON.stringify([['buttons', true], ['intro', false], ['recap', false], ['outro', false], ['preview', false], ['shared', true]]) && /^https:\/\/.+\{episode\}/.test(g.addr), g);
+    ok(`${tag}: defaults — the buttons on, every auto-skip off, the shared skip-times source on, its address field empty (placeholder «Built-in address»; no address shown)`, JSON.stringify(g.autos) === JSON.stringify([['buttons', true], ['intro', false], ['recap', false], ['outro', false], ['preview', false], ['shared', true]]) && g.addr === '' && g.ph === (ar ? 'العنوان المدمج' : 'Built-in address') && !/https?:|\{episode\}/.test(g.s), g);
     ok(`${tag}: the key hint is the ${kind === 'pc' ? 'computer\'s (Enter)' : 'phone\'s (a gamepad only)'}`, kind === 'pc' ? /Enter/.test(g.s) : !/Enter/.test(g.s) && (ar ? /ذراع التحكّم/.test(g.s) : /gamepad/.test(g.s)), g.s);
     ok(`${tag}: «Next episode»: the share 99 %, «Still watching?» off`, /99/.test(await p.$eval('.kt-next-rows .kt-buf-num', (i) => i.value)) && !(await p.$eval('.kt-next-rows [data-skip="still"] input', (i) => i.checked)));
     const hs = await p.$$eval('.kt-skip-rows .switch-row, .kt-next-rows .switch-row, .kt-next-rows .kt-buf-num, .kt-seg-addr, .kt-next-rows .pick-btn', (es) => es.map((e) => Math.round(e.getBoundingClientRect().height)));
@@ -190,10 +193,15 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
       ok('pc en: a share typed below 97 kept at 97', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerNext?.percent)) === 97);
       await p.locator('.kt-skip-rows [data-skip="intro"] input').click(); await sleep(200);
       ok('pc en: auto-skip of intros switched on (stored)', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerSkip?.auto?.intro)) === true);
+      const st = () => p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerSkip ?? {});
       const addr = p.locator('.kt-seg-addr'); await addr.fill('ftp://nope'); await addr.dispatchEvent('change'); await sleep(200);
-      ok('pc en: an address that is not http(s) is not kept (emptied: nothing asked)', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerSkip?.base)) === '');
+      ok('pc en: an address that is not http(s) is not kept (the field empty again: the built-in one)', (await st()).base === undefined && (await p.$eval('.kt-seg-addr', (i) => i.value)) === '' && (await p.$eval('.kt-seg-reset', (b) => b.disabled)));
+      await p.locator('.kt-seg-addr').fill('http://127.0.0.1:9/own/{episode}'); await p.locator('.kt-seg-addr').dispatchEvent('change'); await sleep(200);
+      ok('pc en: an address of one\'s own kept and shown; Reset enabled', (await st()).base === 'http://127.0.0.1:9/own/{episode}' && (await p.$eval('.kt-seg-addr', (i) => i.value)) === 'http://127.0.0.1:9/own/{episode}' && !(await p.$eval('.kt-seg-reset', (b) => b.disabled)));
       await p.click('.kt-seg-reset'); await sleep(300);
-      ok('pc en: Reset → the source\'s own address again', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerSkip?.base)) === undefined && /\{episode\}/.test(await p.$eval('.kt-seg-addr', (i) => i.value)));
+      ok('pc en: Reset → the field empty (the built-in address); the source still on', (await st()).base === undefined && (await st()).shared !== false && (await p.$eval('.kt-seg-addr', (i) => i.value)) === '');
+      await p.locator('.kt-seg-addr').fill(''); await p.locator('.kt-seg-addr').dispatchEvent('change'); await sleep(200);
+      ok('pc en: an emptied field does not switch the source off', (await st()).shared !== false && (await st()).base === undefined);
       await p.locator('.kt-skip-rows [data-skip="shared"] input').click(); await sleep(300);
       ok('pc en: the shared source switched off (stored; the address greyed)', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerSkip?.shared)) === false && (await p.$eval('.kt-seg-addr', (i) => i.disabled)));
     }

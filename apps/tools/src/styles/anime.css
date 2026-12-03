@@ -732,7 +732,7 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 /* The next episode's card (src/streams/nextUp.ts): at the end side, above the controls; a phone's full width. */
 .kt-next { position: absolute; inset-inline-end: 16px; bottom: calc(96px + var(--safe-bottom, 0px)); z-index: 7; width: min(360px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 16px; background: rgba(18, 20, 24, 0.9); color: #f1f3f6; box-shadow: 0 6px 24px rgb(0 0 0 / .4); }
 .kt-next-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .kt-next-text b { overflow-wrap: anywhere; } .kt-next-text small { opacity: .8; }
-.kt-next-actions { display: flex; gap: 8px; flex-wrap: wrap; } .kt-next-actions .btn { min-height: 40px; flex: 1 1 auto; justify-content: center; }
+.kt-next-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; } .kt-next-actions .btn { min-height: 40px; min-width: 0; width: 100%; justify-content: center; white-space: normal; text-align: center; }
 .kt-next-play { position: relative; overflow: hidden; } .kt-next-ring { position: absolute; inset: auto 0 0 0; height: 3px; background: rgb(255 255 255 / .25); } .kt-next-ring i { display: block; height: 100%; width: 0; background: #fff; transition: width 1s linear; }
 html:not(.pc) .kt-next { inset-inline: 12px; width: auto; }
 .kt-problem p.kt-problem-msg { margin: 4px 0 12px; line-height: 1.55; }
@@ -998,3 +998,23 @@ html.pc .kt-skipseg { min-height: 44px; }
 .kt-start.counting .kt-centre { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
 .kt-count-big { font: 700 64px/1 var(--font-ui); color: #fff; font-variant-numeric: tabular-nums; }
 .kt-count-hint { color: rgb(255 255 255 / .75); font: 500 14px var(--font-ui); }
+/* P08: the pause overlay (pauseOverlay.ts) — quiet, the app's dark tokens, the controls making way for it. */
+.kt-pause-ov { position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-end; padding: 32px 40px calc(40px + var(--safe-bottom, 0px)); background: linear-gradient(to top, rgb(0 0 0 / .78), rgb(0 0 0 / .35) 55%, rgb(0 0 0 / .15)); pointer-events: none; animation: kt-pause-in .4s ease-out; }
+.kt-pause-box { display: flex; flex-direction: column; gap: 6px; max-width: min(720px, 100%); color: var(--md-on-surface, #f1f3f6); }
+.kt-pause-label { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--md-on-surface-variant, #c4c7cc); }
+.kt-pause-title { font-size: 30px; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
+.kt-pause-ep { font-size: 17px; color: var(--md-on-surface-variant, #c4c7cc); }
+.kt-pause-time { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.kt-pause-sep { opacity: .6; }
+.kt-pause-syn { margin: 4px 0 0; font-size: 15px; line-height: 1.5; color: var(--md-on-surface-variant, #c4c7cc); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.kt-pause-ov.compact { padding: 20px 16px calc(24px + var(--safe-bottom, 0px)); }
+.kt-pause-ov.compact .kt-pause-title { font-size: 20px; } .kt-pause-ov.compact .kt-pause-ep, .kt-pause-ov.compact .kt-pause-time { font-size: 14px; }
+.kt-player.pause-ov .kt-top, .kt-player.pause-ov .kt-bottom, .kt-player.pause-ov .kt-abpill { opacity: 0; pointer-events: none; }
+@keyframes kt-pause-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .kt-pause-ov { animation: none; } }
+/* P08: the sound presets — equal buttons in one row (two rows of two on a narrow phone), none touching. */
+.kt-presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 6px 0 12px; }
+.kt-presets .btn { min-height: 48px; min-width: 0; width: 100%; justify-content: center; text-align: center; white-space: normal; }
+html.pc .kt-presets .btn { min-height: 40px; }
+.kt-presets .btn[aria-pressed='true'] { background: var(--md-inverse-surface, #e3e3e6); color: var(--md-inverse-on-surface, #2f3033); }
+@media (max-width: 480px) { html:not(.pc) .kt-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

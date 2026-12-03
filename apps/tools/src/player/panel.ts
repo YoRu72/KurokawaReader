@@ -87,7 +87,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       num(t('subSpeed'), 'subSpeed', 0.5, 2, 0.001, t('subSpeedHint')), sw(t('subForceLtr'), 'subForceLtr'), sw(t('subAssOverride'), 'subAssOverride', t('subAssOverrideHint'))),
     group(t('ppAudio'), ['audioLangs', 'audioChannels', 'volumeBoost', 'normalize', 'mono', 'balance', 'audioDelay'],
       langList(t('audioPreferredLangs'), t('audioPreferredLangsHint'), () => getPrefs().audioLangs, (v) => set({ audioLangs: v })), pick(t('audioChannels'), 'audioChannels', [['auto', t('audioChannelsAuto')], ['stereo', t('audioChannelsStereo')]]),
-      num(t('volumeBoost'), 'volumeBoost', 0, 200, 10, '%'), sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'), num(t('audioBalance'), 'balance', -100, 100, 5, t('audioBalanceHint')), num(t('audioDelay'), 'audioDelay', 0, 5, 0.05, t('audioDelayHint'))),
+      num(t('volumeBoost'), 'volumeBoost', 0, 100, 10, '%'), sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'), num(t('audioBalance'), 'balance', -100, 100, 5, t('audioBalanceHint')), num(t('audioDelay'), 'audioDelay', 0, 5, 0.05, t('audioDelayHint'))),
     ...(nativePlatform() === 'android' ? [group(t('toolDecoder'), ['hwdec', 'deband', 'gpuNext'],
       ...engineRows('android', () => undefined),
       pick(t('toolDecoder'), 'hwdec', [['hw', t('decoderHw')], ['direct', t('decoderDirect')], ['sw', t('decoderSoftware')]]), sw(t('decoderDeband'), 'deband', t('decoderDebandHint')), sw(t('decoderGpuNext'), 'gpuNext', t('decoderGpuNextHint')),

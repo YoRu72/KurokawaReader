@@ -92,7 +92,7 @@ export async function watchEpisode(a: Anime, ep: number, title: string, release?
 /** An episode as picking by itself sees it (src/streams/autoplay.ts). */
 async function animeTarget(a: Anime, ep: number, title: string, after?: () => void): Promise<import('../streams/autoplay').WatchTarget> {
   const query = await buildQuery(a, ep);
-  const meta = { anilistId: a.id, title, episode: ep || undefined, cover: a.cover };
+  const meta = { anilistId: a.id, title, episode: ep || undefined, cover: a.cover, synopsis: synopsisLine(a.description) };
   return { title, target: { kind: 'anime', query }, parentId: `anime:${a.id}`, type: 'series', videoId: `anilist:${a.id}:${ep}`, season: 1, episode: ep, meta,
     torrent: (r, startup) => watchWith({ title, find: async () => r, meta: (best) => ({ ...meta, provider: best.provider, hash: best.hash, fileIdx: best.fileIdx }), pick: (x) => episodeFile(x, ep), picked: (r2) => rememberPick(a.id, r2), choose: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')), after, ...(startup ? { startup } : {}) }),
     list: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')),
@@ -121,7 +121,7 @@ async function plainEpisode(a: Anime, ep: number, title: string, release?: Torre
       if (p?.batch && covers) return { title: p.title, link: p.link, hash: p.hash, size: 0, seeders: 0, leechers: 0, downloads: 0, accuracy: 'high', provider: p.provider, type: 'batch' };
       return findBest(a, ep);
     },
-    meta: (best) => ({ anilistId: a.id, title, episode: ep || undefined, cover: a.cover, provider: best.provider, hash: best.hash, fileIdx: best.fileIdx }),
+    meta: (best) => ({ anilistId: a.id, title, episode: ep || undefined, cover: a.cover, synopsis: synopsisLine(a.description), provider: best.provider, hash: best.hash, fileIdx: best.fileIdx }),
     pick: (x) => episodeFile(x, ep),
     picked: (r) => rememberPick(a.id, r),
     choose: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')),
@@ -208,3 +208,5 @@ export async function watchWith(o: { title: string; have?: () => Promise<Task | 
   }
   await run();
 }
+/** The synopsis's first sentence or so, short enough for one line of the pause overlay. */
+function synopsisLine(d?: string): string | undefined { const x = (d ?? '').replace(/\s+/g, ' ').trim(); if (!x) return undefined; const m = /^(.{40,220}?[.!?。])\s/.exec(x + ' '); return m ? m[1] : x.length > 220 ? `${x.slice(0, 217)}…` : x; }
