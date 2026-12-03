@@ -4,7 +4,7 @@
 import type { Segment, SegKind } from './segments';
 
 export interface Chapter { start: number; end?: number; title: string }
-type Kind = Exclude<SegKind, 'mixed'> | 'mixedIntro' | 'mixedOutro';
+type Kind = Exclude<SegKind, 'mixed' | 'sponsor' | 'silence'> | 'mixedIntro' | 'mixedOutro';
 
 /** Whole titles, lower-cased, by kind. */
 export const CHAPTER_WORDS: Record<Kind, string[]> = {
@@ -48,27 +48,35 @@ export function normTitle(title: string): string {
   x = x.replace(/\s+(?:\d+|[ivx]+)\s*$/u, '').replace(/^(op|ed)\s*\d+$/u, '$1').replace(/\s*\d+$/u, '');
   return x.replace(/\s+/g, ' ').trim();
 }
-/** The kind a chapter title names, or null. */
-export function chapterKind(title: string): Kind | 'weakIntro' | null {
+/** A chapter a video add-on wrote with the sponsor-segment convention: «[SponsorBlock]: <what>» — its words. */
+export const SPONSOR_MARK = /^\[SponsorBlock\]:?\s*(.*)$/i;
+/** The kind a chapter title names, or null. A whole title first; then the part before a separator («Opening - <song>»,
+ *  «ED: <song>», «Recap | …»), so a title that only begins with the word, without one, is not taken («Opening Night»). */
+export function chapterKind(title: string): Kind | 'weakIntro' | 'sponsor' | null {
+  if (SPONSOR_MARK.test(title || '')) return 'sponsor';
   const raw = (title || '').normalize('NFKC').toLowerCase();
   if (/\b(post|mid|after)[\s-]?credits?\b/.test(raw)) return 'post';
-  const n = normTitle(title);
-  if (!n) return null;
-  if (WEAK_INTRO.has(n)) return 'weakIntro';
-  return LOOKUP.get(n) ?? null;
+  const whole = (t: string): Kind | 'weakIntro' | null => { const n = normTitle(t); if (!n) return null; if (WEAK_INTRO.has(n)) return 'weakIntro'; return LOOKUP.get(n) ?? null; };
+  const k = whole(title); if (k) return k;
+  const head = /^(.+?)\s*(?:\s[-–—|]\s|[:：|｜「『])/u.exec((title || '').normalize('NFKC'));
+  return head ? whole(head[1]) : null;
 }
 
 /** The chapters as segments (at least two chapters and a known length; parts are checked for length when merged). */
 export function chapterSegments(chapters: Chapter[], duration: number): Segment[] {
-  if (!(duration > 0) || !chapters || chapters.length < 2) return [];
+  // (Sponsor stretches count even in a file with one chapter; the episode's parts need two at least.)
+  if (!(duration > 0) || !chapters || !chapters.length) return [];
+  const few = chapters.length < 2;
   const cs = [...chapters].filter((c) => Number.isFinite(c.start)).sort((a, b) => a.start - b.start);
   const kinds = cs.map((c) => chapterKind(c.title));
   const strongIntro = kinds.includes('intro');
   const out: Segment[] = [];
   cs.forEach((c, i) => {
-    const k = kinds[i]; if (!k || (k === 'weakIntro' && strongIntro)) return;
-    const end = i + 1 < cs.length ? cs[i + 1].start : duration;
+    const k = kinds[i]; if (!k || (k === 'weakIntro' && strongIntro) || (few && k !== 'sponsor')) return;
+    // (A sponsor chapter keeps its own end — the add-on wrote it; the others run to the next chapter.)
+    const end = k === 'sponsor' && Number.isFinite(c.end) && (c.end as number) > c.start ? (c.end as number) : i + 1 < cs.length ? cs[i + 1].start : duration;
     const base = { start: c.start, end, source: 'chapters' as const, confidence: k === 'weakIntro' ? 0.7 : 0.9 };
+    if (k === 'sponsor') { out.push({ ...base, kind: 'sponsor', label: SPONSOR_MARK.exec(c.title)?.[1] ?? '' }); return; }
     if (k === 'mixedIntro') out.push({ ...base, kind: 'mixed', of: 'intro' });
     else if (k === 'mixedOutro') out.push({ ...base, kind: 'mixed', of: 'outro' });
     else out.push({ ...base, kind: k === 'weakIntro' ? 'intro' : k });

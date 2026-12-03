@@ -23,8 +23,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const M = (() => { const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; })();
   const segs = [{ kind: 'intro', start: 10, end: 100, source: 'chapters', confidence: 0.9 }, { kind: 'outro', start: 1300, end: 1390, source: 'chapters', confidence: 0.9 }];
   const mk = () => { let n = 1000; const S = new M.SkipState(() => n); S.setSegments(segs, 1420); return { S, go: (ms) => { n += ms; } }; };
-  const P = (o = {}) => ({ controls: false, playing: true, scrubbing: false, prefs: { buttons: true, auto: { intro: false, recap: false, outro: false, preview: false }, ...o } });
-  ok('numbers: shown 10 s; buttons on, every auto-skip off by default', M.SKIP_SHOW_MS === 10000 && M.SKIP_DEFAULTS.buttons === true && Object.values(M.SKIP_DEFAULTS.auto).every((v) => v === false));
+  // (Settings' shape — the buttons, auto per kind — as the modes the rules read.)
+  const modes = (o = {}) => { const m = { ...M.SKIP_DEFAULTS.mode, ...(o.mode || {}) }; for (const k of ['intro', 'recap', 'outro', 'preview']) m[k] = o.auto?.[k] ? 'auto' : o.buttons === false ? 'off' : m[k]; return { mode: m }; };
+  const P = (o = {}) => ({ controls: false, playing: true, scrubbing: false, prefs: modes(o) });
+  ok('numbers: shown 10 s; a button for every kind, no auto-skip, silences left alone by default', M.SKIP_SHOW_MS === 10000 && ['intro', 'recap', 'outro', 'preview', 'sponsor'].every((k) => M.SKIP_DEFAULTS.mode[k] === 'button') && M.SKIP_DEFAULTS.mode.silence === 'off');
   { const { S, go } = mk(); const v0 = S.tick(5, P()); const v1 = S.tick(10, P());
     ok('before the part: nothing; entering it: the button floats', v0.mode === 'none' && v1.mode === 'float' && v1.seg.kind === 'intro');
     let v; for (let i = 0; i < 9; i++) { go(1000); v = S.tick(11 + i, P()); } ok('9 s on: still floating, 90 % used', v.mode === 'float' && Math.abs(v.progress - 0.9) < 0.01, v);
@@ -45,7 +47,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok('not while scrubbing, not while paused', !S.tick(12, { ...p, scrubbing: true }).auto && !S.tick(12, { ...p, playing: false }).auto && !!S.tick(12, p).auto); }
   { const { S } = mk(); const p = P({ auto: { intro: false, recap: false, outro: true, preview: false } }); const v = S.tick(1301, p);
     ok('auto-skip of the credits with nothing after them: the next episode offered', v.auto && v.auto.offerNext === true && v.auto.to === 1390, v); }
-  { const { S } = mk(); const v = S.tick(12, { ...P(), prefs: { buttons: false, auto: { intro: false, recap: false, outro: false, preview: false } } }); ok('the buttons off: none', v.mode === 'none'); }
+  { const { S } = mk(); const v = S.tick(12, { ...P(), prefs: modes({ buttons: false }) }); ok('the buttons off: none', v.mode === 'none'); }
+  { // Sponsor stretches (chapters a video add-on marks) and silences, kinds of their own with their own choices.
+    let n = 1000; const S = new M.SkipState(() => n);
+    const sp = { kind: 'sponsor', start: 30, end: 60, source: 'chapters', confidence: 0.9, label: 'Sponsor' }; const si = { kind: 'silence', start: 80, end: 84, source: 'silence', confidence: 1 };
+    S.setSegments([sp, si], 120);
+    const b = S.tick(31, P()); ok('a sponsor stretch: a button by default, carrying its words', b.mode === 'float' && b.seg.kind === 'sponsor' && b.seg.label === 'Sponsor');
+    ok('…«off»: nothing', S.tick(32, P({ mode: { sponsor: 'off' } })).mode === 'none');
+    const S2 = new M.SkipState(() => n); S2.setSegments([sp, si], 120); const a = S2.tick(31, P({ mode: { sponsor: 'auto' } }));
+    ok('…«auto»: skipped to its end, with a toast (not quiet)', a.auto && a.auto.kind === 'sponsor' && a.auto.to === 60 && a.auto.quiet === false, a);
+    ok('a silence: nothing by default (no button ever)', S2.tick(81, P()).mode === 'none' && !S2.tick(81, P()).auto);
+    const S3 = new M.SkipState(() => n); S3.setSegments([si], 120); S3.userSeek(81); const q = S3.tick(81, P({ mode: { silence: 'auto' } }));
+    ok('…«Skip silences» on: jumped over quietly to 0.2 s before its end, once (even after a seek into it)', q.auto && q.auto.quiet && Math.abs(q.auto.to - 83.8) < 1e-9 && !S3.tick(81.5, P({ mode: { silence: 'auto' } })).auto, q); }
   { const { S } = mk(); ok('pressed: where it lands', S.press(segs[0]).to === 100); }
 
   // ---- in a browser
@@ -53,7 +66,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const MEDIA = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-skipbutton-'));
   let PROBE;
   try {
-    fs.writeFileSync(path.join(MEDIA, 'meta.txt'), ';FFMETADATA1\n' + [[0, 5, 'Cold open'], [5, 35, 'Opening'], [35, 120, 'Part A'], [120, 145, 'Ending'], [145, 150, 'Next Episode']].map(([a, b, tt]) => `[CHAPTER]\nTIMEBASE=1/1000\nSTART=${a * 1000}\nEND=${b * 1000}\ntitle=${tt}\n`).join(''));
+    fs.writeFileSync(path.join(MEDIA, 'meta.txt'), ';FFMETADATA1\n' + [[0, 5, 'Cold open'], [5, 35, 'Opening'], [35, 60, 'Part A'], [60, 70, '[SponsorBlock]: Sponsor'], [70, 120, 'Part B'], [120, 145, 'Ending'], [145, 150, 'Next Episode']].map(([a, b, tt]) => `[CHAPTER]\nTIMEBASE=1/1000\nSTART=${a * 1000}\nEND=${b * 1000}\ntitle=${tt}\n`).join(''));
     execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=5', '-f', 'lavfi', '-i', 'sine=frequency=440', '-i', path.join(MEDIA, 'meta.txt'), '-map_metadata', '2', '-map_chapters', '2', '-map', '0:v', '-map', '1:a', '-t', '150', '-c:v', 'libvpx', '-b:v', '60k', '-g', '5', '-c:a', 'libopus', '-b:a', '16k', path.join(MEDIA, 'ep.webm')]);
     PROBE = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_chapters', '-show_format', path.join(MEDIA, 'ep.webm')]).toString());
   } catch (e) { console.log('ffmpeg not available — skipped the browser part'); end(); return; }
@@ -89,7 +102,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   };
   const play = async (p, cue = true) => {
     for (let i = 0; i < 5; i++) { await p.evaluate((b) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: `${b}/media/ep.webm`, name: 'Show · Episode 3', path: '/shows/ep.webm', subs: [`${b}/media/ep.srt`] } })), BASE); if (await p.waitForSelector('.kt-player video.kt-video', { timeout: 3000 }).then(() => true, () => false)) break; }
-    await p.waitForFunction(() => document.querySelector('.kt-player')?.dataset.segments === '3', null, { timeout: 15000 }).catch(() => undefined);
+    await p.waitForFunction(() => document.querySelector('.kt-player')?.dataset.segments === '4', null, { timeout: 15000 }).catch(() => undefined);
     if (cue) await p.waitForSelector('.kt-subs .kt-cue', { timeout: 8000 }).catch(() => undefined);
   };
   const now = (p) => p.evaluate(() => document.querySelector('.kt-video').currentTime);
@@ -101,7 +114,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const [kind, lang] of [['pc', 'en'], ['pc', 'ar'], ['phone', 'en'], ['phone', 'ar']]) {
     const tag = `${kind} ${lang}`; const ar = lang === 'ar';
     const { p, ctx } = await page(kind, lang); await play(p);
-    ok(`${tag}: the file's chapters became 3 parts (intro, credits, preview)`, (await p.evaluate(() => document.querySelector('.kt-player')?.dataset.segments)) === '3');
+    ok(`${tag}: the file's chapters became 4 parts (intro, a sponsor stretch, credits, preview)`, (await p.evaluate(() => document.querySelector('.kt-player')?.dataset.segments)) === '4');
     await seek(p, 6); await p.evaluate(() => document.querySelector('.kt-video').play()); await sleep(1200);
     const label = await p.$eval('.kt-skipseg', (b) => b.textContent).catch(() => null);
     ok(`${tag}: entering the intro → the button «${ar ? 'تخطّي المقدمة' : 'Skip intro'}»`, (await visible(p)) && label === (ar ? 'تخطّي المقدمة' : 'Skip intro'), label);
@@ -119,6 +132,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     else await p.$eval('.kt-skipseg', (b) => b.click());
     await sleep(500); const at = await now(p);
     ok(`${tag}: ${kind === 'pc' ? 'Enter' : 'a tap'} → the intro's end (35 s)`, at >= 34.5 && at < 40, at);
+    // (A chapter marked with the sponsor-segment convention: its own button, with its words.)
+    await seek(p, 61); await sleep(1200); const sl = await p.$eval('.kt-skipseg', (b) => (b.hidden ? null : b.textContent)).catch(() => null);
+    ok(`${tag}: a sponsor chapter → «${ar ? 'تخطّي الرعاية' : 'Skip sponsor'} · Sponsor»`, sl === `${ar ? 'تخطّي الرعاية' : 'Skip sponsor'} · Sponsor`, sl);
     // (A gamepad's A, in the credits.)
     await seek(p, 122); await sleep(1200);
     const cl = await p.$eval('.kt-skipseg', (b) => (b.hidden ? null : b.textContent)).catch(() => null);

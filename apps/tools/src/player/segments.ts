@@ -1,14 +1,17 @@
 // Skip segments: the parts of an episode a viewer may jump over — the intro, a recap, the outro (the credits), the
-// next episode's preview, a «mixed» part (an intro or an outro laid over the story) — each a time range with the
-// source that told it and how sure it is; and a post-credits scene, never a skip of its own but where skipping the
+// next episode's preview, a «mixed» part (an intro or an outro laid over the story), a sponsor stretch (chapters a
+// video add-on marks with the sponsor-segment convention), a silence (found in a local file) — each a time range
+// with the source that told it and how sure it is; and a post-credits scene, never a skip of its own but where skipping the
 // credits lands. Pure: the sources' answers merged (merge), the one playing now (activeAt), where a skip lands
 // (skipTarget). The sources are in segSources.ts; the button and auto-skip in skipState.ts and skipHost.ts.
 
-export type SegKind = 'intro' | 'recap' | 'outro' | 'preview' | 'mixed' | 'post';
+export type SegKind = 'intro' | 'recap' | 'outro' | 'preview' | 'mixed' | 'post' | 'sponsor' | 'silence';
 /** Who told it: the file's own chapters, a timestamp service, our own audio fingerprint (P11), or a guess. */
-export type SegSource = 'chapters' | 'timestamps' | 'fingerprint' | 'heuristic';
+export type SegSource = 'chapters' | 'timestamps' | 'fingerprint' | 'heuristic' | 'silence';
 /** What auto-skip and the labels know: a mixed part counts as the side it stands for, when known. */
-export type SkipKind = 'intro' | 'recap' | 'outro' | 'preview';
+export type SkipKind = 'intro' | 'recap' | 'outro' | 'preview' | 'sponsor' | 'silence';
+/** The episode's own parts (the «Skip …» buttons and their auto-skip switches); sponsor and silence keep their own settings. */
+export const EPISODE_KINDS = ['intro', 'recap', 'outro', 'preview'] as const;
 export interface Segment {
   kind: SegKind; start: number; end: number; source: SegSource;
   /** 0..1: how sure the source is (chapters named plainly 0.9, a service's answer 0.8 or its own, a guess lower). */
@@ -17,6 +20,8 @@ export interface Segment {
   of?: 'intro' | 'outro';
   /** The length of the file the source measured it on (a service's), when it says. */
   measuredOn?: number;
+  /** A sponsor stretch's own words (its chapter title after the marker). */
+  label?: string;
 }
 
 export const SEG = {
@@ -28,7 +33,7 @@ export const SEG = {
   /** Parts of one kind this close are one part. */ joinGap: 1,
 };
 /** The sources in their order: the file's own chapters first, then the service, then our fingerprint. */
-export const PRIORITY: SegSource[] = ['chapters', 'timestamps', 'fingerprint', 'heuristic'];
+export const PRIORITY: SegSource[] = ['chapters', 'timestamps', 'fingerprint', 'heuristic', 'silence'];
 const rank = (s: SegSource): number => PRIORITY.indexOf(s);
 
 /** The side a part stands for (a mixed part's own side), or null when it is never skipped by itself. */
@@ -37,17 +42,19 @@ export function skipKindOf(s: Pick<Segment, 'kind' | 'of'>): SkipKind | null {
   return s.kind === 'post' ? null : s.kind;
 }
 /** The button's words: «Skip intro», «Skip recap», «Skip credits», «Skip preview»; a mixed part of no known side «Skip». */
-export function labelKey(s: Pick<Segment, 'kind' | 'of'>): 'skipIntro' | 'skipRecap' | 'skipCredits' | 'skipPreview' | 'skipPart' {
+export function labelKey(s: Pick<Segment, 'kind' | 'of'>): 'skipIntro' | 'skipRecap' | 'skipCredits' | 'skipPreview' | 'skipPart' | 'skipSponsorBtn' {
   const k = skipKindOf(s);
+  if (k === 'sponsor' || k === 'silence') return 'skipSponsorBtn';
   return k === 'intro' ? 'skipIntro' : k === 'recap' ? 'skipRecap' : k === 'outro' ? 'skipCredits' : k === 'preview' ? 'skipPreview' : 'skipPart';
 }
 /** The toast after an auto-skip: «Skipped the intro» … */
-export function skippedKey(k: SkipKind): 'skippedIntro' | 'skippedRecap' | 'skippedCredits' | 'skippedPreview' {
+export function skippedKey(k: SkipKind): 'skippedIntro' | 'skippedRecap' | 'skippedCredits' | 'skippedPreview' | 'skippedSponsor' {
+  if (k === 'sponsor' || k === 'silence') return 'skippedSponsor';
   return k === 'intro' ? 'skippedIntro' : k === 'recap' ? 'skippedRecap' : k === 'outro' ? 'skippedCredits' : 'skippedPreview';
 }
 /** What one source may supply only once (the first source in order that has it wins it): a mixed part counts as its side. */
 const category = (s: Segment): string => (s.kind === 'mixed' ? s.of ?? 'mixed' : s.kind);
-export const segId = (s: Segment): string => `${s.source}:${s.kind}:${s.start.toFixed(2)}:${s.end.toFixed(2)}`;
+export const segId = (s: Pick<Segment, 'source' | 'kind' | 'start' | 'end'>): string => `${s.source}:${s.kind}:${s.start.toFixed(2)}:${s.end.toFixed(2)}`;
 export const isOutro = (s: Pick<Segment, 'kind' | 'of'>): boolean => skipKindOf(s) === 'outro';
 
 /** A tolerance for a service's measured length against this file's. */
@@ -61,8 +68,10 @@ function clean(list: Segment[], duration: number, film: boolean): Segment[] {
     if (!s0 || typeof s0.start !== 'number' || typeof s0.end !== 'number' || Number.isNaN(s0.start) || Number.isNaN(s0.end)) continue;
     if (s0.measuredOn !== undefined && s0.measuredOn > 0 && Math.abs(s0.measuredOn - duration) > tolerance(duration)) continue;
     const start = Math.max(0, s0.start); const end = Math.min(duration, s0.end === Infinity ? duration : s0.end);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || start >= duration || end - start < SEG.minLen) continue;
-    const top = s0.kind === 'post' ? Infinity : isOutro(s0) && film ? SEG.maxFilmOutro : SEG.maxLen;
+    // (A sponsor stretch may be short and long; a silence is checked where it is found.)
+    const free = s0.kind === 'sponsor' || s0.kind === 'silence';
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start >= duration || end - start < (free ? 0.5 : SEG.minLen)) continue;
+    const top = s0.kind === 'post' || free ? Infinity : isOutro(s0) && film ? SEG.maxFilmOutro : SEG.maxLen;
     if (end - start > top) continue;
     out.push({ ...s0, start, end, confidence: Math.max(0, Math.min(1, Number.isFinite(s0.confidence) ? s0.confidence : 0.5)) });
   }
@@ -70,7 +79,7 @@ function clean(list: Segment[], duration: number, film: boolean): Segment[] {
   const joined: Segment[] = [];
   for (const s of out) {
     const prev = [...joined].reverse().find((x) => x.kind === s.kind && x.of === s.of);
-    if (prev && s.start - prev.end <= SEG.joinGap && s.start >= prev.start) { prev.end = Math.max(prev.end, s.end); prev.confidence = Math.max(prev.confidence, s.confidence); continue; }
+    if (prev && s.kind !== 'sponsor' && s.start - prev.end <= SEG.joinGap && s.start >= prev.start) { prev.end = Math.max(prev.end, s.end); prev.confidence = Math.max(prev.confidence, s.confidence); continue; }
     joined.push({ ...s });
   }
   return joined;
@@ -82,8 +91,9 @@ function clean(list: Segment[], duration: number, film: boolean): Segment[] {
  *  - overlapping parts: the higher source (then the surer one) keeps its range, the other is cut to its larger free
  *    side, and dropped when that is under the minimum. */
 export function merge(lists: Segment[][], duration: number, film = false): Segment[] {
-  if (!(duration >= SEG.realContent)) return [];
-  const all = lists.flatMap((l) => clean(l ?? [], duration, film));
+  if (!(duration > 0)) return [];
+  // (A short clip has no episode parts — but a video's sponsor stretches count at any length.)
+  const all = lists.flatMap((l) => clean(l ?? [], duration, film)).filter((s) => duration >= SEG.realContent || s.kind === 'sponsor');
   const winner = new Map<string, SegSource>();
   for (const s of [...all].sort((a, b) => rank(a.source) - rank(b.source))) if (!winner.has(category(s))) winner.set(category(s), s.source);
   const chosen = all.filter((s) => winner.get(category(s)) === s.source);
@@ -97,7 +107,7 @@ export function merge(lists: Segment[][], duration: number, film = false): Segme
       if (before <= 0 && after <= 0) { gone = true; break; }
       if (before >= after) end = p.start; else start = p.end;
     }
-    if (gone || end - start < SEG.minLen) continue;
+    if (gone || end - start < (s.kind === 'sponsor' || s.kind === 'silence' ? 0.5 : SEG.minLen)) continue;
     placed.push({ ...s, start, end });
   }
   return placed.sort((a, b) => a.start - b.start);

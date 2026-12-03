@@ -25,6 +25,7 @@ const brief = (l) => l.map((s) => `${s.kind}${s.of ? '/' + s.of : ''}@${s.start}
     ['Post-Credits Scene', 'post'], ['After Credits', 'post'], ['Cパート', 'post'],
     ['Mixed OP', 'mixedIntro'], ['Mixed Credits', 'mixedOutro'],
     ['Intro', 'weakIntro'], ['Prologue', 'weakIntro'],
+    ['[SponsorBlock]: Sponsor', 'sponsor'], ['[SponsorBlock] Self-promotion', 'sponsor'], ['Opening - Kirameki no Uta', 'intro'], ['OP: Song', 'intro'], ['ED「夢」', 'outro'], ['Recap | the story so far', 'recap'], ['Ending – Credits', 'outro'],
     ['Part A', null], ['Chapter 3', null], ['Opening Night', null], ['The Ending of Everything', null], ['Aパート', null], ['', null], ['Episode', null],
   ];
   const wrong = titles.filter(([t, k]) => C.chapterKind(t) !== k).map(([t, k]) => [t, k, C.chapterKind(t)]);
@@ -34,6 +35,10 @@ const brief = (l) => l.map((s) => `${s.kind}${s.of ? '/' + s.of : ''}@${s.start}
   { const s = ch([[0, 'Prologue'], [90, 'Opening'], [180, 'Part A'], [1260, 'Ending'], [1350, 'Preview']], 1380);
     ok('chapters: each runs to the next one\'s start, the last to the end; a bare «Prologue» ignored when «Opening» is there', JSON.stringify(brief(s)) === JSON.stringify(['intro@90-180:chapters', 'outro@1260-1350:chapters', 'preview@1350-1380:chapters']), brief(s)); }
   { const s = ch([[0, 'Intro'], [80, 'Part A']], 1400); ok('chapters: a bare «Intro» counts when no chapter says «Opening» (less sure)', s.length === 1 && s[0].kind === 'intro' && s[0].confidence < 0.9, s); }
+  { const s = C.chapterSegments([{ start: 12, end: 40, title: '[SponsorBlock]: Sponsor' }], 300);
+    ok('a sponsor chapter: kept even alone, its own end, its words', s.length === 1 && s[0].kind === 'sponsor' && s[0].end === 40 && s[0].label === 'Sponsor', s); }
+  { const s = G.merge([C.chapterSegments([{ start: 0, title: 'Intro' }, { start: 10, end: 14, title: '[SponsorBlock]: Sponsor' }, { start: 14, title: 'Main' }], 60)], 60);
+    ok('a 60 s video: its sponsor stretch (4 s) kept; no episode parts on a clip that short', JSON.stringify(brief(s)) === JSON.stringify(['sponsor@10-14:chapters']), brief(s)); }
   ok('chapters: one chapter, or no length → none', ch([[0, 'Opening']], 1400).length === 0 && ch([[0, 'Opening'], [90, 'A']], 0).length === 0);
 
   // (A clip made here with chapters, read back by ffprobe — as the player reads a file's.)
@@ -119,6 +124,37 @@ const brief = (l) => l.map((s) => `${s.kind}${s.of ? '/' + s.of : ''}@${s.start}
   mode = 'slow'; const t0 = Date.now(); const slow = await prov.find(q); const took = Date.now() - t0;
   ok(`…no answer → given up at 4 s (${took} ms)`, slow.length === 0 && took >= 3900 && took < 5000, took);
   ok('the fingerprint slot (P11) finds nothing yet', (await P.fingerprintProvider().find(q)).length === 0);
+
+  // ---- the shared skip-times source: on by default at its built-in address; the request as the released player made it
+  const pr = await (async () => { const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } };
+    // (A page that takes anything: the settings' look applied to nothing.)
+    const anything = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : k === 'contains' ? () => false : anything()), set: () => true, apply: () => anything() });
+    globalThis.window = globalThis.window || globalThis; globalThis.document = globalThis.document || anything();
+    const out = await esb.build({ stdin: { contents: "export * from './player/skipPrefs'; export { updateSettings } from './settings'; export { updatePrefs } from './player/prefs';", resolveDir: SRC, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node' });
+    const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; })();
+  const DEF = pr.DEFAULT_SKIP_SOURCE;
+  ok('the shared source: on by default, at its built-in https address', pr.segmentService() === DEF && /^https:\/\//.test(DEF) && /\{mal\}/.test(DEF) && /\{episode\}/.test(DEF) && /\{duration\}/.test(DEF));
+  pr.updateSettings({ playerSkip: { shared: false } }); ok('…switched off → nothing asked', pr.segmentService() === '');
+  pr.updateSettings({ playerSkip: { base: '' } }); ok('…its address emptied → nothing asked', pr.segmentService() === '');
+  pr.updateSettings({ playerSkip: { base: BASE + '/x/{episode}' } }); ok('…an address of one\'s own used', pr.segmentService() === BASE + '/x/{episode}');
+  pr.updateSettings({ playerSkip: {} });
+  mode = 'common'; const nShape = asked.length;
+  const viaDefault = P.timestampsProvider({ base: () => DEF.replace(/^https:\/\/[^/]+/, BASE), fetch: fetcher, malOf: async (id) => id + 1000, online: () => true });
+  const gotDef = await viaDefault.find(q);
+  ok('the default request (on a stand-in): MAL id and episode in the path, op/ed/mixed-op/mixed-ed/recap asked, the length rounded', asked[nShape] === '/v2/skip-times/1005/3?types[]=op&types[]=ed&types[]=mixed-op&types[]=mixed-ed&types[]=recap&episodeLength=1420', asked[nShape]);
+  ok('…its answer read (found, results, skipType, interval, episodeLength)', gotDef.length === 2 && gotDef[0].kind === 'intro' && gotDef[1].kind === 'mixed', gotDef);
+  ok('…no MAL id for the title → nothing asked', (await P.timestampsProvider({ base: () => DEF.replace(/^https:\/\/[^/]+/, BASE), fetch: fetcher, malOf: async () => undefined, online: () => true }).find(q)).length === 0 && asked.length === nShape + 1);
+
+  // ---- the older choices carried over (the player's own panel: «Skip openings» off/button/auto, «Sponsor segments», «Skip silences»)
+  const md = () => pr.skipPrefs().mode; const four = (m) => ['intro', 'recap', 'outro', 'preview'].map((k) => m[k]).join();
+  ok('nothing stored: a button for each part and sponsor stretch, silences left alone', four(md()) === 'button,button,button,button' && md().sponsor === 'button' && md().silence === 'off', md());
+  pr.updatePrefs({ autoSkip: 'auto' }); ok('«Skip openings: auto» kept → every part skipped by itself', four(md()) === 'auto,auto,auto,auto', md());
+  pr.updatePrefs({ autoSkip: 'off' }); ok('«Skip openings: off» kept → no buttons, no auto-skip', four(md()) === 'off,off,off,off', md());
+  pr.updatePrefs({ autoSkip: 'button' }); ok('«Skip openings: a button» kept → buttons', four(md()) === 'button,button,button,button');
+  pr.updatePrefs({ autoSkip: 'auto' }); pr.updateSettings({ playerSkip: { auto: { intro: false } } }); ok('a newer per-kind switch wins over the older choice', md().intro === 'button' && md().recap === 'auto', md());
+  pr.updateSettings({ playerSkip: {} }); pr.updatePrefs({ autoSkip: 'button', skipSponsor: 'auto' }); ok('«Sponsor segments: auto» kept', md().sponsor === 'auto');
+  pr.updatePrefs({ skipSponsor: 'off' }); ok('«Sponsor segments: off» kept', md().sponsor === 'off');
+  pr.updatePrefs({ skipSilence: true }); ok('«Skip silences» on kept → silences skipped by themselves', md().silence === 'auto');
 
   // ---- all of them merged, and kept per title and episode
   mode = 'ours'; base = BASE; const n0 = asked.length;

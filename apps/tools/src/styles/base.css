@@ -2100,3 +2100,5 @@ html.pc .kt-buf-num, html.pc .settings-view .card .row > input.kt-buf-num[type=n
 html.pc .kt-seg-addr { min-height: 40px; } html.pc .kt-skip-rows > .switch-row, html.pc .kt-next-rows > .switch-row { min-height: 40px; }
 .kt-skip-keys { margin: 4px 0 8px; }
 .settings-view .kt-next-rows .row > .pick-btn { min-height: 48px; } html.pc .settings-view .card .kt-next-rows .row > .pick-btn { min-height: 40px; height: auto; }
+.kt-seg-addr-row { display: flex; gap: 8px; align-items: center; } .kt-seg-addr-row > .kt-seg-addr { flex: 1 1 auto; min-width: 0; }
+.kt-seg-reset { min-height: 48px; flex: 0 0 auto; } html.pc .kt-seg-reset { min-height: 40px; }

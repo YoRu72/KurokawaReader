@@ -9,7 +9,7 @@ import { h, toast } from '../ui/dom';
 import { t } from '../i18n';
 import { request } from '../http';
 import { SkipState } from './skipState';
-import { labelKey, skippedKey, type Segment } from './segments';
+import { labelKey, skippedKey, EPISODE_KINDS, type Segment } from './segments';
 import { findSegments, chaptersProvider, timestampsProvider, fingerprintProvider, type SegQuery } from './segSources';
 import { skipPrefs, segmentService } from './skipPrefs';
 import type { Chapter } from './chapterKinds';
@@ -22,6 +22,8 @@ export interface SkipHostOpts {
   /** What to ask the sources, once the length is known (null: nothing to ask — no title, no chapters). */
   query: (duration: number, chapters: Chapter[]) => Omit<SegQuery, 'chapters' | 'duration'>;
   chapters: () => Promise<Chapter[]>;
+  /** Silences of a local file (when «Skip silences» is on): found once, jumped over quietly. */
+  silences?: () => Promise<{ start: number; end: number }[]>;
   now?: () => number;
 }
 export interface SkipHost {
@@ -56,27 +58,33 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
     const dur = await new Promise<number>((res) => { if (o.video.duration > 0 && Number.isFinite(o.video.duration)) res(o.video.duration); else o.video.addEventListener('loadedmetadata', () => res(o.video.duration), { once: true }); });
     if (stopped || !(dur > 0) || !Number.isFinite(dur)) return;
     const chapters = await o.chapters().catch(() => [] as Chapter[]); if (stopped) return;
-    const base = segmentService();
+    // (The shared source asked only while some part of an episode is wanted — a button or auto-skip —, as before.)
+    const want = skipPrefs(); const base = EPISODE_KINDS.some((k) => want.mode[k] !== 'off') ? segmentService() : '';
     const providers = [chaptersProvider, timestampsProvider({ base: () => base, fetch: (u, x) => request(u, x),
       malOf: async (id) => (await import('../anilist')).idsOf(id).then((i) => (i as { mal?: number }).mal), online: () => navigator.onLine !== false }), fingerprintProvider()];
     const segs = await findSegments({ ...o.query(dur, chapters), chapters, duration: dur }, providers, base).catch(() => [] as Segment[]);
     if (stopped) return;
     state.setSegments(segs, dur); o.root.dataset.segments = String(segs.length);
     for (const f of subs) f(segs);
+    if (o.silences && skipPrefs().mode.silence === 'auto') {
+      const quiet = (await o.silences().catch(() => [])).filter((x) => x.end - x.start >= 1.2).map((x) => ({ kind: 'silence' as const, start: x.start, end: x.end, source: 'silence' as const, confidence: 1 }));
+      if (!stopped && quiet.length) { state.setSegments([...segs, ...quiet].sort((a, b) => a.start - b.start), dur); o.root.dataset.silences = String(quiet.length); }
+    }
   })();
   return {
     el: btn,
     tick(tm) {
       if (stopped || !state.segs.length) return;
+      // (The silence a seek of our own just left is not «a part entered»: the quiet jump is ours.)
       const v = state.tick(tm, { controls: o.controls(), playing: !o.video.paused, scrubbing: o.scrubbing(), prefs: skipPrefs() });
       if (v.auto) {
         const a = v.auto; seek(a.to); hide();
-        toast(t(skippedKey(a.kind)), 'info', 6000, { label: t('undo'), run: () => seek(state.undo(a.seg)) });
+        if (!a.quiet) toast(t(skippedKey(a.kind)) + (a.seg.label ? ` · ${a.seg.label}` : ''), 'info', 6000, { label: t('undo'), run: () => seek(state.undo(a.seg)) });
         if (a.offerNext) o.offerNext();
         return;
       }
       if (!v.seg || o.locked() || o.cardUp()) { if (shown) hide(); return; }
-      if (shown !== v.seg) { shown = v.seg; label.textContent = t(labelKey(v.seg)); btn.dataset.kind = v.seg.kind; }
+      if (shown !== v.seg) { shown = v.seg; label.textContent = t(labelKey(v.seg)) + (v.seg.label ? ` · ${v.seg.label}` : ''); btn.dataset.kind = v.seg.kind; }
       btn.hidden = false; btn.classList.toggle('tucked', v.mode === 'tucked'); bar.style.width = `${Math.round((1 - v.progress) * 100)}%`;
       o.root.classList.add('skip-on'); startPad();
     },
