@@ -454,5 +454,39 @@ ok('preset removed', C.allPresets(C.removePreset(st, st.presets[0].id)).length =
   ok('memory: a malformed one read back is dropped, not trusted', C.parseLib(JSON.stringify({ v: 1, episodes: [{ ...lib.episodes[0], offered: { stills: 'x' } }] })).episodes[0].offered === undefined);
 }
 
+/* ---------- Tools 0.24.4: no result listed twice — by path, by moment, by file ---------- */
+{
+  const L = C; let lib = L.addEpisodes(L.emptyLib(), [{ src: '/v/Show - 01.mkv', name: 'Show - 01.mkv', size: 1000 }], 1).lib; const id = lib.episodes[0].id;
+  const st = (path, t, at = 1) => ({ kind: 'still', path, name: path.split('/').pop(), t, at });
+  // (An older list: the same moment saved under two names by two runs — 0.24.3's «Pick again» could land on a moment of an older batch.)
+  const old = { v: 1, episodes: [{ ...lib.episodes[0], batches: [{ id: 'b2', dir: '/o2', at: 2, items: [st('/o2/Show 1 0m10s.png', 10.000, 2), st('/o2/Show 2 0m20s.png', 20)] }, { id: 'b1', dir: '/o1', at: 1, items: [st('/o1/Show 1 0m10s.png', 10.001), { kind: 'gif', path: '/o1/a.gif', name: 'a.gif', t: 30, end: 32, scene: 4, at: 1 }] }, { id: 'b0', dir: '/o0', at: 0, items: [{ kind: 'gif', path: '/o0/a.gif', name: 'a.gif', t: 30.02, end: 32.01, scene: 4, at: 0 }] }] }] };
+  const back = L.parseLib(JSON.stringify(old)); const xs = back.episodes[0].batches.flatMap((b) => b.items);
+  ok('dupes by moment: an older list with the same still and the same GIF under two names lists each once (the newest kept)', xs.filter((x) => x.kind === 'still' && Math.abs(x.t - 10) < 0.01).length === 1 && xs.filter((x) => x.kind === 'gif').length === 1 && xs.some((x) => x.path === '/o2/Show 1 0m10s.png'), xs.map((x) => x.path));
+  const clips = { v: 1, episodes: [{ ...lib.episodes[0], batches: [{ id: 'c2', dir: '/c', at: 2, items: [{ kind: 'clip', path: '/c/a.mp4', name: 'a.mp4', t: 5, end: 9, at: 2 }, { kind: 'gif', path: '/c/a.gif', name: 'a.gif', t: 5, end: 9, at: 2 }] }, { id: 'c1', dir: '/c', at: 1, items: [{ kind: 'clip', path: '/c/a 916.mp4', name: 'a 916.mp4', t: 5, end: 9, at: 1 }, { kind: 'gif', path: '/c/b.gif', name: 'b.gif', t: 5, end: 9, at: 1 }] }] }] };
+  ok('the editor\'s clips and GIFs of one span (other shapes or formats) are all kept', L.parseLib(JSON.stringify(clips)).episodes[0].batches.flatMap((b) => b.items).length === 4);
+  ok('dupes by moment: the gallery lists one per moment', L.galleryList(old, { kind: 'all', sort: 'date' }).length === 3, L.galleryList(old, { kind: 'all', sort: 'date' }).map((x) => x.path));
+  let l2 = L.addBatch(lib, id, { id: 'x1', dir: '/o1', at: 1, items: [st('/o1/a.png', 12)] }); l2 = L.addBatch(l2, id, { id: 'x2', dir: '/o2', at: 2, items: [st('/o2/b.png', 12.01), st('/o2/c.png', 40)] });
+  ok('dupes by moment: a new batch with a moment the episode lists already adds only the new one', l2.episodes[0].batches.flatMap((b) => b.items).map((x) => x.path).sort().join() === '/o1/a.png,/o2/c.png', l2.episodes[0].batches.flatMap((b) => b.items).map((x) => x.path));
+  // (The same file added twice: a path and its file: address, two Unicode forms of one name, Windows case, a content: address.)
+  const r1 = L.addEpisodes(lib, [{ src: 'file:///v/Show%20-%2001.mkv', name: 'Show - 01.mkv' }], 2); ok('one file, one episode: its file: address is the same file', r1.added.length === 0 && r1.known.length === 1);
+  const nfd = '/v/Café - 01.mkv'.normalize('NFD'), nfc = '/v/Café - 01.mkv'.normalize('NFC'); const r2 = L.addEpisodes(L.addEpisodes(L.emptyLib(), [{ src: nfc, name: 'Café - 01.mkv' }], 1).lib, [{ src: nfd, name: 'Café - 01.mkv'.normalize('NFD') }], 2);
+  ok('one file, one episode: two Unicode forms of one name', r2.added.length === 0, r2);
+  const r3 = L.addEpisodes(L.addEpisodes(L.emptyLib(), [{ src: 'C:\\Videos\\Show - 01.mkv', name: 'Show - 01.mkv' }], 1).lib, [{ src: 'c:/videos/show - 01.mkv', name: 'show - 01.mkv' }], 2);
+  ok('one file, one episode: a Windows path in another case or with other slashes', r3.added.length === 0, r3);
+  const r4 = L.addEpisodes(lib, [{ src: 'content://media/external/video/media/77', name: 'Show - 01.mkv', size: 1000 }], 2);
+  ok('one file, one episode: the same name and size through a content: address', r4.added.length === 0, r4);
+  const twoEps = { v: 1, episodes: [{ ...lib.episodes[0], id: 'e1', batches: [{ id: 'b1', dir: '/o', at: 1, items: [st('/o/x.png', 5)] }] }, { ...lib.episodes[0], id: 'e2', src: 'file:///v/Show%20-%2001.mkv', batches: [{ id: 'b2', dir: '/o', at: 2, items: [st('/o/y.png', 5), st('/o/z.png', 9)] }] }] };
+  const merged = L.parseLib(JSON.stringify(twoEps));
+  ok('an older list with one file as two episodes: read back as one, its results once each', merged.episodes.length === 1 && merged.episodes[0].batches.flatMap((b) => b.items).length === 2, merged.episodes.map((e) => e.batches.flatMap((b) => b.items.map((x) => x.path))));
+  // (The first automatic pick: never two frames a moment apart — short scenes either side of cuts.)
+  const P = []; for (let i = 0; i < 60; i++) P.push({ scene: i % 3 === 0 ? 1 : 0.7 }); const SS = build(P); const scS2 = scanOf(SS, SS[SS.length - 1].t + 0.34);
+  const g2 = C.freshGap(scS2, 10); const bad = [];
+  for (let sd = 1; sd <= 30; sd++) for (const random of [false, true]) { const pp = C.pickStills(scS2, 10, { skipRanges: true, dropDupes: false, rejectBad: false, random, seed: sd }); if (!pp.every((p, i) => pp.every((q, j) => i === j || Math.abs(p.t - q.t) >= g2 - 1e-6))) bad.push([sd, random, pp.map((p) => p.t)]); }
+  ok(`first pick: every two picks at least ${g2} s apart (30 seeds, random or not)`, !bad.length, bad.slice(0, 2));
+  const gp = C.freshGap(sc1, 16); const gbad = [];
+  for (let sd = 1; sd <= 30; sd++) for (const random of [false, true]) { const gg2 = C.pickGifMoments(sc1, 16, { skipRanges: true, dropDupes: false, rejectBad: false, random, seed: sd, minLen: 1, maxLen: 2, byLine: false }); if (!gg2.every((a, i) => gg2.every((b, j) => i === j || Math.max(0, Math.max(a.start, b.start) - Math.min(a.end, b.end)) >= gp - 1e-6))) gbad.push([sd, random, gg2.map((g) => [g.start, g.end])]); }
+  ok('first pick of GIFs: no two moments overlapping or within freshGap (30 seeds)', !gbad.length, gbad.slice(0, 1));
+}
+
 console.log(fails ? `capturelogic: ${fails} FAILED, ${passes} passed` : `capturelogic: all ${passes} passed`);
 process.exit(fails ? 1 : 0);

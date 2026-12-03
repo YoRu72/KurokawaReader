@@ -4684,6 +4684,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   capRemove: "Remove",
   capRemaking: "Picking again {n}",
   capNoFreshLeft: "No new moments left — showing the best again",
+  capPickHad: "Already in the results — {time}",
   capSaveGallery: "Save to gallery",
   capSaveWhyRefused: "this folder cannot be written to — choose another folder",
   capSaveWhySpace: "the phone is out of space",

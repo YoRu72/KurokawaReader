@@ -4679,6 +4679,7 @@ export const ar: Partial<Strings> = {
   capRemove: "حذف",
   capRemaking: "جارٍ إعادة الاختيار {n}",
   capNoFreshLeft: "لم تبقَ لحظاتٌ جديدة، فأُعيد عرضُ أجودها",
+  capPickHad: "هذه اللحظة في النتائج من قبل — {time}",
   capSaveGallery: "حفظ في المعرض",
   capSaveWhyRefused: "لا يُكتب في هذا المجلد، فاختر مجلدًا غيره",
   capSaveWhySpace: "امتلأت ذاكرة الهاتف",

@@ -3589,6 +3589,7 @@ export const ja: Partial<Strings> = {
   capRemove: "削除",
   capRemaking: "選び直し中 {n}",
   capNoFreshLeft: "新しい場面はもうありません — 良いものをもう一度表示します",
+  capPickHad: "すでに結果にあります — {time}",
   capSaveGallery: "ギャラリーに保存",
   capSaveWhyRefused: "このフォルダーには書き込めません — 別のフォルダーを選んでください",
   capSaveWhySpace: "端末の空き容量がありません",

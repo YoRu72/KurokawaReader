@@ -64,7 +64,10 @@ const stillsOf = (b: LibBatch) => b.items.filter((x) => x.kind === 'still');
 /** «Another from this scene»: the same scene, another good frame. */
 export async function swapItem(path: string, seed = nextSeed()): Promise<boolean> {
   const w = where(path); if (!w || w.item.kind !== 'still') return false; const { scan } = await prepFor(w.ep.id);
-  const np = swapInScene(scan, toPick(w.item, scan), seed); if (!np) return false;
+  // (Tools 0.24.4: never onto a moment another still of the episode has — the same picture twice.)
+  const others = w.ep.batches.flatMap((b) => b.items).filter((x) => x.kind === 'still' && x !== w.item && x.t !== undefined).map((x) => x.t!);
+  let np: Pick | null = null; for (let k = 0; k < 8 && (!np || others.some((t) => Math.abs(t - np!.t) < 0.5)); k++) np = swapInScene(scan, toPick(w.item, scan), (seed + k * 7919) >>> 0);
+  if (!np || others.some((t) => Math.abs(t - np!.t) < 0.5)) return false;
   const st = stillsOf(w.batch); const next = await remake(w.ep.id, w.batch, w.item, np, st.indexOf(w.item), st.length); setLib(replaceItem(getLib(), path, next)); return true;
 }
 /** A frame (or a second) earlier or later. */
@@ -129,9 +132,12 @@ async function redrawGrid(epId: string, batchId: string, scan: PreparedPicks['sc
   setLib(replaceItem(getLib(), old.path, { ...old, path, at: Date.now() }));
 }
 /** A still added to the episode's newest batch at a moment (or a scene's best frame) — the scene map's. */
-export async function addPick(epId: string, o: { t?: number; scene?: number }): Promise<LibItem | null> {
+export async function addPick(epId: string, o: { t?: number; scene?: number }): Promise<(LibItem & { had?: boolean }) | null> {
   const ep = findEp(getLib(), epId); const batch = ep?.batches.find((b) => !b.all); if (!ep || !batch) return null;
   const { scan } = await prepFor(epId); const p = o.scene !== undefined ? pickScene(scan, o.scene) : pickAt(scan, o.t ?? 0); if (!p) return null;
+  // (Tools 0.24.4: «Pick this scene» on a scene the episode has a still of at that very moment — the automatic pick takes
+  // the same sharpest frame — gives that still back, not a second copy of it.)
+  const same = ep.batches.flatMap((b) => b.items).find((x) => x.kind === 'still' && x.t !== undefined && Math.abs(x.t - p.t) <= 0.02); if (same) return { ...same, had: true };
   const st = stillsOf(batch); const it = await remake(epId, batch, null, p, st.length, st.length + 1); setLib(addItem(getLib(), batch.id, it)); return it;
 }
 /** Pictures deleted (files and list entries). */

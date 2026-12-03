@@ -3589,6 +3589,7 @@ export const zh: Partial<Strings> = {
   capRemove: "删除",
   capRemaking: "正在重新选择 {n}",
   capNoFreshLeft: "没有新的瞬间了 — 再次显示最好的画面",
+  capPickHad: "已在结果中 — {time}",
   capSaveGallery: "保存到相册",
   capSaveWhyRefused: "无法写入此文件夹 — 请选择其他文件夹",
   capSaveWhySpace: "手机存储空间不足",

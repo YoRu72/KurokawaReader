@@ -32,7 +32,7 @@ catch { if (process.env.KT_REQUIRE_FFMPEG) { console.log('FAIL ffmpeg is require
 try { execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-t', '10', '-i', 'color=c=black:size=640x360:rate=25', '-f', 'lavfi', '-t', '10', '-i', 'testsrc2=size=640x360:rate=25', '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0,format=yuv420p[o]', '-map', '[o]', '-c:v', 'libvpx', '-b:v', '600k', '-g', '25', path.join(MEDIA, 'Dark Start - 01.webm')]); } catch { /* checked below */ }
 const C4 = path.join(MEDIA, 'Dark Start - 01.webm');
 // (Tools 0.24.4: «Pick again» — sixteen scenes that look plainly different, 3 s each.)
-const FRESH_SRCS = ['testsrc2=size=640x360:rate=25', 'smptebars=size=640x360:rate=25', 'mandelbrot=size=640x360:rate=25', 'rgbtestsrc=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=30:seed=11', 'colorchart=rate=25', 'life=size=640x360:rate=25:mold=10:ratio=0.5:seed=3', 'gradients=size=640x360:rate=25:speed=0.05:seed=5', 'yuvtestsrc=size=640x360:rate=25', 'zoneplate=size=640x360:rate=25:kt2=10:kx2=200:ky2=200', 'testsrc=size=640x360:rate=25', 'smptehdbars=size=640x360:rate=25', 'mptestsrc=rate=25', 'colorspectrum=size=640x360:rate=25', 'pal75bars=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=110:seed=13'];
+const FRESH_SRCS = ['testsrc2=size=640x360:rate=25', 'smptebars=size=640x360:rate=25', 'mandelbrot=size=640x360:rate=25', 'rgbtestsrc=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=30:seed=11', 'colorchart=rate=25', 'life=size=640x360:rate=25:mold=10:ratio=0.5:seed=3', 'mandelbrot=size=640x360:rate=25:start_x=-0.743643887037158704752191506114774:start_y=-0.131825904205311970493132056385139:start_scale=0.05', 'yuvtestsrc=size=640x360:rate=25', 'zoneplate=size=640x360:rate=25:kt2=10:kx2=200:ky2=200', 'testsrc=size=640x360:rate=25', 'smptehdbars=size=640x360:rate=25', 'mptestsrc=rate=25', 'colorspectrum=size=640x360:rate=25', 'pal75bars=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=110:seed=13'];
 const C5 = path.join(MEDIA, 'Fresh Picks - 01.webm');
 // (Each source twice — the second time turned to other colours and mirrored —: 32 scenes, 96 s.)
 const FRESH_ALL = [...FRESH_SRCS, ...FRESH_SRCS.slice(8), ...FRESH_SRCS.slice(0, 8)];
@@ -493,6 +493,36 @@ async function cap2(br, port, lang, kind) {
   await p.reload(); await p.waitForSelector(`${card} [data-act="results"]`, { timeout: 30000 }); await p.click(`${card} [data-act="results"]`); await p.waitForSelector(`${card} .cap-results .cap-rtile img[src]`, { timeout: 20000 });
   const r5 = await press(a4); const seen5 = [...seenT, ...st(a4).map((x) => x.t)];
   ok(`${L}: after a restart — still never a moment shown before`, st(r5).filter((x) => !x.pinned).every((x) => seen5.filter((u) => u !== x.t || !x.pinned).every((u) => Math.abs(u - x.t) >= 1.5 - 1e-6)), st(r5).map((x) => x.t));
+  // (Tools 0.24.4) No result listed twice — after every step: in Results and in the Gallery, by path, by moment, by file
+  // content; the tiles drawn once each (the page's count is the list's).
+  const crypto = require('node:crypto'); const md5 = (f) => { try { return crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex'); } catch { return f; } };
+  const noDupes = async (stage) => {
+    const ep = (await lib(p)).episodes.filter((e) => e.name === NAME); const xs = ep.flatMap((e) => e.batches.flatMap((b) => b.items));
+    const paths = xs.map((x) => x.path); const twinT = xs.some((a, i) => xs.some((b, j) => i < j && a.kind === b.kind && a.kind !== 'grid' && Math.abs(a.t - b.t) <= 0.02 && Math.abs((a.end ?? a.t) - (b.end ?? b.t)) <= 0.05));
+    const sums = xs.filter((x) => x.kind !== 'grid').map((x) => md5(x.path)); const dom = await p.$$eval(`${card} .cap-results .cap-rtile[data-path]`, (e) => e.map((x) => x.dataset.path)).catch(() => []);
+    ok(`${L} [${stage}]: one episode for the file; no result twice in the list (path, moment, content)`, ep.length === 1 && new Set(paths).size === paths.length && !twinT && new Set(sums).size === sums.length, { eps: ep.length, paths, twinT });
+    if (dom.length) ok(`${L} [${stage}]: Results draws each once (tiles = list)`, new Set(dom).size === dom.length && dom.length === xs.length, { dom: dom.length, list: xs.length });
+  };
+  const galleryOnce = async (stage) => {
+    await p.click('.cap-tabs [data-tab="gallery"]'); await p.waitForSelector('.cap-gal-tiles .cap-rtile[data-path]', { timeout: 20000 }).catch(() => undefined); await p.waitForTimeout(300);
+    const g = await p.$$eval('.cap-gal-tiles .cap-rtile[data-path]', (e) => e.map((x) => x.dataset.path)); const xs = (await lib(p)).episodes.flatMap((e) => e.batches.flatMap((b) => b.items));
+    ok(`${L} [${stage}]: the Gallery lists each result once (tiles = list)`, new Set(g).size === g.length && g.length === xs.length, { gallery: g.length, list: xs.length });
+    await p.click('.cap-tabs [data-tab="episodes"]'); await p.waitForSelector(`${card} [data-act="results"]`);
+    if (!(await p.$(`${card} .cap-results`))) { await p.click(`${card} [data-act="results"]`); await p.waitForSelector(`${card} .cap-results .cap-rtile img[src]`, { timeout: 20000 }).catch(() => undefined); }
+  };
+  await noDupes('after pick again and a restart'); await galleryOnce('after pick again');
+  // Saved elsewhere (a phone's gallery; a computer's folder): nothing new listed in Capture.
+  await p.click(`${card} .cap-res-acts [data-act="select"], ${card} .cap-res-acts .btn:nth-child(2)`); await p.locator(`${card} .cap-res-group[data-group="stills"] .cap-rtile`).nth(0).click(); await p.locator(`${card} .cap-res-group[data-group="stills"] .cap-rtile`).nth(2).click();
+  await p.click(`${card} .cap-selbar [data-act="save"]`);
+  if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]'); }
+  await until(p, () => [...document.querySelectorAll('.toast')].some((x) => /\d/.test(x.textContent)), null, 20000); await p.click(`${card} .cap-selbar .cap-sel-done`).catch(() => undefined);
+  await noDupes('after saving elsewhere'); await galleryOnce('after saving elsewhere');
+  // Left and come back; the window hidden and shown; the screen resized.
+  await p.goto(`http://127.0.0.1:${port}/#/downloads`); await p.waitForTimeout(500); await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector(`${card} [data-act="results"]`, { timeout: 30000 });
+  if (!(await p.$(`${card} .cap-results`))) await p.click(`${card} [data-act="results"]`); await p.waitForSelector(`${card} .cap-results .cap-rtile img[src]`, { timeout: 20000 });
+  await p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await p.setViewportSize(pc ? { width: 1100, height: 760 } : { width: 900, height: 412 }); await p.waitForTimeout(400); await p.setViewportSize({ width: W, height: H }); await p.waitForTimeout(400);
+  await noDupes('after leaving, the window hidden, a resize');
   // Nothing fresh left: said plainly; the count and the pinned one kept.
   await p.evaluate((n) => { const L = JSON.parse(localStorage.getItem('kt.capture.lib')); const e = L.episodes.find((x) => x.name === n); e.offered = { stills: Array.from({ length: 961 }, (_, i) => i / 10), gifs: Array.from({ length: 96 }, (_, i) => ({ start: i, end: i + 1 })) }; localStorage.setItem('kt.capture.lib', JSON.stringify(L)); }, NAME);
   await p.reload(); await p.waitForSelector(`${card} [data-act="results"]`, { timeout: 30000 }); await p.click(`${card} [data-act="results"]`); await p.waitForSelector(`${card} .cap-results .cap-rtile img[src]`, { timeout: 20000 });
@@ -501,6 +531,13 @@ async function cap2(br, port, lang, kind) {
   ok(`${L}: none left — «${word}…» said`, await until(p, (w) => [...document.querySelectorAll('.toast')].some((x) => x.textContent.includes(w)), word, 90000), await p.$$eval('.toast', (e) => e.map((x) => x.textContent)));
   await until(p, (s) => !!document.querySelector(`${s} [data-act="pick-again"]:not([disabled])`), card, 90000);
   const r6 = await items(); ok(`${L}: …the count and the pinned ones kept`, st(r6).length === 4 && gf(r6).length === 2 && st(r6).filter((x) => x.pinned).length === 1 && gf(r6).filter((x) => x.pinned).length === 1);
+  // A run again of the same episode («Smart pick» a second time; every moment already offered: nothing new, nothing twice).
+  await p.click(`${card} [data-act="smart"]`); await p.waitForTimeout(600);
+  await until(p, (n) => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === n)?.state === 'saved' && !document.querySelector('.cap-queue:not([hidden])'), NAME, 150000);
+  await p.waitForTimeout(500); await noDupes('after a run again'); await galleryOnce('after a run again');
+  // The same file added again (a second time through the picker): no second episode.
+  await p.evaluate((ps) => { window.__pick = ps; }, [C5]); await p.click('.cap-adds .btn.primary'); await p.waitForTimeout(1500);
+  ok(`${L}: the same file added again — still one episode`, (await p.$$(card)).length === 1, (await p.$$(card)).length);
   ok(`${L}: no page errors`, !errors.length, errors);
   await ctx.close();
 }

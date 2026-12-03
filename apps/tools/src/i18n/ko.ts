@@ -3589,6 +3589,7 @@ export const ko: Partial<Strings> = {
   capRemove: "삭제",
   capRemaking: "다시 고르는 중 {n}",
   capNoFreshLeft: "새로운 장면이 더 없습니다 — 가장 좋은 장면을 다시 보여 줍니다",
+  capPickHad: "이미 결과에 있습니다 — {time}",
   capSaveGallery: "갤러리에 저장",
   capSaveWhyRefused: "이 폴더에는 쓸 수 없습니다 — 다른 폴더를 고르세요",
   capSaveWhySpace: "휴대폰 저장 공간이 부족합니다",

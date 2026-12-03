@@ -6,7 +6,7 @@
 import { h, icon, iconButton, openSheet, toast, onLongPress } from '../ui/dom';
 import { t, countLabel, countNum, getLang } from '../i18n';
 import { getLib, onLib, setLib } from './live';
-import { findEp, setPinned, uniqueItems, type LibItem, type LibBatch } from './library';
+import { findEp, setPinned, uniqueResults, type LibItem, type LibBatch } from './library';
 import { itemUrl, swapItem, nudgeItem, pickAgain, deleteItems, openItem, showFolder, shareItems, isWeb, dirOf } from './ops';
 import { selectionBar } from './selbar';
 import { saveSelection } from './saveTo';
@@ -69,7 +69,7 @@ export function resultsPane(epId: string, o: { side: boolean; onClose?(): void }
   function draw(): void {
     const ep = findEp(getLib(), epId); if (!ep) { root.replaceChildren(h('p', { class: 'hint' }, t('capGone'))); return; }
     const batches = ep.batches.filter((b) => !b.all); const latest: LibBatch | undefined = batches[0];
-    const items = uniqueItems(batches.flatMap((b) => b.items)); for (const p of [...picked]) if (!items.some((x) => x.path === p)) picked.delete(p);
+    const items = uniqueResults(batches.flatMap((b) => b.items)); for (const p of [...picked]) if (!items.some((x) => x.path === p)) picked.delete(p);
     const stills = items.filter((x) => x.kind === 'still'), grids = items.filter((x) => x.kind === 'grid'), gifs = items.filter((x) => x.kind === 'gif'), clips = items.filter((x) => x.kind === 'clip');
     const allB = ep.batches.filter((b) => b.all);
     const head = h('div', { class: 'cap-res-head' }, h('h3', { class: 'grow', dir: 'auto' }, o.side ? ep.name : t('capResults')), o.onClose ? iconButton('close', t('close'), () => o.onClose?.()) : null);
