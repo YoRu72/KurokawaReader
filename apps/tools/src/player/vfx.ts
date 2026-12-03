@@ -1,7 +1,8 @@
 // The picture, another player's way: brightness, contrast, saturation, hue (the browser's own filters),
 // gamma, sharpness and colour temperature (an SVG filter of the app's), presets of them, rotation, mirroring and
 // cropping to a ratio.
-import type { PlayerPrefs } from './prefs';
+import { getPrefs, type PlayerPrefs } from './prefs';
+import { mpvVf } from './mpvOptions';
 
 type F = PlayerPrefs['filters'];
 export const FILTER_PRESETS: Record<string, Partial<F> & { css?: string }> = {
@@ -61,7 +62,7 @@ export class Picture {
       const box = this.video.getBoundingClientRect(); const r = ratio(o.crop);
       m.set('video-rotate', ((o.rotate % 360) + 360) % 360); m.set('video-zoom', Math.log2(Math.max(0.1, o.zoom)).toFixed(3));
       m.set('video-pan-x', box.width ? (o.panX / box.width).toFixed(3) : 0); m.set('video-pan-y', box.height ? (o.panY / box.height).toFixed(3) : 0);
-      m.set('vf', [o.flipH ? 'hflip' : '', o.flipV ? 'vflip' : ''].filter(Boolean).join(','));
+      m.set('vf', mpvVf(getPrefs(), [o.flipH ? 'hflip' : '', o.flipV ? 'vflip' : ''])); // (the 10-bit to 8-bit conversion kept first)
       m.set('panscan', r ? 1 : 0); return '';
     }
     const vw = this.video.videoWidth || 16, vh = this.video.videoHeight || 9; const box = this.video.getBoundingClientRect();

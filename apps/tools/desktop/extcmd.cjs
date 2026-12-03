@@ -21,6 +21,9 @@ const PLAYERS = [
   { id: 'potplayer', name: 'PotPlayer', headers: 'none', hls: true, subs: 'path', ipc: false, paths: { win32: ['%ProgramFiles%\\DAUM\\PotPlayer\\PotPlayerMini64.exe', '%ProgramFiles(x86)%\\DAUM\\PotPlayer\\PotPlayerMini.exe'] } },
 ];
 const byId = (id) => PLAYERS.find((p) => p.id === id);
+/** The decoding arguments the page may ask mpv for (Settings → Player → Decoding; src/player/mpvOptions.ts makes them):
+ *  exactly these strings — anything else in a request is dropped, never passed on. */
+const MPV_DECODING = new Set(['--hwdec=auto', '--hwdec=auto-copy', '--hwdec=no', '--vo=gpu-next,gpu', '--deband=yes', '--vf=format=yuv420p', '--video-sync=display-resample', '--sub-ass-override=force', '--blend-subtitles=video', '--sub-ass-scale-with-window=yes']);
 const SUB_EXT = /\.(srt|ass|ssa|vtt|sub)$/i;
 const isHttp = (u) => typeof u === 'string' && /^https?:\/\/[^\s]+$/i.test(u) && u.length < 8192;
 const clean = (s, n = 300) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, n);
@@ -59,7 +62,9 @@ function check(r, tempDirs) {
     if (typeof c !== 'object' || Object.keys(c).some((k) => !['secs', 'readahead', 'mb'].includes(k)) || [c.secs, c.readahead, c.mb].some((v) => Number.isNaN(n(v)))) return { error: 'cache' };
     const readahead = Math.max(5, Math.min(1200, n(c.readahead))); cache = { readahead, secs: Math.max(readahead, Math.min(1200, n(c.secs))), mb: Math.max(25, Math.min(2048, n(c.mb))) };
   }
-  return { req: { target: r.target, title: clean(r.title), start: Number.isFinite(start) && start > 0 ? start : 0, subs, headers, slang: langs(r.slang), alang: langs(r.alang), fontsDir, cache } };
+  // (Decoding: only the arguments on the list, each once, at most one per option.)
+  const mpv = []; for (const x of Array.isArray(r.mpv) ? r.mpv.slice(0, 20) : []) { if (typeof x !== 'string' || !MPV_DECODING.has(x)) continue; const k = x.slice(0, x.indexOf('=')); if (!mpv.some((y) => y.startsWith(k + '='))) mpv.push(x); }
+  return { req: { target: r.target, title: clean(r.title), start: Number.isFinite(start) && start > 0 ? start : 0, subs, headers, slang: langs(r.slang), alang: langs(r.alang), fontsDir, cache, mpv } };
 }
 
 const secs = (s) => (s > 0 ? String(Math.round(s * 10) / 10) : '');
@@ -82,7 +87,8 @@ function build(id, q, template) {
       if (ua) a.push(o(`--user-agent=${ua}`));
       if (ref) a.push(o(`--referrer=${ref}`));
       if (q.cache) a.push(o('--cache=yes'), o(`--cache-secs=${q.cache.secs}`), o(`--demuxer-readahead-secs=${q.cache.readahead}`), o(`--demuxer-max-bytes=${q.cache.mb}MiB`));
-      if (id === 'mpv') a.push('--hwdec=auto-safe', '--input-ipc-server=${ipc}', '--idle=no', '--keep-open=no', '--', q.target);
+      // (Decoding asked in Settings: its hwdec in place of «auto-safe», the rest after it; none — the arguments as always.)
+      if (id === 'mpv') { const dec = q.mpv || []; a.push(dec.find((x) => x.startsWith('--hwdec=')) || '--hwdec=auto-safe', ...dec.filter((x) => !x.startsWith('--hwdec=')), '--input-ipc-server=${ipc}', '--idle=no', '--keep-open=no', '--', q.target); }
       else a.push(q.target);
       return { args: a, ipc: id === 'mpv' };
     }
@@ -141,4 +147,4 @@ function splitArgs(line) {
 /** What the chosen program's arguments line sends itself: User-Agent and Referer when it places them, else nothing. */
 const customHeaders = (line) => (/\{ua\}/.test(line || '') && /\{referrer\}/.test(line || '') ? 'ua-ref' : 'none');
 const tempDirs = (extra = []) => [path.join(os.tmpdir(), 'kurokawa-clip'), os.tmpdir(), ...extra];
-module.exports = { PLAYERS, byId, check, build, custom, splitArgs, customHeaders, tempDirs, isHttp };
+module.exports = { PLAYERS, MPV_DECODING, byId, check, build, custom, splitArgs, customHeaders, tempDirs, isHttp };

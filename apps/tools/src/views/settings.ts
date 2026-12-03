@@ -2,6 +2,7 @@
 // add-ons from the Kurokawa repository, the other Kurokawa apps (installed, or fetched from here), updates, about.
 import { engineRows, bufferRows } from '../player/recoverRows';
 import { skipRows, nextRows, extrasRows } from '../player/skipRows';
+import { decodingRows } from '../player/decodingRows';
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
 import { h, icon, iconButton, toast, openSheet, pickButton, clampable, fadeEdges } from '../ui/dom';
 import { t, getLang, getLangPref, setLangPref, LANGS, formatBytes, localDigits, dateLocale, countAddons, getDirPref, setDirPref, digitsPref, type DirPref } from '../i18n';
@@ -355,7 +356,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const plat = nativePlatform();
     const player = plat === 'android' || plat === 'desktop' ? card('player', t('playerSection'),
       row(t('playerWithLabel'), pickButton(t('playerWithLabel'), [['ask', t('playerAsk')], ['app', t('playerApp')], ['external', t('playerExternal')]], s.playerWith, (v) => { updateSettings({ playerWith: v as 'ask' }); rerender(); }, t('close')), t('playerWithHint')),
-      ...(s.addons.includes('player') ? [...(plat === 'android' ? [] : engineRows(plat, rerender)), ...[bufferRows(plat, rerender)].filter((x): x is HTMLElement => !!x), skipRows(plat === 'desktop', rerender), nextRows(rerender), extrasRows(plat === 'desktop', rerender), toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint')), ...fontRows(plat === 'desktop')] : [])) : null;
+      ...(s.addons.includes('player') ? [...(plat === 'android' ? [] : engineRows(plat, rerender)), ...[bufferRows(plat, rerender)].filter((x): x is HTMLElement => !!x), decodingRows(plat === 'desktop', rerender), skipRows(plat === 'desktop', rerender), nextRows(rerender), extrasRows(plat === 'desktop', rerender), toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint')), ...fontRows(plat === 'desktop')] : [])) : null;
     // (Another app for each kind of video — src/player/external/settingsRows.ts, loaded with the page's card.)
     if (player && s.playerWith !== 'app') { const slot = h('div', { class: 'ext-slot' }); player.insertBefore(slot, player.children[2] ?? null); void import('../player/external/settingsRows').then((m) => { const el = m.externalRows(); if (el) slot.replaceWith(el); else slot.remove(); }); }
     // The player's own preferences (another player's groups), with the Player add-on.

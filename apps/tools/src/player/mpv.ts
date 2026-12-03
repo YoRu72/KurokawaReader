@@ -5,6 +5,7 @@
 // drawn by the page and the rest of the player work on it unchanged, while mpv plays what the web view cannot:
 // AC-3, E-AC-3, DTS, TrueHD, HEVC, 10-bit, the file's own subtitles (ASS by libass), every Matroska feature.
 import { ktPlugin } from '../native';
+import { refreshModeFor, type DisplayMode } from './mpvOptions';
 
 export interface MpvTrack { id: number; type: 'video' | 'audio' | 'sub'; title?: string; lang?: string; codec?: string; selected: boolean; external?: boolean; default?: boolean; channels?: number }
 type Ev = { prop?: string; value?: unknown; event?: string; error?: string; log?: string };
@@ -16,6 +17,8 @@ type Plug = {
   mpvGet(o: { name: string }): Promise<{ value: string | null }>;
   mpvClose(): Promise<void>;
   mpvShot?(o: { name: string; subs: boolean }): Promise<MpvShot>;
+  /** The screen's modes and the one in use; a mode asked for (0: the system's own again). */
+  displayModes?(): Promise<{ modes: DisplayMode[]; current: number }>; setDisplayMode?(o: { id: number }): Promise<void>;
   addListener(ev: 'mpv', fn: (e: Ev) => void): Promise<{ remove(): void }>;
 };
 const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null; return p?.mpvAvailable ? p : null; };
@@ -40,7 +43,7 @@ export interface MpvControl {
 }
 
 /** An element that plays `url` through mpv, behaving as a <video> for the player. */
-export function mpvVideo(url: string, opts: { start?: number; alang?: string; slang?: string; speed?: number; headers?: Record<string, string>; extra?: Record<string, string> } = {}): HTMLVideoElement & { _mpv: MpvControl } {
+export function mpvVideo(url: string, opts: { start?: number; alang?: string; slang?: string; speed?: number; headers?: Record<string, string>; extra?: Record<string, string>; /** The screen's rate matched to the video (Android 6+, a mode the screen has). */ matchRefresh?: boolean } = {}): HTMLVideoElement & { _mpv: MpvControl } {
   const p = plug()!; const el = document.createElement('div'); el.className = 'kt-video kt-mpv-video';
   let time = 0, duration = NaN, paused = true, speed = opts.speed ?? 1, volume = 1, muted = false, ended = false, cache = 0, w = 0, h = 0, ready = 0, waiting = false, seeking = false;
   let error: { code: number; message: string } | null = null; let tracks: MpvTrack[] = []; let tracksKnown = false; let lastTime = 0; let loaded = false; const trackFns: (() => void)[] = [];
@@ -49,9 +52,20 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
   const command = (...args: string[]) => { void p.mpvCommand({ args }).catch(() => undefined); };
   const playingNow = () => { if (!paused && !waiting && !seeking) fire('playing'); };
   let sub: { remove(): void } | null = null;
+  // (The screen's rate: a mode whose rate is a whole multiple of the video's, asked once the file is loaded; the
+  // system's own again when the player closes.)
+  let refreshAsked = false; let refreshSet = false;
+  const matchRate = async () => {
+    try {
+      if (!p.displayModes || !p.setDisplayMode) return;
+      const fps = Number((await p.mpvGet({ name: 'container-fps' })).value); const { modes, current } = await p.displayModes();
+      const m = refreshModeFor(fps, modes, modes.find((x) => x.id === current) ?? null);
+      if (m) { await p.setDisplayMode({ id: m.id }); refreshSet = true; }
+    } catch { /* the screen keeps its rate */ }
+  };
   void Promise.resolve(p.addListener('mpv', (e) => {
     if (e.error) { error = { code: 4, message: e.error }; fire('error'); return; }
-    if (e.event === 'loaded') { loaded = true; ready = 4; if (isFinite(duration)) fire('loadedmetadata'); fire('loadeddata'); fire('canplay'); return; }
+    if (e.event === 'loaded') { if (opts.matchRefresh && !refreshAsked) { refreshAsked = true; void matchRate(); } loaded = true; ready = 4; if (isFinite(duration)) fire('loadedmetadata'); fire('loadeddata'); fire('canplay'); return; }
     if (e.event === 'restart') { if (seeking) { seeking = false; fire('seeked'); } playingNow(); return; }
     if (e.event === 'end' && loaded && !ended) { /* (keep-open: eof-reached says it) */ return; }
     const v = e.value;
@@ -88,7 +102,7 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
     set, command: (...a) => command(...a),
     screenshot: (o) => (p.mpvShot ? p.mpvShot({ name: o.name, subs: o.subs }) : Promise.reject(new Error('mpvShot'))),
     onTracks: (fn) => { trackFns.push(fn); },
-    close: () => { sub?.remove(); void p.mpvClose().catch(() => undefined); },
+    close: () => { sub?.remove(); if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } void p.mpvClose().catch(() => undefined); },
   };
   Object.defineProperties(el, {
     currentTime: { get: () => time, set: (v: number) => { if (!isFinite(v)) return; time = Math.max(0, v); ended = false; seeking = true; fire('seeking'); command('seek', time.toFixed(3), 'absolute'); fire('timeupdate'); } },

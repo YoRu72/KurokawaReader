@@ -11,6 +11,8 @@ export interface FailScreen {
   startup: boolean;
   retry(): void; leave(): void;
   another?: () => void; external?: () => void;
+  /** A decoding setting was changed and the video never started: every decoding setting back to its default, tried again. */
+  resetDecoding?: () => void;
   details(): string;
 }
 export function showFailure(o: FailScreen): { close(): void } {
@@ -23,7 +25,8 @@ export function showFailure(o: FailScreen): { close(): void } {
   sh.body.append(h('p', { class: 'kt-problem-msg', dir: 'auto' }, o.why), list ?? '',
     h('div', { class: 'ext-error-actions' },
       ...(o.another ? [act(t('recoverAnother'), 'list', 'primary', o.another)] : []),
-      act(t('streamRetry'), 'refresh', o.another ? 'tonal' : 'primary', o.retry),
+      ...(o.resetDecoding ? [act(t('decodingResetRetry'), 'refresh', o.another ? 'tonal' : 'primary', o.resetDecoding)] : []),
+      act(t('streamRetry'), 'refresh', o.another || o.resetDecoding ? 'tonal' : 'primary', o.retry),
       ...(o.external ? [act(t('recoverExternal'), 'external', 'tonal', o.external)] : []),
       act(t('recoverCopy'), 'copy', 'tonal', () => { void navigator.clipboard?.writeText(o.details()).then(() => toast(t('recoverCopied')), () => toast(t('recoverCopyFailed'), 'error')); }, true)));
   return { close: () => { acted = true; sh.close(); } };

@@ -14,6 +14,8 @@ import { ktPlugin, nativePlatform } from '../../native';
 import { getPrefs, memoryOf, remember } from '../prefs';
 import type { Task } from '../../engine/types';
 import { clampBuffer, extBufferRequest } from '../buffer';
+import { pcMpvArgs } from '../mpvOptions';
+import { decodingSuspect, resetDecoding, clearDecodingChanged } from '../decodingState';
 import { plan, withPackSubs, androidIntent, androidResult, isWatched, autoPick, pcCaps, chosenCaps, wayOf, isLoopback, type ExtSource, type Platform, type Service, type Ready, type AndroidIntent, type Caps, type Way } from './logic';
 
 type Meta = Task['meta'];
@@ -81,7 +83,7 @@ export function choose(p: Platform, s: Service, outHint: string): Promise<Way | 
 }
 
 /** An error the person can act on: the in-app player at once, or (phone) the list again / (computer) a program. */
-function failed(msg: string, req: ExtRequest, p: Platform, again: () => void, detail?: string, dismissed?: () => void): void {
+function failed(msg: string, req: ExtRequest, p: Platform, again: () => void, detail?: string, dismissed?: () => void, decodeOffer = false): void {
   let acted = false;
   const sh = openSheet(t('extFailedTitle'), t('close'), { stack: true, onClose: () => { if (!acted) dismissed?.(); } });
   sh.body.classList.add('ext-error');
@@ -89,6 +91,8 @@ function failed(msg: string, req: ExtRequest, p: Platform, again: () => void, de
   sh.body.append(h('p', { class: 'ext-error-msg' }, msg), detail ? h('p', { class: 'hint ext-error-why', dir: 'ltr' }, detail) : '',
     h('div', { class: 'ext-error-actions' },
       h('button', { type: 'button', class: 'btn primary', onclick: act(() => req.fallback()) }, icon('play'), t('extFallback')),
+      // (mpv on this computer ended with an error before playing, after a decoding setting was changed: put them back, try again.)
+      ...(decodeOffer ? [h('button', { type: 'button', class: 'btn tonal ext-decoding-reset', onclick: act(() => { resetDecoding(); toast(t('decodingResetDone')); again(); }) }, icon('refresh'), t('decodingResetRetry'))] : []),
       p === 'android'
         ? h('button', { type: 'button', class: 'btn tonal', onclick: act(again) }, icon('apps'), t('extOther'))
         : h('button', { type: 'button', class: 'btn tonal', onclick: act(() => void chooseProgram().then((ok) => { if (ok) again(); else dismissed?.(); })) }, icon('folder'), t('extChooseProgram'))));
@@ -186,14 +190,15 @@ export async function playExternally(req: ExtRequest, forceAsk = false, wayNow?:
       const caps = pc!.caps!;
       const hd = Object.fromEntries(Object.entries(req.src.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
       const headers = pl.headerArgs ? { ua: hd['user-agent'], referer: hd.referer } : {};
-      const r = await runDesktop({ player: caps.id, target, title: req.src.name, start, subs: readySubs.map((s) => ({ at: s.at, isDefault: !!s.isDefault })), headers, slang: req.src.slang ?? [], alang: req.src.alang ?? [], ...(req.src.fontsDir ? { fontsDir: req.src.fontsDir } : {}), ...bufferReq() }, name);
+      const r = await runDesktop({ player: caps.id, target, title: req.src.name, start, subs: readySubs.map((s) => ({ at: s.at, isDefault: !!s.isDefault })), headers, slang: req.src.slang ?? [], alang: req.src.alang ?? [], ...(req.src.fontsDir ? { fontsDir: req.src.fontsDir } : {}), ...bufferReq(), ...decodingReq(caps.id) }, name);
+      if (caps.id === 'mpv' && r.pos !== undefined) clearDecodingChanged();
       if (!r.reports) { keep = true; void afterUntold(req, name, relay, relayer, temps); return true; }
       letGo(true);
       await applyResult(req, { pos: r.pos, dur: r.dur, ended: r.ended, told: r.pos !== undefined || r.ended }, name); wrongSub(hand);
     }
   } catch (e) {
     const why = String((e as Error)?.message ?? e);
-    failed(/not installed|ENOENT|ActivityNotFound/i.test(why) ? t('extNotInstalled', { app: name }) : t('extFailed', { app: name }), req, p, again, /^\s*not installed\s*$/i.test(why) ? undefined : why, giveUp); // (a bare «not installed» is what the message already says)
+    failed(/not installed|ENOENT|ActivityNotFound/i.test(why) ? t('extNotInstalled', { app: name }) : t('extFailed', { app: name }), req, p, again, /^\s*not installed\s*$/i.test(why) ? undefined : why, giveUp, p !== 'android' && pc?.caps?.id === 'mpv' && /^exit \d+/.test(why) && decodingSuspect('pc')); // (a bare «not installed» is what the message already says)
   } finally {
     if (!keep) letGo(false);
   }
@@ -279,6 +284,9 @@ async function saveSub(s: { url?: string; name: string; headers?: Record<string,
  *  runs (mpv's position told by its IPC in the shell). */
 /** Buffering for the outside mpv (Settings → Player → Buffering; buffer.ts): the shell checks the numbers again. */
 function bufferReq(): { cache?: { secs: number; readahead: number; mb: number } } { const c = extBufferRequest(clampBuffer(getSettings().playerBuffer, 'pc')); return c ? { cache: c } : {}; }
+/** Decoding for the outside mpv (Settings → Player → Decoding; mpvOptions.ts): nothing when all are at their defaults
+ *  (the shell's own arguments as before); the shell keeps only the arguments on its own list. */
+function decodingReq(id: string): { mpv?: string[] } { if (id !== 'mpv') return {}; const a = pcMpvArgs(getPrefs()); return a.length ? { mpv: a } : {}; }
 async function runDesktop(o: unknown, name: string): Promise<{ pos?: number; dur?: number; ended: boolean; reports: boolean }> {
   const d = desk(); if (!d?.extPlayerStart || !d.extPlayerStatus) throw new Error('extPlayerStart');
   const { id, reports } = await d.extPlayerStart(o);

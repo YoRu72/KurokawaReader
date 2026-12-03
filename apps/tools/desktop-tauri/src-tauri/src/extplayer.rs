@@ -545,6 +545,7 @@ pub async fn kt_ext_player_start(app: AppHandle, o: Value) -> Result<Value, Stri
         slang: strs(o.get("slang")),
         alang: strs(o.get("alang")),
         fonts_dir: o.get("fontsDir").and_then(|v| v.as_str()).unwrap_or("").into(),
+        mpv: strs(o.get("mpv")),
         cache: match o.get("cache") {
             None | Some(Value::Null) => None,
             Some(c) => {

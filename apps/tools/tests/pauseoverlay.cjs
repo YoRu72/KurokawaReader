@@ -4,7 +4,8 @@
 // (not on a phone: compact), the controls making way; a key, a pointer move or a touch takes it away and it comes
 // back after another 5 s; playing takes it away; not before 5 s; with Settings' switch off, never. Its colours: the
 // app's dark ones (no yellow, amber or orange). Shots only with --shots <dir>. KR_REAL_VIDEO=<file> (local only):
-// the time left on a real episode, and the recovery not set off by it.
+// the time left on a real episode, and the recovery not set off by it. The overlay's back: a smooth bottom scrim
+// (the dark surface eased in, no band, no blur) — the clip is a fractal, a busy picture with no strip of its own.
 const path = require('node:path'); const fs = require('node:fs'); const os = require('node:os'); const http = require('node:http'); const { execFileSync } = require('node:child_process'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src'); const DIST = path.join(__dirname, '..', 'dist');
 const argv = process.argv.slice(2); const flag = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
@@ -29,7 +30,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   // ---- in a browser
   let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('skip the browser part (no playwright)'); end(); return; }
   const MEDIA = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-pauseoverlay-'));
-  try { execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=5', '-f', 'lavfi', '-i', 'sine=frequency=440', '-map', '0:v', '-map', '1:a', '-t', '60', '-c:v', 'libvpx', '-b:v', '60k', '-g', '5', '-c:a', 'libopus', '-b:a', '16k', path.join(MEDIA, 'clip.webm')]); }
+  try { execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'mandelbrot=size=320x180:rate=5', '-f', 'lavfi', '-i', 'sine=frequency=440', '-map', '0:v', '-map', '1:a', '-t', '60', '-c:v', 'libvpx', '-b:v', '60k', '-g', '5', '-c:a', 'libopus', '-b:a', '16k', path.join(MEDIA, 'clip.webm')]); }
   catch { console.log('ffmpeg not available — skipped the browser part'); end(); return; }
   const MIME = { '.mkv': 'video/x-matroska', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webm': 'video/webm' };
   const web = http.createServer((req, res) => {
@@ -62,7 +63,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     await p.waitForFunction(() => document.querySelector('.kt-video')?.currentTime > 0.3, null, { timeout: 15000 }).catch(() => undefined);
   };
 
-  const ov = (p) => p.evaluate(() => { const o = document.querySelector('.kt-pause-ov'); if (!o) return null; const cs = (sel) => { const e = o.querySelector(sel); return e ? getComputedStyle(e).color : null; }; return { text: o.innerText.replace(/\s+/g, ' '), compact: o.classList.contains('compact'), syn: !!o.querySelector('.kt-pause-syn'), hidden: document.querySelector('.kt-player').classList.contains('pause-ov') && getComputedStyle(document.querySelector('.kt-bottom')).opacity === '0', colours: [cs('.kt-pause-title'), cs('.kt-pause-ep'), cs('.kt-pause-time'), cs('.kt-pause-label')] }; });
+  const ov = (p) => p.evaluate(() => { const o = document.querySelector('.kt-pause-ov'); if (!o) return null; const cs = (sel) => { const e = o.querySelector(sel); return e ? getComputedStyle(e).color : null; }; return { text: o.innerText.replace(/\s+/g, ' '), compact: o.classList.contains('compact'), syn: !!o.querySelector('.kt-pause-syn'), hidden: document.querySelector('.kt-player').classList.contains('pause-ov') && getComputedStyle(document.querySelector('.kt-bottom')).opacity === '0', scrim: (() => { const c = getComputedStyle(o); const b = getComputedStyle(o, '::before'); const r = o.getBoundingClientRect(); return { own: c.backgroundImage, ownBf: c.backdropFilter, bf: b.backdropFilter, img: b.backgroundImage, bottom: b.bottom, h: parseFloat(b.height), full: r.height }; })(), colours: [cs('.kt-pause-title'), cs('.kt-pause-ep'), cs('.kt-pause-time'), cs('.kt-pause-label')] }; });
   // (A warm hue — yellow, amber, orange — strongly coloured: not allowed.)
   const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)/.exec(c || ''); if (!m) return false; const [r, g, b] = m.slice(1, 4).map(Number); const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx - mn < 40) return false; let hh = 0; if (mx === r) hh = ((g - b) / (mx - mn)) * 60; else if (mx === g) hh = (2 + (b - r) / (mx - mn)) * 60; else hh = (4 + (r - g) / (mx - mn)) * 60; if (hh < 0) hh += 360; return hh >= 20 && hh <= 65; };
   const SYN = 'A quiet town keeps a secret.';
@@ -80,7 +81,9 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     ok(`${tag}: digits 0-9 only`, !!o && !/[\u0660-\u0669\u06f0-\u06f9]/.test(o.text), o && o.text);
     ok(`${tag}: ${phone ? 'compact, no synopsis' : 'the synopsis line'}; the controls make way`, !!o && o.compact === phone && o.syn === !phone && (phone || o.text.includes(SYN)) && o.hidden, o);
     ok(`${tag}: its colours the app's own (no yellow, amber, orange)`, !!o && o.colours.every((c) => c && !warm(c)), o && o.colours);
-    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P08-pause-${phone ? 'phone412' : 'pc1280'}-${lang}.png`) });
+    { const sc = o && o.scrim; const stops = sc ? (sc.img.match(/(?:rgba?\([^)]*\)|color\([^)]*\)|transparent)/g) || []) : [];
+      ok(`${tag}: a smooth bottom scrim — no band of its own (no background, no blur), a gradient from the bottom, ${stops.length} stops ending transparent, over the lower part only`, !!sc && sc.own === 'none' && sc.ownBf === 'none' && sc.bf === 'none' && /^linear-gradient\(to top/.test(sc.img) && stops.length >= 6 && /(transparent|, 0\)|\/ 0\))$/.test(stops[stops.length - 1].trim()) && sc.bottom === '0px' && sc.h < sc.full * 0.8, sc); }
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P09-pause-${phone ? 'phone412' : 'pc1280'}-${lang}.png`) });
     if (phone) await p.touchscreen?.tap?.(200, 300).catch(() => undefined); else await p.mouse.move(400, 300);
     if (phone) await p.evaluate(() => window.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     await sleep(300); ok(`${tag}: ${phone ? 'a touch' : 'the pointer moved'} → gone, the controls back`, !(await ov(p)) && !(await p.evaluate(() => document.querySelector('.kt-player').classList.contains('pause-ov'))));
@@ -111,7 +114,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     const want = Math.round(v.d - v.t); const m = /(\d+):(\d\d) left/.exec(o?.text || ''); const got = m ? Number(m[1]) * 60 + Number(m[2]) : -1;
     console.log(`real: at ${v.t.toFixed(1)} of ${v.d.toFixed(1)} s, picture width ${v.w}; overlay «${o?.text ?? '(none)'}»`);
     ok('real: the overlay\'s time left matches the file (±2 s)', Math.abs(got - want) <= 2, { got, want });
-    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'P08-real-pause-pc1280.png') });
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'P09-real-pause-pc1280.png') });
     await p.evaluate(() => void document.querySelector('.kt-video').play()); await sleep(15000);
     const rec = await p.evaluate(() => ({ sheet: document.querySelector('.sheet')?.innerText.slice(0, 120) ?? null, fail: !!document.querySelector('.kt-fail-tried'), toasts: [...document.querySelectorAll('.toast')].map((x) => x.innerText.slice(0, 80)), t: document.querySelector('.kt-video')?.currentTime ?? -1, open: !!document.querySelector('.kt-player') }));
     console.log(`real: after ${((Date.now() - t0) / 1000).toFixed(0)} s → ${JSON.stringify(rec)}`);

@@ -108,6 +108,9 @@ final class KtMpv {
                 // (Per file: where it starts, the tracks and languages wanted, the decoding — each set before it loads.)
                 MPVLib.setOptionString("start", opt.has("start") ? opt.optString("start") : "none");
                 for (String k : new String[] { "aid", "sid", "alang", "slang", "speed", "volume", "hwdec", "user-agent", "http-header-fields", "deband", "audio-channels" }) { String v = opt.optString(k, ""); if (!v.isEmpty()) MPVLib.setOptionString(k, v); }
+                // (The decoding settings that stay on the player between files (mpvOptions.ts): each set every time — the
+                // value asked for, else mpv's own default —, so one turned off does not linger from the last file.)
+                for (String[] kv : new String[][] { { "sub-ass-override", "scale" }, { "blend-subtitles", "no" }, { "sub-ass-scale-with-window", "no" }, { "vf", "" } }) MPVLib.setOptionString(kv[0], opt.optString(kv[0], kv[1]));
                 // (A different output asked for: taken now when a surface is there, else when the next one comes.)
                 { String vo = opt.optString("vo", ""); if (!vo.isEmpty() && !vo.equals(voInUse)) { voInUse = vo; if (surface != null && !voOff) MPVLib.setPropertyString("vo", vo); else voOff = true; } }
                 if (opt.optBoolean("paused", false)) MPVLib.setPropertyBoolean("pause", true); else MPVLib.setPropertyBoolean("pause", false);

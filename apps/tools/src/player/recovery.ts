@@ -7,7 +7,8 @@
 //   · Mid-stream: an error, or no progress for 20 s while waiting for data → asked again at the last good place,
 //     at most twice; the count starts over after 5 s of steady playback. (A web-view stream's network trouble is
 //     streamGuard.ts's, which asks again twice itself: then only its final failure comes here.)
-//   · After that, the chain (nextStep): the other engine once per source (Android, when switching is on); the next
+//   · After that, the chain (nextStep): mpv's decode failure at the start tried once more in software (Settings → Player →
+//     Decoding, on by default; not for a network failure); the other engine once per source (Android, when switching is on); the next
 //     source of the gathered list (an auto-picked source, the user's picking rule); on a computer the ffmpeg
 //     conversion for a picture the web view cannot decode, then the outside mpv when one is found; else the failure
 //     screen, which lists what was tried.
@@ -92,7 +93,7 @@ export class Recovery {
 }
 
 /** What happens after a failure the retries did not mend. */
-export type ChainStep = 'engine' | 'source' | 'convert' | 'external' | 'final';
+export type ChainStep = 'software' | 'engine' | 'source' | 'convert' | 'external' | 'final';
 export interface ChainCtx {
   platform: 'android' | 'desktop' | 'web'; engine: 'mpv' | 'web';
   /** The engine was switched once already for this source; switching is on; mpv is here. */
@@ -104,8 +105,17 @@ export interface ChainCtx {
   codecError: boolean; canConvert: boolean; converted: boolean;
   /** The outside mpv: found, allowed, not tried yet. */
   extMpv: boolean; extOn: boolean; extTried: boolean;
+  /** mpv failed to decode (decodeFailure), the retry in software is on, not decoding in software already, not tried. */
+  softwareRetry?: boolean;
+}
+/** A failure that looks like the decoder's: before the first frame, an error, or data there and no frame — not a
+ *  stall, a time cap or a start-up limit, not an error that names the network; one mid-way keeps P06's own chain. */
+export function decodeFailure(f: Fail): boolean {
+  if (!f.startup || (f.kind !== 'error' && f.kind !== 'frame')) return false;
+  return !/\b(http|https|tcp|network|timed? ?out|refused|unreachable|resolve|dns|403|404|5\d\d|forbidden|not found|connection)\b/i.test(f.why || '');
 }
 export function nextStep(c: ChainCtx): ChainStep {
+  if (c.softwareRetry && c.engine === 'mpv') return 'software';
   if (c.platform === 'android' && c.switchOn && !c.switched && (c.engine === 'mpv' || c.mpvHere)) return 'engine';
   if (c.canFallback) return 'source';
   if (c.platform === 'desktop' && c.engine === 'web' && c.codecError && c.canConvert && !c.converted) return 'convert';
@@ -114,7 +124,7 @@ export function nextStep(c: ChainCtx): ChainStep {
 }
 
 /** What was tried for one episode or file, across the players its recovery opened (the failure screen lists it). */
-export interface Tried { what: 'start' | 'retry' | 'engine' | 'source' | 'convert' | 'external'; label: string; why?: string }
+export interface Tried { what: 'start' | 'retry' | 'software' | 'engine' | 'source' | 'convert' | 'external'; label: string; why?: string }
 const journal = new Map<string, Tried[]>();
 export const triedFor = (key: string): Tried[] => journal.get(key) ?? [];
 export function noteTried(key: string, x: Tried): void { const l = journal.get(key) ?? []; l.push(x); if (l.length > 20) l.shift(); journal.set(key, l); if (journal.size > 50) journal.delete(journal.keys().next().value as string); }

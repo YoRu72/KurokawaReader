@@ -999,14 +999,19 @@ html.pc .kt-skipseg { min-height: 44px; }
 .kt-count-big { font: 700 64px/1 var(--font-ui); color: #fff; font-variant-numeric: tabular-nums; }
 .kt-count-hint { color: rgb(255 255 255 / .75); font: 500 14px var(--font-ui); }
 /* P08: the pause overlay (pauseOverlay.ts) — quiet, the app's dark tokens, the controls making way for it. */
-.kt-pause-ov { position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-end; padding: 32px 40px calc(40px + var(--safe-bottom, 0px)); background: linear-gradient(to top, rgb(0 0 0 / .78), rgb(0 0 0 / .35) 55%, rgb(0 0 0 / .15)); pointer-events: none; animation: kt-pause-in .4s ease-out; }
-.kt-pause-box { display: flex; flex-direction: column; gap: 6px; max-width: min(720px, 100%); color: var(--md-on-surface, #f1f3f6); }
-.kt-pause-label { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--md-on-surface-variant, #c4c7cc); }
+/* (A bottom scrim only: the dark surface eased in from transparent over the lower part of the picture — many stops, so
+   no edge shows on any picture; no blur, no band. The text sits on its darkest part.) */
+.kt-pause-ov { --kt-scrim: #0c0d0e; position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-end; padding: 32px 40px calc(40px + var(--safe-bottom, 0px)); background: none; pointer-events: none; animation: kt-pause-in .4s ease-out; }
+.kt-player.always-dark .kt-pause-ov { --kt-scrim: var(--md-surface-container-lowest, #0c0d0e); }
+.kt-pause-ov::before { content: ''; position: absolute; inset-inline: 0; bottom: 0; height: max(62%, 340px); max-height: 100%; z-index: -1; background: linear-gradient(to top, color-mix(in srgb, var(--kt-scrim) 90%, transparent) 0%, color-mix(in srgb, var(--kt-scrim) 82%, transparent) 16%, color-mix(in srgb, var(--kt-scrim) 66%, transparent) 32%, color-mix(in srgb, var(--kt-scrim) 46%, transparent) 48%, color-mix(in srgb, var(--kt-scrim) 26%, transparent) 64%, color-mix(in srgb, var(--kt-scrim) 10%, transparent) 80%, color-mix(in srgb, var(--kt-scrim) 3%, transparent) 91%, transparent 100%); }
+.kt-pause-ov.compact::before { height: max(72%, 260px); }
+.kt-pause-box { position: relative; display: flex; flex-direction: column; gap: 6px; max-width: min(720px, 100%); color: #e4e4e6; text-shadow: 0 1px 3px rgb(0 0 0 / .45); }
+.kt-pause-label { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: #c6c8cc; }
 .kt-pause-title { font-size: 30px; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
-.kt-pause-ep { font-size: 17px; color: var(--md-on-surface-variant, #c4c7cc); }
+.kt-pause-ep { font-size: 17px; color: #c6c8cc; }
 .kt-pause-time { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 16px; font-variant-numeric: tabular-nums; }
 .kt-pause-sep { opacity: .6; }
-.kt-pause-syn { margin: 4px 0 0; font-size: 15px; line-height: 1.5; color: var(--md-on-surface-variant, #c4c7cc); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.kt-pause-syn { margin: 4px 0 0; font-size: 15px; line-height: 1.5; color: #c6c8cc; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .kt-pause-ov.compact { padding: 20px 16px calc(24px + var(--safe-bottom, 0px)); }
 .kt-pause-ov.compact .kt-pause-title { font-size: 20px; } .kt-pause-ov.compact .kt-pause-ep, .kt-pause-ov.compact .kt-pause-time { font-size: 14px; }
 .kt-player.pause-ov .kt-top, .kt-player.pause-ov .kt-bottom, .kt-player.pause-ov .kt-abpill { opacity: 0; pointer-events: none; }

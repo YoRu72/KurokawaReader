@@ -5,10 +5,13 @@ import { toast } from '../ui/dom';
 import { t } from '../i18n';
 import { getSettings } from '../settings';
 import { nativePlatform } from '../native';
-import { Recovery, REC, nextStep, noteTried, triedFor, forgetTried, detailsText, type Fail, type Step } from './recovery';
+import { Recovery, REC, nextStep, decodeFailure, noteTried, triedFor, forgetTried, detailsText, type Fail, type Step } from './recovery';
 import { showFailure } from './failScreen';
 import { fmtTime, type PlayerSource } from './source';
 import type { MpvControl } from './mpv';
+import { getPrefs } from './prefs';
+import { hwdecFor } from './mpvOptions';
+import { clearDecodingChanged, decodingSuspect, resetDecoding } from './decodingState';
 
 export interface RecoverHost {
   src: PlayerSource; video: HTMLVideoElement; mpv: MpvControl | null; key: string;
@@ -42,7 +45,7 @@ export function attachRecovery(o: RecoverHost): Recover {
   if (plat === 'android' && !mpvHere) void import('./mpv').then((m) => m.mpvAvailable()).then((v) => { mpvHere = v; }).catch(() => undefined);
   if (plat === 'desktop' && getSettings().recoverExternal !== false) void import('./external/run').then((m) => m.pcPlayer()).then((p) => { extMpv = p.caps?.id === 'mpv'; }).catch(() => undefined);
   let waiting = false;
-  const onWaiting = () => { waiting = true; }; const onPlaying = () => { waiting = false; if (!R.started) R.frame(); };
+  const onWaiting = () => { waiting = true; }; const onPlaying = () => { waiting = false; if (!R.started) { R.frame(); if (engine === 'mpv') clearDecodingChanged(); } };
   const onCanPlay = () => { waiting = false; };
   video.addEventListener('waiting', onWaiting); video.addEventListener('playing', onPlaying); video.addEventListener('canplay', onCanPlay);
   const buffered = () => { let e = 0; try { for (let i = 0; i < video.buffered.length; i++) e = Math.max(e, video.buffered.end(i)); } catch { /* none */ } return e; };
@@ -66,8 +69,14 @@ export function attachRecovery(o: RecoverHost): Recover {
   function chain(f: Fail): void {
     if (stopped || o.gone()) return;
     const why = whyOf(f); const at = R.lastGood;
-    const step = nextStep({ platform: plat === 'android' ? 'android' : plat === 'desktop' ? 'desktop' : 'web', engine, switched: !!src.switched, switchOn: getSettings().engineSwitchOnError !== false, mpvHere, canFallback: !!src.startup, codecError: false, canConvert: false, converted: false, extMpv, extOn: getSettings().recoverExternal !== false, extTried: !!src.extTried });
+    const step = nextStep({ platform: plat === 'android' ? 'android' : plat === 'desktop' ? 'desktop' : 'web', engine, switched: !!src.switched, switchOn: getSettings().engineSwitchOnError !== false, mpvHere, canFallback: !!src.startup, codecError: false, canConvert: false, converted: false, extMpv, extOn: getSettings().recoverExternal !== false, extTried: !!src.extTried,
+      softwareRetry: engine === 'mpv' && decodeFailure(f) && getPrefs().decodeRetrySw !== false && !src.softwareDecode && !src.swTried && hwdecFor('android', getPrefs().hwdec) !== 'sw' });
     noteTried(key, { what: R.started ? 'retry' : 'start', label: t('recoverOn', { name: engineName(engine) }), why });
+    if (step === 'software') {
+      noteTried(key, { what: 'software', label: t('recoverSoftwareTo') });
+      toast(t('recoverSoftware'), 'info', 4000);
+      o.reopen({ ...src, startAt: at > 1 ? at : src.startAt, softwareDecode: true, swTried: true, retries: 0 }); return;
+    }
     if (step === 'engine') {
       const next = engine === 'mpv' ? 'web' : 'mpv';
       noteTried(key, { what: 'engine', label: t('recoverEngineTo', { name: engineName(next) }) });
@@ -89,10 +98,13 @@ export function attachRecovery(o: RecoverHost): Recover {
     const canExt = plat === 'desktop' || plat === 'android';
     const go = src.another;
     screen = showFailure({ why, tried: triedFor(key), startup,
-      retry: () => { screen = null; forgetTried(key); if (o.guarded && o.guardRetry()) { R.reset(); return; } o.reopen({ ...src, startAt: R.lastGood > 1 ? R.lastGood : src.startAt, retries: 0, switched: false, extTried: false }); },
+      retry: () => { screen = null; forgetTried(key); if (o.guarded && o.guardRetry()) { R.reset(); return; } o.reopen({ ...src, startAt: R.lastGood > 1 ? R.lastGood : src.startAt, retries: 0, switched: false, extTried: false, softwareDecode: false, swTried: false }); },
       leave: () => { screen = null; o.leave(); },
       another: go || src.after ? () => { screen = null; const hadAfter = !!src.after; o.leave(); if (go && !hadAfter) go(); } : undefined,
       external: canExt ? () => { screen = null; void o.openWith(false); } : undefined,
+      // (A decoding setting changed since a video last played, and this one never started on mpv (or after leaving it):
+      // put them all back, try again on mpv.)
+      resetDecoding: plat === 'android' && (engine === 'mpv' || !!src.switched) && startup && decodingSuspect('android') ? () => { screen = null; forgetTried(key); resetDecoding(); toast(t('decodingResetDone')); o.reopen({ ...src, engine: 'mpv', startAt: R.lastGood > 1 ? R.lastGood : src.startAt, retries: 0, switched: false, extTried: false, softwareDecode: false, swTried: false }); } : undefined,
       details: () => detailsText({ name: src.name, url: src.url, engine: engineName(engine), why, tried: triedFor(key), at: R.lastGood }) });
   }
   return {

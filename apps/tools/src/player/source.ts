@@ -24,7 +24,9 @@ export interface PlayerSource { url: string; name: string; task?: Task; fileInde
   startup?: { ms: number; fail: (why: string) => boolean };
   /** Recovery (recovery.ts) carried into a player it reopened: the retries used, the engine switched once for this
    *  source already, the outside player tried already. */
-  retries?: number; switched?: boolean; extTried?: boolean }
+  retries?: number; switched?: boolean; extTried?: boolean;
+  /** This open decodes in software (a decode failure's one retry, mpvOptions.ts); the retry used for this source. */
+  softwareDecode?: boolean; swTried?: boolean }
 
 export const VIDEO_EXT = /\.(mkv|mp4|m4v|webm|avi|mov|wmv|flv|ts|m2ts|mts|mpg|mpeg|ogv|3gp)$/i;
 

@@ -2104,4 +2104,7 @@ html.pc .kt-seg-addr { min-height: 40px; } html.pc .kt-skip-rows > .switch-row, 
 .kt-seg-reset { min-height: 48px; flex: 0 0 auto; } html.pc .kt-seg-reset { min-height: 40px; }
 /* P08: Settings → Player → While playing: the same heights as the skip rows. */
 .kt-extra-rows > .switch-row { min-height: 48px; box-sizing: border-box; padding-block: 6px; } html.pc .kt-extra-rows > .switch-row { min-height: 40px; }
-.settings-view .kt-extra-rows .row > .pick-btn { min-height: 48px; } html.pc .settings-view .card .kt-extra-rows .row > .pick-btn { min-height: 40px; height: auto; }
+.kt-dec-rows > .switch-row { min-height: 48px; box-sizing: border-box; padding-block: 6px; } html.pc .kt-dec-rows > .switch-row { min-height: 40px; }
+.kt-dec-rows > .kt-dec-pc-hint { margin: 0 0 6px; }
+.kt-dec-reset-row { display: flex; justify-content: flex-end; margin-top: 10px; } .kt-dec-reset-row > .btn { min-height: 48px; } html.pc .kt-dec-reset-row > .btn { min-height: 40px; }
+.settings-view .kt-extra-rows .row > .pick-btn, .settings-view .kt-dec-rows .row > .pick-btn { min-height: 48px; } html.pc .settings-view .card .kt-extra-rows .row > .pick-btn, html.pc .settings-view .card .kt-dec-rows .row > .pick-btn { min-height: 40px; height: auto; }

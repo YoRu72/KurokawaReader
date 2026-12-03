@@ -388,7 +388,11 @@ pub struct Req {
     pub fonts_dir: String,
     /// mpv's buffering: (cache seconds, read-ahead seconds, cache MB); clamped by check().
     pub cache: Option<(f64, f64, f64)>,
+    /// Decoding arguments for mpv (Settings → Player → Decoding): only those on MPV_DECODING are kept by check().
+    pub mpv: Vec<String>,
 }
+/// The decoding arguments the page may ask mpv for (src/player/mpvOptions.ts; extcmd.cjs's same list): anything else is dropped.
+pub const MPV_DECODING: [&str; 10] = ["--hwdec=auto", "--hwdec=auto-copy", "--hwdec=no", "--vo=gpu-next,gpu", "--deband=yes", "--vf=format=yuv420p", "--video-sync=display-resample", "--sub-ass-override=force", "--blend-subtitles=video", "--sub-ass-scale-with-window=yes"];
 fn no_break(s: &str) -> bool {
     !s.contains(['\r', '\n', '\0']) && s.len() < 4096
 }
@@ -440,6 +444,14 @@ pub fn check(mut r: Req, temp_dirs: &[std::path::PathBuf]) -> Result<Req, &'stat
         let ra = ra.round().clamp(5.0, 1200.0);
         r.cache = Some((c.round().min(1200.0).max(ra), ra, mb.round().clamp(25.0, 2048.0)));
     }
+    // (Decoding: only the arguments on the list, each option once.)
+    let mut keep: Vec<String> = Vec::new();
+    for x in r.mpv.iter().take(20) {
+        if !MPV_DECODING.contains(&x.as_str()) { continue; }
+        let k = &x[..x.find('=').unwrap_or(x.len())];
+        if !keep.iter().any(|y| y.starts_with(&format!("{}=", k))) { keep.push(x.clone()); }
+    }
+    r.mpv = keep;
     Ok(r)
 }
 fn secs(s: f64) -> String {
@@ -493,7 +505,10 @@ pub fn build(id: &str, q: &Req, template: &str) -> (Vec<String>, bool) {
                 a.push(o(format!("--demuxer-max-bytes={}MiB", mb as i64)));
             }
             if id == "mpv" {
-                for x in ["--hwdec=auto-safe", "--input-ipc-server=${ipc}", "--idle=no", "--keep-open=no", "--"] {
+                // (Decoding asked in Settings: its hwdec in place of «auto-safe», the rest after it; none — as always.)
+                a.push(q.mpv.iter().find(|x| x.starts_with("--hwdec=")).cloned().unwrap_or_else(|| "--hwdec=auto-safe".into()));
+                for x in q.mpv.iter().filter(|x| !x.starts_with("--hwdec=")) { a.push(x.clone()); }
+                for x in ["--input-ipc-server=${ipc}", "--idle=no", "--keep-open=no", "--"] {
                     a.push(x.into());
                 }
             }
@@ -649,7 +664,7 @@ mod tests {
     #[test]
     fn players() {
         let tmp = vec![std::path::PathBuf::from("/tmp")];
-        let q = Req { target: "https://cdn.test/v/a.m3u8".into(), title: "Show - 03".into(), start: 90.4, subs: vec![("/tmp/en.vtt".into(), true)], ua: Some("UA-1".into()), referer: Some("https://site.test/".into()), others: vec![], slang: vec!["ar".into(), "EN".into()], alang: vec!["ja".into()], fonts_dir: String::new(), cache: None };
+        let q = Req { target: "https://cdn.test/v/a.m3u8".into(), title: "Show - 03".into(), start: 90.4, subs: vec![("/tmp/en.vtt".into(), true)], ua: Some("UA-1".into()), referer: Some("https://site.test/".into()), others: vec![], slang: vec!["ar".into(), "EN".into()], alang: vec!["ja".into()], fonts_dir: String::new(), cache: None, mpv: vec![] };
         let td = std::env::temp_dir().to_string_lossy().to_string();
         let (fm, _) = build("mpv", &check(Req { subs: vec![("/tmp/a.ass".into(), false), ("/tmp/b.ass".into(), true)], fonts_dir: td.clone(), ..q.clone() }, &tmp).unwrap(), "");
         assert!(fm.iter().position(|x| x == "--sub-file=/tmp/b.ass") < fm.iter().position(|x| x == "--sub-file=/tmp/a.ass") && fm.contains(&format!("--sub-fonts-dir={}", td)));
@@ -658,6 +673,11 @@ mod tests {
         assert!(fc.contains(&"--cache-secs=1200".to_string()) && fc.contains(&"--demuxer-readahead-secs=5".to_string()) && fc.contains(&"--demuxer-max-bytes=2048MiB".to_string()));
         assert!(!build("mpv", &check(q.clone(), &tmp).unwrap(), "").0.iter().any(|x| x.starts_with("--cache")));
         assert_eq!(check(Req { fonts_dir: "/nowhere/kt-fonts-missing".into(), ..q.clone() }, &tmp).unwrap_err(), "fonts");
+        // (Decoding: none → exactly the arguments as always; asked → hwdec in place of auto-safe, unknown ones dropped.)
+        let plain = build("mpv", &check(q.clone(), &tmp).unwrap(), "").0;
+        assert!(plain.contains(&"--hwdec=auto-safe".to_string()) && !plain.iter().any(|x| x.starts_with("--vo") || x.starts_with("--deband")));
+        let (fd, _) = build("mpv", &check(Req { mpv: vec!["--hwdec=no".into(), "--glsl-shaders=/x".into(), "--vo=gpu-next,gpu".into(), "--hwdec=auto".into()], ..q.clone() }, &tmp).unwrap(), "");
+        assert!(fd.contains(&"--hwdec=no".to_string()) && !fd.contains(&"--hwdec=auto-safe".to_string()) && !fd.contains(&"--hwdec=auto".to_string()) && fd.contains(&"--vo=gpu-next,gpu".to_string()) && !fd.iter().any(|x| x.contains("glsl")));
         assert_eq!(check(Req { others: vec![("Cookie".into(), "k=v".into())], ..q.clone() }, &tmp).unwrap_err(), "header");
         let q = check(q, &tmp).unwrap();
         assert_eq!(q.slang, vec!["ar"]);

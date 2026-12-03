@@ -1,5 +1,7 @@
 // The player's preferences, grouped as REX Player groups them (Gestures, Controls, Playback, Subtitles, Audio,
 // Video): one panel, shown in the player's own sheet and on the Player add-on's page in Settings.
+import { DECODING_KEYS } from './mpvOptions';
+import { markDecodingChanged } from './decodingState';
 import { engineRows } from './recoverRows';
 import { fontRows as subFontRows } from './subFont';
 import { h, pickButton } from '../ui/dom';
@@ -12,7 +14,7 @@ import { nativePlatform } from '../native';
 type K = keyof PlayerPrefs;
 export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined): HTMLElement {
   const p = getPrefs();
-  const set = (o: Partial<PlayerPrefs>) => { updatePrefs(o); onChange(Object.keys(o) as K[]); };
+  const set = (o: Partial<PlayerPrefs>) => { updatePrefs(o); if (Object.keys(o).some((k) => (DECODING_KEYS as string[]).includes(k))) markDecodingChanged(); onChange(Object.keys(o) as K[]); };
   const num = (label: string, key: K, min: number, max: number, step = 1, hint?: string) => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'number', min: String(min), max: String(max), step: String(step), value: String(p[key]), style: { width: '6em' }, onchange: (e: Event) => { const v = Math.max(min, Math.min(max, Number((e.target as HTMLInputElement).value) || 0)); set({ [key]: v } as Partial<PlayerPrefs>); } }));
   const sw = (label: string, key: K, hint?: string) => h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', checked: !!p[key], onchange: (e: Event) => set({ [key]: (e.target as HTMLInputElement).checked } as Partial<PlayerPrefs>) }));
   const pick = <T extends string>(label: string, key: K, opts: [T, string][]) => h('div', { class: 'row' }, h('span', null, label), pickButton(label, opts, String(p[key]) as T, (v) => set({ [key]: (/^\d+$/.test(v) && typeof DEFAULT_PREFS[key] === 'number' ? Number(v) : v) } as Partial<PlayerPrefs>), t('close')));
