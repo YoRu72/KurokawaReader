@@ -9,7 +9,7 @@ import type { Cue } from '../player/subs';
 import type { SubStyle } from '../player/clipArgs';
 import { captureIO, scanMedia, type CaptureIO, type ProbeInfo, type SubPlan } from './io';
 import { scanVideo, scanKey } from './scan';
-import { pickStills, pickGifMoments, nearest, freshStills, freshGifs, seenSlots, seenGifSlots } from './pick';
+import { pickStills, pickGifMoments, nearest, freshStills, freshGifs, seenSlots, seenGifSlots, nextSeed } from './pick';
 import { batchNames, folderName, parseEpisode, safePart, unique } from './naming';
 import { headerLine } from './grid';
 import { assCues } from './analyze';
@@ -253,7 +253,7 @@ export function enqueue(source: CaptureSource, recipe: Recipe, o: { picks?: Pick
     job.phase = ph; job.progress = Math.max(0, Math.min(1, p)); job.overall = Math.max(job.overall ?? 0, overallOf(recipe, ph, job.progress, o.task ? 'clip' : 'capture')); for (const f of subs) f(job); tell(); } };
   (job as CaptureJob & { _run?: () => Promise<void> })._run = async () => {
     set('running');
-    try { job.result = o.task ? await o.task(job, ctl) : await runJob(job, ctl, o.seed ?? (Date.now() >>> 0)); set(cancelled ? 'cancelled' : 'done'); }
+    try { job.result = o.task ? await o.task(job, ctl) : await runJob(job, ctl, o.seed ?? nextSeed()); set(cancelled ? 'cancelled' : 'done'); }
     catch (e) { if (cancelled || /cancel/i.test(String((e as Error)?.message))) set('cancelled'); else { job.error = String((e as Error)?.message ?? e); set('failed'); } }
   };
   jobs.push(job); while (jobs.length > 30) { const k = jobs.findIndex((j) => ['done', 'failed', 'cancelled'].includes(j.state)); if (k < 0) break; jobs.splice(k, 1); }
@@ -275,11 +275,12 @@ async function runJob(job: CaptureJob, c: Ctl, seed: number): Promise<JobResult>
   try {
     const prep = await prepare(s, r, seed, { id: job.id, onProgress: (p) => c.progress('scan', p), isCancelled: c.isCancelled, waitIfPaused: c.waitIfPaused }, io);
     c.progress('pick', 1);
-    // (A run again: the picks on a moment the episode has had are put in fresh places first (Tools 0.24.4 — the count
-    // kept), then whatever still falls on one is left out as before.)
+    // (A run again: the picks on a moment the episode has had are put in fresh places first (Tools 0.24.4); a slot with
+    // nothing fresh left is dropped — never «the best again», which may stand a second from a saved one —, then
+    // whatever still falls on a saved moment is left out as before.)
     let first = prep.picks, firstG = prep.gifs;
-    if (job.skip && !job.picks && first.length) { const redo = seenSlots(prep.scan, first, job.skip.stills); if (redo.length) first = freshStills(prep.scan, first, redo, pickOptions(r, seed), job.skip.stills, seed).picks.slice().sort((a, b) => a.t - b.t); }
-    if (job.skip && !job.gifs && firstG.length) { const redo = seenGifSlots(prep.scan, firstG, job.skip.gifs); if (redo.length) firstG = freshGifs(prep.scan, firstG, redo, gifOptions(r, seed, prep.cues), job.skip.gifs, seed).gifs.slice().sort((a, b) => a.start - b.start); }
+    if (job.skip && !job.picks && first.length) { const redo = seenSlots(prep.scan, first, job.skip.stills); if (redo.length) { const f = freshStills(prep.scan, first, redo, pickOptions(r, seed), job.skip.stills, seed); first = f.picks.filter((_, i) => !f.stale.includes(i)).sort((a, b) => a.t - b.t); } }
+    if (job.skip && !job.gifs && firstG.length) { const redo = seenGifSlots(prep.scan, firstG, job.skip.gifs); if (redo.length) { const f = freshGifs(prep.scan, firstG, redo, gifOptions(r, seed, prep.cues), job.skip.gifs, seed); firstG = f.gifs.filter((_, i) => !f.stale.includes(i)).sort((a, b) => a.start - b.start); } }
     const fresh = skipSaved(job.picks ? [] : first, job.gifs ? [] : firstG, job.skip, prep.probe.fps);
     const picks = (job.picks ?? fresh.picks).filter((p) => !p.off); const gifs = r.gifs && io.kind !== 'web' ? (job.gifs ?? fresh.gifs) : [];
     job.picks = picks; job.gifs = gifs;

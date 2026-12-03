@@ -4,7 +4,7 @@
 // place only once written, so a failure leaves the old picture as it was.
 import { captureIO, scanMedia } from './io';
 import { prepare, renderStill, renderGif, renderGrid, pickOptions, gifOptions, type PreparedPicks } from './job';
-import { nudge, swapInScene, pickAt, pickScene, sceneAt, freshStills, freshGifs } from './pick';
+import { nudge, swapInScene, pickAt, pickScene, sceneAt, freshStills, freshGifs, nextSeed } from './pick';
 import { oneName, parseEpisode } from './naming';
 import { getLib, setLib, sourceOf, sectionRecipe } from './live';
 import { findEp, replaceItem, removeItems, addItem, seenMoments, noteOffered, type LibItem, type LibBatch, type LibEpisode } from './library';
@@ -62,7 +62,7 @@ async function remake(epId: string, batch: LibBatch, old: LibItem | null, p: Pic
 const stillsOf = (b: LibBatch) => b.items.filter((x) => x.kind === 'still');
 
 /** «Another from this scene»: the same scene, another good frame. */
-export async function swapItem(path: string, seed = Date.now() >>> 0): Promise<boolean> {
+export async function swapItem(path: string, seed = nextSeed()): Promise<boolean> {
   const w = where(path); if (!w || w.item.kind !== 'still') return false; const { scan } = await prepFor(w.ep.id);
   const np = swapInScene(scan, toPick(w.item, scan), seed); if (!np) return false;
   const st = stillsOf(w.batch); const next = await remake(w.ep.id, w.batch, w.item, np, st.indexOf(w.item), st.length); setLib(replaceItem(getLib(), path, next)); return true;
@@ -84,7 +84,7 @@ export async function pickAgain(epId: string, batchId: string, onStep?: (done: n
   const ep = findEp(getLib(), epId); const batch = ep?.batches.find((b) => b.id === batchId); if (!ep || !batch) return { made: 0, stale: false };
   const prep = await prepFor(epId); const { scan } = prep; const r = batch.recipe ?? sectionRecipe(); const st = stillsOf(batch); const gs = batch.items.filter((x) => x.kind === 'gif');
   const want = (x: LibItem) => !x.pinned && (!only || only.includes(x.path));
-  const seed = ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) & 0x7fffffff) >>> 0; const seen = seenMoments(ep);
+  const seed = nextSeed(); const seen = seenMoments(ep);
   const todo = st.map((x, i) => (want(x) ? i : -1)).filter((i) => i >= 0);
   const fs = todo.length ? freshStills(scan, st.map((x) => toPick(x, scan)), todo, pickOptions(r, seed), seen.stills, seed) : { picks: [], stale: [] };
   const gtodo = gs.map((x, i) => (want(x) && x.t !== undefined && x.end !== undefined ? i : -1)).filter((i) => i >= 0);

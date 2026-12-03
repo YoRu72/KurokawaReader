@@ -12,6 +12,14 @@ export function rng(seed: number): () => number {
   let a = seed >>> 0 || 0x9e3779b9;
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
+/** A fresh seed for one draw (a press of «Pick again», a run): truly random in use; a fixed sequence when a test has
+ *  set `__ktTestSeed` on the page (Tools 0.24.4: every test run the same). */
+let testSeq: number | null = null;
+export function nextSeed(): number {
+  const g = globalThis as { __ktTestSeed?: number };
+  if (typeof g.__ktTestSeed === 'number') { testSeq = ((testSeq ?? g.__ktTestSeed) * 1103515245 + 12345) >>> 0; return testSeq || 1; }
+  try { const a = new Uint32Array(1); globalThis.crypto.getRandomValues(a); return a[0] || 1; } catch { return ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) || 1; }
+}
 /** The ranges left out; a found one (not from chapters, not set by hand) widened a few seconds each side, as its edges are only near. */
 export const DETECT_PAD = 6;
 const rangesOf = (scan: ScanResult, o: PickOptions): MarkedRange[] => (o.skipRanges ? (o.ranges ?? scan.ranges).map((r) => (r.source === 'detected' ? { ...r, start: Math.max(0, r.start - DETECT_PAD), end: r.end + DETECT_PAD } : r)) : []);

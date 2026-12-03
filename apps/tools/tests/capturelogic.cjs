@@ -438,6 +438,10 @@ ok('preset removed', C.allPresets(C.removePreset(st, st.presets[0].id)).length =
   const savedS = C.pickStills(scE, n, O4); const savedT = savedS.map((p) => p.t); const first = C.pickStills(scE, n, O4);
   const redo = C.seenSlots(scE, first, savedT); const again = C.freshStills(scE, first, redo, O4, savedT, 3).picks; const kept = C.skipSaved(again, [], { stills: savedT, gifs: [] }, 24).picks;
   ok('run again: every slot on a saved moment moved to a fresh one — the count kept, no duplicate', redo.length === n && kept.length === n && kept.every((p) => savedT.every((u) => Math.abs(u - p.t) >= gap - 1e-6)), { redo: redo.length, kept: kept.length });
+  // (A run again of a short clip with nothing fresh left: those slots dropped — never «the best again» beside a saved one.)
+  { const sv = C.pickStills(scX, 3, O4).map((p) => p.t).concat(sx); const f = C.freshStills(scX, C.pickStills(scX, 3, O4), [0, 1, 2], O4, sv, 5); const kept2 = f.picks.filter((_, i) => !f.stale.includes(i));
+    ok('run again, nothing fresh left: the stale slots dropped, none kept within freshGap of a saved moment', f.stale.length > 0 && kept2.every((p) => sv.every((u) => Math.abs(u - p.t) >= C.freshGap(scX, 3) - 1e-6)), { stale: f.stale, kept: kept2.map((p) => p.t) }); }
+  ok('the seed: a test seed gives the same sequence; none set, a random one', (() => { globalThis.__ktTestSeed = 7; const a = C.nextSeed(), b = C.nextSeed(); delete globalThis.__ktTestSeed; const c = C.nextSeed(), d = C.nextSeed(); return a !== b && a > 0 && c !== d && c > 0; })());
   ok('first pick of a new episode: unchanged and the same each time', JSON.stringify(C.pickStills(scE, n, O4)) === JSON.stringify(first) && C.seenSlots(scE, first, []).length === 0);
   // The episode's memory of offered moments, kept across a restart
   let lib = C.addEpisodes(C.emptyLib(), [{ src: '/v/e.mkv', name: 'e.mkv' }], 1).lib; const eid = lib.episodes[0].id;

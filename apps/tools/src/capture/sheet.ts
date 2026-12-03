@@ -15,7 +15,7 @@ import { GRID_PRESETS, GRID_BACKGROUNDS, type GridPreset } from './grid';
 import { captureIO } from './io';
 import { prepare, previewTiles, enqueue, pickOptions, timeLabel, estimateAll, type CaptureSource, type CaptureJob, type PreparedPicks } from './job';
 import { formatBytes } from '../i18n';
-import { nudge, freshStills } from './pick';
+import { nudge, freshStills, nextSeed } from './pick';
 import { gifControls } from './gifControls';
 import { cleanLook } from './gifLook';
 import type { Pick } from './types';
@@ -28,7 +28,7 @@ export function openCapture(ctx: CaptureCtx): void {
   openClose?.();
   const io = captureIO(); const store = getSettings().capture; const presets = allPresets(store);
   let r: Recipe = cleanRecipe(store?.last ?? presets.find((p) => p.id === store?.lastPreset)?.recipe ?? DEFAULT_RECIPE);
-  let presetId = store?.lastPreset ?? 'b:stills'; let seed = (Date.now() & 0x7fffffff) >>> 0;
+  let presetId = store?.lastPreset ?? 'b:stills'; let seed = nextSeed();
   let prep: PreparedPicks | null = null; let picks: Pick[] = []; /** Moments shown in this sheet (Tools 0.24.4: «Pick again» never shows one twice until none is left). */ let shown: number[] = []; let busy = false; let cancelled = false; const tileUrls = new Map<number, string>();
   let job: CaptureJob | null = null; let unJob: (() => void) | null = null;
   const streaming = !!ctx.source.stream && !ctx.source.stream.complete();

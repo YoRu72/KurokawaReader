@@ -18,9 +18,10 @@ for (const d of [MEDIA, TMP, OUT]) fs.mkdirSync(d, { recursive: true });
 const SHOTS = process.env.CAP_SHOTS || ''; const CAP1_SHOTS = process.env.CAP1_SHOTS || ''; const VIDEO = process.env.CAP_VIDEO || ''; const REAL = process.env.KR_REAL_VIDEO || '';
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, (REAL ? 1500 : 900) * 1000).unref();
+// (Tools 0.24.4: every random source seeded — the same clips each run, so the picks and the checks on them repeat.)
 // Three made-up clips: eight scenes each (moving test patterns, no text drawn by ffmpeg), a hard cut every 3 s.
 const clip = (name, order) => {
-  const srcs = ['testsrc2=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=30', 'life=size=640x360:rate=25:mold=10:ratio=0.5', 'testsrc=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=110', 'mptestsrc=rate=25', 'cellauto=size=640x360:rate=25:rule=90', 'life=size=640x360:rate=25:mold=4:ratio=0.3:seed=7'];
+  const srcs = ['testsrc2=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=30:seed=11', 'life=size=640x360:rate=25:mold=10:ratio=0.5:seed=3', 'testsrc=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=110:seed=13', 'mptestsrc=rate=25', 'cellauto=size=640x360:rate=25:rule=90:seed=17', 'life=size=640x360:rate=25:mold=4:ratio=0.3:seed=7'];
   const ss = order.map((i) => srcs[i]); const args = ['-loglevel', 'error', '-y']; ss.forEach((s) => args.push('-f', 'lavfi', '-t', '3', '-i', s));
   args.push('-filter_complex', ss.map((_, i) => `[${i}:v]scale=640:360,format=yuv420p,setsar=1,fps=25[v${i}]`).join(';') + ';' + ss.map((_, i) => `[v${i}]`).join('') + `concat=n=${ss.length}:v=1:a=0[o]`, '-map', '[o]', '-c:v', 'libvpx', '-b:v', '800k', '-g', '25', path.join(MEDIA, name));
   execFileSync('ffmpeg', args);
@@ -31,7 +32,7 @@ catch { if (process.env.KT_REQUIRE_FFMPEG) { console.log('FAIL ffmpeg is require
 try { execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-t', '10', '-i', 'color=c=black:size=640x360:rate=25', '-f', 'lavfi', '-t', '10', '-i', 'testsrc2=size=640x360:rate=25', '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0,format=yuv420p[o]', '-map', '[o]', '-c:v', 'libvpx', '-b:v', '600k', '-g', '25', path.join(MEDIA, 'Dark Start - 01.webm')]); } catch { /* checked below */ }
 const C4 = path.join(MEDIA, 'Dark Start - 01.webm');
 // (Tools 0.24.4: «Pick again» — sixteen scenes that look plainly different, 3 s each.)
-const FRESH_SRCS = ['testsrc2=size=640x360:rate=25', 'smptebars=size=640x360:rate=25', 'mandelbrot=size=640x360:rate=25', 'rgbtestsrc=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=30', 'colorchart=rate=25', 'life=size=640x360:rate=25:mold=10:ratio=0.5', 'gradients=size=640x360:rate=25:speed=0.05', 'yuvtestsrc=size=640x360:rate=25', 'zoneplate=size=640x360:rate=25:kt2=10:kx2=200:ky2=200', 'testsrc=size=640x360:rate=25', 'smptehdbars=size=640x360:rate=25', 'mptestsrc=rate=25', 'colorspectrum=size=640x360:rate=25', 'pal75bars=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=110'];
+const FRESH_SRCS = ['testsrc2=size=640x360:rate=25', 'smptebars=size=640x360:rate=25', 'mandelbrot=size=640x360:rate=25', 'rgbtestsrc=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=30:seed=11', 'colorchart=rate=25', 'life=size=640x360:rate=25:mold=10:ratio=0.5:seed=3', 'gradients=size=640x360:rate=25:speed=0.05:seed=5', 'yuvtestsrc=size=640x360:rate=25', 'zoneplate=size=640x360:rate=25:kt2=10:kx2=200:ky2=200', 'testsrc=size=640x360:rate=25', 'smptehdbars=size=640x360:rate=25', 'mptestsrc=rate=25', 'colorspectrum=size=640x360:rate=25', 'pal75bars=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=110:seed=13'];
 const C5 = path.join(MEDIA, 'Fresh Picks - 01.webm');
 // (Each source twice — the second time turned to other colours and mirrored —: 32 scenes, 96 s.)
 const FRESH_ALL = [...FRESH_SRCS, ...FRESH_SRCS.slice(8), ...FRESH_SRCS.slice(0, 8)];
@@ -74,7 +75,7 @@ const web = http.createServer((req, res) => {
 
 /* ---- the two made-up hosts (run in the page) ---- */
 const PHONE = ([lang, port, out, section]) => {
-  const call = (op, o) => window.__node(op, o);
+  const call = (op, o) => window.__node(op, o); window.__ktTestSeed = 20261202; // (Tools 0.24.4: the picker's draws fixed — every run the same)
   window.__tasks = window.__tasks || []; window.__ls = {}; window.__emit = (ev, data) => { for (const f of window.__ls[ev] || []) f(data); };
   const api = {
     addListener: async (ev, fn) => { (window.__ls[ev] ||= []).push(fn); return { remove() { window.__ls[ev] = (window.__ls[ev] || []).filter((x) => x !== fn); } }; },
@@ -99,7 +100,7 @@ const PHONE = ([lang, port, out, section]) => {
   try { localStorage.setItem('kr.lang', lang); if (!sessionStorage.getItem('cap-init')) { sessionStorage.setItem('cap-init', '1'); localStorage.removeItem('kt.capture.lib'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player', 'files'], navOrder: ['downloads'], playerWith: 'app', capture: { presets: [], section } })); } } catch { /* blank */ }
 };
 const PC = ([lang, port, out, section]) => {
-  const call = (op, o) => window.__node(op, o);
+  const call = (op, o) => window.__node(op, o); window.__ktTestSeed = 20261202; // (Tools 0.24.4: the picker's draws fixed — every run the same)
   const ab = (b64) => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
   const api = {
     platform: 'desktop', available: true, os: 'linux', list: async () => [], onTasks: (fn) => { setTimeout(() => fn([]), 50); return () => {}; }, freeSpace: async () => 5e11,
@@ -223,8 +224,11 @@ async function run(br, port, lang, kind) {
   await until(p, (n) => [...document.querySelectorAll('.cap-ep')].find((e) => e.querySelector('.cap-ep-name')?.title === n)?.dataset.state === 'saved' && !document.querySelector('.cap-queue:not([hidden])'), 'Made-up Show - 03.webm', 90000);
   const now3 = await ep3(); const paths3 = now3.map((x) => x.path); const times3 = now3.filter((x) => x.kind === 'still').map((x) => x.t.toFixed(2));
   // (Tools 0.24.4: a run again puts fresh moments in place of the ones the episode has — the count kept, still no twin.)
-  const st3 = now3.filter((x) => x.kind === 'still').map((x) => x.t).sort((a, b) => a - b); const near3 = st3.some((x, i) => i && x - st3[i - 1] < 1.5 - 1e-6);
-  ok(`${L}: run again — no result listed twice, no same moment made twice, fresh moments in their place (as many as this 8-scene clip still has unlike the others: 2 to 4)`, new Set(paths3).size === paths3.length && new Set(times3).size === times3.length && !near3 && now3.filter((x) => x.kind === 'still').length - had3.filter((x) => x.kind === 'still').length >= 2, { before: had3.length, after: now3.length, times3 });
+  const st3 = now3.filter((x) => x.kind === 'still').map((x) => x.t).sort((a, b) => a - b);
+  // (Only the run again's own stills are held to the 1.5 s rule — against every other; the first run's own picks may stand
+  // either side of a cut.)
+  const fresh3 = now3.filter((x) => x.kind === 'still' && !had3.some((y) => y.path === x.path)).map((x) => x.t); const near3 = fresh3.some((x) => st3.some((y) => y !== x && Math.abs(y - x) < 1.5 - 1e-6));
+  ok(`${L}: run again — no result listed twice, no same moment made twice, each new one at least 1.5 s from every other, fresh moments in their place (1 to 4: what the clip still has unlike the others)`, new Set(paths3).size === paths3.length && new Set(times3).size === times3.length && !near3 && (() => { const d = now3.filter((x) => x.kind === 'still').length - had3.filter((x) => x.kind === 'still').length; return d >= 1 && d <= 4; })(), { before: had3.length, after: now3.length, times3 });
   await p.click('.cap-recipe [data-sw="auto"]');
 
   // Results under the episode: the thumbnails first, seen without scrolling.
