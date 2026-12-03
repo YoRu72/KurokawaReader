@@ -51,7 +51,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   ok('shell: no decoding asked → the arguments exactly as before', eq(sh(), before) && eq(sh([]), before), sh());
   ok('shell: a hwdec asked in place of auto-safe, the rest after it', eq(sh(['--hwdec=no', '--deband=yes']), ['--hwdec=no', '--deband=yes', ...before.slice(1)]), sh(['--hwdec=no', '--deband=yes']));
   ok('shell: unknown arguments dropped, one per option, not a string → dropped', eq(sh(['--glsl-shaders=/tmp/x', '--hwdec=auto', '--hwdec=no', '--script=/x.lua', 5, '--deband=no']), ['--hwdec=auto', ...before.slice(1)]));
-  ok('shell: other players take none of it', !X.build('vlc', X.check({ target: 'https://cdn.test/v.mkv', mpv: ['--deband=yes'] }, []).req).args.some((x) => /deband/.test(x)));
+  ok('shell: a program picked by hand takes none of it', !X.build('chosen', X.check({ target: 'https://cdn.test/v.mkv', mpv: ['--deband=yes'] }, []).req, '{url}').args.some((x) => /deband/.test(x)));
   // ---- defaults and rows
   ok('defaults are default on both; a row the platform does not show does not count', M.decodingIsDefault('android', {}) && M.decodingIsDefault('pc', {}) && !M.decodingIsDefault('android', { deband: true }) && M.decodingIsDefault('pc', { decodeRetrySw: false }) && M.decodingIsDefault('pc', { hwdec: 'direct' }));
   ok('rows: the retry in software on the phone only; the rest on both', M.DECODING_ROWS.android.includes('decodeRetrySw') && !M.DECODING_ROWS.pc.includes('decodeRetrySw') && M.DECODING_ROWS.pc.length === M.DECODING_ROWS.android.length - 1);
