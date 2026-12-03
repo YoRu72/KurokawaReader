@@ -34,7 +34,7 @@ export function mediaSessionOn(src: PlayerSource, video: HTMLVideoElement, c: Se
   const pos = (force: boolean) => { const d = video.duration; if (!isFinite(d) || d <= 0) return; const now = performance.now(); if (!force && now - last < 4000) return; last = now; try { ms.setPositionState({ duration: d, position: Math.max(0, Math.min(video.currentTime, d)), playbackRate: video.playbackRate || 1 }); } catch { /* not supported */ } };
   const forced = () => pos(true); const ticked = () => pos(false);
   const state = () => { try { ms.playbackState = video.paused ? 'paused' : 'playing'; } catch { /* old */ } forced(); };
-  const evs: [string, () => void][] = [['durationchange', forced], ['seeked', forced], ['ratechange', forced], ['loadedmetadata', forced], ['timeupdate', ticked], ['play', state], ['pause', state]];
+  const evs: [string, () => void][] = [['durationchange', forced], ['seeking', forced], ['seeked', forced], ['ratechange', forced], ['loadedmetadata', forced], ['timeupdate', ticked], ['play', state], ['pause', state]];
   for (const [e, f] of evs) video.addEventListener(e, f);
   return () => { for (const [e, f] of evs) video.removeEventListener(e, f); };
 }

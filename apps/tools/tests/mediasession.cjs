@@ -98,10 +98,10 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   }
   if (REAL) {
     const { p, ctx } = await page('pc', 'en'); await play(p, `${BASE}/real/episode.mkv`); await sleep(6000);
-    await act(p, 'seekto', { seekTime: 600 }); await sleep(2500); const a = await ms(p); const v = await vt(p);
+    await act(p, 'seekto', { seekTime: 600 }); await sleep(1000); const a = await ms(p); const v = await vt(p);
     console.log(`real: position told ${JSON.stringify(a.pos)}; element at ${v.t.toFixed(1)} s, paused ${v.paused}`);
     ok('real: the length told is the file\'s, the position the place jumped to', a.pos && a.pos.duration > 1000 && Math.abs(a.pos.position - 600) < 3, a.pos);
-    await sleep(5000); const b = await ms(p); ok('real: …and it moves on as it plays', b.pos && b.pos.position > a.pos.position, b.pos);
+    await p.waitForFunction(() => { const v = document.querySelector('.kt-video'); return v && !v.seeking && v.currentTime > 600.5; }, null, { timeout: 30000 }).catch(() => undefined); await sleep(4500); const b = await ms(p); ok('real: …and it moves on as it plays', b.pos && b.pos.position > a.pos.position, b.pos);
     await ctx.close();
   }
   ok('no page errors', errors.length === 0, errors.slice(0, 5));
