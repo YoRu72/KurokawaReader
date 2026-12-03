@@ -386,6 +386,8 @@ pub struct Req {
     pub alang: Vec<String>,
     /// The show's subtitle pack's fonts folder (mpv's --sub-fonts-dir); empty for none.
     pub fonts_dir: String,
+    /// mpv's buffering: (cache seconds, read-ahead seconds, cache MB); clamped by check().
+    pub cache: Option<(f64, f64, f64)>,
 }
 fn no_break(s: &str) -> bool {
     !s.contains(['\r', '\n', '\0']) && s.len() < 4096
@@ -429,6 +431,14 @@ pub fn check(mut r: Req, temp_dirs: &[std::path::PathBuf]) -> Result<Req, &'stat
         if !p.is_absolute() || !no_break(&r.fonts_dir) || p.components().any(|c| matches!(c, std::path::Component::ParentDir)) || !p.is_dir() {
             return Err("fonts");
         }
+    }
+    // (Buffering: read-ahead 5..1200 s, cache read-ahead..1200 s, size 25..2048 MB — extcmd.cjs's same clamps.)
+    if let Some((c, ra, mb)) = r.cache {
+        if !(c.is_finite() && ra.is_finite() && mb.is_finite()) {
+            return Err("cache");
+        }
+        let ra = ra.round().clamp(5.0, 1200.0);
+        r.cache = Some((c.round().min(1200.0).max(ra), ra, mb.round().clamp(25.0, 2048.0)));
     }
     Ok(r)
 }
@@ -475,6 +485,12 @@ pub fn build(id: &str, q: &Req, template: &str) -> (Vec<String>, bool) {
             }
             if let Some(r) = &q.referer {
                 a.push(o(format!("--referrer={}", r)));
+            }
+            if let Some((c, ra, mb)) = q.cache {
+                a.push(o("--cache=yes".into()));
+                a.push(o(format!("--cache-secs={}", c as i64)));
+                a.push(o(format!("--demuxer-readahead-secs={}", ra as i64)));
+                a.push(o(format!("--demuxer-max-bytes={}MiB", mb as i64)));
             }
             if id == "mpv" {
                 for x in ["--hwdec=auto-safe", "--input-ipc-server=${ipc}", "--idle=no", "--keep-open=no", "--"] {
@@ -633,11 +649,14 @@ mod tests {
     #[test]
     fn players() {
         let tmp = vec![std::path::PathBuf::from("/tmp")];
-        let q = Req { target: "https://cdn.test/v/a.m3u8".into(), title: "Show - 03".into(), start: 90.4, subs: vec![("/tmp/en.vtt".into(), true)], ua: Some("UA-1".into()), referer: Some("https://site.test/".into()), others: vec![], slang: vec!["ar".into(), "EN".into()], alang: vec!["ja".into()], fonts_dir: String::new() };
+        let q = Req { target: "https://cdn.test/v/a.m3u8".into(), title: "Show - 03".into(), start: 90.4, subs: vec![("/tmp/en.vtt".into(), true)], ua: Some("UA-1".into()), referer: Some("https://site.test/".into()), others: vec![], slang: vec!["ar".into(), "EN".into()], alang: vec!["ja".into()], fonts_dir: String::new(), cache: None };
         let td = std::env::temp_dir().to_string_lossy().to_string();
         let (fm, _) = build("mpv", &check(Req { subs: vec![("/tmp/a.ass".into(), false), ("/tmp/b.ass".into(), true)], fonts_dir: td.clone(), ..q.clone() }, &tmp).unwrap(), "");
         assert!(fm.iter().position(|x| x == "--sub-file=/tmp/b.ass") < fm.iter().position(|x| x == "--sub-file=/tmp/a.ass") && fm.contains(&format!("--sub-fonts-dir={}", td)));
         assert_eq!(check(Req { fonts_dir: "relative/fonts".into(), ..q.clone() }, &tmp).unwrap_err(), "fonts");
+        let (fc, _) = build("mpv", &check(Req { cache: Some((5000.0, 1.0, 9999.0)), ..q.clone() }, &tmp).unwrap(), "");
+        assert!(fc.contains(&"--cache-secs=1200".to_string()) && fc.contains(&"--demuxer-readahead-secs=5".to_string()) && fc.contains(&"--demuxer-max-bytes=2048MiB".to_string()));
+        assert!(!build("mpv", &check(q.clone(), &tmp).unwrap(), "").0.iter().any(|x| x.starts_with("--cache")));
         assert_eq!(check(Req { fonts_dir: "/nowhere/kt-fonts-missing".into(), ..q.clone() }, &tmp).unwrap_err(), "fonts");
         assert_eq!(check(Req { others: vec![("Cookie".into(), "k=v".into())], ..q.clone() }, &tmp).unwrap_err(), "header");
         let q = check(q, &tmp).unwrap();

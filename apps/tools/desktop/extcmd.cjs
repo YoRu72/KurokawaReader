@@ -51,7 +51,15 @@ function check(r, tempDirs) {
   // (The show's subtitle pack's fonts folder, for mpv: an absolute folder that is there, no line breaks, no «..».)
   let fontsDir = '';
   if (r.fontsDir !== undefined && r.fontsDir !== '') { const f = String(r.fontsDir); let isDir = false; try { isDir = require('node:fs').statSync(f).isDirectory(); } catch { isDir = false; } if (!path.isAbsolute(f) || !noBreak(f) || /(^|[\\/])\.\.([\\/]|$)/.test(f) || !isDir) return { error: 'fonts' }; fontsDir = path.resolve(f); }
-  return { req: { target: r.target, title: clean(r.title), start: Number.isFinite(start) && start > 0 ? start : 0, subs, headers, slang: langs(r.slang), alang: langs(r.alang), fontsDir } };
+  // (Buffering for mpv: three whole numbers, clamped here again — read-ahead 5..1200 s, cache read-ahead..1200 s,
+  // size 25..2048 MB; anything else in it is refused.)
+  let cache = null;
+  if (r.cache !== undefined && r.cache !== null) {
+    const c = r.cache; const n = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : NaN);
+    if (typeof c !== 'object' || Object.keys(c).some((k) => !['secs', 'readahead', 'mb'].includes(k)) || [c.secs, c.readahead, c.mb].some((v) => Number.isNaN(n(v)))) return { error: 'cache' };
+    const readahead = Math.max(5, Math.min(1200, n(c.readahead))); cache = { readahead, secs: Math.max(readahead, Math.min(1200, n(c.secs))), mb: Math.max(25, Math.min(2048, n(c.mb))) };
+  }
+  return { req: { target: r.target, title: clean(r.title), start: Number.isFinite(start) && start > 0 ? start : 0, subs, headers, slang: langs(r.slang), alang: langs(r.alang), fontsDir, cache } };
 }
 
 const secs = (s) => (s > 0 ? String(Math.round(s * 10) / 10) : '');
@@ -73,6 +81,7 @@ function build(id, q, template) {
       if (q.alang.length) a.push(o(`--alang=${q.alang.join(',')}`));
       if (ua) a.push(o(`--user-agent=${ua}`));
       if (ref) a.push(o(`--referrer=${ref}`));
+      if (q.cache) a.push(o('--cache=yes'), o(`--cache-secs=${q.cache.secs}`), o(`--demuxer-readahead-secs=${q.cache.readahead}`), o(`--demuxer-max-bytes=${q.cache.mb}MiB`));
       if (id === 'mpv') a.push('--hwdec=auto-safe', '--input-ipc-server=${ipc}', '--idle=no', '--keep-open=no', '--', q.target);
       else a.push(q.target);
       return { args: a, ipc: id === 'mpv' };

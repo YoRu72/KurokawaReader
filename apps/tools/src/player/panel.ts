@@ -1,5 +1,6 @@
 // The player's preferences, grouped as REX Player groups them (Gestures, Controls, Playback, Subtitles, Audio,
 // Video): one panel, shown in the player's own sheet and on the Player add-on's page in Settings.
+import { engineRows } from './recoverRows';
 import { fontRows as subFontRows } from './subFont';
 import { h, pickButton } from '../ui/dom';
 import { t, localDigits } from '../i18n';
@@ -88,7 +89,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       langList(t('audioPreferredLangs'), t('audioPreferredLangsHint'), () => getPrefs().audioLangs, (v) => set({ audioLangs: v })), pick(t('audioChannels'), 'audioChannels', [['auto', t('audioChannelsAuto')], ['stereo', t('audioChannelsStereo')]]),
       num(t('volumeBoost'), 'volumeBoost', 0, 200, 10, '%'), sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'), num(t('audioBalance'), 'balance', -100, 100, 5, t('audioBalanceHint')), num(t('audioDelay'), 'audioDelay', 0, 5, 0.05, t('audioDelayHint'))),
     ...(nativePlatform() === 'android' ? [group(t('toolDecoder'), ['hwdec', 'deband', 'gpuNext'],
-      h('label', { class: 'row switch-row' }, h('span', null, t('playerEngine') + ' — mpv', h('small', { class: 'src' }, t('playerEngineHint'))), h('input', { type: 'checkbox', checked: getSettings().playerEngine !== 'web', onchange: (e: Event) => updateSettings({ playerEngine: (e.target as HTMLInputElement).checked ? 'mpv' : 'web' }) })),
+      ...engineRows('android', () => undefined),
       pick(t('toolDecoder'), 'hwdec', [['hw', t('decoderHw')], ['direct', t('decoderDirect')], ['sw', t('decoderSoftware')]]), sw(t('decoderDeband'), 'deband', t('decoderDebandHint')), sw(t('decoderGpuNext'), 'gpuNext', t('decoderGpuNextHint')),
       h('label', { class: 'field' }, h('span', null, t('ppMpvConf'), h('small', { class: 'src' }, t('ppMpvConfHint'))), h('textarea', { rows: 4, dir: 'ltr', spellcheck: 'false', placeholder: 'cache-secs=60\nsub-ass-override=force', onchange: (e: Event) => set({ mpvConf: (e.target as HTMLTextAreaElement).value }) }, p.mpvConf ?? '')))] : []),
     group(t('ppVideo'), ['aspect', 'ambient'],

@@ -13,6 +13,7 @@ import { getSettings, updateSettings } from '../../settings';
 import { ktPlugin, nativePlatform } from '../../native';
 import { getPrefs, memoryOf, remember } from '../prefs';
 import type { Task } from '../../engine/types';
+import { clampBuffer, extBufferRequest } from '../buffer';
 import { plan, withPackSubs, androidIntent, androidResult, isWatched, autoPick, pcCaps, chosenCaps, wayOf, isLoopback, type ExtSource, type Platform, type Service, type Ready, type AndroidIntent, type Caps, type Way } from './logic';
 
 type Meta = Task['meta'];
@@ -132,11 +133,12 @@ export async function applyResult(req: ExtRequest, r: { pos?: number; dur?: numb
  *  or when the person gives up (the chooser or an error closed without the app's own player); «Watch in the in-app
  *  player» keeps it (that player lets it go when it closes). Cancelling a hand-over started from inside the app's own
  *  player reopens it where it was. */
-export async function playExternally(req: ExtRequest, forceAsk = false): Promise<boolean> {
+/** `wayNow`: the way taken without asking (recovery's hand-over to the outside player: 'out'). */
+export async function playExternally(req: ExtRequest, forceAsk = false, wayNow?: Way): Promise<boolean> {
   const p = platform(); if (!p) return false;
   const giveUp = () => { if (req.fromPlayer) req.fallback(); else releaseStream(req, p); };
   let pc: Awaited<ReturnType<typeof pcPlayer>> | null = p === 'android' ? null : await pcPlayer();
-  let way: Way = forceAsk ? 'ask' : defaultFor(p, req.service);
+  let way: Way = forceAsk ? 'ask' : wayNow ?? defaultFor(p, req.service);
   if (way === 'ask') { const c = await choose(p, req.service, p === 'android' ? t('extHintPhone') : outHint(pc!.caps)); if (!c) { giveUp(); return true; } way = c; }
   if (way === 'app') { req.fallback(); return true; }
   // (A computer with no player found and none picked: pick the program now.)
@@ -184,7 +186,7 @@ export async function playExternally(req: ExtRequest, forceAsk = false): Promise
       const caps = pc!.caps!;
       const hd = Object.fromEntries(Object.entries(req.src.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
       const headers = pl.headerArgs ? { ua: hd['user-agent'], referer: hd.referer } : {};
-      const r = await runDesktop({ player: caps.id, target, title: req.src.name, start, subs: readySubs.map((s) => ({ at: s.at, isDefault: !!s.isDefault })), headers, slang: req.src.slang ?? [], alang: req.src.alang ?? [], ...(req.src.fontsDir ? { fontsDir: req.src.fontsDir } : {}) }, name);
+      const r = await runDesktop({ player: caps.id, target, title: req.src.name, start, subs: readySubs.map((s) => ({ at: s.at, isDefault: !!s.isDefault })), headers, slang: req.src.slang ?? [], alang: req.src.alang ?? [], ...(req.src.fontsDir ? { fontsDir: req.src.fontsDir } : {}), ...bufferReq() }, name);
       if (!r.reports) { keep = true; void afterUntold(req, name, relay, relayer, temps); return true; }
       letGo(true);
       await applyResult(req, { pos: r.pos, dur: r.dur, ended: r.ended, told: r.pos !== undefined || r.ended }, name); wrongSub(hand);
@@ -275,6 +277,8 @@ async function saveSub(s: { url?: string; name: string; headers?: Record<string,
 
 /** The computer: the shell starts the player from the typed request; asked how it goes every two seconds while it
  *  runs (mpv's position told by its IPC in the shell). */
+/** Buffering for the outside mpv (Settings → Player → Buffering; buffer.ts): the shell checks the numbers again. */
+function bufferReq(): { cache?: { secs: number; readahead: number; mb: number } } { const c = extBufferRequest(clampBuffer(getSettings().playerBuffer, 'pc')); return c ? { cache: c } : {}; }
 async function runDesktop(o: unknown, name: string): Promise<{ pos?: number; dur?: number; ended: boolean; reports: boolean }> {
   const d = desk(); if (!d?.extPlayerStart || !d.extPlayerStatus) throw new Error('extPlayerStart');
   const { id, reports } = await d.extPlayerStart(o);

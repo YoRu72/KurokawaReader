@@ -1,0 +1,127 @@
+// Playback recovery, the rules alone (no page, no timers of its own: the player samples it once a second and tells
+// it the first frame and the errors; tests drive it with a clock of their own).
+//   · Start: no progress for 20 s, or no first frame 30 s after the open (a network source; a torrent still coming
+//     is exempt — its line tells the swarm), or an auto-picked source's own start-up time (15 s by default) → the
+//     start failed. Ready but no frame for 12 s while not paused: playback is asked for once; 12 s more → failed.
+//     Time in the background does not count.
+//   · Mid-stream: an error, or no progress for 20 s while waiting for data → asked again at the last good place,
+//     at most twice; the count starts over after 5 s of steady playback. (A web-view stream's network trouble is
+//     streamGuard.ts's, which asks again twice itself: then only its final failure comes here.)
+//   · After that, the chain (nextStep): the other engine once per source (Android, when switching is on); the next
+//     source of the gathered list (an auto-picked source, the user's picking rule); on a computer the ffmpeg
+//     conversion for a picture the web view cannot decode, then the outside mpv when one is found; else the failure
+//     screen, which lists what was tried.
+
+export const REC = { stallMs: 20_000, capMs: 30_000, firstFrameMs: 12_000, retries: 2, stableMs: 5_000 };
+
+export type FailKind = 'stall' | 'cap' | 'frame' | 'error' | 'startup';
+export interface Fail { kind: FailKind; why: string; startup: boolean }
+export type Step = { do: 'retry'; at: number; n: number } | { do: 'kick' } | { do: 'fail'; fail: Fail } | null;
+/** What the player sees now. */
+export interface Sample { pos: number; buffered: number; readyState: number; paused: boolean; waiting: boolean; hidden: boolean; offline?: boolean }
+
+export interface RecoveryOpts {
+  now(): number;
+  /** An auto-picked source's start-up time (src.startup.ms). */
+  startupMs?: number;
+  /** A network source: the 30 s cap and the start stall apply. */
+  network: boolean;
+  /** A torrent still coming: no cap, no start stall (its own line tells why). */
+  torrent?: boolean;
+  /** Mid-stream stalls and network errors are another part's (streamGuard.ts). */
+  guarded?: boolean;
+  /** Retries already used (the player reopened by a retry). */
+  retriesUsed?: number;
+  /** Where the last open started (a retry's place). */
+  startAt?: number;
+}
+
+export class Recovery {
+  private active = 0; private lastTick: number; private lastMove = 0; private sig = ''; private readyAt = -1; private kickedAt = -1;
+  private stableFrom = -1; started = false; done = false; retries: number; lastGood: number;
+  constructor(private o: RecoveryOpts) { this.lastTick = o.now(); this.retries = o.retriesUsed ?? 0; this.lastGood = o.startAt ?? 0; }
+
+  /** The first frame was shown (the web view's «playing», mpv's first «playing»). */
+  frame(): void { this.started = true; this.lastMove = this.active; this.stableFrom = this.active; }
+  /** Once a second. */
+  tick(s: Sample): Step {
+    const now = this.o.now(); const dt = Math.max(0, now - this.lastTick); this.lastTick = now;
+    if (this.done) return null;
+    const sig = `${Math.round(s.pos * 4)}|${s.buffered.toFixed(1)}|${s.readyState}`;
+    if (sig !== this.sig) { this.sig = sig; this.lastMove = this.active; }
+    // (Held: hidden, offline, or paused once it has started — or paused at the start with its data there: the play
+    // button is the answer, not a spinner. Held time is not counted, and nothing has stalled.)
+    const readyPaused = !this.started && s.paused && s.readyState >= 2 && this.kickedAt >= 0;
+    if (s.hidden || s.offline || (this.started && s.paused && !s.waiting) || readyPaused) { this.lastMove = this.active; if (this.stableFrom >= 0) this.stableFrom = this.active; return null; }
+    this.active += dt;
+    if (!this.started) return this.startTick(s);
+    // (Steady playback: the retries start over.)
+    if (!s.waiting && !s.paused && s.readyState >= 3) { if (s.pos > 0) this.lastGood = s.pos; if (this.stableFrom < 0) this.stableFrom = this.active; if (this.active - this.stableFrom >= REC.stableMs) this.retries = 0; }
+    else this.stableFrom = -1;
+    if (this.o.guarded) return null;
+    if (this.active - this.lastMove >= REC.stallMs) { this.lastMove = this.active; return this.again('stall', 'stall'); }
+    return null;
+  }
+  private startTick(s: Sample): Step {
+    const a = this.active;
+    if (this.o.startupMs && a >= this.o.startupMs) return this.fail('startup', 'startup', true);
+    if (this.o.network && !this.o.torrent) {
+      if (a >= REC.capMs) return this.fail('cap', 'cap', true);
+      if (a - this.lastMove >= REC.stallMs) return this.fail('stall', 'stall', true);
+    }
+    if (s.readyState >= 2) {
+      if (this.readyAt < 0) this.readyAt = a;
+      if (this.kickedAt < 0 && a - this.readyAt >= REC.firstFrameMs) { this.kickedAt = a; return { do: 'kick' }; }
+      if (this.kickedAt >= 0 && !s.paused && a - this.kickedAt >= REC.firstFrameMs) return this.fail('frame', 'frame', true);
+    }
+    return null;
+  }
+  /** A playback error: before the first frame the start failed; after it, asked again (twice), then failed. */
+  error(why: string): Step {
+    if (this.done) return null;
+    if (!this.started) return this.fail('error', why, true);
+    return this.again('error', why);
+  }
+  private again(kind: FailKind, why: string): Step {
+    if (this.retries < REC.retries) { this.retries++; this.stableFrom = -1; return { do: 'retry', at: this.lastGood, n: this.retries }; }
+    return this.fail(kind, why, false);
+  }
+  private fail(kind: FailKind, why: string, startup: boolean): Step { this.done = true; return { do: 'fail', fail: { kind, why, startup } }; }
+  /** Recovery taken back up after a failure was handled in place (Retry on the failure screen). */
+  reset(): void { this.done = false; this.retries = 0; this.active = 0; this.lastMove = 0; this.readyAt = -1; this.kickedAt = -1; this.started = false; this.stableFrom = -1; this.lastTick = this.o.now(); }
+}
+
+/** What happens after a failure the retries did not mend. */
+export type ChainStep = 'engine' | 'source' | 'convert' | 'external' | 'final';
+export interface ChainCtx {
+  platform: 'android' | 'desktop' | 'web'; engine: 'mpv' | 'web';
+  /** The engine was switched once already for this source; switching is on; mpv is here. */
+  switched: boolean; switchOn: boolean; mpvHere: boolean;
+  /** An auto-picked source with failing over on (src.startup). */
+  canFallback: boolean;
+  /** The picture or sound cannot be decoded here (a media error 3/4 with the file answering); the conversion is
+   *  available and not tried yet. */
+  codecError: boolean; canConvert: boolean; converted: boolean;
+  /** The outside mpv: found, allowed, not tried yet. */
+  extMpv: boolean; extOn: boolean; extTried: boolean;
+}
+export function nextStep(c: ChainCtx): ChainStep {
+  if (c.platform === 'android' && c.switchOn && !c.switched && (c.engine === 'mpv' || c.mpvHere)) return 'engine';
+  if (c.canFallback) return 'source';
+  if (c.platform === 'desktop' && c.engine === 'web' && c.codecError && c.canConvert && !c.converted) return 'convert';
+  if (c.platform === 'desktop' && c.extOn && c.extMpv && !c.extTried) return 'external';
+  return 'final';
+}
+
+/** What was tried for one episode or file, across the players its recovery opened (the failure screen lists it). */
+export interface Tried { what: 'start' | 'retry' | 'engine' | 'source' | 'convert' | 'external'; label: string; why?: string }
+const journal = new Map<string, Tried[]>();
+export const triedFor = (key: string): Tried[] => journal.get(key) ?? [];
+export function noteTried(key: string, x: Tried): void { const l = journal.get(key) ?? []; l.push(x); if (l.length > 20) l.shift(); journal.set(key, l); if (journal.size > 50) journal.delete(journal.keys().next().value as string); }
+export function forgetTried(key: string): void { journal.delete(key); }
+/** The failure's details as plain text (Copy details). */
+export function detailsText(o: { name: string; url: string; engine: string; why: string; tried: Tried[]; at?: number }): string {
+  const lines = [`name: ${o.name}`, `engine: ${o.engine}`, `error: ${o.why}`, ...(o.at ? [`position: ${o.at.toFixed(1)} s`] : []), `source: ${o.url.replace(/([?&](?:token|key|sig|signature|auth|apikey|api_key)=)[^&]*/gi, '$1…')}`];
+  for (const [i, x] of o.tried.entries()) lines.push(`${i + 1}. ${x.what}: ${x.label}${x.why ? ` (${x.why})` : ''}`);
+  return lines.join('\n');
+}

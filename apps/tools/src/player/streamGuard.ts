@@ -35,8 +35,11 @@ export interface GuardHost {
   /** The address answers but the file cannot be played: the player's own handling of a file it cannot read. */
   fileError(): void;
   fmt(s: number): string;
+  /** The final failure handed on (recovery's chain: the other engine, the next source, the failure screen): true
+   *  when taken, and this guard's own sheet is not shown. */
+  fail?(why: string): boolean;
 }
-export interface Guard { stop(): void; line(): string | null; onError(): boolean; earlyEnd(): boolean; started(): boolean; /** The last place played in order (a jump with no seek not counted). */ played(): number }
+export interface Guard { /** Asked again from where it was (Retry on recovery's failure screen). */ retry(): void; stop(): void; line(): string | null; onError(): boolean; earlyEnd(): boolean; started(): boolean; /** The last place played in order (a jump with no seek not counted). */ played(): number }
 
 // (A stream with no length — the computer's HLS turned into MP4 as it comes — cannot be asked again at a place: a new
 // request starts it over. Its own reader skips a segment that never comes after about 25 s, so it is waited for
@@ -100,22 +103,28 @@ export function guardStream(o: GuardHost): Guard {
     // (Nothing heard while it waited: that wait counts as quiet time, so the next step comes at once.)
     } finally { reopening = false; quietSince = heard ? Date.now() : t0; lastSig = sig(); }
   }
+  /** Asked again after a final failure: a new address first when the old one had expired. */
+  function again(detail?: string) { tries = 0; renewTries = 0; void (o.renew && detail && /\b(401|403|404|410)\b/.test(detail) ? o.renew().then((u) => reopen(u, 'renewing'), () => reopen(o.url(), 'asking')) : reopen(o.url(), 'asking')); }
+  let lastDetail: string | undefined;
   /** What the address answers now: its status, or 0 when nothing answers. */
   async function status(): Promise<number> {
     try { const r = await fetch(o.url(), { headers: { Range: 'bytes=0-0' }, cache: 'no-store', signal: AbortSignal.timeout(8000) }); void r.body?.cancel().catch(() => undefined); return r.status; } catch { return 0; }
   }
   function giveUp(detail?: string, ended?: number) {
     if (gone || sheetClose) return; o.setBusy(false); say = null;
+    lastDetail = detail;
+    if (ended === undefined && o.fail?.(detail ? `${t('streamDead')} (\u2066${detail.replace(/ /g, '\u00a0')}\u2069)` : t('streamDead'))) return;
     const sh = openSheet(t('streamDeadTitle'), t('close'), { stack: true, onClose: () => { sheetClose = null; } }); sheetClose = sh.close;
     sh.body.classList.add('kt-problem');
     sh.body.append(h('p', { class: 'kt-problem-msg' }, ended !== undefined ? t('streamEndedEarly', { t: o.fmt(ended) }) : t('streamDead')), detail ? h('p', { class: 'hint', dir: 'ltr' }, detail) : '',
       h('div', { class: 'ext-error-actions' },
-        h('button', { type: 'button', class: 'btn primary', onclick: () => { sh.close(); tries = 0; renewTries = 0; void (o.renew && detail && /\b(401|403|404|410)\b/.test(detail) ? o.renew().then((u) => reopen(u, 'renewing'), () => reopen(o.url(), 'asking')) : reopen(o.url(), 'asking')); } }, icon('refresh'), t('streamRetry')),
+        h('button', { type: 'button', class: 'btn primary', onclick: () => { sh.close(); again(detail); } }, icon('refresh'), t('streamRetry')),
         h('button', { type: 'button', class: 'btn tonal', onclick: () => { sh.close(); o.back(); } }, icon('back'), t('streamBack')),
         ...(o.another ? [h('button', { type: 'button', class: 'btn tonal', onclick: () => { sh.close(); o.another!(); } }, icon('list'), t('streamAnother'))] : [])));
   }
 
   return {
+    retry: () => again(lastDetail),
     started: () => started,
     played: () => lastGood,
     line() {
