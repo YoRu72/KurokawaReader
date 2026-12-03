@@ -54,7 +54,7 @@ export const ja: Partial<Strings> = {
   renameBackBlocked: "「{name}」は名前を戻せません（その後変更されています）。何も変更していません。",
   noUndoHint: "元に戻せません。",
   replaceNoUndo: "置き換えると今あるファイルは削除され、元に戻せません。",
-  appName: 'Kurokawa Tools', navDownloads: 'ダウンロード', navSearch: '検索', navLibrary: 'ライブラリ', navSettings: '設定',
+  appName: 'Kurokawa Tools', navDownloads: 'ダウンロード', navSearch: 'トレント検索', navLibrary: 'ライブラリ', navSettings: '設定',
   back: '戻る', close: '閉じる', cancel: 'キャンセル', done: '完了', save: '保存', remove: '削除', retry: '再試行', open: '開く', openFolder: 'フォルダを開く', copy: 'コピー', copied: 'コピーしました', paste: '貼り付け', share: '共有', more: 'その他', loading: '読み込み中…', noResults: '見つかりません', search: '検索',
   downloadsEmptyTitle: 'まだ何もダウンロードしていません', downloadsEmptyBody: '+ からリンク、マグネット、.torrent ファイルを追加するか、アドオンのソースを検索してください。',
   addTitle: '新しいダウンロード', addStart: 'ダウンロード', saveTo: '保存先', sequential: '順番にダウンロード（再生しながら）', startPaused: '一時停止で開始', pickFiles: 'ファイルを選ぶ', allFiles: 'すべてのファイル',

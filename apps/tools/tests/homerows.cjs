@@ -72,10 +72,17 @@ const BASE = `(() => { const pr = document.createElement('i'); pr.style.cssText 
       ok(`${tag}: a catalogue tile goes to its row`, y1.y > y0 + 100 && y1.top >= -2 && y1.top < 60, { y0, y1 });
       // search field
       await p.evaluate(() => document.querySelector('.tv-body').scrollTo(0, 0));
-      const sf = await p.evaluate(() => { const f = document.querySelector('.dc-search'); const i = f.querySelector('input'); const g = f.querySelector('.dc-search-go').getBoundingClientRect(); return { ph: i.placeholder, h: f.getBoundingClientRect().height, gw: g.width, gh: g.height, top: f.getBoundingClientRect().top }; });
-      ok(`${tag}: «${sf.ph}» at the top, its button at least 40 px`, sf.ph.length > 4 && sf.h >= 40 && sf.gw >= 40 && sf.gh >= 40 && sf.top < 220, sf);
+      const sf = await p.evaluate(() => { const f = document.querySelector('.dc-search'); const i = f.querySelector('input'); const g = f.querySelector('.dc-search-go').getBoundingClientRect(); const fr = f.getBoundingClientRect(); const row = document.querySelector('.view > .filter-chips').getBoundingClientRect(); const hero = document.querySelector('.dc-hero-box').getBoundingClientRect(); const rtl = document.dir === 'rtl'; const chips = [...document.querySelectorAll('.filter-chips .chip')]; const last = chips[chips.length - 1].getBoundingClientRect();
+        return { ph: i.placeholder, h: fr.height, gw: g.width, gh: g.height, inRow: fr.top >= row.top - 1 && fr.bottom <= row.bottom + 1, aboveHero: fr.bottom <= hero.top + 1, atEnd: rtl ? fr.right <= last.left + 1 : fr.left >= last.right - 1, w: fr.width, fields: document.querySelectorAll('.view input[type=search]').length, searchTab: chips.some((c) => c.querySelector('svg[data-icon="search"], .ic-search') || /^(Search|بحث)$/.test(c.textContent.trim())), tabs: chips.length }; });
+      ok(`${tag}: «${sf.ph}» in the tab row, not over the hero; its button at least 40 px`, sf.ph.length > 4 && sf.h >= 40 && sf.gw >= 40 && sf.gh >= 40 && sf.inRow && sf.aboveHero && sf.w <= 430, sf);
+      ok(`${tag}: exactly one search field and no Search tab on the PC home`, sf.fields === 1 && !sf.searchTab && sf.tabs === 4, sf);
       await p.fill('.dc-search input', 'harbour'); await p.press('.dc-search input', 'Enter'); await p.waitForFunction(() => location.hash.includes('tab=search'));
       ok(`${tag}: a word goes to the search`, /q=harbour/.test(await p.evaluate(() => location.hash)));
+      await p.waitForSelector('.tv-filters, .anime-grid, .empty', { timeout: 8000 }).catch(() => null);
+      const rs = await p.evaluate(() => ({ fields: document.querySelectorAll('.view input[type=search]').length, v: document.querySelector('.dc-search input')?.value, focus: document.activeElement?.classList.contains('dc-search-input'), inRow: !!document.querySelector('.view > .filter-chips > .dc-search'), on: document.querySelectorAll('.filter-chips .chip.on').length }));
+      ok(`${tag}: the results view: the same one field, in the tab row, filled in and focused`, rs.fields === 1 && rs.v === 'harbour' && rs.focus && rs.inRow && rs.on === 0, rs);
+      await p.keyboard.press('Escape'); await p.waitForFunction(() => location.hash.includes('tab=') && !location.hash.includes('tab=search'), null, { timeout: 4000 }).catch(() => null);
+      ok(`${tag}: Esc in the field returns to the previous tab`, !(await p.evaluate(() => location.hash)).includes('tab=search') && await p.evaluate(() => !!document.querySelector('.filter-chips .chip.on')));
       await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-search input');
       await p.fill('.dc-search input', 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567'); await p.press('.dc-search input', 'Enter'); await p.waitForFunction(() => location.hash.startsWith('#/add'));
       ok(`${tag}: a pasted magnet goes to «Add a download»`, true);
@@ -110,6 +117,8 @@ const BASE = `(() => { const pr = document.createElement('i'); pr.style.cssText 
       const b = await p.evaluate(BASE);
       const ph = await p.evaluate(() => { const rail = document.querySelector('.dc-k-poster').closest('.dc-rail'); const arrows = [...rail.querySelectorAll('.dc-arrow')].map((a) => getComputedStyle(a).display); const all = rail.querySelector('.dc-all'); const c = rail.querySelector('.dc-poster').getBoundingClientRect(); const row = rail.querySelector('.kc-row'); return { arrows, allH: all ? all.getBoundingClientRect().height : 0, w: c.width, ox: getComputedStyle(row).overflowX, scrollable: row.scrollWidth > row.clientWidth, land: !!document.querySelector('.dc-land'), search: !!document.querySelector('.dc-search'), cats: !!document.querySelector('.dc-cat') }; });
       ok(`${tag}: poster rows, no landscape cards, no search pill, no tile row`, !ph.land && !ph.search && !ph.cats, ph);
+      const pt = await p.evaluate(() => ({ fields: document.querySelectorAll('.dc-search, .dc-search-input').length, tabs: [...document.querySelectorAll('.filter-chips .chip')].map((c) => c.textContent.trim()).length }));
+      ok(`${tag}: the phone is unchanged: five tabs with Search among them, no search field on the home`, pt.fields === 0 && pt.tabs === 5, pt);
       ok(`${tag}: no arrows; «See all» at least 48 px tall`, ph.arrows.every((d) => d === 'none') && ph.allH >= 48, ph);
       ok(`${tag}: a poster is the phone's base wide, the row scrolls by touch`, near(ph.w, b) && ph.ox === 'auto' && ph.scrollable, { b, ph });
       ok(`${tag}: no index on the phone`, (await p.$$('.dc-scrub')).length === 0);

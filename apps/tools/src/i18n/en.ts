@@ -57,7 +57,7 @@ export const en = {
   appName: 'Kurokawa Tools',
   tagline: 'Downloads, torrents, streaming — and the tools around them.',
   // Navigation
-  navDownloads: 'Downloads', navSearch: 'Search', navLibrary: 'Library', navSettings: 'Settings',
+  navDownloads: 'Downloads', navSearch: 'Torrent search', navLibrary: 'Library', navSettings: 'Settings',
   back: 'Back', close: 'Close', cancel: 'Cancel', done: 'Done', save: 'Save', remove: 'Remove', retry: 'Try again', open: 'Open', openFolder: 'Open folder', copy: 'Copy', copied: 'Copied', paste: 'Paste', share: 'Share', more: 'More', loading: 'Loading…', noResults: 'No results', search: 'Search', later: 'Later', ok: 'OK', yes: 'Yes', no: 'No',
   // Downloads
   downloadsEmptyTitle: 'You haven’t downloaded anything yet', downloadsEmptyBody: 'Add a link, a magnet or a .torrent file with the button below, or search the sources of your add-ons.',

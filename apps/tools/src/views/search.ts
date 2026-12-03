@@ -20,7 +20,7 @@ const QUAL = ['2160p', '1080p', '720p', '480p'];
 export function searchView(q?: string): HTMLElement & { dispose?: () => void } {
   const input = h('input', { type: 'search', class: 'search-input', placeholder: t('torrentSearchHint'), value: q ?? '', dir: 'auto', enterkeyhint: 'search' }) as HTMLInputElement;
   const body = h('div', { class: 'body search-body' });
-  const root = h('div', { class: 'view search-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navSearch'))), h('div', { class: 'topbar-actions' }, iconButton('puzzle', t('addons'), () => navigate('/settings/addons')))), body) as HTMLElement & { dispose?: () => void };
+  const root = h('div', { class: 'view search-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('torrentSearch'))), h('div', { class: 'topbar-actions' }, iconButton('puzzle', t('addons'), () => navigate('/settings/addons')))), body) as HTMLElement & { dispose?: () => void };
   let token = 0; let picked: TitleCard | null = null; let season: number | undefined; let episode: number | undefined; let qual = ''; let sort: 'seeds' | 'size' | 'name' = 'seeds';
   const cards = h('div', { class: 'title-cards kc-row' }); const pickedBox = h('div'); const status = h('div', { class: 'chips provider-chips' }); const tools = h('div', { class: 'chip-row wrap search-tools' }); const list = h('div', { class: 'release-groups' });
   body.append(h('form', { class: 'search-form', onsubmit: (e: Event) => { e.preventDefault(); picked = null; void find(); } }, input), cards, pickedBox, status, tools, list);

@@ -10,7 +10,7 @@ import * as al from '../anilist';
 import type { Anime } from '../anilist';
 import { hero, rail, poster, tile, continueCard, hueOf, type PosterItem } from '../ui/discover';
 import { heroApi, pickHeroItems, hideUnreleased, type HeroItem } from '../ui/homeHero';
-import { homeSearch, rowKeys, scrubber, catTile, goToRow, type CatTile } from '../ui/homeRows';
+import { rowKeys, scrubber, catTile, goToRow, type CatTile } from '../ui/homeRows';
 import { titleOf, fmtFormat, fmtUntil, seasonName, presetSearch, type AnimeTab } from './anime';
 import { coverOf, coverFor, customCover, coversReady } from '../anime/covers';
 import { cached, keep } from '../anime/listCache';
@@ -46,7 +46,7 @@ const each = <X, Y>(xs: X[], f: (x: X, i: number) => Y): Y[] => xs.flatMap((x, i
 export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signal: AbortSignal; retry: () => void; goTab: (tab: AnimeTab) => void }): void {
   const adult = getSettings().animeAdult;
   const heroBox = h('div', { class: 'dc-hero-box' }, hero([]));
-  const top = isPc() ? h('div', { class: 'dc-top' }, homeSearch('anime'), heroBox) : heroBox;
+  const top = heroBox;
   const cont = rail(t('continueWatching'), 'history', { kind: 'cont', count: 3 }); cont.el.hidden = true;
   const trending = rail(t('dcTrendingToday'), 'flash', { kind: 'land' });
   const airing = rail(t('dcAiringNow'), 'tv', { kind: 'land', seeAll: () => o.goTab('schedule') });

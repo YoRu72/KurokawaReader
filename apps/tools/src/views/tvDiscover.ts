@@ -11,7 +11,7 @@ import type { TvMeta, TvKind } from '../tv/cinemeta';
 import { watchingIds, nextUp, isSeen, watchlist, toggleWatchlist } from '../tv/library';
 import { hero, rail, poster, tile, continueCard, hueOf } from '../ui/discover';
 import { heroApi, pickHeroItems, isUnreleased, hideUnreleased, type HeroItem } from '../ui/homeHero';
-import { homeSearch, rowKeys, scrubber, catTile, goToRow, type CatTile } from '../ui/homeRows';
+import { rowKeys, scrubber, catTile, goToRow, type CatTile } from '../ui/homeRows';
 
 const isPc = () => document.documentElement.classList.contains('pc');
 const PREF_KEY = 'kt.tv.discover'; const ART_KEY = 'kt.tv.art';
@@ -45,8 +45,7 @@ function heroItem(m: TvMeta): HeroItem {
 /** The Discover page drawn into `body`; what it answers lets go of what it watches (the genre tiles' observer). */
 export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: (p: { type: TvKind; cat: cm.Catalog; genre: string }) => void }): () => void {
   const heroBox = h('div', { class: 'dc-hero-box' }, hero([]));
-  // (The computer's home has the search field over the hero; the phone's is the page it always was, its search tab.)
-  const top = isPc() ? h('div', { class: 'dc-top' }, homeSearch('tv'), heroBox) : heroBox;
+  const top = heroBox;
   const cont = rail(t('continueWatching'), 'history', { kind: 'cont', count: 3 }); cont.el.hidden = true;
   const year = String(new Date().getFullYear());
   const rows: { r: ReturnType<typeof rail>; type: TvKind; cat: cm.Catalog; genre?: string; rank?: boolean; key: string; ic: string }[] = [

@@ -57,7 +57,7 @@ export const ar: Partial<Strings> = {
   replaceNoUndo: "الاستبدال يحذف الملف الموجود الآن، ولا رجعة فيه.",
   appName: 'أدوات كروكاوا',
   tagline: 'تنزيلٌ وتورنت وبثٌّ، وما حولها من أدوات.',
-  navDownloads: 'التنزيلات', navSearch: 'البحث', navLibrary: 'المكتبة', navSettings: 'الإعدادات',
+  navDownloads: 'التنزيلات', navSearch: 'بحث التورنت', navLibrary: 'المكتبة', navSettings: 'الإعدادات',
   back: 'رجوع', close: 'إغلاق', cancel: 'إلغاء', done: 'تم', save: 'حفظ', remove: 'إزالة', retry: 'أعد المحاولة', open: 'فتح', openFolder: 'فتح المجلد', copy: 'نسخ', copied: 'نُسخ', paste: 'لصق', share: 'مشاركة', more: 'المزيد', loading: 'جارٍ التحميل…', noResults: 'لا نتائج', search: 'بحث', later: 'لاحقًا', ok: 'حسنًا', yes: 'نعم', no: 'لا',
   downloadsEmptyTitle: 'لم تنزّل شيئًا بعدُ', downloadsEmptyBody: 'أضف رابطًا أو رابط مغناطيس أو ملف ‎.torrent بالزر أدناه، أو ابحث في مصادر إضافاتك.',
   addDownload: 'إضافة تنزيل', addHint: 'رابط (http أو https أو ftp)، أو رابط مغناطيس، أو عدة روابط كلٌّ في سطر.', pickTorrentFile: 'اختر ملف تورنت', pasteLink: 'لصق من الحافظة',

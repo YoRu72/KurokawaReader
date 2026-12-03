@@ -176,6 +176,12 @@ const RAIL = () => { const n = document.querySelector('.nav-rail'); const r = n.
         edges.push(await p.evaluate((x) => { const v = [...document.querySelectorAll('#app .view')].pop(); const bars = v.querySelectorAll(':scope > .topbar').length; const t = v.querySelector(':scope > .topbar .title'); const tabs = v.querySelector(':scope > .filter-chips > *'); const rtl = document.documentElement.dir === 'rtl'; const e = (el) => el && Math.round(rtl ? el.getBoundingClientRect().right : el.getBoundingClientRect().left); return { h: x, bars, title: e(t), tabs: e(tabs) }; }, hsh));
       }
       ok(`${tag}: one title bar per view; a view's tabs on its title's edge`, edges.every((e) => e.bars === 1 && (e.tabs == null || Math.abs(e.tabs - e.title) <= 2)), edges);
+      const one = [];
+      for (const hsh of ['#/tv?tab=discover', '#/anime?tab=discover', '#/tv?tab=search&q=gla', '#/anime?tab=search&q=gla']) {
+        await p.evaluate((x) => { location.hash = x; }, hsh); await wait(1300);
+        one.push(await p.evaluate(() => { const v = [...document.querySelectorAll('#app .view')].pop(); const r = v.querySelector(':scope > .filter-chips'); const f = r.querySelector('.dc-search'); const fr = f.getBoundingClientRect(); const rtl = document.dir === 'rtl'; const cs = [...r.querySelectorAll('.chip')]; const last = cs[cs.length - 1].getBoundingClientRect(); return { fields: v.querySelectorAll('input[type=search]').length, searchTab: cs.some((c) => /^(Search|بحث)$/.test(c.textContent.trim())), atEnd: rtl ? fr.right <= last.left + 1 : fr.left >= last.right - 1, top: Math.round(fr.top - r.getBoundingClientRect().top) }; }));
+      }
+      ok(`${tag}: exactly one search field, at the end of the tab row, and no Search tab (home and results)`, one.every((e) => e.fields === 1 && !e.searchTab && e.atEnd), one);
       if (p.errs.length) ok(`${tag}: no page errors`, false, p.errs);
       await ctx.close();
     }

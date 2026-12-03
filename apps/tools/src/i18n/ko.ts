@@ -54,7 +54,7 @@ export const ko: Partial<Strings> = {
   renameBackBlocked: "‘{name}’의 이름을 되돌릴 수 없습니다(그 뒤 바뀜). 아무것도 바꾸지 않았습니다.",
   noUndoHint: "되돌릴 수 없습니다.",
   replaceNoUndo: "바꾸면 지금 있는 파일이 삭제되며 되돌릴 수 없습니다.",
-  appName: 'Kurokawa Tools', navDownloads: '다운로드', navSearch: '검색', navLibrary: '라이브러리', navSettings: '설정',
+  appName: 'Kurokawa Tools', navDownloads: '다운로드', navSearch: '토렌트 검색', navLibrary: '라이브러리', navSettings: '설정',
   back: '뒤로', close: '닫기', cancel: '취소', done: '완료', save: '저장', remove: '제거', retry: '다시 시도', open: '열기', openFolder: '폴더 열기', copy: '복사', copied: '복사했습니다', paste: '붙여넣기', share: '공유', more: '더보기', loading: '불러오는 중…', noResults: '결과 없음', search: '검색',
   downloadsEmptyTitle: '아직 다운로드한 것이 없습니다', downloadsEmptyBody: '+ 로 링크, 마그넷, .torrent 파일을 추가하거나 부가 기능의 소스를 검색하세요.',
   addTitle: '새 다운로드', addStart: '다운로드', saveTo: '저장 위치', sequential: '순서대로 다운로드(받으면서 재생)', startPaused: '일시정지 상태로 시작', pickFiles: '파일 선택', allFiles: '모든 파일',

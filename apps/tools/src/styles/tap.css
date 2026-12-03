@@ -41,7 +41,6 @@ html.pc .dc-dot::after { inset: -16px -8px; }
 .pack-source::after { content: ''; position: absolute; inset: calc(50% - var(--tap) / 2) 0; }
 
 /* ---------- more of the sweep ---------- */
-html.pc .dc-top { min-height: 64px; }
 .task-actions { gap: var(--tap-gap); }
 .task-main > * { min-width: 0; }
 .cap-steprow { margin-block: var(--tap-gap); }

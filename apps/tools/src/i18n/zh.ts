@@ -54,7 +54,7 @@ export const zh: Partial<Strings> = {
   renameBackBlocked: "无法将“{name}”改回原名：之后已被更改。未做任何更改。",
   noUndoHint: "此操作无法撤销。",
   replaceNoUndo: "替换会删除现有文件，且无法撤销。",
-  appName: 'Kurokawa Tools', navDownloads: '下载', navSearch: '搜索', navLibrary: '媒体库', navSettings: '设置',
+  appName: 'Kurokawa Tools', navDownloads: '下载', navSearch: '种子搜索', navLibrary: '媒体库', navSettings: '设置',
   back: '返回', close: '关闭', cancel: '取消', done: '完成', save: '保存', remove: '移除', retry: '重试', open: '打开', openFolder: '打开文件夹', copy: '复制', copied: '已复制', paste: '粘贴', share: '分享', more: '更多', loading: '加载中…', noResults: '没有结果', search: '搜索',
   downloadsEmptyTitle: '你还没有下载任何内容', downloadsEmptyBody: '用 + 添加链接、磁力链接或 .torrent 文件，或在附加组件的来源中搜索。',
   addTitle: '新建下载', addStart: '下载', saveTo: '保存到', sequential: '按顺序下载（边下边播）', startPaused: '以暂停状态开始', pickFiles: '选择文件', allFiles: '全部文件',

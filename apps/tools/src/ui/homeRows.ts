@@ -114,12 +114,19 @@ export function linkGo(section: 'tv' | 'anime', raw: string): boolean {
   if (/^(https?|ftp):\/\/\S+$/i.test(s)) { navigate(`/add?u=${q}`); return true; }
   void section; return false;
 }
-/** The «Search or paste link» field at the top of a home. */
-export function homeSearch(section: 'tv' | 'anime'): HTMLElement {
+/** What the toolbar's field does, set by whichever tab is drawn (a tab that is not the results view leaves them out: Enter then goes to the results). */
+export interface SearchHooks { submit?: (value: string) => void; input?: () => void; change?: () => void; esc?: () => void }
+/** The «Search or paste link» field of a home's toolbar row on a computer: one field for the home and for the results view. */
+export function toolbarSearch(section: 'tv' | 'anime'): { el: HTMLFormElement; input: HTMLInputElement; hooks: SearchHooks } {
+  const hooks: SearchHooks = {};
   const input = h('input', { type: 'search', class: 'dc-search-input', placeholder: t('homeSearchHint'), 'aria-label': t('homeSearchHint'), dir: 'auto', enterkeyhint: 'search', autocomplete: 'off' }) as HTMLInputElement;
-  return h('form', { class: 'dc-search', role: 'search', onsubmit: (e: Event) => { e.preventDefault(); homeGo(section, input.value); } },
+  input.addEventListener('input', () => hooks.input?.());
+  input.addEventListener('change', () => hooks.change?.());
+  input.addEventListener('keydown', (e) => { if (e.key === 'Escape' && hooks.esc) { e.preventDefault(); hooks.esc(); } });
+  const el = h('form', { class: 'dc-search', role: 'search', onsubmit: (e: Event) => { e.preventDefault(); if (hooks.submit) hooks.submit(input.value); else homeGo(section, input.value); } },
     h('span', { class: 'dc-search-ic', 'aria-hidden': 'true' }, icon('search')), input,
-    h('button', { type: 'submit', class: 'icon-btn dc-search-go', 'aria-label': t('search'), title: t('search') }, icon('arrowRight')));
+    h('button', { type: 'submit', class: 'icon-btn dc-search-go', 'aria-label': t('search'), title: t('search') }, icon('arrowRight'))) as HTMLFormElement;
+  return { el, input, hooks };
 }
 
 /** One of the first row's big tiles: an icon and a name on a surface tinted by the name (never a warm yellow or orange). */

@@ -47,6 +47,13 @@ const ctrl = (k) => `Control+${k}`;
     await p.keyboard.press('Escape'); await wait(200);
     await go(p, '#/tv?tab=discover', '.dc-hero-slide.on'); await p.evaluate(() => document.activeElement?.blur()); await p.keyboard.press(ctrl('f')); await wait(200);
     ok(`${tag}: Ctrl+F on the home: «Search or paste link»`, await p.evaluate(() => document.activeElement?.classList.contains('dc-search-input')));
+    for (const sec of ['tv', 'anime']) {
+      await go(p, `#/${sec}?tab=discover`, '.dc-hero-slide.on'); await p.evaluate(() => document.activeElement?.blur());
+      const one = await p.evaluate(() => ({ fields: document.querySelectorAll('.view input[type=search]').length, tab: [...document.querySelectorAll('.filter-chips .chip')].some((c) => /^(Search|بحث)$/.test(c.textContent.trim())), inRow: !!document.querySelector('.view > .filter-chips > .dc-search') }));
+      ok(`${tag}: ${sec} home: exactly one search field (in the tab row), no Search tab`, one.fields === 1 && !one.tab && one.inRow, one);
+      await go(p, `#/${sec}?tab=search&q=gla`, '.dc-search input'); await p.evaluate(() => document.activeElement?.blur()); await p.keyboard.press(ctrl('f')); await wait(200);
+      ok(`${tag}: ${sec} results view: Ctrl+F focuses that same field, still one`, await p.evaluate(() => document.activeElement?.classList.contains('dc-search-input') && document.querySelectorAll('.view input[type=search]').length === 1));
+    }
     await p.keyboard.press('Escape'); await p.evaluate(() => document.activeElement?.blur());
     await go(p, '#/settings/general', '.settings-search'); await p.keyboard.press(ctrl('f')); await wait(200);
     ok(`${tag}: Ctrl+F in the settings: their search field`, await p.evaluate(() => document.activeElement?.classList.contains('settings-search')));
