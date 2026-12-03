@@ -80,3 +80,11 @@ html.pc .kc-row { margin-inline: -40px; padding-inline: 40px; scroll-padding-inl
 .kc-row > .kc-offline > .btn { margin-inline-start: auto; }
 .kc-fail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 0; color: var(--md-on-surface-variant); }
 .kc-fail > .btn { min-height: var(--card-target); }
+
+/* ---------- a list of placeholders for rows (results, schedule) ---------- */
+.kc-rows { display: grid; gap: 8px; }
+.kc-skel-row { display: flex; align-items: center; gap: 12px; padding: 8px 4px; min-height: 64px; box-sizing: border-box; }
+.kc-skel-pic { flex: none; width: 48px; height: 48px; border-radius: var(--sh-md); background: var(--md-surface-container-high); position: relative; overflow: hidden; }
+.kc-skel-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--md-on-surface) 8%, transparent) 50%, transparent 70%); background-size: 250% 100%; animation: kr-shimmer 1.4s linear infinite; }
+.kc-skel-lines { flex: 1; min-width: 0; display: grid; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { .kc-skel-pic::after { animation: none; } }

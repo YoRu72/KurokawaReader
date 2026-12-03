@@ -33,12 +33,12 @@ const svg = (c) => `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="9
   console.log('installed:', await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).addons.join(',')));
   await p.goto(`http://127.0.0.1:${port}/#/search`); await p.waitForSelector('.search-input');
   await p.fill('.search-input', 'dune'); await p.press('.search-input', 'Enter');
-  await p.waitForSelector('.title-card img'); await p.waitForFunction(() => !document.querySelector('.provider-chips .busy'), null, { timeout: 15000 }); await p.waitForTimeout(1500);
-  console.log('cards:', (await p.$$eval('.title-card b', (e) => e.map((x) => x.textContent))).join(' | '));
+  await p.waitForSelector('.title-cards .dc-poster img'); await p.waitForFunction(() => !document.querySelector('.provider-chips .busy'), null, { timeout: 15000 }); await p.waitForTimeout(1500);
+  console.log('cards:', (await p.$$eval('.title-cards .dc-poster-title', (e) => e.map((x) => x.textContent))).join(' | '));
   console.log('chips:', (await p.$$eval('.provider-chips .chip', (e) => e.map((x) => x.textContent.trim() + (x.classList.contains('failed') ? '✗' + x.title : '')))).join(' | '));
   console.log('groups:\n  ' + (await p.$$eval('.release-group', (gs) => gs.map((g) => g.querySelector('.release-head b').textContent + ' {' + g.querySelector('.release-head small').textContent + '} cover:' + !!g.querySelector('img.release-cover') + ' → ' + [...g.querySelectorAll('.result-title')].map((x) => x.textContent).join(' ; ')))).join('\n  '));
   await p.screenshot({ path: path.join(__dirname, `shot-search-${lang}.png`), fullPage: true });
-  await p.click('.title-card:has-text("Part Two")'); await p.waitForSelector('.picked-card'); await p.waitForFunction(() => !document.querySelector('.provider-chips .busy'), null, { timeout: 15000 }); await p.waitForTimeout(400);
+  await p.click('.title-cards .dc-poster:has-text("Part Two")'); await p.waitForSelector('.picked-card'); await p.waitForFunction(() => !document.querySelector('.provider-chips .busy'), null, { timeout: 15000 }); await p.waitForTimeout(400);
   console.log('picked rows:', (await p.$$eval('.release-group .result-title', (e) => e.map((x) => x.textContent))).join(' ; '));
   console.log('calls:', calls.filter((c) => /torrentio|yts|knaben/.test(c)).join(' | '));
   await p.click('.release-group .result-row'); await p.waitForSelector('.toast');

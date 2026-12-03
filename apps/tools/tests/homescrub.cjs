@@ -63,7 +63,7 @@ const settle = (p) => p.waitForTimeout(350);
     }
     {
       const tag = `${lang} phone 412`; const { ctx, p } = await F.open(br, { pc: false, w: 412, h: 860, lang });
-      await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-k-land .dc-land'); await p.waitForTimeout(600);
+      await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-k-poster .dc-poster'); await p.waitForTimeout(600);
       ok(`${tag}: no index on the phone`, (await p.$$('.dc-scrub')).length === 0);
       await ctx.close();
     }

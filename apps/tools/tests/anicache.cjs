@@ -100,7 +100,7 @@ const state = (p) => p.evaluate(() => {
   const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
   const note = [...document.querySelectorAll('.net-note')].filter(vis).map((e) => e.innerText.replace(/\s+/g, ' ').trim()).join(' | ');
   const titles = [...document.querySelectorAll('.dc-poster-title, .anime-card .anime-title, .sched-row .anime-title, .anime-head h1, .anime-head h2')].filter(vis).map((e) => e.textContent.trim());
-  return { note, titles, cancel: [...document.querySelectorAll('.net-note .net-btn')].filter(vis).length, spinner: [...document.querySelectorAll('.view .spinner')].filter(vis).length, ph: [...document.querySelectorAll('.dc-rail:not([hidden]) .dc-ph')].filter(vis).length, text: document.body.innerText };
+  return { note, titles, cancel: [...document.querySelectorAll('.net-note .net-btn')].filter(vis).length, spinner: [...document.querySelectorAll('.view .spinner, .view .kc-grid-skel, .view .kc-rows')].filter(vis).length, ph: [...document.querySelectorAll('.dc-rail:not([hidden]) .dc-ph')].filter(vis).length, text: document.body.innerText };
 });
 const until = async (p, pred, ms = 10000) => { const t0 = Date.now(); for (;;) { const s = await state(p); if (pred(s)) return s; if (Date.now() - t0 > ms) return Object.assign(s, { timedOut: true }); await sleep(100); } };
 const WAIT_CARD = /asked us to wait|طلب الفهرس منّا الانتظار|Too Many Requests/;

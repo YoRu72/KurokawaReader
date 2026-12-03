@@ -5,6 +5,7 @@
 import { h, icon } from '../ui/dom';
 import { t, localDigits, dateLocale } from '../i18n';
 import { navigate } from '../router';
+import { skeletonRows } from '../ui/cards';
 import { request } from '../http';
 import { watchlist, watchingIds } from '../tv/library';
 
@@ -21,7 +22,7 @@ async function dayOf(url: string): Promise<MazeEp[]> {
 }
 
 export function tvSchedule(body: HTMLElement, live: () => boolean): () => void {
-  const head = h('div', { class: 'chip-row tv-sched-head' }); const list = h('div', { class: 'tv-sched' }, h('div', { class: 'center' }, h('div', { class: 'spinner' })));
+  const head = h('div', { class: 'chip-row tv-sched-head' }); const list = h('div', { class: 'tv-sched' }, skeletonRows(6));
   body.append(head, list);
   let rows: Row[] = []; let onlyMine = (() => { try { return localStorage.getItem('kt.tv.schedMine') === '1'; } catch { return false; } })();
   let timer = 0;

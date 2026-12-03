@@ -4650,7 +4650,7 @@ export const ar: Partial<Strings> = {
   capAllBatch: "كل الإطارات، {n}",
   capSelect: "تحديد",
   capSelectDone: "إنهاء التحديد",
-  capSelected: "المحدَّد، العدد: {n}",
+  capSelected: "المحدَّد: {n}",
   capSaveTo: "حفظ في…",
   capSaveZip: "تنزيل ملفًّا مضغوطًا",
   capCopied: "جارٍ النسخ إلى المجلد المختار",

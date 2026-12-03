@@ -13,6 +13,7 @@ import { hero, rail, poster, tile, continueCard, hueOf } from '../ui/discover';
 import { heroApi, pickHeroItems, isUnreleased, hideUnreleased, type HeroItem } from '../ui/homeHero';
 import { homeSearch, rowKeys, scrubber, catTile, goToRow, type CatTile } from '../ui/homeRows';
 
+const isPc = () => document.documentElement.classList.contains('pc');
 const PREF_KEY = 'kt.tv.discover'; const ART_KEY = 'kt.tv.art';
 const open = (m: { type: TvKind; id: string; addon?: string; addonType?: string }) => () => navigate(cm.titleHref(m));
 const kindName = (m: TvMeta) => (m.type === 'movie' ? t('tvFilm') : t('tvSeries'));
@@ -23,10 +24,19 @@ const unreleased = (m: TvMeta) => isUnreleased(m.released, m.releaseInfo);
 /** What a home row shows of a catalogue: «Hide unreleased» applied. */
 const visible = (ms: TvMeta[]) => (hideUnreleased() ? ms.filter((m) => !unreleased(m)) : ms);
 /** A title as the hero shows it. */
+/** A catalogue's run time («52 min», «1h 52min») in the app's language; anything else stays as the data has it. */
+export function runtimeName(r: string | undefined): string {
+  if (!r) return ''; const m = /^\s*(?:(\d+)\s*h(?:ours?|r)?)?\s*(?:(\d+)\s*(?:min(?:ute)?s?|m))?\s*$/i.exec(r); if (!m || (!m[1] && !m[2])) return r;
+  const mins = (m[1] ? Number(m[1]) * 60 : 0) + (m[2] ? Number(m[2]) : 0); return countMinutes(mins);
+}
+/** A series' status in the app's language when the app has the word; otherwise as the data has it. */
+export function statusName(s: string): string {
+  const k = s.trim().toLowerCase(); if (/^(continuing|returning series|ongoing|in production)$/.test(k)) return t('dcOngoing'); if (/^(ended|finished|canceled|cancelled|completed)$/.test(k)) return t('dcFinished'); return s;
+}
 function heroItem(m: TvMeta): HeroItem {
-  const status = m.type === 'series' && m.status ? m.status : '';
+  const status = m.type === 'series' && m.status ? statusName(m.status) : '';
   return { key: m.id, image: m.background, logo: m.logo, title: m.name, onClick: open(m), play: { run: open(m) },
-    facts: [kindName(m), ...m.genres.slice(0, 2), m.runtime ?? '', yearOf(m)].filter(Boolean),
+    facts: [kindName(m), ...m.genres.slice(0, 2).map(tvGenreName), runtimeName(m.runtime), yearOf(m)].filter(Boolean),
     chips: [...(status ? [{ text: status, kind: 'status' as const }] : []), ...(m.imdbRating ? [{ text: localDigits(m.imdbRating), kind: 'rating' as const }] : [])],
     text: m.description?.replace(/\s+/g, ' ').slice(0, 400),
     list: { on: watchlist().some((w) => w.id === m.id), run: () => (watchlist().some((w) => w.id === m.id) ? true : toggleWatchlist(m)) } };
@@ -35,7 +45,8 @@ function heroItem(m: TvMeta): HeroItem {
 /** The Discover page drawn into `body`; what it answers lets go of what it watches (the genre tiles' observer). */
 export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: (p: { type: TvKind; cat: cm.Catalog; genre: string }) => void }): () => void {
   const heroBox = h('div', { class: 'dc-hero-box' }, hero([]));
-  const top = h('div', { class: 'dc-top' }, homeSearch('tv'), heroBox);
+  // (The computer's home has the search field over the hero; the phone's is the page it always was, its search tab.)
+  const top = isPc() ? h('div', { class: 'dc-top' }, homeSearch('tv'), heroBox) : heroBox;
   const cont = rail(t('continueWatching'), 'history', { kind: 'cont', count: 3 }); cont.el.hidden = true;
   const year = String(new Date().getFullYear());
   const rows: { r: ReturnType<typeof rail>; type: TvKind; cat: cm.Catalog; genre?: string; rank?: boolean; key: string; ic: string }[] = [
@@ -54,9 +65,9 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   const genreTiles: CatTile[] = cm.GENRES.movie.slice(0, 8).map((g) => ({ label: tvGenreName(g), icon: 'grid', sub: t('dcGenres'), onClick: () => o.browse({ type: browseType(), cat: 'top', genre: g }) }));
   const drawCats = (more: CatTile[] = []) => cats.fill([...catTiles, ...more, ...genreTiles].map(catTile));
   drawCats();
-  body.append(top, cont.el, rows[0].r.el, cats.el, rows[1].r.el, genres.el, rows[2].r.el, rows[3].r.el, anim.el, rows[4].r.el, rows[5].r.el);
+  body.append(top, cont.el, rows[0].r.el, ...(isPc() ? [cats.el] : []), rows[1].r.el, genres.el, rows[2].r.el, rows[3].r.el, anim.el, rows[4].r.el, rows[5].r.el);
   body.classList.add('dc-page');
-  rowKeys(body); const stopScrub = scrubber(body);
+  if (isPc()) rowKeys(body); const stopScrub = scrubber(body);
 
   // ---- the hero: from the rows chosen as its source (the popular series and films), following them
   const known = new Map<string, TvMeta>();

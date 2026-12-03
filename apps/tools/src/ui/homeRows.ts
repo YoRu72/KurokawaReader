@@ -100,13 +100,19 @@ export function scrubber(page: HTMLElement): () => void {
  *  or another file link → «Add a download»; an IMDb link or id → the TV search (which opens its page); an AniList
  *  link → that anime; anything else → the section's search. */
 export function homeGo(section: 'tv' | 'anime', raw: string): void {
-  const s = raw.trim(); if (!s) return; const q = encodeURIComponent(s);
-  if (/^(kurokawatools:\/\/addon\b|stremio:\/\/)/i.test(s) || (/^https:\/\//i.test(s) && /\/manifest\.json(\?|#|$)/i.test(s))) { void import('../views/addonLink').then((m) => m.addonLinkSheet(s)); return; }
-  if (/^magnet:\?/i.test(s) || /^https?:\/\/\S+\.torrent(\?\S*)?$/i.test(s)) { navigate(`/add?u=${q}`); return; }
-  if (/imdb\.com\/title\/tt\d+|^tt\d{5,}$/i.test(s)) { navigate(`/tv?tab=search&q=${q}`); return; }
-  const al = /anilist\.co\/anime\/(\d+)/i.exec(s); if (al) { navigate(`/anime/${al[1]}`); return; }
-  if (/^(https?|ftp):\/\/\S+$/i.test(s)) { navigate(`/add?u=${q}`); return; }
-  navigate(`/${section}?tab=search&q=${q}`);
+  const s = raw.trim(); if (!s) return; if (linkGo(section, s)) return;
+  navigate(`/${section}?tab=search&q=${encodeURIComponent(s)}`);
+}
+/** Only the link part: sends an add-on link, a magnet, a torrent or file link, an IMDb link or id and an AniList link
+ *  where each belongs; answers whether it was one (a search box on a phone calls it before it searches). */
+export function linkGo(section: 'tv' | 'anime', raw: string): boolean {
+  const s = raw.trim(); if (!s) return false; const q = encodeURIComponent(s);
+  if (/^(kurokawatools:\/\/addon\b|stremio:\/\/)/i.test(s) || (/^https:\/\//i.test(s) && /\/manifest\.json(\?|#|$)/i.test(s))) { void import('../views/addonLink').then((m) => m.addonLinkSheet(s)); return true; }
+  if (/^magnet:\?/i.test(s) || /^https?:\/\/\S+\.torrent(\?\S*)?$/i.test(s)) { navigate(`/add?u=${q}`); return true; }
+  if (/imdb\.com\/title\/tt\d+|^tt\d{5,}$/i.test(s)) { navigate(`/tv?tab=search&q=${q}`); return true; }
+  const al = /anilist\.co\/anime\/(\d+)/i.exec(s); if (al) { navigate(`/anime/${al[1]}`); return true; }
+  if (/^(https?|ftp):\/\/\S+$/i.test(s)) { navigate(`/add?u=${q}`); return true; }
+  void section; return false;
 }
 /** The «Search or paste link» field at the top of a home. */
 export function homeSearch(section: 'tv' | 'anime'): HTMLElement {

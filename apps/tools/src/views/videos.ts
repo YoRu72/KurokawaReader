@@ -4,6 +4,7 @@
 // videos play in the app's player like any other. A video file can also be opened from anywhere.
 import { h, icon, iconButton, toast, openSheet, pickButton, onLongPress } from '../ui/dom';
 import { offerUndo } from '../ui/undo';
+import { skeletonRows } from '../ui/cards';
 import { t, formatBytes, localDigits } from '../i18n';
 import { navigate, up, back } from '../router';
 import { onBack } from '../ui/backstack';
@@ -67,7 +68,7 @@ async function phone(out: HTMLElement, folder?: string, offs: (() => void)[] = [
     const ask = h('button', { type: 'button', class: 'btn primary', onclick: async () => { await p.mediaAccess?.({ ask: true }); for (let k = 0; k < 60; k++) { await new Promise((r) => setTimeout(r, 1000)); const a = await p.mediaAccess?.({}).catch(() => null); if (a?.granted || a?.partial) { cache = null; out.replaceChildren(); void phone(out, folder, offs); return; } } } }, icon('key'), t('videosAllow'));
     out.append(h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('playCircle')), h('p', null, t('videosAllowWhy')), ask)); return;
   }
-  out.append(h('div', { class: 'center' }, h('div', { class: 'spinner' })));
+  out.append(skeletonRows(6));
   try { cache ??= (await p.mediaVideos()).videos; } catch (e) { out.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); return; }
   const all = cache;
   const partialNote = acc.partial ? h('p', { class: 'hint' }, t('videosPartial'), ' ', h('button', { type: 'button', class: 'btn text small', onclick: () => void p.mediaAccess?.({ ask: true }) }, t('videosAllowMore'))) : null;
@@ -203,7 +204,7 @@ type Entry = { id: string; name: string; folder: boolean; video: boolean; size?:
 async function browse(out: HTMLElement, srvId: string, at?: string): Promise<void> {
   const s = servers_().find((x) => x.id === srvId); if (!s) { navigate('/videos?tab=servers', true); return; }
   const crumb = h('div', { class: 'row videos-crumb' }, iconButton('back', t('back'), upServer), h('b', { class: 'grow', dir: 'auto' }, s.name), h('small', { class: 'src', dir: 'auto' }, at && s.type === 'webdav' ? decodeURIComponent(at) : ''));
-  const list = h('div', { class: 'videos-list' }, h('div', { class: 'center' }, h('div', { class: 'spinner' })));
+  const list = h('div', { class: 'videos-list' }, skeletonRows(6));
   out.append(crumb, list);
   try {
     const items = s.type === 'jellyfin' ? await jellyfin(s, at) : await webdav(s, at);

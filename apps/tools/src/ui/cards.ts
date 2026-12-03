@@ -24,6 +24,11 @@ export function skeletonGrid(count = 12): HTMLElement {
   return h('div', { class: 'kc-grid kc-grid-skel', role: 'status', 'aria-label': t('rowLoading') }, ...skeletonCards('poster', count));
 }
 
+/** A list of placeholders for rows of text (a list of results, a schedule, files): a picture square and two lines each. */
+export function skeletonRows(count = 6): HTMLElement {
+  return h('div', { class: 'kc-rows', role: 'status', 'aria-label': t('rowLoading') }, ...Array.from({ length: count }, () => h('div', { class: 'kc-skel-row kc-skel', 'aria-hidden': 'true' }, h('span', { class: 'kc-skel-pic' }), h('span', { class: 'kc-skel-lines' }, h('span', { class: 'kc-skel-bar', style: { width: '62%' } }), h('span', { class: 'kc-skel-bar', style: { width: '38%' } })))));
+}
+
 /** The «Watched» mark: a round badge at the top corner (the word beside the tick on the wide shapes), named for a reader. */
 export function watchedMark(): HTMLElement {
   return h('span', { class: 'kc-watched', role: 'img', 'aria-label': t('cardWatched'), title: t('cardWatched') }, icon('check'), h('span', { class: 'kc-watched-t', 'aria-hidden': 'true' }, t('cardWatched')));

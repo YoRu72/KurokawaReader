@@ -40,12 +40,13 @@ const notOut = (a: Anime) => a.status === 'NOT_YET_RELEASED';
 /** «Hide unreleased» applied to a row. */
 const out = (xs: Anime[]) => (hideUnreleased() ? xs.filter((a) => !notOut(a)) : xs);
 /** A row's items made into cards: one that cannot be made (an odd show) is left out, the row stays. */
+const isPc = () => document.documentElement.classList.contains('pc');
 const each = <X, Y>(xs: X[], f: (x: X, i: number) => Y): Y[] => xs.flatMap((x, i) => { try { return [f(x, i)]; } catch { return []; } });
 
 export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signal: AbortSignal; retry: () => void; goTab: (tab: AnimeTab) => void }): void {
   const adult = getSettings().animeAdult;
   const heroBox = h('div', { class: 'dc-hero-box' }, hero([]));
-  const top = h('div', { class: 'dc-top' }, homeSearch('anime'), heroBox);
+  const top = isPc() ? h('div', { class: 'dc-top' }, homeSearch('anime'), heroBox) : heroBox;
   const cont = rail(t('continueWatching'), 'history', { kind: 'cont', count: 3 }); cont.el.hidden = true;
   const trending = rail(t('dcTrendingToday'), 'flash', { kind: 'land' });
   const airing = rail(t('dcAiringNow'), 'tv', { kind: 'land', seeAll: () => o.goTab('schedule') });
@@ -62,9 +63,9 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   cats.fill([toRow(trending, 'flash'), toRow(airing, 'tv'), toRow(season, 'calendar'), toRow(top10, 'star'), toRow(movies, 'film'), toRow(studios, 'apps'),
     { label: t('animeSchedule'), icon: 'clock', onClick: () => o.goTab('schedule') }, ...(al.linked() ? [{ label: t('animeMyList'), icon: 'bookmark', onClick: () => o.goTab('list') }] : []),
     ...GENRES.slice(0, 8).map((g) => ({ label: genreName(g), icon: 'grid', sub: t('dcGenres'), onClick: () => { presetSearch({ genres: [g] }); o.goTab('search'); } }))].map(catTile));
-  body.append(top, cont.el, trending.el, cats.el, airing.el, season.el, studios.el, genres.el, seasons.el, decades.el, top10.el, movies.el);
+  body.append(top, cont.el, trending.el, ...(isPc() ? [cats.el] : []), airing.el, season.el, studios.el, genres.el, seasons.el, decades.el, top10.el, movies.el);
   body.classList.add('dc-page');
-  rowKeys(body); const stopScrub = scrubber(body); o.signal.addEventListener('abort', stopScrub, { once: true });
+  if (isPc()) rowKeys(body); const stopScrub = scrubber(body); o.signal.addEventListener('abort', stopScrub, { once: true });
 
   // ---- the rows from AniList, in one request
   const heroOf = (a: Anime): HeroItem => ({

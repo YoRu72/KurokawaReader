@@ -21,30 +21,36 @@ html.pc .dc-search-go { width: 40px; height: 40px; min-width: 40px; color: #fff;
 html.pc .dc-search:focus-within { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16), 0 0 0 2px var(--md-primary); }
 
 /* ---------- the hero: shared ---------- */
-.dc-hero { --dc-fade-c: var(--dc-fade, var(--dc-tint, #12151c)); color: #fff; }
-.dc-hero-text { z-index: 2; }
-.dc-hero-name { display: flex; min-height: 0; }
-.dc-hero-logo { display: block; width: auto; max-width: min(78%, 380px); max-height: 104px; object-fit: contain; object-position: var(--dc-logo-at, left) bottom; filter: drop-shadow(0 4px 14px rgb(0 0 0 / .45)); }
-.dc-hero-desc { -webkit-line-clamp: 3; max-width: 62ch; font-size: 15px; line-height: 1.5; opacity: .92; text-shadow: 0 1px 8px rgb(0 0 0 / .45); }
-.dc-hero-chips { align-items: center; }
-.dc-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; box-sizing: border-box; padding: 2px 10px; border-radius: var(--sh-sm); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .62); font-size: 12.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
-.dc-chip svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
-.dc-chip.k-rating, .dc-chip.k-score { box-shadow: none; background: var(--md-primary-container); color: var(--md-on-primary-container); text-transform: none; }
-.dc-hero-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 6px; }
-.dc-hero-btn { min-height: 40px; height: auto; border-radius: var(--sh-full); padding: 0 20px; gap: 8px; font-weight: 700; }
-.dc-hero-btn svg { width: 20px; height: 20px; }
-.dc-hero-details, .dc-hero-list { background: rgb(255 255 255 / .16); color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .22); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-.dc-hero-details:hover, .dc-hero-list:hover { background: rgb(255 255 255 / .26); }
-.dc-hero-list[aria-pressed='true'] { opacity: 1; background: rgb(255 255 255 / .1); }
-.dc-hero-btn:focus-visible, .dc-dot:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.dc-dot { all: unset; box-sizing: border-box; cursor: pointer; width: 8px; height: 8px; border-radius: var(--sh-full); background: rgb(255 255 255 / .45); transition: width var(--dur-med, .3s) var(--ease-spring, ease), background .2s; }
-.dc-dot.on { width: 32px; background: #fff; }
-.dc-hero-dots { gap: 8px; z-index: 3; }
+html.pc .dc-hero { --dc-fade-c: var(--dc-fade, var(--dc-tint, #12151c)); color: #fff; }
+html.pc .dc-hero-text { z-index: 2; }
+html.pc .dc-hero-name { display: flex; min-height: 0; }
+html.pc .dc-hero-logo { display: block; width: auto; max-width: min(78%, 380px); max-height: 104px; object-fit: contain; object-position: var(--dc-logo-at, left) bottom; filter: drop-shadow(0 4px 14px rgb(0 0 0 / .45)); }
+html.pc .dc-hero-desc { -webkit-line-clamp: 3; max-width: 62ch; font-size: 15px; line-height: 1.5; opacity: .92; text-shadow: 0 1px 8px rgb(0 0 0 / .45); }
+html.pc .dc-hero-chips { align-items: center; }
+html.pc .dc-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; box-sizing: border-box; padding: 2px 10px; border-radius: var(--sh-sm); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .62); font-size: 12.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+html.pc .dc-chip svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
+html.pc .dc-chip.k-rating, html.pc .dc-chip.k-score { box-shadow: none; background: var(--md-primary-container); color: var(--md-on-primary-container); text-transform: none; }
+html.pc .dc-hero-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 6px; }
+html.pc .dc-hero-btn { min-height: 40px; height: auto; border-radius: var(--sh-full); padding: 0 20px; gap: 8px; font-weight: 700; }
+html.pc .dc-hero-btn svg { width: 20px; height: 20px; }
+html.pc .dc-hero-details, html.pc .dc-hero-list { background: rgb(255 255 255 / .16); color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .22); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+html.pc .dc-hero-details:hover, html.pc .dc-hero-list:hover { background: rgb(255 255 255 / .26); }
+html.pc .dc-hero-list[aria-pressed='true'] { opacity: 1; background: rgb(255 255 255 / .1); }
+html.pc .dc-hero-btn:focus-visible, html.pc .dc-dot:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+html.pc .dc-dot { all: unset; box-sizing: border-box; cursor: pointer; width: 8px; height: 8px; border-radius: var(--sh-full); background: rgb(255 255 255 / .45); transition: width var(--dur-med, .3s) var(--ease-spring, ease), background .2s; }
+html.pc .dc-dot.on { width: 32px; background: #fff; }
+html.pc .dc-hero-dots { gap: 8px; z-index: 3; }
 
 /* ---------- the hero on a computer: the artwork edge to edge, under the first row too, cross-fading ---------- */
 html.pc .dc-hero-box { margin: -20px -40px 0; }
 html.pc .dc-hero { --dc-bleed: 240px; aspect-ratio: auto; max-height: none; height: clamp(440px, 62vh, 660px); overflow: visible; border-radius: 0; background: none; }
-html.pc[data-ui='light'] .dc-hero { --dc-bleed: 72px; }
+/* (Light: no haze of the artwork into the page — a pale band under a dark picture read as a smear and washed the buttons —;
+   the picture ends in a clean rounded edge and the rows start under it.) */
+html.pc[data-ui='light'] .dc-hero { --dc-bleed: 0px; overflow: hidden; border-radius: 0 0 var(--sh-xxl) var(--sh-xxl); }
+html.pc[data-ui='light'] .dc-hero-slide { -webkit-mask-image: none; mask-image: none; }
+html.pc[data-ui='light'] .dc-hero-track { inset: 0; }
+html.pc[data-ui='light'] .dc-hero-text { bottom: 72px; }
+html.pc[data-ui='light'] .dc-page > .dc-top + * { margin-top: 12px; }
 html.pc .dc-hero.skeleton { background: var(--md-surface-container); border-radius: 0 0 var(--sh-xxl) var(--sh-xxl); }
 html.pc .dc-hero-track { position: absolute; inset: 0 0 calc(-1 * var(--dc-bleed)); height: auto; display: block; overflow: hidden; scroll-snap-type: none; pointer-events: none; }
 html.pc .dc-hero-slide { position: absolute; inset: 0; opacity: 0; transition: opacity .7s ease; background: transparent; cursor: default; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dc-bleed) - 120px), transparent 100%); mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dc-bleed) - 120px), transparent 100%); }
@@ -59,20 +65,8 @@ html.pc .dc-hero-dots { position: absolute; inset-inline-start: 56px; bottom: 26
 html.pc .dc-hero-slide:not(.on) .dc-hero-text { visibility: hidden; }
 /* the rows go over the artwork's foot */
 html.pc .dc-page > :not(.dc-top):not(.dc-scrub) { position: relative; z-index: 1; }
-
-/* ---------- the hero on a phone: stacked over the artwork, swiped ---------- */
-html:not(.pc) .dc-hero { aspect-ratio: auto; max-height: none; height: clamp(380px, 60svh, 540px); }
-html:not(.pc) .dc-hero-shade { background: linear-gradient(to top, color-mix(in srgb, var(--dc-fade-c) 96%, transparent) 0%, color-mix(in srgb, var(--dc-fade-c) 70%, transparent) 34%, transparent 66%), linear-gradient(rgb(0 0 0 / .28), transparent 22%); }
-html:not(.pc) .dc-hero-text { inset-inline: 16px; bottom: 44px; justify-items: center; text-align: center; gap: 10px; }
-html:not(.pc) .dc-hero-name { justify-content: center; }
-html:not(.pc) .dc-hero-logo { --dc-logo-at: center; max-height: 92px; }
-html:not(.pc) .dc-hero-facts, html:not(.pc) .dc-hero-chips, html:not(.pc) .dc-hero-btns { justify-content: center; }
-html:not(.pc) .dc-hero-desc, html:not(.pc) .dc-hero-list { display: none; }
-html:not(.pc) .dc-hero-btn { min-height: 48px; padding: 0 24px; }
-html:not(.pc) .dc-hero-details { background: #fff; color: #111; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; font-size: 15px; padding: 0 28px; }
-html:not(.pc) .dc-hero-dots { inset-inline: 0; bottom: 16px; justify-content: center; }
-html:not(.pc) .dc-hero-dots .dc-dot { position: relative; }
-html:not(.pc) .dc-hero-dots .dc-dot::after { content: ''; position: absolute; inset: -12px -4px; }
+/* the rows' index sits in its own strip at the end edge: no card goes under it */
+html.pc .dc-page > .dc-rail { margin-inline-end: 56px; }
 
 /* ---------- landscape cards ---------- */
 .dc-land-pic { background: var(--cover-color, var(--md-surface-container-high)); }
@@ -89,7 +83,6 @@ html.pc .dc-k-land { padding-block: 12px 8px; margin-block: -8px -4px; }
 html.pc .dc-land .dc-land-pic { transition: transform .22s var(--ease-spring, ease), box-shadow .22s ease; transform-origin: center; }
 html.pc .dc-land:is(:hover, :focus-visible) .dc-land-pic { transform: scale(1.05); box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-primary) 80%, transparent), 0 10px 32px color-mix(in srgb, var(--md-primary) 40%, transparent); z-index: 2; }
 .dc-land:focus-visible { outline: none; }
-html:not(.pc) .dc-land:focus-visible .dc-land-pic { box-shadow: 0 0 0 2px var(--md-primary); }
 .dc-land:active .dc-land-pic { transform: scale(.97); }
 
 /* ---------- the rows' heads: «View all» (computer) / «See all» (phone), the arrows ---------- */
@@ -113,9 +106,6 @@ html.pc .dc-head { gap: 8px; }
 .dc-cat-text { display: grid; gap: 2px; min-width: 0; }
 .dc-cat-text b { font-size: 17px; line-height: 1.2; font-weight: 750; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .dc-cat-text small { font-size: 12.5px; color: var(--md-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html:not(.pc) .dc-cat-text b { font-size: 15px; }
-html:not(.pc) .dc-cat { padding: 12px; }
-html:not(.pc) .dc-cat-ic { width: 44px; height: 44px; }
 html.pc .dc-k-cat { padding-block: 10px 8px; margin-block: -8px -4px; }
 html.pc .dc-cat:is(:hover, :focus-visible) { transform: scale(1.04); box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-primary) 80%, transparent), 0 10px 28px color-mix(in srgb, var(--md-primary) 32%, transparent); }
 .dc-cat:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--md-primary); }

@@ -12,7 +12,8 @@ import * as guide from '../anime/guide';
 import type { Anime, Season, AlStatus } from '../anilist';
 import { pullToRefresh } from '../ui/gestures';
 import { coverOf } from '../anime/covers';
-import { markWatched, progressBar } from '../ui/cards';
+import { markWatched, progressBar, skeletonGrid, skeletonRows } from '../ui/cards';
+import { linkGo } from '../ui/homeRows';
 import { netLoad, scope, reasonOf, failBlock, notice } from './animeNet';
 import { cached, keep } from '../anime/listCache';
 
@@ -82,7 +83,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
   const drawChips = () => chips.replaceChildren(...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), 'aria-pressed': String(current === k), onclick: () => { current = k; localStorage.setItem(TAB_KEY, k); navigate(`/anime?tab=${k}`, true); draw(); } }, icon(ic), label)));
   // (One show that cannot be drawn — a missing title, cover or date, a helper that throws — is left out; the rest stay.)
   const grid = (items: Anime[], extra?: (a: Anime) => HTMLElement | null) => h('div', { class: 'anime-grid kc-grid' }, ...items.flatMap((a) => { try { return [animeCard(a, extra?.(a))]; } catch { return []; } }));
-  const spinner = () => h('div', { class: 'center' }, h('div', { class: 'spinner' }));
+  const spinner = () => skeletonGrid();
   const fail = (e: unknown) => h('p', { class: 'empty small' }, reasonOf(e));
   const sc = scope();
 
@@ -146,7 +147,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       };
       input.addEventListener('input', debounce(() => void run(), 300));
       input.addEventListener('change', () => rememberSearch('anime', input.value));
-      body.append(h('form', { class: 'search-form row', onsubmit: (e: Event) => { e.preventDefault(); void run(); } }, input, fbtn, lucky), active, sNote.el, results);
+      body.append(h('form', { class: 'search-form row', onsubmit: (e: Event) => { e.preventDefault(); if (linkGo('anime', input.value)) return; void run(); } }, input, fbtn, lucky), active, sNote.el, results);
       drawActive(); void run(); setTimeout(() => input.focus(), 50);
     } else if (current === 'season') {
       let at = al.seasonOf(); let adult = getSettings().animeAdult; let leftovers = false; let sort = 'POPULARITY_DESC';
@@ -370,7 +371,7 @@ async function libraryTab(body: HTMLElement, alive: () => boolean, grid: (items:
   const addDir = async () => { const d = window.kurokawaTools as unknown as { pickDir?(): Promise<string | null> } | undefined; let p: string | null | undefined = await d?.pickDir?.(); if (!d?.pickDir) p = prompt(t('libraryAddDirAsk'), '/storage/emulated/0/') ?? ''; if (p) { lib.addLibraryDir(p); void load(true); } };
   body.append(h('div', { class: 'row-actions wrap lib-head' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => void load(true) }, icon('refresh'), t('libraryRescan')), h('button', { type: 'button', class: 'btn text small', onclick: () => void addDir() }, icon('folder'), t('libraryAddDir')), status), out);
   const load = async (refresh = false) => {
-    out.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner' }))); status.textContent = '';
+    out.replaceChildren(skeletonRows(6)); status.textContent = '';
     try {
       const { shows, unmatched } = await lib.library(refresh, (w) => { status.textContent = t(w === 'scan' ? 'libraryScanning' : 'libraryMatching'); }); if (!alive()) return;
       status.textContent = t('libraryCount', { shows: localDigits(new Set(shows.map((x) => x.anilistId)).size), files: localDigits(shows.reduce((n, g) => n + g.files.length, 0) + unmatched.reduce((n, g) => n + g.files.length, 0)) });

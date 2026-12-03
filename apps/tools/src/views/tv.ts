@@ -7,7 +7,8 @@ import { navigate } from '../router';
 import * as cm from '../tv/cinemeta';
 import type { TvMeta, TvKind, Catalog } from '../tv/cinemeta';
 import { watchlist, watchingIds, nextUp, isSeen } from '../tv/library';
-import { markWatched } from '../ui/cards';
+import { markWatched, skeletonGrid } from '../ui/cards';
+import { linkGo } from '../ui/homeRows';
 import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
 
 export type TvTab = 'discover' | 'browse' | 'schedule' | 'search' | 'watchlist';
@@ -28,7 +29,7 @@ export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () =>
   const root = h('div', { class: 'view tv-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navTv'))), h('div', { class: 'topbar-actions' }, iconButton('settings', t('settings'), () => navigate('/settings/tv')))), chips, body) as HTMLElement & { dispose?: () => void };
   let token = 0;
   const TABS: [TvTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ['browse', t('tvBrowse'), 'grid'], ['schedule', t('animeSchedule'), 'clock'], ['search', t('navSearch'), 'search'], ['watchlist', t('tvWatchlist'), 'bookmark']];
-  const spinner = () => h('div', { class: 'center' }, h('div', { class: 'spinner' }));
+  const spinner = () => skeletonGrid();
   const fail = (e: unknown) => h('p', { class: 'empty small' }, String((e as Error)?.message ?? e));
   const grid = (ms: { id: string; type: TvKind; name: string; poster?: string; year?: string; releaseInfo?: string; imdbRating?: string }[]) => h('div', { class: 'anime-grid kc-grid' }, ...ms.map((m) => tvCard(m)));
   const drawChips = () => chips.replaceChildren(...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), onclick: () => { current = k; try { localStorage.setItem(TAB_KEY, k); } catch { /* none */ } navigate(`/tv?tab=${k}`, true); draw(); } }, icon(ic), label)));
@@ -96,7 +97,7 @@ export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () =>
       input.addEventListener('input', debounce(() => void run(), 400));
       // (Kept once it is meant — Enter, or the box left —, not each word as it is typed.)
       input.addEventListener('change', () => rememberSearch('tv', input.value));
-      body.append(h('form', { class: 'search-form', onsubmit: (e: Event) => { e.preventDefault(); void run(); } }, input), results);
+      body.append(h('form', { class: 'search-form', onsubmit: (e: Event) => { e.preventDefault(); if (!/imdb\.com|^\s*tt\d/i.test(input.value) && linkGo('tv', input.value)) return; void run(); } }, input), results);
       if (q) void run(); setTimeout(() => input.focus(), 50);
     } else if (current === 'watchlist') {
       const l = watchlist(); body.append(l.length ? grid(l) : h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('bookmark')), h('p', null, t('tvWatchlistEmpty'))));

@@ -4,6 +4,8 @@
 import { h, icon, iconButton, toast, debounce } from '../ui/dom';
 import { t, localDigits, formatBytes, countResults } from '../i18n';
 import { navigate } from '../router';
+import { poster } from '../ui/discover';
+import { skeletonCards } from '../ui/cards';
 import { getSettings, updateSettings } from '../settings';
 import { lookup, enrich, parseRef, type TitleCard } from '../subs/lookup';
 import { searchSubtitles, subtitleSources, queryFor, rankSubs, type SubResult, type SubQuery } from '../subs/search';
@@ -15,27 +17,25 @@ export function subsView(q?: string): HTMLElement & { dispose?: () => void } {
   const body = h('div', { class: 'body subs-body' });
   const root = h('div', { class: 'view subs-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navSubs'))), h('div', { class: 'topbar-actions' }, iconButton('pen', t('wsTitle'), () => void import('../subs/workshop').then((m) => m.workshopSheet())), iconButton('puzzle', t('addons'), () => navigate('/settings/addons')))), body) as HTMLElement & { dispose?: () => void };
   const input = h('input', { type: 'search', class: 'search-input', placeholder: t('subsSearchHint'), value: q ?? '', enterkeyhint: 'search' }) as HTMLInputElement;
-  const cards = h('div', { class: 'title-cards' }); const picked = h('div'); const results = h('div', { class: 'subs-results' });
+  const cards = h('div', { class: 'title-cards kc-row' }); const picked = h('div'); const results = h('div', { class: 'subs-results' });
   body.append(h('form', { class: 'search-form', onsubmit: (e: Event) => { e.preventDefault(); void find(); } }, input), cards, picked, results);
   let token = 0; let current: TitleCard | null = null; let season: number | undefined; let episode: number | undefined;
   const find = async () => {
     const s = input.value.trim(); const my = ++token; picked.replaceChildren(); results.replaceChildren(); current = null;
     if (!s) { cards.replaceChildren(); return; }
     navigate(`/subs?q=${encodeURIComponent(s)}`, true);
-    cards.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner' })));
+    cards.replaceChildren(...skeletonCards('poster', 4));
     try {
       const found = await lookup(s, getSettings().animeAdult); if (my !== token) return;
       if (!found.length) { cards.replaceChildren(h('p', { class: 'empty small' }, t('noResults'))); return; }
-      cards.replaceChildren(...found.map((c) => h('button', { type: 'button', class: 'title-card', onclick: () => void pick(c) },
-        c.cover ? h('img', { src: c.cover, alt: '', loading: 'lazy' }) : h('span', { class: 'title-noimg' }, icon(c.kind === 'anime' ? 'tv' : 'film')),
-        h('span', { class: 'title-text' }, h('b', { dir: 'auto' }, c.title), h('small', { class: 'src' }, [kindName(c.kind), c.year ? localDigits(c.year) : '', c.episodes ? t('episodesN', { n: c.episodes }) : '', c.ids.imdb ?? ''].filter(Boolean).join(' · '))))));
+      cards.replaceChildren(...found.map((c) => poster({ image: c.cover, title: c.title, sub: [kindName(c.kind), c.year ? localDigits(c.year) : '', c.episodes ? t('episodesN', { n: c.episodes }) : '', c.ids.imdb ?? ''].filter(Boolean).join(' · '), onClick: () => void pick(c) })));
       if (parseRef(s) && found.length === 1) void pick(found[0]);
     } catch (e) { cards.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); }
   };
   const pick = async (c: TitleCard) => {
     picked.replaceChildren(h('div', { class: 'center small' }, h('div', { class: 'spinner small' }))); results.replaceChildren();
     const want = c; current = await enrich(c).catch(() => c); if (want !== c) return; season = c.kind === 'series' ? 1 : undefined; episode = undefined;
-    cards.querySelectorAll('.title-card').forEach((el) => el.classList.toggle('on', (el as HTMLElement).querySelector('b')?.textContent === c.title));
+    cards.querySelectorAll('.dc-poster').forEach((el) => el.classList.toggle('on', (el as HTMLElement).querySelector('.dc-poster-title')?.textContent === c.title));
     drawPicked(); void run();
   };
   const drawPicked = () => {

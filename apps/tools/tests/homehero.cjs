@@ -104,25 +104,14 @@ const hueOf = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.sli
       ok(`${tag}: «Details» opens the title's page`, /#\/tv\/series\/tt300002/.test(await p.evaluate(() => location.hash)));
       await ctx.close();
     }
-    // ---------- the phone
+    // ---------- the phone: the classic home (the compact swiped hero, poster rows; none of the computer's)
     {
       const tag = `${lang} phone 412`; const { ctx, p } = await F.open(br, { pc: false, w: 412, h: 860, lang, meta });
-      await p.clock.install();
-      await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-hero-slide.on'); await p.waitForSelector('.dc-land');
-      const ph = await p.evaluate(() => { const on = document.querySelector('.dc-hero-slide.on'); const vis = (s) => { const e = on.querySelector(s); return !!e && getComputedStyle(e).display !== 'none'; }; const bs = [...on.querySelectorAll('.dc-hero-btn')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => { const r = b.getBoundingClientRect(); return { t: b.className, h: r.height, l: r.left, r: r.right }; }); const tx = on.querySelector('.dc-hero-text'); return { desc: vis('.dc-hero-desc'), list: vis('.dc-hero-list'), bs, align: getComputedStyle(tx).textAlign, logo: vis('.dc-hero-logo') }; });
-      ok(`${tag}: stacked — logo, facts, chips; no synopsis, no «Add to list»; centred`, !ph.desc && !ph.list && ph.logo && ph.align === 'center', ph);
-      ok(`${tag}: «Details» (a pill) and «Open» are at least 48 px tall and apart`, ph.bs.length === 2 && ph.bs.every((b) => b.h >= 48) && Math.min(Math.abs(ph.bs[1].l - ph.bs[0].r), Math.abs(ph.bs[0].l - ph.bs[1].r)) >= 8, ph.bs);
-      await p.clock.pauseAt(await p.evaluate(() => Date.now() + 500)); await p.evaluate(() => document.querySelectorAll('.dc-dot')[0].click()); await p.clock.runFor(800); await p.clock.runFor(7000); const ph79 = await AT(p);
-      await p.clock.runFor(400);
-      ok(`${tag}: it turns by itself after 8 s`, ph79 === 0 && (await AT(p)) === 1, { ph79 });
-      // (A swipe, once the turn's own scroll is over: the track scrolled to the fourth title.)
-      await p.clock.runFor(1000);
-      await p.evaluate(() => { const tr = document.querySelector('.dc-hero-track'); const rtl = getComputedStyle(tr).direction === 'rtl'; tr.scrollTo({ left: (rtl ? -3 : 3) * tr.clientWidth, behavior: 'auto' }); });
-      await p.clock.runFor(800); await p.waitForTimeout(100); await p.clock.runFor(100);
-      const sw = await p.evaluate(() => ({ sl: document.querySelector('.dc-hero-track').scrollLeft, w: document.querySelector('.dc-hero-track').clientWidth, at: document.querySelector('.dc-hero').dataset.at, dot: [...document.querySelectorAll('.dc-dot')].findIndex((d) => d.classList.contains('on')) }));
-      ok(`${tag}: a swipe moves to another title and the dots follow`, sw.at === '3' && sw.dot === 3, sw);
-      await p.evaluate(() => document.querySelector('.dc-k-land .dc-land:nth-child(6)').focus()); await p.clock.runFor(800);
-      ok(`${tag}: it does not follow a card on the phone`, (await AT(p)) === 3);
+      await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-hero-slide'); await p.waitForSelector('.dc-poster'); await p.waitForTimeout(300);
+      const ph = await p.evaluate(() => ({ backdrop: !!document.querySelector('.dc-hero-slide.on, .dc-hero-btns, .dc-hero-details'), slides: document.querySelectorAll('.dc-hero-slide').length, track: getComputedStyle(document.querySelector('.dc-hero-track')).scrollSnapType, search: !!document.querySelector('.dc-search'), land: !!document.querySelector('.dc-land'), cats: !!document.querySelector('.dc-cat'), hero: Math.round(document.querySelector('.dc-hero').getBoundingClientRect().height), vh: innerHeight }));
+      ok(`${tag}: the classic hero (swiped, snapping), not the backdrop one`, !ph.backdrop && ph.slides > 1 && /x/.test(ph.track), ph);
+      ok(`${tag}: no search pill, no landscape cards, no tile row`, !ph.search && !ph.land && !ph.cats, ph);
+      ok(`${tag}: the hero is the compact one (under 60% of the screen)`, ph.hero < ph.vh * 0.6, ph);
       ok(`${tag}: the page raised no error`, p.errs.length === 0, p.errs);
       await ctx.close();
     }

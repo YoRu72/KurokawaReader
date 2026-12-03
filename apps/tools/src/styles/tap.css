@@ -1,0 +1,56 @@
+/* The UI sweep (0.25, P03): what tests/sizewalk.cjs audits, once, here. A control is at least --tap tall and wide
+   (40 px with a mouse, 48 px on a phone), two controls never touch (4 px between), a label is never wrapped inside
+   a button, nothing native draws a spinner. Loaded last, so it overrides the older sizes. */
+html { --tap: 48px; --tap-gap: 4px; }
+html.pc { --tap: 40px; }
+
+/* ---------- sizes ---------- */
+:root:root :is(.btn, .btn.small, .btn.text, .btn.text.small, .net-btn) { height: auto; min-height: var(--tap); white-space: nowrap; }
+.btn.large { min-height: 56px; }
+:root:root :is(.chip, .chip.small, .sub-lang-chips .chip) { height: auto; min-height: var(--tap); min-width: var(--tap); justify-content: center; }
+:root:root .segmented button { height: auto; min-height: var(--tap); min-width: var(--tap); }
+html.pc .sheet.as-menu .dest-row { min-height: var(--tap); }
+.chip { white-space: nowrap; }
+:root:root :is(.icon-btn, .icon-btn.small, .topbar .icon-btn, .rail-fold) { min-width: var(--tap); min-height: var(--tap); }
+html:not(.pc) .topbar .icon-btn { width: 48px; height: 48px; }
+.pick-btn { min-height: var(--tap); }
+:root:root :is(.dest-row, .check-row, .switch-row) { min-height: var(--tap); box-sizing: border-box; }
+.dl-status .sb-btn { min-height: var(--tap); padding-block: 0; }
+summary { min-height: var(--tap); display: flex; align-items: center; box-sizing: border-box; margin-block: var(--tap-gap); }
+html:not(.pc) .card > h3.card-title, html:not(.pc) .card .card-title { min-height: 48px; box-sizing: border-box; }
+.settings-view .settings-tabs .chip { min-height: var(--tap); }
+:root:root :is(input.input, select.input, select.select, input.screen-key, input.screen-colour, .cap-recipe-chip) { min-height: var(--tap); box-sizing: border-box; }
+.screen-colour { width: var(--tap); height: var(--tap); }
+.cap-swatch { min-width: var(--tap); min-height: var(--tap); }
+
+/* ---------- apart (4 px at least) ---------- */
+.topbar .topbar-actions { gap: var(--tap-gap); }
+.chip-row, .chip-row.tv-genres { gap: 8px; }
+.chip-row.tv-genres { display: flex; flex-wrap: wrap; }
+.switch-row + .switch-row, .check-row + .check-row, .dest-row + .dest-row, .files-drawer-row + .files-drawer-row { margin-top: var(--tap-gap); }
+.add-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px; }
+.add-tools > .btn { justify-content: center; }
+:root:root .icon-btn + .icon-btn { margin-inline-start: var(--tap-gap); }
+
+/* ---------- pager dots: a small mark with a hit area of the tap size ---------- */
+:root:root .dc-dot { position: relative; }
+.dc-dot::after { content: ''; position: absolute; inset: -20px -8px; }
+html.pc .dc-dot::after { inset: -16px -8px; }
+
+/* ---------- more of the sweep ---------- */
+html.pc .dc-top { min-height: 64px; }
+.task-actions { gap: var(--tap-gap); }
+.task-main > * { min-width: 0; }
+.cap-steprow { margin-block: var(--tap-gap); }
+:root:root .cap-step .icon-btn { width: var(--tap); height: var(--tap); }
+.pick-btn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+details > summary + * { margin-top: var(--tap-gap); }
+html:not(.pc) .screen-range input, .screen-range input { min-height: var(--tap); }
+:root:root .screen-colour { width: var(--tap); height: var(--tap); }
+.courses-body .row-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
+.courses-body .row-actions > .btn { justify-content: center; }
+.task-name { overflow-wrap: anywhere; }
+.cap-swatch { margin: var(--tap-gap); }
+html:not(.pc) .cap-gt-adds { grid-auto-flow: row; grid-template-columns: 1fr; grid-auto-columns: auto; }
+:root:root .segmented button { flex: 1 1 auto; padding-inline: 12px; white-space: nowrap; }
+.segmented { gap: var(--tap-gap); }

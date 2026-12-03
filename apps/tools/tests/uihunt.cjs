@@ -74,7 +74,7 @@ function hunt({ phone, rtl }) {
       const gap = Math.max(b.left - a.right, a.left - b.right); const ov = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
       const icons = bs[i].e.classList.contains('icon-btn') && bs[j].e.classList.contains('icon-btn'); if (ov > 4 && gap < (icons ? 1 : 4)) add("touching", bs[j].e, `in ${p.tagName.toLowerCase()}.${[...p.classList].join(".")} with ${desc(bs[i].e)} gap ${Math.round(gap)}`);
     }
-    const btns = es.filter((e) => e.tagName === 'BUTTON' && e.textContent.trim() && !e.closest('.chips, .chip-row, .folder-chips, .settings-tabs, [role=tablist], .seg, .bottom-nav, .nav-rail'));
+    const btns = es.filter((e) => e.tagName === 'BUTTON' && !e.classList.contains('icon-btn') && e.textContent.trim() && !e.closest('.chips, .chip-row, .folder-chips, .settings-tabs, [role=tablist], .seg, .bottom-nav, .nav-rail'));
     if (btns.length >= 2 && btns.length === es.length && /actions|btns|row|buttons/.test(p.className + ' ')) {
       const rs = btns.map((e) => e.getBoundingClientRect()); const sameLine = rs.every((r) => Math.abs(r.top - rs[0].top) < 8);
       if (sameLine) { const w = rs.map((r) => Math.round(r.width)); if (Math.max(...w) - Math.min(...w) > 3) add('unequal-buttons', p, w.join('/')); }

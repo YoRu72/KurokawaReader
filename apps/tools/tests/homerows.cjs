@@ -57,7 +57,7 @@ const BASE = `(() => { const pr = document.createElement('i'); pr.style.cssText 
       await p.goBack(); await p.waitForSelector('.dc-k-land .dc-land');
       // View all
       const va = await p.evaluate(() => { const b = document.querySelector('.dc-k-land').closest('.dc-rail').querySelector('.dc-all'); const r = b.getBoundingClientRect(); return { text: b.innerText.trim(), h: r.height }; });
-      ok(`${tag}: «View all» on the computer, at least 40 px tall`, va.h >= 40 && va.text.length > 2 && (lang === 'ar' || va.text !== (await p.evaluate(() => document.querySelector('.dc-all-phone').textContent))), va);
+      ok(`${tag}: «View all» on the computer, at least 40 px tall`, va.h >= 40 && va.text.length > 2 && (lang === 'ar' || !/^See all/i.test(va.text)), va);
       await p.click('.dc-all >> nth=0'); await p.waitForFunction(() => location.hash.includes('browse'));
       ok(`${tag}: «View all» opens the whole catalogue`, true);
       await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-k-cat .dc-cat');
@@ -103,15 +103,15 @@ const BASE = `(() => { const pr = document.createElement('i'); pr.style.cssText 
       ok(`${tag}: the title not out yet is ${hide ? 'left out of' : 'in'} the rows and the hero`, hide ? has.cards === 0 && has.hero === 0 : has.cards > 0 && has.hero === 1, has);
       await ctx.close();
     }
-    // ---------- the phone
+    // ---------- the phone: poster rows as before
     for (const [vw, vh] of [[360, 800], [412, 860]]) {
       const tag = `${lang} phone ${vw}`; const { ctx, p } = await F.open(br, { pc: false, w: vw, h: vh, lang });
-      await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-k-land .dc-land'); await p.waitForTimeout(400);
+      await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-k-poster .dc-poster'); await p.waitForTimeout(400);
       const b = await p.evaluate(BASE);
-      const ph = await p.evaluate(() => { const rail = document.querySelector('.dc-k-land').closest('.dc-rail'); const arrows = [...rail.querySelectorAll('.dc-arrow')].map((a) => getComputedStyle(a).display); const all = rail.querySelector('.dc-all').getBoundingClientRect(); const c = rail.querySelector('.dc-land').getBoundingClientRect(); const row = rail.querySelector('.kc-row'); return { arrows, allH: all.height, allW: all.width, allText: rail.querySelector('.dc-all').innerText.trim(), w: c.width, ox: getComputedStyle(row).overflowX, scrollable: row.scrollWidth > row.clientWidth, search: document.querySelector('.dc-search').getBoundingClientRect().height }; });
-      ok(`${tag}: no arrows; «See all» at least 48 px tall`, ph.arrows.every((d) => d === 'none') && ph.allH >= 48 && ph.allText.length > 2, ph);
-      ok(`${tag}: landscape cards are the phone's base x 1.9, the row scrolls by touch`, near(ph.w, b * 1.9) && ph.ox === 'auto' && ph.scrollable, { b, ph });
-      ok(`${tag}: the search field is at the top, at least 48 px`, ph.search >= 48, ph);
+      const ph = await p.evaluate(() => { const rail = document.querySelector('.dc-k-poster').closest('.dc-rail'); const arrows = [...rail.querySelectorAll('.dc-arrow')].map((a) => getComputedStyle(a).display); const all = rail.querySelector('.dc-all'); const c = rail.querySelector('.dc-poster').getBoundingClientRect(); const row = rail.querySelector('.kc-row'); return { arrows, allH: all ? all.getBoundingClientRect().height : 0, w: c.width, ox: getComputedStyle(row).overflowX, scrollable: row.scrollWidth > row.clientWidth, land: !!document.querySelector('.dc-land'), search: !!document.querySelector('.dc-search'), cats: !!document.querySelector('.dc-cat') }; });
+      ok(`${tag}: poster rows, no landscape cards, no search pill, no tile row`, !ph.land && !ph.search && !ph.cats, ph);
+      ok(`${tag}: no arrows; «See all» at least 48 px tall`, ph.arrows.every((d) => d === 'none') && ph.allH >= 48, ph);
+      ok(`${tag}: a poster is the phone's base wide, the row scrolls by touch`, near(ph.w, b) && ph.ox === 'auto' && ph.scrollable, { b, ph });
       ok(`${tag}: no index on the phone`, (await p.$$('.dc-scrub')).length === 0);
       ok(`${tag}: the page raised no error`, p.errs.length === 0, p.errs);
       await ctx.close();
