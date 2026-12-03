@@ -28,6 +28,7 @@ const EXEMPT = [
   ['size', '', 'a.inline', 'an inline text link inside a sentence (WCAG 2.5.8 allows it)'],
   ['dead', '', 'button «Open the browser»', 'opens the app\'s browser window outside the page: the fixture\'s shell is a stub, so nothing here changes (tests/browsewalk.cjs covers it)'],
   ['loading', 'files', 'div.spinner', 'the fixture has no storage to list: the page waits for the host and shows its own «still reading» card with Try again after 8 s (tests/filesstable.cjs); not a stuck page'],
+  ['rtl', 'anime-search', 'button.btn.tonal.small', 'a wrapping row: the longer Arabic label moves the filter button to the next line, where it still starts at the right edge (a width effect, not hard-coded left/right)'],
 ];
 
 const SETTINGS = ['general', 'connection', 'downloads', 'addons', 'apps', 'updates', 'about', 'episodes', 'sublangs', 'privacy', 'backup', 'archives', 'video', 'player', 'playerprefs', 'sounds', 'antivirus', 'models', 'storage'];
@@ -145,7 +146,7 @@ async function open(br, pl, lang, theme) {
     if (pc) { const bridge = { platform: 'desktop', available: true, os: 'linux', ...api, onTasks: (cb) => { subs.add(cb); cb(tasks.map((x) => ({ ...x }))); return () => subs.delete(cb); }, on: () => () => {} }; window.kurokawaTools = new Proxy(bridge, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => undefined) }); }
     else { api.addListener = async () => ({ remove() {} }); const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }); window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] }; }
   }, { lang, theme, pc: P.pc, tasks });
-  const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message));
+  const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message + ' @ ' + String(e.stack).split('\n').slice(1,3).join(' ').replace(/https?:[^ ]*\//g,'')));
   return { ctx, p };
 }
 

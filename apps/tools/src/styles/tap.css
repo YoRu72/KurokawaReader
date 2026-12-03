@@ -52,5 +52,16 @@ html:not(.pc) .screen-range input, .screen-range input { min-height: var(--tap);
 .task-name { overflow-wrap: anywhere; }
 .cap-swatch { margin: var(--tap-gap); }
 html:not(.pc) .cap-gt-adds { grid-auto-flow: row; grid-template-columns: 1fr; grid-auto-columns: auto; }
-:root:root .segmented button { flex: 1 1 auto; padding-inline: 12px; white-space: nowrap; }
+.screen-view .segmented { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.screen-view .segmented button { min-width: 0; white-space: nowrap; }
 .segmented { gap: var(--tap-gap); }
+
+/* The video player has its own size setting (small / medium / large) and is
+   covered by playerwalk: keep its compact controls out of the global minimums. */
+:root:root .kt-player .icon-btn { min-height: 0; min-width: 0; }
+:root:root .kt-player .kt-chip { min-height: 0; min-width: 40px; }
+.kt-player .icon-btn + .icon-btn { margin-inline-start: 0; }
+
+/* The add button floats over the end of the downloads list: leave room so the
+   last task's buttons can scroll clear of it. */
+html:not(.pc) .downloads-view .task-list { padding-bottom: calc(76px + var(--safe-bottom, 0px)); }
