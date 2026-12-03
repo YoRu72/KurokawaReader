@@ -750,7 +750,7 @@ mod tests {
         assert_eq!(digits(&s("v2 has 10,5 x")), s("10 5 "));
         assert_eq!(similar_loose(&s("abc"), &s("abcdefgh")), 1.0 - 5.0 / 8.0);
         // (Long texts: only the first 160 units counted.)
-        let a: Vec<u16> = std::iter::repeat('a' as u16).take(300).collect();
+        let a: Vec<u16> = std::iter::repeat_n('a' as u16, 300).collect();
         let mut b = a.clone();
         b[200] = 'b' as u16;
         assert_eq!(similar_loose(&a, &b), 1.0);

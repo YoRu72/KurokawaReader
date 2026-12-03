@@ -59,7 +59,7 @@ pub fn check_new_root(chosen: &[PathBuf], new: &Path, is_dir: bool, app_data: Op
 pub fn spec_for(root: &Path, exclude: &[PathBuf], exclude_names: &[String], app_data: Option<&Path>) -> RootSpec {
     let mut ex: Vec<PathBuf> = exclude.iter().filter(|e| folder_under(root, e)).cloned().collect();
     if let Some(a) = app_data {
-        if under(a, root).map_or(false, |r| !r.is_empty()) && !ex.iter().any(|e| under(a, e).is_some()) {
+        if under(a, root).is_some_and(|r| !r.is_empty()) && !ex.iter().any(|e| under(a, e).is_some()) {
             ex.push(a.to_path_buf());
         }
     }
@@ -69,7 +69,7 @@ pub fn spec_for(root: &Path, exclude: &[PathBuf], exclude_names: &[String], app_
 
 /// A folder strictly inside `root` (an exclusion's place).
 pub fn folder_under(root: &Path, folder: &Path) -> bool {
-    folder.is_absolute() && under(folder, root).map_or(false, |r| !r.is_empty())
+    folder.is_absolute() && under(folder, root).is_some_and(|r| !r.is_empty())
 }
 
 /// A folder name left out wherever it is: one name, no separator, not «.» or «..», at most 255 bytes.

@@ -885,9 +885,20 @@ The stage names are docs/RUST-PORT.md's (P1–P9); the table above says which ch
   tail 4 MiB first), so a seek far ahead waits for the fetch to get there. Also left: librqbit's `buffered` ranges in
   streamStats are empty (WebTorrent gave none either); its pieces kept by aria2 after the hand-back are unproven until
   the reported row has run.
-- **Finished files renamed by sniffing** (`sniff.cjs`): not ported.
+- (Finished files renamed by sniffing — `sniff.cjs` — **ported** in Tools 0.25 P04: kt-core `sniff.rs` (the same
+  rules, unit-tested with `rustc --edition 2021 --test src/sniff.rs`; an ASS subtitle is now found, the JavaScript never
+  reached its rule), called from engine.rs `list()` for a download that has just finished, one file, not a torrent —
+  the name and «renamed» kept as `rename()` keeps them. Not yet proven by a self-test row: the loopback test server
+  (shared crate) has no file of a known kind under a «.bin» name to fetch.)
 - **DNS over HTTPS for the page's own requests**: the system web views keep the system's DNS (see «DoH»).
-- **The Wi-Fi share's address**: the default route's IPv4, not the interface list by name.
+- **The Wi-Fi share's address**: the default route's IPv4 (lanshare.rs `lan_ip`: the local address of UDP sockets
+  «connected» to private and public addresses, then `pick_lan_ip`), not the interface list by name. Still open after
+  Tools 0.25 P04 — what is missing: (1) listing the interfaces with their names and IPv4 addresses — `getifaddrs`
+  through the `libc` the crate already has (Linux, macOS) and `GetAdaptersAddresses` on Windows, which needs the
+  `Win32_NetworkManagement_IpHelper` (and `Win32_Networking_WinSock`) features added to the `windows` dependency;
+  (2) a std-only rule in lanlogic.rs choosing among them (a wireless or Ethernet adapter that is up, not a VPN, a
+  virtual switch, a container bridge or a loopback; a private range first), unit-tested with made-up lists; (3) a
+  self-test row. Not done blind: the Windows half cannot be compiled where this was written.
 - **Close to tray**: only with the screen translator, as in Electron (ported: see below).
 - (Screen translator.) **Over full-screen programs**: Electron put its windows at the «screen-saver» level, above a
   full-screen game or video (a Mac's full-screen spaces too); Tauri's `always_on_top` is the ordinary top level, so a

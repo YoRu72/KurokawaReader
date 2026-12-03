@@ -69,7 +69,7 @@ pub fn call(m: &str, a: &J) -> Result<J, String> {
     match m {
         "tdir.open" => {
             let g = Geometry { piece_len: uint(a, "pieceLen")?, num_pieces: uint(a, "numPieces")?, file_off: uint(a, "fileOff")?, file_len: uint(a, "fileLen")? };
-            if g.piece_len == 0 || g.num_pieces == 0 || g.file_len == 0 || g.piece_len.checked_mul(g.num_pieces).map_or(true, |t| g.file_off.saturating_add(g.file_len) > t) {
+            if g.piece_len == 0 || g.num_pieces == 0 || g.file_len == 0 || g.piece_len.checked_mul(g.num_pieces).is_none_or(|t| g.file_off.saturating_add(g.file_len) > t) {
                 return Err("bad geometry".into());
             }
             let mut t = table();

@@ -75,3 +75,6 @@ pub mod extractjob;
 // watchers (inotify, ReadDirectoryChangesW, an mtime poller), the saved file; a folder of modules, tested through
 // stdroots/fileindex.rs.)
 pub mod fileindex;
+// (Tools 0.25 P04: a finished download whose name says nothing given the extension its bytes say — desktop/sniff.cjs
+// ported for the PC engine; std only, `rustc --edition 2021 --test src/sniff.rs`.)
+pub mod sniff;

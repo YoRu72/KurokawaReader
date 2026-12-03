@@ -206,7 +206,7 @@ impl Service {
         {
             let mut st = self.sh.st.lock().unwrap_or_else(|e| e.into_inner());
             st.jobs.retain(|j| under(j, path).is_none());
-            if st.current.as_ref().map_or(false, |c| under(c, path).is_some()) {
+            if st.current.as_ref().is_some_and(|c| under(c, path).is_some()) {
                 self.sh.ctrl.cancel.store(true, Ordering::SeqCst);
             }
             st.watch_cmds.push(WatchCmd::Remove(path.to_path_buf()));

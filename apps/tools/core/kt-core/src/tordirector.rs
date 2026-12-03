@@ -15,6 +15,7 @@
 //!   deadline) goes where the player will be;
 //! - a seek seen at once (a jump out of the window, or backwards): the old deadlines dropped, the target asked first;
 //! - after the window, a stretch at high priority with no deadline (kept busy without starving the window).
+//!
 //! Peer choking, request pipelining and duplicate (end-game) requests stay the engine's: libtorrent4j gives Java no
 //! per-peer choke or disconnect, so a peer policy here would have nothing to act through. Checked with
 //! `rustc --edition 2021 --test tordirector.rs` — the tests include a deterministic simulated swarm that compares the
@@ -286,7 +287,7 @@ mod tests {
         let pl = 256 * 1024;
         let off = 1 << 20;
         let len = 400u64 << 20;
-        Geometry { piece_len: pl, num_pieces: (off + len + pl - 1) / pl, file_off: off, file_len: len }
+        Geometry { piece_len: pl, num_pieces: (off + len).div_ceil(pl), file_off: off, file_len: len }
     }
 
     #[test]
@@ -469,7 +470,7 @@ mod tests {
             for (k, d) in self.deadline.iter().enumerate() {
                 if let Some(t) = d {
                     let late = *t <= self.now + 1000 && !self.have[k] && peer.has[k] && self.taken[k] < 2;
-                    if (free(k) || late) && best.map_or(true, |b| *t < b.0) {
+                    if (free(k) || late) && best.is_none_or(|b| *t < b.0) {
                         best = Some((*t, k));
                     }
                 }
@@ -559,11 +560,10 @@ mod tests {
         while s.now < end_ms {
             s.step(dt);
             let now = s.now;
-            if ttff.is_none() {
-                if s.has_range(0, (2 << 20) - 1) && s.has_range(g.file_len - (1 << 20), g.file_len - 1) {
+            if ttff.is_none()
+                && s.has_range(0, (2 << 20) - 1) && s.has_range(g.file_len - (1 << 20), g.file_len - 1) {
                     ttff = Some(now);
                 }
-            }
             if seek_at.is_none() && now >= 30_000 {
                 seek_at = Some(now);
                 pos = target;
@@ -597,7 +597,7 @@ mod tests {
                 }
                 Who::Director => {
                     let sk = dir.read(pos, now);
-                    if now % 1000 == 0 {
+                    if now.is_multiple_of(1000) {
                         dir.observe_rate((s.got_bytes as f64 * 1000.0 / now as f64) as u64);
                     }
                     if sk || now >= last_plan + 500 {

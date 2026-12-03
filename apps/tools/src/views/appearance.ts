@@ -75,7 +75,7 @@ export function editorDeps(rerender: () => void): EditorDeps {
     backgrounds: { current: () => { const b = getSettings().animBg; return pc() && b && b !== 'off' ? b : null; }, name: bgName },
   };
 }
-const RESET_KEYS = ['theme', 'themeChosen', 'glassBlur', 'accent', 'accentCustom', 'accentPrev', 'darkTone', 'uiMode', 'uiScale', 'glassRail', 'glassBattery', 'themeKeepColours', 'animBg', 'animBgLevel', 'animBgWhere', 'animBgTint', 'animBgReact'] as const;
+const RESET_KEYS = ['theme', 'themeChosen', 'glassBlur', 'accent', 'accentCustom', 'accentPrev', 'darkTone', 'uiMode', 'uiScale', 'glassRail', 'menuStyle', 'glassBattery', 'themeKeepColours', 'animBg', 'animBgLevel', 'animBgWhere', 'animBgTint', 'animBgReact'] as const;
 type AnimPref = NonNullable<Settings['animBg']>; type AnimLevel = NonNullable<Settings['animBgLevel']>;
 /** «Your pictures and videos» chosen in the row while none of them is the background yet: the library shown. */
 let libShown = false;
@@ -213,6 +213,17 @@ async function freshNow(pc: boolean): Promise<number> {
     return n;
   } catch { return 0; }
 }
+/** A computer: the menu as the side panel (icons and names) or as a slim floating rail of icons — a segmented choice,
+ *  switched at once (the shell only changes a class; nothing is rebuilt), kept with the settings. */
+function menuStyleRow(rerender: () => void): HTMLElement {
+  const cur = getSettings().menuStyle === 'rail' ? 'rail' : 'panel';
+  const opts: ['panel' | 'rail', string, string][] = [['panel', t('menuStylePanel'), 'sidebar'], ['rail', t('menuStyleRail'), 'railFloat']];
+  const seg = h('div', { class: 'segmented menu-style-seg', role: 'radiogroup', 'aria-label': t('menuStyle') }, ...opts.map(([v, label, ic]) => h('button', { type: 'button', role: 'radio', 'data-menu-style': v, 'aria-checked': String(cur === v), 'aria-pressed': String(cur === v), tabindex: cur === v ? '0' : '-1',
+    onclick: () => { updateSettings({ menuStyle: v === 'rail' ? 'rail' : undefined }); rerender(); requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-menu-style="${v}"]`)?.focus()); } }, icon(ic), h('span', null, label))));
+  // (A radio group: the arrow keys move the choice.)
+  seg.addEventListener('keydown', (e: KeyboardEvent) => { if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return; e.preventDefault(); const b = seg.querySelector<HTMLElement>(`[data-menu-style="${cur === 'rail' ? 'panel' : 'rail'}"]`); b?.click(); });
+  return h('div', { class: 'row menu-style-row' }, h('span', null, t('menuStyle'), h('small', { class: 'src' }, t('menuStyleHint'))), seg);
+}
 export function appearanceCard(rerender: () => void): HTMLElement {
   const s = getSettings(); const def = themeById(s.theme);
   const pc = document.documentElement.classList.contains('pc');
@@ -253,6 +264,7 @@ export function appearanceCard(rerender: () => void): HTMLElement {
     gallery,
     def.classic ? null : row(t('glassBlur'), pickButton(t('glassBlur'), [['auto', t('glassBlurAuto')], ['full', t('glassBlurFull'), t('glassBlurFullHint')], ['reduced', t('glassBlurReduced'), t('glassBlurReducedHint')], ['off', t('glassBlurOff'), t('glassBlurOffHint')]], (s.glassBlur ?? 'auto') as BlurPref, (v) => { updateSettings({ glassBlur: v }); rerender(); }, t('close')), glassHint),
     !def.classic && !pc ? toggle(t('glassBattery'), s.glassBattery !== false, (v) => { updateSettings({ glassBattery: v }); rerender(); }, t('glassBatteryHint')) : null,
+    pc ? menuStyleRow(rerender) : null,
     !def.classic && pc ? toggle(t('glassRail'), s.glassRail !== false, (v) => updateSettings({ glassRail: v }), t('glassRailHint')) : null,
     ...(pc ? animRows(rerender) : []),
     def.force ? row(t('uiMode'), h('span', { class: 'src' }, t(def.force === 'dark' ? 'themeDarkOnly' : 'themeLightOnly'))) : row(t('uiMode'), pickButton(t('uiMode'), [['system', t('uiSystem')], ['light', t('uiLight')], ['dark', t('uiDark')]], s.uiMode, (v) => { updateSettings({ uiMode: v as UiMode }); rerender(); }, t('close')), t('uiModeHint')),
@@ -260,7 +272,7 @@ export function appearanceCard(rerender: () => void): HTMLElement {
     row(t('accent'), swatches, ownColours ? t('accentThemeHint') : undefined),
     h('div', { class: 'row' }, h('span', null, t('appearanceReset'), h('small', { class: 'src' }, t('appearanceResetHint'))), h('button', { type: 'button', class: 'btn text small', onclick: () => {
       const cur = getSettings(); const before = Object.fromEntries(RESET_KEYS.map((k) => [k, cur[k]])) as Partial<Settings>;
-      updateSettings({ theme: DEFAULT_THEME, themeChosen: undefined, glassBlur: 'auto', accent: 'graphite', accentCustom: '#7fb8ff', accentPrev: undefined, darkTone: 'default', uiMode: 'system', uiScale: 100, glassRail: undefined, glassBattery: undefined, themeKeepColours: undefined, animBg: undefined, animBgLevel: undefined, animBgWhere: undefined, animBgTint: undefined, animBgReact: undefined }); reloadThemePictures(); rerender();
+      updateSettings({ theme: DEFAULT_THEME, themeChosen: undefined, glassBlur: 'auto', accent: 'graphite', accentCustom: '#7fb8ff', accentPrev: undefined, darkTone: 'default', uiMode: 'system', uiScale: 100, glassRail: undefined, menuStyle: undefined, glassBattery: undefined, themeKeepColours: undefined, animBg: undefined, animBgLevel: undefined, animBgWhere: undefined, animBgTint: undefined, animBgReact: undefined }); reloadThemePictures(); rerender();
       toast(t('appearanceResetDone'), 'info', 6000, { label: t('undo'), run: () => { updateSettings(before); reloadThemePictures(); rerender(); } });
     } }, icon('refresh'), t('appearanceReset'))),
     def.by ? h('div', { class: 'row theme-credit' }, h('span', null, t('themeBy', { who: def.by }), h('small', { class: 'src' }, t('themeLicence'))), h('button', { type: 'button', class: 'btn text small', onclick: () => void import('./licences').then((m) => m.licencesSheet()) }, icon('info'), t('licenses'))) : null);

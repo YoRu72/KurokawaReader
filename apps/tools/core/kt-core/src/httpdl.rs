@@ -322,7 +322,7 @@ pub fn retry_after_ms(v: Option<&str>, now: i64) -> i64 {
 pub fn http_date(s: &str) -> Option<i64> {
     const MON: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
     let low = s.to_ascii_lowercase();
-    let w: Vec<&str> = low.split(|c: char| c == ' ' || c == ',' || c == '-').filter(|x| !x.is_empty()).collect();
+    let w: Vec<&str> = low.split([' ', ',', '-']).filter(|x| !x.is_empty()).collect();
     let mon = |m: &str| MON.iter().position(|x| *x == m).map(|i| i as i64 + 1);
     let num = |x: &str| x.parse::<i64>().ok();
     // IMF-fixdate «sun 06 nov 1994 08:49:37 gmt», RFC 850 «sunday 06 nov 94 08:49:37 gmt», asctime «sun nov 6 08:49:37 1994».
@@ -1153,7 +1153,7 @@ mod tests {
         assert_eq!(retry_after_ms(Some("Sun, 06 Nov 1994 08:49:47 GMT"), t), 10_000);
         assert_eq!(retry_after_ms(Some("Sun, 06 Nov 1994 08:49:27 GMT"), t), 0);
         assert_eq!(http_date("Thu, 01 Jan 1970 00:00:00 GMT"), Some(0));
-        assert_eq!(http_date("Sat, 29 Feb 2025 00:00:00 GMT").is_some(), true);
+        assert!(http_date("Sat, 29 Feb 2025 00:00:00 GMT").is_some());
         assert_eq!(http_date("Tue, 29 Feb 2000 12:00:00 GMT"), Some(951825600000));
         assert!(http_date("soon").is_none());
     }

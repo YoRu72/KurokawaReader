@@ -10,6 +10,7 @@ import './theme/glass.css';
 import './theme/gallery.css';
 import './theme/editor.css';
 import './styles/glass-tools.css';
+import './styles/pclayout.css';
 import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t } from './i18n';
 import { onRoute, parseRoute, navigate, sectionOfRoute, type Route } from './router';
 import { h, icon, closeSheets } from './ui/dom';
@@ -56,15 +57,16 @@ const isPc = () => (!!window.kurokawaTools && matchMedia('(min-width: 720px)').m
 let nav: HTMLElement | null = null;
 function buildNav(): HTMLElement {
   const pc = isPc(); const dests = DESTS();
-  const items = dests.map(([name, ic, key, go]) => h('button', { type: 'button', class: pc ? 'rail-item' : 'nav-item', 'data-dest': name, onclick: go, title: t(key as 'navDownloads') },
+  // (Each place named for the screen reader and the tooltip too: the floating rail shows no names — styles/pclayout.css.)
+  const items = dests.map(([name, ic, key, go]) => h('button', { type: 'button', class: pc ? 'rail-item' : 'nav-item', 'data-dest': name, onclick: go, title: pc ? null : t(key as 'navDownloads'), 'aria-label': pc ? t(key as 'navDownloads') : null, 'data-tip': pc ? t(key as 'navDownloads') : null },
     h('span', { class: pc ? 'rail-pill' : 'nav-pill' }, icon(ic)), h('span', { class: pc ? 'rail-label' : 'nav-label' }, t(key as 'navDownloads'))));
   // (A computer: a sidebar — the app's name, «New download», each place by its icon and its name —, folded down to
   // the icons by its button or when the window is narrow.)
-  if (pc) return h('nav', { class: 'nav-rail', 'aria-label': t('appName') },
+  if (pc) return railKeys(h('nav', { class: 'nav-rail', 'aria-label': t('appName') },
     h('div', { class: 'rail-brand' }, h('img', { src: brandIcon() || 'icons/icon.svg', alt: '', 'data-brand': '' }), h('b', { class: 'rail-name' }, t('appName')),
       h('button', { type: 'button', class: 'icon-btn rail-fold', title: t('railFold'), 'aria-label': t('railFold'), onclick: () => { const mini = !document.documentElement.classList.contains('rail-mini'); try { localStorage.setItem(RAIL_KEY, mini ? '1' : '0'); } catch { /* private */ } fitRail(); } }, icon('sidebar'))),
-    h('button', { type: 'button', class: 'rail-fab', title: t('addDownload'), 'aria-label': t('addDownload'), 'aria-haspopup': 'menu', onclick: (e: Event) => { const b = e.currentTarget as HTMLElement; void import('./views/fabMenu').then((m) => m.fabMenu(b)); } }, icon('plus'), h('span', { class: 'rail-fab-label' }, t('addDownload'))),
-    h('div', { class: 'rail-items' }, ...items.slice(0, -1)), h('div', { class: 'rail-end' }, items[items.length - 1]));
+    h('button', { type: 'button', class: 'rail-fab', 'aria-label': t('addDownload'), 'data-tip': t('addDownload'), 'aria-haspopup': 'menu', onclick: (e: Event) => { const b = e.currentTarget as HTMLElement; void import('./views/fabMenu').then((m) => m.fabMenu(b)); } }, icon('plus'), h('span', { class: 'rail-fab-label' }, t('addDownload'))),
+    h('div', { class: 'rail-items' }, ...items.slice(0, -1)), h('div', { class: 'rail-end' }, items[items.length - 1])));
   // (A phone with more places than fit: the reader's main ones, then «≡» at the end — the rest, Settings among them.)
   const split = phoneSplit(getSettings(), dests);
   if (!split) return h('nav', { class: 'bottom-nav', 'aria-label': t('appName') }, ...items);
@@ -74,6 +76,31 @@ function buildNav(): HTMLElement {
   return h('nav', { class: 'bottom-nav has-more', 'aria-label': t('appName') }, ...split.main.map((d) => items[dests.indexOf(d)]), more);
 }
 const RAIL_KEY = 'kt.rail.mini';
+/** The phone's bar: a place's name too long for its slot («TV & Movies» at 360 px) made smaller, down to 10 px, then
+ *  set on two lines — never cut by an ellipsis. Measured after the bar is laid out, and again when the width changes. */
+function fitNavLabels(): void {
+  requestAnimationFrame(() => {
+    if (!nav || isPc()) return;
+    nav.querySelectorAll<HTMLElement>('.nav-label').forEach((l) => {
+      l.classList.remove('fit2'); l.style.fontSize = ''; if (getComputedStyle(l).display === 'none') return;
+      let px = parseFloat(getComputedStyle(l).fontSize) || 12;
+      while (l.scrollWidth > l.clientWidth + 0.5 && px > 10) { px -= 0.5; l.style.fontSize = `${px}px`; }
+      if (l.scrollWidth > l.clientWidth + 0.5) l.classList.add('fit2');
+    });
+  });
+}
+window.addEventListener('resize', () => { if (!isPc()) fitNavLabels(); }, { passive: true });
+/** The menu's buttons in a row for the keys: Tab reaches each as before; the arrow keys (up and down, and the reading
+ *  direction's two) move between them, Home and End go to the first and the last. */
+function railKeys(nav: HTMLElement): HTMLElement {
+  nav.addEventListener('keydown', (e: KeyboardEvent) => {
+    const keys = ['ArrowUp', 'ArrowDown', 'Home', 'End']; if (!keys.includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+    const all = [...nav.querySelectorAll<HTMLElement>('button')].filter((b) => b.offsetParent !== null); const i = all.indexOf(document.activeElement as HTMLElement); if (i < 0) return;
+    const j = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length;
+    e.preventDefault(); all[j].focus();
+  });
+  return nav;
+}
 /** The animated background (a computer, when chosen): its module fetched only then, after the first screen. */
 let abg = false;
 function animBg(): void { const s = getSettings(); if (!abg && !(isPc() && s.animBg && s.animBg !== 'off')) return; abg = true; void import('./theme/animbg').then((m) => m.syncAnimBg()); }
@@ -85,8 +112,8 @@ function fitRail(): void {
 window.addEventListener('resize', () => { if (isPc()) fitRail(); }, { passive: true });
 function placeNav(): void {
   nav?.remove(); nav = buildNav(); nav.dataset.addons = navKey(getSettings()); nav.dataset.count = String(nav.querySelectorAll('[data-dest]').length);
-  document.documentElement.classList.toggle('pc', isPc()); if (isPc()) fitRail();
-  if (isPc()) document.body.prepend(nav); else document.body.append(nav); void import('./ui/keyboard').then((m) => m.watchKeyboard());
+  document.documentElement.classList.toggle('pc', isPc()); if (isPc()) { fitRail(); void import('./ui/pcShell').then((m) => m.startPcShell(nav!)); }
+  if (isPc()) document.body.prepend(nav); else { document.body.append(nav); fitNavLabels(); } void import('./ui/keyboard').then((m) => m.watchKeyboard());
   markNav(parseRoute()); if (abg) animBg();
 }
 const destOf = sectionOfRoute;
@@ -240,6 +267,8 @@ else {
   if (getSettings().addons.includes('archives')) void import('./archives/auto').then((m) => m.watchArchives());
   if (getSettings().addons.includes('video')) void import('./video/queue').then((m) => m.applyVideoQueue());
   onLangChange(() => { currentKey = ''; placeNav(); mount(parseRoute()); });
+  // (F5 on a computer — ui/pcKeys.ts —: the page in front made anew, its data asked for again.)
+  window.addEventListener('kt:remount', () => { currentKey = ''; mount(parseRoute()); });
   // (The phone: where the page is, kept as it moves — read once, before this start could write over it, for the page that
   // comes back after Android ended its renderer; ui/restore.ts decides whether this start is such a return.)
   const ROUTE_KEY = 'kt.resume.route'; let routeWas: string | null = null;

@@ -136,7 +136,7 @@ function textOf(it: HeroItem): HTMLElement {
   const play = it.play ?? (it.action ? { label: it.action.label, run: it.action.run } : null);
   return h('div', { class: 'dc-hero-text' }, h('div', { class: 'dc-hero-name' }, logo),
     it.facts.length ? h('p', { class: 'dc-hero-facts' }, ...it.facts.flatMap((f, k) => (k ? [h('span', { class: 'dot', 'aria-hidden': 'true' }, '•'), h('span', { dir: 'auto' }, f)] : [h('span', { dir: 'auto' }, f)]))) : null,
-    it.chips?.length ? h('p', { class: 'dc-hero-chips' }, ...it.chips.map(chipOf).map((c) => h('span', { class: `dc-chip k-${c.kind}`, dir: 'auto' }, c.kind === 'rating' || c.kind === 'score' ? icon('star') : null, c.text))) : null,
+    it.chips?.length ? h('p', { class: 'dc-hero-chips' }, ...it.chips.map(chipOf).map((c) => h('span', { class: `dc-chip k-${c.kind}`, dir: 'auto', role: c.kind === 'rating' ? 'img' : null, 'aria-label': c.kind === 'rating' ? t('ratingAria', { n: c.text }) : null }, c.kind === 'rating' || c.kind === 'score' ? icon('star') : null, c.text))) : null,
     it.text ? h('p', { class: 'dc-hero-desc', dir: 'auto' }, it.text) : null,
     h('div', { class: 'dc-hero-btns' },
       play ? h('button', { type: 'button', class: 'btn primary dc-hero-btn dc-hero-play', onclick: stop(play.run) }, icon('play'), h('span', null, play.label ?? t('heroOpen'))) : null,

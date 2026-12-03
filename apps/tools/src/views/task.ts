@@ -23,11 +23,14 @@ import { torEngineBadge } from './engineInfo';
 const torEngineInfo = (x: Task): [string, string][] => { const b = torEngineBadge(x); return b ? [[t('torEngine'), b]] : []; };
 import { categoryOf } from '../downloads/categories';
 
-export function taskView(id: string): HTMLElement & { dispose?: () => void } {
+/** `o.onClose`: shown in the downloads' own details pane (a computer's two panes, views/downloads.ts): «Close» in place of
+ *  the arrow back, and the pane closed — not the page left — when the download is removed or gone. */
+export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElement & { dispose?: () => void } {
   const eng = getEngine();
+  const leave = () => { if (o.onClose) o.onClose(); else back('/'); };
   const title = h('div', { class: 'title' }, h('span', { dir: 'auto' }, '…'));
   const body = h('div', { class: 'body task-detail' });
-  const root = h('div', { class: 'view task-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/')), title), body) as HTMLElement & { dispose?: () => void };
+  const root = h('div', { class: 'view task-view' + (o.onClose ? ' in-pane' : '') }, h('header', { class: 'topbar' }, o.onClose ? null : iconButton('back', t('back'), leave), title, o.onClose ? iconButton('close', t('close'), leave) : null), body) as HTMLElement & { dispose?: () => void };
   let task: Task | null = null; let filesOpen = true;
   const draw = () => {
     if (!task) return;
@@ -81,7 +84,7 @@ export function taskView(id: string): HTMLElement & { dispose?: () => void } {
     if (x.state === 'done' && x.dir && !x.dir.startsWith('content:')) void import('../downloads/wifishare').then((m) => { if (m.canShareWifi()) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void m.shareWifiSheet([x]) }, icon('wifi'), t('wifiShare'))); });
     { const ref = x.source.headers?.Referer ?? x.source.headers?.referer; if (ref && /^https?:/.test(ref)) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../browser').then((m) => m.openBrowser(ref)) }, icon('globe'), t('openSourcePage'))); }
     acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../downloads/extras').then((m) => { const sh = openSheet(t('taskNote'), t('close')); const area = h('textarea', { class: 'text-input', rows: '3', dir: 'auto', value: m.noteOf(x.id), placeholder: t('taskNoteHint') }) as HTMLTextAreaElement; area.value = m.noteOf(x.id); sh.body.append(area); sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { m.setNote(x.id, area.value); sh.close(); toast(t('saved')); } }, icon('check'), t('save'))); }) }, icon('pen'), t('taskNote')));
-    acts.append(h('button', { type: 'button', class: 'btn text danger', onclick: () => void import('./downloads').then((m) => m.removeSheet([x], () => back('/'))) }, icon('trash'), t('removeTask')));
+    acts.append(h('button', { type: 'button', class: 'btn text danger', onclick: () => void import('./downloads').then((m) => m.removeSheet([x], leave)) }, icon('trash'), t('removeTask')));
     const files = x.files.length > 1 || (x.files.length === 1 && x.kind === 'torrent') ? filesEl(x) : null;
     const panel = h('section', { class: 'card kt-panel' },
       x.kind !== 'torrent' ? h('div', { class: 'kt-conn' }, h('div', { class: 'kt-ph' }, t('connectionsTitle')), lanes(x)) : null,
@@ -98,7 +101,7 @@ export function taskView(id: string): HTMLElement & { dispose?: () => void } {
   // (The swarm's card: made once and kept across redraws — it refreshes itself.)
   let swarm: ReturnType<typeof swarmCard> | undefined;
   function swarmEl(): HTMLElement | null { if (swarm === undefined) swarm = swarmCard(id, eng); return swarm?.el ?? null; }
-  const off = eng.onChange((ts) => { const found = ts.find((x) => x.id === id); if (!found) { if (task) back('/'); return; } task = found; draw(); });
+  const off = eng.onChange((ts) => { const found = ts.find((x) => x.id === id); if (!found) { if (task) leave(); return; } task = found; draw(); });
   root.dispose = () => { off(); swarm?.dispose(); };
   return root;
 }

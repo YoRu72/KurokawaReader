@@ -189,7 +189,7 @@ pub(crate) fn num(n: i64) -> J {
     J::num(n as f64)
 }
 fn opt_s(s: Option<String>) -> J {
-    s.map(|x| J::Str(x)).unwrap_or(J::Null)
+    s.map(J::Str).unwrap_or(J::Null)
 }
 pub(crate) fn field<'a>(a: &'a J, k: &str) -> Result<&'a J, String> {
     a.get(k).ok_or_else(|| format!("args: «{}» missing", k))

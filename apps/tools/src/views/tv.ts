@@ -7,7 +7,7 @@ import { navigate } from '../router';
 import * as cm from '../tv/cinemeta';
 import type { TvMeta, TvKind, Catalog } from '../tv/cinemeta';
 import { watchlist, watchingIds, nextUp, isSeen } from '../tv/library';
-import { markWatched, skeletonGrid } from '../ui/cards';
+import { markWatched, skeletonGrid, withRating } from '../ui/cards';
 import { linkGo } from '../ui/homeRows';
 import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
 
@@ -19,7 +19,7 @@ export function tvCard(m: { id: string; type: TvKind; name: string; poster?: str
   const listed = watchlist().some((w) => w.id === m.id), watching = m.type === 'series' && watchingIds().includes(m.id);
   const card = h('button', { type: 'button', class: 'anime-card kc kc-poster tv-card' + (listed ? ' listed' : ''), onclick: () => navigate(cm.titleHref(m)) }, listed || watching ? h('span', { class: 'tv-mark', title: watching ? t('tvWatching') : t('tvInWatchlist') }, icon(watching ? 'play' : 'bookmark')) : null,
     h('span', { class: 'anime-cover kc-pic' }, m.poster ? h('img', { src: m.poster, alt: '', loading: 'lazy', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(icon('film')); } }) : icon('film')),
-    h('span', { class: 'anime-text' }, h('span', { class: 'anime-title', dir: 'auto' }, m.name), h('span', { class: 'anime-facts' }, facts), extra ?? null));
+    h('span', { class: 'anime-text' }, h('span', { class: 'anime-title', dir: 'auto' }, m.name), h('span', { class: 'anime-facts' }, ...withRating(facts)), extra ?? null));
   if (isSeen(m.id)) markWatched(card, card.querySelector('.anime-cover'));
   return card;
 }

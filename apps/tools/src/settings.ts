@@ -31,6 +31,8 @@ export interface Settings {
   glassBlur?: BlurPref;
   /** A phone: lighter glass while the battery is low (default on). A computer: the sidebar in glass, or solid (default glass). */
   glassBattery?: boolean; glassRail?: boolean;
+  /** A computer: the menu as the side panel with names ('panel', the default) or a slim floating rail of icons ('rail'). */
+  menuStyle?: 'panel' | 'rail';
   /** A computer: the animated background (theme/animbg.ts) — off unless chosen —, how much it moves, and the seed its
    *  shapes and places come from (fixed: the same background each start). */
   animBg?: 'off' | 'match' | 'drift' | 'flow' | `scene:${string}`; animBgLevel?: 'full' | 'reduced' | 'still'; animBgSeed?: number;
@@ -352,6 +354,8 @@ export function applyChrome(s: Settings = current): void {
   html.dataset.dark = s.darkTone;
   html.dataset.accent = s.accent === 'theme' ? (useThemeColours ? 'theme' : 'graphite') : s.accent;
   if (s.glassRail === false) html.dataset.railGlass = 'off'; else delete html.dataset.railGlass;
+  // (The menu's style: read by the CSS only on a computer — html.pc[data-menu='rail'], styles/pclayout.css.)
+  html.dataset.menu = s.menuStyle === 'rail' ? 'rail' : 'panel';
   const roles = ['--md-primary', '--md-on-primary', '--md-primary-container', '--md-on-primary-container', '--md-secondary-container', '--md-on-secondary-container', '--md-tertiary-container', '--md-on-tertiary-container'];
   if (s.accent === 'custom') applyCustomAccent(html, s.accentCustom, light); else if (!useThemeColours) roles.forEach((k) => html.style.removeProperty(k));
   // (A theme's own colours while one background is shown — a computer's — over the accent.)

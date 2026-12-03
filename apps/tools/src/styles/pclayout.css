@@ -1,0 +1,97 @@
+/* The computer's own layout (html.pc only — a phone never reads a rule of this file):
+   · the menu's two styles: «Panel» (the side panel with names, base.css) and «Floating rail» (data-menu='rail'): a slim
+     floating pill of icon buttons at the start edge, the page and the home's backdrop running behind it edge to edge,
+     text kept clear of it by the same --rail-w every other rule already reads;
+   · the home's hero edge to edge at any width (both styles), its text on the content's edge;
+   · the one tooltip of the rail (ui/pcShell.ts) and a visible keyboard focus on every control.
+   The app's own tokens only (--md-*), dark and light. */
+
+/* ---------- the floating rail ---------- */
+html.pc[data-menu='rail'] { --rail-pill: 68px; --rail-edge: 12px; --rail-w: calc(var(--rail-pill) + var(--rail-edge) * 2); }
+html.pc[data-menu='rail'] .nav-rail {
+  inset-block: var(--rail-edge); inset-inline-start: var(--rail-edge); width: var(--rail-pill); padding: 10px 0; align-items: center; gap: 0;
+  border: 1px solid color-mix(in srgb, var(--md-outline-variant) 60%, transparent); border-radius: calc(var(--rail-pill) / 2);
+  background: color-mix(in srgb, var(--md-surface-container) 76%, transparent); box-shadow: var(--el-2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15); backdrop-filter: blur(16px) saturate(1.15);
+}
+html.pc[data-menu='rail'][data-rail-glass='off'] .nav-rail { background: var(--md-surface-container); -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* (Under a transparent window bar the pill starts below its buttons.) */
+html.pc[data-menu='rail'].winbar.wb-clear:not(.wb-hide) .nav-rail { top: calc(var(--wb-h, 32px) + 4px); padding-top: 10px; }
+html.pc[data-menu='rail'] .nav-rail :is(.rail-name, .rail-fold, .rail-label, .rail-fab-label) { display: none; }
+html.pc[data-menu='rail'] .nav-rail .rail-brand { flex-direction: column; justify-content: center; padding: 0; margin: 0 0 10px; min-height: 0; gap: 0; }
+html.pc[data-menu='rail'] .nav-rail .rail-brand > img { width: 40px; height: 40px; border-radius: var(--sh-full); object-fit: cover; }
+html.pc[data-menu='rail'] .nav-rail .rail-brand:not(:has(> img:not([hidden]))) { display: none; }
+html.pc[data-menu='rail'] .nav-rail :is(.rail-items, .rail-end) { align-items: center; gap: 6px; margin: 0; padding: 0; }
+/* (The places in the pill's middle; Settings at its foot.) */
+html.pc[data-menu='rail'] .nav-rail .rail-items { margin-block: auto; padding-block: 12px; }
+html.pc[data-menu='rail'] .nav-rail .rail-end { padding-top: 6px; }
+html.pc[data-menu='rail'] .nav-rail .rail-item { width: 48px; height: 48px; padding: 0; justify-content: center; border-radius: var(--sh-lg, 16px); color: var(--md-on-surface-variant); box-shadow: none; }
+html.pc[data-menu='rail'] .nav-rail .rail-item:hover { background: color-mix(in srgb, var(--md-on-surface) 9%, transparent); color: var(--md-on-surface); }
+/* (The page open: on a lighter rounded square.) */
+html.pc[data-menu='rail'] .nav-rail .rail-item.active { background: color-mix(in srgb, var(--md-on-surface) 16%, transparent); color: var(--md-on-surface); border-radius: var(--sh-lg, 16px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-on-surface) 10%, transparent); }
+html.pc[data-menu='rail'] .nav-rail .rail-item.active svg { color: var(--md-primary); }
+html.pc[data-menu='rail'] .nav-rail .rail-fab { width: 48px; height: 48px; min-height: 48px; padding: 0; justify-content: center; border-radius: var(--sh-lg, 16px); margin: 0; flex: none; background: var(--md-primary-container); color: var(--md-on-primary-container); box-shadow: none; }
+html.pc[data-menu='rail'] .nav-rail .rail-fab svg { color: currentColor; }
+html.pc[data-menu='rail'] .nav-rail :is(.rail-item, .rail-fab):focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+
+/* The page runs behind the pill: no column kept for it, each view keeps its text clear of it instead. */
+html.pc[data-menu='rail'] #app { padding-inline-start: 0; }
+html.pc[data-menu='rail'] #app > .view { padding-inline-start: var(--rail-w); box-sizing: border-box; }
+
+/* ---------- one edge per page: the title bar, the view's tabs and the body start at the same inset ---------- */
+html.pc .view > .filter-chips { padding-inline: max(var(--gut), calc((100% - var(--col)) / 2 + var(--gut))); }
+html.pc .view:has(> .body.dc-page) { --col: 1680px; }
+
+/* ---------- the home: the hero edge to edge (both styles) ---------- */
+html.pc .view:has(> .body.dc-page) { container-type: inline-size; --dc-rail: 0px; }
+html.pc .view .body.dc-page { --dc-pad: max(var(--gut, 36px), calc((100cqw - var(--dc-rail) - 1680px) / 2 + var(--gut, 36px))); max-width: none; padding-inline: var(--dc-pad); overflow-x: hidden; }
+html.pc .body.dc-page .dc-hero-box { margin-inline: calc(-1 * var(--dc-pad)); }
+html.pc .body.dc-page .dc-hero-text { inset-inline-start: calc(var(--dc-pad) + var(--dc-rail)); }
+html.pc .body.dc-page .dc-hero-dots { inset-inline-start: calc(var(--dc-pad) + var(--dc-rail)); }
+/* (The floating rail: the home's view takes the whole window, the backdrop goes under the pill; its bars and rows keep
+   the pill's width as their inset.) */
+html.pc[data-menu='rail'] #app > .view:has(.body.dc-page) { padding-inline-start: 0; }
+html.pc[data-menu='rail'] .view:has(> .body.dc-page) { --dc-rail: var(--rail-w); }
+html.pc[data-menu='rail'] .view:has(> .body.dc-page) > :is(.topbar, .filter-chips) { padding-inline-start: calc(var(--rail-w) + max(var(--gut), calc((100% - var(--rail-w) - var(--col)) / 2 + var(--gut)))); }
+html.pc[data-menu='rail'] .view .body.dc-page { padding-inline-start: calc(var(--dc-pad) + var(--rail-w)); }
+html.pc[data-menu='rail'] .body.dc-page .dc-hero-box { margin-inline-start: calc(-1 * (var(--dc-pad) + var(--rail-w))); }
+
+/* ---------- the rail's tooltip (one, in the page's top layer; ui/pcShell.ts places it) ---------- */
+.kt-tip { position: fixed; z-index: 2147483100; pointer-events: none; max-width: 260px; padding: 7px 12px; border-radius: var(--sh-sm, 8px); background: var(--md-inverse-surface, var(--md-on-surface)); color: var(--md-inverse-on-surface, var(--md-surface)); font: 600 13px/1.25 var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: var(--el-2); opacity: 0; transform: translateX(var(--tip-from, -4px)); transition: opacity var(--dur-short, .12s), transform var(--dur-short, .12s); }
+.kt-tip.on { opacity: 1; transform: none; }
+[dir='rtl'] .kt-tip { --tip-from: 4px; }
+html:not(.pc) .kt-tip { display: none; }
+
+/* ---------- a visible keyboard focus on every control (a class that unset its outline keeps its own rule when it has one) ---------- */
+:where(html.pc) :where(button, a[href], summary, [role=button], [role=tab], [role=radio], [role=switch], [role=menuitem], [role=option], [tabindex]:not([tabindex='-1'])):focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+
+/* ---------- the downloads: the list and a download's details side by side ---------- */
+html.pc .downloads-view { --pane-w: clamp(380px, 34vw, 560px); }
+html.pc .downloads-view.dl-split { padding-inline-end: var(--pane-w); }
+html.pc .downloads-view.dl-split > :is(.topbar, .filter-chips) { padding-inline-end: 24px; }
+html.pc .dl-pane { position: fixed; inset-block: 0; inset-inline-end: 0; width: var(--pane-w); z-index: 20; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: var(--md-surface-container-low); border-inline-start: 1px solid var(--md-outline-variant); box-shadow: var(--el-2); }
+html.pc .dl-pane[hidden], html:not(.pc) .dl-pane { display: none; }
+html.pc .dl-pane > .task-view { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+html.pc .dl-pane > .task-view > .topbar { position: static; padding-inline: 20px 12px; min-height: 64px; height: auto; gap: 8px; background: transparent; }
+html.pc .dl-pane > .task-view > .topbar .title { flex: 1; min-width: 0; font-size: 18px; }
+html.pc .dl-pane > .task-view > .topbar .title > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.pc .dl-pane > .task-view > .body { flex: 1; min-height: 0; overflow: auto; max-width: none; padding: 4px 16px 32px; }
+html.pc .task-card.in-pane { box-shadow: inset 0 0 0 2px var(--md-primary); border-radius: var(--sh-lg, 16px); }
+html.pc .task-card.in-pane .task-main { background: color-mix(in srgb, var(--md-primary) 8%, transparent); }
+/* (The pane over the transparent window bar: starts below its buttons.) */
+html.pc.winbar.wb-clear:not(.wb-hide) .dl-pane { top: var(--wb-h, 32px); }
+
+/* ---------- the hero's dots and buttons on a computer: each dot a full 40 px target (the pill drawn inside it), the
+   buttons of one row of equal width ---------- */
+html.pc .dc-hero-dots { gap: 4px; bottom: 10px; }
+html.pc .dc-hero .dc-dot { width: 40px; height: 40px; border-radius: var(--sh-full); background: none; position: relative; display: block; }
+html.pc .dc-hero .dc-dot::after { content: none; }
+html.pc .dc-hero .dc-dot::before { content: ''; position: absolute; top: 50%; left: 50%; width: 8px; height: 8px; border-radius: var(--sh-full); background: rgb(255 255 255 / .45); transform: translate(-50%, -50%); transition: width var(--dur-med, .3s) var(--ease-spring, ease), background .2s; }
+html.pc .dc-hero .dc-dot:hover::before { background: rgb(255 255 255 / .75); }
+html.pc .dc-hero .dc-dot.on::before { width: 32px; background: #fff; }
+html.pc .dc-hero .dc-dot:focus-visible { outline: 2px solid #fff; outline-offset: -6px; }
+html.pc .dc-hero-btns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: max-content; max-width: 100%; }
+html.pc .dc-hero-btns > .dc-hero-btn { justify-content: center; }
+@media (prefers-reduced-motion: reduce) { html.pc .dc-hero .dc-dot::before { transition: none; } }
+/* (Controls whose class unset every style: their focus drawn all the same.) */
+html.pc :is(.dl-status .sb-btn, .dc-cat, .wb-btn, .task-main, .dest-row):focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }

@@ -42,3 +42,14 @@ export function progressBar(frac: number): HTMLElement {
 export function markWatched(card: HTMLElement, pic?: HTMLElement | null): void {
   card.classList.add('kc-watched-on'); (pic ?? card).append(watchedMark());
 }
+
+/** A title's rating as the app shows it: a star and the number, named «Rating: 7.0» for a screen reader — never the name
+ *  of the site the number came from. */
+export function ratingMark(n: string): HTMLElement { return h('span', { class: 'kt-rating', role: 'img', 'aria-label': t('ratingAria', { n }) }, '★\u00a0' + n); }
+/** A line of facts with «★ 7.0» in it: that part made a rating mark, the rest left as text. */
+export function withRating(text: string): (string | Node)[] {
+  const out: (string | Node)[] = []; let last = 0;
+  for (const m of text.matchAll(/★\s?([0-9٠-٩][0-9٠-٩.,٫]*)/g)) { if (m.index! > last) out.push(text.slice(last, m.index)); out.push(ratingMark(m[1])); last = m.index! + m[0].length; }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}

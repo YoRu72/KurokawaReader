@@ -107,7 +107,7 @@ pub fn old_name(managed_file: &str, version: &str) -> String {
     format!("{}.{}.old", managed_file, version)
 }
 /// The older copies newest first (by their time, then their version); those past the third are removed.
-pub fn sort_olds(olds: &mut Vec<(String, String, u128)>) {
+pub fn sort_olds(olds: &mut [(String, String, u128)]) {
     olds.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| b.1.cmp(&a.1)));
 }
 pub const KEEP_OLDS: usize = 3;
@@ -115,7 +115,7 @@ pub const KEEP_OLDS: usize = 3;
 /// The SHA-256 SHA2-256SUMS gives `asset` («<hex>  <name>» lines), lowercase.
 pub fn sum_for(sums: &str, asset: &str) -> Option<String> {
     for l in sums.split('\n') {
-        let p: Vec<&str> = l.trim().split_whitespace().collect();
+        let p: Vec<&str> = l.split_whitespace().collect();
         if p.len() >= 2 && p[1] == asset {
             return Some(p[0].to_ascii_lowercase());
         }
@@ -277,7 +277,7 @@ fn join(dir: &str, name: &str, sep: char) -> String {
     if dir.is_empty() {
         return name.to_string();
     }
-    let d = dir.trim_end_matches(|c| c == '/' || c == sep);
+    let d = dir.trim_end_matches(['/', sep]);
     format!("{}{}{}", if d.is_empty() { &dir[..1] } else { d }, sep, name)
 }
 fn pad2(s: &str) -> String {
@@ -393,7 +393,7 @@ pub fn job_args(m: &JobMeta, dir: &str, url: &str, common: &[String], sep: char)
             a.push("--embed-chapters".into());
         }
         if let Some(sec) = m.section.as_ref().filter(|s| !s.is_empty()) {
-            for s in sec.split(|c| c == ',' || c == ';').map(|s| s.trim()) {
+            for s in sec.split([',', ';']).map(|s| s.trim()) {
                 if section_ok(s) {
                     a.push("--download-sections".into());
                     a.push(format!("*{}", s));
@@ -466,7 +466,7 @@ fn num0(s: &str) -> f64 {
     }
 }
 fn base_name(p: &str) -> &str {
-    p.rsplit(|c| c == '/' || c == '\\').next().unwrap_or(p)
+    p.rsplit(['/', '\\']).next().unwrap_or(p)
 }
 /// «T.f137.mp4» → «T.mp4», «T.mp4.part» → «T.mp4».
 fn stream_base(file: &str) -> String {
@@ -643,12 +643,12 @@ pub fn job_error(stderr: &str, code: Option<i32>) -> String {
 pub fn last_line(stderr: &str, fallback: &str) -> String {
     let t = stderr.trim();
     let src = if t.is_empty() { fallback.trim() } else { t };
-    src.split('\n').last().unwrap_or("").trim_end_matches('\r').to_string()
+    src.split('\n').next_back().unwrap_or("").trim_end_matches('\r').to_string()
 }
 /// gallery-dl's failure: the last non-empty line, else «gallery-dl failed».
 pub fn gallery_error(stderr: &str, fallback: &str) -> String {
     let src = if stderr.is_empty() { fallback } else { stderr };
-    src.split('\n').filter(|l| !l.is_empty()).last().map(|l| l.trim_end_matches('\r').to_string()).unwrap_or_else(|| "gallery-dl failed".to_string())
+    src.split('\n').rfind(|l| !l.is_empty()).map(|l| l.trim_end_matches('\r').to_string()).unwrap_or_else(|| "gallery-dl failed".to_string())
 }
 
 /* ---------- ffmpeg ---------- */
@@ -779,7 +779,7 @@ pub fn js_number(s: Option<&str>) -> f64 {
     if t.is_empty() {
         return 0.0;
     }
-    let plain = t.trim_start_matches(|c| c == '+' || c == '-');
+    let plain = t.trim_start_matches(['+', '-']);
     if plain.is_empty() || !plain.chars().next().map(|c| c.is_ascii_digit() || c == '.').unwrap_or(false) || plain.chars().any(|c| c.is_ascii_alphabetic() && c != 'e' && c != 'E') {
         return f64::NAN;
     }
@@ -870,7 +870,7 @@ pub fn host_of(u: &str) -> Option<String> {
         return None;
     }
     let rest = &t[i + 3..];
-    let end = rest.find(|c| c == '/' || c == '?' || c == '#' || c == '\\').unwrap_or(rest.len());
+    let end = rest.find(['/', '?', '#', '\\']).unwrap_or(rest.len());
     let mut auth = &rest[..end];
     if let Some(at) = auth.rfind('@') {
         auth = &auth[at + 1..];
@@ -973,7 +973,7 @@ pub fn times_of(line: &str) -> Option<(String, String)> {
 /// ms(t): «h:mm:ss,fff» → milliseconds.
 pub fn srt_ms(t: &str) -> i64 {
     let t2 = t.replacen('.', ",", 1);
-    let p: Vec<&str> = t2.split(|c| c == ':' || c == ',').collect();
+    let p: Vec<&str> = t2.split([':', ',']).collect();
     let n = |i: usize| p.get(i).and_then(|x| x.parse::<i64>().ok()).unwrap_or(0);
     let frac = {
         let f = p.get(3).copied().unwrap_or("0");
@@ -1052,9 +1052,9 @@ pub fn merge_srt(a: &str, b: &str) -> Option<String> {
     if ca.is_empty() || cb.is_empty() {
         return None;
     }
-    let mut n = 1;
     let mut text = String::new();
-    for (s, e, t) in ca.iter() {
+    for (i, (s, e, t)) in ca.iter().enumerate() {
+        let n = i + 1;
         let (s1, e1) = (srt_ms(s), srt_ms(e));
         let other: Vec<String> = cb
             .iter()
@@ -1067,7 +1067,6 @@ pub fn merge_srt(a: &str, b: &str) -> Option<String> {
             .collect();
         let other = other.join(" ");
         text.push_str(&format!("{}\n{} --> {}\n{}{}\n\n", n, s, e, t, if other.is_empty() { String::new() } else { format!("\n{}", other) }));
-        n += 1;
     }
     Some(text)
 }
@@ -1541,7 +1540,7 @@ mod tests {
         assert!(vet_args(&s(&["-o", "sub/%(title)s.%(ext)s"])).is_some());
         assert_eq!(vet_args(&vec!["-x".to_string(); 201]), None);
         assert_eq!(vet_args(&s(&["-f", "a\0b"])), None);
-        assert_eq!(vet_args(&vec!["-f".to_string(), "x".repeat(4001)]), None);
+        assert_eq!(vet_args(&["-f".to_string(), "x".repeat(4001)]), None);
     }
 
     #[test]
@@ -1682,7 +1681,7 @@ mod tests {
         assert!(t.contains(&"libopus".to_string()) && t.contains(&"webm".to_string()));
         assert!(encoder_candidates("freebsd").is_empty());
         assert_eq!(form_decode("a%zz%2"), "a%zz%2");
-        assert_eq!(js_number(Some("0x10")).is_nan(), true);
+        assert!(js_number(Some("0x10")).is_nan());
     }
 
     #[test]

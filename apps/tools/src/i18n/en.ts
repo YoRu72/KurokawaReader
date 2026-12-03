@@ -4917,6 +4917,8 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   cardWatched: "Watched", cardWatchedPct: "{n}% watched", rowLoading: "Loading this row", offlineTitle: "You are offline", offlineHint: "Connect to the internet and this loads again by itself.", offlineRetry: "Retry",
   // The home: hero, rows, the rows' index, the search field, the first row of tiles (src/ui/homeHero.ts, src/ui/homeRows.ts)
   viewAll: "View all", heroOpen: "Open", heroPlay: "Play", heroDetails: "Details", heroAddList: "Add to list", heroInList: "In your list", heroLabel: "Featured titles", heroDots: "Featured titles, one by one", heroDotN: "Title {n} of {all}", homeRowsIndex: "Rows of this page", homeSearchHint: "Search or paste link", homeCatalogues: "Catalogues and genres", hideUnreleased: "Hide unreleased", hideUnreleasedHint: "Titles not out yet are left out of the home's rows and its featured titles.",
+  // The computer's layout (src/styles/pclayout.css, src/ui/pcShell.ts, src/ui/pcKeys.ts) and the rating mark
+  menuStyle: "Menu style", menuStylePanel: "Panel", menuStyleRail: "Floating rail", menuStyleHint: "Panel: the side menu with icons and names. Floating rail: a slim bar of icons over the page.", ratingAria: "Rating: {n}", tvWebPage: "Open on the web",
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

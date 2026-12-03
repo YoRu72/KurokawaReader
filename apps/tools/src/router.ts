@@ -34,9 +34,10 @@ export function parseRoute(hash = location.hash): Route {
   // (#/open?u= is how Android hands over a magnet, a .torrent or a shared link — also while the app is open.)
   // (#/open?kind=…: another app's «Open with» / «Share» — KtOpenActivity —, views/openWith.ts.)
   if (p === '/open' && sp.get('kind')) return { name: 'openWith', kind: sp.get('kind')!, id: sp.get('id') ?? '', t: sp.get('t') ?? undefined };
+  // (The add-ons' page before «/add»: «/addons» starts with it too and opened the Add sheet.)
+  if (p.startsWith('/addons')) return { name: 'addons' };
   if (p.startsWith('/add') || p === '/open') return { name: 'add', u: sp.get('u') ?? undefined };
   if (p.startsWith('/search')) return { name: 'search', q: sp.get('q') ?? undefined, addon: sp.get('addon') ?? undefined };
-  if (p.startsWith('/addons')) return { name: 'addons' };
   const sto = /^\/anime\/studio\/(\d+)/.exec(p); if (sto) return { name: 'animeStudio', id: Number(sto[1]), studio: sp.get('name') ?? undefined };
   const an = /^\/anime\/(\d+)/.exec(p); if (an) return { name: 'animeEntry', id: Number(an[1]) };
   if (p.startsWith('/subs')) return { name: 'subs', q: sp.get('q') ?? undefined };

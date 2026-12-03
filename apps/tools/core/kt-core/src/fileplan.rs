@@ -595,11 +595,10 @@ pub fn trash_root(path: &str, roots: &[(String, String)]) -> Option<String> {
         if kind == "app" {
             continue;
         }
-        if path == rp || path.starts_with(&format!("{}/", rp)) {
-            if best.map(|b| rp.len() > b.len()).unwrap_or(true) {
+        if (path == rp || path.starts_with(&format!("{}/", rp)))
+            && best.map(|b| rp.len() > b.len()).unwrap_or(true) {
                 best = Some(rp);
             }
-        }
     }
     best.cloned()
 }

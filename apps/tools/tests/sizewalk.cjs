@@ -1,11 +1,12 @@
-// node tests/sizewalk.cjs <pc|p360|p412|all> [en|ar] [--theme dark|light] [--only <view>] [--dead] [--list] [--shots <dir>]
+// node tests/sizewalk.cjs <pc|p360|p412|all> [en|ar] [--theme dark|light] [--menu panel|rail] [--only <view>] [--dead] [--list] [--shots <dir>]
 // The UI audit walker: opens EVERY view of the app (and the sheets / menus a view opens with its own buttons) with made-up
 // fixture data (nothing real is reached: the catalogue, AniList and the pictures are answered here, everything else is
 // refused), at a computer 1280x800 (mouse and keys), a phone 360x800 and a phone 412x915, in English and Arabic, dark and
 // light, and checks every visible interactive control for
 //   1 size      target at least 40 px (computer) / 48 px (phone) each way (a hit area drawn by ::before/::after counts);
 //   2 touch     no two controls touch or overlap (gap at least 4 px);
-//   3 text      no text clipped or overflowing its control, no label wrapped inside a button;
+//   3 text      no text clipped or overflowing its control, no label wrapped inside a button, no name of the menu (bottom
+//               bar, side rail) cut short by an ellipsis or a line clamp («TV & Mov…»);
 //   4 group     buttons of one row that form a group have equal widths;
 //   5 native    no native spinner / progress / meter, no checkbox (switches only; a radio is the single choice of a pick list), no number spinner arrows;
 //   6 colour    no yellow / amber / orange in the computed text, border, background, outline, shadow, fill or stroke;
@@ -13,6 +14,8 @@
 //               (read from the English run's snapshot in the temp folder, so run `en` before `ar`);
 //   8 loading   two seconds after the fixtures answered nothing is left loading (spinner, skeleton, busy, indeterminate
 //               bar), and (--dead) no button of the listed views is dead (a click changes state, route, a sheet or a toast).
+// --menu: the computer's menu style (Settings → Appearance → Menu style): «panel» (the default) or «rail» (the floating
+// rail); the snapshot for the mirror check is kept per style.
 // Findings print as «view | control | rule | sizes». A fault left on purpose goes in EXEMPT with its reason.
 const { chromium } = require('playwright'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os');
 const F = require('./homefix.cjs');
@@ -20,14 +23,17 @@ const argv = process.argv.slice(2); const flag = (k) => { const i = argv.indexOf
 const PLATS = { pc: { w: 1280, h: 800, pc: true, min: 40 }, p360: { w: 360, h: 800, pc: false, min: 48 }, p412: { w: 412, h: 915, pc: false, min: 48 } };
 const platArg = argv.find((a) => PLATS[a] || a === 'all') || 'all'; const PL = platArg === 'all' ? Object.keys(PLATS) : [platArg];
 const LANGS = argv.includes('en') ? ['en'] : argv.includes('ar') ? ['ar'] : ['en', 'ar']; const THEMES = flag('--theme') ? [flag('--theme')] : ['dark', 'light'];
-const ONLY = flag('--only'); const DEAD = argv.includes('--dead'); const SHOTS = flag('--shots'); const SNAP = os.tmpdir();
+const MENU = flag('--menu') === 'rail' ? 'rail' : 'panel'; const ONLY = flag('--only'); const DEAD = argv.includes('--dead'); const SHOTS = flag('--shots'); const SNAP = os.tmpdir();
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 1500000).unref();
 
-// rule|view-prefix|control-prefix -> reason. Keep this list short and honest.
+// rule|view-prefix|control-prefix -> reason [, the platforms it holds for]. Keep this list short and honest.
 const EXEMPT = [
   ['size', '', 'a.inline', 'an inline text link inside a sentence (WCAG 2.5.8 allows it)'],
+  ['size', '', 'button.dc-dot', 'the phone\'s classic hero (P03 restored it as it was): its dots mark a swiped carousel, 14 px apart — a full-size target each needs the phone redesign the owner previews first (P05); the computer\'s dots are full-size (styles/pclayout.css) and still checked', /^p\d/],
+  ['dead', 'subs', 'button «Subtitle workshop»', 'asks the shell\'s own file picker for a subtitle first (the fixture\'s shell is a stub that picks nothing); tests/subs.cjs covers the workshop'],
   ['dead', '', 'button «Open the browser»', 'opens the app\'s browser window outside the page: the fixture\'s shell is a stub, so nothing here changes (tests/browsewalk.cjs covers it)'],
   ['loading', 'files', 'div.spinner', 'the fixture has no storage to list: the page waits for the host and shows its own «still reading» card with Try again after 8 s (tests/filesstable.cjs); not a stuck page'],
+  ['rtl', 'anime-entry', 'button.btn.text.small', 'the «Sign in» text button inside a wrapping sentence: the Arabic sentence breaks at another word, so the button ends its second line where the English one began it (a width effect, not hard-coded left/right)'],
   ['rtl', 'anime-search', 'button.btn.tonal.small', 'a wrapping row: the longer Arabic label moves the filter button to the next line, where it still starts at the right edge (a width effect, not hard-coded left/right)'],
 ];
 
@@ -88,6 +94,8 @@ function audit(cfg) {
     const r = t.getBoundingClientRect(); const rg = document.createRange(); rg.selectNodeContents(t); const tr = rg.getBoundingClientRect(); if (tr.width > 0 && (tr.right > r.right + 1.5 || tr.left < r.left - 1.5) && !/(auto|scroll)/.test(s.overflowX) && !clips(t)) add('text', t, `overflows ${Math.round(Math.max(tr.right - r.right, r.left - tr.left))} px`);
     if (/(^|\s)(btn|chip|pick-btn)(\s|$)/.test(t.className) || t.matches('[role=tab]')) { if (!t.querySelector('img, picture, video, canvas') && !t.querySelector('p, div, ul') && lines(t) > 1 && !/-webkit-box/.test(s.display)) add('text', t, `label wrapped on ${lines(t)} lines`); }
   }
+  // (The menu's names: an ellipsis or a clamp that cuts one is a finding — the reader cannot tell the places apart.)
+  for (const e of all) { if (!e.closest('.bottom-nav, .nav-rail, .nav-menu') || e.children.length || !(e.textContent || '').trim()) continue; const s = cs(e); if (e.scrollWidth > e.clientWidth + 1 && (s.textOverflow === 'ellipsis' || /(hidden|clip)/.test(s.overflowX))) add('text', e, `menu name cut ${e.scrollWidth}>${e.clientWidth}`); else if (/-webkit-box/.test(s.display) && e.scrollHeight > e.clientHeight + 1) add('text', e, `menu name cut ${e.scrollHeight}>${e.clientHeight} (lines)`); }
   for (const e of all) { if (e.children.length || !(e.textContent || '').trim()) continue; const s = cs(e); if (/(hidden|clip)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 2 && s.textOverflow !== 'ellipsis' && !e.closest('svg, .marquee') && !/-webkit-box/.test(s.display)) add('text', e, `text clipped ${e.scrollWidth}>${e.clientWidth}`); }
   // 4 groups
   const byParent = new Map(); for (const { t } of live) if (t.parentElement && /(^|\s)btn(\s|$)/.test(t.className) && (t.textContent || '').trim()) (byParent.get(t.parentElement) || byParent.set(t.parentElement, []).get(t.parentElement)).push(t);
@@ -111,7 +119,7 @@ function audit(cfg) {
   if (rtl) for (const e of all) { if (!(e.childNodes && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))) continue; const s = cs(e); if ((s.textAlign === 'left' || s.textAlign === 'right') && s.direction === 'rtl' && /[؀-ۿ]/.test(e.textContent) && !e.closest('svg, code, pre, bdi, [dir=ltr]')) add('rtl', e, `text-align ${s.textAlign} pinned`); }
   // 8 loading
   const SPIN = '.spinner, .mini-spinner, .kc-skel, .dc-ph, .skeleton, .loading, .busy, [aria-busy="true"], progress:not([value]), [role=progressbar]:not([aria-valuenow])';
-  for (const e of document.body.querySelectorAll(SPIN)) { if (!shown(e) && !e.matches('[aria-busy="true"]')) continue; if (e.matches('[aria-busy="true"]') && !shown(e)) continue; if (e.matches('.busy') && e.closest('button, .chip') && cfg.allowBusyChip) continue; add('loading', e, 'still loading'); }
+  for (const e of document.body.querySelectorAll(SPIN)) { if (!shown(e) && !e.matches('[aria-busy="true"]')) continue; if (e.getBoundingClientRect().top > innerHeight + 650) continue; /* (a lazy row far below the fold waits, by design, until it is scrolled near — not a stuck loader) */ if (e.matches('[aria-busy="true"]') && !shown(e)) continue; if (e.matches('.busy') && e.closest('button, .chip') && cfg.allowBusyChip) continue; add('loading', e, 'still loading'); }
   // positions for the mirror check
   const rowsOf = new Map(); const rects = live.filter(({ t }) => !hScroll(t)).map(({ t }) => ({ t, r: t.getBoundingClientRect() }));
   for (const x of rects) { const k = Math.round(x.r.top / 8); (rowsOf.get(k) || rowsOf.set(k, []).get(k)).push(x); }
@@ -127,8 +135,10 @@ const STATE = () => { const q = (s) => document.querySelectorAll(s).length; retu
 async function deadPass(p, name, hash, record) {
   const labels = await p.evaluate((skipSrc) => { const skip = new RegExp(skipSrc, 'i'); const out = []; const shownEl = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }; document.querySelectorAll('button:not([disabled]):not([aria-disabled=true])').forEach((e, i) => { if (!shownEl(e) || e.closest('.nav-rail, .bottom-nav, .rail, .scrim, .sheet') || e.type === 'file') return; const l = (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40); if (skip.test(l) || /^(download|add|save|ok)/i.test(l) && false) return; e.dataset.swIdx = String(i); out.push({ i, l }); }); return out.slice(0, 14); }, DEAD_SKIP.source);
   for (const { i, l } of labels) {
+    // (A click that opens the system's file chooser changes nothing in the page: the chooser itself is the change.)
+    let chose = false; const onChooser = (fc) => { chose = true; void fc.setFiles([]).catch(() => undefined); }; p.on('filechooser', onChooser);
     const before = await p.evaluate(STATE); const ok = await p.evaluate((i) => { const e = document.querySelector(`[data-sw-idx="${i}"]`); if (!e) return false; e.scrollIntoView({ block: 'center' }); e.click(); return true; }, i); if (!ok) continue; await wait(450);
-    const after = await p.evaluate(STATE); const same = before === after;
+    const after = await p.evaluate(STATE); const same = before === after && !chose; p.off('filechooser', onChooser);
     if (same) record({ rule: 'dead', ctl: `button «${l}»`, info: 'a click changed nothing (no state, route, sheet or toast)' });
     await p.keyboard.press('Escape'); await wait(150); await p.evaluate(() => document.querySelectorAll('.scrim, .sheet-scrim').forEach((x) => x.click())); await wait(150);
     if ((await p.evaluate(() => location.hash)) !== hash) { await p.evaluate((h) => { location.hash = h; }, hash); await wait(1200); }
@@ -140,12 +150,12 @@ async function open(br, pl, lang, theme) {
   await F.anilist(ctx);
   await ctx.route('https://graphql.anilist.co/**', (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ headers: F.cors, body: '' }); const q = JSON.parse(r.request().postData() || '{}').query || ''; if (/\bMedia\s*\(/.test(q) && !q.includes('trending:')) return r.fulfill({ headers: F.cors, json: { data: { Media: { id: 101, idMal: null, title: { romaji: 'Glass Harbour', english: 'Glass Harbour', native: null, userPreferred: 'Glass Harbour' }, coverImage: { large: 'https://img.example/poster/1.png', extraLarge: 'https://img.example/poster/1.png', color: '#446688' }, bannerImage: 'https://img.example/bg/1.png', format: 'TV', status: 'RELEASING', episodes: 12, season: 'FALL', seasonYear: 2026, startDate: { year: 2026 }, genres: ['Action', 'Drama'], averageScore: 78, popularity: 1000, isAdult: false, description: 'A made-up show.', duration: 24, studios: { nodes: [{ id: 7, name: 'Studio Seven' }] }, nextAiringEpisode: { airingAt: Math.floor(Date.now() / 1000) + 86400, episode: 3 }, mediaListEntry: null, relations: { edges: [] }, characters: { edges: [] }, staff: { edges: [] }, recommendations: { nodes: [] }, trailer: null, tags: [], externalLinks: [], streamingEpisodes: [] } } } }); return r.fallback(); });
   const tasks = (() => { const now = Date.now(); const mk = (id, name, state, extra = {}) => ({ id, kind: 'http', name, source: { url: `https://files.example/${id}` }, dir: '/downloads', state, done: 0, total: 0, downSpeed: 0, upSpeed: 0, files: [], addedAt: now - 60e3, engine: 'native', ...extra }); return [mk('a', 'glass-harbour-s01e01.mkv', 'downloading', { done: 4e8, total: 1e9, downSpeed: 2.5e6 }), mk('b', 'orbit.mp4', 'paused', { done: 1e8, total: 5e8, paused: true }), mk('c', 'a-very-long-file-name-that-keeps-going-and-going-for-a-while-longer-than-a-line.mkv', 'done', { done: 7e8, total: 7e8, doneAt: now }), mk('d', 'broken.zip', 'error', { error: 'connection reset' })]; })();
-  await ctx.addInitScript(({ lang, theme, pc, tasks }) => {
-    if (!sessionStorage.getItem('sw-init')) { sessionStorage.setItem('sw-init', '1'); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime', 'tv', 'player', 'files', 'video', 'subtitles'], lang, uiMode: theme, navOrder: ['downloads'] })); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.tv.tab', 'discover'); localStorage.setItem('kt.anime.tab', 'discover'); localStorage.setItem('kt.firstrun', '1'); }
+  await ctx.addInitScript(({ lang, theme, pc, tasks, menu }) => {
+    if (!sessionStorage.getItem('sw-init')) { sessionStorage.setItem('sw-init', '1'); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime', 'tv', 'player', 'files', 'video', 'subtitles'], lang, uiMode: theme, navOrder: ['downloads'], menuStyle: menu === 'rail' ? 'rail' : undefined })); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.tv.tab', 'discover'); localStorage.setItem('kt.anime.tab', 'discover'); localStorage.setItem('kt.firstrun', '1'); }
     const subs = new Set(); const api = { list: async () => (pc ? tasks.map((x) => ({ ...x })) : { tasks: tasks.map((x) => ({ ...x })) }), defaultDir: async () => (pc ? '/home/walk/Downloads' : { dir: '/storage/emulated/0/Download/Kurokawa' }), pickDir: async () => (pc ? '/home/walk/Other' : { dir: '/x' }), freeSpace: async () => 5e11 };
-    if (pc) { const bridge = { platform: 'desktop', available: true, os: 'linux', ...api, onTasks: (cb) => { subs.add(cb); cb(tasks.map((x) => ({ ...x }))); return () => subs.delete(cb); }, on: () => () => {} }; window.kurokawaTools = new Proxy(bridge, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => undefined) }); }
-    else { api.addListener = async () => ({ remove() {} }); const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }); window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] }; }
-  }, { lang, theme, pc: P.pc, tasks });
+    if (pc) { const bridge = { platform: 'desktop', available: true, os: 'linux', ...api, onTasks: (cb) => { subs.add(cb); cb(tasks.map((x) => ({ ...x }))); return () => subs.delete(cb); }, on: () => () => {} }; window.kurokawaTools = new Proxy(bridge, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'http' ? undefined : async () => undefined) }); }
+    else { api.addListener = async () => ({ remove() {} }); const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'httpRequest' ? undefined : async () => ({})) }); window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] }; }
+  }, { lang, theme, pc: P.pc, tasks, menu: MENU });
   const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message + ' @ ' + String(e.stack).split('\n').slice(1,3).join(' ').replace(/https?:[^ ]*\//g,'')));
   return { ctx, p };
 }
@@ -154,12 +164,12 @@ async function open(br, pl, lang, theme) {
   if (argv.includes('--list')) { console.log(VIEWS.map((v) => v[0]).join(' ')); return; }
   const web = F.serve(); const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch(); const found = new Map(); let views = 0;
   const record = (pl, lang, theme, view, f) => {
-    const ex = EXEMPT.find(([r, v, c]) => r === f.rule && view.startsWith(v) && f.ctl.startsWith(c)); if (ex) return;
+    const ex = EXEMPT.find(([r, v, c, , plat]) => r === f.rule && view.startsWith(v) && f.ctl.startsWith(c) && (!plat || plat.test(pl))); if (ex) return;
     const key = `${pl} ${lang} ${view} | ${f.ctl} | ${f.rule}`; const e = found.get(key) || { pl, lang, view, ctl: f.ctl, rule: f.rule, info: new Set(), themes: new Set() }; e.info.add(f.info); e.themes.add(theme); found.set(key, e);
   };
   for (const pl of PL) for (const theme of THEMES) for (const lang of LANGS) {
     const P = PLATS[pl]; const { ctx, p } = await open(br, pl, lang, theme); await p.goto(base + '#/'); await p.waitForSelector('.view', { timeout: 15000 }); await wait(500);
-    const snapFile = path.join(SNAP, `kt-sizewalk-${pl}-${theme}-en.json`); const snap = lang === 'en' ? {} : (fs.existsSync(snapFile) ? JSON.parse(fs.readFileSync(snapFile, 'utf8')) : null); const mine = {};
+    const snapFile = path.join(SNAP, `kt-sizewalk-${pl}-${theme}${P.pc && MENU === 'rail' ? '-rail' : ''}-en.json`); const snap = lang === 'en' ? {} : (fs.existsSync(snapFile) ? JSON.parse(fs.readFileSync(snapFile, 'utf8')) : null); const mine = {};
     const cfg = { min: P.min, rtl: lang === 'ar', dom: argv.includes('--dom') };
     const runView = async (name) => {
       views++; const res = await p.evaluate(audit, cfg); if (argv.includes('--pos')) console.log('POS', lang, name, JSON.stringify(res.pos.filter((c) => /chip/.test(c.s)).map((c) => [c.s.slice(7), Math.round(c.cx * 100)]))); for (const f of res.out) record(pl, lang, theme, name, f); mine[name] = res.pos;

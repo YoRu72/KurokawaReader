@@ -320,7 +320,7 @@ export function mount(host: PcHost): PcCtl {
     if (k === 'Escape' && host.filterShut()) return yes(() => undefined);
     if (!details() || ev.altKey || (mod && !ev.shiftKey && lk === 'a')) return false;
     if (k === 'Enter' && !mod) { const o = oneEntry(); if (o) return yes(() => host.open(o)); return false; }
-    const ix = curIdx(); const page = Math.max(1, Math.floor(innerHeight / 32) - 3);
+    const ix = curIdx(); const page = Math.max(1, Math.floor(innerHeight / 40) - 3); /* (the details rows: 40 px) */
     if (k === 'ArrowDown') return yes(() => moveTo(ix < 0 ? 0 : ix + 1, ev.shiftKey)); if (k === 'ArrowUp') return yes(() => moveTo(ix < 0 ? 0 : ix - 1, ev.shiftKey));
     if (k === 'Home') return yes(() => moveTo(0, ev.shiftKey)); if (k === 'End') return yes(() => moveTo(1e9, ev.shiftKey));
     if (k === 'PageDown') return yes(() => moveTo(ix + page, ev.shiftKey)); if (k === 'PageUp') return yes(() => moveTo(ix - page, ev.shiftKey));

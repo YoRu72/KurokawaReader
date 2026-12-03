@@ -22,6 +22,8 @@ export const GENRES: Record<TvKind, string[]> = {
 export type Catalog = 'top' | 'year' | 'imdbRating';
 
 const cache = new Map<string, { at: number; v: unknown }>();
+// (F5 on a computer — ui/pcKeys.ts —: what was kept let go, so the page made anew asks again.)
+if (typeof window !== 'undefined') window.addEventListener('kt:fresh', () => cache.clear());
 async function get<T>(url: string, ttl = 30 * 60000): Promise<T> {
   const had = cache.get(url); if (had && Date.now() - had.at < ttl) return had.v as T;
   const r = await request(url); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);

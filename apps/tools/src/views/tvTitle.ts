@@ -17,6 +17,7 @@ import { targetId, type TitleTarget, type Group } from '../streams/gather';
 import type { WatchTarget } from '../streams/autoplay';
 import * as lib from '../tv/library';
 import { episodePic, rail, poster } from '../ui/discover';
+import { withRating } from '../ui/cards';
 import { magnetOf } from '../anime/providers';
 import { parseFilename } from '../anime/anitomy';
 
@@ -33,12 +34,12 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
   const draw = () => {
     if (!m || gone) return; const mm = m;
     (title.firstChild as HTMLElement).textContent = mm.name;
-    const facts = [mm.type === 'movie' ? t('tvFilm') : t('tvSeries'), mm.releaseInfo ?? mm.year ?? '', mm.runtime ?? '', mm.imdbRating ? `IMDb ★ ${localDigits(mm.imdbRating)}` : '', mm.country ?? ''].filter(Boolean).join(' · ');
+    const facts = [mm.type === 'movie' ? t('tvFilm') : t('tvSeries'), mm.releaseInfo ?? mm.year ?? '', mm.runtime ?? '', mm.imdbRating ? `★ ${localDigits(mm.imdbRating)}` : '', mm.country ?? ''].filter(Boolean).join(' · ');
     const inWl = lib.inWatchlist(mm.id); const fol = lib.followOf(mm.id); const imdb = /^tt\d+$/.test(mm.id);
     const head = h('section', { class: 'anime-head tv-head-sec' },
       mm.background ? h('img', { class: 'anime-banner', src: mm.background, alt: '' }) : null,
       h('div', { class: 'anime-head-row' }, h('div', { class: 'anime-cover big' }, mm.poster ? h('img', { src: mm.poster, alt: '' }) : icon('film')),
-        h('div', { class: 'anime-head-text' }, h('h2', { dir: 'auto' }, mm.name), h('p', { class: 'anime-facts' }, facts),
+        h('div', { class: 'anime-head-text' }, h('h2', { dir: 'auto' }, mm.name), h('p', { class: 'anime-facts' }, ...withRating(facts)),
           h('div', { class: 'chips' }, ...mm.genres.slice(0, 5).map((g) => h('span', { class: 'chip small' }, g))),
           h('div', { class: 'row-actions wrap' },
             h('button', { type: 'button', class: 'btn small ' + (inWl ? 'tonal on' : 'tonal'), onclick: () => { const on = lib.toggleWatchlist(mm); toast(on ? t('tvAddedWl') : t('tvRemovedWl')); draw(); } }, icon('bookmark'), inWl ? t('tvInWatchlist') : t('tvAddWatchlist')),
@@ -48,8 +49,8 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
             // (A film's subtitles: one file, chosen by its title and year, the other languages beside it.)
             imdb && mm.type !== 'series' ? h('button', { type: 'button', class: 'btn small tonal subs-btn', onclick: () => void import('./subPackSheet').then((x) => x.packSheet({ key: `imdb:${mm.id}`, title: mm.name, imdbId: mm.id, movie: true, year: Number(String((mm as { year?: string | number; releaseInfo?: string }).year ?? (mm as { releaseInfo?: string }).releaseInfo ?? '').slice(0, 4)) || undefined })) }, icon('subtitles'), t('navSubs')) : null,
             mm.trailer ? h('button', { type: 'button', class: 'btn small text', onclick: () => void openExternal(`https://www.youtube.com/watch?v=${mm.trailer}`) }, icon('play'), t('tvTrailer')) : null,
-            // (Its IMDb page, and its link copied — to send it to someone.)
-            imdb ? h('button', { type: 'button', class: 'btn small text', onclick: () => void openExternal(`https://www.imdb.com/title/${mm.id}/`) }, icon('external'), 'IMDb') : null,
+            // (Its page on the web, and its link copied — to send it to someone. No site's name on the button.)
+            imdb ? h('button', { type: 'button', class: 'btn small text', onclick: () => void openExternal(`https://www.imdb.com/title/${mm.id}/`) }, icon('external'), t('tvWebPage')) : null,
             !imdb ? null : h('button', { type: 'button', class: 'btn small text', onclick: () => void navigator.clipboard?.writeText(`https://www.imdb.com/title/${mm.id}/`).then(() => toast(t('copied'))).catch(() => undefined) }, icon('copy'), t('copyLink'))))));
     const syn = mm.description ? h('section', { class: 'card anime-synopsis' }, h('h3', null, t('animeSynopsis')), h('p', { class: 'clamp', dir: 'auto', onclick: (ev: Event) => (ev.currentTarget as HTMLElement).classList.toggle('clamp') }, mm.description),
       mm.cast?.length ? h('p', { class: 'src tv-cast' }, `${t('tvCast')}: ${mm.cast.join('، ')}`) : null, mm.director?.length ? h('p', { class: 'src' }, `${t('tvDirector')}: ${mm.director.join('، ')}`) : null) : null;

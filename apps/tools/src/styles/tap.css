@@ -36,6 +36,9 @@ html:not(.pc) .card > h3.card-title, html:not(.pc) .card .card-title { min-heigh
 :root:root .dc-dot { position: relative; }
 .dc-dot::after { content: ''; position: absolute; inset: -20px -8px; }
 html.pc .dc-dot::after { inset: -16px -8px; }
+/* (A credit's «Its source» link after its line: a hit area of the tap size, drawn by nothing.) */
+:root:root .pack-source { position: relative; }
+.pack-source::after { content: ''; position: absolute; inset: calc(50% - var(--tap) / 2) 0; }
 
 /* ---------- more of the sweep ---------- */
 html.pc .dc-top { min-height: 64px; }

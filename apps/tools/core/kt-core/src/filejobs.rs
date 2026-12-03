@@ -363,7 +363,7 @@ pub fn ext_of(name: &str) -> String {
         Some(i) if i > 0 && i < name.len() - 1 => {
             let tail = &name[i + 1..];
             let n = tail.chars().count();
-            if n + 1 <= 8 && chars.len() > n {
+            if n < 8 && chars.len() > n {
                 tail.to_lowercase()
             } else {
                 String::new()
@@ -878,7 +878,7 @@ fn delete_tree(f: &Path, r: &mut Run) -> io::Result<()> {
         fs::remove_file(f)
     };
     if gone.is_err() && there(f) {
-        return Err(io::Error::new(io::ErrorKind::Other, format!("cannot delete {}", name_of(f))));
+        return Err(io::Error::other(format!("cannot delete {}", name_of(f))));
     }
     r.done[0] += sz;
     r.done[1] += 1;
@@ -1346,19 +1346,19 @@ mod tests {
         assert!(running(&id));
         assert!(prepare(&id, "ask", 0).is_err(), "a second job under the same id refused");
         cancel(&id);
-        let e = run(&id, "copy", &[a.clone()], Some(&dst), "ask", &|_e: &Event| {});
+        let e = run(&id, "copy", std::slice::from_ref(&a), Some(&dst), "ask", &|_e: &Event| {});
         assert_eq!(e.status, "cancelled");
         assert!(!dst.join("a.txt").exists() && !running(&id));
         // (cancel before even prepare: kept for the job that starts under that id.)
         let id2 = format!("early{}", SEQ.fetch_add(1, Ordering::SeqCst));
         cancel(&id2);
         prepare(&id2, "ask", 0).unwrap();
-        let e = run(&id2, "copy", &[a.clone()], Some(&dst), "ask", &|_e: &Event| {});
+        let e = run(&id2, "copy", std::slice::from_ref(&a), Some(&dst), "ask", &|_e: &Event| {});
         assert_eq!(e.status, "cancelled");
         // (… and without prepare too.)
         let id3 = format!("early{}", SEQ.fetch_add(1, Ordering::SeqCst));
         cancel(&id3);
-        let e = run(&id3, "copy", &[a.clone()], Some(&dst), "ask", &|_e: &Event| {});
+        let e = run(&id3, "copy", std::slice::from_ref(&a), Some(&dst), "ask", &|_e: &Event| {});
         assert_eq!(e.status, "cancelled");
         // (A prepared job's pace and conflict are the ones it runs with; unprepare takes one never run away.)
         let id4 = format!("early{}", SEQ.fetch_add(1, Ordering::SeqCst));
@@ -1368,7 +1368,7 @@ mod tests {
         let id5 = format!("early{}", SEQ.fetch_add(1, Ordering::SeqCst));
         mk(&dst, "a.txt", "OLD");
         prepare(&id5, "skip", 0).unwrap();
-        let e = run(&id5, "copy", &[a.clone()], Some(&dst), "ask", &|_e: &Event| {});
+        let e = run(&id5, "copy", std::slice::from_ref(&a), Some(&dst), "ask", &|_e: &Event| {});
         assert!(e.status == "done" && e.skipped == Some(1) && read(&dst.join("a.txt")).as_deref() == Some("OLD"), "{:?}", e);
         // (A normal job after all that: copied.)
         let e = job("copy", &[&a], Some(&dst), "replace", None, &none());
@@ -1421,7 +1421,7 @@ mod tests {
                 });
             }
         };
-        let end = run("thr", "copy", &[f.clone()], Some(&d), "ask", &on);
+        let end = run("thr", "copy", std::slice::from_ref(&f), Some(&d), "ask", &on);
         assert_eq!(end.status, "done");
         assert_eq!(read(&d.join("a.txt")).as_deref(), Some("NEW"));
         assert_eq!(seen.lock().unwrap().first().map(|s| s.as_str()), Some("conflict"));

@@ -318,13 +318,13 @@ mod tests {
         let dirs = font_dirs("linux", &home, None, None);
         assert!(dirs.contains(&user));
         assert!(font_dirs("darwin", &home, None, None).iter().all(|d| d.is_dir()));
-        let ix = index(&[user.clone()]);
+        let ix = index(std::slice::from_ref(&user));
         assert_eq!(ix.len(), 2);
         let ex = ix.iter().find(|x| x.path.ends_with("X-Bold.ttf")).unwrap();
         assert_eq!(ex.families, vec!["Ex"]);
         assert_eq!(ix.iter().find(|x| x.path.ends_with("broken.otf")).unwrap().families, vec!["broken"]);
         // (Asked again: from what was kept.)
-        assert_eq!(index(&[user.clone()]), ix);
+        assert_eq!(index(std::slice::from_ref(&user)), ix);
         let _ = fs::remove_dir_all(&home);
     }
 }

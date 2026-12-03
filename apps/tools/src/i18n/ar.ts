@@ -4912,4 +4912,6 @@ export const ar: Partial<Strings> = {
   cardWatched: "تمّت المشاهدة", cardWatchedPct: "نسبة المشاهدة: {n}%", rowLoading: "جارٍ تحميل هذا الصفّ", offlineTitle: "لا اتصال بالإنترنت", offlineHint: "متى عاد الاتصال أُعيد التحميل من تلقاء نفسه.", offlineRetry: "أعد المحاولة",
   // الصفحة الرئيسية: الواجهة، والصفوف، وفهرسها، وحقل البحث، وصفّ البطاقات الأول (src/ui/homeHero.ts، src/ui/homeRows.ts)
   viewAll: "عرض الكل", heroOpen: "فتح", heroPlay: "تشغيل", heroDetails: "عرض التفاصيل", heroAddList: "إضافة إلى القائمة", heroInList: "في قائمتك", heroLabel: "العناوين المختارة", heroDots: "التنقّل بين العناوين المختارة", heroDotN: "العنوان {n} من {all}", homeRowsIndex: "فهرس صفوف هذه الصفحة", homeSearchHint: "ابحث أو الصق رابطًا", homeCatalogues: "الفهارس والأنواع", hideUnreleased: "إخفاء ما لم يصدر بعد", hideUnreleasedHint: "لا تُعرض في صفوف الصفحة الرئيسية ولا في عناوينها المختارة الأعمالُ التي لم يحِن صدورها.",
+  // تخطيط الحاسوب (src/styles/pclayout.css، src/ui/pcShell.ts، src/ui/pcKeys.ts) وعلامة التقييم
+  menuStyle: "نمط القائمة", menuStylePanel: "لوحة جانبية", menuStyleRail: "شريط عائم", menuStyleHint: "اللوحة الجانبية: قائمةٌ بأيقوناتها وأسمائها. الشريط العائم: أيقوناتٌ وحدها في شريطٍ نحيلٍ يطفو فوق الصفحة.", ratingAria: "التقييم: {n}", tvWebPage: "فتح صفحته على الويب",
 };

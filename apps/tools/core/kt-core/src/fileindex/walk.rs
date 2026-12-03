@@ -138,7 +138,7 @@ fn excluded(root: &RootSpec, excl_names: &[String], path: &Path) -> bool {
     match path.file_name() {
         Some(n) => {
             let f = fold(&n.to_string_lossy());
-            excl_names.iter().any(|x| *x == f)
+            excl_names.contains(&f)
         }
         None => false,
     }

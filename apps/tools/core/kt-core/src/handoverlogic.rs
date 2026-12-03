@@ -399,7 +399,7 @@ mod tests {
         let ptr = std::fs::read_to_string(fx.join("tauri-data").join(POINTER)).unwrap();
         let after = |text: &str, key: &str| -> String {
             let i = text.find(key).unwrap_or_else(|| panic!("no {} in {}", key, text)) + key.len();
-            text[i..].trim_start_matches(|c: char| c == ' ' || c == '\n').chars().take_while(|c| *c != '"' && *c != ',' && *c != '\n').collect::<String>()
+            text[i..].trim_start_matches([' ', '\n']).chars().take_while(|c| *c != '"' && *c != ',' && *c != '\n').collect::<String>()
         };
         let pointed = PathBuf::from(after(&ptr, "\"dir\":\"").replace("\\\\", "\\"));
         let app_data = fx.join("appdata");

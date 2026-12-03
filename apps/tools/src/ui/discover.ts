@@ -6,7 +6,7 @@
 import { h, icon } from './dom';
 import { pageRow, wireArrows } from './homeRows';
 import { t } from '../i18n';
-import { shapeOfKind, skeletonCards, markWatched, progressBar } from './cards';
+import { shapeOfKind, skeletonCards, markWatched, progressBar, withRating } from './cards';
 import { isOffline, offlineCard, failCard, onBackOnline, onNet } from './offline';
 
 export interface PosterItem { /** the title's key (the hero follows a card by it) */ key?: string; /** «landscape»: the 16:9 card of the home rows — the wide picture, the logo (or the name) over it */ shape?: 'landscape'; backdrop?: string; logo?: string; image?: string; title: string; sub?: string; badge?: string; badgeKind?: 'rank' | 'new' | 'live' | 'soon' | 'plain'; overlay?: string; color?: string; /** seen to the end: the «Watched» mark */ watched?: boolean; /** part-watched (0..1): the bar */ progress?: number; onClick: () => void }
@@ -18,12 +18,13 @@ export type { HeroItem } from './homeHero';
 const isPc = () => document.documentElement.classList.contains('pc');
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('reduce-motion'); } catch { return false; } };
 /** The phone's hero (the compact one it always had): the picture, the title, the facts and chips, swiped. */
-interface ClassicHeroItem { image?: string; logo?: string; title: string; facts: string[]; chips?: string[]; text?: string; color?: string; onClick: () => void; action?: { label: string; icon: string; run: () => void } }
-const chipText = (c: HeroChip) => (typeof c === 'string' ? c : c.kind === 'rating' ? `IMDb ${c.text}` : c.text);
+interface ClassicHeroItem { image?: string; logo?: string; title: string; facts: string[]; chips?: HeroChip[]; text?: string; color?: string; onClick: () => void; action?: { label: string; icon: string; run: () => void } }
+/** A chip of the hero: a rating or a score as a star and its number (named «Rating: 7.0»), never a site's name. */
+const chipEl = (c: HeroChip): HTMLElement => { const x = typeof c === 'string' ? { text: c, kind: 'plain' as const } : { text: c.text, kind: c.kind ?? 'plain' }; const star = x.kind === 'rating' || x.kind === 'score'; return h('span', { class: `dc-chip k-${x.kind}`, dir: 'auto', role: x.kind === 'rating' ? 'img' : null, 'aria-label': x.kind === 'rating' ? t('ratingAria', { n: x.text }) : null }, star ? icon('star') : null, x.text); };
 /** The hero: the big backdrop one on a computer (homeHero.ts); on a phone the compact one that swipes (as before). */
 export function hero(items: HeroItem[], opts?: Parameters<typeof pcHero>[1]): HTMLElement {
   if (isPc()) return pcHero(items, opts);
-  return classicHero(items.map((x) => ({ image: x.image, logo: x.logo, title: x.title, facts: x.facts, chips: x.chips?.map(chipText), text: x.text?.slice(0, 260), color: x.color, onClick: x.onClick })));
+  return classicHero(items.map((x) => ({ image: x.image, logo: x.logo, title: x.title, facts: x.facts, chips: x.chips, text: x.text?.slice(0, 260), color: x.color, onClick: x.onClick })));
 }
 
 const img = (src: string | undefined, cls = '') => (src ? h('img', { class: cls, src, alt: '', loading: 'lazy', decoding: 'async', onerror: (e: Event) => { (e.target as HTMLElement).remove(); } }) : null);
@@ -55,7 +56,7 @@ function classicHero(items: ClassicHeroItem[]): HTMLElement {
       h('div', { class: 'dc-hero-text' },
         it.logo ? h('img', { class: 'dc-hero-logo', src: it.logo, alt: it.title, onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(h('h2', { class: 'dc-hero-title', dir: 'auto' }, it.title)); } }) : h('h2', { class: 'dc-hero-title', dir: 'auto' }, it.title),
         it.facts.length ? h('p', { class: 'dc-hero-facts' }, ...it.facts.flatMap((f, k) => (k ? [h('span', { class: 'dot' }, '•'), h('span', { dir: 'auto' }, f)] : [h('span', { dir: 'auto' }, f)]))) : null,
-        it.chips?.length ? h('p', { class: 'dc-hero-chips' }, ...it.chips.map((c) => h('span', { class: 'dc-chip' }, c))) : null,
+        it.chips?.length ? h('p', { class: 'dc-hero-chips' }, ...it.chips.map(chipEl)) : null,
         it.text ? h('p', { class: 'dc-hero-desc', dir: 'auto' }, it.text) : null,
         it.action ? h('button', { type: 'button', class: 'btn primary small dc-hero-btn', onclick: (e: Event) => { e.stopPropagation(); it.action!.run(); } }, icon(it.action.icon), it.action.label) : null)));
     dots.append(h('button', { type: 'button', class: 'dc-dot' + (i === 0 ? ' on' : ''), 'aria-label': `${i + 1} / ${items.length}`, onclick: () => go(i) }));
@@ -106,9 +107,9 @@ export function rail(title: string, ic?: string, opts: { seeAll?: () => void; ki
 /** A poster: the picture, a badge at its top, a dim line of facts over its foot, the title and a line under it. */
 export function poster(p: PosterItem): HTMLElement {
   if (p.shape === 'landscape' && isPc()) return landCard(p);
-  const pic = h('span', { class: 'dc-poster-pic kc-pic' }, img(p.image) ?? icon('film'), p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.overlay ? h('span', { class: 'dc-overlay' }, p.overlay) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null);
+  const pic = h('span', { class: 'dc-poster-pic kc-pic' }, img(p.image) ?? icon('film'), p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.overlay ? h('span', { class: 'dc-overlay' }, ...withRating(p.overlay)) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null);
   const el = h('button', { type: 'button', class: 'dc-poster kc kc-poster kc-text', 'data-key': p.key, style: p.color ? { '--cover-color': p.color } : undefined, onclick: p.onClick },
-    pic, h('span', { class: 'dc-poster-title kc-title', dir: 'auto' }, p.title), h('span', { class: 'dc-poster-sub kc-sub', dir: 'auto' }, p.sub ?? ''));
+    pic, h('span', { class: 'dc-poster-title kc-title', dir: 'auto' }, p.title), h('span', { class: 'dc-poster-sub kc-sub', dir: 'auto' }, ...withRating(p.sub ?? '')));
   if (p.watched) markWatched(el, pic);
   return el;
 }
@@ -121,7 +122,7 @@ function landCard(p: PosterItem): HTMLElement {
   const pic = h('span', { class: 'dc-poster-pic kc-pic dc-land-pic' + (p.backdrop ? '' : ' cover') }, img(art) ?? icon('film'), h('span', { class: 'dc-land-shade' }), h('span', { class: 'dc-land-mark' }, mark),
     p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null);
   const el = h('button', { type: 'button', class: 'dc-poster dc-land kc kc-landscape kc-text', 'data-key': p.key, style: p.color ? { '--cover-color': p.color } : undefined, onclick: p.onClick },
-    pic, h('span', { class: 'dc-poster-title kc-title', dir: 'auto' }, p.title), h('span', { class: 'dc-poster-sub kc-sub', dir: 'auto' }, [p.sub, p.overlay].filter(Boolean).join(' • ')));
+    pic, h('span', { class: 'dc-poster-title kc-title', dir: 'auto' }, p.title), h('span', { class: 'dc-poster-sub kc-sub', dir: 'auto' }, ...withRating([p.sub, p.overlay].filter(Boolean).join(' • '))));
   if (p.watched) markWatched(el, pic);
   return el;
 }

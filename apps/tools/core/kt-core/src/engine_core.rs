@@ -152,8 +152,8 @@ pub fn net_options(n: &NetConfig) -> Vec<(String, String)> {
         },
     ));
     let retries = n.retries.unwrap_or(5.0);
-    o.push(("max-tries".to_string(), js_num(retries.min(30.0).max(0.0))));
-    let t = n.timeout.unwrap_or(60.0).min(600.0).max(5.0);
+    o.push(("max-tries".to_string(), js_num(retries.clamp(0.0, 30.0))));
+    let t = n.timeout.unwrap_or(60.0).clamp(5.0, 600.0);
     o.push(("timeout".to_string(), js_num(t)));
     o.push(("connect-timeout".to_string(), js_num(t.min(30.0))));
     o.push(("all-proxy".to_string(), n.proxy.trim().to_string()));
@@ -569,7 +569,7 @@ pub fn name_of(st: &Status) -> String {
             }
         }
         if let Some(u) = &f.first_uri {
-            let last = u.split('/').last().unwrap_or("");
+            let last = u.split('/').next_back().unwrap_or("");
             if !last.is_empty() {
                 return last.to_string();
             }
@@ -662,8 +662,8 @@ pub fn rel_path(fp: &str, dir: &str) -> String {
 /// both are compared in native form, letter case aside; a file elsewhere gets its whole path in native form.
 pub fn rel_path_on(fp: &str, dir: &str, windows: bool) -> String {
     if !windows {
-        return if fp.starts_with(dir) {
-            fp[dir.len()..].trim_start_matches(['/', '\\']).to_string()
+        return if let Some(rest) = fp.strip_prefix(dir) {
+            rest.trim_start_matches(['/', '\\']).to_string()
         } else {
             fp.to_string()
         };

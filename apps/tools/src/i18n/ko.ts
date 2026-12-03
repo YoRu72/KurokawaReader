@@ -3821,4 +3821,6 @@ export const ko: Partial<Strings> = {
   // Cards, rows and the offline state (src/ui/cards.ts, src/ui/offline.ts)
   cardWatched: "시청함", cardWatchedPct: "{n}% 시청함", rowLoading: "이 줄을 불러오는 중", offlineTitle: "오프라인입니다", offlineHint: "네트워크에 연결되면 자동으로 다시 불러옵니다.", offlineRetry: "다시 시도",
   viewAll: "전체 보기", heroOpen: "열기", heroPlay: "재생", heroDetails: "자세히", heroAddList: "목록에 추가", heroInList: "목록에 있음", heroLabel: "추천 작품", heroDots: "추천 작품 넘기기", heroDotN: "{all}개 중 {n}번째", homeRowsIndex: "이 페이지의 줄", homeSearchHint: "검색하거나 링크 붙여넣기", homeCatalogues: "카탈로그와 장르", hideUnreleased: "미공개 숨기기", hideUnreleasedHint: "아직 나오지 않은 작품은 홈의 줄과 추천 작품에서 뺍니다.",
+  // The computer's layout and the rating mark
+  menuStyle: "메뉴 스타일", menuStylePanel: "패널", menuStyleRail: "떠 있는 레일", menuStyleHint: "패널: 아이콘과 이름이 있는 사이드 메뉴. 떠 있는 레일: 페이지 위에 떠 있는 아이콘만의 가는 막대.", ratingAria: "평점: {n}", tvWebPage: "웹에서 열기",
 };
