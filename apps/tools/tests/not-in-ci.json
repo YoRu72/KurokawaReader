@@ -35,6 +35,11 @@
     {
       "name": "aria2cert.cjs",
       "reason": "Needs a real aria2c (the bundle's, fetched by desktop/fetch-aria2.mjs only in the build jobs, or one on the PATH) and openssl; it skips with a message without them. Run by hand after fetch-aria2."
+    },
+    {
+      "name": "homefix.cjs",
+      "reason": "A helper (the shared fixture of the home tests), not a test.",
+      "run": false
     }
   ]
 }

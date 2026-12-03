@@ -2079,10 +2079,10 @@ html:not(.pc) .row-actions .icon-btn, html:not(.pc) .icon-btn.small { min-width:
 /* Buttons in one row of actions: equal widths. */
 .row-actions > .btn { flex: 1 1 140px; justify-content: center; }
 /* Settings → Player → Buffering (src/player/recoverRows.ts): number fields a finger can take; a computer's a little lower. */
-.kt-buffer-rows > h4 { margin: 12px 0 4px; }
-.kt-buffer-rows > .row:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 48px; padding-block: 4px; }
-.kt-buffer-rows > .row > span:first-child { flex: 1 1 11em; }
-.kt-buffer-rows > .row > input { margin-inline-start: auto; }
+.kt-buffer-rows > h4, .kt-set-rows > h4 { margin: 12px 0 4px; }
+.kt-buffer-rows > .row:not([hidden]), .kt-set-rows > .row:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 48px; padding-block: 4px; }
+.kt-buffer-rows > .row > span:first-child, .kt-set-rows > .row > span:first-child { flex: 1 1 11em; }
+.kt-buffer-rows > .row > input, .kt-set-rows > .row > input { margin-inline-start: auto; }
 .kt-buf-num, .settings-view .row > input.kt-buf-num[type=number] { width: 7.5em; height: 48px; min-height: 48px; box-sizing: border-box; text-align: center; font-variant-numeric: tabular-nums; }
 html.pc .kt-buf-num, html.pc .settings-view .card .row > input.kt-buf-num[type=number] { height: 40px; min-height: 40px; }
 /* The failure screen's list of what was tried (src/player/failScreen.ts). */
@@ -2093,3 +2093,10 @@ html.pc .kt-buf-num, html.pc .settings-view .card .row > input.kt-buf-num[type=n
 .kt-fail-tried ol { margin: 0; padding-inline-start: 1.6em; }
 .kt-fail-tried li { margin: 2px 0; }
 .kt-fail-tried li small { display: block; }
+/* Settings → Player → Skipping / Next episode (src/player/skipRows.ts). */
+.kt-skip-rows > .switch-row, .kt-next-rows > .switch-row { min-height: 48px; box-sizing: border-box; padding-block: 6px; }
+.kt-seg-field { margin-block: 8px; } .kt-seg-field > span > small { display: block; margin-top: 2px; }
+.kt-seg-addr { min-height: 48px; box-sizing: border-box; width: 100%; }
+html.pc .kt-seg-addr { min-height: 40px; } html.pc .kt-skip-rows > .switch-row, html.pc .kt-next-rows > .switch-row { min-height: 40px; }
+.kt-skip-keys { margin: 4px 0 8px; }
+.settings-view .kt-next-rows .row > .pick-btn { min-height: 48px; } html.pc .settings-view .card .kt-next-rows .row > .pick-btn { min-height: 40px; height: auto; }

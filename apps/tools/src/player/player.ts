@@ -41,6 +41,11 @@ import { mediaSessionOn, mediaSessionOff } from './mediaSession';
 import { subtitlesPart, type Subtitles } from './subtitles';
 import { keepPlace, startChoice, askResume, type PlaceNow } from './resume';
 import { attachRecovery } from './recoverHost';
+import { attachSkip, type SkipHost } from './skipHost';
+import { attachNext, type NextHost } from './nextHost';
+import { watchedAt as watchedPoint, cardAt, preloadDue } from './nextRules';
+import { nextPrefs } from './skipPrefs';
+import type { Chapter } from './chapterKinds';
 import { makeVideo, nativePlatformIs, mpvExtra, ISO3 } from './engine';
 export { parseTime, type PlayerSource } from './source';
 export { mpvExtra } from './engine';
@@ -60,19 +65,9 @@ export function openPlayer(src: PlayerSource): void {
   const stage = h('div', { class: 'kt-stage' }, video, h('canvas', { class: 'kt-ass' }), h('div', { class: 'kt-subs' }), h('div', { class: 'kt-subs top' }));
   const assCanvas = stage.querySelector('.kt-ass') as HTMLCanvasElement; const subBox = stage.querySelector('.kt-subs:not(.top)') as HTMLElement; const subTop = stage.querySelector('.kt-subs.top') as HTMLElement;
   const mem = memoryOf(key) ?? (key !== urlKey ? memoryOf(urlKey) : undefined);
-  // (The next episode's card — src/streams/nextUp.ts —: asked for once, near the end, when «Play the next one» is on.)
-  let nextAsked = false; let nextAsking = false; let nextUp: { remove(): void; live(): boolean } | null = null;
-  const offerNext = () => {
-    if (nextAsked || playerGone) return; nextAsked = true;
-    const m = src.task?.meta ?? src.meta; const list = src.playlist ?? [];
-    if (!getPrefs().autoplayNext || !m?.episode || !(m.anilistId || m.imdbId) || list.length > 1) return;
-    nextAsking = true;
-    void import('../streams/nextUp').then(async (N) => {
-      const n = await N.nextOf(m).catch(() => null); nextAsking = false; if (playerGone) return;
-      if (n) nextUp = N.nextCard(root, n, { running: () => !video.paused || video.ended, leave: () => { goingOn = true; close(); } });
-      else if (video.ended && getPrefs().closeAtEnd) close();
-    }).catch(() => { nextAsking = false; });
-  };
+  // (The end — the next episode's card or a film's post-play screen: nextHost.ts —; the skip button: skipHost.ts.
+  // Both made once the player's root exists.)
+  let nextH: NextHost | null = null; let skipH: SkipHost | null = null;
   let sourcesAsked = false; const preLead = Math.min(30_000, Math.max(10_000, (Number(getSettings().streamPick?.streamAutoPlayTimeoutSeconds ?? 3) || 0) * 1000)) / 1000;
   // (Everything the player hangs on the window or the document is taken off in one place when it closes.)
   const offs: (() => void)[] = []; const listen = <K extends string>(target: EventTarget, type: K, fn: (e: never) => void, opts?: AddEventListenerOptions) => { target.addEventListener(type, fn as EventListener, opts); offs.push(() => target.removeEventListener(type, fn as EventListener, opts)); };
@@ -121,6 +116,13 @@ export function openPlayer(src: PlayerSource): void {
   const ripple = h('div', { class: 'kt-ripple', hidden: true });
   const unlockBtn = iconButton('lock', t('unlock'), () => lock(false)); unlockBtn.classList.add('kt-unlock'); unlockBtn.hidden = true;
   const root = h('div', { class: 'player-view kt-player', role: 'dialog', 'aria-label': src.name }, stage, centre, ripple, top, bottom, unlockBtn, skipOp);
+  {
+    const m = src.task?.meta ?? src.meta;
+    nextH = attachNext({ root, video, src, segments: () => skipH?.segments() ?? [], leave: () => { goingOn = true; close(); }, close: () => close(), gone: () => playerGone });
+    skipH = attachSkip({ root, video, controls: () => controlsOn, scrubbing: () => scrubbing, locked: () => locked, cardUp: () => !!nextH?.cardUp(), offerNext: () => nextH?.offerNow(),
+      chapters: () => Promise.race([chaptersReady, new Promise<Chapter[]>((r) => window.setTimeout(() => r([]), 8000))]),
+      query: () => ({ key: `${m?.anilistId ? `al${m.anilistId}` : m?.imdbId ?? 'file'}:${m?.season ?? ''}:${m?.episode ?? ''}|${src.localPath ?? src.url}`, listId: m?.anilistId, episode: m?.episode, film: !m?.episode && !!(m?.anilistId || m?.imdbId), path: src.localPath }) });
+  }
   // (Improvements: the volume / brightness level at the side, the time bubble on the seek bar, and the one-time hint.)
   const levelFill = h('i', { class: 'kt-level-fill' }); const levelPct = h('b', null, ''); const levelIcon = h('span', { class: 'kt-level-icon' });
   const level = h('div', { class: 'kt-level', role: 'status', hidden: true }, levelIcon, h('span', { class: 'kt-level-track' }, levelFill), levelPct);
@@ -217,7 +219,7 @@ export function openPlayer(src: PlayerSource): void {
     const list = src.playlist ?? []; const i = list.findIndex((x) => x.url === src.url);
     if (list.length && (getPrefs().autoplayNext || repeat === 'all') && (i + 1 < list.length || repeat === 'all' || getPrefs().shuffle)) { neighbour(1, true); return; }
     // (The next episode's card counts down over the last picture, or offers the list: the end is its.)
-    offerNext(); if (nextAsking || nextUp?.live()) { showControls(); return; }
+    if (nextH?.ended()) { showControls(); return; }
     if (getPrefs().closeAtEnd) { close(); return; }
     showControls();
   });
@@ -282,11 +284,11 @@ export function openPlayer(src: PlayerSource): void {
     S.drawSubs(c); if (d) { bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', String(Math.round(d))); bar.setAttribute('aria-valuenow', String(Math.round(c))); bar.setAttribute('aria-valuetext', fmtTime(c)); }
     if (Math.abs(c - lastSavedAt) >= 5 || c < lastSavedAt) { lastSavedAt = c; void import('./returnTo').then((r) => r.touchPlayerOpen()); keepPlace(key, placeAt(c, d), src); }
     // (A stream's place as played — not a jump to the end where its data stopped short.)
-    if (d && P.markWatched && !watchedSent && (guard ? guard.played() : c) / d * 100 >= P.watchedAt) markWatched(false);
+    if (d && P.markWatched && !watchedSent && (guard ? guard.played() : c) >= watchedPoint(d, skipH?.segments() ?? [], P.watchedAt)) markWatched(false);
     // (Halfway through an episode: the next one's best release starts coming — other apps' preload.)
     // (The next episode's streams asked for shortly before the end, when that is set — src/streams/preload.ts.)
-    if (d > 60 && !nextAsked && d - c <= 20) offerNext();
-    if (d && !sourcesAsked && d - c <= preLead) { sourcesAsked = true; const m = src.task?.meta ?? src.meta; if (m?.episode && getSettings().streamPick?.preloadNextEpisodeSources === true) void import('../streams/preload').then((x) => x.preloadNextSources(m)).catch(() => undefined); }
+    skipH?.tick(c); nextH?.tick(c, d);
+    if (d && !sourcesAsked && preloadDue(c, d, cardAt(d, skipH?.segments() ?? [], nextPrefs()), preLead)) { sourcesAsked = true; const m = src.task?.meta ?? src.meta; if (m?.episode && getSettings().streamPick?.preloadNextEpisodeSources === true) void import('../streams/preload').then((x) => x.preloadNextSources(m)).catch(() => undefined); }
     if (d && !preloadSent && c / d >= 0.5) { preloadSent = true; const m = src.task?.meta ?? src.meta; if (m?.anilistId && m.episode && getSettings().animePreloadNext !== false) void import('../anime/watch').then((w) => w.preloadNext(m.anilistId!, m.episode!)).catch(() => undefined); }
     if (sleepAt && Date.now() >= sleepAt) { video.pause(); sleepAt = 0; toast(t('sleepTimerDone')); }
     if ('mediaSession' in navigator && d && Date.now() - lastPosState > 4000) { lastPosState = Date.now(); try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(c, d), playbackRate: video.playbackRate || 1 }); } catch { /* not supported */ } }
@@ -328,9 +330,9 @@ export function openPlayer(src: PlayerSource): void {
   listen(window, 'pagehide', saveNow);
   // ---- controls visibility
   let scrubbing = false; let handlesHeld = 0; let scrubFrom = 0;
-  function showControls() { controlsOn = true; root.classList.remove('hide-ui'); scheduleHide(); }
+  function showControls() { controlsOn = true; root.classList.remove('hide-ui'); scheduleHide(); skipH?.tick(video.currentTime); }
   // (The timer never hides them while paused; a tap does — `byTap`.)
-  function hideControls(byTap = false) { if ((video.paused && byTap !== true) || locked || scrubbing || handlesHeld) { if (scrubbing || handlesHeld) scheduleHide(); return; } controlsOn = false; root.classList.add('hide-ui'); hidePreview(); }
+  function hideControls(byTap = false) { if ((video.paused && byTap !== true) || locked || scrubbing || handlesHeld) { if (scrubbing || handlesHeld) scheduleHide(); return; } controlsOn = false; root.classList.add('hide-ui'); hidePreview(); skipH?.tick(video.currentTime); }
   function scheduleHide() { window.clearTimeout(hideTimer); hideTimer = window.setTimeout(hideControls, Math.max(1, getPrefs().controlsTimeout) * 1000); }
   function lock(on: boolean) { locked = on; root.classList.toggle('locked', on); unlockBtn.hidden = !on; if (on) { root.classList.add('hide-ui'); setTimeout(() => { unlockBtn.classList.add('faded'); }, 2500); } else { unlockBtn.classList.remove('faded'); showControls(); } }
   scheduleHide();
@@ -452,6 +454,7 @@ export function openPlayer(src: PlayerSource): void {
     const k = e.key;
     // (Locked: no key does anything, as no touch does; Escape only shows the unlock button, like Back.)
     if (locked) { if (k === 'Escape') { e.preventDefault(); unlockBtn.hidden = false; unlockBtn.classList.remove('faded'); } return; }
+    if (skipH?.key(e)) return;
     if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(k)) return;   // (undo-redo) Ctrl+Z / Ctrl+Y: Undo and Redo (ui/undo.ts); z alone stays the subtitle delay
     if (k === ' ' || k === 'k') { e.preventDefault(); toggle(); }
     else if (e.ctrlKey && (k === 'ArrowRight' || k === 'ArrowLeft')) S.subLine(k === 'ArrowRight' ? 1 : -1);
@@ -1098,7 +1101,8 @@ export function openPlayer(src: PlayerSource): void {
   ambientTick();
   // Chapters of a local file (ffprobe), marked on the bar; openings and endings among them become skips.
   let chapters: { start: number; end: number; title: string }[] = [];
-  const skips: { start: number; end: number; kind: 'op' | 'ed' | 'recap' | 'sponsor' | 'silence'; label?: string }[] = [];
+  let chaptersDone: (c: Chapter[]) => void = () => undefined; const chaptersReady = new Promise<Chapter[]>((r) => { chaptersDone = r; });
+  const skips: { start: number; end: number; kind: 'sponsor' | 'silence'; label?: string }[] = [];
   let probed: Promise<unknown> | null = null;
   const probe = () => (probed ??= (async () => {
     if (!src.localPath) return null;
@@ -1109,8 +1113,10 @@ export function openPlayer(src: PlayerSource): void {
   void (async () => {
     const pr = await probe() as { chapters?: { start_time: string; end_time: string; tags?: { title?: string } }[] } | null;
     chapters = (pr?.chapters ?? []).map((c) => ({ start: Number(c.start_time), end: Number(c.end_time), title: c.tags?.title ?? '' })).filter((c) => isFinite(c.start) && c.end > c.start);
-    for (const c of chapters) { const sb = /^\[SponsorBlock\]:?\s*(.*)$/i.exec(c.title); if (sb) { skips.push({ start: c.start, end: c.end, kind: 'sponsor', label: sb[1] }); continue; } const k = /^(op|opening|intro)\b/i.test(c.title) ? 'op' : /^(ed|ending|outro|credits)\b/i.test(c.title) ? 'ed' : /recap|previously/i.test(c.title) ? 'recap' : null; if (k) skips.push({ start: c.start, end: c.end, kind: k }); }
+    for (const c of chapters) { const sb = /^\[SponsorBlock\]:?\s*(.*)$/i.exec(c.title); if (sb) skips.push({ start: c.start, end: c.end, kind: 'sponsor', label: sb[1] }); }
     chapters = chapters.filter((c) => !/^\[SponsorBlock\]/i.test(c.title));
+    // (Openings, recaps, credits and previews among them: skip segments — chapterKinds.ts, merged in segSources.ts.)
+    chaptersDone(chapters);
     // (The SponsorBlock stretches drawn on the bar as coloured spans; the replay heatmap above it, from yt-dlp's info.json beside the file.)
     const drawSegs = () => { const dur = video.duration || 0; if (!dur) return; bar.querySelectorAll('.kt-sb').forEach((x) => x.remove()); for (const s of skips) if (s.kind === 'sponsor') bar.append(h('i', { class: 'kt-sb', title: s.label ?? '', style: { insetInlineStart: `${(s.start / dur) * 100}%`, width: `${((s.end - s.start) / dur) * 100}%` } })); };
     if (video.duration) drawSegs(); else video.addEventListener('loadedmetadata', drawSegs, { once: true });
@@ -1121,25 +1127,14 @@ export function openPlayer(src: PlayerSource): void {
   })();
   function chapterStep(dir: number) { if (!chapters.length) { seekBy(dir * getPrefs().doubleTapSeek); return; } const c = video.currentTime; const i = chapters.findIndex((x) => c >= x.start && c < x.end); const nx = chapters[(i < 0 ? 0 : i) + dir]; if (nx) { seekTo(nx.start); flashText(nx.title || t('chapterN', { n: chapters.indexOf(nx) + 1 })); } }
   function chaptersSheet() { const sh = openSheet(t('chapters'), t('close')); sh.body.append(h('div', { class: 'dest-list' }, ...chapters.map((c, i) => h('button', { type: 'button', class: 'dest-row' + (video.currentTime >= c.start && video.currentTime < c.end ? ' on' : ''), onclick: () => { video.currentTime = c.start; sh.close(); } }, h('span', { class: 'ep-num' }, localDigits(i + 1)), h('span', { class: 'name grow', dir: 'auto' }, c.title || t('chapterN', { n: i + 1 })), h('small', { class: 'src' }, fmtTime(c.start)))))); }
-  // the skip-times service: an anime episode's opening and ending times, shared by its viewers (by MyAnimeList id and episode).
-  void (async () => {
-    const m = (src.task?.meta ?? src.meta) as { anilistId?: number; episode?: number } | undefined; if (!m?.anilistId || !m.episode || getPrefs().autoSkip === 'off') return;
-    const { idsOf } = await import('../anilist'); const ids = await idsOf(m.anilistId).catch(() => ({} as { mal?: number })); if (!ids.mal) return;
-    const len = await new Promise<number>((res) => { if (video.duration) res(video.duration); else video.addEventListener('loadedmetadata', () => res(video.duration), { once: true }); });
-    try {
-      const r = await request(`https://api.aniskip.com/v2/skip-times/${ids.mal}/${m.episode}?types[]=op&types[]=ed&types[]=mixed-op&types[]=mixed-ed&types[]=recap&episodeLength=${Math.round(len)}`);
-      if (r.status !== 200) return; const j = JSON.parse(r.body) as { found?: boolean; results?: { interval: { startTime: number; endTime: number }; skipType: string }[] };
-      for (const x of j.results ?? []) skips.push({ start: x.interval.startTime, end: x.interval.endTime, kind: /ed/.test(x.skipType) ? 'ed' : x.skipType === 'recap' ? 'recap' : 'op' });
-    } catch { /* offline */ }
-  })();
   const skipped = new Set<number>();
   function skipCheck(c: number) {
-    const pp = getPrefs(); const modeOf = (k: typeof skips[number]['kind']) => (k === 'sponsor' ? pp.skipSponsor : k === 'silence' ? (pp.skipSilence ? 'auto' : 'off') : pp.autoSkip);
+    const pp = getPrefs(); const modeOf = (k: typeof skips[number]['kind']) => (k === 'sponsor' ? pp.skipSponsor : pp.skipSilence ? 'auto' : 'off');
     const sk = skips.find((x) => modeOf(x.kind) !== 'off' && c >= x.start && c < x.end - (x.kind === 'silence' ? 0.3 : 1));
     if (!sk) { skipOp.hidden = true; return; }
     const i = skips.indexOf(sk); const mode = modeOf(sk.kind);
     if (sk.kind === 'silence') { if (!skipped.has(i)) { skipped.add(i); video.currentTime = sk.end - 0.2; } return; }
-    const label = (did: boolean) => (sk.kind === 'sponsor' ? (did ? t('skippedSponsor') : t('skipSponsorBtn')) + (sk.label ? ` · ${sk.label}` : '') : t(did ? (sk.kind === 'op' ? 'skippedOpening' : sk.kind === 'ed' ? 'skippedEnding' : 'skippedRecap') : (sk.kind === 'op' ? 'skipOpening' : sk.kind === 'ed' ? 'skipEnding' : 'skipRecap')));
+    const label = (did: boolean) => (did ? t('skippedSponsor') : t('skipSponsorBtn')) + (sk.label ? ` · ${sk.label}` : '');
     if (mode === 'auto' && !skipped.has(i)) { skipped.add(i); video.currentTime = sk.end; flashText(label(true)); return; }
     skipOp.hidden = false; skipOp.textContent = label(false); skipOp.onclick = () => { video.currentTime = sk.end; skipOp.hidden = true; };
   }
@@ -1178,7 +1173,7 @@ export function openPlayer(src: PlayerSource): void {
   // ---- closing
   function close() {
     rec.stop(!goingOn);
-    nextUp?.remove(); nextUp = null;
+    skipH?.stop(); skipH = null; nextH?.stop(); nextH = null; root.querySelectorAll('.kt-next').forEach((x) => x.remove());
     barRo.disconnect(); stageRo.disconnect(); pipArm(false); window.removeEventListener('ktpip', onPipChange);
     saveNow(); playerGone = true; for (const off of offs.splice(0)) off();
     for (const id of [levelTimer, hintTimer, bigTimer, hideTimer, tapTimer, pressTimer, waitTimer, noticeTimer, firstFrameTimer, seekAcc.timer, (flash as HTMLElement & { _t?: number })._t ?? 0]) window.clearTimeout(id);

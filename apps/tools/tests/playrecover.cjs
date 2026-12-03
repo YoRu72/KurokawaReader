@@ -14,10 +14,11 @@
 // and Back during a start stops it there.
 const path = require('node:path'); const fs = require('node:fs'); const os = require('node:os'); const http = require('node:http'); const { execFileSync } = require('node:child_process'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src'); const DIST = path.join(__dirname, '..', 'dist'); const REPO = path.join(__dirname, '..', '..', '..', 'repo');
-const SHOTS = '/home/claude/shots'; try { fs.mkdirSync(SHOTS, { recursive: true }); } catch { /* none */ }
+const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })(); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+// (Screenshots only with --shots <dir>.)
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const ONLY = process.argv.slice(2).filter((a) => !a.startsWith('-'));
+const ONLY = process.argv.slice(2).filter((a, i, all) => !a.startsWith('-') && all[i - 1] !== '--shots');
 const run = (part) => !ONLY.length || ONLY.includes(part);
 
 (async () => {
@@ -124,7 +125,7 @@ const run = (part) => !ONLY.length || ONLY.includes(part);
     await playUrl(p, `${BASE}/media/stall.webm`, { path: '/films/stall.webm' }); await p.waitForSelector('.kt-player video.kt-video', { timeout: 10000 });
     const t0 = Date.now(); const toast = await toastsSeen(p, 45000, /trying again \(1 of 2\)/);
     ok('computer: a stall mid-way → «trying again (1 of 2)» within about 20 s of the stall', !!toast, toast);
-    if (toast) { await sleep(300); await p.screenshot({ path: path.join(SHOTS, 'P06-recovering-pc1280.png') }); }
+    if (toast) { await sleep(300); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'P06-recovering-pc1280.png') }); }
     const lastGood = await p.evaluate(() => document.querySelector('.kt-video').currentTime);
     const on = await p.waitForFunction((g) => { const v = document.querySelector('.kt-video'); return v && !v.paused && v.currentTime > Math.max(1, g) + 2; }, lastGood, { timeout: 20000 }).then(() => true, () => false);
     const after = await p.evaluate(() => document.querySelector('.kt-video').currentTime);
@@ -141,7 +142,7 @@ const run = (part) => !ONLY.length || ONLY.includes(part);
     await goTo(40); await sleep(2500); await goTo(41); await sleep(1200);
     await p.evaluate(() => window.__emit('mpv', { error: 'stream ended unexpectedly' }));
     const t1 = await toastsSeen(p, 4000, /trying again \(1 of 2\)/); ok('phone (mpv): an error mid-way → «trying again (1 of 2)»', !!t1, t1);
-    if (t1) { await sleep(300); await p.screenshot({ path: path.join(SHOTS, 'P06-recovering-phone412.png') }); }
+    if (t1) { await sleep(300); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'P06-recovering-phone412.png') }); }
     await sleep(800); let opens = (await p.evaluate(() => window.__calls)).filter((x) => x[0] === 'open');
     ok('…mpv opened again at the last good place', opens.length === 2 && Number(opens[1][2].start) >= 40, opens.map((x) => x[2].start));
     await goTo(42); await sleep(1500); await p.evaluate(() => window.__emit('mpv', { error: 'again' })); await sleep(1200);
@@ -174,7 +175,7 @@ const run = (part) => !ONLY.length || ONLY.includes(part);
       const bad = await q.$$eval('.sheet .ext-error-actions button', (bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return { h: r.height, w: r.width, l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
       const minH = kind === 'pc' ? 40 : 48; const touching = bad.some((a, i) => bad.some((b, j) => j > i && !(a.r + 4 <= b.l || b.r + 4 <= a.l || a.b + 4 <= b.t || b.b + 4 <= a.t)));
       ok(`${tag}: buttons ≥ ${minH} px, none touching`, bad.every((x) => x.h >= minH) && !touching, bad);
-      await sleep(800); await q.screenshot({ path: path.join(SHOTS, `P06-fail-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) });
+      await sleep(800); if (SHOTS) await q.screenshot({ path: path.join(SHOTS, `P06-fail-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) });
       if (kind === 'pc' && lang === 'en') {
         await q.click('.sheet button:has-text("Copy details")'); await sleep(400);
         const clip = await q.evaluate(() => navigator.clipboard.readText()).catch(() => '');

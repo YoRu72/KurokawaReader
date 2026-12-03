@@ -1,0 +1,263 @@
+// node tests/nextrules.cjs [--shots <dir>]
+// The next-episode rules (src/player/nextRules.ts, nextHost.ts, streams/nextUp.ts, streams/preload.ts, skipRows.ts).
+// The rules alone: the defaults (99 %, 2 min, «Still watching?» off after 3) and their ranges; when the card shows
+// with no outro (the share, the minutes), with an outro running to the end (its start), with a scene a source names
+// after it (the scene's end), with a guessed scene (the share, or the very end), on a short clip (20 s before its
+// end); a film's post-play point (credits, else 96 %); «watched» at 90 % or at the outro's start; the preload once the
+// card or the end is within the lead (10–30 s), and asked only once per episode however often it is called (the
+// stream search stubbed); a kept place not used near the start, near the end, or past 90 % once watched; the
+// «Still watching?» count. In a browser (clips made here by ffmpeg, the catalogue answered here, a computer at 1280 and
+// a phone at 412, English and Arabic): the card at the outro's start and not before; with no outro at 99 %; the
+// countdown («Starts in 10 s») stopped by a key, nothing started; «Still watching?» after N episodes in a row, Keep
+// watching → the countdown; «watched» kept at 90 % / at the outro; a film's post-play screen (Watch again goes back to
+// the start); Settings → Player's «Skipping» and «Next episode» groups (defaults off/empty, the computer's key hint
+// only on a computer, rows tall enough, a value typed past its range kept at the edge). Shots only with --shots <dir>.
+const path = require('node:path'); const fs = require('node:fs'); const os = require('node:os'); const http = require('node:http'); const { execFileSync } = require('node:child_process'); const esb = require('esbuild');
+const SRC = path.join(__dirname, '..', 'src'); const DIST = path.join(__dirname, '..', 'dist');
+const argv = process.argv.slice(2); const flag = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
+const SHOTS = flag('--shots'); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+// (A real episode for a local check only: KR_REAL_VIDEO=<file>; read where it is, never copied; the tests pass without it.)
+const REAL = process.env.KR_REAL_VIDEO || '';
+let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const load = async (f, plugins = []) => { const out = await esb.build({ entryPoints: [path.join(SRC, f)], bundle: true, write: false, format: 'cjs', platform: 'node', plugins }); const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; };
+
+(async () => {
+  // ---- the rules alone
+  const N = await load('player/nextRules.ts');
+  const D = N.NEXT_DEFAULTS; ok('defaults: the share, 99 %, 2 min, «Still watching?» off, after 3', D.mode === 'percent' && D.percent === 99 && D.minutes === 2 && D.stillWatching === false && D.stillWatchingAfter === 3);
+  const c = N.clampNext({ mode: 'minutes', percent: 50, minutes: 9, stillWatchingAfter: 99, stillWatching: 'yes' });
+  ok('ranges: the share 97–100, minutes 0–3.5, after 1–10; nonsense → the defaults', c.percent === 97 && c.minutes === 3.5 && c.stillWatchingAfter === 10 && c.stillWatching === false && N.clampNext({ percent: 'x' }).percent === 99);
+  const seg = (kind, start, end, o = {}) => ({ kind, start, end, source: 'chapters', confidence: 0.9, ...o });
+  const P = N.clampNext({}); const M = N.clampNext({ mode: 'minutes', minutes: 2 }); const dur = 1420;
+  ok('card, no outro: at 99 % (ceil 1405.8 → 1406)', N.cardAt(dur, [], P) === 1406);
+  ok('card, no outro, minutes: 2 min before the end', N.cardAt(dur, [], M) === 1300);
+  ok('card, an outro running to the end: at its start', N.cardAt(dur, [seg('outro', 1330, 1418)], P) === 1330);
+  ok('card, a mixed outro counts as one', N.cardAt(dur, [seg('mixed', 1330, 1418, { of: 'outro' })], P) === 1330);
+  ok('card, a scene named after the credits: at the scene\'s end (or the share if later)', N.cardAt(dur, [seg('outro', 1300, 1380), seg('post', 1385, 1400)], P) === 1406 && N.cardAt(dur, [seg('outro', 1300, 1380), seg('post', 1385, 1400)], M) === 1400);
+  ok('card, credits ending 60 s early (a guessed scene, longer than the 14 s window): the share', N.cardAt(dur, [seg('outro', 1270, 1360)], P) === 1406);
+  ok('card, credits ending 8 s early (a guessed scene shorter than the window): the very end', N.cardAt(dur, [seg('outro', 1320, 1412)], P) === 1420);
+  ok('card, a 75 s clip: 20 s before its end', N.cardAt(75, [], P) === 55);
+  ok('card due: before / at / the natural end', !N.cardDue(1329, dur, [seg('outro', 1330, 1418)], P) && N.cardDue(1330, dur, [seg('outro', 1330, 1418)], P) && N.cardDue(10, dur, [], P, true));
+  ok('film post-play: at the credits\' start; none known → 96 %', N.postPlayAt(7200, [seg('outro', 6700, 7150)]) === 6700 && N.postPlayAt(7200, []) === 6912);
+  ok('watched: 90 %; at the outro\'s start when known (past the middle)', N.watchedAt(dur, []) === 1278 && N.watchedAt(dur, [seg('outro', 1200, 1290)]) === 1200 && N.watchedAt(dur, [seg('outro', 100, 190)]) === 1278);
+  ok('preload due: the end within the lead; the card within it', !N.preloadDue(1300, dur, 1406, 10) && N.preloadDue(1411, dur, 1406, 10) && N.preloadDue(1320, dur, 1330, 10) && !N.preloadDue(1300, dur, 1330, 10));
+  ok('resume: not in the first 5 s, not in the last 10 s, not past 90 % once watched', !N.resumeAllowed(4, dur) && N.resumeAllowed(300, dur) && !N.resumeAllowed(1415, dur) && N.resumeAllowed(1300, dur) && !N.resumeAllowed(1300, dur, true));
+  ok('a film: no episode and a known title', N.isFilm({ imdbId: 'tt1' }) && !N.isFilm({ imdbId: 'tt1', episode: 2 }) && !N.isFilm({}));
+  { let v = null; const W = new N.StillWatching({ get: () => v, set: (x) => { v = x; } }); const on = N.clampNext({ stillWatching: true, stillWatchingAfter: 2 });
+    W.noteAuto(); const a = W.due(on); W.noteAuto(); const b = W.due(on); const off = W.due(N.clampNext({ stillWatchingAfter: 2 })); W.noteInput();
+    ok('«Still watching?»: asked after N episodes started by themselves in a row; any input starts the count again; off → never', !a && b && !off && W.count === 0 && !W.due(on)); }
+
+  // ---- the preload: asked once per episode (the stream search and the catalogue stubbed)
+  const gathered = [];
+  const stub = { name: 'stubs', setup(b) {
+    b.onResolve({ filter: /^\.\/gather$|^\.\/pick$|^\.\.\/tv\/cinemeta$/ }, (a) => ({ path: a.path, namespace: 'stub' }));
+    b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ loader: 'js', contents: a.path === './gather' ? 'exports.gather = async (t) => { globalThis.__gathered.push(t); return {}; };'
+      : a.path === './pick' ? 'exports.pickPrefs = () => ({ preloadNextEpisodeSources: true, streamAutoPlayTimeoutSeconds: 3 });'
+      : 'exports.meta = async () => ({ id: "tt9", videos: [1, 2, 3].map((e) => ({ id: "tt9:1:" + e, season: 1, episode: e })) }); exports.aired = () => true;' })); } };
+  globalThis.__gathered = gathered;
+  const PL = await load('streams/preload.ts', [stub]);
+  ok('preload lead: the wait × 1000, at least 10 s, at most 30 s', PL.leadMs(3) === 10000 && PL.leadMs(20) === 20000 && PL.leadMs(60) === 30000);
+  await Promise.all([PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 1 }), PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 1 })]); await PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 1 });
+  ok('preload: called three times for one episode → the next one\'s streams asked once (S01E02)', gathered.length === 1 && gathered[0].episode === 2 && gathered[0].season === 1, gathered);
+  await PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 3 }); ok('…the last episode: nothing to preload', gathered.length === 1);
+
+  // ---- in a browser
+  let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('skip the browser part (no playwright)'); end(); return; }
+  const MEDIA = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-nextrules-')); let PROBE;
+  try {
+    fs.writeFileSync(path.join(MEDIA, 'meta.txt'), ';FFMETADATA1\n' + [[0, 5, 'Cold open'], [5, 35, 'Opening'], [35, 120, 'Part A'], [120, 147, 'Ending'], [147, 150, 'Part C']].map(([a, b, tt]) => `[CHAPTER]\nTIMEBASE=1/1000\nSTART=${a * 1000}\nEND=${b * 1000}\ntitle=${tt}\n`).join(''));
+    const enc = ['-map', '0:v', '-map', '1:a', '-t', '150', '-c:v', 'libvpx', '-b:v', '60k', '-g', '5', '-c:a', 'libopus', '-b:a', '16k'];
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=5', '-f', 'lavfi', '-i', 'sine=frequency=440', '-i', path.join(MEDIA, 'meta.txt'), '-map_metadata', '2', '-map_chapters', '2', ...enc, path.join(MEDIA, 'ep.webm')]);
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=5', '-f', 'lavfi', '-i', 'sine=frequency=440', ...enc, path.join(MEDIA, 'plain.webm')]);
+    PROBE = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_chapters', '-show_format', path.join(MEDIA, 'ep.webm')]).toString());
+  } catch { console.log('ffmpeg not available — skipped the browser part'); end(); return; }
+  const MIME = { '.mkv': 'video/x-matroska', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webm': 'video/webm' };
+  const web = http.createServer((req, res) => {
+    let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
+    const f = p.startsWith('/media/') ? path.join(MEDIA, p.slice(7)) : REAL && p === '/real/episode.mkv' ? REAL : path.join(DIST, p);
+    if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+    const size = fs.statSync(f).size; const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || ''); const type = MIME[path.extname(f)] || 'application/octet-stream';
+    if (range) { const a = Number(range[1]), b = range[2] ? Number(range[2]) : size - 1; res.writeHead(206, { 'content-type': type, 'content-range': `bytes ${a}-${b}/${size}`, 'accept-ranges': 'bytes', 'content-length': b - a + 1 }); fs.createReadStream(f, { start: a, end: b }).pipe(res); return; }
+    res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes', 'content-length': size }); fs.createReadStream(f).pipe(res);
+  }).listen(0);
+  const BASE = `http://127.0.0.1:${web.address().port}`; const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const br = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }); const errors = [];
+  const page = async (kind, lang, o = {}) => {
+    const ctx = await br.newContext({ viewport: kind === 'pc' ? { width: 1280, height: 800 } : { width: 412, height: 860 }, colorScheme: 'dark' }); const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(`${kind} ${lang}: ${e.message}`));
+    await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => {
+      const u = new URL(r.request().url());
+      if (/\/meta\/series\/tt0000888\.json$/.test(u.pathname)) return r.fulfill({ headers: cors, json: { meta: { id: 'tt0000888', imdb_id: 'tt0000888', type: 'series', name: 'Test Show', videos: [1, 2, 3].map((e) => ({ id: `tt0000888:1:${e}`, season: 1, episode: e, name: `Part ${e}`, released: `2020-01-0${e}T00:00:00.000Z` })) } } });
+      if (/\/stream\//.test(u.pathname)) return r.fulfill({ headers: cors, json: { streams: [] } });
+      return r.fulfill({ status: 404, body: '', headers: cors });
+    });
+    await p.addInitScript(([k, l, ex, probe]) => {
+      const http = async (o) => { const r = await fetch(o.url, { method: o.method || 'GET', headers: o.headers, body: o.body }); const tx = await r.text(); return { status: r.status, url: o.url, headers: {}, body: o.binary ? btoa(unescape(encodeURIComponent(tx))) : tx }; };
+      if (k === 'pc') { localStorage.setItem('kt.pc.starter', '1'); window.kurokawaTools = new Proxy({ platform: 'desktop', available: true, os: 'linux', list: async () => [], onTasks: () => () => {}, ffprobe: async (pp) => (/ep\.webm$/.test(pp) ? probe : null), http }, { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => undefined) }); }
+      else {
+        const plugin = new Proxy({ addListener: () => ({ remove: () => undefined }), list: async () => ({ tasks: [] }), defaultDir: async () => ({ dir: '/sdcard/Download' }), mpvAvailable: async () => ({ available: false }), ffprobe: async (o) => ({ json: /ep\.webm$/.test(o.path) ? JSON.stringify(probe) : '{}' }), httpRequest: http },
+          { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => ({})) });
+        window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
+      }
+      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); if (ex.still) sessionStorage.setItem('kt.stillwatch', String(ex.still)); localStorage.setItem('kr.lang', l); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.player.hint', '1'); localStorage.setItem('kt.player', JSON.stringify({ autoSubs: false, resume: 'never', controlsTimeout: 2 })); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player', 'tv'], playerWith: 'app', ...(ex.settings || {}) })); }
+    }, [kind, lang, o, PROBE]);
+    await p.goto(`${BASE}/#/`); await p.waitForTimeout(800);
+    return { p, ctx };
+  };
+  const EP = { imdbId: 'tt0000888', season: 1, episode: 1, title: 'Test Show' };
+  const play = async (p, file, meta, segs) => {
+    for (let i = 0; i < 5; i++) { await p.evaluate(([b, f, m]) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: `${b}/media/${f}`, name: 'Test Show · S01E01', path: `/shows/${f}`, meta: m } })), [BASE, file, meta]); if (await p.waitForSelector('.kt-player video.kt-video', { timeout: 3000 }).then(() => true, () => false)) break; }
+    await p.waitForFunction((n) => (document.querySelector('.kt-player')?.dataset.segments ?? '') === String(n), segs, { timeout: 15000 }).catch(() => undefined);
+    await p.waitForFunction(() => document.querySelector('.kt-video')?.duration > 0, null, { timeout: 10000 }).catch(() => undefined);
+  };
+  const seek = (p, s) => p.evaluate((x) => { const v = document.querySelector('.kt-video'); v.currentTime = x; void v.play(); }, s);
+  const card = (p) => p.evaluate(() => { const c = document.querySelector('.kt-next'); return c ? { cls: c.className, text: c.innerText.replace(/\s+/g, ' ') } : null; });
+  const clean = (p) => p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
+  const watched = (p) => p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('kt.player.memory') || '{}')).some((m) => m.watched));
+  const AUTO = { streamPick: { streamAutoPlayMode: 'FIRST_STREAM', streamAutoPlayNextEpisodeEnabled: true, streamAutoPlayTimeoutSeconds: 1 } };
+
+  for (const [kind, lang] of [['pc', 'en'], ['pc', 'ar'], ['phone', 'en'], ['phone', 'ar']]) {
+    const tag = `${kind} ${lang}`; const ar = lang === 'ar';
+    const { p, ctx } = await page(kind, lang, { settings: AUTO }); await play(p, 'ep.webm', EP, 2);
+    await seek(p, 116); await sleep(2000); const before = await card(p);
+    ok(`${tag}: with an outro (120 s): no card at 118 s`, !before, before);
+    await sleep(3000); const c1 = await card(p);
+    ok(`${tag}: …the card at the outro's start, naming S01E02, counting down`, !!c1 && /auto/.test(c1.cls) && /S01E02/.test(c1.text) && (ar ? /يبدأ بعد/.test(c1.text) : /Starts in \d+ s/.test(c1.text)), c1);
+    ok(`${tag}: «watched» kept at the outro's start (80 %, before 90 %)`, await watched(p));
+    await clean(p); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P07-nextcard-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) });
+    const n0 = await p.$eval('.kt-next-count', (e) => e.textContent).catch(() => '');
+    await p.keyboard.press('t'); await sleep(2300);
+    const c2 = await p.evaluate(() => { const c = document.querySelector('.kt-next'); return c ? { stopped: c.classList.contains('stopped'), count: c.querySelector('.kt-next-count')?.hidden, playing: !!document.querySelector('.kt-player:not(.kt-start) video.kt-video') } : null; });
+    ok(`${tag}: any key stops the countdown; the card stays, nothing starts`, c2 && c2.stopped && c2.count === true && c2.playing && !(await p.$('.kt-start')), { n0, c2 });
+    await ctx.close();
+  }
+  { // No outro: the card at 99 % (149 s of 150), not at 140.
+    const { p, ctx } = await page('pc', 'en', { settings: AUTO }); await play(p, 'plain.webm', EP, 0);
+    await seek(p, 140); await sleep(2500); ok('no outro: no card at 142 s', !(await card(p)));
+    await seek(p, 147.5); await p.waitForSelector('.kt-next', { timeout: 6000 }).catch(() => undefined); const at = await p.evaluate(() => document.querySelector('.kt-video').currentTime);
+    ok('no outro: the card at 99 % (≥ 149 s)', !!(await card(p)) && at >= 148.9, at);
+    await ctx.close(); }
+  { // Watched at 90 % with no outro.
+    const { p, ctx } = await page('pc', 'en'); await play(p, 'plain.webm', { ...EP, episode: 2 }, 0);
+    await seek(p, 131); await sleep(2200); const a = await watched(p); await seek(p, 136); await sleep(1500); const b = await watched(p);
+    ok('no outro: not watched at 88 %, watched at 90 %', !a && b, [a, b]);
+    await ctx.close(); }
+  { // «Still watching?» after 3 in a row.
+    const { p, ctx } = await page('phone', 'en', { settings: { ...AUTO, playerNext: { stillWatching: true, stillWatchingAfter: 3 } }, still: 3 }); await play(p, 'ep.webm', EP, 2);
+    await seek(p, 120.5); await p.waitForSelector('.kt-next', { timeout: 6000 }).catch(() => undefined);
+    const s = await p.evaluate(() => { const c = document.querySelector('.kt-next'); return c ? { ask: c.classList.contains('ask'), text: c.innerText.replace(/\s+/g, ' '), count: !!c.querySelector('.kt-next-count') } : null; });
+    ok('3 episodes in a row on their own: «Still watching?» instead of the countdown (Keep watching, Stop, stops in 60 s)', s && s.ask && /Still watching\?/.test(s.text) && /Keep watching/.test(s.text) && /Stop/.test(s.text) && /Stops in (60|59|58) s/.test(s.text) && !s.count, s);
+    await clean(p); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'P07-stillwatching-phone412-en.png') });
+    await p.$eval('.kt-still-yes', (b) => b.click()); await sleep(1300);
+    const s2 = await p.evaluate(() => ({ text: document.querySelector('.kt-next')?.innerText ?? '', n: sessionStorage.getItem('kt.stillwatch') }));
+    ok('Keep watching → the countdown, and the count starts again', /Starts in \d+ s/.test(s2.text) && s2.n === '0', s2);
+    await ctx.close(); }
+  { // Under the count: no question.
+    const { p, ctx } = await page('pc', 'en', { settings: { ...AUTO, playerNext: { stillWatching: true, stillWatchingAfter: 3 } }, still: 2 }); await play(p, 'ep.webm', EP, 2);
+    await seek(p, 120.5); await p.waitForSelector('.kt-next', { timeout: 6000 }).catch(() => undefined);
+    ok('2 in a row (under 3): the countdown, no question', !!(await p.$('.kt-next.auto:not(.ask) .kt-next-count')));
+    await ctx.close(); }
+  for (const [kind, lang] of [['pc', 'en'], ['phone', 'ar']]) { // A film: the post-play screen at its credits.
+    const { p, ctx } = await page(kind, lang); await play(p, 'ep.webm', { imdbId: 'tt0000999', title: 'A Film' }, 2);
+    await seek(p, 118); await sleep(1200); ok(`${kind} ${lang}: a film, before its credits: nothing`, !(await card(p)));
+    await sleep(2500); const pp = await p.evaluate(() => { const c = document.querySelector('.kt-postplay'); return c ? { text: c.innerText.replace(/\s+/g, ' '), buttons: [...c.querySelectorAll('button')].map((b) => b.textContent) } : null; });
+    const want = lang === 'ar' ? ['مشاهدة الشارة', 'إعادة المشاهدة', 'إغلاق المشغّل'] : ['Watch the credits', 'Watch again', 'Close the player'];
+    ok(`${kind} ${lang}: …at the credits the post-play screen (no next-episode card)`, pp && JSON.stringify(pp.buttons) === JSON.stringify(want) && (lang === 'ar' ? /النهاية: A Film/.test(pp.text) : /The end: A Film/.test(pp.text)) && !(await p.$('.kt-next:not(.kt-postplay)')), pp);
+    const sizes = await p.$$eval('.kt-postplay button', (bs) => bs.map((b) => b.getBoundingClientRect().height)); ok(`${kind} ${lang}: its buttons ≥ ${kind === 'pc' ? 40 : 48} px`, sizes.every((x) => x >= (kind === 'pc' ? 40 : 48)), sizes);
+    await clean(p); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P07-postplay-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) });
+    await p.$eval('.kt-post-again', (b) => b.click()); await sleep(800); const at = await p.evaluate(() => document.querySelector('.kt-video').currentTime);
+    ok(`${kind} ${lang}: Watch again → back to the start`, at < 3 && !(await p.$('.kt-postplay')), at);
+    await ctx.close(); }
+
+  // ---- Settings → Player: Skipping and Next episode
+  for (const [kind, lang] of [['pc', 'en'], ['pc', 'ar'], ['phone', 'en'], ['phone', 'ar']]) {
+    const tag = `${kind} ${lang}`; const ar = lang === 'ar';
+    const { p, ctx } = await page(kind, lang); await p.goto(`${BASE}/#/settings/player`); await p.waitForSelector('.kt-skip-rows', { timeout: 15000 }).catch(() => undefined);
+    if (await p.$('#player.collapsed')) await p.click('#player > h3').catch(() => undefined);
+    const g = await p.evaluate(() => { const s = document.querySelector('.kt-skip-rows'); const n = document.querySelector('.kt-next-rows'); return s && n ? { s: s.innerText, n: n.innerText, autos: [...s.querySelectorAll('[data-skip] input')].map((i) => [i.closest('[data-skip]').dataset.skip, i.checked]), addr: s.querySelector('.kt-seg-addr').value } : null; });
+    ok(`${tag}: both groups there`, !!g && (ar ? /التخطّي/.test(g.s) && /الحلقة التالية/.test(g.n) : /Skipping/.test(g.s) && /Next episode/.test(g.n)), g);
+    if (!g) { await ctx.close(); continue; }
+    ok(`${tag}: defaults — the buttons on, every auto-skip off, no service address`, JSON.stringify(g.autos) === JSON.stringify([['buttons', true], ['intro', false], ['recap', false], ['outro', false], ['preview', false]]) && g.addr === '', g);
+    ok(`${tag}: the key hint is the ${kind === 'pc' ? 'computer\'s (Enter)' : 'phone\'s (a gamepad only)'}`, kind === 'pc' ? /Enter/.test(g.s) : !/Enter/.test(g.s) && (ar ? /ذراع التحكّم/.test(g.s) : /gamepad/.test(g.s)), g.s);
+    ok(`${tag}: «Next episode»: the share 99 %, «Still watching?» off`, /99/.test(await p.$eval('.kt-next-rows .kt-buf-num', (i) => i.value)) && !(await p.$eval('.kt-next-rows [data-skip="still"] input', (i) => i.checked)));
+    const hs = await p.$$eval('.kt-skip-rows .switch-row, .kt-next-rows .switch-row, .kt-next-rows .kt-buf-num, .kt-seg-addr, .kt-next-rows .pick-btn', (es) => es.map((e) => Math.round(e.getBoundingClientRect().height)));
+    ok(`${tag}: rows and fields ≥ ${kind === 'pc' ? 40 : 48} px`, hs.every((x) => x >= (kind === 'pc' ? 40 : 48)), hs);
+    const boxes = await p.$$eval('.kt-skip-rows input, .kt-next-rows input, .kt-next-rows .pick-btn', (es) => es.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; }));
+    const touch = boxes.some((a, i) => boxes.some((b, j) => j > i && !(a[1] + 4 <= b[0] || b[1] + 4 <= a[0] || a[3] + 4 <= b[2] || b[3] + 4 <= a[2])));
+    ok(`${tag}: no controls touching`, !touch, boxes);
+    if (kind === 'pc' && lang === 'en') {
+      const pct = p.locator('.kt-next-rows .kt-buf-num').first(); await pct.fill('50'); await pct.dispatchEvent('change'); await sleep(300);
+      ok('pc en: a share typed below 97 kept at 97', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerNext?.percent)) === 97);
+      await p.locator('.kt-skip-rows [data-skip="intro"] input').click(); await sleep(200);
+      ok('pc en: auto-skip of intros switched on (stored)', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerSkip?.auto?.intro)) === true);
+      const addr = p.locator('.kt-seg-addr'); await addr.fill('ftp://nope'); await addr.dispatchEvent('change'); await sleep(200);
+      ok('pc en: an address that is not http(s) is not kept', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerSkip?.base)) === '');
+    }
+    await p.locator('.kt-skip-rows').scrollIntoViewIfNeeded(); await sleep(200);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P07-settings-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) });
+    if (SHOTS) { await p.locator('.kt-next-rows').scrollIntoViewIfNeeded(); await sleep(200); await p.screenshot({ path: path.join(SHOTS, `P07-settings-next-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) }); }
+    await ctx.close();
+  }
+  // ---- KR_REAL_VIDEO=<a real episode> (local only; never part of CI): its own chapters read and classified, the rules
+  // on its real length, and the file played in the test player on a computer and a phone — the first frame or what
+  // the player did instead, timed (the start watchdog must not misfire), the card / «watched» points by its length.
+  if (REAL) {
+    const pr = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_chapters', '-show_format', '-show_streams', REAL]).toString());
+    const dur = Number(pr.format.duration); const chs = (pr.chapters || []).map((x) => ({ start: Number(x.start_time), end: Number(x.end_time), title: x.tags?.title ?? '' }));
+    const CK = await load('player/chapterKinds.ts'); const G = await load('player/segments.ts');
+    console.log(`real: length ${dur.toFixed(3)} s; video ${pr.streams.filter((x) => x.codec_type === 'video').map((x) => `${x.codec_name} ${x.width}x${x.height}`).join()}; chapters ${chs.length}`);
+    for (const ch of chs) console.log(`real: chapter ${ch.start.toFixed(3)}–${ch.end.toFixed(3)} «${ch.title}» → ${CK.chapterKind(ch.title) ?? '(none)'}`);
+    const segsReal = G.merge([CK.chapterSegments(chs, dur)], dur); const P0 = N.clampNext({});
+    console.log(`real: segments ${JSON.stringify(segsReal.map((x) => [x.kind, +x.start.toFixed(1), +x.end.toFixed(1)]))}`);
+    console.log(`real: card at ${N.cardAt(dur, segsReal, P0)} s (99 %); chapters ignored ${N.cardAt(dur, [], P0)} s; minutes (2) ${N.cardAt(dur, [], N.clampNext({ mode: 'minutes' }))} s; watched at ${N.watchedAt(dur, segsReal).toFixed(1)} s; preload from ${(dur - 10).toFixed(1)} s or the card − 10 s`);
+    ok('real: a length past the real-content minimum (the rules apply)', dur >= 121);
+    for (const kind of ['pc', 'phone']) {
+      const { p, ctx } = await page(kind, 'en', { settings: AUTO }); const t0 = Date.now();
+      await p.evaluate((b) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: `${b}/real/episode.mkv`, name: 'Real episode', meta: { imdbId: 'tt0000888', season: 1, episode: 1, title: 'Test Show' } } })), BASE);
+      const r = await p.waitForFunction(() => { const v = document.querySelector('.kt-player video.kt-video'); if (v && v.readyState >= 2 && v.currentTime > 0.2) return { what: 'frame', w: v.videoWidth }; const sh = document.querySelector('.sheet'); if (sh) return { what: 'sheet', text: sh.innerText.slice(0, 160) }; if (v?.error) return { what: 'error', code: v.error.code }; return null; }, null, { timeout: 45000, polling: 250 }).then((h) => h.jsonValue(), () => ({ what: 'nothing in 45 s' }));
+      const secs = (Date.now() - t0) / 1000; const fail = !!(await p.$('.sheet .kt-fail'));
+      console.log(`real ${kind}: after ${secs.toFixed(1)} s → ${JSON.stringify(r)}; recovery's failure screen: ${fail}`);
+      ok(`real ${kind}: the player answered within 35 s (a frame, or a sheet saying why) — no endless spinner`, r.what !== 'nothing in 45 s' && secs <= 35, r);
+      if (r.what === 'frame') {
+        await seek(p, 1400); await sleep(2500); const early = !!(await card(p)); await seek(p, Math.ceil(dur * 0.99) - 0.5); await p.waitForSelector('.kt-next', { timeout: 6000 }).catch(() => undefined);
+        const at = await p.evaluate(() => document.querySelector('.kt-video').currentTime); ok(`real ${kind}: no card at 1402 s; the card at 99 % (${at.toFixed(1)} s)`, !early && !!(await card(p)), { early, at });
+      }
+      if (SHOTS) { await p.screenshot({ path: path.join(SHOTS, `P07-real-${kind === 'pc' ? 'pc1280' : 'phone412'}.png`) }); }
+      await ctx.close();
+    }
+    // (No chapters of its own here? Then a stand-in timestamp service on this machine names an intro and an outro for it —
+    // made-up times, the real file's length —: the button, auto-skip with Undo, the card from the outro, «watched».)
+    const svc = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); res.end(JSON.stringify({ duration: dur, segments: [{ kind: 'intro', start: 90, end: 180 }, { kind: 'outro', start: 1330, end: 1418 }] })); }).listen(0);
+    for (const kind of ['pc', 'phone']) {
+      const { p, ctx } = await page(kind, 'en', { settings: { ...AUTO, playerSkip: { base: `http://127.0.0.1:${svc.address().port}`, auto: { intro: true } } } });
+      await p.evaluate((b) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: `${b}/real/episode.mkv`, name: 'Real episode', meta: { anilistId: 4242, imdbId: 'tt0000888', season: 1, episode: 1, title: 'Test Show' } } })), BASE);
+      await p.waitForFunction(() => document.querySelector('.kt-player')?.dataset.segments === '2', null, { timeout: 20000 }).catch(() => undefined);
+      await seek(p, 88.5); await sleep(2600); const a1 = await p.evaluate(() => document.querySelector('.kt-video').currentTime);
+      const toastT = await p.$$eval('.toast', (es) => es.map((e) => e.innerText.replace(/\s+/g, ' ')));
+      ok(`real ${kind} (stand-in service): auto-skip of the intro at 90 s → 180 s, «Skipped the intro · Undo»`, a1 >= 179.5 && toastT.some((x) => /Skipped the intro/.test(x) && /Undo/.test(x)), { a1, toastT });
+      if (SHOTS && kind === 'pc') { await clean(p); await p.screenshot({ path: path.join(SHOTS, 'P07-real-autoskip-pc1280.png') }); }
+      await p.$eval('.toast .toast-act', (b) => b.click()).catch(() => undefined); await sleep(1500); const a2 = await p.evaluate(() => document.querySelector('.kt-video').currentTime);
+      ok(`real ${kind}: Undo → 90 s, the button «Skip intro» offered, not skipped again`, a2 >= 90 && a2 < 95 && (await p.$eval('.kt-skipseg', (b) => !b.hidden && b.textContent === 'Skip intro').catch(() => false)), a2);
+      if (SHOTS) { await clean(p); await p.screenshot({ path: path.join(SHOTS, `P07-real-skip-${kind === 'pc' ? 'pc1280' : 'phone412'}.png`) }); }
+      await seek(p, 1326); await p.waitForFunction(() => document.querySelector('.kt-video').currentTime >= 1327, null, { timeout: 30000 }).catch(() => undefined); await sleep(500); const before = !!(await card(p)); const w0 = await watched(p);
+      // (A seek this far into a real 1080p file takes a moment to play on: waited for 1292 s, as played. Credits ending 40 s early would be a guessed scene: the card at 99 % then — the rule.)
+      await p.waitForFunction(() => document.querySelector('.kt-video').currentTime >= 1332, null, { timeout: 30000 }).catch(() => undefined); await p.waitForSelector('.kt-next', { timeout: 10000 }).catch(() => undefined); const c = await card(p); const w1 = await watched(p);
+      ok(`real ${kind}: no card at 1328 s; the card from the outro's start (1330 s, credits to the end; the series' list asked beside the anime one, which is unreachable here); «watched» at the outro, not before`, !before && !!c && !w0 && w1, { before, c, w0, w1 });
+      const sk = await p.$eval('.kt-skipseg', (b) => (b.hidden ? null : b.textContent)).catch(() => null);
+      ok(`real ${kind}: the credits' button gives way to the card`, sk === null, sk);
+      if (SHOTS) { await clean(p); await p.screenshot({ path: path.join(SHOTS, `P07-real-card-${kind === 'pc' ? 'pc1280' : 'phone412'}.png`) }); }
+      await ctx.close();
+    }
+    svc.close();
+    { // «watched» at 90 % on the real file with no parts known.
+      const { p, ctx } = await page('pc', 'en'); await p.evaluate((b) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: `${b}/real/episode.mkv`, name: 'Real episode', meta: { imdbId: 'tt0000888', season: 1, episode: 2 } } })), BASE);
+      await p.waitForFunction(() => document.querySelector('.kt-video')?.duration > 0, null, { timeout: 15000 }).catch(() => undefined);
+      await seek(p, 1274); await sleep(2000); const a = await watched(p); await seek(p, 1279); await sleep(2000); const b = await watched(p);
+      ok('real pc: no parts known: not watched at 1276 s (89.9 %), watched past 1278.1 s (90 %)', !a && b, [a, b]); await ctx.close();
+    }
+  }
+  await br.close(); web.close(); fs.rmSync(MEDIA, { recursive: true, force: true });
+  ok('no page errors', errors.length === 0, errors);
+  end();
+})().catch((e) => { console.log('FAIL', e.stack); process.exit(1); });
+function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0); }

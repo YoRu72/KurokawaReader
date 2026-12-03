@@ -20,6 +20,8 @@ export interface Start {
   handover(): void;
   /** Closed from outside (nothing to tell the opener). */
   close(): void;
+  /** A countdown (3-2-1) over the screen: true when it ran out, false when a key or a touch stopped it. */
+  countdown(secs: number, text: (n: number) => string): Promise<boolean>;
 }
 export function openStart(o: { title: string; meta?: { anilistId?: number; episode?: number }; onCancel: () => void; /** The page's sheet put back when the start is left (the chooser the stream was picked in). */ after?: () => void }): Start {
   notePlayerOpen(o.meta);
@@ -49,6 +51,21 @@ export function openStart(o: { title: string; meta?: { anilistId?: number; episo
         ...(a.another ? [act(t('streamAnother'), 'list', 'tonal', () => { cancelled = true; end(); o.onCancel(); playerClosed({ watched: false, meta: o.meta, at: location.hash }); a.another!(); })] : [])));
     },
     handover() { if (!failed) { handed = true; end(); } },
+    countdown(secs, text) {
+      return new Promise<boolean>((resolve) => {
+        if (gone) { resolve(false); return; }
+        let n = secs; const centre = root.querySelector('.kt-centre') as HTMLElement; centre.classList.remove('busy'); root.classList.add('counting');
+        const big = h('b', { class: 'kt-count-big', 'aria-hidden': 'true' }, String(n)); const hint = h('small', { class: 'kt-count-hint' }, t('nextAnyInput'));
+        line.textContent = text(n); centre.prepend(big); centre.append(hint);
+        let timer = 0; let settled = false;
+        const done = (v: boolean) => { if (settled) return; settled = true; window.clearInterval(timer); window.removeEventListener('keydown', onInput, true); window.removeEventListener('pointerdown', onInput, true); big.remove(); hint.remove(); root.classList.remove('counting'); centre.classList.add('busy');
+          // (A press on Back is Back, not «choose another»: its click lands first.)
+          if (v) resolve(true); else window.setTimeout(() => resolve(false), 300); };
+        const onInput = () => done(false);
+        window.addEventListener('keydown', onInput, true); window.addEventListener('pointerdown', onInput, true);
+        timer = window.setInterval(() => { if (gone) { done(false); return; } n--; if (n <= 0) { done(true); return; } big.textContent = String(n); line.textContent = text(n); }, 1000);
+      });
+    },
     close() { end(); },
   };
 }

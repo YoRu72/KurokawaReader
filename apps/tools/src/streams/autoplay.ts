@@ -4,7 +4,7 @@
 // within the start-up time) gives way to the next one after it, from where it would have started, as many times as
 // set; a message names the source it moved to; Back stops it; the user's own choice is never replaced.
 import { toast } from '../ui/dom';
-import { t } from '../i18n';
+import { t, localDigits } from '../i18n';
 import { getSettings } from '../settings';
 import { getEngine } from '../engine';
 import type { Task } from '../engine/types';
@@ -30,6 +30,8 @@ export interface WatchTarget {
   plain: () => Promise<void>;
   /** Played on from the previous episode (the next-episode rules — src/streams/nextUp.ts). */
   next?: boolean;
+  /** Started by the card's countdown: the picked stream announced with 3-2-1 first; any input cancels (the list). */
+  countdown?: boolean;
 }
 // (Another app plays it: failing over is off — what happens there is not seen from here.)
 const external = (): boolean => canPlayExternally() && getSettings().playerWith === 'external';
@@ -78,6 +80,11 @@ export async function watchAuto(w: WatchTarget): Promise<void> {
   const session = await gather(w.target); if (stop) return;
   const ctx = ctxOf(w, prefs);
   const pick = await waitForPick(session, ctx, prefs, () => stop || start.cancelled); if (stop || start.cancelled) return;
+  if (pick && w.countdown) {
+    const go = await start.countdown(3, (n) => t('nextPlaysIn', { name: pick.sourceKind === 'builtin' ? t('streamBuiltin') : pick.sourceName, n: localDigits(n) }));
+    if (start.cancelled) return;
+    if (!go) { start.close(); w.list(); return; }
+  }
   start.close();
   if (!pick) { w.list(); return; }
   await play(w, pick, prefs, { auto: true, session });

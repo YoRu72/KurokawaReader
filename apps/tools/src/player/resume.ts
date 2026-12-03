@@ -4,6 +4,7 @@ import { h, openSheet } from '../ui/dom';
 import { t } from '../i18n';
 import { remember, type PlayerPrefs, type VideoMemory } from './prefs';
 import { fmtTime, type PlayerSource } from './source';
+import { resumeAllowed } from './nextRules';
 
 /** What is kept of the playback now. */
 export interface PlaceNow { pos: number; duration: number; speed: number; sub?: string; subDelay: number }
@@ -16,7 +17,8 @@ export function keepPlace(key: string, now: PlaceNow, src?: PlayerSource): void 
  *  (ask). mpv was told its start when it opened (engine.ts), so nothing is sought for it here. */
 export function startChoice(o: { startAt?: number; mem?: VideoMemory; duration: number; resume: PlayerPrefs['resume']; mpv: boolean }): { seek?: number; ask?: number } {
   if (o.startAt) return o.mpv ? {} : { seek: o.startAt };
-  const m = o.mem; if (!m || !(m.pos > 5 && m.pos < o.duration - 10)) return {};
+  // (Not a place in the first 5 s or the last 10 s, nor one past 90 % of a video already watched: nextRules.ts.)
+  const m = o.mem; if (!m || !resumeAllowed(m.pos, o.duration, !!m.watched)) return {};
   if (o.resume === 'always') return o.mpv ? {} : { seek: m.pos };
   if (o.resume === 'ask') return { ask: m.pos };
   return {};

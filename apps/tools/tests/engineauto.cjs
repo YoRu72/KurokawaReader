@@ -9,6 +9,7 @@
 // once, with a quiet toast; with switching off, the failure screen instead.
 const path = require('node:path'); const fs = require('node:fs'); const http = require('node:http'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src'); const DIST = path.join(__dirname, '..', 'dist');
+const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })(); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true }); // (Screenshots only with --shots <dir>.)
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } };
 
@@ -89,7 +90,7 @@ const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : nu
     await p.waitForSelector('.sheet .chip:has-text("Browser\'s player")', { timeout: 4000 });
     const chips = await p.$$eval('.sheet .chips[aria-label="Engine for this title"] .chip', (es) => es.map((e) => `${e.textContent}${e.classList.contains('on') ? '*' : ''}`));
     ok('the Decoder sheet: the engine for this title, Automatic chosen', chips.join('|') === 'Automatic*|mpv|Browser\'s player', chips);
-    await p.waitForTimeout(800); await p.screenshot({ path: '/home/claude/shots/P06-engine-title-phone412.png' });
+    await p.waitForTimeout(800); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'P06-engine-title-phone412.png') });
     await p.click('.sheet .chip:has-text("Browser\'s player")'); await p.waitForTimeout(800);
     ok('chosen: reopened on the web view', (await engineNow(p)) === 'web');
     const st = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player.engineFor') || '{}'));

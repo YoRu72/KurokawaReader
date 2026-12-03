@@ -980,3 +980,23 @@ html:not(.pc) .kt-abpill button { width: 52px; height: 52px; font-size: 18px; }
 .stream-pick-names .chip-row { margin: 4px 0 8px; }
 html.pc .stream-sheet-list .result-row { padding: 8px 10px; }
 html.pc .stream-group-head { padding-inline: 10px; }
+/* Skip segments (src/player/skipHost.ts): a pill at the end side, above the controls — never over them —; the
+   subtitles move up while it shows; tucked (after ~10 s) it shows only with the controls, flat, beside them. */
+.kt-skipseg { position: absolute; inset-inline-end: 24px; bottom: calc(40px + var(--safe-bottom, 0px)); z-index: 6; min-height: 48px; min-width: 120px; padding: 0 22px; overflow: hidden; border-radius: 999px; border: 0; background: color-mix(in srgb, #fff 94%, transparent); color: #111; font: 600 15px var(--font-ui); box-shadow: 0 6px 20px rgb(0 0 0 / .35); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.kt-skipseg[hidden] { display: none; }
+.kt-skipseg:focus-visible { outline: 3px solid var(--md-primary); outline-offset: 3px; }
+.kt-skipseg-bar { position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; width: 100%; background: rgb(0 0 0 / .35); transition: width .3s linear; }
+.kt-player:not(.hide-ui) .kt-skipseg { bottom: calc(var(--kt-bottom-h, 110px) + 12px); }
+.kt-skipseg.tucked { background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: none; }
+.kt-skipseg.tucked .kt-skipseg-bar { display: none; }
+html.pc .kt-skipseg { min-height: 44px; }
+.kt-player.skip-on.hide-ui .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(40px + 48px + 16px + var(--safe-bottom, 0px))); }
+.kt-player.skip-on:not(.hide-ui) .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(var(--kt-bottom-h, 110px) + 12px + 48px + 16px)); }
+/* The next card: «Still watching?», a countdown stopped by input; a film's post-play screen. */
+.kt-next.stopped .kt-next-ring { display: none; }
+.kt-next.ask .kt-next-text b { font-size: 17px; }
+.kt-next-actions .btn { min-height: 48px; } html.pc .kt-next-actions .btn { min-height: 40px; }
+/* The 3-2-1 before the next episode plays (src/player/starting.ts). */
+.kt-start.counting .kt-centre { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+.kt-count-big { font: 700 64px/1 var(--font-ui); color: #fff; font-variant-numeric: tabular-nums; }
+.kt-count-hint { color: rgb(255 255 255 / .75); font: 500 14px var(--font-ui); }

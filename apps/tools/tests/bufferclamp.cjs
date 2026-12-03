@@ -51,7 +51,8 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
   const web = http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(DIST, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); }).listen(0);
   const base2 = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch(); const errors = [];
-  const SHOTS = '/home/claude/shots'; try { fs.mkdirSync(SHOTS, { recursive: true }); } catch { /* none */ }
+  // (Screenshots only with --shots <dir>.)
+  const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })(); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   for (const kind of ['phone', 'pc']) {
     const ctx = await br.newContext({ viewport: kind === 'pc' ? { width: 1280, height: 800 } : { width: 412, height: 900 }, colorScheme: 'dark' }); const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(`${kind}: ${e.message}`));
     await ctx.route(/raw\.githubusercontent\.com|api\.github\.com/, (r) => r.fulfill({ status: 404, body: '' }));
@@ -88,7 +89,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const boxes = await p.$$eval('.kt-buf-num', (es) => es.map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom]; }));
     ok(`${kind}: the number fields do not touch`, boxes.every((b, i) => i === 0 || b[0] - boxes[i - 1][1] >= 4), boxes);
     await p.locator('.kt-buffer-rows').scrollIntoViewIfNeeded(); await p.waitForTimeout(200);
-    await p.screenshot({ path: path.join(SHOTS, `P06-buffer-${kind === 'pc' ? 'pc1280' : 'phone412'}.png`) });
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P06-buffer-${kind === 'pc' ? 'pc1280' : 'phone412'}.png`) });
     if (kind === 'phone') {
       // (The phone's mpv opened with them: a download played in the app.)
       await p.goto(base2 + '#/'); await p.waitForSelector('.task-card', { timeout: 15000 }); await p.click('.task-card button[aria-label="Play"]');

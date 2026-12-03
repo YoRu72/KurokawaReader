@@ -86,6 +86,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // …and when it runs out, the next episode's stream is picked by the mode and plays.
   await show(); await epSheet('Watch now'); await playing(1); await nearEnd();
   await p.waitForSelector('.kt-next.auto', { timeout: 8000 }).catch(() => undefined);
+  // (The pick announced with 3-2-1 before it plays — src/player/starting.ts countdown, P07.)
+  const counted = await p.waitForSelector('.kt-start.counting .kt-count-big', { timeout: 20000 }).then(() => true, () => false);
+  ok('the countdown ran out: the picked stream announced with 3-2-1 first', counted);
   ok('the countdown ran out: episode 2 picked and playing', await playing(2), { asked, dom: await p.evaluate(() => ({ players: [...document.querySelectorAll('.kt-player')].map((e) => e.className + ' ' + e.getAttribute('aria-label') + ' ' + (e.querySelector('video')?.currentSrc ?? '')), sheets: [...document.querySelectorAll('.sheet')].map((e) => e.innerText.slice(0, 80)), toasts: [...document.querySelectorAll('.toast')].map((e) => e.textContent) })) });
   ok('…its stream asked for from the source', asked.includes(2), asked);
   await leave();
