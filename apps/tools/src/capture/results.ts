@@ -6,7 +6,7 @@
 import { h, icon, iconButton, openSheet, toast, onLongPress } from '../ui/dom';
 import { t, countLabel, countNum, getLang } from '../i18n';
 import { getLib, onLib, setLib } from './live';
-import { findEp, setPinned, uniqueItems, type LibItem, type LibBatch } from './library';
+import { findEp, setPinned, uniqueResults, type LibItem, type LibBatch } from './library';
 import { itemUrl, swapItem, nudgeItem, pickAgain, deleteItems, openItem, showFolder, shareItems, isWeb, dirOf } from './ops';
 import { selectionBar } from './selbar';
 import { saveSelection } from './saveTo';
@@ -24,13 +24,21 @@ export function resultsPane(epId: string, o: { side: boolean; onClose?(): void }
   const mapBox = h('div', { class: 'cap-map-box' });
   const root = h('section', { class: 'cap-results' + (o.side ? ' side' : ''), 'data-ep': epId, 'aria-label': t('capResults') }) as HTMLElement & { dispose(): void };
   const urlCache = new Map<string, Promise<string | null>>();
-  const url = (p: string) => { let u = urlCache.get(p); if (!u) { u = itemUrl(p); urlCache.set(p, u); } return u; };
+  // (Keyed by the file's path AND when it was made: a picture made again under the same name — names without the
+  // time — must not be shown from the old one's address.)
+  const url = (p: string, at = 0) => { const k = `${p}|${at}`; let u = urlCache.get(k); if (!u) { u = itemUrl(p).then((x) => (x && /^https?:/.test(x) && at ? `${x}${x.includes('?') ? '&' : '?'}v=${at}` : x)); urlCache.set(k, u); } return u; };
   let mapCtl: { dispose(): void; picks(times: number[]): void } | null = null;
 
   const run = async (label: string, fn: () => Promise<unknown>) => {
     if (busy) return; busy = label; draw();
     try { await fn(); } catch (e) { toast(t('capFailed', { why: String((e as Error)?.message ?? e).slice(0, 160) }), 'error', 5000); } finally { busy = ''; draw(); }
   };
+  // («Pick again» for the batch, or for one picture: fresh moments; told plainly when none is left — Tools 0.24.4.)
+  const again = (batchId: string, only?: string[]) => run(t('capPickAgain'), async () => {
+    const rep = await pickAgain(epId, batchId, (d, n) => { status.textContent = t('capRemaking', { n: `${num(d)}/${num(n)}` }); }, only); status.textContent = '';
+    if (rep.stale) toast(t('capNoFreshLeft'), 'info', 5000);
+  });
+  const batchOf = (path: string) => findEp(getLib(), epId)?.batches.find((b) => b.items.some((x) => x.path === path))?.id;
   const menu = (it: LibItem, ev?: Event) => {
     const sh = openSheet(it.name, t('close'), { stack: true, at: ev });
     const act = (ic: string, label: string, fn: () => void, off = false) => { const b = h('button', { type: 'button', class: 'dest-row cap-menu-row', disabled: off, onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', null, label)); return b; };
@@ -39,11 +47,13 @@ export function resultsPane(epId: string, o: { side: boolean; onClose?(): void }
       ...(still ? [act('shuffle', t('capSwap'), () => void run(t('capSwap'), async () => { if (!(await swapItem(it.path))) toast(t('capSwapNone')); })),
         act('rewind', t('capEarlier1f'), () => void run(t('capEarlier1f'), () => nudgeItem(it.path, -1))), act('fastForward', t('capLater1f'), () => void run(t('capLater1f'), () => nudgeItem(it.path, 1))),
         act('pin', it.pinned ? t('capUnpin') : t('capPin'), () => setLib(setPinned(getLib(), it.path, !it.pinned)))] : []),
+      ...(it.kind === 'still' || (it.kind === 'gif' && it.t !== undefined && it.end !== undefined) ? [act('refresh', t('capReroll'), () => { const b = batchOf(it.path); if (b) void again(b, [it.path]); }, !!it.pinned)] : []),
+      ...(it.kind === 'gif' && it.t !== undefined ? [act('pin', it.pinned ? t('capUnpin') : t('capPin'), () => setLib(setPinned(getLib(), it.path, !it.pinned)))] : []),
       ...(isWeb(it.path) ? [] : [act('external', t('capOpenFile'), () => void openItem(it.path)), isPc() ? act('folder', t('capShowFolder'), () => void showFolder(it.path)) : act('share', t('share'), () => void shareItems([it.path]))]),
       act('trash', t('capRemove'), () => void (async () => { if (await confirmDelete(1)) await deleteItems([it.path]); })())));
   };
   const tile = (it: LibItem, list: LibItem[]) => {
-    const im = (it.kind === 'clip' ? h('video', { muted: true, preload: 'metadata', playsinline: true }) : h('img', { alt: '', loading: 'lazy' })) as HTMLImageElement; void url(it.path).then((u) => { if (u) im.src = it.kind === 'clip' ? `${u}#t=0.1` : u; });
+    const im = (it.kind === 'clip' ? h('video', { muted: true, preload: 'metadata', playsinline: true }) : h('img', { alt: '', loading: 'lazy' })) as HTMLImageElement; void url(it.path, it.at).then((u) => { if (u) im.src = it.kind === 'clip' ? `${u}#t=0.1` : u; });
     const on = picked.has(it.path);
     const b = h('button', { type: 'button', class: 'cap-rtile' + (it.pinned ? ' pinned' : ''), 'data-kind': it.kind, 'data-path': it.path, 'aria-pressed': selecting ? String(on) : null, 'aria-label': `${it.name}${it.t !== undefined ? ` — ${timeLabel(it.t)}` : ''}`,
       onclick: () => { if (selecting) { if (picked.has(it.path)) picked.delete(it.path); else picked.add(it.path); draw(); return; } const xs = list; openViewer(xs.map((x) => ({ path: x.path, name: x.name, kind: x.kind, t: x.t, end: x.end })), xs.indexOf(it)); } },
@@ -59,7 +69,7 @@ export function resultsPane(epId: string, o: { side: boolean; onClose?(): void }
   function draw(): void {
     const ep = findEp(getLib(), epId); if (!ep) { root.replaceChildren(h('p', { class: 'hint' }, t('capGone'))); return; }
     const batches = ep.batches.filter((b) => !b.all); const latest: LibBatch | undefined = batches[0];
-    const items = uniqueItems(batches.flatMap((b) => b.items)); for (const p of [...picked]) if (!items.some((x) => x.path === p)) picked.delete(p);
+    const items = uniqueResults(batches.flatMap((b) => b.items)); for (const p of [...picked]) if (!items.some((x) => x.path === p)) picked.delete(p);
     const stills = items.filter((x) => x.kind === 'still'), grids = items.filter((x) => x.kind === 'grid'), gifs = items.filter((x) => x.kind === 'gif'), clips = items.filter((x) => x.kind === 'clip');
     const allB = ep.batches.filter((b) => b.all);
     const head = h('div', { class: 'cap-res-head' }, h('h3', { class: 'grow', dir: 'auto' }, o.side ? ep.name : t('capResults')), o.onClose ? iconButton('close', t('close'), () => o.onClose?.()) : null);
@@ -73,7 +83,7 @@ export function resultsPane(epId: string, o: { side: boolean; onClose?(): void }
           ...(io0() ? [] : [{ key: 'make-gif', icon: 'images', label: t('framesGifMake'), disabled: selStills.length < 2, run: () => void (async () => { const { openFramesGif } = await import('./framesGif'); openFramesGif({ items: selStills.map((x) => ({ path: x.path, name: x.name, t: x.t })), epId, name: ep.name.replace(/\.[^.]+$/, ''), dir: selStills[0] && !isWeb(selStills[0].path) ? dirOf(selStills[0].path) : undefined }); })() }])],
         del: { disabled: !picked.size || !!busy, run: () => void (async () => { const ps = [...picked]; if (await confirmDelete(ps.length)) { await deleteItems(ps); picked.clear(); draw(); } })() } })
       : h('div', { class: 'cap-res-acts' },
-        h('button', { type: 'button', class: 'btn tonal', disabled: !!busy || !latest || !latest.items.some((x) => x.kind === 'still' && !x.pinned), onclick: () => void run(t('capPickAgain'), async () => { await pickAgain(epId, latest!.id, (d, n) => { status.textContent = t('capRemaking', { n: `${d}/${n}` }); }); status.textContent = ''; }) }, icon('shuffle'), h('span', null, t('capPickAgain'))),
+        h('button', { type: 'button', class: 'btn tonal', 'data-act': 'pick-again', disabled: !!busy || !latest || !latest.items.some((x) => (x.kind === 'still' || x.kind === 'gif') && !x.pinned), onclick: () => void again(latest!.id) }, icon('shuffle'), h('span', null, t('capPickAgain'))),
         h('button', { type: 'button', class: 'btn tonal', disabled: !items.length, onclick: () => { selecting = true; draw(); } }, icon('check'), h('span', null, t('capSelect'))));
     const body: (HTMLElement | null)[] = [
       group(t('capStills'), stills, 'stills'), group(t('capGrids'), grids, 'grids'), group(t('capGifs'), gifs, 'gifs'), group(t('capClips'), clips, 'clips'),

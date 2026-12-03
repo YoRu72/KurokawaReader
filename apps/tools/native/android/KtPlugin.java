@@ -402,44 +402,143 @@ public class KtPlugin extends Plugin {
         if (call == null) return;
         Intent data = result.getData(); Uri tree = data != null ? data.getData() : null;
         if (tree == null) { call.reject("cancelled"); return; }
-        try { getContext().getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (Exception ignored) {}
+        // (Tools 0.24.4: the grant kept with the flags the picker really gave — asking for write when only read was
+        // given throws, and the folder would be lost after a restart; the reason kept, not swallowed.)
+        String grantWhy = null;
+        try {
+            int fl = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            if (fl == 0) fl = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+            getContext().getContentResolver().takePersistableUriPermission(tree, fl);
+        } catch (Exception e) { grantWhy = e.getClass().getSimpleName() + ": " + e.getMessage(); }
         // (libtorrent and the downloader write to paths: a tree on the primary storage is turned into its path;
         // another storage keeps the URI, and the engine downloads into the app's folder — the limitation is said
         // in the docs.)
         String path = pathOfTree(tree);
-        JSObject r = new JSObject(); r.put("dir", path != null ? path : tree.toString()); r.put("uri", tree.toString()); r.put("writable", path != null && KtEngine.writable(new File(path))); call.resolve(r);
+        // (A folder the provider will not let the app create files in — a storage's root, Download's root or Android/data
+        // on some phones — is said at once: «choose another folder», never a save that silently does nothing.)
+        boolean canWrite = false; String treeName = null;
+        try { DocumentFile d = DocumentFile.fromTreeUri(getContext(), tree); canWrite = d != null && d.isDirectory() && d.canWrite(); treeName = d != null ? d.getName() : null; } catch (Exception e) { if (grantWhy == null) grantWhy = e.getClass().getSimpleName() + ": " + e.getMessage(); }
+        JSObject r = new JSObject(); r.put("dir", path != null ? path : tree.toString()); r.put("uri", tree.toString()); r.put("writable", path != null && KtEngine.writable(new File(path)));
+        r.put("treeWritable", canWrite); if (treeName != null) r.put("name", treeName); if (grantWhy != null) r.put("grantWhy", grantWhy);
+        call.resolve(r);
+    }
+    /** A failure of one file, said plainly (`why`: a short code the page turns into words) and technically (`tech`:
+     *  the exception's class and message, `step`: where it happened) for the save log the owner can copy. */
+    private static JSObject saveFail(String name, String why, String step, Exception e) {
+        JSObject f = new JSObject(); f.put("name", name); f.put("why", why); f.put("step", step);
+        f.put("tech", e == null ? why : e.getClass().getName() + ": " + (e.getMessage() == null ? "" : e.getMessage())); return f;
+    }
+    private static String whyOf(Exception e) {
+        String m = String.valueOf(e.getMessage()); if (e instanceof SecurityException || m.contains("EACCES") || m.contains("Permission denied")) return "noAccess";
+        if (m.contains("ENOSPC") || m.contains("No space")) return "noSpace"; if (e instanceof java.io.FileNotFoundException && m.contains("ENOENT")) return "missing";
+        return m.length() > 0 && !"null".equals(m) ? m : e.getClass().getSimpleName();
     }
     /** Tools 0.24.3 — files copied into a folder chosen with the system's picker, written through its document provider
      *  (a path in Pictures/ refuses the copier's «.ktpart» names without All files access, and a memory card has no path
      *  at all). Each file: a new document of the same name (the provider adds « (1)» when it is taken); a failure is
-     *  said with its reason and leaves no half file. Progress as «files» events of `id`; the answer: what was saved,
-     *  what was not and why, and the folder's name. */
+     *  said with its reason and leaves no half file. Tools 0.24.4: each copy checked afterwards THROUGH THE TREE (the
+     *  document's own size against the source's — a path listing of Pictures/ sees nothing without All files access),
+     *  the source opened as a file or a content: address, and every failure's technical reason given back.
+     *  Progress as «files» events of `id`; the answer: what was saved (the names the provider gave), what was not and
+     *  why, and the folder's name. */
     @PluginMethod public void treeSave(PluginCall call) {
         final String uri = call.getString("uri", ""); final String id = call.getString("id", "treesave"); final java.util.List<String> paths = strings(call.getArray("paths"));
         bg.execute(() -> {
-            try {
-                DocumentFile root = DocumentFile.fromTreeUri(getContext(), Uri.parse(uri));
-                if (root == null || !root.isDirectory() || !root.canWrite()) { call.reject("noAccess"); return; }
-                JSArray saved = new JSArray(); JSArray failed = new JSArray(); int n = 0;
-                for (String p : paths) {
-                    File src = fileOf(p); String name = src.getName(); DocumentFile out = null;
-                    try {
-                        if (!src.isFile()) throw new java.io.IOException("missing");
-                        String mime = mimeOf(name); out = root.createFile(mime == null ? "application/octet-stream" : mime, name);
-                        if (out == null) throw new java.io.IOException("noAccess");
-                        try (java.io.InputStream in = new java.io.FileInputStream(src); java.io.OutputStream os = getContext().getContentResolver().openOutputStream(out.getUri(), "w")) {
-                            if (os == null) throw new java.io.IOException("noAccess");
-                            byte[] b = new byte[1 << 16]; int k; while ((k = in.read(b)) > 0) os.write(b, 0, k);
-                        }
-                        saved.put(out.getName() != null ? out.getName() : name); out = null;
-                    } catch (Exception e) {
-                        if (out != null) try { out.delete(); } catch (Exception ignored) {}
-                        JSObject f = new JSObject(); f.put("name", name); f.put("why", e.getMessage() == null ? e.toString() : e.getMessage()); failed.put(f);
+            DocumentFile root;
+            try { root = DocumentFile.fromTreeUri(getContext(), Uri.parse(uri)); }
+            catch (Exception e) { call.reject("noAccess", "noAccess", e); return; }
+            if (root == null || !root.isDirectory() || !root.canWrite()) { JSObject d = new JSObject(); d.put("step", "open folder"); d.put("tech", "tree not writable: " + uri + (root == null ? " (null)" : " exists=" + root.exists() + " dir=" + root.isDirectory() + " write=" + root.canWrite())); call.reject("noAccess", "noAccess", null, d); return; }
+            JSArray saved = new JSArray(); JSArray failed = new JSArray(); int n = 0;
+            for (String p : paths) {
+                String name = nameOfSource(p); DocumentFile out = null; String step = "read source";
+                try {
+                    long size = sourceSize(p); if (size < 0) throw new java.io.FileNotFoundException("ENOENT " + p);
+                    String mime = mimeOf(name); step = "create document";
+                    out = root.createFile(mime == null ? "application/octet-stream" : mime, name);
+                    if (out == null) throw new java.io.IOException("createFile returned null in " + uri);
+                    step = "write";
+                    try (java.io.InputStream in = openSource(p); java.io.OutputStream os = getContext().getContentResolver().openOutputStream(out.getUri(), "w")) {
+                        if (in == null) throw new java.io.FileNotFoundException("ENOENT " + p);
+                        if (os == null) throw new java.io.IOException("openOutputStream returned null for " + out.getUri());
+                        byte[] b = new byte[1 << 16]; int k; while ((k = in.read(b)) > 0) os.write(b, 0, k); os.flush();
                     }
-                    n++; JSObject ev = new JSObject(); ev.put("id", id); ev.put("status", "progress"); ev.put("files", n); ev.put("ofFiles", paths.size()); notifyListeners("files", ev, true);
+                    step = "verify"; long got = out.length();
+                    if (size > 0 && got != size) throw new java.io.IOException("short copy: " + got + " of " + size + " bytes at " + out.getUri());
+                    saved.put(out.getName() != null ? out.getName() : name); out = null;
+                } catch (Exception e) {
+                    if (out != null) try { out.delete(); } catch (Exception ignored) {}
+                    failed.put(saveFail(name, whyOf(e), step, e));
                 }
-                JSObject r = new JSObject(); r.put("saved", saved); r.put("failed", failed); r.put("name", root.getName()); call.resolve(r);
-            } catch (Exception e) { call.reject(e.getMessage() == null ? e.toString() : e.getMessage()); }
+                n++; JSObject ev = new JSObject(); ev.put("id", id); ev.put("status", "progress"); ev.put("files", n); ev.put("ofFiles", paths.size()); notifyListeners("files", ev, true);
+            }
+            JSObject r = new JSObject(); r.put("saved", saved); r.put("failed", failed); r.put("name", root.getName()); call.resolve(r);
+        });
+    }
+    /** A source given as a path, a file: address or a content: address. */
+    private java.io.InputStream openSource(String p) throws Exception {
+        if (p.startsWith("content:")) return getContext().getContentResolver().openInputStream(Uri.parse(p));
+        return new java.io.FileInputStream(fileOf(p));
+    }
+    private long sourceSize(String p) {
+        if (p.startsWith("content:")) { try (android.os.ParcelFileDescriptor fd = getContext().getContentResolver().openFileDescriptor(Uri.parse(p), "r")) { return fd == null ? -1 : fd.getStatSize(); } catch (Exception e) { return -1; } }
+        File f = fileOf(p); return f.isFile() ? f.length() : -1;
+    }
+    private String nameOfSource(String p) {
+        if (p.startsWith("content:")) { DocumentFile d = DocumentFile.fromSingleUri(getContext(), Uri.parse(p)); String n = d != null ? d.getName() : null; if (n != null) return n; String s = Uri.parse(p).getLastPathSegment(); return s == null ? "file" : s.replaceAll(".*[/:]", ""); }
+        return fileOf(p).getName();
+    }
+    /** Tools 0.24.4 — the one-tap «Save to gallery»: each file put in Pictures/`album` through the system's media store
+     *  (Android 10 and later: no picker, no permission, seen at once by the gallery; written pending, then published,
+     *  so a half file is never shown); before Android 10, copied into the public Pictures folder and scanned. Each copy
+     *  checked (the size the store reports against the source's). The answer as treeSave's, the folder «Pictures/album». */
+    @PluginMethod public void mediaSave(PluginCall call) {
+        final String id = call.getString("id", "mediasave"); final java.util.List<String> paths = strings(call.getArray("paths"));
+        final String album = call.getString("album", "Kurokawa").replaceAll("[\\\\/:*?\"<>|]+", "_");
+        bg.execute(() -> {
+            JSArray saved = new JSArray(); JSArray failed = new JSArray(); int n = 0; android.content.ContentResolver cr = getContext().getContentResolver();
+            for (String p : paths) {
+                String name = nameOfSource(p); String step = "read source"; Uri item = null;
+                try {
+                    long size = sourceSize(p); if (size < 0) throw new java.io.FileNotFoundException("ENOENT " + p);
+                    String mime = mimeOf(name); if (mime == null) mime = "application/octet-stream"; boolean video = mime.startsWith("video/");
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        step = "insert";
+                        Uri table = video ? android.provider.MediaStore.Video.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY) : android.provider.MediaStore.Images.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY);
+                        android.content.ContentValues v = new android.content.ContentValues();
+                        v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name); v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
+                        v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/" + album); v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+                        item = cr.insert(table, v); if (item == null) throw new java.io.IOException("MediaStore insert returned null (" + mime + ")");
+                        step = "write";
+                        try (java.io.InputStream in = openSource(p); java.io.OutputStream os = cr.openOutputStream(item, "w")) {
+                            if (in == null) throw new java.io.FileNotFoundException("ENOENT " + p); if (os == null) throw new java.io.IOException("openOutputStream returned null for " + item);
+                            byte[] b = new byte[1 << 16]; int k; while ((k = in.read(b)) > 0) os.write(b, 0, k); os.flush();
+                        }
+                        step = "publish"; android.content.ContentValues done = new android.content.ContentValues(); done.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0); cr.update(item, done, null, null);
+                        step = "verify"; String got = name; long len = -1;
+                        try (android.database.Cursor c = cr.query(item, new String[] { android.provider.MediaStore.MediaColumns.DISPLAY_NAME, android.provider.MediaStore.MediaColumns.SIZE }, null, null, null)) { if (c != null && c.moveToFirst()) { got = c.getString(0); len = c.getLong(1); } }
+                        if (size > 0 && len >= 0 && len != size) { try (android.os.ParcelFileDescriptor fd = cr.openFileDescriptor(item, "r")) { len = fd == null ? -1 : fd.getStatSize(); } }
+                        if (size > 0 && len != size) throw new java.io.IOException("short copy: " + len + " of " + size + " bytes at " + item);
+                        saved.put(got == null ? name : got); item = null;
+                    } else {
+                        step = "permission";
+                        if (androidx.core.content.ContextCompat.checkSelfPermission(getContext(), android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) throw new SecurityException("WRITE_EXTERNAL_STORAGE not granted");
+                        step = "create file"; File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), album);
+                        if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("mkdirs failed: " + dir);
+                        String stem = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : name, ext = name.contains(".") ? name.substring(name.lastIndexOf('.')) : "";
+                        File dst = new File(dir, name); for (int k = 1; dst.exists(); k++) dst = new File(dir, stem + " (" + k + ")" + ext);
+                        step = "write";
+                        try (java.io.InputStream in = openSource(p); java.io.OutputStream os = new java.io.FileOutputStream(dst)) { if (in == null) throw new java.io.FileNotFoundException("ENOENT " + p); byte[] b = new byte[1 << 16]; int k; while ((k = in.read(b)) > 0) os.write(b, 0, k); }
+                        step = "verify"; if (size > 0 && dst.length() != size) { dst.delete(); throw new java.io.IOException("short copy: " + dst.length() + " of " + size + " bytes at " + dst); }
+                        android.media.MediaScannerConnection.scanFile(getContext(), new String[] { dst.getAbsolutePath() }, new String[] { mime }, null);
+                        saved.put(dst.getName());
+                    }
+                } catch (Exception e) {
+                    if (item != null) try { cr.delete(item, null, null); } catch (Exception ignored) {}
+                    failed.put(saveFail(name, whyOf(e), step, e));
+                }
+                n++; JSObject ev = new JSObject(); ev.put("id", id); ev.put("status", "progress"); ev.put("files", n); ev.put("ofFiles", paths.size()); notifyListeners("files", ev, true);
+            }
+            JSObject r = new JSObject(); r.put("saved", saved); r.put("failed", failed); r.put("name", android.os.Environment.DIRECTORY_PICTURES + "/" + album); call.resolve(r);
         });
     }
     /** Whether a folder chosen before can still be written to (its grant held, the folder there); its name. */

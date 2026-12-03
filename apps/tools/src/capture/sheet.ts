@@ -15,7 +15,7 @@ import { GRID_PRESETS, GRID_BACKGROUNDS, type GridPreset } from './grid';
 import { captureIO } from './io';
 import { prepare, previewTiles, enqueue, pickOptions, timeLabel, estimateAll, type CaptureSource, type CaptureJob, type PreparedPicks } from './job';
 import { formatBytes } from '../i18n';
-import { rerollOne, nudge, pickStills } from './pick';
+import { nudge, freshStills, nextSeed } from './pick';
 import { gifControls } from './gifControls';
 import { cleanLook } from './gifLook';
 import type { Pick } from './types';
@@ -28,8 +28,8 @@ export function openCapture(ctx: CaptureCtx): void {
   openClose?.();
   const io = captureIO(); const store = getSettings().capture; const presets = allPresets(store);
   let r: Recipe = cleanRecipe(store?.last ?? presets.find((p) => p.id === store?.lastPreset)?.recipe ?? DEFAULT_RECIPE);
-  let presetId = store?.lastPreset ?? 'b:stills'; let seed = (Date.now() & 0x7fffffff) >>> 0;
-  let prep: PreparedPicks | null = null; let picks: Pick[] = []; let busy = false; let cancelled = false; const tileUrls = new Map<number, string>();
+  let presetId = store?.lastPreset ?? 'b:stills'; let seed = nextSeed();
+  let prep: PreparedPicks | null = null; let picks: Pick[] = []; /** Moments shown in this sheet (Tools 0.24.4: «Pick again» never shows one twice until none is left). */ let shown: number[] = []; let busy = false; let cancelled = false; const tileUrls = new Map<number, string>();
   let job: CaptureJob | null = null; let unJob: (() => void) | null = null;
   const streaming = !!ctx.source.stream && !ctx.source.stream.complete();
   const remember = () => updateSettings({ capture: { ...(getSettings().capture ?? { presets: [] }), presets: getSettings().capture?.presets ?? [], last: r, lastPreset: presetId } });
@@ -173,7 +173,7 @@ export function openCapture(ctx: CaptureCtx): void {
     const redo = (np: Pick) => { picks[i] = np; const u = tileUrls.get(i); if (u) URL.revokeObjectURL(u); tileUrls.delete(i); drawPreview(); ctx.marks?.(picks.filter((x) => !x.off).map((x) => x.t)); void loadTiles([i]); };
     sh.body.append(
       act(picks[i].off ? t('capPutBack') : t('capLeaveOut'), picks[i].off ? 'undo' : 'close', () => { picks[i] = { ...picks[i], off: !picks[i].off }; drawPreview(); paintExample(); ctx.marks?.(picks.filter((x) => !x.off).map((x) => x.t)); }),
-      act(t('capReroll'), 'shuffle', () => { seed = (seed + 7919) >>> 0; const np = rerollOne(prep!.scan, picks, i, pickOptions(r, seed), seed)[i]; redo(np); }),
+      act(t('capReroll'), 'shuffle', () => { seed = (seed + 7919) >>> 0; const f = freshStills(prep!.scan, picks, [i], pickOptions(r, seed), shown, seed); if (f.stale.length) { toast(t('capNoFreshLeft')); shown = picks.map((x) => x.t); } shown.push(f.picks[i].t); redo(f.picks[i]); }),
       act(t('capEarlier1s'), 'rewind', () => redo(nudge(prep!.scan, picks[i], -1, 'second'))), act(t('capEarlier1f'), 'rewind', () => redo(nudge(prep!.scan, picks[i], -1, 'frame'))),
       act(t('capLater1f'), 'fastForward', () => redo(nudge(prep!.scan, picks[i], 1, 'frame'))), act(t('capLater1s'), 'fastForward', () => redo(nudge(prep!.scan, picks[i], 1, 'second'))));
   };
@@ -182,13 +182,18 @@ export function openCapture(ctx: CaptureCtx): void {
     for (const i of which) { if (cancelled) return; await previewTiles(ctx.source, [picks[i]], 320, (_, img) => { const u = URL.createObjectURL(new Blob([img as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' })); tileUrls.set(i, u); const el = preview.querySelectorAll('.cap-tile')[i]; const w = el?.querySelector('.cap-tile-wait'); if (w) w.replaceWith(h('img', { src: u, alt: '' })); }, { id: `capprev-${i}`, isCancelled: () => cancelled }).catch(() => undefined); }
   };
   const refreshTiles = () => { for (const u of tileUrls.values()) URL.revokeObjectURL(u); tileUrls.clear(); drawPreview(); paintExample(); ctx.marks?.(picks.filter((x) => !x.off).map((x) => x.t)); void loadTiles(); };
-  const pickAgain = () => { if (!prep) { void runPreview(); return; } seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; picks = pickStills(prep.scan, r.count, { ...pickOptions(r, seed), random: true }); refreshTiles(); };
+  const pickAgain = () => {
+    if (!prep) { void runPreview(); return; } seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    const f = freshStills(prep.scan, picks.map((x) => ({ ...x, off: undefined })), picks.map((_, i) => i), pickOptions(r, seed), shown, seed);
+    if (f.stale.length) { toast(t('capNoFreshLeft')); shown = []; }
+    picks = f.picks.slice().sort((a, b) => a.t - b.t); shown.push(...picks.map((x) => x.t)); refreshTiles();
+  };
 
   const runPreview = async () => {
     if (busy) return; busy = true; drawActions(); status.replaceChildren(progressLine(t('capPhaseScan'), 0));
     try {
       prep = await prepare(ctx.source, r, seed, { id: `capprep${Date.now().toString(36)}`, onProgress: (p) => status.replaceChildren(progressLine(t('capPhaseScan'), p)), isCancelled: () => cancelled });
-      picks = prep.picks; status.replaceChildren(); if ((r.stills || r.grid) && picks.length < r.count) status.append(h('small', { class: 'src' }, t('capFewer', { n: countLabel(picks.length) })));
+      picks = prep.picks; shown = picks.map((x) => x.t); status.replaceChildren(); if ((r.stills || r.grid) && picks.length < r.count) status.append(h('small', { class: 'src' }, t('capFewer', { n: countLabel(picks.length) })));
       refreshTiles(); draw();
     } catch (e) { status.replaceChildren(h('p', { class: 'hint error' }, why(e))); } finally { busy = false; drawActions(); }
   };

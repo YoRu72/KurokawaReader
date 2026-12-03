@@ -18,9 +18,10 @@ for (const d of [MEDIA, TMP, OUT]) fs.mkdirSync(d, { recursive: true });
 const SHOTS = process.env.CAP_SHOTS || ''; const CAP1_SHOTS = process.env.CAP1_SHOTS || ''; const VIDEO = process.env.CAP_VIDEO || ''; const REAL = process.env.KR_REAL_VIDEO || '';
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, (REAL ? 1500 : 900) * 1000).unref();
+// (Tools 0.24.4: every random source seeded — the same clips each run, so the picks and the checks on them repeat.)
 // Three made-up clips: eight scenes each (moving test patterns, no text drawn by ffmpeg), a hard cut every 3 s.
 const clip = (name, order) => {
-  const srcs = ['testsrc2=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=30', 'life=size=640x360:rate=25:mold=10:ratio=0.5', 'testsrc=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=110', 'mptestsrc=rate=25', 'cellauto=size=640x360:rate=25:rule=90', 'life=size=640x360:rate=25:mold=4:ratio=0.3:seed=7'];
+  const srcs = ['testsrc2=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=30:seed=11', 'life=size=640x360:rate=25:mold=10:ratio=0.5:seed=3', 'testsrc=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=110:seed=13', 'mptestsrc=rate=25', 'cellauto=size=640x360:rate=25:rule=90:seed=17', 'life=size=640x360:rate=25:mold=4:ratio=0.3:seed=7'];
   const ss = order.map((i) => srcs[i]); const args = ['-loglevel', 'error', '-y']; ss.forEach((s) => args.push('-f', 'lavfi', '-t', '3', '-i', s));
   args.push('-filter_complex', ss.map((_, i) => `[${i}:v]scale=640:360,format=yuv420p,setsar=1,fps=25[v${i}]`).join(';') + ';' + ss.map((_, i) => `[v${i}]`).join('') + `concat=n=${ss.length}:v=1:a=0[o]`, '-map', '[o]', '-c:v', 'libvpx', '-b:v', '800k', '-g', '25', path.join(MEDIA, name));
   execFileSync('ffmpeg', args);
@@ -30,6 +31,12 @@ catch { if (process.env.KT_REQUIRE_FFMPEG) { console.log('FAIL ffmpeg is require
 // (Tools 0.24.3: a clip dark for its first half — the frame a tenth of the way in is black.)
 try { execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-t', '10', '-i', 'color=c=black:size=640x360:rate=25', '-f', 'lavfi', '-t', '10', '-i', 'testsrc2=size=640x360:rate=25', '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0,format=yuv420p[o]', '-map', '[o]', '-c:v', 'libvpx', '-b:v', '600k', '-g', '25', path.join(MEDIA, 'Dark Start - 01.webm')]); } catch { /* checked below */ }
 const C4 = path.join(MEDIA, 'Dark Start - 01.webm');
+// (Tools 0.24.4: «Pick again» — sixteen scenes that look plainly different, 3 s each.)
+const FRESH_SRCS = ['testsrc2=size=640x360:rate=25', 'smptebars=size=640x360:rate=25', 'mandelbrot=size=640x360:rate=25', 'rgbtestsrc=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=30:seed=11', 'colorchart=rate=25', 'life=size=640x360:rate=25:mold=10:ratio=0.5:seed=3', 'mandelbrot=size=640x360:rate=25:start_x=-0.743643887037158704752191506114774:start_y=-0.131825904205311970493132056385139:start_scale=0.05', 'yuvtestsrc=size=640x360:rate=25', 'zoneplate=size=640x360:rate=25:kt2=10:kx2=200:ky2=200', 'testsrc=size=640x360:rate=25', 'smptehdbars=size=640x360:rate=25', 'mptestsrc=rate=25', 'colorspectrum=size=640x360:rate=25', 'pal75bars=size=640x360:rate=25', 'cellauto=size=640x360:rate=25:rule=110:seed=13'];
+const C5 = path.join(MEDIA, 'Fresh Picks - 01.webm');
+// (Each source twice — the second time turned to other colours and mirrored —: 32 scenes, 96 s.)
+const FRESH_ALL = [...FRESH_SRCS, ...FRESH_SRCS.slice(8), ...FRESH_SRCS.slice(0, 8)];
+try { const a = ['-loglevel', 'error', '-y']; FRESH_ALL.forEach((x) => a.push('-f', 'lavfi', '-t', '3', '-i', x)); a.push('-filter_complex', FRESH_ALL.map((_, i) => `[${i}:v]scale=640:360,format=yuv420p,setsar=1,fps=25${i >= 16 ? ',hue=h=150:s=1.4,hflip' : ''}[v${i}]`).join(';') + ';' + FRESH_ALL.map((_, i) => `[v${i}]`).join('') + `concat=n=${FRESH_ALL.length}:v=1:a=0[o]`, '-map', '[o]', '-c:v', 'libvpx', '-b:v', '900k', '-g', '25', C5); execFileSync('ffmpeg', a); } catch { /* checked below */ }
 const C1 = path.join(MEDIA, 'Made-up Show - 01.webm'), C2 = path.join(MEDIA, 'Made-up Show - 02.webm'), C3 = path.join(MEDIA, 'Made-up Show - 03.webm');
 
 /* ---- the node side of both fakes: only inside ROOT (and the real episode, read-only, when asked) ---- */
@@ -55,6 +62,8 @@ const node = {
   list({ path: p }) { guard(p); return fs.existsSync(p) ? fs.readdirSync(p).map((name) => ({ name })) : []; },
   stat({ path: p }) { if (!inside(p)) return { exists: false }; if (!fs.existsSync(p)) return { exists: false }; const s = fs.statSync(p); return { exists: true, size: s.size, mtime: s.mtimeMs, dir: s.isDirectory() }; },
   copy({ paths, dest }) { guard(dest); for (const p of paths) { guard(p); fs.copyFileSync(p, path.join(dest, path.basename(p))); } return { id: 'c' }; },
+  // (A document provider's or the media store's copy: a name taken gets « (1)», « (2)»…, as Android's do.)
+  copyUnique({ paths, dest }) { guard(dest); fs.mkdirSync(dest, { recursive: true }); return paths.map((p) => { guard(p); const b = path.basename(p); const ext = path.extname(b); const stem = b.slice(0, b.length - ext.length); let n = b; for (let k = 1; fs.existsSync(path.join(dest, n)); k++) n = `${stem} (${k})${ext}`; fs.copyFileSync(p, path.join(dest, n)); return n; }); },
 };
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webm': 'video/webm', '.png': 'image/png', '.jpg': 'image/jpeg', '.gif': 'image/gif' };
 const web = http.createServer((req, res) => {
@@ -66,7 +75,7 @@ const web = http.createServer((req, res) => {
 
 /* ---- the two made-up hosts (run in the page) ---- */
 const PHONE = ([lang, port, out, section]) => {
-  const call = (op, o) => window.__node(op, o);
+  const call = (op, o) => window.__node(op, o); window.__ktTestSeed = 20261202; // (Tools 0.24.4: the picker's draws fixed — every run the same)
   window.__tasks = window.__tasks || []; window.__ls = {}; window.__emit = (ev, data) => { for (const f of window.__ls[ev] || []) f(data); };
   const api = {
     addListener: async (ev, fn) => { (window.__ls[ev] ||= []).push(fn); return { remove() { window.__ls[ev] = (window.__ls[ev] || []).filter((x) => x !== fn); } }; },
@@ -76,17 +85,22 @@ const PHONE = ([lang, port, out, section]) => {
     writeTemp: async (o) => ({ path: await call('writeTemp', o) }), writeTempBytes: async (o) => ({ path: await call('writeTempBytes', o) }),
     uriRead: async (o) => { const b64 = await call('read', o); return { b64, size: atob(b64).length, whole: true }; }, uriWrite: (o) => call('write', o), deletePath: (o) => call('remove', o),
     filesMkdir: (o) => call('mkdir', o), filesRename: (o) => call('rename', o), filesList: async (o) => ({ items: await call('list', o) }), filesStat: (o) => call('stat', o),
-    pickDir: async () => ({ dir: out, uri: 'content://com.android.externalstorage.documents/tree/primary%3APictures%2FKurokawa' }),
-    // (The system picker's folder written through its provider — made up: the first file refused, the rest copied.)
-    treeSave: async (o) => { const base = (x) => x.split('/').pop(); await call('mkdir', { path: `${out}/tree` }); const okp = o.paths.slice(1); await call('copy', { paths: okp, dest: `${out}/tree` }); window.__treeUsed = (window.__treeUsed || 0) + 1; return { saved: okp.map(base), failed: [{ name: base(o.paths[0]), why: 'noAccess' }], name: 'Kurokawa' }; },
-    treeOk: async () => ({ ok: !!window.__treeUsed, name: 'Kurokawa' }), clipsDir: async () => ({ dir: `${out}/Movies/KUROKAWACLIPS` }), openWith: async (o) => { window.__opened = o; }, mediaScan: async () => ({}),
+    // (Tools 0.24.4: a folder the provider refuses to write in, when the walk asks for one.)
+    pickDir: async () => (window.__refuse ? { dir: 'content://com.android.externalstorage.documents/tree/primary%3A', uri: 'content://com.android.externalstorage.documents/tree/primary%3A', treeWritable: false, name: 'Internal storage' } : { dir: out, uri: 'content://com.android.externalstorage.documents/tree/primary%3APictures%2FKurokawa', treeWritable: true, name: 'Kurokawa' }),
+    // (The system picker's folder written through its provider — made up: the first file refused, the rest copied, a
+    // name taken given « (1)».)
+    treeSave: async (o) => { const base = (x) => x.split('/').pop(); const okp = o.paths.slice(1); const names = await call('copyUnique', { paths: okp, dest: `${out}/tree` }); window.__treeUsed = (window.__treeUsed || 0) + 1; return { saved: names, failed: [{ name: base(o.paths[0]), why: 'noAccess', step: 'create document', tech: 'java.lang.SecurityException: Permission Denial: writing com.android.externalstorage.ExternalStorageProvider' }], name: 'Kurokawa' }; },
+    // (The gallery: Pictures/Kurokawa through the media store — made up: every file copied, a name taken given « (1)».)
+    mediaSave: async (o) => { const names = await call('copyUnique', { paths: o.paths, dest: `${out}/Pictures/Kurokawa` }); for (let i = 0; i < names.length; i++) window.__emit('files', { id: o.id, status: 'progress', files: i + 1, ofFiles: names.length }); return { saved: names, failed: [], name: 'Pictures/Kurokawa' }; },
+    mediaScan: async (o) => { (window.__scanned = window.__scanned || []).push(o.path); },
+    treeOk: async () => ({ ok: !!window.__treeUsed, name: 'Kurokawa' }), clipsDir: async () => ({ dir: `${out}/Movies/KUROKAWACLIPS` }), openWith: async (o) => { window.__opened = o; },
     pickFile: async () => ({ paths: window.__pick || [] }), shareFiles: async (o) => { window.__shared = o; },
   };
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }) }, PluginHeaders: [] };
   try { localStorage.setItem('kr.lang', lang); if (!sessionStorage.getItem('cap-init')) { sessionStorage.setItem('cap-init', '1'); localStorage.removeItem('kt.capture.lib'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player', 'files'], navOrder: ['downloads'], playerWith: 'app', capture: { presets: [], section } })); } } catch { /* blank */ }
 };
 const PC = ([lang, port, out, section]) => {
-  const call = (op, o) => window.__node(op, o);
+  const call = (op, o) => window.__node(op, o); window.__ktTestSeed = 20261202; // (Tools 0.24.4: the picker's draws fixed — every run the same)
   const ab = (b64) => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
   const api = {
     platform: 'desktop', available: true, os: 'linux', list: async () => [], onTasks: (fn) => { setTimeout(() => fn([]), 50); return () => {}; }, freeSpace: async () => 5e11,
@@ -182,6 +196,7 @@ async function run(br, port, lang, kind) {
   ok(`${L}: finished — no bar left, «Saved: …» on each card, «Open results» on`, fin.bars === 0 && fin.queue && fin.text.every((x) => /Saved:|حُفظ:/.test(x)) && fin.open && fin.mark, fin);
   await shot1(p, `finished-${kind}-${lang}`);
   const f1 = path.join(out, 'Made-up Show - 01'); const files1 = fs.existsSync(f1) ? fs.readdirSync(f1).sort() : [];
+  if (!pc) { const sc = await p.evaluate(() => window.__scanned || []); ok(`${L}: a run's pictures told to the phone's media index (seen in the gallery at once)`, files1.filter((f) => /\.(png|jpg)$/.test(f)).every((f) => sc.some((x) => x.endsWith('/' + f))), { sc: sc.length }); }
   ok(`${L}: the first episode's folder: 4 stills and a grid`, files1.filter((f) => /\.png$/.test(f)).length === 4 && files1.filter((f) => /grid\.jpg$/.test(f)).length === 1, files1);
   ok(`${L}: each card says what was saved, its resolution and runtime`, /640×360/.test(await p.$eval('.cap-ep .cap-ep-meta', (e) => e.textContent)) && (await p.$$('.cap-ep-thumb img[src]')).length === 2);
   await shot(p, `section-episodes-${kind}-${lang}`); await fit(p, `${L} episodes`);
@@ -208,7 +223,12 @@ async function run(br, port, lang, kind) {
   await p.click(`${cardSel('Made-up Show - 03.webm')} [data-act="smart"]`); await p.waitForTimeout(600);
   await until(p, (n) => [...document.querySelectorAll('.cap-ep')].find((e) => e.querySelector('.cap-ep-name')?.title === n)?.dataset.state === 'saved' && !document.querySelector('.cap-queue:not([hidden])'), 'Made-up Show - 03.webm', 90000);
   const now3 = await ep3(); const paths3 = now3.map((x) => x.path); const times3 = now3.filter((x) => x.kind === 'still').map((x) => x.t.toFixed(2));
-  ok(`${L}: run again — no result listed twice, no same moment made twice`, new Set(paths3).size === paths3.length && new Set(times3).size === times3.length && now3.length === had3.length, { before: had3.length, after: now3.length, times3 });
+  // (Tools 0.24.4: a run again puts fresh moments in place of the ones the episode has — the count kept, still no twin.)
+  const st3 = now3.filter((x) => x.kind === 'still').map((x) => x.t).sort((a, b) => a - b);
+  // (Only the run again's own stills are held to the 1.5 s rule — against every other; the first run's own picks may stand
+  // either side of a cut.)
+  const fresh3 = now3.filter((x) => x.kind === 'still' && !had3.some((y) => y.path === x.path)).map((x) => x.t); const near3 = fresh3.some((x) => st3.some((y) => y !== x && Math.abs(y - x) < 1.5 - 1e-6));
+  ok(`${L}: run again — no result listed twice, no same moment made twice, each new one at least 1.5 s from every other, fresh moments in their place (1 to 4: what the clip still has unlike the others)`, new Set(paths3).size === paths3.length && new Set(times3).size === times3.length && !near3 && (() => { const d = now3.filter((x) => x.kind === 'still').length - had3.filter((x) => x.kind === 'still').length; return d >= 1 && d <= 4; })(), { before: had3.length, after: now3.length, times3 });
   await p.click('.cap-recipe [data-sw="auto"]');
 
   // Results under the episode: the thumbnails first, seen without scrolling.
@@ -240,7 +260,7 @@ async function run(br, port, lang, kind) {
   await until(p, (s) => !document.querySelector(`${s} .cap-res-acts .btn:first-child[disabled]`), c1, 60000);
   after = await items();
   ok(`${L}: «Pick again» re-rolls the rest, keeps the pinned one`, after[0].path === before[0].path && after.slice(1).some((x, i) => x.path !== before[i + 1].path) && after.every((x) => fs.existsSync(x.path)), [before.map((x) => x.t), after.map((x) => x.t)]);
-  before = after; await menu(p, `${c1} .cap-res-group[data-group="stills"] .cap-rtile-wrap:nth-child(4)`, pc ? 6 : 6);
+  before = after; await menu(p, `${c1} .cap-res-group[data-group="stills"] .cap-rtile-wrap:nth-child(4)`, 7);
   await p.waitForSelector('.sheet .btn.primary.danger'); await p.click('.sheet .btn.primary.danger');
   await until(p, (n) => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === n).batches[0].items.filter((x) => x.kind === 'still').length === 3, 'Made-up Show - 01.webm', 10000);
   after = await items(); ok(`${L}: remove — asked first, then the file deleted and off the list`, after.length === 3 && !fs.existsSync(before[3].path), after.length);
@@ -274,6 +294,8 @@ async function run(br, port, lang, kind) {
   // refused; a computer: the shell's copy, its folder looked at), and the folder is offered again next time.
   const sdir = path.join(OUT, `saved-${kind}-${lang}`); fs.mkdirSync(sdir, { recursive: true }); await p.evaluate((d) => { window.__saveDir = d; }, sdir);
   await p.click(`${c1} .cap-selbar [data-act="save"]`);
+  // (Tools 0.24.4: a phone is asked first — its gallery, or a folder of one's choosing.)
+  if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-pick"]'); ok(`${L}: «Save to…» on a phone offers the gallery first`, (await p.$$eval('.cap-save-sheet .dest-row', (e) => e.map((x) => x.dataset.act).join())) === 'save-gallery,save-pick'); await p.click('.cap-save-sheet [data-act="save-pick"]'); }
   const want = pc ? (lang === 'ar' ? /حُفظ، العدد: 3، في/ : /Saved: 3 items — in/) : (lang === 'ar' ? /حُفظ: 2 · لم يُحفظ: 1/ : /Saved: 2 · Not saved: 1/);
   ok(`${L}: «Save to…» says what was really saved`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' ')), want.source, 20000), await p.$$eval('.toast', (e) => e.map((x) => x.textContent)));
   await shot1(p, `save-result-${kind}-${lang}`);
@@ -281,7 +303,34 @@ async function run(br, port, lang, kind) {
   ok(`${L}: the files are really in the chosen folder`, inTree === (pc ? 3 : 2), inTree);
   await p.click(`${c1} .cap-selbar [data-act="save"]`);
   ok(`${L}: the folder used last is offered first`, await until(p, () => !!document.querySelector('.cap-save-sheet [data-act="save-last"]'), null, 8000));
-  await p.keyboard.press('Escape'); await until(p, () => !document.querySelector('.cap-save-sheet'), null, 5000);
+  ok(`${L}: ${pc ? 'no gallery choice on a computer' : 'the gallery offered first on a phone'}`, pc ? !(await p.$('.cap-save-sheet [data-act="save-gallery"]')) : (await p.$$eval('.cap-save-sheet .dest-row', (e) => e.map((x) => x.dataset.act).join())) === 'save-gallery,save-last,save-pick');
+  if (!pc) {
+    // (Tools 0.24.4) «Save to gallery»: Pictures/Kurokawa through the media store, no picker; a second time the names
+    // taken get « (1)» and all are still saved; the gallery told nothing failed.
+    const gal = path.join(out, 'Pictures', 'Kurokawa'); const pickedBefore = await p.evaluate(() => window.__treeUsed || 0);
+    await p.click('.cap-save-sheet [data-act="save-gallery"]');
+    const wantG = lang === 'ar' ? /حُفظ، العدد: 3، في/ : /Saved: 3 items — in/;
+    ok(`${L}: «Save to gallery» — saved, said, in Pictures/Kurokawa, no picker`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' ')), wantG.source, 20000) && walk(gal).filter((f) => /\.png$/.test(f)).length === 3 && (await p.evaluate(() => window.__treeUsed || 0)) === pickedBefore, { toasts: await p.$$eval('.toast', (e) => e.map((x) => x.textContent)), files: walk(gal) });
+    await p.click(`${c1} .cap-selbar [data-act="save"]`); await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]');
+    ok(`${L}: «Save to gallery» again — the names taken get « (1)», all saved`, await (async () => { for (let i = 0; i < 60; i++) { if (walk(gal).filter((f) => / \(1\)\.png$/.test(f)).length === 3) return true; await p.waitForTimeout(250); } return false; })(), walk(gal).map((f) => path.basename(f)));
+    // The folder used last again: the provider's own new names (« (1)») counted as saved; the refused one said.
+    await p.click(`${c1} .cap-selbar [data-act="save"]`); await p.waitForSelector('.cap-save-sheet [data-act="save-last"]'); await p.click('.cap-save-sheet [data-act="save-last"]');
+    ok(`${L}: a folder written twice — the provider's « (1)» names counted as saved`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' ')), want.source, 20000) && walk(path.join(out, 'tree')).filter((f) => / \(1\)\.png$/.test(f)).length === 2, walk(path.join(out, 'tree')).map((f) => path.basename(f)));
+    // A folder the provider refuses: said plainly — choose another —, nothing claimed, not remembered.
+    await p.evaluate(() => { window.__refuse = true; });
+    await p.click(`${c1} .cap-selbar [data-act="save"]`); await p.waitForSelector('.cap-save-sheet [data-act="save-pick"]'); await p.click('.cap-save-sheet [data-act="save-pick"]');
+    const wantR = lang === 'ar' ? 'لا يُكتب في هذا المجلد' : 'cannot be written to — choose another folder';
+    ok(`${L}: a refused folder — «${wantR}» said, nothing saved`, await until(p, (w) => [...document.querySelectorAll('.toast')].some((x) => x.textContent.includes(w)), wantR, 20000), await p.$$eval('.toast', (e) => e.map((x) => x.textContent)));
+    ok(`${L}: …the refused folder not remembered`, await p.evaluate(() => !/primary%3A$/.test(JSON.parse(localStorage.getItem('kt.capture.saveTo') || '{}').uri || '')));
+    await p.evaluate(() => { window.__refuse = false; });
+    // The failure's technical reason: in the save log, a tap away («Details»), copyable.
+    await p.click('.toast .toast-act'); await p.waitForSelector('.cap-savelog-sheet .cap-savelog');
+    const logTxt = await p.$eval('.cap-savelog-sheet .cap-savelog', (e) => e.textContent);
+    ok(`${L}: «Details» opens the save log — the step, the exception and the folder of each failure`, /tree not writable/.test(logTxt) && /java\.lang\.SecurityException: Permission Denial/.test(logTxt) && /\[create document\]/.test(logTxt) && /content:\/\/com\.android\.externalstorage/.test(logTxt), logTxt.slice(0, 400));
+    ok(`${L}: the save log has Copy and Clear`, !!(await p.$('.cap-savelog-sheet [data-act="log-copy"]:not([disabled])')) && !!(await p.$('.cap-savelog-sheet [data-act="log-clear"]')));
+    await settled(p); await shot1(p, `savelog-${kind}-${lang}`);
+    await p.keyboard.press('Escape'); await until(p, () => !document.querySelector('.cap-savelog-sheet'), null, 5000);
+  } else { await p.keyboard.press('Escape'); await until(p, () => !document.querySelector('.cap-save-sheet'), null, 5000); }
   await p.click(`${c1} .cap-res-selbar [data-act="make-grid"]`); await p.waitForSelector('.cap-gridtool');
   await until(p, () => /\d+ × \d+ px/.test(document.querySelector('.cap-gt-size')?.textContent || ''), null, 20000);
   await shot(p, `gridtool-${kind}-${lang}`); await fit(p, `${L} grid tool`);
@@ -386,6 +435,113 @@ async function run(br, port, lang, kind) {
   const vid = p.video(); await ctx.close(); if (vid) console.log('recording:', await vid.path());
 }
 
+/* Tools 0.24.4 — «Pick again» brings fresh moments every time: stills and GIFs, one pinned of each kept, three presses
+ * three disjoint sets spread over the episode, one picture alone, after a restart, and a plain word when none is left. */
+const CAP2_SHOTS = process.env.CAP2_SHOTS || '';
+async function cap2(br, port, lang, kind) {
+  if (!fs.existsSync(C5)) { ok(`cap2 ${kind} ${lang}: fixture made`, false); return; }
+  const pc = kind === 'pc'; const W = pc ? 1280 : 412, H = pc ? 800 : 900; const L = `pick again ${kind} ${lang}`; const NAME = 'Fresh Picks - 01.webm';
+  const out = path.join(OUT, `cap2-${kind}-${lang}`); fs.mkdirSync(out, { recursive: true });
+  const ctx = await br.newContext(pc ? { viewport: { width: W, height: H }, colorScheme: 'dark' } : { viewport: { width: W, height: H }, hasTouch: true, isMobile: true, colorScheme: 'dark' });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+  const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message)); p.setDefaultTimeout(20000);
+  await p.exposeFunction('__node', async (op, o) => { try { return await node[op](o); } catch (e) { throw new Error(String(e.message || e)); } });
+  const recipe = { ...RECIPE(out), count: 4, gifs: true, gifCount: 2, gif: { minLen: 1, maxLen: 1.5, byLine: false, width: 200, fps: 8 } };
+  await p.addInitScript(pc ? PC : PHONE, [lang, port, out, { auto: true, side: false, keep: true, recipe }]);
+  await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-empty', { timeout: 30000 });
+  await p.evaluate((ps) => { window.__pick = ps; }, [C5]); await p.click('.cap-adds .btn.primary');
+  const card = cardSel(NAME);
+  ok(`${L}: the episode saved (4 stills, a grid, 2 GIFs)`, await until(p, (n) => { const e = JSON.parse(localStorage.getItem('kt.capture.lib') || '{"episodes":[]}').episodes.find((x) => x.name === n); return e && e.state === 'saved' && e.batches[0]?.items.filter((x) => x.kind === 'gif').length === 2; }, NAME, 150000));
+  const items = async () => (await lib(p)).episodes.find((e) => e.name === NAME).batches[0].items;
+  const shoot = async (name) => { if (!CAP2_SHOTS) return; await settled(p); await p.evaluate((sel) => document.querySelector(`${sel} .cap-results`)?.scrollIntoView({ block: 'start' }), card); await p.waitForTimeout(400); await p.screenshot({ path: path.join(CAP2_SHOTS, `CAP2-${name}-${pc ? 'pc' : 'phone'}-${lang}.png`), fullPage: !pc }); };
+  await p.click(`${card} [data-act="results"]`); await p.waitForSelector(`${card} .cap-results .cap-rtile img[src]`, { timeout: 20000 });
+  // Pin the second still and the first GIF.
+  await menu(p, `${card} .cap-res-group[data-group="stills"] .cap-rtile-wrap:nth-child(2)`, 3);
+  await until(p, (n) => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === n).batches[0].items.filter((x) => x.kind === 'still')[1].pinned === true, NAME, 5000);
+  await menu(p, `${card} .cap-res-group[data-group="gifs"] .cap-rtile-wrap:nth-child(1)`, 1);
+  await until(p, (n) => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === n).batches[0].items.filter((x) => x.kind === 'gif')[0].pinned === true, NAME, 5000);
+  const r0 = await items(); await shoot('before');
+  const press = async (was) => {
+    await p.click(`${card} [data-act="pick-again"]`);
+    await until(p, (o) => { const it = JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === o.n).batches[0].items; return it.some((x) => !o.was.includes(x.path)); }, { n: NAME, was: was.map((x) => x.path) }, 90000);
+    await until(p, (s) => !!document.querySelector(`${s} [data-act="pick-again"]:not([disabled])`), card, 90000); await p.waitForTimeout(300);
+    return items();
+  };
+  const r1 = await press(r0); const r2 = await press(r1); await shoot('after2'); const r3 = await press(r2);
+  const early = await p.$$eval('.toast', (e) => e.map((x) => x.textContent)); ok(`${L}: no «nothing new» word while fresh moments remain`, !early.some((x) => /No new moments|لم تبقَ/.test(x)), early);
+  const rounds = [r0, r1, r2, r3]; const st = (r) => r.filter((x) => x.kind === 'still'); const gf = (r) => r.filter((x) => x.kind === 'gif');
+  console.log(`${L}: stills ` + rounds.map((r) => st(r).map((x) => x.t.toFixed(2)).join(' ')).join(' | ') + ' ; gifs ' + rounds.map((r) => gf(r).map((x) => `${x.t}-${x.end}`).join(' ')).join(' | '));
+  const free = rounds.flatMap((r) => st(r).filter((x) => !x.pinned).map((x) => x.t));
+  ok(`${L}: three presses, three sets of stills with no moment in common (nor with the first), 1.5 s apart at least`, free.length === 12 && free.every((t, i) => free.every((u, j) => i === j || Math.abs(t - u) >= 1.5 - 1e-6)), free);
+  ok(`${L}: the pinned still kept (same file) and the count the same`, rounds.every((r) => st(r).length === 4 && st(r).filter((x) => x.pinned).length === 1 && st(r).find((x) => x.pinned).path === st(r0)[1].path));
+  const sp = (a, b) => Math.max(0, Math.max(a.t, b.t) - Math.min(a.end, b.end)); const gfree = rounds.flatMap((r) => gf(r).filter((x) => !x.pinned));
+  ok(`${L}: GIFs too — the pinned one kept, the other a fresh moment each press`, rounds.every((r) => gf(r).length === 2 && gf(r).find((x) => x.pinned)?.path === gf(r0)[0].path) && gfree.every((a, i) => gfree.every((b, j) => i === j || sp(a, b) >= 1.5 - 1e-6)), gfree.map((x) => [x.t, x.end]));
+  const all = await items();
+  ok(`${L}: the old files let go, the new ones there, the grid drawn again`, all.every((x) => fs.existsSync(x.path)) && [r0, r1, r2].flat().filter((x) => !x.pinned && x.kind !== 'grid').every((x) => !fs.existsSync(x.path)) && all.find((x) => x.kind === 'grid')?.at > r0.find((x) => x.kind === 'grid')?.at, { missing: all.filter((x) => !fs.existsSync(x.path)).map((x) => x.name), left: [r0, r1, r2].flat().filter((x) => !x.pinned && x.kind !== 'grid' && fs.existsSync(x.path)).map((x) => x.name), grid: [r0.find((x) => x.kind === 'grid')?.at, all.find((x) => x.kind === 'grid')?.at] });
+  const shown = await p.$$eval(`${card} .cap-rtile`, (e) => e.map((x) => x.dataset.path));
+  ok(`${L}: the tiles show the new pictures`, all.every((x) => shown.includes(x.path)), { shown, all: all.map((x) => x.path) });
+  const spread = st(r3).filter((x) => !x.pinned).map((x) => Math.floor(x.t / 24));
+  ok(`${L}: spread over the episode (not side by side)`, new Set(spread).size >= 2, spread);
+  // One picture alone.
+  const b4 = await items(); const idx = st(b4).findIndex((x) => !x.pinned);
+  await menu(p, `${card} .cap-res-group[data-group="stills"] .cap-rtile-wrap:nth-child(${idx + 1})`, 4);
+  await until(p, (o) => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === o.n).batches[0].items.filter((x) => x.kind === 'still')[o.i].path !== o.was, { n: NAME, i: idx, was: st(b4)[idx].path }, 60000);
+  await until(p, (s) => !!document.querySelector(`${s} [data-act="pick-again"]:not([disabled])`), card, 60000);
+  const a4 = await items(); const seenT = rounds.flatMap((r) => st(r).map((x) => x.t));
+  ok(`${L}: «Re-roll this one» — that one only, to a moment never shown`, st(a4).every((x, i) => (i === idx ? seenT.every((u) => Math.abs(u - x.t) >= 1.5 - 1e-6) : x.path === st(b4)[i].path)), [st(b4).map((x) => x.t), st(a4).map((x) => x.t)]);
+  // After a restart: the memory kept, the next press still fresh.
+  await p.reload(); await p.waitForSelector(`${card} [data-act="results"]`, { timeout: 30000 }); await p.click(`${card} [data-act="results"]`); await p.waitForSelector(`${card} .cap-results .cap-rtile img[src]`, { timeout: 20000 });
+  const r5 = await press(a4); const seen5 = [...seenT, ...st(a4).map((x) => x.t)];
+  ok(`${L}: after a restart — still never a moment shown before`, st(r5).filter((x) => !x.pinned).every((x) => seen5.filter((u) => u !== x.t || !x.pinned).every((u) => Math.abs(u - x.t) >= 1.5 - 1e-6)), st(r5).map((x) => x.t));
+  // (Tools 0.24.4) No result listed twice — after every step: in Results and in the Gallery, by path, by moment, by file
+  // content; the tiles drawn once each (the page's count is the list's).
+  const crypto = require('node:crypto'); const md5 = (f) => { try { return crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex'); } catch { return f; } };
+  const noDupes = async (stage) => {
+    const ep = (await lib(p)).episodes.filter((e) => e.name === NAME); const xs = ep.flatMap((e) => e.batches.flatMap((b) => b.items));
+    const paths = xs.map((x) => x.path); const twinT = xs.some((a, i) => xs.some((b, j) => i < j && a.kind === b.kind && a.kind !== 'grid' && Math.abs(a.t - b.t) <= 0.02 && Math.abs((a.end ?? a.t) - (b.end ?? b.t)) <= 0.05));
+    const sums = xs.filter((x) => x.kind !== 'grid').map((x) => md5(x.path)); const dom = await p.$$eval(`${card} .cap-results .cap-rtile[data-path]`, (e) => e.map((x) => x.dataset.path)).catch(() => []);
+    ok(`${L} [${stage}]: one episode for the file; no result twice in the list (path, moment, content)`, ep.length === 1 && new Set(paths).size === paths.length && !twinT && new Set(sums).size === sums.length, { eps: ep.length, paths, twinT });
+    if (dom.length) ok(`${L} [${stage}]: Results draws each once (tiles = list)`, new Set(dom).size === dom.length && dom.length === xs.length, { dom: dom.length, list: xs.length });
+  };
+  const galleryOnce = async (stage) => {
+    await p.click('.cap-tabs [data-tab="gallery"]'); await p.waitForSelector('.cap-gal-tiles .cap-rtile[data-path]', { timeout: 20000 }).catch(() => undefined); await p.waitForTimeout(300);
+    const g = await p.$$eval('.cap-gal-tiles .cap-rtile[data-path]', (e) => e.map((x) => x.dataset.path)); const xs = (await lib(p)).episodes.flatMap((e) => e.batches.flatMap((b) => b.items));
+    ok(`${L} [${stage}]: the Gallery lists each result once (tiles = list)`, new Set(g).size === g.length && g.length === xs.length, { gallery: g.length, list: xs.length });
+    await p.click('.cap-tabs [data-tab="episodes"]'); await p.waitForSelector(`${card} [data-act="results"]`);
+    if (!(await p.$(`${card} .cap-results`))) { await p.click(`${card} [data-act="results"]`); await p.waitForSelector(`${card} .cap-results .cap-rtile img[src]`, { timeout: 20000 }).catch(() => undefined); }
+  };
+  await noDupes('after pick again and a restart'); await galleryOnce('after pick again');
+  // Saved elsewhere (a phone's gallery; a computer's folder): nothing new listed in Capture.
+  await p.click(`${card} .cap-res-acts [data-act="select"], ${card} .cap-res-acts .btn:nth-child(2)`); await p.locator(`${card} .cap-res-group[data-group="stills"] .cap-rtile`).nth(0).click(); await p.locator(`${card} .cap-res-group[data-group="stills"] .cap-rtile`).nth(2).click();
+  await p.click(`${card} .cap-selbar [data-act="save"]`);
+  if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]'); }
+  await until(p, () => [...document.querySelectorAll('.toast')].some((x) => /\d/.test(x.textContent)), null, 20000); await p.click(`${card} .cap-selbar .cap-sel-done`).catch(() => undefined);
+  await noDupes('after saving elsewhere'); await galleryOnce('after saving elsewhere');
+  // Left and come back; the window hidden and shown; the screen resized.
+  await p.goto(`http://127.0.0.1:${port}/#/downloads`); await p.waitForTimeout(500); await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector(`${card} [data-act="results"]`, { timeout: 30000 });
+  if (!(await p.$(`${card} .cap-results`))) await p.click(`${card} [data-act="results"]`); await p.waitForSelector(`${card} .cap-results .cap-rtile img[src]`, { timeout: 20000 });
+  await p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await p.setViewportSize(pc ? { width: 1100, height: 760 } : { width: 900, height: 412 }); await p.waitForTimeout(400); await p.setViewportSize({ width: W, height: H }); await p.waitForTimeout(400);
+  await noDupes('after leaving, the window hidden, a resize');
+  // Nothing fresh left: said plainly; the count and the pinned one kept.
+  await p.evaluate((n) => { const L = JSON.parse(localStorage.getItem('kt.capture.lib')); const e = L.episodes.find((x) => x.name === n); e.offered = { stills: Array.from({ length: 961 }, (_, i) => i / 10), gifs: Array.from({ length: 96 }, (_, i) => ({ start: i, end: i + 1 })) }; localStorage.setItem('kt.capture.lib', JSON.stringify(L)); }, NAME);
+  await p.reload(); await p.waitForSelector(`${card} [data-act="results"]`, { timeout: 30000 }); await p.click(`${card} [data-act="results"]`); await p.waitForSelector(`${card} .cap-results .cap-rtile img[src]`, { timeout: 20000 });
+  await p.click(`${card} [data-act="pick-again"]`);
+  const word = lang === 'ar' ? 'لم تبقَ لحظاتٌ جديدة' : 'No new moments left';
+  ok(`${L}: none left — «${word}…» said`, await until(p, (w) => [...document.querySelectorAll('.toast')].some((x) => x.textContent.includes(w)), word, 90000), await p.$$eval('.toast', (e) => e.map((x) => x.textContent)));
+  await until(p, (s) => !!document.querySelector(`${s} [data-act="pick-again"]:not([disabled])`), card, 90000);
+  const r6 = await items(); ok(`${L}: …the count and the pinned ones kept`, st(r6).length === 4 && gf(r6).length === 2 && st(r6).filter((x) => x.pinned).length === 1 && gf(r6).filter((x) => x.pinned).length === 1);
+  // A run again of the same episode («Smart pick» a second time; every moment already offered: nothing new, nothing twice).
+  await p.click(`${card} [data-act="smart"]`); await p.waitForTimeout(600);
+  await until(p, (n) => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === n)?.state === 'saved' && !document.querySelector('.cap-queue:not([hidden])'), NAME, 150000);
+  await p.waitForTimeout(500); await noDupes('after a run again'); await galleryOnce('after a run again');
+  // The same file added again (a second time through the picker): no second episode.
+  await p.evaluate((ps) => { window.__pick = ps; }, [C5]); await p.click('.cap-adds .btn.primary'); await p.waitForTimeout(1500);
+  ok(`${L}: the same file added again — still one episode`, (await p.$$(card)).length === 1, (await p.$$(card)).length);
+  ok(`${L}: no page errors`, !errors.length, errors);
+  await ctx.close();
+}
+
 /* A download in progress (a phone): added from «From downloads», waits, starts by itself when the engine says it is whole. */
 async function download(br, port, lang) {
   const out = path.join(OUT, `dl-${lang}`); fs.mkdirSync(out, { recursive: true }); const L = `download ${lang}`;
@@ -437,12 +593,58 @@ async function real(br, port) {
   const vid = p.video(); await ctx.close(); if (vid) console.log('recording:', await vid.path());
 }
 
+/* Tools 0.24.4 — «Pick again» on the lent episode (only with KR_REAL_VIDEO and CAP_ONLY=cap2real): the first pick, then
+ * three presses with a still and a GIF pinned; each round's moments printed, checked disjoint, spread, never dark or
+ * flat; a picture of each round's results to CAP2_SHOTS. Nothing of the file is kept here. */
+const grayStats = (f) => { const b = execFileSync('ffmpeg', ['-v', 'error', '-i', f, '-vf', 'scale=64:36,format=gray', '-frames:v', '1', '-f', 'rawvideo', '-']); let m = 0; for (const x of b) m += x; m /= b.length; let v = 0; for (const x of b) v += (x - m) ** 2; return { mean: m, sd: Math.sqrt(v / b.length) }; };
+async function cap2real(br, port) {
+  if (!REAL) { console.log('skip cap2 real part (KR_REAL_VIDEO not set)'); return; }
+  const dest = REAL_OUT; fs.mkdirSync(dest, { recursive: true }); const L = 'pick again real';
+  const ctx = await br.newContext({ viewport: { width: 1280, height: 1000 }, colorScheme: 'dark' }); const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message)); p.setDefaultTimeout(30000);
+  await p.exposeFunction('__node', async (op, o) => { try { return await node[op](o); } catch (e) { throw new Error(String(e.message || e)); } });
+  const recipe = { ...RECIPE(dest), count: 12, gifs: true, gifCount: 4, format: 'jpg', quality: 90, gif: { minLen: 1.5, maxLen: 3, byLine: false, width: 240, fps: 8 }, grid_: { ...RECIPE(dest).grid_, cols: 4 } };
+  await p.addInitScript(PC, ['en', port, dest, { auto: true, side: false, keep: true, recipe }]);
+  await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-empty', { timeout: 30000 });
+  const t0 = Date.now(); await p.evaluate((ps) => { window.__pick = ps; }, [REAL]); await p.click('.cap-adds .btn.primary');
+  await p.waitForFunction(() => ['saved', 'failed'].includes(document.querySelector('.cap-ep')?.dataset.state), null, { timeout: 1200000 }).catch(() => undefined);
+  console.log(`${L}: first run ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  const items = async () => (await lib(p)).episodes[0].batches[0].items;
+  await p.click('.cap-ep [data-act="results"]'); await p.waitForSelector('.cap-results .cap-rtile img[src]', { timeout: 60000 });
+  await menu(p, '.cap-res-group[data-group="stills"] .cap-rtile-wrap:nth-child(5)', 3); await until(p, () => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes[0].batches[0].items.filter((x) => x.kind === 'still')[4].pinned === true, null, 5000);
+  await menu(p, '.cap-res-group[data-group="gifs"] .cap-rtile-wrap:nth-child(2)', 1); await until(p, () => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes[0].batches[0].items.filter((x) => x.kind === 'gif')[1].pinned === true, null, 5000);
+  const snap = async (k) => { if (!CAP2_SHOTS) return; await p.evaluate(() => document.querySelector('.cap-results')?.scrollIntoView({ block: 'start' })); await p.waitForTimeout(1500); await p.screenshot({ path: path.join(CAP2_SHOTS, `CAP2-real-round${k}.png`), fullPage: true }); };
+  const grey = []; const measure = (r) => { for (const x of r.filter((y) => y.kind === 'still')) grey.push({ t: x.t, ...grayStats(x.path) }); };
+  const rounds = [await items()]; measure(rounds[0]); await snap(0);
+  for (let k = 1; k <= 3; k++) {
+    const was = rounds[k - 1].map((x) => x.path); const t1 = Date.now(); await p.click('[data-act="pick-again"]');
+    await until(p, (w) => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes[0].batches[0].items.some((x) => !w.includes(x.path)), was, 600000);
+    await until(p, () => !!document.querySelector('[data-act="pick-again"]:not([disabled])'), null, 600000);
+    console.log(`${L}: press ${k} ${((Date.now() - t1) / 1000).toFixed(0)} s`); rounds.push(await items()); measure(rounds[k]); await snap(k);
+  }
+  const st = (r) => r.filter((x) => x.kind === 'still'), gf = (r) => r.filter((x) => x.kind === 'gif'); const mmss = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+  rounds.forEach((r, k) => console.log(`REALROUND ${k} stills: ${st(r).map((x) => (x.pinned ? '*' : '') + mmss(x.t)).join(' ')} | gifs: ${gf(r).map((x) => (x.pinned ? '*' : '') + `${mmss(x.t)}-${mmss(x.end)}`).join(' ')}`));
+  const free = rounds.flatMap((r) => st(r).filter((x) => !x.pinned).map((x) => x.t)); let minGap = Infinity; free.forEach((a, i) => free.forEach((b, j) => { if (i < j) minGap = Math.min(minGap, Math.abs(a - b)); }));
+  console.log(`${L}: smallest distance between unpinned stills across rounds ${minGap.toFixed(2)} s`);
+  ok(`${L}: four rounds of stills, no moment twice (at least 1.5 s apart)`, minGap >= 1.5 - 1e-6 && free.length === 44, { minGap, n: free.length });
+  ok(`${L}: pinned still and GIF kept`, rounds.every((r) => st(r)[4].path === st(rounds[0])[4].path && gf(r).find((x) => x.pinned)?.path === gf(rounds[0])[1].path));
+  const gfree = rounds.flatMap((r) => gf(r).filter((x) => !x.pinned)); const ov = gfree.some((a, i) => gfree.some((b, j) => i < j && Math.max(a.t, b.t) < Math.min(a.end, b.end) + 1.5));
+  ok(`${L}: GIF moments never repeated or overlapping`, !ov && gfree.length === 12);
+  const dur = (await lib(p)).episodes[0].info?.duration || 1440; const bins = rounds.map((r) => new Set(st(r).map((x) => Math.floor((x.t / dur) * 6))).size);
+  ok(`${L}: each round spread over the episode (stills in 5 of 6 sixths at least)`, bins.every((b) => b >= 5), bins);
+  const dark = grey.filter((x) => x.mean < 25 || x.sd < 8);
+  console.log(`${L}: grey levels (mean, spread) ` + grey.map((x) => `${mmss(x.t)} ${x.mean.toFixed(0)}/${x.sd.toFixed(0)}`).join(', '));
+  ok(`${L}: no dark or flat frame in any round`, !dark.length, dark);
+  ok(`${L}: no page errors`, !errors.length, errors);
+  await ctx.close();
+}
+
 web.listen(0, '127.0.0.1', async () => {
   const port = web.address().port; const br = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   try {
     const only = process.env.CAP_ONLY || ''; // (pc, phone, download or real: one part alone, when looking into it)
-    for (const lang of LANGS) { if (!only || only === 'pc') await run(br, port, lang, 'pc'); if (!only || only === 'phone') await run(br, port, lang, 'phone'); if (!only || only === 'download') await download(br, port, lang); }
+    for (const lang of LANGS) { if (only === 'cap2real') break; if (!only || only === 'cap2') { await cap2(br, port, lang, 'pc'); await cap2(br, port, lang, 'phone'); } if (!only || only === 'pc') await run(br, port, lang, 'pc'); if (!only || only === 'phone') await run(br, port, lang, 'phone'); if (!only || only === 'download') await download(br, port, lang); }
     if (!only || only === 'real') await real(br, port);
+    if (only === 'cap2real') await cap2real(br, port);
   } catch (e) { ok('walk ran to its end', false, String(e && e.stack || e)); }
   await br.close(); web.close(); for (const pr of procs.values()) pr.kill('SIGKILL'); fs.rmSync(ROOT, { recursive: true, force: true });
   console.log(fails ? `capturesection: ${fails} FAILED, ${passes} passed` : `capturesection: all ${passes} passed`); process.exit(fails ? 1 : 0);
