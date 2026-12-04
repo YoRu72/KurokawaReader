@@ -25,6 +25,13 @@ export function resultsPane(epId: string, o: { side: boolean; onClose?(): void }
   const status = h('div', { class: 'cap-res-status', role: 'status', 'aria-live': 'polite' });
   // (Tools 0.25.1: a save's progress — files and bytes — on the app's own bar.)
   const savePv = progressView(t('capSaveTo'), 'cap-save-prog');
+  // (Tools 0.25.1: a save's outcome said on a line of the results — a floating toast lay over their controls on a phone.)
+  const noteBox = h('div', { class: 'cap-res-note', role: 'status', 'aria-live': 'polite', hidden: true }); let noteT = 0;
+  const note = (msg: string, kind: 'info' | 'error', ms: number, action?: { label: string; run: () => void }) => {
+    clearTimeout(noteT); noteBox.hidden = false; noteBox.classList.toggle('error', kind === 'error');
+    noteBox.replaceChildren(...[icon(kind === 'error' ? 'alert' : 'check'), h('span', { class: 'grow', dir: 'auto' }, msg), action ? h('button', { type: 'button', class: 'btn tonal small toast-act', onclick: () => action.run() }, action.label) : null].filter((x): x is NonNullable<typeof x> => !!x));
+    noteT = window.setTimeout(() => { noteBox.hidden = true; noteBox.replaceChildren(); }, Math.max(ms, 6000));
+  };
   const tiles = h('div', { class: 'cap-res-body' });
   const mapBox = h('div', { class: 'cap-map-box' });
   const root = h('section', { class: 'cap-results' + (o.side ? ' side' : ''), 'data-ep': epId, 'aria-label': t('capResults') }) as HTMLElement & { dispose(): void };
@@ -85,7 +92,7 @@ export function resultsPane(epId: string, o: { side: boolean; onClose?(): void }
 
   let shown: string[] = []; const order = () => shown;
   /** «Save all»: every result of the episode not saved yet, to the place the user picks. */
-  const saveAll = (paths: string[]) => run(t('capSaveAll'), async () => { const r = await saveSelection(paths, (x) => { status.textContent = x; }, undefined, savePv); if (r?.saved) justSaved = true; });
+  const saveAll = (paths: string[]) => run(t('capSaveAll'), async () => { const r = await saveSelection(paths, (x) => { status.textContent = x; }, undefined, savePv, { note }); if (r?.saved) justSaved = true; });
   function draw(): void {
     const ep = findEp(getLib(), epId); if (!ep) { root.replaceChildren(h('p', { class: 'hint' }, t('capGone'))); return; }
     const batches = ep.batches.filter((b) => !b.all); const latest: LibBatch | undefined = batches[0];
@@ -99,7 +106,7 @@ export function resultsPane(epId: string, o: { side: boolean; onClose?(): void }
     const acts = selecting
       ? selectionBar({ count: t('capSelected', { n: num(picked.size) }), onDone: () => { selecting = false; picked.clear(); draw(); },
         actions: [
-          { key: 'save', icon: 'download', wide: true, label: io0() ? t('capSaveZip') : t('capSaveSelected', { n: num(picked.size) }), disabled: !picked.size || !!busy, run: () => void run(t('capSaveTo'), async () => { const r = await saveSelection([...picked], (x) => { status.textContent = x; }, undefined, savePv); if (r?.saved) justSaved = true; }) },
+          { key: 'save', icon: 'download', wide: true, label: io0() ? t('capSaveZip') : t('capSaveSelected', { n: num(picked.size) }), disabled: !picked.size || !!busy, run: () => void run(t('capSaveTo'), async () => { const r = await saveSelection([...picked], (x) => { status.textContent = x; }, undefined, savePv, { note }); if (r?.saved) justSaved = true; }) },
           { key: 'make-grid', icon: 'grid', label: t('capMakeGrid'), disabled: !selPics.length, run: () => void (async () => { const { openGridTool } = await import('./gridtool'); openGridTool({ items: selPics.map((x) => ({ path: x.path, name: x.name, t: x.t })), header: (await import('./grid')).headerLine({ ...(await import('./naming')).parseEpisode(ep.name), width: ep.info?.width, height: ep.info?.height, duration: ep.info?.duration, file: ep.name }), name: ep.name.replace(/\.[^.]+$/, ''), dir: selPics[0] && !isWeb(selPics[0].path) && !selPics[0].work ? dirOf(selPics[0].path) : undefined }); })() },
           // (Tools 0.24: «Frames → GIF» from the stills chosen — framesGif.ts.)
           ...(io0() ? [] : [{ key: 'make-gif', icon: 'images', label: t('framesGifMake'), disabled: selStills.length < 2, run: () => void (async () => { const { openFramesGif } = await import('./framesGif'); openFramesGif({ items: selStills.map((x) => ({ path: x.path, name: x.name, t: x.t })), epId, name: ep.name.replace(/\.[^.]+$/, ''), dir: selStills[0] && !isWeb(selStills[0].path) ? dirOf(selStills[0].path) : undefined }); })() }])],
@@ -117,7 +124,7 @@ export function resultsPane(epId: string, o: { side: boolean; onClose?(): void }
     // (The thumbnails first, right under the episode's own line: what was asked for is seen without scrolling.)
     // (Tools 0.25.1: once something was saved, the cached video can go — and the cache.)
     const afterRow = justSaved && !selecting ? afterSaveRow(epId, () => draw()) : null;
-    root.replaceChildren(head, tiles, status, savePv.el, ...(afterRow ? [afterRow] : []), acts, ...(ep.state === 'download' ? [] : [map]));
+    root.replaceChildren(head, tiles, status, savePv.el, noteBox, ...(afterRow ? [afterRow] : []), acts, ...(ep.state === 'download' ? [] : [map]));
     mapCtl?.picks(stills.map((x) => x.t ?? 0));
   }
   const io0 = () => captureIO().kind === 'web';

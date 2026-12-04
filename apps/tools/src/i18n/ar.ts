@@ -4680,6 +4680,8 @@ export const ar: Partial<Strings> = {
   capStScanning: "جارٍ الفحص {n}",
   capStSaving: "جارٍ الحفظ {n}",
   capStSaved: "حُفظ: {what}",
+  capStMade: "أُنجز: {what} — لم تُحفظ بعد",
+  capStSavedPart: "حُفظ {n} من {m}",
   capStCancelled: "أُلغي",
   capStReady: "جاهزة",
   capStWaitsPick: "بانتظار «اختيار ذكي»",

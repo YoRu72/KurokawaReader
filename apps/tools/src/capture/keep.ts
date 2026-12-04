@@ -113,3 +113,9 @@ export function cachePlan(lib: Library, sizes: { videos: Record<string, number>;
 export function applyCachePlan(lib: Library, plan: CachePlan): Library {
   let next = clearUnsaved(lib).lib; for (const v of plan.videos) next = markVideoGone(next, v.epId); return next;
 }
+
+/** An episode's results, saved or not (Tools 0.25.1, the card's line): all on the device, none yet, or some. */
+export function saveStateOf(e: LibEpisode): { state: 'all' | 'none' | 'part'; saved: number; total: number } {
+  const xs = e.batches.flatMap((b) => b.items); const total = xs.length; const saved = xs.filter((x) => !isUnsaved(x)).length;
+  return { state: !total || saved === total ? 'all' : saved ? 'part' : 'none', saved, total };
+}

@@ -3581,6 +3581,8 @@ export const zh: Partial<Strings> = {
   capStScanning: "扫描中 {n}",
   capStSaving: "保存中 {n}",
   capStSaved: "已保存：{what}",
+  capStMade: "已生成：{what} — 尚未保存",
+  capStSavedPart: "已保存 {n}/{m}",
   capStCancelled: "已取消",
   capStReady: "就绪",
   capStWaitsPick: "等待「智能挑选」",

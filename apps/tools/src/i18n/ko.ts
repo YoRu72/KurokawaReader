@@ -3581,6 +3581,8 @@ export const ko: Partial<Strings> = {
   capStScanning: "스캔 중 {n}",
   capStSaving: "저장 중 {n}",
   capStSaved: "저장됨: {what}",
+  capStMade: "만듦: {what} — 아직 저장되지 않음",
+  capStSavedPart: "{m}개 중 {n}개 저장됨",
   capStCancelled: "취소됨",
   capStReady: "준비됨",
   capStWaitsPick: "「스마트 선택」 대기",

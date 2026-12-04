@@ -372,3 +372,10 @@ html:not(.pc) .cap-ep-acts:has([data-act='video-menu']) { grid-template-columns:
 .cap-unsaved, .cap-cacheall { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
 .cap-unsaved > .grow, .cap-cacheall > .grow { flex: 1 1 auto; min-width: 0; }
 .cap-unsaved > .btn, .cap-cacheall > .btn { flex: none; }
+/* (Tools 0.25.1: a save's outcome on a line of the results, not a toast over their controls.) */
+.cap-res-note { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 16px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 14px; }
+.cap-res-note[hidden] { display: none; }
+.cap-res-note.error { background: var(--md-error-container); color: var(--md-on-error-container); }
+.cap-res-note > svg { width: 20px; height: 20px; flex: none; }
+.cap-res-note .btn { min-height: 40px; flex: none; }
+html:not(.pc) .cap-res-note .btn { min-height: 48px; }

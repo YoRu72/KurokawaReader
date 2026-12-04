@@ -3581,6 +3581,8 @@ export const ja: Partial<Strings> = {
   capStScanning: "スキャン中 {n}",
   capStSaving: "保存中 {n}",
   capStSaved: "保存済み：{what}",
+  capStMade: "作成：{what} — まだ保存されていません",
+  capStSavedPart: "{m} 件中 {n} 件を保存済み",
   capStCancelled: "キャンセルしました",
   capStReady: "準備完了",
   capStWaitsPick: "「スマート選択」待ち",

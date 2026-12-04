@@ -247,6 +247,13 @@ export function toast(msg: string, kind: 'info' | 'error' = 'info', ms = 2200, a
   // (Over the player: placed just above its control bar, never on top of the controls, a computer's and a phone's.)
   const bar = document.querySelector<HTMLElement>('.kt-player .kt-bottom'); const r = bar?.getBoundingClientRect();
   if (bar && r && r.height > 0) el.style.bottom = `${Math.max(16, Math.round(window.innerHeight - r.top + 12))}px`;
+  // (Tools 0.25.1, Capture: above a selection's bar or the results' save bar held along the bottom — never over their buttons.)
+  // (Kept so while it shows: a bar that comes or goes under it moves it.)
+  else if (document.querySelector('.cap-view')) {
+    const place = () => { let top = Infinity; for (const b of document.querySelectorAll<HTMLElement>('.cap-view .cap-selbar, .cap-view .cap-res-savebar')) { const q = b.getBoundingClientRect(); if (q.height > 0 && q.top > window.innerHeight / 2 && q.top < window.innerHeight) top = Math.min(top, q.top); }
+      const want = top === Infinity ? '' : `${Math.round(window.innerHeight - top + 12)}px`; if (el.style.bottom !== want) { if (want) el.style.bottom = want; else el.style.removeProperty('bottom'); } };
+    place(); const tick = window.setInterval(() => { if (!el.isConnected) { clearInterval(tick); return; } place(); }, 250);
+  }
   document.body.appendChild(el);
   toastTimer = window.setTimeout(() => el.remove(), ms);   // (undo-redo: each its own time, so a message never cuts an Undo short)
 }
