@@ -24,7 +24,7 @@ let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else { fai
 const has = (cmd, arg) => { try { execFileSync(cmd, [arg], { stdio: 'ignore' }); return true; } catch { return false; } };
 const ROOT = path.join(__dirname, '..'); const REPO = path.join(ROOT, '..', '..');
 const until = async (fn, ms, what) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) throw new Error('timed out: ' + what); await new Promise((r) => setImmediate(r)); await new Promise((r) => setTimeout(r, 20)); } };
-const bundle = (contents, platform) => esbuild.buildSync({ stdin: { contents, resolveDir: path.join(ROOT, 'src/capture'), loader: 'ts' }, bundle: true, write: false, format: platform === 'node' ? 'cjs' : 'iife', globalName: platform === 'node' ? undefined : 'KT', platform, loader: { '.woff2': 'dataurl' }, logLevel: 'silent' }).outputFiles[0].text;
+const bundle = (contents, platform) => esbuild.buildSync({ stdin: { contents, resolveDir: path.join(ROOT, 'src/capture'), loader: 'ts' }, bundle: true, write: false, format: platform === 'node' ? 'cjs' : 'iife', globalName: platform === 'node' ? undefined : 'KT', platform, loader: { '.woff2': 'dataurl', '.ttf': 'dataurl' }, logLevel: 'silent' }).outputFiles[0].text;
 const m = { exports: {} }; new Function('module', 'exports', 'require', bundle(`export * from ${JSON.stringify(path.join(ROOT, 'src/capture/clipPlan.ts'))};`, 'node'))(m, m.exports, require); const C = m.exports;
 
 /* ---------- the planner's twin on the shared table, and the one flag table ---------- */
