@@ -4,7 +4,9 @@
 // refused), at a computer 1280x800 (mouse and keys), a phone 360x800 and a phone 412x915, in English and Arabic, dark and
 // light, and checks every visible interactive control for
 //   1 size      target at least 40 px (computer) / 48 px (phone) each way (a hit area drawn by ::before/::after counts);
-//   2 touch     no two controls touch or overlap (gap at least 4 px);
+//   2 touch     no two controls side by side or stacked closer than 8 px (border boxes, a kissing pill counts), a corner
+//               to corner pair 4 px; «overlap» two boxes that cross; «stagger» two controls stacked in one row that share
+//               neither edge (> 2 px); controls made to join are declared (.segmented, tabs, .kt-join) and skipped;
 //   3 text      no text clipped or overflowing its control, no label wrapped inside a button, no name of the menu (bottom
 //               bar, side rail) cut short by an ellipsis or a line clamp («TV & Mov…»);
 //   4 group     buttons of one row that form a group have equal widths;
@@ -14,6 +16,7 @@
 //               (read from the English run's snapshot in the temp folder, so run `en` before `ar`);
 //   8 loading   two seconds after the fixtures answered nothing is left loading (spinner, skeleton, busy, indeterminate
 //               bar), and (--dead) no button of the listed views is dead (a click changes state, route, a sheet or a toast).
+//   9 crash     a view that opened on the crash screen is a finding (its controls were never there to audit).
 // --menu: the computer's menu style (Settings → Appearance → Menu style): «panel» (the default) or «rail» (the floating
 // rail); the snapshot for the mirror check is kept per style.
 // Findings print as «view | control | rule | sizes». A fault left on purpose goes in EXEMPT with its reason.
@@ -78,7 +81,6 @@ function audit(cfg) {
   const edgeClipped = (t) => { const r = t.getBoundingClientRect(); for (let a = t.parentElement; a && a !== document.body; a = a.parentElement) { const s = cs(a); if (s.overflowY !== 'visible' || s.overflowX !== 'visible') { const b = a.getBoundingClientRect(); const inside = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top); if (inside > 0 && inside < r.height - 1) return true; } } return false; };
   // (A control scrolled out of its own scroller sits behind whatever is laid over that scroller — a sheet's footer — : not a touch.)
   const awayFrom = (t) => { const r = t.getBoundingClientRect(); for (let a = t.parentElement; a && a !== document.body; a = a.parentElement) { const s = cs(a); if (/(auto|scroll)/.test(s.overflowY) && a.scrollHeight > a.clientHeight + 1) { const b = a.getBoundingClientRect(); if (r.top >= b.bottom - 1 || r.bottom <= b.top + 1) return a; } } return null; };
-  if (cfg.dbg) out.push({ rule: 'dbg', ctl: 'x', info: 'ctls=' + ctls.length + ' hash=' + location.hash + ' view=' + (document.querySelector('.view.settings-view') ? 'S' : [...document.querySelectorAll('.view')].map((v) => v.className).join(',')) });
   const live = ctls.filter(({ t }) => !clipX(t) && (!top || top.contains(t)) && !covered(t));
   // 1 size
   for (const { e, t } of live) { if (inlineLink(e) || e.matches('input[type=range]') && false) continue; const r = t.getBoundingClientRect(); const hb = hit(t); const w = Math.max(r.width, hb.w), h = Math.max(r.height, hb.h); const tgt = e.matches('input[type=range]') ? { w, h: Math.max(h, 0) } : { w, h }; if (tgt.w < min - 0.5 || tgt.h < min - 0.5) add('size', t, `${Math.round(tgt.w)}x${Math.round(tgt.h)} < ${min}`); }
@@ -135,6 +137,8 @@ function audit(cfg) {
   }
   // 7 rtl
   if (rtl) for (const e of all) { if (!(e.childNodes && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))) continue; const s = cs(e); if ((s.textAlign === 'left' || s.textAlign === 'right') && s.direction === 'rtl' && /[؀-ۿ]/.test(e.textContent) && !e.closest('svg, code, pre, bdi, [dir=ltr]')) add('rtl', e, `text-align ${s.textAlign} pinned`); }
+  // 9 crash   the view did not open: the crash screen is never an audited view (a walk of nothing finds nothing)
+  for (const e of document.querySelectorAll('.crash-detail')) if (shown(e)) add('crash', e, (e.textContent || '').split('\n')[0].slice(0, 120));
   // 8 loading
   const SPIN = '.spinner, .mini-spinner, .kc-skel, .dc-ph, .skeleton, .loading, .busy, [aria-busy="true"], progress:not([value]), [role=progressbar]:not([aria-valuenow])';
   for (const e of document.body.querySelectorAll(SPIN)) { if (!shown(e) && !e.matches('[aria-busy="true"]')) continue; if (e.getBoundingClientRect().top > innerHeight + 650) continue; /* (a lazy row far below the fold waits, by design, until it is scrolled near — not a stuck loader) */ if (e.matches('[aria-busy="true"]') && !shown(e)) continue; if (e.matches('.busy') && e.closest('button, .chip') && cfg.allowBusyChip) continue; add('loading', e, 'still loading'); }
@@ -177,7 +181,9 @@ async function open(br, pl, lang, theme) {
   await ctx.addInitScript(({ lang, theme, pc, tasks, menu }) => {
     if (!sessionStorage.getItem('sw-init')) { sessionStorage.setItem('sw-init', '1'); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime', 'tv', 'player', 'files', 'video', 'subtitles'], lang, uiMode: theme, navOrder: ['downloads'], menuStyle: menu === 'rail' ? 'rail' : undefined })); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.tv.tab', 'discover'); localStorage.setItem('kt.anime.tab', 'discover'); localStorage.setItem('kt.firstrun', '1'); }
     const subs = new Set(); const api = { list: async () => (pc ? tasks.map((x) => ({ ...x })) : { tasks: tasks.map((x) => ({ ...x })) }), defaultDir: async () => (pc ? '/home/walk/Downloads' : { dir: '/storage/emulated/0/Download/Kurokawa' }), pickDir: async () => (pc ? '/home/walk/Other' : { dir: '/x' }), freeSpace: async () => 5e11 };
-    if (pc) { const bridge = { platform: 'desktop', available: true, os: 'linux', ...api, onTasks: (cb) => { subs.add(cb); cb(tasks.map((x) => ({ ...x }))); return () => subs.delete(cb); }, on: () => () => {} }; window.kurokawaTools = new Proxy(bridge, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'http' ? undefined : async () => undefined) }); }
+    // (A listener of the stub shell — onBattery, onX… — hands back its «stop» at once, as the real shell does: an async stub
+    // made the Battery view's dispose throw, and every Settings view walked after it was the crash screen, audited empty.)
+    if (pc) { const bridge = { platform: 'desktop', available: true, os: 'linux', ...api, onTasks: (cb) => { subs.add(cb); cb(tasks.map((x) => ({ ...x }))); return () => subs.delete(cb); }, on: () => () => {} }; window.kurokawaTools = new Proxy(bridge, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'http' ? undefined : /^on[A-Z]/.test(String(k)) ? () => () => {} : async () => undefined) }); }
     else { api.addListener = async () => ({ remove() {} }); const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'httpRequest' ? undefined : async () => ({})) }); window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] }; }
   }, { lang, theme, pc: P.pc, tasks, menu: MENU });
   const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message + ' @ ' + String(e.stack).split('\n').slice(1,3).join(' ').replace(/https?:[^ ]*\//g,'')));
@@ -194,7 +200,7 @@ async function open(br, pl, lang, theme) {
   for (const pl of PL) for (const theme of THEMES) for (const lang of LANGS) {
     const P = PLATS[pl]; const { ctx, p } = await open(br, pl, lang, theme); await p.goto(base + '#/'); await p.waitForSelector('.view', { timeout: 15000 }); await wait(500);
     const snapFile = path.join(SNAP, `kt-sizewalk-${pl}-${theme}${P.pc && MENU === 'rail' ? '-rail' : ''}-en.json`); const snap = lang === 'en' ? {} : (fs.existsSync(snapFile) ? JSON.parse(fs.readFileSync(snapFile, 'utf8')) : null); const mine = {};
-    const cfg = { dbg: true, min: P.min, rtl: lang === 'ar', dom: argv.includes('--dom') };
+    const cfg = { min: P.min, rtl: lang === 'ar', dom: argv.includes('--dom') };
     const runView = async (name) => {
       views++; const res = await p.evaluate(audit, cfg); if (argv.includes('--pos')) console.log('POS', lang, name, JSON.stringify(res.pos.filter((c) => /chip/.test(c.s)).map((c) => [c.s.slice(7), Math.round(c.cx * 100)]))); for (const f of res.out) record(pl, lang, theme, name, f); mine[name] = res.pos;
       if (lang === 'ar' && snap && snap[name]) { const en = snap[name]; const cnt = {}; for (const c of res.pos) { const k = c.s; cnt[k] = (cnt[k] || 0) + 1; const mates = en.filter((x) => x.s === k); const m = mates[cnt[k] - 1]; if (m && mates.length === res.pos.filter((x) => x.s === k).length && m.rn === c.rn && Math.abs(m.cx - 0.5) > 0.14 && Math.abs(c.cx - 0.5) > 0.14 && Math.sign(m.cx - 0.5) === Math.sign(c.cx - 0.5) && m.w < 0.5) record(pl, lang, theme, name, { rule: 'rtl', ctl: k, info: `not mirrored: at ${Math.round(m.cx * 100)}% in English, ${Math.round(c.cx * 100)}% in Arabic` }); } }
