@@ -18,6 +18,7 @@ import { Aria2Rpc } from '../engine/aria2';
 import { getEngine } from '../engine';
 import { animeSettingsCard, anilistCard } from './animeSettings';
 import { tvSettingsCard } from './tvSettings';
+import { syncCard } from './syncCard';
 import { keptSitesCard } from '../video/signin';
 import { maxVideoOf, applyVideoQueue } from '../video/queue';
 import { advancedCard } from './engineSettings';
@@ -311,6 +312,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       h('button', { type: 'button', class: 'btn text small', onclick: () => void import('../downloads/recorder').then((m) => recorderSheet(m)) }, icon('history'), t('recorderTitle'))));
     const anime = s.addons.includes('anime') ? animeSettingsCard(rerender) : null;
     const anilist = s.addons.includes('anime') ? anilistCard(rerender) : null;
+    // Sync (Beta): the tracking services the profile signs into, for TV, films and anime by their IMDb ids — views/syncCard.ts.
+    const sync = s.addons.includes('tv') || s.addons.includes('anime') ? syncCard(card) : null;
     // Watched episodes (another app's storage choices): kept, let go once watched, or some days after; the room they
     // take, and the watched ones or all of them deleted at once.
     const episodes = s.addons.includes('anime') || s.addons.includes('tv') ? (() => {
@@ -395,7 +398,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const extSlot = (plat === 'android' || plat === 'desktop') && s.playerWith !== 'app' ? h('div', { class: 'ext-slot' }) : null;
     const player = plat === 'android' || plat === 'desktop' ? (groups ? card('player', t('playerSection'), groups.el) : card('player', t('playerSection'), withRow(), extSlot)) : null;
     if (groups) {
-      groups.add('playback', withRow(), extSlot, ...(plat === 'android' ? [] : engineRows(plat, rerender)), bufferRows(plat, rerender), toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint')));
+      groups.add('playback', withRow(), extSlot, ...(plat === 'android' ? [] : engineRows(plat, rerender)), bufferRows(plat, rerender), ...(pc() ? [] : [toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint'))]));
       // (The next-episode card's rules beside the skips: where the credits are decides both.)
       groups.add('skipping', skipRows(plat === 'desktop', rerender), nextRows(rerender));
       groups.add('decoding', decodingRows(plat === 'desktop', rerender));
@@ -474,7 +477,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
           ...(Object.keys(cw.removed).length ? [row(t('cwRemovedN', { n: localDigits(Object.keys(cw.removed).length) }), h('button', { type: 'button', class: 'btn tonal small cw-restore', onclick: () => { const was = cwPrefs(); setC({ removed: {} }); offerUndo(t('cwRestored'), () => { setCw(was); rerender(); }); } }, icon('undo'), t('cwRestore')))] : [])] : []),
         row(t('colTitle'), h('button', { type: 'button', class: 'btn tonal small col-manage-btn', onclick: () => collectionsSheet(rerender) }, icon('bookmark'), t('colManage')), t('colSettingHint')));
     })();
-    return [general, anilist, episodes, streaming, library, appearance, notifications, downloads, connection, sounds, player, playerPrefs, screen, battery, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
+    return [general, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, sounds, player, playerPrefs, screen, battery, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
   };
   rerender();
   // (Back: a search typed is let go first, then a tab of the bar back to «All»; then Settings is left.)
@@ -562,7 +565,7 @@ function fontRows(desktop: boolean): HTMLElement[] {
 
 
 /** Which settings cards belong to which add-on (a card may belong to two: AniList to Anime and to TV & Movies). */
-const ADDON_CARDS: Record<string, string[]> = { anime: ['anime', 'anilist', 'episodes', 'streaming'], tv: ['tv', 'anilist', 'episodes', 'streaming'], player: ['playerprefs', 'player', 'sublangs', 'streaming'], subtitles: ['sublangs'], video: ['video'], archives: ['archives'], screen: ['screen'] };
+const ADDON_CARDS: Record<string, string[]> = { anime: ['anime', 'anilist', 'sync', 'episodes', 'streaming'], tv: ['tv', 'anilist', 'sync', 'episodes', 'streaming'], player: ['playerprefs', 'player', 'sublangs', 'streaming'], subtitles: ['sublangs'], video: ['video'], archives: ['archives'], screen: ['screen'] };
 /** The installed add-ons that have something to set: their cards here, and their (and their sources') options. */
 export function addonTabs(addons: string[], index: { addons: AddonEntry[] } | null, cardIds: Set<string>): { id: string; entry?: AddonEntry; cards: string[]; sources: AddonEntry[] }[] {
   const out: { id: string; entry?: AddonEntry; cards: string[]; sources: AddonEntry[] }[] = [];

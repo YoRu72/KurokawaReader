@@ -58,6 +58,9 @@ export { mpvExtra } from './engine';
 export function openPlayer(src: PlayerSource): void {
   const P = getPrefs(); const { key, urlKey } = keysOf(src);
   const { video, mpv } = makeVideo(src, P, key);
+  // (The tracking services the profile is signed into, told what plays — sync/scrobble.ts; never in playback's way.)
+  let scr: { watched(): void; close(): void } | null = null;
+  { const sm = src.task?.meta ?? src.meta; if (sm?.imdbId) void import('../sync/playerHook').then((m) => { if (!playerGone) scr = m.attachScrobble(video, sm); }).catch(() => undefined); }
   // (Recovery — recoverHost.ts, the rules in recovery.ts —: the start watched, errors and stalls retried at the last
   // good place, then the other engine, the next source, the outside mpv, or the failure screen. Its error listener
   // is the first one: what it takes, the stream guard and the file's own handling do not see.)
@@ -322,7 +325,7 @@ export function openPlayer(src: PlayerSource): void {
   }
   function flashText(s: string, long = false) { flash.textContent = s; flash.classList.add('on'); window.clearTimeout((flash as HTMLElement & { _t?: number })._t); (flash as HTMLElement & { _t?: number })._t = window.setTimeout(() => flash.classList.remove('on'), long ? 1400 : 700); }
   let preloadSent = false;
-  function markWatched(end: boolean) { if (watchedSent) return; watchedSent = true; remember(key, { watched: true }); void import('../downloads/episodeCache').then((c) => c.noteWatched(src.task)); const m = src.task?.meta ?? src.meta; if (m?.anilistId && m.episode) void import('../anime/progress').then((p) => p.markWatched(m.anilistId!, m.episode!, m.title)); if (m?.imdbId) void import('../tv/library').then((l) => l.markWatched(m.imdbId!, m.season, m.episode)); void end; }
+  function markWatched(end: boolean) { if (watchedSent) return; watchedSent = true; scr?.watched(); remember(key, { watched: true }); void import('../downloads/episodeCache').then((c) => c.noteWatched(src.task)); const m = src.task?.meta ?? src.meta; if (m?.anilistId && m.episode) void import('../anime/progress').then((p) => p.markWatched(m.anilistId!, m.episode!, m.title)); if (m?.imdbId) void import('../tv/library').then((l) => l.markWatched(m.imdbId!, m.season, m.episode)); void end; }
   function neighbour(dir: number, auto = false) {
     const list = src.playlist ?? []; const i = list.findIndex((x) => x.url === src.url);
     let nx = getPrefs().shuffle && dir > 0 && list.length > 1 ? list.filter((x) => x.url !== src.url)[Math.floor(Math.random() * (list.length - 1))] : list[i + dir];
@@ -1210,6 +1213,7 @@ export function openPlayer(src: PlayerSource): void {
   // ---- closing
   function close() {
     rec.stop(!goingOn);
+    scr?.close(); scr = null;
     skipH?.stop(); skipH = null; nextH?.stop(); nextH = null; pauseOv?.dispose(); pauseOv = null; root.querySelectorAll('.kt-next').forEach((x) => x.remove());
     barRo.disconnect(); stageRo.disconnect(); pipArm(false); window.removeEventListener('ktpip', onPipChange);
     saveNow(); playerGone = true; for (const off of offs.splice(0)) off();

@@ -106,6 +106,8 @@ export interface VideoMemory { pos: number; duration: number; sub?: string; subD
 type Memory = Record<string, VideoMemory>;
 const memory = (): Memory => { try { return JSON.parse(localStorage.getItem(MEM()) ?? '{}') as Memory; } catch { return {}; } };
 export const memoryOf = (key: string): VideoMemory | undefined => memory()[key];
+/** Every memory (read only: the tracking services' resume positions are matched to them, sync/run.ts). */
+export const memories = (): Readonly<Memory> => memory();
 export function remember(key: string, m: Partial<VideoMemory>): void {
   const all = memory(); const prev: VideoMemory = all[key] ?? { pos: 0, duration: 0, at: 0 }; all[key] = { ...prev, ...m, at: Date.now() };
   // The oldest forgotten past three hundred videos.

@@ -1,0 +1,41 @@
+/* P13 — Settings → Sync (views/syncCard.ts): one block per tracking service on a solid surface, cool accents only
+   (tertiary; never a yellow, amber or orange), equal buttons in a row with gaps, targets of 40 px on a computer and
+   48 px on a phone, right-to-left as written. */
+.sync-body { display: flex; flex-direction: column; gap: 16px; }
+.sync-svc { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: var(--sh-lg); background: var(--md-surface-container-high); border: 1px solid var(--md-outline-variant); }
+.sync-head { display: flex; align-items: center; gap: 10px; }
+.sync-head h4 { margin: 0; font-size: 16px; font-weight: 600; }
+.sync-beta { font-size: 11px; font-weight: 700; padding: 2px 10px; border-radius: var(--sh-full); background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
+.sync-field { gap: 6px; }
+.sync-secret-row { display: flex; align-items: center; gap: 8px; }
+.sync-secret-row input { flex: 1 1 auto; min-width: 0; min-height: 40px; height: 44px; background: var(--md-surface-container-highest); box-shadow: inset 0 0 0 1px var(--md-outline-variant); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.sync-secret-row .icon-btn.sync-eye { flex: none; width: 40px; height: 40px; }
+.sync-app-hint, .sync-need, .sync-hint { margin: 0; }
+.sync-btns { display: grid !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; margin: 0; }
+.sync-btns > .btn { min-height: 40px; justify-content: center; min-width: 0; }
+.sync-btns > .btn.primary, .sync-btns > .btn.sync-signin { background: var(--md-tertiary); color: var(--md-on-tertiary); }
+.sync-btns > .btn:disabled { opacity: 1; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
+.sync-btns > .btn.tonal { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
+.sync-btns > .btn.text { color: var(--md-tertiary); }
+.sync-code { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: var(--sh-md); background: var(--md-surface-container-highest); }
+.sync-code p { margin: 0; }
+.sync-user-code { align-self: flex-start; font-size: 28px; font-weight: 700; letter-spacing: .18em; padding: 6px 14px; border-radius: var(--sh-sm); background: var(--md-surface-container-low); color: var(--md-on-surface); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: all; }
+.sync-user { margin: 0; }
+.sync-status p { margin: 0; }
+.sync-status { display: flex; flex-direction: column; gap: 4px; }
+.sync-result { font-variant-numeric: tabular-nums; color: var(--md-on-surface); }
+.sync-error, .sync-error-line { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 12px; border-radius: var(--sh-md); background: var(--md-error-container); color: var(--md-on-error-container); }
+.sync-error .btn.sync-retry { flex: none; min-height: 40px; background: var(--md-surface-container-low); color: var(--md-on-surface); }
+.sync-svc .switch-row { margin: 0; }
+.sync-app summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; color: var(--md-on-surface-variant); }
+.sync-app[open] { display: flex; flex-direction: column; gap: 10px; }
+.sync-all { padding: 0 4px; }
+/* A phone: 48 px targets, the three code buttons two rows when narrow. */
+html:not(.pc) .sync-btns > .btn, html:not(.pc) .sync-secret-row input, html:not(.pc) .sync-error .btn.sync-retry, html:not(.pc) .sync-app summary { min-height: 48px; }
+html:not(.pc) .sync-secret-row .icon-btn.sync-eye { width: 48px; height: 48px; }
+html:not(.pc) .sync-secret-row input { height: 48px; }
+.sync-secret-row input:focus-visible { box-shadow: inset 0 0 0 2px var(--md-tertiary); }
+html:not(.pc) .sync-svc { padding: 12px; }
+@media (max-width: 420px) { .sync-code .sync-btns { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .sync-code .sync-btns > .btn.sync-cancel { grid-column: 1 / -1; } .sync-error { flex-wrap: wrap; } .sync-error .btn.sync-retry { width: 100%; justify-content: center; } }
+.sync-user > svg, .sync-error > svg, .sync-error-line > svg { width: 22px; height: 22px; flex: none; }
+.sync-user .grow { flex: 1 1 auto; min-width: 0; }

@@ -6,7 +6,7 @@
 // back); only then are its stores emptied. Switching reloads the page, so no module keeps the other profile's data.
 
 /** The stores that belong to a profile (each read through `pk`). */
-export const PROFILE_KEYS = ['kt.player.memory', 'kt.tv.seen', 'kt.tv.watchlist', 'kt.watchedTasks', 'kt.collections', 'kt.home.layout', 'kt.cw', 'kt.lib.view', 'kt.tv.alerts', 'kt.tv.genres'] as const;
+export const PROFILE_KEYS = ['kt.player.memory', 'kt.tv.seen', 'kt.tv.watchlist', 'kt.watchedTasks', 'kt.collections', 'kt.home.layout', 'kt.cw', 'kt.lib.view', 'kt.tv.alerts', 'kt.tv.genres', 'kt.tv.unseen'] as const;
 export type ProfileKey = typeof PROFILE_KEYS[number];
 export const MAX_PROFILES = 6;
 export const PIN_TRIES = 5; export const PIN_WAIT_MS = 30_000;
@@ -97,10 +97,11 @@ export function purgeGone(session: string): number {
   return drop.length;
 }
 function clearData(id: string): void {
-  if (id === 'p1') { for (const k of PROFILE_KEYS) ls().removeItem(k); return; }
-  const pre = `kt.p.${id}.`; const ks: string[] = [];
-  for (let i = 0; i < ls().length; i++) { const k = ls().key(i); if (k?.startsWith(pre)) ks.push(k); }
+  // (Its tracking services' sign-ins and sync state too: «kt.sync.<service>.<id>.…», never exported — sync/store.ts.)
+  const pre = `kt.p.${id}.`; const sync = new RegExp(`^kt\\.sync\\.[a-z]+\\.${id}\\.`); const ks: string[] = [];
+  for (let i = 0; i < ls().length; i++) { const k = ls().key(i); if (k && ((id !== 'p1' && k.startsWith(pre)) || sync.test(k))) ks.push(k); }
   ks.forEach((k) => ls().removeItem(k));
+  if (id === 'p1') for (const k of PROFILE_KEYS) ls().removeItem(k);
 }
 
 /** A new profile (null when six are there). */

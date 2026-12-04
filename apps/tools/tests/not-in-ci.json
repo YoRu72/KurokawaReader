@@ -12,6 +12,11 @@
       "run": false
     },
     {
+      "name": "syncfake.cjs",
+      "reason": "A helper (the stand-in for the two tracking services' APIs used by synccore and syncwalk), not a test.",
+      "run": false
+    },
+    {
       "name": "playergroups.cjs",
       "reason": "A helper (shows a sub-group of Settings → Player for the walks that read its rows), not a test.",
       "run": false
