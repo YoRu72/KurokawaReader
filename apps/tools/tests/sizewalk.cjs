@@ -37,6 +37,7 @@ const EXEMPT = [
   ['rtl', 'anime-search', 'button.btn.tonal.small', 'a wrapping row: the longer Arabic label moves the filter button to the next line, where it still starts at the right edge (a width effect, not hard-coded left/right)'],
 ];
 
+const PLAYER_SUBS = ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while', 'shortcuts'];
 const SETTINGS = ['general', 'connection', 'downloads', 'addons', 'apps', 'updates', 'about', 'episodes', 'sublangs', 'privacy', 'backup', 'archives', 'video', 'player', 'playerprefs', 'sounds', 'antivirus', 'models', 'storage'];
 const VIEWS = [
   ['downloads', '#/'], ['downloads-add', '#/add'], ['search', '#/search?q=glass'], ['addons', '#/addons'],
@@ -44,7 +45,10 @@ const VIEWS = [
   ['subs', '#/subs'], ['subs-q', '#/subs?q=glass'],
   ['tv-discover', '#/tv?tab=discover'], ['tv-browse', '#/tv?tab=browse'], ['tv-schedule', '#/tv?tab=schedule'], ['tv-search', '#/tv?tab=search&q=glass'], ['tv-watchlist', '#/tv?tab=watchlist'], ['tv-title', '#/tv/series/tt3000001'], ['tv-movie', '#/tv/movie/tt3100007'],
   ['videos', '#/videos'], ['files', '#/files'], ['screen', '#/screen'], ['capture', '#/capture'], ['capture-link', '#/capture?link=' + encodeURIComponent('https://sky.walk.test/profile/mira.walk.test/post/p1')], ['battery', '#/battery'], ['courses', '#/courses'],
-  ...(PLATS[PL[0]].pc ? SETTINGS.map((s) => ['settings-' + s, '#/settings/' + s]) : [['settings', '#/settings/general']]),
+  // (Every section of Settings on a phone too — the section's own card opens —, and the Player section's folded
+  // sub-groups one by one: a computer folds each open under its heading, a phone goes into one at a time.)
+  ...SETTINGS.map((s) => ['settings-' + s, '#/settings/' + s]),
+  ...PLAYER_SUBS.map((g) => ['settings-player-' + g, '#/settings/player', `{ const s = document.querySelector('.set-subs'); s?.querySelectorAll('.set-sub.open').forEach((x) => { if (x.dataset.sub !== '${g}' && s.classList.contains('pc')) x.querySelector('.set-sub-head').click(); }); s?.__open?.('${g}'); }`]),
 ];
 // buttons that open a sheet / menu / dialog of the view: clicked in turn, the sheet audited as its own view
 const TRIGGERS = [['.fab, .rail-fab', 'fab'], ['.pick-btn', 'picker'], ['button[aria-haspopup]', 'menu'], ['.topbar .icon-btn:not([data-icon="back"])', 'topbar-button'], ['.dc-hero-btn, .more-btn', 'hero-button']];
@@ -74,16 +78,30 @@ function audit(cfg) {
   const edgeClipped = (t) => { const r = t.getBoundingClientRect(); for (let a = t.parentElement; a && a !== document.body; a = a.parentElement) { const s = cs(a); if (s.overflowY !== 'visible' || s.overflowX !== 'visible') { const b = a.getBoundingClientRect(); const inside = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top); if (inside > 0 && inside < r.height - 1) return true; } } return false; };
   // (A control scrolled out of its own scroller sits behind whatever is laid over that scroller — a sheet's footer — : not a touch.)
   const awayFrom = (t) => { const r = t.getBoundingClientRect(); for (let a = t.parentElement; a && a !== document.body; a = a.parentElement) { const s = cs(a); if (/(auto|scroll)/.test(s.overflowY) && a.scrollHeight > a.clientHeight + 1) { const b = a.getBoundingClientRect(); if (r.top >= b.bottom - 1 || r.bottom <= b.top + 1) return a; } } return null; };
+  if (cfg.dbg) out.push({ rule: 'dbg', ctl: 'x', info: 'ctls=' + ctls.length + ' hash=' + location.hash + ' view=' + (document.querySelector('.view.settings-view') ? 'S' : [...document.querySelectorAll('.view')].map((v) => v.className).join(',')) });
   const live = ctls.filter(({ t }) => !clipX(t) && (!top || top.contains(t)) && !covered(t));
   // 1 size
   for (const { e, t } of live) { if (inlineLink(e) || e.matches('input[type=range]') && false) continue; const r = t.getBoundingClientRect(); const hb = hit(t); const w = Math.max(r.width, hb.w), h = Math.max(r.height, hb.h); const tgt = e.matches('input[type=range]') ? { w, h: Math.max(h, 0) } : { w, h }; if (tgt.w < min - 0.5 || tgt.h < min - 0.5) add('size', t, `${Math.round(tgt.w)}x${Math.round(tgt.h)} < ${min}`); }
-  // 2 touch / overlap
-  const SEG = '.seg, .segmented, [role=tablist], .bottom-nav, .nav-rail, .pill-nav, .tabs';
-  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
-    const a = live[i].t, b = live[j].t; if (a.contains(b) || b.contains(a)) continue; if (edgeClipped(a) || edgeClipped(b)) continue; const aw = awayFrom(a), bw = awayFrom(b); if ((aw && !aw.contains(b)) || (bw && !bw.contains(a))) continue; const fa = fixedOf(a), fb = fixedOf(b); if (fa !== fb && (stuck(fa) || stuck(fb))) continue; if (fa !== fb && (!fa || !fb || !(fa.contains(fb) || fb.contains(fa)))) { if (!!fa !== !!fb) continue; }
-    const sa = a.closest(SEG), sb = b.closest(SEG); if (sa && sa === sb) continue;
-    const A = a.getBoundingClientRect(), B = b.getBoundingClientRect(); const gap = Math.max(B.left - A.right, A.left - B.right, B.top - A.bottom, A.top - B.bottom);
-    if (gap < 4 - 0.01) add('touch', b, `${gap < 0 ? 'overlaps' : 'gap ' + Math.round(gap * 10) / 10 + ' to'} ${sig(a)}`);
+  // 2 touch / overlap / stagger — every pair of controls side by side or stacked (border boxes within 24 px in one axis and
+  // overlapping in the other) keeps at least 8 px between them: a rounded pill that kisses its neighbour touches. A corner
+  // to corner pair keeps 4 px. Two boxes that cross are an «overlap». Controls stacked in one row (.row, .switch-row,
+  // .field) share their start or their end edge: more than 2 px off is a «stagger». Made to join, so skipped: the controls
+  // of one declared group (SEG — a segmented control, tabs, the menu — or an explicit .kt-join, e.g. an input with its
+  // attached button), and two rows of one list (ROWLIKE: a whole row is the target, a divider parts them).
+  const SEG = '.seg, .segmented, [role=tablist], .bottom-nav, .nav-rail, .pill-nav, .tabs, .kt-join';
+  const ROWLIKE = 'label.row, label.switch-row, .switch-row, [role=menuitem], [role=menuitemradio], [role=option], .list-row';
+  const GAP = 8, NEAR = 24; const r1 = (x) => Math.round(x * 10) / 10;
+  const meta = live.map(({ t }) => ({ t, R: t.getBoundingClientRect(), clipped: edgeClipped(t), away: awayFrom(t), fixed: fixedOf(t), seg: t.closest(SEG), row: t.matches(ROWLIKE), line: t.parentElement && t.parentElement.closest('.row, .switch-row, .field') }));
+  const nca = (a, b) => { let x = a.parentElement; while (x && !x.contains(b)) x = x.parentElement; return x ? sig(x).replace(/ «.*$/, '') : 'body'; };
+  for (let i = 0; i < meta.length; i++) for (let j = i + 1; j < meta.length; j++) {
+    const ma = meta[i], mb = meta[j]; const a = ma.t, b = mb.t; if (a.contains(b) || b.contains(a)) continue; if (ma.clipped || mb.clipped) continue; const aw = ma.away, bw = mb.away; if ((aw && !aw.contains(b)) || (bw && !bw.contains(a))) continue; const fa = ma.fixed, fb = mb.fixed; if (fa !== fb && (stuck(fa) || stuck(fb))) continue; if (fa !== fb && (!fa || !fb || !(fa.contains(fb) || fb.contains(fa)))) { if (!!fa !== !!fb) continue; }
+    if (ma.seg && ma.seg === mb.seg) continue; if (ma.row && mb.row) continue;
+    const A = ma.R, B = mb.R; const gx = Math.max(B.left - A.right, A.left - B.right), gy = Math.max(B.top - A.bottom, A.top - B.bottom);
+    if (gx < -0.5 && gy < -0.5) { add('overlap', b, `overlaps ${sig(a)} (in ${nca(a, b)})`); continue; }
+    if (gy < 0 && gx < NEAR) { if (gx < GAP - 0.01) add('touch', b, `gap ${r1(Math.max(gx, 0))} px beside ${sig(a)} (in ${nca(a, b)})`); }
+    else if (gx < 0 && gy < NEAR) { if (gy < GAP - 0.01) add('touch', b, `gap ${r1(Math.max(gy, 0))} px over/under ${sig(a)} (in ${nca(a, b)})`);
+      if (ma.line && ma.line === mb.line && !ma.row && !mb.row) { const ds = Math.abs(A.left - B.left), de = Math.abs(A.right - B.right); if (Math.min(ds, de) > 2) add('stagger', b, `stacked under/over ${sig(a)}: start edges ${r1(ds)} px apart, end edges ${r1(de)} px (in ${nca(a, b)})`); } }
+    else if (gx >= 0 && gy >= 0 && Math.max(gx, gy) < 4 - 0.01) add('touch', b, `corner gap ${r1(Math.max(gx, gy))} px to ${sig(a)} (in ${nca(a, b)})`);
   }
   // 3 text
   const lines = (n) => { const tops = new Set(); const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); for (let x = w.nextNode(); x; x = w.nextNode()) { if (!x.textContent.trim()) continue; const r = document.createRange(); r.selectNodeContents(x); for (const q of r.getClientRects()) if (q.width > 1) tops.add(Math.round(q.top / 6)); } return tops.size; };
@@ -176,17 +194,18 @@ async function open(br, pl, lang, theme) {
   for (const pl of PL) for (const theme of THEMES) for (const lang of LANGS) {
     const P = PLATS[pl]; const { ctx, p } = await open(br, pl, lang, theme); await p.goto(base + '#/'); await p.waitForSelector('.view', { timeout: 15000 }); await wait(500);
     const snapFile = path.join(SNAP, `kt-sizewalk-${pl}-${theme}${P.pc && MENU === 'rail' ? '-rail' : ''}-en.json`); const snap = lang === 'en' ? {} : (fs.existsSync(snapFile) ? JSON.parse(fs.readFileSync(snapFile, 'utf8')) : null); const mine = {};
-    const cfg = { min: P.min, rtl: lang === 'ar', dom: argv.includes('--dom') };
+    const cfg = { dbg: true, min: P.min, rtl: lang === 'ar', dom: argv.includes('--dom') };
     const runView = async (name) => {
       views++; const res = await p.evaluate(audit, cfg); if (argv.includes('--pos')) console.log('POS', lang, name, JSON.stringify(res.pos.filter((c) => /chip/.test(c.s)).map((c) => [c.s.slice(7), Math.round(c.cx * 100)]))); for (const f of res.out) record(pl, lang, theme, name, f); mine[name] = res.pos;
       if (lang === 'ar' && snap && snap[name]) { const en = snap[name]; const cnt = {}; for (const c of res.pos) { const k = c.s; cnt[k] = (cnt[k] || 0) + 1; const mates = en.filter((x) => x.s === k); const m = mates[cnt[k] - 1]; if (m && mates.length === res.pos.filter((x) => x.s === k).length && m.rn === c.rn && Math.abs(m.cx - 0.5) > 0.14 && Math.abs(c.cx - 0.5) > 0.14 && Math.sign(m.cx - 0.5) === Math.sign(c.cx - 0.5) && m.w < 0.5) record(pl, lang, theme, name, { rule: 'rtl', ctl: k, info: `not mirrored: at ${Math.round(m.cx * 100)}% in English, ${Math.round(c.cx * 100)}% in Arabic` }); } }
       if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `sw-${name}-${pl}-${lang}-${theme}.png`) }).catch(() => undefined);
     };
-    for (const [name, hash] of VIEWS) {
-      if (ONLY && !name.startsWith(ONLY)) continue; if (name.startsWith('settings-') && false) continue;
+    for (const [name, hash, prep] of VIEWS) {
+      if (ONLY && !name.startsWith(ONLY)) continue;
       try {
         await p.evaluate((h) => { location.hash = h; }, hash); await wait(2300);
-        if (name.startsWith('settings-')) await p.evaluate(() => document.querySelectorAll('.settings-view .card.folded, .settings-view .card:not(.open)').forEach((c) => c.querySelector('.card-title, h3')?.click())); await wait(150);
+        if (name.startsWith('settings-') && P.pc) await p.evaluate(() => document.querySelectorAll('.settings-view .card.folded, .settings-view .card:not(.open)').forEach((c) => c.querySelector('.card-title, h3')?.click())); await wait(150);
+        if (prep) { await p.evaluate(prep); await wait(500); }
         await runView(name);
         // sheets and menus this view opens with its own buttons
         let used = 0; for (const [sel, tname] of TRIGGERS) { if (used >= 3 || /^settings-/.test(name) && used >= 1) break; const n = await p.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.disabled && !e.closest('.nav-rail, .bottom-nav, .rail'); }).length, sel); if (!n) continue;
@@ -203,9 +222,9 @@ async function open(br, pl, lang, theme) {
   }
   // ---- the list: one line per kind of fault (rule, the control's class), with how many and where
   const rows = [...found.values()]; const groups = new Map();
-  for (const r of rows) { const cls = r.ctl.replace(/ «.*$/, ''); const k = `${r.pl}|${r.rule}|${cls}|${[...r.info].map((i) => i.replace(/[0-9.]+/g, '#')).slice(0, 1)[0]}`; const g = groups.get(k) || { r, n: 0, views: new Set(), langs: new Set(), ex: [] }; g.n++; g.views.add(r.view); g.langs.add(r.lang); if (g.ex.length < 2) g.ex.push(`${r.ctl.replace(/^[^«]*/, '')} ${[...r.info][0]}`); groups.set(k, g); }
+  for (const r of rows) { const cls = r.ctl.replace(/ «.*$/, ''); const k = `${r.pl}|${r.rule}|${cls}|${[...r.info].map((i) => i.replace(/[0-9.]+/g, '#')).slice(0, 1)[0]}`; const g = groups.get(k) || { r, n: 0, views: new Set(), langs: new Set(), themes: new Set(), ex: [] }; g.n++; g.views.add(r.view); g.langs.add(r.lang); r.themes.forEach((x) => g.themes.add(x)); if (g.ex.length < 2) g.ex.push(`${r.ctl.replace(/^[^«]*/, '')} ${[...r.info][0]}`); groups.set(k, g); }
   const sorted = [...groups.values()].sort((a, b) => a.r.pl.localeCompare(b.r.pl) || a.r.rule.localeCompare(b.r.rule) || b.n - a.n);
-  for (const g of sorted) console.log(`FINDING ${g.r.pl} ${[...g.langs].join('/')} ${g.r.rule} | ${g.r.ctl.replace(/ «.*$/, '')} | x${g.n} in ${[...g.views].slice(0, 4).join(', ')}${g.views.size > 4 ? ' …' : ''} | ${g.ex.join(' ; ')}`);
+  for (const g of sorted) console.log(`FINDING ${g.r.pl} ${[...g.langs].join('/')} ${[...g.themes].join('/')} ${g.r.rule} | ${g.r.ctl.replace(/ «.*$/, '')} | x${g.n} in ${[...g.views].slice(0, 4).join(', ')}${g.views.size > 4 ? ' …' : ''} | ${g.ex.join(' ; ')}`);
   if (flag('--full')) fs.writeFileSync(flag('--full'), rows.map((r) => `${r.pl} ${r.lang} [${[...r.themes].join('/')}] ${r.view} | ${r.ctl} | ${r.rule} | ${[...r.info].join(' ; ')}`).join('\n'));
   const sum = {}; for (const r of rows) { sum[r.pl] = sum[r.pl] || {}; sum[r.pl][r.rule] = (sum[r.pl][r.rule] || 0) + 1; }
   console.log(`${views} views audited; ${rows.length} findings (${groups.size} kinds) ${JSON.stringify(sum)}`);
