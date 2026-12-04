@@ -8,6 +8,7 @@ import { t, getLang } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import { getPrefs, updatePrefs } from '../player/prefs';
 import { nativePlatform } from '../native';
+import { subLangRows } from '../player/langRows';
 
 const CODES = ['ar', 'en', 'ja', 'ko', 'zh', 'fr', 'de', 'es', 'pt', 'it', 'ru', 'tr', 'fa', 'ur', 'id', 'ms', 'vi', 'th', 'hi', 'bn', 'ta', 'nl', 'pl', 'sv', 'no', 'da', 'fi', 'el', 'ro', 'hu', 'cs', 'uk', 'bg', 'hr', 'sr'];
 const dn = (inLang: string, code: string): string => { try { return new Intl.DisplayNames([inLang], { type: 'language' }).of(code) ?? code; } catch { return code; } };
@@ -16,27 +17,7 @@ export const langLabel = (code: string): { own: string; ui: string } => { const 
 const sw = (label: string, hint: string, on: boolean, set: (v: boolean) => void, cls: string) => h('label', { class: `row switch-row ${cls}` }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 
 export function subtitleSettings(): HTMLElement[] {
-  const list = h('div', { class: 'dest-list sub-lang-list' });
-  const set = (l: string[]) => { updateSettings({ subLangs: l }); draw(); };
-  let dragFrom = -1;
-  const draw = () => {
-    const l = getSettings().subLangs;
-    list.replaceChildren(...l.map((code, i) => { const n = langLabel(code);
-      const row = h('div', { class: 'dest-row sub-lang-row', draggable: 'true', dataset: { lang: code } }, icon('menu'), h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, n.own), n.ui ? h('small', { class: 'src' }, n.ui) : null),
-        i > 0 ? h('button', { type: 'button', class: 'icon-btn sub-lang-up', title: t('subLangUp', { name: n.own }), 'aria-label': t('subLangUp', { name: n.own }), onclick: () => { const x = [...l]; [x[i - 1], x[i]] = [x[i], x[i - 1]]; set(x); } }, icon('arrowUp')) : h('span', { class: 'pack-src-gap', 'aria-hidden': 'true' }),
-        h('button', { type: 'button', class: 'icon-btn sub-lang-remove', title: t('subLangRemove', { name: n.own }), 'aria-label': t('subLangRemove', { name: n.own }), disabled: l.length < 2, onclick: () => set(l.filter((x) => x !== code)) }, icon('close')));
-      row.addEventListener('dragstart', (e) => { dragFrom = i; e.dataTransfer?.setData('text/plain', code); });
-      row.addEventListener('dragover', (e) => e.preventDefault());
-      row.addEventListener('drop', (e) => { e.preventDefault(); if (dragFrom < 0 || dragFrom === i) return; const x = [...l]; const [m] = x.splice(dragFrom, 1); x.splice(i, 0, m); dragFrom = -1; set(x); });
-      return row; }));
-  };
-  const add = () => {
-    const sh = openSheet(t('subLangAdd'), t('close'), { stack: true }); const q = h('input', { type: 'search', class: 'search-input sub-lang-q', dir: 'auto', placeholder: t('subLangSearch'), 'aria-label': t('subLangSearch'), oninput: () => fill() }) as HTMLInputElement; const box = h('div', { class: 'dest-list' });
-    const fill = () => { const w = q.value.trim().toLowerCase(); const have = getSettings().subLangs;
-      box.replaceChildren(...CODES.filter((c) => !have.includes(c)).map((c) => ({ c, ...langLabel(c) })).filter((x) => !w || x.own.toLowerCase().includes(w) || x.ui.toLowerCase().includes(w) || x.c === w).map((x) => h('button', { type: 'button', class: 'dest-row sub-lang-pick', dataset: { lang: x.c }, onclick: () => { sh.close(); set([...getSettings().subLangs, x.c]); } }, h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, x.own), x.ui ? h('small', { class: 'src' }, x.ui) : null)))); };
-    sh.body.append(q, box); fill();
-  };
-  draw();
+  // (PERF1: the same ordered list as Settings → Player → Subtitles — one component, player/langRows.ts.)
   const auto = h('div', { class: 'sub-auto-box' });
   const drawAuto = () => {
     const on = !!getPrefs().autoSubs; const s = getSettings(); const srcBox = h('div', { class: 'sub-auto-sources' });
@@ -52,5 +33,5 @@ export function subtitleSettings(): HTMLElement[] {
     }).catch(() => srcBox.replaceChildren());
   };
   drawAuto();
-  return [h('h4', null, t('subLangsOrder')), h('p', { class: 'hint' }, t('subLangsOrderHint')), list, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal small sub-lang-add', onclick: add }, icon('plus'), t('subLangAdd'))), auto];
+  return [subLangRows(), auto];
 }

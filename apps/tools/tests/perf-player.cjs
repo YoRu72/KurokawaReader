@@ -21,7 +21,7 @@ const { chromium } = require('playwright'); const http = require('node:http'); c
 const argv = process.argv.slice(2); const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
 const QUICK = argv.includes('--quick'); const SECS = Number(flag('--secs', QUICK ? 15 : 60)); const SOAK = Number(flag('--soak', QUICK ? 60 : 600));
 const PROFILES = { both: ['pc', 'phone'], pc: ['pc'], phone: ['phone'] }[flag('--profile', 'both')] ?? ['pc', 'phone'];
-const OUT = flag('--out'); const DIST = path.join(__dirname, '..', 'dist');
+const OUT = flag('--out'); const REPEAT = Math.max(1, Number(flag('--repeat', 1))); const ONLY = flag('--only'); /* (--only start: open, seeks, sheets and a short plain window — no soak, no subtitle windows) */ const DIST = path.join(__dirname, '..', 'dist');
 if (!fs.existsSync(path.join(DIST, 'index.html'))) { console.log('build first: node scripts/build.mjs'); process.exit(1); }
 const MEDIA = path.join(os.tmpdir(), 'kt-perf-player'); fs.mkdirSync(MEDIA, { recursive: true });
 
@@ -178,6 +178,7 @@ async function profile(br, port, form, cases) {
   out.open = await open('plain', []);
   out.plain = await window_(SECS, false);
   out.seek = await seeks();
+  if (ONLY === 'start') { out.sheets = await sheets(); out.errors = [...new Set(errors)].slice(0, 10); await ctx.close(); return out; }
   out.soak = await soak(SOAK);
   out.open_heavy = await open('heavy', ['heavy.ass']);
   out.heavy = await window_(SECS, true);
@@ -193,6 +194,19 @@ async function profile(br, port, form, cases) {
   const web = serve(); await new Promise((r) => web.listen(0, '127.0.0.1', r)); const port = web.address().port;
   const br = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const all = { when: new Date().toISOString(), secs: SECS, soak: SOAK, chromium: br.version(), cpus: os.cpus().length, profiles: {} };
+  if (REPEAT > 1 || ONLY === 'start') {
+    // (Repeated: each metric's median and range over the runs, the profiles taken in turn so drift hits both alike.)
+    const runs = Object.fromEntries(PROFILES.map((f) => [f, []]));
+    for (let i = 0; i < REPEAT; i++) for (const f of PROFILES) runs[f].push(await profile(br, port, f, cases));
+    await br.close(); web.close();
+    const M = { 'open → first frame (ms)': (x) => x.open.firstFrameMs, 'open → controls usable (ms)': (x) => x.open.controlsMs, 'seek → frame median (ms)': (x) => x.seek.medianMs, 'seek → frame max (ms)': (x) => x.seek.maxMs, 'plain: long tasks/min': (x) => x.plain.longTasksPerMin, 'plain: longest task (ms)': (x) => x.plain.longestMs, 'plain: busy ms/min': (x) => x.plain.busyMsPerMin, 'sheet subtitles (ms)': (x) => x.sheets.subtitles?.ms, 'sheet subtitles longest task (ms)': (x) => x.sheets.subtitles?.longest, 'sheet more (ms)': (x) => x.sheets.more?.ms, 'sheet audio (ms)': (x) => x.sheets.audio?.ms, 'sheet shot (ms)': (x) => x.sheets.shot?.ms };
+    const stats = {}; const rows = [['', ...PROFILES.map((f) => `${f}: median [min–max]`)]];
+    for (const [k, fn] of Object.entries(M)) { const row = [k]; for (const f of PROFILES) { const v = runs[f].map((x) => { try { return fn(x); } catch { return undefined; } }).filter((n) => typeof n === 'number'); const st = { median: med(v), min: Math.min(...v), max: Math.max(...v), all: v }; (stats[f] ??= {})[k] = st; row.push(v.length ? `${st.median} [${st.min}–${st.max}]` : '-'); } rows.push(row); }
+    const w = rows[0].map((_, i) => Math.max(...rows.map((r) => String(r[i]).length)));
+    for (const r of rows) console.log(r.map((c, i) => String(c).padEnd(w[i])).join(' | '));
+    if (OUT) fs.writeFileSync(OUT, JSON.stringify({ ...all, repeat: REPEAT, only: ONLY, stats, errors: Object.fromEntries(PROFILES.map((f) => [f, [...new Set(runs[f].flatMap((x) => x.errors))]])) }, null, 1));
+    process.exit(0);
+  }
   for (const f of PROFILES) all.profiles[f] = await profile(br, port, f, cases);
   await br.close(); web.close();
   // ---- the tables
