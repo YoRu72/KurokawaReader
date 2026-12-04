@@ -155,7 +155,7 @@ html.pc .sheet.lib-sheet.as-menu .sheet-body { padding: 8px 14px; }
 
 /* ---- title page extras (P14): rating chip, advisory, where to watch, alert switch, tools row, rating grid */
 .p14-rating { cursor: default; min-height: 28px; }
-.p14-advisory, .p14-where { margin: 4px 0 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.p14-advisory, .p14-where { margin: 4px 0 0; font-size: 12.5px; color: var(--md-on-surface-variant); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .p14-where svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
 .p14-alert { min-height: 48px; padding-block: 6px; }
 html.pc .p14-alert { min-height: 40px; }
