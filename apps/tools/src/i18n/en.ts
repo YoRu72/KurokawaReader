@@ -4987,6 +4987,9 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   libSortFilter: "Sort and filter", libSortedBy: "Sorted: {s}", libType: "Type", libState: "Watched state", libDone: "Done", libActiveN: "Active filters: {n}", libRemoveFilter: "Remove filter «{name}»",
   ratingChip: "Rating {n}", advisoryLine: "Content advisory: {text}", whereToWatch: "Where to watch: {names}", alertSwitch: "Notify me about new episodes", alertSwitchHint: "A notice when a new episode comes out.", alertNewTitle: "{name}", alertNewOne: "Episode {ep} is out", alertNewMany: "New episodes: {n}, the latest {ep}", alertTest: "Send a test notification", alertTestHint: "Shows how a new-episode notice will look.", alertTestTitle: "Test notification", alertTestBody: "New-episode notices will arrive like this.", alertDenied: "Notifications are off for the app in the system.", alertOn: "Alert on", notificationsTitle: "Notifications", ratingGrid: "Rating grid", ratingGridTitle: "Episode ratings", ratingGridHint: "Each column is a season, each row an episode number; the deeper the colour, the higher the rating.", randomEpisode: "Random episode", randomPicked: "Episode {ep}", spotlight: "Spotlight", spotlightHint: "The hero turns through a few titles; off, it shows one.", browseByGenre: "Browse by genre", pickedForYou: "Picked for you",
   animeAdultAdvisory: "Adult content (18+)",
+  settingsFound: "Settings found: {n}",
+  amoledBlack: "AMOLED black", amoledBlackHint: "In the dark, every theme's background and surfaces turn true black — easy on OLED screens and their battery.", themePreview: "Preview", themePreviewTitle: "How it looks", themePreviewText: "Text, a button, a choice and a switch in the colours chosen.", themePreviewChip: "Chosen",
+  streamResumeFrom: "Resume from {time}", streamAllSizes: "Any size", streamAllLangs: "Any language", streamFilters: "Filters",
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

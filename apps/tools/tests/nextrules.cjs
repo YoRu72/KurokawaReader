@@ -12,6 +12,7 @@
 // watching → the countdown; «watched» kept at 90 % / at the outro; a film's post-play screen (Watch again goes back to
 // the start); Settings → Player's «Skipping» and «Next episode» groups (defaults off/empty, the computer's key hint
 // only on a computer, rows tall enough, a value typed past its range kept at the edge). Shots only with --shots <dir>.
+const { showGroup } = require('./playergroups.cjs');
 const path = require('node:path'); const fs = require('node:fs'); const os = require('node:os'); const http = require('node:http'); const { execFileSync } = require('node:child_process'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src'); const DIST = path.join(__dirname, '..', 'dist');
 const argv = process.argv.slice(2); const flag = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
@@ -175,12 +176,12 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
   // ---- Settings → Player: Skipping and Next episode
   for (const [kind, lang] of [['pc', 'en'], ['pc', 'ar'], ['phone', 'en'], ['phone', 'ar']]) {
     const tag = `${kind} ${lang}`; const ar = lang === 'ar';
-    const { p, ctx } = await page(kind, lang); await p.goto(`${BASE}/#/settings/player`); await p.waitForSelector('.kt-skip-rows', { timeout: 15000 }).catch(() => undefined);
+    const { p, ctx } = await page(kind, lang); await p.goto(`${BASE}/#/settings/player`); await p.waitForSelector('.kt-skip-rows', { state: 'attached', timeout: 15000 }).catch(() => undefined); await showGroup(p, 'skip');
     if (await p.$('#player.collapsed')) await p.click('#player > h3').catch(() => undefined);
     const g = await p.evaluate(() => { const s = document.querySelector('.kt-skip-rows'); const n = document.querySelector('.kt-next-rows'); return s && n ? { s: s.innerText, n: n.innerText, autos: [...s.querySelectorAll('[data-skip] input')].map((i) => [i.closest('[data-skip]').dataset.skip, i.checked]), addr: s.querySelector('.kt-seg-addr').value, ph: s.querySelector('.kt-seg-addr').placeholder } : null; });
     ok(`${tag}: both groups there`, !!g && (ar ? /التخطّي/.test(g.s) && /الحلقة التالية/.test(g.n) : /Skipping/.test(g.s) && /Next episode/.test(g.n)), g);
     if (!g) { await ctx.close(); continue; }
-    ok(`${tag}: defaults — the buttons on, every auto-skip off, the shared skip-times source on, its address field empty (placeholder «Built-in address»; no address shown)`, JSON.stringify(g.autos) === JSON.stringify([['buttons', true], ['intro', false], ['recap', false], ['outro', false], ['preview', false], ['shared', true]]) && g.addr === '' && g.ph === (ar ? 'العنوان المدمج' : 'Built-in address') && !/https?:|\{episode\}/.test(g.s), g);
+    ok(`${tag}: defaults — the buttons on, every auto-skip off, the shared skip-times source on, its address field empty (placeholder «Built-in address»; no address shown)`, JSON.stringify(g.autos.filter((x) => x[0] !== 'sound')) === JSON.stringify([['buttons', true], ['intro', false], ['recap', false], ['outro', false], ['preview', false], ['shared', true]]) && g.addr === '' && g.ph === (ar ? 'العنوان المدمج' : 'Built-in address') && !/https?:|\{episode\}/.test(g.s), g);
     ok(`${tag}: the key hint is the ${kind === 'pc' ? 'computer\'s (Enter)' : 'phone\'s (a gamepad only)'}`, kind === 'pc' ? /Enter/.test(g.s) : !/Enter/.test(g.s) && (ar ? /ذراع التحكّم/.test(g.s) : /gamepad/.test(g.s)), g.s);
     ok(`${tag}: «Next episode»: the share 99 %, «Still watching?» off`, /99/.test(await p.$eval('.kt-next-rows .kt-buf-num', (i) => i.value)) && !(await p.$eval('.kt-next-rows [data-skip="still"] input', (i) => i.checked)));
     const hs = await p.$$eval('.kt-skip-rows .switch-row, .kt-next-rows .switch-row, .kt-next-rows .kt-buf-num, .kt-seg-addr, .kt-next-rows .pick-btn', (es) => es.map((e) => Math.round(e.getBoundingClientRect().height)));

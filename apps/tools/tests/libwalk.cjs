@@ -18,32 +18,8 @@ setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 900000).un
 const shot = async (p, name) => { if (!SHOTS) return; await p.waitForTimeout(650); await p.screenshot({ path: path.join(SHOTS, `P12-${name}.png`) }); };
 // (Each P12 dialog: its surface fully opaque, its text at least 4.5:1 against what is really behind it, and nothing of the
 // page reachable through it — every point sampled over it belongs to it. Read once its opening animation is over.)
-async function surface(p, tag, sel, what) {
-  await p.waitForTimeout(650);
-  const r = await p.evaluate((sel) => {
-    const el = [...document.querySelectorAll(sel)].filter((e) => e.offsetParent !== null || getComputedStyle(e).position === 'fixed').pop(); if (!el) return { missing: true };
-    const rgba = (c) => { const m = c.match(/[\d.]+/g); if (!m) return [0, 0, 0, 0]; const [r, g, b, a] = m.map(Number); return [r, g, b, a === undefined ? 1 : a]; };
-    const bgOf = (e) => { for (let x = e; x; x = x.parentElement) { const c = rgba(getComputedStyle(x).backgroundColor); if (c[3] >= 0.99) return c; if (x === el) break; } return rgba(getComputedStyle(el).backgroundColor); };
-    const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
-    const alpha = rgba(getComputedStyle(el).backgroundColor)[3];
-    const low = [];
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      const host = n.parentElement; if (!n.textContent.trim() || !host || host.offsetParent === null) continue;
-      if (host.closest('[disabled], [aria-disabled=true], .hl-locked, input')) continue;
-      const cs = getComputedStyle(host); if (cs.visibility === 'hidden' || Number(cs.opacity) < 0.99) continue;
-      const fg = rgba(cs.color); const bg = bgOf(host); const k = ratio(fg, bg);
-      if (k < 4.5) low.push({ t: n.textContent.trim().slice(0, 24), k: Math.round(k * 100) / 100, fg: cs.color, bg: `rgb(${bg.slice(0, 3).join(',')})` });
-    }
-    const b = el.getBoundingClientRect(); const out = [];
-    for (let i = 1; i < 6; i++) for (let j = 1; j < 6; j++) { const x = b.left + (b.width * i) / 6, y = b.top + (b.height * j) / 6; if (y > innerHeight - 1 || x > innerWidth - 1) continue; const at = document.elementFromPoint(x, y); if (at && !el.contains(at)) out.push(at.className?.baseVal ?? at.className); }
-    return { alpha, low: low.slice(0, 6), through: out.slice(0, 6) };
-  }, sel);
-  ok(`${tag}: ${what}: the surface is opaque (alpha 1)`, !r.missing && r.alpha >= 0.999, r);
-  ok(`${tag}: ${what}: its text has a contrast of 4.5:1 or more`, !r.missing && r.low.length === 0, r.low);
-  ok(`${tag}: ${what}: nothing of the page shows or can be reached through it`, !r.missing && r.through.length === 0, r.through);
-}
+const DC = require('./dialogcheck.cjs');
+const surface = (p, tag, sel, what) => DC.surface(p, ok, tag, sel, what, { wait: 650 });
 const NOW = Date.now();
 // (Made-up titles in the library and a part-watched episode: what an install has before profiles.)
 const seed = { 'kt.tv.watchlist': JSON.stringify([

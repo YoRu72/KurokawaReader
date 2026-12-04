@@ -187,7 +187,7 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 /* another player's extras */
 .kt-player .kt-cue { pointer-events: auto; touch-action: none; }
 .kt-player .kt-time.end { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: flex-end; min-width: 3em; min-height: 40px; cursor: pointer; font: inherit; color: inherit; font-variant-numeric: tabular-nums; direction: ltr; }
-.kt-seek .kt-chapter { position: absolute; top: 50%; width: 3px; height: 9px; transform: translate(-50%, -50%); background: rgb(0 0 0 / .55); border-radius: 1px; pointer-events: none; }
+.kt-seek .kt-chapter { position: absolute; top: 50%; width: 3px; height: 10px; transform: translate(-50%, -50%); background: var(--md-surface-container-lowest, #0c0d0e); border-radius: 1px; pointer-events: none; z-index: 1; }
 .kt-player.ambient .kt-stage { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--ambient, #000) 35%, #000); transition: box-shadow .6s; }
 .kt-player.ambient .kt-video { filter: drop-shadow(0 0 60px var(--ambient, transparent)); }
 /* Downloading episodes (other apps) */
@@ -417,8 +417,14 @@ kbd { display: inline-block; min-width: 2.2em; padding: 2px 8px; border-radius: 
 .kt-player[data-size='small'] .icon-btn { width: 40px; height: 40px; } .kt-player[data-size='small'] .kt-play { width: 44px; height: 44px; } .kt-player[data-size='small'] .kt-chip { height: 40px; font-size: 12px; }
 .kt-player[data-size='large'] .icon-btn { width: 52px; height: 52px; } .kt-player[data-size='large'] .kt-play { width: 64px; height: 64px; } .kt-player[data-size='large'] .kt-play svg { width: 36px; height: 36px; } .kt-player[data-size='large'] .kt-chip { height: 44px; font-size: 14px; }
 .kt-player.no-chapter-marks .kt-chapter { display: none; }
-.kt-seek .kt-sb { position: absolute; top: 50%; height: 5px; transform: translateY(-50%); background: rgb(0 212 0 / .55); border-radius: 2px; pointer-events: none; }
-.kt-seek .kt-sb.kt-sb-found { background: color-mix(in srgb, var(--md-primary) 60%, transparent); }
+/* P15: every known part on the bar, one plain style per kind from the theme's colours (no legend): the opening side
+   the accent, the closing side the text colour, a sponsor stretch the tertiary colour, a silence dotted. */
+.kt-seek .kt-segmark { position: absolute; top: 50%; height: 6px; transform: translateY(-50%); border-radius: 2px; pointer-events: none; }
+.kt-seek .kt-segmark[data-k='open'] { background: color-mix(in srgb, var(--kt-accent) 70%, transparent); }
+.kt-seek .kt-segmark[data-k='close'] { background: color-mix(in srgb, var(--md-on-surface) 55%, transparent); }
+.kt-seek .kt-segmark[data-k='sponsor'] { background: color-mix(in srgb, var(--md-tertiary) 70%, transparent); }
+.kt-seek .kt-segmark[data-k='silence'] { height: 4px; background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--md-on-surface) 45%, transparent) 0 2px, transparent 2px 5px); }
+.kt-pill-chap { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 12px; opacity: .92; text-align: center; }
 .kt-seek .kt-heat { position: absolute; inset-inline: 0; bottom: 100%; height: 14px; margin-bottom: 2px; pointer-events: none; opacity: .75; }
 .kt-seek .kt-heat i { position: absolute; bottom: 0; background: rgb(255 255 255 / .55); border-radius: 1px 1px 0 0; }
 .kt-player.hide-ui .kt-heat { opacity: 0; }
@@ -1046,3 +1052,27 @@ html.pc .kt-presets .btn { min-height: 40px; }
 .kt-skip-rows .kt-found-row { display: flex; margin: 4px 0 8px; }
 .kt-skip-rows .kt-found-forget { min-height: 48px; min-width: 12em; justify-content: center; }
 html.pc .kt-skip-rows .kt-found-forget { min-height: 40px; }
+/* P15: the stream picker — one filter row (a phone's scrolls sideways, a computer's sits inline), the order and refresh
+   beside it; each source's group folds by its head; «Resume from …» on top. */
+.stream-tools { align-items: center; }
+.stream-filters { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; }
+html:not(.pc) .stream-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-block: 2px; scroll-padding-inline: 8px; }
+html:not(.pc) .stream-filters::-webkit-scrollbar { display: none; }
+html.pc .stream-filters { flex-wrap: wrap; row-gap: 6px; }
+.stream-chipset { display: contents; }
+.stream-filters .chip { flex: none; white-space: nowrap; }
+html:not(.pc) .stream-filters .chip.small { min-height: 40px; height: 40px; padding-inline: 14px; }
+.stream-filters .stream-chipset + .stream-chipset:not(:empty)::before { content: ''; flex: none; width: 1px; height: 22px; background: var(--md-outline-variant); margin-inline: 2px; }
+.stream-tools .stream-sort { flex: none; max-width: 46%; }
+html:not(.pc) .stream-tools .stream-sort { min-height: 48px; }
+.stream-group-head.fold { width: 100%; background: none; border: 0; color: inherit; text-align: start; cursor: pointer; border-radius: 10px; min-height: 40px; padding-block: 4px; }
+html:not(.pc) .stream-group-head.fold { min-height: 48px; }
+.stream-group-head.fold:hover { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
+.stream-group-head.fold:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.stream-group-head.fold > svg { width: 18px; height: 18px; flex: none; transition: transform var(--dur-short, .15s) ease; }
+.stream-group.folded .stream-group-head.fold > svg { transform: rotate(-90deg); }
+.stream-group.folded .stream-group-head.fold:dir(rtl) > svg { transform: rotate(90deg); }
+.stream-resume { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 14px; margin: 2px 0 8px; border: 0; border-radius: 14px; background: var(--md-primary-container); color: var(--md-on-primary-container); font: 600 15px var(--font-ui); cursor: pointer; text-align: start; }
+html.pc .stream-resume { min-height: 44px; }
+.stream-resume svg { width: 20px; height: 20px; flex: none; }
+.stream-resume small { color: inherit; opacity: .9; font-variant-numeric: tabular-nums; }

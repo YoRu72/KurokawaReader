@@ -3893,4 +3893,7 @@ export const ja: Partial<Strings> = {
   libSortFilter: "並べ替えと絞り込み", libSortedBy: "並び: {s}", libType: "種類", libState: "視聴状態", libDone: "完了", libActiveN: "使用中の絞り込み: {n}", libRemoveFilter: "絞り込み «{name}» を外す",
   ratingChip: "評価 {n}", advisoryLine: "内容に関する注意: {text}", whereToWatch: "視聴できる場所: {names}", alertSwitch: "新しいエピソードを通知", alertSwitchHint: "新しいエピソードが公開されたらお知らせします。", alertNewTitle: "{name}", alertNewOne: "エピソード {ep} が公開されました", alertNewMany: "新しいエピソード: {n} 件、最新は {ep}", alertTest: "テスト通知を送る", alertTestHint: "新エピソード通知の見え方を確認します。", alertTestTitle: "テスト通知", alertTestBody: "新エピソードの通知はこのように届きます。", alertDenied: "システムでこのアプリの通知がオフです。", alertOn: "通知オン", notificationsTitle: "通知", ratingGrid: "評価グリッド", ratingGridTitle: "エピソードの評価", ratingGridHint: "列がシーズン、行が話数です。色が濃いほど評価が高くなります。", randomEpisode: "ランダムなエピソード", randomPicked: "エピソード {ep}", spotlight: "スポットライト", spotlightHint: "ヒーローが数作品を順に表示します。オフなら1作品のみです。", browseByGenre: "ジャンルから探す", pickedForYou: "あなたへのおすすめ",
   animeAdultAdvisory: "成人向けの内容（18歳以上）",
+  settingsFound: "見つかった設定: {n}",
+  amoledBlack: "AMOLED ブラック", amoledBlackHint: "ダーク時、どのテーマでも背景と面を真っ黒にします。OLED 画面と電池にやさしい設定です。", themePreview: "プレビュー", themePreviewTitle: "このように見えます", themePreviewText: "選んだ色で表示した文字、ボタン、選択肢、スイッチ。", themePreviewChip: "選択中",
+  streamResumeFrom: "{time} から再開", streamAllSizes: "すべてのサイズ", streamAllLangs: "すべての言語", streamFilters: "絞り込み",
 };

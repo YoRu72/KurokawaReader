@@ -14,38 +14,14 @@ const LANGS = args.includes('en') ? ['en'] : args.includes('ar') ? ['ar'] : ['en
 let fails = 0, passes = 0; const ok = (name, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + name + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 900000).unref();
 const shot = async (p, name) => { if (!SHOTS) return; await p.waitForTimeout(700); await p.screenshot({ path: path.join(SHOTS, `P14-${name}.png`) }); };
-async function surface(p, tag, sel, what) {
-  await p.waitForTimeout(700);
-  const r = await p.evaluate((sel) => {
-    const el = [...document.querySelectorAll(sel)].filter((e) => e.offsetParent !== null || getComputedStyle(e).position === 'fixed').pop(); if (!el) return { missing: true };
-    const rgba = (c) => { const m = c.match(/[\d.]+/g); if (!m) return [0, 0, 0, 0]; const k = c.startsWith('color(') ? 255 : 1; const [r, g, b, a] = m.map(Number); return [r * k, g * k, b * k, a === undefined ? 1 : a]; };
-    const bgOf = (e) => { for (let x = e; x; x = x.parentElement) { const c = rgba(getComputedStyle(x).backgroundColor); if (c[3] >= 0.99) return c; if (x === el) break; } return rgba(getComputedStyle(el).backgroundColor); };
-    const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
-    const alpha = rgba(getComputedStyle(el).backgroundColor)[3];
-    const low = [];
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      const host = n.parentElement; if (!n.textContent.trim() || !host || host.offsetParent === null) continue;
-      if (host.closest('[disabled], [aria-disabled=true], .hl-locked, input')) continue;
-      const cs = getComputedStyle(host); if (cs.visibility === 'hidden' || Number(cs.opacity) < 0.99) continue;
-      const fg = rgba(cs.color); const bg = bgOf(host); const k = ratio(fg, bg);
-      if (k < 4.5) low.push({ t: n.textContent.trim().slice(0, 24), k: Math.round(k * 100) / 100, fg: cs.color, bg: `rgb(${bg.slice(0, 3).join(',')})` });
-    }
-    const b = el.getBoundingClientRect(); const out = [];
-    for (let i = 1; i < 6; i++) for (let j = 1; j < 6; j++) { const x = b.left + (b.width * i) / 6, y = b.top + (b.height * j) / 6; if (y > innerHeight - 1 || x > innerWidth - 1) continue; const at = document.elementFromPoint(x, y); if (at && !el.contains(at)) out.push(at.className?.baseVal ?? at.className); }
-    return { alpha, low: low.slice(0, 6), through: out.slice(0, 6) };
-  }, sel);
-  ok(`${tag}: ${what}: the surface is opaque (alpha 1)`, !r.missing && r.alpha >= 0.999, r);
-  ok(`${tag}: ${what}: its text has a contrast of 4.5:1 or more`, !r.missing && r.low.length === 0, r.low);
-  ok(`${tag}: ${what}: nothing of the page shows or can be reached through it`, !r.missing && r.through.length === 0, r.through);
-}
+const DC = require('./dialogcheck.cjs');
+const surface = (p, tag, sel, what) => DC.surface(p, ok, tag, sel, what, { wait: 700 });
 const NOW = Date.now(); const DAY = 86400e3; const iso = (d) => new Date(NOW + d * DAY).toISOString();
 const vid = (s, e, r, d = -100) => ({ id: `tt3000001:${s}:${e}`, season: s, episode: e, title: `Made-up episode ${s}.${e}`, released: iso(d), ...(r ? { rating: r } : {}) });
 const META = { id: 'tt3000001', imdb_id: 'tt3000001', type: 'series', name: 'Glass Harbour', poster: 'https://img.example/poster/1.png', background: 'https://img.example/bg/1.png', releaseInfo: '2021–', imdbRating: '7.4', genres: ['Drama', 'Mystery'], runtime: '50 min', certification: 'TV-14', description: 'A harbour town and a missing lighthouse keeper.',
   videos: [vid(1, 1, '7.1'), vid(1, 2, '7.9'), vid(1, 3, '8.6'), vid(1, 4, '6.8'), vid(2, 1, '8.2'), vid(2, 2, '9.1'), vid(2, 3, '7.5', 30), vid(0, 1)] };
 const NOTE = () => { window.__notes = []; window.__asked = 0; class N { constructor(t, o) { window.__notes.push({ t, b: o?.body }); } } N.permission = 'default'; N.requestPermission = async () => { window.__asked++; N.permission = 'granted'; return 'granted'; }; window.Notification = N; };
-const warm = (rgb) => { const k = rgb.startsWith('color(') ? 255 : 1; const [r, g, b] = rgb.match(/[\d.]+/g).map((x) => Number(x) * k); return r > b + 30 && g > b + 10; };
+const warm = (rgb) => { const [r, g, b] = DC.rgbaOf(rgb); return r > b + 30 && g > b + 10; };
 
 async function openPage(br, o) {
   const { ctx, p } = await F.open(br, { ...o, settings: { uiMode: 'dark' } });

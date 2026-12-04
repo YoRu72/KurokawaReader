@@ -3,6 +3,7 @@
 import { engineRows, bufferRows } from '../player/recoverRows';
 import { skipRows, nextRows, extrasRows } from '../player/skipRows';
 import { decodingRows } from '../player/decodingRows';
+import { playerGroups, subOfPanelGroup, searchSubs, foundRows, rowLabel, lightUp } from './settingsGroups';
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
 import { h, icon, iconButton, toast, openSheet, pickButton, clampable, fadeEdges } from '../ui/dom';
 import { t, getLang, getLangPref, setLangPref, LANGS, formatBytes, localDigits, dateLocale, countAddons, getDirPref, setDirPref, digitsPref, type DirPref } from '../i18n';
@@ -124,14 +125,42 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       if (!q && one) { card.hidden = card.id !== pcSec; rows.forEach((r) => { r.hidden = false; }); card.classList.remove('collapsed'); continue; }
       if (!q) { card.hidden = false; rows.forEach((r) => { r.hidden = false; }); card.classList.toggle('collapsed', !open.has(card.id)); continue; }
       const titleHit = (card.querySelector(':scope > h3')?.textContent ?? '').toLowerCase().includes(q);
-      let any = false; for (const r of rows) { const hit = titleHit || (r.textContent ?? '').toLowerCase().includes(q); r.hidden = !hit; if (hit) any = true; }
+      let any = false; for (const r of rows) { const hit = titleHit || (r.matches('.set-subs') ? searchSubs(r, q, (x) => (x.textContent ?? '').toLowerCase().includes(q)) : (r.textContent ?? '').toLowerCase().includes(q)); r.hidden = !hit; if (hit) any = true; }
+      if (titleHit) for (const r of rows) if (r.matches('.set-subs')) searchSubs(r, q, () => true);
       card.hidden = !any; card.classList.remove('collapsed');
     }
+    // (The sub-groups put back as they were when the search is cleared.)
+    if (!q) for (const g of Array.from(body.querySelectorAll<HTMLElement>('.set-subs.searching'))) searchSubs(g, '', () => true);
+    drawResults(q);
+  };
+  // (The search's «jump to» list: each row found, with its section; a tap shows the row where it lives — its section
+  // opened (a computer: the section shown), its sub-group opened —, scrolls to it and lights it for a moment.)
+  const results = h('div', { class: 'settings-results', role: 'list', hidden: true });
+  const drawResults = (q: string) => {
+    if (!q) { results.hidden = true; results.replaceChildren(); return; }
+    const found = foundRows(body, q);
+    results.hidden = !found.length;
+    results.replaceChildren(h('p', { class: 'src settings-results-n' }, t('settingsFound', { n: localDigits(found.length) })), ...found.map((r) => {
+      const c = r.closest<HTMLElement>('.card'); const sub = r.closest<HTMLElement>('.set-sub');
+      const where = [(c?.querySelector(':scope > h3')?.textContent ?? '').trim(), sub ? (sub.querySelector('.set-sub-head')?.textContent ?? '').trim() : ''].filter(Boolean).join(' › ');
+      return h('button', { type: 'button', role: 'listitem', class: 'settings-jump', onclick: () => jumpTo(r) }, h('span', { class: 'grow' }, h('span', { dir: 'auto' }, rowLabel(r)), h('small', { class: 'src', dir: 'auto' }, where)), icon('chevronRight'));
+    }));
+  };
+  const jumpTo = (r: HTMLElement) => {
+    const c = r.closest<HTMLElement>('.card'); if (!c) return;
+    search.value = '';
+    if (pc()) { pcSec = c.id; try { history.replaceState(null, '', `#/settings/${c.id}`); } catch { /* not ours */ } } else open.add(c.id);
+    applySearch();
+    const sub = r.closest<HTMLElement>('.set-sub'); const subs = sub?.closest<HTMLElement>('.set-subs') as (HTMLElement & { __open?: (id: string) => void }) | null;
+    if (sub?.dataset.sub) subs?.__open?.(sub.dataset.sub);
+    for (let d = r.closest('details'); d; d = d.parentElement?.closest('details') ?? null) (d as HTMLDetailsElement).open = true;
+    c.querySelector(':scope > h3')?.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => { r.scrollIntoView({ block: 'center' }); lightUp(r); if (pc()) r.querySelector<HTMLElement>('input, button, select, textarea')?.focus({ preventScroll: true }); });
   };
   search.addEventListener('input', applySearch);
   // (The sticky head's height, so a card scrolled to lands below it, not under it.)
   const headRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => body.style.setProperty('--head-h', `${head.offsetHeight}px`)) : null; headRo?.observe(head);
-  const rerender = () => { const all = sections(); drawTabs(all); body.replaceChildren(head, ...inTab(all)); decorate(); };
+  const rerender = () => { const all = sections(); drawTabs(all); body.replaceChildren(head, results, ...inTab(all)); decorate(); };
 
   const sections = (): HTMLElement[] => {
     const s = getSettings();
@@ -359,14 +388,27 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     }
     // The player: how videos are watched (another app, or the in-app player of the Player add-on).
     const plat = nativePlatform();
-    const player = plat === 'android' || plat === 'desktop' ? card('player', t('playerSection'),
-      row(t('playerWithLabel'), pickButton(t('playerWithLabel'), [['ask', t('playerAsk')], ['app', t('playerApp')], ['external', t('playerExternal')]], s.playerWith, (v) => { updateSettings({ playerWith: v as 'ask' }); rerender(); }, t('close')), t('playerWithHint')),
-      ...(s.addons.includes('player') ? [...(plat === 'android' ? [] : engineRows(plat, rerender)), ...[bufferRows(plat, rerender)].filter((x): x is HTMLElement => !!x), decodingRows(plat === 'desktop', rerender), skipRows(plat === 'desktop', rerender), nextRows(rerender), extrasRows(plat === 'desktop', rerender), toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint')), ...fontRows(plat === 'desktop')] : [])) : null;
+    const withRow = () => row(t('playerWithLabel'), pickButton(t('playerWithLabel'), [['ask', t('playerAsk')], ['app', t('playerApp')], ['external', t('playerExternal')]], s.playerWith, (v) => { updateSettings({ playerWith: v as 'ask' }); rerender(); }, t('close')), t('playerWithHint'));
+    // (With the Player add-on, the section in sub-groups — settingsGroups.ts —: Playback, Skipping, Decoding, Sound,
+    // Subtitles, While playing (the next-episode card with the skips); the player's own preferences spread among them. Without it, the one row and another app's.)
+    const groups = plat === 'android' || plat === 'desktop' ? (s.addons.includes('player') ? playerGroups(pc()) : null) : null;
+    const extSlot = (plat === 'android' || plat === 'desktop') && s.playerWith !== 'app' ? h('div', { class: 'ext-slot' }) : null;
+    const player = plat === 'android' || plat === 'desktop' ? (groups ? card('player', t('playerSection'), groups.el) : card('player', t('playerSection'), withRow(), extSlot)) : null;
+    if (groups) {
+      groups.add('playback', withRow(), extSlot, ...(plat === 'android' ? [] : engineRows(plat, rerender)), bufferRows(plat, rerender), toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint')));
+      // (The next-episode card's rules beside the skips: where the credits are decides both.)
+      groups.add('skipping', skipRows(plat === 'desktop', rerender), nextRows(rerender));
+      groups.add('decoding', decodingRows(plat === 'desktop', rerender));
+      groups.add('subtitles', ...fontRows(plat === 'desktop'));
+      groups.add('while', extrasRows(plat === 'desktop', rerender));
+    }
     // (Another app for each kind of video — src/player/external/settingsRows.ts, loaded with the page's card.)
-    if (player && s.playerWith !== 'app') { const slot = h('div', { class: 'ext-slot' }); player.insertBefore(slot, player.children[2] ?? null); void import('../player/external/settingsRows').then((m) => { const el = m.externalRows(); if (el) slot.replaceWith(el); else slot.remove(); }); }
-    // The player's own preferences (another player's groups), with the Player add-on.
-    // (The player's own preferences go into the Player card — one «Player», not a second «Player settings» beside it.)
-    const playerPrefs = s.addons.includes('player') ? (() => { const into = player ?? card('playerprefs', t('playerSettings')); into.append(h('p', { class: 'hint player-prefs-hint' }, t('playerPrefsHint'))); void import('../player/panel').then((m) => into.append(m.playerPrefsPanel())); return player ? null : into; })() : null;
+    if (extSlot) void import('../player/external/settingsRows').then((m) => { const el = m.externalRows(); if (el) extSlot.replaceWith(el); else extSlot.remove(); });
+    // The player's own preferences (another player's groups), with the Player add-on: in the Player card's sub-groups,
+    // each in a «pp-panel» of its own (one «Player», not a second «Player settings» beside it).
+    const playerPrefs = s.addons.includes('player') ? (() => {
+      if (groups) { void import('../player/panel').then((m) => { const panel = m.playerPrefsPanel(); for (const g of Array.from(panel.querySelectorAll<HTMLElement>(':scope > .pp-group'))) { const to = subOfPanelGroup(g.dataset.g ?? ''); const flat = to !== 'while'; if (flat) (g as HTMLDetailsElement).open = true; groups.add(to, h('div', { class: 'pp-panel pp-part' + (flat ? ' pp-flat' : '') }, g)); } if (search.value.trim()) applySearch(); }); return null; }
+      const into = card('playerprefs', t('playerSettings')); into.append(h('p', { class: 'hint player-prefs-hint' }, t('playerPrefsHint'))); void import('../player/panel').then((m) => into.append(m.playerPrefsPanel())); return into; })() : null;
     // Sounds (Prism's): when a download finishes or fails and when all are done; the «Download complete» card.
     const sp = (s.sounds ?? {}) as Partial<import('../downloads/done').SoundPrefs>; const SP = { on: true, complete: 'classic', failed: true, allDone: true, volume: 0.7, card: true, ...sp };
     const setSp = (o: Partial<typeof SP>) => { updateSettings({ sounds: { ...SP, ...o } }); };

@@ -33,6 +33,8 @@ import { SoundGraph, EQ_FREQS, EQ_PRESETS, presetValues } from './audio';
 import { AUDIO_PRESETS, BOOST_MAX, clampBoost, graphNeeded, mpvAudio, titleAudio, rememberTitleAudio, matchTrack, type AudioPreset } from './audioPreset';
 import { Picture, FILTER_PRESETS, CROPS } from './vfx';
 import { SeekPreview } from './thumbs';
+import { drawSegMarks, drawChapterTicks, chapterAt } from './seekMarks';
+import { labelKey } from './segments';
 import { SpriteSheets, canMakePreviews, mayMakeNow } from './seekSprite';
 import { Track } from '../ui/drag';
 import { mpvDone, type MpvControl } from './mpv';
@@ -130,7 +132,9 @@ export function openPlayer(src: PlayerSource): void {
       silences: async () => { if (!src.localPath) return []; const { silenceMap, canMapSilence } = await import('./silence'); return canMapSilence() ? silenceMap(src.localPath) : []; },
       query: () => ({ key: `${m?.anilistId ? `al${m.anilistId}` : m?.imdbId ?? 'file'}:${m?.season ?? ''}:${m?.episode ?? ''}|${src.localPath ?? src.url}`, listId: m?.anilistId, episode: m?.episode, film: !m?.episode && !!(m?.anilistId || m?.imdbId), path: src.localPath }) });
     // (The intro and credits found by sound — introFind.ts —: drawn on the seek bar like the other parts.)
-    skipH.onSegments((segs) => { const dur = video.duration || 0; bar.querySelectorAll('.kt-sb-found').forEach((x) => x.remove()); if (!dur) return; for (const s of segs) if (s.source === 'fingerprint') bar.append(h('i', { class: 'kt-sb kt-sb-found', 'data-kind': s.kind, title: t(s.kind === 'intro' ? 'skipIntro' : 'skipCredits'), style: { insetInlineStart: `${(s.start / dur) * 100}%`, width: `${((s.end - s.start) / dur) * 100}%` } })); });
+    // (Every known part — the file's chapters, the shared skip-times source, the sound prints, a silence — drawn on the
+    // seek bar in one plain style per kind: seekMarks.ts.)
+    skipH.onSegments((segs) => { const draw = () => drawSegMarks(bar, segs, video.duration || 0, (s) => t(labelKey(s))); if (video.duration) draw(); else video.addEventListener('loadedmetadata', draw, { once: true }); });
   }
   // (Improvements: the volume / brightness level at the side, the time bubble on the seek bar, and the one-time hint.)
   const levelFill = h('i', { class: 'kt-level-fill' }); const levelPct = h('b', null, ''); const levelIcon = h('span', { class: 'kt-level-icon' });
@@ -357,11 +361,13 @@ export function openPlayer(src: PlayerSource): void {
   // (A local file's preview pictures — seekSprite.ts —, made in the background a little after playback starts.)
   const canPreview = () => getPrefs().seekPreview && !!src.localPath && !(src.task?.kind === 'torrent' && src.task.state !== 'done') && canMakePreviews(src.localPath);
   let sheets: SpriteSheets | null = null;
-  const ensurePreview = (): SeekPreview => { if (!preview) { preview = new SeekPreview(sheets, fmtTime, () => (video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9)); bar.parentElement!.append(preview.el); } return preview; };
+  const ensurePreview = (): SeekPreview => { if (!preview) { preview = new SeekPreview(sheets, fmtTime, () => (video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9), chapterName); bar.parentElement!.append(preview.el); } return preview; };
   video.addEventListener('playing', () => window.setTimeout(() => { if (playerGone || sheets || !canPreview() || !(video.duration > 0)) return; sheets = new SpriteSheets(src.localPath!, video.duration); if (preview) { preview.dispose(); preview = null; } void sheets.start(video.currentTime, mayMakeNow); }, 2000), { once: true });
   // (No picture to show — a stream coming, one that needs headers, the setting off —: the time alone, in a bubble over the bar.)
   function hidePreview() { preview?.hide(); bubble.hidden = true; }
-  function bubbleAt(clientX: number, t: number) { if (!video.duration) return; if (!bubble.isConnected) bar.append(bubble); const r = bar.getBoundingClientRect(); bubble.hidden = false; bubble.textContent = fmtTime(t); const w = bubble.offsetWidth || 56; bubble.style.left = `${Math.max(0, Math.min(r.width - w, clientX - r.left - w / 2))}px`; }
+  // (The chapter under the pointer or the finger, named in the pill — only while the file has chapters.)
+  const chapterName = (tm: number) => chapterAt(chapters, tm, (n) => t('chapterN', { n: localDigits(n) }));
+  function bubbleAt(clientX: number, t: number) { if (!video.duration) return; if (!bubble.isConnected) bar.append(bubble); const r = bar.getBoundingClientRect(); bubble.hidden = false; bubble.textContent = fmtTime(t); { const name = chapterName(t); if (name) bubble.append(h('span', { class: 'kt-pill-chap', dir: 'auto' }, name)); } const w = bubble.offsetWidth || 56; bubble.style.left = `${Math.max(0, Math.min(r.width - w, clientX - r.left - w / 2))}px`; }
   const previewAt = (clientX: number) => { if (!video.duration) return; if (!canPreview()) { bubbleAt(clientX, fracAt(clientX) * video.duration); return; } const rr = bar.parentElement!.getBoundingClientRect(); const f = fracAt(clientX); ensurePreview().show(f * video.duration, clientX - rr.left, rr.width); };
   const fracAt = (clientX: number) => { const r = bar.getBoundingClientRect(); const rtl = getComputedStyle(bar).direction === 'rtl'; let f = (clientX - r.left) / r.width; if (rtl) f = 1 - f; return Math.max(0, Math.min(1, f)); };
   const seekToX = (clientX: number) => { if (video.duration) seekTo(fracAt(clientX) * video.duration); };
@@ -1159,11 +1165,10 @@ export function openPlayer(src: PlayerSource): void {
     for (const c of chapters) { const sb = /^\[SponsorBlock\]:?\s*(.*)$/i.exec(c.title); if (sb) skips.push({ start: c.start, end: c.end, kind: 'sponsor', label: sb[1] }); }
     chaptersDone(chapters);
     chapters = chapters.filter((c) => !/^\[SponsorBlock\]/i.test(c.title));
-    // (The SponsorBlock stretches drawn on the bar as coloured spans; the replay heatmap above it, from yt-dlp's info.json beside the file.)
-    const drawSegs = () => { const dur = video.duration || 0; if (!dur) return; bar.querySelectorAll('.kt-sb').forEach((x) => x.remove()); for (const s of skips) if (s.kind === 'sponsor') bar.append(h('i', { class: 'kt-sb', title: s.label ?? '', style: { insetInlineStart: `${(s.start / dur) * 100}%`, width: `${((s.end - s.start) / dur) * 100}%` } })); };
-    if (video.duration) drawSegs(); else video.addEventListener('loadedmetadata', drawSegs, { once: true });
+    // (The sponsor stretches are drawn with the other parts — seekMarks.ts, from skipHost's list; the replay heatmap above
+    // the bar, from yt-dlp's info.json beside the file.)
     if (src.localPath && getPrefs().heatmap) { void (async () => { const { readSidecar } = await import('../downloads/sidecars'); const raw = await readSidecar(src.localPath!.replace(/\.[^./]+$/, '') + '.info.json'); if (!raw) return; let hm: { start_time: number; end_time: number; value: number }[] = []; try { hm = (JSON.parse(raw) as { heatmap?: typeof hm }).heatmap ?? []; } catch { return; } if (!hm.length) return; const draw = () => { const dur = video.duration || 0; if (!dur) return; let heat = bar.querySelector('.kt-heat') as HTMLElement | null; if (!heat) { heat = h('div', { class: 'kt-heat' }); bar.append(heat); } heat.replaceChildren(...hm.map((x) => h('i', { style: { insetInlineStart: `${(x.start_time / dur) * 100}%`, width: `${((x.end_time - x.start_time) / dur) * 100}%`, height: `${Math.round(Math.max(0.08, Math.min(1, x.value)) * 100)}%` } }))); }; if (video.duration) draw(); else video.addEventListener('loadedmetadata', draw, { once: true }); })(); }
-    const draw = () => { const dur = video.duration || 0; if (!dur) return; bar.querySelectorAll('.kt-chapter').forEach((x) => x.remove()); for (const c of chapters.slice(1)) bar.append(h('i', { class: 'kt-chapter', style: { insetInlineStart: `${(c.start / dur) * 100}%` } })); };
+    const draw = () => drawChapterTicks(bar, chapters, video.duration || 0);
     if (video.duration) draw(); else video.addEventListener('loadedmetadata', draw, { once: true });
   })();
   function chapterStep(dir: number) { if (!chapters.length) { seekBy(dir * getPrefs().doubleTapSeek); return; } const c = video.currentTime; const i = chapters.findIndex((x) => c >= x.start && c < x.end); const nx = chapters[(i < 0 ? 0 : i) + dir]; if (nx) { seekTo(nx.start); flashText(nx.title || t('chapterN', { n: chapters.indexOf(nx) + 1 })); } }

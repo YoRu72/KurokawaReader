@@ -10,6 +10,7 @@
 // mpv unchanged, a failed start tried again once in software, then the failure screen offering «Reset decoding settings
 // and try again» after a change, which reopens with the defaults. Shots only with --shots <dir>.
 // KR_REAL_VIDEO=<file> (local only): when an mpv binary is on this machine, each option set is played headless on it.
+const { showGroup } = require('./playergroups.cjs');
 const path = require('node:path'); const fs = require('node:fs'); const http = require('node:http'); const { execFileSync } = require('node:child_process'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src'); const DIST = path.join(__dirname, '..', 'dist');
 const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })(); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
@@ -137,7 +138,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     const btns = [...g.querySelectorAll('.row > button, .kt-dec-reset')].map((e) => r(e).height);
     return { text: g.innerText, keys: rows.map((x) => x.k), minRow: Math.min(...rows.map((x) => x.h)), minBtn: Math.min(...btns), roles: boxes, touching, hint: !!g.querySelector('.kt-dec-pc-hint'), reset: g.querySelector('.kt-dec-reset')?.disabled };
   });
-  const toSettings = async (p) => { await p.evaluate(() => { location.hash = '#/settings/player'; }); await p.waitForSelector('.kt-dec-rows', { timeout: 10000 }); await p.waitForTimeout(500); };
+  const toSettings = async (p) => { await p.evaluate(() => { location.hash = '#/settings/player'; }); await p.waitForSelector('.kt-dec-rows', { state: 'attached', timeout: 10000 }); await showGroup(p, 'dec'); await p.waitForTimeout(500); };
   for (const [kind, lang] of [['pc', 'en'], ['pc', 'ar'], ['phone', 'en'], ['phone', 'ar']]) {
     const tag = `${kind} ${lang}`; const pc = kind === 'pc'; const ar = lang === 'ar';
     const { p, ctx } = await open(kind, lang); await toSettings(p);

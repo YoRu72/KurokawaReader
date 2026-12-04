@@ -141,6 +141,17 @@ html[data-accent='mono'][data-ui='light'] { --md-primary: #2b2b2b; --md-on-prima
 /* The dark interface's tone, as set: Material's grey, or pure black for OLED screens */
 html[data-dark='grey']:not([data-ui='light']) { --md-surface: #1c1b1f; --md-surface-container-lowest: #0f0e11; --md-surface-container-low: #232227; --md-surface-container: #28272b; --md-surface-container-high: #323135; --md-surface-container-highest: #3d3c41; --md-outline-variant: #4b4a4f; --md-on-surface-dim: #a9abb0; --th-dim-hi: #a9abb0; }
 html[data-dark='black']:not([data-ui='light']) { --md-surface: #000000; --md-surface-container-lowest: #000000; --md-surface-container-low: #0e0f10; --md-surface-container: #151617; --md-surface-container-high: #1f2022; --md-surface-container-highest: #2a2b2e; }
+/* P15 «AMOLED black»: in the dark, every theme's ground and surfaces true black (a glass theme's background picture and
+   gradients too); the raised surfaces barely lifted, so cards and sheets keep their edges. Over a theme's own inline colours. */
+html[data-amoled='1']:not([data-ui='light']) {
+  --md-surface: #000000 !important; --th-ground: #000000 !important; --th-bg: none !important;
+  --md-surface-container-lowest: #000000 !important; --md-surface-container-low: #000000 !important; --md-surface-container: #0d0d0e !important;
+  --md-surface-container-high: #18181a !important; --md-surface-container-highest: #232326 !important; --md-surface-bright: #2c2c30 !important;
+  --th-solid-lowest: #000000 !important; --th-solid-low: #000000 !important; --th-solid-mid: #0d0d0e !important; --th-solid-high: #18181a !important; --th-solid-highest: #232326 !important;
+  --g-pane-t: rgb(0 0 0 / .92) !important; --g-pane-s: #000000 !important; --g-card-t: rgb(13 13 14 / .94) !important; --g-card-s: #0d0d0e !important; --g-sheet-t: rgb(16 16 18 / .97) !important; --g-sheet-s: #101012 !important;
+  --md-outline-variant: #3a3a3f !important;
+}
+html[data-amoled='1']:not([data-ui='light']) body { background-color: #000000; }
 html[data-ui='light'] { --md-surface: #f7f8fa; --md-surface-container-lowest: #ffffff; --md-surface-container-low: #f1f3f5; --md-surface-container: #eaedf0; --md-surface-container-high: #e3e6ea; --md-surface-container-highest: #dcdfe4; --md-on-surface: #1a1c1e; --md-on-surface-variant: #43474c; --md-on-surface-dim: #6b7077; --md-outline: #767a80; --md-outline-variant: #c5c8cd; --md-inverse-surface: #2e3033; --md-inverse-on-surface: #f0f1f3; }
 
 /* «Expressive 3» — the main theme (data-theme='classic', theme/themes.ts E3_LIGHT / E3_DARK: the same values). Dark is the

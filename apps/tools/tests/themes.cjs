@@ -213,12 +213,11 @@ const OLD = {
     await ctx.close();
   }
 
-  /* 6b. the accent swatches: none yellow, amber or olive offered; the custom one's wheel within the allowed hues */
+  /* 6b. the accent swatches: only the cool and neutral accents, none yellow, amber or olive; no free-form colour (P15) */
   {
     const { p, ctx } = await page(PC, { theme: 'classic', __migrated: 1 }); await go(p, '#/settings/appearance', '#appearance .accent-swatches');
-    const r = await p.evaluate(() => ({ offered: [...document.querySelectorAll('.accent-swatches .swatch[data-accent]')].map((b) => b.dataset.accent), wheel: getComputedStyle(document.querySelector('.swatch.custom')).backgroundImage }));
-    const wheel = (r.wheel.match(/rgba?\([^)]*\)/g) || []).map((c) => T.parseColor(c.replace(/,/g, ' ')));
-    ok('accents offered: none yellow, amber or olive; the custom swatch\'s wheel has no yellow or orange', !r.offered.some((a) => ['gold', 'sand', 'olive'].includes(a)) && r.offered.length >= 6 && wheel.length >= 4 && !wheel.some((c) => T.banned(c)), JSON.stringify(r));
+    const r = await p.evaluate(() => ({ offered: [...document.querySelectorAll('.accent-swatches .swatch[data-accent]')].map((b) => b.dataset.accent), free: document.querySelectorAll('.accent-swatches input[type=color], .swatch.custom').length }));
+    ok('accents offered: none yellow, amber or olive; no free-form colour', !r.offered.some((a) => ['gold', 'sand', 'olive', 'custom'].includes(a)) && r.offered.length >= 6 && r.free === 0, JSON.stringify(r));
     await ctx.close();
   }
   ok('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));

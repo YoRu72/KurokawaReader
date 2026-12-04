@@ -175,3 +175,26 @@ html.pc .p14-tools .btn { min-height: 40px; }
 /* ---- PC home: genre chips, picked for you */
 .p14-genre-row { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 0 8px; }
 .p14-genre-row .chip { min-height: 40px; padding: 0 16px; font-size: 14px; }
+/* P15: a title's actions — «Watch» first, then one grid of equal tonal buttons (two columns on a phone), «More» last. */
+.tv-actions { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 16px; }
+html.pc .tv-actions { padding-inline-start: calc(16px + 120px + 16px); }
+.tv-actions .tv-watch-main { min-height: 48px; justify-content: center; }
+.tv-act-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+html.pc .tv-act-grid { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+.tv-act-grid .btn { min-height: 48px; min-width: 0; justify-content: center; padding-inline: 12px; }
+.tv-act-grid .btn .tv-act-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.pc .tv-actions .btn { min-height: 40px; }
+html.pc .tv-actions .tv-watch-main { justify-self: start; align-self: flex-start; min-width: 220px; }
+/* P15: the one reorder list (ui/reorder.ts) — collections and a computer's home rows. */
+.ro-handle { cursor: grab; touch-action: none; }
+.ro-row.dragging { position: relative; z-index: 2; background: var(--md-surface-container-highest); box-shadow: 0 6px 18px rgb(0 0 0 / .4); transition: none; }
+.ro-row.dragging .ro-handle { cursor: grabbing; }
+.ro-lock { width: 44px; min-width: 44px; display: inline-grid; place-items: center; color: var(--md-on-surface-variant); }
+.ro-lock svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+.col-list.ro-list { display: flex; flex-direction: column; gap: 8px; }
+html:not(.pc) .col-item-top .ro-handle { width: 48px; height: 48px; }
+.col-item-top .col-name { flex: 1 1 auto; min-width: 0; }
+/* (A phone: the name takes the first line beside its handle; the count and the buttons the second.) */
+html:not(.pc) .col-item-top { flex-wrap: wrap; row-gap: 4px; }
+html:not(.pc) .col-item-top .col-name { flex: 1 1 calc(100% - 60px); }
+html:not(.pc) .col-item-top .col-count { flex: 1 1 auto; }

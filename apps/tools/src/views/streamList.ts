@@ -3,9 +3,14 @@
 // that asks every source again. Each row: its quality, size and codec, the source; the stream used last for this
 // episode marked, with how far it was watched. Tapping a row adds it (a torrent's files chosen first when this device
 // can); the play button watches it now; holding it (or right-clicking) offers play, copy the link, another app and
-// download.
-import { h, icon, iconButton, toast, openSheet, onLongPress } from '../ui/dom';
-import { t, localDigits } from '../i18n';
+// download. P15: each source's group folds shut by its head (kept for that source); the filters — the sources, the
+// quality, the size, the language — one row (a phone's scrolls sideways, a computer's sits inline), with the order of
+// the rows (kept); and, when this title was part watched, «Resume from 12:34» on top, playing the stream used last.
+import { h, icon, iconButton, toast, openSheet, onLongPress, pickButton, fadeEdges } from '../ui/dom';
+import { t, localDigits, formatBytes } from '../i18n';
+import { fmtTime } from '../player/source';
+import { getSettings, updateSettings } from '../settings';
+import { normalizeChoice, type ChoicePrefs } from '../streams/filters';
 import { openExternal } from '../native';
 import { gather, type Target, type Session, type Group } from '../streams/gather';
 import { sizeBadge, playbackId, type StreamItem } from '../streams/parse';
@@ -20,26 +25,48 @@ export interface StreamListOpts {
   canPick: () => boolean;
   /** Put above the list (a search by name, a hint). */
   head?: HTMLElement[];
+  /** Where the player left this title (seconds): «Resume from …» offered, playing `last`. */
+  resume?: number;
 }
 export interface StreamList { el: HTMLElement; close: () => void; addGroup: (g: Group) => void; setNote: (text: string) => void; session: () => Session | null }
 
 const QUALS = [0, 2160, 1080, 720, 480];
+/** The size filter's steps (bytes): up to 2 GB, 2–8 GB, over 8 GB. */
+const GB = 1024 ** 3; const SIZES: [string, (n: number) => boolean][] = [['s', (n) => n > 0 && n <= 2 * GB], ['m', (n) => n > 2 * GB && n <= 8 * GB], ['l', (n) => n > 8 * GB]];
+type SortBy = ChoicePrefs['sort'];
+const FOLD_KEY = 'kt.streams.folded';
+const folded = (): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]') as string[]); } catch { return new Set(); } };
+const setFolded = (f: Set<string>) => { try { localStorage.setItem(FOLD_KEY, JSON.stringify([...f].slice(-100))); } catch { /* full */ } };
+/** A row's languages as the source wrote them (flags or names), each one. */
+const langsOf = (s: StreamItem): string[] => ((s.release as { languages?: string }).languages ?? '').split(/\s*[/|,·]\s*|\s{2,}/).map((x) => x.trim()).filter(Boolean);
 /** One source's group as the list shows it — its name, its state (a spinner and grey rows while it asks, the reason
  *  when it failed, else how many) and its rows —: the anime release sheet draws its sources with it too. */
-export function streamGroup(g: { id: string; name: string; state: Group['state']; error?: string; count: number; rows: HTMLElement[]; cls?: string }): HTMLElement {
-  const head = h('div', { class: 'stream-group-head' }, h('b', { dir: 'auto' }, g.name),
-    g.state === 'loading' ? h('span', { class: 'spinner tiny', 'aria-label': t('loading') }) : g.state === 'failed' ? h('small', { class: 'stream-group-error', dir: 'auto' }, g.error ?? '') : h('small', { class: 'src' }, localDigits(g.count)));
-  const body = g.state === 'loading' && !g.rows.length ? [h('div', { class: 'stream-skel', 'aria-hidden': 'true' }), h('div', { class: 'stream-skel', 'aria-hidden': 'true' })] : g.rows;
-  return h('section', { class: `stream-group s-${g.state}${g.cls ? ` ${g.cls}` : ''}`, dataset: { source: g.id } }, head, ...body);
+export function streamGroup(g: { id: string; name: string; state: Group['state']; error?: string; count: number; rows: HTMLElement[]; cls?: string; folded?: boolean; onFold?: () => void }): HTMLElement {
+  const bits = [h('b', { dir: 'auto' }, g.name),
+    g.state === 'loading' ? h('span', { class: 'spinner tiny', 'aria-label': t('loading') }) : g.state === 'failed' ? h('small', { class: 'stream-group-error', dir: 'auto' }, g.error ?? '') : h('small', { class: 'src' }, localDigits(g.count))];
+  // (Folding: the head a button — its chevron, the rows hidden while shut.)
+  const head = g.onFold ? h('button', { type: 'button', class: 'stream-group-head fold', 'aria-expanded': String(!g.folded), onclick: g.onFold }, icon('chevronDown'), ...bits) : h('div', { class: 'stream-group-head' }, ...bits);
+  const body = g.folded ? [] : g.state === 'loading' && !g.rows.length ? [h('div', { class: 'stream-skel', 'aria-hidden': 'true' }), h('div', { class: 'stream-skel', 'aria-hidden': 'true' })] : g.rows;
+  return h('section', { class: `stream-group s-${g.state}${g.folded ? ' folded' : ''}${g.cls ? ` ${g.cls}` : ''}`, dataset: { source: g.id } }, head, ...body);
 }
 export function streamListSheet(o: StreamListOpts): StreamList {
   const sh = openSheet(o.title, t('close')); sh.el.classList.add('stream-sheet-list');
   const list = h('div', { class: 'torrent-list stream-list', role: 'list' });
-  const srcChips = h('div', { class: 'chip-row wrap stream-src-chips' }); const qualChips = h('div', { class: 'chip-row wrap stream-qual-chips' });
+  const srcChips = h('div', { class: 'stream-chipset stream-src-chips' }); const qualChips = h('div', { class: 'stream-chipset stream-qual-chips' });
+  const sizeChips = h('div', { class: 'stream-chipset stream-size-chips' }); const langChips = h('div', { class: 'stream-chipset stream-lang-chips' });
   const note = h('small', { class: 'src stream-note' });
   const refresh = iconButton('refresh', t('refresh'), () => void load(true)); refresh.classList.add('stream-refresh');
-  sh.body.append(...(o.head ?? []), h('div', { class: 'stream-tools' }, h('div', { class: 'grow' }, srcChips, qualChips), refresh), note, list);
-  let session: Session | null = null; let off: (() => void) | null = null; let only = ''; let qual = 0; const extra: Group[] = [];
+  // (The order of the rows in each group: the one setting Settings → Streaming keeps too, so it is remembered.)
+  let sort: SortBy = normalizeChoice(getSettings().streamChoice).sort;
+  const sortBtn = pickButton<SortBy>(t('streamSort'), [['default', t('streamSortDefault')], ['quality', t('tvSortQuality')], ['size', t('sortSize')]], sort, (v) => { sort = v; updateSettings({ streamChoice: { ...normalizeChoice(getSettings().streamChoice), sort: v } }); draw(); }, t('close'));
+  sortBtn.classList.add('stream-sort'); sortBtn.setAttribute('aria-label', t('streamSort'));
+  const filters = h('div', { class: 'stream-filters', role: 'toolbar', 'aria-label': t('streamFilters') }, srcChips, qualChips, sizeChips, langChips);
+  // (Played from where it was left: the stream used last, the player taking it from there.)
+  const resume = o.last && o.resume && o.resume > 5 ? h('button', { type: 'button', class: 'stream-resume', onclick: () => { sh.close(); o.onPlay(o.last!.item); } }, icon('play'), h('span', { class: 'grow' }, t('streamResumeFrom', { time: fmtTime(o.resume) })), o.last.pct ? h('small', { class: 'src' }, `${localDigits(o.last.pct)}%`) : null) : null;
+  sh.body.append(...(resume ? [resume] : []), ...(o.head ?? []), h('div', { class: 'stream-tools' }, filters, sortBtn, refresh), note, list);
+  if (!document.documentElement.classList.contains('pc')) fadeEdges(filters);
+  let session: Session | null = null; let off: (() => void) | null = null; let only = ''; let qual = 0; let size = ''; let lang = ''; const extra: Group[] = [];
+  const fold = folded();
   const name = (g: Group) => (g.kind === 'builtin' ? t('streamBuiltin') : g.name);
   const lastId = o.last ? playbackId(o.last.item) : '';
   const badges = (s: StreamItem) => {
@@ -80,10 +107,20 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     srcChips.replaceChildren(...(groups.length > 1 ? [h('button', { type: 'button', class: 'chip small' + (!only ? ' on' : ''), onclick: () => { only = ''; draw(); } }, t('streamAllSources')),
       ...groups.map((g) => h('button', { type: 'button', class: 'chip small' + (only === g.id ? ' on' : '') + (g.state === 'failed' ? ' failed' : ''), onclick: () => { only = only === g.id ? '' : g.id; draw(); } }, name(g)))] : []));
     qualChips.replaceChildren(...QUALS.map((q) => h('button', { type: 'button', class: 'chip small' + (qual === q ? ' on' : ''), onclick: () => { qual = q; draw(); } }, q ? `${q}p` : t('allQualities'))));
+    // (The size and language chips only when the rows have them.)
+    const all = groups.flatMap((g) => g.items);
+    sizeChips.replaceChildren(...(all.some((x) => x.size) ? [h('button', { type: 'button', class: 'chip small' + (!size ? ' on' : ''), onclick: () => { size = ''; draw(); } }, t('streamAllSizes')),
+      ...SIZES.map(([id], i) => h('button', { type: 'button', class: 'chip small' + (size === id ? ' on' : ''), 'data-size': id, onclick: () => { size = size === id ? '' : id; draw(); } }, i === 0 ? `≤ ${localDigits(formatBytes(2 * GB))}` : i === 1 ? `${localDigits(formatBytes(2 * GB))}–${localDigits(formatBytes(8 * GB))}` : `> ${localDigits(formatBytes(8 * GB))}`))] : []));
+    const langs = [...new Set(all.flatMap(langsOf))].slice(0, 8);
+    langChips.replaceChildren(...(langs.length > 1 ? [h('button', { type: 'button', class: 'chip small' + (!lang ? ' on' : ''), onclick: () => { lang = ''; draw(); } }, t('streamAllLangs')),
+      ...langs.map((l) => h('button', { type: 'button', class: 'chip small' + (lang === l ? ' on' : ''), 'data-lang': l, onclick: () => { lang = lang === l ? '' : l; draw(); } }, l))] : []));
+    const fits = (s: StreamItem) => (!qual || s.resolution === qual) && (!size || !!SIZES.find((x) => x[0] === size)?.[1](s.size ?? 0)) && (!lang || langsOf(s).includes(lang));
+    const order = (items: StreamItem[]) => (sort === 'default' ? items : [...items].sort((a, b) => (sort === 'quality' ? (b.resolution ?? 0) - (a.resolution ?? 0) || (b.size ?? 0) - (a.size ?? 0) : (b.size ?? 0) - (a.size ?? 0))));
     const shown = groups.filter((g) => !only || g.id === only);
     const els = shown.map((g) => {
-      const items = g.items.filter((s) => !qual || s.resolution === qual);
-      return streamGroup({ id: g.id, name: name(g), state: g.state, error: g.error, count: items.length, rows: g.state === 'loading' ? [] : items.map(row) });
+      const items = order(g.items.filter(fits));
+      return streamGroup({ id: g.id, name: name(g), state: g.state, error: g.error, count: items.length, rows: g.state === 'loading' ? [] : items.map(row), folded: fold.has(g.id),
+        onFold: () => { if (fold.has(g.id)) fold.delete(g.id); else fold.add(g.id); setFolded(fold); draw(); } });
     });
     const anyItems = groups.some((g) => g.items.length); const loading = !!session?.loading;
     if (!anyItems && !loading) {

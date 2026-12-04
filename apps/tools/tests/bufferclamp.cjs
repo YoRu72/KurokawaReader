@@ -5,6 +5,7 @@
 // in-app mpv's options and as the outside mpv's request; the shell clamping and refusing that request again; and, in
 // a browser, Settings → Player on a phone (the in-app mpv's ranges, no computer row) and on a computer (the outside
 // mpv's ranges, no phone row), a value typed past its range kept at the edge, and the phone's mpv opened with them.
+const { showGroup } = require('./playergroups.cjs');
 const path = require('node:path'); const fs = require('node:fs'); const http = require('node:http'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src'); const DIST = path.join(__dirname, '..', 'dist');
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
@@ -71,6 +72,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     }, kind);
     await p.goto(base2 + '#/settings/player'); await p.waitForSelector('.kt-buffer-rows', { timeout: 15000 }).catch(() => undefined);
     if (await p.$('#player.collapsed')) await p.click('#player > h3').catch(() => undefined);
+    await showGroup(p, 'buffer');
     const rows = await p.$('.kt-buffer-rows'); ok(`${kind}: Settings → Player has Buffering`, !!rows);
     if (!rows) { await ctx.close(); continue; }
     ok(`${kind}: it says which mpv it is for`, new RegExp(kind === 'pc' ? 'outside the app' : 'in-app mpv').test(await rows.innerText()));
@@ -84,9 +86,9 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const cache = p.locator('.kt-buf-num').nth(1); await cache.fill('99999'); await cache.dispatchEvent('change'); await p.waitForTimeout(300);
     const stored = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerBuffer);
     ok(`${kind}: a cache past the top kept at ${kind === 'pc' ? 1200 : 120} s`, stored && stored.on === true && stored.cacheSecs === (kind === 'pc' ? 1200 : 120), stored);
-    const sizes = await p.$$eval('.kt-buffer-rows .row, .kt-buffer-rows .switch-row, .kt-buf-num', (es) => es.map((e) => Math.round(e.getBoundingClientRect().height)));
+    const sizes = await p.$$eval('.kt-buffer-rows .row, .kt-buffer-rows .switch-row, .kt-buffer-rows .kt-buf-num', (es) => es.map((e) => Math.round(e.getBoundingClientRect().height)));
     ok(`${kind}: rows and fields tall enough to touch (≥ ${kind === 'pc' ? 40 : 48} px)`, sizes.every((hh) => hh >= (kind === 'pc' ? 40 : 48)), sizes);
-    const boxes = await p.$$eval('.kt-buf-num', (es) => es.map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom]; }));
+    const boxes = await p.$$eval('.kt-buffer-rows .kt-buf-num', (es) => es.map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom]; }));
     ok(`${kind}: the number fields do not touch`, boxes.every((b, i) => i === 0 || b[0] - boxes[i - 1][1] >= 4), boxes);
     await p.locator('.kt-buffer-rows').scrollIntoViewIfNeeded(); await p.waitForTimeout(200);
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P06-buffer-${kind === 'pc' ? 'pc1280' : 'phone412'}.png`) });

@@ -7,6 +7,16 @@
       "run": false
     },
     {
+      "name": "dialogcheck.cjs",
+      "reason": "A helper (the shared dialog check of libwalk, p14walk and p15walk: opaque surface, contrast 4.5:1, nothing through it), not a test.",
+      "run": false
+    },
+    {
+      "name": "playergroups.cjs",
+      "reason": "A helper (shows a sub-group of Settings → Player for the walks that read its rows), not a test.",
+      "run": false
+    },
+    {
       "name": "filesphone-fixture.cjs",
       "reason": "A helper (the pretend phone for filesclip.cjs and filesback.cjs), not a test.",
       "run": false

@@ -6,6 +6,7 @@
 // 200 %, the delay kept for this title and shown again on the next open; with no audio graph in the page at all a
 // preset and a boost change nothing and playback goes on. Settings → Player → «While playing». Shots only with
 // --shots <dir>. KR_REAL_VIDEO=<file> (local only): the presets switched while a real episode plays.
+const { showGroup } = require('./playergroups.cjs');
 const path = require('node:path'); const fs = require('node:fs'); const os = require('node:os'); const http = require('node:http'); const { execFileSync } = require('node:child_process'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src'); const DIST = path.join(__dirname, '..', 'dist');
 const argv = process.argv.slice(2); const flag = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
@@ -122,10 +123,10 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   // ---- Settings → Player → While playing
   for (const [kind, lang] of [['pc', 'en'], ['pc', 'ar'], ['phone', 'en'], ['phone', 'ar']]) {
     const tag = `${kind} ${lang}`; const ar = lang === 'ar';
-    const { p, ctx } = await page(kind, lang, { settings: { playerPauseOverlay: null } }); await p.goto(`${BASE}/#/settings/player`); await p.waitForSelector('.kt-extra-rows', { timeout: 15000 }).catch(() => undefined);
+    const { p, ctx } = await page(kind, lang, { settings: { playerPauseOverlay: null } }); await p.goto(`${BASE}/#/settings/player`); await p.waitForSelector('.kt-extra-rows', { state: 'attached', timeout: 15000 }).then(() => showGroup(p, 'extra')).catch(() => undefined);
     if (await p.$('#player.collapsed')) await p.click('#player > h3').catch(() => undefined);
     const g = await p.evaluate(() => { const s = document.querySelector('.kt-extra-rows'); return s ? { text: s.innerText, sw: [...s.querySelectorAll('[data-skip] input')].map((i) => [i.closest('[data-skip]').dataset.skip, i.checked, i.type, i.getAttribute('role')]), pick: s.querySelector('.pick-btn')?.textContent ?? '' } : null; });
-    ok(`${tag}: «While playing»: the sound preset (Normal), the pause overlay on${kind === 'pc' ? ', the media keys on' : ' (no media keys row on a phone)'}`, !!g && (ar ? /في أثناء التشغيل/.test(g.text) && /العادي/.test(g.pick) : /While playing/.test(g.text) && /Normal/.test(g.pick)) && JSON.stringify(g.sw.map((x) => [x[0], x[1]])) === JSON.stringify(kind === 'pc' ? [['pauseov', true], ['mediakeys', true]] : [['pauseov', true]]) && g.sw.every((x) => x[3] === 'switch'), g);
+    ok(`${tag}: «While playing»: the sound preset (Normal), the pause overlay on${kind === 'pc' ? ', the media keys on' : ' (no media keys row on a phone)'}`, !!g && (ar ? /في أثناء التشغيل/.test(g.text) && /العادي/.test(g.pick) : /While playing/.test(g.text) && /Normal/.test(g.pick)) && JSON.stringify(g.sw.filter((x) => !/^seek(prev|bat)$/.test(x[0])).map((x) => [x[0], x[1]])) === JSON.stringify(kind === 'pc' ? [['pauseov', true], ['mediakeys', true]] : [['pauseov', true]]) && g.sw.every((x) => x[3] === 'switch'), g);
     const hs = await p.$$eval('.kt-extra-rows .switch-row, .kt-extra-rows .pick-btn', (es) => es.map((e) => Math.round(e.getBoundingClientRect().height)));
     ok(`${tag}: rows at least ${kind === 'pc' ? 40 : 48} px`, hs.length && hs.every((x) => x >= (kind === 'pc' ? 40 : 48)), hs);
     if (kind === 'pc' && lang === 'en') { await p.locator('.kt-extra-rows [data-skip="mediakeys"] input').click(); await sleep(200); ok('pc en: media keys switched off (stored)', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerMediaKeys)) === false); }

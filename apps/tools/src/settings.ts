@@ -17,6 +17,8 @@ export interface Settings {
   /** The interface's size, in percent (phones with big system fonts want less). */
   uiScale: number;
   darkTone: DarkTone;
+  /** «AMOLED black» (P15): in the dark, every theme's ground and surfaces true black — a phone's and a computer's. */
+  amoled?: boolean;
   accent: Accent;
   accentCustom: string;
   /** The accent before a theme's own colours were taken (given back when a theme that follows the accent is chosen). */
@@ -352,6 +354,8 @@ export function applyChrome(s: Settings = current): void {
   const zoom = ((s.uiScale || 100) / 100) * (def.scale ?? 1);
   (html.style as CSSStyleDeclaration & { zoom?: string }).zoom = Math.abs(zoom - 1) > 0.001 ? String(+zoom.toFixed(3)) : '';
   html.dataset.dark = s.darkTone;
+  // («AMOLED black»: true-black ground and surfaces in the dark, whatever the theme — styles/base.css.)
+  if (s.amoled && !light) html.dataset.amoled = '1'; else delete html.dataset.amoled;
   html.dataset.accent = s.accent === 'theme' ? (useThemeColours ? 'theme' : 'graphite') : s.accent;
   if (s.glassRail === false) html.dataset.railGlass = 'off'; else delete html.dataset.railGlass;
   // (The menu's style: read by the CSS only on a computer — html.pc[data-menu='rail'], styles/pclayout.css.)
@@ -363,7 +367,7 @@ export function applyChrome(s: Settings = current): void {
   if (per) for (const [k, v] of Object.entries(per)) html.style.setProperty(`--md-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`, v);
   const meta = document.querySelector('meta[name="theme-color"]');
   // (The theme's ground: glass themes their own, Expressive 3 the dark tone's or its soft light one.)
-  if (meta) meta.setAttribute('content', got.ground);
+  if (meta) meta.setAttribute('content', s.amoled && !light ? '#000000' : got.ground);
 }
 // (The system's wishes and the battery change while the app is open: the blur follows.)
 if (typeof matchMedia === 'function') for (const q of ['(prefers-reduced-transparency: reduce)', '(prefers-reduced-motion: reduce)']) matchMedia(q).addEventListener?.('change', () => applyChrome());

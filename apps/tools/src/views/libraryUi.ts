@@ -4,6 +4,7 @@
 // hero, the density, titles not out yet, «Reset layout» with Undo), and the home rows the layout puts in place.
 import { h, icon, iconButton, openSheet, toast, onLongPress } from '../ui/dom';
 import { t, localDigits, countLabel } from '../i18n';
+import { reorderList } from '../ui/reorder';
 import { offerUndo } from '../ui/undo';
 import { navigate } from '../router';
 import * as C from '../library/collections';
@@ -42,19 +43,21 @@ export function addToCollectionSheet(item: Omit<ColItem, 'added'>): void {
 /** The collections managed: rename, order, where they show, delete (Undo); export and import. */
 export function collectionsSheet(onChange?: () => void): void {
   const sh = openSheet(t('colManage'), t('close')); sh.el.classList.add('col-manage', 'p12-solid');
-  const list = h('div', { class: 'col-list' });
+  // (In order by the one reorder list — ui/reorder.ts —: a handle to drag (or Alt+↑/↓), and ↑/↓.)
+  const ro = reorderList({ listClass: 'col-list', rowClass: 'col-item', lineClass: 'col-item-top', moveLabel: (n) => t('homeRowMove', { name: `⁨${n}⁩` }),
+    move: (id, to) => { const from = C.collections().findIndex((c) => c.id === id); const by = to - from; for (let k = 0; k < Math.abs(by); k++) if (!C.moveCollection(id, Math.sign(by))) break; changed(); } });
+  const list = ro.el;
   const changed = () => { draw(); onChange?.(); };
   const draw = () => {
     const all = C.collections();
-    list.replaceChildren(...(all.length ? all.map((c, i) => {
+    if (!all.length) { ro.set([]); list.replaceChildren(h('p', { class: 'hint' }, t('colNone'))); return; }
+    ro.set(all.map((c) => {
       const name = h('input', { type: 'text', class: 'col-name', dir: 'auto', value: c.name, maxlength: '80', 'aria-label': t('colRename'), onchange: (e: Event) => { const was = C.snapshot(); C.renameCollection(c.id, (e.target as HTMLInputElement).value); offerUndo(t('colRenamed'), () => { C.restore(was); changed(); }); onChange?.(); } });
-      const up = iconButton('arrowUp', t('moveUp'), () => { if (C.moveCollection(c.id, -1)) changed(); }); up.disabled = i === 0;
-      const down = iconButton('arrowDown', t('moveDown'), () => { if (C.moveCollection(c.id, 1)) changed(); }); down.disabled = i === all.length - 1;
       const del = iconButton('trash', t('colDelete'), () => { const snap = C.snapshot(); C.deleteCollection(c.id); changed(); offerUndo(t('colDeleted', { name: `⁨${c.name}⁩` }), () => { C.restore(snap); changed(); }); }); del.classList.add('danger');
-      return h('div', { class: 'col-item', 'data-col': c.id },
-        h('div', { class: 'col-item-top' }, name, h('small', { class: 'src col-count' }, countLabel(c.items.length)), up, down, del),
-        sw(isPc() ? t('colOnHome') : t('colInLibrary'), c.home, (on) => { C.setOnHome(c.id, on); onChange?.(); }));
-    }) : [h('p', { class: 'hint' }, t('colNone'))]));
+      return { key: c.id, label: c.name, body: [name, h('small', { class: 'src col-count' }, countLabel(c.items.length))], tail: [del],
+        below: [sw(isPc() ? t('colOnHome') : t('colInLibrary'), c.home, (on) => { C.setOnHome(c.id, on); onChange?.(); })] };
+    }));
+    for (const r of Array.from(list.querySelectorAll<HTMLElement>('.col-item'))) r.dataset.col = r.dataset.k ?? '';
   };
   const input = h('input', { type: 'text', class: 'col-new-input', dir: 'auto', maxlength: '80', placeholder: t('colNewName'), 'aria-label': t('colNewName') }) as HTMLInputElement;
   const make = () => { const n = input.value.trim(); if (!n) { input.focus(); return; } const c = C.createCollection(n); if (!c) { toast(t('colFull'), 'error'); return; } input.value = ''; changed(); offerUndo(named('colAdded', c.name), () => { C.deleteCollection(c.id); changed(); }); };
@@ -96,31 +99,20 @@ export function homeLayoutSheet(page: L.HomePage, rows: { key: string; label: st
   // (Titles not out yet are left out when a row is filled: a change there draws the page again once the sheet closes.)
   const hideWas = L.layout().hideUnreleased;
   const sh = openSheet(t('homeCustomize'), t('close'), { onClose: () => { if (L.layout().hideUnreleased !== hideWas) window.dispatchEvent(new Event('kt:remount')); } }); sh.el.classList.add('hl-sheet', 'p12-solid');
-  const list = h('div', { class: 'hl-list', role: 'list' });
   const keys = rows.map((r) => r.key); const name = new Map(rows.map((r) => [r.key, r.label]));
-  const move = (k: string, to: number, focus = false) => { L.moveRow(page, keys, k, to, locked); draw(); redraw(); if (focus) list.querySelector<HTMLElement>(`[data-k="${CSS.escape(k)}"] .hl-handle`)?.focus(); };
+  // (The rows in order by the one reorder list — ui/reorder.ts —: the first locked; the others dragged by the handle,
+  // Alt+↑/↓ on it, or ↑/↓; each shown or hidden by its switch.)
+  const ro = reorderList({ listClass: 'hl-list', rowClass: 'hl-row check-row', handleClass: 'hl-handle', lockedClass: 'hl-locked', lockedNote: t('homeRowLocked'), moveLabel: (n) => t('homeRowMove', { name: `⁨${n}⁩` }),
+    move: (k, to) => { L.moveRow(page, keys, k, to, locked); draw(); redraw(); } });
+  const list = ro.el;
   const draw = () => {
     const order = L.arrange(page, keys, locked);
-    list.replaceChildren(...order.map((k, i) => {
-      const lockedRow = k === locked;
-      if (lockedRow) return h('div', { class: 'hl-row hl-locked', role: 'listitem', 'data-k': k }, h('span', { class: 'hl-handle', 'aria-hidden': 'true' }, icon('lock')), h('span', { class: 'grow', dir: 'auto' }, name.get(k) ?? k), h('small', { class: 'hl-note' }, t('homeRowLocked')));
-      const handle = h('button', { type: 'button', class: 'icon-btn hl-handle', 'aria-label': t('homeRowMove', { name: `⁨${name.get(k) ?? k}⁩` }), title: t('homeRowMoveHint') }, icon('menu'));
-      handle.addEventListener('keydown', (e) => { if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return; e.preventDefault(); move(k, i + (e.key === 'ArrowUp' ? -1 : 1), true); });
-      handle.addEventListener('pointerdown', (e) => dragRow(e, k, i));
-      const up = iconButton('arrowUp', t('moveUp'), () => move(k, i - 1)); up.disabled = i <= 1;
-      const down = iconButton('arrowDown', t('moveDown'), () => move(k, i + 1)); down.disabled = i === order.length - 1;
-      const on = h('input', { type: 'checkbox', role: 'switch', checked: !L.isHidden(page, k), 'aria-label': name.get(k) ?? k, onchange: (e: Event) => { L.setHidden(page, k, !(e.target as HTMLInputElement).checked); redraw(); } });
-      return h('div', { class: 'hl-row check-row', role: 'listitem', 'data-k': k }, handle, h('span', { class: 'grow', dir: 'auto' }, name.get(k) ?? k), up, down, on);
+    ro.set(order.map((k) => {
+      const label = name.get(k) ?? k; const body = [h('span', { class: 'grow', dir: 'auto' }, label)];
+      if (k === locked) return { key: k, label, locked: true, body };
+      const on = h('input', { type: 'checkbox', role: 'switch', checked: !L.isHidden(page, k), 'aria-label': label, onchange: (e: Event) => { L.setHidden(page, k, !(e.target as HTMLInputElement).checked); redraw(); } });
+      return { key: k, label, body, tail: [on] };
     }));
-  };
-  // (A drag by the handle: the row follows the pointer; it drops where the pointer is among the rows below the locked one.)
-  const dragRow = (e: PointerEvent, k: string, from: number) => {
-    if (e.button !== 0) return; const rowEl = (e.currentTarget as HTMLElement).closest<HTMLElement>('.hl-row')!; const handle = e.currentTarget as HTMLElement;
-    handle.setPointerCapture(e.pointerId); rowEl.classList.add('dragging'); const y0 = e.clientY; let to = from;
-    const others = [...list.children] as HTMLElement[];
-    const mv = (ev: PointerEvent) => { rowEl.style.transform = `translateY(${ev.clientY - y0}px)`; to = from; others.forEach((o, j) => { if (o === rowEl) return; const b = o.getBoundingClientRect(); const mid = b.top + b.height / 2; if (j > from && ev.clientY > mid) to = Math.max(to, j); if (j < from && ev.clientY < mid) to = Math.min(to, j); }); to = Math.max(1, to); };
-    const up = () => { handle.removeEventListener('pointermove', mv); handle.removeEventListener('pointerup', up); handle.removeEventListener('pointercancel', up); rowEl.classList.remove('dragging'); rowEl.style.transform = ''; if (to !== from) move(k, to); };
-    handle.addEventListener('pointermove', mv); handle.addEventListener('pointerup', up); handle.addEventListener('pointercancel', up);
   };
   const box = h('div', { class: 'hl-opts' });
   const drawOpts = () => { const l = L.layout(); box.replaceChildren(

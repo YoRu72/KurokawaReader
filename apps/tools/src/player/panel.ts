@@ -23,12 +23,13 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
   // (A finger's vertical drags — volume on one side, brightness on the other — are the phone's; a computer has its wheel and keys.)
   const touchRows = (...r: HTMLElement[]): HTMLElement[] => (document.documentElement.classList.contains('pc') ? [] : r);
   const taps: [TapAction, string][] = [['seek', t('tapSeek')], ['playpause', t('tapPlayPause')], ['chapter', t('tapChapter')], ['none', t('tapNothing')]];
-  const group = (title: string, keys: K[], ...rows: HTMLElement[]) => h('details', { class: 'pp-group' }, h('summary', null, h('b', null, title)), ...rows,
+  const group = (title: string, keys: K[], ...rows: HTMLElement[]) => h('details', { class: 'pp-group', 'data-g': String(keys[0]) }, h('summary', null, h('b', null, title)), ...rows,
     h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: (e: Event) => {
       // (undo-redo) The group's values as they were kept: Undo puts them back, Redo resets again.
       const was = JSON.parse(JSON.stringify(Object.fromEntries(keys.map((k) => [k, getPrefs()[k]])))) as Partial<PlayerPrefs>;
-      let shown = (e.currentTarget as HTMLElement).closest('.pp-panel') as HTMLElement | null;
-      const redraw = () => { const fresh = playerPrefsPanel(onChange); if (shown?.isConnected) shown.replaceWith(fresh); shown = fresh; };
+      // (Only this group drawn again, where it is — in the panel, or in a sub-group of Settings → Player.)
+      let shown = (e.currentTarget as HTMLElement).closest('.pp-group') as HTMLElement | null; const gk = shown?.dataset.g;
+      const redraw = () => { const fresh = playerPrefsPanel(onChange).querySelector<HTMLDetailsElement>(`.pp-group[data-g="${gk}"]`); if (!fresh) return; fresh.open = true; if (shown?.isConnected) shown.replaceWith(fresh); shown = fresh; };
       const reset = () => { resetPrefs(keys); onChange(keys); redraw(); };
       reset(); offerUndo(t('groupReset', { name: title }), () => { updatePrefs(JSON.parse(JSON.stringify(was)) as Partial<PlayerPrefs>); onChange(keys); redraw(); }, reset);
     } }, t('reset'))));

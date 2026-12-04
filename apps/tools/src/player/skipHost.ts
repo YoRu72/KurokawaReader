@@ -76,7 +76,7 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
     for (const f of subs) f(segs);
     if (o.silences && skipPrefs().mode.silence === 'auto') {
       const quiet = (await o.silences().catch(() => [])).filter((x) => x.end - x.start >= 1.2).map((x) => ({ kind: 'silence' as const, start: x.start, end: x.end, source: 'silence' as const, confidence: 1 }));
-      if (!stopped && quiet.length) { state.setSegments([...state.segs.filter((x) => x.kind !== 'silence'), ...quiet].sort((a, b) => a.start - b.start), dur); o.root.dataset.silences = String(quiet.length); }
+      if (!stopped && quiet.length) { state.setSegments([...state.segs.filter((x) => x.kind !== 'silence'), ...quiet].sort((a, b) => a.start - b.start), dur); o.root.dataset.silences = String(quiet.length); for (const f of subs) f(state.segs); }
     }
   })();
   /** The intro and credits of a local series worked out by sound (once per file, kept), merged under what the file's
@@ -92,7 +92,7 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
     const rest = state.segs.filter((x) => x.kind !== 'silence'); const quiet = state.segs.filter((x) => x.kind === 'silence');
     const segs = merge([rest, found], dur, film); if (!segs.some((x) => x.source === 'fingerprint')) return;
     state.setSegments([...segs, ...quiet].sort((a, b) => a.start - b.start), dur); o.root.dataset.segments = String(segs.length);
-    for (const f of subs) f(segs);
+    for (const f of subs) f(state.segs);
   }
   return {
     el: btn,

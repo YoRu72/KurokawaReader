@@ -3893,4 +3893,7 @@ export const zh: Partial<Strings> = {
   libSortFilter: "排序和筛选", libSortedBy: "排序：{s}", libType: "类型", libState: "观看状态", libDone: "完成", libActiveN: "生效的筛选：{n}", libRemoveFilter: "移除筛选«{name}»",
   ratingChip: "评分 {n}", advisoryLine: "内容提示：{text}", whereToWatch: "观看渠道：{names}", alertSwitch: "新剧集通知我", alertSwitchHint: "有新剧集上线时提醒。", alertNewTitle: "{name}", alertNewOne: "第 {ep} 集已上线", alertNewMany: "新剧集 {n} 集，最新为 {ep}", alertTest: "发送测试通知", alertTestHint: "查看新剧集通知的样子。", alertTestTitle: "测试通知", alertTestBody: "新剧集通知将以这种方式送达。", alertDenied: "系统中已关闭此应用的通知。", alertOn: "提醒已开", notificationsTitle: "通知", ratingGrid: "评分表", ratingGridTitle: "各集评分", ratingGridHint: "每列是一季，每行是一集的序号；颜色越深，评分越高。", randomEpisode: "随机一集", randomPicked: "第 {ep} 集", spotlight: "焦点轮播", spotlightHint: "头图轮流展示几部作品；关闭后只显示一部。", browseByGenre: "按类型浏览", pickedForYou: "为你精选",
   animeAdultAdvisory: "成人内容（18岁以上）",
+  settingsFound: "找到的设置：{n}",
+  amoledBlack: "AMOLED 纯黑", amoledBlackHint: "深色模式下，所有主题的背景和表面都变为纯黑，更适合 OLED 屏幕并节省电量。", themePreview: "预览", themePreviewTitle: "外观效果", themePreviewText: "以所选颜色显示的文字、按钮、选项和开关。", themePreviewChip: "已选",
+  streamResumeFrom: "从 {time} 继续", streamAllSizes: "任意大小", streamAllLangs: "任意语言", streamFilters: "筛选",
 };

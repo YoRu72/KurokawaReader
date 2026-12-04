@@ -1,12 +1,13 @@
 // The seek bar's preview: over the bar while the pointer hovers it (a computer) or a finger drags it (a phone) — the
 // time at once, and a small picture of that moment from the video's preview sheets (seekSprite.ts: a local file's,
-// made in the background; the nearest picture made so far meanwhile). No sheets (a stream): the time alone.
+// made in the background; the nearest picture made so far meanwhile). No sheets (a stream): the time alone. With
+// chapters (seekMarks.ts), the chapter's name under the time in the pill.
 import { SPRITE, type SpriteSheets } from './seekSprite';
 
 export class SeekPreview {
   private pic: HTMLElement; private label: HTMLElement; private lastT = -1;
   readonly el: HTMLElement;
-  constructor(private sheets: SpriteSheets | null, private fmt: (s: number) => string, private aspect: () => number) {
+  constructor(private sheets: SpriteSheets | null, private fmt: (s: number) => string, private aspect: () => number, private chapter: (t: number) => string = () => '') {
     this.pic = document.createElement('i'); this.pic.className = 'kt-preview-pic'; this.pic.hidden = true;
     this.label = document.createElement('b');
     this.el = document.createElement('div'); this.el.className = 'kt-preview'; this.el.hidden = true; this.el.append(this.pic, this.label);
@@ -23,6 +24,7 @@ export class SeekPreview {
   /** Shown at `x` px within a box `barWidth` wide, for time `t`. */
   show(t: number, x: number, barWidth: number): void {
     this.lastT = t; this.el.hidden = false; this.label.textContent = this.fmt(t); this.draw(t);
+    const name = this.chapter(t); if (name) { const c = document.createElement('span'); c.className = 'kt-pill-chap'; c.dir = 'auto'; c.textContent = name; this.label.append(c); }
     const w = this.el.offsetWidth || SPRITE.width;
     this.el.style.left = `${Math.max(0, Math.min(barWidth - w, x - w / 2))}px`;
   }
