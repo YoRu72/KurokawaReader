@@ -37,6 +37,7 @@ html:not(.pc) .card > h3.card-title, html:not(.pc) .card .card-title { min-heigh
 /* (A settings row's control cell holding two controls — a picker and its helper button: «Automatic» + «Speed test» —:
    side by side when the row is wide enough, else the second under the first, end edges in line, --tap-gap apart.) */
 .settings-view .row > .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--tap-gap); min-width: 0; }
+html.pc .settings-view .card .row > .row { flex: none; flex-wrap: nowrap; } /* (a computer's row is wide enough: one line) */
 
 /* ---------- pager dots: a small mark with a hit area of the tap size ---------- */
 :root:root .dc-dot { position: relative; }

@@ -1,4 +1,4 @@
-// node tests/sizewalk.cjs <pc|p360|p412|all> [en|ar] [--theme dark|light] [--menu panel|rail] [--only <view>] [--dead] [--list] [--shots <dir>]
+// node tests/sizewalk.cjs <pc|p360|p412|all> [en|ar] [--theme dark|light] [--menu panel|rail] [--part views|settings] [--only <view>] [--dead] [--list] [--shots <dir>]
 // The UI audit walker: opens EVERY view of the app (and the sheets / menus a view opens with its own buttons) with made-up
 // fixture data (nothing real is reached: the catalogue, AniList and the pictures are answered here, everything else is
 // refused), at a computer 1280x800 (mouse and keys), a phone 360x800 and a phone 412x915, in English and Arabic, dark and
@@ -17,6 +17,8 @@
 //   8 loading   two seconds after the fixtures answered nothing is left loading (spinner, skeleton, busy, indeterminate
 //               bar), and (--dead) no button of the listed views is dead (a click changes state, route, a sheet or a toast).
 //   9 crash     a view that opened on the crash screen is a finding (its controls were never there to audit).
+// --part views|settings: one half of the walk (every view but Settings / Settings' sections and the Player sub-groups), so
+// each release-chain entry stays inside the runner's time per test; the halves together are the whole walk.
 // --menu: the computer's menu style (Settings → Appearance → Menu style): «panel» (the default) or «rail» (the floating
 // rail); the snapshot for the mirror check is kept per style.
 // Findings print as «view | control | rule | sizes». A fault left on purpose goes in EXEMPT with its reason.
@@ -26,7 +28,7 @@ const argv = process.argv.slice(2); const flag = (k) => { const i = argv.indexOf
 const PLATS = { pc: { w: 1280, h: 800, pc: true, min: 40 }, p360: { w: 360, h: 800, pc: false, min: 48 }, p412: { w: 412, h: 915, pc: false, min: 48 } };
 const platArg = argv.find((a) => PLATS[a] || a === 'all') || 'all'; const PL = platArg === 'all' ? Object.keys(PLATS) : [platArg];
 const LANGS = argv.includes('en') ? ['en'] : argv.includes('ar') ? ['ar'] : ['en', 'ar']; const THEMES = flag('--theme') ? [flag('--theme')] : ['dark', 'light'];
-const MENU = flag('--menu') === 'rail' ? 'rail' : 'panel'; const ONLY = flag('--only'); const DEAD = argv.includes('--dead'); const SHOTS = flag('--shots'); const SNAP = os.tmpdir();
+const MENU = flag('--menu') === 'rail' ? 'rail' : 'panel'; const ONLY = flag('--only'); const PART = flag('--part'); const DEAD = argv.includes('--dead'); const SHOTS = flag('--shots'); const SNAP = os.tmpdir();
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 1500000).unref();
 
 // rule|view-prefix|control-prefix -> reason [, the platforms it holds for]. Keep this list short and honest.
@@ -53,6 +55,11 @@ const VIEWS = [
   // (Every section of Settings on a phone too — the section's own card opens —, and the Player section's folded
   // sub-groups one by one: a computer folds each open under its heading, a phone goes into one at a time.)
   ...SETTINGS.map((s) => ['settings-' + s, '#/settings/' + s]),
+  // (Sheets that Settings opens from its rows, audited open: the profiles, a new profile, the collections, the speed test.)
+  ['settings-library>profiles', '#/settings/library', `document.querySelector('.prof-manage-btn')?.click()`],
+  ['settings-library>profile-new', '#/settings/library', `(async () => { document.querySelector('.prof-manage-btn')?.click(); await new Promise((r) => setTimeout(r, 600)); document.querySelector('.sheet .prof-add')?.click(); })()`],
+  ['settings-library>collections', '#/settings/library', `document.querySelector('.col-manage-btn')?.click()`],
+  ['settings-downloads>speedtest', '#/settings/downloads', `document.querySelector('.speed-btn')?.click()`],
   ...PLAYER_SUBS.map((g) => ['settings-player-' + g, '#/settings/player', `{ const s = document.querySelector('.set-subs'); s?.querySelectorAll('.set-sub.open').forEach((x) => { if (x.dataset.sub !== '${g}' && s.classList.contains('pc')) x.querySelector('.set-sub-head').click(); }); s?.__open?.('${g}'); }`]),
 ];
 // buttons that open a sheet / menu / dialog of the view: clicked in turn, the sheet audited as its own view
@@ -208,7 +215,7 @@ async function open(br, pl, lang, theme) {
   };
   for (const pl of PL) for (const theme of THEMES) for (const lang of LANGS) {
     const P = PLATS[pl]; const { ctx, p } = await open(br, pl, lang, theme); await p.goto(base + '#/'); await p.waitForSelector('.view', { timeout: 15000 }); await wait(500);
-    const snapFile = path.join(SNAP, `kt-sizewalk-${pl}-${theme}${P.pc && MENU === 'rail' ? '-rail' : ''}-en.json`); const snap = lang === 'en' ? {} : (fs.existsSync(snapFile) ? JSON.parse(fs.readFileSync(snapFile, 'utf8')) : null); const mine = {};
+    const snapFile = path.join(SNAP, `kt-sizewalk-${pl}-${theme}${P.pc && MENU === 'rail' ? '-rail' : ''}${PART ? '-' + PART : ''}-en.json`); const snap = lang === 'en' ? {} : (fs.existsSync(snapFile) ? JSON.parse(fs.readFileSync(snapFile, 'utf8')) : null); const mine = {};
     const cfg = { min: P.min, rtl: lang === 'ar', dom: argv.includes('--dom') };
     const runView = async (name) => {
       views++; const res = await p.evaluate(audit, cfg); if (argv.includes('--pos')) console.log('POS', lang, name, JSON.stringify(res.pos.filter((c) => /chip/.test(c.s)).map((c) => [c.s.slice(7), Math.round(c.cx * 100)]))); for (const f of res.out) record(pl, lang, theme, name, f); mine[name] = res.pos;
@@ -216,14 +223,14 @@ async function open(br, pl, lang, theme) {
       if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `sw-${name}-${pl}-${lang}-${theme}.png`) }).catch(() => undefined);
     };
     for (const [name, hash, prep] of VIEWS) {
-      if (ONLY && !name.startsWith(ONLY)) continue;
+      if (ONLY && !name.startsWith(ONLY)) continue; if (PART && (PART === 'settings') !== name.startsWith('settings-')) continue;
       try {
         await p.evaluate((h) => { location.hash = h; }, hash); await wait(2300);
         if (name.startsWith('settings-') && P.pc) await p.evaluate(() => document.querySelectorAll('.settings-view .card.folded, .settings-view .card:not(.open)').forEach((c) => c.querySelector('.card-title, h3')?.click())); await wait(150);
-        if (prep) { await p.evaluate(prep); await wait(500); }
+        if (prep) { await p.evaluate(prep); await wait(name.includes('>') ? 1100 : 500); }
         await runView(name);
         // sheets and menus this view opens with its own buttons
-        let used = 0; for (const [sel, tname] of TRIGGERS) { if (used >= 3 || /^settings-/.test(name) && used >= 1) break; const n = await p.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.disabled && !e.closest('.nav-rail, .bottom-nav, .rail'); }).length, sel); if (!n) continue;
+        let used = 0; if (!name.includes('>')) for (const [sel, tname] of TRIGGERS) { if (used >= 3 || /^settings-/.test(name) && used >= 1) break; const n = await p.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.disabled && !e.closest('.nav-rail, .bottom-nav, .rail'); }).length, sel); if (!n) continue;
           const before = await p.evaluate(() => location.hash); await p.evaluate((s) => { const e = [...document.querySelectorAll(s)].find((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !x.disabled && !x.closest('.nav-rail, .bottom-nav, .rail'); }); e.click(); }, sel); await wait(700);
           const opened = await p.evaluate(() => !!document.querySelector('.sheet, .menu, .dialog, .popover, [role=dialog], [role=menu], .sheet-scrim, .scrim'));
           if (opened) { used++; await runView(`${name}>${tname}`); await p.keyboard.press('Escape'); await wait(300); await p.evaluate(() => document.querySelectorAll('.scrim, .sheet-scrim').forEach((x) => x.click())); await wait(300); }
