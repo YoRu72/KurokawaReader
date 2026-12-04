@@ -4046,5 +4046,12 @@ export const ja: Partial<Strings> = {
   clipSubsSetting: "クリップ: 字幕あり",
   scToggleShotSubs: "画像の字幕を切り替え",
   scToggleClipSubs: "クリップの字幕を切り替え",
-  // (PL1) END
+  // (PL1) END,
+  // (PERF1) BEGIN — the preferred subtitle languages list
+  subLangMove: "{name} を移動",
+  subLangNone: "言語が選ばれていません。最初の字幕を使います。",
+  subLangAddPicked: "追加",
+  subLangNoMatch: "一致する言語がありません。",
+  subPreferredLangsHint2: "リストの先頭が優先されます。ドラッグか矢印で順番を変えられます。",
+  // (PERF1) END
 };

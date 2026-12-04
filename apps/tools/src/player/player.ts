@@ -325,7 +325,7 @@ export function openPlayer(src: PlayerSource): void {
     const pct = d ? `${Math.round((c / d) * 10000) / 100}%` : '0'; if (pct !== painted.pct) { painted.pct = pct; if (d) playedEl.style.width = pct; knobEl.style.insetInlineStart = pct; }
     if (d) { const max = String(Math.round(d)); if (max !== painted.max) { painted.max = max; bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', max); } const val = String(Math.round(c)); if (val !== painted.val) { painted.val = val; bar.setAttribute('aria-valuenow', val); bar.setAttribute('aria-valuetext', now); } }
   }
-  function drawBuffer() { const d = video.duration; if (!d) return; let end = 0; for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= video.currentTime + 0.1 && video.buffered.end(i) > end) end = video.buffered.end(i); (bar.querySelector('.kt-buf') as HTMLElement).style.width = `${(end / d) * 100}%`; }
+  function drawBuffer() { const d = video.duration; if (!d || !controlsOn) return; let end = 0; for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= video.currentTime + 0.1 && video.buffered.end(i) > end) end = video.buffered.end(i); (bar.querySelector('.kt-buf') as HTMLElement).style.width = `${(end / d) * 100}%`; }
   const toggle = () => { if (video.paused) void video.play(); else video.pause(); };
   const setSpeed = (v: number) => { speed = Math.max(0.1, Math.min(8, Math.round(v * 100) / 100)); video.playbackRate = speed; speedBtn.textContent = `${localDigits(speed)}×`; };
   const seekTo = (s: number) => { video.currentTime = Math.max(0, Math.min(video.duration || Infinity, s)); };
@@ -369,7 +369,7 @@ export function openPlayer(src: PlayerSource): void {
   listen(window, 'pagehide', saveNow);
   // ---- controls visibility
   let scrubbing = false; let handlesHeld = 0; let scrubFrom = 0;
-  function showControls() { const was = controlsOn; controlsOn = true; if (!was && !playerGone && video.readyState >= 1) paintTime(); if (!was) mpv?.timeRate(200); root.classList.remove('hide-ui'); scheduleHide(); skipH?.tick(video.currentTime); }
+  function showControls() { const was = controlsOn; controlsOn = true; if (!was && !playerGone && video.readyState >= 1) { paintTime(); drawBuffer(); } if (!was) mpv?.timeRate(200); root.classList.remove('hide-ui'); scheduleHide(); skipH?.tick(video.currentTime); }
   // (The timer never hides them while paused; a tap does — `byTap`.)
   function hideControls(byTap = false) { if ((video.paused && byTap !== true) || locked || scrubbing || handlesHeld) { if (scrubbing || handlesHeld) scheduleHide(); return; } controlsOn = false; root.classList.add('hide-ui'); hidePreview(); skipH?.tick(video.currentTime); mpv?.timeRate(abLoops ? 200 : 500); }
   function scheduleHide() { window.clearTimeout(hideTimer); hideTimer = window.setTimeout(hideControls, Math.max(1, getPrefs().controlsTimeout) * 1000); }

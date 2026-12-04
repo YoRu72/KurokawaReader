@@ -34,5 +34,7 @@ export function segmentService(): string {
   if (getSettings().playerSkip?.shared === false) return '';
   return customSkipSource() || DEFAULT_SKIP_SOURCE;
 }
-export const nextPrefs = (): NextPrefs => clampNext(getSettings().playerNext);
+// (PERF1: asked at every timeupdate — clamped once per stored value, not each time.)
+let nextMemo: { raw: unknown; v: NextPrefs } | null = null;
+export const nextPrefs = (): NextPrefs => { const raw = getSettings().playerNext; if (!nextMemo || nextMemo.raw !== raw) nextMemo = { raw, v: clampNext(raw) }; return nextMemo.v; };
 export { SKIP_DEFAULTS };

@@ -5135,5 +5135,12 @@ export const ar: Partial<Strings> = {
   clipSubsSetting: "المقاطع: مع الترجمة",
   scToggleShotSubs: "تبديل الترجمة في الصور",
   scToggleClipSubs: "تبديل الترجمة في المقاطع",
-  // (PL1) END
+  // (PL1) END,
+  // (PERF1) BEGIN — the preferred subtitle languages list
+  subLangMove: "نقل «⁨{name}⁩»",
+  subLangNone: "لم تُختَر لغة: تُؤخذ أوّل ترجمة.",
+  subLangAddPicked: "إضافة",
+  subLangNoMatch: "لا لغة تطابق البحث.",
+  subPreferredLangsHint2: "الأولى في القائمة تُختار أوّلًا؛ اسحب أو استعمل الأسهم لتغيير الترتيب.",
+  // (PERF1) END
 };

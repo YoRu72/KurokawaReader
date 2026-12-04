@@ -10,6 +10,7 @@ import { parseCues, cuesAt, sniffFormat, decodeSubtitle, createAssRenderer, lang
 import { request } from '../http';
 import { ktPlugin } from '../native';
 import { siblingFiles, readLocal } from './files';
+import { langRankOf } from './langPrefs';
 import { ISO3 } from './engine';
 import type { MpvControl } from './mpv';
 import type { PlayerSource } from './source';
@@ -53,7 +54,7 @@ export function subtitlesPart(c: SubsCtx) {
   function applyTiming() { ass?.setOffset(-subDelay); if (mpv) { mpv.set('sub-delay', subDelay); mpv.set('sub-speed', speedNow()); } delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }
   function drawSubs(c: number) {
     const tm = subTime(c);
-    const render = (box: HTMLElement, tr: SubTrack | null, topOnly: boolean | null) => { if (!tr || (tr.ass && ass && tr === current)) { box.replaceChildren(); delete box.dataset.last; return; } const cs = cuesAt(tr.cues, tm).filter((x) => topOnly === null || !!x.top === topOnly); const html = cs.map((x) => x.text).join('\n'); if (box.dataset.last === html) return; box.dataset.last = html; box.replaceChildren(...cs.map((x) => h('span', { class: 'kt-cue', dir: getPrefs().subForceLtr ? 'ltr' : 'auto' }, ...x.text.split('\n').flatMap((l, i) => (i ? [h('br'), l] : [l]))))); };
+    const render = (box: HTMLElement, tr: SubTrack | null, topOnly: boolean | null) => { if (!tr || (tr.ass && ass && tr === current)) { if (box.firstChild) box.replaceChildren(); delete box.dataset.last; return; } const cs = cuesAt(tr.cues, tm).filter((x) => topOnly === null || !!x.top === topOnly); const html = cs.map((x) => x.text).join('\n'); if (box.dataset.last === html) return; box.dataset.last = html; box.replaceChildren(...cs.map((x) => h('span', { class: 'kt-cue', dir: getPrefs().subForceLtr ? 'ltr' : 'auto' }, ...x.text.split('\n').flatMap((l, i) => (i ? [h('br'), l] : [l]))))); };
     render(subBox, current, secondary ? null : false); if (secondary) render(subTop, secondary, null); else render(subTop, current, true);
     root.classList.toggle('has-sub2', !!secondary);
   }
@@ -154,7 +155,7 @@ export function subtitlesPart(c: SubsCtx) {
   let chosenByHand = false;
   /** The video's own subtitles (inside the file, or the ones its source came with), by track id. */
   const ownTracks = new Set<string>();
-  const langRank = (tr: SubTrack): number => { const l = langOfTrack(tr); const i = l ? getSettings().subLangs.indexOf(l) : -1; return i < 0 ? 999 : i; };
+  const langRank = (tr: SubTrack): number => langRankOf(langOfTrack(tr), getSettings().subLangs ?? []);
   function offer(tr: SubTrack, fallback: boolean): void {
     if (chosenByHand) return;
     if (mem?.sub && current?.id === mem.sub) return;

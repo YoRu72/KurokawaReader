@@ -2,6 +2,7 @@
 // colour, position, delay and speed are the app's to set); full ASS rendered by JASSUB (libass in WASM) when
 // its files were bundled, with the video's fonts. A file's encoding is sniffed (UTF-8, UTF-16, else Windows-1256
 // for Arabic-looking bytes, Windows-1252 otherwise) unless the user picks one.
+import { normLang } from './langPrefs';
 export interface Cue { start: number; end: number; text: string; top?: boolean }
 export type SubFormat = 'srt' | 'vtt' | 'ass' | 'unknown';
 
@@ -85,7 +86,8 @@ const LANG3: Record<string, string> = { ara: 'ar', eng: 'en', jpn: 'ja', jap: 'j
 const LANG_WORDS: [RegExp, string][] = [[/arabic|عربي/i, 'ar'], [/english/i, 'en'], [/japanese/i, 'ja'], [/spanish|español|latino/i, 'es'], [/french|français/i, 'fr'], [/german|deutsch/i, 'de'], [/portuguese|português|brazil/i, 'pt'], [/italian/i, 'it'], [/russian/i, 'ru'], [/chinese|简体|繁體/i, 'zh'], [/korean/i, 'ko'], [/indonesian/i, 'id'], [/turkish/i, 'tr'], [/persian|farsi/i, 'fa'], [/vietnamese/i, 'vi'], [/thai\b/i, 'th']];
 /** A subtitle track's language: its own tag, else read from its name — «x.ar.srt», «x.eng.ass», «[Arabic]». */
 export function langOfTrack(tr: { lang?: string; name: string }): string | undefined {
-  const tag = (tr.lang ?? '').toLowerCase().split(/[-_]/)[0]; if (tag) return LANG3[tag] ?? (tag.length === 2 ? tag : undefined);
+  // (The track's tag first — «ar», «ara», «ar-SA», «Arabic», «العربية» are one language: langPrefs.ts —, then its name.)
+  const tag = (tr.lang ?? '').trim().toLowerCase(); if (tag && tag !== 'und') { const c = normLang(tag) ?? LANG3[tag.split(/[-_]/)[0]]; if (c) return c; if (/^[a-z]{2}$/.test(tag)) return tag; }
   for (const [re, l] of LANG_WORDS) if (re.test(tr.name)) return l;
   const parts = tr.name.toLowerCase().replace(/\.(srt|ass|ssa|vtt|sub|txt)$/, '').split(/[.\s_\[\]()-]+/).reverse();
   for (const p of parts.slice(0, 3)) { if (LANG3[p]) return LANG3[p]; if (/^[a-z]{2}$/.test(p) && ['ar', 'en', 'ja', 'es', 'fr', 'de', 'pt', 'it', 'ru', 'zh', 'ko', 'id', 'tr', 'fa', 'hi', 'vi', 'th', 'pl', 'nl', 'ms', 'ur'].includes(p)) return p; }

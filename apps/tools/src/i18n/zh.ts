@@ -4046,5 +4046,12 @@ export const zh: Partial<Strings> = {
   clipSubsSetting: "片段：带字幕",
   scToggleShotSubs: "切换图片字幕",
   scToggleClipSubs: "切换片段字幕",
-  // (PL1) END
+  // (PL1) END,
+  // (PERF1) BEGIN — the preferred subtitle languages list
+  subLangMove: "移动 {name}",
+  subLangNone: "未选择语言：使用第一条字幕。",
+  subLangAddPicked: "添加",
+  subLangNoMatch: "没有匹配的语言。",
+  subPreferredLangsHint2: "列表第一项优先；拖动或使用箭头调整顺序。",
+  // (PERF1) END
 };

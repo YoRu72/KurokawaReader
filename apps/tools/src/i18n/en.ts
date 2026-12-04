@@ -5140,7 +5140,14 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   clipSubsSetting: "Clips: with subtitles",
   scToggleShotSubs: "Toggle subtitles for pictures",
   scToggleClipSubs: "Toggle subtitles for clips",
-  // (PL1) END
+  // (PL1) END,
+  // (PERF1) BEGIN — the preferred subtitle languages list
+  subLangMove: "Move {name}",
+  subLangNone: "No language chosen: the first subtitle track is taken.",
+  subLangAddPicked: "Add",
+  subLangNoMatch: "No language matches.",
+  subPreferredLangsHint2: "The first in the list is picked first; drag or use the arrows to change the order.",
+  // (PERF1) END
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

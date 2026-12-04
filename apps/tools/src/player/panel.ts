@@ -4,6 +4,7 @@ import { DECODING_KEYS } from './mpvOptions';
 import { markDecodingChanged } from './decodingState';
 import { engineRows } from './recoverRows';
 import { fontRows as subFontRows } from './subFont';
+import { subLangRows } from './langRows';
 import { h, pickButton } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
@@ -88,7 +89,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       // (Phones only: a computer has no turn to follow.)
       ...(isPhone() ? [sw(t('ppAutoRotateFull'), 'autoRotateFull', t('ppAutoRotateFullHint'))] : [])),
     group(t('ppSubtitles'), ['autoSubs', 'subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subFont', 'subFontAss', 'subBold', 'subItalic', 'subPos', 'sub2Pos', 'sub2Size', 'subSpeed', 'subForceLtr', 'subAssOverride', 'subCodepage'],
-      langList(t('subPreferredLangs'), t('subPreferredLangsHint'), () => getSettings().subLangs ?? [], (v) => updateSettings({ subLangs: v })),
+      subLangRows(),
       sw(t('autoSubs'), 'autoSubs', t('autoSubsHint')),
       num(t('subSize'), 'subSize', 40, 250, 5, '%'), colour(t('subColor'), 'subColor'), colour(t('subOutlineColor'), 'subOutline'), num(t('subOutlineWidth'), 'subOutlineWidth', 0, 8, 0.5),
       pick(t('subBackground'), 'subBackground', [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]]), num(t('subBgOpacity'), 'subBgOpacity', 0, 100, 5, '%'),

@@ -16,6 +16,7 @@ import type { Task } from '../../engine/types';
 import { clampBuffer, extBufferRequest } from '../buffer';
 import { pcMpvArgs, pcFontArgs } from '../mpvOptions';
 import { DEFAULT_SUB_FONT } from '../fontResolve';
+import { mpvLangList } from '../langPrefs';
 import { decodingSuspect, resetDecoding, clearDecodingChanged } from '../decodingState';
 import { plan, withPackSubs, androidIntent, androidResult, isWatched, autoPick, pcCaps, chosenCaps, wayOf, isLoopback, type ExtSource, type Platform, type Service, type Ready, type AndroidIntent, type Caps, type Way } from './logic';
 
@@ -342,5 +343,5 @@ export function sourceFor(o: { url: string; name: string; localPath?: string; he
   const local = (u: string) => /^(file:|\/|[A-Za-z]:\\)/.test(u);
   return { url: o.url, name: o.name, localPath: o.localPath, headers: o.headers, hls: o.hls ?? /\.m3u8(\?|$)/i.test(o.url), start,
     subs: (o.subtitles ?? []).map((s) => (local(s.url) ? { path: s.url.replace(/^file:\/\//, ''), name: s.name, lang: s.lang, isDefault: s.isDefault } : { url: s.url, name: s.name, lang: s.lang, isDefault: s.isDefault, headers: o.headers })),
-    slang: getSettings().subLangs ?? [], alang: P.audioLangs };
+    slang: mpvLangList(getSettings().subLangs ?? []), alang: mpvLangList(P.audioLangs ?? []) };
 }

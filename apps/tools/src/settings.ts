@@ -279,7 +279,11 @@ if (hasMine0 || !known(current.theme)) {
     applyChrome();
   })().catch(() => undefined).finally(() => { delete html.dataset.themeWait; });
 }
-if (!current.subLangs.length) { const ui = (localStorage.getItem('kr.lang') || navigator.language || 'en').slice(0, 2); current.subLangs = [...new Set([ui, 'en'])]; }
+// (Subtitle languages: Arabic, then English, for a reader who never chose (PERF1). The old default — the app's language
+// then English, filled in at start and kept with any later save — is moved to it once; a list the reader set by hand
+// (kt.subLangsChosen, written by updateSettings) is kept.)
+{ const ui = (localStorage.getItem('kr.lang') || navigator.language || 'en').slice(0, 2).toLowerCase(); const old = [...new Set([ui, 'en'])]; let chosen = false; try { chosen = localStorage.getItem('kt.subLangsChosen') === '1'; } catch { /* private */ }
+  if (!current.subLangs.length || (!chosen && current.subLangs.join(',') === old.join(','))) current.subLangs = ['ar', 'en']; }
 const listeners = new Set<(s: Settings) => void>();
 /** Once: the move to themes (kt.themeMigrated, 0.17). Then once (kt.mainTheme, 0.21): «Expressive 3» the main theme
  *  again — an install Frost was given without asking goes back to it (theme/app.ts migrateMain), a snackbar then
@@ -311,6 +315,7 @@ function load(): Settings {
 export const getSettings = (): Settings => current;
 export function updateSettings(patch: Partial<Settings>): Settings {
   current = withBuiltIn({ ...current, ...patch });
+  if (patch.subLangs) try { localStorage.setItem('kt.subLangsChosen', '1'); } catch { /* private mode */ }
   try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* private mode */ }
   applyChrome(current);
   listeners.forEach((fn) => fn(current));

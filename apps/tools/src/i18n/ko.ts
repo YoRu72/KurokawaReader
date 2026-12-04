@@ -4046,5 +4046,12 @@ export const ko: Partial<Strings> = {
   clipSubsSetting: "클립: 자막 포함",
   scToggleShotSubs: "사진 자막 전환",
   scToggleClipSubs: "클립 자막 전환",
-  // (PL1) END
+  // (PL1) END,
+  // (PERF1) BEGIN — the preferred subtitle languages list
+  subLangMove: "{name} 이동",
+  subLangNone: "선택한 언어가 없습니다. 첫 자막을 사용합니다.",
+  subLangAddPicked: "추가",
+  subLangNoMatch: "일치하는 언어가 없습니다.",
+  subPreferredLangsHint2: "목록의 첫 언어가 먼저 선택됩니다. 끌거나 화살표로 순서를 바꾸세요.",
+  // (PERF1) END
 };

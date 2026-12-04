@@ -1139,3 +1139,19 @@ html:not(.pc) .kt-player .kt-next { touch-action: none; }
 .kt-keys-note { display: block; }
 .kt-fs-btn[aria-pressed='true'] { background: var(--md-primary-container, #3a4473); color: var(--md-on-primary-container, #dde1ff); }
 .kt-key-chip.add svg { width: 18px; height: 18px; }
+/* (PERF1) Settings → Player → Subtitles: the preferred subtitle languages as an ordered list (player/langRows.ts) */
+.kt-sublangs { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
+.kt-sublangs-head { display: flex; flex-direction: column; gap: 2px; }
+.kt-sublangs-title { font-weight: 600; }
+.kt-sublang-list { display: flex; flex-direction: column; gap: 4px; }
+.kt-sublang-row { display: flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 4px; border-radius: var(--sh-md); background: var(--md-surface-container); }
+html.pc .kt-sublang-row { min-height: 40px; }
+.kt-sublang-row .grow { min-width: 0; overflow-wrap: anywhere; }
+html:not(.pc) .kt-sublang-row .icon-btn { width: 48px; height: 48px; }
+html.pc .kt-sublang-row .icon-btn { width: 40px; height: 40px; }
+.kt-sublang-row.dragging { z-index: 2; background: var(--md-surface-container-highest); box-shadow: 0 6px 18px rgb(0 0 0 / .4); transition: none; }
+.kt-sublang-add { align-self: flex-start; min-height: 48px; }
+html.pc .kt-sublang-add { min-height: 40px; }
+.kt-sublang-sheet .kt-sublang-picks { max-height: 60vh; overflow-y: auto; }
+.kt-sublang-sheet .kt-sublang-pick { min-height: 48px; }
+html.pc .kt-sublang-sheet .kt-sublang-pick { min-height: 40px; }
