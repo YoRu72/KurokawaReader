@@ -4685,6 +4685,8 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   capStScanning: "Scanning {n}",
   capStSaving: "Saving {n}",
   capStSaved: "Saved: {what}",
+  capStMade: "Made: {what} — not saved yet",
+  capStSavedPart: "Saved {n} of {m}",
   capStCancelled: "Cancelled",
   capStReady: "Ready",
   capStWaitsPick: "Waits for «Smart pick»",

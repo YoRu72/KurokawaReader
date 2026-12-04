@@ -299,7 +299,7 @@ async function run(br, port, lang, kind) {
   // (Tools 0.24.4: a phone is asked first — its gallery, or a folder of one's choosing.)
   if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-pick"]'); ok(`${L}: «Save to…» on a phone offers the gallery first`, (await p.$$eval('.cap-save-sheet .dest-row', (e) => e.map((x) => x.dataset.act).join())) === 'save-gallery,save-pick'); await p.click('.cap-save-sheet [data-act="save-pick"]'); }
   const want = pc ? (lang === 'ar' ? /حُفظ، العدد: 3، في/ : /Saved: 3 items — in/) : (lang === 'ar' ? /حُفظ: 2 · لم يُحفظ: 1/ : /Saved: 2 · Not saved: 1/);
-  ok(`${L}: «Save to…» says what was really saved`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' ')), want.source, 20000), await p.$$eval('.toast', (e) => e.map((x) => x.textContent)));
+  ok(`${L}: «Save to…» says what was really saved`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast, .cap-res-note')].map((x) => x.textContent).join(' ')), want.source, 20000), await p.$$eval('.toast, .cap-res-note', (e) => e.map((x) => x.textContent)));
   await shot1(p, `save-result-${kind}-${lang}`);
   const inTree = pc ? walk(sdir).filter((f) => /\.png$/.test(f)).length : walk(path.join(out, 'tree')).filter((f) => /\.png$/.test(f)).length;
   ok(`${L}: the files are really in the chosen folder`, inTree === (pc ? 3 : 2), inTree);
@@ -312,25 +312,25 @@ async function run(br, port, lang, kind) {
     const gal = path.join(out, 'Pictures', 'Kurokawa'); const pickedBefore = await p.evaluate(() => window.__treeUsed || 0);
     await p.click('.cap-save-sheet [data-act="save-gallery"]');
     const wantG = lang === 'ar' ? /حُفظ، العدد: 3، في/ : /Saved: 3 items — in/;
-    ok(`${L}: «Save to gallery» — saved, said, in Pictures/Kurokawa, no picker`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' ')), wantG.source, 20000) && walk(gal).filter((f) => /\.png$/.test(f)).length === 3 && (await p.evaluate(() => window.__treeUsed || 0)) === pickedBefore, { toasts: await p.$$eval('.toast', (e) => e.map((x) => x.textContent)), files: walk(gal) });
+    ok(`${L}: «Save to gallery» — saved, said, in Pictures/Kurokawa, no picker`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast, .cap-res-note')].map((x) => x.textContent).join(' ')), wantG.source, 20000) && walk(gal).filter((f) => /\.png$/.test(f)).length === 3 && (await p.evaluate(() => window.__treeUsed || 0)) === pickedBefore, { toasts: await p.$$eval('.toast, .cap-res-note', (e) => e.map((x) => x.textContent)), files: walk(gal) });
     await p.click(`${c1} .cap-selbar [data-act="save"]`); await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]');
     // (Tools 0.25.1: saving twice to one place never copies twice — «Already saved there» said, no « (1)» copies.)
     const wantA = lang === 'ar' ? 'سبق حفظه هناك، العدد: 3' : 'Already saved there: 3 items';
-    ok(`${L}: «Save to gallery» again — nothing copied twice, «${wantA}» said`, await until(p, (w) => [...document.querySelectorAll('.toast')].some((x) => x.textContent.includes(w)), wantA, 20000) && walk(gal).filter((f) => / \(1\)\.png$/.test(f)).length === 0 && walk(gal).filter((f) => /\.png$/.test(f)).length === 3, walk(gal).map((f) => path.basename(f)));
+    ok(`${L}: «Save to gallery» again — nothing copied twice, «${wantA}» said`, await until(p, (w) => [...document.querySelectorAll('.toast, .cap-res-note')].some((x) => x.textContent.includes(w)), wantA, 20000) && walk(gal).filter((f) => / \(1\)\.png$/.test(f)).length === 0 && walk(gal).filter((f) => /\.png$/.test(f)).length === 3, walk(gal).map((f) => path.basename(f)));
     // The folder used last again: the provider's own new names (« (1)») counted as saved; the refused one said.
     await p.click(`${c1} .cap-selbar [data-act="save"]`); await p.waitForSelector('.cap-save-sheet [data-act="save-last"]'); await p.click('.cap-save-sheet [data-act="save-last"]');
     // (Tools 0.25.1: the two saved there are not copied again; only the one refused is tried again — refused again, said.)
     const wantN = lang === 'ar' ? 'لم يُحفظ شيء' : 'Nothing was saved';
-    ok(`${L}: a folder written twice — what is there already not copied again, only the refused one tried`, await until(p, (w) => [...document.querySelectorAll('.toast')].some((x) => x.textContent.includes(w)), wantN, 20000) && walk(path.join(out, 'tree')).filter((f) => / \(1\)\.png$/.test(f)).length === 0 && walk(path.join(out, 'tree')).filter((f) => /\.png$/.test(f)).length === 2, walk(path.join(out, 'tree')).map((f) => path.basename(f)));
+    ok(`${L}: a folder written twice — what is there already not copied again, only the refused one tried`, await until(p, (w) => [...document.querySelectorAll('.toast, .cap-res-note')].some((x) => x.textContent.includes(w)), wantN, 20000) && walk(path.join(out, 'tree')).filter((f) => / \(1\)\.png$/.test(f)).length === 0 && walk(path.join(out, 'tree')).filter((f) => /\.png$/.test(f)).length === 2, walk(path.join(out, 'tree')).map((f) => path.basename(f)));
     // A folder the provider refuses: said plainly — choose another —, nothing claimed, not remembered.
     await p.evaluate(() => { window.__refuse = true; });
     await p.click(`${c1} .cap-selbar [data-act="save"]`); await p.waitForSelector('.cap-save-sheet [data-act="save-pick"]'); await p.click('.cap-save-sheet [data-act="save-pick"]');
     const wantR = lang === 'ar' ? 'لا يُكتب في هذا المجلد' : 'cannot be written to — choose another folder';
-    ok(`${L}: a refused folder — «${wantR}» said, nothing saved`, await until(p, (w) => [...document.querySelectorAll('.toast')].some((x) => x.textContent.includes(w)), wantR, 20000), await p.$$eval('.toast', (e) => e.map((x) => x.textContent)));
+    ok(`${L}: a refused folder — «${wantR}» said, nothing saved`, await until(p, (w) => [...document.querySelectorAll('.toast, .cap-res-note')].some((x) => x.textContent.includes(w)), wantR, 20000), await p.$$eval('.toast, .cap-res-note', (e) => e.map((x) => x.textContent)));
     ok(`${L}: …the refused folder not remembered`, await p.evaluate(() => !/primary%3A$/.test(JSON.parse(localStorage.getItem('kt.capture.saveTo') || '{}').uri || '')));
     await p.evaluate(() => { window.__refuse = false; });
     // The failure's technical reason: in the save log, a tap away («Details»), copyable.
-    await p.click('.toast .toast-act'); await p.waitForSelector('.cap-savelog-sheet .cap-savelog');
+    await p.click('.cap-res-note .toast-act, .toast .toast-act'); await p.waitForSelector('.cap-savelog-sheet .cap-savelog');
     const logTxt = await p.$eval('.cap-savelog-sheet .cap-savelog', (e) => e.textContent);
     ok(`${L}: «Details» opens the save log — the step, the exception and the folder of each failure`, /tree not writable/.test(logTxt) && /java\.lang\.SecurityException: Permission Denial/.test(logTxt) && /\[create document\]/.test(logTxt) && /content:\/\/com\.android\.externalstorage/.test(logTxt), logTxt.slice(0, 400));
     ok(`${L}: the save log has Copy and Clear`, !!(await p.$('.cap-savelog-sheet [data-act="log-copy"]:not([disabled])')) && !!(await p.$('.cap-savelog-sheet [data-act="log-clear"]')));
@@ -474,7 +474,7 @@ async function cap2(br, port, lang, kind) {
     return items();
   };
   const r1 = await press(r0); const r2 = await press(r1); await shoot('after2'); const r3 = await press(r2);
-  const early = await p.$$eval('.toast', (e) => e.map((x) => x.textContent)); ok(`${L}: no «nothing new» word while fresh moments remain`, !early.some((x) => /No new moments|لم تبقَ/.test(x)), early);
+  const early = await p.$$eval('.toast, .cap-res-note', (e) => e.map((x) => x.textContent)); ok(`${L}: no «nothing new» word while fresh moments remain`, !early.some((x) => /No new moments|لم تبقَ/.test(x)), early);
   const rounds = [r0, r1, r2, r3]; const st = (r) => r.filter((x) => x.kind === 'still'); const gf = (r) => r.filter((x) => x.kind === 'gif');
   console.log(`${L}: stills ` + rounds.map((r) => st(r).map((x) => x.t.toFixed(2)).join(' ')).join(' | ') + ' ; gifs ' + rounds.map((r) => gf(r).map((x) => `${x.t}-${x.end}`).join(' ')).join(' | '));
   const free = rounds.flatMap((r) => st(r).filter((x) => !x.pinned).map((x) => x.t));
@@ -521,7 +521,7 @@ async function cap2(br, port, lang, kind) {
   await p.click(`${card} .cap-res-acts [data-act="select"]`); await p.locator(`${card} .cap-res-group[data-group="stills"] .cap-rtile`).nth(0).click(); await p.locator(`${card} .cap-res-group[data-group="stills"] .cap-rtile`).nth(2).click();
   await p.click(`${card} .cap-selbar [data-act="save"]`);
   if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]'); }
-  await until(p, () => [...document.querySelectorAll('.toast')].some((x) => /\d/.test(x.textContent)), null, 20000); await p.click(`${card} .cap-selbar .cap-sel-done`).catch(() => undefined);
+  await until(p, () => [...document.querySelectorAll('.toast, .cap-res-note')].some((x) => /\d/.test(x.textContent)), null, 20000); await p.click(`${card} .cap-selbar .cap-sel-done`).catch(() => undefined);
   await noDupes('after saving elsewhere'); await galleryOnce('after saving elsewhere');
   // Left and come back; the window hidden and shown; the screen resized.
   await p.goto(`http://127.0.0.1:${port}/#/downloads`); await p.waitForTimeout(500); await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector(`${card} [data-act="results"]`, { timeout: 30000 });
@@ -534,7 +534,7 @@ async function cap2(br, port, lang, kind) {
   await p.reload(); await p.waitForSelector(`${card} [data-act="results"]`, { timeout: 30000 }); await p.click(`${card} [data-act="results"]`); await p.waitForSelector(`${card} .cap-results .cap-rtile img[src]`, { timeout: 20000 });
   await p.click(`${card} [data-act="pick-again"]`);
   const word = lang === 'ar' ? 'لم تبقَ لحظاتٌ جديدة' : 'No new moments left';
-  ok(`${L}: none left — «${word}…» said`, await until(p, (w) => [...document.querySelectorAll('.toast')].some((x) => x.textContent.includes(w)), word, 90000), await p.$$eval('.toast', (e) => e.map((x) => x.textContent)));
+  ok(`${L}: none left — «${word}…» said`, await until(p, (w) => [...document.querySelectorAll('.toast, .cap-res-note')].some((x) => x.textContent.includes(w)), word, 90000), await p.$$eval('.toast, .cap-res-note', (e) => e.map((x) => x.textContent)));
   await until(p, (s) => !!document.querySelector(`${s} [data-act="pick-again"]:not([disabled])`), card, 90000);
   const r6 = await items(); ok(`${L}: …the count and the pinned ones kept`, st(r6).length === 4 && gf(r6).length === 2 && st(r6).filter((x) => x.pinned).length === 1 && gf(r6).filter((x) => x.pinned).length === 1);
   // A run again of the same episode («Smart pick» a second time; every moment already offered: nothing new, nothing twice).
@@ -676,6 +676,9 @@ async function cap3(br, port, lang, kind) {
   if (!pc) ok(`${L}: auto-save off — nothing told to the phone's gallery`, !(await p.evaluate(() => (window.__scanned || []).length)), await p.evaluate(() => window.__scanned));
   const items = (await lib(p)).episodes[0].batches.flatMap((b) => b.items);
   ok(`${L}: the results are in the app's working storage, marked as only there`, items.length === 5 && items.every((x) => x.work === true && !x.saved && x.path.startsWith(WORK + '/') && fs.existsSync(x.path)), items.map((x) => x.path));
+  const cardLine = () => p.$eval(`${card} .cap-ep-state`, (e) => ({ text: e.textContent, check: !!e.querySelector('svg') && e.querySelector('svg').outerHTML }));
+  const made = await cardLine();
+  ok(`${L}: the card says «made — not saved yet», not «saved»`, (lang === 'ar' ? /أُنجز: .* — لم تُحفظ بعد/ : /Made: .* — not saved yet/).test(made.text) && !(lang === 'ar' ? /حُفظ/ : /Saved/).test(made.text), made.text);
   // The results: «Save all · 5», «Select», the switch; each tile marked unsaved.
   await p.click(`${card} [data-act="results"]`); await p.waitForSelector(`${card} .cap-results .cap-rtile img[src]`, { timeout: 15000 });
   const five = lang === 'ar' ? '5' : '5'; const allTxt = await p.$eval(`${card} [data-act="save-all"]`, (e) => e.textContent);
@@ -697,6 +700,7 @@ async function cap3(br, port, lang, kind) {
   await closeSheet(p);
   if (!(await p.$(`${card} .cap-results`))) { await p.click(`${card} [data-act="results"]`); }
   await p.waitForSelector(`${card} .cap-results .cap-rtile img[src]`, { timeout: 15000 });
+  await until(p, () => !document.querySelector('.toast'), null, 6000); // (the Undo's own «Undone» gone first: it belongs to «Clear unsaved»)
   // A selection: a phone's tap-and-hold, a computer's Ctrl-click then Shift-click (three).
   const tiles = p.locator(`${card} .cap-res-group[data-group="stills"] .cap-rtile`);
   if (pc) { await tiles.nth(0).click({ modifiers: ['Control'] }); await tiles.nth(2).click({ modifiers: ['Shift'] }); }
@@ -709,13 +713,19 @@ async function cap3(br, port, lang, kind) {
   if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]'); }
   const target = pc ? saveDir : path.join(out, 'Pictures', 'Kurokawa');
   const wantS = lang === 'ar' ? /حُفظ، العدد: 3، في/ : /Saved: 3 items — in/;
-  ok(`${L}: the selection saved — said, in the target`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' ')), wantS.source, 20000) && walk(target).filter((f) => /\.png$/.test(f)).length === 3, walk(target).map((f) => path.basename(f)));
+  ok(`${L}: the selection saved — said, in the target`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast, .cap-res-note')].map((x) => x.textContent).join(' ')), wantS.source, 20000) && walk(target).filter((f) => /\.png$/.test(f)).length === 3, walk(target).map((f) => path.basename(f)));
   await p.click(`${card} .cap-selbar .cap-sel-done`);
+  ok(`${L}: the card — «Saved 3 of 5»`, await until(p, ([sel, re]) => new RegExp(re).test(document.querySelector(`${sel} .cap-ep-state`)?.textContent || ''), [card, (lang === 'ar' ? /حُفظ 3 من 5/ : /Saved 3 of 5/).source], 8000), (await cardLine()).text);
+  // (The outcome said inside the results, never a toast over a button or a switch.)
+  const over = await p.evaluate(() => { const ts = [...document.querySelectorAll('.toast')].map((x) => x.getBoundingClientRect()); const cs = [...document.querySelectorAll('.cap-view button, .cap-view input')].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect()); return [...document.querySelectorAll('.toast')].filter((t) => { const a = t.getBoundingClientRect(); return cs.some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom); }).map((t) => t.textContent); });
+  ok(`${L}: the save's outcome on a line of the results; no toast over a button or switch`, !over.length && !!(await p.$('.cap-res-note:not([hidden])')), over);
   ok(`${L}: their marks say «saved», «Save all · 2» left`, await until(p, (sel) => document.querySelectorAll(`${sel} .cap-rtile[data-keep="saved"]`).length === 3 && /2/.test(document.querySelector(`${sel} [data-act="save-all"]`)?.textContent || ''), card, 8000));
   // «Save all»: the two left, each once.
   await p.click(`${card} [data-act="save-all"]`);
   if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]'); } else { await p.waitForSelector('.cap-save-sheet [data-act="save-last"]'); await p.click('.cap-save-sheet [data-act="save-last"]'); }
   ok(`${L}: «Save all» — the rest saved once; none left unsaved`, await until(p, (sel) => document.querySelectorAll(`${sel} .cap-rtile[data-keep="unsaved"]`).length === 0 && !!document.querySelector(`${sel} [data-act="save-all"][disabled]`), card, 20000) && walk(target).filter((f) => /\.(png|jpg)$/.test(f)).length === 5 && !walk(target).some((f) => / \(1\)\./.test(f)), walk(target).map((f) => path.basename(f)));
+  const allSaved = await cardLine();
+  ok(`${L}: all saved — the card says «Saved: …» with its check`, (lang === 'ar' ? /^حُفظ: / : /^Saved: /).test(allSaved.text.trim()), allSaved.text);
   // Saved twice to the same place: nothing copied.
   await p.click(`${card} [data-act="select"]`); for (let i = 0; i < 2; i++) await tiles.nth(i).click();
   await p.click(`${card} .cap-selbar [data-act="save"]`);

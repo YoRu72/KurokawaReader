@@ -9,6 +9,7 @@ import { t, countLabel, countNum, getLang, formatBytes } from '../i18n';
 import { onBack } from '../ui/backstack';
 import { captureIO } from './io';
 import { dlProgress, onDlProgress } from './live';
+import { saveStateOf } from './keep';
 import { progressText, throttled } from '../ui/progressText';
 import { progWords } from '../ui/progress';
 import { getLib, setLib, onLib, onRuns, prefs, setPrefs, sectionRecipe, addFiles, downloadVideos, runEpisode, jobOf, isBusy, thumbFor, forgetThumb, estimateFor, startLive, peekEditor, settleEnded, onEditorAsk as onEditorAskS } from './live';
@@ -74,7 +75,11 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
       // (Tools 0.24.3: how far is said once — on the run's line above, with its bar; the card says only what it does.)
       case 'scanning': return isBusy(e.id) ? t('capStScanningNow') : t('capStQueued');
       case 'saving': return isBusy(e.id) ? t('capStSavingNow') : t('capStQueued');
-      case 'saved': return t('capStSaved', { what: [c.stills ? t('capSumStills', { n: num(c.stills) }) : '', c.grids ? t('capSumGrids', { n: num(c.grids) }) : '', c.gifs ? t('capSumGifs', { n: num(c.gifs) }) : '', c.clips ? t('capSumClips', { n: num(c.clips) }) : '', c.all ? t('capSumAll', { n: num(c.all) }) : ''].filter(Boolean).join(' · ') || '—' });
+      case 'saved': {
+        // (Tools 0.25.1: made but not saved yet is said plainly; some saved: how many of how many.)
+        const what = [c.stills ? t('capSumStills', { n: num(c.stills) }) : '', c.grids ? t('capSumGrids', { n: num(c.grids) }) : '', c.gifs ? t('capSumGifs', { n: num(c.gifs) }) : '', c.clips ? t('capSumClips', { n: num(c.clips) }) : '', c.all ? t('capSumAll', { n: num(c.all) }) : ''].filter(Boolean).join(' · ') || '—'; const k = saveStateOf(e);
+        return k.state === 'none' ? t('capStMade', { what }) : k.state === 'part' ? t('capStSavedPart', { n: num(k.saved), m: num(k.total) }) : t('capStSaved', { what });
+      }
       case 'failed': return t('capFailed', { why: (e.error ?? '').slice(0, 120) });
       case 'cancelled': return t('capStCancelled');
       default: return prefs().auto ? t('capStReady') : t('capStWaitsPick');
@@ -105,7 +110,7 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
     const el = h('article', { class: 'cap-ep' + (open === e.id ? ' open' : ''), 'data-id': e.id, 'data-state': e.state },
       h('button', { type: 'button', class: 'cap-ep-thumb', 'aria-label': `${t('capOpenResults')} — ${e.name}`, disabled: !has, onclick: () => toggleResults(e.id) }, ph, im),
       h('div', { class: 'cap-ep-main' }, h('b', { class: 'cap-ep-name', title: e.name }, h('bdi', null, e.name)), h('small', { class: 'src cap-ep-meta' }, ...meta(e)),
-        h('span', { class: 'cap-ep-state', 'data-state': e.state }, e.state === 'download' ? icon('download') : e.state === 'saved' ? icon('check') : null, h('span', null, stateText(e))),
+        h('span', { class: 'cap-ep-state', 'data-state': e.state }, e.state === 'download' ? icon('download') : e.state === 'saved' ? icon(saveStateOf(e).state === 'all' ? 'check' : 'cloud') : null, h('span', null, stateText(e))),
         e.state === 'download' ? dlBox(e.id) : null),
       h('div', { class: 'cap-ep-acts' }, smart, res, busy && j ? iconButton('close', t('cancel'), () => j.cancel()) : iconButton('trash', t('capRemoveEp'), () => removeEp(e.id)),
         // (Tools 0.25.1: a video from a link kept in the cache — its own menu: save it to the device, delete it.)
