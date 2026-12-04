@@ -767,7 +767,8 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
   .ep-row { gap: 10px; }
   .ep-row .ep-pic { width: 96px; }
   .ep-actions .ep-wide { display: none; }
-  .ep-main-actions > .btn { flex: 1 1 0; justify-content: center; }
+  .ep-main-actions { flex-direction: column; align-items: stretch; }
+  .ep-main-actions > .btn { flex: none; justify-content: center; min-height: 48px; }
 }
 @media (max-width: 380px) { .ep-row .ep-pic { width: 84px; } .ep-row { gap: 8px; } }
 /* (A computer: wider pictures, and a grid when chosen — remembered on this device.) */

@@ -58,7 +58,7 @@ const MOD = `export default { async test() { return true; }, async single() { re
     await p.addInitScript(([lang, ID, BASE, BATCH_FILES, HASH, extra]) => {
       if (location.protocol !== 'http:') return;
       if (!localStorage.getItem('kt.settings')) {
-        localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', animeQuality: '1080', animeLibraryDirs: ['/sdcard/Anime'], ...extra }));
+        localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], uiMode: 'dark', playerWith: 'app', animeQuality: '1080', animeLibraryDirs: ['/sdcard/Anime'], ...extra }));
         localStorage.setItem('kt.anilist.token', 'MADE-UP'); localStorage.setItem('kt.anilist.user', JSON.stringify({ id: 1, name: 'Test Viewer', scoreFormat: 'POINT_10' }));
         localStorage.setItem('kt.update.lastCheck', String(Date.now()));
       }
@@ -90,7 +90,7 @@ const MOD = `export default { async test() { return true; }, async single() { re
   };
   // (The Anime add-on installed as a user would — its stand-in torrent source comes with it.)
   const install = async (p) => { await p.goto(`${BASE}/#/settings/addons`); await p.waitForSelector('.addon-row[data-id="anime"] .btn', { timeout: 15000 }); await p.click('.addon-row[data-id="anime"] .btn'); if (!(await settle(p, () => JSON.parse(localStorage.getItem('kt.settings')).addons.includes('anime-standin'), 20000))) throw new Error('the Anime add-on did not install'); };
-  const shot = async (p, n) => { if (!SHOTS) return; await p.waitForTimeout(250); await p.screenshot({ path: path.join(SHOTS, `AN3-${n}-${LANG}.png`) }); };
+  const shot = async (p, n) => { if (!SHOTS) return; await p.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove())); await p.waitForTimeout(250); await p.screenshot({ path: path.join(SHOTS, `AN3-${n}-${LANG}.png`) }); };
   const settle = (p, fn, ms = 8000, arg) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
   const rows = (p) => p.$$eval('.ep-row', (els) => els.map((e) => ({ n: Number(e.dataset.ep), st: e.dataset.state, chip: e.querySelector('.ep-chip')?.textContent ?? '', line: e.querySelector('.ep-when')?.textContent ?? '', acts: [...e.querySelectorAll('.ep-actions > .icon-btn')].filter((b) => b.offsetParent).map((b) => b.dataset.icon), img: e.querySelector('.ep-pic img')?.getAttribute('src') ?? '', spoil: e.classList.contains('spoil') })));
   const digits = (s) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
@@ -175,9 +175,9 @@ const MOD = `export default { async test() { return true; }, async single() { re
       await p.click('.ep-filters .icon-btn'); await p.waitForSelector('.ep-list.ep-grid');
       ok('pc: grid view, remembered', await p.evaluate(() => localStorage.getItem('kt.anime.epGrid') === '1'));
       await p.$eval('.anime-episodes', (e) => e.scrollIntoView({ block: 'start' })); await shot(p, 'grid-pc');
-      await p.reload(); await p.waitForSelector('.ep-list.ep-grid', { timeout: 15000 }); ok('pc: the grid kept after a reload', true);
       await settle(p, () => [...document.querySelectorAll('.ep-row[data-ep="5"] .ep-actions > .icon-btn')].filter((b) => b.offsetParent).length >= 3, 5000);
-      { const vis = await p.$$eval('.ep-row[data-ep="5"] .ep-actions > .icon-btn', (e) => e.map((b) => [b.dataset.icon, !!b.offsetParent, b.className])); ok('pc: review and seen beside the row\'s first button', vis.filter((x) => x[1]).length >= 3, vis); }
+      { const vis = await p.$$eval('.ep-row[data-ep="5"] .ep-actions > .icon-btn', (e) => e.map((b) => [b.dataset.icon, !!b.offsetParent, b.className])); ok('pc: review and seen beside the row\'s first button', vis.filter((x) => x[1]).length >= 3, [vis, await p.evaluate(() => [location.hash, document.querySelectorAll('.anime-entry-view').length, [...document.querySelectorAll('.view')].map((v) => v.className + (v.hidden ? ' H' : '')).join('|'), getComputedStyle(document.querySelector('.ep-row[data-ep="5"]')).display, document.querySelector('.ep-row[data-ep="5"]').getBoundingClientRect().height])]); }
+      await p.reload(); await p.waitForSelector('.ep-list.ep-grid', { timeout: 15000 }); ok('pc: the grid kept after a reload', true);
     }
     ok(`${name}: no page errors`, !p.errors.length, p.errors);
     await p.context().close();
@@ -187,6 +187,7 @@ const MOD = `export default { async test() { return true; }, async single() { re
     const p = await mk({ width: 412, height: 900 }, true, { animeHideSpoilers: true }); await install(p);
     await p.goto(`${BASE}/#/anime/${ID}`); await p.waitForSelector('.ep-row[data-ep="12"]', { timeout: 20000 });
     await p.$eval('.ep-row[data-ep="1"]', (e) => e.scrollIntoView({ block: 'center' })); await settle(p, () => !!document.querySelector('.ep-row[data-ep="3"] .ep-pic img, .ep-row[data-ep="2"] .ep-pic img'), 4000);
+    await settle(p, () => /blur/.test(getComputedStyle(document.querySelector('.ep-row[data-ep="3"] .ep-name')).filter), 5000);
     const sp = await p.$$eval('.ep-row', (els) => els.slice(0, 4).map((e) => ({ n: e.dataset.ep, spoil: e.classList.contains('spoil'), blur: getComputedStyle(e.querySelector('.ep-name')).filter })));
     ok('spoilers: 1–2 clear, 3 on blurred (title too)', !sp[0].spoil && !sp[1].spoil && sp[2].spoil && /blur/.test(sp[2].blur) && !/blur/.test(sp[0].blur), sp);
     ok('spoilers: a watched episode\'s picture dimmed', await p.$eval('.ep-row[data-ep="1"]', (e) => e.classList.contains('seen')));
