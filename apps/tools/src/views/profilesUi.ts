@@ -78,7 +78,7 @@ export function pinPad(p: Profile, mode: 'check' | 'set'): Promise<string | null
 
 /** The profiles managed. `changed`: told after each change (the chooser under it redraws). */
 export function manageSheet(changed?: () => void): void {
-  const sh = openSheet(t('profileManage'), t('close'), { stack: !!document.querySelector('.sheet') }); sh.el.classList.add('prof-manage-sheet');
+  const sh = openSheet(t('profileManage'), t('close'), { stack: !!document.querySelector('.sheet') }); sh.el.classList.add('prof-manage-sheet', 'p12-solid');
   const list = h('div', { class: 'prof-list' });
   const after = () => { draw(); changed?.(); };
   const draw = () => {
@@ -112,7 +112,7 @@ export function manageSheet(changed?: () => void): void {
 
 /** One profile edited (null: a new one): name, colour, glyph, PIN. */
 export function editSheet(p: Profile | null, changed?: () => void): void {
-  const sh = openSheet(p ? t('profileEdit') : t('profileAdd'), t('close'), { stack: true }); sh.el.classList.add('prof-edit');
+  const sh = openSheet(p ? t('profileEdit') : t('profileAdd'), t('close'), { stack: true }); sh.el.classList.add('prof-edit', 'p12-solid');
   let color = p?.color ?? (P.PROFILE_COLORS.findIndex((_, i) => !P.profiles().some((x) => x.color === i)) + P.PROFILE_COLORS.length) % P.PROFILE_COLORS.length; let glyph = p?.glyph ?? 0;
   const preview = h('div', { class: 'prof-preview' });
   const name = h('input', { type: 'text', class: 'prof-name-input', dir: 'auto', maxlength: '24', value: p?.name ?? '', placeholder: t('profileName'), 'aria-label': t('profileName') }) as HTMLInputElement;

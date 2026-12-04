@@ -19,14 +19,14 @@ export const titleHrefOf = (x: Pick<ColItem, 'kind' | 'id' | 'type'>): string =>
 export interface MenuRow { icon: string; label: string; run: () => void; danger?: boolean }
 /** A card's menu: a menu beside the pointer on a computer, a sheet on a phone. */
 export function cardMenu(item: Omit<ColItem, 'added'>, at: Event, extra: MenuRow[] = []): void {
-  const sh = openSheet(item.name, t('close'), { at }); sh.el.classList.add('lib-menu');
+  const sh = openSheet(item.name, t('close'), { at }); sh.el.classList.add('lib-menu', 'p12-solid');
   const row = (r: MenuRow) => h('button', { type: 'button', class: 'dest-row' + (r.danger ? ' danger' : ''), onclick: () => { sh.close(); r.run(); } }, icon(r.icon), h('span', { class: 'grow' }, r.label));
   sh.body.append(h('div', { class: 'dest-list' }, ...[{ icon: 'arrowRight', label: t('libOpen'), run: () => navigate(titleHrefOf(item)) }, { icon: 'bookmarkAdd', label: t('colAddTo'), run: () => addToCollectionSheet(item) }, ...extra].map(row)));
 }
 
 /** «Add to collection»: each list with a switch (in it or not), and a new one made here. */
 export function addToCollectionSheet(item: Omit<ColItem, 'added'>): void {
-  const sh = openSheet(t('colAddTo'), t('close')); sh.el.classList.add('col-add');
+  const sh = openSheet(t('colAddTo'), t('close')); sh.el.classList.add('col-add', 'p12-solid');
   const list = h('div', { class: 'col-add-list' });
   const draw = () => list.replaceChildren(...(C.collections().length ? C.collections().map((c) => sw(c.name, C.inCollection(c.id, item), (on) => {
     const snap = C.snapshot(); if (on !== C.inCollection(c.id, item)) C.addToCollection(c.id, item);
@@ -41,7 +41,7 @@ export function addToCollectionSheet(item: Omit<ColItem, 'added'>): void {
 
 /** The collections managed: rename, order, where they show, delete (Undo); export and import. */
 export function collectionsSheet(onChange?: () => void): void {
-  const sh = openSheet(t('colManage'), t('close')); sh.el.classList.add('col-manage');
+  const sh = openSheet(t('colManage'), t('close')); sh.el.classList.add('col-manage', 'p12-solid');
   const list = h('div', { class: 'col-list' });
   const changed = () => { draw(); onChange?.(); };
   const draw = () => {
@@ -95,7 +95,7 @@ export function customizeButton(open: () => void): HTMLElement {
 export function homeLayoutSheet(page: L.HomePage, rows: { key: string; label: string }[], locked: string, redraw: () => void): void {
   // (Titles not out yet are left out when a row is filled: a change there draws the page again once the sheet closes.)
   const hideWas = L.layout().hideUnreleased;
-  const sh = openSheet(t('homeCustomize'), t('close'), { onClose: () => { if (L.layout().hideUnreleased !== hideWas) window.dispatchEvent(new Event('kt:remount')); } }); sh.el.classList.add('hl-sheet');
+  const sh = openSheet(t('homeCustomize'), t('close'), { onClose: () => { if (L.layout().hideUnreleased !== hideWas) window.dispatchEvent(new Event('kt:remount')); } }); sh.el.classList.add('hl-sheet', 'p12-solid');
   const list = h('div', { class: 'hl-list', role: 'list' });
   const keys = rows.map((r) => r.key); const name = new Map(rows.map((r) => [r.key, r.label]));
   const move = (k: string, to: number, focus = false) => { L.moveRow(page, keys, k, to, locked); draw(); redraw(); if (focus) list.querySelector<HTMLElement>(`[data-k="${CSS.escape(k)}"] .hl-handle`)?.focus(); };
@@ -103,7 +103,7 @@ export function homeLayoutSheet(page: L.HomePage, rows: { key: string; label: st
     const order = L.arrange(page, keys, locked);
     list.replaceChildren(...order.map((k, i) => {
       const lockedRow = k === locked;
-      if (lockedRow) return h('div', { class: 'hl-row hl-locked', role: 'listitem', 'data-k': k }, h('span', { class: 'hl-handle', 'aria-hidden': 'true' }, icon('lock')), h('span', { class: 'grow', dir: 'auto' }, name.get(k) ?? k), h('small', { class: 'src' }, t('homeRowLocked')));
+      if (lockedRow) return h('div', { class: 'hl-row hl-locked', role: 'listitem', 'data-k': k }, h('span', { class: 'hl-handle', 'aria-hidden': 'true' }, icon('lock')), h('span', { class: 'grow', dir: 'auto' }, name.get(k) ?? k), h('small', { class: 'hl-note' }, t('homeRowLocked')));
       const handle = h('button', { type: 'button', class: 'icon-btn hl-handle', 'aria-label': t('homeRowMove', { name: `⁨${name.get(k) ?? k}⁩` }), title: t('homeRowMoveHint') }, icon('menu'));
       handle.addEventListener('keydown', (e) => { if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return; e.preventDefault(); move(k, i + (e.key === 'ArrowUp' ? -1 : 1), true); });
       handle.addEventListener('pointerdown', (e) => dragRow(e, k, i));

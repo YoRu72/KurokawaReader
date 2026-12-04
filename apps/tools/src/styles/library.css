@@ -9,7 +9,7 @@
 
 /* ---- «Who is watching?» */
 .prof-chooser { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px; padding: 32px 16px;
-  background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--md-primary) 14%, var(--md-surface)) 0%, var(--md-surface) 70%); overflow-y: auto; }
+  background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--md-primary) 14%, var(--md-surface)) 0%, var(--md-surface) 70%); background-color: var(--md-surface); overflow-y: auto; }
 .prof-title { margin: 0; font-size: clamp(24px, 4vw, 36px); font-weight: 600; color: var(--md-on-surface); text-align: center; }
 .prof-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; max-width: 760px; }
 .prof-card { width: 150px; padding: 8px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--md-on-surface); background: transparent;
@@ -29,7 +29,7 @@ html:not(.pc) .prof-card { width: 132px; } html:not(.pc) .prof-card .prof-av { -
 
 /* ---- the PIN pad (its own keys, never the system's) */
 .prof-pin { position: fixed; inset: 0; z-index: 240; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / .55); backdrop-filter: blur(12px); }
-.pin-box { width: min(360px, 100%); padding: 24px 20px; border-radius: 28px; background: var(--md-surface-container); display: flex; flex-direction: column; align-items: center; gap: 14px; color: var(--md-on-surface); }
+.pin-box { width: min(360px, 100%); padding: 24px 20px; border-radius: 28px; background: var(--md-surface-container); box-shadow: 0 24px 64px rgb(0 0 0 / .45); display: flex; flex-direction: column; align-items: center; gap: 14px; color: var(--md-on-surface); }
 .pin-head { margin: 0; font-size: 18px; font-weight: 500; text-align: center; }
 .pin-dots { display: flex; gap: 16px; padding: 6px 0; }
 .pin-dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--md-outline); transition: transform var(--dur-short) var(--ease-spring), background var(--dur-short); }
@@ -97,14 +97,15 @@ html.pc .body.dc-page.dc-nohero { padding-top: 12px; }
 .hl-handle { cursor: grab; touch-action: none; }
 .hl-locked .hl-handle { width: 44px; display: inline-grid; place-items: center; color: var(--md-on-surface-variant); }
 .hl-locked .hl-handle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
-.hl-locked { opacity: .8; }
+.hl-locked { color: var(--md-on-surface-variant); }
+.hl-note { color: var(--md-on-surface-variant); font-size: 12.5px; }
 .hl-opts { display: flex; flex-direction: column; gap: 4px; }
 .hl-density { gap: 12px; }
 .hl-density .segmented { flex: 0 1 280px; }
 .hl-density .segmented button { flex: 1 1 0; }
 
 /* ---- the library's sort and filters, its collections */
-.lib-bar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.lib-bar { display: flex; flex-direction: column; }
 .lib-bar .chip-row { align-items: center; gap: 8px; }
 .lib-bar .chip { height: 40px; }
 html:not(.pc) .lib-bar .chip, html:not(.pc) .lib-bar .icon-btn { min-height: 48px; height: 48px; }
@@ -118,3 +119,36 @@ html:not(.pc) .lib-col-head .btn { min-height: 48px; }
 .lib-col-cards > .kc { flex: 0 0 var(--card-poster-w); }
 .col-add-btn { min-height: 40px; }
 html:not(.pc) .col-add-btn { min-height: 48px; }
+
+/* ---- every P12 dialog on the app's solid surface (never the see-through glass of some themes): nothing of the page shows through */
+.sheet.p12-solid, html[data-glass] .sheet.p12-solid, html.pc[data-glass] .sheet.p12-solid, html.pc[data-glass] .sheet.p12-solid.as-menu { background: var(--md-surface-container-low) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.hl-sheet .sheet-body > .hint { margin: 0 0 12px; }
+.hl-row, .hl-row.check-row { min-height: 52px; }
+
+/* ---- the library's compact bar: «Sort and filter» and the sort in force; the filters in force, each removable */
+.lib-bar { gap: 8px; margin-bottom: 12px; }
+.lib-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.lib-sf { min-height: 40px; gap: 8px; flex: 0 0 auto; }
+.lib-badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--md-primary); color: var(--md-on-primary); font-size: 12px; font-weight: 600; display: inline-grid; place-items: center; }
+.lib-sorted { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--md-on-surface-variant); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-sorted svg { width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; }
+.lib-active { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.lib-active::-webkit-scrollbar { display: none; }
+.lib-active-chip { height: 40px; gap: 6px; flex: 0 0 auto; }
+.lib-active-chip svg { width: 16px; height: 16px; }
+html:not(.pc) .lib-sf, html:not(.pc) .lib-active-chip { min-height: 48px; height: 48px; }
+.lib-sheet-body { display: flex; flex-direction: column; gap: 14px; }
+.lib-group h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--md-on-surface-variant); }
+.lib-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
+.lib-group .chip-row { gap: 8px; }
+.lib-sheet .chip { height: 40px; }
+html:not(.pc) .lib-sheet .chip, html:not(.pc) .lib-sheet .lib-col-edit { min-height: 48px; height: 48px; }
+.lib-sheet .sheet-actions > .btn { flex: 1 1 0; justify-content: center; min-height: 40px; }
+html:not(.pc) .lib-sheet .sheet-actions > .btn { min-height: 48px; }
+html.pc .sheet.lib-sheet.as-menu { max-width: 420px; width: 420px; }
+html:not(.pc) .lib-col-head .icon-btn { width: 48px; height: 48px; }
+/* (A computer's «Sort and filter» opens as a menu: its two actions stay real buttons, not menu rows.) */
+html.pc .sheet.lib-sheet.as-menu .sheet-actions .btn { justify-content: center; min-height: 40px; padding: 0 16px; border-radius: var(--sh-full); font-weight: 600; }
+html.pc .sheet.lib-sheet.as-menu .sheet-actions .btn.primary, html.pc .sheet.lib-sheet.as-menu .sheet-actions .btn.primary:hover { background: var(--md-primary); color: var(--md-on-primary); }
+html.pc .sheet.lib-sheet.as-menu .sheet-actions .btn.tonal, html.pc .sheet.lib-sheet.as-menu .sheet-actions .btn.tonal:hover { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
+html.pc .sheet.lib-sheet.as-menu .sheet-body { padding: 8px 14px; }
