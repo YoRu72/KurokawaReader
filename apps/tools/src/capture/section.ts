@@ -8,6 +8,10 @@ import { h, icon, iconButton, openSheet, toast, pickButton } from '../ui/dom';
 import { t, countLabel, countNum, getLang, formatBytes } from '../i18n';
 import { onBack } from '../ui/backstack';
 import { captureIO } from './io';
+import { dlProgress, onDlProgress } from './live';
+import { saveStateOf } from './keep';
+import { progressText, throttled } from '../ui/progressText';
+import { progWords } from '../ui/progress';
 import { getLib, setLib, onLib, onRuns, prefs, setPrefs, sectionRecipe, addFiles, downloadVideos, runEpisode, jobOf, isBusy, thumbFor, forgetThumb, estimateFor, startLive, peekEditor, settleEnded, onEditorAsk as onEditorAskS } from './live';
 import { counts, findEp, removeEpisode, clearHistory, thumbOf, episodesOnly, type LibEpisode } from './library';
 import { allPresets, cleanRecipe, savePreset, removePreset, renamePreset, type Recipe } from './recipe';
@@ -49,6 +53,9 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   const queueLine = h('div', { class: 'cap-queue', role: 'status', 'aria-live': 'polite' });
   const list = h('div', { class: 'cap-eps' });
   const recipeLine = h('div', { class: 'cap-recipe' });
+  // (Tools 0.25.1: «Captures are no longer saved by themselves», said once.)
+  const noticeBox = h('div', { class: 'cap-notice-box' });
+  const drawNotice = () => { void import('./keepui').then((m) => { const n = m.saveNotice(() => drawNotice()); noticeBox.replaceChildren(...(n ? [n] : [])); noticeBox.hidden = !n; }); };
   const results = new Map<string, HTMLElement & { dispose(): void }>();
   const adds = () => h('div', { class: 'cap-adds' },
     h('button', { type: 'button', class: 'btn primary', onclick: () => void pickEpisodes() }, icon('plus'), h('span', null, t('capAddEpisodes'))),
@@ -68,7 +75,11 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
       // (Tools 0.24.3: how far is said once — on the run's line above, with its bar; the card says only what it does.)
       case 'scanning': return isBusy(e.id) ? t('capStScanningNow') : t('capStQueued');
       case 'saving': return isBusy(e.id) ? t('capStSavingNow') : t('capStQueued');
-      case 'saved': return t('capStSaved', { what: [c.stills ? t('capSumStills', { n: num(c.stills) }) : '', c.grids ? t('capSumGrids', { n: num(c.grids) }) : '', c.gifs ? t('capSumGifs', { n: num(c.gifs) }) : '', c.clips ? t('capSumClips', { n: num(c.clips) }) : '', c.all ? t('capSumAll', { n: num(c.all) }) : ''].filter(Boolean).join(' · ') || '—' });
+      case 'saved': {
+        // (Tools 0.25.1: made but not saved yet is said plainly; some saved: how many of how many.)
+        const what = [c.stills ? t('capSumStills', { n: num(c.stills) }) : '', c.grids ? t('capSumGrids', { n: num(c.grids) }) : '', c.gifs ? t('capSumGifs', { n: num(c.gifs) }) : '', c.clips ? t('capSumClips', { n: num(c.clips) }) : '', c.all ? t('capSumAll', { n: num(c.all) }) : ''].filter(Boolean).join(' · ') || '—'; const k = saveStateOf(e);
+        return k.state === 'none' ? t('capStMade', { what }) : k.state === 'part' ? t('capStSavedPart', { n: num(k.saved), m: num(k.total) }) : t('capStSaved', { what });
+      }
       case 'failed': return t('capFailed', { why: (e.error ?? '').slice(0, 120) });
       case 'cancelled': return t('capStCancelled');
       default: return prefs().auto ? t('capStReady') : t('capStWaitsPick');
@@ -78,19 +89,32 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   const meta = (e: LibEpisode): Node[] => { const i = e.info; if (!i) return []; const parts: Node[] = [];
     for (const x of [i.width && i.height ? h('bdi', { dir: 'ltr' }, `${i.width}×${i.height}`) : null, i.duration ? h('bdi', { dir: 'ltr' }, timeLabel(i.duration)) : null, h('bdi', null, i.subs ? t('capSubsInfo', { what: i.subName || num(i.subs) }) : t('capNoSubs'))]) { if (!x) continue; if (parts.length) parts.push(document.createTextNode(' · ')); parts.push(x); }
     return parts; };
+  // (Tools 0.25.1: a file still downloading says how far — «42 % · 12.4 MB of 29.6 MB», or what came when the size is
+  // not known — on the app's own bar, four updates a second at most.)
+  const dlBox = (id: string): HTMLElement => { const box = h('div', { class: 'cap-ep-dl', 'data-id': id }); fillDl(box); return box; };
+  const fillDl = (box: HTMLElement) => { const x = dlProgress(box.dataset.id ?? ''); const r = progressText(x ? { done: x.done, total: x.total } : { done: 0 }, progWords());
+    let bar = box.querySelector<HTMLElement>('.task-bar'); let words = box.querySelector<HTMLElement>('.kt-prog-text');
+    if (!bar || !words) { words = h('span', { class: 'kt-prog-text', dir: 'auto' }); bar = h('div', { class: 'task-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-label': t('capStDownload') }, h('i')); box.replaceChildren(words, bar); }
+    words.textContent = r.text; bar.classList.toggle('indeterminate', r.share === null); const i = bar.firstChild as HTMLElement;
+    if (r.share === null) { i.style.width = ''; bar.removeAttribute('aria-valuenow'); } else { i.style.width = `${Math.round(r.share * 100)}%`; bar.setAttribute('aria-valuenow', String(Math.round(r.share * 100))); } };
+  const dlTick = throttled(() => { for (const b of root.querySelectorAll<HTMLElement>('.cap-ep-dl')) fillDl(b); }, 250);
+  offs.push(onDlProgress(() => dlTick()));
   const card = (e: LibEpisode): HTMLElement => {
     const busy = isBusy(e.id); const c = counts(e); const has = c.stills + c.grids + c.gifs + c.clips + c.all > 0; const j = jobOf(e.id);
     // (The file's own mark until a real frame is there — never an empty dark box; a frame that cannot be read keeps it.)
     const ph = h('span', { class: 'cap-ep-ph', 'aria-hidden': 'true' }, icon('film')); const im = h('img', { alt: '', hidden: true }) as HTMLImageElement; const tp = thumbOf(e);
     im.onload = () => { if (im.naturalWidth) { im.hidden = false; ph.remove(); } }; im.onerror = () => { im.remove(); };
     void (tp ? itemUrl(tp) : thumbFor(e.id)).then((u) => { if (u) im.src = u; });
-    const smart = h('button', { type: 'button', class: 'btn tonal', 'data-act': 'smart', disabled: busy, onclick: () => void smartPick(e.id) }, icon(sectionRecipe().mode === 'all' ? 'images' : 'aperture'), h('span', null, sectionRecipe().mode === 'all' ? t('capModeAll') : t('capModePick')));
+    const smart = h('button', { type: 'button', class: 'btn tonal', 'data-act': 'smart', disabled: busy || !!e.videoGone, onclick: () => void smartPick(e.id) }, icon(sectionRecipe().mode === 'all' ? 'images' : 'aperture'), h('span', null, sectionRecipe().mode === 'all' ? t('capModeAll') : t('capModePick')));
     const res = h('button', { type: 'button', class: 'btn tonal', 'data-act': 'results', disabled: !has, 'aria-expanded': String(open === e.id), onclick: () => toggleResults(e.id) }, icon('images'), h('span', null, open === e.id ? t('capHideResults') : t('capOpenResults')));
     const el = h('article', { class: 'cap-ep' + (open === e.id ? ' open' : ''), 'data-id': e.id, 'data-state': e.state },
       h('button', { type: 'button', class: 'cap-ep-thumb', 'aria-label': `${t('capOpenResults')} — ${e.name}`, disabled: !has, onclick: () => toggleResults(e.id) }, ph, im),
       h('div', { class: 'cap-ep-main' }, h('b', { class: 'cap-ep-name', title: e.name }, h('bdi', null, e.name)), h('small', { class: 'src cap-ep-meta' }, ...meta(e)),
-        h('span', { class: 'cap-ep-state', 'data-state': e.state }, e.state === 'download' ? icon('download') : e.state === 'saved' ? icon('check') : null, h('span', null, stateText(e)))),
-      h('div', { class: 'cap-ep-acts' }, smart, res, busy && j ? iconButton('close', t('cancel'), () => j.cancel()) : iconButton('trash', t('capRemoveEp'), () => removeEp(e.id))));
+        h('span', { class: 'cap-ep-state', 'data-state': e.state }, e.state === 'download' ? icon('download') : e.state === 'saved' ? icon(saveStateOf(e).state === 'all' ? 'check' : 'cloud') : null, h('span', null, stateText(e))),
+        e.state === 'download' ? dlBox(e.id) : null),
+      h('div', { class: 'cap-ep-acts' }, smart, res, busy && j ? iconButton('close', t('cancel'), () => j.cancel()) : iconButton('trash', t('capRemoveEp'), () => removeEp(e.id)),
+        // (Tools 0.25.1: a video from a link kept in the cache — its own menu: save it to the device, delete it.)
+        e.cached && !busy ? (() => { const b = iconButton('more', t('capEpMore'), (ev) => void import('./keepui').then((m) => m.videoMenu(e.id, ev, () => drawList()))); b.dataset.act = 'video-menu'; return b; })() : null));
     if (open === e.id && !prefs().side) { let r = results.get(e.id); if (!r) { r = resultsFor(e.id, false); results.set(e.id, r); } el.append(r); }
     return el;
   };
@@ -112,7 +136,7 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
     const keepR = new Map(results);
     list.replaceChildren(...eps.map(card));
     for (const [id, r] of keepR) if (!r.isConnected && !side.contains(r) && !document.querySelector('.cap-res-sheet')?.contains(r)) { r.dispose(); results.delete(id); }
-    drawRecipe(); drawQueue();
+    drawRecipe(); drawQueue(); drawNotice();
     if (!eps.length) list.replaceChildren(h('div', { class: 'empty cap-empty' }, h('div', { class: 'glyph' }, icon('aperture')), h('h2', null, t('capEmptyTitle')), h('p', null, isPc() ? t('capEmptyPc') : t('capEmptyPhone'))));
   }
   const pct = (j: CaptureJob) => Math.round((j.overall ?? j.progress) * 100);
@@ -184,7 +208,8 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   function settingsSheet(): void {
     const sh = openSheet(t('capSectionSettings'), t('close')); sh.el.classList.add('cap-settings-sheet'); const box = h('div', { class: 'cap-form' }); sh.body.append(box);
     let r: Recipe = sectionRecipe(); let cache = { count: 0, bytes: 0 }; let estLine = '';
-    let gifHere = false; let gifAddonHere = false;
+    let gifHere = false; let gifAddonHere = false; let keepUi: typeof import('./keepui') | null = null;
+    void import('./keepui').then((m) => { keepUi = m; if (sh.el.isConnected) draw(); });
     void import('../packs').then(async (P) => { gifHere = P.packNames().includes('gif'); if (!gifHere) return; gifAddonHere = !!(await P.statusKept().catch(() => null))?.gif?.version; draw(); }).catch(() => undefined);
     const setR = (p: Partial<Recipe>) => { r = cleanRecipe({ ...r, ...p }); setPrefs({ recipe: r }); draw(); drawRecipe(); drawList(); };
     const sw = (label: string, on: boolean, fn: (v: boolean) => void, hint?: string, name?: string) => h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', checked: on, 'data-sw': name ?? null, onchange: (e: Event) => fn((e.target as HTMLInputElement).checked) }));
@@ -213,6 +238,8 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
       box.replaceChildren(...[
         group(t('capSetRun'), sw(t('capAutoRun'), p.auto, (v) => { setPrefs({ auto: v }); draw(); drawRecipe(); drawList(); }, t('capAutoRunHint'), 'auto'),
           sw(t('capSideResults'), p.side, (v) => { setPrefs({ side: v }); if (open) { const id = open; toggleResults(id); toggleResults(id); } draw(); }, pc ? t('capSideResultsPc') : t('capSideResultsPhone'), 'side')),
+        // (Tools 0.25.1: saving is the user's choice — off by default; the room the unsaved results take, «Clear unsaved».)
+        keepUi ? group(t('capSetSaving'), keepUi.autoSaveSwitch(() => { draw(); drawList(); }), keepUi.unsavedRow(() => { draw(); drawList(); }), ...(web ? [] : keepUi.videoRows(() => { draw(); drawList(); }))) : null,
         group(t('capSetRecipe'), presetRow(),
           web ? null : seg(t('capMode'), [['pick', t('capModePick')], ['all', t('capModeAll')]], r.mode, (v) => setR({ mode: v }), 'mode'),
           ...(pick ? [
@@ -275,7 +302,7 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
     root.classList.toggle('cap-editing', tab === 'editor');
     if (tab === 'editor') { void import('./editor').then((m) => { if (tab !== 'editor') return; const e = m.editorPane(); paneCtl = e; pane.replaceChildren(e); }); return; }
     if (tab === 'gallery') { void import('./gallery').then((m) => { if (tab !== 'gallery') return; const g = m.galleryPane(); paneCtl = g; pane.replaceChildren(g); }); return; }
-    pane.replaceChildren(...[adds(), isPc() && !web ? h('p', { class: 'src cap-drop-hint' }, icon('upload'), h('span', null, t('capDropHint'))) : null, recipeLine, queueLine, list].filter((x): x is NonNullable<typeof x> => !!x)); drawList();
+    pane.replaceChildren(...[adds(), isPc() && !web ? h('p', { class: 'src cap-drop-hint' }, icon('upload'), h('span', null, t('capDropHint'))) : null, noticeBox, recipeLine, queueLine, list].filter((x): x is NonNullable<typeof x> => !!x)); drawList();
   }
   // (The player's «Open in editor»: the editor shown on that episode.)
   offs.push(onEditorAskS(() => { if (tab !== 'editor') { tab = 'editor'; drawTabs(); drawPane(); } }));

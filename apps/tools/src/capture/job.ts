@@ -7,7 +7,7 @@ import type { Chapter, CueLite, Pick, GifMoment, ScanResult, PickOptions, GifOpt
 import type { Recipe } from './recipe';
 import type { Cue } from '../player/subs';
 import type { SubStyle } from '../player/clipArgs';
-import { captureIO, scanMedia, type CaptureIO, type ProbeInfo, type SubPlan } from './io';
+import { captureIO, scanMedia, workDir, type CaptureIO, type ProbeInfo, type SubPlan } from './io';
 import { scanVideo, scanKey } from './scan';
 import { pickStills, pickGifMoments, nearest, freshStills, freshGifs, seenSlots, seenGifSlots, nextSeed } from './pick';
 import { batchNames, folderName, parseEpisode, safePart, unique } from './naming';
@@ -41,6 +41,7 @@ export interface CaptureJob {
   /** A clip export (the editor's), not a capture run. */ kind?: 'capture' | 'clip';
   picks?: Pick[]; gifs?: GifMoment[]; /** All frames: the estimate the user agreed to. */ estimate?: AllEstimate;
   /** The moments the episode already has (not made again by this run). */ skip?: { gifs: { start: number; end: number }[]; stills: number[] };
+  /** Tools 0.25.1: made in the app's working storage (auto-save off) — nothing written to the gallery or the chosen folder. */ work?: boolean;
   on(fn: (j: CaptureJob) => void): () => void; cancel(): void; pause(): void; resume(): void;
 }
 export interface PreparedPicks { scan: ScanResult; picks: Pick[]; gifs: GifMoment[]; probe: ProbeInfo; /** The lines read (the subtitle shown, or the file's own text track): the scene map's speech track. */ cues: CueLite[] }
@@ -237,10 +238,10 @@ const tell = () => { for (const w of watchers) w(jobs.slice()); };
 let seq = 0;
 /** A run queued. `picks`/`gifs`: the ones chosen in the preview (else picked anew from the scan). */
 export type JobTask = (job: CaptureJob, c: Ctl) => Promise<JobResult>;
-export function enqueue(source: CaptureSource, recipe: Recipe, o: { picks?: Pick[]; gifs?: GifMoment[]; seed?: number; estimate?: AllEstimate; skip?: CaptureJob['skip']; onWaitEnd?(): void; /** Another run in the same queue (the editor's clips), with its own cancel. */ task?: JobTask; onCancel?(): void } = {}): CaptureJob {
+export function enqueue(source: CaptureSource, recipe: Recipe, o: { picks?: Pick[]; gifs?: GifMoment[]; seed?: number; estimate?: AllEstimate; skip?: CaptureJob['skip']; work?: boolean; onWaitEnd?(): void; /** Another run in the same queue (the editor's clips), with its own cancel. */ task?: JobTask; onCancel?(): void } = {}): CaptureJob {
   const subs = new Set<(j: CaptureJob) => void>(); let cancelled = false, paused = false; let wake: (() => void) | null = null; let unhook: (() => void) | null = null;
   const job: CaptureJob = {
-    id: `cap${Date.now().toString(36)}${(seq++).toString(36)}`, source, recipe, state: 'queued', phase: o.task ? 'clip' : 'scan', progress: 0, picks: o.picks, gifs: o.gifs, estimate: o.estimate, skip: o.skip, kind: o.task ? 'clip' : 'capture',
+    id: `cap${Date.now().toString(36)}${(seq++).toString(36)}`, source, recipe, state: 'queued', phase: o.task ? 'clip' : 'scan', progress: 0, picks: o.picks, gifs: o.gifs, estimate: o.estimate, skip: o.skip, work: o.work && !o.task ? true : undefined, kind: o.task ? 'clip' : 'capture',
     on(fn) { subs.add(fn); return () => subs.delete(fn); },
     cancel() { cancelled = true; unhook?.(); if (job.state === 'waiting' || job.state === 'queued') set('cancelled'); else { o.onCancel?.(); void captureIO().cancel(`${job.id}-scan`); void captureIO().cancel(`${job.id}-f`); void captureIO().cancel(`${job.id}-gif`); } wake?.(); },
     pause() { if (job.state === 'running') { paused = true; set('paused'); } },
@@ -288,9 +289,11 @@ async function runJob(job: CaptureJob, c: Ctl, seed: number): Promise<JobResult>
     const ctx = { name: s.name, custom: r.naming.custom, show: ep.show, ep: ep.ep, date: new Date().toISOString().slice(0, 10) };
     const web = io.kind === 'web'; const zipFiles: { name: string; bytes: Uint8Array }[] = [];
     // Where: the chosen folder (or the default), a new folder for this batch in it when asked.
-    let dir = web ? '' : (r.dest || await io.defaultDir()); let existing: string[] = web ? [] : await io.names(dir);
+    // (Tools 0.25.1: auto-save off — the app's working storage, a folder per run; the user saves what he wants later.)
+    const work = !!job.work && !web; let dir = web ? '' : work ? await workDir() : (r.dest || await io.defaultDir()); if (work) await io.mkdir(dir).catch(() => undefined);
+    let existing: string[] = web ? [] : await io.names(dir);
     let batchFolder = '';
-    if (!web && r.folder.make) {
+    if (!web && (r.folder.make || work)) {
       batchFolder = folderName(r.folder.mode, s.name, r.folder.custom, existing); finalDir = io.join(dir, batchFolder);
       staging = io.join(dir, `.${batchFolder}.kt-part`); await io.mkdir(staging); stagingIsFolder = true; existing = [];
     } else finalDir = dir;
@@ -344,7 +347,7 @@ async function runJob(job: CaptureJob, c: Ctl, seed: number): Promise<JobResult>
     const files: string[] = [];
     if (stagingIsFolder) { const placed = await io.rename(staging, batchFolder); stagingIsFolder = false; written.length = 0; for (const o of outputs) files.push(io.join(placed, o.name)); finalDir = placed; }
     else { for (const o of outputs) { files.push(await io.rename(o.staged, o.name)); written.splice(written.indexOf(o.staged), 1); } }
-    c.progress('finish', 1); void scanMedia(files);
+    c.progress('finish', 1); if (!work) void scanMedia(files);
     return { dir: finalDir, files, count: files.length };
   } catch (e) { await cleanup(); throw e; }
   finally { for (const p of made) await io.remove(p).catch(() => undefined); }

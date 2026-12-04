@@ -8,6 +8,7 @@ import { enqueue, estimateAll, type CaptureSource, type CaptureJob, type AllEsti
 import { allPresets, cleanRecipe, sectionPrefs, DEFAULT_RECIPE, type Recipe, type SectionPrefs } from './recipe';
 import { addEpisodes, addBatch, batchFromRun, batchFromClips, findEp, loadLib, patchEp, saveLib, savedMoments, seenMoments, type Library, type LibEpisode, type NewFile } from './library';
 import { db } from '../db';
+import { autoSaveOn } from './keep';
 import type { Task } from '../engine/types';
 import type { Pick } from './types';
 
@@ -34,7 +35,7 @@ export function sectionRecipe(): Recipe {
 
 /* ---- the files: their facts and a picture ---- */
 type Stat = { size?: number; mtime?: number; exists?: boolean };
-async function statOf(path: string): Promise<Stat | null> {
+export async function statOf(path: string): Promise<Stat | null> {
   const d = window.kurokawaTools as unknown as { filesStat?(o: { path: string }): Promise<Stat> } | undefined;
   const p = (await import('../native')).ktPlugin() as unknown as { filesStat?(o: { path: string }): Promise<Stat> } | null;
   try { return (await (d?.filesStat ?? p?.filesStat)?.({ path })) ?? null; } catch { return null; }
@@ -108,6 +109,14 @@ export async function downloadVideos(): Promise<{ task: Task; file: number; path
 const wholeFile = (x: Task | undefined, fi: number) => !!x && (x.state === 'done' || x.state === 'seeding' || x.files.some((f) => f.index === fi && f.size > 0 && f.done >= f.size));
 
 /* ---- a download's file: waits until whole ---- */
+// (Tools 0.25.1: how far it has come — the bytes and, when the server said, the size — for the episode's card.)
+const dl = new Map<string, { done: number; total: number }>(); const dlSubs = new Set<() => void>();
+export const dlProgress = (id: string): { done: number; total: number } | undefined => dl.get(id);
+export function onDlProgress(fn: () => void): () => void { dlSubs.add(fn); return () => dlSubs.delete(fn); }
+function noteDl(id: string, x: Task | undefined, fi: number): void {
+  if (!x) return; const f = x.files.find((y) => y.index === fi) ?? x.files[0]; const done = f ? f.done : x.done; const total = f ? f.size : x.total;
+  const was = dl.get(id); if (was && was.done === done && was.total === total) return; dl.set(id, { done: Math.max(0, done || 0), total: Math.max(0, total || 0) }); for (const g of dlSubs) g();
+}
 const hooks = new Map<string, () => void>();
 const whenWhole = new Map<string, Set<() => void>>();
 function hookDownload(ep: LibEpisode): void {
@@ -115,7 +124,7 @@ function hookDownload(ep: LibEpisode): void {
   void import('../engine').then(async ({ getEngine }) => {
     const eng = getEngine(); const now = wholeFile((await eng.list().catch(() => [] as Task[])).find((y) => y.id === tk.id), tk.file);
     if (now) { done(ep.id); return; }
-    const un = eng.onChange((ts) => { if (wholeFile(ts.find((y) => y.id === tk.id), tk.file)) { un(); hooks.delete(ep.id); done(ep.id); } });
+    const un = eng.onChange((ts) => { const x = ts.find((y) => y.id === tk.id); noteDl(ep.id, x, tk.file); if (wholeFile(x, tk.file)) { un(); hooks.delete(ep.id); dl.delete(ep.id); done(ep.id); } });
     hooks.set(ep.id, un);
   });
   const done = (id: string) => {
@@ -141,13 +150,16 @@ const listeners = new Set<(id: string, j: CaptureJob) => void>();
 /** Every run's news (the section's queue line): which episode, and its job. */
 export function onRuns(fn: (id: string, j: CaptureJob) => void): () => void { listeners.add(fn); return () => listeners.delete(fn); }
 /** The episode run with the section's recipe (or the one given): queued behind the others; one still downloading waits. */
-export function runEpisode(id: string, o: { recipe?: Recipe; estimate?: AllEstimate; picks?: Pick[] } = {}): CaptureJob | null {
+export function runEpisode(id: string, o: { recipe?: Recipe; estimate?: AllEstimate; picks?: Pick[]; /** A folder the user chose for this run (the editor's): saved there as asked. */ toDest?: boolean } = {}): CaptureJob | null {
   const ep = findEp(lib, id); if (!ep || isBusy(id)) return jobs.get(id) ?? null;
   const r = o.recipe ?? sectionRecipe();
+  // (Tools 0.25.1: «Save captures automatically» off — the default — keeps a pick's results in the app until saved.
+  // «All frames» is an export the user sizes and confirms: it goes to its folder as before.)
+  const work = !o.toDest && r.mode === 'pick' && !autoSaveOn(prefs());
   // (Tools 0.24.3: a run again of an episode does not make again the GIFs and stills it already has — the moments
   // are chosen the same way each time, so a second run listed the same GIFs twice. Tools 0.24.4: the moments it has
   // or was offered are taken in their place by fresh ones — the count kept —, see job.ts.)
-  const job = enqueue(sourceOf(ep), r, { estimate: o.estimate, picks: o.picks, skip: o.picks ? undefined : seenMoments(ep) });
+  const job = enqueue(sourceOf(ep), r, { estimate: o.estimate, picks: o.picks, skip: o.picks ? undefined : seenMoments(ep), work });
   trackJob(id, job); return job;
 }
 /** A run of an episode followed: its state on the card, what it saved added as a batch (a clip export's too). */
@@ -166,8 +178,8 @@ export function trackJob(id: string, job: CaptureJob): void {
     else if (st === 'done' && j.result) {
       recorded = true; const res = j.result; const picks = j.picks ?? [], gifs = j.gifs ?? [];
       // (The web build: the zip handed over, its pictures kept in memory to be shown.)
-      if (res.zip) void import('./webkeep').then(async (m) => setLib(addBatch(lib, id, batchFromRun(await m.keepZip(j.id, res, ep.name), r, picks, gifs))));
-      else { const b = batchFromRun(res, r, picks, gifs); setLib(addBatch(lib, id, b)); if (!b.all && !b.items.length) void import('../ui/dom').then(async (D) => D.toast((await import('../i18n')).t('capNothingNew'))); }
+      if (res.zip) void import('./webkeep').then(async (m) => setLib(addBatch(lib, id, batchFromRun(await m.keepZip(j.id, res, ep.name, !j.work), r, picks, gifs, Date.now(), !!j.work))));
+      else { const b = batchFromRun(res, r, picks, gifs, Date.now(), !!j.work); setLib(addBatch(lib, id, b)); if (!b.all && !b.items.length) void import('../ui/dom').then(async (D) => D.toast((await import('../i18n')).t('capNothingNew'))); }
     } else if (st === 'failed') patch(id, { state: 'failed', error: j.error });
     else if (st === 'cancelled') patch(id, { state: cur.batches.length ? 'saved' : cur.task ? 'download' : 'cancelled' });
   });
@@ -187,7 +199,11 @@ export function settleEnded(): boolean {
 /** «All frames» first measured: how many pictures and how much room (the section asks before a large one). */
 export async function estimateFor(id: string): Promise<AllEstimate | null> { const ep = findEp(lib, id); if (!ep) return null; return estimateAll(sourceOf(ep), sectionRecipe()).catch(() => null); }
 /** At the start: downloads still waited for are watched again. */
-export function startLive(): void { for (const e of lib.episodes) if (e.task) hookDownload(e); }
+export function startLive(): void {
+  for (const e of lib.episodes) if (e.task) hookDownload(e);
+  // (Tools 0.25.1: someone new to Capture never had captures saved by themselves — the notice is not for them.)
+  const p = prefs(); if (!p.saveNotice && !p.autoSave && !lib.episodes.length) setPrefs({ saveNotice: true });
+}
 
 /* ---- the editor asked for (the player's «Open in editor»): the episode it opens on ---- */
 let editorAsk: string | null = null;

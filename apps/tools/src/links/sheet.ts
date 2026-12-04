@@ -60,14 +60,19 @@ export function openLinkSheet(o: { target: LinkTarget; text?: string; fetch?: bo
   }
   async function add(ps: Picked[], toDownloads: boolean): Promise<void> {
     if (busy) return; if (!ps.length) { toast(t('lkNothingPicked'), 'error'); return; } busy = true; go.disabled = true; addAll.disabled = true;
+    // (Tools 0.25.1: how far — «3 of 8 · 37 % · 1.2 MB» on the app's own bar — and Cancel while it fetches.)
+    const { progressView } = await import('../ui/progress'); const pv = progressView(t('lkTitle'), 'lk-progress'); let stop = false;
+    const cancel = h('button', { type: 'button', class: 'btn tonal', 'data-act': 'lk-cancel', onclick: () => { stop = true; cancel.disabled = true; } }, t('cancel')) as HTMLButtonElement;
+    const row = h('div', { class: 'lk-progress-row' }, pv.el, cancel); status.after(row);
     try {
       const { addPicked } = await import('./capture');
-      const r = await addPicked(ps, { toDownloads: toDownloads || o.target === 'downloads' });
+      const r = await addPicked(ps, { toDownloads: toDownloads || o.target === 'downloads', onProgress: (x) => pv.set(x), isCancelled: () => stop });
+      pv.flush();
       const parts = [r.pics ? t('lkAddedPics', { n: num(r.pics) }) : '', r.eps ? t('lkAddedEps', { n: num(r.eps) }) : '', r.sent ? t('lkSentDl', { n: num(r.sent) }) : '', r.known ? t('lkAlreadyIn', { n: num(r.known) }) : '', r.failed ? t('lkFailedN', { n: num(r.failed) }) : ''].filter(Boolean);
       toast(parts.join(' · ') || t('lkNothingPicked'), r.failed && !r.pics && !r.eps && !r.sent ? 'error' : 'info', 5000);
       if (r.noVideo) toast(t('grabNeedsVideo'), 'error', 6000);
       if (r.pics || r.eps || r.sent || r.known) sh.close();
-    } finally { busy = false; paint(); }
+    } finally { busy = false; row.remove(); paint(); }
   }
   if (o.fetch !== false && ta.value.trim()) void run(); else requestAnimationFrame(() => ta.focus());
   return { close: () => sh.close() };

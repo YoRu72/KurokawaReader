@@ -44,8 +44,16 @@ export interface SectionPrefs {
   /** The preset the section runs (its own; the player's sheet keeps `lastPreset`). */
   preset?: string;
   recipe?: Recipe;
+  /** Tools 0.25.1: «Save captures automatically» — off by default for everyone (results stay in the app until saved). */
+  autoSave?: boolean;
+  /** The one-time notice that captures are no longer saved by themselves was closed. */
+  saveNotice?: boolean;
+  /** Tools 0.25.1: a video fetched from a link — kept in the app's cache (default), saved to the device, or asked each time. */
+  linkVideo?: 'cache' | 'phone' | 'ask';
+  /** Delete the cached video once its captures are all saved (off by default). */
+  dropVideoAfterSave?: boolean;
 }
-export const SECTION_DEFAULTS: SectionPrefs = { auto: true, side: false, keep: true };
+export const SECTION_DEFAULTS: SectionPrefs = { auto: true, side: false, keep: true, autoSave: false };
 export const sectionPrefs = (st: CaptureStore | undefined): SectionPrefs => ({ ...SECTION_DEFAULTS, ...(st?.section ?? {}), recipe: st?.section?.recipe ? cleanRecipe(st.section.recipe) : undefined });
 export interface CaptureStore { presets: Preset[]; last?: Recipe; lastPreset?: string; section?: Partial<SectionPrefs>;
   /** «GIF engine»: Automatic (the High-quality GIF add-on when it is installed) / Built-in / Add-on. */

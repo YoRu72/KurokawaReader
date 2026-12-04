@@ -226,3 +226,25 @@ export async function scanMedia(paths: string[]): Promise<void> {
   const pl = (await import('../native')).ktPlugin() as unknown as { mediaScan?(o: { path: string }): Promise<void> } | null;
   for (const p of paths) await pl?.mediaScan?.({ path: p }).catch(() => undefined);
 }
+
+/** Tools 0.25.1 — the app's own working storage for Capture's results not saved yet (auto-save off): never the gallery
+ *  nor the chosen folder. A phone: the app's private files (capture-work, with a .nomedia beside them; an older build
+ *  without that call: the app's cache); a computer: the system's temporary folder, kurokawa-capture-work; the web
+ *  build: memory (''). Asked once. */
+let work: Promise<string> | null = null;
+export const WORK_SUB = 'kurokawa-capture-work';
+export function workDir(): Promise<string> {
+  if (work) return work;
+  work = (async () => {
+    const io = captureIO(); if (io.kind === 'web') return '';
+    if (io.kind === 'android') {
+      const pl = (await import('../native')).ktPlugin() as unknown as { captureWorkDir?(): Promise<{ dir: string }> } | null;
+      const d = await pl?.captureWorkDir?.().catch(() => null); if (d?.dir) return d.dir;
+    }
+    const f = await io.tempBytes('.nomedia', new Uint8Array(0), WORK_SUB); return f.replace(/[\\/][^\\/]*$/, '');
+  })();
+  work.catch(() => { work = null; });
+  return work;
+}
+/** For the tests: the answer asked again. */
+export const forgetWorkDir = (): void => { work = null; };

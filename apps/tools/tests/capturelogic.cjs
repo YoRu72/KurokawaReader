@@ -7,7 +7,7 @@
 const esbuild = require('esbuild'); const path = require('node:path');
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else { fails++; console.log('FAIL ' + n + (x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); } };
 const src = path.join(__dirname, '..', 'src/capture');
-const entry = ['features', 'analyze', 'pick', 'naming', 'grid', 'assFallback', 'zip', 'recipe', 'allframes', 'library', 'scenemap', 'runcheck'].map((m) => `export * from ${JSON.stringify(path.join(src, m))};`).join('\n') + `\nexport { scanArgs, frameArgs, readProbe, filterPath } from ${JSON.stringify(path.join(src, 'io'))};`;
+const entry = ['features', 'analyze', 'pick', 'naming', 'grid', 'assFallback', 'zip', 'recipe', 'allframes', 'library', 'scenemap', 'runcheck', 'keep'].map((m) => `export * from ${JSON.stringify(path.join(src, m))};`).join('\n') + `\nexport { scanArgs, frameArgs, readProbe, filterPath } from ${JSON.stringify(path.join(src, 'io'))};` + `\nexport * from ${JSON.stringify(path.join(src, '..', 'ui', 'progressText'))};`;
 const out = esbuild.buildSync({ stdin: { contents: entry, resolveDir: src, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node' });
 const m = {}; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports = {}, require); const C = m.exports;
 
@@ -486,6 +486,115 @@ ok('preset removed', C.allPresets(C.removePreset(st, st.presets[0].id)).length =
   const gp = C.freshGap(sc1, 16); const gbad = [];
   for (let sd = 1; sd <= 30; sd++) for (const random of [false, true]) { const gg2 = C.pickGifMoments(sc1, 16, { skipRanges: true, dropDupes: false, rejectBad: false, random, seed: sd, minLen: 1, maxLen: 2, byLine: false }); if (!gg2.every((a, i) => gg2.every((b, j) => i === j || Math.max(0, Math.max(a.start, b.start) - Math.min(a.end, b.end)) >= gp - 1e-6))) gbad.push([sd, random, gg2.map((g) => [g.start, g.end])]); }
   ok('first pick of GIFs: no two moments overlapping or within freshGap (30 seeds)', !gbad.length, gbad.slice(0, 1));
+}
+
+/* ---------- Tools 0.25.1: auto-save a choice (keep.ts) ---------- */
+{
+  const R = { ...C.DEFAULT_RECIPE }; const now = 1700000000000;
+  ok('auto-save: off by default for everyone', C.SECTION_DEFAULTS.autoSave === false && C.sectionPrefs(undefined).autoSave === false && C.autoSaveOn(C.sectionPrefs({ presets: [], section: { auto: true } })) === false);
+  ok('auto-save: an existing user with no such setting is off too', C.autoSaveOn(C.sectionPrefs({ presets: [], section: { auto: false, side: true, keep: true, preset: 'b:stills' } })) === false);
+  ok('auto-save: on only when turned on', C.autoSaveOn(C.sectionPrefs({ presets: [], section: { autoSave: true } })) === true);
+  const lib0 = C.addEpisodes(C.emptyLib(), [{ src: '/v/Made Up Show - 01.mkv', name: 'Made Up Show - 01.mkv', size: 10 }], now).lib; const ep = lib0.episodes[0].id;
+  ok('notice: said to someone who used Capture before', C.needsSaveNotice({}, lib0) === true);
+  ok('notice: not to a new user (nothing listed)', C.needsSaveNotice({}, C.emptyLib()) === false);
+  ok('notice: never again once closed', C.needsSaveNotice({ saveNotice: true }, lib0) === false);
+  ok('notice: not when auto-save was turned on', C.needsSaveNotice({ autoSave: true }, lib0) === false);
+  const picks = [{ t: 10, scene: 1, bucket: 0, reason: 'random' }, { t: 20, scene: 2, bucket: 1, reason: 'random' }, { t: 30, scene: 3, bucket: 2, reason: 'random' }];
+  const W = '/data/app/files/capture-work/Made Up Show - 01';
+  const bw = C.batchFromRun({ dir: W, files: [`${W}/a 1.png`, `${W}/a 2.png`, `${W}/a 3.png`], count: 3 }, R, picks, [], now, true);
+  ok('a run in the working storage: batch and items marked as only in the app', bw.work === true && bw.items.every((x) => x.work === true && C.isUnsaved(x)));
+  const bd = C.batchFromRun({ dir: '/p/Pictures/X', files: ['/p/Pictures/X/b 1.png'], count: 1 }, R, [{ t: 50, scene: 5, bucket: 3, reason: 'random' }], [], now - 5000);
+  ok('a run with auto-save on: as before (no mark, on the device)', !bd.work && !bd.items[0].work && C.markOf(bd.items[0]) === 'device');
+  let lib = C.addBatch(C.addBatch(lib0, ep, bd), ep, bw);
+  ok('unsaved: the three of the working run', C.unsavedItems(lib, ep).length === 3 && C.unsavedItems(lib).length === 3);
+  // Pinned is not saved
+  lib = C.setPinned(lib, `${W}/a 1.png`, true);
+  const a1 = () => lib.episodes[0].batches.flatMap((b) => b.items).find((x) => x.path === `${W}/a 1.png`);
+  ok('pinned ≠ saved: a pinned result stays unsaved', a1().pinned === true && C.isUnsaved(a1()) && C.markOf(a1()) === 'unsaved');
+  // Save all to the gallery
+  const all = C.unsavedItems(lib, ep).map((x) => x.path); const s1 = C.toSave(lib, all, 'gallery');
+  ok('save all: every unsaved one goes', s1.go.length === 3 && !s1.skipped.length);
+  lib = C.markSaved(lib, s1.go, 'gallery');
+  ok('save all: then none is unsaved, each marked saved', C.unsavedItems(lib, ep).length === 0 && lib.episodes[0].batches[0].items.every((x) => C.markOf(x) === 'saved'));
+  ok('saving twice to the same place copies nothing', C.toSave(lib, all, 'gallery').go.length === 0 && C.toSave(lib, all, 'gallery').skipped.length === 3);
+  ok('marking twice keeps one key', C.markSaved(lib, all, 'gallery').episodes[0].batches[0].items[0].saved.length === 1);
+  ok('saving elsewhere is allowed (a folder)', C.toSave(lib, [all[0]], C.destKey({ uri: 'content://made.up/tree/primary%3ASaved' })).go.length === 1);
+  ok('the same path asked twice is saved once', C.toSave(lib, [all[0], all[0]], 'zip').go.length === 1);
+  ok('pinning stays apart from saving', a1().pinned === true && a1().saved.includes('gallery'));
+  ok('destKey: a path, its case and slashes the same', C.destKey({ dir: 'C:\\Users\\Me\\Pics\\' }) === C.destKey({ dir: 'c:/users/me/pics' }) && C.destKey('gallery') === 'gallery');
+  // Save selected
+  const w2 = '/data/app/files/capture-work/Made Up Show - 01 (2)';
+  const bw2 = C.batchFromRun({ dir: w2, files: [`${w2}/c 1.png`, `${w2}/c 2.png`], count: 2 }, R, [{ t: 70, scene: 7, bucket: 4, reason: 'random' }, { t: 80, scene: 8, bucket: 5, reason: 'random' }], [], now + 9000, true);
+  lib = C.addBatch(lib, ep, bw2);
+  const sel = C.toSave(lib, [`${w2}/c 2.png`, all[1]], 'gallery');
+  ok('save selected: the unsaved one goes, the saved one is skipped', sel.go.length === 1 && sel.go[0] === `${w2}/c 2.png` && sel.skipped[0] === all[1]);
+  lib = C.markSaved(lib, sel.go, 'gallery');
+  ok('save selected: the other stays unsaved', C.unsavedItems(lib, ep).map((x) => x.path).join() === `${w2}/c 1.png`);
+  // Clear unsaved + Undo
+  const cl = C.clearUnsaved(lib);
+  ok('clear unsaved: only the unsaved one goes (its file listed to delete)', cl.files.length === 1 && cl.files[0] === `${w2}/c 1.png` && C.unsavedItems(cl.lib).length === 0 && cl.lib.episodes[0].batches.flatMap((b) => b.items).length === 5);
+  const back = C.restoreCleared(cl.lib, cl.removed);
+  ok('undo: put back in its batch', C.unsavedItems(back).length === 1 && back.episodes[0].batches.find((b) => b.id === bw2.id).items.length === 2);
+  const l0 = C.addEpisodes(C.emptyLib(), [{ src: '/v/Other.mkv', name: 'Other.mkv' }], now).lib; const lb = C.addBatch(l0, l0.episodes[0].id, bw2);
+  const c2 = C.clearUnsaved(lb);
+  ok('clear unsaved: a batch left empty goes, the episode is new again', c2.lib.episodes[0].batches.length === 0 && c2.lib.episodes[0].state === 'new');
+  const b2 = C.restoreCleared(c2.lib, c2.removed);
+  ok('undo: the batch comes back, the episode shows its results', b2.episodes[0].batches.length === 1 && b2.episodes[0].state === 'saved' && b2.episodes[0].batches[0].items.length === 2);
+  ok('clear unsaved with nothing unsaved changes nothing', C.clearUnsaved(lib0).lib === lib0 && !C.clearUnsaved(lib0).files.length);
+  // Left-overs in the working storage
+  const root = '/data/app/files/capture-work';
+  const orph = C.orphanEntries(lib, [`${root}/Made Up Show - 01`, `${root}/Made Up Show - 01 (2)`, `${root}/Gone Show - 03`, `${root}/.nomedia`, `${root}/loose.png`]);
+  ok('left-overs: folders no listed result is in (never .nomedia, never a listed one)', orph.join('|') === `${root}/Gone Show - 03|${root}/loose.png`, orph);
+  ok('inWork: inside the working storage only', C.inWork(`${root}/x/y.png`, root) && !C.inWork('/p/Pictures/x.png', root) && !C.inWork(`${root}-other/x.png`, root) && !C.inWork('/a', ''));
+  // The list read back keeps the marks
+  const rt = C.parseLib(JSON.stringify(lib));
+  ok('the marks are kept across a restart', C.unsavedItems(rt, ep).length === 1 && rt.episodes[0].batches.flatMap((b) => b.items).filter((x) => x.saved && x.saved.includes('gallery')).length === 4);
+}
+
+/* ---------- Tools 0.25.1: progress in words; videos from links and the cache ---------- */
+{
+  const fmt = (n) => { if (n < 1024) return `${n} B`; const u = ['KB', 'MB', 'GB', 'TB']; let i = -1; do { n /= 1024; i++; } while (n >= 1024 && i < 3); return `${n.toFixed(n < 10 ? 1 : 0)} ${u[i]}`; };
+  const EN = { bytes: fmt, digits: String, line: (p, d, t) => `${p} · ${d} of ${t}`, batch: (i, n) => `${i} of ${n}` };
+  const AR = { bytes: (n) => fmt(n).replace('MB', 'ميغابايت').replace('GB', 'قيقابايت').replace('KB', 'كيلوبايت'), digits: String, line: (p, d, t) => `${p} · ${d} من ${t}`, batch: (i, n) => `${i} من ${n}` };
+  const MB = 1024 * 1024;
+  ok('progress: known total — «42 % · 12 MB of 29 MB»', C.progressText({ done: 12.4 * MB, total: 29.6 * MB }, EN).text === '41 % · 12 MB of 30 MB' && Math.abs(C.progressText({ done: 12.4 * MB, total: 29.6 * MB }, EN).share - 0.41) < 1e-9, C.progressText({ done: 12.4 * MB, total: 29.6 * MB }, EN));
+  ok('progress: total unknown — only what came, no share (indeterminate)', C.progressText({ done: 12.4 * MB }, EN).text === '12 MB' && C.progressText({ done: 12.4 * MB, total: 0 }, EN).share === null);
+  ok('progress: nothing yet', C.progressText({ done: 0, total: 5 * MB }, EN).text === '0 % · 0 B of 5.0 MB' && C.progressText({ done: 0 }, EN).text === '0 B');
+  ok('progress: never 100 % before the end (floored), 100 at the end, never past it', C.pctOf(999, 1000) === 99 && C.pctOf(1000, 1000) === 100 && C.pctOf(2000, 1000) === 100 && C.pctOf(-5, 1000) === 0 && C.pctOf(5, 0) === null && C.pctOf(5, NaN) === null);
+  ok('progress: past a GB', C.progressText({ done: 1.5 * 1024 * MB, total: 3 * 1024 * MB }, EN).text === '50 % · 1.5 GB of 3.0 GB');
+  ok('progress: Arabic — «من», the % sign apart, digits 0-9', C.progressText({ done: 12.4 * MB, total: 29.6 * MB }, AR).text === '41 % · 12 ميغابايت من 30 ميغابايت' && !/[٠-٩٪]/.test(C.progressText({ done: 3 * MB, total: 8 * MB }, AR).text));
+  ok('progress: a batch — «3 of 8» and the batch share', (() => { const r = C.progressText({ done: 1.2 * MB, item: { i: 3, n: 8, share: 2 / 8 } }, EN); return r.text === '3 of 8 · 25 % · 1.2 MB' && r.share === 0.25; })(), C.progressText({ done: 1.2 * MB, item: { i: 3, n: 8, share: 2 / 8 } }, EN));
+  ok('progress: a batch in Arabic', C.progressText({ done: 1.2 * MB, item: { i: 3, n: 8, share: 2 / 8 } }, AR).text === '3 من 8 · 25 % · 1.2 ميغابايت');
+  ok('progress: one item is no batch', C.progressText({ done: MB, total: 2 * MB, item: { i: 1, n: 1, share: 0 } }, EN).text === '50 % · 1.0 MB of 2.0 MB');
+  // throttle: at most every 250 ms, the last call kept
+  let clock = 0; const timers = []; const got = []; const th = C.throttled((x) => got.push(x), 250, () => clock, (f, ms) => timers.push({ at: clock + ms, f }));
+  th(1); th(2); th(3); clock = 100; th(4); clock = 250; for (const x of timers.splice(0)) if (x.at <= clock) x.f(); clock = 300; th(5); clock = 500; for (const x of timers.splice(0)) if (x.at <= clock) x.f(); th.flush();
+  ok('throttle: at most four a second, the last value never lost', got.join() === '1,4,5', got);
+  // videos from links
+  ok('videos from links: the cache by default', C.linkVideoChoice(undefined) === 'cache' && C.linkVideoChoice({}) === 'cache' && C.linkVideoChoice({ linkVideo: 'nonsense' }) === 'cache' && C.linkVideoChoice({ linkVideo: 'ask' }) === 'ask' && C.linkVideoChoice({ linkVideo: 'phone' }) === 'phone');
+  const now = 1700000000000; const W = '/data/app/files/capture-work';
+  let L = C.addEpisodes(C.emptyLib(), [{ src: `${W}/videos/Made Up Clip.mp4`, name: 'Made Up Clip.mp4', cached: true }, { src: '/p/Download/Kurokawa/Other.mp4', name: 'Other.mp4' }], now).lib;
+  const cachedEp = L.episodes.find((e) => e.cached); const devEp = L.episodes.find((e) => !e.cached);
+  ok('a cached video is marked so; a device one is not', !!cachedEp && C.hasCachedVideo(cachedEp) && !C.hasCachedVideo(devEp));
+  ok('a cached video still downloading is not offered for deleting', !C.hasCachedVideo({ ...cachedEp, task: { id: 't', file: 0 } }));
+  L = C.markVideoSaved(L, cachedEp.id, 'gallery', 'Pictures/Kurokawa'); L = C.markVideoSaved(L, cachedEp.id, 'gallery', 'Pictures/Kurokawa');
+  ok('the video saved: the place kept once, its name said', C.videoSavedAt(L.episodes.find((e) => e.id === cachedEp.id), 'gallery') && L.episodes.find((e) => e.id === cachedEp.id).videoSaved.length === 1 && L.episodes.find((e) => e.id === cachedEp.id).videoWhere === 'Pictures/Kurokawa');
+  const R = { ...C.DEFAULT_RECIPE }; const wd = `${W}/Made Up Clip`;
+  const bw = C.batchFromRun({ dir: wd, files: [`${wd}/a 1.png`, `${wd}/a 2.png`], count: 2 }, R, [{ t: 1, scene: 1, bucket: 0, reason: 'random' }, { t: 9, scene: 2, bucket: 1, reason: 'random' }], [], now, true);
+  L = C.addBatch(L, cachedEp.id, bw); L = C.setPinned(L, `${wd}/a 2.png`, true);
+  const ep1 = () => L.episodes.find((e) => e.id === cachedEp.id);
+  ok('after a save: offer to delete the video; the switch off — never by itself', C.afterSave(ep1(), {}).offer && !C.afterSave(ep1(), {}).auto);
+  ok('the switch on but captures still unsaved — not by itself', !C.afterSave(ep1(), { dropVideoAfterSave: true }).auto);
+  const Ls = C.markSaved(L, [`${wd}/a 1.png`, `${wd}/a 2.png`], 'gallery');
+  ok('the switch on and all saved — the video goes by itself', C.afterSave(Ls.episodes.find((e) => e.id === cachedEp.id), { dropVideoAfterSave: true }).auto);
+  ok('a device video: nothing offered', !C.afterSave(devEp, { dropVideoAfterSave: true }).offer);
+  const plan = C.cachePlan(L, { videos: { [cachedEp.src]: 400 * MB }, unsaved: 3 * MB, scans: MB });
+  ok('clear cache: the cached video, the unsaved captures (pinned said), the scans — the device video never', plan.videos.length === 1 && plan.videos[0].path === cachedEp.src && plan.unsaved === 2 && plan.pinned === 1 && plan.bytes === 404 * MB && !plan.videos.some((v) => v.path === devEp.src));
+  const after = C.applyCachePlan(L, plan);
+  ok('clear cache: the video marked gone, the unsaved captures off the list, the other episode untouched', after.episodes.find((e) => e.id === cachedEp.id).videoGone === true && !C.hasCachedVideo(after.episodes.find((e) => e.id === cachedEp.id)) && C.unsavedItems(after).length === 0 && JSON.stringify(after.episodes.find((e) => e.id === devEp.id)) === JSON.stringify(L.episodes.find((e) => e.id === devEp.id)));
+  const planS = C.cachePlan(Ls, { videos: { [cachedEp.src]: 400 * MB }, unsaved: 0, scans: 0 }); const afterS = C.applyCachePlan(Ls, planS);
+  ok('clear cache: saved captures stay listed', planS.unsaved === 0 && afterS.episodes.find((e) => e.id === cachedEp.id).batches[0].items.length === 2);
+  ok('nothing cached: nothing to clear', C.cachePlan(C.emptyLib(), { videos: {}, unsaved: 0, scans: 0 }).bytes === 0);
 }
 
 console.log(fails ? `capturelogic: ${fails} FAILED, ${passes} passed` : `capturelogic: all ${passes} passed`);
