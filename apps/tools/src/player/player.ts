@@ -17,6 +17,10 @@
 //   the Subtitles add-on's search, preferred languages.
 //   And: openings/endings skipped (the skip-times service, chapters), the episode marked watched on AniList, the A/B range cut to
 //   a file through ffmpeg, another player.
+import { DEFAULT_SUB_FONT } from './fontResolve';
+import { floatStrip, type Strip } from './floatStrip';
+import * as AB from './abStrip';
+import * as KT from './keyTable';
 import { getSettings } from '../settings';
 import { h, icon, iconButton, toast, openSheet, pickButton, onLongPress, closeSheets } from '../ui/dom';
 import { t, localDigits, formatBytes } from '../i18n';
@@ -96,7 +100,7 @@ export function openPlayer(src: PlayerSource): void {
   const bar = h('div', { class: 'kt-seek', role: 'slider', tabindex: '0', 'aria-label': t('seekBar') }, h('div', { class: 'kt-buf' }), h('div', { class: 'kt-played' }), h('div', { class: 'kt-knob' }), h('i', { class: 'kt-mark a', hidden: true }), h('i', { class: 'kt-mark b', hidden: true }));
   const playBtn = iconButton('play', t('play'), () => toggle()); playBtn.classList.add('kt-play');
   const speedBtn = h('button', { type: 'button', class: 'kt-chip', onclick: () => speedSheet() }, `${localDigits(speed)}×`);
-  const abBtn = h('button', { type: 'button', class: 'kt-chip', onclick: () => abPress() }, 'A/B');
+  const abBtn = h('button', { type: 'button', class: 'kt-chip', 'aria-label': t('abStrip'), title: t('abStrip'), onclick: () => toggleAbStrip() }, 'A/B');
   const aspectBtn = h('button', { type: 'button', class: 'kt-chip', onclick: () => cycleAspect() }, t('aspectFit'));
   const skipBtn = h('button', { type: 'button', class: 'kt-chip', title: t('skipAhead'), onclick: () => seekBy(getPrefs().skipAmount) }, `+${localDigits(P.skipAmount)}`);
   // Your own buttons (another player's custom buttons), before the built-in ones.
@@ -499,31 +503,63 @@ export function openPlayer(src: PlayerSource): void {
   if (mpv) mpv.onTracks(restoreTrack); else video.addEventListener('loadedmetadata', restoreTrack);
 
   // ---- keyboard (desktop): a video site's and another player's keys
+  // (PL1: one key table — keyTable.ts — for every player key: the reader may change any of them in Settings → Player →
+  // Shortcuts; the physical key is matched, so any keyboard layout works.)
+  let printDown = 0;
   const onKey = (e: KeyboardEvent) => {
-    if (!root.isConnected) return; if ((e.target as HTMLElement).closest('.sheet, input, textarea')) return;
+    if (!root.isConnected) return; if ((e.target as HTMLElement).closest('.sheet, input, textarea, [contenteditable="true"]')) return;
     const k = e.key;
     // (Locked: no key does anything, as no touch does; Escape only shows the unlock button, like Back.)
     if (locked) { if (k === 'Escape') { e.preventDefault(); unlockBtn.hidden = false; unlockBtn.classList.remove('faded'); } return; }
     if (skipH?.key(e)) return;
     if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(k)) return;   // (undo-redo) Ctrl+Z / Ctrl+Y: Undo and Redo (ui/undo.ts); z alone stays the subtitle delay
-    if (k === ' ' || k === 'k') { e.preventDefault(); toggle(); }
-    else if (e.ctrlKey && (k === 'ArrowRight' || k === 'ArrowLeft')) S.subLine(k === 'ArrowRight' ? 1 : -1);
-    else if (k === 'ArrowRight' || k === 'l') seekBy(e.shiftKey ? 60 : P.doubleTapSeek); else if (k === 'ArrowLeft' || k === 'j') seekBy(e.shiftKey ? -60 : -P.doubleTapSeek);
-    else if (k === 'ArrowUp') { setVolume(Math.min(volMax(), video.volume * boost + 0.05)); showLevel('vol', video.volume * boost); } else if (k === 'ArrowDown') { setVolume(Math.max(0, video.volume * boost - 0.05)); showLevel('vol', video.volume * boost); }
-    else if (k === 'f') void fullscreen(); else if (k === 'm') { video.muted = !video.muted; showLevel('vol', video.volume * boost); } else if (k === '.' || k === 'e') frameStep(1); else if (k === ',') frameStep(-1);
-    else if (k === '>' || k === ']' || k === '+') setSpeed(speed + (k === '+' ? 0.05 : 0.1)); else if (k === '<' || k === '[' || k === '-') setSpeed(speed - (k === '-' ? 0.05 : 0.1)); else if (k === '=') setSpeed(1);
-    else if (k === 'Escape') { e.preventDefault(); if (isFull()) void exitFull(); else close(); }
-    else if (k === 'a') abPress(); else if (k === 's' || k === 'S') void saveFrame(); else if (k === 'v') S.cycleSub(); else if (k === 'b') cycleAudio(); else if (k === 'c') cycleCrop(); else if (k === 'r') { rotate = ((rotate + 90) % 360) as 0; applyTransform(); flashText(`${localDigits(rotate)}°`); }
-    else if (k === 'z' || k === 'g') S.nudgeSub(-0.1); else if (k === 'x' || k === 'h') S.nudgeSub(0.1); else if (k === 'H') S.syncMark('heard'); else if (k === 'J') S.syncMark('seen');
-    else if (k === 'n') neighbour(1); else if (k === 'p') neighbour(-1); else if (k === 't') flashText(`${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`, true); else if (k === 'i' && markerOn()) markA(); else if (k === 'o' && markerOn()) markB(); else if (k === 'i' || k === 'I') infoSheet(); else if (k === 'B') addBookmark();
-    else if (k === '?') shortcutsSheet(); else if (k === 'Home') seekTo(0); else if (k === 'End') seekTo((video.duration || 1) - 1); else if (/^[0-9]$/.test(k) && video.duration) seekTo(video.duration * Number(k) / 10);
-    else return;
-    showControls();
+    // (PrintScreen: often kept by the system on its way down — then only its key-up comes; one run either way.)
+    const combo = KT.comboOf(e); if (!combo) return;
+    if (/PrintScreen$/.test(combo)) { if (e.type === 'keyup' && Date.now() - printDown < 600) return; if (e.type === 'keydown') printDown = Date.now(); }
+    else if (e.type === 'keyup') return;
+    const act = KT.actionFor(combo, KT.loadKeys()); if (!act) return;
+    if (runKey(act, e)) { e.preventDefault(); showControls(); }
   };
-  listen(window, 'keydown', onKey);
+  /** One player action by its key-table id; false when it does nothing here. */
+  function runKey(act: string, e: KeyboardEvent): boolean {
+    switch (act) {
+      case 'playPause': toggle(); break;
+      case 'subPrev': S.subLine(-1); break; case 'subNext': S.subLine(1); break;
+      case 'seekFwd': seekBy(P.doubleTapSeek); break; case 'seekBack': seekBy(-P.doubleTapSeek); break;
+      case 'seekFwdLong': seekBy(60); break; case 'seekBackLong': seekBy(-60); break;
+      case 'volUp': setVolume(Math.min(volMax(), video.volume * boost + 0.05)); showLevel('vol', video.volume * boost); break;
+      case 'volDown': setVolume(Math.max(0, video.volume * boost - 0.05)); showLevel('vol', video.volume * boost); break;
+      case 'fullscreen': void fullscreen(); break; case 'mute': video.muted = !video.muted; showLevel('vol', video.volume * boost); break;
+      case 'frameFwd': frameStep(1); break; case 'frameBack': frameStep(-1); break;
+      case 'speedUp': setSpeed(speed + 0.1); break; case 'speedDown': setSpeed(speed - 0.1); break; case 'speedUpFine': setSpeed(speed + 0.05); break; case 'speedDownFine': setSpeed(speed - 0.05); break; case 'speedReset': setSpeed(1); break;
+      case 'close': if (isFull()) void exitFull(); else close(); break;
+      case 'abLoop': abPress(); break; case 'setA': markA(); break; case 'setB': markB(); break; case 'clearAb': abClear(); break; case 'abStrip': toggleAbStrip(); break;
+      case 'savePicture': void saveFrame(); break; case 'savePictureClean': void saveFrame({ subs: false }); break;
+      case 'shotSheet': toggleFrameStrip(false); toggleFramePad(true, 'shot'); break; case 'frameStrip': toggleFrameStrip(); break;
+      case 'clipMark': clipMark(); break;
+      case 'toggleShotSubs': updatePrefs({ frameSubs: getPrefs().frameSubs !== true }); window.dispatchEvent(new Event('kt-subsprefs')); flashText(getPrefs().frameSubs ? t('frameSubsOn') : t('frameSubsOff')); break;
+      case 'toggleClipSubs': updatePrefs({ clipSubs: getPrefs().clipSubs !== true }); window.dispatchEvent(new Event('kt-subsprefs')); flashText(getPrefs().clipSubs ? t('stripClipSubsOn') : t('stripClipSubsOff')); break; case 'captureScenes': void captureSheet(); break;
+      case 'nextSub': S.cycleSub(); break; case 'nextAudio': cycleAudio(); break; case 'crop': cycleCrop(); break;
+      case 'rotate': rotate = ((rotate + 90) % 360) as 0; applyTransform(); flashText(`${localDigits(rotate)}°`); break;
+      case 'subDelayMinus': S.nudgeSub(-0.1); break; case 'subDelayPlus': S.nudgeSub(0.1); break; case 'syncHeard': S.syncMark('heard'); break; case 'syncSeen': S.syncMark('seen'); break;
+      case 'next': neighbour(1); break; case 'prev': neighbour(-1); break; case 'showTime': flashText(`${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`, true); break;
+      case 'info': infoSheet(); break; case 'bookmark': addBookmark(); break; case 'help': shortcutsSheet(); break;
+      case 'home': seekTo(0); break; case 'end': seekTo((video.duration || 1) - 1); break;
+      case 'seekPercent': { const d = /^(Digit|Numpad)(\d)$/.exec(e.code); if (!d || !video.duration) return false; seekTo(video.duration * Number(d[2]) / 10); break; }
+      default: return false;
+    }
+    return true;
+  }
+  /** Ctrl+T: the first press marks the clip's start (A, the A/B strip shown), the second its end and opens the clip
+   *  export with that range — the scissors' own flow. */
+  function clipMark() {
+    if (abA === null || abB !== null) { abA = null; abB = null; abState = { pending: null }; if (!abStrip) toggleAbStrip(true); abSetA(); return; }
+    abSetB(true); if (abB !== null) void cutSheet();
+  }
+  listen(window, 'keydown', onKey); listen(window, 'keyup', onKey);
 
   // ---- A/B, aspect, screenshot, pip, fullscreen
-  function abPress() { if (abA === null) { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); } else if (abB === null) { abB = Math.max(abA + 0.5, video.currentTime); flashText(`B ${fmtTime(abB)}`); abBtn.classList.add('on'); } else { abA = abB = null; abBtn.classList.remove('on'); flashText(t('abOff')); } drawMarks(); }
+  function abPress() { if (abA === null) { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); } else if (abB === null) { abB = Math.max(abA + 0.5, video.currentTime); flashText(`B ${fmtTime(abB)}`); abBtn.classList.add('on'); } else { abA = abB = null; abBtn.classList.remove('on'); flashText(t('abOff')); } drawMarks(); abStrip?.refresh(); }
   function drawMarks() {
     const d = video.duration || 1; const a = bar.querySelector('.kt-mark.a') as HTMLElement, b = bar.querySelector('.kt-mark.b') as HTMLElement; a.hidden = abA === null; b.hidden = abB === null; if (abA !== null) a.style.insetInlineStart = `${(abA / d) * 100}%`; if (abB !== null) b.style.insetInlineStart = `${(abB / d) * 100}%`;
     bar.querySelectorAll('.kt-bm').forEach((x) => x.remove()); if (video.duration) for (const m of marks) bar.append(h('i', { class: 'kt-bm', title: m.label, style: { insetInlineStart: `${(m.t / d) * 100}%` } }));
@@ -536,32 +572,39 @@ export function openPlayer(src: PlayerSource): void {
   const segSrc = src.localPath ?? src.url; let abState: AbState = { pending: null }; let segList: Segment[] = fileSegs(segSrc);
   const markerOn = () => { const m = getPrefs().abMarker ?? 'auto'; return m === 'on' || (m === 'auto' && document.documentElement.classList.contains('pc')); };
   const editable = !!src.localPath || /^blob:/.test(src.url);
-  const abGrip = h('span', { class: 'kt-abgrip', 'aria-hidden': 'true' });
-  const abA0 = h('button', { type: 'button', class: 'kt-ab-a', 'aria-label': t('abMarkA'), title: `${t('abMarkA')} (I)`, onclick: (e: Event) => { e.stopPropagation(); markA(); } }, 'A');
-  const abB0 = h('button', { type: 'button', class: 'kt-ab-b', 'aria-label': t('abMarkB'), title: `${t('abMarkB')} (O)`, onclick: (e: Event) => { e.stopPropagation(); markB(); } }, 'B');
-  const abPill = h('div', { class: 'kt-abpill', role: 'group', 'aria-label': t('abMarker'), dir: 'ltr', hidden: !markerOn() }, abGrip, abA0, abB0);
-  const ABPOS = 'kt.player.abpos';
-  const placePill = () => { let pos: { x: number; y: number } | null = null; try { pos = JSON.parse(localStorage.getItem(ABPOS) || 'null'); } catch { /* none */ } if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) { abPill.style.left = `${Math.max(0, Math.min(0.95, pos.x)) * 100}%`; abPill.style.top = `${Math.max(0.05, Math.min(0.9, pos.y)) * 100}%`; abPill.style.insetInlineEnd = 'auto'; } };
-  placePill();
-  abPill.addEventListener('pointerdown', (e) => {
-    if ((e.target as HTMLElement).closest('button')) { e.stopPropagation(); return; }
-    e.preventDefault(); e.stopPropagation(); try { abPill.setPointerCapture(e.pointerId); } catch { /* gone */ } const r0 = root.getBoundingClientRect(); const p0 = abPill.getBoundingClientRect(); const dx = e.clientX - p0.left, dy = e.clientY - p0.top;
-    const mv = (m: PointerEvent) => { const x = Math.max(0, Math.min(r0.width - p0.width, m.clientX - r0.left - dx)), y = Math.max(0, Math.min(r0.height - p0.height, m.clientY - r0.top - dy)); abPill.style.left = `${(x / r0.width) * 100}%`; abPill.style.top = `${(y / r0.height) * 100}%`; abPill.style.insetInlineEnd = 'auto'; };
-    const up = () => { abPill.removeEventListener('pointermove', mv); abPill.removeEventListener('pointerup', up); abPill.removeEventListener('pointercancel', up); const r = root.getBoundingClientRect(), p1 = abPill.getBoundingClientRect(); try { localStorage.setItem(ABPOS, JSON.stringify({ x: (p1.left - r.left) / r.width, y: (p1.top - r.top) / r.height })); } catch { /* private */ } };
-    abPill.addEventListener('pointermove', mv); abPill.addEventListener('pointerup', up); abPill.addEventListener('pointercancel', up);
-  });
+  // (PL1: the A|B pill became the A/B strip — floatStrip.ts, the same component as the frame strip: A · clear · B · the
+  // clip. Its A and B are the player's A/B loop's marks AND Capture's segment, so there is one A/B; its place starts
+  // where the pill was left.)
+  let abStrip: Strip | null = null;
+  const abMarks = (): AB.AbMarks => ({ a: abA, b: abB });
+  const syncAb = () => { abBtn.classList.toggle('on', abA !== null && abB !== null); drawMarks(); abStrip?.el.classList.toggle('pending', abA !== null && abB === null); abStrip?.refresh(); };
+  /** A set here (again: moved). `quiet`: from the strip (its own label shows the time). */
+  function abSetA(quiet = false) { const m = AB.setA(abMarks(), video.currentTime); abA = m.a; abB = m.b; abState = pressA(abState, video.currentTime); if (!quiet) flashText(`A ${fmtTime(abA ?? 0)}`); syncAb(); }
+  /** B set here: only after A (else refused — the strip shakes); the segment kept for Capture too. */
+  function abSetB(quiet = false) {
+    const r = AB.setB(abMarks(), video.currentTime); if (!r.ok) { abStrip?.shake('b'); flashText(t(abA === null ? 'abNeedA' : 'abBAfterA')); return; }
+    abB = r.marks.b; if (!quiet) flashText(`B ${fmtTime(abB ?? 0)}`);
+    const s2 = pressB(abState, video.currentTime, segList, video.duration || 0); if (s2.added) { abState = s2.state; segList = s2.segs; setFileSegs(segSrc, segList); if (!quiet) segDone(s2.added); }
+    syncAb();
+  }
+  function abClear() { const r = AB.clearAb(abMarks()); abA = abB = null; abState = { pending: null }; syncAb(); if (r.close) toggleAbStrip(false); else flashText(t('abOff')); }
+  function toggleAbStrip(on = !abStrip) {
+    abStrip?.remove(); abStrip = null; abBtn.setAttribute('aria-pressed', String(on)); if (!on) return;
+    abStrip = floatStrip(root, { key: 'ab', label: t('abStrip'), legacyPos: AB.LEGACY_AB_POS, cls: 'kt-abpill', items: [
+      { id: 'a', text: 'A', cls: 'kt-ab-a', label: t('abSetA'), run: () => abSetA(true), on: () => abA !== null, sub: () => (abA !== null ? fmtTime(abA) : '') },
+      { id: 'clear', icon: 'close', label: t('abClearStrip'), run: () => abClear() },
+      { id: 'b', text: 'B', cls: 'kt-ab-b', label: t('abSetB'), run: () => abSetB(true), on: () => abB !== null, sub: () => (abB !== null ? fmtTime(abB) : '') },
+      subsItem('clip'),
+      { id: 'cut', icon: 'scissors', label: t('toolCut'), disabled: () => !AB.canCut(abMarks()), run: () => void cutSheet() },
+    ] });
+    syncAb();
+  }
   function drawSegBar() {
     bar.querySelectorAll('.kt-segr, .kt-segp').forEach((x) => x.remove()); const d = video.duration; if (!d || !isFinite(d)) return;
     segList.forEach((s, i) => bar.append(h('i', { class: 'kt-segr', 'data-n': String(i + 1), title: `${t('abSegN', { n: localDigits(i + 1) })} ${fmtTime(s.a)}–${fmtTime(s.b)}`, style: { insetInlineStart: `${(s.a / d) * 100}%`, width: `${((s.b - s.a) / d) * 100}%` } })));
     if (abState.pending !== null) bar.append(h('i', { class: 'kt-segp', style: { insetInlineStart: `${(abState.pending / d) * 100}%` } }));
   }
-  function markA() { abState = pressA(abState, video.currentTime); abPill.classList.add('pending'); abA0.setAttribute('aria-pressed', 'true'); flashText(`A ${fmtTime(abState.pending ?? 0)}`); drawSegBar(); }
-  function markB() {
-    if (abState.pending === null) { flashText(t('abNeedA')); return; }
-    const r = pressB(abState, video.currentTime, segList, video.duration || 0); if (!r.added) { flashText(t('abBAfterA')); return; }
-    abState = r.state; segList = r.segs; abPill.classList.remove('pending'); abA0.removeAttribute('aria-pressed'); setFileSegs(segSrc, segList); drawSegBar();
-    flashText(`B ${fmtTime(r.added.b)}`); segDone(r.added);
-  }
+  const markA = () => abSetA(); const markB = () => abSetB();
   /** The new segment's card: open it in the editor, or save it as a clip now. */
   function segDone(sg: Segment) {
     root.querySelector('.kt-abdone')?.remove(); const n = segList.findIndex((x) => x.id === sg.id) + 1;
@@ -572,8 +615,8 @@ export function openPlayer(src: PlayerSource): void {
     root.append(el); window.setTimeout(() => el.remove(), 9000);
   }
   offs.push(onSegs((k) => { if (k === segKey(segSrc)) { segList = fileSegs(segSrc); drawSegBar(); } }));
-  root.append(abPill);
-  listen(window, 'kt-abmarker', () => { abPill.hidden = !markerOn(); });
+  if (markerOn()) requestAnimationFrame(() => { if (!playerGone && !abStrip) toggleAbStrip(true); });
+  listen(window, 'kt-abmarker', () => toggleAbStrip(markerOn()));
 
   const ASPECTS: PlayerPrefs['aspect'][] = ['fit', 'fill', 'stretch', '16:9', '4:3', '21:9'];
   function cycleAspect() { aspect = ASPECTS[(ASPECTS.indexOf(aspect) + 1) % ASPECTS.length]; applyAspect(); flashText(aspectName(aspect)); remember(key, { aspect }); }
@@ -596,26 +639,79 @@ export function openPlayer(src: PlayerSource): void {
   const shotName = (ext: string) => { const s0 = video.currentTime; const hh = Math.floor(s0 / 3600), m = Math.floor((s0 % 3600) / 60), sec = Math.floor(s0 % 60), ms = Math.floor((s0 % 1) * 1000); return `${src.name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'frame'} ${hh ? `${hh}.` : ''}${String(m).padStart(2, '0')}.${String(sec).padStart(2, '0')}.${String(ms).padStart(3, '0')}.${ext}`; };
   const shotFail = (e: unknown) => toast(t('frameSaveFailed', { why: String((e as Error)?.message ?? e).slice(0, 200) || '?' }), 'error', 8000);
   let shotBusy = false;
-  async function saveFrame(): Promise<void> {
-    if (shotBusy) return; const subs = getPrefs().frameSubs === true; const ext = shotExt(); const name = shotName(ext);
+  async function saveFrame(o: { subs?: boolean; quiet?: () => void } = {}): Promise<void> {
+    if (shotBusy) return; const subs = o.subs ?? getPrefs().frameSubs === true; const ext = shotExt(); const name = shotName(ext);
     if (mpv) {
       shotBusy = true;
       try {
         const r = await mpv.screenshot({ subs, name });
         const pl = ktPlugin() as unknown as { openWith?(o: { path?: string; url?: string; mime: string; title: string }): Promise<void> } | null;
         const where = r.path ? { path: r.path } : r.uri ? { url: r.uri } : null;
-        toast(t('frameSavedName', { name: r.name }), 'info', 7000, pl?.openWith && where ? { label: t('open'), run: () => void pl.openWith!({ ...where, mime: r.mime ?? 'image/*', title: r.name }).catch(shotFail) } : undefined);
+        if (o.quiet) o.quiet(); else toast(t('frameSavedName', { name: r.name }), 'info', 7000, pl?.openWith && where ? { label: t('open'), run: () => void pl.openWith!({ ...where, mime: r.mime ?? 'image/*', title: r.name }).catch(shotFail) } : undefined);
       } catch (e) { shotFail(e); } finally { shotBusy = false; }
       return;
     }
+    shotBusy = true;
     try {
-      const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight; if (!c.width || !c.height) throw new Error(t('screenshotFailed'));
-      const g = c.getContext('2d')!; g.filter = video.style.filter.replace(/url\([^)]*\)/g, '') || 'none'; g.drawImage(video, 0, 0);
-      // (The subtitles only when asked: an ASS track as libass drew it, in its own fonts; an SRT in the player's look.)
-      if (subs) { if (S.ass) g.drawImage(assCanvas, 0, 0, c.width, c.height); else drawCuesOn(g, c.width, c.height); }
-      if (ext === 'jpg') { g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); }
-      c.toBlob((b) => { if (!b) { shotFail(t('screenshotFailed')); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast(t('frameSavedName', { name })); }, ext === 'jpg' ? 'image/jpeg' : 'image/png', 0.92);
-    } catch { toast(t('screenshotFailed'), 'error'); }
+      const blob = await frameBlob(subs, ext); if (!blob) throw new Error(t('screenshotFailed'));
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      if (o.quiet) o.quiet(); else toast(t('frameSavedName', { name }));
+    } catch { toast(t('screenshotFailed'), 'error'); } finally { shotBusy = false; }
+  }
+  /** The frame on screen as a picture, at the VIDEO's own size. With the subtitles (PL1): through the app's ffmpeg when
+   *  it is here — libass drawing the styled subtitle at that moment, with the same fonts the player resolved (the
+   *  video's, beside it, the folder, the computer, the default), Arabic shaped, at the video's resolution —, else
+   *  composed here: the frame, then the subtitle layer once its fonts are loaded. */
+  async function frameBlob(subs: boolean, ext: 'png' | 'jpg'): Promise<Blob | null> {
+    if (subs && S.current && (src.localPath || /^https?:\/\/(127\.0\.0\.1|localhost)/.test(src.url))) {
+      try { const b = await ffmpegFrame(ext); if (b) return b; } catch { /* composed here, then */ }
+    }
+    const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight; if (!c.width || !c.height) return null;
+    const g = c.getContext('2d')!; g.filter = video.style.filter.replace(/url\([^)]*\)/g, '') || 'none'; g.drawImage(video, 0, 0); g.filter = 'none';
+    // (The subtitles only when asked: an ASS track as libass drew it, in its own fonts; an SRT in the player's look,
+    // its font loaded first.)
+    if (subs) { if (S.ass) g.drawImage(assCanvas, 0, 0, c.width, c.height); else { await (await import('./subFont')).ensureFace(getPrefs().subFont || DEFAULT_SUB_FONT); await document.fonts.ready; drawCuesOn(g, c.width, c.height); } }
+    if (ext === 'jpg') { g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); }
+    return new Promise((res) => c.toBlob(res, ext === 'jpg' ? 'image/jpeg' : 'image/png', 0.92));
+  }
+  /** The frame with its subtitle burnt in by ffmpeg (Capture's still route: renderStill — its fonts folder made by
+   *  the same resolver), read back; null when there is no ffmpeg here. */
+  async function ffmpegFrame(ext: 'png' | 'jpg'): Promise<Blob | null> {
+    const [{ captureIO }, J, R] = await Promise.all([import('../capture/io'), import('../capture/job'), import('../capture/recipe')]); const io = captureIO(); if (io.kind === 'web') return null;
+    const P = getPrefs(); const cur = S.current!; const at = video.currentTime; const id = `shot-${Date.now()}`;
+    const fonts: Record<string, Uint8Array> = {}; for (let i = 0; i < S.packFonts.length; i++) { try { fonts[`pack-font-${i}.ttf`] = new Uint8Array(await (await fetch(S.packFonts[i])).arrayBuffer()); } catch { /* gone */ } }
+    const source = { src: src.localPath ?? src.url, name: src.name, fonts, subtitle: { name: cur.name, ass: cur.ass ? (await import('./subFont')).styledText(cur.ass) : undefined, cues: cur.cues, delay: S.subDelay, style: { font: P.subFont || DEFAULT_SUB_FONT, size: P.subSize, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, bold: P.subBold, italic: P.subItalic, pos: P.subPos, background: P.subBackground } } };
+    const out = await io.temp(`${id}.${ext}`, '');
+    try {
+      const r = await J.renderStill(source, { ...R.DEFAULT_RECIPE, subs: 'drawn', width: 0, format: ext, quality: 92 }, at, out, id, {}, io);
+      const b = r.bytes ?? await io.read(out); return b && b.length > 100 ? new Blob([b as Uint8Array<ArrayBuffer>], { type: ext === 'jpg' ? 'image/jpeg' : 'image/png' }) : null;
+    } finally { await io.remove(out).catch(() => undefined); }
+  }
+  // ---- PL1: the floating frame strip (floatStrip.ts): a frame back · the picture saved with the sheet's choices (a
+  // tick on the strip, no toast over the picture) · a frame on · close; held, the camera opens the full sheet.
+  let frameStrip: Strip | null = null;
+  /** (PL1) The strips' subtitles toggles: pictures (the sheet's «With subtitles», one stored value) and clips (the clip
+   *  sheet's «Burnt into the picture»), each told to the other controls live. Disabled, with the reason, when no
+   *  subtitle can be drawn; then saving goes on without. */
+  const picSubsWhy = (): string => (S.current || (mpv && mpv.tracks().some((x) => x.type === 'sub' && x.selected)) ? '' : t('stripNoSubs'));
+  const clipSubsWhy = (): string => (!S.current ? t(mpv && mpv.tracks().some((x) => x.type === 'sub' && x.selected) ? 'stripSubsPicture' : 'stripNoSubs') : '');
+  const subsItem = (which: 'pic' | 'clip'): import('./floatStrip').StripItem => {
+    const why = which === 'pic' ? picSubsWhy : clipSubsWhy; const on = () => (which === 'pic' ? getPrefs().frameSubs === true : getPrefs().clipSubs === true);
+    return { id: 'subs', icon: 'subtitles', cls: 'kt-fs-subs', label: t('stripWithSubs'), disabled: () => !!why(), pressed: () => !why() && on(),
+      title: () => why() || (on() ? t('stripWithSubs') : t('stripWithoutSubs')),
+      run: () => { updatePrefs(which === 'pic' ? { frameSubs: !on() } : { clipSubs: !on() }); window.dispatchEvent(new Event('kt-subsprefs')); } };
+  };
+  listen(window, 'kt-subsprefs', () => { frameStrip?.refresh(); abStrip?.refresh(); const sw = root.querySelector<HTMLInputElement>('.kt-shotpad .kt-fp-switch input'); if (sw) sw.checked = getPrefs().frameSubs === true; });
+  function toggleFrameStrip(on = !frameStrip) {
+    frameStrip?.remove(); frameStrip = null; if (on) { video.pause();
+      const st: Strip = floatStrip(root, { key: 'frames', label: t('floatControls'), items: [
+        { id: 'back', icon: 'rewind', label: t('frameBack'), repeat: true, run: () => frameStep(-1) },
+        { id: 'shot', icon: 'camera', label: t('frameSave'), run: () => void saveFrame({ subs: !picSubsWhy() && getPrefs().frameSubs === true, quiet: () => st.tick('shot') }), hold: () => { toggleFrameStrip(false); toggleFramePad(true, 'shot'); } },
+        { id: 'fwd', icon: 'fastForward', label: t('frameForward'), repeat: true, run: () => frameStep(1) },
+        subsItem('pic'),
+        { id: 'close', icon: 'close', label: t('floatClose'), run: () => toggleFrameStrip(false) },
+      ] }); frameStrip = st; }
+    drawTools();
   }
   /** The camera: the «Save frame» pad on the video. */
   function screenshot() { toggleFramePad(true, 'shot'); }
@@ -623,7 +719,7 @@ export function openPlayer(src: PlayerSource): void {
   function drawCuesOn(g: CanvasRenderingContext2D, w: number, hh: number): void {
     if (!S.current || S.current.ass) return; const now = cuesAt(S.current.cues, (video.currentTime - S.subDelay) / S.speedNow()); if (!now.length) return;
     const P = getPrefs(); const size = Math.round((hh / 18) * (P.subSize / 100)); g.save();
-    g.font = `${P.subItalic ? 'italic ' : ''}${P.subBold ? '700' : '500'} ${size}px ${P.subFont ? `"${P.subFont}", ` : ''}sans-serif`; g.textAlign = 'center'; g.textBaseline = 'bottom';
+    g.font = `${P.subItalic ? 'italic ' : ''}${P.subBold ? '700' : '500'} ${size}px "${P.subFont || DEFAULT_SUB_FONT}", 'KT Uthman', sans-serif`; g.direction = 'inherit'; g.textAlign = 'center'; g.textBaseline = 'bottom';
     const lines = now.filter((c) => !c.top).flatMap((c) => S.plain(c.text).split('\n')); const topLines = now.filter((c) => c.top).flatMap((c) => S.plain(c.text).split('\n'));
     const paint = (ls: string[], y0: number, up: boolean) => { let y = y0; for (const ln of up ? [...ls].reverse() : ls) { if (P.subBackground === 'box') { const m = g.measureText(ln); g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(w / 2 - m.width / 2 - size * 0.3, y - size * 1.1, m.width + size * 0.6, size * 1.25); } g.lineWidth = Math.max(1, P.subOutlineWidth * (hh / 720) * 2); g.strokeStyle = P.subOutline; g.lineJoin = 'round'; if (P.subBackground !== 'none') g.strokeText(ln, w / 2, y); g.fillStyle = P.subColor; g.fillText(ln, w / 2, y); y += up ? -size * 1.25 : size * 1.25; } };
     paint(lines, hh - hh * 0.04 - (hh * 0.9 * (100 - P.subPos)) / 100, true); paint(topLines, size * 1.3 + hh * 0.03, false);
@@ -859,7 +955,7 @@ export function openPlayer(src: PlayerSource): void {
     { id: 'sleep', icon: 'timer', label: t('sleepTimer'), run: () => sleepSheet(), on: () => !!sleepAt },
     { id: 'quality', icon: 'hq', label: t('toolQuality'), run: () => qualitySheet() },
     { id: 'cut', icon: 'scissors', label: t('toolCut'), run: () => void cutSheet() },
-    { id: 'shot', icon: 'camera', label: t('screenshot'), run: () => toggleFramePad(!(framePad && padMode === 'shot'), 'shot'), on: () => !!framePad && padMode === 'shot' },
+    { id: 'shot', icon: 'camera', label: t('screenshot'), run: () => { if (getPrefs().shotOpens === 'strip') { toggleFramePad(false); toggleFrameStrip(); } else toggleFramePad(!(framePad && padMode === 'shot'), 'shot'); }, on: () => (!!framePad && padMode === 'shot') || !!frameStrip },
     { id: 'capture', icon: 'grid', label: t('capTool'), run: () => void captureSheet() },
     { id: 'bookmark', icon: 'bookmarkAdd', label: t('addBookmark'), run: () => addBookmark() },
     { id: 'jump', icon: 'clock', label: t('jumpToTime'), run: () => jumpSheet() },
@@ -872,7 +968,9 @@ export function openPlayer(src: PlayerSource): void {
   function toolButton(x: Tool, withLabel = false): HTMLElement {
     // (The bar's own speed, A/B, aspect and skip buttons kept: their labels follow what they set.)
     if (!withLabel && x.id === 'speed') return speedBtn; if (!withLabel && x.id === 'ab') return abBtn; if (!withLabel && x.id === 'aspect') return aspectBtn; if (!withLabel && x.id === 'skip') return skipBtn;
-    const b = h('button', { type: 'button', class: (withLabel ? 'kt-tool' : 'icon-btn') + (x.on?.() ? ' on' : ''), 'data-tool': x.id, title: x.label, 'aria-label': x.label, 'aria-pressed': x.on ? String(!!x.on()) : null, onclick: () => x.run() }, x.text ? h('b', { class: 'kt-tool-text' }, x.text) : icon(x.icon), withLabel ? h('span', null, x.label) : null);
+    // (PL1: a computer's tooltip names the key in force — the camera's and the scissors'.)
+    const kh = nativePlatformIs('desktop') ? KT.keyHint(x.id === 'shot' ? 'savePicture' : x.id === 'cut' ? 'clipMark' : x.id === 'capture' ? 'captureScenes' : '') : '';
+    const b = h('button', { type: 'button', class: (withLabel ? 'kt-tool' : 'icon-btn') + (x.on?.() ? ' on' : ''), 'data-tool': x.id, title: kh ? `${x.label} (${kh})` : x.label, 'aria-label': x.label, 'aria-pressed': x.on ? String(!!x.on()) : null, onclick: () => x.run() }, x.text ? h('b', { class: 'kt-tool-text' }, x.text) : icon(x.icon), withLabel ? h('span', null, x.label) : null);
     // (The camera held: the frame saved at once, with the pad's remembered choices.)
     if (x.id === 'shot' && !withLabel) onLongPress(b, () => void saveFrame());
     return b;
@@ -943,7 +1041,7 @@ export function openPlayer(src: PlayerSource): void {
         b.addEventListener('pointerdown', (e) => { e.stopPropagation(); stopRepeat(); fn(); repeatTimer = window.setTimeout(() => { repeatTimer = window.setInterval(fn, 110); }, 420); });
         for (const ev of ['pointerup', 'pointercancel', 'pointerleave'] as const) b.addEventListener(ev, stopRepeat); return b; };
       const secStep = (d: number) => { video.pause(); seekTo(Math.max(0, video.currentTime + d)); window.setTimeout(paint, 200); };
-      const subsSw = h('input', { type: 'checkbox', checked: getPrefs().frameSubs === true, 'aria-label': t('frameSubsSwitch'), onchange: () => updatePrefs({ frameSubs: subsSw.checked }) }) as HTMLInputElement;
+      const subsSw = h('input', { type: 'checkbox', checked: getPrefs().frameSubs === true, 'aria-label': t('frameSubsSwitch'), onchange: () => { updatePrefs({ frameSubs: subsSw.checked }); window.dispatchEvent(new Event('kt-subsprefs')); } }) as HTMLInputElement;
       const seg = h('div', { class: 'kt-fp-seg', role: 'group', 'aria-label': t('frameFormat') });
       const drawSeg = () => seg.replaceChildren(...(['png', 'jpg'] as const).map((f) => h('button', { type: 'button', class: 'kt-fp-segbtn' + (shotExt() === f ? ' on' : ''), 'aria-pressed': String(shotExt() === f), onclick: (e: Event) => { e.stopPropagation(); updatePrefs({ frameFormat: f }); drawSeg(); } }, f.toUpperCase())));
       drawSeg();
@@ -954,7 +1052,8 @@ export function openPlayer(src: PlayerSource): void {
         h('div', { class: 'kt-fp-line' }, h('span', null, t('frameFormat')), seg),
         h('div', { class: 'kt-fp-acts' },
           h('button', { type: 'button', class: 'btn primary small', onclick: (e: Event) => { e.stopPropagation(); void saveFrame(); } }, icon('camera'), h('span', null, t('frameSavePicture'))),
-          h('button', { type: 'button', class: 'btn tonal small', onclick: (e: Event) => { e.stopPropagation(); const at = video.currentTime; toggleFramePad(false); void cutSheet(at); } }, icon('scissors'), h('span', null, t('frameClipHere')))),
+          // (PL1: «Make a clip from here» left to the bar's scissors; in its place the floating frame strip.)
+          h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'float', onclick: (e: Event) => { e.stopPropagation(); toggleFramePad(false); toggleFrameStrip(true); } }, icon('railFloat'), h('span', null, t('floatControls')))),
         // (Many at once — the episode's main scenes as pictures, a grid, GIFs: Capture, the single picture's neighbour.)
         h('button', { type: 'button', class: 'btn tonal small kt-fp-capture', onclick: (e: Event) => { e.stopPropagation(); toggleFramePad(false); void captureSheet(); } }, icon('grid'), h('span', null, t('capTitle'))),
         h('small', { class: 'kt-fp-hint' }, t('frameQuickHint')));
@@ -1046,10 +1145,10 @@ export function openPlayer(src: PlayerSource): void {
     void tick(); statsTimer = window.setInterval(() => void tick(), 1000);
   }
   /** The keys, as a list (a computer's keyboard). */
+  /** The «?» list: the reader's real keys, from the one key table, by group. */
   function shortcutsSheet() {
-    const sh = openSheet(t('shortcutsTitle'), t('close'));
-    const keys: [string, string][] = [['Space / K', t('play') + ' / ' + t('pause')], ['← →', t('scSeek')], ['↑ ↓', t('scVolume')], ['F', t('fullscreen')], ['M', t('scMute')], [', .', t('frameBack') + ' / ' + t('frameForward')], ['A', t('toolAbLoop')], ['S', t('screenshot')], ['V', t('scNextSub')], ['B', t('scNextAudio')], ['C', t('scCrop')], ['R', t('scRotate')], ['Z X', t('scSubDelay')], ['N P', t('next') + ' / ' + t('previous')], ['T', t('scShowTime')], ['I / O', t('abKeys')], ['Shift+I', t('mediaInfo')], ['0–9', t('scJumpPct')], ['Home / End', t('scStartEnd')], ['Esc', t('close')], ['?', t('shortcutsTitle')]];
-    sh.body.append(h('div', { class: 'info-list' }, ...keys.map(([k, v]) => h('div', { class: 'row' }, h('kbd', { dir: 'ltr' }, k), h('span', null, v)))));
+    const sh = openSheet(t('shortcutsTitle'), t('close')); const tbl = KT.keysOf(KT.loadKeys());
+    for (const g of KT.KEY_GROUPS) sh.body.append(h('h4', null, t(`scGroup_${g}` as 'scGroup_playback')), h('div', { class: 'info-list' }, ...KT.KEY_ACTIONS.filter((x) => x.group === g && tbl[x.id].length).map((x) => h('div', { class: 'row' }, h('kbd', { dir: 'ltr' }, x.id === 'seekPercent' ? '0–9' : tbl[x.id].map(KT.comboLabel).join(' / ')), h('span', null, t(x.label as 'scPlayPause'))))));
   }
   drawTools();
   function moreSheet() {
@@ -1143,7 +1242,7 @@ export function openPlayer(src: PlayerSource): void {
     const P = getPrefs();
     const capMarks = (times: number[] | null) => { bar.querySelectorAll('.kt-capmark').forEach((x) => x.remove()); const D = video.duration; if (!times || !D || !isFinite(D)) return; for (const tm of times) bar.append(h('i', { class: 'kt-capmark', 'aria-hidden': 'true', style: { left: `${Math.max(0, Math.min(100, (tm / D) * 100))}%` } })); };
     openCapture({ video, marks: capMarks, ab: abA !== null && abB !== null ? { a: abA, b: abB } : null, seek: (tm) => { video.pause(); seekTo(tm); }, hasSubtitle: !!S.current || !!(mpv && mpv.tracks().some((x) => x.type === 'sub')), source: { src: src.localPath ?? src.url, name: src.name, meta: src.meta ? { show: (src.meta as { title?: string }).title, ep: (src.meta as { episode?: number }).episode !== undefined ? String((src.meta as { episode?: number }).episode) : undefined } : undefined, chapters: chapters.length ? chapters : undefined, fonts, stream,
-      subtitle: S.current ? { name: S.current.name, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay, style: { font: P.subFont, size: P.subSize, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, bold: P.subBold, italic: P.subItalic, pos: P.subPos, background: P.subBackground } } : undefined } });
+      subtitle: S.current ? { name: S.current.name, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay, style: { font: P.subFont || DEFAULT_SUB_FONT, size: P.subSize, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, bold: P.subBold, italic: P.subItalic, pos: P.subPos, background: P.subBackground } } : undefined } });
   }
 
   // ---- another player's extras: the ambient glow, chapters, skipping openings (the skip-times service), another player
@@ -1224,7 +1323,7 @@ export function openPlayer(src: PlayerSource): void {
     if (src.forCaller) void import('../native').then(({ ktPlugin }) => (ktPlugin() as unknown as { playerDone?(o: { position: number; duration: number; endBy: string }): Promise<void> } | null)?.playerDone?.({ position: Math.round(video.currentTime * 1000), duration: Math.round((video.duration || 0) * 1000), endBy: video.ended ? 'playback_completion' : 'user' })).catch(() => undefined);
     // (A watched episode let go now, when that is the choice — once the player has let go of its file.)
     if (watchedSent && src.task) { const tk = src.task; setTimeout(() => void import('../downloads/episodeCache').then((c) => c.afterPlayback(tk)).then((gone) => { if (gone) toast(t('episodeDeletedWatched')); }), 800); }
-    guard?.stop(); guard = null; converted?.stop(); converted = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; void d?.streamDone?.({ id: src.task.id }).catch(() => undefined); } window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); window.clearInterval(statsTimer); beside?.stop(); sound?.close(); if (mpv) { mpv.close(); mpvDone(); } preview?.dispose(); sheets?.stop(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onHidden); window.removeEventListener('resize', drawTools); stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); S.free(); window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); { const at = location.hash; const tk = src.task; const after = src.after; const on = goingOn; const asked = () => import('./streamKeep').then((K) => K.left(tk, on)).catch(() => undefined);
+    guard?.stop(); guard = null; converted?.stop(); converted = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; void d?.streamDone?.({ id: src.task.id }).catch(() => undefined); } window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); window.clearInterval(statsTimer); beside?.stop(); sound?.close(); if (mpv) { mpv.close(); mpvDone(); } preview?.dispose(); sheets?.stop(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); document.removeEventListener('visibilitychange', onHidden); window.removeEventListener('resize', drawTools); stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); S.free(); window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); { const at = location.hash; const tk = src.task; const after = src.after; const on = goingOn; const asked = () => import('./streamKeep').then((K) => K.left(tk, on)).catch(() => undefined);
       // (The page and its sheet are put back first; the question about the episode comes over them.)
       if (on) void asked(); else void import('./returnTo').then((r) => { r.playerClosed({ watched: watchedSent, meta: src.task?.meta ?? src.meta, at }); try { after?.(); } catch { /* none */ } }).then(asked); }
     sessionOff?.(); mediaSessionOff();

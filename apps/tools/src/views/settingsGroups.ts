@@ -6,13 +6,13 @@
 import { h, icon } from '../ui/dom';
 import { t } from '../i18n';
 
-export const PLAYER_SUBS = ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while'] as const;
+export const PLAYER_SUBS = ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while', 'shortcuts'] as const;
 export type PlayerSub = typeof PLAYER_SUBS[number];
 const KEY = 'kt.settings.playerGroups';
 type Kept = { open?: PlayerSub[]; drill?: PlayerSub | '' };
 const kept = (): Kept => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Kept; } catch { return {}; } };
 const keep = (o: Kept) => { try { localStorage.setItem(KEY, JSON.stringify({ ...kept(), ...o })); } catch { /* full */ } };
-const titleOf = (id: PlayerSub): string => t(({ playback: 'ppPlayback', skipping: 'skipGroup', decoding: 'decodingGroup', sound: 'ppAudio', subtitles: 'ppSubtitles', while: 'playerExtrasGroup' } as const)[id]);
+const titleOf = (id: PlayerSub): string => t(({ playback: 'ppPlayback', skipping: 'skipGroup', decoding: 'decodingGroup', sound: 'ppAudio', subtitles: 'ppSubtitles', while: 'playerExtrasGroup', shortcuts: 'scSettings' } as const)[id]);
 /** Which sub-group a group of the player's own preferences goes into (by its first key: panel.ts's data-g). */
 export const subOfPanelGroup = (g: string): PlayerSub => (g === 'resume' ? 'playback' : g === 'audioLangs' ? 'sound' : g === 'autoSubs' ? 'subtitles' : g === 'hwdec' ? 'decoding' : 'while');
 

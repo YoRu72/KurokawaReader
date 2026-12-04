@@ -1,0 +1,123 @@
+// node tests/fontrows.cjs [en|ar] [--theme dark|light] [--shots <dir>] — Settings → Player (PL1), with fakes only:
+//   · Subtitles: «Default subtitle font» shows the app's Uthman face (default) and its picker (searchable);
+//   · a computer: «Font folder on this computer», «Fonts on this computer: N» from the installed fonts' index;
+//     the Shortcuts group is there; a phone: «Font folder on this phone», no Shortcuts group;
+//   · a phone's folder: chosen with the system picker (the tree's address kept — the persisted grant —, still there
+//     after a reload), its fonts copied and read by name («Fonts found: N», the list sheet), a revoked grant said with
+//     «Choose again», and «Forget»;
+//   · Shortcuts (a computer): the search, a key pressed (an Arabic layout's event works), a conflict with «Swap»,
+//     a system key refused, Reset per row, «Reset all shortcuts» with Undo.
+const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
+const argv = process.argv.slice(2); const flag = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
+const LANGS = argv.includes('en') ? ['en'] : argv.includes('ar') ? ['ar'] : ['en', 'ar']; const THEME = flag('--theme') || 'dark'; const SHOTS = flag('--shots');
+const DIST = path.join(__dirname, '..', 'dist'); const FONT = path.join(__dirname, 'fixtures', 'Caladea-Bold.ttf');
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
+const serve = () => http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
+  const f = p.startsWith('/font/') ? FONT : path.join(DIST, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
+});
+let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); if (!c) fails++; };
+const shot = async (p, name) => { if (SHOTS) { await p.waitForTimeout(450); await p.screenshot({ path: path.join(SHOTS, `PL1-${name}.png`) }); } };
+setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 400000).unref();
+
+async function open(br, port, kind, lang) {
+  const ctx = await br.newContext(kind === 'pc' ? { viewport: { width: 1280, height: 860 } } : { viewport: { width: 412, height: 900 }, hasTouch: true, isMobile: true });
+  await ctx.addInitScript(([k, lang, theme, port]) => {
+    const any = (o) => new Proxy(o, { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => ({})) });
+    if (!sessionStorage.getItem('fr-init')) { sessionStorage.setItem('fr-init', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', lang, uiMode: theme })); }
+    localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.firstrun', '1');
+    const grant = () => localStorage.getItem('fake.grant') === '1';
+    if (k === 'pc') window.kurokawaTools = any({ platform: 'desktop', available: true, os: 'win32', list: async () => [], onTasks: () => () => {},
+      fontDirs: async () => ['C:\\Windows\\Fonts', 'C:\\Users\\u\\AppData\\Local\\Microsoft\\Windows\\Fonts'],
+      fontIndex: async () => [{ path: 'C:\\Windows\\Fonts\\a.ttf', size: 9, mtime: 1, families: ['Sample Sans'] }, { path: 'C:\\Windows\\Fonts\\b.ttf', size: 9, mtime: 1, families: ['Sample Serif'] }, { path: 'C:\\Users\\u\\AppData\\Local\\Microsoft\\Windows\\Fonts\\c.otf', size: 9, mtime: 1, families: ['Hand Naskh'] }] });
+    else window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', PluginHeaders: [], Plugins: { KurokawaTools: any({
+      addListener: async (ev, cb) => { if (ev === 'fontSync') window.__fsync = cb; return { remove: () => undefined }; }, list: async () => ({ tasks: [] }), mpvAvailable: async () => ({ available: false }),
+      // (The system picker: a folder on the phone, its grant kept by Android — the fake keeps it in storage.)
+      pickDir: async () => { localStorage.setItem('fake.grant', '1'); return { dir: '/storage/emulated/0/Fonts', uri: 'content://fake.tree/Fonts', name: 'Fonts', treeWritable: false }; },
+      fontsSync: async (o) => { if (!grant()) throw new Error('noAccess'); window.__fsync?.({ id: o.id, done: 1, total: 1 }); return { dir: '/data/app/files/subfonts', files: [{ path: '/data/app/files/subfonts/Caladea-Bold.ttf', size: 1, mtime: 1 }], dropped: 0, droppedBytes: 0, archives: 2, name: 'Fonts' }; },
+      fontsForget: async () => { localStorage.removeItem('fake.grant'); },
+      listDir: async (o) => ({ entries: o.path === '/data/app/files/subfonts' ? [{ name: 'Caladea-Bold.ttf', path: '/data/app/files/subfonts/Caladea-Bold.ttf', dir: false, size: 1, mtime: 1 }] : [] }),
+      localUrl: async () => ({ url: `http://127.0.0.1:${port}/font/x.ttf` }),
+    }) } };
+  }, [kind, lang, THEME, port]);
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  const go = async () => { await p.goto(`http://127.0.0.1:${port}/#/settings/player`); await p.waitForSelector('#player .set-subs', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(600); };
+  const sub = async (id) => { const sec = await p.$(`.set-sub[data-sub="${id}"]`); if (!sec) return false; const open = await p.evaluate((id) => document.querySelector(`.set-sub[data-sub="${id}"]`).classList.contains('open'), id); if (!open) await p.evaluate((id) => document.querySelector(`.set-sub-head[data-sub="${id}"]`).click(), id); await p.waitForTimeout(300); return true; };
+  await go(); p.tap = (sel) => p.evaluate((sel) => { const e = document.querySelector(sel); e.scrollIntoView({ block: 'center' }); e.click(); }, sel);
+  return { ctx, p, errs, go, sub };
+}
+
+(async () => {
+  const web = serve().listen(0); const port = web.address().port; const br = await chromium.launch();
+  for (const lang of LANGS) {
+    const T = (en, ar) => (lang === 'ar' ? ar : en);
+    // ---- a computer
+    { const { ctx, p, errs, sub } = await open(br, port, 'pc', lang); const L = `pc ${lang}:`;
+      await sub('subtitles');
+      const r = await p.evaluate(() => ({ title: document.querySelector('.kt-fontdir-title')?.textContent, def: document.querySelector('[data-row="subfont"]')?.textContent, text: document.querySelector('#player').textContent }));
+      ok(`${L} «Font folder on this computer»`, r.title === T('Font folder on this computer', 'مجلد الخطوط على هذا الحاسوب'), r.title);
+      ok(`${L} the default subtitle font is the app's Uthman`, /KFGQPC Uthman Taha Naskh/.test(r.def || ''), r.def);
+      await p.waitForFunction((x) => document.querySelector('#player').textContent.includes(x), T('Fonts on this computer: 3', 'خطوط هذا الحاسوب، العدد: 3'), { timeout: 5000 }).catch(() => undefined);
+      ok(`${L} «Fonts on this computer: 3» from both Windows font folders`, (await p.evaluate(() => document.querySelector('#player').textContent)).includes(T('Fonts on this computer: 3', 'خطوط هذا الحاسوب، العدد: 3')));
+      await p.evaluate(() => document.querySelector('.kt-fontdir-group').scrollIntoView({ block: 'center' })); await shot(p, `fonts-pc-${lang}`);
+      await p.tap('[data-row="subfont"]'); await p.waitForSelector('.sheet .kt-fontlist');
+      ok(`${L} the default font's picker: the bundled face first, a search field`, await p.evaluate(() => !!document.querySelector('.sheet input[type=search]') && /KFGQPC Uthman/.test(document.querySelector('.sheet .kt-fontlist .dest-row')?.textContent || '')));
+      await shot(p, `fonts-default-pc-${lang}`); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+      // ---- Shortcuts
+      ok(`${L} the Shortcuts group is there`, await sub('shortcuts'));
+      await p.waitForSelector('.kt-key-row');
+      const row = (id) => `.kt-key-row[data-action="${id}"]`;
+      await p.fill('.kt-keys-box input[type=search]', 'PrtSc'); await p.waitForTimeout(150);
+      const shown = await p.evaluate(() => [...document.querySelectorAll('.kt-key-row')].map((r) => r.dataset.action));
+      ok(`${L} search by key: PrtSc finds the picture actions`, shown.includes('savePicture') && shown.includes('shotSheet') && !shown.includes('mute'), shown);
+      await p.fill('.kt-keys-box input[type=search]', ''); await p.waitForTimeout(150);
+      await p.tap(`${row('savePicture')} .kt-key-chip[data-key="KeyS"]`); await p.waitForTimeout(100);
+      ok(`${L} capture: «Press a key…»`, await p.evaluate(() => !!document.querySelector('.kt-key-chip.capturing')));
+      // (An Arabic layout: «ة» on the M key — the physical key counts.)
+      await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ة', code: 'KeyM', bubbles: true })));
+      await p.waitForSelector('.sheet .kt-keys-conflict', { timeout: 3000 }).catch(() => undefined);
+      const conf = await p.evaluate(() => document.querySelector('.sheet .kt-keys-conflict')?.textContent);
+      ok(`${L} a conflict said: «Already used by ⁨Mute⁩»`, !!conf && /Mute|كتم/.test(conf), conf);
+      await shot(p, `shortcuts-conflict-pc-${lang}`);
+      await p.tap('.sheet [data-act="swap"]'); await p.waitForTimeout(250);
+      const sw = await p.evaluate(() => ({ save: [...document.querySelectorAll('.kt-key-row[data-action="savePicture"] .kt-key-chip[data-key]')].map((b) => b.dataset.key), mute: [...document.querySelectorAll('.kt-key-row[data-action="mute"] .kt-key-chip[data-key]')].map((b) => b.dataset.key), kept: localStorage.getItem('kt.player.keys') }));
+      ok(`${L} swapped: S↔M, kept on this device`, sw.save[0] === 'KeyM' && sw.mute[0] === 'KeyS' && !!sw.kept, sw);
+      await p.tap(`${row('mute')} .kt-key-chip.add`); await p.keyboard.down('Control'); await p.keyboard.press('KeyW'); await p.keyboard.up('Control'); await p.waitForTimeout(200);
+      ok(`${L} a system key refused with the reason`, await p.evaluate(() => /system|للنظام/.test(document.querySelector('.toast')?.textContent || '')));
+      await p.tap(`${row('mute')} [data-act="reset"]`); await p.waitForTimeout(150);
+      ok(`${L} Reset one row`, await p.evaluate(() => document.querySelector('.kt-key-row[data-action="mute"] .kt-key-chip[data-key]').dataset.key === 'KeyM'));
+      await p.tap('[data-act="reset-all"]'); await p.waitForTimeout(200);
+      ok(`${L} Reset all: nothing kept`, await p.evaluate(() => !localStorage.getItem('kt.player.keys')));
+      await p.evaluate(() => document.querySelector('.toast-act')?.click()); await p.waitForTimeout(250);
+      ok(`${L} …and Undo brings them back`, await p.evaluate(() => /KeyS/.test(localStorage.getItem('kt.player.keys') || '')));
+      await p.evaluate(() => document.querySelector('.kt-keys-box').scrollIntoView({ block: 'start' })); await shot(p, `shortcuts-pc-${lang}`);
+      ok(`${L} no page errors`, !errs.length, errs); await ctx.close(); }
+    // ---- a phone
+    { const { ctx, p, errs, go, sub } = await open(br, port, 'phone', lang); const L = `phone ${lang}:`;
+      ok(`${L} no Shortcuts group on a phone`, await p.evaluate(() => { const s = document.querySelector('.set-sub[data-sub="shortcuts"]'); return !s || s.hidden; }));
+      await sub('subtitles');
+      ok(`${L} «Font folder on this phone», no computer's fonts row`, await p.evaluate(([a, b]) => document.querySelector('.kt-fontdir-title')?.textContent === a && !document.querySelector('#player').textContent.includes(b), [T('Font folder on this phone', 'مجلد الخطوط على هذا الهاتف'), T('Fonts on this computer', 'خطوط هذا الحاسوب')]));
+      await p.tap('.kt-fontdir button'); // «Choose a folder»
+      await p.waitForFunction(() => /Caladea|1/.test(document.querySelector('.kt-fontdir').textContent) && !!document.querySelector('.kt-fontdir-path'), null, { timeout: 8000 }).catch(() => undefined);
+      const st = await p.evaluate(() => ({ text: document.querySelector('.kt-fontdir').textContent, s: JSON.parse(localStorage.getItem('kt.settings')) }));
+      ok(`${L} chosen with the system picker: the tree kept, its copy read («Fonts found: 1»)`, st.s.playerFontsTree === 'content://fake.tree/Fonts' && st.s.playerFontsDir === '/data/app/files/subfonts' && st.text.includes(T('Fonts found: 1', 'الخطوط الموجودة، العدد: 1')), st);
+      ok(`${L} archives said plainly (not read)`, st.text.includes(T('Archives are not read', 'لا تُقرأ الملفات المضغوطة')));
+      await p.evaluate(() => document.querySelector('.kt-fontdir-group').scrollIntoView({ block: 'center' })); await shot(p, `fonts-phone-${lang}`);
+      await p.evaluate(() => [...document.querySelectorAll('.kt-fontdir button')].find((b) => /Found fonts|الخطوط الموجودة/.test(b.textContent))?.click()); await p.waitForSelector('.sheet .kt-fontlist');
+      ok(`${L} the found fonts by their real names (name table), searchable`, await p.evaluate(() => /Caladea/.test(document.querySelector('.sheet .kt-fontlist').textContent) && !!document.querySelector('.sheet input[type=search]')));
+      await shot(p, `fonts-found-phone-${lang}`); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+      // (After a restart: still there.)
+      await go(); await sub('subtitles'); await p.waitForTimeout(300);
+      ok(`${L} remembered after a restart`, await p.evaluate((x) => document.querySelector('.kt-fontdir').textContent.includes(x), T('Fonts found: 1', 'الخطوط الموجودة، العدد: 1')));
+      // (The grant taken away: Rescan says so, with «Choose again».)
+      await p.evaluate(() => localStorage.removeItem('fake.grant'));
+      await p.evaluate(() => [...document.querySelectorAll('.kt-fontdir button')].find((b) => /Rescan|إعادة الفحص/.test(b.textContent))?.click()); await p.waitForTimeout(600);
+      const na = await p.evaluate(() => document.querySelector('.kt-fontdir').textContent);
+      ok(`${L} a revoked grant is said, with «Choose again»`, na.includes(T('The app can no longer read this folder.', 'لم يعد التطبيق قادرًا على قراءة هذا المجلد.')) && na.includes(T('Choose again', 'إعادة الاختيار')), na);
+      await p.evaluate(() => [...document.querySelectorAll('.kt-fontdir button')].find((b) => /Forget|نسيان/.test(b.textContent))?.click()); await p.waitForTimeout(400);
+      ok(`${L} Forget: no folder any more`, await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); return !s.playerFontsTree && !s.playerFontsDir; }));
+      ok(`${L} no page errors`, !errs.length, errs); await ctx.close(); }
+  }
+  await br.close(); web.close(); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
+})().catch((e) => { console.log('FAIL', e); process.exit(1); });

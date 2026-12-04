@@ -1,5 +1,6 @@
 // The player's subtitles: the tracks (the file's own, beside it, the add-on's search, a show's pack, those found by
 // themselves, those translated), how they are drawn and styled, their delay and sync, and the subtitles sheet.
+import { DEFAULT_SUB_FONT } from './fontResolve';
 import { getSettings } from '../settings';
 import { h, icon, iconButton, toast, openSheet, pickButton } from '../ui/dom';
 import { t, localDigits } from '../i18n';
@@ -13,7 +14,7 @@ import { ISO3 } from './engine';
 import type { MpvControl } from './mpv';
 import type { PlayerSource } from './source';
 
-export interface SubTrack { id: string; name: string; lang?: string; cues: Cue[]; ass?: string; fmt: string }
+export interface SubTrack { id: string; name: string; lang?: string; cues: Cue[]; ass?: string; fmt: string; /** Its file on the device, when it is one (fonts beside it are looked for there). */ path?: string }
 /** What the subtitles need of the player around them. */
 export interface SubsCtx {
   P: PlayerPrefs; src: PlayerSource; video: HTMLVideoElement; mpv: MpvControl | null; root: HTMLElement; title: HTMLElement;
@@ -58,7 +59,7 @@ export function subtitlesPart(c: SubsCtx) {
   }
   function applySubStyle() {
     const p = getPrefs(); const st = root.style;
-    st.setProperty('--sub-size', String(p.subSize)); st.setProperty('--sub-color', p.subColor); st.setProperty('--sub-lift', String(Math.max(0, 100 - p.subPos) / 100)); st.setProperty('--sub-font', p.subFont ? `"${p.subFont}", ` : ''); if (p.subFont) void import('./subFont').then((m) => m.ensureFace(p.subFont));
+    st.setProperty('--sub-size', String(p.subSize)); st.setProperty('--sub-color', p.subColor); st.setProperty('--sub-lift', String(Math.max(0, 100 - p.subPos) / 100)); { const fam = p.subFont || DEFAULT_SUB_FONT; st.setProperty('--sub-font', `"${fam}", `); void import('./subFont').then((m) => m.ensureFace(fam)); }
     st.setProperty('--sub-outline', p.subOutline); st.setProperty('--sub-outline-w', `${p.subOutlineWidth}px`); st.setProperty('--sub-bg-a', String(p.subBgOpacity / 100)); st.setProperty('--sub2-lift', String(Math.max(0, p.sub2Pos - 10) / 100)); st.setProperty('--sub2-size', String(p.sub2Size));
     root.classList.toggle('sub-bold', p.subBold); root.classList.toggle('sub-italic', p.subItalic); root.dataset.subBg = p.subBackground;
     // (Appearance: the accent, the seek bar, the shade, the title, the marks, the size — another player's page.)
@@ -111,32 +112,42 @@ export function subtitlesPart(c: SubsCtx) {
   }
   /** (undo-redo) The subtitle delay set outright (an Undo, the «0»), the sheet's box told when it is open. */
   function setSubDelay(v: number) { subDelay = clampDelay(v); applyTiming(); remember(key, { subDelay, subTimingTrack: timingKey() }); const box = document.querySelector<HTMLInputElement>('.kt-delay-box'); if (box) box.value = subDelay.toFixed(2); flashText(t('subDelayNow', { s: subDelay.toFixed(2) })); }
-  /** The fonts the release itself brings for its styled subtitles: the video's attachments (a Matroska's), and font
-   *  files in its torrent (a «Fonts» folder) once they are on the disk. */
-  async function fileFonts(): Promise<string[]> {
-    const out: string[] = [];
-    try { const E = await import('./embedded'); if (E.canReadEmbedded() && (src.localPath || /^https?:\/\/(127\.0\.0\.1|localhost)/.test(src.url))) out.push(...await E.attachedFonts(src.localPath ?? src.url)); } catch { /* none */ }
-    out.push(...packFonts);
-    const tk = src.task; if (tk) { const { localPathOf } = await import('../engine/localPath'); for (const f of tk.files.filter((g) => /\.(ttf|otf|ttc|woff2?)$/i.test(g.path) && g.size > 0 && g.done >= g.size).slice(0, 80)) { const lp = localPathOf(tk, f.index); const b = lp ? await readLocal(lp).catch(() => null) : null; if (b) out.push(URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>]))); } }
-    return out;
+  /** Where the fonts of this video's subtitles are looked for (fontSources.ts): its attachments, the font files that
+   *  came with it (a pack's, the torrent's «Fonts» folder once on the disk) and the folders beside it. */
+  let torrentFonts: { ref: string; bytes: Uint8Array }[] | null = null;
+  async function fontCtx(tr: SubTrack | null): Promise<import('./fontSources').FontContext> {
+    const E = await import('./embedded').catch(() => null);
+    const videoPath = E?.canReadEmbedded() && (src.localPath || /^https?:\/\/(127\.0\.0\.1|localhost)/.test(src.url)) ? src.localPath ?? src.url : undefined;
+    const tk = src.task;
+    if (tk && !torrentFonts) { torrentFonts = []; const { localPathOf } = await import('../engine/localPath'); for (const f of tk.files.filter((g) => /\.(ttf|otf|ttc|woff2?)$/i.test(g.path) && g.size > 0 && g.done >= g.size).slice(0, 80)) { const lp = localPathOf(tk, f.index); const b = lp ? await readLocal(lp).catch(() => null) : null; if (b) { const u = URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>])); torrentFonts.push({ ref: `url:${u}`, bytes: b }); } } }
+    return { videoPath, subPath: tr?.path, beside: [...packFonts.map((u) => ({ ref: `url:${u}`, names: packFontNames.get(u) ?? [] })), ...(torrentFonts ?? [])] };
   }
+  // (The reader's font folder read again in the background when it changed — once per app start.)
+  void import('./fontDir').then((D) => D.autoRescan()).catch(() => undefined);
+  /** The last styled subtitle's fonts: where each came from, and the names found nowhere (drawn in the default). */
+  let fontReport: import('./fontResolve').FontReport | null = null;
   async function useTrack(tr: SubTrack | null) {
     current = tr; timingFor(tr); ass?.free(); ass = null; dropFontUrls(); subBox.replaceChildren(); subTop.replaceChildren(); delete subBox.dataset.last; delete subTop.dataset.last;
     const SF = await import('./subFont'); const styled0 = tr?.ass ? SF.styledText(tr.ass) : '';
     // (A scale from «Sync to speech»: mpv takes it as sub-speed; the page's styled renderer has none, so its times are scaled.)
     const styled = styled0 && !mpv && speedNow() !== 1 ? (await import('./subsync')).scaleAssTimes(styled0, speedNow()) : styled0;
-    if (mpv) { await SF.mpvFont((n, v) => mpv!.set(n, v)); mpv.setTrack('sub', 'no'); applyTiming(); if (tr?.ass && !getPrefs().subAssOverride) { mpv.addSub(styled, tr.name, true); assCanvas.hidden = true; remember(key, { sub: tr.id }); return; } }
+    if (mpv) { await SF.mpvFont((n, v) => mpv!.set(n, v)); mpv.setTrack('sub', 'no'); applyTiming(); if (tr?.ass && !getPrefs().subAssOverride) { mpv.addSub(styled, tr.name, true); assCanvas.hidden = true; remember(key, { sub: tr.id }); void reportFonts(tr, styled); return; } }
     // (Start first: the styled-subtitle renderer, its fonts and the fonts in the video wait for the first frame.)
     if (tr?.ass && !getPrefs().subAssOverride && !mpv) { await firstFrame; if (current !== tr || c.gone()) return; }
-    if (tr?.ass && !getPrefs().subAssOverride) { const own = await import('./fonts').then((m) => m.availableFor(styled)).catch(() => ({})); const ff = await fileFonts();
-      // (No fonts in the video nor the torrent, and Arabic lines: Uthman Taha Naskh for whatever font they name that is not here.)
-      const uth = !ff.length && !getPrefs().subFont && /[\u0600-\u06FF]/.test(styled) ? { name: 'kt uthman', url: new URL((await import('../assets/fonts/UthmanTN1.woff2')).default, new URL('assets/', document.baseURI)).href } : undefined;
-      // (The font files made addresses for this renderer: let go with it — the pack's stay until the player closes.)
-      for (const u of [...ff.filter((x) => !packFonts.includes(x)), ...Object.values(own)]) if (u.startsWith('blob:')) trackFonts.push(u);
+    if (tr?.ass && !getPrefs().subAssOverride) {
+      // (One resolver for every drawer — fontSources.ts: each named font from the video, beside it, the reader's
+      // folder, the computer, the app; the default — Uthman Taha Naskh — for a name found nowhere, never the
+      // renderer's own Latin-only face. The addresses made here are let go with the renderer.)
+      const FS = await import('./fontSources'); const made: string[] = [];
+      const rf = await FS.rendererFonts(styled, await fontCtx(tr), made).catch(() => null); trackFonts.push(...made);
+      fontReport = rf?.report ?? null; window.dispatchEvent(new CustomEvent('kt-fontreport'));
       if (current !== tr || c.gone()) { dropFontUrls(); return; }
-      ass = await createAssRenderer(video, assCanvas, styled, ff, own, uth); if (ass) { ass.setOffset(-subDelay); assCanvas.hidden = false; } } else assCanvas.hidden = true;
+      const fallback = rf?.fallback ?? { name: 'kt uthman', url: new URL((await import('../assets/fonts/UthmanTN1.woff2')).default, new URL('assets/', document.baseURI)).href };
+      ass = await createAssRenderer(video, assCanvas, styled, rf?.urls ?? [], {}, fallback); if (ass) { ass.setOffset(-subDelay); assCanvas.hidden = false; } } else { assCanvas.hidden = true; fontReport = null; }
     remember(key, { sub: tr?.id });
   }
+  /** mpv draws the styled subtitle itself: the report still made, for the subtitle sheet's line. */
+  async function reportFonts(tr: SubTrack, styled: string) { try { const FS = await import('./fontSources'); const r = await FS.resolveFor(styled, await fontCtx(tr)); if (current === tr) { fontReport = r.report; window.dispatchEvent(new CustomEvent('kt-fontreport')); } } catch { /* none */ } }
   function cycleSub() { chosenByHand = true; if (!tracks.length) { void subsSheet(); return; } const i = current ? tracks.indexOf(current) : -1; const nx = tracks[i + 1] ?? null; void useTrack(nx); flashText(nx ? nx.name : t('subsOff')); }
   // (The subtitle in the first of the preferred languages that came is the one shown — unless one was chosen by
   // hand, or this video's own choice was remembered.)
@@ -197,12 +208,12 @@ export function subtitlesPart(c: SubsCtx) {
     }
   })();
   // Subtitles beside a local file (same base name) are offered first.
-  void (async () => { if (!src.localPath) return; const list = (await siblingFiles(src.localPath)).filter((x) => /\.(srt|ass|ssa|vtt)$/i.test(x)).slice(0, 8); for (const f of list) { const b = await readLocal(f); if (b) { const tr = await addTrackFromBytes(f.split(/[\\/]/).pop()!, b); if (tr) offer(tr, list.length === 1); } } })();
+  void (async () => { if (!src.localPath) return; const list = (await siblingFiles(src.localPath)).filter((x) => /\.(srt|ass|ssa|vtt)$/i.test(x)).slice(0, 8); for (const f of list) { const b = await readLocal(f); if (b) { const tr = await addTrackFromBytes(f.split(/[\\/]/).pop()!, b); if (tr) { tr.path = f; offer(tr, list.length === 1); } } } })();
 
   // The show's subtitle pack (./subPacks): this episode's file loaded by itself — the one chosen by hand for it, else
   // the match — before the online search, which then leaves it be; every candidate a track to switch to.
   let trackFonts: string[] = []; const dropFontUrls = () => { for (const u of trackFonts) URL.revokeObjectURL(u); trackFonts = []; };
-  let packFonts: string[] = []; let packInfo: { key: string; want: import('./subMatch').Want; scan: import('./subPacks').PackScan; file?: import('./subPacks').PackFile; cands: import('./subPacks').PackFile[]; manual: boolean; ranked: import('./subPacks').PickResult['ranked']; guess: boolean } | null = null;
+  let packFonts: string[] = []; const packFontNames = new Map<string, string[]>(); let packInfo: { key: string; want: import('./subMatch').Want; scan: import('./subPacks').PackScan; file?: import('./subPacks').PackFile; cands: import('./subPacks').PackFile[]; manual: boolean; ranked: import('./subPacks').PickResult['ranked']; guess: boolean } | null = null;
   const packTracks = new Map<string, import('./subPacks').PackFile>();
   /** The cue spans read of the pack's files loaded so far (by ./subPacks packFileId), for the tie-break by length. */
   const packSpans = new Map<string, { first: number; last: number }>();
@@ -210,7 +221,7 @@ export function subtitlesPart(c: SubsCtx) {
   const pickExtra = (title?: string): import('./subPacks').PickExtra => ({ videoName: (src.localPath ?? src.name).split(/[\\/]/).pop(), duration: Number.isFinite(video.duration) && video.duration > 0 ? video.duration : undefined, titles: title ? [title] : undefined, spans: packSpans });
   async function packFile(f: import('./subPacks').PackFile, also: import('./subPacks').PackFile[] = []): Promise<SubTrack | null> {
     const PK = await import('./subPacks'); let mine: SubTrack | null = null;
-    if (/\.(ass|ssa)$/i.test(f.path) && !packFonts.length && packInfo) for (const ft of packInfo.scan.fonts.slice(0, 80)) { const b = await PK.readPackFile(ft).catch(() => null); if (b) packFonts.push(URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>]))); }
+    if (/\.(ass|ssa)$/i.test(f.path) && !packFonts.length && packInfo) for (const ft of packInfo.scan.fonts.slice(0, 80)) { const b = await PK.readPackFile(ft).catch(() => null); if (b) { const u = URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>])); packFonts.push(u); packFontNames.set(u, (await import('./fonts')).familyNames(b)); } }
     for (const c of [f, ...also.filter((x) => x !== f)].slice(0, 12)) { const b = await PK.readPackFile(c).catch(() => null); if (!b) continue; const tr = await addTrackFromBytes(c.path.split('/').pop() ?? c.path, b); if (tr) { packTracks.set(tr.id, c); if (tr.cues.length) packSpans.set(PK.packFileId(c), { first: tr.cues[0].start, last: Math.max(...tr.cues.map((x) => x.end)) }); if (c === f) mine = tr; } }
     return mine;
   }
@@ -357,6 +368,25 @@ export function subtitlesPart(c: SubsCtx) {
     return [row];
   }
   let subsyncSigned: ((v: number) => string) | null = null;
+  /** The subtitle sheet's fonts line (PL1): «Fonts: 6 from the file · 1 from your folder · 1 missing (Name) →
+   *  default», and for a missing font the hint to put it in the font folder (no folder yet: «Add a fonts folder»).
+   *  Never silent: told again when the report changes while the sheet is open. */
+  function fontsLine(closeSheet: () => void): HTMLElement {
+    const box = h('div', { class: 'kt-fonts-line', 'aria-live': 'polite' });
+    const draw = () => {
+      const r = fontReport; if (!r || !current?.ass) { box.hidden = true; box.replaceChildren(); return; } box.hidden = false;
+      const words: Record<string, string> = { file: 'fontsFromFile', beside: 'fontsFromBeside', folder: 'fontsFromFolder', computer: 'fontsFromComputer', bundled: 'fontsFromBundled' };
+      const parts: string[] = []; for (const k of ['file', 'beside', 'folder', 'computer', 'bundled'] as const) if (r.counts[k]) parts.push(t(words[k] as 'fontsFromFile', { n: localDigits(r.counts[k]) }));
+      const miss = r.missing.length ? t('fontsMissing', { n: localDigits(r.missing.length), names: r.missing.slice(0, 3).join(', ') + (r.missing.length > 3 ? '…' : '') }) : '';
+      box.replaceChildren(h('span', { class: 'kt-fonts-text' }, icon('type'), h('span', null, h('b', null, t('fontsLine')), ' ', [...parts, miss].filter(Boolean).join(' · ') || '—')));
+      if (r.missing.length) {
+        const hasFolder = !!(getSettings().playerFontsDir || getSettings().playerFontsTree);
+        box.append(h('small', { class: 'hint' }, t('fontsFindHint')), ...(hasFolder ? [] : [h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'add-font-folder', onclick: () => { void import('./fontDir').then(async (D) => { const r2 = await D.chooseFolder().catch(() => null); if (r2) { closeSheet(); void useTrack(current); } }); } }, icon('folder'), t('fontsAddFolder'))]));
+      }
+    };
+    draw(); const on = () => { if (!box.isConnected) { window.removeEventListener('kt-fontreport', on); return; } draw(); }; window.addEventListener('kt-fontreport', on);
+    return box;
+  }
   async function subsSheet() {
     const subFontRows = (await import('./subFont')).fontRows(() => { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); if (current?.ass || mpv) void useTrack(current); });
     const sh = openSheet(t('navSubs'), t('close')); const p = getPrefs();
@@ -397,7 +427,7 @@ export function subtitlesPart(c: SubsCtx) {
     const packBox = await packRows(() => sh.close()); const autoBox = autoRows(() => sh.close());
     // (The video has its own subtitles: other ones on demand — the same search, nothing applied by itself.)
     if (ownLangs().count && autoState?.state !== 'looking' && getSettings().addons.includes('subtitles')) list.append(h('button', { type: 'button', class: 'dest-row kt-auto-get', onclick: () => { sh.close(); void runAuto(false).then(() => { if (!c.gone()) void subsSheet().then(() => document.querySelector('.sheet .kt-auto')?.scrollIntoView({ block: 'start' })); }); } }, icon('search'), h('span', { class: 'name' }, t('subGetOther'))));
-    sh.body.append(list, ...(autoBox ? [autoBox] : []), packBox, fileIn, actions, ...(exportRow ? [exportRow] : []), ...(second ? [second] : []), trBox,
+    sh.body.append(list, fontsLine(sh.close), ...(autoBox ? [autoBox] : []), packBox, fileIn, actions, ...(exportRow ? [exportRow] : []), ...(second ? [second] : []), trBox,
       h('h4', null, t('subTiming')), ...speechRow(delay),
       h('div', { class: 'row' }, h('span', null, t('subDelay'), h('small', { class: 'src' }, t('subDelayHint'))), h('div', { class: 'progress-ctl' }, holdButton('minus', t('less'), () => nudge(-0.05)), delay, holdButton('plus', t('more'), () => nudge(0.05)),
         // (undo-redo) Back to no delay in one tap, and Undo for it.
@@ -612,12 +642,12 @@ export function subtitlesPart(c: SubsCtx) {
     return box;
   }
   return {
-    get tracks() { return tracks; }, get current() { return current; }, get secondary() { return secondary; }, get ass() { return ass; }, get packFonts() { return packFonts; },
+    get tracks() { return tracks; }, get current() { return current; }, get secondary() { return secondary; }, get ass() { return ass; }, get packFonts() { return packFonts; }, get fontReport() { return fontReport; }, fontCtx: () => fontCtx(current),
     get subDelay() { return subDelay; }, set subDelay(v: number) { subDelay = v; }, get subScale() { return subScale; }, speedNow, setTiming,
     /** The remembered timing at the start: put back at once only when it names no subtitle (an older memory). */
     restoreTiming() { if (saved && (saved.on === undefined || saved.on.startsWith('mpv:') || sameSubTrack(saved.on, current))) { timingFor(current); applyTiming(); } },
     drawSubs, applySubStyle, nudgeSub, subLine, plain, syncMark, cycleSub, subsSheet, autoSubs, dropFontUrls,
     /** Everything the subtitles hold let go (the player's close). */
-    free() { ass?.free(); dropFontUrls(); for (const u of packFonts) URL.revokeObjectURL(u); packFonts = []; },
+    free() { ass?.free(); dropFontUrls(); for (const u of packFonts) URL.revokeObjectURL(u); packFonts = []; for (const x of torrentFonts ?? []) URL.revokeObjectURL(x.ref.slice(4)); torrentFonts = null; if (src.localPath) void import('./embedded').then((E) => E.dropAttached(src.localPath!)); },
   };
 }

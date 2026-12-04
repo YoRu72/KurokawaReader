@@ -6,6 +6,7 @@
 import { h, toast, openSheet, pickButton, icon } from '../ui/dom';
 import { t, formatBytes, localDigits } from '../i18n';
 import { ktPlugin } from '../native';
+import { getPrefs, updatePrefs } from './prefs';
 import { getSettings } from '../settings';
 import { shiftAss, cuesToSrt, type Cue } from './subs';
 import type { PlayerSource } from './player';
@@ -26,7 +27,7 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
   if (!canCut()) { sh.body.append(h('p', { class: 'hint' }, t('cutUnavailable'))); return; }
   const input = job.src.localPath ?? job.src.url; const isLocal = !!job.src.localPath || /^https?:\/\/127\.0\.0\.1/.test(job.src.url);
   if (!isLocal) sh.body.append(h('p', { class: 'hint' }, t('cutRemoteNote')));
-  let a = job.a, b = job.b; let mode: 'fast' | 'exact' = 'fast'; let subs: ClipSubs = 'none'; /* (Asked for, not assumed: none until chosen.) */ const hasSubs = !!job.subtitle || !!job.embeddedSub; let res: '' | '1080' | '720' | '480' = ''; let codec: 'h264' | 'hevc' = 'h264'; let quality = 23;
+  let a = job.a, b = job.b; let mode: 'fast' | 'exact' = 'fast'; let subs: ClipSubs = getPrefs().clipSubs && job.subtitle ? 'burn' : 'none'; /* (PL1: the reader's «Clips: with subtitles» — the A/B strip's toggle —, else none until chosen.) */ if (subs === 'burn') mode = 'exact'; const hasSubs = !!job.subtitle || !!job.embeddedSub; let res: '' | '1080' | '720' | '480' = ''; let codec: 'h264' | 'hevc' = 'h264'; let quality = 23;
   // another player's clip sheet: what comes out (a video, its sound, a GIF), the sound kept or not.
   let kind: 'video' | 'audio' | 'gif' = 'video'; let mute = false; let gifWidth = 480; let gifFps = 12;
   const D = job.duration || job.video.duration || Math.max(b, 1); const frame = 1 / (job.fps || 30);
@@ -63,7 +64,7 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
   // The subtitles: none, burnt into the picture (re-encoded, so the exact mode), or kept as a track of their own (MKV,
   // their fonts carried along — the fast mode keeps it too). A file's own track shown by mpv can only be kept.
   const subsChoices: [ClipSubs, string][] = [['none', t('cutSubsNone')], ...(job.subtitle ? [['burn', t('cutSubsBurn')] as [ClipSubs, string]] : []), ['soft', t('cutSubsSoft')]];
-  const subsPick = pickButton(t('cutSubs'), subsChoices, subs, (v) => { subs = v; if (v === 'burn' && mode !== 'exact') { mode = 'exact'; modePick.setValue('exact'); } draw(); }, t('close'));
+  const subsPick = pickButton(t('cutSubs'), subsChoices, subs, (v) => { subs = v; updatePrefs({ clipSubs: v === 'burn' }); window.dispatchEvent(new Event('kt-subsprefs')); if (v === 'burn' && mode !== 'exact') { mode = 'exact'; modePick.setValue('exact'); } draw(); }, t('close'));
   if (!hasSubs) subsPick.disabled = true;
   // (Kept as a track: in MP4 by default — what plays everywhere —, or MKV for the same look; a subtitle of pictures only in MKV.)
   const picOnly = !job.subtitle && pictureSub(job.embeddedSub?.codec); let softBox: 'mp4' | 'mkv' = picOnly ? 'mkv' : 'mp4';

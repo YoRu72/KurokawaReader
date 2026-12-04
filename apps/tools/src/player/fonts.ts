@@ -7,7 +7,8 @@ import { getSettings } from '../settings';
 import { readLocal } from './files';
 
 export interface FontEntry { id: string; file: string; families: string[]; size: number }
-const LIB = 'fonts:library'; const DIRIX = 'fonts:dir'; const SYSIX = 'fonts:system';
+// (v2: the PostScript name (6) read too, and the whole folder walked — the older indexes are read again once.)
+const LIB = 'fonts:library'; const DIRIX = 'fonts:dir2'; const SYSIX = 'fonts:system2';
 type DirIndex = { dir: string; files: { path: string; size: number; mtime: number; families: string[] }[] };
 const FONT_RE = /\.(ttf|otf|ttc|otc|woff2?)$/i;
 
@@ -24,7 +25,7 @@ export function familyNames(b: Uint8Array): string[] {
       for (let j = 0; j < count; j++) {
         const r = t + 6 + j * 12; if (r + 12 > b.length) break;
         const pid = dv.getUint16(r), eid = dv.getUint16(r + 2), nid = dv.getUint16(r + 6), len = dv.getUint16(r + 8), so = strs + dv.getUint16(r + 10);
-        if (![1, 4, 16].includes(nid) || so + len > b.length) continue;
+        if (![1, 4, 6, 16].includes(nid) || so + len > b.length) continue;
         let s = '';
         if (pid === 3 || pid === 0) { for (let k = 0; k + 1 < len; k += 2) s += String.fromCharCode(dv.getUint16(so + k)); }
         else if (pid === 1 && eid === 0) { for (let k = 0; k < len; k++) s += String.fromCharCode(b[so + k]); }
@@ -69,22 +70,38 @@ async function list(dir: string): Promise<{ name: string; path: string; dir: boo
   const { ktPlugin } = await import('../native'); const p = ktPlugin() as unknown as { listDir?(o: { path: string }): Promise<{ entries: { name: string; path: string; dir: boolean; size: number; mtime: number }[] }> } | null;
   return p?.listDir ? (await p.listDir({ path: dir })).entries ?? [] : [];
 }
-/** The folder's fonts, their names read once (and again when a file changes); up to two levels deep. */
-export async function folderFonts(dir = getSettings().playerFontsDir ?? '', onEach?: (done: number, total: number) => void, key = DIRIX): Promise<DirIndex['files']> {
+/** The folder's fonts, their names read once (and again when a file's size or time changes), the whole folder
+ *  walked (sub-folders too, up to 8 deep, 3000 fonts). Big folders: `onEach` told as it goes, the page let breathe
+ *  between files, and `signal` stops it (the index kept as far as it got is not saved). */
+export async function folderFonts(dir = getSettings().playerFontsDir ?? '', onEach?: (done: number, total: number) => void, key = DIRIX, signal?: AbortSignal): Promise<DirIndex['files']> {
   if (!dir) return [];
   const files: { path: string; size: number; mtime: number }[] = [];
-  const walk = async (d: string, depth: number) => { for (const e of await list(d).catch(() => [])) { if (e.dir && depth < 2) await walk(e.path, depth + 1); else if (!e.dir && FONT_RE.test(e.name)) files.push(e); } };
+  const walk = async (d: string, depth: number) => { for (const e of await list(d).catch(() => [])) { if (signal?.aborted || files.length >= 3000) return; if (e.dir && depth < 8) await walk(e.path, depth + 1); else if (!e.dir && FONT_RE.test(e.name)) files.push(e); } };
   await walk(dir, 0);
   const old = (await db.getMeta<DirIndex>(key)); const had = new Map((old?.dir === dir ? old.files : []).map((x) => [x.path, x]));
   const out: DirIndex['files'] = []; let i = 0;
-  for (const f of files.slice(0, 3000)) {
+  for (const f of files) {
+    if (signal?.aborted) throw new DOMException('cancelled', 'AbortError');
     const h = had.get(f.path);
     if (h && h.size === f.size && h.mtime === f.mtime) out.push(h);
     else { const name = f.path.split(/[\\/]/).pop() ?? f.path; let fam: string[] = []; if (!/\.woff2?$/i.test(name) && f.size < 60 << 20) { const b = await readLocal(f.path); if (b) fam = familyNames(b); } out.push({ ...f, families: fam.length ? fam : byFileName(name) }); }
     onEach?.(++i, files.length);
+    if (i % 16 === 0) await new Promise((r) => setTimeout(r, 0));
   }
   await db.setMeta(key, { dir, files: out }); return out;
 }
+/** The folder's index as kept (none when another folder was indexed). */
+export async function folderIndex(dir = getSettings().playerFontsDir ?? ''): Promise<DirIndex['files'] | null> { const ix = await db.getMeta<DirIndex>(DIRIX); return ix && ix.dir === dir ? ix.files : null; }
+/** Whether the folder's listing differs from the index kept (a cheap compare: paths, sizes, times). */
+export async function folderChanged(dir = getSettings().playerFontsDir ?? ''): Promise<boolean> {
+  if (!dir) return false; const ix = await folderIndex(dir); if (!ix) return true;
+  const files: { path: string; size: number; mtime: number }[] = [];
+  const walk = async (d: string, depth: number) => { for (const e of await list(d).catch(() => [])) { if (files.length >= 3000) return; if (e.dir && depth < 8) await walk(e.path, depth + 1); else if (!e.dir && FONT_RE.test(e.name)) files.push(e); } };
+  await walk(dir, 0);
+  if (files.length !== ix.length) return true; const m = new Map(ix.map((x) => [x.path, x]));
+  return files.some((f) => { const h = m.get(f.path); return !h || h.size !== f.size || h.mtime !== f.mtime; });
+}
+export async function forgetFolderIndex(): Promise<void> { await db.deleteMeta(DIRIX); }
 /** A computer's installed fonts (Windows', macOS' and Linux's font folders, the user's own included), read once and
  *  kept; read again at most once a day, and only the files that changed. */
 let sysLoading: Promise<DirIndex['files']> | null = null;
@@ -114,10 +131,11 @@ export function fontsUsed(ass: string): string[] {
 /** For JASSUB: each wanted family (lower-cased) and the address of its file. */
 /** The font files for these family names (the user's library, the computer's installed fonts, the fonts folder): bytes by family. */
 export async function fontFiles(families: string[]): Promise<Record<string, Uint8Array>> {
-  const want = new Set(families.map((x) => x.toLowerCase())); const out: Record<string, Uint8Array> = {};
-  for (const f of await library()) for (const fam of f.families) { const k = fam.toLowerCase(); if (want.has(k) && !out[k]) { const blob = await db.getFile(`font:${f.id}`); if (blob) out[k] = new Uint8Array(await blob.arrayBuffer()); } }
-  if ([...want].some((k) => !out[k]) && getSettings().playerSystemFonts !== false) for (const f of await systemFonts().catch(() => [])) for (const fam of f.families) { const k = fam.toLowerCase(); if (want.has(k) && !out[k]) { const b = await readLocal(f.path); if (b) out[k] = b; } }
-  if ([...want].some((k) => !out[k]) && getSettings().playerFontsDir) { let ix = (await db.getMeta<DirIndex>(DIRIX)); if (!ix || ix.dir !== getSettings().playerFontsDir) ix = { dir: getSettings().playerFontsDir!, files: await folderFonts() }; for (const f of ix.files) for (const fam of f.families) { const k = fam.toLowerCase(); if (want.has(k) && !out[k]) { const b = await readLocal(f.path); if (b) out[k] = b; } } }
+  // (PL1: the one resolver's order — the reader's folder and the app's fonts, then the computer's; a video's own and a
+  // pack's are handed in by the caller first. Each name's regular face; the default font is the caller's to add.)
+  const FS = await import('./fontSources'); const { resolveFonts } = await import('./fontResolve');
+  const r = resolveFonts(families, (await FS.gatherFonts({})).filter((x) => x.kind !== 'bundled')); const out: Record<string, Uint8Array> = {};
+  for (const [k, pick] of Object.entries(r.found)) { const b = await FS.fontBytes(pick.refs[0]); if (b) out[k] = b; }
   return out;
 }
 export async function availableFor(ass: string): Promise<Record<string, string>> {

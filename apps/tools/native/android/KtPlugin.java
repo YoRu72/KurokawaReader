@@ -578,6 +578,79 @@ public class KtPlugin extends Plugin {
             out.put(o.getAbsolutePath());
         }
     }
+    /** Tools 0.26 (PL1) — the reader's font folder on a phone: a tree chosen with the system's picker (its read grant
+     *  kept across restarts and updates) whose fonts are copied, flat, into the app's own folder (files/subfonts) —
+     *  where the page reads them by path and mpv's libass takes the folder as its fonts folder. Only new or changed
+     *  files are copied (the size and the time compared), those gone from the tree removed; at most `capMb` MB kept
+     *  (the largest dropped first, said in `dropped`). Archives are counted, not read. Progress: «fontSync» events
+     *  { id, done, total }; fontsSyncCancel({ id }) stops it. Rejects «noAccess» when the grant is gone. */
+    private static final java.util.Set<String> fontSyncStop = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    @PluginMethod public void fontsSync(PluginCall call) {
+        final String uri = call.getString("uri", ""); final String id = call.getString("id", "fonts"); final long cap = Math.max(16L, call.getLong("capMb", 500L)) << 20;
+        bg.execute(() -> {
+            fontSyncStop.remove(id);
+            try {
+                Uri u = Uri.parse(uri); boolean held = false;
+                for (android.content.UriPermission g : getContext().getContentResolver().getPersistedUriPermissions()) if (g.getUri().equals(u) && g.isReadPermission()) held = true;
+                DocumentFile root = held ? DocumentFile.fromTreeUri(getContext(), u) : null;
+                if (root == null || !root.isDirectory() || !root.canRead()) { call.reject("noAccess"); return; }
+                java.util.List<DocumentFile> docs = new java.util.ArrayList<>(); java.util.List<String> names = new java.util.ArrayList<>(); int[] archives = { 0 };
+                listFonts(root, "", docs, names, archives, 0, id);
+                if (fontSyncStop.remove(id)) { call.reject("cancelled"); return; }
+                // (Over the cap: the largest left out first, until the rest fits.)
+                long[] sizes = new long[docs.size()]; long total = 0; for (int i = 0; i < docs.size(); i++) { sizes[i] = docs.get(i).length(); total += sizes[i]; }
+                Integer[] order = new Integer[docs.size()]; for (int i = 0; i < order.length; i++) order[i] = i;
+                java.util.Arrays.sort(order, (a, b) -> Long.compare(sizes[b], sizes[a]));
+                java.util.Set<Integer> skip = new java.util.HashSet<>(); long droppedBytes = 0;
+                for (Integer i : order) { if (total <= cap) break; skip.add(i); total -= sizes[i]; droppedBytes += sizes[i]; }
+                File dest = new File(getContext().getFilesDir(), "subfonts"); dest.mkdirs();
+                java.util.Set<String> keep = new java.util.HashSet<>(); JSArray out = new JSArray();
+                for (int i = 0; i < docs.size(); i++) {
+                    if (fontSyncStop.remove(id)) { call.reject("cancelled"); return; }
+                    if (skip.contains(i)) continue;
+                    DocumentFile d = docs.get(i); String safe = names.get(i); File o = new File(dest, safe); keep.add(safe); long mt = d.lastModified();
+                    if (!(o.isFile() && o.length() == sizes[i] && o.lastModified() / 1000 == mt / 1000)) {
+                        File part = new File(dest, safe + ".part");
+                        try (java.io.InputStream in = getContext().getContentResolver().openInputStream(d.getUri()); java.io.OutputStream os = new java.io.FileOutputStream(part)) { if (in == null) continue; byte[] b = new byte[1 << 16]; int k; while ((k = in.read(b)) > 0) os.write(b, 0, k); }
+                        if (!part.renameTo(o)) { part.delete(); continue; } if (mt > 0) o.setLastModified(mt);
+                    }
+                    JSObject f = new JSObject(); f.put("path", o.getAbsolutePath()); f.put("size", o.length()); f.put("mtime", o.lastModified()); out.put(f);
+                    JSObject ev = new JSObject(); ev.put("id", id); ev.put("done", i + 1); ev.put("total", docs.size()); notifyListeners("fontSync", ev);
+                }
+                File[] old = dest.listFiles(); if (old != null) for (File x : old) if (!keep.contains(x.getName()) && !x.getName().startsWith("kt-")) x.delete();
+                JSObject r = new JSObject(); r.put("dir", dest.getAbsolutePath()); r.put("files", out); r.put("dropped", skip.size()); r.put("droppedBytes", droppedBytes); r.put("archives", archives[0]); r.put("name", root.getName()); call.resolve(r);
+            } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+        });
+    }
+    private void listFonts(DocumentFile dir, String prefix, java.util.List<DocumentFile> docs, java.util.List<String> names, int[] archives, int depth, String id) {
+        if (fontSyncStop.contains(id) || docs.size() >= 3000) return;
+        for (DocumentFile f : dir.listFiles()) {
+            String n = f.getName(); if (n == null || n.startsWith(".")) continue;
+            if (f.isDirectory()) { if (depth < 8) listFonts(f, prefix + n + "_", docs, names, archives, depth + 1, id); continue; }
+            String l = n.toLowerCase(java.util.Locale.ROOT);
+            if (l.endsWith(".zip") || l.endsWith(".7z") || l.endsWith(".rar")) { archives[0]++; continue; }
+            if (!(l.endsWith(".ttf") || l.endsWith(".otf") || l.endsWith(".ttc") || l.endsWith(".otc"))) continue;
+            docs.add(f); names.add((prefix + n).replaceAll("[\\\\/:*?\"<>|]+", "_"));
+        }
+    }
+    @PluginMethod public void fontsSyncCancel(PluginCall call) { fontSyncStop.add(call.getString("id", "fonts")); call.resolve(); }
+    /** The font folder let go: its grant given back and the app's copy deleted (the app's own «kt-» files kept). */
+    @PluginMethod public void fontsForget(PluginCall call) {
+        final String uri = call.getString("uri", "");
+        bg.execute(() -> {
+            try { if (!uri.isEmpty()) getContext().getContentResolver().releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
+            File dest = new File(getContext().getFilesDir(), "subfonts"); File[] old = dest.listFiles(); if (old != null) for (File x : old) if (!x.getName().startsWith("kt-")) x.delete();
+            call.resolve();
+        });
+    }
+    /** A file of the app's own in its fonts folder (files/subfonts/kt-<name>): the default subtitle font and the
+     *  reader's main font, for mpv. Its path. */
+    @PluginMethod public void fontsPut(PluginCall call) {
+        try { File dir = new File(getContext().getFilesDir(), "subfonts"); dir.mkdirs(); File f = new File(dir, "kt-" + call.getString("name", "font.ttf").replaceAll("[\\\\/:*?\"<>|]+", "_")); byte[] b = android.util.Base64.decode(call.getString("b64", ""), android.util.Base64.DEFAULT);
+            if (!(f.isFile() && f.length() == b.length)) try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(b); }
+            JSObject r = new JSObject(); r.put("path", f.getAbsolutePath()); r.put("dir", dir.getAbsolutePath()); call.resolve(r); }
+        catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+    }
     private static String pathOfTree(Uri tree) {
         try { String id = android.provider.DocumentsContract.getTreeDocumentId(tree); String[] parts = id.split(":", 2); if ("primary".equalsIgnoreCase(parts[0])) return new File(android.os.Environment.getExternalStorageDirectory(), parts.length > 1 ? parts[1] : "").getAbsolutePath(); } catch (Exception ignored) {}
         return null;

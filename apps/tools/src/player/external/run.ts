@@ -190,7 +190,7 @@ export async function playExternally(req: ExtRequest, forceAsk = false, wayNow?:
       const caps = pc!.caps!;
       const hd = Object.fromEntries(Object.entries(req.src.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
       const headers = pl.headerArgs ? { ua: hd['user-agent'], referer: hd.referer } : {};
-      const r = await runDesktop({ player: caps.id, target, title: req.src.name, start, subs: readySubs.map((s) => ({ at: s.at, isDefault: !!s.isDefault })), headers, slang: req.src.slang ?? [], alang: req.src.alang ?? [], ...(req.src.fontsDir ? { fontsDir: req.src.fontsDir } : {}), ...bufferReq(), ...decodingReq(caps.id) }, name);
+      const r = await runDesktop({ player: caps.id, target, title: req.src.name, start, subs: readySubs.map((s) => ({ at: s.at, isDefault: !!s.isDefault })), headers, slang: req.src.slang ?? [], alang: req.src.alang ?? [], ...((req.src.fontsDir ?? getSettings().playerFontsDir) ? { fontsDir: req.src.fontsDir ?? getSettings().playerFontsDir } : {}), ...bufferReq(), ...decodingReq(caps.id) }, name);
       if (caps.id === 'mpv' && r.pos !== undefined) clearDecodingChanged();
       if (!r.reports) { keep = true; void afterUntold(req, name, relay, relayer, temps); return true; }
       letGo(true);
