@@ -100,9 +100,7 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   ok('a short swipe: the card comes back', await p.$eval('.kt-next', (c) => c.style.transform === '' && !c.classList.contains('leaving')).catch(() => false));
   await swipe(0, 110); await sleep(400);
   ok('a swipe down past 60 px puts it away; the player stays', !(await p.$('.kt-next')) && !!(await p.$('.kt-player')));
-  console.log('DEBUG before leave', JSON.stringify(await p.evaluate(() => ({ players: document.querySelectorAll('.kt-player').length, cls: document.querySelector('.kt-player')?.className, back: !!document.querySelector('.kt-player:not(.kt-start) .kt-top button[data-icon="back"]'), sheets: [...document.querySelectorAll('.sheet')].map((x) => x.className + ':' + x.innerText.slice(0, 60)) }))));
   await leave();
-  console.log('DEBUG after leave', await p.evaluate(() => document.querySelectorAll('.kt-player').length));
 
   // …and when it runs out, the next episode's stream is picked by the mode and plays.
   await show(); await epSheet('Watch now'); await playing(1); await nearEnd();
