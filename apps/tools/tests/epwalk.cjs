@@ -78,10 +78,10 @@ const MOD = `export default { async test() { return true; }, async single() { re
       window.__subs = {}; window.__added = [];
       const api = {
         addListener: (ev, cb) => { (window.__subs[ev] ??= []).push(cb); return Promise.resolve({ remove() {} }); }, list: async () => ({ tasks: window.__tasks }),
-        add: async (o) => { window.__added.push(o); const t = { id: `n${window.__added.length}`, kind: 'torrent', name: 'Added', source: o.source, dir: D, state: 'metadata', done: 0, total: 0, downSpeed: 0, upSpeed: 0, files: [], addedAt: Date.now(), meta: o.meta }; window.__tasks = [...window.__tasks, t]; return { task: t }; },
+        add: async (o) => { window.__added.push(o); const t = { id: `n${window.__added.length}`, kind: 'torrent', name: '[Made Up] Lantern Keeper (01-12) [1080p]', source: o.source, dir: D, state: 'metadata', done: 0, total: 0, downSpeed: 0, upSpeed: 0, files: [], addedAt: Date.now(), meta: o.meta }; window.__tasks = [...window.__tasks, t]; return { task: t }; },
         torrentInfo: async () => { await new Promise((r) => setTimeout(r, 120)); return { info: { name: '[Made Up] Lantern Keeper (01-12)', infoHash: HASH, total: 15e9, files: BATCH_FILES } }; },
         httpRequest: async (o) => window.__http(o), listDir: async (o) => window.__ls(o.path), filesList: async (o) => window.__ls(o.path),
-        filesThumb: async () => ({ url: `${BASE}/media/img/frame.png` }), defaultDir: async () => ({ dir: D }),
+        setFiles: async (o) => { window.__setFiles = o; }, filesThumb: async () => ({ url: `${BASE}/media/img/frame.png` }), defaultDir: async () => ({ dir: D }),
       };
       window.__emit = (tasks) => { window.__tasks = tasks; for (const cb of window.__subs.tasksChanged ?? []) cb({ tasks }); };
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }) }, PluginHeaders: [] };
@@ -106,7 +106,10 @@ const MOD = `export default { async test() { return true; }, async single() { re
     ok(`${name}: single download → downloaded, Play`, r[1].st === 'downloaded' && r[1].acts[0] === 'play', r[1]);
     ok(`${name}: batch file complete → downloaded at once`, r[2].st === 'downloaded', r[2]);
     ok(`${name}: batch file at its own 40 %`, r[3].st === 'downloading' && /40/.test(digits(r[3].chip)) && r[3].acts[0] === 'pause', r[3]);
-    ok(`${name}: batch file not begun → waiting in the batch`, r[4].st === 'queued' && r[4].chip.length > 3, r[4]);
+    ok(`${name}: batch file not begun → waiting in the batch, «Download this first» (never Play)`, r[4].st === 'queued' && r[4].chip.length > 3 && r[4].acts[0] === 'top' && !r[4].acts.includes('play'), r[4]);
+    await p.click('.ep-row[data-ep="4"] .ep-actions button[data-icon="top"]');
+    ok(`${name}: «Download this first» raises that file in its batch`, await settle(p, () => window.__setFiles?.id === 'b1' && window.__setFiles.priorities[3] === 2 && window.__setFiles.priorities[4] === 0), await p.evaluate(() => window.__setFiles));
+    if (phone) { const lay = await p.$eval('.ep-row[data-ep="7"]', (e) => { const c = e.querySelector('.ep-chip').getBoundingClientRect(); const w = e.querySelector('.ep-when'); const wr = w.getBoundingClientRect(); return { chipLine: wr.top >= c.bottom - 1, whole: w.scrollWidth <= w.clientWidth + 1 || /1080p · Made Up/.test(w.textContent) }; }); ok(`${name}: the chip on its own line, the quality · group · size line under it`, lay.chipLine && /1080p · Made Up/.test(r[7].line), lay); }
     ok(`${name}: a file left out of the batch → none, Download`, r[5].st === 'none' && r[5].acts[0] === 'download', r[5]);
     ok(`${name}: paused → Resume`, r[6].st === 'paused' && r[6].acts[0] === 'download', r[6]);
     ok(`${name}: two groups → «2 copies», the preferred quality's (1080p, v2) first`, r[7].st === 'downloaded' && /2/.test(digits(r[7].line.replace(/1080|720/g, ''))) && /1080p · Made Up/.test(r[7].line), r[7]);

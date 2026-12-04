@@ -4108,5 +4108,14 @@ export const zh: Partial<Strings> = {
   dlMoveUndone: "已移回：{n}",
   dlMoveNoShell: "此应用的外壳无法在这里移动文件。",
   dlLayoutPhoneNote: "新下载会整理到此文件夹下：KurokawaTools/Anime/<作品>、TV/<作品>/Season NN、Movies/<标题 (年份)>、Downloads。",
+  dlRootPaused: "已暂停：{n}",
+  dlRootRetry: "重试",
+  dlPlacedIn: "已放到 ⁨{folder}⁩",
+  dlTidyAfterSeed: "做种结束后整理",
+  dlTidyNow: "停止做种并立即整理",
+  dlTidy: "将完成的下载整理到文件夹布局",
+  dlTidyHint: "去掉合集自带的外层文件夹：剧集直接放在作品文件夹中，花絮放在 Extras。",
+  epFirst: "先下载这一集",
+  epStream: "串流播放",
   // (AN3) END
 };

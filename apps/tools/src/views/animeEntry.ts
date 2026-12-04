@@ -109,7 +109,8 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     if (st === 'downloaded' || st === 'ondisk' || st === 'partly') out.push(iconButton('play', t('play'), () => playEp(n)));
     else if (st === 'downloading' && b?.taskId) out.push(iconButton('pause', t('pause'), () => void eng.pause(b.taskId!).catch((er) => toast(String((er as Error).message ?? er), 'error'))));
     else if (st === 'paused' && b?.taskId) out.push(iconButton('download', t('resume'), () => void eng.resume(b.taskId!).catch((er) => toast(String((er as Error).message ?? er), 'error'))));
-    else if (st === 'queued') out.push(iconButton('play', t('epWatchNow'), () => playEp(n)));
+    // (Waiting in a batch, no data yet: never «Play» — its file raised to come first, where the engine lets a file's priority be set.)
+    else if (st === 'queued' && ie?.inBatch && b?.taskId && b.fileIdx !== undefined && eng.setFiles) out.push(iconButton('top', t('epFirst'), () => void firstInBatch(b.taskId!, b.fileIdx!)));
     else if (st === 'gone' && aired) out.push(iconButton('refresh', t('epDownloadAgain'), () => torrentSheet(a!, n)));
     else if (aired) out.push(iconButton('download', t('animeFindTorrents'), () => torrentSheet(a!, n)));
     // (A computer's wider row: watching online, the review and «seen» beside; a phone keeps them in the row's menu.)
@@ -150,7 +151,10 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const row = (ic: string, label: string, fn: () => void, cls = '') => sh.body.append(h('button', { type: 'button', class: 'dest-row' + cls, dataset: { act: ic }, onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow', dir: 'auto' }, label)));
     sh.body.append(h('p', { class: 'src', dir: 'auto' }, title));
     const st = ie?.state ?? 'none'; const b = ie?.best; const local = st === 'downloaded' || st === 'ondisk' || st === 'partly'; const eng = getEngine();
-    row('play', local ? t('play') : t('epWatchNow'), () => playEp(n));
+    // (Play only for a complete file; a file still coming is «Stream» — played while it comes — where the engine streams.)
+    const coming = st === 'downloading' || st === 'paused' || st === 'queued';
+    if (local) row('play', t('play'), () => playEp(n)); else if (coming) { if (eng.streamUrl) row('play', t('epStream'), () => playEp(n)); } else row('play', t('epWatchNow'), () => playEp(n));
+    if (st === 'queued' && ie?.inBatch && b?.taskId && b.fileIdx !== undefined && eng.setFiles) row('top', t('epFirst'), () => void firstInBatch(b.taskId!, b.fileIdx!));
     if (local && b?.path && b.state === 'done') row('external', t('epPlayWith'), () => void playWith(b.path!, b.name, n));
     if (st === 'downloading' && b?.taskId) row('pause', t('pause'), () => void eng.pause(b.taskId!));
     if (st === 'paused' && b?.taskId) row('download', t('resume'), () => void eng.resume(b.taskId!));
@@ -163,6 +167,12 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     if (b?.path && b.state !== 'gone') { const p = b.path; const dir = p.slice(0, Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'))); row('folder', t('epShowInFiles'), () => navigate(`/files?p=${encodeURIComponent(dir)}`)); }
     if (b?.taskId) row('info', t('details'), () => navigate(`/task/${encodeURIComponent(b.taskId!)}`));
     if (b && (local || st === 'downloading' || st === 'paused') && b.state !== 'gone') row('trash', t('epDeleteFile'), () => void deleteEp(n, b), ' danger');
+  };
+  /** A batch's file raised to come first (priority high; the others as they were). */
+  const firstInBatch = async (taskId: string, fileIdx: number) => {
+    const x = taskOf(taskId); const eng = getEngine(); if (!x || !eng.setFiles) return;
+    try { await eng.setFiles(taskId, x.files.map((f) => (f.index === fileIdx ? 2 : f.priority === 2 ? 1 : f.priority) as 0 | 1 | 2)); if (x.state === 'paused') await eng.resume(taskId); } catch (er) { toast(String((er as Error).message ?? er), 'error'); }
+    void refreshTasks();
   };
   const downloadBest = async (n: number) => {
     const { findBest } = await import('../anime/watch'); toast(t('watchFinding')); const best = await findBest(a!, n); if (!best) { toast(t('watchNone'), 'error'); return; }
@@ -386,6 +396,7 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
         files = got === 'all' ? undefined : got;
       }
       { const S = await import('../anime/epState'); const fe = await S.fileEpsForAdd(source, a).catch(() => undefined); if (fe) (meta as Task['meta'] & object).fileEps = fe; }
+      { const L = await import('../downloads/layoutRuntime'); const pp = await L.placePathsFor(source, a).catch(() => undefined); if (pp) (meta as Task['meta'] & object).placePaths = pp; }
       // (AN3-E) The show's own folder under the layout, when one is set (the root checked first).
       const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta(meta as Task['meta']));
       const tk = await getEngine().add({ source, name: r.url ? r.title : undefined, sequential: !!r.url, files, meta, ...(dir ? { dir } : {}) });

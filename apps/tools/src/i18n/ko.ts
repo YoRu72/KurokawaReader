@@ -4108,5 +4108,14 @@ export const ko: Partial<Strings> = {
   dlMoveUndone: "되돌림: {n}",
   dlMoveNoShell: "이 앱의 셸에서는 여기서 파일을 옮길 수 없습니다.",
   dlLayoutPhoneNote: "새 다운로드는 이 폴더 아래에 정리됩니다: KurokawaTools/Anime/<작품>, TV/<작품>/Season NN, Movies/<제목 (연도)>, Downloads.",
+  dlRootPaused: "일시 정지: {n}",
+  dlRootRetry: "다시 시도",
+  dlPlacedIn: "⁨{folder}⁩에 배치함",
+  dlTidyAfterSeed: "시드가 끝나면 정리합니다",
+  dlTidyNow: "시드를 멈추고 지금 정리",
+  dlTidy: "완료된 다운로드를 폴더 구성으로 정리",
+  dlTidyHint: "묶음 자체의 감싸는 폴더는 없애고, 에피소드는 작품 폴더 바로 아래에, 부가 영상은 Extras에 둡니다.",
+  epFirst: "이것 먼저 다운로드",
+  epStream: "스트리밍",
   // (AN3) END
 };

@@ -5202,6 +5202,15 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   dlMoveUndone: "Moved back: {n}",
   dlMoveNoShell: "This app’s shell cannot move files here.",
   dlLayoutPhoneNote: "New downloads are arranged under this folder: KurokawaTools/Anime/<show>, TV/<show>/Season NN, Movies/<title (year)>, Downloads.",
+  dlRootPaused: "Paused: {n}",
+  dlRootRetry: "Try again",
+  dlPlacedIn: "Placed in ⁨{folder}⁩",
+  dlTidyAfterSeed: "Will be tidied when seeding ends",
+  dlTidyNow: "Stop seeding and tidy now",
+  dlTidy: "Tidy finished downloads into the folder layout",
+  dlTidyHint: "A batch’s own wrapper folder is dropped: the episodes sit straight in the show’s folder, extras under Extras.",
+  epFirst: "Download this first",
+  epStream: "Stream",
   // (AN3) END
 } as const;
 

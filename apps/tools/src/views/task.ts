@@ -12,6 +12,8 @@ import { t, localDigits } from '../i18n';
 import { liveLine } from '../downloads/live';
 import { plainEngineError, hideRaw, CERT } from '../downloads/errors';
 import { nameNodes, setName, nameDir } from '../ui/fileName';
+import { layoutNow, tidyOff } from '../downloads/layoutRuntime';
+import { tidiedOf, tidyable, undoTidy, stopSeedingAndTidy } from '../downloads/tidy';
 import { getEngine, displayName, isVideo, mainFilePath } from '../engine';
 import { trailOf, autoRelinkOn, setAutoRelink, expired, replayTrail } from '../downloads/relink';
 import type { Task } from '../engine/types';
@@ -89,7 +91,7 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     const panel = h('section', { class: 'card kt-panel' },
       x.kind !== 'torrent' ? h('div', { class: 'kt-conn' }, h('div', { class: 'kt-ph' }, t('connectionsTitle')), lanes(x)) : null,
       speedChart(hst, x));
-    body.replaceChildren(hero, h('section', { class: 'card' }, meter(x), fileMap(x), x.state === 'failed' && x.error ? h('div', { class: 'plan-note bad task-error' }, h('p', { class: 'err-line', dir: 'auto' }, errorText(x.error)), plainEngineError(x.error) && !hideRaw(x.error) ? h('p', { class: 'err-raw src', dir: 'ltr' }, x.error) : null, /^HTTP (401|403|410)$/.test(x.error) && x.kind === 'http' ? h('span', { class: 'err-actions expired-acts' },
+    body.replaceChildren(hero, h('section', { class: 'card' }, meter(x), fileMap(x), tidyLine(x, draw), x.state === 'failed' && x.error ? h('div', { class: 'plan-note bad task-error' }, h('p', { class: 'err-line', dir: 'auto' }, errorText(x.error)), plainEngineError(x.error) && !hideRaw(x.error) ? h('p', { class: 'err-raw src', dir: 'ltr' }, x.error) : null, /^HTTP (401|403|410)$/.test(x.error) && x.kind === 'http' ? h('span', { class: 'err-actions expired-acts' },
         h('small', { class: 'src' }, t('errExpiredHint')),
         h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'relink', onclick: () => void import('../browser').then((m) => m.relinkFromBrowser(x)) }, icon('globe'), t('relinkBrowser')),
         h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'paste', onclick: () => void import('./downloads').then((m) => m.newUrlSheet(x)) }, icon('link'), t('newUrl'))) : x.error === 'noFolderAccess' ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./folderAccess').then(async (m) => { if (await m.ensureFolderAccess(x.dir)) await getEngine().resume(x.id).catch(() => undefined); }) }, icon('key'), t('folderFix')) : (x.error === 'page' || (isCut(x.error) && !CERT.test(x.error))) && x.source.url ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../browser').then((m) => m.openBrowser(x.source.url!)) }, icon('globe'), t('openInBrowser')) : remedies(x)) : null, hlsLine, limitRow, acts),
@@ -149,3 +151,18 @@ function remedies(x: Task): HTMLElement | null {
 }
 export const errorText = (e: string): string => (plainEngineError(e) ?? (e === 'page' ? t('errPage') : e === 'noFolderAccess' ? t('errNoFolderAccess') : isCut(e) ? `${e} — ${t('errCut')}` : e));
 
+
+/** (AN3) The folder layout's line on a show's download: where it was placed (with Undo), or that it waits for its
+ *  seeding to end (with «Stop seeding and tidy now»). Nothing when there is no layout or nothing to say. */
+function tidyLine(x: Task, redraw: () => void): HTMLElement | null {
+  if (!layoutNow() || !tidyable(x) || tidyOff()) return null;
+  const rec = tidiedOf(x.id);
+  if (rec && !rec.undone && rec.items.length) {
+    const folder = rec.dest ?? '';
+    return h('div', { class: 'plan-note tidy-line' }, icon('folder'), h('span', { class: 'grow', dir: 'auto' }, t('dlPlacedIn', { folder })),
+      h('button', { type: 'button', class: 'btn text small', onclick: () => void undoTidy(x.id).then((n) => { toast(t('dlMoveUndone', { n: localDigits(n) })); redraw(); }) }, t('undo')));
+  }
+  if (!rec && x.state === 'seeding') return h('div', { class: 'plan-note tidy-line' }, icon('folder'), h('span', { class: 'grow' }, t('dlTidyAfterSeed')),
+    h('button', { type: 'button', class: 'btn tonal small', onclick: () => void stopSeedingAndTidy(x).then((r) => { if (r) toast(t('dlPlacedIn', { folder: r.dest ?? '' })); redraw(); }) }, t('dlTidyNow')));
+  return null;
+}

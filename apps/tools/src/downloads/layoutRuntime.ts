@@ -17,11 +17,11 @@ export function layoutNow(): Layout | null {
 export class RootGone extends Error { constructor(public dir: string) { super(dir); } }
 let okAt = 0; let okFor = '';
 /** The layout's root there now (listed within the last half minute)? */
-export async function rootAvailable(dir: string): Promise<boolean> {
-  if (okFor === dir && Date.now() - okAt < 30000) return true;
+export async function rootAvailable(dir: string, fresh = false): Promise<boolean> {
+  if (!fresh && okFor === dir && Date.now() - okAt < 30000) return true;
   const L = await import('../anime/library');
   try { await L.list(dir); okFor = dir; okAt = Date.now(); return true; }
-  catch { return false; }
+  catch { if (okFor === dir) okAt = 0; return false; }
 }
 async function checked(dir: string | undefined, l: Layout): Promise<string | undefined> {
   if (!dir) return undefined; const root = l.root ?? dir;
@@ -107,4 +107,30 @@ export const relocated = (): Record<string, string> => { try { return JSON.parse
 export function noteRelocated(items: { taskId: string; fileIdx: number; to: string }[], back = false): void {
   const m = relocated(); for (const x of items) { const k = `${x.taskId}:${x.fileIdx}`; if (back) delete m[k]; else m[k] = x.to; } try { localStorage.setItem(RKEY, JSON.stringify(m)); } catch { /* full */ }
   void import('../engine/localPath').then((x) => x.relocatedChanged());
+}
+/** (AN3) A show's batch placed by the engine itself where it can: each file's path under the show's folder (the
+ *  torrent's wrapper dropped, extras under Extras/). None when the files were not read yet, or the batch mixes shows
+ *  (kept together then — said in the plan of the tidy). */
+export async function placePathsFor(source: import('../engine/types').TaskSource, a: import('../anilist').Anime): Promise<Record<string, string> | undefined> {
+  if (!layoutNow() || tidyOff()) return undefined;
+  const { knownFiles } = await import('../views/pickFiles'); const fs = knownFiles(source); if (!fs || fs.length < 2) return undefined;
+  const AL = await import('../anilist'); const S = await import('../anime/epState'); const E = await import('../anime/epIndex'); const { extraKind } = await import('../anime/anitomy'); const { placeBatch } = await import('./layout');
+  const ref = S.showRefOf(a, AL.titlesOf(a)); const fe = E.fileEpsOf(fs, ref);
+  const files = fs.map((f) => { const m = E.mapFile(f.path, ref); return { index: f.index, path: f.path, eps: fe[String(f.index)], extra: !!extraKind(f.path), otherShow: E.isVideoName(f.path) && !!m.wrong }; });
+  const pl = placeBatch(files, false); if (pl.mixed || !pl.wrapper) return undefined;
+  return Object.fromEntries(Object.entries(pl.to).filter(([, r]) => !!r).map(([i, r]) => [i, r]));
+}
+/** «Tidy finished downloads into the folder layout» (on unless turned off). */
+export const tidyOff = (): boolean => getSettings().dlTidy === false;
+/** One download's move into the layout: where its files go (a show's batch placed: wrapper dropped, extras under Extras/; generic downloads into Downloads). */
+export async function planTaskOf(x: Task): Promise<import('./layout').PlanTask> {
+  const lay = layoutNow(); const { localPathOf } = await import('../engine/localPath'); const { sectionDir: sd, placeBatch } = await import('./layout');
+  const m = x.meta; let dest: string | undefined; let place: import('./layout').PlanTask['place'];
+  try { dest = m?.kind === 'subtitle' ? await subsDirForMeta(m) : m?.anilistId || m?.imdbId ? await dirForMeta(m) : lay ? sd(lay, 'other') : undefined; } catch { dest = undefined; }
+  if (x.files.length > 1 && m?.anilistId) {
+    const AL = await import('../anilist'); const S = await import('../anime/epState'); const E = await import('../anime/epIndex'); const { extraKind } = await import('../anime/anitomy');
+    const a = await AL.media(m.anilistId).catch(() => null);
+    if (a) { const ref = S.showRefOf(a, AL.titlesOf(a)); const fe = E.taskFileEps(x, ref, S.derivedFileEps(ref)); place = placeBatch(x.files.map((f) => ({ index: f.index, path: f.path, eps: fe[String(f.index)], extra: !!extraKind(f.path), otherShow: E.isVideoName(f.path) && !!E.mapFile(f.path, ref).wrong })), false); }
+  } else if (x.files.length > 1) place = { wrapper: null, mixed: false, to: Object.fromEntries(x.files.map((f) => [f.index, f.path])) };
+  return { id: x.id, state: x.state, files: x.files, from: (i) => localPathOf(x, i), dest, place };
 }

@@ -9,7 +9,8 @@ export function localPathOf(x: Task, index: number): string | undefined {
   const f = x.files.find((g) => g.index === index); if (!f || !x.dir || x.dir.startsWith('content:')) return undefined;
   const sep = x.dir.includes('\\') && !x.dir.includes('/') ? '\\' : '/';
   const rel = f.path.replace(/^[\\/]+/, '');
-  const inFolder = x.kind === 'torrent' && x.files.length > 1 && !(rel.startsWith(`${x.name}/`) || rel.startsWith(`${x.name}\\`));
+  // (A download placed by the folder layout — its own paths, the wrapper dropped — has no torrent folder to add.)
+  const inFolder = x.kind === 'torrent' && x.files.length > 1 && !x.meta?.placePaths && !(rel.startsWith(`${x.name}/`) || rel.startsWith(`${x.name}\\`));
   return `${x.dir.replace(/[\\/]+$/, '')}${sep}${inFolder ? `${x.name}${sep}` : ''}${rel}`;
 }
 let rel: { at: number; m: Record<string, string> } = { at: 0, m: {} };

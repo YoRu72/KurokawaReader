@@ -5197,5 +5197,14 @@ export const ar: Partial<Strings> = {
   dlMoveUndone: "أُعيد — العدد: {n}",
   dlMoveNoShell: "لا تستطيع واجهة التطبيق نقل الملفات هنا.",
   dlLayoutPhoneNote: "تُرتَّب التنزيلات الجديدة تحت هذا المجلد: KurokawaTools/Anime/<العمل>، وTV/<العمل>/Season NN، وMovies/<العنوان (السنة)>، وDownloads.",
+  dlRootPaused: "أُوقف — العدد: {n}",
+  dlRootRetry: "إعادة المحاولة",
+  dlPlacedIn: "وُضع في «⁨{folder}⁩»",
+  dlTidyAfterSeed: "يُرتَّب حين ينتهي البذر",
+  dlTidyNow: "إيقاف البذر والترتيب الآن",
+  dlTidy: "ترتيب التنزيلات المكتملة في مجلداتها",
+  dlTidyHint: "يُحذف مجلد الحزمة الغلاف، فتستقر الحلقات في مجلد العمل مباشرة، والإضافات في Extras.",
+  epFirst: "تنزيل هذه أولًا",
+  epStream: "بث",
   // (AN3) END
 };

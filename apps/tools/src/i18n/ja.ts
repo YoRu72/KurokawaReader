@@ -4108,5 +4108,14 @@ export const ja: Partial<Strings> = {
   dlMoveUndone: "元に戻しました: {n}",
   dlMoveNoShell: "このアプリのシェルではここでファイルを移動できません。",
   dlLayoutPhoneNote: "新しいダウンロードはこのフォルダーの下に整理されます: KurokawaTools/Anime/<作品>、TV/<作品>/Season NN、Movies/<タイトル (年)>、Downloads。",
+  dlRootPaused: "一時停止: {n}",
+  dlRootRetry: "再試行",
+  dlPlacedIn: "⁨{folder}⁩ に配置しました",
+  dlTidyAfterSeed: "シード終了後に整理します",
+  dlTidyNow: "シードを止めて今すぐ整理",
+  dlTidy: "完了したダウンロードをフォルダー構成に整理",
+  dlTidyHint: "バッチ自体のまとめフォルダーは外し、エピソードは作品フォルダーの直下に、特典は Extras に置きます。",
+  epFirst: "これを先にダウンロード",
+  epStream: "ストリーム",
   // (AN3) END
 };

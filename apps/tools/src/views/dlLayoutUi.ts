@@ -5,51 +5,49 @@
 // its own folder setting.
 import { h, icon, toast, openSheet } from '../ui/dom';
 import { t, localDigits, formatBytes } from '../i18n';
-import { getSettings } from '../settings';
+import { getSettings, updateSettings } from '../settings';
 import { getEngine } from '../engine';
 import type { Task } from '../engine/types';
-import { sectionDir, joinPath, fitPath, safeName, APP_FOLDER, placeBatch, planMove, runMove, undoItems, type Section, type PlanTask, type MovePlan } from '../downloads/layout';
+import { sectionDir, joinPath, fitPath, safeName, APP_FOLDER, planMove, runMove, undoItems, type Section, type PlanTask, type MovePlan } from '../downloads/layout';
 
 const SECTIONS: [Section, 'dlSecAnime' | 'dlSecTv' | 'dlSecMovies' | 'dlSecOther'][] = [['anime', 'dlSecAnime'], ['tv', 'dlSecTv'], ['movies', 'dlSecMovies'], ['other', 'dlSecOther']];
 export function layoutBlock(rerender: () => void): HTMLElement {
   const box = h('div', { class: 'dl-layout' });
-  if (!window.kurokawaTools) { box.append(h('p', { class: 'hint dl-layout-note' }, t('dlLayoutPhoneNote'))); return box; }
+  const tidy = h('label', { class: 'row switch-row dl-tidy' }, h('span', null, t('dlTidy'), h('small', { class: 'src' }, t('dlTidyHint'))),
+    h('input', { type: 'checkbox', role: 'switch', checked: getSettings().dlTidy !== false, onchange: (e: Event) => updateSettings({ dlTidy: (e.target as HTMLInputElement).checked }) }));
+  if (!window.kurokawaTools) { box.append(h('p', { class: 'hint dl-layout-note' }, t('dlLayoutPhoneNote')), tidy); return box; }
   const L = () => import('../downloads/layoutRuntime');
   const pick = async (): Promise<string | null> => { try { return (await window.kurokawaTools?.pickDir?.()) ?? null; } catch { return null; } };
   const l = getSettings().dlLayout ?? {};
-  const line = (label: string, path: string | undefined, change: () => void, reset?: () => void, cls = '') => h('div', { class: 'row dl-layout-row' + cls },
-    h('span', { class: 'grow dl-layout-text' }, h('span', null, label), h('small', { class: 'src dl-path', dir: 'ltr' }, path ?? t('dlLayoutUnset'))),
-    h('span', { class: 'dl-layout-btns' }, h('button', { type: 'button', class: 'btn tonal small', onclick: change }, t('dlChange')), reset ? h('button', { type: 'button', class: 'btn text small', onclick: reset }, t('dlReset')) : null));
-  box.append(h('h4', { class: 'dl-layout-head' }, t('dlLayoutTitle')), h('p', { class: 'hint' }, t('dlLayoutHint')),
-    line(t('dlLayoutRoot'), l.root ? joinPath(l.root, APP_FOLDER) : undefined, () => void pick().then(async (d) => { if (!d) return; (await L()).setRoot(d); rerender(); }), l.root ? () => void L().then((m) => { m.setRoot(null); rerender(); }) : undefined, ' dl-root'));
-  if (l.root || SECTIONS.some(([s]) => l[s])) {
-    for (const [s, key] of SECTIONS) box.append(line(t(key), sectionDir(l, s), () => void pick().then(async (d) => { if (!d) return; (await L()).setSection(s, d); rerender(); }), l[s] ? () => void L().then((m) => { m.setSection(s, null); rerender(); }) : undefined, ` dl-sec dl-sec-${s}`));
+  // (One grid: the label and its path on the left, one fixed actions cell on the right — Change and Reset on every row,
+  // Reset off while the row is at its default.)
+  const grid = h('div', { class: 'dl-layout-grid' });
+  const line = (label: string, path: string | undefined, change: () => void, reset: (() => void) | null, cls: string) => grid.append(
+    h('span', { class: 'dl-layout-text ' + cls }, h('span', null, label), h('small', { class: 'src dl-path', dir: 'ltr' }, path ?? t('dlLayoutUnset'))),
+    h('span', { class: 'dl-layout-btns ' + cls }, h('button', { type: 'button', class: 'btn tonal small dl-change', onclick: change }, t('dlChange')), h('button', { type: 'button', class: 'btn text small dl-reset', disabled: !reset, onclick: () => reset?.() }, t('dlReset'))));
+  line(t('dlLayoutRoot'), l.root ? joinPath(l.root, APP_FOLDER) : undefined, () => void pick().then(async (d) => { if (!d) return; (await L()).setRoot(d); rerender(); }), l.root ? () => void L().then((m) => { m.setRoot(null); rerender(); }) : null, 'dl-root');
+  const on = !!(l.root || SECTIONS.some(([x]) => l[x]));
+  if (on) for (const [sec, key] of SECTIONS) line(t(key), sectionDir(l, sec), () => void pick().then(async (d) => { if (!d) return; (await L()).setSection(sec, d); rerender(); }), l[sec] ? () => void L().then((m) => { m.setSection(sec, null); rerender(); }) : null, `dl-sec dl-sec-${sec}`);
+  box.append(h('h4', { class: 'dl-layout-head' }, t('dlLayoutTitle')), h('p', { class: 'hint' }, t('dlLayoutHint')), grid);
+  if (on) {
     // (Where the next episode would land: the last anime downloaded, else a sample.)
-    const prev = h('p', { class: 'src dl-preview', dir: 'ltr' }); box.append(prev);
+    const prev = h('p', { class: 'src dl-preview', dir: 'ltr' });
     void getEngine().list().catch(() => [] as Task[]).then(async (ts) => {
       const a = [...ts].reverse().find((x) => x.meta?.anilistId && x.meta.kind !== 'subtitle'); const name = a?.meta?.title?.split(' · ')[0] || t('dlPreviewShow');
       const d = sectionDir(l, 'anime'); if (!d) { prev.remove(); return; }
       prev.replaceChildren(icon('folder'), ' ', t('dlPreview', { path: fitPath(joinPath(d, safeName(name)), `${safeName(name)} - 05 [1080p].mkv`) }));
     });
-    box.append(h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal small dl-move-btn', onclick: () => void moveSheet() }, icon('folder'), t('dlMoveExisting'))));
+    grid.append(h('span', { class: 'dl-layout-text' }, prev), h('span', { class: 'dl-layout-btns dl-move-cell' }, h('button', { type: 'button', class: 'btn tonal small dl-move-btn', onclick: () => void moveSheet() }, icon('folder'), h('span', { class: 'dl-move-label' }, t('dlMoveExisting')))));
+    box.append(tidy);
   }
   return box;
 }
 
 /** The plan: each finished download, from where it is to its place in the layout (a batch's own wrapper folder dropped, its extras under Extras/). */
 export async function buildPlan(): Promise<MovePlan> {
-  const R = await import('../downloads/layoutRuntime'); const lay = R.layoutNow(); const { localPathOf } = await import('../engine/localPath');
+  const R = await import('../downloads/layoutRuntime');
   const ts = await getEngine().list().catch(() => [] as Task[]); const out: PlanTask[] = [];
-  for (const x of ts) {
-    const m = x.meta; let dest: string | undefined; let place: PlanTask['place'];
-    try { dest = m?.kind === 'subtitle' ? await R.subsDirForMeta(m) : m?.anilistId || m?.imdbId ? await R.dirForMeta(m) : lay ? sectionDir(lay, 'other') : undefined; } catch { dest = undefined; }
-    if (x.files.length > 1 && m?.anilistId) {
-      const AL = await import('../anilist'); const S = await import('../anime/epState'); const { taskFileEps } = await import('../anime/epIndex'); const { extraKind } = await import('../anime/anitomy');
-      const a = await AL.media(m.anilistId).catch(() => null);
-      if (a) { const ref = S.showRefOf(a, AL.titlesOf(a)); const fe = taskFileEps(x, ref, S.derivedFileEps(ref)); place = placeBatch(x.files.map((f) => ({ index: f.index, path: f.path, eps: fe[String(f.index)], extra: !!extraKind(f.path) }))); }
-    } else if (x.files.length > 1) place = { wrapper: null, mixed: false, to: Object.fromEntries(x.files.map((f) => [f.index, f.path])) };
-    out.push({ id: x.id, state: x.state, files: x.files, from: (i) => localPathOf(x, i), dest, place });
-  }
+  for (const x of ts) out.push(await R.planTaskOf(x));
   return planMove(out);
 }
 const DONE_KEY = 'kt.dl.moveDone';

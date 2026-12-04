@@ -766,6 +766,15 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 .pick-skipped svg { width: 16px; height: 16px; }
 @media (min-width: 601px) { .ep-row .ep-narrow { display: none; } }
 @media (max-width: 600px) {
+  /* (A phone: the state chip on its own line, the «1080p · group · size» or date line under it — cut at its end only;
+     a row with its own bar drops that line for the bar. Lines kept tight so the row stays within picture + 24 px.) */
+  .ep-row .ep-text { gap: 1px; }
+  .ep-row .ep-title { line-height: 18px; }
+  .ep-line2 { flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; }
+  .ep-line2 .ep-chip { line-height: 16px; font-size: 11px; }
+  .ep-line2 .ep-when { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 15px; font-size: 11.5px; }
+  .ep-text:has(.ep-prog) .ep-line2 .ep-when { display: none; }
+  .ep-row .ep-prog { margin-top: 2px; }
   .ep-row { gap: 10px; }
   .ep-row .ep-pic { width: 96px; }
   .ep-actions .ep-wide { display: none; }

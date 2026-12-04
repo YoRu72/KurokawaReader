@@ -54,7 +54,7 @@ export async function addFor(a: al.Anime, r: TorrentResult, ep: number, eps?: nu
   // (AN3) A batch: its files read once, each mapped to this show's episodes (a second season counted from the first
   // brought into this one, extras and other shows left out) — only the wanted episodes' files and their subtitles.
   if (!files && !r.url && want.length && (r.type === 'batch' || parseFilename(r.title).batch || !!eps)) files = (await batchFiles(a, source, want).catch(() => null)) ?? undefined;
-  const S = await import('./epState'); const fe = await S.fileEpsForAdd(source, a).catch(() => undefined); if (fe && meta) meta.fileEps = fe;
+  const S = await import('./epState'); const fe = await S.fileEpsForAdd(source, a).catch(() => undefined); if (fe && meta) meta.fileEps = fe; { const L = await import('../downloads/layoutRuntime'); const pp = await L.placePathsFor(source, a).catch(() => undefined); if (pp && meta) meta.placePaths = pp; }
   const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta(meta));
   return getEngine().add({ source, name: r.url ? r.title : undefined, sequential: !!r.url, files, meta, ...(dir ? { dir } : {}) });
 }
