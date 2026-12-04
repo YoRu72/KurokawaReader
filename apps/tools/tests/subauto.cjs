@@ -35,6 +35,7 @@ const mod = (who) => `export async function search(q) {
   if ('${who}' === 'B') return m === 'onlyB' ? [r('Kumo - ' + String(ep).padStart(2, '0'), 'ar', 'b.srt', ep)] : [];
   if (m === 'weak') return [r('Kumo - 09', 'ar', 'ar.srt', 9), r('Kumo - 10', 'en', 'en.srt', 10)];
   if (m === 'order') return [r('Kumo - 09', 'ar', 'ar.srt', 9), r('Kumo - ' + String(ep).padStart(2, '0'), 'en', 'en.srt', ep)];
+  if (m === 'codes') return [r('Kumo - ' + String(ep).padStart(2, '0'), 'English', 'en.srt', ep), r('Kumo - ' + String(ep).padStart(2, '0'), 'ara', 'ar.srt', ep)];
   if (m === 'fr') return [r('Kumo - ' + String(ep).padStart(2, '0'), 'fr', 'fr.srt', ep)];
   return [r('Kumo - ' + String(ep).padStart(2, '0'), 'en', 'en.srt', ep), r('Kumo - ' + String(ep).padStart(2, '0'), 'ar', 'ar.srt', ep)]; }`;
 const MODS = { A: mod('A'), B: mod('B') };
@@ -82,13 +83,15 @@ const MODS = { A: mod('A'), B: mod('B') };
   // Off by default.
   await page(); await play(1); await p.waitForTimeout(7000);
   ok('off by default: no search request at all', (await searches()) === 0, { s: await searches(), modLoads });
-  ok('…and the default list: the app\'s language, then English', JSON.stringify(await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).subLangs)) === JSON.stringify(LANG === 'ar' ? ['ar', 'en'] : ['en']), await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).subLangs));
+  ok('…and the default list: Arabic, then English (PERF1)', JSON.stringify(await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).subLangs)) === JSON.stringify(['ar', 'en']), await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).subLangs));
   await closePlayer();
   // Settings → Subtitles: the one list, ordered (Arabic first), then auto-find on.
   await settings();
-  if (LANG === 'en') { await p.click('.sub-settings .sub-lang-add'); await p.fill('.sheet .sub-lang-q', 'arab'); await p.click('.sheet .sub-lang-pick[data-lang="ar"]'); await p.waitForSelector('.sub-lang-row[data-lang="ar"]'); await p.click('.sub-lang-row[data-lang="ar"] .sub-lang-up'); }
+  // (The shared list, player/langRows.ts: Arabic added from the sheet when it is not there, then moved first.)
+  if (!(await p.$('.sub-settings .kt-sublang-row[data-k="ar"]'))) { await p.click('.sub-settings .kt-sublang-add'); await p.fill('.kt-sublang-sheet input[type=search]', 'arab'); await p.click('.kt-sublang-sheet .kt-sublang-pick[data-lang="ar"] input'); await p.click('.kt-sublang-sheet [data-act="add-picked"]'); await p.waitForSelector('.sub-settings .kt-sublang-row[data-k="ar"]'); }
+  while ((await p.$$eval('.sub-settings .kt-sublang-row', (e) => e.map((x) => x.dataset.k)))[0] !== 'ar') { await p.click('.sub-settings .kt-sublang-row[data-k="ar"] .ro-up'); await p.waitForTimeout(150); }
   ok('the list ordered: Arabic first, then English — one value', JSON.stringify(await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).subLangs)) === '["ar","en"]');
-  ok('the picker and the list show each language by its own name', /العربية/.test(await p.$eval('.sub-lang-row[data-lang="ar"]', (e) => e.textContent)));
+  ok('the picker and the list show each language by its own name', /العربية/.test(await p.$eval('.sub-settings .kt-sublang-row[data-k="ar"]', (e) => e.textContent)));
   await p.click('.sub-settings .sub-auto-on'); await p.waitForSelector('.sub-settings .sub-auto-only'); await p.waitForSelector('.sub-settings .sub-auto-src', { timeout: 8000 });
   ok('on: «Only my languages», «Wi-Fi only» (a phone), and a switch per installed source by its own name', !!(await p.$('.sub-auto-only input:checked')) && !!(await p.$('.sub-auto-wifi input:checked')) && (await p.$$eval('.sub-auto-src', (e) => e.map((x) => x.textContent))).join('|') === 'Stand-in A|Stand-in B');
   if (LANG === 'en') { await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, 'SB-auto-settings-en.png') }); }
@@ -108,6 +111,8 @@ const MODS = { A: mod('A'), B: mod('B') };
   await closePlayer();
   // The order: English only because Arabic has nothing for this episode.
   await mode('order'); await play(4); ok('the second language only when the first has nothing confident', await cue(/AUTO EN/)); await closePlayer();
+  // (PERF1: a source naming its languages «English» and «ara» — still the list's order, the first wins: Arabic.)
+  await mode('codes'); await play(6); ok('the ordered list wins with a source\'s names and three-letter codes («ara» over «English»)', await cue(/AUTO AR/)); await closePlayer(); await p.evaluate(() => localStorage.removeItem('kt.subApplied'));
   // Only my languages.
   await mode('fr'); await play(5); await p.waitForTimeout(6000); ok('«Only my languages»: a French one never applied', !/AUTO FR/.test(await subsNow())); await closePlayer();
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); s.subAutoOnly = false; localStorage.setItem('kt.settings', JSON.stringify(s)); }); await reload(); await page();

@@ -22,10 +22,10 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   check('Watched episodes card with the Anime add-on', await p.$eval('#episodes', (e) => /After watching/.test(e.textContent) && /Delete the watched ones/.test(e.textContent)).catch(() => false));
   check('the Anime card no longer repeats the account', !(await p.$eval('#anime', (e) => /anilist\.co\/settings\/developer/.test(e.innerHTML))));
   await p.click('#sublangs h3').catch(() => undefined); await p.waitForTimeout(200);
-  await p.waitForSelector('#sublangs .sub-lang-row', { timeout: 5000 }).catch(() => undefined);
-  const rows = () => p.$$eval('#sublangs .sub-lang-row', (c) => c.map((x) => x.dataset.lang));
-  const before = await rows(); console.log('languages:', before.join(' | ')); check('the languages in order, the first without «up»', before.length === 3 && !(await p.$('#sublangs .sub-lang-row:first-child .sub-lang-up')));
-  await p.click('#sublangs .sub-lang-row:nth-child(3) .sub-lang-up'); await p.click('#sublangs .sub-lang-row:nth-child(2) .sub-lang-up'); await p.waitForTimeout(200);
+  await p.waitForSelector('#sublangs .kt-sublang-row', { timeout: 5000 }).catch(() => undefined);
+  const rows = () => p.$$eval('#sublangs .kt-sublang-row', (c) => c.map((x) => x.dataset.k));
+  const before = await rows(); console.log('languages:', before.join(' | ')); check('the languages in order, the first without «up»', before.length === 3 && (await p.$eval('#sublangs .kt-sublang-row:first-child .ro-up', (b) => b.disabled)));
+  await p.click('#sublangs .kt-sublang-row:nth-child(3) .ro-up'); await p.click('#sublangs .kt-sublang-row:nth-child(2) .ro-up'); await p.waitForTimeout(200);
   const after = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).subLangs); console.log('after moving up twice:', after.join(','));
   check('«up» moves a language first', after[0] === 'ja' && after.length === 3);
   await p.close();

@@ -9,6 +9,7 @@
 // one has a confident match. On a phone, «Wi-Fi only» (on unless turned off) waits for a connection that is not
 // metered. Loaded only when the switch is on.
 import { getSettings } from '../settings';
+import { langRankOf } from '../player/langPrefs';
 import { getPrefs } from '../player/prefs';
 import { nativePlatform } from '../native';
 import type { SubQuery, SubResult, RankedSub } from './search';
@@ -47,7 +48,7 @@ const langOf = (x: RankedSub, M: typeof import('../player/subMatch')) => x.r.lan
 async function choose(cands: RankedSub[], query: SubQuery, o: AutoAsk, langs: string[]): Promise<AutoResult['applied']> {
   const M = await import('../player/subMatch'); const { fetchResult } = await import('./findSheet');
   const mine = getSettings().subAutoOnly !== false;
-  const li = (x: RankedSub) => { const l = langOf(x, M); const i = l ? langs.indexOf(l) : -1; return i < 0 ? (mine ? -1 : langs.length) : i; };
+  const li = (x: RankedSub) => { const i = langRankOf(langOf(x, M), langs); return i >= 999 ? (mine ? -1 : langs.length) : i; };
   // (Each language in the user's order; the next only when this one has nothing confident.)
   const order = [...new Set(cands.map(li).filter((i) => i >= 0))].sort((a, b) => a - b);
   for (const L of order) {

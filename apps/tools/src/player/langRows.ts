@@ -7,7 +7,7 @@
 import { h, icon, iconButton, openSheet } from '../ui/dom';
 import { t, getLang } from '../i18n';
 import { reorderList } from '../ui/reorder';
-import { getSettings, updateSettings } from '../settings';
+import { getSettings, updateSettings, onSettingsChange } from '../settings';
 import { LANG_ORDER, langLabel, parseLangList } from './langPrefs';
 
 export function subLangRows(): HTMLElement {
@@ -18,8 +18,9 @@ export function subLangRows(): HTMLElement {
   const ro = reorderList({ listClass: 'kt-sublang-list', rowClass: 'kt-sublang-row', moveLabel: (n) => t('subLangMove', { name: n }),
     move: (k, to) => { const l = codes().filter((x) => x !== k); l.splice(to, 0, k); save(l); } });
   const empty = h('p', { class: 'hint kt-sublang-empty' }, t('subLangNone'));
+  let drawn = '';
   const draw = () => {
-    const l = codes(); empty.hidden = l.length > 0;
+    const l = codes(); empty.hidden = l.length > 0; drawn = l.join(',');
     ro.set(l.map((c) => { const name = label(c);
       return { key: c, label: name, body: [h('span', { class: 'grow kt-sublang-name', dir: 'auto', 'data-lang': c }, name)],
         tail: [iconButton('close', t('subLangRemove', { name }), () => save(codes().filter((x) => x !== c)))] }; }));
@@ -40,6 +41,10 @@ export function subLangRows(): HTMLElement {
     q.addEventListener('input', fill); fill(); sh.body.append(q, list); sh.actions.append(done);
   };
   draw();
+  // (The same list is in two places — Settings → Player and the Subtitles card —: a change in one redraws the other;
+  // let go once this one is gone from the page.)
+  let seen = false; queueMicrotask(() => { seen = box.isConnected; });
+  const off = onSettingsChange(() => { if (!box.isConnected) { if (seen) off(); return; } seen = true; if (codes().join(',') !== drawn) draw(); });
   box.append(h('div', { class: 'kt-sublangs-head' }, h('span', { class: 'kt-sublangs-title' }, t('subPreferredLangs')), h('small', { class: 'src' }, t('subPreferredLangsHint2'))), ro.el, empty,
     h('button', { type: 'button', class: 'btn tonal small kt-sublang-add', 'data-act': 'add-lang', onclick: add }, icon('plus'), t('subLangAdd')));
   return box;

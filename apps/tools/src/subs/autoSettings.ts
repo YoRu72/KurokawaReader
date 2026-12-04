@@ -1,19 +1,15 @@
 // Settings → Subtitles: the ONE ordered list of subtitle languages (settings.subLangs — the pack matcher, the search,
-// the auto-find and the player's choice of the video's own tracks all read it): add from a searchable list (each
-// language by its own name, the app's language's name beside it), remove, drag or «up» to reorder; then «Find
+// the auto-find and the player's choice of the video's own tracks all read it) — the same component as Settings →
+// Player → Subtitles (player/langRows.ts: add from a searchable sheet, remove, drag or ↑/↓); then «Find
 // subtitles automatically» (the player's preference, off by default) with «Only my languages», a switch per installed
 // subtitle source (by the name its add-on carries), and on a phone «Wi-Fi only».
-import { h, icon, openSheet } from '../ui/dom';
-import { t, getLang } from '../i18n';
+import { h } from '../ui/dom';
+import { t } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import { getPrefs, updatePrefs } from '../player/prefs';
 import { nativePlatform } from '../native';
 import { subLangRows } from '../player/langRows';
 
-const CODES = ['ar', 'en', 'ja', 'ko', 'zh', 'fr', 'de', 'es', 'pt', 'it', 'ru', 'tr', 'fa', 'ur', 'id', 'ms', 'vi', 'th', 'hi', 'bn', 'ta', 'nl', 'pl', 'sv', 'no', 'da', 'fi', 'el', 'ro', 'hu', 'cs', 'uk', 'bg', 'hr', 'sr'];
-const dn = (inLang: string, code: string): string => { try { return new Intl.DisplayNames([inLang], { type: 'language' }).of(code) ?? code; } catch { return code; } };
-/** A language by its own name, and by the app's language's name when that differs. */
-export const langLabel = (code: string): { own: string; ui: string } => { const own = dn(code, code); const ui = dn(getLang(), code); return { own, ui: ui.toLowerCase() === own.toLowerCase() ? '' : ui }; };
 const sw = (label: string, hint: string, on: boolean, set: (v: boolean) => void, cls: string) => h('label', { class: `row switch-row ${cls}` }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 
 export function subtitleSettings(): HTMLElement[] {
