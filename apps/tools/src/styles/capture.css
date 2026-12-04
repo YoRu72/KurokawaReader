@@ -363,3 +363,4 @@ html:not(.pc) .lk-progress-row .btn { min-height: 48px; }
 html:not(.pc) .cap-after-save { grid-template-columns: minmax(0, 1fr); }
 html:not(.pc) .cap-after-save .btn { min-height: 48px; }
 .cap-cacheall { gap: 12px; }
+.cap-selbar.phone .cap-sel-act.wide { flex-direction: row; align-self: stretch; flex: none; width: 100%; min-height: 48px; gap: 8px; font-size: 14px; }
