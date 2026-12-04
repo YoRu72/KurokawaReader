@@ -5,15 +5,15 @@
 import { pk } from './profiles';
 
 export type HomePage = 'tv' | 'anime';
-export interface HomeLayout { v: 1; order: Partial<Record<HomePage, string[]>>; hidden: Partial<Record<HomePage, string[]>>; hero: boolean; density: 'comfortable' | 'compact'; hideUnreleased: boolean }
-export const LAYOUT_DEFAULT: HomeLayout = { v: 1, order: {}, hidden: {}, hero: true, density: 'comfortable', hideUnreleased: false };
+export interface HomeLayout { v: 1; order: Partial<Record<HomePage, string[]>>; hidden: Partial<Record<HomePage, string[]>>; hero: boolean; /** the hero turns through a few titles (else it shows one) */ spotlight: boolean; density: 'comfortable' | 'compact'; hideUnreleased: boolean }
+export const LAYOUT_DEFAULT: HomeLayout = { v: 1, order: {}, hidden: {}, hero: true, spotlight: true, density: 'comfortable', hideUnreleased: false };
 const key = (): string => pk('kt.home.layout');
 const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string' && s.length <= 120).slice(0, 200) : []);
 export function layout(): HomeLayout {
   let j: Partial<HomeLayout> | null = null; try { j = JSON.parse(localStorage.getItem(key()) ?? 'null') as Partial<HomeLayout> | null; } catch { j = null; }
   if (!j || typeof j !== 'object') return { ...LAYOUT_DEFAULT, order: {}, hidden: {} };
   const pages = (o: unknown): Partial<Record<HomePage, string[]>> => { const r = (o ?? {}) as Record<string, unknown>; return { ...(r.tv ? { tv: strs(r.tv) } : {}), ...(r.anime ? { anime: strs(r.anime) } : {}) }; };
-  return { v: 1, order: pages(j.order), hidden: pages(j.hidden), hero: j.hero !== false, density: j.density === 'compact' ? 'compact' : 'comfortable', hideUnreleased: !!j.hideUnreleased };
+  return { v: 1, order: pages(j.order), hidden: pages(j.hidden), hero: j.hero !== false, spotlight: j.spotlight !== false, density: j.density === 'compact' ? 'compact' : 'comfortable', hideUnreleased: !!j.hideUnreleased };
 }
 export function setLayout(patch: Partial<HomeLayout>): HomeLayout { const n = { ...layout(), ...patch, v: 1 as const }; try { localStorage.setItem(key(), JSON.stringify(n)); } catch { /* full */ } return n; }
 /** Back to the defaults; answers what was there (for Undo: `putLayout`). */

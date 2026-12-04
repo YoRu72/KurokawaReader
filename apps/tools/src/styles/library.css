@@ -152,3 +152,26 @@ html.pc .sheet.lib-sheet.as-menu .sheet-actions .btn { justify-content: center; 
 html.pc .sheet.lib-sheet.as-menu .sheet-actions .btn.primary, html.pc .sheet.lib-sheet.as-menu .sheet-actions .btn.primary:hover { background: var(--md-primary); color: var(--md-on-primary); }
 html.pc .sheet.lib-sheet.as-menu .sheet-actions .btn.tonal, html.pc .sheet.lib-sheet.as-menu .sheet-actions .btn.tonal:hover { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
 html.pc .sheet.lib-sheet.as-menu .sheet-body { padding: 8px 14px; }
+
+/* ---- title page extras (P14): rating chip, advisory, where to watch, alert switch, tools row, rating grid */
+.p14-rating { cursor: default; min-height: 28px; }
+.p14-advisory, .p14-where { margin: 4px 0 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.p14-where svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
+.p14-alert { min-height: 48px; padding-block: 6px; }
+html.pc .p14-alert { min-height: 40px; }
+.p14-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.p14-tools .btn { flex: 1 1 0; min-width: 132px; min-height: 48px; justify-content: center; }
+html.pc .p14-tools .btn { min-height: 40px; }
+.p14-grid { display: grid; gap: 4px; max-height: 60vh; overflow: auto; padding: 2px; }
+.p14-grid-row { display: grid; grid-template-columns: 40px repeat(var(--cols), minmax(44px, 1fr)); gap: 4px; align-items: center; }
+.p14-grid-col, .p14-grid-ep { font-size: 12px; text-align: center; color: var(--md-on-surface-variant); }
+.p14-cell { min-height: 32px; display: grid; place-items: center; border-radius: 8px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--md-on-surface); }
+.p14-cell.none { background: var(--md-surface-container); }
+.p14-cell.s0 { background: color-mix(in srgb, var(--md-tertiary) 14%, var(--md-surface-container-high)); }
+.p14-cell.s1 { background: color-mix(in srgb, var(--md-tertiary) 30%, var(--md-surface-container-high)); }
+.p14-cell.s2 { background: color-mix(in srgb, var(--md-tertiary) 70%, var(--md-surface-container-high)); color: var(--md-on-tertiary); }
+.p14-cell.s3 { background: color-mix(in srgb, var(--md-tertiary) 84%, var(--md-surface-container-high)); color: var(--md-on-tertiary); }
+.p14-cell.s4 { background: var(--md-tertiary); color: var(--md-on-tertiary); }
+/* ---- PC home: genre chips, picked for you */
+.p14-genre-row { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 0 8px; }
+.p14-genre-row .chip { min-height: 40px; padding: 0 16px; font-size: 14px; }

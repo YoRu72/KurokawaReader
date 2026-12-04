@@ -320,6 +320,7 @@ else {
   void import('./downloads/background').then((m) => { m.startScheduler(); m.startClipboardWatch((text) => void import('./views/add').then((a) => a.addSheet(text))); });
   if (getSettings().addons.includes('anime')) void import('./anime/auto').then((m) => m.startAuto());
   if (getSettings().addons.includes('tv')) void import('./tv/auto').then((m) => m.startTvAuto());
+  void import('./tv/alerts').then((m) => m.startAlerts());
   void import('./downloads/trash').then((m) => m.startTrash());
   void import('./ui/crash').then((m) => m.showLastCrash());
   // (Public trackers for torrents, refreshed daily, handed to the phone's engine.)

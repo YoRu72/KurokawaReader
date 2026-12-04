@@ -125,6 +125,7 @@ export function homeLayoutSheet(page: L.HomePage, rows: { key: string; label: st
   const box = h('div', { class: 'hl-opts' });
   const drawOpts = () => { const l = L.layout(); box.replaceChildren(
     sw(t('homeHero'), l.hero, (v) => { L.setLayout({ hero: v }); redraw(); }, undefined, 'hl-hero'),
+    sw(t('spotlight'), l.spotlight, (v) => { L.setLayout({ spotlight: v }); redraw(); }, t('spotlightHint'), 'hl-spotlight'),
     h('div', { class: 'row hl-density' }, h('span', null, t('homeDensity')), h('div', { class: 'segmented' }, ...(['comfortable', 'compact'] as const).map((d) => h('button', { type: 'button', 'aria-pressed': String(l.density === d), onclick: () => { L.setLayout({ density: d }); drawOpts(); redraw(); } }, t(d === 'compact' ? 'homeDensityCompact' : 'homeDensityComfortable'))))),
     sw(t('hideUnreleased'), l.hideUnreleased, (v) => { L.setLayout({ hideUnreleased: v }); }, t('hideUnreleasedHint'), 'hl-unreleased')); };
   sh.body.append(h('p', { class: 'hint' }, t('homeCustomizeHint')), list, box);

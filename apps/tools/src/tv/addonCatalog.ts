@@ -8,6 +8,7 @@ import { request } from '../http';
 import { noteHealth } from '../anime/addonHealth';
 import type { ProviderEntry, AddonCatalogDef, AddonResource } from '../anime/providers';
 import type { TvMeta, TvKind, TvEpisode } from './cinemeta';
+import { advisoryOf, similarOf } from './extras';
 
 export interface Extra { search?: string; genre?: string; skip?: number }
 const TIMEOUT = 20000; const PAGE_TTL = 15 * 60000; const META_TTL = 6 * 3600000; const MAX = 64; const LIMIT = 3;
@@ -108,7 +109,7 @@ export function episodesOf(raw: unknown): TvEpisode[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const vs = raw.filter(obj).slice(0, 5000).map((v) => ({ v, se: int(v.season), ep: int(v.episode) ?? int(v.number), title: str(v.title) ?? str(v.name) }))
     .filter((x) => str(x.v.id) && x.title && (x.se !== undefined || x.ep !== undefined))
-    .map((x) => ({ id: str(x.v.id)!, season: x.se !== undefined && x.se > 0 ? x.se : 0, epSort: x.ep, episode: x.ep ?? 0, name: x.title!, released: str(x.v.released), thumbnail: str(x.v.thumbnail), overview: str(x.v.overview) ?? str(x.v.description) }));
+    .map((x) => ({ id: str(x.v.id)!, season: x.se !== undefined && x.se > 0 ? x.se : 0, epSort: x.ep, episode: x.ep ?? 0, name: x.title!, released: str(x.v.released), thumbnail: str(x.v.thumbnail), overview: str(x.v.overview) ?? str(x.v.description), ...(x.v.rating !== undefined && x.v.rating !== null && String(x.v.rating) ? { rating: String(x.v.rating) } : {}) }));
   const sk = (s: number) => (s > 0 ? s : Number.MAX_SAFE_INTEGER);
   vs.sort((a, b) => sk(a.season) - sk(b.season) || (a.epSort ?? Infinity) - (b.epSort ?? Infinity) || (a.released ?? '').localeCompare(b.released ?? '') || a.name.localeCompare(b.name));
   return vs.map(({ epSort: _e, ...e }) => e);
@@ -120,7 +121,8 @@ export function mapMeta(raw: unknown, addonId: string): TvMeta | null {
   const rating = typeof raw.imdbRating === 'number' ? String(raw.imdbRating) : str(raw.imdbRating);
   return { id, type: toKind(type), name, poster: str(raw.poster), background: str(raw.background) ?? str(raw.landscapePoster), logo: str(raw.logo), description: str(raw.description), releaseInfo: typeof raw.releaseInfo === 'number' ? String(raw.releaseInfo) : str(raw.releaseInfo), released: str(raw.released),
     imdbRating: rating, genres: strs(raw.genres) ?? strs(raw.genre) ?? [], runtime: str(raw.runtime), cast: strs(raw.cast)?.slice(0, 12), director: strs(raw.director),
-    trailer: str(tr[0]?.source) ?? str(ts[0]?.ytId), videos: episodesOf(raw.videos), addon: addonId, addonType: type };
+    trailer: str(tr[0]?.source) ?? str(ts[0]?.ytId), videos: episodesOf(raw.videos), addon: addonId, addonType: type,
+    ...(advisoryOf(raw) ? { advisory: advisoryOf(raw)! } : {}), ...(similarOf(raw, (x) => (isMeta(x) ? mapMeta({ ...x, similar: undefined, recommendations: undefined, related: undefined }, addonId) : null)).length ? { similar: similarOf(raw, (x) => (isMeta(x) ? mapMeta({ ...x, similar: undefined, recommendations: undefined, related: undefined }, addonId) : null)) } : {}) };
 }
 
 /* ---------- catalogues ---------- */

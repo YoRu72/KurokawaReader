@@ -8,12 +8,13 @@ export interface TvMeta {
   id: string; type: TvKind; name: string; poster?: string; background?: string; logo?: string; description?: string; year?: string; releaseInfo?: string; /** the release date (ISO), when the catalogue gives it */ released?: string;
   imdbRating?: string; genres: string[]; runtime?: string; cast?: string[]; director?: string[]; country?: string; status?: string; tvdb?: number; tmdb?: number;
   trailer?: string; videos?: TvEpisode[];
+  /** An age rating or advisory text, when the data has one; related titles an add-on gives with the title. */ advisory?: string; similar?: TvMeta[];
   /** A title that came from a manifest add-on: the add-on's id and its own type name (for its title data). */
   addon?: string; addonType?: string;
 }
 /** A title's page address (an add-on's title with its add-on and type, so its page can ask that add-on). */
 export const titleHref = (m: { id: string; type: TvKind; addon?: string; addonType?: string }): string => `/tv/${m.type}/${encodeURIComponent(m.id)}${m.addon ? `?a=${encodeURIComponent(m.addon)}&t=${encodeURIComponent(m.addonType ?? m.type)}` : ''}`;
-export interface TvEpisode { id: string; season: number; episode: number; name: string; released?: string; thumbnail?: string; overview?: string }
+export interface TvEpisode { id: string; season: number; episode: number; name: string; released?: string; thumbnail?: string; overview?: string; /** the episode's own rating (0-10), when the data has it */ rating?: string }
 const META = 'https://v3-cinemeta.strem.io'; const CAT = 'https://cinemeta-catalogs.strem.io';
 export const GENRES: Record<TvKind, string[]> = {
   movie: ['Action', 'Adventure', 'Animation', 'Biography', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy', 'History', 'Horror', 'Mystery', 'Romance', 'Sci-Fi', 'Sport', 'Thriller', 'War', 'Western'],
@@ -30,13 +31,14 @@ async function get<T>(url: string, ttl = 30 * 60000): Promise<T> {
   const v = JSON.parse(r.body) as T; cache.set(url, { at: Date.now(), v }); if (cache.size > 120) cache.delete(cache.keys().next().value!);
   return v;
 }
-type Raw = { id?: string; imdb_id?: string; type?: string; name: string; poster?: string; background?: string; logo?: string; description?: string; year?: string | number; releaseInfo?: string; released?: string; imdbRating?: string; genres?: string[]; genre?: string[]; runtime?: string; cast?: string[]; director?: string[] | string; country?: string; status?: string; tvdb_id?: number | string; moviedb_id?: number; trailers?: { source: string; type: string }[]; videos?: { id: string; season: number; episode?: number; number?: number; name?: string; title?: string; released?: string; firstAired?: string; thumbnail?: string; overview?: string; description?: string }[] };
+type Raw = { id?: string; imdb_id?: string; type?: string; name: string; poster?: string; background?: string; logo?: string; description?: string; year?: string | number; releaseInfo?: string; released?: string; imdbRating?: string; genres?: string[]; genre?: string[]; runtime?: string; cast?: string[]; director?: string[] | string; country?: string; status?: string; tvdb_id?: number | string; moviedb_id?: number; trailers?: { source: string; type: string }[]; videos?: { id: string; season: number; episode?: number; number?: number; name?: string; title?: string; released?: string; firstAired?: string; thumbnail?: string; overview?: string; description?: string; rating?: string | number }[]; certification?: string };
 const toMeta = (m: Raw, type: TvKind): TvMeta => ({
   id: m.imdb_id || m.id || '', type: (m.type as TvKind) || type, name: m.name, poster: m.poster, background: m.background, logo: m.logo, description: m.description,
   year: m.year ? String(m.year) : undefined, releaseInfo: m.releaseInfo, released: m.released, imdbRating: m.imdbRating, genres: m.genres ?? m.genre ?? [], runtime: m.runtime, cast: m.cast?.slice(0, 12),
   director: Array.isArray(m.director) ? m.director : m.director ? [m.director] : undefined, country: m.country, status: m.status, tvdb: m.tvdb_id ? Number(m.tvdb_id) : undefined, tmdb: m.moviedb_id,
+  ...(m.certification ? { advisory: m.certification } : {}),
   trailer: m.trailers?.find((x) => x.type === 'Trailer')?.source ?? m.trailers?.[0]?.source,
-  videos: m.videos?.filter((v) => v.season !== undefined).map((v) => ({ id: v.id, season: v.season, episode: v.episode ?? v.number ?? 0, name: v.name ?? v.title ?? '', released: v.released ?? v.firstAired, thumbnail: v.thumbnail, overview: v.overview ?? v.description })).sort((a, b) => a.season - b.season || a.episode - b.episode),
+  videos: m.videos?.filter((v) => v.season !== undefined).map((v) => ({ id: v.id, season: v.season, episode: v.episode ?? v.number ?? 0, name: v.name ?? v.title ?? '', released: v.released ?? v.firstAired, thumbnail: v.thumbnail, overview: v.overview ?? v.description, ...(v.rating !== undefined && v.rating !== null && String(v.rating) ? { rating: String(v.rating) } : {}) })).sort((a, b) => a.season - b.season || a.episode - b.episode),
 });
 /** A catalogue page (100 a «skip»): popular, new (by year) or best rated, optionally of one genre or year. */
 export async function catalog(type: TvKind, cat: Catalog, genre?: string, skip = 0): Promise<{ metas: TvMeta[]; more: boolean }> {

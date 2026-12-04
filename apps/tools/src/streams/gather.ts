@@ -117,7 +117,9 @@ export async function gather(t: Target, opt: { fresh?: boolean; builtin?: boolea
   for (const [k, s] of sessions) if (s.episode === episode) { s.cancel(); sessions.delete(k); }
   const s = start(t, key, sources, empty, prefs) as Session & { at: number; finished: number; episode: string };
   s.episode = episode; s.at = Date.now(); s.finished = Infinity; sessions.set(key, s); trim();
-  void s.done.then(() => { s.finished = Date.now(); if (!s.items().length) sessions.delete(key); });
+  void s.done.then(() => { s.finished = Date.now(); if (!s.items().length) sessions.delete(key);
+    // (The user's own add-ons that gave streams for this title, kept for its page's «Where to watch».)
+    if (t.kind === 'title') void import('../tv/alerts').then((m) => m.recordWhere(t.metaId, s.groups.filter((g) => g.state === 'done' && g.items.length && (g.kind === 'addon' || g.kind === 'plugin')).map((g) => g.name))); });
   return s;
 }
 function start(t: Target, key: string, sources: Source[], empty: Session['empty'], prefs: ChoicePrefs): Session {

@@ -15,6 +15,9 @@ import { rowKeys, scrubber, catTile, goToRow, type CatTile } from '../ui/homeRow
 import { withMenu, applyHomeLayout, collectionRows, customizeButton, homeLayoutSheet, type HomeRow, type MenuRow } from './libraryUi';
 import { cwEntries, removeFromCw, setCw, cwPrefs, isRemoved } from '../library/continueWatching';
 import { offerUndo as undoOffer } from '../ui/undo';
+import { layout } from '../library/homeLayout';
+import { genreLog } from '../tv/alerts';
+import { pickedForYou } from '../tv/extras';
 
 const isPc = () => document.documentElement.classList.contains('pc');
 const PREF_KEY = 'kt.tv.discover'; const ART_KEY = 'kt.tv.art';
@@ -60,6 +63,11 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
     { r: rail(t('tvTopFilms'), 'star', { kind: 'land', seeAll: () => o.browse({ type: 'movie', cat: 'imdbRating', genre: '' }) }), type: 'movie', cat: 'imdbRating', key: 'movie:rated', ic: 'star' },
   ];
   const genres = rail(t('dcGenres'), 'grid', { kind: 'tile' });
+  // (A computer's extras: «Browse by genre» as chips that open Browse filtered, and «Picked for you» — from the genres this
+  // profile watched, among the titles the rows above already hold; hidden until there is history enough.)
+  const genreChips = h('section', { class: 'dc-rail p14-genre', 'aria-label': t('browseByGenre') }, h('div', { class: 'dc-head' }, h('span', { class: 'dc-head-ic' }, icon('grid')), h('h3', { class: 'dc-title' }, t('browseByGenre'))),
+    h('div', { class: 'p14-genre-row' }, ...cm.GENRES.movie.map((g) => h('button', { type: 'button', class: 'chip', 'data-genre': g, onclick: () => o.browse({ type: browseType(), cat: 'top', genre: g }) }, tvGenreName(g)))));
+  const picked = rail(t('pickedForYou'), 'star', { kind: 'land' }); picked.el.hidden = true; picked.el.dataset.row = 'picked'; picked.row.classList.remove('dc-k-land'); // (a landscape row only once it holds cards: the rows above it stay the first)
   const anim = rail(t('tvAnimation'), 'playCircle', { kind: 'land', seeAll: () => o.browse({ type: 'movie', cat: 'top', genre: 'Animation' }) });
   // (The first row of big tiles: the catalogues — each goes to its row —, then the genres.)
   const cats = rail(t('homeCatalogues'), 'apps', { kind: 'square', count: 6 }); cats.row.classList.add('dc-k-cat');
@@ -67,30 +75,43 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   const genreTiles: CatTile[] = cm.GENRES.movie.slice(0, 8).map((g) => ({ label: tvGenreName(g), icon: 'grid', sub: t('dcGenres'), onClick: () => o.browse({ type: browseType(), cat: 'top', genre: g }) }));
   const drawCats = (more: CatTile[] = []) => cats.fill([...catTiles, ...more, ...genreTiles].map(catTile));
   drawCats();
-  body.append(top, cont.el, rows[0].r.el, ...(isPc() ? [cats.el] : []), rows[1].r.el, genres.el, rows[2].r.el, rows[3].r.el, anim.el, rows[4].r.el, rows[5].r.el);
+  body.append(top, cont.el, ...(isPc() ? [picked.el] : []), rows[0].r.el, ...(isPc() ? [cats.el, genreChips] : []), rows[1].r.el, genres.el, rows[2].r.el, rows[3].r.el, anim.el, rows[4].r.el, rows[5].r.el);
   body.classList.add('dc-page');
   if (isPc()) rowKeys(body); const stopScrub = scrubber(body);
   // ---- the profile's layout (a computer): the rows' order and which show, the hero, the density; its collections as rows
   // (In the page's own order: the defaults of the layout.)
   const rowOf = (i: number): HomeRow => ({ key: rows[i].key, el: rows[i].r.el, label: rows[i].r.el.getAttribute('aria-label') ?? rows[i].key });
-  const homeRows: HomeRow[] = [{ key: 'cont', el: cont.el, label: t('continueWatching') }, rowOf(0), ...(isPc() ? [{ key: 'cats', el: cats.el, label: t('homeCatalogues') }] : []), rowOf(1), { key: 'genres', el: genres.el, label: t('dcGenres') },
+  const homeRows: HomeRow[] = [{ key: 'cont', el: cont.el, label: t('continueWatching') }, ...(isPc() ? [{ key: 'picked', el: picked.el, label: t('pickedForYou') }] : []), rowOf(0), ...(isPc() ? [{ key: 'cats', el: cats.el, label: t('homeCatalogues') }, { key: 'genrechips', el: genreChips, label: t('browseByGenre') }] : []), rowOf(1), { key: 'genres', el: genres.el, label: t('dcGenres') },
     rowOf(2), rowOf(3), { key: 'anim', el: anim.el, label: t('tvAnimation') }, rowOf(4), rowOf(5)];
-  const layoutNow = () => applyHomeLayout(body, 'tv', heroBox, homeRows, 'cont');
+  let heroPick: TvMeta[] = []; let heroSpot = layout().spotlight; const heroKnown = new Map<string, TvMeta>();
+  // (The spotlight on: the hero turns through the titles and follows the rows; off: the first title alone.)
+  const renderHero = () => {
+    const items = layout().spotlight ? heroPick : heroPick.slice(0, 1);
+    const el = hero(items.map(heroItem), { itemFor: (k) => { const x = heroKnown.get(k); return x ? heroItem(x) : null; } });
+    heroBox.replaceChildren(el); if (!items.length) heroBox.replaceChildren();
+    const api = heroApi(el); if (api && layout().spotlight) { api.follow(rows[0].r.row); api.follow(rows[1].r.row); }
+  };
+  const layoutNow = () => { applyHomeLayout(body, 'tv', heroBox, homeRows, 'cont'); if (layout().spotlight !== heroSpot) { heroSpot = layout().spotlight; if (heroPick.length) renderHero(); } };
   layoutNow();
   void collectionRows().then((cr) => { if (!o.live() || !cr.length) return; const at = homeRows.findIndex((r) => r.key === 'cont') + 1; homeRows.splice(at, 0, ...cr); cr.forEach((r) => cont.el.after(r.el)); layoutNow(); });
 
+  const drawPicked = () => {
+    if (!isPc() || !o.live()) return;
+    const log = genreLog(); const watchedIds = new Set([...Object.keys(seen()).map((k) => k.split(':')[0]), ...watchlist().map((w) => w.id)]);
+    const taste = Object.entries(log).filter(([id]) => watchedIds.has(id)).map(([, genres]) => ({ genres }));
+    const list = pickedForYou(taste, visible([...known.values()]), watchedIds, 20);
+    if (list.length) { picked.row.classList.add('dc-k-land'); picked.fill(list.map((m) => card(m))); } else { picked.row.classList.remove('dc-k-land'); picked.el.hidden = true; }
+  };
   // ---- the hero: from the rows chosen as its source (the popular series and films), following them
   const known = new Map<string, TvMeta>();
   void Promise.all([cm.catalog('series', 'top'), cm.catalog('movie', 'top')]).then(([s, m]) => {
-    if (!o.live()) return; for (const x of [...s.metas, ...m.metas]) known.set(x.id, x);
-    const pick = pickHeroItems([{ key: rows[0].key, items: s.metas }, { key: rows[1].key, items: m.metas }], { id: (x) => x.id, art: (x) => !!x.background, unreleased });
-    const el = hero(pick.map(heroItem), { itemFor: (k) => { const x = known.get(k); return x ? heroItem(x) : null; } });
-    heroBox.replaceChildren(el); if (!pick.length) heroBox.replaceChildren();
-    const api = heroApi(el); if (api) { api.follow(rows[0].r.row); api.follow(rows[1].r.row); }
+    if (!o.live()) return; for (const x of [...s.metas, ...m.metas]) { known.set(x.id, x); heroKnown.set(x.id, x); }
+    heroPick = pickHeroItems([{ key: rows[0].key, items: s.metas }, { key: rows[1].key, items: m.metas }], { id: (x) => x.id, art: (x) => !!x.background, unreleased });
+    heroSpot = layout().spotlight; renderHero(); drawPicked();
   }).catch(() => { if (o.live()) heroBox.replaceChildren(); });
   // (Each row asks for itself, and asks again — «Retry», or the connection coming back — through its own `reload`.)
   for (const row of rows) {
-    const ask = () => void cm.catalog(row.type, row.cat, row.genre).then((r) => { if (!o.live()) return; for (const x of r.metas) known.set(x.id, x); row.r.fill(visible(r.metas).slice(0, 24).map((m, i) => card(m, row.rank ? `#${localDigits(i + 1)}` : undefined, row.rank && i < 3))); }).catch((e) => { if (o.live()) row.r.fail(String((e as Error)?.message ?? e), e); });
+    const ask = () => void cm.catalog(row.type, row.cat, row.genre).then((r) => { if (!o.live()) return; for (const x of r.metas) known.set(x.id, x); drawPicked(); row.r.fill(visible(r.metas).slice(0, 24).map((m, i) => card(m, row.rank ? `#${localDigits(i + 1)}` : undefined, row.rank && i < 3))); }).catch((e) => { if (o.live()) row.r.fail(String((e as Error)?.message ?? e), e); });
     row.r.reload = ask; ask();
   }
   void cm.catalog('movie', 'top', 'Animation').then((r) => { if (o.live()) anim.fill(visible(r.metas).slice(0, 24).map((m) => card(m))); }).catch(() => { anim.el.hidden = true; });
