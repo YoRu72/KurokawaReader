@@ -3,6 +3,8 @@
 // ready and whatever asked for it carries on. Used when an add-on or a pack is missing (needAddon, ensurePacks).
 import { h, icon } from './dom';
 import { t, formatBytes, localDigits } from '../i18n';
+import { pctOf, throttled } from './progressText';
+import { progLine } from './progress';
 
 export interface GetStep { label: string; size?: number }
 export interface GetCardOptions {
@@ -54,18 +56,26 @@ export async function getCard(o: GetCardOptions): Promise<boolean> {
     later.addEventListener('click', () => { if (running) { stopped = true; o.cancel?.(); } finish(false); });
     get.addEventListener('click', async () => {
       running = true; get.disabled = true; later.textContent = t('cancel'); overall.hidden = false; status.hidden = true; el.classList.add('running');
+      // (Tools 0.25.1: each part «42 % · 12.4 MB of 29.6 MB» — only what came when its size is not known —, the whole
+      // card's share beside the title («1 of 2 · 42 %» for several), at most four updates a second.)
+      let cur = 0;
+      const paint = () => {
+        rows.forEach((r, i) => { const tt = sizes[i], d = got[i]; const f = tt ? Math.min(1, d / tt) : 0; const fin = r.el.classList.contains('done');
+          r.line.textContent = fin ? t('packReady') : tt ? progLine({ done: d, total: tt }) : d ? progLine({ done: d }) : f ? '' : t('packStarting'); });
+        const all = sizes.reduce((a, b) => a + b, 0); const sum = got.reduce((a, b) => a + b, 0); const known = sizes.every((x) => x > 0);
+        const of = known && all ? Math.min(1, sum / all) : null; const p = of === null ? null : pctOf(sum, all);
+        overall.classList.toggle('indeterminate', of === null); (overall.firstChild as HTMLElement).style.width = of === null ? '' : `${p}%`;
+        const share = p === null ? '' : `${localDigits(p)} %`; const head = rows.length > 1 ? t('dlBatchOf', { i: localDigits(Math.min(cur + 1, rows.length)), n: localDigits(rows.length) }) : '';
+        get.lastChild!.textContent = pct.textContent = [head, share].filter(Boolean).join(' · ') || formatBytes(sum);
+      };
+      const later2 = throttled(paint, 250);
       const move = (i: number, d: number, tt: number) => {
-        const r = rows[i]; if (!r) return; if (tt && !sizes[i]) sizes[i] = tt; got[i] = d;
-        const f = tt ? Math.min(1, d / tt) : d ? 1 : 0;
-        r.line.textContent = tt ? `${formatBytes(d)} / ${formatBytes(tt)}` : f >= 1 ? t('packReady') : t('packStarting');
-        r.el.classList.toggle('done', f >= 1);
-        const all = sizes.reduce((a, b) => a + b, 0); const sum = got.reduce((a, b) => a + b, 0);
-        const of = all ? sum / all : rows.filter((x) => x.el.classList.contains('done')).length / rows.length;
-        (overall.firstChild as HTMLElement).style.width = `${Math.round(of * 100)}%`; get.lastChild!.textContent = pct.textContent = `${localDigits(Math.round(of * 100))}%`;
+        const r = rows[i]; if (!r) return; if (tt && !sizes[i]) sizes[i] = tt; got[i] = d; cur = i;
+        r.el.classList.toggle('done', tt ? d >= tt : false); later2();
       };
       try {
         await o.run(move);
-        rows.forEach((_, i) => move(i, sizes[i] || 1, sizes[i] || 1));
+        rows.forEach((r, i) => { got[i] = sizes[i] = sizes[i] || got[i] || 1; r.el.classList.add('done'); }); later2.flush(); paint();
         el.classList.add('ready'); el.classList.remove('mini'); get.lastChild!.textContent = t('packReady');
         setTimeout(() => finish(true), 700);
       } catch (e) {

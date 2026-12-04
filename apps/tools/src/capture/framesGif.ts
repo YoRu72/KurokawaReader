@@ -6,11 +6,12 @@
 // the first picture (or in the default folder) and added to the episode's results and the gallery.
 import { h, icon, openSheet, toast } from '../ui/dom';
 import { t, countLabel, localDigits, formatBytes } from '../i18n';
-import { captureIO } from './io';
+import { captureIO, workDir } from './io';
 import { itemUrl, dirOf, isWeb } from './ops';
 import { unique } from './naming';
 import { getLib, setLib } from './live';
 import { addBatch, batchFromClips } from './library';
+import { inWork } from './keep';
 import { getSettings, updateSettings } from '../settings';
 import { gifControls, engineLine } from './gifControls';
 import { cleanLook, lookAsk, type GifLook } from './gifLook';
@@ -93,7 +94,11 @@ export function openFramesGif(o: { items: FrameSrc[]; epId?: string; dir?: strin
         if (!done) await ffmpegStills(ask);
       }
       if (!alive) return;
-      if (o.epId) { const ts = xs.map((x) => x.t).filter((v): v is number => v !== undefined); setLib(addBatch(getLib(), o.epId, batchFromClips({ dir, files: [out] }, undefined, [ts.length ? [{ a: Math.min(...ts), b: Math.max(...ts) }] : []]))); }
+      if (o.epId) {
+        const ts = xs.map((x) => x.t).filter((v): v is number => v !== undefined); const b = batchFromClips({ dir, files: [out] }, undefined, [ts.length ? [{ a: Math.min(...ts), b: Math.max(...ts) }] : []]);
+        // (Tools 0.25.1: made beside stills only in the app — it is only in the app too, until saved.)
+        const work = inWork(dir, await workDir().catch(() => '')); setLib(addBatch(getLib(), o.epId, work ? { ...b, work: true, items: b.items.map((x) => ({ ...x, work: true })) } : b));
+      }
       toast(t('framesGifSaved', { name: `⁨${name}⁩`, size: bytes ? formatBytes(bytes) : '—' }), 'info', 6000, isPc() ? { label: t('openFolder'), run: () => void io.open(dir) } : undefined); sh.close();
     } catch (e) {
       const m = String((e as Error)?.message ?? e); line.textContent = m === 'cancelled' ? t('cancelled') : t('capFailed', { why: m.slice(0, 200) });

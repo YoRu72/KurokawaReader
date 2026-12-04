@@ -1540,6 +1540,15 @@ public class KtPlugin extends Plugin {
         if (d == null) d = engine().defaultDir();
         JSObject r = new JSObject(); r.put("dir", d.getAbsolutePath()); call.resolve(r);
     }
+    /** Tools 0.25.1 — Capture's working storage for results not saved yet (auto-save off): the app's private files
+     *  (getFilesDir, never seen by the media scanner nor other apps), with a .nomedia as well. */
+    @PluginMethod public void captureWorkDir(PluginCall call) {
+        try {
+            File d = new File(getContext().getFilesDir(), "capture-work"); if (!d.isDirectory() && !d.mkdirs()) throw new java.io.IOException("mkdirs " + d);
+            File nm = new File(d, ".nomedia"); if (!nm.exists()) nm.createNewFile();
+            JSObject r = new JSObject(); r.put("dir", d.getAbsolutePath()); call.resolve(r);
+        } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+    }
     /** A file just made (a clip) shown to the gallery and other apps at once. */
     @PluginMethod public void mediaScan(PluginCall call) { try { android.media.MediaScannerConnection.scanFile(getContext(), new String[] { call.getString("path", "") }, null, null); } catch (Throwable ignored) {} call.resolve(); }
     /** A small text file the user keeps (an exported list, a settings backup): put in Downloads/Kurokawa. */

@@ -132,7 +132,7 @@ export function exportClips(epId: string, segsIn: Segment[], specIn: ExportSpec)
 function stillsFrom(epId: string, segs: Segment[], spec: ExportSpec): CaptureJob | null {
   const total = segs.reduce((t, s) => t + (s.b - s.a), 0); const n = Math.max(1, Math.min(60, spec.stills)); const picks: Pick[] = [];
   for (const s of segs) { const k = Math.max(1, Math.round((n * (s.b - s.a)) / Math.max(0.001, total))); for (let i = 0; i < k && picks.length < n; i++) picks.push({ t: Math.round((s.a + ((i + 0.5) * (s.b - s.a)) / k) * 1000) / 1000, scene: -1, bucket: picks.length, reason: 'manual' }); }
-  const r = sectionRecipe(); return runEpisode(epId, { recipe: { ...r, mode: 'pick', stills: spec.output === 'stills', grid: spec.output === 'grid', gifs: false, count: picks.length, dest: spec.dest || r.dest }, picks });
+  const r = sectionRecipe(); return runEpisode(epId, { recipe: { ...r, mode: 'pick', stills: spec.output === 'stills', grid: spec.output === 'grid', gifs: false, count: picks.length, dest: spec.dest || r.dest }, picks, toDest: !!spec.dest });
 }
 
 async function clipTask(job: CaptureJob, c: Ctl, epId: string, segs: Segment[], spec: ExportSpec, runId: string): Promise<JobResult> {

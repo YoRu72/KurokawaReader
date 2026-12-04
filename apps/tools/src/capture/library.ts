@@ -17,6 +17,10 @@ export interface LibItem {
   at: number;
   /** A picture added from a link: its post. */
   from?: LinkSource;
+  /** Tools 0.25.1: made in the app's working storage (auto-save off) — only in the app until saved. */
+  work?: boolean;
+  /** Where it was saved (keep.ts destKey: the gallery, a folder): saving there again copies nothing. */
+  saved?: string[];
 }
 export interface LibBatch {
   id: string; dir: string; at: number;
@@ -24,6 +28,8 @@ export interface LibBatch {
   recipe?: Recipe;
   /** All frames: the batch is a folder of numbered folders, read when the gallery opens. */
   all?: boolean; count?: number;
+  /** Tools 0.25.1: made in the app's working storage (auto-save off). */
+  work?: boolean;
   items: LibItem[];
 }
 export interface EpInfo { width: number; height: number; duration: number; subs: number; subName?: string }
@@ -39,9 +45,12 @@ export interface LibEpisode {
   offered?: { stills: number[]; gifs: { start: number; end: number }[] };
   /** Not an episode: the pictures added from one post's link (kept for the gallery only, never run). */
   post?: LinkSource;
+  /** Tools 0.25.1: a video from a link kept in the app's cache (not on the device); `videoSaved`: the places it was
+   *  saved to since (keep.ts destKey), `videoWhere` the last one's name; `videoGone`: the cached copy was deleted. */
+  cached?: boolean; videoSaved?: string[]; videoWhere?: string; videoGone?: boolean;
 }
 export interface Library { v: 1; episodes: LibEpisode[] }
-export interface NewFile { src: string; name: string; size?: number; mtime?: number; task?: { id: string; file: number } }
+export interface NewFile { src: string; name: string; size?: number; mtime?: number; task?: { id: string; file: number }; cached?: boolean }
 
 export const LIB_KEY = 'kt.capture.lib';
 const MAX_EPISODES = 200; const MAX_BATCHES = 40;
@@ -69,7 +78,7 @@ export function addEpisodes(lib: Library, files: NewFile[], now = Date.now()): {
     if (!f.src) continue;
     const had = eps.find((e) => sameFile(e, f)) ?? fresh.find((e) => sameFile(e, f));
     if (had) { known.push(had.id); continue; }
-    const ep: LibEpisode = { id: nid('ep', now), src: f.src, name: f.name || f.src.split(/[\\/]/).pop() || f.src, size: f.size ?? 0, mtime: f.mtime ?? 0, addedAt: now, state: f.task ? 'download' : 'new', task: f.task, batches: [] };
+    const ep: LibEpisode = { id: nid('ep', now), src: f.src, name: f.name || f.src.split(/[\\/]/).pop() || f.src, size: f.size ?? 0, mtime: f.mtime ?? 0, addedAt: now, state: f.task ? 'download' : 'new', task: f.task, batches: [], ...(f.cached ? { cached: true } : {}) };
     fresh.push(ep); added.push(ep.id);
   }
   return { lib: { v: 1, episodes: [...fresh, ...eps].slice(0, MAX_EPISODES) }, added, known };
@@ -96,7 +105,10 @@ export const thumbOf = (e: LibEpisode): string | null => { const st = e.batches.
 const extOf = (p: string) => (/\.([a-z0-9]+)$/i.exec(p)?.[1] ?? '').toLowerCase();
 const baseOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
 /** What a finished run saved, as a batch: the stills in the order of their picks, then the grid sheets, then the GIFs. */
-export function batchFromRun(res: { dir: string; files: string[]; count: number }, recipe: Recipe, picks: Pick[], gifs: GifMoment[], now = Date.now()): LibBatch {
+export function batchFromRun(res: { dir: string; files: string[]; count: number }, recipe: Recipe, picks: Pick[], gifs: GifMoment[], now = Date.now(), work = false): LibBatch {
+  const b = batchFromRun0(res, recipe, picks, gifs, now); return work ? { ...b, work: true, items: b.items.map((x) => ({ ...x, work: true })) } : b;
+}
+function batchFromRun0(res: { dir: string; files: string[]; count: number }, recipe: Recipe, picks: Pick[], gifs: GifMoment[], now: number): LibBatch {
   const id = nid('b', now);
   if (recipe.mode === 'all') return { id, dir: res.files[0] ?? res.dir, at: now, recipe, all: true, count: res.count, items: [] };
   const items: LibItem[] = []; let si = 0, gi = 0; const on = picks.filter((p) => !p.off);

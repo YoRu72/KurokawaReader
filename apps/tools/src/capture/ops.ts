@@ -50,16 +50,19 @@ async function remake(epId: string, batch: LibBatch, old: LibItem | null, p: Pic
     const W = await import('./webkeep'); const names = batch.items.filter((x) => x !== old).map((x) => baseOf(x.path));
     const name = oneName(r.naming, index, count, p.t, rr.format, ctx, names); const got = await renderStill(sourceOf(ep), rr, p.t, '', id, {}, io);
     if (!got.bytes) throw new Error('frame'); const path = `${batch.dir}/${name}`; W.putWeb(path, got.bytes); if (old) W.dropWeb(old.path);
-    return { kind: 'still', path, name, t: p.t, scene: p.scene, bucket: p.bucket, pinned: old?.pinned, at: Date.now() };
+    return { kind: 'still', path, name, t: p.t, scene: p.scene, bucket: p.bucket, pinned: old?.pinned, at: Date.now(), ...workOf(old, batch) };
   }
   const dir = old ? dirOf(old.path) : batch.dir; const there = (await io.names(dir)).filter((n) => !old || n !== baseOf(old.path));
   const name = oneName(r.naming, index, count, p.t, rr.format, ctx, there); const staged = io.join(dir, name.replace(/(\.[^.]+)$/, '.kt-part$1'));
   try { await renderStill(sourceOf(ep), rr, p.t, staged, id, {}, io); } catch (err) { await io.remove(staged).catch(() => undefined); throw err; }
   if (old) await io.remove(old.path).catch(() => undefined);
   const path = await io.rename(staged, name);
-  return { kind: 'still', path, name, t: p.t, scene: p.scene, bucket: p.bucket, pinned: old?.pinned, at: Date.now() };
+  return { kind: 'still', path, name, t: p.t, scene: p.scene, bucket: p.bucket, pinned: old?.pinned, at: Date.now(), ...workOf(old, batch) };
 }
 const stillsOf = (b: LibBatch) => b.items.filter((x) => x.kind === 'still');
+/** A picture made again: where the one it replaces lived (Tools 0.25.1: one only in the app stays so — a new picture,
+ *  not saved yet, whatever the old one was; pinning is kept apart and never counts as saved). */
+const workOf = (old: LibItem | null, batch: LibBatch): { work?: boolean } => ((old ? old.work : batch.work) ? { work: true } : {});
 
 /** «Another from this scene»: the same scene, another good frame. */
 export async function swapItem(path: string, seed = nextSeed()): Promise<boolean> {
@@ -109,7 +112,7 @@ export async function pickAgain(epId: string, batchId: string, onStep?: (done: n
   const staleS = fs.stale.length > 0, staleG = fg.stale.length > 0;
   setLib(noteOffered(getLib(), epId, { stills: staleS ? newS : [...gone, ...newS], gifs: staleG ? newG : [...goneG, ...newG], reset: { stills: staleS, gifs: staleG } }));
   if (newS.length) await redrawGrid(epId, batchId, scan).catch(() => undefined);
-  const now = findEp(getLib(), epId)?.batches.find((b) => b.id === batchId)?.items ?? []; void scanMedia(now.filter((x) => x.at >= stamp).map((x) => x.path));
+  const now = findEp(getLib(), epId)?.batches.find((b) => b.id === batchId)?.items ?? []; void scanMedia(now.filter((x) => x.at >= stamp && !x.work).map((x) => x.path));
   return { made, stale: staleS || staleG };
 }
 /** One GIF of a batch made at another moment (its number kept), the old file let go once the new one is there. */
@@ -120,7 +123,7 @@ async function remakeGif(epId: string, batch: LibBatch, old: LibItem, g: GifMome
   const name = oneName(r.naming, index, count, g.start, 'gif', ctx, there); const staged = io.join(dir, name.replace(/(\.[^.]+)$/, '.kt-part$1'));
   try { await renderGif(sourceOf(ep), r, g, staged, `capre${Date.now().toString(36)}`, io); } catch (err) { await io.remove(staged).catch(() => undefined); throw err; }
   await io.remove(old.path).catch(() => undefined); const path = await io.rename(staged, name);
-  return { kind: 'gif', path, name, t: g.start, end: g.end, scene: g.scene, bucket: g.bucket, pinned: old.pinned, at: Date.now() };
+  return { kind: 'gif', path, name, t: g.start, end: g.end, scene: g.scene, bucket: g.bucket, pinned: old.pinned, at: Date.now(), ...workOf(old, batch) };
 }
 /** The batch's grid (not pinned) drawn again from its stills as they are now, in the old grid's place. */
 async function redrawGrid(epId: string, batchId: string, scan: PreparedPicks['scan']): Promise<void> {
@@ -129,7 +132,7 @@ async function redrawGrid(epId: string, batchId: string, scan: PreparedPicks['sc
   const bytes = await renderGrid(sourceOf(ep), r, times, scan, `capgr${Date.now().toString(36)}`, io); if (!bytes) return;
   const staged = io.join(dirOf(old.path), baseOf(old.path).replace(/(\.[^.]+)$/, '.kt-part$1')); await io.write(staged, bytes);
   await io.remove(old.path).catch(() => undefined); const path = await io.rename(staged, baseOf(old.path));
-  setLib(replaceItem(getLib(), old.path, { ...old, path, at: Date.now() }));
+  setLib(replaceItem(getLib(), old.path, { ...old, path, at: Date.now(), saved: old.work ? undefined : old.saved }));
 }
 /** A still added to the episode's newest batch at a moment (or a scene's best frame) — the scene map's. */
 export async function addPick(epId: string, o: { t?: number; scene?: number }): Promise<(LibItem & { had?: boolean }) | null> {
@@ -150,7 +153,9 @@ export async function openItem(path: string): Promise<void> { if (!isWeb(path)) 
 export async function showFolder(path: string): Promise<void> { if (!isWeb(path)) await captureIO().open(dirOf(path) || path).catch(() => undefined); }
 export async function shareItems(paths: string[]): Promise<void> { const { shareFiles } = await import('../ui/shareMany'); await shareFiles(paths.filter((p) => !isWeb(p))); }
 /** What «Save to…» did: how many files are now in the folder, which were not and why, and where. */
-export interface SaveReport { kind: 'saved' | 'none' | 'zip'; saved: number; failed: SaveFail[]; where: string }
+export interface SaveReport { kind: 'saved' | 'none' | 'zip'; saved: number; failed: SaveFail[]; where: string;
+  /** Tools 0.25.1: the place's key (keep.ts destKey), the paths really saved there, and how many were there already. */
+  key?: string; savedPaths?: string[]; skipped?: number }
 /** One file not saved: the short reason the page says, and the technical one the save log keeps. */
 export interface SaveFail { name: string; why: string; step?: string; tech?: string }
 /** A folder «Save to…» wrote to last (a phone: the system picker's folder, its grant kept; a computer: a path). */
@@ -175,12 +180,21 @@ export async function lastDestOk(d: SaveDest | null = lastSaveDest()): Promise<b
  *  document provider into the folder its picker gave (the grant kept, so the folder is offered again next time); a
  *  computer copies with its shell. The report says what is really there afterwards, never what was only asked; the
  *  web build hands over one zip. */
-export async function saveItemsTo(paths: string[], o: { dest?: SaveDest | 'pick' | 'gallery'; onStep?(done: number, total: number): void } = {}): Promise<SaveReport> {
-  const io = captureIO(); const files = paths.filter((p) => !isWeb(p));
+export async function saveItemsTo(paths: string[], o: { dest?: SaveDest | 'pick' | 'gallery'; onStep?(done: number, total: number): void; /** Tools 0.25.1: once the place is known, the paths to copy there (those saved there already left out). */ only?(key: string, paths: string[]): string[] } = {}): Promise<SaveReport> {
+  const r0 = await saveItemsTo0(paths, o);
+  if (r0.kind === 'none') return r0;
+  const bad = new Set(r0.failed.map((f) => f.name)); const tried = r0.key && o.only ? o.only(r0.key, paths) : paths;
+  return { ...r0, savedPaths: r0.kind === 'zip' ? tried : r0.saved ? tried.filter((p) => !isWeb(p) && !bad.has(baseOf(p))) : [] };
+}
+async function saveItemsTo0(paths0: string[], o: { dest?: SaveDest | 'pick' | 'gallery'; onStep?(done: number, total: number): void; only?(key: string, paths: string[]): string[] }): Promise<SaveReport> {
+  const { destKey } = await import('./keep'); let skipped = 0;
+  const only = (key: string, xs: string[]): string[] => { if (!o.only) return xs; const go = o.only(key, xs); skipped = xs.length - go.length; return go; };
+  const io = captureIO(); let paths = paths0; let files = paths.filter((p) => !isWeb(p));
   if (io.kind === 'web' || !files.length) {
+    paths = only('zip', paths); if (!paths.length) return { kind: 'saved', saved: 0, failed: [], where: 'capture.zip', key: 'zip', skipped };
     const W = await import('./webkeep'); const { zipStore } = await import('./zip'); const got: { name: string; bytes: Uint8Array }[] = [];
     for (const p of paths) { const b = await W.webBytes(p); if (b) got.push({ name: baseOf(p), bytes: b }); }
-    W.download(new Blob([zipStore(got) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), 'capture.zip'); return { kind: 'zip', saved: got.length, failed: [], where: 'capture.zip' };
+    W.download(new Blob([zipStore(got) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), 'capture.zip'); return { kind: 'zip', saved: got.length, failed: [], where: 'capture.zip', key: 'zip', skipped };
   }
   const none: SaveReport = { kind: 'none', saved: 0, failed: [], where: '' };
   let dest: SaveDest | null = o.dest && o.dest !== 'pick' && o.dest !== 'gallery' ? o.dest : null;
@@ -188,8 +202,10 @@ export async function saveItemsTo(paths: string[], o: { dest?: SaveDest | 'pick'
     const pl = (await import('../native')).ktPlugin() as unknown as TreePlug | null; if (!pl) return none;
     // (Tools 0.24.4: «Save to gallery» — one tap, through the media store.)
     if (o.dest === 'gallery') {
-      if (!pl.mediaSave) return logged({ kind: 'saved', saved: 0, failed: files.map((p) => ({ name: baseOf(p), why: 'unknown', step: 'mediaSave', tech: 'mediaSave missing in this build' })), where: `Pictures/${GALLERY_ALBUM}` }, 'gallery');
-      return logged(await provider((id) => pl.mediaSave!({ id, paths: files, album: GALLERY_ALBUM }), pl, files, `Pictures/${GALLERY_ALBUM}`, o.onStep), 'gallery');
+      files = only('gallery', files); if (!files.length) return { kind: 'saved', saved: 0, failed: [], where: `Pictures/${GALLERY_ALBUM}`, key: 'gallery', skipped };
+      const k = { key: 'gallery', skipped };
+      if (!pl.mediaSave) return logged({ kind: 'saved', saved: 0, failed: files.map((p) => ({ name: baseOf(p), why: 'unknown', step: 'mediaSave', tech: 'mediaSave missing in this build' })), where: `Pictures/${GALLERY_ALBUM}`, ...k }, 'gallery');
+      return logged({ ...(await provider((id) => pl.mediaSave!({ id, paths: files, album: GALLERY_ALBUM }), pl, files, `Pictures/${GALLERY_ALBUM}`, o.onStep)), ...k }, 'gallery');
     }
     if (!dest) {
       const last = lastSaveDest(); let r: Awaited<ReturnType<TreePlug['pickDir']>> | null = null;
@@ -199,15 +215,17 @@ export async function saveItemsTo(paths: string[], o: { dest?: SaveDest | 'pick'
       // at once, «choose another folder»; it is not remembered.)
       if (uri && r.treeWritable === false) return logged({ kind: 'saved', saved: 0, failed: files.map((p) => ({ name: baseOf(p), why: 'refused', step: 'pickDir', tech: `tree not writable${r!.grantWhy ? ` (${r!.grantWhy})` : ''}` })), where: dest.name }, 'tree', uri);
     }
+    { const key = destKey(dest); files = only(key, files); if (!files.length) return { kind: 'saved', saved: 0, failed: [], where: dest.name, key, skipped }; }
     if (dest.uri && pl.treeSave) {
-      const d = dest; let notImpl = false;
+      const d = dest; let notImpl = false; const key = destKey(d);
       const rep = await provider((id) => pl.treeSave!({ id, uri: d.uri!, paths: files }), pl, files, d.name, o.onStep, () => { notImpl = true; });
-      if (!notImpl) { if (rep.saved) keepDest({ ...d, name: rep.where || d.name }); return logged(rep, 'tree', d.uri); }
+      if (!notImpl) { if (rep.saved) keepDest({ ...d, name: rep.where || d.name }); return logged({ ...rep, key, skipped }, 'tree', d.uri); }
     }
     if (!dest.dir) return logged({ kind: 'saved', saved: 0, failed: files.map((p) => ({ name: baseOf(p), why: 'noAccess', step: 'no path', tech: `no writer for ${dest!.uri ?? ''}` })), where: dest.name }, 'tree', dest.uri);
-  } else if (!dest) { const d = await io.pickDir(); if (!d) return none; dest = { dir: d, name: baseOf(d) || d }; }
+  } else { if (!dest) { const d = await io.pickDir(); if (!d) return none; dest = { dir: d, name: baseOf(d) || d }; }
+    const key = destKey(dest); files = only(key, files); if (!files.length) return { kind: 'saved', saved: 0, failed: [], where: dest.name, key, skipped }; }
   // A path (a computer; a phone without the provider's writer): the shell's copy, its end awaited; else one by one.
-  const dir = dest.dir!; const report = await copyInto(files, dir, o.onStep); if (report.saved) keepDest(dest); return logged({ ...report, where: dest.name }, 'copy', dir);
+  const dir = dest.dir!; const report = await copyInto(files, dir, o.onStep); if (report.saved) keepDest(dest); return logged({ ...report, where: dest.name, key: destKey(dest), skipped }, 'copy', dir);
 }
 /** A save through the phone's providers (a picked folder or the gallery), its progress heard, its answer read; a
  *  rejection's technical reason (Capacitor's code and data) kept. `notImpl`: the build has no such writer. */

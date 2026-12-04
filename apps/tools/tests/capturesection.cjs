@@ -12,7 +12,9 @@
 // run of the section's «Smart pick» on it (skipped when unset); CAP_SHOTS=<dir> keeps screenshots, CAP_VIDEO=<dir> a
 // recording of the computer's walk.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os'); const { execFileSync, spawn } = require('node:child_process');
-const DIST = path.join(__dirname, '..', 'dist'); const LANGS = process.argv[2] ? [process.argv[2]] : ['en', 'ar'];
+const DIST = path.join(__dirname, '..', 'dist'); const LANGS = /^(en|ar)$/.test(process.argv[2] || '') ? [process.argv[2]] : ['en', 'ar'];
+// (Tools 0.25.1: `--shots <dir>` keeps the CAP3-*.png screenshots, dark theme, after the animations.)
+const CAP3_SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i > 0 ? process.argv[i + 1] || '' : ''; })();
 const ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kt-capsec-'))); const MEDIA = path.join(ROOT, 'media'), TMP = path.join(ROOT, 'tmp'), OUT = path.join(ROOT, 'out');
 for (const d of [MEDIA, TMP, OUT]) fs.mkdirSync(d, { recursive: true });
 const SHOTS = process.env.CAP_SHOTS || ''; const CAP1_SHOTS = process.env.CAP1_SHOTS || ''; const VIDEO = process.env.CAP_VIDEO || ''; const REAL = process.env.KR_REAL_VIDEO || '';
@@ -91,7 +93,7 @@ const PHONE = ([lang, port, out, section]) => {
     // name taken given « (1)».)
     treeSave: async (o) => { const base = (x) => x.split('/').pop(); const okp = o.paths.slice(1); const names = await call('copyUnique', { paths: okp, dest: `${out}/tree` }); window.__treeUsed = (window.__treeUsed || 0) + 1; return { saved: names, failed: [{ name: base(o.paths[0]), why: 'noAccess', step: 'create document', tech: 'java.lang.SecurityException: Permission Denial: writing com.android.externalstorage.ExternalStorageProvider' }], name: 'Kurokawa' }; },
     // (The gallery: Pictures/Kurokawa through the media store — made up: every file copied, a name taken given « (1)».)
-    mediaSave: async (o) => { const names = await call('copyUnique', { paths: o.paths, dest: `${out}/Pictures/Kurokawa` }); for (let i = 0; i < names.length; i++) window.__emit('files', { id: o.id, status: 'progress', files: i + 1, ofFiles: names.length }); return { saved: names, failed: [], name: 'Pictures/Kurokawa' }; },
+    mediaSave: async (o) => { if (window.__slowSave) { const names = []; for (let i = 0; i < o.paths.length; i++) { await new Promise((r) => setTimeout(r, window.__slowSave)); names.push(...(await call('copyUnique', { paths: [o.paths[i]], dest: `${out}/Pictures/Kurokawa` }))); window.__emit('files', { id: o.id, status: 'progress', files: i + 1, ofFiles: o.paths.length }); } return { saved: names, failed: [], name: 'Pictures/Kurokawa' }; } const names = await call('copyUnique', { paths: o.paths, dest: `${out}/Pictures/Kurokawa` }); for (let i = 0; i < names.length; i++) window.__emit('files', { id: o.id, status: 'progress', files: i + 1, ofFiles: names.length }); return { saved: names, failed: [], name: 'Pictures/Kurokawa' }; },
     mediaScan: async (o) => { (window.__scanned = window.__scanned || []).push(o.path); },
     treeOk: async () => ({ ok: !!window.__treeUsed, name: 'Kurokawa' }), clipsDir: async () => ({ dir: `${out}/Movies/KUROKAWACLIPS` }), openWith: async (o) => { window.__opened = o; },
     pickFile: async () => ({ paths: window.__pick || [] }), shareFiles: async (o) => { window.__shared = o; },
@@ -103,7 +105,7 @@ const PC = ([lang, port, out, section]) => {
   const call = (op, o) => window.__node(op, o); window.__ktTestSeed = 20261202; // (Tools 0.24.4: the picker's draws fixed — every run the same)
   const ab = (b64) => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
   const api = {
-    platform: 'desktop', available: true, os: 'linux', list: async () => [], onTasks: (fn) => { setTimeout(() => fn([]), 50); return () => {}; }, freeSpace: async () => 5e11,
+    platform: 'desktop', available: true, os: 'linux', list: async () => window.__tasks || [], onTasks: (fn) => { (window.__taskFns ||= []).push(fn); setTimeout(() => fn(window.__tasks || []), 50); return () => {}; }, freeSpace: async () => 5e11,
     fileUrl: async (p) => `http://127.0.0.1:${port}/file?p=${encodeURIComponent(p)}`,
     ffmpeg: (o) => call('ffmpeg', o), ffmpegCancel: (id) => call('ffmpegCancel', { id }), ffprobe: async (p) => JSON.parse(await call('ffprobe', { path: p })), ffmpegAvailable: async () => ({ ok: true, path: 'ffmpeg' }), onFfmpegProgress: () => () => {},
     writeTemp: (name, text) => call('writeTemp', { name, text }), writeTempBytes: (o) => call('writeTempBytes', o), readFile: async (p) => ab(await call('read', { path: p })), removeFile: (p) => call('remove', { path: p }), deletePath: (p) => call('remove', { path: p }),
@@ -138,7 +140,7 @@ async function fit(p, label) {
     const small = els.filter((e) => { const r = e.getBoundingClientRect(); return (r.height < 39.5 || r.width < 39.5) && !e.closest('.bottom-nav, .nav-rail'); }).map((e) => `${(e.textContent || e.getAttribute('aria-label') || e.className).slice(0, 30)} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`);
     const rows = els.filter((e) => !e.closest('.cap-res-tiles, .cap-gal-tiles')); const over = [];
     for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) { if (rows[i].contains(rows[j]) || rows[j].contains(rows[i])) continue; if (!!rows[i].closest('.topbar') !== !!rows[j].closest('.topbar')) continue; /* (content scrolled under the sticky bar) */ const a = seen(rows[i]), b = seen(rows[j]); if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) over.push(`${(rows[i].textContent || rows[i].getAttribute('aria-label')).slice(0, 20)} / ${(rows[j].textContent || rows[j].getAttribute('aria-label')).slice(0, 20)}`); }
-    const pairs = [...document.querySelectorAll('.cap-ep-acts, .cap-res-acts, .cap-adds')].map((g) => [...g.children].filter((x) => x.classList.contains('btn') && vis(x)).map((x) => Math.round(x.getBoundingClientRect().width))).filter((w) => w.length > 1 && Math.max(...w) - Math.min(...w) > 2);
+    const pairs = [...document.querySelectorAll('.cap-ep-acts, .cap-res-acts, .cap-res-savebar, .cap-adds')].map((g) => [...g.children].filter((x) => x.classList.contains('btn') && vis(x)).map((x) => Math.round(x.getBoundingClientRect().width))).filter((w) => w.length > 1 && Math.max(...w) - Math.min(...w) > 2);
     const yellow = [...document.querySelectorAll('.cap-view *, .sheet *')].some((e) => { const c = getComputedStyle(e).backgroundColor; const m = /rgba?\((\d+), (\d+), (\d+)/.exec(c); if (!m) return false; const [r, g, b] = m.slice(1).map(Number); return r > 180 && g > 120 && b < 90 && r - b > 120; });
     return { out, small, over: over.slice(0, 5), pairs, yellow, hscroll: document.documentElement.scrollWidth > vw + 1 };
   });
@@ -166,7 +168,7 @@ async function run(br, port, lang, kind) {
   const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message)); p.setDefaultTimeout(20000);
   if (process.env.CAP_DEBUG) p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('console', m.text().slice(0, 300)); });
   await p.exposeFunction('__node', async (op, o) => { try { return await node[op](o); } catch (e) { throw new Error(String(e.message || e)); } });
-  await p.addInitScript(pc ? PC : PHONE, [lang, port, out, { auto: true, side: false, keep: true, recipe: RECIPE(out) }]);
+  await p.addInitScript(pc ? PC : PHONE, [lang, port, out, { auto: true, side: false, keep: true, autoSave: true, recipe: RECIPE(out) }]);
   await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-empty', { timeout: 30000 });
   ok(`${L}: Capture in the navigation`, !!(await p.$(pc ? '.nav-rail [data-dest="capture"]' : '.bottom-nav [data-dest="capture"]')));
   ok(`${L}: Library — Episodes | Gallery, then the Editor`, (await p.$$eval('.cap-tabs [data-tab]', (e) => e.map((x) => x.dataset.tab).join())) === 'episodes,gallery,editor');
@@ -255,9 +257,9 @@ async function run(br, port, lang, kind) {
   before = after; await menu(p, `${c1} .cap-res-group[data-group="stills"] .cap-rtile-wrap:nth-child(1)`, 3); // pin
   await until(p, (n) => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === n).batches[0].items[0].pinned === true, 'Made-up Show - 01.webm', 5000);
   ok(`${L}: pinned (marked on its tile)`, !!(await p.$(`${c1} .cap-rtile.pinned`)));
-  await p.click(`${c1} .cap-res-acts .btn:first-child`);
+  await p.click(`${c1} .cap-res-acts [data-act="pick-again"]`);
   await until(p, (o) => { const it = JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === o.n).batches[0].items.filter((x) => x.kind === 'still'); return it.slice(1).some((x, i) => x.path !== o.was[i + 1]); }, { n: 'Made-up Show - 01.webm', was: before.map((x) => x.path) }, 60000);
-  await until(p, (s) => !document.querySelector(`${s} .cap-res-acts .btn:first-child[disabled]`), c1, 60000);
+  await until(p, (s) => !document.querySelector(`${s} .cap-res-acts [data-act="pick-again"][disabled]`), c1, 60000);
   after = await items();
   ok(`${L}: «Pick again» re-rolls the rest, keeps the pinned one`, after[0].path === before[0].path && after.slice(1).some((x, i) => x.path !== before[i + 1].path) && after.every((x) => fs.existsSync(x.path)), [before.map((x) => x.t), after.map((x) => x.t)]);
   before = after; await menu(p, `${c1} .cap-res-group[data-group="stills"] .cap-rtile-wrap:nth-child(4)`, 7);
@@ -278,7 +280,7 @@ async function run(br, port, lang, kind) {
   ok(`${L}: «Pick this scene» adds a still from it`, await until(p, (n) => { const it = JSON.parse(localStorage.getItem('kt.capture.lib')).episodes.find((e) => e.name === n).batches[0].items.filter((x) => x.kind === 'still'); return it.length === 4 && it.some((x) => x.t >= 9 && x.t < 12); }, 'Made-up Show - 01.webm', 30000));
 
   // A selection made into a grid with the grid tool: the file at the size the tool says.
-  await p.click(`${c1} .cap-res-acts .btn:nth-child(2)`);
+  await p.click(`${c1} .cap-res-acts [data-act="select"]`);
   await p.locator(`${c1} .cap-res-group[data-group="stills"] .cap-rtile`).nth(0).click(); await p.locator(`${c1} .cap-res-group[data-group="stills"] .cap-rtile`).nth(1).click(); await p.locator(`${c1} .cap-res-group[data-group="stills"] .cap-rtile`).nth(2).click();
   // (Tools 0.24.3) The selection bar: on a phone two lines, equal targets of 48 px whose labels never wrap, Delete apart.
   const sb = await p.evaluate((sel) => {
@@ -312,10 +314,14 @@ async function run(br, port, lang, kind) {
     const wantG = lang === 'ar' ? /حُفظ، العدد: 3، في/ : /Saved: 3 items — in/;
     ok(`${L}: «Save to gallery» — saved, said, in Pictures/Kurokawa, no picker`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' ')), wantG.source, 20000) && walk(gal).filter((f) => /\.png$/.test(f)).length === 3 && (await p.evaluate(() => window.__treeUsed || 0)) === pickedBefore, { toasts: await p.$$eval('.toast', (e) => e.map((x) => x.textContent)), files: walk(gal) });
     await p.click(`${c1} .cap-selbar [data-act="save"]`); await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]');
-    ok(`${L}: «Save to gallery» again — the names taken get « (1)», all saved`, await (async () => { for (let i = 0; i < 60; i++) { if (walk(gal).filter((f) => / \(1\)\.png$/.test(f)).length === 3) return true; await p.waitForTimeout(250); } return false; })(), walk(gal).map((f) => path.basename(f)));
+    // (Tools 0.25.1: saving twice to one place never copies twice — «Already saved there» said, no « (1)» copies.)
+    const wantA = lang === 'ar' ? 'سبق حفظه هناك، العدد: 3' : 'Already saved there: 3 items';
+    ok(`${L}: «Save to gallery» again — nothing copied twice, «${wantA}» said`, await until(p, (w) => [...document.querySelectorAll('.toast')].some((x) => x.textContent.includes(w)), wantA, 20000) && walk(gal).filter((f) => / \(1\)\.png$/.test(f)).length === 0 && walk(gal).filter((f) => /\.png$/.test(f)).length === 3, walk(gal).map((f) => path.basename(f)));
     // The folder used last again: the provider's own new names (« (1)») counted as saved; the refused one said.
     await p.click(`${c1} .cap-selbar [data-act="save"]`); await p.waitForSelector('.cap-save-sheet [data-act="save-last"]'); await p.click('.cap-save-sheet [data-act="save-last"]');
-    ok(`${L}: a folder written twice — the provider's « (1)» names counted as saved`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' ')), want.source, 20000) && walk(path.join(out, 'tree')).filter((f) => / \(1\)\.png$/.test(f)).length === 2, walk(path.join(out, 'tree')).map((f) => path.basename(f)));
+    // (Tools 0.25.1: the two saved there are not copied again; only the one refused is tried again — refused again, said.)
+    const wantN = lang === 'ar' ? 'لم يُحفظ شيء' : 'Nothing was saved';
+    ok(`${L}: a folder written twice — what is there already not copied again, only the refused one tried`, await until(p, (w) => [...document.querySelectorAll('.toast')].some((x) => x.textContent.includes(w)), wantN, 20000) && walk(path.join(out, 'tree')).filter((f) => / \(1\)\.png$/.test(f)).length === 0 && walk(path.join(out, 'tree')).filter((f) => /\.png$/.test(f)).length === 2, walk(path.join(out, 'tree')).map((f) => path.basename(f)));
     // A folder the provider refuses: said plainly — choose another —, nothing claimed, not remembered.
     await p.evaluate(() => { window.__refuse = true; });
     await p.click(`${c1} .cap-selbar [data-act="save"]`); await p.waitForSelector('.cap-save-sheet [data-act="save-pick"]'); await p.click('.cap-save-sheet [data-act="save-pick"]');
@@ -447,7 +453,7 @@ async function cap2(br, port, lang, kind) {
   const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message)); p.setDefaultTimeout(20000);
   await p.exposeFunction('__node', async (op, o) => { try { return await node[op](o); } catch (e) { throw new Error(String(e.message || e)); } });
   const recipe = { ...RECIPE(out), count: 4, gifs: true, gifCount: 2, gif: { minLen: 1, maxLen: 1.5, byLine: false, width: 200, fps: 8 } };
-  await p.addInitScript(pc ? PC : PHONE, [lang, port, out, { auto: true, side: false, keep: true, recipe }]);
+  await p.addInitScript(pc ? PC : PHONE, [lang, port, out, { auto: true, side: false, keep: true, autoSave: true, recipe }]);
   await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-empty', { timeout: 30000 });
   await p.evaluate((ps) => { window.__pick = ps; }, [C5]); await p.click('.cap-adds .btn.primary');
   const card = cardSel(NAME);
@@ -512,7 +518,7 @@ async function cap2(br, port, lang, kind) {
   };
   await noDupes('after pick again and a restart'); await galleryOnce('after pick again');
   // Saved elsewhere (a phone's gallery; a computer's folder): nothing new listed in Capture.
-  await p.click(`${card} .cap-res-acts [data-act="select"], ${card} .cap-res-acts .btn:nth-child(2)`); await p.locator(`${card} .cap-res-group[data-group="stills"] .cap-rtile`).nth(0).click(); await p.locator(`${card} .cap-res-group[data-group="stills"] .cap-rtile`).nth(2).click();
+  await p.click(`${card} .cap-res-acts [data-act="select"]`); await p.locator(`${card} .cap-res-group[data-group="stills"] .cap-rtile`).nth(0).click(); await p.locator(`${card} .cap-res-group[data-group="stills"] .cap-rtile`).nth(2).click();
   await p.click(`${card} .cap-selbar [data-act="save"]`);
   if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]'); }
   await until(p, () => [...document.querySelectorAll('.toast')].some((x) => /\d/.test(x.textContent)), null, 20000); await p.click(`${card} .cap-selbar .cap-sel-done`).catch(() => undefined);
@@ -549,7 +555,7 @@ async function download(br, port, lang) {
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
   await p.exposeFunction('__node', async (op, o) => node[op](o));
   await p.addInitScript(([media]) => { window.__tasks = [{ id: 'v', kind: 'http', name: 'Made-up Show - 02.webm', source: { url: 'https://x/v' }, dir: media, state: 'downloading', done: 0.5, total: 1, downSpeed: 1000, upSpeed: 0, files: [{ index: 0, path: 'Made-up Show - 02.webm', size: 100, done: 50, priority: 2 }], addedAt: Date.now() - 6e4, engine: 'native' }]; }, [MEDIA]);
-  await p.addInitScript(PHONE, [lang, port, out, { auto: true, side: false, keep: true, recipe: RECIPE(out) }]);
+  await p.addInitScript(PHONE, [lang, port, out, { auto: true, side: false, keep: true, autoSave: true, recipe: RECIPE(out) }]);
   await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-empty', { timeout: 30000 });
   await p.click('.cap-adds .btn.tonal'); await p.waitForSelector('.cap-dl-row input'); await p.click('.cap-dl-row input'); await p.click('.sheet-actions .btn.primary');
   await p.waitForSelector('.cap-ep[data-state]', { timeout: 10000 });
@@ -569,7 +575,7 @@ async function real(br, port) {
   const ctx = await br.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark', ...rec }); const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message)); p.setDefaultTimeout(30000);
   await p.exposeFunction('__node', async (op, o) => { try { return await node[op](o); } catch (e) { throw new Error(String(e.message || e)); } });
   const recipe = { ...RECIPE(dest), count: 12, random: true, subs: 'drawn', format: 'jpg', quality: 90, grid_: { ...RECIPE(dest).grid_, cols: 4, width: 1920 } };
-  await p.addInitScript(PC, ['en', port, dest, { auto: false, side: false, keep: true, recipe }]);
+  await p.addInitScript(PC, ['en', port, dest, { auto: false, side: false, keep: true, autoSave: true, recipe }]);
   await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-empty', { timeout: 30000 });
   await p.evaluate((ps) => { window.__pick = ps; }, [REAL]); await p.click('.cap-adds .btn.primary'); await p.waitForSelector('.cap-ep [data-act="smart"]');
   await p.waitForTimeout(1500); const t0 = Date.now(); await p.click('.cap-ep [data-act="smart"]');
@@ -583,7 +589,7 @@ async function real(br, port) {
   if (bx) { await p.mouse.click(bx.x + bx.w * 0.42, bx.y + 12); await p.waitForTimeout(2500); await p.evaluate(() => document.querySelector('.cap-map')?.scrollIntoView({ block: 'center' })); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'CP2-real-scenemap-pc.png') }); }
   await p.keyboard.press('Escape');
   await p.locator('.cap-results .cap-rtile').first().click(); await p.waitForSelector('.cap-viewer .cap-view-img[src]').catch(() => undefined); await p.waitForTimeout(1500); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'CP2-real-viewer-pc.png') }); await p.keyboard.press('Escape');
-  await p.click('.cap-res-acts .btn:nth-child(2)'); for (let i = 0; i < 6; i++) await p.locator('.cap-res-group[data-group="stills"] .cap-rtile').nth(i).click();
+  await p.click('.cap-res-acts [data-act="select"]'); for (let i = 0; i < 6; i++) await p.locator('.cap-res-group[data-group="stills"] .cap-rtile').nth(i).click();
   await p.click('.cap-res-selbar [data-act="make-grid"]'); await p.waitForSelector('.cap-gridtool'); await p.waitForFunction(() => /\d+ × \d+ px/.test(document.querySelector('.cap-gt-size')?.textContent || ''), null, { timeout: 60000 }).catch(() => undefined); await p.waitForTimeout(800);
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'CP2-real-gridtool-pc.png') });
   await p.click('.cap-gridtool .sheet-actions .btn.primary'); await p.waitForTimeout(3000);
@@ -603,7 +609,7 @@ async function cap2real(br, port) {
   const ctx = await br.newContext({ viewport: { width: 1280, height: 1000 }, colorScheme: 'dark' }); const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message)); p.setDefaultTimeout(30000);
   await p.exposeFunction('__node', async (op, o) => { try { return await node[op](o); } catch (e) { throw new Error(String(e.message || e)); } });
   const recipe = { ...RECIPE(dest), count: 12, gifs: true, gifCount: 4, format: 'jpg', quality: 90, gif: { minLen: 1.5, maxLen: 3, byLine: false, width: 240, fps: 8 }, grid_: { ...RECIPE(dest).grid_, cols: 4 } };
-  await p.addInitScript(PC, ['en', port, dest, { auto: true, side: false, keep: true, recipe }]);
+  await p.addInitScript(PC, ['en', port, dest, { auto: true, side: false, keep: true, autoSave: true, recipe }]);
   await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-empty', { timeout: 30000 });
   const t0 = Date.now(); await p.evaluate((ps) => { window.__pick = ps; }, [REAL]); await p.click('.cap-adds .btn.primary');
   await p.waitForFunction(() => ['saved', 'failed'].includes(document.querySelector('.cap-ep')?.dataset.state), null, { timeout: 1200000 }).catch(() => undefined);
@@ -638,13 +644,207 @@ async function cap2real(br, port) {
   await ctx.close();
 }
 
+/* Tools 0.25.1 — auto-save a choice: off by default (an existing user too, told once), a pick kept in the app's working
+ * storage (nothing in the chosen folder, nothing told to the phone's gallery), «Save all · n», a selection saved
+ * («Save selected · n»; a phone's tap-and-hold, a computer's Ctrl/Shift-click), each result's mark, saving twice copying
+ * nothing, «Clear unsaved» with Undo, the switch in the settings and in the results, and with it on: as before. */
+async function cap3(br, port, lang, kind) {
+  const pc = kind === 'pc'; const W = pc ? 1280 : 360, H = 800; const L = `keep ${kind} ${lang}`; const NAME = 'Made-up Show - 01.webm';
+  const out = path.join(OUT, `cap3-${kind}-${lang}`); fs.mkdirSync(out, { recursive: true }); const WORK = path.join(TMP, 'kurokawa-capture-work');
+  const saveDir = path.join(OUT, `cap3-saved-${kind}-${lang}`); fs.mkdirSync(saveDir, { recursive: true });
+  const shot3 = async (p, name) => { if (!CAP3_SHOTS) return; await settled(p); await p.waitForTimeout(250); await p.screenshot({ path: path.join(CAP3_SHOTS, `CAP3-${name}.png`) }); };
+  const ctx = await br.newContext(pc ? { viewport: { width: W, height: H }, colorScheme: 'dark' } : { viewport: { width: W, height: H }, hasTouch: true, isMobile: true, colorScheme: 'dark' });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+  const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message)); p.setDefaultTimeout(20000);
+  await p.exposeFunction('__node', async (op, o) => { try { return await node[op](o); } catch (e) { throw new Error(String(e.message || e)); } });
+  // (Someone coming from 0.25.0: an episode already listed, no auto-save setting of any kind.)
+  await p.addInitScript(pc ? PC : PHONE, [lang, port, out, { auto: false, side: false, keep: true, recipe: RECIPE(out) }]);
+  await p.addInitScript(([src, name]) => { if (sessionStorage.getItem('cap3-seed')) return; sessionStorage.setItem('cap3-seed', '1'); localStorage.setItem('kt.capture.lib', JSON.stringify({ v: 1, episodes: [{ id: 'epold1', src, name, size: 1, mtime: 1, addedAt: 1, state: 'new', batches: [] }] })); window.__saveDir = null; }, [C1, NAME]);
+  await p.addInitScript((d) => { window.__saveDir = d; }, saveDir);
+  await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-ep', { timeout: 30000 });
+  const notice = lang === 'ar' ? 'لم تعد اللقطات تُحفظ من تلقاء نفسها' : 'Captures are no longer saved by themselves';
+  ok(`${L}: the one-time notice to someone who used Capture before`, await until(p, (w) => (document.querySelector('.cap-save-notice')?.textContent || '').includes(w), notice, 8000));
+  await shot3(p, `notice-${kind}-${lang}`); await fit(p, `${L} notice`);
+  await p.click('.cap-save-notice [data-act="notice-close"]'); await until(p, () => !document.querySelector('.cap-save-notice'), null, 4000);
+  await p.reload(); await p.waitForSelector('.cap-view .cap-ep'); await p.waitForTimeout(600);
+  ok(`${L}: closed — never shown again (a restart too)`, !(await p.$('.cap-save-notice')) && await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).capture.section.saveNotice === true));
+  // A pick with auto-save off: nothing in the chosen folder, nothing told to the gallery, all in the working storage.
+  const card = cardSel(NAME); await p.click(`${card} [data-act="smart"]`);
+  ok(`${L}: the pick runs`, await until(p, (n) => [...document.querySelectorAll('.cap-ep')].find((e) => e.querySelector('.cap-ep-name')?.title === n)?.dataset.state === 'saved', NAME, 90000));
+  const outFiles = walk(out).filter((f) => !f.endsWith('/'));
+  ok(`${L}: auto-save off — nothing written to the chosen folder`, !outFiles.length, outFiles.map((f) => path.relative(out, f)));
+  if (!pc) ok(`${L}: auto-save off — nothing told to the phone's gallery`, !(await p.evaluate(() => (window.__scanned || []).length)), await p.evaluate(() => window.__scanned));
+  const items = (await lib(p)).episodes[0].batches.flatMap((b) => b.items);
+  ok(`${L}: the results are in the app's working storage, marked as only there`, items.length === 5 && items.every((x) => x.work === true && !x.saved && x.path.startsWith(WORK + '/') && fs.existsSync(x.path)), items.map((x) => x.path));
+  // The results: «Save all · 5», «Select», the switch; each tile marked unsaved.
+  await p.click(`${card} [data-act="results"]`); await p.waitForSelector(`${card} .cap-results .cap-rtile img[src]`, { timeout: 15000 });
+  const five = lang === 'ar' ? '5' : '5'; const allTxt = await p.$eval(`${card} [data-act="save-all"]`, (e) => e.textContent);
+  ok(`${L}: «Save all» shows the count`, (lang === 'ar' ? /حفظ الجميع · العدد: 5/ : /Save all · 5/).test(allTxt) && allTxt.includes(five), allTxt);
+  ok(`${L}: every result marked «not saved»`, (await p.$$eval(`${card} .cap-rtile`, (e) => e.map((x) => x.dataset.keep))).every((x) => x === 'unsaved'));
+  const bar = await p.evaluate((sel) => { const r = (e) => e.getBoundingClientRect(); const box = document.querySelector(`${sel} ${document.documentElement.classList.contains('pc') ? '.cap-res-acts.pc' : '.cap-res-savebar'}`); const bs = [...box.querySelectorAll(':scope > .btn')]; return { n: bs.length, w: bs.map((b) => Math.round(r(b).width)), h: bs.map((b) => Math.round(r(b).height)), acts: bs.map((b) => b.dataset.act), sw: !!document.querySelector(`${sel} .cap-results [data-sw="autosave"]`) }; }, card);
+  ok(`${L}: ${pc ? 'the toolbar — Pick again, Save all, Select, of one width, 40 px' : 'the bottom bar — Save all and Select, equal halves, 48 px'}, the switch beside`, bar.sw && (pc ? bar.acts.join() === 'pick-again,save-all,select' : bar.acts.join() === 'save-all,select') && Math.max(...bar.w) - Math.min(...bar.w) <= 2 && Math.min(...bar.h) >= (pc ? 40 : 48), bar);
+  await shot3(p, `results-saveall-${kind}-${lang}`); await fit(p, `${L} results`);
+  // «Clear unsaved» in the settings, the room it takes said, Undo puts all back.
+  await settings(p); await p.waitForSelector('.cap-settings-sheet [data-sw="autosave"]');
+  ok(`${L}: settings — the switch, off`, !(await p.$eval('.cap-settings-sheet [data-sw="autosave"]', (e) => e.checked)));
+  const unl = lang === 'ar' ? /غير المحفوظ، العدد: 5 · \S*\d/ : /Not saved: 5 items · \S*\d/;
+  ok(`${L}: settings — how many are unsaved and the room they take`, await until(p, (re) => new RegExp(re).test(document.querySelector('[data-unsaved]')?.textContent || ''), unl.source, 10000), await p.$eval('[data-unsaved]', (e) => e.textContent));
+  await shot3(p, `settings-${kind}-${lang}`); await fit(p, `${L} settings`);
+  await p.click('.cap-settings-sheet [data-act="clear-unsaved"]');
+  ok(`${L}: «Clear unsaved» takes them off the list, Undo offered`, await until(p, () => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes[0].batches.length === 0 && !!document.querySelector('.undo-snack .toast-act'), null, 8000));
+  await p.click('.undo-snack .toast-act');
+  ok(`${L}: Undo — all back, files untouched`, await until(p, () => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes[0].batches.flatMap((b) => b.items).length === 5, null, 8000) && items.every((x) => fs.existsSync(x.path)));
+  await closeSheet(p);
+  if (!(await p.$(`${card} .cap-results`))) { await p.click(`${card} [data-act="results"]`); }
+  await p.waitForSelector(`${card} .cap-results .cap-rtile img[src]`, { timeout: 15000 });
+  // A selection: a phone's tap-and-hold, a computer's Ctrl-click then Shift-click (three).
+  const tiles = p.locator(`${card} .cap-res-group[data-group="stills"] .cap-rtile`);
+  if (pc) { await tiles.nth(0).click({ modifiers: ['Control'] }); await tiles.nth(2).click({ modifiers: ['Shift'] }); }
+  else { await tiles.nth(0).dispatchEvent('contextmenu'); await p.waitForSelector(`${card} .cap-selbar`); await tiles.nth(1).click(); await tiles.nth(2).click(); }
+  ok(`${L}: ${pc ? 'Ctrl-click then Shift-click' : 'tap-and-hold then taps'} — three selected, no menu opened`, await until(p, (sel) => document.querySelectorAll(`${sel} .cap-rtile[aria-pressed="true"]`).length === 3 && !document.querySelector('.cap-menu-row'), card, 5000), await p.$$eval(`${card} .cap-rtile[aria-pressed="true"]`, (e) => e.length));
+  const selTxt = await p.$eval(`${card} .cap-selbar [data-act="save"]`, (e) => e.textContent);
+  ok(`${L}: «Save selected · 3»`, (lang === 'ar' ? /حفظ المحدَّد · العدد: 3/ : /Save selected · 3/).test(selTxt), selTxt);
+  await shot3(p, `selection-${kind}-${lang}`); await fit(p, `${L} selection`);
+  await p.click(`${card} .cap-selbar [data-act="save"]`);
+  if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]'); }
+  const target = pc ? saveDir : path.join(out, 'Pictures', 'Kurokawa');
+  const wantS = lang === 'ar' ? /حُفظ، العدد: 3، في/ : /Saved: 3 items — in/;
+  ok(`${L}: the selection saved — said, in the target`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' ')), wantS.source, 20000) && walk(target).filter((f) => /\.png$/.test(f)).length === 3, walk(target).map((f) => path.basename(f)));
+  await p.click(`${card} .cap-selbar .cap-sel-done`);
+  ok(`${L}: their marks say «saved», «Save all · 2» left`, await until(p, (sel) => document.querySelectorAll(`${sel} .cap-rtile[data-keep="saved"]`).length === 3 && /2/.test(document.querySelector(`${sel} [data-act="save-all"]`)?.textContent || ''), card, 8000));
+  // «Save all»: the two left, each once.
+  await p.click(`${card} [data-act="save-all"]`);
+  if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]'); } else { await p.waitForSelector('.cap-save-sheet [data-act="save-last"]'); await p.click('.cap-save-sheet [data-act="save-last"]'); }
+  ok(`${L}: «Save all» — the rest saved once; none left unsaved`, await until(p, (sel) => document.querySelectorAll(`${sel} .cap-rtile[data-keep="unsaved"]`).length === 0 && !!document.querySelector(`${sel} [data-act="save-all"][disabled]`), card, 20000) && walk(target).filter((f) => /\.(png|jpg)$/.test(f)).length === 5 && !walk(target).some((f) => / \(1\)\./.test(f)), walk(target).map((f) => path.basename(f)));
+  // Saved twice to the same place: nothing copied.
+  await p.click(`${card} [data-act="select"]`); for (let i = 0; i < 2; i++) await tiles.nth(i).click();
+  await p.click(`${card} .cap-selbar [data-act="save"]`);
+  if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]'); } else { await p.waitForSelector('.cap-save-sheet [data-act="save-last"]'); await p.click('.cap-save-sheet [data-act="save-last"]'); }
+  await p.waitForTimeout(1200);
+  ok(`${L}: saving twice to one place copies nothing`, walk(target).filter((f) => /\.(png|jpg)$/.test(f)).length === 5, walk(target).map((f) => path.basename(f)));
+  await p.click(`${card} .cap-selbar .cap-sel-done`);
+  // The quick switch on: as before — a run writes into the chosen folder (the phone: told to the gallery).
+  await p.click(`${card} .cap-results [data-sw="autosave"]`);
+  ok(`${L}: the results' switch turns auto-save on (kept in the settings)`, await until(p, () => JSON.parse(localStorage.getItem('kt.settings')).capture.section.autoSave === true, null, 4000));
+  await p.click(`${card} [data-act="smart"]`); await p.waitForTimeout(500);
+  ok(`${L}: auto-save on — the run goes to the chosen folder as before`, await until(p, (n) => [...document.querySelectorAll('.cap-ep')].find((e) => e.querySelector('.cap-ep-name')?.title === n)?.dataset.state === 'saved' && !document.querySelector('.cap-queue:not([hidden])'), NAME, 90000) && walk(out).some((f) => /\.png$/.test(f) && !f.includes('Pictures')), walk(out).map((f) => path.relative(out, f)));
+  ok(`${L}: no page errors`, !errors.length, errors);
+  await ctx.close();
+}
+/* Tools 0.25.1 — progress in words («42 % · 12 MB of 30 MB», the size unknown: only what came, the bar sliding), a video
+ * from a link kept in the app's cache (its menu: save it to the device, delete it), the row after a save («Delete the
+ * cached video · size», «Clear cache · size») and its confirm of one-width buttons, the settings' «Cache: size · Clear». */
+async function cap3b(br, port, lang, kind) {
+  const pc = kind === 'pc'; const W = pc ? 1280 : 360, H = 800; const L = `cache ${kind} ${lang}`; const NAME = `Cached Clip ${kind} ${lang}.webm`;
+  const out = path.join(OUT, `cap3b-${kind}-${lang}`); fs.mkdirSync(out, { recursive: true }); const saveDir = path.join(OUT, `cap3b-saved-${kind}-${lang}`); fs.mkdirSync(saveDir, { recursive: true });
+  const VDIR = path.join(TMP, 'kurokawa-capture-work', 'videos'); fs.mkdirSync(VDIR, { recursive: true }); const VID = path.join(VDIR, NAME); fs.copyFileSync(C1, VID);
+  const shot3 = async (p, name) => { if (!CAP3_SHOTS) return; await settled(p); await p.waitForTimeout(250); await p.screenshot({ path: path.join(CAP3_SHOTS, `CAP3-${name}.png`) }); };
+  const ctx = await br.newContext(pc ? { viewport: { width: W, height: H }, colorScheme: 'dark' } : { viewport: { width: W, height: H }, hasTouch: true, isMobile: true, colorScheme: 'dark' });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+  const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message)); p.setDefaultTimeout(20000);
+  await p.exposeFunction('__node', async (op, o) => { try { return await node[op](o); } catch (e) { throw new Error(String(e.message || e)); } });
+  const MB = 1024 * 1024; const task = (done, size) => [{ id: 'v1', kind: 'http', name: NAME, source: { url: 'https://made.up/v' }, dir: VDIR, state: done >= size && size ? 'done' : 'downloading', done, total: size, downSpeed: 1000, upSpeed: 0, files: [{ index: 0, path: NAME, size, done, priority: 2 }], addedAt: 1, engine: pc ? 'desktop' : 'native' }];
+  await p.addInitScript(([t]) => { window.__tasks = t; }, [task(0, 31037849)]);
+  await p.addInitScript(pc ? PC : PHONE, [lang, port, out, { auto: true, side: false, keep: true, saveNotice: true, recipe: RECIPE(out) }]);
+  await p.addInitScript(([src, name]) => { if (sessionStorage.getItem('cap3b-seed')) return; sessionStorage.setItem('cap3b-seed', '1'); localStorage.setItem('kt.capture.lib', JSON.stringify({ v: 1, episodes: [{ id: 'epc1', src, name, size: 1, mtime: 1, addedAt: 1, state: 'download', task: { id: 'v1', file: 0 }, want: true, cached: true, batches: [] }] })); }, [VID, NAME]);
+  await p.addInitScript((d) => { window.__saveDir = d; }, saveDir);
+  await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-ep', { timeout: 30000 });
+  const emit = (t) => p.evaluate((x) => { window.__tasks = x; if (window.__emit) window.__emit('tasksChanged', { tasks: x }); for (const f of window.__taskFns || []) f(x); }, t);
+  // A download coming: «41 % · 12 MB of 30 MB» on the app's bar.
+  await emit(task(Math.round(12.4 * MB), 31037849));
+  const wantK = lang === 'ar' ? /^\d+ % · .+ من .+$/ : /^\d+ % · .+ of .+$/;
+  ok(`${L}: a download on its way — «% · done of total», the bar's share`, await until(p, (re) => { const x = document.querySelector('.cap-ep-dl .kt-prog-text')?.textContent || ''; return new RegExp(re).test(x) && /^4\d/.test(x) && document.querySelector('.cap-ep-dl .task-bar')?.getAttribute('aria-valuenow') === x.split(' ')[0]; }, wantK.source, 8000), await p.$eval('.cap-ep-dl', (e) => e.textContent).catch(() => null));
+  ok(`${L}: …figures of one width (tabular)`, await p.$eval('.cap-ep-dl .kt-prog-text', (e) => getComputedStyle(e).fontVariantNumeric.includes('tabular-nums')));
+  await shot3(p, `progress-${kind}-${lang}`);
+  // The size not known: only what came, the bar sliding (no made-up share).
+  await emit(task(Math.round(3.2 * MB), 0));
+  ok(`${L}: the size not known — only what came, an indeterminate bar, no %`, await until(p, () => { const x = document.querySelector('.cap-ep-dl .kt-prog-text')?.textContent || ''; const b = document.querySelector('.cap-ep-dl .task-bar'); return /3\.2/.test(x) && !/%/.test(x) && b?.classList.contains('indeterminate') && !b.hasAttribute('aria-valuenow'); }, null, 8000), await p.$eval('.cap-ep-dl', (e) => e.textContent).catch(() => null));
+  await shot3(p, `progress-unknown-${kind}-${lang}`);
+  // Done: the run starts by itself, in the app (auto-save off).
+  await emit(task(31037849, 31037849));
+  ok(`${L}: whole — run by itself, its results in the app`, await until(p, () => document.querySelector('.cap-ep')?.dataset.state === 'saved' && !document.querySelector('.cap-queue:not([hidden])'), null, 90000) && !walk(out).some((f) => /\.png$/.test(f)));
+  // The cached video's menu.
+  await p.click('.cap-ep [data-act="video-menu"]'); await p.waitForSelector('.cap-menu-row[data-act="video-save"]');
+  const saveLbl = await p.$eval('.cap-menu-row[data-act="video-save"]', (e) => e.textContent);
+  ok(`${L}: its menu — «${pc ? 'Save the video to this computer' : 'Save the video to phone'}», «Delete»`, (pc ? (lang === 'ar' ? /هذا الحاسوب/ : /this computer/) : (lang === 'ar' ? /الهاتف/ : /to phone/)).test(saveLbl) && !!(await p.$('.cap-menu-row[data-act="video-delete"]')), saveLbl);
+  await shot3(p, `video-choice-${kind}-${lang}`);
+  await p.click('.cap-menu-row[data-act="video-save"]');
+  if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]'); }
+  const vt = pc ? saveDir : path.join(out, 'Pictures', 'Kurokawa');
+  ok(`${L}: the video saved to the device (the media route on a phone)`, await until(p, () => !!JSON.parse(localStorage.getItem('kt.capture.lib')).episodes[0].videoWhere, null, 15000) && fs.existsSync(path.join(vt, NAME)));
+  await p.click('.cap-ep [data-act="video-menu"]'); await p.waitForSelector('.cap-menu-row[data-act="video-where"]');
+  ok(`${L}: …and its menu says where`, /Kurokawa|cap3b-saved/.test(await p.$eval('.cap-menu-row[data-act="video-where"]', (e) => e.textContent)));
+  await p.click('.cap-menu-row[data-act="video-save"]'); if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]'); } else { await p.waitForSelector('.cap-save-sheet [data-act="save-last"]'); await p.click('.cap-save-sheet [data-act="save-last"]'); }
+  await p.waitForTimeout(1000); ok(`${L}: saved twice — copied once`, !fs.readdirSync(vt).some((f) => / \(1\)\.webm$/.test(f)), fs.readdirSync(vt));
+  // «Save all» with its progress, then the row after it.
+  await p.click('.cap-ep [data-act="results"]'); await p.waitForSelector('.cap-results [data-act="save-all"]');
+  await p.evaluate(() => { window.__slowSave = 350; });
+  await p.click('.cap-results [data-act="save-all"]'); if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]'); } else { await p.waitForSelector('.cap-save-sheet [data-act="save-last"]'); await p.click('.cap-save-sheet [data-act="save-last"]'); }
+  if (!pc) {
+    ok(`${L}: «Save all» shows «i of n · % · done of total» on the app's bar`, await until(p, (ar) => { const x = document.querySelector('.cap-save-prog:not([hidden]) .kt-prog-text')?.textContent || ''; return (ar ? / من 5 · /.test(x) : / of 5 · /.test(x)) && /%/.test(x); }, lang === 'ar', 10000), await p.$eval('.cap-save-prog', (e) => e.textContent).catch(() => null));
+    await shot3(p, `progress-save-${kind}-${lang}`);
+  }
+  ok(`${L}: after the save — «Delete the cached video · size» and «Clear cache · size»`, await until(p, () => { const a = document.querySelector('.cap-after-save [data-act="delete-video"]'), b = document.querySelector('.cap-after-save [data-act="clear-cache"]'); return a && b && /\d/.test(a.textContent) && /\d/.test(b.textContent) && !/…/.test(a.textContent + b.textContent); }, null, 20000), await p.$eval('.cap-after-save', (e) => e.textContent).catch(() => null));
+  const rw = await p.$$eval('.cap-after-save .btn', (b) => b.map((x) => Math.round(x.getBoundingClientRect().width)));
+  ok(`${L}: …the two of one width`, rw.length === 2 && Math.abs(rw[0] - rw[1]) <= 2, rw);
+  await p.evaluate(() => document.querySelector('.cap-after-save')?.scrollIntoView({ block: 'center' })); await shot3(p, `clear-row-${kind}-${lang}`); await fit(p, `${L} after save`);
+  // Delete the cached video: asked in the app's own sheet (cannot be undone), the buttons of one width.
+  await p.click('.cap-after-save [data-act="delete-video"]'); await p.waitForSelector('.cap-keep-confirm [data-act="confirm-delete"]');
+  const cw = await p.$$eval('.cap-keep-confirm .sheet-actions .btn', (b) => b.map((x) => Math.round(x.getBoundingClientRect().width)));
+  ok(`${L}: the confirm — says it cannot be undone, «Delete» and «Cancel» of one width`, (lang === 'ar' ? /لا تراجع/ : /cannot be undone/).test(await p.$eval('.cap-keep-confirm', (e) => e.textContent)) && cw.length === 2 && Math.abs(cw[0] - cw[1]) <= 2, cw);
+  await shot3(p, `clear-confirm-${kind}-${lang}`);
+  await p.click('.cap-keep-confirm [data-act="confirm-delete"]');
+  const capTarget = pc ? saveDir : path.join(out, 'Pictures', 'Kurokawa');
+  ok(`${L}: the cached video gone; the saved captures and the saved video stay`, await until(p, () => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes[0].videoGone === true, null, 8000) && !fs.existsSync(VID) && walk(capTarget).filter((f) => /\.png$/.test(f)).length === 4 && fs.existsSync(path.join(vt, NAME)));
+  ok(`${L}: …a new pick from it is no longer offered`, await until(p, () => !!document.querySelector('.cap-ep [data-act="smart"][disabled]'), null, 5000));
+  // The settings: where videos from links go (the cache by default), the switch (off), «Cache: size · Clear».
+  await settings(p); await p.waitForSelector('[data-seg="linkvideo"]');
+  ok(`${L}: settings — videos from links: the cache by default; «delete after saving» off`, (await p.$eval('[data-seg="linkvideo"] [aria-pressed="true"]', (e) => e.dataset.v)) === 'cache' && !(await p.$eval('[data-sw="dropvideo"]', (e) => e.checked)));
+  ok(`${L}: settings — «Cache: size»`, await until(p, () => /\d/.test(document.querySelector('[data-cacheall]')?.textContent || ''), null, 8000));
+  await p.evaluate(() => document.querySelector('[data-seg="linkvideo"]')?.scrollIntoView({ block: 'center' })); await shot3(p, `clear-settings-${kind}-${lang}`); await fit(p, `${L} settings`);
+  await p.click('[data-act="clear-cache-all"]'); await p.waitForSelector('.cap-keep-confirm [data-act="confirm-delete"]'); await p.click('.cap-keep-confirm [data-act="confirm-delete"]');
+  ok(`${L}: «Clear cache» — the saved captures stay`, await until(p, () => !document.querySelector('.cap-keep-confirm'), null, 8000) && walk(capTarget).filter((f) => /\.png$/.test(f)).length === 4 && (await lib(p)).episodes[0].batches.flatMap((b) => b.items).length === 5);
+  await closeSheet(p);
+  ok(`${L}: no page errors`, !errors.length, errors);
+  await ctx.close();
+}
+
+/* The lent episode (KR_REAL_VIDEO, CAP_ONLY=cap3real): a pick with auto-save off writes nothing outside the working
+ * storage; «Save all» puts each file in the folder once; with auto-save on, as before. */
+async function cap3real(br, port) {
+  if (!REAL) { console.log('skip cap3real (KR_REAL_VIDEO not set)'); return; }
+  const dest = path.join(REAL_OUT, 'cap3'); const saveDir = path.join(REAL_OUT, 'cap3-saved'); for (const d of [dest, saveDir]) fs.mkdirSync(d, { recursive: true });
+  const ctx = await br.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }); const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message)); p.setDefaultTimeout(30000);
+  await p.exposeFunction('__node', async (op, o) => { try { return await node[op](o); } catch (e) { throw new Error(String(e.message || e)); } });
+  const recipe = { ...RECIPE(dest), count: 8, random: true, format: 'jpg', quality: 90 };
+  await p.addInitScript(PC, ['en', port, dest, { auto: false, side: false, keep: true, recipe }]); await p.addInitScript((d) => { window.__saveDir = d; }, saveDir);
+  await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-empty', { timeout: 30000 });
+  await p.evaluate((ps) => { window.__pick = ps; }, [REAL]); await p.click('.cap-adds .btn.primary'); await p.waitForSelector('.cap-ep [data-act="smart"]'); await p.waitForTimeout(1500);
+  const t0 = Date.now(); await p.click('.cap-ep [data-act="smart"]');
+  await p.waitForFunction(() => ['saved', 'failed'].includes(document.querySelector('.cap-ep')?.dataset.state), null, { timeout: 900000 }).catch(() => undefined);
+  console.log(`CAP3 REAL pick: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const items = (await lib(p)).episodes[0].batches.flatMap((b) => b.items); const WORK = path.join(TMP, 'kurokawa-capture-work');
+  ok('cap3 real: auto-save off — nothing written outside the working storage', !walk(dest).filter((f) => !f.endsWith('/')).length && !walk(saveDir).filter((f) => !f.endsWith('/')).length && items.length >= 9 && items.every((x) => x.work && x.path.startsWith(WORK + '/') && fs.existsSync(x.path)), { dest: walk(dest).length, n: items.length });
+  await p.click('.cap-ep [data-act="results"]'); await p.waitForSelector('.cap-results [data-act="save-all"]');
+  if (CAP3_SHOTS) { await p.waitForTimeout(1500); await p.screenshot({ path: path.join(CAP3_SHOTS, 'CAP3-real-results-pc-en.png') }); }
+  await p.click('.cap-results [data-act="save-all"]'); await p.waitForTimeout(3000);
+  const saved = walk(saveDir).filter((f) => /\.jpg$/.test(f));
+  ok('cap3 real: «Save all» — every result in the folder once', saved.length === items.length && !saved.some((f) => / \(1\)\./.test(f)), saved.map((f) => path.basename(f)));
+  await p.click('.cap-results [data-sw="autosave"]'); await p.click('.cap-ep [data-act="smart"]'); await p.waitForTimeout(1000);
+  await p.waitForFunction(() => document.querySelector('.cap-ep')?.dataset.state === 'saved' && !document.querySelector('.cap-queue:not([hidden])'), null, { timeout: 900000 }).catch(() => undefined);
+  ok('cap3 real: auto-save on — the run goes to the chosen folder as before', walk(dest).filter((f) => /\.jpg$/.test(f)).length >= 8, walk(dest).length);
+  ok('cap3 real: no page errors', !errors.length, errors);
+  await ctx.close();
+}
+
 web.listen(0, '127.0.0.1', async () => {
   const port = web.address().port; const br = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   try {
     const only = process.env.CAP_ONLY || ''; // (pc, phone, download or real: one part alone, when looking into it)
-    for (const lang of LANGS) { if (only === 'cap2real') break; if (!only || only === 'cap2') { await cap2(br, port, lang, 'pc'); await cap2(br, port, lang, 'phone'); } if (!only || only === 'pc') await run(br, port, lang, 'pc'); if (!only || only === 'phone') await run(br, port, lang, 'phone'); if (!only || only === 'download') await download(br, port, lang); }
+    for (const lang of LANGS) { if (only === 'cap2real' || only === 'cap3real') break; if (!only || only === 'cap2') { await cap2(br, port, lang, 'pc'); await cap2(br, port, lang, 'phone'); } if (!only || only === 'pc') await run(br, port, lang, 'pc'); if (!only || only === 'phone') await run(br, port, lang, 'phone'); if (!only || only === 'download') await download(br, port, lang); if (!only || only === 'cap3') { await cap3(br, port, lang, 'pc'); await cap3(br, port, lang, 'phone'); } if (!only || only === 'cap3b') { await cap3b(br, port, lang, 'pc'); await cap3b(br, port, lang, 'phone'); } }
     if (!only || only === 'real') await real(br, port);
     if (only === 'cap2real') await cap2real(br, port);
+    if (only === 'cap3real') await cap3real(br, port);
   } catch (e) { ok('walk ran to its end', false, String(e && e.stack || e)); }
   await br.close(); web.close(); for (const pr of procs.values()) pr.kill('SIGKILL'); fs.rmSync(ROOT, { recursive: true, force: true });
   console.log(fails ? `capturesection: ${fails} FAILED, ${passes} passed` : `capturesection: all ${passes} passed`); process.exit(fails ? 1 : 0);
