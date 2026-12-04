@@ -9,10 +9,16 @@ import { h, toast } from '../ui/dom';
 import { t } from '../i18n';
 import { request } from '../http';
 import { SkipState } from './skipState';
-import { labelKey, skippedKey, EPISODE_KINDS, type Segment } from './segments';
-import { findSegments, chaptersProvider, timestampsProvider, fingerprintProvider, type SegQuery } from './segSources';
+import { labelKey, skippedKey, merge, EPISODE_KINDS, type Segment } from './segments';
+import { findSegments, chaptersProvider, timestampsProvider, fingerprintProvider, setFingerprintProvider, clearSegmentCache, type SegQuery } from './segSources';
 import { skipPrefs, segmentService } from './skipPrefs';
 import type { Chapter } from './chapterKinds';
+
+// (Our own sound prints — introFind.ts —: the parts kept for a local file, at once; working them out is done below,
+// in the background after playback has started.)
+setFingerprintProvider({ id: 'fingerprint', find: async (q) => (q.path ? (await import('./introFind')).keptSegments(q.path, q.duration) : []) });
+/** How long after playback starts the sound of a local series is read (start is never slowed). */
+export const FIND_AFTER_MS = 4000;
 
 export interface SkipHostOpts {
   root: HTMLElement; video: HTMLVideoElement;
@@ -62,15 +68,32 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
     const want = skipPrefs(); const base = EPISODE_KINDS.some((k) => want.mode[k] !== 'off') ? segmentService() : '';
     const providers = [chaptersProvider, timestampsProvider({ base: () => base, fetch: (u, x) => request(u, x),
       malOf: async (id) => (await import('../anilist')).idsOf(id).then((i) => (i as { mal?: number }).mal), online: () => navigator.onLine !== false }), fingerprintProvider()];
-    const segs = await findSegments({ ...o.query(dur, chapters), chapters, duration: dur }, providers, base).catch(() => [] as Segment[]);
+    const q = { ...o.query(dur, chapters), chapters, duration: dur };
+    const segs = await findSegments(q, providers, base).catch(() => [] as Segment[]);
     if (stopped) return;
+    if (q.path && !segs.some((x) => x.source === 'fingerprint')) void bySound(q.path, dur, q.film);
     state.setSegments(segs, dur); o.root.dataset.segments = String(segs.length);
     for (const f of subs) f(segs);
     if (o.silences && skipPrefs().mode.silence === 'auto') {
       const quiet = (await o.silences().catch(() => [])).filter((x) => x.end - x.start >= 1.2).map((x) => ({ kind: 'silence' as const, start: x.start, end: x.end, source: 'silence' as const, confidence: 1 }));
-      if (!stopped && quiet.length) { state.setSegments([...segs, ...quiet].sort((a, b) => a.start - b.start), dur); o.root.dataset.silences = String(quiet.length); }
+      if (!stopped && quiet.length) { state.setSegments([...state.segs.filter((x) => x.kind !== 'silence'), ...quiet].sort((a, b) => a.start - b.start), dur); o.root.dataset.silences = String(quiet.length); }
     }
   })();
+  /** The intro and credits of a local series worked out by sound (once per file, kept), merged under what the file's
+   *  chapters and the shared source say — only what they leave out is filled. */
+  async function bySound(path: string, dur: number, film: boolean): Promise<void> {
+    const F = await import('./introFind'); if (stopped || !F.findBySoundOn() || !F.canFindBySound(path)) return;
+    await new Promise<void>((res) => { const go = () => window.setTimeout(res, FIND_AFTER_MS); if (!o.video.paused && o.video.currentTime > 0) go(); else o.video.addEventListener('playing', go, { once: true }); });
+    if (stopped) return;
+    const { parseFilename } = await import('../anime/anitomy');
+    const found = await F.findBySound({ path, duration: dur, gone: () => stopped, parse: parseFilename }).catch(() => [] as Segment[]);
+    if (stopped || !found.length) return;
+    clearSegmentCache();
+    const rest = state.segs.filter((x) => x.kind !== 'silence'); const quiet = state.segs.filter((x) => x.kind === 'silence');
+    const segs = merge([rest, found], dur, film); if (!segs.some((x) => x.source === 'fingerprint')) return;
+    state.setSegments([...segs, ...quiet].sort((a, b) => a.start - b.start), dur); o.root.dataset.segments = String(segs.length);
+    for (const f of subs) f(segs);
+  }
   return {
     el: btn,
     tick(tm) {

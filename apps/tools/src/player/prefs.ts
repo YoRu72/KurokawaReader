@@ -17,7 +17,7 @@ export interface PlayerPrefs {
    *  the left), how far a swipe seeks, a swipe while holding for speed changing it, the held speed remembered. */
   tapLeft: TapAction; tapCentre: TapAction; tapRight: TapAction; swapSides: boolean; swipeSensitivity: number; holdSwipeSpeed: boolean; rememberHoldSpeed: boolean;
   /** Controls: how long they stay, the seek bar's previews, a clock on top, the seek time shown while seeking. */
-  controlsTimeout: number; seekPreview: boolean; showClock: boolean;
+  controlsTimeout: number; seekPreview: boolean; /** A phone: seek previews made on battery too (else only while charging). */ seekPreviewBattery: boolean; showClock: boolean;
   /** The floating A|B marker (Capture's segments): auto = shown on a computer, hidden on a phone until switched on. */
   abMarker?: 'auto' | 'on' | 'off';
   /** another player's layout: the buttons on the bar, in their order (the rest in the tools menu). */
@@ -74,7 +74,7 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   aspect: 'fit', sleepTimer: 0,
   skipAmount: 85, autoSkip: 'button', skipSponsor: 'button', skipSilence: false, heatmap: true, filters: { ...DEFAULT_FILTERS }, ambient: false, showRemaining: false, doubleTapArea: 35, shuffle: false,
   tapLeft: 'seek', tapCentre: 'playpause', tapRight: 'seek', swapSides: false, swipeSensitivity: 100, holdSwipeSpeed: true, rememberHoldSpeed: false,
-  controlsTimeout: 3.5, seekPreview: true, showClock: false,
+  controlsTimeout: 3.5, seekPreview: true, seekPreviewBattery: false, showClock: false,
   bar: ['skip', 'speed', 'ab', 'cut', 'aspect', 'shot', 'frames', 'rotation', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, audioLangs: [], audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
   repeat: 'off', closeAtEnd: false, rememberBrightness: false, brightness: 1, backgroundPlay: true, pipOnLeave: true,
   topTools: ['chapters'], portraitTools: [], seekBelowButtons: false, singleTap: 'controls', panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
@@ -99,7 +99,7 @@ export function updatePrefs(p: Partial<PlayerPrefs>): PlayerPrefs { prefs = { ..
 export function resetPrefs(keys: (keyof PlayerPrefs)[]): PlayerPrefs { const o: Partial<PlayerPrefs> = {}; for (const k of keys) (o as Record<string, unknown>)[k] = DEFAULT_PREFS[k]; return updatePrefs(o); }
 
 export interface Bookmark { t: number; label: string }
-export interface VideoMemory { pos: number; duration: number; sub?: string; subDelay?: number; /** The subtitle's scale set by «Sync to speech» (a frame-rate ratio; 1 none), and the track it was found for. */ subScale?: number; subSyncTrack?: string; speed?: number; zoom?: number; watched?: boolean; at: number; marks?: Bookmark[]; aspect?: PlayerPrefs['aspect']; audioDelay?: number; rotate?: number; flipH?: boolean; flipV?: boolean; crop?: string;
+export interface VideoMemory { pos: number; duration: number; sub?: string; subDelay?: number; /** The subtitle's scale set by «Sync to speech» (a frame-rate ratio; 1 none), and the track it was found for. */ subScale?: number; subSyncTrack?: string; /** The track the remembered delay and scale were set on (its id; '' none). */ subTimingTrack?: string; speed?: number; zoom?: number; watched?: boolean; at: number; marks?: Bookmark[]; aspect?: PlayerPrefs['aspect']; audioDelay?: number; rotate?: number; flipH?: boolean; flipV?: boolean; crop?: string;
   /** What the video is an episode of (Continue watching on the Anime and TV pages: how much of it is left). */
   anilistId?: number; imdbId?: string; season?: number; episode?: number; show?: string; cover?: string }
 type Memory = Record<string, VideoMemory>;
@@ -110,6 +110,17 @@ export function remember(key: string, m: Partial<VideoMemory>): void {
   // The oldest forgotten past three hundred videos.
   const keys = Object.keys(all); if (keys.length > 300) for (const k of keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - 300)) delete all[k];
   try { localStorage.setItem(MEM, JSON.stringify(all)); } catch { /* full */ }
+}
+/** The track a video's remembered delay and scale belong to: the one they were set on, else (older memories) the one
+ *  «Sync to speech» measured, else the subtitle that was chosen; undefined — nothing to go by. */
+export const timingTrackOf = (m: Pick<VideoMemory, 'subTimingTrack' | 'subSyncTrack' | 'sub'> | undefined): string | undefined => m?.subTimingTrack ?? m?.subSyncTrack ?? m?.sub;
+/** The same subtitle chosen again: the same track id, or a file of the same name (a file's id is «name:bytes» — the
+ *  same file loaded again, or a newer copy of it). */
+export function sameSubTrack(saved: string, tr: { id: string; name: string } | null): boolean {
+  if (!tr) return saved === '';
+  if (saved === tr.id) return true;
+  const file = (id: string): string | null => { const m = /^(.*):\d+$/.exec(id); return m && !id.includes('→') ? m[1] : null; };
+  const a = file(saved); return !!a && a === tr.name && file(tr.id) === tr.name;
 }
 /** Every remembered video, newest first (the player's history). */
 export function history(): (VideoMemory & { key: string })[] { const all = memory(); return Object.entries(all).map(([key, v]) => ({ key, ...v })).sort((a, b) => b.at - a.at); }
