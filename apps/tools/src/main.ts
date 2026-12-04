@@ -17,6 +17,8 @@ import { h, icon, closeSheets } from './ui/dom';
 import { noteTab, tabPath } from './ui/backstack';
 const backNav = () => import('./ui/backnav');
 import { applyChrome, onSettingsChange, getSettings, MAIN_NOTE_KEY } from './settings';
+import { migrate as migrateProfiles, askAtStart } from './library/profiles';
+import './styles/library.css';
 import { navPlacesAll, phoneSplit } from './ui/navPlaces';
 import { registerNativePlugins, isNative, nativePlatform } from './native';
 import { downloadsView } from './views/downloads';
@@ -211,6 +213,8 @@ function mountInner(route: Route): void {
 await Promise.all([loadLang(getLang()), window.kurokawaTools?.ready?.()]);
 /** `fn` once, after the next frame is drawn (or 120 ms, when no frame comes — a hidden window). */
 function afterFirstPaint(fn: () => void): void { let done = false; const go = () => { if (done) return; done = true; fn(); }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 120); }
+// (Profiles: the registry made once — the data already here is the first profile —, deleted ones emptied.)
+try { migrateProfiles({ hideUnreleased: getSettings().hideUnreleased }); } catch { /* storage closed: the first profile as ever */ }
 registerNativePlugins();
 applyDocumentLang();
 applyChrome();
@@ -275,6 +279,8 @@ else {
   if (nativePlatform() === 'android') { try { routeWas = localStorage.getItem(ROUTE_KEY); } catch { /* none */ } addEventListener('hashchange', () => { try { localStorage.setItem(ROUTE_KEY, location.hash.slice(0, 2000)); } catch { /* none */ } }); }
   onRoute(mount);
   mount(parseRoute());
+  // («Who is watching?» at the start: several profiles and «Ask at start», or a PIN on the one in use.)
+  if (askAtStart()) void import('./views/profilesUi').then((m) => m.chooser({ start: true }));
   if (nativePlatform() === 'android') void import('./ui/restore').then((m) => m.afterRendererLoss(routeWas)).catch(() => undefined);
   // (Another app's «pick a file» waiting when the page starts — the app opened cold by the request, the hand-over's own
   // address lost —: the picker, once the hand-over has had its moment.)

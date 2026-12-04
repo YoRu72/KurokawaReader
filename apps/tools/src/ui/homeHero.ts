@@ -9,6 +9,7 @@
 //   · The bottom fade takes its colour from the artwork, sampled from a small copy of the picture once it has loaded
 //     (after the first paint, when the browser is idle) and kept, so the page reads as one surface with the art.
 // The hero's titles come from `pickHeroItems` (the rows chosen as its source), the one place that decides it.
+import { layout } from '../library/homeLayout';
 import { h, icon } from './dom';
 import { t } from '../i18n';
 import { getSettings } from '../settings';
@@ -91,7 +92,8 @@ export function isUnreleased(released?: string, releaseInfo?: string, now = Date
   const y = /\b(\d{4})\b/.exec(releaseInfo ?? ''); return !!y && Number(y[1]) > new Date(now).getFullYear();
 }
 /** «Hide unreleased» (Settings): off by default. */
-export const hideUnreleased = (): boolean => !!getSettings().hideUnreleased;
+/** Per profile (its home layout; the old shared setting seeded the first profile's: library/profiles.ts migrate). */
+export const hideUnreleased = (): boolean => layout().hideUnreleased;
 
 /** Where the hero's titles come from. «first-rows»: the first rows of titles (on TV & Movies the popular series and
  *  films, on Anime what is trending), up to two, taken in turn; «off»: no hero. A list of row keys: those rows.

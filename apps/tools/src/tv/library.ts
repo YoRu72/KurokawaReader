@@ -3,22 +3,25 @@
 // their new episodes download by themselves as they come out (checked when the app opens and every hour).
 import type { TvKind, TvMeta, TvEpisode } from './cinemeta';
 import { getSettings, updateSettings } from '../settings';
+import { pk } from '../library/profiles';
 
 export interface Saved { id: string; type: TvKind; name: string; poster?: string; year?: string; added: number }
 export interface Follow { id: string; name: string; poster?: string; season: number; episode: number; quality: string; enabled: boolean; at?: number }
-const WL = 'kt.tv.watchlist'; const SEEN = 'kt.tv.seen';
+const WL = (): string => pk('kt.tv.watchlist'); const SEEN = (): string => pk('kt.tv.seen');
 const read = <T>(k: string, d: T): T => { try { return (JSON.parse(localStorage.getItem(k) ?? 'null') as T) ?? d; } catch { return d; } };
 const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full */ } };
 
-export const watchlist = (): Saved[] => read<Saved[]>(WL, []);
+export const watchlist = (): Saved[] => read<Saved[]>(WL(), []);
 export const inWatchlist = (id: string): boolean => watchlist().some((x) => x.id === id);
-export function toggleWatchlist(m: TvMeta): boolean { const l = watchlist(); const on = !l.some((x) => x.id === m.id); write(WL, on ? [{ id: m.id, type: m.type, name: m.name, poster: m.poster, year: m.year ?? m.releaseInfo, added: Date.now() }, ...l] : l.filter((x) => x.id !== m.id)); return on; }
+export function toggleWatchlist(m: TvMeta): boolean { const l = watchlist(); const on = !l.some((x) => x.id === m.id); write(WL(), on ? [{ id: m.id, type: m.type, name: m.name, poster: m.poster, year: m.year ?? m.releaseInfo, added: Date.now() }, ...l] : l.filter((x) => x.id !== m.id)); return on; }
 
 /** Seen: «tt…» (a film) or «tt…:s:e» (an episode), with when. */
 type Seen = Record<string, number>;
-export const seen = (): Seen => read<Seen>(SEEN, {});
+export const seen = (): Seen => read<Seen>(SEEN(), {});
+/** The seen marks put back whole (Undo). */
+export function putSeen(s: Seen): void { write(SEEN(), s); }
 export const isSeen = (key: string): boolean => !!seen()[key];
-export function setSeen(key: string, on: boolean): void { const s = seen(); if (on) s[key] = Date.now(); else delete s[key]; write(SEEN, s); }
+export function setSeen(key: string, on: boolean): void { const s = seen(); if (on) s[key] = Date.now(); else delete s[key]; write(SEEN(), s); }
 export function markWatched(id: string, season?: number, episode?: number): void { setSeen(season !== undefined && episode !== undefined ? `${id}:${season}:${episode}` : id, true); }
 /** The last episode seen of a series (by order, not by date). */
 export function lastSeen(m: TvMeta): { season: number; episode: number } | null {

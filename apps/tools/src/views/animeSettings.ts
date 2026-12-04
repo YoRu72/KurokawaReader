@@ -1,6 +1,7 @@
 // Settings → Anime (present once the Anime add-on is installed): the AniList account, how titles and
 // qualities are chosen, and the anime sources — the add-on's own providers and the extension repositories the
 // user adds (other apps), each provider switchable, removable, updatable.
+import { layout, setLayout } from '../library/homeLayout';
 import { h, icon, iconButton, toast, pickButton, openSheet, clampable } from '../ui/dom';
 import { t, getLang, countSources, formatRowDate, localDigits } from '../i18n';
 import { openExternal } from '../native';
@@ -39,7 +40,7 @@ export function animeSettingsCard(rerender: () => void): HTMLElement {
     row(t('animeLookup'), pickButton(t('animeLookup'), [['quality', t('lookupQuality')], ['size', t('lookupSize')], ['seeders', t('lookupSeeders')]], s.animeLookup ?? 'quality', (v) => updateSettings({ animeLookup: v as 'quality' }), t('close'))),
     row(t('animeTitleLang'), pickButton(t('animeTitleLang'), [['preferred', t('titlePreferred')], ['romaji', t('titleRomaji')], ['english', t('titleEnglish')], ['native', t('titleNative')]], s.animeTitleLang, (v) => updateSettings({ animeTitleLang: v as 'preferred' }), t('close'))),
     toggle(t('animeAdult'), s.animeAdult, (v) => updateSettings({ animeAdult: v })),
-    toggle(t('hideUnreleased'), !!s.hideUnreleased, (v) => updateSettings({ hideUnreleased: v }), t('hideUnreleasedHint')),
+    toggle(t('hideUnreleased'), layout().hideUnreleased, (v) => setLayout({ hideUnreleased: v }), t('hideUnreleasedHint')),
     // (Where the catalogue is read from: AniList with the mirror beside it, or one of them; the list itself is always AniList's.)
     h('div', { class: 'anime-source' }, row(t('animeSourceTitle'), pickButton(t('animeSourceTitle'), [['auto', t('animeSourceAuto')], ['anilist', t('animeSourceAniList')], ['mirror', t('animeSourceMirror')]], s.animeSource ?? 'auto', (v) => updateSettings({ animeSource: v as 'auto' }), t('close')), t('animeSourceHint'))),
   ];
