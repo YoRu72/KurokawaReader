@@ -51,18 +51,28 @@ export async function addFor(a: al.Anime, r: TorrentResult, ep: number, eps?: nu
   if (!r.url && getSettings().debridDefault && getSettings().addons.includes('debrid')) { const { sendToDebrid } = await import('../debrid/transfers'); await sendToDebrid(source, { meta }); return null; }
   const want = eps ?? (ep ? [ep] : []);
   let files: number[] | undefined = !r.url && r.fileIdx !== undefined && want.length <= 1 ? [r.fileIdx] : undefined;
-  if (!files && !r.url && want.length && (r.type === 'batch' || parseFilename(r.title).batch || !!eps)) files = (await import('../views/pickFiles').then((m) => m.smartFiles(source, want)).catch(() => null)) ?? undefined;
+  // (AN3) A batch: its files read once, each mapped to this show's episodes (a second season counted from the first
+  // brought into this one, extras and other shows left out) — only the wanted episodes' files and their subtitles.
+  if (!files && !r.url && want.length && (r.type === 'batch' || parseFilename(r.title).batch || !!eps)) files = (await batchFiles(a, source, want).catch(() => null)) ?? undefined;
+  const S = await import('./epState'); const fe = await S.fileEpsForAdd(source, a).catch(() => undefined); if (fe && meta) meta.fileEps = fe;
   return getEngine().add({ source, name: r.url ? r.title : undefined, sequential: !!r.url, files, meta });
 }
 
+/** A batch's files for some episodes by the episode index's own map (null: none found, or all of them — the whole is taken). */
+export async function batchFiles(a: al.Anime, source: import('../engine/types').TaskSource, want: number[]): Promise<number[] | null> {
+  const PF = await import('../views/pickFiles'); const fs = await PF.torrentFiles(source); if (!fs || fs.length <= 1) return null;
+  const S = await import('./epState'); const { fileEpsOf } = await import('./epIndex'); const fe = fileEpsOf(fs, S.showRefOf(a, al.titlesOf(a)));
+  const w = new Set(want); const vids = fs.filter((f) => (fe[String(f.index)] ?? []).some((n) => w.has(n))); if (!vids.length) return PF.smartFiles(source, want);
+  const stems = vids.map((f) => (f.path.split('/').pop() ?? f.path).replace(/\.[^.]+$/, '').toLowerCase());
+  const subs = fs.filter((f) => f.sub && stems.some((x) => (f.path.split('/').pop() ?? '').toLowerCase().startsWith(x)));
+  const out = [...vids, ...subs].map((f) => f.index); return out.length < fs.length ? out : null;
+}
 export interface RangeOptions { from: number; to: number; choices: Pick<AutoRule, 'resolution' | 'group' | 'dub' | 'require' | 'avoid'>; skipFillers: boolean; skipHave: boolean; preferBatch: boolean }
 /** Episodes `from`–`to` fetched: a batch holding all of them when one fits and is preferred, else one release
  *  per episode; reports each episode as it is settled. */
 export async function downloadRange(a: al.Anime, o: RangeOptions, onEach: (ep: number, state: 'added' | 'have' | 'filler' | 'none' | 'batch', title?: string) => void, stop: () => boolean): Promise<number> {
-  const have = o.skipHave ? await downloadedEpisodes(a.id) : new Map<number, Task>();
-  // (Episodes found on the disk by the library count as had — the anime downloader's scan of what is already there.)
-  const disk = o.skipHave ? await import('./library').then((l) => l.filesFor(a.id)).catch(() => new Map()) : new Map();
-  for (const ep of disk.keys()) if (!have.has(ep)) have.set(ep, { id: '', state: 'done' } as Task);
+  // (AN3) What is had or coming, by the episode index — single downloads, batches' own files, the disk —: never fetched again.
+  const have = o.skipHave ? await import('./epState').then((S) => S.haveEpisodes(a)).catch(() => new Set<number>()) : new Set<number>();
   const fillers = o.skipFillers ? await fillersOf(a).catch(() => new Set<number>()) : new Set<number>();
   let added = 0;
   if (o.preferBatch && o.to - o.from >= 3) {
@@ -87,13 +97,12 @@ export async function downloadRange(a: al.Anime, o: RangeOptions, onEach: (ep: n
  *  best one is the only one, or a confirmed match well ahead of the next. */
 export interface PlanItem { ep: number; state: 'pick' | 'have' | 'filler' | 'none'; options: TorrentResult[]; pick?: TorrentResult; clear: boolean }
 export async function planRange(a: al.Anime, o: RangeOptions, onEach: (it: PlanItem) => void, stop: () => boolean): Promise<PlanItem[]> {
-  const have = o.skipHave ? await downloadedEpisodes(a.id) : new Map<number, Task>();
-  const disk = o.skipHave ? await import('./library').then((l) => l.filesFor(a.id)).catch(() => new Map()) : new Map();
+  const have = o.skipHave ? await import('./epState').then((S) => S.haveEpisodes(a)).catch(() => new Set<number>()) : new Set<number>();
   const fillers = o.skipFillers ? await fillersOf(a).catch(() => new Set<number>()) : new Set<number>();
   const out: PlanItem[] = [];
   for (let ep = o.from; ep <= o.to && !stop(); ep++) {
     let it: PlanItem;
-    if (have.has(ep) || disk.has(ep)) it = { ep, state: 'have', options: [], clear: true };
+    if (have.has(ep)) it = { ep, state: 'have', options: [], clear: true };
     else if (fillers.has(ep)) it = { ep, state: 'filler', options: [], clear: true };
     else {
       const rs = await searchAll(await buildQuery(a, ep), () => undefined).catch(() => [] as TorrentResult[]);
@@ -116,7 +125,7 @@ export async function checkRules(quiet = true): Promise<number> {
       let a: al.Anime; try { a = await al.media(r.anilistId); } catch { continue; }
       const aired = a.nextAiring ? a.nextAiring.episode - 1 : a.status === 'FINISHED' ? a.episodes ?? 0 : Math.max(0, ...(a.schedule ?? []).filter((x) => x.airingAt <= Date.now() / 1000).map((x) => x.episode));
       if (aired < r.next) { saveRule({ ...r, at: Date.now() }); continue; }
-      const have = await downloadedEpisodes(r.anilistId); let next = r.next;
+      const have = await import('./epState').then((S) => S.haveEpisodes(a)).catch(() => new Set<number>()); let next = r.next;
       for (let ep = r.next; ep <= aired; ep++) {
         if (have.has(ep)) { next = ep + 1; continue; }
         // (A delay after airing — the better releases take a few hours — kept when the airing time is known.)

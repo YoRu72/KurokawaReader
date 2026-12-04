@@ -717,7 +717,12 @@ html[dir='rtl'] .rb-line i { transform-origin: right; }
 @keyframes rb-run { to { transform: scaleX(0); } }
 /* (The floating bars: only a short fade of the whole bar — never a see-through bar to read through.) */
 @keyframes float-in { from { opacity: 0; } }
-.dl-float { bottom: calc(var(--safe-bottom, 0px) + 150px); }
+.dl-float { bottom: calc(var(--safe-bottom, 0px) + 84px); }
+/* (AN3) Docked: a slim bar just above the bottom navigation (its place measured by ui/dlFloat.ts), and the page given
+   the same room at its end while it is shown — never lying over the list. */
+html:not(.pc) .dl-float { inset-inline: 8px; max-width: 560px; padding: 2px 4px 2px 2px; border-radius: 16px; }
+html:not(.pc) .dl-float > button:first-child { padding: 6px 8px; min-height: 48px; }
+body.has-dl-float .view > .body::after { content: ''; display: block; height: var(--dlf-h, 72px); }
 /* (A short screen with the review bar up: the two stacked at the top, never in one spot.) */
 @media (max-height: 600px) { html:not(.pc) body:has(> .review-bar) .dl-float { bottom: auto; top: calc(var(--safe-top, 0px) + 68px + 68px); } }
 html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin: 0; }
@@ -728,14 +733,49 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 .dl-float.failed .dlf-line i { background: var(--md-error); }
 .dl-float.failed .dlf-pct { color: var(--md-error); }
 @media (prefers-reduced-motion: reduce) { .float-bar { animation: none; } .dlf-line i { transition: none; } }
-/* (0.21 P7) A phone's episode row: the picture smaller, the title kept readable — the row's buttons go to a second
-   line at the end when they do not fit beside it (the pen made them four, five with streaming). */
-@media (max-width: 520px) {
-  .ep-row { flex-wrap: wrap; gap: 8px 10px; }
+/* (AN3) An episode row never wraps: its picture, its text (one line each, cut with an ellipsis), and ONE group of
+   buttons that never breaks — the review, «seen» and online buttons live in the row's menu on a phone. */
+.ep-row { flex-wrap: nowrap; }
+.ep-row > .ep-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ep-row .ep-title { display: flex; align-items: center; min-width: 0; }
+.ep-row .ep-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ep-row .ep-title .ep-badge { flex: none; }
+.ep-line2 { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.ep-line2 .ep-when { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ep-actions { display: flex; flex: none; align-items: center; gap: 2px; flex-wrap: nowrap; }
+.ep-chip { display: inline-flex; flex: none; align-items: center; gap: 3px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 18px; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.ep-chip svg { width: 13px; height: 13px; }
+.ep-chip.s-downloaded, .ep-chip.s-ondisk { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.ep-chip.s-downloading, .ep-chip.s-partly { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.ep-chip.s-gone { background: var(--md-error-container); color: var(--md-on-error-container); }
+.ep-row .ep-prog { margin-top: 3px; }
+.ep-summary { margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
+.ep-main-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ep-filters { display: flex; align-items: center; gap: 6px; padding: 8px 0 4px; }
+.ep-extras { margin-top: 10px; border-top: 1px solid var(--md-outline-variant); padding-top: 8px; }
+.ep-extras summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; color: var(--md-on-surface-variant); }
+.ep-extra-row { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+.ep-extra-row .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-pic img { transition: filter .2s; }
+/* (Hide spoilers: the picture and the title blurred until the episode is watched.) */
+.ep-row.spoil .ep-pic img { filter: blur(10px) saturate(.7); transform: scale(1.1); }
+.ep-row.spoil .ep-name { filter: blur(5px); }
+.pick-skipped { display: flex; align-items: center; gap: 6px; color: var(--md-primary); }
+.pick-skipped svg { width: 16px; height: 16px; }
+@media (min-width: 601px) { .ep-row .ep-narrow { display: none; } }
+@media (max-width: 600px) {
+  .ep-row { gap: 10px; }
   .ep-row .ep-pic { width: 96px; }
-  .ep-row > .grow { flex: 1 1 130px; min-width: 130px; }
-  .ep-row > .grow + .icon-btn { margin-inline-start: auto; }
+  .ep-actions .ep-wide { display: none; }
+  .ep-main-actions > .btn { flex: 1 1 0; justify-content: center; }
 }
+@media (max-width: 380px) { .ep-row .ep-pic { width: 84px; } .ep-row { gap: 8px; } }
+/* (A computer: wider pictures, and a grid when chosen — remembered on this device.) */
+html.pc .ep-row .ep-pic { width: 160px; }
+html.pc .ep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+html.pc .ep-grid .ep-row { flex-direction: column; align-items: stretch; border: 1px solid var(--md-outline-variant); border-radius: 16px; padding: 8px; gap: 8px; }
+html.pc .ep-grid .ep-row .ep-pic { width: 100%; }
+html.pc .ep-grid .ep-actions { justify-content: flex-end; }
 /* (0.21 P7) The subtitles sheet's pack row: its name, its place and its count each on a line of their own (they ran
    together). */
 .pack-current .grow { display: flex; flex-direction: column; min-width: 0; gap: 2px; }

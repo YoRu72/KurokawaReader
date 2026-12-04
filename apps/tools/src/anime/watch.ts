@@ -34,6 +34,9 @@ export function bestRelease(a: Anime, ep: number, rs: TorrentResult[]): TorrentR
 
 /** The episode's file among a task's files (a batch: matched by its number; else the largest video). */
 export function episodeFile(x: Task, ep: number): number {
+  // (AN3) The episode map kept with the download first (a batch numbered from the first season, parts, extras told apart).
+  const fe = (x.meta as { fileEps?: Record<string, number[]> } | undefined)?.fileEps;
+  if (fe && ep) { const hits = x.files.filter((f) => (fe[String(f.index)] ?? []).includes(ep)); if (hits.length) return [...hits].sort((p, q) => q.done - p.done || q.size - p.size)[0].index; }
   const vids = x.files.filter((f) => isVideo(f.path));
   if (!vids.length) return x.files[0]?.index ?? 0;
   if (vids.length > 1 && ep) { const m = vids.find((f) => parseFilename(f.path.split('/').pop() ?? f.path).episode === ep); if (m) return m.index; }
@@ -47,7 +50,7 @@ export async function preloadNext(anilistId: number, ep: number): Promise<void> 
   const key = `${anilistId}:${ep + 1}`; if (preloaded.has(key)) return; preloaded.add(key);
   const al = await import('../anilist'); const a = await al.media(anilistId);
   const aired = a.nextAiring ? a.nextAiring.episode - 1 : a.episodes ?? 0; if (aired && ep + 1 > aired) return;
-  if ((await downloadedEpisodes(anilistId)).has(ep + 1)) return;
+  if ((await import('./epState').then((S) => S.haveEpisodes(a)).catch(() => new Set<number>())).has(ep + 1)) return;
   const best = await findBest(a, ep + 1); if (!best) return;
   const { addFor } = await import('./auto'); await addFor(a, best, ep + 1);
   const { toast } = await import('../ui/dom'); const { t } = await import('../i18n'); toast(t('preloadedNext', { n: ep + 1 }));
@@ -66,6 +69,8 @@ export function rememberPick(anilistId: number, r: TorrentResult): void {
 export const pickedFor = (anilistId: number): Picked | undefined => picks()[anilistId];
 /** A download of the show that holds this episode: the episode's own, else a batch with its file. */
 export async function taskFor(anilistId: number, ep: number): Promise<Task | undefined> {
+  // (AN3) The episode index first: a single download, a batch's own file, whichever copy Play should take.
+  try { const AL = await import('../anilist'); const S = await import('./epState'); const l = await S.localFor(await AL.media(anilistId), ep); if (l && 'task' in l) return l.task; } catch { /* the old way */ }
   const own = (await downloadedEpisodes(anilistId)).get(ep); if (own) return own;
   let tasks: Task[] = []; try { tasks = await getEngine().list(); } catch { /* none */ }
   return tasks.find((x) => (x.meta as { anilistId?: number } | undefined)?.anilistId === anilistId && x.kind === 'torrent' && x.files.some((f) => isVideo(f.path) && parseFilename(f.path.split('/').pop() ?? f.path).episode === ep));
@@ -78,6 +83,8 @@ export async function watchPlan(a: Anime, ep: number): Promise<{ task?: Task; pi
   return picked?.batch && covers ? { picked } : {};
 }
 export async function watchEpisode(a: Anime, ep: number, title: string, release?: TorrentResult, after?: () => void): Promise<void> {
+  // (AN3) A file of the episode on the disk (not a download of the app's): played from there first.
+  if (!release) { const l = await import('./epState').then((S) => S.localFor(a, ep)).catch(() => null); if (l && 'path' in l) { const { playLocal } = await import('../views/anime'); await playLocal(a, ep, l.path, l.name); return; } }
   // (Picking by itself on — Settings → Streaming —, nothing downloaded yet: the stream picked from every source, the
   // next one tried when it does not start.)
   if (!release) {

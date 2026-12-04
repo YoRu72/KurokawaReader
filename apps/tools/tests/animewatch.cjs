@@ -128,11 +128,15 @@ const MEDIA_AL = () => ({ id: ID, idMal: IDMAL, title: { romaji: 'Hoshizora Kiss
   await p.click('.review-bar .rb-main'); await p.waitForSelector('.note-sheet .note-text');
   ok('tapped: the note editor for episode 3', /3|٣/.test(await p.$eval('.sheet-head, .sheet h2, .sheet .sheet-title', (e) => e.textContent).catch(() => '')));
   await p.fill('.note-sheet .note-text', 'Lovely.'); await p.click('.note-save'); await p.waitForSelector('.note-sheet', { state: 'detached' });
-  // The review button beside each episode.
-  await p.waitForSelector('.ep-row[data-ep="3"] .ep-note-btn.on');
+  // The review button beside each episode (AN3: on a phone it lives in the row's menu — the row keeps one group of
+  // buttons that never wraps —; a computer shows it beside).
+  await p.waitForSelector('.ep-row[data-ep="3"] .ep-note-btn.on', { state: 'attached' });
   const lbl = await p.$eval('.ep-row[data-ep="4"] .ep-note-btn', (e) => [e.getAttribute('aria-label'), e.title, !!e.querySelector('svg.review-ic')]);
   ok('the review button: the review mark, «Review this episode», filled once a note exists', lbl[2] && lbl[0] === lbl[1] && lbl[0].length > 5 && !!(await p.$('.ep-row[data-ep="3"] .ep-note-btn.on')) && !!(await p.$('.ep-row[data-ep="4"] .ep-note-btn:not(.on)')), lbl);
-  const boxes = await p.$$eval('.ep-row[data-ep="3"] > button, .ep-row[data-ep="3"] > .icon-btn', (els) => els.map((e) => e.getBoundingClientRect().toJSON()));
+  await p.click('.ep-row[data-ep="3"] .ep-actions button[data-icon="more"]:not(.ep-note-btn)'); await p.waitForSelector('.ep-menu .dest-row');
+  ok('phone: the row\'s menu holds the review (edit it, a note exists)', /Lovely|note|review|ملاحظ|مراجع/i.test(await p.$eval('.ep-menu', (e) => e.textContent)) && !!(await p.$('.ep-menu .dest-row[data-act="note"]')));
+  await p.keyboard.press('Escape'); await p.waitForSelector('.ep-menu', { state: 'detached' }).catch(() => undefined);
+  const boxes = await p.$$eval('.ep-row[data-ep="3"] .ep-actions > .icon-btn', (els) => els.filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().toJSON()));
   const touch = boxes.some((a, i) => boxes.some((b, j) => j > i && a.left < b.right + 2 && b.left < a.right + 2 && a.top < b.bottom && b.top < a.bottom));
   ok('at 360 px the row\'s buttons do not touch, and fit', !touch && boxes.every((b) => b.right <= 360 && b.left >= 0), boxes);
   await p.$eval('.ep-row[data-ep="3"]', (e) => e.scrollIntoView({ block: 'center' })); await shot(p, 'episode-review-btn-phone');

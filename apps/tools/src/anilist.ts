@@ -458,18 +458,35 @@ export async function idsOf(anilistId: number): Promise<IdMap> {
   idCache.set(anilistId, out); return out;
 }
 const num = (v: unknown): number | undefined => (typeof v === 'number' && v > 0 ? v : undefined);
-export interface EpisodeArt { image?: string; title?: string; overview?: string; runtime?: number }
+export interface EpisodeArt { image?: string; title?: string; overview?: string; runtime?: number; /** (AN3) its number counted from the first season, and when it aired (YYYY-MM-DD). */ absolute?: number; airdate?: string }
 const epArt = new Map<number, Promise<Map<number, EpisodeArt>>>();
-/** Each episode's picture, title and summary from ani.zip (TheTVDB's, through ani.zip — the same source the episode pages use),
- *  asked for once a session; an empty map when it has none. */
+// (AN3) Kept a week on the device — addresses and words only, never the pictures (those go through the image cache) —,
+// like the filler list: a show's page opens with its episodes' pictures and titles at once, offline too.
+const EPART_KEY = 'kt.anime.epart'; const ART_TTL = 7 * 86400000; const ART_MAX = 40;
+type ArtStore = Record<string, { at: number; eps: Record<string, EpisodeArt> }>;
+const artStore = (): ArtStore => { try { return JSON.parse(localStorage.getItem(EPART_KEY) ?? '{}') as ArtStore; } catch { return {}; } };
+/** The kept art of a show when still fresh (`now` handed in for the tests). */
+export function keptArt(anilistId: number, now = Date.now()): Map<number, EpisodeArt> | null {
+  const k = artStore()[String(anilistId)]; if (!k || now - k.at > ART_TTL) return null;
+  return new Map(Object.entries(k.eps).map(([n, e]) => [Number(n), e]));
+}
+function keepArt(anilistId: number, m: Map<number, EpisodeArt>): void {
+  const all = artStore(); all[String(anilistId)] = { at: Date.now(), eps: Object.fromEntries(m) };
+  const keys = Object.keys(all).sort((a, b) => all[b].at - all[a].at); for (const k of keys.slice(ART_MAX)) delete all[k];
+  try { localStorage.setItem(EPART_KEY, JSON.stringify(all)); } catch { /* full */ }
+}
+/** Each episode's picture, title and summary from the episode-metadata host, asked for once a week (kept on the
+ *  device); an empty map when it has none. */
 export function episodeArt(anilistId: number): Promise<Map<number, EpisodeArt>> {
   let p = epArt.get(anilistId);
   if (!p) {
-    p = (async () => {
+    const kept = keptArt(anilistId);
+    p = kept ? Promise.resolve(kept) : (async () => {
       const r = await request(`https://api.ani.zip/mappings?anilist_id=${anilistId}`); if (r.status !== 200) return new Map();
-      const eps = (JSON.parse(r.body) as { episodes?: Record<string, { episode?: string; episodeNumber?: number; image?: string; title?: Record<string, string>; overview?: string; summary?: string; runtime?: number; length?: number }> }).episodes ?? {};
+      const eps = (JSON.parse(r.body) as { episodes?: Record<string, { episode?: string; episodeNumber?: number; absoluteEpisodeNumber?: number; image?: string; title?: Record<string, string>; overview?: string; summary?: string; runtime?: number; length?: number; airdate?: string; airDate?: string }> }).episodes ?? {};
       const out = new Map<number, EpisodeArt>();
-      for (const [k, e] of Object.entries(eps)) { if (!/^\d+$/.test(k)) continue; out.set(Number(k), { image: e.image || undefined, title: e.title?.en || e.title?.['x-jat'] || undefined, overview: e.overview || e.summary || undefined, runtime: e.runtime || e.length || undefined }); }
+      for (const [k, e] of Object.entries(eps)) { if (!/^\d+$/.test(k)) continue; out.set(Number(k), { image: e.image || undefined, title: e.title?.en || e.title?.['x-jat'] || undefined, overview: e.overview || e.summary || undefined, runtime: e.runtime || e.length || undefined, absolute: e.absoluteEpisodeNumber || undefined, airdate: e.airdate || e.airDate || undefined }); }
+      keepArt(anilistId, out);
       return out;
     })().catch(() => { epArt.delete(anilistId); return new Map<number, EpisodeArt>(); });
     epArt.set(anilistId, p);
