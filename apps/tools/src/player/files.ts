@@ -9,9 +9,15 @@ export async function localFileUrl(path: string): Promise<string | null> {
   return null;
 }
 export async function siblingFiles(path: string): Promise<string[]> {
-  const d = window.kurokawaTools as unknown as Desk | undefined; if (d?.siblings) return (await d.siblings(path).catch(() => [])) ?? [];
-  const p = ktPlugin() as unknown as Plug | null; if (p?.siblings) return (await p.siblings({ path }).catch(() => ({ paths: [] }))).paths ?? [];
-  return [];
+  const d = window.kurokawaTools as unknown as Desk | undefined; const p = ktPlugin() as unknown as Plug | null;
+  const own = d?.siblings ? (await d.siblings(path).catch(() => [])) ?? [] : p?.siblings ? (await p.siblings({ path }).catch(() => ({ paths: [] }))).paths ?? [] : [];
+  return [...own, ...(await subsFolderOf(path))];
+}
+/** (AN3-E) The subtitles saved for this video in its show's «Subtitles» folder (named after the video): found as if beside it. */
+async function subsFolderOf(path: string): Promise<string[]> {
+  const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')); if (cut <= 0) return [];
+  const dir = path.slice(0, cut); const sep = path[cut];
+  try { const L = await import('../anime/library'); const { subsFor } = await import('../downloads/layout'); return subsFor(path, (await L.list(`${dir}${sep}Subtitles`)).filter((e) => !e.dir).map((e) => e.path)); } catch { return []; }
 }
 /** A local file's bytes: through the desktop bridge, or fetched from the phone's stream server. */
 export async function readLocal(path: string): Promise<Uint8Array | null> {

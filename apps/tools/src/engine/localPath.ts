@@ -4,9 +4,20 @@
 import type { Task } from './types';
 
 export function localPathOf(x: Task, index: number): string | undefined {
+  // (AN3-E) A finished file the user moved into the folder layout: where it is now.
+  const moved = relocatedMap()[`${x.id}:${index}`]; if (moved) return moved;
   const f = x.files.find((g) => g.index === index); if (!f || !x.dir || x.dir.startsWith('content:')) return undefined;
   const sep = x.dir.includes('\\') && !x.dir.includes('/') ? '\\' : '/';
   const rel = f.path.replace(/^[\\/]+/, '');
   const inFolder = x.kind === 'torrent' && x.files.length > 1 && !(rel.startsWith(`${x.name}/`) || rel.startsWith(`${x.name}\\`));
   return `${x.dir.replace(/[\\/]+$/, '')}${sep}${inFolder ? `${x.name}${sep}` : ''}${rel}`;
 }
+let rel: { at: number; m: Record<string, string> } = { at: 0, m: {} };
+/** The moved files' map (read at most once a second). */
+function relocatedMap(): Record<string, string> {
+  if (Date.now() - rel.at < 1000) return rel.m;
+  try { rel = { at: Date.now(), m: typeof localStorage !== 'undefined' ? (JSON.parse(localStorage.getItem('kt.dl.relocated') ?? '{}') as Record<string, string>) : {} }; } catch { rel = { at: Date.now(), m: {} }; }
+  return rel.m;
+}
+/** Forget the read copy (after a move). */
+export const relocatedChanged = (): void => { rel.at = 0; };

@@ -386,7 +386,9 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
         files = got === 'all' ? undefined : got;
       }
       { const S = await import('../anime/epState'); const fe = await S.fileEpsForAdd(source, a).catch(() => undefined); if (fe) (meta as Task['meta'] & object).fileEps = fe; }
-      const tk = await getEngine().add({ source, name: r.url ? r.title : undefined, sequential: !!r.url, files, meta });
+      // (AN3-E) The show's own folder under the layout, when one is set (the root checked first).
+      const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta(meta as Task['meta']));
+      const tk = await getEngine().add({ source, name: r.url ? r.title : undefined, sequential: !!r.url, files, meta, ...(dir ? { dir } : {}) });
       void import('../anime/watch').then((w) => w.rememberPick(a.id, r));
       // (Downloaded in the background: the show's page stays; «Show» goes to the download.)
       void import('../ui/dlFloat').then((m) => m.downloadStarted(tk, r.title)); sh.close();

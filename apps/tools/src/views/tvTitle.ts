@@ -237,7 +237,8 @@ async function addRelease(m: TvMeta, r: TvRelease, v?: TvEpisode, choose = false
     const got = await pickFiles(source, r.title, v ? [v.episode] : [], v?.season); if (got === null) return false;
     files = got === 'all' ? undefined : got;
   }
-  const tk = await getEngine().add({ source, name: r.url ? (r.file ?? r.title) : undefined, sequential: !!r.url, files, meta: metaOf(m, r, v) });
+  const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta(metaOf(m, r, v), { year: m.year, movie: m.type === 'movie' }));
+  const tk = await getEngine().add({ source, name: r.url ? (r.file ?? r.title) : undefined, sequential: !!r.url, files, meta: metaOf(m, r, v), ...(dir ? { dir } : {}) });
   void import('../ui/dlFloat').then((m) => m.downloadStarted(tk, r.title)); return true;
 }
 /** One episode, held: watch, download, choose a release, mark it (or every one up to it) seen or not, its

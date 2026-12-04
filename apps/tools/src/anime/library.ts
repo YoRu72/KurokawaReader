@@ -30,6 +30,8 @@ export async function libraryDirs(tasks: Task[]): Promise<string[]> {
   for (const c of allCategories()) { const d = categoryDir(c); if (d && !d.startsWith('content:')) out.add(d); }
   for (const x of tasks) if ((x.meta as { anilistId?: number } | undefined)?.anilistId && x.dir && !x.dir.startsWith('content:')) out.add(x.dir);
   for (const d of s.animeLibraryDirs ?? []) out.add(d);
+  // (AN3-E) The layout's folders, the roots used before too: files stay known after the root changes.
+  try { const L = await import('../downloads/layoutRuntime'); for (const d of L.layoutDirs()) out.add(d); } catch { /* none */ }
   // (A folder inside another is read once, with the outer one.)
   const all = [...out].map((d) => d.replace(/[\\/]+$/, ''));
   return all.filter((d) => !all.some((o) => o !== d && (d.startsWith(`${o}/`) || d.startsWith(`${o}\\`))));

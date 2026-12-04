@@ -736,6 +736,8 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 /* (AN3) An episode row never wraps: its picture, its text (one line each, cut with an ellipsis), and ONE group of
    buttons that never breaks — the review, «seen» and online buttons live in the row's menu on a phone. */
 .ep-row { flex-wrap: nowrap; }
+/* (Rows are controls of their own: kept 4 px apart, never touching.) */
+.ep-list:not(.ep-grid) { display: flex; flex-direction: column; gap: 4px; }
 .ep-row > .ep-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ep-row .ep-title { display: flex; align-items: center; min-width: 0; }
 .ep-row .ep-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
