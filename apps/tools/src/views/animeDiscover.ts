@@ -106,7 +106,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   const key = `discover:${adult ? 1 : 0}`; const had = cached<al.DiscoverData>(key); let painted = false; let kept = false;
   if (had) { try { fillFrom(had.v); painted = true; kept = true; note.refreshing(); } catch { /* asked for below */ } }
   const later = (ms: number, f: () => void) => { const tm = window.setTimeout(() => { if (o.live()) f(); }, ms); o.signal.addEventListener('abort', () => window.clearTimeout(tm), { once: true }); };
-  const run = (mirrorSeed?: al.DiscoverData, retried = false): void => {
+  const ask = (mirrorSeed?: al.DiscoverData, retried = false): void => {
     const ctl = new AbortController(); let ended = false; let src: 'anilist' | 'mirror' = 'anilist';
     const stop = () => { ended = true; o.signal.removeEventListener('abort', onAbort); };
     const onAbort = () => ctl.abort(); o.signal.addEventListener('abort', onAbort);
@@ -114,18 +114,18 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
       onWait: (n) => { if (!ended && o.live() && painted && n > 0) note.refreshing(); } }).then((d) => {
       stop(); if (!o.live()) return;
       try { fillFrom(d); painted = true; } catch (e) { note.plain(e, o.retry); return; }
-      if (src === 'mirror') { note.mirror(); later(al.alQueue.paused() > 0 ? al.alQueue.paused() + 400 : 30000, () => run(d)); return; }
+      if (src === 'mirror') { note.mirror(); later(al.alQueue.paused() > 0 ? al.alQueue.paused() + 400 : 30000, () => ask(d)); return; }
       keep(key, d); kept = true; note.clear();
     }).catch((e) => {
       stop(); if (!o.live() || al.faultKind(e) === 'cancelled') return;
       const busy = al.faultKind(e) === 'busy' || al.isLimited(e);
-      if (painted && busy) { note.refreshing(); later(Math.max(al.scaled(1500), al.alQueue.paused() + 400), () => run(mirrorSeed)); return; }
-      if (painted) { note.failed(e, false, () => run(mirrorSeed)); return; }
-      if (!retried && al.faultKind(e) !== 'offline' && al.faultKind(e) !== 'bad') { later(busy ? Math.max(al.scaled(1500), al.alQueue.paused() + 400) : al.scaled(1500), () => run(mirrorSeed, true)); return; }
+      if (painted && busy) { note.refreshing(); later(Math.max(al.scaled(1500), al.alQueue.paused() + 400), () => ask(mirrorSeed)); return; }
+      if (painted) { note.failed(e, false, () => ask(mirrorSeed)); return; }
+      if (!retried && al.faultKind(e) !== 'offline' && al.faultKind(e) !== 'bad') { later(busy ? Math.max(al.scaled(1500), al.alQueue.paused() + 400) : al.scaled(1500), () => ask(mirrorSeed, true)); return; }
       heroBox.replaceChildren(); for (const r of [trending, airing, season, top10, movies]) r.el.hidden = true; note.plain(e, o.retry);
     });
   };
-  run();
+  ask();
 
   // ---- continue watching: what the player left half-way, then the list's next episodes
   void (async () => {

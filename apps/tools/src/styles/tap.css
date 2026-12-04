@@ -71,4 +71,4 @@ html:not(.pc) .downloads-view .task-list { padding-bottom: calc(76px + var(--saf
 /* The subtitle workshop's tools are laid out on their own 44 px scale (undo.css: steppers in 44 px columns, fields
    and buttons one height, 8 px apart) and checked by undo.cjs: keep them out of the global minimums too. */
 :root:root .subs-workshop .ws-step .icon-btn { min-width: 0; min-height: 0; }
-:root:root .subs-workshop .ws-group :is(.btn, .pick-btn) { min-height: 0; }
+:root:root .subs-workshop .ws-group :is(.btn, .pick-btn) { min-height: 44px; }
