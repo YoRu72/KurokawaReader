@@ -386,6 +386,9 @@ pub struct Req {
     pub alang: Vec<String>,
     /// The show's subtitle pack's fonts folder (mpv's --sub-fonts-dir); empty for none.
     pub fonts_dir: String,
+    /// More font folders (the reader's font folder, the default font's): checked like fonts_dir, one not there left
+    /// out; check() puts fonts_dir first. The shell turns them into mpv's one flat folder (fonts_dir_for).
+    pub fonts_dirs: Vec<String>,
     /// mpv's buffering: (cache seconds, read-ahead seconds, cache MB); clamped by check().
     pub cache: Option<(f64, f64, f64)>,
     /// Decoding arguments for mpv (Settings → Player → Decoding): only those on MPV_DECODING are kept by check().
@@ -393,6 +396,106 @@ pub struct Req {
 }
 /// The decoding arguments the page may ask mpv for (src/player/mpvOptions.ts; extcmd.cjs's same list): anything else is dropped.
 pub const MPV_DECODING: [&str; 10] = ["--hwdec=auto", "--hwdec=auto-copy", "--hwdec=no", "--vo=gpu-next,gpu", "--deband=yes", "--vf=format=yuv420p", "--video-sync=display-resample", "--sub-ass-override=force", "--blend-subtitles=video", "--sub-ass-scale-with-window=yes"];
+/// The one argument with a value of the page's own: `--sub-font=<family>` (printable, 1..128 characters;
+/// mpvOptions.ts SUB_FONT_ARG, extcmd.cjs mpvArgOk).
+pub fn mpv_arg_ok(x: &str) -> bool {
+    if MPV_DECODING.contains(&x) {
+        return true;
+    }
+    match x.strip_prefix("--sub-font=") {
+        Some(f) => (1..=128).contains(&f.chars().count()) && !f.chars().any(|c| c.is_control()),
+        None => false,
+    }
+}
+fn fnv(s: &str) -> String {
+    let mut h: u32 = 0x811c9dc5;
+    for b in s.as_bytes() {
+        h ^= *b as u32;
+        h = h.wrapping_mul(0x01000193);
+    }
+    format!("{:08x}", h)
+}
+fn is_font_file(p: &std::path::Path) -> bool {
+    let e = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    ["ttf", "otf", "ttc", "otc"].contains(&e.as_str())
+}
+fn fonts_in(d: &std::path::Path, depth: u32, max: usize, out: &mut Vec<std::path::PathBuf>) {
+    if depth > 8 || out.len() >= max {
+        return;
+    }
+    if let Ok(rd) = std::fs::read_dir(d) {
+        for e in rd.flatten() {
+            let ft = match e.file_type() { Ok(t) => t, Err(_) => continue };
+            let p = e.path();
+            if ft.is_dir() {
+                fonts_in(&p, depth + 1, max, out);
+            } else if ft.is_file() && is_font_file(&p) && out.len() < max {
+                out.push(p);
+            }
+        }
+    }
+}
+/// mpv reads ONE flat fonts folder: the checked folders as one (extcmd.cjs fontsDirFor's twin). A single folder with
+/// no sub-folder holding fonts is passed as it is; otherwise their font files (8 deep) are mirrored into `dest` —
+/// hard-linked where the disk allows, else copied —, incrementally (kept while the size is the same and it is not
+/// older than its source), capped (files, bytes), and files no longer there removed. Names: an FNV hash of the
+/// source path, then its own name. Returns the folder for mpv ("" for none).
+pub fn fonts_dir_for(dirs: &[String], dest: &std::path::Path, max_files: usize, max_bytes: u64) -> String {
+    let list: Vec<&String> = dirs.iter().filter(|d| !d.is_empty()).collect();
+    if list.is_empty() {
+        return String::new();
+    }
+    if list.len() == 1 {
+        let root = std::path::Path::new(list[0]);
+        let sub = std::fs::read_dir(root).map(|rd| rd.flatten().any(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false) && { let mut v = Vec::new(); fonts_in(&e.path(), 1, 1, &mut v); !v.is_empty() })).unwrap_or(false);
+        if !sub {
+            return list[0].clone();
+        }
+    }
+    if std::fs::create_dir_all(dest).is_err() {
+        return list[0].clone();
+    }
+    let mut keep: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut bytes: u64 = 0;
+    for d in list.iter() {
+        let mut found = Vec::new();
+        fonts_in(std::path::Path::new(d.as_str()), 0, max_files, &mut found);
+        for src in found {
+            if keep.len() >= max_files {
+                break;
+            }
+            let st = match std::fs::metadata(&src) { Ok(m) => m, Err(_) => continue };
+            if bytes + st.len() > max_bytes {
+                continue;
+            }
+            let base: String = src.file_name().map(|n| n.to_string_lossy().chars().map(|c| if c.is_alphanumeric() || "._- ".contains(c) { c } else { '_' }).collect()).unwrap_or_default();
+            let base: String = { let v: Vec<char> = base.chars().collect(); v[v.len().saturating_sub(80)..].iter().collect() };
+            let name = format!("{}-{}", fnv(&src.to_string_lossy()), base);
+            let to = dest.join(&name);
+            keep.insert(name.clone());
+            bytes += st.len();
+            if let Ok(o) = std::fs::metadata(&to) {
+                let newer = match (o.modified(), st.modified()) { (Ok(a), Ok(b)) => a >= b, _ => false };
+                if o.len() == st.len() && newer {
+                    continue;
+                }
+                let _ = std::fs::remove_file(&to);
+            }
+            if std::fs::hard_link(&src, &to).is_err() && std::fs::copy(&src, &to).is_err() {
+                keep.remove(&name);
+                bytes -= st.len();
+            }
+        }
+    }
+    if let Ok(rd) = std::fs::read_dir(dest) {
+        for e in rd.flatten() {
+            if !keep.contains(&e.file_name().to_string_lossy().to_string()) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    dest.to_string_lossy().to_string()
+}
 fn no_break(s: &str) -> bool {
     !s.contains(['\r', '\n', '\0']) && s.len() < 4096
 }
@@ -436,6 +539,18 @@ pub fn check(mut r: Req, temp_dirs: &[std::path::PathBuf]) -> Result<Req, &'stat
             return Err("fonts");
         }
     }
+    // (More font folders, same rules; one not there left out — a drive not plugged in must not stop the video.)
+    let mut dirs: Vec<String> = if r.fonts_dir.is_empty() { Vec::new() } else { vec![r.fonts_dir.clone()] };
+    for f in r.fonts_dirs.iter().take(4) {
+        let p = std::path::Path::new(f);
+        if !p.is_absolute() || !no_break(f) || p.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+            return Err("fonts");
+        }
+        if p.is_dir() && !dirs.contains(f) {
+            dirs.push(f.clone());
+        }
+    }
+    r.fonts_dirs = dirs;
     // (Buffering: read-ahead 5..1200 s, cache read-ahead..1200 s, size 25..2048 MB — extcmd.cjs's same clamps.)
     if let Some((c, ra, mb)) = r.cache {
         if !(c.is_finite() && ra.is_finite() && mb.is_finite()) {
@@ -447,7 +562,7 @@ pub fn check(mut r: Req, temp_dirs: &[std::path::PathBuf]) -> Result<Req, &'stat
     // (Decoding: only the arguments on the list, each option once.)
     let mut keep: Vec<String> = Vec::new();
     for x in r.mpv.iter().take(20) {
-        if !MPV_DECODING.contains(&x.as_str()) { continue; }
+        if !mpv_arg_ok(x) { continue; }
         let k = &x[..x.find('=').unwrap_or(x.len())];
         if !keep.iter().any(|y| y.starts_with(&format!("{}=", k))) { keep.push(x.clone()); }
     }
@@ -664,7 +779,7 @@ mod tests {
     #[test]
     fn players() {
         let tmp = vec![std::path::PathBuf::from("/tmp")];
-        let q = Req { target: "https://cdn.test/v/a.m3u8".into(), title: "Show - 03".into(), start: 90.4, subs: vec![("/tmp/en.vtt".into(), true)], ua: Some("UA-1".into()), referer: Some("https://site.test/".into()), others: vec![], slang: vec!["ar".into(), "EN".into()], alang: vec!["ja".into()], fonts_dir: String::new(), cache: None, mpv: vec![] };
+        let q = Req { target: "https://cdn.test/v/a.m3u8".into(), title: "Show - 03".into(), start: 90.4, subs: vec![("/tmp/en.vtt".into(), true)], ua: Some("UA-1".into()), referer: Some("https://site.test/".into()), others: vec![], slang: vec!["ar".into(), "EN".into()], alang: vec!["ja".into()], fonts_dir: String::new(), fonts_dirs: vec![], cache: None, mpv: vec![] };
         let td = std::env::temp_dir().to_string_lossy().to_string();
         let (fm, _) = build("mpv", &check(Req { subs: vec![("/tmp/a.ass".into(), false), ("/tmp/b.ass".into(), true)], fonts_dir: td.clone(), ..q.clone() }, &tmp).unwrap(), "");
         assert!(fm.iter().position(|x| x == "--sub-file=/tmp/b.ass") < fm.iter().position(|x| x == "--sub-file=/tmp/a.ass") && fm.contains(&format!("--sub-fonts-dir={}", td)));
@@ -809,5 +924,39 @@ mod tests {
         assert_eq!(mpv_line(r#"{"event":"end-file","reason":"eof","playlist_entry_id":1}"#), Some(MpvNote::Eof));
         assert_eq!(mpv_line(r#"{"event":"end-file","reason":"quit"}"#), None);
         assert_eq!(mpv_line(r#"{"event":"property-change","id":1,"name":"time-pos","data":null}"#), None);
+    }
+    #[test]
+    fn mpv_fonts() {
+        // (PERF1: --sub-font by rule; the font folders as mpv's one flat folder.)
+        assert!(mpv_arg_ok("--sub-font=KFGQPC Uthman Taha Naskh") && mpv_arg_ok("--deband=yes"));
+        assert!(!mpv_arg_ok("--sub-font=") && !mpv_arg_ok("--sub-font=a\nb") && !mpv_arg_ok(&format!("--sub-font={}", "x".repeat(129))) && !mpv_arg_ok("--glsl-shaders=/x"));
+        let root = std::env::temp_dir().join(format!("kt-rl-fonts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (user, def, dest) = (root.join("user"), root.join("def"), root.join("mpv-fonts"));
+        std::fs::create_dir_all(user.join("a/b")).unwrap();
+        std::fs::create_dir_all(&def).unwrap();
+        std::fs::write(user.join("top.ttf"), b"0123").unwrap();
+        std::fs::write(user.join("a/b/Regular.otf"), b"01234").unwrap();
+        std::fs::write(user.join("a/Regular.otf"), b"012345").unwrap();
+        std::fs::write(user.join("a/readme.txt"), b"x").unwrap();
+        std::fs::write(def.join("KT-Uthman.ttf"), b"ttf").unwrap();
+        let s = |p: &std::path::Path| p.to_string_lossy().to_string();
+        assert_eq!(fonts_dir_for(&[s(&def)], &dest, 100, 1 << 30), s(&def));
+        assert_eq!(fonts_dir_for(&[], &dest, 100, 1 << 30), "");
+        let got = fonts_dir_for(&[s(&user), s(&def)], &dest, 100, 1 << 30);
+        assert_eq!(got, s(&dest));
+        let names: Vec<String> = std::fs::read_dir(&dest).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        assert_eq!(names.len(), 4, "{:?}", names);
+        assert_eq!(names.iter().filter(|n| n.ends_with("-Regular.otf")).count(), 2);
+        std::fs::remove_file(user.join("top.ttf")).unwrap();
+        fonts_dir_for(&[s(&user), s(&def)], &dest, 100, 1 << 30);
+        assert_eq!(std::fs::read_dir(&dest).unwrap().count(), 3);
+        fonts_dir_for(&[s(&user), s(&def)], &dest, 1, 1 << 30);
+        assert_eq!(std::fs::read_dir(&dest).unwrap().count(), 1);
+        let tmp = vec![std::env::temp_dir()];
+        let q = Req { target: "https://cdn.test/v.mkv".into(), fonts_dirs: vec![s(&user), s(&root.join("unplugged"))], ..Default::default() };
+        assert_eq!(check(q.clone(), &tmp).unwrap().fonts_dirs, vec![s(&user)]);
+        assert_eq!(check(Req { fonts_dirs: vec!["rel/x".into()], ..q }, &tmp).unwrap_err(), "fonts");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

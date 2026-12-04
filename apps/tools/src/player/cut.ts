@@ -143,9 +143,9 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
           const { assArabicOnly } = await import('../capture/clipPlan');
           const fixed = assArabicOnly(content, have);
           if (fixed.changed.length) {
-            const m = await import('../assets/fonts/UthmanTN1.woff2'); const uth = new Uint8Array(await (await fetch(new URL((m as { default: string }).default, new URL('assets/', document.baseURI)).href)).arrayBuffer());
+            const FS = await import('./fontSources'); const uth = await FS.bundledFileBytes();
             let b64 = ''; for (let i = 0; i < uth.length; i += 0x8000) b64 += String.fromCharCode(...uth.subarray(i, i + 0x8000));
-            if (d?.writeTempBytes) await d.writeTempBytes({ name: 'KT-Uthman.woff2', b64: btoa(b64), sub: 'fonts' }); else if (p?.writeTempBytes) await p.writeTempBytes({ name: 'KT-Uthman.woff2', b64: btoa(b64), sub: 'fonts' });
+            if (d?.writeTempBytes) await d.writeTempBytes({ name: FS.BUNDLED_FILE, b64: btoa(b64), sub: 'fonts' }); else if (p?.writeTempBytes) await p.writeTempBytes({ name: FS.BUNDLED_FILE, b64: btoa(b64), sub: 'fonts' });
             content = fixed.ass;
           }
         } catch { /* the fonts as they are then */ }

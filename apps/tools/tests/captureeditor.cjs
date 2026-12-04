@@ -73,7 +73,7 @@ const node = {
         const pr = JSON.parse(node.ffprobe({ path: q.input })); const att = (pr.streams || []).filter((s) => s.codec_type === 'attachment');
         if (att.length && !dropAttach) { const a = ['-y', '-hide_banner', '-nostdin', '-v', 'error']; for (const s of att) a.push(`-dump_attachment:${s.index}`, path.join(fd, s.tags.filename)); a.push('-i', q.input); await ffRun(`${id}-fonts`, a); }
         for (const f of o.fonts || []) fs.copyFileSync(guard(f), path.join(fd, path.basename(f)));
-        if (o.fallbackFont) { fs.copyFileSync(guard(o.fallbackFont), path.join(fd, 'KT-Uthman.woff2')); have.push(tw.FALLBACK_FAMILY); }
+        if (o.fallbackFont) { fs.copyFileSync(guard(o.fallbackFont), path.join(fd, `KT-Uthman${path.extname(o.fallbackFont) || '.ttf'}`)); rec.fallbackMagic = fs.readFileSync(guard(o.fallbackFont)).subarray(0, 4).toString('latin1'); have.push(tw.FALLBACK_FAMILY); }
         for (const n of fs.readdirSync(fd)) have.push(n.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '));
         rec.fonts = fs.readdirSync(fd); const fixed = tw.assArabicOnly(o.assText || '', have); rec.ass = fixed.ass; rec.changed = fixed.changed;
         fs.writeFileSync(path.join(work, 'clip.ass'), fixed.ass); q.ass = path.join(work, 'clip.ass'); q.fontsDir = fd;
@@ -267,7 +267,8 @@ async function run(br, port, lang, kind) {
     ok(`${L}: MP4 burned in: saved`, done && files.length === 1, { done, files, err: await p.$eval('.cap-ed-queue', (e) => e.textContent).catch(() => '') });
     const args = b ? b.attempts[b.attempts.length - 1].args : []; const vf = args[args.indexOf('-vf') + 1] || '';
     ok(`${L}: the shell's plan: ass= with complex shaping and the fonts folder at the file's own times, then the 9:16 cut`, /^setpts=PTS\+2\.9\d*\/TB,ass='[^']+clip\.ass':fontsdir='[^']+fonts':shaping=complex,setpts=PTS-STARTPTS,crop=202:360:219:0,format=yuv420p$/.test(vf), vf);
-    ok(`${L}: the fonts folder: the video's attached font, the user's none, Uthman`, !!b && b.fonts.includes('Inter.woff2') && b.fonts.includes('KT-Uthman.woff2'), b && b.fonts);
+    ok(`${L}: the fonts folder: the video's attached font, the user's none, Uthman`, !!b && b.fonts.includes('Inter.woff2') && b.fonts.includes('KT-Uthman.ttf'), b && b.fonts);
+    ok(`${L}: the default font handed to libass is a plain TrueType file (not WOFF/WOFF2)`, !!b && b.fallbackMagic === '\u0000\u0001\u0000\u0000', b && JSON.stringify(b.fallbackMagic));
     ok(`${L}: the Arabic line's missing font given Uthman; the Latin style left as it is`, !!b && /Style: Default,KFGQPC Uthman Taha Naskh,44/.test(b.ass) && /Style: Latin,Inter,30/.test(b.ass), b && b.ass.split('\n').filter((x) => /^Style/.test(x)));
     const listed = tw.encoderOrder(ENCODERS, false);
     ok(`${L}: the encoders tried in turn: ${listed.join(' → ')} (a hardware one listed here cannot run, x264 made it)`, !!b && b.encoder === 'libx264' && b.attempts[0].enc === listed[0], b && b.attempts.map((x) => x.enc));

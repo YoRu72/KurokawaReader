@@ -24,6 +24,10 @@ const byId = (id) => PLAYERS.find((p) => p.id === id);
 /** The decoding arguments the page may ask mpv for (Settings → Player → Decoding; src/player/mpvOptions.ts makes them):
  *  exactly these strings — anything else in a request is dropped, never passed on. */
 const MPV_DECODING = new Set(['--hwdec=auto', '--hwdec=auto-copy', '--hwdec=no', '--vo=gpu-next,gpu', '--deband=yes', '--vf=format=yuv420p', '--video-sync=display-resample', '--sub-ass-override=force', '--blend-subtitles=video', '--sub-ass-scale-with-window=yes']);
+/** The one argument with a value of the page's own: `--sub-font=<family>` (printable, 1..128 characters;
+ *  src/player/mpvOptions.ts SUB_FONT_ARG, relaylogic.rs mpv_arg_ok). */
+const SUB_FONT_ARG = /^--sub-font=[^\u0000-\u001f\u007f]{1,128}$/;
+const mpvArgOk = (x) => typeof x === 'string' && (MPV_DECODING.has(x) || SUB_FONT_ARG.test(x));
 const SUB_EXT = /\.(srt|ass|ssa|vtt|sub)$/i;
 const isHttp = (u) => typeof u === 'string' && /^https?:\/\/[^\s]+$/i.test(u) && u.length < 8192;
 const clean = (s, n = 300) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, n);
@@ -54,6 +58,14 @@ function check(r, tempDirs) {
   // (The show's subtitle pack's fonts folder, for mpv: an absolute folder that is there, no line breaks, no «..».)
   let fontsDir = '';
   if (r.fontsDir !== undefined && r.fontsDir !== '') { const f = String(r.fontsDir); let isDir = false; try { isDir = require('node:fs').statSync(f).isDirectory(); } catch { isDir = false; } if (!path.isAbsolute(f) || !noBreak(f) || /(^|[\\/])\.\.([\\/]|$)/.test(f) || !isDir) return { error: 'fonts' }; fontsDir = path.resolve(f); }
+  // (More font folders — the reader's font folder, the default font's — same rules; one not there is left out, not
+  // refused: a folder on a drive not plugged in must not stop the video.)
+  const fontDirs = fontsDir ? [fontsDir] : [];
+  for (const x of Array.isArray(r.fontsDirs) ? r.fontsDirs.slice(0, 4) : []) {
+    const f = String(x ?? ''); if (!path.isAbsolute(f) || !noBreak(f) || /(^|[\\/])\.\.([\\/]|$)/.test(f)) return { error: 'fonts' };
+    let isDir = false; try { isDir = require('node:fs').statSync(f).isDirectory(); } catch { isDir = false; }
+    if (isDir && !fontDirs.includes(path.resolve(f))) fontDirs.push(path.resolve(f));
+  }
   // (Buffering for mpv: three whole numbers, clamped here again — read-ahead 5..1200 s, cache read-ahead..1200 s,
   // size 25..2048 MB; anything else in it is refused.)
   let cache = null;
@@ -63,8 +75,31 @@ function check(r, tempDirs) {
     const readahead = Math.max(5, Math.min(1200, n(c.readahead))); cache = { readahead, secs: Math.max(readahead, Math.min(1200, n(c.secs))), mb: Math.max(25, Math.min(2048, n(c.mb))) };
   }
   // (Decoding: only the arguments on the list, each once, at most one per option.)
-  const mpv = []; for (const x of Array.isArray(r.mpv) ? r.mpv.slice(0, 20) : []) { if (typeof x !== 'string' || !MPV_DECODING.has(x)) continue; const k = x.slice(0, x.indexOf('=')); if (!mpv.some((y) => y.startsWith(k + '='))) mpv.push(x); }
-  return { req: { target: r.target, title: clean(r.title), start: Number.isFinite(start) && start > 0 ? start : 0, subs, headers, slang: langs(r.slang), alang: langs(r.alang), fontsDir, cache, mpv } };
+  const mpv = []; for (const x of Array.isArray(r.mpv) ? r.mpv.slice(0, 20) : []) { if (!mpvArgOk(x)) continue; const k = x.slice(0, x.indexOf('=')); if (!mpv.some((y) => y.startsWith(k + '='))) mpv.push(x); }
+  return { req: { target: r.target, title: clean(r.title), start: Number.isFinite(start) && start > 0 ? start : 0, subs, headers, slang: langs(r.slang), alang: langs(r.alang), fontsDir, fontDirs, cache, mpv } };
+}
+
+/** mpv reads ONE flat fonts folder (--sub-fonts-dir): the checked folders as one. A single folder with no sub-folder
+ *  holding fonts is passed as it is; otherwise their font files (sub-folders included, 8 deep) are mirrored into
+ *  `dest` — linked where the disk allows, else copied —, incrementally (a file kept while its size is the same and
+ *  it is not older than its source), capped (4000 files, 500 MB), and files no longer in the folders removed. Names:
+ *  an 8-hex hash of the source path and its own name (two «Regular.ttf» in two sub-folders never clash). Returns the
+ *  folder for mpv ('' for none). relaylogic.rs fonts_dir_for is the Rust build's twin. */
+const FONT_FILE = /\.(ttf|otf|ttc|otc)$/i;
+const fnv = (s) => { let h = 0x811c9dc5; for (const b of Buffer.from(s, 'utf8')) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
+function fontsDirFor(dirs, dest, cap = { files: 4000, bytes: 500 * 1024 * 1024 }) {
+  const fs = require('node:fs'); const list = (dirs || []).filter(Boolean); if (!list.length) return '';
+  const fontsIn = (d, depth, out) => { if (depth > 8 || out.length >= cap.files) return out; let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return out; } for (const e of es) { const p = path.join(d, e.name); if (e.isDirectory()) fontsIn(p, depth + 1, out); else if (e.isFile() && FONT_FILE.test(e.name) && out.length < cap.files) out.push(p); } return out; };
+  if (list.length === 1) { let sub = false; try { sub = fs.readdirSync(list[0], { withFileTypes: true }).some((e) => e.isDirectory() && fontsIn(path.join(list[0], e.name), 1, []).length); } catch { sub = false; } if (!sub) return list[0]; }
+  fs.mkdirSync(dest, { recursive: true }); const keep = new Set(); let bytes = 0;
+  for (const d of list) for (const src of fontsIn(d, 0, [])) {
+    if (keep.size >= cap.files) break; let st; try { st = fs.statSync(src); } catch { continue; } if (bytes + st.size > cap.bytes) continue;
+    const name = `${fnv(src)}-${path.basename(src).replace(/[^\w.\- ]+/g, '_').slice(-80)}`; const to = path.join(dest, name); keep.add(name); bytes += st.size;
+    try { const o = fs.statSync(to); if (o.size === st.size && o.mtimeMs >= st.mtimeMs) continue; fs.rmSync(to, { force: true }); } catch { /* not there yet */ }
+    try { fs.linkSync(src, to); } catch { try { fs.copyFileSync(src, to); } catch { keep.delete(name); bytes -= st.size; } }
+  }
+  for (const n of fs.readdirSync(dest)) if (!keep.has(n)) try { fs.rmSync(path.join(dest, n), { force: true }); } catch { /* in use */ }
+  return dest;
 }
 
 const secs = (s) => (s > 0 ? String(Math.round(s * 10) / 10) : '');
@@ -147,4 +182,4 @@ function splitArgs(line) {
 /** What the chosen program's arguments line sends itself: User-Agent and Referer when it places them, else nothing. */
 const customHeaders = (line) => (/\{ua\}/.test(line || '') && /\{referrer\}/.test(line || '') ? 'ua-ref' : 'none');
 const tempDirs = (extra = []) => [path.join(os.tmpdir(), 'kurokawa-clip'), os.tmpdir(), ...extra];
-module.exports = { PLAYERS, MPV_DECODING, byId, check, build, custom, splitArgs, customHeaders, tempDirs, isHttp };
+module.exports = { PLAYERS, MPV_DECODING, SUB_FONT_ARG, mpvArgOk, fontsDirFor, byId, check, build, custom, splitArgs, customHeaders, tempDirs, isHttp };

@@ -545,6 +545,7 @@ pub async fn kt_ext_player_start(app: AppHandle, o: Value) -> Result<Value, Stri
         slang: strs(o.get("slang")),
         alang: strs(o.get("alang")),
         fonts_dir: o.get("fontsDir").and_then(|v| v.as_str()).unwrap_or("").into(),
+        fonts_dirs: strs(o.get("fontsDirs")),
         mpv: strs(o.get("mpv")),
         cache: match o.get("cache") {
             None | Some(Value::Null) => None,
@@ -563,7 +564,14 @@ pub async fn kt_ext_player_start(app: AppHandle, o: Value) -> Result<Value, Stri
         },
     };
     let tmp = std::env::temp_dir();
-    let q = rl::check(req, &[tmp.clone(), tmp.join("kurokawa-clip")]).map_err(|e| format!("refused: {}", e))?;
+    let mut q = rl::check(req, &[tmp.clone(), tmp.join("kurokawa-clip")]).map_err(|e| format!("refused: {}", e))?;
+    // (mpv reads one flat fonts folder: the pack's, the reader's font folder (sub-folders too) and the default font's
+    // as one — linked or copied into the app's data, incrementally, capped at 4000 files / 500 MB.)
+    if !q.fonts_dirs.is_empty() {
+        let dest = app.path().app_data_dir().map(|d| d.join("mpv-fonts")).unwrap_or_else(|_| tmp.join("kurokawa-mpv-fonts"));
+        let dirs = q.fonts_dirs.clone();
+        q.fonts_dir = tauri::async_runtime::spawn_blocking(move || rl::fonts_dir_for(&dirs, &dest, 4000, 500 * 1024 * 1024)).await.unwrap_or_default();
+    }
     let (args, ipc) = rl::build(if player == "chosen" { "custom" } else { &player }, &q, &template);
     let rnd: String = sl::new_token().chars().take(12).collect();
     let ipc_path = if !ipc {

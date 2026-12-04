@@ -111,6 +111,11 @@ export function pcMpvArgs(p: Partial<Record<DecodingKey, unknown>> | undefined):
 }
 /** Every argument the computer's mapping can give (the shell's list must hold exactly these). */
 export const PC_ALLOWED_ARGS: string[] = PC_ORDER.flatMap((k) => (MPV_ALLOWED.pc[k] ?? []).map((v) => `--${k}=${v}`));
+/** The one argument with a value of the page's: the subtitle font on a computer's mpv (`--sub-font=<family>`) — a
+ *  family name, printable, at most 128 characters, no «=» needed; the shells apply this same rule (extcmd.cjs
+ *  mpvArgOk, relaylogic.rs mpv_arg_ok). Its folder goes as `fontsDirs` (the shell makes mpv's one flat folder). */
+export const SUB_FONT_ARG = /^--sub-font=[^\u0000-\u001f\u007f]{1,128}$/;
+export function pcFontArgs(family: string): string[] { const a = `--sub-font=${family.trim()}`; return family.trim() && SUB_FONT_ARG.test(a) ? [a] : []; }
 
 /** The phone's picture filter with the 10-bit to 8-bit conversion kept first (the mirroring filters after it). */
 export function mpvVf(p: Partial<Record<DecodingKey, unknown>> | undefined, others: string[]): string {

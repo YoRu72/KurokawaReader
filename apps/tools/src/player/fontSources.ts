@@ -20,6 +20,10 @@ export const BUNDLED_REF = 'bundled:uthman';
 /** The app's own Uthman Taha Naskh: its address (for the page) and its bytes. */
 export const bundledUrl = async (): Promise<string> => new URL((await import('../assets/fonts/UthmanTN1.woff2')).default, new URL('assets/', document.baseURI)).href;
 export const bundledBytes = async (): Promise<Uint8Array> => new Uint8Array(await (await fetch(await bundledUrl())).arrayBuffer());
+/** The same face as a plain TrueType file (UthmanTN1.ttf, made from the woff2 — glyph for glyph): what is written to
+ *  disk for mpv and ffmpeg/libass, whose FreeType may not read WOFF/WOFF2 (the page keeps the smaller woff2). */
+export const BUNDLED_FILE = 'KT-Uthman.ttf';
+export const bundledFileBytes = async (): Promise<Uint8Array> => new Uint8Array(await (await fetch(new URL((await import('../assets/fonts/UthmanTN1.ttf')).default, new URL('assets/', document.baseURI)).href)).arrayBuffer());
 
 type Lister = (dir: string) => Promise<{ name: string; path: string; dir: boolean; size: number }[]>;
 async function lister(): Promise<Lister> {
@@ -56,7 +60,7 @@ export async function gatherFonts(ctx: FontContext): Promise<FontFile[]> {
 
 /** A font's bytes by its reference. */
 export async function fontBytes(ref: string): Promise<Uint8Array | null> {
-  if (ref === BUNDLED_REF) return bundledBytes().catch(() => null);
+  if (ref === BUNDLED_REF) return bundledFileBytes().catch(() => null);
   if (ref.startsWith('path:')) return readLocal(ref.slice(5)).catch(() => null);
   if (ref.startsWith('db:')) { const b = await db.getFile(`font:${ref.slice(3)}`).catch(() => null); return b ? new Uint8Array(await b.arrayBuffer()) : null; }
   if (ref.startsWith('url:')) { try { return new Uint8Array(await (await fetch(ref.slice(4))).arrayBuffer()); } catch { return null; } }
@@ -86,7 +90,7 @@ export async function rendererFonts(ass: string, ctx: FontContext, made: string[
 export async function fontsForLibass(ass: string, ctx: FontContext): Promise<{ files: { name: string; bytes: Uint8Array }[]; report: FontReport }> {
   const { report } = await resolveFor(ass, ctx); const out: { name: string; bytes: Uint8Array }[] = []; let i = 0;
   for (const pick of Object.values(report.found)) for (const ref of pick.refs) { if (ref === BUNDLED_REF) continue; const b = await fontBytes(ref); if (b) out.push({ name: `f${i++}-${(ref.split(/[\\/]/).pop() ?? 'font').replace(/[^\w.-]+/g, '_').slice(-60)}`.replace(/(\.(ttf|otf|ttc|otc))?$/i, (m) => m || '.ttf'), bytes: b }); }
-  const u = await bundledBytes().catch(() => null); if (u) out.push({ name: 'KT-Uthman.woff2', bytes: u });
+  const u = await bundledFileBytes().catch(() => null); if (u) out.push({ name: BUNDLED_FILE, bytes: u });
   return { files: out, report };
 }
 /** How many came from each place, for the sheet's line. */

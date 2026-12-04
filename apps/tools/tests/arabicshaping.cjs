@@ -26,7 +26,7 @@ const ZW = '\u200c'; const controls = [['هذه', 'هذه'], ['بيت', 'بيت'
 const COLS = 8, CW = 260, CH = 180, SIZE = 90; const all = [...words.map((w) => w[1]), ...controls.map((c) => c[1]), ...controls.map((c) => c[2])];
 const ROWS = Math.ceil(all.length / COLS); const W = COLS * CW, H = ROWS * CH;
 const cell = (i) => [(i % COLS) * CW, Math.floor(i / COLS) * CH];
-const D = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-arshape-')); const fd = path.join(D, 'fonts'); fs.mkdirSync(fd); fs.copyFileSync(FONT, path.join(fd, 'KT-Uthman.woff2'));
+const D = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-arshape-')); const fd = path.join(D, 'fonts'); fs.mkdirSync(fd); fs.copyFileSync(path.join(__dirname, '..', 'src/assets/fonts/UthmanTN1.ttf'), path.join(fd, 'KT-Uthman.ttf'));
 const ass = ['[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${W}`, `PlayResY: ${H}`, 'WrapStyle: 2', 'ScaledBorderAndShadow: yes', '', '[V4+ Styles]',
   'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
   `Style: W,${FAMILY},${SIZE},&H00000000,&H000000FF,&H00FFFFFF,&H00FFFFFF,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1`, '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',

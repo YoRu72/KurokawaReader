@@ -6,7 +6,7 @@
 const esbuild = require('esbuild'); const path = require('node:path'); const fs = require('node:fs');
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x))); if (!c) fails++; };
 const load = async (entry, stubs = {}) => {
-  const out = await esbuild.build({ entryPoints: [path.join(__dirname, '..', entry)], bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.woff2': 'dataurl' },
+  const out = await esbuild.build({ entryPoints: [path.join(__dirname, '..', entry)], bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.woff2': 'dataurl', '.ttf': 'dataurl' },
     plugins: [{ name: 'stubs', setup(b) { b.onResolve({ filter: /.*/ }, (a) => { const k = Object.keys(stubs).find((s) => a.path === s); return k ? { path: k, namespace: 'stub' } : undefined; }); b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: stubs[a.path], loader: 'js' })); } }] });
   const m = {}; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports = {}, require); return m.exports;
 };
@@ -86,5 +86,41 @@ const F = await load('src/player/fonts.ts', stubs);
   const all = await F.folderFonts('/f'); ok('scanned whole afterwards', all.length === 62, all.length);
   await F.forgetFolderIndex(); ok('forgotten: no index', (await F.folderIndex('/f')) === null);
   ok('fonts.ts familyNames reads the PostScript name (id 6)', F.familyNames(nameFont([[6, 'Only-PS']])).includes('Only-PS'));
+
+  // (PERF1: the default font as a FILE for mpv and ffmpeg/libass — a plain TrueType copy of the bundled woff2, whose
+  // FreeType may not read WOFF2. Same face: same glyph count; the family the resolver asks for in its name table.)
+  const fdir = path.join(__dirname, '..', 'src/assets/fonts'); const ttf = fs.readFileSync(path.join(fdir, 'UthmanTN1.ttf')); const w2 = fs.readFileSync(path.join(fdir, 'UthmanTN1.woff2'));
+  ok('the default font file is TrueType (00 01 00 00), not WOFF/WOFF2', ttf.readUInt32BE(0) === 0x00010000 && !['wOFF', 'wOF2'].includes(ttf.subarray(0, 4).toString('latin1')));
+  ok('its name table names the default family exactly', F.familyNames(new Uint8Array(ttf)).includes(DEFAULT_SUB_FONT), F.familyNames(new Uint8Array(ttf)));
+  const numGlyphsTtf = (() => { const n = ttf.readUInt16BE(4); for (let i = 0; i < n; i++) { const o = 12 + i * 16; if (ttf.subarray(o, o + 4).toString('latin1') === 'maxp') return ttf.readUInt16BE(ttf.readUInt32BE(o + 8) + 4); } return -1; })();
+  const numGlyphsW2 = (() => { // WOFF2: the table directory, then one brotli stream; maxp is never transformed.
+    const KNOWN = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'post', 'cvt ', 'fpgm', 'glyf', 'loca', 'prep', 'CFF ', 'VORG', 'EBDT', 'EBLC', 'gasp', 'hdmx', 'kern', 'LTSH', 'PCLT', 'VDMX', 'vhea', 'vmtx', 'BASE', 'GDEF', 'GPOS', 'GSUB', 'EBSC', 'JSTF', 'MATH', 'CBDT', 'CBLC', 'COLR', 'CPAL', 'SVG ', 'sbix', 'acnt', 'avar', 'bdat', 'bloc', 'bsln', 'cvar', 'fdsc', 'feat', 'fmtx', 'fvar', 'gvar', 'hsty', 'just', 'lcar', 'mort', 'morx', 'opbd', 'prop', 'trak', 'Zapf', 'Silf', 'Glat', 'Gloc', 'Feat', 'Sill'];
+    const n = w2.readUInt16BE(12); let o = 48; const b128 = () => { let v = 0; for (let k = 0; k < 5; k++) { const c = w2[o++]; v = v * 128 + (c & 127); if (!(c & 128)) break; } return v; };
+    let at = 0; let found = -1;
+    for (let i = 0; i < n; i++) { const fl = w2[o++]; let tag = KNOWN[fl & 63]; if ((fl & 63) === 63) { tag = w2.subarray(o, o + 4).toString('latin1'); o += 4; } const len = b128(); const tv = (fl >> 6) & 3; const tlen = ((tag === 'glyf' || tag === 'loca') ? tv === 0 : tv !== 0) ? b128() : len; if (tag === 'maxp') found = at; at += tlen; }
+    const data = require('node:zlib').brotliDecompressSync(w2.subarray(o, o + w2.readUInt32BE(20))); return found < 0 ? -1 : data.readUInt16BE(found + 4); })();
+  ok('the TrueType copy is the same face as the woff2 (glyph count)', numGlyphsTtf > 0 && numGlyphsTtf === numGlyphsW2, { numGlyphsTtf, numGlyphsW2 });
+  ok('size of the TrueType copy stays small (< 200 KB)', ttf.length < 200 * 1024, ttf.length);
+  // (What the engines are handed: mpv on a phone gets it through fontsPut; the libass routes through fontBytes.)
+  globalThis.document = { baseURI: 'http://kt.local/' };
+  const realFetch = globalThis.fetch; globalThis.fetch = (u, x) => (String(u).startsWith('data:') ? realFetch(u, x) : Promise.reject(new Error('no network')));
+  const put = []; const st = { subFont: '', subFontAss: false };
+  const SF = await load('src/player/subFont.ts', {
+    '../ui/dom': 'module.exports = { h: () => ({}), icon: () => ({}), iconButton: () => ({}), openSheet: () => ({}), toast: () => {} };',
+    '../i18n': 'module.exports = { t: (k) => k, localDigits: (x) => String(x), formatBytes: (n) => String(n) };',
+    '../native': `module.exports = { ktPlugin: () => ({ fontsPut: async (o) => { globalThis.__put.push(o); return { path: '/data/subfonts/kt-' + o.name, dir: '/data/subfonts' }; } }) };`,
+    './prefs': 'module.exports = { getPrefs: () => globalThis.__st, updatePrefs: () => {} };',
+    '../db': 'module.exports = { db: { getFile: async () => null, all: async () => [] } };',
+    '../settings': 'module.exports = { getSettings: () => ({}) };',
+    './files': 'module.exports = { readLocal: async () => null };',
+  });
+  globalThis.__put = put; globalThis.__st = st; const set = {}; await SF.mpvFont((k, v) => { set[k] = v; });
+  const ub = put[0] ? Buffer.from(put[0].b64, 'base64') : Buffer.alloc(0);
+  ok('mpv on a phone: sub-font is the default family, its folder given', set['sub-font'] === DEFAULT_SUB_FONT && set['sub-fonts-dir'] === '/data/subfonts', set);
+  ok('mpv on a phone: the file put in its folder is TrueType (.ttf, not WOFF/WOFF2) and the bundled face', !!put[0] && /\.ttf$/.test(put[0].name) && ub.readUInt32BE(0) === 0x00010000 && ub.equals(ttf), put[0] && [put[0].name, ub.subarray(0, 4).toString('hex')]);
+  const FSm = await load('src/player/fontSources.ts', { '../db': 'module.exports = { db: { getFile: async () => null } };', '../settings': 'module.exports = { getSettings: () => ({}) };', './files': 'module.exports = { readLocal: async () => null };' });
+  const fb = Buffer.from(await FSm.fontBytes(FSm.BUNDLED_REF));
+  ok('ffmpeg/libass routes (clips, Capture, saved frames): the default font\'s bytes are the TrueType copy', fb.equals(ttf) && /\.ttf$/.test(FSm.BUNDLED_FILE));
+  globalThis.fetch = realFetch;
   console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e); process.exit(1); });
