@@ -151,7 +151,7 @@ pub(crate) fn frames_of_video(app: &AppHandle, id: &str, o: &Value, work: &Path,
         } else {
             let fd = work.join("fonts");
             let have = fonts_folder(id, &q.input, &fd, &strings(o, "fonts"), &text(o, "fallbackFont"));
-            let (fixed, changed) = bp::ass_arabic_only(&ass, &have, bp::FALLBACK_FAMILY);
+            let (fixed, changed) = bp::ass_default_font(&ass, &have, bp::FALLBACK_FAMILY);
             let ap = work.join("clip.ass");
             if let Err(e) = std::fs::write(&ap, fixed) {
                 return Err(json!({ "code": 1, "log": e.to_string() }));

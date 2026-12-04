@@ -572,12 +572,16 @@ function fontRows(desktop: boolean): HTMLElement[] {
     const dir = await D; const f = await F; const st = dir.folderState(); const label = dir.folderLabel(); const ix = (await f.folderIndex().catch(() => null)) ?? [];
     const btn = (ic: string, text: string, fn: () => void) => h('button', { type: 'button', class: 'btn tonal small', onclick: fn }, icon(ic), text);
     const rows: HTMLElement[] = [];
-    if (st === 'none') rows.push(h('div', { class: 'row-actions' }, btn('folder', t('fontsChoose'), () => void run(() => dir.chooseFolder(onEach)))));
+    // (PERF1: one tidy grid of equal-width tonal buttons, two columns — the folder's actions, then «Add font files…»
+    // and «App fonts» —, and «Forget» as a text button on its own line at the end.)
+    const more = [btn('plus', t('fontsAddFiles'), () => file.click()), btn('list', t('fontsManage'), () => void manage())];
+    const grid = (...b: HTMLElement[]) => h('div', { class: 'kt-fontdir-grid' }, ...b);
+    if (st === 'none') rows.push(grid(btn('folder', t('fontsChoose'), () => void run(() => dir.chooseFolder(onEach))), ...more));
     else {
       rows.push(h('div', { class: 'row kt-fontdir-now' }, h('span', { class: 'grow' }, h('bdi', { dir: 'ltr', class: 'kt-fontdir-path' }, label), h('small', { class: 'src', style: { display: 'block' } }, st === 'noAccess' ? t('fontsNoAccess') : t('fontsFound', { n: localDigits(ix.length) })))));
       if (note) rows.push(h('p', { class: 'hint' }, note));
-      rows.push(h('div', { class: 'row-actions wrap' }, ...(st === 'noAccess' ? [btn('folder', t('fontsChooseAgain'), () => void run(() => dir.chooseFolder(onEach)))] : [btn('refresh', t('fontsRescan'), () => void run(() => dir.scanFolder(onEach))), btn('folder', t('fontsChange'), () => void run(() => dir.chooseFolder(onEach))), btn('list', t('fontsList'), () => void foundSheet())]),
-        h('button', { type: 'button', class: 'btn text small', onclick: () => { void dir.forgetFolder().then(drawFolder); } }, icon('close'), t('fontsForget'))));
+      rows.push(grid(...(st === 'noAccess' ? [btn('folder', t('fontsChooseAgain'), () => void run(() => dir.chooseFolder(onEach)))] : [btn('refresh', t('fontsRescan'), () => void run(() => dir.scanFolder(onEach))), btn('folder', t('fontsChange'), () => void run(() => dir.chooseFolder(onEach))), btn('list', t('fontsList'), () => void foundSheet())]), ...more));
+      rows.push(h('div', { class: 'kt-fontdir-forget' }, h('button', { type: 'button', class: 'btn text small', 'data-act': 'forget', onclick: () => { void dir.forgetFolder().then(drawFolder); } }, icon('close'), t('fontsForget'))));
     }
     if (!desktop) rows.push(h('small', { class: 'hint' }, t('fontsArchivesHint')));
     folderBox.replaceChildren(...rows);
@@ -597,7 +601,7 @@ function fontRows(desktop: boolean): HTMLElement[] {
     h('p', { class: 'hint' }, t('fontsHint')),
     ...(sys ? [sys] : []),
     h('div', { class: 'kt-fontdir-group', 'data-row': 'fontdir' }, h('span', { class: 'kt-fontdir-title' }, desktop ? t('fontsDirPc') : t('fontsDirPhone2')), folderBox),
-    h('div', { class: 'row-actions' }, file, h('button', { type: 'button', class: 'btn tonal small', onclick: () => file.click() }, icon('plus'), t('fontsAddFiles')), h('button', { type: 'button', class: 'btn text small', onclick: () => void manage() }, icon('list'), t('fontsManage'))),
+    file,
   ];
 }
 

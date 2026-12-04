@@ -55,6 +55,11 @@
       "name": "homefix.cjs",
       "reason": "A helper (the shared fixture of the home tests), not a test.",
       "run": false
+    },
+    {
+      "name": "perf-player.cjs",
+      "reason": "A local measuring tool (PERF1): the player's performance on a made-up 1080p clip in a PC and a slowed phone profile, minutes long, numbers that depend on the machine; prints a table and writes JSON with --out.",
+      "run": false
     }
   ]
 }

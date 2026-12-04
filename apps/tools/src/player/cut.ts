@@ -134,14 +134,14 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
         const streams = (await probeStreams())?.filter((s) => s.codec_type === 'attachment' && s.tags?.filename) ?? [];
         if (streams.length) { const dumpArgs = ['-y', '-hide_banner', '-nostdin']; streams.forEach((s, i) => dumpArgs.push(`-dump_attachment:${s.index}`, `${fontsDir}/${s.tags!.filename!.replace(/[\\/]/g, '_') || `font${i}`}`)); dumpArgs.push('-i', input); line.textContent = t('cutDumpingFonts'); await (d ? d.ffmpeg({ id: `${id}-fonts`, args: dumpArgs }) : p!.ffmpeg({ id: `${id}-fonts`, args: dumpArgs })).catch(() => undefined); }
         // The fonts the subtitle names (an ASS's styles), and the player's own font for a plain SRT/VTT, written beside it;
-        // Arabic text whose font is not among them drawn in the app's Uthman Taha Naskh (and only Arabic text).
+        // Any line whose font is not among them drawn in the default font, Uthman Taha Naskh — Latin lines too (PERF1).
         try {
           const F = await import('./fonts'); const wrote = await writeFonts(job.subtitle.ass ? F.fontsUsed(job.subtitle.ass) : (styled && job.subtitle.style?.font ? [job.subtitle.style.font] : []));
           const have = new Set<string>(); const { readLocal } = await import('./files');
           for (const s of streams) for (const f of F.familyNames((await readLocal(`${fontsDir}/${s.tags!.filename!.replace(/[\\/]/g, '_')}`).catch(() => null)) ?? new Uint8Array(0))) have.add(f);
           for (const w of wrote) for (const f of F.familyNames((await readLocal(w.path).catch(() => null)) ?? new Uint8Array(0))) have.add(f);
-          const { assArabicOnly } = await import('../capture/clipPlan');
-          const fixed = assArabicOnly(content, have);
+          const { assDefaultFont } = await import('../capture/clipPlan');
+          const fixed = assDefaultFont(content, have);
           if (fixed.changed.length) {
             const FS = await import('./fontSources'); const uth = await FS.bundledFileBytes();
             let b64 = ''; for (let i = 0; i < uth.length; i += 0x8000) b64 += String.fromCharCode(...uth.subarray(i, i + 0x8000));

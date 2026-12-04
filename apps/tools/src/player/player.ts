@@ -302,8 +302,8 @@ export function openPlayer(src: PlayerSource): void {
     if (playerGone || video.readyState < 1) return;
     const d = video.duration || 0, c = video.currentTime;
     if (abLoops && abA !== null && abB !== null && c >= abB) video.currentTime = abA;
-    timeNow.textContent = fmtTime(c); if (d) timeEnd.textContent = endsAt ? t('endsAt', { t: new Date(Date.now() + ((d - c) / (video.playbackRate || 1)) * 1000).toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' }) }) : getPrefs().showRemaining ? `−${fmtTime((d - c) / (video.playbackRate || 1))}` : fmtTime(d); if (d) (bar.querySelector('.kt-played') as HTMLElement).style.width = `${(c / d) * 100}%`; (bar.querySelector('.kt-knob') as HTMLElement).style.insetInlineStart = d ? `${(c / d) * 100}%` : '0';
-    S.drawSubs(c); if (d) { bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', String(Math.round(d))); bar.setAttribute('aria-valuenow', String(Math.round(c))); bar.setAttribute('aria-valuetext', fmtTime(c)); }
+    paintTime(c, d);
+    S.drawSubs(c);
     if (Math.abs(c - lastSavedAt) >= 5 || c < lastSavedAt) { lastSavedAt = c; void import('./returnTo').then((r) => r.touchPlayerOpen()); keepPlace(key, placeAt(c, d), src); }
     // (A stream's place as played — not a jump to the end where its data stopped short.)
     if (d && P.markWatched && !watchedSent && (guard ? guard.played() : c) >= watchedPoint(d, skipH?.segments() ?? [], P.watchedAt)) markWatched(false);
@@ -313,6 +313,17 @@ export function openPlayer(src: PlayerSource): void {
     if (d && !sourcesAsked && preloadDue(c, d, cardAt(d, skipH?.segments() ?? [], nextPrefs()), preLead)) { sourcesAsked = true; const m = src.task?.meta ?? src.meta; if (m?.episode && getSettings().streamPick?.preloadNextEpisodeSources === true) void import('../streams/preload').then((x) => x.preloadNextSources(m)).catch(() => undefined); }
     if (d && !preloadSent && c / d >= 0.5) { preloadSent = true; const m = src.task?.meta ?? src.meta; if (m?.anilistId && m.episode && getSettings().animePreloadNext !== false) void import('../anime/watch').then((w) => w.preloadNext(m.anilistId!, m.episode!)).catch(() => undefined); }
     if (sleepAt && Date.now() >= sleepAt) { video.pause(); sleepAt = 0; toast(t('sleepTimerDone')); }
+  }
+  // (PERF1: the time, the seek bar and its spoken value drawn only while the controls show — they are painted again
+  // the moment they come back (showControls) — and each written only when it changed: no style, layout or attribute
+  // work at every timeupdate under a picture nobody's controls cover.)
+  const playedEl = bar.querySelector('.kt-played') as HTMLElement; const knobEl = bar.querySelector('.kt-knob') as HTMLElement; const painted = { now: '', end: '', pct: '', max: '', val: '' };
+  function paintTime(c = video.currentTime, d = video.duration || 0, force = false) {
+    if (!controlsOn && !force) return;
+    const now = fmtTime(c); if (now !== painted.now) { painted.now = now; timeNow.textContent = now; }
+    if (d) { const end = endsAt ? t('endsAt', { t: new Date(Date.now() + ((d - c) / (video.playbackRate || 1)) * 1000).toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' }) }) : getPrefs().showRemaining ? `−${fmtTime((d - c) / (video.playbackRate || 1))}` : fmtTime(d); if (end !== painted.end) { painted.end = end; timeEnd.textContent = end; } }
+    const pct = d ? `${Math.round((c / d) * 10000) / 100}%` : '0'; if (pct !== painted.pct) { painted.pct = pct; if (d) playedEl.style.width = pct; knobEl.style.insetInlineStart = pct; }
+    if (d) { const max = String(Math.round(d)); if (max !== painted.max) { painted.max = max; bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', max); } const val = String(Math.round(c)); if (val !== painted.val) { painted.val = val; bar.setAttribute('aria-valuenow', val); bar.setAttribute('aria-valuetext', now); } }
   }
   function drawBuffer() { const d = video.duration; if (!d) return; let end = 0; for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= video.currentTime + 0.1 && video.buffered.end(i) > end) end = video.buffered.end(i); (bar.querySelector('.kt-buf') as HTMLElement).style.width = `${(end / d) * 100}%`; }
   const toggle = () => { if (video.paused) void video.play(); else video.pause(); };
@@ -358,9 +369,9 @@ export function openPlayer(src: PlayerSource): void {
   listen(window, 'pagehide', saveNow);
   // ---- controls visibility
   let scrubbing = false; let handlesHeld = 0; let scrubFrom = 0;
-  function showControls() { controlsOn = true; root.classList.remove('hide-ui'); scheduleHide(); skipH?.tick(video.currentTime); }
+  function showControls() { const was = controlsOn; controlsOn = true; if (!was && !playerGone && video.readyState >= 1) paintTime(); if (!was) mpv?.timeRate(200); root.classList.remove('hide-ui'); scheduleHide(); skipH?.tick(video.currentTime); }
   // (The timer never hides them while paused; a tap does — `byTap`.)
-  function hideControls(byTap = false) { if ((video.paused && byTap !== true) || locked || scrubbing || handlesHeld) { if (scrubbing || handlesHeld) scheduleHide(); return; } controlsOn = false; root.classList.add('hide-ui'); hidePreview(); skipH?.tick(video.currentTime); }
+  function hideControls(byTap = false) { if ((video.paused && byTap !== true) || locked || scrubbing || handlesHeld) { if (scrubbing || handlesHeld) scheduleHide(); return; } controlsOn = false; root.classList.add('hide-ui'); hidePreview(); skipH?.tick(video.currentTime); mpv?.timeRate(abLoops ? 200 : 500); }
   function scheduleHide() { window.clearTimeout(hideTimer); hideTimer = window.setTimeout(hideControls, Math.max(1, getPrefs().controlsTimeout) * 1000); }
   function lock(on: boolean) { locked = on; root.classList.toggle('locked', on); unlockBtn.hidden = !on; if (on) { root.classList.add('hide-ui'); setTimeout(() => { unlockBtn.classList.add('faded'); }, 2500); } else { unlockBtn.classList.remove('faded'); showControls(); } }
   scheduleHide();

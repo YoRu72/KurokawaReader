@@ -1041,7 +1041,7 @@ arg	-f
 arg	mp4
 arg	/o/clip.mp4
 
-asscase	mixed style copied for its Arabic lines
+asscase	every line in a missing font given the default font (Latin too), a font that is here kept
 have	here font
 in	[Script Info]
 in	ScriptType: v4.00+
@@ -1051,6 +1051,7 @@ in	Format: Name, Fontname, Fontsize, PrimaryColour
 in	Style: Default,Gone Arabic,48,&H00FFFFFF
 in	Style: Sign,Here Font,30,&H00FFFFFF
 in	Style: Latin,Gone Latin,30,&H00FFFFFF
+in	Style: Unused,Gone Unused,30,&H00FFFFFF
 in	
 in	[Events]
 in	Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -1063,19 +1064,19 @@ want	ScriptType: v4.00+
 want	
 want	[V4+ Styles]
 want	Format: Name, Fontname, Fontsize, PrimaryColour
-want	Style: Default,Gone Arabic,48,&H00FFFFFF
-want	Style: Default KT-AR,KFGQPC Uthman Taha Naskh,48,&H00FFFFFF
+want	Style: Default,KFGQPC Uthman Taha Naskh,48,&H00FFFFFF
 want	Style: Sign,Here Font,30,&H00FFFFFF
-want	Style: Latin,Gone Latin,30,&H00FFFFFF
+want	Style: Latin,KFGQPC Uthman Taha Naskh,30,&H00FFFFFF
+want	Style: Unused,Gone Unused,30,&H00FFFFFF
 want	
 want	[Events]
 want	Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-want	Dialogue: 0,0:00:01.00,0:00:02.00,Default KT-AR,,0,0,0,,مرحبًا بك، يا صديقي
+want	Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,مرحبًا بك، يا صديقي
 want	Dialogue: 0,0:00:02.00,0:00:03.00,Default,,0,0,0,,{\i1}Hello, friend
 want	Dialogue: 0,0:00:03.00,0:00:04.00,Sign,,0,0,0,,{\fnKFGQPC Uthman Taha Naskh\b1}لافتة{\fn@Here Font}هنا
-want	Dialogue: 0,0:00:04.00,0:00:05.00,Latin,,0,0,0,,{\fnLost Font}Only Latin
+want	Dialogue: 0,0:00:04.00,0:00:05.00,Latin,,0,0,0,,{\fnKFGQPC Uthman Taha Naskh}Only Latin
 
-asscase	an Arabic-only style changed, «@» font names
+asscase	a style's missing font changed, «@» font names
 in	[V4+ Styles]
 in	Format: Name, Fontname, Fontsize
 in	Style: Main, Missing One,40

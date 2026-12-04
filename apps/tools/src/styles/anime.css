@@ -633,6 +633,13 @@ html.pc .kt-player .kt-bottom .chip:hover, html.pc .kt-player .kt-bottom .kt-chi
 .kt-fontdir-group { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; }
 .kt-fontdir-title { font-weight: 600; }
 .kt-fontdir-path { overflow-wrap: anywhere; }
+/* (PERF1) the folder's actions: equal-width tonal buttons, two columns; «Forget» alone at the end */
+.kt-fontdir-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kt-fontdir-grid > .btn { width: 100%; min-width: 0; min-height: 48px; height: auto; justify-content: center; white-space: normal; text-align: center; line-height: 1.25; padding-block: 6px; }
+html.pc .kt-fontdir-grid > .btn { min-height: 40px; }
+.kt-fontdir-forget { display: flex; justify-content: flex-start; }
+.kt-fontdir-forget > .btn { min-height: 48px; }
+html.pc .kt-fontdir-forget > .btn { min-height: 40px; }
 .kt-fontlist { max-height: 60vh; overflow: auto; }
 .sub-font-btn .sub-font-now { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub-font-row { cursor: pointer; border-radius: 14px; }
@@ -1115,16 +1122,20 @@ html:not(.pc) .kt-player .kt-next { touch-action: none; }
 /* (PL1) Settings → Player → Shortcuts (src/player/keyRows.ts) */
 .kt-keys-box .row-actions { align-items: center; }
 .kt-keys-box .search-input { flex: 1 1 200px; min-width: 0; }
-.kt-keys-group { margin: 14px 0 4px; font-size: 13px; color: var(--md-on-surface-variant); }
-.kt-key-row { gap: 10px; flex-wrap: wrap; }
+/* (PERF1) one clean two-column list: the action at the start, its keys in one column at the end (the «+» last),
+   Reset in a fixed trailing cell (empty when unchanged) so nothing jumps; rows 40 px; group headers stick. */
+.kt-keys-group { position: sticky; top: var(--kt-keys-sticky, 0px); z-index: 2; margin: 0; padding: 12px 0 4px; font-size: 13px; color: var(--md-on-surface-variant); background: var(--md-surface-container-low); }
+.kt-keys .kt-key-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 76px; align-items: center; column-gap: 12px; min-height: 40px; padding: 0; margin: 4px 0; }
+.kt-keys .kt-key-row > .grow { min-width: 0; text-align: start; }
+.kt-keys .kt-key-chips { justify-content: flex-end; margin: 0; }
+.kt-keys .kt-key-reset { display: flex; justify-content: flex-end; }
+.kt-keys .kt-key-reset .btn { min-height: 40px; padding-inline: 8px; }
+.kt-keys kbd { display: inline-grid; place-items: center; min-width: 40px; height: 40px; padding: 0 12px; border-radius: 10px; font: 600 13px/1 ui-monospace, Menlo, monospace; color: var(--md-on-surface-variant); }
 .kt-key-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; margin-inline-start: auto; }
-.kt-keys .kt-key-row { padding-block: 4px; }
 .kt-key-chip { min-width: 40px; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--md-outline-variant); background: var(--md-surface-container-high); color: var(--md-on-surface); font: 600 13px/1 ui-monospace, Menlo, monospace; cursor: pointer; }
 .kt-key-chip.add { display: grid; place-items: center; padding: 0; width: 40px; color: var(--md-on-surface-variant); }
 .kt-key-chip.capturing { border-color: var(--md-primary); color: var(--md-primary); font-family: inherit; }
 .kt-key-chip:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
 .kt-keys-note { display: block; }
 .kt-fs-btn[aria-pressed='true'] { background: var(--md-primary-container, #3a4473); color: var(--md-on-primary-container, #dde1ff); }
-.kt-keys .kt-key-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
-.kt-keys .kt-key-row > .grow { min-width: 0; flex: 1 1 180px; }
 .kt-key-chip.add svg { width: 18px; height: 18px; }

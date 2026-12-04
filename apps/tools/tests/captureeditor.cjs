@@ -75,7 +75,7 @@ const node = {
         for (const f of o.fonts || []) fs.copyFileSync(guard(f), path.join(fd, path.basename(f)));
         if (o.fallbackFont) { fs.copyFileSync(guard(o.fallbackFont), path.join(fd, `KT-Uthman${path.extname(o.fallbackFont) || '.ttf'}`)); rec.fallbackMagic = fs.readFileSync(guard(o.fallbackFont)).subarray(0, 4).toString('latin1'); have.push(tw.FALLBACK_FAMILY); }
         for (const n of fs.readdirSync(fd)) have.push(n.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '));
-        rec.fonts = fs.readdirSync(fd); const fixed = tw.assArabicOnly(o.assText || '', have); rec.ass = fixed.ass; rec.changed = fixed.changed;
+        rec.fonts = fs.readdirSync(fd); const fixed = tw.assDefaultFont(o.assText || '', have); rec.ass = fixed.ass; rec.changed = fixed.changed;
         fs.writeFileSync(path.join(work, 'clip.ass'), fixed.ass); q.ass = path.join(work, 'clip.ass'); q.fontsDir = fd;
       }
       const part = `${q.out}.kt-part`; const segs = (o.join && o.segments?.length > 1) ? o.segments : [{ a: q.a, b: q.b }]; const parts = []; let used = '';

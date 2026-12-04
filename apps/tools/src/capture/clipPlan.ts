@@ -211,42 +211,35 @@ export function estimateClip(q: Pick<ClipRequest, 'a' | 'b' | 'output' | 'shape'
 /** GIFs are held to this length (seconds): longer ones grow past what a GIF is for. */
 export const GIF_MAX = 15;
 
-/* ---------- the Arabic fallback in an ASS (the Rust twin's ass_arabic_fallback) ---------- */
+/* ---------- the default font in an ASS for libass (the Rust twin's burnplan::ass_default_font) ---------- */
 export const FALLBACK_FAMILY = 'KFGQPC Uthman Taha Naskh';
-const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
-/** Arabic text whose font is missing drawn in `family`, and ONLY Arabic text: a style used by Arabic lines alone has its
- *  font changed; a style shared with other lines is copied (« KT-AR» added to its name) and only the Arabic lines moved
- *  to the copy; an Arabic line's own \fn naming a missing font changed. `have`: the families present (any case). */
-export function assArabicOnly(ass: string, have: Iterable<string>, family = FALLBACK_FAMILY): { ass: string; changed: string[] } {
+/** Every line whose font is missing drawn in `family` (the player's default font) — Latin lines too, never left to
+ *  libass's own fallback (PERF1; before, Arabic lines only): a style used by any line whose font is not in `have` has
+ *  its font name changed, and a line's own \fn naming a missing font changed. `changed`: the missing names, for the
+ *  report. `have`: the families present (any case; «@» vertical names count as their family). */
+export function assDefaultFont(ass: string, have: Iterable<string>, family = FALLBACK_FAMILY): { ass: string; changed: string[] } {
   const hv = new Set([...have].map((x) => x.toLowerCase().trim())); hv.add(family.toLowerCase());
   const missing = (f: string) => { const x = f.trim(); return !!x && !hv.has(x.replace(/^@/, '').trim().toLowerCase()); };
   const lines = ass.split(/\r?\n/); let sFmt: string[] = []; let dFmt: string[] = [];
-  const ar = new Set<string>(), other = new Set<string>();
+  const used = new Set<string>();
   const textOf = (l: string) => { const p = l.slice(l.indexOf(':') + 1).split(','); const ti = dFmt.indexOf('text'); return { p, at: ti >= 0 ? ti : 9 }; };
-  const plain = (s: string) => s.replace(/\{[^}]*\}/g, '');
   let inStyles = false;
   for (const l of lines) {
     if (/^\[/.test(l)) inStyles = /^\[v4\+? styles\]/i.test(l.trim());
     if (/^Format:/i.test(l)) { const f = l.slice(7).split(',').map((x) => x.trim().toLowerCase()); if (inStyles) sFmt = f; else dFmt = f; }
-    else if (/^Dialogue:/i.test(l)) { const { p, at } = textOf(l); const si = dFmt.indexOf('style'); const st = (p[si >= 0 ? si : 3] ?? '').trim().toLowerCase(); (ARABIC.test(plain(p.slice(at).join(','))) ? ar : other).add(st); }
+    else if (/^Dialogue:/i.test(l)) { const { p } = textOf(l); const si = dFmt.indexOf('style'); used.add((p[si >= 0 ? si : 3] ?? '').trim().toLowerCase()); }
   }
-  const changed = new Set<string>(); const copies = new Set<string>(); const out: string[] = [];
+  const changed = new Set<string>(); const out: string[] = [];
   for (const l of lines) {
     if (/^Style:/i.test(l)) {
       const p = l.slice(6).split(','); const name = p[0].trim().toLowerCase(); const fi = sFmt.indexOf('fontname'); const at = fi >= 0 ? fi : 1; const f = (p[at] ?? '').trim();
-      if (ar.has(name) && missing(f)) {
-        changed.add(f); const q = p.slice(); q[at] = (p[at].startsWith(' ') ? ' ' : '') + family;
-        if (other.has(name)) { copies.add(name); out.push(l); q[0] = `${p[0]} KT-AR`; out.push('Style:' + q.join(',')); continue; }
-        out.push('Style:' + q.join(',')); continue;
-      }
+      if (used.has(name) && missing(f)) { changed.add(f); const q = p.slice(); q[at] = (p[at].startsWith(' ') ? ' ' : '') + family; out.push('Style:' + q.join(',')); continue; }
       out.push(l); continue;
     }
     if (/^Dialogue:/i.test(l)) {
-      const { p, at } = textOf(l); const text = p.slice(at).join(','); if (!ARABIC.test(plain(text))) { out.push(l); continue; }
-      const si = dFmt.indexOf('style'); const sAt = si >= 0 ? si : 3; const head = p.slice(0, at);
-      if (copies.has((head[sAt] ?? '').trim().toLowerCase())) head[sAt] = `${head[sAt]} KT-AR`;
+      const { p, at } = textOf(l); const text = p.slice(at).join(','); if (!text.includes('\\fn')) { out.push(l); continue; }
       const fixed = text.replace(/\\fn([^\\}]*)/g, (m, f: string) => (missing(f) ? (changed.add(f.trim()), `\\fn${family}`) : m));
-      out.push(`${l.slice(0, l.indexOf(':') + 1)}${head.join(',')},${fixed}`); continue;
+      out.push(`${l.slice(0, l.indexOf(':') + 1)}${p.slice(0, at).join(',')},${fixed}`); continue;
     }
     out.push(l);
   }

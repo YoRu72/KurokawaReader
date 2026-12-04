@@ -501,30 +501,11 @@ pub fn concat_list(parts: &[String]) -> String {
     s
 }
 
-/* ---------- the Arabic fallback ---------- */
+/* ---------- the default font for missing ones (was: the Arabic fallback) ---------- */
 pub const FALLBACK_FAMILY: &str = "KFGQPC Uthman Taha Naskh";
 pub fn is_arabic(c: char) -> bool {
     let u = c as u32;
     (0x0600..=0x06FF).contains(&u) || (0x0750..=0x077F).contains(&u) || (0x08A0..=0x08FF).contains(&u) || (0xFB50..=0xFDFF).contains(&u) || (0xFE70..=0xFEFF).contains(&u)
-}
-/// The text without its {…} override blocks (an unclosed «{» stays).
-fn plain(s: &str) -> String {
-    let mut o = String::new();
-    let mut rest = s;
-    while let Some(i) = rest.find('{') {
-        match rest[i..].find('}') {
-            Some(j) => {
-                o.push_str(&rest[..i]);
-                rest = &rest[i + j + 1..];
-            }
-            None => break,
-        }
-    }
-    o.push_str(rest);
-    o
-}
-fn has_arabic(s: &str) -> bool {
-    plain(s).chars().any(is_arabic)
 }
 fn starts_ci(l: &str, p: &str) -> bool {
     l.len() >= p.len() && l.is_char_boundary(p.len()) && l[..p.len()].eq_ignore_ascii_case(p)
@@ -535,8 +516,11 @@ fn fmt_list(l: &str) -> Vec<String> {
 fn index_of(v: &[String], k: &str) -> Option<usize> {
     v.iter().position(|x| x == k)
 }
-/// The ASS with Arabic text in missing fonts given `family`, and only Arabic text; the fonts replaced.
-pub fn ass_arabic_only(ass: &str, have: &[String], family: &str) -> (String, Vec<String>) {
+/// Every line whose font is missing drawn in `family` (the player's default font) — Latin lines too, never left to
+/// libass's own fallback (PERF1; before, Arabic lines only): a style used by any line whose font is not in `have` has
+/// its font name changed, and a line's own \fn naming a missing font changed. Returns the ASS and the missing names.
+/// The page's twin: src/capture/clipPlan.ts assDefaultFont (both run tests/data/burnplan-cases.txt).
+pub fn ass_default_font(ass: &str, have: &[String], family: &str) -> (String, Vec<String>) {
     let mut hv: Vec<String> = have.iter().map(|x| x.trim().to_lowercase()).collect();
     hv.push(family.to_lowercase());
     let missing = |f: &str| -> bool {
@@ -550,8 +534,7 @@ pub fn ass_arabic_only(ass: &str, have: &[String], family: &str) -> (String, Vec
     let lines: Vec<&str> = ass.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect();
     let mut s_fmt: Vec<String> = Vec::new();
     let mut d_fmt: Vec<String> = Vec::new();
-    let mut ar: Vec<String> = Vec::new();
-    let mut other: Vec<String> = Vec::new();
+    let mut used: Vec<String> = Vec::new();
     let mut in_styles = false;
     for l in &lines {
         if l.starts_with('[') {
@@ -563,13 +546,10 @@ pub fn ass_arabic_only(ass: &str, have: &[String], family: &str) -> (String, Vec
         } else if starts_ci(l, "Dialogue:") {
             let body = &l[l.find(':').unwrap() + 1..];
             let p: Vec<&str> = body.split(',').collect();
-            let at = index_of(&d_fmt, "text").unwrap_or(9);
             let si = index_of(&d_fmt, "style").unwrap_or(3);
             let st = p.get(si).map(|x| x.trim().to_lowercase()).unwrap_or_default();
-            let text = if at < p.len() { p[at..].join(",") } else { String::new() };
-            let set = if has_arabic(&text) { &mut ar } else { &mut other };
-            if !set.contains(&st) {
-                set.push(st);
+            if !used.contains(&st) {
+                used.push(st);
             }
         }
     }
@@ -580,7 +560,6 @@ pub fn ass_arabic_only(ass: &str, have: &[String], family: &str) -> (String, Vec
             changed.push(t);
         }
     };
-    let mut copies: Vec<String> = Vec::new();
     let mut out: Vec<String> = Vec::new();
     for l in &lines {
         if starts_ci(l, "Style:") {
@@ -588,17 +567,10 @@ pub fn ass_arabic_only(ass: &str, have: &[String], family: &str) -> (String, Vec
             let name = p[0].trim().to_lowercase();
             let at = index_of(&s_fmt, "fontname").unwrap_or(1);
             let f = p.get(at).map(|x| x.trim().to_string()).unwrap_or_default();
-            if ar.contains(&name) && missing(&f) {
+            if used.contains(&name) && missing(&f) {
                 note(&f, &mut changed);
                 let lead = if p[at].starts_with(' ') { " " } else { "" };
                 p[at] = format!("{}{}", lead, family);
-                if other.contains(&name) {
-                    copies.push(name);
-                    out.push(l.to_string());
-                    p[0] = format!("{} KT-AR", p[0]);
-                    out.push(format!("Style:{}", p.join(",")));
-                    continue;
-                }
                 out.push(format!("Style:{}", p.join(",")));
                 continue;
             }
@@ -610,17 +582,11 @@ pub fn ass_arabic_only(ass: &str, have: &[String], family: &str) -> (String, Vec
             let p: Vec<&str> = l[colon + 1..].split(',').collect();
             let at = index_of(&d_fmt, "text").unwrap_or(9);
             let text = if at < p.len() { p[at..].join(",") } else { String::new() };
-            if !has_arabic(&text) {
+            if !text.contains("\\fn") {
                 out.push(l.to_string());
                 continue;
             }
-            let s_at = index_of(&d_fmt, "style").unwrap_or(3);
-            let mut head: Vec<String> = p[..at.min(p.len())].iter().map(|x| x.to_string()).collect();
-            if let Some(h) = head.get_mut(s_at) {
-                if copies.contains(&h.trim().to_lowercase()) {
-                    *h = format!("{} KT-AR", h);
-                }
-            }
+            let head: Vec<String> = p[..at.min(p.len())].iter().map(|x| x.to_string()).collect();
             // \fn<font> up to the next «\» or «}».
             let mut fixed = String::new();
             let mut rest: &str = &text;
@@ -905,7 +871,7 @@ mod tests {
         assert!(cs.len() >= 12, "cases: {}", cs.len());
         for c in cs {
             if c.kind == "asscase" {
-                let (got, _) = ass_arabic_only(&c.ass_in.join("\n"), &c.have, FALLBACK_FAMILY);
+                let (got, _) = ass_default_font(&c.ass_in.join("\n"), &c.have, FALLBACK_FAMILY);
                 assert_eq!(got, c.ass_want.join("\n"), "ass case {}", c.name);
                 continue;
             }
@@ -983,14 +949,14 @@ mod tests {
         assert_eq!(concat_list(&["C:\\t\\a'b.mp4".to_string()]), "file 'C:/t/a'\\''b.mp4'\n");
     }
     #[test]
-    fn arabic_only() {
-        let ass = "[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Main,Gone Font,40\nStyle: Sign,Here Font,30\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Main,,0,0,0,,مرحبا\nDialogue: 0,0:00:02.00,0:00:03.00,Main,,0,0,0,,Hello\nDialogue: 0,0:00:03.00,0:00:04.00,Sign,,0,0,0,,{\\fnLost}نص\n";
-        let (got, changed) = ass_arabic_only(ass, &["here font".to_string()], FALLBACK_FAMILY);
-        assert!(got.contains("Style: Main,Gone Font,40\nStyle: Main KT-AR,KFGQPC Uthman Taha Naskh,40"), "{}", got);
-        assert!(got.contains("Main KT-AR,,0,0,0,,مرحبا"));
-        assert!(got.contains(",Main,,0,0,0,,Hello"), "the Latin line keeps its style");
+    fn default_font() {
+        let ass = "[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Main,Gone Font,40\nStyle: Sign,Here Font,30\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Main,,0,0,0,,مرحبا\nDialogue: 0,0:00:02.00,0:00:03.00,Main,,0,0,0,,Hello\nDialogue: 0,0:00:03.00,0:00:04.00,Sign,,0,0,0,,{\\fnLost}text\n";
+        let (got, changed) = ass_default_font(ass, &["here font".to_string()], FALLBACK_FAMILY);
+        assert!(got.contains("Style: Main,KFGQPC Uthman Taha Naskh,40\n"), "{}", got);
+        assert!(!got.contains("KT-AR"), "no copies: the Latin line takes the default font too");
+        assert!(got.contains(",Main,,0,0,0,,Hello"));
         assert!(got.contains("Style: Sign,Here Font,30"), "a font that is here is kept");
-        assert!(got.contains("{\\fnKFGQPC Uthman Taha Naskh}نص"));
+        assert!(got.contains("{\\fnKFGQPC Uthman Taha Naskh}text"), "a Latin line's missing \\fn changed");
         assert_eq!(changed, vec!["Gone Font", "Lost"]);
     }
     const PACK_CASES: &str = include_str!("../../../tests/data/gifpack-cases.txt");

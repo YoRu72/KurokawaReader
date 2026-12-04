@@ -1579,6 +1579,8 @@ public class KtPlugin extends Plugin {
         final String name = call.getString("name", "frame.png"); final boolean subs = Boolean.TRUE.equals(call.getBoolean("subs", false));
         bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtMpv.get().shot(getContext(), name, subs))); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage() == null ? e : e.getMessage())); } });
     }
+    /** How often mpv's place reaches the page (ms, 100..2000): lower while the player's controls are hidden (PERF1). */
+    @PluginMethod public void mpvTimeRate(PluginCall call) { KtMpv.get().timeRate(call.getInt("ms", 200)); call.resolve(); }
     @PluginMethod public void mpvClose(PluginCall call) { KtMpv.get().close(); call.resolve(); }
     /** The screen's modes (id, size, rate) and the one in use: the player matches the rate to a video's (mpvOptions.ts picks). */
     @PluginMethod public void displayModes(PluginCall call) {

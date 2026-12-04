@@ -19,7 +19,8 @@ const serve = () => http.createServer((req, res) => {
 });
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); if (!c) fails++; };
 // (A computer's settings page: the shot of the group itself — its pane scrolls by its own means.)
-const shot = async (p, name, sel) => { if (!SHOTS) return; await p.waitForTimeout(450); if (sel) await p.locator(sel).first().screenshot({ path: path.join(SHOTS, `PL1-${name}.png`) }); else await p.screenshot({ path: path.join(SHOTS, `PL1-${name}.png`) }); };
+const shot = async (p, name, sel) => { if (!SHOTS) return; await p.waitForTimeout(450); if (sel) await p.locator(sel).first().screenshot({ path: path.join(SHOTS, `${PFX}-${name}.png`) }); else await p.screenshot({ path: path.join(SHOTS, `${PFX}-${name}.png`) }); };
+const PFX = (() => { const i = process.argv.indexOf('--prefix'); return i >= 0 ? process.argv[i + 1] : 'PL1'; })();
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 400000).unref();
 
 async function open(br, port, kind, lang) {
@@ -85,6 +86,17 @@ async function open(br, port, kind, lang) {
       const sw = await p.evaluate(() => ({ save: [...document.querySelectorAll('.kt-key-row[data-action="savePicture"] .kt-key-chip[data-key]')].map((b) => b.dataset.key), mute: [...document.querySelectorAll('.kt-key-row[data-action="mute"] .kt-key-chip[data-key]')].map((b) => b.dataset.key), kept: localStorage.getItem('kt.player.keys') }));
       ok(`${L} swapped: S↔M, kept on this device`, sw.save[0] === 'KeyM' && sw.mute[0] === 'KeyS' && !!sw.kept, sw);
       await shot(p, `shortcuts-pc-${lang}`, '.set-sub[data-sub="shortcuts"]');
+      // (PERF1: one clean two-column list — every row's keys end at the same x, Reset in a fixed cell, rows 40 px,
+      // sticky group headers, mirrored in Arabic.)
+      const lay = await p.evaluate(() => { const rtl = document.documentElement.dir === 'rtl'; const rows = [...document.querySelectorAll('.kt-keys .kt-key-row')];
+        const ends = rows.map((r) => { const c = r.querySelector('.kt-key-chips').getBoundingClientRect(); return Math.round(rtl ? c.left : c.right); });
+        const starts = rows.map((r) => { const g = r.querySelector('.grow').getBoundingClientRect(); return Math.round(rtl ? g.right : g.left); });
+        const resets = rows.map((r) => Math.round(r.querySelector('.kt-key-reset').getBoundingClientRect().width));
+        const hs = rows.map((r) => Math.round(r.getBoundingClientRect().height)); const lastAdd = rows.filter((r) => r.querySelector('.kt-key-chip.add')).every((r) => r.querySelector('.kt-key-chips').lastElementChild.classList.contains('add'));
+        const grp = getComputedStyle(document.querySelector('.kt-keys-group')).position;
+        return { rtl, ends: [...new Set(ends)], starts: [...new Set(starts)], resets: [...new Set(resets)], hmin: Math.min(...hs), hmax: Math.max(...hs), lastAdd, grp, chipEdgeOk: rtl ? ends[0] < starts[0] : ends[0] > starts[0] }; });
+      ok(`${L} shortcuts: keys end in one column, names start in one, Reset cell fixed, «+» last`, lay.ends.length === 1 && lay.starts.length === 1 && lay.resets.length === 1 && lay.lastAdd && lay.chipEdgeOk, lay);
+      ok(`${L} shortcuts: rows 40 px, group headers sticky`, lay.hmin >= 40 && lay.hmax <= 44 && lay.grp === 'sticky', lay);
       await p.tap(`${row('mute')} .kt-key-chip.add`); await p.keyboard.down('Control'); await p.keyboard.press('KeyW'); await p.keyboard.up('Control'); await p.waitForTimeout(200);
       ok(`${L} a system key refused with the reason`, await p.evaluate(() => /system|للنظام/.test(document.querySelector('.toast')?.textContent || '')));
       await p.tap(`${row('mute')} [data-act="reset"]`); await p.waitForTimeout(150);
@@ -105,6 +117,10 @@ async function open(br, port, kind, lang) {
       ok(`${L} chosen with the system picker: the tree kept, its copy read («Fonts found: 1»)`, st.s.playerFontsTree === 'content://fake.tree/Fonts' && st.s.playerFontsDir === '/data/app/files/subfonts' && st.text.includes(T('Fonts found: 1', 'الخطوط الموجودة، العدد: 1')), st);
       ok(`${L} archives said plainly (not read)`, st.text.includes(T('Archives are not read', 'لا تُقرأ الملفات المضغوطة')));
       await p.evaluate(() => document.querySelector('.kt-fontdir-group').scrollIntoView({ block: 'center' })); await shot(p, `fonts-phone-${lang}`);
+      // (PERF1: one grid of equal-width tonal buttons in two columns; «Forget» a text button alone at the end.)
+      const fg = await p.evaluate(() => { const bs = [...document.querySelectorAll('.kt-fontdir-grid > .btn')]; const r = bs.map((b) => b.getBoundingClientRect()); const f = document.querySelector('.kt-fontdir-forget .btn'); const fr = f?.getBoundingClientRect();
+        return { n: bs.length, tonal: bs.every((b) => b.classList.contains('tonal')), widths: [...new Set(r.map((x) => Math.round(x.width)))], cols: [...new Set(r.map((x) => Math.round(x.left)))].length, hmin: Math.min(...r.map((x) => x.height)), forgetText: !!f && f.classList.contains('text'), forgetBelow: !!fr && fr.top >= Math.max(...r.map((x) => x.bottom)), forgetAlone: !!f && f.parentElement.children.length === 1 }; });
+      ok(`${L} font folder actions: 5 equal-width tonal buttons in 2 columns (≥ 48 px), Forget alone below`, fg.n === 5 && fg.tonal && fg.widths.length === 1 && fg.cols === 2 && fg.hmin >= 48 && fg.forgetText && fg.forgetBelow && fg.forgetAlone, fg);
       await p.evaluate(() => [...document.querySelectorAll('.kt-fontdir button')].find((b) => /Found fonts|الخطوط الموجودة/.test(b.textContent))?.click()); await p.waitForSelector('.sheet .kt-fontlist');
       ok(`${L} the found fonts by their real names (name table), searchable`, await p.evaluate(() => /Caladea/.test(document.querySelector('.sheet .kt-fontlist').textContent) && !!document.querySelector('.sheet input[type=search]')));
       await shot(p, `fonts-found-phone-${lang}`); await p.keyboard.press('Escape'); await p.waitForTimeout(200);

@@ -46,6 +46,8 @@ export function shortcutRows(): HTMLElement {
   };
   const draw = () => {
     const k = q.value.trim().toLowerCase(); const tbl = KT.keysOf(custom); list.replaceChildren();
+    // (Group headers stick just under the settings page's own sticky head.)
+    const head = document.querySelector<HTMLElement>('.settings-head'); box.style.setProperty('--kt-keys-sticky', `${head ? head.offsetHeight : 0}px`);
     for (const g of KT.KEY_GROUPS) {
       const rows = KT.KEY_ACTIONS.filter((a) => a.group === g).filter((a) => !k || label(a.id).toLowerCase().includes(k) || tbl[a.id].some((c) => KT.comboLabel(c).toLowerCase().includes(k)));
       if (!rows.length) continue;
@@ -59,7 +61,8 @@ export function shortcutRows(): HTMLElement {
         list.append(h('div', { class: 'row kt-key-row', 'data-action': a.id },
           h('span', { class: 'grow' }, label(a.id), note),
           h('span', { class: 'kt-key-chips' }, ...chips),
-          changed ? h('button', { type: 'button', class: 'btn text small', 'data-act': 'reset', onclick: () => save(KT.resetKey(custom, a.id)) }, t('scResetOne')) : null));
+          // (PERF1: Reset in a cell of its own, always there — empty when nothing changed — so no row's keys move.)
+          h('span', { class: 'kt-key-reset' }, changed ? h('button', { type: 'button', class: 'btn text small', 'data-act': 'reset', onclick: () => save(KT.resetKey(custom, a.id)) }, t('scResetOne')) : null)));
       }
     }
   };
