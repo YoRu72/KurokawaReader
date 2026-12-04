@@ -21,6 +21,7 @@ const web = http.createServer((req, res) => {
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : null; })(); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
 (async () => {
   web.listen(0); const port = web.address().port; const BASE = `http://127.0.0.1:${port}`;
@@ -62,7 +63,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await nearEnd(); const manual = await p.waitForSelector('.kt-next', { timeout: 8000 }).then(() => true, () => false);
   const mc = await p.evaluate(() => { const c = document.querySelector('.kt-next'); return c ? { cls: c.className, text: c.innerText.replace(/\s+/g, ' '), count: !!c.querySelector('.kt-next-count'), choose: !!c.querySelector('.kt-next-choose') } : null; });
   ok('«I choose»: the card comes near the end, names the next episode, offers «Choose a release», no countdown', manual && /manual/.test(mc?.cls) && /Next: Test Show · S01E02/.test(mc?.text) && mc.choose && !mc.count, mc);
-  await p.screenshot({ path: path.join(__dirname, 'shot-nextup-manual.png') });
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'shot-nextup-manual.png') });
   const before = asked.length; await sleep(11500);
   ok('…and nothing starts by itself', asked.length === before && (await playing(1)) && !!(await p.$('.kt-next')), { asked });
   await p.$eval('.kt-next-choose', (b) => b.click());
@@ -77,10 +78,28 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await nearEnd(); await p.waitForSelector('.kt-next.auto', { timeout: 8000 }).catch(() => undefined);
   const c0 = await p.$eval('.kt-next-count', (e) => e.textContent).catch(() => ''); await sleep(2300); const c1 = await p.$eval('.kt-next-count', (e) => e.textContent).catch(() => '');
   ok('the card counts down', /Starts in 10 s/.test(c0) && /Starts in [78] s/.test(c1), [c0, c1]);
-  await p.screenshot({ path: path.join(__dirname, 'shot-nextup-auto.png') });
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'shot-nextup-auto.png') });
   // (Headless Chromium may not paint the tiny test video, so the player's «picture can't be shown» sheet can lie over it: the button pressed directly.)
   await p.$eval('.kt-next-cancel', (b) => b.click()); const asked0 = asked.filter((x) => x === 2).length; await sleep(10000);
   ok('Cancel: the card goes and nothing more happens', !(await p.$('.kt-next')) && asked.filter((x) => x === 2).length === asked0 && (await playing(1)), { asked });
+  await leave();
+
+  // (P15) The card never over the controls; Esc puts it away on a computer, a swipe (down or sideways, past 60 px) on a
+  // phone — a short one brings it back —; the player stays, nothing starts.
+  const swipe = (dx, dy) => p.evaluate(([dx, dy]) => { const c = document.querySelector('.kt-next'); const b = c.querySelector('.kt-next-text').getBoundingClientRect(); const x = b.left + 10, y = b.top + 5; const ev = (type, xx, yy) => c.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: xx, clientY: yy }));
+    ev('pointerdown', x, y); for (let i = 1; i <= 6; i++) ev('pointermove', x + (dx * i) / 6, y + (dy * i) / 6); ev('pointerup', x + dx, y + dy); }, [dx, dy]);
+  await show(); await epSheet('Watch now'); await playing(1); await nearEnd(); await p.waitForSelector('.kt-next.auto', { timeout: 8000 }).catch(() => undefined);
+  await p.evaluate(() => document.querySelector('.kt-player')?.classList.remove('hide-ui')); await sleep(300);
+  const place = await p.evaluate(() => { const c = document.querySelector('.kt-next').getBoundingClientRect(); const b = [...document.querySelectorAll('.kt-bottom button, .kt-bottom .kt-seek')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect()); return { card: c.bottom, top: Math.min(...b.map((x) => x.top)) }; });
+  ok('the card sits above the bottom controls, never over them', place.card <= place.top + 1, place);
+  await p.keyboard.press('Escape'); await sleep(400);
+  ok('Esc puts the card away; the player stays', !(await p.$('.kt-next')) && !!(await p.$('.kt-player')), { asked });
+  await leave();
+  await show(); await epSheet('Watch now'); await playing(1); await nearEnd(); await p.waitForSelector('.kt-next.auto', { timeout: 8000 }).catch(() => undefined);
+  await swipe(0, 30); await sleep(400);
+  ok('a short swipe: the card comes back', await p.$eval('.kt-next', (c) => c.style.transform === '' && !c.classList.contains('leaving')).catch(() => false));
+  await swipe(0, 110); await sleep(400);
+  ok('a swipe down past 60 px puts it away; the player stays', !(await p.$('.kt-next')) && !!(await p.$('.kt-player')));
   await leave();
 
   // …and when it runs out, the next episode's stream is picked by the mode and plays.
@@ -105,7 +124,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.waitForSelector('.kt-next', { timeout: 8000 }).catch(() => undefined);
   const r = await p.evaluate(() => { const c = document.querySelector('.kt-next')?.getBoundingClientRect(); return c ? { l: c.left, r: innerWidth - c.right, dir: getComputedStyle(document.querySelector('.kt-next')).direction } : null; });
   ok('Arabic: the card mirrors', !!r && r.dir === 'rtl' && r.l <= r.r + 1, r);
-  await p.screenshot({ path: path.join(__dirname, 'shot-nextup-ar.png') });
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'shot-nextup-ar.png') });
 
   console.log(errors.length ? 'page errors ' + JSON.stringify(errors) : '', fails ? `${fails} FAILED` : 'all passed');
   await br.close(); web.close(); fs.rmSync(MEDIA, { recursive: true, force: true }); process.exit(errors.length || fails ? 1 : 0);

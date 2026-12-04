@@ -123,7 +123,10 @@ export function toolbarSearch(section: 'tv' | 'anime'): { el: HTMLFormElement; i
   input.addEventListener('input', () => hooks.input?.());
   input.addEventListener('change', () => hooks.change?.());
   input.addEventListener('keydown', (e) => { if (e.key === 'Escape' && hooks.esc) { e.preventDefault(); hooks.esc(); } });
-  const el = h('form', { class: 'dc-search', role: 'search', onsubmit: (e: Event) => { e.preventDefault(); if (hooks.submit) hooks.submit(input.value); else homeGo(section, input.value); } },
+  const el = h('form', { class: 'dc-search', role: 'search', onsubmit: (e: Event) => { e.preventDefault();
+    // (Nothing typed: the field takes the focus — the go button is never a dead press.)
+    if (!input.value.trim()) { input.focus(); return; }
+    if (hooks.submit) hooks.submit(input.value); else homeGo(section, input.value); } },
     h('span', { class: 'dc-search-ic', 'aria-hidden': 'true' }, icon('search')), input,
     h('button', { type: 'submit', class: 'icon-btn dc-search-go', 'aria-label': t('search'), title: t('search') }, icon('arrowRight'))) as HTMLFormElement;
   return { el, input, hooks };

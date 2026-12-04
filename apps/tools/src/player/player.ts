@@ -140,7 +140,9 @@ export function openPlayer(src: PlayerSource): void {
   const levelFill = h('i', { class: 'kt-level-fill' }); const levelPct = h('b', null, ''); const levelIcon = h('span', { class: 'kt-level-icon' });
   const level = h('div', { class: 'kt-level', role: 'status', hidden: true }, levelIcon, h('span', { class: 'kt-level-track' }, levelFill), levelPct);
   const bubble = h('b', { class: 'kt-bubble', hidden: true }); const hint = h('div', { class: 'kt-hint', role: 'note', hidden: true });
-  root.append(level, hint); document.body.append(root); let levelTimer = 0; let hintTimer = 0;
+  root.append(level, hint); document.body.append(root);
+  // (The bottom controls' height, so a card — the next episode's, the post-play one — always sits above them, never over.)
+  { const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => root.style.setProperty('--kt-bottom-h', `${bottom.offsetHeight}px`)) : null; ro?.observe(bottom); } let levelTimer = 0; let hintTimer = 0;
   // (On the back stack: Back with the screen locked only shows the unlock button; else the player closes. Its full
   // screen is a layer of its own above it — Back leaves the full screen first.)
   const unBackPlayer = pushLayer({ kind: 'player', name: 'player', on: () => root.isConnected, back: () => { if (locked) { unlockBtn.hidden = false; unlockBtn.classList.remove('faded'); return true; } close(); return true; } });

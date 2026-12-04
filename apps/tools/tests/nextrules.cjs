@@ -234,6 +234,10 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
       if (r.what === 'frame') {
         await seek(p, 1400); await sleep(2500); const early = !!(await card(p)); await seek(p, Math.ceil(dur * 0.99) - 0.5); await p.waitForSelector('.kt-next', { timeout: 6000 }).catch(() => undefined);
         const at = await p.evaluate(() => document.querySelector('.kt-video').currentTime); ok(`real ${kind}: no card at 1402 s; the card at 99 % (${at.toFixed(1)} s)`, !early && !!(await card(p)), { early, at });
+        // (P15: put away without a choice — Esc on the computer, a swipe down on the phone —; the player stays.)
+        if (kind === 'pc') await p.keyboard.press('Escape');
+        else await p.evaluate(() => { const c = document.querySelector('.kt-next'); if (!c) return; const b = c.querySelector('.kt-next-text').getBoundingClientRect(); const x = b.left + 10, y = b.top + 5; const ev = (type, yy) => c.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: x, clientY: yy })); ev('pointerdown', y); for (let i = 1; i <= 6; i++) ev('pointermove', y + i * 18); ev('pointerup', y + 108); });
+        await sleep(500); ok(`real ${kind}: ${kind === 'pc' ? 'Esc' : 'a swipe down'} puts the card away, the player stays`, !(await card(p)) && !!(await p.$('.kt-player')));
       }
       if (SHOTS) { await p.screenshot({ path: path.join(SHOTS, `P07-real-${kind === 'pc' ? 'pc1280' : 'phone412'}.png`) }); }
       await ctx.close();

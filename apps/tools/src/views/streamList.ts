@@ -110,7 +110,7 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     // (The size and language chips only when the rows have them.)
     const all = groups.flatMap((g) => g.items);
     sizeChips.replaceChildren(...(all.some((x) => x.size) ? [h('button', { type: 'button', class: 'chip small' + (!size ? ' on' : ''), onclick: () => { size = ''; draw(); } }, t('streamAllSizes')),
-      ...SIZES.map(([id], i) => h('button', { type: 'button', class: 'chip small' + (size === id ? ' on' : ''), 'data-size': id, onclick: () => { size = size === id ? '' : id; draw(); } }, i === 0 ? `≤ ${localDigits(formatBytes(2 * GB))}` : i === 1 ? `${localDigits(formatBytes(2 * GB))}–${localDigits(formatBytes(8 * GB))}` : `> ${localDigits(formatBytes(8 * GB))}`))] : []));
+      ...SIZES.map(([id], i) => h('button', { type: 'button', class: 'chip small' + (size === id ? ' on' : ''), 'data-size': id, dir: 'ltr', onclick: () => { size = size === id ? '' : id; draw(); } }, i === 0 ? `≤ ${localDigits(formatBytes(2 * GB))}` : i === 1 ? `${localDigits(formatBytes(2 * GB))}–${localDigits(formatBytes(8 * GB))}` : `> ${localDigits(formatBytes(8 * GB))}`))] : []));
     const langs = [...new Set(all.flatMap(langsOf))].slice(0, 8);
     langChips.replaceChildren(...(langs.length > 1 ? [h('button', { type: 'button', class: 'chip small' + (!lang ? ' on' : ''), onclick: () => { lang = ''; draw(); } }, t('streamAllLangs')),
       ...langs.map((l) => h('button', { type: 'button', class: 'chip small' + (lang === l ? ' on' : ''), 'data-lang': l, onclick: () => { lang = lang === l ? '' : l; draw(); } }, l))] : []));

@@ -11,6 +11,9 @@
 //   the live preview following the accent at once, «Reset appearance» with Undo bringing both back.
 //   reorder — the one reorder list (collections here; the home rows in libwalk): Alt+↓ on a handle (the focus stays),
 //   ↑/↓ buttons (disabled at the ends), a drag by the handle; targets 40/48 px, nothing touching; the sheet opaque.
+//   streams — a film's stream picker with two stand-in add-ons and the built-in torrents: «Resume from 12:34» on top,
+//   each source's group folded by its head (kept after reopening), the filters in one row (a phone's scrolls sideways,
+//   a computer's inline), the size and language chips filtering, the order chosen and kept.
 // Dark theme; shots only with --shots, names P15-*.png, taken after the opening animations; no native dialog.
 const { chromium } = require('playwright'); const fs = require('node:fs'); const path = require('node:path'); const F = require('./homefix.cjs'); const DC = require('./dialogcheck.cjs');
 const args = process.argv.slice(2); const flag = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
@@ -201,6 +204,71 @@ async function reorderWalk(br, base, lang) {
   }
 }
 
+const SGOOD = [
+  { name: 'Good 720p', title: 'Test Film 720p H.264\n💾 700 MB', url: 'https://good.example.test/v720.mp4' },
+  { name: 'Good 1080p A', title: 'Test Film 1080p WEB x265\n💾 3.5 GB', url: 'https://good.example.test/v1080a.mp4' },
+  { name: 'Good 2160p', title: 'Test Film 2160p WEB\n💾 14 GB', url: 'https://good.example.test/v2160.mp4' },
+];
+const TORRENTS = [
+  { name: 'Torrent\n1080p', title: 'Test.Film.2001.1080p.BluRay\n🇬🇧 / 🇯🇵\n👤 40 💾 1.8 GB ⚙️ SiteA', infoHash: 'a'.repeat(40) },
+  { name: 'Torrent\n720p', title: 'Test.Film.2001.720p.WEB\n🇫🇷\n👤 12 💾 900 MB ⚙️ SiteB', infoHash: 'b'.repeat(40) },
+];
+async function streamWalk(br, base, lang) {
+  for (const vp of VPS.slice(0, 2)) {
+    const tag = `${lang} ${vp.n} streams`; const { ctx, p } = await openPage(br, { ...vp, lang, settings: { addons: ['player', 'anime', 'tv'], playerWith: 'app' } }); const min = vp.pc ? 40 : 48;
+    const man = (who) => ({ id: `test.${who}`, name: `${who[0].toUpperCase()}${who.slice(1)} source`, version: '1.0.0', resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: [] });
+    await ctx.route(/example\.test\//, (r) => { const u = new URL(r.request().url()); const who = u.host.split('.')[0]; if (u.pathname.endsWith('/manifest.json')) return r.fulfill({ headers: F.cors, json: man(who) }); return r.fulfill({ headers: F.cors, json: { streams: who === 'good' ? SGOOD : [{ name: 'Other 1080p', title: 'Other copy 1080p\n💾 1.2 GB', url: 'https://other.example.test/o.mp4' }] } }); });
+    await ctx.route(/torrentio\.strem\.fun\//, (r) => r.fulfill({ headers: F.cors, json: { streams: TORRENTS } }));
+    await ctx.route(/v3-cinemeta\.strem\.io\/meta\/movie\//, (r) => r.fulfill({ headers: F.cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Test Film', genres: ['Drama'], year: '2001' } } }));
+    // (This film part watched before, with a stream kept: «Resume from 12:34».)
+    await ctx.addInitScript(() => {
+      const item = { key: 'kept', sourceId: 'stremio:test.good', sourceName: 'Good source', sourceKind: 'addon', title: 'Test Film 1080p', url: 'https://good.example.test/v1080a.mp4', release: { title: 'Test Film 1080p', link: 'https://good.example.test/v1080a.mp4', hash: '', size: 0, seeders: 0, leechers: 0, downloads: 0, accuracy: 'high', provider: 'Good source' } };
+      if (!localStorage.getItem('kt.stream.lastLink')) localStorage.setItem('kt.stream.lastLink', JSON.stringify({ 'movie|tt0000777': { at: Date.now(), url: item.url, source: 'stremio:test.good', item } }));
+      if (!localStorage.getItem('kt.player.memory')) localStorage.setItem('kt.player.memory', JSON.stringify({ 'online:tt0000777::': { pos: 754, duration: 6000, at: Date.now() } }));
+    });
+    await p.goto(`${base}#/settings/anime`); await p.waitForSelector('.repo-add input'); await p.waitForTimeout(500);
+    for (const who of ['good', 'other']) { await p.fill('.repo-add input', `https://${who}.example.test/manifest.json`); await p.click('.repo-add button'); await p.waitForFunction((n) => document.body.innerText.includes(n), `${who[0].toUpperCase()}${who.slice(1)} source`, { timeout: 20000 }); await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove())); await p.waitForTimeout(300); }
+    const open = async () => { await p.evaluate(() => { location.hash = '#/tv/movie/tt0000777'; }); await p.waitForSelector('.tv-movie'); await p.locator('.tv-movie .btn.text').first().click(); await p.waitForSelector('.stream-group[data-source="stremio:test.good"]:is(.folded, :has(.result-row))', { timeout: 15000 }); await p.waitForFunction(() => !document.querySelector('.stream-group.s-loading'), null, { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(500); };
+    await open();
+    const res = await p.$eval('.stream-resume', (b) => ({ t: b.textContent, h: Math.round(b.getBoundingClientRect().height), first: b.parentElement.firstElementChild === b })).catch(() => null);
+    ok(`${tag}: «Resume from 12:34» on top`, !!res && /12:34/.test(res.t) && res.first && res.h >= min, res);
+    const heads = await p.$$eval('.stream-group-head', (hs) => hs.map((x) => ({ tag: x.tagName, h: Math.round(x.getBoundingClientRect().height), src: x.closest('.stream-group').dataset.source })));
+    ok(`${tag}: one group per source, each head a button ${min}px tall at least`, heads.length >= 3 && heads.every((x) => x.tag === 'BUTTON' && x.h >= min), heads);
+    // one filter row
+    const fr = await p.evaluate(() => { const f = document.querySelector('.stream-filters'); const cs = [...f.querySelectorAll('.chip')].map((c) => c.getBoundingClientRect()); const sheet = document.querySelector('.stream-sheet-list').getBoundingClientRect(); return { n: cs.length, rows: new Set(cs.map((r) => Math.round(r.top))).size, scroll: f.scrollWidth > f.clientWidth + 2, inSheet: cs.every((r) => r.right <= sheet.right + 1 && r.left >= sheet.left - 1), h: Math.min(...cs.map((r) => r.height)), sizes: f.querySelectorAll('.stream-size-chips .chip').length, langs: [...f.querySelectorAll('.stream-lang-chips .chip')].map((c) => c.textContent) }; });
+    if (vp.pc) ok(`${tag}: the filters inline in the sheet (sources, quality, size, language)`, fr.n >= 10 && fr.inSheet && fr.sizes === 4 && fr.langs.length >= 3, fr);
+    else ok(`${tag}: the filters one row that scrolls sideways, chips ${min - 8}px+ tall`, fr.rows === 1 && fr.scroll && fr.sizes === 4 && fr.langs.length >= 3 && fr.h >= 40, fr);
+    ok(`${tag}: no horizontal overflow of the page`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await surface(p, tag, '.stream-sheet-list', 'the stream picker'); await shot(p, `streams-${vp.n}-${lang}`);
+    // size and language filters
+    const count = () => p.$$eval('.stream-list .result-row', (r) => r.length);
+    const all = await count(); await p.click('.stream-size-chips .chip[data-size="s"]'); await p.waitForTimeout(200);
+    const small = await p.$$eval('.stream-list .result-row .t-size', (e) => e.map((x) => x.textContent));
+    ok(`${tag}: «≤ 2 GB» leaves only the small ones (${all} → ${small.length})`, small.length > 0 && small.length < all && small.every((x) => /MB|1\.\d GB|١/.test(x)), small);
+    await p.click('.stream-size-chips .chip:not([data-size])'); await p.waitForTimeout(150);
+    await p.click('.stream-lang-chips .chip[data-lang="🇯🇵"]'); await p.waitForTimeout(200);
+    ok(`${tag}: a language chip leaves only the rows in it`, (await count()) === 1, await count());
+    await p.click('.stream-lang-chips .chip:not([data-lang])'); await p.waitForTimeout(150);
+    // fold a group, kept
+    await p.click('.stream-group[data-source="stremio:test.good"] .stream-group-head'); await p.waitForTimeout(200);
+    const fd = await p.$eval('.stream-group[data-source="stremio:test.good"]', (g) => ({ folded: g.classList.contains('folded'), rows: g.querySelectorAll('.result-row').length, exp: g.querySelector('.stream-group-head').getAttribute('aria-expanded') }));
+    ok(`${tag}: a group folds by its head (rows hidden, aria-expanded false)`, fd.folded && fd.rows === 0 && fd.exp === 'false', fd);
+    // order
+    await p.click('.stream-sort'); await p.waitForSelector('.sheet.stacked .dest-row, .sheet .dest-row input[name=kr-pick]'); await p.waitForTimeout(300);
+    await p.locator('.sheet .dest-row', { hasText: lang === 'ar' ? 'الحجم' : 'Size' }).last().click(); await p.waitForTimeout(300);
+    ok(`${tag}: the order chosen is the one setting (size)`, await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).streamChoice?.sort === 'size'));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300); await keepReload(p); await open();
+    const kept = await p.evaluate(() => ({ folded: document.querySelector('.stream-group[data-source="stremio:test.good"]').classList.contains('folded'), sort: document.querySelector('.stream-sort .pick-label').textContent }));
+    ok(`${tag}: reopened — the group still folded, the order still «${lang === 'ar' ? 'الحجم' : 'Size'}»`, kept.folded && kept.sort === (lang === 'ar' ? 'الحجم' : 'Size'), kept);
+    await p.click('.stream-group[data-source="stremio:test.good"] .stream-group-head'); await p.waitForTimeout(200);
+    const sizes = await p.$$eval('.stream-group[data-source="stremio:test.good"] .result-row', (r) => r.map((x) => x.querySelector('.result-title').textContent));
+    ok(`${tag}: …and the good source's rows largest first`, /2160p/.test(sizes[0] ?? '') && /720p/.test(sizes[sizes.length - 1] ?? ''), sizes);
+    await shot(p, `streams-sorted-${vp.n}-${lang}`);
+    ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
+    await ctx.close();
+  }
+}
+
 (async () => {
   const web = F.serve(); const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
   for (const lang of LANGS) {
@@ -208,6 +276,7 @@ async function reorderWalk(br, base, lang) {
     if (on('settings')) await settingsWalk(br, base, lang);
     if (on('theme')) await themeWalk(br, base, lang);
     if (on('reorder')) await reorderWalk(br, base, lang);
+    if (on('streams')) await streamWalk(br, base, lang);
   }
   await br.close(); web.close();
   console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
