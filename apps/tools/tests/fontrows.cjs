@@ -18,7 +18,8 @@ const serve = () => http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
 });
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); if (!c) fails++; };
-const shot = async (p, name) => { if (SHOTS) { await p.waitForTimeout(450); await p.screenshot({ path: path.join(SHOTS, `PL1-${name}.png`) }); } };
+// (A computer's settings page: the shot of the group itself — its pane scrolls by its own means.)
+const shot = async (p, name, sel) => { if (!SHOTS) return; await p.waitForTimeout(450); if (sel) await p.locator(sel).first().screenshot({ path: path.join(SHOTS, `PL1-${name}.png`) }); else await p.screenshot({ path: path.join(SHOTS, `PL1-${name}.png`) }); };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 400000).unref();
 
 async function open(br, port, kind, lang) {
@@ -60,7 +61,7 @@ async function open(br, port, kind, lang) {
       ok(`${L} the default subtitle font is the app's Uthman`, /KFGQPC Uthman Taha Naskh/.test(r.def || ''), r.def);
       await p.waitForFunction((x) => document.querySelector('#player').textContent.includes(x), T('Fonts on this computer: 3', 'خطوط هذا الحاسوب، العدد: 3'), { timeout: 5000 }).catch(() => undefined);
       ok(`${L} «Fonts on this computer: 3» from both Windows font folders`, (await p.evaluate(() => document.querySelector('#player').textContent)).includes(T('Fonts on this computer: 3', 'خطوط هذا الحاسوب، العدد: 3')));
-      await p.evaluate(() => document.querySelector('.kt-fontdir-group').scrollIntoView({ block: 'center' })); await shot(p, `fonts-pc-${lang}`);
+      await shot(p, `fonts-pc-${lang}`, '.set-sub[data-sub="subtitles"]');
       await p.tap('[data-row="subfont"]'); await p.waitForSelector('.sheet .kt-fontlist');
       ok(`${L} the default font's picker: the bundled face first, a search field`, await p.evaluate(() => !!document.querySelector('.sheet input[type=search]') && /KFGQPC Uthman/.test(document.querySelector('.sheet .kt-fontlist .dest-row')?.textContent || '')));
       await shot(p, `fonts-default-pc-${lang}`); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
@@ -83,6 +84,7 @@ async function open(br, port, kind, lang) {
       await p.tap('.sheet [data-act="swap"]'); await p.waitForTimeout(250);
       const sw = await p.evaluate(() => ({ save: [...document.querySelectorAll('.kt-key-row[data-action="savePicture"] .kt-key-chip[data-key]')].map((b) => b.dataset.key), mute: [...document.querySelectorAll('.kt-key-row[data-action="mute"] .kt-key-chip[data-key]')].map((b) => b.dataset.key), kept: localStorage.getItem('kt.player.keys') }));
       ok(`${L} swapped: S↔M, kept on this device`, sw.save[0] === 'KeyM' && sw.mute[0] === 'KeyS' && !!sw.kept, sw);
+      await shot(p, `shortcuts-pc-${lang}`, '.set-sub[data-sub="shortcuts"]');
       await p.tap(`${row('mute')} .kt-key-chip.add`); await p.keyboard.down('Control'); await p.keyboard.press('KeyW'); await p.keyboard.up('Control'); await p.waitForTimeout(200);
       ok(`${L} a system key refused with the reason`, await p.evaluate(() => /system|للنظام/.test(document.querySelector('.toast')?.textContent || '')));
       await p.tap(`${row('mute')} [data-act="reset"]`); await p.waitForTimeout(150);
@@ -91,7 +93,6 @@ async function open(br, port, kind, lang) {
       ok(`${L} Reset all: nothing kept`, await p.evaluate(() => !localStorage.getItem('kt.player.keys')));
       await p.evaluate(() => document.querySelector('.toast-act')?.click()); await p.waitForTimeout(250);
       ok(`${L} …and Undo brings them back`, await p.evaluate(() => /KeyS/.test(localStorage.getItem('kt.player.keys') || '')));
-      await p.evaluate(() => document.querySelector('.kt-keys-box').scrollIntoView({ block: 'start' })); await shot(p, `shortcuts-pc-${lang}`);
       ok(`${L} no page errors`, !errs.length, errs); await ctx.close(); }
     // ---- a phone
     { const { ctx, p, errs, go, sub } = await open(br, port, 'phone', lang); const L = `phone ${lang}:`;

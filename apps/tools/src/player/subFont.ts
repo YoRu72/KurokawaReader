@@ -83,22 +83,26 @@ export function fontRows(changed: () => void): HTMLElement[] {
     } }) as HTMLInputElement;
     const pick = (fam: string) => { updatePrefs({ subFont: fam }); show(); changed(); void draw(); };
     const row = (fam: string, label: string, sub: string, extra?: HTMLElement) => { const on = getPrefs().subFont === fam; const r = h('div', { class: 'dest-row sub-font-row' + (on ? ' on' : ''), role: 'button', tabindex: 0, onclick: () => pick(fam) }, icon(on ? 'check' : 'type'), h('span', { class: 'grow' }, h('span', { class: 'sub-font-sample', dir: 'auto', style: { fontFamily: `"${fam || DEFAULT_SUB_FONT}", sans-serif` } }, label), sub ? h('small', { class: 'src', dir: 'ltr' }, sub) : null), extra ?? null); void ensureFace(fam || DEFAULT_SUB_FONT); return r; };
+    // (PL1: the choice limited to the app's own face, the fonts added to the app and those of the reader's font folder;
+    // a search field for big folders. The default — Uthman Taha Naskh — first.)
+    const q = h('input', { type: 'search', class: 'search-input small', dir: 'auto', placeholder: t('fontsSearch'), 'aria-label': t('fontsSearch'), oninput: () => void draw() }) as HTMLInputElement;
+    const list = h('div', { class: 'dest-list kt-fontlist' }); sh.el.classList.add('p12-solid');
+    sh.body.replaceChildren(h('p', { class: 'hint' }, t('subFontHint')), q, list, file, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal', onclick: () => file.click() }, icon('plus'), t('subFontAdd'))));
     const draw = async () => {
-      const lib = await F.library(); const cur = getPrefs().subFont;
-      const known = new Set(lib.flatMap((x) => x.families));
-      sh.body.replaceChildren(
-        h('p', { class: 'hint' }, t('subFontHint')),
-        row('', t('subFontBundled', { name: DEFAULT_SUB_FONT }), t('subFontBundledHint')),
-        ...lib.map((x) => row(x.families[0] ?? x.file, x.families[0] ?? x.file, `${x.file} · ${formatBytes(x.size)}`, iconButton('trash', t('remove'), (ev) => { ev.stopPropagation(); /* (undo-redo) held, with Undo */ void F.removeFontWithUndo(x, () => void draw()); }))),
-        ...(cur && !known.has(cur) ? [row(cur, cur, t('subFontInstalled'))] : []),
-        file,
-        h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal', onclick: () => file.click() }, icon('plus'), t('subFontAdd'))),
+      const lib = await F.library(); const cur = getPrefs().subFont; const k = q.value.trim().toLowerCase(); const hit = (n: string) => !k || n.toLowerCase().includes(k);
+      const known = new Set(lib.flatMap((x) => x.families)); const folder = ((await F.folderIndex().catch(() => null)) ?? []).filter((x) => x.families[0] && !known.has(x.families[0]));
+      const seen = new Set<string>();
+      list.replaceChildren(
+        ...(hit(DEFAULT_SUB_FONT) ? [row('', t('subFontBundled', { name: DEFAULT_SUB_FONT }), t('subFontBundledHint'))] : []),
+        ...lib.filter((x) => hit(x.families[0] ?? x.file)).map((x) => row(x.families[0] ?? x.file, x.families[0] ?? x.file, `${x.file} · ${formatBytes(x.size)}`, iconButton('trash', t('remove'), (ev) => { ev.stopPropagation(); /* (undo-redo) held, with Undo */ void F.removeFontWithUndo(x, () => void draw()); }))),
+        ...folder.filter((x) => hit(x.families[0]) && !seen.has(x.families[0]) && seen.add(x.families[0])).slice(0, 200).map((x) => row(x.families[0], x.families[0], x.path.split(/[\\/]/).pop() ?? '')),
+        ...(cur && !known.has(cur) && !seen.has(cur) ? [row(cur, cur, t('subFontInstalled'))] : []),
       );
     };
     await draw();
   };
   return [
-    h('div', { class: 'row' }, h('span', null, t('subFont')), h('button', { type: 'button', class: 'btn tonal small sub-font-btn', onclick: () => void choose() }, icon('type'), name)),
+    h('div', { class: 'row' }, h('span', null, t('subFontDefault'), h('small', { class: 'src' }, t('subFontDefaultHint'))), h('button', { type: 'button', class: 'btn tonal small sub-font-btn', 'data-row': 'subfont', onclick: () => void choose() }, icon('type'), name)),
     h('label', { class: 'row switch-row' }, h('span', null, t('subFontAss'), h('small', { class: 'src' }, t('subFontAssHint'))), h('input', { type: 'checkbox', checked: getPrefs().subFontAss, onchange: (e: Event) => { updatePrefs({ subFontAss: (e.target as HTMLInputElement).checked }); changed(); } })),
   ];
 }

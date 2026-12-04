@@ -547,24 +547,7 @@ export function addonFields(into: HTMLElement, list: AddonEntry[], lang: string)
  *  how many fonts it holds, Rescan, Change, Forget and the list of them; a computer's installed fonts; font files
  *  added to the app one by one. */
 function fontRows(desktop: boolean): HTMLElement[] {
-  const D = import('../player/fontDir'); const F = import('../player/fonts'); const R = import('../player/fontResolve');
-  /* ---- the default subtitle font ---- */
-  const defName = h('span', { class: 'sub-font-now', dir: 'auto' });
-  const showDef = async () => { const { DEFAULT_SUB_FONT } = await R; const f = getPrefs().subFont || DEFAULT_SUB_FONT; defName.textContent = getPrefs().subFont ? f : t('subFontBundled', { name: f }); defName.style.fontFamily = `"${f}", sans-serif`; void import('../player/subFont').then((m) => m.ensureFace(f)); };
-  void showDef();
-  const chooseDef = async () => {
-    const [{ DEFAULT_SUB_FONT }, f] = await Promise.all([R, F]); const { updatePrefs } = await import('../player/prefs'); const SF = await import('../player/subFont');
-    const sh = openSheet(t('subFontDefault'), t('close')); sh.el.classList.add('solid');
-    const q = h('input', { type: 'search', class: 'search-input small', dir: 'auto', placeholder: t('fontsSearch'), 'aria-label': t('fontsSearch') }) as HTMLInputElement;
-    const list = h('div', { class: 'dest-list kt-fontlist' });
-    const fams: { fam: string; sub: string }[] = [{ fam: '', sub: t('subFontBundledHint') }];
-    for (const x of await f.library()) if (x.families[0]) fams.push({ fam: x.families[0], sub: `${x.file} · ${formatBytes(x.size)}` });
-    for (const x of (await f.folderIndex().catch(() => null)) ?? []) if (x.families[0] && !fams.some((y) => y.fam === x.families[0])) fams.push({ fam: x.families[0], sub: x.path.split(/[\\/]/).pop() ?? '' });
-    const draw = () => { const k = q.value.trim().toLowerCase(); const cur = getPrefs().subFont;
-      list.replaceChildren(...fams.filter((x) => !k || (x.fam || DEFAULT_SUB_FONT).toLowerCase().includes(k)).slice(0, 300).map((x) => { const name = x.fam || DEFAULT_SUB_FONT; const on = cur === x.fam; if (x.fam) void SF.ensureFace(x.fam);
-        return h('button', { type: 'button', class: 'dest-row sub-font-row' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { updatePrefs({ subFont: x.fam }); void showDef(); draw(); } }, icon(on ? 'check' : 'type'), h('span', { class: 'grow' }, h('span', { class: 'sub-font-sample', dir: 'auto', style: { fontFamily: `"${name}", sans-serif` } }, x.fam ? name : t('subFontBundled', { name })), h('small', { class: 'src', dir: 'auto' }, x.sub))); })); };
-    q.addEventListener('input', draw); void SF.ensureFace(DEFAULT_SUB_FONT); draw(); sh.body.append(q, list);
-  };
+  const D = import('../player/fontDir'); const F = import('../player/fonts');
   /* ---- the folder ---- */
   const folderBox = h('div', { class: 'kt-fontdir' });
   const file = h('input', { type: 'file', multiple: true, accept: '.ttf,.otf,.ttc,.otc,.woff,.woff2', hidden: true, onchange: async (e: Event) => { const fs = Array.from((e.target as HTMLInputElement).files ?? []); if (!fs.length) return; const n = await (await F).addFonts(fs); toast(t('fontsAdded', { n: localDigits(n) })); void drawFolder(); } }) as HTMLInputElement;
@@ -578,7 +561,7 @@ function fontRows(desktop: boolean): HTMLElement[] {
     catch { /* the state says it */ } finally { progress = null; void drawFolder(); }
   };
   const foundSheet = async () => {
-    const ix = (await (await F).folderIndex().catch(() => null)) ?? []; const sh = openSheet(t('fontsList'), t('close')); sh.el.classList.add('solid');
+    const ix = (await (await F).folderIndex().catch(() => null)) ?? []; const sh = openSheet(t('fontsList'), t('close')); sh.el.classList.add('p12-solid');
     const q = h('input', { type: 'search', class: 'search-input small', dir: 'auto', placeholder: t('fontsSearch'), 'aria-label': t('fontsSearch') }) as HTMLInputElement; const list = h('div', { class: 'dest-list kt-fontlist' });
     const fams = [...new Map(ix.map((x) => [x.families[0] ?? '', x])).values()].filter((x) => x.families[0]).sort((a, b) => a.families[0].localeCompare(b.families[0]));
     const draw = () => { const k = q.value.trim().toLowerCase(); const shown = fams.filter((x) => !k || x.families.some((n) => n.toLowerCase().includes(k))).slice(0, 400);
@@ -611,7 +594,6 @@ function fontRows(desktop: boolean): HTMLElement[] {
     void draw();
   };
   return [
-    h('div', { class: 'row' }, h('span', null, t('subFontDefault'), h('small', { class: 'src' }, t('subFontDefaultHint'))), h('button', { type: 'button', class: 'btn tonal small sub-font-btn', 'data-row': 'subfont', onclick: () => void chooseDef() }, icon('type'), defName)),
     h('p', { class: 'hint' }, t('fontsHint')),
     ...(sys ? [sys] : []),
     h('div', { class: 'kt-fontdir-group', 'data-row': 'fontdir' }, h('span', { class: 'kt-fontdir-title' }, desktop ? t('fontsDirPc') : t('fontsDirPhone2')), folderBox),

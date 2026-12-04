@@ -5085,7 +5085,7 @@ export const ar: Partial<Strings> = {
   scSeekBackLong: "الترجيع دقيقة",
   scHome: "الانتقال إلى البداية",
   scEnd: "الانتقال إلى النهاية",
-  scSeekPercent: "الانتقال إلى ٠–٩٠٪",
+  scSeekPercent: "الانتقال إلى 0–90٪",
   scVolUp: "رفع الصوت",
   scVolDown: "خفض الصوت",
   scSubEarlier: "تقديم الترجمة",

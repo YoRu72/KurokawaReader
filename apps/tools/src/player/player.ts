@@ -84,7 +84,7 @@ export function openPlayer(src: PlayerSource): void {
   // (Everything the player hangs on the window or the document is taken off in one place when it closes.)
   const offs: (() => void)[] = []; const listen = <K extends string>(target: EventTarget, type: K, fn: (e: never) => void, opts?: AddEventListenerOptions) => { target.addEventListener(type, fn as EventListener, opts); offs.push(() => target.removeEventListener(type, fn as EventListener, opts)); };
   // ---- state
-  let controlsOn = true; let hideTimer = 0; let locked = false; let speed = P.defaultSpeed; let zoom = 1; let panX = 0, panY = 0; let aspect = (P.rememberAspect !== false ? mem?.aspect : undefined) ?? P.aspect; let abA: number | null = null, abB: number | null = null;
+  let controlsOn = true; let hideTimer = 0; let locked = false; let speed = P.defaultSpeed; let zoom = 1; let panX = 0, panY = 0; let aspect = (P.rememberAspect !== false ? mem?.aspect : undefined) ?? P.aspect; let abA: number | null = null, abB: number | null = null; /** (PL1) The marks loop only when set as the A/B loop (the «a» key / the tools' A/B); the strip's A and B mark a range without looping. */ let abLoops = false;
   let repeat = P.repeat; let rotate = 0; let flipH = false, flipV = false; let crop = ''; let marks: Bookmark[] = mem?.marks ?? [];
   let sound: SoundGraph | null = null; let preview: SeekPreview | null = null; let boost = 1; let brightness = P.rememberBrightness ? P.brightness : 1; let sleepAt = 0; let watchedSent = false; let fps = 0; let pictureOff = false;
   let graphFailed = false;
@@ -100,7 +100,7 @@ export function openPlayer(src: PlayerSource): void {
   const bar = h('div', { class: 'kt-seek', role: 'slider', tabindex: '0', 'aria-label': t('seekBar') }, h('div', { class: 'kt-buf' }), h('div', { class: 'kt-played' }), h('div', { class: 'kt-knob' }), h('i', { class: 'kt-mark a', hidden: true }), h('i', { class: 'kt-mark b', hidden: true }));
   const playBtn = iconButton('play', t('play'), () => toggle()); playBtn.classList.add('kt-play');
   const speedBtn = h('button', { type: 'button', class: 'kt-chip', onclick: () => speedSheet() }, `${localDigits(speed)}×`);
-  const abBtn = h('button', { type: 'button', class: 'kt-chip', 'aria-label': t('abStrip'), title: t('abStrip'), onclick: () => toggleAbStrip() }, 'A/B');
+  const abBtn = h('button', { type: 'button', class: 'kt-chip', 'aria-label': t('abStrip'), title: t('abStrip'), onclick: () => { abPress(); if (abA === null && abB === null) { if (!markerOn()) toggleAbStrip(false); } else if (!abStrip) toggleAbStrip(true); } }, 'A/B');
   const aspectBtn = h('button', { type: 'button', class: 'kt-chip', onclick: () => cycleAspect() }, t('aspectFit'));
   const skipBtn = h('button', { type: 'button', class: 'kt-chip', title: t('skipAhead'), onclick: () => seekBy(getPrefs().skipAmount) }, `+${localDigits(P.skipAmount)}`);
   // Your own buttons (another player's custom buttons), before the built-in ones.
@@ -301,7 +301,7 @@ export function openPlayer(src: PlayerSource): void {
     // (Nothing read while there is no video — the close's or a stream's new request emptied it: its 0 is not a place.)
     if (playerGone || video.readyState < 1) return;
     const d = video.duration || 0, c = video.currentTime;
-    if (abA !== null && abB !== null && c >= abB) video.currentTime = abA;
+    if (abLoops && abA !== null && abB !== null && c >= abB) video.currentTime = abA;
     timeNow.textContent = fmtTime(c); if (d) timeEnd.textContent = endsAt ? t('endsAt', { t: new Date(Date.now() + ((d - c) / (video.playbackRate || 1)) * 1000).toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' }) }) : getPrefs().showRemaining ? `−${fmtTime((d - c) / (video.playbackRate || 1))}` : fmtTime(d); if (d) (bar.querySelector('.kt-played') as HTMLElement).style.width = `${(c / d) * 100}%`; (bar.querySelector('.kt-knob') as HTMLElement).style.insetInlineStart = d ? `${(c / d) * 100}%` : '0';
     S.drawSubs(c); if (d) { bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', String(Math.round(d))); bar.setAttribute('aria-valuenow', String(Math.round(c))); bar.setAttribute('aria-valuetext', fmtTime(c)); }
     if (Math.abs(c - lastSavedAt) >= 5 || c < lastSavedAt) { lastSavedAt = c; void import('./returnTo').then((r) => r.touchPlayerOpen()); keepPlace(key, placeAt(c, d), src); }
@@ -559,7 +559,7 @@ export function openPlayer(src: PlayerSource): void {
   listen(window, 'keydown', onKey); listen(window, 'keyup', onKey);
 
   // ---- A/B, aspect, screenshot, pip, fullscreen
-  function abPress() { if (abA === null) { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); } else if (abB === null) { abB = Math.max(abA + 0.5, video.currentTime); flashText(`B ${fmtTime(abB)}`); abBtn.classList.add('on'); } else { abA = abB = null; abBtn.classList.remove('on'); flashText(t('abOff')); } drawMarks(); abStrip?.refresh(); }
+  function abPress() { if (abA === null) { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); } else if (abB === null) { abB = Math.max(abA + 0.5, video.currentTime); abLoops = true; flashText(`B ${fmtTime(abB)}`); abBtn.classList.add('on'); } else { abA = abB = null; abBtn.classList.remove('on'); flashText(t('abOff')); } drawMarks(); abStrip?.refresh(); }
   function drawMarks() {
     const d = video.duration || 1; const a = bar.querySelector('.kt-mark.a') as HTMLElement, b = bar.querySelector('.kt-mark.b') as HTMLElement; a.hidden = abA === null; b.hidden = abB === null; if (abA !== null) a.style.insetInlineStart = `${(abA / d) * 100}%`; if (abB !== null) b.style.insetInlineStart = `${(abB / d) * 100}%`;
     bar.querySelectorAll('.kt-bm').forEach((x) => x.remove()); if (video.duration) for (const m of marks) bar.append(h('i', { class: 'kt-bm', title: m.label, style: { insetInlineStart: `${(m.t / d) * 100}%` } }));
@@ -579,12 +579,12 @@ export function openPlayer(src: PlayerSource): void {
   const abMarks = (): AB.AbMarks => ({ a: abA, b: abB });
   const syncAb = () => { abBtn.classList.toggle('on', abA !== null && abB !== null); drawMarks(); abStrip?.el.classList.toggle('pending', abA !== null && abB === null); abStrip?.refresh(); };
   /** A set here (again: moved). `quiet`: from the strip (its own label shows the time). */
-  function abSetA(quiet = false) { const m = AB.setA(abMarks(), video.currentTime); abA = m.a; abB = m.b; abState = pressA(abState, video.currentTime); if (!quiet) flashText(`A ${fmtTime(abA ?? 0)}`); syncAb(); }
+  function abSetA(quiet = false) { abLoops = false; const m = AB.setA(abMarks(), video.currentTime); abA = m.a; abB = m.b; abState = pressA(abState, video.currentTime); if (!quiet) flashText(`A ${fmtTime(abA ?? 0)}`); syncAb(); }
   /** B set here: only after A (else refused — the strip shakes); the segment kept for Capture too. */
   function abSetB(quiet = false) {
     const r = AB.setB(abMarks(), video.currentTime); if (!r.ok) { abStrip?.shake('b'); flashText(t(abA === null ? 'abNeedA' : 'abBAfterA')); return; }
     abB = r.marks.b; if (!quiet) flashText(`B ${fmtTime(abB ?? 0)}`);
-    const s2 = pressB(abState, video.currentTime, segList, video.duration || 0); if (s2.added) { abState = s2.state; segList = s2.segs; setFileSegs(segSrc, segList); if (!quiet) segDone(s2.added); }
+    const s2 = pressB(abState, video.currentTime, segList, video.duration || 0); if (s2.added) { abState = s2.state; segList = s2.segs; setFileSegs(segSrc, segList); segDone(s2.added); }
     syncAb();
   }
   function abClear() { const r = AB.clearAb(abMarks()); abA = abB = null; abState = { pending: null }; syncAb(); if (r.close) toggleAbStrip(false); else flashText(t('abOff')); }
