@@ -753,7 +753,7 @@ async function cap3b(br, port, lang, kind) {
   // A download coming: «41 % · 12 MB of 30 MB» on the app's bar.
   await emit(task(Math.round(12.4 * MB), 31037849));
   const wantK = lang === 'ar' ? /^\d+ % · .+ من .+$/ : /^\d+ % · .+ of .+$/;
-  ok(`${L}: a download on its way — «% · done of total», the bar's share`, await until(p, (re) => { const x = document.querySelector('.cap-ep-dl .kt-prog-text')?.textContent || ''; return new RegExp(re).test(x) && /^4\d/.test(x) && document.querySelector('.cap-ep-dl .task-bar')?.getAttribute('aria-valuenow') === x.split(' ')[0]; }, wantK.source, 8000), await p.$eval('.cap-ep-dl', (e) => e.textContent).catch(() => null));
+  ok(`${L}: a download on its way — «% · done of total», the bar's share`, await until(p, (re) => { const x = (document.querySelector('.cap-ep-dl .kt-prog-text')?.textContent || '').replace(/[\u2066-\u2069]/g, ''); return new RegExp(re).test(x) && /^4\d/.test(x) && document.querySelector('.cap-ep-dl .task-bar')?.getAttribute('aria-valuenow') === x.split(' ')[0]; }, wantK.source, 8000), await p.$eval('.cap-ep-dl', (e) => e.textContent).catch(() => null));
   ok(`${L}: …figures of one width (tabular)`, await p.$eval('.cap-ep-dl .kt-prog-text', (e) => getComputedStyle(e).fontVariantNumeric.includes('tabular-nums')));
   await shot3(p, `progress-${kind}-${lang}`);
   // The size not known: only what came, the bar sliding (no made-up share).

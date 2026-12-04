@@ -3635,7 +3635,7 @@ export const ja: Partial<Strings> = {
   capDropVideo: "キャプチャを保存したらキャッシュの動画を削除",
   capDropVideoHint: "エピソードのキャプチャがすべて保存されたときだけ",
   capEpMore: "その他",
-  dlProgressLine: "{pct} % · {done} / {total}",
+  dlProgressLine: "{pct} · {done} / {total}",
   dlBatchOf: "{i} / {n}",
   capAutoSave: "キャプチャを自動で保存",
   capAutoSaveHint: "オフ：保存するまで結果はアプリ内にとどまります",

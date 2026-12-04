@@ -4739,7 +4739,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   capDropVideo: "Delete the cached video after saving its captures",
   capDropVideoHint: "Only once all of an episode's captures are saved",
   capEpMore: "More",
-  dlProgressLine: "{pct} % · {done} of {total}",
+  dlProgressLine: "{pct} · {done} of {total}",
   dlBatchOf: "{i} of {n}",
   capAutoSave: "Save captures automatically",
   capAutoSaveHint: "Off: results stay in the app until you save them",

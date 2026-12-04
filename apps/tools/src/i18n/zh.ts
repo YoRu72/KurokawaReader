@@ -3635,7 +3635,7 @@ export const zh: Partial<Strings> = {
   capDropVideo: "保存截图后删除缓存的视频",
   capDropVideoHint: "仅当一集的截图全部保存后",
   capEpMore: "更多",
-  dlProgressLine: "{pct} % · {done} / {total}",
+  dlProgressLine: "{pct} · {done} / {total}",
   dlBatchOf: "第 {i} 个，共 {n} 个",
   capAutoSave: "自动保存截图",
   capAutoSaveHint: "关闭时，结果留在应用内，直到你保存",

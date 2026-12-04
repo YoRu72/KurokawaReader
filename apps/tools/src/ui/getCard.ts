@@ -65,7 +65,7 @@ export async function getCard(o: GetCardOptions): Promise<boolean> {
         const all = sizes.reduce((a, b) => a + b, 0); const sum = got.reduce((a, b) => a + b, 0); const known = sizes.every((x) => x > 0);
         const of = known && all ? Math.min(1, sum / all) : null; const p = of === null ? null : pctOf(sum, all);
         overall.classList.toggle('indeterminate', of === null); (overall.firstChild as HTMLElement).style.width = of === null ? '' : `${p}%`;
-        const share = p === null ? '' : `${localDigits(p)} %`; const head = rows.length > 1 ? t('dlBatchOf', { i: localDigits(Math.min(cur + 1, rows.length)), n: localDigits(rows.length) }) : '';
+        const share = p === null ? '' : `\u2066${localDigits(p)} %\u2069`; const head = rows.length > 1 ? t('dlBatchOf', { i: localDigits(Math.min(cur + 1, rows.length)), n: localDigits(rows.length) }) : '';
         get.lastChild!.textContent = pct.textContent = [head, share].filter(Boolean).join(' · ') || formatBytes(sum);
       };
       const later2 = throttled(paint, 250);

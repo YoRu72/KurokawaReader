@@ -4,10 +4,12 @@
 export interface ProgWords {
   bytes(n: number): string;
   digits(n: number | string): string;
-  /** «{pct} % · {done} of {total}». */
+  /** «{pct} · {done} of {total}» ({pct} already «42 %»). */
   line(pct: string, done: string, total: string): string;
   /** «{i} of {n}». */
   batch(i: string, n: string): string;
+  /** A share in words («42 %»; kept in its own left-to-right order inside a right-to-left line). */
+  pct?(p: string): string;
 }
 /** The share done in whole percent, never 100 before the end (floored), null when the total is unknown. */
 export function pctOf(done: number, total: number): number | null {
@@ -19,12 +21,13 @@ export interface ProgState { done: number; total?: number; /** A batch: which it
 /** The words and the bar's share (null: indeterminate). */
 export function progressText(s: ProgState, w: ProgWords): { text: string; share: number | null } {
   const total = s.total && s.total > 0 ? s.total : 0; const pct = pctOf(s.done, total);
-  const bytes = pct === null ? w.bytes(Math.max(0, s.done || 0)) : w.line(w.digits(pct), w.bytes(Math.min(Math.max(0, s.done), total)), w.bytes(total));
+  const P = (p: number) => (w.pct ? w.pct(w.digits(p)) : `${w.digits(p)} %`);
+  const bytes = pct === null ? w.bytes(Math.max(0, s.done || 0)) : w.line(P(pct), w.bytes(Math.min(Math.max(0, s.done), total)), w.bytes(total));
   if (!s.item || s.item.n <= 1) return { text: bytes, share: pct === null ? null : pct / 100 };
   // (A batch: the item counted, then the batch's own share when it is known — the item's bytes after it.)
   const bp = s.item.share !== undefined ? pctOf(s.item.share * 1000, 1000) : pct;
   const head = w.batch(w.digits(Math.min(s.item.i, s.item.n)), w.digits(s.item.n));
-  return { text: bp === null ? `${head} · ${bytes}` : pct === null ? `${head} · ${w.digits(bp)} % · ${bytes}` : `${head} · ${bytes}`, share: bp === null ? null : bp / 100 };
+  return { text: bp === null ? `${head} · ${bytes}` : pct === null ? `${head} · ${P(bp)} · ${bytes}` : `${head} · ${bytes}`, share: bp === null ? null : bp / 100 };
 }
 /** Calls `fn` at most every `ms` (4 a second by default), the last call never lost. `now` and `later` handed in for the tests. */
 export function throttled<A extends unknown[]>(fn: (...a: A) => void, ms = 250, now: () => number = () => Date.now(), later: (f: () => void, ms: number) => unknown = (f, m) => setTimeout(f, m)): ((...a: A) => void) & { flush(): void } {

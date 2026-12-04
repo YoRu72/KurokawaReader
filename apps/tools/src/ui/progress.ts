@@ -4,7 +4,7 @@ import { h } from './dom';
 import { t, formatBytes, localDigits } from '../i18n';
 import { progressText, throttled, type ProgState, type ProgWords } from './progressText';
 
-export const progWords = (): ProgWords => ({ bytes: formatBytes, digits: (n) => localDigits(n), line: (pct, done, total) => t('dlProgressLine', { pct, done, total }), batch: (i, n) => t('dlBatchOf', { i, n }) });
+export const progWords = (): ProgWords => ({ bytes: formatBytes, digits: (n) => localDigits(n), line: (pct, done, total) => t('dlProgressLine', { pct, done, total }), batch: (i, n) => t('dlBatchOf', { i, n }), pct: (p) => `\u2066${p} %\u2069` });
 /** The words alone (a card's own line). */
 export const progLine = (s: ProgState): string => progressText(s, progWords()).text;
 

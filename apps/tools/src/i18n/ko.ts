@@ -3635,7 +3635,7 @@ export const ko: Partial<Strings> = {
   capDropVideo: "캡처를 저장한 뒤 캐시 동영상 삭제",
   capDropVideoHint: "에피소드의 캡처가 모두 저장된 때만",
   capEpMore: "더 보기",
-  dlProgressLine: "{pct} % · {done} / {total}",
+  dlProgressLine: "{pct} · {done} / {total}",
   dlBatchOf: "{n}개 중 {i}",
   capAutoSave: "캡처 자동 저장",
   capAutoSaveHint: "끄면 저장할 때까지 결과가 앱 안에만 있습니다",

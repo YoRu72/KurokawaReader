@@ -4734,7 +4734,7 @@ export const ar: Partial<Strings> = {
   capDropVideo: "حذف المقطع المؤقت بعد حفظ لقطاته",
   capDropVideoHint: "إذا حُفظت لقطات الحلقة كلها فحسب",
   capEpMore: "المزيد",
-  dlProgressLine: "{pct} % · {done} من {total}",
+  dlProgressLine: "{pct} · {done} من {total}",
   dlBatchOf: "{i} من {n}",
   capAutoSave: "حفظ اللقطات تلقائيًّا",
   capAutoSaveHint: "إذا عُطِّل بقيت النتائج في التطبيق حتى تحفظها",

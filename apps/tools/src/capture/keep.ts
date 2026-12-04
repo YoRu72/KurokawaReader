@@ -103,11 +103,11 @@ export function afterSave(e: LibEpisode, p: Partial<SectionPrefs> | undefined): 
 /** «Clear cache»: what goes — the cached videos (each episode's), the unsaved results (their count, pinned among them
  *  said apart), the scan cache and the pictures of episodes — and what stays: every saved result and anything on the
  *  device. `sizes`: the bytes of each video (by path), of the working storage's unsaved files and left-overs, of the scans. */
-export interface CachePlan { videos: { epId: string; path: string; bytes: number }[]; unsaved: number; pinned: number; files: string[]; bytes: number }
+export interface CachePlan { videos: { epId: string; path: string; bytes: number }[]; unsaved: number; pinned: number; files: string[]; bytes: number; scans: number }
 export function cachePlan(lib: Library, sizes: { videos: Record<string, number>; unsaved: number; scans: number }): CachePlan {
   const videos = lib.episodes.filter(hasCachedVideo).map((e) => ({ epId: e.id, path: e.src, bytes: sizes.videos[e.src] ?? 0 }));
   const un = unsavedItems(lib);
-  return { videos, unsaved: un.length, pinned: un.filter((x) => x.pinned).length, files: un.map((x) => x.path), bytes: videos.reduce((a, v) => a + v.bytes, 0) + sizes.unsaved + sizes.scans };
+  return { videos, unsaved: un.length, pinned: un.filter((x) => x.pinned).length, files: un.map((x) => x.path), scans: sizes.scans, bytes: videos.reduce((a, v) => a + v.bytes, 0) + sizes.unsaved + sizes.scans };
 }
 /** The cache cleared in the list: the videos marked gone, the unsaved results taken off. */
 export function applyCachePlan(lib: Library, plan: CachePlan): Library {

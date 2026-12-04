@@ -20,16 +20,10 @@ export function saveNotice(onClose: () => void): HTMLElement | null {
   const close = iconButton('close', t('close'), () => { setPrefs({ saveNotice: true }); onClose(); }); close.setAttribute('data-act', 'notice-close');
   return h('div', { class: 'cap-save-notice', role: 'status' }, icon('info'), h('span', { class: 'grow' }, t('capNoAutoSaveNotice')), close);
 }
-/** What the unsaved results and the left-over working files take: how many results, how many bytes. */
+/** What the unsaved results and the left-over working files take: how many results, how many bytes (saved results'
+ *  working copies are not counted: «Clear unsaved» leaves them). */
 export async function workUsage(): Promise<{ n: number; bytes: number }> {
-  const n = unsavedItems(getLib()).length; const io = captureIO(); if (io.kind === 'web') return { n, bytes: 0 };
-  const dir = await workDir().catch(() => ''); if (!dir) return { n, bytes: 0 }; let bytes = 0;
-  for (const name of await io.names(dir)) {
-    const p = io.join(dir, name); const kids = await io.names(p);
-    if (!kids.length) { bytes += (await statOf(p))?.size ?? 0; continue; }
-    for (const k of kids) bytes += (await statOf(io.join(p, k)))?.size ?? 0;
-  }
-  return { n, bytes };
+  const c = await cacheInfo(); return { n: c.unsaved, bytes: Math.max(0, c.bytes - c.videos.reduce((a, v) => a + v.bytes, 0) - c.scans) };
 }
 /** «Clear unsaved»: off the list at once, «Undo» offered; the files deleted when its chance is over (with the working
  *  storage's left-overs: folders no listed result is in, a run in progress left alone). */

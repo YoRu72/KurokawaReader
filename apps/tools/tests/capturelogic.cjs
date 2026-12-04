@@ -554,8 +554,8 @@ ok('preset removed', C.allPresets(C.removePreset(st, st.presets[0].id)).length =
 /* ---------- Tools 0.25.1: progress in words; videos from links and the cache ---------- */
 {
   const fmt = (n) => { if (n < 1024) return `${n} B`; const u = ['KB', 'MB', 'GB', 'TB']; let i = -1; do { n /= 1024; i++; } while (n >= 1024 && i < 3); return `${n.toFixed(n < 10 ? 1 : 0)} ${u[i]}`; };
-  const EN = { bytes: fmt, digits: String, line: (p, d, t) => `${p} % · ${d} of ${t}`, batch: (i, n) => `${i} of ${n}` };
-  const AR = { bytes: (n) => fmt(n).replace('MB', 'ميغابايت').replace('GB', 'قيقابايت').replace('KB', 'كيلوبايت'), digits: String, line: (p, d, t) => `${p} % · ${d} من ${t}`, batch: (i, n) => `${i} من ${n}` };
+  const EN = { bytes: fmt, digits: String, line: (p, d, t) => `${p} · ${d} of ${t}`, batch: (i, n) => `${i} of ${n}` };
+  const AR = { bytes: (n) => fmt(n).replace('MB', 'ميغابايت').replace('GB', 'قيقابايت').replace('KB', 'كيلوبايت'), digits: String, line: (p, d, t) => `${p} · ${d} من ${t}`, batch: (i, n) => `${i} من ${n}` };
   const MB = 1024 * 1024;
   ok('progress: known total — «42 % · 12 MB of 29 MB»', C.progressText({ done: 12.4 * MB, total: 29.6 * MB }, EN).text === '41 % · 12 MB of 30 MB' && Math.abs(C.progressText({ done: 12.4 * MB, total: 29.6 * MB }, EN).share - 0.41) < 1e-9, C.progressText({ done: 12.4 * MB, total: 29.6 * MB }, EN));
   ok('progress: total unknown — only what came, no share (indeterminate)', C.progressText({ done: 12.4 * MB }, EN).text === '12 MB' && C.progressText({ done: 12.4 * MB, total: 0 }, EN).share === null);
