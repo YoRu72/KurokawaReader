@@ -330,6 +330,8 @@ else {
   void import('./downloads/trackers').then((m) => m.startTrackers());
   // (Watched episodes let go after the days chosen.)
   if (getSettings().addons.includes('anime') || getSettings().addons.includes('tv')) void import('./downloads/episodeCache').then((m) => m.startEpisodeCache());
+  // (AN3) The folder layout kept by itself: finished downloads tidied into it, its root watched.
+  void import('./downloads/tidy').then((m) => m.startTidy());
   if (getSettings().addons.includes('video')) void import('./video/ytdlp').then((m) => m.autoUpdateVideo());
   });
   // (Everything that works in the background starts once the first screen is drawn — not before it: the list is

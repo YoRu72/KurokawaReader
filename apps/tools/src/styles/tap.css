@@ -1,7 +1,8 @@
 /* The UI sweep (0.25, P03): what tests/sizewalk.cjs audits, once, here. A control is at least --tap tall and wide
-   (40 px with a mouse, 48 px on a phone), two controls never touch (4 px between), a label is never wrapped inside
-   a button, nothing native draws a spinner. Loaded last, so it overrides the older sizes. */
-html { --tap: 48px; --tap-gap: 4px; }
+   (40 px with a mouse, 48 px on a phone), two controls never touch (--tap-gap, 8 px between, side by side or stacked:
+   GAP1), a label is never wrapped inside a button, nothing native draws a spinner. Loaded last, so it overrides the
+   older sizes. Space goes on the container (gap), not on the children. */
+html { --tap: 48px; --tap-gap: 8px; }
 html.pc { --tap: 40px; }
 
 /* ---------- sizes ---------- */
@@ -23,7 +24,7 @@ html:not(.pc) .card > h3.card-title, html:not(.pc) .card .card-title { min-heigh
 .screen-colour { width: var(--tap); height: var(--tap); }
 .cap-swatch { min-width: var(--tap); min-height: var(--tap); }
 
-/* ---------- apart (4 px at least) ---------- */
+/* ---------- apart (--tap-gap at least) ---------- */
 .topbar .topbar-actions { gap: var(--tap-gap); }
 .chip-row, .chip-row.tv-genres { gap: 8px; }
 .chip-row.tv-genres { display: flex; flex-wrap: wrap; }
@@ -31,6 +32,12 @@ html:not(.pc) .card > h3.card-title, html:not(.pc) .card .card-title { min-heigh
 .add-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px; }
 .add-tools > .btn { justify-content: center; }
 :root:root .icon-btn + .icon-btn { margin-inline-start: var(--tap-gap); }
+/* (A container that spaces its children with gap owns the space: no second margin on top.) */
+:root:root :is(.topbar-actions, .ep-actions, .task-actions, .task-card, .row-actions, .kt-key-chips, .app-actions, .chip-row) > .icon-btn + .icon-btn { margin-inline-start: 0; }
+/* (A settings row's control cell holding two controls — a picker and its helper button: «Automatic» + «Speed test» —:
+   side by side when the row is wide enough, else the second under the first, end edges in line, --tap-gap apart.) */
+.settings-view .row > .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--tap-gap); min-width: 0; }
+html.pc .settings-view .card .row > .row { flex: none; flex-wrap: nowrap; } /* (a computer's row is wide enough: one line) */
 
 /* ---------- pager dots: a small mark with a hit area of the tap size ---------- */
 :root:root .dc-dot { position: relative; }
@@ -52,11 +59,11 @@ html:not(.pc) .screen-range input, .screen-range input { min-height: var(--tap);
 .courses-body .row-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
 .courses-body .row-actions > .btn { justify-content: center; }
 .task-name { overflow-wrap: anywhere; }
-.cap-swatch { margin: var(--tap-gap); }
+.cap-swatch { margin: calc(var(--tap-gap) / 2); }
 html:not(.pc) .cap-gt-adds { grid-auto-flow: row; grid-template-columns: 1fr; grid-auto-columns: auto; }
 .screen-view .segmented { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
 .screen-view .segmented button { min-width: 0; white-space: nowrap; }
-.segmented { gap: var(--tap-gap); }
+.segmented { gap: 4px; } /* (made to join: its own 4 px — declared, the auditor skips it) */
 
 /* The video player has its own size setting (small / medium / large) and is
    covered by playerwalk: keep its compact controls out of the global minimums. */
@@ -72,3 +79,9 @@ html:not(.pc) .downloads-view .task-list { padding-bottom: calc(76px + var(--saf
    and buttons one height, 8 px apart) and checked by undo.cjs: keep them out of the global minimums too. */
 :root:root .subs-workshop .ws-step .icon-btn { min-width: 0; min-height: 0; }
 :root:root .subs-workshop .ws-group :is(.btn, .pick-btn) { min-height: 44px; }
+
+/* (GAP1: Settings' own slider and colour wells are full targets on a phone too — they were 44 px.) */
+.settings-view input[type='range'] { height: max(44px, var(--tap)); }
+.settings-view input[type='color'] { width: max(44px, var(--tap)); height: max(44px, var(--tap)); }
+/* (A wrapper of settings rows inside a card — the stream picker's rows — stacks them --tap-gap apart, as the card does.) */
+.settings-view .card > .stream-pick-settings { display: flex; flex-direction: column; gap: var(--tap-gap); }

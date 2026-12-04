@@ -49,6 +49,10 @@ export interface Settings {
   animBgLib?: unknown[];
   /** The download folder (a path, or a content: URI on Android); '' = the engine's default. */
   downloadDir: string;
+  /** (AN3-E) The folder layout under a picked root (KurokawaTools/Anime, TV, Movies, Downloads), each section overridable. */
+  dlLayout?: import("./downloads/layout").Layout;
+  /** (AN3) Finished downloads tidied into the folder layout (a batch's wrapper dropped); on unless turned off. */
+  dlTidy?: boolean;
   /** Folders chosen lately in the Add sheet, newest first. */
   recentDirs?: string[];
   maxActive: number;

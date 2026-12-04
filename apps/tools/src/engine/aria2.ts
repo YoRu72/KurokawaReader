@@ -74,6 +74,8 @@ export class Aria2Engine implements Engine {
     if (o.dir) opts.dir = o.dir; if (o.name && o.source.url) opts.out = o.name; if (o.paused) opts.pause = 'true';
     if (o.connections) { opts.split = String(o.connections); opts['max-connection-per-server'] = String(Math.min(16, o.connections)); }
     if (o.files?.length) opts['select-file'] = o.files.map((i) => i + 1).join(',');
+    // (AN3) The folder layout: each file's own path (aria2's index-out), never leaving the folder.
+    { const pp = o.meta?.placePaths; if (pp) { const outs = Object.entries(pp).filter(([, r]) => typeof r === 'string' && r && !r.startsWith('/') && !r.includes('..') && !r.includes('\\')).map(([i, r]) => `${Number(i) + 1}=${r}`); if (outs.length) (opts as Record<string, unknown>)['index-out'] = outs; } }
     if (o.sequential) opts['bt-prioritize-piece'] = 'head=16M,tail=4M';
     if (o.source.headers) opts.header = Object.entries(o.source.headers).map(([k, v]) => `${k}: ${v}`).join('\n');
     let gid: string;

@@ -33,6 +33,8 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
   await p.screenshot({ path: 'shot-anime-season.png' });
   await p.click('.chip:has-text("Schedule")'); await p.waitForSelector('.sched-row'); console.log('schedule:', await p.$eval('.sched-row .anime-title', (e) => e.textContent), await p.$eval('.sched-until', (e) => e.textContent));
   await p.click('.sched-row'); await p.waitForSelector('.ep-row'); { const all = await p.$$eval('.ep-row', (e) => e.length), aired = await p.$$eval('.ep-row:not(.future)', (e) => e.length); console.log('episodes:', all, 'aired rows:', aired); if (all !== 28 || aired !== 5) errors.push(`episode rows ${all}/${aired}`); }
+  // (AN3: the pictures come as their rows near the screen.)
+  await p.$eval('.ep-row', (e) => e.scrollIntoView({ block: 'center' }));
   await p.waitForFunction(() => document.querySelectorAll('.ep-row .ep-pic img').length > 0, null, { timeout: 4000 }).catch(() => undefined);
   const pics = await p.$$eval('.ep-row .ep-pic img', (e) => e.map((x) => x.getAttribute('src'))); console.log('episode pictures:', pics.length);
   if (!pics.some((x) => /thetvdb\.com\/e2/.test(x))) errors.push('episode pictures from ani.zip');

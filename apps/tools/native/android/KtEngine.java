@@ -173,11 +173,11 @@ final class KtEngine {
             // The handle an alert gives points into the alert itself, which libtorrent frees once the alert has been
             // handled: kept, it was read later from another thread (the page asking for the list) and the whole app
             // ended (SIGSEGV in torrent_handle::is_valid, from KtEngine.files). The session's own copy is kept instead.
-            if (x != null) { TorrentHandle own = session.find(th.infoHash()); x.th = own; if (own == null) { tell(true); return; } th = own; applyOwn(x); if (x.priorities != null) applyPriorities(x); if (x.sequential) th.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD); if (x.paused) { th.unsetFlags(TorrentFlags.AUTO_MANAGED); th.pause(); } else th.resume(); }
+            if (x != null) { TorrentHandle own = session.find(th.infoHash()); x.th = own; if (own == null) { tell(true); return; } th = own; applyOwn(x); if (x.priorities != null) applyPriorities(x); else { TorrentInfo tj = infoOf(x); if (tj != null) applyPlace(x, tj); } if (x.sequential) th.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD); if (x.paused) { th.unsetFlags(TorrentFlags.AUTO_MANAGED); th.pause(); } else th.resume(); }
             tell(true);
         } else if (t == AlertType.METADATA_RECEIVED) {
             TorrentHandle th = ((MetadataReceivedAlert) a).handle(); Task x = byHash.get(th.infoHash().toHex());
-            if (x != null) { TorrentInfo ti = own(th.torrentFile()); if (ti != null) { x.name = ti.name(); x.total = ti.totalSize(); if (x.priorities != null) applyPriorities(x); keepInfo(x, ti); } th.saveResumeData(TorrentHandle.SAVE_INFO_DICT); persist(); tell(true); }
+            if (x != null) { TorrentInfo ti = own(th.torrentFile()); if (ti != null) { x.name = ti.name(); x.total = ti.totalSize(); if (x.priorities != null) applyPriorities(x); applyPlace(x, ti); keepInfo(x, ti); } th.saveResumeData(TorrentHandle.SAVE_INFO_DICT); persist(); tell(true); }
         } else if (t == AlertType.TORRENT_FINISHED) {
             TorrentHandle th = ((TorrentFinishedAlert) a).handle(); Task x = byHash.get(th.infoHash().toHex());
             if (x != null) { if (x.doneAt == 0) x.doneAt = System.currentTimeMillis(); TorrentInfo ti = own(th.torrentFile()); if (ti != null) { keepInfo(x, ti); scan(x); } th.saveResumeData(TorrentHandle.SAVE_INFO_DICT); if (!seedAfterDone) th.pause(); persist(); tell(true); }
@@ -299,7 +299,20 @@ final class KtEngine {
         for (int i = 0; i < n; i++) { int v = x.priorities != null && i < x.priorities.length ? x.priorities[i] : (x.priorities == null ? 1 : 0); out[i] = v == 0 ? Priority.IGNORE : v == 2 ? Priority.TOP_PRIORITY : Priority.DEFAULT; }
         return out;
     }
-    private void applyPriorities(Task x) { if (x.th == null || !x.th.isValid()) return; TorrentInfo ti = infoOf(x); if (ti == null) return; if (x.priorities != null && x.priorities.length < ti.numFiles()) { int[] np = new int[ti.numFiles()]; System.arraycopy(x.priorities, 0, np, 0, x.priorities.length); x.priorities = np; } x.th.prioritizeFiles(prioArray(x, ti)); }
+    private void applyPriorities(Task x) { if (x.th == null || !x.th.isValid()) return; TorrentInfo ti = infoOf(x); if (ti == null) return; if (x.priorities != null && x.priorities.length < ti.numFiles()) { int[] np = new int[ti.numFiles()]; System.arraycopy(x.priorities, 0, np, 0, x.priorities.length); x.priorities = np; } x.th.prioritizeFiles(prioArray(x, ti)); applyPlace(x, ti); }
+    /** (AN3) The app's folder layout: each file's own path under the download folder (meta.placePaths, index → relative
+     *  path — a batch's wrapper folder dropped, extras under Extras/), set once the torrent's details are in; libtorrent
+     *  writes the files there from the start. Paths never leave the download folder. */
+    private void applyPlace(Task x, TorrentInfo ti) {
+        JSONObject pp = x.meta == null ? null : x.meta.optJSONObject("placePaths"); if (pp == null || x.meta.optBoolean("placed") || x.th == null || !x.th.isValid()) return;
+        try { for (java.util.Iterator<String> it = pp.keys(); it.hasNext(); ) { String k = it.next(); int i = Integer.parseInt(k); String rel = placeOf(x, i); if (rel != null && i >= 0 && i < ti.numFiles()) x.th.renameFile(i, rel); } x.meta.put("placed", true); persist(); } catch (Exception e) { Log.w(TAG, "place", e); }
+    }
+    /** A file's placed path (relative), when the layout gave it one and it stays inside the download folder. */
+    static String placeOf(Task x, int i) {
+        JSONObject pp = x.meta == null ? null : x.meta.optJSONObject("placePaths"); if (pp == null) return null; String rel = pp.optString(String.valueOf(i), "");
+        if (rel.isEmpty() || rel.startsWith("/") || rel.contains("..") || rel.contains("\\")) return null; return rel;
+    }
+    private static String pathOf(Task x, FileStorage fs, int i) { String r = placeOf(x, i); return r != null && x.meta.optBoolean("placed") ? r : fs.filePath(i); }
 
     void pause(String id) { Task x = task(id); if (x == null) return; if (rsTor.holds(x)) rsTor.pause(x); x.paused = true; x.heldBy = null; x.anyway = false; if ("video".equals(x.kind)) { KtVideo.cancel(x.id); bg.execute(this::pumpVideo); } if (x.th != null) { x.th.unsetFlags(TorrentFlags.AUTO_MANAGED); x.th.pause(); x.th.saveResumeData(TorrentHandle.SAVE_INFO_DICT); } if (x.cancel != null) { x.cancel.set(true); } x.state = "paused"; persist(); tell(true); if ("http".equals(x.kind)) bg.execute(() -> { try { if (x.httpThread != null) x.httpThread.join(3000); } catch (InterruptedException ignored) {} pumpQueue(); }); }
     void resume(String id) throws Exception { resume(id, false); }
@@ -954,11 +967,11 @@ final class KtEngine {
                 TorrentInfo ti = infoOf(x);
                 if (ti != null) {
                     FileStorage fs = ti.files(); long[] prog = x.th.fileProgress(); Priority[] pr = x.th.filePriorities();
-                    for (int i = 0; i < fs.numFiles(); i++) { JSONObject f = new JSONObject(); f.put("index", i); f.put("path", fs.filePath(i)); f.put("size", fs.fileSize(i)); f.put("done", prog != null && i < prog.length ? prog[i] : 0); int p = pr != null && i < pr.length ? pr[i].swig() : 4; f.put("priority", p == 0 ? 0 : p >= 7 ? 2 : 1); arr.put(f); }
+                    for (int i = 0; i < fs.numFiles(); i++) { JSONObject f = new JSONObject(); f.put("index", i); f.put("path", pathOf(x, fs, i)); f.put("size", fs.fileSize(i)); f.put("done", prog != null && i < prog.length ? prog[i] : 0); int p = pr != null && i < pr.length ? pr[i].swig() : 4; f.put("priority", p == 0 ? 0 : p >= 7 ? 2 : 1); arr.put(f); }
                 }
             } else if ("torrent".equals(x.kind) && infoOf(x) != null) {
                 FileStorage fs = infoOf(x).files(); boolean done = "done".equals(x.state) || "seeding".equals(x.state);
-                for (int i = 0; i < fs.numFiles(); i++) { int p = x.priorities == null || i >= x.priorities.length ? 1 : x.priorities[i]; JSONObject f = new JSONObject(); f.put("index", i); f.put("path", fs.filePath(i)); f.put("size", fs.fileSize(i)); f.put("done", done && p > 0 ? fs.fileSize(i) : 0); f.put("priority", p == 0 ? 0 : p >= 2 ? 2 : 1); arr.put(f); }
+                for (int i = 0; i < fs.numFiles(); i++) { int p = x.priorities == null || i >= x.priorities.length ? 1 : x.priorities[i]; JSONObject f = new JSONObject(); f.put("index", i); f.put("path", pathOf(x, fs, i)); f.put("size", fs.fileSize(i)); f.put("done", done && p > 0 ? fs.fileSize(i) : 0); f.put("priority", p == 0 ? 0 : p >= 2 ? 2 : 1); arr.put(f); }
             } else if ("http".equals(x.kind) || "video".equals(x.kind)) { JSONObject f = new JSONObject(); f.put("index", 0); f.put("path", x.httpOut != null ? x.httpOut.getName() : x.name); f.put("size", x.total); f.put("done", x.done); f.put("priority", 1); arr.put(f); }
         } catch (Exception ignored) {}
         return arr;
@@ -989,6 +1002,7 @@ final class KtEngine {
         if (rsTor.holds(x)) { File rf = rsTor.fileOf(x, index); if (rf != null) return rf; }   // (stage M3)
         TorrentInfo ti = infoOf(x); if (ti == null) return null;
         if (index < 0 || index >= ti.numFiles()) index = mainFile(x, ti);
+        { String rel = placeOf(x, index); if (rel != null && x.meta.optBoolean("placed")) return new File(x.th != null && x.th.isValid() ? x.th.savePath() : x.dir, rel); }
         return new File(ti.files().filePath(index, x.th != null && x.th.isValid() ? x.th.savePath() : x.dir));
     }
     /** The file «Open» means for a torrent: the largest of the files chosen and here (not the first in its list). */

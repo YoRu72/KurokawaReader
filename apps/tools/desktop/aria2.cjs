@@ -131,6 +131,9 @@ class Aria2Engine {
     if (o.dir) opts.dir = this.np(o.dir); if (o.name && o.source.url) opts.out = o.name; if (o.paused) opts.pause = 'true';
     if (o.connections) { opts.split = String(o.connections); opts['max-connection-per-server'] = String(Math.min(16, o.connections)); }
     if (o.files?.length) opts['select-file'] = o.files.map((i) => i + 1).join(',');
+    // (AN3) The app's folder layout: each file's own path under the folder (a batch's wrapper dropped, extras under
+    // Extras/) — aria2's index-out, one per file; never a path that leaves the folder.
+    { const pp = o.meta && o.meta.placePaths; if (pp && typeof pp === 'object') { const outs = Object.entries(pp).filter(([, r]) => typeof r === 'string' && r && !r.startsWith('/') && !r.includes('..') && !r.includes('\\')).map(([i, r]) => `${Number(i) + 1}=${r}`); if (outs.length) opts['index-out'] = outs; } }
     // (Watched while it comes: its pieces fetched in order, its start and end first — a player reads both.)
     if (o.sequential) { opts['bt-prioritize-piece'] = 'head=16M,tail=4M'; opts['stream-piece-selector'] = 'inorder'; }
     if (o.source.headers) opts.header = Object.entries(o.source.headers).map(([k, v]) => `${k}: ${v}`);

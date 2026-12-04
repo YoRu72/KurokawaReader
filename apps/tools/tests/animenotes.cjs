@@ -163,7 +163,7 @@ const mutations = () => calls.filter((c) => /^\s*mutation/.test(c.query));
   await p.waitForTimeout(300); await shot(p, 'note-editor-phone');
   await p.click('.note-save'); await sheetGone(p, '.note-sheet'); await p.waitForSelector('.note-row');
   check('a note saved on the device, nothing sent', (await p.$$('.note-row')).length === 1 && mutations().length === before);
-  check('its episode marked in the list', !!(await p.$('.ep-row[data-ep="2"] .ep-note-btn.on')));
+  check('its episode marked in the list', !!(await p.$('.ep-row[data-ep="2"] .ep-note-btn.on')) && !!(await p.$('.ep-row[data-ep="2"] .ep-badge.note')));
   check('its score and «only on this device»', /8/.test(await p.$eval('.note-row .note-score', (e) => e.textContent)) && !(await p.$('.note-row .note-status.bad')));
   await p.click('.note-row [data-icon="pen"]'); await p.waitForSelector('.note-sheet'); await p.fill('.note-sheet .note-text', 'The second episode was calm, warm and funny.'); await p.click('.note-save'); await sheetGone(p, '.note-sheet');
   await p.waitForFunction(() => /funny/.test(document.querySelector('.note-row .note-body')?.textContent || ''));
@@ -222,7 +222,9 @@ const mutations = () => calls.filter((c) => /^\s*mutation/.test(c.query));
   check('…pressing it early sent nothing', mutations().length === mEarly);
   await closeSheets(p);
   // ---- a new activity whose answer is lost (made, then a 502): not sent twice, «may have been sent», a link to look ----
-  await p.click('.ep-row[data-ep="3"] .ep-note-btn'); await p.waitForSelector('.note-sheet .note-text'); await p.fill('.note-sheet .note-text', 'Episode three, briefly.');
+  // (AN3: on a phone the review lives in the row's menu; a computer shows the button beside.)
+  if (await p.$eval('.ep-row[data-ep="3"] .ep-note-btn', (e) => !!e.offsetParent)) await p.click('.ep-row[data-ep="3"] .ep-note-btn');
+  else { await p.click('.ep-row[data-ep="3"] .ep-actions button[data-icon="more"]:not(.ep-note-btn)'); await p.click('.ep-menu .dest-row[data-act="note"]'); } await p.waitForSelector('.note-sheet .note-text'); await p.fill('.note-sheet .note-text', 'Episode three, briefly.');
   await p.click('.note-send'); await p.waitForSelector('.send-sheet'); await p.click('.send-sheet .send-target >> nth=0 >> .switch-row'); await p.waitForSelector('.send-sheet .send-preview');
   flags.lost = 1; const tLost = Date.now(); await p.click('.send-go'); await p.waitForSelector('.send-status.bad', { timeout: 10000 });
   const made = calls.filter((c) => c.at >= tLost && /SaveTextActivity/.test(c.query));

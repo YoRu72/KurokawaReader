@@ -17,7 +17,7 @@ const VIDEO = /\.(mkv|mp4|m4v|webm|avi|mov|ts|wmv|flv)$/i;
 const MKEY = 'kt.anime.libmatch';
 type Entry = { name: string; path: string; dir: boolean; size: number; mtime: number };
 
-async function list(dir: string): Promise<Entry[]> {
+export async function list(dir: string): Promise<Entry[]> {
   const d = window.kurokawaTools as unknown as { listDir?(p: string): Promise<{ entries: Entry[] }> } | undefined; if (d?.listDir) return (await d.listDir(dir)).entries ?? [];
   const p = ktPlugin() as unknown as { listDir?(o: { path: string }): Promise<{ entries: Entry[] }> } | null; return p?.listDir ? (await p.listDir({ path: dir })).entries ?? [] : [];
 }
@@ -30,6 +30,8 @@ export async function libraryDirs(tasks: Task[]): Promise<string[]> {
   for (const c of allCategories()) { const d = categoryDir(c); if (d && !d.startsWith('content:')) out.add(d); }
   for (const x of tasks) if ((x.meta as { anilistId?: number } | undefined)?.anilistId && x.dir && !x.dir.startsWith('content:')) out.add(x.dir);
   for (const d of s.animeLibraryDirs ?? []) out.add(d);
+  // (AN3-E) The layout's folders, the roots used before too: files stay known after the root changes.
+  try { const L = await import('../downloads/layoutRuntime'); for (const d of L.layoutDirs()) out.add(d); } catch { /* none */ }
   // (A folder inside another is read once, with the outer one.)
   const all = [...out].map((d) => d.replace(/[\\/]+$/, ''));
   return all.filter((d) => !all.some((o) => o !== d && (d.startsWith(`${o}/`) || d.startsWith(`${o}\\`))));
@@ -96,5 +98,7 @@ export async function filesFor(anilistId: number): Promise<Map<number, LibFile>>
   return out;
 }
 let lastLib: { shows: LibShow[]; unmatched: LibShow[] } | null = null;
+/** (AN3) The library as last read this session (null when the tab was not opened). */
+export const lastLibrary = (): { shows: LibShow[]; unmatched: LibShow[] } | null => lastLib;
 export async function library(refresh = false, onStep?: (what: string) => void): Promise<{ shows: LibShow[]; unmatched: LibShow[] }> { if (!lastLib || refresh) lastLib = await buildLibrary(onStep); return lastLib; }
 export function addLibraryDir(d: string): void { const s = getSettings(); updateSettings({ animeLibraryDirs: [...new Set([...(s.animeLibraryDirs ?? []), d])] }); }

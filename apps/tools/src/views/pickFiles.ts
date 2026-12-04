@@ -7,6 +7,7 @@ import { t, formatBytes, localDigits } from '../i18n';
 import { getEngine, isVideo } from '../engine';
 import type { TaskSource, TorrentInfo } from '../engine/types';
 import { parseFilename } from '../anime/anitomy';
+import { pickMissing, fileEpsOf } from '../anime/epIndex';
 
 export interface FileGuess { index: number; path: string; size: number; episode?: number; season?: number; video: boolean; extra: boolean; sub: boolean }
 const EXTRA = /(^|[\s_.\-[(/])(nc(op|ed)\d*|creditless|op\d*|ed\d*|pv\d*|cm\d*|menu\d*|preview|trailer|teaser|sample|extras?|bonus|specials?|sp\d+|ova|oad|recap|scans?|featurettes?|behind[ ._-]the[ ._-]scenes|deleted[ ._-]scenes|interviews?)(?=[\s_.\-\])/]|$)/i;
@@ -18,7 +19,7 @@ export function guess(info: TorrentInfo): FileGuess[] {
     const name = f.path.split('/').pop() ?? f.path; const stem = name.replace(/\.[^.]+$/, ''); const p = parseFilename(name);
     // (A folder called «Extras» or «Specials», or a name like «NCOP1»: an extra — unless the name is clearly an
     // episode of the show and only the folder says otherwise, as «Season 1/Show - 03.mkv» under «Bonus».)
-    const extra = HARD_EXTRA.test(stem) || (EXTRA.test(stem) && p.episode === undefined) || (EXTRA.test(f.path.slice(0, f.path.length - name.length)) && p.episode === undefined);
+    const extra = HARD_EXTRA.test(stem) || !!p.extra || (EXTRA.test(stem) && p.episode === undefined) || (EXTRA.test(f.path.slice(0, f.path.length - name.length)) && p.episode === undefined);
     let season = p.season; if (season === undefined) { const m = /(?:^|\/)(?:season|s)[ ._-]?(\d{1,2})(?:\/|$)/i.exec(f.path); if (m) season = Number(m[1]); }
     return { index: f.index, path: f.path, size: f.size, episode: p.episode, season, video: isVideo(f.path), extra, sub: SUB.test(f.path) };
   });
@@ -40,8 +41,17 @@ export function defaultPick(fs: FileGuess[], episodes: number[] = [], season?: n
 /** The torrent's file list (its details fetched — up to a minute for a magnet). */
 export async function torrentFiles(source: TaskSource): Promise<FileGuess[] | null> {
   const eng = getEngine(); if (!eng.torrentInfo || !(source.magnet || source.torrent)) return null;
-  try { return guess(await eng.torrentInfo(source)); } catch { return null; }
+  // (AN3) Asked once per torrent for a while: the picker, the batch's «only these episodes» and the episode map kept
+  // with the download (anime/epState.ts) all read the same answer.
+  const k = sourceKey(source); const had = k ? asked.get(k) : undefined; if (had) return had;
+  const p = eng.torrentInfo(source).then((i) => { const g = guess(i); if (k) known.set(k, g); return g; }).catch(() => { if (k) asked.delete(k); return null; });
+  if (k) { asked.set(k, p); if (asked.size > 30) asked.delete(asked.keys().next().value!); }
+  return p;
 }
+const asked = new Map<string, Promise<FileGuess[] | null>>(); const known = new Map<string, FileGuess[]>();
+const sourceKey = (s: TaskSource): string => (s.magnet ? (/btih:([a-z0-9]+)/i.exec(s.magnet)?.[1] ?? s.magnet).toLowerCase() : s.torrent ? s.torrent.slice(0, 80) : '');
+/** A torrent's files when they were already read (no waiting): for the episode map kept with a download. */
+export function knownFiles(source: TaskSource): FileGuess[] | null { const k = sourceKey(source); return (k && known.get(k)) || null; }
 /** Without asking: the episodes' files of a batch, when they can be told (null: download the whole). */
 export async function smartFiles(source: TaskSource, episodes: number[], season?: number): Promise<number[] | null> {
   const fs = await torrentFiles(source); if (!fs || fs.length <= 1) return null;
@@ -50,7 +60,7 @@ export async function smartFiles(source: TaskSource, episodes: number[], season?
 
 /** The list with its quick choices (this episode, episodes only, all, none, a range), shared by the picker and
  *  the Add sheet; `changed` hears the ticked files. */
-export function fileChooser(fs: FileGuess[], chosen: Set<number>, changed: () => void, episodes: number[] = [], season?: number): HTMLElement {
+export function fileChooser(fs: FileGuess[], chosen: Set<number>, changed: () => void, episodes: number[] = [], season?: number, hadFiles?: Set<number>): HTMLElement {
   const list = h('div', { class: 'file-rows' }); const tools = h('div', { class: 'chip-row wrap pick-tools' }); const total = h('p', { class: 'models-total' });
   // (Every file at once: ticked, unticked — partly ticked when some are.)
   const master = h('input', { type: 'checkbox', 'aria-label': t('pickAll'), onchange: () => set(() => master.checked) }) as HTMLInputElement;
@@ -62,7 +72,7 @@ export function fileChooser(fs: FileGuess[], chosen: Set<number>, changed: () =>
   const draw = () => {
     const order = [...fs].sort((a, b) => Number(b.video && !b.extra) - Number(a.video && !a.extra) || (a.season ?? 0) - (b.season ?? 0) || (a.episode ?? 1e9) - (b.episode ?? 1e9) || a.path.localeCompare(b.path, undefined, { numeric: true }));
     list.replaceChildren(...order.map((f) => {
-      const tags = [f.season !== undefined && f.episode !== undefined ? `S${localDigits(f.season)} · ${t('episodeN', { n: localDigits(f.episode) })}` : f.episode !== undefined ? t('episodeN', { n: localDigits(f.episode) }) : '', f.extra ? t('pickExtra') : '', f.sub ? t('pickSub') : '', folderOf(f)].filter(Boolean).join(' · ');
+      const tags = [f.season !== undefined && f.episode !== undefined ? `S${localDigits(f.season)} · ${t('episodeN', { n: localDigits(f.episode) })}` : f.episode !== undefined ? t('episodeN', { n: localDigits(f.episode) }) : '', f.extra ? t('pickExtra') : '', hadFiles?.has(f.index) ? t('epAlreadyHave') : '', f.sub ? t('pickSub') : '', folderOf(f)].filter(Boolean).join(' · ');
       return h('label', { class: 'check-row file-row pick-row' + (chosen.has(f.index) ? ' on' : '') + (f.extra ? ' extra' : '') },
         h('input', { type: 'checkbox', checked: chosen.has(f.index), onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) chosen.add(f.index); else chosen.delete(f.index); draw(); changed(); } }),
         h('span', { class: 'grow' }, h('span', { class: 'pick-name', dir: 'auto' }, f.path.split('/').pop()), tags ? h('small', { class: 'src', dir: 'auto' }, tags) : null),
@@ -89,7 +99,9 @@ export function fileChooser(fs: FileGuess[], chosen: Set<number>, changed: () =>
 
 /** The picker: what to download of a torrent — the files' indexes, «all» (one file, or no list to read), or null
  *  when cancelled. */
-export async function pickFiles(source: TaskSource, title: string, episodes: number[] = [], season?: number): Promise<number[] | 'all' | null> {
+export async function pickFiles(source: TaskSource, title: string, episodes: number[] = [], season?: number,
+  /** (AN3) A show's batch: the episodes already had or coming, and the show the files are matched to — only the missing ones ticked. */
+  o: { have?: Set<number>; show?: import('../anime/epIndex').ShowRef } = {}): Promise<number[] | 'all' | null> {
   // (The list asked for at once; a torrent of one file — known within a moment — goes straight in, no sheet.)
   const files = torrentFiles(source); let early: FileGuess[] | null | undefined;
   await Promise.race([files.then((x) => { early = x; }), new Promise((r) => setTimeout(r, 400))]);
@@ -108,8 +120,18 @@ export async function pickFiles(source: TaskSource, title: string, episodes: num
       if (!fs) { box.replaceChildren(h('p', { class: 'empty small' }, t('pickNoList'))); return; }
       if (fs.length <= 1) { finish('all'); return; }
       const chosen = new Set(defaultPick(fs, episodes, season));
+      // (AN3) A batch overlapping what is here: only the missing episodes ticked, and said so.
+      let note: HTMLElement | null = null; let had: Set<number> | undefined;
+      if (o.have?.size && o.show && !episodes.length) {
+        const r = pickMissing(fs, o.have, o.show);
+        if (r.skipped.length) {
+          const fe = fileEpsOf(fs, o.show); had = new Set(fs.filter((f) => { const e = fe[String(f.index)] ?? []; return e.length > 0 && e.every((n) => o.have!.has(n)); }).map((f) => f.index));
+          chosen.clear(); for (const i of r.keep) chosen.add(i);
+          note = h('p', { class: 'hint pick-skipped' }, icon('check'), ' ', t('epAlreadySkipped', { n: localDigits(r.skipped.length) }));
+        }
+      }
       const sync = () => { go.disabled = !chosen.size; go.lastChild!.textContent = chosen.size === fs.length ? t('pickWhole') : t('pickDownloadN', { n: localDigits(chosen.size) }); };
-      box.replaceChildren(fileChooser(fs, chosen, sync, episodes, season)); sync();
+      box.replaceChildren(...(note ? [note] : []), fileChooser(fs, chosen, sync, episodes, season, had)); sync();
       action = () => finish(chosen.size === fs.length ? 'all' : [...chosen].sort((x, y) => x - y));
     });
   });

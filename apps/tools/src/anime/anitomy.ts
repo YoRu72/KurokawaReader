@@ -1,15 +1,26 @@
 // Release names taken apart the anitomy way, enough for matching torrents to episodes: the group in the leading
 // brackets, the resolution, the episode number (or a range for a batch), the season, the title that is left.
-export interface Parsed { title: string; episode?: number; episodeEnd?: number; season?: number; resolution?: string; group?: string; batch: boolean; year?: number; terms: string[] }
+export interface Parsed { title: string; episode?: number; episodeEnd?: number; season?: number; resolution?: string; group?: string; batch: boolean; year?: number; terms: string[];
+  /** (AN3) The release's version (2 for «05v2»); its checksum in brackets («[ABCD1234]»); a part of one episode
+   *  («05 Part 2», «05b»); the kind of extra when the name says it is not an episode (an opening, a special…). */
+  version?: number; crc?: string; part?: number; extra?: ExtraKind }
+/** What a file is when it is not a regular episode. */
+export type ExtraKind = 'ncop' | 'nced' | 'op' | 'ed' | 'pv' | 'cm' | 'menu' | 'sp' | 'ova' | 'recap' | 'preview' | 'sample' | 'other';
 
 const RES = /\b(2160p|1080p|720p|540p|480p|4k|\d{3,4}x(\d{3,4}))\b/i;
 const KEYWORDS = /\b(x264|x265|h\.?264|h\.?265|hevc|avc|aac|flac|opus|ac3|eac3|dts|10.?bit|8.?bit|hi10p?|bd|bdrip|bluray|blu-ray|web(?:-?dl|rip)?|hdtv|dvd(?:rip)?|dual.?audio|multi.?sub(?:s)?|uncensored|batch|complete|remux|hdr|dv|raw|english|japanese|subbed|dubbed|dub|sub|v\d)\b/gi;
 
 export function parseFilename(name: string): Parsed {
   let s = name.replace(/\.(mkv|mp4|avi|webm|ts|torrent)$/i, '').replace(/_/g, ' ');
+  // (AN3) A scene-style name — «Show.Name.S01E03.1080p.WEB-DL» — read with its dots as spaces (a decimal «11.5», a codec's «5.1» kept).
+  if (!/\s/.test(s.trim()) && (s.match(/\./g) ?? []).length >= 2) s = s.replace(/\.(?!\d(?:\D|$))/g, ' ');
   const terms: string[] = [];
   let group: string | undefined;
   const g = /^\s*\[([^\]]+)\]/.exec(s); if (g) { group = g[1].trim(); s = s.slice(g[0].length); }
+  // (AN3) A checksum in brackets — eight hex digits — and the version («v2», «05v2», «[v2]») read before the words go.
+  let crc: string | undefined; let version: number | undefined;
+  { const c = /[\[(]([0-9A-F]{8})[\])]/i.exec(s); if (c && !/^\d{8}$/.test(c[1])) crc = c[1].toUpperCase(); }
+  { const v = /(?:\b\d{1,4}|[\s[(])v(\d)\b/i.exec(s); if (v) version = Number(v[1]); }
   const brackets: string[] = []; for (let i = 0; i < 4; i++) { const before = s; s = s.replace(/[\[(]([^\[\]()]*)[\])]/g, (_m, inner: string) => { brackets.push(inner); return ' '; }); if (s === before) break; } s = s.replace(/[\[\]()]/g, ' ');
   const whole = `${s} ${brackets.join(' ')}`;
   let resolution: string | undefined;
@@ -17,22 +28,62 @@ export function parseFilename(name: string): Parsed {
   s = s.replace(RES, ' ');
   for (const b of brackets) for (const k of b.match(KEYWORDS) ?? []) terms.push(k.toLowerCase());
   const batch = /\b(batch|complete|season \d|s\d{1,2}\s*$|\d{1,3}\s*[-~]\s*\d{1,3})\b/i.test(whole) && !/\bs\d{1,2}\s*e\d{1,3}\b/i.test(whole);
-  let episode: number | undefined, episodeEnd: number | undefined, season: number | undefined, year: number | undefined;
-  const yr = /\b(19[89]\d|20[0-4]\d)\b/.exec(s); if (yr) year = Number(yr[1]);
+  let episode: number | undefined, episodeEnd: number | undefined, season: number | undefined, year: number | undefined; let tail = '';
+  // (AN3) «05a» / «05b»: one episode in two parts — the letter read as the part, the number left for the episode.
+  let abPart: number | undefined; s = s.replace(/(\s[-–]\s*\d{1,4})([ab])(?=(?:v\d)?(?:\s|$))/, (_m, n: string, l: string) => { abPart = l === 'a' ? 1 : 2; return n; });
+  const yr = /\b(19[89]\d|20[0-4]\d)\b/.exec(s) ?? /\b(19[89]\d|20[0-4]\d)\b/.exec(brackets.join(' ')); if (yr) year = Number(yr[1]);
   const se = /\bS(\d{1,2})\s*E(\d{1,3}(?:\.\d)?)(?:\s*[-~]\s*E?(\d{1,3}))?\b/i.exec(s);
   if (se) { season = Number(se[1]); episode = Number(se[2]); if (se[3]) episodeEnd = Number(se[3]); s = s.slice(0, se.index); }
   else {
     const sn = /\b(?:S(\d{1,2})|Season\s*(\d{1,2})|(\d{1,2})(?:nd|rd|th)\s+Season)\b/i.exec(whole); if (sn) season = Number(sn[1] ?? sn[2] ?? sn[3]);
     for (const b of brackets) { const r = /^\s*(\d{1,4})\s*[-~]\s*(\d{1,4})\s*$/.exec(b); if (r) { episode = Number(r[1]); episodeEnd = Number(r[2]); } }
+    // (AN3) «Season 2 - 04», «Part 2 - 03»: the season's or part's number blanked (same length) so it is never read as a range's start.
+    const s0 = s; s = s.replace(/\b(?:Season\s*\d{1,2}|S\d{1,2}|\d{1,2}(?:st|nd|rd|th)\s+Season|Part\s*\d{1,2}|Cour\s*\d)\b/gi, (x) => x.replace(/\d/g, '#'));
     const range = /\s[-–]\s*(\d{1,4})\s*[-~]\s*(\d{1,4})\b/.exec(s) ?? /\b(\d{1,3})\s*[-~]\s*(\d{1,3})\b(?!p)/.exec(s);
-    const ep = /\s[-–]\s*(?:E|EP|Episode)?\s*(\d{1,4}(?:\.5)?)(?:v\d)?\b(?!p|x|\s*[-~]\s*\d)/i.exec(s) ?? /\b(?:E|EP|Episode)\s*(\d{1,4}(?:\.5)?)\b/i.exec(s) ?? /\s(\d{2,4}(?:\.5)?)(?:v\d)?\s*$/.exec(s.trim() + ' ') ?? /\s(\d{2,4})(?:v\d)?\s+(?=[\[(]|$)/.exec(s);
+    const ep = /\s[-–]\s*(?:E|EP|Episode)?\s*(\d{1,4}(?:\.\d)?)(?:v\d)?\b(?!p|x|\s*[-~]\s*\d)/i.exec(s) ?? /\b(?:E|EP|Episode)\s*(\d{1,4}(?:\.\d)?)\b/i.exec(s) ?? /\s(\d{2,4}(?:\.\d)?)(?:v\d)?\s*$/.exec(s.trim() + ' ') ?? /\s(\d{2,4})(?:v\d)?\s+(?=[\[(]|$)/.exec(s);
     if (episodeEnd !== undefined) { /* a range in brackets */ }
     else if (range && (!ep || range.index <= ep.index)) { episode = Number(range[1]); episodeEnd = Number(range[2]); s = s.slice(0, range.index); }
-    else if (ep) { episode = Number(ep[1]); s = s.slice(0, ep.index); }
+    else if (ep) { episode = Number(ep[1]); tail = s0.slice(ep.index + ep[0].length); s = s.slice(0, ep.index); }
+    else if (/^\s*\d{1,4}(?:v\d)?\s*$/.test(s)) episode = Number(/\d{1,4}/.exec(s)![0]);   // (a name that is only the number: «05.mkv»)
+    s = s0.slice(0, s.length);
   }
+  // (AN3) A part of one episode: «05 Part 2», «05 pt.2», «05b» — only after the episode's number, never a title's «Part 2».
+  let part: number | undefined;
+  if (episode !== undefined && episodeEnd === undefined) { const pm = /^\s*(?:[-–]\s*)?(?:part|pt)\.?\s*(\d)\b/i.exec(tail); if (pm) part = Number(pm[1]); }
+  if (episode !== undefined && part === undefined && abPart) part = abPart;
   s = s.replace(KEYWORDS, ' ').replace(/\s[-–]\s*$/, '').replace(/\s+/g, ' ').trim();
   if (season === undefined) { const t = /\s(\d)(?:nd|rd|th)?\s*(?:season)?$/i.exec(s); if (t && Number(t[1]) <= 9 && /season/i.test(t[0])) { season = Number(t[1]); s = s.slice(0, t.index).trim(); } }
-  return { title: s, episode, episodeEnd, season, resolution, group, batch: batch || episodeEnd !== undefined, year, terms };
+  const extra = extraKind(name, episode);
+  return { title: s, episode, episodeEnd, season, resolution, group, batch: batch || episodeEnd !== undefined, year, terms, ...(version ? { version } : {}), ...(crc ? { crc } : {}), ...(part ? { part } : {}), ...(extra ? { extra } : {}) };
+}
+/* ---------- (AN3) extras: openings and endings without credits, previews, menus, specials — never an episode ---------- */
+const EXTRA_WORDS: [RegExp, ExtraKind][] = [
+  [/^nc ?op\d*[a-z]?$|^creditless ?op(ening)?\d*$/i, 'ncop'], [/^nc ?ed\d*[a-z]?$|^creditless ?ed|^creditless ?ending\d*$/i, 'nced'], [/^creditless$/i, 'ncop'],
+  [/^op\d{0,2}[a-z]?$|^opening\d*$/i, 'op'], [/^ed\d{0,2}[a-z]?$|^ending\d*$/i, 'ed'], [/^pv\d*$|^trailer\d*$|^teaser\d*$|^promo\d*$/i, 'pv'], [/^cm\d*$/i, 'cm'], [/^menu\d*$/i, 'menu'],
+  [/^sp\d*$|^specials?\d*$|^s00e\d+$/i, 'sp'], [/^ova\d*$|^oad\d*$|^ona\d*$/i, 'ova'], [/^recap\d*$/i, 'recap'], [/^preview\d*$|^yokoku\d*$/i, 'preview'], [/^sample$/i, 'sample'],
+  [/^extras?$|^bonus$|^featurettes?$|^interviews?$|^scans?$/i, 'other']];
+/** The kind of extra a file is, from its name (and its folder): undefined for a regular episode. `episode` is the
+ *  number the parser found — a name like «Show - 05 (Specials folder)» keeps its episode, a «Show - SP1» does not. */
+export function extraKind(path: string, episode?: number): ExtraKind | undefined {
+  const parts = path.split(/[\\/]/); const name = parts.pop() ?? path; const stem = name.replace(/\.[a-z0-9]{2,4}$/i, '');
+  if (/\bS00\s*E\d/i.test(stem)) return 'sp';
+  // (A decimal episode — «11.5» — is a special between two episodes.)
+  if (episode !== undefined && !Number.isInteger(episode)) return 'sp';
+  const words = stem.replace(/\[[^\]]*\]/g, ' ').split(/[\s_.\-()[\]~]+/).filter(Boolean);
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]; const w2 = i + 1 < words.length ? `${w} ${words[i + 1]}` : '';
+    for (const [re, k] of EXTRA_WORDS) {
+      if (!(re.test(w) || (w2 && re.test(w2)))) continue;
+      // (OP and ED and SP alone are words of a title too — «One Piece OP» is rare, «Ed» a name —: counted only near the end, or with a number.)
+      if ((k === 'op' || k === 'ed' || k === 'sp' || k === 'other') && !/\d/.test(w) && i < words.length - 3) continue;
+      if ((k === 'op' || k === 'ed') && episode !== undefined && !/\d/.test(w)) continue;
+      if (k === 'other' && episode !== undefined) continue;
+      return k;
+    }
+  }
+  // (Only the folder says so: «Extras/», «Specials/», «NCOP/» — unless the name is clearly an episode.)
+  if (episode === undefined) for (const d of parts.slice(-2)) { const k = EXTRA_WORDS.find(([re]) => re.test(d.trim()))?.[1]; if (k) return k; }
+  return undefined;
 }
 /** Does a torrent's name belong to this episode of this show (or a batch holding it)? */
 export function matchesEpisode(p: Parsed, episode: number): boolean {

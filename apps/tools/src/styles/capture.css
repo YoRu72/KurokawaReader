@@ -379,3 +379,8 @@ html:not(.pc) .cap-ep-acts:has([data-act='video-menu']) { grid-template-columns:
 .cap-res-note > svg { width: 20px; height: 20px; flex: none; }
 .cap-res-note .btn { min-height: 40px; flex: none; }
 html:not(.pc) .cap-res-note .btn { min-height: 48px; }
+
+/* (GAP1) A Capture form — the settings sheet, the grid tool, the frames tool, the export panel — stacks its rows
+   --tap-gap apart on the container, not by each row's own margin. */
+.cap-form { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); }
+.cap-form > * { margin-block: 0; }
