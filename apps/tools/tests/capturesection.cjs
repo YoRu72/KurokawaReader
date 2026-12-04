@@ -811,7 +811,7 @@ async function cap3b(br, port, lang, kind) {
   await settings(p); await p.waitForSelector('[data-seg="linkvideo"]');
   ok(`${L}: settings — videos from links: the cache by default; «delete after saving» off`, (await p.$eval('[data-seg="linkvideo"] [aria-pressed="true"]', (e) => e.dataset.v)) === 'cache' && !(await p.$eval('[data-sw="dropvideo"]', (e) => e.checked)));
   ok(`${L}: settings — «Cache: size»`, await until(p, () => /\d/.test(document.querySelector('[data-cacheall]')?.textContent || ''), null, 8000));
-  await p.evaluate(() => document.querySelector('[data-seg="linkvideo"]')?.scrollIntoView({ block: 'center' })); await shot3(p, `clear-settings-${kind}-${lang}`); await fit(p, `${L} settings`);
+  await p.evaluate(() => document.querySelector('[data-seg="linkvideo"]')?.scrollIntoView({ block: 'center' })); await shot3(p, `clear-settings-${kind}-${lang}`); await settled(p); await fit(p, `${L} settings`); // (measured at rest: the sheet's opening animation scales it a moment)
   await p.click('[data-act="clear-cache-all"]'); await p.waitForSelector('.cap-keep-confirm [data-act="confirm-delete"]'); await p.click('.cap-keep-confirm [data-act="confirm-delete"]');
   ok(`${L}: «Clear cache» — the saved captures stay`, await until(p, () => !document.querySelector('.cap-keep-confirm'), null, 8000) && walk(capTarget).filter((f) => /\.png$/.test(f)).length === 4 && (await lib(p)).episodes[0].batches.flatMap((b) => b.items).length === 5);
   await closeSheet(p);
