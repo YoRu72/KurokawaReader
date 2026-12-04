@@ -11,13 +11,13 @@ import './theme/gallery.css';
 import './theme/editor.css';
 import './styles/glass-tools.css';
 import './styles/pclayout.css';
-import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t } from './i18n';
+import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t, localDigits } from './i18n';
 import { onRoute, parseRoute, navigate, sectionOfRoute, type Route } from './router';
 import { h, icon, closeSheets } from './ui/dom';
 import { noteTab, tabPath } from './ui/backstack';
 const backNav = () => import('./ui/backnav');
 import { applyChrome, onSettingsChange, getSettings, MAIN_NOTE_KEY } from './settings';
-import { migrate as migrateProfiles, askAtStart } from './library/profiles';
+import { migrate as migrateProfiles, askAtStart, activeProfile, profiles, PROFILE_COLORS, PROFILE_GLYPHS } from './library/profiles';
 import './styles/library.css';
 import { navPlacesAll, phoneSplit } from './ui/navPlaces';
 import { registerNativePlugins, isNative, nativePlatform } from './native';
@@ -68,7 +68,7 @@ function buildNav(): HTMLElement {
     h('div', { class: 'rail-brand' }, h('img', { src: brandIcon() || 'icons/icon.svg', alt: '', 'data-brand': '' }), h('b', { class: 'rail-name' }, t('appName')),
       h('button', { type: 'button', class: 'icon-btn rail-fold', title: t('railFold'), 'aria-label': t('railFold'), onclick: () => { const mini = !document.documentElement.classList.contains('rail-mini'); try { localStorage.setItem(RAIL_KEY, mini ? '1' : '0'); } catch { /* private */ } fitRail(); } }, icon('sidebar'))),
     h('button', { type: 'button', class: 'rail-fab', 'aria-label': t('addDownload'), 'data-tip': t('addDownload'), 'aria-haspopup': 'menu', onclick: (e: Event) => { const b = e.currentTarget as HTMLElement; void import('./views/fabMenu').then((m) => m.fabMenu(b)); } }, icon('plus'), h('span', { class: 'rail-fab-label' }, t('addDownload'))),
-    h('div', { class: 'rail-items' }, ...items.slice(0, -1)), h('div', { class: 'rail-end' }, items[items.length - 1])));
+    h('div', { class: 'rail-items' }, ...items.slice(0, -1)), h('div', { class: 'rail-end' }, profileButton(), items[items.length - 1])));
   // (A phone with more places than fit: the reader's main ones, then «≡» at the end — the rest, Settings among them.)
   const split = phoneSplit(getSettings(), dests);
   if (!split) return h('nav', { class: 'bottom-nav', 'aria-label': t('appName') }, ...items);
@@ -76,6 +76,12 @@ function buildNav(): HTMLElement {
     onclick: () => void import('./views/navMenu').then((m) => m.navMenuSheet(split.menu, split.main.map((d) => d[0]), destOf(parseRoute()))) },
   h('span', { class: 'nav-pill' }, icon('menu')), h('span', { class: 'nav-label' }, t('navMore')));
   return h('nav', { class: 'bottom-nav has-more', 'aria-label': t('appName') }, ...split.main.map((d) => items[dests.indexOf(d)]), more);
+}
+/** The computer's menu: the profile in use (its colour and glyph); a click opens «Who is watching?» to switch. */
+function profileButton(): HTMLElement {
+  const p = activeProfile(); const name = p.name || t('profileN', { n: localDigits(profiles().indexOf(p) + 1 || 1) }); const label = t('profileSwitchNamed', { name: `\u2068${name}\u2069` });
+  return h('button', { type: 'button', class: 'rail-item rail-profile', 'aria-label': label, 'data-tip': label, onclick: () => void import('./views/profilesUi').then((m) => m.chooser()) },
+    h('span', { class: 'rail-pill' }, h('span', { class: 'prof-av small', style: { '--prof-c': PROFILE_COLORS[p.color] ?? PROFILE_COLORS[0] }, 'aria-hidden': 'true' }, icon(PROFILE_GLYPHS[p.glyph] ?? 'user'))), h('span', { class: 'rail-label', dir: 'auto' }, name));
 }
 const RAIL_KEY = 'kt.rail.mini';
 /** The phone's bar: a place's name too long for its slot («TV & Movies» at 360 px) made smaller, down to 10 px, then

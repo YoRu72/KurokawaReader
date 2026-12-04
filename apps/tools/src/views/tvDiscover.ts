@@ -8,10 +8,13 @@ import { t, localDigits, countMinutes } from '../i18n';
 import { navigate } from '../router';
 import * as cm from '../tv/cinemeta';
 import type { TvMeta, TvKind } from '../tv/cinemeta';
-import { watchingIds, nextUp, isSeen, watchlist, toggleWatchlist } from '../tv/library';
+import { watchingIds, nextUp, isSeen, seen, watchlist, toggleWatchlist } from '../tv/library';
 import { hero, rail, poster, tile, continueCard, hueOf } from '../ui/discover';
 import { heroApi, pickHeroItems, isUnreleased, hideUnreleased, type HeroItem } from '../ui/homeHero';
 import { rowKeys, scrubber, catTile, goToRow, type CatTile } from '../ui/homeRows';
+import { withMenu, applyHomeLayout, collectionRows, customizeButton, homeLayoutSheet, type HomeRow, type MenuRow } from './libraryUi';
+import { cwEntries, removeFromCw, setCw, cwPrefs, isRemoved } from '../library/continueWatching';
+import { offerUndo as undoOffer } from '../ui/undo';
 
 const isPc = () => document.documentElement.classList.contains('pc');
 const PREF_KEY = 'kt.tv.discover'; const ART_KEY = 'kt.tv.art';
@@ -19,7 +22,7 @@ const open = (m: { type: TvKind; id: string; addon?: string; addonType?: string 
 const kindName = (m: TvMeta) => (m.type === 'movie' ? t('tvFilm') : t('tvSeries'));
 const overlayOf = (m: TvMeta) => [kindName(m), m.imdbRating ? `★ ${localDigits(m.imdbRating)}` : ''].filter(Boolean).join(' • ');
 const yearOf = (m: TvMeta) => (m.releaseInfo ?? m.year ?? '').replace(/\d+/g, (d) => localDigits(d));
-const card = (m: TvMeta, badge?: string, rank = false) => poster({ key: m.id, shape: 'landscape', backdrop: m.background, logo: m.logo, image: m.poster, title: m.name, sub: yearOf(m), badge, badgeKind: rank ? 'rank' : 'plain', overlay: overlayOf(m), watched: isSeen(m.id), onClick: open(m) });
+const card = (m: TvMeta, badge?: string, rank = false) => withMenu(poster({ key: m.id, shape: 'landscape', backdrop: m.background, logo: m.logo, image: m.poster, title: m.name, sub: yearOf(m), badge, badgeKind: rank ? 'rank' : 'plain', overlay: overlayOf(m), watched: isSeen(m.id), onClick: open(m) }), { kind: 'tv', id: m.id, type: m.type, name: m.name, poster: m.poster, year: m.releaseInfo ?? m.year, rating: m.imdbRating });
 const unreleased = (m: TvMeta) => isUnreleased(m.released, m.releaseInfo);
 /** What a home row shows of a catalogue: «Hide unreleased» applied. */
 const visible = (ms: TvMeta[]) => (hideUnreleased() ? ms.filter((m) => !unreleased(m)) : ms);
@@ -46,7 +49,7 @@ function heroItem(m: TvMeta): HeroItem {
 export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: (p: { type: TvKind; cat: cm.Catalog; genre: string }) => void }): () => void {
   const heroBox = h('div', { class: 'dc-hero-box' }, hero([]));
   const top = heroBox;
-  const cont = rail(t('continueWatching'), 'history', { kind: 'cont', count: 3 }); cont.el.hidden = true;
+  const cont = rail(t('continueWatching'), 'history', { kind: 'cont', count: 3 }); cont.el.hidden = true; let drawCont = (): void => undefined;
   const year = String(new Date().getFullYear());
   const rows: { r: ReturnType<typeof rail>; type: TvKind; cat: cm.Catalog; genre?: string; rank?: boolean; key: string; ic: string }[] = [
     { r: rail(t('tvPopularSeries'), 'tv', { kind: 'land', seeAll: () => o.browse({ type: 'series', cat: 'top', genre: '' }) }), type: 'series', cat: 'top', rank: true, key: 'series:top', ic: 'tv' },
@@ -67,6 +70,14 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   body.append(top, cont.el, rows[0].r.el, ...(isPc() ? [cats.el] : []), rows[1].r.el, genres.el, rows[2].r.el, rows[3].r.el, anim.el, rows[4].r.el, rows[5].r.el);
   body.classList.add('dc-page');
   if (isPc()) rowKeys(body); const stopScrub = scrubber(body);
+  // ---- the profile's layout (a computer): the rows' order and which show, the hero, the density; its collections as rows
+  // (In the page's own order: the defaults of the layout.)
+  const rowOf = (i: number): HomeRow => ({ key: rows[i].key, el: rows[i].r.el, label: rows[i].r.el.getAttribute('aria-label') ?? rows[i].key });
+  const homeRows: HomeRow[] = [{ key: 'cont', el: cont.el, label: t('continueWatching') }, rowOf(0), ...(isPc() ? [{ key: 'cats', el: cats.el, label: t('homeCatalogues') }] : []), rowOf(1), { key: 'genres', el: genres.el, label: t('dcGenres') },
+    rowOf(2), rowOf(3), { key: 'anim', el: anim.el, label: t('tvAnimation') }, rowOf(4), rowOf(5)];
+  const layoutNow = () => applyHomeLayout(body, 'tv', heroBox, homeRows, 'cont');
+  layoutNow();
+  void collectionRows().then((cr) => { if (!o.live() || !cr.length) return; const at = homeRows.findIndex((r) => r.key === 'cont') + 1; homeRows.splice(at, 0, ...cr); cr.forEach((r) => cont.el.after(r.el)); layoutNow(); });
 
   // ---- the hero: from the rows chosen as its source (the popular series and films), following them
   const known = new Map<string, TvMeta>();
@@ -84,19 +95,33 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   }
   void cm.catalog('movie', 'top', 'Animation').then((r) => { if (o.live()) anim.fill(visible(r.metas).slice(0, 24).map((m) => card(m))); }).catch(() => { anim.el.hidden = true; });
 
-  // ---- continue watching: what the player left half-way, then the next episode of the series being watched
+  // ---- continue watching (the profile's choices: on or off, the share watched, «Next episode up», what was taken off):
+  // what the player left part-watched, the next episode after one finished, then the next episode of the series being
+  // watched by their seen marks — newest first, one card a show; each card's menu can take it off (Undo).
   void (async () => {
-    const { history } = await import('../player/prefs'); const cards: HTMLElement[] = []; const had = new Set<string>();
-    for (const m of history().filter((x) => x.imdbId && !x.watched && x.duration > 0 && x.pos > 60 && x.duration - x.pos > 60).slice(0, 10)) {
-      if (had.has(m.imdbId!)) continue; had.add(m.imdbId!);
-      const type: TvKind = m.season !== undefined ? 'series' : 'movie';
-      cards.push(continueCard({ image: m.cover, title: m.show ?? '', line: m.season !== undefined && m.episode !== undefined ? `S${localDigits(m.season)} E${localDigits(m.episode)}` : undefined, chip: t('timeLeft', { t: countMinutes(Math.max(1, Math.round((m.duration - m.pos) / 60))) }), progress: m.pos / m.duration, onClick: () => navigate(`/tv/${type}/${m.imdbId}`) }));
+    if (!cwPrefs().on) return;
+    const [{ history, getPrefs }] = await Promise.all([import('../player/prefs')]);
+    type Slot = { at: number; show: string; make: () => Promise<HTMLElement | null> };
+    const slots: Slot[] = []; const had = new Set<string>();
+    const menu = (show: string, item: { id: string; type: TvKind; name: string; poster?: string }): MenuRow[] => [{ icon: 'eyeOff', label: t('cwRemove'), danger: true, run: () => { const was = removeFromCw(show); drawCont(); undoOffer(t('cwRemoved', { name: `\u2068${item.name}\u2069` }), () => { setCw(was); drawCont(); }); } }];
+    const nextAfter = (m: TvMeta, season: number, episode: number) => { const vs = (m.videos ?? []).filter((v) => v.season > 0); const i = vs.findIndex((v) => v.season === season && v.episode === episode); const v = i >= 0 ? vs[i + 1] : undefined; return v && (!v.released || Date.parse(v.released) <= Date.now()) ? v : null; };
+    for (const e of cwEntries(history(), { watchedPct: getPrefs().watchedAt || 90 }).filter((x) => x.show.startsWith('tv:'))) {
+      const m = e.m; const id = m.imdbId!; had.add(id); const type: TvKind = m.season !== undefined ? 'series' : 'movie';
+      if (e.kind === 'part') slots.push({ at: m.at, show: e.show, make: async () => withMenu(continueCard({ image: m.cover, title: m.show ?? '', line: m.season !== undefined && m.episode !== undefined ? `S${localDigits(m.season)} E${localDigits(m.episode)}` : undefined, chip: t('timeLeft', { t: countMinutes(Math.max(1, Math.round((m.duration - m.pos) / 60))) }), progress: m.pos / m.duration, onClick: () => navigate(`/tv/${type}/${id}`) }), { kind: 'tv', id, type, name: m.show ?? id }, () => menu(e.show, { id, type, name: m.show ?? id })) });
+      else slots.push({ at: m.at, show: e.show, make: async () => { const x = await cm.meta('series', id); const v = nextAfter(x, m.season ?? 0, m.episode ?? 0); return v ? withMenu(continueCard({ image: v.thumbnail ?? x.background ?? x.poster, title: x.name, line: `S${localDigits(v.season)} E${localDigits(v.episode)}${v.name ? ` · ${v.name}` : ''}`, chip: t('dcNextUp'), onClick: () => navigate(`/tv/series/${id}?s=${v.season}`) }), { kind: 'tv', id, type: 'series', name: x.name, poster: x.poster }, () => menu(e.show, { id, type: 'series', name: x.name })) : null; } });
     }
-    if (cards.length && o.live()) cont.fill(cards);
-    for (const id of watchingIds().slice(0, 12)) {
-      if (had.has(id)) continue;
-      try { const m = await cm.meta('series', id); if (!o.live()) return; const v = nextUp(m); if (!v) continue; cards.push(continueCard({ image: v.thumbnail ?? m.background ?? m.poster, title: m.name, line: `S${localDigits(v.season)} E${localDigits(v.episode)}${v.name ? ` · ${v.name}` : ''}`, chip: t('dcNextUp'), onClick: () => navigate(`/tv/series/${id}?s=${v.season}`) })); cont.fill(cards); } catch { /* the next */ }
+    if (cwPrefs().nextUp) {
+      const last = new Map<string, number>(); for (const [k, at] of Object.entries(seen())) if (k.includes(':')) { const id = k.split(':')[0]; last.set(id, Math.max(last.get(id) ?? 0, at)); }
+      for (const id of watchingIds().slice(0, 12)) {
+        if (had.has(id)) continue; const at = last.get(id) ?? 0; if (isRemoved(`tv:${id}`, at)) continue;
+        slots.push({ at, show: `tv:${id}`, make: async () => { const m = await cm.meta('series', id); const v = nextUp(m); return v ? withMenu(continueCard({ image: v.thumbnail ?? m.background ?? m.poster, title: m.name, line: `S${localDigits(v.season)} E${localDigits(v.episode)}${v.name ? ` · ${v.name}` : ''}`, chip: t('dcNextUp'), onClick: () => navigate(`/tv/series/${id}?s=${v.season}`) }), { kind: 'tv', id, type: 'series', name: m.name, poster: m.poster }, () => menu(`tv:${id}`, { id, type: 'series', name: m.name })) : null; } });
+      }
     }
+    slots.sort((a, b) => b.at - a.at);
+    const made = new Map<string, HTMLElement | null>();
+    // (Drawn again when a card is taken off or put back: the cards already made are kept.)
+    drawCont = () => { if (!o.live()) return; const off = cwPrefs().removed; const cards = slots.filter((x) => !(off[x.show] && off[x.show] >= x.at)).map((x) => made.get(x.show)).filter((c): c is HTMLElement => !!c); if (cards.length) cont.fill(cards); else cont.el.hidden = true; };
+    for (const x of slots) { try { made.set(x.show, await x.make()); } catch { made.set(x.show, null); } if (!o.live()) return; drawCont(); }
   })();
 
   // ---- genres: each tile with the wide picture of its most popular film, found as the tile comes into view (kept three days)
@@ -110,7 +135,9 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
 
   // ---- the manifest add-ons' own catalogues: a row each after the built-in ones (the add-on's name under its title),
   // loaded as it comes near, «more» paging; each row can be hidden (Settings → Anime shows them again)
-  const addonBox = h('div', { class: 'dc-addon-rows' }); body.append(addonBox);
+  const addonBox = h('div', { class: 'dc-addon-rows', 'aria-label': t('homeAddonRows') }); body.append(addonBox);
+  homeRows.push({ key: 'addons', el: addonBox, label: t('homeAddonRows') }); layoutNow();
+  if (isPc()) body.append(customizeButton(() => homeLayoutSheet('tv', homeRows.map((r) => ({ key: r.key, label: r.label })), 'cont', layoutNow)));
   let aio: IntersectionObserver | null = null;
   void import('../tv/addonCatalog').then(async (A) => {
     const s = getSettings(); const defs = await A.catalogRows(s.tvHiddenRows ?? [], !!s.animeAdult); if (!o.live() || !defs.length) return;

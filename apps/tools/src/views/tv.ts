@@ -10,6 +10,7 @@ import { watchlist, watchingIds, nextUp, isSeen } from '../tv/library';
 import { markWatched, skeletonGrid, withRating } from '../ui/cards';
 import { linkGo, toolbarSearch } from '../ui/homeRows';
 import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
+import { withMenu } from './libraryUi';
 
 export type TvTab = 'discover' | 'browse' | 'schedule' | 'search' | 'watchlist';
 const TAB_KEY = 'kt.tv.tab'; const PREF_KEY = 'kt.tv.discover';
@@ -21,7 +22,8 @@ export function tvCard(m: { id: string; type: TvKind; name: string; poster?: str
     h('span', { class: 'anime-cover kc-pic' }, m.poster ? h('img', { src: m.poster, alt: '', loading: 'lazy', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(icon('film')); } }) : icon('film')),
     h('span', { class: 'anime-text' }, h('span', { class: 'anime-title', dir: 'auto' }, m.name), h('span', { class: 'anime-facts' }, ...withRating(facts)), extra ?? null));
   if (isSeen(m.id)) markWatched(card, card.querySelector('.anime-cover'));
-  return card;
+  // (Its menu: open, add to a collection.)
+  return withMenu(card, { kind: 'tv', id: m.id, type: m.type, name: m.name, poster: m.poster, year: m.releaseInfo ?? m.year, rating: m.imdbRating });
 }
 export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () => void } {
   // (A computer has one search field, in the tab row; the phone keeps its Search tab and no field there.)
@@ -111,8 +113,8 @@ export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () =>
       }
       if (q) void run(); setTimeout(() => input.focus(), 50);
     } else if (current === 'watchlist') {
-      const l = watchlist(); body.append(l.length ? grid(l) : h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('bookmark')), h('p', null, t('tvWatchlistEmpty'))));
-      void continueRow(body, my);
+      // (The library: its order and filters per profile, the collections; on a computer the toolbar's one field filters it.)
+      void import('./libraryTab').then((m) => { if (my !== token) return; stopSched = m.libraryTab(body, { live: () => my === token, bar, card: tvCard }); void continueRow(body, my); });
     } else {
       let p: { type: TvKind; cat: Catalog; genre: string; min?: number } = { type: 'series', cat: 'top', genre: '' };
       try { p = { ...p, ...(JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') as Partial<typeof p>) }; } catch { /* first time */ }

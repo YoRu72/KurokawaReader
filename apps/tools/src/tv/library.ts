@@ -5,7 +5,7 @@ import type { TvKind, TvMeta, TvEpisode } from './cinemeta';
 import { getSettings, updateSettings } from '../settings';
 import { pk } from '../library/profiles';
 
-export interface Saved { id: string; type: TvKind; name: string; poster?: string; year?: string; added: number }
+export interface Saved { id: string; type: TvKind; name: string; poster?: string; year?: string; /** Its rating when the catalogue gave one (the library sorts by it). */ rating?: string; added: number }
 export interface Follow { id: string; name: string; poster?: string; season: number; episode: number; quality: string; enabled: boolean; at?: number }
 const WL = (): string => pk('kt.tv.watchlist'); const SEEN = (): string => pk('kt.tv.seen');
 const read = <T>(k: string, d: T): T => { try { return (JSON.parse(localStorage.getItem(k) ?? 'null') as T) ?? d; } catch { return d; } };
@@ -13,7 +13,7 @@ const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.st
 
 export const watchlist = (): Saved[] => read<Saved[]>(WL(), []);
 export const inWatchlist = (id: string): boolean => watchlist().some((x) => x.id === id);
-export function toggleWatchlist(m: TvMeta): boolean { const l = watchlist(); const on = !l.some((x) => x.id === m.id); write(WL(), on ? [{ id: m.id, type: m.type, name: m.name, poster: m.poster, year: m.year ?? m.releaseInfo, added: Date.now() }, ...l] : l.filter((x) => x.id !== m.id)); return on; }
+export function toggleWatchlist(m: TvMeta): boolean { const l = watchlist(); const on = !l.some((x) => x.id === m.id); write(WL(), on ? [{ id: m.id, type: m.type, name: m.name, poster: m.poster, year: m.year ?? m.releaseInfo, ...(m.imdbRating ? { rating: m.imdbRating } : {}), added: Date.now() }, ...l] : l.filter((x) => x.id !== m.id)); return on; }
 
 /** Seen: «tt…» (a film) or «tt…:s:e» (an episode), with when. */
 type Seen = Record<string, number>;

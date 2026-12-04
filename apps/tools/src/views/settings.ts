@@ -22,6 +22,11 @@ import { maxVideoOf, applyVideoQueue } from '../video/queue';
 import { advancedCard } from './engineSettings';
 import { loadIndex, install, uninstall, installed, nameOf, descOf, updatesAvailable, addonSettings, setAddonSettings, addonStatus, installedVersion, needsApp, type AddonEntry, type AddonStatus } from '../addons';
 import { liveRows } from '../liveUpdates';
+import { profileRows } from './profilesUi';
+import { collectionsSheet } from './libraryUi';
+import { cwPrefs, setCw, CW_MIN_CHOICES } from '../library/continueWatching';
+import { getPrefs } from '../player/prefs';
+import { offerUndo } from '../ui/undo';
 import { updateRows } from '../updates';
 import { latestRelease, suitableAsset, fetchAndInstall } from '../installer';
 
@@ -414,7 +419,17 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const battery = plat === 'desktop' || plat === 'android' ? card('battery', t('batTitle'), h('p', { class: 'hint' }, t(plat === 'android' ? 'bphCardHint' : 'batCardHint')), h('a', { class: 'btn filled', href: '#/battery' }, icon('gauge'), t('batOpenPage'))) : null;
     // Advanced (phones that carry the Rust core): the download engine — views/engineSettings.ts.
     const advanced = advancedCard(rerender);
-    return [general, anilist, episodes, streaming, appearance, downloads, connection, sounds, player, playerPrefs, screen, battery, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
+    // Profiles, continue watching and collections (each profile's own; the phone switches profile here).
+    const library = (() => {
+      const cw = cwPrefs(); const setC = (p: Parameters<typeof setCw>[0]) => { setCw(p); rerender(); };
+      return card('library', t('libSettings'), ...profileRows(),
+        toggle(t('cwSetting'), cw.on, (v) => setC({ on: v }), t('cwSettingHint')),
+        ...(cw.on ? [row(t('cwMin'), pickButton(t('cwMin'), CW_MIN_CHOICES.map((n) => [String(n), `${localDigits(n)}%`] as [string, string]), String(cw.minPct), (v) => setC({ minPct: Number(v) }), t('close')), t('cwMinHint', { n: localDigits(getPrefs().watchedAt || 90) })),
+          toggle(t('cwNextUp'), cw.nextUp, (v) => setC({ nextUp: v }), t('cwNextUpHint')),
+          ...(Object.keys(cw.removed).length ? [row(t('cwRemovedN', { n: localDigits(Object.keys(cw.removed).length) }), h('button', { type: 'button', class: 'btn tonal small cw-restore', onclick: () => { const was = cwPrefs(); setC({ removed: {} }); offerUndo(t('cwRestored'), () => { setCw(was); rerender(); }); } }, icon('undo'), t('cwRestore')))] : [])] : []),
+        row(t('colTitle'), h('button', { type: 'button', class: 'btn tonal small col-manage-btn', onclick: () => collectionsSheet(rerender) }, icon('bookmark'), t('colManage')), t('colSettingHint')));
+    })();
+    return [general, library, anilist, episodes, streaming, appearance, downloads, connection, sounds, player, playerPrefs, screen, battery, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
   };
   rerender();
   // (Back: a search typed is let go first, then a tab of the bar back to «All»; then Settings is left.)

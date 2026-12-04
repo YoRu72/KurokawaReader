@@ -12,7 +12,7 @@ export const MAX_PROFILES = 6;
 export const PIN_TRIES = 5; export const PIN_WAIT_MS = 30_000;
 /** The built-in colours (cool and neutral: never a yellow, amber or orange) and glyphs (no pictures of anyone). */
 export const PROFILE_COLORS = ['#4f8cff', '#2bb3a3', '#8a6cf0', '#d45ab0', '#3aa76d', '#5c6bc0', '#c2447a', '#6e8b9e'] as const;
-export const PROFILE_GLYPHS = ['person', 'star', 'film', 'tv', 'playCircle', 'heart', 'music', 'bookmark'] as const;
+export const PROFILE_GLYPHS = ['user', 'star', 'film', 'tv', 'playCircle', 'heart', 'music', 'bookmark'] as const;
 
 export interface PinHash { salt: string; hash: string; iter: number }
 export interface Profile { id: string; name: string; color: number; glyph: number; pin?: PinHash; created: number; /** Deleted in this run of the app (its session id): gone for good when the app closes. */ gone?: { at: number; session: string } }

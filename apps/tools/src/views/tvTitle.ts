@@ -5,6 +5,7 @@
 import { h, icon, iconButton, toast, openSheet , onLongPress } from '../ui/dom';
 import { t, localDigits, dateLocale } from '../i18n';
 import { offerUndo } from '../ui/undo';
+import { addToCollectionSheet } from './libraryUi';
 import { updateSettings } from '../settings';
 import { back, navigate } from '../router';
 import { getEngine } from '../engine';
@@ -43,6 +44,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
           h('div', { class: 'chips' }, ...mm.genres.slice(0, 5).map((g) => h('span', { class: 'chip small' }, g))),
           h('div', { class: 'row-actions wrap' },
             h('button', { type: 'button', class: 'btn small ' + (inWl ? 'tonal on' : 'tonal'), onclick: () => { const on = lib.toggleWatchlist(mm); toast(on ? t('tvAddedWl') : t('tvRemovedWl')); draw(); } }, icon('bookmark'), inWl ? t('tvInWatchlist') : t('tvAddWatchlist')),
+            h('button', { type: 'button', class: 'btn tonal small col-add-btn', onclick: () => addToCollectionSheet({ kind: 'tv', id: mm.id, type: mm.type, name: mm.name, poster: mm.poster, year: mm.releaseInfo ?? mm.year, rating: mm.imdbRating }) }, icon('bookmarkAdd'), t('colAddTo')),
             mm.type === 'series' ? h('button', { type: 'button', class: 'btn small ' + (fol?.enabled ? 'tonal on' : 'text'), onclick: () => followSheet(mm, draw) }, icon('bell'), fol?.enabled ? t('autoOn') : t('tvFollow')) : null,
             // (A series' subtitles: its pack, each episode's file loaded when it plays, and the search.)
             imdb && mm.type === 'series' ? h('button', { type: 'button', class: 'btn small tonal subs-btn', onclick: () => void import('./subPackSheet').then((x) => x.packSheet({ key: `imdb:${mm.id}`, title: mm.name, imdbId: mm.id, series: true, season: sel > 0 ? sel : 1, lengths: Object.fromEntries(cm.seasonsOf(mm).map((s) => [String(s), (mm.videos ?? []).filter((v) => v.season === s).length])) })) }, icon('subtitles'), t('navSubs')) : null,
