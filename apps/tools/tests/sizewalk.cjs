@@ -41,9 +41,11 @@ const EXEMPT = [
 ];
 
 const PLAYER_SUBS = ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while', 'shortcuts'];
-const SETTINGS = ['general', 'connection', 'downloads', 'addons', 'apps', 'updates', 'about', 'episodes', 'sublangs', 'privacy', 'backup', 'archives', 'video', 'player', 'playerprefs', 'sounds', 'antivirus', 'models', 'storage'];
+// (Every card of Settings, as the page lists them — GAP1 found ten never walked: AniList, Sync, Streaming, Library,
+// Appearance, Notifications, Battery, aria2, Anime, TV.)
+const SETTINGS = ['general', 'anilist', 'sync', 'episodes', 'streaming', 'library', 'appearance', 'notifications', 'downloads', 'connection', 'sounds', 'player', 'battery', 'sublangs', 'video', 'models', 'antivirus', 'privacy', 'aria2', 'addons', 'anime', 'tv', 'storage', 'backup', 'apps', 'updates', 'about'];
 const VIEWS = [
-  ['downloads', '#/'], ['downloads-add', '#/add'], ['search', '#/search?q=glass'], ['addons', '#/addons'],
+  ['downloads', '#/'], ['downloads-task', '#/task/a'], ['downloads-add', '#/add'], ['search', '#/search?q=glass'], ['addons', '#/addons'],
   ['anime-discover', '#/anime?tab=discover'], ['anime-search', '#/anime?tab=search'], ['anime-schedule', '#/anime?tab=schedule'], ['anime-season', '#/anime?tab=season'], ['anime-entry', '#/anime/101'], ['anime-studio', '#/anime/studio/7?name=Studio%20Seven'],
   ['subs', '#/subs'], ['subs-q', '#/subs?q=glass'],
   ['tv-discover', '#/tv?tab=discover'], ['tv-browse', '#/tv?tab=browse'], ['tv-schedule', '#/tv?tab=schedule'], ['tv-search', '#/tv?tab=search&q=glass'], ['tv-watchlist', '#/tv?tab=watchlist'], ['tv-title', '#/tv/series/tt3000001'], ['tv-movie', '#/tv/movie/tt3100007'],
@@ -92,17 +94,21 @@ function audit(cfg) {
   // attached button), and two rows of one list (ROWLIKE: a whole row is the target, a divider parts them).
   const SEG = '.seg, .segmented, [role=tablist], .bottom-nav, .nav-rail, .pill-nav, .tabs, .kt-join';
   const ROWLIKE = 'label.row, label.switch-row, .switch-row, [role=menuitem], [role=menuitemradio], [role=option], .list-row';
+  // (A card that is one big button may carry its own corner actions laid on top of it — a theme card's «Customise» and
+  // «Download pictures» —: declared here, such a button inside the box it is laid on is not an overlap.)
+  const OVERLAY = '.tg-edit, .tg-act';
+  const inside = (P, Q) => Q.left >= P.left - 0.5 && Q.right <= P.right + 0.5 && Q.top >= P.top - 0.5 && Q.bottom <= P.bottom + 0.5;
   const GAP = 8, NEAR = 24; const r1 = (x) => Math.round(x * 10) / 10;
   const meta = live.map(({ t }) => ({ t, R: t.getBoundingClientRect(), clipped: edgeClipped(t), away: awayFrom(t), fixed: fixedOf(t), seg: t.closest(SEG), row: t.matches(ROWLIKE), line: t.parentElement && t.parentElement.closest('.row, .switch-row, .field') }));
   const nca = (a, b) => { let x = a.parentElement; while (x && !x.contains(b)) x = x.parentElement; return x ? sig(x).replace(/ «.*$/, '') : 'body'; };
   for (let i = 0; i < meta.length; i++) for (let j = i + 1; j < meta.length; j++) {
     const ma = meta[i], mb = meta[j]; const a = ma.t, b = mb.t; if (a.contains(b) || b.contains(a)) continue; if (ma.clipped || mb.clipped) continue; const aw = ma.away, bw = mb.away; if ((aw && !aw.contains(b)) || (bw && !bw.contains(a))) continue; const fa = ma.fixed, fb = mb.fixed; if (fa !== fb && (stuck(fa) || stuck(fb))) continue; if (fa !== fb && (!fa || !fb || !(fa.contains(fb) || fb.contains(fa)))) { if (!!fa !== !!fb) continue; }
     if (ma.seg && ma.seg === mb.seg) continue; if (ma.row && mb.row) continue;
-    const A = ma.R, B = mb.R; const gx = Math.max(B.left - A.right, A.left - B.right), gy = Math.max(B.top - A.bottom, A.top - B.bottom);
+    const A = ma.R, B = mb.R; if ((b.matches(OVERLAY) && inside(A, B)) || (a.matches(OVERLAY) && inside(B, A))) continue; const gx = Math.max(B.left - A.right, A.left - B.right), gy = Math.max(B.top - A.bottom, A.top - B.bottom);
     if (gx < -0.5 && gy < -0.5) { add('overlap', b, `overlaps ${sig(a)} (in ${nca(a, b)})`); continue; }
     if (gy < 0 && gx < NEAR) { if (gx < GAP - 0.01) add('touch', b, `gap ${r1(Math.max(gx, 0))} px beside ${sig(a)} (in ${nca(a, b)})`); }
     else if (gx < 0 && gy < NEAR) { if (gy < GAP - 0.01) add('touch', b, `gap ${r1(Math.max(gy, 0))} px over/under ${sig(a)} (in ${nca(a, b)})`);
-      if (ma.line && ma.line === mb.line && !ma.row && !mb.row) { const ds = Math.abs(A.left - B.left), de = Math.abs(A.right - B.right); if (Math.min(ds, de) > 2) add('stagger', b, `stacked under/over ${sig(a)}: start edges ${r1(ds)} px apart, end edges ${r1(de)} px (in ${nca(a, b)})`); } }
+      if (ma.line && ma.line === mb.line && !ma.row && !mb.row && a.parentElement === b.parentElement && (a.parentElement === ma.line || a.parentElement.parentElement === ma.line) && !a.parentElement.matches('.chip-row, .chips, [class*=chips], .segmented')) { /* (wrapped chips are a flow, not a stack) */ const ds = Math.abs(A.left - B.left), de = Math.abs(A.right - B.right); if (Math.min(ds, de) > 2) add('stagger', b, `stacked under/over ${sig(a)}: start edges ${r1(ds)} px apart, end edges ${r1(de)} px (in ${nca(a, b)})`); } }
     else if (gx >= 0 && gy >= 0 && Math.max(gx, gy) < 4 - 0.01) add('touch', b, `corner gap ${r1(Math.max(gx, gy))} px to ${sig(a)} (in ${nca(a, b)})`);
   }
   // 3 text
@@ -116,7 +122,7 @@ function audit(cfg) {
   }
   // (The menu's names: an ellipsis or a clamp that cuts one is a finding — the reader cannot tell the places apart.)
   for (const e of all) { if (!e.closest('.bottom-nav, .nav-rail, .nav-menu') || e.children.length || !(e.textContent || '').trim()) continue; const s = cs(e); if (e.scrollWidth > e.clientWidth + 1 && (s.textOverflow === 'ellipsis' || /(hidden|clip)/.test(s.overflowX))) add('text', e, `menu name cut ${e.scrollWidth}>${e.clientWidth}`); else if (/-webkit-box/.test(s.display) && e.scrollHeight > e.clientHeight + 1) add('text', e, `menu name cut ${e.scrollHeight}>${e.clientHeight} (lines)`); }
-  for (const e of all) { if (e.children.length || !(e.textContent || '').trim()) continue; const s = cs(e); if (/(hidden|clip)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 2 && s.textOverflow !== 'ellipsis' && !e.closest('svg, .marquee') && !/-webkit-box/.test(s.display)) add('text', e, `text clipped ${e.scrollWidth}>${e.clientWidth}`); }
+  for (const e of all) { if (e.children.length || !(e.textContent || '').trim()) continue; const s = cs(e); if (s.clipPath !== 'none' && e.clientWidth <= 1) continue; /* (a heading kept for screen readers only) */ if (/(hidden|clip)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 2 && s.textOverflow !== 'ellipsis' && !e.closest('svg, .marquee') && !/-webkit-box/.test(s.display)) add('text', e, `text clipped ${e.scrollWidth}>${e.clientWidth}`); }
   // 4 groups
   const byParent = new Map(); for (const { t } of live) if (t.parentElement && /(^|\s)btn(\s|$)/.test(t.className) && (t.textContent || '').trim()) (byParent.get(t.parentElement) || byParent.set(t.parentElement, []).get(t.parentElement)).push(t);
   for (const [p, bs] of byParent) { if (bs.length < 2 || p.closest(SEG) || p.matches('.chips, .chip-row')) continue; if ([...p.children].some((c) => c.matches('input, select'))) continue; const rs = bs.map((b) => b.getBoundingClientRect()); if (!rs.every((r) => Math.abs(r.top - rs[0].top) < 8)) continue; if (bs.some((b) => /(^|\s)text(\s|$)/.test(b.className)) && !bs.every((b) => /(^|\s)text(\s|$)/.test(b.className))) continue; const w = rs.map((r) => Math.round(r.width)); if (Math.max(...w) - Math.min(...w) > 3) add('group', p, w.join('/')); }

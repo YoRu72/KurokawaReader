@@ -691,7 +691,7 @@ kbd { font-family: var(--font-ui); background: var(--md-surface-container-highes
 
 .chip.small { height: 32px; padding: 0 12px; font-size: 13px; gap: 6px; }
 .chip.small svg { width: 15px; height: 15px; }
-.chip-row.wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-row.wrap { display: flex; flex-wrap: wrap; gap: var(--tap-gap, 8px); }
 
 
 
@@ -1938,7 +1938,8 @@ input, textarea, [contenteditable]:not([contenteditable="false"]), pre, code, .s
 .add-size svg, .add-storage svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; flex: none; }
 .add-size .danger, .add-storage .danger { color: var(--md-error); }
 .add-size .spinner.small { width: 14px; height: 14px; }
-.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11em, 1fr)); gap: 0 8px; margin: 6px 0; }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11em, 1fr)); gap: var(--tap-gap, 8px); margin: 6px 0; }
+:root:root .check-grid > .check-row { margin: 0; }
 .folder-chips .chip svg { width: 14px; height: 14px; }
 .qr-box { display: grid; place-items: center; padding: 12px; background: #fff; border-radius: 16px; width: max-content; margin: 8px auto; }
 .qr-box svg { display: block; }
@@ -2090,6 +2091,8 @@ html:not(.pc) .row-actions .icon-btn, html:not(.pc) .icon-btn.small { min-width:
 /* Buttons in one row of actions: equal widths. */
 .row-actions > .btn { flex: 1 1 140px; justify-content: center; }
 /* Settings → Player → Buffering (src/player/recoverRows.ts): number fields a finger can take; a computer's a little lower. */
+/* (The rows stand 4 px apart on top of their own 4 px padding: a control in one row keeps --tap-gap from the next row.) */
+.kt-buffer-rows, .kt-set-rows { display: flex; flex-direction: column; gap: calc(var(--tap-gap, 8px) / 2); }
 .kt-buffer-rows > h4, .kt-set-rows > h4 { margin: 12px 0 4px; }
 .kt-buffer-rows > .row:not([hidden]), .kt-set-rows > .row:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 48px; padding-block: 4px; }
 .kt-buffer-rows > .row > span:first-child, .kt-set-rows > .row > span:first-child { flex: 1 1 11em; }

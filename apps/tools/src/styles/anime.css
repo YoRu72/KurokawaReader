@@ -295,10 +295,11 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .kt-eq-band small { font-size: 11px; opacity: .8; }
 .pp-panel { display: flex; flex-direction: column; gap: 8px; }
 .pp-group { border-radius: 16px; background: var(--md-surface-container); padding: 6px 14px 4px; }
-.pp-group > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; list-style: none; }
+.pp-group > summary { min-height: var(--tap, 44px); display: flex; align-items: center; cursor: pointer; list-style: none; }
 .pp-group > summary::-webkit-details-marker { display: none; }
 .pp-group .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; flex-wrap: wrap; }
 .pp-group .row > span { flex: 1 1 10em; min-width: 0; }
+.pp-group > :is(.row, .switch-row) + :is(.row, .switch-row) { margin-top: var(--tap-gap, 8px); } /* (a details can't gap its rows: each row after another keeps --tap-gap) */
 .pp-group .row small { display: block; font-size: 12.5px; color: var(--md-on-surface-dim); } /* (Its own muted ink, not faded: AA on the group's tone.) */
 .dest-row .plain { all: unset; display: flex; align-items: center; gap: 10px; cursor: pointer; flex: 1; min-width: 0; }
 /* The player's sheets: a label and its value apart, chips clear of what follows. */
@@ -365,7 +366,7 @@ body:has(.sheet) .get-card.watch-card { opacity: 0; pointer-events: none; }
 /* TV & Movies search: tags and filters over the results */
 .tv-filters { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; }
 .tv-filters .hint.small { margin: 0; }
-.tv-filters .chip-row.wrap { gap: 6px; }
+.tv-filters .chip-row.wrap { gap: var(--tap-gap, 8px); }
 .tv-filters .tv-genres { max-height: 7.5em; overflow-y: auto; }
 .chip-sep { width: 1px; align-self: stretch; background: var(--outline-variant, rgba(127,127,127,.35)); margin: 2px 4px; }
 
@@ -469,7 +470,7 @@ html.pc .dc-hero-text { inset-inline-start: 48px; bottom: 60px; }
 .dc-chip { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .dc-chip > svg { width: 13px; height: 13px; flex: none; fill: currentColor; stroke: none; }
 .dc-hero-desc { margin: 0; font-size: 14px; line-height: 1.45; opacity: .88; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.dc-hero-dots { position: absolute; inset-inline-start: 20px; bottom: 16px; display: flex; gap: 6px; align-items: center; }
+.dc-hero-dots { position: absolute; inset-inline-start: 20px; bottom: 16px; display: flex; gap: var(--tap-gap, 8px); align-items: center; }
 html.pc .dc-hero-dots { inset-inline-start: 48px; bottom: 26px; }
 .dc-dot { width: 8px; height: 8px; border-radius: 99px; background: rgb(255 255 255 / .55); transition: width var(--dur-med, .3s) var(--ease-spring), background .2s; }
 .dc-dot.on { width: 28px; background: #fff; }
@@ -737,14 +738,14 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
    buttons that never breaks — the review, «seen» and online buttons live in the row's menu on a phone. */
 .ep-row { flex-wrap: nowrap; }
 /* (Rows are controls of their own: kept 4 px apart, never touching.) */
-.ep-list:not(.ep-grid) { display: flex; flex-direction: column; gap: 4px; }
+.ep-list:not(.ep-grid) { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); }
 .ep-row > .ep-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ep-row .ep-title { display: flex; align-items: center; min-width: 0; }
 .ep-row .ep-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ep-row .ep-title .ep-badge { flex: none; }
 .ep-line2 { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
 .ep-line2 .ep-when { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.ep-actions { display: flex; flex: none; align-items: center; gap: 2px; flex-wrap: nowrap; }
+.ep-actions { display: flex; flex: none; align-items: center; gap: var(--tap-gap, 8px); flex-wrap: nowrap; }
 .ep-chip { display: inline-flex; flex: none; align-items: center; gap: 3px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 18px; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
 .ep-chip svg { width: 13px; height: 13px; }
 .ep-chip.s-downloaded, .ep-chip.s-ondisk { background: var(--md-primary-container); color: var(--md-on-primary-container); }
@@ -1169,7 +1170,7 @@ html:not(.pc) .kt-player .kt-next { touch-action: none; }
 .kt-keys-box .search-input { flex: 1 1 200px; min-width: 0; }
 .kt-keys-group { margin: 14px 0 4px; font-size: 13px; color: var(--md-on-surface-variant); }
 .kt-key-row { gap: 10px; flex-wrap: wrap; }
-.kt-key-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; margin-inline-start: auto; }
+.kt-key-chips { display: flex; flex-wrap: wrap; gap: var(--tap-gap, 8px); align-items: center; justify-content: flex-end; margin-inline-start: auto; }
 .kt-keys .kt-key-row { padding-block: 4px; }
 .kt-key-chip { min-width: 40px; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--md-outline-variant); background: var(--md-surface-container-high); color: var(--md-on-surface); font: 600 13px/1 ui-monospace, Menlo, monospace; cursor: pointer; }
 .kt-key-chip.add { display: grid; place-items: center; padding: 0; width: 40px; color: var(--md-on-surface-variant); }

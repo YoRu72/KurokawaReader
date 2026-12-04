@@ -143,7 +143,7 @@ export function toolbarSearch(section: 'tv' | 'anime'): { el: HTMLFormElement; i
   input.addEventListener('input', () => hooks.input?.());
   input.addEventListener('change', () => hooks.change?.());
   input.addEventListener('keydown', (e) => { if (e.key === 'Escape' && hooks.esc) { e.preventDefault(); hooks.esc(); } });
-  const el = h('form', { class: 'dc-search', role: 'search', onsubmit: (e: Event) => { e.preventDefault();
+  const el = h('form', { class: 'dc-search kt-join', role: 'search', onsubmit: (e: Event) => { e.preventDefault();
     // (Nothing typed: the field takes the focus — the go button is never a dead press.)
     if (!input.value.trim()) { input.focus(); return; }
     if (hooks.submit) hooks.submit(input.value); else homeGo(section, input.value); } },
