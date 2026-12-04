@@ -23,6 +23,15 @@ export const bundledBytes = async (): Promise<Uint8Array> => new Uint8Array(awai
 /** The same face as a plain TrueType file (UthmanTN1.ttf, made from the woff2 — glyph for glyph): what is written to
  *  disk for mpv and ffmpeg/libass, whose FreeType may not read WOFF/WOFF2 (the page keeps the smaller woff2). */
 export const BUNDLED_FILE = 'KT-Uthman.ttf';
+/** The default Latin companion: Uthman Taha Naskh has no Latin letters, so a line in the default font (or in a font
+ *  found nowhere) has its Latin letters drawn by the app's own Inter — never «whatever the system has». The page has it
+ *  as its interface font ('Inter'); mpv and ffmpeg/libass get Inter-Regular.ttf (a static Regular copy of the bundled
+ *  Inter.woff2) in the same fonts folder as Uthman, where libass's glyph fallback finds it before any system font.
+ *  Uthman keeps its own digits and punctuation (it has 0-9, ٠-٩, «» ، ؛ ؟ . , : ; ! ( ) -) on every engine. */
+export const LATIN_FAMILY = 'Inter';
+export const LATIN_FILE = 'KT-Latin.ttf';
+export const latinFileBytes = async (): Promise<Uint8Array> => new Uint8Array(await (await fetch(new URL((await import('../assets/fonts/Inter-Regular.ttf')).default, new URL('assets/', document.baseURI)).href)).arrayBuffer());
+export const latinUrl = async (): Promise<string> => new URL((await import('../assets/fonts/Inter.woff2')).default, new URL('assets/', document.baseURI)).href;
 export const bundledFileBytes = async (): Promise<Uint8Array> => new Uint8Array(await (await fetch(new URL((await import('../assets/fonts/UthmanTN1.ttf')).default, new URL('assets/', document.baseURI)).href)).arrayBuffer());
 
 type Lister = (dir: string) => Promise<{ name: string; path: string; dir: boolean; size: number }[]>;
@@ -83,6 +92,8 @@ export async function resolveFor(ass: string, ctx: FontContext): Promise<{ repor
 export async function rendererFonts(ass: string, ctx: FontContext, made: string[]): Promise<{ urls: string[]; fallback: { name: string; url: string }; report: FontReport }> {
   const { report } = await resolveFor(ass, ctx); const urls: string[] = [];
   for (const pick of Object.values(report.found)) for (const ref of pick.refs) { if (ref === BUNDLED_REF) continue; const u = await fontUrl(ref, made); if (u && !urls.includes(u)) urls.push(u); }
+  // (The Latin companion loaded too, for the default's missing Latin letters.)
+  const lu = await latinUrl().catch(() => ''); if (lu && !urls.includes(lu)) urls.push(lu);
   return { urls, fallback: { name: DEFAULT_SUB_FONT.toLowerCase(), url: await bundledUrl() }, report };
 }
 /** For ffmpeg/libass (saved frames, clips, Capture) and mpv: the found fonts' bytes by a file name, with the default
@@ -91,6 +102,7 @@ export async function fontsForLibass(ass: string, ctx: FontContext): Promise<{ f
   const { report } = await resolveFor(ass, ctx); const out: { name: string; bytes: Uint8Array }[] = []; let i = 0;
   for (const pick of Object.values(report.found)) for (const ref of pick.refs) { if (ref === BUNDLED_REF) continue; const b = await fontBytes(ref); if (b) out.push({ name: `f${i++}-${(ref.split(/[\\/]/).pop() ?? 'font').replace(/[^\w.-]+/g, '_').slice(-60)}`.replace(/(\.(ttf|otf|ttc|otc))?$/i, (m) => m || '.ttf'), bytes: b }); }
   const u = await bundledFileBytes().catch(() => null); if (u) out.push({ name: BUNDLED_FILE, bytes: u });
+  const lt = await latinFileBytes().catch(() => null); if (lt) out.push({ name: LATIN_FILE, bytes: lt });
   return { files: out, report };
 }
 /** How many came from each place, for the sheet's line. */

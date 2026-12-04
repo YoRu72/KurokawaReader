@@ -89,6 +89,7 @@ export async function subPlan(io: CaptureIO, s: CaptureSource, r: Recipe, probe:
   if (!ass) return null;
   const F = await import('../player/fonts'); const { assDefaultFont } = await import('./clipPlan');
   const sub = `capfonts-${id}`; const uth = await UTHMAN().catch(() => null); const first = await io.tempBytes('KT-Uthman.ttf', uth ?? new Uint8Array(0), sub); made.push(first);
+  try { const FS = await import('../player/fontSources'); made.push(await io.tempBytes(FS.LATIN_FILE, await FS.latinFileBytes(), sub)); } catch { /* without the Latin companion */ }
   const dir = first.replace(/[\\/][^\\/]*$/, '');
   const have = new Set<string>();
   for (const p of await io.dumpFonts(s.src, probe.fonts, dir, id)) { made.push(p); const b = await io.read(p); if (b) for (const f of F.familyNames(b)) have.add(f); }

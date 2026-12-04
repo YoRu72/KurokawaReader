@@ -146,6 +146,7 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
             const FS = await import('./fontSources'); const uth = await FS.bundledFileBytes();
             let b64 = ''; for (let i = 0; i < uth.length; i += 0x8000) b64 += String.fromCharCode(...uth.subarray(i, i + 0x8000));
             if (d?.writeTempBytes) await d.writeTempBytes({ name: FS.BUNDLED_FILE, b64: btoa(b64), sub: 'fonts' }); else if (p?.writeTempBytes) await p.writeTempBytes({ name: FS.BUNDLED_FILE, b64: btoa(b64), sub: 'fonts' });
+            { const lb = await FS.latinFileBytes(); let l64 = ''; for (let i = 0; i < lb.length; i += 0x8000) l64 += String.fromCharCode(...lb.subarray(i, i + 0x8000)); if (d?.writeTempBytes) await d.writeTempBytes({ name: FS.LATIN_FILE, b64: btoa(l64), sub: 'fonts' }); else if (p?.writeTempBytes) await p.writeTempBytes({ name: FS.LATIN_FILE, b64: btoa(l64), sub: 'fonts' }); }
             content = fixed.ass;
           }
         } catch { /* the fonts as they are then */ }

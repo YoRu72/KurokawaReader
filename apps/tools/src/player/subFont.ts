@@ -54,7 +54,7 @@ export async function mpvFont(set: (name: string, value: string) => void): Promi
   const b64of = (b: Uint8Array) => { let s0 = ''; for (let i = 0; i < b.length; i += 0x8000) s0 += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s0); };
   const put = async (name: string, b: Uint8Array): Promise<string> => (pl.fontsPut ? (await pl.fontsPut({ name, b64: b64of(b) })).dir : (await pl.writeTempBytes!({ name, sub: 'subfont', b64: b64of(b) })).path.replace(/[\\/][^\\/]*$/, ''));
   try {
-    const FS = await import('./fontSources'); let dir = await put('uthman.ttf', await FS.bundledFileBytes());
+    const FS = await import('./fontSources'); let dir = await put('uthman.ttf', await FS.bundledFileBytes()); await put('latin.ttf', await FS.latinFileBytes()).catch(() => '');
     if (p.subFont) {
       const F = await import('./fonts'); const f = (await F.library()).find((x) => x.families.some((n) => n.toLowerCase() === p.subFont.toLowerCase()));
       const blob = f ? await db.getFile(`font:${f.id}`) : null; if (f && blob) dir = await put(f.file.replace(/[^\w.-]/g, '_'), new Uint8Array(await blob.arrayBuffer()));

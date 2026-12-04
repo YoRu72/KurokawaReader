@@ -30,10 +30,12 @@ const ASS = ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 640', 'PlayResY: 
   ok('burn-in: the style rewritten to Uthman for the Arabic AND the Latin line (one style, no copy)', /Style: Default,KFGQPC Uthman Taha Naskh,40/.test(fixed.ass) && !/KT-AR/.test(fixed.ass) && fixed.changed[0] === 'Nowhere Made Up Face', fixed.ass.split('\n').filter((l) => /^Style/.test(l)));
   const lib = await FS.fontsForLibass(ASS, {}); const def = lib.files.find((x) => x.name === FS.BUNDLED_FILE);
   ok('burn-in: the default font handed to libass is the TrueType file (00 01 00 00), not WOFF2', !!def && Buffer.from(def.bytes).readUInt32BE(0) === 0x00010000 && /\.ttf$/.test(def.name), lib.files.map((x) => x.name));
+  const lat = lib.files.find((x) => x.name === FS.LATIN_FILE);
+  ok('burn-in: the default Latin companion (Inter, TrueType) handed over beside it', !!lat && Buffer.from(lat.bytes).readUInt32BE(0) === 0x00010000 && F.familyNames(lat.bytes).includes(FS.LATIN_FAMILY), lib.files.map((x) => x.name));
   const put = []; globalThis.__put = put; const set = {};
   const SF = await load('player/subFont.ts', { ...STUB, '../ui/dom': 'module.exports = { h: () => ({}), icon: () => ({}), iconButton: () => ({}), openSheet: () => ({}), toast: () => {} };', '../i18n': 'module.exports = { t: (k) => k, localDigits: String, formatBytes: String };', '../native': 'module.exports = { ktPlugin: () => ({ fontsPut: async (o) => { globalThis.__put.push(o); return { path: "/d/kt-" + o.name, dir: "/d" }; } }) };', './prefs': 'module.exports = { getPrefs: () => ({ subFont: "", subFontAss: false }), updatePrefs: () => {} };' });
   await SF.mpvFont((k, v) => { set[k] = v; });
-  ok('the phone\'s mpv: sub-font = Uthman (libass\'s family for missing fonts), its TrueType file in sub-fonts-dir', set['sub-font'] === R.DEFAULT_SUB_FONT && set['sub-fonts-dir'] === '/d' && put.length === 1 && Buffer.from(put[0].b64, 'base64').readUInt32BE(0) === 0x00010000, { set, n: put.length });
+  ok('the phone\'s mpv: sub-font = Uthman (libass\'s family for missing fonts), its TrueType file in sub-fonts-dir', set['sub-font'] === R.DEFAULT_SUB_FONT && set['sub-fonts-dir'] === '/d' && put.length === 2 && put.every((x) => Buffer.from(x.b64, 'base64').readUInt32BE(0) === 0x00010000) && /latin/.test(put[1].name), { set, n: put.length });
   const M = await load('player/mpvOptions.ts'); const X = require('../desktop/extcmd.cjs');
   const q = X.check({ target: 'https://cdn.test/v.mkv', mpv: M.pcFontArgs(R.DEFAULT_SUB_FONT) }, []);
   ok('a computer\'s mpv: --sub-font=<Uthman> passes the shell', X.build('mpv', q.req).args.includes(`--sub-font=${R.DEFAULT_SUB_FONT}`), q);
@@ -44,7 +46,8 @@ const ASS = ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 640', 'PlayResY: 
   let ff = true; try { execFileSync('ffmpeg', ['-hide_banner', '-filters'], { stdio: 'pipe' }).toString().includes(' ass ') || (ff = false); } catch { ff = false; }
   if (!ff) { console.log('(ffmpeg with libass not here: the pixel check skipped)'); }
   else {
-    const D = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-uthfb-')); const fd = path.join(D, 'fonts'); fs.mkdirSync(fd); fs.copyFileSync(path.join(FONTS, 'UthmanTN1.ttf'), path.join(fd, 'KT-Uthman.ttf'));
+    const D = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-uthfb-')); const fd = path.join(D, 'fonts'); fs.mkdirSync(fd); fs.copyFileSync(path.join(FONTS, 'UthmanTN1.ttf'), path.join(fd, 'KT-Uthman.ttf')); fs.copyFileSync(path.join(FONTS, 'Inter-Regular.ttf'), path.join(fd, 'KT-Latin.ttf'));
+    const only = path.join(D, 'only'); fs.mkdirSync(only); fs.copyFileSync(path.join(FONTS, 'UthmanTN1.ttf'), path.join(only, 'KT-Uthman.ttf'));
     const none = path.join(D, 'none'); fs.mkdirSync(none);
     const burn = (ass, t, out, dir = fd) => { fs.writeFileSync(path.join(D, 'a.ass'), ass); execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=640x360:d=3', '-vf', `ass=${path.join(D, 'a.ass')}:fontsdir=${dir}:shaping=complex`, '-ss', String(t), '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', path.join(D, out)]); return fs.readFileSync(path.join(D, out)); };
     const named = ASS.replace('Nowhere Made Up Face', R.DEFAULT_SUB_FONT);
@@ -54,7 +57,12 @@ const ASS = ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 640', 'PlayResY: 
       // (Uthman Taha Naskh has no Latin letters: a Latin line in it is drawn, glyph by glyph, by libass's own fallback —
       // the same as when Uthman is named; so for it only «the same as Uthman named» is asked.)
       if (line === 'Arabic') ok(`pixels, ${line} line: drawn in Uthman (same as Uthman named), not libass's own fallback`, ink(a) > 200 && diff(a, b) === 0 && diff(a, c) > 50, { ink: ink(a), same: diff(a, b), vsRaw: diff(a, c) });
-      else ok(`pixels, ${line} line: drawn as with Uthman named (Uthman has no Latin letters: libass fills them in)`, ink(a) > 200 && diff(a, b) === 0, { ink: ink(a), same: diff(a, b) });
+      else {
+        // (Uthman has no Latin letters: they come from the Latin companion in the same folder — the same as Inter named —, and
+        // not from the system: without the companion the picture differs.)
+        const latinNamed = burn(ASS.replace('Nowhere Made Up Face', 'Inter'), t, `inter-${t}.gray`); const noCompanion = burn(fixed.ass, t, `only-${t}.gray`, only);
+        ok(`pixels, ${line} line: its letters drawn by the Latin companion (same as Inter named; differs without it)`, ink(a) > 200 && diff(a, b) === 0 && diff(a, latinNamed) === 0 && diff(a, noCompanion) > 50, { ink: ink(a), named: diff(a, latinNamed), without: diff(a, noCompanion) });
+      }
     }
     fs.rmSync(D, { recursive: true, force: true });
   }

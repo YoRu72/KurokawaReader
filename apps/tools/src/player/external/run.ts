@@ -305,6 +305,8 @@ async function fontsReq(id: string): Promise<{ fontsDirs?: string[] }> {
     if (d?.writeTempBytes) {
       const FS = await import('../fontSources'); const b = await FS.bundledFileBytes(); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
       const at = await d.writeTempBytes({ name: FS.BUNDLED_FILE, b64: btoa(s), sub: 'kt-mpv-default-font' }); if (typeof at === 'string' && at) dirs.push(at.replace(/[\\/][^\\/]*$/, ''));
+      // (The Latin companion beside it: Uthman has no Latin letters.)
+      const lb = await FS.latinFileBytes(); let ls = ''; for (let i = 0; i < lb.length; i += 0x8000) ls += String.fromCharCode(...lb.subarray(i, i + 0x8000)); await d.writeTempBytes({ name: FS.LATIN_FILE, b64: btoa(ls), sub: 'kt-mpv-default-font' });
     }
   } catch { /* without the default font file: mpv's own then */ }
   return dirs.length ? { fontsDirs: dirs } : {};

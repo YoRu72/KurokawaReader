@@ -730,7 +730,7 @@ export function openPlayer(src: PlayerSource): void {
   function drawCuesOn(g: CanvasRenderingContext2D, w: number, hh: number): void {
     if (!S.current || S.current.ass) return; const now = cuesAt(S.current.cues, (video.currentTime - S.subDelay) / S.speedNow()); if (!now.length) return;
     const P = getPrefs(); const size = Math.round((hh / 18) * (P.subSize / 100)); g.save();
-    g.font = `${P.subItalic ? 'italic ' : ''}${P.subBold ? '700' : '500'} ${size}px "${P.subFont || DEFAULT_SUB_FONT}", 'KT Uthman', sans-serif`; g.direction = 'inherit'; g.textAlign = 'center'; g.textBaseline = 'bottom';
+    g.font = `${P.subItalic ? 'italic ' : ''}${P.subBold ? '700' : '500'} ${size}px "${P.subFont || DEFAULT_SUB_FONT}", 'KT Uthman', 'Inter', sans-serif`; g.direction = 'inherit'; g.textAlign = 'center'; g.textBaseline = 'bottom';
     const lines = now.filter((c) => !c.top).flatMap((c) => S.plain(c.text).split('\n')); const topLines = now.filter((c) => c.top).flatMap((c) => S.plain(c.text).split('\n'));
     const paint = (ls: string[], y0: number, up: boolean) => { let y = y0; for (const ln of up ? [...ls].reverse() : ls) { if (P.subBackground === 'box') { const m = g.measureText(ln); g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(w / 2 - m.width / 2 - size * 0.3, y - size * 1.1, m.width + size * 0.6, size * 1.25); } g.lineWidth = Math.max(1, P.subOutlineWidth * (hh / 720) * 2); g.strokeStyle = P.subOutline; g.lineJoin = 'round'; if (P.subBackground !== 'none') g.strokeText(ln, w / 2, y); g.fillStyle = P.subColor; g.fillText(ln, w / 2, y); y += up ? -size * 1.25 : size * 1.25; } };
     paint(lines, hh - hh * 0.04 - (hh * 0.9 * (100 - P.subPos)) / 100, true); paint(topLines, size * 1.3 + hh * 0.03, false);

@@ -25,7 +25,7 @@ export function subLangRows(): HTMLElement {
         tail: [iconButton('close', t('subLangRemove', { name }), () => save(codes().filter((x) => x !== c)))] }; }));
   };
   const add = () => {
-    const sh = openSheet(t('subLangAdd'), t('close'), { stack: true }); sh.el.classList.add('p12-solid', 'kt-sublang-sheet');
+    const sh = openSheet(t('subLangAdd'), t('close')); sh.el.classList.add('p12-solid', 'kt-sublang-sheet');
     const q = h('input', { type: 'search', class: 'search-input small', dir: 'auto', placeholder: t('subLangSearch'), 'aria-label': t('subLangSearch') }) as HTMLInputElement;
     const list = h('div', { class: 'dest-list kt-sublang-picks' }); const picked: string[] = [];
     const done = h('button', { type: 'button', class: 'btn primary', 'data-act': 'add-picked', disabled: true, onclick: () => { sh.close(); if (picked.length) save([...codes(), ...picked.filter((x) => !codes().includes(x))]); } }, icon('check'), t('subLangAddPicked'));
@@ -33,7 +33,7 @@ export function subLangRows(): HTMLElement {
       const w = q.value.trim().toLowerCase(); const have = codes();
       const rows = LANG_ORDER.filter((c) => !have.includes(c)).map((c) => ({ c, n: langLabel(c, getLang()) })).filter((x) => !w || x.c === w || x.n.name.toLowerCase().includes(w) || x.n.own.toLowerCase().includes(w));
       list.replaceChildren(...(rows.length ? rows.map((x) => { const on = picked.includes(x.c);
-        return h('label', { class: 'row switch-row kt-sublang-pick', 'data-lang': x.c }, h('span', { class: 'grow', dir: 'auto' }, x.n.name, x.n.own ? h('small', { class: 'src', dir: 'auto' }, ` ${x.n.own}`) : null),
+        return h('label', { class: 'row switch-row kt-sublang-pick', 'data-lang': x.c }, h('span', { class: 'grow', dir: 'auto' }, x.n.own ? `${x.n.name} · ${x.n.own}` : x.n.name),
           h('input', { type: 'checkbox', role: 'switch', checked: on, 'aria-label': x.n.name, onchange: (e: Event) => { const v = (e.target as HTMLInputElement).checked; const i = picked.indexOf(x.c); if (v && i < 0) picked.push(x.c); if (!v && i >= 0) picked.splice(i, 1); (done as HTMLButtonElement).disabled = !picked.length; } })); })
         : [h('p', { class: 'empty small' }, t('subLangNoMatch'))]));
     };
