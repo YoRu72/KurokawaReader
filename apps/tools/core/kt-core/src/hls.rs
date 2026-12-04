@@ -636,7 +636,7 @@ pub fn ts_start(d: &[u8]) -> usize {
 /* ---------- the binary answers Java reads ---------- */
 
 pub fn units_le(b: &[u8]) -> Result<Vec<u16>, String> {
-    if b.len() % 2 != 0 {
+    if !b.len().is_multiple_of(2) {
         return Err("data: not UTF-16".into());
     }
     Ok(b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect())
@@ -743,7 +743,8 @@ pub fn separate_audio(text: &[u16], group: &[u16]) -> bool {
 }
 /// KtHls.mapsIn: how many different init sections (EXT-X-MAP: URI with its BYTERANGE) a media playlist names.
 pub fn maps_in(text: &[u16]) -> usize {
-    let mut seen: Vec<(Option<Vec<u16>>, Option<Vec<u16>>)> = Vec::new();
+    type Pair = (Option<Vec<u16>>, Option<Vec<u16>>);
+    let mut seen: Vec<Pair> = Vec::new();
     for raw in lines(text) {
         let l = j_trim(raw);
         if !starts(l, "#EXT-X-MAP:") {

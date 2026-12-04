@@ -16,6 +16,8 @@ import { ruleOf, saveRule, dropRule, downloadRange, downloadedEpisodes, fillersO
 import type { Task } from '../engine/types';
 import { coverOf } from '../anime/covers';
 import { netLoad } from './animeNet';
+import { ratingChip, advisoryLine, alertSwitch } from './tvExtras';
+import { ratingValue } from '../tv/extras';
 import { reviewIcon } from '../anime/reviewIcon';
 import type { ShowNote } from '../anime/notes';
 
@@ -48,13 +50,14 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const fromSchedule = Math.max(0, ...(a.schedule ?? []).filter((x) => x.airingAt <= now).map((x) => x.episode));
     const airedCount = a.status === 'FINISHED' ? a.episodes ?? Math.max(fromSchedule, a.entry?.progress ?? 0) : a.nextAiring ? a.nextAiring.episode - 1 : a.status === 'NOT_YET_RELEASED' ? 0 : Math.max(fromSchedule, a.episodes ?? 0);
     const total = a.episodes ?? Math.max(airedCount, a.entry?.progress ?? 0);
-    const facts = [a.format ? fmtFormat(a.format) : '', a.season ? `${t(({ WINTER: 'seasonWinter', SPRING: 'seasonSpring', SUMMER: 'seasonSummer', FALL: 'seasonFall' } as const)[a.season])} ${localDigits(a.seasonYear ?? '')}` : a.seasonYear ? localDigits(a.seasonYear) : '', a.episodes ? countEpisodes(a.episodes) : '', a.duration ? t('minutesEach', { n: a.duration }) : '', a.studioId ? '' : a.studio ?? '', a.score ? `★ ${localDigits(a.score)}%` : ''].filter(Boolean).join(' · ');
+    const facts = [a.format ? fmtFormat(a.format) : '', a.season ? `${t(({ WINTER: 'seasonWinter', SPRING: 'seasonSpring', SUMMER: 'seasonSummer', FALL: 'seasonFall' } as const)[a.season])} ${localDigits(a.seasonYear ?? '')}` : a.seasonYear ? localDigits(a.seasonYear) : '', a.episodes ? countEpisodes(a.episodes) : '', a.duration ? t('minutesEach', { n: a.duration }) : '', a.studioId ? '' : a.studio ?? ''].filter(Boolean).join(' · ');
     const head = h('section', { class: 'anime-head', style: a.color ? { '--cover-color': a.color } : undefined },
       a.banner ? h('img', { class: 'anime-banner', src: a.banner, alt: '' }) : null,
       h('div', { class: 'anime-head-row' }, h('button', { type: 'button', class: 'anime-cover big cover-btn', title: t('coverTitle'), 'aria-label': t('coverTitle'), onclick: () => void import('./animeNotes').then((m) => m.coverSheet(a!, () => draw())) }, coverOf(a) ? h('img', { src: coverOf(a), alt: '' }) : icon('film'), h('span', { class: 'cover-edit' }, icon('pen'))),
         h('div', { class: 'anime-head-text' }, h('h2', { dir: 'auto' }, titleOf(a)), a.titleNative && a.titleNative !== titleOf(a) ? h('p', { class: 'src', dir: 'auto' }, a.titleNative) : null, h('p', { class: 'anime-facts' }, facts, a.studio && a.studioId ? [' · ', h('a', { class: 'studio-link', href: `#/anime/studio/${a.studioId}?name=${encodeURIComponent(a.studio)}` }, a.studio)] : null),
           a.nextAiring ? h('p', { class: 'anime-next', dataset: { at: String(a.nextAiring.airingAt), ep: String(a.nextAiring.episode) } }, icon('clock'), h('span', { class: 'until' }, t('animeNextEp', { n: a.nextAiring.episode, t: fmtUntil(a.nextAiring.airingAt - now) }))) : null,
-          h('div', { class: 'chips' }, ...a.genres.slice(0, 6).map((g) => h('button', { type: 'button', class: 'chip small', onclick: () => navigate(`/anime?tab=search&genre=${encodeURIComponent(g)}`) }, g))))));
+          a.isAdult ? advisoryLine(t('animeAdultAdvisory')) : null,
+          h('div', { class: 'chips' }, ratingValue(a.score, 100) ? ratingChip(ratingValue(a.score, 100)!) : null, ...a.genres.slice(0, 6).map((g) => h('button', { type: 'button', class: 'chip small', onclick: () => navigate(`/anime?tab=search&genre=${encodeURIComponent(g)}`) }, g))))));
     // The list entry
     const e = a.entry;
     const track = h('section', { class: 'card anime-track' }, h('h3', null, t('tracking')),
@@ -64,6 +67,8 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
           h('div', { class: 'progress-ctl' }, iconButton('minus', t('less'), () => e && e.progress > 0 && void saveEntry({ ...e, progress: e.progress - 1 })), h('span', { class: 'progress-num' }, `${localDigits(e?.progress ?? 0, 'prose')}${total ? ` / ${localDigits(total, 'prose')}` : ''}`), iconButton('plus', t('more'), () => void saveEntry({ ...(e ?? { status: 'CURRENT', progress: 0, score: 0, startedAt: al.today() }), progress: (e?.progress ?? 0) + 1 }))),
           e ? h('button', { type: 'button', class: 'btn text small', onclick: () => scoreSheet() }, icon('star'), e.score ? localDigits(e.score) : t('animeScore')) : h('button', { type: 'button', class: 'btn tonal small', onclick: () => void saveEntry({ status: 'PLANNING', progress: 0, score: 0 }) }, icon('bookmark'), t('animeAddToList')),
           e ? iconButton('trash', t('animeRemoveEntry'), () => void removeEntry()) : null));
+    track.append(alertSwitch({ id: String(a.id), name: titleOf(a), kind: 'anime', keys: () => Array.from({ length: Math.max(0, airedCount) }, (_, i) => `1:${i + 1}`) }));
+    track.append(h('div', { class: 'row-actions wrap' }, h('button', { type: 'button', class: 'btn tonal small col-add-btn', onclick: () => void import('./libraryUi').then((m) => m.addToCollectionSheet({ kind: 'anime', id: String(a!.id), name: titleOf(a!), poster: a!.cover, year: a!.seasonYear ? String(a!.seasonYear) : undefined, rating: a!.score ? (a!.score / 10).toFixed(1) : undefined })) }, icon('bookmarkAdd'), t('colAddTo'))));
     // Synopsis
     const syn = a.description ? h('section', { class: 'card anime-synopsis' }, h('h3', null, t('animeSynopsis')), h('p', { class: 'clamp', dir: 'auto', onclick: (ev: Event) => (ev.currentTarget as HTMLElement).classList.toggle('clamp') }, a.description.replace(/\r/g, '').replace(/[ \t]*\n(?:[ \t]*\n)+/g, '\n\n').trim())) : null;
     // Episodes
@@ -109,7 +114,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     // Relations, links
     const rel = a.relations?.filter((r) => ['PREQUEL', 'SEQUEL', 'SIDE_STORY', 'PARENT', 'ALTERNATIVE', 'SPIN_OFF', 'SOURCE', 'ADAPTATION'].includes(r.relation) && r.format !== 'MANGA' && r.format !== 'NOVEL') ?? [];
     const relSec = rel.length ? h('section', { class: 'card' }, h('h3', null, t('animeRelations')), h('div', { class: 'chips' }, ...rel.map((r) => h('button', { type: 'button', class: 'chip', onclick: () => navigate(`/anime/${r.id}`) }, h('small', null, relName(r.relation)), ' ', h('span', { dir: 'auto' }, r.title))))) : null;
-    const links = [...(a.links ?? []).filter((l) => l.type === 'STREAMING').slice(0, 6), { site: 'AniList', url: a.url }, ...(a.idMal ? [{ site: 'MyAnimeList', url: `https://myanimelist.net/anime/${a.idMal}` }] : []), ...(a.trailer?.site === 'youtube' ? [{ site: 'YouTube', url: `https://www.youtube.com/watch?v=${a.trailer.id}` }] : [])];
+    const links = [...(a.links ?? []).filter((l) => l.type === 'STREAMING').slice(0, 6), { site: 'AniList', url: a.url }, ...(a.idMal ? [{ site: 'MyAnimeList', url: `https://myanimelist.net/anime/${a.idMal}` }] : []), ...(a.trailer?.site === 'youtube' ? [{ site: t('tvTrailer'), url: `https://www.youtube.com/watch?v=${a.trailer.id}` }] : [])];
     const linkSec = h('section', { class: 'card' }, h('h3', null, t('animeLinks')), h('div', { class: 'chips' }, ...links.map((l) => h('a', { class: 'chip', href: l.url, target: '_blank', rel: 'noopener' }, icon('external'), l.site))));
     const notesSec = NV ? NV.notesCard(a, notes, notesChanged) : null;
     body.replaceChildren(...[head, track, syn, epsSec, notesSec, relSec, linkSec].filter((x): x is HTMLElement => !!x));
@@ -195,7 +200,7 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
   const row = (r: TorrentResult) => {
     const p = parseFilename(r.title);
     const bits = [r.resolution ?? p.resolution ?? '', r.size ? formatBytes(r.size) : '', `↑${localDigits(r.seeders)}`, r.type === 'best' ? t('animeBest') : r.type === 'batch' || p.batch ? t('animeBatch') : '', p.group ?? r.group ?? '', r.provider].filter(Boolean).join(' · ');
-    const tags = releaseTags(r).filter((x) => x.id !== 'res' && x.id !== 'match');
+    const tags = releaseTags(r, t('relBestTag')).filter((x) => x.id !== 'res' && x.id !== 'match');
     const main = h('button', { type: 'button', class: `result-row acc-${r.accuracy}` + (r.type === 'best' ? ' best' : ''), onclick: () => void add(r) }, icon(mode === 'stream' ? 'play' : r.url ? 'link' : 'magnet'), h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, r.title), tags.length ? h('span', { class: 'rel-tags', dir: 'ltr' }, ...tags.map((x) => h('span', { class: 'rel-tag' + (x.good ? ' good' : '') + ` t-${x.id}` }, x.label))) : null, h('small', { class: 'src' }, bits)));
     if (r.url || !canPick()) return main;
     return h('div', { class: 'result-wrap' }, main, h('button', { type: 'button', class: 'icon-btn result-files', title: t('pickFilesTitle'), 'aria-label': t('pickFilesTitle'), onclick: () => void add(r, true) }, icon('list')));

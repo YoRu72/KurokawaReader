@@ -438,6 +438,7 @@ pub enum ChainError {
 /// `address_ok` refuses are dropped, and an answer left with none counts as that resolver's failure. Every resolver
 /// failed: a stale answer of theirs if one is kept; else the system's DNS (`system()`) only when `allow_system`.
 /// Nothing falls back without the result saying so (Via).
+#[allow(clippy::type_complexity, clippy::too_many_arguments)] // (the resolver's own callback and its many inputs: addresses and their time to live, or why not)
 pub fn resolve(
     name: &str,
     order: &[String],

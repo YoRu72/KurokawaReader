@@ -66,7 +66,7 @@ pub fn name_rule(comp: &str, p: &Platform) -> Verdict {
     }
     let trail = |out: &mut String, reasons: &mut Vec<&'static str>| {
         if !p.trailing_rewrite { return; }
-        let keep = out.trim_end_matches(|c| c == '.' || c == ' ').len();
+        let keep = out.trim_end_matches(['.', ' ']).len();
         if keep < out.len() { let k = out[keep..].chars().count(); out.truncate(keep); for _ in 0..k { out.push(REPLACEMENT); } push(reasons, "trailing"); }
     };
     trail(&mut out, &mut reasons);
@@ -138,7 +138,7 @@ pub fn check_set(entries: &[Entry], p: &Platform, dest_len: usize) -> Vec<Proble
             links.insert(r.out.clone());
             let t = e.target.as_str();
             let mut bad = t.is_empty() || t.starts_with('/') || t.starts_with('\\') || drive(t);
-            if !bad { let mut st: Vec<&str> = parts[..parts.len() - 1].to_vec(); for c in t.split(|c| c == '/' || c == '\\') { if c.is_empty() || c == "." { continue; } if c == ".." { if st.pop().is_none() { bad = true; break; } } else { st.push(c); } } }
+            if !bad { let mut st: Vec<&str> = parts[..parts.len() - 1].to_vec(); for c in t.split(['/', '\\']) { if c.is_empty() || c == "." { continue; } else if c == ".." { if st.pop().is_none() { bad = true; break; } } else { st.push(c); } } }
             if bad { problems.push(Problem { kind: "linkOutside", path: e.path.clone() }); continue; }
         }
         if e.link == Some("hard") && !entries.iter().any(|x| !std::ptr::eq(x, e) && !x.dir && x.path == e.target) { problems.push(Problem { kind: "linkOutside", path: e.path.clone() }); continue; }

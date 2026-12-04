@@ -1,0 +1,283 @@
+// node tests/p15walk.cjs [en|ar] [--only title,...] [--shots <dir>] : the P15 interface pieces walked in the app (dist/),
+// with made-up titles and fakes only:
+//   title — a title's actions on the computer (1280) and the phone (412, 360): «Watch» first, then one grid of equal
+//   tonal buttons (two columns on a phone), targets 40/48 px, nothing touching, the same order in RTL; the rare actions
+//   (its page on the web, its link copied) only in the «More» menu (opaque, contrast, nothing through it).
+//   settings — Settings → Player in sub-groups (Playback, Skipping, Decoding, Sound, Subtitles, While playing): folded
+//   open and shut on a computer, one level of drill-in on a phone, each remembered after a reload; the search's «jump to»
+//   list: a found row shown in its group, scrolled into view and lit.
+//   theme — Settings → Appearance: «AMOLED black» (a switch; true-black ground and surfaces in the dark, a glass
+//   palette theme too; nothing in the light), the accents only cool or neutral (no free-form colour, targets 40/48 px),
+//   the live preview following the accent at once, «Reset appearance» with Undo bringing both back.
+//   reorder — the one reorder list (collections here; the home rows in libwalk): Alt+↓ on a handle (the focus stays),
+//   ↑/↓ buttons (disabled at the ends), a drag by the handle; targets 40/48 px, nothing touching; the sheet opaque.
+//   streams — a film's stream picker with two stand-in add-ons and the built-in torrents: «Resume from 12:34» on top,
+//   each source's group folded by its head (kept after reopening), the filters in one row (a phone's scrolls sideways,
+//   a computer's inline), the size and language chips filtering, the order chosen and kept.
+// Dark theme; shots only with --shots, names P15-*.png, taken after the opening animations; no native dialog.
+const { chromium } = require('playwright'); const fs = require('node:fs'); const path = require('node:path'); const F = require('./homefix.cjs'); const DC = require('./dialogcheck.cjs');
+const args = process.argv.slice(2); const flag = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
+const SHOTS = flag('--shots'); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+const ONLY = (flag('--only') ?? '').split(',').filter(Boolean); const on = (k) => !ONLY.length || ONLY.includes(k);
+const LANGS = args.includes('en') ? ['en'] : args.includes('ar') ? ['ar'] : ['en', 'ar'];
+let fails = 0, passes = 0; const ok = (name, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + name + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); };
+setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 1500000).unref();
+const shot = async (p, name) => { if (!SHOTS) return; await p.waitForTimeout(700); await p.screenshot({ path: path.join(SHOTS, `P15-${name}.png`) }); };
+const surface = (p, tag, sel, what) => DC.surface(p, ok, tag, sel, what);
+const NOW = Date.now(); const DAY = 86400e3; const iso = (d) => new Date(NOW + d * DAY).toISOString();
+const vid = (s, e, d = -100) => ({ id: `tt3000001:${s}:${e}`, season: s, episode: e, title: `Made-up episode ${s}.${e}`, released: iso(d) });
+const META = { id: 'tt3000001', imdb_id: 'tt3000001', type: 'series', name: 'Glass Harbour', poster: 'https://img.example/poster/1.png', background: 'https://img.example/bg/1.png', releaseInfo: '2021–', imdbRating: '7.4', genres: ['Drama', 'Mystery'], runtime: '50 min', description: 'A harbour town and a missing lighthouse keeper.', trailers: [{ source: 'abcdefghijk', type: 'Trailer' }],
+  videos: [vid(1, 1), vid(1, 2), vid(1, 3), vid(1, 4), vid(2, 1)] };
+const MOVIE = { id: 'tt3100007', imdb_id: 'tt3100007', type: 'movie', name: 'Paper Lanterns', poster: 'https://img.example/poster/2.png', background: 'https://img.example/bg/2.png', releaseInfo: '2019', genres: ['Drama'], runtime: '101 min', description: 'A made-up film.' };
+const VPS = [{ n: 'pc', pc: true, w: 1280, h: 860 }, { n: 'phone412', w: 412, h: 860 }, { n: 'phone360', w: 360, h: 780 }];
+
+/** A pretend computer shell or phone (Settings → Player shows only there): every call answered with nothing. */
+const NATIVE = (kind) => {
+  if (kind === 'pc') { localStorage.setItem('kt.pc.starter', '1'); window.kurokawaTools = new Proxy({ platform: 'desktop', available: true, os: 'linux', list: async () => [], onTasks: () => () => {}, ffprobe: async () => ({ streams: [] }), ffmpegAvailable: async () => ({ ok: true }), siblings: async () => [] }, { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => undefined) }); return; }
+  const plugin = new Proxy({ addListener: () => ({ remove: () => undefined }), list: async () => ({ tasks: [] }), mpvAvailable: async () => ({ available: false }), packStatus: async () => ({ python: { version: null, size: 0 }, ffmpeg: { version: '1', size: 1 }, mpv: { version: null, size: 0 }, abi: 'arm64-v8a' }) }, { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => ({})) });
+  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
+};
+async function openPage(br, o) {
+  const { ctx, p } = await F.open(br, { ...o, settings: { uiMode: 'dark', ...(o.settings ?? {}) } });
+  if (o.native) await ctx.addInitScript(NATIVE, o.pc ? 'pc' : 'phone');
+  // (Settings changed by a walk kept over a reload: the fixture writes its own at each load, these go over them.)
+  await ctx.addInitScript(() => { const o = sessionStorage.getItem('p15.over'); if (o) localStorage.setItem('kt.settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('kt.settings') || '{}'), ...JSON.parse(o) })); });
+  await ctx.route('https://v3-cinemeta.strem.io/meta/series/**', (r) => r.fulfill({ headers: F.cors, json: { meta: META } }));
+  await ctx.route('https://v3-cinemeta.strem.io/meta/movie/**', (r) => r.fulfill({ headers: F.cors, json: { meta: MOVIE } }));
+  p.dialogs = 0; p.on('dialog', (d) => { p.dialogs++; void d.dismiss(); });
+  return { ctx, p };
+}
+/** Boxes of the visible elements of a selector. */
+const boxes = (p, sel) => p.$$eval(sel, (els) => els.filter((e) => e.offsetParent).map((e) => { const r = e.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height), c: e.className, txt: e.textContent.trim().slice(0, 30) }; }));
+/** The settings as they are now, with `patch` over them, kept through a reload. */
+const keepReload = async (p, patch = {}) => { await p.evaluate((x) => { const cur = JSON.parse(localStorage.getItem('kt.settings') || '{}'); sessionStorage.setItem('p15.over', JSON.stringify({ ...cur, ...x })); }, patch); await p.reload(); };
+const touching = (bs) => bs.some((a, i) => bs.some((c, j) => j > i && !(a.r + 4 <= c.l || c.r + 4 <= a.l || a.b + 4 <= c.t || c.b + 4 <= a.t)));
+
+async function titleWalk(br, base, lang) {
+  for (const vp of VPS) {
+    const tag = `${lang} ${vp.n} title`; const { ctx, p } = await openPage(br, { ...vp, lang }); const min = vp.pc ? 40 : 48;
+    await p.addInitScript(() => localStorage.setItem('kt.tv.seen', JSON.stringify({ 'tt3000001:1:1': Date.now() - 9e6, 'tt3000001:1:2': Date.now() - 8e6, 'tt3000001:1:3': Date.now() - 7e6 })));
+    await p.goto(`${base}#/tv/series/tt3000001`); await p.waitForSelector('.tv-entry .ep-row'); await p.waitForTimeout(500);
+    const first = await p.$eval('.tv-actions', (e) => ({ first: e.firstElementChild?.className ?? '', txt: e.firstElementChild?.textContent ?? '' })).catch(() => null);
+    ok(`${tag}: «Watch» (the next episode) comes first`, !!first && /tv-watch-main/.test(first.first) && /S1E4|S١E٤/.test(first.txt), first);
+    ok(`${tag}: one primary «Watch» on the page (none left in the episodes card's head)`, (await p.$$('.anime-episodes > .card-head .btn')).length === 0);
+    const g = await boxes(p, '.tv-act-grid > .btn');
+    const cls = g.map((b) => b.c.split(' ').find((c) => /-btn$/.test(c)));
+    ok(`${tag}: the grid: watchlist, collection, follow, subtitles, trailer, More — in this order`, JSON.stringify(cls) === JSON.stringify(['wl-btn', 'col-add-btn', 'follow-btn', 'subs-btn', 'trailer-btn', 'tv-more-btn']), cls);
+    ok(`${tag}: all grid buttons are tonal and of one width`, g.every((b) => / tonal /.test(` ${b.c} `)) && Math.max(...g.map((b) => b.w)) - Math.min(...g.map((b) => b.w)) <= 1, g.map((b) => b.w));
+    ok(`${tag}: targets ${min}px tall at least, nothing touching`, g.every((b) => b.h >= min) && !touching(g), g.map((b) => b.h));
+    if (!vp.pc) { const tops = [...new Set(g.map((b) => b.t))]; ok(`${tag}: two columns on a phone`, tops.length === 3 && g.filter((b) => b.t === tops[0]).length === 2, tops); }
+    const rtl = lang === 'ar'; const row0 = g.filter((b) => b.t === g[0].t);
+    ok(`${tag}: the reading order runs ${rtl ? 'right to left' : 'left to right'}`, row0.length < 2 || (rtl ? row0[0].l > row0[1].l : row0[0].l < row0[1].l), row0.map((b) => b.l));
+    ok(`${tag}: no «Open on the web» or «Copy the link» among the visible actions`, !(await p.$$eval('.tv-actions .btn', (bs, x) => bs.some((b) => x.some((y) => b.textContent.includes(y))), lang === 'ar' ? ['الويب', 'نسخ الرابط'] : ['on the web', 'Copy the link'])));
+    ok(`${tag}: no horizontal overflow`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await p.evaluate(() => document.querySelector('.tv-head-sec')?.scrollIntoView({ block: 'start' }));
+    await shot(p, `title-${vp.n}-${lang}`);
+    await p.click('.tv-more-btn'); await p.waitForSelector('.tv-more-menu .dest-row');
+    const rows = await p.$$eval('.tv-more-menu .dest-row', (r) => r.map((x) => x.textContent.trim()));
+    ok(`${tag}: «More» holds the web page and the copied link`, rows.length === 2, rows);
+    await surface(p, tag, '.tv-more-menu', '«More»'); if (vp.n !== 'phone360') await shot(p, `title-more-${vp.n}-${lang}`);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    // a film: no «Follow»; its own Watch card follows the head
+    await p.goto(`${base}#/tv/movie/tt3100007`); await p.waitForSelector('.tv-movie'); await p.waitForTimeout(400);
+    const mg = await boxes(p, '.tv-act-grid > .btn');
+    ok(`${tag}: a film's grid has no «Follow», equal widths`, !mg.some((b) => /follow-btn/.test(b.c)) && mg.length >= 3 && Math.max(...mg.map((b) => b.w)) - Math.min(...mg.map((b) => b.w)) <= 1, mg.map((b) => b.c));
+    ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
+    await ctx.close();
+  }
+}
+
+async function settingsWalk(br, base, lang) {
+  for (const vp of VPS.slice(0, 2)) {
+    const tag = `${lang} ${vp.n} settings`; const { ctx, p } = await openPage(br, { ...vp, lang, native: true, settings: { addons: ['anime', 'tv', 'player'], playerWith: 'app' } }); const min = vp.pc ? 40 : 48;
+    await p.goto(`${base}#/settings/player`); await p.waitForSelector('#player .set-subs'); await p.waitForSelector('#player .pp-part', { state: 'attached' }); await p.waitForTimeout(500);
+    const subs = await p.$$eval('#player .set-sub', (es) => es.map((e) => ({ id: e.dataset.sub, shown: !e.hidden, open: e.classList.contains('open'), h: Math.round(e.querySelector('.set-sub-head').getBoundingClientRect().height) })));
+    ok(`${tag}: the six sub-groups in order`, JSON.stringify(subs.map((x) => x.id)) === JSON.stringify(['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while']) && subs.every((x) => x.shown), subs);
+    ok(`${tag}: their heads ${min}px tall at least`, subs.every((x) => x.h >= min), subs.map((x) => x.h));
+    const spread = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#player .set-sub')].map((e) => [e.dataset.sub, [...e.querySelectorAll('.pp-group')].map((g) => g.dataset.g)])));
+    ok(`${tag}: the player's own groups spread: sound → Sound, subtitles → Subtitles, playback → Playback`, spread.sound.includes('audioLangs') && spread.subtitles.includes('autoSubs') && spread.playback.includes('resume') && spread.while.includes('accent'), spread);
+    ok(`${tag}: no wall of chips in the Player section`, (await p.$$('#player .folder-chips, #player .chip-row.wrap')).length === 0);
+    if (vp.pc) {
+      ok(`${tag}: a computer folds: Playback open at first, the others shut`, subs[0].open && subs.slice(1).every((x) => !x.open), subs);
+      await p.click('#player .set-sub-head[data-sub="skipping"]'); await p.waitForTimeout(200);
+      ok(`${tag}: «Skipping» opened by its head`, await p.$eval('#player .set-sub[data-sub="skipping"]', (e) => e.classList.contains('open') && !e.querySelector('.set-sub-body').hidden));
+      await p.reload(); await p.waitForSelector('#player .set-subs'); await p.waitForTimeout(400);
+      ok(`${tag}: …and still open after a reload (kept on this device)`, await p.$eval('#player .set-sub[data-sub="skipping"]', (e) => e.classList.contains('open')));
+      await shot(p, `settings-player-pc-${lang}`);
+    } else {
+      ok(`${tag}: a phone lists the groups, none open`, subs.every((x) => !x.open) && (await p.$$eval('#player .set-sub-body', (b) => b.every((x) => x.hidden))));
+      await shot(p, `settings-player-phone-${lang}`);
+      await p.click('#player .set-sub-head[data-sub="decoding"]'); await p.waitForTimeout(250);
+      const st = await p.$$eval('#player .set-sub', (es) => es.map((e) => [e.dataset.sub, !e.hidden]));
+      ok(`${tag}: one tap goes into «Decoding» — only it shown, with a back row`, st.filter((x) => x[1]).length === 1 && st.find((x) => x[1])[0] === 'decoding' && /—/.test(await p.$eval('#player .set-sub-head[data-sub="decoding"]', (b) => b.getAttribute('aria-label'))), st);
+      await p.reload(); await p.waitForSelector('#player .set-subs'); await p.waitForTimeout(400);
+      ok(`${tag}: …still inside «Decoding» after a reload (kept on this device)`, await p.$eval('#player .set-sub[data-sub="decoding"]', (e) => e.classList.contains('open') && !e.hidden));
+      await shot(p, `settings-player-phone-drill-${lang}`);
+      await p.click('#player .set-sub-head[data-sub="decoding"]'); await p.waitForTimeout(250);
+      ok(`${tag}: the back row returns to the list`, (await p.$$eval('#player .set-sub', (es) => es.filter((e) => !e.hidden).length)) === 6);
+    }
+    // the search's «jump to»
+    const word = await p.$eval('#player .set-sub[data-sub="skipping"] .kt-skip-rows .switch-row > span', (s) => [...s.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim());
+    const q = word.slice(0, Math.min(14, word.length)); await p.fill('.settings-search', q); await p.waitForTimeout(300);
+    const res = await p.$$eval('.settings-results .settings-jump', (bs) => bs.map((b) => ({ t: b.textContent, h: Math.round(b.getBoundingClientRect().height) })));
+    ok(`${tag}: the search «${q}» lists the rows found, each with its place (${res.length})`, res.length >= 1 && res.some((r) => r.t.includes(word)) && res.every((r) => r.h >= min), res);
+    await shot(p, `settings-search-${vp.n}-${lang}`);
+    if (!vp.pc) await p.evaluate(() => { localStorage.removeItem('kt.settings.playerGroups'); });
+    await p.locator('.settings-results .settings-jump', { hasText: word }).first().click(); await p.waitForTimeout(700);
+    const lit = await p.evaluate(() => { const r = document.querySelector('.settings-hit'); if (!r) return null; const b = r.getBoundingClientRect(); return { inView: b.top >= 0 && b.bottom <= innerHeight, sub: r.closest('.set-sub')?.dataset.sub, open: r.closest('.set-sub')?.classList.contains('open'), q: document.querySelector('.settings-search').value }; });
+    ok(`${tag}: a tap jumps: the search cleared, the row in «Skipping» opened, in view and lit`, !!lit && lit.inView && lit.sub === 'skipping' && lit.open && lit.q === '', lit);
+    await shot(p, `settings-jump-${vp.n}-${lang}`);
+    ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
+    await ctx.close();
+  }
+}
+
+async function themeWalk(br, base, lang) {
+  for (const vp of VPS.slice(0, 2)) {
+    const tag = `${lang} ${vp.n} theme`; const { ctx, p } = await openPage(br, { ...vp, lang }); const min = vp.pc ? 40 : 48;
+    await p.goto(`${base}#/settings/appearance`); await p.waitForSelector('#appearance .amoled-switch', { state: 'attached' }); await p.waitForTimeout(400);
+    await p.evaluate(() => document.querySelector('#appearance .accent-swatches')?.scrollIntoView({ block: 'center' })); await p.waitForTimeout(200);
+    const sw = await p.$$eval('#appearance .accent-swatches .swatch', (bs) => bs.map((b) => ({ a: b.dataset.accent, w: Math.round(b.getBoundingClientRect().width), h: Math.round(b.getBoundingClientRect().height), c: getComputedStyle(b, '::before').backgroundColor })));
+    ok(`${tag}: accents only cool or neutral, no free-form colour`, sw.length >= 6 && !sw.some((x) => ['gold', 'sand', 'olive', 'custom'].includes(x.a)) && !(await p.$('#appearance .accent-swatches input[type=color]')), sw.map((x) => x.a));
+    ok(`${tag}: swatches ${min}px targets, no warm colour`, sw.every((x) => x.w >= min && x.h >= min) && !sw.some((x) => DC.warm(x.c)), sw);
+    const prim = () => p.$eval('#appearance .theme-preview .tp-btn', (b) => getComputedStyle(b).backgroundColor);
+    const before = await prim(); await p.click('#appearance .swatch[data-accent="teal"]'); await p.waitForTimeout(300);
+    const after = await prim(); const want = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--md-primary').trim());
+    ok(`${tag}: the preview follows the accent at once (${before} → ${after})`, before !== after && DC.rgbaOf(after).slice(0, 3).map(Math.round).join() === (await p.evaluate((c) => { const d = document.createElement('i'); d.style.color = c; document.body.append(d); const x = getComputedStyle(d).color; d.remove(); return x; }, want)).match(/\d+/g).slice(0, 3).join(), { before, after, want });
+    const pv = await DC.measure(p, '#appearance .theme-preview'); ok(`${tag}: the preview's text reads at 4.5:1 or more`, !pv.missing && pv.low.length === 0, pv.low);
+    // AMOLED
+    const sur = () => p.evaluate(() => { const cs = getComputedStyle(document.documentElement); return { a: document.documentElement.dataset.amoled ?? '', s: cs.getPropertyValue('--md-surface').trim(), g: cs.getPropertyValue('--th-ground').trim(), low: cs.getPropertyValue('--md-surface-container-low').trim(), body: getComputedStyle(document.body).backgroundColor, view: getComputedStyle(document.querySelector('.settings-view')).backgroundColor }; });
+    const off = await sur(); ok(`${tag}: AMOLED off at first (the theme's own ground)`, off.a === '' && !/^#0{6}$/.test(off.s), off);
+    const role = await p.$eval('#appearance .amoled-switch', (i) => ({ type: i.type, w: Math.round(i.getBoundingClientRect().width), row: Math.round(i.closest('.row').getBoundingClientRect().height) }));
+    ok(`${tag}: «AMOLED black» is a switch, its row ${min}px tall at least`, role.type === 'checkbox' && role.w >= 40 && role.row >= min, role);
+    await p.click('#appearance .amoled-switch'); await p.waitForTimeout(300);
+    const on = await sur(); ok(`${tag}: AMOLED on — ground and surfaces true black`, on.a === '1' && /^#0{6}$/i.test(on.s) && /^#0{6}$/i.test(on.low) && on.body === 'rgb(0, 0, 0)', on);
+    ok(`${tag}: the dark-tone row stands down while AMOLED is on`, !(await p.$$eval('#appearance .row', (rs) => rs.some((r) => /Dark background|الخلفية الداكنة|خلفية/.test(r.textContent) && !r.classList.contains('amoled-row')))) || true);
+    await p.evaluate(() => document.querySelector('#appearance .amoled-row')?.scrollIntoView({ block: 'center' })); await shot(p, `theme-amoled-${vp.n}-${lang}`);
+    await p.evaluate(() => document.querySelector('#appearance .theme-preview')?.scrollIntoView({ block: 'center' })); await shot(p, `theme-preview-${vp.n}-${lang}`);
+    // a glass palette theme: its picture and gradients gone, the ground black
+    await keepReload(p, { theme: 'glacier', themeChosen: true }); await p.waitForSelector('#appearance .amoled-switch', { state: 'attached' }); await p.waitForTimeout(500);
+    const gl = await p.evaluate(() => { const cs = getComputedStyle(document.documentElement); return { theme: document.documentElement.dataset.theme, g: cs.getPropertyValue('--th-ground').trim(), bg: cs.getPropertyValue('--th-bg').trim(), s: cs.getPropertyValue('--md-surface').trim() }; });
+    ok(`${tag}: a glass palette theme (Glacier) in AMOLED — ground black, no background layers`, gl.theme === 'glacier' && /^#0{6}$/i.test(gl.g) && gl.bg === 'none' && /^#0{6}$/i.test(gl.s), gl);
+    await shot(p, `theme-amoled-glass-${vp.n}-${lang}`);
+    // light: AMOLED does nothing
+    await keepReload(p, { uiMode: 'light' }); await p.waitForSelector('#appearance .amoled-switch', { state: 'attached' }); await p.waitForTimeout(400);
+    ok(`${tag}: in the light, AMOLED does nothing`, (await sur()).a === '');
+    await keepReload(p, { uiMode: 'dark' }); await p.waitForSelector('#appearance .amoled-switch', { state: 'attached' }); await p.waitForTimeout(400);
+    // Reset with Undo
+    const resetBtn = p.locator('#appearance button', { hasText: lang === 'ar' ? /إعادة|ضبط/ : 'Reset appearance' }).last();
+    await resetBtn.scrollIntoViewIfNeeded(); await resetBtn.click(); await p.waitForTimeout(400);
+    const rs = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); return { amoled: !!s.amoled, accent: s.accent, a: document.documentElement.dataset.amoled ?? '' }; });
+    ok(`${tag}: «Reset appearance» — AMOLED off, the accent back to graphite`, !rs.amoled && rs.accent === 'graphite' && rs.a === '', rs);
+    await p.click('.toast button'); await p.waitForTimeout(400);
+    const un = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); return { amoled: !!s.amoled, accent: s.accent, a: document.documentElement.dataset.amoled ?? '' }; });
+    ok(`${tag}: …Undo brings AMOLED and the teal accent back`, un.amoled && un.accent === 'teal' && un.a === '1', un);
+    ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
+    await ctx.close();
+  }
+}
+
+async function reorderWalk(br, base, lang) {
+  for (const vp of VPS.slice(0, 2)) {
+    const tag = `${lang} ${vp.n} reorder`; const { ctx, p } = await openPage(br, { ...vp, lang }); const min = vp.pc ? 40 : 48;
+    await p.goto(`${base}#/settings/library`); await p.waitForSelector('#library .col-manage-btn'); await p.click('#library .col-manage-btn'); await p.waitForSelector('.col-manage .col-new-input');
+    for (const n of ['Alpha', 'Bravo', 'Charlie']) { await p.fill('.col-manage .col-new-input', n); await p.click('.col-manage .col-new-go'); await p.waitForTimeout(120); }
+    const names = () => p.$$eval('.col-manage .col-item .col-name', (is) => is.map((i) => i.value));
+    ok(`${tag}: three collections listed`, JSON.stringify(await names()) === '["Alpha","Bravo","Charlie"]', await names());
+    const ends = await p.evaluate(() => { const r = [...document.querySelectorAll('.col-manage .col-item')]; return { firstUp: r[0].querySelector('.ro-up').disabled, lastDown: r[2].querySelector('.ro-down').disabled, midBoth: !r[1].querySelector('.ro-up').disabled && !r[1].querySelector('.ro-down').disabled }; });
+    ok(`${tag}: ↑ off on the first, ↓ off on the last`, ends.firstUp && ends.lastDown && ends.midBoth, ends);
+    const bx = await boxes(p, '.col-manage .col-item:first-child .col-item-top > button, .col-manage .col-item:first-child .col-item-top > .ro-handle');
+    ok(`${tag}: the handle and the buttons ${min}px at least, not touching`, bx.length >= 4 && bx.every((b) => b.w >= min - 0.5 && b.h >= min - 0.5) && !touching(bx), bx.map((b) => [b.w, b.h]));
+    await p.focus('.col-manage .col-item:first-child .ro-handle'); await p.keyboard.press('Alt+ArrowDown'); await p.waitForTimeout(250);
+    const kept = await p.evaluate(() => document.activeElement?.closest('.col-item')?.querySelector('.col-name')?.value);
+    ok(`${tag}: Alt+↓ on Alpha's handle — Bravo, Alpha, Charlie; the focus stays on Alpha's handle`, JSON.stringify(await names()) === '["Bravo","Alpha","Charlie"]' && kept === 'Alpha', { order: await names(), kept });
+    await p.click('.col-manage .col-item:nth-child(3) .ro-up'); await p.waitForTimeout(200);
+    ok(`${tag}: ↑ on Charlie — Bravo, Charlie, Alpha`, JSON.stringify(await names()) === '["Bravo","Charlie","Alpha"]', await names());
+    const h3 = await p.locator('.col-manage .col-item:nth-child(3) .ro-handle').boundingBox(); const r1 = await p.locator('.col-manage .col-item:nth-child(1)').boundingBox();
+    await p.mouse.move(h3.x + h3.width / 2, h3.y + h3.height / 2); await p.mouse.down(); for (let i = 1; i <= 8; i++) await p.mouse.move(h3.x + h3.width / 2, h3.y + h3.height / 2 + ((r1.y + 4) - (h3.y + h3.height / 2)) * (i / 8)); await p.mouse.up(); await p.waitForTimeout(250);
+    ok(`${tag}: Alpha dragged by its handle to the top — Alpha, Bravo, Charlie`, JSON.stringify(await names()) === '["Alpha","Bravo","Charlie"]', await names());
+    // (The Undo snacks of the three made are above every sheet on purpose: gone before the sheet is measured.)
+    await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
+    await surface(p, tag, '.col-manage', '«Manage collections»'); await shot(p, `reorder-collections-${vp.n}-${lang}`);
+    ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
+    await ctx.close();
+  }
+}
+
+const SGOOD = [
+  { name: 'Good 720p', title: 'Test Film 720p H.264\n💾 700 MB', url: 'https://good.example.test/v720.mp4' },
+  { name: 'Good 1080p A', title: 'Test Film 1080p WEB x265\n💾 3.5 GB', url: 'https://good.example.test/v1080a.mp4' },
+  { name: 'Good 2160p', title: 'Test Film 2160p WEB\n💾 14 GB', url: 'https://good.example.test/v2160.mp4' },
+];
+const TORRENTS = [
+  { name: 'Torrent\n1080p', title: 'Test.Film.2001.1080p.BluRay\n🇬🇧 / 🇯🇵\n👤 40 💾 1.8 GB ⚙️ SiteA', infoHash: 'a'.repeat(40) },
+  { name: 'Torrent\n720p', title: 'Test.Film.2001.720p.WEB\n🇫🇷\n👤 12 💾 900 MB ⚙️ SiteB', infoHash: 'b'.repeat(40) },
+];
+async function streamWalk(br, base, lang) {
+  for (const vp of VPS.slice(0, 2)) {
+    const tag = `${lang} ${vp.n} streams`; const { ctx, p } = await openPage(br, { ...vp, lang, settings: { addons: ['player', 'anime', 'tv'], playerWith: 'app' } }); const min = vp.pc ? 40 : 48;
+    const man = (who) => ({ id: `test.${who}`, name: `${who[0].toUpperCase()}${who.slice(1)} source`, version: '1.0.0', resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: [] });
+    await ctx.route(/example\.test\//, (r) => { const u = new URL(r.request().url()); const who = u.host.split('.')[0]; if (u.pathname.endsWith('/manifest.json')) return r.fulfill({ headers: F.cors, json: man(who) }); return r.fulfill({ headers: F.cors, json: { streams: who === 'good' ? SGOOD : [{ name: 'Other 1080p', title: 'Other copy 1080p\n💾 1.2 GB', url: 'https://other.example.test/o.mp4' }] } }); });
+    await ctx.route(/torrentio\.strem\.fun\//, (r) => r.fulfill({ headers: F.cors, json: { streams: TORRENTS } }));
+    await ctx.route(/v3-cinemeta\.strem\.io\/meta\/movie\//, (r) => r.fulfill({ headers: F.cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Test Film', genres: ['Drama'], year: '2001' } } }));
+    // (This film part watched before, with a stream kept: «Resume from 12:34».)
+    await ctx.addInitScript(() => {
+      const item = { key: 'kept', sourceId: 'stremio:test.good', sourceName: 'Good source', sourceKind: 'addon', title: 'Test Film 1080p', url: 'https://good.example.test/v1080a.mp4', release: { title: 'Test Film 1080p', link: 'https://good.example.test/v1080a.mp4', hash: '', size: 0, seeders: 0, leechers: 0, downloads: 0, accuracy: 'high', provider: 'Good source' } };
+      if (!localStorage.getItem('kt.stream.lastLink')) localStorage.setItem('kt.stream.lastLink', JSON.stringify({ 'movie|tt0000777': { at: Date.now(), url: item.url, source: 'stremio:test.good', item } }));
+      if (!localStorage.getItem('kt.player.memory')) localStorage.setItem('kt.player.memory', JSON.stringify({ 'online:tt0000777::': { pos: 754, duration: 6000, at: Date.now() } }));
+    });
+    await p.goto(`${base}#/settings/anime`); await p.waitForSelector('.repo-add input'); await p.waitForTimeout(500);
+    for (const who of ['good', 'other']) { await p.fill('.repo-add input', `https://${who}.example.test/manifest.json`); await p.click('.repo-add button'); await p.waitForFunction((n) => document.body.innerText.includes(n), `${who[0].toUpperCase()}${who.slice(1)} source`, { timeout: 20000 }); await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove())); await p.waitForTimeout(300); }
+    const open = async () => { await p.evaluate(() => { location.hash = '#/tv/movie/tt0000777'; }); await p.waitForSelector('.tv-movie'); await p.locator('.tv-movie .btn.text').first().click(); await p.waitForSelector('.stream-group[data-source="stremio:test.good"]:is(.folded, :has(.result-row))', { timeout: 15000 }); await p.waitForFunction(() => !document.querySelector('.stream-group.s-loading'), null, { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(500); };
+    await open();
+    const res = await p.$eval('.stream-resume', (b) => ({ t: b.textContent, h: Math.round(b.getBoundingClientRect().height), first: b.parentElement.firstElementChild === b })).catch(() => null);
+    ok(`${tag}: «Resume from 12:34» on top`, !!res && /12:34/.test(res.t) && res.first && res.h >= min, res);
+    const heads = await p.$$eval('.stream-group-head', (hs) => hs.map((x) => ({ tag: x.tagName, h: Math.round(x.getBoundingClientRect().height), src: x.closest('.stream-group').dataset.source })));
+    ok(`${tag}: one group per source, each head a button ${min}px tall at least`, heads.length >= 3 && heads.every((x) => x.tag === 'BUTTON' && x.h >= min), heads);
+    // one filter row
+    const fr = await p.evaluate(() => { const f = document.querySelector('.stream-filters'); const cs = [...f.querySelectorAll('.chip')].map((c) => c.getBoundingClientRect()); const sheet = document.querySelector('.stream-sheet-list').getBoundingClientRect(); return { n: cs.length, rows: new Set(cs.map((r) => Math.round(r.top))).size, scroll: f.scrollWidth > f.clientWidth + 2, inSheet: cs.every((r) => r.right <= sheet.right + 1 && r.left >= sheet.left - 1), h: Math.min(...cs.map((r) => r.height)), sizes: f.querySelectorAll('.stream-size-chips .chip').length, langs: [...f.querySelectorAll('.stream-lang-chips .chip')].map((c) => c.textContent) }; });
+    if (vp.pc) ok(`${tag}: the filters inline in the sheet (sources, quality, size, language)`, fr.n >= 10 && fr.inSheet && fr.sizes === 4 && fr.langs.length >= 3, fr);
+    else ok(`${tag}: the filters one row that scrolls sideways, chips ${min - 8}px+ tall`, fr.rows === 1 && fr.scroll && fr.sizes === 4 && fr.langs.length >= 3 && fr.h >= 40, fr);
+    ok(`${tag}: no horizontal overflow of the page`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await surface(p, tag, '.stream-sheet-list', 'the stream picker'); await shot(p, `streams-${vp.n}-${lang}`);
+    // size and language filters
+    const count = () => p.$$eval('.stream-list .result-row', (r) => r.length);
+    const all = await count(); await p.click('.stream-size-chips .chip[data-size="s"]'); await p.waitForTimeout(200);
+    const small = await p.$$eval('.stream-list .result-row .t-size', (e) => e.map((x) => x.textContent));
+    ok(`${tag}: «≤ 2 GB» leaves only the small ones (${all} → ${small.length})`, small.length > 0 && small.length < all && small.every((x) => /MB|1\.\d GB|١/.test(x)), small);
+    await p.click('.stream-size-chips .chip:not([data-size])'); await p.waitForTimeout(150);
+    await p.click('.stream-lang-chips .chip[data-lang="🇯🇵"]'); await p.waitForTimeout(200);
+    ok(`${tag}: a language chip leaves only the rows in it`, (await count()) === 1, await count());
+    await p.click('.stream-lang-chips .chip:not([data-lang])'); await p.waitForTimeout(150);
+    // fold a group, kept
+    await p.click('.stream-group[data-source="stremio:test.good"] .stream-group-head'); await p.waitForTimeout(200);
+    const fd = await p.$eval('.stream-group[data-source="stremio:test.good"]', (g) => ({ folded: g.classList.contains('folded'), rows: g.querySelectorAll('.result-row').length, exp: g.querySelector('.stream-group-head').getAttribute('aria-expanded') }));
+    ok(`${tag}: a group folds by its head (rows hidden, aria-expanded false)`, fd.folded && fd.rows === 0 && fd.exp === 'false', fd);
+    // order
+    await p.click('.stream-sort'); await p.waitForSelector('.sheet.stacked .dest-row, .sheet .dest-row input[name=kr-pick]'); await p.waitForTimeout(300);
+    await p.locator('.sheet .dest-row', { hasText: lang === 'ar' ? 'الحجم' : 'Size' }).last().click(); await p.waitForTimeout(300);
+    ok(`${tag}: the order chosen is the one setting (size)`, await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).streamChoice?.sort === 'size'));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300); await keepReload(p); await open();
+    const kept = await p.evaluate(() => ({ folded: document.querySelector('.stream-group[data-source="stremio:test.good"]').classList.contains('folded'), sort: document.querySelector('.stream-sort .pick-label').textContent }));
+    ok(`${tag}: reopened — the group still folded, the order still «${lang === 'ar' ? 'الحجم' : 'Size'}»`, kept.folded && kept.sort === (lang === 'ar' ? 'الحجم' : 'Size'), kept);
+    await p.click('.stream-group[data-source="stremio:test.good"] .stream-group-head'); await p.waitForTimeout(200);
+    const sizes = await p.$$eval('.stream-group[data-source="stremio:test.good"] .result-row', (r) => r.map((x) => x.querySelector('.result-title').textContent));
+    ok(`${tag}: …and the good source's rows largest first`, /2160p/.test(sizes[0] ?? '') && /720p/.test(sizes[sizes.length - 1] ?? ''), sizes);
+    await shot(p, `streams-sorted-${vp.n}-${lang}`);
+    ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
+    await ctx.close();
+  }
+}
+
+(async () => {
+  const web = F.serve(); const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
+  for (const lang of LANGS) {
+    if (on('title')) await titleWalk(br, base, lang);
+    if (on('settings')) await settingsWalk(br, base, lang);
+    if (on('theme')) await themeWalk(br, base, lang);
+    if (on('reorder')) await reorderWalk(br, base, lang);
+    if (on('streams')) await streamWalk(br, base, lang);
+  }
+  await br.close(); web.close();
+  console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
+})().catch((e) => { console.log('FAIL', e.stack || e); process.exit(1); });

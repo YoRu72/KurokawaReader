@@ -4,6 +4,8 @@
 // videos play in the app's player like any other. A video file can also be opened from anywhere.
 import { h, icon, iconButton, toast, openSheet, pickButton, onLongPress } from '../ui/dom';
 import { offerUndo } from '../ui/undo';
+import { pk } from '../library/profiles';
+import { skeletonRows } from '../ui/cards';
 import { t, formatBytes, localDigits } from '../i18n';
 import { navigate, up, back } from '../router';
 import { onBack } from '../ui/backstack';
@@ -17,7 +19,7 @@ type Plug = { mediaAccess?(o: { ask?: boolean }): Promise<{ granted: boolean; pa
 const plug = () => ktPlugin() as unknown as Plug | null;
 type Server = NonNullable<ReturnType<typeof getSettings>['mediaServers']>[number];
 type Mem = { pos: number; duration: number; watched?: boolean; at: number };
-const memory = (): Record<string, Mem> => { try { return JSON.parse(localStorage.getItem('kt.player.memory') ?? '{}') as Record<string, Mem>; } catch { return {}; } };
+const memory = (): Record<string, Mem> => { try { return JSON.parse(localStorage.getItem(pk('kt.player.memory')) ?? '{}') as Record<string, Mem>; } catch { return {}; } };
 const dur = (ms: number) => { const s = Math.round(ms / 1000); const hh = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return localDigits(hh ? `${hh}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`); };
 const resName = (w: number, hgt: number) => { const p = Math.min(w, hgt); return p >= 2000 ? '4K' : p >= 1400 ? '1440p' : p >= 1000 ? '1080p' : p >= 700 ? '720p' : p >= 450 ? '480p' : p ? `${p}p` : ''; };
 const VIDEO_RE = /\.(mp4|mkv|webm|avi|mov|m4v|ts|m2ts|mts|wmv|flv|3gp|mpg|mpeg|ogv)$/i;
@@ -67,7 +69,7 @@ async function phone(out: HTMLElement, folder?: string, offs: (() => void)[] = [
     const ask = h('button', { type: 'button', class: 'btn primary', onclick: async () => { await p.mediaAccess?.({ ask: true }); for (let k = 0; k < 60; k++) { await new Promise((r) => setTimeout(r, 1000)); const a = await p.mediaAccess?.({}).catch(() => null); if (a?.granted || a?.partial) { cache = null; out.replaceChildren(); void phone(out, folder, offs); return; } } } }, icon('key'), t('videosAllow'));
     out.append(h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('playCircle')), h('p', null, t('videosAllowWhy')), ask)); return;
   }
-  out.append(h('div', { class: 'center' }, h('div', { class: 'spinner' })));
+  out.append(skeletonRows(6));
   try { cache ??= (await p.mediaVideos()).videos; } catch (e) { out.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); return; }
   const all = cache;
   const partialNote = acc.partial ? h('p', { class: 'hint' }, t('videosPartial'), ' ', h('button', { type: 'button', class: 'btn text small', onclick: () => void p.mediaAccess?.({ ask: true }) }, t('videosAllowMore'))) : null;
@@ -126,7 +128,7 @@ function videoMenu(v: Vid, list: Vid[], at?: Event): void {
   const sh = openSheet(v.name, t('close'), { at });
   const row = (ic: string, label: string, fn: () => void) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label));
   const mem = memory(); const watched = !!mem[v.path]?.watched;
-  const setMem = (o: Partial<Mem> | null) => { const all = memory(); if (o === null) delete all[v.path]; else all[v.path] = { ...(all[v.path] ?? { pos: 0, duration: v.duration / 1000 }), ...o, at: Date.now() }; try { localStorage.setItem('kt.player.memory', JSON.stringify(all)); } catch { /* */ } };
+  const setMem = (o: Partial<Mem> | null) => { const all = memory(); if (o === null) delete all[v.path]; else all[v.path] = { ...(all[v.path] ?? { pos: 0, duration: v.duration / 1000 }), ...o, at: Date.now() }; try { localStorage.setItem(pk('kt.player.memory'), JSON.stringify(all)); } catch { /* */ } };
   sh.body.append(h('div', { class: 'dest-list' },
     row('play', t('play'), () => void playLocal(list, list.indexOf(v))),
     ...(mem[v.path]?.pos ? [row('refresh', t('videosFromStart'), () => { setMem({ pos: 0 }); void playLocal(list, list.indexOf(v)); })] : []),
@@ -147,11 +149,11 @@ function recent(out: HTMLElement): void {
       iconButton('close', t('videosForget'), () => {
         // (undo-redo) Undo: the video's memory (where it stopped, its marks) and its place in the list, as they were.
         const at = all.findIndex((x) => x[0] === k); const item = all[at]; const kept = memory()[k];
-        const forget = () => { const mem = memory(); delete mem[k]; try { localStorage.setItem('kt.player.memory', JSON.stringify(mem)); } catch { /* */ } const i = all.findIndex((x) => x[0] === k); if (i >= 0) all.splice(i, 1); draw(); };
-        forget(); offerUndo(t('videoForgotten', { name: name(k) }), () => { const mem = memory(); mem[k] = kept; try { localStorage.setItem('kt.player.memory', JSON.stringify(mem)); } catch { /* */ } if (!all.some((x) => x[0] === k)) all.splice(Math.min(at, all.length), 0, item); draw(); }, forget); }));
+        const forget = () => { const mem = memory(); delete mem[k]; try { localStorage.setItem(pk('kt.player.memory'), JSON.stringify(mem)); } catch { /* */ } const i = all.findIndex((x) => x[0] === k); if (i >= 0) all.splice(i, 1); draw(); };
+        forget(); offerUndo(t('videoForgotten', { name: name(k) }), () => { const mem = memory(); mem[k] = kept; try { localStorage.setItem(pk('kt.player.memory'), JSON.stringify(mem)); } catch { /* */ } if (!all.some((x) => x[0] === k)) all.splice(Math.min(at, all.length), 0, item); draw(); }, forget); }));
   }) : [h('p', { class: 'empty small' }, t('videosNoRecent'))]));
   draw();
-  out.append(list, ...(all.length ? [h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small danger', onclick: () => { if (!confirm(t('videosClearAsk'))) return; localStorage.removeItem('kt.player.memory'); all.length = 0; draw(); } }, icon('trash'), t('videosClear')))] : []));
+  out.append(list, ...(all.length ? [h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small danger', onclick: () => { if (!confirm(t('videosClearAsk'))) return; localStorage.removeItem(pk('kt.player.memory')); all.length = 0; draw(); } }, icon('trash'), t('videosClear')))] : []));
 }
 
 /* ---------- media servers: a media server, WebDAV ---------- */
@@ -203,7 +205,7 @@ type Entry = { id: string; name: string; folder: boolean; video: boolean; size?:
 async function browse(out: HTMLElement, srvId: string, at?: string): Promise<void> {
   const s = servers_().find((x) => x.id === srvId); if (!s) { navigate('/videos?tab=servers', true); return; }
   const crumb = h('div', { class: 'row videos-crumb' }, iconButton('back', t('back'), upServer), h('b', { class: 'grow', dir: 'auto' }, s.name), h('small', { class: 'src', dir: 'auto' }, at && s.type === 'webdav' ? decodeURIComponent(at) : ''));
-  const list = h('div', { class: 'videos-list' }, h('div', { class: 'center' }, h('div', { class: 'spinner' })));
+  const list = h('div', { class: 'videos-list' }, skeletonRows(6));
   out.append(crumb, list);
   try {
     const items = s.type === 'jellyfin' ? await jellyfin(s, at) : await webdav(s, at);

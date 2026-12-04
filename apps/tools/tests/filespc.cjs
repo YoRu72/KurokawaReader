@@ -67,7 +67,7 @@ function fakeTauri({ lang, dual }) {
   ok(L('type as a short word: Folder / ZIP archive / MP4 video'), cells.dir[2] === T.pcTypeFolder && cells.zip[2] === T.pcTypeArchive.replace('{x}', 'ZIP') && cells.mp4[2] === T.pcTypeVideo.replace('{x}', 'MP4'), cells);
   ok(L('size at the end; a date and a time in the Modified cell'), /\d/.test(cells.zip[1]) && cells.dir[1] === '' && /\d+:\d\d/.test(cells.zip[3]), cells);
   const bb = await row('apple.txt').boundingBox(); const icb = await row('apple.txt').locator('.files-ic').boundingBox();
-  ok(L('rows 32 px high, the icon 20 px'), Math.round(bb.height) === 32 && Math.round(icb.width) === 20, [bb.height, icb.width]);
+  ok(L('rows 40 px high (a full target), the icon 20 px'), Math.round(bb.height) === 40 && Math.round(icb.width) === 20, [bb.height, icb.width]);
   
   // sort: click, again flips; the arrow shows it
   await page.click('.pcx-hb[data-col="size"]'); await page.waitForTimeout(200);

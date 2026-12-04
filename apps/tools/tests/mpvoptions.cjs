@@ -1,0 +1,213 @@
+// The decoding settings as mpv's options (src/player/mpvOptions.ts), both mpvs: the phone's own (the Android engine)
+// and mpv on a computer (the shell's arguments, desktop/extcmd.cjs). Alone: the defaults give exactly the options used
+// before (the phone: MediaCodec with a copy back, the usual renderer, no debanding; the computer: nothing added, the
+// shell's «--hwdec=auto-safe»); each choice maps to its option on each platform; a value unknown or of no use to the
+// platform is dropped (never passed on); the shell keeps only its own list — the same list as the page's — and puts a
+// hwdec asked for in place of auto-safe; a decode failure is told from a network one; the software retry comes first
+// in the chain once; the display mode for a frame rate. In a browser: Settings → Player → «Decoding» on a phone and a
+// computer (English and Arabic) — the phone's rows only on the phone, the computer's hint line; switches, no controls
+// touching, targets ≥ 48 / 40 px; «Reset decoding settings» with Undo; on the stubbed phone, the default options sent to
+// mpv unchanged, a failed start tried again once in software, then the failure screen offering «Reset decoding settings
+// and try again» after a change, which reopens with the defaults. Shots only with --shots <dir>.
+// KR_REAL_VIDEO=<file> (local only): when an mpv binary is on this machine, each option set is played headless on it.
+const { showGroup } = require('./playergroups.cjs');
+const path = require('node:path'); const fs = require('node:fs'); const http = require('node:http'); const { execFileSync } = require('node:child_process'); const esb = require('esbuild');
+const SRC = path.join(__dirname, '..', 'src'); const DIST = path.join(__dirname, '..', 'dist');
+const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })(); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
+const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } };
+const load = async (f) => { const out = await esb.build({ entryPoints: [path.join(SRC, f)], bundle: true, write: false, format: 'cjs', platform: 'node' }); const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; };
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0); }
+
+(async () => {
+  const M = await load('player/mpvOptions.ts'); const R = await load('player/recovery.ts'); const X = require('../desktop/extcmd.cjs');
+  // ---- the phone
+  const A = (p, o) => M.mpvDecoding('android', p, o);
+  ok('phone, defaults: exactly the options before (hwdec mediacodec-copy, vo gpu, deband no) and nothing else', eq(A({}), { hwdec: 'mediacodec-copy', deband: 'no', vo: 'gpu' }), A({}));
+  ok('phone, an empty or broken store: the defaults', eq(A(undefined), A({})) && eq(A({ hwdec: 'turbo', deband: 'yes', gpuNext: 1, mpvAssRes: 'huge' }), A({})));
+  ok('phone, Hardware first (direct): MediaCodec straight to the screen with its own output', eq(A({ hwdec: 'direct' }), { hwdec: 'mediacodec', deband: 'no', vo: 'mediacodec_embed' }));
+  ok('phone, Software only: hwdec no', A({ hwdec: 'sw' }).hwdec === 'no');
+  ok('phone, choices the phone does not offer (hwfirst, hwcopy) → its default', A({ hwdec: 'hwfirst' }).hwdec === 'mediacodec-copy' && A({ hwdec: 'hwcopy' }).hwdec === 'mediacodec-copy');
+  ok('phone, the newer renderer falls back by itself: vo gpu-next,gpu', A({ gpuNext: true }).vo === 'gpu-next,gpu');
+  ok('phone, deband on: yes', A({ deband: true }).deband === 'yes');
+  ok('phone, 10-bit to 8-bit: vf format=yuv420p (not with direct, mpv draws nothing there)', A({ yuv420p: true }).vf === 'format=yuv420p' && !('vf' in A({ yuv420p: true, hwdec: 'direct' })));
+  ok('phone, styled subtitles plain / at the video\'s resolution / scaled with the window', A({ mpvAssPlain: true })['sub-ass-override'] === 'force' && A({ mpvAssRes: 'video' })['blend-subtitles'] === 'video' && A({ mpvAssScale: true })['sub-ass-scale-with-window'] === 'yes');
+  ok('phone, matching the refresh rate is no mpv option (the screen\'s mode is set apart)', eq(A({ matchRefresh: true }), A({})));
+  ok('phone, a software retry: hwdec no and the usual output even when direct is chosen', eq(A({ hwdec: 'direct' }, { softwareOnce: true }), { hwdec: 'no', deband: 'no', vo: 'gpu' }));
+  ok('phone, the 10-bit filter kept first beside the mirroring filters', M.mpvVf({ yuv420p: true }, ['hflip', '']) === 'format=yuv420p,hflip' && M.mpvVf({}, ['vflip']) === 'vflip' && M.mpvVf({}, []) === '');
+  const E = await load('player/engine.ts');
+  const P0 = (await load('player/prefs.ts')).DEFAULT_PREFS;
+  ok('phone, the engine\'s whole map with the default preferences: the options of before (+ the sound\'s two)', eq(Object.keys(E.mpvExtra(P0)).sort(), ['audio-channels', 'deband', 'hwdec', 'vo', 'volume-max']) && E.mpvExtra(P0).hwdec === 'mediacodec-copy' && E.mpvExtra(P0).vo === 'gpu' && E.mpvExtra(P0).deband === 'no', E.mpvExtra(P0));
+  // ---- the computer
+  ok('computer, defaults: nothing added (the shell keeps its own --hwdec=auto-safe)', eq(M.mpvDecoding('pc', {}), {}) && eq(M.pcMpvArgs({}), []) && eq(M.pcMpvArgs(P0), []));
+  ok('computer, Hardware first / copied back / software → auto / auto-copy / no', M.pcMpvArgs({ hwdec: 'hwfirst' })[0] === '--hwdec=auto' && M.pcMpvArgs({ hwdec: 'hwcopy' })[0] === '--hwdec=auto-copy' && M.pcMpvArgs({ hwdec: 'sw' })[0] === '--hwdec=no');
+  ok('computer, the phone-only «direct» → dropped (the default)', eq(M.pcMpvArgs({ hwdec: 'direct' }), []));
+  const all = M.pcMpvArgs({ hwdec: 'sw', gpuNext: true, deband: true, yuv420p: true, matchRefresh: true, mpvAssPlain: true, mpvAssRes: 'video', mpvAssScale: true, decodeRetrySw: false });
+  ok('computer, everything on: one argument per option, in a fixed order', eq(all, ['--hwdec=no', '--vo=gpu-next,gpu', '--deband=yes', '--vf=format=yuv420p', '--video-sync=display-resample', '--sub-ass-override=force', '--blend-subtitles=video', '--sub-ass-scale-with-window=yes']), all);
+  ok('the allow-list: unknown keys and values dropped', eq(M.allowedOnly('pc', { hwdec: 'vaapi', 'glsl-shaders': '/x', deband: 'yes', vo: 1 }), { deband: 'yes' }) && eq(M.allowedOnly('android', { 'video-sync': 'display-resample', vf: 'lavfi=[x]' }), {}));
+  ok('the shell\'s list is exactly the page\'s computer list', eq([...X.MPV_DECODING].sort(), [...M.PC_ALLOWED_ARGS].sort()), { shell: [...X.MPV_DECODING], page: M.PC_ALLOWED_ARGS });
+  const sh = (mpv) => { const r = X.check({ target: 'https://cdn.test/v.mkv', ...(mpv ? { mpv } : {}) }, []); return X.build('mpv', r.req).args; };
+  const before = ['--hwdec=auto-safe', '--input-ipc-server=${ipc}', '--idle=no', '--keep-open=no', '--', 'https://cdn.test/v.mkv'];
+  ok('shell: no decoding asked → the arguments exactly as before', eq(sh(), before) && eq(sh([]), before), sh());
+  ok('shell: a hwdec asked in place of auto-safe, the rest after it', eq(sh(['--hwdec=no', '--deband=yes']), ['--hwdec=no', '--deband=yes', ...before.slice(1)]), sh(['--hwdec=no', '--deband=yes']));
+  ok('shell: unknown arguments dropped, one per option, not a string → dropped', eq(sh(['--glsl-shaders=/tmp/x', '--hwdec=auto', '--hwdec=no', '--script=/x.lua', 5, '--deband=no']), ['--hwdec=auto', ...before.slice(1)]));
+  ok('shell: a program picked by hand takes none of it', !X.build('chosen', X.check({ target: 'https://cdn.test/v.mkv', mpv: ['--deband=yes'] }, []).req, '{url}').args.some((x) => /deband/.test(x)));
+  // ---- defaults and rows
+  ok('defaults are default on both; a row the platform does not show does not count', M.decodingIsDefault('android', {}) && M.decodingIsDefault('pc', {}) && !M.decodingIsDefault('android', { deband: true }) && M.decodingIsDefault('pc', { decodeRetrySw: false }) && M.decodingIsDefault('pc', { hwdec: 'direct' }));
+  ok('rows: the retry in software on the phone only; the rest on both', M.DECODING_ROWS.android.includes('decodeRetrySw') && !M.DECODING_ROWS.pc.includes('decodeRetrySw') && M.DECODING_ROWS.pc.length === M.DECODING_ROWS.android.length - 1);
+  ok('no HDR options anywhere (tone mapping, peak, gamut, Dolby Vision)', !JSON.stringify(M.MPV_ALLOWED).match(/tone|peak|gamut|dolby|hdr/i));
+  // ---- recovery
+  const df = (kind, why, startup = true) => R.decodeFailure({ kind, why, startup });
+  ok('a decode failure: at the start, an error or no frame; not a stall, a cap, a start-up limit, an error naming the network, nor one mid-way', df('error', 'libmpv: cannot open') && df('frame', 'frame') && !df('stall', 'stall') && !df('cap', 'cap') && !df('startup', 'startup') && !df('error', 'HTTP error 403 Forbidden') && !df('error', 'tcp: connection refused') && !df('error', 'libmpv: cannot open', false));
+  const ctx = { platform: 'android', engine: 'mpv', switched: false, switchOn: true, mpvHere: true, canFallback: false, codecError: false, canConvert: false, converted: false, extMpv: false, extOn: false, extTried: false };
+  ok('the chain: software first when asked (mpv only), else as before', R.nextStep({ ...ctx, softwareRetry: true }) === 'software' && R.nextStep(ctx) === 'engine' && R.nextStep({ ...ctx, engine: 'web', softwareRetry: true }) === 'engine');
+  // ---- the screen's mode
+  const modes = [{ id: 1, w: 1080, h: 2400, hz: 60 }, { id: 2, w: 1080, h: 2400, hz: 120 }, { id: 3, w: 1080, h: 2400, hz: 48 }, { id: 4, w: 720, h: 1600, hz: 24 }, { id: 5, w: 1080, h: 2400, hz: 90 }];
+  ok('display mode: 23.976 fps → 48 Hz (same size, a whole multiple), not the 24 Hz of another size', M.refreshModeFor(23.976, modes, modes[0])?.id === 3);
+  ok('display mode: 30 fps at 60 Hz → none (fits already); 25 fps → none fits; unknown fps → none', M.refreshModeFor(30, modes, modes[0]) === null && M.refreshModeFor(25, modes, modes[0]) === null && M.refreshModeFor(NaN, modes, modes[0]) === null);
+
+  // ---- the phone's mpv: every option the page can send at open is one the native side really applies
+  const java = fs.readFileSync(path.join(__dirname, '..', 'native', 'android', 'KtMpv.java'), 'utf8');
+  const blk = (java.split('// open-options:begin')[1] || '').split('// open-options:end')[0];
+  const jPairs = {}; for (const m of blk.matchAll(/\{\s*"([^"]+)",\s*(null|"([^"]*)")\s*\}/g)) jPairs[m[1]] = m[2] === 'null' ? null : m[3];
+  ok('KtMpv.java\'s open list has the very pairs of MPV_OPEN_OPTIONS (names and reset values)', eq(jPairs, M.MPV_OPEN_OPTIONS), { java: jPairs, ts: M.MPV_OPEN_OPTIONS });
+  ok('KtMpv.java applies the open list (no second, shorter list of names)', /for \(String\[\] kv : OPEN_OPTIONS\)/.test(java) && !/new String\[\] \{ "aid", "sid"/.test(java));
+  const B = await load('player/buffer.ts');
+  const sent = new Set(['start', 'paused', 'alang', 'slang', 'speed', 'http-header-fields']);
+  const decoSets = [{}, { hwdec: 'direct' }, { hwdec: 'sw' }, { gpuNext: true, deband: true, yuv420p: true, mpvAssPlain: true, mpvAssRes: 'video', mpvAssScale: true }];
+  for (const s of decoSets) for (const k of Object.keys(E.mpvExtra({ ...P0, ...s }))) sent.add(k);
+  for (const k of Object.keys(B.mpvBufferOptions(B.clampBuffer({ on: true }, 'phone')))) sent.add(k);
+  for (const k of Object.keys(M.MPV_ALLOWED.android)) sent.add(k);
+  const missing = [...sent].filter((k) => !['start', 'paused', 'vo'].includes(k) && !(k in jPairs));
+  ok(`every option the page sends at open (${sent.size}: decoding, sound, buffering, tracks) is in the native list`, missing.length === 0, missing);
+  ok('volume-max 200, the buffer options and the channels among them', ['volume-max', 'cache-secs', 'demuxer-readahead-secs', 'demuxer-max-bytes', 'cache', 'audio-channels'].every((k) => sent.has(k) && k in jPairs));
+  ok('start / paused / vo: handled apart by the native side', /opt\.has\("start"\)/.test(java) && /optBoolean\("paused"/.test(java) && /optString\("vo"/.test(java));
+  ok('properties set while playing (af, audio-delay, sub-delay) are kept until mpv is made, never dropped', /early\.put\(name, value\)/.test(java) && /early\.entrySet\(\)/.test(java));
+  const conf = E.mpvExtra({ ...P0, mpvConf: 'cache-secs=60\nsub-ass-override=force\nscript=/x.lua\n# c\nprofile=low-latency' });
+  ok('the reader\'s own mpv.conf: names the phone takes are kept, others dropped (not sent to be ignored)', conf['cache-secs'] === '60' && conf['sub-ass-override'] === 'force' && !('script' in conf) && !('profile' in conf), conf);
+
+  // ---- the real episode on a real mpv (local only)
+  const REAL = process.env.KR_REAL_VIDEO || '';
+  if (REAL) {
+    let mpvBin = ''; try { mpvBin = execFileSync('which', ['mpv']).toString().trim(); } catch { mpvBin = ''; }
+    if (!mpvBin) console.log('real: no mpv binary on this machine — the options were not played (nothing installed)');
+    else {
+      const sets = [{}, { hwdec: 'hwfirst' }, { hwdec: 'hwcopy' }, { hwdec: 'sw' }, { gpuNext: true }, { deband: true }, { yuv420p: true }, { matchRefresh: true }, { mpvAssPlain: true }, { mpvAssRes: 'video' }, { mpvAssScale: true }, { hwdec: 'sw', gpuNext: true, deband: true, yuv420p: true, matchRefresh: true, mpvAssPlain: true, mpvAssRes: 'video', mpvAssScale: true }];
+      for (const s of sets) {
+        const args = M.pcMpvArgs(s).filter((a) => !/^--vo=/.test(a)); let okRun = true; let err = '';
+        try { execFileSync(mpvBin, ['--no-config', '--vo=null', '--ao=null', '--frames=48', '--msg-level=all=error', ...args, '--', REAL], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 }); } catch (e) { okRun = false; err = String(e.stderr || e.message).slice(0, 300); }
+        ok(`real mpv accepts ${JSON.stringify(args)}`, okRun, err);
+      }
+      let voOk = true; try { execFileSync(mpvBin, ['--no-config', '--vo=gpu-next,gpu,null', '--ao=null', '--frames=10', '--', REAL], { stdio: 'ignore', timeout: 120000 }); } catch { voOk = false; }
+      ok('real mpv accepts the renderer list with its fall-back', voOk);
+    }
+  }
+
+  // ---- in a browser
+  let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('skip the browser part (no playwright)'); end(); return; }
+  const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+  const web = http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(DIST, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); }).listen(0);
+  const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch(); const errors = [];
+  const open = async (kind, lang, o = {}) => {
+    const ctx = await br.newContext({ viewport: kind === 'pc' ? { width: 1280, height: 800 } : { width: 412, height: 860 }, colorScheme: 'dark', hasTouch: kind !== 'pc' }); const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(`${kind} ${lang}: ${e.message}`));
+    await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (rr) => rr.fulfill({ status: 404, body: '' }));
+    await p.addInitScript(([k, l, ex]) => {
+      const listeners = {}; window.__emit = (ev, d) => (listeners[ev] || []).forEach((f) => f(d)); window.__calls = []; window.__toasts = [];
+      new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.classList && n.classList.contains('toast')) window.__toasts.push(n.textContent); }).observe(document, { childList: true, subtree: true });
+      if (k === 'pc') { localStorage.setItem('kt.pc.starter', '1'); window.kurokawaTools = new Proxy({ platform: 'desktop', available: true, os: 'linux', list: async () => [], onTasks: () => () => {}, extPlayers: async () => ({ found: [{ id: 'mpv', name: 'mpv' }], chosen: null }) }, { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => undefined) }); }
+      else {
+        const task = { id: 't1', kind: 'http', name: 'Film.mkv', source: { url: 'https://x/f.mkv' }, dir: '/sdcard/Download', state: 'done', done: 100, total: 100, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: 'Film.mkv', size: 100, done: 100, priority: 1 }], addedAt: Date.now(), engine: 'native' };
+        const plugin = new Proxy({ addListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); return { remove: () => undefined }; }, list: async () => ({ tasks: [task] }), defaultDir: async () => ({ dir: '/sdcard/Download' }),
+          mpvAvailable: async () => ({ available: true }), mpvOpen: async (o) => { window.__calls.push(['open', o.url, o.options]); if (window.__mpvRefuse) throw new Error('libmpv: cannot open'); },
+          mpvSet: async (o) => { window.__calls.push(['set', o.name, o.value]); }, mpvCommand: async (o) => { window.__calls.push(['cmd', ...o.args]); }, mpvClose: async () => { window.__calls.push(['close']); }, mpvGet: async () => ({ value: null }),
+          localUrl: async () => ({ url: 'http://127.0.0.1:9/nothing.mkv' }) },
+        { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => ({})) });
+        window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
+      }
+      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('kr.lang', l); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.player.hint', '1'); if (ex.prefs) localStorage.setItem('kt.player', JSON.stringify(ex.prefs)); if (ex.mark) localStorage.setItem('kt.player.decodingChanged', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', ...(ex.settings || {}) })); }
+    }, [kind, lang, o]);
+    await p.goto(base + '#/'); await p.waitForTimeout(600);
+    return { p, ctx };
+  };
+  const decRows = (p) => p.evaluate(() => { const g = document.querySelector('.kt-dec-rows'); if (!g) return null; const r = (e) => e.getBoundingClientRect();
+    const ctrls = [...g.querySelectorAll('.row > button, .row > input, .switch-row > input, .kt-dec-reset')].filter((e) => e.offsetParent);
+    const touching = []; for (let i = 0; i < ctrls.length; i++) for (let j = i + 1; j < ctrls.length; j++) { const a = r(ctrls[i]), b = r(ctrls[j]); if (a.left < b.right + 2 && b.left < a.right + 2 && a.top < b.bottom + 2 && b.top < a.bottom + 2) touching.push([ctrls[i].className, ctrls[j].className]); }
+    const rows = [...g.querySelectorAll('[data-dec]')].filter((e) => e.classList.contains('row')).map((e) => ({ k: e.dataset.dec, h: r(e).height }));
+    const boxes = [...g.querySelectorAll('input[type=checkbox]')].map((e) => e.getAttribute('role'));
+    const btns = [...g.querySelectorAll('.row > button, .kt-dec-reset')].map((e) => r(e).height);
+    return { text: g.innerText, keys: rows.map((x) => x.k), minRow: Math.min(...rows.map((x) => x.h)), minBtn: Math.min(...btns), roles: boxes, touching, hint: !!g.querySelector('.kt-dec-pc-hint'), reset: g.querySelector('.kt-dec-reset')?.disabled };
+  });
+  const toSettings = async (p) => { await p.evaluate(() => { location.hash = '#/settings/player'; }); await p.waitForSelector('.kt-dec-rows', { state: 'attached', timeout: 10000 }); await showGroup(p, 'dec'); await p.waitForTimeout(500); };
+  for (const [kind, lang] of [['pc', 'en'], ['pc', 'ar'], ['phone', 'en'], ['phone', 'ar']]) {
+    const tag = `${kind} ${lang}`; const pc = kind === 'pc'; const ar = lang === 'ar';
+    const { p, ctx } = await open(kind, lang); await toSettings(p);
+    const d = await decRows(p);
+    ok(`${tag}: the Decoding group, titled`, !!d && (ar ? /فكّ الترميز/ : /Decoding/).test(d.text), d && d.text.slice(0, 80));
+    ok(`${tag}: ${pc ? 'the computer\'s rows (no retry in software) and the hint line about the app\'s own player' : 'the phone\'s rows (with the retry in software), no computer hint'}`, !!d && eq(d.keys, M.DECODING_ROWS[pc ? 'pc' : 'android']) && d.hint === pc, d && d.keys);
+    ok(`${tag}: switches, not checkboxes; no controls touching; targets ≥ ${pc ? 40 : 48} px`, !!d && d.roles.every((x) => x === 'switch') && !d.touching.length && d.minRow >= (pc ? 40 : 48) - 0.5 && d.minBtn >= (pc ? 40 : 48) - 0.5, d && { touching: d.touching, minRow: d.minRow, minBtn: d.minBtn });
+    ok(`${tag}: digits 0-9 only`, !!d && !/[٠-٩۰-۹]/.test(d.text));
+    ok(`${tag}: no HDR rows`, !!d && !/HDR|tone|Dolby/i.test(d.text));
+    ok(`${tag}: Reset not offered with everything at its default`, !!d && d.reset === true);
+    if (SHOTS) { await p.evaluate(() => document.querySelector('.kt-dec-rows > h4').scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `P09-decoding-${pc ? 'pc1280' : 'phone412'}-${lang}.png`) }); }
+    if (!ar) {
+      // (Deband on, then the reset with its Undo.)
+      await p.click('.kt-dec-rows [data-dec="deband"] input'); await p.waitForTimeout(300);
+      const after = await p.evaluate(() => ({ deband: JSON.parse(localStorage.getItem('kt.player')).deband, mark: localStorage.getItem('kt.player.decodingChanged'), reset: document.querySelector('.kt-dec-reset').disabled }));
+      ok(`${tag}: a switch kept, the change marked, Reset offered`, after.deband === true && !!after.mark && after.reset === false, after);
+      await p.click('.kt-dec-reset'); await p.waitForTimeout(400);
+      const r1 = await p.evaluate(() => ({ deband: JSON.parse(localStorage.getItem('kt.player')).deband, on: document.querySelector('.kt-dec-rows [data-dec="deband"] input').checked, undo: [...document.querySelectorAll('.toast button, .undo button, [class*="undo"] button')].map((b) => b.textContent) }));
+      ok(`${tag}: Reset → back to the default, with Undo offered`, r1.deband === false && !r1.on && r1.undo.some((x) => /Undo/.test(x)), r1);
+      await p.evaluate(() => [...document.querySelectorAll('.toast button, .undo button, [class*="undo"] button')].find((b) => /Undo/.test(b.textContent))?.click()); await p.waitForTimeout(400);
+      const r2 = await p.evaluate(() => ({ deband: JSON.parse(localStorage.getItem('kt.player')).deband, on: document.querySelector('.kt-dec-rows [data-dec="deband"] input').checked }));
+      ok(`${tag}: Undo → deband back on`, r2.deband === true && r2.on, r2);
+    }
+    await ctx.close();
+  }
+  const play = async (p) => { await p.waitForSelector('.task-card', { timeout: 15000 }); await p.click('.task-card button[aria-label="Play"]'); await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary'); await p.waitForTimeout(400); };
+  const opens = (p) => p.evaluate(() => window.__calls.filter((c) => c[0] === 'open').map((c) => c[2]));
+  {
+    const { p, ctx } = await open('phone', 'en'); await play(p);
+    const o = (await opens(p))[0] || {};
+    ok('phone player, defaults: mpv opened with the options of before and none of the new ones', o.hwdec === 'mediacodec-copy' && o.vo === 'gpu' && o.deband === 'no' && !['vf', 'sub-ass-override', 'blend-subtitles', 'sub-ass-scale-with-window', 'video-sync'].some((k) => k in o), o);
+    await ctx.close();
+  }
+  {
+    const { p, ctx } = await open('phone', 'en', { prefs: { yuv420p: true, gpuNext: true, mpvAssRes: 'video' } }); await play(p);
+    const o = (await opens(p))[0] || {};
+    ok('phone player, set: vf, the renderer with its fall-back, subtitles at the video\'s resolution', o.vf === 'format=yuv420p' && o.vo === 'gpu-next,gpu' && o['blend-subtitles'] === 'video', o);
+    await ctx.close();
+  }
+  {
+    const { p, ctx } = await open('phone', 'en', { prefs: { hwdec: 'direct' }, mark: true, settings: { engineSwitchOnError: false } });
+    await p.evaluate(() => { window.__mpvRefuse = true; }); await play(p);
+    await p.waitForSelector('.sheet .kt-fail', { timeout: 8000 }).catch(() => undefined);
+    const os = await opens(p); const toasts = await p.evaluate(() => window.__toasts); const sheet = await p.$eval('.sheet', (e) => e.innerText).catch(() => '');
+    ok('a failed start: tried again once in software (hwdec no), with a toast', os.length === 2 && os[0].hwdec === 'mediacodec' && os[1].hwdec === 'no' && toasts.some((x) => /trying in software/.test(x)), { os: os.map((x) => x.hwdec), toasts });
+    ok('…then the failure screen lists it and offers «Reset decoding settings and try again»', /Decoding in software/.test(sheet) && /Reset decoding settings and try again/.test(sheet), sheet);
+    const widths = await p.$$eval('.sheet .kt-fail .ext-error-actions .btn', (bs) => bs.map((b) => Math.round(b.getBoundingClientRect().width)));
+    ok('…its buttons of equal width', widths.length >= 3 && widths.every((w) => w === widths[0]), widths);
+    if (SHOTS) { await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove())); await p.screenshot({ path: path.join(SHOTS, 'P09-fail-reset-phone412-en.png') }); }
+    await p.evaluate(() => { window.__mpvRefuse = false; }); await p.click('.sheet .kt-fail .btn:has-text("Reset decoding settings")'); await p.waitForTimeout(1200);
+    const os2 = await opens(p); const pr = await p.evaluate(() => ({ hw: JSON.parse(localStorage.getItem('kt.player')).hwdec, mark: localStorage.getItem('kt.player.decodingChanged') }));
+    ok('…which puts the defaults back and reopens with them', pr.hw === 'hw' && !pr.mark && os2.length === 3 && os2[2].hwdec === 'mediacodec-copy' && os2[2].vo === 'gpu', { pr, last: os2[2] });
+    await ctx.close();
+  }
+  {
+    const { p, ctx } = await open('phone', 'en', { settings: { engineSwitchOnError: false } });
+    await p.evaluate(() => { window.__mpvRefuse = true; }); await play(p);
+    await p.waitForSelector('.sheet .kt-fail', { timeout: 8000 }).catch(() => undefined); const sheet = await p.$eval('.sheet', (e) => e.innerText).catch(() => '');
+    ok('nothing changed: no reset offered on the failure screen', /Couldn't play this/.test(sheet) && !/Reset decoding/.test(sheet), sheet);
+    await ctx.close();
+  }
+  {
+    const { p, ctx } = await open('phone', 'en', { prefs: { decodeRetrySw: false }, settings: { engineSwitchOnError: false } });
+    await p.evaluate(() => { window.__mpvRefuse = true; }); await play(p);
+    await p.waitForSelector('.sheet .kt-fail', { timeout: 8000 }).catch(() => undefined);
+    ok('the retry in software switched off: opened once', (await opens(p)).length === 1);
+    await ctx.close();
+  }
+  await br.close(); web.close();
+  ok('no page errors', errors.length === 0, errors.slice(0, 5));
+  end();
+})().catch((e) => { console.log('FAIL', e.stack); process.exit(1); });

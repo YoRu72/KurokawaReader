@@ -26,7 +26,7 @@ async function phone(br, port) {
     const memo = { '/storage/emulated/0/Kurokawa/Kurokawa ED karaoke v3.mp4': { pos: 40, duration: 92, at: Date.now() - 2000 } }; localStorage.setItem('kt.player.memory', JSON.stringify(memo));
     window.__calls = []; window.__inflight = 0; window.__maxInflight = 0;
     const pic = (id) => { const c = document.createElement('canvas'); c.width = 320; c.height = 180; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 320, 180); gr.addColorStop(0, `hsl(${(id * 53) % 360} 42% 34%)`); gr.addColorStop(1, `hsl(${(id * 53 + 70) % 360} 46% 16%)`); g.fillStyle = gr; g.fillRect(0, 0, 320, 180); g.fillStyle = 'rgba(255,255,255,.14)'; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(40 + i * 55, 120 - (i % 3) * 25, 18 + (id % 4) * 6, 0, 7); g.fill(); } g.fillStyle = 'rgba(255,255,255,.8)'; g.font = '600 22px sans-serif'; g.fillText(`#${id}`, 14, 34); return c.toDataURL('image/jpeg', 0.82); };
-    const names = ['Kurokawa ED karaoke v3.mp4', 'Kurokawa OP signs test.mp4', 'Horemajo 03 karaoke preview.mkv', 'Seitokai ED rotating scene.mp4', 'Uma Musume title card.mp4', 'Demons Crest ED.mkv'];
+    const names = ['Kurokawa ED karaoke v3.mp4', 'Kurokawa OP signs test.mp4', 'Lantern Grove 03 karaoke preview.mkv', 'Quiet Harbor ED rotating scene.mp4', 'Starling Derby title card.mp4', 'Ember Crown ED.mkv'];
     const vids = []; for (let i = 1; i <= 40; i++) vids.push({ id: 1000 + i, path: `/storage/emulated/0/Kurokawa/${i <= names.length ? names[i - 1] : `clip ${String(i).padStart(2, '0')}.mp4`}`, name: i <= names.length ? names[i - 1] : `clip ${String(i).padStart(2, '0')}.mp4`, folder: 'Kurokawa', duration: 15000 + i * 7000, size: 2e7 + i * 3e6, width: 1920, height: 1080, mtime: Date.now() - i * 36e5 });
     vids.push({ id: 2001, path: '/storage/emulated/0/DCIM/Screenshots/screen-2026-11-14.mp4', name: 'screen-2026-11-14.mp4', folder: 'Screenshots', duration: 41000, size: 9e6, width: 1080, height: 2400, mtime: Date.now() - 6e7 });
     const api = { addListener: () => ({ remove() {} }), list: async () => ({ tasks: [] }), mediaAccess: async () => ({ granted: true }), mediaVideos: async () => ({ videos: vids }),
@@ -41,7 +41,7 @@ async function phone(br, port) {
   ok('never more than three at a time', (await p.evaluate(() => window.__maxInflight)) <= 3, await p.evaluate(() => window.__maxInflight));
   ok('each asked by its id as a number, with path, time and size', calls.every((c) => typeof c.id === 'number' && c.id > 0 && typeof c.path === 'string' && c.path.startsWith('/storage/') && typeof c.mtime === 'number' && typeof c.size === 'number'));
   void folderCalls;
-  const row3 = await p.evaluate(() => { const r = [...document.querySelectorAll('.video-row')].find((x) => x.textContent.includes('Horemajo')); return r ? [!!r.querySelector('.video-thumb svg'), !!r.querySelector('.video-thumb img')] : null; });
+  const row3 = await p.evaluate(() => { const r = [...document.querySelectorAll('.video-row')].find((x) => x.textContent.includes('Lantern Grove')); return r ? [!!r.querySelector('.video-thumb svg'), !!r.querySelector('.video-thumb img')] : null; });
   ok('a video without a picture keeps the film icon', row3 && row3[0] && !row3[1], row3);
   const withImg = await p.$$eval('.video-row .video-thumb', (bs) => bs.filter((b) => b.querySelector('img')).map((b) => !!b.querySelector('.video-dur')));
   ok('pictures shown, each with its length badge', withImg.length >= 4 && withImg.every(Boolean), withImg);

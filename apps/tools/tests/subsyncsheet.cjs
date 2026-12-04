@@ -1,0 +1,158 @@
+// «Sync to speech» in the player's subtitles sheet (src/player/subtitles.ts speechRow, subsyncRun.ts, subsync.ts), in
+// a browser on a computer (the page's own <video>, a subtitle beside the file) and on a stubbed phone (the in-app mpv,
+// the file's own subtitle), English and Arabic. ffmpeg is stubbed: the sound of the stretch it is asked for is made by
+// this test (made-up speech: bursts of voice-band noise) and the subtitle is that speech moved by +0.84 s. The states:
+// working (the app's own bar, the button off), «moved by +0.84 s» (the delay set, mpv told, a toast with Undo, the
+// row's Undo puts it back), «already in sync» on a second tap, «could not sync» on silence (nothing changed), «not
+// available» for a picture subtitle (mpv's PGS); the manual delay ±60 s in 0.05 s steps that repeat while held;
+// targets ≥ 40 px (computer) / 48 px (phone), nothing yellow, amber or orange. Shots only with --shots <dir>.
+const path = require('node:path'); const fs = require('node:fs'); const os = require('node:os'); const http = require('node:http'); const { execFileSync } = require('node:child_process');
+const DIST = path.join(__dirname, '..', 'dist');
+const argv = process.argv.slice(2); const flag = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
+const SHOTS = flag('--shots'); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '').slice(0, 400)); if (!c) fails++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0); }
+
+// ---- the made-up episode: 60 s of talk, and its subtitle 0.84 s late
+let seed = 11; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+const DUR = 60; const SHIFT = 0.84; const bursts = []; for (let t = 1.5; t < DUR - 3;) { const len = 0.6 + rnd() * 2.2; bursts.push({ start: t, end: t + len }); t += len + 0.3 + rnd() * 1.6; }
+function pcm(ss, len, silent) {
+  const n = Math.round(len * 8000); const b = Buffer.alloc(n * 2); let s1 = 0;
+  for (let i = 0; i < n; i++) { const t = ss + i / 8000; let v = (rnd() - 0.5) * 0.004; if (!silent) for (const x of bursts) if (t >= x.start && t < x.end) { const w = rnd() - 0.5; s1 = 0.6 * s1 + 0.4 * w; v += 0.35 * (0.35 + 0.65 * Math.abs(Math.sin(Math.PI * 5 * (t - x.start)))) * (w - s1); break; } b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(v * 32767))), i * 2); }
+  return b;
+}
+const tc = (s, ass) => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return ass ? `${h}:${String(m).padStart(2, '0')}:${x.toFixed(2).padStart(5, '0')}` : `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${x.toFixed(3).padStart(6, '0').replace('.', ',')}`; };
+const lines = bursts.map((b, i) => ({ s: b.start - 0.25 - SHIFT, e: b.end + 0.3 - SHIFT, text: `Line ${i + 1}` }));   // (0.84 s early: the delay it needs is +0.84)
+const SRT = lines.map((l, i) => `${i + 1}\n${tc(l.s)} --> ${tc(l.e)}\n${l.text}\n`).join('\n');
+const ASS = ['[Script Info]', 'ScriptType: v4.00+', '', '[V4+ Styles]', 'Format: Name, Fontname, Fontsize', 'Style: Default,Arial,48', '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text', ...lines.map((l) => `Dialogue: 0,${tc(l.s, 1)},${tc(l.e, 1)},Default,,0,0,0,,${l.text}`)].join('\n');
+
+(async () => {
+  let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('skip (no playwright)'); end(); return; }
+  const MEDIA = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-subsync-'));
+  try { execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=5', '-f', 'lavfi', '-i', 'anullsrc=r=8000:cl=mono', '-map', '0:v', '-map', '1:a', '-t', String(DUR), '-c:v', 'libvpx', '-b:v', '60k', '-g', '5', '-c:a', 'libopus', '-b:a', '16k', path.join(MEDIA, 'clip.webm')]); }
+  catch { console.log('ffmpeg not available — skipped'); end(); return; }
+  const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webm': 'video/webm' };
+  const web = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x'); let p = decodeURIComponent(u.pathname); if (p === '/') p = '/index.html';
+    if (p === '/synth') { const b = pcm(Number(u.searchParams.get('ss')), Number(u.searchParams.get('t')), u.searchParams.get('mode') === 'silence'); res.writeHead(200, { 'content-type': 'application/octet-stream' }); res.end(b); return; }
+    if (p === '/sub.srt') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end(SRT); return; }
+    if (p === '/sub.ass') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end(ASS); return; }
+    const f = p.startsWith('/media/') ? path.join(MEDIA, p.slice(7)) : path.join(DIST, p);
+    if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+    const size = fs.statSync(f).size; const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || ''); const type = MIME[path.extname(f)] || 'application/octet-stream';
+    if (range) { const a = Number(range[1]), b = range[2] ? Number(range[2]) : size - 1; res.writeHead(206, { 'content-type': type, 'content-range': `bytes ${a}-${b}/${size}`, 'accept-ranges': 'bytes', 'content-length': b - a + 1 }); fs.createReadStream(f, { start: a, end: b }).pipe(res); return; }
+    res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes', 'content-length': size }); fs.createReadStream(f).pipe(res);
+  }).listen(0);
+  const BASE = `http://127.0.0.1:${web.address().port}`;
+  const br = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }); const errors = [];
+
+  for (const kind of ['pc', 'phone']) for (const lang of ['en', 'ar']) {
+    const tag = `${kind} ${lang}`; const W = kind === 'pc' ? 1280 : 412;
+    const ctx = await br.newContext({ viewport: kind === 'pc' ? { width: 1280, height: 800 } : { width: 412, height: 860 }, colorScheme: 'dark', hasTouch: kind !== 'pc' });
+    await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+    const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(`${tag}: ${e.message}`));
+    await p.addInitScript(([k, l, base]) => {
+      // (ffmpeg stubbed: a stretch of sound asked for as raw samples is fetched from the test, a subtitle taken out is
+      // the test's ASS; the «file» kept here by its temporary name. `__hold`: the run waits until released.)
+      const files = new Map(); window.__ff = []; window.__mode = 'speech'; window.__calls = [];
+      const ffmpeg = async (o) => {
+        window.__ff.push(o.args); if (window.__hold) await new Promise((r) => { window.__release = r; });
+        const out = o.args[o.args.length - 1]; const a = o.args;
+        if (a.includes('s16le')) { const ss = a[a.indexOf('-ss') + 1], t = a[a.indexOf('-t') + 1]; files.set(out, new Uint8Array(await (await fetch(`${base}/synth?ss=${ss}&t=${t}&mode=${window.__mode}`)).arrayBuffer())); }
+        else if (a.includes('-c:s')) files.set(out, new Uint8Array(await (await fetch(`${base}/sub.ass`)).arrayBuffer()));
+        return { code: 0, log: '' };
+      };
+      const writeTemp = async (n) => `/tmp/kt/${n}`;
+      if (k === 'pc') {
+        localStorage.setItem('kt.pc.starter', '1');
+        window.kurokawaTools = new Proxy({ platform: 'desktop', available: true, os: 'linux', list: async () => [], onTasks: () => () => {}, ffmpeg, writeTemp, ffprobe: async () => ({ streams: [] }), ffmpegAvailable: async () => ({ ok: true }),
+          siblings: async (p0) => [p0.replace(/\.webm$/, '.srt')],
+          readFile: async (p0) => { if (files.has(p0)) return files.get(p0).buffer; if (p0.endsWith('.srt')) return (await fetch(`${base}/sub.srt`)).arrayBuffer(); throw new Error('none'); } },
+        { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => undefined) });
+      } else {
+        const listeners = {}; window.__emit = (ev, d) => (listeners[ev] || []).forEach((f) => f(d));
+        const plugin = new Proxy({ addListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); return { remove: () => undefined }; }, list: async () => ({ tasks: [] }),
+          packStatus: async () => ({ python: { version: null, size: 0 }, ffmpeg: { version: '1', size: 1 }, mpv: { version: 'm1', size: 1 }, abi: 'arm64-v8a' }),
+          mpvAvailable: async () => ({ available: true }), mpvOpen: async (o) => { window.__calls.push(['open', o.url]); }, mpvSet: async (o) => { window.__calls.push(['set', o.name, o.value]); }, mpvCommand: async (o) => { window.__calls.push(['cmd', ...o.args]); }, mpvClose: async () => undefined,
+          ffmpeg, writeTemp: async (o) => ({ path: await writeTemp(o.name) }), ffprobe: async () => ({ json: JSON.stringify({ streams: [{ index: 0, codec_type: 'video', codec_name: 'hevc' }, { index: 1, codec_type: 'audio', codec_name: 'aac' }, { index: 2, codec_type: 'subtitle', codec_name: 'ass' }, { index: 3, codec_type: 'subtitle', codec_name: 'hdmv_pgs_subtitle' }] }) }),
+          siblings: async () => ({ paths: [] }),
+          localUrl: async (o) => (files.has(o.path) ? { url: URL.createObjectURL(new Blob([files.get(o.path)])) } : { url: `${base}/media/clip.webm` }) },
+        { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => ({})) });
+        window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
+      }
+      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('kr.lang', l); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.player.hint', '1'); localStorage.setItem('kt.player', JSON.stringify({ autoSubs: false, resume: 'never', controlsTimeout: 30 })); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', playerPauseOverlay: false, subLangs: ['en'] })); }
+    }, [kind, lang, BASE]);
+    await p.goto(`${BASE}/#/`); await p.waitForTimeout(800);
+    const file = '/videos/Lantern Grove 01.webm';
+    for (let i = 0; i < 5; i++) { await p.evaluate(([u, f]) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Lantern Grove 01', path: f } })), [`${BASE}/media/clip.webm`, file]); if (await p.waitForSelector('.kt-player', { timeout: 3000 }).then(() => true, () => false)) break; }
+    const mpvOn = kind === 'phone' && !!(await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 6000 }).catch(() => null));
+    if (kind === 'phone') ok(`${tag}: the phone plays the file in the in-app mpv`, mpvOn);
+    const tracks = (pgs) => p.evaluate((pg) => { const e = window.__emit; e('mpv', { prop: 'duration', value: 60 }); e('mpv', { event: 'loaded' }); e('mpv', { prop: 'track-list', value: JSON.stringify([{ id: 1, type: 'video', codec: 'hevc', selected: true }, { id: 1, type: 'audio', lang: 'jpn', codec: 'aac', selected: true }, { id: 1, type: 'sub', lang: 'eng', codec: 'ass', title: 'Dialogue', selected: !pg }, { id: 2, type: 'sub', lang: 'eng', codec: 'hdmv_pgs_subtitle', title: 'Picture', selected: pg }]) }); e('mpv', { prop: 'pause', value: true }); e('mpv', { prop: 'time-pos', value: 5 }); }, pgs);
+    if (mpvOn) await tracks(false); else await p.waitForFunction(() => document.querySelector('.kt-video')?.duration > 50, null, { timeout: 15000 }).catch(() => undefined);
+    await sleep(kind === 'pc' ? 1500 : 500);
+    const kt = () => p.evaluate(() => { const k = document.querySelector('.kt-player')?._kt; return { delay: k?.subDelay, scale: k?.subScale }; });
+    const openSheet = async () => { await p.evaluate(() => { document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()); document.querySelector('.kt-player')?.classList.remove('hide-ui'); document.querySelector('.kt-top [data-icon="subtitles"]')?.click(); }); await p.waitForSelector('.sheet .kt-sync:not([hidden])', { timeout: 6000 }).catch(() => undefined); await sleep(300); await p.evaluate(() => document.querySelector('.sheet .kt-sync')?.scrollIntoView({ block: 'center' })); await sleep(200); };
+    const row = () => p.evaluate(() => { const r = document.querySelector('.sheet .kt-sync'); if (!r) return null; const b = r.querySelector('.kt-sync-speech'); const bb = b.getBoundingClientRect(); const u = r.querySelector('.kt-sync-undo'); const bar = r.querySelector('.kt-sync-bar');
+      return { hidden: r.hidden, state: r.dataset.state, btn: b.textContent.trim(), disabled: b.disabled, h: bb.height, w: bb.width, line: r.querySelector('.kt-sync-line').textContent, lineHidden: r.querySelector('.kt-sync-line').hidden, undo: !u.hidden, undoH: u.hidden ? 0 : u.getBoundingClientRect().height, bar: !bar.hidden, barW: bar.firstChild.style.width,
+        spinner: !!r.querySelector('.spinner, progress'), colors: [...r.querySelectorAll('*')].map((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]).flat() }; });
+    const shot = async (name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P10-${name}-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) }); };
+    const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?/.exec(c); if (!m || (m[4] !== undefined && Number(m[4]) < 0.05)) return false; const [r, g, b] = [+m[1], +m[2], +m[3]]; const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx - mn < 40) return false; let hue = mx === r ? ((g - b) / (mx - mn)) * 60 : mx === g ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - g) / (mx - mn)) * 60; if (hue < 0) hue += 360; return hue >= 25 && hue <= 70; };
+    const MIN = kind === 'pc' ? 40 : 48;
+
+    await openSheet(); let r = await row();
+    ok(`${tag}: «Sync to speech» shown for the subtitle on screen, idle`, r && !r.hidden && r.state === 'idle' && !r.disabled && r.lineHidden, r);
+    ok(`${tag}: the button ≥ ${MIN} px tall, the steppers too`, r && r.h >= MIN - 0.5 && (await p.$$eval('.sheet .progress-ctl .icon-btn', (bs) => bs.map((b) => b.getBoundingClientRect().height))).every((x) => x >= MIN - 0.5), r && r.h);
+    await shot('sync-idle');
+    // working
+    await p.evaluate(() => { window.__hold = true; }); await p.click('.sheet .kt-sync-speech'); await p.waitForFunction(() => document.querySelector('.sheet .kt-sync')?.dataset.state === 'working', null, { timeout: 5000 }).catch(() => undefined); await sleep(150);
+    r = await row(); ok(`${tag}: working — the app's own bar, the button off, the step told, no spinner`, r.state === 'working' && r.disabled && r.bar && parseFloat(r.barW) > 0 && !r.lineHidden && !r.spinner, r);
+    await shot('sync-working');
+    await p.evaluate(() => { window.__hold = false; window.__release?.(); });
+    await p.waitForFunction(() => ['moved', 'insync', 'fail'].includes(document.querySelector('.sheet .kt-sync')?.dataset.state), null, { timeout: 20000 }).catch(() => undefined); await sleep(200);
+    r = await row(); let k = await kt();
+    ok(`${tag}: moved — the delay +0.84 s (±80 ms): ${k.delay}`, r.state === 'moved' && Math.abs(k.delay - SHIFT) <= 0.08 && k.scale === 1 && /0\.8\d/.test(r.line) && r.undo && r.undoH >= MIN - 0.5, { r, k });
+    ok(`${tag}: a toast says it, with Undo`, await p.evaluate(() => { const tt = document.querySelector('.toast'); return !!tt && /0\.8\d/.test(tt.textContent) && !!tt.querySelector('button'); }));
+    const args = await p.evaluate(() => window.__ff.find((a) => a.includes('s16le')));
+    ok(`${tag}: ffmpeg asked for one stretch of mono 8 kHz samples from the file (no whole-file read)`, !!args && args.includes('-ss') && args.includes('-t') && args[args.indexOf('-ar') + 1] === '8000' && args[args.indexOf('-ac') + 1] === '1' && args[args.indexOf('-i') + 1] === file, args);
+    if (mpvOn) { const c = await p.evaluate(() => window.__calls); const sd = c.filter((x) => x[0] === 'set' && x[1] === 'sub-delay').pop(); ok(`${tag}: mpv told the delay (sub-delay ${sd && sd[2]}) and the scale (sub-speed 1)`, sd && Math.abs(Number(sd[2]) - k.delay) < 0.001 && c.some((x) => x[0] === 'set' && x[1] === 'sub-speed' && Number(x[2]) === 1), c.slice(-6)); }
+    const mem = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player.memory') || '{}'));
+    ok(`${tag}: remembered for this video with the track`, Object.values(mem).some((m) => Math.abs((m.subDelay ?? 0) - SHIFT) <= 0.08 && m.subScale === 1 && !!m.subSyncTrack), mem);
+    await shot('sync-moved');
+    // in sync now
+    await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove())); await p.click('.sheet .kt-sync-speech');
+    await p.waitForFunction(() => ['insync', 'moved', 'fail'].includes(document.querySelector('.sheet .kt-sync')?.dataset.state) && !document.querySelector('.sheet .kt-sync-speech').disabled, null, { timeout: 20000 }).catch(() => undefined); await sleep(200);
+    r = await row(); const k2 = await kt(); ok(`${tag}: a second tap — «already in sync», nothing changed`, r.state === 'insync' && k2.delay === k.delay && !r.undo, { r, k2 });
+    await shot('sync-insync');
+    await p.evaluate(() => { const k0 = document.querySelector('.kt-player')._kt; void k0; });
+    // could not sync: silence
+    await p.evaluate(() => { window.__mode = 'silence'; }); await p.click('.sheet .kt-sync-speech');
+    await p.waitForFunction(() => document.querySelector('.sheet .kt-sync')?.dataset.state === 'fail', null, { timeout: 20000 }).catch(() => undefined); await sleep(200);
+    r = await row(); const k3 = await kt(); ok(`${tag}: silence — «could not sync», nothing changed`, r.state === 'fail' && k3.delay === k.delay && !r.lineHidden, { r, k3 });
+    ok(`${tag}: nothing yellow, amber or orange in the row`, !r.colors.some(warm), r.colors.filter(warm));
+    await shot('sync-fail');
+    // Undo from «moved»: back to before
+    await p.evaluate(() => { window.__mode = 'speech'; }); await p.evaluate(() => { const b = document.querySelector('.sheet .kt-delay-box'); b.value = '0'; b.dispatchEvent(new Event('change')); });
+    await p.click('.sheet .kt-sync-speech'); await p.waitForFunction(() => document.querySelector('.sheet .kt-sync')?.dataset.state === 'moved', null, { timeout: 20000 }).catch(() => undefined);
+    await p.click('.sheet .kt-sync-undo'); await sleep(200); const k4 = await kt(); r = await row();
+    ok(`${tag}: the row's Undo puts the delay back (0)`, k4.delay === 0 && r.state === 'idle', { k4, r });
+    // manual delay: 0.05 a tap, repeats while held, ±60
+    const plus = await p.$('.sheet .progress-ctl .icon-btn[data-icon="plus"]') ?? (await p.$$('.sheet .progress-ctl .icon-btn'))[1];
+    await plus.click(); await sleep(120); const k5 = await kt();
+    ok(`${tag}: one tap on + → +0.05 s`, Math.abs(k5.delay - 0.05) < 1e-9, k5);
+    const bb = await plus.boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await sleep(1000); await p.mouse.up(); await sleep(150); const k6 = await kt();
+    ok(`${tag}: held for a second → it repeats (${k6.delay} s), in 0.05 s steps`, k6.delay >= 0.3 && Math.abs(k6.delay * 20 - Math.round(k6.delay * 20)) < 1e-6, k6);
+    await p.evaluate(() => { const b = document.querySelector('.sheet .kt-delay-box'); b.value = '75'; b.dispatchEvent(new Event('change')); }); const k7 = await kt();
+    ok(`${tag}: typed 75 → kept at the 60 s limit`, k7.delay === 60 && (await p.inputValue('.sheet .kt-delay-box')) === '60.00', k7);
+    await p.evaluate(() => { const b = document.querySelector('.sheet .kt-delay-box'); b.value = '0'; b.dispatchEvent(new Event('change')); });
+    // picture subtitles (mpv's PGS)
+    if (mpvOn) {
+      await tracks(true); await sleep(300); await openSheet(); r = await row();
+      ok(`${tag}: a picture subtitle — «not available», the button off`, r && !r.hidden && r.state === 'picture' && r.disabled && !r.lineHidden, r);
+      await shot('sync-picture');
+    }
+    await ctx.close();
+  }
+  ok('no page errors', !errors.length, errors);
+  await br.close(); web.close(); fs.rmSync(MEDIA, { recursive: true, force: true }); end();
+})().catch((e) => { console.error(e); process.exit(1); });

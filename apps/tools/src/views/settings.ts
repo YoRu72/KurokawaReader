@@ -1,5 +1,9 @@
 // Settings: the look and the language, the downloads (folder, limits, seeding, port), a remote aria2, the
 // add-ons from the Kurokawa repository, the other Kurokawa apps (installed, or fetched from here), updates, about.
+import { engineRows, bufferRows } from '../player/recoverRows';
+import { skipRows, nextRows, extrasRows } from '../player/skipRows';
+import { decodingRows } from '../player/decodingRows';
+import { playerGroups, subOfPanelGroup, searchSubs, foundRows, rowLabel, lightUp } from './settingsGroups';
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
 import { h, icon, iconButton, toast, openSheet, pickButton, clampable, fadeEdges } from '../ui/dom';
 import { t, getLang, getLangPref, setLangPref, LANGS, formatBytes, localDigits, dateLocale, countAddons, getDirPref, setDirPref, digitsPref, type DirPref } from '../i18n';
@@ -14,11 +18,17 @@ import { Aria2Rpc } from '../engine/aria2';
 import { getEngine } from '../engine';
 import { animeSettingsCard, anilistCard } from './animeSettings';
 import { tvSettingsCard } from './tvSettings';
+import { syncCard } from './syncCard';
 import { keptSitesCard } from '../video/signin';
 import { maxVideoOf, applyVideoQueue } from '../video/queue';
 import { advancedCard } from './engineSettings';
 import { loadIndex, install, uninstall, installed, nameOf, descOf, updatesAvailable, addonSettings, setAddonSettings, addonStatus, installedVersion, needsApp, type AddonEntry, type AddonStatus } from '../addons';
 import { liveRows } from '../liveUpdates';
+import { profileRows } from './profilesUi';
+import { collectionsSheet } from './libraryUi';
+import { cwPrefs, setCw, CW_MIN_CHOICES } from '../library/continueWatching';
+import { getPrefs } from '../player/prefs';
+import { offerUndo } from '../ui/undo';
 import { updateRows } from '../updates';
 import { latestRelease, suitableAsset, fetchAndInstall } from '../installer';
 
@@ -96,7 +106,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     if (pc() && !cards.some((c) => c.id === pcSec)) pcSec = cards.find((c) => c.querySelector(':scope > h3'))?.id ?? '';
     for (const card of cards) {
       const title = card.querySelector<HTMLElement>(':scope > h3'); if (!title) continue;
-      title.classList.add('card-title'); title.setAttribute('role', 'button'); title.setAttribute('tabindex', '0'); title.setAttribute('aria-expanded', String(open.has(card.id)));
+      // (A computer shows one section at a time, open: its heading is a heading, not a button — a phone's folds.)
+      title.classList.add('card-title'); if (pc()) { title.removeAttribute('role'); title.removeAttribute('tabindex'); title.removeAttribute('aria-expanded'); } else { title.setAttribute('role', 'button'); title.setAttribute('tabindex', '0'); title.setAttribute('aria-expanded', String(open.has(card.id))); }
       if (!title.querySelector('svg')) title.prepend(icon('chevronDown'));
       card.classList.toggle('collapsed', !open.has(card.id));
       const flip = () => { if (pc()) return; const on = card.classList.toggle('collapsed'); if (on) open.delete(card.id); else open.add(card.id); title.setAttribute('aria-expanded', String(!on)); };
@@ -115,14 +126,42 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       if (!q && one) { card.hidden = card.id !== pcSec; rows.forEach((r) => { r.hidden = false; }); card.classList.remove('collapsed'); continue; }
       if (!q) { card.hidden = false; rows.forEach((r) => { r.hidden = false; }); card.classList.toggle('collapsed', !open.has(card.id)); continue; }
       const titleHit = (card.querySelector(':scope > h3')?.textContent ?? '').toLowerCase().includes(q);
-      let any = false; for (const r of rows) { const hit = titleHit || (r.textContent ?? '').toLowerCase().includes(q); r.hidden = !hit; if (hit) any = true; }
+      let any = false; for (const r of rows) { const hit = titleHit || (r.matches('.set-subs') ? searchSubs(r, q, (x) => (x.textContent ?? '').toLowerCase().includes(q)) : (r.textContent ?? '').toLowerCase().includes(q)); r.hidden = !hit; if (hit) any = true; }
+      if (titleHit) for (const r of rows) if (r.matches('.set-subs')) searchSubs(r, q, () => true);
       card.hidden = !any; card.classList.remove('collapsed');
     }
+    // (The sub-groups put back as they were when the search is cleared.)
+    if (!q) for (const g of Array.from(body.querySelectorAll<HTMLElement>('.set-subs.searching'))) searchSubs(g, '', () => true);
+    drawResults(q);
+  };
+  // (The search's «jump to» list: each row found, with its section; a tap shows the row where it lives — its section
+  // opened (a computer: the section shown), its sub-group opened —, scrolls to it and lights it for a moment.)
+  const results = h('div', { class: 'settings-results', role: 'list', hidden: true });
+  const drawResults = (q: string) => {
+    if (!q) { results.hidden = true; results.replaceChildren(); return; }
+    const found = foundRows(body, q);
+    results.hidden = !found.length;
+    results.replaceChildren(h('p', { class: 'src settings-results-n' }, t('settingsFound', { n: localDigits(found.length) })), ...found.map((r) => {
+      const c = r.closest<HTMLElement>('.card'); const sub = r.closest<HTMLElement>('.set-sub');
+      const where = [(c?.querySelector(':scope > h3')?.textContent ?? '').trim(), sub ? (sub.querySelector('.set-sub-head')?.textContent ?? '').trim() : ''].filter(Boolean).join(' › ');
+      return h('button', { type: 'button', role: 'listitem', class: 'settings-jump', onclick: () => jumpTo(r) }, h('span', { class: 'grow' }, h('span', { dir: 'auto' }, rowLabel(r)), h('small', { class: 'src', dir: 'auto' }, where)), icon('chevronRight'));
+    }));
+  };
+  const jumpTo = (r: HTMLElement) => {
+    const c = r.closest<HTMLElement>('.card'); if (!c) return;
+    search.value = '';
+    if (pc()) { pcSec = c.id; try { history.replaceState(null, '', `#/settings/${c.id}`); } catch { /* not ours */ } } else open.add(c.id);
+    applySearch();
+    const sub = r.closest<HTMLElement>('.set-sub'); const subs = sub?.closest<HTMLElement>('.set-subs') as (HTMLElement & { __open?: (id: string) => void }) | null;
+    if (sub?.dataset.sub) subs?.__open?.(sub.dataset.sub);
+    for (let d = r.closest('details'); d; d = d.parentElement?.closest('details') ?? null) (d as HTMLDetailsElement).open = true;
+    c.querySelector(':scope > h3')?.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => { r.scrollIntoView({ block: 'center' }); lightUp(r); if (pc()) r.querySelector<HTMLElement>('input, button, select, textarea')?.focus({ preventScroll: true }); });
   };
   search.addEventListener('input', applySearch);
   // (The sticky head's height, so a card scrolled to lands below it, not under it.)
   const headRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => body.style.setProperty('--head-h', `${head.offsetHeight}px`)) : null; headRo?.observe(head);
-  const rerender = () => { const all = sections(); drawTabs(all); body.replaceChildren(head, ...inTab(all)); decorate(); };
+  const rerender = () => { const all = sections(); drawTabs(all); body.replaceChildren(head, results, ...inTab(all)); decorate(); };
 
   const sections = (): HTMLElement[] => {
     const s = getSettings();
@@ -273,6 +312,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       h('button', { type: 'button', class: 'btn text small', onclick: () => void import('../downloads/recorder').then((m) => recorderSheet(m)) }, icon('history'), t('recorderTitle'))));
     const anime = s.addons.includes('anime') ? animeSettingsCard(rerender) : null;
     const anilist = s.addons.includes('anime') ? anilistCard(rerender) : null;
+    // Sync (Beta): the tracking services the profile signs into, for TV, films and anime by their IMDb ids — views/syncCard.ts.
+    const sync = s.addons.includes('tv') || s.addons.includes('anime') ? syncCard(card) : null;
     // Watched episodes (another app's storage choices): kept, let go once watched, or some days after; the room they
     // take, and the watched ones or all of them deleted at once.
     const episodes = s.addons.includes('anime') || s.addons.includes('tv') ? (() => {
@@ -331,7 +372,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       video = card('video', t('videoKind'),
         h('div', { class: 'row' }, h('span', null, 'yt-dlp', ver), upd),
         // (A computer: the managed binary's older releases kept for a rollback, and a binary of the reader's own choosing.)
-        ...(nativePlatform() === 'desktop' ? (() => { type DB = { videoRollback?(): Promise<{ version: string }>; videoBinary?(o?: { path?: string }): Promise<{ path: string; managed: boolean; olds: string[]; min: string }> }; const d = window.kurokawaTools as unknown as DB | undefined; const line = h('small', { class: 'src', dir: 'ltr' }); const back = h('button', { type: 'button', class: 'btn tonal small', hidden: true, onclick: async () => { try { const r = await d!.videoRollback!(); toast(t('videoRolledBack', { v: r.version })); rerender(); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } } }, icon('history'), t('videoRollback')); const pathIn = h('input', { type: 'text', dir: 'ltr', value: s.videoBinaryPath ?? '', placeholder: t('videoBinaryHint'), spellcheck: 'false', onchange: async (e: Event) => { const p = (e.target as HTMLInputElement).value.trim(); updateSettings({ videoBinaryPath: p }); const r = await d!.videoBinary!({ path: p }); line.textContent = r.managed ? t('videoManaged', { min: r.min }) : r.path; } }) as HTMLInputElement; void d?.videoBinary?.({ path: s.videoBinaryPath ?? '' }).then((r) => { line.textContent = r.managed ? t('videoManaged', { min: r.min }) : r.path; if (r.olds.length && r.managed) { back.hidden = false; back.append(` (${r.olds[0]})`); } }); return [h('div', { class: 'row' }, h('span', null, t('videoBinary'), line), back), h('label', { class: 'field' }, h('span', null, t('videoBinaryPath')), pathIn)]; })() : []),
+        ...(nativePlatform() === 'desktop' ? (() => { type DB = { videoRollback?(): Promise<{ version: string }>; videoBinary?(o?: { path?: string }): Promise<{ path: string; managed: boolean; olds: string[]; min: string }> }; const d = window.kurokawaTools as unknown as DB | undefined; const line = h('small', { class: 'src', dir: 'ltr' }); const back = h('button', { type: 'button', class: 'btn tonal small', hidden: true, onclick: async () => { try { const r = await d!.videoRollback!(); toast(t('videoRolledBack', { v: r.version })); rerender(); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } } }, icon('history'), t('videoRollback')); const pathIn = h('input', { type: 'text', dir: 'ltr', value: s.videoBinaryPath ?? '', placeholder: t('videoBinaryHint'), spellcheck: 'false', onchange: async (e: Event) => { const p = (e.target as HTMLInputElement).value.trim(); updateSettings({ videoBinaryPath: p }); const r = await d!.videoBinary!({ path: p }); line.textContent = r.managed ? t('videoManaged', { min: r.min }) : r.path; } }) as HTMLInputElement; void d?.videoBinary?.({ path: s.videoBinaryPath ?? '' }).then((r) => { if (!r) return; line.textContent = r.managed ? t('videoManaged', { min: r.min }) : r.path; if (r.olds.length && r.managed) { back.hidden = false; back.append(` (${r.olds[0]})`); } }); return [h('div', { class: 'row' }, h('span', null, t('videoBinary'), line), back), h('label', { class: 'field' }, h('span', null, t('videoBinaryPath')), pathIn)]; })() : []),
         ...(nativePlatform() === 'desktop' ? [toggle(t('convertHw'), s.convertHw !== false, (v) => updateSettings({ convertHw: v }), t('convertHwHint'))] : []),
         toggle(t('vcAlwaysAsk'), s.videoAsk !== false, (v) => updateSettings({ videoAsk: v }), t('vcAlwaysAskHint')),
         row(t('vcFragments'), pickButton(t('vcFragments'), [['0', t('vcAuto')], ['1', '1'], ['2', '2'], ['4', '4'], ['8', '8'], ['16', '16']], String(s.videoFragments ?? 0), (v) => { updateSettings({ videoFragments: Number(v) }); rerender(); }, t('close')), t('vcFragmentsHint')),
@@ -350,20 +391,36 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     }
     // The player: how videos are watched (another app, or the in-app player of the Player add-on).
     const plat = nativePlatform();
-    const player = plat === 'android' || plat === 'desktop' ? card('player', t('playerSection'),
-      row(t('playerWithLabel'), pickButton(t('playerWithLabel'), [['ask', t('playerAsk')], ['app', t('playerApp')], ['external', t('playerExternal')]], s.playerWith, (v) => { updateSettings({ playerWith: v as 'ask' }); rerender(); }, t('close')), t('playerWithHint')),
-      ...(s.addons.includes('player') ? [...(plat === 'android' ? [toggle(t('playerEngine') + ' — mpv', s.playerEngine !== 'web', (v) => updateSettings({ playerEngine: v ? 'mpv' : 'web' }), t('playerEngineHint'))] : []), toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint')), ...fontRows(plat === 'desktop')] : [])) : null;
+    const withRow = () => row(t('playerWithLabel'), pickButton(t('playerWithLabel'), [['ask', t('playerAsk')], ['app', t('playerApp')], ['external', t('playerExternal')]], s.playerWith, (v) => { updateSettings({ playerWith: v as 'ask' }); rerender(); }, t('close')), t('playerWithHint'));
+    // (With the Player add-on, the section in sub-groups — settingsGroups.ts —: Playback, Skipping, Decoding, Sound,
+    // Subtitles, While playing (the next-episode card with the skips); the player's own preferences spread among them. Without it, the one row and another app's.)
+    const groups = plat === 'android' || plat === 'desktop' ? (s.addons.includes('player') ? playerGroups(pc()) : null) : null;
+    const extSlot = (plat === 'android' || plat === 'desktop') && s.playerWith !== 'app' ? h('div', { class: 'ext-slot' }) : null;
+    const player = plat === 'android' || plat === 'desktop' ? (groups ? card('player', t('playerSection'), groups.el) : card('player', t('playerSection'), withRow(), extSlot)) : null;
+    if (groups) {
+      groups.add('playback', withRow(), extSlot, ...(plat === 'android' ? [] : engineRows(plat, rerender)), bufferRows(plat, rerender), ...(pc() ? [] : [toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint'))]));
+      // (The next-episode card's rules beside the skips: where the credits are decides both.)
+      groups.add('skipping', skipRows(plat === 'desktop', rerender), nextRows(rerender));
+      groups.add('decoding', decodingRows(plat === 'desktop', rerender));
+      groups.add('subtitles', ...fontRows(plat === 'desktop'));
+      groups.add('while', extrasRows(plat === 'desktop', rerender));
+    }
     // (Another app for each kind of video — src/player/external/settingsRows.ts, loaded with the page's card.)
-    if (player && s.playerWith !== 'app') { const slot = h('div', { class: 'ext-slot' }); player.insertBefore(slot, player.children[2] ?? null); void import('../player/external/settingsRows').then((m) => { const el = m.externalRows(); if (el) slot.replaceWith(el); else slot.remove(); }); }
-    // The player's own preferences (another player's groups), with the Player add-on.
-    // (The player's own preferences go into the Player card — one «Player», not a second «Player settings» beside it.)
-    const playerPrefs = s.addons.includes('player') ? (() => { const into = player ?? card('playerprefs', t('playerSettings')); into.append(h('p', { class: 'hint player-prefs-hint' }, t('playerPrefsHint'))); void import('../player/panel').then((m) => into.append(m.playerPrefsPanel())); return player ? null : into; })() : null;
+    if (extSlot) void import('../player/external/settingsRows').then((m) => { const el = m.externalRows(); if (el) extSlot.replaceWith(el); else extSlot.remove(); });
+    // The player's own preferences (another player's groups), with the Player add-on: in the Player card's sub-groups,
+    // each in a «pp-panel» of its own (one «Player», not a second «Player settings» beside it).
+    const playerPrefs = s.addons.includes('player') ? (() => {
+      if (groups) { void import('../player/panel').then((m) => { const panel = m.playerPrefsPanel(); for (const g of Array.from(panel.querySelectorAll<HTMLElement>(':scope > .pp-group'))) { const to = subOfPanelGroup(g.dataset.g ?? ''); const flat = to !== 'while'; if (flat) (g as HTMLDetailsElement).open = true; groups.add(to, h('div', { class: 'pp-panel pp-part' + (flat ? ' pp-flat' : '') }, g)); } if (search.value.trim()) applySearch(); }); return null; }
+      const into = card('playerprefs', t('playerSettings')); into.append(h('p', { class: 'hint player-prefs-hint' }, t('playerPrefsHint'))); void import('../player/panel').then((m) => into.append(m.playerPrefsPanel())); return into; })() : null;
     // Sounds (Prism's): when a download finishes or fails and when all are done; the «Download complete» card.
     const sp = (s.sounds ?? {}) as Partial<import('../downloads/done').SoundPrefs>; const SP = { on: true, complete: 'classic', failed: true, allDone: true, volume: 0.7, card: true, ...sp };
     const setSp = (o: Partial<typeof SP>) => { updateSettings({ sounds: { ...SP, ...o } }); };
     const playIt = (k: 'complete' | 'failed' | 'queue', which?: string) => void import('../downloads/done').then((m) => m.playSound(k, which));
     const soundNames: [string, string][] = [['classic', t('soundClassic')], ['prism', 'Prism'], ['pop', t('soundPop')], ['kalimba', t('soundKalimba')], ['snap', t('soundSnap')], ['cascade', t('soundCascade')], ['glide', t('soundGlide')], ['harp', t('soundHarp')], ['droplet', t('soundDroplet')], ['music-box', t('soundMusicBox')], ['sparkle', t('soundSparkle')]];
     const vol = h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(SP.volume), onchange: (e: Event) => { setSp({ volume: Number((e.target as HTMLInputElement).value) }); playIt('complete'); } }) as HTMLInputElement;
+    // (Notifications: the new-episode alerts come through here; the test shows how one looks and asks the system's permission.)
+    const notifications = card('notifications', t('notificationsTitle'),
+      row(t('alertTest'), h('button', { type: 'button', class: 'btn tonal small notify-test', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { const ok = await (await import('../tv/alerts')).sendTest(); if (!ok) toast(t('alertDenied'), 'info', 5000); } finally { b.disabled = false; } } }, icon('bell'), t('alertTest')), t('alertTestHint')));
     const sounds = card('sounds', t('soundsSection'),
       toggle(t('soundsOn'), SP.on, (v) => { setSp({ on: v }); rerender(); }),
       ...(SP.on ? [
@@ -410,13 +467,24 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const battery = plat === 'desktop' || plat === 'android' ? card('battery', t('batTitle'), h('p', { class: 'hint' }, t(plat === 'android' ? 'bphCardHint' : 'batCardHint')), h('a', { class: 'btn filled', href: '#/battery' }, icon('gauge'), t('batOpenPage'))) : null;
     // Advanced (phones that carry the Rust core): the download engine — views/engineSettings.ts.
     const advanced = advancedCard(rerender);
-    return [general, anilist, episodes, streaming, appearance, downloads, connection, sounds, player, playerPrefs, screen, battery, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
+    // Profiles, continue watching and collections (each profile's own; the phone switches profile here).
+    const library = (() => {
+      const cw = cwPrefs(); const setC = (p: Parameters<typeof setCw>[0]) => { setCw(p); rerender(); };
+      return card('library', t('libSettings'), ...profileRows(),
+        toggle(t('cwSetting'), cw.on, (v) => setC({ on: v }), t('cwSettingHint')),
+        ...(cw.on ? [row(t('cwMin'), pickButton(t('cwMin'), CW_MIN_CHOICES.map((n) => [String(n), `${localDigits(n)}%`] as [string, string]), String(cw.minPct), (v) => setC({ minPct: Number(v) }), t('close')), t('cwMinHint', { n: localDigits(getPrefs().watchedAt || 90) })),
+          toggle(t('cwNextUp'), cw.nextUp, (v) => setC({ nextUp: v }), t('cwNextUpHint')),
+          ...(Object.keys(cw.removed).length ? [row(t('cwRemovedN', { n: localDigits(Object.keys(cw.removed).length) }), h('button', { type: 'button', class: 'btn tonal small cw-restore', onclick: () => { const was = cwPrefs(); setC({ removed: {} }); offerUndo(t('cwRestored'), () => { setCw(was); rerender(); }); } }, icon('undo'), t('cwRestore')))] : [])] : []),
+        row(t('colTitle'), h('button', { type: 'button', class: 'btn tonal small col-manage-btn', onclick: () => collectionsSheet(rerender) }, icon('bookmark'), t('colManage')), t('colSettingHint')));
+    })();
+    return [general, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, sounds, player, playerPrefs, screen, battery, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
   };
   rerender();
   // (Back: a search typed is let go first, then a tab of the bar back to «All»; then Settings is left.)
   const unBack = onBack(() => { if (!root.isConnected) return false; if (search.value) { search.value = ''; applySearch(); return true; } if (tab !== 'all') { tab = 'all'; rerender(); return true; } return false; }, 'search', 'settings');
   const was = root.dispose; root.dispose = () => { unBack(); headRo?.disconnect(); releaseGalleryLive(root); was?.(); };
-  if (section) setTimeout(() => body.querySelector(`#${CSS.escape(section)}`)?.scrollIntoView({ block: 'start' }), 50);
+  // (A link to a place inside a folded Player sub-group opens that group first.)
+  if (section) setTimeout(() => { const at = body.querySelector<HTMLElement>(`#${CSS.escape(section)}`); const sub = at?.closest<HTMLElement>('.set-sub'); if (sub?.dataset.sub) (sub.closest('.set-subs') as (HTMLElement & { __open?: (id: string) => void }) | null)?.__open?.(sub.dataset.sub); at?.scrollIntoView({ block: 'start' }); }, 50);
   void decorate;
   void s; void navigate; void localDigits; void formatBytes; void openSheet; void countAddons;
   return root;
@@ -498,7 +566,7 @@ function fontRows(desktop: boolean): HTMLElement[] {
 
 
 /** Which settings cards belong to which add-on (a card may belong to two: AniList to Anime and to TV & Movies). */
-const ADDON_CARDS: Record<string, string[]> = { anime: ['anime', 'anilist', 'episodes', 'streaming'], tv: ['tv', 'anilist', 'episodes', 'streaming'], player: ['playerprefs', 'player', 'sublangs', 'streaming'], subtitles: ['sublangs'], video: ['video'], archives: ['archives'], screen: ['screen'] };
+const ADDON_CARDS: Record<string, string[]> = { anime: ['anime', 'anilist', 'sync', 'episodes', 'streaming'], tv: ['tv', 'anilist', 'sync', 'episodes', 'streaming'], player: ['playerprefs', 'player', 'sublangs', 'streaming'], subtitles: ['sublangs'], video: ['video'], archives: ['archives'], screen: ['screen'] };
 /** The installed add-ons that have something to set: their cards here, and their (and their sources') options. */
 export function addonTabs(addons: string[], index: { addons: AddonEntry[] } | null, cardIds: Set<string>): { id: string; entry?: AddonEntry; cards: string[]; sources: AddonEntry[] }[] {
   const out: { id: string; entry?: AddonEntry; cards: string[]; sources: AddonEntry[] }[] = [];

@@ -200,7 +200,7 @@ pub fn session_pause(text: &str, ids: &[String]) -> (String, Vec<String>) {
         let gid = e.iter().skip(1).find_map(|l| l.trim().strip_prefix("gid=").map(String::from));
         let has_pause = e.iter().skip(1).any(|l| l.trim() == "pause=true");
         if let Some(g) = gid {
-            if !has_pause && ids.iter().any(|x| *x == g) {
+            if !has_pause && ids.contains(&g) {
                 e.push(" pause=true".to_string());
                 paused.push(g);
             }
@@ -220,6 +220,7 @@ pub fn session_pause(text: &str, ids: &[String]) -> (String, Vec<String>) {
 
 /// One row of `ownerlock-cases.txt`: `name | now | rec | me | pid_alive | status | may_take(asked=false) |
 /// may_take(asked=true) | tick`; rec `-` or `owner,pid,startedAt,heartbeat[,released]`, me `owner,pid,startedAt`.
+#[allow(clippy::type_complexity)] // (one line of ownerlock-cases.txt, its fields in order)
 pub fn parse_case(line: &str) -> Option<(String, i64, Option<Rec>, Me, bool, String, bool, bool, String)> {
     let f: Vec<&str> = line.split('|').map(|x| x.trim()).collect();
     if f.len() != 9 {

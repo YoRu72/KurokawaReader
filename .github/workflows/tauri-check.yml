@@ -72,7 +72,7 @@ jobs:
         run: |
           d="$RUNNER_TEMP/rs-tests-p5"; mkdir -p "$d"
           ext=""; if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
-          for f in apps/tools/core/kt-core/stdroots/videotools.rs apps/tools/core/kt-core/src/vidjson.rs apps/tools/desktop-tauri/src-tauri/src/vtfake.rs apps/tools/desktop-tauri/src-tauri/src/vtproc.rs apps/tools/desktop-tauri/src-tauri/src/burnplan.rs apps/tools/desktop-tauri/src-tauri/src/gifenc.rs; do
+          for f in apps/tools/core/kt-core/stdroots/videotools.rs apps/tools/core/kt-core/src/vidjson.rs apps/tools/core/kt-core/src/sniff.rs apps/tools/desktop-tauri/src-tauri/src/vtfake.rs apps/tools/desktop-tauri/src-tauri/src/vtproc.rs apps/tools/desktop-tauri/src-tauri/src/burnplan.rs apps/tools/desktop-tauri/src-tauri/src/gifenc.rs; do
             n=$(basename "$f" .rs)
             rustc --edition 2021 --test "$f" -o "$d/$n$ext"
             "$d/$n$ext"

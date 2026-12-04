@@ -64,7 +64,7 @@ export interface Task {
   pieceMap?: string; numPieces?: number; havePieces?: number;
   /** A torrent's video file whose head and tail are here: playable while the rest comes. */
   readyFile?: number;
-  meta?: { kind?: 'subtitle' | 'apk' | 'video'; lang?: string; archive?: string; debrid?: string; addon?: string; title?: string; episode?: number; batch?: boolean; anilistId?: number; imdbId?: string; cover?: string; season?: number; quality?: string; provider?: string; hash?: string; fileIdx?: number; /** A stream's own file name and size (its add-on's hints), for subtitle lookups. */ filename?: string; videoSize?: number; /** Was running when the app died (the engine marks it at start; cleared when resumed or dismissed). */ interrupted?: boolean;
+  meta?: { kind?: 'subtitle' | 'apk' | 'video'; lang?: string; archive?: string; debrid?: string; addon?: string; title?: string; episode?: number; batch?: boolean; anilistId?: number; imdbId?: string; cover?: string; /** A line of the show's synopsis (the pause overlay). */ synopsis?: string; season?: number; quality?: string; provider?: string; hash?: string; fileIdx?: number; /** A stream's own file name and size (its add-on's hints), for subtitle lookups. */ filename?: string; videoSize?: number; /** Was running when the app died (the engine marks it at start; cleared when resumed or dismissed). */ interrupted?: boolean;
     /** A Hugging Face file: its repository, and the SHA-256 it is checked against when done. */
     hf?: string; sha256?: string;
     /** Waits for Wi-Fi (Android); not retried when it fails; a hidden file (a dot name); waits for the schedule's window. */
@@ -101,7 +101,7 @@ export interface AddOptions {
   video?: { format?: string; title?: string; site?: string; label?: string; audioOnly?: boolean; container?: string; subs?: string; thumbnail?: string; playlistIndex?: number; embedThumb?: boolean; sponsorblock?: boolean; headers?: Record<string, string>; outName?: string;
     /** Chapters kept in the file; the file name's pattern (yt-dlp's); only a part («1:00-2:30»); a browser's cookies (desktop). */
     chapters?: boolean; template?: string; section?: string; cookies?: string;
-    /** Parts by chapter name (a regular expression), the file split by its chapters, SponsorBlock's mode and categories. */
+    /** Parts by chapter name (a regular expression), the file split by its chapters, the sponsor segments' mode and categories. */
     chapterMatch?: string; splitChapters?: boolean; sponsorMode?: 'off' | 'remove' | 'mark'; sponsorCats?: string;
     /** Two subtitle languages («en,ar») merged into one bilingual .srt beside the file. */
     bilingual?: string;

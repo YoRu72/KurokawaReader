@@ -1,10 +1,11 @@
 // TV & Movies → Schedule, as Anime's: the week's new episodes, day by day, from a schedule service's open schedule (the
 // streaming services' and the US channels'), each with its time, its show's picture, its season and episode and how
 // long until it airs; the shows you watch or keep on your list first, and a «Yours» filter. A tap opens the show's
-// page (by its IMDb id, the way the catalogue knows it).
+// page (by its tt id, the way the catalogue knows it).
 import { h, icon } from '../ui/dom';
 import { t, localDigits, dateLocale } from '../i18n';
 import { navigate } from '../router';
+import { skeletonRows } from '../ui/cards';
 import { request } from '../http';
 import { watchlist, watchingIds } from '../tv/library';
 
@@ -21,7 +22,7 @@ async function dayOf(url: string): Promise<MazeEp[]> {
 }
 
 export function tvSchedule(body: HTMLElement, live: () => boolean): () => void {
-  const head = h('div', { class: 'chip-row tv-sched-head' }); const list = h('div', { class: 'tv-sched' }, h('div', { class: 'center' }, h('div', { class: 'spinner' })));
+  const head = h('div', { class: 'chip-row tv-sched-head' }); const list = h('div', { class: 'tv-sched' }, skeletonRows(6));
   body.append(head, list);
   let rows: Row[] = []; let onlyMine = (() => { try { return localStorage.getItem('kt.tv.schedMine') === '1'; } catch { return false; } })();
   let timer = 0;

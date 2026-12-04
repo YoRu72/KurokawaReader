@@ -6,6 +6,7 @@
 //!   subtitle languages;
 //! - `gallery_items` — gallery-dl's `-j` messages → { title, items: [{ url, name, ext, width, height, id, category,
 //!   headers }] } (gallerydl.cjs `list`).
+//!
 //! Fields JavaScript leaves `undefined` are left out (the page reads them as undefined either way).
 
 /// A JSON value. Numbers keep the text they came as, so what passes through is written back unchanged.
@@ -450,6 +451,12 @@ impl<'a> P<'a> {
 
 /// An object built in order, «undefined» members left out.
 pub struct Obj(Vec<(String, J)>);
+impl Default for Obj {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Obj {
     pub fn new() -> Obj {
         Obj(Vec::new())
@@ -474,14 +481,12 @@ fn cl(o: &J, k: &str) -> Option<J> {
 }
 /// a || b (JavaScript): the first truthy, else the last one given (undefined when that is missing).
 fn or(vals: &[Option<&J>]) -> Option<J> {
-    for v in vals.iter() {
-        if let Some(x) = v {
-            if x.truthy() {
-                return Some((*x).clone());
-            }
+    for x in vals.iter().flatten() {
+        if x.truthy() {
+            return Some((*x).clone());
         }
     }
-    vals.last().and_then(|v| v.map(|x| x.clone()))
+    vals.last().and_then(|v| v.cloned())
 }
 fn num_or0(o: &J, k: &str) -> f64 {
     match o.get(k) {
@@ -575,7 +580,7 @@ pub fn normalise(j: &J) -> J {
         .iter()
         .map(|f| {
             let muxed = has_codec(f, "acodec");
-            let size = size_of(f) + if muxed || best.is_none() { 0.0 } else { size_of(best.unwrap()) };
+            let size = size_of(f) + match best { Some(b) if !muxed => size_of(b), _ => 0.0 };
             let fid = get(f, "format_id").map(|x| x.text()).unwrap_or_else(|| "undefined".to_string());
             let id = if muxed {
                 cl(f, "format_id")
@@ -884,7 +889,7 @@ mod tests {
         assert!(gallery_items("{}").is_err());
         assert!(gallery_items("nope").is_err());
         assert_eq!(gallery_items("[]").unwrap().to_json(), r#"{"title":"","items":[]}"#);
-        assert_eq!(ext_of_url("https://h/x.tar.gz"), Some("tar".to_string()).filter(|_| false).or(Some("gz".to_string())));
+        assert_eq!(ext_of_url("https://h/x.tar.gz"), Some("gz".to_string()));
         assert_eq!(ext_of_url("https://h/x.jpg?a.b"), Some("jpg".to_string()));
         assert_eq!(ext_of_url("https://h/x.toolong"), None);
         assert_eq!(blank_bad("a<b>|c\u{1}d", 120), "a b c d");

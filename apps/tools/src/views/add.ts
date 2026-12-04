@@ -148,7 +148,7 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
   // (A link to an iOS app, on an iPhone: offered to the installer — SideStore, AltStore, TrollStore.)
   const peekIpa = (u: string | null): boolean => { if (!u || !/\.ipa(\?|$)/i.test(u) || !isIos()) return false; hfBox.hidden = false; hfBox.replaceChildren(icon('apps'), h('span', { class: 'grow' }, t('ipaOffer')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); void import('./ipa').then((m) => m.ipaSheet({ url: u })); } }, t('ipaInstallIt'))); return true; };
   const peekHf = (u: string | null) => peekIpa(u) || void import('../hf/hf').then((HF) => {
-    if (!u || !HF.isHfLink(u)) { hfBox.hidden = true; void import('../downloads/social').then((S) => { if (!u || (!S.socialOf(u) && !S.feedOf(u) && !galleryOf(u))) { void post.read(null); return; } // (Only when needed: a post the video panel reads — a video or a GIF, its qualities here — stays in this sheet with
+    if (!u || !HF.isHfLink(u)) { hfBox.hidden = true; void Promise.all([import('../downloads/social'), import('../links/resolve')]).then(async ([S, R]) => { if (!u || (!S.socialOf(u) && !S.feedOf(u) && !galleryOf(u) && !(await R.readsAsPost(u)))) { void post.read(null); return; } // (Only when needed: a post the video panel reads — a video or a GIF, its qualities here — stays in this sheet with
       // «Show them» on offer; one it cannot read — photos — opens its photos and videos at once.)
       void (async () => {
         // (Read at once, in this sheet: its photos and videos listed, ticked; nothing to list — or turned off — the rest as before.)
@@ -194,7 +194,7 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
   const metadata = async () => {
     { let one = sources(); let u = one.length === 1 && one[0].url ? one[0].url : null;
       // (A short link — t.co —: followed once by the app's own requests, then taken as the link it leads to, shown in the field.)
-      if (u && isShortLink(u)) { const to = await resolveShort(u); if (to && sources()[0]?.url === u) { ta.value = ta.value.replace(u, to); one = sources(); u = to; } }
+      if (u && (isShortLink(u) || (await import('../links/normalize')).isShareLink(u))) { const to = isShortLink(u) ? await resolveShort(u) : await (await import('../links/resolve')).followShare(u); if (to && sources()[0]?.url === u) { ta.value = ta.value.replace(u, to); one = sources(); u = to; } }
       // (A post the reader will read first: yt-dlp waits — peekHf asks it only if the reader lists nothing.)
       const readerFirst = !!u && one.length === 1 && getSettings().socialAuto !== false && !!socialOf(u);
       if (how.video && u) { const { forcePage } = await import('../downloads/direct'); forcePage(u); }

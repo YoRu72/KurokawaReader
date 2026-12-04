@@ -1,0 +1,90 @@
+/* Cards: ONE base size drives every card. Poster (2:3), square (1:1), landscape (16:9) and wide (16:9, the «continue
+   watching» card) are multiples of --card-base; rows, grids, skeletons and the add-on rows all take their widths from the
+   four --card-*-w tokens below, so one value rescales the app and the proportions stay. The phone and the computer have
+   their own base (the computer's html.pc one), each following the width of the window between a floor and a ceiling.
+   Colours are the app's own tokens (--md-*); nothing here is yellow, amber or orange. */
+:root {
+  --card-base: clamp(120px, 32vw, 152px);
+  --card-gap: 12px;
+  --card-radius: var(--sh-lg);
+  --card-poster-w: var(--card-base);
+  --card-square-w: var(--card-base);
+  --card-landscape-w: calc(var(--card-base) * 1.9);
+  --card-wide-w: calc(var(--card-base) * 2.2);
+  --card-grid-min: calc(var(--card-base) * 1.05);
+  /* the lines under a poster have a fixed height, so the real card and its skeleton are the same size */
+  --card-title-h: 20px; --card-sub-h: 16px; --card-text-gap: 6px;
+  --card-target: 48px;
+}
+html.pc { --card-base: clamp(160px, 13.5vw, 208px); --card-gap: 16px; --card-target: 40px; }
+
+/* The card itself: a button (or a box, for a skeleton) of one of the four shapes. */
+.kc { flex: none; box-sizing: border-box; min-width: 0; width: var(--kc-w, var(--card-poster-w)); }
+.kc-poster { --kc-w: var(--card-poster-w); --kc-ar: 2 / 3; }
+.kc-square { --kc-w: var(--card-square-w); --kc-ar: 1 / 1; }
+.kc-landscape { --kc-w: var(--card-landscape-w); --kc-ar: 16 / 9; }
+.kc-wide { --kc-w: var(--card-wide-w); --kc-ar: 16 / 9; }
+/* A card whose picture carries the text over it (tiles, «continue watching») is the picture itself. */
+.kc.kc-pic { aspect-ratio: var(--kc-ar); }
+/* The picture of a card that has lines under it. */
+.kc-pic { position: relative; overflow: hidden; border-radius: var(--card-radius); }
+.kc:not(.kc-pic) > .kc-pic { aspect-ratio: var(--kc-ar); width: 100%; }
+/* A card that has lines under it (a poster): picture, title, a line of facts — each of a fixed height. */
+.kc-text { display: grid; gap: var(--card-text-gap); align-content: start; }
+.kc-title { display: block; height: var(--card-title-h); line-height: var(--card-title-h); font-size: 14px; font-weight: 600; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kc-sub { display: block; height: var(--card-sub-h); line-height: var(--card-sub-h); margin-top: -2px; font-size: 12.5px; color: var(--md-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* A row (scrolls sideways) and a grid (fills the width): both take their gaps and columns from the same tokens. */
+.kc-row { display: flex; align-items: flex-start; gap: var(--card-gap); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin-inline: -16px; padding: 2px 16px 6px; scroll-padding-inline: 16px; overscroll-behavior-x: contain; }
+html.pc .kc-row { margin-inline: -40px; padding-inline: 40px; scroll-padding-inline: 40px; }
+.kc-row > * { flex: none; scroll-snap-align: start; }
+.kc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-grid-min), 1fr)); gap: var(--card-gap); }
+.kc-grid > .kc { width: auto; }
+
+/* Watched: a round mark at the top corner (the end side: right in English, left in Arabic) — a dark disc with a light
+   ring, so it reads on a pale picture and on a dark one alike. Landscape and wide cards say the word beside the tick. */
+.kc-watched { position: absolute; top: 6px; inset-inline-end: 6px; z-index: 3; box-sizing: border-box; min-width: 26px; height: 26px; border-radius: var(--sh-full); display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: rgb(18 18 20 / .88); color: #fff; box-shadow: 0 0 0 1.5px rgb(255 255 255 / .8), 0 2px 8px rgb(0 0 0 / .5); font-size: 12.5px; font-weight: 700; line-height: 1; pointer-events: none; }
+.kc-watched svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.kc-watched-t { display: none; white-space: nowrap; }
+.kc-landscape .kc-watched, .kc-wide .kc-watched { height: 28px; padding: 0 11px 0 9px; }
+.kc-landscape .kc-watched-t, .kc-wide .kc-watched-t { display: inline; }
+.kc-watched-on > .kc-pic > .dc-badge, .kc-watched-on > .dc-badge { margin: 0; inset-inline: 0 auto; max-width: calc(100% - 44px); }
+.kc-watched-on.kc-poster .anime-badge { inset-inline-end: 6px; }
+/* A card already marked with a corner mark of its own (in the watchlist, being watched) keeps it at the other corner. */
+.tv-mark { inset-inline-end: auto; inset-inline-start: 6px; }
+
+/* Partly watched: a bar inset from the foot of the picture, with a dark edge so it reads on any artwork. */
+.kc-bar { position: absolute; inset-inline: 8px; bottom: 8px; height: 4px; z-index: 2; border-radius: var(--sh-full); background: rgb(255 255 255 / .34); box-shadow: 0 0 0 1px rgb(0 0 0 / .35); overflow: hidden; }
+.kc-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--md-primary); }
+[dir='rtl'] .kc-bar > i { margin-inline-start: 0; }
+.kc-pic:has(> .kc-bar) > .dc-overlay { padding-bottom: 20px; }
+
+/* Skeletons: the same box, picture and lines as the real card (the lines of a poster keep their fixed heights), a quiet
+   sweep over them, and nothing else — no spinner. */
+.kc-skel { pointer-events: none; }
+.kc-skel > .kc-pic, .kc-skel.kc-pic, .kc-skel-bar { background: var(--md-surface-container-high); position: relative; overflow: hidden; }
+.kc-skel.kc-pic, .kc-skel > .kc-pic { border-radius: var(--card-radius); }
+.kc-skel.kc-pic::after, .kc-skel > .kc-pic::after, .kc-skel-bar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--md-on-surface) 9%, transparent) 50%, transparent 70%); background-size: 250% 100%; animation: kr-shimmer 1.4s linear infinite; }
+.kc-skel-bar { display: block; border-radius: 6px; height: 12px; margin-top: 4px; }
+.kc-skel > .kc-sub .kc-skel-bar { height: 10px; margin-top: 3px; }
+@media (prefers-reduced-motion: reduce) { .kc-skel.kc-pic::after, .kc-skel > .kc-pic::after, .kc-skel-bar::after { animation: none; } }
+
+/* Offline: a card in the place of the row or page, with a plain line and «Retry». */
+.kc-offline { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; box-sizing: border-box; padding: 16px 18px; border-radius: var(--sh-xl); background: var(--md-surface-container-high); color: var(--md-on-surface); }
+.kc-row > .kc-offline { flex: 1 0 min(100%, 440px); scroll-snap-align: none; }
+.kc-offline > svg { flex: none; width: 28px; height: 28px; fill: none; stroke: var(--md-on-surface-variant); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kc-offline-text { flex: 1 1 14em; min-width: 0; display: grid; gap: 2px; }
+.kc-offline-text b { font-size: 15px; font-weight: 700; }
+.kc-offline-text span { font-size: 13.5px; color: var(--md-on-surface-variant); line-height: 1.4; }
+.kc-offline > .btn { flex: none; min-height: var(--card-target); min-width: var(--card-target); }
+.kc-row > .kc-offline > .btn { margin-inline-start: auto; }
+.kc-fail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 0; color: var(--md-on-surface-variant); }
+.kc-fail > .btn { min-height: var(--card-target); }
+
+/* ---------- a list of placeholders for rows (results, schedule) ---------- */
+.kc-rows { display: grid; gap: 8px; }
+.kc-skel-row { display: flex; align-items: center; gap: 12px; padding: 8px 4px; min-height: 64px; box-sizing: border-box; }
+.kc-skel-pic { flex: none; width: 48px; height: 48px; border-radius: var(--sh-md); background: var(--md-surface-container-high); position: relative; overflow: hidden; }
+.kc-skel-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--md-on-surface) 8%, transparent) 50%, transparent 70%); background-size: 250% 100%; animation: kr-shimmer 1.4s linear infinite; }
+.kc-skel-lines { flex: 1; min-width: 0; display: grid; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { .kc-skel-pic::after { animation: none; } }

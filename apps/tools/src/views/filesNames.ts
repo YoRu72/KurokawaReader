@@ -35,7 +35,7 @@ export function textDir(s: string): 'ltr' | 'rtl' {
   for (const ch of s) { if (/[֐-ࣿיִ-﷿ﹰ-﻿]/.test(ch)) return 'rtl'; if (/[A-Za-zÀ-ɏͰ-ϿЀ-ӿ぀-ヿ㐀-鿿가-힯]/.test(ch)) return 'ltr'; }
   return 'ltr';
 }
-/** A name cut in two for a middle ellipsis: the head (which gives way, «HOREMAJO_03_KARAO…») and the tail that always
+/** A name cut in two for a middle ellipsis: the head (which gives way, «LANTERN_GROVE_03_K…») and the tail that always
  *  shows — the last few letters of the stem and the whole extension («D (1).zip»). */
 export function nameParts(name: string, dir = false): { head: string; tail: string; dir: 'ltr' | 'rtl' } {
   const [stem, ext] = splitExt(name, dir); const chars = [...stem]; const way = textDir(name); let keep = Math.min(5, Math.floor(chars.length / 2));

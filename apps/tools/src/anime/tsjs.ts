@@ -1,4 +1,4 @@
-// Seanime extensions are often written in TypeScript and handed out as such (Seanime compiles them itself). Here
+// The media-server app extensions are often written in TypeScript and handed out as such (the media-server app compiles them itself). Here
 // the TypeScript compiler does the same: fetched the first time such an extension is installed (9 MB, about 2 MB
 // over the wire), checked byte for byte against the release it is pinned to, and kept — it is not part of the
 // app. Code that already parses as JavaScript is left alone.

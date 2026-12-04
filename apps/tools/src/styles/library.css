@@ -1,0 +1,200 @@
+/* Profiles, collections, the home layout and the library's filters (src/views/profilesUi.ts, libraryUi.ts, libraryTab.ts).
+   The app's own dark tokens; cool colours only; targets 40 px on a computer, 48 px on a phone. */
+
+/* ---- a profile's round picture */
+.prof-av { --sz: 100px; width: var(--sz); height: var(--sz); border-radius: 50%; display: inline-grid; place-items: center; flex: 0 0 auto;
+  background: var(--prof-c, var(--md-primary)); color: #fff; box-shadow: 0 0 0 2px color-mix(in srgb, var(--prof-c, var(--md-primary)) 40%, transparent) inset; }
+.prof-av svg { width: 46%; height: 46%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.prof-av.small { --sz: 32px; } .prof-av.big { --sz: 96px; } .prof-av.pin-av { --sz: 64px; }
+
+/* ---- «Who is watching?» */
+.prof-chooser { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px; padding: 32px 16px;
+  background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--md-primary) 14%, var(--md-surface)) 0%, var(--md-surface) 70%); background-color: var(--md-surface); overflow-y: auto; }
+.prof-title { margin: 0; font-size: clamp(24px, 4vw, 36px); font-weight: 600; color: var(--md-on-surface); text-align: center; }
+.prof-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; max-width: 760px; }
+.prof-card { width: 150px; padding: 8px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--md-on-surface); background: transparent;
+  transition: background var(--dur-short), transform var(--dur-short) var(--ease-spring); }
+.prof-card:hover, .prof-card:focus-visible { background: var(--md-surface-container-high); transform: translateY(-2px); }
+.prof-card:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.prof-card.on .prof-av { box-shadow: 0 0 0 3px var(--md-surface), 0 0 0 5px var(--md-primary); }
+.prof-name { font-size: 16px; font-weight: 500; max-width: 100%; overflow-wrap: anywhere; text-align: center; }
+.prof-meta { height: 16px; display: inline-flex; align-items: center; color: var(--md-on-surface-variant); }
+.prof-meta svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.prof-manage { border-radius: var(--sh-full); padding: 10px 24px; min-height: 48px; }
+.prof-chooser .prof-x { position: absolute; top: 16px; inset-inline-end: 16px; }
+/* (Sheets opened from the chooser — manage, edit — come over it; the PIN pad over them.) */
+body:has(.prof-chooser) .sheet { z-index: 230 !important; }
+body:has(.prof-chooser) .sheet-scrim { z-index: 229 !important; }
+html:not(.pc) .prof-card { width: 132px; } html:not(.pc) .prof-card .prof-av { --sz: 88px; }
+
+/* ---- the PIN pad (its own keys, never the system's) */
+.prof-pin { position: fixed; inset: 0; z-index: 240; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / .55); backdrop-filter: blur(12px); }
+.pin-box { width: min(360px, 100%); padding: 24px 20px; border-radius: 28px; background: var(--md-surface-container); box-shadow: 0 24px 64px rgb(0 0 0 / .45); display: flex; flex-direction: column; align-items: center; gap: 14px; color: var(--md-on-surface); }
+.pin-head { margin: 0; font-size: 18px; font-weight: 500; text-align: center; }
+.pin-dots { display: flex; gap: 16px; padding: 6px 0; }
+.pin-dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--md-outline); transition: transform var(--dur-short) var(--ease-spring), background var(--dur-short); }
+.pin-dots i.on { background: var(--md-primary); border-color: var(--md-primary); transform: scale(1.15); }
+.pin-dots i.err { border-color: var(--md-error); background: transparent; animation: pin-shake .3s; }
+@keyframes pin-shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+.pin-msg { min-height: 20px; margin: 0; font-size: 14px; color: var(--md-error); text-align: center; }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 64px); gap: 12px; }
+.pin-key { width: 64px; height: 64px; border-radius: 50%; background: var(--md-surface-container-highest); color: var(--md-on-surface); font-size: 24px; font-weight: 500; display: grid; place-items: center; transition: transform var(--dur-short) var(--ease-spring), background var(--dur-short); }
+.pin-key:hover { background: color-mix(in srgb, var(--md-primary) 18%, var(--md-surface-container-highest)); }
+.pin-key:active { transform: scale(.92); }
+.pin-key svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
+.pin-pad.locked .pin-key { opacity: .38; pointer-events: none; }
+.pin-cancel { min-height: 48px; min-width: 120px; }
+
+/* ---- the profiles managed, one edited */
+.prof-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.prof-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 4px 8px; border-radius: var(--sh-md); background: var(--md-surface-container-low); }
+.prof-row .grow { display: flex; flex-direction: column; min-width: 0; }
+.prof-row-name { font-weight: 500; overflow-wrap: anywhere; }
+.prof-add { width: 100%; justify-content: center; min-height: 48px; }
+.prof-ask { margin-top: 8px; }
+.prof-preview { display: grid; place-items: center; padding: 8px 0 16px; }
+.prof-name-input { width: 100%; }
+.prof-colors, .prof-glyphs { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 16px; }
+.prof-swatch { width: 44px; height: 44px; border-radius: 50%; background: var(--prof-c); color: #fff; display: grid; place-items: center; }
+.prof-swatch[aria-checked='true'] { box-shadow: 0 0 0 3px var(--md-surface-container), 0 0 0 5px var(--md-on-surface); }
+.prof-swatch svg, .prof-glyph svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
+.prof-glyph { width: 44px; height: 44px; border-radius: var(--sh-md); background: var(--md-surface-container-high); color: var(--md-on-surface-variant); display: grid; place-items: center; }
+.prof-glyph[aria-checked='true'] { background: var(--md-primary); color: var(--md-on-primary); }
+html:not(.pc) .prof-swatch, html:not(.pc) .prof-glyph { width: 48px; height: 48px; }
+.prof-pin-row { flex-wrap: wrap; gap: 8px; }
+.prof-now { flex-wrap: wrap; gap: 10px; }
+.prof-now-who { display: inline-flex; align-items: center; gap: 10px; }
+.prof-now-who > span:last-child { display: flex; flex-direction: column; }
+.rail-profile .rail-pill .prof-av { --sz: 28px; }
+
+/* ---- a card's menu, «Add to collection», collections managed */
+.lib-menu .dest-row.danger { color: var(--md-error); }
+.col-add-title { font-weight: 500; color: var(--md-on-surface); margin-top: 0; }
+.col-add-list { display: flex; flex-direction: column; }
+.col-new { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+.col-new-input, .col-name { flex: 1 1 auto; min-width: 0; min-height: 40px; }
+.col-new-go { flex: 0 0 auto; min-height: 40px; }
+.col-list { display: flex; flex-direction: column; gap: 8px; }
+.col-item { padding: 8px 10px; border-radius: var(--sh-md); background: var(--md-surface-container-low); }
+.col-item-top { display: flex; align-items: center; gap: 6px; }
+.col-count { flex: 0 0 auto; white-space: nowrap; margin-inline: 4px; }
+.icon-btn.danger { color: var(--md-error); }
+.col-manage .sheet-actions > .btn, .prof-manage-sheet .sheet-actions > .btn, .prof-edit .sheet-actions > .btn { flex: 1 1 0; justify-content: center; }
+html:not(.pc) .col-new-input, html:not(.pc) .col-name, html:not(.pc) .col-new-go { min-height: 48px; }
+html:not(.pc) .col-item-top .icon-btn, html:not(.pc) .prof-row .icon-btn, html:not(.pc) .hl-row .icon-btn { width: 48px; height: 48px; }
+
+/* ---- the computer's home layout */
+.dc-row-off, .dc-hero-off { display: none !important; }
+html.pc .body.dc-page.dc-compact { --card-base: clamp(136px, 11vw, 172px); --card-gap: 12px; }
+html.pc .body.dc-page.dc-compact > .dc-rail { margin-block: 0; }
+html.pc .body.dc-page.dc-nohero { padding-top: 12px; }
+.dc-foot { display: flex; justify-content: center; padding: 24px 0 40px; }
+.dc-customize { min-height: 40px; }
+.hl-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.hl-row, .hl-row.check-row { display: flex; cursor: default; align-items: center; gap: 6px; min-height: 48px; padding: 2px 8px; border-radius: var(--sh-md); background: var(--md-surface-container-low); position: relative; }
+.hl-row.dragging { z-index: 2; background: var(--md-surface-container-highest); box-shadow: 0 6px 18px rgb(0 0 0 / .4); transition: none; }
+.hl-row .grow { overflow-wrap: anywhere; }
+.hl-handle { cursor: grab; touch-action: none; }
+.hl-locked .hl-handle { width: 44px; display: inline-grid; place-items: center; color: var(--md-on-surface-variant); }
+.hl-locked .hl-handle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+.hl-locked { color: var(--md-on-surface-variant); }
+.hl-note { color: var(--md-on-surface-variant); font-size: 12.5px; }
+.hl-opts { display: flex; flex-direction: column; gap: 4px; }
+.hl-density { gap: 12px; }
+.hl-density .segmented { flex: 0 1 280px; }
+.hl-density .segmented button { flex: 1 1 0; }
+
+/* ---- the library's sort and filters, its collections */
+.lib-bar { display: flex; flex-direction: column; }
+.lib-bar .chip-row { align-items: center; gap: 8px; }
+.lib-bar .chip { height: 40px; }
+html:not(.pc) .lib-bar .chip, html:not(.pc) .lib-bar .icon-btn { min-height: 48px; height: 48px; }
+html:not(.pc) .lib-bar .icon-btn { width: 48px; }
+.lib-label { display: inline-flex; align-items: center; gap: 6px; color: var(--md-on-surface-variant); font-size: 13px; min-width: 88px; }
+.lib-label svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.lib-col-row { margin-bottom: 16px; }
+.lib-col-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+html:not(.pc) .lib-col-head .btn { min-height: 48px; }
+.lib-col-cards { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 4px; }
+.lib-col-cards > .kc { flex: 0 0 var(--card-poster-w); }
+.col-add-btn { min-height: 40px; }
+html:not(.pc) .col-add-btn { min-height: 48px; }
+
+/* ---- every P12 dialog on the app's solid surface (never the see-through glass of some themes): nothing of the page shows through */
+.sheet.p12-solid, html[data-glass] .sheet.p12-solid, html.pc[data-glass] .sheet.p12-solid, html.pc[data-glass] .sheet.p12-solid.as-menu { background: var(--md-surface-container-low) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.hl-sheet .sheet-body > .hint { margin: 0 0 12px; }
+.hl-row, .hl-row.check-row { min-height: 52px; }
+
+/* ---- the library's compact bar: «Sort and filter» and the sort in force; the filters in force, each removable */
+.lib-bar { gap: 8px; margin-bottom: 12px; }
+.lib-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.lib-sf { min-height: 40px; gap: 8px; flex: 0 0 auto; }
+.lib-badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--md-primary); color: var(--md-on-primary); font-size: 12px; font-weight: 600; display: inline-grid; place-items: center; }
+.lib-sorted { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--md-on-surface-variant); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-sorted svg { width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; }
+.lib-active { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.lib-active::-webkit-scrollbar { display: none; }
+.lib-active-chip { height: 40px; gap: 6px; flex: 0 0 auto; }
+.lib-active-chip svg { width: 16px; height: 16px; }
+html:not(.pc) .lib-sf, html:not(.pc) .lib-active-chip { min-height: 48px; height: 48px; }
+.lib-sheet-body { display: flex; flex-direction: column; gap: 14px; }
+.lib-group h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--md-on-surface-variant); }
+.lib-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
+.lib-group .chip-row { gap: 8px; }
+.lib-sheet .chip { height: 40px; }
+html:not(.pc) .lib-sheet .chip, html:not(.pc) .lib-sheet .lib-col-edit { min-height: 48px; height: 48px; }
+.lib-sheet .sheet-actions > .btn { flex: 1 1 0; justify-content: center; min-height: 40px; }
+html:not(.pc) .lib-sheet .sheet-actions > .btn { min-height: 48px; }
+html.pc .sheet.lib-sheet.as-menu { max-width: 420px; width: 420px; }
+html:not(.pc) .lib-col-head .icon-btn { width: 48px; height: 48px; }
+/* (A computer's «Sort and filter» opens as a menu: its two actions stay real buttons, not menu rows.) */
+html.pc .sheet.lib-sheet.as-menu .sheet-actions .btn { justify-content: center; min-height: 40px; padding: 0 16px; border-radius: var(--sh-full); font-weight: 600; }
+html.pc .sheet.lib-sheet.as-menu .sheet-actions .btn.primary, html.pc .sheet.lib-sheet.as-menu .sheet-actions .btn.primary:hover { background: var(--md-primary); color: var(--md-on-primary); }
+html.pc .sheet.lib-sheet.as-menu .sheet-actions .btn.tonal, html.pc .sheet.lib-sheet.as-menu .sheet-actions .btn.tonal:hover { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
+html.pc .sheet.lib-sheet.as-menu .sheet-body { padding: 8px 14px; }
+
+/* ---- title page extras (P14): rating chip, advisory, where to watch, alert switch, tools row, rating grid */
+.p14-rating { cursor: default; min-height: 28px; }
+.p14-advisory, .p14-where { margin: 4px 0 0; font-size: 12.5px; color: var(--md-on-surface-variant); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.p14-where svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
+.p14-alert { min-height: 48px; padding-block: 6px; }
+html.pc .p14-alert { min-height: 40px; }
+.p14-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.p14-tools .btn { flex: 1 1 0; min-width: 132px; min-height: 48px; justify-content: center; }
+html.pc .p14-tools .btn { min-height: 40px; }
+.p14-grid { display: grid; gap: 4px; max-height: 60vh; overflow: auto; padding: 2px; }
+.p14-grid-row { display: grid; grid-template-columns: 40px repeat(var(--cols), minmax(44px, 1fr)); gap: 4px; align-items: center; }
+.p14-grid-col, .p14-grid-ep { font-size: 12px; text-align: center; color: var(--md-on-surface-variant); }
+.p14-cell { min-height: 32px; display: grid; place-items: center; border-radius: 8px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--md-on-surface); }
+.p14-cell.none { background: var(--md-surface-container); }
+.p14-cell.s0 { background: color-mix(in srgb, var(--md-tertiary) 14%, var(--md-surface-container-high)); }
+.p14-cell.s1 { background: color-mix(in srgb, var(--md-tertiary) 30%, var(--md-surface-container-high)); }
+.p14-cell.s2 { background: color-mix(in srgb, var(--md-tertiary) 70%, var(--md-surface-container-high)); color: var(--md-on-tertiary); }
+.p14-cell.s3 { background: color-mix(in srgb, var(--md-tertiary) 84%, var(--md-surface-container-high)); color: var(--md-on-tertiary); }
+.p14-cell.s4 { background: var(--md-tertiary); color: var(--md-on-tertiary); }
+/* ---- PC home: genre chips, picked for you */
+.p14-genre-row { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 0 8px; }
+.p14-genre-row .chip { min-height: 40px; padding: 0 16px; font-size: 14px; }
+/* P15: a title's actions — «Watch» first, then one grid of equal tonal buttons (two columns on a phone), «More» last. */
+.tv-actions { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 16px; }
+html.pc .tv-actions { padding-inline-start: calc(16px + 120px + 16px); }
+.tv-actions .tv-watch-main { min-height: 48px; justify-content: center; }
+.tv-act-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+html.pc .tv-act-grid { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+.tv-act-grid .btn { min-height: 48px; min-width: 0; justify-content: center; padding-inline: 12px; }
+.tv-act-grid .btn .tv-act-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.pc .tv-actions .btn { min-height: 40px; }
+html.pc .tv-actions .tv-watch-main { justify-self: start; align-self: flex-start; min-width: 220px; }
+/* P15: the one reorder list (ui/reorder.ts) — collections and a computer's home rows. */
+.ro-handle { cursor: grab; touch-action: none; }
+.ro-row.dragging { position: relative; z-index: 2; background: var(--md-surface-container-highest); box-shadow: 0 6px 18px rgb(0 0 0 / .4); transition: none; }
+.ro-row.dragging .ro-handle { cursor: grabbing; }
+.ro-lock { width: 44px; min-width: 44px; display: inline-grid; place-items: center; color: var(--md-on-surface-variant); }
+.ro-lock svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+.col-list.ro-list { display: flex; flex-direction: column; gap: 8px; }
+html:not(.pc) .col-item-top .ro-handle { width: 48px; height: 48px; }
+.col-item-top .col-name { flex: 1 1 auto; min-width: 0; }
+/* (A phone: the name takes the first line beside its handle; the count and the buttons the second.) */
+html:not(.pc) .col-item-top { flex-wrap: wrap; row-gap: 4px; }
+html:not(.pc) .col-item-top .col-name { flex: 1 1 calc(100% - 60px); }
+html:not(.pc) .col-item-top .col-count { flex: 1 1 auto; }

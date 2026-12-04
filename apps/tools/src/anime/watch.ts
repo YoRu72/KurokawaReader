@@ -1,4 +1,4 @@
-// An episode watched now (Hayase's way, Seanime's «auto select»): the release that best fits the show's choices —
+// An episode watched now (the torrent-streaming app's way, the media-server app's «auto select»): the release that best fits the show's choices —
 // the wanted quality, then the lookup preference (quality, size or seeders) — found among every source, added to
 // play while it comes (in order, only the episode's file when it is in a batch), and opened in the player as soon
 // as its details are in. A small card says where it is and can stop it.
@@ -14,7 +14,7 @@ import { parseFilename, matchesEpisode } from './anitomy';
 
 /** The release to use for an episode: the show's saved choices first, then the app's quality alone, then any. */
 /** The best release for an episode, found the quick way: once a well-seeded, sure match is in, the slow sources
- *  are not waited for (Hayase starts as soon as it has one). */
+ *  are not waited for (the torrent-streaming app starts as soon as it has one). */
 export async function findBest(a: Anime, ep: number): Promise<TorrentResult | null> {
   const good = (all: TorrentResult[]) => { const b = bestRelease(a, ep, all); return !!b && b.seeders >= 5 && (b.accuracy === 'high' || b.type === 'best'); };
   return bestRelease(a, ep, await searchAll(await buildQuery(a, ep), () => undefined, { enough: good, grace: 2500 }));
@@ -24,7 +24,7 @@ export function bestRelease(a: Anime, ep: number, rs: TorrentResult[]): TorrentR
   const base = r ? { resolution: r.resolution, group: r.group, dub: r.dub, require: r.require, avoid: r.avoid } : { resolution: q, group: '', dub: 'any' as const, require: '', avoid: '' };
   const pick = pickFor(rs, ep, base) ?? pickFor(rs, ep, { ...base, group: '' }) ?? pickFor(rs, ep, { ...base, group: '', resolution: '' }) ?? pickFor(rs, ep, { ...base, group: '', resolution: '' }, true);
   if (!pick) return null;
-  // (Among the releases as good as the pick, the lookup preference decides: Hayase's quality | size | seeders.)
+  // (Among the releases as good as the pick, the lookup preference decides: the torrent-streaming app's quality | size | seeders.)
   const pref = getSettings().animeLookup ?? 'quality';
   if (pref === 'quality') return pick;
   const same = rs.filter((x) => (x.resolution ?? parseFilename(x.title).resolution) === (pick.resolution ?? parseFilename(pick.title).resolution) && (ep ? matchesEpisode(parseFilename(x.title), ep) || x.accuracy === 'high' : true));
@@ -53,7 +53,7 @@ export async function preloadNext(anilistId: number, ep: number): Promise<void> 
   const { toast } = await import('../ui/dom'); const { t } = await import('../i18n'); toast(t('preloadedNext', { n: ep + 1 }));
 }
 let running: { stop(): void } | null = null;
-/* ---------- the release picked before, for each show (Hayase's «continue»): a batch is used again for the next
+/* ---------- the release picked before, for each show (the torrent-streaming app's «continue»): a batch is used again for the next
    episodes, its file for each episode found in it ---------- */
 export interface Picked { title: string; hash: string; link: string; provider: string; batch: boolean; at: number }
 const PICK_KEY = 'kt.watchPick';
@@ -92,7 +92,7 @@ export async function watchEpisode(a: Anime, ep: number, title: string, release?
 /** An episode as picking by itself sees it (src/streams/autoplay.ts). */
 async function animeTarget(a: Anime, ep: number, title: string, after?: () => void): Promise<import('../streams/autoplay').WatchTarget> {
   const query = await buildQuery(a, ep);
-  const meta = { anilistId: a.id, title, episode: ep || undefined, cover: a.cover };
+  const meta = { anilistId: a.id, title, episode: ep || undefined, cover: a.cover, synopsis: synopsisLine(a.description) };
   return { title, target: { kind: 'anime', query }, parentId: `anime:${a.id}`, type: 'series', videoId: `anilist:${a.id}:${ep}`, season: 1, episode: ep, meta,
     torrent: (r, startup) => watchWith({ title, find: async () => r, meta: (best) => ({ ...meta, provider: best.provider, hash: best.hash, fileIdx: best.fileIdx }), pick: (x) => episodeFile(x, ep), picked: (r2) => rememberPick(a.id, r2), choose: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')), after, ...(startup ? { startup } : {}) }),
     list: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')),
@@ -108,7 +108,7 @@ export async function nextUpAnime(anilistId: number, ep: number): Promise<import
   return { label: title, w: await animeTarget(a, n, title), ...(plan.task || plan.picked ? { ready: () => plainEpisode(a, n, title) } : {}) };
 }
 async function plainEpisode(a: Anime, ep: number, title: string, release?: TorrentResult, after?: () => void): Promise<void> {
-  // (As in Hayase: the releases to choose from, the best one first — unless one is already here (or a batch
+  // (As in the torrent-streaming app: the releases to choose from, the best one first — unless one is already here (or a batch
   // picked before goes on), or picking by itself was chosen.)
   if (!release && !getSettings().animeWatchAuto) { const plan = await watchPlan(a, ep); if (!plan.task && !plan.picked) { const m = await import('../views/animeEntry'); await m.torrentSheet(a, ep, 'stream'); return; } }
   return watchWith({
@@ -121,7 +121,7 @@ async function plainEpisode(a: Anime, ep: number, title: string, release?: Torre
       if (p?.batch && covers) return { title: p.title, link: p.link, hash: p.hash, size: 0, seeders: 0, leechers: 0, downloads: 0, accuracy: 'high', provider: p.provider, type: 'batch' };
       return findBest(a, ep);
     },
-    meta: (best) => ({ anilistId: a.id, title, episode: ep || undefined, cover: a.cover, provider: best.provider, hash: best.hash, fileIdx: best.fileIdx }),
+    meta: (best) => ({ anilistId: a.id, title, episode: ep || undefined, cover: a.cover, synopsis: synopsisLine(a.description), provider: best.provider, hash: best.hash, fileIdx: best.fileIdx }),
     pick: (x) => episodeFile(x, ep),
     picked: (r) => rememberPick(a.id, r),
     choose: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')),
@@ -208,3 +208,5 @@ export async function watchWith(o: { title: string; have?: () => Promise<Task | 
   }
   await run();
 }
+/** The synopsis's first sentence or so, short enough for one line of the pause overlay. */
+function synopsisLine(d?: string): string | undefined { const x = (d ?? '').replace(/\s+/g, ' ').trim(); if (!x) return undefined; const m = /^(.{40,220}?[.!?。])\s/.exec(x + ' '); return m ? m[1] : x.length > 220 ? `${x.slice(0, 217)}…` : x; }

@@ -18,6 +18,9 @@
 //! Std only. What differs per shell comes from the caller: `Codec` (raw deflate — flate2 in the app, stored blocks in
 //! the tests), `Io` (free space, a pid's liveness; the tests' fake volume with a quota and crash points). Tested through
 //! stdroots/extractjob.rs (`rustc --edition 2021 --test stdroots/extractjob.rs`), with archsafe.rs and vidjson.rs.
+// (Its error carries the job's state for the shelf and the page — large by design, returned rarely; its plans are
+// tuples of the JavaScript's shape and its steps take the job's many parts as the JavaScript did: kept as they are.)
+#![allow(clippy::result_large_err, clippy::type_complexity, clippy::too_many_arguments, clippy::redundant_closure_call)]
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -1320,7 +1323,7 @@ pub fn preflight(f: &Facts, margin: u64) -> J {
     // Space: normal = every output; in place = the replay's peak (last unit first), plus the saved tail and journal.
     let mut order: Vec<&FEntry> = files.clone();
     if f.in_place_format {
-        order.sort_by(|a, b| b.offset.unwrap_or(0).cmp(&a.offset.unwrap_or(0)));
+        order.sort_by_key(|e| std::cmp::Reverse(e.offset.unwrap_or(0)));
     }
     let overhead = 65536 + f.tail_bytes;
     let bs = if f.block_size == 0 { 4096 } else { f.block_size };
@@ -2223,7 +2226,7 @@ fn reroot(jpath: &Path, j: &mut Journal) {
         (Some(a), Some(b), Some(c)) => (a.to_os_string(), b.to_string_lossy().into_owned(), abs(c)),
         _ => return,
     };
-    if jn != format!("{}{}", on.to_string_lossy(), JOURNAL_SUFFIX) || same_path(&journal_of(&old), jpath) || PathBuf::from(&j.tail) != tail_of(&old) {
+    if jn != format!("{}{}", on.to_string_lossy(), JOURNAL_SUFFIX) || same_path(&journal_of(&old), jpath) || j.tail != tail_of(&old) {
         return;
     }
     let old_dir = old.parent().map(|d| d.to_path_buf()).unwrap_or_default();
@@ -3949,7 +3952,7 @@ mod tests {
         h
     }
     fn pad(b: &mut Vec<u8>) {
-        while b.len() % 512 != 0 {
+        while !b.len().is_multiple_of(512) {
             b.push(0);
         }
     }
@@ -4215,7 +4218,7 @@ mod tests {
                 let io = Fake::default();
                 let o = Opts { verify_first: true, answers: answers(r#"{"default":"both"}"#), ..opts(&c, in_place) };
                 let r = extract(&c.file, &c.dest, &o, &env(&io, 64), &quiet());
-                let e = r.err().expect("refused");
+                let e = r.expect_err("refused");
                 assert!(e.msg.starts_with("refused method") && e.nothing_changed, "{}", e.msg);
                 assert_eq!(fs::read(&c.file).unwrap(), orig);
                 assert!(!exists(&c.dest) && no_traces(&c));
@@ -4756,7 +4759,7 @@ mod tests {
                 cuts += 1;
                 // (this batch: its files flushed, then «synced», then the journal moved, then the cut — nothing flushed after «synced»)
                 let s = since_cut.iter().position(|x| *x == "synced").expect("synced before the cut");
-                assert!(since_cut[..s].iter().any(|x| *x == "sync"), "no file flushed in a batch: {:?}", since_cut);
+                assert!(since_cut[..s].contains(&"sync"), "no file flushed in a batch: {:?}", since_cut);
                 assert!(!since_cut[s..].iter().any(|x| x.starts_with("sync") && *x != "synced"), "flushed after the commit: {:?}", since_cut);
                 assert!(since_cut[s..].contains(&"journal"));
                 since_cut.clear();

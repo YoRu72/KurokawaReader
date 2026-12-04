@@ -6,6 +6,7 @@
 // too is it said, in plain words, with «Try again». A spinner alone never stays for good.
 import { h, icon } from '../ui/dom';
 import { t } from '../i18n';
+import { skeletonGrid } from '../ui/cards';
 import * as al from '../anilist';
 import { cached, keep } from '../anime/listCache';
 
@@ -34,7 +35,7 @@ export function scope(): { next: () => AbortSignal; stop: () => void } {
 export function failBlock(e: unknown, retry: () => void): HTMLElement {
   return h('div', { class: 'empty net-fail' }, icon(al.faultKind(e) === 'offline' ? 'wifi' : 'alert'), h('p', { dir: 'auto' }, reasonOf(e)), h('button', { type: 'button', class: 'btn tonal net-btn', onclick: retry }, icon('refresh'), t('animeNetRetry')));
 }
-const spinner = (): HTMLElement => h('div', { class: 'center' }, h('div', { class: 'spinner' }));
+const spinner = (): HTMLElement => skeletonGrid();
 
 /** The strip above a list: the quiet «refreshing» mark (also all that is shown while AniList holds requests, and only
  *  when something is on screen), the mirror's mark, or the failure kept beside what is shown (with Try again). Hidden

@@ -6,8 +6,11 @@ import { t, localDigits } from '../i18n';
 import { navigate } from '../router';
 import * as cm from '../tv/cinemeta';
 import type { TvMeta, TvKind, Catalog } from '../tv/cinemeta';
-import { watchlist, watchingIds, nextUp } from '../tv/library';
+import { watchlist, watchingIds, nextUp, isSeen } from '../tv/library';
+import { markWatched, skeletonGrid, withRating } from '../ui/cards';
+import { linkGo, toolbarSearch } from '../ui/homeRows';
 import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
+import { withMenu } from './libraryUi';
 
 export type TvTab = 'discover' | 'browse' | 'schedule' | 'search' | 'watchlist';
 const TAB_KEY = 'kt.tv.tab'; const PREF_KEY = 'kt.tv.discover';
@@ -15,20 +18,26 @@ export function tvCard(m: { id: string; type: TvKind; name: string; poster?: str
   const facts = [m.type === 'movie' ? t('tvFilm') : t('tvSeries'), m.releaseInfo ?? m.year ?? '', m.imdbRating ? `★ ${localDigits(m.imdbRating)}` : ''].filter(Boolean).join(' · ');
   // (In the watchlist, or being watched: marked on the card.)
   const listed = watchlist().some((w) => w.id === m.id), watching = m.type === 'series' && watchingIds().includes(m.id);
-  return h('button', { type: 'button', class: 'anime-card tv-card' + (listed ? ' listed' : ''), onclick: () => navigate(cm.titleHref(m)) }, listed || watching ? h('span', { class: 'tv-mark', title: watching ? t('tvWatching') : t('tvInWatchlist') }, icon(watching ? 'play' : 'bookmark')) : null,
-    h('span', { class: 'anime-cover' }, m.poster ? h('img', { src: m.poster, alt: '', loading: 'lazy', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(icon('film')); } }) : icon('film')),
-    h('span', { class: 'anime-text' }, h('span', { class: 'anime-title', dir: 'auto' }, m.name), h('span', { class: 'anime-facts' }, facts), extra ?? null));
+  const card = h('button', { type: 'button', class: 'anime-card kc kc-poster tv-card' + (listed ? ' listed' : ''), onclick: () => navigate(cm.titleHref(m)) }, listed || watching ? h('span', { class: 'tv-mark', title: watching ? t('tvWatching') : t('tvInWatchlist') }, icon(watching ? 'play' : 'bookmark')) : null,
+    h('span', { class: 'anime-cover kc-pic' }, m.poster ? h('img', { src: m.poster, alt: '', loading: 'lazy', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(icon('film')); } }) : icon('film')),
+    h('span', { class: 'anime-text' }, h('span', { class: 'anime-title', dir: 'auto' }, m.name), h('span', { class: 'anime-facts' }, ...withRating(facts)), extra ?? null));
+  if (isSeen(m.id)) markWatched(card, card.querySelector('.anime-cover'));
+  // (Its menu: open, add to a collection.)
+  return withMenu(card, { kind: 'tv', id: m.id, type: m.type, name: m.name, poster: m.poster, year: m.releaseInfo ?? m.year, rating: m.imdbRating });
 }
 export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () => void } {
-  let current: TvTab = tab ?? ((localStorage.getItem(TAB_KEY) as TvTab | null) ?? 'discover');
+  // (A computer has one search field, in the tab row; the phone keeps its Search tab and no field there.)
+  const pc = document.documentElement.classList.contains('pc'); const bar = pc ? toolbarSearch('tv') : null;
+  const stored = localStorage.getItem(TAB_KEY) as TvTab | null;
+  let current: TvTab = tab ?? ((pc && stored === 'search' ? null : stored) ?? 'discover');
   const body = h('div', { class: 'body anime-body tv-body' }); const chips = h('div', { class: 'chips filter-chips' });
   const root = h('div', { class: 'view tv-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navTv'))), h('div', { class: 'topbar-actions' }, iconButton('settings', t('settings'), () => navigate('/settings/tv')))), chips, body) as HTMLElement & { dispose?: () => void };
   let token = 0;
-  const TABS: [TvTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ['browse', t('tvBrowse'), 'grid'], ['schedule', t('animeSchedule'), 'clock'], ['search', t('navSearch'), 'search'], ['watchlist', t('tvWatchlist'), 'bookmark']];
-  const spinner = () => h('div', { class: 'center' }, h('div', { class: 'spinner' }));
+  const TABS: [TvTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ['browse', t('tvBrowse'), 'grid'], ['schedule', t('animeSchedule'), 'clock'], ...(pc ? [] : [['search', t('search'), 'search'] as [TvTab, string, string]]), ['watchlist', t('tvWatchlist'), 'bookmark']];
+  const spinner = () => skeletonGrid();
   const fail = (e: unknown) => h('p', { class: 'empty small' }, String((e as Error)?.message ?? e));
-  const grid = (ms: { id: string; type: TvKind; name: string; poster?: string; year?: string; releaseInfo?: string; imdbRating?: string }[]) => h('div', { class: 'anime-grid' }, ...ms.map((m) => tvCard(m)));
-  const drawChips = () => chips.replaceChildren(...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), onclick: () => { current = k; try { localStorage.setItem(TAB_KEY, k); } catch { /* none */ } navigate(`/tv?tab=${k}`, true); draw(); } }, icon(ic), label)));
+  const grid = (ms: { id: string; type: TvKind; name: string; poster?: string; year?: string; releaseInfo?: string; imdbRating?: string }[]) => h('div', { class: 'anime-grid kc-grid' }, ...ms.map((m) => tvCard(m)));
+  const drawChips = () => chips.replaceChildren(...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), onclick: () => { current = k; try { localStorage.setItem(TAB_KEY, k); } catch { /* none */ } navigate(`/tv?tab=${k}`, true); draw(); } }, icon(ic), label)), ...(bar ? [bar.el] : []));
   /** «Continue watching»: the series you are in whose next episode is out. */
   const continueRow = async (out: HTMLElement, my: number) => {
     const ids = watchingIds().slice(0, 12); if (!ids.length) return;
@@ -40,13 +49,13 @@ export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () =>
   let stopSched: (() => void) | null = null;
   const draw = () => {
     stopSched?.(); stopSched = null;
-    drawChips(); const my = ++token; body.replaceChildren(); body.classList.remove('dc-page'); root.classList.toggle('dc-on', current === 'discover');
+    drawChips(); if (bar) { bar.hooks.submit = undefined; bar.hooks.input = undefined; bar.hooks.change = undefined; bar.hooks.esc = undefined; if (current !== 'search') bar.input.value = ''; } const my = ++token; body.replaceChildren(); body.classList.remove('dc-page'); root.classList.toggle('dc-on', current === 'discover');
     if (current === 'discover') {
       void import('./tvDiscover').then((m) => { if (my === token) stopSched = m.tvDiscover(body, { live: () => my === token, browse: (p) => { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* full */ } current = 'browse'; try { localStorage.setItem(TAB_KEY, 'browse'); } catch { /* none */ } navigate('/tv?tab=browse', true); draw(); body.scrollTop = 0; } }); });
     } else if (current === 'schedule') {
       void import('./tvSchedule').then((m) => { if (my === token) stopSched = m.tvSchedule(body, () => my === token); });
     } else if (current === 'search') {
-      const input = h('input', { type: 'search', class: 'search-input', placeholder: t('tvSearchHint'), value: q ?? '', enterkeyhint: 'search' }) as HTMLInputElement; const results = h('div');
+      const input = bar ? bar.input : h('input', { type: 'search', class: 'search-input', placeholder: t('tvSearchHint'), value: q ?? '', enterkeyhint: 'search' }) as HTMLInputElement; if (bar) input.value = q ?? ''; const results = h('div');
       let runs = 0;
       // (Tags and filters over the results: films or series, genres — a tap keeps only those with it —, a lowest rating,
       // and the order; the genres and ratings filled in from each title's page as they come.)
@@ -55,7 +64,7 @@ export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () =>
       try { sf = { ...sf, ...(JSON.parse(localStorage.getItem('kt.tv.sf') ?? '{}') as Partial<SF>), genres: [] }; } catch { /* first time */ }
       const saveSf = () => { try { localStorage.setItem('kt.tv.sf', JSON.stringify({ ...sf, genres: [] })); } catch { /* full */ } };
       let found: TvMeta[] = []; let note = '';
-      const bar = h('div', { class: 'tv-filters' }); const gridBox = h('div');
+      const fbar = h('div', { class: 'tv-filters' }); const gridBox = h('div');
       const yearOf = (m: TvMeta) => Number((m.releaseInfo ?? m.year ?? '').slice(0, 4)) || 0;
       const shown = () => {
         let r = found.filter((m) => (!sf.type || m.type === sf.type) && (!sf.min || Number(m.imdbRating ?? 0) >= sf.min) && sf.genres.every((g) => m.genres.includes(g)));
@@ -64,10 +73,10 @@ export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () =>
       };
       const chip = (on: boolean, label: string, fn: () => void) => h('button', { type: 'button', class: 'chip small' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { fn(); saveSf(); drawBar(); drawGrid(); } }, label);
       const drawBar = () => {
-        if (!found.length) { bar.replaceChildren(); return; }
+        if (!found.length) { fbar.replaceChildren(); return; }
         const counts = new Map<string, number>(); for (const m of found) for (const g of m.genres) counts.set(g, (counts.get(g) ?? 0) + 1);
         const tags = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([g]) => g);
-        bar.replaceChildren(
+        fbar.replaceChildren(
           ...(note ? [h('p', { class: 'hint small' }, note)] : []),
           h('div', { class: 'chip-row wrap' }, chip(!sf.type, t('tvAll'), () => { sf.type = ''; }), chip(sf.type === 'series', t('tvSeriesPl'), () => { sf.type = 'series'; }), chip(sf.type === 'movie', t('tvFilmsPl'), () => { sf.type = 'movie'; }),
             h('span', { class: 'chip-sep' }), ...([0, 6, 7, 8] as const).map((n) => chip(sf.min === n, n ? `★ ${localDigits(n)}+` : t('tvAnyRating'), () => { sf.min = n; }))),
@@ -77,10 +86,10 @@ export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () =>
       const drawGrid = () => { const r = shown(); gridBox.replaceChildren(r.length ? grid(r) : h('p', { class: 'empty small' }, found.length ? t('tvNoMatchFilters') : t('noResults'))); };
       const run = async () => {
         const s = input.value.trim(); const mine = ++runs; if (!s) { found = []; note = ''; drawBar(); gridBox.replaceChildren(...[historyChips('tv', (q) => { input.value = q; void run(); })].filter((x): x is HTMLElement => !!x)); return; }
-        gridBox.replaceChildren(spinner()); bar.replaceChildren();
+        gridBox.replaceChildren(spinner()); fbar.replaceChildren();
         try {
           const r = await cm.searchSmart(s); if (my !== token || mine !== runs) return;
-          // (An IMDb link or id pasted: its page at once.)
+          // (An tt-id link or id pasted: its page at once.)
           if (r.imdb && r.metas.length === 1) { navigate(`/tv/${r.metas[0].type}/${r.metas[0].id}`); return; }
           found = r.metas; note = r.used.toLowerCase() !== s.toLowerCase() && found.length ? t('searchShowingFor', { q: r.used + (r.year ? ` (${localDigits(r.year)})` : '') }) : '';
           drawBar(); drawGrid();
@@ -89,15 +98,23 @@ export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () =>
           let pending = 0; void cm.fillIn(found, () => { if (mine !== runs || my !== token) return; if (pending++ % 6 === 5 || pending >= Math.min(found.length, 40)) { drawBar(); drawGrid(); } }).then(() => { if (mine === runs && my === token) { drawBar(); drawGrid(); } });
         } catch (e) { if (mine === runs) gridBox.replaceChildren(fail(e)); }
       };
-      results.append(bar, gridBox); if (!q) { const hc = historyChips('tv', (x) => { input.value = x; void run(); }); if (hc) gridBox.append(hc); }
-      input.addEventListener('input', debounce(() => void run(), 400));
+      results.append(fbar, gridBox); if (!q) { const hc = historyChips('tv', (x) => { input.value = x; void run(); }); if (hc) gridBox.append(hc); }
+      const submit = () => { if (!/imdb\.com|^\s*tt\d/i.test(input.value) && linkGo('tv', input.value)) return; void run(); };
+      const typed = debounce(() => void run(), 400);
       // (Kept once it is meant — Enter, or the box left —, not each word as it is typed.)
-      input.addEventListener('change', () => rememberSearch('tv', input.value));
-      body.append(h('form', { class: 'search-form', onsubmit: (e: Event) => { e.preventDefault(); void run(); } }, input), results);
+      if (bar) {
+        bar.hooks.submit = submit; bar.hooks.input = typed; bar.hooks.change = () => rememberSearch('tv', input.value);
+        // (Esc in the field: back to the tab the search was opened from.)
+        bar.hooks.esc = () => { const from = (localStorage.getItem(TAB_KEY) as TvTab | null); current = from && from !== 'search' ? from : 'discover'; navigate(`/tv?tab=${current}`, true); draw(); };
+        body.append(results);
+      } else {
+        input.addEventListener('input', typed); input.addEventListener('change', () => rememberSearch('tv', input.value));
+        body.append(h('form', { class: 'search-form', onsubmit: (e: Event) => { e.preventDefault(); submit(); } }, input), results);
+      }
       if (q) void run(); setTimeout(() => input.focus(), 50);
     } else if (current === 'watchlist') {
-      const l = watchlist(); body.append(l.length ? grid(l) : h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('bookmark')), h('p', null, t('tvWatchlistEmpty'))));
-      void continueRow(body, my);
+      // (The library: its order and filters per profile, the collections; on a computer the toolbar's one field filters it.)
+      void import('./libraryTab').then((m) => { if (my !== token) return; stopSched = m.libraryTab(body, { live: () => my === token, bar, card: tvCard }); void continueRow(body, my); });
     } else {
       let p: { type: TvKind; cat: Catalog; genre: string; min?: number } = { type: 'series', cat: 'top', genre: '' };
       try { p = { ...p, ...(JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') as Partial<typeof p>) }; } catch { /* first time */ }

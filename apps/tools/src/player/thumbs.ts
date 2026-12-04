@@ -1,25 +1,33 @@
-// Seek previews (another player's): a frame of the time under the finger, shown over the seek bar while it
-// is dragged — read from a second, silent copy of the video (local files and the app's own streams), drawn small.
+// The seek bar's preview: over the bar while the pointer hovers it (a computer) or a finger drags it (a phone) — the
+// time at once, and a small picture of that moment from the video's preview sheets (seekSprite.ts: a local file's,
+// made in the background; the nearest picture made so far meanwhile). No sheets (a stream): the time alone. With
+// chapters (seekMarks.ts), the chapter's name under the time in the pill.
+import { SPRITE, type SpriteSheets } from './seekSprite';
+
 export class SeekPreview {
-  private v: HTMLVideoElement; private c: HTMLCanvasElement; private busy = false; private want: number | null = null; private ok = true;
+  private pic: HTMLElement; private label: HTMLElement; private lastT = -1;
   readonly el: HTMLElement;
-  constructor(src: string, private fmt: (s: number) => string) {
-    this.v = document.createElement('video'); this.v.muted = true; this.v.preload = 'metadata'; this.v.crossOrigin = 'anonymous'; this.v.src = src; this.v.playsInline = true;
-    this.v.addEventListener('error', () => { this.ok = false; });
-    this.c = document.createElement('canvas'); this.c.width = 192; this.c.height = 108;
-    this.el = document.createElement('div'); this.el.className = 'kt-preview'; this.el.hidden = true;
-    const label = document.createElement('b'); this.el.append(this.c, label);
-    this.v.addEventListener('seeked', () => { this.draw(); this.busy = false; if (this.want !== null) { const w = this.want; this.want = null; this.seek(w); } });
+  constructor(private sheets: SpriteSheets | null, private fmt: (s: number) => string, private aspect: () => number, private chapter: (t: number) => string = () => '') {
+    this.pic = document.createElement('i'); this.pic.className = 'kt-preview-pic'; this.pic.hidden = true;
+    this.label = document.createElement('b');
+    this.el = document.createElement('div'); this.el.className = 'kt-preview'; this.el.hidden = true; this.el.append(this.pic, this.label);
+    // (A sheet made while the preview is up: its picture shown at once.)
+    sheets?.onReady(() => { if (!this.el.hidden && this.lastT >= 0) this.draw(this.lastT); });
   }
-  private draw() { try { const g = this.c.getContext('2d'); if (!g || !this.v.videoWidth) return; const h = Math.round(192 * this.v.videoHeight / this.v.videoWidth); if (this.c.height !== h) this.c.height = Math.max(60, Math.min(160, h)); g.drawImage(this.v, 0, 0, this.c.width, this.c.height); this.c.hidden = false; } catch { this.c.hidden = true; } }
-  private seek(t: number) { if (!this.ok) return; if (this.busy) { this.want = t; return; } this.busy = true; try { this.v.currentTime = t; } catch { this.busy = false; } setTimeout(() => { this.busy = false; }, 1500); }
-  /** Shown at `fraction` of the bar (x in px within it), for time `t`. */
+  private draw(t: number): void {
+    const p = this.sheets?.at(t); if (!p) { this.pic.hidden = true; this.el.classList.remove('has-pic'); return; }
+    const a = this.aspect(); const h = Math.round(SPRITE.width / (a > 0.2 && a < 5 ? a : 16 / 9));
+    const s = this.pic.style; s.width = `${SPRITE.width}px`; s.height = `${h}px`; s.backgroundImage = `url("${p.url}")`;
+    s.backgroundSize = `${SPRITE.cols * SPRITE.width}px ${SPRITE.rows * h}px`; s.backgroundPosition = `${-p.col * SPRITE.width}px ${-p.row * h}px`;
+    this.pic.hidden = false; this.pic.dataset.exact = String(p.exact); this.el.classList.add('has-pic');
+  }
+  /** Shown at `x` px within a box `barWidth` wide, for time `t`. */
   show(t: number, x: number, barWidth: number): void {
-    this.el.hidden = false; (this.el.lastChild as HTMLElement).textContent = this.fmt(t);
-    const w = 192; this.el.style.left = `${Math.max(0, Math.min(barWidth - w, x - w / 2))}px`;
-    if (!this.ok) { this.c.hidden = true; return; }
-    this.seek(t);
+    this.lastT = t; this.el.hidden = false; this.label.textContent = this.fmt(t); this.draw(t);
+    const name = this.chapter(t); if (name) { const c = document.createElement('span'); c.className = 'kt-pill-chap'; c.dir = 'auto'; c.textContent = name; this.label.append(c); }
+    const w = this.el.offsetWidth || SPRITE.width;
+    this.el.style.left = `${Math.max(0, Math.min(barWidth - w, x - w / 2))}px`;
   }
-  hide(): void { this.el.hidden = true; this.want = null; }
-  dispose(): void { this.v.removeAttribute('src'); this.v.load(); this.el.remove(); }
+  hide(): void { this.el.hidden = true; this.lastT = -1; }
+  dispose(): void { this.sheets?.stop(); this.el.remove(); }
 }

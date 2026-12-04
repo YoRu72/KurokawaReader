@@ -545,6 +545,22 @@ pub async fn kt_ext_player_start(app: AppHandle, o: Value) -> Result<Value, Stri
         slang: strs(o.get("slang")),
         alang: strs(o.get("alang")),
         fonts_dir: o.get("fontsDir").and_then(|v| v.as_str()).unwrap_or("").into(),
+        mpv: strs(o.get("mpv")),
+        cache: match o.get("cache") {
+            None | Some(Value::Null) => None,
+            Some(c) => {
+                // (Only the three numbers; anything else is refused, as extcmd.cjs does.)
+                let obj = c.as_object().ok_or("refused: cache")?;
+                if obj.keys().any(|k| !["secs", "readahead", "mb"].contains(&k.as_str())) {
+                    return Err("refused: cache".into());
+                }
+                let g = |k: &str| obj.get(k).and_then(|v| v.as_f64()).filter(|v| v.is_finite());
+                match (g("secs"), g("readahead"), g("mb")) {
+                    (Some(s), Some(r), Some(m)) => Some((s, r, m)),
+                    _ => return Err("refused: cache".into()),
+                }
+            }
+        },
     };
     let tmp = std::env::temp_dir();
     let q = rl::check(req, &[tmp.clone(), tmp.join("kurokawa-clip")]).map_err(|e| format!("refused: {}", e))?;

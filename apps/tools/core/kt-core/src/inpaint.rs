@@ -160,7 +160,7 @@ fn dist(a: u32, b: u32) -> i32 {
 
 /// ARGB words from little-endian bytes (Java's IntBuffer over a little-endian ByteBuffer) and back.
 pub fn words(b: &[u8]) -> Result<Vec<u32>, String> {
-    if b.len() % 4 != 0 {
+    if !b.len().is_multiple_of(4) {
         return Err("data: not whole pixels".into());
     }
     Ok(b.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
@@ -211,6 +211,9 @@ impl PatchCache {
     }
     pub fn len(&self) -> usize {
         self.slots.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.slots.is_empty()
     }
     /// The cleaned bytes of `input` (w × h ARGB, little-endian): from the cache when the very same bytes were
     /// cleaned before, else cleaned now and kept.

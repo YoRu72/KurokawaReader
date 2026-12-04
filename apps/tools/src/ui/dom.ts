@@ -94,6 +94,7 @@ const PATHS: Record<string, string> = {
   fullscreen: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   sidebar: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
+  railFloat: '<rect x="3" y="3" width="7" height="18" rx="3.5"/><path d="M6.5 8h.01M6.5 12h.01M6.5 16h.01"/><path d="M14 7h7M14 12h7M14 17h5"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
   swap: '<polyline points="16 3 21 8 16 13"/><line x1="4" y1="8" x2="21" y2="8"/><polyline points="8 21 3 16 8 11"/><line x1="20" y1="16" x2="3" y2="16"/>',
   columns: '<rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/>',
@@ -243,6 +244,9 @@ export function toast(msg: string, kind: 'info' | 'error' = 'info', ms = 2200, a
   // (With an action — «Show» —: a button in it, and it can be touched.)
   const el = h('div', { class: 'toast' + (kind === 'error' ? ' error' : '') + (action ? ' with-action' : ''), role: 'status' }, h('span', null, msg),
     action ? h('button', { type: 'button', class: 'toast-act', onclick: () => { el.remove(); action.run(); } }, action.label) : null);
+  // (Over the player: placed just above its control bar, never on top of the controls, a computer's and a phone's.)
+  const bar = document.querySelector<HTMLElement>('.kt-player .kt-bottom'); const r = bar?.getBoundingClientRect();
+  if (bar && r && r.height > 0) el.style.bottom = `${Math.max(16, Math.round(window.innerHeight - r.top + 12))}px`;
   document.body.appendChild(el);
   toastTimer = window.setTimeout(() => el.remove(), ms);   // (undo-redo: each its own time, so a message never cuts an Undo short)
 }
@@ -259,7 +263,8 @@ export function openSheet(title: string, closeLabel: string, opts: { stack?: boo
   const depth = opts.stack ? document.querySelectorAll('.sheet').length : 0;
   const body = h('div', { class: 'sheet-body' });
   const actions = h('div', { class: 'sheet-actions' });
-  let closed = false; const shut = () => { el.remove(); scrim.remove(); unLayer(); window.removeEventListener('keydown', onEsc, true); if (!closed) { closed = true; opts.onClose?.(); } };
+  let restore: (() => void) | null = null;
+  let closed = false; const shut = () => { el.remove(); scrim.remove(); unLayer(); window.removeEventListener('keydown', onEsc, true); if (!closed) { closed = true; opts.onClose?.(); restore?.(); } };
   // (undo-redo) With `beforeClose`: asked first; kept open, a sheet dragged half away comes back.
   const close = () => { if (!opts.beforeClose || closed) { shut(); return; } void Promise.resolve(opts.beforeClose()).then((go) => { if (go) shut(); else { el.style.transform = ''; scrim.style.opacity = ''; } }); };
   // Escape closes the top-most sheet (capture phase, so the reader's own shortcuts don't fire underneath).
@@ -273,7 +278,16 @@ export function openSheet(title: string, closeLabel: string, opts: { stack?: boo
   // (On the back stack: Back closes the newest sheet first, through its own close — its question about unsaved work too.)
   const unLayer = pushLayer({ kind: opts.at ? 'menu' : 'sheet', back: () => { close(); return true; }, on: () => el.isConnected, name: title });
   document.body.append(scrim, el);
-  if (opts.at && document.documentElement.classList.contains('pc')) placeMenu(el, scrim, opts.at);
+  if (opts.at && document.documentElement.classList.contains('pc')) {
+    placeMenu(el, scrim, opts.at);
+    // (A computer's menu, keys too: its first row takes the focus, ↑/↓ move through its rows, and the focus goes back to
+    // what opened it when it closes.)
+    const opener = document.activeElement as HTMLElement | null;
+    restore = () => { if (opener?.isConnected && !document.querySelector('.sheet')) opener.focus({ preventScroll: true }); };
+    const rows = () => [...el.querySelectorAll<HTMLElement>('.sheet-body button, .sheet-body [tabindex]:not([tabindex="-1"]), .sheet-actions button')].filter((x) => x.offsetParent !== null && !(x as HTMLButtonElement).disabled);
+    requestAnimationFrame(() => { if (el.isConnected && !el.contains(document.activeElement)) rows()[0]?.focus({ preventScroll: true }); });
+    el.addEventListener('keydown', (e) => { if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const all = rows(); if (!all.length) return; const i = all.indexOf(document.activeElement as HTMLElement); e.preventDefault(); all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus(); });
+  }
   else dragToClose(el, scrim, close);
   return { body, actions, close, el };
 }

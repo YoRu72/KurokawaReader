@@ -1,4 +1,4 @@
-// Seanime's online-streaming extensions, run here: a show looked for on the extension's site (matched to the
+// The media-server app's online-streaming extensions, run here: a show looked for on the extension's site (matched to the
 // AniList entry by its titles and year, the match remembered and changeable), its episodes listed, and an
 // episode's server asked for its video links — an MP4 or an HLS playlist, with the headers the site wants and
 // any subtitles. What comes back is played in the app's player (through the local server that adds those

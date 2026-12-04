@@ -870,6 +870,9 @@ impl Engine {
         }
         let now = now_ms();
         let mut kept_changed = false;
+        // (Downloads finished since the last list, one file each, not torrents: named for what they are once the lock is
+        // let go — desktop/sniff.cjs's rule, kt-core sniff.rs.)
+        let mut to_sniff: Vec<(String, String)> = Vec::new();
         {
             let mut g = self.lock();
             for v in raw.iter() {
@@ -881,6 +884,9 @@ impl Engine {
                     if !truthy(k.get("doneAt")) {
                         k.insert("doneAt".into(), json!(now));
                         kept_changed = true;
+                        if !st.bittorrent && st.files.len() == 1 && !st.files[0].path.is_empty() {
+                            to_sniff.push((st.gid.clone(), st.files[0].path.clone()));
+                        }
                     }
                 }
             }
@@ -905,6 +911,21 @@ impl Engine {
                 let k = g.keep.clone();
                 drop(g);
                 self.save_keep(&k);
+            }
+        }
+        // (A file whose name said nothing — «.bin», no extension, a «.php» — named for what it is, now that it is here.)
+        for (gid, file) in to_sniff {
+            if let Some(to) = kt_core::sniff::fix_name(Path::new(&native(&file))) {
+                let mut g = self.lock();
+                if let Some(Value::Object(k)) = g.keep.get_mut(&gid) {
+                    k.insert("renamed".into(), json!(to.to_string_lossy().into_owned()));
+                    if let Some(n) = to.file_name() {
+                        k.insert("name".into(), json!(n.to_string_lossy().into_owned()));
+                    }
+                }
+                let all = g.keep.clone();
+                drop(g);
+                self.save_keep(&all);
             }
         }
         let mut tasks: Vec<Value> = Vec::new();

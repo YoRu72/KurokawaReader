@@ -1,14 +1,14 @@
 // Anime torrent providers: where an episode's torrents are looked for. Three shapes run here —
-//  • the repository's own modules (ESM exporting `single/batch/movie` — the Hayase interface);
-//  • Hayase extensions (a repository is a JSON array of manifests; `code` is a bundled ESM file whose default
+//  • the repository's own modules (ESM exporting `single/batch/movie` — the torrent-streaming app interface);
+//  • the torrent-streaming app extensions (a repository is a JSON array of manifests; `code` is a bundled ESM file whose default
 //    export has `test/single/batch/movie(query, options)`; the app's fetch is handed in on the query);
-//  • Seanime extensions (a marketplace array or `{urls:[…]}` or one manifest; the payload defines a global
+//  • the media-server app extensions (a marketplace array or `{urls:[…]}` or one manifest; the payload defines a global
 //    class `Provider` — a torrent source's `search/smartSearch/getLatest/getSettings`, a streaming one's
 //    `search/findEpisodes/findEpisodeServer` — TypeScript compiled first; the globals it expects — `fetch` with
 //    synchronous `text()/json()`, `LoadDoc`/`Doc`, `CryptoJS`, `Buffer`, `$habari`, `$goFeed`, `$store`,
 //    `$getUserPreference` — are shimmed).
 // Every provider is installed by the user from a repository URL (Settings → Anime), kept in IndexedDB, and
-// run with a timeout; results are sanitised the Hayase way (a 40/64-hex hash is required).
+// run with a timeout; results are sanitised the torrent-streaming app way (a 40/64-hex hash is required).
 import { db } from '../db';
 import { addonFetch, request } from '../http';
 import { getSettings, updateSettings } from '../settings';
@@ -40,11 +40,11 @@ export interface TorrentResult {
 export type ProviderFormat = 'module' | 'hayase' | 'seanime' | 'stremio' | 'plugin';
 export interface ProviderEntry {
   id: string; name: string; description?: string; version: string; format: ProviderFormat; icon?: string;
-  /** Where the code is (and, for Hayase/Seanime, where the manifest came from). */
+  /** Where the code is (and, for the torrent-streaming app/the media-server app, where the manifest came from). */
   code: string; manifest?: string; repo?: string;
   options?: Record<string, { type: string; description?: string; label?: string; default?: string | number | boolean; values?: unknown[] }>;
   accuracy?: Accuracy; media?: string; languages?: string[]; enabled: boolean; builtin?: boolean;
-  /** A Seanime online-streaming extension (search → episodes → a server's video links) rather than a torrent source. */
+  /** The media-server app online-streaming extension (search → episodes → a server's video links) rather than a torrent source. */
   role?: 'stream';
   /** A manifest add-on's resources (a record kept before these were noted: streams only), and its subtitles' own
    *  types and id prefixes when the manifest names them. */
@@ -74,7 +74,7 @@ type HayaseManifest = { manifestVersion: number; id: string; name: string; descr
 type SeanimeManifest = { id: string; name: string; description?: string; version: string; type: string; language?: string; author?: string; icon?: string; manifestURI?: string; payload?: string; payloadURI?: string; userConfig?: { fields?: { type: string; name: string; label: string; default?: string; options?: { value: string; label: string }[] }[] } };
 const ghCode = (c: string) => (c.startsWith('gh:') ? `https://esm.sh/gh/${c.slice(3)}/es2022/${c.split('/').slice(3).join('/') || 'index'}.mjs` : c.startsWith('npm:') ? `https://esm.sh/${c.slice(4)}/es2022/index.mjs` : c);
 
-/** Everything a repository URL offers: a Hayase array, a Seanime marketplace array, `{urls:[…]}`, or one manifest. */
+/** Everything a repository URL offers: the torrent-streaming app array, the media-server app marketplace array, `{urls:[…]}`, or one manifest. */
 export async function readRepo(url: string): Promise<ProviderEntry[]> {
   const r = await request(url); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
   let j: unknown; try { j = JSON.parse(r.body); } catch { throw new Error('not JSON'); }
@@ -94,7 +94,7 @@ export async function readRepo(url: string): Promise<ProviderEntry[]> {
   else if (j && typeof j === 'object') { const m = j as HayaseManifest & SeanimeManifest; if ('manifestVersion' in m) takeHay(m, url); else await takeSea(m, url); }
   return out;
 }
-/** A Stremio add-on that hands out streams for series (Torrentio, AIOStreams, Comet, MediaFusion, …). */
+/** A video add-on that hands out streams for series (the torrent add-ons and the like). */
 export type StremioManifest = { id: string; name: string; version?: string; description?: string; logo?: string; resources: (string | { name?: string; types?: string[]; idPrefixes?: string[] })[]; types?: string[]; idPrefixes?: string[]; catalogs?: unknown[]; behaviorHints?: AddonHints };
 const manifestServes = (m: StremioManifest): AddonResource[] => { const names = m.resources.map((r) => (typeof r === 'string' ? r : r?.name)); return (['stream', 'subtitles', 'catalog', 'meta'] as const).filter((x) => names.includes(x)); };
 const strs = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim()) : undefined);
@@ -197,7 +197,7 @@ export async function load(p: ProviderEntry): Promise<HayaseModule | SeanimeClas
   return m;
 }
 
-/** Seanime's payload (already JavaScript: see tsjs.ts), run with its globals shimmed. */
+/** The media-server app's payload (already JavaScript: see tsjs.ts), run with its globals shimmed. */
 function seanimeClass(js: string, p: ProviderEntry): SeanimeClass {
   const shim = seanimeGlobals(p);
   const fn = new Function(...Object.keys(shim), `${js}\n;return typeof Provider !== 'undefined' ? Provider : undefined;`);
@@ -207,7 +207,7 @@ function seanimeClass(js: string, p: ProviderEntry): SeanimeClass {
 }
 function seanimeGlobals(p: ProviderEntry): Record<string, unknown> {
   const f = addonFetch(); const store = new Map<string, unknown>();
-  // Seanime's fetch: `text()`/`json()` synchronous, an object body sent as JSON, headers and cookies flattened.
+  // The media-server app's fetch: `text()`/`json()` synchronous, an object body sent as JSON, headers and cookies flattened.
   const fetchShim = async (url: string, init: { method?: string; headers?: Record<string, string>; body?: unknown; redirect?: RequestRedirect; timeout?: number } = {}) => {
     const body = init.body === undefined || init.body === null || typeof init.body === 'string' || init.body instanceof FormData || init.body instanceof URLSearchParams || init.body instanceof Blob || init.body instanceof ArrayBuffer || ArrayBuffer.isView(init.body) ? (init.body as BodyInit | undefined) : JSON.stringify(init.body);
     const headers = { ...(init.headers ?? {}) }; if (body && typeof init.body === 'object' && typeof body === 'string' && !Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) headers['Content-Type'] = 'application/json';
@@ -238,7 +238,7 @@ function seanimeGlobals(p: ProviderEntry): Record<string, unknown> {
     $scannerUtils: { normalizeTitle: (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim(), buildSeasonQuery: (t: string, s: number) => `(${t} S${String(s).padStart(2, '0')} | ${t} Season ${s})`, sanitizeQuery: (s: string) => s.replace(/[^\p{L}\p{N} ]+/gu, ' ').trim() },
   };
 }
-/** The Node-style Buffer Seanime gives its extensions (from/alloc/toString with utf8, base64, hex, latin1). */
+/** The Node-style Buffer the media-server app gives its extensions (from/alloc/toString with utf8, base64, hex, latin1). */
 class SeaBuf extends Uint8Array {
   equals(o: Uint8Array): boolean { return o.length === this.length && this.every((v, i) => v === o[i]); }
   override toString(enc = 'utf8'): string {
@@ -258,7 +258,7 @@ const SeaBuffer = {
 type Pred = string | ((i: number, s: Sel) => boolean);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Sel = Record<string, (...a: any[]) => any>;
-/** goquery's selection (what Seanime's `LoadDoc` and `Doc` hand out), over DOM elements. */
+/** goquery's selection (what the media-server app's `LoadDoc` and `Doc` hand out), over DOM elements. */
 function selection(els: Element[], prevSel?: Sel): Sel {
   const uniq = (a: (Element | null | undefined)[]) => [...new Set(a.filter((x): x is Element => !!x))];
   const test = (p: Pred) => (e: Element, i: number) => (typeof p === 'string' ? e.matches(p) : !!p(i, selection([e])));
@@ -287,7 +287,7 @@ function selection(els: Element[], prevSel?: Sel): Sel {
   function S(e: Element[]): Sel { return selection(e, self); }
   return self;
 }
-/** RSS/Atom items the way Seanime's `$goFeed.parse` hands them to providers. */
+/** RSS/Atom items the way the media-server app's `$goFeed.parse` hands them to providers. */
 export function parseFeed(xml: string): { items: { title: string; link: string; published: string; description?: string; guid?: string; enclosures: { url: string; length: string; type?: string }[]; extensions?: Record<string, unknown> }[] } {
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
   const items = Array.from(doc.querySelectorAll('item, entry')).map((it) => {
@@ -313,11 +313,11 @@ export async function buildQuery(media: Anime, episode: number): Promise<AnimeQu
   const ex: string[] = []; try { const v = document.createElement('video'); if (!v.canPlayType('video/mp4; codecs="hvc1"') && !v.canPlayType('video/mp4; codecs="hev1"') && !window.kurokawaTools) { const { mpvAvailable } = await import('../player/mpv'); if (s.playerEngine === 'web' || !(await mpvAvailable().catch(() => false))) ex.push('HEVC', 'x265', 'H.265'); } } catch { /* none */ }
   return { media, anilistId: media.id, anidbAid: ids.anidb, kitsuId: ids.kitsu, imdbId: ids.imdb, tmdbId: ids.tmdb, tvdbId: ids.tvdb, titles: titlesOf(media), episode, episodeCount: media.episodes ?? undefined, resolution: s.animeQuality, exclusions: ex };
 }
-// (Some sources — AnimeTosho, the ElfHosted add-ons — take long to answer on a slow day.)
+// (Some sources — the anime torrent index, the ElfHosted add-ons — take long to answer on a slow day.)
 const TIMEOUT = 35000;
 const withTimeout = <T>(p: Promise<T>, ms: number, what: string): Promise<T> => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${what}: timed out`)), ms))]);
 
-/** Runs one provider for a query: `single` for an episode, `batch`/`movie` otherwise (Seanime's `smartSearch`/`search`). */
+/** Runs one provider for a query: `single` for an episode, `batch`/`movie` otherwise (the media-server app's `smartSearch`/`search`). */
 export async function runProvider(p: ProviderEntry, q: AnimeQuery): Promise<TorrentResult[]> {
   if (p.format === 'stremio') return servesStreams(p) ? runStremio(p, q) : [];
   if (p.format === 'plugin') { const P = await import('./plugins'); const r = await P.runPlugin(p, P.animePluginTitle(q)); if (r.error) throw new Error(r.error); if (r.skip && !r.quiet) throw new Error(r.skip); return r.results; }
@@ -339,8 +339,8 @@ export async function runProvider(p: ProviderEntry, q: AnimeQuery): Promise<Torr
   raw = await withTimeout(fn.call(hm, fq, opts), TIMEOUT, p.name);
   return (raw as Record<string, unknown>[]).map((t) => sanitize(t, p)).filter((x): x is TorrentResult => !!x);
 }
-/** A Stremio add-on asked for an episode: by Kitsu id when it takes them (anime numbering), else by IMDb id and
- *  episode (season 1 — the IMDb seasons of a long anime rarely line up with AniList's entries). */
+/** A video add-on asked for an episode: by the anime catalogue's id when it takes them (anime numbering), else by tt id and
+ *  episode (season 1 — the tt-id seasons of a long anime rarely line up with AniList's entries). */
 async function runStremio(p: ProviderEntry, q: AnimeQuery): Promise<TorrentResult[]> {
   const prefixes = (p.streamRes?.idPrefixes ?? (p.media ?? '').split(',')).filter(Boolean); const isMovie = q.media.format === 'MOVIE';
   const ep = q.episode || 1;
@@ -402,13 +402,15 @@ export async function searchAll(q: AnimeQuery, onEach: (p: ProviderEntry, res: T
     if (!s.groups.length) end();
   });
 }
-/** A release's tags, read from its name (Seanime's and Hayase's badges): SeaDex's best, a batch, the quality, the
+/** A release's tags, read from its name (the media-server app's and the torrent-streaming app's badges): the best-release list's best, a batch, the quality, the
  *  source (BD, web), the video (HEVC, AV1, 10-bit, HDR, remux), the audio (dual, dubbed), subtitles, a fixed v2. */
 export interface ReleaseTag { id: string; label: string; good?: boolean }
-export function releaseTags(r: TorrentResult): ReleaseTag[] {
+/** (`best` is the best-release tag's label in the reader's language, passed by the page: this module stays free of the
+ *  interface's strings, so it loads outside a browser too.) */
+export function releaseTags(r: TorrentResult, best = 'Best pick'): ReleaseTag[] {
   const n = ` ${r.title} `; const p = parseFilename(r.title); const out: ReleaseTag[] = [];
   const add = (id: string, label: string, good?: boolean) => { if (!out.some((x) => x.id === id)) out.push({ id, label, good }); };
-  if (r.type === 'best') add('best', 'SeaDex', true);
+  if (r.type === 'best') add('best', best, true);
   const res = r.resolution ?? p.resolution; if (res) add('res', /^2160|4k/i.test(res) ? '4K' : res);
   if (r.type === 'batch' || p.batch) add('batch', 'Batch');
   if (/\b(bd|bdrip|blu-?ray|bdremux)\b/i.test(n)) add('bd', 'BD', true); else if (/\bweb(-?dl|-?rip)?\b/i.test(n)) add('web', 'WEB'); else if (/\b(dvd|dvdrip)\b/i.test(n)) add('dvd', 'DVD');
@@ -423,7 +425,7 @@ export function releaseTags(r: TorrentResult): ReleaseTag[] {
   if (r.accuracy === 'high') add('match', '✓', true);
   return out;
 }
-/** How good a release looks beyond its quality (for the ones the choices leave level): SeaDex's best first, then
+/** How good a release looks beyond its quality (for the ones the choices leave level): the best-release list's best first, then
  *  Blu-ray and remuxes, a fixed version, 10-bit and dual audio, and the seeders (on a log scale, so a well-seeded
  *  web release does not lose to a dead Blu-ray). */
 export function releaseScore(r: TorrentResult): number {
@@ -432,8 +434,8 @@ export function releaseScore(r: TorrentResult): number {
   s += Math.log2(1 + Math.max(0, r.seeders)) * 1.5; if (r.seeders === 0) s -= 20;
   return s;
 }
-/** Results ordered the Hayase way: best releases, then accuracy, then the wanted resolution, then how good each
- *  looks (its tags and seeders); one nobody seeds after all that someone does (it would not stream) — SeaDex's best, which carries no count, still first. */
+/** Results ordered the torrent-streaming app way: best releases, then accuracy, then the wanted resolution, then how good each
+ *  looks (its tags and seeders); one nobody seeds after all that someone does (it would not stream) — the best-release list's best, which carries no count, still first. */
 export function rank(rs: TorrentResult[], want: string): TorrentResult[] {
   const acc = { high: 2, medium: 1, low: 0 }; const res = (r: TorrentResult) => (want && r.resolution?.startsWith(want) ? 1 : 0);
   const sc = new Map(rs.map((r) => [r, releaseScore(r)]));

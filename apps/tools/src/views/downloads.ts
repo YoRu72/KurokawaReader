@@ -122,6 +122,26 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   const toggleLimiter = () => { void import('../ui/dropzone').then((m) => m.toggleLimiter()); };
   const onLimits = () => drawStatus(); window.addEventListener('kt:limits', onLimits);
   const root = h('div', { class: 'view downloads-view' }, h('header', { class: 'topbar' }, title, actions), h('div', { class: 'body' }, note, recovery, searchRow, chips, statusBar, empty, list), selectBar, fab) as HTMLElement & { dispose?: () => void };
+  // (A computer with the room for it: a download's details in a pane beside the list — the list stays where it was;
+  // Esc or «Close» shuts it. A narrow window, a phone: the details' own page, as before.)
+  const pane = h('aside', { class: 'dl-pane', hidden: true, 'aria-label': t('details') });
+  root.append(pane);
+  let paneId = ''; let paneView: (HTMLElement & { dispose?: () => void }) | null = null; let unPane: (() => void) | null = null;
+  const splitFits = () => document.documentElement.classList.contains('pc') && root.getBoundingClientRect().width >= 1000;
+  const markPane = () => list.querySelectorAll<HTMLElement>('.task-card').forEach((c) => { const on = !!paneId && c.dataset.id === paneId; c.classList.toggle('in-pane', on); const b = c.querySelector('.task-main'); if (on) b?.setAttribute('aria-current', 'true'); else b?.removeAttribute('aria-current'); });
+  const closePane = (focusRow = true) => {
+    if (!paneId) return; const was = paneId; paneId = ''; paneView?.dispose?.(); paneView = null; pane.replaceChildren(); pane.hidden = true; root.classList.remove('dl-split'); unPane?.(); unPane = null; markPane();
+    if (focusRow) list.querySelector<HTMLElement>(`.task-card[data-id="${CSS.escape(was)}"] .task-main`)?.focus({ preventScroll: true });
+  };
+  const openTask = (id: string) => {
+    if (!splitFits()) { navigate(`/task/${encodeURIComponent(id)}`); return; }
+    if (paneId === id) { pane.querySelector<HTMLElement>('.topbar button')?.focus(); return; }
+    paneView?.dispose?.(); paneView = null; paneId = id; root.classList.add('dl-split'); pane.hidden = false; markPane();
+    void import('./task').then((m) => { if (paneId !== id || !root.isConnected) return; paneView?.dispose?.(); paneView = m.taskView(id, { onClose: () => closePane() }); pane.replaceChildren(paneView); });
+    if (!unPane) unPane = onBack(() => { if (!paneId || !root.isConnected) return false; closePane(); return true; }, 'overlay', 'download details pane');
+  };
+  const onPaneResize = () => { if (paneId && !splitFits()) { const id = paneId; closePane(false); navigate(`/task/${encodeURIComponent(id)}`); } };
+  window.addEventListener('resize', onPaneResize, { passive: true });
 
   const FILTERS: [string, string][] = [['all', t('filterAll')], ['active', t('filterActive')], ['done', t('filterDone')], ['failed', t('filterFailed')]];
   const catOf = (x: Task) => categoryOf(displayName(x), x.kind);
@@ -238,9 +258,9 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     el.replaceChildren(...parts.flatMap((p, i) => [...(i ? [document.createTextNode(' · ')] : []), h('span', { class: (i === 0 && why) || p.length > 28 ? 'lp why' : 'lp' }, p)]));
   };
   const card = (x: Task): HTMLElement => {
-    const el = h('article', { class: `task-card state-${x.state}`, dataset: { id: x.id } },
+    const el = h('article', { class: `task-card state-${x.state}` + (x.id === paneId ? ' in-pane' : ''), dataset: { id: x.id } },
       h('input', { type: 'checkbox', class: 'task-pick', 'aria-label': t('dlSelect'), onclick: (e: Event) => { e.stopPropagation(); pick(tasks.find((y) => y.id === x.id) ?? x); } }),
-      h('button', { type: 'button', class: 'task-main', onclick: () => { if (selecting) pick(tasks.find((y) => y.id === x.id) ?? x); else navigate(`/task/${encodeURIComponent(x.id)}`); },
+      h('button', { type: 'button', class: 'task-main', onclick: () => { if (selecting) pick(tasks.find((y) => y.id === x.id) ?? x); else openTask(x.id); },
         oncontextmenu: (e: Event) => { e.preventDefault(); const cur = tasks.find((y) => y.id === x.id) ?? x; // (A computer's right-click: its menu at the pointer; a phone's long press: choosing.)
           if (document.documentElement.classList.contains('pc') && !selecting) { taskMenu(cur, e); return; } if (!selecting) setSelecting(true); pick(cur); } },
         h('span', { class: 'task-kind' }, icon(x.kind === 'torrent' ? 'magnet' : catOf(x).icon)),
@@ -295,7 +315,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     const sh = openSheet(displayName(x), t('close'), { at });
     const eng = getEngine();
     const row = (ic: string, label: string, fn: () => void) => sh.body.append(h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label)));
-    row('info', t('details'), () => navigate(`/task/${encodeURIComponent(x.id)}`));
+    row('info', t('details'), () => openTask(x.id));
     if (x.state === 'done' && eng.open) { row('external', t('open'), () => void eng.open!(x.id).catch((er) => toast(String(er.message ?? er) === 'notFound' ? t('fileGone') : String(er.message ?? er), 'error'))); row('folder', t('showInFolder'), () => void import('./folder').then((m) => m.showInFolder(x))); if (canShareFiles() && mainFilePath(x)) row('share', t('share'), () => void shareFiles([mainFilePath(x)]).catch((er) => toast(String(er.message ?? er), 'error'))); if (eng.rename) row('pen', t('rename'), () => void import('./folder').then((m) => m.renameSheet(x))); }
     if (x.state === 'done' && x.kind !== 'torrent' && canArchive() && isArchiveName(displayName(x)) && x.dir && !x.dir.startsWith('content:')) row('archive', t('extract'), async () => { if (!getSettings().addons.includes('archives')) { const { needAddon } = await import('../addons/need'); if (!(await needAddon('archives', t('addonWhyArchives')))) return; } void import('./extract').then((m) => m.extractSheet(`${x.dir.replace(/[\\/]$/, '')}/${x.name}`)); });
     if (x.state === 'done' && x.kind !== 'torrent' && canArchive() && isArchiveName(displayName(x)) && x.dir && !x.dir.startsWith('content:')) row('folder', t('archiveBrowse'), () => void import('./archiveBrowse').then((m) => m.browseArchive(`${x.dir.replace(/[\\/]$/, '')}/${x.name}`)));
@@ -356,13 +376,15 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); searchRow.hidden = false; searchIn.focus(); }
     else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); if (!selecting) setSelecting(true); for (const x of shown()) picked.add(x.id); draw(); }
     else if (e.key === 'Escape' && selecting) { e.preventDefault(); setSelecting(false); }
+    // (A computer: Delete on the download that has the focus — removed after the same question as its menu's «Remove».)
+    else if (e.key === 'Delete' && !selecting && !mod && el.closest('.task-card')) { const id = (el.closest('.task-card') as HTMLElement).dataset.id; const x = tasks.find((y) => y.id === id); if (x) { e.preventDefault(); removeSheet([x]); } }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && selecting && picked.size) { e.preventDefault(); const xs = tasks.filter((x) => picked.has(x.id)); setSelecting(false); removeWithUndo(xs, t('tasksRemoved', { n: countNum(xs.length) })); }
     else if (e.key === ' ' && selecting && picked.size) { e.preventDefault(); const eng = getEngine(); void Promise.all(tasks.filter((x) => picked.has(x.id)).map((x) => (x.state === 'paused' || x.state === 'failed' ? eng.resume(x.id) : ACTIVE.includes(x.state) ? eng.pause(x.id) : Promise.resolve()))); }
   };
   window.addEventListener('keydown', onKey);
   // (Back: out of the selection first, then the search closed — before the app is left.)
   const unBack = onBack(() => { if (!root.isConnected) return false; if (selecting) setSelecting(false); else if (!searchRow.hidden) { searchIn.value = ''; query = ''; searchRow.hidden = true; draw(); } else return false; return true; }, 'selection');
-  root.dispose = () => { unBack(); document.removeEventListener('scroll', onScroll, { capture: true }); window.removeEventListener('resize', onScroll); cancelAnimationFrame(scrollFrame); document.removeEventListener('visibilitychange', onVis); cancelAnimationFrame(paintFrame); window.clearTimeout(paintTimer); heldWatch.delete(reheld); off(); offEngine(); offScreen(); window.removeEventListener('keydown', onKey); window.removeEventListener('kt:limits', onLimits); window.clearInterval(tickTimer); tickTimer = 0; };
+  root.dispose = () => { unBack(); closePane(false); window.removeEventListener('resize', onPaneResize); document.removeEventListener('scroll', onScroll, { capture: true }); window.removeEventListener('resize', onScroll); cancelAnimationFrame(scrollFrame); document.removeEventListener('visibilitychange', onVis); cancelAnimationFrame(paintFrame); window.clearTimeout(paintTimer); heldWatch.delete(reheld); off(); offEngine(); offScreen(); window.removeEventListener('keydown', onKey); window.removeEventListener('kt:limits', onLimits); window.clearInterval(tickTimer); tickTimer = 0; };
   return root;
 }
 /** The next time the scheduler starts, as «HH:MM» (with the weekday when it is not today). */

@@ -1,4 +1,4 @@
-// The Downloads page's options, the way the reader's Library sheet has them (Mihon's Filter · Sort · Display in
+// The Downloads page's options, the way the reader's Library sheet has them (the manga reader's Filter · Sort · Display in
 // one place), with what matters for downloads: filters by state, kind, category and size; sorting by when added,
 // name, size, progress, speed or time left (a second tap turns the order round); and the look — comfortable,
 // compact or names only — grouped by state, category or day, with the details each card shows.

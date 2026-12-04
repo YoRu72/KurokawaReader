@@ -1,15 +1,15 @@
-// The catalogue's mirror: MyAnimeList's public data through Jikan (api.jikan.moe/v4 — no key, no account), read only.
+// The catalogue's mirror: MyAnimeList's public data through a public mirror API (api.jikan.moe/v4 — no key, no account), read only.
 // Used beside AniList (Settings → Anime → Catalogue source): what it answers is made into the app's own shows, keyed
 // by the MyAnimeList id AniList's shows carry (idMal), so the two are merged and a show opens on its AniList page when
 // its AniList id is known (learned from every AniList answer; a show whose AniList id is not known yet is -its MAL id,
-// and its page is read from the mirror). Its own queue: Jikan allows about 3 a second and 60 a minute.
+// and its page is read from the mirror). Its own queue: The mirror API allows about 3 a second and 60 a minute.
 import { request, header } from '../http';
 import { getSettings } from '../settings';
 import { makeQueue, requeue } from './rateQueue';
 import type { Anime, AiringItem, DiscoverData, Season, SearchFilters } from '../anilist';
 
 const API = 'https://api.jikan.moe/v4';
-export const mirrorQueue = makeQueue({ name: 'Jikan', perMin: 50, burst: 3, concurrency: 2 });
+export const mirrorQueue = makeQueue({ name: 'mirror', perMin: 50, burst: 3, concurrency: 2 });
 export type Source = 'auto' | 'anilist' | 'mirror';
 export const sourceMode = (): Source => { const s = getSettings().animeSource; return s === 'anilist' || s === 'mirror' ? s : 'auto'; };
 
@@ -34,10 +34,10 @@ export async function get<T>(path: string, o: { signal?: AbortSignal; prio?: num
   const v = await mirrorQueue.run(url, async () => {
     let r: Awaited<ReturnType<typeof request>>;
     try { r = await request(url, { headers: { Accept: 'application/json' }, timeoutMs: 12000 }); } catch (e) { throw later(String((e as Error)?.message ?? e), navigator.onLine === false ? 'offline' : 'cut'); }
-    if (r.status === 429) { const ra = Number(header(r, 'retry-after')); mirrorQueue.pause((isFinite(ra) && ra > 0 ? ra : 2) * 1000); throw requeue(later('Jikan: busy', 'busy')); }
-    if (r.status >= 500 || r.status === 0) throw later(`Jikan: HTTP ${r.status}`, 'server');
-    if (r.status >= 400) throw Object.assign(new Error(`Jikan: HTTP ${r.status}`), { kind: 'bad' });
-    try { return JSON.parse(r.body) as T; } catch { throw Object.assign(new Error('Jikan: unreadable'), { kind: 'bad' }); }
+    if (r.status === 429) { const ra = Number(header(r, 'retry-after')); mirrorQueue.pause((isFinite(ra) && ra > 0 ? ra : 2) * 1000); throw requeue(later('Mirror: busy', 'busy')); }
+    if (r.status >= 500 || r.status === 0) throw later(`Mirror: HTTP ${r.status}`, 'server');
+    if (r.status >= 400) throw Object.assign(new Error(`Mirror: HTTP ${r.status}`), { kind: 'bad' });
+    try { return JSON.parse(r.body) as T; } catch { throw Object.assign(new Error('Mirror: unreadable'), { kind: 'bad' }); }
   }, { signal: o.signal, prio: o.prio });
   cache.set(url, { at: Date.now(), v }); if (cache.size > 80) cache.delete(cache.keys().next().value!);
   return v as T;
@@ -106,7 +106,7 @@ export async function discover(adult = false, signal?: AbortSignal): Promise<Dis
   ].map((p) => p.catch(() => ({ data: [] } as Paged))));
   const season = many(now.data).sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
   const v = { trending: many(trending.data), airing: season.filter((a) => a.status === 'RELEASING'), season, top: many(top.data), movies: many(movies.data) };
-  if (!v.trending.length && !v.season.length && !v.top.length) throw later('Jikan: nothing', 'server');
+  if (!v.trending.length && !v.season.length && !v.top.length) throw later('Mirror: nothing', 'server');
   return v;
 }
 const SORT: Record<string, string> = { POPULARITY_DESC: 'members&sort=desc', SCORE_DESC: 'score&sort=desc', START_DATE_DESC: 'start_date&sort=desc', START_DATE: 'start_date&sort=asc', TITLE_ROMAJI: 'title&sort=asc' };
@@ -127,7 +127,7 @@ export async function idsFor(q: string, adult: boolean): Promise<number[]> {
 /** A show's page from the mirror. */
 export async function media(mal: number, signal?: AbortSignal): Promise<Anime> {
   const d = await get<{ data?: JAnime }>(`/anime/${mal}/full`, { signal, ttl: 6 * 3600000 });
-  if (!d.data || typeof d.data.mal_id !== 'number') throw Object.assign(new Error('Jikan: no show'), { kind: 'bad' });
+  if (!d.data || typeof d.data.mal_id !== 'number') throw Object.assign(new Error('Mirror: no show'), { kind: 'bad' });
   return toAnime(d.data);
 }
 

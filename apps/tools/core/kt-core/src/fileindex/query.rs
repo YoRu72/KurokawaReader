@@ -154,7 +154,7 @@ fn norm_path(s: &str) -> String {
 }
 
 fn longest_literal(p: &str) -> String {
-    p.split(|c| c == '*' || c == '?').max_by_key(|s| s.len()).unwrap_or("").to_string()
+    p.split(['*', '?']).max_by_key(|s| s.len()).unwrap_or("").to_string()
 }
 
 fn parse(q: &Query) -> Parsed {
@@ -166,9 +166,9 @@ fn parse(q: &Query) -> Parsed {
                 p.paths.push(norm_path(v));
             }
         } else if lower.starts_with("ext:") {
-            p.exts.extend(t[4..].split(|c| c == ',' || c == ';').filter(|e| !e.is_empty()).map(|e| fold(e.trim_start_matches('.'))));
+            p.exts.extend(t[4..].split([',', ';']).filter(|e| !e.is_empty()).map(|e| fold(e.trim_start_matches('.'))));
         } else if lower.starts_with("kind:") {
-            p.kinds.extend(t[5..].split(|c| c == ',' || c == ';').filter_map(|k| Kind::parse(&k.to_ascii_lowercase())));
+            p.kinds.extend(t[5..].split([',', ';']).filter_map(|k| Kind::parse(&k.to_ascii_lowercase())));
         } else if t.contains('/') || t.contains('\\') {
             p.paths.push(norm_path(&t));
         } else {
@@ -244,7 +244,7 @@ fn tier(name: &str, term: &str) -> u8 {
             let word_start = if p < 0x80 {
                 !p.is_ascii_alphanumeric()
             } else {
-                name[..i].chars().next_back().map_or(true, |c| !c.is_alphanumeric())
+                name[..i].chars().next_back().is_none_or(|c| !c.is_alphanumeric())
             };
             if word_start {
                 return 3;
@@ -269,7 +269,7 @@ impl Index {
         // Every pair of bytes of every word (and of the globs' literal runs) must be in a name's sketch.
         let need: u64 = pq.terms.iter().fold(0u64, |m, t| match t {
             Term::Sub(s) => m | grams(s.as_bytes()),
-            Term::Glob(p, _) => p.split(|c| c == '*' || c == '?').fold(m, |m, part| m | grams(part.as_bytes())),
+            Term::Glob(p, _) => p.split(['*', '?']).fold(m, |m, part| m | grams(part.as_bytes())),
         });
         let single: Option<u8> = match subs.as_slice() {
             [one] if one.len() == 1 => Some(one.as_bytes()[0]),
@@ -303,13 +303,13 @@ impl Index {
                     continue; // a folder has no size of its own
                 }
                 let s = self.size[i];
-                if smin.map_or(false, |m| s < m) || smax.map_or(false, |m| s > m) {
+                if smin.is_some_and(|m| s < m) || smax.is_some_and(|m| s > m) {
                     continue;
                 }
             }
             if tmin.is_some() || tmax.is_some() {
                 let t = self.mtime[i];
-                if tmin.map_or(false, |m| t < m) || tmax.map_or(false, |m| t > m) {
+                if tmin.is_some_and(|m| t < m) || tmax.is_some_and(|m| t > m) {
                     continue;
                 }
             }

@@ -335,7 +335,7 @@ pub fn tsv_lines(out: &str) -> Vec<Block> {
 
 /// parseLines: the JSON after any noise (from the first «[» or «{»), one line or many; lines without text dropped.
 pub fn parse_lines(out: &str) -> Vec<Block> {
-    let i = match out.find(|c| c == '[' || c == '{') {
+    let i = match out.find(['[', '{']) {
         Some(i) => i,
         None => return Vec::new(),
     };
@@ -1109,7 +1109,7 @@ mod tests {
         let o = ximage_to_rgba(&[0x00, 0x10, 0x20, 0x30], 1, 1, 4, 32, true, (0xFF0000, 0xFF00, 0xFF)).unwrap();
         assert_eq!(o, vec![0x10, 0x20, 0x30, 255]);
         // (16 bits, 5-6-5.)
-        let v: u16 = (31 << 11) | (0 << 5) | 31;
+        let v: u16 = (31 << 11) | 31;
         let o = ximage_to_rgba(&v.to_le_bytes(), 1, 1, 2, 16, false, (0xF800, 0x07E0, 0x001F)).unwrap();
         assert_eq!(o, vec![255, 0, 255, 255]);
         assert!(ximage_to_rgba(&[0; 4], 1, 1, 4, 8, false, (0, 0, 0)).is_err());

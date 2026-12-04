@@ -25,9 +25,9 @@ const navTo = async (p, d) => { if (!(await p.$(`.bottom-nav [data-dest="${d}"],
   await p.addInitScript(() => { if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ subLangs: ['ar', 'en'] })); });
   await p.goto(`http://127.0.0.1:${port}/#/settings/addons`); await p.waitForSelector('.addon-row');
   await p.click('.addon-row:has-text("Subtitles") .btn'); await p.waitForSelector('.toast'); console.log('toast:', await p.$eval('.toast', (e) => e.textContent), 'addons:', await p.evaluate(() => (JSON.parse(localStorage.getItem('kt.settings')).addons || []).join(','))); await p.reload(); await p.waitForSelector('[data-dest="subs"], .nav-more');
-  await navTo(p, 'subs'); await p.fill('.search-input', 'One Piece'); await p.press('.search-input', 'Enter'); await p.waitForSelector('.title-card');
-  console.log('cards:', await p.$$eval('.title-card b', (e) => e.map((x) => x.textContent)).then((x) => x.join(' | ')), '| kinds:', await p.$$eval('.title-card small', (e) => e.map((x) => x.textContent)).then((x) => x.join(' | ')));
-  await p.click('.title-card'); await p.waitForSelector('.picked-card');
+  await navTo(p, 'subs'); await p.fill('.search-input', 'One Piece'); await p.press('.search-input', 'Enter'); await p.waitForSelector('.title-cards .dc-poster');
+  console.log('cards:', await p.$$eval('.title-cards .dc-poster-title', (e) => e.map((x) => x.textContent)).then((x) => x.join(' | ')), '| kinds:', await p.$$eval('.title-cards .dc-poster-sub', (e) => e.map((x) => x.textContent)).then((x) => x.join(' | ')));
+  await p.click('.title-cards .dc-poster'); await p.waitForSelector('.picked-card');
   console.log('picked:', await p.$eval('.picked-card small', (e) => e.textContent));
   await p.fill('.num-field input', '5'); await p.press('.num-field input', 'Tab');
   await p.waitForSelector('.sub-list .sub-row'); await p.waitForFunction(() => !document.querySelector('.provider-chips .busy'));

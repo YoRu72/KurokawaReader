@@ -1,3 +1,4 @@
+import { pk } from '../library/profiles';
 // The player's own preferences and per-video memory (position, chosen subtitle, speed, zoom, bookmarks), kept
 // apart from the app's settings; the keys are other players' ideas in the app's words.
 export type TapAction = 'seek' | 'playpause' | 'none' | 'chapter';
@@ -11,13 +12,13 @@ export interface PlayerPrefs {
   sleepTimer: number;
   /** another player's extras: a skip button's amount, skipping openings/endings (the skip-times service, chapters), the picture's filters, the ambient glow, the remaining time, the double-tap zones' width (%), shuffle. */
   skipAmount: number; autoSkip: 'off' | 'button' | 'auto';
-  /** SponsorBlock chapters (yt-dlp's «mark» mode): a button, skipped on their own, or left; silences jumped over (Smart Speed); the replay heatmap drawn. */
+  /** sponsor-segment chapters (yt-dlp's «mark» mode): a button, skipped on their own, or left; silences jumped over (Smart Speed); the replay heatmap drawn. */
   skipSponsor: 'off' | 'button' | 'auto'; skipSilence: boolean; heatmap: boolean; filters: { brightness: number; contrast: number; saturation: number; hue: number; gamma: number; sharpness: number; temperature: number }; ambient: boolean; showRemaining: boolean; doubleTapArea: number; shuffle: boolean;
   /** Gestures (another player's): what a double tap does on each side and in the middle, the sides swapped (volume on
    *  the left), how far a swipe seeks, a swipe while holding for speed changing it, the held speed remembered. */
   tapLeft: TapAction; tapCentre: TapAction; tapRight: TapAction; swapSides: boolean; swipeSensitivity: number; holdSwipeSpeed: boolean; rememberHoldSpeed: boolean;
   /** Controls: how long they stay, the seek bar's previews, a clock on top, the seek time shown while seeking. */
-  controlsTimeout: number; seekPreview: boolean; showClock: boolean;
+  controlsTimeout: number; seekPreview: boolean; /** A phone: seek previews made on battery too (else only while charging). */ seekPreviewBattery: boolean; showClock: boolean;
   /** The floating A|B marker (Capture's segments): auto = shown on a computer, hidden on a phone until switched on. */
   abMarker?: 'auto' | 'on' | 'off';
   /** another player's layout: the buttons on the bar, in their order (the rest in the tools menu). */
@@ -26,7 +27,10 @@ export interface PlayerPrefs {
   accent: string; seekStyle: 'thin' | 'thick' | 'wave' | 'simple' | 'rounded'; controlsDim: number; showTitle: boolean; chapterMarks: boolean; controlSize: 'small' | 'normal' | 'large';
   /** Decoder (mpv): hardware (MediaCodec), hardware with copying (works with filters and screenshots), software; GPU
    *  debanding; the newer renderer. */
-  hwdec: 'hw' | 'hwcopy' | 'sw' | 'direct'; deband: boolean; gpuNext: boolean;
+  hwdec: 'hw' | 'hwfirst' | 'hwcopy' | 'sw' | 'direct'; deband: boolean; gpuNext: boolean;
+  /** Decoding (mpvOptions.ts): a decode failure tried again once in software; styled subtitles drawn plain by mpv, at
+   *  the video's resolution, scaled with the window; 10-bit pictures turned 8-bit; the screen's rate matched. */
+  decodeRetrySw: boolean; mpvAssPlain: boolean; mpvAssRes: 'screen' | 'video'; mpvAssScale: boolean; yuv420p: boolean; matchRefresh: boolean;
   /** Audio: the preferred languages (two-letter codes, in order), the channels (as the file has them, or down to stereo). */
   audioLangs: string[]; audioChannels: 'auto' | 'stereo';
   /** Subtitles fetched by themselves when the video has none in the preferred languages (the Subtitles add-on). */
@@ -48,7 +52,7 @@ export interface PlayerPrefs {
   subItalic: boolean; subOutline: string; subOutlineWidth: number; subBgOpacity: number; sub2Pos: number; sub2Size: number; subSpeed: number; subForceLtr: boolean;
   /** Audio (another player's): a 10-band equaliser and its preamp, a preset's name, loudness evened out (night mode), mono,
    *  left/right balance, the sound delayed against the picture. */
-  eqOn: boolean; eq: EqBands; eqPreamp: number; eqPreset: string; normalize: boolean; mono: boolean; balance: number; audioDelay: number;
+  eqOn: boolean; eq: EqBands; eqPreamp: number; eqPreset: string; /** The sound preset (audioPreset.ts). */ audioPreset: import('./audioPreset').AudioPreset; normalize: boolean; mono: boolean; balance: number; audioDelay: number;
   /** Video (another player's): rotation, mirroring, cropping; the filter preset chosen. */
   rotate: 0 | 90 | 180 | 270; flipH: boolean; flipV: boolean; crop: string; filterPreset: string;
   /** another player's custom buttons: your own on the bar — seek by, a speed, a time to jump to, A/B, a screenshot, the next subtitle or audio track. */
@@ -65,22 +69,22 @@ export interface PlayerPrefs {
 export const DEFAULT_FILTERS: PlayerPrefs['filters'] = { brightness: 100, contrast: 100, saturation: 100, hue: 0, gamma: 100, sharpness: 0, temperature: 0 };
 export const DEFAULT_PREFS: PlayerPrefs = {
   doubleTapSeek: 10, swipeSeek: true, swipeVolume: true, swipeBrightness: true, longPressSpeed: 2, pinchZoom: true,
-  speedPresets: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4], defaultSpeed: 1, pitchCorrection: true, volumeBoost: 30,
+  speedPresets: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4], defaultSpeed: 1, pitchCorrection: true, volumeBoost: 100,
   subSize: 100, subColor: '#ffffff', subBackground: 'shadow', subPos: 100, subFont: '', subFontAss: false, voice: { provider: 'groq', key: '', base: '', model: '', lang: 'auto' }, voiceTo: '', subBold: false, subCodepage: '', subAssOverride: false, subDelay: 0,
   resume: 'always', watchedAt: 90, markWatched: true, autoplayNext: true, keepScreenOn: true, orientation: 'auto', autoRotateFull: true,
   aspect: 'fit', sleepTimer: 0,
   skipAmount: 85, autoSkip: 'button', skipSponsor: 'button', skipSilence: false, heatmap: true, filters: { ...DEFAULT_FILTERS }, ambient: false, showRemaining: false, doubleTapArea: 35, shuffle: false,
   tapLeft: 'seek', tapCentre: 'playpause', tapRight: 'seek', swapSides: false, swipeSensitivity: 100, holdSwipeSpeed: true, rememberHoldSpeed: false,
-  controlsTimeout: 3.5, seekPreview: true, showClock: false,
-  bar: ['skip', 'speed', 'ab', 'cut', 'aspect', 'shot', 'frames', 'rotation', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, audioLangs: [], audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
+  controlsTimeout: 3.5, seekPreview: true, seekPreviewBattery: false, showClock: false,
+  bar: ['skip', 'speed', 'ab', 'cut', 'aspect', 'shot', 'frames', 'rotation', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, audioLangs: [], audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
   repeat: 'off', closeAtEnd: false, rememberBrightness: false, brightness: 1, backgroundPlay: true, pipOnLeave: true,
   topTools: ['chapters'], portraitTools: [], seekBelowButtons: false, singleTap: 'controls', panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
   subItalic: false, subOutline: '#000000', subOutlineWidth: 2, subBgOpacity: 60, sub2Pos: 10, sub2Size: 85, subSpeed: 1, subForceLtr: false,
-  eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', normalize: false, mono: false, balance: 0, audioDelay: 0,
+  eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', audioPreset: 'normal', normalize: false, mono: false, balance: 0, audioDelay: 0,
   rotate: 0, flipH: false, flipV: false, crop: '', filterPreset: '',
   customButtons: [],
 };
-const KEY = 'kt.player'; const MEM = 'kt.player.memory';
+const KEY = 'kt.player'; const MEM = (): string => pk('kt.player.memory');
 // (Tools an update puts on the bar, once each.)
 const NEW_ON_BAR = ['frames', 'rotation', 'pip'];
 let prefs: PlayerPrefs = load();
@@ -96,21 +100,34 @@ export function updatePrefs(p: Partial<PlayerPrefs>): PlayerPrefs { prefs = { ..
 export function resetPrefs(keys: (keyof PlayerPrefs)[]): PlayerPrefs { const o: Partial<PlayerPrefs> = {}; for (const k of keys) (o as Record<string, unknown>)[k] = DEFAULT_PREFS[k]; return updatePrefs(o); }
 
 export interface Bookmark { t: number; label: string }
-export interface VideoMemory { pos: number; duration: number; sub?: string; subDelay?: number; speed?: number; zoom?: number; watched?: boolean; at: number; marks?: Bookmark[]; aspect?: PlayerPrefs['aspect']; audioDelay?: number; rotate?: number; flipH?: boolean; flipV?: boolean; crop?: string;
+export interface VideoMemory { pos: number; duration: number; sub?: string; subDelay?: number; /** The subtitle's scale set by «Sync to speech» (a frame-rate ratio; 1 none), and the track it was found for. */ subScale?: number; subSyncTrack?: string; /** The track the remembered delay and scale were set on (its id; '' none). */ subTimingTrack?: string; speed?: number; zoom?: number; watched?: boolean; at: number; marks?: Bookmark[]; aspect?: PlayerPrefs['aspect']; audioDelay?: number; rotate?: number; flipH?: boolean; flipV?: boolean; crop?: string;
   /** What the video is an episode of (Continue watching on the Anime and TV pages: how much of it is left). */
   anilistId?: number; imdbId?: string; season?: number; episode?: number; show?: string; cover?: string }
 type Memory = Record<string, VideoMemory>;
-const memory = (): Memory => { try { return JSON.parse(localStorage.getItem(MEM) ?? '{}') as Memory; } catch { return {}; } };
+const memory = (): Memory => { try { return JSON.parse(localStorage.getItem(MEM()) ?? '{}') as Memory; } catch { return {}; } };
 export const memoryOf = (key: string): VideoMemory | undefined => memory()[key];
+/** Every memory (read only: the tracking services' resume positions are matched to them, sync/run.ts). */
+export const memories = (): Readonly<Memory> => memory();
 export function remember(key: string, m: Partial<VideoMemory>): void {
   const all = memory(); const prev: VideoMemory = all[key] ?? { pos: 0, duration: 0, at: 0 }; all[key] = { ...prev, ...m, at: Date.now() };
   // The oldest forgotten past three hundred videos.
   const keys = Object.keys(all); if (keys.length > 300) for (const k of keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - 300)) delete all[k];
-  try { localStorage.setItem(MEM, JSON.stringify(all)); } catch { /* full */ }
+  try { localStorage.setItem(MEM(), JSON.stringify(all)); } catch { /* full */ }
+}
+/** The track a video's remembered delay and scale belong to: the one they were set on, else (older memories) the one
+ *  «Sync to speech» measured, else the subtitle that was chosen; undefined — nothing to go by. */
+export const timingTrackOf = (m: Pick<VideoMemory, 'subTimingTrack' | 'subSyncTrack' | 'sub'> | undefined): string | undefined => m?.subTimingTrack ?? m?.subSyncTrack ?? m?.sub;
+/** The same subtitle chosen again: the same track id, or a file of the same name (a file's id is «name:bytes» — the
+ *  same file loaded again, or a newer copy of it). */
+export function sameSubTrack(saved: string, tr: { id: string; name: string } | null): boolean {
+  if (!tr) return saved === '';
+  if (saved === tr.id) return true;
+  const file = (id: string): string | null => { const m = /^(.*):\d+$/.exec(id); return m && !id.includes('→') ? m[1] : null; };
+  const a = file(saved); return !!a && a === tr.name && file(tr.id) === tr.name;
 }
 /** Every remembered video, newest first (the player's history). */
 export function history(): (VideoMemory & { key: string })[] { const all = memory(); return Object.entries(all).map(([key, v]) => ({ key, ...v })).sort((a, b) => b.at - a.at); }
-export function forget(key?: string): void { if (!key) { localStorage.removeItem(MEM); return; } const all = memory(); delete all[key]; try { localStorage.setItem(MEM, JSON.stringify(all)); } catch { /* full */ } }
+export function forget(key?: string): void { if (!key) { localStorage.removeItem(MEM()); return; } const all = memory(); delete all[key]; try { localStorage.setItem(MEM(), JSON.stringify(all)); } catch { /* full */ } }
 /** A phone (the app on Android, or a touch screen in the phone layout) — never a computer's window: the options about
  *  turning the phone are shown there only. */
 export const isPhone = (): boolean => !document.documentElement.classList.contains('pc') && (window.Capacitor?.getPlatform?.() === 'android' || matchMedia('(pointer: coarse)').matches);

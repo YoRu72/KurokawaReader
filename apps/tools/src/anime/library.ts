@@ -1,4 +1,4 @@
-// The local anime library (Seanime's library, Senpwai's scan of what is already on the disk): the download folders
+// The local anime library (the media-server app's library, the anime downloader's scan of what is already on the disk): the download folders
 // (and any the user adds) read for video files, each file's name taken apart (show, season, episode), and the
 // files grouped by show and matched to AniList — first by the downloads that know their show, then by the title
 // (Sørensen–Dice against every title of the best search hits), a match kept and changeable by hand. What it gives:

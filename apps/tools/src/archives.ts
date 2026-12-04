@@ -94,7 +94,7 @@ export async function createZip(out: string, inputs: string[], onProgress?: (p: 
 }
 export async function pickFiles(multiple = false): Promise<string[]> {
   const d = desk(); if (d) return (await d.pickFile({ multiple })) ?? [];
-  const p = plug(); if (p) return (await p.pickFile({ multiple })).paths;
+  const p = plug(); if (p) return (await p.pickFile({ multiple }))?.paths ?? [];
   return [];
 }
 /** Whether something is at `p` (a computer's shell; the phone's own sheet asks nothing of the kind). */

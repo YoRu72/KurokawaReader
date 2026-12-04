@@ -54,7 +54,7 @@ pub fn j_lower_unit(u: u16) -> u16 {
         } else if u > b {
             lo = mid + 1;
         } else {
-            return if (u - a) % step == 0 { (u as i32 + d) as u16 } else { u };
+            return if (u - a).is_multiple_of(step) { (u as i32 + d) as u16 } else { u };
         }
     }
     u

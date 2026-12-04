@@ -7,6 +7,7 @@
 //! - `scr.ahead`, `lt.kinds`, `lt.restore`, `lt.prompt`: for the shadow check only (they stay on Java: see
 //!   ANDROID-PORT.md, M4).
 //! - `scr.stats`, `scr.cacheClear`: the patch cache's figures.
+//!
 //! No unsafe code.
 
 use crate::dispatch::{boolean, field, int, num, string};
@@ -212,7 +213,7 @@ mod tests {
         assert_eq!(call_bytes(b"bytes.moShift", br#"{"rows":8,"maxPx":64}"#, &sig).unwrap(), 0i32.to_le_bytes().to_vec());
         assert!(call_bytes(b"bytes.moShift", br#"{"rows":9,"maxPx":64}"#, &sig).is_err());
         // A 4 × 4 white patch: unchanged, the same through the cache, twice.
-        let px: Vec<u8> = std::iter::repeat(0xFFu8).take(64).collect();
+        let px: Vec<u8> = std::iter::repeat_n(0xFFu8, 64).collect();
         assert_eq!(call_bytes(b"bytes.inpaint", br#"{"w":4,"h":4,"cache":false}"#, &px).unwrap(), px);
         assert_eq!(call_bytes(b"bytes.inpaint", br#"{"w":4,"h":4,"cache":true}"#, &px).unwrap(), px);
         assert_eq!(call_bytes(b"bytes.inpaint", br#"{"w":4,"h":4,"cache":true}"#, &px).unwrap(), px);

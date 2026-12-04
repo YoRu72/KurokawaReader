@@ -1,6 +1,6 @@
 // A show's subtitle pack: a folder or an archive (.zip read here; .7z/.rar through the Archives code) of its subtitle
 // files, assigned once — from the show's page or the player — and each episode's file then loaded by itself when it
-// plays (./subMatch decides which). Kept per show (AniList id, IMDb id, else the title) in localStorage
+// plays (./subMatch decides which). Kept per show (AniList id, tt id, else the title) in localStorage
 // 'kt.subPacks': where it is, whether it is on, the kind of file chosen when an episode has several, the user's own
 // shift, and files chosen by hand for single episodes.
 import { ktPlugin } from '../native';
@@ -20,7 +20,7 @@ const KEY = 'kt.subPacks';
 const all = (): Record<string, SubPack> => { try { return (JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, SubPack>) ?? {}; } catch { return {}; } };
 const save = (x: Record<string, SubPack>) => { try { localStorage.setItem(KEY, JSON.stringify(x)); } catch { /* full */ } };
 const normTitle = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-/** The show's key: its AniList id, its IMDb id, else its title made plain. */
+/** The show's key: its AniList id, its tt id, else its title made plain. */
 export function showKey(m: ShowMeta): string | null { if (m?.anilistId) return `al:${m.anilistId}`; if (m?.imdbId) return `imdb:${m.imdbId}`; const n = normTitle(m?.title ?? ''); return n ? `t:${n}` : null; }
 export const packOf = (key: string | null): SubPack | null => (key ? all()[key] ?? null : null);
 export function setPack(key: string, p: SubPack | null): void { const x = all(); if (p) x[key] = p; else delete x[key]; save(x); scans.clear(); }

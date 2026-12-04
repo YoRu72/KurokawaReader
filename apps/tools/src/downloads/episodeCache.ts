@@ -4,12 +4,13 @@
 import { getEngine } from '../engine';
 import type { Task } from '../engine/types';
 import { getSettings } from '../settings';
+import { pk } from '../library/profiles';
 
-const KEY = 'kt.watchedTasks';
+const KEY = (): string => pk('kt.watchedTasks');
 export type CacheMode = 'keep' | 'watched' | 'days';
 export const cacheMode = (): { mode: CacheMode; days: number } => ({ mode: getSettings().episodeCache?.mode ?? 'keep', days: Math.max(1, getSettings().episodeCache?.days ?? 7) });
-const read = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, number>; } catch { return {}; } };
-const write = (m: Record<string, number>) => { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch { /* full */ } };
+const read = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(KEY()) ?? '{}') as Record<string, number>; } catch { return {}; } };
+const write = (m: Record<string, number>) => { try { localStorage.setItem(KEY(), JSON.stringify(m)); } catch { /* full */ } };
 /** An episode's download: one that came for an anime episode or a series' episode (or a film). */
 export const isEpisode = (x: Task): boolean => { const m = x.meta as { anilistId?: number; imdbId?: string } | undefined; return !!(m?.anilistId || m?.imdbId); };
 export function noteWatched(x: Task | undefined): void { if (!x || !isEpisode(x)) return; const m = read(); if (!m[x.id]) { m[x.id] = Date.now(); write(m); } }

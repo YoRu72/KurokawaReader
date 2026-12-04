@@ -1,0 +1,58 @@
+// What the player is given (one source, its playlist, its online details) and the small helpers every player part
+// shares: the time as shown, a typed time read back, and the key a source's place is remembered under.
+import { localDigits } from '../i18n';
+import type { Task } from '../engine/types';
+
+export interface PlayerSource { url: string; name: string; task?: Task; fileIndex?: number; localPath?: string; headers?: Record<string, string>; playlist?: PlayerSource[];
+  /** Which engine plays it: mpv (the Player add-on's, on Android with its pack) or the web view's own. */
+  engine?: 'mpv' | 'web';
+  /** The show and episode when it is not a download's (an online source): for tracking, the skip-times service, subtitles. */
+  meta?: Task['meta'];
+  /** Subtitles that come with an online source. */
+  subtitles?: { url: string; name: string; lang?: string; isDefault?: boolean }[];
+  /** Opened by another app (Android's «Kurokawa Player»): where it asked to start, and whether it wants the position back when the player closes. */
+  startAt?: number; forCaller?: boolean;
+  /** A stream's fresh address when the one it has expired (an online episode's server asked again). A download's
+   *  stream asks the engine again by itself. */
+  renew?: () => Promise<string>;
+  /** Called when the player is left for good (not for the next episode): the chooser the stream was picked in is put back. */
+  after?: () => void;
+  /** Another stream to choose when this one fails (the chooser again). */
+  another?: () => void;
+  /** A stream picked by itself (src/streams/autoplay.ts): told when it does not start — an error before its first data,
+   *  or no first data within `ms` —; true when the next stream is taken (this player then closes quietly). */
+  startup?: { ms: number; fail: (why: string) => boolean };
+  /** Recovery (recovery.ts) carried into a player it reopened: the retries used, the engine switched once for this
+   *  source already, the outside player tried already. */
+  retries?: number; switched?: boolean; extTried?: boolean;
+  /** This open decodes in software (a decode failure's one retry, mpvOptions.ts); the retry used for this source. */
+  softwareDecode?: boolean; swTried?: boolean }
+
+export const VIDEO_EXT = /\.(mkv|mp4|m4v|webm|avi|mov|wmv|flv|ts|m2ts|mts|mpg|mpeg|ogv|3gp)$/i;
+
+export const fmtTime = (s: number): string => { if (!isFinite(s)) return '–:––'; s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60; return localDigits((h ? `${h}:${String(m).padStart(2, '0')}:` : `${m}:`) + String(sec).padStart(2, '0')); };
+/** «1:02:03», «62:03», «3723», «1h2m3s» → seconds. */
+export function parseTime(s: string): number | null {
+  const x = s.trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))); if (!x) return null;
+  const hms = /^(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+(?:\.\d+)?)s)?$/i.exec(x); if (hms && (hms[1] || hms[2] || hms[3])) return Number(hms[1] ?? 0) * 3600 + Number(hms[2] ?? 0) * 60 + Number(hms[3] ?? 0);
+  const parts = x.split(':').map(Number); if (parts.some((n) => !isFinite(n))) return null;
+  return parts.reduce((a, n) => a * 60 + n, 0);
+}
+
+/** The key a source's place is kept under, and its address's own (the older key, still read).
+ *  (A stream's place is kept by what it is, not by its address — the computer's stream server puts a new session in
+ *  the address each open, an online source's proxy address is signed with an expiry: a download watched while it
+ *  comes is «stream:/<task>/<file>» (the phone's address had that form already), an online episode its show and
+ *  episode; the address's memory still read when there is none under the new name.) */
+export function keysOf(src: PlayerSource): { key: string; urlKey: string } {
+  const urlKey = src.url.replace(/^http:\/\/127\.0\.0\.1:\d+/, 'stream:');
+  const sm = src.task?.meta ?? src.meta;
+  const key = src.localPath ?? (src.task ? `stream:/${src.task.id}/${src.fileIndex ?? 0}` : sm && (sm.anilistId || sm.imdbId) ? `online:${sm.anilistId ?? sm.imdbId}:${sm.season ?? ''}:${sm.episode ?? ''}` : urlKey);
+  return { key, urlKey };
+}
+/** The title a remembered engine choice belongs to (the show, not the episode); the file's key otherwise. */
+export function titleKeyOf(src: PlayerSource): string {
+  const m = src.task?.meta ?? src.meta;
+  if (m?.anilistId) return `al:${m.anilistId}`; if (m?.imdbId) return `im:${m.imdbId}`;
+  return keysOf(src).key;
+}

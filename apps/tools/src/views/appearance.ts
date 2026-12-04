@@ -14,7 +14,6 @@ import { themeIo } from '../themeIo';
 import { SCENE_GROUPS, MIX_GROUPS, sceneEntry, type SceneGroup } from '../theme/sceneList';
 // (The palette themes join the list with this page: theme/palettes.ts registers them as it loads.)
 import '../theme/palettes';
-import { allowedHex } from '../theme/hues';
 
 const row = (label: string, control: Node, hint?: string) => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control);
 const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: string) => { const c = h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }); return h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), c); };
@@ -75,7 +74,7 @@ export function editorDeps(rerender: () => void): EditorDeps {
     backgrounds: { current: () => { const b = getSettings().animBg; return pc() && b && b !== 'off' ? b : null; }, name: bgName },
   };
 }
-const RESET_KEYS = ['theme', 'themeChosen', 'glassBlur', 'accent', 'accentCustom', 'accentPrev', 'darkTone', 'uiMode', 'uiScale', 'glassRail', 'glassBattery', 'themeKeepColours', 'animBg', 'animBgLevel', 'animBgWhere', 'animBgTint', 'animBgReact'] as const;
+const RESET_KEYS = ['theme', 'themeChosen', 'glassBlur', 'amoled', 'accent', 'accentCustom', 'accentPrev', 'darkTone', 'uiMode', 'uiScale', 'glassRail', 'menuStyle', 'glassBattery', 'themeKeepColours', 'animBg', 'animBgLevel', 'animBgWhere', 'animBgTint', 'animBgReact'] as const;
 type AnimPref = NonNullable<Settings['animBg']>; type AnimLevel = NonNullable<Settings['animBgLevel']>;
 /** «Your pictures and videos» chosen in the row while none of them is the background yet: the library shown. */
 let libShown = false;
@@ -213,6 +212,28 @@ async function freshNow(pc: boolean): Promise<number> {
     return n;
   } catch { return 0; }
 }
+/** A computer: the menu as the side panel (icons and names) or as a slim floating rail of icons — a segmented choice,
+ *  switched at once (the shell only changes a class; nothing is rebuilt), kept with the settings. */
+function menuStyleRow(rerender: () => void): HTMLElement {
+  const cur = getSettings().menuStyle === 'rail' ? 'rail' : 'panel';
+  const opts: ['panel' | 'rail', string, string][] = [['panel', t('menuStylePanel'), 'sidebar'], ['rail', t('menuStyleRail'), 'railFloat']];
+  const seg = h('div', { class: 'segmented menu-style-seg', role: 'radiogroup', 'aria-label': t('menuStyle') }, ...opts.map(([v, label, ic]) => h('button', { type: 'button', role: 'radio', 'data-menu-style': v, 'aria-checked': String(cur === v), 'aria-pressed': String(cur === v), tabindex: cur === v ? '0' : '-1',
+    onclick: () => { updateSettings({ menuStyle: v === 'rail' ? 'rail' : undefined }); rerender(); requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-menu-style="${v}"]`)?.focus()); } }, icon(ic), h('span', null, label))));
+  // (A radio group: the arrow keys move the choice.)
+  seg.addEventListener('keydown', (e: KeyboardEvent) => { if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return; e.preventDefault(); const b = seg.querySelector<HTMLElement>(`[data-menu-style="${cur === 'rail' ? 'panel' : 'rail'}"]`); b?.click(); });
+  return h('div', { class: 'row menu-style-row' }, h('span', null, t('menuStyle'), h('small', { class: 'src' }, t('menuStyleHint'))), seg);
+}
+/** The colours chosen, seen at once: a small sample in the app's own parts (text, a button, a chosen chip, a switch, a
+ *  bar), drawn with the live colours — it changes the moment a theme, the accent or «AMOLED black» does. Only a picture:
+ *  nothing in it can be reached or pressed. */
+function themePreviewRow(): HTMLElement {
+  const sw = h('input', { type: 'checkbox', checked: true, tabindex: '-1', 'aria-hidden': 'true' });
+  return h('div', { class: 'row theme-preview-row' }, h('span', null, t('themePreview')),
+    h('div', { class: 'theme-preview', role: 'img', 'aria-label': t('themePreview'), inert: '' },
+      h('b', { class: 'tp-title' }, t('themePreviewTitle')), h('small', { class: 'src tp-text' }, t('themePreviewText')),
+      h('div', { class: 'tp-row' }, h('span', { class: 'btn primary small tp-btn' }, icon('play'), t('play')), h('span', { class: 'chip small on tp-chip' }, t('themePreviewChip')), h('label', { class: 'tp-switch switch-row' }, sw)),
+      h('div', { class: 'task-bar tp-bar' }, h('i', { style: { width: '62%' } }))));
+}
 export function appearanceCard(rerender: () => void): HTMLElement {
   const s = getSettings(); const def = themeById(s.theme);
   const pc = document.documentElement.classList.contains('pc');
@@ -237,8 +258,9 @@ export function appearanceCard(rerender: () => void): HTMLElement {
   const swatches = h('div', { class: 'accent-swatches' },
     ownColours ? h('button', { type: 'button', class: 'swatch theme' + (s.accent === 'theme' ? ' on' : ''), 'data-accent': 'theme', 'aria-label': t('accentTheme'), title: t('accentTheme'), style: { '--sw': (def.dark ?? def.light)!.roles!.primary } }) : null,
     ...[...ACCENTS, ...RETIRED.filter((a) => s.accent === a)].map((a) => h('button', { type: 'button', class: 'swatch' + (s.accent === a ? ' on' : ''), 'data-accent': a, 'aria-label': a, onclick: () => { updateSettings({ accent: a }); rerender(); } })),
-    h('label', { class: 'swatch custom' + (s.accent === 'custom' ? ' on' : ''), title: 'custom' }, h('input', { type: 'color', value: s.accentCustom, oninput: (e: Event) => { const i = e.target as HTMLInputElement; const a = allowedHex(i.value); if (a.moved) { i.value = a.hex; i.dataset.moved = '1'; } updateSettings({ accent: 'custom', accentCustom: a.hex }); },
-      onchange: (e: Event) => { const i = e.target as HTMLInputElement; if (i.dataset.moved) { delete i.dataset.moved; toast(t('editorHueMoved'), 'info'); } } })));
+    // (P15: only the cool and neutral accents above — no free-form colour. One chosen before stays shown, as it is,
+    // while it is in use, so it can be seen and changed.)
+    s.accent === 'custom' ? h('span', { class: 'swatch custom-kept on', 'data-accent': 'custom', role: 'img', 'aria-label': s.accentCustom, title: s.accentCustom, style: { '--sw': s.accentCustom } }) : null);
   const themeSwatch = swatches.querySelector<HTMLElement>('.swatch.theme'); if (themeSwatch) themeSwatch.onclick = () => { updateSettings({ accent: 'theme', accentPrev: getSettings().accent === 'theme' ? getSettings().accentPrev : getSettings().accent }); rerender(); };
   const followsTone = def.classic || !!def.followsAccent && !def.force && !def.dark?.surfaces;
   // (Repository themes and wallpapers not seen yet: «New» on them, a dot on this card's title — from the kept lists, no network.)
@@ -253,14 +275,18 @@ export function appearanceCard(rerender: () => void): HTMLElement {
     gallery,
     def.classic ? null : row(t('glassBlur'), pickButton(t('glassBlur'), [['auto', t('glassBlurAuto')], ['full', t('glassBlurFull'), t('glassBlurFullHint')], ['reduced', t('glassBlurReduced'), t('glassBlurReducedHint')], ['off', t('glassBlurOff'), t('glassBlurOffHint')]], (s.glassBlur ?? 'auto') as BlurPref, (v) => { updateSettings({ glassBlur: v }); rerender(); }, t('close')), glassHint),
     !def.classic && !pc ? toggle(t('glassBattery'), s.glassBattery !== false, (v) => { updateSettings({ glassBattery: v }); rerender(); }, t('glassBatteryHint')) : null,
+    pc ? menuStyleRow(rerender) : null,
     !def.classic && pc ? toggle(t('glassRail'), s.glassRail !== false, (v) => updateSettings({ glassRail: v }), t('glassRailHint')) : null,
     ...(pc ? animRows(rerender) : []),
     def.force ? row(t('uiMode'), h('span', { class: 'src' }, t(def.force === 'dark' ? 'themeDarkOnly' : 'themeLightOnly'))) : row(t('uiMode'), pickButton(t('uiMode'), [['system', t('uiSystem')], ['light', t('uiLight')], ['dark', t('uiDark')]], s.uiMode, (v) => { updateSettings({ uiMode: v as UiMode }); rerender(); }, t('close')), t('uiModeHint')),
-    followsTone ? row(t('darkTone'), pickButton(t('darkTone'), [['default', t('darkToneDefault')], ['grey', t('darkToneGrey')], ['black', t('darkToneBlack')]], s.darkTone, (v) => { updateSettings({ darkTone: v as DarkTone }); rerender(); }, t('close'))) : null,
+    // («AMOLED black»: a phone's and a computer's; over the dark tone, which it makes needless while on.)
+    def.force === 'light' ? null : h('label', { class: 'row switch-row amoled-row' }, h('span', null, t('amoledBlack'), h('small', { class: 'src' }, t('amoledBlackHint'))), h('input', { type: 'checkbox', class: 'amoled-switch', checked: !!s.amoled, onchange: (e: Event) => { updateSettings({ amoled: (e.target as HTMLInputElement).checked || undefined }); rerender(); } })),
+    followsTone && !s.amoled ? row(t('darkTone'), pickButton(t('darkTone'), [['default', t('darkToneDefault')], ['grey', t('darkToneGrey')], ['black', t('darkToneBlack')]], s.darkTone, (v) => { updateSettings({ darkTone: v as DarkTone }); rerender(); }, t('close'))) : null,
     row(t('accent'), swatches, ownColours ? t('accentThemeHint') : undefined),
+    themePreviewRow(),
     h('div', { class: 'row' }, h('span', null, t('appearanceReset'), h('small', { class: 'src' }, t('appearanceResetHint'))), h('button', { type: 'button', class: 'btn text small', onclick: () => {
       const cur = getSettings(); const before = Object.fromEntries(RESET_KEYS.map((k) => [k, cur[k]])) as Partial<Settings>;
-      updateSettings({ theme: DEFAULT_THEME, themeChosen: undefined, glassBlur: 'auto', accent: 'graphite', accentCustom: '#7fb8ff', accentPrev: undefined, darkTone: 'default', uiMode: 'system', uiScale: 100, glassRail: undefined, glassBattery: undefined, themeKeepColours: undefined, animBg: undefined, animBgLevel: undefined, animBgWhere: undefined, animBgTint: undefined, animBgReact: undefined }); reloadThemePictures(); rerender();
+      updateSettings({ theme: DEFAULT_THEME, themeChosen: undefined, glassBlur: 'auto', amoled: undefined, accent: 'graphite', accentCustom: '#7fb8ff', accentPrev: undefined, darkTone: 'default', uiMode: 'system', uiScale: 100, glassRail: undefined, menuStyle: undefined, glassBattery: undefined, themeKeepColours: undefined, animBg: undefined, animBgLevel: undefined, animBgWhere: undefined, animBgTint: undefined, animBgReact: undefined }); reloadThemePictures(); rerender();
       toast(t('appearanceResetDone'), 'info', 6000, { label: t('undo'), run: () => { updateSettings(before); reloadThemePictures(); rerender(); } });
     } }, icon('refresh'), t('appearanceReset'))),
     def.by ? h('div', { class: 'row theme-credit' }, h('span', null, t('themeBy', { who: def.by }), h('small', { class: 'src' }, t('themeLicence'))), h('button', { type: 'button', class: 'btn text small', onclick: () => void import('./licences').then((m) => m.licencesSheet()) }, icon('info'), t('licenses'))) : null);

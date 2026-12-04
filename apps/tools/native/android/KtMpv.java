@@ -32,12 +32,26 @@ final class KtMpv {
     static synchronized KtMpv get() { if (self == null) self = new KtMpv(); return self; }
 
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private boolean created = false; private android.view.TextureView view; private android.view.Surface surface; private WebView web; private android.graphics.drawable.Drawable webBg; private boolean bgSaved = false; private String pendingUrl; private Events events;
+    private volatile boolean created = false; private android.view.TextureView view; private android.view.Surface surface; private WebView web; private android.graphics.drawable.Drawable webBg; private boolean bgSaved = false; private String pendingUrl; private Events events;
     private String voInUse = "gpu";
     /** The video output was switched off when the surface went (the player closed, the app left): it must be switched
      *  back on with the next surface, a file waiting or not — else the next file plays its sound over a black picture. */
     private boolean voOff = false;
     private void voOn() { if (voOff) { voOff = false; MPVLib.setPropertyString("vo", voInUse); } }
+
+    /** The options a file may set when it opens (src/player/mpvOptions.ts MPV_OPEN_OPTIONS: the same pairs, a test
+     *  compares them): the name and the value it goes back to when a file does not send it (null: left as it is;
+     *  "=base": the value set when mpv was made). */
+    // open-options:begin
+    static final String[][] OPEN_OPTIONS = {
+        { "aid", "auto" }, { "sid", "auto" }, { "alang", "" }, { "slang", "" }, { "speed", "1" }, { "volume", null }, { "user-agent", "libmpv" }, { "http-header-fields", "" },
+        { "hwdec", null }, { "deband", null }, { "vf", "" }, { "sub-ass-override", "scale" }, { "blend-subtitles", "no" }, { "sub-ass-scale-with-window", "no" },
+        { "audio-channels", null }, { "volume-max", "130" },
+        { "cache", "=base" }, { "cache-secs", "1000" }, { "demuxer-readahead-secs", "1" }, { "demuxer-max-bytes", "=base" },
+    };
+    // open-options:end
+    private final java.util.Map<String, String> base = new java.util.HashMap<>();
+    private final java.util.Map<String, String> early = new java.util.LinkedHashMap<>();
 
     static File libDir(android.content.Context ctx) { return new File(KtPacks.dir(ctx, "mpv"), "usr/lib"); }
     static boolean available(android.content.Context ctx) { return KtPacks.installed(ctx, "mpv") != null && libDir(ctx).isDirectory(); }
@@ -66,9 +80,9 @@ final class KtMpv {
         MPVLib.setOptionString("sub-auto", "no");
         MPVLib.setOptionString("embeddedfonts", "yes");
         long megs = Build.VERSION.SDK_INT >= 27 ? 64 : 32;
-        MPVLib.setOptionString("demuxer-max-bytes", String.valueOf(megs << 20));
+        MPVLib.setOptionString("demuxer-max-bytes", String.valueOf(megs << 20)); base.put("demuxer-max-bytes", String.valueOf(megs << 20));
         MPVLib.setOptionString("demuxer-max-back-bytes", String.valueOf(megs << 20));
-        MPVLib.setOptionString("cache", "yes");
+        MPVLib.setOptionString("cache", "yes"); base.put("cache", "yes");
         // (Saved frames go through shot() below: written by mpv into the app's own cache — always writable — and then
         // handed to the phone's picture store. A public folder written by path fails silently on Android 11+.)
         MPVLib.setOptionString("screenshot-template", "%F-%wH.%wM.%wS.%wT");
@@ -92,7 +106,7 @@ final class KtMpv {
             @Override public void event(int id) { try { JSONObject o = new JSONObject(); o.put("event", id == MPVLib.MPV_EVENT_FILE_LOADED ? "loaded" : id == MPVLib.MPV_EVENT_END_FILE ? "end" : id == MPVLib.MPV_EVENT_PLAYBACK_RESTART ? "restart" : id == MPVLib.MPV_EVENT_SEEK ? "seek" : id == MPVLib.MPV_EVENT_START_FILE ? "start" : "e" + id); Events e = events; if (e != null) e.on(o); } catch (Exception ignored) {} }
         });
         MPVLib.addLogObserver((prefix, level, text) -> { if (level <= 20) { try { JSONObject o = new JSONObject(); o.put("log", prefix + ": " + text.trim()); Events e = events; if (e != null) e.on(o); } catch (Exception ignored) {} } });
-        created = true;
+        synchronized (early) { created = true; for (java.util.Map.Entry<String, String> kv : early.entrySet()) MPVLib.setPropertyString(kv.getKey(), kv.getValue()); early.clear(); }
     }
     private void tell(String property, Object value) {
         Events e = events; if (e == null) return;
@@ -107,7 +121,13 @@ final class KtMpv {
                 ensure(a);
                 // (Per file: where it starts, the tracks and languages wanted, the decoding — each set before it loads.)
                 MPVLib.setOptionString("start", opt.has("start") ? opt.optString("start") : "none");
-                for (String k : new String[] { "aid", "sid", "alang", "slang", "speed", "volume", "hwdec", "user-agent", "http-header-fields", "deband", "audio-channels" }) { String v = opt.optString(k, ""); if (!v.isEmpty()) MPVLib.setOptionString(k, v); }
+                // (Every option the page may send (OPEN_OPTIONS): the value asked for, else the one it goes back to, so one
+                // turned off does not linger from the last file; a name not in the list is not applied.)
+                for (String[] kv : OPEN_OPTIONS) {
+                    String v = opt.has(kv[0]) ? opt.optString(kv[0], "") : null;
+                    if (v == null) v = kv[1] == null ? null : kv[1].equals("=base") ? base.get(kv[0]) : kv[1];
+                    if (v != null) MPVLib.setOptionString(kv[0], v);
+                }
                 // (A different output asked for: taken now when a surface is there, else when the next one comes.)
                 { String vo = opt.optString("vo", ""); if (!vo.isEmpty() && !vo.equals(voInUse)) { voInUse = vo; if (surface != null && !voOff) MPVLib.setPropertyString("vo", vo); else voOff = true; } }
                 if (opt.optBoolean("paused", false)) MPVLib.setPropertyBoolean("pause", true); else MPVLib.setPropertyBoolean("pause", false);
@@ -200,6 +220,9 @@ final class KtMpv {
             return r;
         } finally { tmp.delete(); }
     }
-    void set(String name, String value) { if (created) MPVLib.setPropertyString(name, value); }
+    /** A property set while playing (any name: af, audio-delay, volume, sub-delay…). Before mpv is made (the page sets
+     *  the sound right after asking to open, while the open still waits on the UI thread) it is kept and set once mpv
+     *  is there, never dropped. */
+    void set(String name, String value) { synchronized (early) { if (!created) { early.put(name, value); return; } } MPVLib.setPropertyString(name, value); }
     String getString(String name) { return created ? MPVLib.getPropertyString(name) : null; }
 }

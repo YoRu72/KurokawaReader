@@ -17,6 +17,8 @@ export interface Settings {
   /** The interface's size, in percent (phones with big system fonts want less). */
   uiScale: number;
   darkTone: DarkTone;
+  /** «AMOLED black» (P15): in the dark, every theme's ground and surfaces true black — a phone's and a computer's. */
+  amoled?: boolean;
   accent: Accent;
   accentCustom: string;
   /** The accent before a theme's own colours were taken (given back when a theme that follows the accent is chosen). */
@@ -31,6 +33,8 @@ export interface Settings {
   glassBlur?: BlurPref;
   /** A phone: lighter glass while the battery is low (default on). A computer: the sidebar in glass, or solid (default glass). */
   glassBattery?: boolean; glassRail?: boolean;
+  /** A computer: the menu as the side panel with names ('panel', the default) or a slim floating rail of icons ('rail'). */
+  menuStyle?: 'panel' | 'rail';
   /** A computer: the animated background (theme/animbg.ts) — off unless chosen —, how much it moves, and the seed its
    *  shapes and places come from (fixed: the same background each start). */
   animBg?: 'off' | 'match' | 'drift' | 'flow' | `scene:${string}`; animBgLevel?: 'full' | 'reduced' | 'still'; animBgSeed?: number;
@@ -130,7 +134,7 @@ export interface Settings {
   animeQuality: '' | '2160' | '1080' | '720' | '480';
   animeAdult: boolean;
   animeTitleLang: 'preferred' | 'romaji' | 'english' | 'native';
-  /** Where the Anime catalogue is read from: AniList with the mirror (MyAnimeList through Jikan) beside it, AniList only, the mirror only. */
+  /** Where the Anime catalogue is read from: AniList with the mirror (MyAnimeList through a public mirror API) beside it, AniList only, the mirror only. */
   animeSource?: 'auto' | 'anilist' | 'mirror';
   /** Subtitles: the languages wanted, in order (the one list the pack matcher, the search, the auto-find and the player's
    *  choice of the video's own tracks read). */
@@ -177,7 +181,7 @@ export interface Settings {
   net?: Partial<import('./downloads/net').NetPrefs>;
   miniAuto?: boolean;
   /** A folder of fonts for styled subtitles (the Player add-on). */
-  playerFontsDir?: string; /** A computer's installed fonts used for styled subtitles (on unless turned off). */ playerSystemFonts?: boolean; /** Slow mode on: the limits it replaced, put back when it is turned off. */ slowMode?: { prev?: { down: number; up: number } }; /** Finished entries cleared from the list after this many days (0: never; the files stay). */ dlAutoClean?: number; /** When downloads may run (Wi-Fi only, not on a low battery) and the computer's side (kept awake, when all are done). */ power?: import('./downloads/power').Power; /** The player's engine on Android: mpv (when its pack is here; the default) or the web view's own. */ playerEngine?: 'mpv' | 'web';
+  playerFontsDir?: string; /** A computer's installed fonts used for styled subtitles (on unless turned off). */ playerSystemFonts?: boolean; /** Slow mode on: the limits it replaced, put back when it is turned off. */ slowMode?: { prev?: { down: number; up: number } }; /** Finished entries cleared from the list after this many days (0: never; the files stay). */ dlAutoClean?: number; /** When downloads may run (Wi-Fi only, not on a low battery) and the computer's side (kept awake, when all are done). */ power?: import('./downloads/power').Power; /** The player's engine on Android: mpv (when its pack is here; the default) or the web view's own. */ playerEngine?: 'auto' | 'mpv' | 'web'; /** Android: a source that fails on one engine is tried once on the other (on unless turned off). */ engineSwitchOnError?: boolean; /** A computer: the outside mpv, when one is found, when the in-app player cannot play a source (on unless turned off). */ recoverExternal?: boolean; /** mpv's buffering (src/player/buffer.ts), clamped per platform when read. */ playerBuffer?: Partial<import('./player/buffer').BufferPrefs>; /** Skip segments (src/player/skipPrefs.ts): the buttons, auto-skip per kind (all off), the shared skip-times source (on; an empty address is its built-in one). */ playerSkip?: { buttons?: boolean; auto?: Partial<Record<import('./player/segments').SkipKind, boolean>>; /** The shared skip-times source asked (on unless turned off). */ shared?: boolean; /** An address of one's own (unset or '': the built-in one). */ base?: string; /** Intros and credits found by sound in a local series (on a computer on, on a phone off, unless set). */ sound?: boolean }; /** A quiet overlay after 5 s paused (on unless turned off). */ playerPauseOverlay?: boolean; /** The system's media controls and a keyboard's media keys (on unless turned off). */ playerMediaKeys?: boolean; /** The next-episode card's timing and «Still watching?» (src/player/nextRules.ts). */ playerNext?: Partial<import('./player/nextRules').NextPrefs>;
   /** More folders for the anime library. */
   animeLibraryDirs?: string[];
   /** another app's «hide spoilers»: episodes past the one you are on keep their titles and pictures hidden. */
@@ -205,6 +209,10 @@ export interface Settings {
   tvFollows?: import('./tv/library').Follow[];
   /** Discover rows of manifest add-on catalogues the user hid (`addonId:type:catalogId`). */
   tvHiddenRows?: string[];
+  /** The home pages: titles not out yet left out of the rows and the hero. */
+  hideUnreleased?: boolean;
+  /** Where the home hero's titles come from (ui/homeHero.ts heroSource): «first-rows», «off», or row keys. */
+  homeHeroSource?: 'first-rows' | 'off' | string[];
   /** another app's lookup preference: among equally good releases, the best quality, the smallest, or the most seeded. */
   animeLookup?: 'quality' | 'size' | 'seeders';
   /** The antivirus check after a download (the computer): which scanner, a command of one's own, which kinds of file. */
@@ -215,7 +223,7 @@ export interface Settings {
   archiveKeepFree: number; archiveVerifyFirst: boolean; archiveCloseWhenDone: boolean;
   /** The Video add-on: the quality taken when none is picked, the container, the cover and sponsor-skip. */
   videoQuality: 'best' | '2160' | '1440' | '1080' | '720' | '480' | 'audio'; videoContainer: 'mp4' | 'mkv' | 'webm'; videoEmbedThumb: boolean; videoSponsor: boolean;
-  /** SponsorBlock: cut the segments out, or mark them as chapters; which categories (comma-separated yt-dlp names). */
+  /** Sponsor segments: cut the segments out, or mark them as chapters; which categories (comma-separated yt-dlp names). */
   videoSponsorMode?: 'off' | 'remove' | 'mark'; videoSponsorCats?: string[];
   /** Sidecars beside finished videos for media servers: a media-server .nfo (and the info.json kept), the cover picture. */
   sidecarNfo?: boolean; sidecarKeepJson?: boolean; sidecarCover?: boolean;
@@ -346,8 +354,12 @@ export function applyChrome(s: Settings = current): void {
   const zoom = ((s.uiScale || 100) / 100) * (def.scale ?? 1);
   (html.style as CSSStyleDeclaration & { zoom?: string }).zoom = Math.abs(zoom - 1) > 0.001 ? String(+zoom.toFixed(3)) : '';
   html.dataset.dark = s.darkTone;
+  // («AMOLED black»: true-black ground and surfaces in the dark, whatever the theme — styles/base.css.)
+  if (s.amoled && !light) html.dataset.amoled = '1'; else delete html.dataset.amoled;
   html.dataset.accent = s.accent === 'theme' ? (useThemeColours ? 'theme' : 'graphite') : s.accent;
   if (s.glassRail === false) html.dataset.railGlass = 'off'; else delete html.dataset.railGlass;
+  // (The menu's style: read by the CSS only on a computer — html.pc[data-menu='rail'], styles/pclayout.css.)
+  html.dataset.menu = s.menuStyle === 'rail' ? 'rail' : 'panel';
   const roles = ['--md-primary', '--md-on-primary', '--md-primary-container', '--md-on-primary-container', '--md-secondary-container', '--md-on-secondary-container', '--md-tertiary-container', '--md-on-tertiary-container'];
   if (s.accent === 'custom') applyCustomAccent(html, s.accentCustom, light); else if (!useThemeColours) roles.forEach((k) => html.style.removeProperty(k));
   // (A theme's own colours while one background is shown — a computer's — over the accent.)
@@ -355,7 +367,7 @@ export function applyChrome(s: Settings = current): void {
   if (per) for (const [k, v] of Object.entries(per)) html.style.setProperty(`--md-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`, v);
   const meta = document.querySelector('meta[name="theme-color"]');
   // (The theme's ground: glass themes their own, Expressive 3 the dark tone's or its soft light one.)
-  if (meta) meta.setAttribute('content', got.ground);
+  if (meta) meta.setAttribute('content', s.amoled && !light ? '#000000' : got.ground);
 }
 // (The system's wishes and the battery change while the app is open: the blur follows.)
 if (typeof matchMedia === 'function') for (const q of ['(prefers-reduced-transparency: reduce)', '(prefers-reduced-motion: reduce)']) matchMedia(q).addEventListener?.('change', () => applyChrome());

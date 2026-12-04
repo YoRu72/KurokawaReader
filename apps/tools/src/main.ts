@@ -2,23 +2,31 @@ import './styles/fonts.css';
 import './styles/base.css';
 import './styles/tools.css';
 import './styles/anime.css';
+import './styles/cards.css';
+import './styles/home.css';
+import './styles/tap.css';
 import './styles/capture.css';
 import './theme/glass.css';
 import './theme/gallery.css';
 import './theme/editor.css';
 import './styles/glass-tools.css';
-import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t } from './i18n';
+import './styles/pclayout.css';
+import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t, localDigits } from './i18n';
 import { onRoute, parseRoute, navigate, sectionOfRoute, type Route } from './router';
 import { h, icon, closeSheets } from './ui/dom';
 import { noteTab, tabPath } from './ui/backstack';
 const backNav = () => import('./ui/backnav');
 import { applyChrome, onSettingsChange, getSettings, MAIN_NOTE_KEY } from './settings';
+import { migrate as migrateProfiles, askAtStart, activeProfile, profiles, PROFILE_COLORS, PROFILE_GLYPHS } from './library/profiles';
+import './styles/library.css';
+import './styles/sync.css';
 import { navPlacesAll, phoneSplit } from './ui/navPlaces';
 import { registerNativePlugins, isNative, nativePlatform } from './native';
 import { downloadsView } from './views/downloads';
 // (undo-redo) The snackbar's Undo / Redo, a computer's Ctrl+Z, and a settings restore that can still be taken back.
 import './styles/undo.css';
 import { wireUndoKeys } from './ui/undo';
+import { streamHooks } from './streams/hooks';
 import { brandIcon, applyBrandIcon } from './ui/brandIcon';
 // (The icon of the user's choosing on the page's own little icon too, from the start.)
 applyBrandIcon();
@@ -53,15 +61,16 @@ const isPc = () => (!!window.kurokawaTools && matchMedia('(min-width: 720px)').m
 let nav: HTMLElement | null = null;
 function buildNav(): HTMLElement {
   const pc = isPc(); const dests = DESTS();
-  const items = dests.map(([name, ic, key, go]) => h('button', { type: 'button', class: pc ? 'rail-item' : 'nav-item', 'data-dest': name, onclick: go, title: t(key as 'navDownloads') },
+  // (Each place named for the screen reader and the tooltip too: the floating rail shows no names — styles/pclayout.css.)
+  const items = dests.map(([name, ic, key, go]) => h('button', { type: 'button', class: pc ? 'rail-item' : 'nav-item', 'data-dest': name, onclick: go, title: pc ? null : t(key as 'navDownloads'), 'aria-label': pc ? t(key as 'navDownloads') : null, 'data-tip': pc ? t(key as 'navDownloads') : null },
     h('span', { class: pc ? 'rail-pill' : 'nav-pill' }, icon(ic)), h('span', { class: pc ? 'rail-label' : 'nav-label' }, t(key as 'navDownloads'))));
   // (A computer: a sidebar — the app's name, «New download», each place by its icon and its name —, folded down to
   // the icons by its button or when the window is narrow.)
-  if (pc) return h('nav', { class: 'nav-rail', 'aria-label': t('appName') },
+  if (pc) return railKeys(h('nav', { class: 'nav-rail', 'aria-label': t('appName') },
     h('div', { class: 'rail-brand' }, h('img', { src: brandIcon() || 'icons/icon.svg', alt: '', 'data-brand': '' }), h('b', { class: 'rail-name' }, t('appName')),
       h('button', { type: 'button', class: 'icon-btn rail-fold', title: t('railFold'), 'aria-label': t('railFold'), onclick: () => { const mini = !document.documentElement.classList.contains('rail-mini'); try { localStorage.setItem(RAIL_KEY, mini ? '1' : '0'); } catch { /* private */ } fitRail(); } }, icon('sidebar'))),
-    h('button', { type: 'button', class: 'rail-fab', title: t('addDownload'), 'aria-label': t('addDownload'), 'aria-haspopup': 'menu', onclick: (e: Event) => { const b = e.currentTarget as HTMLElement; void import('./views/fabMenu').then((m) => m.fabMenu(b)); } }, icon('plus'), h('span', { class: 'rail-fab-label' }, t('addDownload'))),
-    h('div', { class: 'rail-items' }, ...items.slice(0, -1)), h('div', { class: 'rail-end' }, items[items.length - 1]));
+    h('button', { type: 'button', class: 'rail-fab', 'aria-label': t('addDownload'), 'data-tip': t('addDownload'), 'aria-haspopup': 'menu', onclick: (e: Event) => { const b = e.currentTarget as HTMLElement; void import('./views/fabMenu').then((m) => m.fabMenu(b)); } }, icon('plus'), h('span', { class: 'rail-fab-label' }, t('addDownload'))),
+    h('div', { class: 'rail-items' }, ...items.slice(0, -1)), h('div', { class: 'rail-end' }, profileButton(), items[items.length - 1])));
   // (A phone with more places than fit: the reader's main ones, then «≡» at the end — the rest, Settings among them.)
   const split = phoneSplit(getSettings(), dests);
   if (!split) return h('nav', { class: 'bottom-nav', 'aria-label': t('appName') }, ...items);
@@ -70,7 +79,38 @@ function buildNav(): HTMLElement {
   h('span', { class: 'nav-pill' }, icon('menu')), h('span', { class: 'nav-label' }, t('navMore')));
   return h('nav', { class: 'bottom-nav has-more', 'aria-label': t('appName') }, ...split.main.map((d) => items[dests.indexOf(d)]), more);
 }
+/** The computer's menu: the profile in use (its colour and glyph); a click opens «Who is watching?» to switch. */
+function profileButton(): HTMLElement {
+  const p = activeProfile(); const name = p.name || t('profileN', { n: localDigits(profiles().indexOf(p) + 1 || 1) }); const label = t('profileSwitchNamed', { name: `\u2068${name}\u2069` });
+  return h('button', { type: 'button', class: 'rail-item rail-profile', 'aria-label': label, 'data-tip': label, onclick: () => void import('./views/profilesUi').then((m) => m.chooser()) },
+    h('span', { class: 'rail-pill' }, h('span', { class: 'prof-av small', style: { '--prof-c': PROFILE_COLORS[p.color] ?? PROFILE_COLORS[0] }, 'aria-hidden': 'true' }, icon(PROFILE_GLYPHS[p.glyph] ?? 'user'))), h('span', { class: 'rail-label', dir: 'auto' }, name));
+}
 const RAIL_KEY = 'kt.rail.mini';
+/** The phone's bar: a place's name too long for its slot («TV & Movies» at 360 px) made smaller, down to 10 px, then
+ *  set on two lines — never cut by an ellipsis. Measured after the bar is laid out, and again when the width changes. */
+function fitNavLabels(): void {
+  requestAnimationFrame(() => {
+    if (!nav || isPc()) return;
+    nav.querySelectorAll<HTMLElement>('.nav-label').forEach((l) => {
+      l.classList.remove('fit2'); l.style.fontSize = ''; if (getComputedStyle(l).display === 'none') return;
+      let px = parseFloat(getComputedStyle(l).fontSize) || 12;
+      while (l.scrollWidth > l.clientWidth + 0.5 && px > 10) { px -= 0.5; l.style.fontSize = `${px}px`; }
+      if (l.scrollWidth > l.clientWidth + 0.5) l.classList.add('fit2');
+    });
+  });
+}
+window.addEventListener('resize', () => { if (!isPc()) fitNavLabels(); }, { passive: true });
+/** The menu's buttons in a row for the keys: Tab reaches each as before; the arrow keys (up and down, and the reading
+ *  direction's two) move between them, Home and End go to the first and the last. */
+function railKeys(nav: HTMLElement): HTMLElement {
+  nav.addEventListener('keydown', (e: KeyboardEvent) => {
+    const keys = ['ArrowUp', 'ArrowDown', 'Home', 'End']; if (!keys.includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+    const all = [...nav.querySelectorAll<HTMLElement>('button')].filter((b) => b.offsetParent !== null); const i = all.indexOf(document.activeElement as HTMLElement); if (i < 0) return;
+    const j = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length;
+    e.preventDefault(); all[j].focus();
+  });
+  return nav;
+}
 /** The animated background (a computer, when chosen): its module fetched only then, after the first screen. */
 let abg = false;
 function animBg(): void { const s = getSettings(); if (!abg && !(isPc() && s.animBg && s.animBg !== 'off')) return; abg = true; void import('./theme/animbg').then((m) => m.syncAnimBg()); }
@@ -82,8 +122,8 @@ function fitRail(): void {
 window.addEventListener('resize', () => { if (isPc()) fitRail(); }, { passive: true });
 function placeNav(): void {
   nav?.remove(); nav = buildNav(); nav.dataset.addons = navKey(getSettings()); nav.dataset.count = String(nav.querySelectorAll('[data-dest]').length);
-  document.documentElement.classList.toggle('pc', isPc()); if (isPc()) fitRail();
-  if (isPc()) document.body.prepend(nav); else document.body.append(nav); void import('./ui/keyboard').then((m) => m.watchKeyboard());
+  document.documentElement.classList.toggle('pc', isPc()); if (isPc()) { fitRail(); void import('./ui/pcShell').then((m) => m.startPcShell(nav!)); }
+  if (isPc()) document.body.prepend(nav); else { document.body.append(nav); fitNavLabels(); } void import('./ui/keyboard').then((m) => m.watchKeyboard());
   markNav(parseRoute()); if (abg) animBg();
 }
 const destOf = sectionOfRoute;
@@ -181,6 +221,8 @@ function mountInner(route: Route): void {
 await Promise.all([loadLang(getLang()), window.kurokawaTools?.ready?.()]);
 /** `fn` once, after the next frame is drawn (or 120 ms, when no frame comes — a hidden window). */
 function afterFirstPaint(fn: () => void): void { let done = false; const go = () => { if (done) return; done = true; fn(); }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 120); }
+// (Profiles: the registry made once — the data already here is the first profile —, deleted ones emptied.)
+try { migrateProfiles({ hideUnreleased: getSettings().hideUnreleased }); } catch { /* storage closed: the first profile as ever */ }
 registerNativePlugins();
 applyDocumentLang();
 applyChrome();
@@ -202,6 +244,7 @@ else {
   // choices are in force before any download moves; the hand-over's hooks are there for the shell and the tests.)
   void backNav().then((m) => m.wirePcBack());
   wireUndoKeys();
+  streamHooks.recordWhere = (id, names) => { void import('./tv/alerts').then((m) => m.recordWhere(id, names)); };
   onSettingsChange((s) => { applyChrome(s); const want = navKey(s); if ((nav?.dataset.addons ?? '') !== want) placeNav(); animBg(); });
   void import('./downloads/power').then((m) => m.applyPower());
   // (Once after 0.21 moved an install back to «Expressive 3»: the snackbar that says so and can undo it.)
@@ -237,12 +280,16 @@ else {
   if (getSettings().addons.includes('archives')) void import('./archives/auto').then((m) => m.watchArchives());
   if (getSettings().addons.includes('video')) void import('./video/queue').then((m) => m.applyVideoQueue());
   onLangChange(() => { currentKey = ''; placeNav(); mount(parseRoute()); });
+  // (F5 on a computer — ui/pcKeys.ts —: the page in front made anew, its data asked for again.)
+  window.addEventListener('kt:remount', () => { currentKey = ''; mount(parseRoute()); });
   // (The phone: where the page is, kept as it moves — read once, before this start could write over it, for the page that
   // comes back after Android ended its renderer; ui/restore.ts decides whether this start is such a return.)
   const ROUTE_KEY = 'kt.resume.route'; let routeWas: string | null = null;
   if (nativePlatform() === 'android') { try { routeWas = localStorage.getItem(ROUTE_KEY); } catch { /* none */ } addEventListener('hashchange', () => { try { localStorage.setItem(ROUTE_KEY, location.hash.slice(0, 2000)); } catch { /* none */ } }); }
   onRoute(mount);
   mount(parseRoute());
+  // («Who is watching?» at the start: several profiles and «Ask at start», or a PIN on the one in use.)
+  if (askAtStart()) void import('./views/profilesUi').then((m) => m.chooser({ start: true }));
   if (nativePlatform() === 'android') void import('./ui/restore').then((m) => m.afterRendererLoss(routeWas)).catch(() => undefined);
   // (Another app's «pick a file» waiting when the page starts — the app opened cold by the request, the hand-over's own
   // address lost —: the picker, once the hand-over has had its moment.)
@@ -276,6 +323,7 @@ else {
   void import('./downloads/background').then((m) => { m.startScheduler(); m.startClipboardWatch((text) => void import('./views/add').then((a) => a.addSheet(text))); });
   if (getSettings().addons.includes('anime')) void import('./anime/auto').then((m) => m.startAuto());
   if (getSettings().addons.includes('tv')) void import('./tv/auto').then((m) => m.startTvAuto());
+  void import('./tv/alerts').then((m) => m.startAlerts());
   void import('./downloads/trash').then((m) => m.startTrash());
   void import('./ui/crash').then((m) => m.showLastCrash());
   // (Public trackers for torrents, refreshed daily, handed to the phone's engine.)
@@ -308,7 +356,7 @@ else {
   // (A video or a sound opened with «Kurokawa Player» from another app: straight into the player, where it asked.)
   // (A phone app's answer that came after Android let this app go: Capacitor hands it back on the next start.)
   try { (window.Capacitor as unknown as { Plugins?: { App?: { addListener?(ev: string, fn: (r: { pluginId?: string; methodName?: string; data?: unknown }) => void): unknown } } } | undefined)?.Plugins?.App?.addListener?.('appRestoredResult', (r) => { if (r?.pluginId === 'KurokawaTools' && r.methodName === 'openPlayerApp') void import('./player/external/run').then((m) => m.restoredResult(r.data as never)); }); } catch { /* no App plugin */ }
-  window.addEventListener('kt:play', (e) => { const d = (e as CustomEvent<{ url: string; name: string; path?: string; position?: number; headers?: Record<string, string>; subs?: string[] }>).detail; if (!d?.url) return; void import('./views/player').then((m) => m.openPlayer(d.url, d.name || 'video', { localPath: d.path, startAt: d.position, headers: d.headers, forCaller: true, subtitles: (d.subs ?? []).map((u, i) => ({ url: u, name: u.split('/').pop()?.split('?')[0] || `subtitle ${i + 1}`, isDefault: i === 0 })) })); });
+  window.addEventListener('kt:play', (e) => { const d = (e as CustomEvent<{ url: string; name: string; path?: string; position?: number; headers?: Record<string, string>; subs?: string[]; meta?: { title?: string; anilistId?: number; imdbId?: string; season?: number; episode?: number } }>).detail; if (!d?.url) return; void import('./views/player').then((m) => m.openPlayer(d.url, d.name || 'video', { localPath: d.path, startAt: d.position, headers: d.headers, forCaller: true, ...(d.meta ? { meta: d.meta } : {}), subtitles: (d.subs ?? []).map((u, i) => ({ url: u, name: u.split('/').pop()?.split('?')[0] || `subtitle ${i + 1}`, isDefault: i === 0 })) })); });
   window.addEventListener('kt:open', (e) => { const u = (e as CustomEvent<string>).detail; if (u) navigate(`/add?u=${encodeURIComponent(u)}`); });
   // (The app started again while a video was open in its player: back to that page, its history — player/returnTo.ts.)
   try { if (localStorage.getItem('kt.tmp.playerFrom')) void import('./player/returnTo').then((m) => m.restoreAtStart()); } catch { /* none */ }

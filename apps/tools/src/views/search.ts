@@ -1,4 +1,4 @@
-// Torrent search, as another app does it: what is typed is looked up on AniList and IMDb (through the catalogue) as covers to
+// Torrent search, as another app does it: what is typed is looked up on AniList and tt-id (through the catalogue) as covers to
 // pick from, while every torrent-search add-on is asked; the releases that come back are taken apart and put
 // under the work each belongs to — its cover, title, year and ids — the best releases first. Picking a work
 // asks the sources again by its ids (a series by season and episode), and an anime opens its own page when
@@ -6,6 +6,8 @@
 import { h, icon, iconButton, toast } from '../ui/dom';
 import { t, formatBytes, localDigits, countResults } from '../i18n';
 import { navigate } from '../router';
+import { poster } from '../ui/discover';
+import { skeletonCards, skeletonRows } from '../ui/cards';
 import { getSettings } from '../settings';
 import { lookup, enrich, type TitleCard } from '../subs/lookup';
 import { runSearch, searchSources, warmSources, addResult, type SearchResult, type TitleCtx } from '../addons/search';
@@ -18,9 +20,9 @@ const QUAL = ['2160p', '1080p', '720p', '480p'];
 export function searchView(q?: string): HTMLElement & { dispose?: () => void } {
   const input = h('input', { type: 'search', class: 'search-input', placeholder: t('torrentSearchHint'), value: q ?? '', dir: 'auto', enterkeyhint: 'search' }) as HTMLInputElement;
   const body = h('div', { class: 'body search-body' });
-  const root = h('div', { class: 'view search-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navSearch'))), h('div', { class: 'topbar-actions' }, iconButton('puzzle', t('addons'), () => navigate('/settings/addons')))), body) as HTMLElement & { dispose?: () => void };
+  const root = h('div', { class: 'view search-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('torrentSearch'))), h('div', { class: 'topbar-actions' }, iconButton('puzzle', t('addons'), () => navigate('/settings/addons')))), body) as HTMLElement & { dispose?: () => void };
   let token = 0; let picked: TitleCard | null = null; let season: number | undefined; let episode: number | undefined; let qual = ''; let sort: 'seeds' | 'size' | 'name' = 'seeds';
-  const cards = h('div', { class: 'title-cards' }); const pickedBox = h('div'); const status = h('div', { class: 'chips provider-chips' }); const tools = h('div', { class: 'chip-row wrap search-tools' }); const list = h('div', { class: 'release-groups' });
+  const cards = h('div', { class: 'title-cards kc-row' }); const pickedBox = h('div'); const status = h('div', { class: 'chips provider-chips' }); const tools = h('div', { class: 'chip-row wrap search-tools' }); const list = h('div', { class: 'release-groups' });
   body.append(h('form', { class: 'search-form', onsubmit: (e: Event) => { e.preventDefault(); picked = null; void find(); } }, input), cards, pickedBox, status, tools, list);
   let found: TitleCard[] = []; let results: SearchResult[] = []; const matched = new Map<string, TitleCard | null>();
   // (While typing: the works it may be, as covers, before Enter — the sources are asked on Enter or a cover's tap.)
@@ -37,14 +39,12 @@ export function searchView(q?: string): HTMLElement & { dispose?: () => void } {
     if (!s) { cards.replaceChildren(); return; }
     navigate(`/search?q=${encodeURIComponent(s)}`, true);
     if (await empty()) return;
-    cards.replaceChildren(h('div', { class: 'center small' }, h('div', { class: 'spinner small' })));
+    cards.replaceChildren(...skeletonCards('poster', 4));
     void lookup(s, getSettings().animeAdult).then((c) => { if (my !== token) return; found = c; drawCards(); regroup(); }).catch(() => { if (my === token) cards.replaceChildren(); });
     await search(s, undefined, my);
   };
   const drawCards = () => {
-    cards.replaceChildren(...found.slice(0, 14).map((c) => h('button', { type: 'button', class: 'title-card' + (picked === c ? ' on' : ''), onclick: () => void pick(c) },
-      c.cover ? h('img', { src: c.cover, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : h('span', { class: 'title-noimg' }, icon(c.kind === 'anime' ? 'tv' : 'film')),
-      h('span', { class: 'title-text' }, h('b', { dir: 'auto' }, c.title), h('small', { class: 'src' }, [kindName(c.kind), c.year ? localDigits(c.year, 'prose') : ''].filter(Boolean).join(' · '))))));
+    cards.replaceChildren(...found.slice(0, 14).map((c) => { const el = poster({ image: c.cover, title: c.title, sub: [kindName(c.kind), c.year ? localDigits(c.year, 'prose') : ''].filter(Boolean).join(' · '), onClick: () => void pick(c) }); el.classList.toggle('on', picked === c); return el; }));
   };
   const pick = async (c: TitleCard) => {
     if (picked === c) { picked = null; drawCards(); pickedBox.replaceChildren(); void find(); return; }
@@ -71,7 +71,7 @@ export function searchView(q?: string): HTMLElement & { dispose?: () => void } {
   const search = async (query: string, ctx: TitleCtx | undefined, my: number) => {
     const srcs = await searchSources(); if (my !== token) return;
     status.replaceChildren(...srcs.map((a) => h('span', { class: 'chip small busy', dataset: { id: a.id } }, h('span', { class: 'spinner tiny' }), a.name)));
-    list.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner' })));
+    list.replaceChildren(skeletonRows(5));
     await runSearch(query, ctx, (a, res) => {
       if (my !== token) return;
       const chip = status.querySelector<HTMLElement>(`[data-id="${CSS.escape(a.id)}"]`);
@@ -95,7 +95,7 @@ export function searchView(q?: string): HTMLElement & { dispose?: () => void } {
       h('span', { class: 'chip-sep' }),
       h('button', { type: 'button', class: 'chip small', onclick: () => { sort = sort === 'seeds' ? 'size' : sort === 'size' ? 'name' : 'seeds'; draw(); } }, icon('sort'), t(sort === 'seeds' ? 'sortSeeds' : sort === 'size' ? 'sortSize' : 'sortName')),
     ] : []));
-    if (!rows.length) { list.replaceChildren(busy ? h('div', { class: 'center' }, h('div', { class: 'spinner' })) : h('p', { class: 'empty small' }, t('noResults'))); return; }
+    if (!rows.length) { list.replaceChildren(busy ? skeletonRows(5) : h('p', { class: 'empty small' }, t('noResults'))); return; }
     // When a work is picked, everything is under it.
     if (picked) {
       // Under the picked work: what the id-searching sources returned for it, and the named releases that are it.

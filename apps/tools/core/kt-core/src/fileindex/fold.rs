@@ -9,6 +9,7 @@
 //! - Japanese: a kana followed by the combining (semi-)voiced mark is composed (か + ゙ = が), so a decomposed name
 //!   matches what is typed; the marks are not dropped (が and か stay distinct);
 //! - full-width ASCII (ＡＢＣ１２３) is plain ASCII.
+//!
 //! Pure, std only. Not a normaliser: what is not listed here is compared as it is (documented in the module).
 
 /// The folded form of `s`. Plain lower-case ASCII comes back unchanged (callers keep one copy then).

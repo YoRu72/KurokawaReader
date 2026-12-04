@@ -379,7 +379,7 @@ impl Index {
 
     /// Adds one entry under `parent` (NONE: a root node). Names longer than 65 535 bytes are refused (None).
     pub(crate) fn insert_raw(&mut self, parent: EntryId, name: &[u8], folded: Option<&str>, meta: Meta, extra: u8) -> Option<EntryId> {
-        if name.len() > u16::MAX as usize || folded.map_or(false, |f| f.len() > u16::MAX as usize) {
+        if name.len() > u16::MAX as usize || folded.is_some_and(|f| f.len() > u16::MAX as usize) {
             return None;
         }
         let i = self.alloc();
@@ -651,7 +651,7 @@ impl Index {
 
     /// Forgets a root and everything indexed under it («remove»).
     pub fn remove_root(&mut self, path: &Path) -> bool {
-        let Some(pos) = self.roots.iter().position(|r| under(path, &r.spec.path).map_or(false, |v| v.is_empty())) else {
+        let Some(pos) = self.roots.iter().position(|r| under(path, &r.spec.path).is_some_and(|v| v.is_empty())) else {
             return false;
         };
         let r = self.roots.remove(pos);
@@ -694,7 +694,7 @@ impl Index {
         let mut best: Option<(usize, Vec<&OsStr>)> = None;
         for (i, r) in self.roots.iter().enumerate() {
             if let Some(rest) = under(path, &r.spec.path) {
-                if best.as_ref().map_or(true, |b| rest.len() < b.1.len()) {
+                if best.as_ref().is_none_or(|b| rest.len() < b.1.len()) {
                     best = Some((i, rest));
                 }
             }
@@ -835,6 +835,7 @@ impl Index {
     /// result is swapped in under a short write lock, the old index dropped after the lock is released. Err gives the
     /// walk back when it is not a whole root of this index. The caller keeps other writers out between this and
     /// the swap (the service's writers' lock), so nothing changes in between.
+    #[allow(clippy::result_large_err)] // (the walk handed back whole when it cannot be installed: the caller keeps it)
     pub fn installed_aside(&self, w: Walked) -> Result<Index, Walked> {
         if w.cancelled || w.tree.slots() == 0 || w.tree.flags[0] & F_DEAD != 0 {
             return Err(w);
@@ -1173,7 +1174,7 @@ pub(crate) fn excluded_in(r: &Root, path: &Path, rest: &[&OsStr]) -> bool {
     if !r.excl_names_folded.is_empty() {
         for c in rest {
             let f = fold(&c.to_string_lossy());
-            if r.excl_names_folded.iter().any(|n| *n == f) {
+            if r.excl_names_folded.contains(&f) {
                 return true;
             }
         }

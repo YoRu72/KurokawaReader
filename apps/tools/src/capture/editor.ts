@@ -12,7 +12,7 @@ import { h, icon, iconButton, openSheet, toast, pickButton } from '../ui/dom';
 import { t, formatBytes, getLang, countNum, countLabel } from '../i18n';
 import { captureIO, type ProbeInfo } from './io';
 import { getLib, onLib, runEpisode, sectionRecipe, onRuns, jobOf, takeEditor, onEditorAsk } from './live';
-import { findEp, type LibEpisode } from './library';
+import { findEp, episodesOnly, type LibEpisode } from './library';
 import { fileSegs, setFileSegs, onSegs, segKey, splitSeg, deleteSeg, renameSeg, setEdge, moveSeg, replaceSeg, addSeg, snapTargets, neighbourCut, segTime, frameOf, segId, MIN_LEN, type Segment } from './segments';
 import { gifControls, engineLine } from './gifControls';
 import { DEFAULT_SPEC, specLook, fitSpec, outputsFor, subsFor, platform, probeOf, estimateFor, softNote, fastPossible, exportClips, keyframeFor, shaped, type ExportSpec, type ExportOutput } from './clipExport';
@@ -29,7 +29,7 @@ const keepSpec = (s: ExportSpec) => { try { localStorage.setItem(SPEC_KEY, JSON.
 export function editorPane(): HTMLElement & { dispose(): void } {
   const p = platform(); const pc = isPc(); const offs: (() => void)[] = [];
   let epId: string | null = takeEditor() ?? (() => { try { return localStorage.getItem(EP_KEY); } catch { return null; } })();
-  if (epId && !findEp(getLib(), epId)) epId = null; if (!epId) epId = getLib().episodes[0]?.id ?? null;
+  if (epId && !findEp(getLib(), epId)) epId = null; if (epId && findEp(getLib(), epId)?.post) epId = null; if (!epId) epId = episodesOnly(getLib())[0]?.id ?? null;
   let probe: ProbeInfo | null = null; let scan: ScanResult | null = null; let cues: CueLite[] = []; let scanPct = -1;
   let segs: Segment[] = []; let sel: string | null = null; const chosen = new Set<string>(); let sugs: GifMoment[] = [];
   let tNow = 0; let zoom = 1; let loop = false; let frameMode = false; let spec = fitSpec(loadSpec(), p); let fastNote = '';
@@ -241,7 +241,7 @@ export function editorPane(): HTMLElement & { dispose(): void } {
   /* ---- the episodes ---- */
   const eps = h('div', { class: 'cap-ed-eps', role: 'listbox', 'aria-label': t('capEpisodes') });
   const drawEps = () => {
-    const xs = getLib().episodes;
+    const xs = episodesOnly(getLib());
     if (!pc) { eps.replaceChildren(xs.length ? pickButton(t('capEpisodes'), xs.map((e) => [e.id, e.name] as [string, string]), epId ?? xs[0].id, (v) => select(v), t('close')) : h('p', { class: 'hint' }, t('capEdNoEpisodes'))); return; }
     eps.replaceChildren(h('h4', { class: 'cap-ed-h4' }, t('capEpisodes')), ...(xs.length ? xs.map((e) => { const n = fileSegs(e.src).length; return h('button', { type: 'button', role: 'option', class: 'cap-ed-ep' + (e.id === epId ? ' on' : ''), 'aria-selected': String(e.id === epId), 'data-id': e.id, onclick: () => select(e.id) }, h('b', { dir: 'auto' }, h('bdi', null, e.name)), h('small', { class: 'src' }, n ? t('capEdSegCount', { n: countLabel(n) }) : e.info ? timeLabel(e.info.duration) : '')); }) : [h('p', { class: 'hint' }, t('capEdNoEpisodes'))]));
   };
@@ -267,7 +267,7 @@ export function editorPane(): HTMLElement & { dispose(): void } {
   offs.push(() => { if (raf) cancelAnimationFrame(raf); video.pause(); video.removeAttribute('src'); video.load(); if (stillUrl) URL.revokeObjectURL(stillUrl); });
   offs.push(onSegs((key) => { const ep = cur(); if (ep && segKey(ep.src) === key) { const before = new Set(segs.map((s) => s.id)); segs = fileSegs(ep.src); for (const s of segs) if (!before.has(s.id)) chosen.add(s.id); drawLane(); drawList(); drawPanel(); } }));
   offs.push(onEditorAsk(() => { const id = takeEditor(); if (id) void select(id); }));
-  offs.push(onLib(() => { if (!root.isConnected) return; if (epId && !cur()) void select(getLib().episodes[0]?.id ?? null); else drawEps(); }));
+  offs.push(onLib(() => { if (!root.isConnected) return; if (epId && !cur()) void select(episodesOnly(getLib())[0]?.id ?? null); else drawEps(); }));
 
   /* ---- the keyboard (a computer) ---- */
   const onKey = (e: KeyboardEvent) => {

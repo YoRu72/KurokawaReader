@@ -36,7 +36,7 @@ const studio = (i) => ({ id: i + 1, name: ['MAPPA', 'ufotable', 'Kyoto Animation
     await p.goto(`http://127.0.0.1:${port}/#/anime?tab=discover`);
     await p.waitForSelector('.dc-hero-slide', { timeout: 15000 }); await p.evaluate(() => { const r = [...document.querySelectorAll('.dc-rail')]; r[r.length - 4].scrollIntoView(); }); await p.waitForSelector('.dc-tile-img'); await p.evaluate(() => { document.querySelector('.anime-body').scrollTop = 0; }); await p.waitForTimeout(600);
     check(`${tag}: hero slides`, (await p.$$('.dc-hero-slide')).length === 8);
-    check(`${tag}: trending ranked`, (await p.textContent('.dc-rail:nth-of-type(3) .dc-badge')) !== null);
+    check(`${tag}: trending ranked`, (await p.textContent('.dc-rail:nth-of-type(2) .dc-badge')) !== null);
     check(`${tag}: airing badges`, (await p.$$('.dc-badge.k-new, .dc-badge.k-live')).length > 0);
     check(`${tag}: studios tiles`, (await p.$$('.dc-tile.square')).length >= 5);
     check(`${tag}: genre/season/decade tiles`, (await p.$$('.dc-tile:not(.square)')).length >= 18 + 4 + 7);

@@ -47,7 +47,7 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
   await p.screenshot({ path: 'shot-anime-torrents.png' });
   // Each release's tags read from its name; a best-release list's best first.
   const tagRows = await p.$$eval('.torrent-list .result-row', (e) => e.map((x) => [...x.querySelectorAll('.rel-tag')].map((y) => y.textContent).join(',')));
-  console.log('tags:', tagRows.join(' | ')); if (!/SeaDex/.test(tagRows[0] ?? '')) errors.push('the best release first, tagged');
+  console.log('tags:', tagRows.join(' | ')); if (!/Best pick/.test(tagRows[0] ?? '')) errors.push('the best release first, tagged');
   // Source by source, as the stream list (src/views/streamList.ts): the best release first in its own group, then a
   // group per source in the sources' order, each with its count; the season pack still a row with its «Batch»; a
   // source's chip shows that source alone.

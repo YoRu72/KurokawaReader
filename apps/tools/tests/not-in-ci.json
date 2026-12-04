@@ -7,6 +7,21 @@
       "run": false
     },
     {
+      "name": "dialogcheck.cjs",
+      "reason": "A helper (the shared dialog check of libwalk, p14walk and p15walk: opaque surface, contrast 4.5:1, nothing through it), not a test.",
+      "run": false
+    },
+    {
+      "name": "syncfake.cjs",
+      "reason": "A helper (the stand-in for the two tracking services' APIs used by synccore and syncwalk), not a test.",
+      "run": false
+    },
+    {
+      "name": "playergroups.cjs",
+      "reason": "A helper (shows a sub-group of Settings → Player for the walks that read its rows), not a test.",
+      "run": false
+    },
+    {
       "name": "filesphone-fixture.cjs",
       "reason": "A helper (the pretend phone for filesclip.cjs and filesback.cjs), not a test.",
       "run": false
@@ -35,6 +50,11 @@
     {
       "name": "aria2cert.cjs",
       "reason": "Needs a real aria2c (the bundle's, fetched by desktop/fetch-aria2.mjs only in the build jobs, or one on the PATH) and openssl; it skips with a message without them. Run by hand after fetch-aria2."
+    },
+    {
+      "name": "homefix.cjs",
+      "reason": "A helper (the shared fixture of the home tests), not a test.",
+      "run": false
     }
   ]
 }

@@ -203,7 +203,7 @@ const MEDIA_AL = () => ({ id: ID, idMal: IDMAL, title: { romaji: 'Hoshizora Kiss
   // ---- the floating download bar, from a real download (the Subtitles page) ----
   await p.goto(`${BASE}/#/settings/addons`); await p.waitForSelector('.addon-row');
   await p.click('.addon-row:has-text("Subtitles") .btn, .addon-row:has-text("الترجمات") .btn'); ok('the Subtitles add-on installed (its stand-in source too)', await settle(() => JSON.parse(localStorage.getItem('kt.settings')).addons.includes('subtitles'), 15000), await p.evaluate(() => document.querySelector('.addon-row:has(.btn)')?.textContent ?? ''));
-  await p.goto(`${BASE}/#/subs?q=${encodeURIComponent('Starlit Cafe')}`); await p.waitForSelector('.title-card', { timeout: 15000 }); await p.click('.title-card');
+  await p.goto(`${BASE}/#/subs?q=${encodeURIComponent('Starlit Cafe')}`); await p.waitForSelector('.title-cards .dc-poster', { timeout: 15000 }); await p.click('.title-cards .dc-poster');
   await p.waitForSelector('.sub-row', { timeout: 15000 }).catch(async (e) => { throw new Error('no subtitle rows from the stand-in source: ' + JSON.stringify(await p.evaluate(() => ({ hash: location.hash, addons: JSON.parse(localStorage.getItem('kt.settings')).addons, text: document.body.innerText.slice(0, 200) }))) + ' / ' + e.message.split('\n')[0]); }); await clear(); await p.click('.sub-row >> nth=0'); await p.waitForSelector('.dl-float');
   ok('a download started: the floating bar, the page stays', /#\/subs/.test(await p.evaluate(() => location.hash)) && /Starlit|subtitle|srt/i.test(await p.$eval('.dl-float .dlf-name', (e) => e.textContent)));
   const added = () => p.evaluate(() => window.__tasks.filter((x) => /^n/.test(x.id)));
@@ -232,7 +232,7 @@ const MEDIA_AL = () => ({ id: ID, idMal: IDMAL, title: { romaji: 'Hoshizora Kiss
   ok('both removed from the list: the bar leaves', await settle(() => !document.querySelector('.dl-float:not(.leaving)')));
   await p.click('.sub-row >> nth=0'); await p.waitForSelector('.dl-float'); await p.click('.dl-float .dlf-main');
   ok('tapped: the Downloads, the bar gone', (await hashIs('#/')) && !(await p.$('.dl-float:not(.leaving)')));
-  await setting('openDownloadsOnStart', true); await p.goto('about:blank'); await p.goto(`${BASE}/#/subs?q=${encodeURIComponent('Starlit Cafe')}`); await p.waitForSelector('.title-card', { timeout: 15000 }); await p.click('.title-card'); await p.waitForSelector('.sub-row', { timeout: 15000 }).catch(async (e) => { throw new Error('no subtitle rows from the stand-in source: ' + JSON.stringify(await p.evaluate(() => ({ hash: location.hash, addons: JSON.parse(localStorage.getItem('kt.settings')).addons, text: document.body.innerText.slice(0, 200) }))) + ' / ' + e.message.split('\n')[0]); });
+  await setting('openDownloadsOnStart', true); await p.goto('about:blank'); await p.goto(`${BASE}/#/subs?q=${encodeURIComponent('Starlit Cafe')}`); await p.waitForSelector('.title-cards .dc-poster', { timeout: 15000 }); await p.click('.title-cards .dc-poster'); await p.waitForSelector('.sub-row', { timeout: 15000 }).catch(async (e) => { throw new Error('no subtitle rows from the stand-in source: ' + JSON.stringify(await p.evaluate(() => ({ hash: location.hash, addons: JSON.parse(localStorage.getItem('kt.settings')).addons, text: document.body.innerText.slice(0, 200) }))) + ' / ' + e.message.split('\n')[0]); });
   await clear(); await p.click('.sub-row >> nth=0');
   ok('«Open Downloads when a download starts» on: straight to the Downloads, no bar', (await hashIs('#/')) && !(await p.$('.dl-float')));
   await setting('openDownloadsOnStart', false);
@@ -253,7 +253,7 @@ const MEDIA_AL = () => ({ id: ID, idMal: IDMAL, title: { romaji: 'Hoshizora Kiss
     // (A real download from this page: the episode's «Download the best release» needs sources; the Subtitles page's is used.)
     await q.goto(`${BASE}/#/settings/addons`); await q.waitForFunction(() => !![...document.querySelectorAll('.addon-row')].find((r) => /Subtitles|الترجمات/.test(r.textContent))?.querySelector('.btn'), null, { timeout: 15000 }); await q.evaluate(() => [...document.querySelectorAll('.addon-row')].find((r) => /Subtitles|الترجمات/.test(r.textContent)).querySelector('.btn').click());
     await q.waitForFunction(() => JSON.parse(localStorage.getItem('kt.settings')).addons.includes('subtitles'), null, { timeout: 15000 });
-    await q.goto(`${BASE}/#/subs?q=${encodeURIComponent('Starlit Cafe')}`); await q.waitForSelector('.title-card', { timeout: 15000 }); await q.click('.title-card'); await q.waitForSelector('.sub-row', { timeout: 15000 });
+    await q.goto(`${BASE}/#/subs?q=${encodeURIComponent('Starlit Cafe')}`); await q.waitForSelector('.title-cards .dc-poster', { timeout: 15000 }); await q.click('.title-cards .dc-poster'); await q.waitForSelector('.sub-row', { timeout: 15000 });
     await q.click('.sub-row >> nth=0'); await q.click('.sub-row >> nth=1'); await q.waitForSelector('.dl-float');
     await q.evaluate((ID) => { location.hash = `#/anime/${ID}`; }, ID); await q.waitForSelector('.ep-row[data-ep="5"]');
     await q.evaluate((ID) => { sessionStorage.setItem('kt.anime.reviewAsk', JSON.stringify({ id: ID, ep: 5, at: Date.now() })); window.dispatchEvent(new CustomEvent('kt-anime-watched', { detail: { id: ID, ep: 5 } })); }, ID);

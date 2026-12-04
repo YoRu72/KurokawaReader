@@ -71,7 +71,7 @@ pub fn free_name_with(exists: &dyn Fn(&str) -> bool, name: &str, reserved: Optio
     let (stem, ext) = split_ext(name);
     for i in 2..10000 {
         let n = format!("{} ({}){}", stem, i, ext);
-        if !exists(&n) && !exists(&format!("{}.part", n)) && reserved.map_or(true, |r| !r.contains(&lower(&n))) {
+        if !exists(&n) && !exists(&format!("{}.part", n)) && reserved.is_none_or(|r| !r.contains(&lower(&n))) {
             return n;
         }
     }
@@ -162,7 +162,7 @@ fn http_path(u: &str) -> Option<&str> {
     } else {
         return None;
     };
-    let rest = &rest[..rest.find(|c| c == '?' || c == '#').unwrap_or(rest.len())];
+    let rest = &rest[..rest.find(['?', '#']).unwrap_or(rest.len())];
     Some(match rest.find('/') {
         Some(i) => &rest[i..],
         None => "",

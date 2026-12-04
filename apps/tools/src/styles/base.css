@@ -141,6 +141,17 @@ html[data-accent='mono'][data-ui='light'] { --md-primary: #2b2b2b; --md-on-prima
 /* The dark interface's tone, as set: Material's grey, or pure black for OLED screens */
 html[data-dark='grey']:not([data-ui='light']) { --md-surface: #1c1b1f; --md-surface-container-lowest: #0f0e11; --md-surface-container-low: #232227; --md-surface-container: #28272b; --md-surface-container-high: #323135; --md-surface-container-highest: #3d3c41; --md-outline-variant: #4b4a4f; --md-on-surface-dim: #a9abb0; --th-dim-hi: #a9abb0; }
 html[data-dark='black']:not([data-ui='light']) { --md-surface: #000000; --md-surface-container-lowest: #000000; --md-surface-container-low: #0e0f10; --md-surface-container: #151617; --md-surface-container-high: #1f2022; --md-surface-container-highest: #2a2b2e; }
+/* P15 «AMOLED black»: in the dark, every theme's ground and surfaces true black (a glass theme's background picture and
+   gradients too); the raised surfaces barely lifted, so cards and sheets keep their edges. Over a theme's own inline colours. */
+html[data-amoled='1']:not([data-ui='light']) {
+  --md-surface: #000000 !important; --th-ground: #000000 !important; --th-bg: none !important;
+  --md-surface-container-lowest: #000000 !important; --md-surface-container-low: #000000 !important; --md-surface-container: #0d0d0e !important;
+  --md-surface-container-high: #18181a !important; --md-surface-container-highest: #232326 !important; --md-surface-bright: #2c2c30 !important;
+  --th-solid-lowest: #000000 !important; --th-solid-low: #000000 !important; --th-solid-mid: #0d0d0e !important; --th-solid-high: #18181a !important; --th-solid-highest: #232326 !important;
+  --g-pane-t: rgb(0 0 0 / .92) !important; --g-pane-s: #000000 !important; --g-card-t: rgb(13 13 14 / .94) !important; --g-card-s: #0d0d0e !important; --g-sheet-t: rgb(16 16 18 / .97) !important; --g-sheet-s: #101012 !important;
+  --md-outline-variant: #3a3a3f !important;
+}
+html[data-amoled='1']:not([data-ui='light']) body { background-color: #000000; }
 html[data-ui='light'] { --md-surface: #f7f8fa; --md-surface-container-lowest: #ffffff; --md-surface-container-low: #f1f3f5; --md-surface-container: #eaedf0; --md-surface-container-high: #e3e6ea; --md-surface-container-highest: #dcdfe4; --md-on-surface: #1a1c1e; --md-on-surface-variant: #43474c; --md-on-surface-dim: #6b7077; --md-outline: #767a80; --md-outline-variant: #c5c8cd; --md-inverse-surface: #2e3033; --md-inverse-on-surface: #f0f1f3; }
 
 /* «Expressive 3» — the main theme (data-theme='classic', theme/themes.ts E3_LIGHT / E3_DARK: the same values). Dark is the
@@ -381,7 +392,7 @@ html[dir='rtl'] .switch input:checked + i::after { transform: translateX(-20px);
 
 
 
-/* Display modes (as Mihon has them): the title over the cover, the cover alone, or rows. */
+/* Display modes (as the manga reader has them): the title over the cover, the cover alone, or rows. */
 
 
 
@@ -591,7 +602,7 @@ html[dir='rtl'] .card h3 { text-transform: none; letter-spacing: 0; font-size: 1
 
 
 
-/* A cover on its own (Mihon's cover view): black around it, the bar over the top, pinch and pan. */
+/* A cover on its own (the manga reader's cover view): black around it, the bar over the top, pinch and pan. */
 
 
 
@@ -1814,7 +1825,7 @@ html[dir='rtl'] :not(.kr-content, .kr-content *, kbd, .key-cap) { letter-spacing
 
 .src-chip.genre { border: 1px solid var(--md-outline-variant); background: transparent; color: var(--md-on-surface-variant); cursor: pointer; font: inherit; font-size: 12px; }
 .src-chip.genre:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
-/* The filter sheet (Mihon's): Reset and Filter on top, folding sections, boxes to tick (✓ asked for, ✕ left out). */
+/* The filter sheet (the manga reader's): Reset and Filter on top, folding sections, boxes to tick (✓ asked for, ✕ left out). */
 
 
 
@@ -2078,3 +2089,33 @@ html:not(.pc) .btn.small, html:not(.pc) .chip.small { min-height: 40px; min-widt
 html:not(.pc) .row-actions .icon-btn, html:not(.pc) .icon-btn.small { min-width: 40px; min-height: 40px; }
 /* Buttons in one row of actions: equal widths. */
 .row-actions > .btn { flex: 1 1 140px; justify-content: center; }
+/* Settings → Player → Buffering (src/player/recoverRows.ts): number fields a finger can take; a computer's a little lower. */
+.kt-buffer-rows > h4, .kt-set-rows > h4 { margin: 12px 0 4px; }
+.kt-buffer-rows > .row:not([hidden]), .kt-set-rows > .row:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 48px; padding-block: 4px; }
+.kt-buffer-rows > .row > span:first-child, .kt-set-rows > .row > span:first-child { flex: 1 1 11em; }
+.kt-buffer-rows > .row > input, .kt-set-rows > .row > input { margin-inline-start: auto; }
+.kt-buf-num, .settings-view .row > input.kt-buf-num[type=number] { width: 7.5em; height: 48px; min-height: 48px; box-sizing: border-box; text-align: center; font-variant-numeric: tabular-nums; }
+html.pc .kt-buf-num, html.pc .settings-view .card .row > input.kt-buf-num[type=number] { height: 40px; min-height: 40px; }
+/* The failure screen's list of what was tried (src/player/failScreen.ts). */
+.kt-fail .ext-error-actions { grid-template-columns: 1fr; margin-top: 16px; }
+/* (The list of what was tried kept clear of the first button: its own box, a gap below it, in either direction.) */
+.kt-fail-tried { display: flow-root; margin-bottom: 12px; line-height: 1.45; }
+.kt-fail-tried h4 { margin: 8px 0 4px; }
+.kt-fail-tried ol { margin: 0; padding-inline-start: 1.6em; }
+.kt-fail-tried li { margin: 2px 0; }
+.kt-fail-tried li small { display: block; }
+/* Settings → Player → Skipping / Next episode (src/player/skipRows.ts). */
+.kt-skip-rows > .switch-row, .kt-next-rows > .switch-row { min-height: 48px; box-sizing: border-box; padding-block: 6px; }
+.kt-seg-field { margin-block: 8px; } .kt-seg-field > span > small { display: block; margin-top: 2px; }
+.kt-seg-addr { min-height: 48px; box-sizing: border-box; width: 100%; }
+html.pc .kt-seg-addr { min-height: 40px; } html.pc .kt-skip-rows > .switch-row, html.pc .kt-next-rows > .switch-row { min-height: 40px; }
+.kt-skip-keys { margin: 4px 0 8px; }
+.settings-view .kt-next-rows .row > .pick-btn { min-height: 48px; } html.pc .settings-view .card .kt-next-rows .row > .pick-btn { min-height: 40px; height: auto; }
+.kt-seg-addr-row { display: flex; gap: 8px; align-items: center; } .kt-seg-addr-row > .kt-seg-addr { flex: 1 1 auto; min-width: 0; }
+.kt-seg-reset { min-height: 48px; flex: 0 0 auto; } html.pc .kt-seg-reset { min-height: 40px; }
+/* P08: Settings → Player → While playing: the same heights as the skip rows. */
+.kt-extra-rows > .switch-row { min-height: 48px; box-sizing: border-box; padding-block: 6px; } html.pc .kt-extra-rows > .switch-row { min-height: 40px; }
+.kt-dec-rows > .switch-row { min-height: 48px; box-sizing: border-box; padding-block: 6px; } html.pc .kt-dec-rows > .switch-row { min-height: 40px; }
+.kt-dec-rows > .kt-dec-pc-hint { margin: 0 0 6px; }
+.kt-dec-reset-row { display: flex; justify-content: flex-end; margin-top: 10px; } .kt-dec-reset-row > .btn { min-height: 48px; } html.pc .kt-dec-reset-row > .btn { min-height: 40px; }
+.settings-view .kt-extra-rows .row > .pick-btn, .settings-view .kt-dec-rows .row > .pick-btn { min-height: 48px; } html.pc .settings-view .card .kt-extra-rows .row > .pick-btn, html.pc .settings-view .card .kt-dec-rows .row > .pick-btn { min-height: 40px; height: auto; }

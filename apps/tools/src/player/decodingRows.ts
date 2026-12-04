@@ -1,0 +1,38 @@
+// Settings → Player → «Decoding» (mpvOptions.ts maps them to mpv): on a phone, the in-app mpv's rows; on a computer,
+// those that apply to mpv on this PC, under one line saying the app's own player has none of them. A risky row
+// carries a one-line hint; «Reset decoding settings» puts them all back, with Undo.
+import { h, pickButton } from '../ui/dom';
+import { t } from '../i18n';
+import { offerUndo } from '../ui/undo';
+import { getPrefs } from './prefs';
+import { DECODING_ROWS, HWDEC_CHOICES, decodingIsDefault, decodingOf, hwdecFor, type DecodingKey, type Hwdec } from './mpvOptions';
+import { setDecoding, resetDecoding, restoreDecoding } from './decodingState';
+
+const toggle = (key: DecodingKey, label: string, on: boolean, set: (v: boolean) => void, hint?: string): HTMLElement => h('label', { class: 'row switch-row', 'data-dec': key }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
+const row = (key: DecodingKey, label: string, control: HTMLElement, hint?: string): HTMLElement => { control.dataset.dec = key; return h('div', { class: 'row', 'data-dec': key }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control); };
+
+export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
+  const plat = pc ? 'pc' : 'android'; const d = decodingOf(getPrefs());
+  const set = (o: Parameters<typeof setDecoding>[0]) => { setDecoding(o); rerender(); };
+  const hwLabel: Record<Hwdec, string> = { hw: t('decHwAuto'), hwfirst: t('decHwFirst'), direct: t('decHwFirst'), hwcopy: t('decHwCopy'), sw: t('decHwSoftware') };
+  const hw = hwdecFor(plat, d.hwdec);
+  const rows: HTMLElement[] = [];
+  for (const k of DECODING_ROWS[plat]) {
+    if (k === 'hwdec') rows.push(row(k, t('decHwdec'), pickButton(t('decHwdec'), HWDEC_CHOICES[plat].map((v) => [v, hwLabel[v]] as [Hwdec, string]), hw, (v) => set({ hwdec: v }), t('close')), t(pc ? 'decHwdecHintPc' : 'decHwdecHintPhone')));
+    else if (k === 'decodeRetrySw') rows.push(toggle(k, t('decRetrySw'), d.decodeRetrySw, (v) => set({ decodeRetrySw: v }), t('decRetrySwHint')));
+    else if (k === 'mpvAssPlain') rows.push(row(k, t('decAss'), pickButton(t('decAss'), [['authored', t('decAssAuthored')], ['plain', t('decAssPlain')]], d.mpvAssPlain ? 'plain' : 'authored', (v) => set({ mpvAssPlain: v === 'plain' }), t('close')), t('decAssHint')));
+    else if (k === 'mpvAssRes') rows.push(row(k, t('decAssRes'), pickButton(t('decAssRes'), [['screen', t('decAssResScreen')], ['video', t('decAssResVideo')]], d.mpvAssRes, (v) => set({ mpvAssRes: v as 'screen' | 'video' }), t('close')), t('decAssResHint')));
+    else if (k === 'mpvAssScale') rows.push(toggle(k, t('decAssScale'), d.mpvAssScale, (v) => set({ mpvAssScale: v }), t('decAssScaleHint')));
+    else if (k === 'gpuNext') rows.push(row(k, t('decRenderer'), pickButton(t('decRenderer'), [['default', t('decRendererDefault')], ['next', t('decRendererNext')]], d.gpuNext ? 'next' : 'default', (v) => set({ gpuNext: v === 'next' }), t('close')), t('decRendererHint')));
+    else if (k === 'yuv420p') rows.push(toggle(k, t('decYuv'), d.yuv420p, (v) => set({ yuv420p: v }), t('decYuvHint')));
+    else if (k === 'matchRefresh') rows.push(toggle(k, t('decRefresh'), d.matchRefresh, (v) => set({ matchRefresh: v }), t(pc ? 'decRefreshHintPc' : 'decRefreshHintPhone')));
+    else if (k === 'deband') rows.push(toggle(k, t('decDeband'), d.deband, (v) => set({ deband: v }), t('decDebandHint')));
+  }
+  const reset = h('button', { type: 'button', class: 'btn tonal kt-dec-reset', disabled: decodingIsDefault(plat, getPrefs()),
+    onclick: () => { const was = resetDecoding(); rerender(); offerUndo(t('decodingResetDone'), () => { restoreDecoding(was); rerender(); }, () => { resetDecoding(); rerender(); }); } }, t('decodingReset'));
+  return h('div', { class: 'kt-set-rows kt-dec-rows', 'data-plat': pc ? 'pc' : 'phone' },
+    h('h4', null, t('decodingGroup')),
+    ...(pc ? [h('p', { class: 'hint kt-dec-pc-hint' }, t('decodingPcHint'))] : []),
+    ...rows,
+    h('div', { class: 'kt-dec-reset-row' }, reset));
+}

@@ -5,6 +5,7 @@
 import { h, icon, iconButton, toast, openSheet , onLongPress } from '../ui/dom';
 import { t, localDigits, dateLocale } from '../i18n';
 import { offerUndo } from '../ui/undo';
+import { addToCollectionSheet } from './libraryUi';
 import { updateSettings } from '../settings';
 import { back, navigate } from '../router';
 import { getEngine } from '../engine';
@@ -17,12 +18,16 @@ import { targetId, type TitleTarget, type Group } from '../streams/gather';
 import type { WatchTarget } from '../streams/autoplay';
 import * as lib from '../tv/library';
 import { episodePic, rail, poster } from '../ui/discover';
+import { ratingChip, advisoryLine, whereLine, alertSwitch, keysOfMeta, ratingGridSheet } from './tvExtras';
+import { ratingValue, ratingGrid, randomEpisode } from '../tv/extras';
+import { whereOf, noteGenres } from '../tv/alerts';
+import { getSettings } from '../settings';
 import { magnetOf } from '../anime/providers';
 import { parseFilename } from '../anime/anitomy';
 
 const epKey = (m: TvMeta, v: { season: number; episode: number }) => `${m.id}:${v.season}:${v.episode}`;
 
-/** The downloads of this title (by its IMDb id, and season/episode). */
+/** The downloads of this title (by its tt id, and season/episode). */
 async function tasksOf(id: string): Promise<Task[]> { try { return (await getEngine().list()).filter((x) => (x.meta as { imdbId?: string } | undefined)?.imdbId === id); } catch { return []; } }
 
 export function tvTitleView(type: TvKind, id: string, season?: number, from: { addon?: string; addonType?: string } = {}): HTMLElement & { dispose?: () => void } {
@@ -33,26 +38,19 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
   const draw = () => {
     if (!m || gone) return; const mm = m;
     (title.firstChild as HTMLElement).textContent = mm.name;
-    const facts = [mm.type === 'movie' ? t('tvFilm') : t('tvSeries'), mm.releaseInfo ?? mm.year ?? '', mm.runtime ?? '', mm.imdbRating ? `IMDb ★ ${localDigits(mm.imdbRating)}` : '', mm.country ?? ''].filter(Boolean).join(' · ');
-    const inWl = lib.inWatchlist(mm.id); const fol = lib.followOf(mm.id); const imdb = /^tt\d+$/.test(mm.id);
+    const facts = [mm.type === 'movie' ? t('tvFilm') : t('tvSeries'), mm.releaseInfo ?? mm.year ?? '', mm.runtime ?? '', mm.country ?? ''].filter(Boolean).join(' · ');
+    const inWl = lib.inWatchlist(mm.id); const fol = lib.followOf(mm.id); const imdb = /^tt\d+$/.test(mm.id); const rating = ratingValue(mm.imdbRating);
+    if (inWl || Object.keys(lib.seen()).some((k) => k.startsWith(`${mm.id}:`) || k === mm.id)) noteGenres(mm.id, mm.genres);
     const head = h('section', { class: 'anime-head tv-head-sec' },
       mm.background ? h('img', { class: 'anime-banner', src: mm.background, alt: '' }) : null,
       h('div', { class: 'anime-head-row' }, h('div', { class: 'anime-cover big' }, mm.poster ? h('img', { src: mm.poster, alt: '' }) : icon('film')),
         h('div', { class: 'anime-head-text' }, h('h2', { dir: 'auto' }, mm.name), h('p', { class: 'anime-facts' }, facts),
-          h('div', { class: 'chips' }, ...mm.genres.slice(0, 5).map((g) => h('span', { class: 'chip small' }, g))),
-          h('div', { class: 'row-actions wrap' },
-            h('button', { type: 'button', class: 'btn small ' + (inWl ? 'tonal on' : 'tonal'), onclick: () => { const on = lib.toggleWatchlist(mm); toast(on ? t('tvAddedWl') : t('tvRemovedWl')); draw(); } }, icon('bookmark'), inWl ? t('tvInWatchlist') : t('tvAddWatchlist')),
-            mm.type === 'series' ? h('button', { type: 'button', class: 'btn small ' + (fol?.enabled ? 'tonal on' : 'text'), onclick: () => followSheet(mm, draw) }, icon('bell'), fol?.enabled ? t('autoOn') : t('tvFollow')) : null,
-            // (A series' subtitles: its pack, each episode's file loaded when it plays, and the search.)
-            imdb && mm.type === 'series' ? h('button', { type: 'button', class: 'btn small tonal subs-btn', onclick: () => void import('./subPackSheet').then((x) => x.packSheet({ key: `imdb:${mm.id}`, title: mm.name, imdbId: mm.id, series: true, season: sel > 0 ? sel : 1, lengths: Object.fromEntries(cm.seasonsOf(mm).map((s) => [String(s), (mm.videos ?? []).filter((v) => v.season === s).length])) })) }, icon('subtitles'), t('navSubs')) : null,
-            // (A film's subtitles: one file, chosen by its title and year, the other languages beside it.)
-            imdb && mm.type !== 'series' ? h('button', { type: 'button', class: 'btn small tonal subs-btn', onclick: () => void import('./subPackSheet').then((x) => x.packSheet({ key: `imdb:${mm.id}`, title: mm.name, imdbId: mm.id, movie: true, year: Number(String((mm as { year?: string | number; releaseInfo?: string }).year ?? (mm as { releaseInfo?: string }).releaseInfo ?? '').slice(0, 4)) || undefined })) }, icon('subtitles'), t('navSubs')) : null,
-            mm.trailer ? h('button', { type: 'button', class: 'btn small text', onclick: () => void openExternal(`https://www.youtube.com/watch?v=${mm.trailer}`) }, icon('play'), t('tvTrailer')) : null,
-            // (Its IMDb page, and its link copied — to send it to someone.)
-            imdb ? h('button', { type: 'button', class: 'btn small text', onclick: () => void openExternal(`https://www.imdb.com/title/${mm.id}/`) }, icon('external'), 'IMDb') : null,
-            !imdb ? null : h('button', { type: 'button', class: 'btn small text', onclick: () => void navigator.clipboard?.writeText(`https://www.imdb.com/title/${mm.id}/`).then(() => toast(t('copied'))).catch(() => undefined) }, icon('copy'), t('copyLink'))))));
+          mm.advisory ? advisoryLine(mm.advisory) : null,
+          h('div', { class: 'chips' }, rating ? ratingChip(rating) : null, ...mm.genres.slice(0, 5).map((g) => h('span', { class: 'chip small' }, g))))),
+      actions(mm, inWl, fol?.enabled === true, imdb));
     const syn = mm.description ? h('section', { class: 'card anime-synopsis' }, h('h3', null, t('animeSynopsis')), h('p', { class: 'clamp', dir: 'auto', onclick: (ev: Event) => (ev.currentTarget as HTMLElement).classList.toggle('clamp') }, mm.description),
       mm.cast?.length ? h('p', { class: 'src tv-cast' }, `${t('tvCast')}: ${mm.cast.join('، ')}`) : null, mm.director?.length ? h('p', { class: 'src' }, `${t('tvDirector')}: ${mm.director.join('، ')}`) : null) : null;
+    const where = whereOf(mm.id); const whereEl = where.length ? whereLine(where) : null;
     let main: HTMLElement;
     if (mm.type === 'movie') {
       const got = tasks[0]; const seenIt = lib.isSeen(mm.id);
@@ -69,19 +67,21 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
       const eps = (mm.videos ?? []).filter((v) => v.season === sel);
       const df = new Intl.DateTimeFormat(dateLocale('data'), { day: 'numeric', month: 'short', year: 'numeric' });
       main = h('section', { class: 'card anime-episodes' },
-        h('div', { class: 'card-head' }, h('h3', null, t('episodes')), h('div', { class: 'grow' }),
-          next ? h('button', { type: 'button', class: 'btn primary small', onclick: () => void watch(mm, next) }, icon('play'), `${t('epWatchNow')} · S${localDigits(next.season)}E${localDigits(next.episode)}`) : null),
+        // (Its next episode's «Watch» sits first among the title's actions, above.)
+        h('div', { class: 'card-head' }, h('h3', null, t('episodes'))),
+        alertSwitch({ id: mm.id, name: mm.name, kind: 'tv', keys: () => keysOfMeta(mm) }),
+        tools(mm),
         h('div', { class: 'chip-row wrap ep-ranges' }, ...seasons.map((s) => h('button', { type: 'button', class: 'chip small' + (s === sel ? ' on' : ''), onclick: () => { sel = s; draw(); } }, s === 0 ? t('tvSpecials') : t('tvSeasonN', { n: localDigits(s) })))),
         h('div', { class: 'row-actions wrap' }, h('button', { type: 'button', class: 'btn text small', onclick: () => { const all = eps.filter((v) => cm.aired(v)); const allSeen = all.every((v) => lib.isSeen(epKey(mm, v)));
           // (undo-redo) Undo: each episode's seen mark — and when — exactly as it was.
           const was = { ...lib.seen() }; const mark = () => { for (const v of all) lib.setSeen(epKey(mm, v), !allSeen); draw(); }; mark();
-          offerUndo(allSeen ? t('tvSeasonUnmarked') : t('tvSeasonMarked'), () => { const now = lib.seen(); for (const v of all) { const k = epKey(mm, v); if (was[k]) now[k] = was[k]; else delete now[k]; } localStorage.setItem('kt.tv.seen', JSON.stringify(now)); draw(); }, mark); } }, icon('check'), t('tvSeasonSeen'))),
+          offerUndo(allSeen ? t('tvSeasonUnmarked') : t('tvSeasonMarked'), () => { const now = lib.seen(); for (const v of all) { const k = epKey(mm, v); if (was[k]) now[k] = was[k]; else delete now[k]; } lib.putSeen(now); draw(); }, mark); } }, icon('check'), t('tvSeasonSeen'))),
         ...eps.map((v) => {
           const aired = cm.aired(v); const seen = lib.isSeen(epKey(mm, v)); const got = tasks.find((x) => x.meta?.season === v.season && x.meta?.episode === v.episode);
           const rowEl = h('div', { class: 'ep-row' + (seen ? ' seen' : '') + (aired ? '' : ' future') + (got ? ' have' : ''), dataset: { se: `${v.season}:${v.episode}` }, role: aired ? 'button' : undefined, tabindex: aired ? '0' : undefined, onclick: (ev: Event) => { if (!aired || (ev.target as Element).closest('button')) return; episodeSheet(mm, v, got); } },
             episodePic(v.thumbnail, localDigits(v.episode)),
             h('span', { class: 'grow' }, h('span', { class: 'ep-title', dir: 'auto' }, `${localDigits(v.episode)}. ${v.name || t('episodeN', { n: v.episode })}`, got ? h('span', { class: 'ep-badge have' }, got.state === 'done' ? t('downloaded') : t('downloading', { p: localDigits(got.total ? Math.round((got.done / got.total) * 100) : 0) })) : null),
-              h('small', { class: 'src' }, v.released ? (aired ? df.format(new Date(v.released)) : `${t('animeNotYet')} · ${df.format(new Date(v.released))}`) : ''),
+              h('small', { class: 'src' }, v.released ? (aired ? df.format(new Date(v.released)) : `${t('animeNotYet')} · ${df.format(new Date(v.released))}`) : '', ratingValue(v.rating) ? h('span', { class: 'ep-rate', title: t('ratingChip', { n: localDigits(ratingValue(v.rating)!) }) }, ` · ${localDigits(ratingValue(v.rating)!)}`) : null),
               got && got.state !== 'done' ? h('div', { class: 'task-bar thin ep-prog' }, h('i', { style: { width: `${got.total > 0 ? Math.round((got.done / got.total) * 100) : 2}%` } })) : null),
             aired ? iconButton('play', t('epWatchNow'), () => void watch(mm, v)) : null,
             aired ? iconButton(seen ? 'check' : 'circle', seen ? t('animeSeen') : t('animeMarkSeen'), () => { lib.setSeen(epKey(mm, v), !seen); draw(); }) : null);
@@ -93,8 +93,55 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     // («More like this»: titles of the add-on catalogue this one came from that share a genre with it — only what that
     // row already fetched; a title opened from anywhere else has none.)
     let like: HTMLElement | null = null;
-    if (similar.length) { const r = rail(t('tvMoreLikeThis'), 'grid'); r.fill(similar.map((x) => poster({ image: x.poster, title: x.name, sub: x.releaseInfo, onClick: () => navigate(cm.titleHref(x)) }))); like = r.el; like.classList.add('tv-like'); }
-    body.replaceChildren(...[head, main, syn, like].filter((x): x is HTMLElement => !!x));
+    const more = mm.similar?.length ? mm.similar : similar;
+    if (more.length) { const r = rail(t('tvMoreLikeThis'), 'grid'); r.fill(more.map((x) => poster({ image: x.poster, title: x.name, sub: x.releaseInfo, onClick: () => navigate(cm.titleHref(x)) }))); like = r.el; like.classList.add('tv-like'); }
+    body.replaceChildren(...[head, main, syn, whereEl, like].filter((x): x is HTMLElement => !!x));
+  };
+  // (The title's actions, tidy on both screens: «Watch» first (a series' next episode; a film's own Watch card follows
+  // the head), then ONE grid of equal tonal buttons — watchlist, collection, follow, subtitles, trailer — two columns on
+  // a phone; the rare ones (its page on the web, its link copied) in a «More» menu, its last cell. Same order in RTL.)
+  const actions = (mm: TvMeta, inWl: boolean, folOn: boolean, imdb: boolean): HTMLElement => {
+    const next = mm.type === 'series' ? lib.nextUp(mm) : null;
+    const b = (cls: string, ic: string, label: string, fn: (ev: Event) => void) => h('button', { type: 'button', class: `btn tonal small ${cls}`, onclick: fn }, icon(ic), h('span', { class: 'tv-act-l' }, label));
+    const web = `https://www.imdb.com/title/${mm.id}/`;
+    const more = (ev: Event) => {
+      const sh = openSheet(mm.name, t('close'), { at: ev }); sh.el.classList.add('tv-more-menu');
+      const row = (ic: string, label: string, fn: () => void) => sh.body.append(h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label)));
+      // (Its page on the web, and its link copied — to send it to someone. No site's name on the button.)
+      row('external', t('tvWebPage'), () => void openExternal(web));
+      row('copy', t('copyLink'), () => void navigator.clipboard?.writeText(web).then(() => toast(t('copied'))).catch(() => undefined));
+    };
+    const subs = () => void import('./subPackSheet').then((x) => mm.type === 'series'
+      // (A series' subtitles: its pack, each episode's file loaded when it plays, and the search.)
+      ? x.packSheet({ key: `imdb:${mm.id}`, title: mm.name, imdbId: mm.id, series: true, season: sel > 0 ? sel : 1, lengths: Object.fromEntries(cm.seasonsOf(mm).map((s) => [String(s), (mm.videos ?? []).filter((v) => v.season === s).length])) })
+      // (A film's subtitles: one file, chosen by its title and year, the other languages beside it.)
+      : x.packSheet({ key: `imdb:${mm.id}`, title: mm.name, imdbId: mm.id, movie: true, year: Number(String((mm as { year?: string | number; releaseInfo?: string }).year ?? (mm as { releaseInfo?: string }).releaseInfo ?? '').slice(0, 4)) || undefined }));
+    const grid = [
+      b(inWl ? 'on wl-btn' : 'wl-btn', 'bookmark', inWl ? t('tvInWatchlist') : t('tvAddWatchlist'), () => { const on = lib.toggleWatchlist(mm); toast(on ? t('tvAddedWl') : t('tvRemovedWl')); draw(); }),
+      b('col-add-btn', 'bookmarkAdd', t('colAddTo'), () => addToCollectionSheet({ kind: 'tv', id: mm.id, type: mm.type, name: mm.name, poster: mm.poster, year: mm.releaseInfo ?? mm.year, rating: mm.imdbRating })),
+      mm.type === 'series' ? b(folOn ? 'on follow-btn' : 'follow-btn', 'bell', folOn ? t('autoOn') : t('tvFollow'), () => followSheet(mm, draw)) : null,
+      imdb ? b('subs-btn', 'subtitles', t('navSubs'), subs) : null,
+      mm.trailer ? b('trailer-btn', 'play', t('tvTrailer'), () => void openExternal(`https://www.youtube.com/watch?v=${mm.trailer}`)) : null,
+      imdb ? b('tv-more-btn', 'more', t('more'), more) : null,
+    ].filter((x): x is HTMLButtonElement => !!x);
+    grid.find((x) => x.classList.contains('tv-more-btn'))?.setAttribute('aria-haspopup', 'menu');
+    return h('div', { class: 'tv-actions' },
+      next ? h('button', { type: 'button', class: 'btn primary tv-watch-main', onclick: () => void watch(mm, next) }, icon('play'), `${t('epWatchNow')} · S${localDigits(next.season)}E${localDigits(next.episode)}`) : null,
+      h('div', { class: 'tv-act-grid' }, ...grid));
+  };
+  // (The episodes' tools, one row of equal buttons: the season rating grid when the data has episode ratings, and a random
+  // episode — unwatched first; with «Hide spoilers» on, only its number is told and its row shown, not its title.)
+  const tools = (mm: TvMeta): HTMLElement => {
+    const grid = ratingGrid(mm.videos); const spoil = !!getSettings().animeHideSpoilers;
+    return h('div', { class: 'p14-tools' },
+      grid ? h('button', { type: 'button', class: 'btn tonal small p14-grid-btn', onclick: () => ratingGridSheet(mm.name, grid) }, icon('grid'), t('ratingGrid')) : null,
+      h('button', { type: 'button', class: 'btn tonal small p14-random', onclick: () => {
+        const v = randomEpisode(mm.videos ?? [], (x) => lib.isSeen(epKey(mm, x)), (x) => cm.aired(x)); if (!v) return;
+        if (v.season !== sel) { sel = v.season; draw(); }
+        const row = body.querySelector<HTMLElement>(`.ep-row[data-se="${v.season}:${v.episode}"]`); row?.scrollIntoView({ block: 'center' }); row?.focus();
+        toast(t('randomPicked', { ep: `S${localDigits(v.season)}E${localDigits(v.episode)}` }));
+        if (!spoil) episodeSheet(mm, v, tasks.find((x) => x.meta?.season === v.season && x.meta?.episode === v.episode));
+      } }, icon('shuffle'), t('randomEpisode')));
   };
   const episodeSheet = (mm: TvMeta, v: TvEpisode, got?: Task) => {
     const sh = openSheet(`${mm.name} · S${localDigits(v.season)}E${localDigits(v.episode)}`, t('close')); sh.el.classList.add('ep-sheet');
@@ -106,9 +153,9 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     row('magnet', t('epChoose'), t('epChooseHint'), () => void releasesSheet(mm, v));
     if (got) row('info', t('details'), '', () => navigate(`/task/${encodeURIComponent(got.id)}`));
   };
-  // (A title of the built-in lookup (an IMDb id) from it; an add-on's from the first enabled add-on that gives title data
+  // (A title of the built-in lookup (an tt id) from it; an add-on's from the first enabled add-on that gives title data
   // for its type and id, in the add-ons' order; and one the built-in lookup does not know from the add-ons too.)
-  const fromAddon = async () => { const A = await import('../tv/addonCatalog'); const got = await A.addonMeta(from.addonType ?? type, id); if (got) similar = A.similarTo(got); return got; };
+  const fromAddon = async () => { const A = await import('../tv/addonCatalog'); const got = await A.addonMeta(from.addonType ?? type, id); if (got) similar = got.similar?.length ? [] : A.similarTo(got); return got; };
   const lookup = async (): Promise<TvMeta> => {
     if (/^tt\d+$/.test(id)) { try { const r = await cm.meta(type, id); if (from.addon) similar = (await import('../tv/addonCatalog')).similarTo(r); return r; } catch (e) { const got = await fromAddon().catch(() => null); if (got) return got; throw e; } }
     const got = await fromAddon(); if (!got) throw new Error(t('noResults')); return got;
@@ -219,7 +266,7 @@ async function releasesSheet(m: TvMeta, v?: TvEpisode): Promise<void> {
   // (The search add-ons asked by a name typed — the title with its season and episode at first.)
   const nameIn = h('input', { type: 'search', class: 'search-input', dir: 'auto', enterkeyhint: 'search', value: v ? `${m.name} S${String(v.season).padStart(2, '0')}E${String(v.episode).padStart(2, '0')}` : `${m.name}${m.year ? ` ${String(m.year).slice(0, 4)}` : ''}` }) as HTMLInputElement;
   const form = h('form', { class: 'search-form torrent-name', onsubmit: (e: Event) => { e.preventDefault(); void searchName(); } }, nameIn, h('button', { type: 'submit', class: 'btn tonal small' }, icon('search'), t('searchByName')));
-  const sheet = L.streamListSheet({ title: titleOf(m, v), target: targetOf(m, v), head: [form], canPick, ...(kept ? { last: { item: kept.item, pct } } : {}),
+  const sheet = L.streamListSheet({ title: titleOf(m, v), target: targetOf(m, v), head: [form], canPick, ...(kept ? { last: { item: kept.item, pct }, resume: mem?.pos } : {}),
     onAdd: (s, choose) => addRelease(m, s.release as TvRelease, v, choose),
     onPlay: (s) => void A.play(w, s, P.pickPrefs(), { auto: false, session: sheet.session() }) });
   const searchName = async () => {

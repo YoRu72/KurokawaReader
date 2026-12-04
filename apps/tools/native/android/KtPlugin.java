@@ -1507,6 +1507,24 @@ public class KtPlugin extends Plugin {
         bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtMpv.get().shot(getContext(), name, subs))); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage() == null ? e : e.getMessage())); } });
     }
     @PluginMethod public void mpvClose(PluginCall call) { KtMpv.get().close(); call.resolve(); }
+    /** The screen's modes (id, size, rate) and the one in use: the player matches the rate to a video's (mpvOptions.ts picks). */
+    @PluginMethod public void displayModes(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                android.view.Display d = getActivity().getWindowManager().getDefaultDisplay(); com.getcapacitor.JSArray list = new com.getcapacitor.JSArray();
+                for (android.view.Display.Mode m : d.getSupportedModes()) { JSObject o = new JSObject(); o.put("id", m.getModeId()); o.put("w", m.getPhysicalWidth()); o.put("h", m.getPhysicalHeight()); o.put("hz", (double) m.getRefreshRate()); list.put(o); }
+                JSObject r = new JSObject(); r.put("modes", list); r.put("current", d.getMode().getModeId()); call.resolve(r);
+            } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); }
+        });
+    }
+    /** A screen mode asked for while the player shows (0: the system's own again). */
+    @PluginMethod public void setDisplayMode(PluginCall call) {
+        final int id = call.getInt("id", 0);
+        getActivity().runOnUiThread(() -> {
+            try { android.view.Window w = getActivity().getWindow(); android.view.WindowManager.LayoutParams lp = w.getAttributes(); lp.preferredDisplayModeId = Math.max(0, id); w.setAttributes(lp); call.resolve(); }
+            catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); }
+        });
+    }
     /** The player's sound for tracks a web view cannot decode: ffmpeg turning them into AAC as they play (needs the ffmpeg pack). */
     @PluginMethod public void audioUrl(PluginCall call) { run(call, () -> { if (KtPacks.installed(getContext(), "ffmpeg") == null) throw new Exception("pack:ffmpeg"); JSObject r = new JSObject(); String src = call.getString("src", ""); if (src == null || src.isEmpty()) throw new Exception("src"); r.put("url", engine().stream().audioUrl(src)); call.resolve(r); }); }
     @PluginMethod public void localUrl(PluginCall call) { run(call, () -> { JSObject r = new JSObject(); r.put("url", engine().stream().fileUrl(call.getString("path", ""))); call.resolve(r); }); }

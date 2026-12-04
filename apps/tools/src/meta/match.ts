@@ -1,7 +1,7 @@
 // Releases matched to the works they are — as another app in the reader finds each series on AniList: a torrent's name
 // taken apart (a fansub's "[Group] Title - 05 [1080p]" the anitomy way, a scene name "Title.2023.1080p.WEB-DL"
 // or "Show.S02E05" by its year or episode mark), then the title looked up on AniList (anime) or the catalogue (films
-// and series, with their IMDb ids) and the best match kept — remembered for a week, a miss for a day.
+// and series, with their tt ids) and the best match kept — remembered for a week, a miss for a day.
 import { parseFilename, similar } from '../anime/anitomy';
 import type { TitleCard } from '../subs/lookup';
 

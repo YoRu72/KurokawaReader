@@ -54,11 +54,16 @@ async function inApp(url: string, name: string, opts: PlayOpts): Promise<void> {
     const { needAddon } = await import('../addons/need');
     if (!(await needAddon('player', t('addonWhyPlayer')))) { bare(url, name, opts.task?.meta ?? opts.meta); return; }
   }
-  // (The engine: mpv when it is here and not turned off — Settings → Player —, else the web view's own.)
-  let engine: 'mpv' | 'web' = 'web';
-  if (nativePlatform() === 'android' && getSettings().playerEngine !== 'web') { const { mpvAvailable } = await import('../player/mpv'); if (await mpvAvailable()) engine = 'mpv'; }
-  // (An MKV, AVI or other container the web view cannot decode — a black picture with sound at best — with no mpv here: the mpv pack offered once, the web view only if declined.)
-  if (nativePlatform() === 'android' && engine === 'web' && /\.(mkv|avi|wmv|flv|ts|m2ts|mts|mpg|mpeg|ogv|rmvb)(\?|$)/i.test(opts.localPath ?? name ?? url)) { try { const { ensurePacks } = await import('../packs'); if (await ensurePacks(['mpv'], t('packWhyMpv'))) { const { mpvAvailable } = await import('../player/mpv'); if (await mpvAvailable()) engine = 'mpv'; } } catch { /* the web view then */ } }
+  // (The engine, on Android: the title's own choice, else the setting — Automatic by the rule of engineRule.ts —; mpv
+  // only when it is here. Elsewhere the web view's own.)
+  let engine: 'mpv' | 'web' = 'web'; let want: 'mpv' | 'web' = 'mpv';
+  if (nativePlatform() === 'android') {
+    const R = await import('../player/engineRule'); const { titleKeyOf } = await import('../player/source');
+    want = R.chooseEngine(getSettings().playerEngine, titleKeyOf({ url, name, ...opts }), R.hintsOf({ url, name, ...opts })).engine;
+    if (want === 'mpv') { const { mpvAvailable } = await import('../player/mpv'); if (await mpvAvailable()) engine = 'mpv'; }
+  }
+  // (An MKV, AVI or other container the web view cannot decode — a black picture with sound at best — with no mpv here: the mpv pack offered once, the web view only if declined; not when the web view was chosen.)
+  if (nativePlatform() === 'android' && engine === 'web' && want === 'mpv' && /\.(mkv|avi|wmv|flv|ts|m2ts|mts|mpg|mpeg|ogv|rmvb)(\?|$)/i.test(opts.localPath ?? name ?? url)) { try { const { ensurePacks } = await import('../packs'); if (await ensurePacks(['mpv'], t('packWhyMpv'))) { const { mpvAvailable } = await import('../player/mpv'); if (await mpvAvailable()) engine = 'mpv'; } } catch { /* the web view then */ } }
   if (opts.start?.cancelled) return;
   const { start: _s, retry: _r, ...rest } = opts; void _s; void _r;
   const { openPlayer: full } = await import('../player/player'); full({ url, name, ...rest, engine });

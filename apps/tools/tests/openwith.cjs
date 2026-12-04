@@ -210,7 +210,7 @@ async function pages(C) {
     ok('archive: «From Telegram» over the archive opened as a folder', /From Telegram/.test(banner) && !!(await p.$('.files-view .files-row:has(.files-name[title="Fonts"])')), banner);
     await shot(p, 'openwith-archive-opened.png');
     await p.click('.ow-wrap > .btn'); await p.waitForTimeout(800);
-    ok('archive: Extract… opens the extraction sheet', !!(await p.$('.sheet')) && /HOREMAJO/i.test(await p.textContent('.sheet .sheet-head').catch(() => '')));
+    ok('archive: Extract… opens the extraction sheet', !!(await p.$('.sheet')) && /LANTERN_GROVE/i.test(await p.textContent('.sheet .sheet-head').catch(() => '')));
     await shot(p, 'openwith-extract-sheet.png');
     await p.evaluate(() => window.__back()); await p.waitForTimeout(400); await p.evaluate(() => window.__back()); await p.waitForTimeout(600);
     ok('archive: Back at the start hands back to Telegram (done, back)', JSON.stringify(await done(p)) === '[{"id":"r1","back":true}]', await done(p));

@@ -90,7 +90,7 @@ fn flat(s: &[i16]) -> bool {
 /// KtScreenMotion.shift: how many pixels the content moved up from `a` to `b` (each rows × COLS), 0 standing still,
 /// NONE when no shift matches.
 pub fn shift(a: &[i16], b: &[i16], max_px: i32) -> i32 {
-    if a.len() != b.len() || a.len() % COLS != 0 || a.len() / COLS < 8 {
+    if a.len() != b.len() || !a.len().is_multiple_of(COLS) || a.len() / COLS < 8 {
         return NONE;
     }
     let rows = (a.len() / COLS) as i32;

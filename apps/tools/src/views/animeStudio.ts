@@ -14,7 +14,7 @@ export function animeStudioView(id: number, name?: string): HTMLElement & { disp
   const title = h('span', { dir: 'auto' }, name ?? '');
   const root = h('div', { class: 'view anime-view studio-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/anime')), h('div', { class: 'title' }, title), h('div', { class: 'topbar-actions' }, iconButton('external', 'AniList', () => window.open(`https://anilist.co/studio/${id}`, '_blank')))), body) as HTMLElement & { dispose?: () => void };
   const sc = scope(); let sort = 'POPULARITY_DESC'; let mainOnly = true; let page = 1; let all: Anime[] = []; let runs = 0; let alive = true;
-  const head = h('section', { class: 'studio-head' }); const chips = h('div', { class: 'chip-row wrap' }); const grid = h('div', { class: 'anime-grid' });
+  const head = h('section', { class: 'studio-head' }); const chips = h('div', { class: 'chip-row wrap' }); const grid = h('div', { class: 'anime-grid kc-grid' });
   const more = h('button', { type: 'button', class: 'btn tonal small anime-more', hidden: true, onclick: () => load(true) }, t('loadMore')) as HTMLButtonElement;
   const drawChips = () => chips.replaceChildren(
     ...SORTS.map(([k, l]) => h('button', { type: 'button', class: 'chip small' + (sort === k ? ' on' : ''), onclick: () => { sort = k; drawChips(); load(); } }, t(l as 'sortPopular'))),

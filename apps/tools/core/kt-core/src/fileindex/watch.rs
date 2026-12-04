@@ -6,6 +6,7 @@
 //! - macOS (and anywhere else): `MtimePoller` — the folders' own modification times compared every interval, a
 //!   changed folder listed again (`Change::Listed`). A file rewritten in place does not change its folder's time: its
 //!   size and date are corrected by the next walk.
+//!
 //! `FakeWatcher` is fed by tests. The Windows code is declared by hand (std only) and is only type-checked where it is
 //! compiled for Windows (GitHub's runner); the Linux one runs in the tests here.
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -117,7 +118,7 @@ impl<F: Fs> MtimePoller<F> {
     }
     fn excluded(&self, p: &Path) -> bool {
         self.roots.iter().any(|r| under(p, &r.path).is_some() && (r.exclude.iter().any(|e| under(p, e).is_some())
-            || p.file_name().map_or(false, |n| r.exclude_names.iter().any(|x| super::fold::fold(x) == super::fold::fold(&n.to_string_lossy())))))
+            || p.file_name().is_some_and(|n| r.exclude_names.iter().any(|x| super::fold::fold(x) == super::fold::fold(&n.to_string_lossy())))))
     }
     fn record_tree(&mut self, top: &Path) {
         let mut stack = vec![top.to_path_buf()];
@@ -328,7 +329,7 @@ pub mod linux {
         }
         fn excluded(&self, p: &Path) -> bool {
             self.roots.iter().any(|r| under(p, &r.path).is_some() && (r.exclude.iter().any(|e| under(p, e).is_some())
-                || p.file_name().map_or(false, |n| r.exclude_names.iter().any(|x| super::super::fold::fold(x) == super::super::fold::fold(&n.to_string_lossy())))))
+                || p.file_name().is_some_and(|n| r.exclude_names.iter().any(|x| super::super::fold::fold(x) == super::super::fold::fold(&n.to_string_lossy())))))
         }
         fn add_one(&mut self, dir: &Path) -> io::Result<()> {
             let c = CString::new(dir.as_os_str().as_bytes()).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
@@ -346,7 +347,7 @@ pub mod linux {
                 match self.add_one(&d) {
                     Ok(()) => {}
                     Err(e) if e.raw_os_error() == Some(ENOSPC) => {
-                        return Err(io::Error::new(io::ErrorKind::Other, "inotify: the system's watch limit is reached"));
+                        return Err(io::Error::other("inotify: the system's watch limit is reached"));
                     }
                     Err(_) => continue, // unreadable or gone: not watched, the walk counts it
                 }

@@ -1,5 +1,8 @@
-// The player's preferences, grouped as REX Player groups them (Gestures, Controls, Playback, Subtitles, Audio,
+// The player's preferences, in groups (Gestures, Controls, Playback, Subtitles, Audio,
 // Video): one panel, shown in the player's own sheet and on the Player add-on's page in Settings.
+import { DECODING_KEYS } from './mpvOptions';
+import { markDecodingChanged } from './decodingState';
+import { engineRows } from './recoverRows';
 import { fontRows as subFontRows } from './subFont';
 import { h, pickButton } from '../ui/dom';
 import { t, localDigits } from '../i18n';
@@ -11,7 +14,7 @@ import { nativePlatform } from '../native';
 type K = keyof PlayerPrefs;
 export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined): HTMLElement {
   const p = getPrefs();
-  const set = (o: Partial<PlayerPrefs>) => { updatePrefs(o); onChange(Object.keys(o) as K[]); };
+  const set = (o: Partial<PlayerPrefs>) => { updatePrefs(o); if (Object.keys(o).some((k) => (DECODING_KEYS as string[]).includes(k))) markDecodingChanged(); onChange(Object.keys(o) as K[]); };
   const num = (label: string, key: K, min: number, max: number, step = 1, hint?: string) => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'number', min: String(min), max: String(max), step: String(step), value: String(p[key]), style: { width: '6em' }, onchange: (e: Event) => { const v = Math.max(min, Math.min(max, Number((e.target as HTMLInputElement).value) || 0)); set({ [key]: v } as Partial<PlayerPrefs>); } }));
   const sw = (label: string, key: K, hint?: string) => h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', checked: !!p[key], onchange: (e: Event) => set({ [key]: (e.target as HTMLInputElement).checked } as Partial<PlayerPrefs>) }));
   const pick = <T extends string>(label: string, key: K, opts: [T, string][]) => h('div', { class: 'row' }, h('span', null, label), pickButton(label, opts, String(p[key]) as T, (v) => set({ [key]: (/^\d+$/.test(v) && typeof DEFAULT_PREFS[key] === 'number' ? Number(v) : v) } as Partial<PlayerPrefs>), t('close')));
@@ -19,17 +22,21 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
   const langList = (label: string, hint: string, get: () => string[], put: (v: string[]) => void) => h('div', { class: 'row' }, h('span', null, label, h('small', { class: 'src' }, hint)), h('input', { type: 'text', dir: 'ltr', value: get().join(', '), placeholder: 'ar, en, ja', style: { width: '10em' }, onchange: (e: Event) => put((e.target as HTMLInputElement).value.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[a-z]{2,3}$/.test(x))) }));
   // (A finger's vertical drags — volume on one side, brightness on the other — are the phone's; a computer has its wheel and keys.)
   const touchRows = (...r: HTMLElement[]): HTMLElement[] => (document.documentElement.classList.contains('pc') ? [] : r);
+  // (Rows that only concern a phone — its system bars, its turn, its floating window, the brightness its finger sets, two
+  // fingers' zoom —: not offered on a computer, where they would do nothing.)
+  const phoneRows = touchRows;
   const taps: [TapAction, string][] = [['seek', t('tapSeek')], ['playpause', t('tapPlayPause')], ['chapter', t('tapChapter')], ['none', t('tapNothing')]];
-  const group = (title: string, keys: K[], ...rows: HTMLElement[]) => h('details', { class: 'pp-group' }, h('summary', null, h('b', null, title)), ...rows,
+  const group = (title: string, keys: K[], ...rows: HTMLElement[]) => h('details', { class: 'pp-group', 'data-g': String(keys[0]) }, h('summary', null, h('b', null, title)), ...rows,
     h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: (e: Event) => {
       // (undo-redo) The group's values as they were kept: Undo puts them back, Redo resets again.
       const was = JSON.parse(JSON.stringify(Object.fromEntries(keys.map((k) => [k, getPrefs()[k]])))) as Partial<PlayerPrefs>;
-      let shown = (e.currentTarget as HTMLElement).closest('.pp-panel') as HTMLElement | null;
-      const redraw = () => { const fresh = playerPrefsPanel(onChange); if (shown?.isConnected) shown.replaceWith(fresh); shown = fresh; };
+      // (Only this group drawn again, where it is — in the panel, or in a sub-group of Settings → Player.)
+      let shown = (e.currentTarget as HTMLElement).closest('.pp-group') as HTMLElement | null; const gk = shown?.dataset.g;
+      const redraw = () => { const fresh = playerPrefsPanel(onChange).querySelector<HTMLDetailsElement>(`.pp-group[data-g="${gk}"]`); if (!fresh) return; fresh.open = true; if (shown?.isConnected) shown.replaceWith(fresh); shown = fresh; };
       const reset = () => { resetPrefs(keys); onChange(keys); redraw(); };
       reset(); offerUndo(t('groupReset', { name: title }), () => { updatePrefs(JSON.parse(JSON.stringify(was)) as Partial<PlayerPrefs>); onChange(keys); redraw(); }, reset);
     } }, t('reset'))));
-  // (The bar's tools — REX Player's Layout page —: ticked on or off, moved up or down, as in the player's own sheet.)
+  // (The bar's tools — the Layout page —: ticked on or off, moved up or down, as in the player's own sheet.)
   const TOOL_NAMES: [string, string][] = [['chapters', t('toolChaptersBookmarks')], ['speed', t('playbackSpeed')], ['decoder', t('toolDecoder')], ['rotation', t('toolScreenRotation')], ['frames', t('toolFrames')], ['zoom', t('toolZoom')], ['pip', t('pip')], ['aspect', t('toolAspect')], ['lock', t('lockScreen')], ['audio', t('audioTracks')], ['subs', t('navSubs')], ['chapter', t('toolCurrentChapter')], ['repeat', t('repeatMode')], ['shuffle', t('toolShuffle')], ['flipH', t('toolFlipH')], ['flipV', t('toolFlipV')], ['ab', t('toolAbLoop')], ['skip', t('toolCustomSkip')], ['background', t('backgroundPlay')], ['ambient', t('ambientMode')], ['sleep', t('sleepTimer')], ['quality', t('toolQuality')], ['cut', t('toolCut')], ['shot', t('screenshot')], ['capture', t('capTool')], ['bookmark', t('addBookmark')], ['jump', t('jumpToTime')], ['info', t('mediaInfo')], ['stats', t('statsOverlay')], ['keys', t('shortcutsTitle')], ['copyTime', t('copyTime')]];
   const layoutList = h('div', { class: 'dest-list pp-layout' });
   const drawLayout = () => { const bar = getPrefs().bar; const all = [...bar.map((id) => TOOL_NAMES.find((x) => x[0] === id)).filter((x): x is [string, string] => !!x), ...TOOL_NAMES.filter((x) => !bar.includes(x[0]))];
@@ -38,21 +45,21 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
         on ? h('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('moveUp'), disabled: i <= 0, onclick: () => { const b2 = [...bar]; [b2[i - 1], b2[i]] = [b2[i], b2[i - 1]]; set({ bar: b2 }); drawLayout(); } }, '↑') : null,
         on ? h('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('moveDown'), disabled: i >= bar.length - 1, onclick: () => { const b2 = [...bar]; [b2[i + 1], b2[i]] = [b2[i], b2[i + 1]]; set({ bar: b2 }); drawLayout(); } }, '↓') : null); })); };
   drawLayout();
-  // (REX Player's layout groups: each tool in the bottom bar, at the top bar's end, upright only, or in the tools sheet; moved between groups and reordered.)
+  // (The layout groups: each tool in the bottom bar, at the top bar's end, upright only, or in the tools sheet; moved between groups and reordered.)
   const groupsList = h('div', { class: 'dest-list pp-layout-groups' });
   const drawGroups = () => {
-    const P2 = getPrefs(); const groups: [string, 'bar' | 'topTools' | 'portraitTools', string[]][] = [[t('ppGroupBottom'), 'bar', P2.bar], [t('ppGroupTop'), 'topTools', P2.topTools ?? []], [t('ppGroupPortrait'), 'portraitTools', P2.portraitTools ?? []]];
+    const P2 = getPrefs(); const groups: [string, 'bar' | 'topTools' | 'portraitTools', string[]][] = [[t('ppGroupBottom'), 'bar', P2.bar], [t('ppGroupTop'), 'topTools', P2.topTools ?? []], ...(document.documentElement.classList.contains('pc') ? [] : [[t('ppGroupPortrait'), 'portraitTools', P2.portraitTools ?? []] as [string, 'portraitTools', string[]]])];
     const placed = new Set(groups.flatMap((g) => g[2])); const rest = TOOL_NAMES.filter((x) => !placed.has(x[0]));
     const moveTo = (id: string, from: 'bar' | 'topTools' | 'portraitTools' | null, to: 'bar' | 'topTools' | 'portraitTools' | null) => { const patch: Partial<PlayerPrefs> = {}; if (from) patch[from] = (P2[from] ?? []).filter((y) => y !== id); if (to) patch[to] = [...(P2[to] ?? []).filter((y) => y !== id), id]; set(patch); drawGroups(); drawLayout(); };
     const row = (id: string, label: string, where: 'bar' | 'topTools' | 'portraitTools' | null, i: number, list: string[]) => h('div', { class: 'dest-row', draggable: 'true', ondragstart: (e: DragEvent) => { e.dataTransfer?.setData('text/kt-tool', `${id}|${where ?? ''}`); } }, h('span', { class: 'name grow' }, label),
       ...(where ? [h('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('moveUp'), disabled: i <= 0, onclick: () => { const l = [...list]; [l[i - 1], l[i]] = [l[i], l[i - 1]]; set({ [where]: l } as Partial<PlayerPrefs>); drawGroups(); drawLayout(); } }, '↑'), h('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('moveDown'), disabled: i >= list.length - 1, onclick: () => { const l = [...list]; [l[i + 1], l[i]] = [l[i], l[i + 1]]; set({ [where]: l } as Partial<PlayerPrefs>); drawGroups(); drawLayout(); } }, '↓')] : []),
-      pickButton(t('ppGroupWhere'), [['bar', t('ppGroupBottom')], ['topTools', t('ppGroupTop')], ['portraitTools', t('ppGroupPortrait')], ['', t('ppGroupSheet')]], (where ?? '') as 'bar', (v) => moveTo(id, where, (v || null) as 'bar' | null), t('close')));
+      pickButton(t('ppGroupWhere'), [['bar', t('ppGroupBottom')], ['topTools', t('ppGroupTop')], ...(document.documentElement.classList.contains('pc') ? [] : [['portraitTools', t('ppGroupPortrait')] as [string, string]]), ['', t('ppGroupSheet')]], (where ?? '') as 'bar', (v) => moveTo(id, where, (v || null) as 'bar' | null), t('close')));
     const section = (label: string, where: 'bar' | 'topTools' | 'portraitTools' | null, list: string[]) => h('div', { class: 'pp-layout-group', ondragover: (e: DragEvent) => e.preventDefault(), ondrop: (e: DragEvent) => { e.preventDefault(); const d = e.dataTransfer?.getData('text/kt-tool') ?? ''; const [id, from] = d.split('|'); if (id) moveTo(id, (from || null) as 'bar' | null, where); } }, h('small', { class: 'src files-drawer-label' }, label), ...list.map((id, i) => { const nm = TOOL_NAMES.find((x) => x[0] === id)?.[1] ?? id; return row(id, nm, where, i, list); }));
     groupsList.replaceChildren(...groups.map(([label, where, list]) => section(label, where, list)), section(t('ppGroupSheet'), null, rest.map((x) => x[0])));
   };
   drawGroups();
   const accentRow = h('div', { class: 'row' }, h('span', null, t('ppAccent'), h('small', { class: 'src' }, t('ppAccentHint'))), h('div', { class: 'row-actions' }, h('input', { type: 'color', value: p.accent || '#6750a4', oninput: (e: Event) => set({ accent: (e.target as HTMLInputElement).value }) }), h('button', { type: 'button', class: 'btn text small', onclick: () => { set({ accent: '' }); } }, t('ppAccentApp'))));
-  // (REX Player's settings search: the rows whose words match are shown, their groups opened; the rest hidden.)
+  // (The settings search: the rows whose words match are shown, their groups opened; the rest hidden.)
   const search = h('input', { type: 'search', class: 'pp-search', placeholder: t('settingsSearch'), oninput: () => { const q = search.value.trim().toLowerCase(); const panel = search.closest('.pp-panel'); if (!panel) return; for (const g of panel.querySelectorAll<HTMLDetailsElement>('.pp-group')) { let any = false; for (const row of g.querySelectorAll<HTMLElement>(':scope > .row, :scope > .switch-row, :scope > .dest-list > .dest-row, :scope > .hint')) { const hit = !q || (row.textContent ?? '').toLowerCase().includes(q); row.classList.toggle('pp-hidden', !hit); any ||= hit; } g.classList.toggle('pp-hidden', !!q && !any); if (q && any) g.open = true; } } }) as HTMLInputElement;
   return h('div', { class: 'pp-panel' }, search,
     group(t('ppAppearance'), ['accent', 'seekStyle', 'controlsDim', 'showTitle', 'chapterMarks', 'controlSize', 'showClock', 'showRemaining'],
@@ -61,19 +68,19 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
     group(t('ppLayout'), ['bar', 'topTools', 'portraitTools', 'seekBelowButtons'], h('p', { class: 'hint' }, t('playerLayoutHint')), groupsList, sw(t('ppSeekBelow'), 'seekBelowButtons')),
     group(t('ppGestures'), ['doubleTapSeek', 'tapLeft', 'tapCentre', 'tapRight', 'doubleTapArea', 'swipeSeek', 'swipeVolume', 'swipeBrightness', 'swapSides', 'swipeSensitivity', 'pinchZoom', 'longPressSpeed', 'holdSwipeSpeed', 'rememberHoldSpeed'],
       pick(t('ppSingleTap'), 'singleTap', [['controls', t('ppSingleTapControls')], ['playpause', t('tapPlayPause')]]), num(t('doubleTapSeek'), 'doubleTapSeek', 3, 120), pick(t('tapLeft'), 'tapLeft', taps), pick(t('tapCentre'), 'tapCentre', taps), pick(t('tapRight'), 'tapRight', taps), num(t('doubleTapArea'), 'doubleTapArea', 15, 45, 5),
-      sw(t('swipeSeek'), 'swipeSeek'), num(t('swipeSensitivity'), 'swipeSensitivity', 25, 400, 25, t('swipeSensitivityHint')), ...touchRows(sw(t('swipeVolume'), 'swipeVolume'), sw(t('swipeBrightness'), 'swipeBrightness'), sw(t('swapSides'), 'swapSides', t('swapSidesHint'))), sw(t('pinchZoom'), 'pinchZoom'), sw(t('ppPanZoomed'), 'panZoomed'), sw(t('ppSubtitleSwipe'), 'subtitleSwipe', t('ppSubtitleSwipeHint')),
+      sw(t('swipeSeek'), 'swipeSeek'), num(t('swipeSensitivity'), 'swipeSensitivity', 25, 400, 25, t('swipeSensitivityHint')), ...touchRows(sw(t('swipeVolume'), 'swipeVolume'), sw(t('swipeBrightness'), 'swipeBrightness'), sw(t('swapSides'), 'swapSides', t('swapSidesHint'))), ...phoneRows(sw(t('pinchZoom'), 'pinchZoom'), sw(t('ppPanZoomed'), 'panZoomed')), sw(t('ppSubtitleSwipe'), 'subtitleSwipe', t('ppSubtitleSwipeHint')),
       num(t('longPressSpeed'), 'longPressSpeed', 1.25, 8, 0.25), sw(t('holdSwipeSpeed'), 'holdSwipeSpeed', t('holdSwipeSpeedHint')), sw(t('rememberHoldSpeed'), 'rememberHoldSpeed')),
-    group(t('ppControls'), ['controlsTimeout', 'seekPreview', 'abMarker', 'skipAmount', 'autoSkip', 'skipSponsor', 'skipSilence', 'heatmap'],
+    group(t('ppControls'), ['controlsTimeout', 'seekPreview', 'abMarker', 'skipAmount', 'skipSponsor', 'skipSilence', 'heatmap'],
       num(t('controlsTimeout'), 'controlsTimeout', 1, 30, 0.5, t('secondsUnit')), sw(t('seekPreview'), 'seekPreview', t('seekPreviewHint')),
       // (The floating A|B marker: on a computer by default, on a phone once switched on.)
       h('label', { class: 'row switch-row' }, h('span', null, t('abMarkerSetting'), h('small', { class: 'src' }, t('abMarkerHint'))), h('input', { type: 'checkbox', 'data-pref': 'abMarker', checked: (p.abMarker ?? 'auto') === 'on' || ((p.abMarker ?? 'auto') === 'auto' && document.documentElement.classList.contains('pc')), onchange: (e: Event) => { set({ abMarker: (e.target as HTMLInputElement).checked ? 'on' : 'off' }); window.dispatchEvent(new Event('kt-abmarker')); } })),
-      num(t('skipAhead'), 'skipAmount', 5, 300, 5), pick(t('autoSkip'), 'autoSkip', [['button', t('autoSkipButton')], ['auto', t('autoSkipAuto')], ['off', t('autoSkipOff')]]), pick(t('skipSponsor'), 'skipSponsor', [['button', t('autoSkipButton')], ['auto', t('autoSkipAuto')], ['off', t('autoSkipOff')]]), sw(t('skipSilence'), 'skipSilence', t('skipSilenceHint')), sw(t('heatmap'), 'heatmap', t('heatmapHint'))),
+      num(t('skipAhead'), 'skipAmount', 5, 300, 5), pick(t('skipSponsor'), 'skipSponsor', [['button', t('autoSkipButton')], ['auto', t('autoSkipAuto')], ['off', t('autoSkipOff')]]), sw(t('skipSilence'), 'skipSilence', t('skipSilenceHint')), sw(t('heatmap'), 'heatmap', t('heatmapHint'))),
     group(t('ppPlayback'), ['resume', 'defaultSpeed', 'autoplayNext', 'repeat', 'closeAtEnd', 'watchedAt', 'markWatched', 'keepScreenOn', 'backgroundPlay', 'pipOnLeave', 'orientation', 'autoRotateFull', 'rememberBrightness', 'pitchCorrection', 'rememberAspect', 'autoQueueFolder', 'immersive'],
-      sw(t('ppRememberAspect'), 'rememberAspect'), sw(t('ppAutoQueue'), 'autoQueueFolder', t('ppAutoQueueHint')), pick(t('ppImmersive'), 'immersive', [['both', t('ppImmersiveBoth')], ['status', t('ppImmersiveStatus')], ['none', t('ppImmersiveNone')]]),
+      sw(t('ppRememberAspect'), 'rememberAspect'), sw(t('ppAutoQueue'), 'autoQueueFolder', t('ppAutoQueueHint')), ...phoneRows(pick(t('ppImmersive'), 'immersive', [['both', t('ppImmersiveBoth')], ['status', t('ppImmersiveStatus')], ['none', t('ppImmersiveNone')]])),
       pick(t('resumePlayback'), 'resume', [['always', t('resumeAlways')], ['ask', t('resumeAsk')], ['never', t('resumeNever')]]), num(t('defaultSpeed'), 'defaultSpeed', 0.25, 4, 0.05), sw(t('pitchCorrection'), 'pitchCorrection'),
       sw(t('autoplayNext'), 'autoplayNext'), pick(t('repeatMode'), 'repeat', [['off', t('repeatOff')], ['all', t('repeatAll')], ['one', t('repeatOne')]]), sw(t('closeAtEnd'), 'closeAtEnd'),
-      num(t('watchedAt'), 'watchedAt', 50, 100, 5), sw(t('markWatchedAuto'), 'markWatched'), sw(t('keepScreenOn'), 'keepScreenOn'), sw(t('backgroundPlay'), 'backgroundPlay', t('backgroundPlayHint')), sw(t('pipOnLeave'), 'pipOnLeave', t('pipOnLeaveHint')), sw(t('rememberBrightness'), 'rememberBrightness'),
-      pick(t('orientation'), 'orientation', [['auto', t('orientationAuto')], ['landscape', t('orientationLandscape')], ['sensor', t('orientationSensor')]]),
+      num(t('watchedAt'), 'watchedAt', 50, 100, 5), sw(t('markWatchedAuto'), 'markWatched'), sw(t('keepScreenOn'), 'keepScreenOn'), sw(t('backgroundPlay'), 'backgroundPlay', t('backgroundPlayHint')), ...phoneRows(sw(t('pipOnLeave'), 'pipOnLeave', t('pipOnLeaveHint')), sw(t('rememberBrightness'), 'rememberBrightness'),
+      pick(t('orientation'), 'orientation', [['auto', t('orientationAuto')], ['landscape', t('orientationLandscape')], ['sensor', t('orientationSensor')]])),
       // (Phones only: a computer has no turn to follow.)
       ...(isPhone() ? [sw(t('ppAutoRotateFull'), 'autoRotateFull', t('ppAutoRotateFullHint'))] : [])),
     group(t('ppSubtitles'), ['autoSubs', 'subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subFont', 'subFontAss', 'subBold', 'subItalic', 'subPos', 'sub2Pos', 'sub2Size', 'subSpeed', 'subForceLtr', 'subAssOverride', 'subCodepage'],
@@ -86,9 +93,9 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       num(t('subSpeed'), 'subSpeed', 0.5, 2, 0.001, t('subSpeedHint')), sw(t('subForceLtr'), 'subForceLtr'), sw(t('subAssOverride'), 'subAssOverride', t('subAssOverrideHint'))),
     group(t('ppAudio'), ['audioLangs', 'audioChannels', 'volumeBoost', 'normalize', 'mono', 'balance', 'audioDelay'],
       langList(t('audioPreferredLangs'), t('audioPreferredLangsHint'), () => getPrefs().audioLangs, (v) => set({ audioLangs: v })), pick(t('audioChannels'), 'audioChannels', [['auto', t('audioChannelsAuto')], ['stereo', t('audioChannelsStereo')]]),
-      num(t('volumeBoost'), 'volumeBoost', 0, 200, 10, '%'), sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'), num(t('audioBalance'), 'balance', -100, 100, 5, t('audioBalanceHint')), num(t('audioDelay'), 'audioDelay', 0, 5, 0.05, t('audioDelayHint'))),
+      num(t('volumeBoost'), 'volumeBoost', 0, 100, 10, '%'), sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'), num(t('audioBalance'), 'balance', -100, 100, 5, t('audioBalanceHint')), num(t('audioDelay'), 'audioDelay', 0, 5, 0.05, t('audioDelayHint'))),
     ...(nativePlatform() === 'android' ? [group(t('toolDecoder'), ['hwdec', 'deband', 'gpuNext'],
-      h('label', { class: 'row switch-row' }, h('span', null, t('playerEngine') + ' — mpv', h('small', { class: 'src' }, t('playerEngineHint'))), h('input', { type: 'checkbox', checked: getSettings().playerEngine !== 'web', onchange: (e: Event) => updateSettings({ playerEngine: (e.target as HTMLInputElement).checked ? 'mpv' : 'web' }) })),
+      ...engineRows('android', () => undefined),
       pick(t('toolDecoder'), 'hwdec', [['hw', t('decoderHw')], ['direct', t('decoderDirect')], ['sw', t('decoderSoftware')]]), sw(t('decoderDeband'), 'deband', t('decoderDebandHint')), sw(t('decoderGpuNext'), 'gpuNext', t('decoderGpuNextHint')),
       h('label', { class: 'field' }, h('span', null, t('ppMpvConf'), h('small', { class: 'src' }, t('ppMpvConfHint'))), h('textarea', { rows: 4, dir: 'ltr', spellcheck: 'false', placeholder: 'cache-secs=60\nsub-ass-override=force', onchange: (e: Event) => set({ mpvConf: (e.target as HTMLTextAreaElement).value }) }, p.mpvConf ?? '')))] : []),
     group(t('ppVideo'), ['aspect', 'ambient'],

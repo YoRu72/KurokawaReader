@@ -75,16 +75,16 @@ export class ReaderError extends Error { constructor(public kind: ReaderFail, ms
 /** Each reader's budget, and the head start the first one has before the second is asked too. */
 export const READER_BUDGET = 7000; export const READER_HEAD_START = 1200;
 const failOf = (status: number, msg = ''): ReaderFail => (/sensitive|age|nsfw|adult/i.test(msg) ? 'sensitive' : status === 401 || status === 403 || /private|protected|suspended/i.test(msg) ? 'private' : status === 404 || /not.?found|deleted|unavailable|doesn.?t exist/i.test(msg) ? 'notFound' : 'down');
-async function fxReader(id: string, link: string): Promise<SocialPost> {
-  let r; try { r = await request(`https://api.fxtwitter.com/status/${id}`, { headers: { Accept: 'application/json' }, timeoutMs: READER_BUDGET }); } catch (e) { throw new ReaderError('down', String((e as Error).message ?? e)); }
+async function fxReader(id: string, link: string, base = 'https://api.fxtwitter.com'): Promise<SocialPost> {
+  let r; try { r = await request(`${base}/status/${id}`, { headers: { Accept: 'application/json' }, timeoutMs: READER_BUDGET }); } catch (e) { throw new ReaderError('down', String((e as Error).message ?? e)); }
   let d: { code?: number; message?: string; tweet?: FxTweet } = {}; try { d = JSON.parse(r.body) as typeof d; } catch { /* not JSON */ }
   if (r.status !== 200 || !d.tweet) throw new ReaderError(failOf(d.code ?? r.status, d.message), d.message ?? `HTTP ${r.status}`);
   const items: SocialItem[] = []; xItems(d.tweet, items, link);
   return { site: 'x', title: clip(d.tweet.text, 140), author: `@${d.tweet.author.screen_name}`, items };
 }
 type VxMedia = { type: 'image' | 'video' | 'gif'; url: string; thumbnail_url?: string };
-async function vxReader(id: string, link: string): Promise<SocialPost> {
-  let r; try { r = await request(`https://api.vxtwitter.com/i/status/${id}`, { headers: { Accept: 'application/json' }, timeoutMs: READER_BUDGET }); } catch (e) { throw new ReaderError('down', String((e as Error).message ?? e)); }
+async function vxReader(id: string, link: string, base = 'https://api.vxtwitter.com'): Promise<SocialPost> {
+  let r; try { r = await request(`${base}/i/status/${id}`, { headers: { Accept: 'application/json' }, timeoutMs: READER_BUDGET }); } catch (e) { throw new ReaderError('down', String((e as Error).message ?? e)); }
   let v: { text?: string; user_screen_name?: string; tweetID?: string; media_extended?: VxMedia[]; error?: string; message?: string } = {}; try { v = JSON.parse(r.body) as typeof v; } catch { /* not JSON */ }
   if (r.status !== 200 || !v.user_screen_name) throw new ReaderError(failOf(r.status, v.error ?? v.message), v.error ?? v.message ?? `HTTP ${r.status}`);
   const who = v.user_screen_name; const text = v.text ?? '';
@@ -102,14 +102,14 @@ async function vxReader(id: string, link: string): Promise<SocialPost> {
 /** X's post through two open services raced: FxTwitter first, VxTwitter after a head start (or at once when FxTwitter
  *  has already failed); the first good answer wins. Each has its own budget, so the whole stays bounded. When both
  *  fail, the more telling reason is kept (a post not there or private beats a service that was down). */
-async function fromX(id: string, link: string): Promise<SocialPost> {
+export async function fromX(id: string, link: string, bases: { fx?: string; vx?: string } = {}): Promise<SocialPost> {
   return new Promise<SocialPost>((resolve, reject) => {
     const fails: ReaderError[] = []; let started = 1; let settled = false;
     const failed = (e: unknown) => { fails.push(e instanceof ReaderError ? e : new ReaderError('down', String((e as Error)?.message ?? e))); if (fails.length === 1 && started === 1) startVx(); if (fails.length === started && !settled) { settled = true; const rank: ReaderFail[] = ['private', 'sensitive', 'notFound', 'down']; reject(fails.sort((a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind))[0]); } };
     const won = (p: SocialPost) => { if (!settled) { settled = true; clearTimeout(tm); resolve(p); } };
-    let vx = false; const startVx = () => { if (vx) return; vx = true; started = 2; clearTimeout(tm); vxReader(id, link).then(won, failed); };
+    let vx = false; const startVx = () => { if (vx) return; vx = true; started = 2; clearTimeout(tm); vxReader(id, link, bases.vx).then(won, failed); };
     const tm = setTimeout(startVx, READER_HEAD_START);
-    fxReader(id, link).then(won, failed);
+    fxReader(id, link, bases.fx).then(won, failed);
   });
 }
 /** A short link (t.co) followed once by the app's own requests: the address it leads to, or null. */
@@ -157,8 +157,8 @@ async function fromReddit(id: string): Promise<SocialPost> {
 
 /* ---------- Telegram: a public channel's post through its embed page (no account; private chats stay out) ---------- */
 const attr = (html: string, re: RegExp): string[] => { const out: string[] = []; for (const m of html.matchAll(re)) out.push(m[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"')); return out; };
-async function fromTelegram(channel: string, id: string): Promise<SocialPost> {
-  const r = await request(`https://t.me/${channel}/${id}?embed=1&mode=tme`, { headers: { Accept: 'text/html' } }); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+export async function fromTelegram(channel: string, id: string, base = 'https://t.me'): Promise<SocialPost> {
+  const r = await request(`${base}/${channel}/${id}?embed=1&mode=tme`, { headers: { Accept: 'text/html' } }); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
   const html = r.body; const items: SocialItem[] = [];
   const text = clip((/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? '').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/g, ' '), 140);
   attr(html, /class="tgme_widget_message_photo_wrap[^"]*"[^>]*style="[^"]*background-image:url\('([^']+)'\)/g).forEach((u, i) => items.push({ href: u, kind: 'image', text: text || `${channel} · ${i + 1}`, name: `${channel}-${id}-${i + 1}.jpg` }));

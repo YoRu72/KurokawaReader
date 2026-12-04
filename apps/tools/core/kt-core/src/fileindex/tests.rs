@@ -432,7 +432,7 @@ fn moves_across_roots_and_exclusions() {
     ix.add_root(RootSpec { path: rb.clone(), ..RootSpec::default() }).unwrap();
     // A root inside another, or holding one, is refused.
     assert_eq!(ix.add_root(RootSpec { path: ra.join("inner"), ..RootSpec::default() }), Err(ra.clone()));
-    assert_eq!(ix.add_root(RootSpec { path: root(""), ..RootSpec::default() }).is_err(), true);
+    assert!(ix.add_root(RootSpec { path: root(""), ..RootSpec::default() }).is_err());
     add_path(&mut ix, &ra, "work/clip.mkv", file(10, 10));
     add_path(&mut ix, &ra, "work/sub/inner.txt", file(1, 1));
     assert_eq!(ix.apply(&Change::Moved { from: ra.join("work"), to: rb.join("work"), meta: None }), Applied::Done);
@@ -824,7 +824,7 @@ fn windows_notify_records_parse() {
     buf.extend(rec(4, "moved-out", true));
     let mut out = Vec::new();
     parse_notify(&r, &buf, &mut out);
-    let sep = |s: &str| if cfg!(windows) { s.to_string() } else { s.replace('\\', "\\") };
+    let sep = |s: &str| s.to_string();
     assert_eq!(out, vec![
         RawEvent::Created(r.join("new.txt")),
         RawEvent::Modified(r.join("new.txt")),
@@ -935,15 +935,15 @@ fn real_watcher_keeps_a_tree_current(tag: &str, make: fn() -> Box<dyn Watcher>) 
         panic!("the index did not catch up: {what}");
     };
     t.file("made.mp4", 42);
-    pump(&mut ix, &mut w, "a new file", &|ix| q(ix, "made.mp4").hits.first().map_or(false, |h| h.size == 42));
+    pump(&mut ix, &mut w, "a new file", &|ix| q(ix, "made.mp4").hits.first().is_some_and(|h| h.size == 42));
     std::fs::create_dir(t.p("newdir")).unwrap();
     t.file("newdir/child.txt", 2);
     pump(&mut ix, &mut w, "a new folder", &|ix| q(ix, "child").total == 1);
     // A folder rename moves the subtree; a file made in it afterwards is seen at its new path.
     std::fs::rename(t.p("folder"), t.p("renamed")).unwrap();
-    pump(&mut ix, &mut w, "a folder rename", &|ix| q(ix, "inner").hits.first().map_or(false, |h| h.path == t.p("renamed/inner.txt")));
+    pump(&mut ix, &mut w, "a folder rename", &|ix| q(ix, "inner").hits.first().is_some_and(|h| h.path == t.p("renamed/inner.txt")));
     t.file("renamed/later.txt", 3);
-    pump(&mut ix, &mut w, "a file in the renamed folder", &|ix| q(ix, "later").hits.first().map_or(false, |h| h.path == t.p("renamed/later.txt")));
+    pump(&mut ix, &mut w, "a file in the renamed folder", &|ix| q(ix, "later").hits.first().is_some_and(|h| h.path == t.p("renamed/later.txt")));
     std::fs::write(t.p("start.txt"), b"longer now").unwrap();
     pump(&mut ix, &mut w, "a modification", &|ix| q(ix, "start").hits[0].size == 10);
     std::fs::remove_file(t.p("made.mp4")).unwrap();
@@ -1006,10 +1006,10 @@ fn service_runs_walks_changes_and_the_file() {
     // A watcher event (a new file) reaches the index.
     t.file("one/delta.txt", 4);
     feed.lock().unwrap().push_back(RawEvent::Created(t.p("one/delta.txt")));
-    wait_until("the change", 10, || s.search(&Query::text("delta")).map_or(false, |r| r.total == 1));
+    wait_until("the change", 10, || s.search(&Query::text("delta")).is_ok_and(|r| r.total == 1));
     // A second root; then removed.
     s.add_root(RootSpec { path: t.p("two"), ..RootSpec::default() }).unwrap();
-    wait_until("the second root", 10, || s.search(&Query::text("gamma")).map_or(false, |r| r.total == 1));
+    wait_until("the second root", 10, || s.search(&Query::text("gamma")).is_ok_and(|r| r.total == 1));
     assert!(s.remove_root(&t.p("two")));
     assert_eq!(s.search(&Query::text("gamma")).unwrap().total, 0);
     // Paused: a rebuild waits; resumed: it runs.
@@ -1020,7 +1020,7 @@ fn service_runs_walks_changes_and_the_file() {
     assert_eq!(s.search(&Query::text("epsilon")).unwrap().total, 0);
     assert!(s.status().progress.paused && s.status().busy);
     s.set_paused(false);
-    wait_until("the rebuild", 10, || s.search(&Query::text("epsilon")).map_or(false, |r| r.total == 1));
+    wait_until("the rebuild", 10, || s.search(&Query::text("epsilon")).is_ok_and(|r| r.total == 1));
     s.save_now();
     wait_until("the save", 10, || s.status().file_bytes > 0);
     let st = s.status();
@@ -1038,7 +1038,7 @@ fn service_runs_walks_changes_and_the_file() {
     std::fs::OpenOptions::new().write(true).open(&file).unwrap().set_len(len - 5).unwrap();
     let s3 = Service::start(opts(None, vec![spec]));
     assert!(s3.status().note.unwrap().contains("damaged"));
-    wait_until("the rebuild after damage", 10, || s3.search(&Query::text("")).map_or(false, |r| r.total == 4));
+    wait_until("the rebuild after damage", 10, || s3.search(&Query::text("")).is_ok_and(|r| r.total == 4));
     // Removed by the user: never saved again, even when stopped.
     s3.discard();
     let _ = std::fs::remove_file(&file);

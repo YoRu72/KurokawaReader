@@ -1,0 +1,61 @@
+// The player's sound presets (Normal, Voice boost, Night, Bass) and the volume boost past 100 %, with no page in
+// them (tested alone): each preset's shape — filters, a compressor, a makeup gain — for the in-app <video>'s audio
+// graph (audio.ts), the same preset as mpv's audio filter and volume (the Android engine), whether the graph is
+// needed at all (Normal at ≤ 100 % with nothing else asked: the sound goes straight out), and the audio track and
+// delay remembered per title (the show, or the file).
+export type AudioPreset = 'normal' | 'voice' | 'night' | 'bass';
+export const AUDIO_PRESETS: AudioPreset[] = ['normal', 'voice', 'night', 'bass'];
+/** The volume's ceiling: 200 %. */
+export const BOOST_MAX = 2;
+
+export interface PresetFilter { type: 'highpass' | 'lowshelf' | 'peaking' | 'highshelf'; f: number; q: number; g: number }
+export interface PresetComp { threshold: number; knee: number; ratio: number; attack: number; release: number }
+export interface PresetShape { filters: PresetFilter[]; comp?: PresetComp; /** dB after the chain. */ makeup: number }
+
+export const PRESET_SHAPES: Record<AudioPreset, PresetShape> = {
+  normal: { filters: [], makeup: 0 },
+  // (Speech forward: the rumble cut, the boom lowered, the presence band raised; a light compressor keeps it even.)
+  voice: { filters: [{ type: 'highpass', f: 100, q: 0.7, g: 0 }, { type: 'peaking', f: 250, q: 1, g: -3 }, { type: 'peaking', f: 2500, q: 1, g: 6 }, { type: 'peaking', f: 4500, q: 1.2, g: 3 }], comp: { threshold: -24, knee: 12, ratio: 3, attack: 0.01, release: 0.25 }, makeup: 1 },
+  // (Night: loud and quiet brought together — a strong compressor and its makeup gain; the deepest bass eased.)
+  night: { filters: [{ type: 'lowshelf', f: 80, q: 0.7, g: -4 }], comp: { threshold: -32, knee: 18, ratio: 10, attack: 0.003, release: 0.25 }, makeup: 8 },
+  // (Bass: a low shelf raised, the whole lowered a little so it does not clip.)
+  bass: { filters: [{ type: 'lowshelf', f: 110, q: 0.7, g: 8 }, { type: 'peaking', f: 60, q: 0.9, g: 2 }], makeup: -3 },
+};
+export const isPreset = (v: unknown): v is AudioPreset => typeof v === 'string' && (AUDIO_PRESETS as string[]).includes(v);
+export const clampBoost = (v: number): number => (isFinite(v) ? Math.max(0, Math.min(BOOST_MAX, v)) : 1);
+/** The audio graph needed: a preset other than Normal, the volume past 100 %, or one of the other sound choices. */
+export const graphNeeded = (o: { preset: AudioPreset; gain: number; others: boolean }): boolean => o.preset !== 'normal' || o.gain > 1.001 || o.others;
+
+const n = (x: number): string => String(Math.round(x * 1000) / 1000);
+/** A preset as mpv's `af` (one lavfi graph; '' for Normal) and its volume (0…200, the boost and the makeup in it). */
+export function mpvAudio(o: { preset: AudioPreset; volume: number }): { af: string; volume: number } {
+  const s = PRESET_SHAPES[o.preset] ?? PRESET_SHAPES.normal; const parts: string[] = [];
+  for (const f of s.filters) {
+    if (f.type === 'highpass') parts.push(`highpass=f=${n(f.f)}`);
+    else if (f.type === 'lowshelf') parts.push(`bass=g=${n(f.g)}:f=${n(f.f)}`);
+    else if (f.type === 'highshelf') parts.push(`treble=g=${n(f.g)}:f=${n(f.f)}`);
+    else parts.push(`equalizer=f=${n(f.f)}:t=q:w=${n(f.q)}:g=${n(f.g)}`);
+  }
+  if (s.comp) parts.push(`acompressor=threshold=${n(Math.pow(10, s.comp.threshold / 20))}:ratio=${n(s.comp.ratio)}:attack=${n(s.comp.attack * 1000)}:release=${n(s.comp.release * 1000)}:knee=${n(Math.min(8, Math.max(1, s.comp.knee / 3)))}:makeup=${n(Math.max(1, Math.pow(10, Math.max(0, s.makeup) / 20)))}`);
+  else if (s.makeup) parts.push(`volume=${n(s.makeup)}dB`);
+  return { af: parts.length ? `lavfi=[${parts.join(',')}]` : '', volume: Math.round(clampBoost(o.volume) * 100) };
+}
+
+// ---- the audio track and delay per title (the show, or the file): this device's storage, the newest 200
+export interface TitleAudio { /** The track: its language and name, and its place among the audio tracks. */ track?: { lang: string; label: string; i: number }; delay?: number; at: number }
+const KEY = 'kt.player.audioFor';
+const read = (): Record<string, TitleAudio> => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}; } catch { return {}; } };
+export const titleAudio = (title: string): TitleAudio | undefined => read()[title];
+export function rememberTitleAudio(title: string, o: { track?: TitleAudio['track']; delay?: number }): void {
+  const all = read(); const prev = all[title] ?? { at: 0 }; all[title] = { ...prev, ...o, at: Date.now() };
+  if (all[title].delay === 0) delete all[title].delay;
+  const keys = Object.keys(all); if (keys.length > 200) for (const k of keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - 200)) delete all[k];
+  try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* full */ }
+}
+/** The remembered track among those listed now: the same language and name, else the same language, else the same place. */
+export function matchTrack(want: TitleAudio['track'], list: { lang: string; label: string }[]): number {
+  if (!want || !list.length) return -1;
+  let i = list.findIndex((x) => x.lang === want.lang && x.label === want.label); if (i >= 0) return i;
+  if (want.lang) { i = list.findIndex((x) => x.lang === want.lang); if (i >= 0) return i; }
+  return want.i >= 0 && want.i < list.length ? want.i : -1;
+}

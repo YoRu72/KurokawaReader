@@ -10,6 +10,7 @@
 //!   for a torrent it can take (`eligible`): a real folder path (librqbit writes files by path; a SAF tree is refused),
 //!   no proxy (the classic engine's proxy settings have no librqbit equivalent this port relies on), no bound network
 //!   interface, no anonymous mode, encryption not «forced» (librqbit has no forced-encryption setting).
+//!
 //! A torrent's engine is chosen once, when it is added, and kept with the task; one engine per info-hash, never two.
 
 use std::collections::HashMap;
