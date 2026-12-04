@@ -467,7 +467,9 @@ html.pc .get-card { animation-name: get-in-up; }
 .kt-kv-row { display: grid; grid-template-columns: minmax(90px, 32%) 1fr; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--md-outline-variant); }
 .kt-kv-row:last-child { border-bottom: 0; }
 .kt-kv dt { font-size: 12.5px; color: var(--md-on-surface-variant); }
-.kt-kv dd { margin: 0; display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 13px; }
+.kt-kv dd { margin: 0; display: flex; align-items: center; gap: var(--tap-gap, 8px); min-width: 0; font-size: 13px; }
+/* (A copied value is dir=ltr; in Arabic its copy button still sits at the row's end — the left.) */
+[dir='rtl'] .kt-kv dd[dir='ltr'] { flex-direction: row-reverse; }
 .kt-kv dd .sel { overflow-wrap: anywhere; user-select: text; flex: 1; min-width: 0; }
 .kt-kv dd.mono .sel { font-family: ui-monospace, monospace; font-size: 12px; }
 .kt-files summary { list-style: none; cursor: pointer; } .kt-files summary::-webkit-details-marker { display: none; }

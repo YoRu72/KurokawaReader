@@ -2097,6 +2097,9 @@ html:not(.pc) .row-actions .icon-btn, html:not(.pc) .icon-btn.small { min-width:
 .kt-buffer-rows > .row:not([hidden]), .kt-set-rows > .row:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 48px; padding-block: 4px; }
 .kt-buffer-rows > .row > span:first-child, .kt-set-rows > .row > span:first-child { flex: 1 1 11em; }
 .kt-buffer-rows > .row > input, .kt-set-rows > .row > input { margin-inline-start: auto; }
+/* (A number field is dir=ltr — its «start» is the left even in Arabic —: in an Arabic row it is pushed to the left end, as the
+   row's own end, when it wraps under its label.) */
+[dir='rtl'] :is(.kt-buffer-rows, .kt-set-rows) > .row > input[dir='ltr'] { margin-left: 0; margin-right: auto; }
 .kt-buf-num, .settings-view .row > input.kt-buf-num[type=number] { width: 7.5em; height: 48px; min-height: 48px; box-sizing: border-box; text-align: center; font-variant-numeric: tabular-nums; }
 html.pc .kt-buf-num, html.pc .settings-view .card .row > input.kt-buf-num[type=number] { height: 40px; min-height: 40px; }
 /* The failure screen's list of what was tried (src/player/failScreen.ts). */

@@ -100,6 +100,9 @@ function audit(cfg) {
   const inside = (P, Q) => Q.left >= P.left - 0.5 && Q.right <= P.right + 0.5 && Q.top >= P.top - 0.5 && Q.bottom <= P.bottom + 0.5;
   const GAP = 8, NEAR = 24; const r1 = (x) => Math.round(x * 10) / 10;
   const meta = live.map(({ t }) => ({ t, R: t.getBoundingClientRect(), clipped: edgeClipped(t), away: awayFrom(t), fixed: fixedOf(t), seg: t.closest(SEG), row: t.matches(ROWLIKE), line: t.parentElement && t.parentElement.closest('.row, .switch-row, .field') }));
+  // (A stack is one control per line: a control with a neighbour beside it in the same box is part of a flow — a wrapped
+  // row of buttons — and its edges are the flow's business, not a stagger.)
+  const alone = (m) => !meta.some((o) => o !== m && o.t.parentElement === m.t.parentElement && Math.max(o.R.top - m.R.bottom, m.R.top - o.R.bottom) < 0);
   const nca = (a, b) => { let x = a.parentElement; while (x && !x.contains(b)) x = x.parentElement; return x ? sig(x).replace(/ «.*$/, '') : 'body'; };
   for (let i = 0; i < meta.length; i++) for (let j = i + 1; j < meta.length; j++) {
     const ma = meta[i], mb = meta[j]; const a = ma.t, b = mb.t; if (a.contains(b) || b.contains(a)) continue; if (ma.clipped || mb.clipped) continue; const aw = ma.away, bw = mb.away; if ((aw && !aw.contains(b)) || (bw && !bw.contains(a))) continue; const fa = ma.fixed, fb = mb.fixed; if (fa !== fb && (stuck(fa) || stuck(fb))) continue; if (fa !== fb && (!fa || !fb || !(fa.contains(fb) || fb.contains(fa)))) { if (!!fa !== !!fb) continue; }
@@ -108,7 +111,7 @@ function audit(cfg) {
     if (gx < -0.5 && gy < -0.5) { add('overlap', b, `overlaps ${sig(a)} (in ${nca(a, b)})`); continue; }
     if (gy < 0 && gx < NEAR) { if (gx < GAP - 0.01) add('touch', b, `gap ${r1(Math.max(gx, 0))} px beside ${sig(a)} (in ${nca(a, b)})`); }
     else if (gx < 0 && gy < NEAR) { if (gy < GAP - 0.01) add('touch', b, `gap ${r1(Math.max(gy, 0))} px over/under ${sig(a)} (in ${nca(a, b)})`);
-      if (ma.line && ma.line === mb.line && !ma.row && !mb.row && a.parentElement === b.parentElement && (a.parentElement === ma.line || a.parentElement.parentElement === ma.line) && !a.parentElement.matches('.chip-row, .chips, [class*=chips], .segmented')) { /* (wrapped chips are a flow, not a stack) */ const ds = Math.abs(A.left - B.left), de = Math.abs(A.right - B.right); if (Math.min(ds, de) > 2) add('stagger', b, `stacked under/over ${sig(a)}: start edges ${r1(ds)} px apart, end edges ${r1(de)} px (in ${nca(a, b)})`); } }
+      if (ma.line && ma.line === mb.line && !ma.row && !mb.row && a.parentElement === b.parentElement && (a.parentElement === ma.line || a.parentElement.parentElement === ma.line) && !a.parentElement.matches('.chip-row, .chips, [class*=chips], .segmented') && alone(ma) && alone(mb)) { /* (wrapped chips are a flow, not a stack) */ const ds = Math.abs(A.left - B.left), de = Math.abs(A.right - B.right); if (Math.min(ds, de) > 2) add('stagger', b, `stacked under/over ${sig(a)}: start edges ${r1(ds)} px apart, end edges ${r1(de)} px (in ${nca(a, b)})`); } }
     else if (gx >= 0 && gy >= 0 && Math.max(gx, gy) < 4 - 0.01) add('touch', b, `corner gap ${r1(Math.max(gx, gy))} px to ${sig(a)} (in ${nca(a, b)})`);
   }
   // 3 text
