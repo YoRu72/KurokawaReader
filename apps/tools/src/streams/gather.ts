@@ -11,6 +11,7 @@ import { providers, syncBuiltins, runProvider, servesStreams, type AnimeQuery, t
 import { noteHealth } from '../anime/addonHealth';
 import { applyChoice, normalizeChoice, type ChoicePrefs } from './filters';
 import { parseStreamEntry, fromRelease, supportsStream, streamUrl, videoIdFor, type StreamItem, type SourceKind } from './parse';
+import { streamHooks } from './hooks';
 
 export interface TitleTarget { kind: 'title'; type: 'movie' | 'series'; metaId: string; season?: number; episode?: number; videoId?: string; tmdbId?: number }
 export interface AnimeTarget { kind: 'anime'; query: AnimeQuery }
@@ -119,7 +120,7 @@ export async function gather(t: Target, opt: { fresh?: boolean; builtin?: boolea
   s.episode = episode; s.at = Date.now(); s.finished = Infinity; sessions.set(key, s); trim();
   void s.done.then(() => { s.finished = Date.now(); if (!s.items().length) sessions.delete(key);
     // (The user's own add-ons that gave streams for this title, kept for its page's «Where to watch».)
-    if (t.kind === 'title') void import('../tv/alerts').then((m) => m.recordWhere(t.metaId, s.groups.filter((g) => g.state === 'done' && g.items.length && (g.kind === 'addon' || g.kind === 'plugin')).map((g) => g.name))); });
+    if (t.kind === 'title') streamHooks.recordWhere?.(t.metaId, s.groups.filter((g) => g.state === 'done' && g.items.length && (g.kind === 'addon' || g.kind === 'plugin')).map((g) => g.name)); });
   return s;
 }
 function start(t: Target, key: string, sources: Source[], empty: Session['empty'], prefs: ChoicePrefs): Session {

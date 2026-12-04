@@ -483,7 +483,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   // (Back: a search typed is let go first, then a tab of the bar back to «All»; then Settings is left.)
   const unBack = onBack(() => { if (!root.isConnected) return false; if (search.value) { search.value = ''; applySearch(); return true; } if (tab !== 'all') { tab = 'all'; rerender(); return true; } return false; }, 'search', 'settings');
   const was = root.dispose; root.dispose = () => { unBack(); headRo?.disconnect(); releaseGalleryLive(root); was?.(); };
-  if (section) setTimeout(() => body.querySelector(`#${CSS.escape(section)}`)?.scrollIntoView({ block: 'start' }), 50);
+  // (A link to a place inside a folded Player sub-group opens that group first.)
+  if (section) setTimeout(() => { const at = body.querySelector<HTMLElement>(`#${CSS.escape(section)}`); const sub = at?.closest<HTMLElement>('.set-sub'); if (sub?.dataset.sub) (sub.closest('.set-subs') as (HTMLElement & { __open?: (id: string) => void }) | null)?.__open?.(sub.dataset.sub); at?.scrollIntoView({ block: 'start' }); }, 50);
   void decorate;
   void s; void navigate; void localDigits; void formatBytes; void openSheet; void countAddons;
   return root;

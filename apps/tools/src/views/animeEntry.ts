@@ -200,7 +200,7 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
   const row = (r: TorrentResult) => {
     const p = parseFilename(r.title);
     const bits = [r.resolution ?? p.resolution ?? '', r.size ? formatBytes(r.size) : '', `↑${localDigits(r.seeders)}`, r.type === 'best' ? t('animeBest') : r.type === 'batch' || p.batch ? t('animeBatch') : '', p.group ?? r.group ?? '', r.provider].filter(Boolean).join(' · ');
-    const tags = releaseTags(r).filter((x) => x.id !== 'res' && x.id !== 'match');
+    const tags = releaseTags(r, t('relBestTag')).filter((x) => x.id !== 'res' && x.id !== 'match');
     const main = h('button', { type: 'button', class: `result-row acc-${r.accuracy}` + (r.type === 'best' ? ' best' : ''), onclick: () => void add(r) }, icon(mode === 'stream' ? 'play' : r.url ? 'link' : 'magnet'), h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, r.title), tags.length ? h('span', { class: 'rel-tags', dir: 'ltr' }, ...tags.map((x) => h('span', { class: 'rel-tag' + (x.good ? ' good' : '') + ` t-${x.id}` }, x.label))) : null, h('small', { class: 'src' }, bits)));
     if (r.url || !canPick()) return main;
     return h('div', { class: 'result-wrap' }, main, h('button', { type: 'button', class: 'icon-btn result-files', title: t('pickFilesTitle'), 'aria-label': t('pickFilesTitle'), onclick: () => void add(r, true) }, icon('list')));

@@ -13,7 +13,6 @@ import { db } from '../db';
 import { addonFetch, request } from '../http';
 import { getSettings, updateSettings } from '../settings';
 import { parseFilename } from './anitomy';
-import { t } from '../i18n';
 import { idsOf, titlesOf, type Anime } from '../anilist';
 import { CryptoJS } from './cryptojs';
 import { toJs } from './tsjs';
@@ -406,10 +405,12 @@ export async function searchAll(q: AnimeQuery, onEach: (p: ProviderEntry, res: T
 /** A release's tags, read from its name (the media-server app's and the torrent-streaming app's badges): the best-release list's best, a batch, the quality, the
  *  source (BD, web), the video (HEVC, AV1, 10-bit, HDR, remux), the audio (dual, dubbed), subtitles, a fixed v2. */
 export interface ReleaseTag { id: string; label: string; good?: boolean }
-export function releaseTags(r: TorrentResult): ReleaseTag[] {
+/** (`best` is the best-release tag's label in the reader's language, passed by the page: this module stays free of the
+ *  interface's strings, so it loads outside a browser too.) */
+export function releaseTags(r: TorrentResult, best = 'Best pick'): ReleaseTag[] {
   const n = ` ${r.title} `; const p = parseFilename(r.title); const out: ReleaseTag[] = [];
   const add = (id: string, label: string, good?: boolean) => { if (!out.some((x) => x.id === id)) out.push({ id, label, good }); };
-  if (r.type === 'best') add('best', t('relBestTag'), true);
+  if (r.type === 'best') add('best', best, true);
   const res = r.resolution ?? p.resolution; if (res) add('res', /^2160|4k/i.test(res) ? '4K' : res);
   if (r.type === 'batch' || p.batch) add('batch', 'Batch');
   if (/\b(bd|bdrip|blu-?ray|bdremux)\b/i.test(n)) add('bd', 'BD', true); else if (/\bweb(-?dl|-?rip)?\b/i.test(n)) add('web', 'WEB'); else if (/\b(dvd|dvdrip)\b/i.test(n)) add('dvd', 'DVD');

@@ -67,7 +67,7 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   // profile watched, among the titles the rows above already hold; hidden until there is history enough.)
   const genreChips = h('section', { class: 'dc-rail p14-genre', 'aria-label': t('browseByGenre') }, h('div', { class: 'dc-head' }, h('span', { class: 'dc-head-ic' }, icon('grid')), h('h3', { class: 'dc-title' }, t('browseByGenre'))),
     h('div', { class: 'p14-genre-row' }, ...cm.GENRES.movie.map((g) => h('button', { type: 'button', class: 'chip', 'data-genre': g, onclick: () => o.browse({ type: browseType(), cat: 'top', genre: g }) }, tvGenreName(g)))));
-  const picked = rail(t('pickedForYou'), 'star', { kind: 'land' }); picked.el.hidden = true; picked.el.dataset.row = 'picked'; picked.row.classList.remove('dc-k-land'); // (a landscape row only once it holds cards: the rows above it stay the first)
+  const picked = rail(t('pickedForYou'), 'star', { kind: 'land', count: 0 }); picked.el.hidden = true; /* (hidden until it has cards: no placeholders in it) */ picked.el.dataset.row = 'picked'; picked.row.classList.remove('dc-k-land'); // (a landscape row only once it holds cards: the rows above it stay the first)
   const anim = rail(t('tvAnimation'), 'playCircle', { kind: 'land', seeAll: () => o.browse({ type: 'movie', cat: 'top', genre: 'Animation' }) });
   // (The first row of big tiles: the catalogues — each goes to its row —, then the genres.)
   const cats = rail(t('homeCatalogues'), 'apps', { kind: 'square', count: 6 }); cats.row.classList.add('dc-k-cat');

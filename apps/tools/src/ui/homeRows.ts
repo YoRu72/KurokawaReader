@@ -26,8 +26,28 @@ export function pageRow(row: HTMLElement, dir: number): void {
 export function wireArrows(row: HTMLElement, prev: HTMLButtonElement | null, next: HTMLButtonElement | null): void {
   if (!prev || !next) return; let f = 0;
   const paint = () => { f = 0; const x = Math.abs(row.scrollLeft); const max = row.scrollWidth - row.clientWidth; prev.disabled = x < 2; next.disabled = x > max - 2; };
-  row.addEventListener('scroll', () => { if (!f) f = requestAnimationFrame(paint); }, { passive: true });
-  new ResizeObserver(() => { if (!f) f = requestAnimationFrame(paint); }).observe(row);
+  const soon = () => { if (!f) f = requestAnimationFrame(paint); };
+  row.addEventListener('scroll', () => { watchRow(row); soon(); }, { passive: true });
+  arrowPaint.set(row, soon); watchRow(row);
+}
+// (One ResizeObserver for every row's arrows, for the life of the app: a row that leaves the page is let go — so the
+// observer keeps no page alive — and taken up again when its page comes back (a page kept aside for a tab), at the next
+// change of page or its next scroll. The rows are held weakly.)
+const arrowPaint = new WeakMap<Element, () => void>(); const arrowOn = new WeakSet<Element>(); let arrowRows: WeakRef<HTMLElement>[] = [];
+let arrowRo: ResizeObserver | null = null;
+function watchRow(row: HTMLElement, tries = 30): void {
+  if (arrowOn.has(row)) return;
+  if (!arrowRo) {
+    arrowRo = new ResizeObserver((es) => { for (const e of es) { if (!e.target.isConnected) { arrowRo!.unobserve(e.target); arrowOn.delete(e.target); continue; } arrowPaint.get(e.target)?.(); } });
+    window.addEventListener('hashchange', () => window.setTimeout(sweepRows, 0));
+  }
+  if (!row.isConnected) { if (!arrowRows.some((r) => r.deref() === row)) arrowRows.push(new WeakRef(row)); if (tries > 0) requestAnimationFrame(() => watchRow(row, tries - 1)); return; }
+  arrowOn.add(row); arrowRo.observe(row);
+  if (!arrowRows.some((r) => r.deref() === row)) arrowRows.push(new WeakRef(row));
+}
+function sweepRows(): void {
+  arrowRows = arrowRows.filter((r) => !!r.deref());
+  for (const r of arrowRows) { const row = r.deref()!; if (row.isConnected) watchRow(row); else if (arrowOn.has(row)) { arrowRo?.unobserve(row); arrowOn.delete(row); } }
 }
 
 /** The keys of a page of rows: ← → walk a row (mirrored right-to-left), ↑ ↓ go to the card nearest above or below in the

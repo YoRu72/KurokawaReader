@@ -26,6 +26,7 @@ const ROOT = path.join(__dirname, '..'); const LANG = process.argv[2] === 'ar' ?
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 600))); if (!c) fails++; };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 300000).unref();
 const load = (file) => { const esbuild = require(path.join(ROOT, 'node_modules', 'esbuild')); const out = esbuild.buildSync({ entryPoints: [path.join(ROOT, file)], bundle: true, format: 'cjs', platform: 'node', write: false }); const m = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require); return m.exports; };
+const { showGroup } = require('./playergroups.cjs');
 const get = (u, h = {}, method = 'GET') => new Promise((res, rej) => { const r = http.request(u, { headers: h, method }, (x) => { const b = []; x.on('data', (d) => b.push(d)); x.on('end', () => res({ status: x.statusCode, headers: x.headers, body: Buffer.concat(b) })); x.on('error', rej); }); r.on('error', rej); r.end(); });
 
 /* ---------- 1. the plain logic ---------- */
@@ -445,6 +446,8 @@ async function page() {
     // Settings → Player on a phone.
     await p.goto(base + '#/settings'); await p.waitForTimeout(800);
     await p.evaluate(() => { const c = document.getElementById('player'); if (c && c.tagName === 'DETAILS') c.open = true; c?.querySelector('summary, h3')?.click?.(); });
+    // (Since P15 the Player section is in sub-groups, a phone going into one at a time: the other apps' rows are under Playback.)
+    await showGroup(p, 'playback');
     await p.waitForSelector('.ext-settings', { timeout: 15000 });
     ok('phone settings: the four kinds of video; no computer player row, no arguments', (await p.$$('.ext-settings [data-service]')).length === 4 && !(await p.$('.ext-pc-pick')) && !(await p.$('.ext-args')));
     await p.$eval('.ext-settings', (e) => e.scrollIntoView({ block: 'start' })); await p.waitForTimeout(200); await shot(p, 'settings-phone');
