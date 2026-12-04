@@ -1,5 +1,5 @@
 // The torrent-search add-ons run together: each module exports `search(query, ctx)` → results; when a work has
-// been picked (from AniList or IMDb), `ctx.title` carries its ids, season and episode so a source that can
+// been picked (from AniList or tt-id), `ctx.title` carries its ids, season and episode so a source that can
 // search by id (the stream service and two torrent sites) does, and the others are asked by name. Only add-ons of kind
 // `torrent-search` are asked here (subtitle and anime sources have their own pages and shapes).
 import { toast } from '../ui/dom';

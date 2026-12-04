@@ -12,7 +12,7 @@ export interface PlayerPrefs {
   sleepTimer: number;
   /** another player's extras: a skip button's amount, skipping openings/endings (the skip-times service, chapters), the picture's filters, the ambient glow, the remaining time, the double-tap zones' width (%), shuffle. */
   skipAmount: number; autoSkip: 'off' | 'button' | 'auto';
-  /** SponsorBlock chapters (yt-dlp's «mark» mode): a button, skipped on their own, or left; silences jumped over (Smart Speed); the replay heatmap drawn. */
+  /** sponsor-segment chapters (yt-dlp's «mark» mode): a button, skipped on their own, or left; silences jumped over (Smart Speed); the replay heatmap drawn. */
   skipSponsor: 'off' | 'button' | 'auto'; skipSilence: boolean; heatmap: boolean; filters: { brightness: number; contrast: number; saturation: number; hue: number; gamma: number; sharpness: number; temperature: number }; ambient: boolean; showRemaining: boolean; doubleTapArea: number; shuffle: boolean;
   /** Gestures (another player's): what a double tap does on each side and in the middle, the sides swapped (volume on
    *  the left), how far a swipe seeks, a swipe while holding for speed changing it, the held speed remembered. */

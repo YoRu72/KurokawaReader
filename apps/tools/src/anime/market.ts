@@ -1,6 +1,6 @@
-// Extension marketplaces, browsed in the app the way Seanime's own marketplace page lists them: the community
-// lists of Seanime extensions (with their working / broken marks and languages), Hayase repositories and
-// Stremio add-ons; each anime torrent source installed by itself with one tap. The lists are read where their
+// Extension marketplaces, browsed in the app the way the media-server app's own marketplace page lists them: the community
+// lists of the media-server app extensions (with their working / broken marks and languages), the torrent-streaming app repositories and
+// video add-ons; each anime torrent source installed by itself with one tap. The lists are read where their
 // owners publish them, never copied.
 import { request } from '../http';
 import { readRepo, manifestEntry, type ProviderEntry, type StremioManifest } from './providers';
@@ -15,7 +15,7 @@ export const MARKETS: Market[] = [
   // (A community catalogue of manifest add-ons, read from its own add-on catalogue answer.)
   { id: 'addons-net', name: 'Stremio Addons', url: 'https://stremio-addons.net/api/addon_catalog/all/stremio-addons.net.json', kind: 'addon-list' },
 ];
-/** Stremio add-ons that answer for anime (by Kitsu id) — added from their manifest address. */
+/** video add-ons that answer for anime (by the anime catalogue's id) — added from their manifest address. */
 export const STREMIO_SUGGESTED: { name: string; url: string }[] = [
   { name: 'Torrentio', url: 'https://torrentio.strem.fun/manifest.json' },
   { name: 'Comet', url: 'https://comet.elfhosted.com/manifest.json' },
@@ -61,7 +61,7 @@ export async function readMarket(m: Market): Promise<MarketItem[]> {
   cache.set(m.id, { at: Date.now(), items });
   return items;
 }
-/** The entry made ready to install: a Seanime entry known only by its manifest gets its payload address (and
+/** The entry made ready to install: the media-server app entry known only by its manifest gets its payload address (and
  *  its settings) from it first. */
 export async function resolveEntry(it: MarketItem): Promise<ProviderEntry> {
   const e = it.entry;

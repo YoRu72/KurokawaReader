@@ -1,5 +1,5 @@
-// The Subtitles tab (with the Subtitles add-on): one box — a name, or an AniList / MAL / IMDb link — the title
-// chosen from AniList and IMDb cards, the season and episode and languages picked, then every subtitle site at
+// The Subtitles tab (with the Subtitles add-on): one box — a name, or an AniList / MAL / tt-id link — the title
+// chosen from AniList and tt-id cards, the season and episode and languages picked, then every subtitle site at
 // once, results grouped and ranked; a tap downloads the file (archives are unpacked by the Archives add-on).
 import { h, icon, iconButton, toast, debounce } from '../ui/dom';
 import { t, localDigits, formatBytes, countResults } from '../i18n';
@@ -43,7 +43,7 @@ export function subsView(q?: string): HTMLElement & { dispose?: () => void } {
     const num = (label: string, val: number | undefined, max: number | undefined, set: (v: number | undefined) => void) => h('label', { class: 'num-field' }, h('span', null, label), h('input', { type: 'number', min: '1', max: max ? String(max) : undefined, value: val ?? '', placeholder: t('subsAll'), inputmode: 'numeric', onchange: (e: Event) => { const v = Number((e.target as HTMLInputElement).value); set(v > 0 ? v : undefined); void run(); } }));
     const langs = h('div', { class: 'chips lang-chips' }, ...s.subLangs.map((l) => h('span', { class: 'chip small on' }, LANG_NAMES[l] ?? l, iconButton('close', t('remove'), () => { updateSettings({ subLangs: s.subLangs.filter((x) => x !== l) }); drawPicked(); void run(); }))), h('button', { type: 'button', class: 'chip small', onclick: () => langSheet(() => { drawPicked(); void run(); }) }, icon('plus'), t('subsAddLang')));
     picked.replaceChildren(h('section', { class: 'card picked-card' }, h('div', { class: 'picked-row' }, c.cover ? h('img', { src: c.cover, alt: '' }) : null, h('div', { class: 'grow' }, h('b', { dir: 'auto' }, c.title), h('small', { class: 'src' }, [kindName(c.kind), c.year ? localDigits(c.year) : '', c.ids.imdb, c.ids.anilist ? `AniList ${localDigits(c.ids.anilist)}` : '', c.ids.mal ? `MAL ${localDigits(c.ids.mal)}` : ''].filter(Boolean).join(' · '))), iconButton('close', t('close'), () => { current = null; picked.replaceChildren(); results.replaceChildren(); })),
-      c.kind === 'movie' ? null : h('div', { class: 'num-row' }, c.kind === 'series' ? num(t('subsSeason'), season, c.seasons, (v) => { season = v; }) : null, num(t('subsEpisode'), episode, c.episodes, (v) => { episode = v; drawPicked(); }), c.kind === 'anime' && episode && c.epMap?.[episode] ? h('small', { class: 'src', dir: 'ltr' }, `IMDb S${String(c.epMap[episode].s).padStart(2, '0')}E${String(c.epMap[episode].e).padStart(2, '0')}`) : null),
+      c.kind === 'movie' ? null : h('div', { class: 'num-row' }, c.kind === 'series' ? num(t('subsSeason'), season, c.seasons, (v) => { season = v; }) : null, num(t('subsEpisode'), episode, c.episodes, (v) => { episode = v; drawPicked(); }), c.kind === 'anime' && episode && c.epMap?.[episode] ? h('small', { class: 'src', dir: 'ltr' }, `→ S${String(c.epMap[episode].s).padStart(2, '0')}E${String(c.epMap[episode].e).padStart(2, '0')}`) : null),
       langs));
   };
   const run = async () => {

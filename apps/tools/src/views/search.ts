@@ -1,4 +1,4 @@
-// Torrent search, as another app does it: what is typed is looked up on AniList and IMDb (through the catalogue) as covers to
+// Torrent search, as another app does it: what is typed is looked up on AniList and tt-id (through the catalogue) as covers to
 // pick from, while every torrent-search add-on is asked; the releases that come back are taken apart and put
 // under the work each belongs to — its cover, title, year and ids — the best releases first. Picking a work
 // asks the sources again by its ids (a series by season and episode), and an anime opens its own page when

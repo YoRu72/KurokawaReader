@@ -1,4 +1,4 @@
-// The `CryptoJS` Seanime gives its extensions (AES encrypt/decrypt in CBC with PKCS#7, a passphrase turned into a
+// The `CryptoJS` the media-server app gives its extensions (AES encrypt/decrypt in CBC with PKCS#7, a passphrase turned into a
 // key the OpenSSL way, the Utf8/Base64/Hex/Latin1/Utf16 encoders), synchronous like theirs: the streaming
 // extensions decrypt their sources inline. AES itself is the textbook cipher (FIPS-197).
 
@@ -73,7 +73,7 @@ type WordArray = Uint8Array & { iv?: Uint8Array; toString(e?: Encoder): string }
 const wa = (u: Uint8Array, iv?: Uint8Array, defaultEnc: Encoder = b64): WordArray => { const w = u as WordArray; w.iv = iv; w.toString = (e?: Encoder) => (e ?? defaultEnc).stringify(u); return w; };
 const bytes = (x: string | Uint8Array): Uint8Array => (typeof x === 'string' ? te.encode(x) : x);
 type Cfg = { iv?: Uint8Array | string };
-/** Seanime's CryptoJS: a string key is a passphrase (OpenSSL's «Salted__» format, key and IV from MD5), a
+/** The media-server app's CryptoJS: a string key is a passphrase (OpenSSL's «Salted__» format, key and IV from MD5), a
  *  Uint8Array key is the key itself (the IV then given in `cfg.iv`). */
 export const CryptoJS = {
   AES: {

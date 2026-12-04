@@ -89,7 +89,7 @@ export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () =>
         gridBox.replaceChildren(spinner()); fbar.replaceChildren();
         try {
           const r = await cm.searchSmart(s); if (my !== token || mine !== runs) return;
-          // (An IMDb link or id pasted: its page at once.)
+          // (An tt-id link or id pasted: its page at once.)
           if (r.imdb && r.metas.length === 1) { navigate(`/tv/${r.metas[0].type}/${r.metas[0].id}`); return; }
           found = r.metas; note = r.used.toLowerCase() !== s.toLowerCase() && found.length ? t('searchShowingFor', { q: r.used + (r.year ? ` (${localDigits(r.year)})` : '') }) : '';
           drawBar(); drawGrid();

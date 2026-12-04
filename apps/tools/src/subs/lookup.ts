@@ -1,6 +1,6 @@
-// What the user is looking for subtitles of: a name typed, or an AniList / MyAnimeList / IMDb link or id
-// pasted — resolved to one card with every id the sites want (IMDb, AniList, MAL, TVDB, AniDB), by asking
-// AniList (anime), the catalogue (films and series, with IMDb ids) and an open MAL API (a MAL id) at once — as another app in the
+// What the user is looking for subtitles of: a name typed, or an AniList / MyAnimeList / tt-id link or id
+// pasted — resolved to one card with every id the sites want (tt-id, AniList, MAL, TVDB, AniDB), by asking
+// AniList (anime), the catalogue (films and series, with tt ids) and an open MAL API (a MAL id) at once — as another app in the
 // reader turns a title into a book across its sources.
 import { request } from '../http';
 import * as al from '../anilist';
@@ -10,7 +10,7 @@ export type TitleKind = 'anime' | 'movie' | 'series';
 export interface TitleCard {
   kind: TitleKind; title: string; titles: string[]; year?: number; cover?: string; episodes?: number; seasons?: number;
   ids: { anilist?: number; mal?: number; imdb?: string; tvdb?: number; anidb?: number; kitsu?: number; tmdb?: number };
-  /** An anime's episodes in the TVDB/IMDb numbering (episode 30 → S02E05), from ani.zip. */
+  /** An anime's episodes in the TVDB/tt-id numbering (episode 30 → S02E05), from ani.zip. */
   epMap?: Record<number, { s: number; e: number }>;
 }
 

@@ -6,7 +6,7 @@
 // before it is applied, applied in one tap, and — a season's pack — used for the show (it becomes one of its sources);
 // what is done with the one applied is the caller's — loaded into the player, or saved into the show's subtitles
 // folder from its page. Language chips narrow the results already found (a language added searches again); a pasted
-// AniList / MyAnimeList / IMDb link is looked up at once; «Save too» also downloads it into the Subtitles folder;
+// AniList / MyAnimeList / tt-id link is looked up at once; «Save too» also downloads it into the Subtitles folder;
 // each source's answer, and a short reason when it failed, under «Sources».
 import { h, icon, iconButton, toast, openSheet } from '../ui/dom';
 import { t, localDigits } from '../i18n';

@@ -1,5 +1,5 @@
 // The chooser inside the Add sheet's video panel: what to get — the video (quality, format, and under «Advanced» the frame rate and
-// the codec), or the audio alone (MP3, M4A, Opus, FLAC, WAV) — and the extras (subtitles, thumbnail, chapters, SponsorBlock, playlist,
+// the codec), or the audio alone (MP3, M4A, Opus, FLAC, WAV) — and the extras (subtitles, thumbnail, chapters, sponsor segments, playlist,
 // file name). It only edits an options object (src/downloads/videoArgs.ts); the arguments are built from it elsewhere.
 import { h, icon } from '../ui/dom';
 import { t, formatBytes, localDigits } from '../i18n';

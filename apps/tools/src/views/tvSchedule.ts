@@ -1,7 +1,7 @@
 // TV & Movies → Schedule, as Anime's: the week's new episodes, day by day, from a schedule service's open schedule (the
 // streaming services' and the US channels'), each with its time, its show's picture, its season and episode and how
 // long until it airs; the shows you watch or keep on your list first, and a «Yours» filter. A tap opens the show's
-// page (by its IMDb id, the way the catalogue knows it).
+// page (by its tt id, the way the catalogue knows it).
 import { h, icon } from '../ui/dom';
 import { t, localDigits, dateLocale } from '../i18n';
 import { navigate } from '../router';

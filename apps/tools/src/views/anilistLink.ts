@@ -1,4 +1,4 @@
-// Linking AniList, the way Mihon does it — one «Sign in with AniList», the token taken from the page AniList ends
+// Linking AniList, the way the manga reader does it — one «Sign in with AniList», the token taken from the page AniList ends
 // on — when the app has its own API client; else a short guide that makes one with you: AniList's developer page
 // opened, the name and the redirect address to put (one tap to copy), and the new client's ID found by itself
 // (from the client's page opened in the app's window) or pasted — its number or its link, either is read. On the
@@ -75,7 +75,7 @@ export function anilistLinkSheet(linked: () => void, paste = false): void {
     step(3, t('anilistStep3'), h('p', { class: 'hint' }, t('anilistStep3Hint')), h('div', { class: 'al-idrow' }, idIn, h('button', { type: 'button', class: 'btn text small', onclick: async () => { try { const x = await navigator.clipboard.readText(); if (!setId(x)) toast(t('anilistIdBad'), 'error'); } catch { idIn.focus(); } } }, icon('import'), t('paste')))),
     step(4, t('anilistStep4'), big()));
   if (BUILTIN_ANILIST_CLIENT && !getSettings().anilistClientId) {
-    // (The app's own client: one tap, as in Mihon; a client of one's own still possible below.)
+    // (The app's own client: one tap, as in the manga reader; a client of one's own still possible below.)
     sh.body.append(h('p', { class: 'hint' }, t('anilistOneTap')), big(), h('details', { class: 'al-own' }, h('summary', null, t('anilistOwnClient')), guide));
   } else sh.body.append(h('p', { class: 'hint' }, t('anilistGuideIntro')), guide);
   if (paste) { window.open(al.authUrl(), '_blank', 'noopener'); pasteRow.hidden = false; }

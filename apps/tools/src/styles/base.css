@@ -392,7 +392,7 @@ html[dir='rtl'] .switch input:checked + i::after { transform: translateX(-20px);
 
 
 
-/* Display modes (as Mihon has them): the title over the cover, the cover alone, or rows. */
+/* Display modes (as the manga reader has them): the title over the cover, the cover alone, or rows. */
 
 
 
@@ -602,7 +602,7 @@ html[dir='rtl'] .card h3 { text-transform: none; letter-spacing: 0; font-size: 1
 
 
 
-/* A cover on its own (Mihon's cover view): black around it, the bar over the top, pinch and pan. */
+/* A cover on its own (the manga reader's cover view): black around it, the bar over the top, pinch and pan. */
 
 
 
@@ -1825,7 +1825,7 @@ html[dir='rtl'] :not(.kr-content, .kr-content *, kbd, .key-cap) { letter-spacing
 
 .src-chip.genre { border: 1px solid var(--md-outline-variant); background: transparent; color: var(--md-on-surface-variant); cursor: pointer; font: inherit; font-size: 12px; }
 .src-chip.genre:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
-/* The filter sheet (Mihon's): Reset and Filter on top, folding sections, boxes to tick (✓ asked for, ✕ left out). */
+/* The filter sheet (the manga reader's): Reset and Filter on top, folding sections, boxes to tick (✓ asked for, ✕ left out). */
 
 
 

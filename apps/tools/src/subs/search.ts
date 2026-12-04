@@ -8,7 +8,7 @@ import { addonFetch } from '../http';
 import { getSettings } from '../settings';
 import type { TitleCard } from './lookup';
 
-export interface SubQuery { title: string; titles: string[]; year?: number; kind: 'anime' | 'movie' | 'series'; imdbId?: string; anilistId?: number; malId?: number; tvdbId?: number; anidbAid?: number; season?: number; episode?: number; /** An anime's own episode number (episode/season above follow IMDb when known). */ animeEpisode?: number; kitsuId?: number; /** The video's file name and size, when known. */ fileName?: string; videoSize?: number; languages: string[]; fetch: (u: string, i?: RequestInit) => Promise<Response> }
+export interface SubQuery { title: string; titles: string[]; year?: number; kind: 'anime' | 'movie' | 'series'; imdbId?: string; anilistId?: number; malId?: number; tvdbId?: number; anidbAid?: number; season?: number; episode?: number; /** An anime's own episode number (episode/season above follow tt-id when known). */ animeEpisode?: number; kitsuId?: number; /** The video's file name and size, when known. */ fileName?: string; videoSize?: number; languages: string[]; fetch: (u: string, i?: RequestInit) => Promise<Response> }
 export interface SubResult { title: string; note?: string; language?: string; site: string; url?: string; page?: string; hi?: boolean; partial?: boolean; ai?: boolean; downloads?: number; rating?: number; season?: number; episode?: number; archive?: 'zip' | 'rar' | '7z' | 'xz'; size?: number; resolve?: Record<string, unknown>; addon: string }
 type Mod = { search(q: SubQuery, ctx: { settings: Record<string, unknown>; lang: string }): Promise<SubResult[]>; resolve?(r: SubResult, q: SubQuery, ctx: { settings: Record<string, unknown> }): Promise<{ url: string; name?: string }> };
 
@@ -59,7 +59,7 @@ export async function resolveLink(r: SubResult, q: SubQuery): Promise<{ url: str
 }
 export function rankSubs(rs: SubResult[], langs: string[], episode?: number): SubResult[] {
   const li = (l?: string) => { const i = l ? langs.indexOf(l) : -1; return i < 0 ? 99 : i; };
-  const ep = (r: SubResult) => (episode && r.episode !== undefined ? (r.episode === episode ? 0 : 1) : 0);  // (the anime number, or the IMDb one — either counts as the episode)
+  const ep = (r: SubResult) => (episode && r.episode !== undefined ? (r.episode === episode ? 0 : 1) : 0);  // (the anime number, or the tt-id one — either counts as the episode)
   return [...rs].sort((a, b) => li(a.language) - li(b.language) || ep(a) - ep(b) || (a.partial ? 1 : 0) - (b.partial ? 1 : 0) || (b.downloads ?? 0) - (a.downloads ?? 0));
 }
 

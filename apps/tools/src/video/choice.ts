@@ -10,7 +10,7 @@ import { DEFAULT_OPTIONS, buildVideoArgs, normaliseOptions, resolveFragments, ty
 
 type Pick = NonNullable<AddOptions['video']>;
 
-/** The options Settings implied before the chooser existed (quality, format, cover, SponsorBlock, chapters, name, numbering). */
+/** The options Settings implied before the chooser existed (quality, format, cover, sponsor segments, chapters, name, numbering). */
 export function legacyOptions(): VideoOptions {
   const s = getSettings(); const q = s.videoQuality;
   return normaliseOptions({ mode: q === 'audio' ? 'audio' : 'video', height: /^\d+$/.test(q) ? Number(q) : 0, container: s.videoContainer, embedThumb: s.videoEmbedThumb, sponsor: s.videoSponsorMode ?? (s.videoSponsor ? 'remove' : 'off'), sponsorCats: s.videoSponsorCats ?? ['sponsor'], chapters: s.videoChapters === false ? 'off' : 'embed', name: s.videoTemplate ? 'custom' : 'title', custom: s.videoTemplate ?? '', number: s.videoNumber !== false });

@@ -97,13 +97,13 @@ export function scrubber(page: HTMLElement): () => void {
 }
 
 /** What a line typed or pasted on a home leads to: an add-on's link → the sheet that installs it; a magnet, a torrent
- *  or another file link → «Add a download»; an IMDb link or id → the TV search (which opens its page); an AniList
+ *  or another file link → «Add a download»; a tt link or id → the TV search (which opens its page); an AniList
  *  link → that anime; anything else → the section's search. */
 export function homeGo(section: 'tv' | 'anime', raw: string): void {
   const s = raw.trim(); if (!s) return; if (linkGo(section, s)) return;
   navigate(`/${section}?tab=search&q=${encodeURIComponent(s)}`);
 }
-/** Only the link part: sends an add-on link, a magnet, a torrent or file link, an IMDb link or id and an AniList link
+/** Only the link part: sends an add-on link, a magnet, a torrent or file link, a tt link or id and an AniList link
  *  where each belongs; answers whether it was one (a search box on a phone calls it before it searches). */
 export function linkGo(section: 'tv' | 'anime', raw: string): boolean {
   const s = raw.trim(); if (!s) return false; const q = encodeURIComponent(s);

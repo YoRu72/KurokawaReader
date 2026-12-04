@@ -27,7 +27,7 @@ import { parseFilename } from '../anime/anitomy';
 
 const epKey = (m: TvMeta, v: { season: number; episode: number }) => `${m.id}:${v.season}:${v.episode}`;
 
-/** The downloads of this title (by its IMDb id, and season/episode). */
+/** The downloads of this title (by its tt id, and season/episode). */
 async function tasksOf(id: string): Promise<Task[]> { try { return (await getEngine().list()).filter((x) => (x.meta as { imdbId?: string } | undefined)?.imdbId === id); } catch { return []; } }
 
 export function tvTitleView(type: TvKind, id: string, season?: number, from: { addon?: string; addonType?: string } = {}): HTMLElement & { dispose?: () => void } {
@@ -153,7 +153,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     row('magnet', t('epChoose'), t('epChooseHint'), () => void releasesSheet(mm, v));
     if (got) row('info', t('details'), '', () => navigate(`/task/${encodeURIComponent(got.id)}`));
   };
-  // (A title of the built-in lookup (an IMDb id) from it; an add-on's from the first enabled add-on that gives title data
+  // (A title of the built-in lookup (an tt id) from it; an add-on's from the first enabled add-on that gives title data
   // for its type and id, in the add-ons' order; and one the built-in lookup does not know from the add-ons too.)
   const fromAddon = async () => { const A = await import('../tv/addonCatalog'); const got = await A.addonMeta(from.addonType ?? type, id); if (got) similar = got.similar?.length ? [] : A.similarTo(got); return got; };
   const lookup = async (): Promise<TvMeta> => {

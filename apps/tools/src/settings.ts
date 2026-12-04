@@ -134,7 +134,7 @@ export interface Settings {
   animeQuality: '' | '2160' | '1080' | '720' | '480';
   animeAdult: boolean;
   animeTitleLang: 'preferred' | 'romaji' | 'english' | 'native';
-  /** Where the Anime catalogue is read from: AniList with the mirror (MyAnimeList through Jikan) beside it, AniList only, the mirror only. */
+  /** Where the Anime catalogue is read from: AniList with the mirror (MyAnimeList through a public mirror API) beside it, AniList only, the mirror only. */
   animeSource?: 'auto' | 'anilist' | 'mirror';
   /** Subtitles: the languages wanted, in order (the one list the pack matcher, the search, the auto-find and the player's
    *  choice of the video's own tracks read). */
@@ -223,7 +223,7 @@ export interface Settings {
   archiveKeepFree: number; archiveVerifyFirst: boolean; archiveCloseWhenDone: boolean;
   /** The Video add-on: the quality taken when none is picked, the container, the cover and sponsor-skip. */
   videoQuality: 'best' | '2160' | '1440' | '1080' | '720' | '480' | 'audio'; videoContainer: 'mp4' | 'mkv' | 'webm'; videoEmbedThumb: boolean; videoSponsor: boolean;
-  /** SponsorBlock: cut the segments out, or mark them as chapters; which categories (comma-separated yt-dlp names). */
+  /** Sponsor segments: cut the segments out, or mark them as chapters; which categories (comma-separated yt-dlp names). */
   videoSponsorMode?: 'off' | 'remove' | 'mark'; videoSponsorCats?: string[];
   /** Sidecars beside finished videos for media servers: a media-server .nfo (and the info.json kept), the cover picture. */
   sidecarNfo?: boolean; sidecarKeepJson?: boolean; sidecarCover?: boolean;

@@ -54,7 +54,7 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   const epSheet = async (label) => { await p.click('.ep-row >> nth=0'); await p.waitForSelector('.ep-sheet .dest-row, .ep-menu .dest-row'); await p.locator('.dest-row', { hasText: label }).first().click(); };
   const playing = async (e) => p.waitForFunction((n) => { const v = document.querySelector('.kt-player video.kt-video'); return !!v && v.readyState >= 1 && (v.currentSrc || v.src).includes(`e=${n}`); }, e, { timeout: 25000 }).then(() => true, () => false);
   const nearEnd = () => p.evaluate(() => { const v = document.querySelector('.kt-player video.kt-video'); v.currentTime = v.duration - 18; void v.play(); });
-  const leave = async () => { await p.click('.kt-player:not(.kt-start) .kt-top button[data-icon="back"]').catch(() => undefined); await p.waitForSelector('.kt-player', { state: 'detached', timeout: 8000 }).catch(() => undefined); await clean(); };
+  const leave = async () => { await p.evaluate(() => document.querySelector('.kt-player')?.classList.remove('hide-ui')); await p.click('.kt-player:not(.kt-start) .kt-top button[data-icon="back"]').catch(() => undefined); await p.waitForSelector('.kt-player', { state: 'detached', timeout: 8000 }).catch(() => undefined); await clean(); };
 
   // «I choose», nothing ready: the card offers the list, no countdown, nothing starts by itself.
   await show(); await epSheet('Choose a release'); await p.waitForSelector('.stream-group[data-source="stremio:test.good"] .result-play', { timeout: 15000 });
@@ -100,7 +100,9 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   ok('a short swipe: the card comes back', await p.$eval('.kt-next', (c) => c.style.transform === '' && !c.classList.contains('leaving')).catch(() => false));
   await swipe(0, 110); await sleep(400);
   ok('a swipe down past 60 px puts it away; the player stays', !(await p.$('.kt-next')) && !!(await p.$('.kt-player')));
+  console.log('DEBUG before leave', JSON.stringify(await p.evaluate(() => ({ players: document.querySelectorAll('.kt-player').length, cls: document.querySelector('.kt-player')?.className, back: !!document.querySelector('.kt-player:not(.kt-start) .kt-top button[data-icon="back"]'), sheets: [...document.querySelectorAll('.sheet')].map((x) => x.className + ':' + x.innerText.slice(0, 60)) }))));
   await leave();
+  console.log('DEBUG after leave', await p.evaluate(() => document.querySelectorAll('.kt-player').length));
 
   // …and when it runs out, the next episode's stream is picked by the mode and plays.
   await show(); await epSheet('Watch now'); await playing(1); await nearEnd();

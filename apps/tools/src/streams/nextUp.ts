@@ -31,7 +31,7 @@ export function autoNext(p: PickPrefs, n: { parentId: string; key: string; ready
   return group || isEffectivelyEnabled(effectivePrefs(p, true));
 }
 
-/** The next episode of what plays (an AniList show's, or a series' from its IMDb id); null when there is none yet. */
+/** The next episode of what plays (an AniList show's, or a series' from its tt id); null when there is none yet. */
 export async function nextOf(m: { anilistId?: number; imdbId?: string; season?: number; episode?: number; title?: string }): Promise<NextUp | null> {
   if (!m.episode) return null;
   // (Each way tried in turn: a series' catalogue, then the anime section's list — a show known to both, or to one.)

@@ -266,7 +266,7 @@ async function searchAl(f: SearchFilters, page: number, net?: Net): Promise<{ me
   // the words cleaned up, then shortened; the results say which words found them.)
   if (page === 1 && v.q && !d.Page.media.length) for (const q of queryVariants(String(v.q))) { const r = await ask({ ...v, q }); if (r.Page.media.length) { d = r; used = q; break; } }
   // (Still little — a word not finished yet, «Grot» for «Grotesqque»: AniList finds whole words only —: MyAnimeList's
-  // search, which matches the start of words, through Jikan, its shows then read from AniList in MyAnimeList's order.)
+  // search, which matches the start of words, through a public mirror API, its shows then read from AniList in MyAnimeList's order.)
   if (page === 1 && v.q && d.Page.media.length < 3 && String(v.q).length >= 3) {
     const more = await byPrefix(String(v.q), !!f.adult).then((mal) => (mal.length ? ask({ ...v, q: undefined, sort: undefined, mal }).then((r) => r.Page.media.sort((a, b) => mal.indexOf(a.idMal ?? 0) - mal.indexOf(b.idMal ?? 0))) : [])).catch(() => [] as Raw[]);
     const seen = new Set(d.Page.media.map((m) => m.id)); d = { Page: { ...d.Page, media: [...d.Page.media, ...more.filter((m) => !seen.has(m.id))] } }; if (more.length) used = undefined;
@@ -447,7 +447,7 @@ export function seasonShift({ season, year }: { season: Season; year: number }, 
 /** Titles to search torrents by: every name AniList has, the longest first, short synonyms left out. */
 export function titlesOf(a: Anime): string[] { return [...new Set([a.titleRomaji, a.titleEnglish, a.title, a.titleNative, ...a.synonyms].filter((x): x is string => !!x && x.length > 3))]; }
 
-/* ---------- other ids (Kitsu for Torrentio, AniDB for AnimeTosho, IMDb for subtitles) ---------- */
+/* ---------- other ids (the anime catalogue's for the torrent add-on, the anime database's for the anime torrent index, the tt ids for subtitles) ---------- */
 export interface IdMap { anidb?: number; kitsu?: number; mal?: number; imdb?: string; tmdb?: number; tvdb?: number; livechart?: number }
 const idCache = new Map<number, IdMap>();
 export async function idsOf(anilistId: number): Promise<IdMap> {

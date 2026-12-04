@@ -1,4 +1,4 @@
-// Films and series from the catalogue (the add-on protocol's catalogue, built on IMDb): what is popular, new and best rated —
+// Films and series from the catalogue (the add-on protocol's catalogue, built on tt-id): what is popular, new and best rated —
 // by genre or year —, searching, and a title's page (its seasons and episodes with their dates, pictures and
 // summaries). Answers are kept a while: they change slowly, and the same pages are opened again and again.
 import { request } from '../http';
@@ -60,7 +60,7 @@ export async function meta(type: TvKind, id: string): Promise<TvMeta> {
 export const seasonsOf = (m: TvMeta): number[] => { const s = [...new Set((m.videos ?? []).map((v) => v.season))]; return [...s.filter((x) => x > 0).sort((a, b) => a - b), ...s.filter((x) => x === 0)]; };
 export const aired = (v: TvEpisode, now = Date.now()): boolean => !v.released || Date.parse(v.released) <= now;
 
-/** What was typed, made into something the catalogue's title search finds: an IMDb link or id kept as it is; a file's
+/** What was typed, made into something the catalogue's title search finds: a tt link or id kept as it is; a file's
  *  name read as one (dots, brackets, quality, «S01E02» left out); a year taken aside (the search finds titles, not
  *  years); «season 2», «part 1» and the like dropped. */
 export function cleanQuery(raw: string): { q: string; year?: number; imdb?: string; season?: number } {
@@ -99,7 +99,7 @@ export async function fillIn(ms: TvMeta[], each: (m: TvMeta, i: number) => void,
   await Promise.all(Array.from({ length: 6 }, () => worker()));
 }
 
-/** The episodes the catalogue has no picture (or title) for filled from a schedule service — free, no key —, found by the IMDb id;
+/** The episodes the catalogue has no picture (or title) for filled from a schedule service — free, no key —, found by the tt id;
  *  true when anything was added. Asked once a session for each series. */
 const stillsAsked = new Set<string>();
 export async function fillStills(m: TvMeta): Promise<boolean> {
