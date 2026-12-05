@@ -10,6 +10,9 @@ setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 240000).un
 const SRT = { en: '1\n00:00:00,000 --> 00:00:30,000\nAn English line\n\n', ar: '1\n00:00:00,000 --> 00:00:30,000\nسطر عربي\n\n' };
 const load = async (f) => { const out = await esb.build({ entryPoints: [path.join(SRC, f)], bundle: true, write: false, format: 'cjs', platform: 'node' }); const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; };
 
+// (The clips are in the repository — tests/fixtures/clip-*.webm, kept by .gitignore's exception —: one missing is said as
+// such, not as a player that draws nothing — the 0.27 Preflight failed this way while every local run passed.)
+{ const miss = [path.join(__dirname, 'fixtures', 'clip-320x180.webm')].filter((f) => !fs.existsSync(f)); if (miss.length) { console.log('FAIL the test clips are missing (not in the checkout?): ' + miss.map((f) => path.basename(f)).join(', ')); process.exit(1); } }
 (async () => {
   const K = await load('player/keyTable.ts'); const d = Object.fromEntries(K.KEY_ACTIONS.map((a) => [a.id, a.keys]));
   ok('the table: «Turn subtitles on/off» on T (rebindable), «Show the time» moved to a free key', (d.toggleSubs ?? [])[0] === 'KeyT' && !K.KEY_ACTIONS.find((a) => a.id === 'toggleSubs')?.fixed && !(d.showTime ?? []).includes('KeyT') && (d.showTime ?? []).length > 0, { toggleSubs: d.toggleSubs, showTime: d.showTime });

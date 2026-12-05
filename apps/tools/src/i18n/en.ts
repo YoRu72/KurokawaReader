@@ -5191,7 +5191,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   dlRootChoose: "Choose another folder",
   dlLayoutTitle: "Folder layout",
   dlLayoutHint: "Downloads are arranged in one KurokawaTools folder: Anime, TV, Movies and Downloads, a folder per show; Subtitles beside the episodes when the app saves any.",
-  dlLayoutRoot: "Download folder",
+  dlLayoutRoot: "Library folder",
   dlLayoutUnset: "Not set — downloads go where they went before",
   dlSecAnime: "Anime",
   dlSecTv: "TV",
@@ -5242,6 +5242,18 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   subsAddPack: "Pack",
   scToggleSubs: "Turn subtitles on or off",
   // (AN3) END
+  // (DL1)
+  dlReadyTitle: "Ready to watch",
+  dlReadyN: "{n} episodes ready",
+  trayOpen: "Open",
+  closeNoteTray: "Still running in the tray, so downloads go on. Turn this off in Settings → Downloads.",
+  closeAskTitle: "Quit while downloading?",
+  closeAskBody: "Downloads are under way. Quitting stops them; they go on the next time the app starts.",
+  keepRunning: "Keep running in the background",
+  keepRunningHint: "Closing the window hides it to the tray and downloads go on. Quit from the tray icon.",
+  connPerDlHintPc: "Fewer suit a slow connection, more a fast one. The speed test finds the best for yours.",
+  dlReadyNext: "Next",
+  // (DL1) END
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

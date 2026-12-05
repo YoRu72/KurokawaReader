@@ -527,7 +527,7 @@ html.pc .dl-status { order: 9; position: sticky; bottom: 0; z-index: 5; margin: 
 .trash-row .grow { display: grid; gap: 2px; min-width: 0; } .trash-row .result-title { overflow-wrap: anywhere; }
 .wide-input { width: 100%; box-sizing: border-box; margin: 4px 0 8px; }
 #connection .row > span > small, #models .row > span > small { display: block; margin-top: 2px; font-weight: 400; line-height: 1.4; }
-.move-row { display: flex; align-items: center; gap: 2px; padding: 6px 12px; } .move-row .grow { font-size: 14px; }
+.move-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; } /* (DL1: 8 px from the rows above and below — the page header's ⋮ opens this menu too) */ .move-row .grow { font-size: 14px; }
 /* Grabber projects */
 .grab-projects { margin-bottom: 8px; align-items: center; } .grab-projects .label { margin-inline-end: 4px; }
 .chip.proj { display: inline-flex; align-items: center; gap: 0; padding: 0; overflow: hidden; }
@@ -701,6 +701,36 @@ html[dir='rtl'] .task-bar.indet i { animation-direction: reverse; }
 .kt-file.high .kt-file-ic { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
 .kt-file-box { flex: none; width: 22px; height: 22px; accent-color: var(--md-primary); }
 .kt-file .icon-btn { flex: none; }
+/* (DL1-A) A finished video's row plays at a tap; the strip of what can be watched now, at the top of a download's page. */
+.kt-file.plays { cursor: pointer; border-radius: 12px; }
+.kt-file.plays:hover { background: var(--md-surface-container-high); }
+.kt-file.plays:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.dl-ready { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.dl-ready-main, .dl-ready-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border-radius: 14px; cursor: pointer; color: var(--md-on-surface); }
+.dl-ready-main { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.dl-ready-row { min-height: 48px; }
+.dl-ready-row.on { background: color-mix(in srgb, var(--md-primary) 10%, transparent); }
+.dl-ready-row.seen .dl-ready-label { opacity: .9; }
+.dl-ready:has(> .dl-ready-more[open]) > .dl-ready-main { display: none; }
+.dl-ready-next { display: inline-block; margin-inline-start: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--md-primary); color: var(--md-on-primary); vertical-align: 1px; }
+.dl-ready-main:hover, .dl-ready-row:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, var(--md-secondary-container)); }
+.dl-ready-row:hover { background: var(--md-surface-container-high); }
+.dl-ready-main:focus-visible, .dl-ready-row:focus-visible, .dl-ready-more > summary:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.dl-ready-ic { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--md-primary); color: var(--md-on-primary); }
+.dl-ready-row .dl-ready-ic { width: 32px; height: 32px; border-radius: 10px; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
+.dl-ready-ic svg { width: 20px; height: 20px; }
+.dl-ready-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dl-ready-label { font-weight: 600; overflow-wrap: anywhere; }
+.dl-ready-raw { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .8; }
+.dl-ready-go { flex: none; display: grid; place-items: center; width: 24px; }
+.dl-ready-go svg { width: 22px; height: 22px; }
+[dir='rtl'] .dl-ready-go svg { transform: scaleX(-1); }
+.dl-ready-more > summary { list-style: none; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border-radius: 12px; cursor: pointer; color: var(--md-primary); font-weight: 500; }
+.dl-ready-more > summary::-webkit-details-marker { display: none; }
+.dl-ready-more > summary .dl-ready-go svg { transition: transform .2s; }
+.dl-ready-more[open] > summary .dl-ready-go svg { transform: rotate(180deg); }
+.dl-ready-list { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; }
+.task-head-acts { display: flex; align-items: center; gap: 8px; }
 /* The + menu always fits the screen: it scrolls (from its last item, nearest the button) when the ways to add are
    more than the height holds — large text, a short phone, landscape — and the hints go on a short screen. */
 .fab-menu { max-height: calc(100dvh - 156px - var(--safe-bottom, 0px) - var(--safe-top, 0px) - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 6px 4px; box-sizing: border-box; }

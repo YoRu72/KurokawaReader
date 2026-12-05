@@ -4098,7 +4098,7 @@ export const ja: Partial<Strings> = {
   dlRootChoose: "別のフォルダーを選ぶ",
   dlLayoutTitle: "フォルダー構成",
   dlLayoutHint: "ダウンロードは KurokawaTools フォルダーにまとめられます: Anime、TV、Movies、Downloads。作品ごとにフォルダーを作り、アプリが保存した字幕はエピソードの横の Subtitles に入ります。",
-  dlLayoutRoot: "ダウンロードフォルダー",
+  dlLayoutRoot: "ライブラリのフォルダー",
   dlLayoutUnset: "未設定 — これまでと同じ場所に保存",
   dlSecAnime: "アニメ",
   dlSecTv: "TV",
@@ -4149,4 +4149,16 @@ export const ja: Partial<Strings> = {
   subsAddPack: "パック",
   scToggleSubs: "字幕のオン/オフ",
   // (AN3) END
+  // (DL1)
+  dlReadyTitle: "すぐに見られます",
+  dlReadyN: "見られるエピソード: {n}",
+  trayOpen: "開く",
+  closeNoteTray: "トレイで実行中のため、ダウンロードは続きます。設定 → ダウンロードでオフにできます。",
+  closeAskTitle: "ダウンロード中に終了しますか？",
+  closeAskBody: "ダウンロードが進行中です。終了すると停止し、次回アプリを起動したときに再開します。",
+  keepRunning: "バックグラウンドで実行し続ける",
+  keepRunningHint: "ウィンドウを閉じるとトレイに隠れ、ダウンロードは続きます。終了はトレイアイコンから。",
+  connPerDlHintPc: "遅い回線には少なめ、速い回線には多めが向いています。速度テストで最適な値が分かります。",
+  dlReadyNext: "次",
+  // (DL1) END
 };

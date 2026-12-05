@@ -1186,7 +1186,7 @@ html.pc .sheet.as-menu .sheet-head .icon-btn { display: none; }
 html.pc .sheet.as-menu .sheet-body { padding: 2px 6px 6px; overflow-y: auto; }
 html.pc .sheet.as-menu .sheet-actions { padding: 0 6px 6px; justify-content: stretch; }
 html.pc .sheet.as-menu .sheet-actions:empty { display: none; }
-html.pc .sheet.as-menu .sheet-actions .btn { flex: 1; justify-content: flex-start; min-height: 34px; padding: 7px 10px; gap: 10px; border-radius: 8px; background: none; font-weight: 500; }
+html.pc .sheet.as-menu .sheet-actions .btn { flex: 1; justify-content: flex-start; min-height: 40px; padding: 7px 10px; gap: 10px; border-radius: 8px; background: none; font-weight: 500; }
 html.pc .sheet.as-menu .sheet-actions { border-top: 1px solid color-mix(in srgb, var(--md-on-surface) 10%, transparent); padding-top: 6px; }
 html.pc .sheet.as-menu .sheet-actions .btn.danger { color: var(--md-error); }
 html.pc .sheet.as-menu .dest-row { padding: 7px 10px; min-height: 34px; border-radius: 8px; font-size: 14px; gap: 10px; }
