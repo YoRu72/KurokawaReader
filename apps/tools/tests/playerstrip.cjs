@@ -6,7 +6,7 @@
 //   · the saved picture with subtitles ON differs from OFF only where the subtitle is, and its letters are the
 //     default Uthman face (the ink's width matches Uthman's, not the fallback's);
 //   · the A/B strip (the bar's A/B): A · × · B · subtitles · scissors; B before A refused; the scissors only with both;
-//     the clip sheet opened with «Burnt into the picture» when the strip's clip subtitles are on, and the sheet's
+//     the clip sheet opened with «Burn subtitles» on when the strip's clip subtitles are on, and the sheet's
 //     choice written back;
 //   · both strips at once never overlap; a strip dragged stays there (per orientation) inside the screen.
 const G = require('./gapcheck.cjs'); // (the sizewalk's touch rule: controls 8 px apart)
@@ -33,7 +33,7 @@ const shot = async (p, name) => { if (SHOTS) { await p.waitForTimeout(450); awai
 
 async function run(br, port, form, lang) {
   const L = `${form} ${lang}:`; const pc = form === 'pc';
-  const ctx = await br.newContext({ viewport: pc ? { width: 1280, height: 800 } : { width: 412, height: 915 }, hasTouch: !pc, isMobile: !pc, deviceScaleFactor: 1, acceptDownloads: true });
+  const ctx = await br.newContext({ viewport: pc ? { width: 1280, height: 800 } : { width: Number(process.env.KT_W) || 412, height: 915 }, hasTouch: !pc, isMobile: !pc, deviceScaleFactor: 1, acceptDownloads: true });
   const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message));
   await p.addInitScript(([port, lang, theme]) => {
     localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', uiMode: theme, lang })); localStorage.setItem('kt.firstrun', '1');
@@ -119,13 +119,17 @@ async function run(br, port, form, lang) {
   // (Clip subtitles ON on the strip → the clip sheet opens with «Burnt into the picture»; the sheet's choice written back.)
   if ((await p.getAttribute('.kt-fstrip[data-strip="ab"] [data-id="subs"]', 'aria-pressed')) !== 'true') await p.click('.kt-fstrip[data-strip="ab"] [data-id="subs"]');
   await shot(p, `ab-strip-${form}-${lang}`);
-  await p.click('.kt-fstrip[data-strip="ab"] [data-id="cut"]'); await p.waitForSelector('.sheet .cut-subs-row', { timeout: 4000 });
-  const burnt = await p.evaluate(() => document.querySelector('.sheet .cut-subs-row .pick-btn').textContent);
-  check(`${L} the scissors open the clip sheet with the subtitles burnt in (the strip's choice)`, /Burnt|دمج|حرق|نقش|في الصورة/.test(burnt), burnt);
-  await p.click('.sheet .cut-subs-row .pick-btn'); await p.waitForTimeout(200);
-  await p.evaluate(() => [...document.querySelectorAll('label.dest-row')].filter((r) => r.querySelector('input[name=kr-pick]'))[0]?.querySelector('input').click()); await p.waitForTimeout(200);
+  await p.click('.kt-fstrip[data-strip="ab"] [data-id="cut"]'); await p.waitForSelector('.sheet .cut-burn input', { timeout: 4000 });
+  const burnt = await p.evaluate(() => document.querySelector('.sheet .cut-burn input').checked);
+  // (CUT1) «Burn subtitles» a row of its own on the sheet: a full-width row at least 48 px tall on a phone, 40 on a computer, its hint saying the clip is re-encoded; no controls touching.
+  await p.waitForTimeout(300); const brow = await p.evaluate(() => { const r = document.querySelector('.sheet .cut-burn').getBoundingClientRect(); const sh = document.querySelector('.sheet').getBoundingClientRect(); return { h: Math.round(r.height), w: Math.round(r.width), sw: Math.round(sh.width), hint: document.querySelector('.sheet .cut-burn small')?.textContent ?? '' }; });
+  check(`${L} «Burn subtitles» row: ≥ ${pc ? 40 : 48} px tall, the sheet's width, says it is drawn into the picture`, brow.h >= (pc ? 40 : 48) && brow.w >= brow.sw - 64 && brow.hint.length > 5, brow);
+  { const f = await G.check(p, { pc, rtl: lang === 'ar', scope: '.sheet' }); check(`${L} the clip sheet: no controls touching`, !f.length, f); }
+  if (SHOTS) { await p.waitForTimeout(450); await p.screenshot({ path: path.join(SHOTS, `cut1-sheet-${form}-${lang}${process.env.KT_W ? '-' + process.env.KT_W : ''}.png`) }); }
+  check(`${L} the scissors open the clip sheet with «Burn subtitles» on (the strip's choice)`, burnt === true, burnt);
+  await p.click('.sheet .cut-burn input'); await p.waitForTimeout(200);
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .pick-menu').forEach((x) => x.remove()));
-  check(`${L} the sheet's «None» turns the strip's clip subtitles off`, (await p.getAttribute('.kt-fstrip[data-strip="ab"] [data-id="subs"]', 'aria-pressed')) === 'false');
+  check(`${L} the sheet's «Burn subtitles» off turns the strip's clip subtitles off`, (await p.getAttribute('.kt-fstrip[data-strip="ab"] [data-id="subs"]', 'aria-pressed')) === 'false');
   // ---- dragged: stays, inside the screen; per orientation
   const box0 = await p.evaluate(() => { const r = document.querySelector('.kt-fstrip[data-strip="frames"]').getBoundingClientRect(); return { x: r.left + 4, y: r.top + r.height / 2 }; });
   await p.evaluate(() => { const s = document.querySelector('.kt-fstrip[data-strip="frames"]'); const r = s.getBoundingClientRect(); const o = { bubbles: true, pointerId: 7, clientX: r.left + 3, clientY: r.top + r.height / 2 }; s.dispatchEvent(new PointerEvent('pointerdown', o)); window.dispatchEvent(new PointerEvent('pointermove', { ...o, clientX: 30, clientY: 300 })); window.dispatchEvent(new PointerEvent('pointermove', { ...o, clientX: -400, clientY: 200 })); window.dispatchEvent(new PointerEvent('pointerup', o)); });

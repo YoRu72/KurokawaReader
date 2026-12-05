@@ -576,7 +576,7 @@ export function openPlayer(src: PlayerSource): void {
   listen(window, 'keydown', onKey); listen(window, 'keyup', onKey);
 
   // ---- A/B, aspect, screenshot, pip, fullscreen
-  function abPress() { if (abA === null) { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); } else if (abB === null) { abB = Math.max(abA + 0.5, video.currentTime); abLoops = true; flashText(`B ${fmtTime(abB)}`); abBtn.classList.add('on'); } else { abA = abB = null; abBtn.classList.remove('on'); flashText(t('abOff')); } drawMarks(); abStrip?.refresh(); }
+  function abPress() { if (abA === null) { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); } else if (abB === null) { const r = AB.setB(abMarks(), video.currentTime); if (!r.ok) { flashText(t('abBAfterA')); return; } abA = r.marks.a; abB = r.marks.b; abLoops = true; flashText(`A ${fmtTime(abA ?? 0)} · B ${fmtTime(abB ?? 0)}`); abBtn.classList.add('on'); } else { abA = abB = null; abBtn.classList.remove('on'); flashText(t('abOff')); } drawMarks(); abStrip?.refresh(); }
   function drawMarks() {
     const d = video.duration || 1; const a = bar.querySelector('.kt-mark.a') as HTMLElement, b = bar.querySelector('.kt-mark.b') as HTMLElement; a.hidden = abA === null; b.hidden = abB === null; if (abA !== null) a.style.insetInlineStart = `${(abA / d) * 100}%`; if (abB !== null) b.style.insetInlineStart = `${(abB / d) * 100}%`;
     bar.querySelectorAll('.kt-bm').forEach((x) => x.remove()); if (video.duration) for (const m of marks) bar.append(h('i', { class: 'kt-bm', title: m.label, style: { insetInlineStart: `${(m.t / d) * 100}%` } }));
@@ -600,8 +600,10 @@ export function openPlayer(src: PlayerSource): void {
   /** B set here: only after A (else refused — the strip shakes); the segment kept for Capture too. */
   function abSetB(quiet = false) {
     const r = AB.setB(abMarks(), video.currentTime); if (!r.ok) { abStrip?.shake('b'); flashText(t(abA === null ? 'abNeedA' : 'abBAfterA')); return; }
-    abB = r.marks.b; if (!quiet) flashText(`B ${fmtTime(abB ?? 0)}`);
-    const s2 = pressB(abState, video.currentTime, segList, video.duration || 0); if (s2.added) { abState = s2.state; segList = s2.segs; setFileSegs(segSrc, segList); segDone(s2.added); }
+    const swapped = r.marks.a !== abA; abA = r.marks.a; abB = r.marks.b; if (!quiet || swapped) flashText(swapped ? `A ${fmtTime(abA ?? 0)} · B ${fmtTime(abB ?? 0)}` : `B ${fmtTime(abB ?? 0)}`);
+    // (Swapped: the segment is made from the two places in order.)
+    if (swapped) abState = pressA({ pending: null }, abA ?? 0);
+    const s2 = pressB(abState, swapped ? abB ?? 0 : video.currentTime, segList, video.duration || 0); if (s2.added) { abState = s2.state; segList = s2.segs; setFileSegs(segSrc, segList); segDone(s2.added); }
     syncAb();
   }
   function abClear() { const r = AB.clearAb(abMarks()); abA = abB = null; abState = { pending: null }; syncAb(); if (r.close) toggleAbStrip(false); else flashText(t('abOff')); }
@@ -1087,7 +1089,7 @@ export function openPlayer(src: PlayerSource): void {
       h('div', { class: 'kt-fp-row' },
         btn('', t('framePointA'), () => { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); drawMarks(); }, 'A'),
         btn('close', t('toolAbLoop'), () => { abA = null; abB = null; abBtn.classList.remove('on'); drawMarks(); flashText(t('toolAbLoop') + ' ✕'); }),
-        btn('', t('framePointB'), () => { abB = Math.max((abA ?? 0) + 0.04, video.currentTime); flashText(`B ${fmtTime(abB)}`); abBtn.classList.add('on'); drawMarks(); }, 'B'),
+        btn('', t('framePointB'), () => { abSetB(); }, 'B'),
         btn('scissors', t('toolCut'), () => void cutSheet())));
     root.append(framePad); paint(); padPaint = paint; video.addEventListener('seeked', paint); drawTools();
   }
@@ -1101,7 +1103,7 @@ export function openPlayer(src: PlayerSource): void {
         h('button', { type: 'button', class: 'btn tonal small', onclick: () => void saveFrame() }, icon('camera'), t('frameSave')),
         h('label', { class: 'row switch-row' }, h('span', null, t('frameWithSubs')), h('input', { type: 'checkbox', checked: getPrefs().frameSubs === true, onchange: (e: Event) => updatePrefs({ frameSubs: (e.target as HTMLInputElement).checked }) })),
         h('button', { type: 'button', class: 'btn tonal small', onclick: () => { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); drawMarks(); } }, t('framePointA')),
-        h('button', { type: 'button', class: 'btn tonal small', onclick: () => { abB = Math.max((abA ?? 0) + 0.04, video.currentTime); flashText(`B ${fmtTime(abB)}`); abBtn.classList.add('on'); drawMarks(); } }, t('framePointB')),
+        h('button', { type: 'button', class: 'btn tonal small', onclick: () => { abSetB(); } }, t('framePointB')),
         h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); void cutSheet(); } }, icon('scissors'), t('toolCut'))));
     paint(); video.addEventListener('seeked', paint);
   }
@@ -1243,7 +1245,7 @@ export function openPlayer(src: PlayerSource): void {
     // (The trimmer works on this file's segments: the one given, else the A/B loop, else the newest segment.)
     const last = seg ?? (abA === null && from === undefined ? segList[segList.length - 1] : undefined);
     const D0 = video.duration || 0; const a0 = last ? last.a : from !== undefined ? from : abA ?? Math.max(0, video.currentTime - 30); const b0 = last ? last.b : from !== undefined ? (D0 ? Math.min(D0, from + 10) : from + 10) : abB ?? video.currentTime;
-    await cutClipSheet({ src, a: a0, b: b0, segments: segList, segId: last?.id, saveSeg: (id, x, y) => { segList = segList.map((q) => (q.id === id ? { ...q, a: x, b: y } : q)); setFileSegs(segSrc, segList); drawSegBar(); }, duration: video.duration, embeddedSub, subtitle: S.current ? { name: S.current.name, lang: S.current.lang, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay , style: { font: getPrefs().subFont, size: getPrefs().subSize, color: getPrefs().subColor, outline: getPrefs().subOutline, outlineWidth: getPrefs().subOutlineWidth, bold: getPrefs().subBold, italic: getPrefs().subItalic, pos: getPrefs().subPos, background: getPrefs().subBackground } } : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; abBtn.classList.add('on'); drawMarks(); } }); }
+    await cutClipSheet({ src, a: a0, b: b0, audioIndex: (() => { const at = audioTracks(); if (!at) return undefined; for (let k = 0; k < at.length; k++) if (at[k].enabled) return k; return undefined; })(), segments: segList, segId: last?.id, saveSeg: (id, x, y) => { segList = segList.map((q) => (q.id === id ? { ...q, a: x, b: y } : q)); setFileSegs(segSrc, segList); drawSegBar(); }, duration: video.duration, embeddedSub, subtitle: S.current ? { name: S.current.name, lang: S.current.lang, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay , style: { font: getPrefs().subFont, size: getPrefs().subSize, color: getPrefs().subColor, outline: getPrefs().subOutline, outlineWidth: getPrefs().subOutlineWidth, bold: getPrefs().subBold, italic: getPrefs().subItalic, pos: getPrefs().subPos, background: getPrefs().subBackground } } : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; abBtn.classList.add('on'); drawMarks(); } }); }
 
   /** Capture: the episode's main scenes taken as stills, a grid, GIFs (src/capture). A stream is captured once whole. */
   async function captureSheet() {

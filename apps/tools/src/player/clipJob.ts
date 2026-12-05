@@ -5,14 +5,18 @@
 import { h, icon, toast } from '../ui/dom';
 import { t, localDigits, formatBytes } from '../i18n';
 import { ktPlugin } from '../native';
+import { clipVerdict, probeFromFfmpegLog } from './clipArgs';
 
 type Progress = { id: string; time: number; size?: number; speed?: number };
-type Desk = { ffmpeg(o: { id: string; args: string[] }): Promise<{ code: number; log: string }>; ffmpegCancel(id: string): Promise<void>; onFfmpegProgress(cb: (p: Progress) => void): () => void };
-type Plug = { ffmpeg(o: { id: string; args: string[] }): Promise<{ code: number; log: string }>; ffmpegCancel(o: { id: string }): Promise<void>; addListener(ev: string, cb: (p: Progress) => void): Promise<{ remove(): void }>; progressNote?(o: { id: string; title: string; text: string; percent?: number; done?: boolean; failed?: boolean }): Promise<void>; mediaScan?(o: { path: string }): Promise<void>; openWith?(o: { path: string; mime: string; title: string }): Promise<void> };
+type Desk = { ffmpeg(o: { id: string; args: string[] }): Promise<{ code: number; log: string }>; ffmpegCancel(id: string): Promise<void>; onFfmpegProgress(cb: (p: Progress) => void): () => void; ffprobe?(path: string): Promise<unknown>; deletePath?(p: string): Promise<{ ok: boolean }> };
+type Plug = { ffmpeg(o: { id: string; args: string[] }): Promise<{ code: number; log: string }>; ffmpegCancel(o: { id: string }): Promise<void>; addListener(ev: string, cb: (p: Progress) => void): Promise<{ remove(): void }>; progressNote?(o: { id: string; title: string; text: string; percent?: number; done?: boolean; failed?: boolean }): Promise<void>; ffprobe?(o: { path: string }): Promise<{ json: string }>; deletePath?(o: { path: string }): Promise<{ ok: boolean }>; mediaScan?(o: { path: string }): Promise<void>; openWith?(o: { path: string; mime: string; title: string }): Promise<void> };
 const desk = (): Desk | null => { const d = window.kurokawaTools as unknown as Desk | undefined; return d?.ffmpeg ? d : null; };
 const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null; return p?.ffmpeg ? p : null; };
 
 export interface ClipRun { id: string; title: string; out: string; mime: string; total: number; attempts: string[][]; from?: number; srcName: string;
+  /** Why the clip is not what was asked (converted to play everywhere, re-encoded, MKV): said on the card. */ why?: string;
+  /** What the result must be (clipVerdict, by ffprobe): a broken or short file is removed and the reason said. */ verify?: { kind: 'video' | 'audio' | 'gif'; len: number };
+  /** The source is a stream: a short result means its part has not come yet. */ stream?: boolean;
   /** A GIF for the computer's own encoder (kt:gif, vtgif.rs) instead of the attempts; they stay the fallback when the
    *  shell has no such call. */
   gif?: Record<string, unknown> }
@@ -32,6 +36,7 @@ const fmt = (s: number) => { const m = Math.floor(s / 60), x = s - m * 60; retur
 
 export async function runClip(o: ClipRun): Promise<void> {
   const d = desk(); const p = plug(); if (!d && !p) return;
+  const removeFile = async (path: string) => { try { if (p?.deletePath) await p.deletePath({ path }); else if (d?.deletePath) await d.deletePath(path); } catch { /* not there */ } };
   const bar = h('div', { class: 'task-bar thin' }, h('i', { style: { width: '2%' } })); const line = h('small', { dir: 'auto' }, t('cutPreparing'));
   let cancelled = false; let runId = o.id;
   const stopBtn = h('button', { type: 'button', class: 'icon-btn', title: t('cancel'), 'aria-label': t('cancel'), onclick: () => { cancelled = true; void (d ? d.ffmpegCancel(runId) : p!.ffmpegCancel({ id: runId })).catch(() => undefined); if (d) { void (d as unknown as GifDesk).gifCancel?.(runId).catch(() => undefined); void (d as unknown as GifDesk).gifAddonCancel?.(runId).catch(() => undefined); } } }, icon('close'));
@@ -62,15 +67,24 @@ export async function runClip(o: ClipRun): Promise<void> {
       if (!r || typeof r.code !== 'number') o.gif = undefined; else if (r.cancelled) cancelled = true; else if (r.code !== 0) reason = r.log || `gif ${r.code}`;
     }
     if (!byAddon && !(o.gif && g?.gif)) for (let i = 0; i < o.attempts.length && !cancelled; i++) {
-      runId = i ? `${o.id}-${i}` : o.id;
-      const r = await (d ? d.ffmpeg({ id: runId, args: o.attempts[i] }) : p!.ffmpeg({ id: runId, args: o.attempts[i] })).catch((e: unknown) => ({ code: -1, log: String((e as Error).message ?? e) }));
-      if (r.code === 0) { reason = ''; break; }
+      runId = i ? `${o.id}-${i}` : o.id; const att = o.attempts[i]; const outI = att[att.length - 1];
+      const r = await (d ? d.ffmpeg({ id: runId, args: att }) : p!.ffmpeg({ id: runId, args: att })).catch((e: unknown) => ({ code: -1, log: String((e as Error).message ?? e) }));
+      if (r.code === 0 && !cancelled) { reason = ''; o.out = outI; o.title = outI.split(/[\\/]/).pop() ?? o.title; break; }
+      // (A failed or stopped attempt leaves nothing behind: the next one, or the user, starts clean.)
+      await removeFile(outI);
       reason = ffmpegReason(r.log) || `ffmpeg ${r.code}`;
+    }
+    // The result probed before it is called done: nothing to play, or shorter or longer than the range → removed, said why.
+    if (!cancelled && !reason && o.verify) {
+      let pr: unknown = d?.ffprobe ? await d.ffprobe(o.out).catch(() => null) : p?.ffprobe ? await p.ffprobe({ path: o.out }).then((x) => JSON.parse(x.json) as unknown).catch(() => null) : null;
+      // (No ffprobe beside the shell's ffmpeg — the computer's pack has none —: ffmpeg's own words on the file.)
+      if (!(pr as { streams?: unknown[] } | null)?.streams?.length) { const r = await (d ? d.ffmpeg({ id: `${o.id}-check`, args: ['-hide_banner', '-nostdin', '-i', o.out] }) : p!.ffmpeg({ id: `${o.id}-check`, args: ['-hide_banner', '-nostdin', '-i', o.out] })).catch(() => ({ code: -1, log: '' })); pr = probeFromFfmpegLog(r.log); }
+      const v = clipVerdict(pr, o.verify); if (!v.ok) { await removeFile(o.out); reason = v.why !== 'long' && o.stream ? t('clipNotThere') : t('clipBadResult'); }
     }
   } finally { if (off) { if (typeof off === 'function') off(); else off.remove(); } }
   stopBtn.remove(); card.classList.add('done');
   const leave = () => { card.classList.add('leaving'); setTimeout(() => card.remove(), 200); };
-  if (cancelled) { line.textContent = t('cancelled'); void p?.progressNote?.({ id: o.id, title: t('cancelled'), text: o.title, done: true }).catch(() => undefined); setTimeout(leave, 2500); return; }
+  if (cancelled) { await removeFile(o.out); line.textContent = t('cancelled'); void p?.progressNote?.({ id: o.id, title: t('cancelled'), text: o.title, done: true }).catch(() => undefined); setTimeout(leave, 2500); return; }
   if (reason) {
     line.textContent = reason; card.classList.add('failed'); card.append(h('div', { class: 'get-acts' }, h('button', { type: 'button', class: 'btn small text', onclick: leave }, t('close'))));
     void p?.progressNote?.({ id: o.id, title: t('clipFailed'), text: reason, done: true, failed: true }).catch(() => undefined);
@@ -80,7 +94,7 @@ export async function runClip(o: ClipRun): Promise<void> {
   void p?.mediaScan?.({ path: o.out }).catch(() => undefined);
   const open = () => { if (p?.openWith) void p.openWith({ path: o.out, mime: o.mime, title: o.srcName }).catch((er) => toast(String((er as Error).message ?? er), 'error')); else void import('../native').then((n) => n.openFolder(o.out)); };
   (bar.firstChild as HTMLElement).style.width = '100%';
-  line.textContent = o.from !== undefined ? t('clipDoneFrom', { at: fmt(o.from) }) : t('clipSaved');
+  line.textContent = [o.from !== undefined ? t('clipDoneFrom', { at: fmt(o.from) }) : t('clipSaved'), o.why].filter(Boolean).join(' — ');
   card.append(h('div', { class: 'get-acts' }, h('button', { type: 'button', class: 'btn small text', onclick: leave }, t('close')), h('button', { type: 'button', class: 'btn small primary', onclick: () => { open(); leave(); } }, icon('external'), p?.openWith ? t('open') : t('showInFolder'))));
   setTimeout(leave, 15000);
   void p?.progressNote?.({ id: o.id, title: t('clipSaved'), text: o.title, done: true }).catch(() => undefined);

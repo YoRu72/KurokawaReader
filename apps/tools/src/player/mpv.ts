@@ -51,6 +51,8 @@ export interface MpvControl {
 /** An element that plays `url` through mpv, behaving as a <video> for the player. */
 export function mpvVideo(url: string, opts: { start?: number; alang?: string; slang?: string; speed?: number; headers?: Record<string, string>; extra?: Record<string, string>; /** The screen's rate matched to the video (Android 6+, a mode the screen has). */ matchRefresh?: boolean; /** (PLY2) Awaited before the open: more options (the subtitle fonts folder and family, put in place first). */ before?: () => Promise<Record<string, string>> } = {}): HTMLVideoElement & { _mpv: MpvControl } {
   const p = plug()!; const el = document.createElement('div'); el.className = 'kt-video kt-mpv-video';
+  /** A seek asked by the page and not finished yet (mpv's «restart» ends it): its target, and when it was asked. */
+  let seekTo: number | null = null, seekAt = 0;
   let time = 0, duration = NaN, paused = true, speed = opts.speed ?? 1, volume = 1, muted = false, ended = false, cache = 0, w = 0, h = 0, ready = 0, waiting = false, seeking = false;
   let error: { code: number; message: string } | null = null; let tracks: MpvTrack[] = []; let tracksKnown = false; let sidNow = 0; let secNow = 0; let lastTime = 0; let rateNow = 200; let loaded = false; const trackFns: (() => void)[] = [];
   const fire = (type: string) => el.dispatchEvent(new Event(type));
@@ -72,11 +74,14 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
   const onEv = (e: Ev) => {
     if (e.error) { error = { code: 4, message: e.error }; fire('error'); return; }
     if (e.event === 'loaded') { if (opts.matchRefresh && !refreshAsked) { refreshAsked = true; void matchRate(); } loaded = true; window.setTimeout(() => void resync('loaded'), 0); if (!watch) watch = window.setInterval(() => void watchdog(), 1000); ready = 4; if (isFinite(duration)) fire('loadedmetadata'); fire('loadeddata'); fire('canplay'); return; }
-    if (e.event === 'restart') { if (seeking) { seeking = false; fire('seeked'); } playingNow(); return; }
+    if (e.event === 'restart') { seekTo = null; if (seeking) { seeking = false; fire('seeked'); } playingNow(); return; }
     if (e.event === 'end' && loaded && !ended) { /* (keep-open: eof-reached says it) */ return; }
     const v = e.value;
     switch (e.prop) {
-      case 'time-pos': if (typeof v === 'number') { time = v; const now = performance.now(); if (now - lastTime > 150) { lastTime = now; fire('timeupdate'); } } break;
+      // (CUT1: while a seek asked here is under way, mpv still says the place before it — its events and the watchdog's
+      // read-back — for as long as the seek takes (seconds on a stream); that old place is not taken, or A/B marks set
+      // then landed on the old place: «The end must come after the start». Given up after 15 s.)
+      case 'time-pos': if (typeof v === 'number') { if (seekTo !== null && Math.abs(v - seekTo) > 0.5 && performance.now() - seekAt < 15000) break; time = v; const now = performance.now(); if (now - lastTime > 150) { lastTime = now; fire('timeupdate'); } } break;
       case 'duration': if (typeof v === 'number' && v > 0) { const first = !isFinite(duration); duration = v; fire('durationchange'); if (first && loaded) fire('loadedmetadata'); } break;
       case 'pause': if (typeof v === 'boolean' && v !== paused) { paused = v; fire(v ? 'pause' : 'play'); if (!v) playingNow(); } break;
       case 'paused-for-cache': case 'seeking': { const b = !!v; if (e.prop === 'seeking') { if (b && !seeking) { seeking = true; fire('seeking'); } } else waiting = b; if (b) fire('waiting'); else playingNow(); break; }
@@ -144,7 +149,7 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
     close: () => { sub?.remove(); window.clearInterval(watch); watch = 0; if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } void p.mpvClose().catch(() => undefined); },
   };
   Object.defineProperties(el, {
-    currentTime: { get: () => time, set: (v: number) => { if (!isFinite(v)) return; time = Math.max(0, v); ended = false; seeking = true; fire('seeking'); command('seek', time.toFixed(3), 'absolute'); fire('timeupdate'); } },
+    currentTime: { get: () => time, set: (v: number) => { if (!isFinite(v)) return; time = Math.max(0, v); ended = false; seeking = true; seekTo = time; seekAt = performance.now(); fire('seeking'); command('seek', time.toFixed(3), 'absolute'); fire('timeupdate'); } },
     duration: { get: () => duration }, paused: { get: () => paused }, ended: { get: () => ended }, seeking: { get: () => seeking },
     playbackRate: { get: () => speed, set: (v: number) => { speed = v; set('speed', v); fire('ratechange'); } },
     defaultPlaybackRate: { get: () => 1, set: () => undefined },

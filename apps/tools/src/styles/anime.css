@@ -147,6 +147,10 @@
 .kt-unlock.faded { opacity: .25; }
 .speed-out { min-width: 3em; text-align: center; }
 .cut-opts { display: flex; flex-direction: column; gap: 6px; }
+/* (CUT1) «Burn subtitles»: a full-width switch row above the cut button — 48 px on a phone, 40 on a computer. */
+.sheet-actions .cut-burn { flex: 1 1 100%; min-height: 48px; margin: 0 0 4px; }
+html.pc .sheet-actions .cut-burn { min-height: 40px; }
+.cut-burn.disabled { opacity: .6; }
 .row-actions.wrap { flex-wrap: wrap; }
 @keyframes spin { to { transform: rotate(360deg); } }
 html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { transform: scaleX(-1); }
