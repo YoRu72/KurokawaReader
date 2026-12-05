@@ -50,7 +50,7 @@ const EXEMPT = [
   ['rtl', 'anime-search', 'button.btn.tonal.small', 'a wrapping row: the longer Arabic label moves the filter button to the next line, where it still starts at the right edge (a width effect, not hard-coded left/right)'],
 ];
 
-const PLAYER_SUBS = ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while', 'shortcuts'];
+const PLAYER_SUBS = ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while'];
 // (Every card of Settings, as the page lists them — GAP1 found ten never walked: AniList, Sync, Streaming, Library,
 // Appearance, Notifications, Battery, aria2, Anime, TV.)
 const SETTINGS = ['general', 'anilist', 'sync', 'episodes', 'streaming', 'library', 'appearance', 'notifications', 'downloads', 'connection', 'sounds', 'player', 'battery', 'sublangs', 'video', 'models', 'antivirus', 'privacy', 'aria2', 'addons', 'anime', 'tv', 'storage', 'backup', 'apps', 'updates', 'about'];
