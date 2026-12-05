@@ -1297,8 +1297,9 @@ html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
 input.kt-check { appearance: none; -webkit-appearance: none; flex: 0 0 18px; width: 18px; height: 18px; margin: 15px; border: 2px solid var(--md-on-surface-variant, #c4c7c5); border-radius: 2px; background: transparent; display: grid; place-content: center; cursor: pointer; }
 input.kt-check:checked { background: var(--md-primary); border-color: var(--md-primary); }
 input.kt-check:checked::after { content: ''; width: 10px; height: 5px; border: solid var(--md-on-primary, #fff); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
-input.kt-check:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 4px; }
-.kt-subrow:has(input.kt-check:focus-visible) { background: color-mix(in srgb, var(--md-primary) 10%, transparent); }
+/* (The focus ring on the ROW, so the focused box looks like every other box.) */
+input.kt-check:focus-visible { outline: none; }
+.kt-subrow:has(input.kt-check:focus-visible) { outline: 2px solid var(--md-primary); outline-offset: 1px; }
 .kt-subs-off { margin: 4px 0 8px; }
 .kt-sublist .kt-subrow > .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 /* (PLY2b) The Subtitles sheet: tracks only, the settings behind the gear beside the close button. */
@@ -1329,3 +1330,17 @@ html.pc .sheet.as-menu.kt-subsheet .sheet-head .icon-btn { display: inline-grid;
 html.pc .sheet.as-menu.kt-subsheet .kt-subrow { min-height: 40px; }
 /* (PLY2b) The subtitle settings leave the picture visible — the change is seen live on the playing video. */
 body:has(> .kt-player) > .sheet-scrim:has(+ .sheet.kt-subsettings) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* (PLY2b) While a sheet or menu is open over the player, the floating strip does not peek out from behind it. */
+body:has(> .sheet) .kt-player .kt-fstrip { visibility: hidden; }
+/* (PLY2b) The subtitle sheets: taller for whole rows, and a clean fading edge where the list goes on. */
+@media (orientation: portrait) { html:not(.pc) body:has(> .kt-player) > .sheet.kt-subsheet { max-height: 78vh; } }
+.kt-subsheet > .sheet-body { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); padding-bottom: 20px; }
+/* (Arabic: no letter spacing anywhere in these sheets — it breaks the joined letters.) */
+html[lang='ar'] .kt-subsheet, html[lang='ar'] .kt-subsheet * { letter-spacing: 0 !important; }
+/* (The app's Arabic face, Sultan, has a narrow space: at the small sizes of these labels the words ran together.) */
+html[lang='ar'] .kt-subsheet :is(.kt-subhead, .kt-submeta, .kt-subadd, .sheet-head h3, .hint, small) { word-spacing: .14em; }
+/* (PLY2b) Where the picture fills the screen (landscape, a computer), the first-run hint sits in the picture's upper part —
+   never over the subtitles at its bottom; upright, it stays in the black band under the picture. */
+@media (orientation: landscape) { .kt-player .kt-hint { top: max(72px, calc(var(--vr-t, 0px) + var(--vr-h, 100vh) * .14)); bottom: auto; } }
+html.pc .kt-player .kt-hint { top: max(72px, calc(var(--vr-t, 0px) + var(--vr-h, 100vh) * .14)); bottom: auto; }

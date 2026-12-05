@@ -5235,5 +5235,6 @@ export const ar: Partial<Strings> = {
   subsAddPhone: "في الهاتف",
   subsAddVoice: "من الصوت",
   subsAddPack: "حزمة",
+  scToggleSubs: "تشغيل الترجمة أو إيقافها",
   // (AN3) END
 };

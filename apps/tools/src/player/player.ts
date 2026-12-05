@@ -556,7 +556,7 @@ export function openPlayer(src: PlayerSource): void {
       case 'clipMark': clipMark(); break;
       case 'toggleShotSubs': updatePrefs({ frameSubs: getPrefs().frameSubs !== true }); window.dispatchEvent(new Event('kt-subsprefs')); flashText(getPrefs().frameSubs ? t('frameSubsOn') : t('frameSubsOff')); break;
       case 'toggleClipSubs': updatePrefs({ clipSubs: getPrefs().clipSubs !== true }); window.dispatchEvent(new Event('kt-subsprefs')); flashText(getPrefs().clipSubs ? t('stripClipSubsOn') : t('stripClipSubsOff')); break; case 'captureScenes': void captureSheet(); break;
-      case 'nextSub': S.cycleSub(); break; case 'nextAudio': cycleAudio(); break; case 'crop': cycleCrop(); break;
+      case 'nextSub': S.cycleSub(); break; case 'toggleSubs': void S.toggleSubs(); break; case 'nextAudio': cycleAudio(); break; case 'crop': cycleCrop(); break;
       case 'rotate': rotate = ((rotate + 90) % 360) as 0; applyTransform(); flashText(`${localDigits(rotate)}°`); break;
       case 'subDelayMinus': S.nudgeSub(-0.1); break; case 'subDelayPlus': S.nudgeSub(0.1); break; case 'syncHeard': S.syncMark('heard'); break; case 'syncSeen': S.syncMark('seen'); break;
       case 'next': neighbour(1); break; case 'prev': neighbour(-1); break; case 'showTime': flashText(`${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`, true); break;

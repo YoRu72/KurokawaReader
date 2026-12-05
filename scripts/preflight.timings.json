@@ -459,6 +459,7 @@
     "subplace.cjs": 40,
     "fontpicker.cjs en": 15,
     "fontpicker.cjs ar": 15,
-    "native/fontwalk.sh": 4
+    "native/fontwalk.sh": 4,
+    "subtoggle.cjs": 30
   }
 }

@@ -4147,5 +4147,6 @@ export const ko: Partial<Strings> = {
   subsAddPhone: "휴대폰에서",
   subsAddVoice: "음성에서",
   subsAddPack: "팩",
+  scToggleSubs: "자막 켜기/끄기",
   // (AN3) END
 };

@@ -4147,5 +4147,6 @@ export const ja: Partial<Strings> = {
   subsAddPhone: "端末内",
   subsAddVoice: "音声から",
   subsAddPack: "パック",
+  scToggleSubs: "字幕のオン/オフ",
   // (AN3) END
 };

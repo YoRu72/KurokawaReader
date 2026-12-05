@@ -5240,6 +5240,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   subsAddPhone: "On phone",
   subsAddVoice: "Voice",
   subsAddPack: "Pack",
+  scToggleSubs: "Turn subtitles on or off",
   // (AN3) END
 } as const;
 

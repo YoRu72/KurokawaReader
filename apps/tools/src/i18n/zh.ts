@@ -4147,5 +4147,6 @@ export const zh: Partial<Strings> = {
   subsAddPhone: "手机中",
   subsAddVoice: "从语音",
   subsAddPack: "字幕包",
+  scToggleSubs: "开启或关闭字幕",
   // (AN3) END
 };

@@ -5,7 +5,7 @@ import { getSettings } from '../settings';
 import { h, icon, iconButton, toast, openSheet, pickButton, pickSheet } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
-import { getPrefs, updatePrefs, remember, timingTrackOf, sameSubTrack, type PlayerPrefs, type VideoMemory } from './prefs';
+import { getPrefs, updatePrefs, remember, memoryOf, timingTrackOf, sameSubTrack, type PlayerPrefs, type VideoMemory } from './prefs';
 import { parseCues, cuesAt, sniffFormat, decodeSubtitle, createAssRenderer, langOfTrack, cuesToSrt, type Cue, type AssRenderer } from './subs';
 import { request } from '../http';
 import { ktPlugin } from '../native';
@@ -159,7 +159,7 @@ export function subtitlesPart(c: SubsCtx) {
   const ownTracks = new Set<string>();
   const langRank = (tr: SubTrack): number => langRankOf(langOfTrack(tr), getSettings().subLangs ?? []);
   function offer(tr: SubTrack, fallback: boolean): void {
-    if (chosenByHand) return;
+    if (chosenByHand || mem?.subsHidden) return;   // (PLY2b: left off on this video — T brings them back)
     if (mem?.sub && current?.id === mem.sub) return;
     if (mem?.sub === tr.id) { void useTrack(tr); return; }
     if (!current ? langRank(tr) < 999 || fallback : langRank(tr) < langRank(current)) void useTrack(tr);
@@ -401,8 +401,30 @@ export function subtitlesPart(c: SubsCtx) {
   }
   /** One tap on a track row (subSelect.ts): the slots changed only where they differ — a style or font change never
    *  comes here, so it never re-selects a track. */
-  async function tapSlot(tap: Slot): Promise<void> {
-    chosenByHand = true; const was = slotsNow(); const next = toggleSlots(was, tap, getPrefs().subsAtOnce === 1 ? 1 : 2);
+  async function tapSlot(tap: Slot): Promise<void> { const was = slotsNow(); await applySlots(was, toggleSlots(was, tap, getPrefs().subsAtOnce === 1 ? 1 : 2)); }
+  /** (PLY2b) T: every subtitle off (those on remembered for this video, with its saved state), or on again — exactly the
+   *  ones last used on this video; none remembered: the track the app picks at open (the preferred language). */
+  async function toggleSubs(): Promise<void> {
+    const on = slotsNow();
+    if (on.length) { await applySlots(on, []); return; }
+    const have = (x: Slot) => (x.k === 'page' ? tracks.some((y) => y.id === x.id) : !!mpv?.tracks().some((y) => y.type === 'sub' && y.id === x.id));
+    let want = (memoryOf(key)?.subsOn ?? []).filter(have) as Slot[];
+    if (!want.length) {
+      const inFile = mpv ? mpv.tracks().filter((x) => x.type === 'sub' && !x.external) : [];
+      const rank = (l?: string) => langRankOf(l, getSettings().subLangs ?? []);
+      const two = (l?: string) => { const v = (l ?? '').toLowerCase(); return Object.entries(ISO3).find(([k, w]) => k === v || w.split(',').includes(v))?.[0] ?? v; };
+      const best = [...inFile.map((x) => ({ s: { k: 'mpv', id: x.id } as Slot, r: rank(two(x.lang)) })), ...tracks.map((x) => ({ s: { k: 'page', id: x.id } as Slot, r: langRank(x) }))].sort((a, b) => a.r - b.r)[0];
+      if (best) want = [best.s];
+    }
+    if (!want.length) return;
+    await applySlots([], want.slice(0, getPrefs().subsAtOnce === 1 ? 1 : 2));
+    const first = want[0]; const nm = first.k === 'page' ? tracks.find((y) => y.id === first.id)?.name : mpv?.tracks().find((y) => y.type === 'sub' && y.id === first.id)?.title ?? mpv?.tracks().find((y) => y.type === 'sub' && y.id === first.id)?.lang;
+    if (nm) flashText(nm);
+  }
+  /** The slots changed from `was` to `next` only where they differ; this video's memory told (what is on, or off). */
+  async function applySlots(was: Slot[], next: Slot[]): Promise<void> {
+    chosenByHand = true;
+    remember(key, next.length ? { subsOn: next, subsHidden: false } : { subsHidden: true, ...(was.length ? { subsOn: was } : {}) });
     const pageOf = (x: Slot) => tracks.find((y) => y.id === x.id) ?? null;
     // (The second let go first: mpv will not show one track in both slots.)
     if (!sameSlot(was[1], next[1]) && was[1]) { if (was[1].k === 'mpv') mpv?.set('secondary-sid', 'no'); else secondary = null; }
@@ -732,7 +754,7 @@ export function subtitlesPart(c: SubsCtx) {
     get subDelay() { return subDelay; }, set subDelay(v: number) { subDelay = v; }, get subScale() { return subScale; }, speedNow, setTiming,
     /** The remembered timing at the start: put back at once only when it names no subtitle (an older memory). */
     restoreTiming() { if (saved && (saved.on === undefined || saved.on.startsWith('mpv:') || sameSubTrack(saved.on, current))) { timingFor(current); applyTiming(); } },
-    drawSubs, applySubStyle, nudgeSub, subLine, plain, syncMark, cycleSub, subsSheet, autoSubs, dropFontUrls,
+    drawSubs, applySubStyle, nudgeSub, subLine, plain, syncMark, cycleSub, toggleSubs, subsSheet, autoSubs, dropFontUrls,
     /** Everything the subtitles hold let go (the player's close). */
     free() { ass?.free(); dropFontUrls(); for (const u of packFonts) URL.revokeObjectURL(u); packFonts = []; for (const x of torrentFonts ?? []) URL.revokeObjectURL(x.ref.slice(4)); torrentFonts = null; if (src.localPath) void import('./embedded').then((E) => E.dropAttached(src.localPath!)); },
   };
