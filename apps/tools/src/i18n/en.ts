@@ -5048,7 +5048,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   fontsDirPhone2: "Font folder on this phone",
   fontsDirPc: "Font folder on this computer",
   fontsFound: "Fonts found: {n}",
-  fontsRescan: "Rescan",
+  fontsRescan: "Scan again",
   fontsChange: "Change",
   fontsChoose: "Choose a folder",
   fontsForget: "Forget",
@@ -5222,6 +5222,13 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   dlTidyHint: "A batch’s own wrapper folder is dropped: the episodes sit straight in the show’s folder, extras under Extras.",
   epFirst: "Download this first",
   epStream: "Stream",
+  // (PLY2)
+  fontsWhyUnreadable: "The folder could not be read — choose it again",
+  fontsWhyEmpty: "No font files in this folder or its subfolders",
+  fontsWhySkipped: "{n} files skipped: unsupported type",
+  fontsShowAll: "Show all ({n})",
+  fontsShowLess: "Show fewer",
+  fontsCopyDetails: "Copy details",
   // (AN3) END
 } as const;
 

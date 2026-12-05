@@ -132,7 +132,8 @@ export function subtitlesPart(c: SubsCtx) {
     const SF = await import('./subFont'); const styled0 = tr?.ass ? SF.styledText(tr.ass) : '';
     // (A scale from «Sync to speech»: mpv takes it as sub-speed; the page's styled renderer has none, so its times are scaled.)
     const styled = styled0 && !mpv && speedNow() !== 1 ? (await import('./subsync')).scaleAssTimes(styled0, speedNow()) : styled0;
-    if (mpv) { await SF.mpvFont((n, v) => mpv!.set(n, v)); mpv.setTrack('sub', 'no'); applyTiming(); if (tr?.ass && !getPrefs().subAssOverride) { mpv.addSub(styled, tr.name, true); assCanvas.hidden = true; remember(key, { sub: tr.id }); void reportFonts(tr, styled); return; } }
+    // (PLY2: mpv has its fonts folder and family from the open — subFont.ts mpvOpenFonts —; nothing font-related here.)
+    if (mpv) { mpv.setTrack('sub', 'no'); applyTiming(); if (tr?.ass && !getPrefs().subAssOverride) { mpv.addSub(styled, tr.name, true); assCanvas.hidden = true; remember(key, { sub: tr.id }); void reportFonts(tr, styled); return; } }
     // (Start first: the styled-subtitle renderer, its fonts and the fonts in the video wait for the first frame.)
     if (tr?.ass && !getPrefs().subAssOverride && !mpv) { await firstFrame; if (current !== tr || c.gone()) return; }
     if (tr?.ass && !getPrefs().subAssOverride) {
@@ -388,8 +389,14 @@ export function subtitlesPart(c: SubsCtx) {
     draw(); const on = () => { if (!box.isConnected) { window.removeEventListener('kt-fontreport', on); return; } draw(); }; window.addEventListener('kt-fontreport', on);
     return box;
   }
+  /** (PLY2) The font (or «in styled subtitles too») changed: mpv writes the family and rebuilds its renderer — the
+   *  track on screen is never switched off, re-selected or re-added —; the page's styled renderer is built again. */
+  function fontChanged(): void {
+    if (mpv) { void import('./subFont').then((SF) => SF.mpvFontChanged((n, v) => mpv.set(n, v))); return; }
+    if (current?.ass) void useTrack(current);
+  }
   async function subsSheet() {
-    const subFontRows = (await import('./subFont')).fontRows(() => { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); if (current?.ass || mpv) void useTrack(current); });
+    const subFontRows = (await import('./subFont')).fontRows(() => { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); fontChanged(); });
     if (c.gone()) return;   // (UIHUNT2: asked late — a toast's «Change», a search that ended — after the player closed: never over the page)
     const sh = openSheet(t('navSubs'), t('close')); const p = getPrefs();
     const list = h('div', { class: 'dest-list' }, h('label', { class: 'dest-row' + (!current ? ' on' : '') }, h('input', { type: 'radio', name: 'kt-sub', checked: !current, onchange: () => { chosenByHand = true; void useTrack(null); } }), icon('close'), h('span', { class: 'name' }, t('subsOff'))),

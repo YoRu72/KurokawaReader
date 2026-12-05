@@ -11,6 +11,12 @@ export interface FontEntry { id: string; file: string; families: string[]; size:
 const LIB = 'fonts:library'; const DIRIX = 'fonts:dir2'; const SYSIX = 'fonts:system2';
 type DirIndex = { dir: string; files: { path: string; size: number; mtime: number; families: string[] }[] };
 const FONT_RE = /\.(ttf|otf|ttc|otc|woff2?)$/i;
+/** (PLY2) Font kinds read nowhere here (Type 1, bitmap): counted as skipped, with the reason «unsupported type». */
+const SKIP_RE = /\.(pfb|pfa|pfm|fon|fnt|afm|bdf|pcf)$/i;
+type Walk = { unreadable: number; error: string; rootFailed: boolean; skipped: Record<string, number> };
+let walked: Walk = { unreadable: 0, error: '', rootFailed: false, skipped: {} };
+/** The last walk of the reader's folder: folders that could not be listed, its error, kinds skipped. */
+export const lastWalk = (): Walk => walked;
 
 /* ---------- a font file's family names (sfnt «name» table: TrueType, OpenType, collections) ---------- */
 export function familyNames(b: Uint8Array): string[] {
@@ -75,9 +81,15 @@ async function list(dir: string): Promise<{ name: string; path: string; dir: boo
  *  between files, and `signal` stops it (the index kept as far as it got is not saved). */
 export async function folderFonts(dir = getSettings().playerFontsDir ?? '', onEach?: (done: number, total: number) => void, key = DIRIX, signal?: AbortSignal): Promise<DirIndex['files']> {
   if (!dir) return [];
-  const files: { path: string; size: number; mtime: number }[] = [];
-  const walk = async (d: string, depth: number) => { for (const e of await list(d).catch(() => [])) { if (signal?.aborted || files.length >= 3000) return; if (e.dir && depth < 8) await walk(e.path, depth + 1); else if (!e.dir && FONT_RE.test(e.name)) files.push(e); } };
-  await walk(dir, 0);
+  const files: { path: string; size: number; mtime: number }[] = []; const w: Walk = { unreadable: 0, error: '', rootFailed: false, skipped: {} };
+  // (PLY2: a folder that cannot be listed is counted and its error kept — never read as «no fonts»; a kind no
+  // renderer here reads counted as skipped.)
+  const walk = async (d: string, depth: number) => {
+    let es: Awaited<ReturnType<typeof list>>;
+    try { es = await list(d); } catch (e) { w.unreadable++; w.error = String((e as Error)?.message ?? e).slice(0, 300); if (depth === 0) w.rootFailed = true; return; }
+    for (const e of es) { if (signal?.aborted || files.length >= 3000) return; if (e.dir && depth < 8) await walk(e.path, depth + 1); else if (!e.dir && FONT_RE.test(e.name)) files.push(e); else if (!e.dir && SKIP_RE.test(e.name)) { const k = e.name.split('.').pop()!.toLowerCase(); w.skipped[k] = (w.skipped[k] ?? 0) + 1; } }
+  };
+  await walk(dir, 0); if (key === DIRIX) walked = w;
   const old = (await db.getMeta<DirIndex>(key)); const had = new Map((old?.dir === dir ? old.files : []).map((x) => [x.path, x]));
   const out: DirIndex['files'] = []; let i = 0;
   for (const f of files) {

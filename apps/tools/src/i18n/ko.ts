@@ -4128,5 +4128,12 @@ export const ko: Partial<Strings> = {
   dlTidyHint: "묶음 자체의 감싸는 폴더는 없애고, 에피소드는 작품 폴더 바로 아래에, 부가 영상은 Extras에 둡니다.",
   epFirst: "이것 먼저 다운로드",
   epStream: "스트리밍",
+  // (PLY2)
+  fontsWhyUnreadable: "폴더를 읽을 수 없습니다 — 다시 선택하세요",
+  fontsWhyEmpty: "이 폴더와 하위 폴더에 글꼴 파일이 없습니다",
+  fontsWhySkipped: "파일 {n}개 건너뜀: 지원하지 않는 형식",
+  fontsShowAll: "모두 보기 ({n})",
+  fontsShowLess: "간단히 보기",
+  fontsCopyDetails: "세부 정보 복사",
   // (AN3) END
 };

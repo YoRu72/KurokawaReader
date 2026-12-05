@@ -580,9 +580,22 @@ function fontRows(desktop: boolean): HTMLElement[] {
     const grid = (...b: HTMLElement[]) => h('div', { class: 'kt-fontdir-grid' }, ...b);
     if (st === 'none') rows.push(grid(btn('folder', t('fontsChoose'), () => void run(() => dir.chooseFolder(onEach))), ...more));
     else {
-      rows.push(h('div', { class: 'row kt-fontdir-now' }, h('span', { class: 'grow' }, h('bdi', { dir: 'ltr', class: 'kt-fontdir-path' }, label), h('small', { class: 'src', style: { display: 'block' } }, st === 'noAccess' ? t('fontsNoAccess') : t('fontsFound', { n: localDigits(ix.length) })))));
+      // (PLY2: never silent — «Fonts found: N» with the folder's name, the families, and when none the precise reason;
+      // «Scan again» and «Copy details» always there.)
+      const info = dir.lastScan(); const n = st === 'noAccess' ? 0 : ix.length; const skippedN = Object.values(info?.skipped ?? {}).reduce((a, b) => a + b, 0);
+      const why = n ? '' : st === 'noAccess' || info?.state === 'noAccess' ? t('fontsWhyUnreadable') : skippedN ? t('fontsWhySkipped', { n: localDigits(skippedN) }) : t('fontsWhyEmpty');
+      rows.push(h('div', { class: 'row kt-fontdir-now' }, h('span', { class: 'grow' }, h('bdi', { dir: 'auto', class: 'kt-fontdir-path' }, label), h('small', { class: 'src kt-fontdir-count', style: { display: 'block' } }, t('fontsFound', { n: localDigits(n) })), why ? h('small', { class: 'hint kt-fontdir-why', role: 'status', style: { display: 'block' } }, why) : null)));
+      if (n) {
+        const fams = [...new Set(ix.map((x) => x.families[0]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+        const chips = fams.slice(0, 300).map((f, i) => h('span', { class: 'chip small kt-fontdir-fam', dir: 'auto', hidden: i >= 3 }, f));
+        const box = h('div', { class: 'kt-fontdir-fams' }, ...chips);
+        if (fams.length > 3) { let open = false; const more2 = h('button', { type: 'button', class: 'btn text small', 'data-act': 'fams-more', onclick: () => { open = !open; chips.forEach((c, i) => { c.hidden = !open && i >= 3; }); more2.textContent = open ? t('fontsShowLess') : t('fontsShowAll', { n: localDigits(fams.length) }); } }, t('fontsShowAll', { n: localDigits(fams.length) })); box.append(more2); }
+        rows.push(box);
+      }
       if (note) rows.push(h('p', { class: 'hint' }, note));
-      rows.push(grid(...(st === 'noAccess' ? [btn('folder', t('fontsChooseAgain'), () => void run(() => dir.chooseFolder(onEach)))] : [btn('refresh', t('fontsRescan'), () => void run(() => dir.scanFolder(onEach))), btn('folder', t('fontsChange'), () => void run(() => dir.chooseFolder(onEach))), btn('list', t('fontsList'), () => void foundSheet())]), ...more));
+      const copy = h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'copy-details', onclick: () => { void dir.fontDetails(label).then((text) => navigator.clipboard.writeText(text)).then(() => toast(t('copied')), (e) => toast(String((e as Error)?.message ?? e), 'error')); } }, icon('copy'), t('fontsCopyDetails'));
+      const rescan = btn('refresh', t('fontsRescan'), () => void run(() => dir.scanFolder(onEach)));
+      rows.push(grid(...(st === 'noAccess' ? [btn('folder', t('fontsChooseAgain'), () => void run(() => dir.chooseFolder(onEach))), rescan, copy] : [rescan, btn('folder', t('fontsChange'), () => void run(() => dir.chooseFolder(onEach))), btn('list', t('fontsList'), () => void foundSheet()), copy]), ...more));
       rows.push(h('div', { class: 'kt-fontdir-forget' }, h('button', { type: 'button', class: 'btn text small', 'data-act': 'forget', onclick: () => { void dir.forgetFolder().then(drawFolder); } }, icon('close'), t('fontsForget'))));
     }
     if (!desktop) rows.push(h('small', { class: 'hint' }, t('fontsArchivesHint')));

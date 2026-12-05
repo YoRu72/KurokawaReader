@@ -691,6 +691,10 @@ html.pc .kt-player .kt-bottom .chip:hover, html.pc .kt-player .kt-bottom .kt-chi
 .kt-fontdir-path { overflow-wrap: anywhere; }
 /* (PERF1) the folder's actions: equal-width tonal buttons, two columns; «Forget» alone at the end */
 .kt-fontdir-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kt-fontdir-fams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; margin: 4px 0 8px; }
+.kt-fontdir-fams .chip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; justify-content: center; }
+.kt-fontdir-fams .chip[hidden] { display: none; }
+.kt-fontdir-fams > .btn { grid-column: 1 / -1; justify-self: start; min-height: 48px; }
 .kt-fontdir-grid > .btn { width: 100%; min-width: 0; min-height: 48px; height: auto; justify-content: center; white-space: normal; text-align: center; line-height: 1.25; padding-block: 6px; }
 html.pc .kt-fontdir-grid > .btn { min-height: 40px; }
 .kt-fontdir-forget { display: flex; justify-content: flex-start; }

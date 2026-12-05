@@ -5217,5 +5217,12 @@ export const ar: Partial<Strings> = {
   dlTidyHint: "يُحذف مجلد الحزمة الغلاف، فتستقر الحلقات في مجلد العمل مباشرة، والإضافات في Extras.",
   epFirst: "تنزيل هذه أولًا",
   epStream: "بث",
+  // (PLY2)
+  fontsWhyUnreadable: "تعذّرت قراءة المجلد — اختره مرة أخرى",
+  fontsWhyEmpty: "لا ملفات خطوط في هذا المجلد ولا في مجلداته الفرعية",
+  fontsWhySkipped: "تُخطّي {n} من الملفات: نوع غير مدعوم",
+  fontsShowAll: "عرض الكل ({n})",
+  fontsShowLess: "عرض أقل",
+  fontsCopyDetails: "نسخ التفاصيل",
   // (AN3) END
 };

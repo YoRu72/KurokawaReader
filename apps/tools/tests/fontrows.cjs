@@ -129,7 +129,7 @@ async function open(br, port, kind, lang) {
       ok(`${L} remembered after a restart`, await p.evaluate((x) => document.querySelector('.kt-fontdir').textContent.includes(x), T('Fonts found: 1', 'الخطوط الموجودة، العدد: 1')));
       // (The grant taken away: Rescan says so, with «Choose again».)
       await p.evaluate(() => localStorage.removeItem('fake.grant'));
-      await p.evaluate(() => [...document.querySelectorAll('.kt-fontdir button')].find((b) => /Rescan|إعادة الفحص/.test(b.textContent))?.click()); await p.waitForTimeout(600);
+      await p.evaluate(() => [...document.querySelectorAll('.kt-fontdir button')].find((b) => /Rescan|Scan again|إعادة الفحص/.test(b.textContent))?.click()); await p.waitForTimeout(600);
       const na = await p.evaluate(() => document.querySelector('.kt-fontdir').textContent);
       ok(`${L} a revoked grant is said, with «Choose again»`, na.includes(T('The app can no longer read this folder.', 'لم يعد التطبيق قادرًا على قراءة هذا المجلد.')) && na.includes(T('Choose again', 'إعادة الاختيار')), na);
       await p.evaluate(() => [...document.querySelectorAll('.kt-fontdir button')].find((b) => /Forget|نسيان/.test(b.textContent))?.click()); await p.waitForTimeout(400);

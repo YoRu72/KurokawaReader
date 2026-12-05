@@ -4128,5 +4128,12 @@ export const ja: Partial<Strings> = {
   dlTidyHint: "バッチ自体のまとめフォルダーは外し、エピソードは作品フォルダーの直下に、特典は Extras に置きます。",
   epFirst: "これを先にダウンロード",
   epStream: "ストリーム",
+  // (PLY2)
+  fontsWhyUnreadable: "フォルダーを読み取れませんでした — もう一度選んでください",
+  fontsWhyEmpty: "このフォルダーとサブフォルダーにフォントファイルがありません",
+  fontsWhySkipped: "{n} 個のファイルをスキップ: 未対応の種類",
+  fontsShowAll: "すべて表示 ({n})",
+  fontsShowLess: "表示を減らす",
+  fontsCopyDetails: "詳細をコピー",
   // (AN3) END
 };

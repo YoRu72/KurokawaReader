@@ -48,6 +48,7 @@ final class KtMpv {
         { "hwdec", null }, { "deband", null }, { "vf", "" }, { "sub-ass-override", "scale" }, { "blend-subtitles", "no" }, { "sub-ass-scale-with-window", "no" },
         { "audio-channels", null }, { "volume-max", "130" },
         { "cache", "=base" }, { "cache-secs", "1000" }, { "demuxer-readahead-secs", "1" }, { "demuxer-max-bytes", "=base" },
+        { "sub-fonts-dir", null }, { "sub-font", null },
     };
     // open-options:end
     private final java.util.Map<String, String> base = new java.util.HashMap<>();
@@ -79,6 +80,9 @@ final class KtMpv {
         // (Subtitles: libass for the file's own and those added; the page's renderer is left for the ones it draws.)
         MPVLib.setOptionString("sub-auto", "no");
         MPVLib.setOptionString("embeddedfonts", "yes");
+        // (PLY2) The fonts folder (the reader's folder copied here, the app's own fonts) known before any file loads —
+        // the page sends it again with each open; libass reads it when it builds its renderer.
+        try { File fd = new File(a.getFilesDir(), "subfonts"); fd.mkdirs(); MPVLib.setOptionString("sub-fonts-dir", fd.getAbsolutePath()); } catch (Throwable ignored) {}
         long megs = Build.VERSION.SDK_INT >= 27 ? 64 : 32;
         MPVLib.setOptionString("demuxer-max-bytes", String.valueOf(megs << 20)); base.put("demuxer-max-bytes", String.valueOf(megs << 20));
         MPVLib.setOptionString("demuxer-max-back-bytes", String.valueOf(megs << 20));

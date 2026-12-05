@@ -47,7 +47,7 @@ export interface MpvControl {
 }
 
 /** An element that plays `url` through mpv, behaving as a <video> for the player. */
-export function mpvVideo(url: string, opts: { start?: number; alang?: string; slang?: string; speed?: number; headers?: Record<string, string>; extra?: Record<string, string>; /** The screen's rate matched to the video (Android 6+, a mode the screen has). */ matchRefresh?: boolean } = {}): HTMLVideoElement & { _mpv: MpvControl } {
+export function mpvVideo(url: string, opts: { start?: number; alang?: string; slang?: string; speed?: number; headers?: Record<string, string>; extra?: Record<string, string>; /** The screen's rate matched to the video (Android 6+, a mode the screen has). */ matchRefresh?: boolean; /** (PLY2) Awaited before the open: more options (the subtitle fonts folder and family, put in place first). */ before?: () => Promise<Record<string, string>> } = {}): HTMLVideoElement & { _mpv: MpvControl } {
   const p = plug()!; const el = document.createElement('div'); el.className = 'kt-video kt-mpv-video';
   let time = 0, duration = NaN, paused = true, speed = opts.speed ?? 1, volume = 1, muted = false, ended = false, cache = 0, w = 0, h = 0, ready = 0, waiting = false, seeking = false;
   let error: { code: number; message: string } | null = null; let tracks: MpvTrack[] = []; let tracksKnown = false; let lastTime = 0; let rateNow = 200; let loaded = false; const trackFns: (() => void)[] = [];
@@ -136,7 +136,7 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
   if (opts.headers && Object.keys(opts.headers).length) o['http-header-fields'] = Object.entries(opts.headers).map(([k, v]) => `${k}: ${v.replace(/,/g, '\\,')}`).join(',');
   Object.assign(o, opts.extra ?? {});
   document.documentElement.classList.add('kt-mpv-on');
-  void p.mpvOpen({ url, options: o }).catch((e) => { error = { code: 4, message: String((e as Error).message ?? e) }; fire('error'); });
+  void (opts.before ? opts.before().catch(() => ({})) : Promise.resolve({})).then((more) => p.mpvOpen({ url, options: { ...o, ...more } })).catch((e) => { error = { code: 4, message: String((e as Error).message ?? e) }; fire('error'); });
   return el as unknown as HTMLVideoElement & { _mpv: MpvControl };
 }
 /** The page made opaque again once mpv is let go. */

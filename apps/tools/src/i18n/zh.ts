@@ -4128,5 +4128,12 @@ export const zh: Partial<Strings> = {
   dlTidyHint: "去掉合集自带的外层文件夹：剧集直接放在作品文件夹中，花絮放在 Extras。",
   epFirst: "先下载这一集",
   epStream: "串流播放",
+  // (PLY2)
+  fontsWhyUnreadable: "无法读取该文件夹 — 请重新选择",
+  fontsWhyEmpty: "此文件夹及其子文件夹中没有字体文件",
+  fontsWhySkipped: "已跳过 {n} 个文件：不支持的类型",
+  fontsShowAll: "全部显示（{n}）",
+  fontsShowLess: "收起",
+  fontsCopyDetails: "复制详细信息",
   // (AN3) END
 };
