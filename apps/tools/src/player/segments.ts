@@ -115,10 +115,10 @@ export function merge(lists: Segment[][], duration: number, film = false): Segme
 
 /** The part playing at `t` that a button is offered for (start ≤ t < end; a post-credits scene never); with the one
  *  shown before: a part of its kind starting within the grace takes over at once. */
-export function activeAt(segs: Segment[], t: number, prev?: Segment | null): Segment | null {
-  const here = segs.find((s) => s.kind !== 'post' && t >= s.start && t < s.end);
+export function activeAt(segs: Segment[], t: number, prev?: Segment | null, ok: (s: Segment) => boolean = () => true): Segment | null {
+  const here = segs.find((s) => s.kind !== 'post' && t >= s.start && t < s.end && ok(s));
   if (here) return here;
-  if (prev) { const soon = segs.find((s) => s !== prev && s.kind !== 'post' && category(s) === category(prev) && s.start > t && s.start - t <= SEG.grace); if (soon) return soon; }
+  if (prev) { const soon = segs.find((s) => s !== prev && s.kind !== 'post' && ok(s) && category(s) === category(prev) && s.start > t && s.start - t <= SEG.grace); if (soon) return soon; }
   return null;
 }
 
