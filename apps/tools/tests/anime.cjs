@@ -115,7 +115,7 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
   await p.click('.anime-filter-btn'); await p.waitForSelector('.anime-filters .chip'); await p.waitForTimeout(300);
   await p.locator('.anime-filters .chip', { hasText: 'Fantasy' }).click(); await p.locator('.anime-filters details', { hasText: 'Setting' }).locator('summary').click();
   await p.locator('.anime-filters .chip', { hasText: 'Isekai' }).click(); await p.locator('.anime-filters details', { hasText: 'Theme' }).locator('summary').click();
-  await p.locator('.anime-filters .chip', { hasText: 'Magic' }).click(); await p.locator('.anime-filters .chip', { hasText: 'Magic' }).click();
+  await p.locator('.anime-filters .tf-cat .chip', { hasText: 'Magic' }).click(); await p.locator('.anime-filters .tf-cat .chip', { hasText: 'Magic' }).click();
   await p.screenshot({ path: path.join(__dirname, 'shot-anime-filters-en.png') });
   // Studios from the list: typed to narrow it, two ticked (one only AniList's search found), then «Done».
   await p.locator('.anime-filters .chip', { hasText: 'Choose studios' }).click(); await p.waitForSelector('.studio-picker .sp-row');

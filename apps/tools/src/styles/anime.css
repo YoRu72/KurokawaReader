@@ -254,7 +254,60 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .anime-filter-btn { flex: none; } .anime-active { margin: 4px 0 8px; } .anime-active .chip svg { width: 13px; height: 13px; margin-inline-start: 4px; fill: none; stroke: currentColor; stroke-width: 2.4; }
 .chip.not, .anime-active .chip.not { background: color-mix(in srgb, var(--md-error) 18%, transparent); color: var(--md-error); text-decoration: line-through; }
 .anime-filters .af-sec { margin-bottom: 14px; } .anime-filters h4 { margin: 0 0 6px; font-size: 13px; color: var(--md-on-surface-variant); }
-.anime-filters .af-cat summary { cursor: pointer; padding: 6px 0; font-weight: 600; } .anime-filters .af-tags { max-height: 46vh; overflow: auto; }
+/* (The filters sheet: parts in a clear order, tags as plain collapsible rows and three-state chips, one bottom bar.) */
+.sheet.anime-filters { height: 90vh; height: 90dvh; max-height: 90dvh; }
+.anime-filters .sheet-body { flex: 1 1 auto; min-height: 0; padding-top: 4px; font-family: var(--font-ui); font-size: 15px; line-height: 1.45; }
+.anime-filters [hidden] { display: none !important; }
+.anime-filters h4 { font-size: 15px; font-weight: 600; margin: 0 0 8px; color: var(--md-on-surface-variant); letter-spacing: 0; }
+.anime-filters .af-sec { margin-bottom: 22px; }
+.af-summary { display: flex; align-items: center; justify-content: space-between; gap: var(--tap-gap, 8px); min-height: 44px; padding: 0 22px; font-size: 13px; font-weight: 500; color: var(--md-on-surface-variant); }
+.af-summary .btn { min-height: 40px; }
+.af-summary { margin-top: 8px; }
+.tf-chosen-chips { padding-top: 8px; }
+.tf-opts .switch-row { margin-top: 10px; }
+.af-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; margin-inline-start: 2px; border-radius: var(--sh-full); background: var(--md-primary); color: var(--md-on-primary); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.af-badge[hidden] { display: none; }
+.anime-filters .tf-chip { position: relative; height: 40px; padding: 0 14px; font-size: 14px; max-width: 100%; }
+.anime-filters .tf-chip .tf-name { overflow: hidden; text-overflow: ellipsis; }
+.anime-filters .tf-chip.not { background: transparent; color: var(--md-on-surface-variant); box-shadow: inset 0 0 0 1.5px var(--md-outline); text-decoration: none; }
+.anime-filters .tf-chip.not .tf-name { text-decoration: line-through; }
+html:not(.pc) .anime-filters .tf-chip::before { content: ''; position: absolute; inset: -4px 0; }
+.tf-chosen { position: sticky; top: 0; z-index: 2; background: var(--md-surface-container-low); padding: 4px 0 10px; margin-bottom: 8px; border-bottom: 1px solid var(--md-outline-variant); }
+.tf-chosen-head { display: flex; align-items: center; justify-content: space-between; gap: var(--tap-gap, 8px); min-height: 40px; }
+.tf-chosen-label { font-size: 13px; font-weight: 600; color: var(--md-on-surface-variant); }
+.tf-chosen-chips { max-height: 132px; overflow: auto; padding-bottom: 3px; }
+.tf-find { position: relative; margin-bottom: 8px; }
+.anime-filters .tf-find .tf-input { width: 100%; box-sizing: border-box; height: 56px; margin: 0; padding-inline: 18px 60px; }
+.tf-find .tf-x { position: absolute; inset-inline-end: 8px; top: 8px; width: 40px; height: 40px; }
+.tf-opts { margin: 4px 0 12px; }
+.tf-rank { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 var(--tap-gap, 8px); min-height: 48px; }
+.tf-rank-label { grid-area: 1 / 1; } .tf-rank-out { grid-area: 1 / 2; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tf-rank input { grid-area: 2 / 1 / 3 / 3; width: 100%; height: 48px; margin: 0; }
+.anime-filters .switch-row { min-height: 48px; box-sizing: border-box; padding-block: 6px; }
+.tf-none { padding: 12px 4px; }
+.tf-cat { border-radius: var(--sh-md); background: var(--md-surface-container); margin-bottom: var(--tap-gap, 8px); }
+.tf-cat > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 48px; padding-inline: 16px 12px; cursor: pointer; font-size: 15px; font-weight: 500; border-radius: inherit; }
+html.pc .tf-cat > summary { min-height: 40px; }
+.tf-cat > summary::-webkit-details-marker { display: none; }
+.tf-cat-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tf-badge { font-size: 12px; font-weight: 500; color: var(--md-on-surface-variant); padding: 2px 8px; border-radius: var(--sh-full); background: var(--md-surface-container-high); font-variant-numeric: tabular-nums; unicode-bidi: isolate; }
+.tf-badge.has { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.tf-chev { display: inline-flex; color: var(--md-on-surface-variant); } .tf-chev svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-short, .2s); }
+.tf-cat[open] > summary .tf-chev svg { transform: rotate(180deg); }
+.tf-cat-chips { padding: 4px 12px 14px; }
+.af-step { display: flex; align-items: center; gap: var(--tap-gap, 8px); margin-top: 10px; }
+.af-step .icon-btn { width: 48px; height: 48px; } html.pc .af-step .icon-btn { width: 40px; height: 40px; }
+.anime-filters .af-val { font-size: 15px; font-weight: 600; min-width: 4em; text-align: center; font-variant-numeric: tabular-nums; }
+.anime-filters .score-row output.af-val { font-size: 15px; font-weight: 600; min-width: 4em; }
+.anime-filters .score-row input { height: 48px; }
+.anime-filters .af-sec > .chip-row + .chip-row { margin-top: 8px; }
+.sheet-actions.af-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--tap-gap, 8px); }
+.af-actions .btn { width: 100%; min-height: 48px; justify-content: center; } html.pc .af-actions .btn { min-height: 44px; }
+@media (min-width: 900px) {
+  html.pc .sheet.anime-filters { width: min(1040px, calc(100vw - 64px)); height: min(88vh, 860px); max-height: none; }
+  html.pc .anime-filters .sheet-body { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; align-content: start; }
+  .af-col { min-width: 0; }
+}
 .anime-filters .search-input.small { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
 .anime-filters .num-small { width: 7em; margin-top: 6px; } .anime-more { display: block; margin: 12px auto; } .genre-start { margin-top: 8px; }
 /* The library */
@@ -1224,3 +1277,6 @@ body:has(.kt-player) .sheet-body > input[type=range] + * { margin-top: var(--tap
 html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
 .stream-tools { row-gap: var(--tap-gap, 8px); }
 .stream-group, .result-wrap { gap: var(--tap-gap, 8px); } /* (GAP2: the picker's rows and each row's Play button) */
+
+/* (The chosen filters above the results: one row, sideways, «Clear all» at its end.) */
+.chip-row.wrap.anime-active { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; } .anime-active::-webkit-scrollbar { display: none; }
