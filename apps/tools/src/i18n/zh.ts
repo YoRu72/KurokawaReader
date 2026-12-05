@@ -770,8 +770,6 @@ export const zh: Partial<Strings> = {
   arcReadOnly: "压缩包在此只读：如需更改，请复制或解压出文件。",
   filesRecentMenu: "最近",
   notifyDoneDesk: "下载完成时系统通知",
-  trayDownloads: "托盘图标显示速度",
-  trayDownloadsHint: "提示中显示全部下载的速度；点击可唤回窗口。",
   hotkeysTitle: "剪贴板快捷键",
   hotkeysHint: "在任何地方按下快捷键，剪贴板中的链接会以该模式添加。Electron 快捷键写法，如 CommandOrControl+Shift+V。",
   hotkey_video: "作为视频添加",

@@ -770,8 +770,6 @@ export const ko: Partial<Strings> = {
   arcReadOnly: "보관 파일은 여기서 읽기 전용입니다. 바꾸려면 파일을 복사하거나 꺼내세요.",
   filesRecentMenu: "최근",
   notifyDoneDesk: "다운로드 완료 시 시스템 알림",
-  trayDownloads: "트레이 아이콘에 속도 표시",
-  trayDownloadsHint: "툴팁에 전체 다운로드 속도가 보이고, 클릭하면 창이 돌아옵니다.",
   hotkeysTitle: "클립보드 단축키",
   hotkeysHint: "어디서든 단축키를 누르면 클립보드의 링크가 그 모드로 추가됩니다. Electron 단축키 표기(예: CommandOrControl+Shift+V).",
   hotkey_video: "동영상으로 추가",

@@ -770,8 +770,6 @@ export const ja: Partial<Strings> = {
   arcReadOnly: "アーカイブはここでは読み取り専用です。変更するにはファイルをコピーするか取り出してください。",
   filesRecentMenu: "最近",
   notifyDoneDesk: "ダウンロード完了をシステム通知",
-  trayDownloads: "トレイに速度付きアイコン",
-  trayDownloadsHint: "ツールチップに全ダウンロードの合計速度。クリックでウィンドウを戻します。",
   hotkeysTitle: "クリップボードのホットキー",
   hotkeysHint: "どこでもショートカットを押すと、クリップボードのリンクがそのモードで追加されます。Electron のアクセラレータ表記（例: CommandOrControl+Shift+V）。",
   hotkey_video: "動画として追加",

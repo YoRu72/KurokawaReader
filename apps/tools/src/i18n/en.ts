@@ -949,8 +949,6 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   arcReadOnly: "Archives open read-only here: copy or extract the files to change them.",
   filesRecentMenu: "Recent",
   notifyDoneDesk: "A system notice when a download finishes",
-  trayDownloads: "Icon in the tray with the speed",
-  trayDownloadsHint: "The speed over every download in its tooltip; a click brings the window back.",
   hotkeysTitle: "Clipboard hotkeys",
   hotkeysHint: "Press the shortcut anywhere: the link in the clipboard is added in that mode. Electron accelerators, e.g. CommandOrControl+Shift+V.",
   hotkey_video: "Add as video",

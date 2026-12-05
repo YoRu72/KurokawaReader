@@ -945,8 +945,6 @@ export const ar: Partial<Strings> = {
   arcReadOnly: "يُفتح الأرشيف هنا للقراءة فحسب؛ فانسخ الملفات أو استخرجها لتغييرها.",
   filesRecentMenu: "الأخيرة",
   notifyDoneDesk: "تنبيه من النظام عند اكتمال تنزيل",
-  trayDownloads: "أيقونة في صينيّة النظام مع السرعة",
-  trayDownloadsHint: "سرعة التنزيلات كلّها في تلميحها، والنقر يعيد النافذة.",
   hotkeysTitle: "اختصارات الحافظة",
   hotkeysHint: "اضغط الاختصار في أيّ مكان فيُضاف الرابط الذي في الحافظة بذلك الوضع. بصيغة اختصارات Electron، مثل CommandOrControl+Shift+V.",
   hotkey_video: "إضافة فيديو",

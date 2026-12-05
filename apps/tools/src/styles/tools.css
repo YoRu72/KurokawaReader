@@ -319,7 +319,7 @@ html.pc .fab-item { flex-direction: row-reverse; }
 .ext-error-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 8px 0 4px; }
 .ext-error-actions .btn { justify-content: center; width: 100%; }
 .ext-mark p { margin: 4px 0 14px; line-height: 1.5; }
-.ext-settings { display: grid; gap: 10px; margin: 6px 0 4px; }
+.ext-settings { display: grid; gap: 10px; margin: 6px 0 var(--tap-gap, 8px); } /* (FULLFIX1: its last control 8 px from the row after it) */
 .ext-settings .ext-title { margin: 8px 0 0; font-size: 14px; font-weight: 600; }
 .ext-settings > .hint { margin: 0; }
 .ext-settings .ext-custom { min-width: 0; width: min(100%, 320px); }
