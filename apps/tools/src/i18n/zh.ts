@@ -219,7 +219,7 @@ export const zh: Partial<Strings> = {
   previous: '上一个', lockScreen: '锁定控件', unlock: '解锁', frameBack: '后退一帧', frameForward: '前进一帧', screenshot: '截图', pip: '画中画', fullscreen: '全屏', fullscreenExit: '退出全屏', playerHintTouch: '左右滑动可快进快退，在屏幕两侧上下滑动可调节音量和亮度。双击两侧可跳过，长按可加速播放。', playerHintKeys: '空格键播放或暂停，方向键快进快退并调节音量，F 键全屏，? 键查看所有按键。', speed: '速度', pitchCorrection: '变速时保持音调',
   aspectFit: '适应', aspectFill: '裁剪填充', aspectStretch: '拉伸', abOff: '已关闭 A/B 循环', playerCantPlay: '此文件无法在这里解码——改用系统播放器打开。', playerHeadersNote: '此流需要浏览器无法发送的请求头；若失败，请使用系统播放器。',
   resumeTitle: '继续播放？', resumeBody: '上次看到 {t}。', resumeFromStart: '从头开始', resumeContinue: '继续', noNextFile: '没有下一个文件', noPreviousFile: '没有上一个文件', sleepTimerDone: '睡眠定时：已暂停', screenshotSaved: '截图已保存', screenshotFailed: '无法截图（来源禁止）', pipFailed: '此处不支持画中画',
-  subsOff: '无字幕', subsSecondary: '作为第二字幕显示在顶部', subsSecondaryOn: '“{name}”显示在顶部', subsSecondaryOff: '已关闭第二字幕', subsFromFile: '从文件', subsFind: '查找字幕', subsStyle: '样式', subDelay: '延迟（秒）', subDelayHint: '字幕来晚时用负值', subDelayNow: '字幕延迟 {s} 秒', subSize: '大小', subPosition: '位置', subColor: '颜色', subBackground: '背景', subBgNone: '无', subBgShadow: '阴影', subBgBox: '方框', subBold: '粗体', subAssOverride: '覆盖 ASS 样式', subAssOverrideHint: '以你的样式把特效字幕绘制为纯文本。', subCodepage: '文本编码', subCodepageAuto: '自动检测', subsUnknownFormat: '“{name}”不是播放器可读的字幕格式（SRT、ASS、VTT）。', subsLoaded: '已加载“{name}”', subsArchiveNote: '压缩包：使用其中第一个字幕文件。',
+  subsSecondary: '作为第二字幕显示在顶部', subsSecondaryOn: '“{name}”显示在顶部', subsSecondaryOff: '已关闭第二字幕', subsFromFile: '从文件', subsFind: '查找字幕', subsStyle: '样式', subDelay: '延迟（秒）', subDelayHint: '字幕来晚时用负值', subDelayNow: '字幕延迟 {s} 秒', subSize: '大小', subPosition: '位置', subColor: '颜色', subBackground: '背景', subBgNone: '无', subBgShadow: '阴影', subBgBox: '方框', subBold: '粗体', subAssOverride: '覆盖 ASS 样式', subAssOverrideHint: '以你的样式把特效字幕绘制为纯文本。', subCodepage: '文本编码', subCodepageAuto: '自动检测', subsUnknownFormat: '“{name}”不是播放器可读的字幕格式（SRT、ASS、VTT）。', subsLoaded: '已加载“{name}”', subsArchiveNote: '压缩包：使用其中第一个字幕文件。',
   cutClip: '剪辑片段（A/B）', cutClipHint: '先用 A/B 按钮设置 A 和 B', cutUnavailable: '剪辑需要 Android 或桌面版应用。', cutRemoteNote: '网络流边下载边剪辑，可能较慢。', cutMode: '方式', cutFast: '快速（复制）', cutFastHint: '不重新编码；从 A 之前的关键帧开始。', cutExact: '精确（重新编码）', cutExactHint: '精确到帧；烧录字幕需要此方式。', cutBurn: "烧录字幕（保留字幕字体）", cutNoSubtitle: '请先加载字幕', cutSourceRes: '与源相同', codec: '编码', quality: '质量', qualityHint: '左：更大更好。右：更小。', cutExport: '导出', cutBadRange: 'B 必须在 A 之后。', cutPreparing: '正在准备…', cutExporting: '正在导出片段…', cutDumpingFonts: '正在从视频中提取字体…', cutDone: '片段已保存：{name}', resolution: '分辨率', duration: '时长', size: '大小', frames: '帧', dropped: '丢帧 {n}',
   loopFile: '重复此文件', loopOff: '关闭重复', sleepTimer: '睡眠定时', sleepTimerSet: '{n} 分钟后暂停', sleepTimerOff: '关', sleepTimerEnd: '本视频结束时', minutesN: '{n} 分钟', resetZoom: '重置缩放与亮度', mediaInfo: '媒体信息', openWithSystem: '用系统播放器打开', playerSettings: '播放器设置',
   pickTitle: '选择文件', pickTitleMany: '选择文件（可多选）', pickFor: '发送给 {app}', pickKinds: '所需类型：{kinds}', pickSelect: '选择', pickSelectN: '选择（{n}）', pickNothingYet: '尚未选择', pickWrongKind: '该应用需要其他类型的文件', pickNotHere: '此文件不在手机上，无法交出', pickNothingAsked: '没有应用在等待文件。', pickOther: '其他文件',
@@ -4135,5 +4135,9 @@ export const zh: Partial<Strings> = {
   fontsShowAll: "全部显示（{n}）",
   fontsShowLess: "收起",
   fontsCopyDetails: "复制详细信息",
+  subsAreOff: "字幕已关闭",
+  subsAtOnce: "同时显示的字幕",
+  subsAtOnceHint: "在字幕列表中最多可勾选这么多轨道；第二个显示在第一个上方。",
+  subFontCantLoad: "无法加载此字体 — 未使用 {name}，保留之前的字体",
   // (AN3) END
 };

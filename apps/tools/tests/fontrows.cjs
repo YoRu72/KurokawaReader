@@ -120,7 +120,7 @@ async function open(br, port, kind, lang) {
       // (PERF1: one grid of equal-width tonal buttons in two columns; «Forget» a text button alone at the end.)
       const fg = await p.evaluate(() => { const bs = [...document.querySelectorAll('.kt-fontdir-grid > .btn')]; const r = bs.map((b) => b.getBoundingClientRect()); const f = document.querySelector('.kt-fontdir-forget .btn'); const fr = f?.getBoundingClientRect();
         return { n: bs.length, tonal: bs.every((b) => b.classList.contains('tonal')), widths: [...new Set(r.map((x) => Math.round(x.width)))], cols: [...new Set(r.map((x) => Math.round(x.left)))].length, hmin: Math.min(...r.map((x) => x.height)), forgetText: !!f && f.classList.contains('text'), forgetBelow: !!fr && fr.top >= Math.max(...r.map((x) => x.bottom)), forgetAlone: !!f && f.parentElement.children.length === 1 }; });
-      ok(`${L} font folder actions: 5 equal-width tonal buttons in 2 columns (≥ 48 px), Forget alone below`, fg.n === 5 && fg.tonal && fg.widths.length === 1 && fg.cols === 2 && fg.hmin >= 48 && fg.forgetText && fg.forgetBelow && fg.forgetAlone, fg);
+      ok(`${L} font folder actions: 6 equal-width tonal buttons (PLY2: «Copy details» added) in 2 columns (≥ 48 px), Forget alone below`, fg.n === 6 && fg.tonal && fg.widths.length === 1 && fg.cols === 2 && fg.hmin >= 48 && fg.forgetText && fg.forgetBelow && fg.forgetAlone, fg);
       await p.evaluate(() => [...document.querySelectorAll('.kt-fontdir button')].find((b) => /Found fonts|الخطوط الموجودة/.test(b.textContent))?.click()); await p.waitForSelector('.sheet .kt-fontlist');
       ok(`${L} the found fonts by their real names (name table), searchable`, await p.evaluate(() => /Caladea/.test(document.querySelector('.sheet .kt-fontlist').textContent) && !!document.querySelector('.sheet input[type=search]')));
       await shot(p, `fonts-found-phone-${lang}`); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
@@ -131,7 +131,7 @@ async function open(br, port, kind, lang) {
       await p.evaluate(() => localStorage.removeItem('fake.grant'));
       await p.evaluate(() => [...document.querySelectorAll('.kt-fontdir button')].find((b) => /Rescan|Scan again|إعادة الفحص/.test(b.textContent))?.click()); await p.waitForTimeout(600);
       const na = await p.evaluate(() => document.querySelector('.kt-fontdir').textContent);
-      ok(`${L} a revoked grant is said, with «Choose again»`, na.includes(T('The app can no longer read this folder.', 'لم يعد التطبيق قادرًا على قراءة هذا المجلد.')) && na.includes(T('Choose again', 'إعادة الاختيار')), na);
+      ok(`${L} a revoked grant is said, with «Choose again»`, na.includes(T('The folder could not be read — choose it again', 'تعذّرت قراءة المجلد — اختره مرة أخرى')) && na.includes(T('Choose again', 'إعادة الاختيار')), na);
       await p.evaluate(() => [...document.querySelectorAll('.kt-fontdir button')].find((b) => /Forget|نسيان/.test(b.textContent))?.click()); await p.waitForTimeout(400);
       ok(`${L} Forget: no folder any more`, await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); return !s.playerFontsTree && !s.playerFontsDir; }));
       ok(`${L} no page errors`, !errs.length, errs); await ctx.close(); }

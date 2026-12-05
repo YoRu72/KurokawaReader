@@ -61,7 +61,7 @@ export { mpvExtra } from './engine';
 
 export function openPlayer(src: PlayerSource): void {
   const P = getPrefs(); const { key, urlKey } = keysOf(src);
-  const { video, mpv } = makeVideo(src, P, key);
+  const { video, mpv } = makeVideo(src, P, key, () => import('./subFont').then((m) => m.mpvOpenFonts()));   // (PLY2: fonts folder + family before the load)
   // (The tracking services the profile is signed into, told what plays — sync/scrobble.ts; never in playback's way.)
   let scr: { watched(): void; close(): void } | null = null;
   { const sm = src.task?.meta ?? src.meta; if (sm?.imdbId) void import('../sync/playerHook').then((m) => { if (!playerGone) scr = m.attachScrobble(video, sm); }).catch(() => undefined); }
@@ -273,7 +273,13 @@ export function openPlayer(src: PlayerSource): void {
   const waitTick = async () => {
     if (!centre.classList.contains('busy') || playerGone) { waitLine.hidden = true; return; }
     const tk = src.task; let down = 0, peers: number | undefined;
-    if (tk?.kind === 'torrent') {
+    // (PLY2: the swarm is named only while the bytes come from it — a stream of a torrent still active whose file is not
+    // whole yet; a file played from the disk, or one that just completed, never says «Waiting for peers».)
+    let live = !!tk && tk.kind === 'torrent' && !src.localPath;
+    if (live && tk) { const { getEngine } = await import('../engine'); const x = (await getEngine().list().catch(() => [] as Task[])).find((y) => y.id === tk.id); const { fileComplete } = await import('./source'); if (!x || fileComplete(x, src.fileIndex ?? 0) || x.state === 'paused' || x.state === 'failed') live = false; }
+    if (playerGone || !centre.classList.contains('busy')) { waitLine.hidden = true; return; }
+    if (!live && tk?.kind === 'torrent' && !src.localPath) { waitLine.textContent = guard?.line() ?? t('waitBuffering'); waitLine.hidden = false; waitTimer = window.setTimeout(() => void waitTick(), 1000); return; }
+    if (live && tk?.kind === 'torrent') {
       const d = window.kurokawaTools as unknown as { streamStats?(o: { id: string }): Promise<{ down: number; peers: number } | null> } | undefined;
       const st = await d?.streamStats?.({ id: tk.id }).catch(() => null);
       if (st) { down = st.down; peers = st.peers; } else { const { getEngine } = await import('../engine'); const x = (await getEngine().list().catch(() => [] as Task[])).find((y) => y.id === tk.id); if (x) { down = x.downSpeed; peers = x.peers; } }

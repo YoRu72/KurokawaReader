@@ -107,10 +107,22 @@ export function fontRows(changed: () => void): HTMLElement[] {
       const before = new Set((await F.library()).map((x) => x.id)); const n = await F.addFonts(fs);
       if (!n) { toast(t('subFontNotFont'), 'error'); return; }
       const added = (await F.library()).filter((x) => !before.has(x.id)); toast(t('fontsAdded', { n: localDigits(n) }));
-      if (added[0]) pick(added[0].families[0]); else void draw();
+      if (added[0]) void pick(added[0].families[0]); else void draw();
     } }) as HTMLInputElement;
-    const pick = (fam: string) => { updatePrefs({ subFont: fam }); show(); changed(); void draw(); };
-    const row = (fam: string, label: string, sub: string, extra?: HTMLElement) => { const on = getPrefs().subFont === fam; const r = h('div', { class: 'dest-row sub-font-row' + (on ? ' on' : ''), role: 'button', tabindex: 0, onclick: () => pick(fam) }, icon(on ? 'check' : 'type'), h('span', { class: 'grow' }, h('span', { class: 'sub-font-sample', dir: 'auto', style: { fontFamily: `"${fam || placeholderNow}", sans-serif` } }, label), sub ? h('small', { class: 'src', dir: 'ltr' }, sub) : null), extra ?? null); void ensureFace(fam || placeholderNow); return r; };
+    // (PLY2: a face that cannot be loaded is not taken — the one in use stays, and a toast says so; the subtitle never
+    // loses its face, and a change never touches the track — the caller only restyles / rebuilds the renderer.)
+    const pick = async (fam: string) => {
+      if (fam && fam !== getPrefs().subFont) {
+        faces.delete(fam);
+        if (!(await ensureFace(fam))) {
+          // (One of the app's or the folder's that does not load: refused. A computer's installed face the page has by itself.)
+          const F = await import('./fonts'); const ours = (await F.library()).some((x) => x.families.includes(fam)) || ((await F.folderIndex().catch(() => null)) ?? []).some((x) => x.families.includes(fam));
+          if (ours) { toast(t('subFontCantLoad', { name: fam }), 'error'); return; }
+        }
+      }
+      updatePrefs({ subFont: fam }); show(); changed(); void draw();
+    };
+    const row = (fam: string, label: string, sub: string, extra?: HTMLElement) => { const on = getPrefs().subFont === fam; const r = h('div', { class: 'dest-row sub-font-row' + (on ? ' on' : ''), role: 'button', tabindex: 0, onclick: () => void pick(fam) }, icon(on ? 'check' : 'type'), h('span', { class: 'grow' }, h('span', { class: 'sub-font-sample', dir: 'auto', style: { fontFamily: `"${fam || placeholderNow}", sans-serif` } }, label), sub ? h('small', { class: 'src', dir: 'ltr' }, sub) : null), extra ?? null); void ensureFace(fam || placeholderNow); return r; };
     // (PL1: the choice limited to the app's own face, the fonts added to the app and those of the reader's font folder;
     // a search field for big folders. The default — Uthman Taha Naskh — first.)
     const q = h('input', { type: 'search', class: 'search-input small', dir: 'auto', placeholder: t('fontsSearch'), 'aria-label': t('fontsSearch'), oninput: () => void draw() }) as HTMLInputElement;

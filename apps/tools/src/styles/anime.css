@@ -1289,3 +1289,13 @@ html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
 
 /* (The chosen filters above the results: one row, sideways, «Clear all» at its end.) */
 .chip-row.wrap.anime-active { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; } .anime-active::-webkit-scrollbar { display: none; }
+/* (PLY2) The subtitles list: a square check box per track (M3 checkbox: 18 px box, 2 px outline, 2 px corners, the
+   primary fill and an on-primary tick when on; the whole 48 px row is its target; a visible focus ring). */
+.kt-sublist .kt-subrow { min-height: 48px; align-items: center; gap: 12px; }
+input.kt-check { appearance: none; -webkit-appearance: none; flex: 0 0 18px; width: 18px; height: 18px; margin: 15px; border: 2px solid var(--md-on-surface-variant, #c4c7c5); border-radius: 2px; background: transparent; display: grid; place-content: center; cursor: pointer; }
+input.kt-check:checked { background: var(--md-primary); border-color: var(--md-primary); }
+input.kt-check:checked::after { content: ''; width: 10px; height: 5px; border: solid var(--md-on-primary, #fff); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
+input.kt-check:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 4px; }
+.kt-subrow:has(input.kt-check:focus-visible) { background: color-mix(in srgb, var(--md-primary) 10%, transparent); }
+.kt-subs-off { margin: 4px 0 8px; }
+.kt-sublist .kt-subrow > .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

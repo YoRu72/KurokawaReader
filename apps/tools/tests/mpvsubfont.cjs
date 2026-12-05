@@ -55,7 +55,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   const calls = () => p.evaluate(() => window.__calls);
   await p.goto(`http://127.0.0.1:${port}/#/settings/player`); await p.waitForSelector('.kt-fontdir', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(400);
-  await p.evaluate(() => document.querySelector('.kt-fontdir button').click()); await p.waitForFunction(() => /Fonts found: 1/.test(document.querySelector('.kt-fontdir')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => undefined);
+  await p.waitForSelector('.kt-fontdir button', { state: 'attached', timeout: 10000 }); await p.evaluate(() => document.querySelector('.kt-fontdir button').click()); await p.waitForFunction(() => /Fonts found: 1/.test(document.querySelector('.kt-fontdir')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => undefined);
   const play = async () => {
     await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForSelector('.task-card', { timeout: 15000 }); await p.evaluate(() => { window.__calls = []; sessionStorage.setItem('calls', '[]'); });
     await p.click('.task-card button[aria-label="Play"]'); await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary');

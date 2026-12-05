@@ -49,6 +49,7 @@ final class KtMpv {
         { "audio-channels", null }, { "volume-max", "130" },
         { "cache", "=base" }, { "cache-secs", "1000" }, { "demuxer-readahead-secs", "1" }, { "demuxer-max-bytes", "=base" },
         { "sub-fonts-dir", null }, { "sub-font", null },
+        { "sub-use-margins", "no" }, { "sub-ass-force-margins", "no" }, { "sub-pos", "100" },
     };
     // open-options:end
     private final java.util.Map<String, String> base = new java.util.HashMap<>();
@@ -80,6 +81,8 @@ final class KtMpv {
         // (Subtitles: libass for the file's own and those added; the page's renderer is left for the ones it draws.)
         MPVLib.setOptionString("sub-auto", "no");
         MPVLib.setOptionString("embeddedfonts", "yes");
+        // (PLY2) Plain subtitles inside the picture, never in the black bars (the bottom of an upright phone's screen).
+        MPVLib.setOptionString("sub-use-margins", "no"); MPVLib.setOptionString("sub-ass-force-margins", "no");
         // (PLY2) The fonts folder (the reader's folder copied here, the app's own fonts) known before any file loads —
         // the page sends it again with each open; libass reads it when it builds its renderer.
         try { File fd = new File(a.getFilesDir(), "subfonts"); fd.mkdirs(); MPVLib.setOptionString("sub-fonts-dir", fd.getAbsolutePath()); } catch (Throwable ignored) {}
@@ -98,7 +101,7 @@ final class KtMpv {
         String[][] props = {
             { "time-pos", "5" }, { "duration", "5" }, { "pause", "3" }, { "paused-for-cache", "3" }, { "speed", "5" }, { "volume", "5" }, { "mute", "3" },
             { "eof-reached", "3" }, { "demuxer-cache-time", "5" }, { "track-list", "1" }, { "video-params/w", "4" }, { "video-params/h", "4" },
-            { "chapter-list", "1" }, { "hwdec-current", "1" }, { "aid", "1" }, { "sid", "1" }, { "seeking", "3" }, { "core-idle", "3" },
+            { "chapter-list", "1" }, { "hwdec-current", "1" }, { "aid", "1" }, { "sid", "1" }, { "secondary-sid", "1" }, { "seeking", "3" }, { "core-idle", "3" },
         };
         for (String[] p : props) MPVLib.observeProperty(p[0], Integer.parseInt(p[1]));
         MPVLib.addObserver(new MPVLib.EventObserver() {

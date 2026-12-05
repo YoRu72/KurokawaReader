@@ -65,7 +65,9 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     const mainPath = mainFilePath(x);
     const isApk = /\.(apk|apks|xapk|apkm)$/i.test(mainPath || name);
     const ready = x.readyFile !== undefined && x.readyFile >= 0;
-    if (video && (eng.streamUrl || x.state === 'done')) acts.append(h('button', { type: 'button', class: x.state === 'done' || ready ? 'btn primary' : 'btn tonal', onclick: () => void import('./player').then((m) => m.playTaskFile(x, ready ? x.readyFile! : video.index)).catch((e) => toast(String(e.message ?? e), 'error')) }, icon('play'), t(x.state === 'done' ? 'play' : ready ? 'readyToPlay' : 'stream')));
+    // (PLY2: a video whole on disk says «Play» — a stopped torrent's too — and plays from the disk.)
+    const whole = !!video && (x.state === 'done' || ('size' in video && video.size > 0 && video.done >= video.size));
+    if (video && (eng.streamUrl || whole)) acts.append(h('button', { type: 'button', class: whole || ready ? 'btn primary' : 'btn tonal', onclick: () => void import('./player').then((m) => m.playTaskFile(x, ready ? x.readyFile! : video.index)).catch((e) => toast(String(e.message ?? e), 'error')) }, icon('play'), t(whole ? 'play' : ready ? 'readyToPlay' : 'stream')));
     if (x.state === 'done' && eng.open) {
       if (audio && mainPath) acts.append(h('button', { type: 'button', class: 'btn primary', onclick: () => void import('./player').then((m) => m.playTaskFile(x, x.files[0]?.index ?? 0)).catch((e) => toast(String(e.message ?? e), 'error')) }, icon('play'), t('play')));
       else if (isApk && nativePlatform() === 'android' && mainPath) acts.append(h('button', { type: 'button', class: 'btn primary', onclick: () => void import('./apk').then((m) => m.installSheet(mainPath)) }, icon('apps'), t('install')));

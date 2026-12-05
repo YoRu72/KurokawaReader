@@ -28,7 +28,7 @@ import { liveRows } from '../liveUpdates';
 import { profileRows } from './profilesUi';
 import { collectionsSheet } from './libraryUi';
 import { cwPrefs, setCw, CW_MIN_CHOICES } from '../library/continueWatching';
-import { getPrefs } from '../player/prefs';
+import { getPrefs, updatePrefs } from '../player/prefs';
 import { offerUndo } from '../ui/undo';
 import { updateRows } from '../updates';
 import { latestRelease, suitableAsset, fetchAndInstall } from '../installer';
@@ -405,7 +405,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       // (The next-episode card's rules beside the skips: where the credits are decides both.)
       groups.add('skipping', skipRows(plat === 'desktop', rerender), nextRows(rerender));
       groups.add('decoding', decodingRows(plat === 'desktop', rerender));
-      groups.add('subtitles', ...fontRows(plat === 'desktop'));
+      // (PLY2) How many subtitle tracks may be ticked at once: mpv's two slots (sid + secondary-sid); 2 by default.
+      groups.add('subtitles', h('div', { class: 'row kt-subs-atonce' }, h('span', null, t('subsAtOnce'), h('small', { class: 'src', style: { display: 'block' } }, t('subsAtOnceHint'))), pickButton(t('subsAtOnce'), [['1', localDigits(1)], ['2', localDigits(2)]], String(getPrefs().subsAtOnce === 1 ? 1 : 2), (v) => updatePrefs({ subsAtOnce: v === '1' ? 1 : 2 }), t('close'))), ...fontRows(plat === 'desktop'));
       groups.add('while', extrasRows(plat === 'desktop', rerender));
       // (PL1: the player's keys, a computer only.)
       if (plat === 'desktop') groups.add('shortcuts', shortcutRows());

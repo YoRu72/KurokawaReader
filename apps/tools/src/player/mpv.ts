@@ -41,6 +41,8 @@ export interface MpvControl {
   /** A frame saved, with the subtitles on it or not: resolved with where it went, rejected with the reason. */
   screenshot(o: { subs: boolean; name: string }): Promise<MpvShot>;
   onTracks(fn: () => void): void;
+  /** (PLY2) The subtitle tracks on in mpv's two slots as mpv says them (0: none). */
+  sid(): number; secondarySid(): number;
   close(): void;
   /** How often mpv tells its place (ms); sent only when it changes. */
   timeRate(ms: number): void;
@@ -50,7 +52,7 @@ export interface MpvControl {
 export function mpvVideo(url: string, opts: { start?: number; alang?: string; slang?: string; speed?: number; headers?: Record<string, string>; extra?: Record<string, string>; /** The screen's rate matched to the video (Android 6+, a mode the screen has). */ matchRefresh?: boolean; /** (PLY2) Awaited before the open: more options (the subtitle fonts folder and family, put in place first). */ before?: () => Promise<Record<string, string>> } = {}): HTMLVideoElement & { _mpv: MpvControl } {
   const p = plug()!; const el = document.createElement('div'); el.className = 'kt-video kt-mpv-video';
   let time = 0, duration = NaN, paused = true, speed = opts.speed ?? 1, volume = 1, muted = false, ended = false, cache = 0, w = 0, h = 0, ready = 0, waiting = false, seeking = false;
-  let error: { code: number; message: string } | null = null; let tracks: MpvTrack[] = []; let tracksKnown = false; let lastTime = 0; let rateNow = 200; let loaded = false; const trackFns: (() => void)[] = [];
+  let error: { code: number; message: string } | null = null; let tracks: MpvTrack[] = []; let tracksKnown = false; let sidNow = 0; let secNow = 0; let lastTime = 0; let rateNow = 200; let loaded = false; const trackFns: (() => void)[] = [];
   const fire = (type: string) => el.dispatchEvent(new Event(type));
   const set = (name: string, value: string | number | boolean) => { void p.mpvSet({ name, value: typeof value === 'boolean' ? (value ? 'yes' : 'no') : String(value) }).catch(() => undefined); };
   const command = (...args: string[]) => { void p.mpvCommand({ args }).catch(() => undefined); };
@@ -67,9 +69,9 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
       if (m) { await p.setDisplayMode({ id: m.id }); refreshSet = true; }
     } catch { /* the screen keeps its rate */ }
   };
-  void Promise.resolve(p.addListener('mpv', (e) => {
+  const onEv = (e: Ev) => {
     if (e.error) { error = { code: 4, message: e.error }; fire('error'); return; }
-    if (e.event === 'loaded') { if (opts.matchRefresh && !refreshAsked) { refreshAsked = true; void matchRate(); } loaded = true; ready = 4; if (isFinite(duration)) fire('loadedmetadata'); fire('loadeddata'); fire('canplay'); return; }
+    if (e.event === 'loaded') { if (opts.matchRefresh && !refreshAsked) { refreshAsked = true; void matchRate(); } loaded = true; window.setTimeout(() => void resync('loaded'), 0); if (!watch) watch = window.setInterval(() => void watchdog(), 1000); ready = 4; if (isFinite(duration)) fire('loadedmetadata'); fire('loadeddata'); fire('canplay'); return; }
     if (e.event === 'restart') { if (seeking) { seeking = false; fire('seeked'); } playingNow(); return; }
     if (e.event === 'end' && loaded && !ended) { /* (keep-open: eof-reached says it) */ return; }
     const v = e.value;
@@ -83,11 +85,42 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
       case 'mute': if (typeof v === 'boolean') { muted = v; fire('volumechange'); } break;
       case 'eof-reached': if (v === true && !ended) { ended = true; paused = true; fire('ended'); } else if (v === false) ended = false; break;
       case 'demuxer-cache-time': if (typeof v === 'number') { cache = v; fire('progress'); } break;
+      // (PLY2) mpv's own word on which subtitles are on: the sheet mirrors it.
+      case 'sid': case 'secondary-sid': { const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : 0; if (e.prop === 'sid') sidNow = n; else secNow = n; for (const f of trackFns) f(); fire('tracks'); break; }
       case 'video-params/w': if (typeof v === 'number') { w = v; fire('resize'); } break;
       case 'video-params/h': if (typeof v === 'number') { h = v; fire('resize'); } break;
       case 'track-list': if (typeof v === 'string') { tracksKnown = true; try { tracks = (JSON.parse(v) as { id: number; type: string; title?: string; lang?: string; codec?: string; selected?: boolean; external?: boolean; default?: boolean; 'demux-channel-count'?: number }[]).filter((t) => t.type === 'video' || t.type === 'audio' || t.type === 'sub').map((t) => ({ id: t.id, type: t.type as MpvTrack['type'], title: t.title, lang: t.lang, codec: t.codec, selected: !!t.selected, external: t.external, default: t.default, channels: t['demux-channel-count'] })); } catch { /* left */ } for (const f of trackFns) f(); fire('tracks'); } break;
     }
-  })).then((s) => { sub = s; });
+  };
+  void Promise.resolve(p.addListener('mpv', onEv)).then((s) => { sub = s; });
+  // (PLY2) The state READ back, never only heard: after the load (an event lost before the page listened, or dropped
+  // after a track or font change, left «0:00 / --:-- / Play» while the picture ran), and by a watchdog — every second
+  // while the file is open, mpv's place compared with the screen's; a difference, or a length / track list never heard,
+  // reads everything again (and says so once in the log).
+  let resyncing = false; let watch = 0; let saidOnce = false;
+  const num = (v: string | null) => (v === null || v === '' ? null : Number(v));
+  const resync = async (why: string) => {
+    if (resyncing || !p.mpvGet) return; resyncing = true;
+    try {
+      const g = async (n: string) => (await p.mpvGet({ name: n }).catch(() => ({ value: null }))).value;
+      const [d, tp, pa, tl, sd, ss, vw, vh] = await Promise.all([g('duration'), g('time-pos'), g('pause'), tracksKnown && why !== 'loaded' ? Promise.resolve(null) : g('track-list'), g('sid'), g('secondary-sid'), g('video-params/w'), g('video-params/h')]);
+      // (The picture's size too: the page places its subtitles and controls by it.)
+      const wn = num(vw), hn = num(vh); if (wn && wn !== w) onEv({ prop: 'video-params/w', value: wn }); if (hn && hn !== h) onEv({ prop: 'video-params/h', value: hn });
+      const dn = num(d); if (dn !== null && dn > 0 && dn !== duration) onEv({ prop: 'duration', value: dn });
+      const tn = num(tp); if (tn !== null && isFinite(tn)) { lastTime = 0; onEv({ prop: 'time-pos', value: tn }); }
+      if (pa === 'yes' || pa === 'no') onEv({ prop: 'pause', value: pa === 'yes' });
+      if (tl) onEv({ prop: 'track-list', value: tl });
+      if (sd !== null && Number(sd || 0) !== sidNow) onEv({ prop: 'sid', value: sd });
+      if (ss !== null && Number(ss || 0) !== secNow) onEv({ prop: 'secondary-sid', value: ss });
+      if (why !== 'loaded' && !saidOnce) { saidOnce = true; console.info(`[mpv] state read again (${why})`); }
+    } finally { resyncing = false; }
+  };
+  const watchdog = async () => {
+    if (!loaded || !p.mpvGet) return;
+    const v = num((await p.mpvGet({ name: 'time-pos' }).catch(() => ({ value: null }))).value);
+    if (!isFinite(duration) || !tracksKnown) { void resync('missing'); return; }
+    if (v !== null && Math.abs(v - time) > 0.75) void resync(paused ? 'paused-but-moving' : 'time');
+  };
   // (Audio tracks as a <video> lists them: the player's sound menu and its «b» key work on them as they are.)
   const audioTracks = new Proxy({} as Record<string | number, unknown>, {
     get(_t, k) {
@@ -101,13 +134,14 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
   const control: MpvControl = {
     tracks: () => tracks,
     tracksKnown: () => tracksKnown,
+    sid: () => sidNow || (tracks.find((x) => x.type === 'sub' && x.selected && x.id !== secNow)?.id ?? 0), secondarySid: () => secNow,
     setTrack: (type, id) => set(type === 'audio' ? 'aid' : 'sid', id),
     addSub: (u, title, isData) => command('sub-add', isData ? `memory://${u}` : u, 'select', title ?? ''),
     set, command: (...a) => command(...a),
     screenshot: (o) => (p.mpvShot ? p.mpvShot({ name: o.name, subs: o.subs }) : Promise.reject(new Error('mpvShot'))),
     onTracks: (fn) => { trackFns.push(fn); },
     timeRate: (ms) => { if (ms === rateNow) return; rateNow = ms; void p.mpvTimeRate?.({ ms }).catch(() => undefined); },
-    close: () => { sub?.remove(); if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } void p.mpvClose().catch(() => undefined); },
+    close: () => { sub?.remove(); window.clearInterval(watch); watch = 0; if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } void p.mpvClose().catch(() => undefined); },
   };
   Object.defineProperties(el, {
     currentTime: { get: () => time, set: (v: number) => { if (!isFinite(v)) return; time = Math.max(0, v); ended = false; seeking = true; fire('seeking'); command('seek', time.toFixed(3), 'absolute'); fire('timeupdate'); } },
