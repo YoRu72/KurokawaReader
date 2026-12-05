@@ -260,7 +260,7 @@ function audit(cfg) {
         const fs2 = parseFloat(s.fontSize), wt = +s.fontWeight || 400; const need = fs2 >= 24 || (fs2 >= 18.66 && wt >= 700) ? 3 : 4.5; const fg = over([fgc[0], fgc[1], fgc[2], fgc[3] * opac(e)], bg); const r = ratio(fg, bg);
         if (r < need - 0.05) add('contrast', e, `text ${r.toFixed(2)}:1 < ${need} (${s.color} on rgb(${bg.slice(0, 3).map(R0).join(',')}), ${fs2}px/${wt})`);
       }
-      for (const { t } of live) { if (t.closest('[disabled], [aria-disabled="true"], .disabled, :disabled') || ownText(t) || (t.textContent || '').trim()) continue; const svg = t.querySelector('svg'); if (!svg || !shown(svg)) continue; const fgc = colorOf(cs(svg).color); const bg = bgOf(t); if (!fgc || !bg) continue; const r = ratio(over([fgc[0], fgc[1], fgc[2], fgc[3] * opac(svg)], bg), bg); if (r < 2.95) add('contrast', t, `icon ${r.toFixed(2)}:1 < 3`); }
+      for (const { t } of live) { if (t.closest('[disabled], [aria-disabled="true"], .disabled, :disabled') || ownText(t) || (t.textContent || '').trim()) continue; const svg = t.querySelector('svg'); if (!svg || !shown(svg)) continue; const fgc = colorOf(cs(svg).color); const bg = bgOf(svg); if (!fgc || !bg) continue; const r = ratio(over([fgc[0], fgc[1], fgc[2], fgc[3] * opac(svg)], bg), bg); if (r < 2.95) add('contrast', t, `icon ${r.toFixed(2)}:1 < 3`); }
     }
     // tiny-text: readable text under 12 px (phone) / 11 px (computer)
     if (K('tiny-text')) { const lim = pcMode ? 11 : 12; for (const e of leaves) { const fs2 = parseFloat(cs(e).fontSize); if (fs2 < lim - 0.05 && /[\p{L}\p{N}]{2,}|[\p{L}]/u.test(txt1(e))) add('tiny-text', e, `${fs2}px < ${lim}`); } }

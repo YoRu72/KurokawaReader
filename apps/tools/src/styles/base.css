@@ -101,7 +101,7 @@ html[data-ui='light'] {
   --md-on-tertiary: #ffffff;
   --md-tertiary-container: #c2f0df;
   --md-on-tertiary-container: #00201a;
-  --md-error: #ba1a1a;
+  --md-error: #a51717;
   --md-on-error: #fff;
   --md-error-container: #ffdad6;
   --md-on-error-container: #410002;
@@ -159,7 +159,7 @@ html[data-ui='light'] { --md-surface: #f7f8fa; --md-surface-container-lowest: #f
    ground, fields and chips darker), an indigo accent with a teal third, cool shadows kept faint — depth by tone. */
 html[data-theme='classic'][data-ui='light'] {
   --md-surface: #eef0f6; --md-surface-bright: #fbfcfe; --md-surface-container-lowest: #fbfcfe; --md-surface-container-low: #f8f9fc; --md-surface-container: #e7eaf2; --md-surface-container-high: #dfe3ed; --md-surface-container-highest: #d6dbe7;
-  --md-on-surface: #181b23; --md-on-surface-variant: #3d4352; --md-on-surface-dim: #545b6b; --md-outline: #5b6272; --md-outline-variant: #c4c9d6;
+  --md-on-surface: #181b23; --md-on-surface-variant: #3d4352; --md-on-surface-dim: #454c5c; --md-outline: #5b6272; --md-outline-variant: #c4c9d6;
   --md-inverse-surface: #2b2f39; --md-inverse-on-surface: #eef0f6; --md-inverse-primary: #b9c3ff;
   --md-secondary: #545b72; --md-on-secondary: #ffffff; --md-tertiary: #2b6870; --md-on-tertiary: #ffffff;
   --md-scrim: rgba(20, 24, 36, .36);
