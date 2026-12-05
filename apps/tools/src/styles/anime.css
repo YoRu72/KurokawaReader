@@ -607,7 +607,7 @@ body:has(> .kt-player) > .sheet .ep-num { width: 30px; height: 30px; border-radi
   body:has(> .kt-player) > .sheet-scrim { background: rgb(0 0 0 / .25); }
 }
 .dest-row:has(> .ep-num) { grid-template-columns: auto 1fr auto; }
-.dest-row.kt-mark-row { grid-template-columns: minmax(0, 1fr) auto auto; }   /* (a bookmark: its name and time take the row, rename and delete at its end) */
+.dest-row.kt-mark-row { grid-template-columns: minmax(0, 1fr) auto auto; } .kt-mark-row > .plain { align-self: stretch; }   /* (a bookmark: its name and time take the row, as tall as the row — Arabic glyph boxes are taller than a 30 px line) */
 
 /* another player's floating frame controls: two pills at the end side over the video, the time above them. */
 .kt-framepad { position: absolute; inset-inline-end: 16px; bottom: 120px; z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
