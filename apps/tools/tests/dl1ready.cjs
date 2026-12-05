@@ -5,12 +5,12 @@
 // on a focused row each open that file once (through the same path as ▶, which follows «Watch videos with»); a row's own
 // buttons and box do not play; an unfinished row has no action; a single-video torrent shows its own name; nothing
 // finished → no strip; the page's header has the download's ⋮ menu beside Close, 8 px or more apart.
-// node tests/dl1ready.cjs [en|ar] [--pc] [--shots <dir>]
+// node tests/dl1ready.cjs [en|ar] [--pc] [--light] [--shots <dir>]   (dark, the reference theme, unless --light)
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ogg': 'audio/ogg' };
 const serve = (root) => http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(root, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); });
-const args = process.argv.slice(2); const lang = args.find((a) => a === 'en' || a === 'ar') || 'en'; const pc = args.includes('--pc');
+const args = process.argv.slice(2); const lang = args.find((a) => a === 'en' || a === 'ar') || 'en'; const pc = args.includes('--pc'); const theme = args.includes('--light') ? 'light' : 'dark';
 const shotDir = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null; if (shotDir) fs.mkdirSync(shotDir, { recursive: true });
 let fails = 0; const check = (what, ok, x) => { console.log(ok ? 'ok  ' : 'FAIL', what, ok ? '' : JSON.stringify(x ?? '').slice(0, 300)); if (!ok) fails++; };
 const SHOW = 'Made Up Show';
@@ -26,12 +26,12 @@ const tasks = {
   const br = await chromium.launch();
   const sizes = pc ? [[1280, 800, 'pc']] : [[412, 900, 'phone412'], [320, 700, 'phone320']];
   for (const [w, hgt, tag] of sizes) {
-    const p = await br.newPage({ viewport: { width: w, height: hgt } });
+    const p = await br.newPage({ viewport: { width: w, height: hgt }, colorScheme: theme });
     const errors = []; p.on('pageerror', (e) => errors.push(e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join(' ')));
-    await p.addInitScript(({ lang, tasks, pc, mem }) => {
+    await p.addInitScript(({ lang, tasks, pc, theme, mem }) => {
       localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.player.memory', JSON.stringify(mem));
       // (playTaskFile's first step for a file whole on disk is the plugin's localUrl for its path: recorded — one per open —, nothing played.)
-      localStorage.setItem('kt.settings', JSON.stringify({ playerWith: 'external', ...(pc ? {} : {}) }));
+      localStorage.setItem('kt.settings', JSON.stringify({ playerWith: 'external', uiMode: theme }));
       const listeners = {}; window.__calls = [];
       const all = Object.values(tasks).map((x) => ({ ...x, source: { magnet: 'magnet:?xt=urn:btih:' + x.id.repeat(40) }, dir: '/sdcard/Download', addedAt: Date.now() - 9e5, engine: 'native' }));
       const api = {
@@ -45,7 +45,7 @@ const tasks = {
       const pcAll = all.map((x) => ({ ...x, dir: '/home/w/Downloads' }));
       const b = { platform: 'desktop', available: true, os: 'linux', list: async () => pcAll, defaultDir: async () => '/home/w/Downloads', freeSpace: async () => 5e11, onTasks: (cb) => { cb(pcAll); return () => {}; }, on: () => () => {} };
       window.kurokawaTools = new Proxy(b, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'http' ? undefined : async (o) => { window.__calls.push([String(k), JSON.stringify(o ?? null)]); return undefined; }) });
-    }, { lang, tasks, pc, mem: { [`${pc ? '/home/w/Downloads' : '/sdcard/Download'}/${SHOW}/${epName(1)}`]: { pos: 1400, duration: 1440, watched: true, at: 1 } } });
+    }, { lang, tasks, pc, theme, mem: { [`${pc ? '/home/w/Downloads' : '/sdcard/Download'}/${SHOW}/${epName(1)}`]: { pos: 1400, duration: 1440, watched: true, at: 1 } } });
     const plays = async () => (await p.evaluate(() => window.__calls)).filter((c) => c[0] === 'localUrl' || (pc && c[0] !== 'setFiles' && /\.mkv/.test(c[1])));
     const reset = () => p.evaluate(() => { window.__calls.length = 0; });
     const waitPlay = async () => { for (let i = 0; i < 30; i++) { const c = await plays(); if (c.length) return c; await p.waitForTimeout(100); } return plays(); };
@@ -55,7 +55,7 @@ const tasks = {
       else { await p.evaluate(() => { location.hash = '#/downloads'; }); await p.waitForSelector(`.task-card[data-id="${id}"] .task-main`); await p.keyboard.press('Escape').catch(() => undefined); await p.waitForTimeout(150); await p.click(`.task-card[data-id="${id}"] .task-main`); }
       await p.waitForSelector('.task-detail .kt-hero'); await p.waitForTimeout(250);
     };
-    const shot = async (name) => { if (shotDir) await p.screenshot({ path: path.join(shotDir, `DL1-${name}-${tag}-${lang}.png`) }); };
+    const shot = async (name) => { if (shotDir) await p.screenshot({ path: path.join(shotDir, `DL1-${name}-${tag}-${lang}-${theme}.png`) }); };
 
     // The multi-episode torrent: 3 of 12 finished, Episode 1 watched.
     await p.goto(`http://127.0.0.1:${port}/${pc ? '#/downloads' : '#/task/m'}`); await open('m');
@@ -76,7 +76,12 @@ const tasks = {
     const rows = await p.$$eval('.dl-ready-row .dl-ready-label', (e) => e.map((x) => x.textContent));
     check(`[${tag}] the list: the three finished, in order`, rows.length === 3 && /1/.test(rows[0]) && /3/.test(rows[2]), rows);
     check(`[${tag}] list rows 48 px or taller${pc ? ' (40 on a computer)' : ''}`, (await p.$$eval('.dl-ready-row', (e) => (e.length ? Math.min(...e.map((x) => x.getBoundingClientRect().height)) : 0))) >= (pc ? 40 : 48));
+    check(`[${tag}] the list open: the list alone (the top row hidden), the one offered marked «Next»`, !(await p.isVisible('.dl-ready-main').catch(() => true)) && (await p.$$eval('.dl-ready-row.on .dl-ready-next', (e) => e.length).catch(() => 0)) === 1 && /2/.test(await p.$eval('.dl-ready-row.on .dl-ready-label', (e) => e.textContent).catch(() => '')));
+    check(`[${tag}] «N episodes ready» is ${pc ? 40 : 48} px or taller, its chevron under the strip's`, (await p.$eval('.dl-ready-more > summary', (e) => e.getBoundingClientRect().height).catch(() => 0)) >= (pc ? 40 : 48));
     await shot('strip-multi-open');
+    await p.click('.dl-ready-more > summary', { timeout: 3000 }).catch(() => undefined); await p.waitForTimeout(150);
+    const al = await p.evaluate(() => { const a = document.querySelector('.dl-ready-main .dl-ready-go')?.getBoundingClientRect(); const b = document.querySelector('.dl-ready-more > summary .dl-ready-go')?.getBoundingClientRect(); return a && b ? Math.abs((a.left + a.right) / 2 - (b.left + b.right) / 2) : 99; });
+    check(`[${tag}] the two chevrons in one column`, al <= 2, al);
     // The strip's tap: that file, once.
     await reset(); await p.dblclick('.dl-ready-main', { timeout: 3000 }).catch(() => undefined); const c1 = await waitPlay(); await p.waitForTimeout(400); const c1b = await plays();
     check(`[${tag}] a tap on the strip opens Episode 2 (once for a double-click)`, c1.length >= 1 && playedFile(c1).includes(epName(2)) && c1b.length === c1.length, c1b);

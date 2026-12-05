@@ -710,7 +710,9 @@ html[dir='rtl'] .task-bar.indet i { animation-direction: reverse; }
 .dl-ready-main { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .dl-ready-row { min-height: 48px; }
 .dl-ready-row.on { background: color-mix(in srgb, var(--md-primary) 10%, transparent); }
-.dl-ready-row.seen .dl-ready-label { opacity: .75; }
+.dl-ready-row.seen .dl-ready-label { opacity: .9; }
+.dl-ready:has(> .dl-ready-more[open]) > .dl-ready-main { display: none; }
+.dl-ready-next { display: inline-block; margin-inline-start: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--md-primary); color: var(--md-on-primary); vertical-align: 1px; }
 .dl-ready-main:hover, .dl-ready-row:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, var(--md-secondary-container)); }
 .dl-ready-row:hover { background: var(--md-surface-container-high); }
 .dl-ready-main:focus-visible, .dl-ready-row:focus-visible, .dl-ready-more > summary:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
@@ -723,10 +725,10 @@ html[dir='rtl'] .task-bar.indet i { animation-direction: reverse; }
 .dl-ready-go { flex: none; display: grid; place-items: center; width: 24px; }
 .dl-ready-go svg { width: 22px; height: 22px; }
 [dir='rtl'] .dl-ready-go svg { transform: scaleX(-1); }
-.dl-ready-more > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; border-radius: 12px; cursor: pointer; color: var(--md-primary); font-weight: 500; }
+.dl-ready-more > summary { list-style: none; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border-radius: 12px; cursor: pointer; color: var(--md-primary); font-weight: 500; }
 .dl-ready-more > summary::-webkit-details-marker { display: none; }
-.dl-ready-more > summary svg { width: 20px; height: 20px; transition: transform .2s; }
-.dl-ready-more[open] > summary svg { transform: rotate(180deg); }
+.dl-ready-more > summary .dl-ready-go svg { transition: transform .2s; }
+.dl-ready-more[open] > summary .dl-ready-go svg { transform: rotate(180deg); }
 .dl-ready-list { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; }
 .task-head-acts { display: flex; align-items: center; gap: 8px; }
 /* The + menu always fits the screen: it scrolls (from its last item, nearest the button) when the ways to add are

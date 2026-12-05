@@ -4098,7 +4098,7 @@ export const ko: Partial<Strings> = {
   dlRootChoose: "다른 폴더 선택",
   dlLayoutTitle: "폴더 구성",
   dlLayoutHint: "다운로드는 KurokawaTools 폴더 하나에 정리됩니다: Anime, TV, Movies, Downloads. 작품마다 폴더를 만들고, 앱이 저장한 자막은 에피소드 옆 Subtitles에 둡니다.",
-  dlLayoutRoot: "다운로드 폴더",
+  dlLayoutRoot: "라이브러리 폴더",
   dlLayoutUnset: "설정 안 함 — 전처럼 저장",
   dlSecAnime: "애니",
   dlSecTv: "TV",
@@ -4158,5 +4158,7 @@ export const ko: Partial<Strings> = {
   closeAskBody: "진행 중인 다운로드가 있습니다. 종료하면 멈추고, 다음에 앱을 시작할 때 이어집니다.",
   keepRunning: "백그라운드에서 계속 실행",
   keepRunningHint: "창을 닫으면 트레이로 숨겨지고 다운로드는 계속됩니다. 종료는 트레이 아이콘에서 하세요.",
+  connPerDlHintPc: "느린 연결에는 적게, 빠른 연결에는 많게가 맞습니다. 속도 테스트로 가장 알맞은 값을 찾을 수 있습니다.",
+  dlReadyNext: "다음",
   // (DL1) END
 };

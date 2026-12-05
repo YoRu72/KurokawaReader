@@ -17,9 +17,9 @@ const LABEL = { en: 'Keep running in the background', ar: 'العمل في ال�
 (async () => {
   web.listen(0); const port = web.address().port; const br = await chromium.launch();
   const open = async (o) => {
-    const p = await br.newPage({ viewport: o.phone ? { width: 412, height: 900 } : { width: 1280, height: 800 } }); const errors = []; p.on('pageerror', (e) => errors.push(e.message));
+    const p = await br.newPage({ viewport: o.phone ? { width: 412, height: 900 } : { width: 1280, height: 800 }, colorScheme: 'dark' }); const errors = []; p.on('pageerror', (e) => errors.push(e.message));
     await p.addInitScript(({ o, lang }) => {
-      localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.settings', JSON.stringify(o.settings ?? {}));
+      localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.settings', JSON.stringify({ uiMode: 'dark', ...(o.settings ?? {}) }));
       window.__prefs = []; window.__eng = [];
       const tasks = [{ id: 'a', kind: 'torrent', name: 'Made Up Pack', state: 'downloading', done: 5, total: 10, downSpeed: 1, upSpeed: 0, files: [], source: {}, dir: '/d', addedAt: 1 }, { id: 'b', kind: 'http', name: 'invented.bin', state: 'paused', done: 1, total: 10, downSpeed: 0, upSpeed: 0, files: [], source: {}, dir: '/d', addedAt: 2 }, { id: 'c', kind: 'torrent', name: 'Finished Thing', state: 'done', done: 10, total: 10, downSpeed: 0, upSpeed: 0, files: [], source: {}, dir: '/d', addedAt: 3 }];
       if (o.phone) {
@@ -42,7 +42,7 @@ const LABEL = { en: 'Keep running in the background', ar: 'العمل في ال�
     await p.evaluate(() => { location.hash = '#/settings/downloads'; }); await p.waitForTimeout(900);
     const row = p.locator('label.switch-row', { hasText: LABEL });
     check('Settings → Downloads: «Keep running in the background» on a computer, on', (await row.count()) === 1 && (await row.locator('input').isChecked()), await row.count());
-    if (shotDir && (await row.count())) { await row.scrollIntoViewIfNeeded(); await p.waitForTimeout(200); await p.screenshot({ path: path.join(shotDir, `DL1-settings-background-pc-${lang}.png`) }); }
+    if (shotDir && (await row.count())) { await row.scrollIntoViewIfNeeded(); await p.waitForTimeout(200); await p.screenshot({ path: path.join(shotDir, `DL1-settings-background-pc-${lang}-dark.png`) }); }
     await p.evaluate(() => { window.__prefs.length = 0; }); await row.locator('input').click({ timeout: 3000 }).catch(() => undefined); await p.waitForTimeout(500);
     const k2 = await keepSent(p); check('turned off: the shell told keepRunning: false', k2.length >= 1 && k2[k2.length - 1] === false, k2);
     // The shell's words.
@@ -55,7 +55,7 @@ const LABEL = { en: 'Keep running in the background', ar: 'العمل في ال�
       await p.evaluate(() => window.__shell({ what: 'closeNoted' })); await p.waitForTimeout(200);
       check('the one-time note remembered', await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).power?.closeNoted === true));
       await p.evaluate(() => { window.__prefs.length = 0; window.__shell({ what: 'closeAsk' }); }); await p.waitForSelector('.sheet [data-act="quit-now"]', { timeout: 3000 }).catch(() => undefined); await p.waitForTimeout(400);
-      if (shotDir) await p.screenshot({ path: path.join(shotDir, `DL1-close-ask-pc-${lang}.png`) });
+      if (shotDir) await p.screenshot({ path: path.join(shotDir, `DL1-close-ask-pc-${lang}-dark.png`) });
       const cancel = p.locator('.sheet .btn.tonal').first(); await cancel.click({ timeout: 3000 }).catch(() => undefined); await p.waitForTimeout(400);
       check('the question: Cancel does not quit', !(await p.evaluate(() => window.__prefs.some((x) => x.quitNow))));
       await p.evaluate(() => window.__shell({ what: 'closeAsk' })); await p.click('.sheet [data-act="quit-now"]', { timeout: 3000 }).catch(() => undefined); await p.waitForTimeout(300);
