@@ -3,16 +3,15 @@
 // puts them in the black bars, i.e. at the bottom of an upright phone's screen, under the controls) and carry the
 // user's Position as sub-pos, set again when it changes. Web path: a plain cue's box lies inside the video rectangle
 // (±2 px) for a 16:9 video upright (412×915) and landscape (915×412), 4:3, 21:9, with the controls shown and hidden.
-const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const esb = require('esbuild'); const { execFileSync } = require('node:child_process'); const os = require('node:os');
+const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const esb = require('esbuild');
 const DIST = path.join(__dirname, '..', 'dist'); const SRC = path.join(__dirname, '..', 'src');
 const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })();
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); if (!c) fails++; };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 400000).unref();
 globalThis.localStorage = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
 const load = async (f) => { const out = await esb.build({ entryPoints: [path.join(SRC, f)], bundle: true, write: false, format: 'cjs', platform: 'node' }); const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; };
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'subplace-'));
 const SRT = '1\n00:00:00,000 --> 00:00:30,000\nA plain line\n\n';
-const vid = (w, h) => { const f = path.join(TMP, `v${w}x${h}.webm`); if (!fs.existsSync(f)) execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `color=c=0x336699:s=${w}x${h}:d=30:r=10`, '-c:v', 'libvpx', '-b:v', '50k', '-y', f]); return f; };
+const vid = (w, h) => path.join(__dirname, 'fixtures', `clip-${w}x${h}.webm`);
 
 (async () => {
   try {
@@ -24,9 +23,7 @@ const vid = (w, h) => { const f = path.join(TMP, `v${w}x${h}.webm`); if (!fs.exi
     ok('mpv: these are open options the phone takes (and resets per file)', ['sub-use-margins', 'sub-ass-force-margins', 'sub-pos'].every((k) => k in O.MPV_OPEN_OPTIONS), Object.keys(O.MPV_OPEN_OPTIONS));
   } catch (e) { ok('mpv: modules', false, String(e.message).slice(0, 300)); }
 
-  let hasFfmpeg = true; try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); } catch { hasFfmpeg = false; }
-  if (!hasFfmpeg) { console.log('skip web geometry: no ffmpeg'); }
-  else {
+  {
     const files = { '16x9': vid(320, 180), '4x3': vid(320, 240), '21x9': vid(420, 180) };
     const web = http.createServer((req, res) => {
       let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';

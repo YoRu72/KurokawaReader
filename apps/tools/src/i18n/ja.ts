@@ -4135,9 +4135,17 @@ export const ja: Partial<Strings> = {
   fontsShowAll: "すべて表示 ({n})",
   fontsShowLess: "表示を減らす",
   fontsCopyDetails: "詳細をコピー",
-  subsAreOff: "字幕はオフです",
   subsAtOnce: "同時に表示する字幕",
   subsAtOnceHint: "字幕リストでこの数までトラックにチェックできます。2 つ目は 1 つ目の上に表示されます。",
   subFontCantLoad: "このフォントを読み込めませんでした — {name} は使わず、前のフォントのままです",
+  subsSettings: "字幕の設定",
+  subsAdded: "追加した字幕",
+  subsAddTitle: "字幕を追加",
+  subsAddAbout: "字幕の追加について",
+  subsAddFile: "ファイル",
+  subsAddFind: "検索",
+  subsAddPhone: "端末内",
+  subsAddVoice: "音声から",
+  subsAddPack: "パック",
   // (AN3) END
 };

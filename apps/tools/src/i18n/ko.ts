@@ -4135,9 +4135,17 @@ export const ko: Partial<Strings> = {
   fontsShowAll: "모두 보기 ({n})",
   fontsShowLess: "간단히 보기",
   fontsCopyDetails: "세부 정보 복사",
-  subsAreOff: "자막이 꺼져 있습니다",
   subsAtOnce: "동시에 표시할 자막",
   subsAtOnceHint: "자막 목록에서 이 수만큼 트랙을 선택할 수 있으며, 두 번째는 첫 번째 위에 표시됩니다.",
   subFontCantLoad: "이 글꼴을 불러올 수 없습니다 — {name}은(는) 쓰지 않고 이전 글꼴을 유지합니다",
+  subsSettings: "자막 설정",
+  subsAdded: "추가한 자막",
+  subsAddTitle: "자막 추가",
+  subsAddAbout: "자막 추가 안내",
+  subsAddFile: "파일",
+  subsAddFind: "검색",
+  subsAddPhone: "휴대폰에서",
+  subsAddVoice: "음성에서",
+  subsAddPack: "팩",
   // (AN3) END
 };

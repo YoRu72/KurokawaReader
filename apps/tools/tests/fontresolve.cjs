@@ -114,7 +114,11 @@ const F = await load('src/player/fonts.ts', stubs);
     '../settings': 'module.exports = { getSettings: () => ({}) };',
     './files': 'module.exports = { readLocal: async () => null };',
   });
-  globalThis.__put = put; globalThis.__st = st; const set = {}; await SF.mpvFont((k, v) => { set[k] = v; });
+  globalThis.__put = put; globalThis.__st = st;
+  // (PLY2: the folder and the family go in mpv's OPEN options — mpvOpenFonts —; a change while playing writes the family and
+  // rebuilds the renderer — mpvFontChanged —, the folder written in its other spelling.)
+  const set = await SF.mpvOpenFonts(); const live = []; await SF.mpvFontChanged((k, v) => { live.push([k, v]); });
+  ok('mpv on a phone, a change while playing: the family, then the folder in its other spelling (renderer rebuilt)', live.some((x) => x[0] === 'sub-font' && x[1] === DEFAULT_SUB_FONT) && live.some((x) => x[0] === 'sub-fonts-dir' && x[1] === '/data/subfonts/'), live);
   const ub = put[0] ? Buffer.from(put[0].b64, 'base64') : Buffer.alloc(0);
   ok('mpv on a phone: sub-font is the default family, its folder given', set['sub-font'] === DEFAULT_SUB_FONT && set['sub-fonts-dir'] === '/data/subfonts', set);
   ok('mpv on a phone: the file put in its folder is TrueType (.ttf, not WOFF/WOFF2) and the bundled face', !!put[0] && /\.ttf$/.test(put[0].name) && ub.readUInt32BE(0) === 0x00010000 && ub.equals(ttf), put[0] && [put[0].name, ub.subarray(0, 4).toString('hex')]);

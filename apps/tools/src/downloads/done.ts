@@ -8,7 +8,7 @@ import { getEngine, displayName, onEngineChange, mainFilePath } from '../engine'
 import { canShareFiles, shareFiles } from '../ui/shareMany';
 import type { Task } from '../engine/types';
 import { getSettings, updateSettings } from '../settings';
-import { fmtSecs } from '../views/taskmap';
+import { fmtSecs } from '../views/taskspark';
 
 export const COMPLETE_SOUNDS: [string, string][] = [['classic', 'soundClassic'], ['prism', 'Prism'], ['pop', 'soundPop'], ['kalimba', 'soundKalimba'], ['snap', 'soundSnap'], ['cascade', 'soundCascade'], ['glide', 'soundGlide'], ['harp', 'soundHarp'], ['droplet', 'soundDroplet'], ['music-box', 'soundMusicBox'], ['sparkle', 'soundSparkle']];
 export interface SoundPrefs { on: boolean; complete: string; failed: boolean; allDone: boolean; volume: number; card: boolean }

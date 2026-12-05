@@ -71,7 +71,8 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
     e('mpv', { prop: 'sid', value: 1 }); e('mpv', { prop: 'pause', value: false }); e('mpv', { prop: 'time-pos', value: 30 }); });
   await p.waitForTimeout(300); await p.evaluate(() => { window.__calls = []; });
   await p.evaluate(() => [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle/i.test(x.getAttribute('aria-label') || ''))?.click());
-  await p.waitForSelector('.sheet [data-row="subfont"]', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet [data-row="subfont"]').click());
+  await p.waitForSelector('.sheet .kt-head-gear', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet .kt-head-gear').click());   /* (PLY2b: the font is in the subtitle SETTINGS, behind the gear) */
+    await p.waitForSelector('.sheet [data-row="subfont"]', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet [data-row="subfont"]').click());
   await p.waitForFunction(() => [...document.querySelectorAll('.sub-font-row')].some((x) => /Caladea/.test(x.textContent)), null, { timeout: 5000 }).catch(() => undefined);
   await p.evaluate(() => [...document.querySelectorAll('.sub-font-row')].find((x) => /Caladea/.test(x.textContent))?.click()); await p.waitForTimeout(600);
   c = await calls(); const sets = c.filter((x) => x[0] === 'set' || x[0] === 'cmd');

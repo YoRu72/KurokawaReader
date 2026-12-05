@@ -2,14 +2,13 @@
 // subtitle font picker's rows grow with their note (the default's «Comes with the app» never overlaps the row below;
 // every row ≥ 48 px); a font added and chosen keeps the subtitle on screen and shows it in the new face within 1 s; a
 // font that cannot be loaded keeps the old face, with a toast. (The phone's mpv path: tests/mpvsubfont.cjs.)
-const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const { execFileSync } = require('node:child_process'); const os = require('node:os');
+const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os');
 const DIST = path.join(__dirname, '..', 'dist'); const FONT = path.join(__dirname, 'fixtures', 'Caladea-Bold.ttf');
 const LANG = process.argv.includes('ar') ? 'ar' : 'en';
 const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })();
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); if (!c) fails++; };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 200000).unref();
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'fontpick-')); const VID = path.join(TMP, 'v.webm'); const BROKEN = path.join(TMP, 'Broken-Face.ttf');
-execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x336699:s=320x180:d=30:r=10', '-c:v', 'libvpx', '-b:v', '50k', '-y', VID]);
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'fontpick-')); const VID = path.join(__dirname, 'fixtures', 'clip-320x180.webm'); const BROKEN = path.join(TMP, 'Broken-Face.ttf');
 fs.writeFileSync(BROKEN, Buffer.from('this is not a font file at all, only words'.repeat(20)));
 
 (async () => {
@@ -28,6 +27,7 @@ fs.writeFileSync(BROKEN, Buffer.from('this is not a font file at all, only words
   const openPicker = async () => {
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
     await p.evaluate(() => [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle|ترجم/i.test(x.getAttribute('aria-label') || ''))?.click());
+    await p.waitForSelector('.sheet .kt-head-gear', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet .kt-head-gear').click());   /* (PLY2b: the font is in the subtitle SETTINGS, behind the gear) */
     await p.waitForSelector('.sheet [data-row="subfont"]', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet [data-row="subfont"]').click());
     await p.waitForSelector('.sub-font-row', { timeout: 5000 }); await p.waitForTimeout(300);
   };

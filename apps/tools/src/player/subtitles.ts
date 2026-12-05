@@ -2,7 +2,7 @@
 // themselves, those translated), how they are drawn and styled, their delay and sync, and the subtitles sheet.
 import { DEFAULT_SUB_FONT } from './fontResolve';
 import { getSettings } from '../settings';
-import { h, icon, iconButton, toast, openSheet, pickButton } from '../ui/dom';
+import { h, icon, iconButton, toast, openSheet, pickButton, pickSheet } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { getPrefs, updatePrefs, remember, timingTrackOf, sameSubTrack, type PlayerPrefs, type VideoMemory } from './prefs';
@@ -73,7 +73,7 @@ export function subtitlesPart(c: SubsCtx) {
   const nudgeSub = (d: number) => { subDelay = clampDelay(subDelay + d); applyTiming(); remember(key, { subDelay, subTimingTrack: timingKey() }); flashText(t('subDelayNow', { s: subDelay.toFixed(2) })); };
   /** The line before or after the one on screen (another player's subtitle seek; mpv's Ctrl+arrows). */
   function subLine(dir: number) {
-    const tr = current ?? secondary; if (!tr?.cues.length) { toast(t('subsNone')); return; }
+    const tr = current ?? secondary; if (!tr?.cues.length) return;   // (PLY2b: no «no subtitles» words; nothing to seek to)
     const tm = subTime(video.currentTime); const sp = speedNow();
     const c = dir > 0 ? tr.cues.find((x) => x.start > tm + 0.05) : [...tr.cues].reverse().find((x) => x.start < tm - 0.6);
     if (!c) return; seekTo(c.start * sp + subDelay); flashText(c.text.split('\n')[0].slice(0, 60), true);
@@ -151,7 +151,7 @@ export function subtitlesPart(c: SubsCtx) {
   }
   /** mpv draws the styled subtitle itself: the report still made, for the subtitle sheet's line. */
   async function reportFonts(tr: SubTrack, styled: string) { try { const FS = await import('./fontSources'); const r = await FS.resolveFor(styled, await fontCtx(tr)); if (current === tr) { fontReport = r.report; window.dispatchEvent(new CustomEvent('kt-fontreport')); } } catch { /* none */ } }
-  function cycleSub() { chosenByHand = true; if (!tracks.length) { void subsSheet(); return; } const i = current ? tracks.indexOf(current) : -1; const nx = tracks[i + 1] ?? null; void useTrack(nx); flashText(nx ? nx.name : t('subsAreOff')); }
+  function cycleSub() { chosenByHand = true; if (!tracks.length) { void subsSheet(); return; } const i = current ? tracks.indexOf(current) : -1; const nx = tracks[i + 1] ?? null; void useTrack(nx); if (nx) flashText(nx.name); }
   // (The subtitle in the first of the preferred languages that came is the one shown — unless one was chosen by
   // hand, or this video's own choice was remembered.)
   let chosenByHand = false;
@@ -260,14 +260,15 @@ export function subtitlesPart(c: SubsCtx) {
   }
   /** The pack section of the subtitles list: every file of the show's sources, grouped by source, this episode's pick
    *  marked with why, the episodes near this one first, a filter past twelve; one tap loads a file (a correction). */
-  async function packRows(close: () => void): Promise<HTMLElement> {
+  async function packRows(close: () => void): Promise<HTMLElement | null> {
     const PK = await import('./subPacks'); const SM = await import('../views/subPackSheet'); const s = await showMeta(); const p = PK.packOf(s.key);
     const box = h('div', { class: 'kt-pack' }, h('h4', null, t('packPlayerFiles')));
     const reload = async () => { close(); packInfo = null; chosenByHand = false; await packSubs(); };
     const addRow = h('div', { class: 'row-actions wrap' },
       h('button', { type: 'button', class: 'btn tonal small pack-pick-folder', onclick: async () => { if (s.key && (await SM.addSource(s.key, s.title ?? '', 'folder'))) await reload(); } }, icon('folder'), p ? t('packAddFolder') : t('packFolder')),
       h('button', { type: 'button', class: 'btn tonal small pack-pick-archive', onclick: async () => { if (s.key && (await SM.addSource(s.key, s.title ?? '', 'archive'))) await reload(); } }, icon('archive'), p ? t('packAddArchive') : t('packArchive')));
-    if (!p || !s.key) { box.append(h('p', { class: 'hint' }, t('packNone')), addRow); return box; }
+    // (PLY2b: no pack yet — nothing here; the add row of the sheet offers a folder or an archive, its «i» says what a pack is.)
+    if (!p || !s.key) return null;
     if (!packInfo) { try { await packRun; } catch { /* */ } }
     const pi = packInfo; let scan: import('./subPacks').PackScan | null = pi?.scan ?? null;
     if (!scan) { try { scan = await PK.scanPack(p); } catch { box.append(h('p', { class: 'src' }, t('packUnreadable', { name: p.path })), addRow); return box; } }
@@ -417,7 +418,6 @@ export function subtitlesPart(c: SubsCtx) {
       else secondary = pageOf(n1);
     }
     delete subTop.dataset.last; delete subBox.dataset.last; drawSubs(video.currentTime);
-    if (!next.length) flashText(t('subsAreOff'));
     window.dispatchEvent(new CustomEvent('kt-subslots'));
   }
   /** (PLY2) The font (or «in styled subtitles too») changed: mpv writes the family and rebuilds its renderer — the
@@ -426,35 +426,70 @@ export function subtitlesPart(c: SubsCtx) {
     if (mpv) { void import('./subFont').then((SF) => SF.mpvFontChanged((n, v) => mpv.set(n, v))); return; }
     if (current?.ass) void useTrack(current);
   }
-  async function subsSheet() {
-    const subFontRows = (await import('./subFont')).fontRows(() => { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); fontChanged(); });
+  /** The language of a track in the reader's own language («Arabic», «العربية»), from its code; '' when none. */
+  const langName = (code?: string): string => {
+    const l = (code ?? '').toLowerCase(); if (!l || l === 'und') return '';
+    const two = Object.entries(ISO3).find(([k, v]) => k === l || v.split(',').includes(l))?.[0] ?? (l.length === 2 ? l : '');
+    try { return two ? new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(two) ?? '' : ''; } catch { return ''; }
+  };
+  const pc = () => document.documentElement.classList.contains('pc');
+  /** (PLY2b) The Subtitles sheet holds the TRACKS only — those inside the video and those added (files, a pack, a search,
+   *  the voice), each a square check box —, and the ways to add one; the gear beside its close button opens the
+   *  subtitle SETTINGS (subsSettingsSheet): two sections, as the reference player separates them. A phone: a bottom
+   *  sheet (a side panel in landscape); a computer: a compact menu at the subtitles button. */
+  async function subsSheet(at?: Event) {
     if (c.gone()) return;   // (UIHUNT2: asked late — a toast's «Change», a search that ended — after the player closed: never over the page)
-    const sh = openSheet(t('navSubs'), t('close')); const p = getPrefs();
-    // (PLY2: the list mirrors the engine — mpv's sid / secondary-sid, the page's own track and second line —; each track
-    // row a square check box; no «off» row: unticking the last one turns subtitles off, and a plain line says so.)
-    const offLine = h('p', { class: 'src kt-subs-off', role: 'status' }, t('subsAreOff'));
+    const sh = openSheet(t('navSubs'), t('close'), pc() && at ? { at } : {}); sh.el.classList.add('kt-subsheet');
+    const gear = iconButton('settings', t('subsSettings'), () => { sh.close(); void subsSettingsSheet(); }); gear.classList.add('kt-head-gear');
+    const head = sh.el.querySelector('.sheet-head'); head?.insertBefore(gear, head.lastElementChild);
+    // (The list mirrors the engine — mpv's sid / secondary-sid, the page's own track and second line —; no «off» row
+    // and no «off» words: a box unticked says it.)
     const list = h('div', { class: 'dest-list kt-sublist' });
-    const subRow = (slot: Slot, name: string, meta: string, extra?: HTMLElement | null) => {
+    const subRow = (slot: Slot, name: string, meta: string) => {
       const on = slotsNow().some((x) => sameSlot(x, slot));
       const box = h('input', { type: 'checkbox', class: 'kt-check', checked: on, 'aria-label': name, onchange: () => void tapSlot(slot) }) as HTMLInputElement;
-      return h('label', { class: 'dest-row kt-subrow' + (on ? ' on' : ''), dataset: { slot: `${slot.k}:${slot.id}` } }, box, h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, name), meta ? h('small', { class: 'src', dir: 'auto' }, meta) : null), extra ?? null);
+      return h('label', { class: 'dest-row kt-subrow' + (on ? ' on' : ''), dataset: { slot: `${slot.k}:${slot.id}` } }, box, h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, name), meta ? h('small', { class: 'src kt-submeta', dir: 'auto' }, meta) : null));
     };
     const drawList = () => {
       const rows: HTMLElement[] = [];
-      if (!slotsNow().length) rows.push(offLine);
-      rows.push(...tracks.map((tr) => subRow({ k: 'page', id: tr.id }, tr.name, `${tr.fmt.toUpperCase()}${tr.lang ? ` · ${tr.lang}` : ''}`)));
       // (mpv: the subtitles inside the file — every one it carries, text or picture.)
       const inFile = mpv ? mpv.tracks().filter((x) => x.type === 'sub' && !x.external) : [];
-      if (inFile.length) rows.push(h('h4', null, t('subsInVideo')), ...inFile.map((x) => subRow({ k: 'mpv', id: x.id }, x.title || x.lang || `#${x.id}`, [(x.codec ?? '').toUpperCase(), x.lang].filter(Boolean).join(' · '))));
-      list.replaceChildren(...rows);
+      if (inFile.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsInVideo')), ...inFile.map((x) => { const ln = langName(x.lang); return subRow({ k: 'mpv', id: x.id }, ln || x.title || `#${localDigits(x.id)}`, [(x.codec ?? '').toUpperCase(), (x.lang ?? '').toLowerCase(), ln ? x.title : ''].filter(Boolean).join(' · ')); }));
+      if (tracks.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsAdded')), ...tracks.map((tr) => { const lg = tr.lang ?? langOfTrack(tr); const ln = langName(lg); return subRow({ k: 'page', id: tr.id }, ln || tr.name, [tr.fmt.toUpperCase(), (lg ?? '').toLowerCase(), ln ? tr.name : ''].filter(Boolean).join(' · ')); }));
+      list.replaceChildren(...rows); hint.hidden = !!rows.length && !hintOpen;
     };
+    const fileIn = h('input', { type: 'file', ...(ktPlugin() ? {} : { accept: '.srt,.ass,.ssa,.vtt,.sub,.txt,.zip,.gz' }), hidden: true, onchange: async () => { const f = fileIn.files?.[0]; if (!f) return; const bytes = new Uint8Array(await f.arrayBuffer()); const tr = await addTrackFromBytes(f.name, bytes); if (tr) { await useTrack(tr); sh.close(); } void offerFrom(f, bytes); } }) as HTMLInputElement;
+    // (The ways to add one: one compact row of equal buttons — a file, a search, the phone's own files, the voice, a
+    // show's pack as a folder or an archive —; what a pack is, behind the info button, or shown when the list is empty.)
+    let hintOpen = false; const hint = h('p', { class: 'hint kt-subadd-hint' }, t('packNone'));
+    const addBtn = (ic: string, label: string, act: string, fn: () => void) => h('button', { type: 'button', class: 'btn tonal small kt-subadd', 'data-act': act, onclick: fn }, icon(ic), h('span', null, label));
+    const showKey = async () => (await showMeta()).key;
+    const packAdd = async (kind: 'folder' | 'archive') => { const s0 = await showMeta(); const SM = await import('../views/subPackSheet'); if (s0.key && (await SM.addSource(s0.key, s0.title ?? '', kind))) { sh.close(); packInfo = null; chosenByHand = false; await packSubs(); } };
+    const adds = h('div', { class: 'kt-sub-adds' },
+      addBtn('upload', t('subsAddFile'), 'file', () => fileIn.click()),
+      addBtn('search', t('subsAddFind'), 'find', () => { sh.close(); void findSubs(); }),
+      ...(ktPlugin() ? [addBtn('folder', t('subsAddPhone'), 'phone', () => { sh.close(); void localSubs(); })] : []),
+      addBtn('mic', t('subsAddVoice'), 'voice', () => { sh.close(); void voiceSheet(); }),
+      // (A show's pack: a folder or an archive of its episodes' subtitles — one button, the choice after it.)
+      ...((await showKey()) ? [addBtn('library', t('subsAddPack'), 'pack', () => pickSheet(t('packPlayerFiles'), [['folder', t('packFolder')], ['archive', t('packArchive')]], 'folder' as 'folder' | 'archive', (v: 'folder' | 'archive') => void packAdd(v), t('close')))] : []));
+    const info = iconButton('info', t('subsAddAbout'), () => { hintOpen = !hintOpen; hint.hidden = !hintOpen; info.setAttribute('aria-expanded', String(hintOpen)); }); info.classList.add('kt-subadd-info');
+    const addHead = h('div', { class: 'kt-subadd-head' }, h('h4', { class: 'kt-subhead' }, t('subsAddTitle')), info);
     drawList(); mpv?.onTracks(() => { if (list.isConnected) drawList(); });
     window.addEventListener('kt-subslots', function on() { if (!list.isConnected) { window.removeEventListener('kt-subslots', on); return; } drawList(); });
-    const fileIn = h('input', { type: 'file', ...(ktPlugin() ? {} : { accept: '.srt,.ass,.ssa,.vtt,.sub,.txt,.zip,.gz' }), hidden: true, onchange: async () => { const f = fileIn.files?.[0]; if (!f) return; const bytes = new Uint8Array(await f.arrayBuffer()); const tr = await addTrackFromBytes(f.name, bytes); if (tr) { await useTrack(tr); sh.close(); } void offerFrom(f, bytes); } }) as HTMLInputElement;
-    const actions = h('div', { class: 'row-actions wrap' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => fileIn.click() }, icon('upload'), t('subsFromFile')),
-      h('button', { type: 'button', class: 'btn tonal small sub-find-btn', onclick: () => { sh.close(); void findSubs(); } }, icon('search'), t('subsFind')),
-      h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); void voiceSheet(); } }, icon('mic'), t('voiceSubs')),
-      ...(ktPlugin() ? [h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); void localSubs(); } }, icon('folder'), t('subsOnPhone'))] : []));
+    const packBox = await packRows(() => sh.close()); const autoBox = autoRows(() => sh.close()); const autoGetBox = h('div', { class: 'dest-list' });
+    if (ownLangs().count && autoState?.state !== 'looking' && getSettings().addons.includes('subtitles')) autoGetBox.append(h('button', { type: 'button', class: 'dest-row kt-auto-get', onclick: () => { sh.close(); void runAuto(false).then(() => { if (!c.gone()) void subsSheet().then(() => document.querySelector('.sheet .kt-auto')?.scrollIntoView({ block: 'start' })); }); } }, icon('search'), h('span', { class: 'name' }, t('subGetOther'))));
+    // (A computer's menu: the first track takes the focus, not the «i» after the list.)
+    if (pc() && at) window.setTimeout(() => { if (sh.el.isConnected) sh.el.querySelector<HTMLInputElement>('.kt-check')?.focus({ preventScroll: true }); }, 60);
+    sh.body.append(list, ...(autoGetBox.firstChild ? [autoGetBox] : []), fontsLine(sh.close), ...(autoBox ? [autoBox] : []), ...(packBox ? [packBox] : []), addHead, hint, adds, fileIn);
+  }
+  /** (PLY2b) The subtitle SETTINGS: the style (font, size, position, colours…), the timing, how many show at once, the
+   *  translation and the export. Opened from the gear of the Subtitles sheet. */
+  async function subsSettingsSheet() {
+    const subFontRows = (await import('./subFont')).fontRows(() => { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); fontChanged(); });
+    if (c.gone()) return;
+    const sh = openSheet(t('subsSettings'), t('close')); sh.el.classList.add('kt-subsheet', 'kt-subsettings'); const p = getPrefs();
+    const back = iconButton('subtitles', t('navSubs'), () => { sh.close(); void subsSheet(); }); back.classList.add('kt-head-gear');
+    const head = sh.el.querySelector('.sheet-head'); head?.insertBefore(back, head.lastElementChild);
     const delay = h('input', { type: 'number', class: 'kt-delay-box', step: '0.05', min: '-60', max: '60', dir: 'ltr', value: subDelay.toFixed(2), style: { width: '6em' }, onchange: () => { subDelay = clampDelay(Number(delay.value) || 0); delay.value = subDelay.toFixed(2); applyTiming(); remember(key, { subDelay, subTimingTrack: timingKey() }); } }) as HTMLInputElement;
     const nudge = (d: number) => { nudgeSub(d); delay.value = subDelay.toFixed(2); };
     const size = h('input', { type: 'range', min: '40', max: '250', step: '5', value: String(p.subSize), oninput: () => { updatePrefs({ subSize: Number(size.value) }); applySubStyle(); } });
@@ -477,24 +512,22 @@ export function subtitlesPart(c: SubsCtx) {
         h('label', { class: 'row switch-row' }, h('span', null, t('subTrKeep')), h('input', { type: 'checkbox', checked: true, onchange: (e: Event) => { keep = (e.target as HTMLInputElement).checked; } })),
         h('button', { type: 'button', class: 'btn tonal', onclick: () => void translateTrack(src.id.includes('→') ? (tracks.find((x) => src.id.startsWith(x.id + '→')) ?? src) : src, target, keep, status) }, icon('translate'), t('subTrGo')), status);
     })();
-    const packBox = await packRows(() => sh.close()); const autoBox = autoRows(() => sh.close());
-    // (The video has its own subtitles: other ones on demand — the same search, nothing applied by itself.)
-    if (ownLangs().count && autoState?.state !== 'looking' && getSettings().addons.includes('subtitles')) list.append(h('button', { type: 'button', class: 'dest-row kt-auto-get', onclick: () => { sh.close(); void runAuto(false).then(() => { if (!c.gone()) void subsSheet().then(() => document.querySelector('.sheet .kt-auto')?.scrollIntoView({ block: 'start' })); }); } }, icon('search'), h('span', { class: 'name' }, t('subGetOther'))));
-    sh.body.append(list, fontsLine(sh.close), ...(autoBox ? [autoBox] : []), packBox, fileIn, actions, ...(exportRow ? [exportRow] : []), trBox,
+    const atOnce = h('div', { class: 'row' }, h('span', null, t('subsAtOnce'), h('small', { class: 'src' }, t('subsAtOnceHint'))), pickButton(t('subsAtOnce'), [['1', localDigits(1)], ['2', localDigits(2)]], String(getPrefs().subsAtOnce === 1 ? 1 : 2), (v) => updatePrefs({ subsAtOnce: v === '1' ? 1 : 2 }), t('close')));
+    sh.body.append(h('h4', null, t('subsStyle')),
+      h('label', { class: 'field' }, h('span', null, t('subSize')), size), h('label', { class: 'field' }, h('span', null, t('subPosition')), pos),
+      h('div', { class: 'row' }, h('span', null, t('subColor')), color), h('div', { class: 'row' }, h('span', null, t('subOutlineColor')), outline),
+      h('div', { class: 'row' }, h('span', null, t('subBackground')), pickButton(t('subBackground'), [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]], p.subBackground, (v) => { updatePrefs({ subBackground: v }); applySubStyle(); }, t('close'))),
+      ...subFontRows, sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), sw(t('subForceLtr'), 'subForceLtr', () => { delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }), atOnce,
+      h('label', { class: 'row switch-row' }, h('span', null, t('subAssOverride'), h('small', { class: 'src' }, t('subAssOverrideHint'))), h('input', { type: 'checkbox', checked: p.subAssOverride, onchange: (e: Event) => { updatePrefs({ subAssOverride: (e.target as HTMLInputElement).checked }); void useTrack(current); } })),
+      h('div', { class: 'row' }, h('span', null, t('subCodepage')), pickButton(t('subCodepage'), [['', t('subCodepageAuto')], ['windows-1256', 'Windows-1256 (Arabic)'], ['utf-8', 'UTF-8'], ['windows-1252', 'Windows-1252'], ['windows-1251', 'Windows-1251'], ['shift_jis', 'Shift_JIS'], ['euc-kr', 'EUC-KR'], ['gbk', 'GBK'], ['big5', 'Big5'], ['windows-1254', 'Windows-1254']], p.subCodepage, (v) => updatePrefs({ subCodepage: v }), t('close'))),
+      ...(exportRow ? [exportRow] : []), trBox,
       h('h4', null, t('subTiming')), ...speechRow(delay),
       h('div', { class: 'row' }, h('span', null, t('subDelay'), h('small', { class: 'src' }, t('subDelayHint'))), h('div', { class: 'kt-delay-ctl' }, h('div', { class: 'progress-ctl' }, holdButton('minus', t('less'), () => nudge(-0.05)), delay, holdButton('plus', t('more'), () => nudge(0.05))),
         // (undo-redo) Back to no delay in one tap, and Undo for it — beside the stepper, named, never a second «0» inside it (UIHUNT2).
         h('button', { type: 'button', class: 'btn tonal small kt-delay-zero', title: t('subDelayZero'), onclick: () => { const was = subDelay; if (!was) return; setSubDelay(0); offerUndo(t('subDelayZeroed'), () => setSubDelay(was), () => setSubDelay(0), { scope: 'player' }); } }, icon('undo'), t('subDelayZero')))),
       h('div', { class: 'row' }, h('span', null, t('subSync'), h('small', { class: 'src' }, t('subSyncHint'))), h('div', { class: 'row-actions kt-sync-ear' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => syncMark('heard') }, icon('speak'), t('subSyncHeardBtn')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => { syncMark('seen'); delay.value = subDelay.toFixed(2); } }, icon('eye'), t('subSyncSeenBtn')))),
       h('div', { class: 'row' }, h('span', null, t('subLineSeek')), h('div', { class: 'row-actions' }, iconButton('chevronLeft', t('subPrevLine'), () => subLine(-1)), iconButton('chevronRight', t('subNextLine'), () => subLine(1)))),
-      h('div', { class: 'row' }, h('span', null, t('subSpeed'), h('small', { class: 'src' }, t('subSpeedHint'))), pickButton(t('subSpeed'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(p.subSpeed), (v) => { updatePrefs({ subSpeed: Number(v) }); drawSubs(video.currentTime); }, t('close'))),
-      h('h4', null, t('subsStyle')),
-      h('label', { class: 'field' }, h('span', null, t('subSize')), size), h('label', { class: 'field' }, h('span', null, t('subPosition')), pos),
-      h('div', { class: 'row' }, h('span', null, t('subColor')), color), h('div', { class: 'row' }, h('span', null, t('subOutlineColor')), outline),
-      h('div', { class: 'row' }, h('span', null, t('subBackground')), pickButton(t('subBackground'), [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]], p.subBackground, (v) => { updatePrefs({ subBackground: v }); applySubStyle(); }, t('close'))),
-      ...subFontRows, sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), sw(t('subForceLtr'), 'subForceLtr', () => { delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }),
-      h('label', { class: 'row switch-row' }, h('span', null, t('subAssOverride'), h('small', { class: 'src' }, t('subAssOverrideHint'))), h('input', { type: 'checkbox', checked: p.subAssOverride, onchange: (e: Event) => { updatePrefs({ subAssOverride: (e.target as HTMLInputElement).checked }); void useTrack(current); } })),
-      h('div', { class: 'row' }, h('span', null, t('subCodepage')), pickButton(t('subCodepage'), [['', t('subCodepageAuto')], ['windows-1256', 'Windows-1256 (Arabic)'], ['utf-8', 'UTF-8'], ['windows-1252', 'Windows-1252'], ['windows-1251', 'Windows-1251'], ['shift_jis', 'Shift_JIS'], ['euc-kr', 'EUC-KR'], ['gbk', 'GBK'], ['big5', 'Big5'], ['windows-1254', 'Windows-1254']], p.subCodepage, (v) => updatePrefs({ subCodepage: v }), t('close'))));
+      h('div', { class: 'row' }, h('span', null, t('subSpeed'), h('small', { class: 'src' }, t('subSpeedHint'))), pickButton(t('subSpeed'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(p.subSpeed), (v) => { updatePrefs({ subSpeed: Number(v) }); drawSubs(video.currentTime); }, t('close'))));
   }
   /** A subtitle loaded «From a file» that is one of a show's set — a .zip of several episodes, or (on a computer, where
    *  the file's place is known) a file beside other numbered ones —: offered as the show's pack, in a toast. */

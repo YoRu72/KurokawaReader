@@ -70,9 +70,12 @@ async function mpvPutFonts(fam: string): Promise<string | null> {
   putDone ??= (async () => { const FS = await import('./fontSources'); const d = await put('uthman.ttf', await FS.bundledFileBytes()); await put('latin.ttf', await FS.latinFileBytes()).catch(() => ''); return d; })().catch(() => null);
   let dir = await putDone;
   if (fam && !putFams.has(fam.toLowerCase())) {
-    const F = await import('./fonts'); const f = (await F.library()).find((x) => x.families.some((n) => n.toLowerCase() === fam.toLowerCase()));
-    const blob = f ? await db.getFile(`font:${f.id}`) : null; if (f && blob) { dir = (await put(f.file.replace(/[^\w.-]/g, '_'), new Uint8Array(await blob.arrayBuffer())).catch(() => dir)) ?? dir; }
-    putFams.add(fam.toLowerCase());
+    // (The app's own fonts are in place whatever happens here: a library that cannot be read only leaves this one out.)
+    try {
+      const F = await import('./fonts'); const f = (await F.library()).find((x) => x.families.some((n) => n.toLowerCase() === fam.toLowerCase()));
+      const blob = f ? await db.getFile(`font:${f.id}`) : null; if (f && blob) { dir = (await put(f.file.replace(/[^\w.-]/g, '_'), new Uint8Array(await blob.arrayBuffer())).catch(() => dir)) ?? dir; }
+      putFams.add(fam.toLowerCase());
+    } catch { /* the family's own file not put */ }
   }
   return dir;
 }

@@ -18,7 +18,7 @@ import { canArchive, isArchiveName } from '../archiveNames';
 import { allCategories, categoryOf, categoryName } from '../downloads/categories';
 import { updateSettings } from '../settings';
 import { dlPrefs, applyFilters, sortTasks, groupOf, activeFilters, downloadsOptionsSheet } from './downloadsOptions';
-import { historyOf, sparkline } from './taskmap';
+import { historyOf, sparkline } from './taskspark';
 import { torEngineBadge } from './engineInfo';
 import { offerUndo } from '../ui/undo';
 import { onBack } from '../ui/backstack';

@@ -34,7 +34,11 @@ const ASS = ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 640', 'PlayResY: 
   ok('burn-in: the default Latin companion (Inter, TrueType) handed over beside it', !!lat && Buffer.from(lat.bytes).readUInt32BE(0) === 0x00010000 && F.familyNames(lat.bytes).includes(FS.LATIN_FAMILY), lib.files.map((x) => x.name));
   const put = []; globalThis.__put = put; const set = {};
   const SF = await load('player/subFont.ts', { ...STUB, '../ui/dom': 'module.exports = { h: () => ({}), icon: () => ({}), iconButton: () => ({}), openSheet: () => ({}), toast: () => {} };', '../i18n': 'module.exports = { t: (k) => k, localDigits: String, formatBytes: String };', '../native': 'module.exports = { ktPlugin: () => ({ fontsPut: async (o) => { globalThis.__put.push(o); return { path: "/d/kt-" + o.name, dir: "/d" }; } }) };', './prefs': 'module.exports = { getPrefs: () => ({ subFont: "", subFontAss: false }), updatePrefs: () => {} };' });
-  await SF.mpvFont((k, v) => { set[k] = v; });
+  // (PLY2: the folder and the family go in mpv's open options — mpvOpenFonts. The placeholder: «Bahij Nassim» when the
+  // device has it — never shipped with the app —, else Uthman, the last fallback; a made-up stand-in proves the rule.)
+  Object.assign(set, await SF.mpvOpenFonts());
+  ok('placeholder rule: the wanted family when present (a made-up stand-in), Uthman when absent; Bahij Nassim first in the list', R.placeholderFamily(['Made Up Nassim Stand'], ['Made Up Nassim Stand']) === 'Made Up Nassim Stand' && R.placeholderFamily([], ['Made Up Nassim Stand']) === R.DEFAULT_SUB_FONT && R.PLACEHOLDER_AR[0] === 'Bahij Nassim');
+  ok('Bahij Nassim is never bundled (no such file among the app\'s fonts)', !fs.readdirSync(FONTS).some((f) => /bahij/i.test(f)), fs.readdirSync(FONTS));
   ok('the phone\'s mpv: sub-font = Uthman (libass\'s family for missing fonts), its TrueType file in sub-fonts-dir', set['sub-font'] === R.DEFAULT_SUB_FONT && set['sub-fonts-dir'] === '/d' && put.length === 2 && put.every((x) => Buffer.from(x.b64, 'base64').readUInt32BE(0) === 0x00010000) && /latin/.test(put[1].name), { set, n: put.length });
   const M = await load('player/mpvOptions.ts'); const X = require('../desktop/extcmd.cjs');
   const q = X.check({ target: 'https://cdn.test/v.mkv', mpv: M.pcFontArgs(R.DEFAULT_SUB_FONT) }, []);

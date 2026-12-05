@@ -349,7 +349,6 @@ export const en = {
   subLineSeek: "Line by line",
   subPrevLine: "Previous line",
   subNextLine: "Next line",
-  subsNone: "No subtitles on",
   bookmarks: "Bookmarks",
   bookmarksNone: "No bookmarks yet.",
   bookmarkHere: "Bookmark {t}",
@@ -5229,10 +5228,18 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   fontsShowAll: "Show all ({n})",
   fontsShowLess: "Show fewer",
   fontsCopyDetails: "Copy details",
-  subsAreOff: "Subtitles are off",
   subsAtOnce: "Subtitles shown at once",
   subsAtOnceHint: "Tick up to this many tracks in the Subtitles list; the second is drawn above the first.",
   subFontCantLoad: "This font could not be loaded — {name} is not used; the previous font is kept",
+  subsSettings: "Subtitle settings",
+  subsAdded: "Added",
+  subsAddTitle: "Add subtitles",
+  subsAddAbout: "About adding subtitles",
+  subsAddFile: "File",
+  subsAddFind: "Search",
+  subsAddPhone: "On phone",
+  subsAddVoice: "Voice",
+  subsAddPack: "Pack",
   // (AN3) END
 } as const;
 

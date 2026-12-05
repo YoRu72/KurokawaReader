@@ -4135,9 +4135,17 @@ export const zh: Partial<Strings> = {
   fontsShowAll: "全部显示（{n}）",
   fontsShowLess: "收起",
   fontsCopyDetails: "复制详细信息",
-  subsAreOff: "字幕已关闭",
   subsAtOnce: "同时显示的字幕",
   subsAtOnceHint: "在字幕列表中最多可勾选这么多轨道；第二个显示在第一个上方。",
   subFontCantLoad: "无法加载此字体 — 未使用 {name}，保留之前的字体",
+  subsSettings: "字幕设置",
+  subsAdded: "已添加",
+  subsAddTitle: "添加字幕",
+  subsAddAbout: "关于添加字幕",
+  subsAddFile: "文件",
+  subsAddFind: "搜索",
+  subsAddPhone: "手机中",
+  subsAddVoice: "从语音",
+  subsAddPack: "字幕包",
   // (AN3) END
 };

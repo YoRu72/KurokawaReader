@@ -450,6 +450,15 @@
     "ytspeed.cjs": 28,
     "uiowner.cjs phone": 40,
     "uiowner.cjs long": 25,
-    "uiowner.cjs pc": 50
+    "uiowner.cjs pc": 50,
+    "fontdirphone.cjs": 40,
+    "mpvsubfont.cjs": 20,
+    "subtracks.cjs": 20,
+    "localcomplete.cjs": 20,
+    "mpvwatch.cjs": 12,
+    "subplace.cjs": 40,
+    "fontpicker.cjs en": 15,
+    "fontpicker.cjs ar": 15,
+    "native/fontwalk.sh": 4
   }
 }

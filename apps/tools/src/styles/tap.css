@@ -92,3 +92,9 @@ html:not(.pc) .downloads-view .task-list { padding-bottom: calc(76px + var(--saf
 /* (GAP1, here and not in the shared theme editor's sheet: the card's corner buttons keep their look; a hit area of the tap size is drawn by nothing, and a computer's edit button keeps --tap-gap from the download button beside it.) */
 :root:root :is(.tg-edit, .tg-act)::after { content: ''; position: absolute; inset: min(0px, calc((100% - var(--tap, 40px)) / 2)); border-radius: inherit; }
 :root:root.pc .tg-card[data-pack] .tg-edit { inset-inline-end: 54px; }
+/* (UIHUNT, kept on the Tools side — the shared theme files stay the same in both apps: tests/shared-copies.cjs.) The
+   theme editor's slider fills to the shared --fill-at with the bar handle's width; the gallery's «Default» tag at 12 px. */
+html body .te-slider input[type=range] { --thumb-w: 5px; }
+html body .te-slider input[type=range]::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--md-primary) var(--fill-at, var(--p, 50%)), color-mix(in srgb, var(--md-on-surface) 10%, transparent) var(--fill-at, var(--p, 50%))); }
+html[dir='rtl'] body .te-slider input[type=range]::-webkit-slider-runnable-track { background: linear-gradient(270deg, var(--md-primary) var(--fill-at, var(--p, 50%)), color-mix(in srgb, var(--md-on-surface) 10%, transparent) var(--fill-at, var(--p, 50%))); }
+html body .tg-tag { font-size: 12px; }
