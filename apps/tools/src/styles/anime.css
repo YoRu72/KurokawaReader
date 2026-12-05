@@ -360,6 +360,7 @@ html.pc .tf-cat > summary { min-height: 40px; }
 /* The player's sheets: a label and its value apart, chips clear of what follows. */
 .sheet .field > .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sheet .chips { margin-bottom: 10px; flex-wrap: wrap; }
+.sheet .row > .chips { margin-bottom: 0; }   /* (a row's chips centred with its name: the gap under a chip group is for a stacked group only) */
 .sheet .chips + .field, .sheet .chips + label.field { margin-top: 6px; }
 .kt-eq { height: 190px; }
 .kt-eq-band input[type=range] { accent-color: var(--md-primary); }
@@ -606,6 +607,7 @@ body:has(> .kt-player) > .sheet .ep-num { width: 30px; height: 30px; border-radi
   body:has(> .kt-player) > .sheet-scrim { background: rgb(0 0 0 / .25); }
 }
 .dest-row:has(> .ep-num) { grid-template-columns: auto 1fr auto; }
+.dest-row.kt-mark-row { grid-template-columns: minmax(0, 1fr) auto auto; }   /* (a bookmark: its name and time take the row, rename and delete at its end) */
 
 /* another player's floating frame controls: two pills at the end side over the video, the time above them. */
 .kt-framepad { position: absolute; inset-inline-end: 16px; bottom: 120px; z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
