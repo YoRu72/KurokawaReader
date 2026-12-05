@@ -1038,6 +1038,9 @@ html.pc .kt-sync .kt-sync-speech, html.pc .kt-sync-result .kt-sync-undo { min-he
 .cap-field .segmented button { height: 40px; min-width: 0; padding: 0 10px; white-space: normal; line-height: 1.15; }
 .cap-steprow { align-items: center; }
 .cap-step { display: inline-flex; align-items: center; gap: 6px; }
+/* (REL0265) The stepper is dir=ltr (− left, + right in every language): its own «inline start» is its left, so the sheet rows' «margin-inline-start: auto» put it on the right in Arabic too. Pushed to the row's end by the page's direction instead. */
+.sheet-body .cap-steprow > .cap-step:last-child { margin-left: auto; margin-right: 0; }
+html[dir='rtl'] .sheet-body .cap-steprow > .cap-step:last-child { margin-left: 0; margin-right: auto; }
 .cap-step .icon-btn { width: 40px; height: 40px; font-size: 20px; border-radius: var(--sh-full, 999px); background: var(--md-surface-container-high); }
 .cap-step output { min-width: 2.5em; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cap-text { width: 100%; min-height: 44px; box-sizing: border-box; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--md-outline-variant, rgba(127,127,127,.4)); background: var(--md-surface-container, transparent); color: inherit; font: inherit; }

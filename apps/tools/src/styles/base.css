@@ -2118,8 +2118,11 @@ html:not(.pc) .row-actions .icon-btn, html:not(.pc) .icon-btn.small { min-width:
 /* (FULLFIX1) Two buttons side by side are the same width — the wider one's — in a row of actions and in a sheet's own
    button row (a dialog's Cancel / Quit), the rule «equal widths in a row»; a computer's menu and the
    sheets whose buttons already share the width equally keep their own layout. */
-.row-actions:has(> .btn:first-child + .btn:last-child) { display: inline-grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tap-gap, 8px); }
-.row-actions:has(> .btn:first-child + .btn:last-child) > .btn { min-width: 0; white-space: normal; text-align: center; }
+.row-actions:has(> .btn:first-child + .btn:last-child) { display: inline-grid; /* (REL0265: never narrower than a label — 1fr, not minmax(0, 1fr), which let a squeezed row crush both) */ grid-template-columns: repeat(2, 1fr); max-width: 100%; gap: var(--tap-gap, 8px); }
+.row-actions:has(> .btn:first-child + .btn:last-child) > .btn { white-space: normal; text-align: center; }   /* (REL0265: no min-width 0 — a squeezed row crushed both buttons below their label) */
+/* (REL0265, aligned with the other branch's c03b66a0) A card's two-button row spans the card: equal halves, a long name (Arabic) takes a second line instead of widening its button or being squeezed to three. */
+.card .row-actions.wrap:has(> .btn:first-child + .btn:last-child) { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr)); } /* (too narrow for two halves: one under the other, each the full width) */
+.card .row-actions.wrap > .btn { flex: 1 1 0; white-space: normal; height: auto; min-height: 36px; padding-block: 6px; line-height: 1.25; text-align: center; }
 .sheet:not(.as-menu, .lib-sheet, .col-manage, .prof-manage-sheet, .prof-edit) > .sheet-actions:not(.cap-actions, .ws-footer, .equal, .even, .mix-actions):has(> .btn:first-child + .btn:last-child) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: max-content; max-width: 100%; box-sizing: border-box; }
 .confirm-sheet .sheet-actions:has(> .btn:first-child + .btn:last-child) { margin-inline-start: auto; }   /* (its buttons stay at the end) */
 .sheet:not(.as-menu, .lib-sheet, .col-manage, .prof-manage-sheet, .prof-edit) > .sheet-actions:not(.cap-actions, .ws-footer, .equal, .even, .mix-actions):has(> .btn:first-child + .btn:last-child) > .btn { justify-content: center; min-width: 0; white-space: normal; text-align: center; }

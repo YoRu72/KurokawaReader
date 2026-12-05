@@ -776,6 +776,7 @@ html.pc .view > .filter-chips { padding-inline: max(40px, calc((100% - 1100px) /
 .screen-steps { display: flex; flex-direction: column; gap: 6px; }
 .screen-step { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--sh-lg); background: var(--md-surface-container); min-width: 0; }
 .screen-step .grow { display: flex; flex-direction: column; min-width: 0; }
+.screen-step > .row-actions { flex: none; } /* (REL0265: its two buttons keep their equal width; the text beside them gives way) */
 .screen-step .grow b { font-size: 14px; }
 .screen-step-ic { flex: none; width: 32px; height: 32px; border-radius: var(--sh-full); display: grid; place-items: center; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
 .screen-step.done .screen-step-ic { background: var(--md-primary-container); color: var(--md-on-primary-container); }

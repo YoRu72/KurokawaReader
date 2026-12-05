@@ -278,16 +278,16 @@ export function clipArgs(o: ClipPlan): string[][] {
   // (Never made larger than the source; at most 1080 lines and square pixels to share.)
   const vf: string[] = []; const cap = share ? Math.min(1080, Number(o.res || 1080)) : o.res ? Number(o.res) : 0;
   if (cap) vf.push(`scale=-2:'min(${cap},ih)'`); if (share) vf.push('setsar=1'); if (burn) vf.push(o.burnFilter!);
-  const codec = share ? 'h264' : o.codec;
+  const encCodec = share ? 'h264' : o.codec;
   const mbps = Math.round(Math.max(1.5, 14 - o.quality * 0.4) * (o.res === '480' ? 0.35 : o.res === '720' ? 0.6 : 1));
   const x264 = share ? ['-profile:v', 'high', '-level:v', '4.1'] : [];
   // (The encoders to try in turn: on a phone its own (MediaCodec, which most phones take only in NV12), then x264,
   // then ffmpeg's built-in MPEG-4 — one of them is always there.)
   const encoders = o.android
-    ? [['-vf', [...vf, 'format=nv12'].join(','), '-c:v', codec === 'hevc' ? 'hevc_mediacodec' : 'h264_mediacodec', '-bitrate_mode', 'vbr', '-b:v', `${mbps}M`, '-g', '60'],
+    ? [['-vf', [...vf, 'format=nv12'].join(','), '-c:v', encCodec === 'hevc' ? 'hevc_mediacodec' : 'h264_mediacodec', '-bitrate_mode', 'vbr', '-b:v', `${mbps}M`, '-g', '60'],
       ['-vf', [...vf, 'format=yuv420p'].join(','), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(o.quality), ...x264, '-g', '60'],
       ['-vf', [...vf, 'format=yuv420p'].join(','), '-c:v', 'mpeg4', '-q:v', '3']]
-    : [['-vf', [...vf, 'format=yuv420p'].join(','), '-c:v', codec === 'hevc' ? 'libx265' : 'libx264', '-preset', 'medium', '-crf', String(o.quality), ...(codec === 'hevc' ? [] : x264), '-g', '60']];
+    : [['-vf', [...vf, 'format=yuv420p'].join(','), '-c:v', encCodec === 'hevc' ? 'libx265' : 'libx264', '-preset', 'medium', '-crf', String(o.quality), ...(encCodec === 'hevc' ? [] : x264), '-g', '60']];
   return encoders.map((enc) => build(box, enc));
 }
 /** A path inside an ffmpeg filter's option (ass='…'): forward slashes, and the filter's own specials escaped — a

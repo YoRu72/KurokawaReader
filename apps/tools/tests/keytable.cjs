@@ -41,7 +41,9 @@ ok('the tooltip text follows the keys in force', K.keyHint('clipMark', {}) === '
 let m = { a: null, b: null };
 ok('B before A: refused', A.setB(m, 5).ok === false);
 m = A.setA(m, 10); ok('A set', m.a === 10 && m.b === null);
-ok('B before A\'s time: refused', A.setB(m, 9).ok === false && A.setB(m, 10.05).ok === false);
+// (Cutter, 0.26.5 — the rule changed on purpose: B before A's time SWAPS the two (A becomes the earlier); B too close to A is still refused.)
+{ const sw = A.setB(m, 9); ok('B before A\'s time: the two swapped', sw.ok === true && sw.marks.a === 9 && sw.marks.b === 10); }
+ok('B too close to A: refused', A.setB(m, 10.05).ok === false);
 ok('the clip not yet', A.canCut(m) === false);
 m = A.setB(m, 14).marks; ok('B set; the clip possible', m.b === 14 && A.canCut(m));
 ok('A moved past B drops B', A.setA(m, 15).b === null && A.setA(m, 12).b === 14);
