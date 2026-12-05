@@ -32,12 +32,15 @@ export function startFitTopbar(): void {
   if (document.documentElement.classList.contains('pc')) return;
   // (Measured in the next frame, not inside the observer's own call: changing the bar's height there would ask it for
   // another round in the same frame.)
-  const due = new Set<HTMLElement>(); let raf = 0;
+  const due = new Set<HTMLElement>(); let raf = 0; const seen = new WeakSet<HTMLElement>();
   const ro = new ResizeObserver((es) => {
-    for (const e of es) { const bar = (e.target as HTMLElement).closest<HTMLElement>('.topbar'); if (bar) due.add(bar); }
+    for (const e of es) {
+      // (A view's bar taken out of the page is let go — the observer would keep the whole view alive; scan watches it again if it comes back.)
+      if (!e.target.isConnected) { ro.unobserve(e.target); const bar = e.target.classList.contains('topbar') ? e.target as HTMLElement : null; if (bar) { seen.delete(bar); const a = bar.querySelector('.topbar-actions'); if (a) ro.unobserve(a); } continue; }
+      const bar = (e.target as HTMLElement).closest<HTMLElement>('.topbar'); if (bar) due.add(bar);
+    }
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; const bs = [...due]; due.clear(); for (const b of bs) if (b.isConnected) fit(b); });
   });
-  const seen = new WeakSet<HTMLElement>();
   const scan = () => { for (const bar of Array.from(document.querySelectorAll<HTMLElement>('.view > .topbar'))) { if (seen.has(bar)) continue; seen.add(bar); ro.observe(bar); const a = bar.querySelector('.topbar-actions'); if (a) ro.observe(a); requestAnimationFrame(() => fit(bar)); } };
   new MutationObserver(scan).observe(document.getElementById('app') ?? document.body, { childList: true, subtree: true }); scan();
 }

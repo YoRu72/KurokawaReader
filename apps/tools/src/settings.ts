@@ -333,17 +333,17 @@ mql?.addEventListener?.('change', () => applyChrome());
 /** What the blur came to here (shown beside the choice), and why. */
 export let glassNow: ReturnType<typeof resolveBlur> = { blur: 'full', why: 'platform' };
 let lowBattery = false;
-let pictures: Record<string, string> = {}; let picturesFor = '';
+let pictures: Record<string, string> = {}; let picturesFor = ''; let ownPictures: string[] = [];   // (the reader's own pictures' addresses, let go when replaced)
 /** The pictures of the theme in use, read from where its pack was kept (then the look applied again). */
 export function reloadThemePictures(): void { picturesFor = ''; pictures = {}; applyChrome(); }
 /** The theme being edited, shown live in place of the chosen one (null: the chosen one again). */
 let previewing: { def: ThemeDef; useThemeColours: boolean; pictures: Record<string, string> } | null = null;
 export function setThemePreview(p: typeof previewing): void { previewing = p; if (p) upsertTheme(p.def); else { removeTheme('my-preview'); picturesFor = ''; } applyChrome(); }
 /** Pictures a theme draws: its pack's, and the reader's own for a theme of theirs. */
-async function picturesOf(def: ThemeDef): Promise<Record<string, string>> {
+async function picturesOf(def: ThemeDef, own: string[]): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   if (def.pack?.id) Object.assign(out, await import('./themeIo').then((m) => m.themePictures(def.pack!.id)).catch(() => ({})));
-  if (def.custom && def.id !== 'my-preview') { const { pictureKey, pictureAsset } = await import('./theme/custom'); for (const m of ['dark', 'light'] as Mode[]) { if ((m === 'dark' ? def.dark : def.light)?.picture !== pictureAsset(def.id, m)) continue; const b = await myStore.io.getFile(pictureKey(def.id, m)).catch(() => undefined); if (b) out[pictureAsset(def.id, m)] = URL.createObjectURL(b); } }
+  if (def.custom && def.id !== 'my-preview') { const { pictureKey, pictureAsset } = await import('./theme/custom'); for (const m of ['dark', 'light'] as Mode[]) { if ((m === 'dark' ? def.dark : def.light)?.picture !== pictureAsset(def.id, m)) continue; const b = await myStore.io.getFile(pictureKey(def.id, m)).catch(() => undefined); if (b) own.push(out[pictureAsset(def.id, m)] = URL.createObjectURL(b)); } }
   return out;
 }
 const isPcNow = () => typeof document !== 'undefined' && document.documentElement.classList.contains('pc');
@@ -355,7 +355,7 @@ export function applyChrome(s: Settings = current): void {
   glassNow = resolveBlur(s.glassBlur ?? 'auto', env);
   const useThemeColours = (previewing ? previewing.useThemeColours : s.accent === 'theme') && !def.classic && !!(def.dark?.roles || def.light?.roles);
   const packId = `${def.id}|${def.pack?.id ?? ''}`;
-  if (packId !== picturesFor) { picturesFor = packId; pictures = {}; void picturesOf(def).then((p) => { if (picturesFor === packId && Object.keys(p).length) { pictures = p; applyChrome(); } }); }
+  if (packId !== picturesFor) { picturesFor = packId; pictures = {}; const own: string[] = []; void picturesOf(def, own).then((p) => { if (picturesFor === packId && Object.keys(p).length) { const old = ownPictures; ownPictures = own; pictures = p; applyChrome(); old.forEach((u) => URL.revokeObjectURL(u)); } else own.forEach((u) => URL.revokeObjectURL(u)); }); }
   const got = applyTheme(html, { theme: def.id, mode: wantLight ? 'light' : 'dark', darkTone: s.darkTone, useThemeColours, keepColours: !!s.themeKeepColours, blur: glassNow.blur as Blur, pictures: previewing ? { ...pictures, ...previewing.pictures } : pictures });
   const light = got.mode === 'light';
   html.dataset.ui = light ? 'light' : 'dark';

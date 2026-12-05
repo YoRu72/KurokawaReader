@@ -197,10 +197,19 @@ export function icon(name: keyof typeof PATHS | string): SVGElement {
 
 /** One ResizeObserver for the whole page (a new one per row or menu piled up, one for every render): each element keeps
  *  its own callback in a weak map, so nothing is held once the element is gone. Returns false where there is no ResizeObserver. */
+// (An element taken out of the page is let go — a closed sheet's body, a view's row — else the observer keeps it alive;
+// one put back on a later page change is watched again, as ui/homeRows.ts does. Not before it was ever in the page.)
 const roFns = new WeakMap<Element, () => void>(); let sharedRo: ResizeObserver | null = null;
+const roShown = new WeakSet<Element>(); let roParked: WeakRef<Element>[] = [];
 function watchSize(el: Element, fn: () => void): boolean {
   if (typeof ResizeObserver === 'undefined') return false;
-  sharedRo ??= new ResizeObserver((es) => { for (const e of es) roFns.get(e.target)?.(); });
+  if (!sharedRo) {
+    sharedRo = new ResizeObserver((es) => { for (const e of es) {
+      if (e.target.isConnected) { roShown.add(e.target); roFns.get(e.target)?.(); }
+      else if (roShown.has(e.target)) { sharedRo!.unobserve(e.target); roShown.delete(e.target); if (roParked.length > 64) roParked = roParked.filter((r) => r.deref()); roParked.push(new WeakRef(e.target)); }
+    } });
+    window.addEventListener('hashchange', () => window.setTimeout(() => { roParked = roParked.filter((r) => { const x = r.deref(); if (!x) return false; if (!x.isConnected) return true; sharedRo!.observe(x); return false; }); }, 0));
+  }
   roFns.set(el, fn); sharedRo.observe(el); return true;
 }
 
