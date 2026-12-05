@@ -71,6 +71,8 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   const tools = await p.$$eval('.kt-tool-grid .kt-tool', (e) => e.map((x) => x.textContent.trim())); console.log('tools:', tools.length, tools.join(' | '));
   check('every tool of REX\'s legend in the grid', ['Chapters / bookmarks', 'Playback speed', 'Decoder', 'Screen rotation', 'Frame navigation', 'Video zoom', 'Aspect ratio', 'Lock', 'Audio tracks', 'Subtitles', 'Current chapter', 'Repeat', 'Shuffle', 'Horizontal flip', 'Vertical flip', 'A-B loop', 'Custom skip', 'Background', 'Ambient', 'Sleep', 'Video quality', 'Cut'].every((w) => tools.some((x) => x.toLowerCase().includes(w.toLowerCase()))));
   await p.locator('.sheet button', { hasText: 'Player layout' }).click(); await p.waitForSelector('.kt-layout .dest-row');
+  // (The bar holds only what fits with the 8 px gaps: one tool is taken off first so that the Decoder has room.)
+  await p.locator('.kt-layout .dest-row', { hasText: 'Picture in picture' }).locator('.kt-place .chip >> nth=0').click(); await p.waitForTimeout(100);
   await p.locator('.kt-layout .dest-row', { hasText: 'Decoder' }).locator('.kt-place .chip >> nth=0').click(); await p.waitForTimeout(100);
   check('a tool put on the bar from the layout', !!(await p.$('.kt-tools button[aria-label="Decoder"]')));
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));

@@ -100,8 +100,5 @@ html.te-editing:not(.pc) .bottom-nav, html.te-editing:not(.pc) .fab { visibility
 .te-segrow .te-seg { flex: none; max-width: 100%; }
 /* A finger needs 40 px (tests/uihunt.cjs); the pack's second button keeps clear of the first. */
 html:not(.pc) .tg-edit { width: 40px; height: 40px; border-radius: 20px; }
-/* (GAP1: the card's corner buttons keep their look; a hit area of the tap size is drawn by nothing.) */
-:is(.tg-edit, .tg-act)::after { content: ''; position: absolute; inset: min(0px, calc((100% - var(--tap, 40px)) / 2)); border-radius: inherit; }
-html.pc .tg-card[data-pack] .tg-edit { inset-inline-end: 54px; } /* (--tap-gap from the download button beside it) */
 html:not(.pc) .tg-card[data-pack] .tg-edit { inset-inline-end: 58px; }
 .tg-mine-actions > .btn { flex: 1 1 230px; }

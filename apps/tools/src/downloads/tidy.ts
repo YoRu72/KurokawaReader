@@ -84,5 +84,8 @@ let started = false;
 export function startTidy(): void {
   if (started) return; started = true;
   getEngine().onChange((ts) => void onTasks(ts));
-  void guardRoot(); window.setInterval(() => void guardRoot(), 30000);
+  void guardRoot();
+  // (No timer ticking while nothing shows: the folder is looked at again when the app comes back to the front, and — as above — whenever the downloads change.)
+  let last = Date.now(); const again = () => { if (document.hidden || Date.now() - last < 5000) return; last = Date.now(); void guardRoot(); };
+  document.addEventListener('visibilitychange', again); window.addEventListener('focus', again);
 }

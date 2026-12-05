@@ -77,14 +77,15 @@ const PAYLOAD_JS = PAYLOAD.replace(/^\/\/\/.*\n/, '').replace(/^interface Hit.*\
   await p.route(/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/main\/repo\/(.*)/, (r) => { const f = path.join(REPO, r.request().url().split('/main/repo/')[1].split('?')[0]); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: '' }); r.fulfill({ body: fs.readFileSync(f), contentType: 'text/plain', headers: { 'access-control-allow-origin': '*' } }); });
   await p.route('https://graphql.anilist.co/**', (r) => r.fulfill({ json: { data: { Media: MEDIA, Page: { pageInfo: { hasNextPage: false }, media: [MEDIA], airingSchedules: [] } } } }));
   await p.route(/arm\.haglund\.dev|api\.ani\.zip|animefillerlist/, (r) => r.fulfill({ status: 404, body: '' }));
-  const lang = process.argv[2] || 'en'; const L = lang === 'ar' ? { watch: 'شاهد على الشبكة', matched: /العمل المطابِق: Sousou no Frieren(?! 2nd)/, subs: /الترجمات: English/ } : { watch: 'Watch online', matched: /Matched: Sousou no Frieren(?! 2nd)/, subs: /Subtitles: English/ };
+  const lang = process.argv[2] || 'en'; const L = lang === 'ar' ? { menu: 'خيارات الحلقة', watch: 'شاهد على الشبكة', matched: /العمل المطابِق: Sousou no Frieren(?! 2nd)/, subs: /الترجمات: English/ } : { menu: 'Episode options', watch: 'Watch online', matched: /Matched: Sousou no Frieren(?! 2nd)/, subs: /Subtitles: English/ };
   await p.goto(`http://127.0.0.1:${port}/#/settings/addons`); await p.evaluate((l) => localStorage.setItem('kr.lang', l), lang); await p.reload(); await p.waitForSelector('.addon-row');
   await p.click('.addon-row:has-text("Anime") .btn, .addon-row:has-text("الأنمي") .btn'); await p.waitForSelector('.toast');
   await p.goto(`http://127.0.0.1:${port}/#/settings/anime`); await p.waitForSelector('.repo-add input');
   await p.fill('.repo-add input', 'https://ext.test/manifest.json'); await p.click('.repo-add button'); await p.waitForSelector('.addon-row:has-text("Mock Stream")', { timeout: 20000 });
   console.log('installed row:', (await p.$eval('.addon-row:has-text("Mock Stream")', (e) => e.innerText)).replace(/\s+/g, ' '));
-  await p.goto(`http://127.0.0.1:${port}/#/anime/1`); await p.waitForSelector(`.ep-row button[aria-label="${L.watch}"]`);
-  await p.locator('.ep-row').nth(4).locator(`button[aria-label="${L.watch}"]`).click(); await p.waitForSelector('.stream-row', { timeout: 20000 });
+  await p.goto(`http://127.0.0.1:${port}/#/anime/1`); await p.waitForSelector(`.ep-row button[aria-label="${L.menu}"]`);
+  // (A phone keeps «Watch online» in the episode's menu, not as a button of the row.)
+  await p.locator('.ep-row').nth(4).locator(`button[aria-label="${L.menu}"]`).click(); await p.locator('.ep-menu .dest-row[data-act="globe"]').click(); await p.waitForSelector('.stream-row', { timeout: 20000 });
   const sheet = await p.$eval('.stream-sheet', (e) => e.innerText);
   console.log('sheet:', sheet.replace(/\s+/g, ' '));
   const ok = L.matched.test(sheet) && /1080p|١٠٨٠p/.test(sheet) && /720p|٧٢٠p/.test(sheet) && /beta/.test(sheet) && L.subs.test(sheet);

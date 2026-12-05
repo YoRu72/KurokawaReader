@@ -37,7 +37,8 @@ html:not(.pc) .card > h3.card-title, html:not(.pc) .card .card-title { min-heigh
 /* (A settings row's control cell holding two controls — a picker and its helper button: «Automatic» + «Speed test» —:
    side by side when the row is wide enough, else the second under the first, end edges in line, --tap-gap apart.) */
 .settings-view .row > .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--tap-gap); min-width: 0; }
-html.pc .settings-view .card .row > .row { flex: none; flex-wrap: nowrap; } /* (a computer's row is wide enough: one line) */
+html.pc .settings-view .card .row > .row { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; } /* (a computer's row is wide enough: one line, the two controls of one width) */
+html.pc .settings-view .card .row > .row > :is(.pick-btn, .btn) { width: 100%; justify-content: center; }
 
 /* ---------- pager dots: a small mark with a hit area of the tap size ---------- */
 :root:root .dc-dot { position: relative; }
@@ -85,3 +86,6 @@ html:not(.pc) .downloads-view .task-list { padding-bottom: calc(76px + var(--saf
 .settings-view input[type='color'] { width: max(44px, var(--tap)); height: max(44px, var(--tap)); }
 /* (A wrapper of settings rows inside a card — the stream picker's rows — stacks them --tap-gap apart, as the card does.) */
 .settings-view .card > .stream-pick-settings { display: flex; flex-direction: column; gap: var(--tap-gap); }
+/* (GAP1, here and not in the shared theme editor's sheet: the card's corner buttons keep their look; a hit area of the tap size is drawn by nothing, and a computer's edit button keeps --tap-gap from the download button beside it.) */
+:root:root :is(.tg-edit, .tg-act)::after { content: ''; position: absolute; inset: min(0px, calc((100% - var(--tap, 40px)) / 2)); border-radius: inherit; }
+:root:root.pc .tg-card[data-pack] .tg-edit { inset-inline-end: 54px; }

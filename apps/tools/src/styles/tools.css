@@ -1967,7 +1967,7 @@ html.pc .files-view.pcx .files-strip .files-roots, html.pc .files-view.pcx .file
 .lk-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .lk-tools .btn { min-height: 48px; }
 .lk-status:empty { display: none; }
-.lk-bar { display: flex; justify-content: flex-end; margin-top: 4px; }
+.lk-bar { display: flex; justify-content: flex-end; margin-top: var(--tap-gap, 8px); }
 .lk-bar .btn { min-height: 48px; }
 .lk-results { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
 .lk-post { display: flex; flex-direction: column; gap: 8px; }
