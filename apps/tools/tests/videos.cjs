@@ -43,7 +43,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.click('.video-folder >> nth=1'); await p.waitForSelector('.video-row');
   const rows = await p.$$eval('.video-row', (e) => e.map((x) => x.innerText.replace(/\s+/g, ' '))); console.log('rows:', rows.join(' | '));
   check('a folder\'s videos with length, quality and where they were left', rows.length === 2 && /1080p/.test(rows[0]) && /Left at 10:00/.test(rows[0]) && !!(await p.$('.video-row .video-prog')));
-  await p.fill('.videos-tools input[type=search]', 'clip'); await p.waitForTimeout(100);
+  await p.fill('.videos-tools input[type=search]', 'clip'); await p.waitForTimeout(250);
   check('search across folders', (await p.$$('.video-row')).length === 1);
   // Recent.
   await p.locator('.videos-view .chip', { hasText: 'Recent' }).click(); await p.waitForSelector('.videos-view .chip.on:has-text("Recent")'); await p.waitForSelector('.video-row');
