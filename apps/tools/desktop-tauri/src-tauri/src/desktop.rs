@@ -319,6 +319,18 @@ fn device_icons(app: &AppHandle) {
     d.dev_last = icons;
 }
 
+/// (DL1-C) What closing the main window does now — the window event and the self-test's «closeAct» ask the same:
+/// «Keep running in the background» (or Device battery's background), the tray icon there, the downloads moving
+/// (`moving` given: the self-test's own count), the screen translator's own close-to-tray, the note shown once.
+fn close_decision(moving: Option<usize>) -> logic::CloseAct {
+    let (keep, moving, noted) = {
+        let d = desk();
+        (d.prefs.keep_running, moving.unwrap_or(d.last_moving), d.prefs.close_noted)
+    };
+    let keep = keep || crate::battery::background_keeps();
+    logic::close_act(keep, tray_is_on(), moving, crate::screentr::keep_in_tray(), noted)
+}
+
 /// Whether the tray icon is there now (battery.rs: closing to the tray only then).
 pub fn tray_is_on() -> bool {
     desk().tray_on
@@ -331,7 +343,7 @@ fn tray_update(app: &AppHandle) {
         // (Shown for the downloads' own setting, or while device battery keeps running in the background — hidden, but
         // there, while each device has its own icon and the downloads do not ask for it.)
         let own = d.battery.as_ref().map_or(false, |b| !b.icons.is_empty() && d.dev_slots > 0);
-        (d.prefs.tray || d.prefs.keep_running || d.battery.is_some(), d.prefs.tray || d.prefs.keep_running || !own, d.labels.clone(), d.last_moving, d.last_down, d.battery.as_ref().map(|b| b.tip.clone()).unwrap_or_default(), d.battery.as_ref().and_then(|b| b.app_icon.clone()), d.app_pic.clone())
+        (logic::tray_wanted(d.prefs.tray, d.prefs.keep_running, d.battery.is_some()), d.prefs.tray || d.prefs.keep_running || !own, d.labels.clone(), d.last_moving, d.last_down, d.battery.as_ref().map(|b| b.tip.clone()).unwrap_or_default(), d.battery.as_ref().and_then(|b| b.app_icon.clone()), d.app_pic.clone())
     };
     let mut g = tray_icon(app);
     if !on {
@@ -971,12 +983,8 @@ pub fn on_event(window: &tauri::Window, event: &tauri::WindowEvent) {
         // quits, after the page's question while downloads are under way. The screen translator's own close-to-tray
         // (screentr.rs) is left to it.
         ("main", tauri::WindowEvent::CloseRequested { api, .. }) => {
-            let (keep, moving, noted, labels) = {
-                let d = desk();
-                (d.prefs.keep_running, d.last_moving, d.prefs.close_noted, d.labels.clone())
-            };
-            let keep = keep || crate::battery::background_keeps();
-            match logic::close_act(keep, tray_is_on(), moving, crate::screentr::keep_in_tray(), noted) {
+            let labels = desk().labels.clone();
+            match close_decision(None) {
                 logic::CloseAct::Hide { note } => {
                     api.prevent_close();
                     let _ = window.hide();
@@ -988,7 +996,7 @@ pub fn on_event(window: &tauri::Window, event: &tauri::WindowEvent) {
                             .notification()
                             .builder()
                             .title(word(&labels, "app", APP))
-                            .body(word(&labels, "closeNote", "Still running in the tray, so downloads go on. Turn this off in Settings → General."))
+                            .body(word(&labels, "closeNote", "Still running in the tray, so downloads go on. Turn this off in Settings → Downloads."))
                             .show();
                     }
                 }
@@ -1208,6 +1216,18 @@ pub async fn kt_selftest_desk(app: AppHandle, o: Value) -> Result<Value, String>
                 "bound": d.bound.iter().map(|(w, m)| json!([w, m])).collect::<Vec<_>>(),
                 "shortcuts": cfg!(kt_shortcuts) && shortcuts_possible(),
                 "single": single_instance_possible(), "progressApi": cfg!(kt_progress), "os": os(),
+                "keepRunning": d.prefs.keep_running,
+            }))
+        }
+        // (DL1-C) What closing the main window would do now, with `moving` downloads under way — decided by the same
+        // close_decision as the real close, the window left as it is.
+        "closeAct" => {
+            let moving = o.get("moving").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            Ok(json!(match close_decision(Some(moving)) {
+                logic::CloseAct::Hide { .. } => "hide",
+                logic::CloseAct::Ask => "ask",
+                logic::CloseAct::Quit => "quit",
+                logic::CloseAct::Leave => "leave",
             }))
         }
         "progress" => Ok(json!(set_progress(&app, o.get("p").and_then(|v| v.as_f64()).filter(|p| *p >= 0.0)))),
