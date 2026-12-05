@@ -1052,7 +1052,7 @@ html.pc .settings-view .card .row small.src, html.pc .settings-view .card .switc
 .app-icon-row .grow { display: flex; flex-direction: column; gap: 2px; }
 
 /* A phone's bar too narrow for its title and buttons: two lines (ui/fitTopbar.ts) — the buttons, then the title. */
-.view > .topbar.stacked { flex-wrap: wrap; height: auto; min-height: calc(var(--topbar-h) + var(--safe-top)); padding-bottom: 6px; row-gap: 0; }
+.view > .topbar.stacked { flex-wrap: wrap; height: auto; min-height: calc(var(--topbar-h) + var(--safe-top)); padding-bottom: 6px; row-gap: var(--tap-gap, 8px); } /* (GAP2: the buttons wrapped under each other keep --tap-gap) */
 /* (The parts carry the class themselves — fitTopbar.ts sets it on each —, so each restyles with its own class change: a
    title left at «order: 2» beside a bar no longer wrapping put the title after the buttons, on the far side.) */
 .view > .topbar > .topbar-actions.tb-stacked { order: 1; margin-inline-start: auto; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
@@ -1767,6 +1767,7 @@ html[data-density='compact'] .te-row { min-height: 38px; }
 @media (max-width: 839.98px) {
   html:not(.pc) .files-view .topbar .icon-btn { width: 40px; height: 40px; }
   html:not(.pc) .files-view > .topbar { height: calc(56px + var(--safe-top)) !important; min-height: 56px; }
+  html:not(.pc) .files-view > .topbar.stacked { row-gap: var(--tap-gap, 8px); height: auto !important; min-height: calc(56px + var(--safe-top) + 26px); } /* (GAP2: two lines when the jobs button crowds the bar: its own height, not 56 px with the lines on top of each other) */
   html:not(.pc) .files-view .topbar .topbar-actions > :is([data-icon='filter'], [data-icon='sort'], [data-icon='list'], [data-icon='grid'], [data-icon='images']) { display: none; }
   html:not(.pc) .files-chev { display: inline-flex; flex: none; align-self: center; margin-inline-start: 2px; opacity: .7; } html:not(.pc) .files-chev svg { width: 16px; height: 16px; transform: rotate(90deg); fill: none; stroke: currentColor; stroke-width: 2.2; }
   html:not(.pc) .files-view .topbar { gap: 0; padding-inline: 4px 6px; }

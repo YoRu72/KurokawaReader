@@ -60,6 +60,11 @@
       "name": "perf-player.cjs",
       "reason": "A local measuring tool (PERF1): the player's performance on a made-up 1080p clip in a PC and a slowed phone profile, minutes long, numbers that depend on the machine; prints a table and writes JSON with --out.",
       "run": false
+    },
+    {
+      "name": "gapcheck.cjs",
+      "reason": "A helper (the sizewalk's size and touch rules as one function, called by playerwalk, playerstrip, streamwalk and the Files walk), not a test.",
+      "run": false
     }
   ]
 }

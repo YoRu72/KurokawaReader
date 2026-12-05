@@ -31,6 +31,9 @@ const BOTH = ['Keep the screen on', 'Play on in the background', 'Swipe to seek'
       for (const g of card.querySelectorAll('.pp-layout-group > small')) out.add(g.textContent.trim());
       return [...out];
     });
+    // (The Shortcuts sub-group is the computer's alone: listed there, not shown on a phone.)
+    const sc = await p.evaluate(() => { const e = document.querySelector('#player .set-sub[data-sub="shortcuts"]'); return !!e && !e.hidden; });
+    ok(kind === 'pc' ? 'computer: the Shortcuts sub-group is shown' : 'phone: the Shortcuts sub-group is not shown', kind === 'pc' ? sc : !sc, sc);
     got[kind] = rows; console.log(`\n${kind} rows (${rows.length}):\n  ${rows.join('\n  ')}\n`);
     ok(`${kind}: no page error`, !errs.length, errs);
     await ctx.close();

@@ -842,7 +842,7 @@ export function openPlayer(src: PlayerSource): void {
     const vol = h('input', { type: 'range', class: 'kt-vol-boost', min: '0', max: String(Math.round(volMax() * 100)), step: '1', 'aria-label': t('volume'), value: String(Math.round(video.volume * boost * 100)), oninput: () => { setVolume(Number(vol.value) / 100); volOut.textContent = `${localDigits(vol.value)}%`; } }) as HTMLInputElement;
     const volOut = h('b', null, `${localDigits(Math.round(video.volume * boost * 100))}%`);
     // The equaliser: ten sliders (−20…+20 dB), a preamp, another player's presets.
-    const eqBox = h('div', { class: 'kt-eq' });
+    const eqBox = h('div', { class: 'kt-eq kt-join' });
     const drawEq = () => { const q = getPrefs(); eqBox.replaceChildren(...EQ_FREQS.map((f, i) => { const r = h('input', { type: 'range', min: '-20', max: '20', step: '0.5', value: String(q.eq[i]), 'aria-label': `${f} Hz`, oninput: (e: Event) => { const eq = [...getPrefs().eq] as PlayerPrefs['eq']; eq[i] = Number((e.target as HTMLInputElement).value); updatePrefs({ eq, eqOn: true, eqPreset: 'custom' }); onSw.checked = true; presetBtn.setValue('custom'); applySound(); } }); return h('label', { class: 'kt-eq-band' }, r, h('small', null, f >= 1000 ? `${localDigits(f / 1000)}k` : localDigits(f))); })); };
     const onSw = h('input', { type: 'checkbox', checked: p.eqOn, onchange: () => { updatePrefs({ eqOn: onSw.checked }); applySound(); } }) as HTMLInputElement;
     const presetNames: [string, string][] = [...Object.keys(EQ_PRESETS).map((k) => [k, t(`eq_${k}` as 'eq_flat')] as [string, string]), ['custom', t('eqCustom')]];

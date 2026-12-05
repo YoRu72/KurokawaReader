@@ -9,6 +9,7 @@
 //     the clip sheet opened with «Burnt into the picture» when the strip's clip subtitles are on, and the sheet's
 //     choice written back;
 //   · both strips at once never overlap; a strip dragged stays there (per orientation) inside the screen.
+const G = require('./gapcheck.cjs'); // (the sizewalk's touch rule: controls 8 px apart)
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os'); const { execFileSync } = require('node:child_process');
 const argv = process.argv.slice(2); const flag = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
 const FORMS = argv.includes('pc') ? ['pc'] : argv.includes('phone') ? ['phone'] : ['phone', 'pc']; const LANGS = argv.includes('en') ? ['en'] : argv.includes('ar') ? ['ar'] : ['en', 'ar'];
@@ -47,16 +48,23 @@ async function run(br, port, form, lang) {
   await p.waitForFunction(() => !!document.querySelector('.kt-cue'), null, { timeout: 8000 }).catch(() => undefined);
   await p.evaluate(() => { const v = document.querySelector('.kt-video'); v.pause(); v.currentTime = 2; });
   const wake = () => p.evaluate(() => document.querySelector('.kt-player').dispatchEvent(new PointerEvent('pointermove', { bubbles: true })));
-  const tool = (id) => p.evaluate((id) => { const b = document.querySelector(`.kt-player button[data-tool="${id}"]`); if (b) { b.click(); return true; } return false; }, id);
+  const tool = async (id) => { // (A tool the bar had no room for — 8 px between the bar's buttons — is taken from the Tools grid.)
+    const direct = await p.evaluate((id) => { const b = document.querySelector(`.kt-player button[data-tool="${id}"]`); if (b) { b.click(); return true; } return false; }, id); if (direct) return true;
+    await p.evaluate(() => document.querySelector('.kt-player button[data-icon="grid"]')?.click()); await p.waitForSelector('.kt-tool-grid', { timeout: 2000 }).catch(() => undefined);
+    return p.evaluate((id) => { const b = document.querySelector(`.kt-tool-grid button[data-tool="${id}"]`); if (b) { b.click(); return true; } return false; }, id); };
+  // (GAP: the sizewalk's own touch rule over what is on screen, and every strip button 8 px inside its strip's edge.)
+  const gaps = async (name) => { const f = await G.check(p, { pc, rtl: lang === 'ar', scope: '.kt-fstrip, .kt-shotpad' }); const edge = await p.evaluate(() => [...document.querySelectorAll('.kt-fstrip')].flatMap((st) => { const R = st.getBoundingClientRect(); return [...st.querySelectorAll('.kt-fs-btn')].filter((b) => b.getBoundingClientRect().width).map((b) => { const r = b.getBoundingClientRect(); return Math.min(r.left - R.left, R.right - r.right, r.top - R.top, R.bottom - r.bottom); }); })); for (const x of f) console.log(`GAP ${L} ${name} | ${x}`); check(`${L} ${name}: no controls touching, strip buttons 8 px inside their strip`, !f.length && edge.every((e) => e >= 8 - 0.01), { f, edge: edge.filter((e) => e < 8) }); };
   // ---- the sheet
   await wake(); await tool('shot'); await p.waitForSelector('.kt-shotpad', { timeout: 4000 });
   const sheet = await p.evaluate(() => { const acts = [...document.querySelectorAll('.kt-shotpad .kt-fp-acts .btn')]; const ti = document.querySelector('.kt-shotpad .kt-fp-title'); return { acts: acts.map((b) => [b.textContent.trim(), Math.round(b.getBoundingClientRect().width)]), titleH: ti.getBoundingClientRect().height, touching: acts.some((b) => { const r = b.getBoundingClientRect(); return [...b.children].some((c) => { const q = c.getBoundingClientRect(); return q.right > r.right + 1 || q.left < r.left - 1; }); }) }; });
   check(`${L} «Floating controls» in the clip button's place, equal widths, nothing spilling`, sheet.acts.length === 2 && Math.abs(sheet.acts[0][1] - sheet.acts[1][1]) <= 1 && !sheet.acts.some(([x]) => /clip from here|مقطع من هنا/i.test(x)) && !sheet.touching, sheet);
   check(`${L} the title on one line`, sheet.titleH < 26, sheet.titleH);
+  await gaps('Save frame sheet');
   await shot(p, `sheet-${form}-${lang}`);
   // ---- the frame strip
   await p.click('.kt-shotpad [data-act="float"]'); await p.waitForSelector('.kt-fstrip[data-strip="frames"]');
   const fs1 = await p.evaluate(() => { const s = document.querySelector('.kt-fstrip[data-strip="frames"]'); const bs = [...s.querySelectorAll('.kt-fs-btn')]; return { ids: bs.map((b) => b.dataset.id), x: bs.map((b) => Math.round(b.getBoundingClientRect().left)), w: bs.map((b) => Math.round(b.getBoundingClientRect().width)), h: bs.map((b) => Math.round(b.getBoundingClientRect().height)), sheet: !!document.querySelector('.kt-shotpad') }; });
+  await gaps('frame strip alone');
   const want = pc ? 40 : 48; const inOrder = fs1.x.every((x, i) => i === 0 || (lang === 'ar' ? x < fs1.x[i - 1] : x > fs1.x[i - 1]));
   check(`${L} frame strip: back · camera · forward · subtitles · close, equal ${want} px, ${lang === 'ar' ? 'mirrored' : 'left to right'}`, fs1.ids.join() === 'back,shot,fwd,subs,close' && fs1.w.every((w) => w === want) && fs1.h.every((x) => x === want) && inOrder && !fs1.sheet, fs1);
   const t0 = await p.evaluate(() => document.querySelector('.kt-video').currentTime);
@@ -101,6 +109,7 @@ async function run(br, port, form, lang) {
   const ab = await p.evaluate(() => { const s = document.querySelector('.kt-fstrip[data-strip="ab"]'); const bs = [...s.querySelectorAll('.kt-fs-btn')]; const f = document.querySelector('.kt-fstrip[data-strip="frames"]').getBoundingClientRect(), a = s.getBoundingClientRect(); return { ids: bs.map((b) => b.dataset.id), x: bs.map((b) => Math.round(b.getBoundingClientRect().left)), cut: bs.find((b) => b.dataset.id === 'cut').disabled, overlap: a.left < f.right && a.right > f.left && a.top < f.bottom && a.bottom > f.top }; });
   check(`${L} A/B strip: A · × · B · subtitles · scissors, A first in reading order, the scissors off`, ab.ids.join() === 'a,clear,b,subs,cut' && (lang === 'ar' ? ab.x[0] > ab.x[2] : ab.x[0] < ab.x[2]) && ab.cut, ab);
   check(`${L} both strips at once never overlap`, !ab.overlap, ab);
+  await gaps('both strips at once');
   await p.click('.kt-fstrip[data-strip="ab"] [data-id="b"]'); await p.waitForTimeout(100);
   check(`${L} B before A refused (the button shakes, nothing set)`, await p.evaluate(() => document.querySelector('.kt-fstrip[data-strip="ab"] [data-id="b"]').classList.contains('shake') && document.querySelector('.kt-fstrip[data-strip="ab"] [data-id="cut"]').disabled));
   await p.evaluate(() => { document.querySelector('.kt-video').currentTime = 3; }); await p.waitForTimeout(200); await p.click('.kt-fstrip[data-strip="ab"] [data-id="a"]');
@@ -122,10 +131,10 @@ async function run(br, port, form, lang) {
   await p.evaluate(() => { const s = document.querySelector('.kt-fstrip[data-strip="frames"]'); const r = s.getBoundingClientRect(); const o = { bubbles: true, pointerId: 7, clientX: r.left + 3, clientY: r.top + r.height / 2 }; s.dispatchEvent(new PointerEvent('pointerdown', o)); window.dispatchEvent(new PointerEvent('pointermove', { ...o, clientX: 30, clientY: 300 })); window.dispatchEvent(new PointerEvent('pointermove', { ...o, clientX: -400, clientY: 200 })); window.dispatchEvent(new PointerEvent('pointerup', o)); });
   const moved = await p.evaluate(() => { const r = document.querySelector('.kt-fstrip[data-strip="frames"]').getBoundingClientRect(); return { l: r.left, t: r.top, kept: Object.keys(localStorage).filter((k) => k.startsWith('kt.player.strip.frames.')) }; });
   check(`${L} dragged: kept inside the screen, its place remembered for this orientation`, moved.l >= 8 && moved.l < box0.x && moved.kept.length === 1, moved);
-  await p.click('.kt-fstrip[data-strip="frames"] [data-id="close"]'); await wake(); await tool('shot'); await p.waitForSelector('.kt-shotpad'); await p.click('.kt-shotpad [data-act="float"]'); await p.waitForSelector('.kt-fstrip[data-strip="frames"]'); await p.waitForTimeout(100);
+  await p.click('.kt-fstrip[data-strip="frames"] [data-id="close"]'); await p.waitForTimeout(200); await gaps('A/B strip alone'); await wake(); await tool('shot'); await p.waitForSelector('.kt-shotpad'); await p.click('.kt-shotpad [data-act="float"]'); await p.waitForSelector('.kt-fstrip[data-strip="frames"]'); await p.waitForTimeout(100);
   const again = await p.evaluate(() => Math.round(document.querySelector('.kt-fstrip[data-strip="frames"]').getBoundingClientRect().left));
   check(`${L} shown again where it was left`, Math.abs(again - moved.l) <= 2, { again, was: moved.l });
-  if (!pc) { await p.setViewportSize({ width: 915, height: 412 }); await p.waitForTimeout(500); const ls = await p.evaluate(() => { const r = document.querySelector('.kt-fstrip[data-strip="frames"]').getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0 && r.top >= 0; }); check(`${L} landscape: inside the screen`, ls); await shot(p, `strip-landscape-${lang}`); await p.setViewportSize({ width: 412, height: 915 }); await p.waitForTimeout(300); }
+  if (!pc) { await p.setViewportSize({ width: 915, height: 412 }); await p.waitForTimeout(500); const ls = await p.evaluate(() => { const r = document.querySelector('.kt-fstrip[data-strip="frames"]').getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0 && r.top >= 0; }); check(`${L} landscape: inside the screen`, ls); await gaps('both strips, landscape'); await shot(p, `strip-landscape-${lang}`); await p.setViewportSize({ width: 412, height: 915 }); await p.waitForTimeout(300); }
   else await shot(p, `strip-pc-${lang}`);
   if (!pc) await shot(p, `strip-portrait-${lang}`);
   check(`${L} no page errors`, !errors.length, errors);

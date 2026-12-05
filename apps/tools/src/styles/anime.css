@@ -1209,3 +1209,18 @@ html.pc .kt-sublang-add { min-height: 40px; }
 .kt-sublang-sheet .kt-sublang-picks { max-height: 60vh; overflow-y: auto; }
 .kt-sublang-sheet .kt-sublang-pick { min-height: 48px; }
 html.pc .kt-sublang-sheet .kt-sublang-pick { min-height: 40px; }
+
+/* ---------- (GAP2) the player's own surfaces: controls never touch (--tap-gap), the space on the container ---------- */
+.kt-row.buttons, .kt-tools, .kt-top-tools, .kt-bottom { gap: var(--tap-gap, 8px); }
+@media (max-width: 340px) { .kt-top { gap: var(--tap-gap, 8px); padding-inline: 2px; } .kt-top .kt-title { min-width: 40px; } }
+.progress-ctl { gap: var(--tap-gap, 8px); }
+.cut-opts, .cut-nudges, .kt-shotpad .kt-fp-nav, .kt-fp-seg { gap: var(--tap-gap, 8px); }
+.cut-end { gap: var(--tap-gap, 8px) 10px; }
+body:has(.kt-player) .sheet:not(.as-menu):not(.update-sheet) > .sheet-head { padding-bottom: var(--tap-gap, 8px); }
+body:has(.kt-player) .sheet-body > * + :is(input[type=range], .switch-row, .row, .field, .btn, .pick-btn, .progress-ctl, .kt-eq),
+body:has(.kt-player) .sheet-body > input[type=range] + * { margin-top: var(--tap-gap, 8px); }
+.kt-fstrip { gap: var(--tap-gap, 8px); padding: var(--tap-gap, 8px); } /* (GAP2: the strips' buttons never touch each other nor the strip's edge) */
+.stream-tools, .stream-filters { gap: var(--tap-gap, 8px); } /* (GAP2: the stream picker's filter chips, sort and refresh: --tap-gap both ways) */
+html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
+.stream-tools { row-gap: var(--tap-gap, 8px); }
+.stream-group, .result-wrap { gap: var(--tap-gap, 8px); } /* (GAP2: the picker's rows and each row's Play button) */
