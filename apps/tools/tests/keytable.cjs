@@ -14,7 +14,7 @@ const d = K.keysOf({});
 ok('old keys kept: Space/K, ←/→, , and ., S, A, I/O', d.playPause.includes('Space') && d.playPause.includes('KeyK') && d.seekBack.includes('ArrowLeft') && d.frameBack[0] === 'Comma' && d.frameFwd[0] === 'Period' && d.savePicture.includes('KeyS') && d.abLoop[0] === 'KeyA' && d.setA[0] === 'KeyI' && d.setB[0] === 'KeyO');
 ok('new: PrintScreen saves, Shift+PrintScreen without subtitles, Ctrl+PrintScreen the sheet', d.savePicture.includes('PrintScreen') && d.savePictureClean[0] === 'Shift+PrintScreen' && d.shotSheet[0] === 'Ctrl+PrintScreen');
 ok('new: Ctrl+T a clip, Ctrl+Shift+T Capture, Ctrl+Shift+F the floating strip, \\ clears A/B', d.clipMark[0] === 'Ctrl+KeyT' && d.captureScenes[0] === 'Ctrl+Shift+KeyT' && d.frameStrip[0] === 'Ctrl+Shift+KeyF' && d.clearAb[0] === 'Backslash');
-ok('the subtitles toggles listed with no default key', d.toggleShotSubs.length === 0 && d.toggleClipSubs.length === 0);
+ok('the subtitles toggles have keys (KEYS1: every action a key)', d.toggleShotSubs[0] === 'Ctrl+Shift+KeyS' && d.toggleClipSubs[0] === 'Ctrl+Shift+KeyC');
 const all = Object.entries(d).flatMap(([id, ks]) => ks.map((k) => `${k}`)); ok('no default key used twice', new Set(all).size === all.length, all.filter((k, i) => all.indexOf(k) !== i));
 ok('every action is in one of the five groups', K.KEY_ACTIONS.every((a) => K.KEY_GROUPS.includes(a.group)));
 // ---- events → combos (layout independent)

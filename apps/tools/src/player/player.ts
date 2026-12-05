@@ -415,7 +415,7 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- gestures on the stage
   const EDGE = 28; const phoneUi = (): boolean => !document.documentElement.classList.contains('pc');
-  let tapTimer = 0; let lastTap = 0; let lastTapZone = -1; let pressTimer = 0; let pressing = false; let heldSpeed = 0; let gesture: 'none' | 'seek' | 'volume' | 'bright' | 'pinch' = 'none'; let start = { x: 0, y: 0, t: 0, vol: 1, br: 1 }; const pts = new Map<number, { x: number; y: number }>(); let pinchStart = 0; let zoomStart = 1; let moved = false; let edgeStart = false; let track = new Track(0, 0);
+  let tapTimer = 0; let lastTap = 0; let lastTapZone = -1; let pressTimer = 0; let pressing = false; let heldSpeed = 0; let gesture: 'none' | 'seek' | 'volume' | 'bright' | 'pinch' | 'speed' = 'none'; let speedStart = 1; let lastCtrlTap = 0; let start = { x: 0, y: 0, t: 0, vol: 1, br: 1 }; const pts = new Map<number, { x: number; y: number }>(); let pinchStart = 0; let zoomStart = 1; let moved = false; let edgeStart = false; let track = new Track(0, 0);
   let seekAcc = { side: 0, total: 0, timer: 0 };
   stage.addEventListener('pointerdown', (e) => {
     dismissHint();
@@ -425,12 +425,19 @@ export function openPlayer(src: PlayerSource): void {
     edgeStart = pts.size === 1 && (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE);
     if (pts.size === 2 && P.pinchZoom) { const [a, b] = [...pts.values()]; pinchStart = Math.hypot(a.x - b.x, a.y - b.y); zoomStart = zoom; gesture = 'pinch'; window.clearTimeout(pressTimer); return; }
     start = { x: e.clientX, y: e.clientY, t: video.currentTime, vol: video.volume * boost, br: brightness }; gesture = 'none'; track = new Track(e.clientX, e.clientY);
+    // (KEYS1, a computer: Ctrl + drag up/down = the speed — up faster, down slower, 1× held near the start; no selection, no seek, no tap.)
+    if (e.ctrlKey && e.pointerType === 'mouse' && !phoneUi() && pts.size === 1) { e.preventDefault(); gesture = 'speed'; speedStart = speed; window.clearTimeout(pressTimer); return; }
     pressTimer = window.setTimeout(() => { if (moved || pts.size !== 1) return; pressing = true; heldSpeed = speed * getPrefs().longPressSpeed; video.playbackRate = heldSpeed; flashText(`${localDigits(heldSpeed)}× ${getPrefs().holdSwipeSpeed ? '⇆' : ''}`, true); root.classList.add('holding'); if (navigator.vibrate) navigator.vibrate(10); }, 450);
   });
   stage.addEventListener('pointermove', (e) => {
     if (locked) return; const p = pts.get(e.pointerId); if (!p) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (gesture === 'pinch' && pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); zoom = Math.max(1, Math.min(6, zoomStart * (d / pinchStart))); applyTransform(); flashText(`${localDigits(Math.round(zoom * 100))}%`); return; }
     const dx = e.clientX - start.x, dy = e.clientY - start.y; track.add(e.clientX, e.clientY);
+    if (gesture === 'speed') {
+      if (Math.abs(dy) > 4) moved = true;
+      let v = speedStart * Math.pow(2, -dy / 150); v = Math.max(0.25, Math.min(4, Math.round(v * 20) / 20)); if (Math.abs(v - 1) < 0.08) v = 1;
+      if (v !== speed) setSpeed(v); flashText(`${localDigits(speed)}×`, true); return;
+    }
     // Held for speed: a swipe sideways changes it (a quarter for each 40 px), another player's way.
     if (pressing) { if (getPrefs().holdSwipeSpeed && Math.abs(dx) > 20) { const v = Math.max(0.25, Math.min(8, Math.round((speed * getPrefs().longPressSpeed + Math.trunc(dx / 40) * 0.25) * 100) / 100)); if (v !== heldSpeed) { heldSpeed = v; video.playbackRate = v; flashText(`${localDigits(v)}×`, true); } } return; }
     if (!moved && Math.hypot(dx, dy) > 18) { moved = true; window.clearTimeout(pressTimer); }
@@ -470,6 +477,7 @@ export function openPlayer(src: PlayerSource): void {
     if (pressing) { pressing = false; root.classList.remove('holding'); if (getPrefs().rememberHoldSpeed && heldSpeed && speed) updatePrefs({ longPressSpeed: Math.round((heldSpeed / speed) * 100) / 100 }); video.playbackRate = speed; flashText(`${localDigits(speed)}×`); return; }
     if (cancelled) { if (gesture === 'seek') { hidePreview(); (stage as HTMLElement & { _seekTo?: number })._seekTo = undefined; } if (gesture !== 'pinch' || pts.size === 0) gesture = 'none'; moved = false; edgeStart = false; return; }
     if (gesture === 'seek') { const to = (stage as HTMLElement & { _seekTo?: number })._seekTo; if (to !== undefined) seekTo(to); gesture = 'none'; hidePreview(); return; }
+    if (gesture === 'speed') { gesture = 'none'; if (!moved && !cancelled) { const now0 = Date.now(); if (now0 - lastCtrlTap < 350) { setSpeed(1); flashText(`${localDigits(1)}×`); lastCtrlTap = 0; } else lastCtrlTap = now0; } moved = false; return; }
     if (gesture === 'pinch') { if (pts.size === 0) gesture = 'none'; return; }
     if (gesture !== 'none') { gesture = 'none'; return; }
     if (moved || locked) return;
@@ -556,6 +564,11 @@ export function openPlayer(src: PlayerSource): void {
       case 'clipMark': clipMark(); break;
       case 'toggleShotSubs': updatePrefs({ frameSubs: getPrefs().frameSubs !== true }); window.dispatchEvent(new Event('kt-subsprefs')); flashText(getPrefs().frameSubs ? t('frameSubsOn') : t('frameSubsOff')); break;
       case 'toggleClipSubs': updatePrefs({ clipSubs: getPrefs().clipSubs !== true }); window.dispatchEvent(new Event('kt-subsprefs')); flashText(getPrefs().clipSubs ? t('stripClipSubsOn') : t('stripClipSubsOff')); break; case 'captureScenes': void captureSheet(); break;
+      // (KEYS1) the audio delay ±50 ms, the zoom ±10 % (and back to 100 %), the chapters — mpv's keys.
+      case 'audioDelayPlus': case 'audioDelayMinus': setDelay(Math.round((delayNow + (act === 'audioDelayPlus' ? 0.05 : -0.05)) * 100) / 100); flashText(`${t('audioDelay')}: ${localDigits(Math.round(delayNow * 1000))} ms`); break;
+      case 'zoomIn': case 'zoomOut': zoom = Math.max(1, Math.min(6, Math.round((zoom + (act === 'zoomIn' ? 0.1 : -0.1)) * 100) / 100)); applyTransform(); flashText(`${localDigits(Math.round(zoom * 100))}%`); break;
+      case 'zoomReset': zoom = 1; panX = 0; panY = 0; applyTransform(); flashText(`${localDigits(100)}%`); break;
+      case 'chapterNext': case 'chapterPrev': if (!chapters.length) return false; chapterStep(act === 'chapterNext' ? 1 : -1); break;
       case 'nextSub': S.cycleSub(); break; case 'toggleSubs': void S.toggleSubs(); break; case 'nextAudio': cycleAudio(); break; case 'crop': cycleCrop(); break;
       case 'rotate': rotate = ((rotate + 90) % 360) as 0; applyTransform(); flashText(`${localDigits(rotate)}°`); break;
       case 'subDelayMinus': S.nudgeSub(-0.1); break; case 'subDelayPlus': S.nudgeSub(0.1); break; case 'syncHeard': S.syncMark('heard'); break; case 'syncSeen': S.syncMark('seen'); break;
@@ -1166,8 +1179,10 @@ export function openPlayer(src: PlayerSource): void {
   /** The keys, as a list (a computer's keyboard). */
   /** The «?» list: the reader's real keys, from the one key table, by group. */
   function shortcutsSheet() {
-    const sh = openSheet(t('shortcutsTitle'), t('close')); const tbl = KT.keysOf(KT.loadKeys());
+    // (KEYS1: the same table, groups and names as Settings → Shortcuts; the mouse's Ctrl + drag said under it.)
+    KT.setKeyWords({ Space: t('kbSpace') }); const sh = openSheet(t('shortcutsTitle'), t('close')); const tbl = KT.keysOf(KT.loadKeys());
     for (const g of KT.KEY_GROUPS) sh.body.append(h('h4', null, t(`scGroup_${g}` as 'scGroup_playback')), h('div', { class: 'info-list' }, ...KT.KEY_ACTIONS.filter((x) => x.group === g && tbl[x.id].length).map((x) => h('div', { class: 'row' }, h('kbd', { dir: 'ltr' }, x.id === 'seekPercent' ? '0–9' : tbl[x.id].map(KT.comboLabel).join(' / ')), h('span', null, t(x.label as 'scPlayPause'))))));
+    sh.body.append(h('p', { class: 'hint' }, t('scCtrlDragHint')));
   }
   drawTools();
   function moreSheet() {

@@ -413,7 +413,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       groups.add('subtitles', h('div', { class: 'row kt-subs-atonce' }, h('span', null, t('subsAtOnce'), h('small', { class: 'src', style: { display: 'block' } }, t('subsAtOnceHint'))), pickButton(t('subsAtOnce'), [['1', localDigits(1)], ['2', localDigits(2)]], String(getPrefs().subsAtOnce === 1 ? 1 : 2), (v) => updatePrefs({ subsAtOnce: v === '1' ? 1 : 2 }), t('close'))), ...fontRows(plat === 'desktop'));
       groups.add('while', extrasRows(plat === 'desktop', rerender));
       // (PL1: the player's keys, a computer only.)
-      if (plat === 'desktop') groups.add('shortcuts', shortcutRows());
+      // (KEYS1: the player's keys are a section of their own on a computer — Settings → Shortcuts, right after General.)
     }
     // (Another app for each kind of video — src/player/external/settingsRows.ts, loaded with the page's card.)
     if (extSlot) void import('../player/external/settingsRows').then((m) => { const el = m.externalRows(); if (el) extSlot.replaceWith(el); else extSlot.remove(); });
@@ -487,7 +487,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
           ...(Object.keys(cw.removed).length ? [row(t('cwRemovedN', { n: localDigits(Object.keys(cw.removed).length) }), h('button', { type: 'button', class: 'btn tonal small cw-restore', onclick: () => { const was = cwPrefs(); setC({ removed: {} }); offerUndo(t('cwRestored'), () => { setCw(was); rerender(); }); } }, icon('undo'), t('cwRestore')))] : [])] : []),
         row(t('colTitle'), h('button', { type: 'button', class: 'btn tonal small col-manage-btn', onclick: () => collectionsSheet(rerender) }, icon('bookmark'), t('colManage')), t('colSettingHint')));
     })();
-    return [general, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, sounds, player, playerPrefs, screen, battery, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
+    const shortcuts = nativePlatform() === 'desktop' ? card('shortcuts', t('scSettings'), shortcutRows()) : null;
+    return [general, shortcuts, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, sounds, player, playerPrefs, screen, battery, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
   };
   rerender();
   // (Back: a search typed is let go first, then a tab of the bar back to «All»; then Settings is left.)

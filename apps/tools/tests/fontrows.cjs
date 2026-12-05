@@ -67,8 +67,9 @@ async function open(br, port, kind, lang) {
       ok(`${L} the default font's picker: the bundled face first, a search field`, await p.evaluate(() => !!document.querySelector('.sheet input[type=search]') && /KFGQPC Uthman/.test(document.querySelector('.sheet .kt-fontlist .dest-row')?.textContent || '')));
       await shot(p, `fonts-default-pc-${lang}`); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
       // ---- Shortcuts
-      ok(`${L} the Shortcuts group is there`, await sub('shortcuts'));
-      await p.waitForSelector('.kt-key-row');
+      // (KEYS1: Shortcuts is a section of its own on a computer, right after General — no longer a group of Player.)
+      ok(`${L} the Shortcuts section is there`, await p.evaluate(() => { const b = document.querySelector('.settings-nav [data-sec="shortcuts"]'); b?.click(); return !!b; }));
+      await p.waitForSelector('#shortcuts .kt-key-row');
       const row = (id) => `.kt-key-row[data-action="${id}"]`;
       await p.fill('.kt-keys-box input[type=search]', 'PrtSc'); await p.waitForTimeout(150);
       const shown = await p.evaluate(() => [...document.querySelectorAll('.kt-key-row')].map((r) => r.dataset.action));
@@ -85,7 +86,7 @@ async function open(br, port, kind, lang) {
       await p.tap('.sheet [data-act="swap"]'); await p.waitForTimeout(250);
       const sw = await p.evaluate(() => ({ save: [...document.querySelectorAll('.kt-key-row[data-action="savePicture"] .kt-key-chip[data-key]')].map((b) => b.dataset.key), mute: [...document.querySelectorAll('.kt-key-row[data-action="mute"] .kt-key-chip[data-key]')].map((b) => b.dataset.key), kept: localStorage.getItem('kt.player.keys') }));
       ok(`${L} swapped: S↔M, kept on this device`, sw.save[0] === 'KeyM' && sw.mute[0] === 'KeyS' && !!sw.kept, sw);
-      await shot(p, `shortcuts-pc-${lang}`, '.set-sub[data-sub="shortcuts"]');
+      await shot(p, `shortcuts-pc-${lang}`, '#shortcuts');
       // (PERF1: one clean two-column list — every row's keys end at the same x, Reset in a fixed cell, rows 40 px,
       // sticky group headers, mirrored in Arabic.)
       const lay = await p.evaluate(() => { const rtl = document.documentElement.dir === 'rtl'; const rows = [...document.querySelectorAll('.kt-keys .kt-key-row')];
@@ -100,7 +101,9 @@ async function open(br, port, kind, lang) {
       await p.tap(`${row('mute')} .kt-key-chip.add`); await p.keyboard.down('Control'); await p.keyboard.press('KeyW'); await p.keyboard.up('Control'); await p.waitForTimeout(200);
       ok(`${L} a system key refused with the reason`, await p.evaluate(() => /system|للنظام/.test(document.querySelector('.toast')?.textContent || '')));
       await p.tap(`${row('mute')} [data-act="reset"]`); await p.waitForTimeout(150);
-      ok(`${L} Reset one row`, await p.evaluate(() => document.querySelector('.kt-key-row[data-action="mute"] .kt-key-chip[data-key]').dataset.key === 'KeyM'));
+      // (KEYS1: M was swapped to «Save picture»: Mute's default M is not taken back from it — no key does two things; Mute
+      // is left without a key and the row says why.)
+      ok(`${L} Reset one row: its default back, unless another action holds it (then flagged)`, await p.evaluate(() => { const r = document.querySelector('.kt-key-row[data-action="mute"]'); return !r.querySelector('.kt-key-chip[data-key]') && !!r.querySelector('.kt-keys-flag'); }));
       await p.tap('[data-act="reset-all"]'); await p.waitForTimeout(200);
       ok(`${L} Reset all: nothing kept`, await p.evaluate(() => !localStorage.getItem('kt.player.keys')));
       await p.evaluate(() => document.querySelector('.toast-act')?.click()); await p.waitForTimeout(250);
@@ -108,7 +111,7 @@ async function open(br, port, kind, lang) {
       ok(`${L} no page errors`, !errs.length, errs); await ctx.close(); }
     // ---- a phone
     { const { ctx, p, errs, go, sub } = await open(br, port, 'phone', lang); const L = `phone ${lang}:`;
-      ok(`${L} no Shortcuts group on a phone`, await p.evaluate(() => { const s = document.querySelector('.set-sub[data-sub="shortcuts"]'); return !s || s.hidden; }));
+      ok(`${L} no Shortcuts group on a phone`, await p.evaluate(() => { const s = document.querySelector('#shortcuts'); return !s || s.hidden; }));
       await sub('subtitles');
       ok(`${L} «Font folder on this phone», no computer's fonts row`, await p.evaluate(([a, b]) => document.querySelector('.kt-fontdir-title')?.textContent === a && !document.querySelector('#player').textContent.includes(b), [T('Font folder on this phone', 'مجلد الخطوط على هذا الهاتف'), T('Fonts on this computer', 'خطوط هذا الحاسوب')]));
       await p.tap('.kt-fontdir button'); // «Choose a folder»

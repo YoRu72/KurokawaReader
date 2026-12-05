@@ -470,6 +470,7 @@
     "dl1ready.cjs ar --pc": 30,
     "dl1seed.cjs": 20,
     "dl1background.cjs en": 25,
-    "dl1background.cjs ar": 25
+    "dl1background.cjs ar": 25,
+    "pckeys2.cjs": 45
   }
 }

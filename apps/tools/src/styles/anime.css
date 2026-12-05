@@ -1348,3 +1348,5 @@ html[lang='ar'] .kt-subsheet :is(.kt-subhead, .kt-submeta, .kt-subadd, .sheet-he
    never over the subtitles at its bottom; upright, it stays in the black band under the picture. */
 @media (orientation: landscape) { .kt-player .kt-hint { top: max(72px, calc(var(--vr-t, 0px) + var(--vr-h, 100vh) * .14)); bottom: auto; } }
 html.pc .kt-player .kt-hint { top: max(72px, calc(var(--vr-t, 0px) + var(--vr-h, 100vh) * .14)); bottom: auto; }
+/* (KEYS1) A key read as a word in Arabic (المسافة): no tracking, the app's Arabic face for its letters. */
+html[lang='ar'] :is(.kt-key-chip, .sheet kbd) { letter-spacing: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, var(--font-ui, sans-serif); }
