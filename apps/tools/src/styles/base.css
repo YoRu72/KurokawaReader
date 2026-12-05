@@ -2116,6 +2116,7 @@ html:not(.pc) .row-actions .icon-btn, html:not(.pc) .icon-btn.small { min-width:
 /* Buttons in one row of actions: equal widths. */
 .row-actions > .btn { flex: 1 1 140px; justify-content: center; }
 .card .row-actions.wrap > .btn { flex: 1 1 0; white-space: normal; height: auto; min-height: 36px; padding-block: 6px; line-height: 1.25; text-align: center; } /* equal halves in a card's two-button row; a long name (Arabic) takes a second line instead of widening its button */
+.card .row-actions.kt-ep-dels > .btn { min-width: min(100%, 11em); }   /* (two long names: one under the other on a narrow phone, not three lines each) */
 /* Settings → Player → Buffering (src/player/recoverRows.ts): number fields a finger can take; a computer's a little lower. */
 /* (The rows stand 4 px apart on top of their own 4 px padding: a control in one row keeps --tap-gap from the next row.) */
 .kt-buffer-rows, .kt-set-rows { display: flex; flex-direction: column; gap: calc(var(--tap-gap, 8px) / 2); }

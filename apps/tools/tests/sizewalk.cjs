@@ -295,8 +295,8 @@ function audit(cfg) {
         if (area(r) < 0.35 * A) continue; if (stuff.some((q) => q.right > r.left + 2 && q.left < r.right - 2 && q.bottom > r.top + 2 && q.top < r.bottom - 2)) continue; done2.push(p2); add('dead-area', p2, `${R0(100 * area(r) / A)} % of ${sig(m).slice(0, 40)} is empty (${R0(r.right - r.left)}x${R0(r.bottom - r.top)})`); }
     }
   }
-  // positions for the mirror check
-  const rowsOf = new Map(); const rects = live.filter(({ t }) => !hScroll(t)).map(({ t }) => ({ t, r: t.getBoundingClientRect() }));
+  // positions for the mirror check (a group kept left-to-right on purpose, a −/+ number line, is left out)
+  const rowsOf = new Map(); const rects = live.filter(({ t }) => !hScroll(t) && !t.parentElement?.closest('[dir=ltr]')).map(({ t }) => ({ t, r: t.getBoundingClientRect() }));
   for (const x of rects) { const k = Math.round(x.r.top / 8); (rowsOf.get(k) || rowsOf.set(k, []).get(k)).push(x); }
   const pos = rects.map(({ t, r }) => ({ s: sig(t).replace(/ «.*$/, ''), cx: (r.left + r.width / 2) / vw, w: r.width / vw, rn: rowsOf.get(Math.round(r.top / 8)).length }));
   return { out, pos };
