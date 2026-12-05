@@ -52,7 +52,7 @@ const MODS_STUB = () => { window.__calls = []; window.kurokawaTools = { http: (o
 (async () => {
   const esbuild = require(require.resolve('esbuild', { paths: [ROOT, path.join(ROOT, '..', '..')] }));
   const entry = "import * as D from './src/downloads/direct'; import * as Y from './src/video/ytdlp'; import * as V from './src/views/addVideo'; import * as P from './src/downloads/probe'; import * as F from './src/downloads/fallback'; import * as ER from './src/downloads/errors'; import * as PF from './src/downloads/preflight'; import * as T from './src/views/task'; import * as TM from './src/views/taskmap'; import * as I from './src/i18n'; (window as any).__m = { D, Y, V, P, F, ER, PF, T, TM, I };";
-  const bundle = (await esbuild.build({ stdin: { contents: entry, resolveDir: ROOT, loader: 'ts' }, bundle: true, write: false, format: 'iife', logLevel: 'silent', loader: { '.woff2': 'empty', '.png': 'empty', '.svg': 'text' } })).outputFiles[0].text;
+  const bundle = (await esbuild.build({ stdin: { contents: entry, resolveDir: ROOT, loader: 'ts' }, bundle: true, write: false, format: 'iife', logLevel: 'silent', loader: { '.woff2': 'empty', '.ttf': 'empty', '.png': 'empty', '.svg': 'text' } })).outputFiles[0].text;
   const srv = http.createServer((q, r) => {
     let p = decodeURIComponent(q.url.split('?')[0]);
     if (p === '/blank.html') { r.writeHead(200, { 'content-type': 'text/html' }); r.end('<!doctype html><html><body></body></html>'); return; }

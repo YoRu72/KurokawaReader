@@ -4,6 +4,7 @@ import { DECODING_KEYS } from './mpvOptions';
 import { markDecodingChanged } from './decodingState';
 import { engineRows } from './recoverRows';
 import { fontRows as subFontRows } from './subFont';
+import { subLangRows } from './langRows';
 import { h, pickButton } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
@@ -70,10 +71,14 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       pick(t('ppSingleTap'), 'singleTap', [['controls', t('ppSingleTapControls')], ['playpause', t('tapPlayPause')]]), num(t('doubleTapSeek'), 'doubleTapSeek', 3, 120), pick(t('tapLeft'), 'tapLeft', taps), pick(t('tapCentre'), 'tapCentre', taps), pick(t('tapRight'), 'tapRight', taps), num(t('doubleTapArea'), 'doubleTapArea', 15, 45, 5),
       sw(t('swipeSeek'), 'swipeSeek'), num(t('swipeSensitivity'), 'swipeSensitivity', 25, 400, 25, t('swipeSensitivityHint')), ...touchRows(sw(t('swipeVolume'), 'swipeVolume'), sw(t('swipeBrightness'), 'swipeBrightness'), sw(t('swapSides'), 'swapSides', t('swapSidesHint'))), ...phoneRows(sw(t('pinchZoom'), 'pinchZoom'), sw(t('ppPanZoomed'), 'panZoomed')), sw(t('ppSubtitleSwipe'), 'subtitleSwipe', t('ppSubtitleSwipeHint')),
       num(t('longPressSpeed'), 'longPressSpeed', 1.25, 8, 0.25), sw(t('holdSwipeSpeed'), 'holdSwipeSpeed', t('holdSwipeSpeedHint')), sw(t('rememberHoldSpeed'), 'rememberHoldSpeed')),
-    group(t('ppControls'), ['controlsTimeout', 'seekPreview', 'abMarker', 'skipAmount', 'skipSponsor', 'skipSilence', 'heatmap'],
+    group(t('ppControls'), ['controlsTimeout', 'seekPreview', 'abMarker', 'shotOpens', 'frameSubs', 'clipSubs', 'skipAmount', 'skipSponsor', 'skipSilence', 'heatmap'],
       num(t('controlsTimeout'), 'controlsTimeout', 1, 30, 0.5, t('secondsUnit')), sw(t('seekPreview'), 'seekPreview', t('seekPreviewHint')),
       // (The floating A|B marker: on a computer by default, on a phone once switched on.)
       h('label', { class: 'row switch-row' }, h('span', null, t('abMarkerSetting'), h('small', { class: 'src' }, t('abMarkerHint'))), h('input', { type: 'checkbox', 'data-pref': 'abMarker', checked: (p.abMarker ?? 'auto') === 'on' || ((p.abMarker ?? 'auto') === 'auto' && document.documentElement.classList.contains('pc')), onchange: (e: Event) => { set({ abMarker: (e.target as HTMLInputElement).checked ? 'on' : 'off' }); window.dispatchEvent(new Event('kt-abmarker')); } })),
+      // (PL1: the camera button opens the «Save frame» sheet, or straight the floating frame strip.)
+      pick(t('shotOpens'), 'shotOpens', [['sheet', t('shotOpensSheet')], ['strip', t('shotOpensStrip')]]),
+      // (PL1: two stored choices — a picture's and a clip's —, the strips' subtitles buttons and the sheets mirror them.)
+      sw(t('picSubsSetting'), 'frameSubs'), sw(t('clipSubsSetting'), 'clipSubs'),
       num(t('skipAhead'), 'skipAmount', 5, 300, 5), pick(t('skipSponsor'), 'skipSponsor', [['button', t('autoSkipButton')], ['auto', t('autoSkipAuto')], ['off', t('autoSkipOff')]]), sw(t('skipSilence'), 'skipSilence', t('skipSilenceHint')), sw(t('heatmap'), 'heatmap', t('heatmapHint'))),
     group(t('ppPlayback'), ['resume', 'defaultSpeed', 'autoplayNext', 'repeat', 'closeAtEnd', 'watchedAt', 'markWatched', 'keepScreenOn', 'backgroundPlay', 'pipOnLeave', 'orientation', 'autoRotateFull', 'rememberBrightness', 'pitchCorrection', 'rememberAspect', 'autoQueueFolder', 'immersive'],
       sw(t('ppRememberAspect'), 'rememberAspect'), sw(t('ppAutoQueue'), 'autoQueueFolder', t('ppAutoQueueHint')), ...phoneRows(pick(t('ppImmersive'), 'immersive', [['both', t('ppImmersiveBoth')], ['status', t('ppImmersiveStatus')], ['none', t('ppImmersiveNone')]])),
@@ -84,7 +89,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       // (Phones only: a computer has no turn to follow.)
       ...(isPhone() ? [sw(t('ppAutoRotateFull'), 'autoRotateFull', t('ppAutoRotateFullHint'))] : [])),
     group(t('ppSubtitles'), ['autoSubs', 'subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subFont', 'subFontAss', 'subBold', 'subItalic', 'subPos', 'sub2Pos', 'sub2Size', 'subSpeed', 'subForceLtr', 'subAssOverride', 'subCodepage'],
-      langList(t('subPreferredLangs'), t('subPreferredLangsHint'), () => getSettings().subLangs ?? [], (v) => updateSettings({ subLangs: v })),
+      subLangRows(),
       sw(t('autoSubs'), 'autoSubs', t('autoSubsHint')),
       num(t('subSize'), 'subSize', 40, 250, 5, '%'), colour(t('subColor'), 'subColor'), colour(t('subOutlineColor'), 'subOutline'), num(t('subOutlineWidth'), 'subOutlineWidth', 0, 8, 0.5),
       pick(t('subBackground'), 'subBackground', [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]]), num(t('subBgOpacity'), 'subBgOpacity', 0, 100, 5, '%'),

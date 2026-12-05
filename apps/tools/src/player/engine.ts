@@ -1,6 +1,7 @@
 // The engine a source plays on: mpv (Android, the mpv pack) or the web view's own <video>; the element made for it,
 // and mpv's options from the player's settings (the decoder, buffering — buffer.ts —, the reader's own mpv.conf last).
 // Which engine a source gets is engineRule.ts's (views/player.ts asks it).
+import { mpvLangList } from './langPrefs';
 import { getSettings } from '../settings';
 import { h } from '../ui/dom';
 import { memoryOf, type PlayerPrefs } from './prefs';
@@ -12,7 +13,8 @@ import type { PlayerSource } from './source';
 /** Two-letter language codes and the three-letter ones files often carry (mpv matches either). */
 export const ISO3: Record<string, string> = { ar: 'ara', en: 'eng', ja: 'jpn', fr: 'fre,fra', de: 'ger,deu', es: 'spa', it: 'ita', pt: 'por', ru: 'rus', zh: 'chi,zho', ko: 'kor', tr: 'tur', fa: 'per,fas', ur: 'urd', hi: 'hin', id: 'ind', ms: 'may,msa', th: 'tha', vi: 'vie', nl: 'dut,nld', pl: 'pol', uk: 'ukr', sv: 'swe', he: 'heb' };
 /** Languages as mpv's list: each code and its three-letter forms. */
-export const mpvLangs = (ls: string[]): string => ls.flatMap((l) => [l, ISO3[l] ?? '']).filter(Boolean).join(',');
+/** mpv's slang/alang: each language with its three-letter forms, in the reader's order (langPrefs.ts). */
+export const mpvLangs = (ls: string[]): string => mpvLangList(ls).join(',');
 /** The decoder's choices as mpv's options (mpvOptions.ts: the decoding settings, checked), the sound's, and the
  *  reader's own mpv.conf last. `softwareOnce`: this open decodes in software (a decode failure's retry). */
 export const mpvExtra = (P: PlayerPrefs, opt: { softwareOnce?: boolean } = {}): Record<string, string> => {

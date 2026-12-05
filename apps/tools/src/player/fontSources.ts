@@ -1,0 +1,109 @@
+// The places the font resolver (fontResolve.ts) asks, read for one video and its subtitle: the video's attachments,
+// a «fonts»/«attachments» folder beside the video or the subtitle (and a pack's or a torrent's font files), the
+// reader's folder and the fonts added to the app, the computer's installed fonts, the app's own font. Each file named
+// by its own name table (never by its file name). What the drawers take from here: font files' addresses for the
+// page's renderer, their bytes for saved frames, clips and Capture, and the report for the subtitle sheet.
+import { db } from '../db';
+import { getSettings } from '../settings';
+import { readLocal } from './files';
+import { DEFAULT_SUB_FONT, resolveFonts, type FontFile, type FontKind, type FontReport } from './fontResolve';
+
+export interface FontContext {
+  /** The video's own file (its attachments read by ffmpeg), when there is one on the device. */
+  videoPath?: string;
+  /** The subtitle's file, when it is one on the device. */
+  subPath?: string;
+  /** Font files that came with the subtitle (a pack's, a torrent's): their bytes, named or not. */
+  beside?: { ref: string; bytes?: Uint8Array; names?: string[] }[];
+}
+export const BUNDLED_REF = 'bundled:uthman';
+/** The app's own Uthman Taha Naskh: its address (for the page) and its bytes. */
+export const bundledUrl = async (): Promise<string> => new URL((await import('../assets/fonts/UthmanTN1.woff2')).default, new URL('assets/', document.baseURI)).href;
+export const bundledBytes = async (): Promise<Uint8Array> => new Uint8Array(await (await fetch(await bundledUrl())).arrayBuffer());
+/** The same face as a plain TrueType file (UthmanTN1.ttf, made from the woff2 — glyph for glyph): what is written to
+ *  disk for mpv and ffmpeg/libass, whose FreeType may not read WOFF/WOFF2 (the page keeps the smaller woff2). */
+export const BUNDLED_FILE = 'KT-Uthman.ttf';
+/** The default Latin companion: Uthman Taha Naskh has no Latin letters, so a line in the default font (or in a font
+ *  found nowhere) has its Latin letters drawn by the app's own Inter — never «whatever the system has». The page has it
+ *  as its interface font ('Inter'); mpv and ffmpeg/libass get Inter-Regular.ttf (a static Regular copy of the bundled
+ *  Inter.woff2) in the same fonts folder as Uthman, where libass's glyph fallback finds it before any system font.
+ *  Uthman keeps its own digits and punctuation (it has 0-9, ٠-٩, «» ، ؛ ؟ . , : ; ! ( ) -) on every engine. */
+export const LATIN_FAMILY = 'Inter';
+export const LATIN_FILE = 'KT-Latin.ttf';
+export const latinFileBytes = async (): Promise<Uint8Array> => new Uint8Array(await (await fetch(new URL((await import('../assets/fonts/Inter-Regular.ttf')).default, new URL('assets/', document.baseURI)).href)).arrayBuffer());
+export const latinUrl = async (): Promise<string> => new URL((await import('../assets/fonts/Inter.woff2')).default, new URL('assets/', document.baseURI)).href;
+export const bundledFileBytes = async (): Promise<Uint8Array> => new Uint8Array(await (await fetch(new URL((await import('../assets/fonts/UthmanTN1.ttf')).default, new URL('assets/', document.baseURI)).href)).arrayBuffer());
+
+type Lister = (dir: string) => Promise<{ name: string; path: string; dir: boolean; size: number }[]>;
+async function lister(): Promise<Lister> {
+  const d = window.kurokawaTools as unknown as { listDir?(p: string): Promise<{ entries: { name: string; path: string; dir: boolean; size: number }[] }> } | undefined;
+  if (d?.listDir) return async (p) => (await d.listDir!(p)).entries ?? [];
+  const { ktPlugin } = await import('../native'); const p = ktPlugin() as unknown as { listDir?(o: { path: string }): Promise<{ entries: { name: string; path: string; dir: boolean; size: number }[] }> } | null;
+  return async (dir) => (p?.listDir ? (await p.listDir({ path: dir })).entries ?? [] : []);
+}
+const dirOf = (p: string) => p.replace(/[\\/][^\\/]*$/, '');
+/** Font files in a «fonts»/«attachments» folder beside these files (one level in, any case). */
+async function besideFolders(paths: string[]): Promise<{ path: string; size: number }[]> {
+  const ls = await lister(); const out: { path: string; size: number }[] = []; const seen = new Set<string>();
+  for (const p of paths) {
+    const d = dirOf(p); if (!d || seen.has(d)) continue; seen.add(d);
+    for (const e of await ls(d).catch(() => [])) if (e.dir && /^(fonts?|attachments?)$/i.test(e.name)) for (const f of await ls(e.path).catch(() => [])) if (!f.dir && /\.(ttf|otf|ttc|otc)$/i.test(f.name) && out.length < 120) out.push({ path: f.path, size: f.size });
+  }
+  return out;
+}
+
+/** Every font file the places hold (names read; the folder's and the computer's from their kept indexes). */
+export async function gatherFonts(ctx: FontContext): Promise<FontFile[]> {
+  const F = await import('./fonts'); const files: FontFile[] = [];
+  if (ctx.videoPath) try { const E = await import('./embedded'); if (E.canReadEmbedded()) for (const a of await E.attachedFontFiles(ctx.videoPath)) files.push({ kind: 'file', names: a.names, ref: `url:${a.url}`, size: a.size }); } catch { /* none */ }
+  for (const b of ctx.beside ?? []) files.push({ kind: 'beside', names: b.names ?? (b.bytes ? F.familyNames(b.bytes) : []), ref: b.ref });
+  const near = [ctx.videoPath, ctx.subPath].filter((x): x is string => !!x && !/^[a-z]+:\/\//i.test(x));
+  if (near.length) for (const f of await besideFolders(near).catch(() => [])) { const b = await readLocal(f.path).catch(() => null); if (b) files.push({ kind: 'beside', names: F.familyNames(b), ref: `path:${f.path}`, size: f.size }); }
+  for (const x of await F.library().catch(() => [])) files.push({ kind: 'folder', names: x.families, ref: `db:${x.id}`, size: x.size });
+  const st = getSettings();
+  if (st.playerFontsDir) { const ix = (await F.folderIndex().catch(() => null)) ?? []; for (const x of ix) files.push({ kind: 'folder', names: x.families, ref: `path:${x.path}`, size: x.size }); }
+  if (st.playerSystemFonts !== false && window.kurokawaTools) for (const x of await F.systemFonts().catch(() => [])) files.push({ kind: 'computer', names: x.families, ref: `path:${x.path}`, size: x.size });
+  files.push({ kind: 'bundled', names: [DEFAULT_SUB_FONT, 'KT Uthman', 'Uthman Taha Naskh'], ref: BUNDLED_REF });
+  return files;
+}
+
+/** A font's bytes by its reference. */
+export async function fontBytes(ref: string): Promise<Uint8Array | null> {
+  if (ref === BUNDLED_REF) return bundledFileBytes().catch(() => null);
+  if (ref.startsWith('path:')) return readLocal(ref.slice(5)).catch(() => null);
+  if (ref.startsWith('db:')) { const b = await db.getFile(`font:${ref.slice(3)}`).catch(() => null); return b ? new Uint8Array(await b.arrayBuffer()) : null; }
+  if (ref.startsWith('url:')) { try { return new Uint8Array(await (await fetch(ref.slice(4))).arrayBuffer()); } catch { return null; } }
+  return null;
+}
+/** A font's address for the page (made ones listed in `made`, to let go with the renderer). */
+export async function fontUrl(ref: string, made: string[]): Promise<string | null> {
+  if (ref === BUNDLED_REF) return bundledUrl();
+  if (ref.startsWith('url:')) return ref.slice(4);
+  const b = await fontBytes(ref); if (!b) return null; const u = URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>], { type: 'font/ttf' })); made.push(u); return u;
+}
+
+/** The fonts a styled subtitle names, the default when it names none it can find, and its report. */
+export async function resolveFor(ass: string, ctx: FontContext): Promise<{ report: FontReport; files: FontFile[] }> {
+  const F = await import('./fonts'); const files = await gatherFonts(ctx);
+  return { report: resolveFonts(F.fontsUsed(ass), files), files };
+}
+/** For the page's renderer: every file of each found font (all its faces: libass picks bold and italic), and the
+ *  default font as its fallback — never the renderer's own Latin-only one. */
+export async function rendererFonts(ass: string, ctx: FontContext, made: string[]): Promise<{ urls: string[]; fallback: { name: string; url: string }; report: FontReport }> {
+  const { report } = await resolveFor(ass, ctx); const urls: string[] = [];
+  for (const pick of Object.values(report.found)) for (const ref of pick.refs) { if (ref === BUNDLED_REF) continue; const u = await fontUrl(ref, made); if (u && !urls.includes(u)) urls.push(u); }
+  // (The Latin companion loaded too, for the default's missing Latin letters.)
+  const lu = await latinUrl().catch(() => ''); if (lu && !urls.includes(lu)) urls.push(lu);
+  return { urls, fallback: { name: DEFAULT_SUB_FONT.toLowerCase(), url: await bundledUrl() }, report };
+}
+/** For ffmpeg/libass (saved frames, clips, Capture) and mpv: the found fonts' bytes by a file name, with the default
+ *  font among them. */
+export async function fontsForLibass(ass: string, ctx: FontContext): Promise<{ files: { name: string; bytes: Uint8Array }[]; report: FontReport }> {
+  const { report } = await resolveFor(ass, ctx); const out: { name: string; bytes: Uint8Array }[] = []; let i = 0;
+  for (const pick of Object.values(report.found)) for (const ref of pick.refs) { if (ref === BUNDLED_REF) continue; const b = await fontBytes(ref); if (b) out.push({ name: `f${i++}-${(ref.split(/[\\/]/).pop() ?? 'font').replace(/[^\w.-]+/g, '_').slice(-60)}`.replace(/(\.(ttf|otf|ttc|otc))?$/i, (m) => m || '.ttf'), bytes: b }); }
+  const u = await bundledFileBytes().catch(() => null); if (u) out.push({ name: BUNDLED_FILE, bytes: u });
+  const lt = await latinFileBytes().catch(() => null); if (lt) out.push({ name: LATIN_FILE, bytes: lt });
+  return { files: out, report };
+}
+/** How many came from each place, for the sheet's line. */
+export const countOf = (r: FontReport, k: FontKind): number => r.counts[k];

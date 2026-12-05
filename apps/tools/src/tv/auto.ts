@@ -21,7 +21,8 @@ export async function checkFollows(quiet = true): Promise<number> {
         const rs = await (async () => { const { gather } = await import('../streams/gather'); const s = await gather({ kind: 'title', type: 'series', metaId: f.id, season: v.season, episode: v.episode, videoId: v.id, tmdbId: m.tmdb }); await s.done; return s.items().filter((x) => x.url || x.infoHash).map((x) => x.release as TvRelease); })().catch(() => [] as TvRelease[]);
         const best = bestOf(rs, { ...tvPrefs(), quality: (f.quality || tvPrefs().quality) as '1080' });
         if (!best) break;
-        await getEngine().add({ source: best.url ? { url: best.url, ...(best.headers ? { headers: best.headers } : {}) } : { magnet: magnetOf(best) }, name: best.url ? best.title : undefined, sequential: !!best.url, files: !best.url && best.fileIdx !== undefined ? [best.fileIdx] : undefined, meta: { imdbId: f.id, title: m.name, season: v.season, episode: v.episode, cover: m.poster, provider: best.provider, hash: best.hash, fileIdx: best.fileIdx } });
+        const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta({ imdbId: f.id, title: m.name, season: v.season }, { year: m.year })).catch(() => undefined);
+        await getEngine().add({ ...(dir ? { dir } : {}), source: best.url ? { url: best.url, ...(best.headers ? { headers: best.headers } : {}) } : { magnet: magnetOf(best) }, name: best.url ? best.title : undefined, sequential: !!best.url, files: !best.url && best.fileIdx !== undefined ? [best.fileIdx] : undefined, meta: { imdbId: f.id, title: m.name, season: v.season, episode: v.episode, cover: m.poster, provider: best.provider, hash: best.hash, fileIdx: best.fileIdx } });
         n++; toast(t('tvAutoAdded', { title: m.name, s: v.season, e: v.episode }));
         next = { ...next, season: v.season, episode: v.episode + 1 };
       }

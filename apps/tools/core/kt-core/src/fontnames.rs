@@ -1,6 +1,6 @@
 // The family names of the fonts in a few folders — desktop/main.cjs's kt:fontDirs / kt:fontIndex, for the player's
 // subtitles: each font file read by seeking (only its table of contents and its «name» table, a few KB, never the whole
-// font), a collection (.ttc / .otc) for each font in it; names 1 (family), 4 (full name) and 16 (typographic family),
+// font), a collection (.ttc / .otc) for each font in it; names 1 (family), 4 (full name), 6 (PostScript name, PL1) and 16 (typographic family),
 // in Unicode (platforms 0 and 3, UTF-16) or Mac Roman's ASCII part (platform 1, encoding 0, read as Latin-1 as Node's
 // 'latin1' does). Kept between calls: a file is read again only when its size or time changed. Std only, checked
 // alone: `rustc --edition 2021 --test fontnames.rs`.
@@ -81,7 +81,7 @@ fn one(r: &mut dyn At, off: u64, out: &mut Vec<String>) {
             let nid = be16(&t, rr + 6).unwrap_or(0);
             let len = be16(&t, rr + 8).unwrap_or(0) as usize;
             let so = strs + be16(&t, rr + 10).unwrap_or(0) as usize;
-            if !(nid == 1 || nid == 4 || nid == 16) || so + len > t.len() {
+            if !(nid == 1 || nid == 4 || nid == 6 || nid == 16) || so + len > t.len() {
                 continue;
             }
             let mut s = String::new();
@@ -302,6 +302,14 @@ mod tests {
         assert!(families(&mut junk).is_empty());
         let mut short: &[u8] = &f[..30];
         assert!(families(&mut short).is_empty());
+    }
+
+    #[test]
+    fn postscript_name() {
+        // (PL1: a subtitle may name a font by its PostScript name — read too, after the family and the full name.)
+        let f = font(&[(3, 1, 1, utf16("Bahij Jalal")), (3, 1, 4, utf16("Bahij Jalal Regular")), (3, 1, 6, utf16("BahijJalal-Regular")), (3, 1, 5, utf16("Version 1.0"))]);
+        let mut r: &[u8] = &f;
+        assert_eq!(families(&mut r), vec!["Bahij Jalal", "Bahij Jalal Regular", "BahijJalal-Regular"]);
     }
 
     #[test]

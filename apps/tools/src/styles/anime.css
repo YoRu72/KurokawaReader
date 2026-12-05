@@ -111,7 +111,7 @@
 /* (Inside the picture, above the controls only where the picture reaches under them.) */
 .kt-player:not(.hide-ui) .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(var(--kt-bottom-h, 110px) + 10px)); }
 /* (Sized from the picture, as players do — about a nineteenth of its height —, not from the screen.) */
-.kt-cue { font: 600 clamp(15px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100), 84px) / 1.3 var(--sub-font) 'KT Uthman', var(--font-ui), system-ui, sans-serif; color: var(--sub-color); padding: 1px 8px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.kt-cue { font: 600 clamp(15px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100), 84px) / 1.3 var(--sub-font) 'KT Uthman', 'Inter', var(--font-ui), system-ui, sans-serif; color: var(--sub-color); padding: 1px 8px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .kt-player.sub-bold .kt-cue { font-weight: 800; }
 .kt-player[data-sub-bg='shadow'] .kt-cue { text-shadow: 0 0 4px #000, 0 2px 3px #000, 0 0 10px rgb(0 0 0 / .8); }
 .kt-player[data-sub-bg='box'] .kt-cue { background: rgb(0 0 0 / .6); }
@@ -295,10 +295,11 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .kt-eq-band small { font-size: 11px; opacity: .8; }
 .pp-panel { display: flex; flex-direction: column; gap: 8px; }
 .pp-group { border-radius: 16px; background: var(--md-surface-container); padding: 6px 14px 4px; }
-.pp-group > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; list-style: none; }
+.pp-group > summary { min-height: var(--tap, 44px); display: flex; align-items: center; cursor: pointer; list-style: none; }
 .pp-group > summary::-webkit-details-marker { display: none; }
 .pp-group .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; flex-wrap: wrap; }
 .pp-group .row > span { flex: 1 1 10em; min-width: 0; }
+.pp-group > :is(.row, .switch-row) + :is(.row, .switch-row) { margin-top: var(--tap-gap, 8px); } /* (a details can't gap its rows: each row after another keeps --tap-gap) */
 .pp-group .row small { display: block; font-size: 12.5px; color: var(--md-on-surface-dim); } /* (Its own muted ink, not faded: AA on the group's tone.) */
 .dest-row .plain { all: unset; display: flex; align-items: center; gap: 10px; cursor: pointer; flex: 1; min-width: 0; }
 /* The player's sheets: a label and its value apart, chips clear of what follows. */
@@ -365,7 +366,7 @@ body:has(.sheet) .get-card.watch-card { opacity: 0; pointer-events: none; }
 /* TV & Movies search: tags and filters over the results */
 .tv-filters { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; }
 .tv-filters .hint.small { margin: 0; }
-.tv-filters .chip-row.wrap { gap: 6px; }
+.tv-filters .chip-row.wrap { gap: var(--tap-gap, 8px); }
 .tv-filters .tv-genres { max-height: 7.5em; overflow-y: auto; }
 .chip-sep { width: 1px; align-self: stretch; background: var(--outline-variant, rgba(127,127,127,.35)); margin: 2px 4px; }
 
@@ -469,7 +470,7 @@ html.pc .dc-hero-text { inset-inline-start: 48px; bottom: 60px; }
 .dc-chip { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .dc-chip > svg { width: 13px; height: 13px; flex: none; fill: currentColor; stroke: none; }
 .dc-hero-desc { margin: 0; font-size: 14px; line-height: 1.45; opacity: .88; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.dc-hero-dots { position: absolute; inset-inline-start: 20px; bottom: 16px; display: flex; gap: 6px; align-items: center; }
+.dc-hero-dots { position: absolute; inset-inline-start: 20px; bottom: 16px; display: flex; gap: var(--tap-gap, 8px); align-items: center; }
 html.pc .dc-hero-dots { inset-inline-start: 48px; bottom: 26px; }
 .dc-dot { width: 8px; height: 8px; border-radius: 99px; background: rgb(255 255 255 / .55); transition: width var(--dur-med, .3s) var(--ease-spring), background .2s; }
 .dc-dot.on { width: 28px; background: #fff; }
@@ -563,7 +564,9 @@ html.pc .kt-fp-btn:hover { background: rgb(255 255 255 / .12); }
 @media (orientation: portrait) { .kt-framepad { bottom: 170px; } }
 .kt-framepad.kt-shotpad { align-items: stretch; gap: 10px; width: min(340px, calc(100vw - 32px)); box-sizing: border-box; padding: 12px; border-radius: 20px; color: #fff; background: rgb(24 24 28 / .88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgb(255 255 255 / .08); font: 14px/1.35 var(--font-ui), system-ui, sans-serif; }
 .kt-fp-head { display: flex; align-items: center; gap: 8px; }
-.kt-fp-title { font-size: 15px; font-weight: 600; }
+.kt-fp-title { font-size: 15px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+/* (PL1: the time pill shrinks before the title wraps — one line at 360–412 px.) */
+.kt-shotpad .kt-fp-head .kt-fp-info { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kt-shotpad .kt-fp-nav { justify-content: space-between; gap: 6px; }
 .kt-shotpad .kt-fp-nav .kt-fp-btn { flex: 1 1 0; width: auto; height: 44px; }
 .kt-shotpad .kt-fp-head .kt-fp-btn { width: 40px; height: 40px; flex: none; }
@@ -575,7 +578,8 @@ html.pc .kt-fp-btn:hover { background: rgb(255 255 255 / .12); }
 .kt-fp-segbtn.on { background: var(--md-primary); border-color: var(--md-primary); color: var(--md-on-primary); }
 .kt-fp-segbtn:focus-visible, .kt-bigplay:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
 .kt-fp-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.kt-fp-acts .btn { min-height: 44px; height: auto; white-space: normal; justify-content: center; text-align: center; line-height: 1.2; padding: 6px 10px; }
+.kt-fp-acts .btn { min-height: 48px; height: auto; white-space: normal; justify-content: center; text-align: center; line-height: 1.2; padding: 6px 12px; gap: 8px; min-width: 0; }
+.kt-fp-acts .btn svg { flex: none; }
 @media (max-height: 520px) { .kt-framepad.kt-shotpad { bottom: 12px; max-height: calc(100% - 24px - var(--safe-top, 0px)); overflow-y: auto; gap: 8px; padding: 10px; } }
 /* The big play/pause in the middle: with the controls, gone with them (a tap that played or paused shows it a moment). */
 .kt-centre { z-index: 1; }
@@ -622,6 +626,22 @@ html.pc .kt-player .kt-bottom .chip:hover, html.pc .kt-player .kt-bottom .kt-chi
 /* Why the video waits, under the spinner. */
 .kt-centre .kt-wait { position: absolute; top: calc(50% + 40px); padding: 4px 12px; border-radius: 999px; background: rgb(0 0 0 / .55); color: #fff; font: 500 13px/1.3 var(--font-ui), system-ui, sans-serif; white-space: nowrap; }
 .sub-font-btn { max-width: 60%; }
+/* (PL1) the subtitle sheet's fonts line, the font folder rows */
+.kt-fonts-line { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px 12px; margin: 6px 0; border-radius: 14px; background: var(--md-surface-container-high, rgba(255,255,255,.06)); }
+.kt-fonts-line[hidden] { display: none; }
+.kt-fonts-text { display: flex; gap: 8px; align-items: flex-start; line-height: 1.45; }
+.kt-fonts-text .icon { flex: none; margin-top: 2px; }
+.kt-fontdir-group { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; }
+.kt-fontdir-title { font-weight: 600; }
+.kt-fontdir-path { overflow-wrap: anywhere; }
+/* (PERF1) the folder's actions: equal-width tonal buttons, two columns; «Forget» alone at the end */
+.kt-fontdir-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kt-fontdir-grid > .btn { width: 100%; min-width: 0; min-height: 48px; height: auto; justify-content: center; white-space: normal; text-align: center; line-height: 1.25; padding-block: 6px; }
+html.pc .kt-fontdir-grid > .btn { min-height: 40px; }
+.kt-fontdir-forget { display: flex; justify-content: flex-start; }
+.kt-fontdir-forget > .btn { min-height: 48px; }
+html.pc .kt-fontdir-forget > .btn { min-height: 40px; }
+.kt-fontlist { max-height: 60vh; overflow: auto; }
 .sub-font-btn .sub-font-now { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub-font-row { cursor: pointer; border-radius: 14px; }
 .sub-font-row.on { background: color-mix(in srgb, var(--md-primary) 14%, transparent); }
@@ -705,7 +725,12 @@ html[dir='rtl'] .rb-line i { transform-origin: right; }
 @keyframes rb-run { to { transform: scaleX(0); } }
 /* (The floating bars: only a short fade of the whole bar — never a see-through bar to read through.) */
 @keyframes float-in { from { opacity: 0; } }
-.dl-float { bottom: calc(var(--safe-bottom, 0px) + 150px); }
+.dl-float { bottom: calc(var(--safe-bottom, 0px) + 84px); }
+/* (AN3) Docked: a slim bar just above the bottom navigation (its place measured by ui/dlFloat.ts), and the page given
+   the same room at its end while it is shown — never lying over the list. */
+html:not(.pc) .dl-float { inset-inline: 8px; max-width: 560px; padding: 2px 4px 2px 2px; border-radius: 16px; }
+html:not(.pc) .dl-float > button:first-child { padding: 6px 8px; min-height: 48px; }
+body.has-dl-float .view > .body::after { content: ''; display: block; height: var(--dlf-h, 72px); }
 /* (A short screen with the review bar up: the two stacked at the top, never in one spot.) */
 @media (max-height: 600px) { html:not(.pc) body:has(> .review-bar) .dl-float { bottom: auto; top: calc(var(--safe-top, 0px) + 68px + 68px); } }
 html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin: 0; }
@@ -716,14 +741,61 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 .dl-float.failed .dlf-line i { background: var(--md-error); }
 .dl-float.failed .dlf-pct { color: var(--md-error); }
 @media (prefers-reduced-motion: reduce) { .float-bar { animation: none; } .dlf-line i { transition: none; } }
-/* (0.21 P7) A phone's episode row: the picture smaller, the title kept readable — the row's buttons go to a second
-   line at the end when they do not fit beside it (the pen made them four, five with streaming). */
-@media (max-width: 520px) {
-  .ep-row { flex-wrap: wrap; gap: 8px 10px; }
+/* (AN3) An episode row never wraps: its picture, its text (one line each, cut with an ellipsis), and ONE group of
+   buttons that never breaks — the review, «seen» and online buttons live in the row's menu on a phone. */
+.ep-row { flex-wrap: nowrap; }
+/* (Rows are controls of their own: kept 4 px apart, never touching.) */
+.ep-list:not(.ep-grid) { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); }
+.ep-row > .ep-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ep-row .ep-title { display: flex; align-items: center; min-width: 0; }
+.ep-row .ep-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ep-row .ep-title .ep-badge { flex: none; }
+.ep-line2 { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.ep-line2 .ep-when { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ep-actions { display: flex; flex: none; align-items: center; gap: var(--tap-gap, 8px); flex-wrap: nowrap; }
+.ep-chip { display: inline-flex; flex: none; align-items: center; gap: 3px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 18px; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.ep-chip svg { width: 13px; height: 13px; }
+.ep-chip.s-downloaded, .ep-chip.s-ondisk { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.ep-chip.s-downloading, .ep-chip.s-partly { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.ep-chip.s-gone { background: var(--md-error-container); color: var(--md-on-error-container); }
+.ep-row .ep-prog { margin-top: 3px; }
+.ep-summary { margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
+.ep-main-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ep-filters { display: flex; align-items: center; gap: 6px; padding: 8px 0 4px; }
+.ep-extras { margin-top: 10px; border-top: 1px solid var(--md-outline-variant); padding-top: 8px; }
+.ep-extras summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; color: var(--md-on-surface-variant); }
+.ep-extra-row { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+.ep-extra-row .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-pic img { transition: filter .2s; }
+/* (Hide spoilers: the picture and the title blurred until the episode is watched.) */
+.ep-row.spoil .ep-pic img { filter: blur(10px) saturate(.7); transform: scale(1.1); }
+.ep-row.spoil .ep-name { filter: blur(5px); }
+.pick-skipped { display: flex; align-items: center; gap: 6px; color: var(--md-primary); }
+.pick-skipped svg { width: 16px; height: 16px; }
+@media (min-width: 601px) { .ep-row .ep-narrow { display: none; } }
+@media (max-width: 600px) {
+  /* (A phone: the state chip on its own line, the «1080p · group · size» or date line under it — cut at its end only;
+     a row with its own bar drops that line for the bar. Lines kept tight so the row stays within picture + 24 px.) */
+  .ep-row .ep-text { gap: 1px; }
+  .ep-row .ep-title { line-height: 18px; }
+  .ep-line2 { flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; }
+  .ep-line2 .ep-chip { line-height: 16px; font-size: 11px; }
+  .ep-line2 .ep-when { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 15px; font-size: 11.5px; }
+  .ep-text:has(.ep-prog) .ep-line2 .ep-when { display: none; }
+  .ep-row .ep-prog { margin-top: 2px; }
+  .ep-row { gap: 10px; }
   .ep-row .ep-pic { width: 96px; }
-  .ep-row > .grow { flex: 1 1 130px; min-width: 130px; }
-  .ep-row > .grow + .icon-btn { margin-inline-start: auto; }
+  .ep-actions .ep-wide { display: none; }
+  .ep-main-actions { flex-direction: column; align-items: stretch; }
+  .ep-main-actions > .btn { flex: none; justify-content: center; min-height: 48px; }
 }
+@media (max-width: 380px) { .ep-row .ep-pic { width: 84px; } .ep-row { gap: 8px; } }
+/* (A computer: wider pictures, and a grid when chosen — remembered on this device.) */
+html.pc .ep-row .ep-pic { width: 160px; }
+html.pc .ep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+html.pc .ep-grid .ep-row { flex-direction: column; align-items: stretch; border: 1px solid var(--md-outline-variant); border-radius: 16px; padding: 8px; gap: 8px; }
+html.pc .ep-grid .ep-row .ep-pic { width: 100%; }
+html.pc .ep-grid .ep-actions { justify-content: flex-end; }
 /* (0.21 P7) The subtitles sheet's pack row: its name, its place and its count each on a line of their own (they ran
    together). */
 .pack-current .grow { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
@@ -955,18 +1027,28 @@ input.cap-swatch { background: none; }
 .cap-mode { margin-block: 4px 10px; }
 .cap-actions .btn { white-space: normal; height: auto; min-height: 44px; line-height: 1.2; text-align: center; padding: 6px 12px; }
 
-/* Tools 0.24 (CP3): the floating A|B marker and the file's segments on the seek bar (src/player/player.ts). */
-.kt-abpill { position: absolute; top: 18%; inset-inline-end: 16px; z-index: 6; display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 999px; background: color-mix(in srgb, var(--md-surface-container-high, #2a2d36) 86%, transparent); box-shadow: 0 2px 10px rgba(0,0,0,.35); touch-action: none; cursor: grab; transition: opacity .2s; }
-.kt-abpill[hidden] { display: none; }
-.kt-abgrip { width: 6px; height: 26px; border-radius: 3px; margin-inline: 3px 1px; background: repeating-linear-gradient(to bottom, var(--md-outline, #8e909a) 0 2px, transparent 2px 5px); }
-.kt-abpill button { width: 42px; height: 42px; border-radius: 50%; border: 0; font-weight: 700; font-size: 16px; cursor: pointer; background: var(--md-surface-container-highest, #343741); color: var(--md-on-surface, #e3e2e9); }
-.kt-abpill .kt-ab-a { background: var(--md-primary-container, #3a4473); color: var(--md-on-primary-container, #dde1ff); }
-.kt-abpill .kt-ab-b { background: var(--md-tertiary-container, #5a3d5c); color: var(--md-on-tertiary-container, #ffd6fb); }
-.kt-abpill.pending .kt-ab-a { outline: 3px solid var(--md-primary, #b9c3ff); outline-offset: 1px; }
-.kt-abpill.pending .kt-ab-b { animation: kt-ab-pulse 1.2s ease-in-out infinite; }
-@keyframes kt-ab-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--md-tertiary, #e0b8e0) 35%, transparent); } }
-html:not(.pc) .kt-abpill button { width: 52px; height: 52px; font-size: 18px; }
-.kt-player.hide-ui .kt-abpill:not(.pending) { opacity: 0; pointer-events: none; }
+/* Tools 0.24 (CP3) the file's segments on the seek bar; PL1: the floating strips (src/player/floatStrip.ts) — the
+   frame strip and the A/B strip (which took the A|B pill's place): four equal targets in a rounded pill of the dark
+   surface, a little see-through; dragged by its body; it stays while the controls hide. */
+.kt-fstrip { position: absolute; z-index: 7; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; background: color-mix(in srgb, var(--md-surface-container, #1d1f24) 88%, transparent); border: 1px solid color-mix(in srgb, var(--md-outline-variant, #44464f) 80%, transparent); box-shadow: 0 2px 12px rgb(0 0 0 / .35); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); touch-action: none; user-select: none; cursor: grab; color: var(--md-on-surface, #e3e2e9); }
+.kt-fstrip.dragging { cursor: grabbing; box-shadow: 0 6px 20px rgb(0 0 0 / .45); }
+.kt-fs-btn { all: unset; box-sizing: border-box; position: relative; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 999px; cursor: pointer; color: inherit; font-weight: 700; font-size: 18px; }
+html.pc .kt-fs-btn { width: 40px; height: 40px; font-size: 16px; }
+.kt-fs-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+html.pc .kt-fs-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--md-on-surface, #fff) 10%, transparent); }
+.kt-fs-btn:active:not(:disabled) { background: color-mix(in srgb, var(--md-on-surface, #fff) 16%, transparent); }
+.kt-fs-btn:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 1px; }
+.kt-fs-btn:disabled { opacity: .38; cursor: default; }
+.kt-fs-btn.on { color: var(--md-primary, #b9c3ff); }
+.kt-fs-sub { position: absolute; bottom: 2px; inset-inline: 0; text-align: center; font: 600 9px/1 ui-monospace, Menlo, monospace; color: var(--md-on-surface-variant, #c5c6d0); direction: ltr; pointer-events: none; }
+.kt-fs-btn.has-sub > b { transform: translateY(-4px); }
+.kt-fs-btn.ticked::after { content: '✓'; position: absolute; top: -4px; inset-inline-end: -2px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: var(--md-primary); color: var(--md-on-primary); animation: kt-fs-tick 1.4s ease forwards; }
+@keyframes kt-fs-tick { 0% { transform: scale(.4); opacity: 0; } 15% { transform: scale(1); opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+.kt-fs-btn.shake { animation: kt-fs-shake .35s ease; }
+@keyframes kt-fs-shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+.kt-fstrip.pending .kt-ab-a { color: var(--md-primary, #b9c3ff); }
+.reduce-motion .kt-fs-btn.shake, .reduce-motion .kt-fs-btn.ticked::after { animation: none; }
+.kt-player.kt-pip .kt-fstrip { display: none; }
 .kt-seek .kt-segr { position: absolute; top: 50%; height: 7px; transform: translateY(-50%); border-radius: 3px; background: color-mix(in srgb, var(--md-tertiary, #e0b8e0) 55%, transparent); box-shadow: inset 0 0 0 1px var(--md-tertiary, #e0b8e0); pointer-events: none; z-index: 1; min-width: 2px; }
 .kt-seek .kt-segp { position: absolute; top: 50%; width: 3px; height: 16px; transform: translateY(-50%); border-radius: 2px; background: var(--md-primary, #b9c3ff); pointer-events: none; z-index: 2; }
 .kt-abdone { position: absolute; z-index: 7; inset-inline: 16px; bottom: 96px; margin-inline: auto; max-width: 560px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; border-radius: 20px; background: var(--md-surface-container-high, #2a2d36); color: var(--md-on-surface, #e3e2e9); box-shadow: 0 4px 18px rgba(0,0,0,.4); }
@@ -1038,7 +1120,7 @@ html.pc .kt-skipseg { min-height: 44px; }
 .kt-pause-syn { margin: 4px 0 0; font-size: 15px; line-height: 1.5; color: #c6c8cc; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .kt-pause-ov.compact { padding: 20px 16px calc(24px + var(--safe-bottom, 0px)); }
 .kt-pause-ov.compact .kt-pause-title { font-size: 20px; } .kt-pause-ov.compact .kt-pause-ep, .kt-pause-ov.compact .kt-pause-time { font-size: 14px; }
-.kt-player.pause-ov .kt-top, .kt-player.pause-ov .kt-bottom, .kt-player.pause-ov .kt-abpill { opacity: 0; pointer-events: none; }
+.kt-player.pause-ov .kt-top, .kt-player.pause-ov .kt-bottom { opacity: 0; pointer-events: none; }
 @keyframes kt-pause-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .kt-pause-ov { animation: none; } }
 /* P08: the sound presets — equal buttons in one row (two rows of two on a narrow phone), none touching. */
@@ -1090,3 +1172,55 @@ html.pc .stream-tools .stream-sort { flex: 0 1 auto; }
 .kt-player .kt-next { bottom: max(calc(96px + var(--safe-bottom, 0px)), calc(var(--kt-bottom-h, 0px) + 12px)); transition: transform .18s ease, opacity .18s ease; }
 html:not(.pc) .kt-player .kt-next { touch-action: none; }
 .kt-player .kt-next.dragging { transition: none; }
+/* (PL1) Settings → Player → Shortcuts (src/player/keyRows.ts) */
+.kt-keys-box .row-actions { align-items: center; }
+.kt-keys-box .search-input { flex: 1 1 200px; min-width: 0; }
+/* (PERF1) one clean two-column list: the action at the start, its keys in one column at the end (the «+» last),
+   Reset in a fixed trailing cell (empty when unchanged) so nothing jumps; rows 40 px; group headers stick. */
+.kt-keys-group { position: sticky; top: var(--kt-keys-sticky, 0px); z-index: 2; margin: 0; padding: 12px 0 4px; font-size: 13px; color: var(--md-on-surface-variant); background: var(--md-surface-container-low); }
+.kt-keys { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); } /* (GAP1: the rows stand --tap-gap apart, the container owns the space) */
+.kt-keys .kt-key-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 76px; align-items: center; column-gap: 12px; min-height: 40px; padding: 0; margin: 0; }
+.kt-keys .kt-key-row > .grow { min-width: 0; text-align: start; }
+.kt-keys .kt-key-chips { justify-content: flex-end; margin: 0; }
+.kt-keys .kt-key-reset { display: flex; justify-content: flex-end; }
+.kt-keys .kt-key-reset .btn { min-height: 40px; padding-inline: 8px; }
+.kt-keys kbd { display: inline-grid; place-items: center; min-width: 40px; height: 40px; padding: 0 12px; border-radius: 10px; font: 600 13px/1 ui-monospace, Menlo, monospace; color: var(--md-on-surface-variant); }
+.kt-key-chips { display: flex; flex-wrap: wrap; gap: var(--tap-gap, 8px); align-items: center; justify-content: flex-end; margin-inline-start: auto; }
+.kt-key-chip { min-width: 40px; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--md-outline-variant); background: var(--md-surface-container-high); color: var(--md-on-surface); font: 600 13px/1 ui-monospace, Menlo, monospace; cursor: pointer; }
+.kt-key-chip.add { display: grid; place-items: center; padding: 0; width: 40px; color: var(--md-on-surface-variant); }
+.kt-key-chip.capturing { border-color: var(--md-primary); color: var(--md-primary); font-family: inherit; }
+.kt-key-chip:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.kt-keys-note { display: block; }
+.kt-fs-btn[aria-pressed='true'] { background: var(--md-primary-container, #3a4473); color: var(--md-on-primary-container, #dde1ff); }
+.kt-key-chip.add svg { width: 18px; height: 18px; }
+/* (PERF1) Settings → Player → Subtitles: the preferred subtitle languages as an ordered list (player/langRows.ts) */
+.kt-sublangs { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); padding: var(--tap-gap, 8px) 0; }
+.kt-sublangs-head { display: flex; flex-direction: column; gap: 2px; }
+.kt-sublangs-title { font-weight: 600; }
+.kt-sublang-list { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); }
+.kt-sublang-row { display: flex; align-items: center; gap: var(--tap-gap, 8px); min-height: 48px; padding: 0 4px; border-radius: var(--sh-md); background: var(--md-surface-container); }
+html.pc .kt-sublang-row { min-height: 40px; }
+.kt-sublang-row .grow { min-width: 0; overflow-wrap: anywhere; }
+html:not(.pc) .kt-sublang-row .icon-btn { width: 48px; height: 48px; }
+html.pc .kt-sublang-row .icon-btn { width: 40px; height: 40px; }
+.kt-sublang-row.dragging { z-index: 2; background: var(--md-surface-container-highest); box-shadow: 0 6px 18px rgb(0 0 0 / .4); transition: none; }
+.kt-sublang-add { align-self: flex-start; min-height: 48px; }
+html.pc .kt-sublang-add { min-height: 40px; }
+.kt-sublang-sheet .kt-sublang-picks { max-height: 60vh; overflow-y: auto; }
+.kt-sublang-sheet .kt-sublang-pick { min-height: 48px; }
+html.pc .kt-sublang-sheet .kt-sublang-pick { min-height: 40px; }
+
+/* ---------- (GAP2) the player's own surfaces: controls never touch (--tap-gap), the space on the container ---------- */
+.kt-row.buttons, .kt-tools, .kt-top-tools, .kt-bottom { gap: var(--tap-gap, 8px); }
+@media (max-width: 340px) { .kt-top { gap: var(--tap-gap, 8px); padding-inline: 2px; } .kt-top .kt-title { min-width: 40px; } }
+.progress-ctl { gap: var(--tap-gap, 8px); }
+.cut-opts, .cut-nudges, .kt-shotpad .kt-fp-nav, .kt-fp-seg { gap: var(--tap-gap, 8px); }
+.cut-end { gap: var(--tap-gap, 8px) 10px; }
+body:has(.kt-player) .sheet:not(.as-menu):not(.update-sheet) > .sheet-head { padding-bottom: var(--tap-gap, 8px); }
+body:has(.kt-player) .sheet-body > * + :is(input[type=range], .switch-row, .row, .field, .btn, .pick-btn, .progress-ctl, .kt-eq),
+body:has(.kt-player) .sheet-body > input[type=range] + * { margin-top: var(--tap-gap, 8px); }
+.kt-fstrip { gap: var(--tap-gap, 8px); padding: var(--tap-gap, 8px); } /* (GAP2: the strips' buttons never touch each other nor the strip's edge) */
+.stream-tools, .stream-filters { gap: var(--tap-gap, 8px); } /* (GAP2: the stream picker's filter chips, sort and refresh: --tap-gap both ways) */
+html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
+.stream-tools { row-gap: var(--tap-gap, 8px); }
+.stream-group, .result-wrap { gap: var(--tap-gap, 8px); } /* (GAP2: the picker's rows and each row's Play button) */

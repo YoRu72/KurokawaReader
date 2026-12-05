@@ -23,7 +23,7 @@ const STUB = () => {
 (async () => {
   const esbuild = require(require.resolve('esbuild', { paths: [path.join(__dirname, '..'), path.join(__dirname, '..', '..', '..')] }));
   const entry = "import * as R from './src/downloads/rules'; import * as B from './src/downloads/background'; import * as X from './src/downloads/extras'; import * as P from './src/downloads/probe'; import * as E from './src/engine'; import * as M from './src/downloads/mega'; import * as S from './src/settings'; (window as any).__m = { R, B, X, P, E, M, S };";
-  const bundle = (await esbuild.build({ stdin: { contents: entry, resolveDir: path.join(__dirname, '..'), loader: 'ts' }, bundle: true, write: false, format: 'iife', logLevel: 'silent', loader: { '.woff2': 'empty', '.png': 'empty', '.svg': 'text' } })).outputFiles[0].text;
+  const bundle = (await esbuild.build({ stdin: { contents: entry, resolveDir: path.join(__dirname, '..'), loader: 'ts' }, bundle: true, write: false, format: 'iife', logLevel: 'silent', loader: { '.woff2': 'empty', '.ttf': 'empty', '.png': 'empty', '.svg': 'text' } })).outputFiles[0].text;
   const srv = http.createServer((q, r) => {
     let p = decodeURIComponent(q.url.split('?')[0]);
     if (p === '/blank.html') { r.writeHead(200, { 'content-type': 'text/html' }); r.end('<!doctype html><html><body></body></html>'); return; }

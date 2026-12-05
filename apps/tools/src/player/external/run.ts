@@ -14,7 +14,9 @@ import { ktPlugin, nativePlatform } from '../../native';
 import { getPrefs, memoryOf, remember } from '../prefs';
 import type { Task } from '../../engine/types';
 import { clampBuffer, extBufferRequest } from '../buffer';
-import { pcMpvArgs } from '../mpvOptions';
+import { pcMpvArgs, pcFontArgs } from '../mpvOptions';
+import { DEFAULT_SUB_FONT } from '../fontResolve';
+import { mpvLangList } from '../langPrefs';
 import { decodingSuspect, resetDecoding, clearDecodingChanged } from '../decodingState';
 import { plan, withPackSubs, androidIntent, androidResult, isWatched, autoPick, pcCaps, chosenCaps, wayOf, isLoopback, type ExtSource, type Platform, type Service, type Ready, type AndroidIntent, type Caps, type Way } from './logic';
 
@@ -190,7 +192,7 @@ export async function playExternally(req: ExtRequest, forceAsk = false, wayNow?:
       const caps = pc!.caps!;
       const hd = Object.fromEntries(Object.entries(req.src.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
       const headers = pl.headerArgs ? { ua: hd['user-agent'], referer: hd.referer } : {};
-      const r = await runDesktop({ player: caps.id, target, title: req.src.name, start, subs: readySubs.map((s) => ({ at: s.at, isDefault: !!s.isDefault })), headers, slang: req.src.slang ?? [], alang: req.src.alang ?? [], ...(req.src.fontsDir ? { fontsDir: req.src.fontsDir } : {}), ...bufferReq(), ...decodingReq(caps.id) }, name);
+      const r = await runDesktop({ player: caps.id, target, title: req.src.name, start, subs: readySubs.map((s) => ({ at: s.at, isDefault: !!s.isDefault })), headers, slang: req.src.slang ?? [], alang: req.src.alang ?? [], ...(req.src.fontsDir ? { fontsDir: req.src.fontsDir } : {}), ...(await fontsReq(caps.id)), ...bufferReq(), ...decodingReq(caps.id) }, name);
       if (caps.id === 'mpv' && r.pos !== undefined) clearDecodingChanged();
       if (!r.reports) { keep = true; void afterUntold(req, name, relay, relayer, temps); return true; }
       letGo(true);
@@ -286,7 +288,29 @@ async function saveSub(s: { url?: string; name: string; headers?: Record<string,
 function bufferReq(): { cache?: { secs: number; readahead: number; mb: number } } { const c = extBufferRequest(clampBuffer(getSettings().playerBuffer, 'pc')); return c ? { cache: c } : {}; }
 /** Decoding for the outside mpv (Settings → Player → Decoding; mpvOptions.ts): nothing when all are at their defaults
  *  (the shell's own arguments as before); the shell keeps only the arguments on its own list. */
-function decodingReq(id: string): { mpv?: string[] } { if (id !== 'mpv') return {}; const a = pcMpvArgs(getPrefs()); return a.length ? { mpv: a } : {}; }
+function decodingReq(id: string): { mpv?: string[] } {
+  if (id !== 'mpv') return {};
+  // (PERF1: and the default subtitle font by name — the reader's choice, else Uthman Taha Naskh — for plain subtitles
+  // and a styled one's missing fonts; its file is in the folders below.)
+  const a = [...pcMpvArgs(getPrefs()), ...pcFontArgs(getPrefs().subFont || DEFAULT_SUB_FONT)]; return a.length ? { mpv: a } : {};
+}
+/** The font folders for mpv beyond a pack's (mpv reads ONE flat folder: the shell makes it from these, sub-folders
+ *  included — extcmd.cjs fontsDirFor / relaylogic.rs fonts_dir_for): the reader's font folder and a folder holding the
+ *  default font as a TrueType file. */
+async function fontsReq(id: string): Promise<{ fontsDirs?: string[] }> {
+  if (id !== 'mpv' && id !== 'iina') return {};
+  const dirs: string[] = []; const user = getSettings().playerFontsDir; if (user) dirs.push(user);
+  try {
+    const d = desk() as unknown as { writeTempBytes?(o: { name: string; b64: string; sub?: string }): Promise<string> } | null;
+    if (d?.writeTempBytes) {
+      const FS = await import('../fontSources'); const b = await FS.bundledFileBytes(); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+      const at = await d.writeTempBytes({ name: FS.BUNDLED_FILE, b64: btoa(s), sub: 'kt-mpv-default-font' }); if (typeof at === 'string' && at) dirs.push(at.replace(/[\\/][^\\/]*$/, ''));
+      // (The Latin companion beside it: Uthman has no Latin letters.)
+      const lb = await FS.latinFileBytes(); let ls = ''; for (let i = 0; i < lb.length; i += 0x8000) ls += String.fromCharCode(...lb.subarray(i, i + 0x8000)); await d.writeTempBytes({ name: FS.LATIN_FILE, b64: btoa(ls), sub: 'kt-mpv-default-font' });
+    }
+  } catch { /* without the default font file: mpv's own then */ }
+  return dirs.length ? { fontsDirs: dirs } : {};
+}
 async function runDesktop(o: unknown, name: string): Promise<{ pos?: number; dur?: number; ended: boolean; reports: boolean }> {
   const d = desk(); if (!d?.extPlayerStart || !d.extPlayerStatus) throw new Error('extPlayerStart');
   const { id, reports } = await d.extPlayerStart(o);
@@ -321,5 +345,5 @@ export function sourceFor(o: { url: string; name: string; localPath?: string; he
   const local = (u: string) => /^(file:|\/|[A-Za-z]:\\)/.test(u);
   return { url: o.url, name: o.name, localPath: o.localPath, headers: o.headers, hls: o.hls ?? /\.m3u8(\?|$)/i.test(o.url), start,
     subs: (o.subtitles ?? []).map((s) => (local(s.url) ? { path: s.url.replace(/^file:\/\//, ''), name: s.name, lang: s.lang, isDefault: s.isDefault } : { url: s.url, name: s.name, lang: s.lang, isDefault: s.isDefault, headers: o.headers })),
-    slang: getSettings().subLangs ?? [], alang: P.audioLangs };
+    slang: mpvLangList(getSettings().subLangs ?? []), alang: mpvLangList(P.audioLangs ?? []) };
 }

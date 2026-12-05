@@ -75,7 +75,7 @@ for (const l of lines) {
 }
 ok('the shared table: at least 13 cases, 2 ASS cases and 4 GIF frames cases', cases.filter((c) => c.kind === 'case').length >= 13 && cases.filter((c) => c.kind === 'asscase').length >= 2 && cases.filter((c) => c.kind === 'framescase').length >= 4);
 for (const c of cases) {
-  if (c.kind === 'asscase') { const got = C.assArabicOnly(c.ins.join('\n'), c.have).ass; ok(`shared ASS case: ${c.name}`, got === c.wants.join('\n'), got); continue; }
+  if (c.kind === 'asscase') { const got = C.assDefaultFont(c.ins.join('\n'), c.have).ass; ok(`shared ASS case: ${c.name}`, got === c.wants.join('\n'), got); continue; }
   if (c.kind === 'framescase') { const sz = C.gifFrameSize(c.q); const got = C.gifFramesArgs(c.q, c.q.out); ok(`shared GIF frames case: ${c.name}`, JSON.stringify(sz) === JSON.stringify(c.size) && JSON.stringify(got) === JSON.stringify(c.want[0][1]), { sz, got }); continue; }
   const got = C.clipAttempts(c.q, c.available, c.phone); ok(`shared case: ${c.name}`, JSON.stringify(got) === JSON.stringify(c.want), { got: got.map((x) => x[0]), want: c.want.map((x) => x[0]) });
 }

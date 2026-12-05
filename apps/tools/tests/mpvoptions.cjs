@@ -52,6 +52,29 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   ok('shell: no decoding asked → the arguments exactly as before', eq(sh(), before) && eq(sh([]), before), sh());
   ok('shell: a hwdec asked in place of auto-safe, the rest after it', eq(sh(['--hwdec=no', '--deband=yes']), ['--hwdec=no', '--deband=yes', ...before.slice(1)]), sh(['--hwdec=no', '--deband=yes']));
   ok('shell: unknown arguments dropped, one per option, not a string → dropped', eq(sh(['--glsl-shaders=/tmp/x', '--hwdec=auto', '--hwdec=no', '--script=/x.lua', 5, '--deband=no']), ['--hwdec=auto', ...before.slice(1)]));
+  // (PERF1: the default font by name on a computer's mpv — one rule on the page, the shell and its Rust twin — and the
+  // font folders as mpv's ONE flat folder, sub-folders included.)
+  ok('computer: --sub-font=<the default family> made by the page', eq(M.pcFontArgs('KFGQPC Uthman Taha Naskh'), ['--sub-font=KFGQPC Uthman Taha Naskh']) && eq(M.pcFontArgs(''), []) && eq(M.pcFontArgs('a\nb'), []) && eq(M.pcFontArgs('x'.repeat(129)), []));
+  ok('the same --sub-font rule on the page and in the shell', M.SUB_FONT_ARG.source === X.SUB_FONT_ARG.source);
+  const relay = fs.readFileSync(path.join(__dirname, '..', 'desktop-tauri/src-tauri/src/relaylogic.rs'), 'utf8');
+  ok('the Rust shell: the same decoding list and a --sub-font rule (1..128, no control characters)', eq(JSON.parse('[' + /MPV_DECODING: \[&str; \d+\] = \[([^\]]*)\]/.exec(relay)[1] + ']').sort(), [...M.PC_ALLOWED_ARGS].sort()) && /strip_prefix\("--sub-font="\)/.test(relay) && /\(1\.\.=128\)\.contains/.test(relay) && /is_control/.test(relay));
+  ok('shell: --sub-font kept (after the decoding ones), a broken one dropped', eq(sh(['--deband=yes', '--sub-font=KFGQPC Uthman Taha Naskh', '--sub-font=\u0007bad']), ['--hwdec=auto-safe', '--deband=yes', '--sub-font=KFGQPC Uthman Taha Naskh', ...before.slice(1)]), sh(['--deband=yes', '--sub-font=KFGQPC Uthman Taha Naskh']));
+  {
+    const os = require('node:os'); const R0 = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-mpvfonts-')); const U = path.join(R0, 'user'), D = path.join(R0, 'def'), DEST = path.join(R0, 'mpv-fonts');
+    fs.mkdirSync(path.join(U, 'a', 'b'), { recursive: true }); fs.mkdirSync(D); fs.writeFileSync(path.join(U, 'top.ttf'), '0123'); fs.writeFileSync(path.join(U, 'a', 'Regular.otf'), '01234'); fs.writeFileSync(path.join(U, 'a', 'b', 'Regular.otf'), '012345'); fs.writeFileSync(path.join(U, 'a', 'notes.txt'), 'x'); fs.writeFileSync(path.join(D, 'KT-Uthman.ttf'), 'ttf');
+    const r = X.check({ target: 'https://cdn.test/v.mkv', fontsDirs: [U, D, path.join(R0, 'unplugged')] }, []);
+    ok('shell: font folders checked; one not there left out (not refused); relative refused', !r.error && eq(r.req.fontDirs, [U, D]) && X.check({ target: 'https://cdn.test/v.mkv', fontsDirs: ['rel/x'] }, []).error === 'fonts', r);
+    ok('one flat folder: a single folder with no sub-folders passed as it is', X.fontsDirFor([D], DEST) === D && X.fontsDirFor([], DEST) === '');
+    const got = X.fontsDirFor(r.req.fontDirs, DEST); const names = fs.readdirSync(DEST);
+    ok('one flat folder: sub-folders\' fonts and the default font mirrored, same names kept apart, no non-font', got === DEST && names.length === 4 && names.filter((n) => n.endsWith('-Regular.otf')).length === 2 && names.some((n) => n.endsWith('-KT-Uthman.ttf')), names);
+    const ino = fs.statSync(path.join(DEST, names.find((n) => n.endsWith('-top.ttf')))).ino; X.fontsDirFor(r.req.fontDirs, DEST);
+    ok('one flat folder: incremental (an unchanged file left as it is)', fs.statSync(path.join(DEST, names.find((n) => n.endsWith('-top.ttf')))).ino === ino);
+    fs.rmSync(path.join(U, 'top.ttf')); X.fontsDirFor(r.req.fontDirs, DEST);
+    ok('one flat folder: a font gone from the folders removed', fs.readdirSync(DEST).length === 3);
+    X.fontsDirFor(r.req.fontDirs, DEST, { files: 1, bytes: 1 << 30 }); ok('one flat folder: capped', fs.readdirSync(DEST).length === 1);
+    const a = X.build('mpv', { ...r.req, fontsDir: X.fontsDirFor(r.req.fontDirs, DEST) }).args; ok('mpv gets --sub-fonts-dir=<the flat folder>', a.includes(`--sub-fonts-dir=${DEST}`), a);
+    fs.rmSync(R0, { recursive: true, force: true });
+  }
   ok('shell: a program picked by hand takes none of it', !X.build('chosen', X.check({ target: 'https://cdn.test/v.mkv', mpv: ['--deband=yes'] }, []).req, '{url}').args.some((x) => /deband/.test(x)));
   // ---- defaults and rows
   ok('defaults are default on both; a row the platform does not show does not count', M.decodingIsDefault('android', {}) && M.decodingIsDefault('pc', {}) && !M.decodingIsDefault('android', { deband: true }) && M.decodingIsDefault('pc', { decodeRetrySw: false }) && M.decodingIsDefault('pc', { hwdec: 'direct' }));

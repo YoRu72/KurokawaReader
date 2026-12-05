@@ -49,6 +49,10 @@ export interface Settings {
   animBgLib?: unknown[];
   /** The download folder (a path, or a content: URI on Android); '' = the engine's default. */
   downloadDir: string;
+  /** (AN3-E) The folder layout under a picked root (KurokawaTools/Anime, TV, Movies, Downloads), each section overridable. */
+  dlLayout?: import("./downloads/layout").Layout;
+  /** (AN3) Finished downloads tidied into the folder layout (a batch's wrapper dropped); on unless turned off. */
+  dlTidy?: boolean;
   /** Folders chosen lately in the Add sheet, newest first. */
   recentDirs?: string[];
   maxActive: number;
@@ -181,7 +185,7 @@ export interface Settings {
   net?: Partial<import('./downloads/net').NetPrefs>;
   miniAuto?: boolean;
   /** A folder of fonts for styled subtitles (the Player add-on). */
-  playerFontsDir?: string; /** A computer's installed fonts used for styled subtitles (on unless turned off). */ playerSystemFonts?: boolean; /** Slow mode on: the limits it replaced, put back when it is turned off. */ slowMode?: { prev?: { down: number; up: number } }; /** Finished entries cleared from the list after this many days (0: never; the files stay). */ dlAutoClean?: number; /** When downloads may run (Wi-Fi only, not on a low battery) and the computer's side (kept awake, when all are done). */ power?: import('./downloads/power').Power; /** The player's engine on Android: mpv (when its pack is here; the default) or the web view's own. */ playerEngine?: 'auto' | 'mpv' | 'web'; /** Android: a source that fails on one engine is tried once on the other (on unless turned off). */ engineSwitchOnError?: boolean; /** A computer: the outside mpv, when one is found, when the in-app player cannot play a source (on unless turned off). */ recoverExternal?: boolean; /** mpv's buffering (src/player/buffer.ts), clamped per platform when read. */ playerBuffer?: Partial<import('./player/buffer').BufferPrefs>; /** Skip segments (src/player/skipPrefs.ts): the buttons, auto-skip per kind (all off), the shared skip-times source (on; an empty address is its built-in one). */ playerSkip?: { buttons?: boolean; auto?: Partial<Record<import('./player/segments').SkipKind, boolean>>; /** The shared skip-times source asked (on unless turned off). */ shared?: boolean; /** An address of one's own (unset or '': the built-in one). */ base?: string; /** Intros and credits found by sound in a local series (on a computer on, on a phone off, unless set). */ sound?: boolean }; /** A quiet overlay after 5 s paused (on unless turned off). */ playerPauseOverlay?: boolean; /** The system's media controls and a keyboard's media keys (on unless turned off). */ playerMediaKeys?: boolean; /** The next-episode card's timing and «Still watching?» (src/player/nextRules.ts). */ playerNext?: Partial<import('./player/nextRules').NextPrefs>;
+  playerFontsDir?: string; /** A phone: the font folder chosen with the system picker (its tree address, its name, the copy kept for the player at most this many MB). */ playerFontsTree?: string; playerFontsName?: string; playerFontsCapMb?: number; /** A computer's installed fonts used for styled subtitles (on unless turned off). */ playerSystemFonts?: boolean; /** Slow mode on: the limits it replaced, put back when it is turned off. */ slowMode?: { prev?: { down: number; up: number } }; /** Finished entries cleared from the list after this many days (0: never; the files stay). */ dlAutoClean?: number; /** When downloads may run (Wi-Fi only, not on a low battery) and the computer's side (kept awake, when all are done). */ power?: import('./downloads/power').Power; /** The player's engine on Android: mpv (when its pack is here; the default) or the web view's own. */ playerEngine?: 'auto' | 'mpv' | 'web'; /** Android: a source that fails on one engine is tried once on the other (on unless turned off). */ engineSwitchOnError?: boolean; /** A computer: the outside mpv, when one is found, when the in-app player cannot play a source (on unless turned off). */ recoverExternal?: boolean; /** mpv's buffering (src/player/buffer.ts), clamped per platform when read. */ playerBuffer?: Partial<import('./player/buffer').BufferPrefs>; /** Skip segments (src/player/skipPrefs.ts): the buttons, auto-skip per kind (all off), the shared skip-times source (on; an empty address is its built-in one). */ playerSkip?: { buttons?: boolean; auto?: Partial<Record<import('./player/segments').SkipKind, boolean>>; /** The shared skip-times source asked (on unless turned off). */ shared?: boolean; /** An address of one's own (unset or '': the built-in one). */ base?: string; /** Intros and credits found by sound in a local series (on a computer on, on a phone off, unless set). */ sound?: boolean }; /** A quiet overlay after 5 s paused (on unless turned off). */ playerPauseOverlay?: boolean; /** The system's media controls and a keyboard's media keys (on unless turned off). */ playerMediaKeys?: boolean; /** The next-episode card's timing and «Still watching?» (src/player/nextRules.ts). */ playerNext?: Partial<import('./player/nextRules').NextPrefs>;
   /** More folders for the anime library. */
   animeLibraryDirs?: string[];
   /** another app's «hide spoilers»: episodes past the one you are on keep their titles and pictures hidden. */
@@ -279,7 +283,11 @@ if (hasMine0 || !known(current.theme)) {
     applyChrome();
   })().catch(() => undefined).finally(() => { delete html.dataset.themeWait; });
 }
-if (!current.subLangs.length) { const ui = (localStorage.getItem('kr.lang') || navigator.language || 'en').slice(0, 2); current.subLangs = [...new Set([ui, 'en'])]; }
+// (Subtitle languages: Arabic, then English, for a reader who never chose (PERF1). The old default — the app's language
+// then English, filled in at start and kept with any later save — is moved to it once; a list the reader set by hand
+// (kt.subLangsChosen, written by updateSettings) is kept.)
+{ const ui = (localStorage.getItem('kr.lang') || navigator.language || 'en').slice(0, 2).toLowerCase(); const old = [...new Set([ui, 'en'])]; let chosen = false; try { chosen = localStorage.getItem('kt.subLangsChosen') === '1'; } catch { /* private */ }
+  if (!current.subLangs.length || (!chosen && current.subLangs.join(',') === old.join(','))) current.subLangs = ['ar', 'en']; }
 const listeners = new Set<(s: Settings) => void>();
 /** Once: the move to themes (kt.themeMigrated, 0.17). Then once (kt.mainTheme, 0.21): «Expressive 3» the main theme
  *  again — an install Frost was given without asking goes back to it (theme/app.ts migrateMain), a snackbar then
@@ -311,6 +319,7 @@ function load(): Settings {
 export const getSettings = (): Settings => current;
 export function updateSettings(patch: Partial<Settings>): Settings {
   current = withBuiltIn({ ...current, ...patch });
+  if (patch.subLangs) try { localStorage.setItem('kt.subLangsChosen', '1'); } catch { /* private mode */ }
   try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* private mode */ }
   applyChrome(current);
   listeners.forEach((fn) => fn(current));

@@ -71,6 +71,10 @@ export interface Task {
     /** The extractor failed on a link that is a file: tried once as a plain download (downloads/fallback.ts), and this is that try. */ directTried?: boolean; directRetry?: boolean; wifiOnly?: boolean; noRetry?: boolean; hidden?: boolean; later?: boolean; /** Paused by the «later» scheduler (or added paused to wait for its window): what it resumes when the window opens. */ schedPaused?: boolean; /** Started by hand (or by its own clock) while the window was shut: not paused by the scheduler until the window has opened again. */ schedSkip?: boolean; cookieJar?: string;
     /** A stream fetched piece by piece (HLS): the pieces here of all, and the phase (variant, pieces, join, remux). */
     hls?: boolean; frag?: number; frags?: number; phase?: string;
+    /** (AN3) An anime download's files by episode (file index → episodes; [] an extra or another show's file), kept at add. */
+    fileEps?: Record<string, number[]>;
+    /** (AN3) Each file's path under the folder by the layout (index → relative path), placed by the engine where it can; `placed` once done (the phone's engine). */
+    placePaths?: Record<string, string>; placed?: boolean;
     /** A video download's live facts from yt-dlp: resolution, codecs, container, approximate size, length in seconds. */
     res?: string; vcodec?: string; acodec?: string; ext?: string; sizeApprox?: number; duration?: number;
     /** The DHT was asked (turned on for the session) because no peer came by the trackers. */

@@ -3,6 +3,7 @@
 import { engineRows, bufferRows } from '../player/recoverRows';
 import { skipRows, nextRows, extrasRows } from '../player/skipRows';
 import { decodingRows } from '../player/decodingRows';
+import { shortcutRows } from '../player/keyRows';
 import { playerGroups, subOfPanelGroup, searchSubs, foundRows, rowLabel, lightUp } from './settingsGroups';
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
 import { h, icon, iconButton, toast, openSheet, pickButton, clampable, fadeEdges } from '../ui/dom';
@@ -196,6 +197,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const downloads = card('downloads', t('downloadsSection'),
       toggle(t('openDlOnStart'), !!s.openDownloadsOnStart, (v) => updateSettings({ openDownloadsOnStart: v }), t('openDlOnStartHint')),
       row(t('downloadFolder'), canPick ? h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { try { let d: string | null = null; if (window.kurokawaTools?.pickDir) d = await window.kurokawaTools.pickDir(); else if (ktPlugin()) d = (await ktPlugin()!.pickDir()).dir; if (d) { updateSettings({ downloadDir: d }); const ok = await import('./folderAccess').then((m) => m.ensureFolderAccess(d!)); rerender(); if (ok) toast(t('folderPicked', { dir: d })); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); } } }, icon('folder'), t('changeFolder')) : h('span'), s.downloadDir || t('defaultFolder')),
+      // (AN3-E) The folder layout: a computer's rows (root, sections, preview, move); a phone's note.
+      (() => { const slot = h('div', { class: 'dl-layout-slot' }); void import('./dlLayoutUi').then((m) => slot.replaceChildren(m.layoutBlock(rerender))); return slot; })(),
       // (Downloads kept before in the app's own storage, out of sight of the phone's file apps: moved to the
       // app's folder in Download in one go.)
       !!ktPlugin() ? (() => { const st = h('small', { class: 'src' }); const btn = h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { await (ktPlugin() as unknown as { notifyAccess?(o: { ask?: boolean }): Promise<{ granted: boolean }> } | null)?.notifyAccess?.({ ask: true }).catch(() => null); for (let k = 0; k < 30; k++) { await new Promise((r) => setTimeout(r, 1000)); if (await show()) return; } } }, icon('bell'), t('notifyAllow'));
@@ -404,6 +407,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       groups.add('decoding', decodingRows(plat === 'desktop', rerender));
       groups.add('subtitles', ...fontRows(plat === 'desktop'));
       groups.add('while', extrasRows(plat === 'desktop', rerender));
+      // (PL1: the player's keys, a computer only.)
+      if (plat === 'desktop') groups.add('shortcuts', shortcutRows());
     }
     // (Another app for each kind of video — src/player/external/settingsRows.ts, loaded with the page's card.)
     if (extSlot) void import('../player/external/settingsRows').then((m) => { const el = m.externalRows(); if (el) extSlot.replaceWith(el); else extSlot.remove(); });
@@ -539,28 +544,66 @@ export function addonFields(into: HTMLElement, list: AddonEntry[], lang: string)
   }
 }
 
-/** The Player add-on's fonts for styled subtitles: a folder (the computer's, or one the phone lets the app read)
- *  and fonts added to the app itself; how many there are, and the list to remove from. */
+/** The Player add-on's subtitle fonts (PL1): the default subtitle font (the app's Uthman unless another is chosen),
+ *  the reader's font folder — a computer's path, or a phone's folder chosen with the system picker and kept —, with
+ *  how many fonts it holds, Rescan, Change, Forget and the list of them; a computer's installed fonts; font files
+ *  added to the app one by one. */
 function fontRows(desktop: boolean): HTMLElement[] {
-  const info = h('small', { class: 'src' });
-  const count = async () => { const f = await import('../player/fonts'); const lib = await f.library(); const dir = getSettings().playerFontsDir ? await f.folderFonts().catch(() => []) : []; const sysN = desktop && getSettings().playerSystemFonts !== false ? (await f.systemFonts().catch(() => [])).length : 0; info.textContent = t('fontsCount', { app: localDigits(lib.length), dir: localDigits(dir.length) }) + (sysN ? ' · ' + t('fontsSystemCount', { n: localDigits(sysN) }) : ''); };
-  void count();
-  const dirIn = h('input', { type: 'text', dir: 'ltr', value: getSettings().playerFontsDir ?? '', placeholder: desktop ? 'C:\\Windows\\Fonts' : '/storage/emulated/0/Fonts', onchange: (e: Event) => { updateSettings({ playerFontsDir: (e.target as HTMLInputElement).value.trim() || undefined }); info.textContent = '…'; void count(); } }) as HTMLInputElement;
-  // (A folder picked on the phone too — Android's folder chooser —; on a computer the installed fonts are found by themselves.)
-  const pickIt = async () => { let p: string | null | undefined; const d = window.kurokawaTools as unknown as { pickDir?(): Promise<string | null> } | undefined; if (d?.pickDir) p = await d.pickDir(); else { const { ktPlugin } = await import('../native'); p = await ktPlugin()?.pickDir().then((r) => r.dir).catch(() => null); } if (p) { if (/^content:/.test(p)) { toast(t('fontsDirPhone'), 'error', 6000); return; } dirIn.value = p; updateSettings({ playerFontsDir: p }); info.textContent = '…'; void count(); } };
-  const pick = h('button', { type: 'button', class: 'btn tonal small', onclick: () => void pickIt() }, icon('folder'), t('changeFolder'));
-  const sys = desktop ? h('label', { class: 'row switch-row' }, h('span', null, t('fontsSystem'), h('small', { class: 'hint', style: { display: 'block' } }, t('fontsSystemHint'))), h('input', { type: 'checkbox', checked: getSettings().playerSystemFonts !== false, onchange: (e: Event) => { updateSettings({ playerSystemFonts: (e.target as HTMLInputElement).checked }); info.textContent = '…'; void count(); } })) : null;
-  const file = h('input', { type: 'file', multiple: true, accept: '.ttf,.otf,.ttc,.otc,.woff,.woff2', hidden: true, onchange: async (e: Event) => { const fs = Array.from((e.target as HTMLInputElement).files ?? []); if (!fs.length) return; const n = await (await import('../player/fonts')).addFonts(fs); toast(t('fontsAdded', { n: localDigits(n) })); void count(); } }) as HTMLInputElement;
+  const D = import('../player/fontDir'); const F = import('../player/fonts');
+  /* ---- the folder ---- */
+  const folderBox = h('div', { class: 'kt-fontdir' });
+  const file = h('input', { type: 'file', multiple: true, accept: '.ttf,.otf,.ttc,.otc,.woff,.woff2', hidden: true, onchange: async (e: Event) => { const fs = Array.from((e.target as HTMLInputElement).files ?? []); if (!fs.length) return; const n = await (await F).addFonts(fs); toast(t('fontsAdded', { n: localDigits(n) })); void drawFolder(); } }) as HTMLInputElement;
+  let progress: HTMLElement | null = null; let note = '';
+  const onEach = (d: number, tot: number, phase: 'copy' | 'names') => { if (progress) progress.textContent = t(phase === 'copy' ? 'fontsCopying' : 'fontsScanning', { done: localDigits(d), total: localDigits(tot) }); };
+  const run = async (fn: () => Promise<import('../player/fontDir').ScanInfo | null>) => {
+    const dir = await D; progress = h('small', { class: 'src', role: 'status' }, '…');
+    folderBox.replaceChildren(h('div', { class: 'row' }, progress, h('button', { type: 'button', class: 'btn text small', onclick: () => dir.cancelScan() }, t('cancel'))));
+    note = '';
+    try { const r = await fn(); if (r) { const bits: string[] = []; if (r.archives) bits.push(t('fontsArchives', { n: localDigits(r.archives) })); if (r.dropped) bits.push(t('fontsDropped', { n: localDigits(r.dropped), mb: localDigits(dir.capMb()) })); note = bits.join(' '); } }
+    catch { /* the state says it */ } finally { progress = null; void drawFolder(); }
+  };
+  const foundSheet = async () => {
+    const ix = (await (await F).folderIndex().catch(() => null)) ?? []; const sh = openSheet(t('fontsList'), t('close')); sh.el.classList.add('p12-solid');
+    const q = h('input', { type: 'search', class: 'search-input small', dir: 'auto', placeholder: t('fontsSearch'), 'aria-label': t('fontsSearch') }) as HTMLInputElement; const list = h('div', { class: 'dest-list kt-fontlist' });
+    const fams = [...new Map(ix.map((x) => [x.families[0] ?? '', x])).values()].filter((x) => x.families[0]).sort((a, b) => a.families[0].localeCompare(b.families[0]));
+    const draw = () => { const k = q.value.trim().toLowerCase(); const shown = fams.filter((x) => !k || x.families.some((n) => n.toLowerCase().includes(k))).slice(0, 400);
+      list.replaceChildren(...(shown.length ? shown.map((x) => h('div', { class: 'dest-row' }, icon('type'), h('span', { class: 'grow' }, h('span', { dir: 'auto' }, x.families[0]), h('small', { class: 'src', dir: 'ltr' }, ` ${x.path.split(/[\\/]/).pop()} · ${formatBytes(x.size)}`)))) : [h('p', { class: 'empty small' }, t('fontsNoneFound'))])); };
+    q.addEventListener('input', draw); draw(); sh.body.append(q, list);
+  };
+  const drawFolder = async () => {
+    const dir = await D; const f = await F; const st = dir.folderState(); const label = dir.folderLabel(); const ix = (await f.folderIndex().catch(() => null)) ?? [];
+    const btn = (ic: string, text: string, fn: () => void) => h('button', { type: 'button', class: 'btn tonal small', onclick: fn }, icon(ic), text);
+    const rows: HTMLElement[] = [];
+    // (PERF1: one tidy grid of equal-width tonal buttons, two columns — the folder's actions, then «Add font files…»
+    // and «App fonts» —, and «Forget» as a text button on its own line at the end.)
+    const more = [btn('plus', t('fontsAddFiles'), () => file.click()), btn('list', t('fontsManage'), () => void manage())];
+    const grid = (...b: HTMLElement[]) => h('div', { class: 'kt-fontdir-grid' }, ...b);
+    if (st === 'none') rows.push(grid(btn('folder', t('fontsChoose'), () => void run(() => dir.chooseFolder(onEach))), ...more));
+    else {
+      rows.push(h('div', { class: 'row kt-fontdir-now' }, h('span', { class: 'grow' }, h('bdi', { dir: 'ltr', class: 'kt-fontdir-path' }, label), h('small', { class: 'src', style: { display: 'block' } }, st === 'noAccess' ? t('fontsNoAccess') : t('fontsFound', { n: localDigits(ix.length) })))));
+      if (note) rows.push(h('p', { class: 'hint' }, note));
+      rows.push(grid(...(st === 'noAccess' ? [btn('folder', t('fontsChooseAgain'), () => void run(() => dir.chooseFolder(onEach)))] : [btn('refresh', t('fontsRescan'), () => void run(() => dir.scanFolder(onEach))), btn('folder', t('fontsChange'), () => void run(() => dir.chooseFolder(onEach))), btn('list', t('fontsList'), () => void foundSheet())]), ...more));
+      rows.push(h('div', { class: 'kt-fontdir-forget' }, h('button', { type: 'button', class: 'btn text small', 'data-act': 'forget', onclick: () => { void dir.forgetFolder().then(drawFolder); } }, icon('close'), t('fontsForget'))));
+    }
+    if (!desktop) rows.push(h('small', { class: 'hint' }, t('fontsArchivesHint')));
+    folderBox.replaceChildren(...rows);
+  };
+  void drawFolder();
+  /* ---- a computer's installed fonts ---- */
+  const sysN = h('small', { class: 'src', style: { display: 'block' } });
+  const countSys = async () => { const n = getSettings().playerSystemFonts !== false ? (await (await F).systemFonts().catch(() => [])).length : 0; sysN.textContent = t('fontsComputer', { n: localDigits(n) }); };
+  const sys = desktop ? h('label', { class: 'row switch-row' }, h('span', null, t('fontsSystem'), h('small', { class: 'hint', style: { display: 'block' } }, t('fontsSystemHint')), sysN), h('input', { type: 'checkbox', role: 'switch', checked: getSettings().playerSystemFonts !== false, onchange: (e: Event) => { updateSettings({ playerSystemFonts: (e.target as HTMLInputElement).checked }); void countSys(); } })) : null;
+  if (desktop) void countSys();
   const manage = async () => {
-    const f = await import('../player/fonts'); const sh = openSheet(t('fontsTitle'), t('close'));
-    const draw = async () => { const lib = await f.library(); sh.body.replaceChildren(...(lib.length ? lib.map((x) => h('div', { class: 'dest-row' }, icon('type'), h('span', { class: 'grow' }, h('span', { dir: 'auto' }, x.families[0] ?? x.file), h('small', { class: 'src', dir: 'ltr' }, ` ${x.file} · ${formatBytes(x.size)}`)), iconButton('trash', t('remove'), () => void f.removeFontWithUndo(x, () => { void draw(); void count(); })))) : [h('p', { class: 'empty small' }, t('fontsNone'))])); };
+    const f = await F; const sh = openSheet(t('fontsTitle'), t('close'));
+    const draw = async () => { const lib = await f.library(); sh.body.replaceChildren(...(lib.length ? lib.map((x) => h('div', { class: 'dest-row' }, icon('type'), h('span', { class: 'grow' }, h('span', { dir: 'auto' }, x.families[0] ?? x.file), h('small', { class: 'src', dir: 'ltr' }, ` ${x.file} · ${formatBytes(x.size)}`)), iconButton('trash', t('remove'), () => void f.removeFontWithUndo(x, () => { void draw(); })))) : [h('p', { class: 'empty small' }, t('fontsNone'))])); };
     void draw();
   };
   return [
     h('p', { class: 'hint' }, t('fontsHint')),
     ...(sys ? [sys] : []),
-    row(t('fontsDir'), h('div', { class: 'row-inline' }, dirIn, pick), desktop ? '' : t('fontsDirPhone')),
-    h('div', { class: 'row-actions' }, file, h('button', { type: 'button', class: 'btn tonal small', onclick: () => file.click() }, icon('plus'), t('fontsAdd')), h('button', { type: 'button', class: 'btn text small', onclick: () => void manage() }, icon('list'), t('fontsManage')), info),
+    h('div', { class: 'kt-fontdir-group', 'data-row': 'fontdir' }, h('span', { class: 'kt-fontdir-title' }, desktop ? t('fontsDirPc') : t('fontsDirPhone2')), folderBox),
+    file,
   ];
 }
 

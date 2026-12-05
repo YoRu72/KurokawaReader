@@ -1,10 +1,12 @@
-// node tests/sizewalk.cjs <pc|p360|p412|all> [en|ar] [--theme dark|light] [--menu panel|rail] [--only <view>] [--dead] [--list] [--shots <dir>]
+// node tests/sizewalk.cjs <pc|p360|p412|all> [en|ar] [--theme dark|light] [--menu panel|rail] [--part views|settings] [--only <view>] [--dead] [--list] [--shots <dir>]
 // The UI audit walker: opens EVERY view of the app (and the sheets / menus a view opens with its own buttons) with made-up
 // fixture data (nothing real is reached: the catalogue, AniList and the pictures are answered here, everything else is
 // refused), at a computer 1280x800 (mouse and keys), a phone 360x800 and a phone 412x915, in English and Arabic, dark and
 // light, and checks every visible interactive control for
 //   1 size      target at least 40 px (computer) / 48 px (phone) each way (a hit area drawn by ::before/::after counts);
-//   2 touch     no two controls touch or overlap (gap at least 4 px);
+//   2 touch     no two controls side by side or stacked closer than 8 px (border boxes, a kissing pill counts), a corner
+//               to corner pair 4 px; «overlap» two boxes that cross; «stagger» two controls stacked in one row that share
+//               neither edge (> 2 px); controls made to join are declared (.segmented, tabs, .kt-join) and skipped;
 //   3 text      no text clipped or overflowing its control, no label wrapped inside a button, no name of the menu (bottom
 //               bar, side rail) cut short by an ellipsis or a line clamp («TV & Mov…»);
 //   4 group     buttons of one row that form a group have equal widths;
@@ -14,6 +16,9 @@
 //               (read from the English run's snapshot in the temp folder, so run `en` before `ar`);
 //   8 loading   two seconds after the fixtures answered nothing is left loading (spinner, skeleton, busy, indeterminate
 //               bar), and (--dead) no button of the listed views is dead (a click changes state, route, a sheet or a toast).
+//   9 crash     a view that opened on the crash screen is a finding (its controls were never there to audit).
+// --part views|settings: one half of the walk (every view but Settings / Settings' sections and the Player sub-groups), so
+// each release-chain entry stays inside the runner's time per test; the halves together are the whole walk.
 // --menu: the computer's menu style (Settings → Appearance → Menu style): «panel» (the default) or «rail» (the floating
 // rail); the snapshot for the mirror check is kept per style.
 // Findings print as «view | control | rule | sizes». A fault left on purpose goes in EXEMPT with its reason.
@@ -23,7 +28,7 @@ const argv = process.argv.slice(2); const flag = (k) => { const i = argv.indexOf
 const PLATS = { pc: { w: 1280, h: 800, pc: true, min: 40 }, p360: { w: 360, h: 800, pc: false, min: 48 }, p412: { w: 412, h: 915, pc: false, min: 48 } };
 const platArg = argv.find((a) => PLATS[a] || a === 'all') || 'all'; const PL = platArg === 'all' ? Object.keys(PLATS) : [platArg];
 const LANGS = argv.includes('en') ? ['en'] : argv.includes('ar') ? ['ar'] : ['en', 'ar']; const THEMES = flag('--theme') ? [flag('--theme')] : ['dark', 'light'];
-const MENU = flag('--menu') === 'rail' ? 'rail' : 'panel'; const ONLY = flag('--only'); const DEAD = argv.includes('--dead'); const SHOTS = flag('--shots'); const SNAP = os.tmpdir();
+const MENU = flag('--menu') === 'rail' ? 'rail' : 'panel'; const ONLY = flag('--only'); const PART = flag('--part'); const DEAD = argv.includes('--dead'); const SHOTS = flag('--shots'); const SNAP = os.tmpdir();
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 1500000).unref();
 
 // rule|view-prefix|control-prefix -> reason [, the platforms it holds for]. Keep this list short and honest.
@@ -37,14 +42,25 @@ const EXEMPT = [
   ['rtl', 'anime-search', 'button.btn.tonal.small', 'a wrapping row: the longer Arabic label moves the filter button to the next line, where it still starts at the right edge (a width effect, not hard-coded left/right)'],
 ];
 
-const SETTINGS = ['general', 'connection', 'downloads', 'addons', 'apps', 'updates', 'about', 'episodes', 'sublangs', 'privacy', 'backup', 'archives', 'video', 'player', 'playerprefs', 'sounds', 'antivirus', 'models', 'storage'];
+const PLAYER_SUBS = ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while', 'shortcuts'];
+// (Every card of Settings, as the page lists them — GAP1 found ten never walked: AniList, Sync, Streaming, Library,
+// Appearance, Notifications, Battery, aria2, Anime, TV.)
+const SETTINGS = ['general', 'anilist', 'sync', 'episodes', 'streaming', 'library', 'appearance', 'notifications', 'downloads', 'connection', 'sounds', 'player', 'battery', 'sublangs', 'video', 'models', 'antivirus', 'privacy', 'aria2', 'addons', 'anime', 'tv', 'storage', 'backup', 'apps', 'updates', 'about'];
 const VIEWS = [
-  ['downloads', '#/'], ['downloads-add', '#/add'], ['search', '#/search?q=glass'], ['addons', '#/addons'],
+  ['downloads', '#/'], ['downloads-task', '#/task/a'], ['downloads-add', '#/add'], ['search', '#/search?q=glass'], ['addons', '#/addons'],
   ['anime-discover', '#/anime?tab=discover'], ['anime-search', '#/anime?tab=search'], ['anime-schedule', '#/anime?tab=schedule'], ['anime-season', '#/anime?tab=season'], ['anime-entry', '#/anime/101'], ['anime-studio', '#/anime/studio/7?name=Studio%20Seven'],
   ['subs', '#/subs'], ['subs-q', '#/subs?q=glass'],
   ['tv-discover', '#/tv?tab=discover'], ['tv-browse', '#/tv?tab=browse'], ['tv-schedule', '#/tv?tab=schedule'], ['tv-search', '#/tv?tab=search&q=glass'], ['tv-watchlist', '#/tv?tab=watchlist'], ['tv-title', '#/tv/series/tt3000001'], ['tv-movie', '#/tv/movie/tt3100007'],
   ['videos', '#/videos'], ['files', '#/files'], ['screen', '#/screen'], ['capture', '#/capture'], ['capture-link', '#/capture?link=' + encodeURIComponent('https://sky.walk.test/profile/mira.walk.test/post/p1')], ['battery', '#/battery'], ['courses', '#/courses'],
-  ...(PLATS[PL[0]].pc ? SETTINGS.map((s) => ['settings-' + s, '#/settings/' + s]) : [['settings', '#/settings/general']]),
+  // (Every section of Settings on a phone too — the section's own card opens —, and the Player section's folded
+  // sub-groups one by one: a computer folds each open under its heading, a phone goes into one at a time.)
+  ...SETTINGS.map((s) => ['settings-' + s, '#/settings/' + s]),
+  // (Sheets that Settings opens from its rows, audited open: the profiles, a new profile, the collections, the speed test.)
+  ['settings-library>profiles', '#/settings/library', `document.querySelector('.prof-manage-btn')?.click()`],
+  ['settings-library>profile-new', '#/settings/library', `(async () => { document.querySelector('.prof-manage-btn')?.click(); await new Promise((r) => setTimeout(r, 600)); document.querySelector('.sheet .prof-add')?.click(); })()`],
+  ['settings-library>collections', '#/settings/library', `document.querySelector('.col-manage-btn')?.click()`],
+  ['settings-downloads>speedtest', '#/settings/downloads', `document.querySelector('.speed-btn')?.click()`],
+  ...PLAYER_SUBS.map((g) => ['settings-player-' + g, '#/settings/player', `{ const s = document.querySelector('.set-subs'); s?.querySelectorAll('.set-sub.open').forEach((x) => { if (x.dataset.sub !== '${g}' && s.classList.contains('pc')) x.querySelector('.set-sub-head').click(); }); s?.__open?.('${g}'); }`]),
 ];
 // buttons that open a sheet / menu / dialog of the view: clicked in turn, the sheet audited as its own view
 const TRIGGERS = [['.fab, .rail-fab', 'fab'], ['.pick-btn', 'picker'], ['button[aria-haspopup]', 'menu'], ['.topbar .icon-btn:not([data-icon="back"])', 'topbar-button'], ['.dc-hero-btn, .more-btn', 'hero-button']];
@@ -74,16 +90,36 @@ function audit(cfg) {
   const edgeClipped = (t) => { const r = t.getBoundingClientRect(); for (let a = t.parentElement; a && a !== document.body; a = a.parentElement) { const s = cs(a); if (s.overflowY !== 'visible' || s.overflowX !== 'visible') { const b = a.getBoundingClientRect(); const inside = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top); if (inside > 0 && inside < r.height - 1) return true; } } return false; };
   // (A control scrolled out of its own scroller sits behind whatever is laid over that scroller — a sheet's footer — : not a touch.)
   const awayFrom = (t) => { const r = t.getBoundingClientRect(); for (let a = t.parentElement; a && a !== document.body; a = a.parentElement) { const s = cs(a); if (/(auto|scroll)/.test(s.overflowY) && a.scrollHeight > a.clientHeight + 1) { const b = a.getBoundingClientRect(); if (r.top >= b.bottom - 1 || r.bottom <= b.top + 1) return a; } } return null; };
-  const live = ctls.filter(({ t }) => !clipX(t) && (!top || top.contains(t)) && !covered(t));
+  const live = ctls.filter(({ t }) => !clipX(t) && (!top || top.contains(t)) && !covered(t) && (!cfg.scope || !!t.closest(cfg.scope))); // (cfg.scope: gapcheck.cjs audits one floating surface by itself)
   // 1 size
   for (const { e, t } of live) { if (inlineLink(e) || e.matches('input[type=range]') && false) continue; const r = t.getBoundingClientRect(); const hb = hit(t); const w = Math.max(r.width, hb.w), h = Math.max(r.height, hb.h); const tgt = e.matches('input[type=range]') ? { w, h: Math.max(h, 0) } : { w, h }; if (tgt.w < min - 0.5 || tgt.h < min - 0.5) add('size', t, `${Math.round(tgt.w)}x${Math.round(tgt.h)} < ${min}`); }
-  // 2 touch / overlap
-  const SEG = '.seg, .segmented, [role=tablist], .bottom-nav, .nav-rail, .pill-nav, .tabs';
-  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
-    const a = live[i].t, b = live[j].t; if (a.contains(b) || b.contains(a)) continue; if (edgeClipped(a) || edgeClipped(b)) continue; const aw = awayFrom(a), bw = awayFrom(b); if ((aw && !aw.contains(b)) || (bw && !bw.contains(a))) continue; const fa = fixedOf(a), fb = fixedOf(b); if (fa !== fb && (stuck(fa) || stuck(fb))) continue; if (fa !== fb && (!fa || !fb || !(fa.contains(fb) || fb.contains(fa)))) { if (!!fa !== !!fb) continue; }
-    const sa = a.closest(SEG), sb = b.closest(SEG); if (sa && sa === sb) continue;
-    const A = a.getBoundingClientRect(), B = b.getBoundingClientRect(); const gap = Math.max(B.left - A.right, A.left - B.right, B.top - A.bottom, A.top - B.bottom);
-    if (gap < 4 - 0.01) add('touch', b, `${gap < 0 ? 'overlaps' : 'gap ' + Math.round(gap * 10) / 10 + ' to'} ${sig(a)}`);
+  // 2 touch / overlap / stagger — every pair of controls side by side or stacked (border boxes within 24 px in one axis and
+  // overlapping in the other) keeps at least 8 px between them: a rounded pill that kisses its neighbour touches. A corner
+  // to corner pair keeps 4 px. Two boxes that cross are an «overlap». Controls stacked in one row (.row, .switch-row,
+  // .field) share their start or their end edge: more than 2 px off is a «stagger». Made to join, so skipped: the controls
+  // of one declared group (SEG — a segmented control, tabs, the menu — or an explicit .kt-join, e.g. an input with its
+  // attached button), and two rows of one list (ROWLIKE: a whole row is the target, a divider parts them).
+  const SEG = '.seg, .segmented, [role=tablist], .bottom-nav, .nav-rail, .pill-nav, .tabs, .kt-join';
+  const ROWLIKE = 'label.row, label.switch-row, .switch-row, [role=menuitem], [role=menuitemradio], [role=option], .list-row';
+  // (A card that is one big button may carry its own corner actions laid on top of it — a theme card's «Customise» and
+  // «Download pictures» —: declared here, such a button inside the box it is laid on is not an overlap.)
+  const OVERLAY = '.tg-edit, .tg-act';
+  const inside = (P, Q) => Q.left >= P.left - 0.5 && Q.right <= P.right + 0.5 && Q.top >= P.top - 0.5 && Q.bottom <= P.bottom + 0.5;
+  const GAP = 8, NEAR = 24; const r1 = (x) => Math.round(x * 10) / 10;
+  const meta = live.map(({ t }) => ({ t, R: t.getBoundingClientRect(), clipped: edgeClipped(t), away: awayFrom(t), fixed: fixedOf(t), seg: t.closest(SEG), row: t.matches(ROWLIKE), line: t.parentElement && t.parentElement.closest('.row, .switch-row, .field') }));
+  // (A stack is one control per line: a control with a neighbour beside it in the same box is part of a flow — a wrapped
+  // row of buttons — and its edges are the flow's business, not a stagger.)
+  const alone = (m) => !meta.some((o) => o !== m && o.t.parentElement === m.t.parentElement && Math.max(o.R.top - m.R.bottom, m.R.top - o.R.bottom) < 0);
+  const nca = (a, b) => { let x = a.parentElement; while (x && !x.contains(b)) x = x.parentElement; return x ? sig(x).replace(/ «.*$/, '') : 'body'; };
+  for (let i = 0; i < meta.length; i++) for (let j = i + 1; j < meta.length; j++) {
+    const ma = meta[i], mb = meta[j]; const a = ma.t, b = mb.t; if (a.contains(b) || b.contains(a)) continue; if (ma.clipped || mb.clipped) continue; const aw = ma.away, bw = mb.away; if ((aw && !aw.contains(b)) || (bw && !bw.contains(a))) continue; const fa = ma.fixed, fb = mb.fixed; if (fa !== fb && (stuck(fa) || stuck(fb))) continue; if (fa !== fb && (!fa || !fb || !(fa.contains(fb) || fb.contains(fa)))) { if (!!fa !== !!fb) continue; }
+    if (ma.seg && ma.seg === mb.seg) continue; if (ma.row && mb.row) continue;
+    const A = ma.R, B = mb.R; if ((b.matches(OVERLAY) && inside(A, B)) || (a.matches(OVERLAY) && inside(B, A))) continue; const gx = Math.max(B.left - A.right, A.left - B.right), gy = Math.max(B.top - A.bottom, A.top - B.bottom);
+    if (gx < -0.5 && gy < -0.5) { add('overlap', b, `overlaps ${sig(a)} (in ${nca(a, b)})`); continue; }
+    if (gy < 0 && gx < NEAR) { if (gx < GAP - 0.01) add('touch', b, `gap ${r1(Math.max(gx, 0))} px beside ${sig(a)} (in ${nca(a, b)})`); }
+    else if (gx < 0 && gy < NEAR) { if (gy < GAP - 0.01) add('touch', b, `gap ${r1(Math.max(gy, 0))} px over/under ${sig(a)} (in ${nca(a, b)})`);
+      if (ma.line && ma.line === mb.line && !ma.row && !mb.row && a.parentElement === b.parentElement && (a.parentElement === ma.line || a.parentElement.parentElement === ma.line) && !a.parentElement.matches('.chip-row, .chips, [class*=chips], .segmented') && alone(ma) && alone(mb)) { /* (wrapped chips are a flow, not a stack) */ const ds = Math.abs(A.left - B.left), de = Math.abs(A.right - B.right); if (Math.min(ds, de) > 2) add('stagger', b, `stacked under/over ${sig(a)}: start edges ${r1(ds)} px apart, end edges ${r1(de)} px (in ${nca(a, b)})`); } }
+    else if (gx >= 0 && gy >= 0 && Math.max(gx, gy) < 4 - 0.01) add('touch', b, `corner gap ${r1(Math.max(gx, gy))} px to ${sig(a)} (in ${nca(a, b)})`);
   }
   // 3 text
   const lines = (n) => { const tops = new Set(); const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); for (let x = w.nextNode(); x; x = w.nextNode()) { if (!x.textContent.trim()) continue; const r = document.createRange(); r.selectNodeContents(x); for (const q of r.getClientRects()) if (q.width > 1) tops.add(Math.round(q.top / 6)); } return tops.size; };
@@ -96,7 +132,7 @@ function audit(cfg) {
   }
   // (The menu's names: an ellipsis or a clamp that cuts one is a finding — the reader cannot tell the places apart.)
   for (const e of all) { if (!e.closest('.bottom-nav, .nav-rail, .nav-menu') || e.children.length || !(e.textContent || '').trim()) continue; const s = cs(e); if (e.scrollWidth > e.clientWidth + 1 && (s.textOverflow === 'ellipsis' || /(hidden|clip)/.test(s.overflowX))) add('text', e, `menu name cut ${e.scrollWidth}>${e.clientWidth}`); else if (/-webkit-box/.test(s.display) && e.scrollHeight > e.clientHeight + 1) add('text', e, `menu name cut ${e.scrollHeight}>${e.clientHeight} (lines)`); }
-  for (const e of all) { if (e.children.length || !(e.textContent || '').trim()) continue; const s = cs(e); if (/(hidden|clip)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 2 && s.textOverflow !== 'ellipsis' && !e.closest('svg, .marquee') && !/-webkit-box/.test(s.display)) add('text', e, `text clipped ${e.scrollWidth}>${e.clientWidth}`); }
+  for (const e of all) { if (e.children.length || !(e.textContent || '').trim()) continue; const s = cs(e); if (s.clipPath !== 'none' && e.clientWidth <= 1) continue; /* (a heading kept for screen readers only) */ if (/(hidden|clip)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 2 && s.textOverflow !== 'ellipsis' && !e.closest('svg, .marquee') && !/-webkit-box/.test(s.display)) add('text', e, `text clipped ${e.scrollWidth}>${e.clientWidth}`); }
   // 4 groups
   const byParent = new Map(); for (const { t } of live) if (t.parentElement && /(^|\s)btn(\s|$)/.test(t.className) && (t.textContent || '').trim()) (byParent.get(t.parentElement) || byParent.set(t.parentElement, []).get(t.parentElement)).push(t);
   for (const [p, bs] of byParent) { if (bs.length < 2 || p.closest(SEG) || p.matches('.chips, .chip-row')) continue; if ([...p.children].some((c) => c.matches('input, select'))) continue; const rs = bs.map((b) => b.getBoundingClientRect()); if (!rs.every((r) => Math.abs(r.top - rs[0].top) < 8)) continue; if (bs.some((b) => /(^|\s)text(\s|$)/.test(b.className)) && !bs.every((b) => /(^|\s)text(\s|$)/.test(b.className))) continue; const w = rs.map((r) => Math.round(r.width)); if (Math.max(...w) - Math.min(...w) > 3) add('group', p, w.join('/')); }
@@ -117,6 +153,8 @@ function audit(cfg) {
   }
   // 7 rtl
   if (rtl) for (const e of all) { if (!(e.childNodes && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))) continue; const s = cs(e); if ((s.textAlign === 'left' || s.textAlign === 'right') && s.direction === 'rtl' && /[؀-ۿ]/.test(e.textContent) && !e.closest('svg, code, pre, bdi, [dir=ltr]')) add('rtl', e, `text-align ${s.textAlign} pinned`); }
+  // 9 crash   the view did not open: the crash screen is never an audited view (a walk of nothing finds nothing)
+  for (const e of document.querySelectorAll('.crash-detail')) if (shown(e)) add('crash', e, (e.textContent || '').split('\n')[0].slice(0, 120));
   // 8 loading
   const SPIN = '.spinner, .mini-spinner, .kc-skel, .dc-ph, .skeleton, .loading, .busy, [aria-busy="true"], progress:not([value]), [role=progressbar]:not([aria-valuenow])';
   for (const e of document.body.querySelectorAll(SPIN)) { if (!shown(e) && !e.matches('[aria-busy="true"]')) continue; if (e.getBoundingClientRect().top > innerHeight + 650) continue; /* (a lazy row far below the fold waits, by design, until it is scrolled near — not a stuck loader) */ if (e.matches('[aria-busy="true"]') && !shown(e)) continue; if (e.matches('.busy') && e.closest('button, .chip') && cfg.allowBusyChip) continue; add('loading', e, 'still loading'); }
@@ -159,7 +197,9 @@ async function open(br, pl, lang, theme) {
   await ctx.addInitScript(({ lang, theme, pc, tasks, menu }) => {
     if (!sessionStorage.getItem('sw-init')) { sessionStorage.setItem('sw-init', '1'); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime', 'tv', 'player', 'files', 'video', 'subtitles'], lang, uiMode: theme, navOrder: ['downloads'], menuStyle: menu === 'rail' ? 'rail' : undefined })); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.tv.tab', 'discover'); localStorage.setItem('kt.anime.tab', 'discover'); localStorage.setItem('kt.firstrun', '1'); }
     const subs = new Set(); const api = { list: async () => (pc ? tasks.map((x) => ({ ...x })) : { tasks: tasks.map((x) => ({ ...x })) }), defaultDir: async () => (pc ? '/home/walk/Downloads' : { dir: '/storage/emulated/0/Download/Kurokawa' }), pickDir: async () => (pc ? '/home/walk/Other' : { dir: '/x' }), freeSpace: async () => 5e11 };
-    if (pc) { const bridge = { platform: 'desktop', available: true, os: 'linux', ...api, onTasks: (cb) => { subs.add(cb); cb(tasks.map((x) => ({ ...x }))); return () => subs.delete(cb); }, on: () => () => {} }; window.kurokawaTools = new Proxy(bridge, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'http' ? undefined : async () => undefined) }); }
+    // (A listener of the stub shell — onBattery, onX… — hands back its «stop» at once, as the real shell does: an async stub
+    // made the Battery view's dispose throw, and every Settings view walked after it was the crash screen, audited empty.)
+    if (pc) { const bridge = { platform: 'desktop', available: true, os: 'linux', ...api, onTasks: (cb) => { subs.add(cb); cb(tasks.map((x) => ({ ...x }))); return () => subs.delete(cb); }, on: () => () => {} }; window.kurokawaTools = new Proxy(bridge, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'http' ? undefined : /^on[A-Z]/.test(String(k)) ? () => () => {} : async () => undefined) }); }
     else { api.addListener = async () => ({ remove() {} }); const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'httpRequest' ? undefined : async () => ({})) }); window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] }; }
   }, { lang, theme, pc: P.pc, tasks, menu: MENU });
   const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message + ' @ ' + String(e.stack).split('\n').slice(1,3).join(' ').replace(/https?:[^ ]*\//g,'')));
@@ -175,21 +215,22 @@ async function open(br, pl, lang, theme) {
   };
   for (const pl of PL) for (const theme of THEMES) for (const lang of LANGS) {
     const P = PLATS[pl]; const { ctx, p } = await open(br, pl, lang, theme); await p.goto(base + '#/'); await p.waitForSelector('.view', { timeout: 15000 }); await wait(500);
-    const snapFile = path.join(SNAP, `kt-sizewalk-${pl}-${theme}${P.pc && MENU === 'rail' ? '-rail' : ''}-en.json`); const snap = lang === 'en' ? {} : (fs.existsSync(snapFile) ? JSON.parse(fs.readFileSync(snapFile, 'utf8')) : null); const mine = {};
+    const snapFile = path.join(SNAP, `kt-sizewalk-${pl}-${theme}${P.pc && MENU === 'rail' ? '-rail' : ''}${PART ? '-' + PART : ''}-en.json`); const snap = lang === 'en' ? {} : (fs.existsSync(snapFile) ? JSON.parse(fs.readFileSync(snapFile, 'utf8')) : null); const mine = {};
     const cfg = { min: P.min, rtl: lang === 'ar', dom: argv.includes('--dom') };
     const runView = async (name) => {
       views++; const res = await p.evaluate(audit, cfg); if (argv.includes('--pos')) console.log('POS', lang, name, JSON.stringify(res.pos.filter((c) => /chip/.test(c.s)).map((c) => [c.s.slice(7), Math.round(c.cx * 100)]))); for (const f of res.out) record(pl, lang, theme, name, f); mine[name] = res.pos;
       if (lang === 'ar' && snap && snap[name]) { const en = snap[name]; const cnt = {}; for (const c of res.pos) { const k = c.s; cnt[k] = (cnt[k] || 0) + 1; const mates = en.filter((x) => x.s === k); const m = mates[cnt[k] - 1]; if (m && mates.length === res.pos.filter((x) => x.s === k).length && m.rn === c.rn && Math.abs(m.cx - 0.5) > 0.14 && Math.abs(c.cx - 0.5) > 0.14 && Math.sign(m.cx - 0.5) === Math.sign(c.cx - 0.5) && m.w < 0.5) record(pl, lang, theme, name, { rule: 'rtl', ctl: k, info: `not mirrored: at ${Math.round(m.cx * 100)}% in English, ${Math.round(c.cx * 100)}% in Arabic` }); } }
       if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `sw-${name}-${pl}-${lang}-${theme}.png`) }).catch(() => undefined);
     };
-    for (const [name, hash] of VIEWS) {
-      if (ONLY && !name.startsWith(ONLY)) continue; if (name.startsWith('settings-') && false) continue;
+    for (const [name, hash, prep] of VIEWS) {
+      if (ONLY && !name.startsWith(ONLY)) continue; if (PART && (PART === 'settings') !== name.startsWith('settings-')) continue;
       try {
         await p.evaluate((h) => { location.hash = h; }, hash); await wait(2300);
-        if (name.startsWith('settings-')) await p.evaluate(() => document.querySelectorAll('.settings-view .card.folded, .settings-view .card:not(.open)').forEach((c) => c.querySelector('.card-title, h3')?.click())); await wait(150);
+        if (name.startsWith('settings-') && P.pc) await p.evaluate(() => document.querySelectorAll('.settings-view .card.folded, .settings-view .card:not(.open)').forEach((c) => c.querySelector('.card-title, h3')?.click())); await wait(150);
+        if (prep) { await p.evaluate(prep); await wait(name.includes('>') ? 1100 : 500); }
         await runView(name);
         // sheets and menus this view opens with its own buttons
-        let used = 0; for (const [sel, tname] of TRIGGERS) { if (used >= 3 || /^settings-/.test(name) && used >= 1) break; const n = await p.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.disabled && !e.closest('.nav-rail, .bottom-nav, .rail'); }).length, sel); if (!n) continue;
+        let used = 0; if (!name.includes('>')) for (const [sel, tname] of TRIGGERS) { if (used >= 3 || /^settings-/.test(name) && used >= 1) break; const n = await p.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.disabled && !e.closest('.nav-rail, .bottom-nav, .rail'); }).length, sel); if (!n) continue;
           const before = await p.evaluate(() => location.hash); await p.evaluate((s) => { const e = [...document.querySelectorAll(s)].find((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !x.disabled && !x.closest('.nav-rail, .bottom-nav, .rail'); }); e.click(); }, sel); await wait(700);
           const opened = await p.evaluate(() => !!document.querySelector('.sheet, .menu, .dialog, .popover, [role=dialog], [role=menu], .sheet-scrim, .scrim'));
           if (opened) { used++; await runView(`${name}>${tname}`); await p.keyboard.press('Escape'); await wait(300); await p.evaluate(() => document.querySelectorAll('.scrim, .sheet-scrim').forEach((x) => x.click())); await wait(300); }
@@ -203,9 +244,9 @@ async function open(br, pl, lang, theme) {
   }
   // ---- the list: one line per kind of fault (rule, the control's class), with how many and where
   const rows = [...found.values()]; const groups = new Map();
-  for (const r of rows) { const cls = r.ctl.replace(/ «.*$/, ''); const k = `${r.pl}|${r.rule}|${cls}|${[...r.info].map((i) => i.replace(/[0-9.]+/g, '#')).slice(0, 1)[0]}`; const g = groups.get(k) || { r, n: 0, views: new Set(), langs: new Set(), ex: [] }; g.n++; g.views.add(r.view); g.langs.add(r.lang); if (g.ex.length < 2) g.ex.push(`${r.ctl.replace(/^[^«]*/, '')} ${[...r.info][0]}`); groups.set(k, g); }
+  for (const r of rows) { const cls = r.ctl.replace(/ «.*$/, ''); const k = `${r.pl}|${r.rule}|${cls}|${[...r.info].map((i) => i.replace(/[0-9.]+/g, '#')).slice(0, 1)[0]}`; const g = groups.get(k) || { r, n: 0, views: new Set(), langs: new Set(), themes: new Set(), ex: [] }; g.n++; g.views.add(r.view); g.langs.add(r.lang); r.themes.forEach((x) => g.themes.add(x)); if (g.ex.length < 2) g.ex.push(`${r.ctl.replace(/^[^«]*/, '')} ${[...r.info][0]}`); groups.set(k, g); }
   const sorted = [...groups.values()].sort((a, b) => a.r.pl.localeCompare(b.r.pl) || a.r.rule.localeCompare(b.r.rule) || b.n - a.n);
-  for (const g of sorted) console.log(`FINDING ${g.r.pl} ${[...g.langs].join('/')} ${g.r.rule} | ${g.r.ctl.replace(/ «.*$/, '')} | x${g.n} in ${[...g.views].slice(0, 4).join(', ')}${g.views.size > 4 ? ' …' : ''} | ${g.ex.join(' ; ')}`);
+  for (const g of sorted) console.log(`FINDING ${g.r.pl} ${[...g.langs].join('/')} ${[...g.themes].join('/')} ${g.r.rule} | ${g.r.ctl.replace(/ «.*$/, '')} | x${g.n} in ${[...g.views].slice(0, 4).join(', ')}${g.views.size > 4 ? ' …' : ''} | ${g.ex.join(' ; ')}`);
   if (flag('--full')) fs.writeFileSync(flag('--full'), rows.map((r) => `${r.pl} ${r.lang} [${[...r.themes].join('/')}] ${r.view} | ${r.ctl} | ${r.rule} | ${[...r.info].join(' ; ')}`).join('\n'));
   const sum = {}; for (const r of rows) { sum[r.pl] = sum[r.pl] || {}; sum[r.pl][r.rule] = (sum[r.pl][r.rule] || 0) + 1; }
   console.log(`${views} views audited; ${rows.length} findings (${groups.size} kinds) ${JSON.stringify(sum)}`);

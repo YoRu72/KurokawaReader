@@ -228,7 +228,9 @@ async function burnInputs(io: ReturnType<typeof captureIO>, src: string, spec: E
   if (!ass) return { burnText: '', fontPaths: [], fallback: '' };
   const fontPaths: string[] = [];
   try { const F = await import('../player/fonts'); const lib = await F.fontFiles(F.fontsUsed(ass)); for (const [fam, b] of Object.entries(lib)) { const p = await io.tempBytes(`${fam.replace(/[^\w.-]+/g, '_')}.ttf`, b, `clipfonts-${id}`); made.push(p); fontPaths.push(p); } } catch { /* none of the user's */ }
-  let fallback = ''; try { const u = await UTHMAN(); fallback = await io.tempBytes('KT-Uthman.woff2', u, `clipfonts-${id}`); made.push(fallback); } catch { /* none */ }
+  let fallback = ''; try { const u = await UTHMAN(); fallback = await io.tempBytes('KT-Uthman.ttf', u, `clipfonts-${id}`); made.push(fallback); } catch { /* none */ }
+  // (The Latin companion handed over with the fonts: Uthman has no Latin letters.)
+  try { const FS = await import('../player/fontSources'); const lp = await io.tempBytes(FS.LATIN_FILE, await FS.latinFileBytes(), `clipfonts-${id}`); made.push(lp); fontPaths.push(lp); } catch { /* none */ }
   return { burnText: ass, fontPaths, fallback };
 }
 /** Whether a shape is cut (for the panel's crop-position control). */

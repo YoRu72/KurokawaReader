@@ -22,7 +22,7 @@ if (!has('ffmpeg', '-version') || !has('rustc', '--version')) {
   if ((need === 'ffmpeg' && process.env.KT_REQUIRE_FFMPEG) || (need === 'rustc' && process.env.KT_REQUIRE_RUSTC)) { console.log(`FAIL ${need} is required here`); process.exit(1); }
   console.log(`${need} not available - gifenc skipped`); process.exit(0);
 }
-const bundle = (entry, platform) => esbuild.buildSync({ entryPoints: [entry], bundle: true, write: false, format: platform === 'node' ? 'cjs' : 'iife', globalName: platform === 'node' ? undefined : 'KT', platform, loader: { '.woff2': 'dataurl' }, logLevel: 'silent' }).outputFiles[0].text;
+const bundle = (entry, platform) => esbuild.buildSync({ entryPoints: [entry], bundle: true, write: false, format: platform === 'node' ? 'cjs' : 'iife', globalName: platform === 'node' ? undefined : 'KT', platform, loader: { '.woff2': 'dataurl', '.ttf': 'dataurl' }, logLevel: 'silent' }).outputFiles[0].text;
 const m = { exports: {} }; new Function('module', 'exports', 'require', bundle(path.join(ROOT, 'src/capture/clipPlan.ts'), 'node'))(m, m.exports, require); const C = m.exports;
 
 const D = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-gifenc-'));

@@ -6,6 +6,7 @@
 import { loadIndex, installed, moduleUrl, addonSettings, type AddonEntry } from '../addons';
 import { addonFetch } from '../http';
 import { getSettings } from '../settings';
+import { langRankOf, normLang } from '../player/langPrefs';
 import type { TitleCard } from './lookup';
 
 export interface SubQuery { title: string; titles: string[]; year?: number; kind: 'anime' | 'movie' | 'series'; imdbId?: string; anilistId?: number; malId?: number; tvdbId?: number; anidbAid?: number; season?: number; episode?: number; /** An anime's own episode number (episode/season above follow tt-id when known). */ animeEpisode?: number; kitsuId?: number; /** The video's file name and size, when known. */ fileName?: string; videoSize?: number; languages: string[]; fetch: (u: string, i?: RequestInit) => Promise<Response> }
@@ -58,7 +59,8 @@ export async function resolveLink(r: SubResult, q: SubQuery): Promise<{ url: str
   return m.resolve(r, q, { settings: addonSettings(a) });
 }
 export function rankSubs(rs: SubResult[], langs: string[], episode?: number): SubResult[] {
-  const li = (l?: string) => { const i = l ? langs.indexOf(l) : -1; return i < 0 ? 99 : i; };
+  // (A source's «ara», «Arabic» or «ar» is one language — player/langPrefs.ts; the first in the list wins.)
+  const li = (l?: string) => { const i = langRankOf(l, langs); return i >= 999 ? 99 : i; };
   const ep = (r: SubResult) => (episode && r.episode !== undefined ? (r.episode === episode ? 0 : 1) : 0);  // (the anime number, or the tt-id one — either counts as the episode)
   return [...rs].sort((a, b) => li(a.language) - li(b.language) || ep(a) - ep(b) || (a.partial ? 1 : 0) - (b.partial ? 1 : 0) || (b.downloads ?? 0) - (a.downloads ?? 0));
 }
@@ -82,7 +84,7 @@ export async function rankForEpisode(rs: SubResult[], o: { langs: string[]; epis
   for (const r of rs) {
     const read = M.subEpisode(`${r.title}${/\.(srt|ass|ssa|vtt)$/i.test(r.title) ? '' : '.srt'}`); const ep = r.episode ?? (read.batch ? undefined : read.episode);
     const pack = read.batch || (!!r.archive && r.episode === undefined && (o.episode === undefined || ep === undefined));
-    const lang = r.language ?? M.langOfName(r.title); const li = lang ? o.langs.indexOf(lang) : -1; const otherLang = !!lang && li < 0 && o.langs.length > 0;
+    const lang = normLang(r.language) ?? r.language ?? M.langOfName(r.title); const li0 = lang ? langRankOf(lang, o.langs) : 999; const li = li0 >= 999 ? -1 : li0; const otherLang = !!lang && li < 0 && o.langs.length > 0;
     const format = /\bass\b|\.ass$|\.ssa$/i.test(r.title) ? 'ASS' : /\bvtt\b|\.vtt$/i.test(r.title) ? 'VTT' : /\bsrt\b|\.srt$/i.test(r.title) ? 'SRT' : undefined;
     const applied = !!o.applied && resultId(r) === o.applied;
     let sc = applied ? 1000 : 0;

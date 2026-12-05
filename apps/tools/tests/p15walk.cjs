@@ -3,7 +3,7 @@
 //   title — a title's actions on the computer (1280) and the phone (412, 360): «Watch» first, then one grid of equal
 //   tonal buttons (two columns on a phone), targets 40/48 px, nothing touching, the same order in RTL; the rare actions
 //   (its page on the web, its link copied) only in the «More» menu (opaque, contrast, nothing through it).
-//   settings — Settings → Player in sub-groups (Playback, Skipping, Decoding, Sound, Subtitles, While playing): folded
+//   settings — Settings → Player in sub-groups (Playback, Skipping, Decoding, Sound, Subtitles, While playing; a computer's list also Shortcuts): folded
 //   open and shut on a computer, one level of drill-in on a phone, each remembered after a reload; the search's «jump to»
 //   list: a found row shown in its group, scrolled into view and lit.
 //   theme — Settings → Appearance: «AMOLED black» (a switch; true-black ground and surfaces in the dark, a glass
@@ -15,6 +15,7 @@
 //   each source's group folded by its head (kept after reopening), the filters in one row (a phone's scrolls sideways,
 //   a computer's inline), the size and language chips filtering, the order chosen and kept.
 // Dark theme; shots only with --shots, names P15-*.png, taken after the opening animations; no native dialog.
+const G = require('./gapcheck.cjs'); // (the sizewalk's touch rule)
 const { chromium } = require('playwright'); const fs = require('node:fs'); const path = require('node:path'); const F = require('./homefix.cjs'); const DC = require('./dialogcheck.cjs');
 const args = process.argv.slice(2); const flag = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
 const SHOTS = flag('--shots'); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
@@ -92,8 +93,11 @@ async function settingsWalk(br, base, lang) {
     const tag = `${lang} ${vp.n} settings`; const { ctx, p } = await openPage(br, { ...vp, lang, native: true, settings: { addons: ['anime', 'tv', 'player'], playerWith: 'app' } }); const min = vp.pc ? 40 : 48;
     await p.goto(`${base}#/settings/player`); await p.waitForSelector('#player .set-subs'); await p.waitForSelector('#player .pp-part', { state: 'attached' }); await p.waitForTimeout(500);
     const subs = await p.$$eval('#player .set-sub', (es) => es.map((e) => ({ id: e.dataset.sub, shown: !e.hidden, open: e.classList.contains('open'), h: Math.round(e.querySelector('.set-sub-head').getBoundingClientRect().height) })));
-    ok(`${tag}: the six sub-groups in order`, JSON.stringify(subs.map((x) => x.id)) === JSON.stringify(['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while']) && subs.every((x) => x.shown), subs);
-    ok(`${tag}: their heads ${min}px tall at least`, subs.every((x) => x.h >= min), subs.map((x) => x.h));
+    const want = vp.pc ? ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while', 'shortcuts'] : ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while'];
+    const here = subs.filter((x) => x.shown); // (Shortcuts is a computer's only: a phone's list has it hidden, never shown)
+    ok(`${tag}: ${want.length} sub-groups in order (${vp.pc ? 'Shortcuts last, on a computer' : 'no Shortcuts on a phone'})`, JSON.stringify(here.map((x) => x.id)) === JSON.stringify(want), subs);
+    if (!vp.pc) ok(`${tag}: Shortcuts is not shown on the phone`, !here.some((x) => x.id === 'shortcuts'), subs);
+    ok(`${tag}: their heads ${min}px tall at least`, here.every((x) => x.h >= min), here.map((x) => x.h));
     const spread = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#player .set-sub')].map((e) => [e.dataset.sub, [...e.querySelectorAll('.pp-group')].map((g) => g.dataset.g)])));
     ok(`${tag}: the player's own groups spread: sound → Sound, subtitles → Subtitles, playback → Playback`, spread.sound.includes('audioLangs') && spread.subtitles.includes('autoSubs') && spread.playback.includes('resume') && spread.while.includes('accent'), spread);
     ok(`${tag}: no wall of chips in the Player section`, (await p.$$('#player .folder-chips, #player .chip-row.wrap')).length === 0);
@@ -239,6 +243,7 @@ async function streamWalk(br, base, lang) {
     if (vp.pc) ok(`${tag}: the filters inline in the sheet (sources, quality, size, language)`, fr.n >= 10 && fr.inSheet && fr.sizes === 4 && fr.langs.length >= 3, fr);
     else ok(`${tag}: the filters one row that scrolls sideways, chips ${min - 8}px+ tall`, fr.rows === 1 && fr.scroll && fr.sizes === 4 && fr.langs.length >= 3 && fr.h >= 40, fr);
     ok(`${tag}: no horizontal overflow of the page`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    { const f = await G.check(p, { pc: !!vp.pc, rtl: lang === 'ar' }); for (const x of f) console.log(`GAP ${tag} stream picker | ${x}`); ok(`${tag}: the stream picker (filter row, sort, refresh, rows): no controls touching`, !f.length, f); }
     await surface(p, tag, '.stream-sheet-list', 'the stream picker'); await shot(p, `streams-${vp.n}-${lang}`);
     // size and language filters
     const count = () => p.$$eval('.stream-list .result-row', (r) => r.length);

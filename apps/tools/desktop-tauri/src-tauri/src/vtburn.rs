@@ -4,8 +4,8 @@
 // encoder, args, out, cancelled, tried }:
 // - burned-in subtitles: a working folder (<temp>/kt-burn-<id>) gets a fonts folder made of the video's own attached
 //   fonts (dumped by the pack's ffmpeg), the fonts the page hands over (the user's library, a subtitle pack's) and the
-//   app's Arabic fallback (Uthman Taha Naskh); each font's family names are read (kt-core's fontnames); Arabic text
-//   whose font is not among them is given the fallback — and only Arabic text (burnplan::ass_arabic_only); libass
+//   app's default font (Uthman Taha Naskh); each font's family names are read (kt-core's fontnames); any line
+//   whose font is not among them is given the default — Latin lines too (burnplan::ass_default_font); libass
 //   draws the result with complex shaping;
 // - the encoders: what `ffmpeg -encoders` lists, a hardware one kept only when it really encodes here (0.2 s of a test
 //   picture; read once): tried in turn, best first (burnplan::encoder_order), until one works;
@@ -257,7 +257,7 @@ fn burn_in(app: &AppHandle, id: &str, o: &Value, work: &Path) -> Value {
         }
         let fd = work.join("fonts");
         let have = fonts_folder(id, &q.input, &fd, &strings(o, "fonts"), &text(o, "fallbackFont"));
-        let (fixed, changed) = bp::ass_arabic_only(&ass, &have, bp::FALLBACK_FAMILY);
+        let (fixed, changed) = bp::ass_default_font(&ass, &have, bp::FALLBACK_FAMILY);
         let ap = work.join("clip.ass");
         if let Err(e) = std::fs::write(&ap, fixed) {
             return json!({ "code": 1, "log": e.to_string() });

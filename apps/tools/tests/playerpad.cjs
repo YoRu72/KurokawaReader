@@ -81,7 +81,7 @@ const serve = () => http.createServer((req, res) => {
   check('locked: no big button', await p.evaluate(() => getComputedStyle(document.querySelector('.kt-bigplay')).display === 'none'));
   await p.evaluate(() => document.querySelector('.kt-unlock').click()); await p.waitForTimeout(200);
   await p.keyboard.press('a'); await p.waitForTimeout(100);   // (the A/B loop set above let go, or it keeps jumping back to A)
-  // The camera: the Save frame pad, and «Make a clip from here» → the clip sheet begun at this frame, the subtitle choice three-way.
+  // The camera: the Save frame pad (PL1: «Floating controls» where «Make a clip from here» was), then the clip sheet's subtitle choice three-way.
   await p.evaluate(() => [...document.querySelectorAll('.kt-tools button')].find((b) => b.getAttribute('aria-label') === 'Screenshot').click());
   await p.waitForSelector('.kt-shotpad', { timeout: 3000 });
   const pad = await p.evaluate(() => { const q = (s) => [...document.querySelectorAll('.kt-shotpad ' + s)]; const nav = q('.kt-fp-nav .kt-fp-btn').map((b) => Math.round(b.getBoundingClientRect().width)); const acts = q('.kt-fp-acts .btn').map((b) => Math.round(b.getBoundingClientRect().width)); return { nav, acts, sw: !!document.querySelector('.kt-shotpad .switch-row input'), seg: q('.kt-fp-segbtn').map((b) => b.textContent), time: document.querySelector('.kt-shotpad .kt-fp-info').textContent }; });
@@ -90,9 +90,13 @@ const serve = () => http.createServer((req, res) => {
   await p.click('.kt-shotpad button[aria-label="Forward 1 second"]'); await p.waitForTimeout(300);
   const tB = await p.evaluate(() => document.querySelector('.kt-video').currentTime); check('+1 s from the pad', Math.abs(tB - tA - 1) < 0.15, { tA, tB });
   await p.screenshot({ path: process.env.SHOT_PAD || '/dev/null' }).catch(() => undefined);
-  const tClip = await p.evaluate(() => document.querySelector('.kt-video').currentTime);
-  await p.locator('.kt-shotpad button', { hasText: 'Make a clip from here' }).click(); await p.waitForSelector('.sheet .cut-subs-row', { timeout: 4000 });
-  check('the clip sheet opens with A at this frame', await p.evaluate((t0) => { const v = document.querySelector('.sheet .cut-time').value.split(':').map(Number); const s0 = v.length === 3 ? v[0] * 3600 + v[1] * 60 + v[2] : v[0] * 60 + v[1]; return Math.abs(s0 - t0) < 0.05; }, tClip) && !(await p.$('.kt-shotpad')));
+  // (PL1: «Make a clip from here» is gone — the bar's scissors make clips —; in its place «Floating controls».)
+  check('no «Make a clip from here» in the sheet; «Floating controls» in its place, equal width', await p.evaluate(() => { const b = [...document.querySelectorAll('.kt-shotpad .kt-fp-acts .btn')]; return !b.some((x) => /Make a clip/.test(x.textContent)) && b.some((x) => /Floating controls/.test(x.textContent)); }));
+  check('the title stays on one line beside the time', await p.evaluate(() => { const t = document.querySelector('.kt-shotpad .kt-fp-title'); return t.getBoundingClientRect().height < 26; }));
+  await p.locator('.kt-shotpad button', { hasText: 'Floating controls' }).click(); await p.waitForSelector('.kt-fstrip[data-strip="frames"]', { timeout: 3000 });
+  check('«Floating controls» closes the sheet and shows the frame strip', !(await p.$('.kt-shotpad')) && !!(await p.$('.kt-fstrip[data-strip="frames"]')));
+  await p.click('.kt-fstrip[data-strip="frames"] button[data-id="close"]'); await p.waitForTimeout(150);
+  await p.evaluate(() => [...document.querySelectorAll('.kt-tools button')].find((b) => b.getAttribute('data-tool') === 'cut').click()); await p.waitForSelector('.sheet .cut-subs-row', { timeout: 4000 });
   check('no native checkbox for the subtitles: a pick of three', !(await p.$('.sheet .cut-subs-row input[type=checkbox]')) && !!(await p.$('.sheet .cut-subs-row .pick-btn')));
   await p.click('.sheet .cut-subs-row .pick-btn'); await p.waitForTimeout(250);
   const choices = await p.evaluate(() => [...document.querySelectorAll('label.dest-row')].filter((r) => r.querySelector('input[name=kr-pick]')).map((b) => b.textContent.trim()));

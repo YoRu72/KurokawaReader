@@ -108,8 +108,35 @@ final class KtMpv {
         MPVLib.addLogObserver((prefix, level, text) -> { if (level <= 20) { try { JSONObject o = new JSONObject(); o.put("log", prefix + ": " + text.trim()); Events e = events; if (e != null) e.on(o); } catch (Exception ignored) {} } });
         synchronized (early) { created = true; for (java.util.Map.Entry<String, String> kv : early.entrySet()) MPVLib.setPropertyString(kv.getKey(), kv.getValue()); early.clear(); }
     }
+    /** (PERF1) The two properties mpv changes at every frame — the place and the cache's end — sent to the page at most
+     *  once per `everyMs` (the latest value; a skipped one sent when the time is up, so the last place is never lost):
+     *  mpv observes time-pos per frame, the page drew it 5 times a second at most anyway. The page lowers the rate while
+     *  its controls are hidden (timeRate). Every other property and event goes at once. */
+    private volatile int everyMs = 200;
+    private final java.util.HashMap<String, Object> held = new java.util.HashMap<>();
+    private final java.util.HashMap<String, Long> sentAt = new java.util.HashMap<>();
+    void timeRate(int ms) { everyMs = Math.max(100, Math.min(2000, ms)); }
     private void tell(String property, Object value) {
         Events e = events; if (e == null) return;
+        if ("time-pos".equals(property) || "demuxer-cache-time".equals(property)) {
+            long now = android.os.SystemClock.uptimeMillis();
+            synchronized (held) {
+                Long last = sentAt.get(property);
+                if (last != null && now - last < everyMs) {
+                    boolean waiting = held.containsKey(property); held.put(property, value);
+                    if (!waiting) ui.postDelayed(() -> flush(property), Math.max(1, everyMs - (now - last)));
+                    return;
+                }
+                sentAt.put(property, now); held.remove(property);
+            }
+        }
+        send(e, property, value);
+    }
+    private void flush(String property) {
+        Object v; synchronized (held) { if (!held.containsKey(property)) return; v = held.remove(property); sentAt.put(property, android.os.SystemClock.uptimeMillis()); }
+        Events e = events; if (e != null) send(e, property, v);
+    }
+    private static void send(Events e, String property, Object value) {
         try { JSONObject o = new JSONObject(); o.put("prop", property); o.put("value", value); e.on(o); } catch (Exception ignored) {}
     }
 

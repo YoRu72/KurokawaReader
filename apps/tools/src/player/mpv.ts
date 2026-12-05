@@ -16,6 +16,8 @@ type Plug = {
   mpvSet(o: { name: string; value: string }): Promise<void>;
   mpvGet(o: { name: string }): Promise<{ value: string | null }>;
   mpvClose(): Promise<void>;
+  /** How often the place is sent (ms): PERF1, lower while the controls are hidden. */
+  mpvTimeRate?(o: { ms: number }): Promise<void>;
   mpvShot?(o: { name: string; subs: boolean }): Promise<MpvShot>;
   /** The screen's modes and the one in use; a mode asked for (0: the system's own again). */
   displayModes?(): Promise<{ modes: DisplayMode[]; current: number }>; setDisplayMode?(o: { id: number }): Promise<void>;
@@ -40,13 +42,15 @@ export interface MpvControl {
   screenshot(o: { subs: boolean; name: string }): Promise<MpvShot>;
   onTracks(fn: () => void): void;
   close(): void;
+  /** How often mpv tells its place (ms); sent only when it changes. */
+  timeRate(ms: number): void;
 }
 
 /** An element that plays `url` through mpv, behaving as a <video> for the player. */
 export function mpvVideo(url: string, opts: { start?: number; alang?: string; slang?: string; speed?: number; headers?: Record<string, string>; extra?: Record<string, string>; /** The screen's rate matched to the video (Android 6+, a mode the screen has). */ matchRefresh?: boolean } = {}): HTMLVideoElement & { _mpv: MpvControl } {
   const p = plug()!; const el = document.createElement('div'); el.className = 'kt-video kt-mpv-video';
   let time = 0, duration = NaN, paused = true, speed = opts.speed ?? 1, volume = 1, muted = false, ended = false, cache = 0, w = 0, h = 0, ready = 0, waiting = false, seeking = false;
-  let error: { code: number; message: string } | null = null; let tracks: MpvTrack[] = []; let tracksKnown = false; let lastTime = 0; let loaded = false; const trackFns: (() => void)[] = [];
+  let error: { code: number; message: string } | null = null; let tracks: MpvTrack[] = []; let tracksKnown = false; let lastTime = 0; let rateNow = 200; let loaded = false; const trackFns: (() => void)[] = [];
   const fire = (type: string) => el.dispatchEvent(new Event(type));
   const set = (name: string, value: string | number | boolean) => { void p.mpvSet({ name, value: typeof value === 'boolean' ? (value ? 'yes' : 'no') : String(value) }).catch(() => undefined); };
   const command = (...args: string[]) => { void p.mpvCommand({ args }).catch(() => undefined); };
@@ -70,7 +74,7 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
     if (e.event === 'end' && loaded && !ended) { /* (keep-open: eof-reached says it) */ return; }
     const v = e.value;
     switch (e.prop) {
-      case 'time-pos': if (typeof v === 'number') { time = v; const now = performance.now(); if (now - lastTime > 200) { lastTime = now; fire('timeupdate'); } } break;
+      case 'time-pos': if (typeof v === 'number') { time = v; const now = performance.now(); if (now - lastTime > 150) { lastTime = now; fire('timeupdate'); } } break;
       case 'duration': if (typeof v === 'number' && v > 0) { const first = !isFinite(duration); duration = v; fire('durationchange'); if (first && loaded) fire('loadedmetadata'); } break;
       case 'pause': if (typeof v === 'boolean' && v !== paused) { paused = v; fire(v ? 'pause' : 'play'); if (!v) playingNow(); } break;
       case 'paused-for-cache': case 'seeking': { const b = !!v; if (e.prop === 'seeking') { if (b && !seeking) { seeking = true; fire('seeking'); } } else waiting = b; if (b) fire('waiting'); else playingNow(); break; }
@@ -102,6 +106,7 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
     set, command: (...a) => command(...a),
     screenshot: (o) => (p.mpvShot ? p.mpvShot({ name: o.name, subs: o.subs }) : Promise.reject(new Error('mpvShot'))),
     onTracks: (fn) => { trackFns.push(fn); },
+    timeRate: (ms) => { if (ms === rateNow) return; rateNow = ms; void p.mpvTimeRate?.({ ms }).catch(() => undefined); },
     close: () => { sub?.remove(); if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } void p.mpvClose().catch(() => undefined); },
   };
   Object.defineProperties(el, {

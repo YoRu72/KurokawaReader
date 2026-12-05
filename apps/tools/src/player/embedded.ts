@@ -42,15 +42,21 @@ export async function embeddedSubs(path: string, onEach?: (s: EmbeddedSub) => vo
 /** The fonts a Matroska carries for its styled subtitles (its attachments), read out by ffmpeg — only the file's
  *  head is read, so a video still coming works too — as addresses the subtitle renderer loads. Kept per file. */
 const FONT_MIME = /font|truetype|opentype|sfnt/i; const FONT_NAME = /\.(ttf|otf|ttc|otc|woff2?)$/i;
-const fontCache = new Map<string, Promise<string[]>>();
-export function attachedFonts(path: string): Promise<string[]> {
+export interface AttachedFont { path: string; url: string; names: string[]; size: number }
+const fontCache = new Map<string, Promise<AttachedFont[]>>();
+/** The video's own fonts, each with its file (in the cache), its address for the page and its names. */
+export function attachedFontFiles(path: string): Promise<AttachedFont[]> {
   let c = fontCache.get(path);
   if (!c) { c = readFonts(path).catch(() => []); fontCache.set(path, c); }
   return c;
 }
-async function readFonts(path: string): Promise<string[]> {
+export async function attachedFonts(path: string): Promise<string[]> { return (await attachedFontFiles(path)).map((x) => x.url); }
+/** The fonts kept for a video let go (its cache cleaned). */
+export function dropAttached(path: string): void { const c = fontCache.get(path); fontCache.delete(path); void c?.then((l) => { for (const x of l) URL.revokeObjectURL(x.url); }); }
+async function readFonts(path: string): Promise<AttachedFont[]> {
   const d = desk(); const p = plug(); if (!d && !p) return [];
   const probe = d ? await d.ffprobe(path) : JSON.parse((await p!.ffprobe({ path })).json) as { streams?: Stream[] };
+  // (At most 60 fonts and 200 MB from one video.)
   const atts = (probe?.streams ?? []).filter((s) => s.codec_type === 'attachment' && (FONT_MIME.test(s.tags?.mimetype ?? '') || FONT_NAME.test(s.tags?.filename ?? ''))).slice(0, 60);
   if (!atts.length) return [];
   // (All in one run of ffmpeg: one -dump_attachment per font, each to a file of its own.)
@@ -62,7 +68,8 @@ async function readFonts(path: string): Promise<string[]> {
   }
   args.push('-i', path); // (no output asked for: ffmpeg says so and stops, the attachments written already)
   await (d ? d.ffmpeg({ id: `fonts-${Date.now()}`, args }) : p!.ffmpeg({ id: `fonts-${Date.now()}`, args })).catch(() => undefined);
-  const out: string[] = [];
-  for (const t of tmps) { const b = await readLocal(t).catch(() => null); if (b && b.length > 1000) out.push(URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>]))); }
+  const { familyNames } = await import('./fonts');
+  const out: AttachedFont[] = []; let total = 0;
+  for (const t of tmps) { const b = await readLocal(t).catch(() => null); if (!b || b.length <= 1000 || (total += b.length) > 200 << 20) continue; out.push({ path: t, url: URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>])), names: familyNames(b), size: b.length }); }
   return out;
 }

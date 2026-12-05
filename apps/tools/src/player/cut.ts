@@ -6,6 +6,7 @@
 import { h, toast, openSheet, pickButton, icon } from '../ui/dom';
 import { t, formatBytes, localDigits } from '../i18n';
 import { ktPlugin } from '../native';
+import { getPrefs, updatePrefs } from './prefs';
 import { getSettings } from '../settings';
 import { shiftAss, cuesToSrt, type Cue } from './subs';
 import type { PlayerSource } from './player';
@@ -26,7 +27,7 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
   if (!canCut()) { sh.body.append(h('p', { class: 'hint' }, t('cutUnavailable'))); return; }
   const input = job.src.localPath ?? job.src.url; const isLocal = !!job.src.localPath || /^https?:\/\/127\.0\.0\.1/.test(job.src.url);
   if (!isLocal) sh.body.append(h('p', { class: 'hint' }, t('cutRemoteNote')));
-  let a = job.a, b = job.b; let mode: 'fast' | 'exact' = 'fast'; let subs: ClipSubs = 'none'; /* (Asked for, not assumed: none until chosen.) */ const hasSubs = !!job.subtitle || !!job.embeddedSub; let res: '' | '1080' | '720' | '480' = ''; let codec: 'h264' | 'hevc' = 'h264'; let quality = 23;
+  let a = job.a, b = job.b; let mode: 'fast' | 'exact' = 'fast'; let subs: ClipSubs = getPrefs().clipSubs && job.subtitle ? 'burn' : 'none'; /* (PL1: the reader's «Clips: with subtitles» — the A/B strip's toggle —, else none until chosen.) */ if (subs === 'burn') mode = 'exact'; const hasSubs = !!job.subtitle || !!job.embeddedSub; let res: '' | '1080' | '720' | '480' = ''; let codec: 'h264' | 'hevc' = 'h264'; let quality = 23;
   // another player's clip sheet: what comes out (a video, its sound, a GIF), the sound kept or not.
   let kind: 'video' | 'audio' | 'gif' = 'video'; let mute = false; let gifWidth = 480; let gifFps = 12;
   const D = job.duration || job.video.duration || Math.max(b, 1); const frame = 1 / (job.fps || 30);
@@ -63,7 +64,7 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
   // The subtitles: none, burnt into the picture (re-encoded, so the exact mode), or kept as a track of their own (MKV,
   // their fonts carried along — the fast mode keeps it too). A file's own track shown by mpv can only be kept.
   const subsChoices: [ClipSubs, string][] = [['none', t('cutSubsNone')], ...(job.subtitle ? [['burn', t('cutSubsBurn')] as [ClipSubs, string]] : []), ['soft', t('cutSubsSoft')]];
-  const subsPick = pickButton(t('cutSubs'), subsChoices, subs, (v) => { subs = v; if (v === 'burn' && mode !== 'exact') { mode = 'exact'; modePick.setValue('exact'); } draw(); }, t('close'));
+  const subsPick = pickButton(t('cutSubs'), subsChoices, subs, (v) => { subs = v; updatePrefs({ clipSubs: v === 'burn' }); window.dispatchEvent(new Event('kt-subsprefs')); if (v === 'burn' && mode !== 'exact') { mode = 'exact'; modePick.setValue('exact'); } draw(); }, t('close'));
   if (!hasSubs) subsPick.disabled = true;
   // (Kept as a track: in MP4 by default — what plays everywhere —, or MKV for the same look; a subtitle of pictures only in MKV.)
   const picOnly = !job.subtitle && pictureSub(job.embeddedSub?.codec); let softBox: 'mp4' | 'mkv' = picOnly ? 'mkv' : 'mp4';
@@ -133,18 +134,19 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
         const streams = (await probeStreams())?.filter((s) => s.codec_type === 'attachment' && s.tags?.filename) ?? [];
         if (streams.length) { const dumpArgs = ['-y', '-hide_banner', '-nostdin']; streams.forEach((s, i) => dumpArgs.push(`-dump_attachment:${s.index}`, `${fontsDir}/${s.tags!.filename!.replace(/[\\/]/g, '_') || `font${i}`}`)); dumpArgs.push('-i', input); line.textContent = t('cutDumpingFonts'); await (d ? d.ffmpeg({ id: `${id}-fonts`, args: dumpArgs }) : p!.ffmpeg({ id: `${id}-fonts`, args: dumpArgs })).catch(() => undefined); }
         // The fonts the subtitle names (an ASS's styles), and the player's own font for a plain SRT/VTT, written beside it;
-        // Arabic text whose font is not among them drawn in the app's Uthman Taha Naskh (and only Arabic text).
+        // Any line whose font is not among them drawn in the default font, Uthman Taha Naskh — Latin lines too (PERF1).
         try {
           const F = await import('./fonts'); const wrote = await writeFonts(job.subtitle.ass ? F.fontsUsed(job.subtitle.ass) : (styled && job.subtitle.style?.font ? [job.subtitle.style.font] : []));
           const have = new Set<string>(); const { readLocal } = await import('./files');
           for (const s of streams) for (const f of F.familyNames((await readLocal(`${fontsDir}/${s.tags!.filename!.replace(/[\\/]/g, '_')}`).catch(() => null)) ?? new Uint8Array(0))) have.add(f);
           for (const w of wrote) for (const f of F.familyNames((await readLocal(w.path).catch(() => null)) ?? new Uint8Array(0))) have.add(f);
-          const { assArabicOnly } = await import('../capture/clipPlan');
-          const fixed = assArabicOnly(content, have);
+          const { assDefaultFont } = await import('../capture/clipPlan');
+          const fixed = assDefaultFont(content, have);
           if (fixed.changed.length) {
-            const m = await import('../assets/fonts/UthmanTN1.woff2'); const uth = new Uint8Array(await (await fetch(new URL((m as { default: string }).default, new URL('assets/', document.baseURI)).href)).arrayBuffer());
+            const FS = await import('./fontSources'); const uth = await FS.bundledFileBytes();
             let b64 = ''; for (let i = 0; i < uth.length; i += 0x8000) b64 += String.fromCharCode(...uth.subarray(i, i + 0x8000));
-            if (d?.writeTempBytes) await d.writeTempBytes({ name: 'KT-Uthman.woff2', b64: btoa(b64), sub: 'fonts' }); else if (p?.writeTempBytes) await p.writeTempBytes({ name: 'KT-Uthman.woff2', b64: btoa(b64), sub: 'fonts' });
+            if (d?.writeTempBytes) await d.writeTempBytes({ name: FS.BUNDLED_FILE, b64: btoa(b64), sub: 'fonts' }); else if (p?.writeTempBytes) await p.writeTempBytes({ name: FS.BUNDLED_FILE, b64: btoa(b64), sub: 'fonts' });
+            { const lb = await FS.latinFileBytes(); let l64 = ''; for (let i = 0; i < lb.length; i += 0x8000) l64 += String.fromCharCode(...lb.subarray(i, i + 0x8000)); if (d?.writeTempBytes) await d.writeTempBytes({ name: FS.LATIN_FILE, b64: btoa(l64), sub: 'fonts' }); else if (p?.writeTempBytes) await p.writeTempBytes({ name: FS.LATIN_FILE, b64: btoa(l64), sub: 'fonts' }); }
             content = fixed.ass;
           }
         } catch { /* the fonts as they are then */ }

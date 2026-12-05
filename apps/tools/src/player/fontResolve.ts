@@ -1,0 +1,54 @@
+// One font resolver for every subtitle drawer (the page's styled renderer, plain subtitles, the phone's mpv, a
+// computer's outside mpv, saved frames, clips and GIFs, Capture): for each font NAME a subtitle asks for, the first
+// place that has it, in this order — the video file's own fonts (its attachments), fonts beside the subtitle or the
+// video (a «fonts»/«attachments» folder, a pack's or a torrent's), the reader's font folder (and the fonts added to
+// the app), the computer's installed fonts, the fonts the app ships — else the DEFAULT font, and the name reported as
+// missing. Matching is exact on a font's family, full or PostScript name (any case): never «the closest» font a
+// browser or a system would guess. Pure: the places are read elsewhere (fontSources.ts) and handed in. Tested alone.
+
+/** The player's default subtitle font: the app's own Uthman Taha Naskh (src/assets/fonts/UthmanTN1.woff2). */
+export const DEFAULT_SUB_FONT = 'KFGQPC Uthman Taha Naskh';
+/** Where a font came from, in the order they are asked. */
+export type FontKind = 'file' | 'beside' | 'folder' | 'computer' | 'bundled';
+export const FONT_ORDER: FontKind[] = ['file', 'beside', 'folder', 'computer', 'bundled'];
+/** One font file of a place: its names (family, full, PostScript…), where to read it (a path or an address) and its size. */
+export interface FontFile { names: string[]; ref: string; kind: FontKind; size?: number }
+export interface FontPick { kind: FontKind; refs: string[] }
+export interface FontReport {
+  /** Each asked name (lower case) → the place it was found and its files (the regular face first). */
+  found: Record<string, FontPick>;
+  /** The names found nowhere (as the subtitle writes them): drawn in the default font. */
+  missing: string[];
+  /** How many of the asked names came from each place. */
+  counts: Record<FontKind, number>;
+}
+
+/** A font name as a subtitle writes it, made comparable: a vertical «@» dropped, spaces trimmed, any case. */
+export const normName = (n: string): string => n.trim().replace(/^@/, '').trim().toLowerCase();
+/** A face's weight/slant guessed from its names (for the regular face first within a family). */
+const styleRank = (names: string[]): number => { const s = names.join(' ').toLowerCase(); return (/\b(bold|black|heavy|semibold|demibold)\b/.test(s) ? 1 : 0) + (/\b(italic|oblique)\b/.test(s) ? 2 : 0); };
+
+/** The fonts for these names from these files (in FONT_ORDER: the first place that has a name wins). */
+export function resolveFonts(wanted: string[], files: FontFile[]): FontReport {
+  const counts: Record<FontKind, number> = { file: 0, beside: 0, folder: 0, computer: 0, bundled: 0 };
+  const found: Record<string, FontPick> = {}; const missing: string[] = []; const seen = new Set<string>();
+  // (Each name's files by place, built once.)
+  const byName = new Map<string, Map<FontKind, FontFile[]>>();
+  for (const f of files) for (const n of new Set(f.names.map(normName))) { if (!n) continue; let m = byName.get(n); if (!m) byName.set(n, (m = new Map())); const l = m.get(f.kind) ?? []; if (!l.some((x) => x.ref === f.ref)) l.push(f); m.set(f.kind, l); }
+  for (const w of wanted) {
+    const k = normName(w); if (!k || seen.has(k)) continue; seen.add(k);
+    const m = byName.get(k); const kind = m ? FONT_ORDER.find((x) => m.has(x)) : undefined;
+    if (!m || !kind) { missing.push(w.trim().replace(/^@/, '')); continue; }
+    const refs = [...m.get(kind)!].sort((a, b) => styleRank(a.names) - styleRank(b.names)).map((x) => x.ref);
+    found[k] = { kind, refs }; counts[kind]++;
+  }
+  return { found, missing, counts };
+}
+
+/** The fonts line of the subtitle sheet, from its parts (the words come from the caller's strings). */
+export function reportParts(r: FontReport): { kind: FontKind | 'missing'; n: number; names?: string[] }[] {
+  const out: { kind: FontKind | 'missing'; n: number; names?: string[] }[] = [];
+  for (const k of FONT_ORDER) if (r.counts[k]) out.push({ kind: k, n: r.counts[k] });
+  if (r.missing.length) out.push({ kind: 'missing', n: r.missing.length, names: r.missing });
+  return out;
+}

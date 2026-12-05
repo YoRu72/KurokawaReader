@@ -1,5 +1,6 @@
 // The Files job queue (views/filesQueue.ts) on the pretend phone (tests/filesphone-fixture.cjs), at 360 px, English and Arabic.
 // Run: NODE_PATH=$(npm root -g) node tests/filesqueue.cjs [en|ar]
+const G = require('./gapcheck.cjs'); // (the sizewalk's touch rule)
 const { chromium } = require('playwright'); const path = require('node:path');
 const { page, rowOf, menu, pasteTo, F, K, SD, P } = require('./filesextras-lib.cjs');
 let fails = 0; const ok = (what, cond, x) => { console.log((cond ? 'ok   ' : 'FAIL ') + what + (cond || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 300))); if (!cond) fails++; };
@@ -24,6 +25,9 @@ async function jobs(browser, port, z, lang) {
     await again(p, K + '/Many'); await again(p, P + '/Music'); await p.waitForTimeout(300);
     const c = await copies(p); ok(L(`only the first job was started (${c.join(' | ')})`), c.length === 1 && /Sub$/.test(c[0]), c);
     ok(L('three jobs: the button shows 3'), (await badge(p)) === dg(3), await badge(p));
+    // (GAP: the phone's top bar with the jobs button showing, at 412 and 360 wide: nothing touches (8 px), nothing crosses.)
+    for (const w of [412, 360]) { await p.setViewportSize({ width: w, height: 900 }); await p.waitForTimeout(300); const f = await G.check(p, { pc: false, rtl: ar, scope: '.topbar' }); for (const x of f) console.log(`GAP ${L('Files top bar ' + w)} | ${x}`); ok(L(`the top bar with the jobs button at ${w} px: no controls touching`), !f.length && !!(await badge(p)), f); }
+    await p.setViewportSize({ width: 412, height: 900 }); await p.waitForTimeout(200);
     ok(L('the second said it is waiting'), /Waiting|الانتظار/.test(await p.evaluate(() => document.querySelector('.toast')?.textContent ?? '')), await p.evaluate(() => document.querySelector('.toast')?.textContent));
     await openJobs(p);
     ok(L('the sheet: one running, two waiting'), (await p.locator('.files-qrow.running').count()) === 1 && (await p.locator('.files-qrow.waiting').count()) === 2);

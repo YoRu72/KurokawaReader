@@ -6,7 +6,8 @@
 // two hour duration, a 90 character title, a broken file; then the close: timers and listeners left, the position
 // kept on an abrupt leave, the second open not doubling anything, no yellow, targets of at least 40 px, no overlap.
 // Env: WALK_WIDTHS=360,412,1280  WALK_LANGS=en,ar  WALK_SHOTS=<dir>
-const { chromium, devices } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os'); const { execFileSync } = require('node:child_process');
+const { chromium, devices } = require('playwright'); const http = require('node:http'); const G = require('./gapcheck.cjs'); // (the sizewalk's size/touch rules: controls 8 px apart, the player's surfaces too)
+const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os'); const { execFileSync } = require('node:child_process');
 const DIST = path.join(__dirname, '..', 'dist');
 const MEDIA = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-pwalk-'));
 const SHOTS = process.env.WALK_SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'kt-pwalkshots-'));
@@ -119,6 +120,9 @@ const DIGITS = (s) => String(s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩
     const listeners = async () => { const o = {}; for (const w of ['window', 'document']) { const { result } = await cdp.send('Runtime.evaluate', { expression: w }); const r = await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId }); for (const l of r.listeners) o[`${w}.${l.type}`] = (o[`${w}.${l.type}`] || 0) + 1; } return o; };
     const diff = (a, c) => Object.fromEntries(Object.keys({ ...a, ...c }).filter((k) => (a[k] || 0) !== (c[k] || 0)).map((k) => [k, (c[k] || 0) - (a[k] || 0)]));
     const tapBtn = async (sel) => { const r = await rectOf(sel); await tap(r.cx, r.cy); };
+    // (GAP: every surface of the player audited with the sizewalk's own rule once it has finished opening.)
+    const gaps = async (name) => { await sleep(600); const f = await G.check(p, { pc, rtl: lang === 'ar' }); for (const x of f) console.log(`GAP [${tag}] ${name} | ${x}`); ok(`${name}: no controls touching (8 px apart) and every target big enough`, !f.length, f); };
+    const viaTop = async (icon, name) => { const sel = `.kt-top button[data-icon="${icon}"]`; if (!(await p.$(sel))) { ok(`${name}: its button is on the top bar`, false, sel); return; } await p.evaluate((q) => document.querySelector(q).click(), sel); await until(() => document.querySelector('.sheet') || document.querySelector('.kt-framepad')); await gaps(name); await closeSheets(); };
     const closeSheets = async () => { await p.evaluate(() => { const s = document.querySelector('.sheet'); if (s) { const x = s.querySelector('.sheet-head button, button[aria-label]'); if (x) x.click(); } }); await sleep(350); };
 
     try {
@@ -139,6 +143,7 @@ const DIGITS = (s) => String(s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩
       const fit = await p.evaluate(() => { const row = document.querySelector('.kt-row.buttons'); const rr = row.getBoundingClientRect(); const out = [...row.querySelectorAll(':scope > *, .kt-tools > *, .kt-transport > *')].filter((c) => { const r = c.getBoundingClientRect(); return r.width && (r.right > rr.right + 0.5 || r.left < rr.left - 0.5); }).map((c) => c.getAttribute('aria-label') || c.className); const sc = [...document.querySelectorAll('.kt-tools')].filter((e) => e.scrollWidth > e.clientWidth + 1).length; return { out, sc, cs: getComputedStyle(document.querySelector('.kt-bottom .kt-tools')).overflowX }; });
       ok('the bottom row: no child partly outside it and no sideways scroller', !fit.out.length && !fit.sc && fit.cs !== 'auto' && fit.cs !== 'scroll', fit);
       await shot('row'); await shot('controls-paused');
+      await gaps('player bar');
       const boxes = await p.evaluate(BOXES);
       const small = boxes.filter((x) => (x.w < 40 || x.h < 40) && !x.seek && !/kt-mark|slider/.test(x.n));
       ok('every button and chip is at least 40 x 40 px', !small.length, small);
@@ -199,11 +204,13 @@ const DIGITS = (s) => String(s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩
       // ===== 4. speed, mute, lock, A/B
       await showControls(); const speedChip = await p.evaluate(() => [...document.querySelectorAll('.kt-chip')].findIndex((c) => /×/.test(c.textContent)));
       ok('a speed chip is on the bar', speedChip >= 0);
-      await p.evaluate((i) => document.querySelectorAll('.kt-chip')[i].click(), speedChip); await until(() => document.querySelector('.sheet')); await shot('speed-sheet');
+      await p.evaluate((i) => document.querySelectorAll('.kt-chip')[i].click(), speedChip); await until(() => document.querySelector('.sheet')); await shot('speed-sheet'); await gaps('speed sheet');
       ok('no yellow in the speed sheet', !(await p.evaluate(YELLOW)).length, await p.evaluate(YELLOW));
       const pick = await p.evaluate((dg) => { const c = [...document.querySelectorAll('.sheet .chip, .sheet button')].find((x) => /^1[.,٫]5/.test(x.textContent.trim().replace(/[٠-٩]/g, (q) => dg.indexOf(q)))); if (c) { c.click(); return c.textContent.trim(); } return null; }, '٠١٢٣٤٥٦٧٨٩');
       await sleep(300); s = await st(); ok('a speed preset sets the rate and the chip shows it', !!pick && s.rate === 1.5 && s.chips.some((c) => /1[.,٫]5/.test(DIGITS(c))), [pick, s.rate, s.chips]);
       await closeSheets();
+      await showControls(); await viaTop('subtitles', 'subtitles sheet'); await showControls(); await viaTop('music', 'audio sheet'); await showControls(); await viaTop('more', 'More sheet');
+      for (const tool of ['shot', 'cut', 'chapters', 'decoder']) { await showControls(); const has = await p.evaluate((t0) => { const b = document.querySelector(`.kt-player button[data-tool="${t0}"]`); if (b) { b.click(); return true; } return false; }, tool); if (has) { await sleep(300); await gaps(tool + ' sheet'); await closeSheets(); await p.evaluate(() => document.querySelector('.kt-framepad .kt-fp-close, .kt-framepad [data-act="close"]')?.click()); await sleep(200); } }
       const sg2 = await rectOf('.kt-stage'); await p.evaluate(() => document.querySelector('.kt-video').play());
       const rate0 = (await st()).rate; let heldRate = 0; await heldAt(sg2.cx, sg2.cx + 2, sg2.cy + 60, async () => { await sleep(750); heldRate = (await st()).rate; });
       await sleep(300); s = await st(); ok('long press speeds up while held and goes back on release', heldRate > rate0 && s.rate === rate0 && !s.holding, [rate0, heldRate, s.rate, s.holding]);

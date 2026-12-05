@@ -69,7 +69,8 @@ export async function previewTiles(s: CaptureSource, picks: Pick[], width: numbe
   for (let i = 0; i < picks.length; i++) { if (o.isCancelled?.()) return; const r = await io.frame(s.src, picks[i].t, { width: 0, format: 'jpg', quality: 80, tile: width }, `${o.id}-tile`).catch(() => null); if (r?.tile) each(i, r.tile); }
 }
 
-export const UTHMAN = (): Promise<Uint8Array> => import('../assets/fonts/UthmanTN1.woff2').then(async (m) => new Uint8Array(await (await fetch(new URL((m as { default: string }).default, new URL('assets/', document.baseURI)).href)).arrayBuffer()));
+/** The default font's bytes as a TrueType file (libass's FreeType may not read woff2). */
+export const UTHMAN = (): Promise<Uint8Array> => import('../player/fontSources').then((m) => m.bundledFileBytes());
 /** The subtitles to draw in: the ASS (the player's, or a plain one turned into ASS in the player's look, or the chosen
  *  file), Arabic in missing fonts given Uthman Taha Naskh, written beside its fonts — the video's attachments, the
  *  pack's, the user's library — for libass. */
@@ -86,16 +87,17 @@ export async function subPlan(io: CaptureIO, s: CaptureSource, r: Recipe, probe:
     const b = await extractSub(io, s.src, tmp, id); if (b) ass = b;
   }
   if (!ass) return null;
-  const F = await import('../player/fonts'); const { assArabicOnly } = await import('./clipPlan');
-  const sub = `capfonts-${id}`; const uth = await UTHMAN().catch(() => null); const first = await io.tempBytes('KT-Uthman.woff2', uth ?? new Uint8Array(0), sub); made.push(first);
+  const F = await import('../player/fonts'); const { assDefaultFont } = await import('./clipPlan');
+  const sub = `capfonts-${id}`; const uth = await UTHMAN().catch(() => null); const first = await io.tempBytes('KT-Uthman.ttf', uth ?? new Uint8Array(0), sub); made.push(first);
+  try { const FS = await import('../player/fontSources'); made.push(await io.tempBytes(FS.LATIN_FILE, await FS.latinFileBytes(), sub)); } catch { /* without the Latin companion */ }
   const dir = first.replace(/[\\/][^\\/]*$/, '');
   const have = new Set<string>();
   for (const p of await io.dumpFonts(s.src, probe.fonts, dir, id)) { made.push(p); const b = await io.read(p); if (b) for (const f of F.familyNames(b)) have.add(f); }
   for (const [name, b] of Object.entries(s.fonts ?? {})) { made.push(await io.tempBytes(name.replace(/[\\/]/g, '_'), b, sub)); for (const f of F.familyNames(b)) have.add(f); }
   const used = F.fontsUsed(ass).filter((x) => !have.has(x.toLowerCase()) && ![...have].some((h) => h.toLowerCase() === x.toLowerCase()));
   try { const lib = await F.fontFiles(used); for (const [fam, b] of Object.entries(lib)) { made.push(await io.tempBytes(`${fam.replace(/[^\w.-]+/g, '_')}.ttf`, b, sub)); have.add(fam); } } catch { /* none */ }
-  // (Arabic text only: a style shared with Latin lines is copied for its Arabic ones — the shell's rule too.)
-  const fixed = assArabicOnly(ass, have).ass; const assPath = await io.temp(`cap-${id}.ass`, fixed); made.push(assPath);
+  // (Every line whose font is not here — Latin too — in the default font; the shell's rule too, burnplan.rs.)
+  const fixed = assDefaultFont(ass, have).ass; const assPath = await io.temp(`cap-${id}.ass`, fixed); made.push(assPath);
   return { assPath, fontsDir: dir };
 }
 export async function extractSub(io: CaptureIO, src: string, out: string, id: string): Promise<string | null> {

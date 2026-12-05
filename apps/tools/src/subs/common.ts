@@ -15,7 +15,12 @@ export async function saveSubtitle(r: SubResult, query: SubQuery, title?: string
   const { url, name } = await resolveLink(r, query);
   const base = `${title ?? r.title}${query.season ? ` S${String(query.season).padStart(2, '0')}` : ''}${r.episode ?? query.episode ? `E${String(r.episode ?? query.episode).padStart(2, '0')}` : ''} [${(r.language ?? 'xx').toUpperCase()}] ${r.site}`.replace(/[\\/:*?"<>|]+/g, ' ');
   const ext = r.archive ? `.${r.archive}` : /\.(srt|ass|ssa|vtt|sub)$/i.exec(name ?? url)?.[0] ?? '.srt';
-  const tk = await getEngine().add({ source: { url }, name: name && !r.archive ? name : `${base}${ext}`, dir: subsDir(), meta: { kind: 'subtitle', title, episode: r.episode ?? query.episode, season: query.season, anilistId: query.anilistId, imdbId: query.imdbId, addon: r.addon, archive: r.archive, lang: r.language } });
+  // (AN3-E) With the folder layout: into the show's Subtitles folder, named after the episode's file («<file>.<lang>.<ext>») so players pick it up.
+  const meta0 = { anilistId: query.anilistId, imdbId: query.imdbId, title, season: query.season, episode: r.episode ?? query.episode } as NonNullable<import('../engine/types').Task['meta']>;
+  const L = await import('../downloads/layoutRuntime'); const lay = L.layoutNow() && (query.anilistId || query.imdbId) ? await L.subsDirForMeta(meta0) : undefined;
+  const epFile = lay && !r.archive ? await L.episodeFileName(meta0).catch(() => undefined) : undefined;
+  const fileName = epFile ? (await import('../downloads/layout')).subName(epFile, r.language ?? 'und', ext) : undefined;
+  const tk = await getEngine().add({ source: { url }, name: fileName ?? (name && !r.archive ? name : `${base}${ext}`), dir: lay ?? subsDir(), meta: { kind: 'subtitle', title, episode: r.episode ?? query.episode, season: query.season, anilistId: query.anilistId, imdbId: query.imdbId, addon: r.addon, archive: r.archive, lang: r.language } });
   void import('../ui/dlFloat').then((m) => m.downloadStarted(tk, base));
 }
 const subsDir = (): string | undefined => { const d = getSettings().downloadDir; return d && !d.startsWith('content:') ? `${d.replace(/[\\/]$/, '')}/Subtitles` : undefined; };

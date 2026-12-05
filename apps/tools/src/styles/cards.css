@@ -88,3 +88,29 @@ html.pc .kc-row { margin-inline: -40px; padding-inline: 40px; scroll-padding-inl
 .kc-skel-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--md-on-surface) 8%, transparent) 50%, transparent 70%); background-size: 250% 100%; animation: kr-shimmer 1.4s linear infinite; }
 .kc-skel-lines { flex: 1; min-width: 0; display: grid; gap: 6px; }
 @media (prefers-reduced-motion: reduce) { .kc-skel-pic::after { animation: none; } }
+/* (AN3-E) Settings → Downloads: the folder layout — one grid: label and path on the left (the path wrapping anywhere),
+   a fixed actions cell on the right with Change and Reset on every row (equal widths), «Move existing downloads»
+   in the same column. */
+.dl-layout { display: grid; gap: 4px; margin: 6px 0 10px; }
+.dl-layout-head { margin: 8px 0 0; }
+.dl-layout-grid { display: grid; grid-template-columns: minmax(0, 1fr) 232px; column-gap: 16px; row-gap: 10px; align-items: center; }
+.dl-layout-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dl-path { overflow-wrap: anywhere; font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
+.dl-layout-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dl-layout-btns .btn { width: 100%; min-height: 40px; justify-content: center; }
+.dl-layout-btns.dl-move-cell { grid-template-columns: minmax(0, 1fr); }
+.dl-move-label { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
+.dl-move-cell .btn > svg { flex: none; }
+.dl-layout .dl-layout-grid .dl-move-cell .btn { white-space: normal; text-align: center; height: auto; min-height: 48px; min-width: 0; padding: 8px 14px; line-height: 1.3; border-radius: 20px; }
+.dl-preview { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; margin: 0; }
+.dl-preview svg { width: 16px; height: 16px; flex: none; }
+.dl-move-list { display: grid; gap: 6px; max-height: 50vh; overflow: auto; }
+.dl-move-item { display: grid; gap: 1px; font-size: 12.5px; overflow-wrap: anywhere; padding: 6px 0; border-top: 1px solid var(--md-outline-variant); }
+.dl-move-item:first-child { border-top: 0; }
+.dl-move-prog { font-variant-numeric: tabular-nums; }
+.tidy-line { display: flex; align-items: center; gap: 8px; }
+.tidy-line svg { width: 18px; height: 18px; flex: none; }
+.root-gone-bar { top: calc(var(--safe-top, 0px) + 68px); padding: 8px 8px 8px 12px; gap: 8px; border-color: var(--md-error); }
+.root-gone-bar > svg { width: 20px; height: 20px; color: var(--md-error); flex: none; }
+.root-gone-bar .grow { font-size: 13.5px; }
+html.pc .root-gone-bar { top: 12px; inset-inline: auto 24px; width: 520px; margin: 0; }

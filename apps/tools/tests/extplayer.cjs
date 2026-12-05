@@ -224,7 +224,7 @@ async function relay() {
     SP.stop();
   } catch (e) { ok('streamproxy.cjs with Electron stood in', false, String(e && e.stack || e)); } finally { Module._load = real; }
   srv.close(); origin.close(); cdn.close();
-  try { execFileSync('rustc', ['--version'], { stdio: 'ignore' }); const out = path.join(os.tmpdir(), `kt-relaylogic-${process.pid}`); execFileSync('rustc', ['--edition', '2021', '--test', path.join(ROOT, 'desktop-tauri/src-tauri/src/relaylogic.rs'), '-o', out], { stdio: 'pipe' }); const r = execFileSync(out, { encoding: 'utf8' }); ok('relaylogic.rs: its tests (join, rewrite, parse, headers by origin, players\' arguments, checks, mpv lines)', /test result: ok\. 7 passed/.test(r), r); fs.rmSync(out, { force: true }); }
+  try { execFileSync('rustc', ['--version'], { stdio: 'ignore' }); const out = path.join(os.tmpdir(), `kt-relaylogic-${process.pid}`); execFileSync('rustc', ['--edition', '2021', '--test', path.join(ROOT, 'desktop-tauri/src-tauri/src/relaylogic.rs'), '-o', out], { stdio: 'pipe' }); const r = execFileSync(out, { encoding: 'utf8' }); ok('relaylogic.rs: its tests (join, rewrite, parse, headers by origin, players\' arguments, checks, mpv lines, mpv fonts)', /test result: ok\. 8 passed/.test(r), r); fs.rmSync(out, { force: true }); }
   catch (e) { if (e.code === 'ENOENT') console.log('skip relaylogic.rs (no rustc)'); else ok('relaylogic.rs compiles and passes', false, String(e.stderr || e.message).slice(-800)); }
 }
 
