@@ -10,7 +10,7 @@ import { getPrefs, updatePrefs } from './prefs';
 import { getSettings } from '../settings';
 import { cuesToSrt, parseCues, type Cue } from './subs';
 import type { PlayerSource } from './player';
-import { clipArgs, clipOutExt, pictureSub, cuesToStyledAss, clipStreams, decideClip, keyframeArgs, keyframeAt as keyframeAtCrc, keyframeFromCrc, subTrackArgs, subMovArgs, escFilterPath, clipAss, clipCues, clipSubText, assFontsUsed, pickFonts, type ClipPlan, type ClipBox, type ClipTarget } from './clipArgs';
+import { clipArgs, clipOutExt, pictureSub, cuesToStyledAss, clipStreams, decideClip, keyframeArgs, keyframeAt as keyframeAtCrc, keyframeFromCrc, subTrackArgs, subMovArgs, escFilterPath, probeFromFfmpegLog, clipAss, clipCues, clipSubText, assFontsUsed, pickFonts, type ClipPlan, type ClipBox, type ClipTarget } from './clipArgs';
 
 export interface CutJob { src: PlayerSource; a: number; b: number; /** This file's segments (the A|B marker's): picked here, and the one being trimmed kept up to date. */ segments?: { id: string; a: number; b: number; name?: string }[]; segId?: string; saveSeg?(id: string, a: number, b: number): void; duration: number; /** The sound track being listened to (its number among the file's sound tracks). */ audioIndex?: number; subtitle?: { name: string; lang?: string; ass?: string; cues: Cue[]; delay: number; /** How the player draws it (SRT/VTT): font family, size (% of the player's), colours, outline, bold, position. */ style?: { font: string; size: number; color: string; outline: string; outlineWidth: number; bold: boolean; italic: boolean; pos: number; background: string } }; video: HTMLVideoElement; fps?: number; setRange?(a: number, b: number): void; /** The file's own subtitle track shown by mpv (its number among the file's subtitle streams), kept as a track when asked. */ embeddedSub?: { index: number; name: string; codec?: string } }
 type FfProgress = { id: string; time: number; size?: number; speed?: number; done?: boolean; error?: string };
@@ -93,8 +93,10 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
       ...(kind === 'gif' ? [h('div', { class: 'row' }, h('span', null, t('cutGifWidth')), pickButton(t('cutGifWidth'), [['320', '320'], ['480', '480'], ['640', '640'], ['800', '800']], String(gifWidth), (v) => { gifWidth = Number(v); }, t('close'))), h('div', { class: 'row' }, h('span', null, t('cutGifFps')), pickButton(t('cutGifFps'), [['8', '8'], ['12', '12'], ['15', '15'], ['24', '24']], String(gifFps), (v) => { gifFps = Number(v); }, t('close'))), h('p', { class: 'hint' }, t('cutGifHint'))] : []));
   };
   paint();
-  draw(); sh.body.append(burnRow, opts);
-  const go = h('button', { type: 'button', class: 'btn primary', onclick: () => void run() }, icon('scroll'), t('cutExport')); sh.actions.append(go);
+  draw(); sh.body.append(opts);
+  const go = h('button', { type: 'button', class: 'btn primary', onclick: () => void run() }, icon('scroll'), t('cutExport')); sh.actions.append(burnRow, go); // (Burn subtitles: first-level, right above the cut button.)
+  // (A computer's keys: Enter cuts — unless typing a time or on a button —; Escape closes, as every sheet.)
+  sh.el.addEventListener('keydown', (e) => { const tg = e.target as HTMLElement; if (e.key === 'Enter' && !go.disabled && !(tg instanceof HTMLButtonElement) && !(tg instanceof HTMLInputElement && tg.type === 'text') && !(tg instanceof HTMLSelectElement)) { e.preventDefault(); go.click(); } });
   async function run() {
     if (!(b > a)) { toast(t('cutBadRange'), 'error'); return; }
     if (!(await (await import('../packs')).ensurePacks(['ffmpeg'], t('packWhyClip')))) return;
@@ -108,7 +110,9 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
       const ff = (args: string[], sub: string) => (d ? d.ffmpeg({ id: `${id}-${sub}`, args }) : p!.ffmpeg({ id: `${id}-${sub}`, args }));
       const writeText = async (name: string, text: string) => (d ? await d.writeTemp(name, text) : (await p!.writeTemp({ name, text })).path);
       // The source's streams (a stream with headers cannot be probed: its choices are then tried in turn).
-      const probe = (isLocal || !job.src.headers) ? await (d ? d.ffprobe(input).catch(() => null) : p!.ffprobe({ path: input }).then((r) => JSON.parse(r.json) as unknown).catch(() => null)) : null;
+      let probe: unknown = (isLocal || !job.src.headers) ? await (d ? d.ffprobe(input).catch(() => null) : p!.ffprobe({ path: input }).then((r) => JSON.parse(r.json) as unknown).catch(() => null)) : null;
+      // (No ffprobe — the computer's pack has none — or a stream with headers: ffmpeg's own words on the source.)
+      if (!(probe as { streams?: unknown[] } | null)?.streams?.length) { const hd: string[] = []; if (job.src.headers) for (const [k, v] of Object.entries(job.src.headers)) hd.push('-headers', `${k}: ${v}\r\n`); probe = probeFromFfmpegLog((await ff(['-hide_banner', '-nostdin', ...hd, '-i', input], 'probe').catch(() => ({ code: -1, log: '' }))).log); }
       const streams = probe ? clipStreams(probe) : undefined; const start0 = Number((probe as { format?: { start_time?: string } } | null)?.format?.start_time) || 0;
       if (kind === 'audio' && streams && !streams.some((s) => s.type === 'audio')) throw new Error(t('cutNoAudio'));
       const sub0 = burn ? (job.subtitle ? null : job.embeddedSub ?? null) : null;

@@ -186,6 +186,27 @@ export function pickFonts(used: string[], files: { index: number; filename?: str
   const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''); const want = new Set(used.map(norm).filter(Boolean));
   return files.filter((f) => (f.families?.length ? f.families.some((x) => want.has(norm(x))) : [...want].some((w) => norm((f.filename ?? '').replace(/\.[^.]+$/, '')).startsWith(w)))).map((f) => f.index);
 }
+/** ffmpeg's own words on a file (`ffmpeg -hide_banner -i file`, its log) as ffprobe's JSON — for a shell whose ffmpeg
+ *  has no ffprobe beside it (the computer's pack): the length, the start, and each stream's kind, codec, profile, pixel
+ *  format, size, pixel shape, channels and a font's file name. */
+export function probeFromFfmpegLog(log: string): { format: { duration?: string; start_time?: string }; streams: Record<string, unknown>[] } | null {
+  const d = /Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)(?:,\s*start:\s*(-?[\d.]+))?/.exec(log); const streams: Record<string, unknown>[] = [];
+  const lines = log.split(/\r?\n/); let cur: Record<string, unknown> | null = null;
+  for (const l of lines) {
+    const m = /^\s*Stream #\d+:(\d+)(?:\[[^\]]*\])?(?:\([^)]*\))?:\s*(Video|Audio|Subtitle|Attachment|Data):\s*(.*)$/.exec(l);
+    if (m) {
+      const [, idx, kind, rest] = m; const codec = (/^([\w-]+)/.exec(rest)?.[1] ?? '').toLowerCase(); const profile = /^[\w-]+\s*\(([^)]*)\)/.exec(rest)?.[1];
+      cur = { index: Number(idx), codec_type: kind.toLowerCase(), codec_name: codec, ...(profile && !/^\w{4} \/ 0x/.test(profile) ? { profile: profile.replace(/\s*\/.*$/, '') } : {}) };
+      if (kind === 'Video') { const f = rest.split(/,\s*(?![^(]*\))/); const pf = /^(\w+)/.exec(f[1]?.trim() ?? '')?.[1]; if (pf) cur.pix_fmt = pf; const wh = /\b(\d{2,5})x(\d{2,5})\b/.exec(rest); if (wh) { cur.width = Number(wh[1]); cur.height = Number(wh[2]); } const sar = /SAR (\d+:\d+)/.exec(rest); if (sar) cur.sample_aspect_ratio = sar[1]; }
+      if (kind === 'Audio') { const ch = /,\s*(mono|stereo|[\d.]+(?:\(\w+\))?|\d+ channels)\s*,/.exec(rest)?.[1] ?? ''; const n = ch === 'mono' ? 1 : ch === 'stereo' ? 2 : /channels/.test(ch) ? Number(ch.split(' ')[0]) : /^(\d+)\.(\d+)/.test(ch) ? Number(ch.split('.')[0]) + Number(ch.split('.')[1][0]) : undefined; if (n) cur.channels = n; }
+      streams.push(cur); continue;
+    }
+    const fn = /^\s+filename\s*:\s*(.+)$/.exec(l); if (fn && cur) cur.tags = { ...(cur.tags as object ?? {}), filename: fn[1].trim() };
+    if (/^\S/.test(l)) cur = null;
+  }
+  if (!d && !streams.length) return null;
+  return { format: d ? { duration: String(Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3])), ...(d[4] ? { start_time: d[4] } : {}) } : {}, streams };
+}
 /** Is the clip as it should be? ffprobe's JSON of the result against what was cut: something to play (a picture for
  *  a video or GIF, sound for a sound clip), as long as the range (a stream cut short — not downloaded yet — or a
  *  file that says it is longer than what plays are refused). */

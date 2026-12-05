@@ -5,7 +5,7 @@
 import { h, icon, toast } from '../ui/dom';
 import { t, localDigits, formatBytes } from '../i18n';
 import { ktPlugin } from '../native';
-import { clipVerdict } from './clipArgs';
+import { clipVerdict, probeFromFfmpegLog } from './clipArgs';
 
 type Progress = { id: string; time: number; size?: number; speed?: number };
 type Desk = { ffmpeg(o: { id: string; args: string[] }): Promise<{ code: number; log: string }>; ffmpegCancel(id: string): Promise<void>; onFfmpegProgress(cb: (p: Progress) => void): () => void; ffprobe?(path: string): Promise<unknown>; deletePath?(p: string): Promise<{ ok: boolean }> };
@@ -76,9 +76,10 @@ export async function runClip(o: ClipRun): Promise<void> {
     }
     // The result probed before it is called done: nothing to play, or shorter or longer than the range → removed, said why.
     if (!cancelled && !reason && o.verify) {
-      const pr = d?.ffprobe ? await d.ffprobe(o.out).catch(() => null) : p?.ffprobe ? await p.ffprobe({ path: o.out }).then((x) => JSON.parse(x.json) as unknown).catch(() => null) : undefined;
-      if (pr !== undefined && pr !== null) { const v = clipVerdict(pr, o.verify); if (!v.ok) { await removeFile(o.out); reason = v.why !== 'long' && o.stream ? t('clipNotThere') : t('clipBadResult'); } }
-      else if (pr === null) { await removeFile(o.out); reason = o.stream ? t('clipNotThere') : t('clipBadResult'); }
+      let pr: unknown = d?.ffprobe ? await d.ffprobe(o.out).catch(() => null) : p?.ffprobe ? await p.ffprobe({ path: o.out }).then((x) => JSON.parse(x.json) as unknown).catch(() => null) : null;
+      // (No ffprobe beside the shell's ffmpeg — the computer's pack has none —: ffmpeg's own words on the file.)
+      if (!(pr as { streams?: unknown[] } | null)?.streams?.length) { const r = await (d ? d.ffmpeg({ id: `${o.id}-check`, args: ['-hide_banner', '-nostdin', '-i', o.out] }) : p!.ffmpeg({ id: `${o.id}-check`, args: ['-hide_banner', '-nostdin', '-i', o.out] })).catch(() => ({ code: -1, log: '' })); pr = probeFromFfmpegLog(r.log); }
+      const v = clipVerdict(pr, o.verify); if (!v.ok) { await removeFile(o.out); reason = v.why !== 'long' && o.stream ? t('clipNotThere') : t('clipBadResult'); }
     }
   } finally { if (off) { if (typeof off === 'function') off(); else off.remove(); } }
   stopBtn.remove(); card.classList.add('done');

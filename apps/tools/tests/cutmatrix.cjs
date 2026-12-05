@@ -164,6 +164,9 @@ function checkOut(C, res, c, src, ok) {
   const dec = ff(['-v', 'error', '-i', out, '-map', '0:v?', '-map', '0:a?', '-f', 'null', '-']);
   ok(`${tag}: decodes with no error`, dec.status === 0 && !dec.stderr.trim(), dec.stderr.trim().split('\n').slice(0, 3));
   const ext = path.extname(out).slice(1);
+  // (A shell with no ffprobe reads ffmpeg's own words: the same length, streams and codecs, the same verdict.)
+  { const lg = C.probeFromFfmpegLog(ff(['-hide_banner', '-nostdin', '-i', out]).stderr); const want = st.filter((s) => s.codec_type !== 'data').map((s) => `${s.codec_type}:${s.codec_name}`).join(',');
+    ok(`${tag}: ffmpeg's log read like ffprobe (length, streams, codecs)`, lg && Math.abs(Number(lg.format.duration) - fdur) < 0.02 && lg.streams.map((s) => `${s.codec_type}:${s.codec_name}`).join(',') === want && JSON.stringify(C.clipVerdict(lg, { kind: c.kind, len: res.len ?? c.b - c.a })) === JSON.stringify(C.clipVerdict(pr, { kind: c.kind, len: res.len ?? c.b - c.a })), { lg: lg && lg.streams.map((s) => `${s.codec_type}:${s.codec_name}`).join(','), want, d: lg?.format.duration, fdur }); }
   if (c.kind === 'audio') { ok(`${tag}: M4A with AAC stereo, ${(c.b - c.a).toFixed(2)} s`, ext === 'm4a' && au[0]?.codec_name === 'aac' && au[0].channels <= 2 && !v && Math.abs(fdur - (c.b - c.a)) < 0.25, { ext, fdur, ch: au[0]?.channels }); return; }
   if (c.kind === 'gif') { ok(`${tag}: a GIF of the clip's length`, ext === 'gif' && v?.codec_name === 'gif' && Math.abs(fdur - (c.b - c.a)) < 0.3, { ext, fdur }); return; }
   if (!ok(`${tag}: has a picture`, !!v)) return;
@@ -180,6 +183,7 @@ function checkOut(C, res, c, src, ok) {
   ok(`${tag}: container ${d.box}`, ext === d.box && (d.box === 'mp4' ? /mp4/.test(pr.format.format_name) : /matroska/.test(pr.format.format_name)), { ext, f: pr.format.format_name });
   if (ext === 'mp4') { const at = topAtoms(out); ok(`${tag}: moov before mdat (faststart)`, at.indexOf('moov') >= 0 && at.indexOf('moov') < at.indexOf('mdat'), at); }
   const srcV = C.clipStreams(probe(src)).find((s) => s.type === 'video');
+  { const lv = C.clipStreams(C.probeFromFfmpegLog(ff(['-hide_banner', '-nostdin', '-i', src]).stderr)).find((s) => s.type === 'video'); ok(`${tag}: the source read from ffmpeg's log gives the same «plays everywhere» answer`, C.shareVideoOk(lv) === C.shareVideoOk(srcV), { lv, srcV }); }
   if (share) {
     // Works everywhere: H.264 8-bit 4:2:0, level ≤ 4.2, at most 1080 lines; one picture, at most one sound (AAC/MP3, ≤ 2 channels); nothing else.
     ok(`${tag}: plays everywhere — H.264 ${v.profile} ${v.pix_fmt} level ${v.level}`, ext === 'mp4' && v.codec_name === 'h264' && /^yuvj?420p$/.test(v.pix_fmt) && /^(Constrained Baseline|Baseline|Main|High)$/.test(v.profile) && v.level <= 42 && v.height <= 1080 && v.width % 2 === 0, { c: v.codec_name, p: v.profile, f: v.pix_fmt, l: v.level });
