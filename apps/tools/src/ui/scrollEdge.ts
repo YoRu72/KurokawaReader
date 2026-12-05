@@ -7,8 +7,13 @@ export function edgeBelow(sc: HTMLElement): void { const on = sc.scrollTop + sc.
 let wired = false;
 export function wireScrollEdges(): void {
   if (wired || typeof document === 'undefined') return; wired = true;
+  // (Read once a frame per scroller: a scroll event can come many times a frame.)
+  const due = new Set<HTMLElement>(); let raf = 0;
   document.addEventListener('scroll', (e) => {
     const sc = e.target; if (!(sc instanceof HTMLElement)) return;
+    due.add(sc); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const all = [...due]; due.clear(); for (const s of all) if (s.isConnected) look(s); });
+  }, { capture: true, passive: true });
+  const look = (sc: HTMLElement) => {
     if (sc.closest('.sheet')) edgeBelow(sc);
     // (a header right above the scroller; or, for columns scrolling side by side in one box, the header above that box)
     let hd = sc.previousElementSibling; let on = sc.scrollTop > 0; while (hd && (hd as HTMLElement).hidden) hd = hd.previousElementSibling;
@@ -16,5 +21,5 @@ export function wireScrollEdges(): void {
     while (hd && (hd as HTMLElement).hidden) hd = hd.previousElementSibling;   // (a header folded away: the one above it)
     if (!hd || !hd.matches(HEADS)) return;
     if (hd.classList.contains('scrolled') !== on) hd.classList.toggle('scrolled', on);
-  }, { capture: true, passive: true });
+  };
 }

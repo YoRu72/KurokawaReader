@@ -333,6 +333,13 @@ export function debounce<T extends (...a: never[]) => void>(fn: T, ms: number): 
   return ((...args: never[]) => { window.clearTimeout(t); t = window.setTimeout(() => fn(...args), ms); }) as T;
 }
 
+/** Runs fn at most once a frame, with the latest arguments; flush() runs a waiting call now, cancel() drops it. */
+export function perFrame<A extends unknown[]>(fn: (...a: A) => void): ((...a: A) => void) & { flush(): void; cancel(): void } {
+  let f = 0; let last: A | null = null;
+  const run = () => { f = 0; const a = last; last = null; if (a) fn(...a); };
+  return Object.assign((...a: A) => { last = a; if (!f) f = requestAnimationFrame(run); }, { flush: () => { if (f) { cancelAnimationFrame(f); run(); } }, cancel: () => { if (f) cancelAnimationFrame(f); f = 0; last = null; } });
+}
+
 export function throttle<T extends (...a: never[]) => void>(fn: T, ms: number): T {
   let last = 0; let t: number | undefined;
   return ((...args: never[]) => {

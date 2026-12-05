@@ -2,7 +2,7 @@
 // its thumbnails), each with how far it was watched; the ones played lately, to carry on; and media servers —
 // a media server (signed in, its libraries browsed, played straight from it) and WebDAV (a NAS, a cloud folder) — whose
 // videos play in the app's player like any other. A video file can also be opened from anywhere.
-import { h, icon, iconButton, toast, openSheet, pickButton, onLongPress } from '../ui/dom';
+import { h, icon, iconButton, toast, openSheet, pickButton, onLongPress, debounce } from '../ui/dom';
 import { offerUndo } from '../ui/undo';
 import { pk } from '../library/profiles';
 import { skeletonRows } from '../ui/cards';
@@ -100,7 +100,7 @@ async function phone(out: HTMLElement, folder?: string, offs: (() => void)[] = [
     const folders = [...by.entries()].sort((a, b) => (sort === 'name' ? a[0].localeCompare(b[0]) : sort === 'size' ? b[1].reduce((s, v) => s + v.size, 0) - a[1].reduce((s, v) => s + v.size, 0) : Math.max(...b[1].map((v) => v.mtime)) - Math.max(...a[1].map((v) => v.mtime))));
     list.replaceChildren(...(folders.length ? folders.map(([name, vs]) => h('button', { type: 'button', class: 'video-folder', onclick: () => navigate(`/videos?tab=phone&folder=${encodeURIComponent(name)}`) }, thumb(vs[0]), h('span', { class: 'grow' }, h('b', { dir: 'auto' }, name), h('small', { class: 'src' }, `${t('videosCount', { n: localDigits(vs.length) })} · ${formatBytes(vs.reduce((s, v) => s + v.size, 0))}`)), icon('chevronRight'))) : [h('p', { class: 'empty small' }, t('videosNone'))]));
   };
-  search.addEventListener('input', draw);
+  search.addEventListener('input', debounce(() => draw(), 120));
   // (Back with a search typed: the search let go first, the folder stays.)
   offs.push(onBack(() => { if (!out.isConnected || !search.value) return false; search.value = ''; draw(); return true; }, 'search', 'videos search'));
   out.replaceChildren(...(partialNote ? [partialNote] : []),

@@ -4,7 +4,7 @@
 import { queuePlaces } from '../video/queue';
 import { swipeable } from '../ui/swipe';
 import { canBrowse, openBrowser } from '../browser';
-import { h, icon, iconButton, toast, openSheet } from '../ui/dom';
+import { h, icon, iconButton, toast, openSheet, debounce } from '../ui/dom';
 import { t, formatBytes, localDigits, countNum, countLabel } from '../i18n';
 import { isStalled, phaseShort, steadyEta, retryLine } from '../downloads/live';
 import { getEngine, onEngineChange, displayName, isVideo, platformEngineProblem, retryPlatformEngine, mainFilePath } from '../engine';
@@ -97,7 +97,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   const offScreen = onSettingsChange(showScreen);
   const actions = h('div', { class: 'topbar-actions' }, ...(screenBtn ? [screenBtn] : []), ...(browseBtn ? [browseBtn] : []), iconButton('more', t('more'), moreMenu));
   // Search, options (with how many filters are on), select
-  const searchIn = h('input', { type: 'search', class: 'search-input', placeholder: t('dlSearch'), dir: 'auto', oninput: () => { query = searchIn.value; draw(); } }) as HTMLInputElement;
+  const searchIn = h('input', { type: 'search', class: 'search-input', placeholder: t('dlSearch'), dir: 'auto', oninput: () => { query = searchIn.value; drawSoon(); } }) as HTMLInputElement; const drawSoon = debounce(() => draw(), 120);
   const searchRow = h('div', { class: 'dl-search', hidden: true }, searchIn);
   const optBtn = iconButton('filter', t('dlOptions'), () => downloadsOptionsSheet(tasks, draw)); optBtn.classList.add('opt-badge');
   actions.prepend(iconButton('search', t('search'), () => { searchRow.hidden = !searchRow.hidden; if (!searchRow.hidden) searchIn.focus(); else { searchIn.value = ''; query = ''; draw(); } }), optBtn, iconButton('check', t('dlSelect'), () => setSelecting(!selecting)));
