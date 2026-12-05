@@ -1178,7 +1178,8 @@ html:not(.pc) .kt-player .kt-next { touch-action: none; }
 /* (PERF1) one clean two-column list: the action at the start, its keys in one column at the end (the «+» last),
    Reset in a fixed trailing cell (empty when unchanged) so nothing jumps; rows 40 px; group headers stick. */
 .kt-keys-group { position: sticky; top: var(--kt-keys-sticky, 0px); z-index: 2; margin: 0; padding: 12px 0 4px; font-size: 13px; color: var(--md-on-surface-variant); background: var(--md-surface-container-low); }
-.kt-keys .kt-key-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 76px; align-items: center; column-gap: 12px; min-height: 40px; padding: 0; margin: 4px 0; }
+.kt-keys { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); } /* (GAP1: the rows stand --tap-gap apart, the container owns the space) */
+.kt-keys .kt-key-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 76px; align-items: center; column-gap: 12px; min-height: 40px; padding: 0; margin: 0; }
 .kt-keys .kt-key-row > .grow { min-width: 0; text-align: start; }
 .kt-keys .kt-key-chips { justify-content: flex-end; margin: 0; }
 .kt-keys .kt-key-reset { display: flex; justify-content: flex-end; }
@@ -1193,11 +1194,11 @@ html:not(.pc) .kt-player .kt-next { touch-action: none; }
 .kt-fs-btn[aria-pressed='true'] { background: var(--md-primary-container, #3a4473); color: var(--md-on-primary-container, #dde1ff); }
 .kt-key-chip.add svg { width: 18px; height: 18px; }
 /* (PERF1) Settings → Player → Subtitles: the preferred subtitle languages as an ordered list (player/langRows.ts) */
-.kt-sublangs { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
+.kt-sublangs { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); padding: var(--tap-gap, 8px) 0; }
 .kt-sublangs-head { display: flex; flex-direction: column; gap: 2px; }
 .kt-sublangs-title { font-weight: 600; }
-.kt-sublang-list { display: flex; flex-direction: column; gap: 4px; }
-.kt-sublang-row { display: flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 4px; border-radius: var(--sh-md); background: var(--md-surface-container); }
+.kt-sublang-list { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); }
+.kt-sublang-row { display: flex; align-items: center; gap: var(--tap-gap, 8px); min-height: 48px; padding: 0 4px; border-radius: var(--sh-md); background: var(--md-surface-container); }
 html.pc .kt-sublang-row { min-height: 40px; }
 .kt-sublang-row .grow { min-width: 0; overflow-wrap: anywhere; }
 html:not(.pc) .kt-sublang-row .icon-btn { width: 48px; height: 48px; }
