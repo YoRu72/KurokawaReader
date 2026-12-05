@@ -489,6 +489,8 @@ pub struct Status {
     pub bitfield: Option<String>,
     pub num_pieces: String,
     pub piece_length: String,
+    /// (DL1-B) What was sent to peers (aria2's uploadLength): the seeding ratio's measure.
+    pub upload_length: String,
 }
 
 /// What the app keeps of a download beside aria2 (tasks.json), the parts the mapping needs.
@@ -596,6 +598,55 @@ pub fn state_of(st: &Status) -> &'static str {
         "complete" => "done",
         _ => "failed",
     }
+}
+
+/* ---------- (DL1-B) seeding after the download ---------- */
+
+/// The settings' seeding rules: seed at all; then stop at a ratio (0: none) or after minutes (0: none).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SeedRules {
+    pub seed: bool,
+    pub ratio: f64,
+    pub minutes: f64,
+}
+
+pub fn seed_rules(c: &EngineConfig) -> SeedRules {
+    SeedRules { seed: c.seed, ratio: c.seed_ratio.max(0.0), minutes: c.seed_minutes.max(0.0) }
+}
+
+/// A torrent whose every wanted byte is here.
+pub fn torrent_finished(st: &Status) -> bool {
+    let total = num(&st.total_length);
+    st.bittorrent && total > 0 && num(&st.completed_length) >= total
+}
+
+/// Whether the engine stops a finished torrent aria2 still runs (forcePause, kept as «Done»): always when the settings
+/// say «no seeding», else once its ratio or its time is reached. aria2's own seed-time / seed-ratio do not cover every
+/// download: changeGlobalOption reaches only downloads added afterwards (one added while seeding was on, or restored
+/// from the session with the options it had, seeds on), and a download handed back by the stream engine is unpaused
+/// finished. `done_at`: when it was first seen finished (0 unknown).
+pub fn seed_stop(st: &Status, r: &SeedRules, done_at: i64, now: i64) -> bool {
+    if st.status != "active" || !torrent_finished(st) {
+        return false;
+    }
+    if !r.seed {
+        return true;
+    }
+    let total = num(&st.total_length) as f64;
+    if r.ratio > 0.0 && total > 0.0 && num(&st.upload_length) as f64 / total >= r.ratio {
+        return true;
+    }
+    r.minutes > 0.0 && done_at > 0 && (now - done_at) as f64 >= r.minutes * 60_000.0
+}
+
+/// The state shown: a finished torrent is «done» — never «seeding» — when seeding is off (the moment before it is
+/// stopped, or while the stream engine has it), and «done», not «paused», once the engine stopped its seeding.
+pub fn shown_state(st: &Status, seed: bool, seed_stopped: bool) -> &'static str {
+    let s = state_of(st);
+    if torrent_finished(st) && ((s == "seeding" && !seed) || (s == "paused" && seed_stopped)) {
+        return "done";
+    }
+    s
 }
 
 /// aria2's piece bitfield as runs of finished pieces (bytes), at most 400 — the details page's file map.
@@ -1226,5 +1277,40 @@ mod tests {
         assert_eq!(conf_text(&[("a".into(), "1".into()), ("b".into(), "x\ny".into())]), "a=1\n");
         assert_eq!(ca_bundle(&|p| p == "/etc/pki/tls/certs/ca-bundle.crt", true).as_deref(), Some("/etc/pki/tls/certs/ca-bundle.crt"));
         assert_eq!(ca_bundle(&|_| true, false), None);
+    }
+
+    #[test]
+    fn dl1_seeding_stops_when_off() {
+        let mut b = Status { status: "active".into(), bittorrent: true, total_length: "100".into(), completed_length: "100".into(), ..Default::default() };
+        let off = SeedRules { seed: false, ratio: 0.0, minutes: 0.0 };
+        // (The bug: a finished torrent aria2 still runs was shown «seeding» and left to seed with seeding off.)
+        assert_eq!(shown_state(&b, false, false), "done");
+        assert!(seed_stop(&b, &off, 0, 1));
+        // Stopped by the engine (paused in aria2): «done», not «paused»; paused by the user before it finished: paused.
+        b.status = "paused".into();
+        assert_eq!(shown_state(&b, false, true), "done");
+        assert!(!seed_stop(&b, &off, 0, 1));
+        b.completed_length = "50".into();
+        assert_eq!(shown_state(&b, false, true), "paused");
+        // Not finished, or not a torrent: never stopped.
+        b.status = "active".into();
+        assert!(!seed_stop(&b, &off, 0, 1));
+        let mut h = b.clone();
+        h.bittorrent = false;
+        h.completed_length = "100".into();
+        assert!(!seed_stop(&h, &off, 0, 1));
+        // Seeding on: «seeding», until the ratio or the time is reached.
+        b.completed_length = "100".into();
+        let on = SeedRules { seed: true, ratio: 1.5, minutes: 60.0 };
+        assert_eq!(shown_state(&b, true, false), "seeding");
+        b.upload_length = "100".into();
+        assert!(!seed_stop(&b, &on, 1_000, 1_000 + 59 * 60_000));
+        assert!(seed_stop(&b, &on, 1_000, 1_000 + 60 * 60_000));
+        b.upload_length = "150".into();
+        assert!(seed_stop(&b, &on, 1_000, 1_001));
+        let forever = SeedRules { seed: true, ratio: 0.0, minutes: 0.0 };
+        assert!(!seed_stop(&b, &forever, 1, i64::MAX / 2));
+        let c = EngineConfig { seed: true, seed_ratio: 2.0, seed_minutes: -5.0, ..Default::default() };
+        assert_eq!(seed_rules(&c), SeedRules { seed: true, ratio: 2.0, minutes: 0.0 });
     }
 }

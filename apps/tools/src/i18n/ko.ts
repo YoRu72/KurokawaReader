@@ -4149,4 +4149,14 @@ export const ko: Partial<Strings> = {
   subsAddPack: "팩",
   scToggleSubs: "자막 켜기/끄기",
   // (AN3) END
+  // (DL1)
+  dlReadyTitle: "바로 볼 수 있음",
+  dlReadyN: "볼 수 있는 에피소드: {n}",
+  trayOpen: "열기",
+  closeNoteTray: "트레이에서 계속 실행 중이므로 다운로드가 이어집니다. 설정 → 다운로드에서 끌 수 있습니다.",
+  closeAskTitle: "다운로드 중에 종료할까요?",
+  closeAskBody: "진행 중인 다운로드가 있습니다. 종료하면 멈추고, 다음에 앱을 시작할 때 이어집니다.",
+  keepRunning: "백그라운드에서 계속 실행",
+  keepRunningHint: "창을 닫으면 트레이로 숨겨지고 다운로드는 계속됩니다. 종료는 트레이 아이콘에서 하세요.",
+  // (DL1) END
 };

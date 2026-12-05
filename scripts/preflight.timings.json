@@ -460,6 +460,14 @@
     "fontpicker.cjs en": 15,
     "fontpicker.cjs ar": 15,
     "native/fontwalk.sh": 4,
-    "subtoggle.cjs": 30
+    "subtoggle.cjs": 30,
+    "dl1logic.cjs": 4,
+    "dl1ready.cjs en": 45,
+    "dl1ready.cjs ar": 45,
+    "dl1ready.cjs en --pc": 30,
+    "dl1ready.cjs ar --pc": 30,
+    "dl1seed.cjs": 20,
+    "dl1background.cjs en": 25,
+    "dl1background.cjs ar": 25
   }
 }

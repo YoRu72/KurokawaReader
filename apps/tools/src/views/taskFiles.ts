@@ -8,6 +8,7 @@ import { t, formatBytes, localDigits } from '../i18n';
 import { isVideo } from '../engine';
 import type { Engine, Task, TaskFile } from '../engine/types';
 import { localPathOf } from '../engine/localPath';
+import { rowPlays } from '../downloads/readyFiles';
 
 export type FileKind = 'video' | 'audio' | 'ebook' | 'image' | 'sub' | 'archive' | 'doc' | 'other';
 const KINDS: [FileKind, RegExp][] = [
@@ -77,18 +78,26 @@ export function filesCard(task: Task, eng: Engine, opts: { open: boolean; onTogg
   const localOf = (f: TaskFile) => localPathOf(x, f.index);
   const finished = (f: TaskFile) => f.size > 0 && f.done >= f.size;
 
+  // (Several clicks of one double-click open the player once.)
+  let playedAt = 0; const playOnce = (i: number) => { const now = Date.now(); if (now - playedAt < 800) return; playedAt = now; opts.play(i); };
   const fileRow = (f: TaskFile, strip: number, showDir: boolean) => {
     const p = prio(f); const name = f.path.split('/').pop() ?? f.path; const k = kindOfFile(f.path);
     const dir = showDir ? f.path.slice(strip, f.path.length - name.length).replace(/\/$/, '') : '';
     const status = finished(f) ? t('fileFinished') : p === 0 ? t('fileSkipped') : `${Math.floor(pct(f.done, f.size))}%`;
     const playable = k === 'video' && p > 0 && (!!eng.streamUrl || finished(f));
-    return h('div', { class: 'file-row kt-file' + (p === 0 ? ' off' : '') + (p === 2 ? ' high' : '') },
+    // (DL1-A) A finished video's whole row plays it — the same as its ▶ —; its own buttons and box keep their own work.
+    // A file not whole yet has no row action (its ▶ streams it, when it can).
+    const plays = rowPlays(x, f);
+    const act = plays ? { role: 'button', tabindex: '0', 'aria-label': `${t('play')} · ${name}`,
+      onclick: (e: Event) => { if ((e.target as HTMLElement).closest('button, input, a, label')) return; playOnce(f.index); },
+      onkeydown: (e: KeyboardEvent) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); playOnce(f.index); } } } : {};
+    return h('div', { class: 'file-row kt-file' + (p === 0 ? ' off' : '') + (p === 2 ? ' high' : '') + (plays ? ' plays' : ''), ...act },
       h('span', { class: 'kt-file-ic' }, icon(KIND_ICON[k])),
       h('span', { class: 'grow kt-file-main' },
         h('span', { class: 'kt-file-name', dir: 'auto' }, name),
         bar(pct(f.done, f.size)),
         h('small', { class: 'src', dir: 'auto' }, `${formatBytes(f.done)} / ${formatBytes(f.size)} · ${status}${dir ? ` · ${dir}` : ''}`)),
-      playable ? iconButton('play', t('play'), () => opts.play(f.index)) : null,
+      playable ? iconButton('play', t('play'), () => playOnce(f.index)) : null,
       k !== 'video' && k !== 'archive' && finished(f) && eng.open ? iconButton('external', t('open'), () => void eng.open!(x.id, f.index).catch((er: unknown) => toast(String((er as Error).message ?? er), 'error'))) : null,
       k === 'archive' && finished(f) && opts.browse && localOf(f) ? iconButton('folder', t('archiveBrowse'), () => opts.browse!(localOf(f)!)) : null,
       eng.setFiles && p > 0 && !finished(f) ? iconButton('star', p === 2 ? t('fileNormalAgain') : t('fileFirst'), () => setMany([f], () => (p === 2 ? 1 : 2)), { pressed: p === 2 }) : null,

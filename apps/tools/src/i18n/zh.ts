@@ -4149,4 +4149,14 @@ export const zh: Partial<Strings> = {
   subsAddPack: "字幕包",
   scToggleSubs: "开启或关闭字幕",
   // (AN3) END
+  // (DL1)
+  dlReadyTitle: "可以观看",
+  dlReadyN: "可观看的剧集：{n}",
+  trayOpen: "打开",
+  closeNoteTray: "仍在托盘中运行，下载会继续。可在 设置 → 下载 中关闭。",
+  closeAskTitle: "下载中要退出吗？",
+  closeAskBody: "还有下载在进行。退出会停止它们，下次启动应用时继续。",
+  keepRunning: "在后台保持运行",
+  keepRunningHint: "关闭窗口会将其隐藏到托盘，下载继续。从托盘图标退出。",
+  // (DL1) END
 };

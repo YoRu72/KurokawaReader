@@ -13,6 +13,9 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
 const SRT = '1\n00:00:00,000 --> 00:00:30,000\nA plain line\n\n';
 const vid = (w, h) => path.join(__dirname, 'fixtures', `clip-${w}x${h}.webm`);
 
+// (The clips are in the repository — tests/fixtures/clip-*.webm, kept by .gitignore's exception —: one missing is said as
+// such, not as a player that draws nothing — the 0.27 Preflight failed this way while every local run passed.)
+{ const miss = [vid(320, 180), vid(320, 240), vid(420, 180)].filter((f) => !fs.existsSync(f)); if (miss.length) { console.log('FAIL the test clips are missing (not in the checkout?): ' + miss.map((f) => path.basename(f)).join(', ')); process.exit(1); } }
 (async () => {
   try {
     const E = await load('player/engine.ts'); const P = await load('player/prefs.ts'); const O = await load('player/mpvOptions.ts');

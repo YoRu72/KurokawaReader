@@ -927,20 +927,14 @@ pub fn open_page(app: &AppHandle) {
     }
 }
 
-/// Whether closing the main window leaves the app in the tray: the background on and the tray icon there (a system
-/// without a tray keeps the old way — the app could not be reached otherwise).
-pub fn keep_in_tray() -> bool {
-    cached().map_or(false, |s| background_on(&s)) && crate::desktop::tray_is_on()
+/// (DL1-C) Device battery's background keeps the app when its window is closed — one of the reasons desktop.rs's
+/// close_act weighs (closing to the tray is decided there, in one place, with «Keep running in the background»).
+pub fn background_keeps() -> bool {
+    cached().map_or(false, |s| background_on(&s))
 }
 
-/// The main window closed with the background on: hidden instead, the loop goes on.
+/// The main window's events here: Windows' light / dark change (closing is desktop.rs's, DL1-C).
 pub fn on_event(window: &tauri::Window, event: &tauri::WindowEvent) {
-    if let ("main", tauri::WindowEvent::CloseRequested { api, .. }) = (window.label(), event) {
-        if keep_in_tray() {
-            api.prevent_close();
-            let _ = window.hide();
-        }
-    }
     // (W2: Windows' light / dark choice changed — the tray icons drawn again for the taskbar's new colour at once, not at
     // the next change of a device. The main window hears it, hidden or not; the strip hears it on its own window.
     // UNVERIFIED on Windows: this follows the apps' mode, so a change of the taskbar's colour alone waits as before.)

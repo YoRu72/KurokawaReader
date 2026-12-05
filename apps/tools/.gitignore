@@ -1,6 +1,8 @@
 node_modules
 dist/
-tests/fixtures/
+tests/fixtures/*
+# (The players' test clips — 2 KB each, VP8 — are part of the repository: subplace, subtoggle, subtracks and fontpicker play them.)
+!tests/fixtures/clip-*.webm
 tests/shots/
 .DS_Store
 *.log

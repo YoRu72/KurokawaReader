@@ -179,11 +179,15 @@ fn tray_icon(app: &AppHandle) -> Option<tauri::tray::TrayIcon<tauri::Wry>> {
 
 fn tray_menu(app: &AppHandle, l: &Value) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
-    let show = MenuItem::with_id(app, "kt-tray-show", word(l, "app", APP), true, None::<&str>)?;
+    // (DL1-C) Open, Pause all / Resume all (the page does them: the same as the downloads' own menu), Quit — which
+    // really quits, the window hidden or not.
+    let show = MenuItem::with_id(app, "kt-tray-show", word(l, "trayOpen", "Open"), true, None::<&str>)?;
+    let pause_all = MenuItem::with_id(app, "kt-tray-pause-all", word(l, "pauseAll", "Pause all"), true, None::<&str>)?;
+    let resume_all = MenuItem::with_id(app, "kt-tray-resume-all", word(l, "resumeAll", "Resume all"), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "kt-tray-quit", word(l, "quit", "Quit"), true, None::<&str>)?;
     let bat = desk().battery.clone();
     let Some(bat) = bat else {
-        return Menu::with_items(app, &[&show, &PredefinedMenuItem::separator(app)?, &quit]);
+        return Menu::with_items(app, &[&show, &PredefinedMenuItem::separator(app)?, &pause_all, &resume_all, &PredefinedMenuItem::separator(app)?, &quit]);
     };
     // (Device battery's background on: its devices — each opens its page —, «Check now», «Open Device battery».)
     let mut devs: Vec<MenuItem<tauri::Wry>> = Vec::new();
@@ -206,7 +210,7 @@ fn tray_menu(app: &AppHandle, l: &Value) -> tauri::Result<tauri::menu::Menu<taur
         items.push(&s0);
         items.extend(bts.iter().map(|d| d as &dyn IsMenuItem<tauri::Wry>));
     }
-    let rest: [&dyn IsMenuItem<tauri::Wry>; 7] = [&s1, &check, &open, &s2, &show, &s3, &quit];
+    let rest: [&dyn IsMenuItem<tauri::Wry>; 9] = [&s1, &check, &open, &s2, &show, &pause_all, &resume_all, &s3, &quit];
     items.extend(rest);
     Menu::with_items(app, &items)
 }
@@ -327,7 +331,7 @@ fn tray_update(app: &AppHandle) {
         // (Shown for the downloads' own setting, or while device battery keeps running in the background — hidden, but
         // there, while each device has its own icon and the downloads do not ask for it.)
         let own = d.battery.as_ref().map_or(false, |b| !b.icons.is_empty() && d.dev_slots > 0);
-        (d.prefs.tray || d.battery.is_some(), d.prefs.tray || !own, d.labels.clone(), d.last_moving, d.last_down, d.battery.as_ref().map(|b| b.tip.clone()).unwrap_or_default(), d.battery.as_ref().and_then(|b| b.app_icon.clone()), d.app_pic.clone())
+        (d.prefs.tray || d.prefs.keep_running || d.battery.is_some(), d.prefs.tray || d.prefs.keep_running || !own, d.labels.clone(), d.last_moving, d.last_down, d.battery.as_ref().map(|b| b.tip.clone()).unwrap_or_default(), d.battery.as_ref().and_then(|b| b.app_icon.clone()), d.app_pic.clone())
     };
     let mut g = tray_icon(app);
     if !on {
@@ -392,6 +396,12 @@ fn build_tray(app: &AppHandle, labels: &Value) -> Result<tauri::tray::TrayIcon<t
         .on_menu_event(|app, ev| match ev.id().as_ref() {
             "kt-tray-show" => show_main(app),
             "kt-tray-quit" => app.exit(0),
+            "kt-tray-pause-all" => {
+                let _ = app.emit("kt:shell", json!({ "what": "pauseAll" }));
+            }
+            "kt-tray-resume-all" => {
+                let _ = app.emit("kt:shell", json!({ "what": "resumeAll" }));
+            }
             "kt-tray-bat-check" => crate::battery::check_now(app),
             id if id == "kt-tray-bat-open" || id.starts_with("kt-tray-bat-dev-") => crate::battery::open_page(app),
             // (Piece 3: a Bluetooth device's Connect / Disconnect.)
@@ -728,6 +738,7 @@ fn prefs_value(d: &Desk) -> Value {
         "whenDone": d.prefs.when_done,
         "notifyDone": d.prefs.notify_done,
         "tray": d.prefs.tray,
+        "keepRunning": d.prefs.keep_running,
         "hotkeys": Value::Object(d.hotkeys.clone()),
     });
     if !d.hotkey_errors.is_empty() {
@@ -760,6 +771,14 @@ pub async fn kt_desktop_prefs(app: AppHandle, o: Value) -> Result<Value, String>
             d.prefs.tray = truthy(v);
             tray_changed = true;
         }
+        // (DL1-C) «Keep running in the background» (its tray icon with it), the one-time note's state.
+        if let Some(v) = o.get("keepRunning") {
+            d.prefs.keep_running = truthy(v);
+            tray_changed = true;
+        }
+        if let Some(v) = o.get("closeNoted") {
+            d.prefs.close_noted = truthy(v);
+        }
         if let Some(l) = o.get("labels").filter(|l| l.is_object()) {
             d.labels = l.clone();
             tray_changed = true;
@@ -768,6 +787,10 @@ pub async fn kt_desktop_prefs(app: AppHandle, o: Value) -> Result<Value, String>
             d.hotkeys = h.clone();
             keys_changed = true;
         }
+    }
+    // (DL1-C) The page's «Quit» after its question (downloads under way, the app not kept in the background).
+    if o.get("quitNow").map(truthy).unwrap_or(false) {
+        app.exit(0);
     }
     if keys_changed {
         hotkeys_apply(&app);
@@ -941,6 +964,39 @@ pub fn on_event(window: &tauri::Window, event: &tauri::WindowEvent) {
             if let Ok(sf) = window.scale_factor() {
                 let l = p.to_logical::<f64>(sf);
                 mini_save(&app, json!({ "x": l.x, "y": l.y }));
+            }
+        }
+        // (DL1-C) Closing the main window: hidden to the tray while «Keep running in the background» is on (or Device
+        // battery keeps running there), the first time with a note that says so and where to turn it off; otherwise it
+        // quits, after the page's question while downloads are under way. The screen translator's own close-to-tray
+        // (screentr.rs) is left to it.
+        ("main", tauri::WindowEvent::CloseRequested { api, .. }) => {
+            let (keep, moving, noted, labels) = {
+                let d = desk();
+                (d.prefs.keep_running, d.last_moving, d.prefs.close_noted, d.labels.clone())
+            };
+            let keep = keep || crate::battery::background_keeps();
+            match logic::close_act(keep, tray_is_on(), moving, crate::screentr::keep_in_tray(), noted) {
+                logic::CloseAct::Hide { note } => {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    if note {
+                        desk().prefs.close_noted = true;
+                        let _ = app.emit("kt:shell", json!({ "what": "closeNoted" }));
+                        use tauri_plugin_notification::NotificationExt;
+                        let _ = app
+                            .notification()
+                            .builder()
+                            .title(word(&labels, "app", APP))
+                            .body(word(&labels, "closeNote", "Still running in the tray, so downloads go on. Turn this off in Settings → General."))
+                            .show();
+                    }
+                }
+                logic::CloseAct::Ask => {
+                    api.prevent_close();
+                    let _ = app.emit("kt:shell", json!({ "what": "closeAsk" }));
+                }
+                logic::CloseAct::Quit | logic::CloseAct::Leave => {}
             }
         }
         ("main", tauri::WindowEvent::Destroyed) => close_mini(&app),

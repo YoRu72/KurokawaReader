@@ -24,6 +24,7 @@ import { torEngineBadge } from './engineInfo';
 /** (Stage M3: the torrent's engine in its details, debuggable builds only.) */
 const torEngineInfo = (x: Task): [string, string][] => { const b = torEngineBadge(x); return b ? [[t('torEngine'), b]] : []; };
 import { categoryOf } from '../downloads/categories';
+import { readyStrip, type ReadyStrip } from './readyStrip';
 
 /** `o.onClose`: shown in the downloads' own details pane (a computer's two panes, views/downloads.ts): «Close» in place of
  *  the arrow back, and the pane closed — not the page left — when the download is removed or gone. */
@@ -32,7 +33,9 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
   const leave = () => { if (o.onClose) o.onClose(); else back('/'); };
   const title = h('div', { class: 'title' }, h('span', { dir: 'auto' }, '…'));
   const body = h('div', { class: 'body task-detail' });
-  const root = h('div', { class: 'view task-view' + (o.onClose ? ' in-pane' : '') }, h('header', { class: 'topbar' }, o.onClose ? null : iconButton('back', t('back'), leave), title, o.onClose ? iconButton('close', t('close'), leave) : null), body) as HTMLElement & { dispose?: () => void };
+  // (DL1-A) The download's own menu — the same as its row's ⋮ in the list — beside Close.
+  const more = iconButton('more', t('more'), (e: Event) => { if (task) void import('./downloads').then((m) => m.openTaskMenu(task!, e, { leave })); }); more.classList.add('task-more');
+  const root = h('div', { class: 'view task-view' + (o.onClose ? ' in-pane' : '') }, h('header', { class: 'topbar' }, o.onClose ? null : iconButton('back', t('back'), leave), title, h('span', { class: 'topbar-actions task-head-acts' }, more, o.onClose ? iconButton('close', t('close'), leave) : null)), body) as HTMLElement & { dispose?: () => void };
   let task: Task | null = null; let filesOpen = true;
   const draw = () => {
     if (!task) return;
@@ -93,7 +96,7 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     const panel = h('section', { class: 'card kt-panel' },
       x.kind !== 'torrent' ? h('div', { class: 'kt-conn' }, h('div', { class: 'kt-ph' }, t('connectionsTitle')), lanes(x)) : null,
       speedChart(hst, x));
-    body.replaceChildren(hero, h('section', { class: 'card' }, meter(x), fileMap(x), tidyLine(x, draw), x.state === 'failed' && x.error ? h('div', { class: 'plan-note bad task-error' }, h('p', { class: 'err-line', dir: 'auto' }, errorText(x.error)), plainEngineError(x.error) && !hideRaw(x.error) ? h('p', { class: 'err-raw src', dir: 'ltr' }, x.error) : null, /^HTTP (401|403|410)$/.test(x.error) && x.kind === 'http' ? h('span', { class: 'err-actions expired-acts' },
+    body.replaceChildren(readyEl(x), hero, h('section', { class: 'card' }, meter(x), fileMap(x), tidyLine(x, draw), x.state === 'failed' && x.error ? h('div', { class: 'plan-note bad task-error' }, h('p', { class: 'err-line', dir: 'auto' }, errorText(x.error)), plainEngineError(x.error) && !hideRaw(x.error) ? h('p', { class: 'err-raw src', dir: 'ltr' }, x.error) : null, /^HTTP (401|403|410)$/.test(x.error) && x.kind === 'http' ? h('span', { class: 'err-actions expired-acts' },
         h('small', { class: 'src' }, t('errExpiredHint')),
         h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'relink', onclick: () => void import('../browser').then((m) => m.relinkFromBrowser(x)) }, icon('globe'), t('relinkBrowser')),
         h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'paste', onclick: () => void import('./downloads').then((m) => m.newUrlSheet(x)) }, icon('link'), t('newUrl'))) : x.error === 'noFolderAccess' ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./folderAccess').then(async (m) => { if (await m.ensureFolderAccess(x.dir)) await getEngine().resume(x.id).catch(() => undefined); }) }, icon('key'), t('folderFix')) : (x.error === 'page' || (isCut(x.error) && !CERT.test(x.error))) && x.source.url ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../browser').then((m) => m.openBrowser(x.source.url!)) }, icon('globe'), t('openInBrowser')) : remedies(x)) : null, hlsLine, limitRow, acts),
@@ -102,6 +105,9 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
   // (The files' card: made once and kept, so a search typed or a folder opened survives the redraws.)
   let filesBox: FilesCard | undefined;
   function filesEl(x: Task): HTMLElement { if (!filesBox) filesBox = filesCard(x, eng, { open: filesOpen, onToggle: (o) => { filesOpen = o; }, browse: (path) => void import('./archiveBrowse').then((m) => m.browseArchive(path)), play: (i) => void import('./player').then((m) => m.playTaskFile(task ?? x, i)).catch((er) => toast(String(er.message ?? er), 'error')) }); else filesBox.update(x); return filesBox.el; }
+  // (DL1-A) The strip of what can be watched now, at the very top: made once, so «N episodes ready» stays open.
+  let ready: ReadyStrip | undefined;
+  function readyEl(x: Task): HTMLElement { if (!ready) ready = readyStrip(x); else ready.update(x); return ready.el; }
   // (The swarm's card: made once and kept across redraws — it refreshes itself.)
   let swarm: ReturnType<typeof swarmCard> | undefined;
   function swarmEl(): HTMLElement | null { if (swarm === undefined) swarm = swarmCard(id, eng); return swarm?.el ?? null; }

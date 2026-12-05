@@ -5242,6 +5242,16 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   subsAddPack: "Pack",
   scToggleSubs: "Turn subtitles on or off",
   // (AN3) END
+  // (DL1)
+  dlReadyTitle: "Ready to watch",
+  dlReadyN: "{n} episodes ready",
+  trayOpen: "Open",
+  closeNoteTray: "Still running in the tray, so downloads go on. Turn this off in Settings → Downloads.",
+  closeAskTitle: "Quit while downloading?",
+  closeAskBody: "Downloads are under way. Quitting stops them; they go on the next time the app starts.",
+  keepRunning: "Keep running in the background",
+  keepRunningHint: "Closing the window hides it to the tray and downloads go on. Quit from the tray icon.",
+  // (DL1) END
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };
