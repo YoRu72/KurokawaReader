@@ -447,6 +447,9 @@
     "ytdlp-js.cjs": 1,
     "ytfail.cjs": 18,
     "ytjobs.cjs": 1,
-    "ytspeed.cjs": 28
+    "ytspeed.cjs": 28,
+    "uiowner.cjs phone": 40,
+    "uiowner.cjs long": 25,
+    "uiowner.cjs pc": 50
   }
 }

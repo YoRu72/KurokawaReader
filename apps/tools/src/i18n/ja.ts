@@ -563,6 +563,7 @@ export const ja: Partial<Strings> = {
   genre_Music: "音楽",
   genre_MahouShoujo: "魔法少女",
   genre_Ecchi: "エッチ",
+  genre_Hentai: "成人向け",
   tvGenre_Action: "アクション",
   tvGenre_Adventure: "アドベンチャー",
   tvGenre_Animation: "アニメーション",

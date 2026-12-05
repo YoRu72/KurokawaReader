@@ -19,6 +19,8 @@ const TAGS = [
   { name: 'Adult Thing', category: 'Sexual Content', isAdult: true, isGeneralSpoiler: false, isMediaSpoiler: false },
 ];
 const GENRES = ['Action', 'Comedy', 'Drama', 'Fantasy', 'Mystery', 'Romance', 'Sci-Fi'];
+// (UIHUNT2: a genre's chip is named in the app's language; the query still sends AniList's English id)
+const MYSTERY = { en: 'Mystery', ar: 'غموض' };
 const NAMES = { en: { sport: 'Sports and games', time: 'Time period', cast: 'Main cast', odd: 'Odd · Group', drama: 'Drama' }, ar: { sport: 'الرياضة والألعاب', time: 'الحقبة الزمنية', cast: 'الشخصيات الرئيسة', odd: 'Odd · Group', drama: 'الدراما' } };
 const open = async (br, lang, o) => {
   const { ctx, p } = await F.open(br, { ...o, lang, settings: { uiMode: 'dark' } }); p.asked = [];
@@ -87,8 +89,8 @@ const gaps = async (p, label, pc, rtl) => { const found = await G.check(p, { pc,
       ok(`${lang}: «i» shows the description`, /lantern chess/.test(await p.evaluate(() => document.querySelector('.toast')?.textContent || '')));
       // genres
       await p.locator('.anime-filters .af-sec', { has: p.locator('h4', { hasText: lang === 'en' ? 'Genres' : /./ }) }).first();
-      const gchip = p.locator('.anime-filters .tf-chip:not(.small)', { hasText: /^Mystery$/ }); await gchip.scrollIntoViewIfNeeded(); await gchip.click(); await p.waitForTimeout(100);
-      ok(`${lang}: genre chip filled with a check, in its own chosen strip`, /polyline/.test(await gchip.evaluate((e) => e.querySelector('svg')?.innerHTML || '')) && (await p.locator('.tf-chosen:not([hidden]) .tf-chip', { hasText: 'Mystery' }).count()) === 1);
+      const gchip = p.locator('.anime-filters .tf-chip:not(.small)', { hasText: new RegExp(`^${MYSTERY[lang]}$`) }); await gchip.scrollIntoViewIfNeeded(); await gchip.click(); await p.waitForTimeout(100);
+      ok(`${lang}: genre chip filled with a check, in its own chosen strip`, /polyline/.test(await gchip.evaluate((e) => e.querySelector('svg')?.innerHTML || '')) && (await p.locator('.tf-chosen:not([hidden]) .tf-chip', { hasText: MYSTERY[lang] }).count()) === 1);
       // count
       const sum = await p.textContent('.af-summary span'); ok(`${lang}: summary line counts the filters`, /[0-9]/.test(sum) && !(await p.locator('.af-summary').isHidden()), sum);
       // draft: closing drops it
@@ -97,7 +99,7 @@ const gaps = async (p, label, pc, rtl) => { const found = await G.check(p, { pc,
       // apply
       await cat(p, N.sport).locator('summary').click(); await chip(p, 'Harbour Racing').click(); await cat(p, N.time).locator('summary').click(); await chip(p, 'Far Future').click(); await chip(p, 'Far Future').click();
       await p.$eval('.tf-rank input', (e) => { e.value = '40'; e.dispatchEvent(new Event('input', { bubbles: true })); });
-      await p.locator('.anime-filters .tf-chip:not(.small)', { hasText: /^Mystery$/ }).click();
+      await p.locator('.anime-filters .tf-chip:not(.small)', { hasText: new RegExp(`^${MYSTERY[lang]}$`) }).click();
       await p.click('.af-actions .btn.primary'); await p.waitForTimeout(900);
       const asked = p.asked.filter((b) => /tag_in/.test(b.query)).pop(); const v = asked && asked.variables;
       ok(`${lang}: query sent with tag_in, tag_not_in, minimumTagRank`, !!v && JSON.stringify(v.tags) === '["Harbour Racing"]' && JSON.stringify(v.notTags) === '["Far Future"]' && v.minTagRank === 40 && /tag_not_in: \$notTags/.test(asked.query) && /minimumTagRank: \$minTagRank/.test(asked.query), v);
@@ -110,7 +112,7 @@ const gaps = async (p, label, pc, rtl) => { const found = await G.check(p, { pc,
     for (const [name, o, pc] of [['phone412', { w: 412, h: 860 }, false], ['phone360', { w: 360, h: 780 }, false], ['pc1280', { w: 1280, h: 800, pc: true }, true]]) {
       const { ctx, p } = await open(br, lang, o); await sheet(p, base);
       await shot(p, `sheet-top-${name}-${lang}`);
-      await cat(p, N.sport).locator('summary').click(); await cat(p, N.time).locator('summary').click(); await chip(p, 'Harbour Racing').click(); await chip(p, 'Far Future').click(); await chip(p, 'Far Future').click(); await p.locator('.anime-filters .tf-chip:not(.small)', { hasText: /^Mystery$/ }).click();
+      await cat(p, N.sport).locator('summary').click(); await cat(p, N.time).locator('summary').click(); await chip(p, 'Harbour Racing').click(); await chip(p, 'Far Future').click(); await chip(p, 'Far Future').click(); await p.locator('.anime-filters .tf-chip:not(.small)', { hasText: new RegExp(`^${MYSTERY[lang]}$`) }).click();
       await p.evaluate(() => document.querySelector('.anime-filters .tf')?.scrollIntoView({ block: 'start' })); await shot(p, `tags-${name}-${lang}`);
       await gaps(p, `${lang} ${name}`, pc, rtl);
       const sz = await p.$$eval('.anime-filters .tf-chip, .anime-filters .tf-cat summary', (e) => Math.min(...e.map((x) => x.getBoundingClientRect().height))); ok(`${lang} ${name}: targets ≥ ${pc ? 40 : 40} px (chips 40, rows ${pc ? 40 : 48})`, sz >= 39.5, sz);

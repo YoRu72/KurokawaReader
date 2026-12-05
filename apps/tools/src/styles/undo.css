@@ -5,7 +5,7 @@
 /* (On the theme's own raised surface — no colour of its own —, its action the snackbar's ink on a tonal pill.) */
 .toast.undo-snack .toast-act { padding: 8px 16px; min-height: 40px; color: inherit; background: color-mix(in srgb, currentColor 13%, transparent); }
 .toast.undo-snack .toast-act:hover { background: color-mix(in srgb, currentColor 22%, transparent); }
-.toast.undo-snack .undo-key { font: 600 11px/1 var(--font-ui); letter-spacing: .02em; opacity: .72; border: 1px solid currentColor; border-radius: 6px; padding: 4px 6px; white-space: nowrap; }
+.toast.undo-snack .undo-key { font: 600 12px/1 var(--font-ui); letter-spacing: .02em; opacity: .72; border: 1px solid currentColor; border-radius: 6px; padding: 4px 6px; white-space: nowrap; }
 .toast-x { background: none; border: 0; color: inherit; width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; cursor: pointer; opacity: .8; flex: none; }
 .toast-x:hover { background: color-mix(in srgb, currentColor 12%, transparent); opacity: 1; }
 .toast-x svg { width: 18px; height: 18px; }

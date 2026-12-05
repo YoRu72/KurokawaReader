@@ -295,7 +295,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     };
     void drawAddons();
     // Other apps
-    const readerBox = h('div', { class: 'app-row' }, h('img', { src: `${SITE_URL}icons/icon.svg`, alt: '', class: 'app-icon' }), h('div', { class: 'grow' }, h('b', null, t('appReader')), h('small', { class: 'src' }, t('appReaderDesc'))), h('span', { class: 'app-actions' }));
+    const readerBox = h('div', { class: 'app-row' }, h('img', { src: `${SITE_URL}icons/icon.svg`, alt: '', class: 'app-icon', onerror: (e: Event) => { (e.target as HTMLElement).style.visibility = 'hidden'; } })   /* (UIHUNT2: offline, no broken picture) */, h('div', { class: 'grow' }, h('b', null, t('appReader')), h('small', { class: 'src' }, t('appReaderDesc'))), h('span', { class: 'app-actions' }));
     const otherApps = card('apps', t('otherApps'), h('p', { class: 'hint' }, t('otherAppsHint')), readerBox);
     void drawOtherApp(readerBox.querySelector('.app-actions') as HTMLElement);
     // Updates

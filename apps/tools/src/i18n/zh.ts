@@ -563,6 +563,7 @@ export const zh: Partial<Strings> = {
   genre_Music: "音乐",
   genre_MahouShoujo: "魔法少女",
   genre_Ecchi: "卖肉",
+  genre_Hentai: "成人",
   tvGenre_Action: "动作",
   tvGenre_Adventure: "冒险",
   tvGenre_Animation: "动画",

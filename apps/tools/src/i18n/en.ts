@@ -746,6 +746,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   genre_Music: "Music",
   genre_MahouShoujo: "Magical Girl",
   genre_Ecchi: "Ecchi",
+  genre_Hentai: "Hentai",
   tvGenre_Action: "Action",
   tvGenre_Adventure: "Adventure",
   tvGenre_Animation: "Animation",

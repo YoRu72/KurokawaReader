@@ -563,6 +563,7 @@ export const ko: Partial<Strings> = {
   genre_Music: "음악",
   genre_MahouShoujo: "마법소녀",
   genre_Ecchi: "엣치",
+  genre_Hentai: "성인",
   tvGenre_Action: "액션",
   tvGenre_Adventure: "모험",
   tvGenre_Animation: "애니메이션",

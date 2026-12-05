@@ -50,7 +50,7 @@ export function screenView(): HTMLElement & { dispose?: () => void } {
   const set = (f: (c: ScreenConfig) => void, redraw = false) => { f(cfg); push(); if (redraw) draw(); };
 
   // ---- the big button and the state ----
-  const go = h('button', { type: 'button', class: 'btn filled screen-go' });
+  const go = h('button', { type: 'button', class: 'btn filled screen-go' }, icon('play'), t('scrStart'));   // (UIHUNT2: named before the host answers)
   const state = h('p', { class: 'hint screen-state' });
   const hero = h('section', { class: 'card screen-hero' }, h('div', { class: 'screen-hero-ic' }, icon('translate')), h('p', null, t('scrIntro')), go, state);
   // ---- what Android must allow ----
@@ -183,7 +183,7 @@ export function screenView(): HTMLElement & { dispose?: () => void } {
   function draw(): void {
     const langs: [string, string][] = SCREEN_LANGS;
     // The translator
-    const tryIn = text(t('scrTrySample'), () => undefined, { name: 'try' }); const tryOut = h('p', { class: 'screen-try-out', dir: 'auto' });
+    const tryIn = text(t('scrTrySample'), () => undefined, { name: 'try' }); tryIn.setAttribute('aria-label', t('scrTry')); const tryOut = h('p', { class: 'screen-try-out', dir: 'auto' });
     const tryBtn = h('button', { type: 'button', class: 'btn tonal small', onclick: async () => {
       tryOut.textContent = '…';
       try { const r = await plug()?.screenTranslate?.({ texts: [(tryIn as HTMLInputElement).value], config: nativeConfig(cfg) }); tryOut.textContent = r?.texts?.[0] ?? ''; tryOut.classList.remove('bad'); }

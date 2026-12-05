@@ -6,6 +6,7 @@ import { h, icon, iconButton, toast, onLongPress } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import type { Strings } from '../i18n/en';
 import type { AlTag, SearchFilters } from '../anilist';
+import { genreName } from './genres';
 
 /** AniList's tag categories, each with its own words. */
 export const CAT_KEYS: Record<string, keyof Strings> = {
@@ -38,8 +39,8 @@ function strip(items: Item[], clearLabel: string, clear: () => void): HTMLElemen
 export function genrePart(f: SearchFilters, onChange: () => void): { el: HTMLElement; load: (genres: string[]) => void; fail: (msg: string) => void } {
   const chosen = h('div', { class: 'tf-chosen', hidden: true }); const row = h('div', { class: 'chip-row wrap' }, h('div', { class: 'spinner small' }));
   const btns = new Map<string, HTMLButtonElement>();
-  const paint = (g: string) => { const b = btns.get(g); if (!b) return; const on = !!f.genres?.includes(g); b.className = 'chip tf-chip' + (on ? ' on' : ''); b.setAttribute('aria-pressed', String(on)); b.replaceChildren(...(on ? [icon('check')] : []), h('span', { class: 'tf-name' }, g)); };
-  const drawChosen = () => { const items: Item[] = (f.genres ?? []).map((g) => ({ label: g, state: 'on' as const, remove: () => { f.genres = (f.genres ?? []).filter((x) => x !== g); paint(g); drawChosen(); onChange(); } }));
+  const paint = (g: string) => { const b = btns.get(g); if (!b) return; const on = !!f.genres?.includes(g); b.className = 'chip tf-chip' + (on ? ' on' : ''); b.setAttribute('aria-pressed', String(on)); b.replaceChildren(...(on ? [icon('check')] : []), h('span', { class: 'tf-name' }, genreName(g))); };   // (UIHUNT2: the genre in the app's language; the query keeps AniList's id)
+  const drawChosen = () => { const items: Item[] = (f.genres ?? []).map((g) => ({ label: genreName(g), state: 'on' as const, remove: () => { f.genres = (f.genres ?? []).filter((x) => x !== g); paint(g); drawChosen(); onChange(); } }));
     chosen.hidden = !items.length; chosen.replaceChildren(...strip(items, t('animeGenresClear'), () => { const was = f.genres ?? []; f.genres = []; was.forEach(paint); drawChosen(); onChange(); })); };
   return { el: h('div', null, chosen, row), fail: (m) => row.replaceChildren(h('small', { class: 'src' }, m)),
     load: (gs) => { btns.clear(); row.replaceChildren(...gs.map((g) => { const b = h('button', { type: 'button', class: 'chip tf-chip', onclick: () => { const l = new Set(f.genres ?? []); if (l.has(g)) l.delete(g); else l.add(g); f.genres = [...l]; paint(g); drawChosen(); onChange(); } }) as HTMLButtonElement; btns.set(g, b); return b; })); gs.forEach(paint); drawChosen(); } };

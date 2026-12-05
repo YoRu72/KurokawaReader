@@ -14,6 +14,9 @@ import './styles/pclayout.css';
 import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t, localDigits } from './i18n';
 import { onRoute, parseRoute, navigate, sectionOfRoute, type Route } from './router';
 import { h, icon, closeSheets } from './ui/dom';
+import { wireSliderFill } from './ui/slider';
+import { wireScrollEdges } from './ui/scrollEdge';
+import { wireRowLabels } from './ui/rowLabels';
 import { noteTab, tabPath } from './ui/backstack';
 const backNav = () => import('./ui/backnav');
 import { applyChrome, onSettingsChange, getSettings, MAIN_NOTE_KEY } from './settings';
@@ -29,7 +32,7 @@ import { wireUndoKeys } from './ui/undo';
 import { streamHooks } from './streams/hooks';
 import { brandIcon, applyBrandIcon } from './ui/brandIcon';
 // (The icon of the user's choosing on the page's own little icon too, from the start.)
-applyBrandIcon();
+applyBrandIcon(); wireSliderFill(); wireScrollEdges(); wireRowLabels();
 void import('./ui/fitTopbar').then((m) => setTimeout(m.startFitTopbar, 0));
 
 const app = document.getElementById('app')!;
@@ -86,20 +89,27 @@ function profileButton(): HTMLElement {
     h('span', { class: 'rail-pill' }, h('span', { class: 'prof-av small', style: { '--prof-c': PROFILE_COLORS[p.color] ?? PROFILE_COLORS[0] }, 'aria-hidden': 'true' }, icon(PROFILE_GLYPHS[p.glyph] ?? 'user'))), h('span', { class: 'rail-label', dir: 'auto' }, name));
 }
 const RAIL_KEY = 'kt.rail.mini';
-/** The phone's bar: a place's name too long for its slot («TV & Movies» at 360 px) made smaller, down to 10 px, then
- *  set on two lines — never cut by an ellipsis. Measured after the bar is laid out, and again when the width changes. */
+/** The phone's bar: a place's name too long for its slot («TV & Movies» at 360 px) made smaller, down to 12 px (UIHUNT2: the
+ *  least readable size), then set on as many lines as it takes — never cut by an ellipsis. Measured after the bar is laid out, and again when the width changes. */
 function fitNavLabels(): void {
   requestAnimationFrame(() => {
     if (!nav || isPc()) return;
     nav.querySelectorAll<HTMLElement>('.nav-label').forEach((l) => {
       l.classList.remove('fit2'); l.style.fontSize = ''; if (getComputedStyle(l).display === 'none') return;
       let px = parseFloat(getComputedStyle(l).fontSize) || 12;
-      while (l.scrollWidth > l.clientWidth + 0.5 && px > 10) { px -= 0.5; l.style.fontSize = `${px}px`; }
+      while (l.scrollWidth > l.clientWidth + 0.5 && px > 12) { px -= 0.5; l.style.fontSize = `${px}px`; }
       if (l.scrollWidth > l.clientWidth + 0.5) l.classList.add('fit2');
     });
   });
 }
 window.addEventListener('resize', () => { if (!isPc()) fitNavLabels(); }, { passive: true });
+/** (UIHUNT2) The phone's bar as tall as it really is — a name on two lines makes it taller —, the safe area below it left
+ *  out: --nav-h, which the button over it (+) and the bars above it keep their distance from. */
+let navRo: ResizeObserver | null = null;
+function watchNavHeight(n: HTMLElement): void {
+  const put = () => { if (!n.isConnected || isPc()) return; const cs = getComputedStyle(n); const safe = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-bottom')) || 0; const hgt = Math.round(n.getBoundingClientRect().height - safe); if (hgt > 0) document.documentElement.style.setProperty('--nav-real', `${hgt}px`); void cs; };
+  navRo?.disconnect(); if (typeof ResizeObserver !== 'undefined') { navRo = new ResizeObserver(put); navRo.observe(n); } put();
+}
 /** The menu's buttons in a row for the keys: Tab reaches each as before; the arrow keys (up and down, and the reading
  *  direction's two) move between them, Home and End go to the first and the last. */
 function railKeys(nav: HTMLElement): HTMLElement {
@@ -123,7 +133,7 @@ window.addEventListener('resize', () => { if (isPc()) fitRail(); }, { passive: t
 function placeNav(): void {
   nav?.remove(); nav = buildNav(); nav.dataset.addons = navKey(getSettings()); nav.dataset.count = String(nav.querySelectorAll('[data-dest]').length);
   document.documentElement.classList.toggle('pc', isPc()); if (isPc()) { fitRail(); void import('./ui/pcShell').then((m) => m.startPcShell(nav!)); }
-  if (isPc()) document.body.prepend(nav); else { document.body.append(nav); fitNavLabels(); } void import('./ui/keyboard').then((m) => m.watchKeyboard());
+  if (isPc()) document.body.prepend(nav); else { document.body.append(nav); fitNavLabels(); watchNavHeight(nav); } void import('./ui/keyboard').then((m) => m.watchKeyboard());
   markNav(parseRoute()); if (abg) animBg();
 }
 const destOf = sectionOfRoute;

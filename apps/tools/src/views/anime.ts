@@ -3,6 +3,7 @@
 // leading to the show's page, where episodes are found as torrents and progress is tracked.
 import { h, icon, iconButton, openSheet, toast, debounce } from '../ui/dom';
 import { tagPart, genrePart } from '../anime/tagFilter';
+import { genreName } from '../anime/genres';
 import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
 import { t, localDigits, countEpisodes, dateLocale, getLang, countDays, countHours, countMinutes } from '../i18n';
 import { navigate } from '../router';
@@ -110,7 +111,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       const drawActive = () => {
         const n = filterCount(f); fbadge.hidden = !n; fbadge.textContent = localDigits(n);
         const x = (label: string, rm: () => void, cls = '') => h('button', { type: 'button', class: 'chip small on ' + cls, onclick: () => { rm(); saveFilters(f); drawActive(); void run(); } }, h('span', { dir: 'auto' }, label), icon('close'));
-        active.replaceChildren(...(f.studios ?? []).map((s) => x(s.name, () => { f.studios = f.studios!.filter((y) => y.id !== s.id); }, 'studio')), ...(f.genres ?? []).map((g) => x(g, () => { f.genres = f.genres!.filter((y) => y !== g); })), ...(f.tags ?? []).map((g) => x(`#${g}`, () => { f.tags = f.tags!.filter((y) => y !== g); })), ...(f.notTags ?? []).map((g) => x(`−${g}`, () => { f.notTags = f.notTags!.filter((y) => y !== g); }, 'not')),
+        active.replaceChildren(...(f.studios ?? []).map((s) => x(s.name, () => { f.studios = f.studios!.filter((y) => y.id !== s.id); }, 'studio')), ...(f.genres ?? []).map((g) => x(genreName(g), () => { f.genres = f.genres!.filter((y) => y !== g); })), ...(f.tags ?? []).map((g) => x(`#${g}`, () => { f.tags = f.tags!.filter((y) => y !== g); })), ...(f.notTags ?? []).map((g) => x(`−${g}`, () => { f.notTags = f.notTags!.filter((y) => y !== g); }, 'not')),
           ...(f.formats ?? []).map((g) => x(fmtFormat(g), () => { f.formats = f.formats!.filter((y) => y !== g); })), ...(f.status ? [x(t(STATUS_LABEL[f.status] as 'animeAired'), () => { f.status = undefined; })] : []),
           ...(f.season ? [x(seasonName(f.season), () => { f.season = undefined; })] : []), ...(f.year ? [x(localDigits(f.year), () => { f.year = undefined; })] : []), ...(f.minScore ? [x(`≥ ${localDigits(f.minScore)}%`, () => { f.minScore = undefined; })] : []), ...(f.from ? [x(f.to && f.to - f.from === 9 && f.from % 10 === 0 ? t('dcDecade', { y: localDigits(f.from), z: localDigits(f.from + 9) }) : `${localDigits(f.from)}–${localDigits(f.to ?? '')}`, () => { f.from = undefined; f.to = undefined; })] : []),
           ...(n ? [h('button', { type: 'button', class: 'chip small text', onclick: () => { Object.assign(f, noFilters(), { q: f.q }); saveFilters(f); drawActive(); void run(); } }, t('clearAll'))] : []));
@@ -329,7 +330,7 @@ const STATUS_LABEL: Record<string, string> = { RELEASING: 'animeStatusReleasing'
 const SORTS: [string, string][] = [['POPULARITY_DESC', 'sortPopular'], ['SCORE_DESC', 'sortScore'], ['TRENDING_DESC', 'sortTrending'], ['START_DATE_DESC', 'sortNewest'], ['FAVOURITES_DESC', 'sortFavourites'], ['TITLE_ROMAJI', 'sortTitle']];
 /** Genres to start from when nothing is asked yet. */
 async function tagSuggestions(out: HTMLElement, pick: (g: string) => void): Promise<void> {
-  try { const { genres } = await al.genresAndTags(); if (!out.isConnected) return; out.append(h('div', { class: 'chip-row wrap genre-start' }, ...genres.map((g) => h('button', { type: 'button', class: 'chip', onclick: () => pick(g) }, g)))); } catch { /* offline */ }
+  try { const { genres } = await al.genresAndTags(); if (!out.isConnected) return; out.append(h('div', { class: 'chip-row wrap genre-start' }, ...genres.map((g) => h('button', { type: 'button', class: 'chip', onclick: () => pick(g) }, genreName(g))))); } catch { /* offline */ }
 }
 /** How many filters are on (the sheet's summary, the button's badge, the chosen chips' «Clear all»). The tag options are not filters. */
 export function filterCount(f: al.SearchFilters): number {
@@ -364,7 +365,7 @@ function filterSheet(f: al.SearchFilters, done: () => void, start?: al.SearchFil
   const yearClear = iconButton('close', t('clearAll'), () => { d.year = undefined; showYear(); touch(); });
   const showYear = () => { yearOut.textContent = d.year ? localDigits(d.year) : t('animeAny'); yearClear.hidden = !d.year; };
   const span = h('div', { class: 'chip-row wrap' }); const showSpan = () => span.replaceChildren(...(d.from ? [h('button', { type: 'button', class: 'chip small on', onclick: () => { d.from = undefined; d.to = undefined; showSpan(); touch(); } }, h('span', { dir: 'ltr' }, `${localDigits(d.from)} – ${localDigits(d.to ?? '')}`), icon('close'))] : []));
-  const yearRow = h('div', { class: 'af-step' }, iconButton('minus', `${t('animeYear')} −`, () => step(-1)), yearOut, iconButton('plus', `${t('animeYear')} +`, () => step(1)), yearClear); showYear(); showSpan();
+  const yearRow = h('div', { class: 'af-step' }, h('div', { class: 'progress-ctl' }, iconButton('minus', `${t('animeYear')} −`, () => step(-1)), yearOut, iconButton('plus', `${t('animeYear')} +`, () => step(1))), yearClear);   // (UIHUNT2: the stepper primitive — − value + in one pill) showYear(); showSpan();
   const score = h('input', { type: 'range', min: '0', max: '90', step: '5', value: String(d.minScore ?? 0), 'aria-label': t('animeMinScore') }) as HTMLInputElement; const scoreOut = h('output', { class: 'af-val' }, d.minScore ? `≥ ${localDigits(d.minScore)}%` : t('animeAny'));
   score.style.setProperty('--p', `${((d.minScore ?? 0) / 90) * 100}%`);
   score.addEventListener('input', () => { const v = Number(score.value); score.style.setProperty('--p', `${(v / 90) * 100}%`); d.minScore = v || undefined; scoreOut.textContent = v ? `≥ ${localDigits(v)}%` : t('animeAny'); touch(); });

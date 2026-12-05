@@ -7,7 +7,7 @@
 //   2 touch     no two controls side by side or stacked closer than 8 px (border boxes, a kissing pill counts), a corner
 //               to corner pair 4 px; «overlap» two boxes that cross; «stagger» two controls stacked in one row that share
 //               neither edge (> 2 px); controls made to join are declared (.segmented, tabs, .kt-join) and skipped;
-//   3 text      no text clipped or overflowing its control, no label wrapped inside a button, no name of the menu (bottom
+//   3 text      no text clipped or overflowing its control, no label on more than two lines (UIHUNT2), no name of the menu (bottom
 //               bar, side rail) cut short by an ellipsis or a line clamp («TV & Mov…»);
 //   4 group     buttons of one row that form a group have equal widths;
 //   5 native    no native spinner / progress / meter, no checkbox (switches only; a radio is the single choice of a pick list), no number spinner arrows;
@@ -26,15 +26,23 @@ const { chromium } = require('playwright'); const fs = require('node:fs'); const
 const F = require('./homefix.cjs');
 const argv = process.argv.slice(2); const flag = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : ''; };
 const PLATS = { pc: { w: 1280, h: 800, pc: true, min: 40 }, p360: { w: 360, h: 800, pc: false, min: 48 }, p412: { w: 412, h: 915, pc: false, min: 48 } };
-const platArg = argv.find((a) => PLATS[a] || a === 'all') || 'all'; const PL = platArg === 'all' ? Object.keys(PLATS) : [platArg];
+// (UIHUNT2: p320 and a phone turned (780x360) for --hunt; «all» stays the three of the release chain. A list: p320,land.)
+PLATS.p320 = { w: 320, h: 720, pc: false, min: 48 }; PLATS.land = { w: 780, h: 360, pc: false, min: 48 };
+const platArg = argv.find((a) => a.split(',').every((x) => PLATS[x]) || a === 'all') || 'all'; const PL = platArg === 'all' ? ['pc', 'p360', 'p412'] : platArg.split(',');
 const LANGS = argv.includes('en') ? ['en'] : argv.includes('ar') ? ['ar'] : ['en', 'ar']; const THEMES = flag('--theme') ? [flag('--theme')] : ['dark', 'light'];
+// --hunt: the UIHUNT2 kinds too (tests/uiaudit.cjs: overflow-label, off-screen, slider-fill, stacked-sheets, stray-text,
+// truncated-title, scroll-cut, contrast, tiny-text, unequal-row, missing-label, empty-icon, rtl-mirror, safe-area,
+// dead-area); --long: the long-string pseudo-locale (every label 40 % longer; tests only).
+// --slice k/n: every n-th view from the k-th (0-based), so a hunt entry of the release chain stays inside the runner's time.
+const SLICE = /^(\d+)\/(\d+)$/.test(flag('--slice') || '') ? flag('--slice').split('/').map(Number) : null;
+const HUNT = argv.includes('--hunt'); const LONG = argv.includes('--long'); const UA = HUNT || LONG ? require('./uiaudit.cjs') : null;
 const MENU = flag('--menu') === 'rail' ? 'rail' : 'panel'; const ONLY = flag('--only'); const PART = flag('--part'); const DEAD = argv.includes('--dead'); const SHOTS = flag('--shots'); const SNAP = os.tmpdir();
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 1500000).unref();
 
 // rule|view-prefix|control-prefix -> reason [, the platforms it holds for]. Keep this list short and honest.
 const EXEMPT = [
   ['size', '', 'a.inline', 'an inline text link inside a sentence (WCAG 2.5.8 allows it)'],
-  ['size', '', 'button.dc-dot', 'the phone\'s classic hero (P03 restored it as it was): its dots mark a swiped carousel, 14 px apart — a full-size target each needs the phone redesign the owner previews first (P05); the computer\'s dots are full-size (styles/pclayout.css) and still checked', /^p\d/],
+  ['size', '', 'button.dc-dot', 'the phone\'s classic hero (P03 restored it as it was): its dots mark a swiped carousel, 14 px apart — a full-size target each needs the phone redesign the owner previews first (P05); the computer\'s dots are full-size (styles/pclayout.css) and still checked', /^(p\d|land)/],
   ['dead', 'subs', 'button «Subtitle workshop»', 'asks the shell\'s own file picker for a subtitle first (the fixture\'s shell is a stub that picks nothing); tests/subs.cjs covers the workshop'],
   ['dead', '', 'button «Open the browser»', 'opens the app\'s browser window outside the page: the fixture\'s shell is a stub, so nothing here changes (tests/browsewalk.cjs covers it)'],
   ['loading', 'files', 'div.spinner', 'the fixture has no storage to list: the page waits for the host and shows its own «still reading» card with Try again after 8 s (tests/filesstable.cjs); not a stuck page'],
@@ -128,7 +136,7 @@ function audit(cfg) {
     const s = cs(t); if (e.tagName === 'INPUT' || e.tagName === 'SELECT' || e.tagName === 'TEXTAREA') continue; const label = (t.textContent || '').trim(); if (!label) continue;
     if (/(hidden|clip)/.test(s.overflowX) && t.scrollWidth > t.clientWidth + 1 && s.textOverflow !== 'ellipsis') add('text', t, `clipped ${t.scrollWidth}>${t.clientWidth}`);
     const r = t.getBoundingClientRect(); const rg = document.createRange(); rg.selectNodeContents(t); const tr = rg.getBoundingClientRect(); if (tr.width > 0 && (tr.right > r.right + 1.5 || tr.left < r.left - 1.5) && !/(auto|scroll)/.test(s.overflowX) && !clips(t)) add('text', t, `overflows ${Math.round(Math.max(tr.right - r.right, r.left - tr.left))} px`);
-    if (/(^|\s)(btn|chip|pick-btn)(\s|$)/.test(t.className) || t.matches('[role=tab]')) { if (!t.querySelector('img, picture, video, canvas') && !t.querySelector('p, div, ul') && lines(t) > 1 && !/-webkit-box/.test(s.display)) add('text', t, `label wrapped on ${lines(t)} lines`); }
+    if (/(^|\s)(btn|chip|pick-btn)(\s|$)/.test(t.className) || t.matches('[role=tab]')) { if (!t.querySelector('img, picture, video, canvas') && !t.querySelector('p, div, ul') && lines(t) > 2 && !/-webkit-box/.test(s.display)) add('text', t, `label wrapped on ${lines(t)} lines`); /* (UIHUNT2: a label its button lets wrap may take two lines — the fallback the owner asked for over a label leaving its pill) */ }
   }
   // (The menu's names: an ellipsis or a clamp that cuts one is a finding — the reader cannot tell the places apart.)
   for (const e of all) { if (!e.closest('.bottom-nav, .nav-rail, .nav-menu') || e.children.length || !(e.textContent || '').trim()) continue; const s = cs(e); if (e.scrollWidth > e.clientWidth + 1 && (s.textOverflow === 'ellipsis' || /(hidden|clip)/.test(s.overflowX))) add('text', e, `menu name cut ${e.scrollWidth}>${e.clientWidth}`); else if (/-webkit-box/.test(s.display) && e.scrollHeight > e.clientHeight + 1) add('text', e, `menu name cut ${e.scrollHeight}>${e.clientHeight} (lines)`); }
@@ -158,6 +166,135 @@ function audit(cfg) {
   // 8 loading
   const SPIN = '.spinner, .mini-spinner, .kc-skel, .dc-ph, .skeleton, .loading, .busy, [aria-busy="true"], progress:not([value]), [role=progressbar]:not([aria-valuenow])';
   for (const e of document.body.querySelectorAll(SPIN)) { if (!shown(e) && !e.matches('[aria-busy="true"]')) continue; if (e.getBoundingClientRect().top > innerHeight + 650) continue; /* (a lazy row far below the fold waits, by design, until it is scrolled near — not a stuck loader) */ if (e.matches('[aria-busy="true"]') && !shown(e)) continue; if (e.matches('.busy') && e.closest('button, .chip') && cfg.allowBusyChip) continue; add('loading', e, 'still loading'); }
+  // 10 hunt (UIHUNT2, cfg.hunt; cfg.kinds narrows it) — the classes of fault the gap rules cannot see. tests/uiaudit.cjs
+  // runs this same function (with the scrolling, the inset and the slider pixels that need the browser from outside).
+  if (cfg.hunt) {
+    const K = (k) => !cfg.kinds || cfg.kinds.includes(k); const pcMode = min <= 40; const vh = innerHeight; const R0 = (x) => Math.round(x);
+    const inScope = (e) => (!cfg.scope || !!e.closest(cfg.scope)) && (!top || top.contains(e));
+    const txt1 = (e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+    const colorOf = (c) => { let m = /^rgba?\(([^)]+)\)/.exec(c || ''); if (m) { const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; } m = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)/.exec(c || ''); if (m) return [+m[1] * 255, +m[2] * 255, +m[3] * 255, m[4] !== undefined ? +m[4] : 1]; return null; };
+    const alphaOf = (c) => (colorOf(c) || [0, 0, 0, 0])[3];
+    const ownText = (e) => [...e.childNodes].some((n) => n.nodeType === 3 && /[\p{L}\p{N}]/u.test(n.textContent));
+    // (clipped away: a folded group's content, a slide scrolled out of its box — nothing of it on the screen)
+    const away2 = (e) => { const q = e.getBoundingClientRect(); let L = q.left, T = q.top, Rr = q.right, B = q.bottom; for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) { const s = cs(a); if (s.overflowX !== 'visible' || s.overflowY !== 'visible') { const b = a.getBoundingClientRect(); L = Math.max(L, b.left); T = Math.max(T, b.top); Rr = Math.min(Rr, b.right); B = Math.min(B, b.bottom); } } return Rr - L < 1 || B - T < 2; };
+    const leaves = all.filter((e) => ownText(e) && inScope(e) && !e.closest('svg, script, style, noscript, [aria-hidden="true"], option') && !covered(e) && !away2(e));
+    const xScroller = (e) => { for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) { const s = cs(a); if (/(auto|scroll)/.test(s.overflowX) && a.scrollWidth > a.clientWidth + 1) return a; } return null; };
+    const yScroller = (e) => { for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) { const s = cs(a); if (/(auto|scroll)/.test(s.overflowY) && a.scrollHeight > a.clientHeight + 1) return a; } return null; };
+    const ellipsised = (x, upTo) => { for (let a = x; a && a !== upTo.parentElement; a = a.parentElement) { const s = cs(a); if (s.textOverflow === 'ellipsis' && /(hidden|clip)/.test(s.overflowX)) return true; if (/-webkit-box/.test(s.display)) return true; } return false; };
+    const absIn = (x, upTo) => { for (let a = x; a && a !== upTo; a = a.parentElement) { const p = cs(a).position; if (p === 'absolute' || p === 'fixed') return true; } return false; };
+    const textRects = (n) => { const out2 = []; const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); for (let x = w.nextNode(); x; x = w.nextNode()) { if (!x.textContent.trim() || !shown(x.parentElement)) continue; const r = document.createRange(); r.selectNodeContents(x); for (const q of r.getClientRects()) if (q.width > 0.5) out2.push({ q, el: x.parentElement }); } return out2; };
+    // overflow-label: the text or the icon of a button / chip / tab / row outside the control's own border box
+    const LABELLED = 'button, .btn, .chip, [role=tab], [role=button], .dest-row, .list-row, .pick-btn, [role=menuitem], [role=option], [role=radio], a.btn';
+    if (K('overflow-label')) for (const { t } of live) {
+      if (!t.matches(LABELLED) || t.matches('input, select, textarea')) continue; const R = t.getBoundingClientRect(); let worst = 0, what = '';
+      const out1 = (q, w) => { const o = Math.max(R.left - q.left, q.right - R.right, R.top - q.top, q.bottom - R.bottom); if (o > worst) { worst = o; what = w; } };
+      for (const x of t.querySelectorAll('svg, img')) { if (x.parentElement.closest('svg') || !shown(x) || absIn(x, t)) continue; out1(x.getBoundingClientRect(), 'its icon'); }
+      for (const { q, el } of textRects(t)) { if (absIn(el, t) || ellipsised(el, t)) continue; out1(q, `its text «${(el.textContent || '').trim().slice(0, 30)}»`); }
+      if (worst > 1) add('overflow-label', t, `${what} ${r1(worst)} px outside the control (${R0(R.width)}x${R0(R.height)})`);
+    }
+    // off-screen: a control or a text partly outside the screen, or outside its sheet / dialog (not in a scroller that reaches it)
+    if (K('off-screen')) { const seen2 = new Set(); for (const e of [...live.map((x) => x.t), ...leaves]) {
+      if (seen2.has(e)) continue; seen2.add(e); if (xScroller(e)) continue; const r = e.getBoundingClientRect(); const m = top && top.contains(e) ? top.getBoundingClientRect() : null;
+      const L = Math.max(0, m ? m.left : 0), Rr = Math.min(vw, m ? m.right : vw); let o = Math.max(L - r.left, r.right - Rr);
+      // (cut by a box that hides its overflow: the text rules' business, or a carousel's slide out of sight)
+      let hidden2 = false; for (let a = e.parentElement; a && a !== document.body && a !== top; a = a.parentElement) { const s = cs(a); if (s.overflowX !== 'visible') { const b = a.getBoundingClientRect(); if (r.left >= b.left - 1 && r.right <= b.right + 1) break; hidden2 = true; break; } }
+      if (hidden2) continue; let side = o > 1.5 ? 'side' : '';
+      if (!side && fixedOf(e) && !yScroller(e)) { const ob = r.bottom - vh; if (ob > 1.5) { o = ob; side = 'bottom'; } }
+      if (side) add('off-screen', e, `${r1(o)} px past the ${m ? 'sheet\'s' : 'screen\'s'} ${side} edge`);
+    } }
+    // stacked-sheets: more than one modal sheet / dialog at once without a declared child (openSheet({ stack }) → .stacked)
+    if (K('stacked-sheets')) { const ms = [...document.querySelectorAll('.sheet, [role=dialog][aria-modal=true], .dialog')].filter(shown).filter((m) => !m.parentElement.closest('.sheet, [role=dialog], .dialog')); const roots = ms.filter((m) => !m.classList.contains('stacked') && !m.hasAttribute('data-child-of'));
+      if (roots.length > 1) for (const m of roots.slice(1)) add('stacked-sheets', m, `open together with ${sig(roots[0]).slice(0, 60)} (${roots.length} sheets, none declared a child)`); }
+    // stray-text: a stepper (− value +) showing its value twice, or a bare number beside it that is not part of it
+    if (K('stray-text')) for (const g of all) {
+      if (!inScope(g) || !g.matches('.progress-ctl, .stepper, [class*="-stepper"], [class*="stepper-"]')) continue; const NUM = /^[-+−]?[\d٠-٩.,:]+\s*(%|s|×)?$/;
+      const shows = [...g.querySelectorAll('input:not([type=hidden]), output, *')].filter((x) => shown(x) && (x.matches('input, output') || (ownText(x) && NUM.test(txt1(x)))));
+      for (const n of g.childNodes) if (n.nodeType === 3 && n.textContent.trim()) shows.push(g);
+      if (shows.length > 1) add('stray-text', g, `${shows.length} value displays: ${shows.map((x) => x.matches('input') ? `[${x.value}]` : `«${txt1(x)}»`).join(' ')}`);
+    }
+    // truncated-title: a heading or a row's title ellipsised while its row has free width, or cut mid-glyph (hidden, no ellipsis)
+    if (K('truncated-title')) for (const e of leaves) {
+      if (!e.matches('h1, h2, h3, h4, h5, h6, .title, .name, [class*="title"], [class*="name"]')) continue; const s = cs(e);
+      if (s.textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1) { const p = e.parentElement; const ps = cs(p); if (!/flex/.test(ps.display) || !ps.flexDirection.startsWith('row')) continue; const pr = p.getBoundingClientRect(); const inner = pr.width - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight) - parseFloat(ps.borderLeftWidth) - parseFloat(ps.borderRightWidth); const kids = [...p.children].filter(shown); const used = kids.reduce((a2, c) => a2 + c.getBoundingClientRect().width, 0) + (parseFloat(ps.columnGap) || 0) * Math.max(0, kids.length - 1); if (inner - used > 24) add('truncated-title', e, `ellipsised (${e.scrollWidth}>${e.clientWidth}) with ${R0(inner - used)} px free in its row`); }
+      else if (/(hidden|clip)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 2 && !/-webkit-box/.test(s.display)) add('truncated-title', e, `cut mid-glyph ${e.scrollHeight}>${e.clientHeight} (hidden, no ellipsis)`);
+    }
+    // scroll-cut: a scroller scrolled under the header above it, with no divider (a border / shadow on the header) and no fade
+    if (K('scroll-cut')) for (const sc of all) {
+      const s = cs(sc); if (!/(auto|scroll)/.test(s.overflowY) || sc.scrollTop < 1 || sc.scrollHeight <= sc.clientHeight + 1 || !inScope(sc)) continue;
+      let head = sc.previousElementSibling; while (head && !shown(head)) head = head.previousElementSibling; if (!head) continue; const hr = head.getBoundingClientRect(), sr = sc.getBoundingClientRect(); if (Math.abs(hr.bottom - sr.top) > 2) continue;
+      const hs = cs(head); const line = (parseFloat(hs.borderBottomWidth) > 0 && hs.borderBottomStyle !== 'none' && alphaOf(hs.borderBottomColor) > 0.05) || hs.boxShadow !== 'none' || (parseFloat(s.borderTopWidth) > 0 && alphaOf(s.borderTopColor) > 0.05);
+      const fade = (s.maskImage && s.maskImage !== 'none') || (s.webkitMaskImage && s.webkitMaskImage !== 'none');
+      if (!line && !fade) add('scroll-cut', sc, `scrolled ${R0(sc.scrollTop)} px under ${sig(head).slice(0, 50)} with no divider or fade`);
+    }
+    // scroll-cut (bottom): a sheet's or dialog's scroller with more content below, cut at its bottom edge with no fade and
+    // no divider (a border / shadow on it or on the bar after it)
+    if (K('scroll-cut')) for (const sc of all) {
+      const s = cs(sc); if (!/(auto|scroll)/.test(s.overflowY) || !inScope(sc) || !sc.closest('.sheet, [role=dialog], .dialog')) continue; if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 2) continue;
+      const r = sc.getBoundingClientRect(); if (r.height < 40 || r.bottom > vh + 1) continue; const nx = sc.nextElementSibling; const ns = nx && shown(nx) ? cs(nx) : null;
+      const line = (parseFloat(s.borderBottomWidth) > 0 && alphaOf(s.borderBottomColor) > 0.05) || (ns && ((parseFloat(ns.borderTopWidth) > 0 && alphaOf(ns.borderTopColor) > 0.05) || ns.boxShadow !== 'none'));
+      const fade = (s.maskImage && s.maskImage !== 'none') || (s.webkitMaskImage && s.webkitMaskImage !== 'none');
+      if (!line && !fade) add('scroll-cut', sc, `more below (${R0(sc.scrollHeight - sc.scrollTop - sc.clientHeight)} px) cut hard at the bottom edge, no fade or divider`);
+    }
+    // misaligned-grid: groups of buttons laid one under the other in one place (a sheet's grid of actions) whose columns
+    // do not share their start edge or their width
+    if (K('misaligned-grid')) { const groups = []; for (const g of all) { if (!inScope(g)) continue; const bs = [...g.children].filter((c) => c.matches('.btn, .pick-btn') && shown(c)); if (bs.length < 2) continue; const rs = bs.map((b) => b.getBoundingClientRect()); const gw = g.getBoundingClientRect().width; if (rs.some((r) => r.width < gw * 0.3)) continue; /* (a grid of actions: each button a column's width, not a row of small buttons) */ const L = rtl ? Math.max(...rs.map((r) => r.right)) : Math.min(...rs.map((r) => r.left)); const row1 = rs.filter((r) => Math.abs(r.top - rs[0].top) < 4); if (row1.length < 2) continue; groups.push({ g, L, W: row1.map((r) => r.width), top: Math.min(...rs.map((r) => r.top)), bottom: Math.max(...rs.map((r) => r.bottom)) }); }
+      for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) { const a2 = groups[i], b2 = groups[j]; if (a2.g.contains(b2.g) || b2.g.contains(a2.g)) continue; const gap = Math.max(b2.top - a2.bottom, a2.top - b2.bottom); if (gap < 0 || gap > 72) continue; const ga = a2.g.parentElement?.closest('.sheet-body, .card, section, .settings-body'), gb = b2.g.parentElement?.closest('.sheet-body, .card, section, .settings-body'); if (!ga || ga !== gb) continue;
+        const dW = Math.abs(Math.max(...a2.W) - Math.max(...b2.W)); if (Math.abs(a2.L - b2.L) > 2 || (a2.W.length === b2.W.length && dW > 3)) add('misaligned-grid', b2.g, `buttons under ${sig(a2.g).slice(0, 40)}: start edges ${r1(Math.abs(a2.L - b2.L))} px apart, widths ${a2.W.map(R0).join('/')} vs ${b2.W.map(R0).join('/')}`); } }
+    // row-misaligned: a row's control not centred with its name (> 4 px), or the end controls of sibling rows not sharing one end edge
+    if (K('row-misaligned')) { const ends = new Map(); for (const row of all) {
+      if (!inScope(row) || !row.matches('.sheet-body .row, .settings-view .card .row, .kt-set-rows > .row') || row.matches('.switch-row')) continue; const lab = row.firstElementChild; const ctl = row.lastElementChild; if (!lab || !ctl || lab === ctl || !shown(lab) || !shown(ctl) || !(lab.textContent || '').trim()) continue;
+      const a3 = lab.getBoundingClientRect(), c3 = ctl.getBoundingClientRect(); const sameLine = Math.min(a3.bottom, c3.bottom) - Math.max(a3.top, c3.top) > 0; if (!sameLine) continue;
+      const d = Math.abs((a3.top + a3.bottom) / 2 - (c3.top + c3.bottom) / 2); if (d > 4) add('row-misaligned', ctl, `not centred with «${(lab.textContent || '').trim().slice(0, 24)}»: ${r1(d)} px off`);
+      const e3 = rtl ? c3.left : c3.right; const p3 = row.parentElement; (ends.get(p3) || ends.set(p3, []).get(p3)).push({ ctl, e3, lab: (lab.textContent || '').trim().slice(0, 20) }); }
+      for (const [, xs] of ends) { if (xs.length < 2) continue; const cnt = new Map(); for (const x of xs) { const k = Math.round(x.e3); cnt.set(k, (cnt.get(k) || 0) + 1); } const mode = [...cnt].sort((u, v) => v[1] - u[1])[0][0]; for (const x of xs) if (Math.abs(x.e3 - mode) > 2) add('row-misaligned', x.ctl, `row «${x.lab}»: its control ends ${r1(Math.abs(x.e3 - mode))} px from the other rows' end edge`); } }
+    // contrast: text 4.5:1 (3:1 large or bold-large), icons of controls 3:1, over the colours really under them, dark and light
+    if (K('contrast')) {
+      const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+      const over = (fg, bg) => [0, 1, 2].map((i) => fg[i] * fg[3] + bg[i] * (1 - fg[3])).concat(1);
+      const bgOf = (e) => { const layers = []; for (let a = e; a; a = a.parentElement) { const s = cs(a); if (s.backgroundImage && s.backgroundImage !== 'none') return null; if (a.matches('video, canvas, img')) return null; const c = colorOf(s.backgroundColor); if (c && c[3] > 0) { layers.push(c); if (c[3] >= 0.999) break; } }
+        let b = [255, 255, 255, 1]; for (let i = layers.length - 1; i >= 0; i--) b = over(layers[i], b); return b; };
+      const ratio = (a2, b2) => { const x = lum(a2), y = lum(b2); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+      const opac = (e) => { let o = 1; for (let a = e; a; a = a.parentElement) o *= +cs(a).opacity; return o; };
+      for (const e of leaves) {
+        if (e.closest('[disabled], [aria-disabled="true"], .disabled, :disabled') || e.closest('input, textarea, select')) continue; const s = cs(e); const fgc = colorOf(s.color); if (!fgc) continue; const bg = bgOf(e); if (!bg) continue;
+        const fs2 = parseFloat(s.fontSize), wt = +s.fontWeight || 400; const need = fs2 >= 24 || (fs2 >= 18.66 && wt >= 700) ? 3 : 4.5; const fg = over([fgc[0], fgc[1], fgc[2], fgc[3] * opac(e)], bg); const r = ratio(fg, bg);
+        if (r < need - 0.05) add('contrast', e, `text ${r.toFixed(2)}:1 < ${need} (${s.color} on rgb(${bg.slice(0, 3).map(R0).join(',')}), ${fs2}px/${wt})`);
+      }
+      for (const { t } of live) { if (t.closest('[disabled], [aria-disabled="true"], .disabled, :disabled') || ownText(t) || (t.textContent || '').trim()) continue; const svg = t.querySelector('svg'); if (!svg || !shown(svg)) continue; const fgc = colorOf(cs(svg).color); const bg = bgOf(t); if (!fgc || !bg) continue; const r = ratio(over([fgc[0], fgc[1], fgc[2], fgc[3] * opac(svg)], bg), bg); if (r < 2.95) add('contrast', t, `icon ${r.toFixed(2)}:1 < 3`); }
+    }
+    // tiny-text: readable text under 12 px (phone) / 11 px (computer)
+    if (K('tiny-text')) { const lim = pcMode ? 11 : 12; for (const e of leaves) { const fs2 = parseFloat(cs(e).fontSize); if (fs2 < lim - 0.05 && /[\p{L}\p{N}]{2,}|[\p{L}]/u.test(txt1(e))) add('tiny-text', e, `${fs2}px < ${lim}`); } }
+    // unequal-row: buttons laid in one row (one parent, overlapping vertically) with different heights
+    if (K('unequal-row')) { const byP = new Map(); for (const { t } of live) if (t.parentElement && t.matches('.btn, .chip, .pick-btn')) (byP.get(t.parentElement) || byP.set(t.parentElement, []).get(t.parentElement)).push(t);
+      for (const [p2, bs] of byP) { if (bs.length < 2) continue; const rs = bs.map((b) => b.getBoundingClientRect()); const rows2 = []; rs.forEach((r, i) => { const row = rows2.find((x) => Math.min(x.b, r.bottom) - Math.max(x.t, r.top) > Math.min(r.height, x.b - x.t) * 0.5); if (row) { row.i.push(i); row.t = Math.min(row.t, r.top); row.b = Math.max(row.b, r.bottom); } else rows2.push({ t: r.top, b: r.bottom, i: [i] }); });
+        for (const row of rows2) { if (row.i.length < 2) continue; const hs2 = row.i.map((i) => R0(rs[i].height)); if (Math.max(...hs2) - Math.min(...hs2) > 2) add('unequal-row', p2, `heights ${hs2.join('/')}`); } } }
+    // missing-label / empty-icon
+    if (K('missing-label')) for (const { e, t } of live) {
+      if (e.matches('input, select, textarea')) { if (e.type === 'file' || e.type === 'hidden') continue; const lab = (e.labels && e.labels.length) || e.getAttribute('aria-label') || e.getAttribute('aria-labelledby') || e.getAttribute('title') || e.placeholder; if (!lab) add('missing-label', e, 'a field with no label'); continue; }
+      if (!(e.getAttribute('aria-label') || e.getAttribute('title') || e.getAttribute('aria-labelledby') || (t.textContent || '').trim() || t.querySelector('img[alt]:not([alt=""])'))) add('missing-label', t, 'a control with no accessible name');
+    }
+    if (K('empty-icon')) { for (const img of document.querySelectorAll('img')) { if (!inScope(img) || !img.complete || img.naturalWidth > 0 || !img.getAttribute('src')) continue; const r = img.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || !shown(img)) continue; add('empty-icon', img, 'a picture that failed to load, shown broken'); }
+      for (const { t } of live) for (const svg of t.querySelectorAll('svg')) { if (!shown(svg)) continue; if (!svg.querySelector('path, circle, rect, line, polyline, polygon, ellipse, use, text')) add('empty-icon', t, 'an icon with nothing drawn'); } }
+    // rtl-mirror: in Arabic a «back» chevron, a row's trailing «go on» chevron and a slider run the other way
+    if (K('rtl-mirror') && rtl) {
+      const flipped = (x, upTo) => { let n = 0; for (let a = x; a && a !== upTo; a = a.parentElement) { const m = new DOMMatrix(cs(a).transform === 'none' ? undefined : cs(a).transform); if (m.a < 0) n++; } return n % 2 === 1; };
+      for (const svg of document.querySelectorAll('svg')) { if (!inScope(svg) || !shown(svg)) continue; const d = svg.querySelector('path')?.getAttribute('d') || ''; const ctl = svg.closest('button, a, [role=button], .dest-row, .list-row, .row') || svg.parentElement; if (svg.closest('[dir=ltr], .kt-player .kt-bottom, .seek')) continue;
+        if (d === 'm15 18-6-6 6-6' && svg.closest('[data-icon="back"], .back, [aria-label]') && /back|رجوع|عودة|السابق/i.test(((svg.closest('[aria-label]') || {}).getAttribute?.('aria-label') || '') + (svg.closest('[data-icon]')?.dataset.icon || '')) && !flipped(svg, document.documentElement)) add('rtl-mirror', ctl, 'a «back» chevron pointing left in Arabic');
+        if (d === 'm9 18 6-6-6-6' && !flipped(svg, document.documentElement) && ctl !== svg.parentElement && ctl.matches('.dest-row, .list-row, .row, button, a')) { const r = svg.getBoundingClientRect(), cr = ctl.getBoundingClientRect(); if (r.right > cr.right - 0.25 * cr.width) add('rtl-mirror', ctl, 'a trailing «go on» chevron pointing right at the row\'s right end in Arabic'); } }
+      for (const e of all) if (e.matches('input[type=range]') && inScope(e) && cs(e).direction !== 'rtl' && !e.closest('[dir=ltr]') && cs(e).writingMode.startsWith('horizontal')) add('rtl-mirror', e, 'a slider running left to right in Arabic');
+    }
+    // safe-area (cfg.inset = the phone's navigation area under the page, simulated through --safe-bottom): a control of a
+    // bar or sheet held along the bottom must stay above it
+    if (K('safe-area') && cfg.inset) for (const { t } of live) { const f = fixedOf(t); if (!f || cs(f).position !== 'fixed') continue; const fr = f.getBoundingClientRect(); if (fr.bottom < vh - 2) continue; const sc = yScroller(t); let lim = Infinity; if (sc && sc !== f && f.contains(sc)) { const b = sc.getBoundingClientRect(); if (t.getBoundingClientRect().top >= b.bottom - 1) continue; lim = b.bottom; } const r = t.getBoundingClientRect(); if (r.top >= vh) continue; const rb = Math.min(r.bottom, lim); if (rb > vh - cfg.inset + 0.5) add('safe-area', t, `${r1(rb - (vh - cfg.inset))} px inside the ${cfg.inset} px navigation area`); }
+    // dead-area: a pane ≥ 35 % of a dialog's visible area with nothing in it (a two-column dialog scrolled past one column's end)
+    if (K('dead-area')) for (const m of modals) {
+      if (!inScope(m) && cfg.scope) continue; const vis = (r, c) => ({ left: Math.max(r.left, c.left), right: Math.min(r.right, c.right), top: Math.max(r.top, c.top), bottom: Math.min(r.bottom, c.bottom) }); const area = (r) => Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top);
+      const mr = vis(m.getBoundingClientRect(), { left: 0, top: 0, right: vw, bottom: vh }); const A = area(mr); if (A < 1000) continue;
+      const stuff = [...m.querySelectorAll('*')].filter((x) => (ownText(x) || x.matches('img, video, canvas, input, select, textarea, button, [role=button], .chip, hr') || (x.matches('svg') && !x.parentElement.closest('svg'))) && shown(x)).map((x) => x.getBoundingClientRect());
+      const done2 = []; for (const p2 of m.querySelectorAll('*')) { if (done2.some((d2) => d2.contains(p2)) || !shown(p2) || p2.closest('svg')) continue; let r = vis(p2.getBoundingClientRect(), mr); for (let a = p2.parentElement; a && a !== m; a = a.parentElement) { const s = cs(a); if (s.overflowX !== 'visible' || s.overflowY !== 'visible') r = vis(r, a.getBoundingClientRect()); }
+        if (area(r) < 0.35 * A) continue; if (stuff.some((q) => q.right > r.left + 2 && q.left < r.right - 2 && q.bottom > r.top + 2 && q.top < r.bottom - 2)) continue; done2.push(p2); add('dead-area', p2, `${R0(100 * area(r) / A)} % of ${sig(m).slice(0, 40)} is empty (${R0(r.right - r.left)}x${R0(r.bottom - r.top)})`); }
+    }
+  }
   // positions for the mirror check
   const rowsOf = new Map(); const rects = live.filter(({ t }) => !hScroll(t)).map(({ t }) => ({ t, r: t.getBoundingClientRect() }));
   for (const x of rects) { const k = Math.round(x.r.top / 8); (rowsOf.get(k) || rowsOf.set(k, []).get(k)).push(x); }
@@ -185,7 +322,7 @@ async function deadPass(p, name, hash, record) {
 async function open(br, pl, lang, theme) {
   const P = PLATS[pl]; const ctx = await br.newContext(P.pc ? { viewport: { width: P.w, height: P.h } } : { viewport: { width: P.w, height: P.h }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
   await F.routes(ctx, { meta: (i) => ({ videos: [1, 2, 3].map((n) => ({ id: `tt3000001:1:${n}`, season: 1, episode: n, name: `Episode ${n}`, released: '2024-01-0' + n + 'T00:00:00Z' })) }) });
-  await F.anilist(ctx);
+  await F.anilist(ctx); if (LONG) await UA.longStrings(ctx, lang);
   // (The 🔗 «Add from a link» sheet: a made-up post — two pictures, a quoted one, two replies — mapped by the resolvers' hook.)
   const pic = (c) => ({ fullsize: `https://img.example/solid/${c}.png`, thumb: `https://img.example/solid/${c}.png`, aspectRatio: { width: 1200, height: 800 } });
   const post = (did, handle, id, text, cs) => ({ uri: `at://${did}/app.bsky.feed.post/${id}`, author: { did, handle }, record: { text, createdAt: '2026-01-01T00:00:00Z' }, embed: { $type: 'app.bsky.embed.images#view', images: cs.map(pic) } });
@@ -215,15 +352,16 @@ async function open(br, pl, lang, theme) {
   };
   for (const pl of PL) for (const theme of THEMES) for (const lang of LANGS) {
     const P = PLATS[pl]; const { ctx, p } = await open(br, pl, lang, theme); await p.goto(base + '#/'); await p.waitForSelector('.view', { timeout: 15000 }); await wait(500);
-    const snapFile = path.join(SNAP, `kt-sizewalk-${pl}-${theme}${P.pc && MENU === 'rail' ? '-rail' : ''}${PART ? '-' + PART : ''}-en.json`); const snap = lang === 'en' ? {} : (fs.existsSync(snapFile) ? JSON.parse(fs.readFileSync(snapFile, 'utf8')) : null); const mine = {};
+    const snapFile = path.join(SNAP, `kt-sizewalk-${pl}-${theme}${P.pc && MENU === 'rail' ? '-rail' : ''}${PART ? '-' + PART : ''}${SLICE ? '-s' + SLICE.join('of') : ''}${HUNT ? '-hunt' : ''}${LONG ? '-long' : ''}-en.json`); const snap = lang === 'en' ? {} : (fs.existsSync(snapFile) ? JSON.parse(fs.readFileSync(snapFile, 'utf8')) : null); const mine = {};
     const cfg = { min: P.min, rtl: lang === 'ar', dom: argv.includes('--dom') };
     const runView = async (name) => {
-      views++; const res = await p.evaluate(audit, cfg); if (argv.includes('--pos')) console.log('POS', lang, name, JSON.stringify(res.pos.filter((c) => /chip/.test(c.s)).map((c) => [c.s.slice(7), Math.round(c.cx * 100)]))); for (const f of res.out) record(pl, lang, theme, name, f); mine[name] = res.pos;
+      views++; const res = await p.evaluate(audit, cfg);
+      if (HUNT) { const hs = await UA.run(p, { pc: P.pc, rtl: cfg.rtl }).catch((e) => [{ kind: 'crash', ctl: 'hunt', info: String(e.message).slice(0, 120) }]); hs.push(...await UA.sliders(p, { scope: await p.evaluate(() => (document.querySelector('.sheet:last-of-type, [role=dialog]') ? '.sheet, [role=dialog]' : '')) }).catch(() => [])); for (const f of hs) record(pl, lang, theme, name, { rule: f.kind, ctl: f.ctl, info: f.info }); } if (argv.includes('--pos')) console.log('POS', lang, name, JSON.stringify(res.pos.filter((c) => /chip/.test(c.s)).map((c) => [c.s.slice(7), Math.round(c.cx * 100)]))); for (const f of res.out) record(pl, lang, theme, name, f); mine[name] = res.pos;
       if (lang === 'ar' && snap && snap[name]) { const en = snap[name]; const cnt = {}; for (const c of res.pos) { const k = c.s; cnt[k] = (cnt[k] || 0) + 1; const mates = en.filter((x) => x.s === k); const m = mates[cnt[k] - 1]; if (m && mates.length === res.pos.filter((x) => x.s === k).length && m.rn === c.rn && Math.abs(m.cx - 0.5) > 0.14 && Math.abs(c.cx - 0.5) > 0.14 && Math.sign(m.cx - 0.5) === Math.sign(c.cx - 0.5) && m.w < 0.5) record(pl, lang, theme, name, { rule: 'rtl', ctl: k, info: `not mirrored: at ${Math.round(m.cx * 100)}% in English, ${Math.round(c.cx * 100)}% in Arabic` }); } }
       if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `sw-${name}-${pl}-${lang}-${theme}.png`) }).catch(() => undefined);
     };
     for (const [name, hash, prep] of VIEWS) {
-      if (ONLY && !name.startsWith(ONLY)) continue; if (PART && (PART === 'settings') !== name.startsWith('settings-')) continue;
+      if (ONLY && !name.startsWith(ONLY)) continue; if (PART && (PART === 'settings') !== name.startsWith('settings-')) continue; if (SLICE && VIEWS.findIndex((v) => v[0] === name) % SLICE[1] !== SLICE[0]) continue;
       try {
         await p.evaluate((h) => { location.hash = h; }, hash); await wait(2300);
         if (name.startsWith('settings-') && P.pc) await p.evaluate(() => document.querySelectorAll('.settings-view .card.folded, .settings-view .card:not(.open)').forEach((c) => c.querySelector('.card-title, h3')?.click())); await wait(150);

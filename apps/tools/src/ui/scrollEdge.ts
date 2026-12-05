@@ -1,0 +1,20 @@
+// The edge where a scrolled page or sheet passes under its header (UIHUNT2 «scroll-cut»): once the scroller under a
+// header has moved, the header shows the app's divider (styles/base.css `.scrolled`), so text is never cut hard under it.
+// One listener for the whole app (scroll does not bubble: caught on its way down), for every header and its scroller.
+const HEADS = '.sheet-head, .topbar, .filter-chips, .af-summary, .settings-head, .sheet-tabs';
+/** The bottom edge: a sheet's scroller with more below fades out there (.more-below); read on scroll and when it changes size. */
+export function edgeBelow(sc: HTMLElement): void { const on = sc.scrollTop + sc.clientHeight < sc.scrollHeight - 1; if (sc.classList.contains('more-below') !== on) sc.classList.toggle('more-below', on); }
+let wired = false;
+export function wireScrollEdges(): void {
+  if (wired || typeof document === 'undefined') return; wired = true;
+  document.addEventListener('scroll', (e) => {
+    const sc = e.target; if (!(sc instanceof HTMLElement)) return;
+    if (sc.closest('.sheet')) edgeBelow(sc);
+    // (a header right above the scroller; or, for columns scrolling side by side in one box, the header above that box)
+    let hd = sc.previousElementSibling; let on = sc.scrollTop > 0; while (hd && (hd as HTMLElement).hidden) hd = hd.previousElementSibling;
+    if ((!hd || !hd.matches(HEADS)) && sc.parentElement && Math.abs(sc.parentElement.getBoundingClientRect().top - sc.getBoundingClientRect().top) < 2) { hd = sc.parentElement.previousElementSibling; on = [...sc.parentElement.children].some((c) => c.scrollTop > 0); }
+    while (hd && (hd as HTMLElement).hidden) hd = hd.previousElementSibling;   // (a header folded away: the one above it)
+    if (!hd || !hd.matches(HEADS)) return;
+    if (hd.classList.contains('scrolled') !== on) hd.classList.toggle('scrolled', on);
+  }, { capture: true, passive: true });
+}

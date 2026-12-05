@@ -1,5 +1,6 @@
 // Tiny DOM helpers — no framework, so the bundle stays small and offline-friendly.
 import { dragToClose } from './gestures';
+import { edgeBelow } from './scrollEdge';
 import { pushLayer } from './backstack';
 
 type Child = Node | string | number | null | undefined | false | Child[];
@@ -277,9 +278,11 @@ export function openSheet(title: string, closeLabel: string, opts: { stack?: boo
   // Escape closes the top-most sheet (capture phase, so the reader's own shortcuts don't fire underneath).
   const onEsc = (e: KeyboardEvent) => { if (!el.isConnected) { close(); return; } if (e.key !== 'Escape') return; const all = document.querySelectorAll('.sheet'); if (all[all.length - 1] !== el) return; e.preventDefault(); e.stopPropagation(); close(); };
   window.addEventListener('keydown', onEsc, true);
+  const head = h('div', { class: 'sheet-head' }, h('h3', null, title), iconButton('close', closeLabel, close));
   const el = h('div', { class: 'sheet' + (depth ? ' stacked' : ''), role: 'dialog', 'aria-label': title, style: depth ? { zIndex: String(70 + depth * 2) } : undefined },
-    h('div', { class: 'sheet-head' }, h('h3', null, title), iconButton('close', closeLabel, close)),
-    body, actions);
+    head, body, actions);
+  // (UIHUNT2: text scrolled under the header shows the app's divider under it: ui/scrollEdge.ts.)
+  { const edge = () => { edgeBelow(body); for (const c of body.children) if (c instanceof HTMLElement && c.scrollHeight > c.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(c).overflowY)) edgeBelow(c); }; requestAnimationFrame(edge); watchSize(body, edge); new MutationObserver(edge).observe(body, { childList: true, subtree: true }); }
   const scrim = h('div', { class: 'scrim sheet-scrim', style: depth ? { zIndex: String(69 + depth * 2) } : undefined, onclick: close });
   (el as HTMLElement & { __close?: () => void }).__close = shut;
   // (On the back stack: Back closes the newest sheet first, through its own close — its question about unsaved work too.)
@@ -310,7 +313,7 @@ function placeMenu(el: HTMLElement, scrim: HTMLElement, at: { x: number; y: numb
     // (Right-clicked: from the pointer, toward the reading side; from a button: under it, flush with its outer edge.)
     const x = b ? (rtl ? b.left : b.right - w) : rtl ? p.x - w : p.x; const y = b ? b.bottom + 4 : p.y;
     const top = y + hh + pad > innerHeight ? Math.max(pad, (b ? b.top - 4 : y) - hh) : y;
-    Object.assign(el.style, { left: `${Math.max(pad, Math.min(x, innerWidth - w - pad))}px`, top: `${top}px` });
+    Object.assign(el.style, { left: `${Math.max(pad, Math.min(x, innerWidth - w - pad))}px`, top: `${Math.max(pad, Math.min(top, innerHeight - hh - pad))}px` });   // (UIHUNT2: never off the screen, whatever opened it)
   };
   queueMicrotask(place); watchSize(el, place);
 }

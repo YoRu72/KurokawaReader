@@ -304,9 +304,11 @@ input[type='color']::-webkit-color-swatch-wrapper { padding: 3px; }
 input[type='color']::-webkit-color-swatch { border-radius: 50%; border: 2px solid var(--md-outline-variant); }
 
 /* M3 expressive slider: thick track, thin tall handle */
-input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; cursor: pointer; --p: 50%; }
-input[type='range']::-webkit-slider-runnable-track { height: 16px; border-radius: var(--sh-full); background: linear-gradient(to right, var(--md-primary) 0 var(--p), var(--md-secondary-container) var(--p)); }
-html[dir='rtl'] input[type='range']::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--md-primary) 0 var(--p), var(--md-secondary-container) var(--p)); }
+/* (The fill ends at the thumb's centre: --f, the value's place 0…1, is kept by ui/slider.ts for every slider; the thumb's
+   centre runs from half its width to the track's end less half its width, so the fill stop does the same.) */
+input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; cursor: pointer; --f: 0; --thumb-w: 6px; --fill-at: calc(var(--thumb-w) / 2 + (100% - var(--thumb-w)) * var(--f)); }
+input[type='range']::-webkit-slider-runnable-track { height: 16px; border-radius: var(--sh-full); background: linear-gradient(to right, var(--md-primary) 0 var(--fill-at), var(--md-secondary-container) var(--fill-at)); }
+html[dir='rtl'] input[type='range']::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--md-primary) 0 var(--fill-at), var(--md-secondary-container) var(--fill-at)); }
 input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 6px; height: 36px; margin-top: -10px; border-radius: 3px; background: var(--md-on-surface); box-shadow: 0 0 0 5px var(--md-surface-container-low); transition: transform var(--dur-short) var(--ease-spring); }
 input[type='range']:active::-webkit-slider-thumb { transform: scaleX(.6); }
 input[type='range']::-moz-range-track { height: 16px; border-radius: var(--sh-full); background: var(--md-secondary-container); }
@@ -324,7 +326,9 @@ html[dir='rtl'] .switch input:checked + i::after { transform: translateX(-20px);
 
 /* Connected button group (segmented) */
 .segmented { display: flex; gap: 3px; flex-wrap: wrap; }
-.segmented button { flex: 1; height: 44px; padding: 0 14px; border-radius: var(--sh-sm); background: var(--md-surface-container-high); color: var(--md-on-surface-variant); font-size: 13.5px; font-weight: 500; white-space: nowrap; transition: border-radius var(--dur-med) var(--ease-spring), background var(--dur-short), color var(--dur-short), transform var(--dur-short) var(--ease-spring); }
+.segmented button { flex: 1; height: 44px; padding: 0 14px; border-radius: var(--sh-sm); background: var(--md-surface-container-high); color: var(--md-on-surface-variant); font-size: 13.5px; font-weight: 500; white-space: normal; text-wrap: balance; line-height: 1.2; transition: border-radius var(--dur-med) var(--ease-spring), background var(--dur-short), color var(--dur-short), transform var(--dur-short) var(--ease-spring); }
+/* (UIHUNT2: a choice too long for its segment wraps inside it — never past its edge.) */
+.segmented button { height: auto; min-height: 44px; padding-block: 4px; }
 .segmented button:first-child { border-start-start-radius: var(--sh-full); border-end-start-radius: var(--sh-full); }
 .segmented button:last-child { border-start-end-radius: var(--sh-full); border-end-end-radius: var(--sh-full); }
 .segmented button:hover { background: var(--md-surface-container-highest); }
@@ -370,8 +374,8 @@ html[dir='rtl'] .switch input:checked + i::after { transform: translateX(-20px);
 .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cover .gen { position: absolute; inset: 0; padding: 16px 14px; display: flex; flex-direction: column; justify-content: space-between; background: linear-gradient(160deg, var(--c1), var(--c2)); color: #f6edd9; }
 .cover .gen .t { padding-right: 44px; font-family: var(--font-read); font-size: 16px; line-height: 1.25; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
-.cover .gen .a { font-size: 11.5px; opacity: .85; }
-.cover .badge { position: absolute; top: 10px; right: 10px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; padding: 4px 8px; border-radius: var(--sh-full); background: var(--md-inverse-surface); color: var(--md-inverse-on-surface); }
+.cover .gen .a { font-size: 12px; opacity: .85; }
+.cover .badge { position: absolute; top: 10px; right: 10px; font-size: 12px; font-weight: 700; letter-spacing: .06em; padding: 4px 8px; border-radius: var(--sh-full); background: var(--md-inverse-surface); color: var(--md-inverse-on-surface); }
 .cover .progress { position: absolute; left: 10px; right: 10px; bottom: 10px; height: 6px; border-radius: var(--sh-full); background: rgba(0,0,0,.45); overflow: hidden; }
 .cover .progress i { display: block; height: 100%; border-radius: var(--sh-full); background: var(--th-progress, var(--md-primary)); }
 .cover .progress { overflow: visible; }
@@ -556,9 +560,26 @@ html[dir='rtl'] .panel-head { padding: 12px 22px 8px 10px; }
 .sheet::before { content: ''; display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--md-outline); margin: 12px auto 0; flex: 0 0 auto; }
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 22px; }
+/* (UIHUNT2: a header with its scroller moved under it shows the app's divider — ui/scrollEdge.ts sets .scrolled.) */
+:is(.sheet-head, .topbar, .filter-chips, .af-summary, .settings-head, .sheet-tabs).scrolled { box-shadow: 0 1px 0 var(--md-outline-variant); }
+:is(.sheet-head, .af-summary).scrolled { position: relative; z-index: 1; }
 html[dir='rtl'] .sheet-head { padding: 6px 22px 6px 12px; }
 .sheet-head h3 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
 .sheet-body { overflow: auto; padding: 8px 22px 16px; font-family: var(--font-read); font-size: 17px; line-height: 1.6; }
+/* (UIHUNT2: the sheet's list row — its name at the start, its control at the END, centred with the name, 48 px tall, rows
+   8 px apart; a control too wide for the line goes under the name, still at the end.) */
+.sheet-body .row:not(.switch-row) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--tap-gap, 8px) 12px; min-height: 48px; }
+.sheet-body .row:not(.switch-row) > span:first-child { flex: 1 1 10em; min-width: 0; }
+.sheet-body .row:not(.switch-row) > :not(span):last-child { margin-inline-start: auto; }
+:is(.sheet-body, .card, .view) .row:not(.switch-row) > .row-actions { margin-block: 0; } /* (UIHUNT2: a row's actions centred with its name, in a sheet or in Settings) */
+.sheet-body .row + .row { margin-top: var(--tap-gap, 8px); }
+html:not(.pc) .sheet-body .row > input[type='color'] { width: 48px; height: 48px; }
+/* (UIHUNT2: buttons in a sheet are one two-column grid — each group stretched to the full width, the same start edge and
+   half-width buttons; a label wider than half takes a line of its own, never squeezed out of its pill.) */
+.sheet-body .row-actions.wrap, .sheet-body .kt-pack .row-actions { justify-self: stretch; width: 100%; }
+.sheet-body .row-actions.wrap > .btn, .sheet-body .kt-pack .row-actions > .btn { flex: 1 1 calc(50% - var(--tap-gap, 8px)); }
+/* (UIHUNT2: a scroller with more below fades out at its bottom edge, as the header's divider marks the top — ui/scrollEdge.ts.) */
+.more-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
 .sheet-body .src { font-family: var(--font-ui); font-size: 13.5px; color: var(--md-on-surface-dim); margin-bottom: 10px; }
 .sheet-body .pos { font-family: var(--font-ui); color: var(--md-primary); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin-top: 12px; }
 .sheet-body ol { padding-inline-start: 20px; margin: 4px 0; }
@@ -706,6 +727,7 @@ kbd { font-family: var(--font-ui); background: var(--md-surface-container-highes
 .dest-list { display: flex; flex-direction: column; gap: 4px; }
 .dest-row { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; cursor: pointer; font-size: 15px; }
 .dest-row.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.dest-row.on .src { color: inherit; opacity: .9; } /* (UIHUNT2: a chosen row's second line readable on its tone, ≥ 4.5:1) */
 .dest-row svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .dest-row input[type=radio] { accent-color: var(--md-primary); width: 18px; height: 18px; }
 .dest-row input[type=text] { grid-column: 2 / -1; }
@@ -1087,7 +1109,7 @@ html.pc:not(.rail-off) #app { padding-inline-start: var(--rail-w); }
 .rail-fold { flex: none; width: 36px; height: 36px; color: var(--md-on-surface-variant); }
 .rail-fab {
   all: unset; box-sizing: border-box; cursor: pointer; margin-top: 16px; height: 52px; border-radius: var(--sh-lg); display: flex; align-items: center; gap: 12px; padding: 0 18px;
-  background: var(--md-primary-container); color: var(--md-on-primary-container); box-shadow: var(--el-1); font: 600 14.5px/1 var(--font-ui); white-space: nowrap; overflow: hidden;
+  background: var(--md-primary-container); color: var(--md-on-primary-container); box-shadow: var(--el-1); font: 600 14.5px/1.2 var(--font-ui); white-space: normal; overflow: hidden; min-height: 52px; height: auto; padding-block: 8px; /* (UIHUNT2: a long name on two lines, not clipped) */
   transition: border-radius var(--dur-long) var(--spring), transform var(--dur-med) var(--spring), box-shadow var(--dur-short), background var(--dur-short);
 }
 .rail-fab svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; transition: transform var(--dur-long) var(--spring); }
@@ -1557,7 +1579,7 @@ html[dir='rtl'] :not(.kr-content, .kr-content *, kbd, .key-cap) { letter-spacing
 .src-cover-title { color: #fff; font-weight: 600; font-size: 13px; line-height: 1.35; padding: 10px; text-align: center; text-shadow: 0 1px 2px rgba(0,0,0,.5); display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 .src-cover.big { width: 132px; flex: none; }
 .src-cover.big .src-cover-title { font-size: 15px; }
-.src-badge { position: absolute; top: 6px; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: var(--md-primary); color: var(--md-on-primary); line-height: 1.3; letter-spacing: .01em; z-index: 1; }
+.src-badge { position: absolute; top: 6px; font-size: 12px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: var(--md-primary); color: var(--md-on-primary); line-height: 1.3; letter-spacing: .01em; z-index: 1; }
 .src-badge.left { inset-inline-start: 6px; } .src-badge.right { inset-inline-end: 6px; background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
 .src-title { font-size: 13px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .src-author { font-size: 12px; color: var(--md-on-surface-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1631,7 +1653,7 @@ html[dir='rtl'] :not(.kr-content, .kr-content *, kbd, .key-cap) { letter-spacing
 .spinner.small { width: 14px; height: 14px; border-width: 2px; }
 
 .src-formats { display: flex; flex-wrap: wrap; gap: 4px; }
-.src-fmt { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 6px; line-height: 1.5; letter-spacing: .02em; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.src-fmt { font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 6px; line-height: 1.5; letter-spacing: .02em; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .src-fmt.missing { background: var(--md-error-container); color: var(--md-on-error-container); }
 .src-actions > .src-formats { margin-bottom: 8px; }
 .src-na { color: var(--md-error); }
@@ -1701,7 +1723,7 @@ html[dir='rtl'] :not(.kr-content, .kr-content *, kbd, .key-cap) { letter-spacing
 
 @keyframes kr-bell-swing { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(14deg); } 75% { transform: rotate(-14deg); } }
 .cover .badge.alert { background: var(--md-error, #b3261e); color: var(--md-on-error, #fff); font-weight: 800; padding: 2px 6px; letter-spacing: 0; }
-.cover .badge.alert small { font-weight: 600; margin-inline-start: 2px; font-size: 10px; }
+.cover .badge.alert small { font-weight: 600; margin-inline-start: 2px; font-size: 12px; }
 
 
 .src-toc-tree ul.sub { margin-inline-start: 14px; border-inline-start: 2px solid color-mix(in srgb, var(--md-on-surface) 12%, transparent); padding-inline-start: 4px; }
@@ -1852,7 +1874,7 @@ html[dir='rtl'] :not(.kr-content, .kr-content *, kbd, .key-cap) { letter-spacing
 
 
 
-.src-chip.genre small { margin-inline-start: 6px; opacity: .7; font-size: 11px; }
+.src-chip.genre small { margin-inline-start: 6px; opacity: .7; font-size: 12px; }
 
 
 /* Incognito mode: a mark on the history button, and its switch at the head of the history. */
@@ -1976,7 +1998,7 @@ input, textarea, [contenteditable]:not([contenteditable="false"]), pre, code, .s
 .doh-hrow.h-ok .doh-dot, .doh-cover-list .c-yes .doh-dot { background: var(--md-primary); }
 .doh-hrow.h-fail .doh-dot { background: var(--md-error); }
 .doh-cover-list .c-hidden .doh-dot { background: var(--md-tertiary, var(--md-primary)); opacity: .6; }
-.doh-first { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.doh-first { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .doh-health[data-state='checking'] .doh-health-list { opacity: .6; }
 .doh-health-foot { display: block; }
 .doh-cover { margin: 4px 0 8px; padding: 0 12px; }
@@ -2084,7 +2106,10 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 
 /* Phone only (never on a computer): small buttons and chips reach 40 px, a swatch and a small icon button get their
    hit area from a pseudo box without changing how they look. */
-html:not(.pc) .btn.small, html:not(.pc) .chip.small { min-height: 40px; min-width: 40px; }
+html:not(.pc) .btn.small, html:not(.pc) .chip.small { min-height: 40px; }
+/* (UIHUNT2: a fixed min-width took a button's own — its label's — away, so a row of them squeezed a long label out of its
+   pill: its label's width is the least now — the padding keeps a button without text over 40 px.) */
+html:not(.pc) .chip.small { min-width: 40px; }
 /* A bare row of chips (no gap of its own): wraps, with room between. */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 html:not(.pc) .row-actions .icon-btn, html:not(.pc) .icon-btn.small { min-width: 40px; min-height: 40px; }
@@ -2125,3 +2150,11 @@ html.pc .kt-seg-addr { min-height: 40px; } html.pc .kt-skip-rows > .switch-row, 
 .kt-dec-rows > .kt-dec-pc-hint { margin: 0 0 6px; }
 .kt-dec-reset-row { display: flex; justify-content: flex-end; margin-top: 10px; } .kt-dec-reset-row > .btn { min-height: 48px; } html.pc .kt-dec-reset-row > .btn { min-height: 40px; }
 .settings-view .kt-extra-rows .row > .pick-btn, .settings-view .kt-dec-rows .row > .pick-btn { min-height: 48px; } html.pc .settings-view .card .kt-extra-rows .row > .pick-btn, html.pc .settings-view .card .kt-dec-rows .row > .pick-btn { min-height: 40px; height: auto; }
+/* (UIHUNT2 «rtl-mirror»: Back points the way the page came from — right in Arabic — on every screen, from one place.) */
+:is([data-icon='back'], [data-icon='chevronLeft'], [data-icon='chevronRight']):dir(rtl) > svg { transform: scaleX(-1); } /* (and «previous / next» chevrons the same: the reading direction's way, inside a dir=ltr strip left as drawn) */
+/* (UIHUNT2 «tiny-text»: the browser's «smaller» under a 13 px line was 10.8 px — readable text is never under 12 px.) */
+small { font-size: max(12px, .833em); }
+/* (UIHUNT2) The two-column grid of buttons, one primitive: half-width buttons on one start edge; a label that does not fit
+   in half takes the whole line — the grid falls to one column for it —, never squeezed out of its pill. */
+:is(.btn-grid2, .kt-fontdir-grid, .sheet .row-actions.kt-sync-ear, .cap-adds, .courses-body .row-actions) { display: flex; flex-wrap: wrap; gap: var(--tap-gap, 8px); }
+:is(.btn-grid2, .kt-fontdir-grid, .sheet .row-actions.kt-sync-ear, .cap-adds, .courses-body .row-actions) > :is(.btn, .pick-btn) { flex: 1 1 calc(50% - var(--tap-gap, 8px)); min-width: auto; width: auto; }

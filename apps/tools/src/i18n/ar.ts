@@ -742,6 +742,7 @@ export const ar: Partial<Strings> = {
   genre_Music: "موسيقى",
   genre_MahouShoujo: "فتيات ساحرات",
   genre_Ecchi: "إيتشي",
+  genre_Hentai: "للبالغين",
   tvGenre_Action: "أكشن",
   tvGenre_Adventure: "مغامرة",
   tvGenre_Animation: "رسوم متحركة",
