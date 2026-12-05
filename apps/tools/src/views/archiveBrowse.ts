@@ -2,7 +2,7 @@
 // its folders walked into and out of, a search across all it holds, sorted by name or size; a file opened by
 // itself (taken out to the app's cache, then shown by the in-app player or the app that opens its kind), or the
 // ticked files and folders taken out beside the archive — or everything, with the extraction sheet's choices.
-import { h, icon, iconButton, toast, openSheet, pickSheet } from '../ui/dom';
+import { h, icon, iconButton, toast, openSheet, pickSheet, debounce } from '../ui/dom';
 import { t, formatBytes, localDigits, countFiles } from '../i18n';
 import { ktPlugin } from '../native';
 import { extractArchiveJob, entryUrl, entryThumb, nameCharsets, nameCharset, setNameCharset, parentOf, baseName, stem, type ArchiveEntry, type ArchiveInfo, listArchiveAuto, savePassword, rememberPasswords, setRememberPasswords } from '../archives';
@@ -41,7 +41,7 @@ export async function browseArchive(path: string): Promise<void> {
   const start = () => {
     const root = treeOf(info.entries); let at = ''; let query = ''; let sort: 'name' | 'size' = 'name'; const picked = new Set<string>();
     thumbIo?.disconnect(); const thumbs = (() => { const want = new WeakMap<Element, string>(); const io = thumbIo = new IntersectionObserver((es) => { for (const x of es) { if (!x.isIntersecting) continue; io.unobserve(x.target); const p = want.get(x.target); if (!p) continue; void entryThumb(path, p, 96, password || undefined).then((u) => { if (u && x.target.isConnected) x.target.replaceChildren(h('img', { src: u, alt: '', class: 'kt-file-thumb' })); }); } }, { root: null, rootMargin: '200px' }); return { observe: (el: Element, p: string) => { want.set(el, p); io.observe(el); }, reset: () => io.disconnect() }; })();
-    const search = h('input', { type: 'search', class: 'kt-files-search', placeholder: t('archiveSearch'), oninput: (e: Event) => { query = (e.target as HTMLInputElement).value.trim().toLowerCase(); draw(); } }) as HTMLInputElement;
+    const search = h('input', { type: 'search', class: 'kt-files-search', placeholder: t('archiveSearch'), oninput: (e: Event) => { query = (e.target as HTMLInputElement).value.trim().toLowerCase(); drawSoon(); } }) as HTMLInputElement;
     const crumbs = h('div', { class: 'kt-files-crumbs' }); const list = h('div', { class: 'file-rows kt-files-list' }); const foot = h('p', { class: 'models-total' });
     const charsetBtn = h('button', { type: 'button', class: 'chip small', title: t('archiveNames'), onclick: () => pickSheet(t('archiveNames'), nameCharsets.map(([v, l]): [string, string, string] => [v, l, 'text']), nameCharset(), (v) => { setNameCharset(v); void load(); }, t('close')) }, icon('text'), nameCharsets.find((c) => c[0] === nameCharset())?.[1] ?? 'Auto');
     const sortBtn = h('button', { type: 'button', class: 'chip small', onclick: () => { sort = sort === 'name' ? 'size' : 'name'; draw(); } });
@@ -66,6 +66,7 @@ export async function browseArchive(path: string): Promise<void> {
         h('span', { class: 'kt-file-ic' }, icon('folder')), h('span', { class: 'grow kt-file-main' }, h('span', { class: 'kt-file-name', dir: 'auto' }, d.name), h('small', { class: 'src' }, `${countFiles(fs.length)} · ${formatBytes(size)}`)),
         box(`${d.path}/`, d.name));
     };
+    const drawSoon = debounce(() => draw(), 120);
     function draw() {
       sortBtn.replaceChildren(icon('sort'), t(sort === 'name' ? 'sortName' : 'sortSize'));
       let here = root; if (at) for (const p of at.split('/')) { const d = here.dirs.get(p); if (!d) { at = ''; here = root; break; } here = d; }
