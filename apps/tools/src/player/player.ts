@@ -59,7 +59,7 @@ import { makeVideo, nativePlatformIs, mpvExtra, ISO3 } from './engine';
 import { busyGate } from './busy';
 import * as GM from './gestureMath';
 import { deviceLevels } from './deviceLevels';
-import { valueSlider, fmt as sliderFmt } from '../ui/slider';
+import { valueSlider, fmt as sliderFmt } from '../ui/valueSlider';
 export { parseTime, type PlayerSource } from './source';
 export { mpvExtra } from './engine';
 
@@ -482,9 +482,9 @@ export function openPlayer(src: PlayerSource): void {
   const boostCap = (): number => Math.max(0, Math.round((volMax() - 1) * 100));
   // (Started once the player is built: the volume and the filters it touches are set up further down.)
   if (dev) queueMicrotask(() => { if (playerGone) return;
-    setVolume(1); brightness = 1; applyFilters();
-    void dev.volume().then((v) => { if (!playerGone) devVol = { step: v.step, max: v.max, boost: 100 }; }).catch(() => undefined);
-    void dev.brightness().then((b) => { if (playerGone) return; let saved = NaN; try { saved = Number(localStorage.getItem(DEV_BRIGHT) ?? 'NaN'); } catch { /* none */ }
+    // (Taken over only when the phone really answers — a build without the bridge keeps the player's own levels.)
+    void dev.volume().then((v) => { if (playerGone || typeof v?.step !== 'number' || !(v.max > 0)) return; devVol = { step: v.step, max: v.max, boost: 100 }; setVolume(1); }).catch(() => undefined);
+    void dev.brightness().then((b) => { if (playerGone || typeof b?.window !== 'number') return; brightness = 1; applyFilters(); let saved = NaN; try { saved = Number(localStorage.getItem(DEV_BRIGHT) ?? 'NaN'); } catch { /* none */ }
       if (getPrefs().rememberBrightness && saved >= 0 && saved <= 1) { devBright = saved; dev.setBrightness(saved); } else devBright = GM.brightnessStart(b.window, b.system); }).catch(() => undefined);
     const unwatch = dev.watch((v) => { if (playerGone || !devVol) return; devVol = { ...devVol, step: v.step, max: v.max, boost: v.step < v.max ? 100 : devVol.boost }; if (devVol.boost === 100 && video.volume * boost > 1) setVolume(1); if (Date.now() - devSetAt > 400) showDevVol(true); });
     offs.push(unwatch, () => dev.restore());

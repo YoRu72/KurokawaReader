@@ -17,7 +17,8 @@ import { segTime, type Segment } from './segments';
 import { getLib, sourceOf, sectionRecipe, trackJob, runEpisode } from './live';
 import { findEp } from './library';
 import type { Pick } from './types';
-import { ktPlugin, hear } from '../native';
+import { ktPlugin } from '../native';
+import { hear } from '../nativeHear';
 import { t } from '../i18n';
 import { cleanLook, lookAsk, type GifLook } from './gifLook';
 

@@ -7,7 +7,8 @@
 // («Just once» / «Always») and the list of the defaults chosen.
 import { h, icon, toast, openSheet } from '../ui/dom';
 import { t, formatBytes } from '../i18n';
-import { ktPlugin, hear } from '../native';
+import { ktPlugin } from '../native';
+import { hear } from '../nativeHear';
 import { navigate, previousPath } from '../router';
 import type { Entry } from './files';
 import { ENTRIES, isOn, parseOpen, stepFor, parentOf, extOf, loadDefaults, setDefault, chooserList, type OpenItem, type OpenRequest, type OwEntry, type AppChoice, type OwnWay, type DefaultApp } from './openWithLogic';

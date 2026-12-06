@@ -6,7 +6,7 @@
 const esbuild = require('esbuild'); const path = require('node:path');
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 300))); };
 const src = process.env.KT_SRC || path.join(__dirname, '..', 'src');
-const entry = `export { listen as clipListen } from ${JSON.stringify(path.join(src, 'capture/clipExport'))};\nexport { saveItemsTo } from ${JSON.stringify(path.join(src, 'capture/ops'))};\nexport { hear } from ${JSON.stringify(path.join(src, 'native'))};`;
+const entry = `export { listen as clipListen } from ${JSON.stringify(path.join(src, 'capture/clipExport'))};\nexport { saveItemsTo } from ${JSON.stringify(path.join(src, 'capture/ops'))};\nexport { hear } from ${JSON.stringify(path.join(src, 'nativeHear'))};`;
 const out = esbuild.buildSync({ stdin: { contents: entry, resolveDir: src, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.otf': 'empty', '.woff': 'empty', '.woff2': 'empty', '.png': 'empty', '.jpg': 'empty', '.svg': 'empty', '.wasm': 'empty' } });
 
 const store = new Map();

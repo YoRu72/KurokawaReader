@@ -11,7 +11,7 @@ import { findEp, replaceItem, removeItems, addItem, seenMoments, noteOffered, ty
 import type { Pick, GifMoment } from './types';
 import type { Recipe } from './recipe';
 import { logSaveFailures } from './savelog';
-import { hear } from '../native';
+import { hear } from '../nativeHear';
 
 const baseOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
 const dirOf = (p: string) => p.slice(0, Math.max(0, p.length - baseOf(p).length - 1));

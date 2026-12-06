@@ -10,7 +10,7 @@ import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { getPrefs, updatePrefs, resetPrefs, isPhone, DEFAULT_PREFS, type PlayerPrefs, type TapAction } from './prefs';
 import { getSettings, updateSettings } from '../settings';
-import { valueSlider, fmt as sliderFmt } from '../ui/slider';
+import { valueSlider, fmt as sliderFmt } from '../ui/valueSlider';
 import { nativePlatform } from '../native';
 
 type K = keyof PlayerPrefs;

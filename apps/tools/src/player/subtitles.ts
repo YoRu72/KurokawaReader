@@ -575,7 +575,7 @@ export function subtitlesPart(c: SubsCtx) {
     const delay = h('input', { type: 'number', class: 'kt-delay-box', step: '0.05', min: '-60', max: '60', dir: 'ltr', value: subDelay.toFixed(2), style: { width: '6em' }, onchange: () => { subDelay = clampDelay(Number(delay.value) || 0); delay.value = subDelay.toFixed(2); applyTiming(); remember(key, { subDelay, subTimingTrack: timingKey() }); } }) as HTMLInputElement;
     const nudge = (d: number) => { nudgeSub(d); delay.value = subDelay.toFixed(2); };
     // (0.26.7) Each slider with its value beside its label, live while dragging; a tap on the size types it; reset when changed.
-    const VS = await import('../ui/slider'); const D = (await import('./prefs')).DEFAULT_PREFS;
+    const VS = await import('../ui/valueSlider'); const D = (await import('./prefs')).DEFAULT_PREFS;
     const size = VS.valueSlider({ label: t('subSize'), min: 40, max: 250, step: 5, value: p.subSize, def: D.subSize, format: VS.fmt.pct, typed: true, cls: 'kt-vs-subsize', onInput: (v) => { updatePrefs({ subSize: v }); applySubStyle(); } });
     const pos = VS.valueSlider({ label: t('subPosition'), min: 0, max: 100, step: 1, value: p.subPos, def: D.subPos, format: VS.fmt.pct, typed: true, cls: 'kt-vs-subpos', onInput: (v) => { updatePrefs({ subPos: v }); applySubStyle(); } });
     const delayVal = h('output', { class: 'kt-vs-val kt-delay-val', dir: 'ltr' }, fmtDelay(subDelay));

@@ -6,7 +6,8 @@
 import { h, icon, iconButton, toast, openSheet, pickButton } from '../ui/dom';
 import { Track, commits, grab, settle } from '../ui/drag';
 import { t, formatBytes, formatDate, localDigits, countItems } from '../i18n';
-import { ktPlugin, hear } from '../native';
+import { ktPlugin } from '../native';
+import { hear } from '../nativeHear';
 import type { Entry } from './files';
 import { canExtractName } from './filesArc';
 import { isVideo } from '../engine';

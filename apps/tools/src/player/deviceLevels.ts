@@ -32,7 +32,7 @@ export function deviceLevels(): DeviceLevels | null {
     setVolume: (step) => { next = step; push(); },
     watch: (fn) => {
       let h: { remove?: () => unknown } | null = null; let gone = false;
-      void import('../native').then(({ hear }) => hear(p as never, 'deviceVolume', (e: { step: number; max: number }) => { sent = e.step; fn(e); })).then((x) => { if (gone) x.remove(); else h = x; });
+      void import('../nativeHear').then(({ hear }) => hear(p as never, 'deviceVolume', (e: { step: number; max: number }) => { sent = e.step; fn(e); })).then((x) => { if (gone) x.remove(); else h = x; });
       void p.watchDeviceVolume?.({ on: true }).catch(() => undefined);
       return () => { gone = true; h?.remove?.(); void p.watchDeviceVolume?.({ on: false }).catch(() => undefined); };
     },
