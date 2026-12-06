@@ -10,6 +10,7 @@ import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { getPrefs, updatePrefs, resetPrefs, isPhone, DEFAULT_PREFS, type PlayerPrefs, type TapAction } from './prefs';
 import { getSettings, updateSettings } from '../settings';
+import { valueSlider, fmt as sliderFmt } from '../ui/slider';
 import { nativePlatform } from '../native';
 
 type K = keyof PlayerPrefs;
@@ -17,6 +18,8 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
   const p = getPrefs();
   const set = (o: Partial<PlayerPrefs>) => { updatePrefs(o); if (Object.keys(o).some((k) => (DECODING_KEYS as string[]).includes(k))) markDecodingChanged(); onChange(Object.keys(o) as K[]); };
   const num = (label: string, key: K, min: number, max: number, step = 1, hint?: string) => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'number', min: String(min), max: String(max), step: String(step), value: String(p[key]), style: { width: '6em' }, onchange: (e: Event) => { const v = Math.max(min, Math.min(max, Number((e.target as HTMLInputElement).value) || 0)); set({ [key]: v } as Partial<PlayerPrefs>); } }));
+  // (0.26.7) A slider with its value beside its label (ui/slider.ts): a tap on the value types it, reset when changed.
+  const vnum = (label: string, key: K, min: number, max: number, step: number, format: (v: number) => string, hint?: string) => valueSlider({ label, hint, min, max, step, value: Number(p[key]), def: Number(DEFAULT_PREFS[key]), format, typed: true, cls: `kt-vs-${String(key)}`, onInput: (v) => set({ [key]: v } as Partial<PlayerPrefs>) }).el;
   const sw = (label: string, key: K, hint?: string) => h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', checked: !!p[key], onchange: (e: Event) => set({ [key]: (e.target as HTMLInputElement).checked } as Partial<PlayerPrefs>) }));
   const pick = <T extends string>(label: string, key: K, opts: [T, string][]) => h('div', { class: 'row' }, h('span', null, label), pickButton(label, opts, String(p[key]) as T, (v) => set({ [key]: (/^\d+$/.test(v) && typeof DEFAULT_PREFS[key] === 'number' ? Number(v) : v) } as Partial<PlayerPrefs>), t('close')));
   const colour = (label: string, key: K) => h('div', { class: 'row' }, h('span', null, label), h('input', { type: 'color', value: String(p[key]), oninput: (e: Event) => set({ [key]: (e.target as HTMLInputElement).value } as Partial<PlayerPrefs>) }));
@@ -91,10 +94,10 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
     group(t('ppSubtitles'), ['autoSubs', 'subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subFont', 'subFontAss', 'subBold', 'subItalic', 'subPos', 'sub2Pos', 'sub2Size', 'subSpeed', 'subForceLtr', 'subAssOverride', 'subCodepage'],
       subLangRows(),
       sw(t('autoSubs'), 'autoSubs', t('autoSubsHint')),
-      num(t('subSize'), 'subSize', 40, 250, 5, '%'), colour(t('subColor'), 'subColor'), colour(t('subOutlineColor'), 'subOutline'), num(t('subOutlineWidth'), 'subOutlineWidth', 0, 8, 0.5),
-      pick(t('subBackground'), 'subBackground', [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]]), num(t('subBgOpacity'), 'subBgOpacity', 0, 100, 5, '%'),
+      vnum(t('subSize'), 'subSize', 40, 250, 5, sliderFmt.pct), colour(t('subColor'), 'subColor'), colour(t('subOutlineColor'), 'subOutline'), vnum(t('subOutlineWidth'), 'subOutlineWidth', 0, 8, 0.5, sliderFmt.px),
+      pick(t('subBackground'), 'subBackground', [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]]), vnum(t('subBgOpacity'), 'subBgOpacity', 0, 100, 5, sliderFmt.pct),
       ...subFontRows(() => undefined),
-      sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), num(t('subPosition'), 'subPos', 0, 100, 1, '%'), num(t('sub2Position'), 'sub2Pos', 0, 100, 1, '%'), num(t('sub2Size'), 'sub2Size', 40, 200, 5, '%'),
+      sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), vnum(t('subPosition'), 'subPos', 0, 100, 1, sliderFmt.pct), vnum(t('sub2Position'), 'sub2Pos', 0, 100, 1, sliderFmt.pct), vnum(t('sub2Size'), 'sub2Size', 40, 200, 5, sliderFmt.pct),
       num(t('subSpeed'), 'subSpeed', 0.5, 2, 0.001, t('subSpeedHint')), sw(t('subForceLtr'), 'subForceLtr'), sw(t('subAssOverride'), 'subAssOverride', t('subAssOverrideHint'))),
     group(t('ppAudio'), ['audioLangs', 'audioChannels', 'volumeBoost', 'normalize', 'mono', 'balance', 'audioDelay'],
       langList(t('audioPreferredLangs'), t('audioPreferredLangsHint'), () => getPrefs().audioLangs, (v) => set({ audioLangs: v })), pick(t('audioChannels'), 'audioChannels', [['auto', t('audioChannelsAuto')], ['stereo', t('audioChannelsStereo')]]),

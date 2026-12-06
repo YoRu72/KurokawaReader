@@ -7,7 +7,7 @@
 // («Just once» / «Always») and the list of the defaults chosen.
 import { h, icon, toast, openSheet } from '../ui/dom';
 import { t, formatBytes } from '../i18n';
-import { ktPlugin } from '../native';
+import { ktPlugin, hear } from '../native';
 import { navigate, previousPath } from '../router';
 import type { Entry } from './files';
 import { ENTRIES, isOn, parseOpen, stepFor, parentOf, extOf, loadDefaults, setDefault, chooserList, type OpenItem, type OpenRequest, type OwEntry, type AppChoice, type OwnWay, type DefaultApp } from './openWithLogic';
@@ -35,7 +35,7 @@ export async function fetchLocal(it: OpenItem, dir?: string): Promise<string | n
   const sh = openSheet(dir ? t('owCopyTo') : t('owCopying'), t('cancel'), { onClose: () => { if (!done) { cancelled = true; void p.openFetchCancel?.({ jobId }); } } }); let done = false;
   const bar = h('div', { class: 'task-bar' }, h('i')); const line = h('p', { class: 'src', dir: 'auto' }, it.name);
   sh.body.append(...(dir ? [] : [h('p', { class: 'hint' }, t('owCopyWhy'))]), line, bar);
-  const sub = await p.addListener?.('openProgress', (ev) => { if (ev.jobId !== jobId) return; const pct = ev.total > 0 ? Math.min(100, Math.round((ev.done / ev.total) * 100)) : 0; (bar.firstChild as HTMLElement).style.width = `${pct}%`; line.textContent = `${it.name} · ${formatBytes(ev.done)}${ev.total > 0 ? ' / ' + formatBytes(ev.total) : ''}`; }).catch(() => null);
+  const sub = await hear(p as never, 'openProgress', (ev: { jobId: string; done: number; total: number }) => { if (ev.jobId !== jobId) return; const pct = ev.total > 0 ? Math.min(100, Math.round((ev.done / ev.total) * 100)) : 0; (bar.firstChild as HTMLElement).style.width = `${pct}%`; line.textContent = `${it.name} · ${formatBytes(ev.done)}${ev.total > 0 ? ' / ' + formatBytes(ev.total) : ''}`; });
   try { const r = await p.openFetch({ uri: it.path ? `file://${it.path}` : it.uri, jobId, ...(dir ? { dir } : {}) }); done = true; sh.close(); return r.path; }
   catch (e) { done = true; sh.close(); if (!cancelled) toast(t('owUnreadable'), 'error', 4000); void e; return null; }
   finally { sub?.remove(); }

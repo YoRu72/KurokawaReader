@@ -291,6 +291,19 @@ html[dir='rtl'] .fab { padding: 0 20px 0 24px; }
 /* Fields */
 .field { display: flex; flex-direction: column; gap: 8px; }
 .field label, .field .label { font-size: 13px; color: var(--md-on-surface-dim); font-weight: 500; text-transform: none; letter-spacing: 0; }
+/* (0.26.7) A slider row with its value (ui/slider.ts valueSlider): the label, then at the row's end the value in tabular
+   digits (a tap types it where offered) and a small reset once it differs from its default. */
+.kt-vs-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.kt-vs-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.kt-vs-label > small { display: block; }
+.kt-vs-end { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+.kt-vs-val { min-width: 56px; min-height: 32px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; border-radius: 16px; font: 600 14px/1 var(--font-ui), system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--md-on-surface); background: transparent; border: 0; unicode-bidi: isolate; }
+button.kt-vs-val { background: var(--md-surface-container-high); cursor: text; min-height: 40px; }
+button.kt-vs-val:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.kt-vs-edit { width: 88px; min-height: 40px; font-variant-numeric: tabular-nums; text-align: center; }
+.kt-vs-reset[hidden] { display: none; }
+.kt-vs-reset { width: 40px; height: 40px; }
+@media (pointer: coarse) { button.kt-vs-val, .kt-vs-edit { min-height: 48px; } .kt-vs-reset { width: 48px; height: 48px; } }
 input[type='text'], input[type='search'], input[type='number'], input[type='url'], input[type='email'], input[type='password'], select, textarea {
   background: var(--md-surface-container-high); border: 0; border-radius: var(--sh-full);
   height: 48px; padding: 0 20px; color: var(--md-on-surface); outline: none; min-width: 0;

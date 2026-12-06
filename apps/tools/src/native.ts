@@ -54,6 +54,13 @@ export async function listen<T>(p: { addListener(ev: string, fn: (d: T) => void)
   return { remove: () => { try { if (h && typeof h.remove === 'function') void Promise.resolve(h.remove()).catch(() => undefined); } catch { /* gone */ } } };
 }
 
+/** The same, never failing: a plugin without the event, an addListener that throws or rejects, gives a handle
+ *  that does nothing — progress is then simply not heard, the work itself goes on. */
+export async function hear<T>(p: { addListener?(ev: string, fn: (d: T) => void): unknown } | null | undefined, ev: string, fn: (d: T) => void): Promise<{ remove(): void }> {
+  try { if (p && typeof p.addListener === 'function') return await listen(p as { addListener(ev: string, fn: (d: T) => void): unknown }, ev, fn); } catch { /* below */ }
+  return { remove: () => undefined };
+}
+
 /** Opens a link outside the app (the browser, the system). */
 export async function openExternal(url: string): Promise<void> {
   if (window.kurokawaTools?.openExternal) { await window.kurokawaTools.openExternal(url); return; }

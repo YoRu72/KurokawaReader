@@ -17,7 +17,7 @@ import { segTime, type Segment } from './segments';
 import { getLib, sourceOf, sectionRecipe, trackJob, runEpisode } from './live';
 import { findEp } from './library';
 import type { Pick } from './types';
-import { ktPlugin } from '../native';
+import { ktPlugin, hear } from '../native';
 import { t } from '../i18n';
 import { cleanLook, lookAsk, type GifLook } from './gifLook';
 
@@ -94,12 +94,14 @@ export async function keyframeFor(src: string, a: number): Promise<number | null
 /* ---- the shells ---- */
 type Prog = { id: string; time: number; size?: number; speed?: number; done?: boolean };
 type Desk = { burn?(o: Record<string, unknown>): Promise<{ code: number; log: string; encoder?: string; args?: string[]; out?: string; cancelled?: boolean; tried?: string[] }>; burnCancel?(id: string): Promise<void>; burnEncoders?(): Promise<{ listed: string[]; order: string[] }>; onFfmpegProgress?(cb: (p: Prog) => void): () => void; ffmpegCancel(id: string): Promise<void>; clipsDir?(): Promise<{ dir: string }> };
-type Plug = { addListener(ev: string, cb: (p: Prog) => void): Promise<{ remove(): void }>; clipsDir(): Promise<{ dir: string }>; mediaScan?(o: { path: string }): Promise<void> };
+type Plug = { addListener(ev: string, cb: (p: Prog) => void): unknown; clipsDir(): Promise<{ dir: string }>; mediaScan?(o: { path: string }): Promise<void> };
 const desk = (): Desk | null => (captureIO().kind === 'pc' ? (window.kurokawaTools as unknown as Desk) : null);
 const plug = (): Plug | null => (captureIO().kind === 'android' ? (ktPlugin() as unknown as Plug) : null);
-async function listen(fn: (p: Prog) => void): Promise<() => void> {
+/** The run's progress heard from the shell (exported for the tests). */
+export async function listen(fn: (p: Prog) => void): Promise<() => void> {
   const d = desk(); if (d?.onFfmpegProgress) return d.onFfmpegProgress(fn);
-  const p = plug(); if (p?.addListener) { const h = await p.addListener('ffmpegProgress', fn).catch(() => null); return () => h?.remove(); }
+  // (The phone's bridge answers addListener with a promise or with the handle itself: both are taken.)
+  const p = plug(); if (p?.addListener) { const h = await hear(p, 'ffmpegProgress', fn); return () => h.remove(); }
   return () => undefined;
 }
 /** The folder clips go to by default. */

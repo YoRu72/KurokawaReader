@@ -56,6 +56,10 @@ import { watchedAt as watchedPoint, cardAt, preloadDue } from './nextRules';
 import { nextPrefs } from './skipPrefs';
 import type { Chapter } from './chapterKinds';
 import { makeVideo, nativePlatformIs, mpvExtra, ISO3 } from './engine';
+import { busyGate } from './busy';
+import * as GM from './gestureMath';
+import { deviceLevels } from './deviceLevels';
+import { valueSlider, fmt as sliderFmt } from '../ui/slider';
 export { parseTime, type PlayerSource } from './source';
 export { mpvExtra } from './engine';
 
@@ -269,7 +273,7 @@ export function openPlayer(src: PlayerSource): void {
     try { const eng = E.getEngine(); goingOn = true; close(); await eng.remove(tk.id, true); await eng.add({ source: tk.source, dir: tk.dir, name: tk.kind === 'http' ? name : undefined, meta: tk.meta }); toast(t('taskAdded', { name })); } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
   }
   // Waiting (torrentplayer's honest status): after a moment, why — what the swarm gives now, from how many peers.
-  const waitLine = h('div', { class: 'kt-wait', hidden: true }); centre.append(waitLine); let waitTimer = 0;
+  const waitLine = h('div', { class: 'kt-wait', role: 'status', 'aria-live': 'polite', hidden: true }); centre.append(waitLine); let waitTimer = 0;
   const waitTick = async () => {
     if (!centre.classList.contains('busy') || playerGone) { waitLine.hidden = true; return; }
     const tk = src.task; let down = 0, peers: number | undefined;
@@ -278,19 +282,29 @@ export function openPlayer(src: PlayerSource): void {
     let live = !!tk && tk.kind === 'torrent' && !src.localPath;
     if (live && tk) { const { getEngine } = await import('../engine'); const x = (await getEngine().list().catch(() => [] as Task[])).find((y) => y.id === tk.id); const { fileComplete } = await import('./source'); if (!x || fileComplete(x, src.fileIndex ?? 0) || x.state === 'paused' || x.state === 'failed') live = false; }
     if (playerGone || !centre.classList.contains('busy')) { waitLine.hidden = true; return; }
-    if (!live && tk?.kind === 'torrent' && !src.localPath) { waitLine.textContent = guard?.line() ?? t('waitBuffering'); waitLine.hidden = false; waitTimer = window.setTimeout(() => void waitTick(), 1000); return; }
+    if (!live && tk?.kind === 'torrent' && !src.localPath) { waitLine.textContent = guard?.line() ?? t('waitBuffering'); waitLine.hidden = false; fitWait(); waitTimer = window.setTimeout(() => void waitTick(), 1000); return; }
     if (live && tk?.kind === 'torrent') {
       const d = window.kurokawaTools as unknown as { streamStats?(o: { id: string }): Promise<{ down: number; peers: number } | null> } | undefined;
       const st = await d?.streamStats?.({ id: tk.id }).catch(() => null);
       if (st) { down = st.down; peers = st.peers; } else { const { getEngine } = await import('../engine'); const x = (await getEngine().list().catch(() => [] as Task[])).find((y) => y.id === tk.id); if (x) { down = x.downSpeed; peers = x.peers; } }
       waitLine.textContent = guard?.line() ?? (peers === 0 ? t('waitNoPeers') : t('waitSwarm', { speed: `${formatBytes(down)}/s`, n: localDigits(peers ?? 0) }));
     } else waitLine.textContent = guard?.line() ?? t('waitBuffering');
-    waitLine.hidden = false; waitTimer = window.setTimeout(() => void waitTick(), 1000);
+    waitLine.hidden = false; fitWait(); waitTimer = window.setTimeout(() => void waitTick(), 1000);
   };
+  // (0.26.7) The words under the ring are drawn only where they stay above the subtitle zone: else screen readers only.
+  const fitWait = () => { waitLine.classList.remove('sr'); const cs = getComputedStyle(root); const vt = parseFloat(cs.getPropertyValue('--vr-t')) || 0, vh = parseFloat(cs.getPropertyValue('--vr-h')) || root.clientHeight; const rr = root.getBoundingClientRect(); const r = waitLine.getBoundingClientRect(); if (r.bottom > rr.top + vt + vh * 0.6 || r.top < rr.top + vt - 1) waitLine.classList.add('sr'); };
   const setBusy = () => { if (centre.classList.contains('busy')) return; centre.classList.add('busy'); clearTimeout(waitTimer); waitTimer = window.setTimeout(() => void waitTick(), 1500); };
-  video.addEventListener('waiting', setBusy);
-  const unbusy = () => { centre.classList.remove('busy'); clearTimeout(waitTimer); waitLine.hidden = true; };
-  video.addEventListener('playing', unbusy); video.addEventListener('canplay', unbusy);
+  const unbusy = () => { gate.stop(); centre.classList.remove('busy'); clearTimeout(waitTimer); waitLine.hidden = true; };
+  // (0.26.7) One ring, only while playback really waits for data (mpv: paused for cache, or a seek until it lands —
+  // never a paused picture whose data is there), after BUSY_DELAY so a short wait does not flicker, gone at once when
+  // it ends; the words under it are for screen readers (and the first moments before any picture), never drawn over
+  // the subtitles (styles: .kt-centre.busy, .kt-wait).
+  const waitsNow = (): boolean => { const k = (video as unknown as { ktWaiting?: boolean }).ktWaiting; return k === undefined ? true : k; };
+  const gate = busyGate({ show: setBusy, hide: () => { centre.classList.remove('busy'); clearTimeout(waitTimer); waitLine.hidden = true; } });
+  video.addEventListener('waiting', () => { if (waitsNow()) gate.set(true); });
+  video.addEventListener('kt-busy', () => gate.set(waitsNow()));
+  const settled = () => { if (!mpv || !waitsNow()) unbusy(); };
+  video.addEventListener('playing', settled); video.addEventListener('canplay', settled); video.addEventListener('seeked', settled);
   // (A stream — not a file on this device, not mpv's —: the spinner from the first moment, its trouble watched.)
   let guard: import('./streamGuard').Guard | null = null;
   if (!mpv && !src.localPath && /^https?:/i.test(src.url)) {
@@ -397,11 +411,14 @@ export function openPlayer(src: PlayerSource): void {
   const previewAt = (clientX: number) => { if (!video.duration) return; if (!canPreview()) { bubbleAt(clientX, fracAt(clientX) * video.duration); return; } const rr = bar.parentElement!.getBoundingClientRect(); const f = fracAt(clientX); ensurePreview().show(f * video.duration, clientX - rr.left, rr.width); };
   const fracAt = (clientX: number) => { const r = bar.getBoundingClientRect(); const rtl = getComputedStyle(bar).direction === 'rtl'; let f = (clientX - r.left) / r.width; if (rtl) f = 1 - f; return Math.max(0, Math.min(1, f)); };
   const seekToX = (clientX: number) => { if (video.duration) seekTo(fracAt(clientX) * video.duration); };
+  // (0.26.7) While the thumb is dragged: the place follows with a few coarse seeks at most (as a sideways swipe);
+  // let go, an exact seek to where it was left.
+  let scrubTo: number | null = null; const scrubSeek = (clientX: number) => { if (!video.duration) return; scrubTo = fracAt(clientX) * video.duration; dragSeek.ask(scrubTo); };
   const previewSoon = perFrame(previewAt); offs.push(previewSoon.cancel);
   bar.addEventListener('pointerdown', (e) => { if (locked || scrubbing) return; previewSoon.cancel(); scrubbing = true; scrubFrom = video.currentTime; bar.setPointerCapture(e.pointerId); seekToX(e.clientX); previewAt(e.clientX); e.stopPropagation(); showControls(); });
-  bar.addEventListener('pointermove', (e) => { if (scrubbing) { seekToX(e.clientX); flashText(fmtTime(video.currentTime)); previewSoon(e.clientX); scheduleHide(); } else if (e.pointerType === 'mouse') previewSoon(e.clientX); });
+  bar.addEventListener('pointermove', (e) => { if (scrubbing) { scrubSeek(e.clientX); flashText(fmtTime(scrubTo ?? video.currentTime)); previewSoon(e.clientX); scheduleHide(); } else if (e.pointerType === 'mouse') previewSoon(e.clientX); });
   // (A cancel — the browser took the finger — puts the video back where it was; a release leaves it where the finger was.)
-  const endScrub = (e: Event) => { if (!scrubbing) return; scrubbing = false; previewSoon.cancel(); hidePreview(); if (e.type === 'pointercancel') seekTo(scrubFrom); scheduleHide(); };
+  const endScrub = (e: Event) => { if (!scrubbing) return; scrubbing = false; previewSoon.cancel(); hidePreview(); dragSeek.drop(); if (e.type === 'pointercancel') seekTo(scrubFrom); else if (scrubTo !== null) seekTo(scrubTo); scrubTo = null; scheduleHide(); };
   bar.addEventListener('pointerup', endScrub); bar.addEventListener('pointercancel', endScrub); bar.addEventListener('pointerleave', () => { if (!scrubbing) { previewSoon.cancel(); hidePreview(); } });
   // (Arrow keys on the focused bar are the window's own — one step size everywhere, not a second seek on top of it.)
   // A and B dragged along the bar (the frame shown as they move); a long press on «A/B» opens the clip sheet.
@@ -416,7 +433,7 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- gestures on the stage
   const EDGE = 28; const phoneUi = (): boolean => !document.documentElement.classList.contains('pc');
-  let tapTimer = 0; let lastTap = 0; let lastTapZone = -1; let pressTimer = 0; let pressing = false; let heldSpeed = 0; let gesture: 'none' | 'seek' | 'volume' | 'bright' | 'pinch' | 'speed' = 'none'; let speedStart = 1; let lastCtrlTap = 0; let start = { x: 0, y: 0, t: 0, vol: 1, br: 1 }; const pts = new Map<number, { x: number; y: number }>(); let pinchStart = 0; let zoomStart = 1; let moved = false; let edgeStart = false; let track = new Track(0, 0);
+  let tapTimer = 0; let lastTap = 0; let lastTapZone = -1; let pressTimer = 0; let pressing = false; let heldSpeed = 0; let gesture: 'none' | 'seek' | 'volume' | 'bright' | 'pinch' | 'speed' = 'none'; let speedStart = 1; let lastCtrlTap = 0; let start = { x: 0, y: 0, t: 0, vol: 1, br: 1, at: 0 }; const pts = new Map<number, { x: number; y: number }>(); let pinchStart = 0; let zoomStart = 1; let moved = false; let edgeStart = false; let track = new Track(0, 0);
   let seekAcc = { side: 0, total: 0, timer: 0 };
   stage.addEventListener('pointerdown', (e) => {
     dismissHint();
@@ -424,8 +441,9 @@ export function openPlayer(src: PlayerSource): void {
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); stage.setPointerCapture(e.pointerId); moved = false;
     // (The screen's own edges belong to the system's Back gesture: a drag that starts there seeks nothing, changes no volume.)
     edgeStart = pts.size === 1 && (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE);
+    if (pts.size === 2 && gesture === 'seek') { seekEnd(null); hidePreview(); gesture = 'none'; (stage as HTMLElement & { _seekTo?: number })._seekTo = undefined; }
     if (pts.size === 2 && P.pinchZoom) { const [a, b] = [...pts.values()]; pinchStart = Math.hypot(a.x - b.x, a.y - b.y); zoomStart = zoom; gesture = 'pinch'; window.clearTimeout(pressTimer); return; }
-    start = { x: e.clientX, y: e.clientY, t: video.currentTime, vol: video.volume * boost, br: brightness }; gesture = 'none'; track = new Track(e.clientX, e.clientY);
+    start = { x: e.clientX, y: e.clientY, t: video.currentTime, vol: video.volume * boost, br: brightness, at: performance.now() }; gesture = 'none'; track = new Track(e.clientX, e.clientY);
     // (KEYS1, a computer: Ctrl + drag up/down = the speed — up faster, down slower, 1× held near the start; no selection, no seek, no tap.)
     if (e.ctrlKey && e.pointerType === 'mouse' && !phoneUi() && pts.size === 1) { e.preventDefault(); gesture = 'speed'; speedStart = speed; window.clearTimeout(pressTimer); return; }
     pressTimer = window.setTimeout(() => { if (moved || pts.size !== 1) return; pressing = true; heldSpeed = speed * getPrefs().longPressSpeed; video.playbackRate = heldSpeed; flashText(`${localDigits(heldSpeed)}× ${getPrefs().holdSwipeSpeed ? '⇆' : ''}`, true); root.classList.add('holding'); if (navigator.vibrate) navigator.vibrate(10); }, 450);
@@ -445,17 +463,48 @@ export function openPlayer(src: PlayerSource): void {
     if (!moved) return;
     if (edgeStart && gesture === 'none') return;
     const r = stage.getBoundingClientRect(); const left = start.x < r.left + r.width / 2; const volSide = getPrefs().swapSides ? left : !left;
-    if (gesture === 'none') { const axis = track.read(18, 1.2); if (zoom > 1 && e.pointerType === 'touch') gesture = 'pinch'; else if (axis === 'x') gesture = P.swipeSeek ? 'seek' : 'none'; else if (axis === 'y') gesture = !phoneUi() ? 'none' : volSide ? (P.swipeVolume ? 'volume' : 'none') : (P.swipeBrightness ? 'bright' : 'none'); else return; }
+    // (0.26.7, gestureMath.ts: 20 px and one axis leading by 1.5× before a drag is classed; a sideways one seeks once it
+    // is 30 px long, flat enough and past 100 ms; a vertical one that starts on an edge or a bar is the system's.)
+    if (gesture === 'none') { const axis = GM.axisOf(dx, dy); if (zoom > 1 && e.pointerType === 'touch') gesture = 'pinch'; else if (axis === 'x') { if (!P.swipeSeek) gesture = 'none'; else if (GM.seekStarts(dx, dy, performance.now() - start.at)) { gesture = 'seek'; seekBegin(); } else return; } else if (axis === 'y') { gesture = !phoneUi() || GM.nearEdge(start.x - r.left, start.y - r.top, r.width, r.height) ? 'none' : volSide ? (P.swipeVolume ? 'volume' : 'none') : (P.swipeBrightness ? 'bright' : 'none'); if (gesture === 'volume' || gesture === 'bright') levelsBegin(gesture); else if (gesture === 'none') { edgeStart = true; return; } } else return; }
     if (gesture === 'pinch' && getPrefs().panZoomed !== false) { panX += e.movementX; panY += e.movementY; applyTransform(); }
-    else if (gesture === 'seek') { const dt = (dx / r.width) * Math.min(video.duration || 600, 600) * (getPrefs().swipeSensitivity / 100); const to = Math.max(0, Math.min(video.duration || 0, start.t + dt)); flashText(`${fmtTime(to)}  (${dt >= 0 ? '+' : '−'}${fmtTime(Math.abs(dt))})`, true); (stage as HTMLElement & { _seekTo?: number })._seekTo = to; if (!canPreview() && video.duration) { showControls(); const br0 = bar.getBoundingClientRect(); const f0 = to / video.duration; bubbleAt(br0.left + (getComputedStyle(bar).direction === 'rtl' ? 1 - f0 : f0) * br0.width, to); } if (canPreview()) { showControls(); const rr = bar.parentElement!.getBoundingClientRect(); const br = bar.getBoundingClientRect(); const f = video.duration ? to / video.duration : 0; const rtl = getComputedStyle(bar).direction === 'rtl'; ensurePreview().show(to, (br.left - rr.left) + (rtl ? 1 - f : f) * br.width, rr.width); } }
+    else if (gesture === 'seek') { const to = GM.seekTarget(start.t, dx, video.duration || 0, getPrefs().swipeSensitivity); flashText(localDigits(GM.seekText(to, start.t)), true); (stage as HTMLElement & { _seekTo?: number })._seekTo = to; dragSeek.ask(to); if (!canPreview() && video.duration) { showControls(); const br0 = bar.getBoundingClientRect(); const f0 = to / video.duration; bubbleAt(br0.left + (getComputedStyle(bar).direction === 'rtl' ? 1 - f0 : f0) * br0.width, to); } if (canPreview()) { showControls(); const rr = bar.parentElement!.getBoundingClientRect(); const br = bar.getBoundingClientRect(); const f = video.duration ? to / video.duration : 0; const rtl = getComputedStyle(bar).direction === 'rtl'; ensurePreview().show(to, (br.left - rr.left) + (rtl ? 1 - f : f) * br.width, rr.width); } }
+    else if (gesture === 'volume' && dev && volDrag) { devMove(e.clientY); showDevVol(start.x >= r.left + r.width / 2); }
     else if (gesture === 'volume') { const v = Math.max(0, Math.min(volMax(), start.vol - dy / (r.height * 0.6) * 1.5)); setVolume(v); showLevel('vol', v, start.x >= r.left + r.width / 2); }
+    else if (gesture === 'bright' && dev && devBright !== null) { devBright = GM.brightnessDrag(brStart, start.y, e.clientY); dev.setBrightness(devBright); showLevel('bright', devBright, start.x >= r.left + r.width / 2, 1); if (getPrefs().rememberBrightness) { try { localStorage.setItem(DEV_BRIGHT, String(devBright)); } catch { /* full */ } } }
     else if (gesture === 'bright') { brightness = Math.max(0.2, Math.min(1.6, start.br - dy / (r.height * 0.6) * 1.2)); applyFilters(); showLevel('bright', brightness, start.x >= r.left + r.width / 2); if (getPrefs().rememberBrightness) updatePrefs({ brightness }); }
   });
+  // (0.26.7) The phone's own volume and brightness (deviceLevels.ts): the media stream's steps — the keys and the system
+  // panel move the same indicator —, the boost (the player's own volume above 100 %) only on top of a full device,
+  // and the window's brightness from the device's level, given back to the system when the player closes. A computer
+  // keeps the player's own volume and has no brightness control.
+  const dev = phoneUi() && nativePlatformIs('android') ? deviceLevels() : null; const DEV_BRIGHT = 'kt.player.deviceBrightness';
+  let devVol: GM.Vol | null = null; let volDrag: ReturnType<typeof GM.volumeDrag> | null = null; let devSetAt = 0; let devBright: number | null = null; let brStart = 0.5;
+  const boostCap = (): number => Math.max(0, Math.round((volMax() - 1) * 100));
+  if (dev) {
+    setVolume(1); brightness = 1;
+    void dev.volume().then((v) => { if (!playerGone) devVol = { step: v.step, max: v.max, boost: 100 }; }).catch(() => undefined);
+    void dev.brightness().then((b) => { if (playerGone) return; let saved = NaN; try { saved = Number(localStorage.getItem(DEV_BRIGHT) ?? 'NaN'); } catch { /* none */ }
+      if (getPrefs().rememberBrightness && saved >= 0 && saved <= 1) { devBright = saved; dev.setBrightness(saved); } else devBright = GM.brightnessStart(b.window, b.system); }).catch(() => undefined);
+    const unwatch = dev.watch((v) => { if (playerGone || !devVol) return; devVol = { ...devVol, step: v.step, max: v.max, boost: v.step < v.max ? 100 : devVol.boost }; if (devVol.boost === 100 && video.volume * boost > 1) setVolume(1); if (Date.now() - devSetAt > 400) showDevVol(true); });
+    offs.push(unwatch, () => dev.restore());
+  }
+  function levelsBegin(g: 'volume' | 'bright'): void { if (!dev) return; if (g === 'volume' && devVol) volDrag = GM.volumeDrag(devVol, start.y, boostCap()); if (g === 'bright' && devBright !== null) brStart = devBright; }
+  function devMove(y: number): void { if (!dev || !volDrag || !devVol) return; const r = volDrag.move(y); if (r.step !== devVol.step) { dev.setVolume(r.step); devSetAt = Date.now(); } if (r.boost !== devVol.boost) setVolume(r.boost / 100); devVol = r; }
+  function showDevVol(right = true): void { if (!devVol) return; const L = GM.volumeLabel(devVol); showLevel('vol', devVol.step / Math.max(1, devVol.max) + L.boost / 100, right, 1 + boostCap() / 100, L.boost ? `${t('volBoost')} +${localDigits(L.boost)}%` : `${localDigits(L.pct)}% · ${localDigits(L.steps)}`); }
+  // (0.26.7) A sideways swipe seeks live as the finger moves — the picture paused meanwhile, a few coarse (keyframe)
+  // seeks at most, exact ones for a short video —, lands exactly where it is let go and plays on; a second finger or a
+  // cancelled touch puts it back where it began.
+  const remoteSrc = !src.localPath && /^https?:/i.test(src.url) && !/^https?:\/\/(127\.0\.0\.1|localhost)/i.test(src.url);
+  const coarseSeek = (tt: number) => { if (mpv) mpv.command('seek', tt.toFixed(3), `absolute+${GM.dragSeekMode(video.duration || 0)}`); else { const v = video as HTMLVideoElement & { fastSeek?(t: number): void }; if (v.fastSeek && GM.dragSeekMode(video.duration || 0) === 'keyframes') v.fastSeek(tt); else video.currentTime = tt; } };
+  const dragSeek = GM.coalescer(coarseSeek, remoteSrc ? GM.COALESCE_REMOTE_MS : GM.COALESCE_LOCAL_MS);
+  let seekWasPlaying = false;
+  function seekBegin(): void { seekWasPlaying = !video.paused; if (seekWasPlaying) video.pause(); }
+  function seekEnd(to: number | null): void { dragSeek.drop(); seekTo(to ?? start.t); if (seekWasPlaying) void video.play().catch(() => undefined); seekWasPlaying = false; }
   let bigTimer = 0;
   /** The level drawn at the side of the picture while it changes (volume past the full mark and brightness too), for a moment. */
-  function showLevel(kind: 'vol' | 'bright', v: number, right = true) {
-    const max = kind === 'vol' ? volMax() : 1.6; const shown = video.muted && kind === 'vol' ? 0 : v;
-    levelFill.style.height = `${Math.max(0, Math.min(100, (shown / max) * 100))}%`; levelPct.textContent = `${localDigits(Math.round(shown * 100))}%`;
+  function showLevel(kind: 'vol' | 'bright', v: number, right = true, maxIn?: number, note?: string) {
+    const max = maxIn ?? (kind === 'vol' ? volMax() : 1.6); const shown = video.muted && kind === 'vol' ? 0 : v;
+    levelFill.style.height = `${Math.max(0, Math.min(100, (shown / max) * 100))}%`; levelPct.textContent = note ?? `${localDigits(Math.round(shown * 100))}%`;
     levelIcon.replaceChildren(icon(kind === 'bright' ? 'brightness' : shown === 0 ? 'volumeOff' : 'volume')); level.classList.toggle('left', !right); level.classList.toggle('over', kind === 'vol' && shown > 1);
     level.hidden = false; window.clearTimeout(levelTimer); levelTimer = window.setTimeout(() => { level.hidden = true; }, 900);
   }
@@ -476,8 +525,8 @@ export function openPlayer(src: PlayerSource): void {
     // (A cancel — the browser took the finger, the system's Back gesture began — is not a release: no seek is made, no tap counted; a held speed goes back.)
     const cancelled = e.type === 'pointercancel'; pts.delete(e.pointerId); window.clearTimeout(pressTimer);
     if (pressing) { pressing = false; root.classList.remove('holding'); if (getPrefs().rememberHoldSpeed && heldSpeed && speed) updatePrefs({ longPressSpeed: Math.round((heldSpeed / speed) * 100) / 100 }); video.playbackRate = speed; flashText(`${localDigits(speed)}×`); return; }
-    if (cancelled) { if (gesture === 'seek') { hidePreview(); (stage as HTMLElement & { _seekTo?: number })._seekTo = undefined; } if (gesture !== 'pinch' || pts.size === 0) gesture = 'none'; moved = false; edgeStart = false; return; }
-    if (gesture === 'seek') { const to = (stage as HTMLElement & { _seekTo?: number })._seekTo; if (to !== undefined) seekTo(to); gesture = 'none'; hidePreview(); return; }
+    if (cancelled) { if (gesture === 'seek') { hidePreview(); (stage as HTMLElement & { _seekTo?: number })._seekTo = undefined; seekEnd(null); } if (gesture !== 'pinch' || pts.size === 0) gesture = 'none'; moved = false; edgeStart = false; return; }
+    if (gesture === 'seek') { const to = (stage as HTMLElement & { _seekTo?: number })._seekTo; seekEnd(to ?? null); gesture = 'none'; hidePreview(); return; }
     if (gesture === 'speed') { gesture = 'none'; if (!moved && !cancelled) { const now0 = Date.now(); if (now0 - lastCtrlTap < 350) { setSpeed(1); flashText(`${localDigits(1)}×`); lastCtrlTap = 0; } else lastCtrlTap = now0; } moved = false; return; }
     if (gesture === 'pinch') { if (pts.size === 0) gesture = 'none'; return; }
     if (gesture !== 'none') { gesture = 'none'; return; }
@@ -862,24 +911,25 @@ export function openPlayer(src: PlayerSource): void {
     else if (a && a.length > 1) sh.body.append(h('h4', null, t('audioTracks')), h('div', { class: 'dest-list' }, ...Array.from({ length: a.length }, (_x, i) => h('label', { class: 'dest-row' + (a[i].enabled ? ' on' : '') }, h('input', { type: 'radio', name: 'kt-at', checked: a[i].enabled, onchange: () => { for (let k = 0; k < a.length; k++) a[k].enabled = k === i; keepTrack(i); } }), icon('music'), h('span', { class: 'name', dir: 'auto' }, a[i].label || `${t('audioTrack')} ${localDigits(i + 1)}`), h('small', { class: 'src' }, a[i].language || '')))));
     else sh.body.append(h('p', { class: 'src' }, a ? t('audioOneTrack') : t('audioTracksNote')));
     const vol = h('input', { type: 'range', class: 'kt-vol-boost', min: '0', max: String(Math.round(volMax() * 100)), step: '1', 'aria-label': t('volume'), value: String(Math.round(video.volume * boost * 100)), oninput: () => { setVolume(Number(vol.value) / 100); volOut.textContent = `${localDigits(vol.value)}%`; } }) as HTMLInputElement;
-    const volOut = h('b', null, `${localDigits(Math.round(video.volume * boost * 100))}%`);
+    const volOut = h('b', { class: 'kt-vs-val', dir: 'ltr' }, `${localDigits(Math.round(video.volume * boost * 100))}%`);
     // The equaliser: ten sliders (−20…+20 dB), a preamp, another player's presets.
     const eqBox = h('div', { class: 'kt-eq kt-join' });
-    const drawEq = () => { const q = getPrefs(); eqBox.replaceChildren(...EQ_FREQS.map((f, i) => { const r = h('input', { type: 'range', min: '-20', max: '20', step: '0.5', value: String(q.eq[i]), 'aria-label': `${f} Hz`, oninput: (e: Event) => { const eq = [...getPrefs().eq] as PlayerPrefs['eq']; eq[i] = Number((e.target as HTMLInputElement).value); updatePrefs({ eq, eqOn: true, eqPreset: 'custom' }); onSw.checked = true; presetBtn.setValue('custom'); applySound(); } }); return h('label', { class: 'kt-eq-band' }, r, h('small', null, f >= 1000 ? `${localDigits(f / 1000)}k` : localDigits(f))); })); };
+    const drawEq = () => { const q = getPrefs(); eqBox.replaceChildren(...EQ_FREQS.map((f, i) => { const r = h('input', { type: 'range', min: '-20', max: '20', step: '0.5', value: String(q.eq[i]), 'aria-label': `${f} Hz`, oninput: (e: Event) => { const eq = [...getPrefs().eq] as PlayerPrefs['eq']; eq[i] = Number((e.target as HTMLInputElement).value); updatePrefs({ eq, eqOn: true, eqPreset: 'custom' }); onSw.checked = true; presetBtn.setValue('custom'); applySound(); } }); const bv = h('small', { class: 'kt-eq-val', dir: 'ltr' }, sliderFmt.signed(q.eq[i])); r.addEventListener('input', () => { bv.textContent = sliderFmt.signed(Number(r.value)); }); return h('label', { class: 'kt-eq-band' }, bv, r, h('small', null, f >= 1000 ? `${localDigits(f / 1000)}k` : localDigits(f))); })); };
     const onSw = h('input', { type: 'checkbox', checked: p.eqOn, onchange: () => { updatePrefs({ eqOn: onSw.checked }); applySound(); } }) as HTMLInputElement;
     const presetNames: [string, string][] = [...Object.keys(EQ_PRESETS).map((k) => [k, t(`eq_${k}` as 'eq_flat')] as [string, string]), ['custom', t('eqCustom')]];
-    const presetBtn = pickButton(t('eqPreset'), presetNames, p.eqPreset, (v) => { const pv = presetValues(v); if (pv) { updatePrefs({ ...pv, eqOn: true, eqPreset: v }); onSw.checked = true; pre.value = String(pv.eqPreamp); drawEq(); applySound(); } }, t('close'));
-    const pre = h('input', { type: 'range', min: '-20', max: '20', step: '0.5', value: String(p.eqPreamp), oninput: () => { updatePrefs({ eqPreamp: Number(pre.value) }); applySound(); } }) as HTMLInputElement;
+    const presetBtn = pickButton(t('eqPreset'), presetNames, p.eqPreset, (v) => { const pv = presetValues(v); if (pv) { updatePrefs({ ...pv, eqOn: true, eqPreset: v }); onSw.checked = true; preS.set(pv.eqPreamp); drawEq(); applySound(); } }, t('close'));
+    // (0.26.7) The preamp and the balance with their values (ui/slider.ts valueSlider), as every slider of the player.
+    const preS = valueSlider({ label: t('eqPreamp'), min: -20, max: 20, step: 0.5, value: p.eqPreamp, def: 0, format: (v) => sliderFmt.signed(v, ' dB'), onInput: (v) => { updatePrefs({ eqPreamp: v }); applySound(); } });
     drawEq();
     const sw = (label: string, k: 'normalize' | 'mono', hint?: string) => h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', checked: p[k], onchange: (e: Event) => { updatePrefs({ [k]: (e.target as HTMLInputElement).checked }); applySound(); } }));
-    const bal = h('input', { type: 'range', min: '-100', max: '100', step: '5', value: String(p.balance), oninput: () => { updatePrefs({ balance: Number(bal.value) }); applySound(); } }) as HTMLInputElement;
+    const balS = valueSlider({ label: t('audioBalance'), min: -100, max: 100, step: 5, value: p.balance, def: 0, format: (v) => sliderFmt.signed(v), onInput: (v) => { updatePrefs({ balance: v }); applySound(); } });
     const del = h('input', { type: 'number', class: 'kt-audio-delay', min: '0', max: '5', step: '0.05', dir: 'ltr', value: String(delayNow), style: { width: '6em' }, onchange: () => setDelay(Number(del.value) || 0) }) as HTMLInputElement;
     // (The sound presets: four equal buttons in a row — two rows of two on a narrow phone —, the one on pressed.)
     const presetRow = h('div', { class: 'kt-presets', role: 'group', 'aria-label': t('audioPresetTitle') }, ...AUDIO_PRESETS.map((k) => h('button', { type: 'button', class: 'btn tonal small kt-preset', 'data-preset': k, 'aria-pressed': String((getPrefs().audioPreset ?? 'normal') === k), onclick: (e: Event) => { setPreset(k); for (const b of presetRow.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === e.currentTarget)); } }, t(`audioPreset_${k}` as 'audioPreset_normal'))));
     sh.body.append(h('h4', null, t('audioPresetTitle')), h('p', { class: 'src kt-preset-hint' }, t('audioPresetHint')), presetRow, h('label', { class: 'field' }, h('span', { class: 'row' }, h('span', null, t('volume'), h('small', { class: 'src' }, t('volumeBoostHint', { n: localDigits(Math.round(volMax() * 100)) }))), volOut), vol),
-      h('h4', null, t('equalizer')), h('label', { class: 'row switch-row' }, h('span', null, t('eqOn')), onSw), h('div', { class: 'row' }, h('span', null, t('eqPreset')), presetBtn), h('label', { class: 'field' }, h('span', null, t('eqPreamp')), pre), eqBox,
+      h('h4', null, t('equalizer')), h('label', { class: 'row switch-row' }, h('span', null, t('eqOn')), onSw), h('div', { class: 'row' }, h('span', null, t('eqPreset')), presetBtn), preS.el, eqBox,
       sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'),
-      h('label', { class: 'field' }, h('span', null, t('audioBalance')), bal),
+      balS.el,
       h('div', { class: 'row' }, h('span', null, t('audioDelay'), h('small', { class: 'src' }, t('audioDelayTitleHint'))), del));
     sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { const p0 = getPrefs(); const was = { eqOn: p0.eqOn, eq: [...p0.eq] as typeof p0.eq, eqPreamp: p0.eqPreamp, eqPreset: p0.eqPreset, normalize: p0.normalize, mono: p0.mono, balance: p0.balance, audioPreset: p0.audioPreset }; const wasDelay = delayNow; const flat = () => { updatePrefs({ eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', normalize: false, mono: false, balance: 0, audioPreset: 'normal' }); setDelay(0); }; flat(); sh.close(); offerUndo(t('soundReset'), () => { updatePrefs({ ...was, eq: [...was.eq] as typeof was.eq }); setDelay(wasDelay); }, flat, { scope: 'player' }); } }, t('reset')));
   }
@@ -888,9 +938,9 @@ export function openPlayer(src: PlayerSource): void {
   function videoSheet() {
     const sh = openSheet(t('videoSection'), t('close'));
     const chips = <T extends string | number>(items: [T, string][], cur: () => T, set: (v: T) => void) => { const box = h('div', { class: 'chips' }); const draw = () => box.replaceChildren(...items.map(([v, l]) => h('button', { type: 'button', class: 'chip small' + (cur() === v ? ' on' : ''), onclick: () => { set(v); draw(); } }, l))); draw(); return box; };
-    const zoomR = h('input', { type: 'range', min: '100', max: '400', step: '5', value: String(Math.round(zoom * 100)), oninput: () => { zoom = Number(zoomR.value) / 100; applyTransform(); } }) as HTMLInputElement;
+    const zoomS = valueSlider({ label: t('zoomLevel'), min: 100, max: 400, step: 5, value: Math.round(zoom * 100), def: 100, format: sliderFmt.pct, typed: true, onInput: (v) => { zoom = v / 100; applyTransform(); } });
     const sliders = h('div');
-    const drawSliders = () => { const f = getPrefs().filters; const s = (label: string, k: keyof PlayerPrefs['filters'], min: number, max: number) => { const out = h('b', null, localDigits(f[k])); return h('label', { class: 'field' }, h('span', { class: 'row' }, h('span', null, label), out), h('input', { type: 'range', min: String(min), max: String(max), step: '1', value: String(f[k]), oninput: (e: Event) => { const v = Number((e.target as HTMLInputElement).value); updatePrefs({ filters: { ...getPrefs().filters, [k]: v } }); out.textContent = localDigits(v); applyFilters(); } })); };
+    const drawSliders = () => { const f = getPrefs().filters; const s = (label: string, k: keyof PlayerPrefs['filters'], min: number, max: number) => { const out = h('b', { class: 'kt-vs-val', dir: 'ltr' }, localDigits(f[k])); return h('label', { class: 'field' }, h('span', { class: 'row' }, h('span', null, label), out), h('input', { type: 'range', min: String(min), max: String(max), step: '1', value: String(f[k]), oninput: (e: Event) => { const v = Number((e.target as HTMLInputElement).value); updatePrefs({ filters: { ...getPrefs().filters, [k]: v } }); out.textContent = localDigits(v); applyFilters(); } })); };
       sliders.replaceChildren(s(t('filterBrightness'), 'brightness', 30, 200), s(t('filterContrast'), 'contrast', 30, 200), s(t('filterSaturation'), 'saturation', 0, 300), s(t('filterHue'), 'hue', -180, 180), s(t('filterGamma'), 'gamma', 30, 300), s(t('filterSharpness'), 'sharpness', 0, 100), s(t('filterTemperature'), 'temperature', -100, 100)); };
     drawSliders();
     const presetItems: [string, string][] = [['', t('filterNone')], ...Object.keys(FILTER_PRESETS).map((k) => [k, t(`fx_${k}` as 'fx_vivid')] as [string, string])];
@@ -899,7 +949,7 @@ export function openPlayer(src: PlayerSource): void {
       h('div', { class: 'chips' }, h('button', { type: 'button', class: 'chip small' + (flipH ? ' on' : ''), onclick: (e: Event) => { flipH = !flipH; (e.currentTarget as HTMLElement).classList.toggle('on', flipH); applyTransform(); } }, t('flipH')), h('button', { type: 'button', class: 'chip small' + (flipV ? ' on' : ''), onclick: (e: Event) => { flipV = !flipV; (e.currentTarget as HTMLElement).classList.toggle('on', flipV); applyTransform(); } }, t('flipV'))),
       h('h4', null, t('aspectRatio')), chips<PlayerPrefs['aspect']>(ASPECTS.map((a) => [a, aspectName(a)]), () => aspect, (v) => { aspect = v; applyAspect(); remember(key, { aspect }); }),
       h('h4', null, t('cropTo')), chips<string>(CROPS.map((c) => [c, c ? localDigits(c) : t('cropOff')]), () => crop, (v) => { crop = v; applyTransform(); }),
-      h('label', { class: 'field' }, h('span', null, t('zoomLevel')), zoomR),
+      zoomS.el,
       h('h4', null, t('filterPresets')), chips<string>(presetItems, () => getPrefs().filterPreset, (v) => { updatePrefs({ filterPreset: v }); applyFilters(); }),
       h('h4', null, t('videoFilters')), sliders);
     sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { const p0 = getPrefs(); const was = { filters: { ...p0.filters }, filterPreset: p0.filterPreset, brightness, rotate, flipH, flipV, crop, zoom, panX, panY }; const plain = () => { updatePrefs({ filters: { ...DEFAULT_FILTERS }, filterPreset: '' }); brightness = 1; rotate = 0; flipH = flipV = false; crop = ''; zoom = 1; panX = panY = 0; applyFilters(); applyTransform(); }; plain(); sh.close();

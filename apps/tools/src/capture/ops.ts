@@ -11,6 +11,7 @@ import { findEp, replaceItem, removeItems, addItem, seenMoments, noteOffered, ty
 import type { Pick, GifMoment } from './types';
 import type { Recipe } from './recipe';
 import { logSaveFailures } from './savelog';
+import { hear } from '../native';
 
 const baseOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
 const dirOf = (p: string) => p.slice(0, Math.max(0, p.length - baseOf(p).length - 1));
@@ -230,7 +231,7 @@ async function saveItemsTo0(paths0: string[], o: { dest?: SaveDest | 'pick' | 'g
 /** A save through the phone's providers (a picked folder or the gallery), its progress heard, its answer read; a
  *  rejection's technical reason (Capacitor's code and data) kept. `notImpl`: the build has no such writer. */
 async function provider(go: (id: string) => Promise<TreeAnswer>, pl: TreePlug, files: string[], where: string, onStep?: (d: number, n: number) => void, notImpl?: () => void): Promise<SaveReport> {
-  const id = `capsave${Date.now().toString(36)}`; const sub = await pl.addListener?.('files', (d) => { if (d.id === id && d.status === 'progress' && d.ofFiles) onStep?.(d.files ?? 0, d.ofFiles); }).catch(() => null);
+  const id = `capsave${Date.now().toString(36)}`; const sub = await hear(pl as never, 'files', (d: { id: string; status: string; files?: number; ofFiles?: number }) => { if (d.id === id && d.status === 'progress' && d.ofFiles) onStep?.(d.files ?? 0, d.ofFiles); });
   try {
     const r = await go(id); const failed = Array.isArray(r?.failed) ? r.failed : [];
     // (A plugin that answers without saying what it saved: nothing is claimed.)
@@ -255,7 +256,7 @@ async function copyInto(files: string[], dir: string, onStep?: (d: number, n: nu
     const id = `capcopy${Date.now().toString(36)}`; let res: (ev: JobEnd) => void = () => undefined; const end = new Promise<JobEnd>((r) => { res = r; });
     const on = (ev: JobEnd) => { if (ev.id !== id) return; heard = Date.now(); if (ev.status === 'progress' && ev.ofFiles) onStep?.(ev.files ?? 0, ev.ofFiles); if (ev.status === 'done' || ev.status === 'failed' || ev.status === 'cancelled') res(ev); };
     // (Listened to before the job starts: its end cannot pass unheard.)
-    const u0 = host.onFilesJob ? host.onFilesJob(on) : await host.addListener!('files', on).then((x) => () => x.remove(), () => () => undefined);
+    const u0 = host.onFilesJob ? host.onFilesJob(on) : await hear(host as never, 'files', on).then((x) => () => x.remove());
     const un: () => void = typeof u0 === 'function' ? u0 : () => undefined;
     // (A shell whose end never comes: the folder itself watched — every file there, or nothing new for 20 s, ends it.)
     let heard = Date.now(); const watch = setInterval(() => void (async () => {

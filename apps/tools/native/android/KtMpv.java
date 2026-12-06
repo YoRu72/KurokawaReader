@@ -48,7 +48,7 @@ final class KtMpv {
         { "hwdec", null }, { "deband", null }, { "vf", "" }, { "sub-ass-override", "scale" }, { "blend-subtitles", "no" }, { "sub-ass-scale-with-window", "no" },
         { "audio-channels", null }, { "volume-max", "130" },
         { "cache", "=base" }, { "cache-secs", "1000" }, { "demuxer-readahead-secs", "1" }, { "demuxer-max-bytes", "=base" },
-        { "sub-fonts-dir", null }, { "sub-font", null },
+        { "sub-fonts-dir", null }, { "sub-font", null }, { "sub-ass-style-overrides", "" },
         { "sub-use-margins", "no" }, { "sub-ass-force-margins", "no" }, { "sub-pos", "100" },
     };
     // open-options:end

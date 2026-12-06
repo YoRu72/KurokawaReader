@@ -9,6 +9,7 @@ import { makeQueue, requeue } from './anime/rateQueue';
 import { makeBatcher } from './anime/batcher';
 import { db } from './db';
 import * as mirror from './anime/mirror';
+import { stale as listStale } from './anime/listCache';
 
 const API = 'https://graphql.anilist.co';
 // (The user's own covers — anime/covers.ts — read once, lazily, while the first request is on its way (never before
@@ -395,9 +396,9 @@ export async function save(mediaId: number, e: AlEntry): Promise<AlEntry> {
   if (mediaId < 0) { const x = mirror.alIdOf(-mediaId); if (!x) throw fault('bad', 'AniList: this show is not on AniList yet'); mediaId = x; }
   const d = await gql<{ SaveMediaListEntry: NonNullable<RawEntry> }>('mutation ($mediaId: Int, $status: MediaListStatus, $progress: Int, $score: Float, $startedAt: FuzzyDateInput, $completedAt: FuzzyDateInput) { SaveMediaListEntry(mediaId: $mediaId, status: $status, progress: $progress, score: $score, startedAt: $startedAt, completedAt: $completedAt) { id status progress score startedAt { year month day } completedAt { year month day } } }',
     { mediaId, status: e.status, progress: Math.max(0, Math.round(e.progress)), score: e.score, startedAt: dateIn(e.startedAt), completedAt: dateIn(e.completedAt) }, true, false, { prio: 0, tries: 1 });
-  forgetMedia(mediaId); return entryOf(d.SaveMediaListEntry)!;
+  forgetMedia(mediaId); listStale('list:'); return entryOf(d.SaveMediaListEntry)!;
 }
-export async function remove(entryId: number): Promise<void> { await gql('mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }', { id: entryId }); }
+export async function remove(entryId: number): Promise<void> { await gql('mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }', { id: entryId }); listStale('list:'); }
 
 /* ---------- changes made offline: kept and sent when AniList can be reached ---------- */
 // (What is queued is what the user changed — each field with the value it had before —, not a copy of the whole

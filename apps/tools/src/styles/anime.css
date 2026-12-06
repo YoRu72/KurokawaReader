@@ -352,6 +352,7 @@ html.pc .tf-cat > summary { min-height: 40px; }
 .kt-eq-band { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
 .kt-eq-band input[type=range] { writing-mode: vertical-lr; direction: rtl; width: 28px; flex: 1; min-height: 0; }
 .kt-eq-band small { font-size: 12px; opacity: .8; }
+.kt-eq-band .kt-eq-val { font-size: 11px; font-variant-numeric: tabular-nums; opacity: 1; white-space: nowrap; }
 .pp-panel { display: flex; flex-direction: column; gap: 8px; }
 .pp-group { border-radius: 16px; background: var(--md-surface-container); padding: 6px 14px 4px; }
 .pp-group > summary { min-height: var(--tap, 44px); display: flex; align-items: center; cursor: pointer; list-style: none; }
@@ -690,10 +691,24 @@ html.pc .kt-player .kt-bottom .chip:hover, html.pc .kt-player .kt-bottom .kt-chi
 .sub-search input[type=search] { flex: 1; min-width: 0; }
 /* Why the video waits, under the spinner. */
 .kt-centre .kt-wait { position: absolute; top: calc(50% + 40px); padding: 4px 12px; border-radius: 999px; background: rgb(0 0 0 / .55); color: #fff; font: 500 13px/1.3 var(--font-ui), system-ui, sans-serif; white-space: nowrap; }
+/* (0.26.7) In the player itself the ring is the one indicator: placed in the upper part of the picture (never on the
+   subtitles at its bottom); the words just under it only where they stay above the subtitle zone (the lower 40 % of the
+   picture), else for screen readers only (.sr). */
+.kt-player:not(.kt-start) .kt-centre.busy::after { position: absolute; left: calc(50% - 22px); top: max(8px, calc(var(--vr-t, 0px) + var(--vr-h, 100%) * .3 - 22px)); width: 44px; height: 44px; box-sizing: border-box; }
+.kt-player:not(.kt-start) .kt-centre .kt-wait { top: calc(max(8px, calc(var(--vr-t, 0px) + var(--vr-h, 100%) * .3 - 22px)) + 52px); max-width: 86vw; overflow: hidden; text-overflow: ellipsis; }
+.kt-centre .kt-wait.sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 .sub-font-btn { max-width: 60%; }
 /* (PL1) the subtitle sheet's fonts line, the font folder rows */
 .kt-fonts-line { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px 12px; margin: 6px 0; border-radius: 14px; background: var(--md-surface-container-high, rgba(255,255,255,.06)); }
 .kt-fonts-line[hidden] { display: none; }
+/* (0.26.7) «Fonts for this subtitle» in the subtitle settings, and its «Details» sheet. */
+.kt-fontdiag { gap: 8px; flex-wrap: wrap; } .kt-fontdiag[hidden], .kt-font-why[hidden] { display: none; }
+.kt-fontdiag-text { flex: 1 1 180px; min-width: 0; }
+.kt-fontdet-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.kt-fontdet-row { display: grid; grid-template-columns: 24px 1fr; column-gap: 12px; align-items: center; min-height: 48px; padding: 8px 12px; border-radius: 12px; background: var(--md-surface-container-high); }
+.kt-fontdet-row > svg { width: 20px; height: 20px; grid-row: span 2; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kt-fontdet-name { font-weight: 600; overflow-wrap: anywhere; } .kt-fontdet-where { color: var(--md-on-surface-variant); }
+.kt-fontdet-row.missing { background: var(--md-error-container); color: var(--md-on-error-container); } .kt-fontdet-row.missing .kt-fontdet-where { color: inherit; }
 .kt-fonts-text { display: flex; gap: 8px; align-items: flex-start; line-height: 1.45; }
 .kt-fonts-text .icon { flex: none; margin-top: 2px; }
 .kt-fontdir-group { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; }
@@ -926,6 +941,14 @@ html:not(.pc) .kt-next { inset-inline: 12px; width: auto; }
 .net-fail { margin-top: 4vh; }
 .net-fail > svg { width: 40px; height: 40px; fill: none; stroke: var(--md-on-surface-variant); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .net-box { min-height: 40px; }
+/* (0.26.7) The refreshing mark: a thin moving line over the list's top edge, out of the flow — nothing below it moves. */
+.net-host { position: relative; }
+.net-note.net-bar { position: absolute; inset-inline: 0; top: 0; height: 3px; min-height: 0; margin: 0; padding: 0; border-radius: 2px; background: color-mix(in srgb, var(--md-primary) 18%, transparent); overflow: hidden; z-index: 2; pointer-events: none; }
+.net-note.net-bar > i { position: absolute; inset-block: 0; inset-inline-start: 0; width: 35%; border-radius: inherit; background: var(--md-primary); animation: net-slide 1.2s ease-in-out infinite; }
+@keyframes net-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+[dir="rtl"] .net-note.net-bar > i { animation-name: net-slide-rtl; }
+@keyframes net-slide-rtl { from { transform: translateX(100%); } to { transform: translateX(-290%); } }
+@media (prefers-reduced-motion: reduce) { .net-note.net-bar > i { animation: none; width: 100%; opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { .net-note .mini-spinner { animation-duration: 3s; } }
 
 /* ---- a stream starting (src/player/starting.ts), the download line at the top of the player, the keep question */

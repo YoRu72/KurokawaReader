@@ -8,7 +8,7 @@ import { h, icon } from '../ui/dom';
 import { t } from '../i18n';
 import { skeletonGrid } from '../ui/cards';
 import * as al from '../anilist';
-import { cached, keep } from '../anime/listCache';
+import { cached, keep, fresh } from '../anime/listCache';
 
 /** Why a request failed, in plain words (the catalogue's own message when it is none of the usual faults). */
 export function reasonOf(e: unknown): string {
@@ -37,21 +37,34 @@ export function failBlock(e: unknown, retry: () => void): HTMLElement {
 }
 const spinner = (): HTMLElement => skeletonGrid();
 
-/** The strip above a list: the quiet «refreshing» mark (also all that is shown while AniList holds requests, and only
- *  when something is on screen), the mirror's mark, or the failure kept beside what is shown (with Try again). Hidden
- *  when there is nothing to say. */
-export interface Notice { el: HTMLElement; refreshing(): void; mirror(): void; failed(e: unknown, partial: boolean, retry: () => void): void; plain(e: unknown, retry: () => void): void; clear(): void }
+/** The strip above a list: the quiet «refreshing» mark, the mirror's mark, or the failure kept beside what is shown
+ *  (with Try again). Hidden when there is nothing to say. (Tools 0.26.7) The refreshing mark is a thin line laid over
+ *  the top edge of the list — it takes no room, so nothing moves — and only after REFRESH_DELAY, so a quick refresh
+ *  shows nothing at all; its words are for screen readers only. «Could not refresh» is said once per list until it
+ *  succeeds again (`key`), not each time the tab is opened. */
+export interface Notice { el: HTMLElement; refreshing(): void; mirror(): void; failed(e: unknown, partial: boolean, retry: () => void, key?: string): void; plain(e: unknown, retry: () => void): void; clear(): void }
+export const REFRESH_DELAY = 1500;
+const told = new Set<string>();
+// (A list whose refresh just failed is not asked again on every return to its tab: a minute's pause first.)
+const failedAt = new Map<string, number>();
+const backoff = (key: string): void => { failedAt.set(key, Date.now()); };
+/** Whether a kept list is shown without asking: new enough, or its refresh failed a moment ago. */
+export const restFor = (key: string): boolean => fresh(key) || (cached(key) !== null && Date.now() - (failedAt.get(key) ?? -1e12) < 60000);
+/** The list of this name refreshed fine: its next failure is said again. */
+export const refreshedOk = (key?: string): void => { if (key) { told.delete(key); failedAt.delete(key); } };
 export function notice(): Notice {
   const el = h('div', { class: 'net-note', role: 'status', hidden: true });
-  const set = (cls: string, text: string, ...acts: HTMLElement[]) => { el.hidden = false; el.className = `net-note ${cls}`; el.replaceChildren(cls.startsWith('busy') ? h('span', { class: 'mini-spinner' }) : icon(cls === 'bad' ? 'alert' : 'refresh'), h('span', { class: 'net-text', dir: 'auto' }, text), ...acts); };
+  let tm = 0; const stopWait = () => { if (tm) { window.clearTimeout(tm); tm = 0; } };
+  const set = (cls: string, text: string, ...acts: HTMLElement[]) => { stopWait(); el.hidden = false; el.className = `net-note ${cls}`; el.removeAttribute('aria-label'); el.setAttribute('role', 'status'); el.replaceChildren(cls.startsWith('busy') ? h('span', { class: 'mini-spinner' }) : icon(cls === 'bad' ? 'alert' : 'refresh'), h('span', { class: 'net-text', dir: 'auto' }, text), ...acts); };
   const btn = (label: string, on: () => void, ic: string) => h('button', { type: 'button', class: 'btn tonal net-btn', onclick: on }, icon(ic), label);
+  const bar = () => { tm = 0; el.hidden = false; el.className = 'net-note net-bar'; el.setAttribute('role', 'progressbar'); el.setAttribute('aria-label', t('animeNetRefreshing')); el.replaceChildren(h('i')); el.parentElement?.classList.add('net-host'); };
   return {
     el,
-    refreshing: () => set('busy quiet', t('animeNetRefreshing')),
-    mirror: () => { el.hidden = false; el.className = 'net-note quiet mirror'; el.replaceChildren(h('span', { class: 'net-badge' }, t('animeNetMirrorBadge')), h('span', { class: 'net-text', dir: 'auto' }, t('animeNetMirror'))); },
-    failed: (e, partial, retry) => set('bad', `${partial ? t('animeNetPartial') : t('animeNetKept')} ${reasonOf(e)}`, btn(t('animeNetRetry'), retry, 'refresh')),
+    refreshing: () => { if (tm || el.classList.contains('net-bar')) return; if (!el.hidden && !el.classList.contains('net-bar')) return; tm = window.setTimeout(bar, REFRESH_DELAY); },
+    mirror: () => { stopWait(); el.hidden = false; el.setAttribute('role', 'status'); el.removeAttribute('aria-label'); el.className = 'net-note quiet mirror'; el.replaceChildren(h('span', { class: 'net-badge' }, t('animeNetMirrorBadge')), h('span', { class: 'net-text', dir: 'auto' }, t('animeNetMirror'))); },
+    failed: (e, partial, retry, key) => { if (key) backoff(key); if (key && told.has(key)) { stopWait(); el.hidden = true; el.replaceChildren(); return; } if (key) told.add(key); set('bad', `${partial ? t('animeNetPartial') : t('animeNetKept')} ${reasonOf(e)}`, btn(t('animeNetRetry'), retry, 'refresh')); },
     plain: (e, retry) => set('bad', reasonOf(e), btn(t('animeNetRetry'), retry, 'refresh')),
-    clear: () => { el.hidden = true; el.replaceChildren(); },
+    clear: () => { stopWait(); el.hidden = true; el.replaceChildren(); },
   };
 }
 
@@ -97,7 +110,7 @@ export function netLoad<T>(o: LoadOpts<T>): void {
     const busy = al.faultKind(e) === 'busy' || al.isLimited(e);
     // (Something on screen and AniList only asked to slow down: nothing said; asked again once the pause is over.)
     if (painted && busy) { note.refreshing(); later(Math.max(al.scaled(1500), pauseLeft() + 400), () => again({ held: last })); return; }
-    if (painted) { note.failed(e, !kept, () => again()); return; }
+    if (painted) { note.failed(e, !kept, () => again(), o.key); return; }
     // (Nothing to show: one more try by itself — after the pause, or in a moment — before anything is said.)
     if (!o.retried && al.faultKind(e) !== 'offline' && al.faultKind(e) !== 'bad') { later(busy ? Math.max(al.scaled(1500), pauseLeft() + 400) : al.scaled(1500), () => again({ retried: true })); return; }
     box.replaceChildren(failBlock(e, () => again()));
@@ -109,6 +122,8 @@ export function netLoad<T>(o: LoadOpts<T>): void {
   window.addEventListener('offline', onOffline);
 
   const had = o.seed !== undefined ? { v: o.seed } : o.held !== undefined ? { v: o.held } : o.key ? cached<T>(o.key) : null;
+  // (A list fetched a short while ago: shown as it is, nothing asked, nothing said — coming back to a tab.)
+  if (o.key && o.seed === undefined && o.held === undefined && had && restFor(o.key) && draw(had.v)) { stop(); return; }
   if (had && draw(had.v)) { kept = o.seed === undefined; if (o.seed === undefined) note.refreshing(); else note.mirror(); } else box.replaceChildren(spinner());
   let source: 'anilist' | 'mirror' = 'anilist';
   const net: al.HybridNet = { signal: ctl.signal, have: kept, mirrorSeed: o.seed, onSource: (s) => { source = s; if (s === 'mirror' && painted && !done) note.mirror(); },
@@ -121,5 +136,6 @@ export function netLoad<T>(o: LoadOpts<T>): void {
     // (The mirror's answer: shown, marked, not kept; AniList asked again by itself once it is free.)
     if (source === 'mirror') { note.mirror(); later(pauseLeft() > 0 ? pauseLeft() + 400 : 30000, () => again({ seed: v })); return; }
     if (o.key && !o.empty?.(v)) keep(o.key, v);
+    refreshedOk(o.key);
   }, fail);
 }

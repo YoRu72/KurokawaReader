@@ -73,3 +73,16 @@ async function readFonts(path: string): Promise<AttachedFont[]> {
   for (const t of tmps) { const b = await readLocal(t).catch(() => null); if (!b || b.length <= 1000 || (total += b.length) > 200 << 20) continue; out.push({ path: t, url: URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>])), names: familyNames(b), size: b.length }); }
   return out;
 }
+
+/** (0.26.7) The head of a styled subtitle inside the video (its [Script Info] and styles, and the first lines): the
+ *  `n`-th subtitle stream (0-based among the subtitles) written out by ffmpeg, reading only the start of the file —
+ *  for the fonts report of a track mpv draws itself. '' when it cannot be read. */
+export async function assHead(path: string, n: number): Promise<string> {
+  const d = desk(); const p = plug(); if (!d && !p) return '';
+  try {
+    const name = `head-${n}-${Date.now()}.ass`; const tmp = d ? await d.writeTemp(name, '') : (await p!.writeTemp({ name, text: '' })).path;
+    const args = ['-y', '-hide_banner', '-nostdin', '-v', 'error', '-i', path, '-map', `0:s:${n}`, '-t', '2', '-c:s', 'ass', '-f', 'ass', tmp];
+    const r = d ? await d.ffmpeg({ id: `head-${Date.now()}`, args }) : await p!.ffmpeg({ id: `head-${Date.now()}`, args });
+    if (r.code !== 0) return ''; const b = await readLocal(tmp); return b ? new TextDecoder().decode(b) : '';
+  } catch { return ''; }
+}

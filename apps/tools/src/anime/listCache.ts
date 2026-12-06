@@ -57,3 +57,19 @@ export function forget(): void {
   for (const k of Object.keys(ix)) { try { ls?.removeItem(PREFIX + k); } catch { /* none */ } }
   idx = {}; mem.clear(); try { ls?.removeItem(IDX_KEY); ls?.removeItem(OLD_KEY); } catch { /* none */ }
 }
+
+/* ---- how long a kept list is new enough to be shown again without asking (Tools 0.26.7) ---- */
+// (Coming back to a tab a little later shows what it had, with no request and no mark; past the window it is shown at
+// once and refreshed in the background. The user's own list is short-lived, and is made old by every change he saves.)
+const WINDOW: [string, number][] = [['season:', 30 * 60000], ['discover:', 30 * 60000], ['studio:', 30 * 60000], ['search:', 30 * 60000], ['schedule:', 10 * 60000], ['list:', 5 * 60000]];
+const staleAt = new Map<string, number>();
+/** The window a list of this name stays new in (ms). */
+export const freshFor = (key: string): number => (WINDOW.find(([p]) => key.startsWith(p))?.[1] ?? 15 * 60000);
+/** Whether the list kept under this name is new enough to show without asking again. */
+export function fresh(key: string, now = Date.now()): boolean {
+  const e = cached(key); if (!e) return false;
+  for (const [p, at] of staleAt) if (key.startsWith(p) && e.at <= at) return false;
+  return now - e.at >= 0 && now - e.at < freshFor(key);
+}
+/** Every list whose name starts so is asked again the next time it is opened (a change the user saved). */
+export function stale(prefix: string): void { staleAt.set(prefix, Date.now()); }

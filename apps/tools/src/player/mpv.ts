@@ -59,6 +59,7 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
   const set = (name: string, value: string | number | boolean) => { void p.mpvSet({ name, value: typeof value === 'boolean' ? (value ? 'yes' : 'no') : String(value) }).catch(() => undefined); };
   const command = (...args: string[]) => { void p.mpvCommand({ args }).catch(() => undefined); };
   const playingNow = () => { if (!paused && !waiting && !seeking) fire('playing'); };
+  let busyWas = false; const busyNow = () => { const b = waiting || seeking; if (b !== busyWas) { busyWas = b; fire('kt-busy'); } };
   let sub: { remove(): void } | null = null;
   // (The screen's rate: a mode whose rate is a whole multiple of the video's, asked once the file is loaded; the
   // system's own again when the player closes.)
@@ -74,7 +75,7 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
   const onEv = (e: Ev) => {
     if (e.error) { error = { code: 4, message: e.error }; fire('error'); return; }
     if (e.event === 'loaded') { if (opts.matchRefresh && !refreshAsked) { refreshAsked = true; void matchRate(); } loaded = true; window.setTimeout(() => void resync('loaded'), 0); if (!watch) watch = window.setInterval(() => void watchdog(), 1000); ready = 4; if (isFinite(duration)) fire('loadedmetadata'); fire('loadeddata'); fire('canplay'); return; }
-    if (e.event === 'restart') { seekTo = null; if (seeking) { seeking = false; fire('seeked'); } playingNow(); return; }
+    if (e.event === 'restart') { seekTo = null; if (seeking) { seeking = false; fire('seeked'); } busyNow(); playingNow(); return; }
     if (e.event === 'end' && loaded && !ended) { /* (keep-open: eof-reached says it) */ return; }
     const v = e.value;
     switch (e.prop) {
@@ -84,7 +85,9 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
       case 'time-pos': if (typeof v === 'number') { if (seekTo !== null && Math.abs(v - seekTo) > 0.5 && performance.now() - seekAt < 15000) break; time = v; const now = performance.now(); if (now - lastTime > 150) { lastTime = now; fire('timeupdate'); } } break;
       case 'duration': if (typeof v === 'number' && v > 0) { const first = !isFinite(duration); duration = v; fire('durationchange'); if (first && loaded) fire('loadedmetadata'); } break;
       case 'pause': if (typeof v === 'boolean' && v !== paused) { paused = v; fire(v ? 'pause' : 'play'); if (!v) playingNow(); } break;
-      case 'paused-for-cache': case 'seeking': { const b = !!v; if (e.prop === 'seeking') { if (b && !seeking) { seeking = true; fire('seeking'); } } else waiting = b; if (b) fire('waiting'); else playingNow(); break; }
+      // (0.26.7: «waiting» only for real waits; when both end — data there, the seek landed — «kt-busy» says so, also while
+      // paused, so the ring never stays on a paused picture. mpv's own seeking=no (not only playback-restart) ends a seek.)
+      case 'paused-for-cache': case 'seeking': { const b = v === true || v === 'yes'; if (e.prop === 'seeking') { if (b && !seeking) { seeking = true; fire('seeking'); } else if (!b && seeking && seekTo === null) { seeking = false; fire('seeked'); } } else waiting = b; if (b) fire('waiting'); busyNow(); if (!b) playingNow(); break; }
       case 'speed': if (typeof v === 'number') { speed = v; fire('ratechange'); } break;
       case 'volume': if (typeof v === 'number') { volume = Math.max(0, v / 100); fire('volumechange'); } break;
       case 'mute': if (typeof v === 'boolean') { muted = v; fire('volumechange'); } break;
@@ -108,7 +111,9 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
     if (resyncing || !p.mpvGet) return; resyncing = true;
     try {
       const g = async (n: string) => (await p.mpvGet({ name: n }).catch(() => ({ value: null }))).value;
-      const [d, tp, pa, tl, sd, ss, vw, vh] = await Promise.all([g('duration'), g('time-pos'), g('pause'), tracksKnown && why !== 'loaded' ? Promise.resolve(null) : g('track-list'), g('sid'), g('secondary-sid'), g('video-params/w'), g('video-params/h')]);
+      const [d, tp, pa, tl, sd, ss, vw, vh, pc] = await Promise.all([g('duration'), g('time-pos'), g('pause'), tracksKnown && why !== 'loaded' ? Promise.resolve(null) : g('track-list'), g('sid'), g('secondary-sid'), g('video-params/w'), g('video-params/h'), g('paused-for-cache')]);
+      // (A «paused for cache» whose end was never heard: read back, so the ring does not stay.)
+      if (pc === 'no' && waiting) onEv({ prop: 'paused-for-cache', value: false });
       // (The picture's size too: the page places its subtitles and controls by it.)
       const wn = num(vw), hn = num(vh); if (wn && wn !== w) onEv({ prop: 'video-params/w', value: wn }); if (hn && hn !== h) onEv({ prop: 'video-params/h', value: hn });
       const dn = num(d); if (dn !== null && dn > 0 && dn !== duration) onEv({ prop: 'duration', value: dn });
@@ -125,6 +130,7 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
     const v = num((await p.mpvGet({ name: 'time-pos' }).catch(() => ({ value: null }))).value);
     if (!isFinite(duration) || !tracksKnown) { void resync('missing'); return; }
     if (v !== null && Math.abs(v - time) > 0.75) void resync(paused ? 'paused-but-moving' : 'time');
+    else if (waiting || (seeking && seekTo === null)) void resync('waiting');
   };
   // (Audio tracks as a <video> lists them: the player's sound menu and its «b» key work on them as they are.)
   const audioTracks = new Proxy({} as Record<string | number, unknown>, {
@@ -149,13 +155,14 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
     close: () => { sub?.remove(); window.clearInterval(watch); watch = 0; if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } void p.mpvClose().catch(() => undefined); },
   };
   Object.defineProperties(el, {
-    currentTime: { get: () => time, set: (v: number) => { if (!isFinite(v)) return; time = Math.max(0, v); ended = false; seeking = true; seekTo = time; seekAt = performance.now(); fire('seeking'); command('seek', time.toFixed(3), 'absolute'); fire('timeupdate'); } },
+    currentTime: { get: () => time, set: (v: number) => { if (!isFinite(v)) return; time = Math.max(0, v); ended = false; seeking = true; seekTo = time; seekAt = performance.now(); fire('seeking'); busyNow(); command('seek', time.toFixed(3), 'absolute'); fire('timeupdate'); } },
     duration: { get: () => duration }, paused: { get: () => paused }, ended: { get: () => ended }, seeking: { get: () => seeking },
     playbackRate: { get: () => speed, set: (v: number) => { speed = v; set('speed', v); fire('ratechange'); } },
     defaultPlaybackRate: { get: () => 1, set: () => undefined },
     volume: { get: () => volume, set: (v: number) => { volume = Math.max(0, v); set('volume', Math.round(volume * 100)); fire('volumechange'); } },
     muted: { get: () => muted, set: (v: boolean) => { muted = !!v; set('mute', muted); fire('volumechange'); } },
     preservesPitch: { get: () => true, set: (v: boolean) => set('audio-pitch-correction', !!v) },
+    ktWaiting: { get: () => waiting || seeking },
     videoWidth: { get: () => w }, videoHeight: { get: () => h }, readyState: { get: () => ready }, error: { get: () => error },
     buffered: { get: () => ({ length: cache > 0 ? 1 : 0, start: () => 0, end: () => Math.max(time, cache) }) },
     currentSrc: { get: () => url }, src: { get: () => url, set: () => undefined },
