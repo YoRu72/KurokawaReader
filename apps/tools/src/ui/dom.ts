@@ -201,14 +201,16 @@ export function icon(name: keyof typeof PATHS | string): SVGElement {
 // one put back on a later page change is watched again, as ui/homeRows.ts does. Not before it was ever in the page.)
 const roFns = new WeakMap<Element, () => void>(); let sharedRo: ResizeObserver | null = null;
 const roShown = new WeakSet<Element>(); let roParked: WeakRef<Element>[] = [];
+// (Listened to only while something waits to be watched again: no page-wide listener otherwise.)
+let roHashOn = false;
+const roHash = () => window.setTimeout(() => { roParked = roParked.filter((r) => { const x = r.deref(); if (!x) return false; if (!x.isConnected) return true; sharedRo?.observe(x); return false; }); if (!roParked.length && roHashOn) { roHashOn = false; window.removeEventListener('hashchange', roHash); } }, 0);
 function watchSize(el: Element, fn: () => void): boolean {
   if (typeof ResizeObserver === 'undefined') return false;
   if (!sharedRo) {
     sharedRo = new ResizeObserver((es) => { for (const e of es) {
       if (e.target.isConnected) { roShown.add(e.target); roFns.get(e.target)?.(); }
-      else if (roShown.has(e.target)) { sharedRo!.unobserve(e.target); roShown.delete(e.target); if (roParked.length > 64) roParked = roParked.filter((r) => r.deref()); roParked.push(new WeakRef(e.target)); }
+      else if (roShown.has(e.target)) { sharedRo!.unobserve(e.target); roShown.delete(e.target); if (roParked.length > 64) roParked = roParked.filter((r) => r.deref()); roParked.push(new WeakRef(e.target)); if (!roHashOn) { roHashOn = true; window.addEventListener('hashchange', roHash); } }
     } });
-    window.addEventListener('hashchange', () => window.setTimeout(() => { roParked = roParked.filter((r) => { const x = r.deref(); if (!x) return false; if (!x.isConnected) return true; sharedRo!.observe(x); return false; }); }, 0));
   }
   roFns.set(el, fn); sharedRo.observe(el); return true;
 }

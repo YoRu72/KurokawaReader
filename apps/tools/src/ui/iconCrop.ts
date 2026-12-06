@@ -2,7 +2,7 @@
 // An icon made from any picture: chosen, moved under a square frame by the finger or the mouse, zoomed (wheel,
 // pinch, slider), turned by quarters, its shape seen as a launcher would show it (round, rounded, square), and
 // what the picture leaves bare filled with a colour. Gives a 512×512 PNG (a data URL), or null when let go.
-import { h, icon, iconButton, openSheet, perFrame, toast } from './dom';
+import { h, icon, iconButton, openSheet, toast } from './dom';
 import { t, localDigits } from '../i18n';
 
 const OUT = 512;
@@ -42,15 +42,15 @@ export function cropIcon(src: string, o: { title?: string } = {}): Promise<strin
         c.translate(size / 2 + x * k, size / 2 + y * k); c.rotate((rot * Math.PI) / 2); const s = base * zoom * k; c.drawImage(img, (-img.width * s) / 2, (-img.height * s) / 2, img.width * s, img.height * s);
         c.restore(); if (preview) { clip(c, size); c.strokeStyle = '#fff8'; c.lineWidth = 2 * dpr; c.stroke(); } c.restore();
       };
-      const draw = () => { drawSoon.cancel(); clampPan(); paint(ctx, SZ * dpr, true); }; const drawSoon = perFrame(() => draw());
+      const draw = () => { clampPan(); paint(ctx, SZ * dpr, true); };
       // (Moving: one finger or the mouse; two fingers pinch; the wheel zooms.)
       const pts = new Map<number, { x: number; y: number }>(); let pinch0 = 0, zoom0 = 1;
       cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); zoom0 = zoom; } });
-      cv.addEventListener('pointermove', (e) => { const p = pts.get(e.pointerId); if (!p) return; if (pts.size === 2) { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0) setZoom(zoom0 * (d / pinch0), true); return; } x += e.clientX - p.x; y += e.clientY - p.y; clampPan(); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); drawSoon(); });
-      const up = (e: PointerEvent) => { drawSoon.flush(); pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+      cv.addEventListener('pointermove', (e) => { const p = pts.get(e.pointerId); if (!p) return; if (pts.size === 2) { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0) setZoom(zoom0 * (d / pinch0)); return; } x += e.clientX - p.x; y += e.clientY - p.y; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); draw(); });
+      const up = (e: PointerEvent) => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
       cv.addEventListener('wheel', (e) => { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); }, { passive: false });
       const slider = h('input', { type: 'range', min: '0.3', max: '5', step: '0.01', value: '1', 'aria-label': t('iconZoom'), oninput: (e: Event) => setZoom(Number((e.target as HTMLInputElement).value)) }) as HTMLInputElement;
-      const setZoom = (v: number, soon = false) => { zoom = Math.max(fill ? 0.3 : 1, Math.min(5, v)); slider.value = String(zoom); if (soon) { clampPan(); drawSoon(); } else draw(); };
+      const setZoom = (v: number) => { zoom = Math.max(fill ? 0.3 : 1, Math.min(5, v)); slider.value = String(zoom); draw(); };
       const seg = <T extends string>(opts: [T, string][], cur: () => T, set: (v: T) => void) => { const row = h('div', { class: 'segmented' }); const paintRow = () => row.replaceChildren(...opts.map(([v, l]) => h('button', { type: 'button', 'aria-pressed': String(cur() === v), onclick: () => { set(v); paintRow(); draw(); } }, l))); paintRow(); return row; };
       const color = h('input', { type: 'color', value: bg, 'aria-label': t('iconBackground'), oninput: (e: Event) => { bg = (e.target as HTMLInputElement).value; draw(); } }) as HTMLInputElement;
       const fillBox = h('label', { class: 'switch-row ic-fill' }, h('input', { type: 'checkbox', onchange: (e: Event) => { fill = (e.target as HTMLInputElement).checked; color.disabled = !fill; if (!fill) setZoom(Math.max(1, zoom)); else draw(); } }), h('span', null, t('iconFill')), color);
