@@ -6,7 +6,7 @@ export type EqBands = [number, number, number, number, number, number, number, n
 export interface PlayerPrefs {
   doubleTapSeek: number; swipeSeek: boolean; swipeVolume: boolean; swipeBrightness: boolean; longPressSpeed: number; pinchZoom: boolean;
   speedPresets: number[]; defaultSpeed: number; pitchCorrection: boolean; volumeBoost: number;
-  subSize: number; subColor: string; subBackground: 'none' | 'shadow' | 'box'; subPos: number; subFont: string; /** The main font in styled (ASS) subtitles too. */ subFontAss: boolean; /** Subtitles from the voice: the speech-to-text service, its key, the spoken language; and the language to translate them into ('' none). */ voice: import('./voiceSubs').VoiceConfig; voiceTo: string; subBold: boolean; subCodepage: string; subAssOverride: boolean; subDelay: number;
+  subSize: number; subColor: string; subBackground: 'none' | 'shadow' | 'box'; subPos: number; /** (PLY2) Subtitles shown at once: 1 or 2 (mpv's sid + secondary-sid). */ subsAtOnce: 1 | 2; subFont: string; /** The main font in styled (ASS) subtitles too. */ subFontAss: boolean; /** Subtitles from the voice: the speech-to-text service, its key, the spoken language; and the language to translate them into ('' none). */ voice: import('./voiceSubs').VoiceConfig; voiceTo: string; subBold: boolean; subCodepage: string; subAssOverride: boolean; subDelay: number;
   resume: 'always' | 'ask' | 'never'; watchedAt: number; markWatched: boolean; autoplayNext: boolean; keepScreenOn: boolean; orientation: 'auto' | 'landscape' | 'sensor'; /** (Phones) the player's full screen follows the phone's turn; the button's picks the video's shape. */ autoRotateFull: boolean;
   aspect: 'fit' | 'fill' | 'stretch' | '16:9' | '4:3' | '21:9';
   sleepTimer: number;
@@ -41,6 +41,7 @@ export interface PlayerPrefs {
   /** Saved frames as PNG (exact) or JPG (smaller). */
   frameFormat?: 'png' | 'jpg';
   /** (PL1) Clips made with the A/B strip's scissors (and the clip sheet's first choice): the subtitles burnt in. */ clipSubs?: boolean;
+  /** (CUT1) The clip sheet's last «Result»: to share (plays everywhere) or the original format. */ clipTarget?: 'share' | 'original';
   /** (PL1) The camera button opens the «Save frame» sheet (default) or the floating frame strip. */ shotOpens?: 'sheet' | 'strip';
   /** Playback: repeat (off, all, one), closing at the end, the brightness kept between videos, playing on in the
    *  background, chapter skip by double tap. */
@@ -72,7 +73,7 @@ export const DEFAULT_FILTERS: PlayerPrefs['filters'] = { brightness: 100, contra
 export const DEFAULT_PREFS: PlayerPrefs = {
   doubleTapSeek: 10, swipeSeek: true, swipeVolume: true, swipeBrightness: true, longPressSpeed: 2, pinchZoom: true,
   speedPresets: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4], defaultSpeed: 1, pitchCorrection: true, volumeBoost: 100,
-  subSize: 100, subColor: '#ffffff', subBackground: 'shadow', subPos: 100, subFont: '', subFontAss: false, voice: { provider: 'groq', key: '', base: '', model: '', lang: 'auto' }, voiceTo: '', subBold: false, subCodepage: '', subAssOverride: false, subDelay: 0,
+  subSize: 100, subColor: '#ffffff', subBackground: 'shadow', subPos: 100, subsAtOnce: 2, subFont: '', subFontAss: false, voice: { provider: 'groq', key: '', base: '', model: '', lang: 'auto' }, voiceTo: '', subBold: false, subCodepage: '', subAssOverride: false, subDelay: 0,
   resume: 'always', watchedAt: 90, markWatched: true, autoplayNext: true, keepScreenOn: true, orientation: 'auto', autoRotateFull: true,
   aspect: 'fit', sleepTimer: 0,
   skipAmount: 85, autoSkip: 'button', skipSponsor: 'button', skipSilence: false, heatmap: true, filters: { ...DEFAULT_FILTERS }, ambient: false, showRemaining: false, doubleTapArea: 35, shuffle: false,
@@ -102,7 +103,7 @@ export function updatePrefs(p: Partial<PlayerPrefs>): PlayerPrefs { prefs = { ..
 export function resetPrefs(keys: (keyof PlayerPrefs)[]): PlayerPrefs { const o: Partial<PlayerPrefs> = {}; for (const k of keys) (o as Record<string, unknown>)[k] = DEFAULT_PREFS[k]; return updatePrefs(o); }
 
 export interface Bookmark { t: number; label: string }
-export interface VideoMemory { pos: number; duration: number; sub?: string; subDelay?: number; /** The subtitle's scale set by «Sync to speech» (a frame-rate ratio; 1 none), and the track it was found for. */ subScale?: number; subSyncTrack?: string; /** The track the remembered delay and scale were set on (its id; '' none). */ subTimingTrack?: string; speed?: number; zoom?: number; watched?: boolean; at: number; marks?: Bookmark[]; aspect?: PlayerPrefs['aspect']; audioDelay?: number; rotate?: number; flipH?: boolean; flipV?: boolean; crop?: string;
+export interface VideoMemory { pos: number; duration: number; sub?: string; /** (PLY2b) The subtitles last on for this video (the first, the second) and whether they are off now — T brings them back. */ subsOn?: { k: 'mpv' | 'page'; id: number | string }[]; subsHidden?: boolean; subDelay?: number; /** The subtitle's scale set by «Sync to speech» (a frame-rate ratio; 1 none), and the track it was found for. */ subScale?: number; subSyncTrack?: string; /** The track the remembered delay and scale were set on (its id; '' none). */ subTimingTrack?: string; speed?: number; zoom?: number; watched?: boolean; at: number; marks?: Bookmark[]; aspect?: PlayerPrefs['aspect']; audioDelay?: number; rotate?: number; flipH?: boolean; flipV?: boolean; crop?: string;
   /** What the video is an episode of (Continue watching on the Anime and TV pages: how much of it is left). */
   anilistId?: number; imdbId?: string; season?: number; episode?: number; show?: string; cover?: string }
 type Memory = Record<string, VideoMemory>;

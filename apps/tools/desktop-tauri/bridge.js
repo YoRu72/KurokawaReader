@@ -315,6 +315,9 @@
     mini: function (o) { return call('kt_mini', { o: obj(o) }); },
     registerMagnet: function () { return call('kt_register_magnet'); },
     onHotkeyAdd: function (cb) { return subscribe('kt:hotkeyAdd', cb); },
+    /* (DL1-C) The shell's words to the page: { what: 'pauseAll' | 'resumeAll' } from the tray's menu, 'closeNoted' (the
+       one-time «still running» note shown), 'closeAsk' (the window closed with downloads under way, the app not kept). */
+    onShell: function (cb) { return subscribe('kt:shell', cb); },
     onOpenTask: function (cb) {
       var off = subscribe('kt:openTask', cb);
       /* (The original system, piece 1 — PORTING.md «The original Rust system — piece by piece»: a notice clicked before

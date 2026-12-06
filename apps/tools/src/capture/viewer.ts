@@ -30,8 +30,8 @@ export function openViewer(items: ViewItem[], start: number, o: { onGone?(path: 
   const title = h('b', { class: 'grow cap-view-name', dir: 'auto' }); const count = h('span', { class: 'cap-view-count', dir: 'ltr' });
   const details = h('p', { class: 'cap-view-details', dir: 'auto' });
   const rtl = () => document.documentElement.dir === 'rtl';
-  const prev = iconButton(rtl() ? 'chevronRight' : 'chevronLeft', t('capPrev'), () => go(-1)); prev.classList.add('cap-view-prev');
-  const next = iconButton(rtl() ? 'chevronLeft' : 'chevronRight', t('capNext'), () => go(1)); next.classList.add('cap-view-next');
+  const prev = iconButton('chevronLeft', t('capPrev'), () => go(-1)); prev.classList.add('cap-view-prev');
+  const next = iconButton('chevronRight', t('capNext'), () => go(1)); next.classList.add('cap-view-next');
   const zoomIn = iconButton('zoomIn', t('capZoomIn'), () => setZoom(zoom * 2)); const zoomOut = iconButton('zoomOut', t('capZoomOut'), () => setZoom(zoom / 2));
   const del = iconButton('trash', t('delete'), () => void remove());
   const where = isPc() ? iconButton('folder', t('openFolder'), () => void showFolder(items[i].path)) : iconButton('share', t('share'), () => void shareItems([items[i].path]));

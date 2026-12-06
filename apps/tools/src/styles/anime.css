@@ -54,7 +54,7 @@
 .ep-pic { position: relative; flex: none; width: 128px; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--md-surface-container-highest); display: grid; place-items: center; }
 .ep-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ep-pic-n { position: absolute; inset-inline-start: 6px; bottom: 5px; font-size: 12px; line-height: 1; padding: 3px 6px; border-radius: 6px; background: rgb(0 0 0 / .62); color: #fff; font-variant-numeric: tabular-nums; }
-.ep-pic.none .ep-pic-n { position: static; background: none; color: var(--md-on-surface-variant); font-size: 18px; font-weight: 600; }
+.ep-pic.none .ep-pic-n { position: static; background: none; color: var(--md-on-surface); font-size: 18px; font-weight: 600; }
 .ep-row.seen .ep-pic img { opacity: .55; }
 @media (max-width: 380px) { .ep-pic { width: 104px; } }
 .ep-title { display: block; font-weight: 500; }
@@ -67,7 +67,7 @@
 .spinner.tiny { width: 14px; height: 14px; border-width: 2px; }
 .torrent-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .result-row.best { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
-.result-row.acc-high .result-title::before { content: '●'; color: var(--md-primary); font-size: 9px; margin-inline-end: 6px; vertical-align: middle; }
+.result-row.acc-high .result-title::before { content: '●'; color: var(--md-primary); font-size: 12px; margin-inline-end: 6px; vertical-align: middle; }
 .switch-row.small { font-size: 13px; }
 .switch-row.inline { padding: 0; }
 .repo-row, .repo-add { display: flex; align-items: center; gap: 8px; }
@@ -147,6 +147,10 @@
 .kt-unlock.faded { opacity: .25; }
 .speed-out { min-width: 3em; text-align: center; }
 .cut-opts { display: flex; flex-direction: column; gap: 6px; }
+/* (CUT1) «Burn subtitles»: a full-width switch row above the cut button — 48 px on a phone, 40 on a computer. */
+.sheet-actions .cut-burn { flex: 1 1 100%; min-height: 48px; margin: 0 0 4px; }
+html.pc .sheet-actions .cut-burn { min-height: 40px; }
+.cut-burn.disabled { opacity: .6; }
 .row-actions.wrap { flex-wrap: wrap; }
 @keyframes spin { to { transform: rotate(360deg); } }
 html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { transform: scaleX(-1); }
@@ -154,7 +158,7 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .ep-ranges { padding: 4px 0 8px; }
 .market-sheet .sheet-body { gap: 10px; }
 .market-list { max-height: 55vh; overflow: auto; }
-.market-badge { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; vertical-align: middle; margin-inline-start: 4px; }
+.market-badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 999px; vertical-align: middle; margin-inline-start: 4px; }
 .market-badge.s-working { background: color-mix(in srgb, #3c9 25%, transparent); color: #2b8; }
 .market-badge.s-broken { background: var(--md-error-container); color: var(--md-on-error-container); }
 .market-badge.s-stream { background: var(--md-tertiary-container, var(--md-secondary-container)); color: var(--md-on-tertiary-container, var(--md-on-secondary-container)); }
@@ -191,7 +195,7 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .kt-player.ambient .kt-stage { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--ambient, #000) 35%, #000); transition: box-shadow .6s; }
 .kt-player.ambient .kt-video { filter: drop-shadow(0 0 60px var(--ambient, transparent)); }
 /* Downloading episodes (other apps) */
-.ep-badge { display: inline-block; margin-inline-start: 6px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; vertical-align: middle; }
+.ep-badge { display: inline-block; margin-inline-start: 6px; padding: 0 7px; border-radius: 999px; font-size: 12px; font-weight: 700; vertical-align: middle; }
 .ep-badge.filler { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
 .ep-badge.have { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .ep-row.have .ep-num { background: var(--md-primary-container); color: var(--md-on-primary-container); }
@@ -220,7 +224,7 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .rt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .rt-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rt-bar { height: 4px; border-radius: 2px; background: var(--md-surface-container-highest); overflow: hidden; } .rt-bar i { display: block; height: 100%; background: var(--md-primary); border-radius: 2px; }
-.rt-mark { flex: none; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-mark { flex: none; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rt-mark.s-current, .rt-mark.s-repeating { background: var(--md-primary); color: var(--md-on-primary); } .rt-mark.s-completed { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
 .rt-score { flex: none; min-width: 48px; text-align: center; padding: 4px 10px; border-radius: 999px; font-weight: 700; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .rt-more { margin: 4px auto 0; display: flex; min-height: 40px; }
@@ -238,7 +242,7 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; align-items: end; height: 110px; }
 .month { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; }
 .month i { width: 70%; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--md-primary); }
-.month small { font-size: 10px; color: var(--md-on-surface-variant); }
+.month small { font-size: 12px; color: var(--md-on-surface-variant); }
 .bars { display: flex; flex-direction: column; gap: 6px; }
 .bar-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .bar-row i { display: block; height: 8px; border-radius: 4px; background: var(--md-primary); }
@@ -254,7 +258,62 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .anime-filter-btn { flex: none; } .anime-active { margin: 4px 0 8px; } .anime-active .chip svg { width: 13px; height: 13px; margin-inline-start: 4px; fill: none; stroke: currentColor; stroke-width: 2.4; }
 .chip.not, .anime-active .chip.not { background: color-mix(in srgb, var(--md-error) 18%, transparent); color: var(--md-error); text-decoration: line-through; }
 .anime-filters .af-sec { margin-bottom: 14px; } .anime-filters h4 { margin: 0 0 6px; font-size: 13px; color: var(--md-on-surface-variant); }
-.anime-filters .af-cat summary { cursor: pointer; padding: 6px 0; font-weight: 600; } .anime-filters .af-tags { max-height: 46vh; overflow: auto; }
+/* (The filters sheet: parts in a clear order, tags as plain collapsible rows and three-state chips, one bottom bar.) */
+.sheet.anime-filters { height: 90vh; height: 90dvh; max-height: 90dvh; }
+.anime-filters .sheet-body { flex: 1 1 auto; min-height: 0; padding-top: 4px; font-family: var(--font-ui); font-size: 15px; line-height: 1.45; }
+.anime-filters [hidden] { display: none !important; }
+.anime-filters h4 { font-size: 15px; font-weight: 600; margin: 0 0 8px; color: var(--md-on-surface-variant); letter-spacing: 0; }
+.anime-filters .af-sec { margin-bottom: 22px; }
+.af-summary { display: flex; align-items: center; justify-content: space-between; gap: var(--tap-gap, 8px); min-height: 44px; padding: 0 22px; font-size: 13px; font-weight: 500; color: var(--md-on-surface-variant); }
+.af-summary .btn { min-height: 40px; }
+.af-summary { margin-top: 8px; }
+.tf-chosen-chips { padding-top: 8px; }
+.tf-opts .switch-row { margin-top: 10px; }
+.af-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; margin-inline-start: 2px; border-radius: var(--sh-full); background: var(--md-primary); color: var(--md-on-primary); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.af-badge[hidden] { display: none; }
+.anime-filters .tf-chip { position: relative; height: 40px; padding: 0 14px; font-size: 14px; max-width: 100%; }
+.anime-filters .tf-chip .tf-name { overflow: hidden; text-overflow: ellipsis; }
+.anime-filters .tf-chip.not { background: transparent; color: var(--md-on-surface-variant); box-shadow: inset 0 0 0 1.5px var(--md-outline); text-decoration: none; }
+.anime-filters .tf-chip.not .tf-name { text-decoration: line-through; }
+html:not(.pc) .anime-filters .tf-chip::before { content: ''; position: absolute; inset: -4px 0; }
+.tf-chosen { position: sticky; top: 0; z-index: 2; background: var(--md-surface-container-low); padding: 4px 0 10px; margin-bottom: 8px; border-bottom: 1px solid var(--md-outline-variant); }
+.tf-chosen-head { display: flex; align-items: center; justify-content: space-between; gap: var(--tap-gap, 8px); min-height: 40px; }
+.tf-chosen-label { font-size: 13px; font-weight: 600; color: var(--md-on-surface-variant); }
+.tf-chosen-chips { max-height: 132px; overflow: auto; padding-bottom: 3px; }
+.tf-find { position: relative; margin-bottom: 8px; }
+.anime-filters .tf-find .tf-input { width: 100%; box-sizing: border-box; height: 56px; margin: 0; padding-inline: 18px 60px; }
+.tf-find .tf-x { position: absolute; inset-inline-end: 8px; top: 8px; width: 40px; height: 40px; }
+.tf-opts { margin: 4px 0 12px; }
+.tf-rank { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 var(--tap-gap, 8px); min-height: 48px; }
+.tf-rank-label { grid-area: 1 / 1; } .tf-rank-out { grid-area: 1 / 2; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tf-rank input { grid-area: 2 / 1 / 3 / 3; width: 100%; height: 48px; margin: 0; }
+.anime-filters .switch-row { min-height: 48px; box-sizing: border-box; padding-block: 6px; }
+.tf-none { padding: 12px 4px; }
+.tf-cat { border-radius: var(--sh-md); background: var(--md-surface-container); margin-bottom: var(--tap-gap, 8px); }
+.tf-cat > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 48px; padding-inline: 16px 12px; cursor: pointer; font-size: 15px; font-weight: 500; border-radius: inherit; }
+html.pc .tf-cat > summary { min-height: 40px; }
+.tf-cat > summary::-webkit-details-marker { display: none; }
+.tf-cat-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tf-badge { font-size: 12px; font-weight: 500; color: var(--md-on-surface-variant); padding: 2px 8px; border-radius: var(--sh-full); background: var(--md-surface-container-high); font-variant-numeric: tabular-nums; unicode-bidi: isolate; }
+.tf-badge.has { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.tf-chev { display: inline-flex; color: var(--md-on-surface-variant); } .tf-chev svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-short, .2s); }
+.tf-cat[open] > summary .tf-chev svg { transform: rotate(180deg); }
+.tf-cat-chips { padding: 4px 12px 14px; }
+.af-step { display: flex; align-items: center; gap: var(--tap-gap, 8px); margin-top: 10px; }
+.af-step .icon-btn { width: 48px; height: 48px; } html.pc .af-step .icon-btn { width: 40px; height: 40px; }
+.anime-filters .af-val { font-size: 15px; font-weight: 600; min-width: 4em; text-align: center; font-variant-numeric: tabular-nums; }
+.anime-filters .score-row output.af-val { font-size: 15px; font-weight: 600; min-width: 4em; }
+.anime-filters .score-row input { height: 48px; }
+.anime-filters .af-sec > .chip-row + .chip-row { margin-top: 8px; }
+.sheet-actions.af-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--tap-gap, 8px); }
+.af-actions .btn { width: 100%; min-height: 48px; justify-content: center; } html.pc .af-actions .btn { min-height: 44px; }
+@media (min-width: 900px) {
+  html.pc .sheet.anime-filters { width: min(1040px, calc(100vw - 64px)); height: min(88vh, 860px); max-height: none; }
+  /* (UIHUNT2 «dead-area»: each column scrolls by itself — scrolled to the tags, the short column is not an empty void —, and
+     the tags' column is the wider.) */
+  html.pc .anime-filters .sheet-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: minmax(0, 1fr); column-gap: 40px; overflow: hidden; padding-bottom: 0; }
+  html.pc .anime-filters .af-col { min-width: 0; min-height: 0; overflow-y: auto; padding-bottom: 16px; }
+}
 .anime-filters .search-input.small { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
 .anime-filters .num-small { width: 7em; margin-top: 6px; } .anime-more { display: block; margin: 12px auto; } .genre-start { margin-top: 8px; }
 /* The library */
@@ -292,7 +351,7 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .kt-eq { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; height: 170px; margin: 8px 0 14px; direction: ltr; }
 .kt-eq-band { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
 .kt-eq-band input[type=range] { writing-mode: vertical-lr; direction: rtl; width: 28px; flex: 1; min-height: 0; }
-.kt-eq-band small { font-size: 11px; opacity: .8; }
+.kt-eq-band small { font-size: 12px; opacity: .8; }
 .pp-panel { display: flex; flex-direction: column; gap: 8px; }
 .pp-group { border-radius: 16px; background: var(--md-surface-container); padding: 6px 14px 4px; }
 .pp-group > summary { min-height: var(--tap, 44px); display: flex; align-items: center; cursor: pointer; list-style: none; }
@@ -342,7 +401,7 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .archive-browse .kt-files-list { max-height: none; }
 /* A release's tags (a best-release list's best, the source, the video, the audio…). */
 .rel-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
-.rel-tag { font: 600 11px/1 var(--font-ui); padding: 4px 7px; border-radius: 6px; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
+.rel-tag { font: 600 12px/1 var(--font-ui); padding: 4px 7px; border-radius: 6px; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
 .rel-tag.good { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .rel-tag.t-best { background: var(--md-primary); color: var(--md-on-primary); }
 .rel-tag.t-batch { background: var(--md-tertiary-container, var(--md-secondary-container)); color: var(--md-on-tertiary-container, var(--md-on-secondary-container)); }
@@ -497,7 +556,7 @@ html.pc .dc-arrow { display: inline-grid; }
 .dc-badge { position: absolute; top: 0; inset-inline: 0; margin: 0 auto; width: max-content; max-width: 88%; padding: 4px 10px; border-radius: 0 0 var(--sh-sm) var(--sh-sm); font-size: 12px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgb(18 18 20 / .78); color: #fff; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 1; }
 .dc-badge.k-rank { background: var(--md-primary); color: var(--md-on-primary); }
 .dc-badge.k-new { background: rgb(240 240 240 / .92); color: #111; }
-.dc-badge.k-live { background: #2f9e8f; color: #fff; }
+.dc-badge.k-live { background: color-mix(in srgb, #2f9e8f 72%, #000); color: #fff; } /* (UIHUNT2: the same teal, deep enough for white 12 px text ≥ 4.5:1) */
 .dc-overlay { position: absolute; inset-inline: 0; bottom: 0; padding: 26px 8px 10px; text-align: center; font-size: 13px; font-weight: 700; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / .78)); z-index: 1; }
 /* (the lines under a poster: .kc-title, .kc-sub) */
 
@@ -543,6 +602,8 @@ body:has(> .kt-player) > .sheet .dest-row { padding: 7px 10px; gap: 10px; font-s
 body:has(> .kt-player) > .sheet .ep-num { width: 30px; height: 30px; border-radius: 8px; font-size: 13px; }
 @media (orientation: landscape) {
   body:has(> .kt-player) > .sheet, html.pc body:has(> .kt-player) > .sheet { inset: 0 0 0 auto; margin: 0; width: min(380px, 46vw); max-width: none; height: 100%; max-height: none; border-radius: var(--sh-xl) 0 0 var(--sh-xl); padding-bottom: 0; animation: side-in-rtl var(--dur-long) var(--ease-emph-decel); }
+  /* (PLY2b: the side panel ends above the phone's navigation area — its rows never scroll under it.) */
+  body:has(> .kt-player) > .sheet:not(.as-menu) { padding-bottom: var(--safe-bottom, 0px); box-sizing: border-box; }
   [dir='rtl'] body:has(> .kt-player) > .sheet, html.pc[dir='rtl'] body:has(> .kt-player) > .sheet { inset: 0 auto 0 0; border-radius: 0 var(--sh-xl) var(--sh-xl) 0; animation-name: side-in; }
   body:has(> .kt-player) > .sheet::before { display: none; }
   body:has(> .kt-player) > .sheet .sheet-body { flex: 1; }
@@ -636,6 +697,10 @@ html.pc .kt-player .kt-bottom .chip:hover, html.pc .kt-player .kt-bottom .kt-chi
 .kt-fontdir-path { overflow-wrap: anywhere; }
 /* (PERF1) the folder's actions: equal-width tonal buttons, two columns; «Forget» alone at the end */
 .kt-fontdir-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kt-fontdir-fams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; margin: 4px 0 8px; }
+.kt-fontdir-fams .chip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; justify-content: center; }
+.kt-fontdir-fams .chip[hidden] { display: none; }
+.kt-fontdir-fams > .btn { grid-column: 1 / -1; justify-self: start; min-height: 48px; }
 .kt-fontdir-grid > .btn { width: 100%; min-width: 0; min-height: 48px; height: auto; justify-content: center; white-space: normal; text-align: center; line-height: 1.25; padding-block: 6px; }
 html.pc .kt-fontdir-grid > .btn { min-height: 40px; }
 .kt-fontdir-forget { display: flex; justify-content: flex-start; }
@@ -730,7 +795,10 @@ html[dir='rtl'] .rb-line i { transform-origin: right; }
    the same room at its end while it is shown — never lying over the list. */
 html:not(.pc) .dl-float { inset-inline: 8px; max-width: 560px; padding: 2px 4px 2px 2px; border-radius: 16px; }
 html:not(.pc) .dl-float > button:first-child { padding: 6px 8px; min-height: 48px; }
-body.has-dl-float .view > .body::after { content: ''; display: block; height: var(--dlf-h, 72px); }
+/* (REL0265e: the spacer never shrinks — in a flex-column body (.subs-body, .anime-body) a growing list squeezed it to 0 and
+   the last rows stayed under the floating bar —; and a row scrolled to, by focus or a tap, stops above the bar.) */
+body.has-dl-float .view > .body::after { content: ''; display: block; flex: none; height: var(--dlf-h, 72px); }
+body.has-dl-float .view > .body { scroll-padding-bottom: var(--dlf-h, 72px); }
 /* (A short screen with the review bar up: the two stacked at the top, never in one spot.) */
 @media (max-height: 600px) { html:not(.pc) body:has(> .review-bar) .dl-float { bottom: auto; top: calc(var(--safe-top, 0px) + 68px + 68px); } }
 html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin: 0; }
@@ -748,12 +816,13 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 .ep-list:not(.ep-grid) { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); }
 .ep-row > .ep-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ep-row .ep-title { display: flex; align-items: center; min-width: 0; }
-.ep-row .ep-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ep-row .ep-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; padding-block: 3px; margin-block: -3px; } /* (UIHUNT2: Arabic's tall marks inside the clip box — the row's height unchanged) */
+[dir='rtl'] .dc-hero-title { line-height: 1.3; } /* (UIHUNT2: two clamped lines of Arabic not cut through their marks) */
 .ep-row .ep-title .ep-badge { flex: none; }
 .ep-line2 { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
 .ep-line2 .ep-when { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .ep-actions { display: flex; flex: none; align-items: center; gap: var(--tap-gap, 8px); flex-wrap: nowrap; }
-.ep-chip { display: inline-flex; flex: none; align-items: center; gap: 3px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 18px; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.ep-chip { display: inline-flex; flex: none; align-items: center; gap: 3px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 18px; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
 .ep-chip svg { width: 13px; height: 13px; }
 .ep-chip.s-downloaded, .ep-chip.s-ondisk { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .ep-chip.s-downloading, .ep-chip.s-partly { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
@@ -779,8 +848,8 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
   .ep-row .ep-text { gap: 1px; }
   .ep-row .ep-title { line-height: 18px; }
   .ep-line2 { flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; }
-  .ep-line2 .ep-chip { line-height: 16px; font-size: 11px; }
-  .ep-line2 .ep-when { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 15px; font-size: 11.5px; }
+  .ep-line2 .ep-chip { line-height: 16px; font-size: 12px; }
+  .ep-line2 .ep-when { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 15px; font-size: 12px; }
   .ep-text:has(.ep-prog) .ep-line2 .ep-when { display: none; }
   .ep-row .ep-prog { margin-top: 2px; }
   .ep-row { gap: 10px; }
@@ -883,7 +952,7 @@ html:not(.pc) .kt-next { inset-inline: 12px; width: auto; }
 .pack-path-row { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
 .pack-path-row .pack-path { flex: 1; min-width: 0; height: 40px; }
 .pack-path-row .btn { flex: none; min-height: 40px; }
-.pack-sources .row-actions .btn, .kt-pack .row-actions .btn { flex: 1 1 0; min-width: 0; min-height: 40px; justify-content: center; }
+.pack-sources .row-actions .btn, .kt-pack .row-actions .btn { flex: 1 1 0; min-height: 40px; justify-content: center; } /* (UIHUNT2: no min-width 0 — a label wider than half the row takes a line of its own) */
 .kt-pack .pack-picked .grow, .ep-sub-row .grow { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .kt-pack .pack-picked .name, .ep-sub-row .name { overflow-wrap: anywhere; }
 .pack-why { color: var(--md-on-surface-variant); }
@@ -932,7 +1001,7 @@ html:not(.pc) .kt-next { inset-inline: 12px; width: auto; }
 .sub-auto-box { margin-top: 16px; display: flex; flex-direction: column; gap: 4px; }
 .sub-auto-box .switch-row > span { display: flex; flex-direction: column; gap: 2px; }
 .kt-top button[data-icon="subtitles"] { position: relative; }
-.kt-dot { position: absolute; top: 4px; inset-inline-end: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--md-primary); color: var(--md-on-primary); font: 700 10px/16px var(--font-ui); text-align: center; pointer-events: none; }
+.kt-dot { position: absolute; top: 4px; inset-inline-end: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--md-primary); color: var(--md-on-primary); font: 700 12px/16px var(--font-ui); text-align: center; pointer-events: none; }
 .kt-auto-row { gap: 12px; } .kt-auto-row .grow { display: flex; flex-direction: column; min-width: 0; } .kt-auto-row .name { overflow-wrap: anywhere; }
 .kt-auto-wait { display: flex; align-items: center; gap: 8px; }
 /* «Sync to speech» in the subtitles sheet: the button (≥ 40 px, 48 on a phone), the app's own bar, the result line with its Undo. */
@@ -972,6 +1041,9 @@ html.pc .kt-sync .kt-sync-speech, html.pc .kt-sync-result .kt-sync-undo { min-he
 .cap-field .segmented button { height: 40px; min-width: 0; padding: 0 10px; white-space: normal; line-height: 1.15; }
 .cap-steprow { align-items: center; }
 .cap-step { display: inline-flex; align-items: center; gap: 6px; }
+/* (REL0265) The stepper is dir=ltr (− left, + right in every language): its own «inline start» is its left, so the sheet rows' «margin-inline-start: auto» put it on the right in Arabic too. Pushed to the row's end by the page's direction instead. */
+.sheet-body .cap-steprow > .cap-step:last-child { margin-left: auto; margin-right: 0; }
+html[dir='rtl'] .sheet-body .cap-steprow > .cap-step:last-child { margin-left: 0; margin-right: auto; }
 .cap-step .icon-btn { width: 40px; height: 40px; font-size: 20px; border-radius: var(--sh-full, 999px); background: var(--md-surface-container-high); }
 .cap-step output { min-width: 2.5em; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cap-text { width: 100%; min-height: 44px; box-sizing: border-box; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--md-outline-variant, rgba(127,127,127,.4)); background: var(--md-surface-container, transparent); color: inherit; font: inherit; }
@@ -997,7 +1069,7 @@ input.cap-swatch { background: none; }
 .cap-tile { position: relative; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--md-surface-container-high); cursor: pointer; min-height: 40px; }
 .cap-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cap-tile.off img { opacity: .3; filter: grayscale(1); }
-.cap-tile .cap-time { position: absolute; inset-inline-start: 6px; bottom: 6px; padding: 1px 6px; border-radius: 8px; background: rgba(0,0,0,.62); color: #fff; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.cap-tile .cap-time { position: absolute; inset-inline-start: 6px; bottom: 6px; padding: 1px 6px; border-radius: 8px; background: rgba(0,0,0,.62); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }
 .cap-tile .cap-offmark { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
 .cap-tile .cap-offmark svg { width: 32px; height: 32px; }
 .cap-tile-wait { display: block; width: 100%; height: 100%; background: linear-gradient(90deg, transparent, rgba(127,127,127,.18), transparent); }
@@ -1040,9 +1112,9 @@ html.pc .kt-fs-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--m
 .kt-fs-btn:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 1px; }
 .kt-fs-btn:disabled { opacity: .38; cursor: default; }
 .kt-fs-btn.on { color: var(--md-primary, #b9c3ff); }
-.kt-fs-sub { position: absolute; bottom: 2px; inset-inline: 0; text-align: center; font: 600 9px/1 ui-monospace, Menlo, monospace; color: var(--md-on-surface-variant, #c5c6d0); direction: ltr; pointer-events: none; }
+.kt-fs-sub { position: absolute; bottom: 2px; inset-inline: 0; text-align: center; font: 600 12px/1 ui-monospace, Menlo, monospace; color: var(--md-on-surface-variant, #c5c6d0); direction: ltr; pointer-events: none; }
 .kt-fs-btn.has-sub > b { transform: translateY(-4px); }
-.kt-fs-btn.ticked::after { content: '✓'; position: absolute; top: -4px; inset-inline-end: -2px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: var(--md-primary); color: var(--md-on-primary); animation: kt-fs-tick 1.4s ease forwards; }
+.kt-fs-btn.ticked::after { content: '✓'; position: absolute; top: -4px; inset-inline-end: -2px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: var(--md-primary); color: var(--md-on-primary); animation: kt-fs-tick 1.4s ease forwards; }
 @keyframes kt-fs-tick { 0% { transform: scale(.4); opacity: 0; } 15% { transform: scale(1); opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
 .kt-fs-btn.shake { animation: kt-fs-shake .35s ease; }
 @keyframes kt-fs-shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
@@ -1214,6 +1286,8 @@ html.pc .kt-sublang-sheet .kt-sublang-pick { min-height: 40px; }
 .kt-row.buttons, .kt-tools, .kt-top-tools, .kt-bottom { gap: var(--tap-gap, 8px); }
 @media (max-width: 340px) { .kt-top { gap: var(--tap-gap, 8px); padding-inline: 2px; } .kt-top .kt-title { min-width: 40px; } }
 .progress-ctl { gap: var(--tap-gap, 8px); }
+.progress-ctl > output { display: inline-grid; place-items: center; min-width: 4.5em; min-height: 48px; padding: 0 8px; font-variant-numeric: tabular-nums; } html.pc .progress-ctl > output { min-height: 40px; } /* (UIHUNT2: the stepper's value box — a written value reads as part of the control) */
+.kt-delay-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tap-gap, 8px); } .kt-delay-ctl > .btn { min-height: 48px; } html.pc .kt-delay-ctl > .btn { min-height: 40px; } /* (UIHUNT2: «No delay» beside the stepper, not a second value in it) */
 .cut-opts, .cut-nudges, .kt-shotpad .kt-fp-nav, .kt-fp-seg { gap: var(--tap-gap, 8px); }
 .cut-end { gap: var(--tap-gap, 8px) 10px; }
 body:has(.kt-player) .sheet:not(.as-menu):not(.update-sheet) > .sheet-head { padding-bottom: var(--tap-gap, 8px); }
@@ -1224,3 +1298,61 @@ body:has(.kt-player) .sheet-body > input[type=range] + * { margin-top: var(--tap
 html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
 .stream-tools { row-gap: var(--tap-gap, 8px); }
 .stream-group, .result-wrap { gap: var(--tap-gap, 8px); } /* (GAP2: the picker's rows and each row's Play button) */
+
+/* (The chosen filters above the results: one row, sideways, «Clear all» at its end.) */
+.chip-row.wrap.anime-active { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; } .anime-active::-webkit-scrollbar { display: none; }
+/* (PLY2) The subtitles list: a square check box per track (M3 checkbox: 18 px box, 2 px outline, 2 px corners, the
+   primary fill and an on-primary tick when on; the whole 48 px row is its target; a visible focus ring). */
+.kt-sublist .kt-subrow { min-height: 48px; align-items: center; gap: 12px; }
+input.kt-check { appearance: none; -webkit-appearance: none; flex: 0 0 18px; width: 18px; height: 18px; margin: 15px; border: 2px solid var(--md-on-surface-variant, #c4c7c5); border-radius: 2px; background: transparent; display: grid; place-content: center; cursor: pointer; }
+input.kt-check:checked { background: var(--md-primary); border-color: var(--md-primary); }
+input.kt-check:checked::after { content: ''; width: 10px; height: 5px; border: solid var(--md-on-primary, #fff); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
+/* (The focus ring on the ROW, so the focused box looks like every other box.) */
+input.kt-check:focus-visible { outline: none; }
+.kt-subrow:has(input.kt-check:focus-visible) { outline: 2px solid var(--md-primary); outline-offset: 1px; }
+.kt-subs-off { margin: 4px 0 8px; }
+.kt-sublist .kt-subrow > .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* (PLY2b) The Subtitles sheet: tracks only, the settings behind the gear beside the close button. */
+.kt-subsheet .sheet-head .kt-head-gear { margin: 0; }
+.kt-subsheet .kt-subhead { margin: 10px 4px 4px; font-size: 13px; font-weight: 650; letter-spacing: .01em; color: var(--md-primary); }
+.kt-sublist { display: grid; gap: 6px; }
+.kt-sublist .kt-subrow { padding: 4px 12px 4px 0; border-radius: 14px; background: var(--md-surface-container-high); border: 1px solid transparent; column-gap: 4px; }
+.kt-sublist .kt-subrow.on { background: color-mix(in srgb, var(--md-primary-container) 55%, transparent); border-color: color-mix(in srgb, var(--md-primary) 60%, transparent); color: var(--md-on-primary-container); }
+.kt-sublist .kt-subrow .name { font-size: 15px; font-weight: 550; line-height: 1.3; overflow-wrap: anywhere; }
+.kt-sublist .kt-subrow.on .name { font-weight: 700; }
+.kt-sublist .kt-submeta { font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+.kt-subadd-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.kt-subadd-head .kt-subhead { margin: 0 4px; }
+.kt-subadd-hint { margin: 0 4px 8px; }
+/* (One row of equal buttons, the icon over a short label; a narrow phone scrolls it sideways rather than squeeze it.) */
+.kt-sub-adds { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; padding: 2px 0 6px; }
+.kt-sub-adds::-webkit-scrollbar { display: none; }
+.kt-sub-adds > .kt-subadd { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; min-width: 0; padding: 6px 2px; border-radius: 16px; font-size: 12px; line-height: 1.15; white-space: normal; text-align: center; overflow-wrap: anywhere; }
+.kt-sub-adds > .kt-subadd > span { max-width: 100%; }
+.kt-sub-adds > .kt-subadd svg { width: 20px; height: 20px; }
+html.pc .kt-sub-adds > .kt-subadd { min-height: 48px; }
+/* (A computer: the tracks as a compact menu at the subtitles button.) */
+html.pc body:has(> .kt-player) > .sheet.as-menu.kt-subsheet { inset: auto; width: min(380px, calc(100vw - 32px)); max-width: none; height: auto; max-height: min(76vh, 600px); border-radius: 16px; }
+html.pc .sheet.as-menu.kt-subsheet .sheet-head { padding: 6px 6px 2px 14px; }
+html[dir='rtl'].pc .sheet.as-menu.kt-subsheet .sheet-head { padding: 6px 14px 2px 6px; }
+html.pc .sheet.as-menu.kt-subsheet .sheet-head h3 { flex: 1; font-size: 15px; font-weight: 650; color: var(--md-on-surface); }
+html.pc .sheet.as-menu.kt-subsheet .sheet-head .icon-btn { display: inline-grid; width: 40px; height: 40px; }
+html.pc .sheet.as-menu.kt-subsheet .kt-subrow { min-height: 40px; }
+/* (PLY2b) The subtitle settings leave the picture visible — the change is seen live on the playing video. */
+body:has(> .kt-player) > .sheet-scrim:has(+ .sheet.kt-subsettings) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* (PLY2b) While a sheet or menu is open over the player, the floating strip does not peek out from behind it. */
+body:has(> .sheet) .kt-player .kt-fstrip { visibility: hidden; }
+/* (PLY2b) The subtitle sheets: taller for whole rows, and a clean fading edge where the list goes on. */
+@media (orientation: portrait) { html:not(.pc) body:has(> .kt-player) > .sheet.kt-subsheet { max-height: 78vh; } }
+.kt-subsheet > .sheet-body { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); padding-bottom: 20px; }
+/* (Arabic: no letter spacing anywhere in these sheets — it breaks the joined letters.) */
+html[lang='ar'] .kt-subsheet, html[lang='ar'] .kt-subsheet * { letter-spacing: 0 !important; }
+/* (The app's Arabic face, Sultan, has a narrow space: at the small sizes of these labels the words ran together.) */
+html[lang='ar'] .kt-subsheet :is(.kt-subhead, .kt-submeta, .kt-subadd, .sheet-head h3, .hint, small) { word-spacing: .14em; }
+/* (PLY2b) Where the picture fills the screen (landscape, a computer), the first-run hint sits in the picture's upper part —
+   never over the subtitles at its bottom; upright, it stays in the black band under the picture. */
+@media (orientation: landscape) { .kt-player .kt-hint { top: max(72px, calc(var(--vr-t, 0px) + var(--vr-h, 100vh) * .14)); bottom: auto; } }
+html.pc .kt-player .kt-hint { top: max(72px, calc(var(--vr-t, 0px) + var(--vr-h, 100vh) * .14)); bottom: auto; }
+/* (KEYS1) A key read as a word in Arabic (المسافة): no tracking, the app's Arabic face for its letters. */
+html[lang='ar'] :is(.kt-key-chip, .sheet kbd) { letter-spacing: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, var(--font-ui, sans-serif); }

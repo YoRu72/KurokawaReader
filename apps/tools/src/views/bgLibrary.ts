@@ -15,7 +15,7 @@ import type { RGBA } from '../theme/themes';
 
 const CSS_ID = 'kt-bglib-css';
 const STYLE = `.bgl .abg-thumb{position:relative}
-.bgl-badge{position:absolute;inset-inline-start:6px;bottom:6px;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--md-surface-container-highest,var(--md-surface));color:var(--md-on-surface);box-shadow:0 0 0 1px var(--md-outline-variant)}
+.bgl-badge{position:absolute;inset-inline-start:6px;bottom:6px;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:var(--md-surface-container-highest,var(--md-surface));color:var(--md-on-surface);box-shadow:0 0 0 1px var(--md-outline-variant)}
 .bgl-missing .abg-thumb{opacity:.45}
 .bgl-icon{display:grid;place-items:center;opacity:1;background:color-mix(in srgb,var(--md-primary) 10%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--md-primary) 40%,transparent)}
 .bgl-icon svg{width:28px;height:28px;fill:none;stroke:var(--md-primary);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -52,8 +52,8 @@ html.pc .sheet.we-sheet{max-width:1040px;width:min(1040px,calc(100vw - 48px))}
 .we-tile canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:var(--sh-sm,10px);background:var(--md-surface-container-high,var(--md-surface));box-shadow:inset 0 0 0 1px var(--md-outline-variant)}
 .we-tile .we-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:2px}
 html[dir='rtl'] .we-tile .we-name{text-align:right}
-.we-tile .we-type{position:absolute;inset-inline-start:10px;top:10px;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--md-surface-container-highest,var(--md-surface));color:var(--md-on-surface);box-shadow:0 0 0 1px var(--md-outline-variant)}
-.we-tile .we-later{position:absolute;inset-inline-end:10px;top:10px;padding:2px 8px;border-radius:999px;font-size:11.5px;background:color-mix(in srgb,var(--md-tertiary,var(--md-primary)) 22%,var(--md-surface));color:var(--md-on-surface)}
+.we-tile .we-type{position:absolute;inset-inline-start:10px;top:10px;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:var(--md-surface-container-highest,var(--md-surface));color:var(--md-on-surface);box-shadow:0 0 0 1px var(--md-outline-variant)}
+.we-tile .we-later{position:absolute;inset-inline-end:10px;top:10px;padding:2px 8px;border-radius:999px;font-size:12px;background:color-mix(in srgb,var(--md-tertiary,var(--md-primary)) 22%,var(--md-surface));color:var(--md-on-surface)}
 .we-detail canvas{display:block;width:100%;max-width:640px;aspect-ratio:16/9;border-radius:var(--sh-md,14px);background:var(--md-surface-container-high,var(--md-surface))}
 .we-detail .sheet-body{display:flex;flex-direction:column;gap:10px}
 .we-tags{display:flex;flex-wrap:wrap;gap:6px}

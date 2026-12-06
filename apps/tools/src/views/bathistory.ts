@@ -33,7 +33,7 @@ const CSS = `
 .bat-hist-chart svg { display: block; width: 100%; height: 240px; border-radius: 12px; touch-action: pan-y; }
 .bat-hist-chart .grid { stroke: var(--md-outline-variant); stroke-width: 1; }
 .bat-hist-chart .lowline { stroke: var(--md-error); stroke-width: 1; stroke-dasharray: 3 4; opacity: .55; }
-.bat-hist-chart text { fill: var(--md-on-surface-variant); font-size: 11px; font-family: inherit; }
+.bat-hist-chart text { fill: var(--md-on-surface-variant); font-size: 12px; font-family: inherit; }
 .bat-hist-chart .ln { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .bat-hist-chart .ln.acc { stroke: var(--md-primary); }
 .bat-hist-chart .ln.low { stroke: var(--md-error); }

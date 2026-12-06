@@ -723,15 +723,34 @@
       return 'ok';
     });
     var s0 = await st().catch(function () { return {}; });
+    /* (DL1-C) The tray icon follows ONE setting, «Keep running in the background» (keepRunning; the page sends tray the
+       same): on → the icon shown, off → hidden. Before DL1 this drove the old «tray» flag alone; on Windows keepRunning
+       is on until the page says otherwise, so both are driven here. */
     await check('desktop: tray icon made, then hidden', !!s0.trayPossible && !mac, async function () {
       must(s0.trayPossible, s0.trayWhy || 'no tray here');
-      await kt.desktopPrefs({ tray: true, labels: { app: 'Kurokawa Tools', quit: 'Quit' } });
+      await kt.desktopPrefs({ keepRunning: true, tray: true, labels: { app: 'Kurokawa Tools', quit: 'Quit' } });
       var s1 = null; for (var i = 0; i < 25; i++) { s1 = await st(); if (s1.tray) break; await env.sleep(200); }
-      must(s1 && s1.tray, 'not made: ' + (s1 && s1.trayWhy));
-      await kt.desktopPrefs({ tray: false });
+      must(s1 && s1.tray && s1.keepRunning === true, 'not made with the setting on: ' + (s1 && s1.trayWhy) + ' keepRunning ' + (s1 && s1.keepRunning));
+      await kt.desktopPrefs({ keepRunning: false, tray: false });
       var s2 = null; for (var k = 0; k < 25; k++) { s2 = await st(); if (!s2.tray) break; await env.sleep(200); }
-      must(s2 && !s2.tray, 'still shown');
-      return 'made and hidden';
+      must(s2 && !s2.tray && s2.keepRunning === false, 'still shown with the setting off');
+      await kt.desktopPrefs({ keepRunning: true, tray: true });
+      var s3 = null; for (var j = 0; j < 25; j++) { s3 = await st(); if (s3.tray) break; await env.sleep(200); }
+      must(s3 && s3.tray, 'not shown again with the setting on');
+      return 'shown (on), hidden (off), shown again (on)';
+    });
+    /* (DL1-C) Closing the main window, decided by the same close_decision the window event uses (the window left open):
+       setting on with the icon → hide to the tray; off with downloads under way → the page asks; off with none → quit. */
+    await check('desktop: closing the window follows «Keep running in the background»', !!s0.trayPossible && !mac, async function () {
+      await kt.desktopPrefs({ keepRunning: true, tray: true });
+      for (var i = 0; i < 25; i++) { if ((await st()).tray) break; await env.sleep(200); }
+      var on = await env.invoke('kt_selftest_desk', { o: { act: 'closeAct', moving: 2 } });
+      await kt.desktopPrefs({ keepRunning: false, tray: false });
+      for (var k = 0; k < 25; k++) { if (!(await st()).tray) break; await env.sleep(200); }
+      var ask = await env.invoke('kt_selftest_desk', { o: { act: 'closeAct', moving: 2 } });
+      var quit = await env.invoke('kt_selftest_desk', { o: { act: 'closeAct', moving: 0 } });
+      must(on === 'hide' && ask === 'ask' && quit === 'quit', 'on: ' + on + ', off with downloads: ' + ask + ', off with none: ' + quit);
+      return 'on → hide; off + downloads → ask; off → quit';
     });
     await check('desktop: a hotkey registered, a bad one refused plainly', win, async function () {
       must(s0.shortcuts, 'global shortcuts not available here (' + s0.os + ')');

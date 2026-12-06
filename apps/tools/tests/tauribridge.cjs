@@ -62,7 +62,7 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   gif: ['kt_gif', ['o']], gifStills: ['kt_gif_stills', ['o']], gifCancel: ['kt_gif_cancel', ['id']],
   gifAddon: ['kt_gif_addon', ['o']], gifAddonCancel: ['kt_gif_addon_cancel', ['id']], gifAddonStatus: ['kt_gif_addon_status', []] };
 // (The shell's own events: no channel in the preload.)
-const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt'];
+const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell'];   // (onShell: DL1-C's tray actions, close note and question.)
 // (Preload methods the Tauri bridge has none of. Empty since Tools 0.21 P11 ported the safe-extraction engine —
 // archivePreflight, archiveShelf, archiveJob: extractcmds.rs over kt-core's extractjob.rs —; kept so a new Electron-only
 // call has to be named here.)
@@ -461,10 +461,11 @@ function loadBridge(boot) {
   }
   function fakeKt(bad) {
     let subs = []; let task = null; const disk = fakeDisk(); let doh = 'off'; let dnsCount = 0; let icon = null;
-    const desk = { prefs: { keepAwake: true, whenDone: 'nothing', notifyDone: true, tray: false, hotkeys: {} }, bound: [], mini: false, hk: [], openLog: [] };
+    // (keepRunning: true until the page says — as the Windows shell starts, DL1-C; the icon shown while it or tray is on.)
+    const desk = { prefs: { keepAwake: true, whenDone: 'nothing', notifyDone: true, tray: false, keepRunning: true, hotkeys: {} }, bound: [], mini: false, hk: [], openLog: [] };
     const p6 = {
       __desk: desk,
-      desktopPrefs: async (o) => { const P = desk.prefs; if ('keepAwake' in o) P.keepAwake = !!o.keepAwake; if (['nothing', 'quit', 'sleep', 'shutdown'].includes(o.whenDone)) P.whenDone = o.whenDone; if ('notifyDone' in o) P.notifyDone = !!o.notifyDone; if ('tray' in o) P.tray = !!o.tray;
+      desktopPrefs: async (o) => { const P = desk.prefs; if ('keepAwake' in o) P.keepAwake = !!o.keepAwake; if (['nothing', 'quit', 'sleep', 'shutdown'].includes(o.whenDone)) P.whenDone = o.whenDone; if ('notifyDone' in o) P.notifyDone = !!o.notifyDone; if ('tray' in o) P.tray = !!o.tray; if ('keepRunning' in o) P.keepRunning = !!o.keepRunning;
         const r = { ...P }; if (o.hotkeys) { P.hotkeys = o.hotkeys; desk.bound = []; const err = {}; for (const [m, a] of Object.entries(o.hotkeys)) { if (/AltGr/.test(a)) err[m] = 'key'; else desk.bound.push([a, m]); } if (Object.keys(err).length) r.hotkeyErrors = err; } r.hotkeys = P.hotkeys; return r; },
       mini: async (o) => { if (o.action === 'open') desk.mini = true; if (o.action === 'close') desk.mini = false; return { open: desk.mini }; },
       onHotkeyAdd: (cb) => { desk.hk.push(cb); return () => { desk.hk = desk.hk.filter((f) => f !== cb); }; },
@@ -529,7 +530,8 @@ function loadBridge(boot) {
       : o.act === 'cmd' ? (brTell({ kind: 'links', url: D.br.url, title: 'KR site', links: [{ href: cfg.base + '/site/file.epub', text: 'f', kind: 'a' }], ua: 'UA' }), true)
       : o.act === 'eval' ? (/magnet:/.test(o.js) ? brTell({ kind: 'download', url: JSON.parse(o.js.slice(16, -1)) }) : /"dl"/.test(o.js) ? brTell({ kind: 'download', url: cfg.base + '/site/file.epub', name: 'f.epub', referer: D.br.url, cookie: 'kr_site=1' }) : /"pop"/.test(o.js) ? (D.br.url = cfg.base + '/site/popup') : 0, true)
       : o.act === 'cookies' ? { cookie: 'kr_site=1', api: true, download: true } : o.act === 'close' ? (D.br = null, true) : undefined);
-    const deskAct = (o) => (o.act === 'state' ? { trayPossible: true, tray: D.prefs.tray, shortcuts: true, single: true, progressApi: true, os: 'linux', bound: D.bound } : o.act === 'hotkey' ? (D.hk.forEach((f) => f({ mode: o.mode, text: '' })), true)
+    const trayShown = () => !!(D.prefs.tray || D.prefs.keepRunning);
+    const deskAct = (o) => (o.act === 'closeAct' ? (D.prefs.keepRunning && trayShown() ? 'hide' : (o.moving || 0) > 0 ? 'ask' : 'quit') : o.act === 'state' ? { trayPossible: true, tray: trayShown(), keepRunning: D.prefs.keepRunning, shortcuts: true, single: true, progressApi: true, os: 'linux', bound: D.bound } : o.act === 'hotkey' ? (D.hk.forEach((f) => f({ mode: o.mode, text: '' })), true)
       : o.act === 'progress' ? true : o.act === 'awake' ? { awake: !!o.on, alive: !!o.on, how: 'systemd-inhibit' } : o.act === 'notify' ? true : o.act === 'windows' ? [{ label: 'main', visible: true, decorated: false }, ...(D.mini ? [{ label: 'mini', visible: true, decorated: false }] : [])]
       : o.act === 'second' ? (D.openLog.push(o.args[0], 'data:application/x-bittorrent;base64,ZDQ6aW5mb2Rl'), { ended: true, code: 0 }) : undefined);
     const env = { openLog: () => D.openLog, sleep: () => new Promise((ok) => setTimeout(ok, 2)), invoke: (cmd, args) => { sent2.push({ cmd, args }); if (cmd === 'kt_selftest_desk') return Promise.resolve(deskAct(args.o)); if (cmd === 'kt_selftest_site') return Promise.resolve(siteAct(args.o)); if (cmd === 'kt_selftest_browse') return Promise.resolve(brAct(args.o)); return Promise.resolve(cmd === 'kt_boot_times' ? { paint: 180, ready: 420, now: 900, line: 'paint 180 ms · ready 420 ms', colourAtStart: true } : cmd === 'kt_selftest_icon' ? { png: kt2.__icon() ? 9 : null, ico: [], dir: '/c', last: { window: true }, setIcon: true } : cmd === 'kt_selftest_write' ? kt2.__write(args) : cmd === 'kt_selftest_updatedl' ? { size: cfg.largeSize, resumedFrom: 1048576, ok: true, refused: 'kt-update:checksum', removedWhenRefused: true, noChecksum: 'kt-update:nochecksum', kind: 'bare', file: null } : undefined); }, doc, now: () => Date.now() };
@@ -566,8 +568,8 @@ function loadBridge(boot) {
     assert.equal(lib.verdict(res), bad ? 1 : 0);
     assert.ok(res.some((r) => r.name === 'remove' && r.ok) && res.some((r) => r.name === 'kt:tasks events' && r.ok));
     const p7 = res.filter((r) => /^archives:/.test(r.name));
-    const p6r = res.filter((r) => /^desktop:/.test(r.name));
-    assert.ok(p6r.length === 11 && p6r.every((r) => r.ok), 'the P6 checks against the pretend shell: ' + JSON.stringify(p6r.filter((r) => !r.ok)));
+    const p6r = res.filter((r) => /^desktop:/.test(r.name));   // (12 since DL1-C: «closing the window follows «Keep running in the background»».)
+    assert.ok(p6r.length === 12 && p6r.every((r) => r.ok), 'the P6 checks against the pretend shell: ' + JSON.stringify(p6r.filter((r) => !r.ok)));
     const p7b = res.filter((r) => /^browser:/.test(r.name));
     assert.ok(p7b.length === 7 && p7b.filter((r) => r.name !== 'browser: the app\'s requests carry the browser\'s cookies').every((r) => r.ok), 'the P7 browser checks against the pretend browser: ' + JSON.stringify(p7b.filter((r) => !r.ok)));
     assert.ok(sent2.filter((c) => c.cmd === 'kt_selftest_desk').every((c) => c.args && c.args.o && typeof c.args.o.act === 'string'), 'kt_selftest_desk takes its object under «o»');

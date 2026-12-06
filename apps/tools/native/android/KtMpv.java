@@ -18,8 +18,8 @@ import java.io.File;
 import is.xyz.mpv.MPVLib;
 
 /**
- * The Player add-on's engine on Android: mpv (libmpv, as mpv-android and the players built on it — mpvEx, REX
- * Player — use it), from the mpv pack. Its picture is drawn on a TextureView put behind the app's web view, which
+ * The Player add-on's engine on Android: mpv (libmpv, as mpv-android and the players built on it use it),
+ * from the mpv pack. Its picture is drawn on a TextureView put behind the app's web view, which
  * turns see-through while it plays, so the player's own controls, gestures and subtitles stay on top as they are.
  * mpv plays what the web view cannot: AC-3, E-AC-3, DTS, TrueHD, HEVC and 10-bit video, every Matroska feature,
  * the subtitles inside the file (ASS drawn by libass). The page drives it with commands and properties and hears
@@ -48,6 +48,8 @@ final class KtMpv {
         { "hwdec", null }, { "deband", null }, { "vf", "" }, { "sub-ass-override", "scale" }, { "blend-subtitles", "no" }, { "sub-ass-scale-with-window", "no" },
         { "audio-channels", null }, { "volume-max", "130" },
         { "cache", "=base" }, { "cache-secs", "1000" }, { "demuxer-readahead-secs", "1" }, { "demuxer-max-bytes", "=base" },
+        { "sub-fonts-dir", null }, { "sub-font", null },
+        { "sub-use-margins", "no" }, { "sub-ass-force-margins", "no" }, { "sub-pos", "100" },
     };
     // open-options:end
     private final java.util.Map<String, String> base = new java.util.HashMap<>();
@@ -79,6 +81,11 @@ final class KtMpv {
         // (Subtitles: libass for the file's own and those added; the page's renderer is left for the ones it draws.)
         MPVLib.setOptionString("sub-auto", "no");
         MPVLib.setOptionString("embeddedfonts", "yes");
+        // (PLY2) Plain subtitles inside the picture, never in the black bars (the bottom of an upright phone's screen).
+        MPVLib.setOptionString("sub-use-margins", "no"); MPVLib.setOptionString("sub-ass-force-margins", "no");
+        // (PLY2) The fonts folder (the reader's folder copied here, the app's own fonts) known before any file loads —
+        // the page sends it again with each open; libass reads it when it builds its renderer.
+        try { File fd = new File(a.getFilesDir(), "subfonts"); fd.mkdirs(); MPVLib.setOptionString("sub-fonts-dir", fd.getAbsolutePath()); } catch (Throwable ignored) {}
         long megs = Build.VERSION.SDK_INT >= 27 ? 64 : 32;
         MPVLib.setOptionString("demuxer-max-bytes", String.valueOf(megs << 20)); base.put("demuxer-max-bytes", String.valueOf(megs << 20));
         MPVLib.setOptionString("demuxer-max-back-bytes", String.valueOf(megs << 20));
@@ -94,7 +101,7 @@ final class KtMpv {
         String[][] props = {
             { "time-pos", "5" }, { "duration", "5" }, { "pause", "3" }, { "paused-for-cache", "3" }, { "speed", "5" }, { "volume", "5" }, { "mute", "3" },
             { "eof-reached", "3" }, { "demuxer-cache-time", "5" }, { "track-list", "1" }, { "video-params/w", "4" }, { "video-params/h", "4" },
-            { "chapter-list", "1" }, { "hwdec-current", "1" }, { "aid", "1" }, { "sid", "1" }, { "seeking", "3" }, { "core-idle", "3" },
+            { "chapter-list", "1" }, { "hwdec-current", "1" }, { "aid", "1" }, { "sid", "1" }, { "secondary-sid", "1" }, { "seeking", "3" }, { "core-idle", "3" },
         };
         for (String[] p : props) MPVLib.observeProperty(p[0], Integer.parseInt(p[1]));
         MPVLib.addObserver(new MPVLib.EventObserver() {

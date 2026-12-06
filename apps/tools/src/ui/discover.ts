@@ -141,7 +141,7 @@ export function continueCard(c: ContinueItem): HTMLElement {
   return el;
 }
 /** A colour from a name, the same each time (a tile with no picture yet). */
-export function hueOf(s: string): string { let n = 0; for (const ch of s) n = (n * 31 + ch.charCodeAt(0)) >>> 0; let hue = n % 360; if (hue >= 20 && hue <= 70) hue += 60; /* never the warm yellow / orange range */ return `hsl(${hue} 45% 32%)`; }
+export function hueOf(s: string): string { let n = 0; for (const ch of s) n = (n * 31 + ch.charCodeAt(0)) >>> 0; let hue = n % 360; if (hue >= 20 && hue <= 70) hue += 60; /* never the warm yellow / orange range */ return `hsl(${hue} 45% 26%)`; /* (UIHUNT2: 26 % — white text on the greenest hue still ≥ 4.5:1) */ }
 /** An episode's picture, 16:9, its number over it; the number alone, on a tint, when there is none
  *  (or it would spoil). A picture that fails to load leaves the number. */
 export function episodePic(src: string | undefined, label: string): HTMLElement {

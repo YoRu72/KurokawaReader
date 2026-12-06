@@ -8,6 +8,14 @@
 
 /** The player's default subtitle font: the app's own Uthman Taha Naskh (src/assets/fonts/UthmanTN1.woff2). */
 export const DEFAULT_SUB_FONT = 'KFGQPC Uthman Taha Naskh';
+/** (PLY2) The Arabic placeholder wanted first when the device has it (the user's folder, the app's fonts, a video's
+ *  attachments) — never shipped with the app; the app's own Uthman only when none is there. */
+export const PLACEHOLDER_AR: readonly string[] = ['Bahij Nassim'];
+/** The placeholder family among the names present (any case), else the app's own default. */
+export function placeholderFamily(present: Iterable<string>, wanted: readonly string[] = PLACEHOLDER_AR): string {
+  const have = new Set([...present].map((x) => x.trim().toLowerCase()));
+  return wanted.find((w) => have.has(w.toLowerCase())) ?? DEFAULT_SUB_FONT;
+}
 /** Where a font came from, in the order they are asked. */
 export type FontKind = 'file' | 'beside' | 'folder' | 'computer' | 'bundled';
 export const FONT_ORDER: FontKind[] = ['file', 'beside', 'folder', 'computer', 'bundled'];

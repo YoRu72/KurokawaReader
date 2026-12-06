@@ -267,6 +267,7 @@ pub fn status_of(v: &Value) -> ec::Status {
         bitfield: opt_text(v.get("bitfield")),
         num_pieces: text(v.get("numPieces")),
         piece_length: text(v.get("pieceLength")),
+        upload_length: text(v.get("uploadLength")),
     }
 }
 
@@ -846,12 +847,21 @@ impl Engine {
             let t = *g.first_seen.entry(st.gid.clone()).or_insert(now);
             ex.added_at = Some(t);
         }
-        if st.status == "complete" && ex.done_at.unwrap_or(0) == 0 {
+        if (st.status == "complete" || ec::torrent_finished(&st)) && ex.done_at.unwrap_or(0) == 0 {
             let t = *g.done_seen.entry(st.gid.clone()).or_insert(now);
             ex.done_at = Some(t);
         }
+        // (DL1-B) A finished torrent is «Done» when seeding is off — never «Seeding» — and «Done», not «Paused», once
+        // its seeding was stopped by the engine (list below).
+        let seed = truthy(g.config.get("seed"));
+        let stopped = kept.as_ref().map(|k| truthy(k.get("seedStopped"))).unwrap_or(false);
         drop(g);
-        task_value(&ec::task_core(&st, &ex, now), kept.as_ref())
+        let mut core = ec::task_core(&st, &ex, now);
+        core.state = ec::shown_state(&st, seed, stopped);
+        if core.state == "done" {
+            core.up_speed = 0;
+        }
+        task_value(&core, kept.as_ref())
     }
 
     /// kt:list: every download aria2 knows, newest first ([] while aria2c is not running).
@@ -873,6 +883,9 @@ impl Engine {
         // (Downloads finished since the last list, one file each, not torrents: named for what they are once the lock is
         // let go — desktop/sniff.cjs's rule, kt-core sniff.rs.)
         let mut to_sniff: Vec<(String, String)> = Vec::new();
+        let mut to_stop: Vec<String> = Vec::new();
+        // (DL1-B: downloads the stream engine has now are not stopped — asked before the lock, as task_of does.)
+        let watched: Vec<bool> = raw.iter().map(|v| crate::stream_hybrid::watching(&text(v.get("gid"))).is_some()).collect();
         {
             let mut g = self.lock();
             for v in raw.iter() {
@@ -889,6 +902,28 @@ impl Engine {
                         }
                     }
                 }
+            }
+            // (DL1-B) A finished torrent aria2 still runs while the settings say «no seeding», or past its ratio or time:
+            // stopped here (forcePause below) and kept as stopped, so it shows «Done» and stays stopped after a restart.
+            let rules = ec::seed_rules(&engine_config(&g.config));
+            for (i, v) in raw.iter().enumerate() {
+                let st = status_of(v);
+                if watched[i] || st.status != "active" || !ec::torrent_finished(&st) {
+                    continue;
+                }
+                let done_at = *g.done_seen.entry(st.gid.clone()).or_insert(now);
+                if !ec::seed_stop(&st, &rules, done_at, now) {
+                    continue;
+                }
+                let k = g.keep.entry(st.gid.clone()).or_insert_with(|| json!({}));
+                if let Value::Object(k) = k {
+                    k.insert("seedStopped".into(), json!(true));
+                    if !truthy(k.get("doneAt")) {
+                        k.insert("doneAt".into(), json!(done_at));
+                    }
+                }
+                kept_changed = true;
+                to_stop.push(st.gid.clone());
             }
             // (A magnet's metadata step followed by the real download: what was kept goes to the follower.)
             for v in raw.iter() {
@@ -912,6 +947,9 @@ impl Engine {
                 drop(g);
                 self.save_keep(&k);
             }
+        }
+        for gid in to_stop.iter() {
+            let _ = self.call("forcePause", vec![json!(gid)]);
         }
         // (A file whose name said nothing — «.bin», no extension, a «.php» — named for what it is, now that it is here.)
         for (gid, file) in to_sniff {
@@ -1273,6 +1311,31 @@ impl Engine {
         if seed_key("seed") || seed_key("seedRatio") || seed_key("seedMinutes") {
             let so = ec::seed_options(&engine_config(&config));
             let _ = self.call("changeGlobalOption", vec![opts_value(&so)]);
+            // (DL1-B) Seeding turned on: the torrents the engine stopped seed again, with the rules as they are now
+            // (each download keeps the options it was added with, so they are given to it too). Turned off: the next
+            // list stops every finished torrent still running.
+            if truthy(config.get("seed")) {
+                let gids: Vec<String> = {
+                    let mut g = self.lock();
+                    let mut out = Vec::new();
+                    for (gid, k) in g.keep.iter_mut() {
+                        if let Value::Object(k) = k {
+                            if k.remove("seedStopped").is_some() {
+                                out.push(gid.clone());
+                            }
+                        }
+                    }
+                    out
+                };
+                if !gids.is_empty() {
+                    let all = self.lock().keep.clone();
+                    self.save_keep(&all);
+                }
+                for gid in gids {
+                    let _ = self.call("changeOption", vec![json!(gid), opts_value(&so)]);
+                    let _ = self.call("unpause", vec![json!(gid)]);
+                }
+            }
         }
         Ok(())
     }

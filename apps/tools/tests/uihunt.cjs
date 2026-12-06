@@ -68,6 +68,7 @@ function hunt({ phone, rtl }) {
   if (phone) for (const e of ctl) { if (e.classList.contains('dc-dot') || (e.tagName === 'INPUT' && e.type === 'checkbox' && e.closest('label'))) continue; if (e.tagName === 'A' && !e.classList.length && e.closest('p, small, li:not(.row)')) continue; const r = e.getBoundingClientRect(); if ((r.height < 40 || r.width < 40) && !(e.tagName === 'A' && e.closest('p, small'))) add('small-target', e, `${Math.round(r.width)}x${Math.round(r.height)}`); }
   const rows = new Map(); for (const e of ctl) { if (e.tagName === 'INPUT' && e.type === 'checkbox') continue; const p = e.parentElement; if (!p) continue; (rows.get(p) || rows.set(p, []).get(p)).push(e); }
   for (const [p, es] of rows) {
+    if (p.closest('.bottom-nav, .nav-rail')) continue; // joined tab slots by design (sizewalk declares tabs joined; the pills inside keep their gap)
     const bs = es.map((e) => ({ e, r: e.getBoundingClientRect() }));
     for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
       const a = bs[i].r, b = bs[j].r; if (Math.abs(a.top - b.top) > 8 && Math.abs(a.bottom - b.bottom) > 8) continue; // not the same line

@@ -4,61 +4,72 @@
 // letters, digits and punctuation (KeyS, Digit1, Comma — so an Arabic or any other layout works the same), the key's
 // own name for the named keys (ArrowLeft, PrintScreen, Space, Home). Pure: tested alone.
 
-export type KeyGroup = 'playback' | 'seeking' | 'subsSound' | 'pictures' | 'window';
+export type KeyGroup = 'playback' | 'sound' | 'subtitles' | 'picture' | 'pictures' | 'window' | 'seeking';
 export interface KeyAction { id: string; group: KeyGroup; label: string; keys: string[]; /** Not changeable (listed only). */ fixed?: boolean }
-/** `label`: a string key of the app's (i18n). */
+/** `label`: a string key of the app's (i18n). (KEYS1: «everything has a job» — every action has a default key; + and −
+ *  are the volume (the owner's choice), the speed lives on [ ] { } and Backspace as in mpv; Ctrl+± the audio delay,
+ *  Alt+± the zoom, PgUp/PgDn the chapters, as in mpv.) */
 export const KEY_ACTIONS: KeyAction[] = [
   { id: 'playPause', group: 'playback', label: 'scPlayPause', keys: ['Space', 'KeyK'] },
   { id: 'speedUp', group: 'playback', label: 'scSpeedUp', keys: ['BracketRight', 'Shift+Period'] },
   { id: 'speedDown', group: 'playback', label: 'scSpeedDown', keys: ['BracketLeft', 'Shift+Comma'] },
-  { id: 'speedUpFine', group: 'playback', label: 'scSpeedUpFine', keys: ['Shift+Equal'] },
-  { id: 'speedDownFine', group: 'playback', label: 'scSpeedDownFine', keys: ['Minus'] },
-  { id: 'speedReset', group: 'playback', label: 'scSpeedReset', keys: ['Equal'] },
+  { id: 'speedUpFine', group: 'playback', label: 'scSpeedUpFine', keys: ['Shift+BracketRight'] },
+  { id: 'speedDownFine', group: 'playback', label: 'scSpeedDownFine', keys: ['Shift+BracketLeft'] },
+  { id: 'speedReset', group: 'playback', label: 'scSpeedReset', keys: ['Backspace'] },
   { id: 'next', group: 'playback', label: 'scNext', keys: ['KeyN'] },
   { id: 'prev', group: 'playback', label: 'scPrev', keys: ['KeyP'] },
-  { id: 'seekFwd', group: 'seeking', label: 'scSeekFwd', keys: ['ArrowRight', 'KeyL'] },
-  { id: 'seekBack', group: 'seeking', label: 'scSeekBack', keys: ['ArrowLeft', 'KeyJ'] },
-  { id: 'seekFwdLong', group: 'seeking', label: 'scSeekFwdLong', keys: ['Shift+ArrowRight'] },
-  { id: 'seekBackLong', group: 'seeking', label: 'scSeekBackLong', keys: ['Shift+ArrowLeft'] },
-  { id: 'frameFwd', group: 'seeking', label: 'frameForward', keys: ['Period', 'KeyE'] },
-  { id: 'frameBack', group: 'seeking', label: 'frameBack', keys: ['Comma'] },
-  { id: 'home', group: 'seeking', label: 'scHome', keys: ['Home'] },
-  { id: 'end', group: 'seeking', label: 'scEnd', keys: ['End'] },
-  { id: 'seekPercent', group: 'seeking', label: 'scSeekPercent', keys: ['Digit0'], fixed: true },
-  { id: 'showTime', group: 'seeking', label: 'scShowTime', keys: ['KeyT'] },
-  { id: 'bookmark', group: 'seeking', label: 'addBookmark', keys: ['Shift+KeyB'] },
-  { id: 'volUp', group: 'subsSound', label: 'scVolUp', keys: ['ArrowUp'] },
-  { id: 'volDown', group: 'subsSound', label: 'scVolDown', keys: ['ArrowDown'] },
-  { id: 'mute', group: 'subsSound', label: 'scMute', keys: ['KeyM'] },
-  { id: 'nextSub', group: 'subsSound', label: 'scNextSub', keys: ['KeyV'] },
-  { id: 'nextAudio', group: 'subsSound', label: 'scNextAudio', keys: ['KeyB'] },
-  { id: 'subDelayMinus', group: 'subsSound', label: 'scSubEarlier', keys: ['KeyZ', 'KeyG'] },
-  { id: 'subDelayPlus', group: 'subsSound', label: 'scSubLater', keys: ['KeyX', 'KeyH'] },
-  { id: 'syncHeard', group: 'subsSound', label: 'scSyncHeard', keys: ['Shift+KeyH'] },
-  { id: 'syncSeen', group: 'subsSound', label: 'scSyncSeen', keys: ['Shift+KeyJ'] },
-  { id: 'subPrev', group: 'subsSound', label: 'scSubPrev', keys: ['Ctrl+ArrowLeft'] },
-  { id: 'subNext', group: 'subsSound', label: 'scSubNext', keys: ['Ctrl+ArrowRight'] },
+  { id: 'volUp', group: 'sound', label: 'scVolUp', keys: ['ArrowUp', 'Shift+Equal', 'Equal', 'NumpadAdd'] },
+  { id: 'volDown', group: 'sound', label: 'scVolDown', keys: ['ArrowDown', 'Minus', 'NumpadSubtract'] },
+  { id: 'mute', group: 'sound', label: 'scMute', keys: ['KeyM'] },
+  { id: 'nextAudio', group: 'sound', label: 'scNextAudio', keys: ['KeyB'] },
+  { id: 'audioDelayPlus', group: 'sound', label: 'scAudioDelayPlus', keys: ['Ctrl+Equal', 'Ctrl+Shift+Equal', 'Ctrl+NumpadAdd'] },
+  { id: 'audioDelayMinus', group: 'sound', label: 'scAudioDelayMinus', keys: ['Ctrl+Minus', 'Ctrl+NumpadSubtract'] },
+  { id: 'nextSub', group: 'subtitles', label: 'scNextSub', keys: ['KeyV'] },
+  { id: 'toggleSubs', group: 'subtitles', label: 'scToggleSubs', keys: ['KeyT'] },
+  { id: 'subDelayMinus', group: 'subtitles', label: 'scSubEarlier', keys: ['KeyZ', 'KeyG'] },
+  { id: 'subDelayPlus', group: 'subtitles', label: 'scSubLater', keys: ['KeyX', 'KeyH'] },
+  { id: 'syncHeard', group: 'subtitles', label: 'scSyncHeard', keys: ['Shift+KeyH'] },
+  { id: 'syncSeen', group: 'subtitles', label: 'scSyncSeen', keys: ['Shift+KeyJ'] },
+  { id: 'subPrev', group: 'subtitles', label: 'scSubPrev', keys: ['Ctrl+ArrowLeft'] },
+  { id: 'subNext', group: 'subtitles', label: 'scSubNext', keys: ['Ctrl+ArrowRight'] },
+  { id: 'zoomIn', group: 'picture', label: 'scZoomIn', keys: ['Alt+Equal', 'Alt+Shift+Equal', 'Alt+NumpadAdd'] },
+  { id: 'zoomOut', group: 'picture', label: 'scZoomOut', keys: ['Alt+Minus', 'Alt+NumpadSubtract'] },
+  { id: 'zoomReset', group: 'picture', label: 'scZoomReset', keys: ['Alt+Backspace'] },
+  { id: 'crop', group: 'picture', label: 'scCrop', keys: ['KeyC'] },
+  { id: 'rotate', group: 'picture', label: 'scRotate', keys: ['KeyR'] },
   { id: 'savePicture', group: 'pictures', label: 'scSavePicture', keys: ['KeyS', 'Shift+KeyS', 'PrintScreen'] },
   { id: 'savePictureClean', group: 'pictures', label: 'scSavePictureClean', keys: ['Shift+PrintScreen'] },
   { id: 'shotSheet', group: 'pictures', label: 'scShotSheet', keys: ['Ctrl+PrintScreen'] },
   { id: 'frameStrip', group: 'pictures', label: 'scFrameStrip', keys: ['Ctrl+Shift+KeyF'] },
   { id: 'clipMark', group: 'pictures', label: 'scClipMark', keys: ['Ctrl+KeyT'] },
   { id: 'captureScenes', group: 'pictures', label: 'capTitle', keys: ['Ctrl+Shift+KeyT'] },
-  { id: 'toggleShotSubs', group: 'pictures', label: 'scToggleShotSubs', keys: [] },
-  { id: 'toggleClipSubs', group: 'pictures', label: 'scToggleClipSubs', keys: [] },
+  { id: 'toggleShotSubs', group: 'pictures', label: 'scToggleShotSubs', keys: ['Ctrl+Shift+KeyS'] },
+  { id: 'toggleClipSubs', group: 'pictures', label: 'scToggleClipSubs', keys: ['Ctrl+Shift+KeyC'] },
   { id: 'abLoop', group: 'pictures', label: 'toolAbLoop', keys: ['KeyA'] },
   { id: 'setA', group: 'pictures', label: 'abSetA', keys: ['KeyI'] },
   { id: 'setB', group: 'pictures', label: 'abSetB', keys: ['KeyO'] },
   { id: 'clearAb', group: 'pictures', label: 'scClearAb', keys: ['Backslash'] },
   { id: 'abStrip', group: 'pictures', label: 'scAbStrip', keys: ['Shift+KeyA'] },
   { id: 'fullscreen', group: 'window', label: 'fullscreen', keys: ['KeyF'] },
-  { id: 'crop', group: 'window', label: 'scCrop', keys: ['KeyC'] },
-  { id: 'rotate', group: 'window', label: 'scRotate', keys: ['KeyR'] },
   { id: 'info', group: 'window', label: 'mediaInfo', keys: ['Shift+KeyI'] },
   { id: 'help', group: 'window', label: 'shortcutsTitle', keys: ['Shift+Slash'] },
   { id: 'close', group: 'window', label: 'scClose', keys: ['Escape'], fixed: true },
+  { id: 'seekFwd', group: 'seeking', label: 'scSeekFwd', keys: ['ArrowRight', 'KeyL'] },
+  { id: 'seekBack', group: 'seeking', label: 'scSeekBack', keys: ['ArrowLeft', 'KeyJ'] },
+  { id: 'seekFwdLong', group: 'seeking', label: 'scSeekFwdLong', keys: ['Shift+ArrowRight'] },
+  { id: 'seekBackLong', group: 'seeking', label: 'scSeekBackLong', keys: ['Shift+ArrowLeft'] },
+  { id: 'chapterNext', group: 'seeking', label: 'scChapterNext', keys: ['PageUp'] },
+  { id: 'chapterPrev', group: 'seeking', label: 'scChapterPrev', keys: ['PageDown'] },
+  { id: 'frameFwd', group: 'seeking', label: 'frameForward', keys: ['Period', 'KeyE'] },
+  { id: 'frameBack', group: 'seeking', label: 'frameBack', keys: ['Comma'] },
+  { id: 'home', group: 'seeking', label: 'scHome', keys: ['Home'] },
+  { id: 'end', group: 'seeking', label: 'scEnd', keys: ['End'] },
+  { id: 'seekPercent', group: 'seeking', label: 'scSeekPercent', keys: ['Digit0'], fixed: true },
+  // (PLY2b: T is the owner's subtitles on/off; the time moved to Shift+O, mpv's own «show the progress» key.)
+  { id: 'showTime', group: 'seeking', label: 'scShowTime', keys: ['Shift+KeyO'] },
+  { id: 'bookmark', group: 'seeking', label: 'addBookmark', keys: ['Shift+KeyB'] },
 ];
-export const KEY_GROUPS: KeyGroup[] = ['playback', 'seeking', 'subsSound', 'pictures', 'window'];
+export const KEY_GROUPS: KeyGroup[] = ['playback', 'sound', 'subtitles', 'picture', 'pictures', 'window', 'seeking'];
 const NAMED = new Set(['Space', 'Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'Insert', 'Home', 'End', 'PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PrintScreen', 'Pause', 'ScrollLock', 'ContextMenu']);
 
 /** A key event as a combo (null for a modifier alone). The physical key for letters, digits and punctuation. */
@@ -73,8 +84,15 @@ export function comboOf(e: { key: string; code: string; ctrlKey?: boolean; metaK
   return [(e.ctrlKey || e.metaKey) && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', k].filter(Boolean).join('+');
 }
 /** A combo as the reader reads it: «Ctrl+Shift+T», «,», «PrtSc». */
+/** (KEYS1) A shifted punctuation key read as the character it types on the usual layout: Shift+= is «+», Shift+] «}». */
+const SHIFTED: Record<string, string> = { Equal: '+', BracketRight: '}', BracketLeft: '{', Slash: '?', Period: '>', Comma: '<', Semicolon: ':', Quote: '"', Backquote: '~', Minus: '_' };
+/** The words a key may be read with in the reader's language (only Space has one: the rest are printed on the keys). */
+let keyWords: Record<string, string> = {};
+export const setKeyWords = (w: Record<string, string>): void => { keyWords = w; };
 export function comboLabel(c: string): string {
-  const SYM: Record<string, string> = { Comma: ',', Period: '.', Slash: '/', Backslash: '\\', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Semicolon: ';', Quote: "'", Backquote: '`', Space: 'Space', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', PrintScreen: 'PrtSc', Escape: 'Esc', Delete: 'Del', PageUp: 'PgUp', PageDown: 'PgDn' };
+  const parts0 = c.split('+'); const last = parts0[parts0.length - 1];
+  if (parts0.includes('Shift') && SHIFTED[last]) { const rest = parts0.filter((x) => x !== 'Shift' && x !== last); return [...rest, SHIFTED[last]].join('+'); }
+  const SYM: Record<string, string> = { Comma: ',', Period: '.', Slash: '/', Backslash: '\\', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Semicolon: ';', Quote: "'", Backquote: '`', Space: 'Space', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', PrintScreen: 'PrtSc', Escape: 'Esc', Delete: 'Del', PageUp: 'PgUp', PageDown: 'PgDn', NumpadAdd: 'Num +', NumpadSubtract: 'Num −', Backspace: '⌫ Backspace', Enter: '↵ Enter', ...keyWords };
   return c.split('+').map((p) => (/^Key[A-Z]$/.test(p) ? p.slice(3) : /^Digit\d$/.test(p) ? p.slice(5) : SYM[p] ?? p)).join('+');
 }
 /** Keys the player may not take, and why (a string key): the system's and the app's own. */
@@ -89,7 +107,16 @@ export function reservedWhy(c: string): string | null {
 export type Custom = Partial<Record<string, string[]>>;
 /** The table in force: each action's keys (the reader's where set). */
 export function keysOf(custom: Custom = {}): Record<string, string[]> {
-  const out: Record<string, string[]> = {}; for (const a of KEY_ACTIONS) out[a.id] = a.fixed ? a.keys : custom[a.id] ?? a.keys; return out;
+  // (KEYS1: a key the reader gave another action wins over a default that came later — that default is left out, and
+  // flagged in the table: collisions().)
+  const taken = new Set(Object.entries(custom).flatMap(([, ks]) => ks ?? []));
+  const out: Record<string, string[]> = {}; for (const a of KEY_ACTIONS) out[a.id] = a.fixed ? a.keys : custom[a.id] ?? a.keys.filter((k) => !taken.has(k)); return out;
+}
+/** The default keys left out because the reader gave them to another action (by action). */
+export function collisions(custom: Custom = {}): Record<string, string[]> {
+  const taken = new Set(Object.entries(custom).flatMap(([, ks]) => ks ?? [])); const out: Record<string, string[]> = {};
+  for (const a of KEY_ACTIONS) { if (a.fixed || custom[a.id]) continue; const lost = a.keys.filter((k) => taken.has(k)); if (lost.length) out[a.id] = lost; }
+  return out;
 }
 /** The action a combo runs (digits 0–9 are «seekPercent»). */
 export function actionFor(c: string | null, custom: Custom = {}): string | null {

@@ -96,7 +96,9 @@ export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayO
   const eng = getEngine();
   // (A download still coming, played from where the user is — a card's Stream button —: the player's own screen opens at
   // once and waits for the stream's address and first data; Back there stops it and leaves the page as it was.)
-  if (!extra.start && x.state !== 'done' && eng.streamUrl) {
+  const { fileComplete } = await import('../player/source');
+  // (PLY2: a file whole on disk is played as a local file — the task stopped or paused or not, the engine running or not.)
+  if (!extra.start && !fileComplete(x, fileIndex) && eng.streamUrl) {
     const { openStart } = await import('../player/starting'); const first = x.files.find((g) => g.index === fileIndex) ?? x.files[0];
     const start = openStart({ title: first?.path.split('/').pop() ?? x.name, meta: x.meta, onCancel: () => undefined }); start.status(t('streamStarting'));
     try { await playTaskFile(x, fileIndex, { ...extra, start }); } catch (e) { start.fail(String((e as Error).message ?? e), { retry: () => void playTaskFile(x, fileIndex, { ...extra, start }) }); }
@@ -104,9 +106,9 @@ export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayO
   } const f = x.files.find((g) => g.index === fileIndex) ?? x.files[0]; const name = f?.path.split('/').pop() ?? x.name;
   const localOf = (g: { index: number }) => localPathOf(x, g.index);
   const { localFileUrl } = await import('../player/files');
-  const urlOf = async (g: { index: number; path: string; done: number; size: number }) => { const lp = localOf(g); if (x.state === 'done' && lp) { const u = await localFileUrl(lp); if (u) return u; } if (eng.streamUrl) return eng.streamUrl(x.id, g.index); return null; };
+  const urlOf = async (g: { index: number; path: string; done: number; size: number }) => { const lp = localOf(g); if (fileComplete(x, g.index) && lp) { const u = await localFileUrl(lp); if (u) return u; } if (eng.streamUrl) return eng.streamUrl(x.id, g.index); return null; };
   const url = f ? await urlOf(f) : null; if (!url) { if (extra.start) { extra.start.fail(t('playerCantPlay'), { another: extra.another ?? extra.after }); return; } if (eng.open) await eng.open(x.id, fileIndex); else toast(t('playerCantPlay'), 'error'); return; }
   const vids = x.files.filter((g) => isVideo(g.path) && g.priority > 0);
-  const playlist = vids.length > 1 ? await Promise.all(vids.map(async (g) => ({ url: (await urlOf(g)) ?? '', name: g.path.split('/').pop() ?? g.path, localPath: localOf(g), task: x, fileIndex: g.index }))) : undefined;
-  await openPlayer(url, name, { task: x, fileIndex, localPath: x.state === 'done' ? localOf(f) : undefined, playlist: playlist?.filter((p) => p.url), ...extra });
+  const playlist = vids.length > 1 ? await Promise.all(vids.map(async (g) => ({ url: (await urlOf(g)) ?? '', name: g.path.split('/').pop() ?? g.path, localPath: fileComplete(x, g.index) ? localOf(g) : undefined, task: x, fileIndex: g.index }))) : undefined;
+  await openPlayer(url, name, { task: x, fileIndex, localPath: f && fileComplete(x, f.index) ? localOf(f) : undefined, playlist: playlist?.filter((p) => p.url), ...extra });
 }

@@ -119,7 +119,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const label = await p.$eval('.kt-skipseg', (b) => b.textContent).catch(() => null);
     ok(`${tag}: entering the intro → the button «${ar ? 'تخطّي المقدمة' : 'Skip intro'}»`, (await visible(p)) && label === (ar ? 'تخطّي المقدمة' : 'Skip intro'), label);
     // (With the controls showing, and then hidden: never over them, never over the subtitle.)
-    await p.keyboard.press('t'); await sleep(350);
+    // (The controls shown by a key — the volume up and back down; «T», used here before, is the subtitles' own key now and
+    // would take the line away.)
+    await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowDown'); await sleep(350);
     const withControls = { btn: await rect(p, '.kt-skipseg'), bar: await rect(p, '.kt-bottom'), cue: await rect(p, '.kt-subs:not(.top) .kt-cue'), hidden: await p.evaluate(() => document.querySelector('.kt-player').classList.contains('hide-ui')) };
     ok(`${tag}: controls shown: clear of them and of the subtitle`, !withControls.hidden && !!withControls.cue && apart(withControls.btn, withControls.bar) && apart(withControls.btn, withControls.cue), withControls);
     ok(`${tag}: tall enough to touch (≥ ${kind === 'pc' ? 40 : 48} px)`, withControls.btn && withControls.btn.h >= (kind === 'pc' ? 40 : 48), withControls.btn);

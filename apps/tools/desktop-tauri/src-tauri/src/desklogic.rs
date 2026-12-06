@@ -31,11 +31,15 @@ pub struct Prefs {
     pub when_done: String,
     pub notify_done: bool,
     pub tray: bool,
+    /// (DL1-C) «Keep running in the background»: closing the window hides it to the tray, downloads go on.
+    pub keep_running: bool,
+    /// (DL1-C) The one-time note «still running in the tray» already shown.
+    pub close_noted: bool,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { keep_awake: true, when_done: "nothing".to_string(), notify_done: true, tray: false }
+        Prefs { keep_awake: true, when_done: "nothing".to_string(), notify_done: true, tray: false, keep_running: keep_running_default(OS_NOW), close_noted: false }
     }
 }
 
@@ -491,6 +495,52 @@ pub fn site_hit(url: &str, marker: &str) -> bool {
     url.contains(marker)
 }
 
+/* ---------- (DL1-C) closing the window ---------- */
+
+/// This system's name as the rules take it.
+pub const OS_NOW: &str = if cfg!(target_os = "windows") { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" };
+
+/// «Keep running in the background» before the page has said: on for Windows, off elsewhere.
+pub fn keep_running_default(os: &str) -> bool {
+    os == "windows"
+}
+
+/// (DL1-C) Whether the app's tray icon is made: «Keep running in the background» on (the page sends the old `tray`
+/// flag the same), or Device battery's background. Off → no icon, so the self-test's «made, then hidden» sees it go.
+pub fn tray_wanted(tray: bool, keep_running: bool, battery: bool) -> bool {
+    tray || keep_running || battery
+}
+
+/// What closing the main window does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloseAct {
+    /// Hidden to the tray; the app and its downloads go on. `note`: the one-time «still running» note is shown.
+    Hide { note: bool },
+    /// Closed (the app quits).
+    Quit,
+    /// Downloads under way and the app not kept: the page asks first.
+    Ask,
+    /// Another part keeps the window (the screen translator's own close-to-tray): nothing done here.
+    Leave,
+}
+
+/// `keep`: the setting (or Device battery's own background); `tray_ok`: a tray icon is there (without one the app
+/// could not be reached again, so it is never hidden); `moving`: downloads under way; `other_keeps`: the screen
+/// translator hides the window itself; `noted`: the note was shown once already.
+pub fn close_act(keep: bool, tray_ok: bool, moving: usize, other_keeps: bool, noted: bool) -> CloseAct {
+    if keep && tray_ok {
+        return CloseAct::Hide { note: !noted };
+    }
+    if other_keeps {
+        return CloseAct::Leave;
+    }
+    if moving > 0 {
+        CloseAct::Ask
+    } else {
+        CloseAct::Quit
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -662,5 +712,24 @@ mod tests {
         assert!(site_hit("https://anilist.co/api/v2/oauth/pin#access_token=abc", "access_token="));
         assert!(!site_hit("https://anilist.co/login", "access_token="));
         assert!(site_hit("https://x/", ""));
+    }
+
+    #[test]
+    fn dl1_close_to_tray() {
+        // (Before DL1 closing hid the window only with Device battery's background AND the downloads' tray icon on.)
+        assert!(keep_running_default("windows") && !keep_running_default("linux") && !keep_running_default("macos"));
+        assert_eq!(close_act(true, true, 0, false, false), CloseAct::Hide { note: true });
+        assert_eq!(close_act(true, true, 3, false, true), CloseAct::Hide { note: false });
+        // No tray icon: never hidden (it could not be reached again).
+        assert_eq!(close_act(true, false, 0, false, false), CloseAct::Quit);
+        assert_eq!(close_act(true, false, 2, false, false), CloseAct::Ask);
+        // Off: quits, after a question only while something downloads.
+        assert_eq!(close_act(false, true, 0, false, false), CloseAct::Quit);
+        assert_eq!(close_act(false, true, 1, false, false), CloseAct::Ask);
+        // The screen translator's own close-to-tray is left to it.
+        assert_eq!(close_act(false, true, 1, true, false), CloseAct::Leave);
+        assert!(Prefs::default().keep_running == keep_running_default(OS_NOW) && !Prefs::default().close_noted);
+        // The icon: the one setting on → shown; off (the page sends tray the same) → hidden, unless Device battery keeps it.
+        assert!(tray_wanted(false, true, false) && !tray_wanted(false, false, false) && tray_wanted(false, false, true));
     }
 }

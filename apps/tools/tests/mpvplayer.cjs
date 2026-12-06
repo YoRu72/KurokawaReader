@@ -38,6 +38,8 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary');   // (the player is built in: no add-on to fetch)
   await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 });
   const calls = () => p.evaluate(() => window.__calls);
+  // (PLY2: the open waits for the subtitle fonts to be put in mpv's folder first.)
+  await p.waitForFunction(() => window.__calls.some((x) => x[0] === 'open'), null, { timeout: 8000 }).catch(() => undefined);
   let c = await calls(); const open = c.find((x) => x[0] === 'open'); console.log('open:', JSON.stringify(open));
   check('opened in mpv, by its path', open && /Film\.mkv$/.test(open[1]));
   check('the preferred subtitle languages handed to mpv', open && /ar,ara,en,eng/.test(open[2].slang));
@@ -62,14 +64,14 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.waitForSelector('.sheet .dest-row', { timeout: 4000 });
   const subs = await p.$$eval('.sheet .dest-row', (e) => e.map((x) => x.innerText.replace(/\s+/g, ' ').trim())); console.log('subtitles:', JSON.stringify(subs));
   check('the file\'s own subtitles listed', subs.some((x) => /Arabic/.test(x)) && subs.some((x) => /English/.test(x)));
-  await p.locator('.sheet .dest-row', { hasText: 'English' }).first().locator('input').check(); await p.waitForTimeout(200); c = await calls();
-  check('one chosen → mpv sid', c.some((x) => x[0] === 'set' && x[1] === 'sid' && x[2] === '2'));
+  await p.locator('.sheet .dest-row', { hasText: 'English' }).first().locator('input').click();  /* (PLY2: a click — the row then mirrors what mpv says; this stub says nothing back) */ await p.waitForTimeout(200); c = await calls();
+  check('one ticked → mpv shows it (PLY2: Arabic is on, so English takes the second slot, secondary-sid)', c.some((x) => x[0] === 'set' && (x[1] === 'sid' || x[1] === 'secondary-sid') && x[2] === '2'));
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
-  // REX's tools: the scissors on the bar, the grid of every tool, the bar's layout changed, frame navigation on mpv.
+  // The player's tools: the scissors on the bar, the grid of every tool, the bar's layout changed, frame navigation on mpv.
   check('the scissors (cut) on the bar', !!(await p.$('.kt-tools button[aria-label="Cut"]')));
   await p.click('.kt-bottom button[aria-label="Tools"]'); await p.waitForSelector('.kt-tool-grid');
   const tools = await p.$$eval('.kt-tool-grid .kt-tool', (e) => e.map((x) => x.textContent.trim())); console.log('tools:', tools.length, tools.join(' | '));
-  check('every tool of REX\'s legend in the grid', ['Chapters / bookmarks', 'Playback speed', 'Decoder', 'Screen rotation', 'Frame navigation', 'Video zoom', 'Aspect ratio', 'Lock', 'Audio tracks', 'Subtitles', 'Current chapter', 'Repeat', 'Shuffle', 'Horizontal flip', 'Vertical flip', 'A-B loop', 'Custom skip', 'Background', 'Ambient', 'Sleep', 'Video quality', 'Cut'].every((w) => tools.some((x) => x.toLowerCase().includes(w.toLowerCase()))));
+  check('every tool of the legend in the grid', ['Chapters / bookmarks', 'Playback speed', 'Decoder', 'Screen rotation', 'Frame navigation', 'Video zoom', 'Aspect ratio', 'Lock', 'Audio tracks', 'Subtitles', 'Current chapter', 'Repeat', 'Shuffle', 'Horizontal flip', 'Vertical flip', 'A-B loop', 'Custom skip', 'Background', 'Ambient', 'Sleep', 'Video quality', 'Cut'].every((w) => tools.some((x) => x.toLowerCase().includes(w.toLowerCase()))));
   await p.locator('.sheet button', { hasText: 'Player layout' }).click(); await p.waitForSelector('.kt-layout .dest-row');
   // (The bar holds only what fits with the 8 px gaps: one tool is taken off first so that the Decoder has room.)
   await p.locator('.kt-layout .dest-row', { hasText: 'Picture in picture' }).locator('.kt-place .chip >> nth=0').click(); await p.waitForTimeout(100);

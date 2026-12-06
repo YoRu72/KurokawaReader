@@ -28,7 +28,8 @@ import { liveRows } from '../liveUpdates';
 import { profileRows } from './profilesUi';
 import { collectionsSheet } from './libraryUi';
 import { cwPrefs, setCw, CW_MIN_CHOICES } from '../library/continueWatching';
-import { getPrefs } from '../player/prefs';
+import { getPrefs, updatePrefs } from '../player/prefs';
+import { keepRunningOf } from '../downloads/keepRunning';
 import { offerUndo } from '../ui/undo';
 import { updateRows } from '../updates';
 import { latestRelease, suitableAsset, fetchAndInstall } from '../installer';
@@ -208,12 +209,15 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       row(t('maxActive'), numberField(s.maxActive, (v) => { updateSettings({ maxActive: Math.max(1, Math.min(10, v)) }); void (window.kurokawaTools?.configure?.({ maxConnections: v }) ?? ktPlugin()?.configure({ maxActive: v })); }, { min: 1, max: 10 })),
       // (Video downloads have their own limit: each runs yt-dlp — on a phone, Python too —, and their pieces share the line.)
       ...(getSettings().addons.includes('video') ? [row(t('maxVideo'), numberField(maxVideoOf(), (v) => { updateSettings({ maxVideo: Math.max(1, Math.min(10, v)) }); void applyVideoQueue(); }, { min: 1, max: 10 }), t('maxVideoHint'))] : []),
-      (() => { const opts: [string, string][] = [['0', t('connAuto')], ...['1', '2', '4', '8', '16', '24'].map((n) => [n, localDigits(n)] as [string, string])]; const pb = pickButton(t('connPerDl'), opts, String(s.connections ?? 0), (v) => updateSettings({ connections: Number(v) })); return row(t('connPerDl'), h('div', { class: 'row' }, pb, h('button', { type: 'button', class: 'btn tonal small speed-btn', onclick: () => void import('../downloads/speedTest').then((m) => m.openSpeedTest((n) => pb.setValue(String(n)))) }, icon('gauge'), t('speedTest'))), t('connPerDlHint')); })(),
+      (() => { const opts: [string, string][] = [['0', t('connAuto')], ...['1', '2', '4', '8', '16', '24'].map((n) => [n, localDigits(n)] as [string, string])]; const pb = pickButton(t('connPerDl'), opts, String(s.connections ?? 0), (v) => updateSettings({ connections: Number(v) })); return row(t('connPerDl'), h('div', { class: 'row' }, pb, h('button', { type: 'button', class: 'btn tonal small speed-btn', onclick: () => void import('../downloads/speedTest').then((m) => m.openSpeedTest((n) => pb.setValue(String(n)))) }, icon('gauge'), t('speedTest'))), t(document.documentElement.classList.contains('pc') ? 'connPerDlHintPc' : 'connPerDlHint')); })(),
       ...(ktPlugin() ? [row(t('connBudget'), numberField(s.connBudget ?? 24, (v) => { updateSettings({ connBudget: Math.max(4, Math.min(128, v)) }); void ktPlugin()?.configure({ connBudget: v }); }, { min: 4, max: 128 }), t('connBudgetHint'))] : []),
       h('div', { class: 'row' }, h('span', null, t('dlAutoClean'), h('small', { class: 'src' }, t('dlAutoCleanHint'))), pickButton(t('dlAutoClean'), [['0', t('never')], ['1', t('days1')], ['7', t('days7')], ['30', t('days30')]], String(s.dlAutoClean ?? 0), (v) => updateSettings({ dlAutoClean: Number(v) }), t('close'))),
       ...(nativePlatform() === 'android' ? [toggle(t('wifiOnly'), !!s.power?.wifiOnly, (v) => void import('../downloads/power').then((m) => m.setPower({ wifiOnly: v })), t('wifiOnlyHint')), toggle(t('batteryGuard'), !!s.power?.batteryGuard, (v) => void import('../downloads/power').then((m) => m.setPower({ batteryGuard: v })), t('batteryGuardHint'))] : []),
-      ...(nativePlatform() === 'desktop' ? [toggle(t('keepAwake'), s.power?.keepAwake !== false, (v) => void import('../downloads/power').then((m) => m.setPower({ keepAwake: v })), t('keepAwakeHint')), h('div', { class: 'row' }, h('span', null, t('whenDone')), pickButton(t('whenDone'), [['nothing', t('whenDoneNothing')], ['quit', t('whenDoneQuit')], ['sleep', t('whenDoneSleep')], ['shutdown', t('whenDoneShutdown')]], s.power?.whenDone ?? 'nothing', (v) => void import('../downloads/power').then((m) => m.setPower({ whenDone: v as 'nothing' })), t('close'))),
-        toggle(t('notifyDoneDesk'), s.power?.notifyDone !== false, (v) => void import('../downloads/power').then((m) => m.setPower({ notifyDone: v }))), toggle(t('trayDownloads'), !!s.power?.tray, (v) => void import('../downloads/power').then((m) => m.setPower({ tray: v })), t('trayDownloadsHint')),
+      ...(nativePlatform() === 'desktop' ? [
+        // (DL1-C) A computer only (never on a phone): closing the window keeps the app — and its downloads — in the tray.
+        toggle(t('keepRunning'), keepRunningOf(s.power, String((window.kurokawaTools as unknown as { os?: string } | undefined)?.os ?? '')), (v) => void import('../downloads/power').then((m) => m.setPower({ keepRunning: v })), t('keepRunningHint')),
+        toggle(t('keepAwake'), s.power?.keepAwake !== false, (v) => void import('../downloads/power').then((m) => m.setPower({ keepAwake: v })), t('keepAwakeHint')), h('div', { class: 'row' }, h('span', null, t('whenDone')), pickButton(t('whenDone'), [['nothing', t('whenDoneNothing')], ['quit', t('whenDoneQuit')], ['sleep', t('whenDoneSleep')], ['shutdown', t('whenDoneShutdown')]], s.power?.whenDone ?? 'nothing', (v) => void import('../downloads/power').then((m) => m.setPower({ whenDone: v as 'nothing' })), t('close'))),
+        toggle(t('notifyDoneDesk'), s.power?.notifyDone !== false, (v) => void import('../downloads/power').then((m) => m.setPower({ notifyDone: v }))),
         (() => { type LA = { localApi?(o: { on?: boolean; token?: string; port?: number }): Promise<{ on: boolean; token: string; port: number }> }; const d = window.kurokawaTools as unknown as LA | undefined; const la = s.localApi ?? { on: false }; const line = h('small', { class: 'src', dir: 'ltr' }, la.on ? `http://127.0.0.1:${la.port ?? 8977} · token ${la.token ?? ''}` : t('localApiOff')); return h('div', null, toggle(t('localApi'), la.on, async (v) => { const r = await d?.localApi?.(v ? { on: true, token: la.token, port: la.port } : { on: false }); updateSettings({ localApi: { on: v, token: r?.token ?? la.token, port: r?.port ?? la.port } }); rerender(); }, t('localApiHint')), h('div', { class: 'row' }, line, la.on ? h('button', { type: 'button', class: 'btn text small', onclick: () => void navigator.clipboard?.writeText(`curl -H 'Authorization: Bearer ${la.token ?? ''}' -H 'Content-Type: application/json' -d '{"url":"https://example.org/file.zip"}' http://127.0.0.1:${la.port ?? 8977}/add`).then(() => toast(t('copied'))) }, icon('copy'), t('localApiCopyCurl')) : h('span'))); })(),
         h('div', { class: 'row' }, h('span', null, t('hotkeysTitle'), h('small', { class: 'src' }, t('hotkeysHint')))),
         ...(['video', 'audio', 'file', 'clip'] as const).map((k) => h('label', { class: 'field row' }, h('span', { class: 'label' }, t(('hotkey_' + k) as 'hotkey_video')), h('input', { type: 'text', dir: 'ltr', value: s.power?.hotkeys?.[k] ?? '', placeholder: 'CommandOrControl+Shift+' + k[0].toUpperCase(), spellcheck: 'false', onchange: (e: Event) => void import('../downloads/power').then((m) => m.setPower({ hotkeys: { ...(getSettings().power?.hotkeys ?? {}), [k]: (e.target as HTMLInputElement).value.trim() } })) })))] : []),
@@ -295,7 +299,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     };
     void drawAddons();
     // Other apps
-    const readerBox = h('div', { class: 'app-row' }, h('img', { src: `${SITE_URL}icons/icon.svg`, alt: '', class: 'app-icon' }), h('div', { class: 'grow' }, h('b', null, t('appReader')), h('small', { class: 'src' }, t('appReaderDesc'))), h('span', { class: 'app-actions' }));
+    const readerBox = h('div', { class: 'app-row' }, h('img', { src: `${SITE_URL}icons/icon.svg`, alt: '', class: 'app-icon', onerror: (e: Event) => { (e.target as HTMLElement).style.visibility = 'hidden'; } })   /* (UIHUNT2: offline, no broken picture) */, h('div', { class: 'grow' }, h('b', null, t('appReader')), h('small', { class: 'src' }, t('appReaderDesc'))), h('span', { class: 'app-actions' }));
     const otherApps = card('apps', t('otherApps'), h('p', { class: 'hint' }, t('otherAppsHint')), readerBox);
     void drawOtherApp(readerBox.querySelector('.app-actions') as HTMLElement);
     // Updates
@@ -405,10 +409,11 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       // (The next-episode card's rules beside the skips: where the credits are decides both.)
       groups.add('skipping', skipRows(plat === 'desktop', rerender), nextRows(rerender));
       groups.add('decoding', decodingRows(plat === 'desktop', rerender));
-      groups.add('subtitles', ...fontRows(plat === 'desktop'));
+      // (PLY2) How many subtitle tracks may be ticked at once: mpv's two slots (sid + secondary-sid); 2 by default.
+      groups.add('subtitles', h('div', { class: 'row kt-subs-atonce' }, h('span', null, t('subsAtOnce'), h('small', { class: 'src', style: { display: 'block' } }, t('subsAtOnceHint'))), pickButton(t('subsAtOnce'), [['1', localDigits(1)], ['2', localDigits(2)]], String(getPrefs().subsAtOnce === 1 ? 1 : 2), (v) => updatePrefs({ subsAtOnce: v === '1' ? 1 : 2 }), t('close'))), ...fontRows(plat === 'desktop'));
       groups.add('while', extrasRows(plat === 'desktop', rerender));
       // (PL1: the player's keys, a computer only.)
-      if (plat === 'desktop') groups.add('shortcuts', shortcutRows());
+      // (KEYS1: the player's keys are a section of their own on a computer — Settings → Shortcuts, right after General.)
     }
     // (Another app for each kind of video — src/player/external/settingsRows.ts, loaded with the page's card.)
     if (extSlot) void import('../player/external/settingsRows').then((m) => { const el = m.externalRows(); if (el) extSlot.replaceWith(el); else extSlot.remove(); });
@@ -482,7 +487,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
           ...(Object.keys(cw.removed).length ? [row(t('cwRemovedN', { n: localDigits(Object.keys(cw.removed).length) }), h('button', { type: 'button', class: 'btn tonal small cw-restore', onclick: () => { const was = cwPrefs(); setC({ removed: {} }); offerUndo(t('cwRestored'), () => { setCw(was); rerender(); }); } }, icon('undo'), t('cwRestore')))] : [])] : []),
         row(t('colTitle'), h('button', { type: 'button', class: 'btn tonal small col-manage-btn', onclick: () => collectionsSheet(rerender) }, icon('bookmark'), t('colManage')), t('colSettingHint')));
     })();
-    return [general, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, sounds, player, playerPrefs, screen, battery, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
+    const shortcuts = nativePlatform() === 'desktop' ? card('shortcuts', t('scSettings'), shortcutRows()) : null;
+    return [general, shortcuts, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, sounds, player, playerPrefs, screen, battery, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
   };
   rerender();
   // (Back: a search typed is let go first, then a tab of the bar back to «All»; then Settings is left.)
@@ -580,9 +586,22 @@ function fontRows(desktop: boolean): HTMLElement[] {
     const grid = (...b: HTMLElement[]) => h('div', { class: 'kt-fontdir-grid' }, ...b);
     if (st === 'none') rows.push(grid(btn('folder', t('fontsChoose'), () => void run(() => dir.chooseFolder(onEach))), ...more));
     else {
-      rows.push(h('div', { class: 'row kt-fontdir-now' }, h('span', { class: 'grow' }, h('bdi', { dir: 'ltr', class: 'kt-fontdir-path' }, label), h('small', { class: 'src', style: { display: 'block' } }, st === 'noAccess' ? t('fontsNoAccess') : t('fontsFound', { n: localDigits(ix.length) })))));
+      // (PLY2: never silent — «Fonts found: N» with the folder's name, the families, and when none the precise reason;
+      // «Scan again» and «Copy details» always there.)
+      const info = dir.lastScan(); const n = st === 'noAccess' ? 0 : ix.length; const skippedN = Object.values(info?.skipped ?? {}).reduce((a, b) => a + b, 0);
+      const why = n ? '' : st === 'noAccess' || info?.state === 'noAccess' ? t('fontsWhyUnreadable') : skippedN ? t('fontsWhySkipped', { n: localDigits(skippedN) }) : t('fontsWhyEmpty');
+      rows.push(h('div', { class: 'row kt-fontdir-now' }, h('span', { class: 'grow' }, h('bdi', { dir: 'auto', class: 'kt-fontdir-path' }, label), h('small', { class: 'src kt-fontdir-count', style: { display: 'block' } }, t('fontsFound', { n: localDigits(n) })), why ? h('small', { class: 'hint kt-fontdir-why', role: 'status', style: { display: 'block' } }, why) : null)));
+      if (n) {
+        const fams = [...new Set(ix.map((x) => x.families[0]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+        const chips = fams.slice(0, 300).map((f, i) => h('span', { class: 'chip small kt-fontdir-fam', dir: 'auto', hidden: i >= 3 }, f));
+        const box = h('div', { class: 'kt-fontdir-fams' }, ...chips);
+        if (fams.length > 3) { let open = false; const more2 = h('button', { type: 'button', class: 'btn text small', 'data-act': 'fams-more', onclick: () => { open = !open; chips.forEach((c, i) => { c.hidden = !open && i >= 3; }); more2.textContent = open ? t('fontsShowLess') : t('fontsShowAll', { n: localDigits(fams.length) }); } }, t('fontsShowAll', { n: localDigits(fams.length) })); box.append(more2); }
+        rows.push(box);
+      }
       if (note) rows.push(h('p', { class: 'hint' }, note));
-      rows.push(grid(...(st === 'noAccess' ? [btn('folder', t('fontsChooseAgain'), () => void run(() => dir.chooseFolder(onEach)))] : [btn('refresh', t('fontsRescan'), () => void run(() => dir.scanFolder(onEach))), btn('folder', t('fontsChange'), () => void run(() => dir.chooseFolder(onEach))), btn('list', t('fontsList'), () => void foundSheet())]), ...more));
+      const copy = h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'copy-details', onclick: () => { void dir.fontDetails(label).then((text) => navigator.clipboard.writeText(text)).then(() => toast(t('copied')), (e) => toast(String((e as Error)?.message ?? e), 'error')); } }, icon('copy'), t('fontsCopyDetails'));
+      const rescan = btn('refresh', t('fontsRescan'), () => void run(() => dir.scanFolder(onEach)));
+      rows.push(grid(...(st === 'noAccess' ? [btn('folder', t('fontsChooseAgain'), () => void run(() => dir.chooseFolder(onEach))), rescan, copy] : [rescan, btn('folder', t('fontsChange'), () => void run(() => dir.chooseFolder(onEach))), btn('list', t('fontsList'), () => void foundSheet()), copy]), ...more));
       rows.push(h('div', { class: 'kt-fontdir-forget' }, h('button', { type: 'button', class: 'btn text small', 'data-act': 'forget', onclick: () => { void dir.forgetFolder().then(drawFolder); } }, icon('close'), t('fontsForget'))));
     }
     if (!desktop) rows.push(h('small', { class: 'hint' }, t('fontsArchivesHint')));

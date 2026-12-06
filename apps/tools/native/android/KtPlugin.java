@@ -593,10 +593,14 @@ public class KtPlugin extends Plugin {
                 Uri u = Uri.parse(uri); boolean held = false;
                 for (android.content.UriPermission g : getContext().getContentResolver().getPersistedUriPermissions()) if (g.getUri().equals(u) && g.isReadPermission()) held = true;
                 DocumentFile root = held ? DocumentFile.fromTreeUri(getContext(), u) : null;
-                if (root == null || !root.isDirectory() || !root.canRead()) { call.reject("noAccess"); return; }
-                java.util.List<DocumentFile> docs = new java.util.ArrayList<>(); java.util.List<String> names = new java.util.ArrayList<>(); int[] archives = { 0 };
-                listFonts(root, "", docs, names, archives, 0, id);
+                // (PLY2: the reason said — the grant not kept, or the tree not readable — never a bare «noAccess».)
+                if (!held) { call.reject("noAccess: notPersisted"); return; }
+                if (root == null || !root.isDirectory() || !root.canRead()) { call.reject("noAccess: unreadable"); return; }
+                KtFontWalk.Result walk = KtFontWalk.walk(docNode(root), () -> fontSyncStop.contains(id));
                 if (fontSyncStop.remove(id)) { call.reject("cancelled"); return; }
+                if (walk.unreadable > 0 && walk.seen == 0 && walk.fonts.isEmpty()) { call.reject("unreadable: " + walk.lastError); return; }
+                java.util.List<DocumentFile> docs = new java.util.ArrayList<>(); for (KtFontWalk.Node n : walk.fonts) docs.add(((DocNode) n).d);
+                java.util.List<String> names = walk.names; int[] archives = { walk.archives };
                 // (Over the cap: the largest left out first, until the rest fits.)
                 long[] sizes = new long[docs.size()]; long total = 0; for (int i = 0; i < docs.size(); i++) { sizes[i] = docs.get(i).length(); total += sizes[i]; }
                 Integer[] order = new Integer[docs.size()]; for (int i = 0; i < order.length; i++) order[i] = i;
@@ -604,35 +608,36 @@ public class KtPlugin extends Plugin {
                 java.util.Set<Integer> skip = new java.util.HashSet<>(); long droppedBytes = 0;
                 for (Integer i : order) { if (total <= cap) break; skip.add(i); total -= sizes[i]; droppedBytes += sizes[i]; }
                 File dest = new File(getContext().getFilesDir(), "subfonts"); dest.mkdirs();
-                java.util.Set<String> keep = new java.util.HashSet<>(); JSArray out = new JSArray();
+                java.util.Set<String> keep = new java.util.HashSet<>(); JSArray out = new JSArray(); int copyFailed = 0;
                 for (int i = 0; i < docs.size(); i++) {
                     if (fontSyncStop.remove(id)) { call.reject("cancelled"); return; }
                     if (skip.contains(i)) continue;
                     DocumentFile d = docs.get(i); String safe = names.get(i); File o = new File(dest, safe); keep.add(safe); long mt = d.lastModified();
                     if (!(o.isFile() && o.length() == sizes[i] && o.lastModified() / 1000 == mt / 1000)) {
                         File part = new File(dest, safe + ".part");
-                        try (java.io.InputStream in = getContext().getContentResolver().openInputStream(d.getUri()); java.io.OutputStream os = new java.io.FileOutputStream(part)) { if (in == null) continue; byte[] b = new byte[1 << 16]; int k; while ((k = in.read(b)) > 0) os.write(b, 0, k); }
-                        if (!part.renameTo(o)) { part.delete(); continue; } if (mt > 0) o.setLastModified(mt);
+                        // (PLY2: one file that cannot be read is counted and the rest copied — never the whole folder lost.)
+                        try (java.io.InputStream in = getContext().getContentResolver().openInputStream(d.getUri()); java.io.OutputStream os = new java.io.FileOutputStream(part)) { if (in == null) throw new java.io.IOException("no stream"); byte[] b = new byte[1 << 16]; int k; while ((k = in.read(b)) > 0) os.write(b, 0, k); }
+                        catch (Exception ce) { part.delete(); copyFailed++; walk.lastError = ce.getClass().getSimpleName() + ": " + ce.getMessage(); continue; }
+                        if (!part.renameTo(o)) { part.delete(); copyFailed++; continue; } if (mt > 0) o.setLastModified(mt);
                     }
                     JSObject f = new JSObject(); f.put("path", o.getAbsolutePath()); f.put("size", o.length()); f.put("mtime", o.lastModified()); out.put(f);
                     JSObject ev = new JSObject(); ev.put("id", id); ev.put("done", i + 1); ev.put("total", docs.size()); notifyListeners("fontSync", ev);
                 }
                 File[] old = dest.listFiles(); if (old != null) for (File x : old) if (!keep.contains(x.getName()) && !x.getName().startsWith("kt-")) x.delete();
-                JSObject r = new JSObject(); r.put("dir", dest.getAbsolutePath()); r.put("files", out); r.put("dropped", skip.size()); r.put("droppedBytes", droppedBytes); r.put("archives", archives[0]); r.put("name", root.getName()); call.resolve(r);
-            } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+                JSObject r = new JSObject(); r.put("dir", dest.getAbsolutePath()); r.put("files", out); r.put("dropped", skip.size()); r.put("droppedBytes", droppedBytes); r.put("archives", archives[0]); r.put("name", root.getName());
+                JSObject sk = new JSObject(); for (java.util.Map.Entry<String, Integer> kv : walk.skipped.entrySet()) sk.put(kv.getKey(), kv.getValue()); r.put("skipped", sk);
+                r.put("seen", walk.seen); r.put("unreadable", walk.unreadable + copyFailed); if (walk.lastError != null) r.put("lastError", walk.lastError); r.put("authority", u.getAuthority()); r.put("sdk", Build.VERSION.SDK_INT); call.resolve(r);
+            } catch (Exception e) { call.reject(e.getClass().getSimpleName() + ": " + e.getMessage()); }
         });
     }
-    private void listFonts(DocumentFile dir, String prefix, java.util.List<DocumentFile> docs, java.util.List<String> names, int[] archives, int depth, String id) {
-        if (fontSyncStop.contains(id) || docs.size() >= 3000) return;
-        for (DocumentFile f : dir.listFiles()) {
-            String n = f.getName(); if (n == null || n.startsWith(".")) continue;
-            if (f.isDirectory()) { if (depth < 8) listFonts(f, prefix + n + "_", docs, names, archives, depth + 1, id); continue; }
-            String l = n.toLowerCase(java.util.Locale.ROOT);
-            if (l.endsWith(".zip") || l.endsWith(".7z") || l.endsWith(".rar")) { archives[0]++; continue; }
-            if (!(l.endsWith(".ttf") || l.endsWith(".otf") || l.endsWith(".ttc") || l.endsWith(".otc"))) continue;
-            docs.add(f); names.add((prefix + n).replaceAll("[\\\\/:*?\"<>|]+", "_"));
-        }
+    /** (PLY2) A DocumentFile as the font walk's node (KtFontWalk: told by name, any case; errors counted, not thrown). */
+    private static final class DocNode implements KtFontWalk.Node {
+        final DocumentFile d; DocNode(DocumentFile d) { this.d = d; }
+        public String name() { return d.getName(); } public boolean isDir() { return d.isDirectory(); }
+        public Iterable<KtFontWalk.Node> children() { java.util.List<KtFontWalk.Node> l = new java.util.ArrayList<>(); for (DocumentFile k : d.listFiles()) l.add(new DocNode(k)); return l; }
     }
+    private static KtFontWalk.Node docNode(DocumentFile d) { return new DocNode(d); }
+
     @PluginMethod public void fontsSyncCancel(PluginCall call) { fontSyncStop.add(call.getString("id", "fonts")); call.resolve(); }
     /** The font folder let go: its grant given back and the app's copy deleted (the app's own «kt-» files kept). */
     @PluginMethod public void fontsForget(PluginCall call) {
@@ -1438,7 +1443,7 @@ public class KtPlugin extends Plugin {
     private static boolean deleteTree(File f) { if (f.isDirectory()) { File[] k = f.listFiles(); if (k != null) for (File c : k) deleteTree(c); } return f.delete(); }
     @PluginMethod public void roots(PluginCall call) { JSArray a = new JSArray(); a.put(engine().defaultDir().getAbsolutePath()); for (File f : getContext().getExternalFilesDirs(null)) if (f != null) a.put(f.getAbsolutePath()); JSObject r = new JSObject(); r.put("roots", a); call.resolve(r); }
 
-    /* ---------- the video library (REX Player's): the phone's videos, from Android's media index ---------- */
+    /* ---------- the video library: the phone's videos, from Android's media index ---------- */
     private static String mediaPerm() { return Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_VIDEO" : "android.permission.READ_EXTERNAL_STORAGE"; }
     /** Whether the app may read the phone's videos (all of them, or only those picked — Android 14's choice); asked
      *  when `ask` is set (the system's own dialog; its answer read again by the page). */

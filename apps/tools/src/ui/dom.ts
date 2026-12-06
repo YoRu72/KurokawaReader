@@ -1,5 +1,6 @@
 // Tiny DOM helpers — no framework, so the bundle stays small and offline-friendly.
 import { dragToClose } from './gestures';
+import { edgeBelow } from './scrollEdge';
 import { pushLayer } from './backstack';
 
 type Child = Node | string | number | null | undefined | false | Child[];
@@ -156,7 +157,7 @@ const PATHS: Record<string, string> = {
   // (undo-redo) Redo: the Undo arrow turned the other way.
   redo: '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 15-6.7L21 13"/>',
   rotate: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
-  // (The player's REX-style buttons.)
+  // (The player's own buttons.)
   gauge: '<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
   chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
   screenRotate: '<rect x="7" y="3" width="10" height="18" rx="2" transform="rotate(45 12 12)"/><path d="M3 9a9 9 0 0 1 6-6M21 15a9 9 0 0 1-6 6"/>',
@@ -202,6 +203,8 @@ function watchSize(el: Element, fn: () => void): boolean {
   sharedRo ??= new ResizeObserver((es) => { for (const e of es) roFns.get(e.target)?.(); });
   roFns.set(el, fn); sharedRo.observe(el); return true;
 }
+/** No longer watched (a sheet closed): the observer lets the element go. */
+function unwatchSize(el: Element): void { roFns.delete(el); sharedRo?.unobserve(el); }
 
 /** A sideways row of chips that fades where it is cut (left and right as drawn, so a right-to-left page is the same),
  *  and brings the chosen chip (`.on`) to the middle. Safe to call again after the row's children change. */
@@ -271,15 +274,20 @@ export function openSheet(title: string, closeLabel: string, opts: { stack?: boo
   const body = h('div', { class: 'sheet-body' });
   const actions = h('div', { class: 'sheet-actions' });
   let restore: (() => void) | null = null;
-  let closed = false; const shut = () => { el.remove(); scrim.remove(); unLayer(); window.removeEventListener('keydown', onEsc, true); if (!closed) { closed = true; opts.onClose?.(); restore?.(); } };
+  // (FULLFIX1: the scroll-edge watchers let go when the sheet closes — a MutationObserver and the size watch were left
+  // behind by every sheet opened since UIHUNT2: tests/animbg, bglibrary, scenemix count them.)
+  let edgeMo: MutationObserver | null = null;
+  let closed = false; const shut = () => { el.remove(); scrim.remove(); unLayer(); edgeMo?.disconnect(); edgeMo = null; unwatchSize(body); unwatchSize(el); window.removeEventListener('keydown', onEsc, true); if (!closed) { closed = true; opts.onClose?.(); restore?.(); } };
   // (undo-redo) With `beforeClose`: asked first; kept open, a sheet dragged half away comes back.
   const close = () => { if (!opts.beforeClose || closed) { shut(); return; } void Promise.resolve(opts.beforeClose()).then((go) => { if (go) shut(); else { el.style.transform = ''; scrim.style.opacity = ''; } }); };
   // Escape closes the top-most sheet (capture phase, so the reader's own shortcuts don't fire underneath).
   const onEsc = (e: KeyboardEvent) => { if (!el.isConnected) { close(); return; } if (e.key !== 'Escape') return; const all = document.querySelectorAll('.sheet'); if (all[all.length - 1] !== el) return; e.preventDefault(); e.stopPropagation(); close(); };
   window.addEventListener('keydown', onEsc, true);
+  const head = h('div', { class: 'sheet-head' }, h('h3', null, title), iconButton('close', closeLabel, close));
   const el = h('div', { class: 'sheet' + (depth ? ' stacked' : ''), role: 'dialog', 'aria-label': title, style: depth ? { zIndex: String(70 + depth * 2) } : undefined },
-    h('div', { class: 'sheet-head' }, h('h3', null, title), iconButton('close', closeLabel, close)),
-    body, actions);
+    head, body, actions);
+  // (UIHUNT2: text scrolled under the header shows the app's divider under it: ui/scrollEdge.ts.)
+  { const edge = () => { edgeBelow(body); for (const c of body.children) if (c instanceof HTMLElement && c.scrollHeight > c.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(c).overflowY)) edgeBelow(c); }; requestAnimationFrame(edge); watchSize(body, edge); edgeMo = new MutationObserver(edge); edgeMo.observe(body, { childList: true, subtree: true }); }
   const scrim = h('div', { class: 'scrim sheet-scrim', style: depth ? { zIndex: String(69 + depth * 2) } : undefined, onclick: close });
   (el as HTMLElement & { __close?: () => void }).__close = shut;
   // (On the back stack: Back closes the newest sheet first, through its own close — its question about unsaved work too.)
@@ -310,7 +318,7 @@ function placeMenu(el: HTMLElement, scrim: HTMLElement, at: { x: number; y: numb
     // (Right-clicked: from the pointer, toward the reading side; from a button: under it, flush with its outer edge.)
     const x = b ? (rtl ? b.left : b.right - w) : rtl ? p.x - w : p.x; const y = b ? b.bottom + 4 : p.y;
     const top = y + hh + pad > innerHeight ? Math.max(pad, (b ? b.top - 4 : y) - hh) : y;
-    Object.assign(el.style, { left: `${Math.max(pad, Math.min(x, innerWidth - w - pad))}px`, top: `${top}px` });
+    Object.assign(el.style, { left: `${Math.max(pad, Math.min(x, innerWidth - w - pad))}px`, top: `${Math.max(pad, Math.min(top, innerHeight - hh - pad))}px` });   // (UIHUNT2: never off the screen, whatever opened it)
   };
   queueMicrotask(place); watchSize(el, place);
 }

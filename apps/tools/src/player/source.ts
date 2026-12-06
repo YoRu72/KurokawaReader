@@ -28,6 +28,13 @@ export interface PlayerSource { url: string; name: string; task?: Task; fileInde
   /** This open decodes in software (a decode failure's one retry, mpvOptions.ts); the retry used for this source. */
   softwareDecode?: boolean; swTried?: boolean }
 
+/** (PLY2) A download's file is whole on disk — its task done, or this file's every byte here (a torrent stopped or
+ *  paused after it finished is not «done» but its file is): played by its path, never through the torrent stream. */
+export function fileComplete(x: Task, index: number): boolean {
+  if (x.state === 'done') return true;
+  const f = x.files.find((g) => g.index === index); return !!f && f.size > 0 && f.done >= f.size;
+}
+
 export const VIDEO_EXT = /\.(mkv|mp4|m4v|webm|avi|mov|wmv|flv|ts|m2ts|mts|mpg|mpeg|ogv|3gp)$/i;
 
 export const fmtTime = (s: number): string => { if (!isFinite(s)) return '–:––'; s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60; return localDigits((h ? `${h}:${String(m).padStart(2, '0')}:` : `${m}:`) + String(sec).padStart(2, '0')); };

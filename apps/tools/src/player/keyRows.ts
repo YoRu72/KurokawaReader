@@ -12,7 +12,7 @@ const label = (id: string) => { const a = KT.KEY_ACTIONS.find((x) => x.id === id
 const windows = () => /Win/i.test(navigator.platform || navigator.userAgent);
 
 export function shortcutRows(): HTMLElement {
-  let custom = KT.loadKeys();
+  let custom = KT.loadKeys(); KT.setKeyWords({ Space: t('kbSpace') });
   const q = h('input', { type: 'search', class: 'search-input small', dir: 'auto', placeholder: t('scSearch'), 'aria-label': t('scSearch') }) as HTMLInputElement;
   const list = h('div', { class: 'kt-keys' });
   const box = h('div', { class: 'kt-keys-box', 'data-row': 'shortcuts' });
@@ -42,6 +42,7 @@ export function shortcutRows(): HTMLElement {
   const conflictSheet = (id: string, combo: string, slot: number, other: string) => {
     const sh = openSheet(KT.comboLabel(combo), t('cancel'), { stack: true });
     sh.body.append(h('p', { class: 'kt-keys-conflict' }, t('scUsedBy', { x: label(other) })));
+    sh.actions.append(h('button', { type: 'button', class: 'btn text', 'data-act': 'cancel', onclick: () => sh.close() }, t('cancel')));
     sh.actions.append(h('button', { type: 'button', class: 'btn primary', 'data-act': 'swap', onclick: () => { sh.close(); save(KT.swap(custom, id, combo, slot, other)); } }, icon('swap'), t('scSwap')));
   };
   const draw = () => {
@@ -57,7 +58,8 @@ export function shortcutRows(): HTMLElement {
         const chips = a.fixed ? [h('kbd', { dir: 'ltr', title: t('scFixed') }, a.id === 'seekPercent' ? '0–9' : keys.map(KT.comboLabel).join(' / '))]
           : [...keys.map((c, i) => { const b = h('button', { type: 'button', class: 'kt-key-chip', dir: 'ltr', 'data-key': c, 'aria-label': `${label(a.id)}: ${KT.comboLabel(c)}` }, KT.comboLabel(c)) as HTMLButtonElement; b.addEventListener('click', () => capture(b, a.id, i)); return b; }),
             (() => { const b = h('button', { type: 'button', class: 'kt-key-chip add', 'aria-label': `${label(a.id)}: ${t('scAddKey')}`, title: t('scAddKey') }, icon('plus')) as HTMLButtonElement; b.addEventListener('click', () => capture(b, a.id, keys.length)); return b; })()];
-        const note = a.id === 'savePicture' && windows() && !localStorage.getItem('kt.player.printSeen') ? h('small', { class: 'hint kt-keys-note' }, t('scPrintTaken')) : null;
+        const lost = KT.collisions(custom)[a.id];
+        const note = lost?.length ? h('small', { class: 'hint kt-keys-note kt-keys-flag', role: 'note' }, t('scFlagged', { key: lost.map(KT.comboLabel).join(' / ') })) : a.id === 'savePicture' && windows() && !localStorage.getItem('kt.player.printSeen') ? h('small', { class: 'hint kt-keys-note' }, t('scPrintTaken')) : null;
         list.append(h('div', { class: 'row kt-key-row', 'data-action': a.id },
           h('span', { class: 'grow' }, label(a.id), note),
           h('span', { class: 'kt-key-chips' }, ...chips),
@@ -70,6 +72,6 @@ export function shortcutRows(): HTMLElement {
     const was = custom; if (!Object.keys(was).length) return; save({}); offerUndo(t('scResetAllDone'), () => save(was), () => save({}));
   } }, icon('undo'), t('scResetAll'));
   q.addEventListener('input', draw); draw();
-  box.append(h('p', { class: 'hint' }, t('scSettingsHint')), h('div', { class: 'row-actions' }, q, resetAll), list);
+  box.append(h('p', { class: 'hint' }, t('scSettingsHint'), ' ', t('scCtrlDragHint')), h('div', { class: 'row-actions' }, q, resetAll), list);
   return box;
 }

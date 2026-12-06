@@ -93,9 +93,12 @@ async function settingsWalk(br, base, lang) {
     const tag = `${lang} ${vp.n} settings`; const { ctx, p } = await openPage(br, { ...vp, lang, native: true, settings: { addons: ['anime', 'tv', 'player'], playerWith: 'app' } }); const min = vp.pc ? 40 : 48;
     await p.goto(`${base}#/settings/player`); await p.waitForSelector('#player .set-subs'); await p.waitForSelector('#player .pp-part', { state: 'attached' }); await p.waitForTimeout(500);
     const subs = await p.$$eval('#player .set-sub', (es) => es.map((e) => ({ id: e.dataset.sub, shown: !e.hidden, open: e.classList.contains('open'), h: Math.round(e.querySelector('.set-sub-head').getBoundingClientRect().height) })));
-    const want = vp.pc ? ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while', 'shortcuts'] : ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while'];
-    const here = subs.filter((x) => x.shown); // (Shortcuts is a computer's only: a phone's list has it hidden, never shown)
-    ok(`${tag}: ${want.length} sub-groups in order (${vp.pc ? 'Shortcuts last, on a computer' : 'no Shortcuts on a phone'})`, JSON.stringify(here.map((x) => x.id)) === JSON.stringify(want), subs);
+    // (KEYS1, 0.26.5: the shortcuts are a Settings section of their own on a computer, right after General — Player keeps six sub-groups on both.)
+    const want = ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while'];
+    const here = subs.filter((x) => x.shown);
+    ok(`${tag}: ${want.length} sub-groups in order (no Shortcuts under Player)`, JSON.stringify(here.map((x) => x.id)) === JSON.stringify(want), subs);
+    const scSec = await p.evaluate(() => ({ section: !!document.querySelector('section.card#shortcuts'), afterGeneral: document.querySelector('section.card#general')?.nextElementSibling?.id === 'shortcuts' }));
+    ok(`${tag}: ${vp.pc ? 'the Shortcuts section right after General' : 'no Shortcuts section on a phone'}`, vp.pc ? scSec.section && scSec.afterGeneral : !scSec.section, scSec);
     if (!vp.pc) ok(`${tag}: Shortcuts is not shown on the phone`, !here.some((x) => x.id === 'shortcuts'), subs);
     ok(`${tag}: their heads ${min}px tall at least`, here.every((x) => x.h >= min), here.map((x) => x.h));
     const spread = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#player .set-sub')].map((e) => [e.dataset.sub, [...e.querySelectorAll('.pp-group')].map((g) => g.dataset.g)])));

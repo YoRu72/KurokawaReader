@@ -200,7 +200,5 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   if (!kArt) whenNear(genres.el, () => void al.tileArt(want, { signal: o.signal }).then(draw).catch(() => undefined));
 }
 
-/** A genre's name in the app's language (AniList's own names otherwise). */
-export function genreName(g: string): string {
-  const k = `genre_${g.replace(/[^a-zA-Z]/g, '')}`; const v = t(k as 'dcStudios'); return v && v !== k ? v : g;
-}
+import { genreName } from '../anime/genres';
+export { genreName };

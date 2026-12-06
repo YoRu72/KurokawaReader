@@ -126,12 +126,15 @@ const serve = () => http.createServer((req, res) => {
     await p.click('.kt-top button[aria-label="More"]'); await p.locator('.sheet .dest-row', { hasText: 'Cut a clip' }).click(); await p.waitForSelector('.sheet .cut-track');
     await p.locator('.sheet .cut-opts .row', { hasText: 'What to make' }).locator('.pick-btn').click(); await p.locator('.sheet .dest-row', { hasText: 'Video' }).last().click(); await p.waitForTimeout(100);
     for (const [i, v] of [[1, '00:00:11.000'], [0, '00:00:07.000']]) { const inp = p.locator(`.sheet .cut-end >> nth=${i} >> input`); await inp.fill(v); await inp.dispatchEvent('change'); }
+    // (The fast cut is the video's own format's: «Result» set to «Original format» — «To share» converts to an MP4 that
+    // plays everywhere, re-encoded, so it starts exactly at A.)
+    { const res = p.locator('.sheet .cut-opts .row', { hasText: 'Result' }); if (await res.count()) { await res.first().locator('.pick-btn').click(); await p.locator('.sheet .dest-row', { hasText: 'Original format' }).last().click(); await p.waitForTimeout(100); } }
     const fastRow = p.locator('.sheet .cut-opts .row', { hasText: /Way|Mode|How/ }); if (await fastRow.count()) { await fastRow.first().locator('.pick-btn').click(); await p.locator('.sheet .dest-row', { hasText: /Fast/ }).last().click(); }
     await p.click('.sheet .btn.primary:has-text("Export")');
     await p.waitForSelector('.clip-tray .clip-card', { timeout: 10000 });
     check('cut in the background: the sheet gone, its card on the page', !(await p.$('.sheet .cut-track')) && !!(await p.$('.clip-tray .clip-card')));
     await p.waitForSelector('.clip-card.done', { timeout: 30000 }).catch(() => {});
-    const out = fs.readdirSync(MEDIA).find((f) => /^clip 000007000-000011000\.webm$/.test(f));
+    const out = fs.readdirSync(MEDIA).find((f) => /^clip 000007000-000011000\.(webm|mkv)$/.test(f)); // (the original format's box: MKV when MP4 cannot hold the streams)
     const toastTxt = await p.$eval('.toast', (e) => e.textContent).catch(() => ''); const card = await p.$eval('.clip-card', (e) => e.textContent).catch(() => '');
     console.log('clip:', out, '| toast:', toastTxt, '| card:', card, '| notes:', await p.evaluate(() => window.__notes.map((n) => `${n.percent ?? ''}${n.done ? ' done' : ''}`).join(',')));
     const dur = out ? Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(MEDIA, out)]).toString()) : 0;
@@ -162,7 +165,7 @@ const serve = () => http.createServer((req, res) => {
     check('a .zip: every subtitle in it a track, no Mac junk', names.includes('Show - 01.srt') && names.includes('Show - 02.srt') && !names.some((x) => /^\._/.test(x)));
     await pick('x.srt.gz', gz); check('a .gz: unpacked and shown', /Gzipped line/.test(await shown()));
     await p.evaluate((text) => { const dt = new DataTransfer(); dt.items.add(new File([text], 'dropped.srt')); const root = document.querySelector('.kt-player'); root.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); root.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }, srt('Dropped line'));
-    await p.click('.kt-top button[aria-label="Subtitles"]'); await p.click('.sheet button:has-text("Find subtitles")'); await p.waitForTimeout(400);
+    await p.click('.kt-top button[aria-label="Subtitles"]'); await p.click('.sheet button.kt-subadd[data-act="find"]'); await p.waitForTimeout(400); // (the subtitles sheet's «Search» — its sheet is «Find subtitles»)
     check('search without subtitle sites: says so, with a way to add them', await p.isVisible('.sheet button:has-text("Add subtitle sites")'));
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
     await p.waitForTimeout(500); check('a subtitle dropped on the player: shown', /Dropped line/.test(await shown()));
@@ -171,7 +174,7 @@ const serve = () => http.createServer((req, res) => {
     // The main subtitle font: a font file added from the subtitle style, chosen at once, the plain lines drawn in it.
     { await seek(2); await p.waitForTimeout(300); const f0 = await p.$eval('.kt-subs .kt-cue', (c) => getComputedStyle(c).fontFamily).catch(() => ''); check('with no font chosen, Arabic letters in Uthman Taha Naskh (Latin in the regular font)', /KT Uthman/.test(f0) && /KT Uthman.*(Inter|system-ui|sans)/.test(f0), f0); }
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
-    await p.click('.kt-top button[aria-label="Subtitles"]'); await p.click('.sheet .sub-font-btn'); await p.waitForSelector('.sheet .sub-font-row');
+    await p.click('.kt-top button[aria-label="Subtitles"]'); await p.click('.sheet .kt-head-gear'); await p.click('.sheet .sub-font-btn'); await p.waitForSelector('.sheet .sub-font-row'); // (the font: in the subtitles' settings, behind the sheet's gear)
     check('the font sheet: the system font first, chosen', await p.$eval('.sheet .sub-font-row', (e) => e.classList.contains('on')));
     await p.setInputFiles('.sheet input[type=file]', path.join(__dirname, 'fixtures', 'Caladea-Bold.ttf')); await p.waitForTimeout(800);
     const fam = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player.prefs') || localStorage.getItem('kt.playerPrefs') || '{}').subFont ?? null);
@@ -197,7 +200,7 @@ const serve = () => http.createServer((req, res) => {
   {
     // Subtitles from the voice: the sound taken out by ffmpeg, sent to Whisper (stubbed), the lines on the video's clock.
     await p.evaluate(() => { window.__ffOn = true; document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()); });
-    await p.click('.kt-top button[aria-label="Subtitles"]'); await p.waitForSelector('.sheet button:has-text("From the voice")'); await p.evaluate(() => [...document.querySelectorAll('.sheet button')].find((b) => /From the voice/.test(b.textContent))?.click());
+    await p.click('.kt-top button[aria-label="Subtitles"]'); await p.click('.sheet button.kt-subadd[data-act="voice"]'); // (the subtitles sheet's «Voice»)
     await p.waitForSelector('.sheet input[type=password]'); await p.fill('.sheet input[type=password]', 'gsk_test'); await p.dispatchEvent('.sheet input[type=password]', 'change');
     await p.evaluate(() => [...document.querySelectorAll('.sheet button')].find((b) => /Make subtitles/.test(b.textContent))?.click());
     await p.waitForFunction(() => /Lines heard/.test(document.querySelector('.sheet')?.textContent || ''), null, { timeout: 30000 }).catch(() => undefined);
@@ -211,7 +214,7 @@ const serve = () => http.createServer((req, res) => {
     check('shown on the video at their time (the delay set earlier kept)', seen.some((x) => /Heard one/.test(x)) && seen.some((x) => /Heard two/.test(x)));
     // Your own machine: a local server, no key, the model picked from the list by what it needs.
     await p.evaluate(() => { window.__voice = []; document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()); });
-    await p.click('.kt-top button[aria-label="Subtitles"]'); await p.waitForSelector('.sheet button:has-text("From the voice")'); await p.evaluate(() => [...document.querySelectorAll('.sheet button')].find((b) => /From the voice/.test(b.textContent))?.click());
+    await p.click('.kt-top button[aria-label="Subtitles"]'); await p.click('.sheet button.kt-subadd[data-act="voice"]'); // (the subtitles sheet's «Voice»)
     await p.waitForSelector('.voice-model'); await p.selectOption('.sheet select >> nth=0', 'local'); await p.waitForTimeout(150);
     const listed = await p.$$eval('.voice-model', (e) => e.map((x) => x.textContent.replace(/\s+/g, ' ')));
     check('each local model with what it needs', listed.length === 6 && listed.some((x) => /faster-whisper-medium/.test(x) && /needs ~5 GB of memory/.test(x) && /1\.5 GB/.test(x)));

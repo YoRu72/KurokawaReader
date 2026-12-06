@@ -95,3 +95,11 @@ html.pc .dc-hero-btns > .dc-hero-btn { justify-content: center; }
 @media (prefers-reduced-motion: reduce) { html.pc .dc-hero .dc-dot::before { transition: none; } }
 /* (Controls whose class unset every style: their focus drawn all the same.) */
 html.pc :is(.dl-status .sb-btn, .dc-cat, .wb-btn, .task-main, .dest-row):focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+/* (DL1-A) A computer: the strip as a slim bar at the top of the details pane; its rows hover and take the focus. */
+html.pc .dl-ready { padding: 4px; gap: 4px; }
+html.pc .dl-ready-main { min-height: 48px; padding: 6px 12px; }
+html.pc .dl-ready-main .dl-ready-ic { width: 32px; height: 32px; border-radius: 10px; }
+html.pc .dl-ready-text { flex-direction: row; align-items: baseline; gap: 12px; }
+html.pc .dl-ready-raw { flex: 1; min-width: 0; }
+html.pc .dl-ready-row { min-height: 40px; padding: 4px 12px; }
+html.pc .dl-ready-more > summary { min-height: 40px; }
