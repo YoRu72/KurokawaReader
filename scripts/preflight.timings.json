@@ -149,6 +149,14 @@
     "updaterules.cjs": 1
   },
   "tools": {
+    "gesturemath.cjs": 3,
+    "placeholderfetch.cjs": 40,
+    "subvalues.cjs": 40,
+    "subfonts267.cjs": 30,
+    "mpvbusy.cjs": 20,
+    "toprated.cjs": 25,
+    "animefresh.cjs": 60,
+    "listenshape.cjs": 5,
     "addprobe.cjs": 3,
     "advancedrows.cjs": 25,
     "anilistlink.cjs ar": 4,

@@ -14,7 +14,7 @@ import { rowKeys, scrubber, catTile, goToRow, type CatTile } from '../ui/homeRow
 import { titleOf, fmtFormat, fmtUntil, seasonName, presetSearch, type AnimeTab } from './anime';
 import { coverOf, coverFor, customCover, coversReady } from '../anime/covers';
 import { cached, keep } from '../anime/listCache';
-import { notice } from './animeNet';
+import { notice, restFor, refreshedOk } from './animeNet';
 import { withMenu, applyHomeLayout, collectionRows, customizeButton, homeLayoutSheet, type HomeRow, type MenuRow } from './libraryUi';
 import { cwEntries, removeFromCw, setCw, cwPrefs } from '../library/continueWatching';
 import { offerUndo } from '../ui/undo';
@@ -115,17 +115,18 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
       stop(); if (!o.live()) return;
       try { fillFrom(d); painted = true; } catch (e) { note.plain(e, o.retry); return; }
       if (src === 'mirror') { note.mirror(); later(al.alQueue.paused() > 0 ? al.alQueue.paused() + 400 : 30000, () => ask(d)); return; }
-      keep(key, d); kept = true; note.clear();
+      keep(key, d); kept = true; refreshedOk(key); note.clear();
     }).catch((e) => {
       stop(); if (!o.live() || al.faultKind(e) === 'cancelled') return;
       const busy = al.faultKind(e) === 'busy' || al.isLimited(e);
       if (painted && busy) { note.refreshing(); later(Math.max(al.scaled(1500), al.alQueue.paused() + 400), () => ask(mirrorSeed)); return; }
-      if (painted) { note.failed(e, false, () => ask(mirrorSeed)); return; }
+      if (painted) { note.failed(e, false, () => ask(mirrorSeed), key); return; }
       if (!retried && al.faultKind(e) !== 'offline' && al.faultKind(e) !== 'bad') { later(busy ? Math.max(al.scaled(1500), al.alQueue.paused() + 400) : al.scaled(1500), () => ask(mirrorSeed, true)); return; }
       heroBox.replaceChildren(); for (const r of [trending, airing, season, top10, movies]) r.el.hidden = true; note.plain(e, o.retry);
     });
   };
-  ask();
+  // (Opened again a short while after it was fetched: shown as it is, nothing asked.)
+  if (!(painted && restFor(key))) ask();
 
   // ---- continue watching: what the player left half-way, then the list's next episodes
   void (async () => {

@@ -16,7 +16,7 @@ import { pullToRefresh } from '../ui/gestures';
 import { coverOf } from '../anime/covers';
 import { markWatched, progressBar, skeletonGrid, skeletonRows } from '../ui/cards';
 import { linkGo, toolbarSearch } from '../ui/homeRows';
-import { netLoad, scope, reasonOf, failBlock, notice } from './animeNet';
+import { netLoad, scope, reasonOf, failBlock, notice, restFor, refreshedOk } from './animeNet';
 import { cached, keep } from '../anime/listCache';
 
 export type AnimeTab = 'discover' | 'search' | 'season' | 'schedule' | 'list' | 'library' | 'diary';
@@ -36,7 +36,7 @@ export function tickCountdowns(root: HTMLElement): number {
 }
 export const titleOf = (a: Anime): string => { const p = getSettings().animeTitleLang; return (p === 'romaji' ? a.titleRomaji : p === 'english' ? a.titleEnglish : p === 'native' ? a.titleNative : a.title) || a.title; };
 
-/** The season's best-rated shows, collapsible (open or closed remembered); on the phone five rows and «See all», on the
+/** The season's best-rated shows, collapsible (closed at first; open or closed remembered); on the phone five rows and «See all», on the
  *  computer all ten in two columns. A show that cannot be drawn is left out. */
 const RT_KEY = 'kt.anime.rtOpen';
 function ratingTable(list: Anime[]): HTMLElement | null {
@@ -53,7 +53,8 @@ function ratingTable(list: Anime[]): HTMLElement | null {
   } catch { /* left out */ } });
   if (!rows.length) return null;
   rows.forEach((li, i) => li.firstElementChild?.classList.toggle('extra', i >= 5));
-  let open = true; try { open = localStorage.getItem(RT_KEY) !== '0'; } catch { /* open */ }
+  // (Closed until the user opens it (0.26.7): the season's list comes first; his choice is kept.)
+  let open = false; try { open = localStorage.getItem(RT_KEY) === '1'; } catch { /* closed */ }
   const more = h('button', { type: 'button', class: 'btn text small rt-more', onclick: () => { wrap.classList.add('all'); } }, t('seeAll'));
   const body = h('div', { class: 'rt-body', id: 'rt-body' }, h('ul', { class: 'rt-list' }, ...rows), rows.length > 5 ? more : null);
   const head = h('button', { type: 'button', class: 'rt-head', 'aria-expanded': String(open), 'aria-controls': 'rt-body', onclick: () => { open = !open; wrap.classList.toggle('open', open); head.setAttribute('aria-expanded', String(open)); try { localStorage.setItem(RT_KEY, open ? '1' : '0'); } catch { /* none */ } } }, icon('star'), h('span', { class: 'grow' }, t('topRatedSeason')), icon('chevronDown'));
@@ -127,13 +128,14 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
         const skey = !f.q ? `search:${JSON.stringify({ ...f, q: undefined, adult: getSettings().animeAdult })}` : '';
         const kept = !next && skey ? cached<{ media: Anime[]; hasNext: boolean }>(skey) : null;
         const paint = (r: { media: Anime[]; hasNext: boolean }) => { all = all.concat(r.media); results.classList.remove('refreshing'); results.replaceChildren(...(used && all.length ? [h('p', { class: 'hint small' }, t('searchShowingFor', { q: used }))] : []), studioBox, all.length ? grid(all) : h('p', { class: 'empty small' }, t('noResults')), more); more.hidden = !r.hasNext; more.disabled = false; };
-        if (!next) { page = 1; all = []; used = undefined; sNote.clear(); if (kept) { paint(kept.v); sNote.refreshing(); } else if (results.querySelector('.anime-grid, .grid, .empty:not(.net-fail)')) results.classList.add('refreshing'); else results.replaceChildren(spinner()); } else { page++; more.disabled = true; }
+        if (!next) { page = 1; all = []; used = undefined; sNote.clear(); if (kept && restFor(skey)) { paint(kept.v); return; } if (kept) { paint(kept.v); sNote.refreshing(); } else if (results.querySelector('.anime-grid, .grid, .empty:not(.net-fail)')) results.classList.add('refreshing'); else results.replaceChildren(spinner()); } else { page++; more.disabled = true; }
         const shown = () => !!kept || !!results.querySelector('.anime-grid, .grid');
         const net: al.HybridNet = { signal: sc.next(), have: !!kept, onWait: (n) => { if (my === token && mine === runs && n > 0 && shown()) sNote.refreshing(); } };
         try {
           const r = await al.searchBy({ ...f, adult: getSettings().animeAdult }, page, net); if (my !== token || mine !== runs) return; sNote.clear();
           if (!next) { used = r.used; all = []; } paint(r);
           if (!next && skey && r.media.length && !r.media.some((x) => x.mirror)) keep(skey, { media: r.media, hasNext: r.hasNext });
+          if (!next && skey) refreshedOk(skey);
           // (Studios whose name matches the words: a row of them above the shows, each opening its works.)
           if (!next && f.q && f.q.length >= 2) { const words = f.q; void al.searchStudios(words).then(async (ss) => { if (mine !== runs || my !== token || !ss.length) return; const { rail, tile, hueOf } = await import('../ui/discover'); const { studioPath } = await import('./animeDiscover'); const r2 = rail(t('dcStudios'), 'apps', { kind: 'square' }); r2.fill(ss.slice(0, 10).map((s) => tile({ image: s.image, label: s.name, sub: s.count ? countWorks(s.count) : undefined, color: s.color ?? hueOf(s.name), onClick: () => navigate(studioPath(s.id, s.name)) }, true))); studioBox.replaceChildren(r2.el); }).catch(() => undefined); }
         } catch (e) {
@@ -143,7 +145,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
           if (next) { page--; more.disabled = false; if (!busy) toast(reasonOf(e), 'error'); return; }
           // (The kept answer on screen and AniList only asked to slow down: nothing said; asked again after the pause.)
           if (kept && busy) { sNote.refreshing(); again(Math.max(al.scaled(1500), al.alQueue.paused() + 400), retried); return; }
-          if (kept) { sNote.failed(e, false, () => void run()); return; }
+          if (kept) { sNote.failed(e, false, () => void run(), skey); return; }
           // (Nothing to show: one more try by itself before anything is said.)
           if (!retried && al.faultKind(e) !== 'offline' && al.faultKind(e) !== 'bad') { again(busy ? Math.max(al.scaled(1500), al.alQueue.paused() + 400) : al.scaled(1500), true); return; }
           sNote.clear(); results.classList.remove('refreshing'); all = []; results.replaceChildren(failBlock(e, () => void run()));

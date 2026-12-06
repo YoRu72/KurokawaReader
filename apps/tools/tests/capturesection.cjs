@@ -692,7 +692,8 @@ async function cap3(br, port, lang, kind) {
   ok(`${L}: settings — the switch, off`, !(await p.$eval('.cap-settings-sheet [data-sw="autosave"]', (e) => e.checked)));
   const unl = lang === 'ar' ? /غير المحفوظ، العدد: 5 · \S*\d/ : /Not saved: 5 items · \S*\d/;
   ok(`${L}: settings — how many are unsaved and the room they take`, await until(p, (re) => new RegExp(re).test(document.querySelector('[data-unsaved]')?.textContent || ''), unl.source, 10000), await p.$eval('[data-unsaved]', (e) => e.textContent));
-  await shot3(p, `settings-${kind}-${lang}`); await fit(p, `${L} settings`);
+  // (Measured at rest: while the sheet still opens it is scaled a moment and its buttons read a few pixels short.)
+  await settled(p); await shot3(p, `settings-${kind}-${lang}`); await fit(p, `${L} settings`);
   await p.click('.cap-settings-sheet [data-act="clear-unsaved"]');
   ok(`${L}: «Clear unsaved» takes them off the list, Undo offered`, await until(p, () => JSON.parse(localStorage.getItem('kt.capture.lib')).episodes[0].batches.length === 0 && !!document.querySelector('.undo-snack .toast-act'), null, 8000));
   await p.click('.undo-snack .toast-act');

@@ -662,6 +662,20 @@ public class KtPlugin extends Plugin {
     }
 
     /* ---------- the device, other apps ---------- */
+    /* ---- Tools 0.26.7: the player's volume and brightness are the device's (KtLevels) ---- */
+    private android.content.BroadcastReceiver volWatch;
+    @PluginMethod public void deviceVolume(PluginCall call) { int[] v = KtLevels.volume(getContext()); JSObject r = new JSObject(); r.put("step", v[0]); r.put("max", v[1]); call.resolve(r); }
+    @PluginMethod public void setDeviceVolume(PluginCall call) { int s = KtLevels.setVolume(getContext(), call.getInt("step", 0)); JSObject r = new JSObject(); r.put("step", s); r.put("max", KtLevels.volume(getContext())[1]); call.resolve(r); }
+    /** «deviceVolume» events { step, max } while watched (the player open). */
+    @PluginMethod public void watchDeviceVolume(PluginCall call) {
+        boolean on = call.getBoolean("on", true); KtLevels.unwatch(getContext(), volWatch); volWatch = null;
+        if (on) volWatch = KtLevels.watch(getContext(), (step, max) -> { JSObject ev = new JSObject(); ev.put("step", step); ev.put("max", max); notifyListeners("deviceVolume", ev); });
+        call.resolve();
+    }
+    @PluginMethod public void screenBrightness(PluginCall call) { JSObject r = new JSObject(); android.app.Activity a = getActivity(); r.put("window", a != null ? KtLevels.windowBrightness(a) : -1f); r.put("system", KtLevels.systemBrightness(getContext())); call.resolve(r); }
+    /** The window's brightness (0…1), or «follow the system» again with a negative value. */
+    @PluginMethod public void setScreenBrightness(PluginCall call) { android.app.Activity a = getActivity(); Double v = call.getDouble("value", -1.0); if (a != null) KtLevels.setWindowBrightness(a, v == null ? -1f : v.floatValue()); call.resolve(); }
+
     @PluginMethod public void deviceInfo(PluginCall call) {
         JSObject r = new JSObject(); JSArray abis = new JSArray(); for (String a : Build.SUPPORTED_ABIS) abis.put(a); r.put("abis", abis); r.put("sdk", Build.VERSION.SDK_INT); r.put("a11yBuild", KtScreenA11y.declared(getContext()));
         // (The Rust core's state for the diagnostics: its version or null, and the shadow's figures. No UI reads them yet.)

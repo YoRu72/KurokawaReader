@@ -79,6 +79,8 @@ export async function scanFolder(onEach?: (done: number, total: number, phase: '
     if (w.rootFailed) { lastState = 'noAccess'; keepInfo({ found: 0, state: 'noAccess', error: w.error, errorClass: errorClassOf(w.error), ...extra }); throw new Error(w.error || 'noAccess'); }
     const skipped = { ...(extra.skipped ?? {}) }; for (const [k, n] of Object.entries(w.skipped)) skipped[k] = (skipped[k] ?? 0) + n;
     lastState = 'ok'; void import('./subFont').then((m) => m.refreshPlaceholder()).catch(() => undefined);
+    // (0.26.7) The copy is finished: an open player rebuilds its subtitle renderer once, so libass reads the new files.
+    window.dispatchEvent(new CustomEvent('kt-fonts-ready'));
     return keepInfo({ ...extra, found: files.length, state: 'ok', skipped, unreadable: (extra.unreadable ?? 0) + w.unreadable, byExt: extCount(files.map((x) => x.path)), error: w.error || extra.error, errorClass: w.error ? errorClassOf(w.error) : extra.errorClass })!;
   } finally { if (running?.id === id) running = null; }
 }

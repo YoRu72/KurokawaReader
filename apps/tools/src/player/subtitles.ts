@@ -52,7 +52,9 @@ export function subtitlesPart(c: SubsCtx) {
     else return;
     const box = document.querySelector<HTMLInputElement>('.kt-delay-box'); if (box) box.value = subDelay.toFixed(2);
   }
-  function applyTiming() { ass?.setOffset(-subDelay); if (mpv) { mpv.set('sub-delay', subDelay); mpv.set('sub-speed', speedNow()); } delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }
+  function applyTiming() { ass?.setOffset(-subDelay); if (mpv) { mpv.set('sub-delay', subDelay); mpv.set('sub-speed', speedNow()); } delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); document.querySelectorAll('.kt-delay-val').forEach((e) => { e.textContent = fmtDelay(subDelay); }); }
+  /** (0.26.7) The delay as shown beside its label: signed seconds, «+0.3 s» (two decimals only for the 0.05 steps). */
+  const fmtDelay = (v: number): string => { const a = Math.abs(v) < 0.005 ? 0 : Math.abs(v); return `${a && v > 0 ? '+' : a && v < 0 ? '−' : ''}${localDigits(a ? String(Number(a.toFixed(2))) : '0')} s`; };
   function drawSubs(c: number) {
     const tm = subTime(c);
     const render = (box: HTMLElement, tr: SubTrack | null, topOnly: boolean | null) => { if (!tr || (tr.ass && ass && tr === current)) { if (box.firstChild) box.replaceChildren(); delete box.dataset.last; return; } const cs = cuesAt(tr.cues, tm).filter((x) => topOnly === null || !!x.top === topOnly); const html = cs.map((x) => x.text).join('\n'); if (box.dataset.last === html) return; box.dataset.last = html; box.replaceChildren(...cs.map((x) => h('span', { class: 'kt-cue', dir: getPrefs().subForceLtr ? 'ltr' : 'auto' }, ...x.text.split('\n').flatMap((l, i) => (i ? [h('br'), l] : [l]))))); };
@@ -134,7 +136,7 @@ export function subtitlesPart(c: SubsCtx) {
     // (A scale from «Sync to speech»: mpv takes it as sub-speed; the page's styled renderer has none, so its times are scaled.)
     const styled = styled0 && !mpv && speedNow() !== 1 ? (await import('./subsync')).scaleAssTimes(styled0, speedNow()) : styled0;
     // (PLY2: mpv has its fonts folder and family from the open — subFont.ts mpvOpenFonts —; nothing font-related here.)
-    if (mpv) { mpv.setTrack('sub', 'no'); applyTiming(); if (tr?.ass && !getPrefs().subAssOverride) { mpv.addSub(styled, tr.name, true); assCanvas.hidden = true; remember(key, { sub: tr.id }); void reportFonts(tr, styled); return; } }
+    if (mpv) { mpv.setTrack('sub', 'no'); applyTiming(); if (tr?.ass && !getPrefs().subAssOverride) { mpv.addSub(styled, tr.name, true); assCanvas.hidden = true; remember(key, { sub: tr.id }); void reportFonts(tr, styled); wantPlaceholder(); return; } }
     // (Start first: the styled-subtitle renderer, its fonts and the fonts in the video wait for the first frame.)
     if (tr?.ass && !getPrefs().subAssOverride && !mpv) { await firstFrame; if (current !== tr || c.gone()) return; }
     if (tr?.ass && !getPrefs().subAssOverride) {
@@ -147,10 +149,55 @@ export function subtitlesPart(c: SubsCtx) {
       if (current !== tr || c.gone()) { dropFontUrls(); return; }
       const fallback = rf?.fallback ?? { name: 'kt uthman', url: new URL((await import('../assets/fonts/UthmanTN1.woff2')).default, new URL('assets/', document.baseURI)).href };
       ass = await createAssRenderer(video, assCanvas, styled, rf?.urls ?? [], {}, fallback); if (ass) { ass.setOffset(-subDelay); assCanvas.hidden = false; } } else { assCanvas.hidden = true; fontReport = null; }
-    remember(key, { sub: tr?.id });
+    remember(key, { sub: tr?.id }); if (tr) wantPlaceholder();
   }
   /** mpv draws the styled subtitle itself: the report still made, for the subtitle sheet's line. */
-  async function reportFonts(tr: SubTrack, styled: string) { try { const FS = await import('./fontSources'); const r = await FS.resolveFor(styled, await fontCtx(tr)); if (current === tr) { fontReport = r.report; window.dispatchEvent(new CustomEvent('kt-fontreport')); } } catch { /* none */ } }
+  async function reportFonts(tr: SubTrack, styled: string) { try { const FS = await import('./fontSources'); const r = await FS.resolveFor(styled, await fontCtx(tr)); if (current === tr) { fontReport = r.report; window.dispatchEvent(new CustomEvent('kt-fontreport')); void putForMpv(r.report); } } catch { /* none */ } }
+  /** (0.26.7) mpv's libass reads fonts only from its fonts folder and the video's attachments: the fonts this subtitle
+   *  names that were found elsewhere (a pack's, a torrent's, the fonts added to the app, the attachments read by
+   *  ffmpeg for a subtitle mpv took as its own track) are put in that folder, then the renderer is rebuilt once. */
+  async function putForMpv(r: import('./fontResolve').FontReport): Promise<void> {
+    if (!mpv || c.gone()) return; const SF = await import('./subFont'); const FS = await import('./fontSources'); const dir = (SF.mpvFontsDirNow() ?? '').replace(/\/+$/, '');
+    const need: { ref: string; name: string; bytes: () => Promise<Uint8Array | null> }[] = [];
+    for (const [k, pick] of Object.entries(r.found)) {
+      if (pick.kind === 'computer' || pick.kind === 'bundled') continue;
+      pick.refs.forEach((ref, i) => { if (ref === FS.BUNDLED_REF || (dir && ref.startsWith(`path:${dir}/`))) return; need.push({ ref, name: `sub-${k.replace(/[^a-z0-9]+/g, '_').slice(0, 40)}-${i}.ttf`, bytes: () => FS.fontBytes(ref) }); });
+    }
+    if (need.length) await SF.mpvPutNeeded(need, (n, v) => mpv.set(n, v));
+  }
+  /** (0.26.7) A styled track mpv draws itself (one inside the video): its head read by ffmpeg (only the file's start),
+   *  so the fonts line and «Details» say which fonts it uses and where they are — and those found elsewhere put in
+   *  mpv's folder. Once per track. */
+  let inFileFor = 0;
+  async function inFileReport(): Promise<void> {
+    if (!mpv || current || c.gone()) return; const sid = mpv.sid(); if (sid === inFileFor) return; inFileFor = sid;
+    const subs = mpv.tracks().filter((x) => x.type === 'sub' && !x.external); const tr = subs.find((x) => x.id === sid);
+    if (!tr || !/^(ass|ssa)$/i.test(tr.codec ?? '')) { if (fontReport) { fontReport = null; window.dispatchEvent(new CustomEvent('kt-fontreport')); } return; }
+    try {
+      const ctx = await fontCtx(null); if (!ctx.videoPath) return;
+      const head = await (await import('./embedded')).assHead(ctx.videoPath, subs.indexOf(tr)); if (!head || c.gone() || current || mpv.sid() !== sid) return;
+      const r = await (await import('./fontSources')).resolveFor(head, ctx); if (c.gone() || current || mpv.sid() !== sid) return;
+      fontReport = r.report; window.dispatchEvent(new CustomEvent('kt-fontreport')); await putForMpv(r.report);
+    } catch { /* no report */ }
+  }
+  mpv?.onTracks(() => void inFileReport());
+  /** (0.26.7) An Arabic subtitle drawn in the default font (no font of the user's, or fonts the subtitle names that are
+   *  missing): the Arabic placeholder fetched in the background when it is not on the device (placeholderFont.ts). */
+  function wantPlaceholder(): void {
+    const P = getPrefs(); if (P.subFontAutoGet === false) return;
+    let arabic = false;
+    if (current) arabic = /^ar/i.test(current.lang ?? '') || current.cues.slice(0, 40).some((x) => /[\u0600-\u06FF]{3}/.test(x.text));
+    else if (mpv) { const sid = mpv.sid(); const tr = sid ? mpv.tracks().find((x) => x.type === 'sub' && x.id === sid) : undefined; arabic = !!tr && /^(ar|ara)$/i.test(tr.lang ?? ''); }
+    if (!arabic || (P.subFont && !(fontReport?.missing.length))) return;
+    void import('./placeholderFont').then((m) => m.ensurePlaceholder()).catch(() => undefined);
+  }
+  mpv?.onTracks(() => wantPlaceholder());
+  /** Whether the subtitle on now is a styled one (the page's ASS, or mpv's own ASS track). */
+  const styledNow = (): boolean => { if (current) return !!current.ass; if (!mpv) return false; const sid = mpv.sid(); const tr = sid ? mpv.tracks().find((x) => x.type === 'sub' && x.id === sid) : undefined; return !!tr && /^(ass|ssa)$/i.test(tr.codec ?? ''); };
+  // (0.26.7) New fonts arrived in the fonts folder (the folder copied after the player opened, a font fetched): mpv
+  // rebuilds its renderer once — the track stays on —; the page's styled renderer is built again.
+  const onFontsReady = (e: Event) => { if (c.gone()) { window.removeEventListener('kt-fonts-ready', onFontsReady); return; } if ((e as CustomEvent<{ placeholder?: boolean }>).detail?.placeholder && !getPrefs().subFont) { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); fontChanged(); return; } if (mpv) { void import('./subFont').then((SF) => SF.mpvFontsReady((n, v) => mpv.set(n, v))); inFileFor = 0; void inFileReport(); } else if (current?.ass) void useTrack(current); };
+  window.addEventListener('kt-fonts-ready', onFontsReady);
   function cycleSub() { chosenByHand = true; if (!tracks.length) { void subsSheet(); return; } const i = current ? tracks.indexOf(current) : -1; const nx = tracks[i + 1] ?? null; void useTrack(nx); if (nx) flashText(nx.name); }
   // (The subtitle in the first of the preferred languages that came is the one shown — unless one was chosen by
   // hand, or this video's own choice was remembered.)
@@ -378,7 +425,7 @@ export function subtitlesPart(c: SubsCtx) {
   function fontsLine(closeSheet: () => void): HTMLElement {
     const box = h('div', { class: 'kt-fonts-line', 'aria-live': 'polite' });
     const draw = () => {
-      const r = fontReport; if (!r || !current?.ass) { box.hidden = true; box.replaceChildren(); return; } box.hidden = false;
+      const r = fontReport; if (!r || !styledNow()) { box.hidden = true; box.replaceChildren(); return; } box.hidden = false;
       const words: Record<string, string> = { file: 'fontsFromFile', beside: 'fontsFromBeside', folder: 'fontsFromFolder', computer: 'fontsFromComputer', bundled: 'fontsFromBundled' };
       const parts: string[] = []; for (const k of ['file', 'beside', 'folder', 'computer', 'bundled'] as const) if (r.counts[k]) parts.push(t(words[k] as 'fontsFromFile', { n: localDigits(r.counts[k]) }));
       const miss = r.missing.length ? t('fontsMissing', { n: localDigits(r.missing.length), names: r.missing.slice(0, 3).join(', ') + (r.missing.length > 3 ? '…' : '') }) : '';
@@ -507,15 +554,31 @@ export function subtitlesPart(c: SubsCtx) {
   /** (PLY2b) The subtitle SETTINGS: the style (font, size, position, colours…), the timing, how many show at once, the
    *  translation and the export. Opened from the gear of the Subtitles sheet. */
   async function subsSettingsSheet() {
-    const subFontRows = (await import('./subFont')).fontRows(() => { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); fontChanged(); });
+    let refreshWhy = (): void => undefined;
+    const subFontRows = (await import('./subFont')).fontRows(() => { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); fontChanged(); refreshWhy(); });
+    // (0.26.7) Why a new font shows no change on a styled track (its own fonts are kept unless «In styled subtitles too»
+    // is on), and «Fonts for this subtitle: N found of M used» with «Details»: each font it asks for and where it was
+    // found — in the video, with the subtitle, added to the app, the fonts folder — or missing (the default drawn).
+    const why = h('p', { class: 'hint kt-font-why' }, t('subFontAssWhy'));
+    const diag = h('div', { class: 'row kt-fontdiag', 'aria-live': 'polite' });
+    refreshWhy = () => { why.hidden = !(styledNow() && !getPrefs().subFontAss); };
+    const drawDiag = async () => {
+      const R = await import('./fontResolve'); const r = fontReport; if (!r || !styledNow()) { diag.hidden = true; diag.replaceChildren(); return; }
+      const { found, used } = R.foundOf(r); diag.hidden = false;
+      diag.replaceChildren(h('span', { class: 'kt-fontdiag-text' }, t('fontsForSub', { n: localDigits(found), m: localDigits(used) })), h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'font-details', onclick: () => fontDetailsSheet(r) }, icon('list'), t('fontsDetails')));
+    };
+    refreshWhy(); void drawDiag(); const onRep = () => { if (!diag.isConnected) { window.removeEventListener('kt-fontreport', onRep); return; } refreshWhy(); void drawDiag(); }; window.addEventListener('kt-fontreport', onRep);
     if (c.gone()) return;
     const sh = openSheet(t('subsSettings'), t('close')); sh.el.classList.add('kt-subsheet', 'kt-subsettings'); const p = getPrefs();
     const back = iconButton('subtitles', t('navSubs'), () => { sh.close(); void subsSheet(); }); back.classList.add('kt-head-gear');
     const head = sh.el.querySelector('.sheet-head'); head?.insertBefore(back, head.lastElementChild);
     const delay = h('input', { type: 'number', class: 'kt-delay-box', step: '0.05', min: '-60', max: '60', dir: 'ltr', value: subDelay.toFixed(2), style: { width: '6em' }, onchange: () => { subDelay = clampDelay(Number(delay.value) || 0); delay.value = subDelay.toFixed(2); applyTiming(); remember(key, { subDelay, subTimingTrack: timingKey() }); } }) as HTMLInputElement;
     const nudge = (d: number) => { nudgeSub(d); delay.value = subDelay.toFixed(2); };
-    const size = h('input', { type: 'range', min: '40', max: '250', step: '5', value: String(p.subSize), oninput: () => { updatePrefs({ subSize: Number(size.value) }); applySubStyle(); } });
-    const pos = h('input', { type: 'range', min: '0', max: '100', step: '1', value: String(p.subPos), oninput: () => { updatePrefs({ subPos: Number(pos.value) }); applySubStyle(); } });
+    // (0.26.7) Each slider with its value beside its label, live while dragging; a tap on the size types it; reset when changed.
+    const VS = await import('../ui/valueSlider'); const D = (await import('./prefs')).DEFAULT_PREFS;
+    const size = VS.valueSlider({ label: t('subSize'), min: 40, max: 250, step: 5, value: p.subSize, def: D.subSize, format: VS.fmt.pct, typed: true, cls: 'kt-vs-subsize', onInput: (v) => { updatePrefs({ subSize: v }); applySubStyle(); } });
+    const pos = VS.valueSlider({ label: t('subPosition'), min: 0, max: 100, step: 1, value: p.subPos, def: D.subPos, format: VS.fmt.pct, typed: true, cls: 'kt-vs-subpos', onInput: (v) => { updatePrefs({ subPos: v }); applySubStyle(); } });
+    const delayVal = h('output', { class: 'kt-vs-val kt-delay-val', dir: 'ltr' }, fmtDelay(subDelay));
     const color = h('input', { type: 'color', value: p.subColor, oninput: () => { updatePrefs({ subColor: color.value }); applySubStyle(); } });
     const outline = h('input', { type: 'color', value: p.subOutline, oninput: () => { updatePrefs({ subOutline: outline.value }); applySubStyle(); } });
     const sw = (label: string, k: 'subBold' | 'subItalic' | 'subForceLtr', after?: () => void) => h('label', { class: 'row switch-row' }, h('span', null, label), h('input', { type: 'checkbox', checked: p[k], onchange: (e: Event) => { updatePrefs({ [k]: (e.target as HTMLInputElement).checked }); applySubStyle(); after?.(); } }));
@@ -536,20 +599,29 @@ export function subtitlesPart(c: SubsCtx) {
     })();
     const atOnce = h('div', { class: 'row' }, h('span', null, t('subsAtOnce'), h('small', { class: 'src' }, t('subsAtOnceHint'))), pickButton(t('subsAtOnce'), [['1', localDigits(1)], ['2', localDigits(2)]], String(getPrefs().subsAtOnce === 1 ? 1 : 2), (v) => updatePrefs({ subsAtOnce: v === '1' ? 1 : 2 }), t('close')));
     sh.body.append(h('h4', null, t('subsStyle')),
-      h('label', { class: 'field' }, h('span', null, t('subSize')), size), h('label', { class: 'field' }, h('span', null, t('subPosition')), pos),
+      size.el, pos.el,
       h('div', { class: 'row' }, h('span', null, t('subColor')), color), h('div', { class: 'row' }, h('span', null, t('subOutlineColor')), outline),
       h('div', { class: 'row' }, h('span', null, t('subBackground')), pickButton(t('subBackground'), [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]], p.subBackground, (v) => { updatePrefs({ subBackground: v }); applySubStyle(); }, t('close'))),
-      ...subFontRows, sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), sw(t('subForceLtr'), 'subForceLtr', () => { delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }), atOnce,
+      ...subFontRows, why, diag, sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), sw(t('subForceLtr'), 'subForceLtr', () => { delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }), atOnce,
       h('label', { class: 'row switch-row' }, h('span', null, t('subAssOverride'), h('small', { class: 'src' }, t('subAssOverrideHint'))), h('input', { type: 'checkbox', checked: p.subAssOverride, onchange: (e: Event) => { updatePrefs({ subAssOverride: (e.target as HTMLInputElement).checked }); void useTrack(current); } })),
       h('div', { class: 'row' }, h('span', null, t('subCodepage')), pickButton(t('subCodepage'), [['', t('subCodepageAuto')], ['windows-1256', 'Windows-1256 (Arabic)'], ['utf-8', 'UTF-8'], ['windows-1252', 'Windows-1252'], ['windows-1251', 'Windows-1251'], ['shift_jis', 'Shift_JIS'], ['euc-kr', 'EUC-KR'], ['gbk', 'GBK'], ['big5', 'Big5'], ['windows-1254', 'Windows-1254']], p.subCodepage, (v) => updatePrefs({ subCodepage: v }), t('close'))),
       ...(exportRow ? [exportRow] : []), trBox,
       h('h4', null, t('subTiming')), ...speechRow(delay),
-      h('div', { class: 'row' }, h('span', null, t('subDelay'), h('small', { class: 'src' }, t('subDelayHint'))), h('div', { class: 'kt-delay-ctl' }, h('div', { class: 'progress-ctl' }, holdButton('minus', t('less'), () => nudge(-0.05)), delay, holdButton('plus', t('more'), () => nudge(0.05))),
+      h('div', { class: 'row' }, h('span', { class: 'kt-vs-head' }, h('span', { class: 'kt-vs-label' }, t('subDelay'), h('small', { class: 'src' }, t('subDelayHint'))), delayVal), h('div', { class: 'kt-delay-ctl' }, h('div', { class: 'progress-ctl' }, holdButton('minus', t('less'), () => nudge(-0.05)), delay, holdButton('plus', t('more'), () => nudge(0.05))),
         // (undo-redo) Back to no delay in one tap, and Undo for it — beside the stepper, named, never a second «0» inside it (UIHUNT2).
         h('button', { type: 'button', class: 'btn tonal small kt-delay-zero', title: t('subDelayZero'), onclick: () => { const was = subDelay; if (!was) return; setSubDelay(0); offerUndo(t('subDelayZeroed'), () => setSubDelay(was), () => setSubDelay(0), { scope: 'player' }); } }, icon('undo'), t('subDelayZero')))),
       h('div', { class: 'row' }, h('span', null, t('subSync'), h('small', { class: 'src' }, t('subSyncHint'))), h('div', { class: 'row-actions kt-sync-ear' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => syncMark('heard') }, icon('speak'), t('subSyncHeardBtn')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => { syncMark('seen'); delay.value = subDelay.toFixed(2); } }, icon('eye'), t('subSyncSeenBtn')))),
       h('div', { class: 'row' }, h('span', null, t('subLineSeek')), h('div', { class: 'row-actions' }, iconButton('chevronLeft', t('subPrevLine'), () => subLine(-1)), iconButton('chevronRight', t('subNextLine'), () => subLine(1)))),
       h('div', { class: 'row' }, h('span', null, t('subSpeed'), h('small', { class: 'src' }, t('subSpeedHint'))), pickButton(t('subSpeed'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(p.subSpeed), (v) => { updatePrefs({ subSpeed: Number(v) }); drawSubs(video.currentTime); }, t('close'))));
+  }
+  /** (0.26.7) «Details»: each font the subtitle asks for, where it was found, or missing (the default drawn instead). */
+  async function fontDetailsSheet(r: import('./fontResolve').FontReport): Promise<void> {
+    const R = await import('./fontResolve'); const SF = await import('./subFont'); const fb = SF.effectiveFont();
+    const word: Record<import('./fontResolve').FontPlace, string> = { file: t('fontsAtFile'), beside: t('fontsAtBeside'), app: t('fontsAtApp'), folder: t('fontsAtFolder'), computer: t('fontsAtComputer'), bundled: t('fontsAtBundled'), missing: t('fontsAtMissing', { font: fb }) };
+    const sh = openSheet(t('fontsDetailsTitle'), t('close')); sh.el.classList.add('kt-fontdetails');
+    const rows = R.fontRowsOf(r);
+    sh.body.append(h('p', { class: 'hint' }, t('fontsForSub', { n: localDigits(R.foundOf(r).found), m: localDigits(rows.length) })),
+      h('ul', { class: 'kt-fontdet-list' }, ...rows.map((x) => h('li', { class: 'kt-fontdet-row' + (x.place === 'missing' ? ' missing' : ''), 'data-place': x.place }, icon(x.place === 'missing' ? 'alert' : 'type'), h('span', { class: 'kt-fontdet-name', dir: 'auto' }, x.name), h('small', { class: 'kt-fontdet-where', dir: 'auto' }, word[x.place])))));
   }
   /** A subtitle loaded «From a file» that is one of a show's set — a .zip of several episodes, or (on a computer, where
    *  the file's place is known) a file beside other numbered ones —: offered as the show's pack, in a toast. */
@@ -750,6 +822,8 @@ export function subtitlesPart(c: SubsCtx) {
     return box;
   }
   return {
+    /** (0.26.7) The window listeners let go when the player closes (a closed player is never kept alive by them). */
+    dispose(): void { window.removeEventListener('kt-fonts-ready', onFontsReady); },
     get tracks() { return tracks; }, get current() { return current; }, get secondary() { return secondary; }, get ass() { return ass; }, get packFonts() { return packFonts; }, get fontReport() { return fontReport; }, fontCtx: () => fontCtx(current),
     get subDelay() { return subDelay; }, set subDelay(v: number) { subDelay = v; }, get subScale() { return subScale; }, speedNow, setTiming,
     /** The remembered timing at the start: put back at once only when it names no subtitle (an older memory). */

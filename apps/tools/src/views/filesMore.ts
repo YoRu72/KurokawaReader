@@ -7,6 +7,7 @@ import { h, icon, iconButton, toast, openSheet, pickButton } from '../ui/dom';
 import { Track, commits, grab, settle } from '../ui/drag';
 import { t, formatBytes, formatDate, localDigits, countItems } from '../i18n';
 import { ktPlugin } from '../native';
+import { hear } from '../nativeHear';
 import type { Entry } from './files';
 import { canExtractName } from './filesArc';
 import { isVideo } from '../engine';
@@ -321,8 +322,8 @@ export function vaultSheet(lock: boolean, paths: string[], started: (id: string,
   passwordSheet(lock ? t('vaultLock') : t('vaultUnlock'), lock ? t('vaultLockHint') : t('vaultUnlockHint'), lock, (pw, deleteAfter) => {
     const id = `vj-${Date.now()}`; const el = started(id, lock ? t('vaultLocking', { n: localDigits(paths.length) }) : t('vaultUnlocking', { n: localDigits(paths.length) }), () => void p.vaultCancel({ id }));
     void p.vaultJob({ id, lock, password: pw, paths, deleteAfter }).catch((e) => { el.remove(); toast(String((e as Error).message ?? e), 'error'); });
-    const sub = (ev: { id: string; status: string; message?: string }) => { if (ev.id !== id) return; if (ev.status === 'failed' && ev.message === 'wrongPassword') { sessionPw = ''; toast(t('wrongPassword'), 'error'); } if (ev.status !== 'progress') { el.remove(); refresh(); off.then((s) => s.remove()); } };
-    const off = (p as unknown as { addListener(e: string, f: (ev: { id: string; status: string; message?: string }) => void): Promise<{ remove(): void }> }).addListener('files', sub);
+    const sub = (ev: { id: string; status: string; message?: string }) => { if (ev.id !== id) return; if (ev.status === 'failed' && ev.message === 'wrongPassword') { sessionPw = ''; toast(t('wrongPassword'), 'error'); } if (ev.status !== 'progress') { el.remove(); refresh(); void off.then((s) => s.remove()); } };
+    const off = hear(p as never, 'files', sub);
   }, lock ? t('vaultDeleteSources') : t('vaultDeleteLocked'));
 }
 /** A locked file opened: the password asked (the session's tried first), the plain copy made in the cache and handed to `open`. */

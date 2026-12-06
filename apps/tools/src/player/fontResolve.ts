@@ -29,6 +29,8 @@ export interface FontReport {
   missing: string[];
   /** How many of the asked names came from each place. */
   counts: Record<FontKind, number>;
+  /** (0.26.7) Every asked name once, as the subtitle writes it, in order (for the «Details» list). */
+  asked?: string[];
 }
 
 /** A font name as a subtitle writes it, made comparable: a vertical «@» dropped, spaces trimmed, any case. */
@@ -39,18 +41,18 @@ const styleRank = (names: string[]): number => { const s = names.join(' ').toLow
 /** The fonts for these names from these files (in FONT_ORDER: the first place that has a name wins). */
 export function resolveFonts(wanted: string[], files: FontFile[]): FontReport {
   const counts: Record<FontKind, number> = { file: 0, beside: 0, folder: 0, computer: 0, bundled: 0 };
-  const found: Record<string, FontPick> = {}; const missing: string[] = []; const seen = new Set<string>();
+  const found: Record<string, FontPick> = {}; const missing: string[] = []; const seen = new Set<string>(); const asked: string[] = [];
   // (Each name's files by place, built once.)
   const byName = new Map<string, Map<FontKind, FontFile[]>>();
   for (const f of files) for (const n of new Set(f.names.map(normName))) { if (!n) continue; let m = byName.get(n); if (!m) byName.set(n, (m = new Map())); const l = m.get(f.kind) ?? []; if (!l.some((x) => x.ref === f.ref)) l.push(f); m.set(f.kind, l); }
   for (const w of wanted) {
-    const k = normName(w); if (!k || seen.has(k)) continue; seen.add(k);
+    const k = normName(w); if (!k || seen.has(k)) continue; seen.add(k); asked.push(w.trim().replace(/^@/, '').trim());
     const m = byName.get(k); const kind = m ? FONT_ORDER.find((x) => m.has(x)) : undefined;
     if (!m || !kind) { missing.push(w.trim().replace(/^@/, '')); continue; }
     const refs = [...m.get(kind)!].sort((a, b) => styleRank(a.names) - styleRank(b.names)).map((x) => x.ref);
     found[k] = { kind, refs }; counts[kind]++;
   }
-  return { found, missing, counts };
+  return { found, missing, counts, asked };
 }
 
 /** The fonts line of the subtitle sheet, from its parts (the words come from the caller's strings). */
@@ -60,3 +62,16 @@ export function reportParts(r: FontReport): { kind: FontKind | 'missing'; n: num
   if (r.missing.length) out.push({ kind: 'missing', n: r.missing.length, names: r.missing });
   return out;
 }
+
+/** (0.26.7) The «Fonts for this subtitle» rows: each asked name, where it was found (a fonts-folder hit split into the
+ *  fonts added to the app and the folder), or missing (the default drawn instead). */
+export type FontPlace = 'file' | 'beside' | 'app' | 'folder' | 'computer' | 'bundled' | 'missing';
+export function fontRowsOf(r: FontReport): { name: string; place: FontPlace }[] {
+  return (r.asked ?? [...Object.keys(r.found), ...r.missing]).map((name) => {
+    const p = r.found[normName(name)]; if (!p) return { name, place: 'missing' as FontPlace };
+    const place: FontPlace = p.kind === 'folder' && p.refs.every((x) => x.startsWith('db:')) ? 'app' : p.kind;
+    return { name, place };
+  });
+}
+/** «N found of M used». */
+export const foundOf = (r: FontReport): { found: number; used: number } => { const rows = fontRowsOf(r); return { found: rows.filter((x) => x.place !== 'missing').length, used: rows.length }; };

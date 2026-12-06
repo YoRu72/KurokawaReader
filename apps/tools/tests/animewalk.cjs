@@ -96,7 +96,7 @@ const see = (p, tab) => p.evaluate(([sel, disc]) => {
   const spin = [...document.querySelectorAll('.view .spinner, .view .kc-grid-skel, .view .kc-rows')].filter(vis).length > 0; const ph = disc ? [...document.querySelectorAll('.dc-rail:not([hidden]) .dc-ph')].filter(vis).filter((e) => e.getBoundingClientRect().top < innerHeight + 600).length > 0 : false; // (rows further down are asked for only when scrolled near)
   const empty = [...document.querySelectorAll('.empty.small, .empty:not(.net-fail)')].filter(vis).map((e) => e.textContent.trim()).filter(Boolean)[0] || '';
   const bar = document.querySelector('.view');
-  return { content: [...document.querySelectorAll(sel)].filter(vis).length, noteText: note ? note.innerText.replace(/\s+/g, ' ').trim() : '', noteBad: !!note && note.classList.contains('bad'), noteWait: !!note && (note.classList.contains('wait') || note.classList.contains('updating')), failText: fail ? fail.innerText.replace(/\s+/g, ' ').trim() : '', retry: !!retry, cancel: !!cancel, spinner: spin, placeholders: ph, empty, wide: document.documentElement.scrollWidth - innerWidth, text: bar ? bar.innerText.replace(/\s+/g, ' ').slice(0, 300) : '' };
+  return { content: [...document.querySelectorAll(sel)].filter(vis).length, noteText: note ? note.innerText.replace(/\s+/g, ' ').trim() : '', noteBad: !!note && note.classList.contains('bad'), noteWait: !!note && (note.classList.contains('wait') || note.classList.contains('updating') || note.classList.contains('net-bar')), failText: fail ? fail.innerText.replace(/\s+/g, ' ').trim() : '', retry: !!retry, cancel: !!cancel, spinner: spin, placeholders: ph, empty, wide: document.documentElement.scrollWidth - innerWidth, text: bar ? bar.innerText.replace(/\s+/g, ' ').slice(0, 300) : '' };
 }, [TABS[tab].content, !!TABS[tab].discover]);
 const said = (s) => [s.failText, s.noteBad || s.noteWait ? s.noteText : ''].filter(Boolean).join(' | ');
 const settledE = (p, tab, want) => settledImpl(p, tab, want);
@@ -136,6 +136,8 @@ const release = () => { for (const r of held) { try { r.destroy(); } catch { /* 
 // out or drawn whole, no colour in the orange/yellow hues, rows tall enough to press, the phone's five rows and «See all»,
 // the computer's two columns, the header folding (and remembered).
 async function ratingWalk(p, check, combo, shots, label) {
+  // (Closed until opened since 0.26.7 — tests/toprated.cjs —: opened first, then walked as before.)
+  if (await p.evaluate(() => { const b = document.querySelector('.rt'); return !!b && !b.classList.contains('open'); })) await p.click('.rt-head');
   const r = await p.evaluate(() => {
     const parse = (c) => { const m = /rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:[,/ ]+([\d.]+))?/.exec(c); if (!m) return null; return { r: +m[1] / 255, g: +m[2] / 255, b: +m[3] / 255, a: m[4] === undefined ? 1 : +m[4] }; };
     const hsl = ({ r, g, b }) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; if (!d) return { h: 0, s: 0 }; const s = d / (1 - Math.abs(2 * l - 1)); let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; return { h, s }; };
@@ -228,8 +230,11 @@ async function cached(tab, combo, shots) {
   try {
     await p.goto(base + '/' + T.hash); const s = await settledE(p, tab); ok(`${name}: first load fine`, s.content > 0 && !s.failText, s);
     await p.waitForTimeout(400); const kept = await p.evaluate(() => { const ix = JSON.parse(localStorage.getItem('kt.cache.animeIdx') || '{}'); const ks = Object.keys(ix); return ks.length ? ks.reduce((n, k) => n + (localStorage.getItem('kt.cache.animeList.' + k) || '').length, 0) : 0; }); ok(`${name}: the answer was kept (${kept} chars, at most 600000)`, kept > 0 && kept <= 600000, kept);
+    // (A list fetched a moment ago is shown again without asking since 0.26.7 — tests/animefresh.cjs —: made two hours old.)
+    await p.evaluate(() => { const ix = JSON.parse(localStorage.getItem('kt.cache.animeIdx') || '{}'); for (const k of Object.keys(ix)) { ix[k].at -= 7200000; const e = JSON.parse(localStorage.getItem('kt.cache.animeList.' + k) || 'null'); if (e) { e.at -= 7200000; localStorage.setItem('kt.cache.animeList.' + k, JSON.stringify(e)); } } localStorage.setItem('kt.cache.animeIdx', JSON.stringify(ix)); });
     S.mode = 'never'; const t0 = Date.now(); await p.reload(); const s1 = await waitFor(p, tab, (x) => x.content > 0, 3000); const ms = Date.now() - t0;
-    ok(`${name}: the old list at once (${ms} ms)`, s1.content > 0 && ms < 2500, s1); ok(`${name}: marked as being refreshed`, say.refreshing.test(s1.noteText) || s1.noteWait || say.kept.test(s1.noteText), s1.noteText);
+    const s1b = await waitFor(p, tab, (x) => x.noteWait || x.noteBad, 4000);
+    ok(`${name}: the old list at once (${ms} ms)`, s1.content > 0 && ms < 2500, s1); ok(`${name}: marked as being refreshed (the thin line, after a moment)`, s1b.noteWait || say.kept.test(s1b.noteText), s1b.noteText);
     saw.push(`${s1.content} items at once, strip «${s1.noteText}»`);
     if (tab === 'season') await ratingWalk(p, (l, c, x) => ok(`${name}: ${l}`, c, x), combo, false, 'the cached list: rating: ');
     if (shots && tab === 'season' && combo.lang === 'en' && combo.phone && combo.w === 412) await p.screenshot({ path: path.join(OUT, 'AN-season-cached-en.png') });

@@ -26,3 +26,4 @@ export function wireSliderFill(): void {
     .observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['value', 'min', 'max', 'type'] });
   scan(document.documentElement);
 }
+

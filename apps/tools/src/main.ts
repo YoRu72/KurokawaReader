@@ -14,7 +14,6 @@ import './styles/pclayout.css';
 import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t, localDigits } from './i18n';
 import { onRoute, parseRoute, navigate, sectionOfRoute, type Route } from './router';
 import { h, icon, closeSheets } from './ui/dom';
-import { wireSliderFill } from './ui/slider';
 import { wireScrollEdges } from './ui/scrollEdge';
 import { wireRowLabels } from './ui/rowLabels';
 import { noteTab, tabPath } from './ui/backstack';
@@ -32,7 +31,9 @@ import { wireUndoKeys } from './ui/undo';
 import { streamHooks } from './streams/hooks';
 import { brandIcon, applyBrandIcon } from './ui/brandIcon';
 // (The icon of the user's choosing on the page's own little icon too, from the start.)
-applyBrandIcon(); wireSliderFill(); wireScrollEdges(); wireRowLabels();
+// (0.26.7: the sliders' fill wired from its own small chunk — no slider is on the first screen; it scans the page when it
+// comes and every slider added after.)
+applyBrandIcon(); void import('./ui/slider').then((m) => m.wireSliderFill()); wireScrollEdges(); wireRowLabels();
 void import('./ui/fitTopbar').then((m) => setTimeout(m.startFitTopbar, 0));
 
 const app = document.getElementById('app')!;

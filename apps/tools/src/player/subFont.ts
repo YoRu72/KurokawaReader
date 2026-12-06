@@ -8,7 +8,7 @@ import { ktPlugin } from '../native';
 import { getPrefs, updatePrefs } from './prefs';
 import { db } from '../db';
 import { assWithFont } from './assFont';
-import { DEFAULT_SUB_FONT } from './fontResolve';
+import { DEFAULT_SUB_FONT, PLACEHOLDER_AR } from './fontResolve';
 export { assWithFont };
 /** (PLY2) The placeholder in force: «Bahij Nassim» when the device has it (the app's fonts, the fonts folder), else
  *  the app's Uthman. Read again after a folder scan or a font added (refreshPlaceholder). */
@@ -73,8 +73,16 @@ async function mpvPutFonts(fam: string): Promise<string | null> {
     // (The app's own fonts are in place whatever happens here: a library that cannot be read only leaves this one out.)
     try {
       const F = await import('./fonts'); const f = (await F.library()).find((x) => x.families.some((n) => n.toLowerCase() === fam.toLowerCase()));
-      const blob = f ? await db.getFile(`font:${f.id}`) : null; if (f && blob) { dir = (await put(f.file.replace(/[^\w.-]/g, '_'), new Uint8Array(await blob.arrayBuffer())).catch(() => dir)) ?? dir; }
-      putFams.add(fam.toLowerCase());
+      const blob = f ? await db.getFile(`font:${f.id}`) : null; const lb = blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+      let there = false;
+      if (f && lb && !isWoff(lb)) { dir = (await put(f.file.replace(/[^\w.-]/g, '_'), lb).catch(() => dir)) ?? dir; there = true; }
+      // (0.26.7: a font of the reader's folder that is not in mpv's folder — the folder read on a computer-like path, or
+      // a copy from before — is put there too, so the chosen family is really there for libass.)
+      if (!f) { const ix = (await F.folderIndex().catch(() => null)) ?? []; const g = ix.find((x) => x.families.some((n) => n.toLowerCase() === fam.toLowerCase()));
+        if (g && dir && !g.path.startsWith(dir.replace(/\/+$/, '') + '/')) { const { readLocal } = await import('./files'); const b = await readLocal(g.path).catch(() => null); if (b && !isWoff(b)) { dir = (await put((g.path.split(/[\\/]/).pop() ?? 'font.ttf').replace(/[^\w.-]/g, '_'), b).catch(() => dir)) ?? dir; there = true; } }
+        else if (g) there = true; }
+      // (Remembered only once the family's file is really in the folder: a font added to the app later is still put.)
+      if (there) putFams.add(fam.toLowerCase());
     } catch { /* the family's own file not put */ }
   }
   return dir;
@@ -84,14 +92,40 @@ async function mpvPutFonts(fam: string): Promise<string | null> {
 export async function mpvOpenFonts(): Promise<Record<string, string>> {
   await refreshPlaceholder(); const fam = effectiveFont(); const dir = await mpvPutFonts(fam).catch(() => null);
   const { fontOpenOptions } = await import('./subEngine'); if (dir) mpvDir = dir;
-  return fontOpenOptions(fam, dir);
+  // (0.26.7: «In styled subtitles too» from the open on, not only after a change.)
+  return fontOpenOptions(fam, dir, forceStyled());
+}
+/** Whether styled subtitles take the user's font (his «In styled subtitles too»). */
+const forceStyled = (): boolean => !!getPrefs().subFontAss;
+/** (0.26.7) Font files a subtitle needs put in mpv's fonts folder (a pack's, a torrent's, the fonts added to the app,
+ *  the video's attachments read by ffmpeg — libass reads only that folder and the video's own attachments): those not
+ *  there yet are written, then the renderer rebuilt ONCE. WOFF/WOFF2 are left out (libass cannot read them). Returns
+ *  how many were put. */
+const putRefs = new Set<string>();
+export async function mpvPutNeeded(files: { ref: string; name: string; bytes: () => Promise<Uint8Array | null> }[], set: (name: string, value: string) => void): Promise<number> {
+  const pl = ktPlugin() as unknown as { fontsPut?(o: { name: string; b64: string }): Promise<{ path: string; dir: string }> } | null; if (!pl?.fontsPut) return 0;
+  const b64of = (b: Uint8Array) => { let s0 = ''; for (let i = 0; i < b.length; i += 0x8000) s0 += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s0); };
+  let n = 0;
+  for (const f of files) {
+    if (putRefs.has(f.ref)) continue; const b = await f.bytes().catch(() => null); if (!b || b.length < 12) continue;
+    if (isWoff(b)) { putRefs.add(f.ref); continue; }
+    try { const r = await pl.fontsPut({ name: f.name.replace(/[^\w.-]/g, '_'), b64: b64of(b) }); if (r?.dir && !mpvDir) mpvDir = r.dir; putRefs.add(f.ref); n++; } catch { /* the next */ }
+  }
+  if (n) mpvFontsReady(set);
+  return n;
+}
+/** WOFF / WOFF2 by their first bytes. */
+export const isWoff = (b: Uint8Array): boolean => b.length >= 4 && b[0] === 0x77 && b[1] === 0x4f && b[2] === 0x46 && (b[3] === 0x46 || b[3] === 0x32);
+/** New fonts in the folder: the renderer rebuilt once (the track untouched). */
+export function mpvFontsReady(set: (name: string, value: string) => void): void {
+  void import('./subEngine').then(({ fontsReadyWrites }) => { for (const [n, v] of fontsReadyWrites(mpvDir)) { set(n, v); if (n === 'sub-fonts-dir') mpvDir = v; } });
 }
 /** (PLY2) The font changed while mpv plays: the family written (both slots), then the renderer rebuilt — the track is
  *  never touched. */
 export async function mpvFontChanged(set: (name: string, value: string) => void): Promise<void> {
-  const p = getPrefs(); const fam = effectiveFont(); const dir = await mpvPutFonts(fam).catch(() => null); if (dir && !mpvDir) mpvDir = dir;
+  const fam = effectiveFont(); const dir = await mpvPutFonts(fam).catch(() => null); if (dir && !mpvDir) mpvDir = dir;
   const { fontChangeWrites } = await import('./subEngine');
-  for (const [n, v] of fontChangeWrites(fam, mpvDir, p.subFont && p.subFontAss ? `FontName=${p.subFont.replace(/[,=]/g, ' ')}` : '')) { set(n, v); if (n === 'sub-fonts-dir') mpvDir = v; }
+  for (const [n, v] of fontChangeWrites(fam, mpvDir, forceStyled())) { set(n, v); if (n === 'sub-fonts-dir') mpvDir = v; }
 }
 
 /**
@@ -110,6 +144,7 @@ export function fontRows(changed: () => void): HTMLElement[] {
       const before = new Set((await F.library()).map((x) => x.id)); const n = await F.addFonts(fs);
       if (!n) { toast(t('subFontNotFont'), 'error'); return; }
       const added = (await F.library()).filter((x) => !before.has(x.id)); toast(t('fontsAdded', { n: localDigits(n) }));
+      putFams.clear();   // (0.26.7: a file just added is put in mpv's folder even when its family was there before)
       if (added[0]) void pick(added[0].families[0]); else void draw();
     } }) as HTMLInputElement;
     // (PLY2: a face that cannot be loaded is not taken — the one in use stays, and a toast says so; the subtitle never
@@ -147,5 +182,24 @@ export function fontRows(changed: () => void): HTMLElement[] {
   return [
     h('div', { class: 'row' }, h('span', null, t('subFontDefault'), h('small', { class: 'src' }, t('subFontDefaultHint'))), h('button', { type: 'button', class: 'btn tonal small sub-font-btn', 'data-row': 'subfont', onclick: () => void choose() }, icon('type'), name)),
     h('label', { class: 'row switch-row' }, h('span', null, t('subFontAss'), h('small', { class: 'src' }, t('subFontAssHint'))), h('input', { type: 'checkbox', checked: getPrefs().subFontAss, onchange: (e: Event) => { updatePrefs({ subFontAss: (e.target as HTMLInputElement).checked }); changed(); } })),
+    ...placeholderRows(),
   ];
+}
+/** (0.26.7) «Get the default Arabic font automatically» and where it stands: on the device, being fetched, or could not
+ *  be fetched (with «Try again»). placeholderFont.ts. */
+function placeholderRows(): HTMLElement[] {
+  const line = h('div', { class: 'row kt-ph-status', 'aria-live': 'polite' });
+  // (No window listener per row: the status lines on screen are kept weakly in a list placeholderFont.ts redraws when its
+  // state changes — a closed sheet leaves nothing registered.)
+  void import('./placeholderFont').then((m) => m.watchStatus(line, drawPlaceholder));
+  return [h('label', { class: 'row switch-row' }, h('span', null, t('phAuto'), h('small', { class: 'src' }, t('phAutoHint', { name: PLACEHOLDER_AR[0] ?? '' }))), h('input', { type: 'checkbox', checked: getPrefs().subFontAutoGet !== false, onchange: (e: Event) => { updatePrefs({ subFontAutoGet: (e.target as HTMLInputElement).checked }); void import('./placeholderFont').then(() => drawPlaceholder(line)); } })), line];
+}
+/** One status line drawn from the placeholder's state. */
+function drawPlaceholder(line: HTMLElement): void {
+  void import('./placeholderFont').then((m) => {
+    const fam = PLACEHOLDER_AR[0] ?? ''; const st = m.placeholderState(); const have = placeholderNow.toLowerCase() === fam.toLowerCase();
+    const text = have || st.status === 'present' ? t('phPresent', { name: fam }) : st.status === 'fetching' ? t('phFetching', { name: fam }) : st.status === 'failed' ? t('phFailed', { name: fam }) : t('phNone', { name: fam, fallback: DEFAULT_SUB_FONT });
+    line.dataset.state = have ? 'present' : st.status;
+    line.replaceChildren(h('small', { class: 'src grow', dir: 'auto' }, text), ...(!have && st.status !== 'fetching' && getPrefs().subFontAutoGet !== false ? [h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'ph-get', onclick: () => { void m.ensurePlaceholder({ force: true }); } }, icon('download'), st.status === 'failed' ? t('phRetry') : t('phGetNow'))] : []));
+  });
 }
