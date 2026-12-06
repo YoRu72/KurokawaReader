@@ -16,6 +16,7 @@ function deskLabels(): Record<string, string | boolean> {
     browserGrab: t('browserBarGrab'), browserCopy: t('browserBarCopy'), browserExternal: t('browserBarExternal'), rtl: document.documentElement.dir === 'rtl',
     // (The hybrid: a Linux notice's action that opens the finished download.)
     noticeOpen: t('noticeOpen'),
+    // (DL1-C: the tray icon follows «Keep running in the background» — one setting; the old «tray» choice only carried over by keepRunningOf.)
     // (DL1-C) The tray's menu (Open, Pause all, Resume all) and the note the first time the window is closed.
     trayOpen: t('trayOpen'), pauseAll: t('pauseAll'), resumeAll: t('resumeAll'), closeNote: t('closeNoteTray'),
     // (0.21, device battery in the background — battery.rs: its tray lines, tooltip and notices, said in these words.)
@@ -86,7 +87,7 @@ export async function applyPower(): Promise<void> {
       const d = window.kurokawaTools as unknown as { desktopPrefs?(o: Record<string, unknown>): Promise<unknown> } | undefined;
       // (The Tauri shell also takes the interface's words for its tray menu and a Mac's menu bar, and says which hotkeys
       // the system refused — Electron ignores the one and never answers the other.)
-      const r = await d?.desktopPrefs?.({ keepAwake: p.keepAwake !== false, whenDone: p.whenDone ?? 'nothing', notifyDone: p.notifyDone !== false, tray: !!p.tray, keepRunning: keepRunningOf(p, String((window.kurokawaTools as unknown as { os?: string } | undefined)?.os ?? '')), closeNoted: !!p.closeNoted, hotkeys: p.hotkeys ?? {}, labels: deskLabels() }) as { hotkeyErrors?: Record<string, string> } | undefined;
+      const r = await d?.desktopPrefs?.({ keepAwake: p.keepAwake !== false, whenDone: p.whenDone ?? 'nothing', notifyDone: p.notifyDone !== false, ...((): { tray: boolean; keepRunning: boolean } => { const k = keepRunningOf(p, String((window.kurokawaTools as unknown as { os?: string } | undefined)?.os ?? '')); return { tray: k, keepRunning: k }; })(), closeNoted: !!p.closeNoted, hotkeys: p.hotkeys ?? {}, labels: deskLabels() }) as { hotkeyErrors?: Record<string, string> } | undefined;
       wireShell();
       if (d?.desktopPrefs && (window as unknown as { __KT_SHELL__?: string }).__KT_SHELL__ === 'tauri') wireRelabel(d);
       const bad = r && r.hotkeyErrors && typeof r.hotkeyErrors === 'object' ? Object.entries(r.hotkeyErrors) : [];

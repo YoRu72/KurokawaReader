@@ -18,7 +18,7 @@ import { getEngine, displayName, isVideo, mainFilePath } from '../engine';
 import { trailOf, autoRelinkOn, setAutoRelink, expired, replayTrail } from '../downloads/relink';
 import type { Task } from '../engine/types';
 import { back, navigate } from '../router';
-import { stateLabel } from './downloads';
+import { stateLabel, openTaskMenu } from './downloads';
 import { historyOf, fileMap, lanes, speedChart, logList, meter, infoList } from './taskmap';
 import { torEngineBadge } from './engineInfo';
 /** (Stage M3: the torrent's engine in its details, debuggable builds only.) */
@@ -34,7 +34,9 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
   const title = h('div', { class: 'title' }, h('span', { dir: 'auto' }, '…'));
   const body = h('div', { class: 'body task-detail' });
   // (DL1-A) The download's own menu — the same as its row's ⋮ in the list — beside Close.
-  const more = iconButton('more', t('more'), (e: Event) => { if (task) void import('./downloads').then((m) => m.openTaskMenu(task!, e, { leave })); }); more.classList.add('task-more');
+  // (Opened in the same turn as the click: a computer's menu is placed under the button the event names — FULLFIX1: an
+  // import first lost it, and the menu opened at the window's left edge.)
+  const more = iconButton('more', t('more'), (e: Event) => { if (task) openTaskMenu(task, e, { leave }); }); more.classList.add('task-more');
   const root = h('div', { class: 'view task-view' + (o.onClose ? ' in-pane' : '') }, h('header', { class: 'topbar' }, o.onClose ? null : iconButton('back', t('back'), leave), title, h('span', { class: 'topbar-actions task-head-acts' }, more, o.onClose ? iconButton('close', t('close'), leave) : null)), body) as HTMLElement & { dispose?: () => void };
   let task: Task | null = null; let filesOpen = true;
   const draw = () => {

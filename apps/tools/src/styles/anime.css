@@ -147,6 +147,10 @@
 .kt-unlock.faded { opacity: .25; }
 .speed-out { min-width: 3em; text-align: center; }
 .cut-opts { display: flex; flex-direction: column; gap: 6px; }
+/* (CUT1) «Burn subtitles»: a full-width switch row above the cut button — 48 px on a phone, 40 on a computer. */
+.sheet-actions .cut-burn { flex: 1 1 100%; min-height: 48px; margin: 0 0 4px; }
+html.pc .sheet-actions .cut-burn { min-height: 40px; }
+.cut-burn.disabled { opacity: .6; }
 .row-actions.wrap { flex-wrap: wrap; }
 @keyframes spin { to { transform: rotate(360deg); } }
 html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { transform: scaleX(-1); }
@@ -795,7 +799,10 @@ html[dir='rtl'] .rb-line i { transform-origin: right; }
    the same room at its end while it is shown — never lying over the list. */
 html:not(.pc) .dl-float { inset-inline: 8px; max-width: 560px; padding: 2px 4px 2px 2px; border-radius: 16px; }
 html:not(.pc) .dl-float > button:first-child { padding: 6px 8px; min-height: 48px; }
-body.has-dl-float .view > .body::after { content: ''; display: block; height: var(--dlf-h, 72px); }
+/* (REL0265e: the spacer never shrinks — in a flex-column body (.subs-body, .anime-body) a growing list squeezed it to 0 and
+   the last rows stayed under the floating bar —; and a row scrolled to, by focus or a tap, stops above the bar.) */
+body.has-dl-float .view > .body::after { content: ''; display: block; flex: none; height: var(--dlf-h, 72px); }
+body.has-dl-float .view > .body { scroll-padding-bottom: var(--dlf-h, 72px); }
 /* (A short screen with the review bar up: the two stacked at the top, never in one spot.) */
 @media (max-height: 600px) { html:not(.pc) body:has(> .review-bar) .dl-float { bottom: auto; top: calc(var(--safe-top, 0px) + 68px + 68px); } }
 html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin: 0; }
@@ -1038,6 +1045,9 @@ html.pc .kt-sync .kt-sync-speech, html.pc .kt-sync-result .kt-sync-undo { min-he
 .cap-field .segmented button { height: 40px; min-width: 0; padding: 0 10px; white-space: normal; line-height: 1.15; }
 .cap-steprow { align-items: center; }
 .cap-step { display: inline-flex; align-items: center; gap: 6px; }
+/* (REL0265) The stepper is dir=ltr (− left, + right in every language): its own «inline start» is its left, so the sheet rows' «margin-inline-start: auto» put it on the right in Arabic too. Pushed to the row's end by the page's direction instead. */
+.sheet-body .cap-steprow > .cap-step:last-child { margin-left: auto; margin-right: 0; }
+html[dir='rtl'] .sheet-body .cap-steprow > .cap-step:last-child { margin-left: 0; margin-right: auto; }
 .cap-step .icon-btn { width: 40px; height: 40px; font-size: 20px; border-radius: var(--sh-full, 999px); background: var(--md-surface-container-high); }
 .cap-step output { min-width: 2.5em; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cap-text { width: 100%; min-height: 44px; box-sizing: border-box; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--md-outline-variant, rgba(127,127,127,.4)); background: var(--md-surface-container, transparent); color: inherit; font: inherit; }
@@ -1348,3 +1358,5 @@ html[lang='ar'] .kt-subsheet :is(.kt-subhead, .kt-submeta, .kt-subadd, .sheet-he
    never over the subtitles at its bottom; upright, it stays in the black band under the picture. */
 @media (orientation: landscape) { .kt-player .kt-hint { top: max(72px, calc(var(--vr-t, 0px) + var(--vr-h, 100vh) * .14)); bottom: auto; } }
 html.pc .kt-player .kt-hint { top: max(72px, calc(var(--vr-t, 0px) + var(--vr-h, 100vh) * .14)); bottom: auto; }
+/* (KEYS1) A key read as a word in Arabic (المسافة): no tracking, the app's Arabic face for its letters. */
+html[lang='ar'] :is(.kt-key-chip, .sheet kbd) { letter-spacing: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, var(--font-ui, sans-serif); }

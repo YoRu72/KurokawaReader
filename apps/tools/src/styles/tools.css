@@ -319,7 +319,7 @@ html.pc .fab-item { flex-direction: row-reverse; }
 .ext-error-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 8px 0 4px; }
 .ext-error-actions .btn { justify-content: center; width: 100%; }
 .ext-mark p { margin: 4px 0 14px; line-height: 1.5; }
-.ext-settings { display: grid; gap: 10px; margin: 6px 0 var(--tap-gap, 8px); }
+.ext-settings { display: grid; gap: 10px; margin: 6px 0 var(--tap-gap, 8px); } /* (FULLFIX1: its last control 8 px from the row after it) */
 .ext-settings .ext-title { margin: 8px 0 0; font-size: 14px; font-weight: 600; }
 .ext-settings > .hint { margin: 0; }
 .ext-settings .ext-custom { min-width: 0; width: min(100%, 320px); }
@@ -776,6 +776,7 @@ html.pc .view > .filter-chips { padding-inline: max(40px, calc((100% - 1100px) /
 .screen-steps { display: flex; flex-direction: column; gap: 6px; }
 .screen-step { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--sh-lg); background: var(--md-surface-container); min-width: 0; }
 .screen-step .grow { display: flex; flex-direction: column; min-width: 0; }
+.screen-step > .row-actions { flex: none; } /* (REL0265: its two buttons keep their equal width; the text beside them gives way) */
 .screen-step .grow b { font-size: 14px; }
 .screen-step-ic { flex: none; width: 32px; height: 32px; border-radius: var(--sh-full); display: grid; place-items: center; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
 .screen-step.done .screen-step-ic { background: var(--md-primary-container); color: var(--md-on-primary-container); }
@@ -863,7 +864,6 @@ html.kt-overlay-doc #app { padding: 0 !important; }
 .mid > .mid-tail { flex: none; white-space: pre; unicode-bidi: isolate; }
 .files-list.grid .files-name.mid { display: inline-flex; align-self: center; white-space: nowrap; overflow: hidden; -webkit-line-clamp: unset; }
 .topbar .files-head > span.files-title.files-title { display: flex; align-self: flex-start; -webkit-line-clamp: unset; min-width: 0; max-width: 100%; }
-[dir='rtl'] .topbar .files-head > span.files-title.files-title { line-height: 1.6; } /* (Sultan's marks reach 1.56 em: the line holds them) */
 .files-crumbs .crumb svg { width: 16px; height: 16px; vertical-align: -3px; }
 .files-title > .mid-head { flex: 0 1 auto; min-width: 1ch; overflow: hidden; text-overflow: ellipsis; white-space: pre; unicode-bidi: isolate; }
 .files-title > .mid-tail { flex: none; white-space: pre; unicode-bidi: isolate; }

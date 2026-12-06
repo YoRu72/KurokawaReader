@@ -41,6 +41,7 @@ export interface PlayerPrefs {
   /** Saved frames as PNG (exact) or JPG (smaller). */
   frameFormat?: 'png' | 'jpg';
   /** (PL1) Clips made with the A/B strip's scissors (and the clip sheet's first choice): the subtitles burnt in. */ clipSubs?: boolean;
+  /** (CUT1) The clip sheet's last «Result»: to share (plays everywhere) or the original format. */ clipTarget?: 'share' | 'original';
   /** (PL1) The camera button opens the «Save frame» sheet (default) or the floating frame strip. */ shotOpens?: 'sheet' | 'strip';
   /** Playback: repeat (off, all, one), closing at the end, the brightness kept between videos, playing on in the
    *  background, chapter skip by double tap. */

@@ -1443,7 +1443,7 @@ public class KtPlugin extends Plugin {
     private static boolean deleteTree(File f) { if (f.isDirectory()) { File[] k = f.listFiles(); if (k != null) for (File c : k) deleteTree(c); } return f.delete(); }
     @PluginMethod public void roots(PluginCall call) { JSArray a = new JSArray(); a.put(engine().defaultDir().getAbsolutePath()); for (File f : getContext().getExternalFilesDirs(null)) if (f != null) a.put(f.getAbsolutePath()); JSObject r = new JSObject(); r.put("roots", a); call.resolve(r); }
 
-    /* ---------- the video library (REX Player's): the phone's videos, from Android's media index ---------- */
+    /* ---------- the video library: the phone's videos, from Android's media index ---------- */
     private static String mediaPerm() { return Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_VIDEO" : "android.permission.READ_EXTERNAL_STORAGE"; }
     /** Whether the app may read the phone's videos (all of them, or only those picked — Android 14's choice); asked
      *  when `ask` is set (the system's own dialog; its answer read again by the page). */

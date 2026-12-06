@@ -101,7 +101,7 @@ html[data-ui='light'] {
   --md-on-tertiary: #ffffff;
   --md-tertiary-container: #c2f0df;
   --md-on-tertiary-container: #00201a;
-  --md-error: #a51717;
+  --md-error: #ba1a1a;
   --md-on-error: #fff;
   --md-error-container: #ffdad6;
   --md-on-error-container: #410002;
@@ -159,7 +159,7 @@ html[data-ui='light'] { --md-surface: #f7f8fa; --md-surface-container-lowest: #f
    ground, fields and chips darker), an indigo accent with a teal third, cool shadows kept faint — depth by tone. */
 html[data-theme='classic'][data-ui='light'] {
   --md-surface: #eef0f6; --md-surface-bright: #fbfcfe; --md-surface-container-lowest: #fbfcfe; --md-surface-container-low: #f8f9fc; --md-surface-container: #e7eaf2; --md-surface-container-high: #dfe3ed; --md-surface-container-highest: #d6dbe7;
-  --md-on-surface: #181b23; --md-on-surface-variant: #3d4352; --md-on-surface-dim: #454c5c; --md-outline: #5b6272; --md-outline-variant: #c4c9d6;
+  --md-on-surface: #181b23; --md-on-surface-variant: #3d4352; --md-on-surface-dim: #545b6b; --md-outline: #5b6272; --md-outline-variant: #c4c9d6;
   --md-inverse-surface: #2b2f39; --md-inverse-on-surface: #eef0f6; --md-inverse-primary: #b9c3ff;
   --md-secondary: #545b72; --md-on-secondary: #ffffff; --md-tertiary: #2b6870; --md-on-tertiary: #ffffff;
   --md-scrim: rgba(20, 24, 36, .36);
@@ -2115,8 +2115,20 @@ html:not(.pc) .chip.small { min-width: 40px; }
 html:not(.pc) .row-actions .icon-btn, html:not(.pc) .icon-btn.small { min-width: 40px; min-height: 40px; }
 /* Buttons in one row of actions: equal widths. */
 .row-actions > .btn { flex: 1 1 140px; justify-content: center; }
-.card .row-actions.wrap > .btn { flex: 1 1 0; white-space: normal; height: auto; min-height: 36px; padding-block: 6px; line-height: 1.25; text-align: center; } /* equal halves in a card's two-button row; a long name (Arabic) takes a second line instead of widening its button */
-.card .row-actions.kt-ep-dels > .btn { min-width: min(100%, 11em); }   /* (two long names: one under the other on a narrow phone, not three lines each) */
+/* (FULLFIX1) Two buttons side by side are the same width — the wider one's — in a row of actions and in a sheet's own
+   button row (a dialog's Cancel / Quit), the rule «equal widths in a row»; a computer's menu and the
+   sheets whose buttons already share the width equally keep their own layout. */
+/* (REL0265: a row with a text button — a quiet action beside a filled one — is not made two equal columns: the audit's «equal row» leaves such pairs out too, and halving it wrapped «New episodes: off» on narrow phones.) */
+.row-actions:not(.sync-btns):not(:has(> .btn.text):has(> .btn:not(.text))):has(> .btn:first-child + .btn:last-child) { display: inline-grid; grid-auto-flow: row; grid-auto-columns: auto; /* (REL0265c: never an implicit extra column beside the template — equal halves or one under the other, nothing between) */ /* (REL0265b: ALWAYS two identical halves — minmax(0, 1fr) —; the row itself never collapses below 240 px (the earlier 32 px crush was the row shrinking in a flex line, not the columns); a label wraps inside its half, the button keeps its height and padding) */ grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); min-width: min(100%, 240px); max-width: 100%; /* (REL0265e: no gap of its own — the row's own gap stands, e.g. the pack sheet's 12 px.) */ } /* (two halves of at least 150 px, else one under the other, each the full width) */
+.row-actions:not(.sync-btns):not(:has(> .btn.text):has(> .btn:not(.text))):has(> .btn:first-child + .btn:last-child) > .btn { min-width: 0; white-space: normal; text-align: center; height: auto; line-height: 1.25; }
+/* (REL0265, aligned with the other branch's c03b66a0) A card's two-button row spans the card: equal halves, a long name (Arabic) takes a second line instead of widening its button or being squeezed to three. */
+/* (REL0265b) A card's two-button row, wrapping or not, spans the card: two identical halves when each is at least 180 px (a phone: one under the other), else one under the other, each the full width — never one wider than the other. */
+/* (REL0265c: a row with its own equal layout — the sync card's .sync-btns, two halves by design — is left to it.) */
+.card .row-actions:not(.sync-btns):not(:has(> .btn.text):has(> .btn:not(.text))):has(> .btn:first-child + .btn:last-child) { display: grid; grid-auto-flow: row; grid-auto-columns: auto; width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+.card .row-actions:not(.sync-btns):not(:has(> .btn.text):has(> .btn:not(.text))):has(> .btn:first-child + .btn:last-child) > .btn { flex: 1 1 0; white-space: normal; height: auto; min-height: var(--tap, 48px); padding-block: 6px; line-height: 1.25; text-align: center; }
+.sheet:not(.as-menu, .lib-sheet, .col-manage, .prof-manage-sheet, .prof-edit) > .sheet-actions:not(.cap-actions, .ws-footer, .equal, .even, .mix-actions):has(> .btn:first-child + .btn:last-child) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: max-content; max-width: 100%; box-sizing: border-box; }
+.confirm-sheet .sheet-actions:has(> .btn:first-child + .btn:last-child) { margin-inline-start: auto; }   /* (its buttons stay at the end) */
+.sheet:not(.as-menu, .lib-sheet, .col-manage, .prof-manage-sheet, .prof-edit) > .sheet-actions:not(.cap-actions, .ws-footer, .equal, .even, .mix-actions):has(> .btn:first-child + .btn:last-child) > .btn { justify-content: center; min-width: 0; white-space: normal; text-align: center; }
 /* Settings → Player → Buffering (src/player/recoverRows.ts): number fields a finger can take; a computer's a little lower. */
 /* (The rows stand 4 px apart on top of their own 4 px padding: a control in one row keeps --tap-gap from the next row.) */
 .kt-buffer-rows, .kt-set-rows { display: flex; flex-direction: column; gap: calc(var(--tap-gap, 8px) / 2); }
@@ -2157,6 +2169,7 @@ html.pc .kt-seg-addr { min-height: 40px; } html.pc .kt-skip-rows > .switch-row, 
 /* (UIHUNT2 «tiny-text»: the browser's «smaller» under a 13 px line was 10.8 px — readable text is never under 12 px.) */
 small { font-size: max(12px, .833em); }
 /* (UIHUNT2) The two-column grid of buttons, one primitive: half-width buttons on one start edge; a label that does not fit
-   in half takes the whole line — the grid falls to one column for it —, never squeezed out of its pill. */
-:is(.btn-grid2, .kt-fontdir-grid, .sheet .row-actions.kt-sync-ear, .cap-adds, .courses-body .row-actions) { display: flex; flex-wrap: wrap; gap: var(--tap-gap, 8px); }
-:is(.btn-grid2, .kt-fontdir-grid, .sheet .row-actions.kt-sync-ear, .cap-adds, .courses-body .row-actions) > :is(.btn, .pick-btn) { flex: 1 1 calc(50% - var(--tap-gap, 8px)); min-width: auto; width: auto; }
+   in half takes the whole line — the grid falls to one column for it —, never squeezed out of its pill. (REL0265d: the
+   capture section's three «add» buttons are left to their own equal grid in capture.css — a group of three is never 1+1+2.) */
+:is(.btn-grid2, .kt-fontdir-grid, .sheet .row-actions.kt-sync-ear, .courses-body .row-actions) { display: flex; flex-wrap: wrap; gap: var(--tap-gap, 8px); }
+:is(.btn-grid2, .kt-fontdir-grid, .sheet .row-actions.kt-sync-ear, .courses-body .row-actions) > :is(.btn, .pick-btn) { flex: 1 1 calc(50% - var(--tap-gap, 8px)); min-width: auto; width: auto; }

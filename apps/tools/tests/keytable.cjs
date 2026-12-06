@@ -14,7 +14,7 @@ const d = K.keysOf({});
 ok('old keys kept: Space/K, ←/→, , and ., S, A, I/O', d.playPause.includes('Space') && d.playPause.includes('KeyK') && d.seekBack.includes('ArrowLeft') && d.frameBack[0] === 'Comma' && d.frameFwd[0] === 'Period' && d.savePicture.includes('KeyS') && d.abLoop[0] === 'KeyA' && d.setA[0] === 'KeyI' && d.setB[0] === 'KeyO');
 ok('new: PrintScreen saves, Shift+PrintScreen without subtitles, Ctrl+PrintScreen the sheet', d.savePicture.includes('PrintScreen') && d.savePictureClean[0] === 'Shift+PrintScreen' && d.shotSheet[0] === 'Ctrl+PrintScreen');
 ok('new: Ctrl+T a clip, Ctrl+Shift+T Capture, Ctrl+Shift+F the floating strip, \\ clears A/B', d.clipMark[0] === 'Ctrl+KeyT' && d.captureScenes[0] === 'Ctrl+Shift+KeyT' && d.frameStrip[0] === 'Ctrl+Shift+KeyF' && d.clearAb[0] === 'Backslash');
-ok('the subtitles toggles listed with no default key', d.toggleShotSubs.length === 0 && d.toggleClipSubs.length === 0);
+ok('the subtitles toggles have keys (KEYS1: every action a key)', d.toggleShotSubs[0] === 'Ctrl+Shift+KeyS' && d.toggleClipSubs[0] === 'Ctrl+Shift+KeyC');
 const all = Object.entries(d).flatMap(([id, ks]) => ks.map((k) => `${k}`)); ok('no default key used twice', new Set(all).size === all.length, all.filter((k, i) => all.indexOf(k) !== i));
 ok('every action is in one of the five groups', K.KEY_ACTIONS.every((a) => K.KEY_GROUPS.includes(a.group)));
 // ---- events → combos (layout independent)
@@ -41,7 +41,9 @@ ok('the tooltip text follows the keys in force', K.keyHint('clipMark', {}) === '
 let m = { a: null, b: null };
 ok('B before A: refused', A.setB(m, 5).ok === false);
 m = A.setA(m, 10); ok('A set', m.a === 10 && m.b === null);
-ok('B before A\'s time: refused', A.setB(m, 9).ok === false && A.setB(m, 10.05).ok === false);
+// (Cutter, 0.26.5 — the rule changed on purpose: B before A's time SWAPS the two (A becomes the earlier); B too close to A is still refused.)
+{ const sw = A.setB(m, 9); ok('B before A\'s time: the two swapped', sw.ok === true && sw.marks.a === 9 && sw.marks.b === 10); }
+ok('B too close to A: refused', A.setB(m, 10.05).ok === false);
 ok('the clip not yet', A.canCut(m) === false);
 m = A.setB(m, 14).marks; ok('B set; the clip possible', m.b === 14 && A.canCut(m));
 ok('A moved past B drops B', A.setA(m, 15).b === null && A.setA(m, 12).b === 14);

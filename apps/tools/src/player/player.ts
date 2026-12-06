@@ -416,7 +416,7 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- gestures on the stage
   const EDGE = 28; const phoneUi = (): boolean => !document.documentElement.classList.contains('pc');
-  let tapTimer = 0; let lastTap = 0; let lastTapZone = -1; let pressTimer = 0; let pressing = false; let heldSpeed = 0; let gesture: 'none' | 'seek' | 'volume' | 'bright' | 'pinch' = 'none'; let start = { x: 0, y: 0, t: 0, vol: 1, br: 1 }; const pts = new Map<number, { x: number; y: number }>(); let pinchStart = 0; let zoomStart = 1; let moved = false; let edgeStart = false; let track = new Track(0, 0);
+  let tapTimer = 0; let lastTap = 0; let lastTapZone = -1; let pressTimer = 0; let pressing = false; let heldSpeed = 0; let gesture: 'none' | 'seek' | 'volume' | 'bright' | 'pinch' | 'speed' = 'none'; let speedStart = 1; let lastCtrlTap = 0; let start = { x: 0, y: 0, t: 0, vol: 1, br: 1 }; const pts = new Map<number, { x: number; y: number }>(); let pinchStart = 0; let zoomStart = 1; let moved = false; let edgeStart = false; let track = new Track(0, 0);
   let seekAcc = { side: 0, total: 0, timer: 0 };
   stage.addEventListener('pointerdown', (e) => {
     dismissHint();
@@ -426,12 +426,19 @@ export function openPlayer(src: PlayerSource): void {
     edgeStart = pts.size === 1 && (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE);
     if (pts.size === 2 && P.pinchZoom) { const [a, b] = [...pts.values()]; pinchStart = Math.hypot(a.x - b.x, a.y - b.y); zoomStart = zoom; gesture = 'pinch'; window.clearTimeout(pressTimer); return; }
     start = { x: e.clientX, y: e.clientY, t: video.currentTime, vol: video.volume * boost, br: brightness }; gesture = 'none'; track = new Track(e.clientX, e.clientY);
+    // (KEYS1, a computer: Ctrl + drag up/down = the speed — up faster, down slower, 1× held near the start; no selection, no seek, no tap.)
+    if (e.ctrlKey && e.pointerType === 'mouse' && !phoneUi() && pts.size === 1) { e.preventDefault(); gesture = 'speed'; speedStart = speed; window.clearTimeout(pressTimer); return; }
     pressTimer = window.setTimeout(() => { if (moved || pts.size !== 1) return; pressing = true; heldSpeed = speed * getPrefs().longPressSpeed; video.playbackRate = heldSpeed; flashText(`${localDigits(heldSpeed)}× ${getPrefs().holdSwipeSpeed ? '⇆' : ''}`, true); root.classList.add('holding'); if (navigator.vibrate) navigator.vibrate(10); }, 450);
   });
   stage.addEventListener('pointermove', (e) => {
     if (locked) return; const p = pts.get(e.pointerId); if (!p) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (gesture === 'pinch' && pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); zoom = Math.max(1, Math.min(6, zoomStart * (d / pinchStart))); applyTransform(); flashText(`${localDigits(Math.round(zoom * 100))}%`); return; }
     const dx = e.clientX - start.x, dy = e.clientY - start.y; track.add(e.clientX, e.clientY);
+    if (gesture === 'speed') {
+      if (Math.abs(dy) > 4) moved = true;
+      let v = speedStart * Math.pow(2, -dy / 150); v = Math.max(0.25, Math.min(4, Math.round(v * 20) / 20)); if (Math.abs(v - 1) < 0.08) v = 1;
+      if (v !== speed) setSpeed(v); flashText(`${localDigits(speed)}×`, true); return;
+    }
     // Held for speed: a swipe sideways changes it (a quarter for each 40 px), another player's way.
     if (pressing) { if (getPrefs().holdSwipeSpeed && Math.abs(dx) > 20) { const v = Math.max(0.25, Math.min(8, Math.round((speed * getPrefs().longPressSpeed + Math.trunc(dx / 40) * 0.25) * 100) / 100)); if (v !== heldSpeed) { heldSpeed = v; video.playbackRate = v; flashText(`${localDigits(v)}×`, true); } } return; }
     if (!moved && Math.hypot(dx, dy) > 18) { moved = true; window.clearTimeout(pressTimer); }
@@ -471,6 +478,7 @@ export function openPlayer(src: PlayerSource): void {
     if (pressing) { pressing = false; root.classList.remove('holding'); if (getPrefs().rememberHoldSpeed && heldSpeed && speed) updatePrefs({ longPressSpeed: Math.round((heldSpeed / speed) * 100) / 100 }); video.playbackRate = speed; flashText(`${localDigits(speed)}×`); return; }
     if (cancelled) { if (gesture === 'seek') { hidePreview(); (stage as HTMLElement & { _seekTo?: number })._seekTo = undefined; } if (gesture !== 'pinch' || pts.size === 0) gesture = 'none'; moved = false; edgeStart = false; return; }
     if (gesture === 'seek') { const to = (stage as HTMLElement & { _seekTo?: number })._seekTo; if (to !== undefined) seekTo(to); gesture = 'none'; hidePreview(); return; }
+    if (gesture === 'speed') { gesture = 'none'; if (!moved && !cancelled) { const now0 = Date.now(); if (now0 - lastCtrlTap < 350) { setSpeed(1); flashText(`${localDigits(1)}×`); lastCtrlTap = 0; } else lastCtrlTap = now0; } moved = false; return; }
     if (gesture === 'pinch') { if (pts.size === 0) gesture = 'none'; return; }
     if (gesture !== 'none') { gesture = 'none'; return; }
     if (moved || locked) return;
@@ -557,6 +565,11 @@ export function openPlayer(src: PlayerSource): void {
       case 'clipMark': clipMark(); break;
       case 'toggleShotSubs': updatePrefs({ frameSubs: getPrefs().frameSubs !== true }); window.dispatchEvent(new Event('kt-subsprefs')); flashText(getPrefs().frameSubs ? t('frameSubsOn') : t('frameSubsOff')); break;
       case 'toggleClipSubs': updatePrefs({ clipSubs: getPrefs().clipSubs !== true }); window.dispatchEvent(new Event('kt-subsprefs')); flashText(getPrefs().clipSubs ? t('stripClipSubsOn') : t('stripClipSubsOff')); break; case 'captureScenes': void captureSheet(); break;
+      // (KEYS1) the audio delay ±50 ms, the zoom ±10 % (and back to 100 %), the chapters — mpv's keys.
+      case 'audioDelayPlus': case 'audioDelayMinus': setDelay(Math.round((delayNow + (act === 'audioDelayPlus' ? 0.05 : -0.05)) * 100) / 100); flashText(`${t('audioDelay')}: ${localDigits(Math.round(delayNow * 1000))} ms`); break;
+      case 'zoomIn': case 'zoomOut': zoom = Math.max(1, Math.min(6, Math.round((zoom + (act === 'zoomIn' ? 0.1 : -0.1)) * 100) / 100)); applyTransform(); flashText(`${localDigits(Math.round(zoom * 100))}%`); break;
+      case 'zoomReset': zoom = 1; panX = 0; panY = 0; applyTransform(); flashText(`${localDigits(100)}%`); break;
+      case 'chapterNext': case 'chapterPrev': if (!chapters.length) return false; chapterStep(act === 'chapterNext' ? 1 : -1); break;
       case 'nextSub': S.cycleSub(); break; case 'toggleSubs': void S.toggleSubs(); break; case 'nextAudio': cycleAudio(); break; case 'crop': cycleCrop(); break;
       case 'rotate': rotate = ((rotate + 90) % 360) as 0; applyTransform(); flashText(`${localDigits(rotate)}°`); break;
       case 'subDelayMinus': S.nudgeSub(-0.1); break; case 'subDelayPlus': S.nudgeSub(0.1); break; case 'syncHeard': S.syncMark('heard'); break; case 'syncSeen': S.syncMark('seen'); break;
@@ -577,7 +590,7 @@ export function openPlayer(src: PlayerSource): void {
   listen(window, 'keydown', onKey); listen(window, 'keyup', onKey);
 
   // ---- A/B, aspect, screenshot, pip, fullscreen
-  function abPress() { if (abA === null) { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); } else if (abB === null) { abB = Math.max(abA + 0.5, video.currentTime); abLoops = true; flashText(`B ${fmtTime(abB)}`); abBtn.classList.add('on'); } else { abA = abB = null; abBtn.classList.remove('on'); flashText(t('abOff')); } drawMarks(); abStrip?.refresh(); }
+  function abPress() { if (abA === null) { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); } else if (abB === null) { const r = AB.setB(abMarks(), video.currentTime); if (!r.ok) { flashText(t('abBAfterA')); return; } abA = r.marks.a; abB = r.marks.b; abLoops = true; flashText(`A ${fmtTime(abA ?? 0)} · B ${fmtTime(abB ?? 0)}`); abBtn.classList.add('on'); } else { abA = abB = null; abBtn.classList.remove('on'); flashText(t('abOff')); } drawMarks(); abStrip?.refresh(); }
   function drawMarks() {
     const d = video.duration || 1; const a = bar.querySelector('.kt-mark.a') as HTMLElement, b = bar.querySelector('.kt-mark.b') as HTMLElement; a.hidden = abA === null; b.hidden = abB === null; if (abA !== null) a.style.insetInlineStart = `${(abA / d) * 100}%`; if (abB !== null) b.style.insetInlineStart = `${(abB / d) * 100}%`;
     bar.querySelectorAll('.kt-bm').forEach((x) => x.remove()); if (video.duration) for (const m of marks) bar.append(h('i', { class: 'kt-bm', title: m.label, style: { insetInlineStart: `${(m.t / d) * 100}%` } }));
@@ -601,8 +614,10 @@ export function openPlayer(src: PlayerSource): void {
   /** B set here: only after A (else refused — the strip shakes); the segment kept for Capture too. */
   function abSetB(quiet = false) {
     const r = AB.setB(abMarks(), video.currentTime); if (!r.ok) { abStrip?.shake('b'); flashText(t(abA === null ? 'abNeedA' : 'abBAfterA')); return; }
-    abB = r.marks.b; if (!quiet) flashText(`B ${fmtTime(abB ?? 0)}`);
-    const s2 = pressB(abState, video.currentTime, segList, video.duration || 0); if (s2.added) { abState = s2.state; segList = s2.segs; setFileSegs(segSrc, segList); segDone(s2.added); }
+    const swapped = r.marks.a !== abA; abA = r.marks.a; abB = r.marks.b; if (!quiet || swapped) flashText(swapped ? `A ${fmtTime(abA ?? 0)} · B ${fmtTime(abB ?? 0)}` : `B ${fmtTime(abB ?? 0)}`);
+    // (Swapped: the segment is made from the two places in order.)
+    if (swapped) abState = pressA({ pending: null }, abA ?? 0);
+    const s2 = pressB(abState, swapped ? abB ?? 0 : video.currentTime, segList, video.duration || 0); if (s2.added) { abState = s2.state; segList = s2.segs; setFileSegs(segSrc, segList); segDone(s2.added); }
     syncAb();
   }
   function abClear() { const r = AB.clearAb(abMarks()); abA = abB = null; abState = { pending: null }; syncAb(); if (r.close) toggleAbStrip(false); else flashText(t('abOff')); }
@@ -1089,7 +1104,7 @@ export function openPlayer(src: PlayerSource): void {
       h('div', { class: 'kt-fp-row' },
         btn('', t('framePointA'), () => { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); drawMarks(); }, 'A'),
         btn('close', t('toolAbLoop'), () => { abA = null; abB = null; abBtn.classList.remove('on'); drawMarks(); flashText(t('toolAbLoop') + ' ✕'); }),
-        btn('', t('framePointB'), () => { abB = Math.max((abA ?? 0) + 0.04, video.currentTime); flashText(`B ${fmtTime(abB)}`); abBtn.classList.add('on'); drawMarks(); }, 'B'),
+        btn('', t('framePointB'), () => { abSetB(); }, 'B'),
         btn('scissors', t('toolCut'), () => void cutSheet())));
     root.append(framePad); paint(); padPaint = paint; video.addEventListener('seeked', paint); drawTools();
   }
@@ -1103,7 +1118,7 @@ export function openPlayer(src: PlayerSource): void {
         h('button', { type: 'button', class: 'btn tonal small', onclick: () => void saveFrame() }, icon('camera'), t('frameSave')),
         h('label', { class: 'row switch-row' }, h('span', null, t('frameWithSubs')), h('input', { type: 'checkbox', checked: getPrefs().frameSubs === true, onchange: (e: Event) => updatePrefs({ frameSubs: (e.target as HTMLInputElement).checked }) })),
         h('button', { type: 'button', class: 'btn tonal small', onclick: () => { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); drawMarks(); } }, t('framePointA')),
-        h('button', { type: 'button', class: 'btn tonal small', onclick: () => { abB = Math.max((abA ?? 0) + 0.04, video.currentTime); flashText(`B ${fmtTime(abB)}`); abBtn.classList.add('on'); drawMarks(); } }, t('framePointB')),
+        h('button', { type: 'button', class: 'btn tonal small', onclick: () => { abSetB(); } }, t('framePointB')),
         h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); void cutSheet(); } }, icon('scissors'), t('toolCut'))));
     paint(); video.addEventListener('seeked', paint); offs.push(() => video.removeEventListener('seeked', paint));
   }
@@ -1167,8 +1182,10 @@ export function openPlayer(src: PlayerSource): void {
   /** The keys, as a list (a computer's keyboard). */
   /** The «?» list: the reader's real keys, from the one key table, by group. */
   function shortcutsSheet() {
-    const sh = openSheet(t('shortcutsTitle'), t('close')); const tbl = KT.keysOf(KT.loadKeys());
+    // (KEYS1: the same table, groups and names as Settings → Shortcuts; the mouse's Ctrl + drag said under it.)
+    KT.setKeyWords({ Space: t('kbSpace') }); const sh = openSheet(t('shortcutsTitle'), t('close')); const tbl = KT.keysOf(KT.loadKeys());
     for (const g of KT.KEY_GROUPS) sh.body.append(h('h4', null, t(`scGroup_${g}` as 'scGroup_playback')), h('div', { class: 'info-list' }, ...KT.KEY_ACTIONS.filter((x) => x.group === g && tbl[x.id].length).map((x) => h('div', { class: 'row' }, h('kbd', { dir: 'ltr' }, x.id === 'seekPercent' ? '0–9' : tbl[x.id].map(KT.comboLabel).join(' / ')), h('span', null, t(x.label as 'scPlayPause'))))));
+    sh.body.append(h('p', { class: 'hint' }, t('scCtrlDragHint')));
   }
   drawTools();
   function moreSheet() {
@@ -1246,7 +1263,7 @@ export function openPlayer(src: PlayerSource): void {
     // (The trimmer works on this file's segments: the one given, else the A/B loop, else the newest segment.)
     const last = seg ?? (abA === null && from === undefined ? segList[segList.length - 1] : undefined);
     const D0 = video.duration || 0; const a0 = last ? last.a : from !== undefined ? from : abA ?? Math.max(0, video.currentTime - 30); const b0 = last ? last.b : from !== undefined ? (D0 ? Math.min(D0, from + 10) : from + 10) : abB ?? video.currentTime;
-    await cutClipSheet({ src, a: a0, b: b0, segments: segList, segId: last?.id, saveSeg: (id, x, y) => { segList = segList.map((q) => (q.id === id ? { ...q, a: x, b: y } : q)); setFileSegs(segSrc, segList); drawSegBar(); }, duration: video.duration, embeddedSub, subtitle: S.current ? { name: S.current.name, lang: S.current.lang, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay , style: { font: getPrefs().subFont, size: getPrefs().subSize, color: getPrefs().subColor, outline: getPrefs().subOutline, outlineWidth: getPrefs().subOutlineWidth, bold: getPrefs().subBold, italic: getPrefs().subItalic, pos: getPrefs().subPos, background: getPrefs().subBackground } } : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; abBtn.classList.add('on'); drawMarks(); } }); }
+    await cutClipSheet({ src, a: a0, b: b0, audioIndex: (() => { const at = audioTracks(); if (!at) return undefined; for (let k = 0; k < at.length; k++) if (at[k].enabled) return k; return undefined; })(), segments: segList, segId: last?.id, saveSeg: (id, x, y) => { segList = segList.map((q) => (q.id === id ? { ...q, a: x, b: y } : q)); setFileSegs(segSrc, segList); drawSegBar(); }, duration: video.duration, embeddedSub, subtitle: S.current ? { name: S.current.name, lang: S.current.lang, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay , style: { font: getPrefs().subFont, size: getPrefs().subSize, color: getPrefs().subColor, outline: getPrefs().subOutline, outlineWidth: getPrefs().subOutlineWidth, bold: getPrefs().subBold, italic: getPrefs().subItalic, pos: getPrefs().subPos, background: getPrefs().subBackground } } : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; abBtn.classList.add('on'); drawMarks(); } }); }
 
   /** Capture: the episode's main scenes taken as stills, a grid, GIFs (src/capture). A stream is captured once whole. */
   async function captureSheet() {

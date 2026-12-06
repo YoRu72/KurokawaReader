@@ -38,6 +38,8 @@ const LABEL = { en: 'Keep running in the background', ar: 'العمل في ال�
   const keepSent = async (p) => (await p.evaluate(() => window.__prefs)).filter((x) => x && 'keepRunning' in x).map((x) => x.keepRunning);
   { const { p, errors } = await open({ os: 'windows' }); const k = await keepSent(p);
     check('Windows, nothing chosen: the shell told keepRunning: true at start', k.length >= 1 && k.every((v) => v === true), k);
+    check('the tray icon follows the one setting (tray sent the same as keepRunning)', (await p.evaluate(() => window.__prefs.filter((x) => x && 'keepRunning' in x).every((x) => x.tray === x.keepRunning))));
+    check('no separate «tray icon» switch any more', (await p.evaluate(() => { location.hash = '#/settings/downloads'; return new Promise((r) => setTimeout(() => r(document.body.textContent.includes('Icon in the tray with the speed')), 900)); })) === false);
     // Settings → Downloads: the row, on.
     await p.evaluate(() => { location.hash = '#/settings/downloads'; }); await p.waitForTimeout(900);
     const row = p.locator('label.switch-row', { hasText: LABEL });

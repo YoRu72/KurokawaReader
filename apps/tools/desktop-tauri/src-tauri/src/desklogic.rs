@@ -505,6 +505,12 @@ pub fn keep_running_default(os: &str) -> bool {
     os == "windows"
 }
 
+/// (DL1-C) Whether the app's tray icon is made: «Keep running in the background» on (the page sends the old `tray`
+/// flag the same), or Device battery's background. Off → no icon, so the self-test's «made, then hidden» sees it go.
+pub fn tray_wanted(tray: bool, keep_running: bool, battery: bool) -> bool {
+    tray || keep_running || battery
+}
+
 /// What closing the main window does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CloseAct {
@@ -723,5 +729,7 @@ mod tests {
         // The screen translator's own close-to-tray is left to it.
         assert_eq!(close_act(false, true, 1, true, false), CloseAct::Leave);
         assert!(Prefs::default().keep_running == keep_running_default(OS_NOW) && !Prefs::default().close_noted);
+        // The icon: the one setting on → shown; off (the page sends tray the same) → hidden, unless Device battery keeps it.
+        assert!(tray_wanted(false, true, false) && !tray_wanted(false, false, false) && tray_wanted(false, false, true));
     }
 }
