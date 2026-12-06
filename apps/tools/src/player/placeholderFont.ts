@@ -20,7 +20,11 @@ export interface PhState { status: 'present' | 'fetching' | 'failed' | 'none'; a
 export interface Net { text(url: string): Promise<{ status: number; body: string; url?: string }>; bytes(url: string): Promise<{ status: number; bytes: Uint8Array }> }
 
 let state: PhState = (() => { try { return JSON.parse(localStorage.getItem(STATE) ?? 'null') ?? { status: 'none' }; } catch { return { status: 'none' }; } })();
-const keepState = (s: PhState): void => { state = s; try { localStorage.setItem(STATE, JSON.stringify(s)); } catch { /* full */ } window.dispatchEvent(new CustomEvent('kt-placeholder')); };
+/** The status lines on screen (weakly: a closed sheet's line is let go), redrawn when the state changes. */
+const watchers = new Set<WeakRef<HTMLElement>>(); let drawFn: ((el: HTMLElement) => void) | null = null;
+export function watchStatus(el: HTMLElement, draw: (el: HTMLElement) => void): void { drawFn = draw; watchers.add(new WeakRef(el)); draw(el); }
+const tellWatchers = (): void => { for (const r of [...watchers]) { const el = r.deref(); if (!el || !el.isConnected) { watchers.delete(r); continue; } drawFn?.(el); } };
+const keepState = (s: PhState): void => { state = s; try { localStorage.setItem(STATE, JSON.stringify(s)); } catch { /* full */ } tellWatchers(); };
 export const placeholderState = (): PhState => state;
 
 /** A name as compared: letters and digits only, any case. */

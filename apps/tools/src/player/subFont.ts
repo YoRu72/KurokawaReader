@@ -188,16 +188,18 @@ export function fontRows(changed: () => void): HTMLElement[] {
 /** (0.26.7) «Get the default Arabic font automatically» and where it stands: on the device, being fetched, or could not
  *  be fetched (with «Try again»). placeholderFont.ts. */
 function placeholderRows(): HTMLElement[] {
-  const fam = PLACEHOLDER_AR[0] ?? ''; const line = h('div', { class: 'row kt-ph-status', 'aria-live': 'polite' });
-  // (The window's listener holds the line weakly: a closed sheet is let go, and the listener with it.)
-  const ref = new WeakRef(line);
-  const draw = () => void import('./placeholderFont').then((m) => {
-    const line = ref.deref(); if (!line || (!line.isConnected && line.dataset.drawn)) { window.removeEventListener('kt-placeholder', draw); return; } line.dataset.drawn = '1';
-    const st = m.placeholderState(); const have = placeholderNow.toLowerCase() === fam.toLowerCase();
+  const line = h('div', { class: 'row kt-ph-status', 'aria-live': 'polite' });
+  // (No window listener per row: the status lines on screen are kept weakly in a list placeholderFont.ts redraws when its
+  // state changes — a closed sheet leaves nothing registered.)
+  void import('./placeholderFont').then((m) => m.watchStatus(line, drawPlaceholder));
+  return [h('label', { class: 'row switch-row' }, h('span', null, t('phAuto'), h('small', { class: 'src' }, t('phAutoHint', { name: PLACEHOLDER_AR[0] ?? '' }))), h('input', { type: 'checkbox', checked: getPrefs().subFontAutoGet !== false, onchange: (e: Event) => { updatePrefs({ subFontAutoGet: (e.target as HTMLInputElement).checked }); void import('./placeholderFont').then(() => drawPlaceholder(line)); } })), line];
+}
+/** One status line drawn from the placeholder's state. */
+function drawPlaceholder(line: HTMLElement): void {
+  void import('./placeholderFont').then((m) => {
+    const fam = PLACEHOLDER_AR[0] ?? ''; const st = m.placeholderState(); const have = placeholderNow.toLowerCase() === fam.toLowerCase();
     const text = have || st.status === 'present' ? t('phPresent', { name: fam }) : st.status === 'fetching' ? t('phFetching', { name: fam }) : st.status === 'failed' ? t('phFailed', { name: fam }) : t('phNone', { name: fam, fallback: DEFAULT_SUB_FONT });
     line.dataset.state = have ? 'present' : st.status;
     line.replaceChildren(h('small', { class: 'src grow', dir: 'auto' }, text), ...(!have && st.status !== 'fetching' && getPrefs().subFontAutoGet !== false ? [h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'ph-get', onclick: () => { void m.ensurePlaceholder({ force: true }); } }, icon('download'), st.status === 'failed' ? t('phRetry') : t('phGetNow'))] : []));
   });
-  window.addEventListener('kt-placeholder', draw); draw();
-  return [h('label', { class: 'row switch-row' }, h('span', null, t('phAuto'), h('small', { class: 'src' }, t('phAutoHint', { name: fam }))), h('input', { type: 'checkbox', checked: getPrefs().subFontAutoGet !== false, onchange: (e: Event) => { updatePrefs({ subFontAutoGet: (e.target as HTMLInputElement).checked }); draw(); } })), line];
 }
