@@ -78,8 +78,9 @@ export async function runClip(o: ClipRun): Promise<void> {
     if (!cancelled && !reason && o.verify) {
       let pr: unknown = d?.ffprobe ? await d.ffprobe(o.out).catch(() => null) : p?.ffprobe ? await p.ffprobe({ path: o.out }).then((x) => JSON.parse(x.json) as unknown).catch(() => null) : null;
       // (No ffprobe beside the shell's ffmpeg — the computer's pack has none —: ffmpeg's own words on the file.)
-      if (!(pr as { streams?: unknown[] } | null)?.streams?.length) { const r = await (d ? d.ffmpeg({ id: `${o.id}-check`, args: ['-hide_banner', '-nostdin', '-i', o.out] }) : p!.ffmpeg({ id: `${o.id}-check`, args: ['-hide_banner', '-nostdin', '-i', o.out] })).catch(() => ({ code: -1, log: '' })); pr = probeFromFfmpegLog(r.log); }
-      const v = clipVerdict(pr, o.verify); if (!v.ok) { await removeFile(o.out); reason = v.why !== 'long' && o.stream ? t('clipNotThere') : t('clipBadResult'); }
+      if (!(pr as { streams?: unknown[] } | null)?.streams?.length) { const r = await (d ? d.ffmpeg({ id: `${o.id}-check`, args: ['-hide_banner', '-nostdin', '-i', o.out] }) : p!.ffmpeg({ id: `${o.id}-check`, args: ['-hide_banner', '-nostdin', '-i', o.out] })).catch(() => ({ code: -1, log: '' })); pr = r?.log?.trim() ? probeFromFfmpegLog(r.log) : undefined; }
+      // (Neither ffprobe nor ffmpeg said a word about the file — the check could not run —: the clip is kept, never removed unread.)
+      const v = pr === undefined ? { ok: true as const } : clipVerdict(pr, o.verify); if (!v.ok) { await removeFile(o.out); reason = v.why !== 'long' && o.stream ? t('clipNotThere') : t('clipBadResult'); }
     }
   } finally { if (off) { if (typeof off === 'function') off(); else off.remove(); } }
   stopBtn.remove(); card.classList.add('done');
