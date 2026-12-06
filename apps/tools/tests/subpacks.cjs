@@ -67,7 +67,7 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
   const subsNow = () => p.evaluate(() => document.querySelector('.kt-subs')?.textContent || '');
   const play = async (e) => { await clear(); await p.click(`.ep-row[data-ep="${e}"] button[data-icon="play"]`); await p.waitForSelector('.kt-player video.kt-video'); };
   const closePlayer = async () => { await clear(); await p.click('.kt-top button[data-icon="back"]'); await p.waitForSelector('.kt-player', { state: 'detached' }); };
-  const subsSheet = async () => { await clear(); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .kt-pack'); };
+  const subsSheet = async () => { await clear(); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .kt-sub-adds'); };
 
   // A folder assigned from the anime page.
   await page(); await packSheet();
@@ -125,7 +125,8 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
   // Removed: nothing loaded.
   await packSheet(); await p.click('.pack-sheet .pack-remove'); await clear();
   await play(3); await p.waitForTimeout(2500); ok('the pack removed: nothing loaded from it', !/EP3/.test(await subsNow()));
-  await subsSheet(); ok('…and the player\'s sheet offers to assign one', !!(await p.$('.sheet .kt-pack .pack-pick-folder')) && !(await p.$('.sheet .pack-picked')));
+  // (PLY2b: with no pack, no pack section — the sheet's add row offers one, a folder or an archive, behind «Pack».)
+  await subsSheet(); ok('…and the player\'s sheet offers to assign one', !!(await p.$('.sheet .kt-sub-adds .kt-subadd[data-act="pack"]')) && !(await p.$('.sheet .kt-pack')) && !(await p.$('.sheet .pack-picked')));
   await closePlayer();
   // The TV page has the control too.
   await p.goto(`http://127.0.0.1:${port}/#/tv/series/tt1234567`); await p.waitForSelector('.subs-btn', { timeout: 10000 }).catch(() => undefined);

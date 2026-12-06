@@ -18,8 +18,8 @@ import java.io.File;
 import is.xyz.mpv.MPVLib;
 
 /**
- * The Player add-on's engine on Android: mpv (libmpv, as mpv-android and the players built on it — mpvEx, REX
- * Player — use it), from the mpv pack. Its picture is drawn on a TextureView put behind the app's web view, which
+ * The Player add-on's engine on Android: mpv (libmpv, as mpv-android and the players built on it use it),
+ * from the mpv pack. Its picture is drawn on a TextureView put behind the app's web view, which
  * turns see-through while it plays, so the player's own controls, gestures and subtitles stay on top as they are.
  * mpv plays what the web view cannot: AC-3, E-AC-3, DTS, TrueHD, HEVC and 10-bit video, every Matroska feature,
  * the subtitles inside the file (ASS drawn by libass). The page drives it with commands and properties and hears

@@ -795,7 +795,10 @@ html[dir='rtl'] .rb-line i { transform-origin: right; }
    the same room at its end while it is shown — never lying over the list. */
 html:not(.pc) .dl-float { inset-inline: 8px; max-width: 560px; padding: 2px 4px 2px 2px; border-radius: 16px; }
 html:not(.pc) .dl-float > button:first-child { padding: 6px 8px; min-height: 48px; }
-body.has-dl-float .view > .body::after { content: ''; display: block; height: var(--dlf-h, 72px); }
+/* (REL0265e: the spacer never shrinks — in a flex-column body (.subs-body, .anime-body) a growing list squeezed it to 0 and
+   the last rows stayed under the floating bar —; and a row scrolled to, by focus or a tap, stops above the bar.) */
+body.has-dl-float .view > .body::after { content: ''; display: block; flex: none; height: var(--dlf-h, 72px); }
+body.has-dl-float .view > .body { scroll-padding-bottom: var(--dlf-h, 72px); }
 /* (A short screen with the review bar up: the two stacked at the top, never in one spot.) */
 @media (max-height: 600px) { html:not(.pc) body:has(> .review-bar) .dl-float { bottom: auto; top: calc(var(--safe-top, 0px) + 68px + 68px); } }
 html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin: 0; }

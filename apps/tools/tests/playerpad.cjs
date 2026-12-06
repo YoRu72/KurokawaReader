@@ -1,4 +1,4 @@
-// The player's floating pieces: REX Player's frame pad switched on from the bar (a frame on, A and B set, the pad off
+// The player's floating pieces: the frame pad switched on from the bar (a frame on, A and B set, the pad off
 // again), a sheet closed by a tap outside it — over the player too —, the floating window asked of Android with the
 // video's shape, and armed when it plays.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os'); const { execFileSync } = require('node:child_process');
@@ -46,7 +46,9 @@ const serve = () => http.createServer((req, res) => {
   await p.click('.kt-framepad button[aria-label="A frame forward"]'); await p.waitForTimeout(400);
   const t1 = await p.evaluate(() => document.querySelector('.kt-video').currentTime);
   check('a frame on', t1 > t0 && t1 - t0 < 0.2);
-  await p.click('.kt-framepad button[aria-label="Point A here"]'); await p.click('.kt-framepad button[aria-label="A frame forward"]'); await p.waitForTimeout(300); await p.click('.kt-framepad button[aria-label="Point B here"]'); await p.waitForTimeout(200);
+  await p.click('.kt-framepad button[aria-label="Point A here"]');
+  // (B four frames on: a B closer than AB_MIN — 0.1 s — to A is refused by the A/B rules, and one frame at 25 fps is 0.04 s.)
+  for (let k = 0; k < 4; k++) { await p.click('.kt-framepad button[aria-label="A frame forward"]'); await p.waitForTimeout(150); } await p.waitForTimeout(150); await p.click('.kt-framepad button[aria-label="Point B here"]'); await p.waitForTimeout(200);
   check('A and B set from the pad', await p.evaluate(() => !document.querySelector('.kt-mark.a').hidden && !document.querySelector('.kt-mark.b').hidden));
   await p.click('.kt-framepad .kt-fp-row button[aria-label="Close"]'); await p.waitForTimeout(200);
   check('the pad off again', !(await p.$('.kt-framepad')));
@@ -96,15 +98,18 @@ const serve = () => http.createServer((req, res) => {
   await p.locator('.kt-shotpad button', { hasText: 'Floating controls' }).click(); await p.waitForSelector('.kt-fstrip[data-strip="frames"]', { timeout: 3000 });
   check('«Floating controls» closes the sheet and shows the frame strip', !(await p.$('.kt-shotpad')) && !!(await p.$('.kt-fstrip[data-strip="frames"]')));
   await p.click('.kt-fstrip[data-strip="frames"] button[data-id="close"]'); await p.waitForTimeout(150);
-  await p.evaluate(() => [...document.querySelectorAll('.kt-tools button')].find((b) => b.getAttribute('data-tool') === 'cut').click()); await p.waitForSelector('.sheet .cut-subs-row', { timeout: 4000 });
-  check('no native checkbox for the subtitles: a pick of three', !(await p.$('.sheet .cut-subs-row input[type=checkbox]')) && !!(await p.$('.sheet .cut-subs-row .pick-btn')));
-  await p.click('.sheet .cut-subs-row .pick-btn'); await p.waitForTimeout(250);
+  // (The clip sheet's subtitles: «Burn subtitles», a switch of its own right above the cut button; keeping them as a
+  // track is the «Original format» result's own switch.)
+  await p.evaluate(() => [...document.querySelectorAll('.kt-tools button')].find((b) => b.getAttribute('data-tool') === 'cut').click()); await p.waitForSelector('.sheet .cut-burn input', { timeout: 4000 });
+  check('subtitles: «Burn subtitles» is a switch right above the cut button', await p.evaluate(() => { const r = document.querySelector('.sheet .cut-burn'); const i = r.querySelector('input'); return i.getAttribute('role') === 'switch' && /Burn subtitles/.test(r.textContent) && !!r.nextElementSibling?.matches('.btn.primary'); }));
+  const resultRow = await p.evaluate(() => { const r = [...document.querySelectorAll('.sheet .cut-opts .row')].find((x) => x.querySelector(':scope > span')?.textContent.startsWith('Result')); r?.querySelector('.pick-btn')?.click(); return !!r; }); await p.waitForTimeout(250);
   const choices = await p.evaluate(() => [...document.querySelectorAll('label.dest-row')].filter((r) => r.querySelector('input[name=kr-pick]')).map((b) => b.textContent.trim()));
-  check('None / Burnt into the picture / Kept as a track', ['None', 'Burnt into the picture', 'Kept as a track'].every((x) => choices.some((c) => c.includes(x))), choices);
-  await p.evaluate(() => [...document.querySelectorAll('label.dest-row')].find((r) => r.querySelector('input[name=kr-pick]') && r.textContent.trim() === 'Kept as a track')?.querySelector('input').click()); await p.waitForTimeout(250);
-  const hint = await p.evaluate(() => document.querySelector('.sheet .cut-subs-row small').textContent);
+  check('the result: to share / the original format', resultRow && choices.some((c) => c.includes('Original format')), choices);
+  await p.evaluate(() => [...document.querySelectorAll('label.dest-row')].find((r) => r.querySelector('input[name=kr-pick]') && r.textContent.includes('Original format'))?.querySelector('input').click()); await p.waitForTimeout(250);
+  const soft = '.sheet .cut-opts label.switch-row';
+  const hint = await p.evaluate((s) => [...document.querySelectorAll(s)].find((r) => /Kept as a track/.test(r.textContent))?.querySelector('small')?.textContent ?? '', soft);
   check('kept as a track: MP4 by default, honest that it keeps words and timing only', /MP4 keeps the words and their timing/.test(hint) && await p.evaluate(() => [...document.querySelectorAll('.sheet .row')].some((r) => /Container/.test(r.textContent) && /MP4/.test(r.textContent))), hint);
-  await p.evaluate(() => document.querySelector('.sheet .cut-subs-row').scrollIntoView({ block: 'center' })); await p.waitForTimeout(150);
+  await p.evaluate((s) => [...document.querySelectorAll(s)].find((r) => /Kept as a track/.test(r.textContent))?.scrollIntoView({ block: 'center' }), soft); await p.waitForTimeout(150);
   await p.screenshot({ path: process.env.SHOT_CLIP || '/dev/null' }).catch(() => undefined);
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .pick-menu').forEach((x) => x.remove()));
   await p.evaluate(() => [...document.querySelectorAll('.kt-player button')].find((b) => /Frame navigation/.test(b.getAttribute('aria-label') || b.title || ''))?.click()); await p.waitForTimeout(150);

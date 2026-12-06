@@ -157,7 +157,7 @@ const PATHS: Record<string, string> = {
   // (undo-redo) Redo: the Undo arrow turned the other way.
   redo: '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 15-6.7L21 13"/>',
   rotate: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
-  // (The player's REX-style buttons.)
+  // (The player's own buttons.)
   gauge: '<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
   chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
   screenRotate: '<rect x="7" y="3" width="10" height="18" rx="2" transform="rotate(45 12 12)"/><path d="M3 9a9 9 0 0 1 6-6M21 15a9 9 0 0 1-6 6"/>',

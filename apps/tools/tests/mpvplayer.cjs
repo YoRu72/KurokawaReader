@@ -67,11 +67,11 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.locator('.sheet .dest-row', { hasText: 'English' }).first().locator('input').click();  /* (PLY2: a click — the row then mirrors what mpv says; this stub says nothing back) */ await p.waitForTimeout(200); c = await calls();
   check('one ticked → mpv shows it (PLY2: Arabic is on, so English takes the second slot, secondary-sid)', c.some((x) => x[0] === 'set' && (x[1] === 'sid' || x[1] === 'secondary-sid') && x[2] === '2'));
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
-  // REX's tools: the scissors on the bar, the grid of every tool, the bar's layout changed, frame navigation on mpv.
+  // The player's tools: the scissors on the bar, the grid of every tool, the bar's layout changed, frame navigation on mpv.
   check('the scissors (cut) on the bar', !!(await p.$('.kt-tools button[aria-label="Cut"]')));
   await p.click('.kt-bottom button[aria-label="Tools"]'); await p.waitForSelector('.kt-tool-grid');
   const tools = await p.$$eval('.kt-tool-grid .kt-tool', (e) => e.map((x) => x.textContent.trim())); console.log('tools:', tools.length, tools.join(' | '));
-  check('every tool of REX\'s legend in the grid', ['Chapters / bookmarks', 'Playback speed', 'Decoder', 'Screen rotation', 'Frame navigation', 'Video zoom', 'Aspect ratio', 'Lock', 'Audio tracks', 'Subtitles', 'Current chapter', 'Repeat', 'Shuffle', 'Horizontal flip', 'Vertical flip', 'A-B loop', 'Custom skip', 'Background', 'Ambient', 'Sleep', 'Video quality', 'Cut'].every((w) => tools.some((x) => x.toLowerCase().includes(w.toLowerCase()))));
+  check('every tool of the legend in the grid', ['Chapters / bookmarks', 'Playback speed', 'Decoder', 'Screen rotation', 'Frame navigation', 'Video zoom', 'Aspect ratio', 'Lock', 'Audio tracks', 'Subtitles', 'Current chapter', 'Repeat', 'Shuffle', 'Horizontal flip', 'Vertical flip', 'A-B loop', 'Custom skip', 'Background', 'Ambient', 'Sleep', 'Video quality', 'Cut'].every((w) => tools.some((x) => x.toLowerCase().includes(w.toLowerCase()))));
   await p.locator('.sheet button', { hasText: 'Player layout' }).click(); await p.waitForSelector('.kt-layout .dest-row');
   // (The bar holds only what fits with the 8 px gaps: one tool is taken off first so that the Decoder has room.)
   await p.locator('.kt-layout .dest-row', { hasText: 'Picture in picture' }).locator('.kt-place .chip >> nth=0').click(); await p.waitForTimeout(100);

@@ -145,6 +145,9 @@ const COMBOS = (process.env.ENTER_SIZES || '360,412,1280').split(',').map(Number
       T('…never the Downloads on the way', !(await p.evaluate(() => window.__routes.includes('#/'))), await p.evaluate(() => window.__routes));
       const top1 = await p.$eval(scroller, (e) => e.scrollTop); T(`…scrolled where it was (${top0} → ${top1})`, Math.abs(top1 - top0) <= 2, [top0, top1]);
       T('«Keep this episode?» is asked', await until(() => !!document.querySelector('.kt-keep'), null, 6000));
+      // (Measured once the sheet has finished opening: on the desktop it grows in from 88 %, and a button measured in
+      // the middle of that is smaller than it is.)
+      await p.waitForFunction(() => { const k = document.querySelector('.kt-keep'); return !!k && k.getAnimations().every((a) => a.playState !== 'running'); }, null, { timeout: 3000 }).catch(() => undefined);
       const q = await sheetState(); const ks = q.find((s) => /kt-keep/.test(s.cls));
       T('…two buttons of equal width, each at least 40 px high', !!ks && ks.buttons.length === 2 && Math.abs(ks.buttons[0].w - ks.buttons[1].w) <= 1 && ks.buttons.every((b) => b.h >= 40), ks);
       T('…«Remember my choice» is a switch (not a bare checkbox)', await p.evaluate(() => { const i = document.querySelector('.kt-keep .switch-row input[type=checkbox]'); return !!i && getComputedStyle(i).appearance === 'none' && i.getBoundingClientRect().width >= 40; }));

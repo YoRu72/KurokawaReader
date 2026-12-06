@@ -18,7 +18,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Files shared over Wi-Fi (REX Player's web share): a small server on every interface, at an address with a random
+ * Files shared over Wi-Fi (a web share): a small server on every interface, at an address with a random
  * key, that another phone or computer opens in its browser — a page listing the files, each downloadable with
  * ranges — until it is stopped. No discovery: the address is shown as a QR code and typed or scanned.
  */

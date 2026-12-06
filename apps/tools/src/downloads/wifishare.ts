@@ -1,4 +1,4 @@
-// Files handed to another phone or computer over Wi-Fi (REX Player's web share): the app serves them at an
+// Files handed to another phone or computer over Wi-Fi (a web share): the app serves them at an
 // address shown as a QR code and as text; the other device opens it in its browser and downloads. Stopped from
 // the same sheet, or when the app is closed.
 import { h, icon, openSheet, toast } from '../ui/dom';

@@ -188,7 +188,7 @@ const MOD = `export async function search(q) {
     await closePlayer(p);
 
     step('the player\'s search');
-    await page(p, 5151); await play(p, 2); await cue(p, /AR EP 2/); await clear(p); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .sub-find-btn'); await p.click('.sheet .sub-find-btn');
+    await page(p, 5151); await play(p, 2); await cue(p, /AR EP 2/); await clear(p); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .kt-subadd[data-act="find"]'); await p.click('.sheet .kt-subadd[data-act="find"]');
     await p.waitForSelector('.subs-find .sub-result', { timeout: 15000 });
     await p.waitForFunction(() => !document.querySelector('.subs-find .chip.busy'), null, { timeout: 15000 }).catch(() => undefined);
     const sr = await p.evaluate(() => ({ q: document.querySelector('.subs-find .sub-find-q')?.value, ep: document.querySelector('.subs-find .sub-find-num')?.value, rows: [...document.querySelectorAll('.subs-find .sub-result')].map((r) => ({ t: r.querySelector('.result-title')?.textContent, b: [...r.querySelectorAll('.sub-badges > *')].map((x) => x.textContent), other: r.classList.contains('other-lang') })), otherHead: !!document.querySelector('.subs-find .sub-other-head'), more: !!document.querySelector('.subs-find .sub-more') }));
@@ -208,12 +208,12 @@ const MOD = `export async function search(q) {
     await p.click('.subs-find .sub-preview:not([hidden]) .sub-use-show');
     await p.waitForFunction(() => (JSON.parse(localStorage.getItem('kt.subPacks'))['al:5151'].more || []).some((m) => /Subtitles\/Kumo/.test(m.path)), null, { timeout: 8000 }).catch(() => undefined);
     ok('«Use for this show»: the pack became one of the show\'s sources', await p.evaluate(() => (JSON.parse(localStorage.getItem('kt.subPacks'))['al:5151'].more || []).some((m) => /Subtitles\/Kumo/.test(m.path))));
-    await clear(p); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .sub-find-btn'); await p.click('.sheet .sub-find-btn'); await p.waitForSelector('.subs-find .sub-result', { timeout: 15000 });
+    await clear(p); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .kt-subadd[data-act="find"]'); await p.click('.sheet .kt-subadd[data-act="find"]'); await p.waitForSelector('.subs-find .sub-result', { timeout: 15000 });
     await p.locator('.subs-find .sub-result', { hasText: 'Kumo - 02 [ASS]' }).locator('.sub-row-main').click();
     ok('one tap applies a result', await cue(p, /SEARCHED EP 2/));
-    await clear(p); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .sub-find-btn'); await p.click('.sheet .sub-find-btn'); await p.waitForSelector('.subs-find .sub-result.applied', { timeout: 15000 }).catch(() => undefined);
+    await clear(p); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .kt-subadd[data-act="find"]'); await p.click('.sheet .kt-subadd[data-act="find"]'); await p.waitForSelector('.subs-find .sub-result.applied', { timeout: 15000 }).catch(() => undefined);
     ok('…remembered for the episode: first, badged', await p.evaluate(() => document.querySelector('.subs-find .sub-result')?.classList.contains('applied')));
-    const again = async (mode) => { await clear(p); await p.evaluate((m) => { globalThis.__subMode = m; }, mode); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .sub-find-btn'); await p.click('.sheet .sub-find-btn'); };
+    const again = async (mode) => { await clear(p); await p.evaluate((m) => { globalThis.__subMode = m; }, mode); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .kt-subadd[data-act="find"]'); await p.click('.sheet .kt-subadd[data-act="find"]'); };
     // The language chips (the user's first, «All languages» last) narrow what was found without asking again.
     await again('many'); await p.waitForSelector('.subs-find .sub-result', { timeout: 15000 }); await p.waitForFunction(() => !document.querySelector('.subs-find .chip.busy'), null, { timeout: 15000 }).catch(() => undefined);
     const lc = await p.$$eval('.subs-find .sub-lang-chips .chip', (e) => e.map((x) => x.dataset.lang || 'add'));
@@ -237,7 +237,7 @@ const MOD = `export async function search(q) {
     await p.locator('.subs-find .sub-result', { hasText: 'Kumo - 02 [ASS]' }).locator('button[data-icon="download"]').click();
     await p.waitForFunction(() => (window.__adds || []).length > 0 && !document.querySelector('.subs-find'), null, { timeout: 8000 }).catch(() => undefined);
     const add = await p.evaluate(() => (window.__adds || [])[0]);
-    ok('«Save too»: applied (the sheet closes) and saved into the Subtitles folder', !(await p.$('.subs-find')) && add?.dir === '/sdcard/Download/Subtitles' && add?.meta?.kind === 'subtitle' && /Kumo/.test(add?.name), add);
+    ok('«Save too»: applied (the sheet closes) and saved into the Subtitles folder', !(await p.$('.subs-find')) && /^\/sdcard\/Download\/(.+\/)?Kumo\/Subtitles$/.test(add?.dir ?? '') && /* (the download layout: the show's own Subtitles folder) */ add?.meta?.kind === 'subtitle' && /Kumo/.test(add?.name), add);
     await again('empty'); await p.waitForSelector('.subs-find .sub-list .empty', { timeout: 15000 }).catch(() => undefined);
     ok('nothing found: said', /\S/.test(await p.$eval('.subs-find .sub-list', (e) => e.textContent).catch(() => '')) && !(await p.$('.subs-find .sub-result')));
     await again('error'); await p.waitForSelector('.subs-find .sub-find-retry', { timeout: 15000 }).catch(() => undefined);

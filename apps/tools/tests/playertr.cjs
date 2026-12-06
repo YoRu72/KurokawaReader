@@ -45,7 +45,7 @@ const serve = () => http.createServer((req, res) => {
   await p.waitForFunction(() => document.querySelector('.kt-video').currentTime > 0.3, null, { timeout: 15000 });
   const seek = (s) => p.evaluate((s) => { const v = document.querySelector('.kt-video'); v.pause(); v.currentTime = s; }, s);
   await seek(5.5); await p.waitForFunction(() => /Second line/.test(document.querySelector('.kt-subs')?.textContent || ''), null, { timeout: 8000 });
-  await p.click('.kt-top button[aria-label="Subtitles"]'); await p.waitForSelector('.sheet .sub-tr button.btn');
+  await p.click('.kt-top button[aria-label="Subtitles"]'); await p.click('.sheet .kt-head-gear'); await p.waitForSelector('.sheet .sub-tr button.btn'); // (the translation: in the subtitles' settings, behind the sheet's gear)
   await p.locator('.sheet .sub-tr .row', { hasText: 'To' }).locator('.pick-btn').click(); await p.locator('.sheet .dest-row', { hasText: '日本語' }).last().click(); await p.waitForTimeout(200);
   await p.click('.sheet .sub-tr button.btn.tonal'); await p.waitForFunction(() => /Translated into/.test(document.querySelector('.sub-tr-status')?.textContent || ''), null, { timeout: 10000 }).catch(() => undefined);
   console.log('status:', await p.textContent('.sub-tr-status').catch(() => '?'));
@@ -61,8 +61,10 @@ const serve = () => http.createServer((req, res) => {
   check('the original kept above it', /Second line/.test(all.replace(/JA:Second line/g, '')));
   
   // A second line by hand: none.
-  await p.click('.kt-top button[aria-label="Subtitles"]'); await p.waitForSelector('.sheet .row .pick-btn');
-  await p.locator('.sheet .row', { hasText: 'Second line' }).locator('.pick-btn').click(); await p.locator('.sheet .dest-row', { hasText: /^\s*No subtitles\s*$/ }).last().click(); await p.waitForTimeout(200);
+  // (The Subtitles sheet lists the tracks, each a check box, at most two ticked: the original's box unticked.)
+  await p.click('.kt-top button[aria-label="Subtitles"]'); await p.waitForSelector('.sheet .kt-subrow');
+  const ticked = await p.$$eval('.sheet .kt-subrow', (rs) => rs.map((r) => `${r.dataset.slot}=${r.querySelector('input').checked}`)); console.log('ticked:', ticked.join(' '));
+  await p.evaluate(() => [...document.querySelectorAll('.sheet .kt-subrow')].find((r) => r.querySelector('input').checked && !r.dataset.slot.includes('→'))?.querySelector('input').click()); await p.waitForTimeout(200);
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove())); await seek(5.7); await p.waitForTimeout(400);
   const all2 = await p.evaluate(() => document.querySelector('.kt-player').innerText);
   check('the second line turned off by hand', /JA:Second line/.test(all2) && !/Second line/.test(all2.replace(/JA:Second line/g, '')));
