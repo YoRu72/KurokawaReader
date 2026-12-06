@@ -121,7 +121,7 @@ export function subtitlesPart(c: SubsCtx) {
     const E = await import('./embedded').catch(() => null);
     const videoPath = E?.canReadEmbedded() && (src.localPath || /^https?:\/\/(127\.0\.0\.1|localhost)/.test(src.url)) ? src.localPath ?? src.url : undefined;
     const tk = src.task;
-    if (tk && !torrentFonts) { torrentFonts = []; const { localPathOf } = await import('../engine/localPath'); for (const f of tk.files.filter((g) => /\.(ttf|otf|ttc|woff2?)$/i.test(g.path) && g.size > 0 && g.done >= g.size).slice(0, 80)) { const lp = localPathOf(tk, f.index); const b = lp ? await readLocal(lp).catch(() => null) : null; if (b) { const u = URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>])); torrentFonts.push({ ref: `url:${u}`, bytes: b }); } } }
+    if (tk && !torrentFonts) { torrentFonts = []; const { localPathOf } = await import('../engine/localPath'); for (const f of tk.files.filter((g) => /\.(ttf|otf|ttc|woff2?)$/i.test(g.path) && g.size > 0 && g.done >= g.size).slice(0, 80)) { const lp = localPathOf(tk, f.index); const b = lp ? await readLocal(lp).catch(() => null) : null; if (b) { const u = URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>])); if (torrentFonts) torrentFonts.push({ ref: `url:${u}`, bytes: b }); else URL.revokeObjectURL(u); } } }
     return { videoPath, subPath: tr?.path, beside: [...packFonts.map((u) => ({ ref: `url:${u}`, names: packFontNames.get(u) ?? [] })), ...(torrentFonts ?? [])] };
   }
   // (The reader's font folder read again in the background when it changed — once per app start.)
@@ -142,7 +142,7 @@ export function subtitlesPart(c: SubsCtx) {
       // folder, the computer, the app; the default — Uthman Taha Naskh — for a name found nowhere, never the
       // renderer's own Latin-only face. The addresses made here are let go with the renderer.)
       const FS = await import('./fontSources'); const made: string[] = [];
-      const rf = await FS.rendererFonts(styled, await fontCtx(tr), made).catch(() => null); trackFonts.push(...made);
+      const rf = await FS.rendererFonts(styled, await fontCtx(tr), made).catch(() => null); if (c.gone()) { for (const u of made) URL.revokeObjectURL(u); return; } trackFonts.push(...made);
       fontReport = rf?.report ?? null; window.dispatchEvent(new CustomEvent('kt-fontreport'));
       if (current !== tr || c.gone()) { dropFontUrls(); return; }
       const fallback = rf?.fallback ?? { name: 'kt uthman', url: new URL((await import('../assets/fonts/UthmanTN1.woff2')).default, new URL('assets/', document.baseURI)).href };
@@ -756,6 +756,6 @@ export function subtitlesPart(c: SubsCtx) {
     restoreTiming() { if (saved && (saved.on === undefined || saved.on.startsWith('mpv:') || sameSubTrack(saved.on, current))) { timingFor(current); applyTiming(); } },
     drawSubs, applySubStyle, nudgeSub, subLine, plain, syncMark, cycleSub, toggleSubs, subsSheet, autoSubs, dropFontUrls,
     /** Everything the subtitles hold let go (the player's close). */
-    free() { ass?.free(); dropFontUrls(); for (const u of packFonts) URL.revokeObjectURL(u); packFonts = []; for (const x of torrentFonts ?? []) URL.revokeObjectURL(x.ref.slice(4)); torrentFonts = null; if (src.localPath) void import('./embedded').then((E) => E.dropAttached(src.localPath!)); },
+    free() { ass?.free(); dropFontUrls(); if (packInfo || packTracks.size) void import('./subPacks').then((m) => m.forgetZips()).catch(() => undefined); for (const u of packFonts) URL.revokeObjectURL(u); packFonts = []; for (const x of torrentFonts ?? []) URL.revokeObjectURL(x.ref.slice(4)); torrentFonts = null; if (src.localPath) void import('./embedded').then((E) => E.dropAttached(src.localPath!)); },
   };
 }

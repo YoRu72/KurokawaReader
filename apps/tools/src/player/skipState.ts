@@ -43,8 +43,7 @@ export class SkipState {
   press(seg: Segment): { to: number; scene: boolean; offerNext: boolean } { this.autoDone.add(segId(seg)); return skipTarget(this.segs, seg, this.duration); }
   tick(t: number, o: SkipTick): SkipView {
     const n = this.now(); const dt = this.last ? Math.max(0, n - this.last) : 0; this.last = n;
-    const live = this.segs.filter((s) => s.kind === 'post' || modeOf(s, o.prefs) !== 'off');
-    const seg = activeAt(live, t, this.active);
+    const seg = activeAt(this.segs, t, this.active, (s) => modeOf(s, o.prefs) !== 'off');
     if (seg !== this.active) { this.active = seg; this.used = 0; this.tucked = false; }
     if (!seg) return { seg: null, mode: 'none', progress: 0 };
     const kind = skipKindOf(seg); const mode = modeOf(seg, o.prefs); const id = segId(seg);

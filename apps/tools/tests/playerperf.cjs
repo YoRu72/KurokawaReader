@@ -62,7 +62,7 @@ const web = http.createServer((req, res) => {
     ok(`${L} the time and the seek bar untouched while hidden`, r.touched === 0, r.touched);
     ok(`${L} the media session not told the position while it simply plays`, r.pos === 0, r.pos);
     // (The controls called back as a reader does: a tap on a phone, a key on a computer.)
-    if (pc) await p.keyboard.press('t'); else await p.tap('.kt-stage', { position: { x: 200, y: 150 } }); await p.waitForTimeout(600);
+    if (pc) await p.keyboard.press('Shift+O'); else await p.tap('.kt-stage', { position: { x: 200, y: 150 } }); await p.waitForTimeout(600);
     ok(`${L} the controls are back`, await p.evaluate(() => !document.querySelector('.kt-player').classList.contains('hide-ui')));
     const back = await p.evaluate(() => { const v = document.querySelector('.kt-video'); const s = Math.floor(v.currentTime); const txt = document.querySelector('.kt-time').textContent; const m = /(\d+):(\d\d)/.exec(txt); const shown = m ? Number(m[1]) * 60 + Number(m[2]) : -1; const w = parseFloat(document.querySelector('.kt-played').style.width); return { s, shown, w, want: (v.currentTime / v.duration) * 100, now: document.querySelector('.kt-seek').getAttribute('aria-valuenow') }; });
     ok(`${L} controls back: the time, the bar and its value right at once`, Math.abs(back.shown - back.s) <= 1 && Math.abs(back.w - back.want) < 3 && Math.abs(Number(back.now) - back.s) <= 1, back);

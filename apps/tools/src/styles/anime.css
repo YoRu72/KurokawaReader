@@ -364,6 +364,7 @@ html.pc .tf-cat > summary { min-height: 40px; }
 /* The player's sheets: a label and its value apart, chips clear of what follows. */
 .sheet .field > .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sheet .chips { margin-bottom: 10px; flex-wrap: wrap; }
+.sheet .row > .chips { margin-bottom: 0; }   /* (a row's chips centred with its name: the gap under a chip group is for a stacked group only) */
 .sheet .chips + .field, .sheet .chips + label.field { margin-top: 6px; }
 .kt-eq { height: 190px; }
 .kt-eq-band input[type=range] { accent-color: var(--md-primary); }
@@ -445,7 +446,8 @@ html.kt-mpv-on .kt-player.ambient .kt-stage { box-shadow: none !important; }
 /* another player's tools: the bar's chosen ones, the grid of all of them, frame navigation */
 .kt-tools { display: inline-flex; align-items: center; gap: 2px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 60vw; }
 .kt-tools::-webkit-scrollbar { display: none; }
-.kt-tools .icon-btn.on, .kt-tool.on { color: var(--primary, #8ab4ff); }
+.kt-tools .icon-btn.on { color: var(--primary, #8ab4ff); }
+.kt-tool.on { color: var(--md-primary); }   /* (a tile in the tools sheet: the theme's own primary — the over-video blue was 1.7:1 on a light sheet) */
 .kt-tool-text { font-size: 13px; font-weight: 800; letter-spacing: .02em; }
 .kt-tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-bottom: 10px; }
 .kt-tool { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; border-radius: 14px; background: var(--surface-2, rgba(127,127,127,.12)); color: inherit; font: inherit; text-align: start; cursor: pointer; }
@@ -496,7 +498,8 @@ kbd { display: inline-block; min-width: 2.2em; padding: 2px 8px; border-radius: 
 .kt-player.seek-below .kt-bottom { display: flex; flex-direction: column-reverse; }
 .kt-player.glass .kt-top, .kt-player.glass .kt-bottom { backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); background: rgb(20 20 24 / .35) !important; }
 .kt-player.reduce-motion *, .kt-player.reduce-motion *::before, .kt-player.reduce-motion *::after { transition: none !important; animation: none !important; }
-.kt-player.always-dark { color-scheme: dark; --md-surface: #111; --md-on-surface: #eee; }
+.kt-player.always-dark { color-scheme: dark; --md-surface: #111; --md-on-surface: #eee; --md-surface-container: #1d1f24; --md-surface-container-high: #272a30; --md-outline-variant: #44464f; }   /* (the floating strips and pills read these: a dark pill under the light text in the light theme too) */
+.kt-player.always-dark :is(.kt-fstrip .kt-fs-btn.on, .kt-fstrip.pending .kt-ab-a) { color: color-mix(in srgb, var(--md-primary) 45%, white); }   /* (the accent lightened on the dark pill: a light theme's primary is dark) */
 .kt-player[data-seek='simple'] .kt-knob { display: none; } .kt-player[data-seek='simple'] .kt-seek::before, .kt-player[data-seek='simple'] .kt-buf, .kt-player[data-seek='simple'] .kt-played { height: 2px; top: 19px; border-radius: 0; }
 .kt-player[data-seek='rounded'] .kt-seek::before, .kt-player[data-seek='rounded'] .kt-buf, .kt-player[data-seek='rounded'] .kt-played { height: 10px; top: 15px; border-radius: 5px; }
 .kt-player[data-seek='rounded'] .kt-knob { width: 20px; height: 20px; top: 10px; margin-inline-start: -10px; border-radius: 50%; box-shadow: 0 0 0 3px rgb(255 255 255 / .25); }
@@ -512,7 +515,7 @@ html.pc .dc-hero { aspect-ratio: 21 / 9; }
 .dc-hero.skeleton { animation: dc-pulse 1.4s ease-in-out infinite; }
 .dc-hero-track { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .dc-hero-track::-webkit-scrollbar, .dc-row::-webkit-scrollbar { display: none; }
-.dc-hero-slide { position: relative; flex: 0 0 100%; height: 100%; scroll-snap-align: start; cursor: pointer; background: var(--dc-tint, #222); overflow: hidden; }
+.dc-hero-slide { position: relative; flex: 0 0 100%; height: 100%; scroll-snap-align: start; cursor: pointer; background: color-mix(in srgb, var(--dc-tint, #222) 35%, #0b0d12); overflow: hidden; }
 .dc-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .dc-hero-shade { position: absolute; inset: 0; background: linear-gradient(to top, rgb(0 0 0 / .92) 0%, rgb(0 0 0 / .55) 38%, transparent 70%), linear-gradient(to var(--dc-side, right), rgb(0 0 0 / .55), transparent 55%); }
 [dir='rtl'] .dc-hero-shade { --dc-side: left; }
@@ -610,6 +613,7 @@ body:has(> .kt-player) > .sheet .ep-num { width: 30px; height: 30px; border-radi
   body:has(> .kt-player) > .sheet-scrim { background: rgb(0 0 0 / .25); }
 }
 .dest-row:has(> .ep-num) { grid-template-columns: auto 1fr auto; }
+.dest-row.kt-mark-row { grid-template-columns: minmax(0, 1fr) auto auto; } .kt-mark-row > .plain { align-self: stretch; }   /* (a bookmark: its name and time take the row, as tall as the row — Arabic glyph boxes are taller than a 30 px line) */
 
 /* another player's floating frame controls: two pills at the end side over the video, the time above them. */
 .kt-framepad { position: absolute; inset-inline-end: 16px; bottom: 120px; z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
@@ -817,7 +821,7 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 .ep-row > .ep-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ep-row .ep-title { display: flex; align-items: center; min-width: 0; }
 .ep-row .ep-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; padding-block: 3px; margin-block: -3px; } /* (UIHUNT2: Arabic's tall marks inside the clip box — the row's height unchanged) */
-[dir='rtl'] .dc-hero-title { line-height: 1.3; } /* (UIHUNT2: two clamped lines of Arabic not cut through their marks) */
+[dir='rtl'] .dc-hero-title { line-height: 1.6; } /* (UIHUNT2: two clamped lines of Arabic not cut through their marks — Sultan's reach 1.56 em) */
 .ep-row .ep-title .ep-badge { flex: none; }
 .ep-line2 { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
 .ep-line2 .ep-when { overflow: hidden; text-overflow: ellipsis; min-width: 0; }

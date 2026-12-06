@@ -197,10 +197,21 @@ export function icon(name: keyof typeof PATHS | string): SVGElement {
 
 /** One ResizeObserver for the whole page (a new one per row or menu piled up, one for every render): each element keeps
  *  its own callback in a weak map, so nothing is held once the element is gone. Returns false where there is no ResizeObserver. */
+// (An element taken out of the page is let go — a closed sheet's body, a view's row — else the observer keeps it alive;
+// one put back on a later page change is watched again, as ui/homeRows.ts does. Not before it was ever in the page.)
 const roFns = new WeakMap<Element, () => void>(); let sharedRo: ResizeObserver | null = null;
+const roShown = new WeakSet<Element>(); let roParked: WeakRef<Element>[] = [];
+// (Listened to only while something waits to be watched again: no page-wide listener otherwise.)
+let roHashOn = false;
+const roHash = () => window.setTimeout(() => { roParked = roParked.filter((r) => { const x = r.deref(); if (!x) return false; if (!x.isConnected) return true; sharedRo?.observe(x); return false; }); if (!roParked.length && roHashOn) { roHashOn = false; window.removeEventListener('hashchange', roHash); } }, 0);
 function watchSize(el: Element, fn: () => void): boolean {
   if (typeof ResizeObserver === 'undefined') return false;
-  sharedRo ??= new ResizeObserver((es) => { for (const e of es) roFns.get(e.target)?.(); });
+  if (!sharedRo) {
+    sharedRo = new ResizeObserver((es) => { for (const e of es) {
+      if (e.target.isConnected) { roShown.add(e.target); roFns.get(e.target)?.(); }
+      else if (roShown.has(e.target)) { sharedRo!.unobserve(e.target); roShown.delete(e.target); if (roParked.length > 64) roParked = roParked.filter((r) => r.deref()); roParked.push(new WeakRef(e.target)); if (!roHashOn) { roHashOn = true; window.addEventListener('hashchange', roHash); } }
+    } });
+  }
   roFns.set(el, fn); sharedRo.observe(el); return true;
 }
 /** No longer watched (a sheet closed): the observer lets the element go. */
@@ -327,6 +338,13 @@ function placeMenu(el: HTMLElement, scrim: HTMLElement, at: { x: number; y: numb
 export function debounce<T extends (...a: never[]) => void>(fn: T, ms: number): T {
   let t: number | undefined;
   return ((...args: never[]) => { window.clearTimeout(t); t = window.setTimeout(() => fn(...args), ms); }) as T;
+}
+
+/** Runs fn at most once a frame, with the latest arguments; flush() runs a waiting call now, cancel() drops it. */
+export function perFrame<A extends unknown[]>(fn: (...a: A) => void): ((...a: A) => void) & { flush(): void; cancel(): void } {
+  let f = 0; let last: A | null = null;
+  const run = () => { f = 0; const a = last; last = null; if (a) fn(...a); };
+  return Object.assign((...a: A) => { last = a; if (!f) f = requestAnimationFrame(run); }, { flush: () => { if (f) { cancelAnimationFrame(f); run(); } }, cancel: () => { if (f) cancelAnimationFrame(f); f = 0; last = null; } });
 }
 
 export function throttle<T extends (...a: never[]) => void>(fn: T, ms: number): T {

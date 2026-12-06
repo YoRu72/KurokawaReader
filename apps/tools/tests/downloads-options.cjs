@@ -23,7 +23,7 @@ const srv = http.createServer((q, r) => { let p = q.url.split('?')[0]; if (p ===
   await p.click('.sheet-head button'); console.log('minimal, grouped by state:', (await names()).join(' | '), '| look', await p.$eval('.task-list', (e) => e.className));
   await p.click('.lib-sheet-tabs button', { trial: true }).catch(() => {});
   // search
-  await p.click('.topbar-actions button[aria-label="' + (lang === 'ar' ? 'ابحث' : 'Search') + '"]').catch(async () => p.click('.topbar-actions button >> nth=0')); await p.fill('.dl-search input', 'song'); R.search = (await names()).join(' | '); console.log('search song:', R.search);
+  await p.click('.topbar-actions button[aria-label="' + (lang === 'ar' ? 'ابحث' : 'Search') + '"]').catch(async () => p.click('.topbar-actions button >> nth=0')); await p.fill('.dl-search input', 'song'); await p.waitForTimeout(250); R.search = (await names()).join(' | '); console.log('search song:', R.search);
   await p.fill('.dl-search input', ''); 
   // select: long-press (contextmenu) then act
   await p.click('.task-card >> nth=0', { button: 'right' }); await p.waitForSelector('.select-bar:not([hidden])'); console.log('select bar:', (await p.$eval('.select-bar', (e) => e.innerText)).replace(/\s+/g, ' '));

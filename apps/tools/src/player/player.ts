@@ -22,7 +22,7 @@ import { floatStrip, type Strip } from './floatStrip';
 import * as AB from './abStrip';
 import * as KT from './keyTable';
 import { getSettings } from '../settings';
-import { h, icon, iconButton, toast, openSheet, pickButton, onLongPress, closeSheets } from '../ui/dom';
+import { h, icon, iconButton, toast, openSheet, pickButton, onLongPress, closeSheets, perFrame } from '../ui/dom';
 import { t, localDigits, formatBytes } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import type { Task } from '../engine/types';
@@ -149,7 +149,7 @@ export function openPlayer(src: PlayerSource): void {
   const bubble = h('b', { class: 'kt-bubble', hidden: true }); const hint = h('div', { class: 'kt-hint', role: 'note', hidden: true });
   root.append(level, hint); document.body.append(root);
   // (The bottom controls' height, so a card — the next episode's, the post-play one — always sits above them, never over.)
-  { const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => root.style.setProperty('--kt-bottom-h', `${bottom.offsetHeight}px`)) : null; ro?.observe(bottom); } let levelTimer = 0; let hintTimer = 0;
+  const bottomRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => root.style.setProperty('--kt-bottom-h', `${bottom.offsetHeight}px`)) : null; bottomRo?.observe(bottom); let levelTimer = 0; let hintTimer = 0;
   // (On the back stack: Back with the screen locked only shows the unlock button; else the player closes. Its full
   // screen is a layer of its own above it — Back leaves the full screen first.)
   const unBackPlayer = pushLayer({ kind: 'player', name: 'player', on: () => root.isConnected, back: () => { if (locked) { unlockBtn.hidden = false; unlockBtn.classList.remove('faded'); return true; } close(); return true; } });
@@ -397,11 +397,12 @@ export function openPlayer(src: PlayerSource): void {
   const previewAt = (clientX: number) => { if (!video.duration) return; if (!canPreview()) { bubbleAt(clientX, fracAt(clientX) * video.duration); return; } const rr = bar.parentElement!.getBoundingClientRect(); const f = fracAt(clientX); ensurePreview().show(f * video.duration, clientX - rr.left, rr.width); };
   const fracAt = (clientX: number) => { const r = bar.getBoundingClientRect(); const rtl = getComputedStyle(bar).direction === 'rtl'; let f = (clientX - r.left) / r.width; if (rtl) f = 1 - f; return Math.max(0, Math.min(1, f)); };
   const seekToX = (clientX: number) => { if (video.duration) seekTo(fracAt(clientX) * video.duration); };
-  bar.addEventListener('pointerdown', (e) => { if (locked || scrubbing) return; scrubbing = true; scrubFrom = video.currentTime; bar.setPointerCapture(e.pointerId); seekToX(e.clientX); previewAt(e.clientX); e.stopPropagation(); showControls(); });
-  bar.addEventListener('pointermove', (e) => { if (scrubbing) { seekToX(e.clientX); flashText(fmtTime(video.currentTime)); previewAt(e.clientX); scheduleHide(); } else if (e.pointerType === 'mouse') previewAt(e.clientX); });
+  const previewSoon = perFrame(previewAt); offs.push(previewSoon.cancel);
+  bar.addEventListener('pointerdown', (e) => { if (locked || scrubbing) return; previewSoon.cancel(); scrubbing = true; scrubFrom = video.currentTime; bar.setPointerCapture(e.pointerId); seekToX(e.clientX); previewAt(e.clientX); e.stopPropagation(); showControls(); });
+  bar.addEventListener('pointermove', (e) => { if (scrubbing) { seekToX(e.clientX); flashText(fmtTime(video.currentTime)); previewSoon(e.clientX); scheduleHide(); } else if (e.pointerType === 'mouse') previewSoon(e.clientX); });
   // (A cancel — the browser took the finger — puts the video back where it was; a release leaves it where the finger was.)
-  const endScrub = (e: Event) => { if (!scrubbing) return; scrubbing = false; hidePreview(); if (e.type === 'pointercancel') seekTo(scrubFrom); scheduleHide(); };
-  bar.addEventListener('pointerup', endScrub); bar.addEventListener('pointercancel', endScrub); bar.addEventListener('pointerleave', () => { if (!scrubbing) hidePreview(); });
+  const endScrub = (e: Event) => { if (!scrubbing) return; scrubbing = false; previewSoon.cancel(); hidePreview(); if (e.type === 'pointercancel') seekTo(scrubFrom); scheduleHide(); };
+  bar.addEventListener('pointerup', endScrub); bar.addEventListener('pointercancel', endScrub); bar.addEventListener('pointerleave', () => { if (!scrubbing) { previewSoon.cancel(); hidePreview(); } });
   // (Arrow keys on the focused bar are the window's own — one step size everywhere, not a second seek on top of it.)
   // A and B dragged along the bar (the frame shown as they move); a long press on «A/B» opens the clip sheet.
   for (const which of ['a', 'b'] as const) {
@@ -918,7 +919,7 @@ export function openPlayer(src: PlayerSource): void {
   function addBookmark() { const tm = video.currentTime; marks = [...marks.filter((m) => Math.abs(m.t - tm) > 1), { t: tm, label: fmtTime(tm) }].sort((a, b) => a.t - b.t); remember(key, { marks }); drawMarks(); flashText(`🔖 ${fmtTime(tm)}`); }
   function bookmarksSheet() {
     const sh = openSheet(t('bookmarks'), t('close')); const list = h('div', { class: 'dest-list' });
-    const draw = () => list.replaceChildren(...(marks.length ? marks.map((m, i) => h('div', { class: 'dest-row' }, h('button', { type: 'button', class: 'grow plain', onclick: () => { seekTo(m.t); sh.close(); } }, h('span', { class: 'ep-num' }, localDigits(i + 1)), h('span', { class: 'name', dir: 'auto' }, m.label), h('small', { class: 'src' }, fmtTime(m.t))),
+    const draw = () => list.replaceChildren(...(marks.length ? marks.map((m, i) => h('div', { class: 'dest-row kt-mark-row' }, h('button', { type: 'button', class: 'grow plain', onclick: () => { seekTo(m.t); sh.close(); } }, h('span', { class: 'ep-num' }, localDigits(i + 1)), h('span', { class: 'name', dir: 'auto' }, m.label), h('small', { class: 'src' }, fmtTime(m.t))),
       iconButton('pen', t('rename'), () => { const v = prompt(t('rename'), m.label); if (v !== null) { m.label = v.trim() || fmtTime(m.t); remember(key, { marks }); draw(); drawMarks(); } }), iconButton('trash', t('delete'), () => { const was = [...marks]; const put = (l: Bookmark[]) => { marks = [...l]; remember(key, { marks }); draw(); drawMarks(); }; const left = marks.filter((x) => x !== m); put(left); offerUndo(t('bookmarkRemoved', { t: m.label }), () => put(was), () => put(left), { scope: 'player' }); }))) : [h('p', { class: 'src' }, t('bookmarksNone'))]));
     draw(); sh.body.append(list); sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { addBookmark(); draw(); } }, icon('bookmarkAdd'), t('bookmarkHere', { t: fmtTime(video.currentTime) })));
   }
@@ -1021,7 +1022,8 @@ export function openPlayer(src: PlayerSource): void {
     }
     root.classList.toggle('seek-below', !!P2.seekBelowButtons); root.classList.toggle('glass', !!P2.glassControls); root.classList.toggle('reduce-motion', !!P2.reduceMotion); root.classList.toggle('always-dark', P2.alwaysDark !== false);
   }
-  listen(window, 'resize', drawTools); requestAnimationFrame(() => { if (!playerGone) drawTools(); });
+  let toolsSize = ''; const resizeTools = perFrame(() => { const k = `${window.innerWidth}x${window.innerHeight}`; if (k === toolsSize) return; toolsSize = k; drawTools(); }); offs.push(resizeTools.cancel);
+  listen(window, 'resize', resizeTools); requestAnimationFrame(() => { if (!playerGone) drawTools(); });
   // (The subtitles lifted over the control bar by its real height, whatever the layout gives it.)
   const barRo = new ResizeObserver(() => { root.style.setProperty('--kt-bottom-h', `${bottom.getBoundingClientRect().height}px`); }); barRo.observe(bottom);
   /** The grid of every tool, as another player's legend shows them; and the bar's layout, chosen there. */
@@ -1107,7 +1109,7 @@ export function openPlayer(src: PlayerSource): void {
     root.append(framePad); paint(); padPaint = paint; video.addEventListener('seeked', paint); drawTools();
   }
   function frameSheet() {
-    video.pause(); const sh = openSheet(t('toolFrames'), t('close')); const rate = () => fps || 30;
+    video.pause(); const sh = openSheet(t('toolFrames'), t('close'), { onClose: () => video.removeEventListener('seeked', paint) }); const rate = () => fps || 30;
     const info = h('p', { class: 'kt-frame-info', dir: 'ltr' }); const paint = () => { info.textContent = `${fmtTime(video.currentTime)}.${String(Math.floor((video.currentTime % 1) * 1000)).padStart(3, '0')} · ${t('frameShort')} ${localDigits(Math.round(video.currentTime * rate()))} · ${localDigits(Math.round(rate() * 100) / 100)} fps`; };
     const step = (n: number) => { if (mpv && Math.abs(n) === 1) { mpv.command(n > 0 ? 'frame-step' : 'frame-back-step'); window.setTimeout(paint, 250); return; } seekTo(Math.max(0, video.currentTime + n / rate())); window.setTimeout(paint, 200); };
     const b = (label: string, fn: () => void, cls = 'chip') => h('button', { type: 'button', class: cls, onclick: fn }, label);
@@ -1118,7 +1120,7 @@ export function openPlayer(src: PlayerSource): void {
         h('button', { type: 'button', class: 'btn tonal small', onclick: () => { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); drawMarks(); } }, t('framePointA')),
         h('button', { type: 'button', class: 'btn tonal small', onclick: () => { abSetB(); } }, t('framePointB')),
         h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); void cutSheet(); } }, icon('scissors'), t('toolCut'))));
-    paint(); video.addEventListener('seeked', paint);
+    paint(); video.addEventListener('seeked', paint); offs.push(() => video.removeEventListener('seeked', paint));
   }
   /** The decoder (mpv): hardware, hardware with copying, software — the file opened again at the same place. */
   function decoderSheet() {
@@ -1164,7 +1166,7 @@ export function openPlayer(src: PlayerSource): void {
     if (statsBox) { statsBox.remove(); statsBox = null; window.clearInterval(statsTimer); drawTools(); return; }
     statsBox = h('pre', { class: 'kt-stats', dir: 'ltr' }); root.append(statsBox); drawTools();
     const tick = async () => {
-      if (!statsBox) return; const lines: string[] = [];
+      if (!statsBox || document.hidden || !statsBox.isConnected) return; const lines: string[] = [];
       lines.push(`${video.videoWidth}×${video.videoHeight}  ${fps ? `${Math.round(fps * 100) / 100} fps` : ''}  ×${video.playbackRate}`);
       let ahead = 0; for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= video.currentTime + 0.1) ahead = Math.max(ahead, video.buffered.end(i) - video.currentTime);
       lines.push(`${t('statsBuffered')}: ${ahead.toFixed(1)} s`);
@@ -1174,7 +1176,8 @@ export function openPlayer(src: PlayerSource): void {
       } else { const q = (video as HTMLVideoElement & { getVideoPlaybackQuality?(): { totalVideoFrames: number; droppedVideoFrames: number } }).getVideoPlaybackQuality?.(); if (q) lines.push(`frames: ${q.totalVideoFrames}  dropped: ${q.droppedVideoFrames}`); lines.push(`engine: ${beside ? 'web + ffmpeg sound' : 'web'}`); }
       if (statsBox) statsBox.textContent = lines.join('\n');
     };
-    void tick(); statsTimer = window.setInterval(() => void tick(), 1000);
+    // (Paused, the numbers are read once more and then left; hidden, not at all.)
+    let still = false; void tick(); statsTimer = window.setInterval(() => { if (document.hidden) return; if (video.paused) { if (still) return; still = true; } else still = false; void tick(); }, 1000);
   }
   /** The keys, as a list (a computer's keyboard). */
   /** The «?» list: the reader's real keys, from the one key table, by group. */
@@ -1349,7 +1352,7 @@ export function openPlayer(src: PlayerSource): void {
     rec.stop(!goingOn);
     scr?.close(); scr = null;
     skipH?.stop(); skipH = null; nextH?.stop(); nextH = null; pauseOv?.dispose(); pauseOv = null; root.querySelectorAll('.kt-next').forEach((x) => x.remove());
-    barRo.disconnect(); stageRo.disconnect(); pipArm(false); window.removeEventListener('ktpip', onPipChange);
+    barRo.disconnect(); stageRo.disconnect(); bottomRo?.disconnect(); pipArm(false); window.removeEventListener('ktpip', onPipChange);
     saveNow(); playerGone = true; for (const off of offs.splice(0)) off();
     for (const id of [levelTimer, hintTimer, bigTimer, hideTimer, tapTimer, pressTimer, waitTimer, noticeTimer, firstFrameTimer, seekAcc.timer, (flash as HTMLElement & { _t?: number })._t ?? 0]) window.clearTimeout(id);
     window.clearTimeout(bigTimer); stopRepeat(); if (framePad) toggleFramePad(false);
@@ -1358,7 +1361,7 @@ export function openPlayer(src: PlayerSource): void {
     if (src.forCaller) void import('../native').then(({ ktPlugin }) => (ktPlugin() as unknown as { playerDone?(o: { position: number; duration: number; endBy: string }): Promise<void> } | null)?.playerDone?.({ position: Math.round(video.currentTime * 1000), duration: Math.round((video.duration || 0) * 1000), endBy: video.ended ? 'playback_completion' : 'user' })).catch(() => undefined);
     // (A watched episode let go now, when that is the choice — once the player has let go of its file.)
     if (watchedSent && src.task) { const tk = src.task; setTimeout(() => void import('../downloads/episodeCache').then((c) => c.afterPlayback(tk)).then((gone) => { if (gone) toast(t('episodeDeletedWatched')); }), 800); }
-    guard?.stop(); guard = null; converted?.stop(); converted = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; void d?.streamDone?.({ id: src.task.id }).catch(() => undefined); } window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); window.clearInterval(statsTimer); beside?.stop(); sound?.close(); if (mpv) { mpv.close(); mpvDone(); } preview?.dispose(); sheets?.stop(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); document.removeEventListener('visibilitychange', onHidden); window.removeEventListener('resize', drawTools); stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); S.free(); window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); { const at = location.hash; const tk = src.task; const after = src.after; const on = goingOn; const asked = () => import('./streamKeep').then((K) => K.left(tk, on)).catch(() => undefined);
+    guard?.stop(); guard = null; converted?.stop(); converted = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; void d?.streamDone?.({ id: src.task.id }).catch(() => undefined); } window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); window.clearInterval(statsTimer); beside?.stop(); sound?.close(); if (mpv) { mpv.close(); mpvDone(); } preview?.dispose(); sheets?.stop(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); document.removeEventListener('visibilitychange', onHidden); stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); S.free(); window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); { const at = location.hash; const tk = src.task; const after = src.after; const on = goingOn; const asked = () => import('./streamKeep').then((K) => K.left(tk, on)).catch(() => undefined);
       // (The page and its sheet are put back first; the question about the episode comes over them.)
       if (on) void asked(); else void import('./returnTo').then((r) => { r.playerClosed({ watched: watchedSent, meta: src.task?.meta ?? src.meta, at }); try { after?.(); } catch { /* none */ } }).then(asked); }
     sessionOff?.(); mediaSessionOff();

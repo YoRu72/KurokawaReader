@@ -332,7 +332,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       return card('episodes', t('episodesTitle'), h('p', { class: 'hint' }, t('episodesHint')),
         row(t('episodesAfter'), pickButton(t('episodesAfter'), [['keep', t('episodesKeep')], ['watched', t('episodesWhenWatched')], ['days', t('episodesAfterDays')]], ec.mode, (v) => { updateSettings({ episodeCache: { ...ec, mode: v as 'keep' } }); rerender(); }, t('close'))),
         ec.mode === 'days' ? row(t('episodesDays'), numberField(ec.days, (v) => updateSettings({ episodeCache: { ...ec, days: Math.max(1, Math.min(365, v)) } }), { min: 1, max: 365 })) : null,
-        use, h('div', { class: 'row-actions wrap' }, del(true), del(false)));
+        use, h('div', { class: 'row-actions wrap kt-ep-dels' }, del(true), del(false)));
     })() : null;
     // Streaming: what becomes of an episode that was only downloaded to be watched now, once the player is left
     // (asked each time until a choice is remembered in the question itself).

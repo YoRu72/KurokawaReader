@@ -148,7 +148,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await seek(p, 6); await sleep(1000); ok('pc en: in the intro again → shown', await visible(p));
       await sleep(11500); const gone = !(await visible(p)) && (await p.evaluate(() => document.querySelector('.kt-player').classList.contains('hide-ui')));
       ok('pc en: after ~10 s with the controls hidden it tucks away', gone);
-      await p.keyboard.press('t'); await sleep(400);
+      await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowDown'); await sleep(400);
       ok('pc en: the controls shown → it is there, tucked into them', (await visible(p)) && (await p.$eval('.kt-skipseg', (b) => b.classList.contains('tucked'))));
     }
     await ctx.close();

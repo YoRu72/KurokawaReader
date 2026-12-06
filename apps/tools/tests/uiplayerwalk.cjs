@@ -39,7 +39,7 @@ const SKIP = new Set(['lock', 'pip', 'rotation', 'aspect', 'repeat', 'shuffle', 
     await sleep(pc ? 1500 : 800); if (!pc) await p.evaluate(() => { const e = window.__emit; e('mpv', { prop: 'duration', value: 30 }); e('mpv', { event: 'loaded' }); e('mpv', { prop: 'chapter-list', value: JSON.stringify([{ title: 'Opening', time: 0 }, { title: 'Part A', time: 10 }]) }); });
     const record = (view, f) => { const key = `${pl} ${lang} ${theme} ${view} | ${f.ctl} | ${f.kind}`; if (!found.has(key)) found.set(key, { pl, lang, theme, view, ...f }); };
     const show = () => p.evaluate(() => { const r = document.querySelector('.kt-player'); r?.classList.remove('hide-ui'); r?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })); });
-    const clean = async () => { await p.evaluate(() => { document.querySelectorAll('.sheet').forEach((s) => s.__close ? s.__close() : s.remove()); document.querySelectorAll('.sheet-scrim').forEach((s) => s.remove()); }); await sleep(200); };
+    const clean = async () => { await p.evaluate(() => { document.querySelectorAll('.sheet').forEach((s) => s.__close ? s.__close() : s.remove()); document.querySelectorAll('.sheet-scrim').forEach((s) => s.remove()); document.querySelectorAll('.kt-cap-panel .cap-head button').forEach((b) => b.click()); /* (Capture's side panel on a computer is no sheet: left open it covers every later sheet) */ }); await sleep(200); };
     const top = () => p.evaluate(() => { const s = [...document.querySelectorAll('.sheet')].pop(); return s ? s.getAttribute('aria-label') : null; });
     /** One surface: audited a screen at a time down its scroller (scope: the top sheet, or a selector). */
     const audit = async (view, scope) => {

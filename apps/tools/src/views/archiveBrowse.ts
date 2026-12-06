@@ -2,7 +2,7 @@
 // its folders walked into and out of, a search across all it holds, sorted by name or size; a file opened by
 // itself (taken out to the app's cache, then shown by the in-app player or the app that opens its kind), or the
 // ticked files and folders taken out beside the archive — or everything, with the extraction sheet's choices.
-import { h, icon, iconButton, toast, openSheet, pickSheet } from '../ui/dom';
+import { h, icon, iconButton, toast, openSheet, pickSheet, debounce } from '../ui/dom';
 import { t, formatBytes, localDigits, countFiles } from '../i18n';
 import { ktPlugin } from '../native';
 import { extractArchiveJob, entryUrl, entryThumb, nameCharsets, nameCharset, setNameCharset, parentOf, baseName, stem, type ArchiveEntry, type ArchiveInfo, listArchiveAuto, savePassword, rememberPasswords, setRememberPasswords } from '../archives';
@@ -26,7 +26,8 @@ const filesIn = (d: Dir): ArchiveEntry[] => [...d.files, ...[...d.dirs.values()]
 
 /** The archive at `path`, opened to look through. */
 export async function browseArchive(path: string): Promise<void> {
-  const sh = openSheet(baseName(path), t('close')); sh.el.classList.add('archive-browse');
+  let thumbIo: IntersectionObserver | null = null;
+  const sh = openSheet(baseName(path), t('close'), { onClose: () => thumbIo?.disconnect() }); sh.el.classList.add('archive-browse');
   sh.body.append(h('div', { class: 'center' }, h('div', { class: 'spinner' })));
   let info: ArchiveInfo; let password = '';
   const load = async () => {
@@ -39,8 +40,8 @@ export async function browseArchive(path: string): Promise<void> {
   };
   const start = () => {
     const root = treeOf(info.entries); let at = ''; let query = ''; let sort: 'name' | 'size' = 'name'; const picked = new Set<string>();
-    const thumbs = (() => { const want = new WeakMap<Element, string>(); const io = new IntersectionObserver((es) => { for (const x of es) { if (!x.isIntersecting) continue; io.unobserve(x.target); const p = want.get(x.target); if (!p) continue; void entryThumb(path, p, 96, password || undefined).then((u) => { if (u && x.target.isConnected) x.target.replaceChildren(h('img', { src: u, alt: '', class: 'kt-file-thumb' })); }); } }, { root: null, rootMargin: '200px' }); return { observe: (el: Element, p: string) => { want.set(el, p); io.observe(el); } }; })();
-    const search = h('input', { type: 'search', class: 'kt-files-search', placeholder: t('archiveSearch'), oninput: (e: Event) => { query = (e.target as HTMLInputElement).value.trim().toLowerCase(); draw(); } }) as HTMLInputElement;
+    thumbIo?.disconnect(); const thumbs = (() => { const want = new WeakMap<Element, string>(); const io = thumbIo = new IntersectionObserver((es) => { for (const x of es) { if (!x.isIntersecting) continue; io.unobserve(x.target); const p = want.get(x.target); if (!p) continue; void entryThumb(path, p, 96, password || undefined).then((u) => { if (u && x.target.isConnected) x.target.replaceChildren(h('img', { src: u, alt: '', class: 'kt-file-thumb' })); }); } }, { root: null, rootMargin: '200px' }); return { observe: (el: Element, p: string) => { want.set(el, p); io.observe(el); }, reset: () => io.disconnect() }; })();
+    const search = h('input', { type: 'search', class: 'kt-files-search', placeholder: t('archiveSearch'), oninput: (e: Event) => { query = (e.target as HTMLInputElement).value.trim().toLowerCase(); drawSoon(); } }) as HTMLInputElement;
     const crumbs = h('div', { class: 'kt-files-crumbs' }); const list = h('div', { class: 'file-rows kt-files-list' }); const foot = h('p', { class: 'models-total' });
     const charsetBtn = h('button', { type: 'button', class: 'chip small', title: t('archiveNames'), onclick: () => pickSheet(t('archiveNames'), nameCharsets.map(([v, l]): [string, string, string] => [v, l, 'text']), nameCharset(), (v) => { setNameCharset(v); void load(); }, t('close')) }, icon('text'), nameCharsets.find((c) => c[0] === nameCharset())?.[1] ?? 'Auto');
     const sortBtn = h('button', { type: 'button', class: 'chip small', onclick: () => { sort = sort === 'name' ? 'size' : 'name'; draw(); } });
@@ -65,13 +66,14 @@ export async function browseArchive(path: string): Promise<void> {
         h('span', { class: 'kt-file-ic' }, icon('folder')), h('span', { class: 'grow kt-file-main' }, h('span', { class: 'kt-file-name', dir: 'auto' }, d.name), h('small', { class: 'src' }, `${countFiles(fs.length)} · ${formatBytes(size)}`)),
         box(`${d.path}/`, d.name));
     };
+    const drawSoon = debounce(() => draw(), 120);
     function draw() {
       sortBtn.replaceChildren(icon('sort'), t(sort === 'name' ? 'sortName' : 'sortSize'));
       let here = root; if (at) for (const p of at.split('/')) { const d = here.dirs.get(p); if (!d) { at = ''; here = root; break; } here = d; }
       const by = <T extends { name?: string; path: string; size?: number }>(a: T, b: T, sa: number, sb: number) => (sort === 'size' ? sb - sa : 0) || (a.name ?? a.path).localeCompare(b.name ?? b.path, undefined, { numeric: true });
       crumbs.hidden = !!query || !root.dirs.size;
       if (!crumbs.hidden) { const parts = at ? at.split('/') : []; crumbs.replaceChildren(h('button', { type: 'button', class: 'chip small', onclick: () => { at = ''; draw(); } }, icon('archive'), stem(baseName(path))), ...parts.map((p, i) => [h('span', { class: 'kt-crumb-sep' }, '›'), h('button', { type: 'button', class: 'chip small', onclick: () => { at = parts.slice(0, i + 1).join('/'); draw(); } }, p)]).flat()); }
-      const rows: HTMLElement[] = [];
+      const rows: HTMLElement[] = []; thumbs.reset();   // (the rows drawn before are let go, not watched)
       if (query) rows.push(...files.filter((e) => e.path.toLowerCase().includes(query)).sort((a, b) => by(a, b, a.size, b.size)).slice(0, 500).map((e) => fileRow(e, true)));
       else {
         if (at) rows.push(h('div', { class: 'file-row kt-file kt-folder up', role: 'button', tabindex: '0', onclick: () => { at = at.includes('/') ? at.slice(0, at.lastIndexOf('/')) : ''; draw(); } }, h('span', { class: 'kt-file-ic' }, icon('up')), h('span', { class: 'grow kt-file-name' }, '..')));

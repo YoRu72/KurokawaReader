@@ -17,6 +17,8 @@ async function next(): Promise<void> {
       if (r.status >= 400 || !r.body) throw new Error(String(r.status));
       const bin = atob(r.body); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       blob = URL.createObjectURL(new Blob([bytes], { type: typeOf(url, r.headers) })); made.set(url, blob);
+      // (Kept for the pictures asked again, the oldest let go past a bound: a whole site's covers would stay in memory.)
+      while (made.size > 150) { const [k, u] = made.entries().next().value as [string, string]; made.delete(k); URL.revokeObjectURL(u); }
     }
     if (img.isConnected) img.src = blob;
   } catch { failed.add(url); }

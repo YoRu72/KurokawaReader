@@ -10,10 +10,10 @@ import type { AppTheme, Surfaces, TextRoles, Roles, OldLook } from './themes';
 const MAIN = 'classic';
 export const E3_LIGHT: { surfaces: Surfaces; text: TextRoles; roles: Roles; tertiary: string; inverse: { surface: string; on: string; primary: string }; onHighest: { dim: string; outline: string } } = {
   surfaces: { ground: '#eef0f6', lowest: '#fbfcfe', low: '#f8f9fc', mid: '#e7eaf2', high: '#dfe3ed', highest: '#d6dbe7' },
-  text: { on: '#181b23', variant: '#3d4352', dim: '#545b6b', outline: '#5b6272', outlineVariant: '#c4c9d6' },
+  text: { on: '#181b23', variant: '#3d4352', dim: '#454c5c', outline: '#5b6272', outlineVariant: '#c4c9d6' },
   roles: { primary: '#3d4e99', onPrimary: '#ffffff', primaryContainer: '#dce1fa', onPrimaryContainer: '#121a45', secondaryContainer: '#d3daf6', onSecondaryContainer: '#1b2033', tertiaryContainer: '#d2e9ec', onTertiaryContainer: '#0b2a2f' },
   tertiary: '#2b6870', inverse: { surface: '#2b2f39', on: '#eef0f6', primary: '#b9c3ff' },
-  /** On the brightest surface: the outline a step darker. */ onHighest: { dim: '#545b6b', outline: '#525969' },
+  /** On the brightest surface: the outline a step darker. */ onHighest: { dim: '#454c5c', outline: '#525969' },
 };
 /** Expressive 3 in dark: the old default's graphite (base.css :root and data-accent='graphite'), exactly. */
 export const E3_DARK = { surfaces: { ground: '#121314', lowest: '#0c0d0e', low: '#1a1b1d', mid: '#1e2022', high: '#282a2d', highest: '#323437' } as Surfaces, inverse: { surface: '#e4e4e6', on: '#2e3033', primary: '#3d4656' }, secondaryContainer: '#3a404b',

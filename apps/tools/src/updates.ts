@@ -153,7 +153,7 @@ export function updateRows(row: (label: string, control: Node, hint?: string) =>
     b.disabled = false;
   } }, icon('download'), t('updateGetLatest'));
   const page = h('button', { type: 'button', class: 'btn text small', onclick: () => void openExternal(`https://github.com/${REPO}/releases`) }, icon('external'), t('updateReleasesPage'));
-  return [row(t('version', { v: APP_VERSION }), check), h('div', { class: 'row-actions' }, latest, page), h('p', { class: 'hint' }, t('updateGetLatestHint')),
+  return [row(t('version', { v: APP_VERSION }), check), h('div', { class: 'row-actions wrap' }, latest, page), h('p', { class: 'hint' }, t('updateGetLatestHint')),
     toggle(t('autoCheck'), s.autoUpdateCheck, (v) => { updateSettings({ autoUpdateCheck: v }); scheduleAutoCheck(); }),
     pick(t('updateEvery'), [['launch', t('everyLaunch')], ['daily', t('everyDay')], ['weekly', t('everyWeek')]], s.updateEvery ?? 'launch', (v) => updateSettings({ updateEvery: v as 'launch' })),
     ...(nativePlatform() === 'android' ? [pick(t('updInstallWith'), [['app', t('updViaApp')], ['system', t('updViaSystem')]], installVia(), (v) => setInstallVia(v as 'app' | 'system'))] : []),

@@ -3,7 +3,7 @@
 // the row in view marked, a click or a drag goes there), the «Search or paste link» field at the top, and the first
 // row of big tiles — the user's catalogues and some genres — drawn in the app's own style (an icon and a name on a
 // tinted surface).
-import { h, icon } from './dom';
+import { h, icon, perFrame } from './dom';
 import { t } from '../i18n';
 import { navigate } from '../router';
 
@@ -105,8 +105,9 @@ export function scrubber(page: HTMLElement): () => void {
   const jump = (i: number, smooth: boolean) => { if (dirty) measure(); i = Math.max(0, Math.min(rails.length - 1, i)); if (!root || !rails[i]) return; mark(i); root.scrollTo({ top: Math.max(0, tops[i] - 12), behavior: smooth && !reduced() ? 'smooth' : 'auto' }); };
   const at = (y: number) => { const b = ticks.getBoundingClientRect(); return Math.floor(((y - b.top) / Math.max(1, b.height)) * rails.length); };
   el.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); dragging = true; el.setPointerCapture(e.pointerId); el.classList.add('drag'); jump(at(e.clientY), false); });
-  el.addEventListener('pointermove', (e) => { if (dragging) jump(at(e.clientY), false); });
-  const end = () => { dragging = false; el.classList.remove('drag'); };
+  const drag = perFrame((y: number) => { if (dragging) jump(at(y), false); });
+  el.addEventListener('pointermove', (e) => { if (dragging) drag(e.clientY); });
+  const end = () => { drag.flush(); dragging = false; el.classList.remove('drag'); };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   el.addEventListener('keydown', (e) => { const k = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1 }[e.key]; if (k !== undefined) { e.preventDefault(); jump(cur + k, true); } else if (e.key === 'Home') { e.preventDefault(); jump(0, true); } else if (e.key === 'End') { e.preventDefault(); jump(rails.length - 1, true); } });
   const ro = new ResizeObserver(() => { dirty = true; soon(); }); ro.observe(page);

@@ -2,7 +2,7 @@
 // sortable, resizable, hideable), the NAVIGATION PANE (quick access, favourites, recent folders, drives, a lazy folder tree),
 // the ADDRESS BAR (crumbs with sub-folder menus, a text field, history), the STATUS BAR, and the keys and mouse of a file
 // manager. The phone never loads it; grid and gallery stay files.ts's own.
-import { h, icon, iconButton, toast } from '../ui/dom';
+import { h, icon, iconButton, perFrame, toast } from '../ui/dom';
 import { t, formatBytes, formatDate, localDigits, countItems } from '../i18n';
 import { kindOfFile } from './taskFiles';
 import { isArc, arcPath, parseArc } from './filesArc';
@@ -285,14 +285,16 @@ export function mount(host: PcHost): PcCtl {
   const onDown = (ev: PointerEvent) => {
     if (ev.button !== 0 || !details() || !empty(ev.target)) return; const base = ev.ctrlKey || ev.metaKey || ev.shiftKey ? new Set(host.picked) : new Set<string>(); const x0 = ev.clientX, y0 = ev.clientY; let band: HTMLElement | null = null;
     if (!base.size) host.setSel([]); (listEl as HTMLElement).focus({ preventScroll: true });
-    const move = (m: PointerEvent) => {
+    let rects: { p: string; b: DOMRect }[] | null = null; const drop = () => { rects = null; };
+    const move = perFrame((m: PointerEvent) => {
       if (!band) { if (Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return; band = h('div', { class: 'pcx-band' }) as HTMLElement; document.body.append(band); }
       const l = Math.min(x0, m.clientX), r = Math.max(x0, m.clientX), tp = Math.min(y0, m.clientY), bt = Math.max(y0, m.clientY); Object.assign(band.style, { left: `${l}px`, top: `${tp}px`, width: `${r - l}px`, height: `${bt - tp}px` });
-      const hit = new Set(base); for (const row of listEl.querySelectorAll('.d-row')) { const b = row.getBoundingClientRect(); if (b.right >= l && b.left <= r && b.bottom >= tp && b.top <= bt) hit.add((row as HTMLElement).dataset.p ?? ''); }
+      rects ??= [...listEl.querySelectorAll<HTMLElement>('.d-row')].map((row) => ({ p: row.dataset.p ?? '', b: row.getBoundingClientRect() }));
+      const hit = new Set(base); for (const { p, b } of rects) if (b.right >= l && b.left <= r && b.bottom >= tp && b.top <= bt) hit.add(p);
       hit.delete(''); host.setSel([...hit]);
-    };
-    const up = () => { document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); band?.remove(); };
-    document.addEventListener('pointermove', move); document.addEventListener('pointerup', up);
+    });
+    const up = () => { move.flush(); document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('scroll', drop, true); band?.remove(); };
+    document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('scroll', drop, { capture: true, passive: true });
   };
   const onMouse = (ev: MouseEvent) => { if (ev.button === 3) { ev.preventDefault(); step(-1); } else if (ev.button === 4) { ev.preventDefault(); step(1); } };
   body.addEventListener('contextmenu', onCtx); body.addEventListener('pointerdown', onDown); root.addEventListener('mouseup', onMouse); root.addEventListener('auxclick', (ev) => { if (ev.button === 3 || ev.button === 4) ev.preventDefault(); });

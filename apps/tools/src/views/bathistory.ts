@@ -7,7 +7,7 @@
 // a reading's time and value under the pointer, a tap or the arrow keys; «Clear this device's history» after a question.
 // Right to left: time runs from the right (oldest) to the left (now), the level's labels on the right. No timers, no
 // listeners outside the sheet's own elements.
-import { h, openSheet, toast } from '../ui/dom';
+import { h, openSheet, perFrame, toast } from '../ui/dom';
 import { getLang, localDigits } from '../i18n';
 import { osT as t } from './batplat';
 
@@ -214,12 +214,14 @@ export function openHistory(d: HistDesk, key: string, ctx: HistCtx): void {
     };
     const hide = () => { guide.style.display = mark.style.display = 'none'; tip.hidden = true; };
     const nearest = (clientX: number) => {
-      const b = svg.getBoundingClientRect(); const x = ((clientX - b.left) / Math.max(1, b.width)) * W;
+      const b = (box ??= svg.getBoundingClientRect()); const x = ((clientX - b.left) / Math.max(1, b.width)) * W;
       let best = 0, bd = Infinity; idx.forEach((i, k) => { const dd = Math.abs(X(pts[i].t) - x); if (dd < bd) { bd = dd; best = k; } }); return best;
     };
-    svg.addEventListener('pointermove', (e) => show(nearest(e.clientX)));
-    svg.addEventListener('pointerdown', (e) => show(nearest(e.clientX)));
-    svg.addEventListener('pointerleave', (e) => { if ((e as PointerEvent).pointerType === 'mouse' && document.activeElement !== svg) hide(); });
+    let box: DOMRect | null = null; const follow = perFrame((cx: number) => show(nearest(cx)));
+    svg.addEventListener('pointerenter', () => { box = null; });
+    svg.addEventListener('pointermove', (e) => follow(e.clientX));
+    svg.addEventListener('pointerdown', (e) => { follow.cancel(); box = null; show(nearest(e.clientX)); });
+    svg.addEventListener('pointerleave', (e) => { follow.cancel(); box = null; if ((e as PointerEvent).pointerType === 'mouse' && document.activeElement !== svg) hide(); });
     svg.addEventListener('focus', () => show(cur < 0 ? idx.length - 1 : cur));
     svg.addEventListener('blur', hide);
     svg.addEventListener('keydown', (e) => {

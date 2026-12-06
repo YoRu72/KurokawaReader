@@ -48,7 +48,7 @@ html.pc[data-ui='light'] .dc-hero-track { inset: 0; }
 html.pc[data-ui='light'] .dc-hero-text { bottom: 72px; }
 html.pc .dc-hero.skeleton { background: var(--md-surface-container); border-radius: 0 0 var(--sh-xxl) var(--sh-xxl); }
 html.pc .dc-hero-track { position: absolute; inset: 0 0 calc(-1 * var(--dc-bleed)); height: auto; display: block; overflow: hidden; scroll-snap-type: none; pointer-events: none; }
-html.pc .dc-hero-slide { position: absolute; inset: 0; opacity: 0; transition: opacity .7s ease; background: transparent; cursor: default; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dc-bleed) - 120px), transparent 100%); mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dc-bleed) - 120px), transparent 100%); }
+html.pc .dc-hero-slide { position: absolute; inset: 0; opacity: 0; transition: opacity .7s ease; background: color-mix(in srgb, var(--dc-fade-c) 35%, #0b0d12); cursor: default; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dc-bleed) - 120px), transparent 100%); mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dc-bleed) - 120px), transparent 100%); }
 html.pc .dc-hero-slide.on { opacity: 1; z-index: 1; }
 html.pc .dc-hero-img { object-position: center 22%; }
 html.pc .dc-hero-shade { background:

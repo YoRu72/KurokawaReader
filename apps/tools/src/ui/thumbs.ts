@@ -15,6 +15,7 @@ const observer = (): IntersectionObserver => io ??= new IntersectionObserver((es
   for (const e of es) {
     const j = jobOf.get(e.target); if (!j) continue;
     const i = waiting.indexOf(j);
+    if (!e.target.isConnected) { io!.unobserve(e.target); jobOf.delete(e.target); if (i >= 0) waiting.splice(i, 1); continue; }
     if (e.isIntersecting) { if (i < 0) { waiting.push(j); pump(); } } else if (i >= 0) waiting.splice(i, 1);
   }
 }, { rootMargin: '240px 0px' });

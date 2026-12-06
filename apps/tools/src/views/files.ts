@@ -10,7 +10,7 @@ import { sideDrawer, swipeToOpen } from '../ui/sideSwipe';
 import { swipeable } from '../ui/swipe';
 import { claimTouch } from '../ui/touchOwner';
 import { pullToRefresh } from '../ui/gestures';
-import { h, icon, iconButton, toast, openSheet, pickSheet, onLongPress } from '../ui/dom';
+import { h, icon, iconButton, toast, openSheet, pickSheet, onLongPress, debounce } from '../ui/dom';
 import { t, formatBytes, formatDate, formatDateShort, formatRowDate, localDigits, countFiles, countItems, countFolders, countLabel, getLang } from '../i18n';
 /** A count of files standing alone: «العدد: 2» in Arabic, «2 files» elsewhere. */
 const countLabelFiles = (n: number): string => (getLang() === 'ar' ? countLabel(n) : countFiles(n));
@@ -285,7 +285,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
   const body = h('div', { class: 'files-body' }); const sizeNote = h('p', { class: 'hint files-sizenote', hidden: true });
   const crumbs = h('div', { class: 'files-crumbs', dir: 'ltr' }); const rootsRow = h('div', { class: 'chip-row files-roots' }); const kindRow = h('div', { class: 'chip-row files-kinds' });
   const listEl = h('div', { class: 'files-list' }); const status = h('p', { class: 'hint files-status' }); const jobsEl = h('div', { class: 'files-jobs' });
-  const search = h('input', { type: 'search', class: 'files-search', placeholder: t('filesSearchHere'), hidden: true, oninput: () => { query = fold(search.value.trim()); draw(); } }) as HTMLInputElement;
+  const search = h('input', { type: 'search', class: 'files-search', placeholder: t('filesSearchHere'), hidden: true, oninput: () => { query = fold(search.value.trim()); drawSoon(); } }) as HTMLInputElement; const drawSoon = debounce(() => { if (!gone) draw(); }, 120);
   const selBar = h('div', { class: 'files-selbar', hidden: true });
   // (A phone's header while choosing: close, the count, select all, invert — in the one bar's place.)
   const selHead = h('div', { class: 'files-selhead' });
@@ -307,7 +307,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
   // (A phone's search: «N of M», a clear button, and the switch that takes the search into the sub-folders — streamed under the list.)
   const countEl = h('span', { class: 'files-search-count', 'aria-live': 'polite' }); let stopSub: (() => void) | null = null; const subHost = h('div', { class: 'files-subres', hidden: true });
   const runSub = () => { stopSub?.(); stopSub = null; if (!subSw.checked || !query) { subHost.hidden = true; subHost.replaceChildren(); return; } subHost.hidden = false; void import('./filesMenu').then((m) => { if (gone || !subSw.checked) return; stopSub?.(); stopSub = m.subSearch(subHost, { at, q: search.value.trim(), hidden: !!prefs.hidden, find: (o) => plug()!.filesSearch(o), open: (e) => void open(e), goTo: (d) => { search.value = ''; query = ''; search.hidden = true; subSw.checked = false; go(d); } }); }); };
-  const subSw = h('input', { type: 'checkbox', onchange: runSub }) as HTMLInputElement; search.addEventListener('input', () => { if (subSw.checked) runSub(); });
+  const subSw = h('input', { type: 'checkbox', onchange: runSub }) as HTMLInputElement; const runSubSoon = debounce(() => { if (subSw.checked) runSub(); }, 250); search.addEventListener('input', runSubSoon);
   const clearBtn = iconButton('close', t('fmClear'), () => { search.value = ''; query = ''; search.focus(); draw(); runSub(); });
   const searchMeta = h('div', { class: 'files-search-meta', hidden: true }, h('div', { class: 'files-search-line' }, countEl, clearBtn), h('label', { class: 'switch-row files-sub-row' }, h('span', { class: 'grow' }, t('fmSubToo')), subSw));
   // (The keyboard over the lower part of the page: the list gets that much room under its last rows, following the visual viewport.)

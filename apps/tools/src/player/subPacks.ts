@@ -67,7 +67,10 @@ async function treeRoot(uri: string): Promise<string> {
 }
 /** The granted trees (their names, for the sheet). */
 export async function treeName(uri: string): Promise<string | undefined> { try { const v = ktPlugin() as unknown as Vfs | null; return (await v?.vfsRoots?.())?.trees?.find((x) => x.uri === uri)?.name; } catch { return undefined; } }
-const zips = new Map<string, Blob>(); const scans = new Map<string, { at: number; live: boolean; p: Promise<PackScan> }>();
+const zips = new Map<string, Blob>(); const keepZip = (k: string, b: Blob) => { zips.delete(k); zips.set(k, b); while (zips.size > 2) zips.delete(zips.keys().next().value!); };
+/** The archives read whole, let go (the player closed). */
+export function forgetZips(): void { zips.clear(); }
+const scans = new Map<string, { at: number; live: boolean; p: Promise<PackScan> }>();
 /** (A folder is read live: its listing is kept a few seconds only.) */
 const LIVE_MS = 15000;
 async function scanOne(src: PackSource): Promise<PackScan> {
@@ -83,7 +86,7 @@ async function scanOne(src: PackSource): Promise<PackScan> {
     await walk('', 0);
   } else if (/\.zip$/i.test(src.path)) {
     const bytes = await readLocal(src.path); if (!bytes) throw new Error('unreadable');
-    const blob = new Blob([bytes as BlobPart]); zips.set(src.path, blob);
+    const blob = new Blob([bytes as BlobPart]); keepZip(src.path, blob);
     const { zipEntries } = await import('../ipa/zip'); for (const e of await zipEntries(blob)) if (!e.name.endsWith('/') && e.usize < 40e6) take(e.name, e.name);
   } else {
     const { listArchive } = await import('../archives'); for (const e of (await listArchive(src.path)).entries) if (!e.dir) take(e.path, e.path);
@@ -104,7 +107,7 @@ export async function readPackFile(f: PackFile): Promise<Uint8Array | null> {
   if (f.src.kind === 'folder') return readLocal(f.ref);
   if (f.src.kind === 'tree') { const v = ktPlugin() as unknown as Vfs | null; const r = await v?.vfsFetch?.({ path: `${await treeRoot(f.src.path)}/${f.ref}`, jobId: `sp${Date.now().toString(36)}` }); return r?.path ? readLocal(r.path) : null; }
   if (/\.zip$/i.test(f.src.path)) {
-    let blob = zips.get(f.src.path); if (!blob) { const b = await readLocal(f.src.path); if (!b) return null; blob = new Blob([b as BlobPart]); zips.set(f.src.path, blob); }
+    let blob = zips.get(f.src.path); if (!blob) { const b = await readLocal(f.src.path); if (!b) return null; blob = new Blob([b as BlobPart]); } keepZip(f.src.path, blob);
     const { zipEntries, zipRead } = await import('../ipa/zip'); const e = (await zipEntries(blob)).find((x) => x.name === f.ref); return e ? zipRead(blob, e) : null;
   }
   const { extractArchiveJob } = await import('../archives'); const r = await extractArchiveJob({ path: f.src.path, dest: 'cache:', only: [f.ref], replace: 'replace' }).done;

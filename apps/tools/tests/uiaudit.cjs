@@ -88,7 +88,7 @@ async function sliders(p, o = {}) {
     const v30 = info.min + (info.max - info.min) * 0.3; st.push(['30 %', await set(v30), 0.3]);
     if (o.shot) await o.shot(i + '-30');
     if (o.drag) { const t = await set(info.min + (info.max - info.min) * 0.3); if (t.T !== null) { const sx = box.x + t.T, sy = box.y + 20; const ex = info.x + (info.rtl ? 0.3 : 0.7) * info.w; await p.mouse.move(sx, sy); await p.mouse.down(); await p.mouse.move((sx + ex) / 2, sy, { steps: 4 }); const mid = await readSlider(p, box); await p.mouse.move(ex, sy, { steps: 4 }); const dur = await readSlider(p, box); await p.mouse.up(); await sleep(150); const after = await readSlider(p, box); const fv = await p.evaluate((i) => { const e = document.querySelector(`[data-ui-sl="${i}"]`); return (Number(e.value) - Number(e.min || 0)) / (Number(e.max || 100) - Number(e.min || 0)); }, i); st.push(['while dragging', mid, -1], ['dragged', dur, fv], ['after the drag', after, fv]); } }
-    for (const [what, rd, f] of st) { const j = judge(rd, F, R, info.rtl, f, pad + info.pl, pad + info.w - info.pr); if (j) out.push({ kind: 'slider-fill', ctl: name, info: `${what}: ${j}` }); }
+    for (const [what, rd, f] of st) { const j = judge(rd, F, R, info.rtl, f, Math.ceil(pad + info.pl), Math.floor(pad + info.w - info.pr)); if (j) out.push({ kind: 'slider-fill', ctl: name, info: `${what}: ${j}` }); }
     await p.evaluate(([i, v]) => { const e = document.querySelector(`[data-ui-sl="${i}"]`); e.value = String(v); e.dispatchEvent(new Event('input', { bubbles: true })); }, [i, info.val]);
     if (o.shot && i === n - 1) await o.shot('restored');
   }

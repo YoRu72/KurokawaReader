@@ -32,7 +32,8 @@ export function pickIpa(): void {
 
 /** An IPA, from a file, a link, or both: looked into, then installed. */
 export async function ipaSheet(src: { file?: Blob; url?: string; name?: string }): Promise<void> {
-  const sh = openSheet(t('ipaTitle'), t('close')); sh.el.classList.add('ipa-sheet');
+  let iconUrl = '';
+  const sh = openSheet(t('ipaTitle'), t('close'), { onClose: () => { if (iconUrl) URL.revokeObjectURL(iconUrl); } }); sh.el.classList.add('ipa-sheet');
   const name = src.name ?? (src.url ? safeDecode(src.url.split('?')[0].split('/').pop() ?? '') : 'app.ipa');
   let info: IpaInfo | null = null;
   if (src.file) {
@@ -43,7 +44,7 @@ export async function ipaSheet(src: { file?: Blob; url?: string; name?: string }
   sh.body.replaceChildren();
   const dl = (k: string, v: string | null, cls = '') => (v ? h('div', { class: 'ipa-row ' + cls }, h('dt', null, k), h('dd', null, v)) : null);
   if (info) {
-    const iconEl = info.icon ? h('img', { class: 'ipa-icon', alt: '', src: URL.createObjectURL(info.icon) }) : h('span', { class: 'ipa-icon none' }, icon('apps'));
+    const iconEl = info.icon ? h('img', { class: 'ipa-icon', alt: '', src: iconUrl = URL.createObjectURL(info.icon) }) : h('span', { class: 'ipa-icon none' }, icon('apps'));
     const fmtDate = (d: Date) => d.toLocaleDateString(getLang(), { year: 'numeric', month: 'short', day: 'numeric' });
     const pf = info.profile; const expired = !!pf?.expires && pf.expires.getTime() < Date.now();
     const signing = !info.signed ? t('ipaUnsigned') : !pf ? t('ipaSignedNoProfile') : [t(`ipaKind_${pf.kind.replace('-', '')}` as 'ipaKind_adhoc'), pf.team, pf.expires ? (expired ? t('ipaExpired', { date: fmtDate(pf.expires) }) : t('ipaExpires', { date: fmtDate(pf.expires) })) : '', pf.devices !== undefined ? t('ipaDevices', { n: localDigits(pf.devices) }) : ''].filter(Boolean).join(' · ');
