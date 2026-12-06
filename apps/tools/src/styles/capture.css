@@ -13,8 +13,10 @@
 .cap-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .cap-tabs button svg { width: 18px; height: 18px; }
 .cap-tabs button[aria-pressed='true'] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 600; }
-.cap-adds { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; max-width: 520px; }
-.cap-adds .btn { min-height: 44px; justify-content: center; }
+/* (REL0265d: equal cells decided by the grid — three in a line, or two and one under them of the same width; a long
+   label wraps inside its cell, never widens it.) */
+.cap-adds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; max-width: 520px; }
+.cap-adds .btn { min-height: 44px; min-width: 0; width: auto; justify-content: center; white-space: normal; text-align: center; height: auto; line-height: 1.25; }
 .cap-drop-hint { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; }
 .cap-drop-hint svg { width: 18px; height: 18px; flex: none; }
 .cap-recipe { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-block: 14px 6px; }
@@ -340,7 +342,7 @@ html:not(.pc) .cap-ep-acts .btn, html:not(.pc) .cap-res-acts .btn { min-height: 
 html:not(.pc) .cap-ep-acts .btn > span, html:not(.pc) .cap-res-acts .btn > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 html:not(.pc) .cap-ep-acts .icon-btn { width: 48px; height: 48px; }
 html:not(.pc) .cap-ep-acts .btn { padding-inline: 8px; gap: 6px; }
-html:not(.pc) .cap-adds .btn { white-space: nowrap; padding-inline: 10px; gap: 6px; min-height: 48px; }
+html:not(.pc) .cap-adds .btn { white-space: normal; padding-inline: 10px; gap: 6px; min-height: 48px; }
 @media (max-width: 380px) { html:not(.pc) .cap-ep-acts .btn svg { display: none; } }
 /* Tools 0.24.4: the save log (plain text, copied whole). */
 .cap-savelog { white-space: pre-wrap; word-break: break-word; font-size: 0.8rem; line-height: 1.45; max-height: 60vh; overflow: auto; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-2, rgba(127, 127, 127, 0.12)); unicode-bidi: plaintext; }
