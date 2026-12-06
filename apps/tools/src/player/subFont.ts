@@ -189,8 +189,10 @@ export function fontRows(changed: () => void): HTMLElement[] {
  *  be fetched (with «Try again»). placeholderFont.ts. */
 function placeholderRows(): HTMLElement[] {
   const fam = PLACEHOLDER_AR[0] ?? ''; const line = h('div', { class: 'row kt-ph-status', 'aria-live': 'polite' });
+  // (The window's listener holds the line weakly: a closed sheet is let go, and the listener with it.)
+  const ref = new WeakRef(line);
   const draw = () => void import('./placeholderFont').then((m) => {
-    if (!line.isConnected && line.dataset.drawn) { window.removeEventListener('kt-placeholder', draw); return; } line.dataset.drawn = '1';
+    const line = ref.deref(); if (!line || (!line.isConnected && line.dataset.drawn)) { window.removeEventListener('kt-placeholder', draw); return; } line.dataset.drawn = '1';
     const st = m.placeholderState(); const have = placeholderNow.toLowerCase() === fam.toLowerCase();
     const text = have || st.status === 'present' ? t('phPresent', { name: fam }) : st.status === 'fetching' ? t('phFetching', { name: fam }) : st.status === 'failed' ? t('phFailed', { name: fam }) : t('phNone', { name: fam, fallback: DEFAULT_SUB_FONT });
     line.dataset.state = have ? 'present' : st.status;

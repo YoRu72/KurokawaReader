@@ -293,6 +293,7 @@ html[dir='rtl'] .fab { padding: 0 20px 0 24px; }
 .field label, .field .label { font-size: 13px; color: var(--md-on-surface-dim); font-weight: 500; text-transform: none; letter-spacing: 0; }
 /* (0.26.7) A slider row with its value (ui/slider.ts valueSlider): the label, then at the row's end the value in tabular
    digits (a tap types it where offered) and a small reset once it differs from its default. */
+.kt-vs { margin-block: 8px; }
 .kt-vs-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .kt-vs-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .kt-vs-label > small { display: block; }

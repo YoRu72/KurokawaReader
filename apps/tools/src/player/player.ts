@@ -844,7 +844,7 @@ export function openPlayer(src: PlayerSource): void {
   // ---- subtitles (subtitles.ts)
   let playerGone = false; let goingOn = false; // (goingOn: closed only to open the next file or another engine — no return to the page.)
   let sleepAtEnd = false;
-  const S: Subtitles = subtitlesPart({ P, src, video, mpv, root, title, subBox, subTop, assCanvas, key, mem, firstFrame, gone: () => playerGone, flashText, seekTo, drawCustom });
+  const S: Subtitles = subtitlesPart({ P, src, video, mpv, root, title, subBox, subTop, assCanvas, key, mem, firstFrame, gone: () => playerGone, flashText, seekTo, drawCustom }); offs.push(() => S.dispose());
   // ---- sound sheet: S.tracks, volume, the equaliser, evening out, mono, balance, delay
   type AT = { length: number; [i: number]: { enabled: boolean; label: string; language: string; id: string } };
   const audioTracks = () => (video as HTMLVideoElement & { audioTracks?: AT }).audioTracks;

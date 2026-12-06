@@ -822,6 +822,8 @@ export function subtitlesPart(c: SubsCtx) {
     return box;
   }
   return {
+    /** (0.26.7) The window listeners let go when the player closes (a closed player is never kept alive by them). */
+    dispose(): void { window.removeEventListener('kt-fonts-ready', onFontsReady); },
     get tracks() { return tracks; }, get current() { return current; }, get secondary() { return secondary; }, get ass() { return ass; }, get packFonts() { return packFonts; }, get fontReport() { return fontReport; }, fontCtx: () => fontCtx(current),
     get subDelay() { return subDelay; }, set subDelay(v: number) { subDelay = v; }, get subScale() { return subScale; }, speedNow, setTiming,
     /** The remembered timing at the start: put back at once only when it names no subtitle (an older memory). */
