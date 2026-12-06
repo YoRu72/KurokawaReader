@@ -156,6 +156,8 @@ html:not(.pc) .addon-row > .row-btns { flex: 1 1 100%; display: grid; grid-templ
 html:not(.pc) .addon-row > .row-btns:empty { display: none; }
 html:not(.pc) .addon-row > .row-btns > .btn, html:not(.pc) .addon-row > .row-btns > .icon-btn, html:not(.pc) .addon-row > .row-btns > .switch-row { width: auto; min-width: 0; height: 48px; min-height: 48px; padding-inline: 12px; justify-content: center; box-sizing: border-box; }
 html:not(.pc) .addon-row > .row-btns > .icon-btn:not(.has-label) { background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-radius: var(--sh-full); }
+html:not(.pc) .addon-row > .row-btns > .icon-btn.has-label { grid-column: 1 / -1; gap: 8px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-radius: var(--sh-full); }   /* (its name never fits a quarter of the row: a row of its own, the arrows and the switch under it) */
+html:not(.pc) .addon-row > .row-btns > .icon-btn.has-label > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 html:not(.pc) .addon-row > .row-btns > .switch-row { padding-block: 0; }
 html:not(.pc) .addon-row .clamp-more { min-height: 48px; }
 .app-icon { width: 44px; height: 44px; border-radius: 12px; }
