@@ -480,14 +480,15 @@ export function openPlayer(src: PlayerSource): void {
   const dev = phoneUi() && nativePlatformIs('android') ? deviceLevels() : null; const DEV_BRIGHT = 'kt.player.deviceBrightness';
   let devVol: GM.Vol | null = null; let volDrag: ReturnType<typeof GM.volumeDrag> | null = null; let devSetAt = 0; let devBright: number | null = null; let brStart = 0.5;
   const boostCap = (): number => Math.max(0, Math.round((volMax() - 1) * 100));
-  if (dev) {
-    setVolume(1); brightness = 1;
+  // (Started once the player is built: the volume and the filters it touches are set up further down.)
+  if (dev) queueMicrotask(() => { if (playerGone) return;
+    setVolume(1); brightness = 1; applyFilters();
     void dev.volume().then((v) => { if (!playerGone) devVol = { step: v.step, max: v.max, boost: 100 }; }).catch(() => undefined);
     void dev.brightness().then((b) => { if (playerGone) return; let saved = NaN; try { saved = Number(localStorage.getItem(DEV_BRIGHT) ?? 'NaN'); } catch { /* none */ }
       if (getPrefs().rememberBrightness && saved >= 0 && saved <= 1) { devBright = saved; dev.setBrightness(saved); } else devBright = GM.brightnessStart(b.window, b.system); }).catch(() => undefined);
     const unwatch = dev.watch((v) => { if (playerGone || !devVol) return; devVol = { ...devVol, step: v.step, max: v.max, boost: v.step < v.max ? 100 : devVol.boost }; if (devVol.boost === 100 && video.volume * boost > 1) setVolume(1); if (Date.now() - devSetAt > 400) showDevVol(true); });
     offs.push(unwatch, () => dev.restore());
-  }
+  });
   function levelsBegin(g: 'volume' | 'bright'): void { if (!dev) return; if (g === 'volume' && devVol) volDrag = GM.volumeDrag(devVol, start.y, boostCap()); if (g === 'bright' && devBright !== null) brStart = devBright; }
   function devMove(y: number): void { if (!dev || !volDrag || !devVol) return; const r = volDrag.move(y); if (r.step !== devVol.step) { dev.setVolume(r.step); devSetAt = Date.now(); } if (r.boost !== devVol.boost) setVolume(r.boost / 100); devVol = r; }
   function showDevVol(right = true): void { if (!devVol) return; const L = GM.volumeLabel(devVol); showLevel('vol', devVol.step / Math.max(1, devVol.max) + L.boost / 100, right, 1 + boostCap() / 100, L.boost ? `${t('volBoost')} +${localDigits(L.boost)}%` : `${localDigits(L.pct)}% · ${localDigits(L.steps)}`); }

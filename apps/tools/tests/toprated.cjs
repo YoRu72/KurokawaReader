@@ -54,12 +54,12 @@ async function page() {
   const ctx = await br.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, route);
   const p = await ctx.newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message));
-  await p.addInitScript(() => {
-    if (!localStorage.getItem('kt.settings')) { localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime'], settingsLayout: 'list', uiMode: 'dark' })); localStorage.setItem('kt.anilist.token', 'MADE-UP-TOKEN'); localStorage.setItem('kt.anilist.user', JSON.stringify({ id: 9001, name: 'Test Viewer', scoreFormat: 'POINT_10' })); localStorage.setItem('kt.update.lastCheck', String(Date.now())); }
+  await p.addInitScript((LANG) => {
+    if (!localStorage.getItem('kt.settings')) { localStorage.setItem('kr.lang', LANG); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime'], settingsLayout: 'list', uiMode: 'dark' })); localStorage.setItem('kt.anilist.token', 'MADE-UP-TOKEN'); localStorage.setItem('kt.anilist.user', JSON.stringify({ id: 9001, name: 'Test Viewer', scoreFormat: 'POINT_10' })); localStorage.setItem('kt.update.lastCheck', String(Date.now())); }
     // (Every time the «refreshing» or «could not refresh» words are put on the page, counted.)
     window.__words = 0; window.__kept = 0;
     new MutationObserver(() => { for (const e of document.querySelectorAll('.net-note')) { const s = e.textContent || ''; if (/refreshing…|refreshing\.\.\./i.test(s) && !e.__w) { e.__w = 1; window.__words++; } if (/Couldn.t refresh|could not refresh|kept/i.test(s) && e.className.includes('bad') && !e.__k) { e.__k = 1; window.__kept++; } } }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });
-  });
+  }, process.env.KT_LANG || 'en');
   p.base = `http://127.0.0.1:${web.address().port}/`; return { ctx, p };
 }
 const go = (p, tab) => p.evaluate((h) => { location.hash = h; }, `#/anime?tab=${tab}`);
@@ -71,6 +71,7 @@ const rt = (p) => p.evaluate(() => { const b = document.querySelector('.view .rt
   const { ctx, p } = await page();
   try {
     await p.goto(p.base + '#/anime?tab=season'); await p.waitForSelector('.view .rt', { timeout: 15000 }); await sleep(500);
+    if (process.env.KT_SHOTS) await p.screenshot({ path: path.join(process.env.KT_SHOTS, `season-collapsed-${process.env.KT_LANG || 'en'}-412.png`) });
     const a = await rt(p); ok(`fresh profile: closed, its header row only (${JSON.stringify(a)})`, a && !a.open && a.aria === 'false' && a.bodyH === 0 && a.boxH <= a.headH + 16, a);
     await p.click('.view .rt-head'); await sleep(400); const b = await rt(p); ok('a tap opens it', b.open && b.aria === 'true' && b.bodyH > 100, b);
     await go(p, 'schedule'); await sleep(1200); await go(p, 'season'); await p.waitForSelector('.view .rt', { timeout: 15000 }); await sleep(400);

@@ -374,6 +374,21 @@ the system drive's temperature, beside the devices on the taskbar) was inspired 
 Our own design, in neither project above: `core/kt-battery/src/defs.rs`, `teach.rs`,
 `desktop-tauri/src-tauri/src/batdefs.rs`, `src/views/batdefs.ts`. A definition only listens; it cannot hold bytes to send.
 
+## Player gestures, device volume and brightness — after REX Player
+
+The phone player's swipe gestures (Tools 0.26.7) follow the behaviour of **REX Player**, an Android video player based
+on libmpv, licensed under the Apache License, Version 2.0 (<http://www.apache.org/licenses/LICENSE-2.0>):
+
+- Read at commit `fa6989ae45c605407112430a54b1ca2a857e3d0c` (4 Dec 2026): `ui/player/controls/GestureHandler.kt`,
+  `ui/player/PlayerViewModel.kt` (changeVolumeBy / changeVolumeTo / changeBrightnessTo), `ui/player/managers/PlaybackManager.kt`
+  (seekTo), `ui/player/delegates/PlayerPipController.kt`.
+- Ported as our own TypeScript and Java, no file copied: the drag thresholds (20 px and a 1.5× lead before a drag is
+  classed; a sideways seek after 30 px, within ~70° of horizontal and 100 ms), the 0.0022-per-pixel vertical
+  sensitivity, the 24 dp edges left to the system, the device volume in its stream steps with the boost above a full
+  device, the brightness starting from the system's level, 0.05 s per pixel for a sideways seek with keyframe seeks
+  sent at most every 40 ms (150 ms for a stream) while dragging — in `src/player/gestureMath.ts`,
+  `src/player/deviceLevels.ts` and `native/android/KtLevels.java`.
+
 ## Other notices
 
 The themes' notices are shown in the app under Settings › About › Open-source licences.

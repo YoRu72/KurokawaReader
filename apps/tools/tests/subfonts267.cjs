@@ -20,6 +20,7 @@ const serve = () => http.createServer((req, res) => {
 });
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 700))); };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 300000).unref();
+const LANG = process.env.KT_LANG || 'en'; const SHOTS = process.env.KT_SHOTS || '';
 const DIR = '/data/app/files/subfonts'; const UTHMAN = 'KFGQPC Uthman Taha Naskh';
 const load = async (f) => { const out = await esb.build({ entryPoints: [path.join(SRC, f)], bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent' }); const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; };
 
@@ -42,7 +43,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   // ---- the phone
   const web = serve().listen(0); const port = web.address().port; const br = await chromium.launch();
   const ctx = await br.newContext({ viewport: { width: 412, height: 900 }, hasTouch: true, isMobile: true, colorScheme: 'dark' });
-  await ctx.addInitScript(([port, DIR]) => {
+  await ctx.addInitScript(([port, DIR, LANG]) => {
     const listeners = {}; window.__emit = (ev, d) => (listeners[ev] || []).forEach((f) => f(d)); window.__calls = JSON.parse(sessionStorage.getItem('calls') || '[]');
     const push = (x) => { window.__calls.push(x); sessionStorage.setItem('calls', JSON.stringify(window.__calls)); };
     const task = { id: 't1', kind: 'http', name: 'Show 04.mkv', source: { url: 'https://x/f.mkv' }, dir: '/sdcard/Download', state: 'done', done: 100, total: 100, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: 'Show 04.mkv', size: 100, done: 100, priority: 1 }], addedAt: Date.now(), engine: 'native' };
@@ -66,8 +67,8 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
       localUrl: async (o) => ({ url: /\.ttf$/.test(o.path) ? `http://127.0.0.1:${port}/font/x.ttf` : /\.ass$/.test(o.path) ? `http://127.0.0.1:${port}/ass/h.ass` : 'http://127.0.0.1:9/file' }), streamUrl: async () => ({ url: 'http://127.0.0.1:9/t1/0' }),
     }, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }) } };
     if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
-    localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', subLangs: ['en'], lang: 'en', uiMode: 'dark' })); localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now()));
-  }, [port, DIR]);
+    localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', subLangs: ['en'], lang: LANG, uiMode: 'dark' })); localStorage.setItem('kr.lang', LANG); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now()));
+  }, [port, DIR, LANG]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   const calls = () => p.evaluate(() => window.__calls); const clear = () => p.evaluate(() => { window.__calls = []; sessionStorage.setItem('calls', '[]'); });
   // The fonts folder chosen first (one font, «Caladea»).
@@ -76,13 +77,13 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const TRACKS = JSON.stringify([{ id: 1, type: 'video', codec: 'h264', selected: true }, { id: 1, type: 'audio', lang: 'jpn', selected: true }, { id: 1, type: 'sub', lang: 'eng', codec: 'ass', title: 'Styled', selected: true }, { id: 2, type: 'sub', lang: 'eng', codec: 'subrip', title: 'Plain' }]);
   const play = async (syncDelay = 0) => {
     await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForSelector('.task-card', { timeout: 15000 }); await clear(); await p.evaluate((d) => { window.__syncDelay = d; }, syncDelay);
-    await p.click('.task-card button[aria-label="Play"]'); await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary');
+    await p.click(LANG === 'en' ? '.task-card button[aria-label="Play"]' : '.task-card button[aria-label="تشغيل"]'); await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary');
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }); await p.waitForFunction(() => window.__calls.some((x) => x[0] === 'open'), null, { timeout: 8000 }).catch(() => undefined);
     await p.evaluate((tl) => { const e = window.__emit; e('mpv', { prop: 'duration', value: 1400 }); e('mpv', { event: 'loaded' }); e('mpv', { prop: 'track-list', value: tl }); e('mpv', { prop: 'sid', value: 1 }); e('mpv', { prop: 'pause', value: false }); e('mpv', { prop: 'time-pos', value: 30 }); }, TRACKS);
   };
   const settings = async () => {
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
-    await p.evaluate(() => [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle/i.test(x.getAttribute('aria-label') || ''))?.click());
+    await p.evaluate(() => [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle|الترجمات/i.test(x.getAttribute('aria-label') || ''))?.click());
     await p.waitForSelector('.sheet .kt-head-gear', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet .kt-head-gear').click()); await p.waitForSelector('.sheet [data-row="subfont"]', { timeout: 5000 }); await p.waitForTimeout(300);
   };
   const vis = (sel) => p.evaluate((s) => { const e = document.querySelector(s); if (!e) return ''; const r = e.getBoundingClientRect(); return !e.hidden && r.width > 0 && r.height > 0 ? e.textContent.trim() : ''; }, sel);
@@ -104,6 +105,8 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   ok(`the fonts folder copied after the open: the renderer rebuilt after the copy finished (${after.length})`, iSync >= 0 && after.length >= 1, c.filter((x) => x[0] !== 'ffmpeg'));
   // 3. the subtitle settings: the fonts line, Details, the hint
   await settings();
+  if (SHOTS) { await p.evaluate(() => document.querySelector('.kt-fontdiag')?.scrollIntoView({ block: 'center' })); await p.waitForTimeout(200); await p.screenshot({ path: path.join(SHOTS, `fonts-settings-${LANG}-412.png`) }); }
+  if (LANG !== 'en') { await p.evaluate(() => document.querySelector('[data-act="font-details"]')?.click()); await p.waitForTimeout(500); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `fonts-details-${LANG}-412.png`) }); await br.close(); web.close(); console.log('shots only'); process.exit(0); }
   const line = await vis('.kt-fontdiag-text'); ok(`«${line}»`, /Fonts for this subtitle: 1 found of 2 used/.test(line), line);
   const why = await vis('.kt-font-why'); ok('the hint: a styled subtitle keeps its own fonts (switch off)', /keeps its own fonts/.test(why), why);
   await p.evaluate(() => document.querySelector('[data-act="font-details"]').click()); await p.waitForSelector('.kt-fontdetails .kt-fontdet-row', { timeout: 5000 });
@@ -140,7 +143,6 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove())); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   await play(); c = await calls(); const open2 = c.find((x) => x[0] === 'open');
   ok('reopened: the family and FontName=… in the open options', open2 && open2[2]['sub-font'] === 'Caladea' && open2[2]['sub-ass-style-overrides'] === 'FontName=Caladea', open2 && open2[2]);
-  if (process.env.KT_SHOTS) { await settings(); await p.screenshot({ path: path.join(process.env.KT_SHOTS, 'fonts-settings-en.png') }); await p.evaluate(() => document.querySelector('[data-act="font-details"]')?.click()); await p.waitForTimeout(400); await p.screenshot({ path: path.join(process.env.KT_SHOTS, 'fonts-details-en.png') }); }
   ok('no page errors', !errs.length, errs);
   await br.close(); web.close();
   console.log(`\nsubfonts267: ${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);

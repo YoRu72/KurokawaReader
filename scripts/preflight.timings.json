@@ -149,6 +149,7 @@
     "updaterules.cjs": 1
   },
   "tools": {
+    "gesturemath.cjs": 3,
     "placeholderfetch.cjs": 40,
     "subvalues.cjs": 40,
     "subfonts267.cjs": 30,

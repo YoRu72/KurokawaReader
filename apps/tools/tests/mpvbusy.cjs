@@ -48,7 +48,7 @@ setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 200000).un
   await emit({ prop: 'pause', value: false });
   await emit({ prop: 'paused-for-cache', value: true }); await p.waitForTimeout(300); const s1 = await st(); await emit({ prop: 'paused-for-cache', value: false }); await p.waitForTimeout(400); const s2 = await st();
   ok('paused for cache for 300 ms: no ring (no flicker)', !s1.busy && !s2.busy, [s1.busy, s2.busy]);
-  await emit({ prop: 'paused-for-cache', value: true }); await p.waitForTimeout(250); const s3 = await st(); await p.waitForTimeout(1750); const s4 = await st();
+  await emit({ prop: 'paused-for-cache', value: true }); await p.waitForTimeout(250); const s3 = await st(); await p.waitForTimeout(1750); const s4 = await st(); if (process.env.KT_SHOTS) await p.screenshot({ path: path.join(process.env.KT_SHOTS, 'buffering-ring-en-412.png') });
   ok('paused for cache for 2 s: not at once, the ring after the delay', !s3.busy && s4.busy, [s3.busy, s4.busy]);
   ok(`…the ring sits in the picture above the subtitle zone (ring ${s4.ring && Math.round(s4.ring.top + s4.ring.h)} ≤ ${Math.round(s4.subTop)})`, !!s4.ring && s4.ring.top >= s4.picTop - 1 && s4.ring.top + s4.ring.h <= s4.subTop, s4);
   ok('…no words drawn over the subtitle zone', s4.words.length === 0, s4.words);
