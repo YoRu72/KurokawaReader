@@ -301,10 +301,11 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const sum = ix?.summary; const missing = ix ? missingEps(ix, 1, Math.max(0, airedCount)) : [];
     // (The show's episode downloads, one menu: the season (what is missing), the unwatched ones of it, a range by hand,
     // new episodes as they air.)
+    const openSeason = () => void import('./seasonPackSheet').then((m) => m.seasonPackSheet(a!, { oneByOne: () => rangeSheet(a!, 1, Math.max(1, airedCount)), onDone: () => draw() }));
     const dlMenu = () => {
       const want = ix ? missingEps(ix, 1, Math.max(0, airedCount)) : Array.from({ length: Math.max(0, airedCount) }, (_, i) => i + 1);
       const prog = a!.entry?.progress ?? 0; const unseen = want.filter((n) => n > prog); const next = Math.max(1, airedCount + 1);
-      return { pending: want.length, onSeason: () => void import('./seasonPackSheet').then((m) => m.seasonPackSheet(a!, { oneByOne: () => rangeSheet(a!, 1, Math.max(1, airedCount)), onDone: () => draw() })),
+      return { pending: want.length, onSeason: openSeason,
         unwatched: unseen.length, onUnwatched: () => rangeSheet(a!, unseen[0], unseen[unseen.length - 1], true),
         onChoose: () => rangeSheet(a!, Math.max(1, prog + 1), Math.max(1, airedCount)),
         ...(a!.status === 'RELEASING' || a!.status === 'NOT_YET_RELEASED' ? { auto: { on: !!ruleOf(a!.id)?.enabled, options: () => ruleSheet(a!, next, () => draw()),
@@ -321,7 +322,9 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const epsSec = h('section', { class: 'card anime-episodes' }, h('div', { class: 'card-head' }, h('h3', null, t('episodes')), h('div', { class: 'grow' }),
       // (The show's subtitles: its pack — a folder or an archive, each episode's file loaded when it plays — and the search.)
       h('button', { type: 'button', class: 'btn text small subs-btn', onclick: () => void import('./subPackSheet').then((m) => m.packSheet({ key: `al:${a!.id}`, title: titleOf(a!), anilistId: a!.id, lengths: list ? { '': list } : undefined })) }, icon('subtitles'), t('navSubs')),
-      h('button', { type: 'button', class: 'btn tonal small', onclick: () => torrentSheet(a!, 0) }, icon('magnet'), a.format === 'MOVIE' ? t('animeFindTorrents') : t('animeBatch')),
+      // (Batch and Season kept side by side, wrapping together.)
+      h('span', { class: 'ep-dl-pair' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => torrentSheet(a!, 0) }, icon('magnet'), a.format === 'MOVIE' ? t('animeFindTorrents') : t('animeBatch')),
+        a.format === 'MOVIE' || airedCount < 1 ? null : h('button', { type: 'button', class: 'btn tonal small sp-season-btn', onclick: openSeason }, icon('calendar'), t('sdlSeasonBtn'))),
       a.format === 'MOVIE' || !list ? null : epMenuButton(() => dlMenu(), !!rule?.enabled)),
       summary,
       filters, ...(rangeChips ? [rangeChips] : []), listBox, extras, ...(!list ? [h('p', { class: 'hint' }, t('animeNotYet'))] : []));

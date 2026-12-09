@@ -155,3 +155,10 @@ export function similar(a: string, b: string): number {
   const A = bi(x), B = bi(y); let hit = 0; for (const [k, v] of A) hit += Math.min(v, B.get(k) ?? 0);
   return (2 * hit) / (x.length - 1 + y.length - 1);
 }
+/** How well a release's subtitles suit the reader: 0 only foreign languages named (VOSTFR, SUBFRENCH…), 1 English or
+ *  none named (most English releases name none), 2 the reader's own non-English language or multi-subs. */
+export function subFit(title: string, langs: string[]): number {
+  const named = subLanguages(title); const want = langs.map((x) => x.slice(0, 2).toLowerCase()).filter((x) => x !== 'en');
+  if (named.includes('multi') || named.some((x) => want.includes(x))) return want.length ? 2 : 1;
+  return !named.length || named.includes('en') ? 1 : 0;
+}

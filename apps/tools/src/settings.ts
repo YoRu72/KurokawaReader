@@ -210,6 +210,8 @@ export interface Settings {
   animeReview?: boolean;
   /** Download season: the release groups typed in order of preference (any spelling; the smart pick tries them first). */
   seasonGroups?: string[];
+  /** Download season: the groups taken a season or episodes from (or picked by hand) there, and when (a small bonus next time; at most 20). */
+  seasonLearned?: Record<string, number>;
   /** The TV & Movies add-on: the stream service's options, and the series followed. */
   tv?: Partial<import('./tv/torrentio').TvPrefs>;
   tvFollows?: import('./tv/library').Follow[];
