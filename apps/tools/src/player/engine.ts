@@ -18,14 +18,17 @@ export const mpvLangs = (ls: string[]): string => mpvLangList(ls).join(',');
 /** The decoder's choices as mpv's options (mpvOptions.ts: the decoding settings, checked), the sound's, and the
  *  reader's own mpv.conf last. `softwareOnce`: this open decodes in software (a decode failure's retry). */
 export const mpvExtra = (P: PlayerPrefs, opt: { softwareOnce?: boolean } = {}): Record<string, string> => {
-  const o: Record<string, string> = { ...mpvDecoding('android', P, opt), 'audio-channels': P.audioChannels === 'stereo' ? 'stereo' : 'auto-safe', 'volume-max': '200',
+  // (A computer's mpv — the shell's, mpvwin.rs — takes the computer's decoding choices.)
+  const desk = typeof window !== 'undefined' && !!(window as unknown as { kurokawaTools?: unknown }).kurokawaTools;
+  const o: Record<string, string> = { ...mpvDecoding(desk ? 'pc' : 'android', P, opt), 'audio-channels': P.audioChannels === 'stereo' ? 'stereo' : 'auto-safe', 'volume-max': '200',
     // (PLY2) Plain subtitles belong to the picture: mpv's default (sub-use-margins=yes) puts them in the black bars —
     // on an upright phone the bottom of the screen, under the controls. The user's Position as sub-pos (100 = bottom).
     'sub-use-margins': 'no', 'sub-ass-force-margins': 'no', 'sub-pos': String(Math.max(0, Math.min(150, Math.round(P.subPos ?? 100)))) };
   // (The reader's own mpv.conf lines, «key=value», last — they win over the choices above; comments and blanks skipped.)
   // (Only names the phone's mpv takes at open — mpvOptions.ts MPV_OPEN_OPTIONS —: any other is dropped here, not sent.)
   for (const line of (P.mpvConf ?? '').split('\n')) { const l = line.trim(); if (!l || l.startsWith('#')) continue; const i = l.indexOf('='); if (i <= 0) { o[l] = 'yes'; continue; } o[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
-  return openOptionsOnly(o);
+  // (A computer's mpv also takes the timing to the screen's rate, «video-sync» — the phone sets its screen's mode instead.)
+  return desk && o['video-sync'] ? { ...openOptionsOnly(o), 'video-sync': o['video-sync'] } : openOptionsOnly(o);
 };
 export const nativePlatformIs = (p: string): boolean => { const c = (window as unknown as { Capacitor?: { getPlatform?(): string } }).Capacitor; const k = (window as unknown as { kurokawaTools?: unknown }).kurokawaTools; return p === 'desktop' ? !!k : p === 'web' ? !k && (!c || c.getPlatform?.() === 'web') : c?.getPlatform?.() === p; };
 

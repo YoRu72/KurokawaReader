@@ -198,6 +198,21 @@
     fontWindowFiles: function (o) { return call('kt_font_window_files', { o: obj(o) }); },
     fontWindowGo: function (o) { return call('kt_font_window_go', { o: obj(o) }); },
     fontWindowClear: function (o) { return call('kt_font_window_clear', { o: obj(o) }); },
+    /* mpv inside the window (this shell's own: mpvwin.rs, Windows) — the Android plugin's mpv methods with the same
+       objects (src/player/mpv.ts): mpvAvailable() → { available, path?, reason? }; mpvOpen({ url, options });
+       mpvCommand({ args }); mpvSet({ name, value }); mpvGet({ name }) → { value }; mpvClose(); mpvTimeRate({ ms });
+       mpvShot({ name, subs }) → { name, path, mime }; mpvRect({ cssLeft, cssTop, cssWidth, cssHeight, cssViewW,
+       cssViewH }) — the video's place on the page; onMpv(cb) — { prop, value } | { event } | { error } | { log } (kt:mpv). */
+    mpvAvailable: function () { return call('kt_mpv_available'); },
+    mpvOpen: function (o) { return call('kt_mpv_open', { o: obj(o) }); },
+    mpvCommand: function (o) { return call('kt_mpv_command', { o: obj(o) }); },
+    mpvSet: function (o) { return call('kt_mpv_set', { o: obj(o) }); },
+    mpvGet: function (o) { return call('kt_mpv_get', { o: obj(o) }); },
+    mpvClose: function () { return call('kt_mpv_close'); },
+    mpvTimeRate: function (o) { return call('kt_mpv_time_rate', { o: obj(o) }); },
+    mpvShot: function (o) { return call('kt_mpv_shot', { o: obj(o) }); },
+    mpvRect: function (o) { return call('kt_mpv_rect', { o: obj(o) }); },
+    onMpv: function (cb) { return subscribe('kt:mpv', cb); },
 
     /* the Files page's jobs (this shell's own: the phone plugin's shapes — { id, status, … } events as kt:files) */
     // (This shell's own: whether yt-dlp has a JavaScript runtime here — the «deno» pack offered when it has none;
