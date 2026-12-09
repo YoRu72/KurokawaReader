@@ -24,6 +24,8 @@ import { whereOf, noteGenres } from '../tv/alerts';
 import { getSettings } from '../settings';
 import { magnetOf } from '../anime/providers';
 import { parseFilename } from '../anime/anitomy';
+import { epDl, taskFor } from '../downloads/epDlState';
+import { epDlButton, type EpDlButton } from './epDlButton';
 
 const epKey = (m: TvMeta, v: { season: number; episode: number }) => `${m.id}:${v.season}:${v.episode}`;
 
@@ -53,12 +55,11 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     const where = whereOf(mm.id); const whereEl = where.length ? whereLine(where) : null;
     let main: HTMLElement;
     if (mm.type === 'movie') {
-      const got = tasks[0]; const seenIt = lib.isSeen(mm.id);
+      const got = taskFor(tasks, id); const seenIt = lib.isSeen(mm.id);
       main = h('section', { class: 'card tv-movie' }, h('h3', null, t('tvWatch')),
-        got ? progressLine(got) : null,
         h('div', { class: 'row-actions wrap' },
           h('button', { type: 'button', class: 'btn primary', onclick: () => void watch(mm) }, icon('play'), got?.state === 'done' ? t('play') : t('epWatchNow')),
-          !got ? h('button', { type: 'button', class: 'btn tonal', onclick: () => void downloadBest(mm) }, icon('download'), t('epDownloadBest')) : null,
+          dlButton(mm),
           h('button', { type: 'button', class: 'btn text', onclick: () => void releasesSheet(mm) }, icon('magnet'), t('epChoose')),
           h('button', { type: 'button', class: 'btn text', onclick: () => { lib.setSeen(mm.id, !seenIt); draw(); } }, icon(seenIt ? 'check' : 'circle'), seenIt ? t('animeSeen') : t('animeMarkSeen'))));
     } else {
@@ -77,12 +78,13 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
           const was = { ...lib.seen() }; const mark = () => { for (const v of all) lib.setSeen(epKey(mm, v), !allSeen); draw(); }; mark();
           offerUndo(allSeen ? t('tvSeasonUnmarked') : t('tvSeasonMarked'), () => { const now = lib.seen(); for (const v of all) { const k = epKey(mm, v); if (was[k]) now[k] = was[k]; else delete now[k]; } lib.putSeen(now); draw(); }, mark); } }, icon('check'), t('tvSeasonSeen'))),
         ...eps.map((v) => {
-          const aired = cm.aired(v); const seen = lib.isSeen(epKey(mm, v)); const got = tasks.find((x) => x.meta?.season === v.season && x.meta?.episode === v.episode);
+          const aired = cm.aired(v); const seen = lib.isSeen(epKey(mm, v)); const got = taskFor(tasks, id, v.season, v.episode);
           const rowEl = h('div', { class: 'ep-row' + (seen ? ' seen' : '') + (aired ? '' : ' future') + (got ? ' have' : ''), dataset: { se: `${v.season}:${v.episode}` }, role: aired ? 'button' : undefined, tabindex: aired ? '0' : undefined, onclick: (ev: Event) => { if (!aired || (ev.target as Element).closest('button')) return; episodeSheet(mm, v, got); } },
             episodePic(v.thumbnail, localDigits(v.episode)),
-            h('span', { class: 'grow' }, h('span', { class: 'ep-title', dir: 'auto' }, `${localDigits(v.episode)}. ${v.name || t('episodeN', { n: v.episode })}`, got ? h('span', { class: 'ep-badge have' }, got.state === 'done' ? t('downloaded') : t('downloading', { p: localDigits(got.total ? Math.round((got.done / got.total) * 100) : 0) })) : null),
+            h('span', { class: 'grow' }, h('span', { class: 'ep-title', dir: 'auto' }, `${localDigits(v.episode)}. ${v.name || t('episodeN', { n: v.episode })}`, got ? badge(got) : null),
               h('small', { class: 'src' }, v.released ? (aired ? df.format(new Date(v.released)) : `${t('animeNotYet')} · ${df.format(new Date(v.released))}`) : '', ratingValue(v.rating) ? h('span', { class: 'ep-rate', title: t('ratingChip', { n: localDigits(ratingValue(v.rating)!) }) }, ` · ${localDigits(ratingValue(v.rating)!)}`) : null),
-              got && got.state !== 'done' ? h('div', { class: 'task-bar thin ep-prog' }, h('i', { style: { width: `${got.total > 0 ? Math.round((got.done / got.total) * 100) : 2}%` } })) : null),
+              got && got.state !== 'done' && got.state !== 'failed' ? h('div', { class: 'task-bar thin ep-prog' + (got.state === 'paused' ? ' paused' : '') }, h('i', { style: { width: `${got.total > 0 ? Math.round((got.done / got.total) * 100) : 2}%` } })) : null),
+            aired ? dlButton(mm, v, () => episodeMenu(mm, v, taskFor(tasks, id, v.season, v.episode), seen, eps, () => draw())) : null,
             aired ? iconButton('play', t('epWatchNow'), () => void watch(mm, v)) : null,
             aired ? iconButton(seen ? 'check' : 'circle', seen ? t('animeSeen') : t('animeMarkSeen'), () => { lib.setSeen(epKey(mm, v), !seen); draw(); }) : null);
           // (Held: the episode's options, its download deleted among them.)
@@ -143,6 +145,17 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
         if (!spoil) episodeSheet(mm, v, tasks.find((x) => x.meta?.season === v.season && x.meta?.episode === v.episode));
       } }, icon('shuffle'), t('randomEpisode')));
   };
+  // (The download ring of a film or of an episode: start the best release; a tap while it comes, the delete sheet; paused
+  // or failed, resumed — else the releases to pick another; downloaded, its options.)
+  const dlButton = (mm: TvMeta, v?: TvEpisode, onDone?: () => void): EpDlButton => {
+    const cur = () => taskFor(tasks, id, v?.season, v?.episode);
+    const b = epDlButton(epDl(cur()), { label: !v, ...(onDone ? { onDone } : {}),
+      onStart: () => void downloadBest(mm, v),
+      onCancel: () => { const g = cur(); if (!g) return; if (v) void import('./epDelete').then((E) => E.deleteEpisodeSheet(g, v.episode, () => draw(), v.season)); else removeSheet(g, () => draw()); },
+      onRetry: () => { const g = cur(); if (!g) { void downloadBest(mm, v); return; } getEngine().resume(g.id, true).catch(() => void releasesSheet(mm, v)); } });
+    b.dataset.se = v ? `${v.season}:${v.episode}` : '';
+    return b;
+  };
   const episodeSheet = (mm: TvMeta, v: TvEpisode, got?: Task) => {
     const sh = openSheet(`${mm.name} · S${localDigits(v.season)}E${localDigits(v.episode)}`, t('close')); sh.el.classList.add('ep-sheet');
     sh.body.append(h('div', { class: 'ep-sheet-head' }, v.thumbnail ? h('img', { src: v.thumbnail, alt: '' }) : h('span', { class: 'ep-num big' }, localDigits(v.episode)), h('div', null, h('b', { dir: 'auto' }, v.name), v.overview ? h('p', { class: 'src clamp', dir: 'auto' }, v.overview) : null)));
@@ -162,15 +175,29 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
   };
   const load = async () => { try { m = await lookup(); tasks = await tasksOf(id); draw(); const mm = m; if (/^tt\d+$/.test(mm.id)) void cm.fillStills(mm).then((more) => { if (more && m === mm) draw(); }); } catch (e) { body.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); } };
   const off = getEngine().onChange((ts) => { if (!m || gone) return; const mine = ts.filter((x) => (x.meta as { imdbId?: string } | undefined)?.imdbId === id); const changed = mine.length !== tasks.length || mine.some((x, i) => x.state !== tasks[i]?.state); tasks = mine; if (changed) { draw(); return; }
-    // (Only the bars moved: each episode's bar set in place.)
-    for (const x of mine) { const bar = body.querySelector<HTMLElement>(x.meta?.season !== undefined ? `.ep-row[data-se="${x.meta.season}:${x.meta.episode}"] .ep-prog i` : '.tv-movie .task-bar i'); if (bar) bar.style.width = `${x.total ? Math.round((x.done / x.total) * 100) : 2}%`; } });
+    // (Only the numbers moved: each episode's bar, badge and ring set in place.)
+    for (const x of mine) { const row = x.meta?.season !== undefined ? body.querySelector<HTMLElement>(`.ep-row[data-se="${x.meta.season}:${x.meta.episode}"]`) : null; const bar = row?.querySelector<HTMLElement>('.ep-prog i'); if (bar) bar.style.width = `${x.total ? Math.round((x.done / x.total) * 100) : 2}%`; }
+    for (const b of body.querySelectorAll<EpDlButton>('.ep-dl')) { const [s, e] = (b.dataset.se ?? '').split(':').map(Number); const g = b.dataset.se ? taskFor(tasks, id, s, e) : taskFor(tasks, id); b.update(epDl(g)); const old = b.closest('.ep-row')?.querySelector('.ep-badge.dl'); if (old && g) old.replaceWith(badge(g)); } });
   void load();
   root.dispose = () => { gone = true; off(); };
   return root;
 }
+/** A download's state in words: done, failed, paused, waiting, or its percentage. */
+function dlText(x: Task): string {
+  const s = epDl(x);
+  return s.kind === 'done' ? t('downloaded') : s.kind === 'failed' ? t('stateFailed') : s.kind === 'paused' ? t('statePaused') : s.kind === 'queued' ? t('stateQueued') : t('downloading', { p: localDigits(s.pct) });
+}
+/** A row's download badge. */
+const badge = (x: Task): HTMLElement => { const k = epDl(x).kind; return h('span', { class: `ep-badge dl ${k === 'failed' ? 'fail' : k === 'paused' ? 'paused' : 'have'}` }, dlText(x)); };
+/** A film's download deleted (files and all), asked first. */
+function removeSheet(x: Task, changed: () => void): void {
+  const c = openSheet(t('epDeleteDownload'), t('close'), { stack: true });
+  c.body.append(h('p', { class: 'src', dir: 'auto' }, x.name));
+  c.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => c.close() }, t('cancel')), h('button', { type: 'button', class: 'btn primary danger', onclick: () => { c.close(); void getEngine().remove(x.id, true).then(changed, (er) => toast(String((er as Error).message ?? er), 'error')); } }, icon('trash'), t('epDeleteYes')));
+}
 function progressLine(x: Task): HTMLElement {
   const pct = x.state === 'done' ? 100 : x.total > 0 ? Math.round((x.done / x.total) * 100) : 0;
-  return h('div', { class: 'ep-sheet-prog' }, h('div', { class: 'task-bar' }, h('i', { style: { width: `${pct}%` } })), h('small', { class: 'src' }, x.state === 'done' ? t('downloaded') : t('downloading', { p: localDigits(pct) })));
+  return h('div', { class: 'ep-sheet-prog' }, h('div', { class: 'task-bar' }, h('i', { style: { width: `${pct}%` } })), h('small', { class: 'src' }, dlText(x)));
 }
 const idOf = (m: TvMeta, v?: TvEpisode) => (v ? `${m.id}:${v.season}:${v.episode}` : m.id);
 const titleOf = (m: TvMeta, v?: TvEpisode) => (v ? `${m.name} · S${String(v.season).padStart(2, '0')}E${String(v.episode).padStart(2, '0')}` : m.name);
@@ -248,7 +275,6 @@ function episodeMenu(m: TvMeta, v: TvEpisode, got: Task | undefined, seen: boole
   const row = (ic: string, label: string, fn: () => void, cls = '') => sh.body.append(h('button', { type: 'button', class: 'dest-row' + cls, onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow', dir: 'auto' }, label)));
   if (v.name) sh.body.append(h('p', { class: 'src', dir: 'auto' }, v.name));
   row('play', got?.state === 'done' ? t('play') : t('epWatchNow'), () => void watch(m, v));
-  if (!got) row('download', t('epDownloadBest'), () => void downloadBest(m, v));
   row('magnet', t('epChoose'), () => void releasesSheet(m, v));
   row(seen ? 'circle' : 'check', seen ? t('epMarkUnseen') : t('animeMarkSeen'), () => { lib.setSeen(epKey(m, v), !seen); changed(); });
   if (!seen && v.episode > 1) row('check', t('epMarkUpTo', { n: localDigits(v.episode) }), () => { for (const x of season) if (x.episode <= v.episode && cm.aired(x)) lib.setSeen(epKey(m, x), true); changed(); });

@@ -1,6 +1,6 @@
 // The TV & Movies add-on (the repository served from disk, the catalogue and the stream service answered by stubs, the desktop
 // bridge faked): installed from Settings, its tab, Discover, a series' page, an episode's releases — one added
-// with only its own file of the season pack —, and a pack's files chosen by hand.
+// with only its own file of the season pack —, a pack's files chosen by hand, and the episodes' download rings.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist'); const REPO = path.join(__dirname, '..', '..', '..', 'repo');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
@@ -26,7 +26,7 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
     { name: 'Torrentio\n720p', title: 'Night.Shift.S01E02.720p\n👤 40 💾 700 MB ⚙️ 1337x', infoHash: 'b'.repeat(40), behaviorHints: { videoSize: 7e8 } }] } }));
   await p.addInitScript(() => {
     const tasks = []; window.__added = [];
-    window.kurokawaTools = { platform: 'desktop', available: true, os: 'linux', ready: async () => ({}), list: async () => tasks, add: async (o) => { window.__added.push(o); return { id: 't' + window.__added.length, name: 'x', ...o }; }, pause: async () => {}, resume: async () => {}, remove: async () => {}, setFiles: async () => {}, setLimits: async () => {}, configure: async () => {}, open: async () => {}, defaultDir: async () => '/d', pickDir: async () => '/x', onTasks: (cb) => { cb(tasks); return () => {}; },
+    window.kurokawaTools = { platform: 'desktop', available: true, os: 'linux', ready: async () => ({}), list: async () => tasks, add: async (o) => { window.__added.push(o); return { id: 't' + window.__added.length, name: 'x', ...o }; }, pause: async () => {}, resume: async () => {}, remove: async () => {}, setFiles: async () => {}, setLimits: async () => {}, configure: async () => {}, open: async () => {}, defaultDir: async () => '/d', pickDir: async () => '/x', onTasks: (cb) => { window.__tasks = tasks; (window.__cbs ??= []).push(cb); window.__push = () => window.__cbs.forEach((f) => f([...tasks])); cb(tasks); return () => {}; },
       torrentInfo: async () => ({ name: 'Night.Shift.S01.1080p.WEB-DL', infoHash: 'a'.repeat(40), total: 1, files: [1, 2, 3].map((e) => ({ index: e - 1, path: `Night.Shift.S01.1080p.WEB-DL/Night.Shift.S01E0${e}.1080p.WEB-DL.mkv`, size: 1.4e9 })).concat([{ index: 3, path: 'Night.Shift.S01.1080p.WEB-DL/Sample/sample.mkv', size: 3e7 }]) }) };
   });
   await p.goto(`http://127.0.0.1:${port}/#/settings/addons`); await p.waitForSelector('.addon-row');
@@ -67,6 +67,14 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
   check('holding an episode opens its options', opts.some((x) => /Watch now/.test(x)) && opts.some((x) => /Mark watched up to episode 3/.test(x)));
   await p.locator('.ep-menu .dest-row', { hasText: 'Mark watched up to' }).click(); await p.waitForTimeout(300);
   check('marked watched up to it', (await p.$$('.ep-row.seen')).length === 3);
+  // The download ring: a running download's percentage, a failed one so badged, and a tap on the ring opens the delete sheet.
+  await p.evaluate(() => { const tk = (id, state, episode) => ({ id, kind: 'torrent', name: `Night.Shift.S01E0${episode}.mkv`, source: { magnet: 'magnet:?xt=urn:btih:' + 'c'.repeat(40) }, dir: '/d', state, done: 42, total: 100, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: `Night.Shift.S01E0${episode}.mkv`, size: 100, done: 42, priority: 1 }], meta: { imdbId: 'tt1234567', season: 1, episode } });
+    window.__tasks.push(tk('r1', 'downloading', 1), tk('f3', 'failed', 3)); window.__push(); });
+  await p.waitForSelector('.ep-row[data-se="1:1"] .ep-dl[data-st=downloading]', { timeout: 4000 }).catch(() => undefined);
+  check('a downloading episode: its ring at 42%', await p.$eval('.ep-row[data-se="1:1"] .ep-dl', (b) => b.dataset.st === 'downloading' && b.querySelector('.ep-dl-pct').textContent === '42').catch(() => false));
+  check('a failed episode: its ring and badge say so', await p.$eval('.ep-row[data-se="1:3"]', (r) => r.querySelector('.ep-dl').dataset.st === 'failed' && r.querySelector('.ep-badge.dl.fail')?.textContent === 'Failed').catch(() => false));
+  await p.click('.ep-row[data-se="1:1"] .ep-dl'); await p.waitForSelector('.sheet .btn.danger, .sheet .ep-del-opts', { timeout: 4000 }).catch(() => undefined);
+  check('a tap on a running ring opens the delete sheet', (await p.$$('.sheet .btn.danger, .sheet .ep-del-opts')).length > 0);
   // Schedule: the week's episodes from a schedule service, day by day; a show on your list first and under «Yours».
   {
     // (The three episodes must air TODAY by the UTC date the schedule is asked for: late in the UTC day «in 2–4 hours»
