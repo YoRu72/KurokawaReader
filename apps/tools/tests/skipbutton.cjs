@@ -116,6 +116,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const seek = (p, s) => p.evaluate((x) => { const v = document.querySelector('.kt-video'); v.currentTime = x; void v.play(); }, s);
   const visible = (p) => p.evaluate(() => { const b = document.querySelector('.kt-skipseg'); return !!b && !b.hidden && b.getBoundingClientRect().height > 0; });
   const rect = (p, sel) => p.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height }; }, sel);
+  // (The controls shown: on a computer by the mouse moved over the picture — its volume keys show a card of their own,
+  // not the controls (Harbor's) —; on a phone by the volume up and back down.)
+  const showControls = async (p, kind) => { if (kind === 'pc') { await p.mouse.move(600, 300); await p.mouse.move(640, 320); } else { await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowDown'); } };
   const apart = (a, b) => !a || !b || a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t;
 
   for (const [kind, lang] of [['pc', 'en'], ['pc', 'ar'], ['phone', 'en'], ['phone', 'ar']]) {
@@ -128,7 +131,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // (With the controls showing, and then hidden: never over them, never over the subtitle.)
     // (The controls shown by a key — the volume up and back down; «T», used here before, is the subtitles' own key now and
     // would take the line away.)
-    await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowDown'); await sleep(350);
+    await showControls(p, kind); await sleep(350);
     const withControls = { btn: await rect(p, '.kt-skipseg'), bar: await rect(p, '.kt-bottom'), cue: await rect(p, '.kt-subs:not(.top) .kt-cue'), hidden: await p.evaluate(() => document.querySelector('.kt-player').classList.contains('hide-ui')) };
     ok(`${tag}: controls shown: clear of them and of the subtitle`, !withControls.hidden && !!withControls.cue && apart(withControls.btn, withControls.bar) && apart(withControls.btn, withControls.cue), withControls);
     ok(`${tag}: tall enough to touch (≥ ${kind === 'pc' ? 40 : 48} px)`, withControls.btn && withControls.btn.h >= (kind === 'pc' ? 40 : 48), withControls.btn);
@@ -166,7 +169,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       ok('pc en: after ~10 s with the controls hidden it stays (quiet) while the part lasts', still);
       await p.$eval('.kt-skipseg-x', (b) => b.click()); await sleep(400);
       ok('pc en: its X puts it away', !(await visible(p)));
-      await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowDown'); await sleep(400);
+      await showControls(p, 'pc'); await sleep(400);
       ok('pc en: the controls shown → it is there, tucked into them', (await visible(p)) && (await p.$eval('.kt-skipseg', (b) => b.classList.contains('tucked'))));
       await sleep(4500); ok('pc en: «Undo skip» gone after 4 s', await p.$eval('.kt-skipundo', (u) => u.hidden));
     }
