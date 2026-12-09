@@ -4239,7 +4239,7 @@ export const ko: Partial<Strings> = {
   sdlSeeders: "시더 {n}",
   sdlMoreGroups: "다른 그룹 ({n})",
   sdlHevc: "HEVC 우선",
-  sdlHevcHint: "같은 화질에 더 작은 파일입니다. HEVC 판이 없는 화는 표시됩니다.",
+  sdlHevcHint: "HEVC(x265) 릴리스를 먼저 고릅니다. 대부분 파일이 더 작습니다. HEVC 판이 없는 화는 표시됩니다.",
   sdlQuality: "화질",
   sdlAnyRes: "상관없음",
   sdlBatchOffer: "{group}에 {n}화 전체 묶음이 있습니다 ({size}).",
@@ -4266,4 +4266,11 @@ export const ko: Partial<Strings> = {
   sdlNoneHint: "아직 화별 릴리스를 찾지 못했습니다. 한 화씩 받거나 다시 검색할 수 있습니다.",
   sdlOneByOne: "한 화씩 다운로드",
   // (SDL) END
+  // (EPDL) Episode download ring (src/views/epDlButton.ts)
+  epDlStart: "다운로드",
+  epDlQueued: "대기 중 · 탭하여 취소",
+  epDlCancelPct: "다운로드 중 {p}% · 탭하여 취소",
+  epDlPaused: "{p}%에서 일시정지됨 · 탭하여 재개",
+  epDlRetry: "다운로드 실패 · 탭하여 다시 시도",
+  // (EPDL) END
 };

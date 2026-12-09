@@ -4239,7 +4239,7 @@ export const ja: Partial<Strings> = {
   sdlSeeders: "シーダー {n}",
   sdlMoreGroups: "ほかのグループ（{n}）",
   sdlHevc: "HEVC を優先",
-  sdlHevcHint: "同じ画質でファイルが小さくなります。HEVC 版がない話には印が付きます。",
+  sdlHevcHint: "HEVC（x265）のリリースを優先します。多くはファイルが小さめです。HEVC 版がない話には印が付きます。",
   sdlQuality: "画質",
   sdlAnyRes: "指定なし",
   sdlBatchOffer: "{group} に全 {n} 話のバッチがあります（{size}）。",
@@ -4266,4 +4266,11 @@ export const ja: Partial<Strings> = {
   sdlNoneHint: "まだ各話のリリースが見つかりません。1話ずつ取得するか、もう一度検索できます。",
   sdlOneByOne: "1話ずつダウンロード",
   // (SDL) END
+  // (EPDL) Episode download ring (src/views/epDlButton.ts)
+  epDlStart: "ダウンロード",
+  epDlQueued: "待機中 · タップでキャンセル",
+  epDlCancelPct: "ダウンロード中 {p}% · タップでキャンセル",
+  epDlPaused: "{p}% で一時停止 · タップで再開",
+  epDlRetry: "ダウンロード失敗 · タップで再試行",
+  // (EPDL) END
 };

@@ -7,7 +7,7 @@ import type { AbMarks } from './abStrip';
 
 export type RepeatMode = PlayerPrefs['repeat'];
 /** The player's sheets, opened by id. `fab`: the chooser of what Frames/A-B opens. */
-export type SheetId = 'chapters' | 'bookmarks' | 'speed' | 'decoder' | 'zoom' | 'audio' | 'subs' | 'sleep' | 'quality' | 'cut' | 'capture' | 'jump' | 'info' | 'shortcuts' | 'fab';
+export type SheetId = 'chapters' | 'bookmarks' | 'speed' | 'decoder' | 'zoom' | 'audio' | 'subs' | 'sleep' | 'quality' | 'cut' | 'capture' | 'jump' | 'info' | 'shortcuts' | 'fab' | 'batch' | 'more';
 export type FramePadMode = 'frames' | 'shot';
 export interface PlayerChapter { start: number; end: number; title: string }
 
@@ -33,6 +33,19 @@ export interface PlayerApi {
   sheet(id: SheetId, at?: Event): void; flash(text: string, long?: boolean): void;
   /** The bars drawn again (a control's state changed). */
   redraw(): void;
+  // the chrome's own buttons
+  close(): void; neighbour(dir: number): void; nextEpisode(): void; rotateTurn(): void; toggleTimeEnd(): void;
+  /** The volume as heard (past 1 with the boost). */ level(): number;
+  batchCount(): number; runCustom(b: CustomButton): void;
+}
+export type CustomButton = PlayerPrefs['customButtons'][number];
+
+/** The bars around the picture — a phone's (chrome/phone.ts) or a computer's (pc/chrome.ts) —: the parts the player
+ *  paints, and their tools placed again. */
+export interface Chrome {
+  top: HTMLElement; bottom: HTMLElement; title: HTMLElement; clock: HTMLElement; seek: HTMLElement;
+  timeNow: HTMLElement; timeEnd: HTMLElement; playBtn: HTMLElement; nextEpBtn: HTMLElement;
+  drawTools(): void; drawCustom(): void; paintFull(on: boolean): void;
 }
 
 export const nextRepeat = (m: RepeatMode): RepeatMode => (m === 'off' ? 'one' : m === 'one' ? 'all' : 'off');

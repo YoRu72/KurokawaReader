@@ -29,6 +29,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
   // (Rows that only concern a phone — its system bars, its turn, its floating window, the brightness its finger sets, two
   // fingers' zoom —: not offered on a computer, where they would do nothing.)
   const phoneRows = touchRows;
+  const pcRows = (...r: HTMLElement[]): HTMLElement[] => (document.documentElement.classList.contains('pc') ? r : []);
   const taps: [TapAction, string][] = [['seek', t('tapSeek')], ['playpause', t('tapPlayPause')], ['chapter', t('tapChapter')], ['none', t('tapNothing')]];
   const group = (title: string, keys: K[], ...rows: HTMLElement[]) => h('details', { class: 'pp-group', 'data-g': String(keys[0]) }, h('summary', null, h('b', null, title)), ...rows,
     h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: (e: Event) => {
@@ -74,8 +75,9 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       pick(t('ppSingleTap'), 'singleTap', [['controls', t('ppSingleTapControls')], ['playpause', t('tapPlayPause')]]), num(t('doubleTapSeek'), 'doubleTapSeek', 3, 120), pick(t('tapLeft'), 'tapLeft', taps), pick(t('tapCentre'), 'tapCentre', taps), pick(t('tapRight'), 'tapRight', taps), num(t('doubleTapArea'), 'doubleTapArea', 15, 45, 5),
       sw(t('swipeSeek'), 'swipeSeek'), num(t('swipeSensitivity'), 'swipeSensitivity', 25, 400, 25, t('swipeSensitivityHint')), ...touchRows(sw(t('swipeVolume'), 'swipeVolume'), sw(t('swipeBrightness'), 'swipeBrightness'), sw(t('swapSides'), 'swapSides', t('swapSidesHint'))), ...phoneRows(sw(t('pinchZoom'), 'pinchZoom'), sw(t('ppPanZoomed'), 'panZoomed')), sw(t('ppSubtitleSwipe'), 'subtitleSwipe', t('ppSubtitleSwipeHint')),
       num(t('longPressSpeed'), 'longPressSpeed', 1.25, 8, 0.25), sw(t('holdSwipeSpeed'), 'holdSwipeSpeed', t('holdSwipeSpeedHint')), sw(t('rememberHoldSpeed'), 'rememberHoldSpeed')),
-    group(t('ppControls'), ['controlsTimeout', 'seekPreview', 'abMarker', 'abSeparate', 'shotOpens', 'frameSubs', 'clipSubs', 'skipAmount', 'skipSponsor', 'skipSilence', 'heatmap'],
-      num(t('controlsTimeout'), 'controlsTimeout', 1, 30, 0.5, t('secondsUnit')), sw(t('seekPreview'), 'seekPreview', t('seekPreviewHint')),
+    group(t('ppControls'), ['controlsTimeout', 'keyboardPauseShowsControls', 'seekPreview', 'abMarker', 'abSeparate', 'shotOpens', 'frameSubs', 'clipSubs', 'skipAmount', 'skipSponsor', 'skipSilence', 'heatmap'],
+      // (A phone's wait; a computer's bars keep another player's timings — chromeVis.ts —, a play or pause by key as set.)
+      ...phoneRows(num(t('controlsTimeout'), 'controlsTimeout', 1, 30, 0.5, t('secondsUnit'))), ...pcRows(sw(t('keyboardPauseShowsControls'), 'keyboardPauseShowsControls', t('keyboardPauseShowsControlsHint'))), sw(t('seekPreview'), 'seekPreview', t('seekPreviewHint')),
       // (The floating A|B marker: on a computer by default, on a phone once switched on.)
       h('label', { class: 'row switch-row' }, h('span', null, t('abMarkerSetting'), h('small', { class: 'src' }, t('abMarkerHint'))), h('input', { type: 'checkbox', 'data-pref': 'abMarker', checked: (p.abMarker ?? 'auto') === 'on' || ((p.abMarker ?? 'auto') === 'auto' && document.documentElement.classList.contains('pc')), onchange: (e: Event) => { set({ abMarker: (e.target as HTMLInputElement).checked ? 'on' : 'off' }); window.dispatchEvent(new Event('kt-abmarker')); } })),
       // (Frames and A/B are one tool; the old A/B button beside it when asked.)

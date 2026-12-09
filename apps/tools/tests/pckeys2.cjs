@@ -57,7 +57,7 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     await p.keyboard.press('Shift+Equal'); await p.waitForTimeout(150); const v3 = await vol();
     ok('player: - lowers the volume, = and + raise it', v1 < 0.5 && v2 > v1 && v3 > v2, { v1, v2, v3 });
     const rate = () => p.evaluate(() => document.querySelector('.kt-player video').playbackRate);
-    const box = await p.evaluate(() => { const r = document.querySelector('.kt-stage, .kt-player video').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    const box = await p.evaluate(() => { const r = document.querySelector('.kt-stage, .kt-player video').getBoundingClientRect(); return { x: r.left + r.width / 4, y: r.top + r.height / 2 }; });   // (beside the big play button: a mouse move shows the bars)
     // (A plain drag up: nothing.)
     const rb = await rate(); await p.mouse.move(box.x, box.y); await p.mouse.down(); await p.mouse.move(box.x, box.y - 60, { steps: 6 }); await p.mouse.move(box.x, box.y - 160, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(400);
     const r0 = await rate(); ok('player: a plain drag up leaves the speed', Math.abs(r0 - rb) < 0.001, { rb, r0 });

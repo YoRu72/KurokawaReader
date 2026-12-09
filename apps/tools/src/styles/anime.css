@@ -666,6 +666,8 @@ html.pc .kt-vol-slider { width: 0; opacity: 0; margin: 0; accent-color: #fff; cu
 html.pc .kt-vol:hover .kt-vol-slider, html.pc .kt-vol-slider:focus-visible { width: 96px; opacity: 1; }
 html.pc .kt-top { background: linear-gradient(rgb(0 0 0 / .78), rgb(0 0 0 / .35) 60%, transparent); padding-bottom: 28px; }
 html.pc .kt-bottom { background: linear-gradient(transparent, rgb(0 0 0 / .55) 35%, rgb(0 0 0 / .85)); padding-top: 40px; }
+/* (A computer: the pointer hidden over the playing picture while the bars are — chromeVis.ts.) */
+html.pc .kt-player.pcx.idle, html.pc .kt-player.pcx.idle * { cursor: none; }
 html.pc .kt-player .kt-top .icon-btn:hover, html.pc .kt-player .kt-bottom .icon-btn:hover { background: rgb(255 255 255 / .14); }
 html.pc .kt-player .kt-bottom .chip, html.pc .kt-player .kt-bottom .kt-chip { background: rgb(255 255 255 / .14); color: #fff; backdrop-filter: blur(8px); }
 html.pc .kt-player .kt-bottom .chip:hover, html.pc .kt-player .kt-bottom .kt-chip:hover { background: rgb(255 255 255 / .24); }

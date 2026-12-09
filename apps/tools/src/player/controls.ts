@@ -71,6 +71,9 @@ export function toolControls(api: PlayerApi): Control[] {
   ];
 }
 
+/** Your own button's word (another player's custom buttons). */
+export const customLabel = (b: PlayerPrefs['customButtons'][number]): string => (b.act === 'seek' ? `${(b.v ?? 0) > 0 ? '+' : '−'}${localDigits(Math.abs(b.v ?? 0))}s` : b.act === 'speed' ? `${localDigits(b.v ?? 1)}×` : b.act === 'jump' ? `→${fmtTime(b.v ?? 0)}` : b.act === 'ab' ? 'A/B' : b.act === 'shot' ? '📷' : b.act === 'sub' ? 'CC' : b.act === 'audio' ? '♪' : '⇥CC');
+
 type BarPrefs = Pick<PlayerPrefs, 'bar' | 'portraitTools' | 'abSeparate'>;
 /** The bottom bar's tools, in order: the bar's, a portrait screen's own after them, the separate A/B beside Frames/A-B. */
 export function barIds(p: BarPrefs, portrait: boolean): string[] {

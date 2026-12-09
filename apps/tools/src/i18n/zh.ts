@@ -4239,7 +4239,7 @@ export const zh: Partial<Strings> = {
   sdlSeeders: "{n} 个做种",
   sdlMoreGroups: "更多组（{n}）",
   sdlHevc: "优先 HEVC",
-  sdlHevcHint: "同画质文件更小。没有 HEVC 版本的集会被标出。",
+  sdlHevcHint: "优先选择 HEVC（x265）发布，多数文件更小。没有 HEVC 版本的集会被标出。",
   sdlQuality: "画质",
   sdlAnyRes: "不限",
   sdlBatchOffer: "{group} 有全部 {n} 集的合集（{size}）。",
@@ -4266,4 +4266,11 @@ export const zh: Partial<Strings> = {
   sdlNoneHint: "尚未找到各集的发布。你仍可逐集获取，或重新搜索。",
   sdlOneByOne: "逐集下载",
   // (SDL) END
+  // (EPDL) Episode download ring (src/views/epDlButton.ts)
+  epDlStart: "下载",
+  epDlQueued: "等待中 · 点按取消",
+  epDlCancelPct: "正在下载 {p}% · 点按取消",
+  epDlPaused: "已暂停于 {p}% · 点按继续",
+  epDlRetry: "下载失败 · 点按重试",
+  // (EPDL) END
 };

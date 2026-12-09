@@ -5330,7 +5330,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   sdlSeeders: "{n} seeders",
   sdlMoreGroups: "More groups ({n})",
   sdlHevc: "Prefer HEVC",
-  sdlHevcHint: "Smaller files at the same quality. Episodes with no HEVC copy are marked.",
+  sdlHevcHint: "HEVC (x265) releases first; most are smaller. Episodes with no HEVC copy are marked.",
   sdlQuality: "Quality",
   sdlAnyRes: "Any",
   sdlBatchOffer: "{group} has all {n} episodes in one batch ({size}).",
@@ -5357,6 +5357,13 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   sdlNoneHint: "No episode releases were found for it yet. You can still fetch the episodes one at a time, or search again.",
   sdlOneByOne: "Download episode by episode",
   // (SDL) END
+  // (EPDL) Episode download ring (src/views/epDlButton.ts)
+  epDlStart: "Download",
+  epDlQueued: "Waiting · tap to cancel",
+  epDlCancelPct: "Downloading {p}% · tap to cancel",
+  epDlPaused: "Paused at {p}% · tap to resume",
+  epDlRetry: "Download failed · tap to retry",
+  // (EPDL) END
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };
