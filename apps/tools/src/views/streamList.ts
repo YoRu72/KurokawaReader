@@ -144,8 +144,12 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     list.replaceChildren(...els); drawn = session?.version ?? -1;
   };
   let drawn = -1;
-  /** A change: the groups' (drawn again) or only cache answers (the badges put on the rows there). */
-  const update = () => { if (session && session.version === drawn) { for (const [s, el] of leads) if (el.isConnected) setCached(el, s); else leads.delete(s); } else draw(); };
+  /** A change: the groups' (drawn again) or only cache answers (the badges put on the rows there); the first two
+   *  cached streams' links prepared (src/streams/resolve.ts). */
+  const update = () => {
+    if (session && session.version === drawn) { for (const [s, el] of leads) if (el.isConnected) setCached(el, s); else leads.delete(s); } else draw();
+    const items = session?.items() ?? []; if (items.some((s) => cachedOn(s).length)) void import('../streams/resolve').then((R) => R.prepareTop(items, R.hintOf(o.target))).catch(() => undefined);
+  };
   async function load(fresh: boolean) {
     off?.(); off = null; drawn = -1; list.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner' })));
     try { session = await gather(o.target, { fresh }); off = session.subscribe(() => update()); }

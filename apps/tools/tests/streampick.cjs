@@ -17,7 +17,7 @@ const STUBS = {
   i18n: `export const t = (k, v) => k + (v ? JSON.stringify(v) : ''); export const localDigits = (n) => String(n);`,
   engine: `export const getEngine = () => ({});`, 'views/player': `export const canPlayExternally = () => false; export const openPlayer = async () => {};`,
   'streams/gather': `export const gather = async () => { throw new Error('not here'); };`,
-  'player/starting': `export const openStart = () => ({ status() {}, fail() {}, close() {}, cancelled: false });`, 'anime/stream': `export const playableUrl = async (s) => s.url;`,
+  'player/starting': `export const openStart = () => ({ status() {}, fail() {}, close() {}, cancelled: false });`, 'anime/stream': `export const playableUrl = async (s) => s.url;`, 'streams/resolve': `export const streamServices = async () => [];`,
 };
 const stubPlugin = { name: 'stubs', setup(b) {
   b.onResolve({ filter: /^\.\.?\// }, (a) => { const rel = path.relative(SRC, path.resolve(a.resolveDir, a.path)).replace(/\\/g, '/').replace(/\.ts$/, ''); return STUBS[rel] !== undefined ? { path: rel, namespace: 'stub' } : undefined; });

@@ -52,9 +52,10 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
   // ---- the preload: asked once per episode (the stream search and the catalogue stubbed)
   const gathered = [];
   const stub = { name: 'stubs', setup(b) {
-    b.onResolve({ filter: /^\.\/gather$|^\.\/pick$|^\.\.\/tv\/cinemeta$/ }, (a) => ({ path: a.path, namespace: 'stub' }));
+    b.onResolve({ filter: /^\.\/gather$|^\.\/pick$|^\.\/resolve$|^\.\.\/tv\/cinemeta$/ }, (a) => ({ path: a.path, namespace: 'stub' }));
     b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ loader: 'js', contents: a.path === './gather' ? 'exports.gather = async (t) => { globalThis.__gathered.push(t); return {}; };'
       : a.path === './pick' ? 'exports.pickPrefs = () => ({ preloadNextEpisodeSources: true, streamAutoPlayTimeoutSeconds: 3 });'
+      : a.path === './resolve' ? 'exports.warmSession = async () => {};'
       : 'exports.meta = async () => ({ id: "tt9", videos: [1, 2, 3].map((e) => ({ id: "tt9:1:" + e, season: 1, episode: e })) }); exports.aired = () => true;' })); } };
   globalThis.__gathered = gathered;
   const PL = await load('streams/preload.ts', [stub]);

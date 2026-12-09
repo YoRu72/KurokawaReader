@@ -5032,7 +5032,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   // Plugin repositories: the sources list, the warning before adding one, review of a changed plugin, settings
   pluginBadge: "Plugin", pluginUpdated: "Updated — review", pluginAccept: "Accept update", pluginAccepted: "Update accepted", pluginOffByRepo: "Turned off by its repository", pluginRepoWarnTitle: "Add a plugin repository?", pluginRepoWarn: "Code from this repository will run on this device, in a restricted sandbox: it can ask websites for streams, but it cannot reach your files, your other sources or the app. Only add repositories you trust.", pluginRepoOn: "Use this repository", pluginRepoError: "Last refresh failed: {why}", pluginScope: "Ask for streams from", pluginScopeAll: "All sources", pluginScopeAddons: "Installed add-ons only", pluginScopePlugins: "Plugins only", pluginTmdbKey: "Metadata key for plugins", pluginTmdbKeyHint: "Optional. Some plugins need a TMDB API key to look titles up; it is handed to plugins only.", pluginSettingsFail: "This plugin’s settings could not be opened.", pluginSelect: "Select option", pluginSkipped: "Plugins not asked: {why}",
   // The stream list, picking a stream by itself, failing over to the next (src/streams, src/views/streamList.ts)
-  streamBuiltin: "Built-in torrents", streamAllSources: "All sources", streamNoSources: "No sources are installed for streams.", streamNoCompatible: "None of the installed sources serves this title.", streamAllFailed: "Every source failed.", streamLast: "Last used", streamLastPct: "Last used · {p}%", streamOpenOther: "Open in another app", streamCantPlay: "This stream cannot be played here.", streamNoStart: "It did not start in time.", streamTryingNext: "Trying the next stream…", streamFellBack: "Moved to {name}", streamFallbackNone: "No other stream to try. ({why})", streamPickTitle: "Picking a stream", streamPickHint: "Watch now can start a stream by itself, and try the next one when it does not start.", streamPickMode: "Pick by itself", streamModeManual: "No — I choose", streamModeFirst: "The first stream", streamModeRegex: "The first that matches a pattern", streamPickFrom: "Pick from", streamPickAddons: "Only these add-ons", streamPickPlugins: "Only these plugins", streamPickAnyHint: "None ticked: all of them.", streamRegex: "Pattern", streamRegexHint: "Matched without regard to case against the source, the stream's name, label, description and address.", streamRegexPresets: "Presets", streamRegexBad: "This pattern is not valid.", streamRegexSlow: "This pattern could take too long on some streams.", streamRegexLong: "This pattern is too long.", streamRegexEmpty: "Write at least one letter or digit.", streamPresetDual: "Dual audio", streamPresetCached: "Cached links", streamPresetNoCam: "No camera copies", streamWait: "Wait for sources", streamWaitHint: "How long to wait for the sources before picking; it picks sooner once all have answered.", streamWaitNow: "At once", streamWaitAll: "As long as it takes", streamFallback: "Try the next stream when one does not start", streamFallbackHint: "Only for a stream picked by itself, in the app's own player.", streamFallbackMax: "Streams to try", streamFallbackWait: "Time to start", streamReuseLast: "Reuse the last link", streamReuseLastHint: "The same episode plays its last stream again, without the list.", streamReuseHours: "Keep it for", streamHoursN: "{n} h", streamBingePrefer: "Prefer the same release", streamBingePreferHint: "The next episode is picked from the same release group as the last.", streamBingeReuse: "Reuse the last episode's release", streamBingeReuseHint: "Its file name or hash is looked for first.", streamBingeFallback: "Pick normally when the release is missing", streamBingeFallbackHint: "Off: the list is shown instead.", streamPreload: "Find the next episode's streams early", streamPreloadHint: "Its sources are asked shortly before this one ends.", streamListTitle: "Stream list", streamListHint: "What each source's answer keeps.", streamSort: "Order", streamSortDefault: "As the source gives them", streamMinQuality: "Lowest quality", streamMaxResults: "At most per source", streamPerRes: "At most per quality", streamNoLimit: "No limit", streamSizeRange: "Size (GB)", streamSizeMin: "From", streamSizeMax: "To", streamCodecsOut: "Leave out codecs",
+  streamBuiltin: "Built-in torrents", streamAllSources: "All sources", streamNoSources: "No sources are installed for streams.", streamNoCompatible: "None of the installed sources serves this title.", streamAllFailed: "Every source failed.", streamLast: "Last used", streamLastPct: "Last used · {p}%", streamOpenOther: "Open in another app", streamCantPlay: "This stream cannot be played here.", streamNoStart: "It did not start in time.", streamTryingNext: "Trying the next stream…", streamFellBack: "Moved to {name}", streamFallbackNone: "No other stream to try. ({why})", streamPickTitle: "Picking a stream", streamPickHint: "Watch now can start a stream by itself, and try the next one when it does not start.", streamPickMode: "Pick by itself", streamModeManual: "No — I choose", streamModeFirst: "The first stream", streamModeRegex: "The first that matches a pattern", streamPickFrom: "Pick from", streamPickAddons: "Only these add-ons", streamPickPlugins: "Only these plugins", streamPickAnyHint: "None ticked: all of them.", streamRegex: "Pattern", streamRegexHint: "Matched without regard to case against the source, the stream's name, label, description and address.", streamRegexPresets: "Presets", streamRegexBad: "This pattern is not valid.", streamRegexSlow: "This pattern could take too long on some streams.", streamRegexLong: "This pattern is too long.", streamRegexEmpty: "Write at least one letter or digit.", streamPresetDual: "Dual audio", streamPresetCached: "Cached links", streamPresetNoCam: "No camera copies", streamWait: "Wait for sources", streamWaitHint: "How long to wait for the sources before picking; it picks sooner once all have answered.", streamWaitNow: "At once", streamWaitAll: "As long as it takes", streamFallback: "Try the next stream when one does not start", streamFallbackHint: "Only for a stream picked by itself, in the app's own player.", streamFallbackMax: "Streams to try", streamFallbackWait: "Time to start", streamReuseLast: "Reuse the last link", streamReuseLastHint: "The same episode plays its last stream again, without the list.", streamReuseHours: "Keep it for", streamHoursN: "{n} h", streamBingePrefer: "Prefer the same release", streamBingePreferHint: "The next episode is picked from the same release group as the last.", streamBingeReuse: "Reuse the last episode's release", streamBingeReuseHint: "Its file name or hash is looked for first.", streamBingeFallback: "Pick normally when the release is missing", streamBingeFallbackHint: "Off: the list is shown instead.", streamPreload: "Find the next episode's streams early", streamPreloadHint: "Its sources are asked shortly before this one ends.", streamDebridCached: "Play cached torrents through debrid", streamDebridCachedHint: "A torrent your debrid service already holds plays from the service instead of peer to peer; the first two in the list are prepared ahead.", streamDebridLink: "Getting the link from {service}…", streamListTitle: "Stream list", streamListHint: "What each source's answer keeps.", streamSort: "Order", streamSortDefault: "As the source gives them", streamMinQuality: "Lowest quality", streamMaxResults: "At most per source", streamPerRes: "At most per quality", streamNoLimit: "No limit", streamSizeRange: "Size (GB)", streamSizeMin: "From", streamSizeMax: "To", streamCodecsOut: "Leave out codecs",
   // The next episode's card in the player (src/streams/nextUp.ts)
   nextUpTitle: "Next: {name}", nextUpIn: "Starts in {n} s", nextUpPlay: "Play now", upNext: "Up next", noNextEpisode: "No next episode", nextUpManual: "Picking a stream by itself is off for the next episode.",
   // Cards, rows and the offline state (src/ui/cards.ts, src/ui/offline.ts)
@@ -5316,7 +5316,47 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   ppAbSeparateHint: "The A/B button on the bar too, beside Frames and A/B.",
   cutAbTrim: "A/B trimming",
   rotateScreen: "Rotate screen",
+  keyboardPauseShowsControls: "Show controls when pausing with the keyboard",
+  keyboardPauseShowsControlsHint: "Turn off to keep the controls hidden when you pause or resume with the keyboard.",
   // (DL1) END
+  // (SDL) Download season (src/views/seasonPackSheet.ts)
+  sdlTitle: "Download season",
+  sdlHint: "Pick one release group: every episode that is out is matched and downloaded from it, and any it lacks from the next best.",
+  sdlSearching: "Looking in {n} places…",
+  sdlGroupsFound: "{n} groups found",
+  sdlSmart: "Smart pick",
+  sdlGroup: "Release group",
+  sdlCoverage: "{n} of {m} episodes",
+  sdlSeeders: "{n} seeders",
+  sdlMoreGroups: "More groups ({n})",
+  sdlHevc: "Prefer HEVC",
+  sdlHevcHint: "Smaller files at the same quality. Episodes with no HEVC copy are marked.",
+  sdlQuality: "Quality",
+  sdlAnyRes: "Any",
+  sdlBatchOffer: "{group} has all {n} episodes in one batch ({size}).",
+  sdlTakeBatch: "Take the batch",
+  sdlPerEpisode: "Per episode",
+  sdlChange: "Change",
+  sdlPickTitle: "Episode {n}: choose a release",
+  sdlNotFound: "Not found yet",
+  sdlFlagOtherGroup: "from another group",
+  sdlFlagOtherLine: "other version",
+  sdlFlagNotHevc: "not HEVC",
+  sdlFlagOtherRes: "other quality",
+  sdlFlagFixed: "fixed (v2)",
+  sdlFlagManual: "chosen",
+  sdlFlagVariant: "dub / dual audio",
+  sdlTotal: "{n} episodes · {size}",
+  sdlDownloadAll: "Download all",
+  sdlAllHave: "Season downloaded",
+  sdlAdding: "Adding {n} of {m}…",
+  sdlPartial: "Queued {n} of {m}. The rest could not be added.",
+  sdlNoneQueued: "Could not queue these episodes.",
+  sdlAlready: "These episodes are already downloading.",
+  sdlNone: "No single release covers this season.",
+  sdlNoneHint: "No episode releases were found for it yet. You can still fetch the episodes one at a time, or search again.",
+  sdlOneByOne: "Download episode by episode",
+  // (SDL) END
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

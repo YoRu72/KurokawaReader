@@ -1,6 +1,7 @@
 // Settings → Streaming: picking a stream by itself (the mode, where from, a pattern with its presets, how long to
-// wait), the last link and the release group reused, the next episode's streams early, trying the next stream when
-// one does not start; and what the stream list keeps of each source (order, lowest quality, how many, size, codecs).
+// wait), the last link and the release group reused, the next episode's streams early, cached torrents through
+// debrid, trying the next stream when one does not start; and what the stream list keeps of each source (order,
+// lowest quality, how many, size, codecs).
 import { h, pickButton } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
@@ -49,6 +50,7 @@ export function streamPickRows({ row, toggle, rerender }: Kit): HTMLElement[] {
   if (p.streamAutoPlayPreferBingeGroup) out.push(toggle(t('streamBingeReuse'), p.streamAutoPlayReuseBingeGroup, (v) => setPick({ streamAutoPlayReuseBingeGroup: v }), t('streamBingeReuseHint')),
     toggle(t('streamBingeFallback'), p.streamAutoPlayNextEpisodeFallbackEnabled, (v) => setPick({ streamAutoPlayNextEpisodeFallbackEnabled: v }), t('streamBingeFallbackHint')));
   out.push(toggle(t('streamPreload'), p.preloadNextEpisodeSources, (v) => setPick({ preloadNextEpisodeSources: v }), t('streamPreloadHint')));
+  if (getSettings().addons.includes('debrid')) out.push(toggle(t('streamDebridCached'), p.streamDebridCached, (v) => setPick({ streamDebridCached: v }), t('streamDebridCachedHint')));
   // (The stream list: what each source's answer keeps.)
   const gb = (label: string, v: number, set: (n: number) => void) => h('label', { class: 'num-field' }, h('span', null, label), h('input', { type: 'number', min: '0', step: '0.5', inputmode: 'decimal', value: v ? String(v) : '', placeholder: '–', onchange: (e: Event) => set(Math.max(0, Number((e.target as HTMLInputElement).value.replace(',', '.')) || 0)) }));
   const codecs = h('div', { class: 'chip-row wrap' }); let out2 = [...c.codecsOut];

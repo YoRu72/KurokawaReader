@@ -2,7 +2,9 @@
 // wait setting says, the pick made once (the release group of the last episode first, then the first stream or the
 // first matching the pattern); nothing picked — the list. A picked stream that does not start (an error, or nothing
 // within the start-up time) gives way to the next one after it, from where it would have started, as many times as
-// set; a message names the source it moved to; Back stops it; the user's own choice is never replaced.
+// set; a message names the source it moved to; Back stops it; the user's own choice is never replaced. A torrent
+// cached on a debrid service plays from the service's link (./resolve.ts); not cached, or the service failing, peer
+// to peer as before — a refused key, an account not premium or too many requests said.
 import { toast } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { getSettings } from '../settings';
@@ -93,12 +95,13 @@ const ctxOf = (w: WatchTarget, prefs: PickPrefs): PickCtx => ({ prefs, torrents:
 
 /** One stream started: kept as the last link and the release group; a picked one with failover when that is on. */
 export async function play(w: WatchTarget, s: StreamItem, prefs: PickPrefs = pickPrefs(), o: { auto: boolean; session: Session | null; run?: FallbackRun }): Promise<void> {
-  const key = lastKeyFor(w); saveLastLink(key, s); if (s.bingeGroup) saveBinge(w.parentId, s);
+  // (Kept without the services' cache answers: by the time it is played again they are asked afresh.)
+  const key = lastKeyFor(w); saveLastLink(key, { ...s, cached: {} }); if (s.bingeGroup) saveBinge(w.parentId, s);
   let run = o.run; const active = o.auto && fallbackActive(prefs, external());
   if (active && !run) { run = new FallbackRun(prefs.streamAutoPlayFallbackMaxSources); run.mark(s, false); }
   const startup: Startup | undefined = active && run ? { ms: prefs.streamAutoPlayFallbackStartupTimeoutSeconds * 1000, fail: (why) => failOver(w, s, prefs, run!, o.session, why) } : undefined;
   if (s.url) await playUrl(w, s, startup);
-  else if (s.infoHash) await w.torrent(s.release, startup);
+  else if (s.infoHash) await playHash(w, s, startup);
   else { toast(t('streamCantPlay'), 'error'); w.list(); }
 }
 /** The next stream after a failed one, or the end: its last link forgotten and the reason shown. */
@@ -117,10 +120,32 @@ function failOver(w: WatchTarget, failed: StreamItem, prefs: PickPrefs, run: Fal
   })();
   return true;
 }
-async function playUrl(w: WatchTarget, s: StreamItem, startup?: Startup): Promise<void> {
+async function playHash(w: WatchTarget, s: StreamItem, startup?: Startup): Promise<void> {
+  const R = await import('./resolve'); const services = await R.streamServices();
+  if (services.length) {
+    const { openStart } = await import('../player/starting');
+    const ac = new AbortController(); const hint = R.hintOf(w);
+    const start = openStart({ title: w.title, meta: w.meta, onCancel: () => ac.abort() }); start.status(t('streamDebridLink', { service: services[0].name }));
+    await R.checkCached(s, services, ac.signal);
+    const holder = services.find((d) => s.cached?.[d.id] === true);
+    if (holder) start.status(t('streamDebridLink', { service: holder.name }));
+    const r = holder ? await R.resolveViaDebrids(s, services, ac.signal, hint) : null;
+    if (start.cancelled) return;
+    if (r?.ok) {
+      // (The link failing to start is let go, so the next try asks the service again.)
+      const up: Startup | undefined = startup && { ms: startup.ms, fail: (why) => { R.dropPrepared(s, r.via, hint); return startup.fail(why); } };
+      await playUrl(w, { ...s, url: r.data.url, headers: undefined, filename: r.data.name, ...(r.data.size ? { videoSize: r.data.size } : {}) }, up, start);
+      return;
+    }
+    start.close();
+    const why = r && R.accountTrouble(r); if (why) toast(why, 'error', 6000);
+  }
+  await w.torrent(s.release, startup);
+}
+async function playUrl(w: WatchTarget, s: StreamItem, startup?: Startup, opened?: import('../player/starting').Start): Promise<void> {
   const { openPlayer } = await import('../views/player'); const { openStart } = await import('../player/starting');
   const headers = s.headers ?? {}; const label = s.filename || s.release.title || w.title;
-  const start = openStart({ title: w.title, meta: w.meta, onCancel: () => undefined }); start.status(t('streamStarting'));
+  const start = opened ?? openStart({ title: w.title, meta: w.meta, onCancel: () => undefined }); start.status(t('streamStarting'));
   const meta = { ...(w.meta ?? {}), provider: s.sourceName, ...(s.filename ? { filename: s.filename } : {}), ...(s.videoSize ? { videoSize: s.videoSize } : {}) } as Task['meta'];
   const inAppUrl = async () => { const S = await import('../anime/stream'); return S.playableUrl({ url: s.url!, type: /\.m3u8(\?|$)/i.test(s.url!) ? 'm3u8' : 'mp4' } as never, headers); };
   await openPlayer('', label, { meta, origin: { url: s.url!, headers, hls: /\.m3u8(\?|$)/i.test(s.url!) }, inAppUrl, start, another: w.list, retry: () => void playUrl(w, s, startup), ...(startup ? { startup } : {}) });

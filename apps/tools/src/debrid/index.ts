@@ -410,12 +410,14 @@ export function debridMessage(service: string, r: DebridFail): string {
 /** The data of a result, or its message thrown. */
 export function orThrow<T>(s: { name: string }, r: DebridResult<T>): T { if (!r.ok) throw new Error(debridMessage(s.name, r)); return r.data; }
 
+// (One client per key: what it learnt — TorBox's torrent ids — and the links prepared with it stay its own.)
+const made = new Map<string, Debrid>();
 /** The services with a key, the preferred one first. */
 export async function debridServices(): Promise<Debrid[]> {
   const ix = await loadIndex().catch(() => null); const e = ix?.addons.find((a) => a.id === 'debrid'); if (!e || !getSettings().addons.includes('debrid')) return [];
   const s = addonSettings(e); const out: Debrid[] = [];
   const order = ([String(s.preferred ?? ''), 'realdebrid', 'alldebrid', 'premiumize', 'torbox'] as string[]).filter((x, i, a) => x && a.indexOf(x) === i) as DebridId[];
-  for (const id of order) { const key = String(s[`${id}Key`] ?? '').trim(); if (key && MAKERS[id]) out.push(MAKERS[id](key)); }
+  for (const id of order) { const key = String(s[`${id}Key`] ?? '').trim(); if (!key || !MAKERS[id]) continue; const k = `${id}:${key}`; let d = made.get(k); if (!d) made.set(k, (d = MAKERS[id](key))); out.push(d); }
   return out;
 }
 export const debridOn = (): boolean => getSettings().addons.includes('debrid');

@@ -22,13 +22,15 @@ export interface PickPrefs {
   streamAutoPlayFallbackOnFailure: boolean; streamAutoPlayFallbackMaxSources: number; streamAutoPlayFallbackStartupTimeoutSeconds: number;
   streamReuseLastLinkEnabled: boolean; streamReuseLastLinkCacheHours: number;
   preloadNextEpisodeSources: boolean;
+  /** A torrent cached on a debrid service played from the service, not peer to peer. */
+  streamDebridCached: boolean;
 }
 export const PICK_DEFAULT: PickPrefs = {
   streamAutoPlayMode: 'MANUAL', streamAutoPlaySource: 'ALL_SOURCES', streamAutoPlaySelectedAddons: [], streamAutoPlaySelectedPlugins: [],
   streamAutoPlayRegex: '', streamAutoPlayTimeoutSeconds: 3, streamAutoPlayNextEpisodeEnabled: false, streamAutoPlayNextEpisodeFallbackEnabled: true,
   streamAutoPlayPreferBingeGroup: true, streamAutoPlayReuseBingeGroup: false,
   streamAutoPlayFallbackOnFailure: false, streamAutoPlayFallbackMaxSources: 3, streamAutoPlayFallbackStartupTimeoutSeconds: 15,
-  streamReuseLastLinkEnabled: false, streamReuseLastLinkCacheHours: 24, preloadNextEpisodeSources: false,
+  streamReuseLastLinkEnabled: false, streamReuseLastLinkCacheHours: 24, preloadNextEpisodeSources: false, streamDebridCached: true,
 };
 const nearest = (v: number, steps: number[]) => steps.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a), steps[0]);
 /** Stored settings brought into their allowed values (a wait snapped to the nearest step). */
@@ -49,7 +51,7 @@ export function normalizePick(p: Partial<PickPrefs> | undefined): PickPrefs {
     streamAutoPlayFallbackStartupTimeoutSeconds: Math.max(5, Math.min(45, Math.round((Number(x.streamAutoPlayFallbackStartupTimeoutSeconds) || 15) / 5) * 5)),
     streamReuseLastLinkEnabled: b(x.streamReuseLastLinkEnabled, false),
     streamReuseLastLinkCacheHours: Math.max(1, Math.min(168, Math.round(Number(x.streamReuseLastLinkCacheHours) || 24))),
-    preloadNextEpisodeSources: b(x.preloadNextEpisodeSources, false),
+    preloadNextEpisodeSources: b(x.preloadNextEpisodeSources, false), streamDebridCached: b(x.streamDebridCached, true),
   };
 }
 export const pickPrefs = (): PickPrefs => normalizePick(getSettings().streamPick);

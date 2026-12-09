@@ -149,7 +149,9 @@
   },
   "tools": {
     "playercontrols.cjs": 3,
+    "pcchrome.cjs": 1,
     "seasonpack.cjs": 1,
+    "debridplay.cjs": 1,
     "addoncatalog.cjs": 1,
     "addonrows.cjs": 4,
     "audiopreset.cjs": 1,

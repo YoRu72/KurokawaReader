@@ -1,6 +1,7 @@
 // The next episode's streams asked for before this one ends (Settings → Streaming, off by default): the same
 // search the page would start, kept as its session, so «Watch now» on the next episode has its answers at once.
-// Only an episode that has aired, and only online.
+// Only an episode that has aired, and only online. With streaming through debrid, its streams are checked with the
+// services and its first two cached links prepared (./resolve.ts), so it starts at once.
 import { gather } from './gather';
 import { pickPrefs } from './pick';
 
@@ -14,11 +15,13 @@ export async function preloadNextSources(m: { anilistId?: number; imdbId?: strin
     const cm = await import('../tv/cinemeta'); const meta = await cm.meta('series', m.imdbId);
     const vs = (meta.videos ?? []).filter((v) => v.season > 0); const i = vs.findIndex((v) => v.season === m.season && v.episode === m.episode); const next = i >= 0 ? vs[i + 1] : undefined;
     if (!next || !cm.aired(next)) return;
-    await gather({ kind: 'title', type: 'series', metaId: meta.id, season: next.season, episode: next.episode, videoId: next.id, tmdbId: meta.tmdb });
+    const s = await gather({ kind: 'title', type: 'series', metaId: meta.id, season: next.season, episode: next.episode, videoId: next.id, tmdbId: meta.tmdb });
+    await (await import('./resolve')).warmSession(s, { season: next.season, episode: next.episode });
   } else if (m.anilistId) {
     const al = await import('../anilist'); const a = await al.media(m.anilistId);
     const aired = a.nextAiring ? a.nextAiring.episode - 1 : a.episodes ?? 0; if (aired && m.episode + 1 > aired) return;
     const { buildQuery } = await import('../anime/providers');
-    await gather({ kind: 'anime', query: await buildQuery(a, m.episode + 1) });
+    const s = await gather({ kind: 'anime', query: await buildQuery(a, m.episode + 1) });
+    await (await import('./resolve')).warmSession(s);
   }
 }
