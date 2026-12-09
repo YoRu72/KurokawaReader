@@ -6,17 +6,24 @@ import { h, icon, iconButton, toast, openSheet, pickButton, pickSheet } from '..
 import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { getPrefs, updatePrefs, remember, memoryOf, timingTrackOf, sameSubTrack, type PlayerPrefs, type VideoMemory } from './prefs';
-import { parseCues, cuesAt, sniffFormat, decodeSubtitle, createAssRenderer, langOfTrack, cuesToSrt, type Cue, type AssRenderer } from './subs';
+import { parseCues, cuesAt, sniffFormat, decodeSubtitleDetailed, createAssRenderer, langOfTrack, cuesToSrt, type Cue, type AssRenderer } from './subs';
 import { request } from '../http';
 import { ktPlugin } from '../native';
 import { siblingFiles, readLocal } from './files';
-import { langRankOf } from './langPrefs';
+import { normLang } from './langPrefs';
 import { ISO3 } from './engine';
+import { pickSubtitle, pickForced, langsFor, subsOffFor, shouldSwitch, langScore, isForcedTrack, type SubCand } from './subPick';
+import { readShow, writeShow, type ShowSubMem } from './showMem';
+import { initialToggle, pressT, arrived, matchDescs, descScore, carryOff, carriedOff, dropCarry, type ToggleState, type SubDesc } from './subToggle';
+import { subPrefs, setSubPrefs } from './subPrefs';
+import { sdhFilterAllowed, stripSdhCue, isSdhTrack } from './sdh';
+import { SUB_LIMITS } from './subPack';
 import type { MpvControl } from './mpv';
 import { toggleSlots, sameSlot, type Slot } from './subSelect';
 import type { PlayerSource } from './source';
 
-export interface SubTrack { id: string; name: string; lang?: string; cues: Cue[]; ass?: string; fmt: string; /** Its file on the device, when it is one (fonts beside it are looked for there). */ path?: string }
+export interface SubTrack { id: string; name: string; lang?: string; cues: Cue[]; ass?: string; fmt: string; /** Its file on the device, when it is one (fonts beside it are looked for there). */ path?: string;
+  /** The file's (or source's) default and forced flags. */ default?: boolean; forced?: boolean; /** Taken by itself only when nothing else is (a lone file beside the video). */ lastResort?: boolean }
 /** What the subtitles need of the player around them. */
 export interface SubsCtx {
   P: PlayerPrefs; src: PlayerSource; video: HTMLVideoElement; mpv: MpvControl | null; root: HTMLElement; title: HTMLElement;
@@ -61,7 +68,14 @@ export function subtitlesPart(c: SubsCtx) {
   const fmtDelay = (v: number): string => { const a = Math.abs(v) < 0.005 ? 0 : Math.abs(v); return `${a && v > 0 ? '+' : a && v < 0 ? '−' : ''}${localDigits(a ? String(Number(a.toFixed(2))) : '0')} s`; };
   function drawSubs(c: number) {
     const tm = subTime(c);
-    const render = (box: HTMLElement, tr: SubTrack | null, topOnly: boolean | null) => { if (!tr || (tr.ass && ass && tr === current)) { if (box.firstChild) box.replaceChildren(); delete box.dataset.last; return; } const cs = cuesAt(tr.cues, tm).filter((x) => topOnly === null || !!x.top === topOnly); const html = cs.map((x) => x.text).join('\n'); if (box.dataset.last === html) return; box.dataset.last = html; box.replaceChildren(...cs.map((x) => h('span', { class: 'kt-cue', dir: getPrefs().subForceLtr ? 'ltr' : 'auto' }, ...x.text.split('\n').flatMap((l, i) => (i ? [h('br'), l] : [l]))))); };
+    const render = (box: HTMLElement, tr: SubTrack | null, topOnly: boolean | null) => {
+      if (!tr || (tr.ass && ass && tr === current)) { if (box.firstChild) box.replaceChildren(); delete box.dataset.last; return; }
+      // (S3: the sound descriptions taken out when asked — never on signs or a non-Latin language.)
+      const sdh = subPrefs().hideSdh && sdhFilterAllowed({ forced: tr.forced, lang: langOfTrack(tr) });
+      const texts = cuesAt(tr.cues, tm).filter((x) => topOnly === null || !!x.top === topOnly).map((x) => (sdh ? stripSdhCue(x.text) : x.text)).filter(Boolean);
+      const html = texts.join('\n'); if (box.dataset.last === html) return; box.dataset.last = html;
+      box.replaceChildren(...texts.map((tx) => h('span', { class: 'kt-cue', dir: getPrefs().subForceLtr ? 'ltr' : 'auto' }, ...tx.split('\n').flatMap((l, i) => (i ? [h('br'), l] : [l])))));
+    };
     render(subBox, current, secondary ? null : false); if (secondary) render(subTop, secondary, null); else render(subTop, current, true);
     root.classList.toggle('has-sub2', !!secondary);
   }
@@ -74,7 +88,44 @@ export function subtitlesPart(c: SubsCtx) {
     if (p.accent) st.setProperty('--kt-accent', p.accent); else st.removeProperty('--kt-accent');
     st.setProperty('--kt-dim', String(p.controlsDim / 100)); root.dataset.seek = p.seekStyle; root.dataset.size = p.controlSize;
     title.hidden = !p.showTitle; root.classList.toggle('no-chapter-marks', !p.chapterMarks);
+    // (A: the same style reaches what is not drawn by the page's CSS — mpv's own options, the styled renderer's
+    // dialogue styles — at once, nothing reopened.)
+    if (mpv) void import('./assStyle').then((A) => { for (const [n, v] of A.mpvSubProps(readerStyle(), subPrefs().assStyle, { sdh: subPrefs().hideSdh && mpvSdhAllowed(), plainAss: !!getPrefs().mpvAssPlain })) mpv.set(n, v as string); });
+    void applyAssStyle();
   }
+  /** The reader's subtitle style, as assStyle.ts takes it (the font left to «In styled subtitles too»). */
+  function readerStyle(): import('./assStyle').ReaderStyle { const p = getPrefs(); return { size: p.subSize, pos: p.subPos, color: p.subColor, outline: p.subOutline, outlineWidth: p.subOutlineWidth, background: p.subBackground, bgOpacity: p.subBgOpacity / 100, bold: p.subBold, italic: p.subItalic, font: '' }; }
+  /** mpv's sub-filter-sdh only where it is safe: the track on is not forced and in a Latin-script language. */
+  function mpvSdhAllowed(): boolean { const sid = mpv?.sid() ?? 0; const tr = mpv?.tracks().find((x) => x.type === 'sub' && x.id === sid); return sdhFilterAllowed(tr ? { forced: /\bforced\b/i.test(tr.title ?? ''), lang: tr.lang } : current ? { forced: current.forced, lang: langOfTrack(current) } : null); }
+  /* ---------- A/C: the styled renderer's dialogue styles follow the reader's style (assStyle.ts), live ---------- */
+  let assHead: { tr: SubTrack; head: import('./assStyle').AssHead } | null = null;
+  let assBase: { idx: number; name: string; base: Record<string, unknown> }[] | null = null; const assSent = new Map<number, string>();
+  const STYLE_KEYS = ['FontName', 'FontSize', 'PrimaryColour', 'OutlineColour', 'BackColour', 'Bold', 'Italic', 'BorderStyle', 'Outline', 'Shadow', 'MarginV'];
+  /** How far above the picture's bottom edge the lines must stay: above the controls while they show (C). */
+  function clearPx(): number {
+    if (root.classList.contains('hide-ui')) return 0;
+    const bar = parseFloat(root.style.getPropertyValue('--kt-bottom-h')) || 0; const vb = parseFloat(root.style.getPropertyValue('--vr-b')) || 0;
+    return bar ? Math.max(0, bar + 10 - vb) : 0;
+  }
+  let assApplying: Promise<void> | null = null; let assAgain = false;
+  async function applyAssStyle(): Promise<void> {
+    if (assApplying) { assAgain = true; return assApplying; }
+    assApplying = (async () => {
+      do {
+        assAgain = false; const r = ass; const tr = current; if (!r || !tr?.ass) return;
+        const A = await import('./assStyle'); if (assHead?.tr !== tr) assHead = { tr, head: A.readAssHead(tr.ass) };
+        if (!assBase) { const st = await r.styles(); if (r !== ass) continue; assBase = st.map((x, idx) => ({ idx, name: String(x.Name ?? ''), base: Object.fromEntries(STYLE_KEYS.map((k) => [k, x[k]])) })); }
+        const clear = subPrefs().assStyle === 'override' ? clearPx() : 0; root.dataset.assClear = String(Math.round(clear));   // (what the dialogue clears now: tests read it)
+        const patches = A.stylePatches(assHead.head, readerStyle(), subPrefs().assStyle, clear, parseFloat(root.style.getPropertyValue('--vr-h')) || 0, assFaces);
+        for (const b of assBase) { const want = { ...b.base, ...(patches[b.name] ?? {}) }; const k = JSON.stringify(want); if (assSent.get(b.idx) === k) continue; assSent.set(b.idx, k); r.setStyle(b.idx, want); }
+      } while (assAgain);
+    })().finally(() => { assApplying = null; });
+    return assApplying;
+  }
+  // (C: the controls shown or hidden, the picture resized — the dialogue moved again, with override on only.)
+  let liftKey = ''; let liftRaf = 0;
+  const liftWatch = new MutationObserver(() => { if (liftRaf) return; liftRaf = requestAnimationFrame(() => { liftRaf = 0; const k = `${clearPx()}|${root.style.getPropertyValue('--vr-h')}`; if (k === liftKey) return; liftKey = k; if (ass && subPrefs().assStyle === 'override') void applyAssStyle(); }); });
+  liftWatch.observe(root, { attributes: true, attributeFilter: ['class', 'style'] });
   applySubStyle(); drawCustom();
   const nudgeSub = (d: number) => { subDelay = clampDelay(subDelay + d); applyTiming(); remember(key, { subDelay, subTimingTrack: timingKey() }); flashText(t('subDelayNow', { s: subDelay.toFixed(2) })); };
   /** The line before or after the one on screen (another player's subtitle seek; mpv's Ctrl+arrows). */
@@ -97,7 +148,7 @@ export function subtitlesPart(c: SubsCtx) {
     if (!tr) { tr = { id, name: `${src.name} → ${label}`, lang: target, cues: src.cues.map((c) => ({ ...c, text: '' })), fmt: 'srt' }; tracks = [...tracks, tr]; }
     // (What was translated before — of this very subtitle — is kept on the device and taken up where it stopped.)
     const { loadSaved, saveTranslation } = await import('./subtr'); const saved = await loadSaved(src, target); if (saved) saved.forEach((tx, i) => { if (tx && tr!.cues[i] && !tr!.cues[i].text) tr!.cues[i].text = tx; });
-    secondary = keepOriginal ? src : null; await useTrack(tr);
+    byHand(); secondary = keepOriginal ? src : null; await useTrack(tr);
     const now = video.currentTime; const order = src.cues.map((_, i) => i).filter((i) => !tr!.cues[i].text).sort((a, b) => { const fa = src.cues[a].end >= now, fb = src.cues[b].end >= now; return fa === fb ? src.cues[a].start - src.cues[b].start : fa ? -1 : 1; });
     let done = src.cues.length - order.length;
     try {
@@ -133,9 +184,9 @@ export function subtitlesPart(c: SubsCtx) {
   // (The reader's font folder read again in the background when it changed — once per app start.)
   void import('./fontDir').then((D) => D.autoRescan()).catch(() => undefined);
   /** The last styled subtitle's fonts: where each came from, and the names found nowhere (drawn in the default). */
-  let fontReport: import('./fontResolve').FontReport | null = null; let fallbackNow = '';
+  let fontReport: import('./fontResolve').FontReport | null = null; let fallbackNow = ''; let assFaces: Record<string, string> = {};
   async function useTrack(tr: SubTrack | null) {
-    current = tr; timingFor(tr); ass?.free(); ass = null; dropFontUrls(); subBox.replaceChildren(); subTop.replaceChildren(); delete subBox.dataset.last; delete subTop.dataset.last;
+    current = tr; timingFor(tr); ass?.free(); ass = null; assBase = null; assSent.clear(); dropFontUrls(); subBox.replaceChildren(); subTop.replaceChildren(); delete subBox.dataset.last; delete subTop.dataset.last;
     const SF = await import('./subFont'); const styled0 = tr?.ass ? SF.styledText(tr.ass) : '';
     // (A scale from «Sync to speech»: mpv takes it as sub-speed; the page's styled renderer has none, so its times are scaled.)
     const styled = styled0 && !mpv && speedNow() !== 1 ? (await import('./subsync')).scaleAssTimes(styled0, speedNow()) : styled0;
@@ -149,11 +200,11 @@ export function subtitlesPart(c: SubsCtx) {
       // renderer's own Latin-only face. The addresses made here are let go with the renderer.)
       const FS = await import('./fontSources'); const made: string[] = [];
       const rf = await FS.rendererFonts(styled, await fontCtx(tr), made).catch(() => null); if (c.gone()) { for (const u of made) URL.revokeObjectURL(u); return; } trackFonts.push(...made);
-      fontReport = rf?.report ?? null; fallbackNow = rf?.fallback.family ?? ''; window.dispatchEvent(new CustomEvent('kt-fontreport')); wantOnline();
+      fontReport = rf?.report ?? null; fallbackNow = rf?.fallback.family ?? ''; assFaces = rf?.faces ?? {}; window.dispatchEvent(new CustomEvent('kt-fontreport')); wantOnline();
       if (current !== tr || c.gone()) { dropFontUrls(); return; }
       const fallback = rf?.fallback ?? { name: 'kt uthman', url: new URL((await import('../assets/fonts/UthmanTN1.woff2')).default, new URL('assets/', document.baseURI)).href };
-      const r = await createAssRenderer(video, assCanvas, rf?.ass ?? styled, rf?.urls ?? [], {}, fallback); if (current !== tr || c.gone()) { r?.free(); return; }
-      ass = r; if (ass) { ass.setOffset(-subDelay); assCanvas.hidden = false; } else { assCanvas.hidden = true; noteAssPlain(); } } else { assCanvas.hidden = true; fontReport = null; }
+      const r = await createAssRenderer(video, assCanvas, styled, rf?.urls ?? [], {}, fallback); if (current !== tr || c.gone()) { r?.free(); return; }
+      ass = r; if (ass) { ass.setOffset(-subDelay); assCanvas.hidden = false; void applyAssStyle(); } else { assCanvas.hidden = true; noteAssPlain(); } } else { assCanvas.hidden = true; fontReport = null; }
     remember(key, { sub: tr?.id }); if (tr) wantPlaceholder();
     // (Chosen while paused: the line of this moment shown now, not at the next play or seek.)
     drawSubs(video.currentTime);
@@ -213,18 +264,73 @@ export function subtitlesPart(c: SubsCtx) {
   // rebuilds its renderer once — the track stays on —; the page's styled renderer is built again.
   const onFontsReady = (e: Event) => { if (c.gone()) { window.removeEventListener('kt-fonts-ready', onFontsReady); return; } if ((e as CustomEvent<{ placeholder?: boolean }>).detail?.placeholder && !getPrefs().subFont) { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); fontChanged(); return; } if (mpv && (e as CustomEvent<{ online?: boolean }>).detail?.online) { if (current?.ass) { const tr = current; void import('./subFont').then((SF) => reportFonts(tr, SF.styledText(tr.ass!))); } else { inFileFor = 0; void inFileReport(); } } else if (mpv) { void import('./subFont').then((SF) => SF.mpvFontsReady((n, v) => mpv.set(n, v))); inFileFor = 0; void inFileReport(); } else if (current?.ass) void useTrack(current); };
   window.addEventListener('kt-fonts-ready', onFontsReady);
-  function cycleSub() { chosenByHand = true; if (!tracks.length) { void subsSheet(); return; } const i = current ? tracks.indexOf(current) : -1; const nx = tracks[i + 1] ?? null; void useTrack(nx); if (nx) flashText(nx.name); }
-  // (The subtitle in the first of the preferred languages that came is the one shown — unless one was chosen by
-  // hand, or this video's own choice was remembered.)
+  function cycleSub() { byHand(); if (!tracks.length) { void subsSheet(); return; } const i = current ? tracks.indexOf(current) : -1; const nx = tracks[i + 1] ?? null; void useTrack(nx); if (nx) { showChose(nx); flashText(nx.name); } }
+  /* ---------- S1: which subtitle comes on by itself (subPick.ts), the show's memory (showMem.ts) ---------- */
+  // (Nothing is turned on by itself once a subtitle was chosen by hand — the menu, a file, a search, T —, or this
+  // video's own choice was remembered.)
   let chosenByHand = false;
   /** The video's own subtitles (inside the file, or the ones its source came with), by track id. */
   const ownTracks = new Set<string>();
-  const langRank = (tr: SubTrack): number => langRankOf(langOfTrack(tr), getSettings().subLangs ?? []);
-  function offer(tr: SubTrack, fallback: boolean): void {
-    if (chosenByHand || mem?.subsHidden) return;   // (PLY2b: left off on this video — T brings them back)
-    if (mem?.sub && current?.id === mem.sub) return;
-    if (mem?.sub === tr.id) { void useTrack(tr); return; }
-    if (!current ? langRank(tr) < 999 || fallback : langRank(tr) < langRank(current)) void useTrack(tr);
+  /** The page's tracks the automatic pick may choose among (the video's own, beside it, its source's). */
+  const offered = new Set<string>();
+  /** The slot the automatic pick turned on ('page:<id>' / 'mpv:<n>'). */
+  let autoId: string | null = null;
+  /** T's state (subToggle.ts) and the descriptions it waits for (a T-off carried from the previous episode). */
+  let toggle: ToggleState = initialToggle(); let waitingDescs: SubDesc[] = [];
+  /** The show this video is an episode of, and what it remembers (read once its key is known). */
+  let showKey: string | undefined; let show: ShowSubMem | null = null; let showReady: Promise<void> = Promise.resolve();
+  /** Off at the open: this video was left off, the show was turned off in the menu, or «Start with subtitles off». */
+  const offAtOpen = (): boolean => !!mem?.subsHidden || subsOffFor(show, subPrefs().startOff) || waitingDescs.length > 0;
+  /** Nothing on now, and nothing should come on by itself. */
+  const offNow = (): boolean => !slotsNow().length && (!!toggle.stash || (!chosenByHand && offAtOpen()));
+  /** A choice by hand: the automatic pick and T's moment let go. */
+  function byHand(): void { chosenByHand = true; toggle = initialToggle(); waitingDescs = []; dropCarry(); }
+  /** The show remembers the language chosen by hand (and that its subtitles are on). */
+  function showChose(tr: { lang?: string } | null, off = false): void { if (off) writeShow(showKey, { subsOff: true }); else { const l = normLang(tr?.lang); writeShow(showKey, { subsOff: false, ...(l ? { subLang: l } : {}) }); } show = readShow(showKey); }
+  type Cand = SubCand & { slot: Slot };
+  const pageCand = (tr: SubTrack): Cand => ({ id: `page:${tr.id}`, slot: { k: 'page', id: tr.id }, lang: langOfTrack(tr), name: tr.name, default: tr.default, forced: tr.forced, styled: !!tr.ass, external: !ownTracks.has(tr.id), cues: tr.cues.length, lastResort: tr.lastResort });
+  const mpvCands = (): Cand[] => (mpv ? mpv.tracks().filter((x) => x.type === 'sub').map((x) => ({ id: `mpv:${x.id}`, slot: { k: 'mpv', id: x.id } as Slot, lang: x.lang, title: x.title, default: x.default, forced: /\bforced\b/i.test(x.title ?? ''), styled: /^(ass|ssa)$/i.test(x.codec ?? ''), external: !!x.external })) : []);
+  /** The audio's language now (mpv's track, or the page's when the browser lists them). */
+  function audioLang(): string | undefined {
+    if (mpv) return mpv.tracks().find((x) => x.type === 'audio' && x.selected)?.lang;
+    const a = (video as HTMLVideoElement & { audioTracks?: ArrayLike<{ enabled: boolean; language: string }> }).audioTracks; if (!a) return undefined;
+    for (let i = 0; i < a.length; i++) if (a[i].enabled) return a[i].language || undefined; return undefined;
+  }
+  /** The track the rules pick now (subPick.ts), among mpv's and the page's offered ones. */
+  function autoPick(): Cand | null {
+    const langs = langsFor(getSettings().subLangs ?? [], show?.subLang); const all = [...mpvCands(), ...tracks.filter((x) => offered.has(x.id)).map(pageCand)];
+    if (subPrefs().forcedWhenNativeAudio) { const a = audioLang(); if (a && langScore(a, langs) >= 0) return pickForced(all, langs); }
+    return pickSubtitle(all, langs, { preferEmbedded: subPrefs().preferEmbedded });
+  }
+  const slotKey = (s: Slot | undefined): string | null => (s ? `${s.k}:${s.id}` : null);
+  let repickTimer = 0; let repickExternal = false;
+  /** The pick made again after a track arrived (a moment later, so a file's tracks read one by one decide together). */
+  function scheduleRepick(external: boolean): void { repickExternal ||= external; window.clearTimeout(repickTimer); repickTimer = window.setTimeout(() => { const ext = repickExternal; repickExternal = false; void repick(ext); }, 150); }
+  async function repick(arrivedExternal: boolean): Promise<void> {
+    await showReady; if (c.gone() || chosenByHand || toggle.stash || offAtOpen()) return;
+    // (This video's own choice, remembered: it wins, as one made by hand.)
+    const mine = mem?.sub ? tracks.find((x) => x.id === mem.sub && offered.has(x.id)) : undefined; if (mine) { chosenByHand = true; await useTrack(mine); return; }
+    const cur = slotKey(slotsNow()[0]); if (cur?.startsWith('mpv:') && autoId === null) autoId = cur;   // (mpv's own first guess, slang, is automatic too)
+    const want = autoPick();
+    if (!shouldSwitch({ userPicked: chosenByHand, off: false, currentId: cur, autoId, pickId: want?.id ?? null, arrivedExternal, upgrade: subPrefs().autoUpgrade }) || !want) return;
+    autoId = want.id;
+    if (want.slot.k === 'page') { const tr = tracks.find((x) => x.id === want.slot.id); if (tr) await useTrack(tr); }
+    else { if (current) await useTrack(null); mpv?.setTrack('sub', want.slot.id as number); }
+  }
+  /** A track the automatic pick may choose: offered, and the pick made again. */
+  function offer(tr: SubTrack, external = false): void {
+    offered.add(tr.id); scheduleRepick(external);
+  }
+  mpv?.onTracks(() => { offAtStart(); for (const x of mpv.tracks()) if (x.type === 'sub') noteArrival({ k: 'mpv', id: x.id }); scheduleRepick(false); });
+  /** mpv picks a track by itself at the open (slang): taken away again when this video, or the show, starts off. */
+  function offAtStart(): void { if (mpv && !chosenByHand && (offAtOpen() || toggle.stash) && mpv.sid() > 0 && !current) mpv.setTrack('sub', 'no'); }
+  /** A track loaded: T brings it on when it is one it waits for (subToggle.ts), or one that fits what was on before. */
+  function noteArrival(s: Slot): void {
+    if (waitingDescs.length && descsWanted) {
+      const d = descOf(s); const i = d ? waitingDescs.findIndex((w) => descScore(w, d) >= 0) : -1;
+      if (i >= 0) { waitingDescs = waitingDescs.filter((_, j) => j !== i); toggle = { ...toggle, waiting: [...toggle.waiting, s] }; }
+    }
+    const r = arrived(toggle, s, slotsNow()); if (!r) return; toggle = r.state; void applySlots(slotsNow(), r.apply, 't');
   }
   async function addTrackFromBytes(name: string, bytes: Uint8Array, lang?: string): Promise<SubTrack | null> {
     // (Packed — a site's .zip, a .gz —: every subtitle in it a track, this episode's the one given back.)
@@ -236,25 +342,27 @@ export function subtitlesPart(c: SubsCtx) {
       let first: SubTrack | null = null; for (const f of files) { const tr = await addTrackFromBytes(f.name, f.bytes, lang); first ??= tr; }
       return first;
     }
-    const text = decodeSubtitle(bytes, getPrefs().subCodepage || undefined); const fmt = sniffFormat(name, text);
+    // (S2: the language helps read a legacy code page; one that still reads badly is said, with where to pick one.)
+    const dec = decodeSubtitleDetailed(bytes, getPrefs().subCodepage || undefined, lang ?? langOfTrack({ name })); const text = dec.text; const fmt = sniffFormat(name, text);
+    if (!dec.healthy && !getPrefs().subCodepage && fmt !== 'unknown') toast(t('subEncodingDoubt', { name }), 'info', 7000);
     if (fmt === 'unknown') { toast(t('subsUnknownFormat', { name }), 'error'); return null; }
     const tr: SubTrack = { id: `${name}:${bytes.length}`, name, lang, cues: parseCues(text, fmt), fmt, ass: fmt === 'ass' ? text : undefined };
-    tracks = [...tracks.filter((x) => x.id !== tr.id), tr];
+    tracks = [...tracks.filter((x) => x.id !== tr.id), tr]; noteArrival({ k: 'page', id: tr.id });
     // (Its translations made before, kept on the device: tracks of their own, there without a connection.)
     void import('./subtr').then(async ({ savedTargets, loadSaved }) => { const { SCREEN_LANGS } = await import('../screen/config'); for (const target of await savedTargets(tr)) { const texts = await loadSaved(tr, target); if (!texts || tracks.some((x) => x.id === `${tr.id}→${target}`)) continue; const label = SCREEN_LANGS.find(([c]) => c === target)?.[1] ?? target; tracks = [...tracks, { id: `${tr.id}→${target}`, name: `${tr.name} → ${label}`, lang: target, cues: tr.cues.map((c, i) => ({ ...c, text: texts[i] ?? '' })), fmt: 'srt' }]; } });
     return tr;
   }
-  async function loadSubtitleUrl(url: string, name: string, lang?: string) { try { const r = await request(url, { binary: true }); if (r.status >= 400) throw new Error(`HTTP ${r.status}`); const bytes = Uint8Array.from(atob(r.body), (c) => c.charCodeAt(0)); const tr = await addTrackFromBytes(name, bytes, lang); if (tr) { await useTrack(tr); toast(t('subsLoaded', { name })); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); } }
+  async function loadSubtitleUrl(url: string, name: string, lang?: string) { try { const r = await request(url, { binary: true }); if (r.status >= 400) throw new Error(`HTTP ${r.status}`); const bytes = Uint8Array.from(atob(r.body), (c) => c.charCodeAt(0)); if (bytes.length > SUB_LIMITS.networkBytes) throw new Error(t('subTooLarge', { name })); const tr = await addTrackFromBytes(name, bytes, lang); if (tr) { byHand(); showChose(tr); await useTrack(tr); toast(t('subsLoaded', { name })); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); } }
   // Subtitles that came with an online source: the default one (or the only one) turned on.
-  void (async () => { const subs = src.subtitles ?? []; for (const sb of subs.slice(0, 12)) { try { const r = await request(sb.url, { binary: true }); if (r.status >= 400) continue; const tr = await addTrackFromBytes(sb.name, Uint8Array.from(atob(r.body), (c) => c.charCodeAt(0)), sb.lang); if (tr) { ownTracks.add(tr.id); offer(tr, !!sb.isDefault || subs.length === 1); } } catch { /* one missing */ } } })();
+  void (async () => { const subs = src.subtitles ?? []; for (const sb of subs.slice(0, 12)) { try { const r = await request(sb.url, { binary: true }); if (r.status >= 400) continue; const b = Uint8Array.from(atob(r.body), (c) => c.charCodeAt(0)); if (b.length > SUB_LIMITS.networkBytes) continue; const tr = await addTrackFromBytes(sb.name, b, sb.lang); if (tr) { ownTracks.add(tr.id); tr.default = !!sb.isDefault; tr.lastResort = subs.length === 1; offer(tr); } } catch { /* one missing */ } } })();
   // The subtitles inside the file itself (a Matroska's SRT/ASS tracks), read out by ffmpeg for the page's player.
-  void (async () => { if (mpv || !src.localPath) return; const { canReadEmbedded, embeddedSubs } = await import('./embedded'); if (!canReadEmbedded()) return; let n = 0; await embeddedSubs(src.localPath, (e) => { void addTrackFromBytes(e.name, e.bytes, e.lang).then((tr) => { if (tr && !c.gone()) { n++; ownTracks.add(tr.id); offer(tr, e.isDefault || n === 1); } }); }); })();
+  void (async () => { if (mpv || !src.localPath) return; const { canReadEmbedded, embeddedSubs } = await import('./embedded'); if (!canReadEmbedded()) return; await embeddedSubs(src.localPath, (e) => { void addTrackFromBytes(e.name, e.bytes, e.lang).then((tr) => { if (tr && !c.gone()) { ownTracks.add(tr.id); tr.default = e.isDefault; tr.forced = e.forced; offer(tr); } }); }); })();
   // A subtitle file (or a site's .zip) dropped onto the player, on a computer: loaded and turned on.
   root.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; root.classList.add('kt-drop'); } });
   root.addEventListener('dragleave', (e) => { if (e.target === root || !root.contains(e.relatedTarget as Node)) root.classList.remove('kt-drop'); });
   root.addEventListener('drop', (e) => {
     root.classList.remove('kt-drop'); const fs = [...(e.dataTransfer?.files ?? [])].filter((f) => /\.(srt|ass|ssa|vtt|sub|zip|gz)$/i.test(f.name)); if (!fs.length) return; e.preventDefault();
-    void (async () => { let last: SubTrack | null = null; for (const f of fs.slice(0, 8)) last = (await addTrackFromBytes(f.name, new Uint8Array(await f.arrayBuffer()))) ?? last; if (last) { chosenByHand = true; await useTrack(last); toast(t('subsLoaded', { name: last.name })); } })();
+    void (async () => { let last: SubTrack | null = null; for (const f of fs.slice(0, 8)) last = (await addTrackFromBytes(f.name, new Uint8Array(await f.arrayBuffer()))) ?? last; if (last) { byHand(); showChose(last); await useTrack(last); toast(t('subsLoaded', { name: last.name })); } })();
   });
   // The torrent's own subtitle files, for a video watched while it comes (torrentplayer's matching): the same name
   // (Show.mkv → Show.en.srt), a «Subs»/«Subtitles» folder beside it, or any when the torrent has a single video —
@@ -269,11 +377,11 @@ export function subtitlesPart(c: SubsCtx) {
     const { getEngine } = await import('../engine'); const eng = getEngine(); if (!eng.streamUrl) return;
     for (const f of subs) {
       if (c.gone()) return;
-      try { const u = await eng.streamUrl(tk.id, f.index); const r = await fetch(u, { signal: AbortSignal.timeout(60000) }); if (!r.ok) continue; const b = new Uint8Array(await r.arrayBuffer()); const tr = await addTrackFromBytes(f.path.split('/').pop()!, b); if (tr) offer(tr, subs.length === 1); } catch { /* the next */ }
+      try { const u = await eng.streamUrl(tk.id, f.index); const r = await fetch(u, { signal: AbortSignal.timeout(60000) }); if (!r.ok) continue; const b = new Uint8Array(await r.arrayBuffer()); const tr = await addTrackFromBytes(f.path.split('/').pop()!, b); if (tr) { tr.lastResort = subs.length === 1; offer(tr); } } catch { /* the next */ }
     }
   })();
   // Subtitles beside a local file (same base name) are offered first.
-  void (async () => { if (!src.localPath) return; const list = (await siblingFiles(src.localPath)).filter((x) => /\.(srt|ass|ssa|vtt)$/i.test(x)).slice(0, 8); for (const f of list) { const b = await readLocal(f); if (b) { const tr = await addTrackFromBytes(f.split(/[\\/]/).pop()!, b); if (tr) { tr.path = f; offer(tr, list.length === 1); } } } })();
+  void (async () => { if (!src.localPath) return; const list = (await siblingFiles(src.localPath)).filter((x) => /\.(srt|ass|ssa|vtt)$/i.test(x)).slice(0, 8); for (const f of list) { const b = await readLocal(f); if (b) { const tr = await addTrackFromBytes(f.split(/[\\/]/).pop()!, b); if (tr) { tr.path = f; tr.lastResort = list.length === 1; offer(tr); } } } })();
 
   // The show's subtitle pack (./subPacks): this episode's file loaded by itself — the one chosen by hand for it, else
   // the match — before the online search, which then leaves it be; every candidate a track to switch to.
@@ -283,6 +391,13 @@ export function subtitlesPart(c: SubsCtx) {
   /** The cue spans read of the pack's files loaded so far (by ./subPacks packFileId), for the tie-break by length. */
   const packSpans = new Map<string, { first: number; last: number }>();
   const showMeta = async () => { const { parseFilename } = await import('../anime/anitomy'); const m = src.task?.meta ?? src.meta; const parsed = parseFilename(src.name); return { key: (await import('./subPacks')).showKey(m ?? { title: parsed.title }), episode: m?.episode ?? parsed.episode, season: m?.season ?? parsed.season, title: m?.title ?? parsed.title }; };
+  // (S1: the show's memory read; a T-off from the episode before kept — this one starts off, T brings their like back.)
+  showReady = (async () => {
+    try { showKey = (await showMeta()).key || undefined; } catch { showKey = undefined; }
+    show = readShow(showKey); const carry = carriedOff(showKey);
+    if (carry && !chosenByHand) { waitingDescs = carry.descs; toggle = { stash: { slots: [], delay: carry.delay, delay2: carry.delay }, waiting: [] }; }
+    offAtStart();
+  })();
   const pickExtra = (title?: string): import('./subPacks').PickExtra => ({ videoName: (src.localPath ?? src.name).split(/[\\/]/).pop(), duration: Number.isFinite(video.duration) && video.duration > 0 ? video.duration : undefined, titles: title ? [title] : undefined, spans: packSpans });
   async function packFile(f: import('./subPacks').PackFile, also: import('./subPacks').PackFile[] = []): Promise<SubTrack | null> {
     const PK = await import('./subPacks'); let mine: SubTrack | null = null;
@@ -308,6 +423,8 @@ export function subtitlesPart(c: SubsCtx) {
       packInfo = { key: s.key, want, scan, ...r };
     }
     if (!tr || c.gone()) return;
+    // (The show's pack wins over the automatic pick — but never turns on subtitles that are off: T brings it.)
+    if (offNow()) return;
     chosenByHand = true; await useTrack(tr);
     if (r.guess) toast(t('packGuess'), 'info', 8000, { label: t('packGuessChange'), run: () => void subsSheet().then(() => document.querySelector('.sheet .kt-pack')?.scrollIntoView({ block: 'start' })) });
   }
@@ -318,7 +435,7 @@ export function subtitlesPart(c: SubsCtx) {
     if (!packInfo) return; const PK = await import('./subPacks'); const { pickedByHand } = await import('../views/subPackSheet');
     const asked = pickedByHand(packInfo.key, packInfo.want, f); const p = PK.packOf(packInfo.key); if (!p) return;
     const s = await showMeta(); const r = PK.fileFor(p, packInfo.scan, PK.wantFor(p, packInfo.want.season, packInfo.want.episode), getSettings().subLangs, pickExtra(s.title ?? p.title)); packInfo = { ...packInfo, ...r };
-    if (!r.file) return; const tr = trackOfPack(r.file) ?? (await packFile(r.file)); if (tr) { chosenByHand = true; await useTrack(tr); if (!asked) toast(t('subsLoaded', { name: tr.name })); } // (the learned shift's toast left on screen)
+    if (!r.file) return; const tr = trackOfPack(r.file) ?? (await packFile(r.file)); if (tr) { byHand(); showChose(tr); await useTrack(tr); if (!asked) toast(t('subsLoaded', { name: tr.name })); } // (the learned shift's toast left on screen)
   }
   /** The pack section of the subtitles list: every file of the show's sources, grouped by source, this episode's pick
    *  marked with why, the episodes near this one first, a filter past twelve; one tap loads a file (a correction). */
@@ -463,30 +580,48 @@ export function subtitlesPart(c: SubsCtx) {
   }
   /** One tap on a track row (subSelect.ts): the slots changed only where they differ — a style or font change never
    *  comes here, so it never re-selects a track. */
-  async function tapSlot(tap: Slot): Promise<void> { const was = slotsNow(); await applySlots(was, toggleSlots(was, tap, getPrefs().subsAtOnce === 1 ? 1 : 2)); }
-  /** (PLY2b) T: every subtitle off (those on remembered for this video, with its saved state), or on again — exactly the
-   *  ones last used on this video; none remembered: the track the app picks at open (the preferred language). */
-  async function toggleSubs(): Promise<void> {
-    const on = slotsNow();
-    if (on.length) { await applySlots(on, []); return; }
-    const have = (x: Slot) => (x.k === 'page' ? tracks.some((y) => y.id === x.id) : !!mpv?.tracks().some((y) => y.type === 'sub' && y.id === x.id));
-    let want = (memoryOf(key)?.subsOn ?? []).filter(have) as Slot[];
-    if (!want.length) {
-      const inFile = mpv ? mpv.tracks().filter((x) => x.type === 'sub' && !x.external) : [];
-      const rank = (l?: string) => langRankOf(l, getSettings().subLangs ?? []);
-      const two = (l?: string) => { const v = (l ?? '').toLowerCase(); return Object.entries(ISO3).find(([k, w]) => k === v || w.split(',').includes(v))?.[0] ?? v; };
-      const best = [...inFile.map((x) => ({ s: { k: 'mpv', id: x.id } as Slot, r: rank(two(x.lang)) })), ...tracks.map((x) => ({ s: { k: 'page', id: x.id } as Slot, r: langRank(x) }))].sort((a, b) => a.r - b.r)[0];
-      if (best) want = [best.s];
-    }
-    if (!want.length) return;
-    await applySlots([], want.slice(0, getPrefs().subsAtOnce === 1 ? 1 : 2));
-    const first = want[0]; const nm = first.k === 'page' ? tracks.find((y) => y.id === first.id)?.name : mpv?.tracks().find((y) => y.type === 'sub' && y.id === first.id)?.title ?? mpv?.tracks().find((y) => y.type === 'sub' && y.id === first.id)?.lang;
-    if (nm) flashText(nm);
+  async function tapSlot(tap: Slot): Promise<void> { const was = slotsNow(); await applySlots(was, toggleSlots(was, tap, getPrefs().subsAtOnce === 1 ? 1 : 2), 'menu'); }
+  /** The description of a slot's track (to find its like in the next episode). */
+  function descOf(x: Slot): SubDesc | null {
+    if (x.k === 'page') { const tr = tracks.find((y) => y.id === x.id); return tr ? { lang: normLang(langOfTrack(tr)), styled: !!tr.ass, forced: !!tr.forced || isForcedTrack({ id: '', name: tr.name }), title: tr.name } : null; }
+    const m = mpv?.tracks().find((y) => y.type === 'sub' && y.id === x.id); return m ? { lang: normLang(m.lang), styled: /^(ass|ssa)$/i.test(m.codec ?? ''), forced: /\bforced\b/i.test(m.title ?? ''), title: m.title } : null;
   }
-  /** The slots changed from `was` to `next` only where they differ; this video's memory told (what is on, or off). */
-  async function applySlots(was: Slot[], next: Slot[]): Promise<void> {
-    chosenByHand = true;
+  const allSlots = (): Slot[] => [...(mpv ? mpv.tracks().filter((x) => x.type === 'sub').map((x) => ({ k: 'mpv', id: x.id }) as Slot) : []), ...tracks.map((x) => ({ k: 'page', id: x.id }) as Slot)];
+  /** The words said on T: «Subtitles off», «Subtitles: English» (and the second). */
+  function sayOn(slots: Slot[]): void { const n = slots.map((x) => { const d = descOf(x); return (d?.lang ? langName(d.lang) : '') || d?.title || ''; }).filter(Boolean); flashText(n.length ? t('subsOnNamed', { name: n.join(' + ') }) : t('subsOnNow'), true); }
+  /** (B) T: subtitles off — what was on (the first and the second, their delay) kept —, or on again: exactly those,
+   *  any not loaded yet when it arrives; nothing kept: those last used on this video, else the automatic pick. A
+   *  moment's toggle: the show's «off» is not written, and nothing comes on by itself afterwards. */
+  async function toggleSubs(): Promise<void> {
+    const now = slotsNow();
+    // (T again while what it brings back has not arrived yet: the wait called off.)
+    if (!now.length && (toggle.waiting.length || (descsWanted && waitingDescs.length))) { toggle = { ...toggle, waiting: [] }; descsWanted = false; flashText(t('subsOffNow'), true); return; }
+    // (Off since the episode before — a T-off carried —: its tracks found again by language and kind.)
+    if (!now.length && waitingDescs.length && !toggle.stash?.slots.length) {
+      const cands = allSlots(); const idx = matchDescs(waitingDescs, cands.map((x) => descOf(x)!).filter(Boolean)); const slots = idx.filter((i) => i >= 0).map((i) => cands[i]);
+      toggle = { stash: { slots, delay: toggle.stash?.delay ?? subDelay, delay2: toggle.stash?.delay2 ?? subDelay }, waiting: [] }; waitingDescs = waitingDescs.filter((_, i) => idx[i] < 0); descsWanted = true;
+      if (!slots.length) { chosenByHand = true; dropCarry(); flashText(t('subsOnNow'), true); return; }
+    }
+    const r = pressT(toggle, { slots: now, delay: subDelay, delay2: subDelay }, (x) => allSlots().some((y) => sameSlot(x, y)), ((memoryOf(key)?.subsOn ?? []) as Slot[]), () => {
+      const pf = packInfo?.file ? trackOfPack(packInfo.file) : null; if (pf) return [{ k: 'page', id: pf.id }];
+      const a = autoPick(); return a ? [a.slot] : [];
+    });
+    toggle = r.state; chosenByHand = true;
+    if (r.say === 'off') { carryOff(showKey, now.map(descOf).filter((d): d is SubDesc => !!d), subDelay); await applySlots(now, [], 't'); flashText(t('subsOffNow'), true); return; }
+    dropCarry();
+    if (r.apply.length) await applySlots([], r.apply, 't');
+    if (r.delay !== undefined && Math.abs(r.delay - subDelay) > 1e-6) { subDelay = clampDelay(r.delay); applyTiming(); remember(key, { subDelay, subTimingTrack: timingKey() }); }
+    if (mpv && r.delay2 !== undefined && slotsNow()[1]?.k === 'mpv') mpv.set('secondary-sub-delay', r.delay2);
+    if (r.say === 'on') sayOn(r.apply); else if (r.say === 'waiting' || descsWanted) flashText(t('subsOnNow'), true);
+  }
+  /** T was pressed to bring back the tracks of the episode before: those not loaded yet come on as they arrive. */
+  let descsWanted = false;
+  /** The slots changed from `was` to `next` only where they differ; this video's memory told (what is on, or off);
+   *  the menu's choice is the show's too (its language, or off). */
+  async function applySlots(was: Slot[], next: Slot[], by: 'menu' | 't'): Promise<void> {
+    chosenByHand = true; if (by === 'menu') { toggle = initialToggle(); waitingDescs = []; descsWanted = false; dropCarry(); }
     remember(key, next.length ? { subsOn: next, subsHidden: false } : { subsHidden: true, ...(was.length ? { subsOn: was } : {}) });
+    if (by === 'menu') showChose(next[0] ? descOf(next[0]) : null, !next.length);
     const pageOf = (x: Slot) => tracks.find((y) => y.id === x.id) ?? null;
     // (The second let go first: mpv will not show one track in both slots.)
     if (!sameSlot(was[1], next[1]) && was[1]) { if (was[1].k === 'mpv') mpv?.set('secondary-sid', 'no'); else secondary = null; }
@@ -529,17 +664,19 @@ export function subtitlesPart(c: SubsCtx) {
     // (The list mirrors the engine — mpv's sid / secondary-sid, the page's own track and second line —; no «off» row
     // and no «off» words: a box unticked says it.)
     const list = h('div', { class: 'dest-list kt-sublist' });
-    const subRow = (slot: Slot, name: string, meta: string) => {
+    const subRow = (slot: Slot, name: string, meta: string, marks: string[] = []) => {
       const on = slotsNow().some((x) => sameSlot(x, slot));
       const box = h('input', { type: 'checkbox', class: 'kt-check', checked: on, 'aria-label': name, onchange: () => void tapSlot(slot) }) as HTMLInputElement;
-      return h('label', { class: 'dest-row kt-subrow' + (on ? ' on' : ''), dataset: { slot: `${slot.k}:${slot.id}` } }, box, h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, name), meta ? h('small', { class: 'src kt-submeta', dir: 'auto' }, meta) : null));
+      return h('label', { class: 'dest-row kt-subrow' + (on ? ' on' : ''), dataset: { slot: `${slot.k}:${slot.id}` } }, box, h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, name, ...marks.map((m) => h('span', { class: 'chip small kt-submark' }, m))), meta ? h('small', { class: 'src kt-submeta', dir: 'auto' }, meta) : null));
     };
     const drawList = () => {
       const rows: HTMLElement[] = [];
       // (mpv: the subtitles inside the file — every one it carries, text or picture.)
       const inFile = mpv ? mpv.tracks().filter((x) => x.type === 'sub' && !x.external) : [];
-      if (inFile.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsInVideo')), ...inFile.map((x) => { const ln = langName(x.lang); return subRow({ k: 'mpv', id: x.id }, ln || x.title || `#${localDigits(x.id)}`, [(x.codec ?? '').toUpperCase(), (x.lang ?? '').toLowerCase(), ln ? x.title : ''].filter(Boolean).join(' · ')); }));
-      if (tracks.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsAdded')), ...tracks.map((tr) => { const lg = tr.lang ?? langOfTrack(tr); const ln = langName(lg); return subRow({ k: 'page', id: tr.id }, ln || tr.name, [tr.fmt.toUpperCase(), (lg ?? '').toLowerCase(), ln ? tr.name : ''].filter(Boolean).join(' · ')); }));
+      // (Each row's marks: the file's default and forced flags, a track for the hard of hearing — S1/S3.)
+      const marks = (o: { default?: boolean; forced?: boolean; name?: string; title?: string }) => [o.default ? t('subMarkDefault') : '', o.forced || isForcedTrack({ id: '', ...o }) ? t('subMarkForced') : '', isSdhTrack(o) ? t('subMarkSdh') : ''].filter(Boolean);
+      if (inFile.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsInVideo')), ...inFile.map((x) => { const ln = langName(x.lang); return subRow({ k: 'mpv', id: x.id }, ln || x.title || `#${localDigits(x.id)}`, [(x.codec ?? '').toUpperCase(), (x.lang ?? '').toLowerCase(), ln ? x.title : ''].filter(Boolean).join(' · '), marks(x)); }));
+      if (tracks.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsAdded')), ...tracks.map((tr) => { const lg = tr.lang ?? langOfTrack(tr); const ln = langName(lg); return subRow({ k: 'page', id: tr.id }, ln || tr.name, [tr.fmt.toUpperCase(), (lg ?? '').toLowerCase(), ln ? tr.name : ''].filter(Boolean).join(' · '), marks(tr)); }));
       list.replaceChildren(...rows); hint.hidden = !!rows.length && !hintOpen;
     };
     const fileIn = h('input', { type: 'file', ...(ktPlugin() ? {} : { accept: '.srt,.ass,.ssa,.vtt,.sub,.txt,.zip,.gz' }), hidden: true, onchange: async () => { const f = fileIn.files?.[0]; if (!f) return; const bytes = new Uint8Array(await f.arrayBuffer()); const tr = await addTrackFromBytes(f.name, bytes); if (tr) { await useTrack(tr); sh.close(); } void offerFrom(f, bytes); } }) as HTMLInputElement;
@@ -602,7 +739,7 @@ export function subtitlesPart(c: SubsCtx) {
     const exportRow = current?.cues.length ? h('div', { class: 'row-actions wrap' },
       h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { const { saveText } = await import('../native'); const nm = `${current!.name.replace(/\.(srt|ass|ssa|vtt)$/i, '')}.srt`; await saveText(nm, cuesToSrt(current!.cues), 'application/x-subrip'); toast(t('subSaved', { name: nm })); } }, icon('download'), t('subExport')),
       ...(current!.id.includes('→') ? [h('button', { type: 'button', class: 'btn tonal small', onclick: () => { const orig = tracks.find((x) => current!.id.startsWith(x.id + '→')); if (!orig) return; if (secondary === orig) { secondary = null; } else { secondary = orig; } delete subTop.dataset.last; delete subBox.dataset.last; drawSubs(video.currentTime); sh.close(); } }, icon('subtitles'), secondary && current!.id.startsWith(secondary.id + '→') ? t('subTrOnlyTranslation') : t('subTrWithOriginal')),
-        h('button', { type: 'button', class: 'btn tonal small', onclick: () => { const orig = tracks.find((x) => current!.id.startsWith(x.id + '→')); if (orig) { chosenByHand = true; secondary = null; void useTrack(orig); sh.close(); } } }, icon('undo'), t('subTrShowOriginal'))] : [])) : null;
+        h('button', { type: 'button', class: 'btn tonal small', onclick: () => { const orig = tracks.find((x) => current!.id.startsWith(x.id + '→')); if (orig) { byHand(); secondary = null; void useTrack(orig); sh.close(); } } }, icon('undo'), t('subTrShowOriginal'))] : [])) : null;
     const trBox = h('div', { class: 'sub-tr' });
     if (current?.cues.length) void (async () => {
       const { loadScreen, saveScreen, SCREEN_LANGS } = await import('../screen/config'); const cfg = loadScreen(); const status = h('small', { class: 'src sub-tr-status', 'aria-live': 'polite' });
@@ -618,9 +755,17 @@ export function subtitlesPart(c: SubsCtx) {
       h('div', { class: 'row' }, h('span', null, t('subColor')), color), h('div', { class: 'row' }, h('span', null, t('subOutlineColor')), outline),
       h('div', { class: 'row' }, h('span', null, t('subBackground')), pickButton(t('subBackground'), [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]], p.subBackground, (v) => { updatePrefs({ subBackground: v }); applySubStyle(); }, t('close'))),
       ...subFontRows, why, diag, sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), sw(t('subForceLtr'), 'subForceLtr', () => { delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }), atOnce,
-      h('label', { class: 'row switch-row' }, h('span', null, t('subAssOverride'), h('small', { class: 'src' }, t('subAssOverrideHint'))), h('input', { type: 'checkbox', checked: p.subAssOverride, onchange: (e: Event) => { updatePrefs({ subAssOverride: (e.target as HTMLInputElement).checked }); void useTrack(current); } })),
+      // (A: «Use the file's own styling» / «Override with my style» — live, the track not reopened; S3: sound descriptions.)
+      subSwitch(t('subAssMine'), t('subAssMineHint'), subPrefs().assStyle === 'override', (on) => { setSubPrefs({ assStyle: on ? 'override' : 'own' }); applySubStyle(); }, 'kt-ass-mine'),
+      subSwitch(t('subHideSdh'), t('subHideSdhHint'), subPrefs().hideSdh, (on) => { setSubPrefs({ hideSdh: on }); applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }, 'kt-sdh'),
       h('div', { class: 'row' }, h('span', null, t('subCodepage')), pickButton(t('subCodepage'), [['', t('subCodepageAuto')], ['windows-1256', 'Windows-1256 (Arabic)'], ['utf-8', 'UTF-8'], ['windows-1252', 'Windows-1252'], ['windows-1251', `Windows-1251 (${t('subCpCyrillic')})`], ['windows-1250', `Windows-1250 (${t('subCpCentralEu')})`], ['windows-1255', `Windows-1255 (${t('subCpHebrew')})`], ['windows-874', `Windows-874 (${t('subCpThai')})`], ['shift_jis', 'Shift_JIS'], ['euc-kr', 'EUC-KR'], ['gbk', 'GBK'], ['big5', 'Big5'], ['windows-1254', 'Windows-1254']], p.subCodepage, (v) => updatePrefs({ subCodepage: v }), t('close'))),
       ...(exportRow ? [exportRow] : []), trBox,
+      // (S1: how a track is chosen by itself.)
+      h('h4', null, t('subChoosing')),
+      subSwitch(t('subPreferEmbedded'), t('subPreferEmbeddedHint'), subPrefs().preferEmbedded, (on) => setSubPrefs({ preferEmbedded: on }), 'kt-pref-embedded'),
+      subSwitch(t('subForcedNative'), t('subForcedNativeHint'), subPrefs().forcedWhenNativeAudio, (on) => setSubPrefs({ forcedWhenNativeAudio: on }), 'kt-pref-forced'),
+      subSwitch(t('subAutoUpgrade'), t('subAutoUpgradeHint'), subPrefs().autoUpgrade, (on) => setSubPrefs({ autoUpgrade: on }), 'kt-pref-upgrade'),
+      subSwitch(t('subStartOff'), t('subStartOffHint'), subPrefs().startOff, (on) => setSubPrefs({ startOff: on }), 'kt-pref-startoff'),
       h('h4', null, t('subTiming')), ...speechRow(delay),
       h('div', { class: 'row' }, h('span', { class: 'kt-vs-head' }, h('span', { class: 'kt-vs-label' }, t('subDelay'), h('small', { class: 'src' }, t('subDelayHint'))), delayVal), h('div', { class: 'kt-delay-ctl' }, h('div', { class: 'progress-ctl' }, holdButton('minus', t('less'), () => nudge(-0.05)), delay, holdButton('plus', t('more'), () => nudge(0.05))),
         // (undo-redo) Back to no delay in one tap, and Undo for it — beside the stepper, named, never a second «0» inside it (UIHUNT2).
@@ -628,6 +773,11 @@ export function subtitlesPart(c: SubsCtx) {
       h('div', { class: 'row' }, h('span', null, t('subSync'), h('small', { class: 'src' }, t('subSyncHint'))), h('div', { class: 'row-actions kt-sync-ear' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => syncMark('heard') }, icon('speak'), t('subSyncHeardBtn')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => { syncMark('seen'); delay.value = subDelay.toFixed(2); } }, icon('eye'), t('subSyncSeenBtn')))),
       h('div', { class: 'row' }, h('span', null, t('subLineSeek')), h('div', { class: 'row-actions' }, iconButton('chevronLeft', t('subPrevLine'), () => subLine(-1)), iconButton('chevronRight', t('subNextLine'), () => subLine(1)))),
       h('div', { class: 'row' }, h('span', null, t('subSpeed'), h('small', { class: 'src' }, t('subSpeedHint'))), pickButton(t('subSpeed'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(p.subSpeed), (v) => { updatePrefs({ subSpeed: Number(v) }); drawSubs(video.currentTime); }, t('close'))));
+  }
+  /** A switch row (role="switch"): its label, its hint, live on change. */
+  function subSwitch(label: string, hint: string, on: boolean, set: (on: boolean) => void, cls: string): HTMLElement {
+    const box = h('input', { type: 'checkbox', role: 'switch', checked: on, 'aria-checked': String(on), onchange: (e: Event) => { const v = (e.target as HTMLInputElement).checked; box.setAttribute('aria-checked', String(v)); set(v); } }) as HTMLInputElement;
+    return h('label', { class: `row switch-row ${cls}` }, h('span', null, label, h('small', { class: 'src' }, hint)), box);
   }
   /** (0.26.7) «Details», now the Fonts list (fontNet/ui.ts): each font the subtitle asks for, where it was found or what
    *  the online search made of it, live; «Find missing fonts online» on top. */
@@ -676,7 +826,7 @@ export function subtitlesPart(c: SubsCtx) {
             let bytes: Uint8Array | null;
             if (x.inside) { const { extractArchiveJob } = await import('../archives'); const job = extractArchiveJob({ path: x.path, dest: 'cache:', only: [x.inside], replace: 'replace' }); const r = await job.done; bytes = await readLocal(`${r.dest.replace(/[\\/]$/, '')}/${x.inside}`); }
             else bytes = await readLocal(x.path);
-            if (!bytes) throw new Error(t('subsCantRead')); const tr = await addTrackFromBytes(x.name, bytes); if (tr) { chosenByHand = true; await useTrack(tr); sh.close(); toast(t('subsLoaded', { name: x.name })); }
+            if (!bytes) throw new Error(t('subsCantRead')); const tr = await addTrackFromBytes(x.name, bytes); if (tr) { byHand(); showChose(tr); await useTrack(tr); sh.close(); toast(t('subsLoaded', { name: x.name })); }
             const s = await showMeta(); const { offerPack } = await import('../views/subPackSheet'); void offerPack(s.key, x.inside ? { path: x.path, kind: 'archive' } : { path: x.path.replace(/\/[^/]*$/, ''), kind: 'folder' }, s.title);
           } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
         } }, icon(x.inside ? 'archive' : 'subtitles'), h('span', { class: 'grow files-main' }, h('span', { class: 'name', dir: 'auto' }, x.name), h('small', { class: 'src', dir: 'ltr' }, (x.inside ? `${x.path.split('/').pop()} › ` : '') + x.path.replace(/\/[^/]*$/, ''))), epOf(x.name) !== undefined ? h('span', { class: 'chip small' + (epOf(x.name) === ep ? ' on' : '') }, t('episodeN', { n: epOf(x.name)! })) : null)));
@@ -741,7 +891,7 @@ export function subtitlesPart(c: SubsCtx) {
         const source = src.localPath ?? src.url; const dur = Number.isFinite(video.duration) ? video.duration : 0; if (!dur) throw new Error(t('voiceNoLength'));
         const cues = await V.transcribe(source, dur, cfg, (done, total, phase) => { (bar.firstChild as HTMLElement).style.width = `${Math.round((done / total) * 100)}%`; status.textContent = t(phase === 'audio' ? 'voiceAudio' : 'voiceListening', { n: localDigits(Math.min(total, done + 1)), total: localDigits(total) }); }, () => run.stop || c.gone());
         if (run.stop) { status.textContent = t('cancelled'); return; }
-        tr.cues = cues; await useTrack(tr);
+        tr.cues = cues; byHand(); await useTrack(tr);
         status.textContent = t('voiceDone', { n: localDigits(cues.length) }); flashText(t('voiceDone', { n: localDigits(cues.length) }));
         const rtl = /^(ar|fa|ur|he)/.test(cfg.lang) || cues.some((c) => /[\u0600-\u06FF]/.test(c.text));
         const { saveText } = await import('../native'); const stem = src.name.replace(/\.[^.]+$/, '');
@@ -758,7 +908,7 @@ export function subtitlesPart(c: SubsCtx) {
     // pack's title, and only then what the file's name says.)
     const m = src.task?.meta ?? src.meta; const parsed = parseFilename(src.name); const s = await showMeta(); const PK = await import('./subPacks'); const pk = PK.packOf(s.key);
     findSubsSheet({ title: m?.title ?? pk?.title ?? parsed.title ?? '', anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, askSeason: !!(m?.imdbId && m?.season !== undefined), episode: m?.episode ?? parsed.episode, videoName: (src.localPath ?? src.name).split(/[\\/]/).pop(), showKey: s.key, onGetAddon: () => close(),
-      onPick: async (r, _query, done, files) => { done(); if (!files?.length) { toast(t('subsPackEmpty', { name: r.title }), 'error'); return; } let first: SubTrack | null = null; for (const f of files.slice(0, 40)) { const tr = await addTrackFromBytes(f.name, f.bytes, r.language); first ??= tr; } if (first) { chosenByHand = true; await useTrack(first); toast(t('subsLoaded', { name: first.name })); } },
+      onPick: async (r, _query, done, files) => { done(); if (!files?.length) { toast(t('subsPackEmpty', { name: r.title }), 'error'); return; } let first: SubTrack | null = null; for (const f of files.slice(0, 40)) { const tr = await addTrackFromBytes(f.name, f.bytes, r.language); first ??= tr; } if (first) { byHand(); showChose(first); await useTrack(first); toast(t('subsLoaded', { name: first.name })); } },
       onUseForShow: s.key ? async (files, r, done) => { const { saveToShow } = await import('../views/subPackSheet'); const dir = await saveToShow(s.key!, s.title || m?.title || r.title, files); done(); toast(t('subsUsedForShow'), 'info', 6000); void dir; packInfo = null; chosenByHand = false; await packSubs(); } : undefined });
   }
 
@@ -771,7 +921,7 @@ export function subtitlesPart(c: SubsCtx) {
   async function autoSubs(again = false) {
     await packRun?.catch(() => undefined); // (the show's subtitle pack first: what it loaded is not replaced)
     const A = await import('../subs/auto'); if (!A.autoOn() || c.gone() || packInfo?.file || (autoState?.state === 'looking')) return;
-    const langs = getSettings().subLangs ?? []; const mine = () => chosenByHand || (!!current && !ownTracks.has(current.id));
+    const langs = getSettings().subLangs ?? []; const mine = () => chosenByHand || offNow() || (!!current && !ownTracks.has(current.id));
     // (The video has subtitles of its own: nothing searched by itself — the list offers «Get other subtitles», and when
     // none of them is in the user's languages, one quiet question, unless declined for this show.)
     const own = ownLangs();
@@ -789,7 +939,7 @@ export function subtitlesPart(c: SubsCtx) {
   }
   /** The search itself (by itself, or asked for): `apply` — the best applied when confident. */
   async function runAuto(apply: boolean): Promise<void> {
-    const A = await import('../subs/auto'); const mine = () => chosenByHand || (!!current && !ownTracks.has(current.id));
+    const A = await import('../subs/auto'); const mine = () => chosenByHand || offNow() || (!!current && !ownTracks.has(current.id));
     const { parseFilename } = await import('../anime/anitomy'); const m = src.task?.meta ?? src.meta; const parsed = parseFilename(src.name);
     autoState = { state: 'looking' }; refreshAuto();
     const res = await A.autoFind({ title: m?.title ?? parsed.title ?? '', anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, episode: m?.episode ?? parsed.episode, videoName: (m as { filename?: string } | undefined)?.filename ?? (src.localPath ?? src.name).split(/[\\/]/).pop(), videoSize: (m as { videoSize?: number } | undefined)?.videoSize, duration: video.duration > 0 ? video.duration : undefined, stop: () => c.gone() || (apply && mine()) });
@@ -828,7 +978,7 @@ export function subtitlesPart(c: SubsCtx) {
     else {
       const res = autoState.res!; if (!res.cands.length) { box.append(h('p', { class: 'src' }, t('noResults'))); return box; }
       box.append(...res.cands.slice(0, 30).map((x) => h('button', { type: 'button', class: 'dest-row kt-auto-row' + (res.applied?.r === x.r ? ' on' : ''), onclick: async () => {
-        close(); try { const { fetchResult } = await import('../subs/findSheet'); const fs = await fetchResult(x.r, res.query!); const f = fs[0]; if (!f) return; const tr = await addTrackFromBytes(f.name, f.bytes, x.r.language); if (tr) { chosenByHand = true; await useTrack(tr); toast(t('subsLoaded', { name: tr.name })); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
+        close(); try { const { fetchResult } = await import('../subs/findSheet'); const fs = await fetchResult(x.r, res.query!); const f = fs[0]; if (!f) return; const tr = await addTrackFromBytes(f.name, f.bytes, x.r.language); if (tr) { byHand(); showChose(tr); await useTrack(tr); toast(t('subsLoaded', { name: tr.name })); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
       } }, h('span', { class: 'lang-badge' }, (x.r.language ?? '?').toUpperCase()), h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, x.r.title), h('small', { class: 'src' }, [x.r.site, x.pack ? t('subsBadgeSeason') : '', res.applied?.r === x.r ? t('subAutoApplied') : ''].filter(Boolean).join(' · '))))));
     }
     return box;

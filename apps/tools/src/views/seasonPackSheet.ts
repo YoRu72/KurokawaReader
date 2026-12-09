@@ -1,6 +1,8 @@
 // Download a season: a show with no batch yet fetched one release per episode (anime/seasonPack.ts does the reading
 // and picking; this is its sheet). The release groups found with what each covers, the smart pick preselected or a
 // group chosen by hand, HEVC and the quality, each episode's pick with another release a tap away, one «Download all».
+// Groups are never named in advance: the ones found are shown as chips to add to the preferred order, each card says
+// why it scores as it does, and the groups the reader took before are remembered (a few, forgettable).
 // (Ported in part from Harbor, MIT: the season download's hint line (views/play-picker.tsx), its empty state with
 // «Download episode by episode» (play-picker.tsx SeasonPackEmptyState), the result read after queueing — nothing
 // pending, none queued, some — and its texts (views/play-picker/use-pick-handler.ts, picker-utils.ts).)
@@ -11,14 +13,21 @@ import { navigate } from '../router';
 import type { Anime } from '../anilist';
 import type { TorrentResult } from '../anime/providers';
 import { titleOf } from './anime';
+import { getPrefs } from '../player/prefs';
 import * as SP from '../anime/seasonPack';
 // (Its styles come with it, as text put in the page once: CSS imported from a lazy module would land in app.css.)
 import css from '../styles/seasonpack.css' with { type: 'text' };
-import type { PackOptions, PackShow, Analysis, SeasonPlan, PackRelease, PlanEntry, Flag, Codec, SeasonDownloadResult } from '../anime/seasonPack';
+import type { PackOptions, PackShow, Analysis, SeasonPlan, PackRelease, PlanEntry, Flag, Codec, SeasonDownloadResult, ScoreNote, LineScore, LineInfo, GroupInfo } from '../anime/seasonPack';
 
 const CODEC: Record<Codec, string> = { hevc: 'HEVC', avc: 'H.264', av1: 'AV1' };
 const FLAG: Record<Flag, Parameters<typeof t>[0]> = { otherGroup: 'sdlFlagOtherGroup', otherLine: 'sdlFlagOtherLine', notHevc: 'sdlFlagNotHevc', otherResolution: 'sdlFlagOtherRes', manual: 'sdlFlagManual', fixed: 'sdlFlagFixed', otherVariant: 'sdlFlagVariant' };
 const PC_GROUPS = 5;
+const LEARN_MAX = 20;
+type Key = Parameters<typeof t>[0];
+// (The reason line: the notes a score gives, most telling first, at most four.)
+const WHY: Partial<Record<ScoreNote, Key>> = { steady: 'sdlWhySteady', uneven: 'sdlWhyUneven', seeded: 'sdlWhySeeded', weak: 'sdlWhyWeak', dead: 'sdlWhyDead', small: 'sdlWhySmall', tiny: 'sdlWhyTiny', huge: 'sdlWhyHuge', bd: 'sdlWhyBd',
+  weekly: 'sdlWhyWeekly', fast: 'sdlWhyFast', behind: 'sdlWhyBehind', multiSubs: 'sdlWhyMultiSubs', yourSubs: 'sdlWhyYourSubs', dual: 'sdlWhyDual', trusted: 'sdlWhyTrusted', learned: 'sdlWhyLearned' };
+const WHY_ORDER: ScoreNote[] = ['tiny', 'dead', 'behind', 'learned', 'steady', 'uneven', 'seeded', 'weak', 'fast', 'weekly', 'multiSubs', 'yourSubs', 'dual', 'bd', 'small', 'huge', 'trusted'];
 const n$ = (n: number) => localDigits(n, 'prose');
 /** A release name, a group, a quality: left to right whichever way the line runs. */
 const ltr = (s: string) => h('bdi', { dir: 'ltr' }, s);
@@ -40,7 +49,13 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
   sh.el.classList.add('sp-sheet');
   const named = { ...a, title: titleOf(a) } as Anime;
   const typedOf = (s: string) => s.split(/[,،、，]/).map((x) => x.trim()).filter(Boolean);
-  const opts: PackOptions = { group: 'auto', hevc: false, perEpisode: {}, prefer: getSettings().seasonGroups ?? [] };
+  const learnedKeys = () => Object.keys(getSettings().seasonLearned ?? {});
+  const opts: PackOptions = { group: 'auto', hevc: false, perEpisode: {}, prefer: getSettings().seasonGroups ?? [], subLangs: getSettings().subLangs ?? [], audioLangs: (() => { try { return getPrefs().audioLangs ?? []; } catch { return []; } })(), learned: learnedKeys() };
+  // (A group taken or picked by hand: remembered with when; the oldest dropped past LEARN_MAX.)
+  const learn = (keys: string[]) => { const m = { ...(getSettings().seasonLearned ?? {}) }; const now = Date.now(); for (const k of keys) if (k && k !== 'auto') m[k] = now;
+    updateSettings({ seasonLearned: Object.fromEntries(Object.entries(m).sort((x, y) => y[1] - x[1]).slice(0, LEARN_MAX)) }); opts.learned = learnedKeys(); };
+  // (What picking each group would download: the size of its season's episodes not had yet.)
+  let groupSize = new Map<string, number>(); let smartSize = 0;
   let show: PackShow | null = null; let pool: TorrentResult[] = []; let an: Analysis | null = null; let plan: SeasonPlan | null = null;
   let have = new Set<number>(); let done = 0; let total = 0; let searching = true; let cap = 500; let sources: SP.SourceTally[] = []; let none = false; let search: AbortController | null = null; let run: AbortController | null = null;
   let allGroups = false; let note = ''; let noteBad = false; let progress = '';
@@ -50,7 +65,9 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
   const tallyIn = (xs: SP.SourceTally[]) => { for (const x of xs) { const had = sources.find((y) => y.id === x.id); if (!had) sources.push({ ...x }); else { had.results += x.results; had.capped ||= x.capped; if (x.failed && !had.results) had.failed = x.failed; else if (had.results) delete had.failed; } } };
   const extras = () => [...(opts.hevc ? ['HEVC'] : []), ...(opts.group && opts.group !== 'auto' ? [opts.group] : []), ...(opts.prefer ?? [])];
 
-  const replan = () => { if (show && an) plan = SP.planSeason(show, an, opts); draw(); if (!searching) for (const u of plan?.preferred?.unknown ?? []) void more(u); };
+  const todoSize = (p: SeasonPlan) => p.entries.filter((e) => !have.has(e.episode)).reduce((s, e) => s + (e.release.size || 0), 0);
+  const replan = () => { if (show && an) { plan = SP.planSeason(show, an, opts); groupSize = new Map(plan.groups.map((g) => [g.key, todoSize(SP.planSeason(show!, an!, { ...opts, group: g.key, perEpisode: {} }))]));
+    smartSize = todoSize(opts.group === 'auto' ? plan : SP.planSeason(show, an, { ...opts, group: 'auto', perEpisode: {} })); } draw(); if (!searching) for (const u of plan?.preferred?.unknown ?? []) void more(u); };
   const find = async () => {
     searching = true; done = 0; total = 0; note = ''; sources = []; const ac = search = new AbortController(); draw();
     try {
@@ -85,33 +102,55 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
       x.failed && !x.results ? t('sdlSourceFailed', { why: `\u2068${x.failed}\u2069` }) : `${n$(x.results)}${x.capped ? '+' : ''}`)),
     sources.some((x) => x.capped) && !searching ? h('button', { type: 'button', class: 'btn text small sp-more-src', onclick: () => { cap += 500; void find(); } }, t('sdlShowMore')) : null) : null;
 
+  // (The reason line of a group's best line: its coverage, then the notes its score gives.)
+  const reason = (sc: LineScore | undefined, l: LineInfo, cov: number, upTo: number) => {
+    // (The card's own line already says a partial coverage: only «All n episodes» is repeated as a reason.)
+    const out: string[] = cov >= upTo ? [t('sdlWhyAll', { n: n$(upTo) })] : [];
+    for (const k of WHY_ORDER) if (sc?.notes.includes(k) && out.length < 3) out.push(t(WHY[k]!, { size: formatBytes(l.typicalSize) }));
+    return out.join(' · ');
+  };
   const groups = (p: SeasonPlan) => {
     const smart = opts.group === 'auto' ? p : SP.planSeason(show!, an!, { ...opts, group: 'auto', perEpisode: {} });
-    const sp = smart.primary;
-    const card = (key: string, on: boolean, name: Node, cov: number, meta: (Node | string)[][], extra = '') => h('button', { type: 'button', role: 'radio', 'aria-checked': String(on), class: 'sp-group' + (on ? ' on' : '') + extra + (cov >= p.upTo ? ' full' : ''), 'data-group': key,
-      onclick: () => { if (opts.group === key) return; opts.group = key; opts.perEpisode = {}; replan(); } },
+    const sp = smart.primary; const best = p.groups[0]?.key;
+    const card = (key: string, on: boolean, name: Node, cov: number, meta: (Node | string)[][], extra = '', why = '') => h('button', { type: 'button', role: 'radio', 'aria-checked': String(on), class: 'sp-group' + (on ? ' on' : '') + extra + (cov >= p.upTo ? ' full' : ''), 'data-group': key,
+      onclick: () => { if (opts.group === key) return; opts.group = key; opts.perEpisode = {}; if (key !== 'auto') learn([key]); replan(); } },
       h('span', { class: 'sp-g-name' }, name),
       h('span', { class: 'sp-g-cov' }, h('span', { class: 'sp-dot', 'aria-hidden': 'true' }), t('sdlCoverage', { n: n$(cov), m: n$(p.upTo) })),
-      ...meta.map((m) => h('span', { class: 'sp-g-meta' }, ...facts(...m))));
-    // (The smart card names the line it took: «SubsPlease · 1080p H.264».)
-    const cards = [card('auto', opts.group === 'auto', h('span', null, icon('star'), t('sdlSmart')), sp?.covered.length ?? 0, sp ? [[ltr(sp.group)], [ltr(quality(sp.resolution, sp.codec)), sp.typicalSize ? `~${formatBytes(sp.typicalSize)}` : '']] : [], ' smart')];
+      ...meta.map((m) => h('span', { class: 'sp-g-meta' }, ...facts(...m))), why ? h('span', { class: 'sp-g-reason' }, why) : null);
+    // (The smart card names the line it took and the size of what it will download: «SubsPlease · 1080p H.264 · 13 GB in all».)
+    const cards = [card('auto', opts.group === 'auto', h('span', null, icon('star'), t('sdlSmart')), sp?.covered.length ?? 0, sp ? [[ltr(sp.group)], [ltr(quality(sp.resolution, sp.codec)), smartSize ? t('sdlSeasonSize', { size: formatBytes(smartSize) }) : '']] : [], ' smart')];
     // (Why: the typed group it came from, or none of them releasing the show.)
     const why = smart.preferred; if (why && sp) cards[0].append(h('span', { class: 'sp-g-why' }, why.index === null ? t('sdlChoiceNone') : why.index < 3 ? t((['sdlChoice1', 'sdlChoice2', 'sdlChoice3'] as const)[why.index]) : t('sdlChoiceN', { n: n$(why.index + 1) })));
     const shown = pc() && !allGroups ? p.groups.filter((g, i) => i < PC_GROUPS || g.key === opts.group) : p.groups;
-    for (const g of shown) cards.push(card(g.key, opts.group === g.key, ltr(g.name), g.covered.length,
-      [[ltr(quality(g.resolutions, g.codecs))], [g.typicalSize ? `~${formatBytes(g.typicalSize)}` : '', seeds(g.seeders.median)]]));
+    for (const g of shown) { const { score, line } = SP.groupScore(g, p.scores); const size = groupSize.get(g.key) ?? 0;
+      const c = card(g.key, opts.group === g.key, ltr(g.name), g.covered.length,
+        [[ltr(quality(g.resolutions, g.codecs))], [size ? t('sdlSeasonSize', { size: formatBytes(size) }) : '', seeds(g.seeders.median)]], g.key === best ? ' best' : '', reason(score, line, g.covered.length, p.upTo));
+      if (g.key === best) c.prepend(h('span', { class: 'sp-rec' }, icon('thumbUp'), t('sdlRecommended')));
+      cards.push(c); }
     const more = pc() && p.groups.length > shown.length ? h('button', { type: 'button', class: 'btn text small sp-more', onclick: () => { allGroups = true; draw(); } }, t('sdlMoreGroups', { n: n$(p.groups.length - shown.length) })) : null;
     return h('div', { class: 'sp-groups' + (allGroups ? ' all' : ''), role: 'radiogroup', 'aria-label': t('sdlGroup') }, ...cards, more);
   };
 
   // (The preferred groups: typed once, kept for every show; each change re-picks after a pause in the typing.)
   let typing = 0;
-  const field = h('input', { type: 'text', class: 'sp-prefer-in', dir: 'ltr', spellcheck: false, autocomplete: 'off', placeholder: 'Erai, VARYG, ToonsHub', value: (opts.prefer ?? []).join(', '), 'aria-describedby': 'sp-prefer-hint',
+  const field = h('input', { type: 'text', class: 'sp-prefer-in', dir: 'ltr', spellcheck: false, autocomplete: 'off', value: (opts.prefer ?? []).join(', '), 'aria-describedby': 'sp-prefer-hint',
     oninput: (e: Event) => { const v = (e.target as HTMLInputElement).value; clearTimeout(typing); typing = window.setTimeout(() => { opts.prefer = typedOf(v); updateSettings({ seasonGroups: opts.prefer }); replan(); }, 450); } }) as HTMLInputElement;
+  const setPrefer = (xs: string[]) => { opts.prefer = xs; field.value = xs.join(', '); updateSettings({ seasonGroups: xs }); replan(); };
+  // (The groups found for this show, best first: a tap adds one to the end of the order, a second tap takes it out.)
+  const found = (p: SeasonPlan) => {
+    const typed = opts.prefer ?? []; const learned = opts.learned ?? [];
+    const has = (g: GroupInfo) => typed.findIndex((x) => SP.groupsMatching(x, [g]).length > 0);
+    const chips = p.groups.slice(0, 12).map((g) => { const i = has(g); const was = learned.some((k) => g.keys.includes(k) || SP.sameGroupName(k, g.key));
+      return h('button', { type: 'button', class: 'chip small sp-found-g' + (i >= 0 ? ' on' : ''), 'aria-pressed': String(i >= 0), 'data-group': g.key, title: was ? t('sdlWhyLearned') : '',
+        onclick: () => setPrefer(i >= 0 ? typed.filter((_, j) => j !== i) : [...typed, g.name]) }, i >= 0 ? h('b', { class: 'sp-found-n' }, n$(i + 1)) : null, was ? icon('history') : null, ltr(g.name)); });
+    return chips.length ? h('div', { class: 'sp-found', role: 'group', 'aria-label': t('sdlFoundGroups') }, h('small', { class: 'sp-found-label' }, t('sdlFoundGroups')), h('div', { class: 'chip-row sp-found-row' }, ...chips)) : null;
+  };
   const prefer = (p: SeasonPlan) => {
-    const unknown = p.preferred?.unknown ?? [];
-    return h('div', { class: 'sp-prefer' }, h('label', { class: 'sp-label', for: 'sp-prefer-in' }, t('sdlPrefer')), field,
+    const unknown = p.preferred?.unknown ?? []; const learned = opts.learned ?? [];
+    return h('div', { class: 'sp-prefer' }, h('div', { class: 'sp-prefer-head' }, h('label', { class: 'sp-label', for: 'sp-prefer-in' }, t('sdlPrefer')),
+      learned.length ? h('button', { type: 'button', class: 'btn text small sp-forget', title: t('sdlLearnedN', { n: n$(learned.length) }), onclick: () => { updateSettings({ seasonLearned: {} }); opts.learned = []; toast(t('sdlForgot')); replan(); } }, icon('history'), t('sdlForget')) : null), field,
       h('small', { id: 'sp-prefer-hint', class: 'sp-prefer-hint' }, t('sdlPreferHint')),
+      found(p),
       unknown.length && !searching ? h('small', { class: 'sp-prefer-unknown' }, t('sdlPreferUnknown'), ' ', h('bdi', { dir: 'ltr' }, unknown.join(', '))) : null);
   };
   field.id = 'sp-prefer-in';
@@ -158,6 +197,11 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
     return h('section', { class: 'sp-eps' }, h('h4', { class: 'sp-label' }, t('sdlPerEpisode')), h('div', { class: 'sp-ep-list' }, ...rows.map((r) => r[1])));
   };
 
+  // (A season from more than one line, said plainly: «Episodes 1–9 from A, 10–12 from B».)
+  const compose = (p: SeasonPlan) => {
+    const runs = p.segments.slice(0, 5).map((x) => x.from === x.to ? t('sdlRunOne', { a: n$(x.from), group: `\u2068${x.group}\u2069` }) : t('sdlRun', { a: n$(x.from), b: n$(x.to), group: `\u2068${x.group}\u2069` }));
+    return h('p', { class: 'sp-compose', role: 'note' }, icon('swap'), h('span', null, t('sdlCompose', { runs: runs.join(t('sdlListSep')) + (p.segments.length > 5 ? '…' : '') })));
+  };
   const empty = () => none ? h('div', { class: 'sp-empty', role: 'status' }, icon('puzzle'), h('h4', null, t('sdlNoSources')), h('p', null, t('sdlNoSourcesHint')),
     h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn primary sp-addons', onclick: () => { sh.close(); navigate('/settings/addons'); } }, icon('puzzle'), t('sdlOpenAddons'))))
     : h('div', { class: 'sp-empty', role: 'status' }, icon('empty'), h('h4', null, t('sdlNone')), h('p', null, t('sdlNoneHint')),
@@ -172,12 +216,19 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
     if (r.queued < r.total) { note = t('sdlPartial', { n: n$(r.queued), m: n$(r.total) }); noteBad = r.failed > 0; draw(); return; }
     toast(t('autoRangeDone', { n: n$(r.queued) })); sh.close();
   };
-  const start = async (batch: boolean) => {
+  const start = async (batch: boolean | 'plus') => {
     if (run) { run.abort(); return; }
     if (!plan) return; const p = plan; run = new AbortController(); note = ''; progress = ''; draw();
+    const each = (only?: number[]) => SP.downloadPlan(named, p, { signal: run!.signal, ...(only ? { only } : {}), onProgress: (d, n) => { progress = t('sdlAdding', { n: n$(d), m: n$(n) }); draw(); } });
     let r: SeasonDownloadResult;
-    try { r = batch && p.batch ? await SP.downloadBatch(named, p.batch, p.upTo) : await SP.downloadPlan(named, p, { signal: run.signal, onProgress: (d, n) => { progress = t('sdlAdding', { n: n$(d), m: n$(n) }); draw(); } }); }
-    catch { r = { total: 1, queued: 0, failed: 1, skipped: 0 }; }
+    try {
+      if (batch === 'plus' && p.batchPlus) { const b = await SP.downloadBatch(named, p.batchPlus.batch, p.batchPlus.batch.to!); const s = await each(p.batchPlus.singles);
+        r = { total: b.total + s.total, queued: b.queued + s.queued, failed: b.failed + s.failed, skipped: b.skipped + s.skipped }; }
+      else r = batch && p.batch ? await SP.downloadBatch(named, p.batch, p.upTo) : await each();
+    } catch { r = { total: 1, queued: 0, failed: 1, skipped: 0 }; }
+    // (What was taken is learned: the batch's group, else every group a run of episodes came from or one picked by hand.)
+    if (r.queued) learn(batch === 'plus' && p.batchPlus ? [p.batchPlus.batch.groupKey, ...p.segments.filter((x) => x.from > p.batchPlus!.batch.to!).map((x) => x.groupKey)] : batch && p.batch ? [p.batch.groupKey]
+      : [...p.segments.filter((x) => x.to - x.from >= 2 || x.groupKey === p.primary?.groupKey).map((x) => x.groupKey), ...p.entries.filter((e) => e.flags.includes('manual')).map((e) => e.release.groupKey)]);
     const aborted = run.signal.aborted; run = null; progress = ''; if (sh.el.isConnected) settle(r, aborted);
   };
 
@@ -188,8 +239,11 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
     const parts: (Node | null)[] = [h('p', { class: 'sp-hint src' }, t('sdlHint')), status(), sourceLine()];
     if (p && p.entries.length) {
       parts.push(groups(p), prefer(p), controls(p));
+      if (p.segments.length > 1) parts.push(compose(p));
       if (p.batch) parts.push(h('div', { class: 'sp-batch' }, h('span', { class: 'grow' }, t('sdlBatchOffer', { group: p.batch.group, n: n$(p.upTo), size: formatBytes(p.batch.size) })),
         h('button', { type: 'button', class: 'btn text small', disabled: !!run, onclick: () => void start(true) }, t('sdlTakeBatch'))));
+      else if (p.batchPlus) { const bp = p.batchPlus; parts.push(h('div', { class: 'sp-batch sp-batch-plus' }, h('span', { class: 'grow' }, t('sdlBatchPlus', { group: bp.batch.group, n: n$(bp.batch.to!), m: n$(bp.singles.length), size: formatBytes(bp.size) })),
+        h('button', { type: 'button', class: 'btn text small', disabled: !!run, onclick: () => void start('plus') }, t('sdlTakeBatchPlus')))); }
       parts.push(episodes(p));
     } else if (!searching) parts.push(empty());
     const focused = document.activeElement === field; const sel = [field.selectionStart, field.selectionEnd] as const;

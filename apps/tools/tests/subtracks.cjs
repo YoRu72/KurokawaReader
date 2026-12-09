@@ -31,7 +31,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
     ok('alone: the last unticked → none', ids(T([a], a, 2)) === '');
   } catch (e) { ok('alone: module', false, String(e.message).slice(0, 200)); }
   for (const lang of ['en', 'ar', 'ja', 'ko', 'zh']) { const s = fs.readFileSync(path.join(SRC, 'i18n', `${lang}.ts`), 'utf8'); ok(`${lang}: no «No subtitles» string (subsOff) left`, !/\bsubsOff:/.test(s)); }
-  ok('the code uses no subsOff', !/subsOff\b/.test(fs.readFileSync(path.join(SRC, 'player', 'subtitles.ts'), 'utf8')));
+  ok('the code uses no «No subtitles» string (t(\'subsOff\'))', !/t\('subsOff'\)/.test(fs.readFileSync(path.join(SRC, 'player', 'subtitles.ts'), 'utf8')));   // (the show's «subsOff» memory, showMem.ts, is another thing)
   for (const lang of ['en', 'ar', 'ja', 'ko', 'zh']) { const s = fs.readFileSync(path.join(SRC, 'i18n', `${lang}.ts`), 'utf8'); ok(`${lang}: no «Subtitles are off» / «No subtitles on» strings left (subsAreOff, subsNone)`, !/\b(subsAreOff|subsNone):/.test(s)); }
 
   const web = serve().listen(0); const port = web.address().port; const br = await chromium.launch();

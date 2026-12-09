@@ -40,7 +40,7 @@ const xml = { apo: fs.readFileSync(path.join(FX, 'apothecary.xml'), 'utf8'), kur
   const sp58 = apo.find((r) => r.title.startsWith('[SubsPlease] Kusuriya no Hitorigoto - 58 (1080p)'));
   ok('feed: hash, magnet, size in GiB/MiB, seeders, date', sp58 && /^[a-f0-9]{40}$/.test(sp58.hash) && sp58.link.startsWith(`magnet:?xt=urn:btih:${sp58.hash}`) && Math.abs(sp58.size - 904.4 * 2 ** 20) < 2 ** 20 && sp58.seeders > 0 && sp58.date instanceof Date && sp58.date.getUTCFullYear() === 2026, sp58);
   ok('groups: by name, the scene-style end too', P.groupOf('Show S01E02 1080p CR WEB-DL AAC2.0 H.264-VARYG (Alt (2024) 2nd Season, Multi-Subs)') === 'VARYG' && P.groupOf('[Erai-raws] Show - 01 [1080p]') === 'Erai-raws' && P.groupOf('Show - 01 [1080p]') === undefined && P.groupOf('Show S01E01 1080p WEB-DL') === undefined);
-  ok('groups: spelling variants joined', P.groupKeyOf('Erai-raws') === 'ERAIRAWS' && P.groupKeyOf('erai') === 'ERAIRAWS' && P.groupKeyOf('[ToonsHub]'.slice(1, -1)) === 'TOONSHUB');
+  ok('groups: spellings that may be one group (no list of names)', P.groupKeyOf('Erai-raws') === 'ERAIRAWS' && P.sameGroupName('ERAI', 'ERAIRAWS') && P.sameGroupName('TOONSHUB', 'TOONSHUBS') && P.sameGroupName('HORRIBLE', 'HORRIBLESUBS') && P.sameGroupName('SUBSPLEASE', 'SUBSPLEASERAWS') && !P.sameGroupName('ANIME', 'ANIMETIME') && !P.sameGroupName('ASW', 'ASWANIME'));
   ok('audio: MULTi is audio, Multi-Subs is not', P.audioOf('X 1080p CR WEB-DL MULTi AAC2.0 H.264-VARYG (Y, Multi-Audio, Multi-Subs)') === 'multi' && P.audioOf('X 1080p CR WEB-DL AAC2.0 H.264-VARYG (Y, Multi-Subs)') === 'sub' && P.audioOf('X DUAL AAC2.0') === 'dual' && P.audioOf('[Yameii] X [English Dub]') === 'dub');
 
   // ---------- group discovery ----------
@@ -62,7 +62,7 @@ const xml = { apo: fs.readFileSync(path.join(FX, 'apothecary.xml'), 'utf8'), kur
   // ---------- smart pick ----------
   const auto = P.planSeason(APO, apo, { group: 'auto' });
   ok('auto: one line for the whole season', auto.entries.length === 10 && new Set(auto.entries.map((e) => e.release.line)).size === 1 && auto.entries.every((e) => !e.flags.includes('otherGroup') && !e.flags.includes('otherLine')), auto.entries.map((e) => e.release.line));
-  ok('auto: the full line with the most seeders (SubsPlease 1080p)', auto.primary.key === 'SUBSPLEASE|1080|avc', auto.primary.key);
+  ok('auto: the best-scored line, a full 1080p H.264 one (HEVC not asked)', auto.primary.key === P.rankLines(auto.lines, auto.scores)[0].key && auto.primary.covered.length === 10 && auto.primary.resolution === 1080 && auto.primary.codec === 'avc', auto.primary.key);
   ok('auto: order — full coverage before more seeders', auto.order.findIndex((l) => l.key === 'ANOZU|1080|avc') > auto.order.findIndex((l) => l.key === 'VARYG|1080|avc'));
   ok('auto: totals are the picks\' sum', auto.totals.count === 10 && auto.totals.size === auto.entries.reduce((s, e) => s + e.release.size, 0) && auto.totals.size > 10 * 2 ** 30);
   const kAuto = P.planSeason(KUR, kur, {});
@@ -95,7 +95,7 @@ const xml = { apo: fs.readFileSync(path.join(FX, 'apothecary.xml'), 'utf8'), kur
   ok('hevc off: HEVC only a tie-break, not a filter', auto.primary.codec === 'avc');
 
   // ---------- v2 and REPACK over v1 ----------
-  const sp49 = auto.entries.find((e) => e.episode === 1);
+  const sp49 = P.planSeason(APO, an, { group: 'SubsPlease' }).entries.find((e) => e.episode === 1);
   ok('v2: SubsPlease 49v2 over 49, flagged fixed', /49v2 \(1080p\)/.test(sp49.release.title) && sp49.flags.includes('fixed') && !sp49.candidates.some((c) => /Hitorigoto - 49 \(1080p\)/.test(c.title)), sp49.candidates.map((c) => c.title.slice(0, 50)));
   const kan = P.analyze(KUR, kur);
   ok('v2: ASW 22v2 and 23v2 replace 22 and 23', [22, 23].every((n) => { const xs = kan.byEpisode.get(n).filter((r) => r.groupKey === 'ASW'); return xs.length === 1 && xs[0].version === 2; }));
@@ -174,6 +174,83 @@ const xml = { apo: fs.readFileSync(path.join(FX, 'apothecary.xml'), 'utf8'), kur
   ok('prefer: with HEVC asked, the typed group\'s HEVC line', P.planSeason(APO, apo, { prefer: ['Erai'], hevc: true }).primary.key.includes('hevc'));
   ok('prefer: a group chosen by hand wins over the typed list', P.planSeason(APO, apo, { prefer: ['Erai'], group: 'VARYG' }).primary.groupKey === 'VARYG');
   ok('prefer: no list → no «preferred» in the plan', auto.preferred === undefined);
+
+  // ---------- the score, factor by factor (made-up releases of one show) ----------
+  const SH = { titles: ['Test Show'], season: 1, episodes: 12, aired: 12 }; const AIR = { titles: ['Test Show'], season: 1, episodes: 12, aired: 6 };
+  let hn = 0; const MB = 2 ** 20;
+  const mk = (grp, ep, o = {}) => { const h = (++hn).toString(16).padStart(40, '0'); const res = o.res ?? 1080;
+    return { title: o.title ?? `[${grp}] Test Show - ${String(ep).padStart(2, '0')} (${res}p)${o.codec === 'hevc' ? ' [HEVC]' : ''}${o.extra ? ' ' + o.extra : ''}`, hash: h, link: 'magnet:?xt=urn:btih:' + h, size: Math.round((typeof o.size === 'function' ? o.size(ep) : o.size ?? 1400) * MB), seeders: o.seeders ?? 80, leechers: 0, downloads: 0, accuracy: 'medium', provider: 'Nyaa', ...(o.date ? { date: new Date(o.date(ep)) } : {}), ...(o.trusted ? { trusted: true } : {}) }; };
+  const run = (grp, eps, o) => eps.map((ep) => mk(grp, ep, o));
+  const sc = (show, pool, o = {}) => { const p = P.planSeason(show, pool, o); return { p, s: (k) => p.scores.get(p.lines.find((l) => l.groupKey === k)?.key) }; };
+  { const { p, s } = sc(SH, [...run('Alpha', range(1, 12), { seeders: 15 }), ...run('Beta', range(1, 11), { seeders: 900 })]);
+    ok('score: coverage dominates — all 12 at 15 seeders over 11 of 12 at 900', p.primary.groupKey === 'ALPHA' && s('ALPHA').parts.coverage > s('BETA').parts.coverage + 10 && s('ALPHA').notes.includes('all'), [s('ALPHA').total, s('BETA').total]); }
+  { const { s } = sc(SH, [...run('Sixty', range(1, 12), { seeders: 60 }), ...run('SixHundred', range(1, 12), { seeders: 600 }), ...run('Two', range(1, 12), { seeders: 2 })]);
+    ok('score: health saturates — 600 seeders barely above 60, 2 far below', s('SIXHUNDRED').parts.health - s('SIXTY').parts.health < 1.5 && s('SIXTY').parts.health - s('TWO').parts.health > 10 && s('TWO').notes.includes('weak') && s('SIXTY').notes.includes('seeded'), [s('TWO').parts.health, s('SIXTY').parts.health, s('SIXHUNDRED').parts.health]); }
+  { const { p, s } = sc(SH, [...run('Lean', range(1, 12), { size: 700, seeders: 90 }), ...run('Fat', range(1, 12), { size: 1400, seeders: 300 }), ...run('Mid', range(1, 12), { size: 1300, seeders: 90 })]);
+    ok('score: size — once well seeded, the smaller of one resolution and codec wins', p.primary.groupKey === 'LEAN' && s('LEAN').parts.size > s('FAT').parts.size && s('LEAN').notes.includes('small'), [s('LEAN').parts.size, s('FAT').parts.size]); }
+  { const { s } = sc(SH, [...run('LeanDry', range(1, 12), { size: 700, seeders: 1 }), ...run('Fat', range(1, 12), { size: 1400, seeders: 1 }), ...run('Mid', range(1, 12), { size: 1300, seeders: 1 })]);
+    ok('score: size — barely seeded, being small earns almost nothing', s('LEANDRY').parts.size < 1, s('LEANDRY').parts.size); }
+  { const { s } = sc(SH, [...run('Stub', range(1, 12), { size: 120 }), ...run('Norm', range(1, 12)), ...run('Norm2', range(1, 12), { size: 1350 }), ...run('Huge', range(1, 12), { size: 6000 })]);
+    ok('score: an absurdly small or large line flagged and marked down', s('STUB').notes.includes('tiny') && s('STUB').parts.size < 0 && s('HUGE').notes.includes('huge') && s('HUGE').parts.size < 0, [s('STUB').notes, s('HUGE').notes]); }
+  { const src = (w) => (ep) => `[${w}G] Test Show - ${String(ep).padStart(2, '0')} [${w} 1080p]`;
+    const { s } = sc(SH, ['BD', 'WEB-DL', 'WEBRip', 'HDTV'].flatMap((w) => range(1, 12).map((ep) => mk('', ep, { title: src(w)(ep) }))));
+    const v = ['BDG', 'WEBDLG', 'WEBRIPG', 'HDTVG'].map((k) => s(k).parts.source);
+    ok('score: source — BD > WEB-DL > WEBRip > HDTV', v[0] > v[1] && v[1] > v[2] && v[2] > v[3] && s('BDG').notes.includes('bd'), v); }
+  { const { s } = sc(SH, [...run('Even', range(1, 12)), ...run('Jumpy', range(1, 12), { size: (ep) => (ep % 2 ? 400 : 2400) })]);
+    ok('score: consistency — steady sizes over jumpy ones', s('EVEN').parts.consistency > s('JUMPY').parts.consistency + 3 && s('EVEN').notes.includes('steady') && s('JUMPY').notes.includes('uneven'), [s('EVEN').parts.consistency, s('JUMPY').parts.consistency]); }
+  { const t0 = Date.UTC(2026, 9, 2, 15); const weekly = (ep) => t0 + (ep - 1) * 7 * 864e5 + 3600e3; const dump = () => t0 + 60 * 864e5;
+    const { s } = sc(AIR, [...run('Weekly', range(1, 6), { date: weekly }), ...run('Dump', range(1, 6), { date: dump }), ...run('Behind', range(1, 5), { date: weekly })]);
+    ok('score: cadence — every week beats all at once; the latest missing told', s('WEEKLY').parts.cadence > s('DUMP').parts.cadence + 3 && s('WEEKLY').notes.includes('weekly') && s('BEHIND').notes.includes('behind') && s('BEHIND').parts.cadence < s('WEEKLY').parts.cadence, [s('WEEKLY').parts.cadence, s('DUMP').parts.cadence, s('BEHIND').parts.cadence]);
+    const air = Object.fromEntries(range(1, 6).map((ep) => [ep, t0 + (ep - 1) * 7 * 864e5]));
+    const { s: s2 } = sc({ ...AIR, airDates: air }, [...run('Fast', range(1, 6), { date: weekly }), ...run('Slow', range(1, 6), { date: (ep) => weekly(ep) + 4 * 864e5 })]);
+    ok('score: cadence — soon after the air date beats days late', s2('FAST').parts.cadence > s2('SLOW').parts.cadence + 3 && s2('FAST').notes.includes('fast'), [s2('FAST').parts.cadence, s2('SLOW').parts.cadence]);
+    ok('score: a finished show has no cadence part', sc(SH, run('Weekly', range(1, 12), { date: weekly })).s('WEEKLY').parts.cadence === 0); }
+  { const pool = [...run('Plain', range(1, 12)), ...run('Multi', range(1, 12), { extra: '[Multi-Subs]' }), ...run('Dual', range(1, 12), { extra: '[Dual Audio]' }), ...run('Dubbed', range(1, 12), { extra: '[English Dub]' })];
+    const fr = sc(SH, pool, { subLangs: ['fr'] }).s; const none = sc(SH, pool, {}).s;
+    ok('score: languages — French subtitles wanted → multi-subs ahead; no wish → no difference', fr('MULTI').parts.langs > fr('PLAIN').parts.langs && fr('MULTI').notes.includes('multiSubs') && none('MULTI').parts.langs === none('PLAIN').parts.langs, [fr('MULTI').parts.langs, fr('PLAIN').parts.langs]);
+    const en = sc(SH, pool, { audioLangs: ['en'] }).s; const ja = sc(SH, pool, { audioLangs: ['ja'] }).s;
+    ok('score: audio — English audio wanted → dual audio ahead; Japanese → the dub behind', en('DUAL').parts.langs > en('PLAIN').parts.langs && en('DUAL').notes.includes('dual') && ja('DUBBED').parts.langs < ja('PLAIN').parts.langs, [en('DUAL').parts.langs, ja('DUBBED').parts.langs]); }
+  { const { s } = sc(SH, [...run('Vouched', range(1, 12), { trusted: true }), ...run('Unknown', range(1, 12))]);
+    ok('score: an uploader the source marks trusted counts a little', s('VOUCHED').parts.trust === 3 && s('UNKNOWN').parts.trust === 0 && s('VOUCHED').notes.includes('trusted')); }
+  { const pool = [...run('Avc', range(1, 12)), ...run('Hev', range(1, 12), { codec: 'hevc', size: 500 })];
+    ok('score: wishes — HEVC asked → the HEVC line; not asked → H.264', sc(SH, pool, { hevc: true }).p.primary.groupKey === 'HEV' && sc(SH, pool, {}).p.primary.groupKey === 'AVC'); }
+  { const pool = [...run('Alpha', range(1, 12), { seeders: 90 }), ...run('Gamma', range(1, 12), { seeders: 80 })];
+    const before = sc(SH, pool).p; const after = sc(SH, pool, { learned: ['GAMMA'] });
+    ok('learned: a group taken before gets a modest bonus and is picked when close', before.primary.groupKey === 'ALPHA' && after.p.primary.groupKey === 'GAMMA' && after.s('GAMMA').parts.learned === 6 && after.s('GAMMA').notes.includes('learned'), [before.primary.groupKey, after.p.primary.groupKey]);
+    const far = sc(SH, [...run('Alpha', range(1, 12), { seeders: 90 }), ...run('Gamma', range(1, 8), { seeders: 80 })], { learned: ['gamma'] }).p;
+    ok('learned: … but never over a line with the whole season', far.primary.groupKey === 'ALPHA'); }
+
+  // ---------- spellings learned from the pool ----------
+  { const an2 = P.analyze(SH, [...run('Erai-raws', range(1, 6)), ...run('Erai', range(7, 12)), ...run('ToonsHub', range(1, 6)), ...run('ToonsHubs', range(7, 12)), ...run('Anime', range(1, 12)), ...run('AnimeTime', range(1, 12)),
+      ...run('Moon', range(1, 12)), ...run('MoonSubs', [3], { size: 900 })]);
+    const gk = an2.groups.map((x) => x.key).sort();
+    ok('learn: «Erai» and «Erai-raws» one group covering 1–12 (no list of names)', an2.groups.some((x) => x.key === 'ERAIRAWS' && x.covered.length === 12 && eqSet(x.keys, ['ERAI', 'ERAIRAWS'])), gk);
+    ok('learn: «ToonsHub» and «ToonsHubs» one group', an2.groups.some((x) => x.covered.length === 12 && eqSet(x.keys, ['TOONSHUB', 'TOONSHUBS'])), gk);
+    ok('learn: «Anime» and «AnimeTime» share a beginning only → two groups', gk.includes('ANIME') && gk.includes('ANIMETIME'), gk);
+    ok('learn: «Moon» and «MoonSubs» both release episode 3 in 1080p as different files → two groups', gk.includes('MOON') && gk.includes('MOONSUBS'), gk);
+    ok('learn: typed «Erai» finds the joined group', eqSet(P.groupsMatching('Erai', an2.groups), ['ERAIRAWS']) && eqSet(P.groupsMatching('erai-raws', an2.groups), ['ERAIRAWS'])); }
+
+  // ---------- the season composed from the fewest lines ----------
+  { const p = P.planSeason(SH, [...run('Alpha', range(1, 9)), ...run('Beta', [10, 12]), ...run('Gamma', range(10, 12)), ...run('Alpha', range(10, 12), { res: 720 })]);
+    ok('compose: 1–9 from Alpha, 10–12 from one other line of the same quality (one switch, not two)', p.segments.length === 2 && p.segments[0].groupKey === 'ALPHA' && p.segments[0].to === 9 && p.segments[1].groupKey === 'GAMMA' && p.segments[1].from === 10 && p.segments[1].to === 12, p.segments);
+    const p2 = P.planSeason(SH, [...run('Alpha', range(1, 9)), ...run('Alpha', range(10, 12), { res: 720 }), ...run('Delta', range(10, 12), { res: 480 })]);
+    ok('compose: no same-quality line → the same group\'s other line before another group', p2.segments.length === 2 && p2.segments[1].groupKey === 'ALPHA' && p2.entries.find((e) => e.episode === 11).flags.includes('otherLine'), p2.segments);
+    const p3 = P.planSeason(SH, [...run('Alpha', range(1, 12).filter((n) => n !== 5)), ...run('Beta', [5, 6]), ...run('Gamma', [5])]);
+    ok('compose: a single hole filled, then straight back to the main line', p3.segments.map((x) => `${x.from}-${x.to}`).join() === '1-4,5-5,6-12' && p3.entries.find((e) => e.episode === 6).release.groupKey === 'ALPHA', p3.segments); }
+  { const bt = mk('Alpha', 0, { title: '[Alpha] Test Show (01-08) (1080p) [Batch]', size: 9000 }); bt.type = 'batch';
+    const p = P.planSeason(SH, [bt, ...run('Beta', range(1, 12))]);
+    ok('batch + singles: a batch of 1–8 and 9–12 one by one offered', p.batch === null && p.batchPlus && p.batchPlus.batch.to === 8 && eqSet(p.batchPlus.singles, [9, 10, 11, 12]) && p.batchPlus.size === bt.size + 4 * 1400 * MB, p.batchPlus && [p.batchPlus.batch.title, p.batchPlus.singles]);
+    ok('batch + singles: not offered when a later episode is missing', P.planSeason(SH, [bt, ...run('Beta', [9, 10, 11])]).batchPlus === null); }
+
+  // ---------- the real-title corpus: groups joined and split, against the old fixed spelling table ----------
+  { const OLD = { ERAI: 'ERAIRAWS', ERAIRAW: 'ERAIRAWS', HORRIBLE: 'HORRIBLESUBS', SUBSPLEASERAWS: 'SUBSPLEASE', TOONSHUBS: 'TOONSHUB', ANIMETIMES: 'ANIMETIME' };
+    const corpus = require('./data/nyaa-titles.json').map(([title, x]) => ({ title, show: x.title, episode: x.episode ?? undefined, resolution: Number.parseInt(x.resolution) || 0, codec: /hevc|x265|h\.?265/i.test(title) ? 'hevc' : 'avc', id: title, size: 0, groupKey: P.groupKeyOf(x.group ?? P.groupOf(title)) })).filter((x) => x.groupKey);
+    const newKey = new Map(); for (const show of new Set(corpus.map((x) => x.show))) { const m = P.learnGroups(corpus.filter((x) => x.show === show)); for (const [k, v] of m) newKey.set(`${show}|${k}`, v); }
+    const pairs = (f) => { const s = new Set(); for (const a of corpus) for (const b of corpus) if (a.show === b.show && a.groupKey < b.groupKey && f(a) === f(b)) s.add(`${a.show}: ${a.groupKey}+${b.groupKey}`); return s; };
+    const was = pairs((x) => OLD[x.groupKey] ?? x.groupKey); const now = pairs((x) => newKey.get(`${x.show}|${x.groupKey}`));
+    const joined = [...now].filter((x) => !was.has(x)); const split = [...was].filter((x) => !now.has(x));
+    console.log(`     corpus: ${corpus.length} titles, ${new Set(corpus.map((x) => x.groupKey)).size} spellings; newly joined ${joined.length} ${JSON.stringify(joined)}, newly split ${split.length} ${JSON.stringify(split)}`);
+    ok('corpus: no two different groups of one show joined', !joined.length, joined); }
 
   console.log(fails ? `\n${fails} FAILED` : '\nall ok'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

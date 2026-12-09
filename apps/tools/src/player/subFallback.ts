@@ -51,6 +51,24 @@ export function lineFaces(ass: string, missing: string[], face: (arabic: boolean
     return `Dialogue:${parts.slice(0, ti).join(',')},{\\fn${fam}}${text}${raw.endsWith('\r') ? '\r' : ''}`;
   }).join('\n');
 }
+/** Each style whose font is missing (`missing`, any case) → the face for its lines' script (the renderer has one
+ *  fallback family and no letter fallback of its own: an Arabic file's Latin songs and signs would lose their letters
+ *  in an Arabic-only face, and the other way round). Handed to assStyle.ts stylePatches. */
+export function styleFaces(ass: string, missing: string[], face: (arabic: boolean) => string): Record<string, string> {
+  const miss = new Set(missing.map((x) => x.trim().replace(/^@/, '').trim().toLowerCase())); const out: Record<string, string> = {}; if (!miss.size) return out;
+  const fonts = new Map<string, string>(); const text = new Map<string, string[]>(); let sFmt: string[] = []; let eFmt: string[] = []; let sec = '';
+  for (const raw of ass.split('\n')) {
+    const line = raw.replace(/\r$/, ''); const m = /^\s*\[(.+)\]\s*$/.exec(line); if (m) { sec = m[1].toLowerCase(); continue; }
+    if (/^Format:/i.test(line)) { const f = line.slice(7).split(',').map((x) => x.trim().toLowerCase()); if (sec.includes('style')) sFmt = f; else if (sec === 'events') eFmt = f; continue; }
+    if (/^Style:/i.test(line)) { const p = line.slice(6).split(','); const ni = Math.max(0, sFmt.indexOf('name')); const fi = sFmt.indexOf('fontname'); fonts.set((p[ni] ?? '').trim(), (p[fi >= 0 ? fi : 1] ?? '').trim().replace(/^@/, '').trim().toLowerCase()); continue; }
+    if (!/^Dialogue:/i.test(line)) continue;
+    const fmt = eFmt.length ? eFmt : ['layer', 'start', 'end', 'style', 'name', 'marginl', 'marginr', 'marginv', 'effect', 'text'];
+    const parts = line.slice(line.indexOf(':') + 1).split(','); const ti = fmt.indexOf('text'); if (ti < 0 || parts.length <= ti) continue;
+    const st = (parts[Math.max(0, fmt.indexOf('style'))] ?? '').trim().replace(/^\*/, ''); const l = text.get(st) ?? []; if (l.length < 200) l.push(parts.slice(ti).join(',')); text.set(st, l);
+  }
+  for (const [name, font] of fonts) if (miss.has(font)) out[name] = face(arabicLine((text.get(name) ?? []).join(' '))).replace(/[,{}\\]/g, ' ');
+  return out;
+}
 /** The app's fonts and the user's folder asked for a family (any case): its font reference. */
 export async function haveFamily(family: string): Promise<string | null> {
   const F = await import('./fonts'); const k = family.trim().toLowerCase();

@@ -5,8 +5,10 @@
 // anime download entry (auto.ts `addFor`). No page here: lazy-loaded by the sheet, and loadable outside a browser.
 // (Ported in part from Harbor, MIT: the season download's pending filter, limiter and per-episode queue
 // (src/lib/download/season-download.ts); the scene-style group at the end of a name and its normalization, the
-// source words, REPACK (harbor-core parser.rs); the smallest believable episode size (harbor-core trust.rs).)
-import { parseFilename, similar, audioOf } from './anitomy';
+// source words, REPACK (harbor-core parser.rs); the smallest believable episode size (harbor-core trust.rs); the
+// seeders bonus that stops growing, the size-against-expected ratios (¼, ½, ¾) and the bonus for the group used
+// before, as a list of signals with their points (harbor-core scoring.rs score_stream, size_mislabel_penalty).)
+import { parseFilename, similar, audioOf, subFit } from './anitomy';
 import { codecOf, resolutionOf } from '../streams/parse';
 import type { TorrentResult } from './providers';
 import type { Anime } from '../anilist';
@@ -20,6 +22,8 @@ export interface PackShow {
   season?: number; offset?: number;
   /** How many episodes it has (null: not known yet) and how many have aired. */
   episodes?: number | null; aired?: number | null;
+  /** When each episode aired (ms), when known: how soon after it a line releases. */
+  airDates?: Record<number, number>;
 }
 export interface PackOptions {
   /** A group by name (any spelling), or 'auto' / nothing for the smart pick. */
@@ -32,6 +36,10 @@ export interface PackOptions {
   /** Groups typed in order of preference (any spelling, part of a name: «Erai» is Erai-raws): the smart pick takes the
    *  first one found, its holes from the next, then from the usual ranking. */
   prefer?: string[];
+  /** The reader's subtitle and audio languages (settings `subLangs`, the player's `audioLangs`). */
+  subLangs?: string[]; audioLangs?: string[];
+  /** Groups the reader took a season or episodes from before (keys, any spelling): a modest bonus. */
+  learned?: string[];
 }
 
 /* ---------- a release read ---------- */
@@ -52,10 +60,46 @@ export interface PackBatch { id: string; title: string; group: string; groupKey:
 export type Classified = { kind: 'episode'; rel: PackRelease } | { kind: 'batch'; batch: PackBatch } | { kind: 'other'; why: 'title' | 'season' | 'extra' | 'range' | 'tiny' | 'noEpisode' };
 
 /* ---------- groups: (Harbor parser.rs PTT_GROUP_RX, GROUP_NORMALIZE_RX) ---------- */
-// (Spelling variants only: which groups exist is read from the names, never from a list.)
-const ALIAS: Record<string, string> = { ERAI: 'ERAIRAWS', ERAIRAW: 'ERAIRAWS', HORRIBLE: 'HORRIBLESUBS', SUBSPLEASERAWS: 'SUBSPLEASE', TOONSHUBS: 'TOONSHUB', ANIMETIMES: 'ANIMETIME' };
-/** A group's key: upper case, letters and digits only, spelling variants joined («Erai-raws», «erai» → ERAIRAWS). */
-export function groupKeyOf(name: string | undefined): string { const k = (name ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return ALIAS[k] ?? k; }
+// (Which groups exist, and which spellings are one group, is learned from the pool: never from a list of names.)
+/** A group's key: upper case, letters and digits only («Erai-raws» → ERAIRAWS). */
+export function groupKeyOf(name: string | undefined): string { return (name ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+const AFFIX = /(FANSUBS?|SUBS?|SUBBERS?|RAWS?|RELEASES?|RIPS?|ENCODES?|TEAM|GROUP)$/;
+const AFFIXES = /^(S|FANSUBS?|SUBS?|SUBBERS?|RAWS?|RELEASES?|RIPS?|ENCODES?|TEAM|GROUP)+$/;
+/** A key without its generic ending («raws», «subs», «fansub», «releases»…): ERAIRAWS → ERAI; the key itself when
+ *  less than two letters would be left. */
+export function groupCore(key: string): string {
+  let k = key; for (let i = 0; i < 3; i++) { const m = AFFIX.exec(k); if (!m || k.length - m[0].length < 2) break; k = k.slice(0, -m[0].length); }
+  return k;
+}
+/** Could two keys name one group? Equal once the generic endings are dropped, or one is the other plus such an
+ *  ending or a plural «s» (TOONSHUB, TOONSHUBS). Two names that only share a beginning (ANIME, ANIMETIME) are not. */
+export function sameGroupName(a: string, b: string): boolean {
+  if (a === b) return true; const ca = groupCore(a), cb = groupCore(b); if (ca === cb) return true;
+  const [x, y] = ca.length <= cb.length ? [ca, cb] : [cb, ca];
+  return x.length >= 3 && y.startsWith(x) && AFFIXES.test(y.slice(x.length));
+}
+/** The spellings in a pool joined into groups: two keys are one group when their names allow it (sameGroupName) and
+ *  they never both release one episode in one resolution and codec as different files — two uploads of the same
+ *  episode side by side are two groups. Each key → the group's key (its most used spelling). */
+export function learnGroups(items: { groupKey: string; episode?: number; resolution: number; codec: string; id: string; size: number }[]): Map<string, string> {
+  const count = new Map<string, number>(); const slots = new Map<string, Map<string, { id: string; size: number }[]>>();
+  for (const x of items) {
+    if (!x.groupKey) continue; count.set(x.groupKey, (count.get(x.groupKey) ?? 0) + 1);
+    if (x.episode === undefined) continue; const k = `${x.episode}|${x.resolution}|${x.codec}`;
+    const m = slots.get(x.groupKey) ?? new Map(); slots.set(x.groupKey, m); m.set(k, [...(m.get(k) ?? []), { id: x.id, size: x.size }]);
+  }
+  const differ = (a: { id: string; size: number }, b: { id: string; size: number }) => a.id !== b.id && (!a.size || !b.size || Math.abs(a.size - b.size) > 0.01 * Math.max(a.size, b.size));
+  const clash = (a: string, b: string) => { const ma = slots.get(a), mb = slots.get(b); if (!ma || !mb) return false; for (const [k, xs] of ma) { const ys = mb.get(k); if (ys && xs.some((x) => ys.some((y) => differ(x, y)))) return true; } return false; };
+  const keys = [...count.keys()].sort((a, b) => count.get(b)! - count.get(a)! || b.length - a.length || (a < b ? -1 : 1));
+  const comp = new Map<string, string[]>(keys.map((k) => [k, [k]])); const head = new Map(keys.map((k) => [k, k]));
+  for (const a of keys) for (const b of keys) {
+    const ha = head.get(a)!, hb = head.get(b)!; if (ha === hb || !sameGroupName(a, b)) continue;
+    const A = comp.get(ha)!, B = comp.get(hb)!; if (A.some((x) => B.some((y) => clash(x, y)))) continue;
+    const [keep, drop] = keys.indexOf(ha) <= keys.indexOf(hb) ? [ha, hb] : [hb, ha];
+    comp.set(keep, [...comp.get(keep)!, ...comp.get(drop)!]); comp.delete(drop); for (const x of comp.get(keep)!) head.set(x, keep);
+  }
+  return head;
+}
 const NOT_GROUP = /^(dl|rip|web|raw|raws|mkv|mp4|aac|x264|x265|hevc|avc|av1|\d+p?)$/i;
 /** The group of a release: the leading «[Group]», else a scene name's «…H.264-GROUP» at the end (the trailing
  *  «(Alt title, Multi-Subs)» notes left out first). */
@@ -144,10 +188,14 @@ export interface LineInfo {
   typicalSize: number; seeders: { min: number; median: number }; latest?: number;
   /** The audio and service most of its episodes come in (kept the same across the season when it can be). */
   variant: { audio: Audio; service?: string };
+  /** Each covered episode's release (the best of the line for it). */
+  picks: PackRelease[];
 }
 export interface GroupInfo {
   key: string; name: string; covered: number[]; missing: number[]; resolutions: number[]; codecs: Codec[]; sources: string[]; multiSubs: boolean;
   typicalSize: number; seeders: { min: number; median: number }; latest?: number; lines: LineInfo[];
+  /** Every spelling joined into it. */
+  keys: string[];
 }
 const median = (xs: number[]): number => { if (!xs.length) return 0; const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
 const mode = <T>(xs: T[]): T | undefined => { const c = new Map<T, number>(); for (const x of xs) c.set(x, (c.get(x) ?? 0) + 1); let best: T | undefined; let n = 0; for (const [k, v] of c) if (v > n) { best = k; n = v; } return best; };
@@ -170,6 +218,10 @@ export function analyze(show: PackShow, pool: TorrentResult[]): Analysis {
     const c = classify(r, show);
     if (c.kind === 'episode') rels.push(c.rel); else if (c.kind === 'batch') batches.push(c.batch); else skipped.push({ title: r.title, why: c.why });
   }
+  // (Spellings joined into groups, learned from this pool; the keys and lines rewritten to the group's.)
+  const join = learnGroups([...rels, ...batches.map((b) => ({ ...b, episode: undefined }))]);
+  for (const x of rels) { x.groupKey = join.get(x.groupKey) ?? x.groupKey; x.line = `${x.groupKey}|${x.resolution}|${x.codec}`; }
+  for (const b of batches) b.groupKey = join.get(b.groupKey) ?? b.groupKey;
   const upTo = show.aired ?? show.episodes ?? Math.max(0, ...rels.map((x) => x.episode));
   const inRange = rels.filter((x) => x.episode >= 1 && x.episode <= upTo);
   // (v2 replaces v1: per line and episode only the highest version stays.)
@@ -185,7 +237,7 @@ export function analyze(show: PackShow, pool: TorrentResult[]): Analysis {
     lines.push({ key, group: name, groupKey: xs[0].groupKey, resolution: xs[0].resolution, codec: xs[0].codec, covered, missing: range(upTo).filter((n) => !best.has(n)),
       sources: [...new Set(xs.map((x) => x.source).filter(Boolean))], multiSubs: xs.some((x) => x.multiSubs),
       typicalSize: median(picks.map((x) => x.size).filter((n) => n > 0)), seeders: { min: Math.min(...picks.map((x) => x.seeders)), median: median(picks.map((x) => x.seeders)) },
-      ...(picks.some((x) => x.date) ? { latest: Math.max(...picks.map((x) => x.date ?? 0)) } : {}), variant });
+      ...(picks.some((x) => x.date) ? { latest: Math.max(...picks.map((x) => x.date ?? 0)) } : {}), variant, picks: picks.sort((a, b) => a.episode - b.episode) });
   }
   const byGroup = new Map<string, LineInfo[]>(); for (const l of lines) byGroup.set(l.groupKey, [...(byGroup.get(l.groupKey) ?? []), l]);
   const groups: GroupInfo[] = [...byGroup].map(([key, ls]) => {
@@ -193,65 +245,177 @@ export function analyze(show: PackShow, pool: TorrentResult[]): Analysis {
     return { key, name: mode(xs.map((x) => x.group)) ?? ls[0].group, covered: [...cov].sort((a, b) => a - b), missing: range(upTo).filter((n) => !cov.has(n)),
       resolutions: [...new Set(ls.map((l) => l.resolution))].sort((a, b) => b - a), codecs: [...new Set(ls.map((l) => l.codec))], sources: [...new Set(ls.flatMap((l) => l.sources))], multiSubs: ls.some((l) => l.multiSubs),
       typicalSize: median(ls.map((l) => l.typicalSize).filter((n) => n > 0)), seeders: { min: Math.min(...ls.map((l) => l.seeders.min)), median: median(xs.map((x) => x.seeders)) },
-      ...(ls.some((l) => l.latest) ? { latest: Math.max(...ls.map((l) => l.latest ?? 0)) } : {}), lines: ls };
+      ...(ls.some((l) => l.latest) ? { latest: Math.max(...ls.map((l) => l.latest ?? 0)) } : {}), lines: ls, keys: [...join].filter(([, v]) => v === key).map(([k]) => k) };
   }).sort((a, b) => b.covered.length - a.covered.length || b.seeders.median - a.seeders.median);
   const byEpisode = new Map<number, PackRelease[]>(); for (const x of kept) byEpisode.set(x.episode, [...(byEpisode.get(x.episode) ?? []), x]);
   batches.sort((a, b) => Number(b.covers) - Number(a.covers) || b.seeders - a.seeders);
   return { upTo, byEpisode, lines, groups, batches, skipped };
 }
 
+/** The groups of the pool a typed name stands for: its key equal to one of the group's spellings (or to it without
+ *  a generic ending), else contained in the group's key or its name's. */
+export function groupsMatching(name: string, groups: { key: string; name: string; keys?: string[] }[]): string[] {
+  const k = groupKeyOf(name.trim()); if (k.length < 2) return [];
+  const exact = groups.filter((g) => g.key === k || g.keys?.includes(k) || groupCore(g.key) === groupCore(k)); if (exact.length) return exact.map((g) => g.key);
+  return groups.filter((g) => g.key.includes(k) || groupKeyOf(g.name).includes(k)).map((g) => g.key);
+}
+
+/* ---------- the score: every line weighed on what it offers this season ---------- */
+/** Why a line scores as it does, each part's points: coverage (0–100, the most), consistency (0–15), health (0–20),
+ *  size (−10–6), source (1–6), cadence (0–8, airing shows only), languages (−5–5), uploader trust (0–3), the HEVC and
+ *  resolution wishes (0–13; H.264 +5 when HEVC is not asked), the groups taken before (0 or 6). Coverage carries 15 more for the whole season. */
+export interface ScoreParts { coverage: number; consistency: number; health: number; size: number; source: number; cadence: number; langs: number; trust: number; wishes: number; learned: number }
+/** What the reason line says, most telling first. */
+export type ScoreNote = 'all' | 'some' | 'steady' | 'uneven' | 'seeded' | 'weak' | 'dead' | 'small' | 'tiny' | 'huge' | 'bd' | 'weekly' | 'fast' | 'behind' | 'multiSubs' | 'yourSubs' | 'dual' | 'trusted' | 'learned';
+export interface LineScore { total: number; parts: ScoreParts; notes: ScoreNote[] }
+export interface ScoreContext {
+  upTo: number; airing: boolean; airDates?: Record<number, number>;
+  /** Each resolution and codec's usual episode size (the median of its lines'), by `resolution|codec`. */
+  peers: Map<string, number>;
+  o: PackOptions;
+}
+const clamp = (x: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
+// (Seeders count less and less: 50 is nearly as good as 500 — Harbor's bonus stops at 100.)
+const sat = (x: number) => 1 - Math.exp(-Math.max(0, x) / 18);
+// (A name that says no source is most often a web release: counted as one.)
+const SOURCE_PTS: [RegExp, number, ScoreNote?][] = [[/\bBD\b/, 6, 'bd'], [/WEB-DL/, 4], [/WEBRip/, 3], [/\bWEB\b/, 3.5], [/HDTV|DVD/, 1]];
+const DAY = 864e5;
+/** The context lines are weighed in: the season, whether it is airing, the usual size of each resolution. */
+export function scoreContext(show: PackShow, an: Pick<Analysis, 'upTo' | 'lines'>, o: PackOptions = {}): ScoreContext {
+  const byRes = new Map<string, number[]>(); for (const l of an.lines) if (l.typicalSize) { const k = `${l.resolution}|${l.codec}`; byRes.set(k, [...(byRes.get(k) ?? []), l.typicalSize]); }
+  const airing = show.aired != null && (show.episodes == null || show.aired < show.episodes);
+  return { upTo: an.upTo, airing, ...(show.airDates ? { airDates: show.airDates } : {}), peers: new Map([...byRes].map(([r, xs]) => [r, median(xs)])), o };
+}
+/** Does a group (any of its spellings) stand for a key kept from before? */
+const isLearned = (l: { groupKey: string }, keys: string[] | undefined, members?: string[]) => !!keys?.some((k) => sameGroupName(k, l.groupKey) || !!members?.some((m) => sameGroupName(k, m)));
+/** One line's score with its breakdown (pure). */
+export function scoreLine(l: LineInfo, ctx: ScoreContext, members?: string[]): LineScore {
+  const { upTo, o } = ctx; const picks = l.picks; const n = picks.length || 1; const notes: ScoreNote[] = [];
+  // Coverage: the share of the aired episodes it has.
+  const coverage = upTo ? (100 * l.covered.length) / upTo + (l.covered.length >= upTo ? 15 : 0) : 0;
+  notes.push(l.covered.length >= upTo ? 'all' : 'some');
+  // Consistency: steady sizes, one service and one audio for the season.
+  const sizes = picks.map((x) => x.size).filter((x) => x > 0); const mean = sizes.reduce((s, x) => s + x, 0) / (sizes.length || 1);
+  const cv = sizes.length > 1 ? Math.sqrt(sizes.reduce((s, x) => s + (x - mean) ** 2, 0) / sizes.length) / mean : 0;
+  const share = <T>(xs: T[]) => { const m = mode(xs); return xs.filter((x) => x === m).length / (xs.length || 1); };
+  const consistency = 6 * clamp(1 - cv / 0.4) + 4 * share(picks.map((x) => x.service ?? '')) + 3 * share(picks.map((x) => x.audio)) + (l.missing.length ? 0 : 2);
+  if (cv <= 0.2 && sizes.length > 1) notes.push('steady'); else if (cv > 0.5) notes.push('uneven');
+  // Health: the median and the fewest seeders, both counting less past ~50.
+  const hs = sat(l.seeders.median); const health = 12 * hs + 8 * sat(l.seeders.min);
+  if (l.seeders.min === 0) notes.push('dead'); else if (l.seeders.median < 5) notes.push('weak'); else if (hs > 0.9) notes.push('seeded');
+  // Size: among lines of its resolution and codec, the smaller wins once it is well seeded; far too small or large flagged.
+  const peer = ctx.peers.get(`${l.resolution}|${l.codec}`) ?? l.typicalSize; const rel = peer && l.typicalSize ? l.typicalSize / peer : 1;
+  let size = 6 * hs * clamp((1.6 - rel) / 1.1);
+  if (rel < 0.25) { size = -10; notes.push('tiny'); } else if (rel > 3) { size = -4; notes.push('huge'); } else if (rel < 0.75 && hs > 0.8) notes.push('small');
+  // Source: BD over WEB-DL over WEBRip over HDTV (the kind most of its episodes are).
+  const kind = mode(picks.map((x) => x.source)) ?? ''; const sp = SOURCE_PTS.find(([re]) => re.test(kind)); const source = sp ? sp[1] : 3.5; if (sp?.[2]) notes.push(sp[2]);
+  // Cadence (an airing show): the latest episode there, each one soon after it aired (else a week apart).
+  let cadence = 0;
+  if (ctx.airing) {
+    const latest = l.covered.includes(upTo); if (!latest) notes.push('behind');
+    let soon = 0.5;
+    const delays = ctx.airDates ? picks.filter((x) => x.date && ctx.airDates![x.episode]).map((x) => (x.date! - ctx.airDates![x.episode]) / 36e5) : [];
+    if (delays.length) { soon = clamp(1 - Math.max(0, median(delays)) / 72); if (soon > 0.8) notes.push('fast'); }
+    else { const ds = picks.filter((x) => x.date); const gaps: number[] = []; for (let i = 1; i < ds.length; i++) if (ds[i].episode === ds[i - 1].episode + 1) gaps.push((ds[i].date! - ds[i - 1].date!) / DAY);
+      if (gaps.length) { soon = gaps.filter((g) => g >= 4 && g <= 10).length / gaps.length; if (soon >= 0.75) notes.push('weekly'); } }
+    cadence = (latest ? 3 : 0) + 5 * soon;
+  }
+  // Languages: subtitles in the reader's languages (or multi-subs), the audio the reader asks for.
+  const subs = o.subLangs ?? []; const fit = picks.reduce((s, x) => s + subFit(x.title, subs), 0) / n;
+  let langs = (fit - 1) * 2; if (fit > 1.5) notes.push(l.multiSubs ? 'multiSubs' : 'yourSubs'); else if (l.multiSubs) notes.push('multiSubs');
+  const first = (o.audioLangs ?? [])[0]?.slice(0, 2).toLowerCase(); const au = l.variant.audio;
+  if (first && first !== 'ja') { langs += au === 'dual' || au === 'multi' ? 3 : au === 'dub' ? 2 : -1; if (au !== 'sub') notes.push('dual'); }
+  else if (first === 'ja') langs += au === 'dub' ? -3 : au === 'sub' ? 1 : 0;
+  // Uploader trust, when the source tells it.
+  const tr = picks.filter((x) => (x.raw as TorrentResult & { trusted?: boolean }).trusted).length / n; const trust = 3 * tr; if (tr >= 0.5) notes.push('trusted');
+  // The wishes: HEVC (when not asked, H.264 plays everywhere), a resolution (else 1080p a little ahead).
+  const wishes = (o.hevc ? (l.codec === 'hevc' ? 10 : 0) : l.codec === 'avc' ? 5 : 0) + (o.resolution ? (l.resolution === o.resolution ? 10 : 0) : l.resolution === 1080 ? 3 : l.resolution >= 720 ? 1.5 : 0);
+  // Taken before (Harbor's bonus for the previous episode's group).
+  const learned = isLearned(l, o.learned, members) ? 6 : 0; if (learned) notes.push('learned');
+  const parts: ScoreParts = { coverage, consistency, health, size, source, cadence, langs, trust, wishes, learned };
+  return { total: Object.values(parts).reduce((s, x) => s + x, 0), parts, notes };
+}
+/** Every line's score, by its key. */
+export function scoreLines(show: PackShow, an: Analysis, o: PackOptions = {}): Map<string, LineScore> {
+  const ctx = scoreContext(show, an, o); const members = new Map(an.groups.map((g) => [g.key, g.keys]));
+  return new Map(an.lines.map((l) => [l.key, scoreLine(l, ctx, members.get(l.groupKey))]));
+}
+/** The lines best first (by score; a tie: the smaller). */
+export function rankLines(lines: LineInfo[], scores: Map<string, LineScore>): LineInfo[] {
+  return [...lines].sort((a, b) => (scores.get(b.key)?.total ?? 0) - (scores.get(a.key)?.total ?? 0) || a.typicalSize - b.typicalSize);
+}
+/** A group's score: its best line's, with that line. */
+export function groupScore(g: GroupInfo, scores: Map<string, LineScore>): { score: LineScore; line: LineInfo } {
+  const line = rankLines(g.lines, scores)[0]; return { score: scores.get(line.key)!, line };
+}
+
 /* ---------- the plan ---------- */
 export type Flag = 'otherGroup' | 'otherLine' | 'notHevc' | 'otherResolution' | 'manual' | 'fixed' | 'otherVariant';
 export interface PlanEntry { episode: number; release: PackRelease; group: string; flags: Flag[]; candidates: PackRelease[] }
+/** A run of episodes from one line («1–9 from A»). */
+export interface Segment { from: number; to: number; group: string; groupKey: string; line: string }
 export interface SeasonPlan {
   entries: PlanEntry[]; missing: number[]; totals: { size: number; count: number };
   /** The line the season comes from (null: nothing found), the order the lines were tried in. */
   primary: LineInfo | null; order: LineInfo[];
-  groups: GroupInfo[]; lines: LineInfo[];
+  /** The groups best first (by score), the lines; each line's score. */
+  groups: GroupInfo[]; lines: LineInfo[]; scores: Map<string, LineScore>;
+  /** The runs of episodes from one line, in order (one: a single line for the season). */
+  segments: Segment[];
   /** A batch that holds every episode, offered instead (the best one first); all batches found. */
   batch: PackBatch | null; batches: PackBatch[];
+  /** No full batch, but one from the first episode on: it for 1–`batch.to`, the rest one by one. */
+  batchPlus: { batch: PackBatch; singles: number[]; size: number } | null;
   upTo: number; options: PackOptions;
   /** With `prefer`: which typed name the season comes from (its place, 0 first; null: none of them releases the show),
    *  and the typed names no group found matches. */
   preferred?: { index: number | null; unknown: string[] };
 }
-/** The groups of the pool a typed name stands for: its key (aliases joined) equal, else contained in the group's key
- *  or its name's. */
-export function groupsMatching(name: string, groups: { key: string; name: string }[]): string[] {
-  const k = groupKeyOf(name.trim()); if (k.length < 2) return [];
-  const exact = groups.filter((g) => g.key === k); if (exact.length) return exact.map((g) => g.key);
-  return groups.filter((g) => g.key.includes(k) || groupKeyOf(g.name).includes(k)).map((g) => g.key);
-}
-/** The lines in the order they are tried: the most episodes first, then the most seeders (median), then HEVC when
- *  asked, then the smaller. */
-export function rankLines(lines: LineInfo[], o: PackOptions = {}): LineInfo[] {
-  return [...lines].sort((a, b) => b.covered.length - a.covered.length || b.seeders.median - a.seeders.median || (o.hevc ? Number(b.codec === 'hevc') - Number(a.codec === 'hevc') : 0) || a.typicalSize - b.typicalSize);
-}
-/** The season planned: one line picked (the asked group's best, else the smart pick under the HEVC and resolution
- *  wishes), each episode from it, the holes from the next lines in turn (flagged), episodes set by hand kept. */
+/** The season planned: one line picked (the asked group's best, else the best scored under the HEVC and resolution
+ *  wishes, typed groups first), each episode from it; its holes from as few other lines as can fill them —
+ *  the same resolution and codec first, then the same group's other line, then any — keeping a run on one line;
+ *  episodes set by hand kept. */
 export function planSeason(show: PackShow, pool: TorrentResult[] | Analysis, o: PackOptions = {}): SeasonPlan {
   const an = Array.isArray(pool) ? analyze(show, pool) : pool;
+  const scores = scoreLines(show, an, o);
   const wantRes = (l: LineInfo) => !o.resolution || l.resolution === o.resolution;
   const wantHevc = (l: LineInfo) => !o.hevc || l.codec === 'hevc';
   const manualKey = o.group && o.group !== 'auto' ? groupKeyOf(o.group) : '';
+  const manualKeys = manualKey ? groupsMatching(manualKey, an.groups) : [];
+  const isManual = (l: LineInfo) => manualKeys.includes(l.groupKey) || l.groupKey === manualKey;
   // (Tried first: the lines that meet every wish; then those that miss the HEVC wish, then the resolution, then any.)
   const tiers = [an.lines.filter((l) => wantRes(l) && wantHevc(l)), an.lines.filter((l) => wantRes(l)), an.lines.filter((l) => wantHevc(l)), an.lines];
-  const ranked = (ls: LineInfo[]) => rankLines(ls, o);
+  const wishTier = (l: LineInfo) => tiers.findIndex((t) => t.includes(l));
   let order: LineInfo[] = [];
-  for (const t of tiers) for (const l of ranked(t)) if (!order.includes(l)) order.push(l);
+  for (const t of tiers) for (const l of rankLines(t, scores)) if (!order.includes(l)) order.push(l);
   // (Typed groups first, in their order — each group's lines in the order above —, then the rest as ranked.)
   const typed = (o.prefer ?? []).map((x) => x.trim()).filter(Boolean); const typedKeys = typed.map((x) => groupsMatching(x, an.groups));
   if (typed.length && !manualKey) { const first: LineInfo[] = []; for (const ks of typedKeys) for (const l of order) if (ks.includes(l.groupKey) && !first.includes(l)) first.push(l); order = [...first, ...order.filter((l) => !first.includes(l))]; }
-  if (manualKey) order = [...order.filter((l) => l.groupKey === manualKey), ...order.filter((l) => l.groupKey !== manualKey)];
-  const primary = (manualKey ? order.find((l) => l.groupKey === manualKey) : order[0]) ?? null;
+  if (manualKey) order = [...order.filter(isManual), ...order.filter((l) => !isManual(l))];
+  const primary = (manualKey ? order.find(isManual) : order[0]) ?? null;
   const preferred = typed.length ? { index: primary && !manualKey ? (() => { const i = typedKeys.findIndex((ks) => ks.includes(primary.groupKey)); return i < 0 ? null : i; })() : null, unknown: typed.filter((_, i) => !typedKeys[i].length) } : undefined;
-  const entries: PlanEntry[] = []; const missing: number[] = [];
+  // (The holes: as few lines as fill them, the closest kind first — a typed group's before any.)
+  const typedAt = (l: LineInfo) => { const i = typed.length && !manualKey ? typedKeys.findIndex((ks) => ks.includes(l.groupKey)) : -1; return i < 0 ? 1e9 : i; };
+  const kin = (l: LineInfo) => (!primary ? 0 : l.resolution === primary.resolution && l.codec === primary.codec ? 0 : l.groupKey === primary.groupKey ? 1 : 2);
+  const left = new Set(range(an.upTo).filter((n) => an.byEpisode.has(n) && !primary?.covered.includes(n)));
+  const fillers: LineInfo[] = [];
+  while (left.size) {
+    const cand = order.filter((l) => l !== primary && !fillers.includes(l) && l.covered.some((n) => left.has(n)));
+    if (!cand.length) break;
+    const holes = (l: LineInfo) => l.covered.filter((n) => left.has(n)).length;
+    cand.sort((a, b) => typedAt(a) - typedAt(b) || wishTier(a) - wishTier(b) || kin(a) - kin(b) || holes(b) - holes(a) || order.indexOf(a) - order.indexOf(b));
+    fillers.push(cand[0]); for (const n of cand[0].covered) left.delete(n);
+  }
+  const entries: PlanEntry[] = []; const missing: number[] = []; let prev: LineInfo | undefined;
   for (let ep = 1; ep <= an.upTo; ep++) {
     const all = an.byEpisode.get(ep) ?? [];
     if (!all.length) { missing.push(ep); continue; }
-    let pick: PackRelease | undefined; let from: LineInfo | undefined;
-    for (const l of order) { const xs = all.filter((x) => x.line === l.key).sort((a, b) => better(a, b, l.variant)); if (xs.length) { pick = xs[0]; from = l; break; } }
-    pick ??= [...all].sort((a, b) => better(a, b))[0];
+    const of = (l: LineInfo) => all.filter((x) => x.line === l.key).sort((a, b) => better(a, b, l.variant));
+    // (The primary's; else the line the run before came from, when it has it; else the first filler that does.)
+    let from = [primary, prev && prev !== primary ? prev : undefined, ...fillers].find((l): l is LineInfo => !!l && of(l).length > 0);
+    from ??= order.find((l) => of(l).length > 0);
+    let pick = from ? of(from)[0] : [...all].sort((a, b) => better(a, b))[0];
+    prev = from;
     const flags: Flag[] = [];
     const chosen = o.perEpisode?.[ep] ? all.find((x) => x.id === o.perEpisode![ep].toLowerCase()) : undefined;
     if (chosen) { pick = chosen; flags.push('manual'); }
@@ -260,13 +424,23 @@ export function planSeason(show: PackShow, pool: TorrentResult[] | Analysis, o: 
     if (o.resolution && pick.resolution !== o.resolution) flags.push('otherResolution');
     if (pick.version > 1) flags.push('fixed');
     if (from && pick.audio !== from.variant.audio) flags.push('otherVariant');
-    const line = an.lines.find((l) => l.key === pick!.line);
-    const candidates = [pick, ...all.filter((x) => x !== pick).sort((a, b) => Number(b.line === pick!.line) - Number(a.line === pick!.line) || better(a, b, line?.variant))];
+    const line = an.lines.find((l) => l.key === pick.line);
+    const candidates = [pick, ...all.filter((x) => x !== pick).sort((a, b) => Number(b.line === pick.line) - Number(a.line === pick.line) || better(a, b, line?.variant))];
     entries.push({ episode: ep, release: pick, group: pick.group, flags, candidates });
   }
-  const full = an.batches.filter((b) => b.covers && (!manualKey || b.groupKey === manualKey));
+  const segments: Segment[] = [];
+  for (const e of entries) { const s = segments[segments.length - 1]; if (s && s.line === e.release.line && s.to === e.episode - 1) s.to = e.episode; else segments.push({ from: e.episode, to: e.episode, group: e.group, groupKey: e.release.groupKey, line: e.release.line }); }
+  const mine = (b: PackBatch) => !manualKey || manualKeys.includes(b.groupKey) || b.groupKey === manualKey;
+  const full = an.batches.filter((b) => b.covers && mine(b));
+  // (A batch of 1–N with the rest out one by one: every later episode must be in the plan.)
+  let batchPlus: SeasonPlan['batchPlus'] = null;
+  if (!full.length) {
+    const part = an.batches.filter((b) => mine(b) && (b.from ?? 0) <= 1 && b.from !== undefined && (b.to ?? 0) >= 2 && b.to! < an.upTo).sort((a, b) => b.to! - a.to! || b.seeders - a.seeders)[0];
+    if (part) { const rest = entries.filter((e) => e.episode > part.to!); if (rest.length === an.upTo - part.to!) batchPlus = { batch: part, singles: rest.map((e) => e.episode), size: part.size + rest.reduce((s, e) => s + (e.release.size || 0), 0) }; }
+  }
+  const groups = [...an.groups].sort((a, b) => groupScore(b, scores).score.total - groupScore(a, scores).score.total || b.covered.length - a.covered.length);
   return { entries, missing, totals: { size: entries.reduce((s, e) => s + (e.release.size || 0), 0), count: entries.length }, primary, order,
-    groups: an.groups, lines: an.lines, batch: full[0] ?? null, batches: an.batches, upTo: an.upTo, options: o, ...(preferred ? { preferred } : {}) };
+    groups, lines: an.lines, scores, segments, batch: full[0] ?? null, batches: an.batches, batchPlus, upTo: an.upTo, options: o, ...(preferred ? { preferred } : {}) };
 }
 
 /* ---------- the search: the user's own sources (the anime page's torrent list path) ---------- */

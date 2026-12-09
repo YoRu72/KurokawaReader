@@ -2,7 +2,7 @@
 // and the second), and on again with exactly those — PER VIDEO, kept with the video's saved state: reopened another day
 // with subtitles off, T brings back the ones last used on THAT video; with nothing remembered, the track the app picks
 // at open (the preferred language). By the physical key (an Arabic layout's «ف» works), never while typing in a field;
-// the check boxes follow; nothing says «off». The «?» list and Settings → Shortcuts list it; «Show the time» moved off T.
+// the check boxes follow; a brief «Subtitles off» / «Subtitles: Arabic» is said (subtogglestate.cjs has the state model). The «?» list and Settings → Shortcuts list it; «Show the time» moved off T.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const esb = require('esbuild');
 const DIST = path.join(__dirname, '..', 'dist'); const SRC = path.join(__dirname, '..', 'src');
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); if (!c) fails++; };
@@ -45,7 +45,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const both = (await onNow()).on; ok('two ticked', both.length === 2, both);
   await pressT(); r = await onNow();
   ok('T: every subtitle off, nothing drawn', r.on.length === 0 && !r.text, r);
-  ok('T: no «off» words shown', !/No subtitles|Subtitles are off|subtitles off/i.test(await p.evaluate(() => document.body.textContent)));
+  ok('T: a brief «Subtitles off» said (the flash, nothing in the menu)', /Subtitles off/.test(await p.evaluate(() => document.querySelector('.kt-flash')?.textContent ?? '')) && !/Subtitles off/.test(await p.evaluate(() => document.querySelector('.kt-subsheet')?.textContent ?? '')));
   await pressT(); r = await onNow();
   ok('T again: exactly those two back (first and second)', JSON.stringify(r.on) === JSON.stringify(both), { now: r.on, was: both });
   await pressT(); r = await onNow(); ok('T: off again', r.on.length === 0, r);

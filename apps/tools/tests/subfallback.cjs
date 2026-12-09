@@ -36,6 +36,11 @@ const load = async (contents) => { const out = await esb.build({ stdin: { conten
   const lf = M.lineFaces(MIX, ['nowhere face'], (a) => (a ? 'Ar Face' : 'Lat Face')).split('\n');
   ok('a missing font\'s Arabic line begins with the Arabic face, its Latin line (commas kept) with the Latin one', lf[7].endsWith(`,{\\fnAr Face}${AR}`) && lf[8].endsWith(',{\\fnLat Face}{\\i1}Sing along, now'), lf.slice(7));
   ok('a line whose font is there is left as it is', lf[9] === 'Dialogue: 0,0:00:02.00,0:00:03.00,Sign,,0,0,0,,Kept', lf[9]);
+  const sf = M.styleFaces(MIX + '\nDialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,' + AR, ['nowhere face'], (a) => (a ? 'Ar Face' : 'Lat Face'));
+  ok('the renderer path: a missing font\'s style → the face of its lines\' script; a found one untouched', sf.Default === 'Ar Face' && !('Sign' in sf), sf);
+  const A = await load("export * from './assStyle';"); const head = A.readAssHead(MIX); const rs = { size: 100, pos: 100, color: '#ffffff', outline: '#000000', outlineWidth: 2, background: 'none', bgOpacity: 0.6, bold: false, italic: false, font: '' };
+  ok('through assStyle: the face patched in «own» and in «override» without a font of the reader\'s', A.stylePatches(head, rs, 'own', 0, 0, sf).Default?.FontName === 'Ar Face' && A.stylePatches(head, rs, 'override', 0, 0, sf).Default?.FontName === 'Ar Face');
+  ok('through assStyle: the reader\'s own font in «override» wins over the face', A.stylePatches(head, { ...rs, font: 'Mine' }, 'override', 0, 0, sf).Default?.FontName === 'Mine');
   const st = M.scriptTexts(MIX); ok('the dialogue split by script', st.ar.includes(AR) && /Sing along, now/.test(st.other) && !/هذا/.test(st.other), st);
   // ---- the rule and mpv
   ok('the rule is on by default', M.getPrefs().subNoSystemFonts === true && M.noSystemFonts());

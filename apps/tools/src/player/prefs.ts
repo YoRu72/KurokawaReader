@@ -7,7 +7,9 @@ export const SEEK_STEP_OPTIONS = [1, 3, 5, 10, 15, 30, 60, 90] as const;
 export type EqBands = [number, number, number, number, number, number, number, number, number, number];
 export interface PlayerPrefs {
   doubleTapSeek: number; swipeSeek: boolean; swipeVolume: boolean; swipeBrightness: boolean; longPressSpeed: number; pinchZoom: boolean;
-  speedPresets: number[]; defaultSpeed: number; pitchCorrection: boolean; volumeBoost: number;
+  speedPresets: number[]; defaultSpeed: number;
+  /** A computer's speed menu: the speeds and sleep minutes added to its lists; the wheel over its button changes the speed. */
+  pcSpeeds: number[]; pcSleepMins: number[]; pcSpeedWheel: boolean; pitchCorrection: boolean; volumeBoost: number;
   subSize: number; subColor: string; subBackground: 'none' | 'shadow' | 'box'; subPos: number; /** (PLY2) Subtitles shown at once: 1 or 2 (mpv's sid + secondary-sid). */ subsAtOnce: 1 | 2; subFont: string; /** (0.26.7) The Arabic placeholder font fetched by the app when missing (placeholderFont.ts). */ subFontAutoGet: boolean; /** The main font in styled (ASS) subtitles too. */ subFontAss: boolean; /** Subtitles never drawn in a font installed on the device (any script): a missing or system-only font goes to the chosen font, the placeholder, then the app's own (on unless turned off). */ subNoSystemFonts: boolean; /** Subtitles from the voice: the speech-to-text service, its key, the spoken language; and the language to translate them into ('' none). */ voice: import('./voiceSubs').VoiceConfig; voiceTo: string; subBold: boolean; subCodepage: string; subAssOverride: boolean; subDelay: number;
   resume: 'always' | 'ask' | 'never'; watchedAt: number; markWatched: boolean; autoplayNext: boolean; keepScreenOn: boolean; orientation: 'auto' | 'landscape' | 'sensor'; /** (Phones) the player's full screen follows the phone's turn; the button's picks the video's shape. */ autoRotateFull: boolean;
   aspect: 'fit' | 'fill' | 'stretch' | '16:9' | '4:3' | '21:9';
@@ -76,7 +78,7 @@ export interface PlayerPrefs {
 export const DEFAULT_FILTERS: PlayerPrefs['filters'] = { brightness: 100, contrast: 100, saturation: 100, hue: 0, gamma: 100, sharpness: 0, temperature: 0 };
 export const DEFAULT_PREFS: PlayerPrefs = {
   doubleTapSeek: 10, swipeSeek: true, swipeVolume: true, swipeBrightness: true, longPressSpeed: 2, pinchZoom: true,
-  speedPresets: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4], defaultSpeed: 1, pitchCorrection: true, volumeBoost: 100,
+  speedPresets: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4], defaultSpeed: 1, pcSpeeds: [], pcSleepMins: [], pcSpeedWheel: true, pitchCorrection: true, volumeBoost: 100,
   subSize: 100, subColor: '#ffffff', subBackground: 'shadow', subPos: 100, subsAtOnce: 2, subFont: '', subFontAutoGet: true, subFontAss: false, subNoSystemFonts: true, voice: { provider: 'groq', key: '', base: '', model: '', lang: 'auto' }, voiceTo: '', subBold: false, subCodepage: '', subAssOverride: false, subDelay: 0,
   resume: 'always', watchedAt: 90, markWatched: true, autoplayNext: true, keepScreenOn: true, orientation: 'auto', autoRotateFull: true,
   aspect: 'fit', sleepTimer: 0,

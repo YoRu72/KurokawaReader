@@ -29,7 +29,11 @@ import { makeControls, customLabel } from './controls';
 import { phoneChrome } from './chrome/phone';
 import { pcChrome } from './pc/chrome';
 import { chromeVis } from './chromeVis';
-import { nextRepeat, repeatKey, type PlayerApi } from './core';
+import { pcHud } from './pc/hud';
+import { openSpeedMenu } from './pc/speedMenu';
+import { openAudioMenu, type AudioHost } from './pc/audioMenu';
+import { closePop, dismissedJustNow } from './pc/popover';
+import { nextRepeat, repeatKey, type PlayerApi, type SleepMode } from './core';
 import type { Task } from '../engine/types';
 import { getPrefs, updatePrefs, isPhone, memoryOf, remember, DEFAULT_FILTERS, type PlayerPrefs, type Bookmark, type TapAction } from './prefs';
 import { parseCues, cuesAt, sniffFormat, decodeSubtitle, createAssRenderer, langOfTrack, cuesToSrt, type Cue, type AssRenderer } from './subs';
@@ -68,6 +72,8 @@ import { valueSlider, fmt as sliderFmt } from '../ui/valueSlider';
 export { parseTime, type PlayerSource } from './source';
 export { mpvExtra } from './engine';
 
+/** A sleep timer going on into the next video (the next episode, the same one in another engine). */
+let sleepCarry: { at: number; mins: number; ends: number } | null = null;
 export function openPlayer(src: PlayerSource): void {
   const P = getPrefs(); const { key, urlKey } = keysOf(src);
   const { video, mpv } = makeVideo(src, P, key, () => import('./subFont').then((m) => m.mpvOpenFonts()));   // (PLY2: fonts folder + family before the load)
@@ -95,13 +101,13 @@ export function openPlayer(src: PlayerSource): void {
   // ---- state
   let controlsOn = true; let locked = false; let speed = P.defaultSpeed; let zoom = 1; let panX = 0, panY = 0; let aspect = (P.rememberAspect !== false ? mem?.aspect : undefined) ?? P.aspect; let abA: number | null = null, abB: number | null = null; /** (PL1) The marks loop only when set as the A/B loop (the «a» key / the tools' A/B); the strip's A and B mark a range without looping. */ let abLoops = false;
   let repeat = P.repeat; let rotate = 0; let flipH = false, flipV = false; let crop = ''; let marks: Bookmark[] = mem?.marks ?? [];
-  let sound: SoundGraph | null = null; let preview: SeekPreview | null = null; let boost = 1; let brightness = P.rememberBrightness ? P.brightness : 1; let sleepAt = 0; let watchedSent = false; let fps = 0; let pictureOff = false;
+  let sound: SoundGraph | null = null; let preview: SeekPreview | null = null; let boost = 1; let brightness = P.rememberBrightness ? P.brightness : 1; let sleepAt = sleepCarry?.at ?? 0; let sleepMins = sleepCarry?.mins ?? 0; let sleepEnds = sleepCarry?.ends ?? 0; sleepCarry = null; let watchedSent = false; let fps = 0; let pictureOff = false;
   let graphFailed = false;
   const volMax = () => (graphFailed ? 1 : Math.min(BOOST_MAX, 1 + Math.max(0, getPrefs().volumeBoost) / 100));
   // ---- chrome: the bars around the picture (a phone's chrome/phone.ts, a computer's pc/chrome.ts) made once the API is
   // there; the big play/pause, the flash, the ripple and the unlock button are the player's own.
   let endsAt = false;
-  const runCustom = (b: PlayerPrefs['customButtons'][number]) => { if (b.act === 'seek') seekBy(b.v ?? 10); else if (b.act === 'speed') { setSpeed(speed === (b.v ?? 1) ? 1 : (b.v ?? 1)); flashText(`${localDigits(speed)}×`); } else if (b.act === 'jump') seekTo(b.v ?? 0); else if (b.act === 'ab') abPress(); else if (b.act === 'shot') screenshot(); else if (b.act === 'sub') S.cycleSub(); else if (b.act === 'audio') cycleAudio(); else S.subLine(1); };
+  const runCustom = (b: PlayerPrefs['customButtons'][number]) => { if (b.act === 'seek') seekBy(b.v ?? 10); else if (b.act === 'speed') { setSpeed(speed === (b.v ?? 1) ? 1 : (b.v ?? 1)); speedShown(); } else if (b.act === 'jump') seekTo(b.v ?? 0); else if (b.act === 'ab') abPress(); else if (b.act === 'shot') screenshot(); else if (b.act === 'sub') S.cycleSub(); else if (b.act === 'audio') cycleAudio(); else S.subLine(1); };
   const pcUi = document.documentElement.classList.contains('pc');
   // The big round play/pause in the middle (phone and computer): shown and hidden with the controls; only its own
   // disc takes a tap — the rest of the middle stays the stage's, for taps, double-taps and swipes.
@@ -110,6 +116,14 @@ export function openPlayer(src: PlayerSource): void {
   const ripple = h('div', { class: 'kt-ripple', hidden: true });
   const unlockBtn = iconButton('lock', t('unlock'), () => lock(false)); unlockBtn.classList.add('kt-unlock'); unlockBtn.hidden = true;
   const root = h('div', { class: 'player-view kt-player', role: 'dialog', 'aria-label': src.name }, stage, centre, ripple);
+  // (A computer: the volume and speed cards at the top, the held speed's pill — pc/hud.ts —; its menus by their buttons.)
+  const hud = pcUi ? pcHud(root) : null;
+  const anchorOf = (id: string): HTMLElement | null => [...root.querySelectorAll<HTMLElement>(`.kt-top [data-ctl="${id}"], .kt-bottom [data-ctl="${id}"]`)].find((b) => !b.classList.contains('pcx-out')) ?? null;
+  /** The speed now shown: a computer's card, a phone's flash. */
+  const speedShown = (long = false) => { if (hud) hud.speed(speed); else flashText(`${localDigits(speed)}×`, long); };
+  /** The volume now shown: a computer's card, a phone's level at the side. */
+  const volShown = () => { if (hud) hud.volume(video.volume * boost, video.muted, volMax()); else showLevel('vol', video.volume * boost); };
+  function setSleep(m: SleepMode) { sleepAt = typeof m === 'number' ? Date.now() + m * 60000 : 0; sleepMins = typeof m === 'number' ? m : 0; sleepEnds = m === 'ep2' ? 2 : m === 'ep' ? 1 : 0; drawTools(); }
   // (The player's API — core.ts —: what the control registry, controls.ts, and the chrome act through.)
   const api: PlayerApi = { src, video, mpv, root, listen,
     toggle: () => toggle(), seekBy: (dt) => seekBy(dt), seekTo: (s) => seekTo(s), setSpeed: (v) => setSpeed(v), speed: () => speed,
@@ -122,14 +136,15 @@ export function openPlayer(src: PlayerSource): void {
     abMarks: () => abMarks(), abPress: () => abPress(), markerOn: () => markerOn(), abStripOn: () => !!abStrip, toggleAbStrip: (on) => toggleAbStrip(on),
     fabTap: () => fabTap(), framePad: () => (framePad ? padMode : null), toggleFramePad: (on, mode) => toggleFramePad(on, mode),
     frameStripOn: () => !!frameStrip, toggleFrameStrip: (on) => toggleFrameStrip(on), saveFrame: () => saveFrame(),
-    statsOn: () => !!statsBox, toggleStats: () => toggleStats(), sleepOn: () => !!sleepAt,
+    statsOn: () => !!statsBox, toggleStats: () => toggleStats(), sleepOn: () => !!sleepAt || !!sleepEnds,
+    sleep: () => ({ mode: sleepEnds === 2 ? 'ep2' : sleepEnds ? 'ep' : sleepAt ? sleepMins : 'off', remainingMs: sleepAt ? Math.max(0, sleepAt - Date.now()) : null }), setSleep: (m) => setSleep(m),
     flash: (text, long) => flashText(text, long), redraw: () => drawTools(),
     close: () => close(), neighbour: (d) => neighbour(d), nextEpisode: () => nextH?.goNext(), rotateTurn: () => rotateTurn(),
     toggleTimeEnd: () => { const p = getPrefs(); if (p.showRemaining && !endsAt) { endsAt = true; } else { endsAt = false; updatePrefs({ showRemaining: !p.showRemaining }); } onTime(); },
     level: () => video.volume * boost, volMax: () => volMax(), holdChrome: (on) => vis.hold('popover', on), batchCount: () => batchFiles().length, runCustom: (b) => runCustom(b),
     sheet: (id, at) => { switch (id) {
-      case 'chapters': chaptersSheet(); break; case 'bookmarks': bookmarksSheet(); break; case 'speed': speedSheet(); break; case 'decoder': decoderSheet(); break;
-      case 'zoom': zoomSheet(); break; case 'audio': audioSheet(); break; case 'subs': void S.subsSheet(at); break; case 'sleep': sleepSheet(); break;
+      case 'chapters': chaptersSheet(); break; case 'bookmarks': bookmarksSheet(); break; case 'speed': if (pcUi) openSpeedMenu(api, anchorOf('speed')); else speedSheet(); break; case 'decoder': decoderSheet(); break;
+      case 'zoom': zoomSheet(); break; case 'audio': if (pcUi) pcAudio(); else audioSheet(); break; case 'subs': void S.subsSheet(at); break; case 'sleep': if (pcUi) openSpeedMenu(api, anchorOf('speed')); else sleepSheet(); break;
       case 'quality': qualitySheet(); break; case 'cut': void cutSheet(); break; case 'capture': void captureSheet(); break; case 'jump': jumpSheet(); break;
       case 'info': infoSheet(); break; case 'shortcuts': shortcutsSheet(); break; case 'fab': fabChooser(); break;
       case 'batch': batchSheet(); break; case 'more': moreSheet(); break;
@@ -261,7 +276,8 @@ export function openPlayer(src: PlayerSource): void {
   video.addEventListener('ended', () => {
     // (A stream that stopped short — the time jumped to the end with no seek — is not the end: streamGuard.ts.)
     if (guard?.earlyEnd()) return;
-    if (sleepAtEnd) { sleepAtEnd = false; toast(t('sleepTimerDone')); close(); return; }
+    if (sleepEnds === 1) { sleepEnds = 0; toast(t('sleepTimerDone')); close(); return; }
+    if (sleepEnds === 2) sleepEnds = 1;
     if (repeat === 'one') { video.currentTime = 0; void video.play(); return; }
     markWatched(true);
     const list = src.playlist ?? []; const i = list.findIndex((x) => x.url === src.url);
@@ -354,7 +370,7 @@ export function openPlayer(src: PlayerSource): void {
     skipH?.tick(c); nextH?.tick(c, d);
     if (d && !sourcesAsked && preloadDue(c, d, cardAt(d, skipH?.segments() ?? [], nextPrefs()), preLead)) { sourcesAsked = true; const m = src.task?.meta ?? src.meta; if (m?.episode && getSettings().streamPick?.preloadNextEpisodeSources === true) void import('../streams/preload').then((x) => x.preloadNextSources(m)).catch(() => undefined); }
     if (d && !preloadSent && c / d >= 0.5) { preloadSent = true; const m = src.task?.meta ?? src.meta; if (m?.anilistId && m.episode && getSettings().animePreloadNext !== false) void import('../anime/watch').then((w) => w.preloadNext(m.anilistId!, m.episode!)).catch(() => undefined); }
-    if (sleepAt && Date.now() >= sleepAt) { video.pause(); sleepAt = 0; toast(t('sleepTimerDone')); }
+    if (sleepAt && Date.now() >= sleepAt) { video.pause(); sleepAt = 0; sleepMins = 0; toast(t('sleepTimerDone')); }
   }
   // (PERF1: the time, the seek bar and its spoken value drawn only while the controls show — they are painted again
   // the moment they come back (showControls) — and each written only when it changed: no style, layout or attribute
@@ -475,7 +491,7 @@ export function openPlayer(src: PlayerSource): void {
     start = { x: e.clientX, y: e.clientY, t: video.currentTime, vol: video.volume * boost, br: brightness, at: performance.now() }; gesture = 'none'; track = new Track(e.clientX, e.clientY);
     // (KEYS1, a computer: Ctrl + drag up/down = the speed — up faster, down slower, 1× held near the start; no selection, no seek, no tap.)
     if (e.ctrlKey && e.pointerType === 'mouse' && !phoneUi() && pts.size === 1) { e.preventDefault(); gesture = 'speed'; speedStart = speed; window.clearTimeout(pressTimer); return; }
-    pressTimer = window.setTimeout(() => { if (moved || pts.size !== 1) return; pressing = true; heldSpeed = speed * getPrefs().longPressSpeed; video.playbackRate = heldSpeed; flashText(`${localDigits(heldSpeed)}× ${getPrefs().holdSwipeSpeed ? '⇆' : ''}`, true); root.classList.add('holding'); if (navigator.vibrate) navigator.vibrate(10); }, 450);
+    pressTimer = window.setTimeout(() => { if (moved || pts.size !== 1) return; pressing = true; heldSpeed = speed * getPrefs().longPressSpeed; video.playbackRate = heldSpeed; if (hud) hud.hold(heldSpeed); else flashText(`${localDigits(heldSpeed)}× ${getPrefs().holdSwipeSpeed ? '⇆' : ''}`, true); root.classList.add('holding'); if (navigator.vibrate) navigator.vibrate(10); }, 450);
   });
   stage.addEventListener('pointermove', (e) => {
     if (locked) return; const p = pts.get(e.pointerId); if (!p) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -484,10 +500,10 @@ export function openPlayer(src: PlayerSource): void {
     if (gesture === 'speed') {
       if (Math.abs(dy) > 4) moved = true;
       let v = speedStart * Math.pow(2, -dy / 150); v = Math.max(0.25, Math.min(4, Math.round(v * 20) / 20)); if (Math.abs(v - 1) < 0.08) v = 1;
-      if (v !== speed) setSpeed(v); flashText(`${localDigits(speed)}×`, true); return;
+      if (v !== speed) setSpeed(v); speedShown(true); return;
     }
     // Held for speed: a swipe sideways changes it (a quarter for each 40 px), another player's way.
-    if (pressing) { if (getPrefs().holdSwipeSpeed && Math.abs(dx) > 20) { const v = Math.max(0.25, Math.min(8, Math.round((speed * getPrefs().longPressSpeed + Math.trunc(dx / 40) * 0.25) * 100) / 100)); if (v !== heldSpeed) { heldSpeed = v; video.playbackRate = v; flashText(`${localDigits(v)}×`, true); } } return; }
+    if (pressing) { if (getPrefs().holdSwipeSpeed && Math.abs(dx) > 20) { const v = Math.max(0.25, Math.min(8, Math.round((speed * getPrefs().longPressSpeed + Math.trunc(dx / 40) * 0.25) * 100) / 100)); if (v !== heldSpeed) { heldSpeed = v; video.playbackRate = v; if (hud) hud.hold(v); else flashText(`${localDigits(v)}×`, true); } } return; }
     if (!moved && Math.hypot(dx, dy) > 18) { moved = true; window.clearTimeout(pressTimer); }
     if (!moved) return;
     if (edgeStart && gesture === 'none') return;
@@ -554,13 +570,16 @@ export function openPlayer(src: PlayerSource): void {
   const endPointer = (e: PointerEvent) => {
     // (A cancel — the browser took the finger, the system's Back gesture began — is not a release: no seek is made, no tap counted; a held speed goes back.)
     const cancelled = e.type === 'pointercancel'; pts.delete(e.pointerId); window.clearTimeout(pressTimer);
-    if (pressing) { pressing = false; root.classList.remove('holding'); if (getPrefs().rememberHoldSpeed && heldSpeed && speed) updatePrefs({ longPressSpeed: Math.round((heldSpeed / speed) * 100) / 100 }); video.playbackRate = speed; flashText(`${localDigits(speed)}×`); return; }
+    if (pressing) { pressing = false; root.classList.remove('holding'); if (getPrefs().rememberHoldSpeed && heldSpeed && speed) updatePrefs({ longPressSpeed: Math.round((heldSpeed / speed) * 100) / 100 }); video.playbackRate = speed; if (hud) hud.hold(null); else flashText(`${localDigits(speed)}×`); return; }
     if (cancelled) { if (gesture === 'seek') { hidePreview(); (stage as HTMLElement & { _seekTo?: number })._seekTo = undefined; seekEnd(null); } if (gesture !== 'pinch' || pts.size === 0) gesture = 'none'; moved = false; edgeStart = false; return; }
     if (gesture === 'seek') { const to = (stage as HTMLElement & { _seekTo?: number })._seekTo; seekEnd(to ?? null); gesture = 'none'; hidePreview(); return; }
-    if (gesture === 'speed') { gesture = 'none'; if (!moved && !cancelled) { const now0 = Date.now(); if (now0 - lastCtrlTap < 350) { setSpeed(1); flashText(`${localDigits(1)}×`); lastCtrlTap = 0; } else lastCtrlTap = now0; } moved = false; return; }
+    if (gesture === 'speed') { gesture = 'none'; if (!moved && !cancelled) { const now0 = Date.now(); if (now0 - lastCtrlTap < 350) { setSpeed(1); speedShown(); lastCtrlTap = 0; } else lastCtrlTap = now0; } moved = false; return; }
     if (gesture === 'pinch') { if (pts.size === 0) gesture = 'none'; return; }
     if (gesture !== 'none') { gesture = 'none'; return; }
     if (moved || locked) return;
+    // (A computer's mouse — another player's stage —: a click plays or pauses at once, two go full screen (dblclick,
+    // below); not the click that closed a menu.)
+    if (hud && e.pointerType === 'mouse') { if (e.button !== 0 || dismissedJustNow()) return; const resuming = video.paused; toggle(); if (resuming) vis.resumeHide(); return; }
     // Taps: one toggles the controls; two do what each zone was given (a third, fourth… keep seeking).
     const now = Date.now(); const r = stage.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width; const w = getPrefs().doubleTapArea / 100;
     // (Sides as seen: the left one goes back, the right one on — in Arabic too, as players do.)
@@ -575,8 +594,10 @@ export function openPlayer(src: PlayerSource): void {
       if (controlsOn) hideControls(true); else showControls(); }, 280);
   };
   stage.addEventListener('pointerup', endPointer); stage.addEventListener('pointercancel', endPointer);
-  stage.addEventListener('wheel', (e) => { if (locked) return; e.preventDefault(); if (e.ctrlKey) { zoom = Math.max(1, Math.min(6, zoom - e.deltaY / 500)); applyTransform(); } else { setVolume(Math.max(0, Math.min(volMax(), (video.volume * boost) - e.deltaY / 1000))); showLevel('vol', video.volume * boost); } showControls(); }, { passive: false });
+  // (A computer's wheel over the picture: the volume ±5 % a notch, the card at the top shown — another player's stage.)
+  stage.addEventListener('wheel', (e) => { if (locked) return; e.preventDefault(); if (hud && !e.ctrlKey) { if (e.metaKey || !e.deltaY) return; video.muted = false; setVolume(Math.round(Math.max(0, Math.min(volMax(), video.volume * boost + (e.deltaY < 0 ? 0.05 : -0.05))) * 100) / 100); volShown(); return; } if (e.ctrlKey) { zoom = Math.max(1, Math.min(6, zoom - e.deltaY / 500)); applyTransform(); } else { setVolume(Math.max(0, Math.min(volMax(), (video.volume * boost) - e.deltaY / 1000))); showLevel('vol', video.volume * boost); } showControls(); }, { passive: false });
 
+  if (hud) stage.addEventListener('dblclick', (e) => { if (locked || (e.target as Element).closest('.kt-subs')) return; void fullscreen(); });
   // ---- picture: aspect, crop, rotation, mirroring, zoom, filters
   function applyTransform() { if (zoom <= 1.001) { zoom = 1; panX = 0; panY = 0; } assCanvas.style.transform = pic.transform({ rotate, flipH, flipV, zoom, panX, panY, crop }); remember(key, { zoom, rotate, flipH, flipV, crop }); }
   function applyFilters() { pic.apply(getPrefs().filters, brightness, getPrefs().filterPreset); }
@@ -611,8 +632,15 @@ export function openPlayer(src: PlayerSource): void {
   // (PL1: one key table — keyTable.ts — for every player key: the reader may change any of them in Settings → Player →
   // Shortcuts; the physical key is matched, so any keyboard layout works.)
   let printDown = 0;
+  // (A computer: the play key — Space — held 350 ms plays at 2× (the speed set, when faster) until it is let go; let go
+  // sooner, it plays or pauses then — another player's hold. The window losing focus lets go.)
+  const hold = { code: '', timer: 0, on: false };
+  const releaseHold = (): 'tap' | 'held' => { hold.code = ''; if (hold.timer) { window.clearTimeout(hold.timer); hold.timer = 0; return 'tap'; } if (hold.on) { hold.on = false; video.playbackRate = speed; hud?.hold(null); } return 'held'; };
+  listen(window, 'blur', () => { if (hold.code) releaseHold(); });
   const onKey = (e: KeyboardEvent) => {
-    if (!root.isConnected) return; if ((e.target as HTMLElement).closest('.sheet, input, textarea, [contenteditable="true"]')) return;
+    if (!root.isConnected) return;
+    if (e.type === 'keyup' && hold.code && e.code === hold.code) { e.preventDefault(); if (releaseHold() === 'tap' && !locked) toggle(); return; }
+    if ((e.target as HTMLElement).closest('.sheet, .pcx-pop, input, textarea, [contenteditable="true"]')) return;
     const k = e.key;
     // (Locked: no key does anything, as no touch does; Escape only shows the unlock button, like Back.)
     if (locked) { if (k === 'Escape') { e.preventDefault(); unlockBtn.hidden = false; unlockBtn.classList.remove('faded'); } return; }
@@ -623,6 +651,7 @@ export function openPlayer(src: PlayerSource): void {
     if (/PrintScreen$/.test(combo)) { if (e.type === 'keyup' && Date.now() - printDown < 600) return; if (e.type === 'keydown') printDown = Date.now(); }
     else if (e.type === 'keyup') return;
     const act = KT.actionFor(combo, KT.loadKeys()); if (!act) return;
+    if (hud && act === 'playPause') { e.preventDefault(); if (e.repeat || hold.code) return; hold.code = e.code; hold.timer = window.setTimeout(() => { hold.timer = 0; hold.on = true; video.playbackRate = Math.max(2, speed); hud.hold(video.playbackRate); }, 350); return; }
     // (A computer: a key shows no bars — a play or pause by key does, as set: chromeVis.ts.)
     if (runKey(act, e)) { e.preventDefault(); if (!pcUi) showControls(); }
   };
@@ -635,11 +664,11 @@ export function openPlayer(src: PlayerSource): void {
       case 'seekFwd': seekBy(pcUi ? getPrefs().seekStepFwd : P.doubleTapSeek); break; case 'seekBack': seekBy(-(pcUi ? getPrefs().seekStepBack : P.doubleTapSeek)); break;
       case 'seekFwdLong': seekBy(getPrefs().seekStepLong); break; case 'seekBackLong': seekBy(-getPrefs().seekStepLong); break;
       case 'seekFwdShort': seekBy(getPrefs().seekStepShort); break; case 'seekBackShort': seekBy(-getPrefs().seekStepShort); break;
-      case 'volUp': setVolume(Math.min(volMax(), video.volume * boost + 0.05)); showLevel('vol', video.volume * boost); break;
-      case 'volDown': setVolume(Math.max(0, video.volume * boost - 0.05)); showLevel('vol', video.volume * boost); break;
-      case 'fullscreen': void fullscreen(); break; case 'mute': video.muted = !video.muted; showLevel('vol', video.volume * boost); break;
+      case 'volUp': setVolume(Math.min(volMax(), video.volume * boost + 0.05)); volShown(); break;
+      case 'volDown': setVolume(Math.max(0, video.volume * boost - 0.05)); volShown(); break;
+      case 'fullscreen': void fullscreen(); break; case 'mute': video.muted = !video.muted; volShown(); break;
       case 'frameFwd': frameStep(1); break; case 'frameBack': frameStep(-1); break;
-      case 'speedUp': setSpeed(speed + 0.1); break; case 'speedDown': setSpeed(speed - 0.1); break; case 'speedUpFine': setSpeed(speed + 0.05); break; case 'speedDownFine': setSpeed(speed - 0.05); break; case 'speedReset': setSpeed(1); break;
+      case 'speedUp': setSpeed(speed + 0.1); if (hud) speedShown(); break; case 'speedDown': setSpeed(speed - 0.1); if (hud) speedShown(); break; case 'speedUpFine': setSpeed(speed + 0.05); if (hud) speedShown(); break; case 'speedDownFine': setSpeed(speed - 0.05); if (hud) speedShown(); break; case 'speedReset': setSpeed(1); if (hud) speedShown(); break;
       case 'close': if (isFull()) void exitFull(); else close(); break;
       case 'abLoop': abPress(); break; case 'setA': markA(); break; case 'setB': markB(); break; case 'clearAb': abClear(); break; case 'abStrip': toggleAbStrip(); break;
       case 'savePicture': void saveFrame(); break; case 'savePictureClean': void saveFrame({ subs: false }); break;
@@ -879,7 +908,6 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- subtitles (subtitles.ts)
   let playerGone = false; let goingOn = false; // (goingOn: closed only to open the next file or another engine — no return to the page.)
-  let sleepAtEnd = false;
   const S: Subtitles = subtitlesPart({ P, src, video, mpv, root, title, subBox, subTop, assCanvas, key, mem, firstFrame, gone: () => playerGone, flashText, seekTo, drawCustom: () => chrome.drawCustom() }); offs.push(() => S.dispose());
   // ---- sound sheet: S.tracks, volume, the equaliser, evening out, mono, balance, delay
   type AT = { length: number; [i: number]: { enabled: boolean; label: string; language: string; id: string } };
@@ -944,8 +972,8 @@ export function openPlayer(src: PlayerSource): void {
     const a = audioTracks();
     // (The S.tracks ffprobe found, when the browser does not list them or one is played beside the video: each one
     // either played by the browser or turned into AAC beside it.)
-    if (tracksFound && tracksFound.audio.length > 1 && (beside || converted || !a || a.length < 2)) { const pr = tracksFound; sh.body.append(h('h4', null, t('audioTracks')), h('div', { class: 'dest-list' }, ...pr.audio.map((x) => h('label', { class: 'dest-row' + ((beside ? beside.track === x.index : x.isDefault) ? ' on' : '') }, h('input', { type: 'radio', name: 'kt-pt', checked: converted ? converted.track === x.index : beside ? beside.track === x.index : !!x.isDefault, onchange: () => { if (converted) { converted.setTrack(x.index); return; } void import('./compat').then((c) => { if (c.audioPlayable(x.codec) && !beside && a && a.length > x.index) { for (let k = 0; k < a.length; k++) a[k].enabled = k === x.index; } else if (beside) beside.restart(x.index); else void startBeside(x.index, x.codec); }); } }), icon('music'), h('span', { class: 'grow', dir: 'auto' }, [x.title, x.lang, `${x.codec.toUpperCase()}${x.channels ? ` ${localDigits(x.channels)}ch` : ''}`].filter(Boolean).join(' · ')))))); }
-    else if (a && a.length > 1) sh.body.append(h('h4', null, t('audioTracks')), h('div', { class: 'dest-list' }, ...Array.from({ length: a.length }, (_x, i) => h('label', { class: 'dest-row' + (a[i].enabled ? ' on' : '') }, h('input', { type: 'radio', name: 'kt-at', checked: a[i].enabled, onchange: () => { for (let k = 0; k < a.length; k++) a[k].enabled = k === i; keepTrack(i); } }), icon('music'), h('span', { class: 'name', dir: 'auto' }, a[i].label || `${t('audioTrack')} ${localDigits(i + 1)}`), h('small', { class: 'src' }, a[i].language || '')))));
+    if (tracksFound && tracksFound.audio.length > 1 && (beside || converted || !a || a.length < 2)) { const pr = tracksFound; sh.body.append(h('h4', null, t('audioTracks')), h('div', { class: 'dest-list' }, ...pr.audio.map((x) => h('label', { class: 'dest-row' + ((beside ? beside.track === x.index : x.isDefault) ? ' on' : '') }, h('input', { type: 'radio', name: 'kt-pt', checked: converted ? converted.track === x.index : beside ? beside.track === x.index : !!x.isDefault, onchange: () => pickProbed(x) }), icon('music'), h('span', { class: 'grow', dir: 'auto' }, [x.title, x.lang, `${x.codec.toUpperCase()}${x.channels ? ` ${localDigits(x.channels)}ch` : ''}`].filter(Boolean).join(' · ')))))); }
+    else if (a && a.length > 1) sh.body.append(h('h4', null, t('audioTracks')), h('div', { class: 'dest-list' }, ...Array.from({ length: a.length }, (_x, i) => h('label', { class: 'dest-row' + (a[i].enabled ? ' on' : '') }, h('input', { type: 'radio', name: 'kt-at', checked: a[i].enabled, onchange: () => pickTrack(i) }), icon('music'), h('span', { class: 'name', dir: 'auto' }, a[i].label || `${t('audioTrack')} ${localDigits(i + 1)}`), h('small', { class: 'src' }, a[i].language || '')))));
     else sh.body.append(h('p', { class: 'src' }, a ? t('audioOneTrack') : t('audioTracksNote')));
     const vol = h('input', { type: 'range', class: 'kt-vol-boost', min: '0', max: String(Math.round(volMax() * 100)), step: '1', 'aria-label': t('volume'), value: String(Math.round(video.volume * boost * 100)), oninput: () => { setVolume(Number(vol.value) / 100); volOut.textContent = `${localDigits(vol.value)}%`; } }) as HTMLInputElement;
     const volOut = h('b', { class: 'kt-vs-val', dir: 'ltr' }, `${localDigits(Math.round(video.volume * boost * 100))}%`);
@@ -968,8 +996,28 @@ export function openPlayer(src: PlayerSource): void {
       sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'),
       balS.el,
       h('div', { class: 'row' }, h('span', null, t('audioDelay'), h('small', { class: 'src' }, t('audioDelayTitleHint'))), del));
-    sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { const p0 = getPrefs(); const was = { eqOn: p0.eqOn, eq: [...p0.eq] as typeof p0.eq, eqPreamp: p0.eqPreamp, eqPreset: p0.eqPreset, normalize: p0.normalize, mono: p0.mono, balance: p0.balance, audioPreset: p0.audioPreset }; const wasDelay = delayNow; const flat = () => { updatePrefs({ eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', normalize: false, mono: false, balance: 0, audioPreset: 'normal' }); setDelay(0); }; flat(); sh.close(); offerUndo(t('soundReset'), () => { updatePrefs({ ...was, eq: [...was.eq] as typeof was.eq }); setDelay(wasDelay); }, flat, { scope: 'player' }); } }, t('reset')));
+    sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { resetSound(); sh.close(); } }, t('reset')));
   }
+  /** Every sound setting back to its start, with Undo. */
+  function resetSound() { const p0 = getPrefs(); const was = { eqOn: p0.eqOn, eq: [...p0.eq] as typeof p0.eq, eqPreamp: p0.eqPreamp, eqPreset: p0.eqPreset, normalize: p0.normalize, mono: p0.mono, balance: p0.balance, audioPreset: p0.audioPreset }; const wasDelay = delayNow; const flat = () => { updatePrefs({ eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', normalize: false, mono: false, balance: 0, audioPreset: 'normal' }); setDelay(0); }; flat(); offerUndo(t('soundReset'), () => { updatePrefs({ ...was, eq: [...was.eq] as typeof was.eq }); setDelay(wasDelay); }, flat, { scope: 'player' }); }
+  /** A track ffprobe found: played by the browser, or turned into sound beside the picture. */
+  function pickProbed(x: import('./compat').Probe['audio'][number]) { const a = audioTracks(); if (converted) { converted.setTrack(x.index); return; } void import('./compat').then((c) => { if (c.audioPlayable(x.codec) && !beside && a && a.length > x.index) { for (let k = 0; k < a.length; k++) a[k].enabled = k === x.index; } else if (beside) beside.restart(x.index); else void startBeside(x.index, x.codec); }); }
+  /** A track the browser lists, kept for this title. */
+  function pickTrack(i: number) { const a = audioTracks(); if (!a) return; for (let k = 0; k < a.length; k++) a[k].enabled = k === i; keepTrack(i); }
+  /** The tracks as found (ffprobe's when the browser cannot play or list them all), the one playing marked. */
+  function audioRows() {
+    const a = audioTracks();
+    if (tracksFound && tracksFound.audio.length > 1 && (beside || converted || !a || a.length < 2)) return tracksFound.audio.map((x) => ({ id: `p${x.index}`, title: x.title ?? '', lang: x.lang ?? '', codec: x.codec.toUpperCase(), channels: x.channels ? `${localDigits(x.channels)}ch` : '', isDefault: !!x.isDefault, selected: converted ? converted.track === x.index : beside ? beside.track === x.index : !!x.isDefault }));
+    if (a && a.length) return Array.from({ length: a.length }, (_x, i) => ({ id: `b${i}`, title: a[i].label || '', lang: a[i].language || '', codec: '', channels: '', isDefault: false, selected: a[i].enabled }));
+    return a ? [] : null;
+  }
+  // ---- a computer's audio menu (pc/audioMenu.ts): the sheet's tracks, delay and sound beside the button
+  const audioHost: AudioHost = {
+    tracks: audioRows,
+    select: (id) => { const n = Number(id.slice(1)); if (id[0] === 'p') { const x = tracksFound?.audio.find((y) => y.index === n); if (x) pickProbed(x); } else pickTrack(n); },
+    delay: () => delayNow, setDelay: (v) => setDelay(v), setPreset: (v) => setPreset(v), applySound: () => applySound(), resetSound: () => resetSound(),
+  };
+  const pcAudio = () => openAudioMenu(api, audioHost, anchorOf('audio-menu') ?? anchorOf('audio'));
 
   // ---- picture sheet: rotation, mirroring, crop, zoom, filters and their presets
   function videoSheet() {
@@ -1272,7 +1320,7 @@ export function openPlayer(src: PlayerSource): void {
     const row = (ic: string, label: string, fn: () => void, extra?: string) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label), extra ? h('small', { class: 'src' }, extra) : null);
     sh.body.append(h('div', { class: 'dest-list' },
       row('film', t('videoSection'), () => videoSheet(), [rotate ? `${localDigits(rotate)}°` : '', crop ? localDigits(crop) : '', getPrefs().filterPreset ? t(`fx_${getPrefs().filterPreset}` as 'fx_vivid') : ''].filter(Boolean).join(' · ') || undefined),
-      row('music', t('audioSection'), () => audioSheet(), getPrefs().eqOn ? t('equalizer') : undefined),
+      row('music', t('audioSection'), () => (pcUi ? pcAudio() : audioSheet()), getPrefs().eqOn ? t('equalizer') : undefined),
       ...(src.playlist && src.playlist.length > 1 ? [row('list', t('playlist'), () => playlistSheet(), localDigits(src.playlist.length))] : []),
       ...(batchFiles().length > 1 ? [row('folder', t('batchFiles'), () => batchSheet(), localDigits(batchFiles().length))] : []),
       row('bookmark', t('bookmarks'), () => bookmarksSheet(), marks.length ? localDigits(marks.length) : undefined),
@@ -1280,7 +1328,7 @@ export function openPlayer(src: PlayerSource): void {
       row('refresh', t('repeatMode'), () => { repeat = nextRepeat(repeat); updatePrefs({ repeat }); toast(t(repeatKey(repeat))); }, t(repeatKey(repeat))),
       ...(src.playlist && src.playlist.length > 1 ? [row('sort', getPrefs().shuffle ? t('shuffleOff') : t('shuffleOn'), () => { updatePrefs({ shuffle: !getPrefs().shuffle }); toast(getPrefs().shuffle ? t('shuffleOn') : t('shuffleOff')); })] : []),
       row('scroll', t('cutClip'), () => void cutSheet(), abA !== null && abB !== null ? `${fmtTime(abA)} – ${fmtTime(abB)}` : t('cutClipHint')),
-      row('moon', t('sleepTimer'), () => sleepSheet(), sleepAt ? fmtTime((sleepAt - Date.now()) / 1000) : undefined),
+      row('moon', t('sleepTimer'), () => (pcUi ? openSpeedMenu(api, anchorOf('speed')) : sleepSheet()), sleepAt ? fmtTime((sleepAt - Date.now()) / 1000) : undefined),
       ...(chapters.length ? [row('toc', t('chapters'), () => chaptersSheet(), localDigits(chapters.length))] : []),
       row(pictureOff ? 'eye' : 'music', pictureOff ? t('pictureOn') : t('pictureOff'), () => { pictureOff = !pictureOff; root.classList.toggle('picture-off', pictureOff); }),
       row('heart', getPrefs().ambient ? t('ambientOff') : t('ambientOn'), () => { updatePrefs({ ambient: !getPrefs().ambient }); ambientTick(); }),
@@ -1303,7 +1351,7 @@ export function openPlayer(src: PlayerSource): void {
     sh.body.append(list, h('h4', null, t('cbAdd')), h('div', { class: 'row' }, h('span', null, t('cbAction')), pick), h('div', { class: 'row' }, h('span', null, t('cbValue'), hint), val));
     sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { let v: number | undefined; if (act === 'seek' || act === 'speed') v = Number(val.value.replace(',', '.')); else if (act === 'jump') v = parseTime(val.value) ?? undefined; if (['seek', 'speed', 'jump'].includes(act) && (v === undefined || !isFinite(v) || (act === 'speed' && (v <= 0 || v > 8)))) { toast(t('cbBad'), 'error'); return; } updatePrefs({ customButtons: [...getPrefs().customButtons, { act, v }].slice(0, 8) }); draw(); chrome.drawCustom(); } }, icon('plus'), t('cbAdd')));
   }
-  function sleepSheet() { const sh = openSheet(t('sleepTimer'), t('close')); sh.body.append(h('div', { class: 'chips' }, h('button', { type: 'button', class: 'chip' + (sleepAtEnd ? ' on' : ''), onclick: () => { sleepAtEnd = !sleepAtEnd; sleepAt = 0; toast(sleepAtEnd ? t('sleepAtEndSet') : t('sleepTimerOff')); sh.close(); } }, t('sleepAtEnd')), ...[0, 5, 10, 15, 30, 45, 60, 90, 120].map((m) => h('button', { type: 'button', class: 'chip', onclick: () => { sleepAt = m ? Date.now() + m * 60000 : 0; toast(m ? t('sleepTimerSet', { n: m }) : t('sleepTimerOff')); sh.close(); } }, m ? t('minutesN', { n: m }) : t('sleepTimerOff'))), h('button', { type: 'button', class: 'chip', onclick: () => { sleepAt = Date.now() + Math.max(1, (video.duration - video.currentTime) / speed) * 1000; toast(t('sleepTimerEnd')); sh.close(); } }, t('sleepTimerEnd')))); }
+  function sleepSheet() { const sh = openSheet(t('sleepTimer'), t('close')); sh.body.append(h('div', { class: 'chips' }, h('button', { type: 'button', class: 'chip' + (sleepEnds ? ' on' : ''), onclick: () => { sleepEnds = sleepEnds ? 0 : 1; sleepAt = 0; toast(sleepEnds ? t('sleepAtEndSet') : t('sleepTimerOff')); sh.close(); } }, t('sleepAtEnd')), ...[0, 5, 10, 15, 30, 45, 60, 90, 120].map((m) => h('button', { type: 'button', class: 'chip', onclick: () => { sleepAt = m ? Date.now() + m * 60000 : 0; toast(m ? t('sleepTimerSet', { n: m }) : t('sleepTimerOff')); sh.close(); } }, m ? t('minutesN', { n: m }) : t('sleepTimerOff'))), h('button', { type: 'button', class: 'chip', onclick: () => { sleepAt = Date.now() + Math.max(1, (video.duration - video.currentTime) / speed) * 1000; toast(t('sleepTimerEnd')); sh.close(); } }, t('sleepTimerEnd')))); }
   function infoSheet() {
     const sh = openSheet(t('mediaInfo'), t('close'));
     const rows: [string, string][] = [[t('fileName'), src.name], [t('resolution'), `${localDigits(video.videoWidth)}×${localDigits(video.videoHeight)}`], [t('duration'), fmtTime(video.duration)]];
@@ -1427,14 +1475,15 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- closing
   function close() {
-    closeSheets();   // (UIHUNT2: the player's sheets go with it — none left standing over the page it goes back to)
+    closeSheets(); closePop();
+    if (goingOn && (sleepAt || sleepEnds)) sleepCarry = { at: sleepAt, mins: sleepMins, ends: sleepEnds };   // (UIHUNT2: the player's sheets go with it — none left standing over the page it goes back to)
     rec.stop(!goingOn);
     scr?.close(); scr = null;
     skipH?.stop(); skipH = null; nextH?.stop(); nextH = null; pauseOv?.dispose(); pauseOv = null; root.querySelectorAll('.kt-next').forEach((x) => x.remove());
     barRo.disconnect(); stageRo.disconnect(); bottomRo?.disconnect(); pipArm(false); window.removeEventListener('ktpip', onPipChange);
     saveNow(); playerGone = true; for (const off of offs.splice(0)) off();
     vis.stop();
-    for (const id of [levelTimer, hintTimer, bigTimer, tapTimer, pressTimer, waitTimer, noticeTimer, firstFrameTimer, seekAcc.timer, (flash as HTMLElement & { _t?: number })._t ?? 0]) window.clearTimeout(id);
+    for (const id of [levelTimer, hintTimer, bigTimer, tapTimer, pressTimer, hold.timer, waitTimer, noticeTimer, firstFrameTimer, seekAcc.timer, (flash as HTMLElement & { _t?: number })._t ?? 0]) window.clearTimeout(id);
     window.clearTimeout(bigTimer); stopRepeat(); if (framePad) toggleFramePad(false);
     keepPlace(key, placeAt(video.currentTime, video.duration));
     // (Opened by another app: the position and the length handed back to it, and the app steps aside.)

@@ -11,7 +11,7 @@ p.sp-status { min-height: 0; margin-bottom: 8px; }
 .sp-groups { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; padding: 2px 2px 6px; margin-inline: -2px; scrollbar-width: none; }
 .sp-groups::-webkit-scrollbar { display: none; }
 html.pc .sp-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); overflow: visible; }
-html.pc .sp-groups.all { max-height: 316px; overflow-y: auto; }
+/* (Every row shown in full: the sheet scrolls, the cards are never cut.) */
 .sp-group { flex: 0 0 auto; width: 168px; min-height: 92px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 12px; box-sizing: border-box;
   border: 1px solid var(--md-outline-variant); border-radius: 14px; background: var(--md-surface-container); color: var(--md-on-surface); font: inherit; text-align: start; cursor: pointer; }
 html.pc .sp-group { width: auto; min-width: 0; }
@@ -101,3 +101,22 @@ html[dir='rtl'] .sp-prefer-in:placeholder-shown { text-align: right; }
 .sp-c-group:first-child { margin-top: 0; }
 .sp-c-src { font-size: 12px; color: var(--md-on-surface-variant); }
 .sp-cand.on .sp-c-src { color: inherit; opacity: .8; }
+
+/* Why a group scores as it does, the recommended one, the groups found, the season composed. */
+.sp-g-reason { max-width: 100%; margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--md-on-surface); white-space: normal; overflow-wrap: anywhere; }
+.sp-group.on .sp-g-reason { color: inherit; }
+.sp-rec { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 2px; padding: 2px 8px; border-radius: 999px; background: var(--md-primary); color: var(--md-on-primary); font: 600 11px/1.4 var(--font-ui); }
+.sp-rec svg { width: 12px; height: 12px; }
+.sp-g-meta { white-space: normal; overflow-wrap: anywhere; }
+.sp-group.best:not(.on) { border-color: var(--md-primary); }
+.sp-prefer-head { display: flex; align-items: center; gap: 8px; }
+.sp-prefer-head > .sp-label { flex: 1 1 auto; }
+.sp-forget { flex: none; margin-top: 4px; }
+.sp-found { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.sp-found-label { font-size: 12.5px; color: var(--md-on-surface-variant); }
+.sp-found-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.sp-found-g { display: inline-flex; align-items: center; gap: 4px; }
+.sp-found-g svg { width: 14px; height: 14px; }
+.sp-found-n { min-width: 16px; font-variant-numeric: tabular-nums; }
+.sp-compose { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; padding: 10px 14px; border-radius: 14px; background: var(--md-surface-container-high); font-size: 13.5px; }
+.sp-compose > svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--md-primary); }

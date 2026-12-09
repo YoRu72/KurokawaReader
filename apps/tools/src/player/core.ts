@@ -9,6 +9,9 @@ import type { PcSeek } from './pc/seekBar';
 export type RepeatMode = PlayerPrefs['repeat'];
 /** The player's sheets, opened by id. `fab`: the chooser of what Frames/A-B opens. */
 export type SheetId = 'chapters' | 'bookmarks' | 'speed' | 'decoder' | 'zoom' | 'audio' | 'subs' | 'sleep' | 'quality' | 'cut' | 'capture' | 'jump' | 'info' | 'shortcuts' | 'fab' | 'batch' | 'more';
+/** Off, a number of minutes, the end of this episode (`ep`) or of the next one (`ep2`). */
+export type SleepMode = 'off' | 'ep' | 'ep2' | number;
+export interface SleepState { mode: SleepMode; remainingMs: number | null }
 export type FramePadMode = 'frames' | 'shot';
 export interface PlayerChapter { start: number; end: number; title: string }
 
@@ -31,6 +34,8 @@ export interface PlayerApi {
   frameStripOn(): boolean; toggleFrameStrip(on?: boolean): void; saveFrame(): Promise<void>;
   // overlays
   statsOn(): boolean; toggleStats(): void; sleepOn(): boolean;
+  /** The sleep timer: off, minutes, the end of this episode, the end of the next one; its time left. */
+  sleep(): SleepState; setSleep(m: SleepMode): void;
   sheet(id: SheetId, at?: Event): void; flash(text: string, long?: boolean): void;
   /** The bars drawn again (a control's state changed). */
   redraw(): void;

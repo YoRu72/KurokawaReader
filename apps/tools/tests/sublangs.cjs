@@ -55,7 +55,7 @@ const STUBS = { '../settings': 'module.exports = { getSettings: () => ({ subLang
   const runSrc = fs.readFileSync(path.join(SRC, 'player/external/run.ts'), 'utf8');
   ok('a computer\'s mpv --slang from the same order (three-letter forms; the shell keeps 2–3 letter codes)', /slang: mpvLangList\(getSettings\(\)\.subLangs/.test(runSrc));
   const subtitlesSrc = fs.readFileSync(path.join(SRC, 'player/subtitles.ts'), 'utf8');
-  ok('the player ranks the video\'s own tracks by the order (langRankOf)', /langRankOf\(langOfTrack\(tr\), getSettings\(\)\.subLangs/.test(subtitlesSrc));
+  ok('the player ranks the video\'s own tracks by the order (subPick: langsFor(subLangs) → pickSubtitle)', /langsFor\(getSettings\(\)\.subLangs/.test(subtitlesSrc) && /pickSubtitle\(all, langs/.test(subtitlesSrc));
 
   // ---- the page
   const web = http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(DIST, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); }).listen(0);

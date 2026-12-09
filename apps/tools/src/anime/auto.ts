@@ -10,7 +10,8 @@ import { t } from '../i18n';
 import * as al from '../anilist';
 import { request } from '../http';
 import { buildQuery, searchAll, rank, magnetOf, type TorrentResult } from './providers';
-import { parseFilename, matchesEpisode, seasonFits, subLanguages, similar } from './anitomy';
+import { parseFilename, matchesEpisode, seasonFits, similar, subFit } from './anitomy';
+export { subFit };
 
 export interface AutoRule { anilistId: number; title: string; cover?: string; resolution: string; group: string; dub: 'any' | 'sub' | 'dub'; require: string; avoid: string; next: number; enabled: boolean; at?: number;
   /** The media-server app's finer rules: at least this many seeders; at most this size (MB); only these providers (names, comma-separated); taken this many hours after airing, not at once. */
@@ -22,13 +23,6 @@ export function dropRule(id: number): void { updateSettings({ animeAuto: rules()
 
 /** The season a show's own titles name («… 2nd Season», «… S3»), when they name one. */
 export const seasonOfShow = (a: al.Anime): number | undefined => al.titlesOf(a).map((x) => parseFilename(x).season).find((x) => x !== undefined);
-/** How well a release's subtitles suit the reader: 0 only foreign languages named (VOSTFR, SUBFRENCH…), 1 English or
- *  none named (most English releases name none), 2 the reader's own non-English language or multi-subs. */
-export function subFit(title: string, langs: string[]): number {
-  const named = subLanguages(title); const want = langs.map((x) => x.slice(0, 2).toLowerCase()).filter((x) => x !== 'en');
-  if (named.includes('multi') || named.some((x) => want.includes(x))) return want.length ? 2 : 1;
-  return !named.length || named.includes('en') ? 1 : 0;
-}
 /** The release that best fits an episode and the show's choices (null when none does). `season`: the show's season
  *  (a release naming another one is left out); `subLangs`: the reader's subtitle languages (the settings' by default). */
 export function pickFor(rs: TorrentResult[], ep: number, c: Pick<AutoRule, 'resolution' | 'group' | 'dub' | 'require' | 'avoid'> & Partial<Pick<AutoRule, 'minSeeders' | 'maxSizeMb' | 'providers'>> & { season?: number; subLangs?: string[] }, allowBatch = false): TorrentResult | null {

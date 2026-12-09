@@ -98,21 +98,21 @@ export async function resolveFor(ass: string, ctx: FontContext): Promise<{ repor
 }
 /** For the page's renderer: every file of each found font (all its faces: libass picks bold and italic), and the
  *  default font as its fallback — never the renderer's own Latin-only one. */
-export async function rendererFonts(ass: string, ctx: FontContext, made: string[]): Promise<{ urls: string[]; fallback: { name: string; url: string; family: string }; report: FontReport; ass: string }> {
+export async function rendererFonts(ass: string, ctx: FontContext, made: string[]): Promise<{ urls: string[]; fallback: { name: string; url: string; family: string }; report: FontReport; faces: Record<string, string> }> {
   const { report } = await resolveFor(ass, ctx); const urls: string[] = [];
   for (const pick of Object.values(report.found)) for (const ref of pick.refs) { if (ref === BUNDLED_REF) continue; const u = await fontUrl(ref, made); if (u && !urls.includes(u)) urls.push(u); }
   // (The Latin companion loaded too, for the default's missing Latin letters.)
   const lu = await latinUrl().catch(() => ''); if (lu && !urls.includes(lu)) urls.push(lu);
   // (The fallback: the user's font, the placeholder, the app's own — subFallback.ts; never a system font.)
-  // One face per script (an Arabic file's Latin lines, a Latin file's Arabic ones), each line whose font is missing
-  // begun with its own; the renderer's fallback the face of most of the lines.
+  // One face per script (an Arabic file's Latin lines, a Latin file's Arabic ones): each style whose font is missing
+  // given the face for its lines (assStyle.ts, through the renderer's setStyle); the renderer's fallback the face of most.
   const SB = await import('./subFallback'); const st = SB.scriptTexts(ass);
   const faceUrl = async (fb: import('./subFallback').FallbackFace): Promise<string | null> => (fb.ref === 'bundled' ? bundledUrl() : fb.ref === 'latin' ? lu || null : fontUrl(fb.ref, made));
   const arF = await SB.fallbackFor(st.ar || '\u0639\u0631\u0628\u064a'); const otF = await SB.fallbackFor(st.other || 'Latin');
   const main = st.ar.length > st.other.length ? arF : otF; const url = await faceUrl(main).catch(() => null);
   for (const f of [arF, otF]) { const u = await faceUrl(f).catch(() => null); if (u && !urls.includes(u)) urls.push(u); }
-  const lined = SB.lineFaces(ass, report.missing, (a) => (a ? arF : otF).family);
-  return { urls, fallback: url ? { name: main.family.toLowerCase(), url, family: main.family } : { name: DEFAULT_SUB_FONT.toLowerCase(), url: await bundledUrl(), family: DEFAULT_SUB_FONT }, report, ass: lined };
+  const faces = SB.styleFaces(ass, report.missing, (a) => (a ? arF : otF).family);
+  return { urls, fallback: url ? { name: main.family.toLowerCase(), url, family: main.family } : { name: DEFAULT_SUB_FONT.toLowerCase(), url: await bundledUrl(), family: DEFAULT_SUB_FONT }, report, faces };
 }
 /** For ffmpeg/libass (saved frames, clips, Capture) and mpv: the found fonts' bytes by a file name, with the default
  *  font among them. */
