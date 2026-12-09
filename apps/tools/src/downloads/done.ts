@@ -32,7 +32,7 @@ export function startDoneWatch(): void {
     if (!first) for (const x of ts) {
       const was = seen.get(x.id);
       if (was && was !== x.state) {
-        if (x.state === 'done' || (x.state === 'seeding' && was !== 'done' && was !== 'paused')) { if (p.on) playSound('complete'); if (p.card) doneCard(x); notify(x); void scanDone(x); void checkSha(x); }
+        if (x.state === 'done' || (x.state === 'seeding' && was !== 'done' && was !== 'paused')) { if (p.on) playSound('complete'); if (p.card) doneCard(x); notify(x); void scanDone(x); void checkSha(x); void prefetchFonts(x); }
         else if (x.state === 'failed') { if (p.on && p.failed) playSound('failed'); }
       }
     }
@@ -100,6 +100,10 @@ async function scanDone(x: Task): Promise<void> {
 }
 
 /* ---------- a file with a known SHA-256 (Hugging Face) checked when it is done ---------- */
+/** (Online fonts) The fonts its subtitles ask for that are nowhere on the device, fetched ahead of playback, at low
+ *  priority (player/fontNet/prefetch.ts, loaded only now). */
+function prefetchFonts(x: Task): void { void import('../player/fontNet/prefetch').then((m) => m.prefetchFor(x)).catch(() => undefined); }
+
 async function checkSha(x: Task): Promise<void> {
   const want = x.meta?.sha256; if (!want || !x.dir) return;
   const file = `${x.dir.replace(/[\\/]$/, '')}/${displayName(x)}`;

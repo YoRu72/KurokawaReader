@@ -38,6 +38,12 @@ mod lanshare;
 mod engine;
 // (Stage P3: the recycle bin, free space, fonts, MEGA, the Files page's jobs.)
 mod filecmds;
+// (FONTNET-E: fetched fonts installed for this Windows account — the rule and steps, then the commands.)
+mod fontkeep;
+mod fontinstall;
+// (FONTNET-G: a source's check page in a window of its own whose downloads the app picks up — rules, then commands.)
+mod fontwin;
+mod fontwindow;
 mod rpc;
 mod selftest;
 // (Stage P3: the window's own title bar, the Reader's — the page draws it, src/ui/winbar.ts.)
@@ -213,6 +219,14 @@ fn main() {
             filecmds::kt_mega_decrypt,
             filecmds::kt_screen_font_add,
             filecmds::kt_screen_font_remove,
+            fontinstall::kt_font_install,
+            fontinstall::kt_font_uninstall,
+            fontinstall::kt_font_installed,
+            fontwindow::kt_font_window,
+            fontwindow::kt_font_window_files,
+            fontwindow::kt_font_window_go,
+            fontwindow::kt_font_window_clear,
+            fontwindow::kt_selftest_fontwin,
             filecmds::kt_files_job,
             filecmds::kt_files_cancel,
             filecmds::kt_files_answer,

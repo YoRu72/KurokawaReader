@@ -1209,6 +1209,17 @@ html.pc .sheet.as-menu .dest-row { padding: 7px 10px; min-height: 34px; border-r
 html.pc .sheet.as-menu .dest-row svg { width: 18px; height: 18px; }
 html.pc .sheet.as-menu .dest-row:hover, html.pc .sheet.as-menu .sheet-actions .btn:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
 html.pc .scrim.menu-scrim { background: transparent; backdrop-filter: none; }
+/* A phone: a row's own menu over a sheet (openSheet's `menu`) — small, beside its ⋮ button, never a second sheet. */
+html:not(.pc) .sheet.as-menu { inset: auto; margin: 0; width: max-content; min-width: 220px; max-width: min(320px, calc(100vw - 16px)); max-height: min(60vh, 480px); border-radius: 12px; padding-bottom: 0;
+  box-shadow: 0 10px 32px rgba(0,0,0,.4), var(--el-2); animation: menu-in var(--dur-short) var(--ease-emph-decel); background: var(--md-surface-container); }
+html:not(.pc) .sheet.as-menu::before { display: none; }
+html:not(.pc) .sheet.as-menu .sheet-head { padding: 10px 16px 2px; }
+html:not(.pc) .sheet.as-menu .sheet-head h3 { font-size: 13px; font-weight: 600; color: var(--md-on-surface-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:not(.pc) .sheet.as-menu .sheet-head .icon-btn { display: none; }
+html:not(.pc) .sheet.as-menu .sheet-body { padding: 2px 6px 6px; overflow-y: auto; }
+html:not(.pc) .sheet.as-menu .sheet-actions:empty { display: none; }
+html:not(.pc) .sheet.as-menu .dest-row { min-height: 48px; padding: 8px 12px; border-radius: 8px; gap: 12px; font-size: 15px; }
+html:not(.pc) .scrim.menu-scrim { background: transparent; backdrop-filter: none; }
 @keyframes menu-in { from { opacity: 0; transform: scale(.96); } }
 @keyframes dialog-in { from { transform: scale(.88) translateY(14px); opacity: 0; } 40% { opacity: 1; } }
 html.pc .scrim { backdrop-filter: blur(2px); }

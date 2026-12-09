@@ -187,6 +187,17 @@
     megaDecrypt: function (o) { return call('kt_mega_decrypt', { o: obj(o) }); },
     screenFontAdd: function (o) { return call('kt_screen_font_add', { o: obj(o) }); },
     screenFontRemove: function (o) { return call('kt_screen_font_remove', { o: obj(o) }); },
+    /* fetched fonts installed for this Windows account (this shell's own: fontinstall.rs) */
+    fontInstall: function (o) { return call('kt_font_install', { o: obj(o) }); },
+    fontUninstall: function (o) { return call('kt_font_uninstall', { o: obj(o) }); },
+    fontInstalled: function (o) { return call('kt_font_installed', { o: obj(o) }); },
+    /* a source's check page in a window of its own whose downloads the app picks up (this shell's own: fontwindow.rs):
+       fontWindow({ id, url, title, hosts }) → { files } once closed; fontWindowFiles({ id }) → { open, files };
+       fontWindowGo({ id, url }) → false off the window's list; fontWindowClear({ id }) → its folder deleted */
+    fontWindow: function (o) { return call('kt_font_window', { o: obj(o) }); },
+    fontWindowFiles: function (o) { return call('kt_font_window_files', { o: obj(o) }); },
+    fontWindowGo: function (o) { return call('kt_font_window_go', { o: obj(o) }); },
+    fontWindowClear: function (o) { return call('kt_font_window_clear', { o: obj(o) }); },
 
     /* the Files page's jobs (this shell's own: the phone plugin's shapes — { id, status, … } events as kt:files) */
     // (This shell's own: whether yt-dlp has a JavaScript runtime here — the «deno» pack offered when it has none;

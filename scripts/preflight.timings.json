@@ -548,6 +548,12 @@
     "dl1seed.cjs": 11,
     "dl1background.cjs en": 15,
     "dl1background.cjs ar": 15,
-    "pckeys2.cjs": 12
+    "pckeys2.cjs": 12,
+    "fontnet.cjs": 15,
+    "fontnetui.cjs": 150,
+    "fontnetcheck.cjs": 10,
+    "fontnetkeep.cjs": 100,
+    "fontnetcat.cjs": 15,
+    "fontnetpcwin.cjs": 15
   }
 }

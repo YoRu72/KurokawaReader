@@ -8,16 +8,22 @@
 // it could not be done (the user can put the file in his fonts folder himself). The source is the one constant below.
 import { getPrefs } from './prefs';
 import { PLACEHOLDER_AR } from './fontResolve';
+import { fetchFrom, fileKind, isChallenge, type Net as FontNet } from './fontNet/fetcher';
+import { SOURCE_1, SOURCE_1_SHAPES } from './fontNet/sources';
+import { fileByPath } from './fontNet/source';
+import { normFamily } from './fontNet/normalise';
 
-/** Where the placeholder is looked for: the site's search page, its font pages and their direct file links. */
-export const PLACEHOLDER_SOURCE = { origin: 'https://arbfonts.com', search: (name: string): string => `/search/${encodeURIComponent(name)}`, page: /-font-download\.html$/i, file: /\/wp-content\/fonts\/.+\.(ttf|otf)$/i };
+/** Where the placeholder is looked for: the first online source (fontNet/sources.ts) — its search page, its font pages
+ *  and their direct file links. The walk itself is the generic one (fontNet/fetcher.ts). */
+export const PLACEHOLDER_SOURCE = { origin: SOURCE_1.origin, search: (name: string): string => SOURCE_1.search(name, 1), page: SOURCE_1_SHAPES.page, file: SOURCE_1_SHAPES.file };
 export const MAX_BYTES = 5 << 20;
 export const RETRY_MS = 24 * 3600_000;
 const STATE = 'kt.placeholderFont';
 
 export type FetchResult = 'saved' | 'present' | 'notFound' | 'challenge' | 'wrongFont' | 'tooBig' | 'offline' | 'failed';
 export interface PhState { status: 'present' | 'fetching' | 'failed' | 'none'; at?: number; why?: FetchResult }
-export interface Net { text(url: string): Promise<{ status: number; body: string; url?: string }>; bytes(url: string): Promise<{ status: number; bytes: Uint8Array }> }
+export type Net = FontNet;
+export { isChallenge };
 
 let state: PhState = (() => { try { return JSON.parse(localStorage.getItem(STATE) ?? 'null') ?? { status: 'none' }; } catch { return { status: 'none' }; } })();
 /** The status lines on screen (weakly: a closed sheet's line is let go), redrawn when the state changes. */
@@ -27,59 +33,28 @@ const tellWatchers = (): void => { for (const r of [...watchers]) { const el = r
 const keepState = (s: PhState): void => { state = s; try { localStorage.setItem(STATE, JSON.stringify(s)); } catch { /* full */ } tellWatchers(); };
 export const placeholderState = (): PhState => state;
 
-/** A name as compared: letters and digits only, any case. */
-const norm = (s: string): string => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '');
-/** A page that is a bot check, not the site's own page. */
-export const isChallenge = (status: number, body: string): boolean => status === 403 || status === 429 || status === 503 || /captcha-delivery|challenge-platform|cf-chl|cf_chl|Just a moment\.\.\.|Attention Required!|Checking your browser|hcaptcha\.com\/captcha|recaptcha\/api2\/bframe|ddos-guard/i.test(body);
+/** A name as compared (fontNet/normalise.ts). */
+const norm = normFamily;
 /** The font page of the first result whose name is exactly the family (its link text, or its address's name). */
-export function pickResult(html: string, family: string, base = PLACEHOLDER_SOURCE.origin): string | null {
-  const want = norm(family);
-  for (const m of html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-    let u: URL; try { u = new URL(m[1], base); } catch { continue; }
-    if (u.origin !== new URL(base).origin || !PLACEHOLDER_SOURCE.page.test(u.pathname)) continue;
-    const slug = decodeURIComponent(u.pathname.split('/').pop() ?? '').replace(PLACEHOLDER_SOURCE.page, '');
-    const text = m[2].replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ');
-    if (norm(slug) === want || norm(text) === want || norm(text.replace(/\bfont\b/gi, '')) === want) return u.href;
-  }
-  return null;
-}
+export const pickResult = (html: string, family: string, base = PLACEHOLDER_SOURCE.origin): string | null => SOURCE_1.pickResult(html, family, base);
 /** The font page's direct link to its file, on the same site. */
-export function pickFile(html: string, base = PLACEHOLDER_SOURCE.origin): string | null {
-  for (const m of html.matchAll(/href\s*=\s*["']([^"']+)["']/gi)) {
-    let u: URL; try { u = new URL(m[1], base); } catch { continue; }
-    if (u.origin === new URL(base).origin && PLACEHOLDER_SOURCE.file.test(u.pathname)) return u.href;
-  }
-  return null;
-}
+export const pickFile = (html: string, base = PLACEHOLDER_SOURCE.origin): string | null => fileByPath(html, base, PLACEHOLDER_SOURCE.file);
 /** A TrueType/OpenType file by its first bytes (not WOFF, not a zip, not a page). */
-export const isFontFile = (b: Uint8Array): boolean => b.length > 12 && ((b[0] === 0 && b[1] === 1 && b[2] === 0 && b[3] === 0) || String.fromCharCode(b[0], b[1], b[2], b[3]) === 'OTTO' || String.fromCharCode(b[0], b[1], b[2], b[3]) === 'true');
+export const isFontFile = (b: Uint8Array): boolean => { const k = fileKind(b); return k === 'ttf' || k === 'otf'; };
 
 /** The whole fetch, its steps only (tested alone): the file's bytes, or why not. */
 export async function fetchFont(family: string, net: Net, familyNames: (b: Uint8Array) => string[], origin = PLACEHOLDER_SOURCE.origin): Promise<{ result: FetchResult; bytes?: Uint8Array; name?: string }> {
-  const S = PLACEHOLDER_SOURCE;
-  let r = await net.text(origin + S.search(family)).catch((e: unknown) => ({ status: -1, body: String((e as Error)?.message ?? e) }));
-  if (r.status < 0) return { result: /offline|network|unreach|timeout|resolve/i.test(r.body) ? 'offline' : 'failed' };
-  if (isChallenge(r.status, r.body)) return { result: 'challenge' };
-  if (r.status !== 200 || !/<html|<a\b/i.test(r.body)) return { result: 'failed' };
-  const page = pickResult(r.body, family, origin); if (!page) return { result: 'notFound' };
-  r = await net.text(page).catch((e: unknown) => ({ status: -1, body: String((e as Error)?.message ?? e) }));
-  if (r.status < 0) return { result: 'failed' }; if (isChallenge(r.status, r.body)) return { result: 'challenge' }; if (r.status !== 200) return { result: 'failed' };
-  const file = pickFile(r.body, origin); if (!file) return { result: 'notFound' };
-  const f = await net.bytes(file).catch(() => null); if (!f || f.status !== 200) return { result: 'failed' };
-  if (f.bytes.length > MAX_BYTES) return { result: 'tooBig' };
-  if (!isFontFile(f.bytes)) return { result: isChallenge(200, new TextDecoder().decode(f.bytes.subarray(0, 4096))) ? 'challenge' : 'wrongFont' };
-  const names = familyNames(f.bytes).map(norm); if (!names.includes(norm(family))) return { result: 'wrongFont' };
-  return { result: 'saved', bytes: f.bytes, name: `${family.replace(/[^\w-]+/g, '-')}.${/\.otf$/i.test(file) ? 'otf' : 'ttf'}` };
+  // (The placeholder's own source, its file links limited to a font as before: no archive.)
+  const def = { ...SOURCE_1, licence: undefined, pickFile: (html: string, base: string) => fileByPath(html, base, PLACEHOLDER_SOURCE.file) };
+  const r = await fetchFrom(def, family, net, { familyNames, maxBytes: MAX_BYTES, origin });
+  const f = r.files?.[0];
+  if (r.result === 'saved' && f) return { result: 'saved', bytes: f.bytes, name: `${family.replace(/[^\w-]+/g, '-')}.${/\.otf$/i.test(f.name) ? 'otf' : 'ttf'}` };
+  const map: Partial<Record<string, FetchResult>> = { unsupported: 'wrongFont', refused: 'failed', skippedLicence: 'failed', saved: 'failed' };
+  return { result: map[r.result] ?? (r.result as FetchResult) };
 }
 
-/** The app's network for it (the phone's and the computer's own clients: no page CORS). Bodies read at most 5 MB. */
-async function appNet(): Promise<Net> {
-  const { request } = await import('../http');
-  return {
-    text: async (url) => { const x = await request(url, { timeoutMs: 20000, maxBytes: 1 << 20 }); return { status: x.status, body: x.body, url: x.url }; },
-    bytes: async (url) => { const x = await request(url, { binary: true, timeoutMs: 60000, maxBytes: MAX_BYTES + 1 }); return { status: x.status, bytes: Uint8Array.from(atob(x.body), (c) => c.charCodeAt(0)) }; },
-  };
-}
+/** The app's network for it (fontNet/appNet.ts). */
+const appNet = async (): Promise<Net> => (await import('./fontNet/appNet')).appNet();
 const present = async (family: string): Promise<boolean> => { const F = await import('./fonts'); const names = [...(await F.library()).flatMap((x) => x.families), ...((await F.folderIndex().catch(() => null)) ?? []).flatMap((x) => x.families)].map(norm); return names.includes(norm(family)); };
 
 let running: Promise<FetchResult> | null = null;

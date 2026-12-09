@@ -671,6 +671,8 @@ function fontRows(desktop: boolean): HTMLElement[] {
     ...(sys ? [sys] : []),
     h('div', { class: 'kt-fontdir-group', 'data-row': 'fontdir' }, h('span', { class: 'kt-fontdir-title' }, desktop ? t('fontsDirPc') : t('fontsDirPhone2')), folderBox),
     file,
+    // (Online fonts: its group drawn by its own module, loaded with this page — never at the start.)
+    (() => { const box = h('div', { class: 'kt-fontdir-group kt-fn-group', 'data-row': 'onlinefonts' }); void import('../player/fontNet/ui').then((m) => m.onlineFontsGroup(box, desktop)); return box; })(),
   ];
 }
 

@@ -21,6 +21,20 @@ public class FontWalkT {
     r = KtFontWalk.walk(d("root"), null);
     ok("empty: nothing, nothing skipped", r.fonts.isEmpty() && r.skipped.isEmpty() && r.seen == 0, r.seen);
     ok("hidden files ignored", KtFontWalk.walk(d("root", f(".x.ttf")), null).fonts.isEmpty(), "");
+    // (FONTNET-E) The keep rule, from the table the page's and the PC shell's copies also run (KT_FONTKEEP_CASES).
+    String cases = System.getenv("KT_FONTKEEP_CASES");
+    if (cases != null) {
+      int n = 0;
+      try { for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get(cases), java.nio.charset.StandardCharsets.UTF_8)) {
+        if (line.isEmpty() || line.startsWith("#")) continue; String[] p = line.split("\\|", -1);
+        if (p[0].equals("safe")) { String in = String.join("|", Arrays.copyOfRange(p, 1, p.length - 1)); ok("keep: safe «" + in + "»", KtFontWalk.safeName(in).equals(p[p.length - 1]), KtFontWalk.safeName(in)); n++; continue; }
+        String[] f = p[1].split(":"); List<String[]> have = new ArrayList<>();
+        if (!p[2].isEmpty()) for (String h : p[2].split(";")) { String[] x = h.split(":"); have.add(new String[] { x[0], x[1], x[2].equals("-") ? null : x[2] }); }
+        String got = KtFontWalk.planKeep(f[0], Long.parseLong(f[1]), f[2], have);
+        ok("keep: " + p[1] + " | " + p[2], got.equals(p[3]), got); n++;
+      } } catch (java.io.IOException e) { ok("keep: cases read", false, e); }
+      ok("keep: cases run (" + n + ")", n >= 10, n);
+    }
     System.out.println(bad == 0 ? "all passed" : bad + " failed"); System.exit(bad == 0 ? 0 : 1);
   }
 }

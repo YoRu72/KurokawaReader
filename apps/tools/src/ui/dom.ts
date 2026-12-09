@@ -308,7 +308,7 @@ export function closeSheets(): void {
   document.querySelectorAll<HTMLElement & { __close?: () => void }>('.sheet').forEach((s) => { if (s.__close) s.__close(); else s.remove(); });
   document.querySelectorAll('.sheet-scrim').forEach((s) => s.remove());
 }
-export function openSheet(title: string, closeLabel: string, opts: { stack?: boolean; /** Told once, however the sheet went (the button, the scrim, Escape, or `close`). */ onClose?: () => void; /** (undo-redo) Asked before any close but closeSheets' (the button, the scrim, Escape, Back, a drag): false keeps it open — unsaved work. */ beforeClose?: () => boolean | Promise<boolean>; /** On a computer: a small menu at this point (the pointer, or the button's corner) instead of a dialog. */ at?: { x: number; y: number } | Event } = {}): { body: HTMLElement; actions: HTMLElement; close: () => void; el: HTMLElement } {
+export function openSheet(title: string, closeLabel: string, opts: { stack?: boolean; /** Told once, however the sheet went (the button, the scrim, Escape, or `close`). */ onClose?: () => void; /** (undo-redo) Asked before any close but closeSheets' (the button, the scrim, Escape, Back, a drag): false keeps it open — unsaved work. */ beforeClose?: () => boolean | Promise<boolean>; /** On a computer: a small menu at this point (the pointer, or the button's corner) instead of a dialog. */ at?: { x: number; y: number } | Event; /** With `at`: that small menu on a phone too (a row's own menu over a sheet — never a second sheet). */ menu?: boolean } = {}): { body: HTMLElement; actions: HTMLElement; close: () => void; el: HTMLElement } {
   // A stacked sheet opens above the current one (choice lists inside a form) instead of replacing it.
   if (!opts.stack) closeSheets();
   const depth = opts.stack ? document.querySelectorAll('.sheet').length : 0;
@@ -334,7 +334,9 @@ export function openSheet(title: string, closeLabel: string, opts: { stack?: boo
   // (On the back stack: Back closes the newest sheet first, through its own close — its question about unsaved work too.)
   const unLayer = pushLayer({ kind: opts.at ? 'menu' : 'sheet', back: () => { close(); return true; }, on: () => el.isConnected, name: title });
   document.body.append(scrim, el);
-  if (opts.at && document.documentElement.classList.contains('pc')) {
+  const pc = document.documentElement.classList.contains('pc');
+  if (opts.at && !pc && opts.menu) placeMenu(el, scrim, opts.at);
+  else if (opts.at && pc) {
     placeMenu(el, scrim, opts.at);
     // (A computer's menu, keys too: its first row takes the focus, ↑/↓ move through its rows, and the focus goes back to
     // what opened it when it closes.)

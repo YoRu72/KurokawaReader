@@ -686,6 +686,66 @@ html.pc .kt-fp-btn:hover { background: rgb(255 255 255 / .12); }
 .kt-fonts-text > svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .kt-fonts-text > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .kt-fonts-line { min-width: 0; max-width: 100%; box-sizing: border-box; } .kt-fonts-line > .hint { overflow-wrap: anywhere; }
+/* (FONTNET-B) Online fonts: the player's Fonts list and the Settings group. */
+.kt-fn-sheet .kt-fn-switch { margin-bottom: 4px; }
+.kt-fontdet-row.has-act { grid-template-columns: 24px 1fr; row-gap: 2px; }
+.kt-fontdet-lines { grid-column: 2; display: flex; flex-direction: column; min-width: 0; }
+.kt-fontdet-net { display: flex; align-items: center; gap: 8px; color: var(--md-on-surface-variant); }
+.kt-fn-sheet .kt-fontdet-row.missing { background: var(--md-surface-container-high); color: inherit; } .kt-fn-sheet .kt-fontdet-row.missing .kt-fontdet-where { color: var(--md-on-surface-variant); }
+.kt-fn-sheet .kt-fontdet-row.missing .kt-fontdet-net, .kt-fn-sheet .kt-fontdet-row.missing > svg { color: var(--md-error); }
+.kt-fontdet-act { grid-column: 2; display: flex; justify-content: flex-end; margin-top: 8px; }
+.kt-fontdet-act > .btn { min-height: 48px; height: auto; }
+.kt-fontdet-row[data-net='saved'] > svg, .kt-fontdet-row[data-net='searching'] > svg { color: var(--md-primary); }
+.kt-fn-ring { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--md-primary) 25%, transparent); border-top-color: var(--md-primary); animation: net-spin .9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .kt-fn-ring { animation-duration: 3s; } }
+/* (A computer: a narrower dialog, two-line rows with the action at the row's end.) */
+html.pc .sheet.kt-fn-sheet, html.pc body:has(> .kt-player) > .sheet.kt-fn-sheet { width: min(520px, calc(100vw - 64px)); }
+html.pc .kt-fontdet-row.has-act { grid-template-columns: 24px 1fr auto; }
+html.pc .kt-fontdet-row.has-act > svg { grid-row: 1 / span 2; align-self: center; }
+html.pc .kt-fn-sheet .kt-fontdet-where, html.pc .kt-fn-sheet .kt-fontdet-net > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+html.pc .kt-fn-sheet .kt-fontdet-net { min-width: 0; }
+html.pc .kt-fontdet-act { grid-column: 3; grid-row: 1 / span 2; align-self: center; margin: 0; margin-inline-start: 12px; align-self: center; }
+html.pc .kt-fontdet-act > .btn { min-height: 40px; }
+.kt-fn-group { border-top: 1px solid var(--md-outline-variant); margin-top: 8px; padding-top: 12px; }
+.kt-fn-rest[hidden] { display: none; }
+.kt-fn-rest { display: flex; flex-direction: column; gap: 8px; }
+.kt-fn-sources { display: flex; flex-direction: column; gap: 8px; }
+.kt-fn-sub { font-weight: 600; margin-top: 4px; } .kt-fn-sub > small { font-weight: 400; }
+.kt-fn-group .kt-fn-src { flex-wrap: nowrap; }
+.kt-fn-src { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 4px 12px; border-radius: 14px; background: var(--md-surface-container-high); }
+.kt-fn-src-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.kt-fn-pos { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 13px; font-weight: 600; }
+.kt-fn-src-sw { display: grid; place-items: center; min-width: 56px; min-height: 48px; flex: none; cursor: pointer; } html.pc .kt-fn-src-sw { min-height: 40px; }
+.kt-fn-move { display: flex; gap: 8px; flex: none; }
+.kt-fn-move > .icon-btn { width: 48px; height: 48px; }
+.kt-fn-move > .icon-btn:disabled { opacity: .38; }
+html.pc .kt-fn-move > .icon-btn { width: 40px; height: 40px; }
+.kt-fn-cache { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.kt-fn-cache-text { flex: 1 1 180px; min-width: 0; }
+.kt-fn-clear { min-height: 48px; } html.pc .kt-fn-clear { min-height: 40px; height: 40px; }
+/* (FONTNET-E) «Save all» / «Install all» beside «Clear»: equal widths on a line of their own; the result line; the badge. */
+.kt-fn-btns { display: flex; flex: none; }
+.kt-fn-btns.two { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.kt-fn-btns > .btn { min-height: 48px; height: auto; min-width: 0; justify-content: center; white-space: normal; text-align: center; line-height: 1.25; padding-block: 6px; }
+html.pc .kt-fn-btns > .btn { min-height: 40px; }
+.kt-fn-keepline { margin: 0; color: var(--md-on-surface-variant); overflow-wrap: anywhere; }
+.kt-fn-keepline[hidden] { display: none; }
+.kt-fn-busy .kt-fn-btns > .btn, .kt-fn-busy .kt-fn-font > .icon-btn { opacity: .6; pointer-events: none; }
+.kt-fn-badge { display: inline-block; margin-inline-start: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; vertical-align: middle; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.kt-fn-acts { display: flex; align-items: center; gap: 12px; }
+.kt-fn-acts > .btn { min-height: 48px; height: auto; }
+.kt-fn-acts > .icon-btn { width: 48px; height: 48px; flex: none; }
+html.pc .kt-fn-acts > .btn { min-height: 40px; } html.pc .kt-fn-acts > .icon-btn { width: 40px; height: 40px; }
+.kt-fn-list { display: flex; flex-direction: column; gap: 8px; }
+.kt-fn-font { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 12px; padding-inline: 12px 4px; border-radius: 14px; background: var(--md-surface-container-high); min-height: 56px; }
+.kt-fn-font > svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kt-fn-font-text { display: flex; flex-direction: column; min-width: 0; }
+.kt-fn-font-name { font-weight: 600; overflow-wrap: anywhere; }
+.kt-fn-font > .icon-btn { width: 48px; height: 48px; } html.pc .kt-fn-font > .icon-btn { width: 40px; height: 40px; }
+/* (FONTNET-G) The PC check sheet: «Fetch the font in that window now?» — equal buttons, 40 px targets, 8 px apart. */
+.kt-fn-fetch .sheet-actions { gap: 8px; } .kt-fn-fetch .sheet-actions > .btn { flex: 1 1 0; min-height: 40px; }
+.kt-fn-fetch .sheet-head .icon-btn { width: 40px; height: 40px; }
+.kt-fonts-text .icon { flex: none; margin-top: 2px; }
 .kt-fontdir-group { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; }
 .kt-fontdir-title { font-weight: 600; }
 .kt-fontdir-path { overflow-wrap: anywhere; }

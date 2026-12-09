@@ -149,7 +149,7 @@ export function subtitlesPart(c: SubsCtx) {
       // renderer's own Latin-only face. The addresses made here are let go with the renderer.)
       const FS = await import('./fontSources'); const made: string[] = [];
       const rf = await FS.rendererFonts(styled, await fontCtx(tr), made).catch(() => null); if (c.gone()) { for (const u of made) URL.revokeObjectURL(u); return; } trackFonts.push(...made);
-      fontReport = rf?.report ?? null; window.dispatchEvent(new CustomEvent('kt-fontreport'));
+      fontReport = rf?.report ?? null; window.dispatchEvent(new CustomEvent('kt-fontreport')); wantOnline();
       if (current !== tr || c.gone()) { dropFontUrls(); return; }
       const fallback = rf?.fallback ?? { name: 'kt uthman', url: new URL((await import('../assets/fonts/UthmanTN1.woff2')).default, new URL('assets/', document.baseURI)).href };
       const r = await createAssRenderer(video, assCanvas, styled, rf?.urls ?? [], {}, fallback); if (current !== tr || c.gone()) { r?.free(); return; }
@@ -159,7 +159,7 @@ export function subtitlesPart(c: SubsCtx) {
     drawSubs(video.currentTime);
   }
   /** mpv draws the styled subtitle itself: the report still made, for the subtitle sheet's line. */
-  async function reportFonts(tr: SubTrack, styled: string) { try { const FS = await import('./fontSources'); const r = await FS.resolveFor(styled, await fontCtx(tr)); if (current === tr) { fontReport = r.report; window.dispatchEvent(new CustomEvent('kt-fontreport')); void putForMpv(r.report); } } catch { /* none */ } }
+  async function reportFonts(tr: SubTrack, styled: string) { try { const FS = await import('./fontSources'); const r = await FS.resolveFor(styled, await fontCtx(tr)); if (current === tr) { fontReport = r.report; window.dispatchEvent(new CustomEvent('kt-fontreport')); void putForMpv(r.report); wantOnline(); } } catch { /* none */ } }
   /** (0.26.7) mpv's libass reads fonts only from its fonts folder and the video's attachments: the fonts this subtitle
    *  names that were found elsewhere (a pack's, a torrent's, the fonts added to the app, the attachments read by
    *  ffmpeg for a subtitle mpv took as its own track) are put in that folder, then the renderer is rebuilt once. */
@@ -184,7 +184,7 @@ export function subtitlesPart(c: SubsCtx) {
       const ctx = await fontCtx(null); if (!ctx.videoPath) return;
       const head = await (await import('./embedded')).assHead(ctx.videoPath, subs.indexOf(tr)); if (!head || c.gone() || current || mpv.sid() !== sid) return;
       const r = await (await import('./fontSources')).resolveFor(head, ctx); if (c.gone() || current || mpv.sid() !== sid) return;
-      fontReport = r.report; window.dispatchEvent(new CustomEvent('kt-fontreport')); await putForMpv(r.report);
+      fontReport = r.report; window.dispatchEvent(new CustomEvent('kt-fontreport')); await putForMpv(r.report); wantOnline();
     } catch { /* no report */ }
   }
   mpv?.onTracks(() => void inFileReport());
@@ -199,11 +199,19 @@ export function subtitlesPart(c: SubsCtx) {
     void import('./placeholderFont').then((m) => m.ensurePlaceholder()).catch(() => undefined);
   }
   mpv?.onTracks(() => wantPlaceholder());
+  /** (Online fonts) The fonts this styled subtitle names that were found nowhere: fetched in the background
+   *  (fontNet/), never awaited; held (kept in the cache) while this player shows them. Not when the user's own font
+   *  replaces every style's. */
+  let releaseOnline: (() => void) | null = null; let stopRetry: (() => void) | null = null;
+  function wantOnline(): void {
+    const miss = fontReport?.missing ?? []; if (!miss.length || getSettings().onlineFonts?.enabled === false || getPrefs().subFontAss || c.gone()) return;
+    void import('./fontNet').then((m) => { if (c.gone()) return; releaseOnline?.(); releaseOnline = m.holdFonts(miss); stopRetry ??= m.retryWhenOnline(); void m.ensureFonts(miss, { text: current?.ass }); }).catch(() => undefined);
+  }
   /** Whether the subtitle on now is a styled one (the page's ASS, or mpv's own ASS track). */
   const styledNow = (): boolean => { if (current) return !!current.ass; if (!mpv) return false; const sid = mpv.sid(); const tr = sid ? mpv.tracks().find((x) => x.type === 'sub' && x.id === sid) : undefined; return !!tr && /^(ass|ssa)$/i.test(tr.codec ?? ''); };
   // (0.26.7) New fonts arrived in the fonts folder (the folder copied after the player opened, a font fetched): mpv
   // rebuilds its renderer once — the track stays on —; the page's styled renderer is built again.
-  const onFontsReady = (e: Event) => { if (c.gone()) { window.removeEventListener('kt-fonts-ready', onFontsReady); return; } if ((e as CustomEvent<{ placeholder?: boolean }>).detail?.placeholder && !getPrefs().subFont) { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); fontChanged(); return; } if (mpv) { void import('./subFont').then((SF) => SF.mpvFontsReady((n, v) => mpv.set(n, v))); inFileFor = 0; void inFileReport(); } else if (current?.ass) void useTrack(current); };
+  const onFontsReady = (e: Event) => { if (c.gone()) { window.removeEventListener('kt-fonts-ready', onFontsReady); return; } if ((e as CustomEvent<{ placeholder?: boolean }>).detail?.placeholder && !getPrefs().subFont) { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); fontChanged(); return; } if (mpv && (e as CustomEvent<{ online?: boolean }>).detail?.online) { if (current?.ass) { const tr = current; void import('./subFont').then((SF) => reportFonts(tr, SF.styledText(tr.ass!))); } else { inFileFor = 0; void inFileReport(); } } else if (mpv) { void import('./subFont').then((SF) => SF.mpvFontsReady((n, v) => mpv.set(n, v))); inFileFor = 0; void inFileReport(); } else if (current?.ass) void useTrack(current); };
   window.addEventListener('kt-fonts-ready', onFontsReady);
   function cycleSub() { chosenByHand = true; if (!tracks.length) { void subsSheet(); return; } const i = current ? tracks.indexOf(current) : -1; const nx = tracks[i + 1] ?? null; void useTrack(nx); if (nx) flashText(nx.name); }
   // (The subtitle in the first of the preferred languages that came is the one shown — unless one was chosen by
@@ -621,14 +629,11 @@ export function subtitlesPart(c: SubsCtx) {
       h('div', { class: 'row' }, h('span', null, t('subLineSeek')), h('div', { class: 'row-actions' }, iconButton('chevronLeft', t('subPrevLine'), () => subLine(-1)), iconButton('chevronRight', t('subNextLine'), () => subLine(1)))),
       h('div', { class: 'row' }, h('span', null, t('subSpeed'), h('small', { class: 'src' }, t('subSpeedHint'))), pickButton(t('subSpeed'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(p.subSpeed), (v) => { updatePrefs({ subSpeed: Number(v) }); drawSubs(video.currentTime); }, t('close'))));
   }
-  /** (0.26.7) «Details»: each font the subtitle asks for, where it was found, or missing (the default drawn instead). */
-  async function fontDetailsSheet(r: import('./fontResolve').FontReport): Promise<void> {
-    const R = await import('./fontResolve'); const SF = await import('./subFont'); const fb = SF.effectiveFont();
-    const word: Record<import('./fontResolve').FontPlace, string> = { file: t('fontsAtFile'), beside: t('fontsAtBeside'), app: t('fontsAtApp'), folder: t('fontsAtFolder'), computer: t('fontsAtComputer'), bundled: t('fontsAtBundled'), missing: t('fontsAtMissing', { font: fb }) };
-    const sh = openSheet(t('fontsDetailsTitle'), t('close')); sh.el.classList.add('kt-fontdetails');
-    const rows = R.fontRowsOf(r);
-    sh.body.append(h('p', { class: 'hint' }, t('fontsForSub', { n: localDigits(R.foundOf(r).found), m: localDigits(rows.length) })),
-      h('ul', { class: 'kt-fontdet-list' }, ...rows.map((x) => h('li', { class: 'kt-fontdet-row' + (x.place === 'missing' ? ' missing' : ''), 'data-place': x.place }, icon(x.place === 'missing' ? 'alert' : 'type'), h('span', { class: 'kt-fontdet-name', dir: 'auto' }, x.name), h('small', { class: 'kt-fontdet-where', dir: 'auto' }, word[x.place])))));
+  /** (0.26.7) «Details», now the Fonts list (fontNet/ui.ts): each font the subtitle asks for, where it was found or what
+   *  the online search made of it, live; «Find missing fonts online» on top. */
+  async function fontDetailsSheet(_r: import('./fontResolve').FontReport): Promise<void> {
+    const [UI, SF] = await Promise.all([import('./fontNet/ui'), import('./subFont')]); if (c.gone()) return;
+    UI.fontsListSheet({ report: () => fontReport, fallback: () => SF.effectiveFont(), want: () => wantOnline() });
   }
   /** A subtitle loaded «From a file» that is one of a show's set — a .zip of several episodes, or (on a computer, where
    *  the file's place is known) a file beside other numbered ones —: offered as the show's pack, in a toast. */
@@ -830,7 +835,7 @@ export function subtitlesPart(c: SubsCtx) {
   }
   return {
     /** (0.26.7) The window listeners let go when the player closes (a closed player is never kept alive by them). */
-    dispose(): void { window.removeEventListener('kt-fonts-ready', onFontsReady); },
+    dispose(): void { window.removeEventListener('kt-fonts-ready', onFontsReady); releaseOnline?.(); releaseOnline = null; stopRetry?.(); stopRetry = null; },
     get tracks() { return tracks; }, get current() { return current; }, get secondary() { return secondary; }, get ass() { return ass; }, get packFonts() { return packFonts; }, get fontReport() { return fontReport; }, fontCtx: () => fontCtx(current),
     get subDelay() { return subDelay; }, set subDelay(v: number) { subDelay = v; }, get subScale() { return subScale; }, speedNow, setTiming,
     /** The remembered timing at the start: put back at once only when it names no subtitle (an older memory). */
