@@ -22,8 +22,8 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     await p.reload(); await p.waitForSelector('.nav-rail .rail-item');
     const kept = await p.evaluate(() => document.documentElement.classList.contains('rail-mini'));
     check(`${lang}: folded to its icons, and kept so`, folded.w <= 90 && folded.label === 'none' && kept, { folded, kept });
-    await p.click('.rail-fold'); await p.goto(base + '#/settings'); await p.waitForSelector('.settings-nav .chip');
-    const st = await p.evaluate(() => { const nav = document.querySelector('.settings-nav'); const tabs = [...document.querySelectorAll('.settings-tabs .chip')].map((x) => x.textContent.trim()); return { overflow: nav.scrollWidth > nav.clientWidth + 2, tabs }; });
+    await p.click('.rail-fold'); await p.goto(base + '#/settings'); await p.waitForSelector('.kset-rail [data-sec]');
+    const st = await p.evaluate(() => { const nav = document.querySelector('.kset-rail'); const tabs = [...document.querySelectorAll('.kset-rail [data-sec]')].map((x) => x.textContent.trim()); return { overflow: nav.scrollWidth > nav.clientWidth + 2, tabs }; });
     check(`${lang}: the settings' sections all in view (no sideways scrolling)`, !st.overflow, st);
     check(`${lang}: add-on tabs by name, not by id`, !st.tabs.some((x) => /^(anime|tv|player|video|files)$/.test(x)), st.tabs);
     await ctx.close();
