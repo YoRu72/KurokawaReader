@@ -2,6 +2,9 @@
 .anime-body { display: flex; flex-direction: column; gap: 14px; }
 .anime-body > *, .subs-body > * { flex: none; }
 /* (the grid's columns and gaps: .kc-grid, styles/cards.css) */
+/* (a long grid: only the rows near the screen drawn, each at its place — ui/vgrid.ts) */
+.vgrid { position: relative; }
+.vgrid > .vgrid-row { position: absolute; top: 0; inset-inline-start: 0; width: 100%; }
 .anime-card { display: flex; flex-direction: column; gap: 8px; text-align: start; padding: 0; background: none; border-radius: var(--sh-lg); transition: transform var(--dur-short) var(--ease-spring); }
 .anime-card:active { transform: scale(.97); }
 .anime-cover { position: relative; aspect-ratio: 2 / 3; border-radius: var(--card-radius, var(--sh-lg)); overflow: hidden; background: var(--cover-color, var(--md-surface-container-high)); display: grid; place-items: center; color: var(--md-on-surface-variant); }

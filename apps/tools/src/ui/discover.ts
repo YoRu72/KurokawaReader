@@ -27,7 +27,18 @@ export function hero(items: HeroItem[], opts?: Parameters<typeof pcHero>[1]): HT
   return classicHero(items.map((x) => ({ image: x.image, logo: x.logo, title: x.title, facts: x.facts, chips: x.chips, text: x.text?.slice(0, 260), color: x.color, onClick: x.onClick })));
 }
 
-const img = (src: string | undefined, cls = '') => (src ? h('img', { class: `${cls} fade`.trim(), src, alt: '', loading: 'lazy', decoding: 'async', onload: fadeIn, onerror: (e: Event) => { (e.target as HTMLElement).remove(); } }) : null);
+const img = (src: string | undefined, cls = '', failed?: () => void) => (src ? h('img', { class: `${cls} fade`.trim(), src, alt: '', loading: 'lazy', decoding: 'async', onload: fadeIn, onerror: (e: Event) => { (e.target as HTMLElement).remove(); failed?.(); } }) : null);
+/** A card's plate while its picture is not there (none, it failed, or it is still coming and the card has no colour of
+ *  its own): soft glows of a hue drawn from its name, the
+ *  same each time — never the yellow / orange range. */
+export function plateOf(seed: string): string {
+  let n = 0; for (let i = 0; i < seed.length; i++) n = (n << 5) - n + seed.charCodeAt(i); n = Math.abs(n);
+  const safe = (hue: number): number => { const x = hue % 360; return x >= 40 && x < 145 ? (x + 110) % 360 : x; };
+  const a = safe(n % 360), b = safe((a + 140) % 360), c = safe((a + 60) % 360);
+  return `radial-gradient(ellipse at 25% 30%, oklch(0.45 0.14 ${a}) 0%, transparent 55%), radial-gradient(ellipse at 75% 75%, oklch(0.32 0.10 ${b}) 0%, transparent 55%), linear-gradient(135deg, oklch(0.20 0.05 ${c}), oklch(0.10 0.02 ${b}))`;
+}
+/** Puts the plate on a picture's box (under the picture, which covers it once loaded). */
+export const putPlate = (box: HTMLElement, seed: string): void => { box.style.background = plateOf(seed); box.classList.add('plate'); };
 
 
 // One shared seven-second clock for every hero on screen, so none outlives its view: it runs only while some hero is in
@@ -113,9 +124,10 @@ export function rail(title: string, ic?: string, opts: { seeAll?: () => void; ki
 /** A poster: the picture, a badge at its top, a dim line of facts over its foot, the title and a line under it. */
 export function poster(p: PosterItem): HTMLElement {
   if (p.shape === 'landscape' && isPc()) return landCard(p);
-  const pic = h('span', { class: 'dc-poster-pic kc-pic' }, img(p.image) ?? icon('film'), p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.overlay ? h('span', { class: 'dc-overlay' }, ...withRating(p.overlay)) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null);
+  const pic: HTMLElement = h('span', { class: 'dc-poster-pic kc-pic' }, img(p.image, '', () => putPlate(pic, p.key ?? p.title)) ?? icon('film'), p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.overlay ? h('span', { class: 'dc-overlay' }, ...withRating(p.overlay)) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null);
   const el = h('button', { type: 'button', class: 'dc-poster kc kc-poster kc-text', 'data-key': p.key, style: p.color ? { '--cover-color': p.color } : undefined, onclick: p.onClick },
     pic, h('span', { class: 'dc-poster-title kc-title', dir: 'auto' }, p.title), h('span', { class: 'dc-poster-sub kc-sub', dir: 'auto' }, ...withRating(p.sub ?? '')));
+  if (!p.image || !p.color) putPlate(pic, p.key ?? p.title);
   if (p.watched) markWatched(el, pic);
   return el;
 }
@@ -125,10 +137,11 @@ function landCard(p: PosterItem): HTMLElement {
   const art = p.backdrop ?? p.image;
   const name = () => h('b', { class: 'dc-land-name', dir: 'auto' }, p.title);
   const mark = p.logo ? h('img', { class: 'dc-land-logo', src: p.logo, alt: '', loading: 'lazy', decoding: 'async', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(name()); } }) : name();
-  const pic = h('span', { class: 'dc-poster-pic kc-pic dc-land-pic' + (p.backdrop ? '' : ' cover') }, img(art) ?? icon('film'), h('span', { class: 'dc-land-shade' }), h('span', { class: 'dc-land-mark' }, mark),
+  const pic: HTMLElement = h('span', { class: 'dc-poster-pic kc-pic dc-land-pic' + (p.backdrop ? '' : ' cover') }, img(art, '', () => putPlate(pic, p.key ?? p.title)) ?? icon('film'), h('span', { class: 'dc-land-shade' }), h('span', { class: 'dc-land-mark' }, mark),
     p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null);
   const el = h('button', { type: 'button', class: 'dc-poster dc-land kc kc-landscape kc-text', 'data-key': p.key, style: p.color ? { '--cover-color': p.color } : undefined, onclick: p.onClick },
     pic, h('span', { class: 'dc-poster-title kc-title', dir: 'auto' }, p.title), h('span', { class: 'dc-poster-sub kc-sub', dir: 'auto' }, ...withRating([p.sub, p.overlay].filter(Boolean).join(' • '))));
+  if (!art || !p.color) putPlate(pic, p.key ?? p.title);
   if (p.watched) markWatched(el, pic);
   return el;
 }

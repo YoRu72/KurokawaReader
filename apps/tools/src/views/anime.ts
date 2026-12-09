@@ -1,7 +1,7 @@
 // The Anime tab (shown once the Anime add-on is installed): searching AniList, the season chart with countdowns,
 // the week's airing schedule, and the user's own watching list — each card
 // leading to the show's page, where episodes are found as torrents and progress is tracked.
-import { h, icon, iconButton, openSheet, toast, debounce, fadeIn, patchKids } from '../ui/dom';
+import { h, icon, iconButton, openSheet, toast, debounce, fadeIn } from '../ui/dom';
 import { tagPart, genrePart } from '../anime/tagFilter';
 import { genreName } from '../anime/genres';
 import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
@@ -16,8 +16,12 @@ import { pullToRefresh } from '../ui/gestures';
 import { coverOf } from '../anime/covers';
 import { markWatched, progressBar, skeletonGrid, skeletonRows } from '../ui/cards';
 import { linkGo, toolbarSearch } from '../ui/homeRows';
-import { netLoad, scope, reasonOf, failBlock, notice, restFor, refreshedOk } from './animeNet';
-import { cached, keep } from '../anime/listCache';
+import { netLoad, scope, reasonOf, failBlock, notice, restFor, refreshedOk, reaskIn } from './animeNet';
+import { cached, keep, warmed, ready } from '../anime/listCache';
+import { vgrid, whenNearEnd, type VGridEl } from '../ui/vgrid';
+import { hoverWarm } from '../anime/hoverWarm';
+import { putPlate } from '../ui/discover';
+import { idleWarm } from '../anime/idleWarm';
 
 export type AnimeTab = 'discover' | 'search' | 'season' | 'schedule' | 'list' | 'library' | 'diary';
 const TAB_KEY = 'kt.anime.tab';
@@ -43,12 +47,17 @@ export function animeCard(a: Anime, extra?: HTMLElement | null): HTMLElement {
   const prog = a.entry ? h('span', { class: `anime-badge s-${String(a.entry.status ?? '').toLowerCase()}` }, `${localDigits(a.entry.progress)}${a.episodes ? ` / ${localDigits(a.episodes)}` : ''}`) : null;
   const done = a.entry?.status === 'COMPLETED'; const part = !done && a.entry?.status === 'CURRENT' && a.episodes && a.entry.progress > 0 ? Math.min(1, a.entry.progress / a.episodes) : undefined;
   const card = h('button', { type: 'button', class: 'anime-card kc kc-poster', 'data-key': String(a.id), onclick: () => navigate(`/anime/${a.id}`), style: a.color ? { '--cover-color': a.color } : undefined },
-    h('span', { class: 'anime-cover kc-pic' }, coverOf(a) ? h('img', { class: 'fade', src: coverOf(a), alt: '', loading: 'lazy', onload: fadeIn }) : icon('film'), done ? null : prog, part !== undefined ? progressBar(part) : null),
+    h('span', { class: 'anime-cover kc-pic' }, coverOf(a) ? h('img', { class: 'fade', src: coverOf(a), alt: '', loading: 'lazy', onload: fadeIn, onerror: (e: Event) => { const im = e.target as HTMLElement; const box = im.parentElement; im.remove(); if (box) putPlate(box, String(a.id)); } }) : icon('film'), done ? null : prog, part !== undefined ? progressBar(part) : null),
     h('span', { class: 'anime-text' }, h('span', { class: 'anime-title', dir: 'auto' }, titleOf(a)), h('span', { class: 'anime-facts' }, facts), next, extra ?? null));
+  if (!coverOf(a) || !a.color) putPlate(card.querySelector<HTMLElement>('.anime-cover')!, String(a.id));
   if (done) markWatched(card, card.querySelector('.anime-cover'));
   return card;
 }
 export const fmtFormat = (f: string): string => ({ TV: 'TV', TV_SHORT: t('formatShort'), MOVIE: t('formatMovie'), SPECIAL: t('formatSpecial'), OVA: 'OVA', ONA: 'ONA', MUSIC: t('formatMusic') } as Record<string, string>)[f] ?? f;
+
+/** Season pages fetched ahead (idle): used once, within ten minutes. */
+const aheadPages = new Map<string, { at: number; v: { media: Anime[]; hasNext: boolean } }>();
+const aheadPage = (k: string): { media: Anime[]; hasNext: boolean } | undefined => { const e = aheadPages.get(k); if (!e) return undefined; if (Date.now() - e.at > 10 * 60000) { aheadPages.delete(k); return undefined; } return e.v; };
 
 export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.SearchFilters>): HTMLElement & { dispose?: () => void } {
   // (A computer has one search field, in the tab row; the phone keeps its Search tab and no field there.)
@@ -61,17 +70,29 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
   const TABS: [AnimeTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ...(pc ? [] : [['search', t('search'), 'search'] as [AnimeTab, string, string]]), ['season', t('animeSeason'), 'calendar'], ['schedule', t('animeSchedule'), 'clock'], ['list', t('animeMyList'), 'bookmark'], ...(nativePlatform() === 'android' || nativePlatform() === 'desktop' ? [['library', t('animeLibrary'), 'folder'] as [AnimeTab, string, string]] : []), ...(al.linked() ? [['diary', t('animeDiary'), 'chart'] as [AnimeTab, string, string]] : [])];
   let timer = 0; let token = 0;
   const drawChips = () => chips.replaceChildren(...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), 'aria-pressed': String(current === k), onclick: () => { current = k; localStorage.setItem(TAB_KEY, k); navigate(`/anime?tab=${k}`, true); draw(); } }, icon(ic), label)), ...(bar ? [bar.el] : []));
-  // (One show that cannot be drawn — a missing title, cover or date, a helper that throws — is left out; the rest stay.)
-  const grid = (items: Anime[], extra?: (a: Anime) => HTMLElement | null) => h('div', { class: 'anime-grid kc-grid' }, ...items.flatMap((a) => { try { return [animeCard(a, extra?.(a))]; } catch { return []; } }));
+  // (Only the rows near the screen are drawn: ui/vgrid.ts. One show that cannot be drawn — a missing title, cover or
+  // date, a helper that throws — is left out; the rest stay.)
+  const grid = (items: Anime[], extra?: (a: Anime) => HTMLElement | null) => vgrid(items, { cls: 'anime-grid kc-grid', card: (a) => animeCard(a, extra?.(a)) });
+  /** The grid put in the box: the one there already given the new list (its cards on screen kept as they are), else a new one. */
+  const putGrid = (box: HTMLElement, items: Anime[], extra: ((a: Anime) => HTMLElement | null) | undefined, empty: () => HTMLElement) => {
+    if (!items.length) { box.replaceChildren(empty()); return; }
+    const was = box.firstElementChild as VGridEl<Anime> | null;
+    if (was?.vg && box.childElementCount === 1) was.vg.set(items, (a) => animeCard(a, extra?.(a))); else box.replaceChildren(grid(items, extra));
+  };
   const spinner = () => skeletonGrid();
   const fail = (e: unknown) => h('p', { class: 'empty small' }, reasonOf(e));
   const sc = scope();
+  // (A show's card pointed at warms its page; what the next screens need fetched when idle — anime/idleWarm.ts.)
+  const offHover = hoverWarm(root); let idleCtl = new AbortController();
 
   /** «+ Plan» on a card of a show not on the list (the Season Guide's quick add). */
   const planBtn = (a: Anime): HTMLElement | null => (!al.linked() || a.entry ? null : h('span', { class: 'plan-chip', role: 'button', tabindex: '0', onclick: async (e: Event) => { e.stopPropagation(); const el = e.currentTarget as HTMLElement; el.classList.add('busy'); try { const r = await al.saveOrQueue(a.id, { status: 'PLANNING', progress: 0, score: 0 }, null); a.entry = r.entry; el.replaceWith(h('span', { class: 'plan-chip done' }, icon('check'), t('statusPlanning'))); } catch (er) { toast(String((er as Error).message ?? er), 'error'); el.classList.remove('busy'); } } }, icon('plus'), t('plan')));
   const draw = () => {
     drawChips(); if (bar) { bar.hooks.submit = undefined; bar.hooks.input = undefined; bar.hooks.change = undefined; bar.hooks.esc = undefined; if (current !== 'search') bar.input.value = ''; } window.clearInterval(timer); sc.stop(); const my = ++token; body.replaceChildren(); body.classList.remove('dc-page');
     root.classList.toggle('dc-on', current === 'discover');
+    idleCtl.abort(); idleCtl = new AbortController(); const ahead: (() => unknown)[] = [() => import('./animeEntry')];
+    if (current !== 'discover') ahead.push(() => import('./animeDiscover').then((m) => m.prefetchDiscover()));
+    idleWarm(ahead, idleCtl.signal);
     if (current === 'discover') {
       void import('./animeDiscover').then((m) => { if (my === token) m.animeDiscover(body, { live: () => my === token, signal: sc.next(), retry: () => draw(), goTab: (k) => { current = k; localStorage.setItem(TAB_KEY, k); navigate(`/anime?tab=${k}`, true); draw(); body.scrollTop = 0; } }); });
     } else if (current === 'search') {
@@ -92,8 +113,10 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
           ...(n ? [h('button', { type: 'button', class: 'chip small text', onclick: () => { Object.assign(f, noFilters(), { q: f.q }); saveFilters(f); drawActive(); void run(); } }, t('clearAll'))] : []));
       };
       const more = h('button', { type: 'button', class: 'btn tonal small anime-more', hidden: true, onclick: () => void run(true) }, t('loadMore')) as HTMLButtonElement;
+      // (The next page asked as the list's foot is scrolled near; the button stays for the keyboard and after a failure.)
+      const nearEnd = whenNearEnd(more, () => void run(true));
       let used: string | undefined;
-      const run = async (next = false, retried = false) => {
+      const run = async (next = false, tries = 0, t0 = Date.now()) => {
         f.q = input.value.trim(); saveFilters(f); const mine = ++runs;
         const any = f.q || f.genres?.length || f.tags?.length || f.notTags?.length || f.formats?.length || f.status || f.season || f.year || f.minScore || f.from || f.sort;
         if (!any) { results.replaceChildren(...[historyChips('anime', (q) => { input.value = q; void run(); })].filter((x): x is HTMLElement => !!x), h('p', { class: 'hint' }, t('animeSearchStart'))); more.hidden = true; void tagSuggestions(results, (g) => { f.genres = [...new Set([...(f.genres ?? []), g])]; saveFilters(f); drawActive(); void run(); }); return; }
@@ -101,9 +124,9 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
         // quiet mark, so a busy catalogue never leaves it empty. Searches by words are not kept on the device.)
         const skey = !f.q ? `search:${JSON.stringify({ ...f, q: undefined, adult: getSettings().animeAdult, u: al.user()?.id ?? 0 })}` : '';
         const kept = !next && skey ? cached<{ media: Anime[]; hasNext: boolean }>(skey) : null;
-        const paint = (r: { media: Anime[]; hasNext: boolean }) => { all = all.concat(r.media); results.classList.remove('refreshing'); results.replaceChildren(...(used && all.length ? [h('p', { class: 'hint small' }, t('searchShowingFor', { q: used }))] : []), studioBox, all.length ? grid(all) : h('p', { class: 'empty small' }, t('noResults')), more); more.hidden = !r.hasNext; more.disabled = false; };
-        if (!next) { page = 1; all = []; used = undefined; sNote.clear(); if (kept && restFor(skey)) { paint(kept.v); return; } if (kept) { paint(kept.v); sNote.refreshing(); } else if (results.querySelector('.anime-grid, .grid, .empty:not(.net-fail)')) results.classList.add('refreshing'); else results.replaceChildren(spinner()); } else { page++; more.disabled = true; }
-        const shown = () => !!kept || !!results.querySelector('.anime-grid, .grid');
+        const paint = (r: { media: Anime[]; hasNext: boolean }) => { all = all.concat(r.media); results.classList.remove('refreshing'); const vg = results.querySelector<VGridEl<Anime>>(':scope > .vgrid')?.vg; if (next && vg && all.length) vg.set(all); else results.replaceChildren(...(used && all.length ? [h('p', { class: 'hint small' }, t('searchShowingFor', { q: used }))] : []), studioBox, all.length ? grid(all) : h('p', { class: 'empty small' }, t('noResults')), more); more.hidden = !r.hasNext; more.disabled = false; nearEnd.again(); };
+        if (!next) { page = 1; all = []; used = undefined; sNote.clear(); if (kept && restFor(skey)) { paint(kept.v); return; } if (kept) { paint(kept.v); sNote.refreshing(); } else if (results.querySelector('.vgrid, .anime-grid, .grid, .empty:not(.net-fail)')) results.classList.add('refreshing'); else results.replaceChildren(spinner()); } else { page++; more.disabled = true; }
+        const shown = () => !!kept || !!results.querySelector('.vgrid, .anime-grid, .grid');
         const net: al.HybridNet = { signal: sc.next(), have: !!kept, onWait: (n) => { if (my === token && mine === runs && n > 0 && shown()) sNote.refreshing(); } };
         try {
           const r = await al.searchBy({ ...f, adult: getSettings().animeAdult }, page, net); if (my !== token || mine !== runs) return; sNote.clear();
@@ -115,14 +138,15 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
         } catch (e) {
           if (mine !== runs || my !== token || al.faultKind(e) === 'cancelled') return;
           const busy = al.faultKind(e) === 'busy' || al.isLimited(e);
-          const again = (ms: number, r: boolean) => { window.setTimeout(() => { if (my === token && mine === runs) void run(false, r); }, ms); };
+          const again = (ms: number, n: number) => { window.setTimeout(() => { if (my === token && mine === runs) void run(false, n, t0); }, ms); };
           if (next) { page--; more.disabled = false; if (!busy) toast(reasonOf(e), 'error'); return; }
           // (The kept answer on screen and AniList only asked to slow down: nothing said; asked again after the pause.)
-          if (kept && busy) { sNote.refreshing(); again(Math.max(al.scaled(1500), al.alQueue.paused() + 400), retried); return; }
+          if (kept && busy) { sNote.refreshing(); again(Math.max(al.scaled(1500), al.alQueue.paused() + 400), tries); return; }
           if (kept) { sNote.failed(e, false, () => void run(), skey); return; }
-          // (Nothing to show: one more try by itself before anything is said.)
-          if (!retried && al.faultKind(e) !== 'offline' && al.faultKind(e) !== 'bad') { again(busy ? Math.max(al.scaled(1500), al.alQueue.paused() + 400) : al.scaled(1500), true); return; }
+          // (Nothing to show: asked again by itself at 5 s — nothing said before — and at 15 s, the failure said meanwhile.)
+          const wait = reaskIn(tries, t0, e); if (wait !== null && tries === 0) { again(wait, 1); return; }
           sNote.clear(); results.classList.remove('refreshing'); all = []; results.replaceChildren(failBlock(e, () => void run()));
+          if (wait !== null) again(wait, tries + 1);
         }
       };
       const submit = () => { if (linkGo('anime', input.value)) return; void run(); };
@@ -145,6 +169,13 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       const title = h('h2'); const leftChip = h('button', { type: 'button', class: 'chip', onclick: () => { leftovers = !leftovers; load(); } }, t('animeLeftovers'));
       const sortText = h('span'); const sortChip = h('button', { type: 'button', class: 'chip', onclick: () => { const order = ['POPULARITY_DESC', 'SCORE_DESC', 'START_DATE', ...(al.linked() ? ['FOR_YOU'] : [])]; sort = order[(order.indexOf(sort) + 1) % order.length]; load(); } }, icon('sort'), sortText);
       head.append(iconButton('chevronLeft', t('back'), () => { at = al.seasonShift(at, -1); load(); }), title, iconButton('chevronRight', t('next'), () => { at = al.seasonShift(at, 1); load(); }), h('div', { class: 'grow' }), leftChip, sortChip);
+      // (The next season's first page asked ahead when idle: going on to it paints at once.)
+      const idleSig = idleCtl.signal;
+      ahead.push(() => {
+        if (leftovers) return; const w = al.seasonShift(at, 1); const so = sort === 'FOR_YOU' ? 'POPULARITY_DESC' : sort; const ak = `${w.season}${w.year}:${so}:${adult ? 1 : 0}:1:${al.user()?.id ?? 0}`;
+        if (aheadPage(ak)) return;
+        return al.warmAhead((net) => al.seasonChart(w.season, w.year, { adult, sort: so, page: 1, net: { ...net, have: true } }).then((c) => { if (!c.media.some((x) => x.mirror)) aheadPages.set(ak, { at: Date.now(), v: c }); }), idleSig);
+      });
       const load = (auto = false) => {
         if (!auto) { partialTries = 0; got = new Map(); } const mine = ++loads; const sig = sc.next(); const lo = leftovers; const by = sort; const when = at;
         title.textContent = `${seasonName(at.season)} ${localDigits(at.year)}`; leftChip.classList.toggle('on', leftovers);
@@ -153,9 +184,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
         // are kept — the same nodes, their covers not loaded again — and the new ones added in order.)
         const render = (c: Chart, box: HTMLElement) => {
           const { r, fits } = c;
-          const g = !r.length ? h('p', { class: 'empty small' }, t('noResults')) : fits ? grid(r, (a) => { const f = fits[a.id] ?? 0; const pl = planBtn(a); return h('span', { class: 'anime-fit' }, h('b', null, `${localDigits(f)}%`), ' ', t('fitForYou'), pl); }) : grid(r, planBtn);
-          const was = box.firstElementChild;
-          if (was && box.childElementCount === 1 && was.className === g.className && g.classList.contains('anime-grid')) patchKids(was, [...g.children]); else box.replaceChildren(g);
+          putGrid(box, r, fits ? (a) => { const f = fits[a.id] ?? 0; const pl = planBtn(a); return h('span', { class: 'anime-fit' }, h('b', null, `${localDigits(f)}%`), ' ', t('fitForYou'), pl); } : planBtn, () => h('p', { class: 'empty small' }, t('noResults')));
         };
         const ck = `season:${when.season}${when.year}:${lo ? 'left' : by}:${adult ? 1 : 0}:${al.user()?.id ?? 0}`;
         netLoad<Chart>({
@@ -174,7 +203,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
             // then all the others together once it says there are more — never a page past the last.)
             const known = cached<Chart>(ck)?.v.r.length ?? 0; const first = Math.min(4, Math.max(1, Math.ceil(known / 50)));
             const start = (page: number) => {
-              const had = got.get(pk(page)); if (had) return Promise.resolve(had);
+              const had = got.get(pk(page)) ?? aheadPage(`${pk(page)}:${al.user()?.id ?? 0}`); if (had) return Promise.resolve(had);
               const p = page === 1 ? al.seasonChart(when.season, when.year, { adult, sort: so, page, net: by !== 'FOR_YOU' ? { ...net, part: (x: { media: Anime[] }) => part({ r: x.media }) } as al.HybridNet : net })
                 : al.seasonChart(when.season, when.year, { adult, sort: so, page, net: { ...net, signal: rest.signal, quick: true } });
               p.then((c) => { if (!c.media.some((x) => x.mirror)) got.set(pk(page), c); }, () => undefined);
@@ -263,16 +292,17 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
         netLoad<Anime[]>({
           ...base, empty: (x) => !x.length,
           ask: async (net) => { const r = await al.myList(st as AlStatus, net); r.sort((a, b) => { const an = a.nextAiring ? 1 : 0, bn = b.nextAiring ? 1 : 0; const ar = a.entry && (a.nextAiring ? a.nextAiring.episode - 1 : a.episodes ?? 0) > a.entry.progress ? 1 : 0, br = b.entry && (b.nextAiring ? b.nextAiring.episode - 1 : b.episodes ?? 0) > b.entry.progress ? 1 : 0; return br - ar || bn - an; }); return r; },
-          show: (r, box) => { box.replaceChildren(r.length ? grid(r, (a) => { const ready = a.entry && (st === 'CURRENT' || st === 'REPEATING') ? (a.nextAiring ? a.nextAiring.episode - 1 : a.episodes ?? 0) - a.entry.progress : 0; return ready > 0 ? h('span', { class: 'anime-ready' }, icon('download'), readyText(ready)) : null; }) : h('p', { class: 'empty small' }, t('animeListEmpty'))); },
+          show: (r, box) => { putGrid(box, r, (a) => { const ready = a.entry && (st === 'CURRENT' || st === 'REPEATING') ? (a.nextAiring ? a.nextAiring.episode - 1 : a.episodes ?? 0) - a.entry.progress : 0; return ready > 0 ? h('span', { class: 'anime-ready' }, icon('download'), readyText(ready)) : null; }, () => h('p', { class: 'empty small' }, t('animeListEmpty'))); },
         });
       };
       loadList(); timer = tickCountdowns(list);
     }
   };
-  draw();
+  // (The kept lists read into memory first — a moment, once a session —, so the tab is painted from them in one go.)
+  if (warmed()) draw(); else { const was = token; drawChips(); body.replaceChildren(spinner()); void ready().then(() => { if (token === was) draw(); }); }
   // (Pulled down at the top: the open tab read again.)
   const unPull = pullToRefresh(root, () => { const y = body.scrollTop; draw(); body.scrollTop = y; }, { scroller: () => body });
-  root.dispose = () => { window.clearInterval(timer); token++; sc.stop(); unPull(); };
+  root.dispose = () => { window.clearInterval(timer); token++; sc.stop(); unPull(); offHover(); idleCtl.abort(); };
   return root;
 }
 /** «٣ حلقات للمشاهدة» — the count with its noun in Arabic and English; CJK strings carry their own counter. */

@@ -324,8 +324,9 @@ function keepMedia(a: Anime): void { const e = { at: Date.now(), v: a, u: uidNow
 /** Forgets a show's kept page (its entry changed). */
 export function forgetMedia(id: number): void { mediaMem.delete(id); void db.deleteMeta(`alm:${id}`).catch(() => undefined); }
 // (One show alone: the single-show query; two or more at once: one page of them.)
+const ONE_SHOW = `query ($id: Int) { Media(id: $id, type: ANIME) { ${FULL} } }`;
 const mediaBatch = makeBatcher<number, Anime>((ids, prio) => (ids.length === 1
-  ? gql<{ Media: Raw | null }>(`query ($id: Int) { Media(id: $id, type: ANIME) { ${FULL} } }`, { id: ids[0] }, true, false, { prio }).then((d) => toAnimes([d.Media]))
+  ? gql<{ Media: Raw | null }>(ONE_SHOW, { id: ids[0] }, true, false, { prio }).then((d) => toAnimes([d.Media]))
   : gql<{ Page: { media: Raw[] } }>(`query ($ids: [Int]) { Page(perPage: 5) { media(id_in: $ids, type: ANIME) { ${FULL} } } }`, { ids }, true, false, { prio }).then((d) => toAnimes(d.Page?.media)))
   .then((xs) => new Map(xs.map((a) => [a.id, a]))), { wait: 25, max: 5, missing: () => fault('bad', 'AniList: no show'), cancelled: () => fault('cancelled', 'cancelled') });
 function batchedMedia(id: number, net?: Net): Promise<Anime> {
@@ -346,6 +347,28 @@ export async function media(id: number, net?: HybridNet, fresh = false): Promise
     const a = kept ? await batchedMedia(id, { ...net, quick: true }) : await hybrid({ al: (n) => batchedMedia(id, n), mi: mal ? (sig) => mirror.media(mal, sig).then((m) => ({ ...m, id })) : null, merge: (x, m) => mirror.fill(x, m ?? undefined), net });
     if (!a.mirror) keepMedia(a); return a;
   } catch (e) { if (kept && faultKind(e) !== 'cancelled' && (fallsBack(e) || faultKind(e) === 'offline')) return kept.v; throw e; }
+}
+/* ---------- warming ahead (a card pointed at, an idle moment) ---------- */
+// (Never at the cost of what the user asks: only when AniList is free — nothing waiting or running in the queue, no
+// pause —, one at a time and at most WARM_PER_MIN a minute, behind every screen's request (prio 2), dropped by the
+// caller's signal while it waits, never waiting out a pause. The show's page, opened next, finds the show kept, or
+// joins the request in flight: the same query.)
+const WARM_PER_MIN = 6; const warmTimes: number[] = []; let warmingNow = 0;
+/** Whether a request ahead may be sent now. */
+export function canWarm(): boolean {
+  const now = Date.now(); while (warmTimes.length && now - warmTimes[0] > 60000) warmTimes.shift();
+  return navigator.onLine !== false && alQueue.paused() === 0 && alQueue.load === 0 && warmingNow === 0 && warmTimes.length < WARM_PER_MIN;
+}
+/** Runs `ask` as a request ahead if one may be sent now (canWarm); false if not sent. */
+export async function warmAhead(ask: (net: Net) => Promise<unknown>, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted || !canWarm()) return false;
+  warmTimes.push(Date.now()); warmingNow++;
+  try { await ask({ signal, prio: 2, quick: true }); return true; } catch { return false; } finally { warmingNow--; }
+}
+/** A show's page fetched ahead (its card pointed at): kept for media(), its banner put in the picture cache. */
+export function warmMedia(id: number, signal: AbortSignal): Promise<boolean> {
+  const k = mediaMem.get(id); if (id <= 0 || (k && (k.u ?? -1) === uidNow() && Date.now() - k.at < MEDIA_TTL)) return Promise.resolve(false);
+  return warmAhead(async (net) => { const a = toAnimes([(await gql<{ Media: Raw | null }>(ONE_SHOW, { id }, true, false, net)).Media])[0]; if (!a) return; keepMedia(a); if (a.banner) { const im = new Image(); im.decoding = 'async'; im.src = a.banner; } }, signal);
 }
 /** The season chart: every show of a season, most popular first. */
 export async function seasonChart(season: Season, year: number, opts: { adult?: boolean; sort?: string; page?: number; net?: HybridNet } = {}): Promise<{ media: Anime[]; hasNext: boolean }> {

@@ -72,7 +72,7 @@ const cls = (p) => p.evaluate(() => +window.__cls.toFixed(4));
     // ---- the season, every third query refused
     Object.assign(S, { mode: 'r429', offline: false, n: 0, refused: [], log: [] });
     { const { p, ctx } = await open('season', w, hh, false); const seq = []; const t0 = Date.now();
-      while (Date.now() - t0 < 9000) { seq.push(await p.evaluate(() => document.querySelectorAll('.anime-card').length).catch(() => -1)); if (seq[seq.length - 1] >= 200) break; await sleep(150); }
+      while (Date.now() - t0 < 9000) { seq.push(await p.evaluate(() => Number(document.querySelector('.vgrid')?.dataset.count || document.querySelectorAll('.anime-card').length)).catch(() => -1)); if (seq[seq.length - 1] >= 200) break; await sleep(150); }
       const drops = seq.filter((n, i) => i && n < seq[i - 1]).length;
       ok(`season ${at}: a 429 never takes cards off`, drops === 0, seq.join(','));
       ok(`season ${at}: every page comes by itself`, seq[seq.length - 1] === 200, seq.slice(-3));
@@ -118,7 +118,7 @@ const cls = (p) => p.evaluate(() => +window.__cls.toFixed(4));
       ok(`again ${at}: started again, a new page not asked again`, !S.log.slice(s0).some((k) => /MediaSeason, \$year/.test(k)), S.log.slice(s0));
       ok(`again ${at}: started again, no «refreshing» line left on`, await p.evaluate(() => ![...document.querySelectorAll('.net-note.net-bar')].some((x) => !x.hidden)));
       // (The kept page two hours old: painted, then replaced in place — never fewer cards on the way.)
-      S.v2 = true; await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('kt.cache.animeList.discover')) { const e = JSON.parse(localStorage.getItem(k)); e.at = Date.now() - 2 * 3600e3; localStorage.setItem(k, JSON.stringify(e)); } });
+      S.v2 = true; await p.evaluate(() => { const ix = JSON.parse(localStorage.getItem('kt.cache.animeIdx') || '{}'); for (const k of Object.keys(ix)) if (k.startsWith('discover')) ix[k].at = Date.now() - 2 * 3600e3; localStorage.setItem('kt.cache.animeIdx', JSON.stringify(ix)); });
       s0 = S.n; await p.reload({ waitUntil: 'commit' });
       const seq = []; let v2 = false; const t0 = Date.now();
       while (Date.now() - t0 < 8000 && !v2) { seq.push(await cards()); v2 = await p.evaluate(() => / v2$/.test(document.querySelector('.dc-rail .dc-poster .kc-title')?.textContent || '')).catch(() => false); await sleep(50); }

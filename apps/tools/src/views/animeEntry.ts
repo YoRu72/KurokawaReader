@@ -16,6 +16,7 @@ import { ruleOf, saveRule, dropRule, downloadRange, fillersOf, checkRules, start
 import type { Task } from '../engine/types';
 import { coverOf } from '../anime/covers';
 import { netLoad } from './animeNet';
+import { idleWarm } from '../anime/idleWarm';
 import { ratingChip, advisoryLine, alertSwitch } from './tvExtras';
 import { ratingValue } from '../tv/extras';
 import { reviewIcon } from '../anime/reviewIcon';
@@ -370,8 +371,15 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const paths = [...(ix?.eps.values() ?? [])].flatMap((x) => x.copies).filter((c) => c.state === 'done' && c.path).map((c) => c.path!);
     if (paths.length) void S.checkGone(paths).then((g) => { if (gone || !g.size) return; goneSet = g; reindex(); draw(); }).catch(() => undefined);
   };
+  // (Its sequel's page fetched ahead when idle: going on to the next season opens at once.)
+  let sequelWarm = false;
+  const warmSequel = (m: Anime): void => {
+    if (sequelWarm) return; sequelWarm = true;
+    const sq = m.relations?.find((r) => r.relation === 'SEQUEL' && !['MANGA', 'NOVEL', 'ONE_SHOT'].includes(r.format ?? ''));
+    if (sq) idleWarm([() => al.warmMedia(sq.id, ctl.signal)], ctl.signal);
+  };
   // (The show asked for with a time budget; a slow or failed answer is said, with «Try again», in place of the page.)
-  netLoad<Anime>({ host: body, signal: ctl.signal, live: () => !gone, ask: (net, part) => al.media(id, { ...net, part } as al.HybridNet), show: (m) => { if (gone) return; a = m; draw(); void Promise.all([import('./animeNotes'), import('../anime/notes').then((N) => N.notesOf(id))]).then(([v, x]) => { NV = v; notes = x; if (gone) return; draw(); focusEp(); const ask = pending('kt.anime.reviewAsk'); if (ask && Date.now() - (ask.at ?? 0) < 10 * 60e3) askReview(ask.ep); }).catch(() => undefined); void loadIndex(m); void fillersOf(m).then((x) => { fillers = x; if (x.size && !gone) draw(); }).catch(() => undefined); void import('../anime/stream').then((st) => st.streamProviders()).then((x) => { streams = x.length; if (streams && !gone) draw(); }).catch(() => undefined); } });
+  netLoad<Anime>({ host: body, signal: ctl.signal, live: () => !gone, ask: (net, part) => al.media(id, { ...net, part } as al.HybridNet), show: (m) => { if (gone) return; a = m; draw(); warmSequel(m); void Promise.all([import('./animeNotes'), import('../anime/notes').then((N) => N.notesOf(id))]).then(([v, x]) => { NV = v; notes = x; if (gone) return; draw(); focusEp(); const ask = pending('kt.anime.reviewAsk'); if (ask && Date.now() - (ask.at ?? 0) < 10 * 60e3) askReview(ask.ep); }).catch(() => undefined); void loadIndex(m); void fillersOf(m).then((x) => { fillers = x; if (x.size && !gone) draw(); }).catch(() => undefined); void import('../anime/stream').then((st) => st.streamProviders()).then((x) => { streams = x.length; if (streams && !gone) draw(); }).catch(() => undefined); } });
   // Downloads of this show followed as they go: each episode's bar and percentage moved in place; the page
   // redrawn when one is added, finishes or fails.
   // Downloads of this show followed as they go: each episode's own bar and words moved in place; the page redrawn

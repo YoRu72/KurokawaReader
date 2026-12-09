@@ -2,13 +2,14 @@
 // of that list is painted at once when there is one (a small quiet «refreshing» mark; anime/listCache.ts) and replaced
 // when the new one comes; the mirror's answer stands in when nothing is kept and AniList is held or slow (anilist.ts
 // hybrid). A rate limit is silent while anything is on screen: no countdown, no message — the list is asked again by
-// itself once the pause is over. With nothing to show, a failure is retried once by itself; only when that retry fails
-// too is it said, in plain words, with «Try again». A spinner alone never stays for good.
+// itself once the pause is over. With nothing to show, a failed list is asked again by itself 5 s and 15 s after it was
+// first asked: the first failure says nothing; the second is said, in plain words, with «Try again», while the last
+// re-ask is waited for. A spinner alone never stays for good.
 import { h, icon } from '../ui/dom';
 import { t } from '../i18n';
 import { skeletonGrid } from '../ui/cards';
 import * as al from '../anilist';
-import { cached, keep, fresh } from '../anime/listCache';
+import { cached, keep, fresh, warmed, ready } from '../anime/listCache';
 
 /** Why a request failed, in plain words (the catalogue's own message when it is none of the usual faults). */
 export function reasonOf(e: unknown): string {
@@ -36,6 +37,14 @@ export function failBlock(e: unknown, retry: () => void): HTMLElement {
   return h('div', { class: 'empty net-fail' }, icon(al.faultKind(e) === 'offline' ? 'wifi' : 'alert'), h('p', { dir: 'auto' }, reasonOf(e)), h('button', { type: 'button', class: 'btn tonal net-btn', onclick: retry }, icon('refresh'), t('animeNetRetry')));
 }
 const spinner = (): HTMLElement => skeletonGrid();
+/** A failed list with nothing on screen is asked again by itself at these times after it was first asked. */
+export const REASK = [5000, 15000];
+/** The wait before the n-th re-ask (0, 1) of a list first asked at `t0` — never before a pause is over —, or null
+ *  after the last, or for a fault no re-ask mends (offline: asked when back online; a bad answer). */
+export function reaskIn(n: number, t0: number, e: unknown): number | null {
+  const at = REASK[n]; const k = al.faultKind(e); if (at === undefined || k === 'offline' || k === 'bad') return null;
+  return Math.max(al.scaled(at) - (Date.now() - t0), k === 'busy' || al.isLimited(e) ? al.alQueue.paused() + 400 : 0, al.scaled(300));
+}
 
 /** The strip above a list: the quiet «refreshing» mark, the mirror's mark, or the failure kept beside what is shown
  *  (with Try again). Hidden when there is nothing to say. (Tools 0.26.7) The refreshing mark is a thin line laid over
@@ -88,25 +97,27 @@ export interface LoadOpts<T> {
   seed?: T;
   /** (Internal) what is on screen, drawn again with the quiet mark when the list is asked again after a pause. */
   held?: T;
-  /** (Internal) the silent retry has been made. */
-  retried?: boolean;
+  /** (Internal) the re-asks made by themselves, and when the list was first asked. */
+  tries?: number; t0?: number;
 }
 // (Each host keeps its strip and its box across loads: a retry, a refresh or a wait asks again for the same list into
 // what is already painted — kept on screen, updated in place — instead of a placeholder in its stead.)
 const slots = new WeakMap<HTMLElement, { note: Notice; box: HTMLElement; key?: string; shown: boolean }>();
 /** Runs the request into the host. Returns nothing: the caller's signal is the way to stop it. */
 export function netLoad<T>(o: LoadOpts<T>): void {
+  // (The kept lists read into memory first — a moment, once a session —: the kept one is then painted in one go.)
+  if (!warmed()) { if (!o.host.firstElementChild) o.host.replaceChildren(spinner()); void ready().then(() => { if (!o.signal.aborted && (o.live?.() ?? true)) netLoad(o); }); return; }
   let slot = slots.get(o.host);
   if (!slot || slot.box.parentElement !== o.host) { slot = { note: notice(), box: h('div', { class: 'net-box' }), shown: false }; o.host.replaceChildren(slot.note.el, slot.box); slots.set(o.host, slot); }
   const same = slot.shown && o.key !== undefined && slot.key === o.key; const sl = slot;
   sl.key = o.key; if (!same) sl.shown = false; if (!same || !sl.note.el.classList.contains('net-bar')) sl.note.clear();
   const { note, box } = sl;
   const live = (): boolean => !o.signal.aborted && (o.live?.() ?? true);
-  const ctl = new AbortController(); let done = false; let painted = false; let kept = false; let last: T | undefined;
+  const t0 = o.t0 ?? Date.now(); const ctl = new AbortController(); let done = false; let painted = false; let kept = false; let last: T | undefined;
   const timers: number[] = [];
   const onAbort = () => { ctl.abort(); for (const x of timers) window.clearTimeout(x); }; o.signal.addEventListener('abort', onAbort);
   const stop = () => { done = true; o.signal.removeEventListener('abort', onAbort); window.removeEventListener('offline', onOffline); window.removeEventListener('online', onOnline); };
-  const again = (x: Partial<LoadOpts<T>> = {}) => { stop(); ctl.abort(); netLoad({ ...o, seed: undefined, held: undefined, retried: undefined, ...x }); };
+  const again = (x: Partial<LoadOpts<T>> = {}) => { stop(); ctl.abort(); netLoad({ ...o, seed: undefined, held: undefined, tries: undefined, t0: undefined, ...x }); };
   const later = (ms: number, f: () => void) => { const tm = window.setTimeout(() => { if (live()) f(); }, ms); timers.push(tm); o.signal.addEventListener('abort', () => window.clearTimeout(tm), { once: true }); };
   const pauseLeft = (): number => al.alQueue.paused();
   const draw = (v: T): boolean => { try { o.show(v, box); painted = true; sl.shown = true; last = v; return true; } catch { return false; } };
@@ -117,9 +128,11 @@ export function netLoad<T>(o: LoadOpts<T>): void {
     // (Something on screen and AniList only asked to slow down: nothing said; asked again once the pause is over.)
     if (painted && busy) { note.refreshing(); later(Math.max(al.scaled(1500), pauseLeft() + 400), () => again({ held: last })); return; }
     if (painted) { note.failed(e, !kept, () => again(), o.key); return; }
-    // (Nothing to show: one more try by itself — after the pause, or in a moment — before anything is said.)
-    if (!o.retried && al.faultKind(e) !== 'offline' && al.faultKind(e) !== 'bad') { later(busy ? Math.max(al.scaled(1500), pauseLeft() + 400) : al.scaled(1500), () => again({ retried: true })); return; }
+    // (Nothing to show: asked again by itself at 5 s — nothing said before — and at 15 s, the failure said meanwhile.)
+    const n = o.tries ?? 0; const wait = reaskIn(n, t0, e);
+    if (wait !== null && n === 0) { later(wait, () => again({ tries: 1, t0 })); return; }
     sl.shown = false; box.replaceChildren(failBlock(e, () => again()));
+    if (wait !== null) later(wait, () => again({ tries: n + 1, t0 }));
     // (Offline: the list is asked for again by itself once the phone is back online.)
     if (al.faultKind(e) === 'offline') { window.addEventListener('online', onOnline); o.signal.addEventListener('abort', () => window.removeEventListener('online', onOnline), { once: true }); }
   };

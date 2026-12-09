@@ -18,6 +18,8 @@ export interface Queue {
   setRate(perMin: number): void;
   /** Requests started since the queue was made (each retry counts). */
   readonly started: number;
+  /** Requests waiting or running now. */
+  readonly load: number;
 }
 /** Thrown by a job to be put back at the head of the queue (after a pause it set, or for one more try). */
 export const requeue = (e: Error): Error => Object.assign(e, { requeue: true });
@@ -66,6 +68,7 @@ export function makeQueue(o: { name: string; perMin: number; burst: number; conc
   }
   return {
     get started() { return started; },
+    get load() { return jobs.length + running; },
     run<T>(key: string | null, fn: () => Promise<T>, r: RunOpts = {}): Promise<T> {
       if (r.signal?.aborted) return Promise.reject(cancelled());
       if (r.quick && until > Date.now()) return Promise.reject(limitedError(o.name));
