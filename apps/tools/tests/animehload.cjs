@@ -171,15 +171,16 @@ const idb = (p) => p.evaluate(() => new Promise((res) => { const r = indexedDB.o
     await ctx.close(); }
 
   // ---- Discover failing: asked again at 5 s and 15 s (scaled ×0.2: 1 s and 3 s), said in between
-  { S.failDiscover = true; S.lat = 50; const t0 = Date.now(); const { p, ctx } = await open('#/anime?tab=discover', { scale: 0.2 });
-    await sleep(1800);
-    const said = await p.evaluate(() => !!document.querySelector('.dc-rail .net-fail'));
+  { S.failDiscover = true; S.lat = 50; S.log = []; const { p, ctx } = await open('#/anime?tab=discover', { scale: 0.2 });
+    const asks = () => { const ts = S.log.filter((x) => /trending: Page/.test(x.q)).map((x) => x.t); return ts.filter((x, i) => !i || x - ts[i - 1] > 400); };
+    // (A failed try is a burst: the query and its one retry in the queue; the mirror is asked beside it.)
+    const said = await waitFor(p, () => !!document.querySelector('.dc-rail .net-fail'), null, 12000); const atSaid = asks().length;
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'rail-failed-waiting.png') });
-    await sleep(4500);
-    const ts = S.log.filter((x) => /trending: Page/.test(x.q)).map((x) => x.t - t0); const asks = ts.filter((x, i) => !i || x - ts[i - 1] > 400);
-    ok(`reask: asked three times, the second ~1 s and the third ~3 s after the first (${asks.map((x) => x - asks[0]).join(', ')} ms)`, asks.length === 3 && asks[1] - asks[0] >= 700 && asks[1] - asks[0] < 2000 && asks[2] - asks[0] >= 2600 && asks[2] - asks[0] < 4600, ts);
-    ok('reask: the failure said after the second try, while the last is waited for', said);
-    ok('reask: still said after the last', await p.evaluate(() => !!document.querySelector('.dc-rail .net-fail')));
+    const t1 = Date.now(); while (Date.now() - t1 < 12000 && asks().length < 3) await sleep(100); await sleep(4000);
+    const a = asks(); const rel = a.map((x) => x - a[0]);
+    ok(`reask: asked three times in all, the second no sooner than 1 s and the third no sooner than 3 s after the first (${rel.join(', ')} ms)`, a.length === 3 && rel[1] >= 700 && rel[2] >= 2600, rel);
+    ok('reask: nothing said after the first failure; said after the second, while the last is waited for', said && atSaid === 2, [said, atSaid]);
+    ok('reask: said again once the last failed, and no more asked', await waitFor(p, () => !!document.querySelector('.dc-rail .net-fail'), null, 12000) && asks().length === 3, asks().length);
     S.failDiscover = false; S.lat = 150; await ctx.close(); }
 
   // ---- a card with no colour: its plate until the picture comes

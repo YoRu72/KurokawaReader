@@ -33,7 +33,7 @@ const img = (src: string | undefined, cls = '', failed?: () => void) => (src ? h
  *  same each time — never the yellow / orange range. */
 export function plateOf(seed: string): string {
   let n = 0; for (let i = 0; i < seed.length; i++) n = (n << 5) - n + seed.charCodeAt(i); n = Math.abs(n);
-  const safe = (hue: number): number => { const x = hue % 360; return x >= 40 && x < 115 ? (x + 80) % 360 : x; };
+  const safe = (hue: number): number => { const x = hue % 360; return x >= 40 && x < 145 ? (x + 110) % 360 : x; };
   const a = safe(n % 360), b = safe((a + 140) % 360), c = safe((a + 60) % 360);
   return `radial-gradient(ellipse at 25% 30%, oklch(0.45 0.14 ${a}) 0%, transparent 55%), radial-gradient(ellipse at 75% 75%, oklch(0.32 0.10 ${b}) 0%, transparent 55%), linear-gradient(135deg, oklch(0.20 0.05 ${c}), oklch(0.10 0.02 ${b}))`;
 }
