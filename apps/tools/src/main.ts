@@ -66,7 +66,7 @@ let nav: HTMLElement | null = null;
 function buildNav(): HTMLElement {
   const pc = isPc(); const dests = DESTS();
   // (Each place named for the screen reader and the tooltip too: the floating rail shows no names — styles/pclayout.css.)
-  const items = dests.map(([name, ic, key, go]) => h('button', { type: 'button', class: pc ? 'rail-item' : 'nav-item', 'data-dest': name, onclick: go, title: pc ? null : t(key as 'navDownloads'), 'aria-label': pc ? t(key as 'navDownloads') : null, 'data-tip': pc ? t(key as 'navDownloads') : null },
+  const items = dests.map(([name, ic, key, go]) => h('button', { type: 'button', class: pc ? 'rail-item' : 'nav-item', 'data-dest': name, onclick: go, ...(name === 'anime' ? { onpointerenter: warmAnime, onfocus: warmAnime } : {}), title: pc ? null : t(key as 'navDownloads'), 'aria-label': pc ? t(key as 'navDownloads') : null, 'data-tip': pc ? t(key as 'navDownloads') : null },
     h('span', { class: pc ? 'rail-pill' : 'nav-pill' }, icon(ic)), h('span', { class: pc ? 'rail-label' : 'nav-label' }, t(key as 'navDownloads'))));
   // (A computer: a sidebar — the app's name, «New download», each place by its icon and its name —, folded down to
   // the icons by its button or when the window is narrow.)
@@ -140,7 +140,12 @@ function placeNav(): void {
 const destOf = sectionOfRoute;
 /* Each tab remembers where it was (a show's page in Anime, a section of Settings…): going back to the tab
    brings that screen back as it was, scrolled where it was; tapping the tab that is open goes to its start. */
-const kept = new Map<string, { key: string; el: HTMLElement & { dispose?: () => void }; scroll: number; inner: number }>();
+const kept = new Map<string, { key: string; el: HTMLElement & { dispose?: () => void }; scroll: number; inner: number; rows?: number[] }>();
+const ANIME_LIST = 'anime:list';
+/** Anime's screen code and Discover's rows fetched ahead (views/animeDiscover prefetchDiscover): once a start-up, and
+ *  not while Anime is open (its screens ask for what they show themselves). */
+let animeWarm = false;
+const warmAnime = (): void => { if (animeWarm || destOf(parseRoute()) === 'anime' || !getSettings().addons.includes('anime') || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return; animeWarm = true; void import('./views/anime').then(() => import('./views/animeDiscover')).then((m) => m.prefetchDiscover()).catch(() => { animeWarm = false; }); };
 function goTab(dest: string, root: string): void {
   const here = destOf(parseRoute());
   const want = here === dest ? root : tabPath.get(dest) ?? root;
@@ -166,12 +171,18 @@ function mountInner(route: Route): void {
     const pd = destOf(prevRoute); const old = kept.get(pd); if (old && old.el !== current) { old.el.dispose?.(); old.el.remove(); }
     kept.set(pd, { key: JSON.stringify(prevRoute), el: current, scroll: window.scrollY, inner: current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0 });
     current.remove();
+  } else if (current && prevRoute?.name === 'anime' && (route.name === 'animeEntry' || route.name === 'animeStudio')) {
+    // (Anime's lists kept the same way while a show or a studio opened from them is in front: Back is instant, in place.)
+    const old = kept.get(ANIME_LIST); if (old && old.el !== current) { old.el.dispose?.(); old.el.remove(); }
+    kept.set(ANIME_LIST, { key: JSON.stringify(prevRoute), el: current, scroll: window.scrollY, inner: current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0, rows: [...current.querySelectorAll<HTMLElement>('.kc-row')].map((r) => r.scrollLeft) });
+    current.remove();
   } else { current?.dispose?.(); current?.remove(); }
   closeSheets();
+  if (route.name === 'anime' && kept.has(ANIME_LIST) && !(kept.get(dest)?.key === key)) { const l = kept.get(ANIME_LIST)!; kept.delete(ANIME_LIST); if (l.key === key) kept.set(dest, l); else { l.el.dispose?.(); l.el.remove(); } }
   const back = kept.get(dest);
   if (back && back.key === key) {
     kept.delete(dest); current = back.el; app.appendChild(current);
-    requestAnimationFrame(() => { window.scrollTo(0, back.scroll); const b = current?.querySelector<HTMLElement>('.body'); if (b) b.scrollTop = back.inner; });
+    requestAnimationFrame(() => { window.scrollTo(0, back.scroll); const b = current?.querySelector<HTMLElement>('.body'); if (b) b.scrollTop = back.inner; if (back.rows) current?.querySelectorAll<HTMLElement>('.kc-row').forEach((r, i) => { if (back.rows![i]) r.scrollLeft = back.rows![i]; }); });
     markNav(route); return;
   }
   if (back) { back.el.dispose?.(); back.el.remove(); kept.delete(dest); }
@@ -333,6 +344,8 @@ else {
   void import('./desktopStarter').then((m) => m.startDesktopStarter());
   void import('./downloads/background').then((m) => { m.startScheduler(); m.startClipboardWatch((text) => void import('./views/add').then((a) => a.addSheet(text))); });
   if (getSettings().addons.includes('anime')) void import('./anime/auto').then((m) => m.startAuto());
+  // (Anime opens at once the first time too: its code and Discover's rows fetched a few seconds after the start, when idle.)
+  if (getSettings().addons.includes('anime')) window.setTimeout(() => { const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback; if (idle) idle(warmAnime, { timeout: 2500 }); else warmAnime(); }, 3000);
   if (getSettings().addons.includes('tv')) void import('./tv/auto').then((m) => m.startTvAuto());
   void import('./tv/alerts').then((m) => m.startAlerts());
   void import('./downloads/trash').then((m) => m.startTrash());

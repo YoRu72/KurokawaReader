@@ -3,7 +3,9 @@
 // the missing ones are asked again by themselves after AniList's Retry-After), and no query is sent twice but for the
 // one AniList refused. «Discover» opened offline says so once, in the first row, in the room of the placeholders, and
 // fills by itself when the connection comes back, without a click. Nothing on the page moves: the layout shift stays
-// under 0.05 on a phone and a computer. The catalogue is a made-up stand-in: no real site is reached.
+// under 0.05 on a phone and a computer. Opened again — back from a show, the app started again — the kept page is on
+// screen before any answer (nothing asked, scrolled where it was); an old one is replaced in place, never fewer cards;
+// another account never sees the first one's marks. The catalogue is a made-up stand-in: no real site is reached.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const ROOT = path.join(__dirname, '..'); const DIST = process.env.KT_DIST || path.join(ROOT, 'dist');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.wasm': 'application/wasm' };
@@ -21,7 +23,7 @@ function answer(q, v) {
   return {};
 }
 // (mode: «r429» refuses every third query with a 429 and Retry-After: 1; `offline` aborts every request.)
-const S = { mode: 'ok', lat: 400, offline: false, n: 0, refused: [], log: [] };
+const S = { mode: 'ok', lat: 400, offline: false, n: 0, refused: [], log: [], answered: [], mark: false, v2: false };
 async function route(r) {
   const req = r.request(); const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'retry-after', 'content-type': 'application/json' };
   if (new URL(req.url()).host !== 'graphql.anilist.co') return r.abort('blockedbyclient').catch(() => undefined);
@@ -30,9 +32,15 @@ async function route(r) {
   const key = (q.query || '').slice(0, 60) + JSON.stringify(q.variables || {}); const seq = ++S.n; S.log.push(key);
   await sleep(S.lat);
   if (S.mode === 'r429' && seq % 3 === 0) { S.refused.push(key); return r.fulfill({ status: 429, headers: { ...cors, 'retry-after': '1' }, body: JSON.stringify({ errors: [{ message: 'Too Many Requests.', status: 429 }] }) }).catch(() => undefined); }
-  return r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ data: answer(q.query || '', q.variables || {}) }) }).catch(() => undefined);
+  const data = answer(q.query || '', q.variables || {});
+  // (`mark`: the first trending show on the signed-in account's list, seen to the end; `v2`: the catalogue changed since.)
+  if (data.trending) for (const k of Object.keys(data)) data[k].media = data[k].media.map((m, i) => ({ ...m, title: S.v2 ? { ...m.title, userPreferred: `${m.title.userPreferred} v2` } : m.title, mediaListEntry: S.mark && k === 'trending' && i === 0 ? { id: 1, status: 'COMPLETED', progress: 12, score: 0 } : null }));
+  S.answered.push(seq);
+  return r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ data }) }).catch(() => undefined);
 }
 // (A query sent again counts as a duplicate unless AniList refused it before.)
+// (Answers to queries sent after the `n`th — what a page loaded since could have been waiting for.)
+const answeredSince = (n) => S.answered.filter((x) => x > n).length;
 const dups = () => { const seen = new Map(); let d = 0; for (const k of S.log) seen.set(k, (seen.get(k) || 0) + 1); for (const [k, n] of seen) d += Math.max(0, n - 1 - S.refused.filter((x) => x === k).length); return d; };
 const web = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(DIST, p);
@@ -85,6 +93,49 @@ const cls = (p) => p.evaluate(() => +window.__cls.toFixed(4));
       ok(`discover ${at}: no query sent twice`, dups() === 0, S.log);
       const c = await cls(p); ok(`discover ${at}: layout shift < 0.05`, c < 0.05, c);
       ok(`discover ${at}: no page errors`, !p.errors.length, p.errors);
+      await ctx.close(); }
+    // ---- opened again: back from a show, the app started again, the kept page old, another account signed in
+    Object.assign(S, { mode: 'ok', lat: 1200, offline: false, n: 0, refused: [], log: [], answered: [], mark: true, v2: false });
+    { const { p, ctx } = await open('discover', w, hh, false);
+      const cards = () => p.evaluate(() => document.querySelectorAll('.dc-rail[data-state="ready"] .dc-poster').length).catch(() => -1);
+      const watched = () => p.evaluate(() => document.querySelectorAll('.dc-rail .dc-poster.kc-watched-on').length).catch(() => -1);
+      const scroller = () => p.evaluate(() => { let r = document.querySelector('.dc-page'); while (r && !/(auto|scroll)/.test(getComputedStyle(r).overflowY)) r = r.parentElement; const e = r || document.scrollingElement; return e.scrollTop; });
+      let n = 0; for (let i = 0; i < 80 && n < 100; i++) { await sleep(100); n = await cards(); }
+      ok(`again ${at}: first open filled`, n >= 100, n);
+      ok(`again ${at}: the account's own mark shown`, await watched() > 0);
+      const y = await p.evaluate(() => { let r = document.querySelector('.dc-page'); while (r && !/(auto|scroll)/.test(getComputedStyle(r).overflowY)) r = r.parentElement; const e = r || document.scrollingElement; e.scrollTop = 400; return e.scrollTop; });
+      await sleep(1500); await p.evaluate(() => { location.hash = '#/anime/1000'; }); await sleep(800);
+      const sent = S.n; await p.evaluate(() => history.back()); await sleep(60);
+      ok(`again ${at}: back from a show, cards there at once`, await cards() >= 100);
+      await sleep(400);
+      ok(`again ${at}: back from a show, nothing asked`, S.n === sent, S.log.slice(sent));
+      ok(`again ${at}: back from a show, scrolled where it was`, Math.abs((await scroller()) - y) <= 2, [y, await scroller()]);
+      // (Started again with the page kept: painted before any answer, nothing asked, no «refreshing» line.)
+      let s0 = S.n; await p.reload({ waitUntil: 'commit' });
+      let early = 0; for (let i = 0; i < 30 && early < 100; i++) { await sleep(30); early = await cards(); }
+      ok(`again ${at}: started again, cards before any answer`, early >= 100 && answeredSince(s0) === 0, [early, answeredSince(s0)]);
+      await sleep(2200);
+      ok(`again ${at}: started again, a new page not asked again`, !S.log.slice(s0).some((k) => /MediaSeason, \$year/.test(k)), S.log.slice(s0));
+      ok(`again ${at}: started again, no «refreshing» line left on`, await p.evaluate(() => ![...document.querySelectorAll('.net-note.net-bar')].some((x) => !x.hidden)));
+      // (The kept page two hours old: painted, then replaced in place — never fewer cards on the way.)
+      S.v2 = true; await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('kt.cache.animeList.discover')) { const e = JSON.parse(localStorage.getItem(k)); e.at = Date.now() - 2 * 3600e3; localStorage.setItem(k, JSON.stringify(e)); } });
+      s0 = S.n; await p.reload({ waitUntil: 'commit' });
+      const seq = []; let v2 = false; const t0 = Date.now();
+      while (Date.now() - t0 < 8000 && !v2) { seq.push(await cards()); v2 = await p.evaluate(() => / v2$/.test(document.querySelector('.dc-rail .dc-poster .kc-title')?.textContent || '')).catch(() => false); await sleep(50); }
+      const firstFull = seq.findIndex((x) => x >= 100);
+      ok(`again ${at}: old page painted before the answer`, firstFull >= 0 && firstFull * 50 < 1000, seq.slice(0, 8));
+      ok(`again ${at}: old page replaced in place`, v2 && seq.slice(firstFull).every((x) => x >= 100), seq.slice(-4));
+      // (Another account signed in: the kept page's public rows shown, the other account's marks not.)
+      ok(`again ${at}: the first account's mark there before the switch`, await watched() > 0);
+      S.mark = false; await p.addInitScript(() => { localStorage.setItem('kt.anilist.token', 'OTHER-TOKEN'); localStorage.setItem('kt.anilist.user', JSON.stringify({ id: 9002, name: 'Other', scoreFormat: 'POINT_10' })); });
+      s0 = S.n; await p.reload({ waitUntil: 'commit' });
+      early = 0; for (let i = 0; i < 30 && early < 100; i++) { await sleep(30); early = await cards(); }
+      ok(`again ${at}: another account, public rows kept`, early >= 100 && answeredSince(s0) === 0, [early, answeredSince(s0)]);
+      ok(`again ${at}: another account, no mark of the first one`, await watched() === 0);
+      await sleep(2000);
+      ok(`again ${at}: another account, the page asked for again`, S.n > s0 && await watched() === 0);
+      const c = await cls(p); ok(`again ${at}: layout shift < 0.05`, c < 0.05, c);
+      ok(`again ${at}: no page errors`, !p.errors.length, p.errors);
       await ctx.close(); }
   }
   await br.close(); web.close();

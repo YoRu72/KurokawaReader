@@ -51,6 +51,33 @@ const out = (xs: Anime[]) => (hideUnreleased() ? xs.filter((a) => !notOut(a)) : 
 const isPc = () => document.documentElement.classList.contains('pc');
 const each = <X, Y>(xs: X[], f: (x: X, i: number) => Y): Y[] => xs.flatMap((x, i) => { try { return [f(x, i)]; } catch { return []; } });
 
+/** The kept Discover page's name: its format's version in it, so a build that keeps it differently drops the old one. */
+const discoverKey = (adult: boolean): string => `discover:v2:${adult ? 1 : 0}`;
+const uid = (): number => al.user()?.id ?? 0;
+const noMarks = <A extends Anime>(xs: A[]): A[] => xs.map((a) => (a.entry ? { ...a, entry: undefined } : a));
+/** The kept page; kept for another account (or before signing out), its list marks taken off — the public rows stay. */
+function keptDiscover(adult: boolean): { v: al.DiscoverData; own: boolean } | null {
+  const e = cached<al.DiscoverData>(discoverKey(adult)); if (!e?.v?.trending) return null;
+  const own = (e.v.u ?? -1) === uid(); const d = e.v;
+  return { own, v: own ? d : { trending: noMarks(d.trending), airing: noMarks(d.airing), season: noMarks(d.season), top: noMarks(d.top), movies: noMarks(d.movies) } };
+}
+let warming: Promise<void> | null = null;
+/** Discover's rows fetched ahead (the app idle after its start, the Anime tab pointed at on a computer), so the first
+ *  open paints them at once: only when nothing new enough is kept, online, AniList not holding requests — in the
+ *  background (behind anything a screen asks), never the mirror; the hero's picture and the first row's covers put in
+ *  the picture cache too. */
+export function prefetchDiscover(): Promise<void> {
+  const adult = getSettings().animeAdult; const key = discoverKey(adult); const had = keptDiscover(adult);
+  if ((had?.own && restFor(key)) || navigator.onLine === false || al.alQueue.paused() > 0) return Promise.resolve();
+  warming ??= al.discover(adult, { prio: 2, quick: true, have: true }).then((d) => {
+    if (d.trending.some((x) => x.mirror) || d.season.some((x) => x.mirror)) return;
+    keep(key, { ...d, u: uid() });
+    const pics = [d.trending.find((a) => a.banner)?.banner, ...d.trending.slice(0, 6).map(coverOf)];
+    for (const src of pics) if (src) { const im = new Image(); im.decoding = 'async'; im.src = src; }
+  }).catch(() => undefined).finally(() => { warming = null; });
+  return warming;
+}
+
 export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signal: AbortSignal; retry: () => void; goTab: (tab: AnimeTab) => void }): void {
   const adult = getSettings().animeAdult;
   const heroBox = h('div', { class: 'dc-hero-box' }, hero([]));
@@ -101,6 +128,8 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     const items = each(heroes, heroOf); const sig = JSON.stringify(items.map((x) => [x.key, x.image, x.title, x.facts, x.chips, x.list?.on]));
     if (sig !== heroSig || !heroBox.querySelector('.dc-hero:not(.skeleton)')) { heroSig = sig; const el = hero(items, { itemFor: (k) => { const a = byId.get(k); return a ? heroOf(a) : null; } }); heroBox.replaceChildren(el); heroApi(el)?.follow(trending.row); }
     trending.fill(each(out(d.trending), (a, i) => land(a, { ...seenOf(a), sub: yearsOf(a), color: a.color, badge: t('dcRank', { n: localDigits(i + 1) }), badgeKind: i < 3 ? 'rank' : 'plain', overlay: overlayOf(a) })));
+    // (The first row's covers asked for at once, ahead of the rest; the others wait to be scrolled near.)
+    trending.row.querySelectorAll<HTMLImageElement>('img').forEach((im, i) => { if (i < 6 && im.loading !== 'eager') { im.loading = 'eager'; im.setAttribute('fetchpriority', 'high'); } });
     airing.fill(each(out(d.airing), (a) => { const b = airingBadge(a); return land(a, { ...seenOf(a), sub: a.nextAiring ? t('animeNextEp', { n: a.nextAiring.episode, t: fmtUntil(a.nextAiring.airingAt - Date.now() / 1000) }) : yearsOf(a), color: a.color, badge: b?.text, badgeKind: b?.kind, overlay: overlayOf(a) }); }));
     season.fill(each(out(d.season), (a) => land(a, { ...seenOf(a), sub: a.episodes ? countEpisodes(a.episodes) : yearsOf(a), color: a.color, overlay: overlayOf(a) })));
     top10.fill(each(out(d.top), (a, i) => land(a, { ...seenOf(a), sub: yearsOf(a), color: a.color, badge: `#${localDigits(i + 1)}`, badgeKind: 'plain', overlay: overlayOf(a) })));
@@ -111,8 +140,10 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   // limit says nothing while the page shows something: it is asked again by itself once the pause is over. With nothing
   // to show, a failure is tried again once by itself before it is said, with «Try again».)
   const note = notice(); body.prepend(note.el);
-  const key = `discover:${adult ? 1 : 0}`; const had = cached<al.DiscoverData>(key); let painted = false; let kept = false;
-  if (had) { try { fillFrom(had.v); painted = true; kept = true; note.refreshing(); } catch { /* asked for below */ } }
+  const key = discoverKey(adult); const had = keptDiscover(adult); let painted = false; let kept = false;
+  // (Painted in the first frame; asked again only when old or another account's — the quiet mark only then.)
+  const rest = !!had?.own && restFor(key);
+  if (had) { try { fillFrom(had.v); painted = true; kept = true; if (!rest) note.refreshing(); } catch { /* asked for below */ } }
   const later = (ms: number, f: () => void) => { const tm = window.setTimeout(() => { if (o.live()) f(); }, ms); o.signal.addEventListener('abort', () => window.clearTimeout(tm), { once: true }); };
   const ask = (mirrorSeed?: al.DiscoverData, retried = false): void => {
     const ctl = new AbortController(); let ended = false; let src: 'anilist' | 'mirror' = 'anilist';
@@ -123,7 +154,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
       stop(); if (!o.live()) return;
       try { fillFrom(d); painted = true; } catch (e) { note.plain(e, o.retry); return; }
       if (src === 'mirror') { note.mirror(); later(al.alQueue.paused() > 0 ? al.alQueue.paused() + 400 : 30000, () => ask(d)); return; }
-      keep(key, d); kept = true; refreshedOk(key); note.clear();
+      keep(key, { ...d, u: uid() }); kept = true; refreshedOk(key); note.clear();
     }).catch((e) => {
       stop(); if (!o.live() || al.faultKind(e) === 'cancelled') return;
       const busy = al.faultKind(e) === 'busy' || al.isLimited(e);
@@ -141,7 +172,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   const reask = () => { if (asking || !o.live()) return; asking = true; for (const r of dataRails) if (r.el.dataset.state !== 'loading') r.loading(); ask(); };
   for (const r of dataRails) r.reload = reask;
   // (Opened again a short while after it was fetched: shown as it is, nothing asked.)
-  if (!(painted && restFor(key))) ask();
+  if (!(painted && rest)) ask();
 
   // ---- continue watching: what the player left half-way, then the list's next episodes
   void (async () => {

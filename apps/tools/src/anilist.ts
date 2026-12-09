@@ -261,7 +261,7 @@ async function searchAl(f: SearchFilters, page: number, net?: Net): Promise<{ me
   // (AniList's search has no studio filter: the studios' works asked for once, by id, and the search kept to them —
   // so the genres, tags, sort and the rest still work on AniList's side.)
   if (f.studios?.length) { const ids = [...new Set((await Promise.all(f.studios.map((s) => studioIds(s.id)))).flat())]; if (!ids.length) return { media: [], hasNext: false }; v.ids = ids; }
-  const key = JSON.stringify(v); const had = searchCache.get(key); if (had && Date.now() - had.at < 5 * 60000) return had.v;
+  const key = JSON.stringify({ ...v, u: user()?.id ?? 0 }); const had = searchCache.get(key); if (had && Date.now() - had.at < 5 * 60000) return had.v;
   const ask = (vars: Record<string, unknown>) => gql<{ Page: { pageInfo: { hasNextPage: boolean }; media: Raw[] } }>(`query ($q: String, $page: Int, $adult: Boolean, $genres: [String], $tags: [String], $notTags: [String], $minTagRank: Int, $formats: [MediaFormat], $status: MediaStatus, $season: MediaSeason, $year: Int, $sort: [MediaSort], $minScore: Int, $onList: Boolean, $from: FuzzyDateInt, $to: FuzzyDateInt, $ids: [Int], $mal: [Int]) { Page(page: $page, perPage: 30) { pageInfo { hasNextPage } media(search: $q, id_in: $ids, idMal_in: $mal, type: ANIME, isAdult: $adult, genre_in: $genres, tag_in: $tags, tag_not_in: $notTags, minimumTagRank: $minTagRank, format_in: $formats, status: $status, season: $season, seasonYear: $year, sort: $sort, averageScore_greater: $minScore, onList: $onList, startDate_greater: $from, startDate_lesser: $to) { ${CARD} } } }`, vars, true, false, net);
   let d = await ask(v); let used: string | undefined; d.Page.media = Array.isArray(d.Page.media) ? d.Page.media : [];
   // (Nothing for the words as typed — a file's name, «Season 2», a subtitle, a typo's last word —: the same search with
@@ -310,13 +310,17 @@ export function genresAndTags(): Promise<{ genres: string[]; tags: AlTag[] }> {
  * same show asked by several parts of the app at once one request, and several shows asked together one request
  * (id_in, five at a time). */
 const MEDIA_TTL = 10 * 60000;
-const mediaMem = new Map<number, { at: number; v: Anime }>();
+const mediaMem = new Map<number, { at: number; v: Anime; u?: number }>();
+// (A kept page carries whose list entry is in it: kept for another account or before signing out, its entry is taken off
+// and AniList asked again.)
+const uidNow = (): number => user()?.id ?? 0;
 async function keptMedia(id: number): Promise<{ at: number; v: Anime } | undefined> {
-  const m = mediaMem.get(id); if (m) return m;
-  try { const d = await Promise.race([db.getMeta<{ at: number; v: Anime }>(`alm:${id}`), new Promise<undefined>((r) => setTimeout(r, 300))]); if (d && typeof d.at === 'number' && d.v) { mediaMem.set(id, d); return d; } } catch { /* none */ }
+  const own = (d: { at: number; v: Anime; u?: number }) => ((d.u ?? -1) === uidNow() ? d : { at: 0, v: { ...d.v, entry: undefined } });
+  const m = mediaMem.get(id); if (m) return own(m);
+  try { const d = await Promise.race([db.getMeta<{ at: number; v: Anime; u?: number }>(`alm:${id}`), new Promise<undefined>((r) => setTimeout(r, 300))]); if (d && typeof d.at === 'number' && d.v) { mediaMem.set(id, d); return own(d); } } catch { /* none */ }
   return undefined;
 }
-function keepMedia(a: Anime): void { const e = { at: Date.now(), v: a }; mediaMem.set(a.id, e); if (mediaMem.size > 200) mediaMem.delete(mediaMem.keys().next().value!); void db.setMeta(`alm:${a.id}`, e).catch(() => undefined); }
+function keepMedia(a: Anime): void { const e = { at: Date.now(), v: a, u: uidNow() }; mediaMem.set(a.id, e); if (mediaMem.size > 200) mediaMem.delete(mediaMem.keys().next().value!); void db.setMeta(`alm:${a.id}`, e).catch(() => undefined); }
 /** Forgets a show's kept page (its entry changed). */
 export function forgetMedia(id: number): void { mediaMem.delete(id); void db.deleteMeta(`alm:${id}`).catch(() => undefined); }
 // (One show alone: the single-show query; two or more at once: one page of them.)
@@ -497,12 +501,12 @@ export function episodeArt(anilistId: number): Promise<Map<number, EpisodeArt>> 
 }
 
 /* ---------- Discover ---------- */
-export interface DiscoverData { trending: Anime[]; airing: (Anime & { sequel?: boolean })[]; season: Anime[]; top: Anime[]; movies: Anime[] }
+export interface DiscoverData { trending: Anime[]; airing: (Anime & { sequel?: boolean })[]; season: Anime[]; top: Anime[]; movies: Anime[]; /** Whose list marks it carries (kept copies). */ u?: number }
 let discoverCache: { at: number; key: string; v: DiscoverData } | null = null;
 /** The Discover page's rows in one request: trending (with banners for the hero), airing now, this season, the best
  *  rated, the popular films. Kept ten minutes. */
 export async function discover(adult = false, net?: HybridNet): Promise<DiscoverData> {
-  const { season, year } = seasonOf(); const key = `${season}${year}${adult}`;
+  const { season, year } = seasonOf(); const key = `${season}${year}${adult}${user()?.id ?? 0}`;
   if (discoverCache && discoverCache.key === key && Date.now() - discoverCache.at < 10 * 60000) return discoverCache.v;
   const v = await hybrid({ al: (n) => discoverAl(adult, n), mi: (sig) => mirror.discover(adult, sig), net,
     merge: (a, m) => (m ? { trending: mirror.mergeList(a.trending, m.trending), airing: mirror.mergeList(a.airing, m.airing), season: mirror.mergeList(a.season, m.season), top: mirror.mergeList(a.top, m.top), movies: mirror.mergeList(a.movies, m.movies) } : a) });
