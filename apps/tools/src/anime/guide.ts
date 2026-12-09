@@ -13,8 +13,9 @@ export async function taste(net?: al.Net): Promise<Map<string, number>> {
   if (tasteCache && Date.now() - tasteCache.at < 6 * 3600000) return tasteCache.w;
   const u = al.user(); const w = new Map<string, number>(); if (!u) return w;
   const d = await al.gql<{ MediaListCollection: { lists: { entries: ListRaw[] }[] } }>('query ($user: Int) { MediaListCollection(userId: $user, type: ANIME) { lists { entries { status score(format: POINT_100) progress media { id genres tags { name rank } } } } } }', { user: u.id }, true, false, net);
+  const seen = new Set<number>();
   for (const l of d.MediaListCollection?.lists ?? []) for (const e of l?.entries ?? []) {
-    if (!e?.media) continue;
+    if (!e?.media || seen.has(e.media.id)) continue; seen.add(e.media.id);
     const base = e.score ? (e.score - 60) / 40 : e.status === 'COMPLETED' ? 0.5 : e.status === 'CURRENT' || e.status === 'REPEATING' ? 0.4 : e.status === 'DROPPED' ? -0.6 : e.status === 'PAUSED' ? 0 : 0.1;
     for (const g of e.media.genres ?? []) w.set(`g:${g}`, (w.get(`g:${g}`) ?? 0) + base);
     for (const tg of e.media.tags ?? []) if (tg.rank >= 50) w.set(`t:${tg.name}`, (w.get(`t:${tg.name}`) ?? 0) + base * (tg.rank / 100) * 0.6);
@@ -77,8 +78,9 @@ export async function unfinished(net?: al.Net): Promise<{ a: al.Anime; behind: n
   const u = al.user(); if (!u) return [];
   const d = await al.gql<{ MediaListCollection: { lists: { entries: (ListRaw & { updatedAt: number })[] }[] } }>('query ($user: Int) { MediaListCollection(userId: $user, type: ANIME, status_in: [CURRENT, PAUSED, REPEATING]) { lists { entries { status score progress updatedAt media { id title { userPreferred romaji } coverImage { large } episodes status nextAiringEpisode { episode } genres } } } } }', { user: u.id }, true, false, net);
   const out: { a: al.Anime; behind: number; updatedAt: number }[] = [];
+  const seen2 = new Set<number>();
   for (const l of d.MediaListCollection?.lists ?? []) for (const e of l?.entries ?? []) {
-    if (!e?.media?.title) continue;
+    if (!e?.media?.title || seen2.has(e.media.id)) continue; seen2.add(e.media.id);
     const aired = e.media.nextAiringEpisode ? e.media.nextAiringEpisode.episode - 1 : e.media.episodes ?? e.progress;
     const a = { id: e.media.id, title: e.media.title.userPreferred ?? e.media.title.romaji ?? '', cover: coverFor(e.media.id, e.media.coverImage?.large), genres: e.media.genres ?? [], synonyms: [], isAdult: false, url: '', episodes: e.media.episodes, entry: { status: e.status, progress: e.progress, score: e.score } } as al.Anime;
     out.push({ a, behind: Math.max(0, aired - e.progress), updatedAt: e.updatedAt });

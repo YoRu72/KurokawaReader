@@ -389,7 +389,8 @@ export async function myList(status?: AlStatus, net?: Net): Promise<Anime[]> {
   const u = user(); if (!u) return [];
   const d = await gql<{ MediaListCollection: { lists: { entries: { media: Raw; status: AlStatus; progress: number; score: number; id: number; startedAt?: AlDate; completedAt?: AlDate }[] }[] } }>(`query ($user: Int, $status: [MediaListStatus]) { MediaListCollection(userId: $user, type: ANIME, status_in: $status, sort: [UPDATED_TIME_DESC]) { lists { entries { id status progress score startedAt { year month day } completedAt { year month day } media { ${CARD} } } } } }`, { user: u.id, status: status ? [status] : ['CURRENT', 'REPEATING'] }, true, false, net);
   const out: Anime[] = [];
-  for (const l of d.MediaListCollection?.lists ?? []) for (const e of l?.entries ?? []) { const a = toAnimes([e?.media])[0]; if (!a) continue; a.entry = { id: e.id, status: e.status, progress: e.progress, score: e.score, startedAt: e.startedAt, completedAt: e.completedAt }; out.push(a); }
+  const had = new Set<number>(); /* (a show in a custom list comes a second time) */
+  for (const l of d.MediaListCollection?.lists ?? []) for (const e of l?.entries ?? []) { if (had.has(e?.id)) continue; had.add(e?.id); const a = toAnimes([e?.media])[0]; if (!a) continue; a.entry = { id: e.id, status: e.status, progress: e.progress, score: e.score, startedAt: e.startedAt, completedAt: e.completedAt }; out.push(a); }
   return out;
 }
 
