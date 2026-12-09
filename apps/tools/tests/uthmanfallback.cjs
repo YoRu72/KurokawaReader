@@ -19,7 +19,8 @@ const ASS = ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 640', 'PlayResY: 
   const STUB = { '../db': 'module.exports = { db: { getFile: async () => null, all: async () => [] } };', '../settings': 'module.exports = { getSettings: () => ({}) };', './files': 'module.exports = { readLocal: async () => null };' };
   globalThis.document = { baseURI: 'http://kt.local/' }; globalThis.window = globalThis;
   const R = await load('player/fontResolve.ts'); const FS = await load('player/fontSources.ts', STUB); const F = await load('player/fonts.ts', STUB);
-  ok('the default is the app\'s Uthman', R.DEFAULT_SUB_FONT === 'KFGQPC Uthman Taha Naskh');
+  ok('Uthman is the stopgap; the default starts as it while the main Arabic font (Bahij Nassim) is not on the device', R.UTHMAN_SUB_FONT === 'KFGQPC Uthman Taha Naskh' && R.DEFAULT_SUB_FONT === R.UTHMAN_SUB_FONT);
+  R.setDefaultSubFont('Bahij Nassim'); const liveMain = R.DEFAULT_SUB_FONT; R.setDefaultSubFont(''); ok('the default follows the main font when it arrives (a live value), back to Uthman when it goes', liveMain === 'Bahij Nassim' && R.DEFAULT_SUB_FONT === R.UTHMAN_SUB_FONT, liveMain);
   const used = F.fontsUsed(ASS); const rep = R.resolveFonts(used, [{ kind: 'bundled', names: [R.DEFAULT_SUB_FONT, 'KT Uthman'], ref: FS.BUNDLED_REF }]);
   ok('the resolver: the Default style\'s font reported missing (never a guessed «closest»)', rep.missing.length === 1 && rep.missing[0] === 'Nowhere Made Up Face', rep.missing);
   const parts = R.reportParts(rep); ok('the subtitle sheet\'s fonts line names it as missing → default', parts.some((x) => x.kind === 'missing' && x.names.includes('Nowhere Made Up Face')), parts);
@@ -38,6 +39,7 @@ const ASS = ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 640', 'PlayResY: 
   // device has it — never shipped with the app —, else Uthman, the last fallback; a made-up stand-in proves the rule.)
   Object.assign(set, await SF.mpvOpenFonts());
   ok('placeholder rule: the wanted family when present (a made-up stand-in), Uthman when absent; Bahij Nassim first in the list', R.placeholderFamily(['Made Up Nassim Stand'], ['Made Up Nassim Stand']) === 'Made Up Nassim Stand' && R.placeholderFamily([], ['Made Up Nassim Stand']) === R.DEFAULT_SUB_FONT && R.PLACEHOLDER_AR[0] === 'Bahij Nassim');
+  ok('…its switch off: Uthman even when Bahij Nassim is here', R.placeholderFamily(['Bahij Nassim']) === 'Bahij Nassim' && R.placeholderFamily(['Bahij Nassim'], undefined, false) === R.UTHMAN_SUB_FONT);
   ok('Bahij Nassim is never bundled (no such file among the app\'s fonts)', !fs.readdirSync(FONTS).some((f) => /bahij/i.test(f)), fs.readdirSync(FONTS));
   ok('the phone\'s mpv: sub-font = Uthman (libass\'s family for missing fonts), its TrueType file in sub-fonts-dir', set['sub-font'] === R.DEFAULT_SUB_FONT && set['sub-fonts-dir'] === '/d' && put.length === 2 && put.every((x) => Buffer.from(x.b64, 'base64').readUInt32BE(0) === 0x00010000) && /latin/.test(put[1].name), { set, n: put.length });
   const M = await load('player/mpvOptions.ts'); const X = require('../desktop/extcmd.cjs');

@@ -4000,12 +4000,12 @@ export const ja: Partial<Strings> = {
   fontsFindHint: "見つからないフォントをフォントフォルダーに入れると、次回から使われます。",
   fontsAddFolder: "フォントフォルダーを追加",
   volBoost: "ブースト",
-  phAuto: "既定のアラビア語フォントを自動で取得",
-  phAutoHint: "アラビア語字幕で必要になったとき、この端末に {name} を一度だけ取得します",
-  phPresent: "{name} はこの端末にあります",
-  phFetching: "{name} を取得中…",
-  phFailed: "{name} を取得できませんでした。フォントフォルダーにファイルを追加できます。",
-  phNone: "{name} はまだこの端末にありません。{fallback} を使用中",
+  phAuto: "アラビア語字幕に {name} を使う",
+  phAutoHint: "アラビア語字幕のメインフォント。アプリには同梱されず、この端末に前もって一度だけ取得します。オフ: {fallback} を使用します。",
+  phPresent: "{name} はこの端末にあり、アラビア語字幕に使用中",
+  phFetching: "{name} を取得中…届くまで {fallback} を使用",
+  phFailed: "{name} を取得できませんでした{why}。それまで {fallback} を使用します。",
+  phNone: "{name} はまだこの端末にありません。届くまで {fallback} を使用",
   phRetry: "再試行",
   phGetNow: "今すぐ取得",
   vsType: "値を入力",
@@ -4550,4 +4550,10 @@ export const ja: Partial<Strings> = {
   pcxDownloadCant: "この動画はここからダウンロードできません。",
   pcxDownloadStarted: "⁨{name}⁩ をダウンロード中",
   // (PCX-P10) END
+  // (BN1) Bahij Nassim, the main Arabic subtitle font
+  phOff: "オフ: アラビア語字幕は {fallback} を使用",
+  phRemoved: "{name} を削除しました。アラビア語字幕は {fallback} を使用",
+  phWhyOffline: "接続なし",
+  phWhyCheck: "提供元が確認ページを表示",
+  // (BN1) END
 };

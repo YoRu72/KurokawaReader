@@ -11,7 +11,7 @@ const load = async (contents) => { const out = await esb.build({ stdin: { conten
 
 (async () => {
   global.window = global; const ls = new Map(); global.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) };
-  const M = await load("export * from './fontCover'; export * from './subFallback'; export * as E from './subEngine'; export { DEFAULT_SUB_FONT } from './fontResolve'; export { getPrefs, updatePrefs } from './prefs';");
+  const M = await load("export * from './fontCover'; export * from './subFallback'; export * as E from './subEngine'; export { DEFAULT_SUB_FONT, UTHMAN_SUB_FONT } from './fontResolve'; export { getPrefs, updatePrefs } from './prefs';");
   const AR = 'هذا النصل يملك ماضياً مظلماً'; const EN = 'This blade has a dark past';
   // ---- the character map
   const ar = M.sampleOf(AR), en = M.sampleOf(EN);
@@ -22,9 +22,12 @@ const load = async (contents) => { const out = await esb.build({ stdin: { conten
   ok('a WOFF2 file or junk: not known (null)', M.covers(Buffer.from('wOF2xxxxxxxxxxxxxxxx'), en) === null && M.covers(Buffer.alloc(4), en) === null);
   // ---- the order
   const lib = (m) => async (f) => m[f.toLowerCase()] ?? null; const bytes = (m) => async (r) => m[r] ?? null;
-  const pick = (text, userFont, have = {}, b = {}) => M.pickFallback(text, { userFont, have: lib(have), bytes: bytes(b) });
+  const pick = (text, userFont, have = {}, b = {}, main) => M.pickFallback(text, { userFont, main, have: lib(have), bytes: bytes(b) });
   ok('Arabic, nothing chosen, no placeholder → the app\'s Uthman', (await pick(AR, '')).family === M.DEFAULT_SUB_FONT);
   ok('Arabic, the placeholder on the device → the placeholder', (await pick(AR, '', { 'bahij nassim': 'db:1' })).family === 'Bahij Nassim');
+  ok('Arabic, a style\'s named font missing, Bahij Nassim here → Bahij Nassim (the main Arabic face), not Uthman', (await pick(AR, '', { 'bahij nassim': 'db:1', 'kfgqpc uthman taha naskh': 'bundled' })).family === 'Bahij Nassim');
+  ok('Arabic, Bahij Nassim here but its switch off → Uthman', (await pick(AR, '', { 'bahij nassim': 'db:1' }, {}, false)).family === M.UTHMAN_SUB_FONT);
+  ok('Arabic, the user\'s font without Arabic letters, Bahij Nassim here → Bahij Nassim', (await pick(AR, 'Caladea', { caladea: 'db:2', 'bahij nassim': 'db:1' }, { 'db:2': CAL })).family === 'Bahij Nassim');
   ok('Latin, nothing chosen → the app\'s Inter (not Uthman, which has no Latin letters)', (await pick(EN, '')).family === 'Inter');
   ok('Latin, the user\'s font with those letters → his font', (await pick(EN, 'Caladea', { caladea: 'db:2' }, { 'db:2': CAL })).family === 'Caladea');
   ok('Arabic, the user\'s font without Arabic letters → not his font: the placeholder / Uthman', (await pick(AR, 'Caladea', { caladea: 'db:2' }, { 'db:2': CAL })).family === M.DEFAULT_SUB_FONT);

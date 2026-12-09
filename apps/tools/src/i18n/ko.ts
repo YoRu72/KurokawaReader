@@ -4000,12 +4000,12 @@ export const ko: Partial<Strings> = {
   fontsFindHint: "없는 글꼴을 글꼴 폴더에 넣으면 다음부터 사용됩니다.",
   fontsAddFolder: "글꼴 폴더 추가",
   volBoost: "부스트",
-  phAuto: "기본 아랍어 글꼴 자동으로 받기",
-  phAutoHint: "아랍어 자막에 필요할 때 이 기기에 {name}을(를) 한 번 받습니다",
-  phPresent: "{name}이(가) 이 기기에 있습니다",
-  phFetching: "{name} 받는 중…",
-  phFailed: "{name}을(를) 받지 못했습니다. 글꼴 폴더에 파일을 넣을 수 있습니다.",
-  phNone: "{name}이(가) 아직 이 기기에 없어 {fallback}을(를) 사용합니다",
+  phAuto: "아랍어 자막에 {name} 사용",
+  phAutoHint: "아랍어 자막의 기본 글꼴입니다. 앱에 포함되지 않으며, 이 기기에 미리 한 번 받습니다. 끄면 {fallback}을(를) 사용합니다.",
+  phPresent: "{name}이(가) 이 기기에 있으며 아랍어 자막에 사용됩니다",
+  phFetching: "{name} 받는 중… 받을 때까지 {fallback}을(를) 사용합니다",
+  phFailed: "{name}을(를) 받지 못했습니다{why}. 그때까지 {fallback}을(를) 사용합니다.",
+  phNone: "{name}이(가) 아직 이 기기에 없어 받을 때까지 {fallback}을(를) 사용합니다",
   phRetry: "다시 시도",
   phGetNow: "지금 받기",
   vsType: "값 입력",
@@ -4550,4 +4550,10 @@ export const ko: Partial<Strings> = {
   pcxDownloadCant: "이 동영상은 여기서 다운로드할 수 없습니다.",
   pcxDownloadStarted: "⁨{name}⁩ 다운로드 중",
   // (PCX-P10) END
+  // (BN1) Bahij Nassim, the main Arabic subtitle font
+  phOff: "꺼짐: 아랍어 자막은 {fallback}을(를) 사용합니다",
+  phRemoved: "{name}을(를) 삭제했습니다. 아랍어 자막은 {fallback}을(를) 사용합니다",
+  phWhyOffline: "연결 없음",
+  phWhyCheck: "소스가 확인 페이지를 표시함",
+  // (BN1) END
 };

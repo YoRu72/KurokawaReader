@@ -6,6 +6,7 @@ import { db, uid } from '../db';
 import { getSettings } from '../settings';
 import { readLocal } from './files';
 import { getPrefs, updatePrefs } from './prefs';
+import { PLACEHOLDER_AR } from './fontResolve';
 
 export interface FontEntry { id: string; file: string; families: string[]; size: number }
 // (v2: the PostScript name (6) read too, and the whole folder walked — the older indexes are read again once.)
@@ -61,6 +62,8 @@ export async function removeFontWithUndo(x: FontEntry, redraw: () => void): Prom
 /** The subtitle font chosen was this one, and no other file has its family now: the choice goes back to the default
  *  (the picker is never left on a font that is gone). */
 export async function afterRemoval(x: FontEntry): Promise<boolean> {
+  // (The main Arabic font removed by hand: kept so — not fetched again by itself —, the player back on Uthman at once.)
+  if (x.families.some((n) => PLACEHOLDER_AR.some((w) => w.toLowerCase() === n.trim().toLowerCase()))) void (async () => { const [P, SF] = await Promise.all([import('./placeholderFont'), import('./subFont')]); P.markRemoved(); await SF.refreshPlaceholder(); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { placeholder: true } })); })().catch(() => undefined);
   const fam = getPrefs().subFont; if (!fam || !x.families.some((n) => n.toLowerCase() === fam.toLowerCase())) return false;
   const has = (l: { families: string[] }[]) => l.some((y) => y.families.some((n) => n.toLowerCase() === fam.toLowerCase()));
   if (has(await library()) || has((await folderIndex().catch(() => null)) ?? [])) return false;

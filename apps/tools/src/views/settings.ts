@@ -598,7 +598,7 @@ export function addonFields(into: HTMLElement, list: AddonEntry[], lang: string)
   }
 }
 
-/** The Player add-on's subtitle fonts (PL1): the default subtitle font (the app's Uthman unless another is chosen),
+/** The Player add-on's subtitle fonts (PL1): the default subtitle font (Bahij Nassim, Uthman while it is absent, unless another is chosen),
  *  the reader's font folder — a computer's path, or a phone's folder chosen with the system picker and kept —, with
  *  how many fonts it holds, Rescan, Change, Forget and the list of them; a computer's installed fonts; font files
  *  added to the app one by one. */

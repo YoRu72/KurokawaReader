@@ -1,9 +1,9 @@
 // The face a styled subtitle's missing fonts are drawn in — and, with «Never use system fonts for subtitles» on (the
 // default), the fonts only the device's system has: the user's chosen subtitle font when it has the text's letters,
-// else for Arabic-script text the placeholder (Bahij Nassim) when the device has it, then the app's own Uthman Taha
-// Naskh; for any other script the app's own Inter. Never an installed system font, never the renderer's own guess.
+// else for Arabic-script text the main Arabic font (Bahij Nassim) when the device has it, else the app's own Uthman Taha
+// Naskh meanwhile; for any other script the app's own Inter. Never an installed system font, never the renderer's own guess.
 import { getPrefs } from './prefs';
-import { DEFAULT_SUB_FONT, PLACEHOLDER_AR } from './fontResolve';
+import { UTHMAN_SUB_FONT, PLACEHOLDER_AR } from './fontResolve';
 import { covers, sampleOf } from './fontCover';
 
 /** The rule: on unless the user turned it off. */
@@ -21,12 +21,12 @@ export const LATIN_DEFAULT = 'Inter';
 export interface FallbackFace { family: string; ref: 'bundled' | 'latin' | string }
 /** Pure: the family chosen from what is there. `have`: a family's font reference among the app's fonts and the user's
  *  folder (null when absent); `bytes`: its bytes for the letters check (null: not known, taken). */
-export async function pickFallback(text: string, o: { userFont: string; have: (family: string) => Promise<string | null>; bytes: (ref: string) => Promise<Uint8Array | null> }): Promise<FallbackFace> {
+export async function pickFallback(text: string, o: { userFont: string; /** The main Arabic font wanted (its switch on). */ main?: boolean; have: (family: string) => Promise<string | null>; bytes: (ref: string) => Promise<Uint8Array | null> }): Promise<FallbackFace> {
   const cps = sampleOf(text, 40); const arabic = arabicLine(text);
   if (o.userFont) { const ref = await o.have(o.userFont).catch(() => null); if (ref) { const b = await o.bytes(ref).catch(() => null); if (!b || covers(b, cps) !== false) return { family: o.userFont, ref }; } }
   if (arabic) {
-    for (const ph of PLACEHOLDER_AR) { const ref = await o.have(ph).catch(() => null); if (ref) return { family: ph, ref }; }
-    return { family: DEFAULT_SUB_FONT, ref: 'bundled' };
+    if (o.main !== false) for (const ph of PLACEHOLDER_AR) { const ref = await o.have(ph).catch(() => null); if (ref) return { family: ph, ref }; }
+    return { family: UTHMAN_SUB_FONT, ref: 'bundled' };
   }
   return { family: LATIN_DEFAULT, ref: 'latin' };
 }
@@ -79,7 +79,7 @@ export async function haveFamily(family: string): Promise<string | null> {
 /** The fallback for this subtitle text, with the app's places. */
 export async function fallbackFor(text: string): Promise<FallbackFace> {
   const FS = await import('./fontSources');
-  return pickFallback(text, { userFont: getPrefs().subFont, have: haveFamily, bytes: (r) => FS.fontBytes(r) });
+  return pickFallback(text, { userFont: getPrefs().subFont, main: getPrefs().subFontAutoGet !== false, have: haveFamily, bytes: (r) => FS.fontBytes(r) });
 }
 /** The fallback as a file for libass (clips, Capture, GIFs): its family, a file name and its bytes. A WOFF/WOFF2 font
  *  (which libass cannot read) gives way to the app's own for the script. */
@@ -87,5 +87,5 @@ export async function fallbackFile(text: string): Promise<{ family: string; name
   const FS = await import('./fontSources'); const fb = await fallbackFor(text);
   if (fb.ref !== 'bundled' && fb.ref !== 'latin') { const b = await FS.fontBytes(fb.ref).catch(() => null); if (b && b.length > 12 && !(b[0] === 0x77 && b[1] === 0x4f && b[2] === 0x46)) return { family: fb.family, name: `KT-Fallback-${fb.family.replace(/[^\w-]+/g, '_').slice(0, 40)}.ttf`, bytes: b }; }
   if (fb.ref === 'latin' || (fb.ref !== 'bundled' && !arabicLine(text))) return { family: LATIN_DEFAULT, name: FS.LATIN_FILE, bytes: await FS.latinFileBytes() };
-  return { family: DEFAULT_SUB_FONT, name: FS.BUNDLED_FILE, bytes: await FS.bundledFileBytes() };
+  return { family: UTHMAN_SUB_FONT, name: FS.BUNDLED_FILE, bytes: await FS.bundledFileBytes() };
 }

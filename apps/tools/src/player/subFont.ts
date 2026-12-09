@@ -8,21 +8,23 @@ import { ktPlugin } from '../native';
 import { getPrefs, updatePrefs } from './prefs';
 import { db } from '../db';
 import { assWithFont } from './assFont';
-import { DEFAULT_SUB_FONT, PLACEHOLDER_AR } from './fontResolve';
+import { UTHMAN_SUB_FONT, PLACEHOLDER_AR, setDefaultSubFont } from './fontResolve';
 export { assWithFont };
-/** (PLY2) The placeholder in force: «Bahij Nassim» when the device has it (the app's fonts, the fonts folder), else
- *  the app's Uthman. Read again after a folder scan or a font added (refreshPlaceholder). */
-let placeholderNow = DEFAULT_SUB_FONT;
+/** (PLY2) The default face in force: the main Arabic font «Bahij Nassim» when the device has it (the app's fonts, the
+ *  fonts folder) and its switch is on, else the app's Uthman meanwhile. Read again after a folder scan or a font added
+ *  (refreshPlaceholder); fontResolve.ts DEFAULT_SUB_FONT follows it. */
+let placeholderNow = UTHMAN_SUB_FONT;
 export async function refreshPlaceholder(): Promise<string> {
   try {
     const F = await import('./fonts'); const { placeholderFamily } = await import('./fontResolve');
     const names = [...(await F.library()).flatMap((x) => x.families), ...((await F.folderIndex().catch(() => null)) ?? []).flatMap((x) => x.families)];
-    placeholderNow = placeholderFamily(names);
+    placeholderNow = placeholderFamily(names, PLACEHOLDER_AR, getPrefs().subFontAutoGet !== false);
   } catch { /* the app's own */ }
+  setDefaultSubFont(placeholderNow);
   return placeholderNow;
 }
 export const placeholderFont = (): string => placeholderNow;
-/** The subtitle font in use: the reader's choice, else the placeholder (Bahij Nassim when present, else Uthman). */
+/** The subtitle font in use: the reader's choice, else Bahij Nassim (Uthman while it is not on the device). */
 export const effectiveFont = (): string => getPrefs().subFont || placeholderNow;
 
 const FONT_ACCEPT = '.ttf,.otf,.ttc,.otc,.woff,.woff2';
@@ -36,7 +38,7 @@ export function ensureFace(family: string): Promise<boolean> {
   if (!p) {
     p = (async () => {
       let bytes: ArrayBuffer | null = null;
-      if (family.toLowerCase() === DEFAULT_SUB_FONT.toLowerCase()) { const FS = await import('./fontSources'); bytes = (await FS.bundledBytes()).buffer as ArrayBuffer; }
+      if (family.toLowerCase() === UTHMAN_SUB_FONT.toLowerCase()) { const FS = await import('./fontSources'); bytes = (await FS.bundledBytes()).buffer as ArrayBuffer; }
       else {
         const F = await import('./fonts'); const f = (await F.library()).find((x) => x.families.some((n) => n.toLowerCase() === family.toLowerCase()));
         if (f) { const blob = await db.getFile(`font:${f.id}`); if (blob) bytes = await blob.arrayBuffer(); }
@@ -145,8 +147,8 @@ export async function mpvFontChanged(set: (name: string, value: string) => void)
  */
 export function fontRows(changed: () => void): HTMLElement[] {
   const name = h('span', { class: 'sub-font-now', dir: 'auto' });
-  const show = () => { const f = getPrefs().subFont; name.textContent = f || t('subFontBundled', { name: placeholderNow }); name.style.fontFamily = `"${f || placeholderNow}", sans-serif`; void ensureFace(f || placeholderNow); };
-  show();
+  const show = () => { const f = getPrefs().subFont; name.textContent = f || t('subFontBundled', { name: mainName() }); name.style.fontFamily = `"${f || placeholderNow}", sans-serif`; void ensureFace(f || placeholderNow); };
+  show(); void refreshPlaceholder().then(show);
   const choose = async () => {
     const F = await import('./fonts'); const sh = openSheet(t('subFont'), t('close'));
     const file = h('input', { type: 'file', multiple: true, hidden: true, ...(ktPlugin() ? {} : { accept: FONT_ACCEPT }), onchange: async (e: Event) => {
@@ -170,9 +172,9 @@ export function fontRows(changed: () => void): HTMLElement[] {
       }
       updatePrefs({ subFont: fam }); show(); changed(); void draw();
     };
-    const row = (fam: string, label: string, sub: string, extra?: HTMLElement) => { const on = getPrefs().subFont === fam; const r = h('div', { class: 'dest-row sub-font-row' + (on ? ' on' : ''), role: 'button', tabindex: 0, onclick: () => void pick(fam) }, icon(on ? 'check' : 'type'), h('span', { class: 'grow' }, h('span', { class: 'sub-font-sample', dir: 'auto', style: { fontFamily: `"${fam || placeholderNow}", sans-serif` } }, label), sub ? h('small', { class: 'src', dir: 'ltr' }, sub) : null), extra ?? null); void ensureFace(fam || placeholderNow); return r; };
-    // (PL1: the choice limited to the app's own face, the fonts added to the app and those of the reader's font folder;
-    // a search field for big folders. The default — Uthman Taha Naskh — first.)
+    const row = (fam: string, label: string, sub: string, extra?: HTMLElement) => { const on = getPrefs().subFont === fam; const r = h('div', { class: 'dest-row sub-font-row' + (on ? ' on' : ''), role: 'button', tabindex: 0, onclick: () => void pick(fam) }, icon(on ? 'check' : 'type'), h('span', { class: 'grow' }, h('span', { class: 'sub-font-sample', dir: 'auto', style: { fontFamily: `"${fam || placeholderNow}", sans-serif` } }, label), sub ? h('small', { class: 'src', dir: fam ? 'ltr' : 'auto' }, sub) : null), extra ?? null); void ensureFace(fam || placeholderNow); return r; };
+    // (PL1: the choice limited to the default, the fonts added to the app and those of the reader's font folder; a
+    // search field for big folders. The default — Bahij Nassim, Uthman while it is not here — first, with where it stands.)
     const q = h('input', { type: 'search', class: 'search-input small', dir: 'auto', placeholder: t('fontsSearch'), 'aria-label': t('fontsSearch'), oninput: () => void draw() }) as HTMLInputElement;
     const list = h('div', { class: 'dest-list kt-fontlist' }); sh.el.classList.add('p12-solid');
     sh.body.replaceChildren(h('p', { class: 'hint' }, t('subFontHint')), q, list, file, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal', onclick: () => file.click() }, icon('plus'), t('subFontAdd'))));
@@ -181,7 +183,7 @@ export function fontRows(changed: () => void): HTMLElement[] {
       const known = new Set(lib.flatMap((x) => x.families)); const folder = ((await F.folderIndex().catch(() => null)) ?? []).filter((x) => x.families[0] && !known.has(x.families[0]));
       const seen = new Set<string>();
       list.replaceChildren(
-        ...(hit(placeholderNow) ? [row('', t('subFontBundled', { name: placeholderNow }), t('subFontBundledHint'))] : []),
+        ...(hit(mainName()) || hit(placeholderNow) ? [row('', t('subFontBundled', { name: mainName() }), mainOn() ? (await phLine()).text : t('subFontBundledHint'))] : []),
         ...lib.filter((x) => hit(x.families[0] ?? x.file)).map((x) => row(x.families[0] ?? x.file, x.families[0] ?? x.file, `${x.file} · ${formatBytes(x.size)}`, iconButton('trash', t('remove'), (ev) => { ev.stopPropagation(); /* (undo-redo) held, with Undo */ void F.removeFontWithUndo(x, () => void draw()); }))),
         ...folder.filter((x) => hit(x.families[0]) && !seen.has(x.families[0]) && seen.add(x.families[0])).slice(0, 200).map((x) => row(x.families[0], x.families[0], x.path.split(/[\\/]/).pop() ?? '')),
         ...(cur && !known.has(cur) && !seen.has(cur) ? [row(cur, cur, t('subFontInstalled'))] : []),
@@ -201,21 +203,40 @@ export function noSystemRow(changed?: () => void): HTMLElement {
   return h('label', { class: 'row switch-row', 'data-row': 'subnosys' }, h('span', { class: 'grow' }, t('subNoSys'), h('small', { class: 'src', style: { display: 'block' } }, t('subNoSysHint'))),
     h('input', { type: 'checkbox', role: 'switch', checked: getPrefs().subNoSystemFonts !== false, onchange: (e: Event) => { updatePrefs({ subNoSystemFonts: (e.target as HTMLInputElement).checked }); changed?.(); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); } }));
 }
-/** (0.26.7) «Get the default Arabic font automatically» and where it stands: on the device, being fetched, or could not
- *  be fetched (with «Try again»). placeholderFont.ts. */
+/** The main Arabic font wanted (its switch on). */
+const mainOn = (): boolean => getPrefs().subFontAutoGet !== false;
+/** The default's name as the settings show it: Bahij Nassim, or Uthman when the user turned it off. */
+const mainName = (): string => (mainOn() ? PLACEHOLDER_AR[0] ?? placeholderNow : placeholderNow);
+/** Where the main Arabic font stands, in one line: on the device; being fetched / could not be fetched / not there yet
+ *  (Uthman meanwhile, with «Try again» / «Get it now»); removed by hand or turned off (Uthman). */
+async function phLine(): Promise<{ state: string; text: string; act?: 'retry' | 'get' }> {
+  const m = await import('./placeholderFont'); const name = PLACEHOLDER_AR[0] ?? ''; const fallback = UTHMAN_SUB_FONT; const st = m.placeholderState();
+  if (!mainOn()) return { state: 'off', text: t('phOff', { name, fallback }) };
+  if (placeholderNow.toLowerCase() === name.toLowerCase() || st.status === 'present') return { state: 'present', text: t('phPresent', { name }) };
+  if (st.status === 'fetching') return { state: 'fetching', text: t('phFetching', { name, fallback }) };
+  if (st.removed) return { state: 'removed', text: t('phRemoved', { name, fallback }), act: 'get' };
+  if (st.status === 'failed') { const why = st.why === 'offline' ? t('phWhyOffline') : st.why === 'challenge' ? t('phWhyCheck') : ''; return { state: 'failed', text: t('phFailed', { name, fallback, why: why ? ` (${why})` : '' }), act: 'retry' }; }
+  return { state: 'none', text: t('phNone', { name, fallback }), act: 'get' };
+}
+/** (0.26.7) The main Arabic font's switch and where it stands: on the device, being fetched, or could not be fetched
+ *  (Uthman meanwhile, with «Try again»). placeholderFont.ts. */
 function placeholderRows(): HTMLElement[] {
   const line = h('div', { class: 'row kt-ph-status', 'aria-live': 'polite' });
   // (No window listener per row: the status lines on screen are kept weakly in a list placeholderFont.ts redraws when its
   // state changes — a closed sheet leaves nothing registered.)
-  void import('./placeholderFont').then((m) => m.watchStatus(line, drawPlaceholder));
-  return [h('label', { class: 'row switch-row' }, h('span', null, t('phAuto'), h('small', { class: 'src' }, t('phAutoHint', { name: PLACEHOLDER_AR[0] ?? '' }))), h('input', { type: 'checkbox', checked: getPrefs().subFontAutoGet !== false, onchange: (e: Event) => { updatePrefs({ subFontAutoGet: (e.target as HTMLInputElement).checked }); void import('./placeholderFont').then(() => drawPlaceholder(line)); } })), line];
+  void refreshPlaceholder().then(() => import('./placeholderFont')).then((m) => m.watchStatus(line, drawPlaceholder));
+  const toggled = async (on: boolean): Promise<void> => {
+    updatePrefs({ subFontAutoGet: on }); const m = await import('./placeholderFont');
+    // (Live: off → Uthman at once; on → Bahij Nassim when it is here, else fetched now.)
+    await refreshPlaceholder(); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { placeholder: true } })); drawPlaceholder(line);
+    if (on) void m.ensurePlaceholder({ ahead: true });
+  };
+  return [h('label', { class: 'row switch-row', 'data-row': 'ph-auto' }, h('span', null, t('phAuto', { name: PLACEHOLDER_AR[0] ?? '' }), h('small', { class: 'src' }, t('phAutoHint', { name: PLACEHOLDER_AR[0] ?? '', fallback: UTHMAN_SUB_FONT }))), h('input', { type: 'checkbox', role: 'switch', checked: mainOn(), onchange: (e: Event) => void toggled((e.target as HTMLInputElement).checked) })), line];
 }
-/** One status line drawn from the placeholder's state. */
+/** One status line drawn from the main font's state. */
 function drawPlaceholder(line: HTMLElement): void {
-  void import('./placeholderFont').then((m) => {
-    const fam = PLACEHOLDER_AR[0] ?? ''; const st = m.placeholderState(); const have = placeholderNow.toLowerCase() === fam.toLowerCase();
-    const text = have || st.status === 'present' ? t('phPresent', { name: fam }) : st.status === 'fetching' ? t('phFetching', { name: fam }) : st.status === 'failed' ? t('phFailed', { name: fam }) : t('phNone', { name: fam, fallback: DEFAULT_SUB_FONT });
-    line.dataset.state = have ? 'present' : st.status;
-    line.replaceChildren(h('small', { class: 'src grow', dir: 'auto' }, text), ...(!have && st.status !== 'fetching' && getPrefs().subFontAutoGet !== false ? [h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'ph-get', onclick: () => { void m.ensurePlaceholder({ force: true }); } }, icon('download'), st.status === 'failed' ? t('phRetry') : t('phGetNow'))] : []));
+  void import('./placeholderFont').then(async (m) => {
+    const x = await phLine(); line.dataset.state = x.state;
+    line.replaceChildren(h('small', { class: 'src grow', dir: 'auto' }, x.text), ...(x.act ? [h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'ph-get', onclick: () => { void m.ensurePlaceholder({ force: true }); } }, icon(x.act === 'retry' ? 'refresh' : 'download'), x.act === 'retry' ? t('phRetry') : t('phGetNow'))] : []));
   });
 }

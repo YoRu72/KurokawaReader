@@ -2,13 +2,15 @@
 // on the device and did not come with it (font files in the download, a video's attached fonts) are asked of the
 // engine in the background, at low priority — after any family a playing video waits for. The switch, the miss cache
 // and the connection are the engine's; on a phone, nothing is fetched over mobile data for a download. Each download
-// once. Called from the «download finished» path (downloads/done.ts); loaded only then.
+// once. And the main Arabic subtitle font (Bahij Nassim, placeholderFont.ts) fetched ahead when a video or a subtitle
+// is done (its own switch, not over mobile data). Called from the «download finished» path (downloads/done.ts); loaded
+// only then.
 import type { Task } from '../../engine/types';
 import type { FontState } from './index';
 import { normFamily } from './normalise';
 
 const SUB = /\.(ass|ssa)$/i; const FONT = /\.(ttf|otf|ttc|otc)$/i;
-const VIDEO = /\.(mkv|mka|mks)$/i;
+const VIDEO = /\.(mkv|mka|mks)$/i; const PLAYABLE = /\.(mkv|mp4|m4v|webm|avi|mov|ts|ass|ssa|srt|vtt)$/i;
 const MAX_SUBS = 24; const MAX_SUB_BYTES = 8 << 20; const MAX_FONTS = 120; const MAX_FONT_BYTES = 40 << 20;
 
 export interface PrefetchDeps {
@@ -23,6 +25,8 @@ export interface PrefetchDeps {
   enabled(): Promise<boolean>;
   /** A phone on mobile data (nothing fetched for a download then). */
   metered(): boolean;
+  /** The main Arabic subtitle font fetched ahead (placeholderFont.ts). */
+  mainFont(): Promise<unknown>;
 }
 
 const defaults = (): PrefetchDeps => ({
@@ -37,6 +41,7 @@ const defaults = (): PrefetchDeps => ({
     const c = (navigator as unknown as { connection?: { saveData?: boolean; metered?: boolean; type?: string } }).connection;
     return phone && !!(c && (c.saveData || c.metered || c.type === 'cellular'));
   },
+  mainFont: async () => (await import('../placeholderFont')).ensurePlaceholder({ ahead: true }),
 });
 
 /** A finished download's whole files on the disk (a torrent of several files under its own folder); none in a
@@ -52,16 +57,17 @@ const decode = (b: Uint8Array): string => {
   return new TextDecoder().decode(b).replace(/^﻿/, '');
 };
 
-const asked = new Set<string>();
+const asked = new Set<string>(); const mainAsked = new Set<string>();
 /** (Tests) Downloads forgotten. */
-export const _forget = (): void => { asked.clear(); };
+export const _forget = (): void => { asked.clear(); mainAsked.clear(); };
 
 /** The missing fonts of a finished download's subtitles asked for at low priority; what the engine made of them, or
  *  null when nothing was asked (no subtitle, the feature off, mobile data, asked before). */
 export async function prefetchFor(x: Task, d: Partial<PrefetchDeps> = {}): Promise<Record<string, FontState> | null> {
   const D: PrefetchDeps = { ...defaults(), ...d };
-  if (asked.has(x.id)) return null;
-  const files = wholeFiles(x); const subs = files.filter((f) => SUB.test(f.path) && f.size <= MAX_SUB_BYTES).slice(0, MAX_SUBS);
+  const files = wholeFiles(x);
+  if (!mainAsked.has(x.id) && (PLAYABLE.test(x.name) || x.files.some((f) => PLAYABLE.test(f.path))) && !D.metered()) { mainAsked.add(x.id); void D.mainFont().catch(() => undefined); }
+  if (asked.has(x.id)) return null; const subs = files.filter((f) => SUB.test(f.path) && f.size <= MAX_SUB_BYTES).slice(0, MAX_SUBS);
   if (!subs.length) return null;
   asked.add(x.id);
   if (!(await D.enabled().catch(() => false)) || D.metered()) return null;

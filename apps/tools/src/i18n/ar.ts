@@ -5088,12 +5088,12 @@ export const ar: Partial<Strings> = {
   fontsFindHint: "ضَعِ الخطوط المفقودة في مجلد خطوطك، تُستعمَلْ في المرّة القادمة.",
   fontsAddFolder: "إضافة مجلد خطوط",
   volBoost: "تضخيم",
-  phAuto: "جلب الخط العربي الافتراضي تلقائيًّا",
-  phAutoHint: "يُجلَب ⁨{name}⁩ مرةً واحدة على هذا الجهاز حين تحتاج إليه ترجمةٌ عربية",
-  phPresent: "⁨{name}⁩ موجود على هذا الجهاز",
-  phFetching: "جارٍ جلب ⁨{name}⁩…",
-  phFailed: "تعذّر جلب ⁨{name}⁩، ولك أن تضيف ملفَّه إلى مجلد خطوطك.",
-  phNone: "⁨{name}⁩ ليس على هذا الجهاز بعد، فيُستعمَل ⁨{fallback}⁩",
+  phAuto: "استعمال ⁨{name}⁩ للترجمات العربية",
+  phAutoHint: "خطّ الترجمة العربية الأساسي. لا يأتي مع التطبيق، بل يُجلَب مرةً واحدة على هذا الجهاز مسبقًا. إن أُطفئ يُستعمَل ⁨{fallback}⁩.",
+  phPresent: "⁨{name}⁩ موجود على هذا الجهاز ويُستعمَل للترجمات العربية",
+  phFetching: "جارٍ جلب ⁨{name}⁩… ويُستعمَل ⁨{fallback}⁩ حتى يصل",
+  phFailed: "تعذّر جلب ⁨{name}⁩{why}، فيُستعمَل ⁨{fallback}⁩ إلى حينه.",
+  phNone: "⁨{name}⁩ ليس على هذا الجهاز بعد، فيُستعمَل ⁨{fallback}⁩ حتى يصل",
   phRetry: "أعد المحاولة",
   phGetNow: "اجلبه الآن",
   vsType: "اكتب قيمة",
@@ -5636,4 +5636,10 @@ export const ar: Partial<Strings> = {
   pcxDownloadCant: "لا يمكن تنزيل هذا الفيديو من هنا.",
   pcxDownloadStarted: "جارٍ تنزيل ⁨{name}⁩",
   // (PCX-P10) END
+  // (BN1) Bahij Nassim, the main Arabic subtitle font
+  phOff: "مُطفأ: تُكتَب الترجمات العربية بـ⁨{fallback}⁩",
+  phRemoved: "حذفتَ ⁨{name}⁩، فتُكتَب الترجمات العربية بـ⁨{fallback}⁩",
+  phWhyOffline: "لا اتصال",
+  phWhyCheck: "عرض المصدر صفحة تحقّق",
+  // (BN1) END
 };

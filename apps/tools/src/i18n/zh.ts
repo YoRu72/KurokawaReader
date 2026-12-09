@@ -4000,12 +4000,12 @@ export const zh: Partial<Strings> = {
   fontsFindHint: "把缺少的字体放进你的字体文件夹，下次就会使用。",
   fontsAddFolder: "添加字体文件夹",
   volBoost: "增强",
-  phAuto: "自动获取默认阿拉伯语字体",
-  phAutoHint: "阿拉伯语字幕需要时，在此设备上获取一次 {name}",
-  phPresent: "{name} 已在此设备上",
-  phFetching: "正在获取 {name}…",
-  phFailed: "无法获取 {name}。你可以把它的文件放进字体文件夹。",
-  phNone: "{name} 尚未在此设备上，正在使用 {fallback}",
+  phAuto: "阿拉伯语字幕使用 {name}",
+  phAutoHint: "阿拉伯语字幕的主字体。它不随应用附带，会提前在此设备上获取一次。关闭时使用 {fallback}。",
+  phPresent: "{name} 已在此设备上，用于阿拉伯语字幕",
+  phFetching: "正在获取 {name}…送达前使用 {fallback}",
+  phFailed: "无法获取 {name}{why}。在此之前使用 {fallback}。",
+  phNone: "{name} 尚未在此设备上，送达前使用 {fallback}",
   phRetry: "重试",
   phGetNow: "立即获取",
   vsType: "输入数值",
@@ -4550,4 +4550,10 @@ export const zh: Partial<Strings> = {
   pcxDownloadCant: "无法从这里下载此视频。",
   pcxDownloadStarted: "正在下载 ⁨{name}⁩",
   // (PCX-P10) END
+  // (BN1) Bahij Nassim, the main Arabic subtitle font
+  phOff: "已关闭：阿拉伯语字幕使用 {fallback}",
+  phRemoved: "你已移除 {name}，阿拉伯语字幕使用 {fallback}",
+  phWhyOffline: "无网络连接",
+  phWhyCheck: "来源显示了验证页面",
+  // (BN1) END
 };

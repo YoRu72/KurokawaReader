@@ -7,7 +7,7 @@ import { db } from '../db';
 import { getSettings } from '../settings';
 import { readLocal } from './files';
 import { getPrefs } from './prefs';
-import { DEFAULT_SUB_FONT, resolveFonts, type FontFile, type FontKind, type FontReport } from './fontResolve';
+import { UTHMAN_SUB_FONT, resolveFonts, type FontFile, type FontKind, type FontReport } from './fontResolve';
 
 export interface FontContext {
   /** The video's own file (its attachments read by ffmpeg), when there is one on the device. */
@@ -65,7 +65,7 @@ export async function gatherFonts(ctx: FontContext): Promise<FontFile[]> {
   if (st.playerFontsDir) { const ix = (await F.folderIndex().catch(() => null)) ?? []; for (const x of ix) files.push({ kind: 'folder', names: x.families, ref: `path:${x.path}`, size: x.size }); }
   // (A computer's installed fonts only with «Never use system fonts for subtitles» off — subFallback.ts.)
   if (st.playerSystemFonts !== false && getPrefs().subNoSystemFonts === false && window.kurokawaTools) for (const x of await F.systemFonts().catch(() => [])) files.push({ kind: 'computer', names: x.families, ref: `path:${x.path}`, size: x.size });
-  files.push({ kind: 'bundled', names: [DEFAULT_SUB_FONT, 'KT Uthman', 'Uthman Taha Naskh'], ref: BUNDLED_REF });
+  files.push({ kind: 'bundled', names: [UTHMAN_SUB_FONT, 'KT Uthman', 'Uthman Taha Naskh'], ref: BUNDLED_REF });
   return files;
 }
 
@@ -112,7 +112,7 @@ export async function rendererFonts(ass: string, ctx: FontContext, made: string[
   const main = st.ar.length > st.other.length ? arF : otF; const url = await faceUrl(main).catch(() => null);
   for (const f of [arF, otF]) { const u = await faceUrl(f).catch(() => null); if (u && !urls.includes(u)) urls.push(u); }
   const faces = SB.styleFaces(ass, report.missing, (a) => (a ? arF : otF).family);
-  return { urls, fallback: url ? { name: main.family.toLowerCase(), url, family: main.family } : { name: DEFAULT_SUB_FONT.toLowerCase(), url: await bundledUrl(), family: DEFAULT_SUB_FONT }, report, faces };
+  return { urls, fallback: url ? { name: main.family.toLowerCase(), url, family: main.family } : { name: UTHMAN_SUB_FONT.toLowerCase(), url: await bundledUrl(), family: UTHMAN_SUB_FONT }, report, faces };
 }
 /** For ffmpeg/libass (saved frames, clips, Capture) and mpv: the found fonts' bytes by a file name, with the default
  *  font among them. */

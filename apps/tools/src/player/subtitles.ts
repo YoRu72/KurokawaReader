@@ -34,6 +34,8 @@ export type Subtitles = ReturnType<typeof subtitlesPart>;
 /** The styled renderer could not load (its files missing, no WebAssembly): styled subtitles drawn as plain lines — said
  *  once per app run. */
 let assPlainNoted = false;
+/** The main Arabic font fetched ahead once a run (the first player open). */
+let phAhead = false;
 function noteAssPlain(): void { if (assPlainNoted) return; assPlainNoted = true; toast(t('subAssPlain'), 'info', 7000); }
 export function subtitlesPart(c: SubsCtx) {
   const { P, src, video, mpv, root, title, subBox, subTop, assCanvas, key, mem, firstFrame, flashText, seekTo, drawCustom } = c;
@@ -196,7 +198,7 @@ export function subtitlesPart(c: SubsCtx) {
     if (tr?.ass && !getPrefs().subAssOverride && !mpv) { await firstFrame; if (current !== tr || c.gone()) return; }
     if (tr?.ass && !getPrefs().subAssOverride) {
       // (One resolver for every drawer — fontSources.ts: each named font from the video, beside it, the reader's
-      // folder, the computer, the app; the default — Uthman Taha Naskh — for a name found nowhere, never the
+      // folder, the computer, the app; the default — Bahij Nassim, Uthman Taha Naskh meanwhile — for a name found nowhere, never the
       // renderer's own Latin-only face. The addresses made here are let go with the renderer.)
       const FS = await import('./fontSources'); const made: string[] = [];
       const rf = await FS.rendererFonts(styled, await fontCtx(tr), made).catch(() => null); if (c.gone()) { for (const u of made) URL.revokeObjectURL(u); return; } trackFonts.push(...made);
@@ -239,14 +241,14 @@ export function subtitlesPart(c: SubsCtx) {
     } catch { /* no report */ }
   }
   mpv?.onTracks(() => void inFileReport());
-  /** (0.26.7) An Arabic subtitle drawn in the default font (no font of the user's, or fonts the subtitle names that are
-   *  missing): the Arabic placeholder fetched in the background when it is not on the device (placeholderFont.ts). */
+  /** (0.26.7) An Arabic subtitle: the main Arabic font (Bahij Nassim) fetched in the background when it is not on the
+   *  device (placeholderFont.ts) — the default face, and the fallback of a chosen font without Arabic letters. */
   function wantPlaceholder(): void {
     const P = getPrefs(); if (P.subFontAutoGet === false) return;
     let arabic = false;
     if (current) arabic = /^ar/i.test(current.lang ?? '') || current.cues.slice(0, 40).some((x) => /[\u0600-\u06FF]{3}/.test(x.text));
     else if (mpv) { const sid = mpv.sid(); const tr = sid ? mpv.tracks().find((x) => x.type === 'sub' && x.id === sid) : undefined; arabic = !!tr && /^(ar|ara)$/i.test(tr.lang ?? ''); }
-    if (!arabic || (P.subFont && !(fontReport?.missing.length))) return;
+    if (!arabic) return;
     void import('./placeholderFont').then((m) => m.ensurePlaceholder()).catch(() => undefined);
   }
   mpv?.onTracks(() => { wantPlaceholder(); const sid = mpv.sid(); const tr = sid ? mpv.tracks().find((x) => x.type === 'sub' && x.id === sid) : undefined; if (tr || current) void import('./subFont').then((SF) => SF.mpvScriptFont(current ? /^ar/i.test(current.lang ?? '') || current.cues.slice(0, 40).some((x) => /[\u0600-\u06FF]{3}/.test(x.text)) : /^(ar|ara)$/i.test(tr?.lang ?? ''), (n, v) => mpv.set(n, v))); });
@@ -264,6 +266,10 @@ export function subtitlesPart(c: SubsCtx) {
   // rebuilds its renderer once — the track stays on —; the page's styled renderer is built again.
   const onFontsReady = (e: Event) => { if (c.gone()) { window.removeEventListener('kt-fonts-ready', onFontsReady); return; } if ((e as CustomEvent<{ placeholder?: boolean }>).detail?.placeholder && !getPrefs().subFont) { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); fontChanged(); return; } if (mpv && (e as CustomEvent<{ online?: boolean }>).detail?.online) { if (current?.ass) { const tr = current; void import('./subFont').then((SF) => reportFonts(tr, SF.styledText(tr.ass!))); } else { inFileFor = 0; void inFileReport(); } } else if (mpv) { void import('./subFont').then((SF) => SF.mpvFontsReady((n, v) => mpv.set(n, v))); inFileFor = 0; void inFileReport(); } else if (current?.ass) void useTrack(current); };
   window.addEventListener('kt-fonts-ready', onFontsReady);
+  // (The main Arabic font: which face is here read at once — the plain lines follow —, and fetched ahead in the
+  // background at the first player open, never blocking playback.)
+  void import('./subFont').then((SF) => SF.refreshPlaceholder()).then(() => { if (!c.gone() && !getPrefs().subFont) { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); } }).catch(() => undefined);
+  if (!phAhead && getPrefs().subFontAutoGet !== false) { phAhead = true; window.setTimeout(() => { if (getPrefs().subFontAutoGet !== false) void import('./placeholderFont').then((m) => m.ensurePlaceholder({ ahead: true })).catch(() => undefined); }, 1500); }
   function cycleSub() { byHand(); if (!tracks.length) { void subsSheet(); return; } const i = current ? tracks.indexOf(current) : -1; const nx = tracks[i + 1] ?? null; void useTrack(nx); if (nx) { showChose(nx); flashText(nx.name); } }
   /* ---------- S1: which subtitle comes on by itself (subPick.ts), the show's memory (showMem.ts) ---------- */
   // (Nothing is turned on by itself once a subtitle was chosen by hand — the menu, a file, a search, T —, or this

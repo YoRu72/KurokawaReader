@@ -59,12 +59,12 @@ async function open(br, port, kind, lang) {
       await sub('subtitles');
       const r = await p.evaluate(() => ({ title: document.querySelector('.kt-fontdir-title')?.textContent, def: document.querySelector('[data-row="subfont"]')?.textContent, text: document.querySelector('#player').textContent }));
       ok(`${L} «Font folder on this computer»`, r.title === T('Font folder on this computer', 'مجلد الخطوط على هذا الحاسوب'), r.title);
-      ok(`${L} the default subtitle font is the app's Uthman`, /KFGQPC Uthman Taha Naskh/.test(r.def || ''), r.def);
+      ok(`${L} the default subtitle font is Bahij Nassim`, /Bahij Nassim/.test(r.def || ''), r.def);
       await p.waitForFunction((x) => document.querySelector('#player').textContent.includes(x), T('Fonts on this computer: 3', 'خطوط هذا الحاسوب، العدد: 3'), { timeout: 5000 }).catch(() => undefined);
       ok(`${L} «Fonts on this computer: 3» from both Windows font folders`, (await p.evaluate(() => document.querySelector('#player').textContent)).includes(T('Fonts on this computer: 3', 'خطوط هذا الحاسوب، العدد: 3')));
       await shot(p, `fonts-pc-${lang}`, '.set-sub[data-sub="subtitles"]');
       await p.tap('[data-row="subfont"]'); await p.waitForSelector('.sheet .kt-fontlist');
-      ok(`${L} the default font's picker: the bundled face first, a search field`, await p.evaluate(() => !!document.querySelector('.sheet input[type=search]') && /KFGQPC Uthman/.test(document.querySelector('.sheet .kt-fontlist .dest-row')?.textContent || '')));
+      ok(`${L} the default font's picker: the bundled face first, a search field`, await p.evaluate(() => !!document.querySelector('.sheet input[type=search]') && /Bahij Nassim/.test(document.querySelector('.sheet .kt-fontlist .dest-row')?.textContent || '')));
       await shot(p, `fonts-default-pc-${lang}`); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
       // ---- Shortcuts
       // (KEYS1: Shortcuts is a section of its own on a computer, right after General — no longer a group of Player.)

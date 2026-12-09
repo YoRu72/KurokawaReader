@@ -53,9 +53,9 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   // ---- the phone
   const web = http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(DIST, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' }[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); }).listen(0);
   const port = web.address().port; const br = await chromium.launch();
-  const phone = async (phMode, seedState) => {
+  const phone = async (phMode, seedState, o = {}) => {
     const ctx = await br.newContext({ viewport: { width: 412, height: 900 }, hasTouch: true, isMobile: true, colorScheme: 'dark' });
-    await ctx.addInitScript(([font64, page1, page2, challenge, phMode, seedState]) => {
+    await ctx.addInitScript(([font64, page1, page2, challenge, phMode, seedState, playerPrefs]) => {
       const listeners = {}; window.__emit = (ev, d) => (listeners[ev] || []).forEach((f) => f(d)); window.__calls = []; window.__http = [];
       const push = (x) => window.__calls.push(x);
       const task = { id: 't1', kind: 'http', name: 'Show 04.mkv', source: { url: 'https://x/f.mkv' }, dir: '/sdcard/Download', state: 'done', done: 100, total: 100, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: 'Show 04.mkv', size: 100, done: 100, priority: 1 }], addedAt: Date.now(), engine: 'native' };
@@ -79,13 +79,18 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
       if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
       localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', subLangs: ['ar'], lang: 'en', uiMode: 'dark' })); localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now()));
       if (seedState) localStorage.setItem('kt.placeholderFont', JSON.stringify(seedState));
-    }, [GOOD.toString('base64'), searchPage(FAM), fontPage('BahijNassim.ttf'), CHALLENGE, phMode, seedState]);
+      if (playerPrefs) localStorage.setItem('kt.player', JSON.stringify(playerPrefs));
+    }, [GOOD.toString('base64'), searchPage(FAM), fontPage('BahijNassim.ttf'), CHALLENGE, phMode, seedState, o.prefs || null]);
+    const p = await openPhone(ctx, o.lang || 'ara');
+    return { ctx, p };
+  };
+  const openPhone = async (ctx, lang) => {
     const p = await ctx.newPage(); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message));
     await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForSelector('.task-card', { timeout: 15000 });
     await p.click('.task-card button[aria-label="Play"]'); await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary');
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 });
-    await p.evaluate(() => { const e = window.__emit; e('mpv', { prop: 'duration', value: 1400 }); e('mpv', { event: 'loaded' }); e('mpv', { prop: 'track-list', value: JSON.stringify([{ id: 1, type: 'video', selected: true }, { id: 1, type: 'audio', selected: true }, { id: 1, type: 'sub', lang: 'ara', codec: 'subrip', title: 'Arabic', selected: true }]) }); e('mpv', { prop: 'sid', value: 1 }); e('mpv', { prop: 'pause', value: false }); });
-    return { ctx, p };
+    await p.evaluate((lang) => { const e = window.__emit; e('mpv', { prop: 'duration', value: 1400 }); e('mpv', { event: 'loaded' }); e('mpv', { prop: 'track-list', value: JSON.stringify([{ id: 1, type: 'video', selected: true }, { id: 1, type: 'audio', selected: true }, { id: 1, type: 'sub', lang, codec: 'subrip', title: 'Sub', selected: true }]) }); e('mpv', { prop: 'sid', value: 1 }); e('mpv', { prop: 'pause', value: false }); }, lang);
+    return p;
   };
   const status = (p) => p.evaluate(async () => { [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle/i.test(x.getAttribute('aria-label') || ''))?.click(); await new Promise((r) => setTimeout(r, 400)); document.querySelector('.sheet .kt-head-gear')?.click(); await new Promise((r) => setTimeout(r, 600)); const s = document.querySelector('.kt-ph-status'); const out = s ? { state: s.dataset.state, text: s.textContent } : null; document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()); return out; });
   // found
@@ -95,11 +100,28 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
     ok(`found: three requests (${c.filter((x) => x[0] === 'http').map((x) => x[1]).join(' ')})`, c.filter((x) => x[0] === 'http').length === 3, c.filter((x) => x[0] === 'http'));
     ok('…the player told: the new family written, its file put in mpv\'s folder, the renderer rebuilt', iFam > iHttp && iDir > iFam && c.some((x, i) => x[0] === 'put' && /Bahij/i.test(x[1])), c.filter((x) => x[0] !== 'http'));
     const st = await status(p); ok(`…the settings say it is on this device («${st && st.text}»)`, st && st.state === 'present' && /Bahij Nassim is on this device/.test(st.text), st);
-    ok('no page errors (found)', !p.errs.length, p.errs); await ctx.close(); }
+    ok('no page errors (found)', !p.errs.length, p.errs);
+    // (BN1) The player opened again: Bahij Nassim is here — the main face from the open on, nothing fetched again.
+    const p2 = await openPhone(ctx, 'ara'); await p2.waitForTimeout(2500); const c2 = await p2.evaluate(() => window.__calls);
+    ok('Bahij Nassim on the device: mpv opened with it (the default, before any line), no request', c2.find((x) => x[0] === 'open')?.[1] === 'Bahij Nassim' && !c2.some((x) => x[0] === 'http'), c2.slice(0, 6));
+    await ctx.close(); }
+  // (BN1) fetched ahead: a non-Arabic track — the main Arabic font still fetched in the background after the open
+  { const { ctx, p } = await phone('good', null, { lang: 'eng' }); await p.waitForFunction(() => window.__calls.some((x) => x[0] === 'put' && /Bahij/i.test(x[1])), null, { timeout: 15000 }).catch(() => undefined);
+    const c = await p.evaluate(() => window.__calls); const iOpen = c.findIndex((x) => x[0] === 'open'); const iHttp = c.findIndex((x) => x[0] === 'http');
+    ok('fetched ahead at the first player open (no Arabic line yet), after the open, once', iOpen >= 0 && iHttp > iOpen && c.filter((x) => x[0] === 'http').length === 3, c.slice(0, 8));
+    ok('no page errors (ahead)', !p.errs.length, p.errs); await ctx.close(); }
+  // (BN1) its switch off: Uthman, never fetched
+  { const { ctx, p } = await phone('good', null, { prefs: { subFontAutoGet: false } }); await p.waitForTimeout(3000); const c = await p.evaluate(() => window.__calls); const st = await status(p);
+    ok(`switch off: Uthman, no request («${st && st.text}»)`, c.find((x) => x[0] === 'open')?.[1] === 'KFGQPC Uthman Taha Naskh' && !c.some((x) => x[0] === 'http') && st && st.state === 'off' && /Uthman/.test(st.text), [c.slice(0, 4), st]);
+    await ctx.close(); }
+  // (BN1) removed by hand: not fetched again by itself; the line offers it
+  { const { ctx, p } = await phone('good', { status: 'none', removed: true, at: Date.now() }); await p.waitForTimeout(3000); const n = await p.evaluate(() => window.__http.length); const st = await status(p);
+    ok(`removed by hand: no request, Uthman said («${st && st.text}»)`, n === 0 && st && st.state === 'removed' && /Uthman/.test(st.text), [n, st]);
+    await ctx.close(); }
   // a check page
   { const { ctx, p } = await phone('challenge'); await p.waitForTimeout(2500);
     const h1 = await p.evaluate(() => window.__http.length); const st = await status(p);
-    ok(`a check page: stopped after ${h1} request, «could not be fetched»`, h1 === 1 && st && st.state === 'failed' && /could not be fetched/.test(st.text), [h1, st]);
+    ok(`a check page: stopped after ${h1} request, «could not be fetched»`, h1 === 1 && st && st.state === 'failed' && /could not be fetched \(the source showed a check page\)\. KFGQPC Uthman Taha Naskh is used until then\.Try again/.test(st.text), [h1, st]);
     await p.evaluate(() => { window.__emit('mpv', { prop: 'sid', value: 0 }); window.__emit('mpv', { prop: 'sid', value: 1 }); }); await p.waitForTimeout(1500);
     ok('…not asked again the same day', (await p.evaluate(() => window.__http.length)) === 1);
     ok('no page errors (check page)', !p.errs.length, p.errs); await ctx.close(); }

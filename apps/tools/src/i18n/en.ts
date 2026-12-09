@@ -5093,12 +5093,12 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   fontsFindHint: "Put the missing fonts in your font folder; they are used next time.",
   fontsAddFolder: "Add a fonts folder",
   volBoost: "Boost",
-  phAuto: "Get the default Arabic font automatically",
-  phAutoHint: "{name} is fetched once on this device when an Arabic subtitle needs it",
-  phPresent: "{name} is on this device",
-  phFetching: "Fetching {name}…",
-  phFailed: "{name} could not be fetched. You can add its file to your fonts folder.",
-  phNone: "{name} is not on this device yet; {fallback} is used",
+  phAuto: "Use {name} for Arabic subtitles",
+  phAutoHint: "The main Arabic subtitle font. It is not shipped with the app: it is fetched once on this device, ahead of time. Off: {fallback} is used.",
+  phPresent: "{name} is on this device and used for Arabic subtitles",
+  phFetching: "Getting {name}… {fallback} is used until it arrives",
+  phFailed: "{name} could not be fetched{why}. {fallback} is used until then.",
+  phNone: "{name} is not on this device yet; {fallback} is used until it arrives",
   phRetry: "Try again",
   phGetNow: "Get it now",
   vsType: "type a value",
@@ -5641,6 +5641,12 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   pcxDownloadCant: "This video cannot be downloaded from here.",
   pcxDownloadStarted: "Downloading ⁨{name}⁩",
   // (PCX-P10) END
+  // (BN1) Bahij Nassim, the main Arabic subtitle font
+  phOff: "Off: Arabic subtitles use {fallback}",
+  phRemoved: "You removed {name}; Arabic subtitles use {fallback}",
+  phWhyOffline: "no connection",
+  phWhyCheck: "the source showed a check page",
+  // (BN1) END
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

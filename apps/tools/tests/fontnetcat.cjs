@@ -135,7 +135,7 @@ function entry(id, family, o = {}) {
   const subText = '[Script Info]\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Pi Made Up,40\nStyle: Sign,Sigma Comes With,40\n\n[Events]\nFormat: Layer, Start, End, Style, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Default,hello\n';
   const disk = { '/dl/Show/Show - 01.mkv': Buffer.alloc(10), '/dl/Show/Show - 01.ass': Buffer.from(subText), '/dl/Show/Fonts/sigma.ttf': makeFont('Sigma Comes With') };
   const task = (id) => ({ id, kind: 'torrent', name: 'Show', dir: '/dl', state: 'done', files: [{ index: 0, path: 'Show - 01.mkv', size: 10, done: 10, priority: 1 }, { index: 1, path: 'Show - 01.ass', size: subText.length, done: subText.length, priority: 1 }, { index: 2, path: 'Fonts/sigma.ttf', size: 200, done: 200, priority: 1 }] });
-  const pdeps = (o = {}) => ({ read: async (p) => (disk[p] ? new Uint8Array(disk[p]) : null), missing: async () => ['Pi Made Up', 'Sigma Comes With'], fontsUsed: () => ['Pi Made Up', 'Sigma Comes With'], familyNames: M.familyNames, attached: async () => [], enabled: async () => prefs.enabled, metered: () => false, ...o });
+  let mainCalls = 0; const pdeps = (o = {}) => ({ mainFont: async () => { mainCalls++; }, read: async (p) => (disk[p] ? new Uint8Array(disk[p]) : null), missing: async () => ['Pi Made Up', 'Sigma Comes With'], fontsUsed: () => ['Pi Made Up', 'Sigma Comes With'], familyNames: M.familyNames, attached: async () => [], enabled: async () => prefs.enabled, metered: () => false, ...o });
   setup(); M.Pf._forget();
   // (A playing video's family asked at the same moment: it goes first.)
   const [pr, now] = await Promise.all([M.Pf.prefetchFor(task('t1'), pdeps()), M.ensureFonts(['Rho Made Up'])]);
@@ -151,6 +151,7 @@ function entry(id, family, o = {}) {
   ok('prefetch: a phone on mobile data — nothing asked', mob === null && M._queue().log.length === 0);
   const plain = await M.Pf.prefetchFor({ ...task('t4'), files: [task('t4').files[0]] }, pdeps());
   ok('prefetch: a download with no subtitle file — nothing asked', plain === null && M._queue().log.length === 0);
+  ok(`prefetch: the main Arabic subtitle font (Bahij Nassim) asked ahead once per finished download — not over mobile data (${mainCalls} for t1, t1 again, t2, t3 metered, t4)`, mainCalls === 3);
   ok('prefetch: a download\'s files at their paths (a torrent of several under its own folder)', M.Pf.wholeFiles(task('t5')).map((f) => f.path).join() === '/dl/Show/Show - 01.mkv,/dl/Show/Show - 01.ass,/dl/Show/Fonts/sigma.ttf' && M.Pf.wholeFiles({ ...task('t6'), dir: 'content://x' }).length === 0);
 
   // ---- stand-ins

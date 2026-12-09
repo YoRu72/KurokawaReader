@@ -6,15 +6,21 @@
 // missing. Matching is exact on a font's family, full or PostScript name (any case): never «the closest» font a
 // browser or a system would guess. Pure: the places are read elsewhere (fontSources.ts) and handed in. Tested alone.
 
-/** The player's default subtitle font: the app's own Uthman Taha Naskh (src/assets/fonts/UthmanTN1.woff2). */
-export const DEFAULT_SUB_FONT = 'KFGQPC Uthman Taha Naskh';
-/** (PLY2) The Arabic placeholder wanted first when the device has it (the user's folder, the app's fonts, a video's
- *  attachments) — never shipped with the app; the app's own Uthman only when none is there. */
+/** The app's own Arabic subtitle font, Uthman Taha Naskh (src/assets/fonts/UthmanTN1.woff2): only the stopgap while
+ *  the main one (PLACEHOLDER_AR) is not on the device — offline, its fetch failed, removed by hand or its switch off. */
+export const UTHMAN_SUB_FONT = 'KFGQPC Uthman Taha Naskh';
+/** The MAIN Arabic subtitle font: Bahij Nassim — never shipped with the app (its licence does not allow it), fetched
+ *  once on the device (placeholderFont.ts) or found there (the user's folder, the app's fonts, a video's attachments). */
 export const PLACEHOLDER_AR: readonly string[] = ['Bahij Nassim'];
-/** The placeholder family among the names present (any case), else the app's own default. */
-export function placeholderFamily(present: Iterable<string>, wanted: readonly string[] = PLACEHOLDER_AR): string {
+/** The player's default subtitle font in force (a live binding): Bahij Nassim when the device has it, else Uthman.
+ *  Set by subFont.ts refreshPlaceholder. */
+export let DEFAULT_SUB_FONT: string = UTHMAN_SUB_FONT;
+export const setDefaultSubFont = (f: string): void => { DEFAULT_SUB_FONT = f || UTHMAN_SUB_FONT; };
+/** The main family among the names present (any case), else the app's Uthman; Uthman too when the user turned it off. */
+export function placeholderFamily(present: Iterable<string>, wanted: readonly string[] = PLACEHOLDER_AR, on = true): string {
+  if (!on) return UTHMAN_SUB_FONT;
   const have = new Set([...present].map((x) => x.trim().toLowerCase()));
-  return wanted.find((w) => have.has(w.toLowerCase())) ?? DEFAULT_SUB_FONT;
+  return wanted.find((w) => have.has(w.toLowerCase())) ?? UTHMAN_SUB_FONT;
 }
 /** Where a font came from, in the order they are asked. */
 export type FontKind = 'file' | 'beside' | 'folder' | 'computer' | 'bundled';
