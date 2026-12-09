@@ -16,9 +16,9 @@ ok('bar: «Separate A/B button» right after Frames/A-B', C.barIds({ ...D, abSep
 ok('bar: separate A/B at the end with no Frames/A-B, never twice', C.barIds({ ...D, bar: ['speed'], abSeparate: true }, false).join() === 'speed,ab' && C.barIds({ ...D, bar: ['ab', 'frames'], abSeparate: true }, false).join() === 'ab,frames');
 // ---- a computer's slots
 const L = C.pcLayout(D); const ids = (s) => C.controlsInSlot(L, s).map((c) => c.id).join();
-ok('PC bottom-left: lock, back, play, forward, volume (prev/next only with a list)', ids('bottom-left') === 'lock,prev,frame-back,play-pause,frame-forward,next,volume', ids('bottom-left'));
+ok('PC bottom-left: lock, back, play, forward, volume (prev/next only with a list)', ids('bottom-left') === 'lock,prev,seek-back,play-pause,seek-forward,next,volume', ids('bottom-left'));
 ok('PC bottom-right: your buttons, +85, speed, Frames/A-B, Trim, Fit, capture, PiP, tools grid, full screen', ids('bottom-right') === 'custom,skip,speed,frames,cut,aspect,shot,pip,tools-grid,fullscreen', ids('bottom-right'));
-ok('PC top: back and title; clock, the top tools, subtitles, audio, batch, More', ids('top-left') === 'back,title' && ids('top-right') === 'clock,chapters,subs-menu,audio-menu,batch,more', ids('top-right'));
+ok('PC top: back and title; the top tools (chapters), subtitles, audio, batch, the clock, More', ids('top-left') === 'back,title' && ids('top-right') === 'chapters,subs-menu,audio-menu,batch,clock,more', ids('top-right'));
 ok('PC seek row: the times either side', ids('seek-leading') === 'time-start' && ids('seek-trailing') === 'time-end' && ids('bottom-center') === '');
 ok('PC: each id in exactly one slot', new Set(L.map((c) => c.id)).size === L.length);
 ok('PC: the bar\'s prefs move the right group', C.controlsInSlot(C.pcLayout({ ...D, bar: ['pip', 'speed'] }), 'bottom-right').map((c) => c.id).join() === 'custom,pip,speed,tools-grid,fullscreen');

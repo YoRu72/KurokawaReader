@@ -2,6 +2,8 @@ import { pk } from '../library/profiles';
 // The player's own preferences and per-video memory (position, chosen subtitle, speed, zoom, bookmarks), kept
 // apart from the app's settings; the keys are other players' ideas in the app's words.
 export type TapAction = 'seek' | 'playpause' | 'none' | 'chapter';
+/** The seek steps a computer's seek buttons offer (s). */
+export const SEEK_STEP_OPTIONS = [1, 3, 5, 10, 15, 30, 60, 90] as const;
 export type EqBands = [number, number, number, number, number, number, number, number, number, number];
 export interface PlayerPrefs {
   doubleTapSeek: number; swipeSeek: boolean; swipeVolume: boolean; swipeBrightness: boolean; longPressSpeed: number; pinchZoom: boolean;
@@ -18,7 +20,7 @@ export interface PlayerPrefs {
    *  the left), how far a swipe seeks, a swipe while holding for speed changing it, the held speed remembered. */
   tapLeft: TapAction; tapCentre: TapAction; tapRight: TapAction; swapSides: boolean; swipeSensitivity: number; holdSwipeSpeed: boolean; rememberHoldSpeed: boolean;
   /** Controls: how long they stay, the seek bar's previews, a clock on top, the seek time shown while seeking. */
-  controlsTimeout: number; /** A computer: a play or pause by key shows the bars (else they stay hidden). */ keyboardPauseShowsControls: boolean; seekPreview: boolean; /** A phone: seek previews made on battery too (else only while charging). */ seekPreviewBattery: boolean; showClock: boolean;
+  controlsTimeout: number; /** A computer: a play or pause by key shows the bars (else they stay hidden). */ keyboardPauseShowsControls: boolean; /** A computer: the seek buttons' steps (s) — back, forward —, the short and the long one (their menu, the keys). */ seekStepBack: number; seekStepFwd: number; seekStepShort: number; seekStepLong: number; seekPreview: boolean; /** A phone: seek previews made on battery too (else only while charging). */ seekPreviewBattery: boolean; showClock: boolean;
   /** The floating A|B marker (Capture's segments): auto = shown on a computer, hidden on a phone until switched on. */
   abMarker?: 'auto' | 'on' | 'off';
   /** The «Frames and A/B» tool: what a tap opens (the last chosen); the old A/B button kept on the bar beside it. */
@@ -80,7 +82,7 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   aspect: 'fit', sleepTimer: 0,
   skipAmount: 85, autoSkip: 'button', skipSponsor: 'button', skipSilence: false, heatmap: true, filters: { ...DEFAULT_FILTERS }, ambient: false, showRemaining: false, doubleTapArea: 35, shuffle: false,
   tapLeft: 'seek', tapCentre: 'playpause', tapRight: 'seek', swapSides: false, swipeSensitivity: 100, holdSwipeSpeed: true, rememberHoldSpeed: false,
-  controlsTimeout: 3.5, keyboardPauseShowsControls: true, seekPreview: true, seekPreviewBattery: false, showClock: false,
+  controlsTimeout: 3.5, keyboardPauseShowsControls: true, seekStepBack: 10, seekStepFwd: 10, seekStepShort: 3, seekStepLong: 60, seekPreview: true, seekPreviewBattery: false, showClock: false,
   bar: ['skip', 'speed', 'frames', 'cut', 'aspect', 'shot', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, audioLangs: [], audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
   repeat: 'off', closeAtEnd: false, rememberBrightness: false, brightness: 1, backgroundPlay: true, pipOnLeave: true,
   topTools: ['chapters'], shotOpens: 'sheet', portraitTools: [], seekBelowButtons: false, singleTap: 'controls', panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',

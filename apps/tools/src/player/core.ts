@@ -4,6 +4,7 @@ import type { MpvControl } from './mpv';
 import type { PlayerSource } from './source';
 import type { PlayerPrefs } from './prefs';
 import type { AbMarks } from './abStrip';
+import type { PcSeek } from './pc/seekBar';
 
 export type RepeatMode = PlayerPrefs['repeat'];
 /** The player's sheets, opened by id. `fab`: the chooser of what Frames/A-B opens. */
@@ -35,7 +36,8 @@ export interface PlayerApi {
   redraw(): void;
   // the chrome's own buttons
   close(): void; neighbour(dir: number): void; nextEpisode(): void; rotateTurn(): void; toggleTimeEnd(): void;
-  /** The volume as heard (past 1 with the boost). */ level(): number;
+  /** The volume as heard (past 1 with the boost). */ level(): number; /** The loudest the volume goes (past 1 with the boost). */ volMax(): number;
+  /** The bars held shown while a popover of theirs is open (a computer). */ holdChrome(on: boolean): void;
   batchCount(): number; runCustom(b: CustomButton): void;
 }
 export type CustomButton = PlayerPrefs['customButtons'][number];
@@ -46,6 +48,8 @@ export interface Chrome {
   top: HTMLElement; bottom: HTMLElement; title: HTMLElement; clock: HTMLElement; seek: HTMLElement;
   timeNow: HTMLElement; timeEnd: HTMLElement; playBtn: HTMLElement; nextEpBtn: HTMLElement;
   drawTools(): void; drawCustom(): void; paintFull(on: boolean): void;
+  /** A computer's: the play button drawn for the state (playing or not); the seek bar's pill, held place and dot. */
+  paintPlay?(playing: boolean): void; pcSeek?: PcSeek;
 }
 
 export const nextRepeat = (m: RepeatMode): RepeatMode => (m === 'off' ? 'one' : m === 'one' ? 'all' : 'off');

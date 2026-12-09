@@ -9,7 +9,7 @@ import type { PlayerApi } from './core';
 export const CHROME_HIDE_MS_PLAYING = 1800;
 export const CHROME_HIDE_MS_PAUSED = 4500;
 export const CHROME_HIDE_MS_RESUME = 1000;
-export type HoldSource = 'seek' | 'scrub' | 'handles' | 'menu' | 'strip';
+export type HoldSource = 'seek' | 'scrub' | 'handles' | 'menu' | 'strip' | 'popover';
 
 export interface VisHost {
   pc: boolean; root: HTMLElement; listen: PlayerApi['listen'];
@@ -66,7 +66,7 @@ export function chromeVis(host: VisHost): ChromeVis {
     listen(window, 'mousemove', activity); listen(window, 'touchstart', activity, { passive: true });
     listen(window, 'pointerdown', () => { kb = false; }, { capture: true }); listen(window, 'keydown', () => { kb = true; }, { capture: true });
     // (The pointer out of the window while playing: hidden at once — not over a menu or the seek bar.)
-    listen(document, 'mouseout', (e: MouseEvent) => { if (e.relatedTarget || !host.playing() || holds.has('menu') || holds.has('seek')) return; off(); });
+    listen(document, 'mouseout', (e: MouseEvent) => { if (e.relatedTarget || !host.playing() || holds.has('menu') || holds.has('popover') || holds.has('seek')) return; off(); });
     listen(window, 'blur', () => off());
     // (A sheet open — the player's menus —: held open while it is.)
     const sheets = () => hold('menu', !!document.querySelector('body > .sheet'));

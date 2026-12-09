@@ -150,6 +150,7 @@
   "tools": {
     "playercontrols.cjs": 3,
     "pcchrome.cjs": 1,
+    "pcseek.cjs": 40,
     "seasonpack.cjs": 1,
     "debridplay.cjs": 1,
     "epdlstate.cjs": 1,

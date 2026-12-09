@@ -126,7 +126,7 @@ export function openPlayer(src: PlayerSource): void {
     flash: (text, long) => flashText(text, long), redraw: () => drawTools(),
     close: () => close(), neighbour: (d) => neighbour(d), nextEpisode: () => nextH?.goNext(), rotateTurn: () => rotateTurn(),
     toggleTimeEnd: () => { const p = getPrefs(); if (p.showRemaining && !endsAt) { endsAt = true; } else { endsAt = false; updatePrefs({ showRemaining: !p.showRemaining }); } onTime(); },
-    level: () => video.volume * boost, batchCount: () => batchFiles().length, runCustom: (b) => runCustom(b),
+    level: () => video.volume * boost, volMax: () => volMax(), holdChrome: (on) => vis.hold('popover', on), batchCount: () => batchFiles().length, runCustom: (b) => runCustom(b),
     sheet: (id, at) => { switch (id) {
       case 'chapters': chaptersSheet(); break; case 'bookmarks': bookmarksSheet(); break; case 'speed': speedSheet(); break; case 'decoder': decoderSheet(); break;
       case 'zoom': zoomSheet(); break; case 'audio': audioSheet(); break; case 'subs': void S.subsSheet(at); break; case 'sleep': sleepSheet(); break;
@@ -255,8 +255,9 @@ export function openPlayer(src: PlayerSource): void {
 
   const paintBig = () => { const on = !video.paused; bigPlay.replaceChildren(icon(on ? 'pause' : 'play')); bigPlay.setAttribute('aria-label', on ? t('pause') : t('play')); bigPlay.title = on ? t('pause') : t('play'); bigPlay.classList.toggle('playing', on); };
   video.addEventListener('play', paintBig); video.addEventListener('pause', paintBig);
-  video.addEventListener('play', () => { playBtn.replaceChildren(icon('pause')); playBtn.setAttribute('aria-label', t('pause')); vis.playChanged(); });
-  video.addEventListener('pause', () => { playBtn.replaceChildren(icon('play')); playBtn.setAttribute('aria-label', t('play')); vis.playChanged(); });
+  const paintPlay = (on: boolean) => { if (chrome.paintPlay) { chrome.paintPlay(on); return; } playBtn.replaceChildren(icon(on ? 'pause' : 'play')); playBtn.setAttribute('aria-label', t(on ? 'pause' : 'play')); };
+  video.addEventListener('play', () => { paintPlay(true); vis.playChanged(); });
+  video.addEventListener('pause', () => { paintPlay(false); vis.playChanged(); });
   video.addEventListener('ended', () => {
     // (A stream that stopped short — the time jumped to the end with no seek — is not the end: streamGuard.ts.)
     if (guard?.earlyEnd()) return;
@@ -363,7 +364,7 @@ export function openPlayer(src: PlayerSource): void {
     if (!controlsOn && !force) return;
     const now = fmtTime(c); if (now !== painted.now) { painted.now = now; timeNow.textContent = now; }
     if (d) { const end = endsAt ? t('endsAt', { t: new Date(Date.now() + ((d - c) / (video.playbackRate || 1)) * 1000).toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' }) }) : getPrefs().showRemaining ? `−${fmtTime((d - c) / (video.playbackRate || 1))}` : fmtTime(d); if (end !== painted.end) { painted.end = end; timeEnd.textContent = end; } }
-    const pct = d ? `${Math.round((c / d) * 10000) / 100}%` : '0'; if (pct !== painted.pct) { painted.pct = pct; if (d) playedEl.style.width = pct; knobEl.style.insetInlineStart = pct; }
+    const pct = d ? `${Math.round(((chrome.pcSeek ? chrome.pcSeek.shownAt(c) : c) / d) * 10000) / 100}%` : '0'; if (pct !== painted.pct) { painted.pct = pct; if (d) playedEl.style.width = pct; knobEl.style.insetInlineStart = pct; }
     if (d) { const max = String(Math.round(d)); if (max !== painted.max) { painted.max = max; bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', max); } const val = String(Math.round(c)); if (val !== painted.val) { painted.val = val; bar.setAttribute('aria-valuenow', val); bar.setAttribute('aria-valuetext', now); } }
   }
   function drawBuffer() { const d = video.duration; if (!d || !controlsOn) return; let end = 0; for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= video.currentTime + 0.1 && video.buffered.end(i) > end) end = video.buffered.end(i); (bar.querySelector('.kt-buf') as HTMLElement).style.width = `${(end / d) * 100}%`; }
@@ -426,14 +427,14 @@ export function openPlayer(src: PlayerSource): void {
   // (A local file's preview pictures — seekSprite.ts —, made in the background a little after playback starts.)
   const canPreview = () => getPrefs().seekPreview && !!src.localPath && !(src.task?.kind === 'torrent' && src.task.state !== 'done') && canMakePreviews(src.localPath);
   let sheets: SpriteSheets | null = null;
-  const ensurePreview = (): SeekPreview => { if (!preview) { preview = new SeekPreview(sheets, fmtTime, () => (video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9), chapterName); bar.parentElement!.append(preview.el); } return preview; };
+  const ensurePreview = (): SeekPreview => { if (!preview) { preview = new SeekPreview(sheets, fmtTime, () => (video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9), chrome.pcSeek ? chrome.pcSeek.chapterLine : chapterName); bar.parentElement!.append(preview.el); } return preview; };
   video.addEventListener('playing', () => window.setTimeout(() => { if (playerGone || sheets || !canPreview() || !(video.duration > 0)) return; sheets = new SpriteSheets(src.localPath!, video.duration); if (preview) { preview.dispose(); preview = null; } void sheets.start(video.currentTime, mayMakeNow); }, 2000), { once: true });
   // (No picture to show — a stream coming, one that needs headers, the setting off —: the time alone, in a bubble over the bar.)
-  function hidePreview() { preview?.hide(); bubble.hidden = true; }
+  function hidePreview() { preview?.hide(); bubble.hidden = true; chrome.pcSeek?.pill(null); }
   // (The chapter under the pointer or the finger, named in the pill — only while the file has chapters.)
   const chapterName = (tm: number) => chapterAt(chapters, tm, (n) => t('chapterN', { n: localDigits(n) }));
-  function bubbleAt(clientX: number, t: number) { if (!video.duration) return; if (!bubble.isConnected) bar.append(bubble); const r = bar.getBoundingClientRect(); bubble.hidden = false; bubble.textContent = fmtTime(t); { const name = chapterName(t); if (name) bubble.append(h('span', { class: 'kt-pill-chap', dir: 'auto' }, name)); } const w = bubble.offsetWidth || 56; bubble.style.left = `${Math.max(0, Math.min(r.width - w, clientX - r.left - w / 2))}px`; }
-  const previewAt = (clientX: number) => { if (!video.duration) return; if (!canPreview()) { bubbleAt(clientX, fracAt(clientX) * video.duration); return; } const rr = bar.parentElement!.getBoundingClientRect(); const f = fracAt(clientX); ensurePreview().show(f * video.duration, clientX - rr.left, rr.width); };
+  function bubbleAt(clientX: number, t: number) { if (!video.duration) return; if (chrome.pcSeek) { chrome.pcSeek.pill(clientX, t); return; } if (!bubble.isConnected) bar.append(bubble); const r = bar.getBoundingClientRect(); bubble.hidden = false; bubble.textContent = fmtTime(t); { const name = chapterName(t); if (name) bubble.append(h('span', { class: 'kt-pill-chap', dir: 'auto' }, name)); } const w = bubble.offsetWidth || 56; bubble.style.left = `${Math.max(0, Math.min(r.width - w, clientX - r.left - w / 2))}px`; }
+  const previewAt = (clientX: number) => { if (!video.duration) return; if (chrome.pcSeek?.onDot(clientX)) { hidePreview(); return; } if (!canPreview()) { bubbleAt(clientX, fracAt(clientX) * video.duration); return; } const rr = bar.parentElement!.getBoundingClientRect(); const f = fracAt(clientX); ensurePreview().show(f * video.duration, clientX - rr.left, rr.width); };
   const fracAt = (clientX: number) => { const r = bar.getBoundingClientRect(); const rtl = getComputedStyle(bar).direction === 'rtl'; let f = (clientX - r.left) / r.width; if (rtl) f = 1 - f; return Math.max(0, Math.min(1, f)); };
   const seekToX = (clientX: number) => { if (video.duration) seekTo(fracAt(clientX) * video.duration); };
   // (0.26.7) While the thumb is dragged: the place follows with a few coarse seeks at most (as a sideways swipe);
@@ -443,7 +444,7 @@ export function openPlayer(src: PlayerSource): void {
   bar.addEventListener('pointerdown', (e) => { if (locked || scrubbing) return; previewSoon.cancel(); scrubbing = true; scrubFrom = video.currentTime; bar.setPointerCapture(e.pointerId); seekToX(e.clientX); previewAt(e.clientX); e.stopPropagation(); showControls(); vis.hold('scrub', true); });
   bar.addEventListener('pointermove', (e) => { if (scrubbing) { scrubSeek(e.clientX); flashText(fmtTime(scrubTo ?? video.currentTime)); previewSoon(e.clientX); } else if (e.pointerType === 'mouse') previewSoon(e.clientX); });
   // (A cancel — the browser took the finger — puts the video back where it was; a release leaves it where the finger was.)
-  const endScrub = (e: Event) => { if (!scrubbing) return; scrubbing = false; previewSoon.cancel(); hidePreview(); dragSeek.drop(); if (e.type === 'pointercancel') seekTo(scrubFrom); else if (scrubTo !== null) seekTo(scrubTo); scrubTo = null; vis.hold('scrub', false); };
+  const endScrub = (e: Event) => { if (!scrubbing) return; scrubbing = false; previewSoon.cancel(); hidePreview(); dragSeek.drop(); if (e.type === 'pointercancel') seekTo(scrubFrom); else if (scrubTo !== null) { seekTo(scrubTo); chrome.pcSeek?.landed(scrubTo); } scrubTo = null; vis.hold('scrub', false); };
   bar.addEventListener('pointerup', endScrub); bar.addEventListener('pointercancel', endScrub); bar.addEventListener('pointerleave', () => { vis.hold('seek', false); if (!scrubbing) { previewSoon.cancel(); hidePreview(); } });
   // (A computer: the bars held open while the pointer is on the seek bar.)
   bar.addEventListener('pointerenter', (e) => { if (pcUi && e.pointerType === 'mouse') vis.hold('seek', true); });
@@ -630,8 +631,10 @@ export function openPlayer(src: PlayerSource): void {
     switch (act) {
       case 'playPause': toggle(); break;
       case 'subPrev': S.subLine(-1); break; case 'subNext': S.subLine(1); break;
-      case 'seekFwd': seekBy(P.doubleTapSeek); break; case 'seekBack': seekBy(-P.doubleTapSeek); break;
-      case 'seekFwdLong': seekBy(60); break; case 'seekBackLong': seekBy(-60); break;
+      // (A computer: the seek buttons' steps — their menu sets them —; a phone's keyboard the double tap's.)
+      case 'seekFwd': seekBy(pcUi ? getPrefs().seekStepFwd : P.doubleTapSeek); break; case 'seekBack': seekBy(-(pcUi ? getPrefs().seekStepBack : P.doubleTapSeek)); break;
+      case 'seekFwdLong': seekBy(getPrefs().seekStepLong); break; case 'seekBackLong': seekBy(-getPrefs().seekStepLong); break;
+      case 'seekFwdShort': seekBy(getPrefs().seekStepShort); break; case 'seekBackShort': seekBy(-getPrefs().seekStepShort); break;
       case 'volUp': setVolume(Math.min(volMax(), video.volume * boost + 0.05)); showLevel('vol', video.volume * boost); break;
       case 'volDown': setVolume(Math.max(0, video.volume * boost - 0.05)); showLevel('vol', video.volume * boost); break;
       case 'fullscreen': void fullscreen(); break; case 'mute': video.muted = !video.muted; showLevel('vol', video.volume * boost); break;

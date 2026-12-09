@@ -59,6 +59,8 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: 'seekBack', group: 'seeking', label: 'scSeekBack', keys: ['ArrowLeft', 'KeyJ'] },
   { id: 'seekFwdLong', group: 'seeking', label: 'scSeekFwdLong', keys: ['Shift+ArrowRight'] },
   { id: 'seekBackLong', group: 'seeking', label: 'scSeekBackLong', keys: ['Shift+ArrowLeft'] },
+  { id: 'seekFwdShort', group: 'seeking', label: 'scSeekFwdShort', keys: ['Ctrl+Shift+ArrowRight'] },
+  { id: 'seekBackShort', group: 'seeking', label: 'scSeekBackShort', keys: ['Ctrl+Shift+ArrowLeft'] },
   { id: 'chapterNext', group: 'seeking', label: 'scChapterNext', keys: ['PageUp'] },
   { id: 'chapterPrev', group: 'seeking', label: 'scChapterPrev', keys: ['PageDown'] },
   { id: 'frameFwd', group: 'seeking', label: 'frameForward', keys: ['Period', 'KeyE'] },

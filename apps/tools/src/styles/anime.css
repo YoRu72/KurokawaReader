@@ -637,8 +637,6 @@ html.pc .kt-fp-btn:hover { background: rgb(255 255 255 / .12); }
 .kt-bigplay { all: unset; box-sizing: border-box; position: relative; pointer-events: auto; width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; color: #fff; cursor: pointer; background: rgb(0 0 0 / .42); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 2px 12px rgb(0 0 0 / .3); transition: opacity .2s, transform .2s; z-index: 1; }
 .kt-bigplay svg { width: 40px; height: 40px; fill: currentColor; }
 .kt-bigplay:active { transform: scale(.94); }
-html.pc .kt-bigplay { width: 64px; height: 64px; } html.pc .kt-bigplay svg { width: 34px; height: 34px; }
-html.pc .kt-bigplay:hover { background: rgb(0 0 0 / .58); }
 .kt-player[data-size='small'] .kt-bigplay { width: 60px; height: 60px; } .kt-player[data-size='large'] .kt-bigplay { width: 84px; height: 84px; }
 .kt-player.hide-ui:not(.big-flash) .kt-bigplay { opacity: 0; pointer-events: none; transform: scale(.9); }
 .kt-player.big-flash.hide-ui .kt-bigplay { pointer-events: none; }
@@ -657,20 +655,8 @@ html.pc .kt-bigplay:hover { background: rgb(0 0 0 / .58); }
 .sp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-row small { white-space: nowrap; }
 
-/* ---------- The player on a computer ----------
-   The volume by the play button (a phone has its gestures), deeper shades behind the bars so their buttons read on
-   any picture, round hover marks, and the chips of the bar in one glassy look instead of the picture's colours. */
+/* The volume slider is a computer's (styles/playerpc.css); a phone has its gestures. */
 .kt-vol { display: none; }
-html.pc .kt-vol { display: inline-flex; align-items: center; gap: 2px; margin-inline-start: 4px; }
-html.pc .kt-vol-slider { width: 0; opacity: 0; margin: 0; accent-color: #fff; cursor: pointer; transition: width .18s, opacity .18s; }
-html.pc .kt-vol:hover .kt-vol-slider, html.pc .kt-vol-slider:focus-visible { width: 96px; opacity: 1; }
-html.pc .kt-top { background: linear-gradient(rgb(0 0 0 / .78), rgb(0 0 0 / .35) 60%, transparent); padding-bottom: 28px; }
-html.pc .kt-bottom { background: linear-gradient(transparent, rgb(0 0 0 / .55) 35%, rgb(0 0 0 / .85)); padding-top: 40px; }
-/* (A computer: the pointer hidden over the playing picture while the bars are — chromeVis.ts.) */
-html.pc .kt-player.pcx.idle, html.pc .kt-player.pcx.idle * { cursor: none; }
-html.pc .kt-player .kt-top .icon-btn:hover, html.pc .kt-player .kt-bottom .icon-btn:hover { background: rgb(255 255 255 / .14); }
-html.pc .kt-player .kt-bottom .chip, html.pc .kt-player .kt-bottom .kt-chip { background: rgb(255 255 255 / .14); color: #fff; backdrop-filter: blur(8px); }
-html.pc .kt-player .kt-bottom .chip:hover, html.pc .kt-player .kt-bottom .kt-chip:hover { background: rgb(255 255 255 / .24); }
 
 /* A subtitle file dragged over the player (a computer): the frame lit up as the place to let go. */
 .kt-player.kt-drop::after { content: ''; position: absolute; inset: 12px; border: 2px dashed rgba(255,255,255,.85); border-radius: 20px; background: rgba(255,255,255,.06); pointer-events: none; z-index: 50; }
@@ -927,7 +913,7 @@ html.pc .ep-selbar > .icon-btn { min-width: 40px; min-height: 40px; }
 .kt-player .kt-tools { max-width: none; overflow: visible; }
 @media (max-width: 340px) { .kt-top { gap: 2px; padding-inline: 6px; } .kt-top .kt-title { min-width: 48px; } }
 /* A short screen (a phone turned sideways): the bars lean closer so the picture keeps its room */
-@media (max-height: 420px) { .kt-top { padding-top: calc(4px + var(--safe-top, 0px)); padding-bottom: 0; } .kt-bottom { gap: 0; padding-bottom: calc(6px + var(--safe-bottom, 0px)); } html.pc .kt-top { padding-bottom: 0; } html.pc .kt-bottom { padding-top: 0; } .kt-play { width: 44px; height: 44px; } }
+@media (max-height: 420px) { .kt-top { padding-top: calc(4px + var(--safe-top, 0px)); padding-bottom: 0; } .kt-bottom { gap: 0; padding-bottom: calc(6px + var(--safe-bottom, 0px)); } .kt-play { width: 44px; height: 44px; } }
 
 /* The catalogue slow, busy or away: the strip above a list (refreshing / the wait asked for / the failure kept beside what is shown) and the full failure. */
 .net-note { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px; border-radius: var(--sh-lg); background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 14px; line-height: 1.45; min-height: 48px; }
@@ -962,7 +948,7 @@ html.pc .ep-selbar > .icon-btn { min-width: 40px; min-height: 40px; }
 .kt-start-actions { position: absolute; inset-inline: 0; bottom: calc(24px + var(--safe-bottom, 0px)); display: flex; justify-content: center; z-index: 3; }
 .kt-start-actions .btn { min-width: 160px; min-height: 48px; justify-content: center; }
 .kt-dl { position: absolute; inset-inline: 16px; top: calc(100% - 6px); display: flex; flex-wrap: wrap; gap: 0 6px; align-items: center; min-height: 20px; padding-inline: 4px; font: 500 12px/1.4 var(--font-ui), system-ui, sans-serif; color: rgb(255 255 255 / .92); font-variant-numeric: tabular-nums; }
-.kt-dl[hidden] { display: none; } html.pc .kt-dl { top: calc(100% - 26px); } .kt-dl bdi { white-space: nowrap; } .kt-dl .sep { opacity: .6; }
+.kt-dl[hidden] { display: none; } .kt-dl bdi { white-space: nowrap; } .kt-dl .sep { opacity: .6; }
 .kt-dl-bar { flex: 0 0 100%; height: 3px; border-radius: 2px; background: rgb(255 255 255 / .22); overflow: hidden; } .kt-dl-bar i { display: block; height: 100%; width: 0; background: #fff; transition: width .5s; }
 .kt-player.hide-ui .kt-dl, .kt-player.kt-pip .kt-dl { visibility: hidden; }
 .kt-keep .kt-keep-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0 8px; }

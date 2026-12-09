@@ -61,14 +61,14 @@ const VIEWS = [
   ['tv-discover', '#/tv?tab=discover'], ['tv-browse', '#/tv?tab=browse'], ['tv-schedule', '#/tv?tab=schedule'], ['tv-search', '#/tv?tab=search&q=glass'], ['tv-watchlist', '#/tv?tab=watchlist'], ['tv-title', '#/tv/series/tt3000001'], ['tv-movie', '#/tv/movie/tt3100007'],
   ['videos', '#/videos'], ['files', '#/files'], ['screen', '#/screen'], ['capture', '#/capture'], ['capture-link', '#/capture?link=' + encodeURIComponent('https://sky.walk.test/profile/mira.walk.test/post/p1')], ['battery', '#/battery'], ['courses', '#/courses'],
   // (Every section of Settings on a phone too — the section's own card opens —, and the Player section's folded
-  // sub-groups one by one: a computer folds each open under its heading, a phone goes into one at a time.)
+  // sub-groups one by one: a computer shows each as a page of its own (#/settings/player/<sub>), a phone goes into one at a time.)
   ...SETTINGS.map((s) => ['settings-' + s, '#/settings/' + s]),
   // (Sheets that Settings opens from its rows, audited open: the profiles, a new profile, the collections, the speed test.)
   ['settings-library>profiles', '#/settings/library', `document.querySelector('.prof-manage-btn')?.click()`],
   ['settings-library>profile-new', '#/settings/library', `(async () => { document.querySelector('.prof-manage-btn')?.click(); await new Promise((r) => setTimeout(r, 600)); document.querySelector('.sheet .prof-add')?.click(); })()`],
   ['settings-library>collections', '#/settings/library', `document.querySelector('.col-manage-btn')?.click()`],
   ['settings-downloads>speedtest', '#/settings/downloads', `document.querySelector('.speed-btn')?.click()`],
-  ...PLAYER_SUBS.map((g) => ['settings-player-' + g, '#/settings/player', `{ const s = document.querySelector('.set-subs'); s?.querySelectorAll('.set-sub.open').forEach((x) => { if (x.dataset.sub !== '${g}' && s.classList.contains('pc')) x.querySelector('.set-sub-head').click(); }); s?.__open?.('${g}'); }`]),
+  ...PLAYER_SUBS.map((g) => ['settings-player-' + g, '#/settings/player/' + g, `document.querySelector('.set-subs.phone')?.__open?.('${g}')`]),
 ];
 // buttons that open a sheet / menu / dialog of the view: clicked in turn, the sheet audited as its own view
 const TRIGGERS = [['.fab, .rail-fab', 'fab'], ['.pick-btn', 'picker'], ['button[aria-haspopup]', 'menu'], ['.topbar .icon-btn:not([data-icon="back"])', 'topbar-button'], ['.dc-hero-btn, .more-btn', 'hero-button']];

@@ -61,12 +61,12 @@ const lerp = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0]
 const STATE = () => {
   const v = document.querySelector('.kt-video'); const root = document.querySelector('.kt-player'); if (!v || !root) return null;
   const svg = (el) => (el && el.querySelector('svg') ? el.querySelector('svg').innerHTML : '');
-  const play = root.querySelector('.kt-play'); const big = root.querySelector('.kt-bigplay'); const vol = root.querySelector('.kt-vol button');
+  const play = root.querySelector('.kt-play'); const pcx = root.classList.contains('pcx'); const big = pcx ? play : root.querySelector('.kt-bigplay'); const vol = root.querySelector(pcx ? '.pcx-mute' : '.kt-vol button');   // (a computer: no big button — the bar's play is the one)
   const chips = [...root.querySelectorAll('.kt-chip')].map((c) => c.textContent.trim());
-  const sl = root.querySelector('.kt-vol-slider');
+  const sl = root.querySelector('.kt-vol-slider'); const pv = root.querySelector('.pcx-vol-track');
   return { t: v.currentTime, d: v.duration, paused: v.paused, rate: v.playbackRate, vol: v.volume, muted: v.muted, hidden: root.classList.contains('hide-ui'), locked: root.classList.contains('locked'), full: root.classList.contains('kt-full'), pip: root.classList.contains('kt-pip'), busy: !!root.querySelector('.kt-centre.busy'), holding: root.classList.contains('holding'),
     playLabel: play && play.getAttribute('aria-label'), bigLabel: big && big.getAttribute('aria-label'), playIcon: svg(play), bigIcon: svg(big), volIcon: svg(vol), chips,
-    sliderVal: sl ? Number(sl.value) : -1, ab: root.querySelector('.kt-chip.on') ? root.querySelector('.kt-chip.on').textContent : '', marks: [...root.querySelectorAll('.kt-mark')].map((m) => !m.hidden), unlock: !root.querySelector('.kt-unlock').hidden };
+    sliderVal: pv ? Number(pv.getAttribute('aria-valuenow')) : sl ? Number(sl.value) : -1, ab: root.querySelector('.kt-chip.on') ? root.querySelector('.kt-chip.on').textContent : '', marks: [...root.querySelectorAll('.kt-mark')].map((m) => !m.hidden), unlock: !root.querySelector('.kt-unlock').hidden };
 };
 // Every button, chip and handle that is on screen, with its box.
 const BOXES = () => {
@@ -136,7 +136,7 @@ const DIGITS = (s) => String(s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩
       await shot('hint');
       ok('the chips read left to right whatever the language (+85, 1x)', await p.evaluate(() => [...document.querySelectorAll('.kt-chip')].filter((c) => /^[+\d.,:×]+$/.test(c.textContent.trim().replace(/[٠-٩]/g, '0'))).every((c) => { const n = c.firstChild; const r1 = document.createRange(); r1.setStart(n, 0); r1.setEnd(n, 1); const r2 = document.createRange(); r2.setStart(n, n.length - 1); r2.setEnd(n, n.length); return r1.getBoundingClientRect().left < r2.getBoundingClientRect().left; })));
       // playback runs left to right in every language
-      const ltrRun = await p.evaluate(() => { const q = (x) => document.querySelector(x).getBoundingClientRect(); const ic = (n) => document.querySelector(`.kt-bottom [data-icon="${n}"]`).getBoundingClientRect().x; const k = document.querySelector('.kt-knob'); return { now: q('.kt-time').x, end: q('.kt-time.end').x, seek: q('.kt-seek').x, knob: q('.kt-knob').x, rw: ic('rewind'), pl: q('.kt-play').x, ff: ic('fastForward'), pt: document.querySelector('.kt-play').parentElement.dir }; });
+      const ltrRun = await p.evaluate(() => { const q = (x) => document.querySelector(x).getBoundingClientRect(); const ic = (n) => (document.querySelector(`.kt-bottom [data-icon="${n}"]`) || document.querySelector(`.pcx-step[data-dir="${n === 'rewind' ? 'back' : 'forward'}"]`)).getBoundingClientRect().x; const k = document.querySelector('.kt-knob'); return { now: q('.kt-time').x, end: q('.kt-time.end').x, seek: q('.kt-seek').x, knob: q('.kt-knob').x, rw: ic('rewind'), pl: q('.kt-play').x, ff: ic('fastForward'), pt: document.querySelector('.kt-play').parentElement.dir }; });
       ok('seek row: elapsed label at the left, total at the right, thumb at the start (left), in every language', ltrRun.now < ltrRun.seek && ltrRun.end > ltrRun.seek && ltrRun.knob < ltrRun.seek + 30, ltrRun);
       ok('transport row: rewind, play, forward left to right in every language', ltrRun.rw < ltrRun.pl && ltrRun.pl < ltrRun.ff, ltrRun);
       { const kb = await p.evaluate(() => { const v = document.querySelector('.kt-video'); v.currentTime = v.duration * 0.75; v.dispatchEvent(new Event('timeupdate')); return new Promise((r) => setTimeout(() => r(document.querySelector('.kt-knob').getBoundingClientRect().x), 300)); }); ok('the thumb moves right as the film advances (75% is right of 0%)', kb > ltrRun.knob + 50, [ltrRun.knob, kb]); await p.evaluate(() => { document.querySelector('.kt-video').currentTime = 0; }); await sleep(300); }
@@ -151,15 +151,15 @@ const DIGITS = (s) => String(s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩
       const overlaps = []; for (const a of boxes) for (const c of boxes) { if (a === c || a.row !== c.row || a.row < 0) continue; if (a.seek || c.seek || /kt-mark|slider/.test(a.n + c.n)) continue; const gx = Math.max(a.x, c.x) - Math.min(a.x + a.w, c.x + c.w); const gy = Math.max(a.y, c.y) - Math.min(a.y + a.h, c.y + c.h); if (gx < 0 && gy < 0) overlaps.push(`${a.n}|${c.n}`); }
       ok('no two controls overlap', !overlaps.length, overlaps.slice(0, 4));
       ok('every control lies inside the screen', boxes.every((x) => x.x >= -0.5 && x.x + x.w <= W + 0.5 && x.y >= -0.5 && x.y + x.h <= H + 0.5), boxes.filter((x) => x.x < 0 || x.x + x.w > W || x.y + x.h > H).slice(0, 4));
-      const hasVol = await p.evaluate(() => { const v = document.querySelector('.kt-vol'); return !!v && v.getBoundingClientRect().width > 0 && getComputedStyle(v).display !== 'none'; });
+      const hasVol = await p.evaluate(() => { const v = document.querySelector('.pcx-vol') || document.querySelector('.kt-vol'); return !!v && v.getBoundingClientRect().width > 0 && getComputedStyle(v).display !== 'none'; });
       ok(pc ? 'PC shows the volume slider' : 'the phone does not show the desktop volume slider', pc ? hasVol : !hasVol, hasVol);
       ok('no yellow, amber or orange in the player', !(await p.evaluate(YELLOW)).length, await p.evaluate(YELLOW));
       ok('no label is cut', !(await p.evaluate(CUT)).length, await p.evaluate(CUT));
 
       // ===== 2. play / pause: each way, twice quickly, the picture agrees with the state
-      await tapBtn('.kt-bigplay'); await until(() => !document.querySelector('.kt-video').paused); await sleep(150); s = await st();
+      const bigSel = pc ? '.kt-play' : '.kt-bigplay'; await tapBtn(bigSel); await until(() => !document.querySelector('.kt-video').paused); await sleep(150); s = await st();
       ok('big button plays; both icons and labels agree and no longer say Play', !s.paused && s.playIcon === s.bigIcon && s.playLabel === s.bigLabel && !/^(Play|تشغيل)$/.test(s.playLabel), [s.paused, s.playLabel, s.bigLabel]);
-      await tapBtn('.kt-bigplay'); await sleep(60); await tapBtn('.kt-bigplay'); await sleep(400); s = await st();
+      await tapBtn(bigSel); await sleep(60); await tapBtn(bigSel); await sleep(400); s = await st();
       ok('two quick taps on the big button end where they began (playing) with matching icons', !s.paused && s.playIcon === s.bigIcon, [s.paused]);
       await showControls(); await tapBtn('.kt-play'); await until(() => document.querySelector('.kt-video').paused); s = await st();
       ok('bar button pauses; icons agree', s.paused && s.playIcon === s.bigIcon && s.playLabel === s.bigLabel, [s.playLabel, s.bigLabel]);
@@ -216,7 +216,7 @@ const DIGITS = (s) => String(s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩
       await sleep(300); s = await st(); ok('long press speeds up while held and goes back on release', heldRate > rate0 && s.rate === rate0 && !s.holding, [rate0, heldRate, s.rate, s.holding]);
       await p.evaluate(() => document.querySelector('.kt-video').pause());
       await showControls();
-      if (pc) { const a = await st(); await tapBtn('.kt-vol button'); await sleep(200); const c = await st(); ok('mute: state, slider and icon agree', c.muted && c.sliderVal === 0 && c.volIcon !== a.volIcon, [c.muted, c.sliderVal]); await tapBtn('.kt-vol button'); await sleep(200); ok('unmute restores icon and slider', !(await st()).muted && (await st()).volIcon === a.volIcon, await st()); }
+      if (pc) { const a = await st(); await tapBtn('.pcx-mute'); await sleep(200); const c = await st(); ok('mute: state, slider and icon agree', c.muted && c.sliderVal === 0 && c.volIcon !== a.volIcon, [c.muted, c.sliderVal]); await tapBtn('.pcx-mute'); await sleep(200); ok('unmute restores icon and slider', !(await st()).muted && (await st()).volIcon === a.volIcon, await st()); }
       await showControls(); await tapBtn('.kt-bottom [data-icon="lock"]'); await sleep(300); s = await st();
       ok('lock: locked, controls hidden, unlock button drawn', s.locked && s.hidden && s.unlock, s);
       const t0 = s.t; if (pc) { await p.keyboard.press('ArrowRight'); await p.keyboard.press('Space'); await sleep(250); } await tap(sg.cx, sg.cy); await sleep(400); s = await st();
@@ -275,8 +275,8 @@ const DIGITS = (s) => String(s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩
       // ----- the time bubble when there is no picture preview
       await p.evaluate(() => localStorage.setItem('kt.player', JSON.stringify({ controlsTimeout: 2, seekPreview: false }))); await open('v'); await showControls();
       { const bq = await rectOf('.kt-seek'); const fx = bq.x + bq.w * 0.3; let seen = null;
-        await heldAt(fx, fx + 30, bq.cy, async () => { await sleep(200); await shot('bubble-held'); seen = await p.evaluate(() => { const b0 = document.querySelector('.kt-bubble'); if (!b0 || b0.hidden) return null; const r = b0.getBoundingClientRect(), k = document.querySelector('.kt-seek').getBoundingClientRect(); return { txt: b0.textContent, inside: r.left >= k.left - 1 && r.right <= k.right + 1, above: r.bottom <= k.top + 2 }; }); });
-        ok('no preview: a time bubble sits above the bar while the finger scrubs', !!seen && /\d:\d\d/.test(DIGITS(seen.txt)) && seen.inside && seen.above, seen); await sleep(200); ok('...and goes when the finger lifts', await p.evaluate(() => { const b0 = document.querySelector('.kt-bubble'); return !b0 || b0.hidden; })); await shot('bubble'); }
+        await heldAt(fx, fx + 30, bq.cy, async () => { await sleep(200); await shot('bubble-held'); seen = await p.evaluate(() => { const b0 = document.querySelector('.kt-bubble:not([hidden]), .pcx-pill:not([hidden])'); if (!b0 || b0.hidden) return null; const r = b0.getBoundingClientRect(), k = document.querySelector('.kt-seek').getBoundingClientRect(); return { txt: b0.textContent, inside: r.left >= k.left - 1 && r.right <= k.right + 1, above: r.bottom <= (document.querySelector('.kt-player.pcx') ? document.querySelector('.kt-played').getBoundingClientRect().top : k.top) + 2 }; }); });
+        ok('no preview: a time bubble sits above the bar while the finger scrubs', !!seen && /\d:\d\d/.test(DIGITS(seen.txt)) && seen.inside && seen.above, seen); await sleep(200); ok('...and goes when the finger lifts', await p.evaluate(() => { const b0 = document.querySelector('.kt-bubble:not([hidden]), .pcx-pill:not([hidden])'); return !b0 || b0.hidden; })); await shot('bubble'); }
       // ===== 9. a broken file
       await fresh(); await p.click('.task-card[data-id="x"] .task-actions button >> nth=0'); await sleep(2500);
       s = await p.evaluate(() => ({ sheet: !!document.querySelector('.sheet'), toast: !!document.querySelector('.toast, .snack, .undo-snack'), player: !!document.querySelector('.kt-player'), hidden: !!document.querySelector('.kt-player.hide-ui') }));

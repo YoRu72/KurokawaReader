@@ -86,15 +86,16 @@ export function barIds(p: BarPrefs, portrait: boolean): string[] {
 // ---- a computer's slots (another player's player-chrome.ts: slots, placements, controlsInSlot)
 export type PlayerSlot = 'top-left' | 'top-right' | 'seek-leading' | 'seek-trailing' | 'bottom-left' | 'bottom-center' | 'bottom-right';
 export interface PcPlace { id: string; slot: PlayerSlot; order: number; hidden?: boolean }
-/** The fixed parts around the tools: back and title, clock, the menus; the times; lock, the transport and the volume;
- *  your own buttons, the tools grid and full screen. The tools between them come from the bar's prefs. */
+/** The fixed parts around the tools: back and title; the top tools, the menus, the clock, More; the times; lock, the
+ *  transport (the episodes either side, the seek steps around play) and the volume; your own buttons, the tools grid
+ *  and full screen. The tools between them come from the bar's prefs; the centre group is free for the layout's own. */
 export function pcLayout(p: BarPrefs & Pick<PlayerPrefs, 'topTools'>): PcPlace[] {
   const at = (slot: PlayerSlot, ids: string[], from = 0, step = 10) => ids.map((id, i) => ({ id, slot, order: from + i * step }));
   return [
     ...at('top-left', ['back', 'title']),
-    ...at('top-right', ['clock']), ...at('top-right', p.topTools ?? [], 10, 1), ...at('top-right', ['subs-menu', 'audio-menu', 'batch', 'more'], 50),
+    ...at('top-right', p.topTools ?? [], 10, 1), ...at('top-right', ['subs-menu', 'audio-menu', 'batch', 'clock', 'more'], 50),
     ...at('seek-leading', ['time-start']), ...at('seek-trailing', ['time-end']),
-    ...at('bottom-left', ['lock', 'prev', 'frame-back', 'play-pause', 'frame-forward', 'next', 'volume']),
+    ...at('bottom-left', ['lock', 'prev', 'seek-back', 'play-pause', 'seek-forward', 'next', 'volume']),
     ...at('bottom-right', ['custom']), ...at('bottom-right', barIds(p, false), 10, 1), ...at('bottom-right', ['tools-grid', 'fullscreen'], 900),
   ];
 }

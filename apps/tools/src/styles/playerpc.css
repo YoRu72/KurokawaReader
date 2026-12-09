@@ -1,0 +1,177 @@
+/* A computer's player bars (src/player/pc/*): another player's transport — the shades, the top bar, the seek row, the
+   three-group control row and its breakpoints, the play button, the seek steps and their menu, the volume, the
+   tooltips, the buffering disc. Every rule under html.pc .kt-player.pcx (the class the computer's chrome sets);
+   put in the page as text with the first player (pc/chrome.ts). */
+html.pc .kt-player.pcx { --pcx-fg: rgb(255 255 255 / .85); --pcx-hover: rgb(255 255 255 / .10); --pcx-on: rgb(255 255 255 / .22); --sb-h: 6px; --sb-d: 16px; }
+html.pc .kt-player.pcx.idle, html.pc .kt-player.pcx.idle * { cursor: none; }
+
+/* ---- the shades and the two bars: they fade (300 ms), nothing slides */
+html.pc .kt-player.pcx .kt-top, html.pc .kt-player.pcx .kt-bottom { background: none; transform: none; transition: opacity .3s ease-out; pointer-events: none; }
+html.pc .kt-player.pcx .kt-top > :not(.kt-dl), html.pc .kt-player.pcx .kt-bottom > * { pointer-events: auto; position: relative; }
+html.pc .kt-player.pcx.hide-ui .kt-top, html.pc .kt-player.pcx.hide-ui .kt-bottom { opacity: 0; transform: none; }
+html.pc .kt-player.pcx.hide-ui .kt-top *, html.pc .kt-player.pcx.hide-ui .kt-bottom * { pointer-events: none; }
+html.pc .kt-player.pcx .kt-top::before, html.pc .kt-player.pcx .kt-bottom::before { content: ''; position: absolute; inset: 0 0 -64px; z-index: -1; pointer-events: none;
+  background: linear-gradient(to bottom, rgb(0 0 0 / .8) 0%, rgb(0 0 0 / .592) 16%, rgb(0 0 0 / .432) 30%, rgb(0 0 0 / .304) 43%, rgb(0 0 0 / .208) 55%, rgb(0 0 0 / .128) 66%, rgb(0 0 0 / .072) 77%, rgb(0 0 0 / .032) 87%, rgb(0 0 0 / 0) 100%); }
+html.pc .kt-player.pcx .kt-bottom::before { inset: -80px 0 0;
+  background: linear-gradient(to top, rgb(0 0 0 / .86) 0%, rgb(0 0 0 / .636) 16%, rgb(0 0 0 / .464) 30%, rgb(0 0 0 / .327) 43%, rgb(0 0 0 / .224) 55%, rgb(0 0 0 / .138) 66%, rgb(0 0 0 / .077) 77%, rgb(0 0 0 / .034) 87%, rgb(0 0 0 / 0) 100%); }
+html.pc .kt-player.pcx .kt-top { flex-direction: row; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 16px 28px 0; }
+html.pc .kt-player.pcx .pcx-top-l { display: flex; align-items: flex-start; gap: 8px; flex: 1 1 auto; min-width: 0; }
+html.pc .kt-player.pcx .pcx-top-r, html.pc .kt-player.pcx .pcx-top-r .kt-top-tools { display: flex; align-items: flex-start; gap: 8px; flex: none; }
+html.pc .kt-player.pcx .kt-bottom { display: flex; flex-direction: column; gap: 10px; padding: 0 28px 20px; }
+html.pc .kt-player.pcx.pcx-tight .kt-bottom { padding: 0 12px 12px; }
+html.pc .kt-player.pcx.pcx-tight .kt-bottom::before { top: -40px; }
+html.pc .kt-player.pcx .kt-dl { top: calc(100% + 2px); inset-inline: 28px; }
+html.pc .kt-player.pcx .kt-clock { align-self: center; padding: 0 6px; font: 600 14px var(--font-ui); color: var(--pcx-fg); text-shadow: 0 1px 3px rgb(0 0 0 / .7); }
+
+/* ---- buttons on the bars: round, light on the picture, a soft disc under the pointer */
+html.pc .kt-player.pcx :is(.kt-top, .kt-bottom) :is(.icon-btn, .pcx-btn) { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 999px; color: var(--pcx-fg); cursor: pointer; transition: background-color .15s, color .15s, transform .15s; }
+html.pc .kt-player.pcx :is(.kt-top, .kt-bottom) :is(.icon-btn, .pcx-btn):hover { background: var(--pcx-hover); color: #fff; }
+html.pc .kt-player.pcx :is(.kt-top, .kt-bottom) :is(.icon-btn, .pcx-btn):active { transform: scale(.92); }
+html.pc .kt-player.pcx :is(.kt-top, .kt-bottom) :is(.icon-btn.on, .icon-btn[aria-pressed='true']) { background: var(--pcx-on); color: #fff; }
+html.pc .kt-player.pcx :is(.kt-top, .kt-bottom) :is(.icon-btn, .pcx-btn, .kt-chip, .pcx-step, .pcx-vol-track):focus-visible { outline: 2px solid var(--kt-accent, var(--md-primary)); outline-offset: 2px; }
+html.pc .kt-player.pcx :is(.kt-top, .kt-bottom) .icon-btn svg { width: 22px; height: 22px; }
+html.pc .kt-player.pcx .pcx-ic { fill: none; stroke: currentColor; }
+html.pc .kt-player.pcx .pcx-back { border: 1px solid rgb(255 255 255 / .08); color: #fff; backdrop-filter: blur(18px) saturate(1.25); -webkit-backdrop-filter: blur(18px) saturate(1.25); box-shadow: inset 0 1px 0 rgb(255 255 255 / .10), inset 0 -1px 0 rgb(0 0 0 / .05); }
+html.pc .kt-player.pcx .pcx-back:hover { background: rgb(255 255 255 / .06); }
+/* (The bar's word buttons — +85, 1×, Fit, your own —: words on the same round buttons.) */
+html.pc .kt-player.pcx .kt-bottom .kt-chip { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; height: 44px; min-width: 44px; padding: 0 10px; border-radius: 999px; color: rgb(255 255 255 / .9); font: 600 14px/1 var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; transition: background-color .15s, color .15s, transform .15s; }
+html.pc .kt-player.pcx .kt-bottom .kt-chip:hover { background: var(--pcx-hover); color: #fff; }
+html.pc .kt-player.pcx .kt-bottom :is(.kt-chip.on, .kt-chip[aria-pressed='true']) { background: var(--pcx-on); color: #fff; }
+html.pc .kt-player.pcx .kt-tools, html.pc .kt-player.pcx .pcx-custom { display: inline-flex; align-items: center; gap: 8px; flex: none; max-width: none; overflow: visible; }
+html.pc .kt-player.pcx .pcx-custom:empty { display: none; }
+html.pc .kt-player.pcx .pcx-out { display: none !important; }
+
+/* ---- the title: the show, its season and episode under it, the picture's quality beside */
+html.pc .kt-player.pcx .pcx-titlebox { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 1px 4px 0; text-shadow: 0 1px 2px rgb(0 0 0 / .85), 0 0 14px rgb(0 0 0 / .55); }
+html.pc .kt-player.pcx .pcx-titlebox[hidden] { display: none; }
+html.pc .kt-player.pcx .pcx-title-row { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+html.pc .kt-player.pcx .pcx-title { font: 600 19px/1.25 var(--font-ui); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+html.pc .kt-player.pcx .pcx-title2 { font: 400 13px/1.3 var(--font-ui); color: rgb(255 255 255 / .85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+html.pc .kt-player.pcx .pcx-quality { display: inline-flex; gap: 6px; flex: none; }
+html.pc .kt-player.pcx .pcx-chip-q { display: inline-flex; align-items: center; border: 1px solid rgb(255 255 255 / .25); background: rgb(255 255 255 / .08); color: rgb(255 255 255 / .9); border-radius: 6px; padding: 3px 6px; font: 700 10.5px/1 var(--font-ui); letter-spacing: .09em; text-transform: uppercase; font-variant-numeric: tabular-nums; text-shadow: none; box-shadow: 0 1px 3px rgb(0 0 0 / .28); animation: pcx-chip-in 280ms ease-out backwards; }
+@keyframes pcx-chip-in { from { opacity: 0; transform: translateY(7px); } }
+
+/* ---- the seek row: the times either side of the bar */
+html.pc .kt-player.pcx .pcx-seekrow { display: flex; align-items: center; gap: 12px; }
+html.pc .kt-player.pcx .kt-time { min-width: 0; flex: none; font: 600 15px/1 var(--font-ui); font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .9); text-shadow: 0 1px 3px rgb(0 0 0 / .7); }
+html.pc .kt-player.pcx .kt-time.end { min-height: 40px; min-width: 40px; justify-content: flex-end; color: rgb(255 255 255 / .55); transition: color .15s; }
+html.pc .kt-player.pcx .kt-time.end:hover { color: rgb(255 255 255 / .95); }
+html.pc .kt-player.pcx.pcx-tight .kt-time { display: none; }
+/* (The bar: 48 px to aim at; the track 6 px, +2 under the pointer, +4 dragged; the dot only then, 16 px, +3, +6.) */
+html.pc .kt-player.pcx .kt-seek { height: 48px; --h: var(--sb-h); --d: var(--sb-d); }
+html.pc .kt-player.pcx[data-seek='thick'] { --sb-h: 8px; } html.pc .kt-player.pcx[data-seek='rounded'] { --sb-h: 10px; --sb-d: 20px; } html.pc .kt-player.pcx[data-seek='simple'] { --sb-h: 3px; }
+html.pc .kt-player.pcx .kt-seek.hover { --h: calc(var(--sb-h) + 2px); --d: calc(var(--sb-d) + 3px); }
+html.pc .kt-player.pcx .kt-seek.scrub { --h: calc(var(--sb-h) + 4px); --d: calc(var(--sb-d) + 6px); }
+html.pc .kt-player.pcx .kt-seek::before, html.pc .kt-player.pcx .kt-buf, html.pc .kt-player.pcx .kt-played { top: 50%; height: var(--h); transform: translateY(-50%); border-radius: 999px; transition: height .15s; }
+html.pc .kt-player.pcx .kt-seek::before { background: rgb(255 255 255 / .15); }
+html.pc .kt-player.pcx .kt-buf { background: rgb(255 255 255 / .35); }
+html.pc .kt-player.pcx .kt-knob { top: 50%; width: var(--d); height: var(--d); margin: 0; transform: translate(-50%, -50%); border-radius: 50%; box-shadow: 0 0 0 2px rgb(0 0 0 / .5), 0 2px 6px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .35); opacity: 0; z-index: 3; pointer-events: none; transition: width .2s cubic-bezier(.22, .61, .36, 1), height .2s cubic-bezier(.22, .61, .36, 1), opacity .2s; }
+html.pc .kt-player.pcx .kt-seek:is(.hover, .scrub, :focus-visible) .kt-knob { opacity: 1; }
+html.pc .kt-player.pcx .kt-seek .kt-segmark:not([data-k='silence']) { height: max(2px, calc(var(--h) - 2px)); transition: height .15s; }
+html.pc .kt-player.pcx .kt-seek .kt-mark { top: 4px; }
+html.pc .kt-player.pcx .kt-seek .kt-bm { top: calc(50% - 8px); bottom: auto; height: 16px; }
+html.pc .kt-player.pcx .kt-seek:focus-visible { outline: none; }
+html.pc .kt-player.pcx .kt-seek:focus-visible::before { box-shadow: 0 0 0 2px var(--kt-accent, var(--md-primary)); }
+/* (The pill: 36 px over the track, the time; the chapter and its place under it.) */
+html.pc .kt-player.pcx .pcx-pill { position: absolute; bottom: calc(50% + var(--h) / 2 + 10px); transform: translateX(-50%); z-index: 5; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 8px; border-radius: 6px; border: 1px solid rgb(255 255 255 / .10); background: rgb(0 0 0 / .9); color: #fff; box-shadow: 0 10px 15px -3px rgb(0 0 0 / .4); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); white-space: nowrap; }
+html.pc .kt-player.pcx .pcx-pill[hidden] { display: none; }
+html.pc .kt-player.pcx .pcx-pill-t, html.pc .kt-player.pcx .kt-preview b { font: 600 12px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+html.pc .kt-player.pcx .pcx-pill .kt-pill-chap { max-width: 240px; font: 500 12px/1.3 var(--font-ui); }
+html.pc .kt-player.pcx .pcx-pill-n { font: 500 11px/1.2 var(--font-ui); font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .65); }
+html.pc .kt-player.pcx .kt-preview b { padding: 4px 8px; border-radius: 6px; border: 1px solid rgb(255 255 255 / .10); background: rgb(0 0 0 / .9); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+html.pc .kt-player.pcx .kt-preview b .kt-pill-chap { font: 500 12px/1.3 var(--font-ui); }
+html.pc .kt-player.pcx .kt-preview-pic { border-radius: 6px; border: 1px solid rgb(255 255 255 / .2); }
+
+/* ---- the control row: three groups on a grid (compact: the middle one takes the room) */
+html.pc .kt-player.pcx .pcx-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; flex-wrap: nowrap; }
+html.pc .kt-player.pcx.pcx-compact .pcx-row { grid-template-columns: auto 1fr auto; gap: 8px; }
+html.pc .kt-player.pcx .pcx-g { display: flex; align-items: center; gap: 8px; min-width: 0; }
+html.pc .kt-player.pcx .pcx-g-l { justify-self: start; }
+html.pc .kt-player.pcx .pcx-g-c { justify-self: center; }
+html.pc .kt-player.pcx .pcx-g-r { justify-self: end; }
+html.pc .kt-player.pcx .pcx-transport { display: inline-flex; align-items: center; gap: 8px; }
+/* (Play and pause: 64 px, 56 compact, 48 tight; the icon turns in 170 ms.) */
+html.pc .kt-player.pcx .kt-bottom .pcx-play { width: 64px; height: 64px; color: #fff; }
+html.pc .kt-player.pcx .kt-bottom .pcx-play:focus-visible { background: rgb(255 255 255 / .15); }
+html.pc .kt-player.pcx .pcx-play svg { width: 36px; height: 36px; }
+html.pc .kt-player.pcx.pcx-compact .kt-bottom .pcx-play { width: 56px; height: 56px; } html.pc .kt-player.pcx.pcx-compact .pcx-play svg { width: 32px; height: 32px; }
+html.pc .kt-player.pcx.pcx-tight .kt-bottom .pcx-play { width: 48px; height: 48px; } html.pc .kt-player.pcx.pcx-tight .pcx-play svg { width: 28px; height: 28px; }
+html.pc .kt-player.pcx .pcx-play-ic { display: flex; animation: pcx-play-toggle 170ms cubic-bezier(.22, 1, .36, 1) backwards; }
+@keyframes pcx-play-toggle { 0% { opacity: .5; transform: scale(.8); } 100% { opacity: 1; transform: none; } }
+/* (The episodes either side: their word, the icon alone under 1300 px.) */
+html.pc .kt-player.pcx .kt-bottom .pcx-ep { width: auto; gap: 6px; padding: 0 14px; margin: 0 4px; color: rgb(255 255 255 / .9); font: 500 14px/1 var(--font-ui); }
+html.pc .kt-player.pcx .kt-bottom .pcx-ep[hidden] { display: none; }
+html.pc .kt-player.pcx .kt-bottom .pcx-ep:disabled { color: rgb(255 255 255 / .25); cursor: not-allowed; }
+html.pc .kt-player.pcx.pcx-mid .kt-bottom .pcx-ep { width: 44px; padding: 0; margin: 0; }
+html.pc .kt-player.pcx.pcx-mid .pcx-ep-label { display: none; }
+html.pc .kt-player.pcx.pcx-mid .pcx-ep svg { width: 22px; height: 22px; }
+
+/* ---- the seek steps: a numbered arrow, 56 px; nudged when used */
+html.pc .kt-player.pcx .pcx-step-wrap { position: relative; display: inline-flex; }
+html.pc .kt-player.pcx .pcx-step { all: unset; box-sizing: border-box; position: relative; display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 999px; color: var(--pcx-fg); cursor: pointer; transition: background-color .15s, transform .15s; }
+html.pc .kt-player.pcx .pcx-step:hover { background: var(--pcx-hover); color: #fff; }
+html.pc .kt-player.pcx .pcx-step:active { transform: scale(.9); }
+html.pc .kt-player.pcx .pcx-step.open { background: rgb(255 255 255 / .15); color: #fff; }
+html.pc .kt-player.pcx .pcx-step-img { display: block; user-select: none; pointer-events: none; }
+html.pc .kt-player.pcx .pcx-step-n { position: absolute; font: 700 10px/1 ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+/* (Its menu: 224 px, 12 px above; a frame, the short and the long step with their keys; the steps behind the cog. Dark
+   in either theme, as the player is.) */
+html.pc .kt-player.pcx .pcx-menu { position: absolute; bottom: calc(100% + 12px); left: 50%; z-index: 30; width: 224px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 6px; border-radius: 6px; background: #1f2024; color: #fff; border: 1px solid rgb(255 255 255 / .06); box-shadow: 0 10px 30px -12px rgb(0 0 0 / .6); transform: translateX(calc(-50% + var(--dx, 0px))); animation: pcx-menu-pop 190ms cubic-bezier(.22, 1, .36, 1) backwards; text-shadow: none; }
+@keyframes pcx-menu-pop { from { opacity: 0; transform: translateX(calc(-50% + var(--dx, 0px))) translateY(7px) scale(.98); } }
+html.pc .kt-player.pcx .pcx-menu-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 4px 10px; }
+html.pc .kt-player.pcx .pcx-menu-word { font: 600 10.5px/1 var(--font-ui); text-transform: uppercase; letter-spacing: .2em; color: rgb(255 255 255 / .55); }
+html.pc .kt-player.pcx .pcx-menu :is(.pcx-menu-cog, .pcx-stepper) { all: unset; box-sizing: border-box; flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; color: rgb(255 255 255 / .7); cursor: pointer; transition: background-color .15s, color .15s; }
+html.pc .kt-player.pcx .pcx-menu :is(.pcx-menu-cog, .pcx-stepper):hover:not(:disabled) { background: rgb(255 255 255 / .10); color: #fff; }
+html.pc .kt-player.pcx .pcx-menu .pcx-menu-cog.on { background: color-mix(in srgb, var(--kt-accent, var(--md-primary)) 20%, transparent); color: var(--kt-accent, var(--md-primary)); }
+html.pc .kt-player.pcx .pcx-menu .pcx-stepper { background: rgb(255 255 255 / .06); }
+html.pc .kt-player.pcx .pcx-menu .pcx-stepper:disabled { opacity: .4; cursor: not-allowed; }
+html.pc .kt-player.pcx .pcx-menu :is(.pcx-menu-cog, .pcx-stepper):focus-visible, html.pc .kt-player.pcx .pcx-menu-item:focus-visible { outline: 2px solid var(--kt-accent, var(--md-primary)); outline-offset: -2px; }
+html.pc .kt-player.pcx .pcx-menu-item { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 8px 10px; border-radius: 8px; font: 400 13px/1.3 var(--font-ui); color: inherit; cursor: pointer; text-align: start; transition: background-color .15s; }
+html.pc .kt-player.pcx .pcx-menu-item:hover { background: rgb(255 255 255 / .08); }
+html.pc .kt-player.pcx .pcx-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+html.pc .kt-player.pcx .pcx-menu-edit { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font: 400 13px/1.3 var(--font-ui); }
+html.pc .kt-player.pcx .pcx-menu-val { width: 36px; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* ---- key caps (in the tooltips and the menus) */
+html.pc .kt-player.pcx .pcx-caps { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+html.pc .kt-player.pcx .pcx-combo { display: inline-flex; align-items: center; gap: 4px; }
+html.pc .kt-player.pcx .pcx-caps-or { font-size: 10px; opacity: .6; }
+html.pc .kt-player.pcx .pcx-kbd { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 18px; min-width: 18px; padding: 0 4px; margin: 0; border-radius: 4px; border: 1px solid rgb(255 255 255 / .15); background: rgb(0 0 0 / .3); color: rgb(255 255 255 / .75); font: 600 11px/1 var(--font-ui); letter-spacing: 0; }
+html.pc .kt-player.pcx .pcx-tip .pcx-kbd { border-color: rgb(255 255 255 / .15); background: rgb(255 255 255 / .10); color: rgb(255 255 255 / .9); }
+
+/* ---- the tooltip: after 500 ms, 100 ms in */
+html.pc .kt-player.pcx .pcx-tip { position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: max-content; max-width: 280px; box-sizing: border-box; padding: 4px 8px; border-radius: 6px; border: 1px solid rgb(255 255 255 / .10); background: rgb(0 0 0 / .85); color: rgb(255 255 255 / .9); font: 500 11.5px/1.375 var(--font-ui); white-space: pre-line; box-shadow: 0 8px 24px -10px rgb(0 0 0 / .8); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); opacity: 0; visibility: hidden; transition: opacity .1s, visibility 0s .1s; }
+html.pc .kt-player.pcx .pcx-tip.on { opacity: 1; visibility: visible; transition: opacity .1s; }
+html.pc .kt-player.pcx .pcx-tip-main { display: inline-flex; align-items: center; gap: 8px; }
+html.pc .kt-player.pcx .pcx-tip-sub { color: rgb(255 255 255 / .6); text-align: center; }
+html.pc .kt-player.pcx.hide-ui .pcx-tip { opacity: 0; visibility: hidden; }
+
+/* ---- the volume: the speaker, a 128 px track that grows under the pointer */
+html.pc .kt-player.pcx .pcx-vol { display: flex; align-items: center; gap: 8px; flex: none; }
+html.pc .kt-player.pcx .kt-bottom .pcx-mute { width: 48px; height: 48px; color: rgb(255 255 255 / .9); }
+html.pc .kt-player.pcx .pcx-vol-track { position: relative; display: flex; align-items: center; width: 128px; height: 48px; flex: none; cursor: pointer; touch-action: none; }
+html.pc .kt-player.pcx .pcx-vol-rail { position: relative; width: 100%; height: 7px; border-radius: 999px; background: rgb(255 255 255 / .18); pointer-events: none; transition: height .2s cubic-bezier(.22, .61, .36, 1); }
+html.pc .kt-player.pcx :is(.pcx-vol-track:hover, .pcx-vol.pinned .pcx-vol-track) .pcx-vol-rail { height: 12px; }
+html.pc .kt-player.pcx .pcx-vol-fill { position: absolute; inset-block: 0; left: 0; border-radius: 999px; background: rgb(255 255 255 / .92); }
+html.pc .kt-player.pcx .pcx-vol.boosting .pcx-vol-fill { background: linear-gradient(to right, rgb(255 255 255 / .92) 0 var(--brk), var(--kt-accent, var(--md-primary)) var(--brk) 100%); }
+html.pc .kt-player.pcx .pcx-vol-over { position: absolute; inset-block: 0; right: 0; border-radius: 0 999px 999px 0; background: color-mix(in srgb, var(--kt-accent, var(--md-primary)) 24%, transparent); }
+html.pc .kt-player.pcx .pcx-vol-break { position: absolute; top: 50%; width: 2px; height: 100%; transform: translate(-50%, -50%); border-radius: 999px; background: rgb(255 255 255 / .4); }
+html.pc .kt-player.pcx .pcx-vol-knob { position: absolute; top: 50%; width: 14px; height: 14px; transform: translate(-50%, -50%); border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgb(0 0 0 / .5); transition: width .2s cubic-bezier(.22, .61, .36, 1), height .2s cubic-bezier(.22, .61, .36, 1); }
+html.pc .kt-player.pcx :is(.pcx-vol-track:hover, .pcx-vol.pinned .pcx-vol-track) .pcx-vol-knob { width: 19px; height: 19px; box-shadow: 0 2px 10px rgb(0 0 0 / .55); }
+html.pc .kt-player.pcx .pcx-vol.boosting .pcx-vol-knob { background: var(--kt-accent, var(--md-primary)); }
+html.pc .kt-player.pcx .pcx-vol [hidden] { display: none; }
+
+/* ---- the tight bar: the times, the volume, the steps and the episodes left out */
+html.pc .kt-player.pcx.pcx-tight :is(.pcx-vol, .pcx-step-wrap, .pcx-ep) { display: none; }
+
+/* ---- no big play in the middle; waiting: a 64 px disc, a 36 px ring in it (450 ms, 300 ms in) */
+html.pc .kt-player.pcx .kt-bigplay { display: none; }
+html.pc .kt-player.pcx .kt-centre.busy::before { content: ''; position: absolute; left: calc(50% - 32px); top: calc(50% - 32px); width: 64px; height: 64px; border-radius: 50%; background: rgb(0 0 0 / .4); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 8px 24px -10px rgb(0 0 0 / .7); z-index: 15; animation: pcx-in .3s .05s backwards; }
+html.pc .kt-player.pcx .kt-centre.busy::after { left: calc(50% - 18px); top: calc(50% - 18px); width: 36px; height: 36px; box-sizing: border-box; border-width: 3px; border-color: rgb(255 255 255 / .2); border-top-color: #fff; z-index: 16; animation: spin .8s linear infinite, pcx-in .3s .05s backwards; }
+html.pc .kt-player.pcx .kt-centre .kt-wait { top: calc(50% + 44px); }
+@keyframes pcx-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  html.pc .kt-player.pcx .kt-centre.busy::after { animation: none; }
+  html.pc .kt-player.pcx :is(.pcx-play-ic, .pcx-menu, .pcx-chip-q) { animation: none; }
+}
+html.pc .kt-player.pcx.reduce-motion :is(.pcx-play-ic, .pcx-menu, .pcx-chip-q) { animation: none; }

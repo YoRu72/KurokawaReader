@@ -8,7 +8,7 @@ import { subLangRows } from './langRows';
 import { h, pickButton } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
-import { getPrefs, updatePrefs, resetPrefs, isPhone, DEFAULT_PREFS, type PlayerPrefs, type TapAction } from './prefs';
+import { getPrefs, updatePrefs, resetPrefs, isPhone, DEFAULT_PREFS, SEEK_STEP_OPTIONS, type PlayerPrefs, type TapAction } from './prefs';
 import { getSettings, updateSettings } from '../settings';
 import { valueSlider, fmt as sliderFmt } from '../ui/valueSlider';
 import { nativePlatform } from '../native';
@@ -75,9 +75,11 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       pick(t('ppSingleTap'), 'singleTap', [['controls', t('ppSingleTapControls')], ['playpause', t('tapPlayPause')]]), num(t('doubleTapSeek'), 'doubleTapSeek', 3, 120), pick(t('tapLeft'), 'tapLeft', taps), pick(t('tapCentre'), 'tapCentre', taps), pick(t('tapRight'), 'tapRight', taps), num(t('doubleTapArea'), 'doubleTapArea', 15, 45, 5),
       sw(t('swipeSeek'), 'swipeSeek'), num(t('swipeSensitivity'), 'swipeSensitivity', 25, 400, 25, t('swipeSensitivityHint')), ...touchRows(sw(t('swipeVolume'), 'swipeVolume'), sw(t('swipeBrightness'), 'swipeBrightness'), sw(t('swapSides'), 'swapSides', t('swapSidesHint'))), ...phoneRows(sw(t('pinchZoom'), 'pinchZoom'), sw(t('ppPanZoomed'), 'panZoomed')), sw(t('ppSubtitleSwipe'), 'subtitleSwipe', t('ppSubtitleSwipeHint')),
       num(t('longPressSpeed'), 'longPressSpeed', 1.25, 8, 0.25), sw(t('holdSwipeSpeed'), 'holdSwipeSpeed', t('holdSwipeSpeedHint')), sw(t('rememberHoldSpeed'), 'rememberHoldSpeed')),
-    group(t('ppControls'), ['controlsTimeout', 'keyboardPauseShowsControls', 'seekPreview', 'abMarker', 'abSeparate', 'shotOpens', 'frameSubs', 'clipSubs', 'skipAmount', 'skipSponsor', 'skipSilence', 'heatmap'],
+    group(t('ppControls'), ['controlsTimeout', 'keyboardPauseShowsControls', 'seekStepBack', 'seekStepFwd', 'seekStepShort', 'seekStepLong', 'seekPreview', 'abMarker', 'abSeparate', 'shotOpens', 'frameSubs', 'clipSubs', 'skipAmount', 'skipSponsor', 'skipSilence', 'heatmap'],
       // (A phone's wait; a computer's bars keep another player's timings — chromeVis.ts —, a play or pause by key as set.)
-      ...phoneRows(num(t('controlsTimeout'), 'controlsTimeout', 1, 30, 0.5, t('secondsUnit'))), ...pcRows(sw(t('keyboardPauseShowsControls'), 'keyboardPauseShowsControls', t('keyboardPauseShowsControlsHint'))), sw(t('seekPreview'), 'seekPreview', t('seekPreviewHint')),
+      ...phoneRows(num(t('controlsTimeout'), 'controlsTimeout', 1, 30, 0.5, t('secondsUnit'))), ...pcRows(sw(t('keyboardPauseShowsControls'), 'keyboardPauseShowsControls', t('keyboardPauseShowsControlsHint')),
+        // (The seek buttons' steps — their menu changes them too —, the short and the long one: the arrows, Ctrl+Shift and Shift with them.)
+        ...([['seekStepBack', 'ppSeekStepBack'], ['seekStepFwd', 'ppSeekStepFwd'], ['seekStepShort', 'pcxShortSeek'], ['seekStepLong', 'pcxLongSeek']] as [K, 'pcxShortSeek'][]).map(([k, l]) => pick(t(l), k, SEEK_STEP_OPTIONS.map((n) => [String(n), t('pcxNs', { n: localDigits(n) })] as [string, string])))), sw(t('seekPreview'), 'seekPreview', t('seekPreviewHint')),
       // (The floating A|B marker: on a computer by default, on a phone once switched on.)
       h('label', { class: 'row switch-row' }, h('span', null, t('abMarkerSetting'), h('small', { class: 'src' }, t('abMarkerHint'))), h('input', { type: 'checkbox', 'data-pref': 'abMarker', checked: (p.abMarker ?? 'auto') === 'on' || ((p.abMarker ?? 'auto') === 'auto' && document.documentElement.classList.contains('pc')), onchange: (e: Event) => { set({ abMarker: (e.target as HTMLInputElement).checked ? 'on' : 'off' }); window.dispatchEvent(new Event('kt-abmarker')); } })),
       // (Frames and A/B are one tool; the old A/B button beside it when asked.)

@@ -43,8 +43,12 @@ export function drawChapterTicks(bar: HTMLElement, chapters: readonly ChapterLik
 
 /** The chapter at `t` — its title, else «Chapter N» through `nth` —, or '' with no chapters. */
 export function chapterAt(chapters: readonly ChapterLike[], t: number, nth: (n: number) => string): string {
-  if (!chapters.length) return '';
+  return rangesAt(chapters, t, nth)?.name ?? '';
+}
+/** Where `t` is among the chapters: the chapter's name, its place (1-based) and how many there are; null with none. */
+export function rangesAt(chapters: readonly ChapterLike[], t: number, nth: (n: number) => string): { name: string; n: number; of: number } | null {
+  if (!chapters.length) return null;
   let i = chapters.findIndex((c) => t >= c.start && t < c.end);
-  if (i < 0) { if (t < chapters[0].start) return ''; i = chapters.length - 1; }
-  return chapters[i].title.trim() || nth(i + 1);
+  if (i < 0) { if (t < chapters[0].start) return null; i = chapters.length - 1; }
+  return { name: chapters[i].title.trim() || nth(i + 1), n: i + 1, of: chapters.length };
 }

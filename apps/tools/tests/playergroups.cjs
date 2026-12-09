@@ -1,4 +1,4 @@
-// Settings → Player is in sub-groups (src/views/settingsGroups.ts): a computer folds each open and shut, a phone goes
+// Settings → Player is in sub-groups (src/views/settingsGroups.ts): a computer shows each as a page, a phone goes
 // into one at a time. The walks that read a group's rows show it first with this. Not a test by itself (listed in
 // tests/not-in-ci.json): required by the walks.
 const ID = { buffer: 'playback', engine: 'playback', next: 'skipping', skip: 'skipping', dec: 'decoding', extra: 'while', sound: 'sound', subs: 'subtitles' };
