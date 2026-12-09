@@ -1,0 +1,145 @@
+// mpv inside the main window on Windows — the PC twin of the Android engine (KtMpv.java), with the same page surface
+// (src/player/mpv.ts's Plug: open, command, set, get, close, time rate, shot, and the «kt:mpv» event), plus the video
+// rectangle the page reports (kt_mpv_rect).
+//
+// How it is embedded: mpv is made with `wid` = the main window's HWND before it initializes, so its video output makes
+// a child window of class «mpv» inside ours. That child is pushed to HWND_BOTTOM, under WebView2's window, and sized to
+// the page's video rectangle; it gets WS_EX_TRANSPARENT and a subclass answering HTTRANSPARENT, so every click and key
+// reaches the page. While mpv plays, WebView2's default background is made fully transparent (put back when it
+// closes) and the page makes itself see-through (html.kt-mpv-on), so the picture shows under the controls;
+// WM_ERASEBKGND is swallowed on the main window during a move or resize, or the window flashes its brush over both.
+//
+// libmpv-2.dll is loaded at run time (LoadLibraryExW / GetProcAddress), never linked: the program starts without it, and
+// the page then keeps its own <video>. It is looked for beside the program, then in the app's data folder's `mpv`.
+// One mpv per file: an open quits the last one first; a lifecycle lock keeps an open and a close from crossing.
+// The rules without a window (the rectangle's maths, the allow-lists, the option lines, the throttling) are kt-core's
+// mpvrules.rs.
+use serde_json::Value;
+use tauri::AppHandle;
+
+#[cfg(all(windows, feature = "mpv"))]
+mod imp;
+
+/// Whether mpv can play here: { available, path?, reason? }.
+#[tauri::command]
+pub async fn kt_mpv_available(app: AppHandle) -> Value {
+    #[cfg(all(windows, feature = "mpv"))]
+    {
+        imp::available(&app)
+    }
+    #[cfg(not(all(windows, feature = "mpv")))]
+    {
+        let _ = app;
+        serde_json::json!({ "available": false, "reason": "Windows only" })
+    }
+}
+
+/// { url, options: { name: value }, live?, fullDownload?, highBitrate?, headers?, extra?, subtitles?, hdrToSdr?,
+/// rtxHdr?, rtxVsr?, d3d11Flip?, shaders? } — a file played in the window, the last one quit first.
+#[tauri::command]
+pub async fn kt_mpv_open(app: AppHandle, o: Value) -> Result<(), String> {
+    #[cfg(all(windows, feature = "mpv"))]
+    {
+        imp::open(app, o).await
+    }
+    #[cfg(not(all(windows, feature = "mpv")))]
+    {
+        let _ = (app, o);
+        Err("mpv: Windows only".into())
+    }
+}
+
+/// { args: [name, ...] } — one of the allowed commands.
+#[tauri::command]
+pub async fn kt_mpv_command(o: Value) -> Result<(), String> {
+    #[cfg(all(windows, feature = "mpv"))]
+    {
+        imp::command(&o)
+    }
+    #[cfg(not(all(windows, feature = "mpv")))]
+    {
+        let _ = o;
+        Err("mpv not started".into())
+    }
+}
+
+/// { name, value } — a property set (kept until mpv is made when it is not yet).
+#[tauri::command]
+pub async fn kt_mpv_set(o: Value) -> Result<(), String> {
+    #[cfg(all(windows, feature = "mpv"))]
+    {
+        imp::set(&o)
+    }
+    #[cfg(not(all(windows, feature = "mpv")))]
+    {
+        let _ = o;
+        Err("mpv not started".into())
+    }
+}
+
+/// { name } → { value: text | null }.
+#[tauri::command]
+pub async fn kt_mpv_get(o: Value) -> Value {
+    #[cfg(all(windows, feature = "mpv"))]
+    {
+        imp::get(&o)
+    }
+    #[cfg(not(all(windows, feature = "mpv")))]
+    {
+        let _ = o;
+        serde_json::json!({ "value": null })
+    }
+}
+
+/// Playing stopped: mpv quit, the window's background and the page's rectangle forgotten.
+#[tauri::command]
+pub async fn kt_mpv_close(app: AppHandle) -> Result<(), String> {
+    #[cfg(all(windows, feature = "mpv"))]
+    {
+        imp::close(&app).await
+    }
+    #[cfg(not(all(windows, feature = "mpv")))]
+    {
+        let _ = app;
+        Ok(())
+    }
+}
+
+/// { ms } — how often the place reaches the page (100 ms – 2 s).
+#[tauri::command]
+pub async fn kt_mpv_time_rate(o: Value) -> Result<(), String> {
+    #[cfg(all(windows, feature = "mpv"))]
+    {
+        imp::time_rate(&o);
+    }
+    let _ = o;
+    Ok(())
+}
+
+/// { name, subs } → { name, path, mime }: the frame on screen saved to Pictures\Kurokawa.
+#[tauri::command]
+pub async fn kt_mpv_shot(app: AppHandle, o: Value) -> Result<Value, String> {
+    #[cfg(all(windows, feature = "mpv"))]
+    {
+        imp::shot(&app, &o).await
+    }
+    #[cfg(not(all(windows, feature = "mpv")))]
+    {
+        let _ = (app, o);
+        Err("mpv not started".into())
+    }
+}
+
+/// { cssLeft, cssTop, cssWidth, cssHeight, cssViewW, cssViewH } — the page's video rectangle.
+#[tauri::command]
+pub async fn kt_mpv_rect(app: AppHandle, o: Value) -> Result<(), String> {
+    #[cfg(all(windows, feature = "mpv"))]
+    {
+        imp::rect(&app, &o)
+    }
+    #[cfg(not(all(windows, feature = "mpv")))]
+    {
+        let _ = (app, o);
+        Ok(())
+    }
+}

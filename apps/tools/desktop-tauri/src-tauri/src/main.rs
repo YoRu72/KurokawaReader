@@ -90,6 +90,8 @@ mod screentr;
 // (Stage P9: the hand-over from the Electron build — its reading half, the engine's files carried before aria2c starts,
 // CI's hand-over check (KTH_SELFTEST); kt-core's handoverlogic.rs decides.)
 mod handover;
+// (PC mpv, Windows: mpv inside the main window, under the page — the Android engine's twin; kt-core mpvrules.rs its rules.)
+mod mpvwin;
 // (Stage P9, after the hand-over: one program runs the downloads both sessions name — the owner file, its heartbeat;
 // kt-core's ownerlogic.rs decides.)
 mod ownerlock;
@@ -381,7 +383,17 @@ fn main() {
             battery::kt_bt_act,
             battery::kt_bt_settings,
             // (0.21, piece S1: the system on the taskbar — what this computer gives.)
-            battery::kt_sysmon_probe
+            battery::kt_sysmon_probe,
+            // (PC mpv: mpvwin.rs.)
+            mpvwin::kt_mpv_available,
+            mpvwin::kt_mpv_open,
+            mpvwin::kt_mpv_command,
+            mpvwin::kt_mpv_set,
+            mpvwin::kt_mpv_get,
+            mpvwin::kt_mpv_close,
+            mpvwin::kt_mpv_time_rate,
+            mpvwin::kt_mpv_shot,
+            mpvwin::kt_mpv_rect
         ])
         .on_window_event(|window, event| {
             winstate::on_event(window, event);
