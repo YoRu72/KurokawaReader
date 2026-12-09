@@ -714,7 +714,8 @@ html.pc .kt-player .kt-bottom .chip:hover, html.pc .kt-player .kt-bottom .kt-chi
 .kt-fontdet-row.has-act { grid-template-columns: 24px 1fr; row-gap: 2px; }
 .kt-fontdet-lines { grid-column: 2; display: flex; flex-direction: column; min-width: 0; }
 .kt-fontdet-net { display: flex; align-items: center; gap: 8px; color: var(--md-on-surface-variant); }
-.kt-fontdet-row.missing .kt-fontdet-net { color: inherit; }
+.kt-fn-sheet .kt-fontdet-row.missing { background: var(--md-surface-container-high); color: inherit; } .kt-fn-sheet .kt-fontdet-row.missing .kt-fontdet-where { color: var(--md-on-surface-variant); }
+.kt-fn-sheet .kt-fontdet-row.missing .kt-fontdet-net, .kt-fn-sheet .kt-fontdet-row.missing > svg { color: var(--md-error); }
 .kt-fontdet-act { grid-column: 2; display: flex; justify-content: flex-end; margin-top: 8px; }
 .kt-fontdet-act > .btn { min-height: 48px; height: auto; }
 .kt-fontdet-row[data-net='saved'] > svg, .kt-fontdet-row[data-net='searching'] > svg { color: var(--md-primary); }
@@ -723,8 +724,10 @@ html.pc .kt-player .kt-bottom .chip:hover, html.pc .kt-player .kt-bottom .kt-chi
 /* (A computer: a narrower dialog, two-line rows with the action at the row's end.) */
 html.pc .sheet.kt-fn-sheet, html.pc body:has(> .kt-player) > .sheet.kt-fn-sheet { width: min(520px, calc(100vw - 64px)); }
 html.pc .kt-fontdet-row.has-act { grid-template-columns: 24px 1fr auto; }
-html.pc .kt-fontdet-row.has-act > svg { grid-row: span 2; }
-html.pc .kt-fontdet-act { grid-column: 3; grid-row: 1 / span 2; margin: 0; margin-inline-start: 12px; align-self: center; }
+html.pc .kt-fontdet-row.has-act > svg { grid-row: 1 / span 2; align-self: center; }
+html.pc .kt-fn-sheet .kt-fontdet-where, html.pc .kt-fn-sheet .kt-fontdet-net > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+html.pc .kt-fn-sheet .kt-fontdet-net { min-width: 0; }
+html.pc .kt-fontdet-act { grid-column: 3; grid-row: 1 / span 2; align-self: center; margin: 0; margin-inline-start: 12px; align-self: center; }
 html.pc .kt-fontdet-act > .btn { min-height: 40px; }
 .kt-fn-group { border-top: 1px solid var(--md-outline-variant); margin-top: 8px; padding-top: 12px; }
 .kt-fn-rest[hidden] { display: none; }
@@ -735,6 +738,7 @@ html.pc .kt-fontdet-act > .btn { min-height: 40px; }
 .kt-fn-src { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 4px 12px; border-radius: 14px; background: var(--md-surface-container-high); }
 .kt-fn-src-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .kt-fn-pos { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 13px; font-weight: 600; }
+.kt-fn-src-sw { display: grid; place-items: center; min-width: 56px; min-height: 48px; flex: none; cursor: pointer; } html.pc .kt-fn-src-sw { min-height: 40px; }
 .kt-fn-move { display: flex; gap: 8px; flex: none; }
 .kt-fn-move > .icon-btn { width: 48px; height: 48px; }
 .kt-fn-move > .icon-btn:disabled { opacity: .38; }

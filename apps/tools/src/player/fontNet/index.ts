@@ -83,7 +83,7 @@ export function holdFonts(families: string[]): () => void {
 }
 const isHeld = (family: string): boolean => held.has(normFamily(family));
 // (Tests: the engine handed to a test page that asked for it before the app started — nothing of it otherwise.)
-{ const g = globalThis as { __ktFontNetTest?: boolean; __ktFontNet?: unknown }; if (g.__ktFontNetTest) g.__ktFontNet = { _configure, _tell, _subCount, ensureFonts: (f: string[], o?: { force?: boolean }) => ensureFonts(f, o), stateOf: (f: string) => stateOf(f), sourceDefs: () => D().sources, fetchedFonts: () => fetchedFonts() }; }
+{ const g = globalThis as { __ktFontNetTest?: boolean; __ktFontNet?: unknown }; if (g.__ktFontNetTest) g.__ktFontNet = { _configure, _tell, _subCount, ensureFonts: (f: string[], o?: { force?: boolean }) => ensureFonts(f, o), stateOf: (f: string) => stateOf(f), sourceDefs: () => D().sources, fetchedFonts: () => fetchedFonts(), retryHolders: () => retryHolders }; }
 /* ---------- the fetched fonts (Settings) ---------- */
 export type { StoredFont } from './store';
 /** The fonts fetched and kept, newest first. */
@@ -95,6 +95,27 @@ export async function removeFetched(ids?: string[]): Promise<number> {
   for (const x of list) if (gone.includes(x.id)) states.delete(normFamily(x.family));
   return gone.length;
 }
+/**
+ * The source's check page for a host that asked for one («needs you»). For now a stub: no page is shown here (that is
+ * the next piece) and nothing is passed automatically — `finished` is the caller asking the user whether he passed it
+ * himself; only then is the host asked again. Resolves with his answer.
+ */
+export async function openCheck(host: string, finished: () => Promise<boolean>): Promise<boolean> {
+  const yes = await finished().catch(() => false); if (yes && host) resumeHost(host); return yes;
+}
+/* ---------- offline families asked again when the connection is back ---------- */
+let retryHolders = 0;
+const onBack = (): void => { const fams = [...states.values()].filter((s) => s.state === 'offline').map((s) => s.family); if (fams.length) void ensureFonts(fams).catch(() => undefined); };
+/** While a player or the Fonts list is open: the families left «offline» asked again once the browser says the
+ *  connection is back (its own `online` signal, as the rest of the app uses). One listener for all holders; it goes
+ *  with the last release. */
+export function retryWhenOnline(): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  if (retryHolders++ === 0) window.addEventListener('online', onBack);
+  let done = false; return () => { if (done) return; done = true; if (--retryHolders === 0) window.removeEventListener('online', onBack); };
+}
+/** (Tests) How many hold the retry now. */
+export const _retryHolders = (): number => retryHolders;
 /** The user passed a host's check page himself: it is asked again. */
 export function resumeHost(host: string): void { Q().resume(host.toLowerCase()); }
 

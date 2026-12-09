@@ -195,10 +195,10 @@ export function subtitlesPart(c: SubsCtx) {
   /** (Online fonts) The fonts this styled subtitle names that were found nowhere: fetched in the background
    *  (fontNet/), never awaited; held (kept in the cache) while this player shows them. Not when the user's own font
    *  replaces every style's. */
-  let releaseOnline: (() => void) | null = null;
+  let releaseOnline: (() => void) | null = null; let stopRetry: (() => void) | null = null;
   function wantOnline(): void {
     const miss = fontReport?.missing ?? []; if (!miss.length || getSettings().onlineFonts?.enabled === false || getPrefs().subFontAss || c.gone()) return;
-    void import('./fontNet').then((m) => { if (c.gone()) return; releaseOnline?.(); releaseOnline = m.holdFonts(miss); void m.ensureFonts(miss); }).catch(() => undefined);
+    void import('./fontNet').then((m) => { if (c.gone()) return; releaseOnline?.(); releaseOnline = m.holdFonts(miss); stopRetry ??= m.retryWhenOnline(); void m.ensureFonts(miss); }).catch(() => undefined);
   }
   /** Whether the subtitle on now is a styled one (the page's ASS, or mpv's own ASS track). */
   const styledNow = (): boolean => { if (current) return !!current.ass; if (!mpv) return false; const sid = mpv.sid(); const tr = sid ? mpv.tracks().find((x) => x.type === 'sub' && x.id === sid) : undefined; return !!tr && /^(ass|ssa)$/i.test(tr.codec ?? ''); };
@@ -828,7 +828,7 @@ export function subtitlesPart(c: SubsCtx) {
   }
   return {
     /** (0.26.7) The window listeners let go when the player closes (a closed player is never kept alive by them). */
-    dispose(): void { window.removeEventListener('kt-fonts-ready', onFontsReady); releaseOnline?.(); releaseOnline = null; },
+    dispose(): void { window.removeEventListener('kt-fonts-ready', onFontsReady); releaseOnline?.(); releaseOnline = null; stopRetry?.(); stopRetry = null; },
     get tracks() { return tracks; }, get current() { return current; }, get secondary() { return secondary; }, get ass() { return ass; }, get packFonts() { return packFonts; }, get fontReport() { return fontReport; }, fontCtx: () => fontCtx(current),
     get subDelay() { return subDelay; }, set subDelay(v: number) { subDelay = v; }, get subScale() { return subScale; }, speedNow, setTiming,
     /** The remembered timing at the start: put back at once only when it names no subtitle (an older memory). */

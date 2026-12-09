@@ -18,7 +18,8 @@ const enabled = (): boolean => prefs().enabled !== false;
 async function setPref(p: Partial<Prefs>): Promise<void> { updateSettings({ onlineFonts: { ...prefs(), ...p } }); await N.prefsChanged(); }
 
 /** A source's neutral name on screen: «Source N», N its place in the built-in list. */
-export function sourceName(id: string): string { const i = N.sourceDefs().findIndex((s) => s.id === id); return t('fnSourceN', { n: localDigits(i >= 0 ? i + 1 : 1) }); }
+/** A source's name on screen: its definition's own label (sources.ts); its place in the list when it has none. */
+export function sourceName(id: string): string { const all = N.sourceDefs(); const i = all.findIndex((s) => s.id === id); return all[i]?.label || t('fnSourceN', { n: localDigits(i >= 0 ? i + 1 : 1) }); }
 const LIC: Record<Licence, 'fnLicFree'> = { free: 'fnLicFree', personal: 'fnLicPersonal' as 'fnLicFree', trial: 'fnLicTrial' as 'fnLicFree', commercial: 'fnLicCommercial' as 'fnLicFree', unknown: 'fnLicUnknown' as 'fnLicFree' };
 export const licenceName = (l: Licence | undefined): string => t(LIC[l ?? 'unknown'] ?? 'fnLicUnknown');
 const fetchedLine = (source: string, lic: Licence | undefined): string => t('fnFetched', { source: sourceName(source), licence: licenceName(lic) });
@@ -54,13 +55,17 @@ function stateWords(s: N.FamilyState): string {
  * missing fonts (the switch turned on).
  */
 export function fontsListSheet(o: { report: () => FontReport | null; fallback: () => string; want: () => void }): { close: () => void; el: HTMLElement } {
-  let unsub: (() => void) | null = null; let onRep: (() => void) | null = null; let frame = 0;
-  const sh = openSheet(t('fontsDetailsTitle'), t('close'), { onClose: () => { unsub?.(); unsub = null; if (onRep) window.removeEventListener('kt-fontreport', onRep); onRep = null; if (frame) cancelAnimationFrame(frame); frame = 0; } });
+  let unsub: (() => void) | null = null; let onRep: (() => void) | null = null; let frame = 0; let stopRetry: (() => void) | null = null;
+  const sh = openSheet(t('fontsDetailsTitle'), t('close'), { onClose: () => { unsub?.(); unsub = null; stopRetry?.(); stopRetry = null; if (onRep) window.removeEventListener('kt-fontreport', onRep); onRep = null; if (frame) cancelAnimationFrame(frame); frame = 0; } });
   sh.el.classList.add('kt-fontdetails', 'kt-fn-sheet');
   const count = h('p', { class: 'hint kt-fn-count' }); const list = h('ul', { class: 'kt-fontdet-list' });
   let stored = new Map<string, StoredFont>();
   const readStore = async () => { const m = new Map<string, StoredFont>(); for (const x of await N.fetchedFonts().catch(() => [])) if (!m.has(norm(x.family))) m.set(norm(x.family), x); stored = m; };
   const word = (p: FontPlace): string => ({ file: t('fontsAtFile'), beside: t('fontsAtBeside'), app: t('fontsAtApp'), folder: t('fontsAtFolder'), computer: t('fontsAtComputer'), bundled: t('fontsAtBundled'), missing: t('fontsAtMissing', { font: o.fallback() }) })[p];
+  const check = async (name: string, host: string) => {
+    const { confirmSheet } = await import('../../ui/undo');
+    if (await N.openCheck(host, () => confirmSheet(t('fnCheckAsk'), [t('fnCheckAskLine')], t('fnSearchAgain'), false))) void N.ensureFonts([name], { force: true });
+  };
   const again = (name: string) => { const s = N.stateOf(name); if (s?.state === 'needsUser' && s.host) N.resumeHost(s.host); void N.ensureFonts([name], { force: true }); };
   const remove = async (x: StoredFont) => {
     await N.removeFetched([x.id]); toast(t('fnRemoved', { name: x.family }));
@@ -78,19 +83,20 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
       // (Where it is; for a missing one, the fallback drawn and, beneath, what the online search made of it.)
       const where = fetched || word(x.place);
       const net = x.place === 'missing' && st && !fetched ? st.state : fetched ? 'saved' : '';
-      const line = x.place === 'missing' && st && !fetched ? h('small', { class: 'kt-fontdet-net', dir: 'auto' }, st.state === 'searching' ? ring() : null, h('span', null, stateWords(st))) : null;
+      const line = x.place === 'missing' && st && !fetched ? h('small', { class: 'kt-fontdet-net', dir: 'auto', title: stateWords(st) }, st.state === 'searching' ? ring() : null, h('span', null, stateWords(st))) : null;
       let act: HTMLElement | null = null;
       if (kept && fetched) act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-remove', onclick: () => void remove(kept) }, icon('trash'), t('remove'));
+      else if (x.place === 'missing' && on && st?.state === 'needsUser' && st.host && !fetched) { const host = st.host; act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-check', onclick: () => void check(x.name, host) }, icon('external'), t('fnOpenCheck')); }
       else if (x.place === 'missing' && on && st && st.state !== 'searching' && !fetched) act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-again', onclick: () => again(x.name) }, icon('refresh'), t('fnSearchAgain'));
       const bad = x.place === 'missing' && !fetched && (!st || ['notFound', 'failed', 'wrongFont', 'unsupported'].includes(st.state));
       return h('li', { class: 'kt-fontdet-row' + (bad ? ' missing' : '') + (act ? ' has-act' : ''), 'data-place': x.place, 'data-net': net || null, 'data-family': x.name },
-        icon(bad ? 'alert' : fetched ? 'download' : 'type'), h('span', { class: 'kt-fontdet-name', dir: 'auto' }, x.name), h('span', { class: 'kt-fontdet-lines' }, h('small', { class: 'kt-fontdet-where', dir: 'auto' }, where), line), act ? h('div', { class: 'kt-fontdet-act' }, act) : null);
+        icon(bad ? 'alert' : fetched ? 'download' : 'type'), h('span', { class: 'kt-fontdet-name', dir: 'auto' }, x.name), h('span', { class: 'kt-fontdet-lines' }, h('small', { class: 'kt-fontdet-where', dir: 'auto', title: where }, where), line), act ? h('div', { class: 'kt-fontdet-act' }, act) : null);
     }));
   };
   const soon = () => { if (frame) return; frame = requestAnimationFrame(() => { frame = 0; void readStore().then(draw); }); };
   const top = sw(t('fnFind'), t('fnFindHintSheet'), enabled(), (v) => { void setPref({ enabled: v }).then(() => { if (v) o.want(); draw(); }); }, 'enabled');
   sh.body.append(top, count, list);
-  unsub = N.subscribe(soon);
+  unsub = N.subscribe(soon); stopRetry = N.retryWhenOnline();
   onRep = () => soon(); window.addEventListener('kt-fontreport', onRep);
   void readStore().then(draw); draw();
   return { close: sh.close, el: sh.el };
@@ -117,7 +123,7 @@ export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
       const name = sourceName(s.id);
       return h('div', { class: 'switch-row kt-fn-src', 'data-src': s.id }, h('span', { class: 'grow kt-fn-src-name' }, h('span', { class: 'kt-fn-pos' }, localDigits(i + 1)), name),
         ...(o.length > 1 ? [h('div', { class: 'kt-fn-move' }, up, down)] : []),
-        h('input', { type: 'checkbox', role: 'switch', 'aria-label': name, checked: s.on, onchange: (e: Event) => { const n = order().map((x) => (x.id === s.id ? { ...x, on: (e.target as HTMLInputElement).checked } : x)); void setPref({ sources: n }); } }));
+        h('label', { class: 'kt-fn-src-sw' }, h('input', { type: 'checkbox', role: 'switch', 'aria-label': name, checked: s.on, onchange: (e: Event) => { const n = order().map((x) => (x.id === s.id ? { ...x, on: (e.target as HTMLInputElement).checked } : x)); void setPref({ sources: n }); } })));
     }));
   };
   const drawStore = async () => {

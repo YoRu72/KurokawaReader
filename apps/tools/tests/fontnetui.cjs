@@ -74,7 +74,7 @@ const layoutCheck = (p, sel, min) => p.evaluate(([sel, min]) => {
   const bad = []; const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height }; };
   for (const e of els) { const b = box(e); const big = e.matches('input[type=checkbox]') ? b.h >= 28 : b.h >= min - 0.5 && b.w >= min - 0.5; if (!big) bad.push(`small ${e.className || e.tagName} ${Math.round(b.w)}x${Math.round(b.h)}`); }
   for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) { const a = box(els[i]), c = box(els[j]); const gx = Math.max(c.l - a.r, a.l - c.r), gy = Math.max(c.t - a.b, a.t - c.b); if (Math.max(gx, gy) < 8) bad.push(`close ${els[i].className || els[i].tagName} / ${els[j].className || els[j].tagName} ${Math.round(Math.max(gx, gy))}`); }
-  for (const e of root.querySelectorAll('.kt-fontdet-name, .kt-fontdet-where, .kt-fontdet-net, .kt-fn-font-name, .src, .btn')) if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible') bad.push(`clipped ${e.className}`);
+  for (const e of root.querySelectorAll('.kt-fontdet-name, .kt-fontdet-where, .kt-fontdet-net, .kt-fn-font-name, .src, .btn')) if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible' && !(getComputedStyle(e).textOverflow === 'ellipsis' && e.title)) bad.push(`clipped ${e.className}`);
   return bad;
 }, [sel, min]);
 
@@ -103,9 +103,9 @@ async function player(br, port, lang, kind) {
   let R = await rows();
   ok(`${L} one row per family (${Object.keys(R).length})`, Object.keys(R).length === 8, Object.keys(R));
   ok(`${L} in the video`, R['Caladea']?.place === 'file' && R['Caladea'].act === '' && (lang !== 'en' || R['Caladea'].where === 'In the video'), R['Caladea']);
-  ok(`${L} fetched: source + licence, «Remove»`, R['Alder Made Up']?.net === 'saved' && R['Alder Made Up'].act === 'fn-remove' && (lang !== 'en' || /Fetched · Source 1 · Personal use/.test(R['Alder Made Up'].where)) && (lang !== 'ar' || /المصدر 1/.test(R['Alder Made Up'].where)), R['Alder Made Up']);
+  ok(`${L} fetched: source + licence, «Remove»`, R['Alder Made Up']?.net === 'saved' && R['Alder Made Up'].act === 'fn-remove' && (lang !== 'en' || /Fetched · Source 1 · Personal use/.test(R['Alder Made Up'].where)) && /Source 1/.test(R['Alder Made Up'].where), R['Alder Made Up']);
   ok(`${L} searching: the app's ring, no native spinner, no button`, R['Birch Made Up']?.net === 'searching' && R['Birch Made Up'].ring && !R['Birch Made Up'].spinner && R['Birch Made Up'].act === '', R['Birch Made Up']);
-  ok(`${L} needs you, with «Search again»`, R['Cedar Made Up']?.net === 'needsUser' && R['Cedar Made Up'].act === 'fn-again' && (lang !== 'en' || /Needs you/.test(R['Cedar Made Up'].line)), R['Cedar Made Up']);
+  ok(`${L} needs you, with «Open the check»`, R['Cedar Made Up']?.net === 'needsUser' && R['Cedar Made Up'].act === 'fn-check' && (lang !== 'en' || /Needs you/.test(R['Cedar Made Up'].line)), R['Cedar Made Up']);
   ok(`${L} skipped (licence)`, R['Dune Made Up']?.net === 'skippedLicence' && (lang !== 'en' || /Skipped/.test(R['Dune Made Up'].line)), R['Dune Made Up']);
   ok(`${L} too big`, R['Elm Made Up']?.net === 'tooBig' && (lang !== 'en' || /Too big/.test(R['Elm Made Up'].line)), R['Elm Made Up']);
   ok(`${L} offline`, R['Fern Made Up']?.net === 'offline' && (lang !== 'en' || /Offline/.test(R['Fern Made Up'].line)), R['Fern Made Up']);
@@ -115,6 +115,26 @@ async function player(br, port, lang, kind) {
   // Live: a state told while the list is open.
   await p.evaluate(() => window.__ktFontNet._tell({ family: 'Birch Made Up', state: 'notFound', tried: [] })); await p.waitForTimeout(300); R = await rows();
   ok(`${L} a state told while open redraws the row`, R['Birch Made Up']?.net === 'notFound' && R['Birch Made Up'].act === 'fn-again', R['Birch Made Up']);
+  const look = await p.evaluate(() => [...document.querySelectorAll('.kt-fn-sheet .kt-fontdet-row')].map((r) => ({ f: r.dataset.family, bg: getComputedStyle(r).backgroundColor, lines: Math.round(r.querySelector('.kt-fontdet-lines').getBoundingClientRect().height / parseFloat(getComputedStyle(r.querySelector('.kt-fontdet-where')).lineHeight || '18')), act: (() => { const b = r.querySelector('.kt-fontdet-act'); if (!b) return 0; const a = b.getBoundingClientRect(), q = r.getBoundingClientRect(); return Math.abs((a.top + a.bottom) / 2 - (q.top + q.bottom) / 2); })() })));
+  ok(`${L} no full-colour error rows (one background for all)`, new Set(look.map((x) => x.bg)).size === 1, look.map((x) => x.bg));
+  if (kind === 'pc') { ok(`${L} computer: each row's text at most two lines under the name, buttons centred`, look.every((x) => x.lines <= 2 && x.act < 3), look); }
+  // «Open the check»: the user is asked; only his «yes» asks the host again.
+  const h0 = await p.evaluate(() => window.__http.filter((x) => x === '/search/Cedar Made Up').length);
+  await p.evaluate(() => document.querySelector('.kt-fn-sheet [data-family="Cedar Made Up"] [data-act="fn-check"]').click()); await p.waitForSelector('.confirm-sheet', { timeout: 5000 });
+  await p.evaluate(() => document.querySelector('.confirm-sheet .sheet-head .icon-btn').click()); await p.waitForTimeout(600);
+  ok(`${L} «Open the check», answered no: nothing asked`, (await p.evaluate(() => window.__http.filter((x) => x === '/search/Cedar Made Up').length)) === h0);
+  await p.evaluate(() => document.querySelector('.kt-fn-sheet [data-family="Cedar Made Up"] [data-act="fn-check"]').click()); await p.waitForSelector('.confirm-sheet .btn.primary', { timeout: 5000 });
+  await p.evaluate(() => document.querySelector('.confirm-sheet .btn.primary').click());
+  await p.waitForFunction((n) => window.__http.filter((x) => x === '/search/Cedar Made Up').length > n, h0, { timeout: 8000 }).catch(() => undefined);
+  ok(`${L} …answered yes: that host asked again`, (await p.evaluate(() => window.__http.filter((x) => x === '/search/Cedar Made Up').length)) > h0);
+  // Back online: the offline families asked again by themselves.
+  // (A family that went offline before any answer: no miss kept for it.)
+  await p.evaluate(() => window.__ktFontNet._tell({ family: 'Jade Made Up', state: 'offline', tried: [] }));
+  const f0 = await p.evaluate(() => window.__http.filter((x) => x === '/search/Jade Made Up').length);
+  await p.evaluate(() => window.dispatchEvent(new Event('online')));
+  await p.waitForFunction((n) => window.__http.filter((x) => x === '/search/Jade Made Up').length > n, f0, { timeout: 8000 }).catch(() => undefined);
+  ok(`${L} back online: the offline family asked again`, (await p.evaluate(() => window.__http.filter((x) => x === '/search/Jade Made Up').length)) > f0);
+  await p.waitForTimeout(1200);
   // «Search again»: asked though the miss is kept a day.
   const before = await p.evaluate(() => window.__http.filter((x) => x === '/search/Gale Made Up').length);
   await p.evaluate(() => document.querySelector('.kt-fn-sheet [data-family="Gale Made Up"] [data-act="fn-again"]').click());
@@ -128,7 +148,7 @@ async function player(br, port, lang, kind) {
   ok(`${L} switch off: setting saved, no «Search again», no request`, off.set?.enabled === false && off.again === 0 && (await p.evaluate(() => window.__http.length)) === n0, [off, n0]);
   await p.evaluate(() => document.querySelector('.kt-fn-sheet [data-fn="enabled"] input').click()); await p.waitForTimeout(400);
   // Open and close 10×: listeners as before.
-  const counts = () => p.evaluate(() => { window.dispatchEvent(new CustomEvent('kt-fontreport')); window.dispatchEvent(new CustomEvent('kt-subslots')); return new Promise((r) => setTimeout(() => r({ subs: window.__ktFontNet._subCount(), win: Object.values(window.__listeners).reduce((a, b) => a + b, 0), rep: window.__listeners['kt-fontreport'] || 0, by: { ...window.__listeners } }), 200)); });
+  const counts = () => p.evaluate(() => { window.dispatchEvent(new CustomEvent('kt-fontreport')); window.dispatchEvent(new CustomEvent('kt-subslots')); return new Promise((r) => setTimeout(() => r({ subs: window.__ktFontNet._subCount(), win: Object.values(window.__listeners).reduce((a, b) => a + b, 0), rep: window.__listeners['kt-fontreport'] || 0, hold: window.__ktFontNet.retryHolders(), by: { ...window.__listeners } }), 200)); });
   // (One round first: what the app installs once — on first use, not per sheet — is in the count before.)
   await p.evaluate(() => document.querySelectorAll('.sheet').forEach((x) => x.__close?.())); await openList(); await p.evaluate(() => document.querySelectorAll('.sheet').forEach((x) => x.__close?.())); await p.waitForTimeout(300); const c0 = await counts();
   const trail = [];
@@ -136,7 +156,7 @@ async function player(br, port, lang, kind) {
   if (trail.some((x) => !/kt-fn-sheet/.test(x))) console.log('     sheets seen:', trail.join(' | '));
   await p.waitForTimeout(400); const c1 = await counts();
   const diff = Object.entries(c1.by).filter(([k, v]) => v !== (c0.by[k] || 0)); delete c0.by; delete c1.by;
-  ok(`${L} open/close 10×: listeners unchanged (${JSON.stringify(c0)} → ${JSON.stringify(c1)} ${JSON.stringify(diff)})`, c1.subs === c0.subs && c1.win === c0.win && c1.rep === c0.rep, [c0, c1]);
+  ok(`${L} open/close 10×: listeners unchanged (${JSON.stringify(c0)} → ${JSON.stringify(c1)} ${JSON.stringify(diff)})`, c1.subs === c0.subs && c1.win === c0.win && c1.rep === c0.rep && c1.hold === c0.hold && c0.hold === 1, [c0, c1]);
   ok(`${L} no page errors`, !errs.length, errs);
   await ctx.close();
 }
