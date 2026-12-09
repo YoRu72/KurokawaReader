@@ -109,19 +109,15 @@ pub fn property_blocked(name: &str) -> bool {
 /// Anything else sent at open is dropped.
 pub const OPEN_OPTIONS: &[&str] = &[
     "aid", "sid", "alang", "slang", "speed", "volume", "user-agent", "http-header-fields",
-    "hwdec", "deband", "vf", "sub-ass-override", "blend-subtitles", "sub-ass-scale-with-window",
+    "hwdec", "deband", "vf", "video-sync", "sub-ass-override", "blend-subtitles", "sub-ass-scale-with-window",
     "audio-channels", "volume-max",
     "cache", "cache-secs", "demuxer-readahead-secs", "demuxer-max-bytes",
     "sub-fonts-dir", "sub-font", "sub-ass-style-overrides", "sub-font-provider",
     "sub-use-margins", "sub-ass-force-margins", "sub-pos",
 ];
 
-/// Taken at open on a computer only: frames timed to the screen's rate (mpvOptions.ts mpvDecoding('pc'), engine.ts
-/// mpvExtra) — the phone sets its screen's mode instead.
-pub const PC_OPEN_OPTIONS: &[&str] = &["video-sync"];
-
 pub fn open_option_taken(name: &str) -> bool {
-    name == "vo" || OPEN_OPTIONS.contains(&name) || PC_OPEN_OPTIONS.contains(&name)
+    name == "vo" || OPEN_OPTIONS.contains(&name)
 }
 
 /// How a property is observed. Node properties (track-list, chapter-list, audio-device-list) come as mpv's JSON text,

@@ -16,7 +16,8 @@
 # with capabilities {"tauri:options": {"application": "<path to kurokawa-tools>"}} starts the app, and then
 # /execute/sync runs JS in the page (window.kurokawaTools is the bridge), /element + /click clicks, /screenshot gives a
 # PNG of the window. A steps file is an ES module whose default export receives
-#   { js(code, ...args), jsAsync(code, ...args), find(css), click(css), wait(jsCondition, ms), shot(name), sleep(ms) }
+#   { js(code, ...args), jsAsync(code, ...args), find(css), click(css), wait(jsCondition, ms), shot(name), sleep(ms),
+#   rect({ width, height }) }
 # e.g. export default async (a) => { await a.js('location.hash = "#/settings"'); await a.sleep(1000); await a.shot('s'); };
 # Places: location.hash (#/settings, #/files?p=<dir>, #/videos …, src/router.ts). The player: click a video in Files
 # (.files-name[title="<name>"]) with settings.playerWith = "app" (else «ask» / mpv outside); the web engine needs the
@@ -91,6 +92,7 @@ const a = {
   click: async (css) => { const e = await a.find(css); await req('POST', sp + '/element/' + Object.values(e)[0] + '/click', {}); },
   wait: async (code, ms = 15000) => { const until = Date.now() + ms; for (;;) { const v = await a.js(code).catch(() => null); if (v) return v; if (Date.now() > until) throw new Error('timeout: ' + code); await new Promise((r) => setTimeout(r, 250)); } },
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  rect: (r) => req('POST', sp + '/window/rect', r),
   media,
 };
 let code = 0;
@@ -127,7 +129,7 @@ DISPLAY=":$XS" HOME="$OUT/home" dbus-run-session -- tauri-driver >"$OUT/tauri-dr
 DPID=$!
 sleep 2
 c=0
-DISPLAY=":$XS" timeout 180 node "$DRV/wd.mjs" "$APP" "$OUT" "$STEPS" "$MEDIA" || c=$?
+DISPLAY=":$XS" timeout 300 node "$DRV/wd.mjs" "$APP" "$OUT" "$STEPS" "$MEDIA" || c=$?
 pkill -P "$DPID" 2>/dev/null || true
 kill "$DPID" "$XPID" 2>/dev/null || true
 wait 2>/dev/null || true

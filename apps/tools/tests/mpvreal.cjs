@@ -220,9 +220,23 @@ function assFontsSection(file, name) {
   ok('fonts (a): a missing style font with our options is drawn in the app\'s font — the same pixels as Uthman forced', dAv.frac > 0.003 && dAref.frac === 0, { dAref, dAv });
   ok('fonts (b): mpv\'s defaults draw it in a system font — clearly different from (a)', dAb.frac > 0.003, dAb);
   evid('font-a-ours.png', a.f); evid('font-b-defaults.png', b.f); evid('font-ref-uthman.png', ref.f);
-  // (Latin in the same line: Uthman has no Latin letters, and with the system's fonts off libass has no other fallback.)
-  { const lat = await render('font-latin', assFile('latin.ass', 'No Such Font Zz', 'Hello there'), ours);
-    if (L.pngDiff(lat.f, plain.f).frac === 0) note('a Latin line («Hello there») with our options draws NOTHING: UthmanTN1.ttf has no Latin letters and with sub-font-provider=none libass has no fallback but sub-font — English plain subtitles are invisible while Uthman is the font (Bahij Nassim missing); the fonts folder needs a Latin-capable default, or the family a Latin face'); }
+  // (Latin in the same line: Uthman has no Latin letters, and with the system's fonts off libass falls back only within
+  // one family — so the fonts folder alone (Uthman + Inter under their own names) draws no Latin. The subtitle font set
+  // (fontSet.ts: copies of Uthman and Inter both named as the family in use, Uthman first) draws both scripts of a
+  // mixed line, the Arabic exactly as before.)
+  { const FSET = await load('player/fontSet.ts'); const setDir = path.join(TMP, 'fontset'); fs.mkdirSync(setDir);
+    [fs.readFileSync(path.join(FONTS, 'UthmanTN1.ttf')), fs.readFileSync(path.join(FONTS, 'Inter-Regular.ttf'))].forEach((b, i) => fs.writeFileSync(path.join(setDir, FSET.setFileName(i, UTHMAN)), FSET.intoSet(new Uint8Array(b), i, UTHMAN)));
+    const set = SE.fontOpenOptions(UTHMAN, setDir, false, true); const MIX = 'قال لي Hello world ثم مضى';
+    const lat = await render('font-latin', assFile('latin.ass', 'No Such Font Zz', 'Hello there'), ours);
+    const latSet = await render('font-latin-set', assFile('latin2.ass', 'No Such Font Zz', 'Hello there'), set);
+    const arSet = await render('font-ar-set', assFile('missing4.ass', 'No Such Font Zz', AR), set);
+    const mixOld = await render('font-mixed-folder', assFile('mixed.ass', 'No Such Font Zz', MIX), ours);
+    const mixSet = await render('font-mixed-set', assFile('mixed2.ass', 'No Such Font Zz', MIX), set);
+    ok('fonts: the fonts folder alone draws no Latin with the system\'s off (the bug the set fixes)', L.pngDiff(lat.f, plain.f).frac === 0);
+    ok('font set: a Latin line drawn (Inter, within the set)', L.pngDiff(latSet.f, plain.f).frac > 0.003, L.pngDiff(latSet.f, plain.f));
+    ok('font set: an Arabic line drawn exactly as Uthman alone draws it (the Arabic face first)', L.pngDiff(arSet.f, a.f).frac === 0, L.pngDiff(arSet.f, a.f));
+    ok('font set: a mixed Arabic + English line draws both (more than the folder alone, which drops the English)', L.pngDiff(mixSet.f, mixOld.f).frac > 0.002 && L.pngDiff(mixOld.f, plain.f).frac > 0.002, [L.pngDiff(mixSet.f, mixOld.f), L.pngDiff(mixOld.f, plain.f)]);
+    evid('font-mixed-set.png', mixSet.f); evid('font-mixed-folder.png', mixOld.f); }
   // a font changed while playing (fontChangeWrites: the family, then the folder respelled → the renderer rebuilt)
   { const ch = await render('font-changed', assFile('missing3.ass', 'No Such Font Zz', AR), SE.fontOpenOptions('Inter', fontsDir, false, true), { after: async (pl, r) => { await r.raw(['seek', '2', 'absolute', 'exact']); await landed(r, 2); await r.cmd('screenshot-to-file', path.join(TMP, 'font-before-change.png'), 'subtitles'); for (const [n, v] of SE.fontChangeWrites(UTHMAN, fontsDir, false, true)) await pl.mpvSet({ name: n, value: v }).catch(() => undefined); await sleep(200); } });
     ok('font change while playing: every write taken', ch.failed.length === 0, ch.failed);

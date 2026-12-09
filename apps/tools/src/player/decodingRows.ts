@@ -2,6 +2,7 @@
 // those that apply to mpv on this PC, under one line saying the app's own player has none of them. A risky row
 // carries a one-line hint; «Reset decoding settings» puts them all back, with Undo.
 import { h, pickButton } from '../ui/dom';
+import { getSettings, updateSettings } from '../settings';
 import { t } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { getPrefs } from './prefs';
@@ -27,6 +28,16 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
     else if (k === 'yuv420p') rows.push(toggle(k, t('decYuv'), d.yuv420p, (v) => set({ yuv420p: v }), t('decYuvHint')));
     else if (k === 'matchRefresh') rows.push(toggle(k, t('decRefresh'), d.matchRefresh, (v) => set({ matchRefresh: v }), t(pc ? 'decRefreshHintPc' : 'decRefreshHintPhone')));
     else if (k === 'deband') rows.push(toggle(k, t('decDeband'), d.deband, (v) => set({ deband: v }), t('decDebandHint')));
+  }
+  // (A computer: which engine the in-app player uses — the web view's own <video> or mpv inside the window; mpv not
+  // loading here said under it, with the shell's reason, and the web view's player used.)
+  if (pc) {
+    const s = getSettings(); const cur = s.pcEngine === 'mpv' ? 'mpv' : 'web';
+    const warn = h('div', { class: 'row kt-pc-engine-missing', hidden: true, role: 'status' });
+    rows.unshift(h('div', { class: 'row kt-pc-engine', 'data-row': 'pcEngine' }, h('span', null, t('pcEngine'), h('small', { class: 'src' }, t('pcEngineHint'))),
+      pickButton(t('pcEngine'), [['web', t('pcEngineWeb')], ['mpv', 'mpv']], cur, (v) => { updateSettings({ pcEngine: v as 'web' | 'mpv' }); rerender(); }, t('close'))), warn);
+    if (cur === 'mpv') void import('./mpv').then((m) => m.mpvProbe()).then((p) => { if (p.available || !warn.isConnected) return; warn.hidden = false;
+      warn.replaceChildren(h('span', { class: 'grow' }, t('pcEngineMissing'), p.reason ? h('small', { class: 'src', dir: 'ltr' }, p.reason) : null)); });
   }
   const reset = h('button', { type: 'button', class: 'btn tonal kt-dec-reset', disabled: decodingIsDefault(plat, getPrefs()),
     onclick: () => { const was = resetDecoding(); rerender(); offerUndo(t('decodingResetDone'), () => { restoreDecoding(was); rerender(); }, () => { resetDecoding(); rerender(); }); } }, t('decodingReset'));

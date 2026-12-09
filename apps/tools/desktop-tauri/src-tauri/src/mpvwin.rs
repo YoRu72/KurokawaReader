@@ -143,3 +143,19 @@ pub async fn kt_mpv_rect(app: AppHandle, o: Value) -> Result<(), String> {
         Ok(())
     }
 }
+
+/// The main window moved, was resized, changed screens (its scale) or came back to the front: mpv's child put again on
+/// the page's last rectangle at once, and the page told («geom») so it sends its rectangle anew.
+pub fn on_event(window: &tauri::Window, event: &tauri::WindowEvent) {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        use tauri::Manager;
+        if window.label() == "main" && matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. } | tauri::WindowEvent::Focused(true)) {
+            imp::window_changed(window.app_handle());
+        }
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        let _ = (window, event);
+    }
+}

@@ -572,8 +572,10 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
     // (Subtitles beside a local file found by mpv. The page picks the tracks itself — its languages, «sid» — and mpv
     // draws the subtitles it selects, as on the phone; so neither slot is emptied nor mpv's subtitles hidden here.)
     let _ = mpv.set_property("sub-auto", "all");
-    let _ = mpv.set_property("sub-font-provider", "auto");
-    let _ = mpv.set_property("sub-font", "sans-serif");
+    // (Never the system's fonts for subtitles: libass reads only the fonts folder the page sends — its own font set —
+    // and the video's attachments; the page's «sub-font-provider» comes last and is «none» unless the reader turned
+    // «Never use system fonts» off.)
+    let _ = mpv.set_property("sub-font-provider", "none");
     let _ = mpv.set_property("sub-ass-shaper", "complex");
     let _ = mpv.set_property("embeddedfonts", "yes");
 
@@ -769,6 +771,17 @@ pub fn rect(app: &AppHandle, o: &Value) -> Result<(), String> {
         return Ok(());
     }
     position_embedded_mpv_child(app, Some(geom))
+}
+
+/// The window changed (moved, resized, another screen's scale, back to the front) while mpv plays: the child put again
+/// on the page's last rectangle now, and the page asked for its rectangle anew (its size in CSS pixels may have changed).
+pub fn window_changed(app: &AppHandle) {
+    if session_mpv().is_err() {
+        return;
+    }
+    let geom = LAST_GEOM.lock().ok().and_then(|g| *g);
+    let _ = position_embedded_mpv_child(app, geom);
+    let _ = app.emit(EVENT, json!({ "event": "geom" }));
 }
 
 /// The child placed (under the page, on the page's last rectangle, or the whole client area before one came), tried

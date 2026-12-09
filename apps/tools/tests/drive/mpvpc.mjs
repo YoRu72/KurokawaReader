@@ -1,11 +1,14 @@
 // PC mpv driven end to end in the Linux test build (internal; never in CI — Linux is not shipped): a steps file for
 // scripts/linux-testbuild.sh — KT_DRIVE_STEPS=apps/tools/tests/drive/mpvpc.mjs scripts/linux-testbuild.sh <out> <video>.
-// The hidden pref on (kt.pcEngine = mpv), the video opened from the Files page in the app's own player: the shell's mpv
-// (src-tauri/src/mpvwin.rs; on Linux libmpv.so.2 into the window's X11 id, vo=x11) must play it — the place moving,
-// a length, a track list —; pause, seek, speed and volume through the page's own keys; an ASS file (KT_DRIVE_ASS)
-// added through the page's mpv control; WebDriver's picture of the page and, with ImageMagick, the whole X screen
-// (mpv's own window is not in WebDriver's picture) saved beside the run's others. Throws (the run fails) when mpv is
-// not there or does not do what it was asked.
+// mpv chosen in Settings → Player → Video & decoder (its row, its sheet); libmpv made to look missing (the bridge's
+// answer replaced): the web view's own player plays it instead, with a toast; then the video opened from the Files page
+// in the app's own player: the shell's mpv (src-tauri/src/mpvwin.rs; on Linux libmpv.so.2 into the window's X11 id,
+// vo=x11, its window kept on the page's video rectangle) must play it — the place moving, a length, a track list —;
+// pause, seek, speed and volume through the page's own keys; the window resized and mpv's X window following the
+// video's new rectangle; a mixed Arabic + English subtitle line (the subtitle font set, fontSet.ts) and an ASS file
+// (KT_DRIVE_ASS) added through the page's mpv control; WebDriver's picture of the page and, with ImageMagick, the
+// whole X screen (mpv's own window is not in WebDriver's picture) saved beside the run's others. Throws (the run fails)
+// when mpv is not there or does not do what it was asked.
 import { execFileSync } from 'node:child_process';
 
 export default async (a) => {
@@ -19,9 +22,29 @@ export default async (a) => {
   must(av && av.available, 'mpv not available: ' + JSON.stringify(av));
   must(a.media, 'no video given');
   const dir = a.media.replace(/\/[^/]*$/, ''); const name = a.media.split('/').pop();
-  await a.js('var s = JSON.parse(localStorage.getItem("kt.settings") || "{}"); s.playerWith = "app"; s.addons = Array.from(new Set((s.addons || []).concat("player"))); localStorage.setItem("kt.settings", JSON.stringify(s)); localStorage.setItem("kt.pcEngine", "mpv"); location.hash = "#/files?p=" + encodeURIComponent(arguments[0]); location.reload();', dir);
+  // (Settings → Player → Video & decoder: «Playback engine», In-app (HTML5) by default, mpv picked from its sheet.)
+  await a.js('var s = JSON.parse(localStorage.getItem("kt.settings") || "{}"); s.playerWith = "app"; s.addons = Array.from(new Set((s.addons || []).concat("player"))); delete s.pcEngine; localStorage.setItem("kt.settings", JSON.stringify(s)); location.hash = "#/settings/player/decoding"; location.reload();');
+  await a.wait('return !!document.querySelector("#player .kt-pc-engine .pick-btn")', 20000); await a.sleep(500);
+  const row0 = await a.js('return document.querySelector("#player .kt-pc-engine").textContent;'); console.log('   engine row: ' + row0);
+  must(/HTML5/.test(row0), 'the engine row does not start at In-app (HTML5)');
+  await a.shot('mpvpc-settings-engine');
+  await a.js('document.querySelector("#player .kt-pc-engine .pick-btn").click();'); await a.sleep(500);
+  await a.js('var o = Array.prototype.slice.call(document.querySelectorAll(".sheet .dest-row, .sheet [role=option], .sheet button")).filter(function (e) { return e.textContent.trim() === "mpv"; })[0]; o.click();'); await a.sleep(800);
+  const kept = await a.js('return JSON.parse(localStorage.getItem("kt.settings")).pcEngine;'); console.log('   engine chosen in Settings: ' + kept);
+  must(kept === 'mpv', 'mpv not kept from Settings');
+  await a.shot('mpvpc-settings-mpv');
   const sel = '.files-name[title="' + name.replace(/"/g, '\\"') + '"]';
-  await a.wait('return !!document.querySelector(' + JSON.stringify(sel) + ')', 20000);
+  const toFiles = async () => { await a.js('location.hash = "#/files?p=" + encodeURIComponent(arguments[0]); location.reload();', dir); await a.sleep(2000); await a.wait('return !!document.querySelector(' + JSON.stringify(sel) + ')', 20000); };
+  // (libmpv missing — the bridge's answer replaced for this page: the web view's own player, a toast saying so.)
+  await toFiles();
+  await a.js('window.kurokawaTools.mpvAvailable = function () { return Promise.resolve({ available: false, reason: "libmpv.so.2 not found (test)" }); };');
+  await a.click(sel);
+  await a.wait('return !!document.querySelector(".kt-player video")', 20000); await a.sleep(800);
+  const miss = await a.js('return { mpv: !!document.querySelector(".kt-mpv-video"), on: document.documentElement.classList.contains("kt-mpv-on"), toast: Array.prototype.map.call(document.querySelectorAll(".toast"), function (e) { return e.textContent; }).join(" | ") };');
+  console.log('   libmpv missing: ' + JSON.stringify(miss));
+  must(!miss.mpv && !miss.on && /mpv isn't available/.test(miss.toast), 'libmpv missing: no fallback to the web view with its message');
+  await a.shot('mpvpc-missing');
+  await toFiles();
   // (Every kt:mpv event kept for the checks below.)
   await a.js('window.__mpvEv = []; window.kurokawaTools.onMpv(function (e) { window.__mpvEv.push(e); });');
   await a.click(sel);
@@ -48,6 +71,22 @@ export default async (a) => {
   const vol0 = Number(await get('volume')); await key('ArrowDown', 'ArrowDown'); await a.sleep(500);
   const vol1 = Number(await get('volume')); console.log(`   ↓ → volume ${vol0} → ${vol1}`); must(vol1 < vol0, 'ArrowDown did not lower mpv\'s volume');
   await key('Space', ' '); await a.sleep(800); console.log('   Space → pause=' + (await get('pause')));
+  // (The window resized: mpv's X window follows the video's new rectangle on the page.)
+  await a.rect({ width: 1000, height: 620 }); await a.sleep(2000);
+  const r = await a.js('var r = document.querySelector(".kt-mpv-video").getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), vw: innerWidth, vh: innerHeight };');
+  let tree = ''; try { tree = execFileSync('xwininfo', ['-root', '-tree'], { encoding: 'utf8' }); } catch (e) { tree = ''; }
+  const sizes = [...tree.matchAll(/(\d+)x(\d+)\+(-?\d+)\+(-?\d+)/g)].map((m) => m.slice(1).map(Number));
+  const hit = sizes.find(([w, h]) => Math.abs(w - r.w) <= 2 && Math.abs(h - r.h) <= 2 && !(w === r.vw && h === r.vh && (r.w !== r.vw || r.h !== r.vh)));
+  console.log(`   resized to 1000×620: the video at ${JSON.stringify(r)}; an X window of its size: ${JSON.stringify(hit || null)}`);
+  if (!hit) console.log(tree.split('\n').filter((l) => /\d+x\d+\+/.test(l) && !/has no name\): \(\)  1x1/.test(l)).slice(0, 40).join('\n'));
+  must(!!hit, 'mpv\'s window did not follow the resize');
+  await a.shot('mpvpc-resized'); screen('mpvpc-resized');
+  // (A mixed Arabic + English line drawn by mpv's libass with the system's fonts off: the font set fills the Latin.)
+  await a.js('var v = document.querySelector(".kt-mpv-video"); v._mpv.addSub(arguments[0], "mixed", true);', '1\n00:00:00,000 --> 10:00:00,000\nقال لي Hello world ثم مضى\n');
+  await a.sleep(1500);
+  console.log('   mixed line: sub-font ' + JSON.stringify(await get('sub-font')) + ', provider ' + (await get('sub-font-provider')) + ', fonts dir ' + (await get('sub-fonts-dir')) + ', sub-text ' + JSON.stringify(await get('sub-text')));
+  must(/Hello world/.test((await get('sub-text')) || ''), 'the mixed line is not on in mpv');
+  screen('mpvpc-mixed');
   if (ass) {
     await a.js('document.querySelector(".kt-mpv-video")._mpv.addSub(arguments[0], "test.ass");', ass);
     await a.sleep(1500);

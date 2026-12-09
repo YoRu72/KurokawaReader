@@ -57,13 +57,10 @@ export function chooseEngine(setting: EngineChoice | undefined, title: string, h
   if (s !== 'auto') return { engine: s, rule: 'setting' };
   return autoEngine(hints);
 }
-/** A computer (Windows, mpv inside the window): for now mpv only when a hidden preference asks for it — `pcEngine:
- *  'mpv'` in the settings, or the key «kt.pcEngine» set to «mpv» (a settings backup carries either) — and the shell
- *  found libmpv-2.dll (the caller asks); otherwise the web view's own <video>, as before. */
-export function pcEngineWanted(settings: { pcEngine?: unknown } | undefined): boolean {
-  if (settings?.pcEngine === 'mpv') return true;
-  try { return localStorage.getItem('kt.pcEngine') === 'mpv'; } catch { return false; }
-}
+/** A computer (Windows, mpv inside the window): mpv when Settings → Player → Video & decoder says so (`pcEngine`,
+ *  the web view's own <video> by default for now) and the shell found libmpv-2.dll (the caller asks); otherwise the web
+ *  view's own <video>. */
+export function pcEngineWanted(settings: { pcEngine?: unknown } | undefined): boolean { return settings?.pcEngine === 'mpv'; }
 /** The hints of a source as the player is given it (its name, address, file, the show's details). */
 export function hintsOf(o: { url: string; name: string; localPath?: string; task?: { name?: string; meta?: { anilistId?: number; title?: string; filename?: string } }; meta?: { anilistId?: number; title?: string; filename?: string; provider?: string; genres?: string[]; country?: string } }): EngineHints {
   const m = o.task?.meta ?? o.meta; const g = o.meta as { genres?: string[]; country?: string; videoId?: string } | undefined;

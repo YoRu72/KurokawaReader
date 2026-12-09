@@ -257,7 +257,7 @@ export function subtitlesPart(c: SubsCtx) {
     if (!arabic) return;
     void import('./placeholderFont').then((m) => m.ensurePlaceholder()).catch(() => undefined);
   }
-  mpv?.onTracks(() => { wantPlaceholder(); const sid = mpv.sid(); const tr = sid ? mpv.tracks().find((x) => x.type === 'sub' && x.id === sid) : undefined; if (tr || current) void import('./subFont').then((SF) => SF.mpvScriptFont(current ? /^ar/i.test(current.lang ?? '') || current.cues.slice(0, 40).some((x) => /[\u0600-\u06FF]{3}/.test(x.text)) : /^(ar|ara)$/i.test(tr?.lang ?? ''), (n, v) => mpv.set(n, v))); });
+  mpv?.onTracks(() => wantPlaceholder());
   /** (Online fonts) The fonts this styled subtitle names that were found nowhere: fetched in the background
    *  (fontNet/), never awaited; held (kept in the cache) while this player shows them. Not when the user's own font
    *  replaces every style's. */

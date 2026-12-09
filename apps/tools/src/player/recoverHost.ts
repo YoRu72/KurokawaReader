@@ -74,7 +74,7 @@ export function attachRecovery(o: RecoverHost): Recover {
     if (stopped || o.gone()) return;
     const why = whyOf(f); const at = R.lastGood;
     const step = nextStep({ platform: plat === 'android' ? 'android' : plat === 'desktop' ? 'desktop' : 'web', engine, switched: !!src.switched, switchOn: getSettings().engineSwitchOnError !== false, mpvHere, canFallback: !!src.startup, codecError: false, canConvert: false, converted: false, extMpv, extOn: getSettings().recoverExternal !== false, extTried: !!src.extTried,
-      softwareRetry: engine === 'mpv' && decodeFailure(f) && getPrefs().decodeRetrySw !== false && !src.softwareDecode && !src.swTried && hwdecFor('android', getPrefs().hwdec) !== 'sw' });
+      softwareRetry: engine === 'mpv' && decodeFailure(f) && getPrefs().decodeRetrySw !== false && !src.softwareDecode && !src.swTried && hwdecFor(plat === 'desktop' ? 'pc' : 'android', getPrefs().hwdec) !== 'sw' });
     noteTried(key, { what: R.started ? 'retry' : 'start', label: t('recoverOn', { name: engineName(engine) }), why });
     if (step === 'software') {
       noteTried(key, { what: 'software', label: t('recoverSoftwareTo') });

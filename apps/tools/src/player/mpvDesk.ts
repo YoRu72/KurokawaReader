@@ -28,7 +28,7 @@ export function deskPlug(): (Omit<Desk, 'onMpv'> & { addListener(ev: 'mpv', fn: 
   };
 }
 
-/** The element's place in the page's CSS pixels, with the page's size. */
+/** The element's place in the page's CSS pixels, with the page's size (the window's client area in CSS pixels). */
 export const rectOf = (el: HTMLElement): MpvRect => { const r = el.getBoundingClientRect(); return { cssLeft: r.left, cssTop: r.top, cssWidth: r.width, cssHeight: r.height, cssViewW: window.innerWidth, cssViewH: window.innerHeight }; };
 const same = (a: MpvRect, b: MpvRect): boolean => a.cssLeft === b.cssLeft && a.cssTop === b.cssTop && a.cssWidth === b.cssWidth && a.cssHeight === b.cssHeight && a.cssViewW === b.cssViewW && a.cssViewH === b.cssViewH;
 
@@ -52,12 +52,18 @@ export function trackRect(host: HTMLElement, send: (r: MpvRect) => Promise<void>
   const kick = () => { void tick(); };
   const forceRefresh = () => { force = true; schedule(); };
   let ro: ResizeObserver | null = null;
+  // (What moves the video without resizing it: a panel sliding in or out (its transition's end), the player's own
+  // «kt-mpv-geom»; the window shown again — restored, back from another — and the shell's word that the window moved,
+  // was resized or changed screens («geom», mpv.ts) put it again even when the page's rectangle is the same.)
   window.addEventListener('resize', kick);
+  window.addEventListener('kt-mpv-geom', kick);
+  document.addEventListener('transitionend', schedule);
+  document.addEventListener('visibilitychange', forceRefresh);
   document.addEventListener('fullscreenchange', forceRefresh);
   if (typeof ResizeObserver !== 'undefined') { try { ro = new ResizeObserver(schedule); ro.observe(host); } catch { ro = null; } }
   void tick();
   return {
     force: forceRefresh,
-    stop: () => { active = false; queued = false; if (frame) window.cancelAnimationFrame(frame); frame = 0; window.removeEventListener('resize', kick); document.removeEventListener('fullscreenchange', forceRefresh); try { ro?.disconnect(); } catch { /* gone */ } ro = null; },
+    stop: () => { active = false; queued = false; if (frame) window.cancelAnimationFrame(frame); frame = 0; window.removeEventListener('resize', kick); window.removeEventListener('kt-mpv-geom', kick); document.removeEventListener('transitionend', schedule); document.removeEventListener('visibilitychange', forceRefresh); document.removeEventListener('fullscreenchange', forceRefresh); try { ro?.disconnect(); } catch { /* gone */ } ro = null; },
   };
 }

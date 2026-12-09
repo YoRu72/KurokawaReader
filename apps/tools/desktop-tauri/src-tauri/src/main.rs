@@ -405,6 +405,8 @@ fn main() {
             screentr::on_event(window, event);
             // (Device battery: close to the tray while it keeps running in the background.)
             battery::on_event(window, event);
+            // (PC mpv: its child kept on the page's video rectangle — mpvwin.rs.)
+            mpvwin::on_event(window, event);
         })
         .setup(|app| {
             // (Before any request: the app's own requests named as Tools' (shared crate's net.rs), the cookies sites

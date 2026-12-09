@@ -27,7 +27,8 @@ export const BUNDLED_FILE = 'KT-Uthman.ttf';
 /** The default Latin companion: Uthman Taha Naskh has no Latin letters, so a line in the default font (or in a font
  *  found nowhere) has its Latin letters drawn by the app's own Inter — never «whatever the system has». The page has it
  *  as its interface font ('Inter'); mpv and ffmpeg/libass get Inter-Regular.ttf (a static Regular copy of the bundled
- *  Inter.woff2) in the same fonts folder as Uthman, where libass's glyph fallback finds it before any system font.
+ *  Inter.woff2) in the same fonts folder as Uthman; mpv, with the system's fonts off, gets both renamed into one family
+ *  as well (fontSet.ts) — its libass fills a missing letter only from fonts of the same family.
  *  Uthman keeps its own digits and punctuation (it has 0-9, ٠-٩, «» ، ؛ ؟ . , : ; ! ( ) -) on every engine. */
 export const LATIN_FAMILY = 'Inter';
 export const LATIN_FILE = 'KT-Latin.ttf';

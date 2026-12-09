@@ -63,57 +63,67 @@ function previewIn(el: HTMLElement, fam: string): void {
 /** The text a styled subtitle is drawn from: in the main font when the reader wants it so. */
 export function styledText(ass: string): string { const p = getPrefs(); return p.subFontAss ? assWithFont(ass, effectiveFont()) : ass; }
 
-/** On a phone with mpv: one fonts folder for its libass (the app's own files/subfonts — the reader's folder copied
- *  there, fontDir.ts), the default font and the reader's main font put in it, and mpv told to use them: the main
- *  font (else the default) for plain subtitles and as the fallback for a styled one's missing fonts. The video's
- *  attachments mpv reads itself (embeddedfonts, KtMpv.java). */
-/** (PLY2) The fonts folder of the phone's mpv as mpv has it now (its spelling changes with each renderer rebuild). */
+/** mpv's fonts folder for its libass (a phone: the app's own files/subfonts — the reader's folder copied there,
+ *  fontDir.ts —; a computer: the shell's temporary «mpvfonts»): the app's own fonts and the font in use put in it, and
+ *  the subtitle font set (fontSet.ts) made from them, which mpv is told to use — for plain subtitles and as the fallback
+ *  of a styled one's missing fonts. The video's attachments mpv reads itself (embeddedfonts). */
+/** (PLY2) The fonts folder of mpv as mpv has it now (its spelling changes with each renderer rebuild). */
 let mpvDir: string | null = null; let putDone: Promise<string | null> | null = null; const putFams = new Set<string>();
 export const mpvFontsDirNow = (): string | null => mpvDir;
-/** The app's own fonts (Uthman, the Latin companion) and the font in use when it is one added to the app put in mpv's
- *  fonts folder (files/subfonts — where the reader's folder is copied too); the folder's path. Once per family. */
-async function mpvPutFonts(fam: string): Promise<string | null> {
-  const pl = ktPlugin() as unknown as { fontsPut?(o: { name: string; b64: string }): Promise<{ path: string; dir: string }>; writeTempBytes?(o: { name: string; sub: string; b64: string }): Promise<{ path: string }> } | null;
-  if (!pl?.fontsPut && !pl?.writeTempBytes) return null;
+/** Where a font file is written for mpv: the phone's plugin (fontsPut, or its temporary files), or the computer's shell
+ *  (its temporary files); the folder's path back. null where there is neither. */
+function fontHost(): { put(name: string, b: Uint8Array): Promise<string> } | null {
   const b64of = (b: Uint8Array) => { let s0 = ''; for (let i = 0; i < b.length; i += 0x8000) s0 += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s0); };
-  const put = async (name: string, b: Uint8Array): Promise<string> => (pl.fontsPut ? (await pl.fontsPut({ name, b64: b64of(b) })).dir : (await pl.writeTempBytes!({ name, sub: 'subfont', b64: b64of(b) })).path.replace(/[\\/][^\\/]*$/, ''));
-  putDone ??= (async () => { const FS = await import('./fontSources'); const d = await put('uthman.ttf', await FS.bundledFileBytes()); await put('latin.ttf', await FS.latinFileBytes()).catch(() => ''); return d; })().catch(() => null);
+  const dirOf = (p: string) => p.replace(/[\\/][^\\/]*$/, '');
+  const pl = ktPlugin() as unknown as { fontsPut?(o: { name: string; b64: string }): Promise<{ path: string; dir: string }>; writeTempBytes?(o: { name: string; sub: string; b64: string }): Promise<{ path: string }> } | null;
+  if (pl?.fontsPut) return { put: async (name, b) => (await pl.fontsPut!({ name, b64: b64of(b) })).dir };
+  if (pl?.writeTempBytes) return { put: async (name, b) => dirOf((await pl.writeTempBytes!({ name, sub: 'subfont', b64: b64of(b) })).path) };
+  const k = (window as unknown as { kurokawaTools?: { writeTempBytes?(o: { name: string; sub: string; b64: string }): Promise<string> } }).kurokawaTools;
+  if (k?.writeTempBytes) return { put: async (name, b) => dirOf(String(await k.writeTempBytes!({ name: `kt-${name}`, sub: 'mpvfonts', b64: b64of(b) }))) };
+  return null;
+}
+/** A family's font file: the app's Uthman, the app's Latin font, one added to the app or one of the reader's font
+ *  folder (not WOFF, which libass cannot read); its file name. null when it is none of them. */
+async function familyFile(fam: string): Promise<{ name: string; bytes: Uint8Array } | null> {
+  const k = fam.toLowerCase(); const FS = await import('./fontSources');
+  if (k === UTHMAN_SUB_FONT.toLowerCase()) return { name: 'uthman.ttf', bytes: await FS.bundledFileBytes() };
+  const { LATIN_DEFAULT } = await import('./subFallback'); if (k === LATIN_DEFAULT.toLowerCase()) return { name: 'latin.ttf', bytes: await FS.latinFileBytes() };
+  const F = await import('./fonts'); const f = (await F.library()).find((x) => x.families.some((n) => n.toLowerCase() === k));
+  if (f) { const blob = await db.getFile(`font:${f.id}`); const b = blob ? new Uint8Array(await blob.arrayBuffer()) : null; return b && !isWoff(b) ? { name: f.file.replace(/[^\w.-]/g, '_'), bytes: b } : null; }
+  const g = ((await F.folderIndex().catch(() => null)) ?? []).find((x) => x.families.some((n) => n.toLowerCase() === k)); if (!g) return null;
+  const { readLocal } = await import('./files'); const b = await readLocal(g.path).catch(() => null);
+  return b && !isWoff(b) ? { name: (g.path.split(/[\\/]/).pop() ?? 'font.ttf').replace(/[^\w.-]/g, '_'), bytes: b } : null;
+}
+/** The app's own fonts (Uthman, the Latin companion) and the font in use put in mpv's fonts folder under their own
+ *  names (a styled subtitle may name them), then the subtitle font set (fontSet.ts) of the family in use: that font,
+ *  the main Arabic font (Bahij Nassim, Uthman meanwhile) and the app's Latin font, all named as it — so libass fills
+ *  the letters one lacks from the next. The folder's path. */
+let setNow = '';
+async function mpvPutFonts(fam: string): Promise<string | null> {
+  const host = fontHost(); if (!host) return null;
+  putDone ??= (async () => { const FS = await import('./fontSources'); const d = await host.put('uthman.ttf', await FS.bundledFileBytes()); await host.put('latin.ttf', await FS.latinFileBytes()).catch(() => ''); return d; })().catch(() => null);
   let dir = await putDone;
-  if (fam && !putFams.has(fam.toLowerCase())) {
-    // (The app's own fonts are in place whatever happens here: a library that cannot be read only leaves this one out.)
+  const { LATIN_DEFAULT } = await import('./subFallback'); putFams.add(UTHMAN_SUB_FONT.toLowerCase()); putFams.add(LATIN_DEFAULT.toLowerCase());
+  // (The family's own file, under its own name, once it is really there.)
+  if (fam && !putFams.has(fam.toLowerCase())) { try { const f = await familyFile(fam); if (f) { dir = (await host.put(f.name, f.bytes).catch(() => dir)) ?? dir; putFams.add(fam.toLowerCase()); } } catch { /* the set without it */ } }
+  const members = [...new Set([fam, placeholderNow, LATIN_DEFAULT].filter(Boolean).map((x) => x.toLowerCase()))];
+  const key = `${fam.toLowerCase()}:${members.join('|')}`;
+  if (fam && key !== setNow) {
     try {
-      const F = await import('./fonts'); const f = (await F.library()).find((x) => x.families.some((n) => n.toLowerCase() === fam.toLowerCase()));
-      const blob = f ? await db.getFile(`font:${f.id}`) : null; const lb = blob ? new Uint8Array(await blob.arrayBuffer()) : null;
-      let there = false;
-      if (f && lb && !isWoff(lb)) { dir = (await put(f.file.replace(/[^\w.-]/g, '_'), lb).catch(() => dir)) ?? dir; there = true; }
-      // (0.26.7: a font of the reader's folder that is not in mpv's folder — the folder read on a computer-like path, or
-      // a copy from before — is put there too, so the chosen family is really there for libass.)
-      if (!f) { const ix = (await F.folderIndex().catch(() => null)) ?? []; const g = ix.find((x) => x.families.some((n) => n.toLowerCase() === fam.toLowerCase()));
-        if (g && dir && !g.path.startsWith(dir.replace(/\/+$/, '') + '/')) { const { readLocal } = await import('./files'); const b = await readLocal(g.path).catch(() => null); if (b && !isWoff(b)) { dir = (await put((g.path.split(/[\\/]/).pop() ?? 'font.ttf').replace(/[^\w.-]/g, '_'), b).catch(() => dir)) ?? dir; there = true; } }
-        else if (g) there = true; }
-      // (Remembered only once the family's file is really in the folder: a font added to the app later is still put.)
-      if (there) putFams.add(fam.toLowerCase());
-    } catch { /* the family's own file not put */ }
+      const S = await import('./fontSet'); let rank = 0;
+      for (const m of members) { const f = await familyFile(m).catch(() => null); const b = f ? S.intoSet(f.bytes, rank, fam) : null; if (!b) continue; dir = (await host.put(S.setFileName(rank, fam, S.isOtf(f!.bytes)), b).catch(() => dir)) ?? dir; rank++; }
+      if (rank) setNow = key;
+    } catch { /* the folder as it was */ }
   }
   return dir;
 }
-/** (PLY2) Before the phone's mpv loads a file: its fonts put in place, and the folder and the REAL family as open
- *  options (libass reads both when it builds its renderer, which happens as the file's subtitle is chosen). */
+/** (PLY2) Before mpv loads a file: its fonts put in place, and the folder and the family as open options (libass
+ *  reads both when it builds its renderer, which happens as the file's subtitle is chosen). */
 export async function mpvOpenFonts(): Promise<Record<string, string>> {
-  await refreshPlaceholder(); const fam = effectiveFont(); mpvFamNow = fam; const dir = await mpvPutFonts(fam).catch(() => null);
+  await refreshPlaceholder(); const fam = effectiveFont(); const dir = await mpvPutFonts(fam).catch(() => null);
   const { fontOpenOptions } = await import('./subEngine'); if (dir) mpvDir = dir;
   // (0.26.7: «In styled subtitles too» from the open on, not only after a change.)
   return fontOpenOptions(fam, dir, forceStyled(), getPrefs().subNoSystemFonts !== false);
-}
-/** (No system fonts) With libass's font provider off, mpv has one family for every missing face and letter: the one
- *  for the script of the subtitle on now — the user's font when he chose one, else for Arabic the placeholder (or the
- *  app's Uthman), for any other script the app's Inter (in the same folder). Written only when it changes. */
-let mpvFamNow = '';
-export async function mpvScriptFont(arabic: boolean, set: (name: string, value: string) => void): Promise<void> {
-  const p = getPrefs(); if (p.subNoSystemFonts === false || p.subFont) return;
-  const { LATIN_DEFAULT } = await import('./subFallback'); const fam = arabic ? placeholderNow : LATIN_DEFAULT; if (fam === mpvFamNow) return; mpvFamNow = fam;
-  const { fontChangeWrites } = await import('./subEngine');
-  for (const [n, v] of fontChangeWrites(fam, mpvDir, forceStyled(), true)) { set(n, v); if (n === 'sub-fonts-dir') mpvDir = v; }
 }
 /** Whether styled subtitles take the user's font (his «In styled subtitles too»). */
 const forceStyled = (): boolean => !!getPrefs().subFontAss;
@@ -123,13 +133,12 @@ const forceStyled = (): boolean => !!getPrefs().subFontAss;
  *  how many were put. */
 const putRefs = new Set<string>();
 export async function mpvPutNeeded(files: { ref: string; name: string; bytes: () => Promise<Uint8Array | null> }[], set: (name: string, value: string) => void): Promise<number> {
-  const pl = ktPlugin() as unknown as { fontsPut?(o: { name: string; b64: string }): Promise<{ path: string; dir: string }> } | null; if (!pl?.fontsPut) return 0;
-  const b64of = (b: Uint8Array) => { let s0 = ''; for (let i = 0; i < b.length; i += 0x8000) s0 += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s0); };
+  const host = fontHost(); if (!host) return 0;
   let n = 0;
   for (const f of files) {
     if (putRefs.has(f.ref)) continue; const b = await f.bytes().catch(() => null); if (!b || b.length < 12) continue;
     if (isWoff(b)) { putRefs.add(f.ref); continue; }
-    try { const r = await pl.fontsPut({ name: f.name.replace(/[^\w.-]/g, '_'), b64: b64of(b) }); if (r?.dir && !mpvDir) mpvDir = r.dir; putRefs.add(f.ref); n++; } catch { /* the next */ }
+    try { const d = await host.put(f.name.replace(/[^\w.-]/g, '_'), b); if (d && !mpvDir) mpvDir = d; putRefs.add(f.ref); n++; } catch { /* the next */ }
   }
   if (n) mpvFontsReady(set);
   return n;
@@ -140,10 +149,10 @@ export const isWoff = (b: Uint8Array): boolean => b.length >= 4 && b[0] === 0x77
 export function mpvFontsReady(set: (name: string, value: string) => void): void {
   void import('./subEngine').then(({ fontsReadyWrites }) => { for (const [n, v] of fontsReadyWrites(mpvDir)) { set(n, v); if (n === 'sub-fonts-dir') mpvDir = v; } });
 }
-/** (PLY2) The font changed while mpv plays: the family written (both slots), then the renderer rebuilt — the track is
- *  never touched. */
+/** (PLY2) The font changed while mpv plays (or the main Arabic font arrived): the set made again, the family written
+ *  (both slots), then the renderer rebuilt — the track is never touched. */
 export async function mpvFontChanged(set: (name: string, value: string) => void): Promise<void> {
-  const fam = effectiveFont(); mpvFamNow = fam; const dir = await mpvPutFonts(fam).catch(() => null); if (dir && !mpvDir) mpvDir = dir;
+  const fam = effectiveFont(); const dir = await mpvPutFonts(fam).catch(() => null); if (dir && !mpvDir) mpvDir = dir;
   const { fontChangeWrites } = await import('./subEngine');
   for (const [n, v] of fontChangeWrites(fam, mpvDir, forceStyled(), getPrefs().subNoSystemFonts !== false)) { set(n, v); if (n === 'sub-fonts-dir') mpvDir = v; }
 }

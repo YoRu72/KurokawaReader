@@ -11,7 +11,7 @@
 //     length and nothing played 18 s after the open (not a torrent still coming) → asked again from the start. These
 //     two checks ask again 5 times at most (another player's auto-retry); the web view's picture size only.
 //   · After that, the chain (nextStep): mpv's decode failure at the start tried once more in software (Settings → Player →
-//     Decoding, on by default; not for a network failure); the other engine once per source (Android, when switching is on); the next
+//     Decoding, on by default; not for a network failure); the other engine once per source (Android, when switching is on; a computer: mpv → the web view); the next
 //     source of the gathered list (an auto-picked source, the user's picking rule); on a computer the ffmpeg
 //     conversion for a picture the web view cannot decode, then the outside mpv when one is found; else the failure
 //     screen, which lists what was tried.
@@ -136,7 +136,8 @@ export function decodeFailure(f: Fail): boolean {
 }
 export function nextStep(c: ChainCtx): ChainStep {
   if (c.softwareRetry && c.engine === 'mpv') return 'software';
-  if (c.platform === 'android' && c.switchOn && !c.switched && (c.engine === 'mpv' || c.mpvHere)) return 'engine';
+  // (A computer: mpv inside the window falls back to the web view's own player — never the other way by itself.)
+  if (c.switchOn && !c.switched && ((c.platform === 'android' && (c.engine === 'mpv' || c.mpvHere)) || (c.platform === 'desktop' && c.engine === 'mpv'))) return 'engine';
   if (c.canFallback) return 'source';
   if (c.platform === 'desktop' && c.engine === 'web' && c.codecError && c.canConvert && !c.converted) return 'convert';
   if (c.platform === 'desktop' && c.extOn && c.extMpv && !c.extTried) return 'external';
