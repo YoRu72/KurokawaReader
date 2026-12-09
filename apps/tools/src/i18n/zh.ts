@@ -4206,5 +4206,15 @@ export const zh: Partial<Strings> = {
   keepRunningHint: "关闭窗口会将其隐藏到托盘，下载继续。从托盘图标退出。",
   connPerDlHintPc: "慢速连接适合少一些，快速连接适合多一些。速度测试可找出最适合你的数值。",
   dlReadyNext: "下一集",
+  // (Frames and A/B, the phone's rotate button)
+  toolFramesAb: "逐帧与 A/B",
+  fabBoth: "两者",
+  fabFrames: "逐帧导航",
+  fabAb: "A/B",
+  fabHint: "轻点打开上次选择的项；打开时再轻点即关闭。",
+  ppAbSeparate: "单独的 A/B 按钮",
+  ppAbSeparateHint: "在「逐帧与 A/B」旁边的工具栏上也显示 A/B 按钮。",
+  cutAbTrim: "A/B 修剪",
+  rotateScreen: "旋转屏幕",
   // (DL1) END
 };

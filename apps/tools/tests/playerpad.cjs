@@ -39,7 +39,9 @@ const serve = () => http.createServer((req, res) => {
   await p.waitForFunction(() => document.querySelector('.kt-video').currentTime > 0.3, null, { timeout: 15000 });
   check('the floating window is armed while playing', await p.waitForFunction(() => window.__pipAuto && window.__pipAuto.on === true, null, { timeout: 4000 }).then(() => true, () => false));
   await p.evaluate(() => document.querySelector('.kt-player').dispatchEvent(new PointerEvent('pointermove', { bubbles: true })));
-  await p.click('.kt-player button[aria-label="Frame navigation"], .kt-player button[title="Frame navigation"]').catch(async () => { await p.evaluate(() => [...document.querySelectorAll('.kt-player button')].find((b) => /Frame/.test(b.getAttribute('aria-label') || b.title || ''))?.click()); });
+  await p.click('.kt-player button[data-tool="frames"]').catch(async () => { await p.evaluate(() => [...document.querySelectorAll('.kt-player button')].find((b) => /Frame/.test(b.getAttribute('aria-label') || b.title || ''))?.click()); });
+  // (The bar's one «Frame navigation and A/B» button: its first tap asks which — frame navigation.)
+  await p.waitForSelector('.sheet .kt-fab-modes [data-mode="frames"]', { timeout: 4000 }).then(() => p.click('.sheet .kt-fab-modes [data-mode="frames"]')).catch(() => undefined);
   await p.waitForSelector('.kt-framepad', { timeout: 4000 }).catch(() => undefined);
   check('the frames tool puts the pad on the video', !!(await p.$('.kt-framepad')) && !(await p.$('.sheet')));
   const t0 = await p.evaluate(() => document.querySelector('.kt-video').currentTime);
@@ -112,11 +114,10 @@ const serve = () => http.createServer((req, res) => {
   await p.evaluate((s) => [...document.querySelectorAll(s)].find((r) => /Kept as a track/.test(r.textContent))?.scrollIntoView({ block: 'center' }), soft); await p.waitForTimeout(150);
   await p.screenshot({ path: process.env.SHOT_CLIP || '/dev/null' }).catch(() => undefined);
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .pick-menu').forEach((x) => x.remove()));
-  await p.evaluate(() => [...document.querySelectorAll('.kt-player button')].find((b) => /Frame navigation/.test(b.getAttribute('aria-label') || b.title || ''))?.click()); await p.waitForTimeout(150);
-  await p.evaluate(() => [...document.querySelectorAll('.kt-player button')].find((b) => /Screen rotation/i.test(b.getAttribute('aria-label') || b.title || ''))?.click()); await p.waitForTimeout(150);
+  await p.evaluate(() => [...document.querySelectorAll('.kt-player button')].find((b) => /Rotate screen|Screen rotation/i.test(b.getAttribute('aria-label') || b.title || ''))?.click()); await p.waitForTimeout(150);
   await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelector('.kt-player .kt-top button')?.click()); await p.waitForTimeout(400);
   const turns = await p.evaluate(() => window.__orient || []);
-  check('the rotation button turns the screen; leaving the player puts it back', turns.includes('landscape') && turns[turns.length - 1] === 'auto' && !(await p.$('.kt-player')), turns);
+  check('the rotation button turns the screen; leaving the player puts it back', (turns.includes('landscape') || turns.includes('portrait')) && turns[turns.length - 1] === 'auto' && !(await p.$('.kt-player')), turns);
   check('no page errors', !errors.length);
   await br.close(); web.close();
   if (errors.length) { console.log('errors', errors); process.exit(1); } console.log('all passed');

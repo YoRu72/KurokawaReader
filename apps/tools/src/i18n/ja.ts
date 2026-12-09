@@ -4206,5 +4206,15 @@ export const ja: Partial<Strings> = {
   keepRunningHint: "ウィンドウを閉じるとトレイに隠れ、ダウンロードは続きます。終了はトレイアイコンから。",
   connPerDlHintPc: "遅い回線には少なめ、速い回線には多めが向いています。速度テストで最適な値が分かります。",
   dlReadyNext: "次",
+  // (Frames and A/B, the phone's rotate button)
+  toolFramesAb: "フレームと A/B",
+  fabBoth: "両方",
+  fabFrames: "フレーム移動",
+  fabAb: "A/B",
+  fabHint: "タップで最後に選んだものを開き、開いている間のタップで閉じます。",
+  ppAbSeparate: "A/B ボタンを別に表示",
+  ppAbSeparateHint: "「フレームと A/B」の隣にも A/B ボタンをバーに置きます。",
+  cutAbTrim: "A/B でトリミング",
+  rotateScreen: "画面を回転",
   // (DL1) END
 };

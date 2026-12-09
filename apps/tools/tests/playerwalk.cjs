@@ -40,7 +40,7 @@ const FIXTURE = (lang, port, pc) => {
   };
   const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
-  try { localStorage.setItem('kr.lang', lang); if (!sessionStorage.getItem('walk-init')) { sessionStorage.setItem('walk-init', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], navOrder: ['downloads'], playerWith: 'app' })); localStorage.setItem('kt.player', JSON.stringify({ controlsTimeout: 2, swapSides: lang === 'ar' })); } } catch { /* blank */ }
+  try { localStorage.setItem('kr.lang', lang); if (!sessionStorage.getItem('walk-init')) { sessionStorage.setItem('walk-init', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], navOrder: ['downloads'], playerWith: 'app' })); localStorage.setItem('kt.player', JSON.stringify({ controlsTimeout: 2, swapSides: lang === 'ar', abSeparate: true /* (the A/B chip walked below: «Separate A/B button») */ })); } } catch { /* blank */ }
   if (pc) document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('pc'));
 };
 
@@ -222,10 +222,11 @@ const DIGITS = (s) => String(s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩
       const t0 = s.t; if (pc) { await p.keyboard.press('ArrowRight'); await p.keyboard.press('Space'); await sleep(250); } await tap(sg.cx, sg.cy); await sleep(400); s = await st();
       ok('lock: taps and keys change nothing while locked (no seek, no play/pause)', s.t === t0 && s.paused && s.locked, [t0, s.t, s.paused]);
       await tapBtn('.kt-unlock'); await sleep(300); s = await st(); ok('unlock: controls back, lock cleared', !s.locked && !s.hidden && !s.unlock, s);
-      await showControls(); await tapBtn('.kt-chip:has-text("A/B")'); await sleep(200); s = await st(); ok('A/B: first press sets A (marker shown, chip not yet lit)', s.marks[0] === true && s.ab === '', s);
+      // (The A/B chip: «Separate A/B button», seeded on; at the narrowest width it is left to the tools grid.)
+      await showControls(); if (await p.$('.kt-bottom .kt-chip:has-text("A/B")')) { await tapBtn('.kt-chip:has-text("A/B")'); await sleep(200); s = await st(); ok('A/B: first press sets A (marker shown, chip not yet lit)', s.marks[0] === true && s.ab === '', s);
       await p.evaluate(() => { document.querySelector('.kt-video').currentTime = 12; }); await sleep(300); await tapBtn('.kt-chip:has-text("A/B")'); await sleep(200); s = await st(); ok('A/B: second press sets B (both markers, chip lit)', s.marks[1] === true && /A\/B/.test(s.ab), s);
       const mk = await p.evaluate(() => [...document.querySelectorAll('.kt-mark')].map((m) => { const r = m.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })); ok('A/B handles are 40 px or more across', mk.every((m) => m[0] >= 40 && m[1] >= 40), mk);
-      await tapBtn('.kt-chip:has-text("A/B")'); await sleep(200); s = await st(); ok('A/B: third press clears both', s.marks.every((x) => !x) && s.ab === '', s);
+      await tapBtn('.kt-chip:has-text("A/B")'); await sleep(200); s = await st(); ok('A/B: third press clears both', s.marks.every((x) => !x) && s.ab === '', s); }
 
       // ----- keys that meet the focused seek bar, volume keys and the drawn volume, the full screen button, a double tap
       if (pc) {
@@ -234,7 +235,9 @@ const DIGITS = (s) => String(s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩
         await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await sleep(200); s = await st(); ok('Down arrow lowers the volume and the slider shows it', s.vol < 1 && Math.abs(s.sliderVal - Math.round(s.vol * 100)) <= 1, [s.vol, s.sliderVal]);
         const mv0 = (await st()).volIcon; await p.keyboard.press('m'); await sleep(200); s = await st(); ok('M mutes: the speaker icon and the slider change too', s.muted && s.volIcon !== mv0 && s.sliderVal === 0, [s.muted, s.sliderVal]); await p.keyboard.press('m'); await sleep(150);
       }
-      { await showControls(); const fb = '.kt-bottom [data-icon="fullscreen"]'; const before = await p.evaluate((q) => document.querySelector(q).innerHTML + document.querySelector(q).getAttribute('aria-label'), fb);
+      // (A phone: the last button turns the screen — full screen is a computer's.)
+      if (!pc) { await showControls(); ok('phone: the last button turns the screen, no full screen button', !!(await p.$('.kt-bottom [data-act="rotate"]')) && !(await p.$('.kt-bottom [data-icon="fullscreen"]'))); }
+      else { await showControls(); const fb = '.kt-bottom [data-icon="fullscreen"]'; const before = await p.evaluate((q) => document.querySelector(q).innerHTML + document.querySelector(q).getAttribute('aria-label'), fb);
         await tapBtn(fb); await sleep(600); s = await st(); const mid = await p.evaluate((q) => { const e = document.querySelector(q); return e ? e.innerHTML + e.getAttribute('aria-label') : null; }, fb);
         ok('full screen: the player is marked full and the button now shows the way out (icon or label changed)', s.full ? mid !== before : true, [s.full]);
         if (s.full) { await showControls(); await tapBtn(fb); await sleep(500); ok('full screen: pressed again, back to normal', !(await st()).full); } }

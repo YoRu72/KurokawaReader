@@ -2,8 +2,8 @@
 // the player moved on, B pressed → B is the new place and A is unchanged — also while mpv is still seeking (a stream:
 // the seek takes seconds, mpv's own time still says the old place and its stale events keep coming; the screen's
 // watchdog read it back and B landed on A: «The end must come after the start»); B pressed before A (swapped, not an
-// error); B with no A (asks for A); the clip sheet opened with those A and B; in Arabic the strip's A and B (mirrored
-// on screen) still set A and B. The A/B rules alone too (src/player/abStrip.ts).
+// error); B with no A (asks for A); the clip sheet opened with those A and B; in Arabic the strip's A and B (left to right
+// as the seek bar) still set A and B. The A/B rules alone too (src/player/abStrip.ts).
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const esbuild = require('esbuild');
 const DIST = path.join(__dirname, '..', 'dist'); const LANGS = process.argv.includes('ar') ? ['ar'] : process.argv.includes('en') ? ['en'] : ['en', 'ar'];
 const serve = () => http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(DIST, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); });
@@ -42,7 +42,7 @@ const fmt = (s) => { const m = Math.floor(s / 60), x = Math.floor(s % 60); retur
         localUrl: async () => ({ url: 'http://127.0.0.1:9/file' }), ffmpeg: async () => ({ code: 1, log: '' }), ffprobe: async () => ({ json: '{}' }),
       }, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }) } };
       if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
-      localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', lang, uiMode: 'dark' })); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now()));
+      localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', lang, uiMode: 'dark' })); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.player', JSON.stringify({ abSeparate: true })); // (the A/B chip used below: «Separate A/B button») localStorage.setItem('kt.update.lastCheck', String(Date.now()));
     }, lang);
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForSelector('.task-card', { timeout: 15000 });
@@ -58,10 +58,10 @@ const fmt = (s) => { const m = Math.floor(s / 60), x = Math.floor(s % 60); retur
     await p.waitForTimeout(300); const hasStrip = !!(await p.$('.kt-abpill')); ok(`${lang}: the A/B strip is open`, hasStrip);
     if (!hasStrip) { await ctx.close(); continue; }
     await tap('clear'); await p.waitForTimeout(100);
-    // In Arabic the strip is mirrored: A on the right. Its labels and actions still match.
+    // Left to right in every language, as the seek bar: A on the left in Arabic too. Its labels and actions match.
     const order = await p.evaluate(() => [...document.querySelectorAll('.kt-abpill .kt-fs-btn')].map((b) => ({ id: b.dataset.id, text: b.querySelector('b')?.textContent ?? '', x: b.getBoundingClientRect().x })));
     const A0 = order.find((o) => o.id === 'a'), B0 = order.find((o) => o.id === 'b');
-    ok(`${lang}: the strip's A says «A» and B says «B»${lang === 'ar' ? ', A on the right (mirrored)' : ', A on the left'}`, A0.text === 'A' && B0.text === 'B' && (lang === 'ar' ? A0.x > B0.x : A0.x < B0.x), order);
+    ok(`${lang}: the strip's A says «A» and B says «B», A on the left (left to right in every language)`, A0.text === 'A' && B0.text === 'B' && A0.x < B0.x, order);
     // 1) A at 0:30 (paused), the player moved to 0:50 — mpv still seeking, its stale time arriving —, B pressed after the watchdog ran.
     await tap('a'); let m = await marks(); ok(`${lang}: A set at 0:30`, m.a === '0:30', m);
     await seekTo(50); await p.waitForTimeout(1600); // (the watchdog reads mpv's place every second)

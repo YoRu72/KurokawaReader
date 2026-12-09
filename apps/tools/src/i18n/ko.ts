@@ -4206,5 +4206,15 @@ export const ko: Partial<Strings> = {
   keepRunningHint: "창을 닫으면 트레이로 숨겨지고 다운로드는 계속됩니다. 종료는 트레이 아이콘에서 하세요.",
   connPerDlHintPc: "느린 연결에는 적게, 빠른 연결에는 많게가 맞습니다. 속도 테스트로 가장 알맞은 값을 찾을 수 있습니다.",
   dlReadyNext: "다음",
+  // (Frames and A/B, the phone's rotate button)
+  toolFramesAb: "프레임과 A/B",
+  fabBoth: "둘 다",
+  fabFrames: "프레임 이동",
+  fabAb: "A/B",
+  fabHint: "탭하면 마지막으로 고른 것이 열리고, 열려 있을 때 탭하면 닫힙니다.",
+  ppAbSeparate: "A/B 버튼 따로 표시",
+  ppAbSeparateHint: "「프레임과 A/B」 옆에 A/B 버튼도 바에 둡니다.",
+  cutAbTrim: "A/B로 다듬기",
+  rotateScreen: "화면 회전",
   // (DL1) END
 };

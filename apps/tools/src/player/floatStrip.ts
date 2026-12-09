@@ -3,8 +3,8 @@
 // a phone, 40 on a computer) in a rounded pill of the app's dark surface; dragged anywhere by its body (a tap on a
 // button stays a tap), its place kept per orientation, inside the screen's safe area; it stays while the player's
 // controls hide, and takes only the touches inside its own box. Two strips shown at once never overlap: the second
-// docks below the first unless it was placed by hand. The order follows the page's direction (mirrored in Arabic):
-// the caller gives the items in reading order, and arrows keep their meaning (the caller's icons).
+// docks below the first unless it was placed by hand. The order is left to right in every language
+// when the caller says so (the player's two strips, as the seek bar); the caller gives the items in that order.
 import { h, icon } from '../ui/dom';
 
 export interface StripItem {
@@ -32,8 +32,8 @@ export function clampPos(x: number, y: number, w: number, hh: number, box: { wid
   return { x: Math.max(safe.left, Math.min(box.width - w - safe.right, x)), y: Math.max(safe.top, Math.min(box.height - hh - safe.bottom, y)) };
 }
 
-export function floatStrip(root: HTMLElement, o: { key: string; label: string; items: StripItem[]; legacyPos?: string; onPress?(): void; cls?: string }): Strip {
-  const el = h('div', { class: 'kt-fstrip' + (o.cls ? ` ${o.cls}` : ''), role: 'toolbar', 'aria-label': o.label, 'data-strip': o.key });
+export function floatStrip(root: HTMLElement, o: { key: string; label: string; items: StripItem[]; legacyPos?: string; onPress?(): void; cls?: string; /** Its own direction (left to right, as the seek bar, in every language). */ dir?: 'ltr' }): Strip {
+  const el = h('div', { class: 'kt-fstrip' + (o.cls ? ` ${o.cls}` : ''), role: 'toolbar', 'aria-label': o.label, 'data-strip': o.key, dir: o.dir ?? null });
   const btns = new Map<string, HTMLButtonElement>(); let timer = 0;
   const stop = () => { window.clearTimeout(timer); window.clearInterval(timer); timer = 0; };
   for (const it of o.items) {

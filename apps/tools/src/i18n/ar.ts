@@ -5294,5 +5294,15 @@ export const ar: Partial<Strings> = {
   keepRunningHint: "إغلاق النافذة يُخفيها في شريط النظام وتستمر التنزيلات. للخروج استعمل أيقونة الشريط.",
   connPerDlHintPc: "يناسب الاتصالَ البطيء عددٌ أقل، والسريعَ أكثر؛ واختبار السرعة يجد الأنسب لاتصالك.",
   dlReadyNext: "التالية",
+  // (Frames and A/B, the phone's rotate button)
+  toolFramesAb: "الإطارات وA/B",
+  fabBoth: "كلاهما",
+  fabFrames: "التنقّل بين الإطارات",
+  fabAb: "A/B",
+  fabHint: "النقرة تفتح آخر ما اختير، والنقرة وهو مفتوح تغلقه.",
+  ppAbSeparate: "زرّ A/B منفصل",
+  ppAbSeparateHint: "زرّ A/B على الشريط أيضًا، بجانب «الإطارات وA/B».",
+  cutAbTrim: "القصّ بـA/B",
+  rotateScreen: "تدوير الشاشة",
   // (DL1) END
 };

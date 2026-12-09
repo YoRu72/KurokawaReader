@@ -184,6 +184,9 @@ const PATHS: Record<string, string> = {
   gauge: '<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
   chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
   screenRotate: '<rect x="7" y="3" width="10" height="18" rx="2" transform="rotate(45 12 12)"/><path d="M3 9a9 9 0 0 1 6-6M21 15a9 9 0 0 1-6 6"/>',
+  // (The player's «Frames and A/B» tool: a frame step between brackets; a step on to its bar.)
+  frameAb: '<path d="M6 4H4v16h2"/><path d="M18 4h2v16h-2"/><path d="M9 8.5v7"/><path d="m12 8.5 4 3.5-4 3.5z"/>',
+  stepFwd: '<path d="M18 5v14"/><path d="m6 5 9 7-9 7z"/>',
   aperture: '<circle cx="12" cy="12" r="10"/><path d="M14.31 8l5.74 9.94M9.69 8h11.48M7.38 12l5.74-9.94M9.69 16L3.95 6.06M14.31 16H2.83M16.62 12l-5.74 9.94"/>',
   aspect: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 12V8h4M18 12v4h-4"/>',
   repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',

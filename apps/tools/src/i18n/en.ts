@@ -5299,6 +5299,16 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   keepRunningHint: "Closing the window hides it to the tray and downloads go on. Quit from the tray icon.",
   connPerDlHintPc: "Fewer suit a slow connection, more a fast one. The speed test finds the best for yours.",
   dlReadyNext: "Next",
+  // (Frames and A/B, the phone's rotate button)
+  toolFramesAb: "Frames and A/B",
+  fabBoth: "Both",
+  fabFrames: "Frame navigation",
+  fabAb: "A/B",
+  fabHint: "A tap opens the one chosen last; a tap while it is open closes it.",
+  ppAbSeparate: "Separate A/B button",
+  ppAbSeparateHint: "The A/B button on the bar too, beside Frames and A/B.",
+  cutAbTrim: "A/B trimming",
+  rotateScreen: "Rotate screen",
   // (DL1) END
 } as const;
 

@@ -1222,8 +1222,8 @@ html:not(.pc) .kt-next-btn { min-height: 48px; margin-block: -6px; }
 .kt-next-btn:focus-visible { outline: none; } .kt-next-btn:focus-visible .kt-next-pill { outline: 2px solid var(--md-primary); outline-offset: 2px; }
 .kt-next-pill svg { flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .kt-next-play svg { fill: currentColor; } .kt-postplay .kt-next-pill svg { display: none; }
-.kt-next-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3.5px; overflow: hidden; background: rgb(255 255 255 / .2); }
-.kt-next-bar i { display: block; height: 100%; width: 0; border-radius: 999px; background: #fff; box-shadow: 0 0 10px rgb(255 255 255 / .95); transition: width 50ms linear; }
+.kt-next-bar { position: absolute; left: 12px; right: 12px; bottom: 5px; height: 2px; overflow: hidden; border-radius: 999px; background: rgb(255 255 255 / .14); }
+.kt-next-bar i { display: block; height: 100%; width: 0; border-radius: 999px; background: rgb(255 255 255 / .85); transition: width 50ms linear; }
 .kt-next.ask .kt-next-thumb { display: none; }
 .kt-next.ask, .kt-postplay { width: max-content; max-width: min(360px, 100%); }
 /* A phone (narrow or short screens): the still small and rounded at the start (none without one), the title on up to
@@ -1437,3 +1437,12 @@ html[lang='ar'] .kt-subsheet :is(.kt-subhead, .kt-submeta, .kt-subadd, .sheet-he
 html.pc .kt-player .kt-hint { top: max(72px, calc(var(--vr-t, 0px) + var(--vr-h, 100vh) * .14)); bottom: auto; }
 /* (KEYS1) A key read as a word in Arabic (المسافة): no tracking, the app's Arabic face for its letters. */
 html[lang='ar'] :is(.kt-key-chip, .sheet kbd) { letter-spacing: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, var(--font-ui, sans-serif); }
+.kt-fab-modes .dest-row svg:last-child { color: var(--md-primary); }
+/* (The A–B range on the seek bar, its two handles labelled — dragged to move A or B.) */
+.kt-seek .kt-abrange { position: absolute; top: 11px; height: 18px; box-sizing: border-box; border: 2px solid rgb(255 255 255 / .85); border-radius: 4px; background: rgb(255 255 255 / .1); pointer-events: none; z-index: 1; }
+.kt-seek .kt-mark::before { content: attr(data-l); position: absolute; left: 10px; top: -20px; width: 20px; height: 18px; border-radius: 6px; background: #e3e8f2; color: #14171c; font: 700 12px/18px system-ui, sans-serif; text-align: center; }
+.cut-abtrim { width: 100%; justify-content: center; margin-top: 8px; }
+/* (The up-next card's countdown line: on a computer it runs beside the still, never over it; on a phone a little more
+   room under the «Play now» pill.) */
+@media not ((max-width: 599px) or (max-height: 479px)) { .kt-next:not(.ask) .kt-next-bar { left: 160px; right: 12px; } html[dir='rtl'] .kt-next:not(.ask) .kt-next-bar { left: 12px; right: 160px; } }
+@media (max-width: 599px), (max-height: 479px) { .kt-next .kt-next-body { padding-bottom: 12px; } }
