@@ -11,6 +11,7 @@ import './theme/gallery.css';
 import './theme/editor.css';
 import './styles/glass-tools.css';
 import './styles/pclayout.css';
+import './styles/settingspc.css';
 import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t, localDigits } from './i18n';
 import { onRoute, parseRoute, navigate, sectionOfRoute, type Route } from './router';
 import { h, icon, closeSheets } from './ui/dom';

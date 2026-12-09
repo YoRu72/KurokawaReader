@@ -5,6 +5,7 @@ import { skipRows, nextRows, extrasRows } from '../player/skipRows';
 import { decodingRows } from '../player/decodingRows';
 import { shortcutRows } from '../player/keyRows';
 import { playerGroups, subOfPanelGroup, searchSubs, foundRows, rowLabel, lightUp } from './settingsGroups';
+import { settingsRail, cascade, type Rail } from './settingsPc';
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
 import { h, icon, iconButton, toast, openSheet, pickButton, clampable, fadeEdges } from '../ui/dom';
 import { t, getLang, getLangPref, setLangPref, LANGS, formatBytes, localDigits, dateLocale, countAddons, getDirPref, setDirPref, digitsPref, type DirPref } from '../i18n';
@@ -64,7 +65,8 @@ const numberField = (value: number, set: (v: number) => void, o: { min?: number;
 export function settingsView(section?: string): HTMLElement & { dispose?: () => void } {
   const s = getSettings();
   const body = h('div', { class: 'body settings-body' });
-  const root = h('div', { class: 'view settings-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => void import('../ui/backnav').then((m) => m.leaveTab())), h('div', { class: 'title' }, h('span', null, t('settings')))), body) as HTMLElement & { dispose?: () => void };
+  const heading = h('span', null, t('settings'));
+  const root = h('div', { class: 'view settings-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => void import('../ui/backnav').then((m) => m.leaveTab())), h('div', { class: 'title' }, heading)), body) as HTMLElement & { dispose?: () => void };
   // The reader's way: every card folded to its heading (a short page of sections), chips to jump to one, a
   // search box that opens and filters the rows that mention what is typed. What is open stays open on redraw.
   const open = new Set<string>(section ? [section] : ['updates']);
@@ -75,9 +77,10 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   let tab = 'all'; let index: Awaited<ReturnType<typeof loadIndex>> | null = null;
   const tabsBar = h('div', { class: 'settings-tabs', role: 'tablist' });
   const head = h('div', { class: 'settings-head' }, tabsBar, search, nav);
-  void loadIndex().then((ix) => { index = ix; if (getSettings().settingsLayout === 'tabs') rerender(); }).catch(() => undefined);
+  void loadIndex().then((ix) => { index = ix; if (getSettings().settingsLayout === 'tabs' || pc()) rerender(); }).catch(() => undefined);
+  // (A computer has no bar: each add-on's page is one of the side rail's.)
   const drawTabs = (all: HTMLElement[]) => {
-    const s = getSettings(); tabsBar.hidden = s.settingsLayout !== 'tabs'; if (tabsBar.hidden) { tab = 'all'; return; }
+    const s = getSettings(); tabsBar.hidden = s.settingsLayout !== 'tabs' || pc(); if (tabsBar.hidden) { tab = 'all'; return; }
     const lang = getLang(); const ids = new Set(all.map((c) => c.id));
     const mine = addonTabs(s.addons, index, ids);
     if (tab !== 'all' && tab !== 'app' && !mine.some((m) => m.id === tab)) tab = 'all';
@@ -86,7 +89,9 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     if (!document.documentElement.classList.contains('pc')) fadeEdges(tabsBar);
   };
   const inTab = (all: HTMLElement[]): HTMLElement[] => {
-    const s = getSettings(); if (s.settingsLayout !== 'tabs' || tab === 'all') return all;
+    const s = getSettings();
+    if (pc()) { const lang = getLang(); return [...all, ...addonTabs(s.addons, index, new Set(all.map((c) => c.id))).filter((m) => m.sources.length).map((m) => { const box = card(`src-${m.id}`, m.entry ? nameOf(m.entry, lang) : localAddonName(m.id), h('p', { class: 'hint' }, t('addonSourcesSettings'))); addonFields(box, m.sources, lang); return box; })]; }
+    if (s.settingsLayout !== 'tabs' || tab === 'all') return all;
     const ids = new Set(all.map((c) => c.id)); const mine = addonTabs(s.addons, index, ids);
     if (tab === 'app') { const owned = new Set(mine.flatMap((m) => m.cards)); return all.filter((c) => !owned.has(c.id)); }
     const m = mine.find((x) => x.id === tab); if (!m) return all;
@@ -98,8 +103,11 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   // still looks through them all. (A phone keeps the folding list.)
   const pc = () => document.documentElement.classList.contains('pc');
   let pcSec = section ?? '';
+  let rail: Rail | null = null;
   const showSec = (id: string) => {
+    const again = id === pcSec && !search.value;
     pcSec = id; search.value = ''; applySearch(); body.scrollTop = 0;
+    if (!again) cascade(body.querySelector<HTMLElement>(`:scope > .card#${CSS.escape(id)}`));
     try { history.replaceState(null, '', `#/settings/${id}`); } catch { /* not ours */ }
   };
   const decorate = () => {
@@ -114,15 +122,22 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       card.classList.toggle('collapsed', !open.has(card.id));
       const flip = () => { if (pc()) return; const on = card.classList.toggle('collapsed'); if (on) open.delete(card.id); else open.add(card.id); title.setAttribute('aria-expanded', String(!on)); };
       title.onclick = flip; title.onkeydown = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } };
-      nav.append(h('button', { type: 'button', class: 'chip small', 'data-sec': card.id, onclick: () => { if (pc()) { showSec(card.id); return; } open.add(card.id); card.classList.remove('collapsed'); title.setAttribute('aria-expanded', 'true'); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, h('span', null, title.textContent ?? ''), title.querySelector('.new-dot:not([hidden])') ? h('i', { class: 'new-dot', 'aria-hidden': 'true' }) : null));
+      if (!pc()) nav.append(h('button', { type: 'button', class: 'chip small', 'data-sec': card.id, onclick: () => { open.add(card.id); card.classList.remove('collapsed'); title.setAttribute('aria-expanded', 'true'); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, h('span', null, title.textContent ?? ''), title.querySelector('.new-dot:not([hidden])') ? h('i', { class: 'new-dot', 'aria-hidden': 'true' }) : null));
     }
-    if (!pc()) fadeEdges(nav);
+    // (A computer: the side rail of bands in place of the chips, the search on top of it.)
+    if (pc()) {
+      rail ??= settingsRail(search, showSec);
+      rail.draw(cards.filter((c) => c.querySelector(':scope > h3')).map((c) => { const ti = c.querySelector<HTMLElement>(':scope > h3')!; return { id: c.id, label: (ti.textContent ?? '').trim(), dot: !!ti.querySelector('.new-dot:not([hidden])') }; }));
+      if (rail.el.parentNode !== root) root.insertBefore(rail.el, body);
+    } else fadeEdges(nav);
     applySearch();
   };
   const applySearch = () => {
     const q = search.value.trim().toLowerCase(); const one = pc();
     body.classList.toggle('pc-one', one && !q);
-    for (const b of Array.from(nav.querySelectorAll<HTMLElement>('[data-sec]'))) { const on = one && !q && b.dataset.sec === pcSec; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); }
+    // (A computer: the page's name is the title; a search shows its finds under «Settings».)
+    if (one) { rail?.mark(pcSec, !!q); heading.textContent = q ? t('settings') : (body.querySelector(`:scope > .card#${CSS.escape(pcSec)} > h3`)?.textContent ?? t('settings')).trim(); }
+    else for (const b of Array.from(nav.querySelectorAll<HTMLElement>('[data-sec]'))) { const on = one && !q && b.dataset.sec === pcSec; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); }
     for (const card of Array.from(body.querySelectorAll<HTMLElement>(':scope > .card'))) {
       const rows = Array.from(card.children).filter((r) => !r.matches('h3')) as HTMLElement[];
       if (!q && one) { card.hidden = card.id !== pcSec; rows.forEach((r) => { r.hidden = false; }); card.classList.remove('collapsed'); continue; }
@@ -163,7 +178,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   search.addEventListener('input', applySearch);
   // (The sticky head's height, so a card scrolled to lands below it, not under it.)
   const headRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => body.style.setProperty('--head-h', `${head.offsetHeight}px`)) : null; headRo?.observe(head);
-  const rerender = () => { const all = sections(); drawTabs(all); body.replaceChildren(head, results, ...inTab(all)); decorate(); };
+  const rerender = () => { const all = sections(); drawTabs(all); body.replaceChildren(...(pc() ? [] : [head]), results, ...inTab(all)); decorate(); };
 
   const sections = (): HTMLElement[] => {
     const s = getSettings();
@@ -172,7 +187,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       appIconRow(),
       row(t('language'), pickButton(t('language'), langOpts, getLangPref(), (v) => { setLangPref(v as 'system'); }, t('close'))),
       row(t('direction'), pickButton(t('direction'), [['auto', t('dirAuto')], ['ltr', t('dirLtr')], ['rtl', t('dirRtl')]], getDirPref(), (v) => { setDirPref(v as DirPref); rerender(); }, t('close'))),
-      row(t('settingsLayout'), pickButton(t('settingsLayout'), [['tabs', t('settingsLayoutTabs')], ['list', t('settingsLayoutList')]], s.settingsLayout ?? 'tabs', (v) => { updateSettings({ settingsLayout: v as 'tabs' }); tab = 'all'; rerender(); }, t('close')), t('settingsLayoutHint')),
+      pc() ? null : row(t('settingsLayout'), pickButton(t('settingsLayout'), [['tabs', t('settingsLayoutTabs')], ['list', t('settingsLayoutList')]], s.settingsLayout ?? 'tabs', (v) => { updateSettings({ settingsLayout: v as 'tabs' }); tab = 'all'; rerender(); }, t('close')), t('settingsLayoutHint')),
       row(t('navCustomize'), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./navCustomize').then((m) => m.navCustomizeSheet()) }, icon('layout'), t('customizeBtn')), t('navCustomizeHint')),
       toggle(t('swipeTabs'), s.swipeTabs !== false, (v) => updateSettings({ swipeTabs: v }), t('swipeTabsHint')),
       row(t('uiScale'), pickButton(t('uiScale'), [['75', '75%'], ['85', '85%'], ['90', '90%'], ['100', '100%'], ['110', '110%'], ['125', '125%']], String(s.uiScale), (v) => { updateSettings({ uiScale: Number(v) }); rerender(); }, t('close')), t('uiScaleHint')),

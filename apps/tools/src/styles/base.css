@@ -1169,7 +1169,6 @@ html.pc .cover { transition: transform var(--dur-long) var(--spring), border-rad
 
 /* Settings and notes: a large header in place of the back arrow (the rail is the way back). */
 html.pc:not(.rail-off) :is(.settings-view, .view.notes-view) > .topbar { height: calc(88px + var(--safe-top)); background: transparent; backdrop-filter: none; position: static; width: 100%; flex: 0 0 auto; }
-html.pc .settings-body { max-width: var(--col, 960px); padding: 8px var(--gut, 36px) 48px; box-sizing: border-box; }
 
 html.pc:not(.rail-off) :is(.settings-view, .view.notes-view) > .topbar > .icon-btn[data-icon='back'] { display: none; }
 html.pc:not(.rail-off) :is(.settings-view, .view.notes-view) > .topbar .title { font-size: 32px; font-weight: 650; letter-spacing: -.02em; }

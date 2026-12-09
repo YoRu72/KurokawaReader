@@ -43,7 +43,6 @@ html[data-glass][dir='rtl'] .nav-rail { box-shadow: var(--g-sheen), inset 1px 0 
 /* The settings' sticky search and chips: the sheet's solid glass, full width — nothing behind shows through (a frost
    here let the cards scrolling under it ghost through as blobs). */
 html[data-glass] .settings-head { background: var(--g-sheet-s); box-shadow: 0 1px 0 var(--g-edge), 0 10px 16px -14px rgb(0 0 0 / .5); margin-inline: -20px; padding-inline: 20px; }
-html.pc[data-glass] .settings-head { margin-inline: 0; padding-inline: 0; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 html[data-glass] .settings-body > .card { scroll-margin-top: calc(var(--head-h, 0px) + 8px); }
 
 /* ---------- cards ---------- */
