@@ -187,6 +187,10 @@
     megaDecrypt: function (o) { return call('kt_mega_decrypt', { o: obj(o) }); },
     screenFontAdd: function (o) { return call('kt_screen_font_add', { o: obj(o) }); },
     screenFontRemove: function (o) { return call('kt_screen_font_remove', { o: obj(o) }); },
+    /* fetched fonts installed for this Windows account (this shell's own: fontinstall.rs) */
+    fontInstall: function (o) { return call('kt_font_install', { o: obj(o) }); },
+    fontUninstall: function (o) { return call('kt_font_uninstall', { o: obj(o) }); },
+    fontInstalled: function (o) { return call('kt_font_installed', { o: obj(o) }); },
 
     /* the Files page's jobs (this shell's own: the phone plugin's shapes — { id, status, … } events as kt:files) */
     // (This shell's own: whether yt-dlp has a JavaScript runtime here — the «deno» pack offered when it has none;

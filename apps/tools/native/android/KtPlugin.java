@@ -648,6 +648,51 @@ public class KtPlugin extends Plugin {
             call.resolve();
         });
     }
+    /** (FONTNET-E) Fetched fonts saved into the user's own fonts folder (the tree chosen for the walk, its kept grant):
+     *  fontsSave({ uri, files: [{ name, b64 }] }) → { state: "ok" | "noFolder" | "noAccess", files: [{ name, result:
+     *  "saved" | "alreadyThere" | "failed", as?, reason? }] }. The rule is KtFontWalk.planKeep (same bytes, or same name and
+     *  size → already there; a taken name → « (2)»; nothing written over). Bytes of a file there are read only when its
+     *  size is that of a file to save. Files of one call are checked against each other too. */
+    @PluginMethod public void fontsSave(PluginCall call) {
+        final String uri = call.getString("uri", ""); final JSArray files = call.getArray("files", new JSArray());
+        bg.execute(() -> {
+            JSObject r = new JSObject();
+            try {
+                if (uri.isEmpty()) { r.put("state", "noFolder"); call.resolve(r); return; }
+                Uri u = Uri.parse(uri); boolean canWrite = false;
+                for (android.content.UriPermission g : getContext().getContentResolver().getPersistedUriPermissions()) if (g.getUri().equals(u) && g.isWritePermission()) canWrite = true;
+                DocumentFile root = canWrite ? DocumentFile.fromTreeUri(getContext(), u) : null;
+                if (root == null || !root.isDirectory() || !root.canWrite()) { r.put("state", "noAccess"); call.resolve(r); return; }
+                KtFontWalk.Result walk = KtFontWalk.walk(docNode(root), null);
+                java.util.List<DocumentFile> there = new java.util.ArrayList<>(); for (KtFontWalk.Node n : walk.fonts) there.add(((DocNode) n).d);
+                java.util.Set<Long> sizes = new java.util.HashSet<>(); java.util.List<byte[]> in = new java.util.ArrayList<>();
+                for (int i = 0; i < files.length(); i++) { byte[] b = android.util.Base64.decode(files.getJSONObject(i).optString("b64", ""), android.util.Base64.DEFAULT); in.add(b); sizes.add((long) b.length); }
+                java.util.List<String[]> have = new java.util.ArrayList<>();
+                for (DocumentFile d : there) { long len = d.length(); String sum = null; if (sizes.contains(len)) { try (java.io.InputStream s = getContext().getContentResolver().openInputStream(d.getUri())) { sum = s == null ? null : sha256Hex(s); } catch (Exception ignored) {} } have.add(new String[] { d.getName(), String.valueOf(len), sum }); }
+                JSArray out = new JSArray();
+                for (int i = 0; i < in.size(); i++) {
+                    String name = KtFontWalk.safeName(files.getJSONObject(i).optString("name", "font.ttf")); byte[] b = in.get(i); JSObject o = new JSObject(); o.put("name", name);
+                    try {
+                        if (b.length == 0) throw new java.io.IOException("empty");
+                        String sum = sha256Hex(new java.io.ByteArrayInputStream(b)); String plan = KtFontWalk.planKeep(name, b.length, sum, have);
+                        String as = plan.substring(plan.indexOf(':') + 1); o.put("as", as);
+                        if (plan.startsWith("already:")) { o.put("result", "alreadyThere"); out.put(o); continue; }
+                        DocumentFile f = root.createFile("application/octet-stream", as); if (f == null) throw new java.io.IOException("createFile");
+                        try (java.io.OutputStream os = getContext().getContentResolver().openOutputStream(f.getUri(), "w")) { if (os == null) throw new java.io.IOException("no stream"); os.write(b); }
+                        catch (Exception we) { f.delete(); throw we; }
+                        String got = f.getName() != null ? f.getName() : as; o.put("as", got); o.put("result", "saved");
+                        have.add(new String[] { got, String.valueOf(b.length), sum });
+                    } catch (Exception e) { o.put("result", "failed"); o.put("reason", e.getClass().getSimpleName() + ": " + e.getMessage()); }
+                    out.put(o);
+                }
+                r.put("state", "ok"); r.put("files", out); call.resolve(r);
+            } catch (Exception e) { call.reject(e.getClass().getSimpleName() + ": " + e.getMessage()); }
+        });
+    }
+    private static String sha256Hex(java.io.InputStream s) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256"); byte[] buf = new byte[1 << 16]; int k; while ((k = s.read(buf)) > 0) md.update(buf, 0, k);
+        StringBuilder sb = new StringBuilder(); for (byte x : md.digest()) sb.append(String.format("%02x", x)); return sb.toString();
+    }
     /** A file of the app's own in its fonts folder (files/subfonts/kt-<name>): the default subtitle font and the
      *  reader's main font, for mpv. Its path. */
     @PluginMethod public void fontsPut(PluginCall call) {

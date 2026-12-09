@@ -60,7 +60,9 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   // (Tools 0.24, Capture: the editor's clips — vtburn.rs; the app's own GIF encoder — vtgif.rs; the High-quality GIF add-on — vtgifpack.rs.)
   burn: ['kt_burn', ['o']], burnCancel: ['kt_burn_cancel', ['id']], burnEncoders: ['kt_burn_encoders', []],
   gif: ['kt_gif', ['o']], gifStills: ['kt_gif_stills', ['o']], gifCancel: ['kt_gif_cancel', ['id']],
-  gifAddon: ['kt_gif_addon', ['o']], gifAddonCancel: ['kt_gif_addon_cancel', ['id']], gifAddonStatus: ['kt_gif_addon_status', []] };
+  gifAddon: ['kt_gif_addon', ['o']], gifAddonCancel: ['kt_gif_addon_cancel', ['id']], gifAddonStatus: ['kt_gif_addon_status', []],
+  // (FONTNET-E: fetched fonts installed for this Windows account — fontinstall.rs.)
+  fontInstall: ['kt_font_install', ['o']], fontUninstall: ['kt_font_uninstall', ['o']], fontInstalled: ['kt_font_installed', ['o']] };
 // (The shell's own events: no channel in the preload.)
 const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell'];   // (onShell: DL1-C's tray actions, close note and question.)
 // (Preload methods the Tauri bridge has none of. Empty since Tools 0.21 P11 ported the safe-extraction engine —
@@ -175,7 +177,8 @@ function loadBridge(boot) {
     batteryTeachStart: { id: 'hid:1234:5678:c:x|FF00:0001:1', seconds: 600, o: 'sheet-1a2b' }, batteryTeachClose: { o: 'sheet-1a2b' }, batteryTeachMark: { mark: 'full' }, batteryTeachSave: { level: 0, charging: 1, name: 'Desk pad', kind: 'controller' },
     burn: { id: 'c1-clip', src: '/v/a.mkv', segs: [{ from: 12.5, to: 40 }], out: '/v/a clip.mp4', subs: '/v/a.ass', encoder: 'libx264' }, burnCancel: 'c1-clip',
     gif: { id: 'g1', src: '/v/a.mkv', from: 12.5, to: 16, width: 480, fps: 15, out: '/v/a.gif' }, gifStills: { id: 'g2', frames: ['/t/1.png', '/t/2.png'], delay: 500, out: '/v/s.gif' }, gifCancel: 'g1',
-    gifAddon: { id: 'g3', kind: 'video', src: '/v/a.mkv', from: 12.5, to: 16, quality: 'balanced', loop: 0, out: '/v/b.gif' }, gifAddonCancel: 'g3' };
+    gifAddon: { id: 'g3', kind: 'video', src: '/v/a.mkv', from: 12.5, to: 16, quality: 'balanced', loop: 0, out: '/v/b.gif' }, gifAddonCancel: 'g3',
+    fontInstall: { files: [{ name: 'Alder.ttf', title: 'Alder Made Up', b64: 'AAEC' }] }, fontUninstall: { paths: ['C:\\f\\Alder.ttf'] }, fontInstalled: {} };
   for (const [m, [cmd, ks]] of Object.entries(OWN)) {
     tCalls = []; await kt[m](ownSamples[m]);
     tCalls = tCalls.filter((c) => c.cmd !== 'kt_state');
@@ -407,7 +410,7 @@ function loadBridge(boot) {
   // (A pretend disk for the P3 checks: files by path, folders implied by them; the jobs with the phone's rules, enough
   // for the script's checks — questions, apply-to-all, skip, into itself, pace + cancel, moves, deletes.)
   function fakeDisk() {
-    const files = new Map(); const fileSubs = []; const jobs = {}; const early = new Set(); const zips = new Map(); const arcSubs = [];
+    const files = new Map(); const fileSubs = []; const jobs = {}; const early = new Set(); const zips = new Map(); const arcSubs = []; const fontLists = {};
     // (A stored zip's names, from its central directory.)
     const zipNames = (raw) => { const b = Buffer.from(raw, 'latin1'); const e = b.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6])); if (e < 0) return []; const out = []; let p = b.readUInt32LE(e + 16); for (let k = 0; k < b.readUInt16LE(e + 10); k++) { const nl = b.readUInt16LE(p + 28); out.push(b.subarray(p + 46, p + 46 + nl).toString('utf8')); p += 46 + nl + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32); } return out; };
     const under = (d) => [...files.keys()].filter((k) => k.startsWith(d + '/'));
@@ -455,6 +458,10 @@ function loadBridge(boot) {
       archiveList: async (o) => { const z = zips.get(o.path) || zipNames(files.get(o.path) || '').map((n) => [n, '']); const evil = z.map((e) => e[0]).find((n) => n.startsWith('../')); return { format: 'zip', entries: z.map(([p, d]) => ({ path: p, size: Buffer.from(d, 'latin1').length, dir: false, mtime: Date.now() })), total: 0, encrypted: false, inPlaceOk: true, resumable: false, largest: 0, free: 5e9, ...(evil ? { unsafe: evil } : {}) }; },
       archiveExtract: async (o) => { const z = zips.get(o.path) || zipNames(files.get(o.path) || '').map((n) => [n, '']); const evil = z.map((e) => e[0]).find((n) => n.startsWith('../')); if (evil) throw new Error('unsafePath ' + evil); const want = (n) => !o.only || o.only.some((w) => n === w || (w.endsWith('/') && n.startsWith(w))); let n = 0; for (const [p, d] of z) if (want(p)) { files.set(o.dest + '/' + p, d); n++; } if (o.inPlace) { files.delete(o.path); zips.delete(o.path); } return { files: n, dest: o.dest }; },
       archiveTest: async (o) => ({ ok: true, files: (zips.get(o.path) || []).length, bad: [] }),
+      // (FONTNET-E: install for this account, the TEMP variant — the same bytes skipped, the app's own list removed.)
+      fontInstall: async (o) => { if (!o.test) throw new Error('windowsOnly'); const d = o.test + '/Fonts'; const mine = fontLists[o.test] = fontLists[o.test] || []; return { state: 'ok', files: o.files.map((f) => { const there = [...files.keys()].find((k) => k.startsWith(d + '/') && files.get(k) === f.b64); if (there) return { name: f.name, result: 'alreadyThere', path: there, reason: '' }; const p = d + '/' + f.name; files.set(p, f.b64); mine.push(p); return { name: f.name, result: 'installed', path: p, reason: '' }; }) }; },
+      fontInstalled: async (o) => ({ state: 'ok', fonts: (fontLists[o.test] || []).filter((p) => files.has(p)).map((p) => ({ path: p })) }),
+      fontUninstall: async (o) => { const mine = fontLists[o.test] || []; const out = mine.map((p) => { files.delete(p); return { name: base(p), result: 'removed', path: p, reason: '' }; }); fontLists[o.test] = []; return { state: 'ok', files: out }; },
       archiveExisting: async (o) => ({ existing: o.names.filter((n) => !n.startsWith('..') && files.has(o.dest + '/' + n)) }),
       onArchiveProgress: (cb) => { arcSubs.push(cb); return () => { const i = arcSubs.indexOf(cb); if (i >= 0) arcSubs.splice(i, 1); }; },
     };
@@ -482,7 +489,7 @@ function loadBridge(boot) {
       writeTemp: async () => '/tmp/kt-selftest.txt', pathInfo: async () => ({ exists: true, dir: false, size: 3 }),
       readFile: async (p) => (disk.files.has(p) ? new Uint8Array(Buffer.from(disk.files.get(p), 'latin1')).buffer : p.endsWith('.txt') ? new Uint8Array([97, 98, 99]).buffer : new Uint8Array([0, 1, 2, 255]).buffer),
       writeTempBytes: async (o) => { if (/mega/.test(o.name)) { disk.files.set('/tmp/kt-selftest/' + o.name, Buffer.from(o.b64, 'base64').toString('latin1')); return '/tmp/kt-selftest/' + o.name; } return '/tmp/kt-selftest/kt-selftest.bin'; },
-      ...Object.fromEntries(['writeText', 'deletePath', 'archiveFree', 'fontDirs', 'fontIndex', 'megaDecrypt', 'filesJob', 'filesCancel', 'filesAnswer', 'onFilesJob', 'homeDir', 'filesRoots', 'filesStat', 'filesMkdir', 'filesRename', '__write', 'archiveCreate', 'archiveList', 'archiveExtract', 'archiveTest', 'archiveExisting', 'onArchiveProgress'].map((k) => [k, disk[k]])),
+      ...Object.fromEntries(['writeText', 'deletePath', 'archiveFree', 'fontDirs', 'fontIndex', 'megaDecrypt', 'filesJob', 'filesCancel', 'filesAnswer', 'onFilesJob', 'homeDir', 'filesRoots', 'filesStat', 'filesMkdir', 'filesRename', 'fontInstall', 'fontInstalled', 'fontUninstall', '__write', 'archiveCreate', 'archiveList', 'archiveExtract', 'archiveTest', 'archiveExisting', 'onArchiveProgress'].map((k) => [k, disk[k]])),
       hashFile: async (p) => (p.endsWith('.txt') ? { ...lib.ABC, size: 3 } : { sha256: cfg.bigSha256, size: cfg.bigSize }),
       removeFile: async (p) => { disk.files.delete(p); }, exists: async (ps) => ps.map((p) => disk.has(p) || p.includes('renamed')),
       // (Stage P8: the pretend resolver — the made-up name found while it is chosen —, the probe, the updater.)

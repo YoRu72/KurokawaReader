@@ -5342,6 +5342,22 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   fnLicTrial: "Trial only",
   fnLicCommercial: "Commercial",
   fnLicUnknown: "Licence not stated",
+  fnSaveToFolder: "Save to my fonts folder",
+  fnSaveAll: "Save all",
+  fnSavedLine: "Saved {n} · already there {m}",
+  fnInstall: "Install for this Windows account",
+  fnInstallAll: "Install all",
+  fnInstalledLine: "Installed {n} · already there {m}",
+  fnInstalled: "Installed",
+  fnUninstall: "Uninstall",
+  fnUninstalled: "Uninstalled «{name}»",
+  fnKeepFailed: "Not done: «{names}»",
+  fnNoFolderAsk: "Choose your fonts folder?",
+  fnNoFolderLine: "Fonts are saved into the folder you choose; subtitles also read their fonts from it.",
+  fnChooseFolder: "Choose folder",
+  fnNoAccess: "The fonts folder can no longer be written to. Choose it again.",
+  fnCheckPc: "The source asks for a check — not available on PC yet",
+  fnMore: "More for this font",
   // (DL1) END
 } as const;
 

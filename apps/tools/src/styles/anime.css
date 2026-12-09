@@ -746,6 +746,19 @@ html.pc .kt-fn-move > .icon-btn { width: 40px; height: 40px; }
 .kt-fn-cache { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .kt-fn-cache-text { flex: 1 1 180px; min-width: 0; }
 .kt-fn-clear { min-height: 48px; } html.pc .kt-fn-clear { min-height: 40px; height: 40px; }
+/* (FONTNET-E) «Save all» / «Install all» beside «Clear»: equal widths on a line of their own; the result line; the badge. */
+.kt-fn-btns { display: flex; flex: none; }
+.kt-fn-btns.two { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.kt-fn-btns > .btn { min-height: 48px; height: auto; min-width: 0; justify-content: center; white-space: normal; text-align: center; line-height: 1.25; padding-block: 6px; }
+html.pc .kt-fn-btns > .btn { min-height: 40px; }
+.kt-fn-keepline { margin: 0; color: var(--md-on-surface-variant); overflow-wrap: anywhere; }
+.kt-fn-keepline[hidden] { display: none; }
+.kt-fn-busy .kt-fn-btns > .btn, .kt-fn-busy .kt-fn-font > .icon-btn { opacity: .6; pointer-events: none; }
+.kt-fn-badge { display: inline-block; margin-inline-start: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; vertical-align: middle; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.kt-fn-acts { display: flex; align-items: center; gap: 12px; }
+.kt-fn-acts > .btn { min-height: 48px; height: auto; }
+.kt-fn-acts > .icon-btn { width: 48px; height: 48px; flex: none; }
+html.pc .kt-fn-acts > .btn { min-height: 40px; } html.pc .kt-fn-acts > .icon-btn { width: 40px; height: 40px; }
 .kt-fn-list { display: flex; flex-direction: column; gap: 8px; }
 .kt-fn-font { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 12px; padding-inline: 12px 4px; border-radius: 14px; background: var(--md-surface-container-high); min-height: 56px; }
 .kt-fn-font > svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

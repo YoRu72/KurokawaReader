@@ -10,6 +10,9 @@ import { fontRowsOf, foundOf, type FontPlace, type FontReport } from '../fontRes
 import * as N from './index';
 import type { Licence } from './source';
 import type { StoredFont } from './store';
+import { tally, type KeepResult } from './keep';
+import { isPhone } from '../fontDir';
+import { keepMode, saveToFolder, installFonts, installedBySha, uninstallFonts } from './keepNative';
 
 type Prefs = NonNullable<ReturnType<typeof getSettings>['onlineFonts']>;
 const prefs = (): Prefs => getSettings().onlineFonts ?? {};
@@ -30,13 +33,37 @@ const sw = (label: string, hint: string | null, on: boolean, set: (v: boolean) =
   h('label', { class: 'row switch-row kt-fn-switch', 'data-fn': data }, h('span', { class: 'grow' }, label, hint ? h('small', { class: 'src', style: { display: 'block' } }, hint) : null),
     h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 
+/* ---------- keeping fetched fonts: a phone's fonts folder, a Windows account ---------- */
+/** A batch's result line: «Saved N · already there M» (or Installed…), the failures named. */
+export function keepLine(mode: 'phone' | 'windows', rs: KeepResult[]): string {
+  const x = tally(rs); let s = t(mode === 'phone' ? 'fnSavedLine' : 'fnInstalledLine', { n: localDigits(x.done), m: localDigits(x.already) });
+  if (x.failed.length) s += ' · ' + t('fnKeepFailed', { names: x.failed.map((f) => f.name).join(document.documentElement.lang === 'ar' ? '، ' : ', ') });
+  return s;
+}
+/** A phone: fonts saved into the user's folder; with none chosen (or its grant gone) the folder chooser offered first.
+ *  The result line, or null when he chose none. */
+export async function saveFonts(list: StoredFont[]): Promise<string | null> {
+  let r = await saveToFolder(list);
+  if (r.state !== 'ok') {
+    const { confirmSheet } = await import('../../ui/undo');
+    if (!(await confirmSheet(t(r.state === 'noFolder' ? 'fnNoFolderAsk' : 'fnNoAccess'), [t('fnNoFolderLine')], t('fnChooseFolder'), false))) return null;
+    const F = await import('../fontDir'); await F.chooseFolder().catch(() => null);
+    if (!getSettings().playerFontsTree) return null;
+    r = await saveToFolder(list); if (r.state !== 'ok') { toast(t('fnNoAccess'), 'error', 5000); return null; }
+  }
+  return keepLine('phone', r.results);
+}
+/** Windows: fonts installed for this account; the result line. */
+export async function installAndSay(list: StoredFont[]): Promise<string> { return keepLine('windows', await installFonts(list)); }
+
 /** The words for a family's online state (none for one still to be asked). */
 function stateWords(s: N.FamilyState): string {
   switch (s.state) {
     case 'searching': return t('fnSearching');
     case 'saved': case 'present': return s.source ? fetchedLine(s.source, s.licence) : t('fontsAtApp');
     case 'notFound': return t('fnNotFound');
-    case 'needsUser': return t('fnNeedsUser');
+    // (A check page is the phone's only: on a computer the app's requests do not share the page window's session.)
+    case 'needsUser': return isPhone() ? t('fnNeedsUser') : t('fnCheckPc');
     case 'skippedLicence': return t('fnSkipped');
     case 'tooBig': return t('fnTooBig');
     case 'offline': return t('fnOffline');
@@ -59,7 +86,19 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
   sh.el.classList.add('kt-fontdetails', 'kt-fn-sheet');
   const count = h('p', { class: 'hint kt-fn-count' }); const list = h('ul', { class: 'kt-fontdet-list' });
   let stored = new Map<string, StoredFont>();
-  const readStore = async () => { const m = new Map<string, StoredFont>(); for (const x of await N.fetchedFonts().catch(() => [])) if (!m.has(norm(x.family))) m.set(norm(x.family), x); stored = m; };
+  const mode = keepMode(); let inst = new Map<string, string>();
+  const readStore = async () => { const m = new Map<string, StoredFont>(); for (const x of await N.fetchedFonts().catch(() => [])) if (!m.has(norm(x.family))) m.set(norm(x.family), x); stored = m; if (mode === 'windows') inst = await installedBySha().catch(() => new Map()); };
+  // (A fetched font's own menu: save it to the fonts folder on a phone; install or uninstall it on Windows; remove.)
+  const menu = (x: StoredFont, e: Event) => {
+    const m = openSheet(x.family, t('close'), { stack: true, at: e }); m.el.classList.add('kt-fn-menu');
+    const row = (ic: string, label: string, act: string, run: () => Promise<void> | void) => h('button', { type: 'button', class: 'dest-row', 'data-act': act, onclick: () => { m.close(); void run(); } }, icon(ic), h('span', { class: 'name' }, label));
+    const at = inst.get(x.sha256);
+    m.body.append(h('div', { class: 'dest-list' },
+      mode === 'phone' ? row('folder', t('fnSaveToFolder'), 'fn-save', async () => { const l = await saveFonts([x]); if (l) toast(l, 'info', 5000); }) : null,
+      mode === 'windows' && !at ? row('download', t('fnInstall'), 'fn-install', async () => { toast(await installAndSay([x]), 'info', 5000); await readStore(); draw(); }) : null,
+      mode === 'windows' && at ? row('close', t('fnUninstall'), 'fn-uninstall', async () => { const r = await uninstallFonts([at]); toast(r.every((y) => y.result === 'removed') ? t('fnUninstalled', { name: x.family }) : keepLine('windows', r), 'info', 5000); await readStore(); draw(); }) : null,
+      row('trash', t('remove'), 'fn-remove', () => remove(x))));
+  };
   const word = (p: FontPlace): string => ({ file: t('fontsAtFile'), beside: t('fontsAtBeside'), app: t('fontsAtApp'), folder: t('fontsAtFolder'), computer: t('fontsAtComputer'), bundled: t('fontsAtBundled'), missing: t('fontsAtMissing', { font: o.fallback() }) })[p];
   const check = async (name: string, host: string) => {
     const { confirmSheet } = await import('../../ui/undo');
@@ -82,12 +121,15 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
       const st = N.stateOf(x.name); const kept = stored.get(norm(x.name));
       const fetched = kept && x.place !== 'missing' ? fetchedLine(kept.source, kept.licence) : st && (st.state === 'saved' || (st.state === 'present' && st.source)) ? stateWords(st) : '';
       // (Where it is; for a missing one, the fallback drawn and, beneath, what the online search made of it.)
-      const where = fetched || word(x.place);
+      const where = fetched ? (mode === 'windows' && kept && inst.has(kept.sha256) ? `${fetched} · ${t('fnInstalled')}` : fetched) : word(x.place);
       const net = x.place === 'missing' && st && !fetched ? st.state : fetched ? 'saved' : '';
       const line = x.place === 'missing' && st && !fetched ? h('small', { class: 'kt-fontdet-net', dir: 'auto', title: stateWords(st) }, st.state === 'searching' ? ring() : null, h('span', null, stateWords(st))) : null;
       let act: HTMLElement | null = null;
-      if (kept && fetched) act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-remove', onclick: () => void remove(kept) }, icon('trash'), t('remove'));
-      else if (x.place === 'missing' && on && st?.state === 'needsUser' && st.host && !fetched) { const host = st.host; act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-check', onclick: () => void check(x.name, host) }, icon('external'), t('fnOpenCheck')); }
+      if (kept && fetched) {
+        act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-remove', onclick: () => void remove(kept) }, icon('trash'), t('remove'));
+        if (mode) { const more = iconButton('more', t('fnMore'), (e) => menu(kept, e)); more.dataset.act = 'fn-more'; more.classList.add('kt-fn-more'); act = h('div', { class: 'kt-fn-acts' }, act, more); }
+      }
+      else if (x.place === 'missing' && on && st?.state === 'needsUser' && st.host && !fetched && isPhone()) { const host = st.host; act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-check', onclick: () => void check(x.name, host) }, icon('external'), t('fnOpenCheck')); }
       else if (x.place === 'missing' && on && st && st.state !== 'searching' && !fetched) act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-again', onclick: () => again(x.name) }, icon('refresh'), t('fnSearchAgain'));
       const bad = x.place === 'missing' && !fetched && (!st || ['notFound', 'failed', 'wrongFont', 'unsupported'].includes(st.state));
       return h('li', { class: 'kt-fontdet-row' + (bad ? ' missing' : '') + (act ? ' has-act' : ''), 'data-place': x.place, 'data-net': net || null, 'data-family': x.name },
@@ -111,6 +153,11 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
 export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
   box.classList.add('kt-fn-group'); box.dataset.row = 'onlinefonts';
   const srcBox = h('div', { class: 'kt-fn-sources' }); const cache = h('div', { class: 'kt-fn-cache' }); const list = h('div', { class: 'kt-fn-list' });
+  // (Phone: «Save all» and each font's «Save to my fonts folder»; Windows: «Install all», «Install» / «Installed» with «Uninstall».)
+  const mode = keepMode(); const said = h('p', { class: 'small kt-fn-keepline', role: 'status', 'aria-live': 'polite', dir: 'auto', hidden: true });
+  const say = (line: string | null) => { if (!line) return; said.textContent = line; said.hidden = false; };
+  let busy = false;
+  const doing = async (run: () => Promise<void>) => { if (busy) return; busy = true; box.classList.add('kt-fn-busy'); try { await run(); } finally { busy = false; box.classList.remove('kt-fn-busy'); } };
   const order = (): { id: string; on: boolean }[] => {
     const all = N.sourceDefs(); const mine = (prefs().sources ?? []).filter((s) => all.some((d) => d.id === s.id)); const seen = new Set(mine.map((s) => s.id));
     return [...mine.map((s) => ({ id: s.id, on: s.on !== false })), ...all.filter((d) => !seen.has(d.id)).map((d) => ({ id: d.id, on: true }))];
@@ -130,14 +177,25 @@ export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
   const drawStore = async () => {
     const all = await N.fetchedFonts().catch(() => [] as StoredFont[]); const size = all.reduce((a, x) => a + x.size, 0);
     const cap = (await import('../fontDir')).capMb() * (1 << 20);
+    const inst = mode === 'windows' ? await installedBySha().catch(() => new Map<string, string>()) : new Map<string, string>();
+    const bulk = mode === 'phone' ? h('button', { type: 'button', class: 'btn tonal kt-fn-bulk', 'data-act': 'fn-save-all', disabled: !all.length, onclick: () => void doing(async () => say(await saveFonts(all))) }, icon('folder'), t('fnSaveAll'))
+      : mode === 'windows' ? h('button', { type: 'button', class: 'btn tonal kt-fn-bulk', 'data-act': 'fn-install-all', disabled: !all.length, onclick: () => void doing(async () => { say(await installAndSay(all)); await drawStore(); }) }, icon('download'), t('fnInstallAll')) : null;
     cache.replaceChildren(h('span', { class: 'grow kt-fn-cache-text' }, t('fnCache', { n: localDigits(all.length), size: formatBytes(size), cap: formatBytes(cap) })),
-      h('button', { type: 'button', class: 'btn tonal kt-fn-clear', 'data-act': 'fn-clear', disabled: !all.length, onclick: async () => {
+      h('div', { class: 'kt-fn-btns' + (bulk ? ' two' : '') }, bulk, h('button', { type: 'button', class: 'btn tonal kt-fn-clear', 'data-act': 'fn-clear', disabled: !all.length, onclick: async () => {
         const { confirmSheet } = await import('../../ui/undo');
         if (!(await confirmSheet(t('fnClearAsk'), [t('fnClearAskLine')], t('fnClear')))) return;
         const n = await N.removeFetched(); toast(t('fnCleared', { n: localDigits(n) })); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); void drawStore();
-      } }, icon('trash'), t('fnClear')));
-    list.replaceChildren(...(all.length ? all.map((x) => h('div', { class: 'kt-fn-font', 'data-family': x.family }, icon('type'),
-      h('span', { class: 'grow kt-fn-font-text' }, h('span', { class: 'kt-fn-font-name', dir: 'auto' }, x.family), h('small', { class: 'src', dir: 'auto' }, [sourceName(x.source), licenceName(x.licence), formatBytes(x.size)].join(' · '))),
+      } }, icon('trash'), t('fnClear'))));
+    const keepBtn = (x: StoredFont): HTMLElement | null => {
+      const at = inst.get(x.sha256); let b: HTMLButtonElement | null = null;
+      if (mode === 'phone') { b = iconButton('folder', t('fnSaveToFolder'), () => void doing(async () => say(await saveFonts([x])))); b.dataset.act = 'fn-save'; }
+      else if (mode === 'windows' && at) { b = iconButton('close', t('fnUninstall'), () => void doing(async () => { const r = await uninstallFonts([at]); say(r.every((y) => y.result === 'removed') ? t('fnUninstalled', { name: x.family }) : keepLine('windows', r)); await drawStore(); })); b.dataset.act = 'fn-uninstall'; }
+      else if (mode === 'windows') { b = iconButton('download', t('fnInstall'), () => void doing(async () => { say(await installAndSay([x])); await drawStore(); })); b.dataset.act = 'fn-install'; }
+      return b;
+    };
+    list.replaceChildren(...(all.length ? all.map((x) => h('div', { class: 'kt-fn-font', 'data-family': x.family, 'data-installed': mode === 'windows' && inst.has(x.sha256) ? '1' : null }, icon('type'),
+      h('span', { class: 'grow kt-fn-font-text' }, h('span', { class: 'kt-fn-font-name', dir: 'auto' }, x.family, mode === 'windows' && inst.has(x.sha256) ? h('span', { class: 'kt-fn-badge' }, t('fnInstalled')) : null), h('small', { class: 'src', dir: 'auto' }, [sourceName(x.source), licenceName(x.licence), formatBytes(x.size)].join(' · '))),
+      keepBtn(x),
       (() => { const b = iconButton('trash', t('remove'), () => { void N.removeFetched([x.id]).then(() => { toast(t('fnRemoved', { name: x.family })); void drawStore(); }); }); b.dataset.act = 'fn-remove'; return b; })()))
       : [h('p', { class: 'empty small kt-fn-none' }, t('fnNone'))]));
   };
@@ -147,7 +205,7 @@ export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
     rest.replaceChildren(srcBox,
       sw(t('fnSkipRestricted'), t('fnSkipRestrictedHint'), prefs().skipRestricted !== false, (v) => void setPref({ skipRestricted: v }), 'skip'),
       ...(desktop ? [] : [sw(t('fnWifiOnly'), t('fnWifiOnlyHint'), prefs().wifiOnly === true, (v) => void setPref({ wifiOnly: v }), 'wifi')]),
-      cache, list);
+      cache, said, list);
   };
   box.replaceChildren(h('span', { class: 'kt-fontdir-title kt-fn-title' }, t('fnTitle')),
     sw(t('fnFind'), t('fnFindHint'), enabled(), (v) => { void setPref({ enabled: v }).then(() => { if (v) { drawSources(); fill(); void drawStore(); } else rest.hidden = true; }); }, 'enabled'), rest);

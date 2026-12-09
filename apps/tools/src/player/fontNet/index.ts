@@ -87,7 +87,7 @@ export function holdFonts(families: string[]): () => void {
 }
 const isHeld = (family: string): boolean => held.has(normFamily(family));
 // (Tests: the engine handed to a test page that asked for it before the app started — nothing of it otherwise.)
-{ const g = globalThis as { __ktFontNetTest?: boolean; __ktFontNet?: unknown }; if (g.__ktFontNetTest) g.__ktFontNet = { _configure, _tell, _subCount, ensureFonts: (f: string[], o?: { force?: boolean }) => ensureFonts(f, o), openCheck: (o: Parameters<typeof openCheck>[0]) => openCheck(o), _opening: () => _opening(), stateOf: (f: string) => stateOf(f), sourceDefs: () => D().sources, fetchedFonts: () => fetchedFonts(), retryHolders: () => retryHolders }; }
+{ const g = globalThis as { __ktFontNetTest?: boolean; __ktFontNet?: unknown }; if (g.__ktFontNetTest) g.__ktFontNet = { _configure, _tell, _subCount, ensureFonts: (f: string[], o?: { force?: boolean }) => ensureFonts(f, o), openCheck: (o: Parameters<typeof openCheck>[0]) => openCheck(o), _opening: () => _opening(), stateOf: (f: string) => stateOf(f), sourceDefs: () => D().sources, fetchedFonts: () => fetchedFonts(), retryHolders: () => retryHolders, openList: (rep: unknown) => import('./ui').then((m) => { m.fontsListSheet({ report: () => rep as import('../fontResolve').FontReport, fallback: () => 'Fallback', want: () => undefined }); }) }; }
 /* ---------- the fetched fonts (Settings) ---------- */
 export type { StoredFont } from './store';
 /** The fonts fetched and kept, newest first. */

@@ -843,6 +843,23 @@
       for (var i = 0; i < ix.length; i++) must(ix[i] && typeof ix[i].path === 'string' && Array.isArray(ix[i].families) && ix[i].families.length > 0, short(ix[i]));
       return ix.length + ' fonts' + (ix[0] ? ', e.g. ' + ix[0].families[0] : '');
     }, 60000);
+    // (FONTNET-E) Install for this account, the self-test's variant only: a made-up tiny font into a folder under TEMP with
+    // its key kept as a file there — never the real fonts folder, never the real key. Copied, then skipped, then removed.
+    await check('fontInstall (TEMP variant): copy, skip, uninstall', true, async function () {
+      if (typeof kt.fontInstall !== 'function') throw new Error('no fontInstall');
+      var tdir = J(cfg.temp, 'kt-selftest-fontkeep-' + env.now()); var b64 = 'AAEAAAABAAAAAAAAbmFtZQAAAAAAAAAcAAAAkAAAAAMAKgADAAEECQABACQAAAADAAEECQAEACQAJAADAAEECQAGAB4ASABLAGUAZQBwACAAQwBoAGUAYwBrACAATQBhAGQAZQAgAFUAcABLAGUAZQBwACAAQwBoAGUAYwBrACAATQBhAGQAZQAgAFUAcABLAGUAZQBwAEMAaABlAGMAawBNAGEAZABlAFUAcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+      var files = [{ name: 'KeepCheck.ttf', title: 'Keep Check Made Up', b64: b64 }, { name: 'KeepCheck copy.ttf', title: 'Keep Check Made Up', b64: b64 }];
+      var r1 = await kt.fontInstall({ files: files, test: tdir });
+      must(r1 && r1.files && r1.files[0].result === 'installed' && r1.files[1].result === 'alreadyThere', short(r1));
+      must(r1.files[0].path.indexOf(tdir.replace(/[\\/]+$/, '').split(/[\\/]/).pop()) >= 0, 'not under the test folder: ' + r1.files[0].path);
+      must((await has([r1.files[0].path]))[0] === true, 'not copied');
+      var r2 = await kt.fontInstall({ files: files, test: tdir }); must(r2.files.every(function (x) { return x.result === 'alreadyThere'; }), 'second run: ' + short(r2));
+      var l = await kt.fontInstalled({ test: tdir }); must(l.fonts.length === 1, short(l));
+      var u = await kt.fontUninstall({ test: tdir }); must(u.files.length === 1 && u.files[0].result === 'removed', short(u));
+      must((await has([r1.files[0].path]))[0] === false, 'still there after uninstall');
+      await kt.deletePath(tdir).catch(function () { return null; });
+      return 'installed, skipped twice, removed';
+    });
     await check('megaDecrypt', true, async function () {
       var p = await kt.writeTempBytes({ name: 'kt-selftest-mega.bin', b64: cfg.megaEncB64, sub: 'kt-selftest' });
       var r = await kt.megaDecrypt({ path: p, key: cfg.megaKey }); must(r === true, short(r));

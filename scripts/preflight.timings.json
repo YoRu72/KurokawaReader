@@ -154,6 +154,7 @@
     "fontnet.cjs": 15,
     "fontnetui.cjs": 150,
     "fontnetcheck.cjs": 10,
+    "fontnetkeep.cjs": 90,
     "subvalues.cjs": 40,
     "subfonts267.cjs": 30,
     "mpvbusy.cjs": 20,

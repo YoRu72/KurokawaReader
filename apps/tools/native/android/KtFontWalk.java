@@ -21,6 +21,27 @@ final class KtFontWalk {
     static String ext(String name) { int i = name.lastIndexOf('.'); return i < 0 || i == name.length() - 1 ? "(none)" : name.substring(i + 1).toLowerCase(java.util.Locale.ROOT); }
     /** A flat, safe name for the copy: the sub-folders joined with «_». */
     static String flatName(String prefix, String n) { return (prefix + n).replaceAll("[\\\\/:*?\"<>|]+", "_"); }
+    /** (FONTNET-E) A fetched font saved into the user's folder: the rule shared with src/player/fontNet/keep.ts and the
+     *  PC's fontkeep.rs (tests/data/fontkeep-cases.txt). `have`: {name, size, sha256 or null when not read}. Same bytes →
+     *  "already:<name there>"; same name and size, bytes not read → "already:<name>"; else "write:<free name>" (« (2)»…),
+     *  never over another file. Names compared without case. */
+    static String planKeep(String name, long size, String sha, java.util.List<String[]> have) {
+        for (String[] h : have) if (h[2] != null && h[2].equals(sha)) return "already:" + h[0];
+        for (String[] h : have) if (h[2] == null && Long.parseLong(h[1]) == size && h[0].equalsIgnoreCase(name)) return "already:" + h[0];
+        java.util.Set<String> taken = new java.util.HashSet<>(); for (String[] h : have) taken.add(h[0].toLowerCase(java.util.Locale.ROOT));
+        return "write:" + freeName(name, taken);
+    }
+    static String freeName(String name, java.util.Set<String> takenLower) {
+        if (!takenLower.contains(name.toLowerCase(java.util.Locale.ROOT))) return name;
+        int dot = name.lastIndexOf('.'); String base = dot > 0 ? name.substring(0, dot) : name, ext = dot > 0 ? name.substring(dot) : "";
+        for (int n = 2; n < 1000; n++) { String c = base + " (" + n + ")" + ext; if (!takenLower.contains(c.toLowerCase(java.util.Locale.ROOT))) return c; }
+        return base + " (" + System.currentTimeMillis() + ")" + ext;
+    }
+    /** A flat, safe file name (the same as keep.ts safeName). */
+    static String safeName(String name) {
+        String s = (name == null ? "" : name).replaceAll("[\\\\/:*?\"<>|\\u0000-\\u001f]+", "_").replaceAll("^[.\\s]+", "").trim();
+        return s.isEmpty() ? "font.ttf" : s;
+    }
     static Result walk(Node root, java.util.function.BooleanSupplier stop) { Result r = new Result(); walk(root, "", 0, r, stop); return r; }
     private static void walk(Node dir, String prefix, int depth, Result r, java.util.function.BooleanSupplier stop) {
         if ((stop != null && stop.getAsBoolean()) || r.fonts.size() >= 3000) return;
