@@ -2,7 +2,7 @@
 // phone: the folder is chosen (one fixture font, family «Caladea»), the player opens on mpv. Asserted on the calls the
 // page makes: the fonts folder (sub-fonts-dir) and the REAL family (sub-font, from the font's name table — never a
 // display label) are in the options mpv gets BEFORE it loads the file, the app's own fonts put in that folder first;
-// a font chosen while playing writes sub-font (and secondary-sub-font) and then rebuilds the renderer by writing the
+// a font chosen while playing writes sub-font (no secondary-sub-font: mpv has none) and then rebuilds the renderer by writing the
 // same folder spelled differently — and never touches the track (no sid=no, no sub-add); reopened, the chosen family
 // goes in the open options. Alone (node): the Arabic placeholder is the first present family of the wanted list (a
 // made-up stand-in here), else Uthman; the folder's other spelling.
@@ -79,7 +79,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const iFont = sets.findIndex((x) => x[1] === 'sub-font' && x[2] === 'Caladea'); const iDir = sets.findIndex((x, i) => i > iFont && x[1] === 'sub-fonts-dir' && (x[2] === `${DIR}/` || x[2] === DIR));
   ok('a folder font chosen: sub-font = its real family', iFont >= 0, sets);
   ok('then the renderer rebuilt (the folder written in its other spelling)', iDir > iFont && sets[iDir][2] === `${DIR}/`, sets);
-  ok('secondary-sub-font follows', sets.some((x) => x[1] === 'secondary-sub-font' && x[2] === 'Caladea'), sets);
+  ok('no secondary-sub-font written (mpv has no such option; the second subtitle uses sub-font)', !sets.some((x) => x[1] === 'secondary-sub-font'), sets);
   ok('the track untouched: no sid=no, no sub-add, no sid change', !sets.some((x) => (x[1] === 'sid') || (x[0] === 'cmd' && x[1] === 'sub-add')), sets);
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);

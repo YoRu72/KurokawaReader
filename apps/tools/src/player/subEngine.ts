@@ -24,9 +24,10 @@ export function fontOpenOptions(family: string, dir: string | null, useMineOnSty
   const o: Record<string, string> = {}; if (dir) o['sub-fonts-dir'] = dir; if (family) o['sub-font'] = family; o['sub-ass-style-overrides'] = styleOverride(family, useMineOnStyled); o['sub-font-provider'] = fontProvider(noSystem); return o;
 }
 /** The writes for a font change while playing, in order — the family and the rule first, the renderer rebuilt last
- *  (the folder in its other spelling); `dirNow` is the folder as mpv has it now. */
+ *  (the folder in its other spelling); `dirNow` is the folder as mpv has it now. (No «secondary-sub-font»: mpv has no
+ *  such option — the second subtitle is drawn with sub-font too; tests/mpvreal.cjs.) */
 export function fontChangeWrites(family: string, dirNow: string | null, useMineOnStyled = false, noSystem = true): [string, string][] {
-  const w: [string, string][] = [['sub-font', family], ['secondary-sub-font', family], ['sub-ass-style-overrides', styleOverride(family, useMineOnStyled)], ['sub-font-provider', fontProvider(noSystem)]];
+  const w: [string, string][] = [['sub-font', family], ['sub-ass-style-overrides', styleOverride(family, useMineOnStyled)], ['sub-font-provider', fontProvider(noSystem)]];
   const alt = otherSpelling(dirNow); if (alt) w.push(['sub-fonts-dir', alt]);
   return w;
 }

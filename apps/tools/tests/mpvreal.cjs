@@ -1,0 +1,276 @@
+// The player's mpv side against REAL mpv (libmpv's options, libass's fonts), not a fake: mpv started idle with a JSON
+// IPC socket (tests/lib/mpvipc.cjs) stands behind the page's six-method mpv plugin (src/player/mpv.ts Plug, as
+// KtMpv.java implements it on the phone), and the page's own code drives it — mpvVideo (seek, speed, volume, pitch,
+// subtitles added, tracks, the second subtitle, delays, frame steps, chapters, frames saved with and without
+// subtitles), mpvExtra and mpvDecoding('pc'), the open-options filter, buffer.ts, audioPreset.ts's af chains,
+// assStyle.ts's subtitle properties, vfx.ts's picture and subPick.ts's choice over mpv's own track list. Each value
+// is what our code sends; mpv must take it (no error, the property reads back) and do it. Fonts (the rule: never a
+// system font; the app's font for a missing one; the file's own fonts first): frames rendered by libass compared
+// pixel by pixel — a missing style font with our options is drawn exactly as the app's font forced, never as mpv's
+// defaults (the system's) draw it; a font changed while playing rebuilds the renderer; an MKV's attached font and an
+// ASS's [Fonts] still draw in their own font with the system's fonts off. Also: Harbor's option set (its mpv.rs)
+// checked against this mpv. Skips (exit 0) when mpv is not installed; the MKV parts need ffmpeg.
+//   node tests/mpvreal.cjs [--evidence <dir>] [--harbor]   (--harbor: the whole option table)
+//   KR_REAL_ASS=<file.ass> (local only): that file's line at 15:32 drawn with the system's fonts off (evidence).
+//   KR_REAL_VIDEO=<file.mkv> (local only): a real multi-track file — its tracks, the pick, mpv's own choice.
+const path = require('node:path'); const fs = require('node:fs'); const os = require('node:os'); const { spawnSync } = require('node:child_process');
+const L = require('./lib/mpvipc.cjs');
+const BIN = L.findMpv();
+if (!BIN) { console.log('mpv not installed — skipped'); process.exit(0); }
+const esb = require('esbuild');
+const SRC = path.join(__dirname, '..', 'src'); const FONTS = path.join(SRC, 'assets', 'fonts');
+const argv = process.argv.slice(2); const flag = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
+const EVID = flag('--evidence'); if (EVID) fs.mkdirSync(EVID, { recursive: true });
+let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c || x === undefined ? '' : JSON.stringify(x).slice(0, 500)); if (!c) fails++; };
+const note = (s) => console.log('NOTE', s);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 240000).unref();
+const VER = (() => { const r = spawnSync(BIN, ['--version'], { encoding: 'utf8' }); const m = /mpv v?(\d+)\.(\d+)/.exec(r.stdout || ''); return { text: (r.stdout || '').split('\n')[0], n: m ? Number(m[1]) * 1000 + Number(m[2]) : 0 }; })();
+/** Properties our code writes that only newer mpv has (their first version): older ones say «property not found». */
+const NEWER = { 'sub-border-style': 39, 'secondary-sub-delay': 38, 'secondary-sub-ass-override': 38 };
+const tooOld = (name) => NEWER[name] !== undefined && VER.n < NEWER[name];
+const FFMPEG = L.hasExe('ffmpeg');
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ktmpvreal-'));
+const UTHMAN = 'KFGQPC Uthman Taha Naskh';
+const fontsDir = path.join(TMP, 'subfonts'); fs.mkdirSync(fontsDir); fs.copyFileSync(path.join(FONTS, 'UthmanTN1.ttf'), path.join(fontsDir, 'UthmanTN1.ttf')); fs.copyFileSync(path.join(FONTS, 'Inter-Regular.ttf'), path.join(fontsDir, 'Inter-Regular.ttf'));
+const uthmanOnly = path.join(TMP, 'uthmanonly'); fs.mkdirSync(uthmanOnly); fs.copyFileSync(path.join(FONTS, 'UthmanTN1.ttf'), path.join(uthmanOnly, 'UthmanTN1.ttf'));
+const evid = (name, f) => { if (EVID && f && fs.existsSync(f)) fs.copyFileSync(f, path.join(EVID, name)); };
+
+const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } };
+globalThis.window = globalThis;
+globalThis.document = { createElement: () => Object.assign(new EventTarget(), { className: '', style: {}, removeAttribute() {} }), documentElement: { classList: { add() {}, remove() {} } } };
+const load = async (f) => { const out = await esb.build({ entryPoints: [path.join(SRC, f)], bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent' }); const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; };
+const once = (el, type, ms = 8000) => new Promise((r, j) => { const t = setTimeout(() => j(new Error(`no «${type}»`)), ms); el.addEventListener(type, () => { clearTimeout(t); r(); }, { once: true }); });
+/** Waits until mpv's place is `t` (a seek landed) and the frame is there. */
+async function landed(m, t, ms = 4000) { const end = Date.now() + ms; while (Date.now() < end) { const p = await m.get('time-pos'); if (typeof p === 'number' && Math.abs(p - t) < 0.06 && (await m.get('seeking')) === false) { await sleep(120); return true; } await sleep(40); } return false; }
+const lav = (s) => `%${Buffer.byteLength(s)}%${s}`;
+const GRAY = 'av://lavfi:color=c=gray:s=640x360:r=24:d=20';
+const BASE = ['--keep-open=yes', '--sub-auto=no', '--embeddedfonts=yes', '--sub-ass-shaper=complex', '--sub-use-margins=no', '--sub-ass-force-margins=no', '--input-default-bindings=no', '--osd-level=0', '--screenshot-format=png', '--hr-seek=yes'];
+
+const assFile = (name, font, text, extra = '') => { const f = path.join(TMP, name); fs.writeFileSync(f, `[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY: 360\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,${font},44,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,30,1\n\n${extra}[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.00,0:00:19.00,Default,,0,0,0,,${text}\n`); return f; };
+/** A font as an ASS [Fonts] entry (libass's own uuencoding: 3 bytes → 4 characters from «!», 80 to a line). */
+function assFontsSection(file, name) {
+  const b = fs.readFileSync(file); let s = '';
+  for (let i = 0; i < b.length; i += 3) { const n = b.length - i; const x = (b[i] << 16) | ((n > 1 ? b[i + 1] : 0) << 8) | (n > 2 ? b[i + 2] : 0); const c = [(x >> 18) & 63, (x >> 12) & 63, (x >> 6) & 63, x & 63].map((v) => String.fromCharCode(v + 33)); s += c.slice(0, n >= 3 ? 4 : n + 1).join(''); }
+  return `[Fonts]\nfontname: ${name}\n${s.match(/.{1,80}/g).join('\n')}\n\n`;
+}
+
+(async () => {
+  console.log(`mpv: ${VER.text}`);
+  const O = await load('player/mpvOptions.ts'); const E = await load('player/engine.ts'); const SE = await load('player/subEngine.ts'); const AS = await load('player/assStyle.ts');
+  const AP = await load('player/audioPreset.ts'); const B = await load('player/buffer.ts'); const SP = await load('player/subPick.ts'); const P = await load('player/prefs.ts'); const V = await load('player/vfx.ts');
+  const M = await load('player/mpv.ts');
+
+  // ---- 1. what the shell hands a computer's mpv on its command line (mpvDecoding('pc') → pcMpvArgs, the font arg)
+  const cliErr = (args) => { const r = spawnSync(BIN, ['--no-config', '--idle=no', '--vo=null', '--ao=null', ...args], { encoding: 'utf8' }); const out = `${r.stdout}\n${r.stderr}`; const m = /(Error parsing option[^\n]*|option [^\n]*not found[^\n]*|Invalid value[^\n]*|unsupported[^\n]*)/i.exec(out); return m ? m[1].trim() : ''; };
+  for (const a of O.PC_ALLOWED_ARGS) ok(`computer: mpv takes ${a}`, !cliErr([a]), cliErr([a]));
+  ok('computer: every setting on at once (pcMpvArgs) taken', !cliErr(O.pcMpvArgs({ hwdec: 'hwcopy', deband: true, gpuNext: true, yuv420p: true, matchRefresh: true, mpvAssPlain: true, mpvAssRes: 'video', mpvAssScale: true })));
+  ok('computer: the font argument (pcFontArgs) taken', !cliErr(O.pcFontArgs(UTHMAN)));
+  const pcAll = O.mpvDecoding('pc', { hwdec: 'hwfirst', deband: true, gpuNext: true, yuv420p: true, matchRefresh: true, mpvAssPlain: true, mpvAssRes: 'video', mpvAssScale: true });
+  const lost = Object.keys(pcAll).filter((k) => !Object.keys(O.openOptionsOnly(pcAll)).includes(k));
+  if (lost.length) note(`mpvDecoding('pc') gives ${lost.join(', ')}, which openOptionsOnly / MPV_OPEN_OPTIONS (mpvOptions.ts) drops at open — a PC plug that filters like the phone loses it`);
+
+  // ---- 2. Harbor's options (src-tauri/src/mpv.rs: before init 336-530, after 894-1110) on this mpv
+  const HARBOR = [['title', 'Harbor'], ['audio-client-name', 'Harbor'], ['terminal', 'no'], ['msg-level', 'all=warn,vo=v'], ['ytdl', 'no'], ['user-agent', 'x'], ['http-header-fields', 'Referer: x'], ['hwdec', 'auto-safe'], ['hwdec', 'd3d11va'], ['force-window', 'immediate'], ['video-timing-offset', '0'], ['input-default-bindings', 'no'], ['input-media-keys', 'no'], ['input-cursor', 'no'], ['osc', 'no'], ['osd-level', '0'], ['cursor-autohide', '200'], ['volume-max', '600'], ['sub-codepage', 'utf-8'], ['background-color', '#000000'], ['background', 'color'], ['media-controls', 'no'], ['wid', '0'], ['d3d11-flip', 'no'], ['ontop', 'yes'], ['border', 'no'], ['screen', '0'], ['hidpi-window-scale', 'no'], ['keepaspect-window', 'no'], ['geometry', '640x360'], ['gpu-api', 'd3d11'], ['target-colorspace-hint', 'yes'], ['target-peak', '10000'], ['tone-mapping', 'spline'], ['gamut-mapping-mode', 'perceptual'], ['hdr-compute-peak', 'yes'], ['hdr-contrast-recovery', '0.30'], ['hdr-peak-percentile', '99.995'], ['dither-depth', 'auto'], ['target-trc', 'bt.1886'], ['target-prim', 'bt.709'], ['glsl-shaders', ''], ['start', '5'],
+    ['vo', 'gpu-next'], ['vf-append', 'format=yuv420p'], ['vo', 'libmpv'], ['cache', 'yes'], ['cache-secs', '30'], ['cache-pause', 'yes'], ['cache-pause-initial', 'no'], ['cache-pause-wait', '2'], ['demuxer-max-bytes', '64MiB'], ['demuxer-max-back-bytes', '16MiB'], ['demuxer-readahead-secs', '20'], ['network-timeout', '60'], ['stream-lavf-o', 'reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=429,reconnect_delay_max=10,reconnect_delay_total_max=60'], ['demuxer-lavf-o', 'http_seekable=0,http_persistent=0'], ['stream-buffer-size', '16MiB'], ['cache-on-disk', 'yes'], ['sub-auto', 'all'], ['sid', 'no'], ['secondary-sid', 'no'], ['sub-visibility', 'no'], ['secondary-sub-visibility', 'no'], ['sub-fonts-dir', '/tmp'], ['sub-font-provider', 'auto'], ['sub-font', 'sans-serif'], ['sub-ass-shaper', 'complex'], ['embeddedfonts', 'yes']];
+  const hRows = HARBOR.map(([k, v]) => { const e = cliErr([`--${k}=${v}`]); return [k, v, e]; });
+  const rejected = hRows.filter((r) => r[2]);
+  console.log(`Harbor options on ${VER.text.split(' ').slice(0, 2).join(' ')}: ${hRows.length - rejected.length}/${hRows.length} taken; not taken: ${rejected.map((r) => `${r[0]}=${r[1]}`).join(', ') || 'none'}`);
+  if (argv.includes('--harbor')) for (const [k, v, e] of hRows) console.log(`  ${e ? 'NO ' : 'yes'} --${k}=${v}${e ? `  (${e})` : ''}`);
+  ok('Harbor: every cross-platform option is taken (only Windows/GPU-only ones may not be)', rejected.every((r) => ['gpu-api', 'd3d11-flip', 'media-controls', 'background', 'background-color'].includes(r[0])), rejected);
+
+  // ---- 3. the page's mpvVideo on real mpv
+  const m = await L.startMpv(BIN, BASE);
+  const plug = await L.mpvPlug(m, O.MPV_OPEN_OPTIONS);
+  globalThis.Capacitor = { Plugins: { KurokawaTools: plug } };
+  ok('mpvAvailable() through the plugin', await M.mpvAvailable());
+  // (A 12 s clip, 24 fps, sound, three chapters: tests/data/mpvreal/clip.mkv, made by ffmpeg from lavfi.)
+  const url = path.join(__dirname, 'data', 'mpvreal', 'clip.mkv');
+  const prefs = { ...P.DEFAULT_PREFS, deband: true, mpvAssPlain: true, subPos: 90, mpvConf: '# mine\ncache-secs=90\nsub-ass-override=scale\nnot-an-open-option=1' };
+  const buf = B.mpvBufferOptions(B.clampBuffer({ on: true, cacheSecs: 60, readAhead: 20, cacheMb: 150 }, 'phone', 4));
+  const extra = { ...buf, ...E.mpvExtra(prefs) };
+  ok('mpvExtra: an mpv.conf name that is not an open option is dropped', !('not-an-open-option' in extra), extra);
+  const openIt = (x) => M.mpvVideo(url, { start: 0, slang: E.mpvLangs(['ar', 'en']), alang: E.mpvLangs(['ja']), speed: 1, headers: { Referer: 'https://a.example/x,y' }, extra: x, before: async () => SE.fontOpenOptions(UTHMAN, fontsDir, false, true) });
+  const v0 = openIt(extra);
+  await once(v0, 'loadeddata', 10000).catch((e) => ok('loaded', false, e.message));
+  await sleep(300);
+  ok('open: mpv took every option our code sent', plug.failed.length === 0, plug.failed);
+  const rb = async (n) => m.getStr(n);
+  ok('open: the font options read back (provider none, the folder, the family)', (await rb('sub-font-provider')) === 'none' && (await rb('sub-fonts-dir')) === fontsDir && (await rb('sub-font')) === UTHMAN);
+  ok('open: buffering (buffer.ts) and the reader\'s mpv.conf last', (await rb('cache-secs')) === '90.000000' && (await rb('demuxer-readahead-secs')) === '20.000000' && Number(await rb('demuxer-max-bytes')) === 150 * 1048576, [await rb('cache-secs'), await rb('demuxer-readahead-secs'), await rb('demuxer-max-bytes')]);
+  ok('open: sound and plain-subtitle placement (volume-max 200, audio-channels, sub-pos 90, margins off)', (await rb('volume-max')) === '200.000000' && (await rb('audio-channels')) === 'auto-safe' && (await rb('sub-pos')) === '90.000000' && (await rb('sub-use-margins')) === 'no', [await rb('volume-max'), await rb('audio-channels'), await rb('sub-pos')]);
+  ok('open: languages as lists, the header with its comma escaped', (await rb('slang')).startsWith('ar,ara') && (await rb('alang')).startsWith('ja,jpn') && (await rb('http-header-fields')) === 'Referer: https://a.example/x,y', [await rb('slang'), await rb('http-header-fields')]);
+  ok('open: deband and plain ASS from the decoding settings', (await rb('deband')) === 'yes' && (await rb('sub-ass-override')) === 'scale', [await rb('deband'), await rb('sub-ass-override')]);
+  // (Opened again with the buffering off: the cache goes back to mpv's own.)
+  v0._mpv.close(); await sleep(300);
+  const video = openIt(E.mpvExtra(prefs)); const ctl = video._mpv;
+  await once(video, 'loadeddata', 10000).catch((e) => ok('loaded again', false, e.message)); await sleep(300);
+  ok('opened again: the cache back to mpv\'s own (MPV_OPEN_OPTIONS «=base»)', (await rb('cache')) === 'auto' && plug.failed.length === 0, [await rb('cache'), plug.failed]);
+  ok('the page heard the length (12 s) and the track list (video + audio)', Math.abs(video.duration - 12) < 0.2 && ctl.tracksKnown() && ctl.tracks().some((t) => t.type === 'video') && ctl.tracks().some((t) => t.type === 'audio'), [video.duration, ctl.tracks()]);
+  video.pause(); await sleep(300); ok('pause(): mpv paused, the page says so', (await m.get('pause')) === true && video.paused);
+
+  // seek, speed, volume, pitch
+  { const p = once(video, 'seeked'); video.currentTime = 5; await p.catch(() => undefined); await landed(m, 5); ok('currentTime = 5: mpv went there, «seeked» heard', Math.abs((await m.get('time-pos')) - 5) < 0.06 && Math.abs(video.currentTime - 5) < 0.1, [await m.get('time-pos'), video.currentTime]); }
+  video.playbackRate = 1.5; video.volume = 1.8; video.muted = true; video.preservesPitch = false; await sleep(250);
+  ok('speed 1.5, volume 180 (past 100), mute, pitch correction off — all taken', (await m.get('speed')) === 1.5 && (await m.get('volume')) === 180 && (await m.get('mute')) === true && (await m.get('audio-pitch-correction')) === false, plug.failed);
+  video.playbackRate = 1; video.muted = false;
+
+  // chapters (mpv's own list) and frame steps
+  const chapters = await m.get('chapter-list');
+  ok('chapters: three, as mpv lists them', Array.isArray(chapters) && chapters.length === 3 && chapters[1].title === 'Two' && Math.abs(chapters[2].time - 8) < 0.01, chapters);
+  ctl.set('chapter', 2); await sleep(500); ok('chapter = 2: to the third chapter', (await m.get('chapter')) === 2 && (await m.get('time-pos')) >= 7.9, [await m.get('chapter'), await m.get('time-pos')]);
+  { const p0 = once(video, 'seeked'); video.currentTime = 3; await p0.catch(() => undefined); await landed(m, 3); video.pause(); await sleep(200);
+    const t0 = await m.get('time-pos'); ctl.command('frame-step'); await sleep(600); const t1 = await m.get('time-pos'); ctl.command('frame-back-step'); await sleep(900); const t2 = await m.get('time-pos');
+    ok('frame-step: one frame on (1/24 s), still paused', Math.abs(t1 - t0 - 1 / 24) < 0.01 && (await m.get('pause')) === true, [t0, t1]);
+    ok('frame-back-step: one frame back', Math.abs(t2 - t0) < 0.01, [t0, t1, t2]); }
+
+  // subtitles added (a file, and text handed over as memory://), mpv's track list, subPick's choice over it
+  const srtEn = path.join(TMP, 'en.srt'); fs.writeFileSync(srtEn, '1\n00:00:01,000 --> 00:00:03,000\n[MUSIC PLAYING]\n\n2\n00:00:03,000 --> 00:00:05,000\n[laughs] Hello there\n\n3\n00:00:05,000 --> 00:00:07,000\nSecond line\n');
+  const srtAr = '1\n00:00:01,000 --> 00:00:09,000\nمرحبا بكم\n';
+  { const p = once(video, 'tracks'); ctl.addSub(srtEn, 'English'); await p.catch(() => undefined); await sleep(300); }
+  { ctl.addSub(srtAr, 'Arabic', true); await sleep(600); }
+  const subs = ctl.tracks().filter((t) => t.type === 'sub');
+  ok('addSub ×2 (a file, memory://): both in mpv\'s track list, external, titled', subs.length === 2 && subs.every((t) => t.external) && subs.map((t) => t.title).join() === 'English,Arabic', subs);
+  ok('the last one added is on (sid), the page mirrors it', ctl.sid() === subs[1]?.id && (await m.get('sid')) === subs[1]?.id, [ctl.sid(), await m.get('sid')]);
+  // (mpv's own tracks with languages, added here as a file's would be: subPick chooses among them as the page does)
+  await m.cmd('sub-add', srtEn, 'auto', 'Full', 'eng'); await m.cmd('sub-add', srtEn, 'auto', 'Signs (forced)', 'eng'); const arFile = path.join(TMP, 'ar.srt'); fs.writeFileSync(arFile, srtAr); await m.cmd('sub-add', arFile, 'auto', 'Arabic', 'ara'); await sleep(500);
+  const cands = ctl.tracks().filter((t) => t.type === 'sub').map((t) => ({ id: String(t.id), lang: t.lang, title: t.title, external: t.external, default: t.default, cues: 3 }));
+  const pickAr = SP.pickSubtitle(cands, ['ar', 'en']); const pickEn = SP.pickSubtitle(cands, ['en']);
+  ok('subPick over mpv\'s list: Arabic first for [ar, en]; for [en] the full English, not the forced', pickAr?.title === 'Arabic' && pickAr.lang === 'ara' && pickEn?.title === 'Full', [pickAr, pickEn, cands]);
+  ctl.setTrack('sub', Number(pickAr.id)); await sleep(300); ok('setTrack(sub, the pick): mpv\'s sid is it', (await m.get('sid')) === Number(pickAr.id) && ctl.sid() === Number(pickAr.id));
+  ctl.setTrack('sub', subs[0].id); await sleep(200);
+
+  // sub-text at a time, the subtitle delay, SDH
+  const textAt = async (t) => { await m.raw(['seek', String(t), 'absolute', 'exact']); await landed(m, t); return m.get('sub-text'); };
+  ok('sub-text at 4 s: the line there', (await textAt(4)) === '[laughs] Hello there', await m.get('sub-text'));
+  ctl.set('sub-delay', 2); await sleep(150); ok('sub-delay 2: at 6 s the line of 4 s', (await textAt(6)) === '[laughs] Hello there' && (await m.get('sub-delay')) === 2, await m.get('sub-text'));
+  ctl.set('sub-delay', 0); ctl.set('sub-speed', 1);
+  const rs = { size: 110, pos: 100, color: '#ffee00', outline: '#000000', outlineWidth: 2.5, background: 'box', bgOpacity: 0.6, bold: true, italic: false, font: UTHMAN };
+  plug.failed.length = 0;
+  for (const [n, v] of AS.mpvSubProps(rs, 'own', { sdh: true, plainAss: false })) ctl.set(n, v);
+  for (const [n, v] of AS.mpvSubProps({ ...rs, background: 'shadow' }, 'override', { sdh: true, plainAss: true })) ctl.set(n, v);
+  await sleep(400);
+  const subFail = plug.failed.filter((f) => !tooOld(f[1])); const subOld = plug.failed.filter((f) => tooOld(f[1]));
+  ok('assStyle mpvSubProps: every property taken', subFail.length === 0, subFail);
+  if (subOld.length) note(`mpv ${VER.text.split(' ')[1]} has no ${[...new Set(subOld.map((f) => f[1]))].join(', ')} (newer mpv has) — assStyle.ts mpvSubProps sends it; harmless here, needed for the box on new mpv`);
+  ok('sub colours and size read back (#AARRGGBB, scale)', (await m.getStr('sub-color')).toUpperCase() === '#FFFFEE00' && (await m.get('sub-scale')) === 1.1 && (await m.get('sub-filter-sdh')) === true, [await m.getStr('sub-color'), await m.get('sub-scale')]);
+  const sdhLive = await textAt(4);
+  if (sdhLive !== 'Hello there') note(`sub-filter-sdh set while a text track is loaded does not filter it on mpv ${VER.text.split(' ')[1]} (sub-text at 4 s still «${sdhLive}»): the page sets it live (subtitles.ts:95 via assStyle.ts mpvSubProps) — it needs the track reloaded (sub-reload for an added one) or the option before the open`);
+  { await m.cmd('sub-add', srtEn, 'select', 'English again'); await sleep(300); ok('SDH on before the track loads: «[laughs]» gone, the «[MUSIC PLAYING]» line empty', (await textAt(4)) === 'Hello there' && (await textAt(2)) === '', [await textAt(4), await textAt(2)]); }
+  ctl.set('sub-filter-sdh', false);
+
+  // the second subtitle (mpv's second slot), as subtitles.ts sets it
+  plug.failed.length = 0;
+  ctl.set('secondary-sub-ass-override', 'force'); ctl.set('secondary-sid', subs[1].id); ctl.set('secondary-sub-delay', 0.5); await sleep(300);
+  ok('second subtitle: secondary-sid on, its text read', (await m.get('secondary-sid')) === subs[1].id && ctl.secondarySid() === subs[1].id && (await textAt(4.2)) !== undefined && (await m.get('secondary-sub-text')) === 'مرحبا بكم', [await m.get('secondary-sid'), await m.get('secondary-sub-text')]);
+  const secFail = plug.failed.filter((f) => !tooOld(f[1])); ok('second subtitle: every property taken', secFail.length === 0, secFail);
+  if (plug.failed.some((f) => tooOld(f[1]))) note(`mpv ${VER.text.split(' ')[1]}: ${plug.failed.filter((f) => tooOld(f[1])).map((f) => f[1]).join(', ')} not there (subtitles.ts:620,642 send them) — newer mpv has them`);
+  ctl.set('secondary-sid', 'no');
+
+  // sound: the presets as af chains, the delay
+  ctl.set('pause', false); await sleep(200);
+  for (const preset of AP.AUDIO_PRESETS) {
+    const a = AP.mpvAudio({ preset, volume: 1.4 }); const before = m.logs.length; plug.failed.length = 0;
+    ctl.set('af', a.af); ctl.set('volume', a.volume); await sleep(500);
+    const errs = m.logs.slice(before).filter((l) => /^(error|fatal)/.test(l)); const af = await m.getStr('af');
+    ok(`audio preset ${preset}: af taken, the filter graph built, volume ${a.volume}`, plug.failed.length === 0 && errs.length === 0 && (preset === 'normal' ? af === '' : /^lavfi=/.test(af)) && (await m.get('volume')) === a.volume, [a.af, af, errs, plug.failed]);
+  }
+  { const before = m.logs.length; ctl.set('af', 'lavfi=[nosuchfilter=f=1]'); await sleep(500); ok('(the check can fail: a broken graph is reported in mpv\'s log)', m.logs.slice(before).some((l) => /No such filter|filter.*failed/i.test(l))); ctl.set('af', ''); }
+  ctl.set('audio-delay', 0.35); await sleep(150); ok('audio-delay 0.35 taken', (await m.get('audio-delay')) === 0.35);
+  ctl.set('pause', true);
+
+  // the picture (vfx.ts on mpv): colour properties, rotation, zoom, pan, mirroring, crop
+  plug.failed.length = 0;
+  const fakeVideo = Object.assign(Object.create(null), { _mpv: ctl, getBoundingClientRect: () => ({ width: 640, height: 360 }), style: {}, videoWidth: 640, videoHeight: 360 });
+  const pic = new V.Picture(fakeVideo, { append() {} });
+  pic.apply({ ...P.DEFAULT_PREFS.filters, brightness: 120, contrast: 90, saturation: 130, gamma: 110, hue: 30, sharpness: 40 }, 1, 'vivid');
+  pic.transform({ rotate: 90, flipH: true, flipV: false, zoom: 1.5, panX: 64, panY: -36, crop: '2.35:1' }); await sleep(300);
+  ok('vfx: every picture property taken', plug.failed.length === 0, plug.failed);
+  ok('vfx: rotation, zoom (log2), pan, mirroring, crop read back', (await m.get('video-rotate')) === 90 && Math.abs((await m.get('video-zoom')) - Math.log2(1.5)) < 0.001 && Math.abs((await m.get('video-pan-x')) - 0.1) < 0.001 && /hflip/.test(await m.getStr('vf')) && (await m.get('panscan')) === 1 && (await m.get('saturation')) === 35, [await m.get('video-rotate'), await m.getStr('vf'), await m.get('saturation')]);
+  pic.apply(P.DEFAULT_PREFS.filters); pic.transform({ rotate: 0, flipH: false, flipV: false, zoom: 1, panX: 0, panY: 0, crop: '' });
+
+  // frames saved with and without the subtitles
+  ctl.setTrack('sub', subs[1].id); await textAt(4);
+  const shotS = await ctl.screenshot({ subs: true, name: 'with subs.png' }).catch((e) => ({ err: e.message })); const shotV = await ctl.screenshot({ subs: false, name: 'video.png' }).catch((e) => ({ err: e.message }));
+  ok('screenshot-to-file: both written', !!shotS.path && !!shotV.path && fs.statSync(shotS.path).size > 1000 && fs.statSync(shotV.path).size > 1000, [shotS, shotV]);
+  if (shotS.path && shotV.path) { const d = L.pngDiff(shotS.path, shotV.path); ok('… and with subtitles on the frame differs from the video alone', d.frac > 0.002, d); evid('shot-with-subs.png', shotS.path); evid('shot-video.png', shotV.path); }
+  { const p = once(video, 'seeked'); video.currentTime = 11.9; await p.catch(() => undefined); video.play(); const e = await once(video, 'ended', 4000).then(() => true, () => false); ok('the end: «ended» heard (keep-open)', e && video.ended); }
+  ctl.close(); M.mpvDone(); await sleep(200); ok('close(): mpv stopped, idle again', (await m.get('idle-active')) === true);
+  await m.quit();
+
+  // ---- 4. fonts with real libass (the rule: never a system font; the app's font for a missing one; the file's own first)
+  /** One frame of `ass` drawn over gray at 2 s: `opts` as the page's open options (fontOpenOptions), or null = mpv's defaults. */
+  const render = async (tag, ass, opts, o = {}) => {
+    const r = await L.startMpv(BIN, [...BASE, ...(o.args ?? [])]); const pl = await L.mpvPlug(r, O.MPV_OPEN_OPTIONS); const f = path.join(TMP, `${tag}.png`);
+    if (opts) await pl.mpvOpen({ url: o.url ?? GRAY, options: { paused: true, ...opts } }); else { await r.set('pause', 'yes'); await r.raw(['loadfile', o.url ?? GRAY]); }
+    await r.until('file-loaded'); if (ass) await r.cmd('sub-add', ass, 'select'); if (o.sid) await r.set('sid', String(o.sid));
+    if (o.after) await o.after(pl, r);
+    await r.raw(['seek', String(o.at ?? 2), 'absolute', 'exact']); await landed(r, o.at ?? 2);
+    await r.cmd('screenshot-to-file', f, 'subtitles'); const logs = r.logs.slice(); await r.quit(); return { f, logs, failed: pl.failed };
+  };
+  const AR = 'بسم الله الرحمن الرحيم';
+  const ours = SE.fontOpenOptions(UTHMAN, fontsDir, false, true);
+  const a = await render('font-a-ours', assFile('missing.ass', 'No Such Font Zz', AR), ours);
+  const ref = await render('font-ref-uthman', assFile('forced.ass', UTHMAN, AR), ours);
+  const b = await render('font-b-defaults', assFile('missing2.ass', 'No Such Font Zz', AR), null);
+  const plain = await render('font-video', null, ours);
+  const dAref = L.pngDiff(a.f, ref.f); const dAb = L.pngDiff(a.f, b.f); const dAv = L.pngDiff(a.f, plain.f);
+  ok('fonts (a): a missing style font with our options is drawn in the app\'s font — the same pixels as Uthman forced', dAv.frac > 0.003 && dAref.frac === 0, { dAref, dAv });
+  ok('fonts (b): mpv\'s defaults draw it in a system font — clearly different from (a)', dAb.frac > 0.003, dAb);
+  evid('font-a-ours.png', a.f); evid('font-b-defaults.png', b.f); evid('font-ref-uthman.png', ref.f);
+  // (Latin in the same line: Uthman has no Latin letters, and with the system's fonts off libass has no other fallback.)
+  { const lat = await render('font-latin', assFile('latin.ass', 'No Such Font Zz', 'Hello there'), ours);
+    if (L.pngDiff(lat.f, plain.f).frac === 0) note('a Latin line («Hello there») with our options draws NOTHING: UthmanTN1.ttf has no Latin letters and with sub-font-provider=none libass has no fallback but sub-font — English plain subtitles are invisible while Uthman is the font (Bahij Nassim missing); the fonts folder needs a Latin-capable default, or the family a Latin face'); }
+  // a font changed while playing (fontChangeWrites: the family, then the folder respelled → the renderer rebuilt)
+  { const ch = await render('font-changed', assFile('missing3.ass', 'No Such Font Zz', AR), SE.fontOpenOptions('Inter', fontsDir, false, true), { after: async (pl, r) => { await r.raw(['seek', '2', 'absolute', 'exact']); await landed(r, 2); await r.cmd('screenshot-to-file', path.join(TMP, 'font-before-change.png'), 'subtitles'); for (const [n, v] of SE.fontChangeWrites(UTHMAN, fontsDir, false, true)) await pl.mpvSet({ name: n, value: v }).catch(() => undefined); await sleep(200); } });
+    ok('font change while playing: every write taken', ch.failed.length === 0, ch.failed);
+    ok('font change while playing: the frame is now the app\'s font exactly (renderer rebuilt), and was not before', L.pngDiff(ch.f, a.f).frac === 0 && L.pngDiff(path.join(TMP, 'font-before-change.png'), a.f).frac > 0.001, [L.pngDiff(ch.f, a.f), L.pngDiff(path.join(TMP, 'font-before-change.png'), a.f)]); }
+  // an ASS's own [Fonts], with only Uthman in the folder
+  { const LAT = 'Hello Kurokawa 123';
+    const interRef = await render('font-inter-ref', assFile('inter.ass', 'Inter', LAT), SE.fontOpenOptions(UTHMAN, fontsDir, false, true));
+    const withFonts = await render('font-assfonts', assFile('interfonts.ass', 'Inter', LAT, assFontsSection(path.join(FONTS, 'Inter-Regular.ttf'), 'Inter-Regular.ttf')), SE.fontOpenOptions(UTHMAN, uthmanOnly, false, true));
+    const without = await render('font-assnofonts', assFile('internofonts.ass', 'Inter', LAT), SE.fontOpenOptions(UTHMAN, uthmanOnly, false, true));
+    ok('ASS [Fonts]: its own font drawn with the system\'s off (same pixels as Inter from the folder); without it, not', L.pngDiff(withFonts.f, interRef.f).frac === 0 && L.pngDiff(without.f, interRef.f).frac > 0.003, [L.pngDiff(withFonts.f, interRef.f), L.pngDiff(without.f, interRef.f)]);
+    evid('font-assfonts.png', withFonts.f);
+    // an MKV with the font attached (and the tracks, languages and chapters of a real file)
+    if (FFMPEG) {
+      const mkv = path.join(TMP, 'attached.mkv'); const meta = path.join(TMP, 'meta.txt'); fs.writeFileSync(meta, ';FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=3000\ntitle=Intro\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=3000\nEND=6000\ntitle=Part A\n');
+      const ar = path.join(TMP, 'ar.srt');
+      const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=gray:s=640x360:r=24:d=6', '-f', 'lavfi', '-i', 'sine=f=440:d=6', '-i', path.join(TMP, 'inter.ass'), '-i', ar, '-i', meta, '-map', '0', '-map', '1', '-map', '2', '-map', '3', '-map_metadata', '4', '-c:v', 'mpeg4', '-q:v', '4', '-c:a', 'pcm_s16le', '-c:s:0', 'ass', '-c:s:1', 'srt', '-metadata:s:s:0', 'language=eng', '-metadata:s:s:0', 'title=English', '-metadata:s:s:1', 'language=ara', '-metadata:s:s:1', 'title=Arabic', '-attach', path.join(FONTS, 'Inter-Regular.ttf'), '-metadata:s:t', 'mimetype=application/x-truetype-font', mkv], { encoding: 'utf8' });
+      ok('ffmpeg made the MKV (video, sound, ASS + SRT, an attached font, chapters)', r.status === 0 && fs.existsSync(mkv), r.stderr);
+      const emb = await render('font-mkv-embedded', null, SE.fontOpenOptions(UTHMAN, uthmanOnly, false, true), { url: mkv, sid: 1 });
+      const embRef = await render('font-mkv-ref', null, SE.fontOpenOptions(UTHMAN, fontsDir, false, true), { url: mkv, sid: 1, args: ['--embeddedfonts=no'] });
+      const noEmb = await render('font-mkv-noembedded', null, SE.fontOpenOptions(UTHMAN, uthmanOnly, false, true), { url: mkv, sid: 1, args: ['--embeddedfonts=no'] });
+      ok('MKV attached font: drawn in it with the system\'s fonts off (same pixels as Inter from the folder); with embeddedfonts=no, not', L.pngDiff(emb.f, embRef.f).frac === 0 && L.pngDiff(noEmb.f, embRef.f).frac > 0.003, [L.pngDiff(emb.f, embRef.f), L.pngDiff(noEmb.f, embRef.f)]);
+      evid('font-mkv-embedded.png', emb.f);
+      // the file's tracks through the page: mpv's own choice by slang, subPick agreeing, chapters
+      const mm = await L.startMpv(BIN, BASE); const pl2 = await L.mpvPlug(mm, O.MPV_OPEN_OPTIONS); globalThis.Capacitor = { Plugins: { KurokawaTools: pl2 } };
+      const v2 = M.mpvVideo(mkv, { slang: E.mpvLangs(['ar', 'en']), extra: E.mpvExtra(P.DEFAULT_PREFS), before: async () => SE.fontOpenOptions(UTHMAN, uthmanOnly) }); await once(v2, 'loadeddata').catch(() => undefined); await sleep(400);
+      const t2 = v2._mpv.tracks().filter((t) => t.type === 'sub'); const pick = SP.pickSubtitle(t2.map((t) => ({ id: String(t.id), lang: t.lang, title: t.title, external: t.external, default: t.default, cues: 1 })), ['ar', 'en']);
+      ok('MKV: mpv chose the Arabic track by slang; subPick picks the same; the page mirrors it', t2.length === 2 && v2._mpv.sid() === t2.find((t) => t.lang === 'ara')?.id && pick?.id === String(v2._mpv.sid()), [t2, v2._mpv.sid(), pick]);
+      const ch2 = await mm.get('chapter-list'); ok('MKV: its chapters', ch2?.length === 2 && ch2[1].title === 'Part A', ch2);
+      v2._mpv.close(); await mm.quit();
+    } else note('ffmpeg not installed: the MKV parts (attached font, file tracks, chapters) skipped');
+  }
+
+  // ---- 5. local only: a real ASS (its [Fonts]) at 15:32 with the system's fonts off; a real multi-track file
+  const REAL_ASS = process.env.KR_REAL_ASS; if (REAL_ASS && fs.existsSync(REAL_ASS)) {
+    const at = 15 * 60 + 33; const rr = await render('user-ass-1532', REAL_ASS, ours, { url: 'av://lavfi:color=c=gray:s=1920x1080:r=24:d=1000', at });
+    const rd = await render('user-ass-1532-defaults', REAL_ASS, null, { url: 'av://lavfi:color=c=gray:s=1920x1080:r=24:d=1000', at });
+    const bare = await render('user-ass-bare', null, ours, { url: 'av://lavfi:color=c=gray:s=1920x1080:r=24:d=5', at: 1 });
+    ok('real ASS at 15:33 drawn with the system\'s fonts off (its own [Fonts])', L.pngDiff(rr.f, bare.f).frac > 0.002, L.pngDiff(rr.f, bare.f));
+    note(`real ASS at 15:33: ours vs mpv's defaults differ in ${(L.pngDiff(rr.f, rd.f).frac * 100).toFixed(2)} % of pixels (0: the file's own font drawn either way)`);
+    evid('user-ass-1532.png', rr.f); evid('user-ass-1532-defaults.png', rd.f);
+  }
+  const REAL = process.env.KR_REAL_VIDEO; if (REAL && fs.existsSync(REAL)) {
+    const mm = await L.startMpv(BIN, BASE); const pl3 = await L.mpvPlug(mm, O.MPV_OPEN_OPTIONS); globalThis.Capacitor = { Plugins: { KurokawaTools: pl3 } };
+    const v3 = M.mpvVideo(REAL, { slang: E.mpvLangs(['ar', 'en']), extra: E.mpvExtra(P.DEFAULT_PREFS), before: async () => SE.fontOpenOptions(UTHMAN, fontsDir) }); await once(v3, 'loadeddata', 15000).catch(() => undefined); await sleep(800);
+    const t3 = v3._mpv.tracks(); const s3 = t3.filter((t) => t.type === 'sub');
+    const pick = SP.pickSubtitle(s3.map((t) => ({ id: String(t.id), lang: t.lang, title: t.title, external: t.external, default: t.default, cues: 1 })), ['ar', 'en']);
+    ok(`real file: ${s3.length} subtitle tracks, ${t3.filter((t) => t.type === 'audio').length} audio; mpv's slang choice ${v3._mpv.sid()} (${s3.find((t) => t.id === v3._mpv.sid())?.lang}), subPick ${pick?.id} (${pick?.lang}); open options all taken`, s3.length > 1 && pl3.failed.length === 0, pl3.failed);
+    const shot = await v3._mpv.screenshot({ subs: true, name: 'real.png' }).catch(() => null); if (shot) evid('real-file-frame.png', shot.path);
+    v3._mpv.close(); await mm.quit();
+  }
+  fs.rmSync(TMP, { recursive: true, force: true });
+  console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
+})().catch((e) => { console.log('FAIL', e.stack); process.exit(1); });
