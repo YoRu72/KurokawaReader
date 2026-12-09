@@ -75,9 +75,15 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   // «The first stream», «next episode» playing on: the card counts down; its X stops it.
   await settings({ streamPick: { streamAutoPlayMode: 'FIRST_STREAM', streamAutoPlayNextEpisodeEnabled: true, streamAutoPlayTimeoutSeconds: 1 } }); await p.reload();
   await show(); await epSheet('Watch now'); ok('episode 1 plays (picked by itself)', await playing(1));
-  await nearEnd(); await p.waitForSelector('.kt-next.auto', { timeout: 8000 }).catch(() => undefined);
+  // (The mouse off where the card comes: a mouse resting on it pauses the countdown.)
+  await p.mouse.move(2, 2); await nearEnd(); await p.waitForSelector('.kt-next.auto', { timeout: 8000 }).catch(() => undefined);
   const c0 = await p.$eval('.kt-next-count', (e) => e.textContent).catch(() => ''); await sleep(2300); const c1 = await p.$eval('.kt-next-count', (e) => e.textContent).catch(() => '');
   ok('the card counts down', /Starts in 10 s/.test(c0) && /Starts in [78] s/.test(c1), [c0, c1]);
+  // (A mouse on the card — entered, then resting, no move — pauses the countdown the whole time; leaving goes on.)
+  const pe = (type, kind) => p.evaluate(([type, kind]) => document.querySelector('.kt-next')?.dispatchEvent(new PointerEvent(type, { pointerType: kind, pointerId: 3 })), [type, kind]);
+  const cnt = () => p.$eval('.kt-next-bar i', (e) => parseFloat(e.style.width) || 0).catch(() => -1);
+  await pe('pointerenter', 'mouse'); const h0 = await cnt(); await sleep(1500); const h1 = await cnt(); await pe('pointerleave', 'mouse'); await sleep(700); const h2 = await cnt();
+  ok('a mouse resting on the card pauses the countdown; leaving it goes on', h0 > 0 && Math.abs(h1 - h0) < 0.5 && h2 > h1 + 2, [h0, h1, h2]);
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'shot-nextup-auto.png') });
   // (Headless Chromium may not paint the tiny test video, so the player's «picture can't be shown» sheet can lie over it: the button pressed directly.)
   await p.$eval('.kt-next-close', (b) => b.click()); const asked0 = asked.filter((x) => x === 2).length; await sleep(10000);

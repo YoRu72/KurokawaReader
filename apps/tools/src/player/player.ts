@@ -162,7 +162,7 @@ export function openPlayer(src: PlayerSource): void {
   const bubble = h('b', { class: 'kt-bubble', hidden: true }); const hint = h('div', { class: 'kt-hint', role: 'note', hidden: true });
   root.append(level, hint); document.body.append(root);
   // (The bottom controls' height, so a card — the next episode's, the post-play one — always sits above them, never over.)
-  const bottomRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => root.style.setProperty('--kt-bottom-h', `${bottom.offsetHeight}px`)) : null; bottomRo?.observe(bottom); let levelTimer = 0; let hintTimer = 0;
+  const bottomRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => root.style.setProperty('--kt-bottom-h', `${bottom.offsetHeight}px`)) : null; bottomRo?.observe(bottom); let levelTimer = 0; let hintTimer = 0; let hintWaits = false;
   // (On the back stack: Back with the screen locked only shows the unlock button; else the player closes. Its full
   // screen is a layer of its own above it — Back leaves the full screen first.)
   const unBackPlayer = pushLayer({ kind: 'player', name: 'player', on: () => root.isConnected, back: () => { if (locked) { unlockBtn.hidden = false; unlockBtn.classList.remove('faded'); return true; } close(); return true; } });
@@ -239,7 +239,19 @@ export function openPlayer(src: PlayerSource): void {
   // (Said once, the first time a video plays: what the picture answers to — the touches on a phone, the keys on a computer.)
   const hintSeen = () => { try { return localStorage.getItem('kt.player.hint') === '1'; } catch { return true; } };
   const dismissHint = () => { window.clearTimeout(hintTimer); if (!hint.hidden) hint.hidden = true; };
-  if (!hintSeen()) video.addEventListener('playing', () => { if (playerGone || hintSeen() || locked) return; try { localStorage.setItem('kt.player.hint', '1'); } catch { /* none */ } hint.textContent = t(phoneUi() ? 'playerHintTouch' : 'playerHintKeys'); hint.hidden = false; hintTimer = window.setTimeout(dismissHint, 7000); }, { once: true });
+  if (!hintSeen()) video.addEventListener('playing', () => { if (playerGone || hintSeen() || locked) return; try { localStorage.setItem('kt.player.hint', '1'); } catch { /* none */ } hint.textContent = t(phoneUi() ? 'playerHintTouch' : 'playerHintKeys'); hintWaits = true; hintAside(); }, { once: true });
+  /** The hint never over a float nor under one: moved beside them, else it waits until they close (then its 7 s). */
+  function hintAside() {
+    if (!hint.textContent || playerGone) return; hint.style.left = hint.style.right = '';
+    const fl = [...root.querySelectorAll<HTMLElement>('.kt-fstrip, .kt-framepad')].map((x) => x.getBoundingClientRect()).filter((q) => q.width);
+    const hits = () => { if (hint.hidden) return false; const a = hint.getBoundingClientRect(); return fl.some((q) => a.left < q.right && a.right > q.left && a.top < q.bottom && a.bottom > q.top); };
+    const show = () => { hint.hidden = false; if (!hits()) return true; const r = root.getBoundingClientRect(); const left = Math.min(...fl.map((q) => q.left)) - r.left;
+      if (left - 36 >= 240) { hint.style.left = '24px'; hint.style.right = `${r.width - left + 12}px`; if (!hits()) return true; }
+      hint.style.left = hint.style.right = ''; hint.hidden = true; return false; };
+    if (!hintWaits && hint.hidden) return;
+    if (show()) { if (hintWaits) { hintWaits = false; window.clearTimeout(hintTimer); hintTimer = window.setTimeout(dismissHint, 7000); } }
+    else if (!hintWaits) { hintWaits = true; window.clearTimeout(hintTimer); }
+  }
 
   const paintBig = () => { const on = !video.paused; bigPlay.replaceChildren(icon(on ? 'pause' : 'play')); bigPlay.setAttribute('aria-label', on ? t('pause') : t('play')); bigPlay.title = on ? t('pause') : t('play'); bigPlay.classList.toggle('playing', on); };
   video.addEventListener('play', paintBig); video.addEventListener('pause', paintBig);
@@ -434,7 +446,9 @@ export function openPlayer(src: PlayerSource): void {
   for (const which of ['a', 'b'] as const) {
     const mk = bar.querySelector(`.kt-mark.${which}`) as HTMLElement;
     mk.addEventListener('pointerdown', (e) => { if (locked) return; e.stopPropagation(); e.preventDefault(); mk.setPointerCapture(e.pointerId); video.pause(); handlesHeld++; const was = [abA, abB];
-      const mv = (ev: PointerEvent) => { if (!video.duration) return; const v = fracAt(ev.clientX) * video.duration; if (which === 'a' && abB !== null) abA = Math.min(v, abB - 0.2); else if (which === 'a') abA = v; else if (abA !== null) abB = Math.max(v, abA + 0.2); seekTo(which === 'a' ? abA! : abB!); flashText(`${which.toUpperCase()} ${fmtTime(which === 'a' ? abA! : abB!)}`); syncAb(); };
+      const mv = (ev: PointerEvent) => { if (!video.duration) return; const d = video.duration; const v = Math.max(0, Math.min(d, fracAt(ev.clientX) * d));
+        // (Inside the video, A always before B — 0.2 s apart, or half the room left when there is less.)
+        if (which === 'a' && abB !== null) abA = Math.max(0, Math.min(v, abB - Math.min(0.2, abB / 2))); else if (which === 'a') abA = v; else if (abA !== null) abB = Math.min(d, Math.max(v, abA + Math.min(0.2, (d - abA) / 2))); else abB = v; seekTo(which === 'a' ? abA! : abB!); flashText(`${which.toUpperCase()} ${fmtTime(which === 'a' ? abA! : abB!)}`); syncAb(); };
       const up = (ev: Event) => { mk.removeEventListener('pointermove', mv); mk.removeEventListener('pointerup', up); mk.removeEventListener('pointercancel', up); handlesHeld = Math.max(0, handlesHeld - 1); if (ev.type === 'pointercancel') { [abA, abB] = was; syncAb(); } scheduleHide(); };
       mk.addEventListener('pointermove', mv); mk.addEventListener('pointerup', up); mk.addEventListener('pointercancel', up); });
   }
@@ -682,16 +696,19 @@ export function openPlayer(src: PlayerSource): void {
   }
   function abClear() { const r = AB.clearAb(abMarks()); abA = abB = null; abState = { pending: null }; syncAb(); if (r.close) toggleAbStrip(false); else flashText(t('abOff')); }
   function toggleAbStrip(on = !abStrip) {
-    abStrip?.remove(); abStrip = null; abBtn.setAttribute('aria-pressed', String(on)); drawTools(); if (!on) return;
-    abStrip = floatStrip(root, { key: 'ab', label: t('abStrip'), legacyPos: AB.LEGACY_AB_POS, cls: 'kt-abpill', dir: 'ltr', items: [
+    abRo?.disconnect(); abRo = null; abStrip?.remove(); abStrip = null; abBtn.setAttribute('aria-pressed', String(on)); drawTools(); if (!on) { layFloats(); return; }
+    abStrip = floatStrip(root, { key: 'ab', label: t('abStrip'), legacyPos: AB.LEGACY_AB_POS, cls: 'kt-abpill', dir: 'ltr', home: (w, hh) => floatPlan(w, hh).ab ?? null, items: [
       { id: 'a', text: 'A', cls: 'kt-ab-a', label: t('abSetA'), run: () => abSetA(true), on: () => abA !== null, sub: () => (abA !== null ? fmtTime(abA) : '') },
       { id: 'clear', icon: 'close', label: t('abClearStrip'), run: () => abClear() },
       { id: 'b', text: 'B', cls: 'kt-ab-b', label: t('abSetB'), run: () => abSetB(true), on: () => abB !== null, sub: () => (abB !== null ? fmtTime(abB) : '') },
       subsItem('clip'),
       { id: 'cut', icon: 'scissors', label: t('toolCut'), disabled: () => !AB.canCut(abMarks()), run: () => void cutSheet() },
     ] });
-    syncAb(); apartFromPad();
+    syncAb(); layFloats();
+    // (Its times shown under A and B make it taller: the pair laid out again, never into the controls.)
+    if (typeof ResizeObserver === 'function') { let hh = 0; abRo = new ResizeObserver(() => { const n = abStrip?.el.offsetHeight ?? 0; if (n && n !== hh) { hh = n; layFloats(); } }); abRo.observe(abStrip.el); }
   }
+  let abRo: ResizeObserver | null = null;
   function drawSegBar() {
     bar.querySelectorAll('.kt-segr, .kt-segp').forEach((x) => x.remove()); const d = video.duration; if (!d || !isFinite(d)) return;
     segList.forEach((s, i) => bar.append(h('i', { class: 'kt-segr', 'data-n': String(i + 1), title: `${t('abSegN', { n: localDigits(i + 1) })} ${fmtTime(s.a)}–${fmtTime(s.b)}`, style: { insetInlineStart: `${(s.a / d) * 100}%`, width: `${((s.b - s.a) / d) * 100}%` } })));
@@ -804,7 +821,7 @@ export function openPlayer(src: PlayerSource): void {
         subsItem('pic'),
         { id: 'close', icon: 'close', label: t('floatClose'), run: () => toggleFrameStrip(false) },
       ] }); frameStrip = st; }
-    drawTools();
+    drawTools(); layFloats();
   }
   /** The camera: the «Save frame» pad on the video. */
   function screenshot() { toggleFramePad(true, 'shot'); }
@@ -1128,7 +1145,7 @@ export function openPlayer(src: PlayerSource): void {
    *  (held: on and on), a second back or on, the exact time, the subtitles drawn on or not, PNG or JPG, the picture
    *  saved, or a clip begun at this frame. The paused video itself is the preview. */
   function toggleFramePad(on = !framePad, mode: 'frames' | 'shot' = 'frames') {
-    stopRepeat(); framePad?.remove(); framePad = null; if (padPaint) video.removeEventListener('seeked', padPaint); padPaint = null; drawTools(); if (!on) return;
+    stopRepeat(); framePad?.remove(); framePad = null; if (padPaint) video.removeEventListener('seeked', padPaint); padPaint = null; drawTools(); if (!on) { layFloats(); return; }
     padMode = mode; video.pause(); const rate = () => fps || 30;
     const info = h('button', { type: 'button', class: 'kt-fp-info', dir: 'ltr', title: t('toolFrames'), onclick: () => frameSheet() });
     const paint = () => { info.textContent = `${fmtTime(video.currentTime)}.${String(Math.floor((video.currentTime % 1) * 1000)).padStart(3, '0')} · ${t('frameShort')} ${localDigits(Math.round(video.currentTime * rate()))}`; };
@@ -1156,7 +1173,7 @@ export function openPlayer(src: PlayerSource): void {
         // (Many at once — the episode's main scenes as pictures, a grid, GIFs: Capture, the single picture's neighbour.)
         h('button', { type: 'button', class: 'btn tonal small kt-fp-capture', onclick: (e: Event) => { e.stopPropagation(); toggleFramePad(false); void captureSheet(); } }, icon('grid'), h('span', null, t('capTitle'))),
         h('small', { class: 'kt-fp-hint' }, t('frameQuickHint')));
-      root.append(framePad); paint(); padPaint = paint; video.addEventListener('seeked', paint); drawTools(); return;
+      root.append(framePad); paint(); padPaint = paint; video.addEventListener('seeked', paint); drawTools(); layFloats(); return;
     }
     const back = btn('rewind', t('frameBack'), () => step(-1)); const fwd = btn('fastForward', t('frameForward'), () => step(1));
     onLongPress(back, () => step(-10)); onLongPress(fwd, () => step(10));
@@ -1165,26 +1182,26 @@ export function openPlayer(src: PlayerSource): void {
     subsBtn.classList.toggle('on', getPrefs().frameSubs === true); subsBtn.setAttribute('aria-pressed', String(getPrefs().frameSubs === true));
     framePad = h('div', { class: 'kt-framepad', dir: 'ltr', onpointerdown: (e: Event) => e.stopPropagation(), onclick: (e: Event) => e.stopPropagation() },
       info,
-      h('div', { class: 'kt-fp-row' }, back, btn('camera', t('frameSave'), () => void saveFrame()), fwd, subsBtn, btn('close', t('close'), () => toggleFramePad(false))),
-      h('div', { class: 'kt-fp-row' },
-        btn('', t('framePointA'), () => { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); drawMarks(); }, 'A'),
-        btn('close', t('toolAbLoop'), () => { abA = null; abB = null; abBtn.classList.remove('on'); drawMarks(); flashText(t('toolAbLoop') + ' ✕'); }),
-        btn('', t('framePointB'), () => { abSetB(); }, 'B'),
-        btn('scissors', t('toolCut'), () => void cutSheet())));
-    root.append(framePad); paint(); padPaint = paint; video.addEventListener('seeked', paint); drawTools(); apartFromPad();
+      h('div', { class: 'kt-fp-row' }, back, btn('camera', t('frameSave'), () => void saveFrame()), fwd, subsBtn, btn('close', t('close'), () => toggleFramePad(false))));
+    root.append(framePad); paint(); padPaint = paint; video.addEventListener('seeked', paint); drawTools(); layFloats();
   }
   // ---- the bar's «Frame navigation and A/B» tool (one button for the two floating pieces, each as it was): a tap opens
   // what was last chosen — frame navigation (the pad), the A/B strip, or both — and closes what is open; the chooser
   // (held, right-clicked, or the first tap before any choice) picks it.
   type FabMode = 'frames' | 'ab' | 'both';
+  const padOn = () => !!framePad && padMode === 'frames';
+  /** The chooser's pick: its pieces opened, the other one closed if open. */
   function fabOpen(mode: FabMode) {
-    if (mode !== 'ab') { if (!(framePad && padMode === 'frames')) toggleFramePad(true, 'frames'); } else if (framePad && padMode === 'frames') toggleFramePad(false);
-    if (mode !== 'frames') { if (!abStrip) toggleAbStrip(true); else apartFromPad(); } else if (abStrip) toggleAbStrip(false);
+    if (mode !== 'ab') { if (!padOn()) toggleFramePad(true, 'frames'); } else if (padOn()) toggleFramePad(false);
+    if (mode !== 'frames') { if (!abStrip) toggleAbStrip(true); } else if (abStrip) toggleAbStrip(false);
   }
+  /** A tap toggles exactly the remembered pieces: all of them showing → they close; else the missing ones open. A piece
+   *  opened another way (Trim's «A/B trimming», a key, the computer's A/B marker) and not in the choice stays. */
   function fabTap() {
-    const open = (!!framePad && padMode === 'frames') || !!abStrip;
-    if (open) { if (framePad && padMode === 'frames') toggleFramePad(false); if (abStrip) toggleAbStrip(false); return; }
-    const m = getPrefs().fabMode; if (!m) { fabChooser(); return; } fabOpen(m);
+    const m = getPrefs().fabMode; if (!m) { fabChooser(); return; }
+    const pad = m !== 'ab', ab = m !== 'frames';
+    if ((!pad || padOn()) && (!ab || !!abStrip)) { if (pad) toggleFramePad(false); if (ab) toggleAbStrip(false); return; }
+    if (pad && !padOn()) toggleFramePad(true, 'frames'); if (ab && !abStrip) toggleAbStrip(true);
   }
   function fabChooser() {
     const cur = getPrefs().fabMode; const sh = openSheet(t('toolFramesAb'), t('close'));
@@ -1192,15 +1209,57 @@ export function openPlayer(src: PlayerSource): void {
       h('button', { type: 'button', class: 'dest-row' + (cur === m ? ' on' : ''), role: 'radio', 'aria-checked': String(cur === m), 'data-mode': m, onclick: () => { sh.close(); updatePrefs({ fabMode: m }); fabOpen(m); } }, icon(ic), h('span', { class: 'grow' }, l), cur === m ? icon('check') : h('span')))),
       h('p', { class: 'hint' }, t('fabHint')));
   }
-  /** The A/B strip never on the frame pad: not placed by hand, it moves above the pad (below it when there is no room). */
-  function apartFromPad() {
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const s = abStrip?.el; const pad = framePad && padMode === 'frames' ? framePad : null; if (!s || !pad || !s.isConnected) return;
-      const a = s.getBoundingClientRect(), q = pad.getBoundingClientRect(), r = root.getBoundingClientRect();
-      if (!(a.left < q.right && a.right > q.left && a.top < q.bottom && a.bottom > q.top)) return;
-      const above = q.top - r.top - a.height - 10; s.style.top = `${above >= 8 ? above : Math.min(r.height - a.height - 8, q.bottom - r.top + 10)}px`;
-    }));
+  /** Where the frame pad and the A/B strip (not placed by hand) go: small floats at the bottom right of the video in
+   *  every language, stacked upward from just above the bottom controls — the strip lowest, the pad on it, a pair — and
+   *  above the corner stack (skip, undo, up next) with 8 px between; a piece that would cover the subtitle line goes
+   *  above it. No room upward: side by side. Root coordinates. */
+  function floatPlan(sw = abStrip?.el.offsetWidth ?? 0, sh = abStrip?.el.offsetHeight ?? 0): { pad?: { x: number; y: number }; ab?: { x: number; y: number } } {
+    const r = root.getBoundingClientRect(); const cs = getComputedStyle(root); const v = (n: string) => Math.max(0, parseFloat(cs.getPropertyValue(n)) || 0);
+    // (Laid-out places, not the hidden controls' slid ones.)
+    const yIn = (e: HTMLElement) => { let y = 0; for (let x: HTMLElement | null = e; x && x !== root; x = x.offsetParent as HTMLElement | null) y += x.offsetTop; return y; };
+    const tops = [...top.children].filter((x): x is HTMLElement => x instanceof HTMLElement && !!x.offsetHeight);
+    const y0 = Math.max(8 + v('--safe-top'), ...tops.map((x) => yIn(x) + x.offsetHeight)) + 8;
+    let lim = (bottom.offsetHeight ? yIn(bottom) : r.height - v('--safe-bottom')) - 8;
+    // (The corner stack where it sits with the controls shown.)
+    const stack = root.querySelector<HTMLElement>('.kt-pillstack'); if (stack?.offsetHeight) lim = Math.min(lim, r.height - bottom.offsetHeight - 12 - stack.offsetHeight - 8);
+    const right = r.width - 12 - v('--safe-right'), left = 8 + v('--safe-left');
+    const cue = [...root.querySelectorAll<HTMLElement>('.kt-cue')].map((x) => x.getBoundingClientRect()).filter((q) => q.height).map((q) => ({ l: q.left - r.left, r: q.right - r.left, t: q.top - r.top, b: q.bottom - r.top }));
+    type B = { w: number; h: number }; type P = { x: number; y: number };
+    const pieces = [padOn() && framePad ? { w: framePad.offsetWidth, h: framePad.offsetHeight } : null, abStrip && sw && !abStrip.placed() ? { w: sw, h: sh } : null];
+    // (One pair: the strip lowest, the pad on it, right edges aligned, its bottom at `bot` — or side by side along one line.)
+    const lay = (side: boolean, bot: number): (P | null)[] => {
+      let y = bot, x = right; const out: (P | null)[] = [null, null];
+      for (const i of [1, 0]) { const b = pieces[i]; if (!b) continue; out[i] = { x: x - b.w, y: (side ? bot : y) - b.h }; if (side) x -= b.w + 8; else y -= b.h + 8; }
+      return out;
+    };
+    const over = (o: (P | null)[]) => cue.filter((q) => o.some((p, i) => p && p.x < q.r && p.x + pieces[i]!.w > q.l && p.y < q.b && p.y + pieces[i]!.h > q.t));
+    const fits = (o: (P | null)[]) => o.every((p, i) => !p || (p.y >= y0 && p.x >= left && p.y + pieces[i]!.h <= lim + 0.5));
+    const above = (side: boolean) => { const o = lay(side, lim); const q = over(o); return q.length ? lay(side, Math.min(...q.map((c) => c.t)) - 8) : o; };
+    // (Clear of the subtitle line at the bottom; else — a phone held upright — the pair kept in the band under the
+    // picture and the line lifted over it; else the pair above the line; else at the bottom all the same.)
+    const upright = !pcUi && r.height > r.width;
+    // (Lifted already: the line's own place is not measured again — it stays lifted while the pair is there.)
+    const liftPlan: [(P | null)[], boolean][] = upright ? [[lay(false, lim), true]] : []; const wasLifted = upright && root.classList.contains('floats-low');
+    const plans: [(P | null)[], boolean][] = [...(wasLifted ? liftPlan : []), [lay(false, lim), false], [lay(true, lim), false], ...liftPlan, [above(false), false], [above(true), false]];
+    const [best, lift] = plans.find(([o, l]) => fits(o) && (l || !over(o).length)) ?? [lay(false, lim), false];
+    const at = (p: P | null, i: number) => (p ? { x: Math.max(left, p.x), y: Math.max(8, Math.min(p.y, r.height - pieces[i]!.h - 8)) } : undefined);
+    const topY = Math.min(...best.map((p) => p?.y ?? Infinity));
+    root.classList.toggle('floats-low', lift && isFinite(topY)); if (lift) root.style.setProperty('--kt-floats-h', `${Math.round(r.height - topY + 8)}px`);
+    return { pad: at(best[0], 0), ab: at(best[1], 1) };
   }
+  /** The pad and the strip put in their places (again: opened, closed, the screen turned or resized); the first-run
+   *  hint moved aside or waiting. */
+  function layFloats() {
+    requestAnimationFrame(() => {
+      if (playerGone) return;
+      const p = floatPlan(); if (framePad && padMode === 'frames' && p.pad) { framePad.style.inset = 'auto'; framePad.style.left = `${p.pad.x}px`; framePad.style.top = `${p.pad.y}px`; }
+      abStrip?.place(); hintAside();
+      // (The corner stack coming or going — a skip pill, the up-next card —: laid out again.)
+      const st = root.querySelector<HTMLElement>('.kt-pillstack'); if (st && !stackRo && typeof ResizeObserver === 'function') { stackRo = new ResizeObserver(() => { if (framePad || abStrip) layFloats(); }); stackRo.observe(st); offs.push(() => { stackRo?.disconnect(); abRo?.disconnect(); }); }
+    });
+  }
+  let stackRo: ResizeObserver | null = null;
+  listen(window, 'resize', () => layFloats());
   function frameSheet() {
     video.pause(); const sh = openSheet(t('toolFrames'), t('close'), { onClose: () => video.removeEventListener('seeked', paint) }); const rate = () => fps || 30;
     const info = h('p', { class: 'kt-frame-info', dir: 'ltr' }); const paint = () => { info.textContent = `${fmtTime(video.currentTime)}.${String(Math.floor((video.currentTime % 1) * 1000)).padStart(3, '0')} · ${t('frameShort')} ${localDigits(Math.round(video.currentTime * rate()))} · ${localDigits(Math.round(rate() * 100) / 100)} fps`; };

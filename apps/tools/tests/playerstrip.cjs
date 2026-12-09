@@ -11,8 +11,11 @@
 //   · both strips at once never overlap; a strip dragged stays there (per orientation) inside the screen;
 //   · the bar's one «Frame navigation and A/B» button: the first tap (nothing chosen yet) and a hold open the chooser
 //     (Frame navigation · A/B · Both), the choice kept and opened by the next tap, a tap while open closes; «Both»: the
-//     frame pad and the A/B strip apart; «Separate A/B button» puts the A/B chip back beside it; the clip sheet's «A/B
-//     trimming» shows the A/B strip; B's handle dragged on the seek bar moves B;
+//     frame pad and the A/B strip, one pair at the bottom right in every language (the pad with no A/B of its own),
+//     laid out again after a turn or a resize; a tap toggles exactly the kept choice (a strip opened by its key stays);
+//     «Separate A/B button» puts the A/B chip back beside it; the clip sheet's «A/B trimming» shows the A/B strip; B's
+//     handle dragged on the seek bar moves B, the handles kept inside the video with A before B; the first-run hint
+//     never over the floats nor under them;
 //   · the phone's last button turns the screen (a computer's: full screen); in Arabic the seek bar and transport stay
 //     left to right (a computer: the whole control bar and top bar).
 const G = require('./gapcheck.cjs'); // (the sizewalk's touch rule: controls 8 px apart)
@@ -156,11 +159,31 @@ async function run(br, port, form, lang) {
   await p.waitForSelector('.sheet .kt-fab-modes'); await p.click('.sheet .kt-fab-modes [data-mode="both"]'); await p.waitForTimeout(400);
   const both = await p.evaluate(() => { const pad = document.querySelector('.kt-framepad:not(.kt-shotpad)'), st = document.querySelector('.kt-fstrip[data-strip="ab"]'); if (!pad || !st) return { pad: !!pad, st: !!st }; const a = pad.getBoundingClientRect(), b = st.getBoundingClientRect(); return { pad: true, st: true, overlap: a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top, inside: b.top >= 0 && b.bottom <= innerHeight, kept: JSON.parse(localStorage.getItem('kt.player') || '{}').fabMode }; });
   check(`${L} «Both» held-chosen: the frame pad and the A/B strip, not on each other, the choice kept`, both.pad && both.st && !both.overlap && both.inside && both.kept === 'both', both);
+  // (One A/B: the pad has none of its own. The pair at the bottom right in every language — the pad on the strip, right
+  // edges aligned, 8 px apart —, between the top bar and the bottom controls, clear of the corner stack; again after a
+  // turn of the screen or a resize, never off the screen.)
+  const pair = () => p.evaluate(() => { const R = (e) => e.getBoundingClientRect(); const pad = document.querySelector('.kt-framepad:not(.kt-shotpad)'), st = document.querySelector('.kt-fstrip[data-strip="ab"]'); if (!pad || !st) return null; const a = R(pad), b = R(st), root = R(document.querySelector('.kt-player')); const topY = Math.max(...[...document.querySelectorAll('.kt-top > *')].map((x) => R(x).bottom)); const botY = R(document.querySelector('.kt-bottom')).top;
+    const stack = [...document.querySelectorAll('.kt-pillstack > *')].map(R).filter((q) => q.height); const hit = (q) => [a, b].some((x) => x.left < q.right && x.right > q.left && x.top < q.bottom && x.bottom > q.top);
+    return { abRow: [...pad.querySelectorAll('button')].some((x) => /^(A|B)$/.test(x.textContent.trim())), rows: pad.querySelectorAll('.kt-fp-row').length, right: Math.round(root.right - Math.max(a.right, b.right)), aligned: Math.abs(a.right - b.right) <= 2 || Math.abs(a.bottom - b.bottom) <= 2, stacked: Math.round(b.top - a.bottom), side: Math.round(a.left - b.right),
+      underTop: Math.min(a.top, b.top) >= topY, aboveBottom: Math.max(a.bottom, b.bottom) <= botY, onScreen: [a, b].every((x) => x.left >= 0 && x.top >= 0 && x.right <= innerWidth && x.bottom <= innerHeight), stackClear: !stack.some(hit) }; });
+  const pairOk = (q) => q && !q.abRow && q.rows === 1 && q.right >= 8 && q.right <= 30 && q.aligned && (q.stacked === 8 || q.side === 8) && q.underTop && q.aboveBottom && q.onScreen && q.stackClear;
+  { const q = await pair(); check(`${L} «Both»: one A/B (none on the pad), the pad on the strip at the bottom right, between the bars`, pairOk(q), q); }
+  { const [w0, h0] = await p.evaluate(() => [innerWidth, innerHeight]); for (const [w, hh] of pc ? [[1000, 640], [w0, h0]] : [[h0, w0], [w0, h0]]) { await p.setViewportSize({ width: w, height: hh }); await p.waitForTimeout(600); const q = await pair(); check(`${L} «Both» at ${w}×${hh}: the pair laid out again at the bottom right, on the screen`, pairOk(q), q); } }
   await shot(p, `fab-both-${form}-${lang}`);
   await wake(); await tool('frames'); await p.waitForTimeout(250);
   check(`${L} a tap while they are open closes both`, !(await p.$('.kt-framepad:not(.kt-shotpad)')) && !(await p.$('.kt-fstrip[data-strip="ab"]')));
   await wake(); await tool('frames'); await p.waitForTimeout(250);
   check(`${L} the next tap opens the kept choice (both), no chooser`, !!(await p.$('.kt-framepad:not(.kt-shotpad)')) && !!(await p.$('.kt-fstrip[data-strip="ab"]')) && !(await p.$('.sheet .kt-fab-modes')));
+  // (A tap toggles exactly the kept choice: «Frame navigation» kept, the A/B strip opened another way — its key — stays
+  // through the taps that open and close the pad.)
+  { await wake(); await p.evaluate(() => document.querySelector('.kt-player .kt-bottom button[data-tool="frames"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 300 }))); await p.waitForSelector('.sheet .kt-fab-modes'); await p.click('.sheet .kt-fab-modes [data-mode="frames"]'); await p.waitForTimeout(300);
+    const s1 = await p.evaluate(() => [!!document.querySelector('.kt-framepad:not(.kt-shotpad)'), !!document.querySelector('.kt-fstrip[data-strip="ab"]')]);
+    await p.keyboard.press('Shift+KeyA'); await p.waitForTimeout(250); await wake(); await tool('frames'); await p.waitForTimeout(250);
+    const s2 = await p.evaluate(() => [!!document.querySelector('.kt-framepad:not(.kt-shotpad)'), !!document.querySelector('.kt-fstrip[data-strip="ab"]')]);
+    await wake(); await tool('frames'); await p.waitForTimeout(250);
+    const s3 = await p.evaluate(() => [!!document.querySelector('.kt-framepad:not(.kt-shotpad)'), !!document.querySelector('.kt-fstrip[data-strip="ab"]')]);
+    check(`${L} «Frame navigation» kept: a tap closes the pad only, the next opens it; the A/B strip opened by its key stays`, s1.join() === 'true,false' && s2.join() === 'false,true' && s3.join() === 'true,true', { s1, s2, s3 });
+    await wake(); await p.evaluate(() => document.querySelector('.kt-player .kt-bottom button[data-tool="frames"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 300 }))); await p.waitForSelector('.sheet .kt-fab-modes'); await p.click('.sheet .kt-fab-modes [data-mode="both"]'); await p.waitForTimeout(300); }
   const rg = await p.evaluate(() => { const r = document.querySelector('.kt-abrange'); return !r.hidden && r.getBoundingClientRect().width > 4; }); check(`${L} the A–B range drawn on the seek bar`, rg);
   await wake(); const hb = await p.evaluate(() => { document.querySelector('.kt-abdone')?.remove(); const r = document.querySelector('.kt-mark.b').getBoundingClientRect(); const s = document.querySelector('.kt-seek').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: s.width }; });
   const b0 = await p.evaluate(() => document.querySelector('.kt-fstrip[data-strip="ab"] [data-id="b"] .kt-fs-sub').textContent);
@@ -172,6 +195,14 @@ async function run(br, port, form, lang) {
   await p.evaluate(() => document.querySelector('.sheet [data-act="ab-trim"]')?.click()); await p.waitForTimeout(300);
   const tr = await p.evaluate(() => ({ sheet: !!document.querySelector('.sheet'), st: !!document.querySelector('.kt-fstrip[data-strip="ab"]'), b: document.querySelector('.kt-fstrip[data-strip="ab"] [data-id="b"] .kt-fs-sub')?.textContent }));
   check(`${L} the clip sheet's «A/B trimming»: the sheet closed, the A/B strip shown, A and B kept`, !tr.sheet && tr.st && tr.b === b1, tr);
+  // (The handles kept inside the video, A before B: A dragged far past the start with B 0.15 s in, B far past the end.)
+  { const set = async (at, id) => { await p.evaluate((at) => { document.querySelector('.kt-video').currentTime = at; }, at); await p.waitForTimeout(250); await p.click(`.kt-fstrip[data-strip="ab"] [data-id="${id}"]`); await p.waitForTimeout(150); };
+    const drag = async (which, dx) => { await wake(); await p.evaluate(() => document.querySelector('.kt-abdone')?.remove()); const r = await p.evaluate((w) => { const q = document.querySelector(`.kt-mark.${w}`).getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; }, which); await p.mouse.move(r.x, r.y); await p.mouse.down(); await p.mouse.move(r.x + dx, r.y, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(250); };
+    const st = () => p.evaluate(() => { const a = document.querySelector('.kt-mark.a'), b = document.querySelector('.kt-mark.b'); return { a: parseFloat(a.style.insetInlineStart), b: parseFloat(b.style.insetInlineStart), ta: document.querySelector('.kt-fstrip[data-strip="ab"] [data-id="a"] .kt-fs-sub').textContent, tb: document.querySelector('.kt-fstrip[data-strip="ab"] [data-id="b"] .kt-fs-sub').textContent }; });
+    await p.click('.kt-fstrip[data-strip="ab"] [data-id="clear"]'); await p.waitForTimeout(100); if (!(await p.$('.kt-fstrip[data-strip="ab"]'))) await p.keyboard.press('Shift+KeyA');
+    await set(0.02, 'a'); await set(0.15, 'b'); await drag('a', -400); const s1 = await st();
+    await set(11.0, 'a'); await set(11.9, 'b'); await drag('b', 800); const s2 = await st();
+    check(`${L} A's handle dragged past the start (B at 0.15 s): A at 0, before B; B's past the end: B at the end, after A`, s1.a >= 0 && s1.a < s1.b && /^0:00$/.test(s1.ta) && s2.b <= 100.01 && s2.a < s2.b, { s1, s2 }); }
   // ---- the bar: the phone's rotate button, a computer's full screen; Arabic: the seek bar and transport left to right
   await wake(); const bar = await p.evaluate(() => { const q = (s) => document.querySelector(s); const R = (e) => e && e.getBoundingClientRect(); const seek = R(q('.kt-seek')), played = R(q('.kt-played')); const tr = [...document.querySelectorAll('.kt-transport button')].filter((b) => R(b).width).map((b) => [b.getAttribute('aria-label'), Math.round(R(b).left)]); const last = [...document.querySelectorAll('.kt-bottom .kt-row.buttons > button')].pop();
     return { rotate: !!q('.kt-bottom [data-act="rotate"]'), last: last?.getAttribute('aria-label'), playedLeft: Math.round(played.left - seek.left), now: Math.round(R(q('.kt-time')).left), end: Math.round(R(q('.kt-time.end')).left), tr, lock: Math.round(R(q('.kt-bottom button[aria-label]')).left), lastX: Math.round(R(last).left), back: Math.round(R(q('.kt-top button')).left), more: Math.round(R([...document.querySelectorAll('.kt-top > button')].pop()).left), dirB: q('.kt-bottom').getAttribute('dir'), dirT: q('.kt-top').getAttribute('dir') }; });
@@ -182,11 +213,18 @@ async function run(br, port, form, lang) {
   else check(`${L} a phone: the rest of the bar ${lang === 'ar' ? 'mirrored' : 'as read'}`, !bar.dirB && (lang === 'ar' ? bar.lock > bar.lastX : bar.lock < bar.lastX), bar);
   // ---- «Separate A/B button»: the A/B chip back beside the merged button
   check(`${L} no A/B chip on the bar by default`, !(await p.evaluate(() => [...document.querySelectorAll('.kt-player .kt-bottom .kt-chip')].some((b) => b.textContent.trim() === 'A/B'))));
-  await p.evaluate(() => { const P = JSON.parse(localStorage.getItem('kt.player') || '{}'); P.abSeparate = true; localStorage.setItem('kt.player', JSON.stringify(P)); });
+  await p.evaluate(() => { const P = JSON.parse(localStorage.getItem('kt.player') || '{}'); P.abSeparate = true; localStorage.setItem('kt.player', JSON.stringify(P)); localStorage.removeItem('kt.player.hint'); });
   await p.reload(); await p.waitForSelector('.task-card'); await p.evaluate(() => [...document.querySelectorAll('.task-card button')].find((b) => /Play|تشغيل/.test(b.getAttribute('aria-label') || ''))?.click());
   await p.waitForSelector('.kt-player video.kt-video'); await p.waitForTimeout(800); await wake();
   const sep = await p.evaluate(() => { const bs = [...document.querySelectorAll('.kt-player .kt-bottom .kt-tools > *')]; const i = bs.findIndex((b) => b.dataset.tool === 'frames'); return { i, next: bs[i + 1]?.textContent.trim() }; });
   check(`${L} «Separate A/B button» on: the A/B chip right after the merged button`, sep.i >= 0 && sep.next === 'A/B', sep);
+  // (The first-run hint and the floats: never one over the other — the hint moved aside or waiting, shown once they close.)
+  const hintVs = () => p.evaluate(() => { const h = document.querySelector('.kt-hint'); const a = h.getBoundingClientRect(); const fl = [...document.querySelectorAll('.kt-fstrip, .kt-framepad')].map((x) => x.getBoundingClientRect()).filter((q) => q.width); return { shown: !h.hidden, said: !!h.textContent, floats: fl.length, over: !h.hidden && fl.some((q) => a.left < q.right && a.right > q.left && a.top < q.bottom && a.bottom > q.top) }; });
+  await p.waitForFunction(() => !!document.querySelector('.kt-hint').textContent, null, { timeout: 5000 }).catch(() => undefined);
+  if (!(await p.$('.kt-framepad:not(.kt-shotpad)'))) { await wake(); await tool('frames'); await p.waitForTimeout(400); }
+  const hv1 = await hintVs(); check(`${L} the first-run hint with the floats open: not over them nor under them`, hv1.said && hv1.floats >= 2 && !hv1.over, hv1);
+  await p.evaluate(() => document.querySelector('.kt-framepad:not(.kt-shotpad) .kt-fp-row button:last-child')?.click()); if (await p.$('.kt-fstrip[data-strip="ab"]')) await p.keyboard.press('Shift+KeyA'); await p.waitForTimeout(300);
+  const hv2 = await hintVs(); check(`${L} the floats closed: the hint shows`, hv2.shown && !hv2.over, hv2);
   check(`${L} no page errors`, !errors.length, errors);
   await ctx.close();
 }

@@ -72,9 +72,10 @@ export function nextCard(host: HTMLElement, n: NextUp, o: { running: () => boole
   const cut = n.label.lastIndexOf(' · '); const show = cut > 0 ? n.label.slice(0, cut) : n.label; const ep = cut > 0 ? n.label.slice(cut + 3) : '';
   const card = endCard(host, { cls: (auto ? 'auto' : 'manual') + (n.thumb ? '' : ' nothumb'), label: t('nextUpTitle', { name: n.label }), thumb: n.thumb ?? '', thumbText: ep, onRemove: () => window.clearInterval(timer) });
   const { el, eyebrow, title, sub, acts, bar } = card; const remove = card.remove;
-  // (A mouse moved onto the card pauses the countdown while it rests there; a touch or press on the card off its buttons
-  // is input like any other in the player: the countdown stops.)
-  el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') hovered = true; });
+  // (A mouse on the card pauses the countdown the whole time it is there — from entering, or its first move when the card
+  // came up under it — until it leaves; a touch or press on the card off its buttons is input like any other in the
+  // player: the countdown stops.)
+  for (const ev of ['pointerenter', 'pointermove'] as const) el.addEventListener(ev, (e) => { if (e.pointerType === 'mouse') hovered = true; });
   el.addEventListener('pointerdown', (e) => { if ((e.target as Element).closest('button')) return; o.onInput?.(); stop(); });
   el.addEventListener('pointerleave', () => { hovered = false; });
   const count = h('span', { class: 'kt-next-count', 'aria-live': 'polite' }); const idle = h('span', null, t('upNext'));

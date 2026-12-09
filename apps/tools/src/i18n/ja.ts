@@ -4220,5 +4220,7 @@ export const ja: Partial<Strings> = {
   ppAbSeparateHint: "「フレームと A/B」の隣にも A/B ボタンをバーに置きます。",
   cutAbTrim: "A/B でトリミング",
   rotateScreen: "画面を回転",
+  orientationPortrait: "縦向き",
+  rotationUnavailable: "この端末では、ここから画面を回転できません。",
   // (DL1) END
 };

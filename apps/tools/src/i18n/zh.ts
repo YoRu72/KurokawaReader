@@ -4220,5 +4220,7 @@ export const zh: Partial<Strings> = {
   ppAbSeparateHint: "在「逐帧与 A/B」旁边的工具栏上也显示 A/B 按钮。",
   cutAbTrim: "A/B 修剪",
   rotateScreen: "旋转屏幕",
+  orientationPortrait: "竖屏",
+  rotationUnavailable: "此设备不允许从这里旋转屏幕。",
   // (DL1) END
 };

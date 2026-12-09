@@ -1465,3 +1465,21 @@ html[lang='ar'] :is(.kt-key-chip, .sheet kbd) { letter-spacing: 0; font-family: 
    room under the «Play now» pill.) */
 @media not ((max-width: 599px) or (max-height: 479px)) { .kt-next:not(.ask) .kt-next-bar { left: 160px; right: 12px; } html[dir='rtl'] .kt-next:not(.ask) .kt-next-bar { left: 12px; right: 160px; } }
 @media (max-width: 599px), (max-height: 479px) { .kt-next .kt-next-body { padding-bottom: 12px; } }
+
+/* The delete sheet's choices: one grouped list, rows edge to edge with a hairline between them. */
+.ep-del-opts { display: flex; flex-direction: column; margin-top: 12px; border-radius: 16px; overflow: hidden; background: var(--md-surface-container-high); }
+/* (The row's grid of tools.css — auto auto 1fr — has a column more than icon · label: two here, the icon's 24 px column
+   lined up in every row; tap.css's gap between rows and its own height overridden.) */
+:root:root .ep-del-opts > .dest-row { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 16px; width: 100%; min-height: 56px; margin: 0; padding: 8px 16px; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: start; }
+:root:root .ep-del-opts > .dest-row + .dest-row { margin-top: 0; border-top: 1px solid var(--md-outline-variant); }
+:root:root .ep-del-opts > .dest-row.danger { color: var(--md-error); }
+.ep-del-opts > .dest-row svg { width: 22px; height: 22px; justify-self: center; }
+.ep-del-opts > .dest-row:hover, .ep-del-opts > .dest-row:focus-visible { background: color-mix(in srgb, currentColor 8%, transparent); }
+.ep-del-opts > .dest-row:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+html.pc:root:root .ep-del-opts > .dest-row { min-height: 48px; }
+/* (A phone held upright: the frame pad and the A/B strip in the band under the picture, the subtitle line lifted over them.) */
+.kt-player.floats-low .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), var(--kt-floats-h, 0px)) !important; }
+/* (The frame pad's row at the A/B strip's scale — the same targets, gaps and pill — so the two read as one pair.) */
+.kt-framepad:not(.kt-shotpad) .kt-fp-row { gap: var(--tap-gap, 8px); padding: var(--tap-gap, 8px); }
+.kt-framepad:not(.kt-shotpad) .kt-fp-btn { width: 48px; height: 48px; }
+html.pc .kt-framepad:not(.kt-shotpad) .kt-fp-btn { width: 40px; height: 40px; }

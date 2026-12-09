@@ -17,9 +17,9 @@ export async function deleteEpisodeSheet(got: Task, n: number, changed: () => vo
   // (A choice of several — this episode, select others, the whole download — as the menu's rows, in that order.)
   if (one || select) {
     const row = (ic: string, label: string, fn: () => void, act: string, cls = '') => h('button', { type: 'button', class: 'dest-row' + cls, dataset: { act }, onclick: fn }, icon(ic), h('span', { class: 'grow', dir: 'auto' }, label));
-    c.body.append(...(one ? [row('trash', t('epDeleteFileOnly'), () => void file(), 'file', ' danger')] : [row('trash', t('epDeleteYes'), () => void whole(), 'whole', ' danger')]),
+    c.body.append(h('div', { class: 'ep-del-opts' }, ...(one ? [row('trash', t('epDeleteFileOnly'), () => void file(), 'file', ' danger')] : [row('trash', t('epDeleteYes'), () => void whole(), 'whole', ' danger')]),
       ...(select ? [row('check', t('epSelectEps'), () => { c.close(); select(); }, 'select')] : []),
-      ...(one ? [row('trash', t('epDeleteWhole'), () => void whole(), 'whole', ' danger')] : []));
+      ...(one ? [row('trash', t('epDeleteWhole'), () => void whole(), 'whole', ' danger')] : [])));
     c.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => c.close() }, t('cancel')));
     return;
   }

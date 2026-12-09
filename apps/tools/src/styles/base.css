@@ -294,7 +294,7 @@ html[dir='rtl'] .fab { padding: 0 20px 0 24px; }
 /* (0.26.7) A slider row with its value (ui/slider.ts valueSlider): the label, then at the row's end the value in tabular
    digits (a tap types it where offered) and a small reset once it differs from its default. */
 .kt-vs { margin-block: 8px; }
-.kt-vs-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.kt-vs-head { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 40px; } /* (the reset's height kept: the slider never jumps when it shows mid-drag) */
 .kt-vs-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .kt-vs-label > small { display: block; }
 .kt-vs-end { flex: none; display: inline-flex; align-items: center; gap: 8px; }
@@ -304,7 +304,7 @@ button.kt-vs-val:focus-visible { outline: 2px solid var(--md-primary); outline-o
 .kt-vs-edit { width: 88px; min-height: 40px; font-variant-numeric: tabular-nums; text-align: center; }
 .kt-vs-reset[hidden] { display: none; }
 .kt-vs-reset { width: 40px; height: 40px; }
-@media (pointer: coarse) { button.kt-vs-val, .kt-vs-edit { min-height: 48px; } .kt-vs-reset { width: 48px; height: 48px; } }
+@media (pointer: coarse) { button.kt-vs-val, .kt-vs-edit, .kt-vs-head { min-height: 48px; } .kt-vs-reset { width: 48px; height: 48px; } }
 input[type='text'], input[type='search'], input[type='number'], input[type='url'], input[type='email'], input[type='password'], select, textarea {
   background: var(--md-surface-container-high); border: 0; border-radius: var(--sh-full);
   height: 48px; padding: 0 20px; color: var(--md-on-surface); outline: none; min-width: 0;

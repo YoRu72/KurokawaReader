@@ -4220,5 +4220,7 @@ export const ko: Partial<Strings> = {
   ppAbSeparateHint: "「프레임과 A/B」 옆에 A/B 버튼도 바에 둡니다.",
   cutAbTrim: "A/B로 다듬기",
   rotateScreen: "화면 회전",
+  orientationPortrait: "세로",
+  rotationUnavailable: "이 기기에서는 여기서 화면을 돌릴 수 없습니다.",
   // (DL1) END
 };

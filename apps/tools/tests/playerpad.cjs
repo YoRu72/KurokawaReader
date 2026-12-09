@@ -1,5 +1,5 @@
-// The player's floating pieces: the frame pad switched on from the bar (a frame on, A and B set, the pad off
-// again), a sheet closed by a tap outside it — over the player too —, the floating window asked of Android with the
+// The player's floating pieces: the frame pad switched on from the bar (a frame on, no A/B row of its own — the A/B
+// strip is the one A/B —, its place at the bottom right kept after a turn of the screen, the pad off again), a sheet closed by a tap outside it — over the player too —, the floating window asked of Android with the
 // video's shape, and armed when it plays.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os'); const { execFileSync } = require('node:child_process');
 const DIST = path.join(__dirname, '..', 'dist');
@@ -48,10 +48,11 @@ const serve = () => http.createServer((req, res) => {
   await p.click('.kt-framepad button[aria-label="A frame forward"]'); await p.waitForTimeout(400);
   const t1 = await p.evaluate(() => document.querySelector('.kt-video').currentTime);
   check('a frame on', t1 > t0 && t1 - t0 < 0.2);
-  await p.click('.kt-framepad button[aria-label="Point A here"]');
-  // (B four frames on: a B closer than AB_MIN — 0.1 s — to A is refused by the A/B rules, and one frame at 25 fps is 0.04 s.)
-  for (let k = 0; k < 4; k++) { await p.click('.kt-framepad button[aria-label="A frame forward"]'); await p.waitForTimeout(150); } await p.waitForTimeout(150); await p.click('.kt-framepad button[aria-label="Point B here"]'); await p.waitForTimeout(200);
-  check('A and B set from the pad', await p.evaluate(() => !document.querySelector('.kt-mark.a').hidden && !document.querySelector('.kt-mark.b').hidden));
+  // (One A/B in the player — the floating A/B strip —: the pad has no A/B row of its own.)
+  check('the pad: one row, no A/B of its own', await p.evaluate(() => document.querySelectorAll('.kt-framepad .kt-fp-row').length === 1 && ![...document.querySelectorAll('.kt-framepad button')].some((b) => /^(A|B)$/.test(b.textContent.trim()) || /Point [AB]/.test(b.getAttribute('aria-label') || ''))));
+  // (Its place: a small float at the bottom right, over the bottom controls, under the top bar — again after a turn of the screen.)
+  const where = () => p.evaluate(() => { const R = (s) => document.querySelector(s).getBoundingClientRect(); const pad = R('.kt-framepad'), root = R('.kt-player'), top = Math.max(...[...document.querySelectorAll('.kt-top > *')].map((x) => x.getBoundingClientRect().bottom)), bot = R('.kt-bottom').top; return { right: Math.round(root.right - pad.right), top: Math.round(pad.top - top), above: Math.round(bot - pad.bottom), left: Math.round(pad.left), inside: pad.left >= 0 && pad.top >= 0 && pad.right <= innerWidth && pad.bottom <= innerHeight }; });
+  for (const [w, hh] of [[900, 520], [520, 900], [900, 520]]) { await p.setViewportSize({ width: w, height: hh }); await p.waitForTimeout(500); const at = await where(); check(`${w}×${hh}: the pad at the bottom right, between the top bar and the bottom controls, on the screen`, at.inside && at.right >= 8 && at.right <= 24 && at.top >= 0 && at.above >= 8 && at.above <= 40, at); }
   await p.click('.kt-framepad .kt-fp-row button[aria-label="Close"]'); await p.waitForTimeout(200);
   check('the pad off again', !(await p.$('.kt-framepad')));
   await p.click('.kt-top button[aria-label="Subtitles"]'); await p.waitForSelector('.sheet');
