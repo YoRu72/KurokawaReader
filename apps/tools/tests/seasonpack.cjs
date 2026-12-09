@@ -6,13 +6,15 @@
 // coverage, resolutions, codecs, sources, sizes, seeders, newest date; the smart pick one line for the whole season;
 // a group asked by any spelling; HEVC asked, with its fallback flagged; a hole filled from another group and
 // flagged; v2 and REPACK over v1; a batch never an episode, offered instead; an episode set by hand; another season
-// never mixed in; missing episodes; the search's queries and pauses; the hand-off to the download entry. Nothing
+// never mixed in; missing episodes; the search through the user's sources (two, one failing; counts, joined copies, the cap), the preferred groups; the hand-off to the download entry. Nothing
 // leaves this machine: no feed, tracker or peer is contacted.
 const path = require('node:path'); const fs = require('node:fs'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src'); const FX = path.join(__dirname, 'data', 'seasonpack');
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const STUBS = {
   http: `export const request = () => { throw new Error('no network in this test'); };`,
+  'anime/providers': `export const buildQuery = () => { throw new Error('no sources in this test'); };`,
+  'streams/gather': `export const sourcesFor = () => { throw new Error('no sources in this test'); }; export const SOURCE_TIMEOUT = 1;`,
   'anime/auto': `export const addFor = (...a) => globalThis.__add(...a);`,
   'anime/epState': `export const haveEpisodes = async () => globalThis.__have ?? new Set(); export const showRefOf = (a, t) => ({ titles: [a.title, ...t], season: 3, offset: 48 });`,
   anilist: `export const titlesOf = (a) => a.synonyms ?? [];`,
@@ -28,15 +30,15 @@ const xml = { apo: fs.readFileSync(path.join(FX, 'apothecary.xml'), 'utf8'), kur
 
 (async () => {
   const out = await esb.build({ stdin: { contents: `export * from './anime/seasonPack';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, plugins: [stubPlugin], logLevel: 'error' });
+  const { rss } = require('./seasonpackfeed.cjs');
   const P = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
-  const apo = P.parseNyaaRss(xml.apo); const kur = P.parseNyaaRss(xml.kur);
+  const apo = rss(xml.apo); const kur = rss(xml.kur);
   const all = (plan) => plan.entries.map((e) => e.release);
 
   // ---------- the feed ----------
   ok('feed: every item read', apo.length === (xml.apo.match(/<item>/g) || []).length && kur.length > 200, [apo.length, kur.length]);
   const sp58 = apo.find((r) => r.title.startsWith('[SubsPlease] Kusuriya no Hitorigoto - 58 (1080p)'));
   ok('feed: hash, magnet, size in GiB/MiB, seeders, date', sp58 && /^[a-f0-9]{40}$/.test(sp58.hash) && sp58.link.startsWith(`magnet:?xt=urn:btih:${sp58.hash}`) && Math.abs(sp58.size - 904.4 * 2 ** 20) < 2 ** 20 && sp58.seeders > 0 && sp58.date instanceof Date && sp58.date.getUTCFullYear() === 2026, sp58);
-  ok('feed: entities decoded', P.parseNyaaRss('<item><title>A &amp; B &#34;x&#34; - 01</title><nyaa:infoHash>' + 'a'.repeat(40) + '</nyaa:infoHash><nyaa:size>1 GiB</nyaa:size></item>')[0].title === 'A & B "x" - 01');
   ok('groups: by name, the scene-style end too', P.groupOf('Show S01E02 1080p CR WEB-DL AAC2.0 H.264-VARYG (Alt (2024) 2nd Season, Multi-Subs)') === 'VARYG' && P.groupOf('[Erai-raws] Show - 01 [1080p]') === 'Erai-raws' && P.groupOf('Show - 01 [1080p]') === undefined && P.groupOf('Show S01E01 1080p WEB-DL') === undefined);
   ok('groups: spelling variants joined', P.groupKeyOf('Erai-raws') === 'ERAIRAWS' && P.groupKeyOf('erai') === 'ERAIRAWS' && P.groupKeyOf('[ToonsHub]'.slice(1, -1)) === 'TOONSHUB');
   ok('audio: MULTi is audio, Multi-Subs is not', P.audioOf('X 1080p CR WEB-DL MULTi AAC2.0 H.264-VARYG (Y, Multi-Audio, Multi-Subs)') === 'multi' && P.audioOf('X 1080p CR WEB-DL AAC2.0 H.264-VARYG (Y, Multi-Subs)') === 'sub' && P.audioOf('X DUAL AAC2.0') === 'dual' && P.audioOf('[Yameii] X [English Dub]') === 'dub');
@@ -121,27 +123,29 @@ const xml = { apo: fs.readFileSync(path.join(FX, 'apothecary.xml'), 'utf8'), kur
   const juOnly = P.planSeason(KUR, kur.filter((r) => /^\[Judas\]/.test(r.title) && !/Batch/.test(r.title)), { group: 'Judas' });
   ok('missing: Judas only has 17–24 here → 1–16 missing', eqSet(juOnly.missing, range(1, 16)), juOnly.missing);
 
-  // ---------- the search ----------
-  // (A fake Nyaa: every word of the query in the title, the newest 75, as the feed answers.)
-  const items = { apo: xml.apo.match(/<item>[\s\S]*?<\/item>/g), kur: xml.kur.match(/<item>[\s\S]*?<\/item>/g) };
-  const asked = []; const waits = [];
-  const fakeNyaa = (which) => async (url) => {
-    asked.push(url); const q = new URL(url).searchParams.get('q').toLowerCase().split(/\s+/).filter(Boolean);
-    if (q.includes('boom')) throw new Error('down');
-    const hit = items[which].filter((it) => { const t = /<title>([^<]*)/.exec(it)[1].toLowerCase(); return q.every((w) => t.includes(w)); }).sort((a, b) => Date.parse(/<pubDate>([^<]*)/.exec(b)[1]) - Date.parse(/<pubDate>([^<]*)/.exec(a)[1])).slice(0, 75);
-    return `<rss><channel>${hit.join('')}</channel></rss>`;
-  };
-  const s1 = await P.searchPool(KUR, { hevc: true, resolution: 1080 }, { fetchText: fakeNyaa('kur'), sleep: async (ms) => { waits.push(ms); } });
-  ok('search: the names first, then HEVC', s1.queries[0] === 'Kuroneko to Majo no Kyoushitsu' && s1.queries[1] === 'The Classroom of a Black Cat and a Witch' && s1.queries[2] === 'Kuroneko to Majo no Kyoushitsu HEVC', s1.queries);
-  ok('search: then the groups still missing episodes, by name, with the resolution', s1.queries.slice(3).length > 0 && s1.queries.slice(3).every((q) => / 1080p$/.test(q)) && s1.queries.some((q) => /^Erai-raws /.test(q)), s1.queries);
-  ok('search: at most 8 queries, 2 s between each', s1.queries.length <= 8 && waits.length === s1.queries.length - 1 && waits.every((w) => w === 2000), [s1.queries.length, waits]);
-  ok('search: the feed address (English-translated anime, no filter)', asked[0] === 'https://nyaa.si/?page=rss&q=Kuroneko+to+Majo+no+Kyoushitsu&c=1_2&f=0', asked[0]);
-  ok('search: copies by hash merged', new Set(s1.pool.map((r) => r.hash)).size === s1.pool.length && s1.pool.length > 100, s1.pool.length);
-  const s1p = P.planSeason(KUR, s1.pool, { hevc: true, resolution: 1080 });
-  ok('search → plan: all 24 planned from the searched pool', s1p.entries.length === 24 && !s1p.missing.length, s1p.missing);
-  asked.length = 0;
-  const s2 = await P.searchPool({ ...APO, titles: ['boom', 'The Apothecary Diaries'] }, { group: 'ToonsHub' }, { fetchText: fakeNyaa('apo'), delayMs: 0, sleep: async () => {} });
-  ok('search: the asked group first; a failed query noted, the rest go on', /^ToonsHub /.test(s2.queries[0]) && s2.failed.includes('boom') && s2.pool.some((r) => /ToonsHub/.test(r.title)), s2);
+  // ---------- the search: the user's sources ----------
+  // (Two sources and a broken one, as the provider layer answers: «Nyaa» with the saved feed, «Stand-in» with a release
+  // of its own and a copy of one of Nyaa's, «Broken» failing.)
+  const jobs = []; const one = kur.find((r) => /\[ToonsHub\].*S01E03 /.test(r.title));
+  const own = { title: '[Lumen] Kuroneko to Majo no Kyoushitsu - 03 [1080p HEVC]', hash: 'c'.repeat(40), link: 'magnet:?xt=urn:btih:' + 'c'.repeat(40), size: 4e8, seeders: 3, leechers: 0, downloads: 0, accuracy: 'medium', provider: 'Stand-in' };
+  const search = async (q) => { jobs.push(q); return { answers: [{ source: { id: 'nyaa', name: 'Nyaa' }, results: kur }, { source: { id: 'standin', name: 'Stand-in' }, results: q.episode === 3 ? [own, { ...one, provider: 'Stand-in' }] : [] }, { source: { id: 'broken', name: 'Broken' }, results: new Error('timed out') }] }; };
+  const prog = [];
+  const g1 = await P.gatherPool(KUR, { search, onProgress: (d, n) => prog.push([d, n]) }, ['HEVC', 'Erai']);
+  ok('sources: every episode searched, the whole show once, each extra query with the name', jobs.filter((j) => !j.query && j.episode > 0).length === 24 && jobs.some((j) => j.episode === 0 && !j.query) && jobs.some((j) => j.query === 'HEVC Kuroneko to Majo no Kyoushitsu') && jobs.some((j) => j.query === 'Erai Kuroneko to Majo no Kyoushitsu') && g1.searches === 27, jobs.length);
+  ok('sources: progress told after each search', prog.length === 27 && prog[26][0] === 27 && prog[26][1] === 27, prog.slice(-1));
+  const tn = (id) => g1.sources.find((x) => x.id === id);
+  ok('sources: each one\'s count (Nyaa every release once, Stand-in its own), the broken one noted', tn('nyaa').results === kur.length && tn('standin').results === 1 && tn('broken').failed === 'timed out' && !tn('broken').results, g1.sources);
+  ok('sources: every release kept, a copy across two sources joined and both named', g1.pool.length === kur.length + 1 && g1.pool.find((r) => r.hash === one.hash).provider === 'Nyaa, Stand-in', g1.pool.length);
+  ok('sources: the other source\'s own release reaches the episode\'s list', P.planSeason(KUR, g1.pool).entries.find((e) => e.episode === 3).candidates.some((c) => c.group === 'Lumen'));
+  ok('sources → plan: all 24 planned', P.planSeason(KUR, g1.pool, { hevc: true }).entries.length === 24);
+  const g2 = await P.gatherPool(KUR, { search, cap: 50 });
+  ok('sources: at most `cap` from one source, marked capped', g2.sources.find((x) => x.id === 'nyaa').results === 50 && g2.sources.find((x) => x.id === 'nyaa').capped && !g2.sources.find((x) => x.id === 'standin').capped, g2.sources);
+  jobs.length = 0; const g3 = await P.gatherPool(KUR, { search, episodes: false }, ['Erai-raws'], g1.pool);
+  ok('sources: only the extra query when the episodes were searched; the pool kept', jobs.length === 1 && g3.pool.length === g1.pool.length, jobs);
+  const g4 = await P.gatherPool(APO, { search: async () => ({ answers: [], none: true }) });
+  ok('sources: none installed → said so, nothing found', g4.none && !g4.pool.length && !g4.sources.length, g4);
+  const ac2 = new AbortController(); ac2.abort(); jobs.length = 0;
+  ok('sources: stopped → nothing asked', !(await P.gatherPool(KUR, { search, signal: ac2.signal })).pool.length && !jobs.length);
 
   // ---------- the hand-off to the download entry ----------
   const anime = { id: 1, title: 'The Apothecary Diaries', synonyms: ['Kusuriya no Hitorigoto'], episodes: 24, nextAiring: { episode: 11 } };
@@ -157,6 +161,19 @@ const xml = { apo: fs.readFileSync(path.join(FX, 'apothecary.xml'), 'utf8'), kur
   globalThis.__have = new Set([1, 2]); calls.length = 0;
   const br = await P.downloadBatch(anime, kAuto.batch, 24);
   ok('download: a batch handed over once, with the episodes not had', br.queued === 1 && calls.length === 1 && calls[0].ep === 0 && eqSet(calls[0].eps, range(3, 24)), calls[0]);
+
+  // ---------- groups typed in order of preference ----------
+  const pr1 = P.planSeason(APO, apo, { prefer: ['erai', 'VARYG', 'ToonsHub'] });
+  ok('prefer: «erai» first → Erai-raws for every episode, told as the 1st choice', pr1.primary.groupKey === 'ERAIRAWS' && pr1.entries.every((e) => e.release.groupKey === 'ERAIRAWS') && pr1.preferred.index === 0 && !pr1.preferred.unknown.length, pr1.preferred);
+  const pr2 = P.planSeason(APO, apo, { prefer: ['Nobody Subs', 'toons'] });
+  ok('prefer: an unknown name skipped and reported, «toons» (part of a name) → ToonsHub as the 2nd choice', pr2.primary.groupKey === 'TOONSHUB' && pr2.preferred.index === 1 && eqSet(pr2.preferred.unknown, ['Nobody Subs']), pr2.preferred);
+  const pr3 = P.planSeason(APO, apo, { prefer: ['AnoZu', 'Judas'] });
+  ok('prefer: AnoZu first, its holes (1–3) from the 2nd choice Judas, flagged', pr3.primary.groupKey === 'ANOZU' && [1, 2, 3].every((n) => { const e = pr3.entries.find((x) => x.episode === n); return e.release.groupKey === 'JUDAS' && e.flags.includes('otherGroup'); }) && pr3.entries.filter((e) => e.episode > 3).every((e) => e.release.groupKey === 'ANOZU'), pr3.entries.map((e) => e.release.groupKey));
+  const pr4 = P.planSeason(APO, apo, { prefer: ['Nobody Subs'] });
+  ok('prefer: none of the typed groups releases it → the usual smart pick, index null', pr4.primary.key === auto.primary.key && pr4.preferred.index === null, pr4.preferred);
+  ok('prefer: with HEVC asked, the typed group\'s HEVC line', P.planSeason(APO, apo, { prefer: ['Erai'], hevc: true }).primary.key.includes('hevc'));
+  ok('prefer: a group chosen by hand wins over the typed list', P.planSeason(APO, apo, { prefer: ['Erai'], group: 'VARYG' }).primary.groupKey === 'VARYG');
+  ok('prefer: no list → no «preferred» in the plan', auto.preferred === undefined);
 
   console.log(fails ? `\n${fails} FAILED` : '\nall ok'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -29,6 +29,9 @@ export interface PackOptions {
   resolution?: number;
   /** Episodes set by hand: the episode → its release's id (`PackRelease.id`). */
   perEpisode?: Record<number, string>;
+  /** Groups typed in order of preference (any spelling, part of a name: «Erai» is Erai-raws): the smart pick takes the
+   *  first one found, its holes from the next, then from the usual ranking. */
+  prefer?: string[];
 }
 
 /* ---------- a release read ---------- */
@@ -208,6 +211,16 @@ export interface SeasonPlan {
   /** A batch that holds every episode, offered instead (the best one first); all batches found. */
   batch: PackBatch | null; batches: PackBatch[];
   upTo: number; options: PackOptions;
+  /** With `prefer`: which typed name the season comes from (its place, 0 first; null: none of them releases the show),
+   *  and the typed names no group found matches. */
+  preferred?: { index: number | null; unknown: string[] };
+}
+/** The groups of the pool a typed name stands for: its key (aliases joined) equal, else contained in the group's key
+ *  or its name's. */
+export function groupsMatching(name: string, groups: { key: string; name: string }[]): string[] {
+  const k = groupKeyOf(name.trim()); if (k.length < 2) return [];
+  const exact = groups.filter((g) => g.key === k); if (exact.length) return exact.map((g) => g.key);
+  return groups.filter((g) => g.key.includes(k) || groupKeyOf(g.name).includes(k)).map((g) => g.key);
 }
 /** The lines in the order they are tried: the most episodes first, then the most seeders (median), then HEVC when
  *  asked, then the smaller. */
@@ -226,8 +239,12 @@ export function planSeason(show: PackShow, pool: TorrentResult[] | Analysis, o: 
   const ranked = (ls: LineInfo[]) => rankLines(ls, o);
   let order: LineInfo[] = [];
   for (const t of tiers) for (const l of ranked(t)) if (!order.includes(l)) order.push(l);
+  // (Typed groups first, in their order — each group's lines in the order above —, then the rest as ranked.)
+  const typed = (o.prefer ?? []).map((x) => x.trim()).filter(Boolean); const typedKeys = typed.map((x) => groupsMatching(x, an.groups));
+  if (typed.length && !manualKey) { const first: LineInfo[] = []; for (const ks of typedKeys) for (const l of order) if (ks.includes(l.groupKey) && !first.includes(l)) first.push(l); order = [...first, ...order.filter((l) => !first.includes(l))]; }
   if (manualKey) order = [...order.filter((l) => l.groupKey === manualKey), ...order.filter((l) => l.groupKey !== manualKey)];
   const primary = (manualKey ? order.find((l) => l.groupKey === manualKey) : order[0]) ?? null;
+  const preferred = typed.length ? { index: primary && !manualKey ? (() => { const i = typedKeys.findIndex((ks) => ks.includes(primary.groupKey)); return i < 0 ? null : i; })() : null, unknown: typed.filter((_, i) => !typedKeys[i].length) } : undefined;
   const entries: PlanEntry[] = []; const missing: number[] = [];
   for (let ep = 1; ep <= an.upTo; ep++) {
     const all = an.byEpisode.get(ep) ?? [];
@@ -249,76 +266,62 @@ export function planSeason(show: PackShow, pool: TorrentResult[] | Analysis, o: 
   }
   const full = an.batches.filter((b) => b.covers && (!manualKey || b.groupKey === manualKey));
   return { entries, missing, totals: { size: entries.reduce((s, e) => s + (e.release.size || 0), 0), count: entries.length }, primary, order,
-    groups: an.groups, lines: an.lines, batch: full[0] ?? null, batches: an.batches, upTo: an.upTo, options: o };
+    groups: an.groups, lines: an.lines, batch: full[0] ?? null, batches: an.batches, upTo: an.upTo, options: o, ...(preferred ? { preferred } : {}) };
 }
 
-/* ---------- the search (Nyaa's feed: a few queries, a pause between them) ---------- */
-export const NYAA = 'https://nyaa.si/';
-/** A Nyaa feed address for a query: English-translated anime, no filter. (The feed has no pages: it answers the
- *  newest 75, so narrower queries — by group, by resolution — are how older episodes are reached.) */
-export const nyaaRssUrl = (q: string): string => `${NYAA}?page=rss&q=${encodeURIComponent(q).replace(/%20/g, '+')}&c=1_2&f=0`;
-const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-const unent = (s: string): string => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e: string) => (e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENT[e] ?? m));
-const UNIT: Record<string, number> = { K: 1024, M: 1024 ** 2, G: 1024 ** 3, T: 1024 ** 4 };
-/** A size as Nyaa writes it («1.9 GiB», «704.7 MiB»; KB/MB/GB too), in bytes. */
-export const nyaaSize = (s: string): number => { const m = /([\d.,]+)\s*([KMGT])i?B/i.exec(s); return m ? Math.round(Number(m[1].replace(',', '.')) * UNIT[m[2].toUpperCase()]) : 0; };
-/** Nyaa's feed read without a page (no DOM): each item as a release with its magnet. */
-export function parseNyaaRss(xml: string): TorrentResult[] {
-  const out: TorrentResult[] = [];
-  for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
-    const it = m[1]; const tag = (n: string) => { const x = new RegExp(`<${n}>([\\s\\S]*?)</${n}>`).exec(it); return x ? unent(x[1].trim()) : ''; };
-    const title = tag('title'); const hash = tag('nyaa:infoHash').toLowerCase(); if (!title || !/^[a-f0-9]{40}$/.test(hash)) continue;
-    const p = parseFilename(title); const date = tag('pubDate');
-    out.push({ title, hash, link: `magnet:?xt=urn:btih:${hash}&dn=${encodeURIComponent(title)}&tr=${encodeURIComponent('http://nyaa.tracker.wf:7777/announce')}&tr=${encodeURIComponent('udp://tracker.opentrackr.org:1337/announce')}`,
-      size: nyaaSize(tag('nyaa:size')), seeders: Number(tag('nyaa:seeders')) || 0, leechers: Number(tag('nyaa:leechers')) || 0, downloads: Number(tag('nyaa:downloads')) || 0, accuracy: 'medium',
-      ...(date && !Number.isNaN(Date.parse(date)) ? { date: new Date(date) } : {}), ...(p.batch ? { type: 'batch' as const } : {}), provider: 'Nyaa', resolution: p.resolution, episode: p.episode, group: p.group ?? groupOf(title) });
-  }
-  return out;
-}
-export interface SearchDeps {
-  /** The feed's text for an address (the app's request by default). */
-  fetchText?: (url: string) => Promise<string>;
-  /** The pause between two queries (2 s by default), and how it is waited. */
-  delayMs?: number; sleep?: (ms: number) => Promise<void>;
-  /** The most queries in all (8 by default). */
-  maxQueries?: number;
+/* ---------- the search: the user's own sources (the anime page's torrent list path) ---------- */
+export interface SourceRef { id: string; name: string }
+/** One search through the sources: each source's releases, or why it failed; `none`: no torrent source installed. */
+export type SourceSearch = (q: { episode: number; query?: string }) => Promise<{ answers: { source: SourceRef; results: TorrentResult[] | Error }[]; none?: boolean }>;
+export interface SourceTally { id: string; name: string; results: number; failed?: string; capped?: boolean }
+export interface PoolDeps {
+  /** The search (every enabled source through streams/gather's `sourcesFor`, by default — no list trimming). */
+  search?: SourceSearch;
+  /** How many searches run at once (3), the most releases kept from one source (500). */
+  concurrency?: number; cap?: number;
+  /** false: only the `extra` queries (the episodes already searched). */
+  episodes?: boolean;
   signal?: AbortSignal;
+  /** Told after each search: how many are done of how many, and each source's count so far. */
+  onProgress?: (done: number, total: number, sources: SourceTally[]) => void;
 }
-async function defaultFetch(url: string): Promise<string> {
-  const { request } = await import('../http'); const r = await request(url, { timeoutMs: 30000 });
-  if (r.status !== 200) throw new Error(`HTTP ${r.status}`); return r.body;
-}
-/** The pool for a show, from as few queries as it takes: its names (romaji, then English), «<name> HEVC» when HEVC is
- *  asked, then «<group> <name>» (with the resolution) for the groups found that still miss episodes, the asked group
- *  first; `extra` (another source's results) merged in. Copies by info hash merged (the most seeders kept). */
-export async function searchPool(show: PackShow, o: PackOptions = {}, deps: SearchDeps = {}, extra: TorrentResult[] = []): Promise<{ pool: TorrentResult[]; queries: string[]; failed: string[] }> {
-  const fetchText = deps.fetchText ?? defaultFetch; const wait = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const delay = deps.delayMs ?? 2000; const max = deps.maxQueries ?? 8;
-  const names = [...new Set(show.titles.map((t) => t.replace(/[^\p{L}\p{N}\s'-]+/gu, ' ').replace(/\s+/g, ' ').trim()).filter((t) => t.length > 2))].slice(0, 2);
-  const res = o.resolution ? ` ${o.resolution}p` : '';
-  const seen = new Map<string, TorrentResult>(); const queries: string[] = []; const failed: string[] = [];
-  const add = (rs: TorrentResult[]) => { for (const r of rs) { const k = idOf(r); const had = seen.get(k); if (had) had.seeders = Math.max(had.seeders, r.seeders); else seen.set(k, { ...r }); } };
-  add(extra);
-  const ask = async (q: string) => {
-    if (queries.includes(q) || queries.length >= max || deps.signal?.aborted) return;
-    if (queries.length) await wait(delay);
-    queries.push(q);
-    try { add(parseNyaaRss(await fetchText(nyaaRssUrl(q)))); } catch { failed.push(q); }
+export interface PoolResult { pool: TorrentResult[]; sources: SourceTally[]; searches: number; none: boolean }
+/** The default search: each enabled torrent source asked through the same layer as the show's torrent list. */
+export function sourceSearch(a: Anime): SourceSearch {
+  return async ({ episode, query }) => {
+    const [P, G] = await Promise.all([import('./providers'), import('../streams/gather')]);
+    const q = { ...(await P.buildQuery(a, episode)), ...(query ? { query } : {}) };
+    const { sources, empty } = await G.sourcesFor({ kind: 'anime', query: q });
+    const answers = await Promise.all(sources.map(async (s) => {
+      try { const items = await Promise.race([s.run(), new Promise<never>((_, no) => setTimeout(() => no(new Error('timed out')), G.SOURCE_TIMEOUT))]); return { source: { id: s.id, name: s.name }, results: items.map((x) => x.release) }; }
+      catch (e) { return { source: { id: s.id, name: s.name }, results: e instanceof Error ? e : new Error(String(e)) }; }
+    }));
+    return { answers, none: empty === 'none' };
   };
-  const manual = o.group && o.group !== 'auto' ? o.group : '';
-  if (manual && names[0]) await ask(`${manual} ${names[0]}`);
-  for (const n of names) await ask(n);
-  if (o.hevc && names[0]) await ask(`${names[0]} HEVC`);
-  // (The groups seen that still miss episodes, the most covering first: each asked by name — under the name it
-  // goes by in its own releases.)
-  const an = analyze(show, [...seen.values()]);
-  for (const g of an.groups) {
-    if (!g.missing.length || !g.key || groupKeyOf(manual) === g.key) continue;
-    const own = [...an.byEpisode.values()].flat().find((x) => x.groupKey === g.key);
-    const name = own ? names.find((n) => namesIn(own.title, parseFilename(own.title).title).some((x) => norm(x) === norm(n))) ?? names[0] : names[0];
-    if (name) await ask(`${g.name} ${name}${res}`);
-  }
-  return { pool: [...seen.values()], queries, failed };
+}
+/** The pool for a show: every episode searched (1 to the aired count, else the count) and the whole show once (its
+ *  batches), then a query each for HEVC, the group chosen by hand and the typed groups (`extra`: words searched with
+ *  the show's name, e.g. «HEVC», «Erai-raws»). Every release kept (copies across sources joined, each source named),
+ *  at most `cap` from one source. */
+export async function gatherPool(show: PackShow, deps: PoolDeps & { search: SourceSearch }, extra: string[] = [], have: TorrentResult[] = []): Promise<PoolResult> {
+  const cap = deps.cap ?? 500; const upTo = show.aired ?? show.episodes ?? 0; const name = show.titles[0] ?? '';
+  const jobs: { episode: number; query?: string }[] = [...(deps.episodes === false ? [] : [...range(upTo).map((episode) => ({ episode })), { episode: 0 }]), ...[...new Set(extra.map((x) => x.trim()).filter(Boolean))].map((x) => ({ episode: 0, query: `${x} ${name}`.trim() }))];
+  const seen = new Map<string, TorrentResult>(); const tally = new Map<string, SourceTally>(); let none = false; let done = 0;
+  const put = (r: TorrentResult) => { const k = idOf(r); const had = seen.get(k); if (!had) { seen.set(k, { ...r }); return true; } had.seeders = Math.max(had.seeders, r.seeders); if (r.provider && !had.provider.split(', ').includes(r.provider)) had.provider = `${had.provider}, ${r.provider}`; return false; };
+  for (const r of have) put(r);
+  const limit = limiter(Math.max(1, deps.concurrency ?? 3));
+  await Promise.all(jobs.map((j) => limit(async () => {
+    if (deps.signal?.aborted) return;
+    let res: Awaited<ReturnType<SourceSearch>>; try { res = await deps.search(j); } catch { res = { answers: [] }; }
+    if (res.none) none = true;
+    for (const { source, results } of res.answers) {
+      const t = tally.get(source.id) ?? { id: source.id, name: source.name, results: 0 }; tally.set(source.id, t);
+      if (results instanceof Error) { t.failed ??= results.message || 'failed'; continue; }
+      for (const r of results) { if (t.results >= cap) { t.capped = true; break; } if (put({ ...r, provider: r.provider || source.name })) t.results++; }
+    }
+    done++; deps.onProgress?.(done, jobs.length, [...tally.values()]);
+  })));
+  return { pool: [...seen.values()], sources: [...tally.values()], searches: jobs.length, none: none && !tally.size };
 }
 
 /* ---------- the show from AniList ---------- */

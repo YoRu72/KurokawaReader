@@ -303,6 +303,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
       h('button', { type: 'button', class: 'btn tonal small', onclick: () => torrentSheet(a!, 0) }, icon('magnet'), a.format === 'MOVIE' ? t('animeFindTorrents') : t('animeBatch'))),
       summary,
       a.format === 'MOVIE' || !list ? null : h('div', { class: 'row-actions ep-main-actions' }, h('button', { type: 'button', class: 'btn primary small', onclick: () => rangeSheet(a!, Math.max(1, (e?.progress ?? 0) + 1), Math.max(1, airedCount)) }, icon('download'), t('autoRange')),
+        h('button', { type: 'button', class: 'btn tonal small ep-season-dl', onclick: () => void import('./seasonPackSheet').then((m) => m.seasonPackSheet(a!, { oneByOne: () => rangeSheet(a!, 1, Math.max(1, airedCount)), onDone: () => draw() })) }, icon('download'), t('sdlTitle')),
         missing.length && sum && (sum.downloaded || sum.downloading) ? h('button', { type: 'button', class: 'btn tonal small ep-get-missing', onclick: () => rangeSheet(a!, missing[0], missing[missing.length - 1], true) }, icon('download'), t('epGetMissing')) : null,
         a.status === 'RELEASING' || a.status === 'NOT_YET_RELEASED' ? h('button', { type: 'button', class: 'btn small ' + (rule?.enabled ? 'tonal on' : 'text'), onclick: () => ruleSheet(a!, Math.max(1, airedCount + 1), () => draw()) }, icon('bell'), rule?.enabled ? t('autoOn') : t('autoOff')) : null),
       filters, ...(rangeChips ? [rangeChips] : []), listBox, extras, ...(!list ? [h('p', { class: 'hint' }, t('animeNotYet'))] : []));

@@ -152,6 +152,8 @@
     "pcchrome.cjs": 1,
     "pcseek.cjs": 40,
     "seasonpack.cjs": 1,
+    "seasonpacksheet.cjs en": 150,
+    "seasonpacksheet.cjs ar": 150,
     "debridplay.cjs": 1,
     "epdlstate.cjs": 1,
     "epdlbutton.cjs en": 4,
