@@ -25,6 +25,7 @@ export const en = {
   selectNone: 'Select none',
   shareFile: 'Share file',
   selectedCount: '{n} selected',
+  rangeUnread: 'Not read: {parts}',
   more: 'More',
   cropMargins: 'Crop the margins',
   cropMarginsOff: 'Show the whole page (uncrop)',

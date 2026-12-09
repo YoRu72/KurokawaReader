@@ -30,6 +30,7 @@ export const ar: Strings = {
   selectNone: 'إلغاء التحديد',
   shareFile: 'مشاركة الملفّ',
   selectedCount: 'المحدَّد: {n}',
+  rangeUnread: 'لم تُفهم: {parts}',
   more: 'المزيد',
   cropMargins: 'قصّ الهوامش',
   cropMarginsOff: 'أظهر الصفحة كاملة (بلا قصّ)',

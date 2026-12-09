@@ -534,6 +534,7 @@
     "uiowner.cjs pc": 1,
     "fontdirphone.cjs": 12,
     "mpvsubfont.cjs": 3,
+    "mpvreal.cjs": 45,
     "subtracks.cjs": 6,
     "localcomplete.cjs": 10,
     "mpvwatch.cjs": 4,
