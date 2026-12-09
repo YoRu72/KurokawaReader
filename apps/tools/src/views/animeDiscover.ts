@@ -13,8 +13,8 @@ import { heroApi, pickHeroItems, hideUnreleased, type HeroItem } from '../ui/hom
 import { rowKeys, scrubber, catTile, goToRow, type CatTile } from '../ui/homeRows';
 import { titleOf, fmtFormat, fmtUntil, seasonName, presetSearch, type AnimeTab } from './anime';
 import { coverOf, coverFor, customCover, coversReady } from '../anime/covers';
-import { cached, keep } from '../anime/listCache';
-import { notice, restFor, refreshedOk, failBlock } from './animeNet';
+import { cached, keep, ready } from '../anime/listCache';
+import { notice, restFor, refreshedOk, failBlock, reaskIn } from './animeNet';
 import { withMenu, applyHomeLayout, collectionRows, customizeButton, homeLayoutSheet, type HomeRow, type MenuRow } from './libraryUi';
 import { cwEntries, removeFromCw, setCw, cwPrefs } from '../library/continueWatching';
 import { offerUndo } from '../ui/undo';
@@ -66,7 +66,8 @@ let warming: Promise<void> | null = null;
  *  open paints them at once: only when nothing new enough is kept, online, AniList not holding requests — in the
  *  background (behind anything a screen asks), never the mirror; the hero's picture and the first row's covers put in
  *  the picture cache too. */
-export function prefetchDiscover(): Promise<void> {
+export function prefetchDiscover(): Promise<void> { return ready().then(warmDiscover); }
+function warmDiscover(): Promise<void> {
   const adult = getSettings().animeAdult; const key = discoverKey(adult); const had = keptDiscover(adult);
   if ((had?.own && restFor(key)) || navigator.onLine === false || al.alQueue.paused() > 0) return Promise.resolve();
   warming ??= al.discover(adult, { prio: 2, quick: true, have: true }).then((d) => {
@@ -145,7 +146,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   const rest = !!had?.own && restFor(key);
   if (had) { try { fillFrom(had.v); painted = true; kept = true; if (!rest) note.refreshing(); } catch { /* asked for below */ } }
   const later = (ms: number, f: () => void) => { const tm = window.setTimeout(() => { if (o.live()) f(); }, ms); o.signal.addEventListener('abort', () => window.clearTimeout(tm), { once: true }); };
-  const ask = (mirrorSeed?: al.DiscoverData, retried = false): void => {
+  const ask = (mirrorSeed?: al.DiscoverData, tries = 0, t0 = Date.now()): void => {
     const ctl = new AbortController(); let ended = false; let src: 'anilist' | 'mirror' = 'anilist';
     const stop = () => { ended = true; asking = false; o.signal.removeEventListener('abort', onAbort); };
     const onAbort = () => ctl.abort(); o.signal.addEventListener('abort', onAbort);
@@ -160,11 +161,14 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
       const busy = al.faultKind(e) === 'busy' || al.isLimited(e);
       if (painted && busy) { note.refreshing(); later(Math.max(al.scaled(1500), al.alQueue.paused() + 400), () => ask(mirrorSeed)); return; }
       if (painted) { note.failed(e, false, () => ask(mirrorSeed), key); return; }
-      if (!retried && al.faultKind(e) !== 'offline' && al.faultKind(e) !== 'bad') { later(busy ? Math.max(al.scaled(1500), al.alQueue.paused() + 400) : al.scaled(1500), () => ask(mirrorSeed, true)); return; }
-      // (Nothing to show: said once, in place, in the first row, with «Try again» — the placeholders' room kept so nothing
-      // moves, the rows under it left blank. The rows ask again by themselves when the connection comes back.)
+      // (Nothing to show: asked again by itself at 5 s — nothing said before — and at 15 s. The failure is said once, in
+      // place, in the first row, with «Try again» — the placeholders' room kept so nothing moves, the rows under it left
+      // blank —, while the last re-ask is waited for. The rows ask again by themselves when the connection comes back.)
+      const wait = reaskIn(tries, t0, e);
+      if (wait !== null && tries === 0) { later(wait, () => ask(mirrorSeed, 1, t0)); return; }
       for (const r of dataRails) { r.fail('', e); r.row.replaceChildren(); }
       trending.row.replaceChildren(failBlock(e, reask));
+      if (wait !== null) later(wait, () => { if (asking) return; for (const r of dataRails) r.loading(); ask(mirrorSeed, tries + 1, t0); });
     });
   };
   const dataRails = [trending, airing, season, top10, movies];

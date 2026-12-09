@@ -7,6 +7,8 @@ import * as al from '../anilist';
 import type { Anime } from '../anilist';
 import { animeCard, tickCountdowns } from './anime';
 import { netLoad, scope, reasonOf } from './animeNet';
+import { whenNearEnd } from '../ui/vgrid';
+import { hoverWarm } from '../anime/hoverWarm';
 
 const SORTS: [string, string][] = [['POPULARITY_DESC', 'sortPopular'], ['SCORE_DESC', 'sortScore'], ['START_DATE_DESC', 'sortNewest'], ['START_DATE', 'dcOldest']];
 export function animeStudioView(id: number, name?: string): HTMLElement & { dispose?: () => void } {
@@ -16,6 +18,8 @@ export function animeStudioView(id: number, name?: string): HTMLElement & { disp
   const sc = scope(); let sort = 'POPULARITY_DESC'; let mainOnly = true; let page = 1; let all: Anime[] = []; let runs = 0; let alive = true;
   const head = h('section', { class: 'studio-head' }); const chips = h('div', { class: 'chip-row wrap' }); const grid = h('div', { class: 'anime-grid kc-grid' });
   const more = h('button', { type: 'button', class: 'btn tonal small anime-more', hidden: true, onclick: () => load(true) }, t('loadMore')) as HTMLButtonElement;
+  // (The next page asked as the list's foot is scrolled near; the button stays for the keyboard and after a failure.)
+  const nearEnd = whenNearEnd(more, () => load(true));
   const drawChips = () => chips.replaceChildren(
     ...SORTS.map(([k, l]) => h('button', { type: 'button', class: 'chip small' + (sort === k ? ' on' : ''), onclick: () => { sort = k; drawChips(); load(); } }, t(l as 'sortPopular'))),
     h('span', { class: 'chip-sep' }),
@@ -31,7 +35,7 @@ export function animeStudioView(id: number, name?: string): HTMLElement & { disp
     all = first ? r.media : all.concat(r.media);
     grid.replaceChildren(...all.flatMap((a) => { try { return [animeCard(a)]; } catch { return []; } }));
     if (!all.length) grid.replaceChildren(h('p', { class: 'empty small' }, t('noResults')));
-    more.hidden = !r.hasNext; more.disabled = false;
+    more.hidden = !r.hasNext; more.disabled = false; nearEnd.again();
   };
   const load = (next = false) => {
     const mine = ++runs; const sig = sc.next();
@@ -46,7 +50,8 @@ export function animeStudioView(id: number, name?: string): HTMLElement & { disp
   };
   body.append(head, chips, box, more); drawChips(); load();
   const timer = tickCountdowns(grid);
-  root.dispose = () => { alive = false; sc.stop(); window.clearInterval(timer); };
+  const offHover = hoverWarm(root);
+  root.dispose = () => { alive = false; sc.stop(); window.clearInterval(timer); offHover(); };
   void navigate;
   return root;
 }
