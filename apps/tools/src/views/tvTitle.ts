@@ -199,7 +199,7 @@ export async function nextUpTv(imdbId: string, season: number, episode: number):
   const vs = (m.videos ?? []).filter((x) => x.season > 0); const i = vs.findIndex((x) => x.season === season && x.episode === episode); const v = i >= 0 ? vs[i + 1] : undefined;
   if (!v || !cm.aired(v)) return null;
   const got = (await tasksOf(m.id)).find((x) => x.meta?.season === v.season && x.meta?.episode === v.episode);
-  return { label: titleOf(m, v), w: watchTarget(m, v), ...(got ? { ready: () => plainWatch(m, v) } : {}) };
+  return { label: titleOf(m, v), w: watchTarget(m, v), ...(v.thumbnail ? { thumb: v.thumbnail } : {}), ...(got ? { ready: () => plainWatch(m, v) } : {}) };
 }
 /** «Watch now» as the app does it when picking by itself is off: the best release by the quality settings. */
 async function plainWatch(m: TvMeta, v?: TvEpisode): Promise<void> {

@@ -881,11 +881,26 @@ html.pc .ep-grid .ep-actions { justify-content: flex-end; }
 .kt-notice { position: absolute; top: calc(64px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 6; max-width: min(90vw, 520px); padding: 10px 18px; border-radius: 999px; background: rgba(18, 20, 24, 0.82); color: #f1f3f6; font-size: 14px; line-height: 1.4; text-align: center; pointer-events: none; }
 .kt-notice[hidden] { display: none; }
 /* The next episode's card (src/streams/nextUp.ts): at the end side, above the controls; a phone's full width. */
-.kt-next { position: absolute; inset-inline-end: 16px; bottom: calc(96px + var(--safe-bottom, 0px)); z-index: 7; width: min(360px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 16px; background: rgba(18, 20, 24, 0.9); color: #f1f3f6; box-shadow: 0 6px 24px rgb(0 0 0 / .4); }
-.kt-next-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .kt-next-text b { overflow-wrap: anywhere; } .kt-next-text small { opacity: .8; }
+.kt-next { position: absolute; inset-inline-end: 16px; bottom: calc(96px + var(--safe-bottom, 0px)); z-index: 7; box-sizing: border-box; width: min(400px, calc(100% - 32px)); display: flex; align-items: stretch; gap: 12px; padding: 12px; border-radius: 16px; border: 1px solid rgb(255 255 255 / .1); background: rgba(18, 20, 24, 0.92); color: #f1f3f6; box-shadow: 0 6px 24px rgb(0 0 0 / .4); }
+.kt-next-thumb { flex: none; width: 112px; aspect-ratio: 16 / 10; align-self: center; object-fit: cover; border-radius: 10px; background: rgb(255 255 255 / .06); }
+.kt-next-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.kt-next-head { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
+.kt-next-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 2px; } .kt-next-text b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } .kt-next-text small { opacity: .8; }
+.kt-next-close { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -8px; margin-inline-start: 0; padding: 0; border: 0; border-radius: 999px; background: transparent; color: inherit; opacity: .8; cursor: pointer; }
+.kt-next-close:hover, .kt-next-close:focus-visible { opacity: 1; background: rgb(255 255 255 / .1); } .kt-next-close:focus-visible { outline: 2px solid var(--md-primary); }
+.kt-next-close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+html:not(.pc) .kt-next-close { width: 48px; height: 48px; margin: -12px; margin-inline-start: 0; }
 .kt-next-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; } .kt-next-actions .btn { min-height: 40px; min-width: 0; width: 100%; justify-content: center; white-space: normal; text-align: center; }
 .kt-next-play { position: relative; overflow: hidden; } .kt-next-ring { position: absolute; inset: auto 0 0 0; height: 3px; background: rgb(255 255 255 / .25); } .kt-next-ring i { display: block; height: 100%; width: 0; background: #fff; transition: width 1s linear; }
-html:not(.pc) .kt-next { inset-inline: 12px; width: auto; }
+html:not(.pc) .kt-next { inset-inline-end: 12px; width: min(380px, calc(100% - 24px)); }
+/* A phone on its side: a third of the height at most — one line of title, no picture, tighter. */
+@media (orientation: landscape) and (max-height: 560px) {
+  html:not(.pc) .kt-next { width: min(380px, 50%); padding: 8px 10px; gap: 8px; }
+  html:not(.pc) .kt-next-thumb { display: none; }
+  html:not(.pc) .kt-next-main { gap: 4px; }
+  html:not(.pc) .kt-next-text b { -webkit-line-clamp: 1; }
+  html:not(.pc) .kt-next-close { margin: -8px; margin-inline-start: 0; margin-inline-end: -10px; }
+}
 .kt-problem p.kt-problem-msg { margin: 4px 0 12px; line-height: 1.55; }
 
 /* The level at the side while the volume or brightness changes; the time bubble on the seek bar; the one-time hint */
@@ -1166,16 +1181,23 @@ html.pc .kt-fs-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--m
 .stream-pick-names .chip-row { margin: 4px 0 8px; }
 html.pc .stream-sheet-list .result-row { padding: 8px 10px; }
 html.pc .stream-group-head { padding-inline: 10px; }
-/* Skip segments (src/player/skipHost.ts): a pill at the end side, above the controls — never over them —; the
-   subtitles move up while it shows; tucked (after ~10 s) it shows only with the controls, flat, beside them. */
-.kt-skipseg { position: absolute; inset-inline-end: 24px; bottom: calc(40px + var(--safe-bottom, 0px)); z-index: 6; min-height: 48px; min-width: 120px; padding: 0 22px; overflow: hidden; border-radius: 999px; border: 0; background: color-mix(in srgb, #fff 94%, transparent); color: #111; font: 600 15px var(--font-ui); box-shadow: 0 6px 20px rgb(0 0 0 / .35); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-.kt-skipseg[hidden] { display: none; }
-.kt-skipseg:focus-visible { outline: 3px solid var(--md-primary); outline-offset: 3px; }
-.kt-skipseg-bar { position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; width: 100%; background: rgb(0 0 0 / .35); transition: width .3s linear; }
-.kt-player:not(.hide-ui) .kt-skipseg { bottom: calc(var(--kt-bottom-h, 110px) + 12px); }
+/* Skip segments (src/player/skipHost.ts): a pill at the end side, above the controls — never over them —, with its X;
+   «Undo skip» there after a skip. Dark glass, as Harbor's; the subtitles move up while it shows; quiet (tucked) after
+   ~10 s; put away by its X it shows only with the controls. */
+.kt-skipbox { position: absolute; inset-inline-end: 24px; bottom: calc(40px + var(--safe-bottom, 0px)); z-index: 6; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.kt-player:not(.hide-ui) .kt-skipbox { bottom: calc(var(--kt-bottom-h, 110px) + 12px); }
+.kt-skipbox > button { pointer-events: auto; }
+.kt-skipseg, .kt-skipundo { position: relative; min-height: 48px; padding: 0 20px 2px; overflow: hidden; border-radius: 999px; border: 1px solid rgb(255 255 255 / .12); background: rgb(14 16 20 / .72); -webkit-backdrop-filter: blur(18px) saturate(1.25); backdrop-filter: blur(18px) saturate(1.25); color: #fff; font: 600 15px var(--font-ui); box-shadow: inset 0 1px 0 rgb(255 255 255 / .1), 0 6px 20px rgb(0 0 0 / .35); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.kt-skipseg svg, .kt-skipundo svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.kt-skipseg-x { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 999px; border: 1px solid rgb(255 255 255 / .12); background: rgb(14 16 20 / .72); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); color: rgb(255 255 255 / .75); cursor: pointer; }
+.kt-skipseg-x:hover { color: #fff; } .kt-skipseg-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.kt-skipbox > [hidden] { display: none; } [dir='rtl'] .kt-skipundo svg { transform: scaleX(-1); }
+.kt-skipseg:active, .kt-skipundo:active { transform: scale(.97); }
+.kt-skipseg:focus-visible, .kt-skipundo:focus-visible, .kt-skipseg-x:focus-visible { outline: 3px solid var(--md-primary); outline-offset: 3px; }
+.kt-skipseg-bar { position: absolute; inset-inline-start: 16px; bottom: 3px; height: 2.5px; width: calc(100% - 32px); max-width: calc(100% - 32px); border-radius: 2px; background: #fff; box-shadow: 0 0 8px rgb(255 255 255 / .9); transition: width .3s linear; }
 .kt-skipseg.tucked { background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: none; }
 .kt-skipseg.tucked .kt-skipseg-bar { display: none; }
-html.pc .kt-skipseg { min-height: 44px; }
+html.pc .kt-skipseg, html.pc .kt-skipundo { min-height: 44px; } html.pc .kt-skipseg-x { width: 40px; height: 40px; }
 .kt-player.skip-on.hide-ui .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(40px + 48px + 16px + var(--safe-bottom, 0px))); }
 .kt-player.skip-on:not(.hide-ui) .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(var(--kt-bottom-h, 110px) + 12px + 48px + 16px)); }
 /* The next card: «Still watching?», a countdown stopped by input; a film's post-play screen. */
@@ -1252,6 +1274,8 @@ html.pc .stream-tools .stream-sort { flex: 0 1 auto; }
 /* P15: the next-episode card above the bottom controls whatever their height (never over them); it follows a finger
    that swipes it away on a phone. */
 .kt-player .kt-next { bottom: max(calc(96px + var(--safe-bottom, 0px)), calc(var(--kt-bottom-h, 0px) + 12px)); transition: transform .18s ease, opacity .18s ease; }
+/* «Undo skip» showing (skip-on): the card stacked above it, never over it. */
+.kt-player.skip-on .kt-next { bottom: calc(max(calc(96px + var(--safe-bottom, 0px)), calc(var(--kt-bottom-h, 0px) + 12px)) + 56px); }
 html:not(.pc) .kt-player .kt-next { touch-action: none; }
 .kt-player .kt-next.dragging { transition: none; }
 /* (PL1) Settings → Player → Shortcuts (src/player/keyRows.ts) */

@@ -120,10 +120,12 @@ export function openPlayer(src: PlayerSource): void {
   video.addEventListener('volumechange', paintVol); queueMicrotask(paintVol);
   const lockBtn = iconButton('lock', t('lockScreen'), () => lock(true)); const gridBtn = iconButton('grid', t('playerTools'), () => toolsSheet());
   const fsBtn = iconButton('fullscreen', t('fullscreen'), () => void fullscreen());
+  // (An episode with no list: the next one, from the card's rules — there even after its card was put away.)
+  const nextEpBtn = iconButton('chevronRight', t('nextGroup'), () => nextH?.goNext()); nextEpBtn.hidden = true;
   const bottom = h('div', { class: 'kt-bottom' },
     // (Playback runs left to right in every language, as on every player: elapsed at the left, the thumb moving right, rewind · play · forward in that order.)
     h('div', { class: 'kt-row', dir: 'ltr' }, timeNow, bar, timeEnd),
-    h('div', { class: 'kt-row buttons' }, lockBtn, h('span', { class: 'kt-transport', dir: 'ltr' }, src.playlist?.length ? iconButton('chevronLeft', t('previous'), () => neighbour(-1)) : null, iconButton('rewind', t('frameBack'), () => frameStep(-1)), playBtn, iconButton('fastForward', t('frameForward'), () => frameStep(1)), src.playlist?.length ? iconButton('chevronRight', t('next'), () => neighbour(1)) : null), volBox,
+    h('div', { class: 'kt-row buttons' }, lockBtn, h('span', { class: 'kt-transport', dir: 'ltr' }, src.playlist?.length ? iconButton('chevronLeft', t('previous'), () => neighbour(-1)) : null, iconButton('rewind', t('frameBack'), () => frameStep(-1)), playBtn, iconButton('fastForward', t('frameForward'), () => frameStep(1)), src.playlist?.length ? iconButton('chevronRight', t('next'), () => neighbour(1)) : nextEpBtn), volBox,
       h('span', { class: 'grow' }), customBox, toolBox, gridBtn, fsBtn));
   // The big round play/pause in the middle (phone and computer): shown and hidden with the controls; only its own
   // disc takes a tap — the rest of the middle stays the stage's, for taps, double-taps and swipes.
@@ -137,6 +139,7 @@ export function openPlayer(src: PlayerSource): void {
     // (The pause overlay — pauseOverlay.ts —: not over a sheet, a card, a locked screen or a recovery screen.)
     if (getSettings().playerPauseOverlay !== false) pauseOv = attachPauseOverlay({ root, video, src, compact: !document.documentElement.classList.contains('pc'), busy: () => locked || scrubbing || !!nextH?.cardUp() || !!document.querySelector('.sheet, .kt-fail-tried, .kt-player.kt-start, .kt-postplay, .kt-next') });
     nextH = attachNext({ root, video, src, segments: () => skipH?.segments() ?? [], leave: () => { goingOn = true; close(); }, close: () => close(), gone: () => playerGone });
+    nextEpBtn.hidden = !nextH.canNext();
     skipH = attachSkip({ root, video, controls: () => controlsOn, scrubbing: () => scrubbing, locked: () => locked, cardUp: () => !!nextH?.cardUp(), offerNext: () => nextH?.offerNow(),
       chapters: () => Promise.race([chaptersReady, new Promise<Chapter[]>((r) => window.setTimeout(() => r([]), 8000))]),
       // (Silences of a local file — «Skip silences» —: jumped over quietly.)
@@ -623,8 +626,8 @@ export function openPlayer(src: PlayerSource): void {
       case 'nextSub': S.cycleSub(); break; case 'toggleSubs': void S.toggleSubs(); break; case 'nextAudio': cycleAudio(); break; case 'crop': cycleCrop(); break;
       case 'rotate': rotate = ((rotate + 90) % 360) as 0; applyTransform(); flashText(`${localDigits(rotate)}°`); break;
       case 'subDelayMinus': S.nudgeSub(-0.1); break; case 'subDelayPlus': S.nudgeSub(0.1); break; case 'syncHeard': S.syncMark('heard'); break; case 'syncSeen': S.syncMark('seen'); break;
-      case 'next': neighbour(1); break; case 'prev': neighbour(-1); break; case 'showTime': flashText(`${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`, true); break;
-      case 'info': infoSheet(); break; case 'bookmark': addBookmark(); break; case 'help': shortcutsSheet(); break;
+      case 'next': if (!src.playlist?.length && nextH?.canNext()) nextH.goNext(); else neighbour(1); break; case 'prev': neighbour(-1); break; case 'showTime': flashText(`${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`, true); break;
+      case 'info': infoSheet(); break; case 'bookmark': addBookmark(); break; case 'help': shortcutsSheet(); break; case 'undoSkip': if (!skipH?.undo()) return false; break;
       case 'home': seekTo(0); break; case 'end': seekTo((video.duration || 1) - 1); break;
       case 'seekPercent': { const d = /^(Digit|Numpad)(\d)$/.exec(e.code); if (!d || !video.duration) return false; seekTo(video.duration * Number(d[2]) / 10); break; }
       default: return false;

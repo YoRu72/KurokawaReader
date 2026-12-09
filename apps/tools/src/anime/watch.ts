@@ -112,7 +112,7 @@ export async function nextUpAnime(anilistId: number, ep: number): Promise<import
   const n = ep + 1; const aired = a.nextAiring ? a.nextAiring.episode - 1 : a.episodes ?? 0; if (!aired || n > aired) return null;
   const { titleOf } = await import('../views/anime'); const title = `${titleOf(a)} · ${t('episodeN', { n })}`;
   const plan = await watchPlan(a, n);
-  return { label: title, w: await animeTarget(a, n, title), ...(plan.task || plan.picked ? { ready: () => plainEpisode(a, n, title) } : {}) };
+  return { label: title, w: await animeTarget(a, n, title), ...(a.cover ? { thumb: a.cover } : {}), ...(plan.task || plan.picked ? { ready: () => plainEpisode(a, n, title) } : {}) };
 }
 async function plainEpisode(a: Anime, ep: number, title: string, release?: TorrentResult, after?: () => void): Promise<void> {
   // (As in the torrent-streaming app: the releases to choose from, the best one first — unless one is already here (or a batch

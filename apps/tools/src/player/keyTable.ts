@@ -18,6 +18,7 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: 'speedReset', group: 'playback', label: 'scSpeedReset', keys: ['Backspace'] },
   { id: 'next', group: 'playback', label: 'scNext', keys: ['KeyN'] },
   { id: 'prev', group: 'playback', label: 'scPrev', keys: ['KeyP'] },
+  { id: 'undoSkip', group: 'playback', label: 'undoSkip', keys: ['Shift+KeyK'] },
   { id: 'volUp', group: 'sound', label: 'scVolUp', keys: ['ArrowUp', 'Shift+Equal', 'Equal', 'NumpadAdd'] },
   { id: 'volDown', group: 'sound', label: 'scVolDown', keys: ['ArrowDown', 'Minus', 'NumpadSubtract'] },
   { id: 'mute', group: 'sound', label: 'scMute', keys: ['KeyM'] },

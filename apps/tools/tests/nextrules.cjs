@@ -132,6 +132,14 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
     await p.keyboard.press('t'); await sleep(2300);
     const c2 = await p.evaluate(() => { const c = document.querySelector('.kt-next'); return c ? { stopped: c.classList.contains('stopped'), count: c.querySelector('.kt-next-count')?.hidden, playing: !!document.querySelector('.kt-player:not(.kt-start) video.kt-video') } : null; });
     ok(`${tag}: any key stops the countdown; the card stays, nothing starts`, c2 && c2.stopped && c2.count === true && c2.playing && !(await p.$('.kt-start')), { n0, c2 });
+    // (Compact, at the end side, never over the whole picture; its X closes it, the player stays.)
+    const geo = await p.evaluate(() => { const c = document.querySelector('.kt-next').getBoundingClientRect(); const x = document.querySelector('.kt-next .kt-next-close').getBoundingClientRect(); return { w: c.width, hh: c.height / innerHeight, l: c.left, r: innerWidth - c.right, xh: x.height, xw: x.width }; });
+    ok(`${tag}: the card small (≤ 400 px wide, ≤ a third of the height), at the end side, its X ≥ ${kind === 'pc' ? 40 : 48} px`, geo.hh <= 0.34 && geo.w <= 401 && (ar ? geo.l < geo.r : geo.r < geo.l) && geo.xh >= (kind === 'pc' ? 40 : 48) && geo.xw >= (kind === 'pc' ? 40 : 48), geo);
+    await p.$eval('.kt-next-close', (b) => b.click()); await sleep(300);
+    ok(`${tag}: its X closes it; the player stays, nothing starts`, !(await card(p)) && !!(await p.$('.kt-player video.kt-video')) && !(await p.$('.kt-start')));
+    if (lang === 'en') { // (Closed: the controls' «Next episode» button is still there.)
+      const nb = await p.evaluate((nm) => [...document.querySelectorAll('.kt-bottom button')].some((b) => b.getAttribute('aria-label') === nm && !b.hidden), 'Next episode');
+      ok(`${tag}: …the controls' «Next episode» button left for the next one`, nb); }
     await ctx.close();
   }
   { // No outro: the card at 99 % (149 s of 150), not at 140.
@@ -155,6 +163,12 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
     const s2 = await p.evaluate(() => ({ text: document.querySelector('.kt-next')?.innerText ?? '', n: sessionStorage.getItem('kt.stillwatch') }));
     ok('Keep watching → the countdown, and the count starts again', /Starts in \d+ s/.test(s2.text) && s2.n === '0', s2);
     await ctx.close(); }
+  for (const kind of ['pc', 'phone']) { // «Still watching?» put away: Esc (computer) / its X (phone); the player stays.
+    const { p, ctx } = await page(kind, 'en', { settings: { ...AUTO, playerNext: { stillWatching: true, stillWatchingAfter: 3 } }, still: 3 }); await play(p, 'ep.webm', EP, 2);
+    await seek(p, 120.5); await p.waitForSelector('.kt-next.ask', { timeout: 6000 }).catch(() => undefined);
+    if (kind === 'pc') await p.keyboard.press('Escape'); else await p.$eval('.kt-next.ask .kt-next-close', (b) => b.click()).catch(() => undefined);
+    await sleep(1500); ok(`${kind} en: «Still watching?» ${kind === 'pc' ? 'Esc' : 'X'} → gone, the player stays, no countdown`, !(await card(p)) && !!(await p.$('.kt-player video.kt-video')) && !(await p.$('.kt-start')));
+    await ctx.close(); }
   { // Under the count: no question.
     const { p, ctx } = await page('pc', 'en', { settings: { ...AUTO, playerNext: { stillWatching: true, stillWatchingAfter: 3 } }, still: 2 }); await play(p, 'ep.webm', EP, 2);
     await seek(p, 120.5); await p.waitForSelector('.kt-next', { timeout: 6000 }).catch(() => undefined);
@@ -163,14 +177,19 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
   for (const [kind, lang] of [['pc', 'en'], ['phone', 'ar']]) { // A film: the post-play screen at its credits.
     const { p, ctx } = await page(kind, lang); await play(p, 'ep.webm', { imdbId: 'tt0000999', title: 'A Film' }, 2);
     await seek(p, 118); await sleep(1200); ok(`${kind} ${lang}: a film, before its credits: nothing`, !(await card(p)));
-    await sleep(2500); const pp = await p.evaluate(() => { const c = document.querySelector('.kt-postplay'); return c ? { text: c.innerText.replace(/\s+/g, ' '), buttons: [...c.querySelectorAll('button')].map((b) => b.textContent) } : null; });
+    await sleep(2500); const pp = await p.evaluate(() => { const c = document.querySelector('.kt-postplay'); return c ? { text: c.innerText.replace(/\s+/g, ' '), buttons: [...c.querySelectorAll('.kt-next-actions button')].map((b) => b.textContent), x: !!c.querySelector('.kt-next-close') } : null; });
     const want = lang === 'ar' ? ['مشاهدة الشارة', 'إعادة المشاهدة', 'إغلاق المشغّل'] : ['Watch the credits', 'Watch again', 'Close the player'];
-    ok(`${kind} ${lang}: …at the credits the post-play screen (no next-episode card)`, pp && JSON.stringify(pp.buttons) === JSON.stringify(want) && (lang === 'ar' ? /النهاية: A Film/.test(pp.text) : /The end: A Film/.test(pp.text)) && !(await p.$('.kt-next:not(.kt-postplay)')), pp);
+    ok(`${kind} ${lang}: …at the credits the post-play card, with its X (no next-episode card)`, pp && pp.x && JSON.stringify(pp.buttons) === JSON.stringify(want) && (lang === 'ar' ? /النهاية: A Film/.test(pp.text) : /The end: A Film/.test(pp.text)) && !(await p.$('.kt-next:not(.kt-postplay)')), pp);
     const sizes = await p.$$eval('.kt-postplay button', (bs) => bs.map((b) => b.getBoundingClientRect().height)); ok(`${kind} ${lang}: its buttons ≥ ${kind === 'pc' ? 40 : 48} px`, sizes.every((x) => x >= (kind === 'pc' ? 40 : 48)), sizes);
-    const pw = await p.$$eval('.kt-postplay button', (bs) => bs.map((b) => Math.round(b.getBoundingClientRect().width))); ok(`${kind} ${lang}: its buttons equal widths`, pw.length > 1 && Math.max(...pw) - Math.min(...pw) <= 1, pw);
+    const pw = await p.$$eval('.kt-postplay .kt-next-actions button', (bs) => bs.map((b) => Math.round(b.getBoundingClientRect().width))); ok(`${kind} ${lang}: its buttons equal widths`, pw.length > 1 && Math.max(...pw) - Math.min(...pw) <= 1, pw);
     await clean(p); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P07-postplay-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) });
     await p.$eval('.kt-post-again', (b) => b.click()); await sleep(800); const at = await p.evaluate(() => document.querySelector('.kt-video').currentTime);
     ok(`${kind} ${lang}: Watch again → back to the start`, at < 3 && !(await p.$('.kt-postplay')), at);
+    // (At the very end: the card again; Esc (computer) / Back (phone) closes the card, not the player; the last frame stays.)
+    await seek(p, 148); await p.waitForFunction(() => document.querySelector('.kt-video').ended, null, { timeout: 8000 }).catch(() => undefined); await p.waitForSelector('.kt-postplay', { timeout: 3000 }).catch(() => undefined);
+    const upAtEnd = !!(await p.$('.kt-postplay'));
+    if (kind === 'pc') await p.keyboard.press('Escape'); else await p.evaluate(() => window.dispatchEvent(new Event('kt:back')));
+    await sleep(500); ok(`${kind} ${lang}: at the end, ${kind === 'pc' ? 'Esc' : 'Back'} closes the post-play card, not the player`, upAtEnd && !(await p.$('.kt-postplay')) && !!(await p.$('.kt-player video.kt-video')));
     await ctx.close(); }
 
   // ---- Settings → Player: Skipping and Next episode
