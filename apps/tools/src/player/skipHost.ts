@@ -8,6 +8,7 @@
 // playback was, and that part never skipped by itself again this play. DOM over the picture: the same with mpv.
 import { h, icon } from '../ui/dom';
 import { t } from '../i18n';
+import { pillStack } from './endCard';
 import { request } from '../http';
 import { SkipState, UNDO_MS } from './skipState';
 import { labelKey, merge, EPISODE_KINDS, type Segment } from './segments';
@@ -46,10 +47,10 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
   const btn = h('button', { type: 'button', class: 'kt-skipseg', hidden: true, onclick: (e: Event) => { e.stopPropagation(); press(); } }, icon('fastForward'), label, bar) as HTMLButtonElement;
   const xBtn = h('button', { type: 'button', class: 'kt-skipseg-x', hidden: true, 'aria-label': t('skipHide'), title: t('skipHide'), onclick: (e: Event) => { e.stopPropagation(); state.dismiss(); dismissed = shown; hide(); } }, icon('close')) as HTMLButtonElement;
   const undoBtn = h('button', { type: 'button', class: 'kt-skipundo', hidden: true, onclick: (e: Event) => { e.stopPropagation(); undo(); } }, icon('undo'), h('span', null, t('undoSkip'))) as HTMLButtonElement;
-  // (One stack at the bottom end corner, above the controls: the button and its X, or «Undo skip».)
+  // (One stack at the bottom end corner, above the controls: the end card on top, then the button and its X, or «Undo skip».)
   const box = h('div', { class: 'kt-skipbox' }, btn, xBtn, undoBtn);
   for (const ev of ['pointerdown', 'pointerup', 'dblclick', 'touchstart', 'touchend']) box.addEventListener(ev, (e) => e.stopPropagation());
-  o.root.append(box);
+  pillStack(o.root).append(box);
   let shown: Segment | null = null; let dismissed: Segment | null = null; let own = false; let started = false; let stopped = false; const subs: ((s: Segment[]) => void)[] = [];
   let undoOf: { seg: Segment; from: number } | null = null; let undoT = 0;
   const paintOn = () => o.root.classList.toggle('skip-on', !btn.hidden || !undoBtn.hidden);

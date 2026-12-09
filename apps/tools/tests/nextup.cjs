@@ -62,7 +62,7 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   ok('episode 1 plays (chosen from the list)', await playing(1));
   await nearEnd(); const manual = await p.waitForSelector('.kt-next', { timeout: 8000 }).then(() => true, () => false);
   const mc = await p.evaluate(() => { const c = document.querySelector('.kt-next'); return c ? { cls: c.className, text: c.innerText.replace(/\s+/g, ' '), count: !!c.querySelector('.kt-next-count'), choose: !!c.querySelector('.kt-next-choose') } : null; });
-  ok('«I choose»: the card comes near the end, names the next episode, offers «Choose a release», no countdown', manual && /manual/.test(mc?.cls) && /Next: Test Show · S01E02/.test(mc?.text) && mc.choose && !mc.count, mc);
+  ok('«I choose»: the card comes near the end, names the next episode, offers «Choose a release», no countdown', manual && /manual/.test(mc?.cls) && /Test Show/.test(mc?.text) && /S01E02/.test(mc?.text) && mc.choose && !mc.count, mc);
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'shot-nextup-manual.png') });
   const before = asked.length; await sleep(11500);
   ok('…and nothing starts by itself', asked.length === before && (await playing(1)) && !!(await p.$('.kt-next')), { asked });
@@ -72,7 +72,7 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   ok('«Choose a release» leaves the player and opens the next episode\'s list', !(await p.$('.kt-player')) && /S01E02/.test(sheetTitle), sheetTitle);
   await clean();
 
-  // «The first stream», «next episode» playing on: the card counts down; Cancel stops it.
+  // «The first stream», «next episode» playing on: the card counts down; its X stops it.
   await settings({ streamPick: { streamAutoPlayMode: 'FIRST_STREAM', streamAutoPlayNextEpisodeEnabled: true, streamAutoPlayTimeoutSeconds: 1 } }); await p.reload();
   await show(); await epSheet('Watch now'); ok('episode 1 plays (picked by itself)', await playing(1));
   await nearEnd(); await p.waitForSelector('.kt-next.auto', { timeout: 8000 }).catch(() => undefined);
@@ -80,8 +80,8 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   ok('the card counts down', /Starts in 10 s/.test(c0) && /Starts in [78] s/.test(c1), [c0, c1]);
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'shot-nextup-auto.png') });
   // (Headless Chromium may not paint the tiny test video, so the player's «picture can't be shown» sheet can lie over it: the button pressed directly.)
-  await p.$eval('.kt-next-cancel', (b) => b.click()); const asked0 = asked.filter((x) => x === 2).length; await sleep(10000);
-  ok('Cancel: the card goes and nothing more happens', !(await p.$('.kt-next')) && asked.filter((x) => x === 2).length === asked0 && (await playing(1)), { asked });
+  await p.$eval('.kt-next-close', (b) => b.click()); const asked0 = asked.filter((x) => x === 2).length; await sleep(10000);
+  ok('its X: the card goes and nothing more happens', !(await p.$('.kt-next')) && asked.filter((x) => x === 2).length === asked0 && (await playing(1)), { asked });
   await leave();
 
   // (P15) The card never over the controls; Esc puts it away on a computer, a swipe (down or sideways, past 60 px) on a

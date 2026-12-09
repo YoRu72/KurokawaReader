@@ -123,10 +123,10 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
     await seek(p, 116); await sleep(2000); const before = await card(p);
     ok(`${tag}: with an outro (120 s): no card at 118 s`, !before, before);
     await sleep(3000); const c1 = await card(p);
-    ok(`${tag}: …the card at the outro's start, naming S01E02, counting down`, !!c1 && /auto/.test(c1.cls) && /S01E02/.test(c1.text) && (ar ? /يبدأ بعد/.test(c1.text) : /Starts in \d+ s/.test(c1.text)), c1);
+    ok(`${tag}: …the card at the outro's start, naming S01E02, counting down`, !!c1 && /auto/.test(c1.cls) && /S01E02/.test(c1.text) && (ar ? /يبدأ بعد/.test(c1.text) : /Starts in \d+ s/i.test(c1.text)), c1);
     ok(`${tag}: «watched» kept at the outro's start (80 %, before 90 %)`, await watched(p));
-    const bw = await p.$$eval('.kt-next .kt-next-actions .btn', (bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.top)]; }));
-    ok(`${tag}: the card's buttons share one row, equal widths`, bw.length === 2 && Math.abs(bw[0][0] - bw[1][0]) <= 1 && bw[0][1] === bw[1][1], bw);
+    const bw = await p.$$eval('.kt-next .kt-next-actions button', (bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.top)]; }));
+    ok(`${tag}: one «Play now» pill (its X cancels)`, bw.length === 1 && bw[0][0] > 60, bw);
     await clean(p); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P08-nextcard-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) });
     const n0 = await p.$eval('.kt-next-count', (e) => e.textContent).catch(() => '');
     await p.keyboard.press('t'); await sleep(2300);
@@ -157,11 +157,11 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
     const { p, ctx } = await page('phone', 'en', { settings: { ...AUTO, playerNext: { stillWatching: true, stillWatchingAfter: 3 } }, still: 3 }); await play(p, 'ep.webm', EP, 2);
     await seek(p, 120.5); await p.waitForSelector('.kt-next', { timeout: 6000 }).catch(() => undefined);
     const s = await p.evaluate(() => { const c = document.querySelector('.kt-next'); return c ? { ask: c.classList.contains('ask'), text: c.innerText.replace(/\s+/g, ' '), count: !!c.querySelector('.kt-next-count') } : null; });
-    ok('3 episodes in a row on their own: «Still watching?» instead of the countdown (Keep watching, Stop, stops in 60 s)', s && s.ask && /Still watching\?/.test(s.text) && /Keep watching/.test(s.text) && /Stop/.test(s.text) && /Stops in (60|59|58) s/.test(s.text) && !s.count, s);
+    ok('3 episodes in a row on their own: «Still watching?» instead of the countdown (Keep watching, Stop, stops in 60 s)', s && s.ask && /Still watching\?/.test(s.text) && /Keep watching/.test(s.text) && /Stop/.test(s.text) && /Stops in (60|59|58) s/i.test(s.text) && !s.count, s);
     await clean(p); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'P07-stillwatching-phone412-en.png') });
     await p.$eval('.kt-still-yes', (b) => b.click()); await sleep(1300);
     const s2 = await p.evaluate(() => ({ text: document.querySelector('.kt-next')?.innerText ?? '', n: sessionStorage.getItem('kt.stillwatch') }));
-    ok('Keep watching → the countdown, and the count starts again', /Starts in \d+ s/.test(s2.text) && s2.n === '0', s2);
+    ok('Keep watching → the countdown, and the count starts again', /Starts in \d+ s/i.test(s2.text) && s2.n === '0', s2);
     await ctx.close(); }
   for (const kind of ['pc', 'phone']) { // «Still watching?» put away: Esc (computer) / its X (phone); the player stays.
     const { p, ctx } = await page(kind, 'en', { settings: { ...AUTO, playerNext: { stillWatching: true, stillWatchingAfter: 3 } }, still: 3 }); await play(p, 'ep.webm', EP, 2);
@@ -181,7 +181,7 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
     const want = lang === 'ar' ? ['مشاهدة الشارة', 'إعادة المشاهدة', 'إغلاق المشغّل'] : ['Watch the credits', 'Watch again', 'Close the player'];
     ok(`${kind} ${lang}: …at the credits the post-play card, with its X (no next-episode card)`, pp && pp.x && JSON.stringify(pp.buttons) === JSON.stringify(want) && (lang === 'ar' ? /النهاية: A Film/.test(pp.text) : /The end: A Film/.test(pp.text)) && !(await p.$('.kt-next:not(.kt-postplay)')), pp);
     const sizes = await p.$$eval('.kt-postplay button', (bs) => bs.map((b) => b.getBoundingClientRect().height)); ok(`${kind} ${lang}: its buttons ≥ ${kind === 'pc' ? 40 : 48} px`, sizes.every((x) => x >= (kind === 'pc' ? 40 : 48)), sizes);
-    const pw = await p.$$eval('.kt-postplay .kt-next-actions button', (bs) => bs.map((b) => Math.round(b.getBoundingClientRect().width))); ok(`${kind} ${lang}: its buttons equal widths`, pw.length > 1 && Math.max(...pw) - Math.min(...pw) <= 1, pw);
+    const pw = await p.$$eval('.kt-postplay .kt-next-actions button', (bs) => bs.map((b) => Math.round(b.getBoundingClientRect().width))); const cw = await p.$eval('.kt-postplay', (c) => c.getBoundingClientRect().width); ok(`${kind} ${lang}: its pills fit a card ≤ 360 px`, pw.length === 3 && cw <= 361, { pw, cw });
     await clean(p); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P07-postplay-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) });
     await p.$eval('.kt-post-again', (b) => b.click()); await sleep(800); const at = await p.evaluate(() => document.querySelector('.kt-video').currentTime);
     ok(`${kind} ${lang}: Watch again → back to the start`, at < 3 && !(await p.$('.kt-postplay')), at);
