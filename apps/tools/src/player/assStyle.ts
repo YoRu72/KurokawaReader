@@ -5,9 +5,9 @@
 // whose lines are placed by hand: \pos, \move, \org, \clip, drawings) are never touched. Pure (tests/assstyle.cjs).
 export interface AssStyleRow { name: string; fontName: string; fontSize: number; primary: string; outlineColour: string; back: string; bold: boolean; italic: boolean; borderStyle: number; outline: number; shadow: number; alignment: number; marginV: number }
 export interface AssHead { playResY: number; styles: AssStyleRow[]; /** Style name → its lines, and how many are placed by hand. */ use: Record<string, { lines: number; placed: number }> }
-export interface ReaderStyle { size: number; pos: number; color: string; outline: string; outlineWidth: number; background: 'none' | 'shadow' | 'box'; bgOpacity: number; bold: boolean; italic: boolean; font: string }
+export interface ReaderStyle { size: number; pos: number; color: string; outline: string; outlineWidth: number; background: 'none' | 'shadow' | 'box'; bgOpacity: number; bold: boolean; italic: boolean; font: string; /** Where the dialogue sits across (override only). */ align?: 'left' | 'center' | 'right' }
 /** The fields of a style to set (libass's names, as JASSUB's setStyle takes them); only those that change. */
-export type StylePatch = Partial<{ FontName: string; FontSize: number; PrimaryColour: number; OutlineColour: number; BackColour: number; Bold: number; Italic: number; BorderStyle: number; Outline: number; Shadow: number; MarginV: number }>;
+export type StylePatch = Partial<{ FontName: string; FontSize: number; PrimaryColour: number; OutlineColour: number; BackColour: number; Bold: number; Italic: number; BorderStyle: number; Outline: number; Shadow: number; MarginV: number; Alignment: number }>;
 
 const SIGN_NAME = /sign|song|kara|lyric|romaji|kanji|title|note|typeset|^ts\b|insert|logo|credit|staff|\bop\b|\bed\b|opening|ending|screen|card|eyecatch|preview/i;
 const DIALOGUE_NAME = /^(default|main|dialog(ue)?|text|top|bottom|italics?|alt|flashback|narrat|thoughts?|overlap|internal|sub(title)?s?|speech|regular|normal)/i;
@@ -77,7 +77,8 @@ export function stylePatches(head: AssHead, rs: ReaderStyle, mode: 'own' | 'over
       p.Bold = rs.bold ? -1 : 0; p.Italic = rs.italic ? -1 : 0;
       const w = Math.max(0, rs.outlineWidth) * (head.playResY / 720);
       if (rs.background === 'box') { p.BorderStyle = 3; p.BackColour = libassColour('#000000', rs.bgOpacity); p.Outline = Math.max(1, w); p.Shadow = 0; }
-      else { p.BorderStyle = 1; p.Outline = w; p.Shadow = rs.background === 'shadow' ? Math.round(head.playResY / 360 * 10) / 10 : 0; p.BackColour = libassColour('#000000', 0.6); }
+      else { p.BorderStyle = 1; p.Outline = w; p.Shadow = rs.background === 'shadow' ? Math.round(head.playResY / 360 * 10) / 10 : 0; p.BackColour = libassColour('#000000', 0.6); }      // (The alignment chosen on the appearance bar — left or right; centre leaves the file's —, the bottom row kept.)
+      if (bottom && rs.align && rs.align !== 'center') { const a = rs.align === 'left' ? 1 : 3; if (a !== s.alignment) p.Alignment = a; }
     }
     const mv = bottom ? Math.round(Math.max(s.marginV + rise, clear)) : s.marginV; if (mv !== s.marginV) p.MarginV = mv;
     if (Object.keys(p).length) out[s.name] = p;

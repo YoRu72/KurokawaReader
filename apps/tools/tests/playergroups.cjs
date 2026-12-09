@@ -10,9 +10,12 @@ async function showGroup(p, id) {
     const subs = document.querySelector('.set-subs'); if (!subs) return;
     const head = (x) => subs.querySelector(`.set-sub-head[data-sub="${x}"]`);
     const sec = subs.querySelector(`.set-sub[data-sub="${sub}"]`); if (!sec || sec.classList.contains('open')) return;
+    // (A computer: each group is a page of the side rail — its entry pressed, as the reader does; its hidden head is not.)
+    const rail = subs.classList.contains('pc') ? document.querySelector(`.kset-rail [data-sec="player/${sub}"]`) : null; if (rail) { rail.click(); return; }
     if (subs.classList.contains('phone') && subs.dataset.drill) head(subs.dataset.drill)?.click();
     head(sub)?.click();
   }, sub);
+  await p.waitForSelector(`.set-sub.open[data-sub="${sub}"]`, { timeout: 5000 }).catch(() => undefined);
   await p.waitForTimeout(150);
 }
 module.exports = { showGroup };

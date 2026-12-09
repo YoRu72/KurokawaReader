@@ -52,6 +52,7 @@ export function pcSeek(api: PlayerApi, bar: HTMLElement): PcSeek {
     },
     shownAt: (c) => { if (scrub !== null) return scrub; if (pending !== null && (Math.abs(c - pending) < PENDING_NEAR || Date.now() - pendingAt >= PENDING_MAX_MS)) pending = null; return pending ?? c; },
     landed: (to) => { pending = to; pendingAt = Date.now(); draw(to); },
-    marks: (on) => { jump.hidden = !on || !dur(); if (jump.hidden) return; const lit = Math.min(9, Math.round((video.currentTime / dur()) * 10)); [...jump.children].forEach((m, d) => m.classList.toggle('lit', d === lit)); },
+    // (While they show, the floating strips and pads near the bar step up over them — playerpc.css —: both are seen.)
+    marks: (on) => { jump.hidden = !on || !dur(); bar.closest('.kt-player')?.classList.toggle('pcx-jumping', !jump.hidden); if (jump.hidden) return; const lit = Math.min(9, Math.round((video.currentTime / dur()) * 10)); [...jump.children].forEach((m, d) => m.classList.toggle('lit', d === lit)); },
   };
 }

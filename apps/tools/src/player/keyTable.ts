@@ -33,6 +33,7 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: 'audioDelayPlus', group: 'sound', label: 'scAudioDelayPlus', keys: ['Ctrl+Equal', 'Ctrl+Shift+Equal', 'Ctrl+NumpadAdd'] },
   { id: 'audioDelayMinus', group: 'sound', label: 'scAudioDelayMinus', keys: ['Ctrl+Minus', 'Ctrl+NumpadSubtract'] },
   { id: 'nextSub', group: 'subtitles', label: 'scNextSub', keys: ['KeyV'] },
+  { id: 'prevSub', group: 'subtitles', label: 'scPrevSub', keys: ['Shift+KeyV'] },
   { id: 'toggleSubs', group: 'subtitles', label: 'scToggleSubs', keys: ['KeyT'] },
   { id: 'subDelayMinus', group: 'subtitles', label: 'scSubEarlier', keys: ['KeyZ', 'KeyG'] },
   { id: 'subDelayPlus', group: 'subtitles', label: 'scSubLater', keys: ['KeyX', 'KeyH'] },

@@ -54,6 +54,9 @@ const SKIP = new Set(['lock', 'pip', 'rotation', 'aspect', 'repeat', 'shuffle', 
     if (on('top')) await show(), await audit('player', '');
     // the top bar
     if (on('top')) for (const ic of ['subtitles', 'music', 'list', 'more']) { await clean(); await show(); const ok = await p.evaluate((ic) => { const b = document.querySelector(`.kt-top [data-icon="${ic}"]`); if (!b) return false; b.click(); return true; }, ic); if (!ok) continue; await sleep(900); if (await top()) await audit(`player>${ic}`); }
+    // (A computer: the subtitle panel and its appearance bar — pc/subPanel.ts, pc/subStyleBar.ts.)
+    if (on('top') && pc) { await clean(); if (await p.$('.pcx-pop')) { await p.keyboard.press('Escape'); await sleep(200); } await show(); await p.evaluate(() => document.querySelector('[data-ctl="subs-menu"]')?.click()); await sleep(900);
+      if (await p.$('.pcx-subpanel')) { await audit('player>subtitle panel', '.pcx-subpanel'); await p.evaluate(() => document.querySelector('.pcx-sp-tools .pcx-pop-close')?.click()); await sleep(600); if (await p.$('.pcx-sb')) await audit('player>subtitle appearance', '.pcx-sb-wrap'); await p.keyboard.press('Escape'); await sleep(200); } }
     // the Subtitles sheet's own sheets (Find, the voice, the phone's files, a font list)
     if (on('top')) for (const sel of ['.kt-head-gear', '[data-act="find"]', '[data-act="pack"]', '.kt-auto-get']) { await clean(); await show(); await p.evaluate(() => document.querySelector('.kt-top [data-icon="subtitles"]')?.click()); await sleep(900); const ok = await p.evaluate((s) => { const b = document.querySelector(`.sheet ${s}`); if (!b) return false; b.click(); return true; }, sel); if (ok) { await sleep(900); if (await top()) await audit(`player>subtitles>${sel.replace(/[^\w-]+/g, '')}`); } }
     // the tools grid and each tool it opens
