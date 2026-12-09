@@ -112,7 +112,10 @@ export function settingsRail(search: HTMLInputElement, pick: (id: string) => voi
  *  line is reached too), and the arrow keys to move the choice (the reading direction's). Kept per choice across a
  *  redraw, so the mark slides from the old choice to the new one. */
 const segWas = new Map<string, number>();
+/** The thumbs' watchers: those of a group a redraw took away let go at the next. */
+let segWatch: { seg: HTMLElement; off: () => void }[] = [];
 export function segThumbs(root: HTMLElement): void {
+  segWatch = segWatch.filter((w) => w.seg.isConnected || (w.off(), false));
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   Array.from(root.querySelectorAll<HTMLElement>('.card .segmented')).forEach((seg, n) => {
     if (seg.classList.contains('kset-seg')) return;
@@ -131,8 +134,9 @@ export function segThumbs(root: HTMLElement): void {
         thumb.animate([{ left: `${from.offsetLeft}px`, width: `${from.offsetWidth}px` }, { left: `${edge}px`, width: `${far - edge}px`, offset: 0.5 }, { left: `${to.offsetLeft}px`, width: `${to.offsetWidth}px` }], { duration: 420, easing: 'ease-in-out' });
       } else thumb.animate([{ left: `${from.offsetLeft}px`, top: `${from.offsetTop}px`, width: `${from.offsetWidth}px` }, { left: `${to.offsetLeft}px`, top: `${to.offsetTop}px`, width: `${to.offsetWidth}px` }], { duration: 320, easing: 'ease-in-out' });
     };
-    if (typeof ResizeObserver === 'function') new ResizeObserver(go).observe(seg);
-    new MutationObserver(go).observe(seg, { subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-checked', 'class'] });
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(go) : null; ro?.observe(seg);
+    const mo = new MutationObserver(go); mo.observe(seg, { subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-checked', 'class'] });
+    segWatch.push({ seg, off: () => { ro?.disconnect(); mo.disconnect(); } });
     // (A radio group of its own already moves with the arrows.)
     if (seg.getAttribute('role') !== 'radiogroup') seg.addEventListener('keydown', (e: KeyboardEvent) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
