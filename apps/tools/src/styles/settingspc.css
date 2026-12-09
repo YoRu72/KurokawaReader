@@ -13,7 +13,7 @@ html.pc:not(.rail-off) .view.settings-view > .topbar {
 html.pc .view.settings-view > .topbar .title > span:first-child { display: block; font-size: 32px; line-height: 40px; font-weight: 600; letter-spacing: -0.7px; color: var(--md-on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.pc[dir='rtl'] .settings-view > .topbar .title > span:first-child { letter-spacing: 0; }
 html.pc .view.settings-view > .settings-body { grid-column: 2; grid-row: 2; max-width: none; width: auto; margin: 0; padding: 8px var(--kset-pad) 48px; scroll-padding-block: 16px; }
-html.pc .settings-view > .settings-body > :is(.card, .settings-results) { max-inline-size: var(--kset-content-max); margin-inline: 0 auto; box-sizing: border-box; }
+html.pc .settings-view > .settings-body > .card { max-inline-size: var(--kset-content-max); margin-inline: 0 auto; box-sizing: border-box; }
 
 /* ---------- the rail ---------- */
 .kset-rail { display: none; }
@@ -79,38 +79,37 @@ html.pc .settings-body.pc-one > .card > h3.card-title { display: none; }
 /* the caption: the page's first note */
 html.pc .settings-body.pc-one > .card > h3 + p.hint { max-inline-size: 72ch; margin: 0 0 24px; font-size: 16px; line-height: 24px; font-weight: 400; color: var(--md-on-surface-variant); }
 /* a section's title inside a page */
-html.pc .settings-view .card > h4 { margin: 0 0 11px; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.35px; color: var(--md-on-surface); }
-html.pc[dir='rtl'] .settings-view .card > h4 { letter-spacing: 0; }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > h4 { margin: 0 0 11px; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.35px; color: var(--md-on-surface); }
+html.pc[dir='rtl'] .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > h4 { letter-spacing: 0; }
 /* (Rows touch rows; anything else keeps its distance — 36 px before a section title.) */
 html.pc .settings-view .card > :not(h3) + :not(.row, .switch-row), html.pc .settings-view .card > :not(h3, .row, .switch-row) + :is(.row, .switch-row) { margin-block-start: 20px; }
-html.pc .settings-body:not(.pc-one) > .card > h3 + * { margin-block-start: 12px; }
 html.pc .settings-view .card > :not(h3) + h4 { margin-block-start: 36px; }
 
 /* ---------- the rows: text at the start, the control at the end, a hairline between ---------- */
-html.pc .settings-view .card > :is(.row, .switch-row):not([hidden]) {
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row):not([hidden]) {
   position: relative; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; column-gap: 24px; row-gap: 12px;
   min-block-size: 76px; padding: 16px var(--kset-row-pad); margin-inline: calc(var(--kset-row-pad) * -1); border-radius: 10px; box-sizing: border-box;
   background: transparent; transition: background-color 120ms ease-out;
 }
-html.pc .settings-view .card > :is(.row, .switch-row) + :is(.row, .switch-row)::before { content: ''; position: absolute; inset-block-start: 0; inset-inline: var(--kset-row-pad); block-size: 1px; background: var(--kset-hairline); }
-html.pc .settings-view .card > label.switch-row { cursor: pointer; }
-html.pc .settings-view .card > label.switch-row:hover { background: var(--md-surface-container-high); }
-html.pc .settings-view .card > label.switch-row:hover::before, html.pc .settings-view .card > label.switch-row:hover + :is(.row, .switch-row)::before { background: transparent; }
-html.pc .settings-view .card > .row > .grow > span:first-child { display: block; font-size: 16.5px; line-height: 24px; font-weight: 500; color: var(--md-on-surface); }
-html.pc .settings-view .card > .row > .grow > small { display: block; margin-top: 4px; font-size: 15.5px; line-height: 22px; color: var(--md-on-surface-variant); }
-html.pc .settings-view .card > :is(.row, .switch-row) > span:first-child { flex: 1 1 auto; min-width: 0; font-size: 16.5px; line-height: 24px; font-weight: 500; letter-spacing: -0.1px; color: var(--md-on-surface); }
-html.pc[dir='rtl'] .settings-view .card > :is(.row, .switch-row) > span:first-child { letter-spacing: 0; }
-html.pc .settings-view .card > :is(.row, .switch-row) > span:first-child > small { display: block; max-inline-size: 66ch; margin-top: 4px; font-size: 15.5px; line-height: 22px; font-weight: 400; color: var(--md-on-surface-variant); opacity: 1; }
-html.pc .settings-view .card > .row > :not(span):last-child { flex: 0 1 auto; max-inline-size: 320px; }
-html.pc .settings-view .card > .row > :is(.pick-btn, .btn, input[type=number], input[type=text]):last-child { min-block-size: 44px; }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) + :is(.row, .switch-row)::before { content: ''; position: absolute; inset-block-start: 0; inset-inline: var(--kset-row-pad); block-size: 1px; background: var(--kset-hairline); }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row { cursor: pointer; }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row:hover { background: var(--md-surface-container-high); }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row:hover::before, html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row:hover + :is(.row, .switch-row)::before { background: transparent; }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > .grow > span:first-child { display: block; font-size: 16.5px; line-height: 24px; font-weight: 500; color: var(--md-on-surface); }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > .grow > small { display: block; margin-top: 4px; font-size: 15.5px; line-height: 22px; color: var(--md-on-surface-variant); }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child { flex: 1 1 auto; min-width: 0; font-size: 16.5px; line-height: 24px; font-weight: 500; letter-spacing: -0.1px; color: var(--md-on-surface); }
+html.pc[dir='rtl'] .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child { letter-spacing: 0; }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child > small { display: block; max-inline-size: 66ch; margin-top: 4px; font-size: 15.5px; line-height: 22px; font-weight: 400; color: var(--md-on-surface-variant); opacity: 1; }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > :not(span):last-child { flex: 0 1 auto; max-inline-size: 320px; }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > :is(.pick-btn, .btn, input[type=number], input[type=text]):last-child { min-block-size: 44px; }
 html.pc .settings-view .card .row > .pick-btn { width: auto; flex: 0 1 auto; min-width: 200px; max-width: 320px; padding: 0 12px 0 14px; border-radius: 10px; font-size: 14px; background: var(--md-surface-container-high); }
 html.pc .settings-view .card .row > .pick-btn:hover { background: color-mix(in srgb, var(--md-on-surface) 10%, var(--md-surface-container-high)); }
 html.pc .settings-view .card .row > :is(input[type=number], input[type=text]) { border-radius: 10px; }
 /* (A narrower window: a row's control goes under its text; a switch stays beside it.) */
 @media (max-width: 1099px) {
-  html.pc .settings-view .card > .row:not([hidden]):not(.switch-row) { flex-wrap: wrap; }
-  html.pc .settings-view .card > .row:not(.switch-row) > span:first-child { flex-basis: 100%; }
-  html.pc .settings-view .card > .row:not(.switch-row) > :not(span):last-child { margin-inline-start: 0; }
+  html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not([hidden]):not(.switch-row) { flex-wrap: wrap; }
+  html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not(.switch-row) > span:first-child { flex-basis: 100%; }
+  html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not(.switch-row) > :not(span):last-child { margin-inline-start: 0; }
 }
 
 /* ---------- a page shown: its sections rise in, one after another ---------- */
@@ -124,4 +123,116 @@ html.pc .settings-body > .card.kset-cascade > :nth-child(n + 6) { animation-dela
 @media (prefers-reduced-motion: reduce) {
   html.pc .settings-body > .card.kset-cascade > *, .kset-expand { animation: none; }
   .kset-category-caret { transition: none; }
+}
+
+/* ---------- the Player's sub-groups: each a page of its own, its rows flat like any page's ---------- */
+html.pc .settings-view .set-subs.pc { display: block; }
+html.pc .settings-view .set-subs.pc > .set-sub { background: none; border-radius: 0; overflow: visible; }
+html.pc .settings-view .set-subs.pc > .set-sub > .set-sub-head { display: none; }
+html.pc .settings-view .set-subs.pc :is(.set-sub-body, .pp-part, .pp-group, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows) { padding: 0; margin-inline: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+html.pc .settings-view .set-sub-body > * + *, html.pc .settings-view :is(.kt-set-rows, .ext-settings, .kt-buffer-rows, .pp-group) > :not(.row, .switch-row) + :is(.row, .switch-row) { margin-block-start: 20px; }
+html.pc .settings-view :is(.set-sub-body, .kt-set-rows, .ext-settings, .kt-buffer-rows, .pp-group) > :not(h3) + h4 { margin-block-start: 36px; }
+
+/* ---------- the controls ---------- */
+html.pc .settings-view {
+  --kset-ctl-h: 44px; --kset-edge-soft: color-mix(in srgb, var(--md-outline-variant) 60%, transparent);
+}
+/* a switch: a 52 × 32 pill, a 26 px knob 3 px in, 20 px of travel */
+html.pc .settings-view :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox]) {
+  width: 52px; height: 32px; border: 0; border-radius: 999px; background: var(--md-outline-variant); transition: background-color 140ms ease-out;
+}
+html.pc .settings-view :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox])::before {
+  top: 3px; inset-inline-start: 3px; width: 26px; height: 26px; transform: none; background: var(--md-surface); transition: inset-inline-start 140ms ease-out, background-color 140ms ease-out;
+}
+html.pc .settings-view :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox]):checked { background: var(--md-primary); }
+html.pc .settings-view :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox]):checked::before { inset-inline-start: 23px; width: 26px; height: 26px; background: var(--md-on-primary); }
+
+/* a segmented choice: a well with a mark that slides to the choice */
+html.pc .settings-view .card .segmented { position: relative; display: inline-flex; flex-wrap: wrap; gap: 2px; inline-size: fit-content; max-inline-size: 100%; padding: 4px; border-radius: 10px; background: var(--md-surface-container-high); box-sizing: border-box; }
+html.pc .settings-view .card .segmented > button { position: relative; z-index: 1; flex: 0 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--kset-ctl-h); height: auto; padding: 0 16px; border-radius: 6px; background: transparent; color: var(--md-on-surface-variant); font-size: 15px; font-weight: 600; transition: color 200ms ease-out; transform: none; }
+html.pc .settings-view .card .segmented > button:hover { background: transparent; color: var(--md-on-surface); }
+html.pc .settings-view .card .segmented > button:is([aria-pressed='true'], [aria-checked='true']) { background: transparent; color: var(--md-on-primary); border-radius: 6px; }
+html.pc .settings-view .card .segmented:not(.kset-seg) > button:is([aria-pressed='true'], [aria-checked='true']) { background: var(--md-primary); }
+html.pc .settings-view .card .segmented > button svg { width: 18px; height: 18px; }
+.kset-seg-thumb { position: absolute; z-index: 0; border-radius: 6px; background: var(--md-primary); opacity: 0; pointer-events: none; }
+
+/* a dropdown: the choice and a chevron, 44 px */
+html.pc .settings-view .card .row > .pick-btn { min-height: var(--kset-ctl-h); height: auto; padding-inline: 14px 12px; font-size: 15px; font-weight: 500; }
+html.pc .settings-view .card .row > .pick-btn:hover { background: var(--md-surface-container-highest); }
+html.pc .settings-view .card .row > .pick-btn > svg { width: 16px; height: 16px; stroke-width: 2; color: var(--md-on-surface-variant); }
+
+/* buttons: plain (an edge, quiet until hovered), filled in the accent, a dangerous one quiet until hovered */
+html.pc .settings-view .card .btn { height: var(--kset-ctl-h); min-height: var(--kset-ctl-h); padding: 0 16px; gap: 8px; border-radius: 10px; font-size: 15px; font-weight: 600; line-height: 1; box-sizing: border-box; transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out, opacity 120ms ease-out; }
+html.pc .settings-view .card .btn:is(.tonal, .danger, :not(.primary, .filled, .text)) { border: 1px solid var(--kset-edge-soft); background: var(--md-surface-container-high); color: var(--md-on-surface-variant); }
+html.pc .settings-view .card .btn:is(.tonal, :not(.primary, .filled, .text, .danger)):hover:not(:disabled) { border-color: var(--md-outline-variant); background: var(--md-surface-container-highest); color: var(--md-on-surface); }
+html.pc .settings-view .card .btn:is(.primary, .filled) { border: 0; background: var(--md-primary); color: var(--md-on-primary); }
+html.pc .settings-view .card .btn:is(.primary, .filled):hover:not(:disabled) { opacity: .9; }
+html.pc .settings-view .card .btn.text { border: 0; background: transparent; color: var(--md-primary); }
+html.pc .settings-view .card .btn.text:hover:not(:disabled) { background: var(--md-surface-container-high); }
+html.pc .settings-view .card .btn.danger:hover:not(:disabled) { border-color: color-mix(in srgb, var(--md-error) 40%, transparent); background: var(--md-surface-container-high); color: var(--md-error); }
+html.pc .settings-view .card .btn:active:not(:disabled) { transform: scale(.97); }
+html.pc .settings-view .card .btn:disabled { opacity: .45; }
+html.pc .settings-view .card .btn svg { width: 18px; height: 18px; }
+/* (A row of buttons keeps them one width: a long name wraps inside its button.) */
+html.pc .settings-view .card .row-actions > .btn { min-width: 0; height: auto; padding-block: 6px; white-space: normal; text-align: center; line-height: 1.25; }
+
+/* a field: 44 px on the raised surface, brighter with the accent edge while typed in */
+html.pc .settings-view .card :is(.row > input:is([type=number], [type=text], [type=url], [type=password], [type=search]), .field > input:not([type=checkbox], [type=range], [type=color]), .field > textarea, .sync-secret-row) {
+  min-block-size: var(--kset-ctl-h); padding-inline: 14px; border: 1px solid var(--kset-edge-soft); border-radius: 10px; background: var(--md-surface-container-high); color: var(--md-on-surface); font-size: 16.5px; box-sizing: border-box; outline: none; box-shadow: none; transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+html.pc .settings-view .card :is(.row > input, .field > input, .field > textarea):not([type=checkbox], [type=range], [type=color]):focus, html.pc .settings-view .card .sync-secret-row:focus-within { background: var(--md-surface-container-highest); border-color: var(--md-primary); }
+html.pc .settings-view .card :is(.row > input, .field > input, .field > textarea)::placeholder { color: var(--md-on-surface-variant); opacity: .8; }
+html.pc .settings-view .card .row > input:is([type=number], [type=text], [type=url], [type=password]) { block-size: var(--kset-ctl-h); }
+/* a secret: the eye inside the field, at its end */
+html.pc .settings-view .card .sync-secret-row { display: flex; align-items: center; gap: 8px; padding-inline: 14px 0; }
+html.pc .settings-view .card .sync-secret-row > input { flex: 1 1 auto; min-inline-size: 0; block-size: calc(var(--kset-ctl-h) - 2px); min-block-size: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; font: inherit; color: inherit; }
+html.pc .settings-view .card .sync-secret-row > .sync-eye { flex: none; inline-size: var(--kset-ctl-h); block-size: calc(var(--kset-ctl-h) - 2px); min-block-size: 0; border-radius: 0 9px 9px 0; color: var(--md-on-surface-variant); }
+html.pc[dir='rtl'] .settings-view .card .sync-secret-row > .sync-eye { border-radius: 9px 0 0 9px; }
+html.pc .settings-view .card .sync-secret-row > .sync-eye:hover { color: var(--md-on-surface); background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
+
+/* a slider: a 14 px well filled in the accent up to the value, a pill of a thumb, the value at the end */
+html.pc .settings-view .row > .kset-slider-box:last-child { display: flex; align-items: center; gap: 12px; flex: 0 1 320px; inline-size: 320px; min-inline-size: 200px; }
+html.pc .settings-view .kset-slider { -webkit-appearance: none; appearance: none; flex: 1 1 auto; min-inline-size: 0; height: var(--kset-ctl-h); margin: 0; background: transparent; cursor: pointer; outline: none; --kset-well: color-mix(in srgb, var(--md-on-surface) 9%, var(--md-surface)); }
+html.pc .settings-view .kset-slider::-webkit-slider-runnable-track { height: 14px; border-radius: 999px; background: linear-gradient(to right, var(--md-primary) 0 var(--fill, 0%), var(--kset-well) var(--fill, 0%) 100%); }
+html.pc[dir='rtl'] .settings-view .kset-slider::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--md-primary) 0 var(--fill, 0%), var(--kset-well) var(--fill, 0%) 100%); }
+html.pc .settings-view .kset-slider::-moz-range-track { height: 14px; border-radius: 999px; background: var(--kset-well); }
+html.pc .settings-view .kset-slider::-moz-range-progress { height: 14px; border-radius: 999px; background: var(--md-primary); }
+html.pc .settings-view .kset-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 11px; height: 28px; margin-top: -7px; border: 3px solid var(--md-surface); border-radius: 999px; background: var(--md-on-surface); box-sizing: content-box; transition: transform 150ms ease-out; }
+html.pc .settings-view .kset-slider::-moz-range-thumb { width: 11px; height: 28px; border: 3px solid var(--md-surface); border-radius: 999px; background: var(--md-on-surface); transition: transform 150ms ease-out; }
+html.pc .settings-view .kset-slider:hover::-webkit-slider-thumb { transform: scale(1.12); }
+html.pc .settings-view .kset-slider:active::-webkit-slider-thumb { transform: scale(.94); }
+html.pc .settings-view .kset-slider:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+html.pc .settings-view .kset-slider-value { flex: none; inline-size: 64px; text-align: end; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); }
+
+/* the focus ring */
+html.pc .settings-view .card :is(button, .btn, .pick-btn, input, select, textarea, a):focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+
+/* ---------- the rail's search: its finds in place of the bands ---------- */
+.kset-rail-nav[hidden] { display: none; }
+.kset-rail-results { display: flex; flex-direction: column; gap: 2px; margin-inline: 8px; }
+.kset-rail-band-title { margin: 4px 0 3px; padding-inline-start: 11px; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--md-on-surface-variant); }
+.kset-rail-band-title.is-spaced { margin-block-start: 14px; }
+[dir='rtl'] .kset-rail-band-title { letter-spacing: 0; }
+.kset-rail-kid { display: flex; align-items: center; gap: 14px; inline-size: 100%; min-block-size: 48px; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--md-on-surface-variant); text-align: start; cursor: pointer; font: 500 14.5px/20px var(--font-ui); transition: background 150ms ease-out, color 150ms ease-out; }
+.kset-rail-kid:hover { color: var(--md-on-surface); background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
+.kset-rail-kid.is-on { color: var(--md-on-surface); background: color-mix(in srgb, var(--md-on-surface) 9%, transparent); font-weight: 600; }
+.kset-rail-kid.is-on > .kset-category-icon { color: var(--md-primary); }
+.kset-rail-kid:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.kset-rail-stack { display: flex; flex-direction: column; gap: 1px; min-inline-size: 0; }
+.kset-rail-stack > .kset-rail-label { font-size: 14.5px; line-height: 1.2; }
+.kset-rail-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--md-on-surface-variant); }
+.kset-rail-empty { margin: 12px 12px 4px; font-size: 14px; color: var(--md-on-surface-variant); }
+
+/* a setting jumped to: a short glow in the accent colour */
+.kset-jumped { border-radius: 14px; animation: kset-jump 1400ms ease-in-out forwards; }
+@keyframes kset-jump {
+  0% { background-color: color-mix(in srgb, var(--md-primary) 11%, transparent); box-shadow: 0 0 0 0 color-mix(in srgb, var(--md-primary) 44%, transparent); }
+  12% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-primary) 44%, transparent); }
+  26% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-primary) 34%, transparent); }
+  64% { background-color: color-mix(in srgb, var(--md-primary) 7%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-primary) 24%, transparent); }
+  100% { background-color: transparent; box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kset-jumped { animation: kset-jump 700ms linear forwards; }
+  html.pc .settings-view :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox], .switch-row input[type=checkbox]::before) { transition: none; }
 }

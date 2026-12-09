@@ -1,6 +1,8 @@
 // Settings on a computer: one section at a time, picked from the side rail's bands (and kept in the address); a search
-// looks through every section; the phone's own rows (Android's notification access, the old storage move) are not
-// shown on a computer; the Player has one section, not «Player» and «Player settings». A phone keeps folding cards.
+// lists its finds in the rail (pages, then settings; Enter, Escape) and the page stays; the phone's own rows (Android's
+// notification access, the old storage move) are not shown on a computer; the Player's sub-groups are pages of their own
+// (#/settings/player/<sub>), not «Player» and «Player settings». The controls: a 52 × 32 switch, 44 px controls, no
+// yellow-to-orange anywhere (light, dark, glass); the side menu's width chosen in Appearance. A phone keeps folding cards.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
@@ -19,8 +21,8 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     let v = await shown(); check(`${lang}: one section shown`, v.length === 1, v);
     // (The rail: every section once, in its band; a band opens and shuts; the page's name is the title.)
     const pick = async (id) => { if (!(await p.isVisible(`.kset-rail [data-sec="${id}"]`))) await p.click(`.kset-rail-band:has([data-sec="${id}"]) > .kset-rail-category`); await p.click(`.kset-rail [data-sec="${id}"]`); };
-    const once = await p.evaluate(() => { const ids = [...document.querySelectorAll('.settings-body > .card')].map((c) => c.id); const rail = [...document.querySelectorAll('.kset-rail [data-sec]')].map((x) => x.dataset.sec); return { ids, missing: ids.filter((i) => rail.filter((r) => r === i).length !== 1), extra: rail.filter((r) => !ids.includes(r)) }; });
-    check(`${lang}: every section in the rail exactly once`, once.ids.length > 10 && !once.missing.length && !once.extra.length, once);
+    const once = await p.evaluate(() => { const ids = [...document.querySelectorAll('.settings-body > .card')].map((c) => c.id); const rail = [...document.querySelectorAll('.kset-rail [data-sec]')].map((x) => x.dataset.sec); const subs = rail.filter((r) => r.startsWith('player/')); return { ids, subs, missing: ids.filter((i) => i !== 'player' && rail.filter((r) => r === i).length !== 1), extra: rail.filter((r) => !ids.includes(r.split('/')[0])), dup: rail.length - new Set(rail).size }; });
+    check(`${lang}: every section in the rail exactly once (the Player as its sub-groups)`, once.ids.length > 10 && !once.missing.length && !once.extra.length && !once.dup && once.subs.length >= 4 && !once.ids.includes('playerprefs'), once);
     const band = '.kset-rail-band[data-band="appearance"] > .kset-rail-category';
     const ex0 = await p.getAttribute(band, 'aria-expanded'); await p.click(band); const ex1 = await p.getAttribute(band, 'aria-expanded'); const vis = await p.isVisible('#kset-band-appearance [data-sec="appearance"]'); await p.click(band); const ex2 = await p.getAttribute(band, 'aria-expanded');
     check(`${lang}: a band opens and shuts`, ex0 === 'false' && ex1 === 'true' && vis && ex2 === 'false', { ex0, ex1, vis, ex2 });
@@ -32,13 +34,56 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     check(`${lang}: no phone-only rows`, !/Android hides|أندرويد يخفيها|Download\/Kurokawa\b.*Move/.test(txt) && !(await p.$('.settings-body .card[id="downloads"] button:has-text("Move to")')));
     const navs = await p.$$eval('.kset-rail [data-sec]', (e) => e.map((x) => x.textContent.trim()));
     check(`${lang}: one Player section`, !navs.some((x) => /Player settings|إعدادات المشغّل/.test(x)), navs);
-    await p.fill('.settings-search', lang === 'ar' ? 'السمة' : 'theme'); await p.waitForTimeout(200); v = await shown();
-    check(`${lang}: search looks through every section`, v.length >= 1 && !v.includes('downloads') && !(await p.$('.settings-body.pc-one')), v);
-    await p.fill('.settings-search', ''); await p.waitForTimeout(150); v = await shown(); check(`${lang}: cleared: back to the section`, v.length === 1 && v[0] === 'downloads', v);
+    // (The search: its finds in the rail — pages, then settings, at most 24, each with where it lives —, the page as it was.)
+    await p.fill('.settings-search', lang === 'ar' ? 'اللغة' : 'theme'); await p.waitForTimeout(200); v = await shown();
+    const res = await p.evaluate(() => { const r = document.querySelector('.kset-rail-results'); const kids = [...(r?.querySelectorAll('.kset-rail-kid') ?? [])]; return { shown: !!r && !r.hidden, bands: !document.querySelector('.kset-rail-nav:not(.kset-rail-results):not([hidden])'), n: kids.length, where: kids.every((k) => k.querySelector('.kset-rail-where')?.textContent.trim()), heads: [...r.querySelectorAll('.kset-rail-band-title')].length }; });
+    check(`${lang}: search lists its finds in the rail, the page stays`, v.length === 1 && v[0] === 'downloads' && res.shown && res.bands && res.n >= 1 &&res.where && res.heads >= 1, { v, res });
+    await p.fill('.settings-search', 'e'); await p.waitForTimeout(200);
+    const capped = (await p.$$('.kset-rail-results .kset-rail-kid')).length;
+    const nSet = await p.evaluate(() => { const h = [...document.querySelectorAll('.kset-rail-results > h2')].pop(); let n = 0; for (let e = h?.nextElementSibling; e; e = e.nextElementSibling) n++; return n; });
+    check(`${lang}: at most 24 settings listed`, capped > 0 && nSet <= 24, { capped, nSet });
+    await p.fill('.settings-search', 'zzqxv'); await p.waitForTimeout(200);
+    check(`${lang}: nothing found says so`, (await p.isVisible('.kset-rail-empty')) && (await p.$$('.kset-rail-results .kset-rail-kid')).length === 0);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(150); v = await shown();
+    check(`${lang}: Escape lets the search go, the bands back`, (await p.inputValue('.settings-search')) === '' && v.length === 1 && v[0] === 'downloads' && (await p.isVisible('.kset-rail-band')) && !(await p.isVisible('.kset-rail-results')), v);
+    await p.fill('.settings-search', lang === 'ar' ? 'تخزينٌ مؤقّت مخصَّص' : 'buffer'); await p.waitForTimeout(200); await p.press('.settings-search', 'Enter'); await p.waitForTimeout(300); v = await shown();
+    const jumped = await p.evaluate(() => ({ lit: !!document.querySelector('.kset-jumped'), hash: location.hash, sub: [...document.querySelectorAll('.set-sub:not([hidden])')].map((x) => x.dataset.sub) }));
+    check(`${lang}: Enter opens the first find, lit in the accent`, v[0] === 'player' && jumped.lit && /#\/settings\/player\/[a-z]+$/.test(jumped.hash) && jumped.sub.length === 1, { v, jumped });
+    // (The Player's sub-groups: each a page, its name the title, its address kept.)
+    await p.goto(base + '#/settings/player/skipping'); await p.waitForSelector('.kset-rail [data-sec]', { state: 'attached' }); await p.waitForTimeout(400);
+    const sk = await p.evaluate(() => ({ subs: [...document.querySelectorAll('#player .set-sub:not([hidden])')].map((x) => x.dataset.sub), heads: [...document.querySelectorAll('#player .set-sub-head')].filter((x) => x.offsetParent).length, on: document.querySelector('.kset-rail [aria-current="page"]')?.dataset.sec, title: document.querySelector('.settings-view > .topbar .title').textContent.trim(), bg: getComputedStyle(document.querySelector('#player .set-sub:not([hidden])')).backgroundColor }));
+    check(`${lang}: a Player sub-group is a page of its own`, sk.subs.join() === 'skipping' && !sk.heads && sk.on === 'player/skipping' && sk.title.length > 0 && /rgba\(0, 0, 0, 0\)|transparent/.test(sk.bg), sk);
+    await pick('player/decoding'); await p.waitForTimeout(200);
+    check(`${lang}: the rail picks a sub-group`, /#\/settings\/player\/decoding$/.test(p.url()) && (await p.$$eval('#player .set-sub:not([hidden])', (e) => e.map((x) => x.dataset.sub).join())) === 'decoding');
     // A row's choice: on its line, the control at the end, not a bar across the page.
     await pick('general'); await p.waitForTimeout(200);
     const r = await p.evaluate(() => { const row = [...document.querySelectorAll('#general .row')].find((x) => x.querySelector('.pick-btn')); const a = row.querySelector('span').getBoundingClientRect(), b = row.querySelector('.pick-btn').getBoundingClientRect(); return { same: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 12, w: b.width, rw: row.getBoundingClientRect().width }; });
     check(`${lang}: a choice sits at the row's end`, r.same && r.w < r.rw / 2, r);
+    // (The controls: a 52 × 32 switch with a 26 px knob, the controls 44 px high.)
+    const ctl = await p.evaluate(() => { const sw = document.querySelector('#general .switch-row input[type=checkbox]'); const s = sw.getBoundingClientRect(); const k = getComputedStyle(sw, '::before');
+      const hs = [...document.querySelectorAll('#general .row > :is(.pick-btn, .btn)')].filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().height)); return { w: s.width, h: s.height, knob: k.width, hs }; });
+    check(`${lang}: a switch 52 × 32, the controls 44 px`, ctl.w === 52 && ctl.h === 32 && ctl.knob === '26px' && ctl.hs.length >= 2 && ctl.hs.every((x) => x === 44), ctl);
+    // (Appearance: the side menu slim or wide, at once, kept in the menu's own key.)
+    await pick('appearance'); await p.waitForTimeout(200);
+    const wide = await p.evaluate(async () => { const b = (v) => document.querySelector(`.rail-width-row [data-rail-width="${v}"]`); const a0 = document.documentElement.classList.contains('rail-mini') && b('slim')?.getAttribute('aria-checked') === 'true';
+      b('wide').click(); await new Promise((r) => setTimeout(r, 50)); const a1 = !document.documentElement.classList.contains('rail-mini') && localStorage.getItem('kt.rail.mini') === '0' && b('wide').getAttribute('aria-checked') === 'true';
+      b('slim').click(); await new Promise((r) => setTimeout(r, 50)); const a2 = document.documentElement.classList.contains('rail-mini') && localStorage.getItem('kt.rail.mini') === '1'; return { a0, a1, a2 }; });
+    check(`${lang}: the side menu slim or wide`, wide.a0 && wide.a1 && wide.a2, wide);
+    await ctx.close();
+  }
+  // No yellow, amber or orange in Settings: light, dark and glass, every part with a colour of its own.
+  for (const [theme, mode] of [['classic', 'light'], ['classic', 'dark'], ['frost', 'dark']]) {
+    const ctx = await br.newContext({ viewport: { width: 1366, height: 768 } }); const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
+    await ctx.route(/raw\.githubusercontent\.com/, (r) => r.fulfill({ status: 404 }));
+    await p.addInitScript(([theme, mode]) => { localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], theme, uiMode: mode }));
+      window.kurokawaTools = new Proxy({ platform: 'desktop', available: true, os: 'win32', list: async () => [], onTasks: () => () => {} }, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => undefined) }); }, [theme, mode]);
+    const warm = [];
+    for (const page of ['general', 'sounds', 'player/playback', 'player/subtitles', 'downloads']) {
+      await p.goto(base + '#/settings/' + page); await p.waitForSelector('.kset-rail [data-sec]', { state: 'attached' }); await p.waitForTimeout(500);
+      warm.push(...await p.evaluate((page) => { const hue = (c) => { const m = /rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?/.exec(c); if (!m || (m[4] !== undefined && +m[4] < 0.1)) return null; const [r, g, b] = [m[1], m[2], m[3]].map((x) => x / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx - mn < 0.12) return null; const d = mx - mn; let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; return h < 0 ? h + 360 : h; };
+        const out = []; for (const e of document.querySelectorAll('.settings-view .kset-rail *, .settings-view .settings-body .card:not([hidden]) *')) { if (!e.getClientRects().length || e.closest('.theme-card, .accent-swatches, .usage, svg')) continue; const cs = getComputedStyle(e); for (const k of ['backgroundColor', 'color', 'borderTopColor']) { if (k === 'borderTopColor' && cs.borderTopWidth === '0px') continue; const h = hue(cs[k]); if (h !== null && h >= 20 && h <= 60) out.push(`${page} ${e.tagName.toLowerCase()}.${[...e.classList].join('.')} ${k} ${cs[k]}`); } } return out.slice(0, 5); }, page));
+    }
+    check(`${theme}-${mode}: no yellow, amber or orange`, !warm.length, warm);
     await ctx.close();
   }
   // A phone: the folding list as before.

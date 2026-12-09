@@ -2171,7 +2171,7 @@ html.pc .kt-buf-num, html.pc .settings-view .card .row > input.kt-buf-num[type=n
 .kt-seg-addr { min-height: 48px; box-sizing: border-box; width: 100%; }
 html.pc .kt-seg-addr { min-height: 40px; } html.pc .kt-skip-rows > .switch-row, html.pc .kt-next-rows > .switch-row { min-height: 40px; }
 .kt-skip-keys { margin: 4px 0 8px; }
-.settings-view .kt-next-rows .row > .pick-btn { min-height: 48px; } html.pc .settings-view .card .kt-next-rows .row > .pick-btn { min-height: 40px; height: auto; }
+.settings-view .kt-next-rows .row > .pick-btn { min-height: 48px; }
 .kt-seg-addr-row { display: flex; gap: 8px; align-items: center; } .kt-seg-addr-row > .kt-seg-addr { flex: 1 1 auto; min-width: 0; }
 .kt-seg-reset { min-height: 48px; flex: 0 0 auto; } html.pc .kt-seg-reset { min-height: 40px; }
 /* P08: Settings → Player → While playing: the same heights as the skip rows. */
@@ -2179,7 +2179,7 @@ html.pc .kt-seg-addr { min-height: 40px; } html.pc .kt-skip-rows > .switch-row, 
 .kt-dec-rows > .switch-row { min-height: 48px; box-sizing: border-box; padding-block: 6px; } html.pc .kt-dec-rows > .switch-row { min-height: 40px; }
 .kt-dec-rows > .kt-dec-pc-hint { margin: 0 0 6px; }
 .kt-dec-reset-row { display: flex; justify-content: flex-end; margin-top: 10px; } .kt-dec-reset-row > .btn { min-height: 48px; } html.pc .kt-dec-reset-row > .btn { min-height: 40px; }
-.settings-view .kt-extra-rows .row > .pick-btn, .settings-view .kt-dec-rows .row > .pick-btn { min-height: 48px; } html.pc .settings-view .card .kt-extra-rows .row > .pick-btn, html.pc .settings-view .card .kt-dec-rows .row > .pick-btn { min-height: 40px; height: auto; }
+.settings-view .kt-extra-rows .row > .pick-btn, .settings-view .kt-dec-rows .row > .pick-btn { min-height: 48px; }
 /* (UIHUNT2 «rtl-mirror»: Back points the way the page came from — right in Arabic — on every screen, from one place.) */
 :is([data-icon='back'], [data-icon='chevronLeft'], [data-icon='chevronRight']):dir(rtl) > svg { transform: scaleX(-1); } /* (and «previous / next» chevrons the same: the reading direction's way, inside a dir=ltr strip left as drawn) */
 /* (UIHUNT2 «tiny-text»: the browser's «smaller» under a 13 px line was 10.8 px — readable text is never under 12 px.) */

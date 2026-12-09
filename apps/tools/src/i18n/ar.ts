@@ -5317,7 +5317,6 @@ export const ar: Partial<Strings> = {
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "تنزيل الموسم",
   sdlHint: "اختر مجموعة إصدار واحدة: كل حلقة صدرت تُطابَق وتُنزَّل منها، وما ينقصها يُؤخذ من التالية الأفضل.",
-  sdlSearching: "يبحث في {n} مواضع…",
   sdlGroupsFound: "المجموعات الموجودة: {n}",
   sdlSmart: "اختيار ذكي",
   sdlGroup: "مجموعة الإصدار",
@@ -5351,6 +5350,24 @@ export const ar: Partial<Strings> = {
   sdlNone: "لا يغطي أيّ إصدار واحد هذا الموسم.",
   sdlNoneHint: "لم يُعثر بعد على إصدارات حلقات له. ما زال بإمكانك جلب الحلقات واحدة تلو الأخرى، أو البحث من جديد.",
   sdlOneByOne: "تنزيل حلقة حلقة",
+  sdlPrefer: "المجموعات المفضّلة",
+  sdlPreferHint: "بالترتيب، تفصل بينها فواصل. يجرّبها الاختيار الذكي أولًا؛ يكفي جزء من الاسم.",
+  sdlPreferUnknown: "غير موجودة لهذا العمل:",
+  sdlChoice1: "اختيارك الأول",
+  sdlChoice2: "اختيارك الثاني",
+  sdlChoice3: "اختيارك الثالث",
+  sdlChoiceN: "اختيارك رقم {n}",
+  sdlChoiceNone: "لا تُصدر أيٌّ من مجموعاتك هذا العمل",
+  sdlSearchingStart: "يسأل مصادرك…",
+  sdlSearchingN: "يبحث في مصادرك: {n} من {m}…",
+  sdlSources: "المصادر",
+  sdlSourceFailed: "فشل ({why})",
+  sdlShowMore: "عرض المزيد",
+  sdlPickCount: "الإصدارات: {n} من {m} مجموعة",
+  sdlFrom: "المصدر:",
+  sdlNoSources: "لا يوجد مصدر تورنت مثبّت",
+  sdlNoSourcesHint: "يبحث تنزيل الموسم في مصادر التورنت التي تضيفها. أضف مصدرًا من الإضافات ثم عُد.",
+  sdlOpenAddons: "فتح الإضافات",
   // (SDL) END
   // (EPDL) Episode download ring (src/views/epDlButton.ts)
   epDlStart: "تنزيل",
@@ -5359,4 +5376,39 @@ export const ar: Partial<Strings> = {
   epDlPaused: "متوقف عند {p}٪ · انقر للاستئناف",
   epDlRetry: "تعذّر التنزيل · انقر لإعادة المحاولة",
   // (EPDL) END
+  // (KSET) Settings on a computer: the rail's search, the side menu's width (src/views/settingsPc.ts)
+  setSearchPages: "الصفحات",
+  setSearchEmpty: "لا إعدادات تطابق ذلك.",
+  railWidth: "عرض الشريط الجانبي",
+  railWidthHint: "نحيف: الرموز فقط. عريض: الرموز مع أسمائها.",
+  railSlim: "نحيف",
+  railWide: "عريض",
+  // (KSET) END
+  // (PCX) The computer player's bars (src/player/pc/*)
+  pcxSeasonEp: "الموسم {s} · الحلقة {e}",
+  pcxForward: "تقديم",
+  pcxBackN: "رجوع {n} ثوانٍ",
+  pcxFwdN: "تقديم {n} ثوانٍ",
+  pcxMoreOptions: "انقر بالزر الأيمن أو اضغط مطولًا لخيارات أكثر",
+  pcxChangeSteps: "تغيير خطوات التنقل",
+  pcxSeekStep: "خطوة التنقل",
+  pcxShortSeek: "تنقل قصير",
+  pcxLongSeek: "تنقل طويل",
+  pcxShorter: "أقصر",
+  pcxLonger: "أطول",
+  pcxNs: "{n} ث",
+  pcxNSeconds: "{n} ثوانٍ",
+  pcxUnmute: "إلغاء الكتم",
+  scSeekFwdShort: "تقديم قليلًا",
+  scSeekBackShort: "رجوع قليلًا",
+  ppSeekStepBack: "خطوة الرجوع",
+  ppSeekStepFwd: "خطوة التقديم",
+  // (PCX) END
+  // (SUBFIX) styled subtitles, encodings
+  subAssPlain: "تعذّر تحميل عارض الترجمات المنسّقة هنا: تظهر نصًّا عاديًّا.",
+  subCpCyrillic: "السيريلية",
+  subCpCentralEu: "أوروبا الوسطى",
+  subCpHebrew: "العبرية",
+  subCpThai: "التايلاندية",
+  // (SUBFIX) END
 };

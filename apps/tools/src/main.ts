@@ -132,6 +132,7 @@ function fitRail(): void {
   document.documentElement.classList.toggle('rail-mini', chosen !== '0');
 }
 window.addEventListener('resize', () => { if (isPc()) fitRail(); }, { passive: true });
+window.addEventListener('kt-rail', fitRail);
 function placeNav(): void {
   nav?.remove(); nav = buildNav(); nav.dataset.addons = navKey(getSettings()); nav.dataset.count = String(nav.querySelectorAll('[data-dest]').length);
   document.documentElement.classList.toggle('pc', isPc()); if (isPc()) { fitRail(); void import('./ui/pcShell').then((m) => m.startPcShell(nav!)); }

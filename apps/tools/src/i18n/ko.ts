@@ -4231,7 +4231,6 @@ export const ko: Partial<Strings> = {
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "시즌 다운로드",
   sdlHint: "릴리스 그룹 하나를 고르면 공개된 모든 화를 그 그룹에서 맞춰 내려받고, 빠진 화는 다음으로 좋은 그룹에서 가져옵니다.",
-  sdlSearching: "{n}곳에서 찾는 중…",
   sdlGroupsFound: "그룹 {n}개 찾음",
   sdlSmart: "스마트 선택",
   sdlGroup: "릴리스 그룹",
@@ -4265,6 +4264,24 @@ export const ko: Partial<Strings> = {
   sdlNone: "이 시즌 전체를 담은 릴리스가 없습니다.",
   sdlNoneHint: "아직 화별 릴리스를 찾지 못했습니다. 한 화씩 받거나 다시 검색할 수 있습니다.",
   sdlOneByOne: "한 화씩 다운로드",
+  sdlPrefer: "선호 그룹",
+  sdlPreferHint: "순서대로 쉼표로 구분해 입력하세요. 스마트 선택이 먼저 시도합니다. 이름 일부만 써도 됩니다.",
+  sdlPreferUnknown: "이 작품에서는 찾을 수 없음:",
+  sdlChoice1: "1순위 선택",
+  sdlChoice2: "2순위 선택",
+  sdlChoice3: "3순위 선택",
+  sdlChoiceN: "{n}순위 선택",
+  sdlChoiceNone: "입력한 그룹 중 이 작품을 내는 곳이 없습니다",
+  sdlSearchingStart: "소스에 묻는 중…",
+  sdlSearchingN: "소스 검색 중: {m}개 중 {n}개…",
+  sdlSources: "소스",
+  sdlSourceFailed: "실패 ({why})",
+  sdlShowMore: "더 보기",
+  sdlPickCount: "{m}개 그룹의 릴리스 {n}개",
+  sdlFrom: "소스:",
+  sdlNoSources: "설치된 토렌트 소스가 없습니다",
+  sdlNoSourcesHint: "시즌 다운로드는 추가한 토렌트 소스에서 찾습니다. 부가 기능에서 하나를 추가한 뒤 돌아오세요.",
+  sdlOpenAddons: "부가 기능 열기",
   // (SDL) END
   // (EPDL) Episode download ring (src/views/epDlButton.ts)
   epDlStart: "다운로드",
@@ -4273,4 +4290,39 @@ export const ko: Partial<Strings> = {
   epDlPaused: "{p}%에서 일시정지됨 · 탭하여 재개",
   epDlRetry: "다운로드 실패 · 탭하여 다시 시도",
   // (EPDL) END
+  // (KSET) Settings on a computer: the rail's search, the side menu's width (src/views/settingsPc.ts)
+  setSearchPages: "페이지",
+  setSearchEmpty: "일치하는 설정이 없습니다.",
+  railWidth: "사이드바 너비",
+  railWidthHint: "좁게: 아이콘만. 넓게: 아이콘과 이름.",
+  railSlim: "좁게",
+  railWide: "넓게",
+  // (KSET) END
+  // (PCX) The computer player's bars (src/player/pc/*)
+  pcxSeasonEp: "시즌 {s} · {e}화",
+  pcxForward: "앞으로",
+  pcxBackN: "{n}초 뒤로",
+  pcxFwdN: "{n}초 앞으로",
+  pcxMoreOptions: "오른쪽 클릭하거나 길게 눌러 더 많은 옵션",
+  pcxChangeSteps: "탐색 간격 변경",
+  pcxSeekStep: "탐색 간격",
+  pcxShortSeek: "짧은 탐색",
+  pcxLongSeek: "긴 탐색",
+  pcxShorter: "짧게",
+  pcxLonger: "길게",
+  pcxNs: "{n}초",
+  pcxNSeconds: "{n}초",
+  pcxUnmute: "음소거 해제",
+  scSeekFwdShort: "조금 앞으로",
+  scSeekBackShort: "조금 뒤로",
+  ppSeekStepBack: "뒤로 탐색 간격",
+  ppSeekStepFwd: "앞으로 탐색 간격",
+  // (PCX) END
+  // (SUBFIX) styled subtitles, encodings
+  subAssPlain: "스타일 자막을 불러올 수 없어 일반 텍스트로 표시합니다.",
+  subCpCyrillic: "키릴 문자",
+  subCpCentralEu: "중앙 유럽",
+  subCpHebrew: "히브리어",
+  subCpThai: "태국어",
+  // (SUBFIX) END
 };

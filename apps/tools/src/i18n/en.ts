@@ -5322,7 +5322,6 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "Download season",
   sdlHint: "Pick one release group: every episode that is out is matched and downloaded from it, and any it lacks from the next best.",
-  sdlSearching: "Looking in {n} places…",
   sdlGroupsFound: "{n} groups found",
   sdlSmart: "Smart pick",
   sdlGroup: "Release group",
@@ -5356,6 +5355,24 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   sdlNone: "No single release covers this season.",
   sdlNoneHint: "No episode releases were found for it yet. You can still fetch the episodes one at a time, or search again.",
   sdlOneByOne: "Download episode by episode",
+  sdlPrefer: "Preferred groups",
+  sdlPreferHint: "In order, separated by commas. Smart pick tries them first; part of a name is enough.",
+  sdlPreferUnknown: "Not found for this show:",
+  sdlChoice1: "your 1st choice",
+  sdlChoice2: "your 2nd choice",
+  sdlChoice3: "your 3rd choice",
+  sdlChoiceN: "your choice no. {n}",
+  sdlChoiceNone: "none of your groups release this show",
+  sdlSearchingStart: "Asking your sources…",
+  sdlSearchingN: "Searching your sources: {n} of {m}…",
+  sdlSources: "Sources",
+  sdlSourceFailed: "failed ({why})",
+  sdlShowMore: "Show more",
+  sdlPickCount: "{n} releases from {m} groups",
+  sdlFrom: "Source:",
+  sdlNoSources: "No torrent source is installed",
+  sdlNoSourcesHint: "Download season searches the torrent sources you add. Add one in Add-ons, then come back.",
+  sdlOpenAddons: "Open Add-ons",
   // (SDL) END
   // (EPDL) Episode download ring (src/views/epDlButton.ts)
   epDlStart: "Download",
@@ -5364,6 +5381,41 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   epDlPaused: "Paused at {p}% · tap to resume",
   epDlRetry: "Download failed · tap to retry",
   // (EPDL) END
+  // (KSET) Settings on a computer: the rail's search, the side menu's width (src/views/settingsPc.ts)
+  setSearchPages: "Pages",
+  setSearchEmpty: "No settings match that.",
+  railWidth: "Sidebar width",
+  railWidthHint: "Slim: icons only. Wide: icons with their names.",
+  railSlim: "Slim",
+  railWide: "Wide",
+  // (KSET) END
+  // (PCX) The computer player's bars (src/player/pc/*)
+  pcxSeasonEp: "Season {s} · Episode {e}",
+  pcxForward: "Forward",
+  pcxBackN: "Back {n} seconds",
+  pcxFwdN: "Forward {n} seconds",
+  pcxMoreOptions: "Right-click or hold for more options",
+  pcxChangeSteps: "Change seek steps",
+  pcxSeekStep: "Seek step",
+  pcxShortSeek: "Short seek",
+  pcxLongSeek: "Long seek",
+  pcxShorter: "Shorter",
+  pcxLonger: "Longer",
+  pcxNs: "{n}s",
+  pcxNSeconds: "{n} seconds",
+  pcxUnmute: "Unmute",
+  scSeekFwdShort: "Seek forward a little",
+  scSeekBackShort: "Seek back a little",
+  ppSeekStepBack: "Seek back step",
+  ppSeekStepFwd: "Seek forward step",
+  // (PCX) END
+  // (SUBFIX) styled subtitles, encodings
+  subAssPlain: "Styled subtitles could not load here: shown as plain text.",
+  subCpCyrillic: "Cyrillic",
+  subCpCentralEu: "Central European",
+  subCpHebrew: "Hebrew",
+  subCpThai: "Thai",
+  // (SUBFIX) END
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

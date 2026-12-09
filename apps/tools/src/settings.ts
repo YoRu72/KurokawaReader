@@ -208,6 +208,8 @@ export interface Settings {
   episodeCache?: { mode: 'keep' | 'watched' | 'days'; days: number };
   /** another app's review of the picks before a range is added. */
   animeReview?: boolean;
+  /** Download season: the release groups typed in order of preference (any spelling; the smart pick tries them first). */
+  seasonGroups?: string[];
   /** The TV & Movies add-on: the stream service's options, and the series followed. */
   tv?: Partial<import('./tv/torrentio').TvPrefs>;
   tvFollows?: import('./tv/library').Follow[];

@@ -1,6 +1,6 @@
-// The Player section of Settings in sub-groups — Playback, Skipping, Decoding, Sound, Subtitles, While playing —, each
-// remembered on this device: on a computer each one folds open and shut under its heading; on a phone the section is a
-// short list of the groups, one tap goes into one (a single level, a back row on top), nothing as a wall of chips.
+// The Player section of Settings in sub-groups — Playback, Skipping, Decoding, Sound, Subtitles, While playing —: on a
+// computer each one is a page of its own (the side rail's, #/settings/player/<sub>); on a phone the section is a short
+// list of the groups, one tap goes into one (a single level, a back row on top, remembered), nothing as a wall of chips.
 // The player's own preferences (player/panel.ts) are spread among them by what they are about. And the settings
 // search's «jump to»: a found row shown in its section and group, scrolled to and lit for a moment.
 import { h, icon } from '../ui/dom';
@@ -9,24 +9,25 @@ import { t } from '../i18n';
 export const PLAYER_SUBS = ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while', 'shortcuts'] as const;
 export type PlayerSub = typeof PLAYER_SUBS[number];
 const KEY = 'kt.settings.playerGroups';
-type Kept = { open?: PlayerSub[]; drill?: PlayerSub | '' };
+type Kept = { drill?: PlayerSub | '' };
 const kept = (): Kept => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Kept; } catch { return {}; } };
 const keep = (o: Kept) => { try { localStorage.setItem(KEY, JSON.stringify({ ...kept(), ...o })); } catch { /* full */ } };
-const titleOf = (id: PlayerSub): string => t(({ playback: 'ppPlayback', skipping: 'skipGroup', decoding: 'decodingGroup', sound: 'ppAudio', subtitles: 'ppSubtitles', while: 'playerExtrasGroup', shortcuts: 'scSettings' } as const)[id]);
+export const titleOf = (id: PlayerSub): string => t(({ playback: 'ppPlayback', skipping: 'skipGroup', decoding: 'decodingGroup', sound: 'ppAudio', subtitles: 'ppSubtitles', while: 'playerExtrasGroup', shortcuts: 'scSettings' } as const)[id]);
 /** Which sub-group a group of the player's own preferences goes into (by its first key: panel.ts's data-g). */
 export const subOfPanelGroup = (g: string): PlayerSub => (g === 'resume' ? 'playback' : g === 'audioLangs' ? 'sound' : g === 'autoSubs' ? 'subtitles' : g === 'hwdec' ? 'decoding' : 'while');
 
-export interface PlayerGroups { el: HTMLElement; add(id: PlayerSub, ...nodes: (Node | null | undefined)[]): void; open(id: PlayerSub): void; refresh(): void }
+export interface PlayerGroups { el: HTMLElement; add(id: PlayerSub, ...nodes: (Node | null | undefined)[]): void; open(id: PlayerSub): void; refresh(): void; filled(): PlayerSub[] }
 
-export function playerGroups(pc: boolean): PlayerGroups {
+/** `go`: a computer's way to a group's page (the rail's; a head clicked by a script goes there too). */
+export function playerGroups(pc: boolean, go?: (id: PlayerSub) => void): PlayerGroups {
   const parts = new Map<PlayerSub, { sec: HTMLElement; head: HTMLButtonElement; body: HTMLElement }>();
   const el = h('div', { class: 'set-subs ' + (pc ? 'pc' : 'phone') });
+  // (A computer: the group shown, the page chosen in the rail; a phone: the group gone into.)
   let drill: PlayerSub | '' = pc ? '' : kept().drill ?? '';
-  const openSet = new Set<PlayerSub>(kept().open ?? ['playback']);
   const draw = () => {
     for (const [id, p] of parts) {
       const empty = !p.body.childElementCount; p.sec.hidden = empty;
-      if (pc) { const on = openSet.has(id); p.sec.classList.toggle('open', on); p.head.setAttribute('aria-expanded', String(on)); p.body.hidden = !on; continue; }
+      if (pc) { const on = drill === id; p.sec.hidden = empty || !on; p.sec.classList.toggle('open', on); p.body.hidden = false; continue; }
       const inside = drill === id; p.sec.hidden = empty || (!!drill && !inside); p.sec.classList.toggle('open', inside); p.body.hidden = !inside;
       p.head.setAttribute('aria-expanded', String(inside));
       // (A row into the group: its name, then the chevron at the end; inside: the back chevron first. Mirrored in RTL.)
@@ -41,19 +42,20 @@ export function playerGroups(pc: boolean): PlayerGroups {
     const sec = h('section', { class: 'set-sub', 'data-sub': id }, head, body);
     head.addEventListener('click', () => {
       if (el.classList.contains('searching')) return;
-      if (pc) { if (openSet.has(id)) openSet.delete(id); else openSet.add(id); keep({ open: [...openSet] }); }
-      else { drill = drill === id ? '' : id; keep({ drill }); requestAnimationFrame(() => parts.get(id)?.head.scrollIntoView({ block: drill ? 'start' : 'nearest' })); }
+      if (pc) { if (go) go(id); else openIt(id); return; }
+      drill = drill === id ? '' : id; keep({ drill }); requestAnimationFrame(() => parts.get(id)?.head.scrollIntoView({ block: drill ? 'start' : 'nearest' }));
       draw();
     });
     parts.set(id, { sec, head, body }); el.append(sec);
   }
-  const openIt = (id: PlayerSub) => { if (pc) { openSet.add(id); keep({ open: [...openSet] }); } else { drill = id; keep({ drill }); } draw(); };
-  draw(); Object.assign(el, { __refresh: draw, __open: openIt });
+  const openIt = (id: PlayerSub) => { drill = id; if (!pc) keep({ drill }); draw(); };
+  draw(); Object.assign(el, { __refresh: draw, __open: pc && go ? go : openIt });
   return {
     el,
     add(id, ...nodes) { const p = parts.get(id)!; for (const n of nodes) if (n) p.body.append(n); draw(); },
     open: openIt,
     refresh: draw,
+    filled: () => PLAYER_SUBS.filter((id) => parts.get(id)!.body.childElementCount > 0),
   };
 }
 
@@ -84,8 +86,9 @@ export function rowLabel(r: HTMLElement): string {
   const own = Array.from(lab.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent ?? '').join('').trim();
   return (own || (lab.textContent ?? '')).trim().replace(/\s+/g, ' ').slice(0, 80);
 }
-/** A row lit for a moment after a jump. */
+/** A row lit for a moment after a jump (a computer: a short glow in the accent colour). */
 export function lightUp(r: HTMLElement): void {
-  r.classList.remove('settings-hit'); void r.offsetWidth; r.classList.add('settings-hit');
-  window.setTimeout(() => r.classList.remove('settings-hit'), 2400);
+  const [cls, ms] = document.documentElement.classList.contains('pc') ? ['kset-jumped', 1400] : ['settings-hit', 2400];
+  r.classList.remove(cls); void r.offsetWidth; r.classList.add(cls);
+  window.setTimeout(() => r.classList.remove(cls), ms);
 }

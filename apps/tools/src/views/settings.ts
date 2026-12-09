@@ -4,8 +4,8 @@ import { engineRows, bufferRows } from '../player/recoverRows';
 import { skipRows, nextRows, extrasRows } from '../player/skipRows';
 import { decodingRows } from '../player/decodingRows';
 import { shortcutRows } from '../player/keyRows';
-import { playerGroups, subOfPanelGroup, searchSubs, foundRows, rowLabel, lightUp } from './settingsGroups';
-import { settingsRail, cascade, type Rail } from './settingsPc';
+import { playerGroups, subOfPanelGroup, searchSubs, foundRows, rowLabel, lightUp, titleOf, PLAYER_SUBS, type PlayerGroups, type PlayerSub } from './settingsGroups';
+import { settingsRail, cascade, segThumbs, sliders, railWidthRow, type Rail, type RailPage } from './settingsPc';
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
 import { h, icon, iconButton, toast, openSheet, pickButton, clampable, fadeEdges } from '../ui/dom';
 import { t, getLang, getLangPref, setLangPref, LANGS, formatBytes, localDigits, dateLocale, countAddons, getDirPref, setDirPref, digitsPref, type DirPref } from '../i18n';
@@ -99,21 +99,32 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     if (m.sources.length) { const box = card(`src-${m.id}`, t('addonSourcesSettings')); addonFields(box, m.sources, getLang()); open.add(box.id); out.push(box); }
     return out;
   };
-  // On a computer, as its own settings app has it: the side list picks one section, shown open on its own; a search
-  // still looks through them all. (A phone keeps the folding list.)
+  // On a computer, as its own settings app has it: the side rail picks one page, shown on its own — a section, or one
+  // of the Player's sub-groups (player/<sub>, #/settings/player/<sub>); a search lists its finds in the rail. (A phone
+  // keeps the folding list.)
   const pc = () => document.documentElement.classList.contains('pc');
-  let pcSec = section ?? '';
-  let rail: Rail | null = null;
+  const subAsked = section === 'player' ? /^#\/settings\/player\/([a-z]+)/.exec(location.hash)?.[1] : undefined;
+  let pcSec = subAsked ? `player/${subAsked}` : section ?? '';
+  let rail: Rail | null = null; let pgroups: PlayerGroups | null = null;
+  const cardOf = (id: string) => body.querySelector<HTMLElement>(`:scope > .card#${CSS.escape(id.split('/')[0])}`);
   const showSec = (id: string) => {
     const again = id === pcSec && !search.value;
     pcSec = id; search.value = ''; applySearch(); body.scrollTop = 0;
-    if (!again) cascade(body.querySelector<HTMLElement>(`:scope > .card#${CSS.escape(id)}`));
+    if (!again) cascade(cardOf(id));
     try { history.replaceState(null, '', `#/settings/${id}`); } catch { /* not ours */ }
+  };
+  // (The page asked for, if it is one; the Player's own, its first group; a place inside a page, that page; else the first.)
+  const pageFor = (id: string, pages: RailPage[]): string => {
+    if (pages.some((p) => p.id === id)) return id;
+    const [c, sub] = id.split('/');
+    if (c === 'player' && pgroups) return (PLAYER_SUBS as readonly string[]).includes(sub) ? id : pages.find((p) => p.id.startsWith('player/'))?.id ?? '';
+    const at = id ? body.querySelector<HTMLElement>(`#${CSS.escape(id)}`) : null; const card = at?.closest<HTMLElement>('.card');
+    if (card) { const s = at?.closest<HTMLElement>('.set-sub')?.dataset.sub; return card.id === 'player' && s && pgroups ? `player/${s}` : card.id; }
+    return pages[0]?.id ?? '';
   };
   const decorate = () => {
     nav.replaceChildren();
     const cards = Array.from(body.querySelectorAll<HTMLElement>(':scope > .card'));
-    if (pc() && !cards.some((c) => c.id === pcSec)) pcSec = cards.find((c) => c.querySelector(':scope > h3'))?.id ?? '';
     for (const card of cards) {
       const title = card.querySelector<HTMLElement>(':scope > h3'); if (!title) continue;
       // (A computer shows one section at a time, open: its heading is a heading, not a button — a phone's folds.)
@@ -127,20 +138,36 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // (A computer: the side rail of bands in place of the chips, the search on top of it.)
     if (pc()) {
       rail ??= settingsRail(search, showSec);
-      rail.draw(cards.filter((c) => c.querySelector(':scope > h3')).map((c) => { const ti = c.querySelector<HTMLElement>(':scope > h3')!; return { id: c.id, label: (ti.textContent ?? '').trim(), dot: !!ti.querySelector('.new-dot:not([hidden])') }; }));
+      const pages = cards.filter((c) => c.querySelector(':scope > h3')).flatMap((c): RailPage[] => {
+        const ti = c.querySelector<HTMLElement>(':scope > h3')!;
+        if (c.id === 'player' && pgroups) return pgroups.filled().map((sub) => ({ id: `player/${sub}`, label: titleOf(sub), dot: false }));
+        return [{ id: c.id, label: (ti.textContent ?? '').trim(), dot: !!ti.querySelector('.new-dot:not([hidden])') }];
+      });
+      pcSec = pageFor(pcSec, pages);
+      rail.draw(pages);
       if (rail.el.parentNode !== root) root.insertBefore(rail.el, body);
+      segThumbs(body); sliders(body);
     } else fadeEdges(nav);
     applySearch();
   };
   const applySearch = () => {
     const q = search.value.trim().toLowerCase(); const one = pc();
-    body.classList.toggle('pc-one', one && !q);
-    // (A computer: the page's name is the title; a search shows its finds under «Settings».)
-    if (one) { rail?.mark(pcSec, !!q); heading.textContent = q ? t('settings') : (body.querySelector(`:scope > .card#${CSS.escape(pcSec)} > h3`)?.textContent ?? t('settings')).trim(); }
-    else for (const b of Array.from(nav.querySelectorAll<HTMLElement>('[data-sec]'))) { const on = one && !q && b.dataset.sec === pcSec; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); }
+    body.classList.toggle('pc-one', one);
+    // (A computer: the page stays as it is, its name the title; what a search finds is listed in the rail.)
+    if (one) {
+      const [cid, sub] = pcSec.split('/') as [string, PlayerSub | undefined];
+      if (sub) pgroups?.open(sub);
+      heading.textContent = sub ? titleOf(sub) : (cardOf(cid)?.querySelector(':scope > h3')?.textContent ?? t('settings')).trim();
+      for (const card of Array.from(body.querySelectorAll<HTMLElement>(':scope > .card'))) { card.hidden = card.id !== cid; card.classList.remove('collapsed'); }
+      rail?.mark(pcSec);
+      rail?.found(q, q ? foundRows(body, q, 24).map((r) => { const c = r.closest<HTMLElement>('.card'); const s = r.closest<HTMLElement>('.set-sub')?.dataset.sub as PlayerSub | undefined;
+        const where = [(c?.querySelector(':scope > h3')?.textContent ?? '').trim(), s ? titleOf(s) : ''].filter(Boolean).join(' › ');
+        return { label: rowLabel(r), where, sec: s && pgroups ? `player/${s}` : c?.id ?? '', go: () => jumpTo(r) }; }) : []);
+      return;
+    }
+    for (const b of Array.from(nav.querySelectorAll<HTMLElement>('[data-sec]'))) { b.classList.remove('on'); b.setAttribute('aria-current', 'false'); }
     for (const card of Array.from(body.querySelectorAll<HTMLElement>(':scope > .card'))) {
       const rows = Array.from(card.children).filter((r) => !r.matches('h3')) as HTMLElement[];
-      if (!q && one) { card.hidden = card.id !== pcSec; rows.forEach((r) => { r.hidden = false; }); card.classList.remove('collapsed'); continue; }
       if (!q) { card.hidden = false; rows.forEach((r) => { r.hidden = false; }); card.classList.toggle('collapsed', !open.has(card.id)); continue; }
       const titleHit = (card.querySelector(':scope > h3')?.textContent ?? '').toLowerCase().includes(q);
       let any = false; for (const r of rows) { const hit = titleHit || (r.matches('.set-subs') ? searchSubs(r, q, (x) => (x.textContent ?? '').toLowerCase().includes(q)) : (r.textContent ?? '').toLowerCase().includes(q)); r.hidden = !hit; if (hit) any = true; }
@@ -166,19 +193,24 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   };
   const jumpTo = (r: HTMLElement) => {
     const c = r.closest<HTMLElement>('.card'); if (!c) return;
-    search.value = '';
-    if (pc()) { pcSec = c.id; try { history.replaceState(null, '', `#/settings/${c.id}`); } catch { /* not ours */ } } else open.add(c.id);
-    applySearch();
-    const sub = r.closest<HTMLElement>('.set-sub'); const subs = sub?.closest<HTMLElement>('.set-subs') as (HTMLElement & { __open?: (id: string) => void }) | null;
-    if (sub?.dataset.sub) subs?.__open?.(sub.dataset.sub);
+    const sub = r.closest<HTMLElement>('.set-sub');
+    if (pc()) showSec(sub?.dataset.sub && pgroups ? `player/${sub.dataset.sub}` : c.id); else { search.value = ''; open.add(c.id); applySearch(); }
+    const subs = sub?.closest<HTMLElement>('.set-subs') as (HTMLElement & { __open?: (id: string) => void }) | null;
+    if (!pc() && sub?.dataset.sub) subs?.__open?.(sub.dataset.sub);
     for (let d = r.closest('details'); d; d = d.parentElement?.closest('details') ?? null) (d as HTMLDetailsElement).open = true;
     c.querySelector(':scope > h3')?.setAttribute('aria-expanded', 'true');
     requestAnimationFrame(() => { r.scrollIntoView({ block: 'center' }); lightUp(r); if (pc()) r.querySelector<HTMLElement>('input, button, select, textarea')?.focus({ preventScroll: true }); });
   };
   search.addEventListener('input', applySearch);
+  // (A computer: Enter opens the first find, Escape lets the search go.)
+  search.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (!pc()) return;
+    if (e.key === 'Enter') { const go = rail?.first(); if (go) { e.preventDefault(); go(); } }
+    else if (e.key === 'Escape' && search.value) { e.preventDefault(); e.stopPropagation(); search.value = ''; applySearch(); }
+  });
   // (The sticky head's height, so a card scrolled to lands below it, not under it.)
   const headRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => body.style.setProperty('--head-h', `${head.offsetHeight}px`)) : null; headRo?.observe(head);
-  const rerender = () => { const all = sections(); drawTabs(all); body.replaceChildren(...(pc() ? [] : [head]), results, ...inTab(all)); decorate(); };
+  const rerender = () => { const all = sections(); drawTabs(all); body.replaceChildren(...(pc() ? [] : [head, results]), ...inTab(all)); decorate(); };
 
   const sections = (): HTMLElement[] => {
     const s = getSettings();
@@ -194,6 +226,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       ...titleBarRows(rerender),
     );
     const appearance = appearanceCard(rerender);
+    if (pc() && s.menuStyle !== 'rail') appearance.querySelector(':scope > .menu-style-row')?.after(railWidthRow());
     const eng = getEngine();
     const dirLabel = h('span', { class: 'src', dir: 'ltr' }, s.downloadDir || t('defaultFolder'));
     const canPick = !!(window.kurokawaTools?.pickDir || ktPlugin());
@@ -416,7 +449,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const withRow = () => row(t('playerWithLabel'), pickButton(t('playerWithLabel'), [['ask', t('playerAsk')], ['app', t('playerApp')], ['external', t('playerExternal')]], s.playerWith, (v) => { updateSettings({ playerWith: v as 'ask' }); rerender(); }, t('close')), t('playerWithHint'));
     // (With the Player add-on, the section in sub-groups — settingsGroups.ts —: Playback, Skipping, Decoding, Sound,
     // Subtitles, While playing (the next-episode card with the skips); the player's own preferences spread among them. Without it, the one row and another app's.)
-    const groups = plat === 'android' || plat === 'desktop' ? (s.addons.includes('player') ? playerGroups(pc()) : null) : null;
+    const groups = plat === 'android' || plat === 'desktop' ? (s.addons.includes('player') ? playerGroups(pc(), (sub) => showSec(`player/${sub}`)) : null) : null; pgroups = groups;
     const extSlot = (plat === 'android' || plat === 'desktop') && s.playerWith !== 'app' ? h('div', { class: 'ext-slot' }) : null;
     const player = plat === 'android' || plat === 'desktop' ? (groups ? card('player', t('playerSection'), groups.el) : card('player', t('playerSection'), withRow(), extSlot)) : null;
     if (groups) {
@@ -435,7 +468,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // The player's own preferences (another player's groups), with the Player add-on: in the Player card's sub-groups,
     // each in a «pp-panel» of its own (one «Player», not a second «Player settings» beside it).
     const playerPrefs = s.addons.includes('player') ? (() => {
-      if (groups) { void import('../player/panel').then((m) => { const panel = m.playerPrefsPanel(); for (const g of Array.from(panel.querySelectorAll<HTMLElement>(':scope > .pp-group'))) { const to = subOfPanelGroup(g.dataset.g ?? ''); const flat = to !== 'while'; if (flat) (g as HTMLDetailsElement).open = true; groups.add(to, h('div', { class: 'pp-panel pp-part' + (flat ? ' pp-flat' : '') }, g)); } if (search.value.trim()) applySearch(); }); return null; }
+      if (groups) { void import('../player/panel').then((m) => { const panel = m.playerPrefsPanel(); for (const g of Array.from(panel.querySelectorAll<HTMLElement>(':scope > .pp-group'))) { const to = subOfPanelGroup(g.dataset.g ?? ''); const flat = to !== 'while'; if (flat) (g as HTMLDetailsElement).open = true; groups.add(to, h('div', { class: 'pp-panel pp-part' + (flat ? ' pp-flat' : '') }, g)); } if (pc()) decorate(); else if (search.value.trim()) applySearch(); }); return null; }
       const into = card('playerprefs', t('playerSettings')); into.append(h('p', { class: 'hint player-prefs-hint' }, t('playerPrefsHint'))); void import('../player/panel').then((m) => into.append(m.playerPrefsPanel())); return into; })() : null;
     // Sounds (Prism's): when a download finishes or fails and when all are done; the «Download complete» card.
     const sp = (s.sounds ?? {}) as Partial<import('../downloads/done').SoundPrefs>; const SP = { on: true, complete: 'classic', failed: true, allDone: true, volume: 0.7, card: true, ...sp };

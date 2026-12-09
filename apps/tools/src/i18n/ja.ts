@@ -4231,7 +4231,6 @@ export const ja: Partial<Strings> = {
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "シーズンをダウンロード",
   sdlHint: "リリースグループを1つ選ぶと、公開済みの各話をそこから照合してダウンロードし、足りない話は次に良いグループから取ります。",
-  sdlSearching: "{n} か所を検索中…",
   sdlGroupsFound: "{n} グループが見つかりました",
   sdlSmart: "スマート選択",
   sdlGroup: "リリースグループ",
@@ -4265,6 +4264,24 @@ export const ja: Partial<Strings> = {
   sdlNone: "このシーズンを1つでまかなうリリースはありません。",
   sdlNoneHint: "まだ各話のリリースが見つかりません。1話ずつ取得するか、もう一度検索できます。",
   sdlOneByOne: "1話ずつダウンロード",
+  sdlPrefer: "優先グループ",
+  sdlPreferHint: "優先順にカンマ区切りで入力。スマート選択がまず試します。名前の一部で構いません。",
+  sdlPreferUnknown: "この作品では見つかりません:",
+  sdlChoice1: "第1希望",
+  sdlChoice2: "第2希望",
+  sdlChoice3: "第3希望",
+  sdlChoiceN: "第{n}希望",
+  sdlChoiceNone: "入力したグループはどれもこの作品を出していません",
+  sdlSearchingStart: "ソースに問い合わせ中…",
+  sdlSearchingN: "ソースを検索中：{m} 件中 {n} 件…",
+  sdlSources: "ソース",
+  sdlSourceFailed: "失敗（{why}）",
+  sdlShowMore: "さらに表示",
+  sdlPickCount: "{m} グループから {n} 件のリリース",
+  sdlFrom: "ソース：",
+  sdlNoSources: "トレントのソースがインストールされていません",
+  sdlNoSourcesHint: "シーズンのダウンロードは追加したトレントソースを検索します。アドオンで追加してから戻ってください。",
+  sdlOpenAddons: "アドオンを開く",
   // (SDL) END
   // (EPDL) Episode download ring (src/views/epDlButton.ts)
   epDlStart: "ダウンロード",
@@ -4273,4 +4290,39 @@ export const ja: Partial<Strings> = {
   epDlPaused: "{p}% で一時停止 · タップで再開",
   epDlRetry: "ダウンロード失敗 · タップで再試行",
   // (EPDL) END
+  // (KSET) Settings on a computer: the rail's search, the side menu's width (src/views/settingsPc.ts)
+  setSearchPages: "ページ",
+  setSearchEmpty: "一致する設定はありません。",
+  railWidth: "サイドバーの幅",
+  railWidthHint: "スリム: アイコンのみ。ワイド: アイコンと名前。",
+  railSlim: "スリム",
+  railWide: "ワイド",
+  // (KSET) END
+  // (PCX) The computer player's bars (src/player/pc/*)
+  pcxSeasonEp: "シーズン {s} · 第{e}話",
+  pcxForward: "進む",
+  pcxBackN: "{n}秒戻る",
+  pcxFwdN: "{n}秒進む",
+  pcxMoreOptions: "右クリックまたは長押しでその他のオプション",
+  pcxChangeSteps: "シーク幅を変更",
+  pcxSeekStep: "シーク幅",
+  pcxShortSeek: "短いシーク",
+  pcxLongSeek: "長いシーク",
+  pcxShorter: "短く",
+  pcxLonger: "長く",
+  pcxNs: "{n}秒",
+  pcxNSeconds: "{n}秒",
+  pcxUnmute: "ミュート解除",
+  scSeekFwdShort: "少し進む",
+  scSeekBackShort: "少し戻る",
+  ppSeekStepBack: "戻るシーク幅",
+  ppSeekStepFwd: "進むシーク幅",
+  // (PCX) END
+  // (SUBFIX) styled subtitles, encodings
+  subAssPlain: "スタイル付き字幕を読み込めませんでした。通常のテキストで表示します。",
+  subCpCyrillic: "キリル文字",
+  subCpCentralEu: "中央ヨーロッパ",
+  subCpHebrew: "ヘブライ語",
+  subCpThai: "タイ語",
+  // (SUBFIX) END
 };

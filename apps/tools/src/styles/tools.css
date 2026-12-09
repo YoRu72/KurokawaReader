@@ -2016,16 +2016,13 @@ html.pc .lk-thumb { width: 100%; height: auto; aspect-ratio: 1; }
 html.pc svg.lk-thumb { padding: 30%; }
 html.pc .lk-tick { position: absolute; top: 12px; inset-inline-end: 12px; background: rgb(0 0 0 / .45); border-color: #fff; }
 html.pc .lk-cap { padding: 0 4px 4px; }
-/* P15: Settings → Player in sub-groups (settingsGroups.ts): a computer folds each open and shut; a phone lists them and
+/* P15: Settings → Player in sub-groups (settingsGroups.ts): a computer shows each as a page (settingspc.css); a phone lists them and
    goes into one (a back row on top). The search's «jump to» list, and the row lit after a jump. */
 .set-subs { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); }
 .set-sub { border-radius: var(--sh-lg, 16px); background: var(--md-surface-container-low); overflow: hidden; }
 .set-sub-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 14px; text-align: start; font: 600 15px var(--font-ui); color: var(--md-on-surface); background: none; border: 0; border-radius: inherit; cursor: pointer; }
-html.pc .set-sub-head { min-height: 44px; }
 .set-sub-head { scroll-margin-top: calc(var(--head-h, 0px) + 8px); }
 .set-sub-head svg { width: 20px; height: 20px; flex: none; transition: transform var(--dur-short, .15s) ease; }
-.set-subs.pc .set-sub:not(.open) .set-sub-head svg { transform: rotate(-90deg); }
-.set-subs.pc .set-sub:not(.open) .set-sub-head:dir(rtl) svg { transform: rotate(90deg); }
 .set-subs.phone .set-sub-head:dir(rtl) svg, .settings-jump:dir(rtl) svg { transform: scaleX(-1); }
 .set-sub-body .pp-part.pp-flat > .pp-group > summary { display: none; }
 .set-sub-head:hover { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
@@ -2042,7 +2039,6 @@ html.pc .set-sub-head { min-height: 44px; }
 .settings-results { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; padding: 8px; border-radius: var(--sh-lg, 16px); background: var(--md-surface-container); }
 .settings-results-n { margin: 2px 8px 4px; }
 .settings-jump { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px; border-radius: 12px; text-align: start; background: none; border: 0; color: var(--md-on-surface); cursor: pointer; font: 500 15px var(--font-ui); }
-html.pc .settings-jump { min-height: 40px; }
 .settings-jump .grow { display: flex; flex-direction: column; min-width: 0; }
 .settings-jump svg { width: 18px; height: 18px; flex: none; color: var(--md-on-surface-variant); }
 .settings-jump:hover, .settings-jump:focus-visible { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); outline: none; }

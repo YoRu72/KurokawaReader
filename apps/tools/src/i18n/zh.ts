@@ -4231,7 +4231,6 @@ export const zh: Partial<Strings> = {
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "下载整季",
   sdlHint: "选择一个发布组：已播出的每一集都从该组匹配并下载，缺少的集从次优的组补上。",
-  sdlSearching: "正在 {n} 处查找…",
   sdlGroupsFound: "找到 {n} 个组",
   sdlSmart: "智能选择",
   sdlGroup: "发布组",
@@ -4265,6 +4264,24 @@ export const zh: Partial<Strings> = {
   sdlNone: "没有单个发布能覆盖本季。",
   sdlNoneHint: "尚未找到各集的发布。你仍可逐集获取，或重新搜索。",
   sdlOneByOne: "逐集下载",
+  sdlPrefer: "首选发布组",
+  sdlPreferHint: "按顺序填写，用逗号分隔。智能选择会先尝试它们；写名称的一部分即可。",
+  sdlPreferUnknown: "本作未找到：",
+  sdlChoice1: "你的第一选择",
+  sdlChoice2: "你的第二选择",
+  sdlChoice3: "你的第三选择",
+  sdlChoiceN: "你的第 {n} 选择",
+  sdlChoiceNone: "你填写的组都没有发布本作",
+  sdlSearchingStart: "正在询问你的来源…",
+  sdlSearchingN: "正在搜索你的来源：{n}/{m}…",
+  sdlSources: "来源",
+  sdlSourceFailed: "失败（{why}）",
+  sdlShowMore: "显示更多",
+  sdlPickCount: "来自 {m} 个组的 {n} 个发布",
+  sdlFrom: "来源：",
+  sdlNoSources: "未安装种子来源",
+  sdlNoSourcesHint: "整季下载会搜索你添加的种子来源。请先在扩展中添加一个，再回来。",
+  sdlOpenAddons: "打开扩展",
   // (SDL) END
   // (EPDL) Episode download ring (src/views/epDlButton.ts)
   epDlStart: "下载",
@@ -4273,4 +4290,39 @@ export const zh: Partial<Strings> = {
   epDlPaused: "已暂停于 {p}% · 点按继续",
   epDlRetry: "下载失败 · 点按重试",
   // (EPDL) END
+  // (KSET) Settings on a computer: the rail's search, the side menu's width (src/views/settingsPc.ts)
+  setSearchPages: "页面",
+  setSearchEmpty: "没有匹配的设置。",
+  railWidth: "侧边栏宽度",
+  railWidthHint: "窄：仅图标。宽：图标和名称。",
+  railSlim: "窄",
+  railWide: "宽",
+  // (KSET) END
+  // (PCX) The computer player's bars (src/player/pc/*)
+  pcxSeasonEp: "第 {s} 季 · 第 {e} 集",
+  pcxForward: "前进",
+  pcxBackN: "后退 {n} 秒",
+  pcxFwdN: "前进 {n} 秒",
+  pcxMoreOptions: "右键单击或按住以查看更多选项",
+  pcxChangeSteps: "更改跳转步长",
+  pcxSeekStep: "跳转步长",
+  pcxShortSeek: "短跳转",
+  pcxLongSeek: "长跳转",
+  pcxShorter: "缩短",
+  pcxLonger: "延长",
+  pcxNs: "{n} 秒",
+  pcxNSeconds: "{n} 秒",
+  pcxUnmute: "取消静音",
+  scSeekFwdShort: "稍微前进",
+  scSeekBackShort: "稍微后退",
+  ppSeekStepBack: "后退步长",
+  ppSeekStepFwd: "前进步长",
+  // (PCX) END
+  // (SUBFIX) styled subtitles, encodings
+  subAssPlain: "无法加载样式字幕，改为纯文本显示。",
+  subCpCyrillic: "西里尔文",
+  subCpCentralEu: "中欧",
+  subCpHebrew: "希伯来文",
+  subCpThai: "泰文",
+  // (SUBFIX) END
 };

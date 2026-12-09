@@ -1,6 +1,8 @@
 // Settings on a computer: a side rail of categories (the search on top, the profile in use, then bands that open to
-// their pages), each settings card one page of its band. A band with one page is a plain button. Loaded with
-// settings.ts (its lazy chunk); a phone keeps the folding cards.
+// their pages), each settings card one page of its band (the Player's sub-groups each a page: player/<sub>). A band
+// with one page is a plain button. A search lists its finds in the rail — pages, then settings —, the page shown stays.
+// And the controls' few moving parts: the segmented choice's sliding mark, a slider's fill and value, the side menu's
+// width. Loaded with settings.ts (its lazy chunk); a phone keeps the folding cards.
 import { h, icon } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import type { Strings } from '../i18n/en';
@@ -21,7 +23,7 @@ export const CATEGORIES: { id: string; label: keyof Strings; glyph: string; card
   { id: 'updates', label: 'setBandUpdates', glyph: 'arrowUpCircle', cards: ['updates', 'backup', 'apps'] },
   { id: 'help', label: 'setBandHelp', glyph: 'help', cards: ['about'] },
 ];
-const bandOf = (id: string): string => (id.startsWith('src-') ? 'addons' : CATEGORIES.find((c) => c.cards.includes(id))?.id ?? 'system');
+const bandOf = (id: string): string => { const card = id.split('/')[0]; return card.startsWith('src-') ? 'addons' : CATEGORIES.find((c) => c.cards.includes(card))?.id ?? 'system'; };
 
 // (The glyphs the app's own set has not got.)
 const GLYPHS: Record<string, string> = {
@@ -34,7 +36,10 @@ const GLYPHS: Record<string, string> = {
 const glyph = (name: string): SVGElement => { const svg = icon(name); if (GLYPHS[name]) svg.innerHTML = GLYPHS[name]; return svg; };
 
 export interface RailPage { id: string; label: string; dot: boolean }
-export interface Rail { el: HTMLElement; draw(pages: RailPage[]): void; mark(current: string, searching: boolean): void }
+/** A setting a search found: its name, where it lives (page › group), its page, and the jump to it. */
+export interface RailHit { label: string; where: string; sec: string; go(): void }
+export interface Rail { el: HTMLElement; draw(pages: RailPage[]): void; mark(current: string): void; found(q: string, hits: RailHit[]): void; first(): (() => void) | null }
+const MAX_HITS = 24;
 
 /** The rail: the search box (the view's own, moved here), the profile in use with «Manage profiles», the bands. */
 export function settingsRail(search: HTMLInputElement, pick: (id: string) => void): Rail {
@@ -42,8 +47,9 @@ export function settingsRail(search: HTMLInputElement, pick: (id: string) => voi
   const nav = h('div', { class: 'kset-rail-nav' });
   const tools = h('div', { class: 'kset-rail-tools' }, h('label', { class: 'kset-search' }, icon('search'), search));
   const me = h('button', { type: 'button', class: 'kset-rail-me', onclick: () => pick('library') });
-  const el = h('nav', { class: 'kset-rail', 'aria-label': t('settings') }, tools, me, nav);
-  let pages: RailPage[] = []; let cur = ''; let searching = false;
+  const results = h('div', { class: 'kset-rail-nav kset-rail-results', role: 'list', hidden: true });
+  const el = h('nav', { class: 'kset-rail', 'aria-label': t('settings') }, tools, me, nav, results);
+  let pages: RailPage[] = []; let cur = ''; let firstHit: (() => void) | null = null;
   const drawMe = (has: boolean) => {
     const p = activeProfile(); if (!p || !has) { me.hidden = true; return; }
     me.hidden = false;
@@ -59,7 +65,7 @@ export function settingsRail(search: HTMLInputElement, pick: (id: string) => voi
     nav.replaceChildren(...CATEGORIES.filter((c) => by.get(c.id)?.length).map((c) => {
       const list = by.get(c.id)!;
       // (A band's pages in the table's order; an add-on's own pages after.)
-      list.sort((a, b) => (c.cards.indexOf(a.id) + 1 || 999) - (c.cards.indexOf(b.id) + 1 || 999));
+      const at = (id: string) => c.cards.indexOf(id.split('/')[0]) + 1 || 999; list.sort((a, b) => at(a.id) - at(b.id));
       const ico = h('span', { class: 'kset-category-icon', 'aria-hidden': 'true' }, glyph(c.glyph));
       const name = h('span', { class: 'kset-category-name' }, t(c.label));
       if (list.length === 1) return h('div', { class: 'kset-rail-band', 'data-band': c.id }, h('button', { type: 'button', class: 'kset-rail-category is-flat', 'data-sec': list[0].id, onclick: () => pick(list[0].id) }, ico, name, list[0].dot ? h('i', { class: 'new-dot', 'aria-hidden': 'true' }) : null));
@@ -76,14 +82,97 @@ export function settingsRail(search: HTMLInputElement, pick: (id: string) => voi
       return band;
     }));
   };
-  const mark = (current: string, q: boolean) => {
-    cur = current; searching = q;
+  const mark = (current: string) => {
+    cur = current;
     // (The page's band opens itself, as it is shown.)
-    const b = bandOf(current); if (!q && current && !opened.has(b)) { opened.add(b); render(); }
-    for (const x of Array.from(el.querySelectorAll<HTMLElement>('[data-sec]'))) { const on = !searching && x.dataset.sec === cur; x.classList.toggle('is-on', on); if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); }
-    for (const x of Array.from(el.querySelectorAll<HTMLElement>('.kset-rail-band'))) x.classList.toggle('has-on', !searching && x.dataset.band === b);
+    const b = bandOf(current); if (current && !opened.has(b)) { opened.add(b); render(); }
+    for (const x of Array.from(nav.querySelectorAll<HTMLElement>('[data-sec]'))) { const on = x.dataset.sec === cur; x.classList.toggle('is-on', on); if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); }
+    for (const x of Array.from(nav.querySelectorAll<HTMLElement>('.kset-rail-band'))) x.classList.toggle('has-on', x.dataset.band === b);
   };
-  return { el, draw: (p) => { pages = p; drawMe(p.some((x) => x.id === 'library')); render(); mark(cur, searching); }, mark };
+  // (A search: the bands make way for what it found — the pages whose name holds it, then the settings, at most 24.)
+  const found = (q: string, hits: RailHit[]) => {
+    nav.hidden = !!q; results.hidden = !q; firstHit = null;
+    if (!q) { results.replaceChildren(); return; }
+    const band = (id: string) => CATEGORIES.find((c) => c.id === bandOf(id));
+    const pg = pages.filter((p) => p.label.toLowerCase().includes(q) || t(band(p.id)?.label ?? 'settings').toLowerCase().includes(q));
+    const kid = (label: string, where: string, sec: string, go: () => void) => h('button', { type: 'button', role: 'listitem', class: 'kset-rail-kid' + (sec === cur ? ' is-on' : ''), onclick: go },
+      h('span', { class: 'kset-category-icon', 'aria-hidden': 'true' }, glyph(band(sec)?.glyph ?? 'sliders')),
+      h('span', { class: 'kset-rail-stack' }, h('span', { class: 'kset-rail-label', dir: 'auto' }, label), h('span', { class: 'kset-rail-where', dir: 'auto' }, where)));
+    const shown = hits.slice(0, MAX_HITS);
+    firstHit = pg.length ? () => pick(pg[0].id) : shown[0]?.go ?? null;
+    results.replaceChildren(
+      ...(pg.length || shown.length ? [] : [h('p', { class: 'kset-rail-empty' }, t('setSearchEmpty'))]),
+      ...(pg.length ? [h('h2', { class: 'kset-rail-band-title' }, t('setSearchPages')), ...pg.map((p) => kid(p.label, t(band(p.id)?.label ?? 'settings'), p.id, () => pick(p.id)))] : []),
+      ...(shown.length ? [h('h2', { class: 'kset-rail-band-title' + (pg.length ? ' is-spaced' : '') }, t('settings')), ...shown.map((x) => kid(x.label, x.where, x.sec, x.go))] : []));
+  };
+  return { el, draw: (p) => { pages = p; drawMe(p.some((x) => x.id === 'library')); render(); mark(cur); }, mark, found, first: () => firstHit };
+}
+
+/** The segmented choices of the page with a mark that slides to the one chosen (its own size, so a choice on a second
+ *  line is reached too), and the arrow keys to move the choice (the reading direction's). Kept per choice across a
+ *  redraw, so the mark slides from the old choice to the new one. */
+const segWas = new Map<string, number>();
+export function segThumbs(root: HTMLElement): void {
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  Array.from(root.querySelectorAll<HTMLElement>('.card .segmented')).forEach((seg, n) => {
+    if (seg.classList.contains('kset-seg')) return;
+    const btns = Array.from(seg.querySelectorAll<HTMLButtonElement>(':scope > button')); if (btns.length < 2) return;
+    const thumb = h('span', { class: 'kset-seg-thumb', 'aria-hidden': 'true' });
+    seg.classList.add('kset-seg'); seg.prepend(thumb);
+    const key = `${seg.closest('.card')?.id ?? ''}:${n}`;
+    const on = () => btns.findIndex((b) => b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-checked') === 'true' || b.classList.contains('on'));
+    const place = (b: HTMLElement) => Object.assign(thumb.style, { left: `${b.offsetLeft}px`, top: `${b.offsetTop}px`, width: `${b.offsetWidth}px`, height: `${b.offsetHeight}px`, opacity: '1' });
+    const go = () => {
+      const i = on(); if (i < 0 || !btns[i].offsetWidth) { if (i < 0) thumb.style.opacity = '0'; return; }
+      const was = segWas.get(key); segWas.set(key, i); const to = btns[i]; place(to);
+      const from = was !== undefined && was !== i ? btns[was] : null; if (!from || reduced()) return;
+      if (from.offsetTop === to.offsetTop) {
+        const edge = Math.min(from.offsetLeft, to.offsetLeft); const far = Math.max(from.offsetLeft + from.offsetWidth, to.offsetLeft + to.offsetWidth);
+        thumb.animate([{ left: `${from.offsetLeft}px`, width: `${from.offsetWidth}px` }, { left: `${edge}px`, width: `${far - edge}px`, offset: 0.5 }, { left: `${to.offsetLeft}px`, width: `${to.offsetWidth}px` }], { duration: 420, easing: 'ease-in-out' });
+      } else thumb.animate([{ left: `${from.offsetLeft}px`, top: `${from.offsetTop}px`, width: `${from.offsetWidth}px` }, { left: `${to.offsetLeft}px`, top: `${to.offsetTop}px`, width: `${to.offsetWidth}px` }], { duration: 320, easing: 'ease-in-out' });
+    };
+    if (typeof ResizeObserver === 'function') new ResizeObserver(go).observe(seg);
+    new MutationObserver(go).observe(seg, { subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-checked', 'class'] });
+    // (A radio group of its own already moves with the arrows.)
+    if (seg.getAttribute('role') !== 'radiogroup') seg.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const from = btns.indexOf(e.target as HTMLButtonElement); if (from < 0) return;
+      const next = btns[from + ((e.key === 'ArrowRight') !== (getComputedStyle(seg).direction === 'rtl') ? 1 : -1)]; if (!next) return;
+      e.preventDefault(); const at = btns.indexOf(next); next.click();
+      requestAnimationFrame(() => (next.isConnected ? next : root.querySelectorAll<HTMLElement>('.card .segmented')[n]?.querySelectorAll<HTMLElement>(':scope > button')[at])?.focus());
+    });
+  });
+}
+
+/** A row's slider: its fill up to the value, and the value at its end (a share in per cent, else the number). */
+export function sliders(root: HTMLElement): void {
+  for (const r of Array.from(root.querySelectorAll<HTMLInputElement>('.card .row > input[type=range]'))) {
+    if (r.classList.contains('kset-slider')) continue;
+    const out = h('output', { class: 'kset-slider-value' });
+    const put = () => {
+      const lo = Number(r.min) || 0; const hi = r.max === '' ? 100 : Number(r.max); const v = Number(r.value);
+      r.style.setProperty('--fill', `${hi > lo ? ((v - lo) / (hi - lo)) * 100 : 0}%`);
+      out.textContent = lo >= 0 && hi <= 1 ? `${localDigits(Math.round(v * 100))}%` : localDigits(v);
+    };
+    r.classList.add('kset-slider'); r.addEventListener('input', put); put();
+    r.after(h('div', { class: 'kset-slider-box' })); const box = r.nextElementSibling as HTMLElement; box.append(r, out);
+  }
+}
+
+/** Settings → Appearance (a computer, the menu as a panel): the side menu slim (icons) or wide (icons and names) — the
+ *  same choice as the menu's own fold button, kept in its key and shown at once. */
+const RAIL_KEY = 'kt.rail.mini';
+export function railWidthRow(): HTMLElement {
+  let cur: 'slim' | 'wide' = 'slim'; try { cur = localStorage.getItem(RAIL_KEY) === '0' ? 'wide' : 'slim'; } catch { /* private */ }
+  const opts: ['slim' | 'wide', keyof Strings][] = [['slim', 'railSlim'], ['wide', 'railWide']];
+  const set = (v: 'slim' | 'wide') => {
+    cur = v; try { localStorage.setItem(RAIL_KEY, v === 'wide' ? '0' : '1'); } catch { /* private */ }
+    window.dispatchEvent(new Event('kt-rail'));
+    for (const b of Array.from(seg.querySelectorAll<HTMLElement>('[data-rail-width]'))) { const on = b.dataset.railWidth === v; b.setAttribute('aria-checked', String(on)); b.setAttribute('aria-pressed', String(on)); b.tabIndex = on ? 0 : -1; }
+  };
+  const seg: HTMLElement = h('div', { class: 'segmented rail-width-seg', role: 'radiogroup', 'aria-label': t('railWidth') }, ...opts.map(([v, k]) => h('button', { type: 'button', role: 'radio', 'data-rail-width': v, 'aria-checked': String(cur === v), 'aria-pressed': String(cur === v), tabindex: cur === v ? '0' : '-1', onclick: () => set(v) }, t(k))));
+  seg.addEventListener('keydown', (e: KeyboardEvent) => { if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return; e.preventDefault(); const v = cur === 'slim' ? 'wide' : 'slim'; set(v); seg.querySelector<HTMLElement>(`[data-rail-width="${v}"]`)?.focus(); });
+  return h('div', { class: 'row rail-width-row' }, h('span', null, t('railWidth'), h('small', { class: 'src' }, t('railWidthHint'))), seg);
 }
 
 /** Replays the page's arrival (its sections rising in, one after another) when another page is shown. */
