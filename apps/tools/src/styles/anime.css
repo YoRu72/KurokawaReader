@@ -1093,8 +1093,7 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 /* «Heard» and «Shown»: one row, equal widths, starting where the other timing controls start. */
 .sheet .row-actions.kt-sync-ear { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; max-width: 24em; justify-self: start; align-self: start; margin: 8px 0 0; }
 .sheet .kt-sync-ear > .btn { min-height: 48px; min-width: 0; justify-content: center; }
-html.pc .sheet .kt-sync-ear > .btn { min-height: 40px; }
-html.pc .kt-sync .kt-sync-speech, html.pc .kt-sync-result .kt-sync-undo { min-height: 40px; } html.pc .sheet .progress-ctl .icon-btn { min-width: 40px; min-height: 40px; }
+html.pc .sheet .progress-ctl .icon-btn { min-width: 40px; min-height: 40px; }
 .kt-sub-offer { position: absolute; top: calc(64px + env(safe-area-inset-top, 0px)); inset-inline: 12px; margin-inline: auto; max-width: 520px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px 10px 16px; border-radius: 20px; background: rgb(18 20 24 / .88); color: #f1f3f6; font-size: 14px; line-height: 1.4; }
 .kt-sub-offer .grow { flex: 1 1 180px; min-width: 0; }
 .kt-sub-offer .btn { min-height: 40px; }
@@ -1499,14 +1498,6 @@ input.kt-check:focus-visible { outline: none; }
 .kt-sub-adds > .kt-subadd { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; min-width: 0; padding: 6px 2px; border-radius: 16px; font-size: 12px; line-height: 1.15; white-space: normal; text-align: center; overflow-wrap: anywhere; }
 .kt-sub-adds > .kt-subadd > span { max-width: 100%; }
 .kt-sub-adds > .kt-subadd svg { width: 20px; height: 20px; }
-html.pc .kt-sub-adds > .kt-subadd { min-height: 48px; }
-/* (A computer: the tracks as a compact menu at the subtitles button.) */
-html.pc body:has(> .kt-player) > .sheet.as-menu.kt-subsheet { inset: auto; width: min(380px, calc(100vw - 32px)); max-width: none; height: auto; max-height: min(76vh, 600px); border-radius: 16px; }
-html.pc .sheet.as-menu.kt-subsheet .sheet-head { padding: 6px 6px 2px 14px; }
-html[dir='rtl'].pc .sheet.as-menu.kt-subsheet .sheet-head { padding: 6px 14px 2px 6px; }
-html.pc .sheet.as-menu.kt-subsheet .sheet-head h3 { flex: 1; font-size: 15px; font-weight: 650; color: var(--md-on-surface); }
-html.pc .sheet.as-menu.kt-subsheet .sheet-head .icon-btn { display: inline-grid; width: 40px; height: 40px; }
-html.pc .sheet.as-menu.kt-subsheet .kt-subrow { min-height: 40px; }
 /* (PLY2b) The subtitle settings leave the picture visible — the change is seen live on the playing video. */
 body:has(> .kt-player) > .sheet-scrim:has(+ .sheet.kt-subsettings) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 

@@ -1,16 +1,16 @@
-// node tests/subtracks.cjs [en|ar] [p412|p320|land] [--pc] [--shots <dir>] — PLY2 I + PLY2b (the sheet rebuilt): the Subtitles sheet mirrors the engine. On a stubbed phone with
+// node tests/subtracks.cjs [en|ar] [p412|p320|land] [--shots <dir>] — PLY2 I + PLY2b (the sheet rebuilt): the Subtitles sheet mirrors the engine. On a stubbed phone with
 // mpv: the engine says the Arabic track is on (sid) — the sheet ticks it (never a «No subtitles» row, in any
 // language); each track row is a square check box (48 px row); a second track ticked goes to mpv's second slot
 // (secondary-sid), the first untouched; unticking the first promotes the second; unticking the last turns them off and
 // a plain line says «Subtitles are off»; with «Subtitles shown at once» = 1 another track replaces the first. Alone:
 // the toggle rule. PLY2b: the sheet holds tracks only — a settings gear beside the close button (≥ 8 px apart, 48 px
 // targets) opens the subtitle SETTINGS; no «off» line or words anywhere; the ways to add one in ONE row of equal
-// buttons; files added appear under their own heading with the same boxes. --pc: a computer (the page's player), the
-// tracks as a compact menu at the subtitles button, the gear beside close, the settings as a side panel.
+// buttons; files added appear under their own heading with the same boxes. (A computer has the subtitle
+// panel instead: tests/pcsubpanel.cjs.)
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const esb = require('esbuild');
 const DIST = path.join(__dirname, '..', 'dist'); const SRC = path.join(__dirname, '..', 'src');
-const LANG = process.argv.includes('ar') ? 'ar' : 'en'; const SIZE = process.argv.includes('p320') ? [320, 760] : process.argv.includes('land') ? [915, 412] : [412, 900]; const PC = process.argv.includes('--pc');
-const TAG = `${PC ? 'pc' : process.argv.includes('p320') ? 'p320' : process.argv.includes('land') ? 'land' : 'p412'}-${LANG}`;
+const LANG = process.argv.includes('ar') ? 'ar' : 'en'; const SIZE = process.argv.includes('p320') ? [320, 760] : process.argv.includes('land') ? [915, 412] : [412, 900];
+const TAG = `${process.argv.includes('p320') ? 'p320' : process.argv.includes('land') ? 'land' : 'p412'}-${LANG}`;
 const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })();
 const SRT = { en: '1\n00:00:00,000 --> 00:00:30,000\nAn added English line\n\n', ar: '1\n00:00:00,000 --> 00:00:30,000\nسطر عربي مضاف\n\n' };
 const serve = () => http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const m = /^\/(en|ar)\.srt$/.exec(p); if (m) { res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); res.end(SRT[m[1]]); return; } const f = p === '/clip.webm' ? path.join(__dirname, 'fixtures', 'clip-320x180.webm') : path.join(DIST, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' }[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); });
@@ -45,7 +45,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
     const rows = [...sh.querySelectorAll('.kt-subrow')].map((row) => { const i = row.querySelector('input.kt-check'); const b = r(i); return { slot: row.dataset.slot, name: row.querySelector('.name')?.textContent, meta: row.querySelector('.kt-submeta')?.textContent ?? '', on: !!i?.checked, h: Math.round(r(row).height), box: b && Math.abs(b.width - b.height) < 1 ? 'square' : 'no' }; });
     return { text: sh.textContent, radios: sh.querySelectorAll('input[type="radio"][name="kt-sub"]').length, gear: !!gear, gearNextToX: !!gear && gear.nextElementSibling === x, gap: Math.round(gap), gearH: g ? Math.round(Math.min(g.width, g.height)) : 0, xH: xb ? Math.round(Math.min(xb.width, xb.height)) : 0,
       adds: adds.length, addsOneRow: adds.length > 1 && adds.every((b) => Math.abs(b.top - adds[0].top) < 1), addsEqual: adds.length > 1 && adds.every((b) => Math.abs(b.width - adds[0].width) < 1), addsTouch: adds.some((b, i) => i && Math.abs(b.left - adds[i - 1].right) < 8 && Math.abs(b.right - adds[i - 1].left) < 8),
-      offLine: !!sh.querySelector('.kt-subs-off'), heads: [...sh.querySelectorAll('.kt-sublist .kt-subhead')].map((h) => h.textContent), rows, asMenu: sh.classList.contains('as-menu'), settingsBits: !!sh.querySelector('[data-row="subfont"]') };
+      offLine: !!sh.querySelector('.kt-subs-off'), heads: [...sh.querySelectorAll('.kt-sublist .kt-subhead')].map((h) => h.textContent), rows, settingsBits: !!sh.querySelector('[data-row="subfont"]') };
   });
   const OFF_WORDS = /No subtitles|Subtitles are off|بلا ترجمة|الترجمة متوقفة/;
   const shot = async (name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); await p.waitForTimeout(350); await p.screenshot({ path: path.join(SHOTS, `subtracks-${TAG}-${name}.png`) }); };
@@ -54,13 +54,12 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const tap = async (slot) => { await p.evaluate((sl) => document.querySelector(`.sheet .kt-subrow[data-slot="${sl}"] input`)?.click(), slot); await p.waitForTimeout(200); };
   const layoutChecks = (s, L) => {
     ok(`${L} a settings gear right beside the close button, ≥ 8 px apart`, s.gear && s.gearNextToX && s.gap >= 8, { gap: s.gap, gear: s.gear, next: s.gearNextToX });
-    ok(`${L} gear and close ≥ ${PC ? 40 : 48} px targets`, s.gearH >= (PC ? 40 : 48) && s.xH >= (PC ? 40 : 48), { gear: s.gearH, x: s.xH });
+    ok(`${L} gear and close ≥ 48 px targets`, s.gearH >= 48 && s.xH >= 48, { gear: s.gearH, x: s.xH });
     ok(`${L} the add actions in ONE row of equal buttons, never touching`, s.addsOneRow && s.addsEqual && !s.addsTouch, s);
     ok(`${L} no «off» line, no «no subtitles» words, no radio list`, !s.offLine && !OFF_WORDS.test(s.text) && s.radios === 0, s.text.slice(0, 200));
     ok(`${L} tracks only: the settings are not in this sheet`, !s.settingsBits, s.text.slice(0, 200));
-    ok(`${L} each track row a square check box, ≥ ${PC ? 40 : 48} px`, s.rows.length >= 1 && s.rows.every((r) => r.box === 'square' && r.h >= (PC ? 40 : 48)), s.rows);
+    ok(`${L} each track row a square check box, ≥ 48 px`, s.rows.length >= 1 && s.rows.every((r) => r.box === 'square' && r.h >= 48), s.rows);
   };
-  if (!PC) {
   const ctx = await br.newContext({ viewport: { width: SIZE[0], height: SIZE[1] }, hasTouch: true, isMobile: true, colorScheme: 'dark' });
   await ctx.addInitScript((LANG) => {
     const listeners = {}; window.__emit = (ev, d) => (listeners[ev] || []).forEach((f) => f(d)); window.__calls = [];
@@ -113,24 +112,6 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
     ok(`${L} «Subtitles shown at once» = 1 → the other replaces it (sid=2, no secondary)`, c.some((x) => x[1] === 'sid' && x[2] === '2') && !c.some((x) => x[1] === 'secondary-sid' && x[2] === '2'), c);
   }
   ok(`${L} no page errors`, !errs.length, errs); await ctx.close();
-  } else {
-  // ---- a computer: the page's own player, two added subtitles
-  const ctx = await br.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
-  await ctx.addInitScript((LANG) => { if (sessionStorage.getItem('s')) return; sessionStorage.setItem('s', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', subLangs: ['ar', 'en'], lang: LANG, uiMode: 'dark' })); localStorage.setItem('kr.lang', LANG); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.pc.starter', '1'); }, LANG);
-  var p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForTimeout(800);
-  await p.evaluate((port) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: `http://127.0.0.1:${port}/clip.webm`, name: 'Show 04.webm', subs: [`http://127.0.0.1:${port}/ar.srt`, `http://127.0.0.1:${port}/en.srt`] } })), port);
-  await p.waitForFunction(() => !!document.querySelector('.kt-subs .kt-cue'), null, { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(500);
-  const L = `pc ${LANG}:`;
-  let s = await sheet(); console.log('rows:', JSON.stringify(s.rows));
-  layoutChecks(s, L);
-  ok(`${L} a compact menu at the subtitles button (not the phone's sheet)`, s.asMenu, s.asMenu);
-  await tap(s.rows.find((r) => !r.on)?.slot); s = await sheet(); ok(`${L} two ticked at once`, s.rows.filter((r) => r.on).length === 2, s.rows); await shot('two-on');
-  await p.evaluate(() => document.querySelector('.sheet .kt-head-gear')?.click()); await p.waitForSelector('.sheet.kt-subsettings', { timeout: 5000 }); await p.waitForTimeout(300);
-  const side = await p.evaluate(() => { const sh = document.querySelector('.sheet.kt-subsettings'); const b = sh.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), right: Math.round(innerWidth - b.right), left: Math.round(b.left) }; });
-  ok(`${L} the gear opens the settings as a side panel (full height, ≤ 420 px wide, at the edge)`, side.w <= 420 && side.h >= 780 && (side.right <= 1 || side.left <= 1), side); await shot('settings');
-  ok(`${L} no page errors`, !errs.length, errs); await ctx.close();
-  }
   await br.close(); web.close();
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
 })();

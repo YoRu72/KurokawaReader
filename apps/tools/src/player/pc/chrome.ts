@@ -83,6 +83,7 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
   };
   // (The menus' buttons: found by the menu they open — pc/popover.ts places it beside them.)
   Object.assign(parts['audio-menu']!.dataset, { ctl: 'audio-menu' }); parts['audio-menu']!.setAttribute('aria-haspopup', 'dialog'); parts['audio-menu']!.setAttribute('aria-expanded', 'false');
+  Object.assign(parts['subs-menu']!.dataset, { ctl: 'subs-menu' }); parts['subs-menu']!.setAttribute('aria-haspopup', 'dialog'); parts['subs-menu']!.setAttribute('aria-expanded', 'false');
   const speedBtn = speedButton(api, tips);
   const boxes: Partial<Record<PlayerSlot, HTMLElement>> = { 'top-right': h('span', { class: 'kt-tools kt-top-tools' }), 'bottom-right': h('span', { class: 'kt-tools' }) };
   /** A slot's parts in order: the fixed ones by id, its tools box where its tools start, the transport in one group. */

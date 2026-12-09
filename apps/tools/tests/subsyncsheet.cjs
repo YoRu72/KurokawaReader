@@ -1,6 +1,6 @@
-// «Sync to speech» in the player's subtitles sheet (src/player/subtitles.ts speechRow, subsyncRun.ts, subsync.ts), in
-// a browser on a computer (the page's own <video>, a subtitle beside the file) and on a stubbed phone (the in-app mpv,
-// the file's own subtitle), English and Arabic. ffmpeg is stubbed: the sound of the stretch it is asked for is made by
+// «Sync to speech» in the player's subtitles sheet (src/player/subtitles.ts speechRow, subsyncRun.ts, subsync.ts) on a
+// stubbed phone (the in-app mpv, the file's own subtitle), and «Auto sync» in a computer's subtitle panel (the page's
+// own <video>, a subtitle beside the file: the verdict, «Looks right / Still off», Undo, the stepper), English and Arabic. ffmpeg is stubbed: the sound of the stretch it is asked for is made by
 // this test (made-up speech: bursts of voice-band noise) and the subtitle is that speech moved by +0.84 s. The states:
 // working (the app's own bar, the button off), «moved by +0.84 s» (the delay set, mpv told, a toast with Undo, the
 // row's Undo puts it back), «already in sync» on a second tap, «could not sync» on silence (nothing changed), «not
@@ -99,6 +99,34 @@ const ASS = ['[Script Info]', 'ScriptType: v4.00+', '', '[V4+ Styles]', 'Format:
     const shot = async (name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P10-${name}-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) }); };
     const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?/.exec(c); if (!m || (m[4] !== undefined && Number(m[4]) < 0.05)) return false; const [r, g, b] = [+m[1], +m[2], +m[3]]; const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx - mn < 40) return false; let hue = mx === r ? ((g - b) / (mx - mn)) * 60 : mx === g ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - g) / (mx - mn)) * 60; if (hue < 0) hue += 360; return hue >= 25 && hue <= 70; };
     const MIN = kind === 'pc' ? 40 : 48;
+    // (A computer: «Auto sync» in the subtitle panel's sync menu — pc/subPanel.ts —, its verdict in the panel.)
+    if (kind === 'pc') {
+      const panel = async () => { if (!(await p.$('.pcx-subpanel'))) { await p.mouse.move(640, 300); await p.mouse.move(660, 320); await p.evaluate(() => document.querySelector('[data-ctl="subs-menu"]')?.click()); } await p.waitForSelector('.pcx-subpanel', { timeout: 5000 }).catch(() => undefined); await sleep(200); };
+      const phase = () => p.evaluate(() => { const v = document.querySelector('.pcx-sp-verdict'); return v ? { phase: v.dataset.phase, text: v.textContent, colors: [...v.querySelectorAll('*')].map((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]).flat() } : null; });
+      const auto = async () => { await panel(); await p.click('.pcx-sp-syncbtn'); await sleep(100); await p.evaluate(() => document.querySelectorAll('.pcx-sp-mi')[1].click()); };
+      const settled = () => p.waitForFunction(() => !['working', 'idle'].includes(document.querySelector('.pcx-sp-verdict')?.dataset.phase ?? 'idle'), null, { timeout: 20000 }).catch(() => undefined);
+      await panel(); let v = await phase(); ok(`${tag}: the panel's verdict idle at first`, !!v && v.phase === 'idle', v);
+      await p.evaluate(() => { window.__hold = true; }); await auto(); await p.waitForFunction(() => document.querySelector('.pcx-sp-verdict')?.dataset.phase === 'working', null, { timeout: 5000 }).catch(() => undefined); await sleep(150);
+      v = await phase(); ok(`${tag}: working — said, with the app's bar`, v?.phase === 'working' && !!(await p.$('.pcx-sp-verdict .pcx-sp-bar i')), v); await shot('sync-working');
+      await p.evaluate(() => { window.__hold = false; window.__release?.(); }); await settled(); await sleep(200);
+      v = await phase(); const k = await kt();
+      ok(`${tag}: synced — the delay +0.84 s (±80 ms), the move said, «Looks right» and «Still off» offered`, v?.phase === 'synced' && Math.abs(k.delay - SHIFT) <= 0.08 && /[0٠][.,٫][8٨]/.test(v.text) && !!(await p.$('.pcx-sp-thumb.bad')) && !!(await p.$('.pcx-sp-thumb:not(.bad)')), { v, k });
+      const mem = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player.memory') || '{}'));
+      ok(`${tag}: remembered for this video with the track`, Object.values(mem).some((m) => Math.abs((m.subDelay ?? 0) - SHIFT) <= 0.08 && !!m.subSyncTrack), mem);
+      await shot('sync-moved');
+      await p.click('.pcx-sp-thumb.bad'); await sleep(150); await p.evaluate(() => [...document.querySelectorAll('.pcx-sp-verdict .pcx-sp-use')].pop()?.click()); await sleep(250);
+      const k4 = await kt(); ok(`${tag}: «Still off» → Undo puts the delay back (0)`, Math.abs(k4.delay) < 1e-9, k4);
+      await p.evaluate(() => { window.__mode = 'silence'; }); await auto(); await settled(); await sleep(200);
+      v = await phase(); const k3 = await kt(); ok(`${tag}: silence — «couldn't sync», «Try again» and «Sync manually» offered, nothing changed`, v?.phase === 'declined' && Math.abs(k3.delay) < 1e-9 && (await p.$$('.pcx-sp-verdict .pcx-sp-use')).length === 2, { v, k3 });
+      ok(`${tag}: nothing yellow, amber or orange in the verdict`, !v.colors.some(warm), v.colors.filter(warm)); await shot('sync-fail');
+      await p.evaluate(() => { window.__mode = 'speech'; });
+      const plus = (await p.$$('.pcx-sp-delay .pcx-sp-step'))[1]; await plus.click(); await sleep(120); const k5 = await kt();
+      ok(`${tag}: one click on + → +0.05 s`, Math.abs(k5.delay - 0.05) < 1e-9, k5);
+      const bb = await plus.boundingBox(); ok(`${tag}: the steppers ≥ 28 px`, bb.height >= 28, bb);
+      await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await sleep(1000); await p.mouse.up(); await sleep(150); const k6 = await kt();
+      ok(`${tag}: held for a second → it repeats (${k6.delay} s), in 0.05 s steps`, k6.delay >= 0.3 && Math.abs(k6.delay * 20 - Math.round(k6.delay * 20)) < 1e-6, k6);
+      await ctx.close(); continue;
+    }
 
     await openSheet(); let r = await row();
     ok(`${tag}: «Sync to speech» shown for the subtitle on screen, idle`, r && !r.hidden && r.state === 'idle' && !r.disabled && r.lineHidden, r);

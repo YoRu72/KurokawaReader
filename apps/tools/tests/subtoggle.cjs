@@ -2,7 +2,7 @@
 // and the second), and on again with exactly those — PER VIDEO, kept with the video's saved state: reopened another day
 // with subtitles off, T brings back the ones last used on THAT video; with nothing remembered, the track the app picks
 // at open (the preferred language). By the physical key (an Arabic layout's «ف» works), never while typing in a field;
-// the check boxes follow; a brief «Subtitles off» / «Subtitles: Arabic» is said (subtogglestate.cjs has the state model). The «?» list and Settings → Shortcuts list it; «Show the time» moved off T.
+// the subtitle panel's rows follow (the one on and the second); a brief «Subtitles off» / «Subtitles: Arabic» is said (subtogglestate.cjs has the state model). The «?» list and Settings → Shortcuts list it; «Show the time» moved off T.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const esb = require('esbuild');
 const DIST = path.join(__dirname, '..', 'dist'); const SRC = path.join(__dirname, '..', 'src');
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); if (!c) fails++; };
@@ -33,19 +33,21 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
     await p.evaluate(([port, name]) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: `http://127.0.0.1:${port}/clip.webm?${encodeURIComponent(name)}`, name, subs: [`http://127.0.0.1:${port}/ar.srt`, `http://127.0.0.1:${port}/en.srt`] } })), [port, name]);
     await p.waitForSelector('.kt-player', { timeout: 15000 }); await p.waitForTimeout(1800);
   };
-  // (What is on: the check boxes of the Subtitles menu, and the lines drawn.)
-  const onNow = async () => { await p.evaluate(() => { document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()); document.querySelector('.kt-top [data-icon="subtitles"]')?.click(); }); await p.waitForSelector('.sheet .kt-subrow', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(200);
-    const r = await p.evaluate(() => ({ on: [...document.querySelectorAll('.sheet .kt-subrow')].filter((x) => x.querySelector('input')?.checked).map((x) => x.dataset.slot).sort(), text: [...document.querySelectorAll('.kt-subs .kt-cue')].map((x) => x.textContent).join(' | ') }));
-    await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove())); return r; };
+  // (What is on: the subtitle panel's rows — pc/subPanel.ts: the one on and the second —, and the lines drawn.)
+  const closePanel = async () => { if (await p.$('.pcx-pop')) { await p.keyboard.press('Escape'); await p.waitForTimeout(150); } await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove())); };
+  const panel = async () => { await closePanel(); await p.mouse.move(640, 300); await p.mouse.move(660, 320); await p.evaluate(() => document.querySelector('[data-ctl="subs-menu"]')?.click()); await p.waitForSelector('.pcx-subpanel .pcx-sp-row', { timeout: 5000 }).catch(() => undefined); await p.evaluate(() => document.querySelector('.pcx-sp-all')?.click()); await p.waitForTimeout(200); };
+  const onNow = async () => { await panel();
+    const r = await p.evaluate(() => ({ on: [...document.querySelectorAll('.pcx-subpanel .pcx-sp-row')].filter((x) => x.classList.contains('sel') || x.classList.contains('sec')).map((x) => x.dataset.slot).sort(), text: [...document.querySelectorAll('.kt-subs .kt-cue')].map((x) => x.textContent).join(' | ') }));
+    await closePanel(); return r; };
   const pressT = async (key = 't') => { await p.evaluate(() => document.activeElement?.blur?.()); await p.keyboard.press(key === 't' ? 'KeyT' : key); await p.waitForTimeout(500); };
   await open();
   let r = await onNow(); ok('opened: the preferred language (Arabic) on', r.on.length === 1 && /ar\.srt/.test(r.on[0]), r);
   // (The second ticked as well: both on.)
-  await p.evaluate(() => document.querySelector('.kt-top [data-icon="subtitles"]')?.click()); await p.waitForSelector('.sheet .kt-subrow'); await p.evaluate(() => [...document.querySelectorAll('.sheet .kt-subrow')].find((x) => !x.querySelector('input').checked)?.querySelector('input').click()); await p.waitForTimeout(300);
+  await panel(); await p.evaluate(() => [...document.querySelectorAll('.pcx-subpanel .pcx-sp-row')].find((x) => !x.classList.contains('sel'))?.querySelector('.pcx-sp-sec').click()); await p.waitForTimeout(300);
   const both = (await onNow()).on; ok('two ticked', both.length === 2, both);
   await pressT(); r = await onNow();
   ok('T: every subtitle off, nothing drawn', r.on.length === 0 && !r.text, r);
-  ok('T: a brief «Subtitles off» said (the flash, nothing in the menu)', /Subtitles off/.test(await p.evaluate(() => document.querySelector('.kt-flash')?.textContent ?? '')) && !/Subtitles off/.test(await p.evaluate(() => document.querySelector('.kt-subsheet')?.textContent ?? '')));
+  ok('T: a brief «Subtitles off» said (the flash, nothing in the menu)', /Subtitles off/.test(await p.evaluate(() => document.querySelector('.kt-flash')?.textContent ?? '')) && !/Subtitles off/.test(await p.evaluate(() => document.querySelector('.pcx-subpanel')?.textContent ?? '')));
   await pressT(); r = await onNow();
   ok('T again: exactly those two back (first and second)', JSON.stringify(r.on) === JSON.stringify(both), { now: r.on, was: both });
   await pressT(); r = await onNow(); ok('T: off again', r.on.length === 0, r);
@@ -59,7 +61,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const typed = await p.evaluate(() => document.getElementById('typing').value); await p.evaluate(() => document.getElementById('typing').remove()); r = await onNow();
   ok('typing in a field: T types, subtitles untouched', typed === 't' && r.on.length === 2, { typed, on: r.on });
   // (Another video, nothing remembered: T after turning off by hand brings the preferred language.)
-  await open('Other 05.webm'); await onNow(); await p.evaluate(() => { document.querySelector('.kt-top [data-icon="subtitles"]')?.click(); }); await p.waitForFunction(() => [...document.querySelectorAll('.sheet .kt-subrow input')].some((i) => i.checked), null, { timeout: 8000 }).catch(() => undefined); await p.evaluate(() => [...document.querySelectorAll('.sheet .kt-subrow')].find((x) => x.querySelector('input').checked)?.querySelector('input').click()); await p.waitForTimeout(300);
+  await open('Other 05.webm'); await onNow(); await panel(); await p.waitForFunction(() => !!document.querySelector('.pcx-subpanel .pcx-sp-row.sel'), null, { timeout: 8000 }).catch(() => undefined); await p.evaluate(() => document.querySelector('.pcx-subpanel .pcx-sp-row.sel .pcx-sp-pick')?.click()); await p.waitForTimeout(300); await closePanel();
   await p.evaluate(() => { const k = 'kt.player.memory'; for (const s of Object.keys(localStorage)) if (s.startsWith(k)) { const m = JSON.parse(localStorage.getItem(s)); for (const v of Object.values(m)) { delete v.subsOn; } localStorage.setItem(s, JSON.stringify(m)); } });
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove())); await pressT(); r = await onNow(); ok('nothing remembered: T brings the preferred-language track', r.on.length === 1 && /ar\.srt/.test(r.on[0]), r);
   // (The «?» list names it with its key.)
