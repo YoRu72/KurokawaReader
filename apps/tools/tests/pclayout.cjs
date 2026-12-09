@@ -124,6 +124,7 @@ const RAIL = () => { const n = document.querySelector('.nav-rail'); const r = n.
     {
       const tag = `${lang} fold`; const { ctx, p } = await open(br, { lang });
       await p.goto(base + '#/'); await p.waitForSelector('.nav-rail .rail-item');
+      await p.evaluate(() => localStorage.setItem('kt.rail.mini', '0')); await p.reload(); await p.waitForSelector('.nav-rail .rail-item'); await wait(200);
       await p.click('.rail-fold'); await wait(150); const mini = await p.evaluate(() => document.documentElement.classList.contains('rail-mini'));
       await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); s.menuStyle = 'rail'; localStorage.setItem('kt.settings', JSON.stringify(s)); }); await p.reload(); await p.waitForSelector('.nav-rail .rail-item'); await wait(300);
       const r = await p.evaluate(RAIL);

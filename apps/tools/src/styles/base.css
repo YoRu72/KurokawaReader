@@ -1145,6 +1145,9 @@ html.rail-mini .rail-brand { flex-direction: column; padding: 0; gap: 8px; }
 html.rail-mini :is(.rail-name, .rail-fab-label, .rail-label) { display: none; }
 html.rail-mini .rail-fab { justify-content: center; padding: 0; }
 html.rail-mini .rail-item { justify-content: center; padding: 0; }
+html.pc.rail-mini .nav-rail { background: color-mix(in srgb, var(--md-surface-container-low) 55%, var(--md-surface)); border-inline-end-color: color-mix(in srgb, var(--md-outline-variant) 50%, transparent); }
+html.rail-mini .rail-item:not(.active):not(:hover) { color: color-mix(in srgb, var(--md-on-surface-variant) 72%, transparent); }
+html.rail-mini .rail-item.active { background: color-mix(in srgb, var(--md-secondary-container) 70%, transparent); }
 
 
 

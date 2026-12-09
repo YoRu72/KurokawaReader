@@ -128,7 +128,7 @@ function animBg(): void { const s = getSettings(); if (!abg && !(isPc() && s.ani
 /** The sidebar folded: as chosen, or by itself in a window too narrow for it. */
 function fitRail(): void {
   let chosen: string | null = null; try { chosen = localStorage.getItem(RAIL_KEY); } catch { /* private */ }
-  document.documentElement.classList.toggle('rail-mini', chosen === '1' || (chosen === null && window.innerWidth < 1100));
+  document.documentElement.classList.toggle('rail-mini', chosen !== '0');
 }
 window.addEventListener('resize', () => { if (isPc()) fitRail(); }, { passive: true });
 function placeNav(): void {
