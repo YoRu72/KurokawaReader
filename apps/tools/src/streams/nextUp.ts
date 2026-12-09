@@ -65,21 +65,24 @@ export function goNext(n: NextUp, leave: () => void, prefs?: PickPrefs): void {
  *  may go on (the video playing, or ended); `leave` closes the player before the next one starts (or the list opens).
  *  `ask`: «Still watching?» first (src/player/nextRules.ts), answered within a minute or the card goes; `onAuto`: the
  *  countdown ran out. */
-export function nextCard(host: HTMLElement, n: NextUp, o: { running: () => boolean; leave: () => void; prefs?: PickPrefs; ask?: () => boolean; onAuto?: () => void; onAnswer?: (stay: boolean) => void }): NextCard {
+export function nextCard(host: HTMLElement, n: NextUp, o: { running: () => boolean; leave: () => void; prefs?: PickPrefs; ask?: () => boolean; onAuto?: () => void; onAnswer?: (stay: boolean) => void; onInput?: () => void }): NextCard {
   const p = o.prefs ?? pickPrefs();
   const auto = autoNext(p, { parentId: n.w.parentId, key: lastLinkKey(n.w.type, n.w.videoId, n.w.parentId, n.w.season, n.w.episode), ready: !!n.ready });
   const TICK = 50; let left = COUNTDOWN_S * 1000; let timer = 0; let stopped = false; let hovered = false;
   const cut = n.label.lastIndexOf(' · '); const show = cut > 0 ? n.label.slice(0, cut) : n.label; const ep = cut > 0 ? n.label.slice(cut + 3) : '';
-  const card = endCard(host, { cls: auto ? 'auto' : 'manual', label: t('nextUpTitle', { name: n.label }), thumb: n.thumb ?? '', thumbText: ep, onRemove: () => window.clearInterval(timer) });
+  const card = endCard(host, { cls: (auto ? 'auto' : 'manual') + (n.thumb ? '' : ' nothumb'), label: t('nextUpTitle', { name: n.label }), thumb: n.thumb ?? '', thumbText: ep, onRemove: () => window.clearInterval(timer) });
   const { el, eyebrow, title, sub, acts, bar } = card; const remove = card.remove;
-  el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hovered = true; });
+  // (A mouse moved onto the card pauses the countdown while it rests there; a touch or press on the card off its buttons
+  // is input like any other in the player: the countdown stops.)
+  el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') hovered = true; });
+  el.addEventListener('pointerdown', (e) => { if ((e.target as Element).closest('button')) return; o.onInput?.(); stop(); });
   el.addEventListener('pointerleave', () => { hovered = false; });
   const count = h('span', { class: 'kt-next-count', 'aria-live': 'polite' }); const idle = h('span', null, t('upNext'));
   const fill = bar.firstChild as HTMLElement;
   const go = (fn: () => void) => { if (!card.live()) return; remove(true); o.leave(); fn(); };
   const play = auto ? pillBtn('kt-next-play', true, t('nextUpPlay'), () => go(() => void playNext(n)), 'play')
     : pillBtn('kt-next-choose', true, t('epChoose'), () => go(() => n.w.list()), 'list', t('nextUpManual'));
-  const showNext = () => { eyebrow.replaceChildren(...(auto ? [count] : []), idle); idle.hidden = auto; title.replaceChildren(h('span', null, show), ep ? h('span', { class: 'kt-next-ep' }, ` · ${ep}`) : ''); sub.textContent = ep; sub.hidden = !ep; acts.replaceChildren(play); };
+  const showNext = () => { eyebrow.replaceChildren(...(auto ? [count] : []), idle); idle.hidden = auto; title.textContent = show; sub.textContent = ep; sub.hidden = !ep; acts.replaceChildren(play); };
   const paint = () => { count.textContent = t('nextUpIn', { n: localDigits(Math.max(0, Math.ceil(left / 1000))) }); fill.style.width = `${Math.min(100, ((COUNTDOWN_S * 1000 - left) / (COUNTDOWN_S * 1000)) * 100)}%`; };
   const countdown = () => {
     bar.hidden = false; paint();

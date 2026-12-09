@@ -4,6 +4,7 @@
 // «Still watching?» question before it after N episodes in a row with no input (when switched on); and for a film the
 // post-play screen instead: Watch the credits, Watch again, Close the player.
 import { t } from '../i18n';
+import { toast } from '../ui/dom';
 import { getPrefs } from './prefs';
 import { nextPrefs } from './skipPrefs';
 import { cardDue, postPlayAt, isFilm, StillWatching } from './nextRules';
@@ -23,18 +24,19 @@ export interface NextHost {
 }
 export const stillWatching = (): StillWatching => new StillWatching({ get: () => { try { return sessionStorage.getItem('kt.stillwatch'); } catch { return null; } }, set: (v) => { try { sessionStorage.setItem('kt.stillwatch', v); } catch { /* none */ } } });
 
-export function attachNext(o: { root: HTMLElement; video: HTMLVideoElement; src: PlayerSource; segments: () => Segment[]; leave: () => void; close: () => void; gone: () => boolean }): NextHost {
+export function attachNext(o: { root: HTMLElement; video: HTMLVideoElement; src: PlayerSource; segments: () => Segment[]; leave: () => void; close: () => void; gone: () => boolean; /** No next episode (the last one): the controls' button goes. */ onNone?: () => void }): NextHost {
   const m = o.src.task?.meta ?? o.src.meta; const film = isFilm(m);
   const still = stillWatching();
-  let asked = false; let asking = false; let nx: import('../streams/nextUp').NextUp | null = null; let card: { remove(): void; live(): boolean; stop(): void } | null = null;
+  let asked = false; let asking = false; let none = false; let pressed = false; let nx: import('../streams/nextUp').NextUp | null = null; let card: { remove(): void; live(): boolean; stop(): void } | null = null;
   let post: EndCard | null = null; let postShown = false;
   const episodeCard = (): boolean => !!getPrefs().autoplayNext && !!m?.episode && !!(m.anilistId || m.imdbId) && (o.src.playlist ?? []).length <= 1;
   function offer(): void {
     if (asked || o.gone() || !episodeCard()) return; asked = true; asking = true;
     void import('../streams/nextUp').then(async (N) => {
       const n = await N.nextOf(m!).catch(() => null); asking = false; nx = n; if (o.gone()) return;
-      if (n) card = N.nextCard(o.root, n, { running: () => !o.video.paused || o.video.ended, leave: o.leave, ask: () => still.due(nextPrefs()), onAuto: () => still.noteAuto(), onAnswer: (stay) => { if (stay) still.noteInput(); } });
-      else if (o.video.ended && getPrefs().closeAtEnd) o.close();
+      if (n) card = N.nextCard(o.root, n, { running: () => !o.video.paused || o.video.ended, leave: o.leave, ask: () => still.due(nextPrefs()), onAuto: () => still.noteAuto(), onAnswer: (stay) => { if (stay) still.noteInput(); }, onInput: () => still.noteInput() });
+      else { none = true; o.onNone?.(); if (pressed) toast(t('noNextEpisode')); }
+      if (!n && o.video.ended && getPrefs().closeAtEnd) o.close();
     }).catch(() => { asking = false; });
   }
   function postPlay(atEnd: boolean): void {
@@ -44,9 +46,9 @@ export function attachNext(o: { root: HTMLElement; video: HTMLVideoElement; src:
     const c = endCard(o.root, { cls: 'kt-postplay', label: t('postPlayTitle', { name }) });
     c.title.textContent = t('postPlayTitle', { name }); c.sub.hidden = true; c.eyebrow.hidden = true;
     c.acts.append(
-      atEnd ? '' : pillBtn('kt-post-credits', false, t('postPlayCredits'), () => c.remove()),
-      pillBtn('kt-post-again', false, t('postPlayAgain'), () => { c.remove(true); postShown = false; o.video.currentTime = 0; void o.video.play(); }),
-      pillBtn('kt-post-close', true, t('postPlayClose'), () => { c.remove(true); o.close(); }));
+      atEnd ? '' : pillBtn('kt-post-credits', false, t('postPlayCredits'), () => c.remove(), 'list'),
+      pillBtn('kt-post-again', false, t('postPlayAgain'), () => { c.remove(true); postShown = false; o.video.currentTime = 0; void o.video.play(); }, 'repeat'),
+      pillBtn('kt-post-close', true, t('postPlayClose'), () => { c.remove(true); o.close(); }, 'stop'));
     post = c;
   }
   // (Any key or touch in the player: the viewer is here — the «Still watching?» count starts again, a running countdown stops.)
@@ -65,8 +67,9 @@ export function attachNext(o: { root: HTMLElement; video: HTMLVideoElement; src:
     offerNow() { if (film) postPlay(false); else offer(); },
     cardUp: () => !!card?.live() || !!post?.live(),
     asking: () => asking,
-    canNext: () => !film && episodeCard(),
-    goNext() { if (film) return; if (!nx) { offer(); return; } card?.remove(); void import('../streams/nextUp').then((N) => N.goNext(nx!, o.leave)); },
+    canNext: () => !film && episodeCard() && !none,
+    // (Before the next episode is known: asked now — its card shows, or «No next episode» when this is the last one.)
+    goNext() { if (film) return; if (!nx) { if (none) { toast(t('noNextEpisode')); o.onNone?.(); return; } pressed = true; offer(); return; } card?.remove(); void import('../streams/nextUp').then((N) => N.goNext(nx!, o.leave)); },
     stop() { o.root.removeEventListener('pointerdown', onInput); window.removeEventListener('keydown', onInput); },
   };
 }

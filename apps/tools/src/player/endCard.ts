@@ -31,7 +31,7 @@ export function endCard(host: HTMLElement, o: { cls: string; label: string; thum
   const bar = h('div', { class: 'kt-next-bar', dir: 'ltr', hidden: true, 'aria-hidden': 'true' }, h('i'));
   const x = h('button', { type: 'button', class: 'kt-next-close', 'aria-label': t('close'), title: t('close'), onclick: () => remove() }, h('span', null, icon('close')));
   const thumb = o.thumb === undefined ? null : h('div', { class: 'kt-next-thumb' },
-    o.thumb ? h('img', { src: o.thumb, alt: '', draggable: 'false', loading: 'lazy', onerror: (e: Event) => { const i = e.target as HTMLElement; i.replaceWith(h('span', { dir: 'auto' }, o.thumbText ?? '')); } }) : h('span', { dir: 'auto' }, o.thumbText ?? ''));
+    o.thumb ? h('img', { src: o.thumb, alt: '', draggable: 'false', loading: 'lazy', onerror: (e: Event) => { const i = e.target as HTMLElement; i.closest('.kt-next')?.classList.add('nothumb'); i.replaceWith(h('span', { dir: 'auto' }, o.thumbText ?? '')); } }) : h('span', { dir: 'auto' }, o.thumbText ?? ''));
   const el = h('div', { class: `kt-next enter ${o.cls}`, role: 'dialog', 'aria-label': o.label },
     thumb, h('div', { class: 'kt-next-body' }, h('div', { class: 'kt-next-text' }, eyebrow, title, sub), x, acts), bar);
   // (Taps on the card are the card's: not a tap on the picture that shows or hides the controls.)
