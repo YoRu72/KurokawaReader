@@ -16,6 +16,7 @@ import { pcTips } from './tooltip';
 import { pcSeek } from './seekBar';
 import { pcVolume } from './volume';
 import { seekStepButton } from './seekStep';
+import { speedButton } from './speedMenu';
 import type { Chrome, PlayerApi } from '../core';
 import css from '../../styles/playerpc.css' with { type: 'text' };
 
@@ -39,7 +40,7 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
   const { src, video, root } = api; const P = getPrefs();
   if (!document.getElementById('playerpc-css')) document.head.append(h('style', { id: 'playerpc-css' }, css as unknown as string));
   root.classList.add('pcx');
-  const tips = pcTips(root, () => !!root.querySelector('.pcx-menu') || !!document.querySelector('body > .sheet'));
+  const tips = pcTips(root, () => !!root.querySelector('.pcx-menu, .pcx-pop') || !!document.querySelector('body > .sheet'));
   const btn = (cls: string, label: () => string, run: () => void, keys?: string, ...kids: (Node | string)[]) => { const b = h('button', { type: 'button', class: `pcx-btn ${cls}`, 'aria-label': label(), onclick: run }, ...kids) as HTMLButtonElement; tips.tip(b, { label, keys: keys ? () => keys : undefined }); return b; };
   const tipIcon = (b: HTMLElement, label: string, keys?: string) => { tips.tip(b, { label: () => label, keys: keys ? () => keys : undefined }); return b; };
 
@@ -71,7 +72,7 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
   const sheetBtn = (ic: string, label: string, run: (e: MouseEvent) => void) => tipIcon(iconButton(ic, label, run), label);
   const parts: Record<string, HTMLElement | null> = {
     back: btn('pcx-back', () => t('back'), () => api.close(), 'close', pcIcon('chevronLeft', 26, 2.2)), title, clock,
-    'subs-menu': sheetBtn('subtitles', t('navSubs'), (e) => api.sheet('subs', e)), 'audio-menu': sheetBtn('music', t('audioSection'), () => api.sheet('audio')),
+    'subs-menu': sheetBtn('subtitles', t('navSubs'), (e) => api.sheet('subs', e)), 'audio-menu': sheetBtn('music', t('audioTracks'), () => api.sheet('audio')),
     batch: api.batchCount() > 1 ? sheetBtn('list', t('batchFiles'), () => api.sheet('batch')) : null, more: sheetBtn('more', t('more'), () => api.sheet('more')),
     'time-start': timeNow, 'time-end': timeEnd,
     lock: lockBtn, prev: list ? epBtn('prev', t('previous'), () => api.neighbour(-1)) : null,
@@ -79,6 +80,9 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
     next: list ? epBtn('next', t('next'), () => api.neighbour(1)) : nextEpBtn, volume: pcVolume(api, tips),
     custom: customBox, 'tools-grid': gridBtn, fullscreen: fsBtn,
   };
+  // (The menus' buttons: found by the menu they open — pc/popover.ts places it beside them.)
+  Object.assign(parts['audio-menu']!.dataset, { ctl: 'audio-menu' }); parts['audio-menu']!.setAttribute('aria-haspopup', 'dialog'); parts['audio-menu']!.setAttribute('aria-expanded', 'false');
+  const speedBtn = speedButton(api, tips);
   const boxes: Partial<Record<PlayerSlot, HTMLElement>> = { 'top-right': h('span', { class: 'kt-tools kt-top-tools' }), 'bottom-right': h('span', { class: 'kt-tools' }) };
   /** A slot's parts in order: the fixed ones by id, its tools box where its tools start, the transport in one group. */
   const slot = (s: PlayerSlot): HTMLElement[] => {
@@ -110,7 +114,7 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
     for (const b of order) { if (!overflows()) break; b.classList.add('pcx-out'); }
   };
   const drawTools = () => {
-    const P2 = getPrefs(); const placed = (ids: string[]) => ids.map((id) => ctl.byId(id)).filter((x): x is Control => !!x).map((x) => { const b = ctl.button(x); b.dataset.ctl = x.id; tipTool(b, x); return b; });
+    const P2 = getPrefs(); const placed = (ids: string[]) => ids.map((id) => ctl.byId(id)).filter((x): x is Control => !!x).map((x) => { if (x.id === 'speed') return speedBtn; const b = ctl.button(x); b.dataset.ctl = x.id; tipTool(b, x); return b; });
     boxes['bottom-right']!.replaceChildren(...placed(barIds(P2, false)));
     boxes['top-right']!.replaceChildren(...placed(P2.topTools ?? []));
     fit();

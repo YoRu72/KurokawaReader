@@ -63,7 +63,8 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     const r0 = await rate(); ok('player: a plain drag up leaves the speed', Math.abs(r0 - rb) < 0.001, { rb, r0 });
     // (Ctrl + drag up: faster, with an indicator; down past the middle snaps to 1×; down: slower.)
     await p.keyboard.down('Control'); await p.mouse.move(box.x, box.y); await p.mouse.down(); await p.mouse.move(box.x, box.y - 60, { steps: 6 }); await p.mouse.move(box.x, box.y - 150, { steps: 6 });
-    const ind = await p.evaluate(() => { const f = document.querySelector('.kt-flash'); return f?.classList.contains('on') ? f.textContent : ''; }); const r1 = await rate();
+    // (A computer shows the speed on its card at the top: pc/hud.ts.)
+    const ind = await p.evaluate(() => { const c = document.querySelector('.pcx-hud-speed.on .pcx-hud-val'); if (c) return c.textContent; const f = document.querySelector('.kt-flash'); return f?.classList.contains('on') ? f.textContent : ''; }); const r1 = await rate();
     await shot(p, 'ctrl-drag-speed');
     await p.mouse.move(box.x, box.y + 4, { steps: 8 }); const r2 = await rate();
     await p.mouse.move(box.x, box.y + 150, { steps: 8 }); const r3 = await rate(); await p.mouse.up(); await p.keyboard.up('Control'); await p.waitForTimeout(300); const r4 = await rate();
@@ -79,10 +80,11 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
   // ---- Settings
   for (const lang of ['en', 'ar']) {
     const { ctx, p } = await ctxOf(lang); const L = `settings pc ${lang}:`;
-    await p.goto(`http://127.0.0.1:${port}/#/settings`); await p.waitForSelector('.settings-nav [data-sec]', { timeout: 15000 }); await p.waitForTimeout(500);
-    const secs = await p.evaluate(() => [...document.querySelectorAll('.settings-nav [data-sec]')].map((b) => b.dataset.sec));
-    ok(`${L} «Shortcuts» right after «General»`, secs[0] === 'general' && secs[1] === 'shortcuts', secs.slice(0, 4));
-    await p.evaluate(() => document.querySelector('.settings-nav [data-sec="shortcuts"]')?.click()); await p.waitForSelector('#shortcuts .kt-key-row', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
+    await p.goto(`http://127.0.0.1:${port}/#/settings`); await p.waitForSelector(':is(.settings-nav, .kset-rail-nav) [data-sec]', { timeout: 15000, state: 'attached' }); await p.waitForTimeout(500);
+    const secs = await p.evaluate(() => [...document.querySelectorAll(':is(.settings-nav, .kset-rail-nav) [data-sec]')].map((b) => b.dataset.sec));
+    // (The rail groups the pages in bands now — views/settingsPc.ts —: Shortcuts is a page of its own, under Devices.)
+    ok(`${L} «Shortcuts» a page of its own in the rail`, secs.includes('shortcuts') && !!(await p.$('[data-band="devices"] [data-sec="shortcuts"]')), secs);
+    await p.evaluate(() => document.querySelector(':is(.settings-nav, .kset-rail-nav) [data-sec="shortcuts"]')?.click()); await p.waitForSelector('#shortcuts .kt-key-row', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
     const tbl = await p.evaluate(() => ({ rows: document.querySelectorAll('#shortcuts .kt-key-row').length, groups: [...document.querySelectorAll('#shortcuts .kt-keys-group')].map((x) => x.textContent), inPlayer: !!document.querySelector('#player .kt-keys'), dir: document.documentElement.dir }));
     ok(`${L} the table there (every action, the seven groups), not under Player`, tbl.rows >= 50 && tbl.groups.length === 7 && !tbl.inPlayer, tbl);
     await shot(p, `settings-shortcuts-${lang}`);
@@ -92,7 +94,7 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
       const cap = await p.evaluate(() => !!document.querySelector('#shortcuts .kt-key-chip.capturing')); await shot(p, 'settings-rebinding');
       await p.keyboard.press('KeyU'); await p.waitForTimeout(300);
       ok(`${L} rebind: the chip asks for a key, U taken`, cap && await p.evaluate(() => (JSON.parse(localStorage.getItem('kt.player.keys') || '{}').mute ?? []).includes('KeyU')), await p.evaluate(() => localStorage.getItem('kt.player.keys')));
-      await p.reload(); await p.waitForSelector('.settings-nav [data-sec]'); await p.evaluate(() => document.querySelector('.settings-nav [data-sec="shortcuts"]')?.click()); await p.waitForTimeout(500);
+      await p.reload(); await p.waitForSelector(':is(.settings-nav, .kset-rail-nav) [data-sec]', { state: 'attached' }); await p.evaluate(() => document.querySelector(':is(.settings-nav, .kset-rail-nav) [data-sec="shortcuts"]')?.click()); await p.waitForTimeout(500);
       ok(`${L} kept after a reload`, await p.evaluate(() => /U/.test(document.querySelector('#shortcuts .kt-key-row[data-action="mute"] .kt-key-chips')?.textContent ?? '')));
       // (A key another action has: the conflict said, with Swap and Cancel; Cancel leaves both.)
       await p.evaluate(() => document.querySelector('#shortcuts .kt-key-row[data-action="mute"] .kt-key-chip:not(.add)')?.click()); await p.waitForTimeout(200); await p.keyboard.press('KeyF'); await p.waitForTimeout(400);
