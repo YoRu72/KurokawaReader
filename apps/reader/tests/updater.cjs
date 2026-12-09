@@ -10,23 +10,27 @@ const SHA = 'c'.repeat(64);
 const rel = (tag, notes, pre = false) => ({ tag_name: tag, html_url: `https://github.com/x/y/releases/tag/${tag}`, body: `## What's new\n${notes.map((n) => `- ${n}`).join('\n')}\n\n## Files\n| a |`, published_at: '2026-11-01T00:00:00Z', prerelease: pre, draft: false,
   assets: [{ name: `KurokawaReader-${tag.replace(/^\D+/, '')}-arm64-v8a.apk`, browser_download_url: 'https://github.com/x/y/a.apk', size: 11600000, digest: `sha256:${SHA}` }] });
 const RELEASES = [rel('tools-v99.9.0', ['TOOLS'], true), rel('v99.1.0', ['Reader newest', 'Second line'], true), rel('v99.0.0', ['Reader older']), rel('v0.0.1', ['ancient'])];
+// (Releases now carry one APK, …-universal.apk: an arm64 phone takes it.)
+const UNIVERSAL = RELEASES.map((r) => ({ ...r, assets: r.assets.map((a) => ({ ...a, name: a.name.replace('-arm64-v8a.apk', '-universal.apk') })) }));
 // The order of versions (src/updateCore.ts cmpVersion): a pre-release comes before its release and after the one
 // before; its parts compared as numbers where they are numbers (beta.10 after beta.2); a fourth part counts.
 {
   const esbuild = require('esbuild'); const code = esbuild.buildSync({ entryPoints: ['src/updateCore.ts'], bundle: true, format: 'cjs', write: false, platform: 'node', logLevel: 'error' }).outputFiles[0].text;
-  const m = { exports: {} }; new Function('module', 'exports', code)(m, m.exports); const { cmpVersion, newerThan } = m.exports;
+  const m = { exports: {} }; new Function('module', 'exports', code)(m, m.exports); const { cmpVersion, newerThan, conventionalAssets } = m.exports;
   ok('a release is newer than its pre-release (1.0.0 > 1.0.0-beta.1)', cmpVersion('1.0.0', '1.0.0-beta.1') > 0 && cmpVersion('v1.0.0-beta.1', 'v1.0.0') < 0);
   ok('pre-releases in order (beta.2 < beta.10 < rc.1)', cmpVersion('1.0.0-beta.2', '1.0.0-beta.10') < 0 && cmpVersion('1.0.0-beta.10', '1.0.0-rc.1') < 0);
   ok('a pre-release still newer than the release before (0.61.0-beta.1 > 0.60.27)', cmpVersion('0.61.0-beta.1', '0.60.27') > 0);
   ok('a fourth part counts; build metadata does not', cmpVersion('0.60.27.1', '0.60.27') > 0 && cmpVersion('1.0.0+abc', '1.0.0+def') === 0);
   ok('the stable release offered to one on its beta', newerThan([{ version: '1.0.0' }], '1.0.0-beta.3').length === 1);
+  const feed = conventionalAssets('x/y', 'KurokawaReader', 'v1.0.0', '1.0.0').map((a) => a.name).filter((n) => n.endsWith('.apk'));
+  ok('the feed fallback names only the universal APK (the only one a release has now)', feed.join() === 'KurokawaReader-1.0.0-universal.apk');
 }
 (async () => {
   await new Promise((r) => server.listen(0, r)); const port = server.address().port;
   const b = await chromium.launch();
-  const run = async (damaged) => {
+  const run = async (damaged, rels = RELEASES) => {
     const p = await (await b.newContext({ viewport: { width: 420, height: 880 }, locale: 'en' })).newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message));
-    await p.route('https://api.github.com/**', (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: RELEASES }));
+    await p.route('https://api.github.com/**', (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: rels }));
     await p.addInitScript((damaged) => {
       localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kr.update.lastCheck', String(Date.now()));
       localStorage.setItem('kr.visual', JSON.stringify({ ...(JSON.parse(localStorage.getItem('kr.visual') || '{}')), updateChannel: 'beta' }));
@@ -68,6 +72,10 @@ const RELEASES = [rel('tools-v99.9.0', ['TOOLS'], true), rel('v99.1.0', ['Reader
   await p.locator('.update-sheet .upd-go').click();
   await p.waitForFunction(() => /damaged/i.test(document.querySelector('.update-sheet .upd-status')?.textContent || ''), null, { timeout: 10000 });
   ok('a damaged file: deleted, not installed', (await p.evaluate(() => window.__calls.join(','))) === 'dl,hash,del');
+  await p.close();
+  ({ p, errors } = await run(false, UNIVERSAL));
+  await p.waitForFunction(() => /universal/.test(document.querySelector('.update-sheet .upd-file-name')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+  ok('only a universal APK published: an arm64 phone is offered it', /-universal\.apk/.test(await p.$eval('.update-sheet .upd-file-name', (e) => e.textContent).catch(() => '')));
   await b.close(); server.close();
   console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

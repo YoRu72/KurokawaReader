@@ -10,6 +10,7 @@ jobs:
       fail-fast: false
       matrix: { os: [windows-latest] }   # (only Windows and Android are released)
     runs-on: ${{ matrix.os }}
+    concurrency: { group: 'webstream-${{ matrix.os }}-${{ github.ref }}', cancel-in-progress: true }
     timeout-minutes: 15
     defaults: { run: { working-directory: apps/tools, shell: bash } }
     steps:

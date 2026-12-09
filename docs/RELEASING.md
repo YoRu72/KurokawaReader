@@ -25,6 +25,12 @@ command here and by the **Preflight** workflow on the work branch.
 7. **Merge to `main`.** The release workflows start by themselves (see «How a push releases»).
 8. After the release is built, report the file sizes.
 
+**Habits that save the long runs.** A version bump makes every later push of the branch a full run (about half an hour),
+so bump the version and write the notes in the **last** commit, after a local `node scripts/preflight.mjs <app>` is
+clean. Do not add `[full]` on a release branch: it is implied. When one shard fails on a flaky test, use **Re-run failed
+jobs** on that run instead of pushing again: the release looks at the latest attempt of the run, so the re-run's verdict
+counts.
+
 ## What runs on a push to a work branch
 
 The **Preflight** workflow is cheap on an ordinary push and complete on request:
@@ -49,7 +55,7 @@ The tests of an app are split over parallel machines (**shards**), because they 
 shared temp folders, but separate machines do not. `node scripts/preflight.mjs <app> --shard i/n` runs the i-th of n
 slices. The split is by measured seconds (`scripts/preflight.timings.json`: test name and arguments → seconds), greedy,
 longest test first, so every shard takes about as long; the same inputs always give the same split. A full run uses
-4 shards per app, a quick run 1, or 2 when its planned tests take more than 12 minutes. Build, tsc and the static checks run
+one shard per 25 planned minutes, 4 to 8 per app (Tools 8, Reader 5 today), a quick run 1, or 2 when its planned tests take more than 12 minutes. Build, tsc and the static checks run
 in shard 1 only (its planned time includes them); every shard builds what its tests need. A test the config splits into parts
 (`parts` in `scripts/preflight.config.json`; Reader's `uihunt.cjs` runs as `uihunt.cjs en` and `uihunt.cjs ar`) is timed and
 placed part by part.
@@ -65,7 +71,7 @@ placed part by part.
   `pf-json-<app>-<shard>`. The table keeps only a test's last lines; the artifact has the rest.
 - **Keeping the timings true.** After a full run, download the `pf-json-*` artifacts into one folder and run
   `node scripts/preflight.mjs --write-timings <folder>` (by hand; it merges the measured seconds into the timings file;
-  commit it). `scripts/preflight-timings-from-log.mjs` seeds the file from run logs (it did the first time). A test without a
+  commit it; a run's temp folder in a test's arguments is stored as `$TMP`, as `--list` writes it). `scripts/preflight-timings-from-log.mjs` seeds the file from run logs (it did the first time). A test without a
   figure counts 20 seconds.
 - **A new fixed wait.** A `waitForTimeout(` added to a test file (compared with the base) is a WARN row naming file:line, with
   the number of existing ones per app. Tests wait on conditions with deadlines; the existing ones are not touched.
@@ -74,7 +80,8 @@ placed part by part.
 
 Before its long test chain, `release.yml` and `release-tools.yml` ask GitHub (the job's own token, `scripts/find-green-preflight.mjs`)
 for a **green full Preflight of the same files**: a run whose `Preflight verdict [full: …]` job succeeded and names this app,
-on a commit whose git trees are identical to the released commit's for `apps/<app>`, `shared`, `repo`, `.github/actions` and
+on a commit whose git trees are identical to the released commit's for `apps/<app>` (its `docs/` folder left out, so notes
+written after the green run need no new one; `release-check.mjs` still checks them), `shared`, `repo`, `.github/actions` and
 the release workflow of that app (the merge commit's second parent, the work branch's head, is the usual match; the
 checkout keeps two commits so it can be compared).
 

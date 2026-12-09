@@ -73,6 +73,8 @@ const say = (...a) => { if (!LIST) console.log(...a); }; // (--list prints JSON 
 const TIMEOUT_SCALE = Number(opt('--timeout-scale') || process.env.PREFLIGHT_TIMEOUT_SCALE || 1) || 1;
 const readJson = (p, d) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return d; } };
 const TIMINGS_FILE = path.join(ROOT, 'scripts/preflight.timings.json');
+// (a run's temp folder in a label is spelled «$TMP», as --list spells it, so the measured seconds match the next run's plan)
+const normLabel = (l) => String(l).replace(/\S*kr-preflight-out-[A-Za-z0-9]+/g, () => '$TMP');
 // ---------- --write-timings: merge a run's measured seconds into the timings file (no app needed) ----------
 if (opt('--write-timings')) {
   const files = []; const walk = (p) => { let st; try { st = fs.statSync(p); } catch { return; } if (st.isDirectory()) for (const f of fs.readdirSync(p).sort()) walk(path.join(p, f)); else if (p.endsWith('.json')) files.push(p); };
@@ -80,7 +82,7 @@ if (opt('--write-timings')) {
   const doc = readJson(TIMINGS_FILE, { defaultSec: 20, staticSec: {} }); let upd = 0, add_ = 0;
   for (const f of files) for (const r of readJson(f, {}).results || []) for (const row of r.rows || []) {
     if (!row.label || !(row.sec >= 0) || !['PASS', 'FLAKY', 'WARN', 'FIXED'].includes(row.status)) continue;
-    const t = (doc[r.app] = doc[r.app] || {}); const v = Math.max(1, Math.round(row.sec)); if (t[row.label] === undefined) add_++; else if (t[row.label] !== v) upd++; t[row.label] = v;
+    const t = (doc[r.app] = doc[r.app] || {}); const k = normLabel(row.label); const v = Math.max(1, Math.round(row.sec)); if (t[k] === undefined) add_++; else if (t[k] !== v) upd++; t[k] = v;
   }
   for (const a of ['tools', 'reader']) if (doc[a]) doc[a] = Object.fromEntries(Object.entries(doc[a]).sort(([x], [y]) => x.localeCompare(y)));
   fs.writeFileSync(TIMINGS_FILE, JSON.stringify(doc, null, 2) + '\n');
@@ -235,7 +237,7 @@ async function preflight(app) {
   // config's «parts» are the Preflight's, not the release's).
   const relChain = RELEASE ? releaseChain(wfText) : null;
   if (RELEASE) { const seenR = new Set(); plan = (relChain || []).filter((it) => !seenR.has(it.cmd) && seenR.add(it.cmd)).map((it) => ({ ...it, from: 'release' })); }
-  const labelOf = (p) => p.label || [p.file, ...p.args].join(' ');
+  const labelOf = (p) => normLabel(p.label || [p.file, ...p.args].join(' '));
   // which files count as «changed» for choosing the quick tests: this push's, else the branch's
   let changedSel = changed, selMode = RELEASE ? `release: every item of ${wf}'s RELEASE_CHAIN, run as written` : 'full: every test of ' + wf + ' and the tests outside it';
   let sel = plan;

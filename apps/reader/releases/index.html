@@ -675,7 +675,8 @@ footer { color: var(--muted); font-size: 14px; text-align: center; padding: 24px
     // release that has the new ones only so that an older copy can update itself to the new app: never offered here.
     // A release from before the new build has them as its only computer files, and shows them.)
     if (/-windows-x64\.exe$/.test(n)) return ['windows', 'installer'];
-    if (/-windows-x64-setup\.exe$/.test(n)) return ['windows', 'classic'];
+    // (The NSIS installer is now the only Windows exe; an older release that also has the designed «-windows-x64.exe» shows it as the classic one.)
+    if (/-windows-x64-setup\.exe$/.test(n)) return ['windows', r.assets && r.assets.some((a) => /-windows-x64\.exe$/i.test(a.name)) ? 'classic' : 'installer'];
     if (/-windows-x64-portable\.zip$/.test(n)) return ['windows', 'portable'];
     const old = r.assets && r.assets.some((a) => /-windows-x64/.test(a.name));
     if (n.endsWith('-portable.exe')) return old ? ['hidden'] : ['windows', 'portable'];
@@ -765,7 +766,7 @@ footer { color: var(--muted); font-size: 14px; text-align: center; padding: 24px
       const files = (by[p] ?? []).sort((x, y) => (ORDER[x[0]] ?? 9) - (ORDER[y[0]] ?? 9));
       if (!files.length && p !== 'web') continue;
       let rows = '', after = '';
-      if (p === 'android') { rows = files.map(([k, a]) => fileLink(a, tail(a).replace(/\.apk$/, ''), t(k))).join(''); after = `<p class="hint">${esc(t('androidHint'))}</p>`; }
+      if (p === 'android') { rows = files.map(([k, a]) => fileLink(a, tail(a).replace(/\.apk$/, ''), t(k))).join(''); after = files.length > 1 ? `<p class="hint">${esc(t('androidHint'))}</p>` : ''; }
       else if (p === 'web') rows = `<a class="file" href="${SITE}">${I.open}<span class="t"><b>${esc(t('openWeb'))}</b><span class="sub">${esc(t('webApp'))}</span></span></a>` + files.map(([k, a]) => fileLink(a, a.name, t(k))).join('');
       else rows = files.map(([k, a]) => fileLink(a, k === 'installer' ? t('installer') : k === 'classic' ? t('classic') : k === 'portable' ? t('portableName') : tail(a),
         k === 'portable' ? t('portable') : k === 'installer' ? t('installerSub') : k === 'classic' ? t('classicSub') : t(k))).join('');

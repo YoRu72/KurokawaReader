@@ -319,7 +319,10 @@ jobs:
       - name: Collect APKs
         run: |
           mkdir -p out; V=${{ needs.version.outputs.v }}
-          for f in android/app/build/outputs/apk/release/*.apk; do base=$(basename "$f"); abi=$(echo "$base" | sed -E 's/app-(.*)-release.*\.apk/\1/'); cp "$f" "out/KurokawaTools-$V-$abi.apk"; done
+          # (One APK for every processor — no ABI splits —, published as …-universal.apk: the name every installed copy's
+          # updater falls back to, src/installer.ts.)
+          f=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1); [ -n "$f" ] || { echo "::error::no APK built"; exit 1; }
+          cp "$f" "out/KurokawaTools-$V-universal.apk"
           ls -la out
       # (The «-a11y» variant declares the screen translator's accessibility service — the one thing Google Play Protect
       # blocks an app installed from a file for — so the ordinary APKs leave it out and read the screen as a picture.)
@@ -332,7 +335,8 @@ jobs:
       - name: Collect the a11y APKs
         run: |
           V=${{ needs.version.outputs.v }}
-          for f in android/app/build/outputs/apk/release/*.apk; do base=$(basename "$f"); abi=$(echo "$base" | sed -E 's/app-(.*)-release.*\.apk/\1/'); cp "$f" "out/KurokawaTools-$V-$abi-a11y.apk"; done
+          f=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1); [ -n "$f" ] || { echo "::error::no a11y APK built"; exit 1; }
+          cp "$f" "out/KurokawaTools-$V-universal-a11y.apk"
           ls -la out
       - name: Packs (Python and ffmpeg, downloaded by the app when an add-on needs them)
         run: python3 scripts/packs.py out && ls -la out
@@ -386,8 +390,8 @@ jobs:
 
   # ---------- The Rust (Tauri) build: the computer app ----------
   # Its files never take the old Electron build's names, so no old copy's own updater takes one by mistake:
-  # KurokawaTools-<v>-windows-x64.exe (the setup program), …-windows-x64-setup.exe (the plain installer: the updater
-  # and the Electron switch take this one), …-windows-x64-portable.zip
+  # KurokawaTools-<v>-windows-x64-setup.exe (the installer, the one Windows exe: the updater and the Electron switch
+  # take it), …-windows-x64-portable.zip
   # (kt-core updatelogic.rs — tests/updatenames.cjs). (An old Windows Electron copy picks
   # /win-x64\.exe$/ — case-sensitive —: none of these.) Only Windows and Android are released: no Linux, macOS or iOS.
   rust-desktop:
@@ -470,35 +474,14 @@ jobs:
         if: runner.os == 'Windows'
         working-directory: apps/tools/desktop-tauri
         run: node src-tauri/installer/onepage.cjs src-tauri
-      # (Windows: the designed setup program — desktop-tauri/setup — with the NSIS installer above embedded and run
-      # silently underneath; told the program's file name Tauri gave it. Should it fail to build, the release still has
-      # the plain installer, and the job says so.)
-      - name: Setup program
-        if: runner.os == 'Windows'
-        continue-on-error: true
-        shell: pwsh
-        working-directory: apps/tools/desktop-tauri/src-tauri
-        run: |
-          $inner = Get-ChildItem 'target/release/bundle/nsis/*-setup.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          if (-not $inner) { throw 'no NSIS installer to embed' }
-          $v = (node -p "require('../../package.json').version").Trim()
-          $nsi = Get-ChildItem 'target' -Recurse -Depth 4 -Filter 'installer.nsi' -ErrorAction SilentlyContinue | Select-Object -First 1
-          $main = if ($nsi) { (Select-String -Path $nsi.FullName -Pattern '^\s*!define\s+MAINBINARYNAME\s+"([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value } else { '' }
-          $env:KR_SETUP_APP_EXE = if ($main) { "$main.exe" } else { 'Kurokawa Tools.exe' }
-          $env:KR_SETUP_INNER = $inner.FullName
-          $env:KR_SETUP_APP_BYTES = "$((Get-Item 'target/release/kurokawa-tools.exe').Length)"
-          $env:CARGO_TARGET_DIR = (Resolve-Path 'target').Path
-          cargo build --release --manifest-path ../setup/src-tauri/Cargo.toml 2>&1 | Write-Host
-          if ($LASTEXITCODE) { "::warning::the setup program did not build: the release has the plain installer only"; throw "setup program: cargo build failed ($LASTEXITCODE)" }
-          New-Item -ItemType Directory -Force -Path 'target/release/bundle/setup' | Out-Null
-          Copy-Item 'target/release/KurokawaToolsSetup.exe' "target/release/bundle/setup/KurokawaTools-$v-windows-x64.exe" -Force
+      # (One Windows exe: the NSIS installer above, …-windows-x64-setup.exe. The designed setup program,
+      # desktop-tauri/setup, is no longer published.)
       - name: Collect, under the release's names
         working-directory: apps/tools/desktop-tauri/src-tauri
         run: |
           V=${{ needs.version.outputs.v }}; mkdir -p out
           if [ "$RUNNER_OS" = Windows ]; then
             cp target/release/bundle/nsis/*-setup.exe "out/KurokawaTools-$V-windows-x64-setup.exe"
-            for f in target/release/bundle/setup/*-windows-x64.exe; do [ -f "$f" ] && cp "$f" "out/KurokawaTools-$V-windows-x64.exe"; done
             p="$RUNNER_TEMP/kt-portable"; mkdir -p "$p"; cp target/release/kurokawa-tools.exe "$p/Kurokawa Tools.exe"
             for r in aria2 7zip; do [ -d "target/release/$r" ] && cp -r "target/release/$r" "$p/"; done
             echo 'This copy is portable: it never updates itself. Download the new portable zip from the release page.' > "$p/KurokawaTools.portable"
@@ -615,11 +598,9 @@ jobs:
             echo
             echo "| Platform | File |"
             echo "|---|---|"
-            echo "| Android (most phones) | \`*-arm64-v8a.apk\` |"
-            echo "| Android (older 32-bit phones) | \`*-armeabi-v7a.apk\` |"
-            echo "| Android (any, larger) | \`*-universal.apk\` |"
-            echo "| Android, a11y variant | \`*-a11y.apk\` — the same app with the screen translator's accessibility service (reads the screen's exact text); Google Play Protect may ask you to allow it. The ordinary APKs read the screen as a picture and install without a question |"
-            echo "| Windows | \`*-windows-x64.exe\` — the installer (a few seconds, no administrator rights). The classic installer is \`*-windows-x64-setup.exe\`; the portable build is \`*-windows-x64-portable.zip\` |"
+            echo "| Android (every phone and tablet) | \`*-universal.apk\` |"
+            echo "| Android, a11y variant | \`*-universal-a11y.apk\` — the same app with the screen translator's accessibility service (reads the screen's exact text); Google Play Protect may ask you to allow it. The ordinary APK reads the screen as a picture and installs without a question |"
+            echo "| Windows | \`*-windows-x64-setup.exe\` — the installer (no administrator rights); the portable build is \`*-windows-x64-portable.zip\` |"
             echo "| Android packs | \`KurokawaTools-pack-*.zip\` — Python and ffmpeg, downloaded by the app itself when an add-on needs them; nothing to install by hand |"
             echo "| Computer packs | \`KurokawaTools-pack-*.gz\` — ffmpeg, and deno when the release has it (what YouTube's formats need in the video tools), downloaded by the computer app itself when needed and checked; nothing to install by hand |"
             if ls artifacts/packs-gif-*/KurokawaTools-pack-gif-* > /dev/null 2>&1; then echo "| High-quality GIF add-on | \`KurokawaTools-pack-gif-*\` — [gifski](https://github.com/ImageOptim/gifski) (AGPL-3.0-or-later), a separate program the app runs for GIFs when the add-on is installed; built unchanged from its source — \`KurokawaTools-pack-gif-SOURCE.txt\` names the tag and commit, \`KurokawaTools-pack-gif-LICENSE.txt\` is its licence |"; fi
@@ -657,7 +638,7 @@ jobs:
         run: |
           V=${{ needs.version.outputs.v }}; missing=0
           need() { if ! ls artifacts/*/"$1" > /dev/null 2>&1; then echo "::error::missing from the release: $1"; missing=1; fi; }
-          for abi in arm64-v8a armeabi-v7a x86_64 universal; do need "KurokawaTools-$V-$abi.apk"; need "KurokawaTools-$V-$abi-a11y.apk"; done
+          need "KurokawaTools-$V-universal.apk"; need "KurokawaTools-$V-universal-a11y.apk"
           need "KurokawaTools-$V-windows-x64-setup.exe"; need "KurokawaTools-$V-windows-x64-portable.zip"
           if [ "${BRIDGE:-1}" != 0 ]; then for n in $(node scripts/bridge-assets.mjs tools --names); do need "$n"; done; fi
           ls artifacts/packs-*/KurokawaTools-pack-ffmpeg-*.gz > /dev/null 2>&1 || { echo "::error::no computer ffmpeg pack"; missing=1; }

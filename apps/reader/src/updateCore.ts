@@ -56,9 +56,10 @@ export async function listReleases(o: { repo: string; prefix: string; appName: s
     return out.sort((a, b) => cmpVersion(b.version, a.version));
   } catch (e) { throw apiError ?? e; }
 }
-/** The files a release has, by the names the release workflow gives them (sizes unknown). */
+/** The files a release has, by the names the release workflow gives them (sizes unknown). Android: the universal APK
+ *  only — every release has carried one, and it is now the only APK. */
 export function conventionalAssets(repo: string, app: string, tag: string, v: string): RelAsset[] {
-  const names = ['arm64-v8a.apk', 'armeabi-v7a.apk', 'x86_64.apk', 'universal.apk', 'win-x64.exe', 'win-x64-portable.exe', 'mac-universal.dmg', 'linux-x86_64.AppImage', 'ios-unsigned.ipa', ...(app === 'KurokawaReader' ? RUST_TAILS : [])].map((x) => `${app}-${v}-${x}`).concat(`${app}-web.zip`);
+  const names = ['universal.apk', 'win-x64.exe', 'win-x64-portable.exe', 'mac-universal.dmg', 'linux-x86_64.AppImage', 'ios-unsigned.ipa', ...(app === 'KurokawaReader' ? RUST_TAILS : [])].map((x) => `${app}-${v}-${x}`).concat(`${app}-web.zip`);
   return names.map((name) => ({ name, url: `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${name}`, size: 0 }));
 }
 const unescapeXml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');

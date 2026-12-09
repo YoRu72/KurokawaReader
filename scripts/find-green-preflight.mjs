@@ -4,7 +4,7 @@
 //   node scripts/find-green-preflight.mjs <tools|reader> [--sha <commit>] [--github-output <file>]
 //
 // «Exactly these files»: the git tree of every path the app's release depends on is the same at the released commit and at
-// the commit the Preflight ran on: apps/<app>, shared, repo, .github/actions, and the release workflow of that app (its test
+// the commit the Preflight ran on: apps/<app> (its docs/ folder left out), shared, repo, .github/actions, and the release workflow of that app (its test
 // chain is what the Preflight runs; a changed chain is never trusted). The merge commit's second parent (the work branch's
 // head) is the usual match; then its first parent; then every recent Preflight run, newest first.
 // «Green full Preflight»: a run of preflight.yml whose job «Preflight verdict [full: <apps>]» concluded success and names this
@@ -25,10 +25,14 @@ export const WORKFLOW_OF = { tools: '.github/workflows/release-tools.yml', reade
 export const pathsOf = (app) => [`apps/${app}`, 'shared', 'repo', '.github/actions', WORKFLOW_OF[app]];
 
 // The signature of a commit for an app: the tree id of each path («-» when the path is not there), or null when the commit is unknown.
+// apps/<app> is taken without its docs/ folder (the notes and guides: no test or build reads them, and release-check.mjs
+// checks the notes on the release itself), so notes written after the green run do not ask for another full run.
 export function signature(app, sha, cwd) {
   const git = (args) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
   if (spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd }).status !== 0) return null;
-  return pathsOf(app).map((p) => git(['rev-parse', '--verify', '--quiet', `${sha}:${p}`]) || '-').join(' ');
+  const appDir = `apps/${app}`;
+  const ofApp = () => { const t = git(['ls-tree', `${sha}:${appDir}`]); return t === null ? '-' : t.split('\n').filter((l) => !/\tdocs$/.test(l)).join(';'); };
+  return pathsOf(app).map((p) => (p === appDir ? ofApp() : git(['rev-parse', '--verify', '--quiet', `${sha}:${p}`]) || '-')).join(' ');
 }
 
 // The name of the verdict job: «Preflight verdict [full: reader,tools]» -> ['reader','tools'] (['none'] for a quick run).

@@ -9,16 +9,18 @@ const SHA = 'a'.repeat(64);
 const rel = (v, notes) => ({ tag_name: `tools-v${v}`, html_url: `https://github.com/x/y/releases/tag/tools-v${v}`, body: `## KurokawaTools\n\n## What's new\n${notes.map((n) => `- ${n}`).join('\n')}\n\n## Files\n| a | b |`, published_at: '2026-11-01T00:00:00Z', prerelease: true, draft: false,
   assets: [{ name: `KurokawaTools-${v}-arm64-v8a.apk`, browser_download_url: `https://github.com/x/y/releases/download/tools-v${v}/KurokawaTools-${v}-arm64-v8a.apk`, size: 15800000, digest: `sha256:${SHA}` }, { name: `KurokawaTools-${v}-universal.apk`, browser_download_url: 'u', size: 29000000 }] });
 const RELEASES = [rel('99.1.0', ['Newest fix', 'Newest feature']), rel('99.0.0', ['Older fix']), { ...rel('0.55.9', ['reader']), tag_name: 'v0.55.9' }, rel('0.0.1', ['ancient'])];
+// (Releases now carry only the universal APKs, ordinary and a11y: an arm64 phone takes the one of its own build.)
+const UNIVERSAL = RELEASES.map((r) => { const v = r.tag_name.replace(/^\D+/, ''); return { ...r, assets: ['universal', 'universal-a11y'].map((t) => ({ name: `KurokawaTools-${v}-${t}.apk`, browser_download_url: `https://github.com/x/y/releases/download/${r.tag_name}/KurokawaTools-${v}-${t}.apk`, size: 29000000, digest: `sha256:${SHA}` })) }; });
 (async () => {
   const web = serve(DIST).listen(0); const port = web.address().port;
   const br = await chromium.launch(); const errors = []; const check = (what, ok) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) errors.push(what); };
   const page = async (o) => {
     const p = await br.newPage({ viewport: { width: 420, height: 860 } }); p.on('pageerror', (e) => errors.push(e.message));
-    await p.route('https://api.github.com/**', (r) => (o.limited ? r.fulfill({ status: 403, body: '{"message":"API rate limit exceeded"}' }) : r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: RELEASES })));
+    await p.route('https://api.github.com/**', (r) => (o.limited ? r.fulfill({ status: 403, body: '{"message":"API rate limit exceeded"}' }) : r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: o.universal ? UNIVERSAL : RELEASES })));
     await p.addInitScript((o) => {
       localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); const listeners = {}; window.__calls = []; let can = false;
       const api = {
-        addListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); return { remove() {} }; }, list: async () => ({ tasks: [] }), deviceInfo: async () => ({ abis: ['arm64-v8a', 'armeabi-v7a'] }),
+        addListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); return { remove() {} }; }, list: async () => ({ tasks: [] }), deviceInfo: async () => ({ abis: ['arm64-v8a', 'armeabi-v7a'], a11yBuild: !!o.a11y }),
         downloadFile: async (a) => { window.__calls.push(['dl', a.name]); for (const g of [5e6, 1e7, 15800000]) { await new Promise((r) => setTimeout(r, 60)); (listeners.downloadProgress || []).forEach((f) => f({ id: a.id, got: g, total: 15800000, speed: 4e6, connections: 8 })); } return { path: '/cache/kt-files/' + a.name, size: 15800000 }; },
         hashFile: async () => ({ sha256: o.damaged ? 'b'.repeat(64) : 'a'.repeat(64), size: 15800000 }), exists: async () => ({ exists: [false] }), deletePath: async () => ({ ok: true }),
         canInstall: async () => ({ granted: can }),
@@ -66,9 +68,16 @@ const RELEASES = [rel('99.1.0', ['Newest fix', 'Newest feature']), rel('99.0.0',
   p = await page({ limited: true });
   const fv = await p.$$eval('.update-sheet .upd-version summary b', (e) => e.map((x) => x.textContent)); console.log('from the feed:', fv.join(' | '));
   check('the API limited: the Atom feed, this app\'s releases only', fv.join() === '99.2.0' && /From the feed/.test(await p.$eval('.update-sheet', (e) => e.textContent)));
-  await p.waitForFunction(() => /arm64/.test(document.querySelector('.update-sheet .upd-file')?.textContent || ''));
-  check('its file named as the workflow names it', /KurokawaTools-99\.2\.0-arm64-v8a\.apk/.test(await p.$eval('.update-sheet .upd-file', (e) => e.textContent)));
+  await p.waitForFunction(() => /universal/.test(document.querySelector('.update-sheet .upd-file')?.textContent || ''));
+  check('its file named as the workflow names it (the universal APK: the only one a release has now)', /KurokawaTools-99\.2\.0-universal\.apk/.test(await p.$eval('.update-sheet .upd-file', (e) => e.textContent)));
   await p.close();
+  for (const a11y of [false, true]) {
+    p = await page({ universal: true, a11y });
+    await p.waitForFunction(() => /universal/.test(document.querySelector('.update-sheet .upd-file')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+    const f = await p.$eval('.update-sheet .upd-file', (e) => e.textContent).catch(() => '');
+    check(`only universal APKs published: an arm64 ${a11y ? 'a11y' : 'ordinary'} copy is offered ${a11y ? '-universal-a11y.apk' : '-universal.apk'}`, a11y ? /KurokawaTools-99\.1\.0-universal-a11y\.apk/.test(f) : /KurokawaTools-99\.1\.0-universal\.apk/.test(f));
+    await p.close();
+  }
   check('no page errors', !errors.length);
   await br.close(); web.close();
   if (errors.length) { console.log('errors', errors); process.exit(1); } console.log('all passed');

@@ -6,7 +6,7 @@ EPUB · PDF · Word · Excel · PowerPoint · text & Markdown · HTML · Fiction
 
 **Download:** [Releases](../../releases) — Android · Windows · **[Web app](https://yoru72.github.io/KurokawaReader/)** (install from the browser, no signing) · [install notes](docs/INSTALL.md)
 
-**Computer (from 0.62.0): a new, far smaller app** — Windows `KurokawaReader-<v>-windows-x64.exe` (about 13 MB, installs in seconds, no administrator prompt; also a portable zip). The computer app is this one build; the previous program (an old engine, about 82 MB) is no longer built or offered. A copy of it still updates itself to the new app, and your whole library comes over; nothing is deleted.
+**Computer (from 0.62.0): a new, far smaller app** — Windows `KurokawaReader-<v>-windows-x64-setup.exe` (installs in seconds, no administrator prompt; also a portable zip). The computer app is this one build; the previous program (an old engine, about 82 MB) is no longer built or offered. A copy of it still updates itself to the new app, and your whole library comes over; nothing is deleted.
 
 <p align="center">
   <img src="docs/screenshots/library-m3.png" width="48%" alt="Library" />

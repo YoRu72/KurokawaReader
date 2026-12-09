@@ -37,6 +37,7 @@ Code is on this repo's branches: `work-1126` newest work, `main` released (creat
 - Per app (`cd apps/<app>`): `npm run typecheck`, `npm run build`, one test: `node tests/<name>.cjs` (reader takes `en`/`ar`).
 - Whole suite: `node scripts/preflight.mjs <reader|tools>` — once per piece, never per edit. Never run two browser tests at once.
 - CI is cheap by default; `[full]` in the commit message runs everything. Use it only when Rust/Java changed or before a release.
+- Releasing: bump the version and write the notes in the last commit (after a bump every push is a full run; `[full]` is then implied). A flaky shard: «Re-run failed jobs», don't push again.
 - Before review or merge read `REVIEW.md` (only rules whose trigger matches the diff); releasing: `docs/RELEASING.md`.
 - Strings go in all five languages (`en ar ja ko zh`). Never commit `package-lock.json` or `ktscene.wasm`.
 - Commit and push a worker's hand-back before heavy verification.
