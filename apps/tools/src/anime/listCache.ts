@@ -1,61 +1,85 @@
 // The last good answer of each Anime list (a season, the schedule, a status of the user's list, Discover, a search):
 // shown at once the next time that list is opened — marked as being refreshed — and replaced when the new answer
-// arrives, so a slow or failing catalogue never leaves an empty screen where something older is known. Kept on the
-// device (kt.cache.*: not in the settings backup), each list under its own key with a small index beside them, so a
-// read or a write touches one list only (no big blob parsed and written again on every call); read once a session
-// into memory. At most MAX_LISTS lists and about MAX_CHARS characters in all; one list over MAX_ONE is not kept.
+// arrives, so a slow or failing catalogue never leaves an empty screen where something older is known. The lists are
+// kept in IndexedDB (anime/idbCache.ts: no few-MB cap as localStorage has), read into memory once a session (`ready`,
+// before the first list is drawn, so that paint is still from memory, in the first frame); a small index — each list's
+// time and size — stays in localStorage (kt.cache.*: not in the settings backup), read at once. At most MAX_LISTS lists
+// and about MAX_CHARS characters in all; one list over MAX_ONE is not kept. Signed in with another account, the lists
+// of the one before are let go (Discover's public rows stay: its marks are taken off where it is shown).
+import { idbCacheAll, idbCacheSet, idbCacheDelete, idbCacheClear, evictLocalPrefix } from './idbCache';
 const OLD_KEY = 'kt.cache.animeLists';
 const IDX_KEY = 'kt.cache.animeIdx';
 const PREFIX = 'kt.cache.animeList.';
-export const MAX_LISTS = 16; const GROUPS: [string, number][] = [['search:', 4]]; export const MAX_CHARS = 600000; export const MAX_ONE = 250000;
+const UID_KEY = 'kt.cache.animeUid';
+export const MAX_LISTS = 40; const GROUPS: [string, number][] = [['search:', 4]]; export const MAX_CHARS = 8000000; export const MAX_ONE = 2000000;
 type Entry = { at: number; v: unknown };
 type Index = Record<string, { at: number; n: number }>;
-const mem = new Map<string, Entry | null>();
+const mem = new Map<string, unknown>();
 let idx: Index | null = null;
 const store = (): Storage | null => { try { return localStorage; } catch { return null; } };
 function index(): Index {
   if (idx) return idx;
-  const ls = store(); idx = {};
-  try { const x = JSON.parse(ls?.getItem(IDX_KEY) ?? '{}') as Index; if (x && typeof x === 'object' && !Array.isArray(x)) idx = x; } catch { /* none */ }
-  // (The lists kept by the build before, all in one blob: moved once into their own keys.)
-  try {
-    const old = ls?.getItem(OLD_KEY);
-    if (old) {
-      const all = JSON.parse(old) as Record<string, Entry>;
-      if (all && typeof all === 'object') for (const [k, e] of Object.entries(all)) { if (!e || typeof e.at !== 'number' || e.v === undefined) continue; try { const text = JSON.stringify(e); ls!.setItem(PREFIX + k, text); idx[k] = { at: e.at, n: text.length }; } catch { /* full */ } }
-      ls!.removeItem(OLD_KEY); saveIndex();
-    }
-  } catch { try { ls?.removeItem(OLD_KEY); } catch { /* none */ } }
-  return idx;
+  const ls = store(); const ix: Index = idx = {};
+  try { const x = JSON.parse(ls?.getItem(IDX_KEY) ?? '{}') as Index; if (x && typeof x === 'object' && !Array.isArray(x)) Object.assign(ix, x); } catch { /* none */ }
+  // (The lists kept in localStorage by the builds before — one blob, then a key each —: moved once into memory and the
+  // IndexedDB store, and taken off localStorage.)
+  const move = (k: string, e: Entry | null | undefined): void => {
+    if (!e || typeof e.at !== 'number' || e.v === undefined) { delete ix[k]; return; }
+    let n = 0; try { n = JSON.stringify(e.v).length; } catch { delete ix[k]; return; }
+    mem.set(k, e.v); ix[k] = { at: e.at, n }; void idbCacheSet(k, { at: e.at, data: e.v });
+  };
+  try { const old = ls?.getItem(OLD_KEY); if (old) { const all = JSON.parse(old) as Record<string, Entry>; if (all && typeof all === 'object') for (const [k, e] of Object.entries(all)) move(k, e); } } catch { /* unreadable: none */ }
+  for (const k of Object.keys(ix)) {
+    let s: string | null = null; try { s = ls?.getItem(PREFIX + k) ?? null; } catch { /* none */ } if (s === null) continue;
+    try { move(k, JSON.parse(s) as Entry); } catch { delete ix[k]; } try { ls?.removeItem(PREFIX + k); } catch { /* none */ }
+  }
+  try { ls?.removeItem(OLD_KEY); } catch { /* none */ } evictLocalPrefix(PREFIX);
+  saveIndex();
+  return ix;
 }
 function saveIndex(): void { try { store()?.setItem(IDX_KEY, JSON.stringify(idx ?? {})); } catch { /* full */ } }
+const drop = (k: string): void => { delete index()[k]; mem.delete(k); void idbCacheDelete(k); };
+const account = (): string => { try { return String((JSON.parse(store()?.getItem('kt.anilist.user') ?? 'null') as { id?: number } | null)?.id ?? 0); } catch { return '0'; } };
+let warming: Promise<void> | null = null; let warm = false;
+/** The kept lists read into memory (once a session); resolves at once after. A list is drawn from memory only. */
+export function ready(): Promise<void> {
+  warming ??= (async () => {
+    const ix = index();
+    // (Another account than the lists were kept for: its lists let go, Discover's public rows kept.)
+    const u = account(); let was: string | null = null; try { was = store()?.getItem(UID_KEY) ?? null; } catch { /* none */ }
+    if (was !== null && was !== u) for (const k of Object.keys(ix)) if (!k.startsWith('discover:')) drop(k);
+    try { store()?.setItem(UID_KEY, u); } catch { /* none */ }
+    const all = await idbCacheAll();
+    if (all) for (const [k, e] of all) { if (!(k in ix)) { void idbCacheDelete(k); continue; } if (!mem.has(k) && e && e.data !== undefined) mem.set(k, e.data); }
+    for (const k of Object.keys(ix)) if (!mem.has(k)) delete ix[k];
+    saveIndex();
+  })().catch(() => undefined).finally(() => { warm = true; });
+  return warming;
+}
+/** Whether the kept lists are in memory (`ready` done). */
+export const warmed = (): boolean => warm;
 /** The list kept under this name, and when (ms). */
 export function cached<T>(key: string): { at: number; v: T } | null {
-  if (mem.has(key)) return (mem.get(key) as { at: number; v: T } | null) ?? null;
-  if (!(key in index())) { mem.set(key, null); return null; }
-  let e: Entry | null = null;
-  try { const x = JSON.parse(store()?.getItem(PREFIX + key) ?? 'null') as Entry | null; if (x && typeof x.at === 'number' && x.v !== undefined) e = x; } catch { /* unreadable: none */ }
-  mem.set(key, e); return e as { at: number; v: T } | null;
+  const i = index()[key]; if (!i || !mem.has(key)) return null;
+  return { at: i.at, v: mem.get(key) as T };
 }
 /** Keeps a list (the oldest ones are let go to stay under the caps). */
 export function keep(key: string, v: unknown): void {
-  const e: Entry = { at: Date.now(), v }; let text: string; try { text = JSON.stringify(e); } catch { return; }
-  if (!text || text.length > MAX_ONE) return;
-  const ix = index(); const ls = store(); mem.set(key, e); ix[key] = { at: e.at, n: text.length };
+  const at = Date.now(); let n: number; try { n = JSON.stringify(v)?.length ?? 0; } catch { return; }
+  if (!n || n > MAX_ONE) return;
+  const ix = index(); mem.set(key, v); ix[key] = { at, n };
   // (Searches by filters are kept too, but at most a few, so browsing never pushes out the season or Discover.)
-  for (const [pre, max] of GROUPS) if (key.startsWith(pre)) { const ks = Object.keys(ix).filter((k) => k.startsWith(pre) && k !== key).sort((x, y) => ix[y].at - ix[x].at); for (const o of ks.slice(max - 1)) { delete ix[o]; mem.delete(o); try { ls?.removeItem(PREFIX + o); } catch { /* none */ } } }
-  const total = (): number => Object.values(ix).reduce((n, x) => n + (x?.n ?? 0), 0);
+  for (const [pre, max] of GROUPS) if (key.startsWith(pre)) { const ks = Object.keys(ix).filter((k) => k.startsWith(pre) && k !== key).sort((x, y) => ix[y].at - ix[x].at); for (const o of ks.slice(max - 1)) drop(o); }
+  const total = (): number => Object.values(ix).reduce((s, x) => s + (x?.n ?? 0), 0);
   while (Object.keys(ix).length > MAX_LISTS || (total() > MAX_CHARS && Object.keys(ix).length > 1)) {
-    const o = Object.keys(ix).filter((k) => k !== key).sort((a, b) => ix[a].at - ix[b].at)[0]; if (!o) break;
-    delete ix[o]; mem.delete(o); try { ls?.removeItem(PREFIX + o); } catch { /* none */ }
+    const o = Object.keys(ix).filter((k) => k !== key).sort((a, b) => ix[a].at - ix[b].at)[0]; if (!o) break; drop(o);
   }
-  try { ls?.setItem(PREFIX + key, text); } catch { delete ix[key]; /* full: the list is still kept for this session */ }
+  void idbCacheSet(key, { at, data: v });
   saveIndex();
 }
 export function forget(): void {
-  const ls = store(); const ix = index();
-  for (const k of Object.keys(ix)) { try { ls?.removeItem(PREFIX + k); } catch { /* none */ } }
-  idx = {}; mem.clear(); try { ls?.removeItem(IDX_KEY); ls?.removeItem(OLD_KEY); } catch { /* none */ }
+  const ls = store(); idx = {}; mem.clear(); void idbCacheClear();
+  try { ls?.removeItem(IDX_KEY); ls?.removeItem(OLD_KEY); } catch { /* none */ } evictLocalPrefix(PREFIX);
 }
 
 /* ---- how long a kept list is new enough to be shown again without asking (Tools 0.26.7) ---- */

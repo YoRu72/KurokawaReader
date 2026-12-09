@@ -203,7 +203,7 @@ async function cached(tab, combo, shots) {
   const T = TABS[tab]; const say = SAY[combo.lang]; const name = `${tab} cached ${combo.w}x${combo.h}${combo.phone ? '' : ' pc'} ${combo.lang}`; const { ctx, p, base } = await newPage(combo); const saw = [];
   try {
     await p.goto(base + '/' + T.hash); const s = await settledE(p, tab); ok(`${name}: first load fine`, s.content > 0 && !s.failText, s);
-    await p.waitForTimeout(400); const kept = await p.evaluate(() => { const ix = JSON.parse(localStorage.getItem('kt.cache.animeIdx') || '{}'); const ks = Object.keys(ix); return ks.length ? ks.reduce((n, k) => n + (localStorage.getItem('kt.cache.animeList.' + k) || '').length, 0) : 0; }); ok(`${name}: the answer was kept (${kept} chars, at most 600000)`, kept > 0 && kept <= 600000, kept);
+    await p.waitForTimeout(400); const kept = await p.evaluate(() => { const ix = JSON.parse(localStorage.getItem('kt.cache.animeIdx') || '{}'); return Object.values(ix).reduce((n, x) => n + (x.n || 0), 0); }); ok(`${name}: the answer was kept (${kept} chars, at most 8000000)`, kept > 0 && kept <= 8000000, kept);
     // (A list fetched a moment ago is shown again without asking since 0.26.7 — tests/animefresh.cjs —: made two hours old.)
     await p.evaluate(() => { const ix = JSON.parse(localStorage.getItem('kt.cache.animeIdx') || '{}'); for (const k of Object.keys(ix)) { ix[k].at -= 7200000; const e = JSON.parse(localStorage.getItem('kt.cache.animeList.' + k) || 'null'); if (e) { e.at -= 7200000; localStorage.setItem('kt.cache.animeList.' + k, JSON.stringify(e)); } } localStorage.setItem('kt.cache.animeIdx', JSON.stringify(ix)); });
     S.mode = 'never'; const t0 = Date.now(); await p.reload(); const s1 = await waitFor(p, tab, (x) => x.content > 0, 3000); const ms = Date.now() - t0;
@@ -221,22 +221,25 @@ async function cached(tab, combo, shots) {
   log.push({ tab, cs: 'cached (catalogue gone on the next visit)', combo, saw: saw.join(' → ') });
 }
 
-// ---- the cap of the kept lists (anime/listCache.ts run on its own with a stand-in for the device's storage)
+// ---- the cap of the kept lists (anime/listCache.ts run on its own with a stand-in for the device's storage; no
+// IndexedDB here: the lists are kept in memory, the index in localStorage)
 async function cap() {
   const store = new Map(); globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } };
+  // (Its own imports name no extension, as the bundler reads them: «./idbCache» found as «./idbCache.ts».)
+  require('node:module').registerHooks?.({ resolve: (spec, ctx, next) => { try { return next(spec, ctx); } catch (e) { if (/^\.\.?\//.test(spec)) return next(spec + '.ts', ctx); throw e; } } });
   let C; try { C = await import(require('node:url').pathToFileURL(path.join(ROOT, 'src/anime/listCache.ts')).href); } catch (e) { console.log('skip  cap (this node cannot read .ts: ' + String(e.message).slice(0, 80) + ')'); return; }
-  for (let i = 0; i < 30; i++) C.keep('k' + i, { r: 'x'.repeat(40000) });
+  const big = 'x'.repeat(Math.floor(C.MAX_CHARS / 30));
+  for (let i = 0; i < 60; i++) C.keep('k' + i, { r: big });
   const idx = () => JSON.parse(store.get('kt.cache.animeIdx') || '{}');
-  const lists = () => [...store.keys()].filter((k) => k.startsWith('kt.cache.animeList.')).map((k) => k.slice('kt.cache.animeList.'.length));
-  const kept = lists(); const n = kept.length; const chars = kept.reduce((a, k) => a + store.get('kt.cache.animeList.' + k).length, 0);
-  ok(`cap: thirty lists of 40 000 characters kept one after another: ${n} stay (at most ${C.MAX_LISTS}), ${chars} characters (at most ${C.MAX_CHARS}); the newest is there; the index matches`, n <= C.MAX_LISTS && chars <= C.MAX_CHARS && kept.includes('k29') && !kept.includes('k0') && Object.keys(idx()).sort().join() === kept.sort().join(), [n, chars]);
-  C.keep('big', { r: 'y'.repeat(300000) }); ok('cap: one list over 250 000 characters is not kept', !lists().includes('big') && !('big' in idx()));
-  ok('cap: a kept list is read back with its time', !!C.cached('k29') && typeof C.cached('k29').at === 'number' && C.cached('nothing') === null);
-  { let writes = 0; const set0 = globalThis.localStorage.setItem; globalThis.localStorage.setItem = (k, v) => { writes += String(v).length; set0(k, v); }; C.keep('small', [1, 2, 3]); globalThis.localStorage.setItem = set0;
-    ok(`cap: keeping a small list writes only it and the index (${writes} characters written, not the other lists)`, writes < 5000, writes); }
-  { store.clear(); store.set('kt.cache.animeLists', JSON.stringify({ old1: { at: 5, v: [1] }, bad: 7 })); const C2 = await import(require('node:url').pathToFileURL(path.join(ROOT, 'src/anime/listCache.ts')).href + '?fresh=1');
-    ok('cap: the lists kept by the build before (one blob) are moved into their own keys once', C2.cached('old1') && C2.cached('old1').v[0] === 1 && C2.cached('bad') === null && !store.has('kt.cache.animeLists'));
-    store.set('kt.cache.animeList.x', '{not json'); store.set('kt.cache.animeIdx', JSON.stringify({ ...JSON.parse(store.get('kt.cache.animeIdx')), x: { at: 1, n: 9 } }));
+  const kept = Object.keys(idx()); const n = kept.length; const chars = kept.reduce((a, k) => a + idx()[k].n, 0);
+  ok(`cap: sixty large lists kept one after another: ${n} stay (at most ${C.MAX_LISTS}), ${chars} characters (at most ${C.MAX_CHARS}); the newest is there, the oldest gone, each readable`, n <= C.MAX_LISTS && chars <= C.MAX_CHARS && kept.includes('k59') && !kept.includes('k0') && kept.every((k) => !!C.cached(k)) && C.cached('k0') === null, [n, chars]);
+  C.keep('big', { r: 'y'.repeat(C.MAX_ONE + 1) }); ok(`cap: one list over ${C.MAX_ONE} characters is not kept`, !('big' in idx()) && C.cached('big') === null);
+  ok('cap: a kept list is read back with its time', !!C.cached('k59') && typeof C.cached('k59').at === 'number' && C.cached('nothing') === null);
+  { let writes = 0; const set0 = globalThis.localStorage.setItem; globalThis.localStorage.setItem = (k, v) => { writes += String(v).length; set0(k, v); }; C.keep('small', { r: 'z'.repeat(50000) }); globalThis.localStorage.setItem = set0;
+    ok(`cap: keeping a list writes only the small index to localStorage (${writes} characters), the list itself goes to IndexedDB`, writes < 5000, writes); }
+  { store.clear(); store.set('kt.cache.animeLists', JSON.stringify({ old1: { at: 5, v: [1] }, bad: 7 })); store.set('kt.cache.animeIdx', JSON.stringify({ old2: { at: 6, n: 9 }, x: { at: 1, n: 9 } })); store.set('kt.cache.animeList.old2', JSON.stringify({ at: 6, v: [2] })); store.set('kt.cache.animeList.x', '{not json');
+    const C2 = await import(require('node:url').pathToFileURL(path.join(ROOT, 'src/anime/listCache.ts')).href + '?fresh=1');
+    ok('cap: the lists kept in localStorage by the builds before (one blob, a key each) are moved once, and taken off localStorage', C2.cached('old1')?.v[0] === 1 && C2.cached('old2')?.v[0] === 2 && C2.cached('bad') === null && !store.has('kt.cache.animeLists') && ![...store.keys()].some((k) => k.startsWith('kt.cache.animeList.')));
     ok('cap: a damaged list reads as nothing, and is written over', C2.cached('x') === null && (C2.keep('x', 1), C2.cached('x').v === 1)); }
   delete globalThis.localStorage;
 }
