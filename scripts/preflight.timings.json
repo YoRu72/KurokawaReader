@@ -149,6 +149,7 @@
   },
   "tools": {
     "playercontrols.cjs": 3,
+    "seasonpack.cjs": 1,
     "addoncatalog.cjs": 1,
     "addonrows.cjs": 4,
     "audiopreset.cjs": 1,
