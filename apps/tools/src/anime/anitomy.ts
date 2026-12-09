@@ -124,11 +124,11 @@ export function seasonFits(p: Parsed, season?: number): boolean {
 }
 /** A release's title with and without the year it was named with («Red River» and «Red River 2026»). */
 export const titleForms = (p: Parsed): string[] => (p.year && p.title && !p.title.includes(String(p.year)) ? [p.title, `${p.title} ${p.year}`] : [p.title]);
-/** The audio a release's name states. «MULTi» (any case) is several audio tracks; «Multi-Subs» / «Multi Sub» is
+/** The audio a release's name states. «MULTi» (any case) is several audio tracks; «Multi-Subs» / «Multi Sub» / «Multiple Subtitle» is
  *  subtitles only and says nothing of the audio. */
 export function audioOf(title: string): ReleaseAudio {
   if (/\bDUAL\b/.test(title) || /\bdual[\s._-]?audio\b/i.test(title)) return 'dual';
-  if (/\bmulti\b(?![\s._-]?subs?\b)/i.test(title) || /\bmulti[\s._-]?audio\b/i.test(title)) return 'multi';
+  if (/\bmulti\b(?![\s._-]?sub(?:s|titles?)?\b)/i.test(title) || /\bmulti[\s._-]?audio\b/i.test(title)) return 'multi';
   if (/\b(english[\s._-]?dub|dubbed|eng[\s._-]?dub)\b/i.test(title)) return 'dub';
   return 'sub';
 }
@@ -136,7 +136,7 @@ export function audioOf(title: string): ReleaseAudio {
  *  for most English fansubs the default. */
 export function subLanguages(name: string): string[] {
   const n = ` ${name} `; const out = new Set<string>();
-  if (/\bmulti[ ._-]?subs?\b|\bmultisubs?\b|\bmulti[ ._-]?sub\b/i.test(n)) out.add('multi');
+  if (/\bmulti(?:ple)?[ ._-]?sub(?:s|titles?)?\b/i.test(n)) out.add('multi');
   if (/\b(?:eng(?:lish)?[ ._-]?subs?|eng(?:lish)?[ ._-]?subbed|english)\b/i.test(n)) out.add('en');
   if (/\b(?:vostfr|subfrench|french[ ._-]?subs?|vf|vff|truefrench|french)\b/i.test(n)) out.add('fr');
   if (/\b(?:sub[ ._-]?ita|ita(?:lian)?[ ._-]?subs?|italian)\b/i.test(n)) out.add('it');

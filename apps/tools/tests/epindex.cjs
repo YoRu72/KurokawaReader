@@ -237,6 +237,14 @@ ok('pickFor: season 1 asked → a season 2 release left out', AU.pickFor(ao, 7, 
 ok('seasonOfShow: from the show\'s titles', AU.seasonOfShow({ title: 'Ao Ashi Season 2', titleEnglish: 'Aoashi Season 2', synonyms: [] }) === 2 && AU.seasonOfShow({ title: 'One Piece', synonyms: [] }) === undefined);
 ok('subFit: VOSTFR 0, none 1, Multi-Subs 2 for an Arabic reader', AU.subFit(ao[0].title, ['ar', 'en']) === 0 && AU.subFit(ao[2].title, ['ar', 'en']) === 1 && AU.subFit(ao[1].title, ['ar', 'en']) === 2);
 
+// (Real-episode test, 2026-12) Erai-raws' «[Multiple Subtitle]» and the other spellings are multi-subs, and say nothing of the audio.
+for (const tag of ['[Multiple Subtitle]', '[Multiple Subtitles]', '(Multi-Sub)', '[MultiSub]', '[Multi Subs]', '(Multi-Subs)', '[Multi-Subtitles]']) {
+  const nm = `[Erai-raws] Sintel - 09 [720p][HEVC][x265]${tag}.mkv`;
+  ok(`multi-subs: ${tag} → subLanguages [multi], audio sub`, JSON.stringify(E.subLanguages(nm)) === '["multi"]' && E.audioOf(nm) === 'sub', [E.subLanguages(nm), E.audioOf(nm)]);
+}
+ok('multi-subs: «[Multiple Subtitle]» scores 2 for an Arabic reader', AU.subFit('[Erai-raws] Sintel - 09 [720p][HEVC][x265][Multiple Subtitle].mkv', ['ar', 'en']) === 2);
+ok('multi-subs: «MULTi» alone is still several audio tracks', E.audioOf('Show S01E01 1080p MULTi WEB') === 'multi');
+
 console.log(`${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);
 })();
