@@ -7,19 +7,24 @@
 //   · Mid-stream: an error, or no progress for 20 s while waiting for data → asked again at the last good place,
 //     at most twice; the count starts over after 5 s of steady playback. (A web-view stream's network trouble is
 //     streamGuard.ts's, which asks again twice itself: then only its final failure comes here.)
+//   · Black screen: playing with no picture size (0×0) for 6 s, no picture seen yet → asked again; stuck on load: no
+//     length and nothing played 18 s after the open (not a torrent still coming) → asked again from the start. These
+//     two checks ask again 5 times at most (another player's auto-retry); the web view's picture size only.
 //   · After that, the chain (nextStep): mpv's decode failure at the start tried once more in software (Settings → Player →
 //     Decoding, on by default; not for a network failure); the other engine once per source (Android, when switching is on); the next
 //     source of the gathered list (an auto-picked source, the user's picking rule); on a computer the ffmpeg
 //     conversion for a picture the web view cannot decode, then the outside mpv when one is found; else the failure
 //     screen, which lists what was tried.
 
-export const REC = { stallMs: 20_000, capMs: 30_000, firstFrameMs: 12_000, retries: 2, stableMs: 5_000 };
+export const REC = { stallMs: 20_000, capMs: 30_000, firstFrameMs: 12_000, retries: 2, stableMs: 5_000, blackMs: 6_000, stuckMs: 18_000, autoMax: 5 };
 
 export type FailKind = 'stall' | 'cap' | 'frame' | 'error' | 'startup';
 export interface Fail { kind: FailKind; why: string; startup: boolean }
-export type Step = { do: 'retry'; at: number; n: number } | { do: 'kick' } | { do: 'fail'; fail: Fail } | null;
+export type Step = { do: 'retry'; at: number; n: number; of: number; why?: 'black' | 'stuck' } | { do: 'kick' } | { do: 'fail'; fail: Fail } | null;
 /** What the player sees now. */
-export interface Sample { pos: number; buffered: number; readyState: number; paused: boolean; waiting: boolean; hidden: boolean; offline?: boolean }
+export interface Sample { pos: number; buffered: number; readyState: number; paused: boolean; waiting: boolean; hidden: boolean; offline?: boolean;
+  /** The picture's size (the web view's; left out where it means nothing: mpv, a sound file). */ w?: number; h?: number;
+  /** The length known so far (0 none yet; left out: not checked). */ dur?: number }
 
 export interface RecoveryOpts {
   now(): number;
@@ -39,7 +44,8 @@ export interface RecoveryOpts {
 
 export class Recovery {
   private active = 0; private lastTick: number; private lastMove = 0; private sig = ''; private readyAt = -1; private kickedAt = -1;
-  private stableFrom = -1; started = false; done = false; retries: number; lastGood: number;
+  private stableFrom = -1; private blackFrom = -1; private stuckFrom = 0; private seen = false; started = false; done = false; retries: number; lastGood: number;
+  /** The black-screen and stuck-on-load checks' own count (REC.autoMax). */ autos = 0;
   constructor(private o: RecoveryOpts) { this.lastTick = o.now(); this.retries = o.retriesUsed ?? 0; this.lastGood = o.startAt ?? 0; }
 
   /** The first frame was shown (the web view's «playing», mpv's first «playing»). */
@@ -55,13 +61,25 @@ export class Recovery {
     const readyPaused = !this.started && s.paused && s.readyState >= 2 && this.kickedAt >= 0;
     if (s.hidden || s.offline || (this.started && s.paused && !s.waiting) || readyPaused) { this.lastMove = this.active; if (this.stableFrom >= 0) this.stableFrom = this.active; return null; }
     this.active += dt;
-    if (!this.started) return this.startTick(s);
+    if ((s.w ?? 0) > 0 && (s.h ?? 0) > 0) this.seen = true;
+    if (!this.started) return this.stuck(s) ?? this.startTick(s);
+    // (Sound and no picture: the picture asked for again.)
+    if (s.w === 0 && s.h === 0 && !this.seen && !s.paused && this.autos < REC.autoMax) {
+      if (this.blackFrom < 0) this.blackFrom = this.active;
+      else if (this.active - this.blackFrom >= REC.blackMs) { this.blackFrom = -1; this.autos++; return { do: 'retry', at: this.lastGood, n: this.autos, of: REC.autoMax, why: 'black' }; }
+    } else this.blackFrom = -1;
     // (Steady playback: the retries start over.)
     if (!s.waiting && !s.paused && s.readyState >= 3) { if (s.pos > 0) this.lastGood = s.pos; if (this.stableFrom < 0) this.stableFrom = this.active; if (this.active - this.stableFrom >= REC.stableMs) this.retries = 0; }
     else this.stableFrom = -1;
     if (this.o.guarded) return null;
     if (this.active - this.lastMove >= REC.stallMs) { this.lastMove = this.active; return this.again('stall', 'stall'); }
     return null;
+  }
+  /** Nothing known 18 s after the open (no length, nothing played): asked again from the start. */
+  private stuck(s: Sample): Step {
+    if (this.o.torrent || s.dur === undefined || s.dur > 0 || s.pos > 0 || this.autos >= REC.autoMax) return null;
+    if (this.active - this.stuckFrom < REC.stuckMs) return null;
+    this.stuckFrom = this.active; this.autos++; return { do: 'retry', at: this.o.startAt ?? 0, n: this.autos, of: REC.autoMax, why: 'stuck' };
   }
   private startTick(s: Sample): Step {
     const a = this.active;
@@ -84,12 +102,12 @@ export class Recovery {
     return this.again('error', why);
   }
   private again(kind: FailKind, why: string): Step {
-    if (this.retries < REC.retries) { this.retries++; this.stableFrom = -1; return { do: 'retry', at: this.lastGood, n: this.retries }; }
+    if (this.retries < REC.retries) { this.retries++; this.stableFrom = -1; return { do: 'retry', at: this.lastGood, n: this.retries, of: REC.retries }; }
     return this.fail(kind, why, false);
   }
   private fail(kind: FailKind, why: string, startup: boolean): Step { this.done = true; return { do: 'fail', fail: { kind, why, startup } }; }
   /** Recovery taken back up after a failure was handled in place (Retry on the failure screen). */
-  reset(): void { this.done = false; this.retries = 0; this.active = 0; this.lastMove = 0; this.readyAt = -1; this.kickedAt = -1; this.started = false; this.stableFrom = -1; this.lastTick = this.o.now(); }
+  reset(): void { this.done = false; this.retries = 0; this.autos = 0; this.blackFrom = -1; this.stuckFrom = 0; this.seen = false; this.active = 0; this.lastMove = 0; this.readyAt = -1; this.kickedAt = -1; this.started = false; this.stableFrom = -1; this.lastTick = this.o.now(); }
 }
 
 /** What happens after a failure the retries did not mend. */

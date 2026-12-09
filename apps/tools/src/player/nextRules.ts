@@ -68,9 +68,12 @@ export function watchedAt(dur: number, segs: Segment[], pct = WATCHED_PCT): numb
   const first = o ? segs.filter((s) => s.kind === o.kind && s.of === o.of && s.start >= dur * 0.5).sort((a, b) => a.start - b.start)[0] : undefined;
   return first ? first.start : (dur * pct) / 100;
 }
-/** The next episode's streams fetched now: once the card or the end is within the lead (10–30 s). */
+/** Never before the last 90 s: a prepared debrid link runs out a couple of minutes after it is asked for. */
+export const PRELOAD_GATE_S = 90;
+/** The next episode's streams fetched now: once the card or the end is within the lead (10–30 s), and only in the
+ *  last 90 s (another player's prefetch gate). */
 export function preloadDue(pos: number, dur: number, card: number | null, leadS: number): boolean {
-  if (!(dur > 0)) return false;
+  if (!(dur > 0) || dur - pos > PRELOAD_GATE_S) return false;
   return dur - pos <= leadS || (card !== null && card - pos <= leadS);
 }
 /** A kept place used to start from: not in the first 5 s, not in the last 10 s, not once the video was watched

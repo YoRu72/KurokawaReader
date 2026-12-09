@@ -42,7 +42,8 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
   ok('card due: before / at / the natural end', !N.cardDue(1329, dur, [seg('outro', 1330, 1418)], P) && N.cardDue(1330, dur, [seg('outro', 1330, 1418)], P) && N.cardDue(10, dur, [], P, true));
   ok('film post-play: at the credits\' start; none known → 96 %', N.postPlayAt(7200, [seg('outro', 6700, 7150)]) === 6700 && N.postPlayAt(7200, []) === 6912);
   ok('watched: 90 %; at the outro\'s start when known (past the middle)', N.watchedAt(dur, []) === 1278 && N.watchedAt(dur, [seg('outro', 1200, 1290)]) === 1200 && N.watchedAt(dur, [seg('outro', 100, 190)]) === 1278);
-  ok('preload due: the end within the lead; the card within it', !N.preloadDue(1300, dur, 1406, 10) && N.preloadDue(1411, dur, 1406, 10) && N.preloadDue(1320, dur, 1330, 10) && !N.preloadDue(1300, dur, 1330, 10));
+  ok('preload due: the end within the lead; the card within it', !N.preloadDue(1300, dur, 1406, 10) && N.preloadDue(1411, dur, 1406, 10) && N.preloadDue(1335, dur, 1340, 10) && !N.preloadDue(1325, dur, 1340, 10));
+  ok('preload due: never before the last 90 s (a card or lead earlier waits), then at once', N.PRELOAD_GATE_S === 90 && !N.preloadDue(1200, dur, 1205, 10) && !N.preloadDue(1300, dur, 1290, 30) && N.preloadDue(1331, dur, 1290, 30) && !N.preloadDue(dur - 91, dur, dur - 100, 30) && N.preloadDue(dur - 90, dur, dur - 100, 30));
   ok('resume: not in the first 5 s, not in the last 10 s, not past 90 % once watched', !N.resumeAllowed(4, dur) && N.resumeAllowed(300, dur) && !N.resumeAllowed(1415, dur) && N.resumeAllowed(1300, dur) && !N.resumeAllowed(1300, dur, true));
   ok('a film: no episode and a known title', N.isFilm({ imdbId: 'tt1' }) && !N.isFilm({ imdbId: 'tt1', episode: 2 }) && !N.isFilm({}));
   { let v = null; const W = new N.StillWatching({ get: () => v, set: (x) => { v = x; } }); const on = N.clampNext({ stillWatching: true, stillWatchingAfter: 2 });

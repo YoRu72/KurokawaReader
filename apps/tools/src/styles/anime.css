@@ -1416,6 +1416,10 @@ html.pc .stream-tools .stream-sort { flex: 0 1 auto; }
 .kt-key-chip.capturing { border-color: var(--md-primary); color: var(--md-primary); font-family: inherit; }
 .kt-key-chip:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
 .kt-keys-note { display: block; }
+/* (P12) A key another action has, said in its row while the key is still asked for (player/keyRows.ts) */
+.kt-keys-conflict { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; padding: 6px 6px 6px 12px; border-radius: 10px; background: color-mix(in srgb, var(--md-error, #ba1a1a) 12%, transparent); color: var(--md-error, #ba1a1a); font-size: 13px; }
+.kt-keys-conflict-acts { display: inline-flex; gap: 4px; margin-inline-start: auto; }
+.kt-key-row.warn { padding-block: 6px; }
 .kt-fs-btn[aria-pressed='true'] { background: var(--md-primary-container, #3a4473); color: var(--md-on-primary-container, #dde1ff); }
 .kt-key-chip.add svg { width: 18px; height: 18px; }
 /* (PERF1) Settings → Player → Subtitles: the preferred subtitle languages as an ordered list (player/langRows.ts) */

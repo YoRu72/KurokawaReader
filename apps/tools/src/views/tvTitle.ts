@@ -233,6 +233,11 @@ const watchTarget = (m: TvMeta, v?: TvEpisode): WatchTarget => {
     meta: { imdbId: m.id, title: m.name, season: v?.season, episode: v?.episode, cover: m.poster },
     torrent: (r, startup) => torrentWatch(m, r as TvRelease, v, startup), list: () => void releasesSheet(m, v), plain: () => plainWatch(m, v) };
 };
+/** A film's or an episode's target by its ids (the player's stream switcher, src/player/pc/streams.ts). */
+export async function tvWatchTarget(imdbId: string, season?: number, episode?: number): Promise<WatchTarget> {
+  const series = episode !== undefined; const m = await cm.meta(series ? 'series' : 'movie', imdbId);
+  return watchTarget(m, series ? (m.videos ?? []).find((x) => x.season === (season ?? 1) && x.episode === episode) : undefined);
+}
 async function watch(m: TvMeta, v?: TvEpisode): Promise<void> {
   const A = await import('../streams/autoplay'); await A.watchAuto(watchTarget(m, v));
 }

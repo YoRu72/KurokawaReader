@@ -141,13 +141,14 @@ export function openPlayer(src: PlayerSource): void {
     flash: (text, long) => flashText(text, long), redraw: () => drawTools(),
     close: () => close(), neighbour: (d) => neighbour(d), nextEpisode: () => nextH?.goNext(), rotateTurn: () => rotateTurn(),
     toggleTimeEnd: () => { const p = getPrefs(); if (p.showRemaining && !endsAt) { endsAt = true; } else { endsAt = false; updatePrefs({ showRemaining: !p.showRemaining }); } onTime(); },
-    level: () => video.volume * boost, volMax: () => volMax(), holdChrome: (on) => vis.hold('popover', on), batchCount: () => batchFiles().length, runCustom: (b) => runCustom(b),
+    level: () => video.volume * boost, volMax: () => volMax(), holdChrome: (on, by = 'popover') => vis.hold(by, on), batchCount: () => batchFiles().length, runCustom: (b) => runCustom(b),
     sheet: (id, at) => { switch (id) {
       case 'chapters': chaptersSheet(); break; case 'bookmarks': bookmarksSheet(); break; case 'speed': if (pcUi) openSpeedMenu(api, anchorOf('speed')); else speedSheet(); break; case 'decoder': decoderSheet(); break;
       case 'zoom': zoomSheet(); break; case 'audio': if (pcUi) pcAudio(); else audioSheet(); break; case 'subs': void S.subsSheet(at); break; case 'sleep': if (pcUi) openSpeedMenu(api, anchorOf('speed')); else sleepSheet(); break;
       case 'quality': qualitySheet(); break; case 'cut': void cutSheet(); break; case 'capture': void captureSheet(); break; case 'jump': jumpSheet(); break;
       case 'info': infoSheet(); break; case 'shortcuts': shortcutsSheet(); break; case 'fab': fabChooser(); break;
-      case 'batch': batchSheet(); break; case 'more': moreSheet(); break;
+      case 'batch': if (pcUi) pcEpisodes(); else batchSheet(); break; case 'more': moreSheet(); break;
+      case 'episodes': pcEpisodes(); break; case 'streams': pcStreams(); break;
     } } };
   const ctl = makeControls(api);
   const chrome = (pcUi ? pcChrome : phoneChrome)(api, ctl);
@@ -640,7 +641,7 @@ export function openPlayer(src: PlayerSource): void {
   const onKey = (e: KeyboardEvent) => {
     if (!root.isConnected) return;
     if (e.type === 'keyup' && hold.code && e.code === hold.code) { e.preventDefault(); if (releaseHold() === 'tap' && !locked) toggle(); return; }
-    if ((e.target as HTMLElement).closest('.sheet, .pcx-pop, input, textarea, [contenteditable="true"]')) return;
+    if ((e.target as HTMLElement).closest('.sheet, .pcx-pop, .pcx-epd, .pcx-sw, input, textarea, [contenteditable="true"]')) return;
     const k = e.key;
     // (Locked: no key does anything, as no touch does; Escape only shows the unlock button, like Back.)
     if (locked) { if (k === 'Escape') { e.preventDefault(); unlockBtn.hidden = false; unlockBtn.classList.remove('faded'); } return; }
@@ -649,12 +650,19 @@ export function openPlayer(src: PlayerSource): void {
     // (PrintScreen: often kept by the system on its way down — then only its key-up comes; one run either way.)
     const combo = KT.comboOf(e); if (!combo) return;
     if (/PrintScreen$/.test(combo)) { if (e.type === 'keyup' && Date.now() - printDown < 600) return; if (e.type === 'keydown') printDown = Date.now(); }
-    else if (e.type === 'keyup') return;
+    else if (e.type === 'keyup') { if (/^Digit\d$/.test(combo)) jumpMarks(false); return; }
     const act = KT.actionFor(combo, KT.loadKeys()); if (!act) return;
     if (hud && act === 'playPause') { e.preventDefault(); if (e.repeat || hold.code) return; hold.code = e.code; hold.timer = window.setTimeout(() => { hold.timer = 0; hold.on = true; video.playbackRate = Math.max(2, speed); hud.hold(video.playbackRate); }, 350); return; }
     // (A computer: a key shows no bars — a play or pause by key does, as set: chromeVis.ts.)
-    if (runKey(act, e)) { e.preventDefault(); if (!pcUi) showControls(); }
+    if (runKey(act, e)) { e.preventDefault(); if (!pcUi) showControls(); else if (act === 'seekPercent') jumpMarks(true); }
   };
+  // (A computer: the 0–9 marks over the seek bar while a digit is held, and 1.6 s after — another player's jump marks.)
+  let jumpT = 0;
+  function jumpMarks(on: boolean) {
+    const sk = chrome.pcSeek; if (!sk) return; window.clearTimeout(jumpT);
+    if (on) { vis.hold('jump', true); sk.marks(true); return; }
+    jumpT = window.setTimeout(() => { sk.marks(false); vis.hold('jump', false); }, 1600);
+  }
   /** One player action by its key-table id; false when it does nothing here. */
   function runKey(act: string, e: KeyboardEvent): boolean {
     switch (act) {
@@ -666,9 +674,10 @@ export function openPlayer(src: PlayerSource): void {
       case 'seekFwdShort': seekBy(getPrefs().seekStepShort); break; case 'seekBackShort': seekBy(-getPrefs().seekStepShort); break;
       case 'volUp': setVolume(Math.min(volMax(), video.volume * boost + 0.05)); volShown(); break;
       case 'volDown': setVolume(Math.max(0, video.volume * boost - 0.05)); volShown(); break;
+      case 'volUpBig': setVolume(Math.min(volMax(), video.volume * boost + 0.5)); volShown(); break; case 'volDownBig': setVolume(Math.max(0, video.volume * boost - 0.5)); volShown(); break;
       case 'fullscreen': void fullscreen(); break; case 'mute': video.muted = !video.muted; volShown(); break;
       case 'frameFwd': frameStep(1); break; case 'frameBack': frameStep(-1); break;
-      case 'speedUp': setSpeed(speed + 0.1); if (hud) speedShown(); break; case 'speedDown': setSpeed(speed - 0.1); if (hud) speedShown(); break; case 'speedUpFine': setSpeed(speed + 0.05); if (hud) speedShown(); break; case 'speedDownFine': setSpeed(speed - 0.05); if (hud) speedShown(); break; case 'speedReset': setSpeed(1); if (hud) speedShown(); break;
+      case 'speedUp': setSpeed(speed + 0.25); if (hud) speedShown(); break; case 'speedDown': setSpeed(speed - 0.25); if (hud) speedShown(); break; case 'speedUpFine': setSpeed(speed + 0.05); if (hud) speedShown(); break; case 'speedDownFine': setSpeed(speed - 0.05); if (hud) speedShown(); break; case 'speedReset': setSpeed(1); if (hud) speedShown(); break;
       case 'close': if (isFull()) void exitFull(); else close(); break;
       case 'abLoop': abPress(); break; case 'setA': markA(); break; case 'setB': markB(); break; case 'clearAb': abClear(); break; case 'abStrip': toggleAbStrip(); break;
       case 'savePicture': void saveFrame(); break; case 'savePictureClean': void saveFrame({ subs: false }); break;
@@ -681,13 +690,20 @@ export function openPlayer(src: PlayerSource): void {
       case 'zoomIn': case 'zoomOut': zoom = Math.max(1, Math.min(6, Math.round((zoom + (act === 'zoomIn' ? 0.1 : -0.1)) * 100) / 100)); applyTransform(); flashText(`${localDigits(Math.round(zoom * 100))}%`); break;
       case 'zoomReset': zoom = 1; panX = 0; panY = 0; applyTransform(); flashText(`${localDigits(100)}%`); break;
       case 'chapterNext': case 'chapterPrev': if (!chapters.length) return false; chapterStep(act === 'chapterNext' ? 1 : -1); break;
-      case 'nextSub': S.cycleSub(); break; case 'toggleSubs': void S.toggleSubs(); break; case 'nextAudio': cycleAudio(); break; case 'crop': cycleCrop(); break;
+      case 'nextSub': S.cycleSub(); break; case 'toggleSubs': void S.toggleSubs(); break; case 'nextAudio': cycleAudio(); break; case 'prevAudio': cycleAudio(-1); break; case 'crop': cycleCrop(); break;
       case 'rotate': rotate = ((rotate + 90) % 360) as 0; applyTransform(); flashText(`${localDigits(rotate)}°`); break;
-      case 'subDelayMinus': S.nudgeSub(-0.1); break; case 'subDelayPlus': S.nudgeSub(0.1); break; case 'syncHeard': S.syncMark('heard'); break; case 'syncSeen': S.syncMark('seen'); break;
+      case 'subDelayMinus': S.nudgeSub(-0.1); break; case 'subDelayPlus': S.nudgeSub(0.1); break; case 'subDelayMinusFine': S.nudgeSub(-0.05); break; case 'subDelayPlusFine': S.nudgeSub(0.05); break; case 'syncHeard': S.syncMark('heard'); break; case 'syncSeen': S.syncMark('seen'); break;
       case 'next': if (!src.playlist?.length && nextH?.canNext()) nextH.goNext(); else neighbour(1); break; case 'prev': neighbour(-1); break; case 'showTime': flashText(`${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`, true); break;
       case 'info': infoSheet(); break; case 'bookmark': addBookmark(); break; case 'help': shortcutsSheet(); break; case 'undoSkip': if (!skipH?.undo()) return false; break;
       case 'home': seekTo(0); break; case 'end': seekTo((video.duration || 1) - 1); break;
       case 'seekPercent': { const d = /^(Digit|Numpad)(\d)$/.exec(e.code); if (!d || !video.duration) return false; seekTo(video.duration * Number(d[2]) / 10); break; }
+      // (Another player's keys: the skip button's own press, the panels, the window, the stream itself.)
+      case 'skipSegment': if (e.code === 'Enter' && document.activeElement?.closest('button, a, input, select, [role=button]')) return false; if (!skipH?.skip()) return false; break;
+      case 'episodes': if (!pcUi) return false; pcEpisodes(); break; case 'streams': if (!pcUi) return false; pcStreams(); break;
+      case 'pip': if (!api.canPip()) return false; void pip(); break; case 'lock': lock(true); break; case 'stats': toggleStats(); break;
+      case 'aspect': cycleAspect(); break; case 'editLayout': ctl.layoutSheet(); break; case 'gif': void cutSheet(undefined, undefined, 'gif'); break;
+      case 'sleepEnd': { const on = !!sleepEnds; setSleep(on ? 'off' : 'ep'); toast(on ? t('pcxSleepOff') : t('sleepTimerEnd')); break; }
+      case 'download': void downloadThis(); break; case 'reload': reloadAt(); break; case 'restartStream': void restartStream(); break;
       default: return false;
     }
     return true;
@@ -912,7 +928,7 @@ export function openPlayer(src: PlayerSource): void {
   // ---- sound sheet: S.tracks, volume, the equaliser, evening out, mono, balance, delay
   type AT = { length: number; [i: number]: { enabled: boolean; label: string; language: string; id: string } };
   const audioTracks = () => (video as HTMLVideoElement & { audioTracks?: AT }).audioTracks;
-  function cycleAudio() { const a = audioTracks(); if (!a || a.length < 2) { flashText(t('audioOneTrack')); return; } let i = 0; for (let k = 0; k < a.length; k++) if (a[k].enabled) i = k; const n = (i + 1) % a.length; for (let k = 0; k < a.length; k++) a[k].enabled = k === n; keepTrack(n); flashText(a[n].label || a[n].language || `#${n + 1}`); }
+  function cycleAudio(dir = 1) { const a = audioTracks(); if (!a || a.length < 2) { flashText(t('audioOneTrack')); return; } let i = 0; for (let k = 0; k < a.length; k++) if (a[k].enabled) i = k; const n = (i + dir + a.length) % a.length; for (let k = 0; k < a.length; k++) a[k].enabled = k === n; keepTrack(n); flashText(a[n].label || a[n].language || `#${n + 1}`); }
   // ---- sound the decoder cannot play: turned into AAC by ffmpeg and played beside the video (./compat)
   let beside: import('./compat').SoundBeside | null = null; let tracksFound: import('./compat').Probe | null = null;
   // (While the sound is being settled — the probe, the sound beside starting — no verdict on it: health.ts waits.)
@@ -1074,20 +1090,82 @@ export function openPlayer(src: PlayerSource): void {
     const tk = src.task; if (!tk || tk.kind !== 'torrent') return [];
     return tk.files.filter((f) => VIDEO_EXT.test(f.path));
   }
+  /** The release's videos in episode order, each with its episode (as guessed), its line of facts and whether it plays. */
+  async function batchList(): Promise<{ index: number; name: string; episode?: number; tags: string; cur: boolean; done: boolean }[]> {
+    const tk0 = src.task; if (!tk0) return [];
+    const [{ guess }, ts] = await Promise.all([import('../views/pickFiles'), import('../engine').then((E) => E.getEngine().list()).catch(() => [] as Task[])]);
+    const tk = ts.find((x) => x.id === tk0.id) ?? tk0; const files = tk.files.filter((f) => VIDEO_EXT.test(f.path));
+    const g = new Map(guess({ name: tk.name, files: files.map((f) => ({ index: f.index, path: f.path, size: f.size })) } as never).map((x) => [x.index, x]));
+    const ordered = [...files].sort((a, b) => (g.get(a.index)?.episode ?? 1e9) - (g.get(b.index)?.episode ?? 1e9) || a.path.localeCompare(b.path, undefined, { numeric: true }));
+    return ordered.map((f) => { const x = g.get(f.index); const done = f.size > 0 && f.done >= f.size;
+      return { index: f.index, name: f.path.split('/').pop() ?? f.path, episode: x?.episode, cur: f.index === src.fileIndex, done,
+        tags: [x?.episode !== undefined ? t('episodeN', { n: localDigits(x.episode) }) : '', x?.extra ? t('pickExtra') : '', formatBytes(f.size), done ? t('fileFinished') : f.done ? `${Math.floor((f.done / f.size) * 100)}%` : ''].filter(Boolean).join(' · ') }; });
+  }
   function batchSheet() {
-    const tk0 = src.task; if (!tk0) return; const sh = openSheet(t('batchFiles'), t('close'));
+    if (!src.task) return; const sh = openSheet(t('batchFiles'), t('close'));
     sh.body.append(h('p', { class: 'hint' }, t('batchFilesHint')));
     const rows = h('div', { class: 'dest-list' });
-    void Promise.all([import('../views/pickFiles'), import('../engine').then((E) => E.getEngine().list()).catch(() => [] as Task[])]).then(([{ guess }, ts]) => {
-      const tk = ts.find((x) => x.id === tk0.id) ?? tk0; const files = tk.files.filter((f) => VIDEO_EXT.test(f.path));
-      const g = new Map(guess({ name: tk.name, files: files.map((f) => ({ index: f.index, path: f.path, size: f.size })) } as never).map((x) => [x.index, x]));
-      const ordered = [...files].sort((a, b) => (g.get(a.index)?.episode ?? 1e9) - (g.get(b.index)?.episode ?? 1e9) || a.path.localeCompare(b.path, undefined, { numeric: true }));
-      rows.replaceChildren(...ordered.map((f) => { const x = g.get(f.index); const cur = f.index === src.fileIndex; const done = f.size > 0 && f.done >= f.size;
-        const tags = [x?.episode !== undefined ? t('episodeN', { n: localDigits(x.episode) }) : '', x?.extra ? t('pickExtra') : '', formatBytes(f.size), done ? t('fileFinished') : f.done ? `${Math.floor((f.done / f.size) * 100)}%` : ''].filter(Boolean).join(' · ');
-        return h('button', { type: 'button', class: 'dest-row' + (cur ? ' on' : ''), 'aria-current': cur ? 'true' : undefined, onclick: () => { sh.close(); if (!cur) void switchTo(f.index); } }, icon(cur ? 'play' : 'film'), h('span', { class: 'grow' }, h('span', { dir: 'auto', class: 'pick-name' }, f.path.split('/').pop()), h('small', { class: 'src' }, tags)));
-      }));
-    });
+    void batchList().then((l) => rows.replaceChildren(...l.map((f) => h('button', { type: 'button', class: 'dest-row' + (f.cur ? ' on' : ''), 'aria-current': f.cur ? 'true' : undefined, onclick: () => { sh.close(); if (!f.cur) void switchTo(f.index); } }, icon(f.cur ? 'play' : 'film'), h('span', { class: 'grow' }, h('span', { dir: 'auto', class: 'pick-name' }, f.name), h('small', { class: 'src' }, f.tags))))));
     sh.body.append(rows);
+  }
+  // ---- a computer's episodes drawer and stream switcher (pc/episodes.ts, pc/streams.ts), loaded when first opened
+  const metaNow = () => src.task?.meta ?? src.meta;
+  const epLabel = (season: number | undefined, ep: number | undefined) => (ep === undefined ? '' : season ? `S${localDigits(season)} · E${localDigits(String(ep).padStart(2, '0'))}` : t('episodeN', { n: localDigits(ep) }));
+  /** Rows: the playlist's files; else the torrent's videos; else this episode and the next one (a known show). */
+  async function episodeRows(): Promise<import('./pc/episodes').EpRow[]> {
+    const list = src.playlist ?? []; const m = metaNow();
+    if (list.length > 1) return list.map((it, i) => { const seen = memoryOf(it.localPath ?? it.url.replace(/^http:\/\/127\.0\.0\.1:\d+/, 'stream:'));
+      const pct = seen?.pos && seen.duration ? Math.round((seen.pos / seen.duration) * 100) : 0;
+      return { key: it.url, label: localDigits(i + 1), title: it.name, facts: seen?.watched ? t('pcxEpWatched') : pct ? `${localDigits(pct)}%` : '', current: it.url === src.url, watched: !!seen?.watched, play: () => playAt(it) }; });
+    if (batchFiles().length > 1) return (await batchList()).map((f) => ({ key: String(f.index), label: f.episode !== undefined ? localDigits(f.episode) : '–', title: f.name, facts: f.tags, current: f.cur, play: () => void switchTo(f.index) }));
+    if (!m?.episode || !(m.anilistId || m.imdbId)) return [];
+    const N = await import('../streams/nextUp'); const n = await N.nextOf(m);
+    const rows: import('./pc/episodes').EpRow[] = [{ key: 'now', label: epLabel(m.season, m.episode), title: m.title || src.name, thumb: m.cover, current: true, play: () => undefined }];
+    if (n) rows.push({ key: 'next', label: epLabel(n.w.season, n.w.episode), title: n.label, thumb: n.thumb, current: false, play: () => N.goNext(n, () => { goingOn = true; close(); }) });
+    return rows;
+  }
+  function pcEpisodes() {
+    const m = metaNow(); const known = !!(m?.anilistId || m?.imdbId);
+    void import('./pc/episodes').then((X) => X.openEpisodes(api, { show: m?.title || src.task?.name || src.name, now: [epLabel(m?.season, m?.episode), src.name].filter(Boolean).join(' · '),
+      rows: episodeRows, restart: () => { seekTo(0); void video.play(); }, streams: known ? () => pcStreams() : undefined }));
+  }
+  function pcStreams() {
+    const m = metaNow();
+    void import('./pc/streams').then((X) => X.openStreams(api, {
+      target: async () => {
+        if (m?.anilistId && m.episode) return (await import('../anime/watch')).animeWatchTarget(m.anilistId, m.episode);
+        if (m?.imdbId) return (await import('../views/tvTitle')).tvWatchTarget(m.imdbId, m.season, m.episode);
+        return null;
+      },
+      current: { hash: m?.hash, fileIdx: m?.fileIdx, url: src.url },
+      // (Played in place: the place kept under the episode's own key too, so the stream that takes over starts there.)
+      pick: (w, s, session) => {
+        const online = keysOf({ url: '', name: '', meta: m }).key; if (m && online !== key && video.currentTime > 5) keepPlace(online, placeAt(video.currentTime, video.duration));
+        goingOn = true; close(); void import('../streams/autoplay').then((A) => A.play(w, s, undefined, { auto: false, session }));
+      },
+      another: src.another ? () => { const go = src.another!; close(); go(); } : undefined,
+    }));
+  }
+  /** The same source opened again where it is (Ctrl+Alt+R). */
+  function reloadAt() { toast(t('pcxReloading'), 'info', 2000); const at = video.currentTime; goingOn = true; close(); openPlayer({ ...src, startAt: at > 1 ? at : src.startAt, retries: 0 }); }
+  /** A torrent stream's engine started again — the download paused and resumed, its peers asked afresh —, then the
+   *  stream opened again where it was (Ctrl+Alt+S). */
+  async function restartStream() {
+    const tk = src.task; if (tk?.kind !== 'torrent' || src.localPath) { toast(t('pcxTorrentOnly')); return; }
+    toast(t('pcxRestarting'), 'info', 3000); const at = video.currentTime;
+    const { getEngine } = await import('../engine'); const eng = getEngine();
+    await eng.pause(tk.id).catch(() => undefined); await eng.resume(tk.id).catch(() => undefined); await eng.reannounce?.(tk.id).catch(() => undefined);
+    const url = (await eng.streamUrl?.(tk.id, src.fileIndex ?? 0).catch(() => undefined)) ?? src.url; if (playerGone) return;
+    goingOn = true; close(); openPlayer({ ...src, url, startAt: at > 1 ? at : src.startAt, retries: 0 });
+  }
+  /** What plays downloaded (D): a stream's own download kept, an online address added to the downloads. */
+  async function downloadThis() {
+    const tk = src.task;
+    if (tk) { const K = await import('./streamKeep'); K.unmark(tk.id); toast(t('pcxDownloadKept')); return; }
+    if (src.localPath || !/^https?:/i.test(src.url) || /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/i.test(src.url)) { toast(t('pcxDownloadCant')); return; }
+    const { getEngine } = await import('../engine');
+    try { await getEngine().add({ source: src.headers ? { url: src.url, headers: src.headers } : { url: src.url }, name: src.name, meta: src.meta }); toast(t('pcxDownloadStarted', { name: src.name })); }
+    catch (e) { toast(String((e as Error).message ?? e), 'error'); }
   }
   async function switchTo(index: number) {
     const tk = src.task; if (!tk) return; const { getEngine } = await import('../engine'); const eng = getEngine();
@@ -1321,8 +1399,8 @@ export function openPlayer(src: PlayerSource): void {
     sh.body.append(h('div', { class: 'dest-list' },
       row('film', t('videoSection'), () => videoSheet(), [rotate ? `${localDigits(rotate)}°` : '', crop ? localDigits(crop) : '', getPrefs().filterPreset ? t(`fx_${getPrefs().filterPreset}` as 'fx_vivid') : ''].filter(Boolean).join(' · ') || undefined),
       row('music', t('audioSection'), () => (pcUi ? pcAudio() : audioSheet()), getPrefs().eqOn ? t('equalizer') : undefined),
-      ...(src.playlist && src.playlist.length > 1 ? [row('list', t('playlist'), () => playlistSheet(), localDigits(src.playlist.length))] : []),
-      ...(batchFiles().length > 1 ? [row('folder', t('batchFiles'), () => batchSheet(), localDigits(batchFiles().length))] : []),
+      ...(src.playlist && src.playlist.length > 1 ? [row('list', t('playlist'), () => (pcUi ? pcEpisodes() : playlistSheet()), localDigits(src.playlist.length))] : []),
+      ...(batchFiles().length > 1 ? [row('folder', t('batchFiles'), () => (pcUi ? pcEpisodes() : batchSheet()), localDigits(batchFiles().length))] : []),
       row('bookmark', t('bookmarks'), () => bookmarksSheet(), marks.length ? localDigits(marks.length) : undefined),
       row('clock', t('jumpToTime'), () => jumpSheet()),
       row('refresh', t('repeatMode'), () => { repeat = nextRepeat(repeat); updatePrefs({ repeat }); toast(t(repeatKey(repeat))); }, t(repeatKey(repeat))),
@@ -1382,7 +1460,7 @@ export function openPlayer(src: PlayerSource): void {
     })));
   }
   /** The clip sheet: on the A/B set, or (`from`: «Make a clip from here») begun at that frame, ten seconds long. */
-  async function cutSheet(from?: number, seg?: Segment) {
+  async function cutSheet(from?: number, seg?: Segment, kind?: 'gif') {
     const { cutClipSheet } = await import('./cut');
     // (mpv showing the file's own subtitle track, none loaded by the page: that track, by its number among the file's.)
     const own = mpv && !S.current ? mpv.tracks().filter((x) => x.type === 'sub' && !x.external) : []; const ownAt = own.findIndex((x) => x.selected);
@@ -1390,7 +1468,7 @@ export function openPlayer(src: PlayerSource): void {
     // (The trimmer works on this file's segments: the one given, else the A/B loop, else the newest segment.)
     const last = seg ?? (abA === null && from === undefined ? segList[segList.length - 1] : undefined);
     const D0 = video.duration || 0; const a0 = last ? last.a : from !== undefined ? from : abA ?? Math.max(0, video.currentTime - 30); const b0 = last ? last.b : from !== undefined ? (D0 ? Math.min(D0, from + 10) : from + 10) : abB ?? video.currentTime;
-    await cutClipSheet({ src, a: a0, b: b0, audioIndex: (() => { const at = audioTracks(); if (!at) return undefined; for (let k = 0; k < at.length; k++) if (at[k].enabled) return k; return undefined; })(), segments: segList, segId: last?.id, saveSeg: (id, x, y) => { segList = segList.map((q) => (q.id === id ? { ...q, a: x, b: y } : q)); setFileSegs(segSrc, segList); drawSegBar(); }, duration: video.duration, embeddedSub, subtitle: S.current ? { name: S.current.name, lang: S.current.lang, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay , style: { font: getPrefs().subFont, size: getPrefs().subSize, color: getPrefs().subColor, outline: getPrefs().subOutline, outlineWidth: getPrefs().subOutlineWidth, bold: getPrefs().subBold, italic: getPrefs().subItalic, pos: getPrefs().subPos, background: getPrefs().subBackground } } : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; ctl.paint('ab'); drawMarks(); }, abTrim: () => { if (!abStrip) toggleAbStrip(true); } }); }
+    await cutClipSheet({ src, a: a0, b: b0, kind, audioIndex: (() => { const at = audioTracks(); if (!at) return undefined; for (let k = 0; k < at.length; k++) if (at[k].enabled) return k; return undefined; })(), segments: segList, segId: last?.id, saveSeg: (id, x, y) => { segList = segList.map((q) => (q.id === id ? { ...q, a: x, b: y } : q)); setFileSegs(segSrc, segList); drawSegBar(); }, duration: video.duration, embeddedSub, subtitle: S.current ? { name: S.current.name, lang: S.current.lang, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay , style: { font: getPrefs().subFont, size: getPrefs().subSize, color: getPrefs().subColor, outline: getPrefs().subOutline, outlineWidth: getPrefs().subOutlineWidth, bold: getPrefs().subBold, italic: getPrefs().subItalic, pos: getPrefs().subPos, background: getPrefs().subBackground } } : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; ctl.paint('ab'); drawMarks(); }, abTrim: () => { if (!abStrip) toggleAbStrip(true); } }); }
 
   /** Capture: the episode's main scenes taken as stills, a grid, GIFs (src/capture). A stream is captured once whole. */
   async function captureSheet() {

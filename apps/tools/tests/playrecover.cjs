@@ -52,6 +52,22 @@ const run = (part) => !ONLY.length || ONLY.includes(part);
   { const c = clock(); const R = new Recovery({ now: c.now, network: true }); R.frame(); const r = drive(R, c, 60, { pos: 8, buffered: 9, readyState: 4, paused: true, waiting: false, hidden: false }); ok('paused by the viewer: never a stall', r === null); }
   { const c = clock(); const R = new Recovery({ now: c.now, network: true, guarded: true }); R.frame(); const r = drive(R, c, 60, { pos: 8, buffered: 9, readyState: 2, paused: false, waiting: true, hidden: false }); ok('a web-view stream: its mid-stream stalls are the guard\'s', r === null); }
   { const c = clock(); const R = new Recovery({ now: c.now, network: true, retriesUsed: 2, startAt: 50 }); R.frame(); const s = R.error('again'); ok('a player reopened by a retry carries the count (third error → failed)', s.do === 'fail'); }
+  // (Another player's auto-retry: a black screen and a load that never moves, five times at most.)
+  ok('numbers: black screen 6 s, stuck on load 18 s, those asked again 5 times at most', REC.blackMs === 6000 && REC.stuckMs === 18000 && REC.autoMax === 5);
+  { const c = clock(); const R = new Recovery({ now: c.now, network: false }); R.frame(); const play = (i) => ({ pos: i, buffered: i + 5, readyState: 4, paused: false, waiting: false, hidden: false, w: 0, h: 0, dur: 100 });
+    const r = drive(R, c, 20, play); ok('black screen: playing with no picture size for 6 s → asked again at the last good place', r && r.at === 7 && r.s.do === 'retry' && r.s.why === 'black' && r.s.n === 1 && r.s.of === 5 && r.s.at > 0, r);
+    const n = []; for (let k = 0; k < 8; k++) { const x = drive(R, c, 10, play); if (x) n.push(x.s.n); } ok('black screen: five times at most, then left (no endless loop)', JSON.stringify(n) === '[2,3,4,5]', n); }
+  { const c = clock(); const R = new Recovery({ now: c.now, network: false }); R.frame(); const r = drive(R, c, 30, (i) => ({ pos: i, buffered: i + 5, readyState: 4, paused: false, waiting: false, hidden: false, w: i < 3 ? 0 : 640, h: i < 3 ? 0 : 360, dur: 100 }));
+    ok('black screen: a picture that comes within the wait → nothing', r === null, r); }
+  { const c = clock(); const R = new Recovery({ now: c.now, network: false }); R.frame(); const r = drive(R, c, 30, { pos: 5, buffered: 9, readyState: 4, paused: true, waiting: false, hidden: false, w: 0, h: 0, dur: 100 });
+    ok('black screen: paused → never', r === null, r); }
+  { const c = clock(); const R = new Recovery({ now: c.now, network: false }); R.frame(); const r = drive(R, c, 30, (i) => ({ pos: i, buffered: i + 5, readyState: 4, paused: false, waiting: false, hidden: false }));
+    ok('black screen: no picture size given (mpv, a sound file) → never', r === null, r); }
+  { const c = clock(); const R = new Recovery({ now: c.now, network: false, startAt: 12 }); const r = drive(R, c, 40, { ...idle, dur: 0 });
+    ok('stuck on load: no length and nothing played for 18 s → asked again from where it opened', r && r.at === 18 && r.s.do === 'retry' && r.s.why === 'stuck' && r.s.at === 12 && r.s.of === 5, r);
+    const r2 = drive(R, c, 40, { ...idle, dur: 0 }); ok('stuck on load: again 18 s later', r2 && r2.at === 18 && r2.s.n === 2, r2); }
+  { const c = clock(); const R = new Recovery({ now: c.now, network: false, torrent: true }); ok('stuck on load: a torrent still coming → never', drive(R, c, 60, { ...idle, dur: 0 }) === null); }
+  { const c = clock(); const R = new Recovery({ now: c.now, network: false }); ok('stuck on load: the length known → never', drive(R, c, 60, { ...idle, readyState: 1, dur: 1420 }) === null); }
   const base = { platform: 'android', engine: 'mpv', switched: false, switchOn: true, mpvHere: true, canFallback: true, codecError: false, canConvert: false, converted: false, extMpv: false, extOn: true, extTried: false };
   ok('chain: Android → the other engine first', nextStep(base) === 'engine');
   ok('chain: switched once already → the next source', nextStep({ ...base, switched: true }) === 'source');

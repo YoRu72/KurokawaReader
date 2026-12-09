@@ -27,7 +27,7 @@ const TOOLS_AT = 10;
 /** The bar's tools left to the tools grid first when the row has no room, in this order (the rest from the end). */
 export const FIT_ORDER = ['rotation', 'zoom', 'decoder', 'flipH', 'flipV', 'repeat', 'shuffle', 'aspect', 'cut', 'capture', 'frames', 'ab', 'speed', 'skip', 'shot', 'pip'];
 /** The keys a bar tool's tooltip names, where the registry has none of its own. */
-const TOOL_KEYS: Record<string, string> = { speed: 'speedUp', rotation: 'rotate', ab: 'abLoop', bookmark: 'bookmark', info: 'info', keys: 'help', zoom: 'zoomIn', frames: 'frameStrip' };
+const TOOL_KEYS: Record<string, string> = { speed: 'speedUp', rotation: 'rotate', ab: 'abLoop', bookmark: 'bookmark', info: 'info', keys: 'help', zoom: 'zoomIn', frames: 'frameStrip', pip: 'pip', lock: 'lock', stats: 'stats', aspect: 'aspect' };
 /** The breakpoints (px of the control bar's width). */
 export const BREAK = { mid: 1300, compact: 1000, tight: 600 };
 /** The picture's quality, as another player names it. */
@@ -67,13 +67,14 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
   const list = !!src.playlist?.length;
   const customBox = h('span', { class: 'kt-custom pcx-custom' });
   const fsBtn = tipIcon(iconButton('fullscreen', t('fullscreen'), () => void api.fullscreen()), t('fullscreen'), 'fullscreen');
-  const lockBtn = tipIcon(iconButton('lock', t('lockScreen'), () => api.lock(true)), t('lockScreen'));
+  const lockBtn = tipIcon(iconButton('lock', t('lockScreen'), () => api.lock(true)), t('lockScreen'), 'lock');
   const gridBtn = tipIcon(iconButton('grid', t('playerTools'), () => ctl.toolsSheet()), t('playerTools'));
   const sheetBtn = (ic: string, label: string, run: (e: MouseEvent) => void) => tipIcon(iconButton(ic, label, run), label);
   const parts: Record<string, HTMLElement | null> = {
     back: btn('pcx-back', () => t('back'), () => api.close(), 'close', pcIcon('chevronLeft', 26, 2.2)), title, clock,
     'subs-menu': sheetBtn('subtitles', t('navSubs'), (e) => api.sheet('subs', e)), 'audio-menu': sheetBtn('music', t('audioTracks'), () => api.sheet('audio')),
-    batch: api.batchCount() > 1 ? sheetBtn('list', t('batchFiles'), () => api.sheet('batch')) : null, more: sheetBtn('more', t('more'), () => api.sheet('more')),
+    // (The episodes drawer — pc/episodes.ts —: a playlist, a torrent's other videos, or a known show's episodes.)
+    batch: (src.playlist?.length ?? 0) > 1 || api.batchCount() > 1 || !!(m?.episode && (m.anilistId || m.imdbId)) ? tipIcon(iconButton('list', t('episodes'), () => api.sheet('episodes')), t('episodes'), 'episodes') : null, more: sheetBtn('more', t('more'), () => api.sheet('more')),
     'time-start': timeNow, 'time-end': timeEnd,
     lock: lockBtn, prev: list ? epBtn('prev', t('previous'), () => api.neighbour(-1)) : null,
     'seek-back': seekStepButton(api, 'back', tips), 'play-pause': playBtn, 'seek-forward': seekStepButton(api, 'forward', tips),

@@ -22,12 +22,18 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
   ok('+ / = / numpad + → volume up; - / numpad - → volume down (↑/↓ kept)', has('volUp', 'ArrowUp', 'Shift+Equal', 'Equal', 'NumpadAdd') && has('volDown', 'ArrowDown', 'Minus', 'NumpadSubtract'), { up: d.volUp, down: d.volDown });
   ok('speed on [ ] (and { } fine), Backspace = 1×', has('speedUp', 'BracketRight') && has('speedDown', 'BracketLeft') && has('speedReset', 'Backspace') && !Object.entries(d).some(([id, ks]) => /^speed/.test(id) && ks.some((k) => /^(Shift\+)?(Equal|Minus)$/.test(k))), { speedUpFine: d.speedUpFine, speedDownFine: d.speedDownFine, speedReset: d.speedReset });
   ok('audio delay Ctrl+± (50 ms), zoom Alt+± and Alt+Backspace, chapters PgUp/PgDn', has('audioDelayPlus', 'Ctrl+Equal') && has('audioDelayMinus', 'Ctrl+Minus') && has('zoomIn', 'Alt+Equal') && has('zoomOut', 'Alt+Minus') && has('zoomReset', 'Alt+Backspace') && has('chapterNext', 'PageUp') && has('chapterPrev', 'PageDown'), { ad: [d.audioDelayPlus, d.audioDelayMinus], z: [d.zoomIn, d.zoomOut, d.zoomReset], ch: [d.chapterNext, d.chapterPrev] });
+  // (P12: another player's actions, where §5 of the port puts them; [ ] a quarter, Shift+[ ] a twentieth.)
+  ok('another player\'s actions: PiP U, lock Ctrl+L, stats Ctrl+I, skip Enter / Ctrl+K, aspect Alt+V, audio Y / Shift+Y, fine sub delay Shift+Z/X, short seek Ctrl+Shift+←/→, coarse volume Shift+↑/↓',
+    has('pip', 'KeyU') && has('lock', 'Ctrl+KeyL') && has('stats', 'Ctrl+KeyI') && has('skipSegment', 'Enter', 'Ctrl+KeyK') && has('aspect', 'Alt+KeyV') && has('nextAudio', 'KeyB', 'KeyY') && has('prevAudio', 'Shift+KeyY') && has('subDelayMinusFine', 'Shift+KeyZ') && has('subDelayPlusFine', 'Shift+KeyX') && has('seekBackShort', 'Ctrl+Shift+ArrowLeft') && has('seekFwdShort', 'Ctrl+Shift+ArrowRight') && has('volUpBig', 'Shift+ArrowUp') && has('volDownBig', 'Shift+ArrowDown'));
+  ok('another player\'s actions: streams W, episodes Shift+E, clear A-B Shift+L, sleep at the end Ctrl+Shift+L, download D, layout Ctrl+E, reload Ctrl+Alt+R, restart the stream Ctrl+Alt+S, GIF Ctrl+Shift+G; T stays the subtitles',
+    has('streams', 'KeyW') && has('episodes', 'Shift+KeyE') && has('clearAb', 'Backslash', 'Shift+KeyL') && has('sleepEnd', 'Ctrl+Shift+KeyL') && has('download', 'KeyD') && has('editLayout', 'Ctrl+KeyE') && has('reload', 'Ctrl+Alt+KeyR') && has('restartStream', 'Ctrl+Alt+KeyS') && has('gif', 'Ctrl+Shift+KeyG') && has('toggleSubs', 'KeyT'));
+  ok('a reload key is not refused as the app\'s own (Ctrl+R alone is)', !K.reservedWhy('Ctrl+Alt+KeyR') && K.reservedWhy('Ctrl+KeyR') === 'scReservedApp');
   const none = K.KEY_ACTIONS.filter((a) => !(d[a.id] ?? []).length).map((a) => a.id); ok('every action has a default key', !none.length, none);
   const all = Object.values(d).flat(); ok('no key twice', all.length === new Set(all).size, all.filter((k, i) => all.indexOf(k) !== i));
   ok('the groups, in order', JSON.stringify(K.KEY_GROUPS) === JSON.stringify(['playback', 'sound', 'subtitles', 'picture', 'pictures', 'window', 'seeking']), K.KEY_GROUPS);
   const mig = { speedUpFine: ['Equal'] }; const dm = K.keysOf(mig);
   ok('migration: a saved custom key wins; the new default that collides is left out and flagged', (dm.speedUpFine ?? []).includes('Equal') && !(dm.volUp ?? []).includes('Equal') && (K.collisions?.(mig).volUp ?? []).includes('Equal'), { volUp: dm.volUp, flagged: K.collisions?.(mig) });
-  for (const l of ['en', 'ar', 'ja', 'ko', 'zh']) { const s = fs.readFileSync(path.join(SRC, 'i18n', `${l}.ts`), 'utf8'); ok(`${l}: the new actions and groups named`, ['scAudioDelayPlus', 'scAudioDelayMinus', 'scZoomIn', 'scZoomOut', 'scZoomReset', 'scChapterNext', 'scChapterPrev', 'scGroup_sound', 'scGroup_subtitles', 'scGroup_picture'].every((k) => new RegExp(`\\b${k}:`).test(s))); }
+  for (const l of ['en', 'ar', 'ja', 'ko', 'zh']) { const s = fs.readFileSync(path.join(SRC, 'i18n', `${l}.ts`), 'utf8'); ok(`${l}: the new actions and groups named`, ['scAudioDelayPlus', 'scAudioDelayMinus', 'scZoomIn', 'scZoomOut', 'scZoomReset', 'scChapterNext', 'scChapterPrev', 'scGroup_sound', 'scGroup_subtitles', 'scGroup_picture', 'scSleepEnd', 'scSkipSegment', 'scEpisodes', 'scStreams', 'scVolUpBig', 'scVolDownBig', 'scPrevAudio', 'scSubEarlierFine', 'scSubLaterFine', 'scAspect', 'scGif', 'scPip', 'scLock', 'scStats', 'scEditLayout', 'scDownload', 'scReload', 'scRestartStream', 'scConflictWarn'].every((k) => new RegExp(`\\b${k}:`).test(s))); }
 
   const web = http.createServer((req, res) => {
     let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
@@ -72,6 +78,10 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     ok('player: back near the start → snaps to 1×', Math.abs(r2 - 1) < 0.001, r2);
     ok('player: Ctrl + drag down → slower, kept on release', r3 < 0.9 && Math.abs(r4 - r3) < 0.001, { r3, r4 });
     await p.keyboard.press('Backspace'); await p.waitForTimeout(150); ok('player: Backspace → 1×', Math.abs((await rate()) - 1) < 0.001, await rate());
+    await p.keyboard.press('BracketRight'); await p.waitForTimeout(150); const q1 = await rate(); await p.keyboard.press('Shift+BracketLeft'); await p.waitForTimeout(150); const q2 = await rate(); await p.keyboard.press('Backspace');
+    ok('player: ] a quarter faster, Shift+[ a twentieth slower', Math.abs(q1 - 1.25) < 0.001 && Math.abs(q2 - 1.2) < 0.001, { q1, q2 });
+    await p.evaluate(() => { document.querySelector('.kt-player video').volume = 0.2; }); await p.keyboard.press('Shift+ArrowUp'); await p.waitForTimeout(150); const w1 = await vol(); await p.keyboard.press('Shift+ArrowDown'); await p.waitForTimeout(150); const w2 = await vol();
+    ok('player: Shift+↑ / Shift+↓ the volume by half', Math.abs(w1 - 0.7) < 0.01 && Math.abs(w2 - 0.2) < 0.01, { w1, w2 });
     await p.keyboard.press('Shift+Slash'); await p.waitForSelector('.sheet', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
     const help = await p.evaluate(() => [...document.querySelectorAll('.sheet h4, .sheet h5, .sheet .kt-keys-group')].map((x) => x.textContent.trim()));
     ok('the «?» list: the same groups as the settings table', JSON.stringify(help) === JSON.stringify(['Playback', 'Sound', 'Subtitles', 'Picture', 'Clips and pictures', 'Window', 'Navigation']), help);
@@ -92,15 +102,16 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
       // (Rebind «Mute» to U; a reload keeps it.)
       await p.evaluate(() => { const c = document.querySelector('#shortcuts .kt-key-row[data-action="mute"] .kt-key-chip:not(.add)'); c?.scrollIntoView({ block: 'center' }); c?.click(); }); await p.waitForTimeout(300);
       const cap = await p.evaluate(() => !!document.querySelector('#shortcuts .kt-key-chip.capturing')); await shot(p, 'settings-rebinding');
-      await p.keyboard.press('KeyU'); await p.waitForTimeout(300);
-      ok(`${L} rebind: the chip asks for a key, U taken`, cap && await p.evaluate(() => (JSON.parse(localStorage.getItem('kt.player.keys') || '{}').mute ?? []).includes('KeyU')), await p.evaluate(() => localStorage.getItem('kt.player.keys')));
+      await p.keyboard.press('KeyQ'); await p.waitForTimeout(300);
+      ok(`${L} rebind: the chip asks for a key, Q taken`, cap && await p.evaluate(() => (JSON.parse(localStorage.getItem('kt.player.keys') || '{}').mute ?? []).includes('KeyQ')), await p.evaluate(() => localStorage.getItem('kt.player.keys')));
       await p.reload(); await p.waitForSelector(':is(.settings-nav, .kset-rail-nav) [data-sec]', { state: 'attached' }); await p.evaluate(() => document.querySelector(':is(.settings-nav, .kset-rail-nav) [data-sec="shortcuts"]')?.click()); await p.waitForTimeout(500);
-      ok(`${L} kept after a reload`, await p.evaluate(() => /U/.test(document.querySelector('#shortcuts .kt-key-row[data-action="mute"] .kt-key-chips')?.textContent ?? '')));
+      ok(`${L} kept after a reload`, await p.evaluate(() => /Q/.test(document.querySelector('#shortcuts .kt-key-row[data-action="mute"] .kt-key-chips')?.textContent ?? '')));
       // (A key another action has: the conflict said, with Swap and Cancel; Cancel leaves both.)
       await p.evaluate(() => document.querySelector('#shortcuts .kt-key-row[data-action="mute"] .kt-key-chip:not(.add)')?.click()); await p.waitForTimeout(200); await p.keyboard.press('KeyF'); await p.waitForTimeout(400);
-      const cf = await p.evaluate(() => { const sh = [...document.querySelectorAll('.sheet')].pop(); return sh ? { text: sh.textContent, swap: !!sh.querySelector('[data-act="swap"]'), cancel: !!sh.querySelector('.sheet-head .icon-btn, [data-act="cancel"]') } : null; });
-      ok(`${L} conflict: «used by Full screen», Swap and Cancel offered`, !!cf && /Full screen/i.test(cf.text) && cf.swap && cf.cancel, cf); await shot(p, 'settings-conflict');
+      const cf = await p.evaluate(() => { const w = document.querySelector('#shortcuts .kt-key-row[data-action="mute"] .kt-keys-conflict'); return w ? { text: w.textContent, swap: !!w.querySelector('[data-act="swap"]'), cancel: !!w.querySelector('[data-act="cancel"]'), waits: !!document.querySelector('#shortcuts .kt-key-row[data-action="mute"] .kt-key-chip.capturing'), sheet: !!document.querySelector('.sheet') } : null; });
+      ok(`${L} conflict said in the row (another player's): «F is used for Full screen», Swap and Cancel, the key still asked for, no sheet`, !!cf && /\bF\b/.test(cf.text) && /Full screen/i.test(cf.text) && cf.swap && cf.cancel && cf.waits && !cf.sheet, cf); await shot(p, 'settings-conflict');
       await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+      ok(`${L} Escape: the warning and the capture gone, both keys as they were`, await p.evaluate(() => !document.querySelector('.kt-keys-conflict, .kt-key-chip.capturing') && /Q/.test(document.querySelector('#shortcuts .kt-key-row[data-action="mute"] .kt-key-chips')?.textContent ?? '')));
       await p.evaluate(() => document.querySelector('#shortcuts .kt-key-row[data-action="mute"] [data-act="reset"]')?.click()); await p.waitForTimeout(300);
       ok(`${L} Reset puts M back`, await p.evaluate(() => /\bM\b/.test(document.querySelector('#shortcuts .kt-key-row[data-action="mute"] .kt-key-chips')?.textContent ?? '') && !(JSON.parse(localStorage.getItem('kt.player.keys') || '{}').mute)));
       // (Typing in the search field types; no key is captured.)

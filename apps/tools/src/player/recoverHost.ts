@@ -33,6 +33,7 @@ export interface RecoverHost {
 }
 export interface Recover { onError(): boolean; fail(why: string): boolean; extOffer(why: string): boolean; lastGood(): number; stop(leaving: boolean): void }
 
+const SOUND_EXT = /\.(mp3|m4a|aac|flac|ogg|oga|opus|wav|wma|alac|ape)$/i;
 const isLoopback = (u: string): boolean => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\//i.test(u);
 const engineName = (e: 'mpv' | 'web'): string => (e === 'mpv' ? 'mpv' : t('playerEngineWeb'));
 
@@ -49,17 +50,20 @@ export function attachRecovery(o: RecoverHost): Recover {
   const onCanPlay = () => { waiting = false; };
   video.addEventListener('waiting', onWaiting); video.addEventListener('playing', onPlaying); video.addEventListener('canplay', onCanPlay);
   const buffered = () => { let e = 0; try { for (let i = 0; i < video.buffered.length; i++) e = Math.max(e, video.buffered.end(i)); } catch { /* none */ } return e; };
-  const timer = window.setInterval(() => { if (stopped || o.gone()) return; run(R.tick({ pos: video.currentTime || 0, buffered: buffered(), readyState: video.readyState, paused: video.paused, waiting, hidden: document.hidden, offline: !navigator.onLine })); }, 1000);
+  // (The picture's size and the length checked on the web view only; a sound file has no picture.)
+  const sizes = !mpv && !SOUND_EXT.test(src.localPath ?? src.name ?? '');
+  const timer = window.setInterval(() => { if (stopped || o.gone()) return; run(R.tick({ pos: video.currentTime || 0, buffered: buffered(), readyState: video.readyState, paused: video.paused, waiting, hidden: document.hidden, offline: !navigator.onLine,
+    ...(sizes ? { w: video.videoWidth, h: video.videoHeight, dur: Number.isNaN(video.duration) ? 0 : video.duration || 0 } : {}) })); }, 1000);
 
   function run(s: Step): void {
     if (!s || stopped || o.gone()) return;
     if (s.do === 'kick') { void video.play().catch(() => undefined); return; }
-    if (s.do === 'retry') { retry(s.at, s.n); return; }
+    if (s.do === 'retry') { retry(s.at, s.n, s.of); return; }
     chain(s.fail);
   }
-  function retry(at: number, n: number): void {
-    noteTried(key, { what: 'retry', label: t('recoverRetryN', { n, of: REC.retries, t: fmtTime(at) }) });
-    toast(t('recoverRetrying', { n, of: REC.retries }), 'info', 3000);
+  function retry(at: number, n: number, of: number): void {
+    noteTried(key, { what: 'retry', label: t('recoverRetryN', { n, of, t: fmtTime(at) }) });
+    toast(t('recoverRetrying', { n, of }), 'info', 3000);
     if (mpv) { o.reopen({ ...src, startAt: at > 1 ? at : src.startAt, retries: n }); return; }
     // (The web view: the same address asked again, from the last good place.)
     o.setBusy(true); const u = video.currentSrc || src.url; video.src = u; video.load();

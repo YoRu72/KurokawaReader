@@ -37,6 +37,7 @@ export interface SkipHostOpts {
 export interface SkipHost {
   tick(t: number): void; segments(): Segment[]; onSegments(fn: (s: Segment[]) => void): void;
   /** A key from the player's own handler: true when it was the skip's. */ key(e: KeyboardEvent): boolean;
+  /** The skip button pressed by its own key (Ctrl+K, Enter): false when none shows. */ skip(): boolean;
   /** «Undo skip» (its key): true when there was a skip to undo. */ undo(): boolean;
   stop(): void; el: HTMLElement;
 }
@@ -132,6 +133,7 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
       const a = document.activeElement; if (a && a !== document.body && a.closest('button, input, select, textarea, a, [role=button]')) return false;
       e.preventDefault(); press(); return true;
     },
+    skip() { if (btn.hidden || !shown) return false; press(); return true; },
     stop() { stopped = true; stopPad(); window.clearTimeout(undoT); o.video.removeEventListener('seeking', onSeeking); box.remove(); o.root.classList.remove('skip-on'); },
   };
 }

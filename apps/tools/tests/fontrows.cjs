@@ -68,7 +68,7 @@ async function open(br, port, kind, lang) {
       await shot(p, `fonts-default-pc-${lang}`); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
       // ---- Shortcuts
       // (KEYS1: Shortcuts is a section of its own on a computer, right after General — no longer a group of Player.)
-      ok(`${L} the Shortcuts section is there`, await p.evaluate(() => { const b = document.querySelector('.settings-nav [data-sec="shortcuts"]'); b?.click(); return !!b; }));
+      ok(`${L} the Shortcuts section is there`, await p.evaluate(() => { const b = document.querySelector(':is(.settings-nav, .kset-rail-nav) [data-sec="shortcuts"]'); b?.click(); return !!b; }));
       await p.waitForSelector('#shortcuts .kt-key-row');
       const row = (id) => `.kt-key-row[data-action="${id}"]`;
       await p.fill('.kt-keys-box input[type=search]', 'PrtSc'); await p.waitForTimeout(150);
@@ -79,11 +79,11 @@ async function open(br, port, kind, lang) {
       ok(`${L} capture: «Press a key…»`, await p.evaluate(() => !!document.querySelector('.kt-key-chip.capturing')));
       // (An Arabic layout: «ة» on the M key — the physical key counts.)
       await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ة', code: 'KeyM', bubbles: true })));
-      await p.waitForSelector('.sheet .kt-keys-conflict', { timeout: 3000 }).catch(() => undefined);
-      const conf = await p.evaluate(() => document.querySelector('.sheet .kt-keys-conflict')?.textContent);
-      ok(`${L} a conflict said: «Already used by ⁨Mute⁩»`, !!conf && /Mute|كتم/.test(conf), conf);
+      await p.waitForSelector('.kt-key-row .kt-keys-conflict', { timeout: 3000 }).catch(() => undefined);
+      const conf = await p.evaluate(() => ({ text: document.querySelector('.kt-key-row[data-action="savePicture"] .kt-keys-conflict')?.textContent, waits: !!document.querySelector('.kt-key-row[data-action="savePicture"] .kt-key-chip.capturing') }));
+      ok(`${L} a conflict said in the row: «M is used for Mute», the key still asked for`, !!conf.text && /Mute|كتم/.test(conf.text) && conf.waits, conf);
       await shot(p, `shortcuts-conflict-pc-${lang}`);
-      await p.tap('.sheet [data-act="swap"]'); await p.waitForTimeout(250);
+      await p.tap('.kt-keys-conflict [data-act="swap"]'); await p.waitForTimeout(250);
       const sw = await p.evaluate(() => ({ save: [...document.querySelectorAll('.kt-key-row[data-action="savePicture"] .kt-key-chip[data-key]')].map((b) => b.dataset.key), mute: [...document.querySelectorAll('.kt-key-row[data-action="mute"] .kt-key-chip[data-key]')].map((b) => b.dataset.key), kept: localStorage.getItem('kt.player.keys') }));
       ok(`${L} swapped: S↔M, kept on this device`, sw.save[0] === 'KeyM' && sw.mute[0] === 'KeyS' && !!sw.kept, sw);
       await shot(p, `shortcuts-pc-${lang}`, '#shortcuts');

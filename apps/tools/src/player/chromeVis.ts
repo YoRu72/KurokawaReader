@@ -1,7 +1,8 @@
 // When the bars around the picture show and hide. A computer (another player's chrome visibility): shown on any mouse
 // move, hidden 1.8 s later while playing, 4.5 s later while paused, 1 s after a click that resumed; hidden at once when
 // the pointer leaves the window while playing, or the window loses focus; held open while the pointer is on the seek
-// bar or a float, while scrubbing or dragging a mark, and while a menu (a sheet) is open; a play or pause by key leaves
+// bar or a float, while scrubbing or dragging a mark, while a menu (a sheet), the episodes or the streams are open, and
+// while the 0–9 marks show; a play or pause by key leaves
 // them hidden when «Show controls when pausing with the keyboard» is off; the pointer hidden over the playing picture
 // with them. A phone: the same calls, «Controls hide after» its own wait, never hidden by the timer while paused.
 import type { PlayerApi } from './core';
@@ -9,7 +10,7 @@ import type { PlayerApi } from './core';
 export const CHROME_HIDE_MS_PLAYING = 1800;
 export const CHROME_HIDE_MS_PAUSED = 4500;
 export const CHROME_HIDE_MS_RESUME = 1000;
-export type HoldSource = 'seek' | 'scrub' | 'handles' | 'menu' | 'strip' | 'popover';
+export type HoldSource = 'seek' | 'scrub' | 'handles' | 'menu' | 'strip' | 'popover' | 'panel' | 'jump';
 
 export interface VisHost {
   pc: boolean; root: HTMLElement; listen: PlayerApi['listen'];

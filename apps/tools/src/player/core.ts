@@ -8,7 +8,7 @@ import type { PcSeek } from './pc/seekBar';
 
 export type RepeatMode = PlayerPrefs['repeat'];
 /** The player's sheets, opened by id. `fab`: the chooser of what Frames/A-B opens. */
-export type SheetId = 'chapters' | 'bookmarks' | 'speed' | 'decoder' | 'zoom' | 'audio' | 'subs' | 'sleep' | 'quality' | 'cut' | 'capture' | 'jump' | 'info' | 'shortcuts' | 'fab' | 'batch' | 'more';
+export type SheetId = 'chapters' | 'bookmarks' | 'speed' | 'decoder' | 'zoom' | 'audio' | 'subs' | 'sleep' | 'quality' | 'cut' | 'capture' | 'jump' | 'info' | 'shortcuts' | 'fab' | 'batch' | 'more' | 'episodes' | 'streams';
 /** Off, a number of minutes, the end of this episode (`ep`) or of the next one (`ep2`). */
 export type SleepMode = 'off' | 'ep' | 'ep2' | number;
 export interface SleepState { mode: SleepMode; remainingMs: number | null }
@@ -42,7 +42,8 @@ export interface PlayerApi {
   // the chrome's own buttons
   close(): void; neighbour(dir: number): void; nextEpisode(): void; rotateTurn(): void; toggleTimeEnd(): void;
   /** The volume as heard (past 1 with the boost). */ level(): number; /** The loudest the volume goes (past 1 with the boost). */ volMax(): number;
-  /** The bars held shown while a popover of theirs is open (a computer). */ holdChrome(on: boolean): void;
+  /** The bars held shown while a popover of theirs is open (a computer); a panel (the episodes, the streams) or the
+   *  0–9 marks hold them too. */ holdChrome(on: boolean, by?: 'popover' | 'panel' | 'jump'): void;
   batchCount(): number; runCustom(b: CustomButton): void;
 }
 export type CustomButton = PlayerPrefs['customButtons'][number];

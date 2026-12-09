@@ -105,6 +105,11 @@ async function animeTarget(a: Anime, ep: number, title: string, after?: () => vo
     list: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')),
     plain: () => plainEpisode(a, ep, title, undefined, after) };
 }
+/** An episode as picking by itself sees it, by its show's id (the player's stream switcher, src/player/pc/streams.ts). */
+export async function animeWatchTarget(anilistId: number, ep: number): Promise<import('../streams/autoplay').WatchTarget> {
+  const al = await import('../anilist'); const a = await al.media(anilistId);
+  const { titleOf } = await import('../views/anime'); return animeTarget(a, ep, `${titleOf(a)} · ${t('episodeN', { n: ep })}`);
+}
 /** The episode after `ep` for the player's next-episode card (src/streams/nextUp.ts): null when it has not aired. A
  *  download holding it, or a batch picked before that covers it, is ready — played as it is. */
 export async function nextUpAnime(anilistId: number, ep: number): Promise<import('../streams/nextUp').NextUp | null> {

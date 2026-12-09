@@ -1,7 +1,8 @@
 // A computer's seek bar (another player's): the track 6 px, 2 px more under the pointer and 4 px more while dragged;
 // the dot shown only then, 16 px, +3, +6; the place held where it was let go until playback is within 0.75 s of it
 // (2.5 s at most); the pill 36 px above the pointer — the time, the chapter there and its place among them («3/6») —
-// left out within the dot's reach, where the dot itself says it. The bar runs left to right in every language.
+// left out within the dot's reach, where the dot itself says it. The bar runs left to right in every language. While a
+// digit key is held (and 1.6 s after), the ten 0–9 jump marks above it, the one playing now lit; not over a hover pill.
 import { h } from '../../ui/dom';
 import { t, localDigits } from '../../i18n';
 import { fmtTime } from '../source';
@@ -16,6 +17,7 @@ export interface PcSeek {
   /** The place to draw for playback at `c`: where it was dragged or let go, until playback gets there. */ shownAt(c: number): number;
   /** Let go at `to`. */ landed(to: number): void;
   /** The chapter line under the time: its name and «n/N». */ chapterLine(tm: number): string;
+  /** The 0–9 jump marks shown (or hidden), the tenth playing now lit. */ marks(on: boolean): void;
 }
 
 export function pcSeek(api: PlayerApi, bar: HTMLElement): PcSeek {
@@ -36,7 +38,8 @@ export function pcSeek(api: PlayerApi, bar: HTMLElement): PcSeek {
   // (Away from the window: no hover, no drag left behind.)
   const away = () => { end(); bar.classList.remove('hover'); pillEl.hidden = true; };
   api.listen(window, 'blur', away); api.listen(document, 'visibilitychange', () => { if (document.visibilityState !== 'visible') away(); });
-  queueMicrotask(() => bar.append(pillEl));
+  const jump = h('div', { class: 'pcx-jump', hidden: true, 'aria-hidden': 'true' }, ...Array.from({ length: 10 }, (_x, d) => h('span', { class: 'pcx-jump-m', style: `left:${d * 10}%` }, h('kbd', { class: 'pcx-kbd' }, String(d)), h('i'))));
+  queueMicrotask(() => bar.append(pillEl, jump));
   return {
     chapterLine: (tm) => { const r = ranges(tm); return r ? `${r.name} · ${localDigits(r.n)}/${localDigits(r.of)}` : ''; },
     onDot: (x) => { if (scrub !== null) return false; const r = bar.getBoundingClientRect(); const d = dur(); if (!r.width || !d) return false; return Math.abs(x - r.left - (video.currentTime / d) * r.width) <= DOT / 2 + 8; },
@@ -49,5 +52,6 @@ export function pcSeek(api: PlayerApi, bar: HTMLElement): PcSeek {
     },
     shownAt: (c) => { if (scrub !== null) return scrub; if (pending !== null && (Math.abs(c - pending) < PENDING_NEAR || Date.now() - pendingAt >= PENDING_MAX_MS)) pending = null; return pending ?? c; },
     landed: (to) => { pending = to; pendingAt = Date.now(); draw(to); },
+    marks: (on) => { jump.hidden = !on || !dur(); if (jump.hidden) return; const lit = Math.min(9, Math.round((video.currentTime / dur()) * 10)); [...jump.children].forEach((m, d) => m.classList.toggle('lit', d === lit)); },
   };
 }
