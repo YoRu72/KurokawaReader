@@ -14,16 +14,52 @@ export async function appNet(): Promise<Net> {
   };
 }
 
-/** A page shown to the user: resolves once he has closed it — true; false where the app has no page view (the web). */
-export interface PageView { open(url: string, title: string): Promise<boolean> }
+/** A file the computer's check window downloaded and kept in the app's own folder. */
+export interface CaughtFile { path: string; name: string; bytes: number }
+/** The computer's check window (the shell's fontWindow): the window carries on as a browser does — a download it
+ *  starts is kept in the app's own folder; `go` sends it, as a plain navigation, only to a host on its list (the shell
+ *  checks too); `done` resolves once the user has closed it. Nothing is ever evaluated in it. */
+export interface CheckWindow {
+  files(): Promise<{ open: boolean; files: CaughtFile[] }>;
+  go(url: string): Promise<boolean>;
+  done: Promise<CaughtFile[]>;
+  read(path: string): Promise<Uint8Array>;
+  clear(): Promise<void>;
+}
+/** A page shown to the user: resolves once he has closed it — true; false where the app has no page view (the web).
+ *  `checkWindow`: the computer's own check window, where the shell has one (null elsewhere). */
+export interface PageView { open(url: string, title: string): Promise<boolean>; checkWindow?(o: { url: string; title: string; hosts: string[] }): CheckWindow | null }
 /** (A marker no address carries: the page ends only when the user closes it.) */
 export const NEVER = '\u0000never';
 type Capture = (o: { url: string; marker: string; title: string }) => Promise<unknown>;
+type Desk = {
+  captureUrl?: Capture;
+  fontWindow?(o: { id: string; url: string; title: string; hosts: string[] }): Promise<{ files?: CaughtFile[] }>;
+  fontWindowFiles?(o: { id: string }): Promise<{ open: boolean; files: CaughtFile[] }>;
+  fontWindowGo?(o: { id: string; url: string }): Promise<boolean>;
+  fontWindowClear?(o: { id: string }): Promise<boolean>;
+  readFile?(p: string): Promise<ArrayBuffer>;
+};
+let seq = 0;
+/** The computer's check window through the shell (fontwindow.rs), or null where the shell has none. */
+function deskWindow(d: Desk | undefined, o: { url: string; title: string; hosts: string[] }): CheckWindow | null {
+  if (!d?.fontWindow || !d.fontWindowFiles || !d.fontWindowGo || !d.fontWindowClear || !d.readFile) return null;
+  const id = `fw-${Date.now().toString(36)}-${(++seq).toString(36)}`;
+  const done = d.fontWindow({ id, url: o.url, title: o.title, hosts: o.hosts }).then((r) => r?.files ?? [], () => []);
+  return {
+    done,
+    files: () => d.fontWindowFiles!({ id }).catch(() => ({ open: false, files: [] })),
+    go: (url) => d.fontWindowGo!({ id, url }).catch(() => false),
+    read: async (p) => new Uint8Array(await d.readFile!(p)),
+    clear: async () => { await d.fontWindowClear!({ id }).catch(() => false); },
+  };
+}
 
 export async function appPageView(): Promise<PageView> {
   return {
+    checkWindow: (o) => deskWindow(window.kurokawaTools as unknown as Desk | undefined, o),
     open: async (url, title) => {
-      const d = window.kurokawaTools as unknown as { captureUrl?: Capture } | undefined;
+      const d = window.kurokawaTools as unknown as Desk | undefined;
       if (d?.captureUrl) { await d.captureUrl({ url, marker: NEVER, title }); return true; }
       const { ktPlugin } = await import('../../native');
       const p = ktPlugin() as unknown as { captureUrl?: Capture } | null;

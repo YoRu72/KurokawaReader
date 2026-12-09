@@ -91,6 +91,10 @@ const load = async () => {
   setup(); A.check = 'file'; await M.ensureFonts([FAM]); A.hits.length = 0;
   await M.openCheck({ host: A.host(), family: FAM, title: 't', finished: async () => false });
   ok('a check at the file: the font page shown', view.calls[0] && view.calls[0][1] === `${A.origin()}/face/${slug(FAM)}.htm`, view.calls);
+  setup(); A.check = 'file'; await M.ensureFonts([FAM]);
+  ok('a check at the file: the file\'s address kept with the pause (the computer\'s window may be sent there), gone once resumed', M._queue().checkFile(A.host()) === `${A.origin()}/get/${slug(FAM)}.ttf` && (M.resumeHost(A.host()), M._queue().checkFile(A.host()) === null), A.hits);
+  setup(); A.check = 'all'; await M.ensureFonts([FAM]);
+  ok('a check at the search: no file address', M._queue().checkFile(A.host()) === null);
 
   // 6. one page per host at a time
   setup(); A.check = 'all'; await M.ensureFonts([FAM]); A.hits.length = 0;

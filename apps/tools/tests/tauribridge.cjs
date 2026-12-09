@@ -62,7 +62,9 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   gif: ['kt_gif', ['o']], gifStills: ['kt_gif_stills', ['o']], gifCancel: ['kt_gif_cancel', ['id']],
   gifAddon: ['kt_gif_addon', ['o']], gifAddonCancel: ['kt_gif_addon_cancel', ['id']], gifAddonStatus: ['kt_gif_addon_status', []],
   // (FONTNET-E: fetched fonts installed for this Windows account — fontinstall.rs.)
-  fontInstall: ['kt_font_install', ['o']], fontUninstall: ['kt_font_uninstall', ['o']], fontInstalled: ['kt_font_installed', ['o']] };
+  fontInstall: ['kt_font_install', ['o']], fontUninstall: ['kt_font_uninstall', ['o']], fontInstalled: ['kt_font_installed', ['o']],
+  // (FONTNET-G: a source's check page in a window of its own whose downloads the app picks up — fontwindow.rs.)
+  fontWindow: ['kt_font_window', ['o']], fontWindowFiles: ['kt_font_window_files', ['o']], fontWindowGo: ['kt_font_window_go', ['o']], fontWindowClear: ['kt_font_window_clear', ['o']] };
 // (The shell's own events: no channel in the preload.)
 const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell'];   // (onShell: DL1-C's tray actions, close note and question.)
 // (Preload methods the Tauri bridge has none of. Empty since Tools 0.21 P11 ported the safe-extraction engine —
@@ -178,7 +180,8 @@ function loadBridge(boot) {
     burn: { id: 'c1-clip', src: '/v/a.mkv', segs: [{ from: 12.5, to: 40 }], out: '/v/a clip.mp4', subs: '/v/a.ass', encoder: 'libx264' }, burnCancel: 'c1-clip',
     gif: { id: 'g1', src: '/v/a.mkv', from: 12.5, to: 16, width: 480, fps: 15, out: '/v/a.gif' }, gifStills: { id: 'g2', frames: ['/t/1.png', '/t/2.png'], delay: 500, out: '/v/s.gif' }, gifCancel: 'g1',
     gifAddon: { id: 'g3', kind: 'video', src: '/v/a.mkv', from: 12.5, to: 16, quality: 'balanced', loop: 0, out: '/v/b.gif' }, gifAddonCancel: 'g3',
-    fontInstall: { files: [{ name: 'Alder.ttf', title: 'Alder Made Up', b64: 'AAEC' }] }, fontUninstall: { paths: ['C:\\f\\Alder.ttf'] }, fontInstalled: {} };
+    fontInstall: { files: [{ name: 'Alder.ttf', title: 'Alder Made Up', b64: 'AAEC' }] }, fontUninstall: { paths: ['C:\\f\\Alder.ttf'] }, fontInstalled: {},
+    fontWindow: { id: 'fw-1', url: 'https://fonts.example.invalid/face/a.htm', title: 'T', hosts: ['fonts.example.invalid'] }, fontWindowFiles: { id: 'fw-1' }, fontWindowGo: { id: 'fw-1', url: 'https://fonts.example.invalid/get/a.ttf' }, fontWindowClear: { id: 'fw-1' } };
   for (const [m, [cmd, ks]] of Object.entries(OWN)) {
     tCalls = []; await kt[m](ownSamples[m]);
     tCalls = tCalls.filter((c) => c.cmd !== 'kt_state');
@@ -479,6 +482,12 @@ function loadBridge(boot) {
       // (Stage P7: the pretend browser — its window, what it hands the app.)
       browse: async (o) => { desk.br = { url: o.url }; return true; }, onBrowser: (cb) => { desk.brSubs = [cb]; return () => { desk.brSubs = []; }; },
       captureUrl: (o) => new Promise((ok) => { desk.capture = { o, ok }; }), siteWindow: async (o) => /^https:\/\//.test(o.url),
+      // (FONTNET-G: the pretend font window — sent only to a host on its list; the self-test's font «downloaded» into its folder.)
+      fontWindow: (o) => new Promise((ok) => { desk.fw = desk.fw || {}; desk.fw[o.id] = { o, ok, open: true, files: [] }; }),
+      fontWindowFiles: async (o) => { const w = (desk.fw || {})[o.id]; return { open: !!(w && w.open), files: w ? w.files.slice() : [] }; },
+      fontWindowGo: async (o) => { const w = (desk.fw || {})[o.id]; let h = ''; try { h = new URL(o.url).host; } catch (e) { return false; } if (!w || !w.open || !w.o.hosts.includes(h)) return false;
+        if (/\/site\/font\.ttf$/.test(o.url)) { const b = '\x00\x01\x00\x00' + '\x00'.repeat(8) + ' kurokawa selftest font'; const p = `/tmp/fontwin/${o.id}/1-kt-selftest-font.ttf`; disk.files.set(p, b); w.files.push({ path: p, name: 'kt-selftest-font.ttf', bytes: b.length }); } return true; },
+      fontWindowClear: async (o) => { for (const k of [...disk.files.keys()]) if (k.startsWith(`/tmp/fontwin/${o.id}/`)) disk.files.delete(k); if (desk.fw) delete desk.fw[o.id]; return true; },
     };
     const push = () => subs.forEach((f) => f(task ? [JSON.parse(JSON.stringify(task))] : []));
     const later = (f) => setTimeout(f, 5);
@@ -541,7 +550,7 @@ function loadBridge(boot) {
     const deskAct = (o) => (o.act === 'closeAct' ? (D.prefs.keepRunning && trayShown() ? 'hide' : (o.moving || 0) > 0 ? 'ask' : 'quit') : o.act === 'state' ? { trayPossible: true, tray: trayShown(), keepRunning: D.prefs.keepRunning, shortcuts: true, single: true, progressApi: true, os: 'linux', bound: D.bound } : o.act === 'hotkey' ? (D.hk.forEach((f) => f({ mode: o.mode, text: '' })), true)
       : o.act === 'progress' ? true : o.act === 'awake' ? { awake: !!o.on, alive: !!o.on, how: 'systemd-inhibit' } : o.act === 'notify' ? true : o.act === 'windows' ? [{ label: 'main', visible: true, decorated: false }, ...(D.mini ? [{ label: 'mini', visible: true, decorated: false }] : [])]
       : o.act === 'second' ? (D.openLog.push(o.args[0], 'data:application/x-bittorrent;base64,ZDQ6aW5mb2Rl'), { ended: true, code: 0 }) : undefined);
-    const env = { openLog: () => D.openLog, sleep: () => new Promise((ok) => setTimeout(ok, 2)), invoke: (cmd, args) => { sent2.push({ cmd, args }); if (cmd === 'kt_selftest_desk') return Promise.resolve(deskAct(args.o)); if (cmd === 'kt_selftest_site') return Promise.resolve(siteAct(args.o)); if (cmd === 'kt_selftest_browse') return Promise.resolve(brAct(args.o)); return Promise.resolve(cmd === 'kt_boot_times' ? { paint: 180, ready: 420, now: 900, line: 'paint 180 ms · ready 420 ms', colourAtStart: true } : cmd === 'kt_selftest_icon' ? { png: kt2.__icon() ? 9 : null, ico: [], dir: '/c', last: { window: true }, setIcon: true } : cmd === 'kt_selftest_write' ? kt2.__write(args) : cmd === 'kt_selftest_updatedl' ? { size: cfg.largeSize, resumedFrom: 1048576, ok: true, refused: 'kt-update:checksum', removedWhenRefused: true, noChecksum: 'kt-update:nochecksum', kind: 'bare', file: null } : undefined); }, doc, now: () => Date.now() };
+    const env = { openLog: () => D.openLog, sleep: () => new Promise((ok) => setTimeout(ok, 2)), invoke: (cmd, args) => { sent2.push({ cmd, args }); if (cmd === 'kt_selftest_desk') return Promise.resolve(deskAct(args.o)); if (cmd === 'kt_selftest_site') return Promise.resolve(siteAct(args.o)); if (cmd === 'kt_selftest_fontwin') { const w = (D.fw || {})[args.o.id]; if (w && args.o.act === 'close') { w.open = false; w.ok({ files: w.files.slice() }); } return Promise.resolve(true); } if (cmd === 'kt_selftest_browse') return Promise.resolve(brAct(args.o)); return Promise.resolve(cmd === 'kt_boot_times' ? { paint: 180, ready: 420, now: 900, line: 'paint 180 ms · ready 420 ms', colourAtStart: true } : cmd === 'kt_selftest_icon' ? { png: kt2.__icon() ? 9 : null, ico: [], dir: '/c', last: { window: true }, setIcon: true } : cmd === 'kt_selftest_write' ? kt2.__write(args) : cmd === 'kt_selftest_updatedl' ? { size: cfg.largeSize, resumedFrom: 1048576, ok: true, refused: 'kt-update:checksum', removedWhenRefused: true, noChecksum: 'kt-update:nochecksum', kind: 'bare', file: null } : undefined); }, doc, now: () => Date.now() };
     { const inv0 = env.invoke; env.invoke = (cmd, args) => (cmd === 'kt_selftest_screen' ? (sent2.push({ cmd, args }), Promise.resolve().then(() => SCR.act(args.o))) : inv0(cmd, args)); env.pixels = SCR.pixels; }
     // (The hybrid — hybridtest.rs, notifier.rs, mediawatch.rs, cookiecarry.rs, packadopt.rs — as their rules answer: the
     // notice's click sent as kt:openTask, the probe naming /h/clip a video, a made-up cookie set, the stand-ins taken.)
@@ -575,8 +584,8 @@ function loadBridge(boot) {
     assert.equal(lib.verdict(res), bad ? 1 : 0);
     assert.ok(res.some((r) => r.name === 'remove' && r.ok) && res.some((r) => r.name === 'kt:tasks events' && r.ok));
     const p7 = res.filter((r) => /^archives:/.test(r.name));
-    const p6r = res.filter((r) => /^desktop:/.test(r.name));   // (12 since DL1-C: «closing the window follows «Keep running in the background»».)
-    assert.ok(p6r.length === 12 && p6r.every((r) => r.ok), 'the P6 checks against the pretend shell: ' + JSON.stringify(p6r.filter((r) => !r.ok)));
+    const p6r = res.filter((r) => /^desktop:/.test(r.name));   // (12 since DL1-C: «closing the window follows «Keep running in the background»»; 13 with FONTNET-G's font window.)
+    assert.ok(p6r.length === 13 && p6r.some((r) => /font window/.test(r.name)) && p6r.every((r) => r.ok), 'the P6 checks against the pretend shell: ' + JSON.stringify(p6r.filter((r) => !r.ok)));
     const p7b = res.filter((r) => /^browser:/.test(r.name));
     assert.ok(p7b.length === 7 && p7b.filter((r) => r.name !== 'browser: the app\'s requests carry the browser\'s cookies').every((r) => r.ok), 'the P7 browser checks against the pretend browser: ' + JSON.stringify(p7b.filter((r) => !r.ok)));
     assert.ok(sent2.filter((c) => c.cmd === 'kt_selftest_desk').every((c) => c.args && c.args.o && typeof c.args.o.act === 'string'), 'kt_selftest_desk takes its object under «o»');

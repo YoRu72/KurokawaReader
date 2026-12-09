@@ -9,8 +9,8 @@
 //   no PC action anywhere; a «needs you» row keeps «Open the check». The row menu (both): a small menu at its ⋮ button,
 //   never a second sheet over the list.
 //   PC (1280, a stubbed Windows bridge): «Install» → «Installed» with «Uninstall»; «Install all» → counts; again → all
-//   already there; «Uninstall» → back, the cache unchanged; no phone action anywhere; a «needs you» row has no «Open the
-//   check», says the PC line and offers «Search again».
+//   already there; «Uninstall» → back, the cache unchanged; no phone action anywhere; a «needs you» row offers «Open the
+//   check» (the shell's check window, tests/fontnetpcwin.cjs). Both: no stand-in switch in the settings.
 //   Both: the Fonts list opened and closed 6× → listeners as before; no small or touching controls; no page errors.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os');
 const { execFileSync } = require('node:child_process'); const esb = require('esbuild');
@@ -85,6 +85,9 @@ function init([lang, kind, fonts64]) {
   if (kind === 'pc') window.kurokawaTools = any({ platform: 'desktop', available: true, os: 'win32', list: async () => [], onTasks: () => () => {}, http: httpStub, fontDirs: async () => [], fontIndex: async () => [],
     fontInstall: async (o) => { const W = window.__win; const out = []; for (const f of o.files) { const s = await sha(f.b64); const plan = window.__keep.planKeep({ name: f.name, size: size(f.b64), sha256: s }, W.dir.map((x) => ({ name: x.name, size: x.size, sha256: x.sha }))); const p = 'C:\\Users\\u\\AppData\\Local\\Microsoft\\Windows\\Fonts\\' + plan.as; if (plan.act === 'alreadyThere') { out.push({ name: f.name, result: 'alreadyThere', path: p, reason: '' }); continue; } W.dir.push({ name: plan.as, size: size(f.b64), sha: s }); W.reg[`${f.title} (TrueType)`] = p; W.mine.push({ path: p, sha256: s }); out.push({ name: f.name, result: 'installed', path: p, reason: '' }); } return { state: 'ok', files: out }; },
     fontInstalled: async () => ({ state: 'ok', fonts: window.__win.mine.slice() }),
+    // (FONTNET-G: the shell's check window — open until the test closes it; a navigation recorded.)
+    fontWindow: (o) => new Promise((done) => { window.__fw = { o, gos: [], open: true, close: () => { window.__fw.open = false; done({ files: [] }); } }; }),
+    fontWindowFiles: async () => ({ open: !!(window.__fw && window.__fw.open), files: [] }), fontWindowGo: async (o) => { window.__fw.gos.push(o.url); return true; }, fontWindowClear: async () => true, readFile: async () => new ArrayBuffer(0),
     fontUninstall: async (o) => { const W = window.__win; const out = []; for (const p of o.paths) { const i = W.mine.findIndex((m) => m.path === p); if (i < 0) { out.push({ name: p, result: 'failed', reason: 'notOurs' }); continue; } W.mine.splice(i, 1); const n = p.split('\\').pop(); W.dir = W.dir.filter((x) => x.name !== n); for (const k of Object.keys(W.reg)) if (W.reg[k] === p) delete W.reg[k]; out.push({ name: n, result: 'removed', path: p, reason: '' }); } return { state: 'ok', files: out }; } });
   else window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', PluginHeaders: [], Plugins: { KurokawaTools: any({
     addListener: async () => ({ remove: () => undefined }), list: async () => ({ tasks: [] }), defaultDir: async () => ({ dir: '/sdcard/Download' }), httpRequest: httpStub,
@@ -169,6 +172,7 @@ async function device(br, port, lang, kind) {
     const st = await p.evaluate(async () => ({ row: !!document.querySelector('.kt-fn-font[data-family="Hazel Made Up"]:not([data-installed]) [data-act="fn-install"]'), dir: window.__win.dir.length, reg: Object.keys(window.__win.reg).length, cache: (await window.__ktFontNet.fetchedFonts()).length }));
     ok(`${L} «Uninstall»: back to «Install», its file and value gone, the cache unchanged`, st.row && st.dir === 1 && st.reg === 1 && st.cache === 2, st);
   }
+  ok(`${L} settings: no stand-in switch (the player cannot draw one per family yet)`, !(await p.$('.kt-fn-group [data-fn="twins"]')) && !/similar open fonts|خطوطًا مفتوحة مشابهة/.test(groupText), groupText);
   const bad = await layoutCheck(p, '.kt-fn-group', phone ? 48 : 40); ok(`${L} settings: no small or touching controls, equal buttons`, !bad.length, bad);
   if (SHOTS && phone) await shot(p, kind, lang);
   // The Fonts list: a fetched row's menu; a «needs you» row.
@@ -180,7 +184,7 @@ async function device(br, port, lang, kind) {
   const R = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.kt-fn-sheet .kt-fontdet-row')].map((r) => [r.dataset.family, { acts: [...r.querySelectorAll('[data-act]')].map((x) => x.dataset.act), line: r.querySelector('.kt-fontdet-net')?.textContent || '', where: r.querySelector('.kt-fontdet-where')?.textContent || '' }])));
   ok(`${L} list: the fetched row has «Remove» and its menu`, R['Hazel Made Up']?.acts.join() === 'fn-remove,fn-more', R['Hazel Made Up']);
   if (phone) ok(`${L} list: «needs you» keeps «Open the check»`, R['Cedar Made Up']?.acts.join() === 'fn-check', R['Cedar Made Up']);
-  else ok(`${L} list: «needs you» on PC — no «Open the check», the PC line, «Search again»`, R['Cedar Made Up']?.acts.join() === 'fn-again' && (lang !== 'en' || R['Cedar Made Up'].line === 'The source asks for a check — not available on PC yet') && (lang !== 'ar' || /الحاسوب/.test(R['Cedar Made Up'].line)), R['Cedar Made Up']);
+  else ok(`${L} list: «needs you» on PC — «Open the check» (the shell's check window), the plain line`, R['Cedar Made Up']?.acts.join() === 'fn-check' && (lang !== 'en' || R['Cedar Made Up'].line === 'Needs you: the source asks for a check') && !/الحاسوب|not available on PC/.test(R['Cedar Made Up'].line), R['Cedar Made Up']);
   // (A stand-in is never silent: the row names it and says why; a face with a stand-in left not found says why too.)
   const repl = lang === 'en' ? 'Replaced by «\u2068Oak Open\u2069»' : 'حلَّ محلَّه «\u2068Oak Open\u2069»'; const nf = lang === 'en' ? 'The original is not freely available' : 'الخطُّ الأصلي غير متاح مجانًا';
   ok(`${L} list: a stand-in row says «replaced by» and the note`, R['Birch Made Up']?.where === repl && R['Birch Made Up']?.line === nf, R['Birch Made Up']);
@@ -202,6 +206,25 @@ async function device(br, port, lang, kind) {
   } else {
     await click('.kt-fn-menu [data-act="fn-install"]'); await p.waitForFunction(() => window.__win.mine.length === 2, null, { timeout: 5000 }).catch(() => undefined);
     ok(`${L} row menu «Install»: installed`, (await p.evaluate(() => window.__win.mine.length)) === 2);
+  }
+  if (!phone) {
+    // (The PC check: the shell's window opened at the source's page; the file's address known → the sheet offers to send
+    // the window there; «Fetch the font» → one navigation, to that address; the window closed → the sheet gone.)
+    const host = await p.evaluate(() => { const d = window.__ktFontNet.sourceDefs().find((x) => x.kind !== 'catalogue'); return new URL(d.origin).host; });
+    await p.evaluate((hh) => { const N = window.__ktFontNet; N._pause(hh, `https://${hh}/cedar-made-up-font-download.html`, `https://${hh}/wp-content/fonts/x/cedar-made-up.ttf`); N._tell({ family: 'Cedar Made Up', state: 'needsUser', host: hh, tried: [] }); }, host);
+    await p.waitForTimeout(300); await click('.kt-fn-sheet [data-family="Cedar Made Up"] [data-act="fn-check"]');
+    await p.waitForSelector('.kt-fn-fetch [data-act="fn-fetch-yes"]', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(500);
+    const fw = await p.evaluate(() => ({ url: window.__fw?.o.url, hosts: window.__fw?.o.hosts, title: window.__fw?.o.title, ws: [...document.querySelectorAll('.kt-fn-fetch .sheet-actions .btn, .kt-fn-fetch [data-act^="fn-fetch"]')].map((b) => Math.round(b.getBoundingClientRect().width)) }));
+    ok(`${L} PC check: the window opened at the source's page, its hosts given, the sheet offering to fetch (${JSON.stringify(fw)})`, fw.url === `https://${host}/cedar-made-up-font-download.html` && fw.hosts.includes(host) && fw.title === T('Confirm you are a person. Then download the font here — the app picks it up — or close this page.', 'أكِّد أنك إنسان، ثم نزِّل الخطَّ من هذه الصفحة فيلتقطه التطبيق، أو أغلقها.') && !!(await p.$('.kt-fn-fetch')), fw);
+    const fb = await layoutCheck(p, '.kt-fn-fetch', 40); const ws = await p.evaluate(() => [...document.querySelectorAll('.kt-fn-fetch [data-act^="fn-fetch"]')].map((b) => Math.round(b.getBoundingClientRect().width)));
+    ok(`${L} PC check sheet: no small or touching controls, equal buttons (${ws})`, !fb.length && ws.length === 2 && ws[0] === ws[1], [fb, ws]);
+    // (The stacked sheet sits where the settings walk left the frameless window's body: moved into view for the picture only.)
+    if (SHOTS) { await p.evaluate(() => { const e = document.querySelector('.kt-fn-fetch'); const r = e.getBoundingClientRect(); e.dataset.shift = e.style.translate; e.style.translate = `0 ${Math.round(300 - r.top)}px`; }); await p.waitForTimeout(100); await p.screenshot({ path: path.join(SHOTS, `pc-fetch-sheet-${lang}.png`) }); await p.evaluate(() => { const e = document.querySelector('.kt-fn-fetch'); e.style.translate = e.dataset.shift || ''; }); }
+    await click('.kt-fn-fetch [data-act="fn-fetch-yes"]'); await p.waitForTimeout(300);
+    const gos = await p.evaluate(() => window.__fw.gos);
+    ok(`${L} PC check: «Fetch the font» → one navigation, to the file's address (${gos})`, gos.length === 1 && gos[0] === `https://${host}/wp-content/fonts/x/cedar-made-up.ttf`, gos);
+    await p.evaluate(() => window.__fw.close()); await p.waitForTimeout(1200);
+    ok(`${L} PC check: closed with nothing → still «needs you», no sheet left`, (await p.evaluate(() => window.__ktFontNet.stateOf('Cedar Made Up').state)) === 'needsUser' && !(await p.$('.kt-fn-fetch')) && (await p.evaluate(() => window.__ktFontNet._opening())) === 0);
   }
   await p.evaluate(() => document.querySelectorAll('.sheet').forEach((x) => x.__close?.())); await p.waitForTimeout(300);
   // Open and close 6×: listeners as before.

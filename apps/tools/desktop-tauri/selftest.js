@@ -808,6 +808,29 @@
     await check('desktop: a site window refuses a plain http address (siteWindow)', true, async function () {
       var r = await kt.siteWindow({ url: cfg.base + '/text', title: 'x' }); must(r === false, 'answered ' + short(r)); return 'refused';
     });
+    // (FONTNET-G) The font window: a loopback page; an address off its list refused; the tiny made-up font the window
+    // downloads kept in the app's own folder (its first bytes read back); closed as the user would → the file listed;
+    // its folder deleted after. Nothing is evaluated in the window.
+    await check('desktop: a font window keeps the font it downloads, refuses an address off its list (fontWindow)', !mac, async function () {
+      if (typeof kt.fontWindow !== 'function') throw new Error('no fontWindow');
+      var fw = function (o) { return env.invoke('kt_selftest_fontwin', { o: o }); };
+      var host = cfg.base.replace(/^https?:\/\//, '').replace(/\/.*$/, ''); var id = 'fw-st-' + env.now();
+      var p = kt.fontWindow({ id: id, url: cfg.base + '/site/', title: 'Kurokawa Tools', hosts: [host] });
+      var st = null; for (var i = 0; i < 50; i++) { st = await kt.fontWindowFiles({ id: id }).catch(function () { return null; }); if (st && st.open) break; await env.sleep(200); }
+      must(st && st.open, 'no font window');
+      must((await kt.fontWindowGo({ id: id, url: 'https://elsewhere.invalid/a.ttf' })) === false, 'sent off its list');
+      must((await kt.fontWindowGo({ id: id, url: cfg.base + '/site/font.ttf' })) === true, 'not sent to the font');
+      var got = null; for (var k = 0; k < 75 && !got; k++) { var r = await kt.fontWindowFiles({ id: id }); if (r && r.files && r.files.length) got = r.files; else await env.sleep(200); }
+      must(got, 'the download not caught');
+      must(got.length === 1 && got[0].name === 'kt-selftest-font.ttf' && got[0].bytes >= 12, short(got));
+      var b = bytesOf(await kt.readFile(got[0].path)); must(b[0] === 0 && b[1] === 1 && b[2] === 0 && b[3] === 0, 'bytes ' + short(b.slice(0, 4)));
+      await fw({ act: 'close', id: id });
+      var done = await Promise.race([p, new Promise(function (ok) { setTimeout(function () { ok('timeout'); }, 15000); })]);
+      must(done && done.files && done.files.length === 1 && done.files[0].path === got[0].path, 'closed: answered ' + short(done));
+      must((await kt.fontWindowClear({ id: id })) === true, 'not cleared');
+      must((await kt.exists([got[0].path]))[0] === false, 'its file still there');
+      return 'refused off the list; kept ' + got[0].bytes + ' bytes; cleared';
+    }, 45000);
     await check('desktop: a second launch hands over a magnet and a .torrent, and ends', win, async function () {
       must(s0.single, 'no single-instance here (Linux without a D-Bus session bus)');
       var tor = await kt.writeTempBytes({ name: 'kt-selftest.torrent', b64: 'ZDQ6aW5mb2Rl' });

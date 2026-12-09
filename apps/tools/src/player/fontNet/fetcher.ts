@@ -17,8 +17,10 @@ export interface Net {
 }
 export type FetchResult = 'saved' | 'notFound' | 'challenge' | 'wrongFont' | 'tooBig' | 'offline' | 'failed' | 'unsupported' | 'refused' | 'skippedLicence';
 export interface FetchFile { name: string; bytes: Uint8Array }
-/** `url`: for a check, the source's page that showed it (the search or the font page — never a file's address). */
-export interface FetchOutcome { result: FetchResult; files?: FetchFile[]; licence?: Licence; host?: string; why?: string; url?: string }
+/** `url`: for a check, the source's page that showed it (the search or the font page — never a file's address);
+ *  `file`: for a check met at the file, the file's own address (the computer's check window may be sent there by the
+ *  user's «yes»). */
+export interface FetchOutcome { result: FetchResult; files?: FetchFile[]; licence?: Licence; host?: string; why?: string; url?: string; file?: string }
 export interface FetchOpts {
   familyNames(b: Uint8Array): string[];
   /** Per file (and per archive download). */
@@ -124,10 +126,10 @@ async function fetchPages(def: PageSourceDef, family: string, net: Net, o: Fetch
   const file = def.pickFile(f.r.body, f.url); if (!file) return { result: 'notFound', licence, host };
   // 3. the file, verified
   const b = await get(file, allowed, bytes); if (!b.ok) return { ...b.out, licence, host: b.out.host ?? host };
-  if (isChallenge(b.r.status, b.r.status === 200 ? '' : new TextDecoder().decode(b.r.bytes.subarray(0, 4096)))) return { result: 'challenge', host, url: f.url };
+  if (isChallenge(b.r.status, b.r.status === 200 ? '' : new TextDecoder().decode(b.r.bytes.subarray(0, 4096)))) return { result: 'challenge', host, url: f.url, file };
   if (b.r.status !== 200) return { result: 'failed', licence, host, why: `file ${b.r.status}` };
   const v = await verifyDownload(b.r.bytes, b.url, family, o);
-  return { ...v, licence, host, ...(v.result === 'challenge' ? { url: f.url } : {}) };
+  return { ...v, licence, host, ...(v.result === 'challenge' ? { url: f.url, file } : {}) };
 }
 
 /* ---------- an open catalogue (JSON index) ---------- */

@@ -26,6 +26,8 @@ const LIC: Record<Licence, 'fnLicFree'> = { free: 'fnLicFree', personal: 'fnLicP
 export const licenceName = (l: Licence | undefined): string => t(LIC[l ?? 'unknown'] ?? 'fnLicUnknown');
 const fetchedLine = (source: string, lic: Licence | undefined): string => t('fnFetched', { source: sourceName(source), licence: licenceName(lic) });
 const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim();
+/** The computer's shell has its own check window (fontwindow.rs). */
+const hasCheckWindow = (): boolean => typeof (window as unknown as { kurokawaTools?: { fontWindow?: unknown } }).kurokawaTools?.fontWindow === 'function';
 const isPc = (): boolean => document.documentElement.classList.contains('pc');
 /** The app's own small progress ring (never the browser's spinner). */
 const ring = (): HTMLElement => h('span', { class: 'kt-fn-ring', role: 'progressbar', 'aria-label': t('fnSearching') });
@@ -64,8 +66,7 @@ function stateWords(s: N.FamilyState): string {
     // (A stand-in drawn in its place — never silently; the note says why.)
     case 'replaced': return t('fnReplaced', { x: s.twin ?? '' });
     case 'notFound': return s.note ? `${t('fnNotFound')} · ${t('fnNotFree')}` : t('fnNotFound');
-    // (A check page is the phone's only: on a computer the app's requests do not share the page window's session.)
-    case 'needsUser': return isPhone() ? t('fnNeedsUser') : t('fnCheckPc');
+    case 'needsUser': return t('fnNeedsUser');
     case 'skippedLicence': return t('fnSkipped');
     case 'tooBig': return t('fnTooBig');
     case 'offline': return t('fnOffline');
@@ -108,6 +109,21 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
     const yes = await N.openCheck({ host, family: name, title: t('fnCheckTitle'), finished: () => confirmSheet(t('fnCheckAsk'), [t('fnCheckAskLine')], t('fnSearchAgain'), false) });
     if (yes && N.stateOf(name)?.state === 'needsUser') toast(t('fnCheckAgain'), 'info', 6000);
   };
+  // (A computer: the shell's own check window — the user passes the check and downloads the font there; with the file's
+  // address known, a sheet offers to send the still-open window to it. Every file it catches is verified here.)
+  const others = (name: string): string[] => { const r = o.report(); return r ? fontRowsOf(r).filter((x) => x.place === 'missing' && norm(x.name) !== norm(name)).map((x) => x.name) : []; };
+  const askFetch = (closed: Promise<void>): Promise<boolean> => new Promise((done) => {
+    let yes = false; const a = openSheet(t('fnFetchAsk'), t('cancel'), { stack: true, onClose: () => done(yes) }); a.el.classList.add('confirm-sheet', 'kt-fn-fetch');
+    a.body.append(h('p', { dir: 'auto' }, t('fnFetchAskLine')));
+    a.actions.append(h('button', { type: 'button', class: 'btn tonal', 'data-act': 'fn-fetch-no', onclick: () => a.close() }, t('cancel')),
+      h('button', { type: 'button', class: 'btn primary', 'data-act': 'fn-fetch-yes', onclick: () => { yes = true; a.close(); } }, icon('download'), t('fnFetchHere')));
+    void closed.then(() => { if (a.el.isConnected) a.close(); });
+  });
+  const checkPc = async (name: string, host: string) => {
+    await N.openCheckWindow({ host, family: name, title: t('fnCheckWinTitle'), others: () => others(name), ask: askFetch,
+      onOpen: (known) => { if (!known) toast(t('fnCheckWinTitle'), 'info', 8000); },
+      onFile: (x) => { if (x.result === 'saved') toast(t('fnCaught', { names: x.families.join(document.documentElement.lang === 'ar' ? '، ' : ', ') }), 'info', 5000); else toast(t(x.result === 'tooBig' ? 'fnTooBig' : 'fnWrongFont'), 'error', 5000); } });
+  };
   const again = (name: string) => { const s = N.stateOf(name); if (s?.state === 'needsUser' && s.host) N.resumeHost(s.host); void N.ensureFonts([name], { force: true }); };
   const remove = async (x: StoredFont) => {
     await N.removeFetched([x.id]); toast(t('fnRemoved', { name: x.family }));
@@ -133,7 +149,7 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
         act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-remove', onclick: () => void remove(kept) }, icon('trash'), t('remove'));
         if (mode) { const more = iconButton('more', t('fnMore'), (e) => menu(kept, e)); more.dataset.act = 'fn-more'; more.classList.add('kt-fn-more'); act = h('div', { class: 'kt-fn-acts' }, act, more); }
       }
-      else if (x.place === 'missing' && on && st?.state === 'needsUser' && st.host && !fetched && isPhone()) { const host = st.host; act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-check', onclick: () => void check(x.name, host) }, icon('external'), t('fnOpenCheck')); }
+      else if (x.place === 'missing' && on && st?.state === 'needsUser' && st.host && !fetched && (isPhone() || hasCheckWindow())) { const host = st.host; act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-check', onclick: () => void (isPhone() ? check(x.name, host) : checkPc(x.name, host)) }, icon('external'), t('fnOpenCheck')); }
       else if (x.place === 'missing' && on && st && st.state !== 'searching' && !fetched) act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-again', onclick: () => again(x.name) }, icon('refresh'), t('fnSearchAgain'));
       const bad = x.place === 'missing' && !fetched && (!st || ['notFound', 'failed', 'wrongFont', 'unsupported'].includes(st.state));
       return h('li', { class: 'kt-fontdet-row' + (bad ? ' missing' : '') + (act ? ' has-act' : ''), 'data-place': x.place, 'data-net': net || null, 'data-family': x.name },
@@ -208,7 +224,7 @@ export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
     rest.hidden = !enabled();
     rest.replaceChildren(srcBox,
       sw(t('fnSkipRestricted'), t('fnSkipRestrictedHint'), prefs().skipRestricted !== false, (v) => void setPref({ skipRestricted: v }), 'skip'),
-      sw(t('fnTwins'), t('fnTwinsHint'), prefs().twins !== false, (v) => void setPref({ twins: v }), 'twins'),
+      // (The stand-in switch is not shown: the player cannot draw a stand-in for one family yet. Its setting is kept.)
       ...(desktop ? [] : [sw(t('fnWifiOnly'), t('fnWifiOnlyHint'), prefs().wifiOnly === true, (v) => void setPref({ wifiOnly: v }), 'wifi')]),
       cache, said, list);
   };

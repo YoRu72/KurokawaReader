@@ -765,6 +765,9 @@ html.pc .kt-fn-acts > .btn { min-height: 40px; } html.pc .kt-fn-acts > .icon-btn
 .kt-fn-font-text { display: flex; flex-direction: column; min-width: 0; }
 .kt-fn-font-name { font-weight: 600; overflow-wrap: anywhere; }
 .kt-fn-font > .icon-btn { width: 48px; height: 48px; } html.pc .kt-fn-font > .icon-btn { width: 40px; height: 40px; }
+/* (FONTNET-G) The PC check sheet: «Fetch the font in that window now?» — equal buttons, 40 px targets, 8 px apart. */
+.kt-fn-fetch .sheet-actions { gap: 8px; } .kt-fn-fetch .sheet-actions > .btn { flex: 1 1 0; min-height: 40px; }
+.kt-fn-fetch .sheet-head .icon-btn { width: 40px; height: 40px; }
 .kt-fonts-text { display: flex; gap: 8px; align-items: flex-start; line-height: 1.45; }
 .kt-fonts-text .icon { flex: none; margin-top: 2px; }
 .kt-fontdir-group { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; }

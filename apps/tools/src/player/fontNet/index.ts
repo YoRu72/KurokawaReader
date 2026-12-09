@@ -5,14 +5,14 @@
 // event subtitles.ts already handles; the subtitle track is never switched off). Never awaited by playback. Each
 // family's state is told to subscribers (a function list — no window or document listener is added here). Loaded
 // lazily, with the player; never from a start module.
-import { fetchFrom, type FetchResult, type Net } from './fetcher';
+import { fetchFrom, verifyDownload, type FetchResult, type Net } from './fetcher';
 import { makeQueue, realClock, localKeep, type Clock, type Keep, type Queue } from './queue';
 import { makeStore, type Store } from './store';
 import { normFamily, missingFor, subsetsFor } from './normalise';
 import { twinOf } from './twins';
 import { SOURCES } from './sources';
 import type { Licence, SourceDef } from './source';
-import type { PageView } from './appNet';
+import type { CaughtFile, PageView } from './appNet';
 
 export type FontState = 'searching' | 'saved' | 'present' | 'replaced' | 'notFound' | 'needsUser' | 'wrongFont' | 'tooBig' | 'offline' | 'unsupported' | 'skippedLicence' | 'failed';
 /** `twin`: the open stand-in drawn for it ('replaced'); `note` 'notFree': the face is on no open source (a stand-in
@@ -31,6 +31,8 @@ interface Deps {
   /** The player told to draw `twin` for `family` only; null where the player has no such per-family path (then no
    *  stand-in is used, nothing is fetched for it, and the row says the original is not freely available). */
   standIn: ((family: string, twin: string) => void) | null;
+  /** A short wait between looks at the computer's check window (a test's shorter one). */
+  tick: (ms: number) => Promise<void>;
 }
 
 /** The settings with their defaults: on; every source on, in the built-in order; Wi-Fi only off; trial and commercial
@@ -62,6 +64,7 @@ const defaults = (): Deps => ({
   // (The player has no per-family font path: mpv's sub-font and style override, and the page's renderer, take one font
   // for all or a font by its own name. So no stand-in is drawn; the note is shown.)
   standIn: null,
+  tick: (ms) => new Promise((r) => setTimeout(r, ms)),
 });
 let deps: Deps | null = null; let queue: Queue | null = null; let namesReady: Promise<void> | null = null;
 const D = (): Deps => (deps ??= defaults());
@@ -96,7 +99,7 @@ export function holdFonts(families: string[]): () => void {
 }
 const isHeld = (family: string): boolean => held.has(normFamily(family));
 // (Tests: the engine handed to a test page that asked for it before the app started — nothing of it otherwise.)
-{ const g = globalThis as { __ktFontNetTest?: boolean; __ktFontNet?: unknown }; if (g.__ktFontNetTest) g.__ktFontNet = { _configure, _tell, _subCount, ensureFonts: (f: string[], o?: { force?: boolean }) => ensureFonts(f, o), openCheck: (o: Parameters<typeof openCheck>[0]) => openCheck(o), _opening: () => _opening(), stateOf: (f: string) => stateOf(f), sourceDefs: () => D().sources, fetchedFonts: () => fetchedFonts(), retryHolders: () => retryHolders, openList: (rep: unknown) => import('./ui').then((m) => { m.fontsListSheet({ report: () => rep as import('../fontResolve').FontReport, fallback: () => 'Fallback', want: () => undefined }); }) }; }
+{ const g = globalThis as { __ktFontNetTest?: boolean; __ktFontNet?: unknown }; if (g.__ktFontNetTest) g.__ktFontNet = { _configure, _tell, _subCount, ensureFonts: (f: string[], o?: { force?: boolean }) => ensureFonts(f, o), openCheck: (o: Parameters<typeof openCheck>[0]) => openCheck(o), openCheckWindow: (o: Parameters<typeof openCheckWindow>[0]) => openCheckWindow(o), _pause: (h: string, u?: string, f?: string) => Q().pause(h, u, f), _opening: () => _opening(), stateOf: (f: string) => stateOf(f), sourceDefs: () => D().sources, fetchedFonts: () => fetchedFonts(), retryHolders: () => retryHolders, openList: (rep: unknown) => import('./ui').then((m) => { m.fontsListSheet({ report: () => rep as import('../fontResolve').FontReport, fallback: () => 'Fallback', want: () => undefined }); }) }; }
 /* ---------- the fetched fonts (Settings) ---------- */
 export type { StoredFont } from './store';
 /** The fonts fetched and kept, newest first. */
@@ -108,20 +111,23 @@ export async function removeFetched(ids?: string[]): Promise<number> {
   for (const x of list) if (gone.includes(x.id)) states.delete(normFamily(x.family));
   return gone.length;
 }
-/** The page to show for a paused host: the source's page that showed the check (on one of its own hosts), else its
- *  search page for the family. */
-function checkAddress(host: string, family?: string): string | null {
+/** A paused host's source: its definition, its hosts (with a test's origin), the page to show (the source's page that
+ *  showed the check, on one of its own hosts, else its search page for the family) and, when the check was met at the
+ *  file, the file's address (on its hosts too). */
+function checkPlace(host: string, family?: string): { def: SourceDef; hosts: string[]; url: string | null; file: string | null } | null {
   const d = D();
+  const own = (u: string | null, hosts: Set<string>): string | null => { if (!u) return null; try { const x = new URL(u); return /^https?:$/.test(x.protocol) && hosts.has(x.host.toLowerCase()) ? x.href : null; } catch { return null; } };
   for (const def of d.sources) {
     if (def.kind === 'catalogue') continue;
-    const origin = d.origins[def.id] ?? def.origin; let own = ''; try { own = new URL(origin).host.toLowerCase(); } catch { continue; }
-    const hosts = new Set([own, ...def.hosts.map((x) => x.toLowerCase())]); if (!hosts.has(host)) continue;
-    const at = Q().checkUrl(host);
-    if (at) { try { const u = new URL(at); if (/^https?:$/.test(u.protocol) && hosts.has(u.host.toLowerCase())) return u.href; } catch { /* the search page below */ } }
-    try { return new URL(def.search(family || '', 1), origin).href; } catch { return null; }
+    const origin = d.origins[def.id] ?? def.origin; let mine = ''; try { mine = new URL(origin).host.toLowerCase(); } catch { continue; }
+    const hosts = new Set([mine, ...def.hosts.map((x) => x.toLowerCase())]); if (!hosts.has(host)) continue;
+    let url = own(Q().checkUrl(host), hosts);
+    if (!url) { try { url = new URL(def.search(family || '', 1), origin).href; } catch { url = null; } }
+    return { def, hosts: [...hosts], url, file: own(Q().checkFile(host), hosts) };
   }
   return null;
 }
+const checkAddress = (host: string, family?: string): string | null => checkPlace(host, family)?.url ?? null;
 const opening = new Set<string>();
 /** (Tests) How many check pages are open now. */
 export const _opening = (): number => opening.size;
@@ -143,6 +149,71 @@ export async function openCheck(o: { host: string; family?: string; title: strin
     if (o.family) await ensureFonts([o.family], { force: true }).catch(() => ({}));
     return true;
   } finally { opening.delete(host); }
+}
+/** What became of one file the check window caught: saved for these families, or discarded (another font, too big,
+ *  not a font). */
+export interface CaughtResult { name: string; result: 'saved' | 'wrongFont' | 'tooBig' | 'failed'; families: string[] }
+/**
+ * The computer's check page (FONTNET-G): the source's page in the shell's own check window, which carries on as a
+ * browser does — the user passes the check himself and downloads the font there; the window's own downloads are kept in
+ * the app's folder and picked up here. When the check was met at the file (its address known), `ask` offers to send the
+ * still-open window there; only his «yes» sends it, once, and only to an address on the source's own hosts. Each file
+ * caught is verified as every download is (first bytes, zip rules, its name table) against the family asked and the
+ * others the subtitle still misses (`others`); a match is kept with source = that source and the family is 'saved'; any
+ * other file is discarded ('wrongFont'). Closed with nothing kept: the family stays «needs you»; nothing opens by
+ * itself. The host stays paused (the app's own requests do not share the window's session). Null where the shell has
+ * no check window (then openCheck is used).
+ */
+export async function openCheckWindow(o: { host: string; family: string; title: string; others?: () => string[]; ask?: (closed: Promise<void>) => Promise<boolean>; onFile?: (r: CaughtResult) => void; onOpen?: (fileKnown: boolean) => void }): Promise<{ saved: string[]; results: CaughtResult[] } | null> {
+  const host = (o.host || '').toLowerCase(); if (!host || opening.has(host)) return null;
+  const place = checkPlace(host, o.family); if (!place?.url) return null;
+  const view = await D().pageView().catch(() => null);
+  const win = view?.checkWindow?.({ url: place.url, title: o.title, hosts: place.hosts }) ?? null; if (!win) return null;
+  opening.add(host);
+  try { o.onOpen?.(!!place.file); } catch { /* the screen's */ }
+  const results: CaughtResult[] = []; const saved = new Set<string>(); const seen = new Set<string>();
+  let closed = false; let wake: (() => void) | null = null;
+  const closedP = win.done.then(() => { closed = true; wake?.(); });
+  const take = async (f: CaughtFile): Promise<void> => {
+    if (seen.has(f.path)) return; seen.add(f.path);
+    const r = await caught(f, win, [o.family, ...(o.others?.() ?? [])], place.def.id, host).catch((): CaughtResult => ({ name: f.name, result: 'failed', families: [] }));
+    results.push(r); for (const x of r.families) saved.add(x);
+    try { o.onFile?.(r); } catch { /* the screen's */ }
+  };
+  try {
+    // (His «yes» while the window is open: the window sent to the file's address, once.)
+    if (place.file && o.ask) {
+      const file = place.file;
+      void o.ask(closedP).then(async (yes) => { if (yes && !closed) await win.go(file); }).catch(() => undefined);
+    }
+    while (!closed) {
+      const st = await win.files(); for (const f of st.files) await take(f);
+      if (closed) break;
+      await Promise.race([D().tick(700), new Promise<void>((r) => { wake = r; })]); wake = null;
+    }
+    for (const f of await win.done) await take(f);
+    return { saved: [...saved], results };
+  } finally {
+    await win.clear().catch(() => undefined);
+    opening.delete(host);
+  }
+}
+/** One caught file read and verified for each family wanted; kept for those it is; the read copy then let go. */
+async function caught(f: CaughtFile, win: { read(p: string): Promise<Uint8Array> }, wanted: string[], source: string, host: string): Promise<CaughtResult> {
+  const d = D(); const fams: string[] = []; const keys = new Set<string>(); for (const x of wanted) { const k = normFamily(x); if (k && !keys.has(k)) { keys.add(k); fams.push(x); } }
+  if (f.bytes > 40 << 20) return { name: f.name, result: 'tooBig', families: [] };
+  const bytes = await win.read(f.path); const out: string[] = []; let big = false;
+  for (const family of fams) {
+    const v = await verifyDownload(bytes, f.name, family, { familyNames: d.familyNames, maxBytes: 40 << 20 });
+    if (v.result === 'tooBig') big = true;
+    if (v.result !== 'saved' || !v.files?.length) continue;
+    const s = await d.store.save(v.files, { family, source, licence: 'unknown' }).catch(() => ({ state: 'failed' as const, ids: [] }));
+    if (s.state !== 'saved' && s.state !== 'present') continue;
+    Q().clearMiss(normFamily(family)); out.push(family);
+    tell({ family, state: 'saved', source, licence: 'unknown', host, tried: [] });
+  }
+  if (out.length) { void d.capBytes().then((cap) => d.store.evict(cap, isHeld)).catch(() => undefined); try { d.onReady(); } catch { /* the player gone */ } return { name: f.name, result: 'saved', families: out }; }
+  return { name: f.name, result: big ? 'tooBig' : 'wrongFont', families: [] };
 }
 /* ---------- offline families asked again when the connection is back ---------- */
 let retryHolders = 0;
@@ -193,7 +264,7 @@ async function oneFamily(family: string, force: boolean, subsets?: string[]): Pr
       }
       seen.add(s.state === 'tooBig' ? 'tooBig' : 'failed'); continue;
     }
-    if (r.result === 'challenge') { q.pause(host, r.url); needsUser = true; pausedHost ||= host; continue; }
+    if (r.result === 'challenge') { q.pause(host, r.url, r.file); needsUser = true; pausedHost ||= host; continue; }
     if (r.result === 'offline') { tell({ family, state: 'offline', tried }); return { state: 'offline', fresh: false }; }
     seen.add(r.result === 'refused' ? 'failed' : r.result === 'saved' ? 'notFound' : r.result as FontState);
   }
