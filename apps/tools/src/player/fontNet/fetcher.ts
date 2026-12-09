@@ -17,7 +17,8 @@ export interface Net {
 }
 export type FetchResult = 'saved' | 'notFound' | 'challenge' | 'wrongFont' | 'tooBig' | 'offline' | 'failed' | 'unsupported' | 'refused' | 'skippedLicence';
 export interface FetchFile { name: string; bytes: Uint8Array }
-export interface FetchOutcome { result: FetchResult; files?: FetchFile[]; licence?: Licence; host?: string; why?: string }
+/** `url`: for a check, the source's page that showed it (the search or the font page — never a file's address). */
+export interface FetchOutcome { result: FetchResult; files?: FetchFile[]; licence?: Licence; host?: string; why?: string; url?: string }
 export interface FetchOpts {
   familyNames(b: Uint8Array): string[];
   /** Per file (and per archive download). */
@@ -103,7 +104,7 @@ export async function fetchFrom(def: SourceDef, family: string, net: Net, o: Fet
   let page: string | null = null;
   for (let n = 1; n <= Math.max(1, def.pages ?? 1) && !page; n++) {
     const s = await get(new URL(def.search(family, n), origin).href, allowed, text); if (!s.ok) return { ...s.out, host: s.out.host ?? host };
-    if (isChallenge(s.r.status, s.r.body)) return { result: 'challenge', host };
+    if (isChallenge(s.r.status, s.r.body)) return { result: 'challenge', host, url: s.url };
     if (s.r.status === 404) break;
     if (s.r.status !== 200 || !/<html|<a\b/i.test(s.r.body)) return { result: 'failed', host, why: `search ${s.r.status}` };
     page = def.pickResult(s.r.body, family, s.url);
@@ -111,14 +112,15 @@ export async function fetchFrom(def: SourceDef, family: string, net: Net, o: Fet
   if (!page) return { result: 'notFound', host };
   // 2. the font page: its licence, its file
   const f = await get(page, allowed, text); if (!f.ok) return { ...f.out, host: f.out.host ?? host };
-  if (isChallenge(f.r.status, f.r.body)) return { result: 'challenge', host };
+  if (isChallenge(f.r.status, f.r.body)) return { result: 'challenge', host, url: f.url };
   if (f.r.status !== 200) return { result: 'failed', host, why: `page ${f.r.status}` };
   const licence: Licence = def.licence?.(f.r.body) ?? 'unknown';
   if (o.skipRestricted && (licence === 'trial' || licence === 'commercial')) return { result: 'skippedLicence', licence, host };
   const file = def.pickFile(f.r.body, f.url); if (!file) return { result: 'notFound', licence, host };
   // 3. the file, verified
   const b = await get(file, allowed, bytes); if (!b.ok) return { ...b.out, licence, host: b.out.host ?? host };
-  if (isChallenge(b.r.status, b.r.status === 200 ? '' : new TextDecoder().decode(b.r.bytes.subarray(0, 4096)))) return { result: 'challenge', host };
+  if (isChallenge(b.r.status, b.r.status === 200 ? '' : new TextDecoder().decode(b.r.bytes.subarray(0, 4096)))) return { result: 'challenge', host, url: f.url };
   if (b.r.status !== 200) return { result: 'failed', licence, host, why: `file ${b.r.status}` };
-  return { ...(await verifyDownload(b.r.bytes, b.url, family, o)), licence, host };
+  const v = await verifyDownload(b.r.bytes, b.url, family, o);
+  return { ...v, licence, host, ...(v.result === 'challenge' ? { url: f.url } : {}) };
 }

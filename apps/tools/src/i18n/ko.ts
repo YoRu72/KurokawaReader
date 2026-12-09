@@ -4231,6 +4231,8 @@ export const ko: Partial<Strings> = {
   fnOpenCheck: "확인 열기",
   fnCheckAsk: "소스의 확인을 통과했나요?",
   fnCheckAskLine: "직접 확인을 통과한 뒤에만 이 소스에서 계속 찾습니다.",
+  fnCheckTitle: "사람임을 확인한 뒤 이 페이지를 닫으세요",
+  fnCheckAgain: "소스가 다시 확인을 요청했습니다. 나중에 다시 시도하세요.",
   fnSearchAgain: "다시 찾기",
   fnFetched: "받음 · {source} · {licence}",
   fnSearching: "온라인에서 찾는 중…",

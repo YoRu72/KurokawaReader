@@ -4231,6 +4231,8 @@ export const zh: Partial<Strings> = {
   fnOpenCheck: "打开验证",
   fnCheckAsk: "你已通过来源的验证了吗？",
   fnCheckAskLine: "只有在你亲自通过验证后，才会继续在此来源查找。",
+  fnCheckTitle: "请确认你是真人，然后关闭此页面",
+  fnCheckAgain: "来源再次要求验证。请稍后再试。",
   fnSearchAgain: "重新查找",
   fnFetched: "已获取 · {source} · {licence}",
   fnSearching: "正在在线查找…",

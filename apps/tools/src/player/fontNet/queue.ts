@@ -18,7 +18,8 @@ const CACHE = 'kt.fontNet.cache';
 
 /** A miss as kept: when, and the state it ended in (shown again while it holds). */
 export interface Miss { at: number; state: string }
-interface Kept { miss: Record<string, Miss>; paused: Record<string, number> }
+/** `at`: per paused host, the source's page that showed the check (opened for the user). */
+interface Kept { miss: Record<string, Miss>; paused: Record<string, number>; at?: Record<string, string> }
 
 export interface Queue {
   /** The network with each request held at its host's gate. */
@@ -31,14 +32,16 @@ export interface Queue {
   clearMiss(key: string): void;
   /** A host left alone after a check page. */
   paused(host: string): boolean;
-  pause(host: string): void;
+  pause(host: string, url?: string): void;
   resume(host: string): void;
+  /** The page that showed this host's check, while the host is paused. */
+  checkUrl(host: string): string | null;
   /** Requests made per host, with their times (tests read it). */
   log: { host: string; at: number; url: string }[];
 }
 
 export function makeQueue(clock: Clock = realClock, keep: Keep = localKeep): Queue {
-  const read = (): Kept => { try { const k = JSON.parse(keep.get(CACHE) ?? 'null') as Kept | null; return { miss: k?.miss ?? {}, paused: k?.paused ?? {} }; } catch { return { miss: {}, paused: {} }; } };
+  const read = (): Kept => { try { const k = JSON.parse(keep.get(CACHE) ?? 'null') as Kept | null; return { miss: k?.miss ?? {}, paused: k?.paused ?? {}, at: k?.at ?? {} }; } catch { return { miss: {}, paused: {}, at: {} }; } };
   const write = (k: Kept): void => keep.set(CACHE, JSON.stringify(k));
   const gates = new Map<string, Promise<void>>(); const last = new Map<string, number>();
   const jobs = new Map<string, Promise<unknown>>();
@@ -66,8 +69,9 @@ export function makeQueue(clock: Clock = realClock, keep: Keep = localKeep): Que
     setMiss: (key, state) => { const k = read(); k.miss[key] = { at: clock.now(), state }; write(k); },
     clearMiss: (key) => { const k = read(); if (k.miss[key]) { delete k.miss[key]; write(k); } },
     paused: (host) => { const at = read().paused[host]; return !!at && clock.now() - at < PAUSE_MS; },
-    pause: (host) => { const k = read(); k.paused[host] = clock.now(); write(k); },
-    resume: (host) => { const k = read(); if (k.paused[host]) { delete k.paused[host]; write(k); } },
+    pause: (host, url) => { const k = read(); k.paused[host] = clock.now(); const at = k.at ?? {}; if (url) at[host] = url; else delete at[host]; k.at = at; write(k); },
+    resume: (host) => { const k = read(); if (k.paused[host] || k.at?.[host]) { delete k.paused[host]; if (k.at) delete k.at[host]; write(k); } },
+    checkUrl: (host) => (q.paused(host) ? read().at?.[host] ?? null : null),
   };
   return q;
 }

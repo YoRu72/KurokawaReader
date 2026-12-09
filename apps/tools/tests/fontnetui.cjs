@@ -103,7 +103,9 @@ async function player(br, port, lang, kind) {
   let R = await rows();
   ok(`${L} one row per family (${Object.keys(R).length})`, Object.keys(R).length === 8, Object.keys(R));
   ok(`${L} in the video`, R['Caladea']?.place === 'file' && R['Caladea'].act === '' && (lang !== 'en' || R['Caladea'].where === 'In the video'), R['Caladea']);
-  ok(`${L} fetched: source + licence, «Remove»`, R['Alder Made Up']?.net === 'saved' && R['Alder Made Up'].act === 'fn-remove' && (lang !== 'en' || /Fetched · Source 1 · Personal use/.test(R['Alder Made Up'].where)) && /Source 1/.test(R['Alder Made Up'].where), R['Alder Made Up']);
+  // (The first source named by its own label, as its definition gives it.)
+  const S1 = await p.evaluate(() => window.__ktFontNet.sourceDefs()[0].label);
+  ok(`${L} fetched: source + licence, «Remove»`, R['Alder Made Up']?.net === 'saved' && R['Alder Made Up'].act === 'fn-remove' && (lang !== 'en' || R['Alder Made Up'].where.includes(`Fetched · ${S1} · Personal use`)) && !!S1 && R['Alder Made Up'].where.includes(S1), R['Alder Made Up']);
   ok(`${L} searching: the app's ring, no native spinner, no button`, R['Birch Made Up']?.net === 'searching' && R['Birch Made Up'].ring && !R['Birch Made Up'].spinner && R['Birch Made Up'].act === '', R['Birch Made Up']);
   ok(`${L} needs you, with «Open the check»`, R['Cedar Made Up']?.net === 'needsUser' && R['Cedar Made Up'].act === 'fn-check' && (lang !== 'en' || /Needs you/.test(R['Cedar Made Up'].line)), R['Cedar Made Up']);
   ok(`${L} skipped (licence)`, R['Dune Made Up']?.net === 'skippedLicence' && (lang !== 'en' || /Skipped/.test(R['Dune Made Up'].line)), R['Dune Made Up']);

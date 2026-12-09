@@ -5319,6 +5319,8 @@ export const ar: Partial<Strings> = {
   fnOpenCheck: "افتح صفحة التحقق",
   fnCheckAsk: "أاجتزت تحقق المصدر؟",
   fnCheckAskLine: "لا يُستأنف البحث في هذا المصدر إلا بعد أن تجتاز تحققه بنفسك.",
+  fnCheckTitle: "أكِّد أنك إنسان، ثم أغلق هذه الصفحة",
+  fnCheckAgain: "طلب المصدر التحقق مرة أخرى؛ فأعد المحاولة لاحقًا.",
   fnSearchAgain: "ابحث ثانيةً",
   fnFetched: "جُلب · {source} · {licence}",
   fnSearching: "يُبحث عنه في الشبكة…",

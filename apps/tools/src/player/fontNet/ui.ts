@@ -17,7 +17,6 @@ const enabled = (): boolean => prefs().enabled !== false;
 /** One online-fonts setting changed, and the engine told. */
 async function setPref(p: Partial<Prefs>): Promise<void> { updateSettings({ onlineFonts: { ...prefs(), ...p } }); await N.prefsChanged(); }
 
-/** A source's neutral name on screen: «Source N», N its place in the built-in list. */
 /** A source's name on screen: its definition's own label (sources.ts); its place in the list when it has none. */
 export function sourceName(id: string): string { const all = N.sourceDefs(); const i = all.findIndex((s) => s.id === id); return all[i]?.label || t('fnSourceN', { n: localDigits(i >= 0 ? i + 1 : 1) }); }
 const LIC: Record<Licence, 'fnLicFree'> = { free: 'fnLicFree', personal: 'fnLicPersonal' as 'fnLicFree', trial: 'fnLicTrial' as 'fnLicFree', commercial: 'fnLicCommercial' as 'fnLicFree', unknown: 'fnLicUnknown' as 'fnLicFree' };
@@ -64,7 +63,9 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
   const word = (p: FontPlace): string => ({ file: t('fontsAtFile'), beside: t('fontsAtBeside'), app: t('fontsAtApp'), folder: t('fontsAtFolder'), computer: t('fontsAtComputer'), bundled: t('fontsAtBundled'), missing: t('fontsAtMissing', { font: o.fallback() }) })[p];
   const check = async (name: string, host: string) => {
     const { confirmSheet } = await import('../../ui/undo');
-    if (await N.openCheck(host, () => confirmSheet(t('fnCheckAsk'), [t('fnCheckAskLine')], t('fnSearchAgain'), false))) void N.ensureFonts([name], { force: true });
+    // (The source's page in the app's own page view; when he has closed it, he says whether he passed it.)
+    const yes = await N.openCheck({ host, family: name, title: t('fnCheckTitle'), finished: () => confirmSheet(t('fnCheckAsk'), [t('fnCheckAskLine')], t('fnSearchAgain'), false) });
+    if (yes && N.stateOf(name)?.state === 'needsUser') toast(t('fnCheckAgain'), 'info', 6000);
   };
   const again = (name: string) => { const s = N.stateOf(name); if (s?.state === 'needsUser' && s.host) N.resumeHost(s.host); void N.ensureFonts([name], { force: true }); };
   const remove = async (x: StoredFont) => {

@@ -10,7 +10,7 @@ export type Licence = 'free' | 'personal' | 'trial' | 'commercial' | 'unknown';
 export interface SourceDef {
   /** Stable id (settings keep the order and the on/off by it). */
   id: string;
-  /** A neutral label for lists (never a site's name on screen). */
+  /** The name in lists: the source's own host name (written here only, never in the strings files). */
   label: string;
   /** Scheme and host the relative addresses are read against. */
   origin: string;

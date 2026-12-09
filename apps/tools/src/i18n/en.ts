@@ -5324,6 +5324,8 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   fnOpenCheck: "Open the check",
   fnCheckAsk: "Have you passed the source's check?",
   fnCheckAskLine: "The search goes on from this source only once you have passed its check yourself.",
+  fnCheckTitle: "Confirm you are a person, then close this page",
+  fnCheckAgain: "The source asked for its check again. Try again later.",
   fnSearchAgain: "Search again",
   fnFetched: "Fetched · {source} · {licence}",
   fnSearching: "Searching online…",

@@ -4231,6 +4231,8 @@ export const ja: Partial<Strings> = {
   fnOpenCheck: "確認を開く",
   fnCheckAsk: "ソースの確認を済ませましたか？",
   fnCheckAskLine: "ご自身で確認を済ませた後にだけ、このソースでの検索を続けます。",
+  fnCheckTitle: "人であることを確認してから、このページを閉じてください",
+  fnCheckAgain: "ソースが再び確認を求めました。しばらくしてからもう一度お試しください。",
   fnSearchAgain: "再検索",
   fnFetched: "取得済み · {source} · {licence}",
   fnSearching: "オンラインで検索中…",

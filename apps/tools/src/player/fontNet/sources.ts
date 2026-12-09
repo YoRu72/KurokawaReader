@@ -6,7 +6,7 @@ const FILE_1 = /\/wp-content\/fonts\/.+\.(ttf|otf|ttc|zip)$/i;
 /** Tier 1, first: search `/search/<name>`, a result's page `/<slug>-font-download.html`, its direct file link under
  *  `/wp-content/fonts/`. (The Arabic placeholder's source, placeholderFont.ts.) */
 export const SOURCE_1: SourceDef = {
-  id: 's1', label: 'Source 1', origin: 'https://arbfonts.com', hosts: ['arbfonts.com', 'www.arbfonts.com'],
+  id: 's1', label: 'arbfonts.com', origin: 'https://arbfonts.com', hosts: ['arbfonts.com', 'www.arbfonts.com'],
   search: (name, page) => `/search/${encodeURIComponent(name)}${page > 1 ? `/page/${page}` : ''}`, pages: 1,
   pickResult: (html, family, base) => resultByName(html, family, base, PAGE_1),
   pickFile: (html, base) => fileByPath(html, base, FILE_1),
