@@ -284,6 +284,12 @@ export function toast(msg: string, kind: 'info' | 'error' = 'info', ms = 2200, a
   // (With an action — «Show» —: a button in it, and it can be touched.)
   const el = h('div', { class: 'toast' + (kind === 'error' ? ' error' : '') + (action ? ' with-action' : ''), role: 'status' }, h('span', null, msg),
     action ? h('button', { type: 'button', class: 'toast-act', onclick: () => { el.remove(); action.run(); } }, action.label) : null);
+  placeToast(el);
+  document.body.appendChild(el);
+  toastTimer = window.setTimeout(() => el.remove(), ms);   // (undo-redo: each its own time, so a message never cuts an Undo short)
+}
+/** Where a snackbar sits: above the player's bar, or Capture's selection / save bar, while it shows. */
+export function placeToast(el: HTMLElement): void {
   // (Over the player: placed just above its control bar, never on top of the controls, a computer's and a phone's.)
   const bar = document.querySelector<HTMLElement>('.kt-player .kt-bottom'); const r = bar?.getBoundingClientRect();
   if (bar && r && r.height > 0) el.style.bottom = `${Math.max(16, Math.round(window.innerHeight - r.top + 12))}px`;
@@ -294,8 +300,6 @@ export function toast(msg: string, kind: 'info' | 'error' = 'info', ms = 2200, a
       const want = top === Infinity ? '' : `${Math.round(window.innerHeight - top + 12)}px`; if (el.style.bottom !== want) { if (want) el.style.bottom = want; else el.style.removeProperty('bottom'); } };
     place(); const tick = window.setInterval(() => { if (!el.isConnected) { clearInterval(tick); return; } place(); }, 250);
   }
-  document.body.appendChild(el);
-  toastTimer = window.setTimeout(() => el.remove(), ms);   // (undo-redo: each its own time, so a message never cuts an Undo short)
 }
 
 /** A bottom sheet. Returns the body element and a close function. */

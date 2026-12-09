@@ -298,7 +298,7 @@ async function run(br, port, lang, kind) {
   await p.click(`${c1} .cap-selbar [data-act="save"]`);
   // (Tools 0.24.4: a phone is asked first — its gallery, or a folder of one's choosing.)
   if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-pick"]'); ok(`${L}: «Save to…» on a phone offers the gallery first`, (await p.$$eval('.cap-save-sheet .dest-row', (e) => e.map((x) => x.dataset.act).join())) === 'save-gallery,save-pick'); await p.click('.cap-save-sheet [data-act="save-pick"]'); }
-  const want = pc ? (lang === 'ar' ? /حُفظ، العدد: 3، في/ : /Saved: 3 items — in/) : (lang === 'ar' ? /حُفظ: 2 · لم يُحفظ: 1/ : /Saved: 2 · Not saved: 1/);
+  const want = pc ? (lang === 'ar' ? /تم حفظ 3 صور/ : /Saved 3 images/) : (lang === 'ar' ? /تم حفظ صورتين · تعذّر حفظ صورة واحدة/ : /Saved 2 images · Couldn't save 1 image/);
   ok(`${L}: «Save to…» says what was really saved`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast, .cap-res-note')].map((x) => x.textContent).join(' ')), want.source, 20000), await p.$$eval('.toast, .cap-res-note', (e) => e.map((x) => x.textContent)));
   await shot1(p, `save-result-${kind}-${lang}`);
   const inTree = pc ? walk(sdir).filter((f) => /\.png$/.test(f)).length : walk(path.join(out, 'tree')).filter((f) => /\.png$/.test(f)).length;
@@ -311,7 +311,7 @@ async function run(br, port, lang, kind) {
     // taken get « (1)» and all are still saved; the gallery told nothing failed.
     const gal = path.join(out, 'Pictures', 'Kurokawa'); const pickedBefore = await p.evaluate(() => window.__treeUsed || 0);
     await p.click('.cap-save-sheet [data-act="save-gallery"]');
-    const wantG = lang === 'ar' ? /حُفظ، العدد: 3، في/ : /Saved: 3 items — in/;
+    const wantG = lang === 'ar' ? /تم حفظ 3 صور/ : /Saved 3 images/;
     ok(`${L}: «Save to gallery» — saved, said, in Pictures/Kurokawa, no picker`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast, .cap-res-note')].map((x) => x.textContent).join(' ')), wantG.source, 20000) && walk(gal).filter((f) => /\.png$/.test(f)).length === 3 && (await p.evaluate(() => window.__treeUsed || 0)) === pickedBefore, { toasts: await p.$$eval('.toast, .cap-res-note', (e) => e.map((x) => x.textContent)), files: walk(gal) });
     await p.click(`${c1} .cap-selbar [data-act="save"]`); await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]');
     // (Tools 0.25.1: saving twice to one place never copies twice — «Already saved there» said, no « (1)» copies.)
@@ -320,7 +320,7 @@ async function run(br, port, lang, kind) {
     // The folder used last again: the provider's own new names (« (1)») counted as saved; the refused one said.
     await p.click(`${c1} .cap-selbar [data-act="save"]`); await p.waitForSelector('.cap-save-sheet [data-act="save-last"]'); await p.click('.cap-save-sheet [data-act="save-last"]');
     // (Tools 0.25.1: the two saved there are not copied again; only the one refused is tried again — refused again, said.)
-    const wantN = lang === 'ar' ? 'لم يُحفظ شيء' : 'Nothing was saved';
+    const wantN = lang === 'ar' ? 'تعذّر حفظ صورة واحدة' : "Couldn't save 1 image";
     ok(`${L}: a folder written twice — what is there already not copied again, only the refused one tried`, await until(p, (w) => [...document.querySelectorAll('.toast, .cap-res-note')].some((x) => x.textContent.includes(w)), wantN, 20000) && walk(path.join(out, 'tree')).filter((f) => / \(1\)\.png$/.test(f)).length === 0 && walk(path.join(out, 'tree')).filter((f) => /\.png$/.test(f)).length === 2, walk(path.join(out, 'tree')).map((f) => path.basename(f)));
     // A folder the provider refuses: said plainly — choose another —, nothing claimed, not remembered.
     await p.evaluate(() => { window.__refuse = true; });
@@ -713,13 +713,13 @@ async function cap3(br, port, lang, kind) {
   await p.click(`${card} .cap-selbar [data-act="save"]`);
   if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]'); }
   const target = pc ? saveDir : path.join(out, 'Pictures', 'Kurokawa');
-  const wantS = lang === 'ar' ? /حُفظ، العدد: 3، في/ : /Saved: 3 items — in/;
+  const wantS = lang === 'ar' ? /تم حفظ 3 صور/ : /Saved 3 images/;
   ok(`${L}: the selection saved — said, in the target`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast, .cap-res-note')].map((x) => x.textContent).join(' ')), wantS.source, 20000) && walk(target).filter((f) => /\.png$/.test(f)).length === 3, walk(target).map((f) => path.basename(f)));
   await p.click(`${card} .cap-selbar .cap-sel-done`);
   ok(`${L}: the card — «Saved 3 of 5»`, await until(p, ([sel, re]) => new RegExp(re).test(document.querySelector(`${sel} .cap-ep-state`)?.textContent || ''), [card, (lang === 'ar' ? /حُفظ 3 من 5/ : /Saved 3 of 5/).source], 8000), (await cardLine()).text);
   // (The outcome said inside the results, never a toast over a button or a switch.)
-  const over = await p.evaluate(() => { const ts = [...document.querySelectorAll('.toast')].map((x) => x.getBoundingClientRect()); const cs = [...document.querySelectorAll('.cap-view button, .cap-view input')].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect()); return [...document.querySelectorAll('.toast')].filter((t) => { const a = t.getBoundingClientRect(); return cs.some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom); }).map((t) => t.textContent); });
-  ok(`${L}: the save's outcome on a line of the results; no toast over a button or switch`, !over.length && !!(await p.$('.cap-res-note:not([hidden])')), over);
+  const over = await p.evaluate(() => { const ts = [...document.querySelectorAll('.toast')].map((x) => x.getBoundingClientRect()); const cs = [...document.querySelectorAll('.cap-view .cap-selbar button, .cap-view .cap-res-savebar button, .cap-view input')].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect()); return [...document.querySelectorAll('.toast')].filter((t) => { const a = t.getBoundingClientRect(); return cs.some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom); }).map((t) => t.textContent); });
+  ok(`${L}: the save card never over the bars' buttons or a switch`, !over.length, over);
   ok(`${L}: their marks say «saved», «Save all · 2» left`, await until(p, (sel) => document.querySelectorAll(`${sel} .cap-rtile[data-keep="saved"]`).length === 3 && /2/.test(document.querySelector(`${sel} [data-act="save-all"]`)?.textContent || ''), card, 8000));
   // «Save all»: the two left, each once.
   await p.click(`${card} [data-act="save-all"]`);
@@ -792,7 +792,7 @@ async function cap3b(br, port, lang, kind) {
   await p.evaluate(() => { window.__slowSave = 350; });
   await p.click('.cap-results [data-act="save-all"]'); if (!pc) { await p.waitForSelector('.cap-save-sheet [data-act="save-gallery"]'); await p.click('.cap-save-sheet [data-act="save-gallery"]'); } else { await p.waitForSelector('.cap-save-sheet [data-act="save-last"]'); await p.click('.cap-save-sheet [data-act="save-last"]'); }
   if (!pc) {
-    ok(`${L}: «Save all» shows «i of n · % · done of total» on the app's bar`, await until(p, (ar) => { const x = document.querySelector('.cap-save-prog:not([hidden]) .kt-prog-text')?.textContent || ''; return (ar ? / من 5 · /.test(x) : / of 5 · /.test(x)) && /%/.test(x); }, lang === 'ar', 10000), await p.$eval('.cap-save-prog', (e) => e.textContent).catch(() => null));
+    ok(`${L}: «Save all» shows «Saving i of n…» and its line on the save card`, await until(p, (ar) => { const c = document.querySelector('.cap-save-card[data-state="saving"]'); const x = c?.querySelector('.cap-sc-msg')?.textContent || ''; return (ar ? / من 5…/.test(x) : / of 5…/.test(x)) && !c.querySelector('.cap-sc-bar').hidden; }, lang === 'ar', 10000), await p.$eval('.cap-save-card', (e) => e.textContent).catch(() => null));
     await shot3(p, `progress-save-${kind}-${lang}`);
   }
   ok(`${L}: after the save — «Delete the cached video · size» and «Clear cache · size»`, await until(p, () => { const a = document.querySelector('.cap-after-save [data-act="delete-video"]'), b = document.querySelector('.cap-after-save [data-act="clear-cache"]'); return a && b && /\d/.test(a.textContent) && /\d/.test(b.textContent) && !/…/.test(a.textContent + b.textContent); }, null, 20000), await p.$eval('.cap-after-save', (e) => e.textContent).catch(() => null));

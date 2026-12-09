@@ -156,7 +156,7 @@ export async function shareItems(paths: string[]): Promise<void> { const { share
 /** What «Save to…» did: how many files are now in the folder, which were not and why, and where. */
 export interface SaveReport { kind: 'saved' | 'none' | 'zip'; saved: number; failed: SaveFail[]; where: string;
   /** Tools 0.25.1: the place's key (keep.ts destKey), the paths really saved there, and how many were there already. */
-  key?: string; savedPaths?: string[]; skipped?: number }
+  key?: string; savedPaths?: string[]; skipped?: number; /** A computer's folder written to (its «Open folder»). */ dir?: string }
 /** One file not saved: the short reason the page says, and the technical one the save log keeps. */
 export interface SaveFail { name: string; why: string; step?: string; tech?: string }
 /** A folder «Save to…» wrote to last (a phone: the system picker's folder, its grant kept; a computer: a path). */
@@ -226,7 +226,7 @@ async function saveItemsTo0(paths0: string[], o: { dest?: SaveDest | 'pick' | 'g
   } else { if (!dest) { const d = await io.pickDir(); if (!d) return none; dest = { dir: d, name: baseOf(d) || d }; }
     const key = destKey(dest); files = only(key, files); if (!files.length) return { kind: 'saved', saved: 0, failed: [], where: dest.name, key, skipped }; }
   // A path (a computer; a phone without the provider's writer): the shell's copy, its end awaited; else one by one.
-  const dir = dest.dir!; const report = await copyInto(files, dir, o.onStep); if (report.saved) keepDest(dest); return logged({ ...report, where: dest.name, key: destKey(dest), skipped }, 'copy', dir);
+  const dir = dest.dir!; const report = await copyInto(files, dir, o.onStep); if (report.saved) keepDest(dest); return logged({ ...report, where: dest.name, key: destKey(dest), skipped, dir }, 'copy', dir);
 }
 /** A save through the phone's providers (a picked folder or the gallery), its progress heard, its answer read; a
  *  rejection's technical reason (Capacitor's code and data) kept. `notImpl`: the build has no such writer. */
