@@ -47,7 +47,7 @@ const count = (k) => S.log.filter((x) => x.k === k).length;
 // The first card of the open tab (the season's top-rated card or the first show), its box; and whether the words are drawn.
 const look = (p) => p.evaluate(() => {
   const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
-  const first = [...document.querySelectorAll('.view .rt, .view .anime-card, .view .sched-row, .view .dc-poster')].find(vis);
+  const first = [...document.querySelectorAll('.view .anime-card, .view .sched-row, .view .dc-poster')].find(vis);
   const r = first ? first.getBoundingClientRect() : null;
   const bar = [...document.querySelectorAll('.net-note.net-bar')].some(vis);
   return { box: r ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(',') : '', words: window.__words || 0, kept: window.__kept || 0, bar, note: [...document.querySelectorAll('.net-note')].filter(vis).map((e) => e.innerText.trim()).join(' | ') };
@@ -73,7 +73,7 @@ let br;
   try {
     // ---- A: fast catalogue, five switches within a minute
     S.mode = 'ok'; S.lat = 100;
-    await p.goto(p.base + '#/anime?tab=season'); await p.waitForSelector('.view .rt, .view .anime-card', { timeout: 15000 }); await settle(p, 2500);
+    await p.goto(p.base + '#/anime?tab=season'); await p.waitForSelector('.view .anime-card', { timeout: 15000 }); await settle(p, 2500);
     const box0 = (await look(p)).box; const seasons0 = count('season'); S.log = S.log.filter((x) => x.k !== 'season' && x.k !== 'schedule' && x.k !== 'discover');
     const t0 = Date.now(); const boxes = [];
     for (const tab of ['schedule', 'season', 'discover', 'season', 'schedule', 'season']) { await go(p, tab); await sleep(tab === 'season' ? 120 : 1500); if (tab === 'season') { boxes.push((await look(p)).box); await sleep(1600); boxes.push((await look(p)).box); } }
@@ -85,7 +85,7 @@ let br;
     // ---- B: a list kept from long ago, a slow catalogue (3 s)
     await p.evaluate(() => { const ix = JSON.parse(localStorage.getItem('kt.cache.animeIdx') || '{}'); for (const k of Object.keys(ix)) { ix[k].at -= 7200000; const e = JSON.parse(localStorage.getItem('kt.cache.animeList.' + k) || 'null'); if (e) { e.at -= 7200000; localStorage.setItem('kt.cache.animeList.' + k, JSON.stringify(e)); } } localStorage.setItem('kt.cache.animeIdx', JSON.stringify(ix)); });
     S.lat = 3000; await go(p, 'discover'); await sleep(300); await p.reload(); await p.waitForSelector('.view .dc-poster', { timeout: 15000 }); await sleep(3500);
-    S.log = []; await go(p, 'season'); await p.waitForSelector('.view .rt, .view .anime-card', { timeout: 5000 }); await sleep(150);
+    S.log = []; await go(p, 'season'); await p.waitForSelector('.view .anime-card', { timeout: 5000 }); await sleep(150);
     const b1 = await look(p); await sleep(700); const b2 = await look(p); await sleep(1400); const b3 = await look(p);
     ok('old list: shown at once and refreshed in the background (one request)', count('season') === 1 && !!b1.box, S.log.map((x) => x.k));
     ok('…nothing shown for the first moment (0.85 s)', !b2.bar && b2.words === 0, b2);
@@ -95,7 +95,7 @@ let br;
     // ---- C: the refresh fails — said once
     await p.evaluate(() => { const ix = JSON.parse(localStorage.getItem('kt.cache.animeIdx') || '{}'); for (const k of Object.keys(ix)) { ix[k].at -= 7200000; const e = JSON.parse(localStorage.getItem('kt.cache.animeList.' + k) || 'null'); if (e) { e.at -= 7200000; localStorage.setItem('kt.cache.animeList.' + k, JSON.stringify(e)); } } localStorage.setItem('kt.cache.animeIdx', JSON.stringify(ix)); });
     S.mode = 'fail'; S.lat = 100; await go(p, 'discover'); await sleep(200); await p.reload(); await sleep(1500);
-    await go(p, 'season'); await p.waitForSelector('.view .rt, .view .anime-card', { timeout: 5000 });
+    await go(p, 'season'); await p.waitForSelector('.view .anime-card', { timeout: 5000 });
     for (let i = 0; i < 40 && !(await look(p)).note.length; i++) await sleep(250);
     const c1 = await look(p); ok('a failed refresh: «could not refresh» said', c1.kept >= 1 && /Couldn.t refresh/.test(c1.note), c1);
     await go(p, 'schedule'); await sleep(2500); const c15 = await look(p);

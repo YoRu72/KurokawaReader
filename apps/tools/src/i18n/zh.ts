@@ -3308,7 +3308,6 @@ export const zh: Partial<Strings> = {
   streamKeepHint: "离开播放器时，如何处理流式播放留在此设备上的数据。",
   streamKeepAsk: "每次询问",
   dlOfTotal: "{a} / {b}",
-  topRatedSeason: "本季高分榜",
   animeNetCancelled: "已停止等待目录响应。",
   // (SB) A show's subtitle sources, the auto-pick and its reasons, the hand-over, the player's search
   packSources: "来源",

@@ -3308,7 +3308,6 @@ export const ko: Partial<Strings> = {
   streamKeepHint: "플레이어를 나갈 때 스트리밍 에피소드가 기기에 남긴 데이터를 어떻게 할지 정합니다.",
   streamKeepAsk: "매번 묻기",
   dlOfTotal: "{a} / {b}",
-  topRatedSeason: "이번 시즌 높은 평점",
   animeNetCancelled: "카탈로그 응답 대기를 중단했습니다.",
   // (SB) A show's subtitle sources, the auto-pick and its reasons, the hand-over, the player's search
   packSources: "소스",

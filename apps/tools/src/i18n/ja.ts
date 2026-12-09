@@ -3308,7 +3308,6 @@ export const ja: Partial<Strings> = {
   streamKeepHint: "プレーヤーを閉じたとき、ストリーミング再生で端末に残ったデータをどうするかを決めます。",
   streamKeepAsk: "毎回確認",
   dlOfTotal: "{a} / {b}",
-  topRatedSeason: "今季の高評価",
   animeNetCancelled: "カタログの応答を待つのをやめました。",
   // (SB) A show's subtitle sources, the auto-pick and its reasons, the hand-over, the player's search
   packSources: "ソース",

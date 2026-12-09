@@ -4412,7 +4412,6 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   streamKeepHint: "What happens to the data a streamed episode left on this device when you leave the player.",
   streamKeepAsk: "Ask me",
   dlOfTotal: "{a} of {b}",
-  topRatedSeason: "Top rated this season",
   animeNetCancelled: "Stopped waiting for the catalogue.",
   // (SB) A show's subtitle sources, the auto-pick and its reasons, the hand-over, the player's search
   packSources: "Sources",

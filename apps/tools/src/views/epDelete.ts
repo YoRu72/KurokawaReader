@@ -14,7 +14,7 @@ export async function deleteEpisodeSheet(got: Task, n: number, changed: () => vo
   const whole = async () => { c.close(); await getEngine().remove(got.id, true).catch((er) => toast(String((er as Error).message ?? er), 'error')); void import('../downloads/episodeCache').then((m) => m.forget(got.id)); toast(t('epDeleted', { n: localDigits(n) })); changed(); };
   const file = async () => { c.close(); try { await D.deleteTaskFile(got, fi!); void import('../downloads/episodeCache').then((m) => m.forget(got.id)); toast(t('epDeleted', { n: localDigits(n) })); } catch (er) { toast(String((er as Error).message ?? er), 'error'); } changed(); };
   c.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => c.close() }, t('cancel')),
-    ...(one ? [h('button', { type: 'button', class: 'btn text danger', onclick: () => void whole() }, t('epDeleteWhole')), h('button', { type: 'button', class: 'btn primary danger', onclick: () => void file() }, icon('trash'), t('epDeleteFileOnly'))]
+    ...(one ? [h('button', { type: 'button', class: 'btn primary danger', onclick: () => void file() }, icon('trash'), t('epDeleteFileOnly')), h('button', { type: 'button', class: 'btn text danger', onclick: () => void whole() }, t('epDeleteWhole'))]
       : [h('button', { type: 'button', class: 'btn primary danger', onclick: () => void whole() }, icon('trash'), t('epDeleteYes'))]));
 }
 

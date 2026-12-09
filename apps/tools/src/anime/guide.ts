@@ -27,14 +27,6 @@ export function fit(a: al.Anime & { tags?: { name: string; rank: number }[] }, w
   let s = 0, n = 0; for (const g of a.genres) { s += w.get(`g:${g}`) ?? 0; n++; } for (const tg of a.tags ?? []) if (tg.rank >= 50) { s += (w.get(`t:${tg.name}`) ?? 0) * (tg.rank / 100); n += 0.5; }
   return Math.round(Math.max(0, Math.min(100, 50 + (n ? (s / n) * 50 : 0))));
 }
-/** The season's best-rated shows: the catalogue's average score, ties by popularity; shows with no score yet are left
- *  out; fewer than three scored shows make no table. At most ten. */
-export function topRated(list: al.Anime[]): al.Anime[] {
-  const scored = list.filter((a) => a && typeof a.score === 'number' && a.score > 0);
-  if (scored.length < 3) return [];
-  return [...scored].sort((x, y) => (y.score ?? 0) - (x.score ?? 0) || (y.popularity ?? 0) - (x.popularity ?? 0)).slice(0, 10);
-}
-
 /* ---------- the diary ---------- */
 export interface DiaryDay { date: string; items: { id: number; title: string; cover?: string; episodes: number[]; status: string }[] }
 type Act = { createdAt: number; progress: string | null; status: string; media: { id: number; title: { userPreferred?: string }; coverImage?: { medium?: string }; duration?: number | null; genres?: string[]; studios?: { nodes: { name: string }[] } } };

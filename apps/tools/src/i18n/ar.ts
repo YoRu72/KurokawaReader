@@ -4407,7 +4407,6 @@ export const ar: Partial<Strings> = {
   streamKeepHint: "ما يكون لبيانات الحلقة المبثوثة المتروكة على هذا الجهاز عند مغادرة المشغّل.",
   streamKeepAsk: "السؤال",
   dlOfTotal: "{a} من {b}",
-  topRatedSeason: "الأعلى تقييمًا هذا الموسم",
   animeNetCancelled: "توقّف انتظار ردّ الفهرس.",
   // (SB) A show's subtitle sources, the auto-pick and its reasons, the hand-over, the player's search
   packSources: "المصادر",
