@@ -14,6 +14,9 @@
 //   streams — a film's stream picker with two stand-in add-ons and the built-in torrents: «Resume from 12:34» on top,
 //   each source's group folded by its head (kept after reopening), the filters in one row (a phone's scrolls sideways,
 //   a computer's inline), the size and language chips filtering, the order chosen and kept.
+//   cached — the same picker with a TorBox key (PC 1280×720 dark, phone 360×800 light, scale 2): the service's answer
+//   puts «TB» under the row's icon at its start (the right in Arabic) while a source is still loading, nothing moved;
+//   a row the service does not hold has none; an add-on's own «[RD+]» marker shows «RD» (outlined); readable.
 // Dark theme; shots only with --shots, names P15-*.png, taken after the opening animations; no native dialog.
 const G = require('./gapcheck.cjs'); // (the sizewalk's touch rule)
 const { chromium } = require('playwright'); const fs = require('node:fs'); const path = require('node:path'); const F = require('./homefix.cjs'); const DC = require('./dialogcheck.cjs');
@@ -277,6 +280,53 @@ async function streamWalk(br, base, lang) {
   }
 }
 
+const CTORRENTS = [
+  { name: 'Torrent\n1080p', title: 'Test.Film.2001.1080p.BluRay\n👤 40 💾 1.8 GB ⚙️ SiteA', infoHash: 'a'.repeat(40) },
+  { name: 'Torrent\n720p', title: 'Test.Film.2001.720p.WEB\n👤 12 💾 900 MB ⚙️ SiteB', infoHash: 'b'.repeat(40) },
+  { name: '[RD+] Torrent\n2160p', title: 'Test.Film.2001.2160p.WEB\n👤 7 💾 12 GB ⚙️ SiteC', infoHash: 'c'.repeat(40) },
+];
+async function cachedWalk(br, base, lang) {
+  const REPO = path.join(__dirname, '..', '..', '..', 'repo');
+  for (const vp of [{ n: 'pc', pc: true, w: 1280, h: 720, dpr: 2, ui: 'dark' }, { n: 'phone360', w: 360, h: 800, dpr: 2, ui: 'light' }]) {
+    const tag = `${lang} ${vp.n} cached`;
+    const { ctx, p } = await openPage(br, { ...vp, lang, settings: { uiMode: vp.ui, addons: ['player', 'anime', 'tv', 'debrid'], addonSettings: { debrid: { torboxKey: 'tb-test' } }, playerWith: 'app' } });
+    await ctx.route(/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/main\/repo\/(.*)/, (r) => { const f = path.join(REPO, r.request().url().split('/main/repo/')[1].split('?')[0]); if (!fs.existsSync(f)) return r.fulfill({ status: 404, headers: F.cors, body: '' }); r.fulfill({ body: fs.readFileSync(f), contentType: 'text/plain', headers: F.cors }); });
+    let slow = null; const asked = [];
+    await ctx.route(/example\.test\//, async (r) => { const u = new URL(r.request().url()); if (u.pathname.endsWith('/manifest.json')) return r.fulfill({ headers: F.cors, json: { id: 'test.other', name: 'Other source', version: '1.0.0', resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: [] } }); await new Promise((res) => { slow = res; setTimeout(res, 6000); }); return r.fulfill({ headers: F.cors, json: { streams: [{ name: 'Other 1080p', title: 'Other copy 1080p\n💾 1.2 GB', url: 'https://other.example.test/o.mp4' }] } }); });
+    await ctx.route(/torrentio\.strem\.fun\//, (r) => r.fulfill({ headers: F.cors, json: { streams: CTORRENTS } }));
+    await ctx.route(/api\.torbox\.app\//, async (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: F.cors }); const hs = new URL(r.request().url()).searchParams.getAll('hash'); asked.push(...hs); await new Promise((res) => setTimeout(res, 1500)); r.fulfill({ headers: F.cors, json: { success: true, data: Object.fromEntries(hs.map((h) => [h, h === 'a'.repeat(40) ? { hash: h } : null])) } }); });
+    await ctx.route(/v3-cinemeta\.strem\.io\/meta\/movie\//, (r) => r.fulfill({ headers: F.cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Test Film', genres: ['Drama'], year: '2001' } } }));
+    await p.goto(`${base}#/settings/anime`); await p.waitForSelector('.repo-add input'); await p.waitForTimeout(500);
+    await p.fill('.repo-add input', 'https://other.example.test/manifest.json'); await p.click('.repo-add button'); await p.waitForFunction(() => document.body.innerText.includes('Other source'), null, { timeout: 20000 }); await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
+    await p.evaluate(() => { location.hash = '#/tv/movie/tt0000777'; }); await p.waitForSelector('.tv-movie'); await p.locator('.tv-movie .btn.text').first().click();
+    const G0 = '.stream-group[data-source="builtin:torrents"]';
+    await p.waitForSelector(`${G0} .result-row`, { timeout: 15000 });
+    // (Measured against the list, once the sheet's opening animation is over: TorBox answers 1.5 s after it is asked.)
+    const rects = () => p.$$eval(`${G0} .result-row`, (rs) => rs.map((r) => { const l = r.closest('.stream-list').getBoundingClientRect(); const b = r.getBoundingClientRect(); const t = r.querySelector('.result-title').getBoundingClientRect(); return [r.querySelector('.result-title').textContent, Math.round(b.top - l.top), Math.round(b.height), Math.round(t.left - l.left), Math.round(t.right - l.left)].join('|'); }));
+    await p.waitForTimeout(800); const early = !(await p.$('.t-cached.checked')); const before = await rects();
+    await p.waitForSelector('.stream-lead .t-cached.checked', { timeout: 15000 });
+    const after = await rects(); const loading = !!(await p.$('.stream-group.s-loading'));
+    ok(`${tag}: TorBox's answer shows while a source is still loading`, loading && asked.length >= 3, { loading, asked: asked.length });
+    ok(`${tag}: nothing moved or re-ordered when it came`, early && JSON.stringify(before) === JSON.stringify(after), { before, after });
+    const rowInfo = await p.$$eval(`${G0} .result-row`, (rs) => rs.map((r) => { const b = r.querySelector('.t-cached'); const t = r.querySelector('.result-title').getBoundingClientRect(); const rr = r.getBoundingClientRect(); const bb = b?.getBoundingClientRect(); const cs = b ? getComputedStyle(b) : null;
+      return { title: r.querySelector('.result-title').textContent, badge: b?.textContent ?? '', checked: !!b?.classList.contains('checked'), label: b?.getAttribute('aria-label') ?? '', side: bb ? (bb.right <= t.left + 1 ? 'left' : bb.left >= t.right - 1 ? 'right' : 'over') : '', inside: bb ? bb.bottom <= rr.bottom + 1 && bb.top >= rr.top - 1 : true, fg: cs?.color, bg: cs?.backgroundColor }; }));
+    const by = (re) => rowInfo.find((x) => re.test(x.title)) ?? {};
+    const a = by(/1080p/), b = by(/720p/), c = by(/2160p/);
+    ok(`${tag}: the cached row says «TB», named in full for a screen reader`, a.badge === 'TB' && a.checked && /TorBox/.test(a.label), a);
+    ok(`${tag}: a row TorBox does not hold has no badge`, b.badge === '', b);
+    ok(`${tag}: the add-on's own «[RD+]» marker: «RD», outlined (not checked)`, c.badge === 'RD' && !c.checked, c);
+    const side = lang === 'ar' ? 'right' : 'left';
+    ok(`${tag}: the badge at the row's start (${side}), inside the row`, [a, c].every((x) => x.side === side && x.inside), [a.side, c.side, a.inside, c.inside]);
+    const lum = (s) => { const [r, g, bl] = (s.match(/[\d.]+/g) || []).map(Number).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+    const ratio = (x) => { const l1 = lum(x.fg), l2 = lum(x.bg); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    ok(`${tag}: readable (${vp.ui}): contrast 4.5:1 at least`, [a, c].every((x) => ratio(x) >= 4.5), [a, c].map((x) => [x.fg, x.bg, ratio(x).toFixed(2)]));
+    ok(`${tag}: no horizontal overflow`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    if (SHOTS) { await p.waitForTimeout(400); await p.screenshot({ path: path.join(SHOTS, `W2-cached-${vp.n}-${lang}.png`) }); }
+    slow?.(); ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
+    await ctx.close();
+  }
+}
+
 (async () => {
   const web = F.serve(); const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
   for (const lang of LANGS) {
@@ -285,6 +335,7 @@ async function streamWalk(br, base, lang) {
     if (on('theme')) await themeWalk(br, base, lang);
     if (on('reorder')) await reorderWalk(br, base, lang);
     if (on('streams')) await streamWalk(br, base, lang);
+    if (on('cached')) await cachedWalk(br, base, lang);
   }
   await br.close(); web.close();
   console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);

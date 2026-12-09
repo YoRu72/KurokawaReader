@@ -7,7 +7,10 @@
 // group with its reason; copies merged inside a group (not across); every field and hint of an entry (proxy request
 // headers with Range dropped, file name and size, hash, binge group); quality, size and codec read from the text and
 // the size badge; the list choices (order, lowest quality, how many, per quality, size range, codecs); a search
-// joined, reused for fifteen minutes, dropped when empty, twelve at most, started over when refreshed.
+// joined, reused for fifteen minutes, dropped when empty, twelve at most, started over when refreshed; the debrid
+// cache checks beside it (none without a key; TorBox asked in batches of 25, at most once per 1.5 s, each hash once;
+// answers on the streams of a partial list without a redraw of the groups; stopped when the list closes; a failure
+// silent).
 const path = require('node:path'); const nodeCrypto = require('node:crypto'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src');
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
@@ -17,7 +20,7 @@ const STUBS = {
   http: `export const request = (u, i) => globalThis.__net(u, i || {}); export const addonFetch = () => async () => { throw new Error('no'); };`,
   settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p);`,
   native: `export const nativePlatform = () => 'android'; export const ktPlugin = () => null; export const listen = () => {}; export const openExternal = () => {};`,
-  addons: `export const loadIndex = async () => ({ addons: [] }); export const installed = () => false;`,
+  addons: `export const loadIndex = async () => ({ addons: globalThis.__ix ?? [] }); export const installed = () => false; export const addonSettings = (e) => ({ ...(globalThis.__settings.addonSettings[e.id] ?? {}) });`,
   anilist: `export const idsOf = () => ({}); export const titlesOf = () => [];`,
   'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
   'anime/pluginHost': `export const callPlugin = (c) => globalThis.__call(c);`,
@@ -46,7 +49,10 @@ const answers = {
   beta: [{ name: 'Beta 4K', title: 'Show S01E02 4K AV1 3,5 GB', url: 'https://cdn.beta.example.test/4k.mkv', behaviorHints: { notWebReady: true } }, { name: 'Alpha 1080p', title: 'the same hash as Alpha\'s, another source', infoHash: HASH('a'), fileIdx: 2 }],
   builtin: [{ name: 'Built\n1080p', title: 'Show.S01E02.1080p\n👤 50 💾 1.4 GB ⚙️ Site', infoHash: HASH('b'), fileIdx: 0, behaviorHints: { filename: 'Show.S01E02.1080p.mkv' } }],
 };
+const tb = []; let tbFail = false;
 globalThis.__net = async (u) => {
+  if (u.startsWith('https://api.torbox.app/')) { const hs = new URL(u).searchParams.getAll('hash'); tb.push({ at: Date.now(), hs }); await new Promise((r) => setTimeout(r, 5)); if (tbFail) return { status: 500, url: u, headers: {}, body: '' }; return { status: 200, url: u, headers: {}, body: JSON.stringify({ success: true, data: Object.fromEntries(hs.map((h) => [h, h === HASH('a') || h === HASH('b') || h === HASH('1') ? { hash: h } : null])) }) }; }
+  if (/real-debrid|alldebrid|premiumize/.test(u)) { asked.push(u); return { status: 500, url: u, headers: {}, body: '' }; }
   asked.push(u); inFlight++; maxInFlight = Math.max(maxInFlight, inFlight);
   try {
     const host = /^https:\/\/([^/]+)/.exec(u)?.[1] ?? '';
@@ -171,6 +177,55 @@ globalThis.__call = async (c) => { pluginCalls++; await new Promise((r) => setTi
   const sc = await G.gather(ep); await sc.done;
   ok('the choices are applied in the gathering, for every kind of source', sc !== s4 && sc.groups.find((g) => g.name === 'Alpha').items.every((x) => !x.resolution || x.resolution >= 1080) && sc.groups[0].items.length === 1 && sc.groups.find((g) => g.name === 'Alpha').items[0].resolution === 2160, sc.groups.find((g) => g.name === 'Alpha').items.map((x) => x.resolution));
   delete globalThis.__settings.streamChoice;
+
+  // ---------- debrid cache checks ----------
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  G.clearSessions(); tb.length = 0; asked.length = 0;
+  const watch = (x) => { const seen = []; const off = x.subscribe((y) => seen.push({ v: y.version, cached: y.items().filter((i) => i.cached?.torbox).length, loading: y.groups.filter((g) => g.state === 'loading').length })); return { seen, off }; };
+  let nk = await G.gather(ep); let w = watch(nk); await nk.done; await wait(1700);
+  ok('no debrid key: no cache check, nothing marked', tb.length === 0 && !asked.some((u) => /torbox|debrid|premiumize/.test(u)) && nk.items().every((i) => eq(i.cached, {})), tb);
+  w.off();
+  const PACK = Array.from({ length: 30 }, (_, i) => ({ name: `Pack ${i}`, title: `Show S01E02 1080p #${i}`, infoHash: (i + 16).toString(16).repeat(20) }));
+  PACK[0].infoHash = HASH('1'); const betaSave = answers.beta; answers.beta = [...betaSave, ...PACK];
+  globalThis.__ix = [{ id: 'debrid' }]; globalThis.__settings.addons = ['debrid']; globalThis.__settings.addonSettings.debrid = { torboxKey: 'tb-key', realdebridKey: 'rd-key' };
+  G.clearSessions(); tb.length = 0; asked.length = 0;
+  const ck = await G.gather(ep); w = watch(ck); await ck.done; await wait(1700);
+  const all = new Set(ck.items().flatMap((i) => (i.infoHash ? [i.infoHash] : [])));
+  const flat = tb.flatMap((x) => x.hs);
+  ok('with a TorBox key: every hash asked, each once', flat.length === all.size && new Set(flat).size === flat.length, [flat.length, all.size]);
+  ok('in batches of 25 at most', tb.every((x) => x.hs.length <= 25) && tb.some((x) => x.hs.length === 25), tb.map((x) => x.hs.length));
+  const rounds = [...new Set(tb.map((x) => Math.round(x.at / 50)))].length; const gaps = tb.slice(1).map((x, i) => x.at - tb[i].at).filter((d) => d > 50);
+  ok('at most once per 1.5 s: the first source\'s hashes at once, the rest together after the gap', tb[0].hs.length < 3 && rounds === 2 && gaps.every((d) => d >= 1490), { first: tb[0].hs.length, gaps, rounds });
+  ok('Real-Debrid (its door closed) asks nothing', !asked.some((u) => /real-debrid/.test(u)));
+  const first = w.seen.find((x) => x.cached > 0);
+  ok('the answer comes on a partial list (sources still loading), without a new groups version', !!first && first.loading > 0 && w.seen.some((x, i) => i > 0 && x.cached > 0 && x.v === w.seen[i - 1].v && w.seen[i - 1].cached === 0), w.seen.slice(0, 8));
+  const byHash = (h) => ck.items().filter((i) => i.infoHash === h);
+  ok('cached and not cached marked per service', byHash(HASH('a')).every((i) => i.cached.torbox === true) && byHash(HASH('b'))[0].cached.torbox === true && byHash(HASH('c'))[0].cached.torbox === undefined && byHash(HASH('1'))[0].cached.torbox === true && !('realdebrid' in byHash(HASH('a'))[0].cached), byHash(HASH('c'))[0].cached);
+  w.off(); const n1 = tb.length; w = watch(ck); await wait(300); w.off();
+  ok('the list opened again: nothing asked again', tb.length === n1, tb.length - n1);
+  answers.beta = betaSave;
+  // stopped when the list closes; asked again on reopening; a failure silent
+  const realSvc = G.cacheHooks.services; let calls = []; let aborted = 0;
+  G.cacheHooks.services = async () => [{ id: 'torbox', name: 'TorBox', cacheCheck: (hs, signal) => { calls.push(hs); return new Promise((res) => signal.addEventListener('abort', () => { aborted++; res({ ok: false, code: 'aborted', status: 0 }); })); } }];
+  G.clearSessions(); const ab = await G.gather(ep); w = watch(ab); await wait(40);
+  const asked1 = calls[0]?.length ?? 0; w.off(); await wait(20);
+  ok('the list closed: the check in flight aborted', calls.length === 1 && aborted === 1, { calls: calls.length, aborted });
+  w = watch(ab); await wait(1600);
+  ok('reopened: the hashes not answered asked again', calls.length === 2 && calls[1].length >= asked1, calls.map((x) => x.length));
+  ab.cancel(); await wait(10);
+  ok('a cancelled search stops its checks', aborted === 2, aborted);
+  for (const bad of [async () => { throw new Error('boom'); }, async () => ({ ok: false, code: 'network', status: 0 })]) {
+    let told = 0; G.cacheHooks.services = async () => [{ id: 'torbox', name: 'TorBox', cacheCheck: bad }];
+    G.clearSessions(); const f1 = await G.gather(ep); const off = f1.subscribe(() => told++); await f1.done; await wait(50); off();
+    ok('a failed check is silent: the list whole, nothing marked', f1.groups.filter((g) => g.state === 'done').length === 3 && f1.items().length > 0 && f1.items().every((i) => eq(i.cached, {})) && told >= 5, [f1.groups.map((g) => g.state), told, f1.items().map((i) => i.cached)]);
+  }
+  G.cacheHooks.services = async () => { throw new Error('no services'); };
+  G.clearSessions(); const f2 = await G.gather(ep); const off2 = f2.subscribe(() => undefined); await f2.done; await wait(30); off2();
+  ok('the services not readable: silent too', f2.items().length > 0);
+  tbFail = true; G.cacheHooks.services = realSvc; G.clearSessions(); tb.length = 0;
+  const f3 = await G.gather(ep); const off3 = f3.subscribe(() => undefined); await f3.done; await wait(60); off3();
+  ok('TorBox answering 500: silent, nothing marked', tb.length > 0 && f3.items().every((i) => !i.cached.torbox));
+  tbFail = false; globalThis.__ix = []; globalThis.__settings.addons = []; G.clearSessions();
 
   // ---------- anime ----------
   G.clearSessions(); asked.length = 0;

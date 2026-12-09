@@ -7,6 +7,7 @@ import { getSettings } from '../settings';
 import { parseFilename } from '../anime/anitomy';
 import type { TorrentResult } from '../anime/providers';
 import type { TvKind } from './cinemeta';
+import { releaseCached } from '../streams/cached';
 
 /** The sites it can read: their ids as its configuration string spells them (shown as «Torrent site N», never by name). */
 export const PROVIDERS: [string, string][] = ['yts', 'eztv', 'rarbg', '1337x', 'thepiratebay', 'kickasstorrents', 'torrentgalaxy', 'magnetdl', 'horriblesubs', 'nyaasi', 'tokyotosho', 'anidex', 'nekobt', 'rutor', 'rutracker', 'comando', 'bludv', 'torrent9', 'ilcorsaronero', 'mejortorrent', 'wolfmax4k', 'cinecalidad', 'besttorrents'].map((id) => [id, id]);
@@ -45,7 +46,7 @@ export function parseStream(st: Stream): TvRelease | null {
   const langs = lines.slice(1).find((l) => /[\u{1F1E6}-\u{1F1FF}]/u.test(l) && !/👤|💾/.test(l));
   const p = parseFilename(file ?? title);
   return { title, file, link: hash ? `magnet:?xt=urn:btih:${hash}&dn=${encodeURIComponent(title)}${trackers}` : st.url!, hash, size: st.behaviorHints?.videoSize || packSize, packSize, seeders: seeds, leechers: 0, downloads: 0,
-    accuracy: 'high', provider, resolution: res, group: p.group, fileIdx: st.fileIdx, url: st.url, languages: langs, cached: !!st.url || /\[(RD|AD|PM|TB|DL|OC|PIO|ED|HL)\+\]/.test(st.name ?? '') };
+    accuracy: 'high', provider, resolution: res, group: p.group, fileIdx: st.fileIdx, url: st.url, languages: langs, cached: releaseCached(st) };
 }
 /** A film's (`tt…`) or an episode's (`tt…:season:episode`) releases. */
 export async function streams(type: TvKind, id: string): Promise<TvRelease[]> {

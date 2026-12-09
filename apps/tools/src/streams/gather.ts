@@ -4,7 +4,9 @@
 // (copies inside a group merged, the stream-list choices applied), a failure a group with its reason. Groups go in
 // the user's order of sources — the built-in torrents first, plugins last in the order they answered. A search is
 // kept as a session: the same title asked again joins the running one, or reuses a finished one with results for
-// fifteen minutes (twelve at most; a forced refresh starts over).
+// fifteen minutes (twelve at most; a forced refresh starts over). While someone looks at the list, each debrid service
+// with a key is asked which hashes it holds (Harbor's pipeline.ts): beside the sources, at most once per 1.5 s per
+// service, each hash once; the answers marked on the streams as they come, a failure silent.
 import { request } from '../http';
 import { getSettings } from '../settings';
 import { providers, syncBuiltins, runProvider, servesStreams, type AnimeQuery, type ProviderEntry } from '../anime/providers';
@@ -12,6 +14,7 @@ import { noteHealth } from '../anime/addonHealth';
 import { applyChoice, normalizeChoice, type ChoicePrefs } from './filters';
 import { parseStreamEntry, fromRelease, supportsStream, streamUrl, videoIdFor, type StreamItem, type SourceKind } from './parse';
 import { streamHooks } from './hooks';
+import type { Debrid, DebridId } from '../debrid';
 
 export interface TitleTarget { kind: 'title'; type: 'movie' | 'series'; metaId: string; season?: number; episode?: number; videoId?: string; tmdbId?: number }
 export interface AnimeTarget { kind: 'anime'; query: AnimeQuery }
@@ -23,7 +26,10 @@ export interface Session {
   /** Nothing to ask: no source at all, or none that serves this title. */
   readonly empty: 'none' | 'incompatible' | null;
   readonly loading: boolean; readonly cancelled: boolean; readonly done: Promise<void>;
-  /** Told after each group's change (and once at the start). */
+  /** Counts the groups' changes (not the cache answers, which only mark streams already there). */
+  readonly version: number;
+  /** Told after each group's change and each cache answer (and once at the start). While anyone listens, the
+   *  debrid services are asked which hashes they hold. */
   subscribe(fn: (s: Session) => void): () => void;
   /** Every stream, group by group in order. */
   items(): StreamItem[];
@@ -33,6 +39,10 @@ export interface Session {
 export const SOURCE_TIMEOUT = 35_000;
 export const SESSION_TTL = 15 * 60_000; export const MAX_SESSIONS = 12;
 export const BUILTIN_ID = 'builtin:torrents';
+/** The least time between two cache checks of one service (ms). */
+export const CACHE_CHECK_GAP = 1500;
+/** The services asked for cached hashes (those with a key; a test puts its own). */
+export const cacheHooks: { services: () => Promise<Debrid[]> } = { services: async () => (await import('../debrid')).debridServices() };
 const withTimeout = <T>(p: Promise<T>, ms: number, what: string): Promise<T> => { let tm: ReturnType<typeof setTimeout>; return Promise.race([p, new Promise<T>((_, rej) => { tm = setTimeout(() => rej(new Error(`${what}: timed out`)), ms); })]).finally(() => clearTimeout(tm)); };
 export const choicePrefs = (): ChoicePrefs => normalizeChoice(getSettings().streamChoice);
 const kindOf = (p: ProviderEntry): SourceKind => (p.format === 'plugin' ? 'plugin' : p.format === 'stremio' ? 'addon' : 'provider');
@@ -123,16 +133,61 @@ export async function gather(t: Target, opt: { fresh?: boolean; builtin?: boolea
     if (t.kind === 'title') streamHooks.recordWhere?.(t.metaId, s.groups.filter((g) => g.state === 'done' && g.items.length && (g.kind === 'addon' || g.kind === 'plugin')).map((g) => g.name)); });
   return s;
 }
+/** A search's cache checks: per service the hashes asked and answered, the last ask, one at a time. */
+function cacheChecks(groups: Group[], tell: () => void) {
+  interface Svc { checked: Set<string>; answer: Map<string, boolean>; at: number; timer?: ReturnType<typeof setTimeout>; busy: boolean; again: boolean }
+  const st = new Map<DebridId, Svc>(); let services: Promise<Debrid[]> | null = null; let ac: AbortController | null = null; let dead = false;
+  const hashes = () => [...new Set(groups.flatMap((g) => g.items.flatMap((i) => (i.infoHash ? [i.infoHash.toLowerCase()] : []))))];
+  /** The answers put on the streams; whether any changed. */
+  const mark = (items: StreamItem[]): boolean => {
+    let changed = false;
+    for (const it of items) {
+      const h = it.infoHash?.toLowerCase(); if (!h) continue;
+      for (const [id, x] of st) { const v = x.answer.get(h); if (v !== undefined && (it.cached ??= {})[id] !== v) { it.cached[id] = v; changed = true; } }
+    }
+    return changed;
+  };
+  const run = async (d: Debrid, x: Svc): Promise<void> => {
+    const fresh = hashes().filter((h) => !x.checked.has(h)); if (!fresh.length || !ac) return;
+    const signal = ac.signal; for (const h of fresh) x.checked.add(h); x.at = Date.now();
+    let r: Awaited<ReturnType<Debrid['cacheCheck']>> | null = null;
+    try { r = await d.cacheCheck(fresh, signal); } catch { /* silent */ }
+    // (Stopped half way: those hashes are asked again when the list is open again.)
+    if (signal.aborted) { for (const h of fresh) x.checked.delete(h); return; }
+    if (!r?.ok) return;
+    // (Only «cached» is put on a stream: a service that cannot tell — Real-Debrid — answers nothing, not «no».)
+    for (const h of fresh) if (r.data[h] === true) x.answer.set(h, true);
+    if (mark(groups.flatMap((g) => g.items))) tell();
+  };
+  const schedule = (): void => {
+    if (dead || !ac) return;
+    void (services ??= cacheHooks.services().catch(() => [])).then((list) => {
+      if (!ac) return;
+      for (const d of list) {
+        let x = st.get(d.id); if (!x) st.set(d.id, (x = { checked: new Set(), answer: new Map(), at: 0, busy: false, again: false }));
+        const y = x; if (y.busy || y.timer) { y.again = true; continue; }
+        y.timer = setTimeout(() => { y.timer = undefined; y.again = false; y.busy = true; void run(d, y).finally(() => { y.busy = false; if (y.again) schedule(); }); }, y.at ? Math.max(0, CACHE_CHECK_GAP - (Date.now() - y.at)) : 0);
+      }
+    });
+  };
+  const stop = (): void => { ac?.abort(); ac = null; for (const x of st.values()) { clearTimeout(x.timer); x.timer = undefined; x.again = false; } };
+  return {
+    mark, schedule, stop,
+    start(): void { if (dead || ac) return; ac = new AbortController(); schedule(); },
+    kill(): void { dead = true; stop(); },
+  };
+}
 function start(t: Target, key: string, sources: Source[], empty: Session['empty'], prefs: ChoicePrefs): Session {
   const groups: Group[] = sources.map((x) => ({ id: x.id, name: x.name, kind: x.kind, order: x.order, state: 'loading', items: [] }));
-  const fns = new Set<(s: Session) => void>(); let cancelled = false; let pending = sources.length; let arrived = 0;
+  const fns = new Set<(s: Session) => void>(); let cancelled = false; let pending = sources.length; let arrived = 0; let version = 0;
   const sort = () => groups.sort((a, b) => a.order - b.order);
   const tell = () => { for (const f of [...fns]) { try { f(self); } catch { /* a listener's own trouble */ } } };
+  const checks = cacheChecks(groups, tell);
   const finish = (g: Group, items: StreamItem[] | null, err?: unknown) => {
     if (cancelled) return;
     if (g.kind === 'plugin') g.order = PLUGIN_ORDER + arrived++;
-    if (items) { g.items = settleGroup(items, prefs); g.state = 'done'; } else { g.state = 'failed'; g.error = String((err as Error)?.message ?? err ?? '').replace(/^Error:\s*/, '').slice(0, 160) || 'failed'; }
-    pending--; sort(); tell();
+    if (items) { g.items = settleGroup(items, prefs); g.state = 'done'; checks.mark(g.items); } else { g.state = 'failed'; g.error = String((err as Error)?.message ?? err ?? '').replace(/^Error:\s*/, '').slice(0, 160) || 'failed'; }
+    pending--; version++; sort(); tell(); if (items?.length) checks.schedule();
   };
   const done = Promise.all(sources.map(async (x, i) => {
     const g = groups.find((y) => y.id === x.id) ?? groups[i];
@@ -142,10 +197,11 @@ function start(t: Target, key: string, sources: Source[], empty: Session['empty'
   sort();
   const self: Session = {
     key, target: t, groups, empty,
-    get loading() { return !cancelled && pending > 0; }, get cancelled() { return cancelled; }, done,
-    subscribe(fn) { fns.add(fn); try { fn(self); } catch { /* none */ } return () => fns.delete(fn); },
+    get loading() { return !cancelled && pending > 0; }, get cancelled() { return cancelled; }, get version() { return version; }, done,
+    // (The cache checks run while anyone listens: the list closed, they stop.)
+    subscribe(fn) { fns.add(fn); try { fn(self); } catch { /* none */ } checks.start(); return () => { fns.delete(fn); if (!fns.size) checks.stop(); }; },
     items: () => groups.flatMap((g) => g.items),
-    cancel() { cancelled = true; fns.clear(); },
+    cancel() { cancelled = true; fns.clear(); checks.kill(); },
   };
   return self;
 }

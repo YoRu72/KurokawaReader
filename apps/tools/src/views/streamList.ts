@@ -14,6 +14,8 @@ import { normalizeChoice, type ChoicePrefs } from '../streams/filters';
 import { openExternal } from '../native';
 import { gather, type Target, type Session, type Group } from '../streams/gather';
 import { sizeBadge, playbackId, type StreamItem } from '../streams/parse';
+import { cachedBadge, cachedOn } from '../streams/cached';
+import { DEBRID_NAMES } from '../debrid';
 
 export interface StreamListOpts {
   title: string; target: Target;
@@ -75,16 +77,27 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     const sz = sizeBadge(s.size); if (sz) tag('t-size', localDigits(sz));
     const pack = (s.release as { packSize?: number }).packSize; if (pack && pack !== s.size) tag('t-pack', `${t('tvPack')} ${localDigits(sizeBadge(pack))}`);
     if (s.codec) tag('t-codec', s.codec === 'hevc' ? 'HEVC' : s.codec === 'av1' ? 'AV1' : 'H.264');
-    if ((s.release as { cached?: boolean }).cached || /\[[A-Z]{2,3}\+\]/.test(s.name ?? '')) tag('good t-cached', t('tvCached'));
     if (s.seeders) tag('t-seeds', `↑${localDigits(s.seeders)}`);
     return out;
   };
+  // (Cached on a debrid service: a short label under the row's icon, at its start — the services' answers come while
+  // the list is open and are put on the rows in place, nothing moved or redrawn; else the add-on's own marker.)
+  const leads = new Map<StreamItem, HTMLElement>();
+  const setCached = (el: HTMLElement, s: StreamItem) => {
+    const b = cachedBadge(s) ?? ((s.release as { cached?: boolean }).cached ? { short: [], checked: false } : null);
+    const k = b ? `${b.checked}:${b.short.join()}` : ''; if ((el.dataset.cached ?? '') === k) return;
+    el.dataset.cached = k; el.querySelector('.t-cached')?.remove(); if (!b) return;
+    const names = b.checked ? cachedOn(s).map((id) => DEBRID_NAMES[id]) : b.short;
+    const what = names.length ? t('tvCachedOn', { service: names.join(', ') }) : t('tvCached');
+    el.append(h('span', { class: `rel-tag t-cached${b.checked ? ' checked' : ''}`, role: 'img', title: what, 'aria-label': what, dir: 'ltr' }, (b.short[0] ?? '✓') + (b.short.length > 1 ? '+' : '')));
+  };
+  const lead = (s: StreamItem) => { const el = h('span', { class: 'stream-lead' }, icon(s.url ? 'link' : 'magnet')); setCached(el, s); leads.set(s, el); return el; };
   const row = (s: StreamItem) => {
     const last = !!lastId && playbackId(s) === lastId;
     const label = s.release.title || s.title || s.name || s.sourceName;
     const sub = [s.name && s.name !== label ? s.name.replace(/\s+/g, ' ') : '', name({ kind: s.sourceKind, name: s.sourceName } as Group), (s.release as { languages?: string }).languages ?? ''].filter(Boolean).join(' · ');
     const main = h('button', { type: 'button', class: 'result-row' + (last ? ' last-used' : ''), onclick: () => void add(s, !s.url && o.canPick()) },
-      icon(s.url ? 'link' : 'magnet'), h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, label),
+      lead(s), h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, label),
         h('span', { class: 'rel-tags', dir: 'ltr' }, ...badges(s), ...(last ? [h('span', { class: 'rel-tag t-last' }, o.last?.pct ? t('streamLastPct', { p: localDigits(o.last.pct) }) : t('streamLast'))] : [])),
         h('small', { class: 'src' }, sub)));
     onLongPress(main, (ev) => menu(s, ev));
@@ -103,6 +116,7 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     if (s.url || s.infoHash) item('download', t('download'), () => void add(s, false));
   };
   const draw = () => {
+    leads.clear();
     const groups = [...(session?.groups ?? []), ...extra];
     srcChips.replaceChildren(...(groups.length > 1 ? [h('button', { type: 'button', class: 'chip small' + (!only ? ' on' : ''), onclick: () => { only = ''; draw(); } }, t('streamAllSources')),
       ...groups.map((g) => h('button', { type: 'button', class: 'chip small' + (only === g.id ? ' on' : '') + (g.state === 'failed' ? ' failed' : ''), onclick: () => { only = only === g.id ? '' : g.id; draw(); } }, name(g)))] : []));
@@ -127,11 +141,14 @@ export function streamListSheet(o: StreamListOpts): StreamList {
       const why = session?.empty === 'none' ? t('streamNoSources') : session?.empty === 'incompatible' ? t('streamNoCompatible') : groups.length && groups.every((g) => g.state === 'failed') ? t('streamAllFailed') : t('noResults');
       els.push(h('p', { class: 'empty small' }, why));
     }
-    list.replaceChildren(...els);
+    list.replaceChildren(...els); drawn = session?.version ?? -1;
   };
+  let drawn = -1;
+  /** A change: the groups' (drawn again) or only cache answers (the badges put on the rows there). */
+  const update = () => { if (session && session.version === drawn) { for (const [s, el] of leads) if (el.isConnected) setCached(el, s); else leads.delete(s); } else draw(); };
   async function load(fresh: boolean) {
-    off?.(); off = null; list.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner' })));
-    try { session = await gather(o.target, { fresh }); off = session.subscribe(() => draw()); }
+    off?.(); off = null; drawn = -1; list.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner' })));
+    try { session = await gather(o.target, { fresh }); off = session.subscribe(() => update()); }
     catch (e) { list.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); }
   }
   void load(false);
