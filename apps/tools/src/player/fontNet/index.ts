@@ -1,0 +1,137 @@
+// Online fonts: the last step of the font resolver (fontResolve.ts) — after the video's own fonts, those beside it, the
+// user's folder, the app's stored fonts and the computer's. For each family a subtitle asks for that the device does
+// not have, the enabled sources are asked in their order (queue.ts paces them), the first verified file is kept
+// (store.ts) and the player is told once through the existing «fonts ready → rebuilt once» path (the `kt-fonts-ready`
+// event subtitles.ts already handles; the subtitle track is never switched off). Never awaited by playback. Each
+// family's state is told to subscribers (a function list — no window or document listener is added here). Loaded
+// lazily, with the player; never from a start module.
+import { fetchFrom, type FetchResult, type Net } from './fetcher';
+import { makeQueue, realClock, localKeep, type Clock, type Keep, type Queue } from './queue';
+import { makeStore, type Store } from './store';
+import { normFamily, missingFor } from './normalise';
+import { SOURCES } from './sources';
+import type { Licence, SourceDef } from './source';
+
+export type FontState = 'searching' | 'saved' | 'present' | 'notFound' | 'needsUser' | 'wrongFont' | 'tooBig' | 'offline' | 'unsupported' | 'skippedLicence' | 'failed';
+export interface FamilyState { family: string; state: FontState; source?: string; licence?: Licence; host?: string; tried: { source: string; result: FetchResult | 'paused' }[] }
+export interface OnlinePrefs { enabled: boolean; sources: { id: string; on: boolean }[]; wifiOnly: boolean; skipRestricted: boolean }
+
+interface Deps {
+  net: () => Promise<Net>; clock: Clock; keep: Keep; store: Store; sources: SourceDef[];
+  prefs: () => OnlinePrefs; onReady: () => void; online: () => boolean; metered: () => boolean; isPhone: () => boolean;
+  familyNames: (b: Uint8Array) => string[]; capBytes: () => Promise<number>;
+  /** Another origin per source id (a test's stub server). */
+  origins: Record<string, string>;
+}
+
+/** The settings with their defaults: on; every source on, in the built-in order; Wi-Fi only off; trial and commercial
+ *  fonts skipped. */
+export async function onlinePrefs(): Promise<OnlinePrefs> {
+  const { getSettings } = await import('../../settings'); const o = getSettings().onlineFonts ?? {};
+  return { enabled: o.enabled !== false, sources: o.sources ?? [], wifiOnly: o.wifiOnly === true, skipRestricted: o.skipRestricted !== false };
+}
+let prefsNow: OnlinePrefs = { enabled: true, sources: [], wifiOnly: false, skipRestricted: true };
+/** The sources to ask, in the user's order (any not in his list after, on); those he turned off left out. */
+export function orderedSources(p: Pick<OnlinePrefs, 'sources'>, all: SourceDef[]): SourceDef[] {
+  const byId = new Map(all.map((s) => [s.id, s])); const out: SourceDef[] = []; const seen = new Set<string>();
+  for (const s of p.sources) { const d = byId.get(s.id); if (!d || seen.has(s.id)) continue; seen.add(s.id); if (s.on !== false) out.push(d); }
+  for (const d of all) if (!seen.has(d.id)) out.push(d);
+  return out;
+}
+
+const defaults = (): Deps => ({
+  net: async () => (await import('./appNet')).appNet(),
+  clock: realClock, keep: localKeep, store: makeStore(), sources: SOURCES,
+  prefs: () => prefsNow,
+  onReady: () => { window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); },
+  online: () => typeof navigator === 'undefined' || navigator.onLine !== false,
+  metered: () => { const c = (navigator as unknown as { connection?: { saveData?: boolean; metered?: boolean; type?: string } }).connection; return !!(c && (c.saveData || c.metered || c.type === 'cellular')); },
+  isPhone: () => !!(window as unknown as { Capacitor?: { isNativePlatform?(): boolean } }).Capacitor?.isNativePlatform?.(),
+  familyNames: () => [], capBytes: async () => (await import('../fontDir')).capMb() * (1 << 20),
+  origins: {},
+});
+let deps: Deps | null = null; let queue: Queue | null = null; let namesReady: Promise<void> | null = null;
+const D = (): Deps => (deps ??= defaults());
+const Q = (): Queue => (queue ??= makeQueue(D().clock, D().keep));
+/** (Tests) Parts handed in; the queue made again with them. */
+export function _configure(d: Partial<Deps>): void { deps = { ...D(), ...d }; queue = null; states.clear(); namesReady = Promise.resolve(); }
+export const _queue = (): Queue => Q();
+
+/* ---------- states and their listeners ---------- */
+const states = new Map<string, FamilyState>();
+const subs = new Set<(s: FamilyState) => void>();
+/** Told each family's state as it changes; returns the unsubscribe. */
+export function subscribe(fn: (s: FamilyState) => void): () => void { subs.add(fn); return () => { subs.delete(fn); }; }
+export const stateOf = (family: string): FamilyState | undefined => states.get(normFamily(family));
+export const allStates = (): FamilyState[] => [...states.values()];
+const tell = (s: FamilyState): void => { states.set(normFamily(s.family), s); for (const f of [...subs]) { try { f(s); } catch { /* one listener's fault */ } } };
+
+/* ---------- fonts in use (never removed from the cache) ---------- */
+const held = new Map<string, number>();
+/** These families are in use (a subtitle on screen) until the returned release is called. */
+export function holdFonts(families: string[]): () => void {
+  const ks = [...new Set(families.map(normFamily).filter(Boolean))]; for (const k of ks) held.set(k, (held.get(k) ?? 0) + 1);
+  let done = false; return () => { if (done) return; done = true; for (const k of ks) { const n = (held.get(k) ?? 1) - 1; if (n > 0) held.set(k, n); else held.delete(k); } };
+}
+const isHeld = (family: string): boolean => held.has(normFamily(family));
+/** The user passed a host's check page himself: it is asked again. */
+export function resumeHost(host: string): void { Q().resume(host.toLowerCase()); }
+
+/** The final state when no source had the font: a check page first (the user can act), then the most telling. */
+const RANK: FontState[] = ['skippedLicence', 'wrongFont', 'tooBig', 'unsupported', 'failed', 'notFound'];
+
+async function oneFamily(family: string, force: boolean): Promise<{ state: FontState; fresh: boolean }> {
+  const d = D(); const q = Q(); const key = normFamily(family); const p = d.prefs();
+  const tried: FamilyState['tried'] = [];
+  if (await d.store.has(family)) { await d.store.touch(family); tell({ family, state: 'present', tried }); return { state: 'present', fresh: false }; }
+  const miss = force ? null : q.missOf(key); if (miss) { tell({ family, state: miss.state as FontState, tried }); return { state: miss.state as FontState, fresh: false }; }
+  if (!d.online() || (p.wifiOnly && d.isPhone() && d.metered())) { tell({ family, state: 'offline', tried }); return { state: 'offline', fresh: false }; }
+  tell({ family, state: 'searching', tried });
+  const net = q.gate(await d.net()); let needsUser = false; let pausedHost = '';
+  const seen = new Set<FontState>();
+  for (const def of orderedSources(p, d.sources)) {
+    const origin = d.origins[def.id] ?? def.origin; const host = new URL(origin).host.toLowerCase();
+    if (q.paused(host)) { needsUser = true; pausedHost ||= host; tried.push({ source: def.id, result: 'paused' }); continue; }
+    const r = await fetchFrom(def, family, net, { familyNames: d.familyNames, maxBytes: 40 << 20, origin, skipRestricted: p.skipRestricted }).catch(() => ({ result: 'failed' as FetchResult, files: undefined, licence: undefined, host }));
+    tried.push({ source: def.id, result: r.result });
+    if (r.result === 'saved' && r.files?.length) {
+      const s = await d.store.save(r.files, { family, source: def.id, licence: r.licence ?? 'unknown' }).catch(() => ({ state: 'failed' as const, ids: [] }));
+      if (s.state === 'saved' || s.state === 'present') {
+        q.clearMiss(key); tell({ family, state: 'saved', source: def.id, licence: r.licence ?? 'unknown', host, tried });
+        void d.capBytes().then((cap) => d.store.evict(cap, isHeld)).catch(() => undefined);
+        return { state: 'saved', fresh: s.state === 'saved' };
+      }
+      seen.add(s.state === 'tooBig' ? 'tooBig' : 'failed'); continue;
+    }
+    if (r.result === 'challenge') { q.pause(host); needsUser = true; pausedHost ||= host; continue; }
+    if (r.result === 'offline') { tell({ family, state: 'offline', tried }); return { state: 'offline', fresh: false }; }
+    seen.add(r.result === 'refused' ? 'failed' : r.result === 'saved' ? 'notFound' : r.result as FontState);
+  }
+  if (needsUser) { tell({ family, state: 'needsUser', host: pausedHost, tried }); return { state: 'needsUser', fresh: false }; }
+  const state = RANK.find((s) => seen.has(s)) ?? 'notFound';
+  q.setMiss(key, state); tell({ family, state, tried });
+  return { state, fresh: false };
+}
+
+/**
+ * The fonts a subtitle (its text) or a list of families needs, fetched when missing. Resolves with each family's
+ * final state (none when the feature is off — then no request leaves the device). `force`: a day's miss set aside.
+ * Saved fonts reach the player once, after the batch.
+ */
+export async function ensureFonts(input: string[] | string, o: { force?: boolean } = {}): Promise<Record<string, FontState>> {
+  if (!deps) { prefsNow = await onlinePrefs(); namesReady ??= import('../fonts').then((F) => { D().familyNames = F.familyNames; }); await namesReady; }
+  if (!D().prefs().enabled) return {};
+  const fams = typeof input === 'string' ? await missingFor(input) : input;
+  const uniq: string[] = []; const seen = new Set<string>(); for (const f of fams) { const k = normFamily(f); if (k && !seen.has(k)) { seen.add(k); uniq.push(f); } }
+  if (!uniq.length) return {};
+  const release = holdFonts(uniq); const out: Record<string, FontState> = {}; let fresh = false;
+  try {
+    await Promise.all(uniq.map(async (f) => {
+      let mine = false;
+      const r = await Q().job(normFamily(f), () => { mine = true; return oneFamily(f, !!o.force); }).catch(() => ({ state: 'failed' as FontState, fresh: false }));
+      out[f] = r.state; if (mine && r.fresh) fresh = true;
+    }));
+  } finally { release(); }
+  if (fresh) { try { D().onReady(); } catch { /* the player gone */ } }
+  return out;
+}

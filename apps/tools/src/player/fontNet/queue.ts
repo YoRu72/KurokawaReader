@@ -1,0 +1,73 @@
+// The order of the online font fetch: at most one request a second to any one host (every request, whatever family it
+// is for, waits its turn at that host's gate, a second after the one before it started and ended), one job per family (a second ask for a family already being fetched
+// joins that job), what was found and what was not (a miss is not asked again for a day; being offline is never a
+// miss), and the hosts that answered with a check page — left alone until the user has passed it himself (or a day
+// has gone by). Clock, timers and storage are handed in, so tests run it without waiting.
+import type { Net } from './fetcher';
+
+export interface Clock { now(): number; sleep(ms: number): Promise<void> }
+export const realClock: Clock = { now: () => Date.now(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
+/** Where the cache is kept (localStorage in the app). */
+export interface Keep { get(k: string): string | null; set(k: string, v: string): void }
+export const localKeep: Keep = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* full */ } } };
+
+export const GAP_MS = 1000;
+export const MISS_MS = 24 * 3600_000;
+export const PAUSE_MS = 24 * 3600_000;
+const CACHE = 'kt.fontNet.cache';
+
+/** A miss as kept: when, and the state it ended in (shown again while it holds). */
+export interface Miss { at: number; state: string }
+interface Kept { miss: Record<string, Miss>; paused: Record<string, number> }
+
+export interface Queue {
+  /** The network with each request held at its host's gate. */
+  gate(net: Net): Net;
+  /** The job for this key: the one running, or `fn` started now. */
+  job<T>(key: string, fn: () => Promise<T>): Promise<T>;
+  /** A miss for this key still within its day. */
+  missOf(key: string): Miss | null;
+  setMiss(key: string, state: string): void;
+  clearMiss(key: string): void;
+  /** A host left alone after a check page. */
+  paused(host: string): boolean;
+  pause(host: string): void;
+  resume(host: string): void;
+  /** Requests made per host, with their times (tests read it). */
+  log: { host: string; at: number; url: string }[];
+}
+
+export function makeQueue(clock: Clock = realClock, keep: Keep = localKeep): Queue {
+  const read = (): Kept => { try { const k = JSON.parse(keep.get(CACHE) ?? 'null') as Kept | null; return { miss: k?.miss ?? {}, paused: k?.paused ?? {} }; } catch { return { miss: {}, paused: {} }; } };
+  const write = (k: Kept): void => keep.set(CACHE, JSON.stringify(k));
+  const gates = new Map<string, Promise<void>>(); const last = new Map<string, number>();
+  const jobs = new Map<string, Promise<unknown>>();
+  const log: Queue['log'] = [];
+  const hostOf = (u: string): string => { try { return new URL(u).host.toLowerCase(); } catch { return ''; } };
+  /** This host's turn: after the one before it, and at least GAP_MS after its last request. */
+  const turn = (host: string): Promise<void> => {
+    const prev = gates.get(host) ?? Promise.resolve();
+    const mine = prev.then(async () => { const t = last.get(host); if (t !== undefined) { const wait = t + GAP_MS - clock.now(); if (wait > 0) await clock.sleep(wait); } last.set(host, clock.now()); });
+    gates.set(host, mine.catch(() => undefined)); return mine;
+  };
+  /** (The next request's second counted from when this one ended too: a slow answer never brings two closer.) */
+  const done = (host: string): void => { last.set(host, Math.max(last.get(host) ?? 0, clock.now())); };
+  const q: Queue = {
+    log,
+    gate: (net) => ({
+      text: async (url) => { const h = hostOf(url); await turn(h); log.push({ host: h, at: clock.now(), url }); try { return await net.text(url); } finally { done(h); } },
+      bytes: async (url, max) => { const h = hostOf(url); await turn(h); log.push({ host: h, at: clock.now(), url }); try { return await net.bytes(url, max); } finally { done(h); } },
+    }),
+    job: <T,>(key: string, fn: () => Promise<T>): Promise<T> => {
+      const had = jobs.get(key); if (had) return had as Promise<T>;
+      const p = fn().finally(() => { if (jobs.get(key) === p) jobs.delete(key); }); jobs.set(key, p); return p;
+    },
+    missOf: (key) => { const m = read().miss[key]; return m && clock.now() - m.at < MISS_MS ? m : null; },
+    setMiss: (key, state) => { const k = read(); k.miss[key] = { at: clock.now(), state }; write(k); },
+    clearMiss: (key) => { const k = read(); if (k.miss[key]) { delete k.miss[key]; write(k); } },
+    paused: (host) => { const at = read().paused[host]; return !!at && clock.now() - at < PAUSE_MS; },
+    pause: (host) => { const k = read(); k.paused[host] = clock.now(); write(k); },
+    resume: (host) => { const k = read(); if (k.paused[host]) { delete k.paused[host]; write(k); } },
+  };
+  return q;
+}

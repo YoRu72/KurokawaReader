@@ -151,6 +151,7 @@
   "tools": {
     "gesturemath.cjs": 3,
     "placeholderfetch.cjs": 40,
+    "fontnet.cjs": 15,
     "subvalues.cjs": 40,
     "subfonts267.cjs": 30,
     "mpvbusy.cjs": 20,
