@@ -21,6 +21,7 @@ import { ratingValue } from '../tv/extras';
 import { reviewIcon } from '../anime/reviewIcon';
 import type { ShowNote } from '../anime/notes';
 import { haveSet, missingEps, type ShowIndex, type EpInfo, type EpCopy, type DiskFile } from '../anime/epIndex';
+import { onBack } from '../ui/backstack';
 
 export function animeEntryView(id: number): HTMLElement & { dispose?: () => void } {
   const body = h('div', { class: 'body anime-entry' }, h('div', { class: 'center' }, h('div', { class: 'spinner' })));
@@ -78,9 +79,59 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
   const deleteEp = async (n: number, b: EpCopy) => {
     const D = await import('./epDelete');
     const after = () => { if (b.path) goneSet.add(b.path); void refreshTasks(); };
-    if (b.kind === 'task') { const x = taskOf(b.taskId); if (x) await D.deleteEpisodeSheet(x, n, after, undefined, b.fileIdx); return; }
+    if (b.kind === 'task') { const x = taskOf(b.taskId); if (x) await D.deleteEpisodeSheet(x, n, after, undefined, b.fileIdx, canSel(n) ? () => toggleEp(n) : undefined); return; }
     if (b.path) D.deleteDiskSheet(b.path, n, after);
   };
+  /* ---------- several episodes selected (a downloaded file each), deleted together ---------- */
+  let sel: Set<number> | null = null; let lastPick = 0; let unSelBack: (() => void) | null = null;
+  const canSel = (n: number) => { const ie = ix?.eps.get(n); return !!ie?.best && (ie.state === 'downloaded' || ie.state === 'ondisk') && ie.best.state !== 'gone'; };
+  const shownEps = () => [...body.querySelectorAll<HTMLElement>('.ep-row')].map((r) => Number(r.dataset.ep));
+  const selCount = h('span', { class: 'grow', role: 'status' });
+  const selDel = h('button', { type: 'button', class: 'btn text danger small', onclick: () => void delSel() }, icon('trash'), t('epDeleteYes')) as HTMLButtonElement;
+  const selBar = h('div', { class: 'select-bar ep-selbar', hidden: true }, iconButton('close', t('cancel'), () => exitSel()), selCount,
+    h('div', { class: 'ep-sel-acts' }, h('button', { type: 'button', class: 'btn text small', onclick: () => selAll() }, t('dlSelectAll')), selDel));
+  const paintSel = () => {
+    if (sel) for (const n of sel) if (!canSel(n)) sel.delete(n);
+    root.classList.toggle('ep-selecting', !!sel); selBar.hidden = !sel;
+    for (const r of body.querySelectorAll<HTMLElement>('.ep-row')) {
+      const n = Number(r.dataset.ep); const can = canSel(n);
+      r.classList.toggle('picked', !!sel?.has(n)); r.classList.toggle('nosel', !!sel && !can);
+      if (sel && can) r.setAttribute('aria-pressed', String(sel.has(n))); else r.removeAttribute('aria-pressed');
+    }
+    if (sel) { selCount.textContent = t('dlSelected', { n: localDigits(sel.size) }); selDel.disabled = !sel.size; }
+  };
+  const exitSel = () => { sel = null; lastPick = 0; unSelBack?.(); unSelBack = null; paintSel(); };
+  /** An episode picked or let go (entering the selection); `range`: every episode shown between the last one picked and this one. */
+  const toggleEp = (n: number, range = false) => {
+    if (!canSel(n)) return;
+    if (!sel) { sel = new Set(); lastPick = 0; unSelBack = onBack(() => { if (!sel) return false; exitSel(); return true; }, 'selection', 'episode selection'); }
+    if (range && lastPick && lastPick !== n) { const lo = Math.min(lastPick, n), hi = Math.max(lastPick, n); for (const k of shownEps()) if (k >= lo && k <= hi && canSel(k)) sel.add(k); }
+    else if (sel.has(n)) sel.delete(n); else sel.add(n);
+    lastPick = n; paintSel();
+  };
+  const selAll = () => { if (!sel) return; for (const k of shownEps()) if (canSel(k)) sel.add(k); paintSel(); };
+  const delSel = async () => {
+    if (!sel?.size || !ix) return;
+    const picks = [...sel].filter(canSel).sort((x, y) => x - y).map((n) => ({ n, b: ix!.eps.get(n)!.best! })); if (!picks.length) return;
+    const size = picks.reduce((s, p) => s + (p.b.size || 0), 0);
+    const what = countEpisodes(picks.length) + (size ? ` · ${formatBytes(size)}` : '');
+    const { confirmSheet } = await import('../ui/undo');
+    if (!(await confirmSheet(t('epSelDeleteAsk', { what }), [], t('epDeleteYes')))) return;
+    const r = await (await import('./epDelete')).deleteCopies(picks, tasks);
+    for (const p of picks) if (p.b.path && r.done.includes(p.n)) goneSet.add(p.b.path);
+    exitSel();
+    const said = r.done.length ? t('epSelDeleted', { what: countEpisodes(r.done.length) }) : '';
+    if (r.failed.length) toast([said, t('epSelFailed', { what: countEpisodes(r.failed.length) })].filter(Boolean).join(' · '), 'error', 5000); else toast(said);
+    void refreshTasks();
+  };
+  const onSelKey = (e: KeyboardEvent) => {
+    if (!sel || !root.isConnected || document.querySelector('.sheet')) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); selAll(); }
+    else if (e.key === 'Delete' && sel.size) { e.preventDefault(); void delSel(); }
+  };
+  window.addEventListener('keydown', onSelKey);
+  root.append(selBar);
   const refreshTasks = async () => { tasks = await getEngine().list().catch(() => tasks); const was = ix; reindex(); if (!gone && changedStates(was, ix)) draw(); };
   /** The row's chip: what the index says of the episode, in a word or two (its details in the line under the title). */
   const stateChip = (ie: EpInfo | undefined, pc: boolean): HTMLElement | null => {
@@ -128,7 +179,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const name = ar?.title || st0?.title?.replace(/^Episode\s*\d+\s*[-–:]?\s*/i, '') || '';
     const epTitle = name ? t('epTitleN', { n: localDigits(n, 'prose'), title: name }) : t('episodeN', { n });
     const st = ie?.state ?? 'none';
-    const pic = h('span', { class: 'ep-pic none' }, h('b', { class: 'ep-pic-n' }, localDigits(n, 'prose')));
+    const pic = h('span', { class: 'ep-pic none' }, h('b', { class: 'ep-pic-n' }, localDigits(n, 'prose')), h('span', { class: 'ep-tick', 'aria-hidden': 'true' }, icon('check')));
     const url = ar?.image || st0?.thumbnail;
     if (url) artInto(pic, `u:${url}`, async () => url);
     else if ((st === 'downloaded' || st === 'ondisk') && ie?.best?.path) { const b = ie.best; artInto(pic, `ep:${b.path}:${b.size}`, () => localFrame(b.path!, b.name)); }
@@ -138,11 +189,15 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const line2 = det ? (pc ? `${det} · ${when}` : det) : [when, runtime ? t('minShort', { n: localDigits(runtime) }) : ''].filter(Boolean).join(' · ');
     const bar = ie && (st === 'downloading' || st === 'paused') ? h('div', { class: 'task-bar thin ep-prog' + (st === 'paused' ? ' paused' : '') }, h('i', { style: { width: `${Math.max(2, ie.pct ?? 0)}%` } })) : null;
     const row = h('div', { class: 'ep-row' + (seen ? ' seen' : '') + (aired ? '' : ' future') + (st === 'downloaded' || st === 'ondisk' ? ' have' : '') + (spoil ? ' spoil' : ''), dataset: { ep: String(n), state: st }, role: aired ? 'button' : undefined, tabindex: aired ? '0' : undefined,
-      onclick: (ev: Event) => { if (!aired || (ev.target as Element).closest('button')) return; episodeSheet(a!, n, epTitle, spoil ? undefined : url, () => draw(), noted, () => openNote(n)); } },
+      onclick: (ev: Event) => {
+        // (Selecting: a tap picks; on a computer Ctrl/⌘+click picks — and starts the selection —, Shift+click picks a run.)
+        const me = ev as MouseEvent; if (sel || ((me.ctrlKey || me.metaKey) && pcNow())) { ev.preventDefault(); toggleEp(n, !!sel && me.shiftKey); return; }
+        if (!aired || (ev.target as Element).closest('button')) return; episodeSheet(a!, n, epTitle, spoil ? undefined : url, () => draw(), noted, () => openNote(n)); } },
       pic,
       h('span', { class: 'grow ep-text' }, h('span', { class: 'ep-title', dir: 'auto' }, h('span', { class: 'ep-name' }, epTitle), filler ? h('span', { class: 'ep-badge filler' }, t('filler')) : null, noted ? h('span', { class: 'ep-badge note ep-narrow', title: t('noteEditEp') }, reviewIcon()) : null), h('span', { class: 'ep-line2' }, stateChip(ie, pc), h('small', { class: 'src ep-when', dir: 'auto' }, line2)), bar),
       h('span', { class: 'ep-actions' }, ...rowActions(n, aired, ie, seen, noted, epTitle)));
-    if (aired) onLongPress(row, (ev) => rowMenu(n, epTitle, ie, seen, ev, noted));
+    // (Held on a phone: a downloaded episode starts the selection with it; while selecting, a hold picks too.)
+    if (aired) onLongPress(row, (ev) => { if (sel || (!pcNow() && canSel(n))) { toggleEp(n); return; } rowMenu(n, epTitle, ie, seen, ev, noted); });
     return row;
   };
   /** The row's menu (held, or its «more» button): play, play with, download another version, delete its file, show it in Files, mark it watched. */
@@ -258,6 +313,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const linkSec = h('section', { class: 'card' }, h('h3', null, t('animeLinks')), h('div', { class: 'chips' }, ...links.map((l) => h('a', { class: 'chip', href: l.url, target: '_blank', rel: 'noopener' }, icon('external'), l.site))));
     const notesSec = NV ? NV.notesCard(a, notes, notesChanged) : null;
     body.replaceChildren(...[head, track, syn, epsSec, notesSec, relSec, linkSec].filter((x): x is HTMLElement => !!x));
+    paintSel();
   };
   // (A save is never silent: «Saving…» when it takes a moment, then whether it was sent or kept to be sent.)
   const saveEntry = async (entry: AlEntry) => { if (!a) return; const slow = window.setTimeout(() => toast(t('animeSaving')), 400); try { const r = await al.saveOrQueue(a.id, entry, a.entry ?? null); a.entry = r.entry; draw(); toast(r.sent ? t('animeSaved') : t('animeQueued')); } catch (e) { toast(`AniList: ${(e as Error).message}`, 'error'); } finally { window.clearTimeout(slow); } };
@@ -309,7 +365,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     }
   });
   const tick = tickCountdowns(body);
-  root.dispose = () => { gone = true; ctl.abort(); window.clearInterval(tick); offTasks(); window.removeEventListener('kt-anime-watched', onWatched); dropBar?.(); };
+  root.dispose = () => { gone = true; ctl.abort(); window.clearInterval(tick); offTasks(); window.removeEventListener('kt-anime-watched', onWatched); window.removeEventListener('keydown', onSelKey); unSelBack?.(); dropBar?.(); };
   return root;
 }
 /** A yes/no in the app's own sheet (a browser confirm() looks foreign and blocks). */

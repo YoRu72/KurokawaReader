@@ -871,6 +871,25 @@ html.pc .ep-grid { display: grid; grid-template-columns: repeat(auto-fill, minma
 html.pc .ep-grid .ep-row { flex-direction: column; align-items: stretch; border: 1px solid var(--md-outline-variant); border-radius: 16px; padding: 8px; gap: 8px; }
 html.pc .ep-grid .ep-row .ep-pic { width: 100%; }
 html.pc .ep-grid .ep-actions { justify-content: flex-end; }
+/* (Episodes selected to delete together: a tick on each downloaded one's picture, the others dimmed, the row's buttons
+   put away; the bar above the bottom bar on a phone, at the window's foot on a computer.) */
+.ep-tick { display: none; position: absolute; z-index: 1; inset-block-start: 6px; inset-inline-end: 6px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: rgb(0 0 0 / .45); place-items: center; color: var(--md-on-primary); }
+.ep-tick svg { width: 16px; height: 16px; visibility: hidden; }
+.ep-selecting .ep-row:not(.nosel) .ep-tick { display: grid; }
+.ep-selecting .ep-row.picked .ep-tick { background: var(--md-primary); border-color: var(--md-primary); }
+.ep-selecting .ep-row.picked .ep-tick svg { visibility: visible; }
+.ep-selecting .ep-row { user-select: none; -webkit-user-select: none; }
+.ep-selecting .ep-row.picked { background: color-mix(in srgb, var(--md-primary) 14%, transparent); border-radius: 12px; }
+.ep-selecting .ep-row.nosel { opacity: .4; cursor: default; }
+.ep-selecting .ep-actions { display: none; }
+.ep-selecting > .body { padding-bottom: calc(160px + var(--safe-bottom, 0px)); }
+.ep-selbar .ep-sel-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ep-selbar .ep-sel-acts .btn { min-height: 48px; min-width: 112px; justify-content: center; }
+html.pc .ep-selbar .ep-sel-acts .btn { min-height: 40px; }
+html.pc .ep-selbar { position: absolute; inset-inline: 24px; bottom: 16px; }
+html.pc .ep-selecting > .body { padding-bottom: 96px; }
+.ep-selbar > .icon-btn { min-width: 48px; min-height: 48px; }
+html.pc .ep-selbar > .icon-btn { min-width: 40px; min-height: 40px; }
 /* (0.21 P7) The subtitles sheet's pack row: its name, its place and its count each on a line of their own (they ran
    together). */
 .pack-current .grow { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
