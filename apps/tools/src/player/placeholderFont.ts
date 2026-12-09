@@ -8,6 +8,7 @@
 // can put the file in his fonts folder himself). Removed by hand, or its switch off: not fetched again (Uthman then).
 // The source is the one constant below.
 import { getPrefs } from './prefs';
+import { getSettings } from '../settings';
 import { PLACEHOLDER_AR } from './fontResolve';
 import { fetchFrom, fileKind, isChallenge, type Net as FontNet } from './fontNet/fetcher';
 import { SOURCE_1, SOURCE_1_SHAPES } from './fontNet/sources';
@@ -74,6 +75,8 @@ export function ensurePlaceholder(o: { force?: boolean; ahead?: boolean; net?: N
     const family = PLACEHOLDER_AR[0]; if (!family) return 'failed';
     if (await present(family)) { if (state.status !== 'present') keepState({ status: 'present', at: Date.now() }); return 'present'; }
     if (getPrefs().subFontAutoGet === false) return 'failed';
+    // (Online fonts switched off: nothing leaves the device by itself.)
+    if (!o.force && getSettings().onlineFonts?.enabled === false) return 'failed';
     if (!o.force && state.removed) return 'failed';
     if (o.ahead && !o.net && !appNetHere()) return 'failed';
     if (!o.force && state.status === 'failed' && state.at && Date.now() - state.at < RETRY_MS) return state.why ?? 'failed';

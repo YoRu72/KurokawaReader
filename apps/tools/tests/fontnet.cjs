@@ -282,8 +282,9 @@ const load = async () => {
   {
     const { ctx, p } = await phone(true);
     await p.waitForFunction(() => window.__calls.some((x) => x[0] === 'put' && /made_up_missing_face/.test(x[1])), null, { timeout: 20000 }).catch(() => undefined); await p.waitForTimeout(1500);
-    const c = await p.evaluate(() => window.__calls); const http1 = c.filter((x) => x[0] === 'http');
-    const iOpen = c.findIndex((x) => x[0] === 'open'); const iHttp = c.findIndex((x) => x[0] === 'http'); const iPut = c.findIndex((x) => x[0] === 'put' && /made_up_missing_face/.test(x[1]));
+    // (The main Arabic font, Bahij Nassim, fetched ahead on its own switch: not this font's requests.)
+    const c = await p.evaluate(() => window.__calls); const mine = (x) => x[0] === 'http' && !/Bahij/.test(x[1]); const http1 = c.filter(mine);
+    const iOpen = c.findIndex((x) => x[0] === 'open'); const iHttp = c.findIndex(mine); const iPut = c.findIndex((x) => x[0] === 'put' && /made_up_missing_face/.test(x[1]));
     const rebuilds = c.filter((x, i) => i > iPut && x[0] === 'set' && x[1] === 'sub-fonts-dir').length;
     ok(`17. a missing font: fetched after the open (${http1.map((x) => x[1]).join(' ')}), redirects never followed blind`, iOpen >= 0 && iHttp > iOpen && http1.length === 3 && http1.every((x) => x[2] === true), c.filter((x) => x[0] !== 'ffmpeg').slice(0, 20));
     ok(`…put in the player's fonts folder, the renderer rebuilt once after it (${rebuilds})`, iPut > iHttp && rebuilds === 1, c.slice(iHttp));

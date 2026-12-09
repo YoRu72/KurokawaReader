@@ -97,7 +97,17 @@ async function player(br, port, lang, kind) {
     await p.evaluate(() => [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle|الترجمات/i.test(x.getAttribute('aria-label') || ''))?.click());
     await p.waitForSelector('.sheet .kt-head-gear', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet .kt-head-gear').click()); await p.waitForSelector('.sheet [data-act="font-details"]', { timeout: 8000 });
   };
-  const openList = async () => { await settings(); await p.evaluate(() => document.querySelector('[data-act="font-details"]').click()); await p.waitForSelector('.kt-fn-sheet .kt-fontdet-row', { timeout: 5000 }); await p.waitForTimeout(400); };
+  // (A computer: the subtitles panel → «Subtitle appearance» → the font menu → «Fonts list».)
+  const pcList = async () => {
+    await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.__close ? x.__close() : x.remove()));
+    if (!(await p.$('.pcx-sb-font'))) {
+    await p.evaluate(() => document.querySelector('[data-ctl="subs-menu"]').click());
+    await p.waitForSelector('.pcx-pop-close[aria-label="Subtitle appearance"], .pcx-pop-close[aria-label="مظهر الترجمة"]', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.pcx-pop-close[aria-label="Subtitle appearance"], .pcx-pop-close[aria-label="مظهر الترجمة"]').click());
+    }
+    await p.waitForSelector('.pcx-sb-font', { state: 'attached', timeout: 5000 }); await p.evaluate(() => document.querySelector('.pcx-sb-font').click());
+    await p.waitForSelector('.pcx-sb-fonts', { state: 'attached', timeout: 5000 }); await p.evaluate(() => document.querySelector('.pcx-sb-fonts').click());
+  };
+  const openList = async () => { if (kind === 'pc') await pcList(); else { await settings(); await p.evaluate(() => document.querySelector('[data-act="font-details"]').click()); } await p.waitForSelector('.kt-fn-sheet .kt-fontdet-row', { timeout: 5000 }); await p.waitForTimeout(400); };
   const rows = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.kt-fn-sheet .kt-fontdet-row')].map((r) => [r.dataset.family, { place: r.dataset.place, net: r.dataset.net || '', where: r.querySelector('.kt-fontdet-where')?.textContent, line: r.querySelector('.kt-fontdet-net')?.textContent || '', act: r.querySelector('.kt-fontdet-act button')?.dataset.act || '', ring: !!r.querySelector('.kt-fn-ring'), spinner: !!r.querySelector('progress, .spinner') }])));
   await openList();
   let R = await rows();
