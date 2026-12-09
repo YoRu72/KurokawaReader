@@ -58,6 +58,8 @@ libc = "0.2"
 [target.'cfg(target_os = "linux")'.dependencies]
 notify-rust = "4"
 webkit2gtk = "2"
+# (PC mpv's internal Linux test path, mpvwin/x11.rs: the window's X11 id for mpv's `wid` — Tauri's own 0.6.)
+raw-window-handle = "0.6"
 
 # (The original system, Windows: wry's own webview2-com and windows — the versions CI run 43599725459 resolved through
 # wry 0.57.2, in their semver slot, so Cargo unifies them with wry's —, for the `wv2` and `native-toast` features.)

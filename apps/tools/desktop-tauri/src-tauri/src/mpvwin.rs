@@ -1,4 +1,4 @@
-// mpv inside the main window on Windows — the PC twin of the Android engine (KtMpv.java), with the same page surface
+// mpv inside the main window on Windows (and, as an internal test path only, on Linux under X11 — mpvwin/x11.rs) — the PC twin of the Android engine (KtMpv.java), with the same page surface
 // (src/player/mpv.ts's Plug: open, command, set, get, close, time rate, shot, and the «kt:mpv» event), plus the video
 // rectangle the page reports (kt_mpv_rect).
 //
@@ -17,17 +17,17 @@
 use serde_json::Value;
 use tauri::AppHandle;
 
-#[cfg(all(windows, feature = "mpv"))]
+#[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
 mod imp;
 
 /// Whether mpv can play here: { available, path?, reason? }.
 #[tauri::command]
 pub async fn kt_mpv_available(app: AppHandle) -> Value {
-    #[cfg(all(windows, feature = "mpv"))]
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
     {
         imp::available(&app)
     }
-    #[cfg(not(all(windows, feature = "mpv")))]
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
     {
         let _ = app;
         serde_json::json!({ "available": false, "reason": "Windows only" })
@@ -38,11 +38,11 @@ pub async fn kt_mpv_available(app: AppHandle) -> Value {
 /// rtxHdr?, rtxVsr?, d3d11Flip?, shaders? } — a file played in the window, the last one quit first.
 #[tauri::command]
 pub async fn kt_mpv_open(app: AppHandle, o: Value) -> Result<(), String> {
-    #[cfg(all(windows, feature = "mpv"))]
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
     {
         imp::open(app, o).await
     }
-    #[cfg(not(all(windows, feature = "mpv")))]
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
     {
         let _ = (app, o);
         Err("mpv: Windows only".into())
@@ -52,11 +52,11 @@ pub async fn kt_mpv_open(app: AppHandle, o: Value) -> Result<(), String> {
 /// { args: [name, ...] } — one of the allowed commands.
 #[tauri::command]
 pub async fn kt_mpv_command(o: Value) -> Result<(), String> {
-    #[cfg(all(windows, feature = "mpv"))]
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
     {
         imp::command(&o)
     }
-    #[cfg(not(all(windows, feature = "mpv")))]
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
     {
         let _ = o;
         Err("mpv not started".into())
@@ -66,11 +66,11 @@ pub async fn kt_mpv_command(o: Value) -> Result<(), String> {
 /// { name, value } — a property set (kept until mpv is made when it is not yet).
 #[tauri::command]
 pub async fn kt_mpv_set(o: Value) -> Result<(), String> {
-    #[cfg(all(windows, feature = "mpv"))]
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
     {
         imp::set(&o)
     }
-    #[cfg(not(all(windows, feature = "mpv")))]
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
     {
         let _ = o;
         Err("mpv not started".into())
@@ -80,11 +80,11 @@ pub async fn kt_mpv_set(o: Value) -> Result<(), String> {
 /// { name } → { value: text | null }.
 #[tauri::command]
 pub async fn kt_mpv_get(o: Value) -> Value {
-    #[cfg(all(windows, feature = "mpv"))]
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
     {
         imp::get(&o)
     }
-    #[cfg(not(all(windows, feature = "mpv")))]
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
     {
         let _ = o;
         serde_json::json!({ "value": null })
@@ -94,11 +94,11 @@ pub async fn kt_mpv_get(o: Value) -> Value {
 /// Playing stopped: mpv quit, the window's background and the page's rectangle forgotten.
 #[tauri::command]
 pub async fn kt_mpv_close(app: AppHandle) -> Result<(), String> {
-    #[cfg(all(windows, feature = "mpv"))]
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
     {
         imp::close(&app).await
     }
-    #[cfg(not(all(windows, feature = "mpv")))]
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
     {
         let _ = app;
         Ok(())
@@ -108,7 +108,7 @@ pub async fn kt_mpv_close(app: AppHandle) -> Result<(), String> {
 /// { ms } — how often the place reaches the page (100 ms – 2 s).
 #[tauri::command]
 pub async fn kt_mpv_time_rate(o: Value) -> Result<(), String> {
-    #[cfg(all(windows, feature = "mpv"))]
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
     {
         imp::time_rate(&o);
     }
@@ -119,11 +119,11 @@ pub async fn kt_mpv_time_rate(o: Value) -> Result<(), String> {
 /// { name, subs } → { name, path, mime }: the frame on screen saved to Pictures\Kurokawa.
 #[tauri::command]
 pub async fn kt_mpv_shot(app: AppHandle, o: Value) -> Result<Value, String> {
-    #[cfg(all(windows, feature = "mpv"))]
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
     {
         imp::shot(&app, &o).await
     }
-    #[cfg(not(all(windows, feature = "mpv")))]
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
     {
         let _ = (app, o);
         Err("mpv not started".into())
@@ -133,11 +133,11 @@ pub async fn kt_mpv_shot(app: AppHandle, o: Value) -> Result<Value, String> {
 /// { cssLeft, cssTop, cssWidth, cssHeight, cssViewW, cssViewH } — the page's video rectangle.
 #[tauri::command]
 pub async fn kt_mpv_rect(app: AppHandle, o: Value) -> Result<(), String> {
-    #[cfg(all(windows, feature = "mpv"))]
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
     {
         imp::rect(&app, &o)
     }
-    #[cfg(not(all(windows, feature = "mpv")))]
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
     {
         let _ = (app, o);
         Ok(())

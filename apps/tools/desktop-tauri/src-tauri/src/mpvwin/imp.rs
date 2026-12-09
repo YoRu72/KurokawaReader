@@ -1,7 +1,7 @@
 // mpvwin.rs's Windows half: libmpv loaded at run time, the embedded child window, the event thread.
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -13,6 +13,16 @@ use tauri::{AppHandle, Emitter, Manager};
 const TITLE: &str = "Kurokawa Tools";
 /// The page's event.
 const EVENT: &str = "kt:mpv";
+
+// (The window: Windows — the shipped path, mpv's HWND child under WebView2; Linux — an internal test path only, mpv's
+// X11 child of the app's window with vo=x11, nothing placed or made transparent.)
+#[cfg(windows)]
+#[path = "win.rs"]
+mod wnd;
+#[cfg(target_os = "linux")]
+#[path = "x11.rs"]
+mod wnd;
+use wnd::{install_erase_guard, main_wid, position_embedded_mpv_child, set_webview_transparent};
 
 // ---------- libmpv, loaded at run time (client.h) ----------
 
@@ -85,10 +95,16 @@ struct Lib {
 /// The library once found (kept loaded for the program's life); looked for again while it is not.
 static LIB: Mutex<Option<Arc<Lib>>> = Mutex::new(None);
 
+#[cfg(windows)]
 fn candidates(app: &AppHandle) -> Vec<PathBuf> {
     let exe = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
     let data = app.path().app_data_dir().ok();
     rules::dll_candidates(exe.as_deref(), data.as_deref())
+}
+/// (Linux, the test path: the system's libmpv, by its soname.)
+#[cfg(target_os = "linux")]
+fn candidates(_app: &AppHandle) -> Vec<PathBuf> {
+    vec![PathBuf::from("libmpv.so.2")]
 }
 
 fn load_lib(app: &AppHandle) -> Result<Arc<Lib>, String> {
@@ -97,8 +113,21 @@ fn load_lib(app: &AppHandle) -> Result<Arc<Lib>, String> {
             return Ok(l.clone());
         }
     }
-    let found = candidates(app).into_iter().find(|p| p.is_file()).ok_or_else(|| format!("{} not found", rules::DLL_NAME))?;
-    let lib = unsafe { open_lib(found)? };
+    let mut why = format!("{} not found", rules::DLL_NAME);
+    let mut lib = None;
+    for c in candidates(app) {
+        if cfg!(windows) && !c.is_file() {
+            continue;
+        }
+        match unsafe { open_lib(c) } {
+            Ok(l) => {
+                lib = Some(l);
+                break;
+            }
+            Err(e) => why = e,
+        }
+    }
+    let lib = lib.ok_or(why)?;
     let lib = Arc::new(lib);
     if let Ok(mut g) = LIB.lock() {
         *g = Some(lib.clone());
@@ -106,16 +135,37 @@ fn load_lib(app: &AppHandle) -> Result<Arc<Lib>, String> {
     Ok(lib)
 }
 
+#[cfg(windows)]
 unsafe fn open_lib(path: PathBuf) -> Result<Lib, String> {
     use windows::core::{HSTRING, PCSTR};
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_WITH_ALTERED_SEARCH_PATH};
     let wide = HSTRING::from(path.as_os_str());
     // (Its own folder searched for what it needs, not the program's.)
     let module = LoadLibraryExW(&wide, None, LOAD_WITH_ALTERED_SEARCH_PATH).map_err(|e| format!("{}: {}", path.display(), e))?;
+    build_lib(path, &|n: &CStr| GetProcAddress(module, PCSTR::from_raw(n.as_ptr() as *const u8)).map(|f| f as *mut c_void).unwrap_or(std::ptr::null_mut()))
+}
+
+/// (Linux, the internal test path.)
+#[cfg(target_os = "linux")]
+unsafe fn open_lib(path: PathBuf) -> Result<Lib, String> {
+    let name = cstr(&path.to_string_lossy())?;
+    let module = libc::dlopen(name.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+    if module.is_null() {
+        let e = libc::dlerror();
+        return Err(if e.is_null() { format!("{} not loaded", path.display()) } else { CStr::from_ptr(e).to_string_lossy().into_owned() });
+    }
+    build_lib(path, &|n: &CStr| libc::dlsym(module, n.as_ptr()))
+}
+
+/// The functions looked up by name (`get`: the library's address for a name, null when it has none).
+unsafe fn build_lib(path: PathBuf, get: &dyn Fn(&CStr) -> *mut c_void) -> Result<Lib, String> {
     macro_rules! sym {
         ($name:literal) => {{
-            let f = GetProcAddress(module, PCSTR::from_raw(concat!($name, "\0").as_ptr())).ok_or_else(|| format!("{} has no {}", rules::DLL_NAME, $name))?;
-            std::mem::transmute::<unsafe extern "system" fn() -> isize, _>(f)
+            let p = get(CStr::from_bytes_with_nul(concat!($name, "\0").as_bytes()).unwrap());
+            if p.is_null() {
+                return Err(format!("{} has no {}", rules::DLL_NAME, $name));
+            }
+            std::mem::transmute::<*mut c_void, _>(p)
         }};
     }
     let lib = Lib {
@@ -231,12 +281,6 @@ fn session_mpv() -> Result<(Arc<Mpv>, bool), String> {
     Ok((s.mpv.clone(), s.is_live))
 }
 
-fn main_hwnd(app: &AppHandle) -> Option<isize> {
-    let w = app.get_webview_window("main")?;
-    let h = w.hwnd().ok()?;
-    Some(h.0 as isize)
-}
-
 pub fn available(app: &AppHandle) -> Value {
     match load_lib(app) {
         Ok(l) => json!({ "available": true, "path": l.path.to_string_lossy() }),
@@ -342,8 +386,8 @@ fn apply_pre_init(mpv: &Mpv, args: &OpenArgs, hwnd: isize) -> Result<(), String>
         set("http-header-fields", &header_fields.join(","));
     }
     // (RTX Video HDR and Super Resolution both need native D3D11 frames for mpv's d3d11vpp filter.)
-    let rtx = args.rtx_hdr;
-    let rtx_vsr = args.rtx_vsr;
+    let rtx = cfg!(windows) && args.rtx_hdr;
+    let rtx_vsr = cfg!(windows) && args.rtx_vsr;
     let rtx_video = rtx || rtx_vsr;
     set("hwdec", if rtx_video { "d3d11va" } else { "auto-safe" });
     set("force-window", "immediate");
@@ -362,7 +406,7 @@ fn apply_pre_init(mpv: &Mpv, args: &OpenArgs, hwnd: isize) -> Result<(), String>
     let _ = mpv.set_option("media-controls", "no");
 
     mpv.set_option_i64("wid", hwnd as i64).map_err(|e| format!("set wid={}: {}", hwnd, e))?;
-    if args.d3d11_flip && args.hdr_to_sdr {
+    if cfg!(windows) && args.d3d11_flip && args.hdr_to_sdr {
         set("d3d11-flip", "no");
     }
 
@@ -382,14 +426,19 @@ fn apply_pre_init(mpv: &Mpv, args: &OpenArgs, hwnd: isize) -> Result<(), String>
         opt("dither-depth", "auto");
         opt("target-trc", "bt.1886");
         opt("target-prim", "bt.709");
+        #[cfg(windows)]
         opt("target-colorspace-hint", "yes");
         // (VSR still needs the D3D11 backend while HDR is tone-mapped to SDR.)
+        #[cfg(windows)]
         if rtx_vsr {
             opt("gpu-api", "d3d11");
         }
     } else {
-        opt("target-colorspace-hint", "yes");
-        opt("gpu-api", "d3d11");
+        #[cfg(windows)]
+        {
+            opt("target-colorspace-hint", "yes");
+            opt("gpu-api", "d3d11");
+        }
     }
 
     let cleaned: Vec<String> = args.shaders.iter().filter(|s| !s.is_empty()).map(|s| s.replace('\\', "/")).collect();
@@ -443,7 +492,7 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
         std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create playback cache folder: {e}"))?;
         Some(dir)
     };
-    let hwnd = main_hwnd(&app).ok_or("main window missing")?;
+    let hwnd = main_wid(&app).ok_or("main window missing")?;
     eprintln!("[kt::mpv] start source_kind={} hwnd={:#x}", rules::source_kind(&args.url), hwnd);
     install_erase_guard(&app);
 
@@ -475,8 +524,12 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
         let _ = std::fs::create_dir_all(&dir);
         let _ = mpv.set_property("log-file", dir.join("mpv.log").to_string_lossy().as_ref());
     }
-    // (The renderer: the page's choice — the decoder settings' «newer renderer» — else gpu-next.)
+    // (The renderer: the page's choice — the decoder settings' «newer renderer» — else gpu-next. Linux, the internal
+    // test path: x11 always — the only output shown inside the app's window under Xvfb's software GL.)
+    #[cfg(windows)]
     let vo = args.options.iter().find(|(k, _)| k == "vo").map(|(_, v)| v.clone()).filter(|v| !v.is_empty()).unwrap_or_else(|| "gpu-next".into());
+    #[cfg(target_os = "linux")]
+    let vo = "x11".to_string();
     if let Err(e) = mpv.set_property("vo", &vo) {
         eprintln!("[kt::mpv] vo set FAILED: {}", e);
     }
@@ -612,10 +665,7 @@ pub async fn close(app: &AppHandle) -> Result<(), String> {
         let _ = session.mpv.command(&["quit"]);
         drop(session);
     }
-    if let Ok(mut guard) = POS_LAST_RECT.lock() {
-        *guard = None;
-    }
-    POS_LAST_COUNT.store(usize::MAX, Ordering::Relaxed);
+    wnd::reset_position();
     if let Ok(mut g) = LAST_GEOM.lock() {
         *g = None;
     }
@@ -877,246 +927,3 @@ unsafe fn property_value(p: &EventProperty) -> Value {
     }
 }
 
-// ---------- the window ----------
-
-/// WebView2's default background: fully transparent while mpv plays (the picture is under it), the window's own put
-/// back after. (Needs wry's webview2-com and windows, one copy each — kt_wv2_single.)
-fn set_webview_transparent(app: &AppHandle, on: bool) {
-    #[cfg(kt_wv2_single)]
-    {
-        static SAVED: Mutex<Option<(u8, u8, u8, u8)>> = Mutex::new(None);
-        let Some(window) = app.get_webview_window("main") else {
-            eprintln!("[kt::mpv] transparent: main window missing");
-            return;
-        };
-        let res = window.with_webview(move |webview| unsafe {
-            use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Controller2, COREWEBVIEW2_COLOR};
-            use windows::core::Interface;
-            let controller = webview.controller();
-            match controller.cast::<ICoreWebView2Controller2>() {
-                Ok(controller2) => {
-                    let mut saved = match SAVED.lock() {
-                        Ok(g) => g,
-                        Err(_) => return,
-                    };
-                    let color = if on {
-                        if saved.is_none() {
-                            let mut c = COREWEBVIEW2_COLOR { A: 255, R: 0, G: 0, B: 0 };
-                            if controller2.DefaultBackgroundColor(&mut c).is_ok() {
-                                *saved = Some((c.A, c.R, c.G, c.B));
-                            }
-                        }
-                        COREWEBVIEW2_COLOR { A: 0, R: 0, G: 0, B: 0 }
-                    } else {
-                        match saved.take() {
-                            Some((a, r, g, b)) => COREWEBVIEW2_COLOR { A: a, R: r, G: g, B: b },
-                            None => return,
-                        }
-                    };
-                    match controller2.SetDefaultBackgroundColor(color) {
-                        Ok(()) => eprintln!("[kt::mpv] SetDefaultBackgroundColor OK (alpha={})", color.A),
-                        Err(e) => eprintln!("[kt::mpv] SetDefaultBackgroundColor FAILED: {:?}", e),
-                    }
-                }
-                Err(e) => eprintln!("[kt::mpv] cast to Controller2 FAILED: {:?}", e),
-            }
-        });
-        if let Err(e) = res {
-            eprintln!("[kt::mpv] with_webview FAILED: {:?}", e);
-        }
-    }
-    #[cfg(not(kt_wv2_single))]
-    {
-        let _ = (app, on);
-        eprintln!("[kt::mpv] WebView2's background left as it is: webview2-com / windows not one copy each");
-    }
-}
-
-const ERASE_GUARD_SUBCLASS_ID: usize = 0x4B54_4547;
-static MAIN_IN_SIZE_MOVE: AtomicBool = AtomicBool::new(false);
-static ERASE_GUARD: AtomicBool = AtomicBool::new(false);
-
-unsafe extern "system" fn erase_guard_subclass_proc(
-    hwnd: windows::Win32::Foundation::HWND,
-    msg: u32,
-    wparam: windows::Win32::Foundation::WPARAM,
-    lparam: windows::Win32::Foundation::LPARAM,
-    _id: usize,
-    _data: usize,
-) -> windows::Win32::Foundation::LRESULT {
-    use windows::Win32::UI::Shell::DefSubclassProc;
-    use windows::Win32::UI::WindowsAndMessaging::{WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_NCDESTROY};
-    if msg == WM_ENTERSIZEMOVE {
-        MAIN_IN_SIZE_MOVE.store(true, Ordering::Relaxed);
-    } else if msg == WM_EXITSIZEMOVE || msg == WM_NCDESTROY {
-        MAIN_IN_SIZE_MOVE.store(false, Ordering::Relaxed);
-    }
-    // (Repeated erases suppressed only during an interactive move or resize, where WebView2 and mpv repaint on their
-    // own; outside it the window paints its background as before.)
-    if msg == WM_ERASEBKGND && MAIN_IN_SIZE_MOVE.load(Ordering::Relaxed) {
-        return windows::Win32::Foundation::LRESULT(1);
-    }
-    DefSubclassProc(hwnd, msg, wparam, lparam)
-}
-
-/// Once: the erase guard on the main window — on its own thread, the only one that may subclass it.
-fn install_erase_guard(app: &AppHandle) {
-    if ERASE_GUARD.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let Some(window) = app.get_webview_window("main") else {
-        ERASE_GUARD.store(false, Ordering::SeqCst);
-        return;
-    };
-    let w2 = window.clone();
-    let res = window.run_on_main_thread(move || {
-        use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::Shell::SetWindowSubclass;
-        let Ok(h) = w2.hwnd() else {
-            ERASE_GUARD.store(false, Ordering::SeqCst);
-            return;
-        };
-        let hwnd = HWND(h.0 as *mut c_void);
-        let ok = unsafe { SetWindowSubclass(hwnd, Some(erase_guard_subclass_proc), ERASE_GUARD_SUBCLASS_ID, 0) }.as_bool();
-        if !ok {
-            ERASE_GUARD.store(false, Ordering::SeqCst);
-        }
-        eprintln!("[kt::mpv] erase guard installed: {}", ok);
-    });
-    if res.is_err() {
-        ERASE_GUARD.store(false, Ordering::SeqCst);
-    }
-}
-
-const MPV_SUBCLASS_ID: usize = 0x4B54_4D56;
-
-unsafe extern "system" fn mpv_subclass_proc(
-    hwnd: windows::Win32::Foundation::HWND,
-    msg: u32,
-    wparam: windows::Win32::Foundation::WPARAM,
-    lparam: windows::Win32::Foundation::LPARAM,
-    _id: usize,
-    _data: usize,
-) -> windows::Win32::Foundation::LRESULT {
-    use windows::Win32::Foundation::LRESULT;
-    use windows::Win32::UI::Shell::DefSubclassProc;
-    use windows::Win32::UI::WindowsAndMessaging::{HTTRANSPARENT, WM_APPCOMMAND, WM_NCHITTEST};
-    if msg == WM_NCHITTEST {
-        return LRESULT(HTTRANSPARENT as isize);
-    }
-    if msg == WM_APPCOMMAND {
-        return LRESULT(1);
-    }
-    DefSubclassProc(hwnd, msg, wparam, lparam)
-}
-
-static POS_LAST_COUNT: AtomicUsize = AtomicUsize::new(usize::MAX);
-static POS_LAST_RECT: Mutex<Option<(isize, i32, i32, u32, u32)>> = Mutex::new(None);
-
-/// mpv's child window(s) of the main window: class «mpv» (or «mpv …»), or no class and mpv's title.
-fn find_mpv_children(parent: isize) -> (Vec<isize>, Vec<(isize, String, String)>) {
-    use windows::core::BOOL;
-    use windows::Win32::Foundation::{HWND, LPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{EnumChildWindows, GetClassNameW, GetWindowTextW};
-
-    struct EnumState {
-        mpv_hwnds: Vec<isize>,
-        all_classes: Vec<(isize, String, String)>,
-    }
-    let mut state = EnumState { mpv_hwnds: Vec::new(), all_classes: Vec::new() };
-    let state_ptr = &mut state as *mut EnumState;
-
-    unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
-        let mut class_buf = [0u16; 256];
-        let class_len = GetClassNameW(hwnd, &mut class_buf);
-        let class_name = String::from_utf16_lossy(&class_buf[..class_len.max(0) as usize]);
-        let mut title_buf = [0u16; 256];
-        let title_len = GetWindowTextW(hwnd, &mut title_buf);
-        let title = String::from_utf16_lossy(&title_buf[..title_len.max(0) as usize]);
-        let s = lparam.0 as *mut EnumState;
-        (*s).all_classes.push((hwnd.0 as isize, class_name.clone(), title.clone()));
-        let is_mpv = class_name == "mpv" || class_name.starts_with("mpv ") || (class_name.is_empty() && title.starts_with(TITLE));
-        if is_mpv {
-            (*s).mpv_hwnds.push(hwnd.0 as isize);
-        }
-        BOOL(1)
-    }
-
-    unsafe {
-        let _ = EnumChildWindows(Some(HWND(parent as *mut c_void)), Some(enum_proc), LPARAM(state_ptr as isize));
-    }
-    (state.mpv_hwnds, state.all_classes)
-}
-
-/// mpv's child under the page, on the page's rectangle (None: the whole client area), see-through to input.
-fn position_embedded_mpv_child(app: &AppHandle, css: Option<MpvGeometry>) -> Result<(), String> {
-    use windows::Win32::Foundation::{HWND, RECT};
-    use windows::Win32::Graphics::Gdi::{RedrawWindow, RDW_ALLCHILDREN, RDW_INVALIDATE, RDW_UPDATENOW};
-    use windows::Win32::UI::Shell::SetWindowSubclass;
-    use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetWindowLongW, SetWindowLongW, SetWindowPos, GWL_EXSTYLE, HWND_BOTTOM, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_SHOWWINDOW, WS_EX_TRANSPARENT};
-
-    let parent = main_hwnd(app).ok_or_else(|| "main window missing".to_string())?;
-    let parent_hwnd = HWND(parent as *mut c_void);
-
-    let (x, y, w, h) = {
-        let mut rc = RECT::default();
-        let ok = unsafe { GetClientRect(parent_hwnd, &mut rc).is_ok() };
-        let (cw, ch) = (rc.right, rc.bottom);
-        if !(ok && cw > 0 && ch > 0) {
-            (0i32, 0i32, cw.max(1) as u32, ch.max(1) as u32)
-        } else {
-            match css {
-                Some(g) => rules::native_pixels(&g, cw, ch),
-                None => (0, 0, cw as u32, ch as u32),
-            }
-        }
-    };
-
-    let (found, all_classes) = find_mpv_children(parent);
-    let prev_count = POS_LAST_COUNT.swap(found.len(), Ordering::Relaxed);
-    if prev_count != found.len() {
-        eprintln!("[kt::mpv] enumerated {} children of main hwnd:", all_classes.len());
-        for (hw, cls, title) in &all_classes {
-            eprintln!("  hwnd={:#x} class={:?} title={:?}", hw, cls, title);
-        }
-        eprintln!("[kt::mpv] mpv child matches found: {} (was {})", found.len(), prev_count);
-        eprintln!("[kt::mpv] requested rect x={} y={} w={} h={}", x, y, w, h);
-    }
-    // (A silent no-op here looks just like a video playing hidden: say when there was nothing to place.)
-    if found.is_empty() {
-        eprintln!("[kt::mpv] no mpv child window to position");
-        return Err("Native video window is not ready".to_string());
-    }
-    let first = found[0];
-    for &leftover in found.iter().skip(1) {
-        unsafe {
-            let _ = SetWindowPos(HWND(leftover as *mut c_void), Some(HWND_BOTTOM), -32000, -32000, 1, 1, SWP_NOACTIVATE | SWP_HIDEWINDOW);
-        }
-    }
-    let new_rect = (first, x, y, w, h);
-    let prev_rect = match POS_LAST_RECT.lock() {
-        Ok(mut guard) => {
-            let prev = *guard;
-            *guard = Some(new_rect);
-            prev
-        }
-        Err(_) => None,
-    };
-    let first_position = prev_rect.map(|r| r.0) != Some(first);
-    let target = HWND(first as *mut c_void);
-    unsafe {
-        if first_position {
-            let cur_ex = GetWindowLongW(target, GWL_EXSTYLE);
-            let want_ex = cur_ex | WS_EX_TRANSPARENT.0 as i32;
-            if cur_ex != want_ex {
-                SetWindowLongW(target, GWL_EXSTYLE, want_ex);
-            }
-            let _ = SetWindowSubclass(target, Some(mpv_subclass_proc), MPV_SUBCLASS_ID, 0);
-        }
-        // (mpv can resize its child to the parent during a window resize: the rectangle is put again even when it is
-        // the same as last time.)
-        let _ = SetWindowPos(target, Some(HWND_BOTTOM), x, y, w as i32, h as i32, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-        let _ = RedrawWindow(Some(target), None, None, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
-    }
-    Ok(())
-}

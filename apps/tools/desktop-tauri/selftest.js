@@ -836,7 +836,7 @@
     await check('desktop: mpv in the window answers whether libmpv-2.dll is here (mpvAvailable)', true, async function () {
       if (typeof kt.mpvAvailable !== 'function') throw new Error('no mpvAvailable');
       var a = await kt.mpvAvailable(); must(a && typeof a.available === 'boolean', short(a));
-      must(win || !a.available, 'available off Windows');
+      must(win || cfg.os === 'linux' || !a.available, 'available off Windows and Linux');
       if (a.available) return 'found: ' + a.path;
       var refused = await kt.mpvOpen({ url: cfg.base + '/text', options: { paused: true } }).then(function () { return null; }, function (e) { return String(e && e.message || e); });
       must(refused, 'an open without libmpv was not refused');
