@@ -64,9 +64,12 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   // (FONTNET-E: fetched fonts installed for this Windows account — fontinstall.rs.)
   fontInstall: ['kt_font_install', ['o']], fontUninstall: ['kt_font_uninstall', ['o']], fontInstalled: ['kt_font_installed', ['o']],
   // (FONTNET-G: a source's check page in a window of its own whose downloads the app picks up — fontwindow.rs.)
-  fontWindow: ['kt_font_window', ['o']], fontWindowFiles: ['kt_font_window_files', ['o']], fontWindowGo: ['kt_font_window_go', ['o']], fontWindowClear: ['kt_font_window_clear', ['o']] };
+  fontWindow: ['kt_font_window', ['o']], fontWindowFiles: ['kt_font_window_files', ['o']], fontWindowGo: ['kt_font_window_go', ['o']], fontWindowClear: ['kt_font_window_clear', ['o']],
+  // (PC mpv, Windows: mpvwin.rs — the Android plugin's mpv methods with the same objects, src/player/mpv.ts.)
+  mpvAvailable: ['kt_mpv_available', []], mpvOpen: ['kt_mpv_open', ['o']], mpvCommand: ['kt_mpv_command', ['o']], mpvSet: ['kt_mpv_set', ['o']], mpvGet: ['kt_mpv_get', ['o']],
+  mpvClose: ['kt_mpv_close', []], mpvTimeRate: ['kt_mpv_time_rate', ['o']], mpvShot: ['kt_mpv_shot', ['o']], mpvRect: ['kt_mpv_rect', ['o']] };
 // (The shell's own events: no channel in the preload.)
-const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell'];   // (onShell: DL1-C's tray actions, close note and question.)
+const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell', 'onMpv'];   // (onShell: DL1-C's tray actions, close note and question.)
 // (Preload methods the Tauri bridge has none of. Empty since Tools 0.21 P11 ported the safe-extraction engine —
 // archivePreflight, archiveShelf, archiveJob: extractcmds.rs over kt-core's extractjob.rs —; kept so a new Electron-only
 // call has to be named here.)
@@ -181,7 +184,9 @@ function loadBridge(boot) {
     gif: { id: 'g1', src: '/v/a.mkv', from: 12.5, to: 16, width: 480, fps: 15, out: '/v/a.gif' }, gifStills: { id: 'g2', frames: ['/t/1.png', '/t/2.png'], delay: 500, out: '/v/s.gif' }, gifCancel: 'g1',
     gifAddon: { id: 'g3', kind: 'video', src: '/v/a.mkv', from: 12.5, to: 16, quality: 'balanced', loop: 0, out: '/v/b.gif' }, gifAddonCancel: 'g3',
     fontInstall: { files: [{ name: 'Alder.ttf', title: 'Alder Made Up', b64: 'AAEC' }] }, fontUninstall: { paths: ['C:\\f\\Alder.ttf'] }, fontInstalled: {},
-    fontWindow: { id: 'fw-1', url: 'https://fonts.example.invalid/face/a.htm', title: 'T', hosts: ['fonts.example.invalid'] }, fontWindowFiles: { id: 'fw-1' }, fontWindowGo: { id: 'fw-1', url: 'https://fonts.example.invalid/get/a.ttf' }, fontWindowClear: { id: 'fw-1' } };
+    fontWindow: { id: 'fw-1', url: 'https://fonts.example.invalid/face/a.htm', title: 'T', hosts: ['fonts.example.invalid'] }, fontWindowFiles: { id: 'fw-1' }, fontWindowGo: { id: 'fw-1', url: 'https://fonts.example.invalid/get/a.ttf' }, fontWindowClear: { id: 'fw-1' } ,
+    mpvOpen: { url: 'C:\\v\\a b.mkv', options: { paused: false, start: '12.5', slang: 'ara,ar', 'http-header-fields': 'Referer: https://h/' } }, mpvCommand: { args: ['seek', '12.500', 'absolute'] }, mpvSet: { name: 'volume', value: '80' },
+    mpvGet: { name: 'time-pos' }, mpvTimeRate: { ms: 1000 }, mpvShot: { name: 'Show 01 12.5s.png', subs: true }, mpvRect: { cssLeft: 0, cssTop: 40, cssWidth: 1100, cssHeight: 619, cssViewW: 1100, cssViewH: 740 } };
   for (const [m, [cmd, ks]] of Object.entries(OWN)) {
     tCalls = []; await kt[m](ownSamples[m]);
     tCalls = tCalls.filter((c) => c.cmd !== 'kt_state');
@@ -287,6 +292,12 @@ function loadBridge(boot) {
 
   // Device battery: kt:battery to onBattery's callback until it is removed.
   {
+    // (PC mpv: kt:mpv to onMpv's callback until it is removed.)
+    const gotM = []; const offM = fresh.onMpv((x) => gotM.push(x)); await new Promise((ok) => setTimeout(ok, 5));
+    listeners['kt:mpv'][0]({ event: 'kt:mpv', payload: { prop: 'time-pos', value: 12.5 } }); offM();
+    for (const f of listeners['kt:mpv'] || []) f({ event: 'kt:mpv', payload: { event: 'end' } });
+    assert.deepEqual(JSON.parse(JSON.stringify(gotM)), [{ prop: 'time-pos', value: 12.5 }]);
+    assert.equal((listeners['kt:mpv'] || []).length, 0, 'kt:mpv unlistened');
     const got = []; const offB = fresh.onBattery((x) => got.push(x)); await new Promise((ok) => setTimeout(ok, 5));
     listeners['kt:battery'][0]({ event: 'kt:battery', payload: { now: 5, devices: [{ key: 'bt:{A}' }] } }); offB();
     for (const f of listeners['kt:battery'] || []) f({ event: 'kt:battery', payload: { now: 6, devices: [] } });
@@ -488,6 +499,9 @@ function loadBridge(boot) {
       fontWindowGo: async (o) => { const w = (desk.fw || {})[o.id]; let h = ''; try { h = new URL(o.url).host; } catch (e) { return false; } if (!w || !w.open || !w.o.hosts.includes(h)) return false;
         if (/\/site\/font\.ttf$/.test(o.url)) { const b = '\x00\x01\x00\x00' + '\x00'.repeat(8) + ' kurokawa selftest font'; const p = `/tmp/fontwin/${o.id}/1-kt-selftest-font.ttf`; disk.files.set(p, b); w.files.push({ path: p, name: 'kt-selftest-font.ttf', bytes: b.length }); } return true; },
       fontWindowClear: async (o) => { for (const k of [...disk.files.keys()]) if (k.startsWith(`/tmp/fontwin/${o.id}/`)) disk.files.delete(k); if (desk.fw) delete desk.fw[o.id]; return true; },
+      // (PC mpv: the CI runner's case — no libmpv-2.dll; the real methods' objects.)
+      mpvAvailable: async () => ({ available: false, reason: 'libmpv-2.dll not found' }), mpvOpen: async (o) => { if (!o || typeof o.url !== 'string' || typeof o.options !== 'object') throw new Error('bad open'); throw new Error('libmpv-2.dll not found'); },
+      mpvGet: async (o) => ({ value: o && typeof o.name === 'string' ? null : 'bad' }), mpvClose: async () => undefined,
     };
     const push = () => subs.forEach((f) => f(task ? [JSON.parse(JSON.stringify(task))] : []));
     const later = (f) => setTimeout(f, 5);
@@ -584,8 +598,8 @@ function loadBridge(boot) {
     assert.equal(lib.verdict(res), bad ? 1 : 0);
     assert.ok(res.some((r) => r.name === 'remove' && r.ok) && res.some((r) => r.name === 'kt:tasks events' && r.ok));
     const p7 = res.filter((r) => /^archives:/.test(r.name));
-    const p6r = res.filter((r) => /^desktop:/.test(r.name));   // (12 since DL1-C: «closing the window follows «Keep running in the background»»; 13 with FONTNET-G's font window.)
-    assert.ok(p6r.length === 13 && p6r.some((r) => /font window/.test(r.name)) && p6r.every((r) => r.ok), 'the P6 checks against the pretend shell: ' + JSON.stringify(p6r.filter((r) => !r.ok)));
+    const p6r = res.filter((r) => /^desktop:/.test(r.name));   // (12 since DL1-C: «closing the window follows «Keep running in the background»»; 13 with FONTNET-G's font window; 14 with PC mpv's.)
+    assert.ok(p6r.length === 14 && p6r.some((r) => /font window/.test(r.name)) && p6r.some((r) => /mpvAvailable/.test(r.name)) && p6r.every((r) => r.ok), 'the P6 checks against the pretend shell: ' + JSON.stringify(p6r.filter((r) => !r.ok)));
     const p7b = res.filter((r) => /^browser:/.test(r.name));
     assert.ok(p7b.length === 7 && p7b.filter((r) => r.name !== 'browser: the app\'s requests carry the browser\'s cookies').every((r) => r.ok), 'the P7 browser checks against the pretend browser: ' + JSON.stringify(p7b.filter((r) => !r.ok)));
     assert.ok(sent2.filter((c) => c.cmd === 'kt_selftest_desk').every((c) => c.args && c.args.o && typeof c.args.o.act === 'string'), 'kt_selftest_desk takes its object under «o»');

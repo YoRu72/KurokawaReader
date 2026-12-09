@@ -831,6 +831,19 @@
       must((await kt.exists([got[0].path]))[0] === false, 'its file still there');
       return 'refused off the list; kept ' + got[0].bytes + ' bytes; cleared';
     }, 45000);
+    // (PC mpv, Windows: mpvwin.rs.) Whether libmpv-2.dll is found is said, either way; without it an open is refused
+    // with the reason, a read answers null and a close is harmless — the page then keeps its own <video>.
+    await check('desktop: mpv in the window answers whether libmpv-2.dll is here (mpvAvailable)', true, async function () {
+      if (typeof kt.mpvAvailable !== 'function') throw new Error('no mpvAvailable');
+      var a = await kt.mpvAvailable(); must(a && typeof a.available === 'boolean', short(a));
+      must(win || !a.available, 'available off Windows');
+      if (a.available) return 'found: ' + a.path;
+      var refused = await kt.mpvOpen({ url: cfg.base + '/text', options: { paused: true } }).then(function () { return null; }, function (e) { return String(e && e.message || e); });
+      must(refused, 'an open without libmpv was not refused');
+      var g = await kt.mpvGet({ name: 'time-pos' }); must(g && g.value === null, 'read ' + short(g));
+      await kt.mpvClose();
+      return 'not here (' + (a.reason || '') + '); open refused: ' + refused;
+    });
     await check('desktop: a second launch hands over a magnet and a .torrent, and ends', win, async function () {
       must(s0.single, 'no single-instance here (Linux without a D-Bus session bus)');
       var tor = await kt.writeTempBytes({ name: 'kt-selftest.torrent', b64: 'ZDQ6aW5mb2Rl' });
