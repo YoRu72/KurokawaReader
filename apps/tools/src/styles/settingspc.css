@@ -105,6 +105,10 @@ html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .e
 html.pc .settings-view .card .row > .pick-btn { width: auto; flex: 0 1 auto; min-width: 200px; max-width: 320px; padding: 0 12px 0 14px; border-radius: 10px; font-size: 14px; background: var(--md-surface-container-high); }
 html.pc .settings-view .card .row > .pick-btn:hover { background: color-mix(in srgb, var(--md-on-surface) 10%, var(--md-surface-container-high)); }
 html.pc .settings-view .card .row > :is(input[type=number], input[type=text]) { border-radius: 10px; }
+/* (Two buttons side by side — the connections' pick and «Speed test», the other app's two — one width.) */
+html.pc .settings-view .card .row > .row:has(> .speed-btn), html.pc .settings-view .app-actions { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; max-inline-size: 420px; }
+html.pc .settings-view .app-actions { flex: none; max-inline-size: none; }
+html.pc .settings-view .card .row > .row:has(> .speed-btn) > :is(.pick-btn, .btn) { min-width: 0; max-width: none; }
 /* (A narrower window: a row's control goes under its text; a switch stays beside it.) */
 @media (max-width: 1099px) {
   html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not([hidden]):not(.switch-row) { flex-wrap: wrap; }

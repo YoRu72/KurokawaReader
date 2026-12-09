@@ -33,7 +33,7 @@ function init({ settings, mine, phone }) {
   const counted = (t) => t === window || t === document || t instanceof MediaQueryList;
   EventTarget.prototype.addEventListener = function (ty, f, o) { if (counted(this) && f) { const k = ty + (typeof o === 'boolean' ? o : !!o?.capture); let m = seen.get(this); if (!m) seen.set(this, (m = new Map())); let s = m.get(k); if (!s) m.set(k, (s = new Set())); if (!s.has(f)) { s.add(f); c.listeners++; } } return add.call(this, ty, f, o); };
   EventTarget.prototype.removeEventListener = function (ty, f, o) { if (counted(this) && f) { const k = ty + (typeof o === 'boolean' ? o : !!o?.capture); const s = seen.get(this)?.get(k); if (s?.delete(f)) c.listeners--; } return rem.call(this, ty, f, o); };
-  const MO = window.MutationObserver; window.MutationObserver = class extends MO { constructor(...a) { super(...a); this.__on = false; } observe(...a) { if (!this.__on) { this.__on = true; c.observers++; } return super.observe(...a); } disconnect() { if (this.__on) { this.__on = false; c.observers--; } return super.disconnect(); } };
+  const MO = window.MutationObserver; window.MutationObserver = class extends MO { constructor(...a) { super(...a); this.__on = false; } observe(...a) { if (!this.__on) { this.__on = true; c.observers++; (window.__mos ||= new Set()).add(this); this.__st = new Error().stack.split('\n').slice(2, 7).map((x) => x.replace(/http:[^ ]*assets\//, '').trim()).join(' <- '); } return super.observe(...a); } disconnect() { if (this.__on) { this.__on = false; c.observers--; window.__mos.delete(this); } return super.disconnect(); } };
   // (The engine's own timers and frames: told by their source.)
   const mine_ = (f) => typeof f === 'function' && /\.tick\b|unfocused|\.raf2?\s*=\s*0/.test(String(f));
   const st = window.setTimeout, ct = window.clearTimeout;
@@ -124,6 +124,7 @@ const myTheme = (id, kind) => {
     }
     ok('each choice: one background of its design (and one preview in Appearance)', once);
     ok('…and it draws', ran);
+    console.log('DBG', JSON.stringify(await p.evaluate(() => { const m = {}; for (const o of window.__mos) m[o.__st] = (m[o.__st] || 0) + 1; return m; }), null, 1));
     ok(`Off again, five times: no canvas, timer, frame, listener (${before.listeners}), observer (${before.observers}) or GL context left`, clean, { before, after: after[after.length - 1] });
     const r0 = (await snap()).rafCalls; await p.waitForTimeout(700); ok('Off: no frame asked for', (await snap()).rafCalls === r0);
     ok('the module was fetched once chosen', fetched());
