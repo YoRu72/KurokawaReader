@@ -91,10 +91,16 @@ export interface LoadOpts<T> {
   /** (Internal) the silent retry has been made. */
   retried?: boolean;
 }
+// (Each host keeps its strip and its box across loads: a retry, a refresh or a wait asks again for the same list into
+// what is already painted — kept on screen, updated in place — instead of a placeholder in its stead.)
+const slots = new WeakMap<HTMLElement, { note: Notice; box: HTMLElement; key?: string; shown: boolean }>();
 /** Runs the request into the host. Returns nothing: the caller's signal is the way to stop it. */
 export function netLoad<T>(o: LoadOpts<T>): void {
-  const note = notice(); const box = h('div', { class: 'net-box' });
-  o.host.replaceChildren(note.el, box);
+  let slot = slots.get(o.host);
+  if (!slot || slot.box.parentElement !== o.host) { slot = { note: notice(), box: h('div', { class: 'net-box' }), shown: false }; o.host.replaceChildren(slot.note.el, slot.box); slots.set(o.host, slot); }
+  const same = slot.shown && o.key !== undefined && slot.key === o.key; const sl = slot;
+  sl.key = o.key; if (!same) sl.shown = false; if (!same || !sl.note.el.classList.contains('net-bar')) sl.note.clear();
+  const { note, box } = sl;
   const live = (): boolean => !o.signal.aborted && (o.live?.() ?? true);
   const ctl = new AbortController(); let done = false; let painted = false; let kept = false; let last: T | undefined;
   const timers: number[] = [];
@@ -103,7 +109,7 @@ export function netLoad<T>(o: LoadOpts<T>): void {
   const again = (x: Partial<LoadOpts<T>> = {}) => { stop(); ctl.abort(); netLoad({ ...o, seed: undefined, held: undefined, retried: undefined, ...x }); };
   const later = (ms: number, f: () => void) => { const tm = window.setTimeout(() => { if (live()) f(); }, ms); timers.push(tm); o.signal.addEventListener('abort', () => window.clearTimeout(tm), { once: true }); };
   const pauseLeft = (): number => al.alQueue.paused();
-  const draw = (v: T): boolean => { try { o.show(v, box); painted = true; last = v; return true; } catch { return false; } };
+  const draw = (v: T): boolean => { try { o.show(v, box); painted = true; sl.shown = true; last = v; return true; } catch { return false; } };
   const fail = (e: unknown) => {
     if (done) return; stop(); if (!live()) return;
     if (al.faultKind(e) === 'cancelled') return;
@@ -113,7 +119,7 @@ export function netLoad<T>(o: LoadOpts<T>): void {
     if (painted) { note.failed(e, !kept, () => again(), o.key); return; }
     // (Nothing to show: one more try by itself — after the pause, or in a moment — before anything is said.)
     if (!o.retried && al.faultKind(e) !== 'offline' && al.faultKind(e) !== 'bad') { later(busy ? Math.max(al.scaled(1500), pauseLeft() + 400) : al.scaled(1500), () => again({ retried: true })); return; }
-    box.replaceChildren(failBlock(e, () => again()));
+    sl.shown = false; box.replaceChildren(failBlock(e, () => again()));
     // (Offline: the list is asked for again by itself once the phone is back online.)
     if (al.faultKind(e) === 'offline') { window.addEventListener('online', onOnline); o.signal.addEventListener('abort', () => window.removeEventListener('online', onOnline), { once: true }); }
   };
@@ -124,7 +130,7 @@ export function netLoad<T>(o: LoadOpts<T>): void {
   const had = o.seed !== undefined ? { v: o.seed } : o.held !== undefined ? { v: o.held } : o.key ? cached<T>(o.key) : null;
   // (A list fetched a short while ago: shown as it is, nothing asked, nothing said — coming back to a tab.)
   if (o.key && o.seed === undefined && o.held === undefined && had && restFor(o.key) && draw(had.v)) { stop(); return; }
-  if (had && draw(had.v)) { kept = o.seed === undefined; if (o.seed === undefined) note.refreshing(); else note.mirror(); } else box.replaceChildren(spinner());
+  if (had && draw(had.v)) { kept = o.seed === undefined; if (o.seed === undefined) note.refreshing(); else note.mirror(); } else if (same) painted = true; else box.replaceChildren(spinner());
   let source: 'anilist' | 'mirror' = 'anilist';
   const net: al.HybridNet = { signal: ctl.signal, have: kept, mirrorSeed: o.seed, onSource: (s) => { source = s; if (s === 'mirror' && painted && !done) note.mirror(); },
     onWait: (n) => { if (!done && live() && painted && n > 0) note.refreshing(); } };

@@ -1,7 +1,7 @@
 // The Anime tab (shown once the Anime add-on is installed): searching AniList, the season chart with countdowns,
 // the week's airing schedule, and the user's own watching list — each card
 // leading to the show's page, where episodes are found as torrents and progress is tracked.
-import { h, icon, iconButton, openSheet, toast, debounce } from '../ui/dom';
+import { h, icon, iconButton, openSheet, toast, debounce, fadeIn, patchKids } from '../ui/dom';
 import { tagPart, genrePart } from '../anime/tagFilter';
 import { genreName } from '../anime/genres';
 import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
@@ -42,8 +42,8 @@ export function animeCard(a: Anime, extra?: HTMLElement | null): HTMLElement {
   const next = a.nextAiring ? h('span', { class: 'anime-next', dataset: { at: String(a.nextAiring.airingAt), ep: String(a.nextAiring.episode) } }, icon('clock'), h('span', { class: 'until' }, t('animeNextEp', { n: a.nextAiring.episode, t: fmtUntil(a.nextAiring.airingAt - Date.now() / 1000) }))) : null;
   const prog = a.entry ? h('span', { class: `anime-badge s-${String(a.entry.status ?? '').toLowerCase()}` }, `${localDigits(a.entry.progress)}${a.episodes ? ` / ${localDigits(a.episodes)}` : ''}`) : null;
   const done = a.entry?.status === 'COMPLETED'; const part = !done && a.entry?.status === 'CURRENT' && a.episodes && a.entry.progress > 0 ? Math.min(1, a.entry.progress / a.episodes) : undefined;
-  const card = h('button', { type: 'button', class: 'anime-card kc kc-poster', onclick: () => navigate(`/anime/${a.id}`), style: a.color ? { '--cover-color': a.color } : undefined },
-    h('span', { class: 'anime-cover kc-pic' }, coverOf(a) ? h('img', { src: coverOf(a), alt: '', loading: 'lazy' }) : icon('film'), done ? null : prog, part !== undefined ? progressBar(part) : null),
+  const card = h('button', { type: 'button', class: 'anime-card kc kc-poster', 'data-key': String(a.id), onclick: () => navigate(`/anime/${a.id}`), style: a.color ? { '--cover-color': a.color } : undefined },
+    h('span', { class: 'anime-cover kc-pic' }, coverOf(a) ? h('img', { class: 'fade', src: coverOf(a), alt: '', loading: 'lazy', onload: fadeIn }) : icon('film'), done ? null : prog, part !== undefined ? progressBar(part) : null),
     h('span', { class: 'anime-text' }, h('span', { class: 'anime-title', dir: 'auto' }, titleOf(a)), h('span', { class: 'anime-facts' }, facts), next, extra ?? null));
   if (done) markWatched(card, card.querySelector('.anime-cover'));
   return card;
@@ -138,32 +138,59 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       let at = al.seasonOf(); let adult = getSettings().animeAdult; let leftovers = false; let sort = 'POPULARITY_DESC';
       const head = h('div', { class: 'season-head' }); const list = h('div');
       let loads = 0; let partialTries = 0;
+      // (The pages already fetched in this load and its retries: a retry after a pause asks only for the missing ones.)
+      let got = new Map<string, { media: Anime[]; hasNext: boolean }>();
       type Chart = { r: Anime[]; fits?: Record<number, number>; partial?: boolean };
+      // (The header is built once; a load only updates its words, so the button just pressed keeps the focus.)
+      const title = h('h2'); const leftChip = h('button', { type: 'button', class: 'chip', onclick: () => { leftovers = !leftovers; load(); } }, t('animeLeftovers'));
+      const sortText = h('span'); const sortChip = h('button', { type: 'button', class: 'chip', onclick: () => { const order = ['POPULARITY_DESC', 'SCORE_DESC', 'START_DATE', ...(al.linked() ? ['FOR_YOU'] : [])]; sort = order[(order.indexOf(sort) + 1) % order.length]; load(); } }, icon('sort'), sortText);
+      head.append(iconButton('chevronLeft', t('back'), () => { at = al.seasonShift(at, -1); load(); }), title, iconButton('chevronRight', t('next'), () => { at = al.seasonShift(at, 1); load(); }), h('div', { class: 'grow' }), leftChip, sortChip);
       const load = (auto = false) => {
-        if (!auto) partialTries = 0; const mine = ++loads; const sig = sc.next(); const lo = leftovers; const by = sort; const when = at;
-        head.replaceChildren(iconButton('chevronLeft', t('back'), () => { at = al.seasonShift(at, -1); load(); }), h('h2', null, `${seasonName(at.season)} ${localDigits(at.year)}`), iconButton('chevronRight', t('next'), () => { at = al.seasonShift(at, 1); load(); }),
-          h('div', { class: 'grow' }), h('button', { type: 'button', class: 'chip' + (leftovers ? ' on' : ''), onclick: () => { leftovers = !leftovers; load(); } }, t('animeLeftovers')),
-          h('button', { type: 'button', class: 'chip', onclick: () => { const order = ['POPULARITY_DESC', 'SCORE_DESC', 'START_DATE', ...(al.linked() ? ['FOR_YOU'] : [])]; sort = order[(order.indexOf(sort) + 1) % order.length]; load(); } }, icon('sort'), t(sort === 'POPULARITY_DESC' ? 'sortPopular' : sort === 'SCORE_DESC' ? 'sortScore' : sort === 'FOR_YOU' ? 'sortForYou' : 'sortDate')));
-        // «For you»: the season in the order of your taste, each card with how well it fits.
+        if (!auto) { partialTries = 0; got = new Map(); } const mine = ++loads; const sig = sc.next(); const lo = leftovers; const by = sort; const when = at;
+        title.textContent = `${seasonName(at.season)} ${localDigits(at.year)}`; leftChip.classList.toggle('on', leftovers);
+        sortText.textContent = t(sort === 'POPULARITY_DESC' ? 'sortPopular' : sort === 'SCORE_DESC' ? 'sortScore' : sort === 'FOR_YOU' ? 'sortForYou' : 'sortDate');
+        // «For you»: the season in the order of your taste, each card with how well it fits. (The cards already on screen
+        // are kept — the same nodes, their covers not loaded again — and the new ones added in order.)
         const render = (c: Chart, box: HTMLElement) => {
           const { r, fits } = c;
-          if (fits) { box.replaceChildren(grid(r, (a) => { const f = fits[a.id] ?? 0; const pl = planBtn(a); return h('span', { class: 'anime-fit' }, h('b', null, `${localDigits(f)}%`), ' ', t('fitForYou'), pl); })); return; }
-          box.replaceChildren(r.length ? grid(r, planBtn) : h('p', { class: 'empty small' }, t('noResults')));
+          const g = !r.length ? h('p', { class: 'empty small' }, t('noResults')) : fits ? grid(r, (a) => { const f = fits[a.id] ?? 0; const pl = planBtn(a); return h('span', { class: 'anime-fit' }, h('b', null, `${localDigits(f)}%`), ' ', t('fitForYou'), pl); }) : grid(r, planBtn);
+          const was = box.firstElementChild;
+          if (was && box.childElementCount === 1 && was.className === g.className && g.classList.contains('anime-grid')) patchKids(was, [...g.children]); else box.replaceChildren(g);
         };
+        const ck = `season:${when.season}${when.year}:${lo ? 'left' : by}:${adult ? 1 : 0}:${al.user()?.id ?? 0}`;
         netLoad<Chart>({
-          host: list, signal: sig, live: () => my === token && mine === loads, key: `season:${when.season}${when.year}:${lo ? 'left' : by}:${adult ? 1 : 0}:${al.user()?.id ?? 0}`, empty: (c) => !c.r.length || !!c.partial, show: render,
+          host: list, signal: sig, live: () => my === token && mine === loads, key: ck, empty: (c) => !c.r.length || !!c.partial, show: render,
           ask: async (net, part) => {
             if (lo) { const p = al.seasonShift(when, -1); return { r: await al.leftovers(p.season, p.year, adult, net) }; }
-            const r: Anime[] = [];
-            // (Pages 2 and on are asked without waiting on a pause: AniList held or failing, the pages already there are
-            // the answer for now — shown, not kept — and the full chart is asked again by itself after the pause.)
-            let partial = false;
-            for (let page = 1; page <= 4; page++) {
-              let c: { media: Anime[]; hasNext: boolean };
-              if (page === 1) c = await al.seasonChart(when.season, when.year, { adult, sort: by === 'FOR_YOU' ? 'POPULARITY_DESC' : by, page, net: by !== 'FOR_YOU' ? { ...net, part: (x: { media: Anime[] }) => part({ r: x.media }) } as al.HybridNet : net });
-              else { try { c = await al.seasonChart(when.season, when.year, { adult, sort: by === 'FOR_YOU' ? 'POPULARITY_DESC' : by, page, net: { ...net, quick: true } }); } catch (e) { if (al.faultKind(e) === 'cancelled' || al.faultKind(e) === 'bad') throw e; partial = true; break; } }
-              r.push(...c.media); if (page === 1 && by !== 'FOR_YOU') part({ r: [...r] }); if (!c.hasNext) break;
-            }
+            const r: Anime[] = []; const seen = new Set<number>(); const so = by === 'FOR_YOU' ? 'POPULARITY_DESC' : by;
+            // (The four pages are asked together, through the one queue (two at a time), and painted in order: the first as
+            // soon as it comes. Pages 2 and on are asked without waiting on a pause: AniList held or failing, the pages
+            // already there are the answer for now — shown, not kept — and only the missing pages are asked again by
+            // themselves after the pause. A page past the last is not sent: it is dropped from the queue once an earlier
+            // page says there is no next one.)
+            let partial = false; const rest = new AbortController(); const stopRest = () => rest.abort(); net.signal?.addEventListener('abort', stopRest, { once: true });
+            const pk = (page: number) => `${when.season}${when.year}:${so}:${adult ? 1 : 0}:${page}`;
+            // (How many pages the chart had the last time: those are asked at once; with nothing kept, the first alone,
+            // then all the others together once it says there are more — never a page past the last.)
+            const known = cached<Chart>(ck)?.v.r.length ?? 0; const first = Math.min(4, Math.max(1, Math.ceil(known / 50)));
+            const start = (page: number) => {
+              const had = got.get(pk(page)); if (had) return Promise.resolve(had);
+              const p = page === 1 ? al.seasonChart(when.season, when.year, { adult, sort: so, page, net: by !== 'FOR_YOU' ? { ...net, part: (x: { media: Anime[] }) => part({ r: x.media }) } as al.HybridNet : net })
+                : al.seasonChart(when.season, when.year, { adult, sort: so, page, net: { ...net, signal: rest.signal, quick: true } });
+              p.then((c) => { if (!c.media.some((x) => x.mirror)) got.set(pk(page), c); }, () => undefined);
+              return p;
+            };
+            const pages: Promise<{ media: Anime[]; hasNext: boolean }>[] = []; for (let page = 1; page <= first; page++) pages.push(start(page));
+            try {
+              for (let i = 0; i < 4; i++) {
+                if (i === 1) for (let page = pages.length + 1; page <= 4; page++) pages.push(start(page));
+                let c: { media: Anime[]; hasNext: boolean };
+                if (i === 0) c = await pages[0];
+                else { try { c = await pages[i]; } catch (e) { if (al.faultKind(e) === 'cancelled' || al.faultKind(e) === 'bad') throw e; partial = true; break; } }
+                for (const x of c.media) if (!seen.has(x.id)) { seen.add(x.id); r.push(x); } if (by !== 'FOR_YOU') part({ r: [...r] }); if (!c.hasNext) break;
+              }
+            // (A page that failed leaves the later ones running: what they bring is kept for the retry.)
+            } finally { if (!partial) { stopRest(); net.signal?.removeEventListener('abort', stopRest); } }
             if (partial && partialTries++ < 3) { const again = mine; window.setTimeout(() => { if (my === token && again === loads) load(true); }, Math.max(al.scaled(3000), al.alQueue.paused() + 600)); }
             if (by !== 'FOR_YOU') return { r, partial };
             const w = await guide.taste(net).catch((e) => { if (al.faultKind(e) === 'cancelled') throw e; return new Map<string, number>(); });

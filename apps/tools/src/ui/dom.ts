@@ -39,6 +39,29 @@ export function clear(el: Element): void {
   while (el.firstChild) el.removeChild(el.firstChild);
 }
 
+/** Puts `kids` in `parent` keeping what is already painted: a child with the same `data-key` and the same content stays
+ *  the very node it was (its picture is not loaded again); one whose content changed is swapped for the new node, which
+ *  takes over its loaded pictures. Only the nodes that move are touched. */
+export function patchKids(parent: Element, kids: Element[]): void {
+  const old = new Map<string, Element>();
+  for (const c of parent.children) { const k = c.getAttribute('data-key'); if (k !== null && !old.has(k)) old.set(k, c); }
+  const next = kids.map((n) => {
+    const k = n.getAttribute('data-key'); const o = k !== null ? old.get(k) : undefined; if (!o) return n; old.delete(k!);
+    const pics = new Map<string, HTMLImageElement>(); o.querySelectorAll('img').forEach((i) => { if (i.complete && i.naturalWidth) pics.set(i.getAttribute('src') ?? '', i); });
+    const same = [...n.querySelectorAll('img')].map((i) => { const p = pics.get(i.getAttribute('src') ?? ''); if (p) { pics.delete(i.getAttribute('src') ?? ''); i.className = p.className; } return [i, p] as const; });
+    if (o.isEqualNode(n)) return o;
+    for (const [i, p] of same) if (p) i.replaceWith(p);
+    return n;
+  });
+  // (Nothing kept — placeholders, another list: put in at once.)
+  if (!next.some((n) => n.parentElement === parent)) { parent.replaceChildren(...next); return; }
+  next.forEach((n, i) => { const at = parent.children[i]; if (at !== n) parent.insertBefore(n, at ?? null); });
+  while (parent.children.length > next.length) parent.lastElementChild!.remove();
+}
+
+/** A picture that fades in once it has loaded (its box is laid out before, so nothing moves). */
+export const fadeIn = (e: Event): void => { (e.target as HTMLElement).classList.add('in'); };
+
 /** Inline SVG icons (Lucide-style strokes). */
 const PATHS: Record<string, string> = {
   magnet: '<path d="M6 15 12 9l6 6a8 8 0 0 1-12 0Z"/><path d="M6 15 3 12l6-6 3 3"/><path d="m18 15 3-3-6-6-3 3"/>',
