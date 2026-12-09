@@ -25,10 +25,26 @@ function nameTable(family: string, tag: string): Uint8Array {
   return out;
 }
 
+/** The Latin companion's size beside Uthman: its letters drawn at this share of what they would be (Uthman's tall
+ *  line box makes its own letters small; Inter at its own size towers over them — mpvreal.cjs draws a mixed line). */
+export const LATIN_BESIDE_UTHMAN = 0.72;
+/** A font's line box as libass sizes it (OS/2's Windows ascent and descent, as GDI): [ascent, descent], or null. */
+export function lineBox(font: Uint8Array): [number, number] | null {
+  if (font.length < 12) return null; const n = u16(font, 4);
+  for (let i = 0; i < n; i++) { const r = 12 + i * 16; if (String.fromCharCode(font[r], font[r + 1], font[r + 2], font[r + 3]) !== 'OS/2') continue; const o = u32(font, r + 8); if (o + 78 > font.length) return null; const a = u16(font, o + 74), d = u16(font, o + 76); return a + d > 0 ? [a, d] : null; }
+  return null;
+}
+/** How a member is fitted to the face a line starts in: drawn at `scale` of its size, its line box in the same
+ *  proportions as that face's `box` (so both sit on one baseline and the line is no taller). */
+export interface SetFit { scale: number; box: [number, number] }
+
 /** A TrueType / OpenType font (not a collection, not WOFF) renamed into the set as its `rank`-th member: its family
  *  `family`, its weight 400 + rank (so with equal styles the first member is the face a line starts in). null when
- *  the bytes are not a single sfnt font. */
-export function intoSet(font: Uint8Array, rank: number, family: string): Uint8Array | null {
+ *  the bytes are not a single sfnt font. With `fit`, its line box (Windows, typographic and hhea ascent / descent —
+ *  libass sizes a font by it) enlarged by 1 / scale and shared out as the first face's: its letters drawn smaller. */
+export function intoSet(font: Uint8Array, rank: number, family: string, fit?: SetFit): Uint8Array | null {
+  const own = fit ? lineBox(font) : null; let asc = 0, desc = 0;
+  if (fit && own && fit.scale > 0 && fit.box[0] + fit.box[1] > 0) { const total = Math.round((own[0] + own[1]) / fit.scale); asc = Math.round(total * fit.box[0] / (fit.box[0] + fit.box[1])); desc = total - asc; }
   if (font.length < 12) return null; const ver = u32(font, 0);
   if (ver !== 0x00010000 && ver !== 0x4f54544f /* OTTO */ && ver !== 0x74727565 /* true */) return null;
   const n = u16(font, 4); if (n === 0 || 12 + n * 16 > font.length) return null;
@@ -38,7 +54,8 @@ export function intoSet(font: Uint8Array, rank: number, family: string): Uint8Ar
     if (off + len > font.length) return null;
     let data: Uint8Array = font.slice(off, off + len);
     if (tag === 'name') data = nameTable(family, String(rank + 1));
-    else if (tag === 'OS/2' && data.length >= 6) w16(data, 4, 400 + rank);
+    else if (tag === 'OS/2' && data.length >= 6) { w16(data, 4, 400 + rank); if (asc && data.length >= 78) { w16(data, 68, asc); w16(data, 70, -desc); w16(data, 72, 0); w16(data, 74, asc); w16(data, 76, desc); } }
+    else if (tag === 'hhea' && asc && data.length >= 10) { w16(data, 4, asc); w16(data, 6, -desc); w16(data, 8, 0); }
     else if (tag === 'head' && data.length >= 12) w32(data, 8, 0);
     tables.push({ tag, data });
   }

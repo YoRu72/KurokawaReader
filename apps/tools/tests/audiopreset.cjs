@@ -1,4 +1,4 @@
-// The player's sound presets (src/player/audioPreset.ts, audio.ts, player.ts's sound sheet): the presets' shapes and
+// The player's sound presets (src/player/audioPreset.ts, audio.ts, player.ts's sound sheet, a computer's audio menu pc/audioMenu.ts): the presets' shapes and
 // their mpv form (the Android engine's audio filter and volume, up to 200 %), when the audio graph is needed, the
 // track and delay remembered per title. In a browser (a computer and a phone, English and Arabic): the sheet's four
 // preset buttons (equal widths, none touching, tall enough, Normal pressed), no audio graph made for Normal at 100 %,
@@ -75,42 +75,45 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     await p.waitForFunction(() => document.querySelector('.kt-video')?.currentTime > 0.3, null, { timeout: 15000 }).catch(() => undefined);
   };
   const st = (p) => p.evaluate(() => { const v = document.querySelector('.kt-video'); const k = document.querySelector('.kt-player')?._kt; return { t: v?.currentTime ?? -1, paused: v?.paused, vol: v?.volume, boost: k?.boost, sound: k?.soundState, acs: window.__acs, delay: k?.delayNow }; });
-  const sheet = async (p) => { await p.evaluate(() => { document.querySelector('.kt-player')?.classList.remove('hide-ui'); document.querySelector('.kt-top [data-icon="music"]')?.click(); }); await p.waitForSelector('.sheet .kt-presets', { timeout: 5000 }).catch(() => undefined); await sleep(300); };
+  const sheet = async (p) => { await p.evaluate(() => { document.querySelector('.kt-player')?.classList.remove('hide-ui'); (document.querySelector('.kt-player.pcx [data-ctl="audio-menu"]') ?? document.querySelector('.kt-top [data-icon="music"]'))?.click(); }); await p.waitForSelector('.sheet .kt-presets, .pcx-pop .pcx-seg4', { timeout: 5000 }).catch(() => undefined); await sleep(300); };
+  // (A computer: the Harbor audio menu — its four presets in one segmented row, the volume on the bar up to 200 %,
+  // the delay in ±0.1 s steps; a phone: the sound sheet.)
+  const preset = (kind, k) => (kind === 'pc' ? `.pcx-pop .pcx-seg4 [data-preset="${k}"]` : `.sheet .kt-preset[data-preset="${k}"]`);
   const playsOn = async (p) => { const a = (await st(p)).t; await sleep(1200); const b = await st(p); return b.t > a + 0.5 && !b.paused; };
 
   for (const [kind, lang] of [['pc', 'en'], ['pc', 'ar'], ['phone', 'en'], ['phone', 'ar']]) {
-    const tag = `${kind} ${lang}`; const ar = lang === 'ar'; const min = kind === 'pc' ? 40 : 48;
+    const tag = `${kind} ${lang}`; const ar = lang === 'ar'; const min = kind === 'pc' ? 30 : 48;
     const { p, ctx } = await page(kind, lang); await play(p);
     const s0 = await st(p); ok(`${tag}: Normal at 100 %: no audio graph made`, s0.acs === 0 && s0.sound === null, s0);
     await sheet(p);
-    const row = await p.$$eval('.sheet .kt-presets .btn', (bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent, on: b.getAttribute('aria-pressed'), x: r.left, r: r.right, y: r.top, b: r.bottom, w: Math.round(r.width), h: r.height }; }));
+    const row = await p.$$eval(kind === 'pc' ? '.pcx-pop .pcx-seg4 button' : '.sheet .kt-presets .btn', (bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent, on: b.getAttribute('aria-pressed'), x: r.left, r: r.right, y: r.top, b: r.bottom, w: Math.round(r.width), h: r.height }; }));
     const names = ar ? ['العادي', 'إبراز الحوار', 'الوضع الليلي', 'تعزيز الجهير'] : ['Normal', 'Voice boost', 'Night', 'Bass'];
     ok(`${tag}: the sheet's presets — ${names.join(', ')}; Normal pressed`, row.length === 4 && row.map((x) => x.t).join() === names.join() && row[0].on === 'true' && row.slice(1).every((x) => x.on === 'false'), row);
     const widths = row.map((x) => x.w); const touching = row.some((a, i) => row.some((b, j) => i < j && a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b));
     ok(`${tag}: …equal widths, none touching, at least ${min} px tall${kind === 'phone' ? ' (two rows of two)' : ' (one row)'}`, Math.max(...widths) - Math.min(...widths) <= 1 && !touching && row.every((x) => x.h >= min) && (kind === 'phone' ? new Set(row.map((x) => Math.round(x.y))).size === 2 : new Set(row.map((x) => Math.round(x.y))).size === 1), row);
-    const volMax = await p.$eval('.sheet .kt-vol-boost', (i) => i.max); ok(`${tag}: the volume goes to 200 %`, volMax === '200', volMax);
+    const volMax = kind === 'pc' ? await p.$eval('.pcx-vol-track', (e) => e.getAttribute('aria-valuemax')) : await p.$eval('.sheet .kt-vol-boost', (i) => i.max); ok(`${tag}: the volume goes to 200 %`, volMax === '200', volMax);
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P08-audio-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) });
-    await p.click('.sheet .kt-preset[data-preset="voice"]'); await sleep(400);
+    await p.click(preset(kind, 'voice')); await sleep(400);
     const s1 = await st(p); ok(`${tag}: Voice boost → the graph made once, the preset kept, the video plays on`, s1.acs === 1 && /\|voice\|false$/.test(s1.sound) && JSON.parse(await p.evaluate(() => localStorage.getItem('kt.player'))).audioPreset === 'voice' && (await playsOn(p)), s1);
-    await p.click('.sheet .kt-preset[data-preset="night"]'); await sleep(300); await p.click('.sheet .kt-preset[data-preset="bass"]'); await sleep(300);
-    const s2 = await st(p); ok(`${tag}: Night, then Bass, while it plays: one graph still, Bass pressed, no stall`, s2.acs === 1 && /\|bass\|false$/.test(s2.sound) && (await p.$eval('.sheet .kt-preset[data-preset="bass"]', (b) => b.getAttribute('aria-pressed'))) === 'true' && (await playsOn(p)), s2);
-    await p.click('.sheet .kt-preset[data-preset="normal"]'); await sleep(300);
+    await p.click(preset(kind, 'night')); await sleep(300); await p.click(preset(kind, 'bass')); await sleep(300);
+    const s2 = await st(p); ok(`${tag}: Night, then Bass, while it plays: one graph still, Bass pressed, no stall`, s2.acs === 1 && /\|bass\|false$/.test(s2.sound) && (await p.$eval(preset(kind, 'bass'), (b) => b.getAttribute('aria-pressed'))) === 'true' && (await playsOn(p)), s2);
+    await p.click(preset(kind, 'normal')); await sleep(300);
     const s3 = await st(p); ok(`${tag}: Normal again at 100 % → the sound straight through (bypassed)`, /\|normal\|true$/.test(s3.sound) && (await playsOn(p)), s3);
-    await p.$eval('.sheet .kt-vol-boost', (i) => { i.value = '180'; i.dispatchEvent(new Event('input')); }); await sleep(300);
+    if (kind === 'pc') await p.evaluate(() => document.querySelector('.kt-player')._kt.setVolume(1.8)); else await p.$eval('.sheet .kt-vol-boost', (i) => { i.value = '180'; i.dispatchEvent(new Event('input')); }); await sleep(300);
     const s4 = await st(p); ok(`${tag}: 180 % → the element at 100 %, the graph's gain 1.8 (not bypassed)`, Math.abs(s4.boost - 1.8) < 0.01 && s4.vol === 1 && /\|normal\|false$/.test(s4.sound), s4);
     if (kind === 'pc' && lang === 'en') {
-      await p.$eval('.sheet .kt-audio-delay', (i) => { i.value = '0.3'; i.dispatchEvent(new Event('change')); }); await sleep(200);
+      for (let i = 0; i < 3; i++) { await p.evaluate(() => [...document.querySelectorAll('.pcx-pop .pcx-delay-step')].find((b) => b.textContent.startsWith('+')).click()); await sleep(100); } await sleep(200);
       const store = await p.evaluate(() => [JSON.parse(localStorage.getItem('kt.player.audioFor') || '{}'), JSON.parse(localStorage.getItem('kt.player')).audioDelay]);
       ok('pc en: the delay kept for this title (the show), not as the player\'s default', store[0]['im:tt0000777']?.delay === 0.3 && !store[1], store);
       await p.keyboard.press('Escape'); await sleep(300); await p.evaluate(() => document.querySelector('.kt-player .kt-top .icon-btn')?.click()); await sleep(800);
       await play(p); const d = await st(p); await sheet(p);
-      ok('pc en: the next open of the same show: the delay applied and shown again', d.delay === 0.3 && (await p.$eval('.sheet .kt-audio-delay', (i) => i.value)) === '0.3', d);
+      ok('pc en: the next open of the same show: the delay applied and shown again', d.delay === 0.3 && (await p.$eval('.pcx-pop .pcx-delay-v', (e) => e.textContent)) === '+0.30s', d);
     }
     await ctx.close();
   }
   { // No audio graph in this page at all: nothing breaks.
     const { p, ctx } = await page('pc', 'en', { noAudio: true }); await play(p); await sheet(p);
-    await p.click('.sheet .kt-preset[data-preset="night"]'); await sleep(300);
+    await p.click(preset('pc', 'night')); await sleep(300);
     await p.evaluate(() => document.querySelector('.kt-player')._kt.setVolume(1.8)); await sleep(300);
     const s = await st(p); ok('no audio graph here: a preset and 180 % → the element\'s own volume (100 %), still playing, no error', s.sound === 'failed' && s.boost === 1 && s.vol === 1 && (await playsOn(p)), s);
     await ctx.close();
@@ -137,7 +140,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   if (REAL) {
     const { p, ctx } = await page('pc', 'en'); await play(p, `${BASE}/real/episode.mkv`); await sleep(1500); await sheet(p);
     const seen = [];
-    for (const k of ['voice', 'night', 'bass', 'normal']) { await p.click(`.sheet .kt-preset[data-preset="${k}"]`); await sleep(300); const on = await playsOn(p); const s = await st(p); seen.push([k, on, s.t.toFixed(1), s.sound]); }
+    for (const k of ['voice', 'night', 'bass', 'normal']) { await p.click(preset('pc', k)); await sleep(300); const on = await playsOn(p); const s = await st(p); seen.push([k, on, s.t.toFixed(1), s.sound]); }
     console.log(`real: presets ${JSON.stringify(seen)}`);
     ok('real: each preset switched while it plays, time still running after each', seen.every((x) => x[1]), seen);
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'P08-real-audio-pc1280.png') });

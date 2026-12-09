@@ -952,7 +952,7 @@ html.pc .ep-selbar > .icon-btn { min-width: 40px; min-height: 40px; }
    with a gap at a phone's width, never against the card's edge. */
 .pack-sheet .row-actions { gap: 12px; }
 .anime-episodes > .card-head { flex-wrap: wrap; row-gap: 10px; column-gap: 10px; }
-.anime-episodes > .card-head .ep-dl-pair { display: inline-flex; flex-wrap: nowrap; gap: 10px; }
+.anime-episodes > .card-head .ep-dl-pair { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
 html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .anime-episodes > .card-head > .btn { flex: none; }
 /* (A file with no audio track and the like: a small notice under the player's top bar — player.ts notice().) */

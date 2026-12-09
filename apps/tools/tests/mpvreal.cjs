@@ -225,7 +225,11 @@ function assFontsSection(file, name) {
   // (fontSet.ts: copies of Uthman and Inter both named as the family in use, Uthman first) draws both scripts of a
   // mixed line, the Arabic exactly as before.)
   { const FSET = await load('player/fontSet.ts'); const setDir = path.join(TMP, 'fontset'); fs.mkdirSync(setDir);
-    [fs.readFileSync(path.join(FONTS, 'UthmanTN1.ttf')), fs.readFileSync(path.join(FONTS, 'Inter-Regular.ttf'))].forEach((b, i) => fs.writeFileSync(path.join(setDir, FSET.setFileName(i, UTHMAN)), FSET.intoSet(new Uint8Array(b), i, UTHMAN)));
+    // (As the app builds it: Inter fitted beside Uthman — LATIN_BESIDE_UTHMAN of its size, on Uthman's baseline. A second
+    // set with Inter as it is, for the size compared.)
+    const uth = new Uint8Array(fs.readFileSync(path.join(FONTS, 'UthmanTN1.ttf'))), inter = new Uint8Array(fs.readFileSync(path.join(FONTS, 'Inter-Regular.ttf')));
+    const fit = { scale: FSET.LATIN_BESIDE_UTHMAN, box: FSET.lineBox(uth) }; const rawDir = path.join(TMP, 'fontset-raw'); fs.mkdirSync(rawDir);
+    [uth, inter].forEach((b, i) => { fs.writeFileSync(path.join(setDir, FSET.setFileName(i, UTHMAN)), FSET.intoSet(b, i, UTHMAN, i ? fit : undefined)); fs.writeFileSync(path.join(rawDir, FSET.setFileName(i, UTHMAN)), FSET.intoSet(b, i, UTHMAN)); });
     const set = SE.fontOpenOptions(UTHMAN, setDir, false, true); const MIX = 'قال لي Hello world ثم مضى';
     const lat = await render('font-latin', assFile('latin.ass', 'No Such Font Zz', 'Hello there'), ours);
     const latSet = await render('font-latin-set', assFile('latin2.ass', 'No Such Font Zz', 'Hello there'), set);
@@ -236,7 +240,14 @@ function assFontsSection(file, name) {
     ok('font set: a Latin line drawn (Inter, within the set)', L.pngDiff(latSet.f, plain.f).frac > 0.003, L.pngDiff(latSet.f, plain.f));
     ok('font set: an Arabic line drawn exactly as Uthman alone draws it (the Arabic face first)', L.pngDiff(arSet.f, a.f).frac === 0, L.pngDiff(arSet.f, a.f));
     ok('font set: a mixed Arabic + English line draws both (more than the folder alone, which drops the English)', L.pngDiff(mixSet.f, mixOld.f).frac > 0.002 && L.pngDiff(mixOld.f, plain.f).frac > 0.002, [L.pngDiff(mixSet.f, mixOld.f), L.pngDiff(mixOld.f, plain.f)]);
-    evid('font-mixed-set.png', mixSet.f); evid('font-mixed-folder.png', mixOld.f); }
+    // (Inter's letters at about LATIN_BESIDE_UTHMAN of their own size: the ink of a Latin line's capitals compared.)
+    const ink = (f) => { const A = L.readPng(f), P = L.readPng(plain.f); let top = A.h, bot = -1; for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const i = (y * A.w + x) * A.ch; if (Math.abs(A.px[i] - P.px[i]) + Math.abs(A.px[i + 1] - P.px[i + 1]) > 120) { if (y < top) top = y; if (y > bot) bot = y; break; } } return { top, bot, h: bot - top + 1 }; };
+    const latRaw = await render('font-latin-raw', assFile('latin3.ass', 'No Such Font Zz', 'HHHH'), SE.fontOpenOptions(UTHMAN, rawDir, false, true));
+    const latFit = await render('font-latin-fit', assFile('latin4.ass', 'No Such Font Zz', 'HHHH'), set);
+    const iR = ink(latRaw.f), iF = ink(latFit.f); const ratio = iF.h / iR.h;
+    ok(`font set: Inter beside Uthman drawn at about ${FSET.LATIN_BESIDE_UTHMAN} of its size (capitals ${iF.h} px of ${iR.h})`, Math.abs(ratio - FSET.LATIN_BESIDE_UTHMAN) < 0.06, [iR, iF]);
+    const mixRaw = await render('font-mixed-raw', assFile('mixed3.ass', 'No Such Font Zz', MIX), SE.fontOpenOptions(UTHMAN, rawDir, false, true));
+    evid('font-mixed-set.png', mixSet.f); evid('font-mixed-folder.png', mixOld.f); evid('font-mixed-unscaled.png', mixRaw.f); evid('mixed-scaled.png', mixSet.f); }
   // a font changed while playing (fontChangeWrites: the family, then the folder respelled → the renderer rebuilt)
   { const ch = await render('font-changed', assFile('missing3.ass', 'No Such Font Zz', AR), SE.fontOpenOptions('Inter', fontsDir, false, true), { after: async (pl, r) => { await r.raw(['seek', '2', 'absolute', 'exact']); await landed(r, 2); await r.cmd('screenshot-to-file', path.join(TMP, 'font-before-change.png'), 'subtitles'); for (const [n, v] of SE.fontChangeWrites(UTHMAN, fontsDir, false, true)) await pl.mpvSet({ name: n, value: v }).catch(() => undefined); await sleep(200); } });
     ok('font change while playing: every write taken', ch.failed.length === 0, ch.failed);

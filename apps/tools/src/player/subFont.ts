@@ -111,7 +111,10 @@ async function mpvPutFonts(fam: string): Promise<string | null> {
   if (fam && key !== setNow) {
     try {
       const S = await import('./fontSet'); let rank = 0;
-      for (const m of members) { const f = await familyFile(m).catch(() => null); const b = f ? S.intoSet(f.bytes, rank, fam) : null; if (!b) continue; dir = (await host.put(S.setFileName(rank, fam, S.isOtf(f!.bytes)), b).catch(() => dir)) ?? dir; rank++; }
+      // (Inter beside Uthman: drawn at LATIN_BESIDE_UTHMAN of its size, on Uthman's baseline. Beside another font, as it is.)
+      let fit: import('./fontSet').SetFit | undefined;
+      for (const m of members) { const f = await familyFile(m).catch(() => null); const b = f ? S.intoSet(f.bytes, rank, fam, m === LATIN_DEFAULT.toLowerCase() ? fit : undefined) : null;
+        if (b && rank === 0 && m === UTHMAN_SUB_FONT.toLowerCase()) { const box = S.lineBox(f!.bytes); if (box) fit = { scale: S.LATIN_BESIDE_UTHMAN, box }; } if (!b) continue; dir = (await host.put(S.setFileName(rank, fam, S.isOtf(f!.bytes)), b).catch(() => dir)) ?? dir; rank++; }
       if (rank) setNow = key;
     } catch { /* the folder as it was */ }
   }

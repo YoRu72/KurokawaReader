@@ -29,9 +29,9 @@ export function epMenuButton(get: () => EpMenu, autoOn: boolean): HTMLButtonElem
 
 export function openEpMenu(m: EpMenu, at: Event | undefined, opener?: HTMLElement): void {
   if (!document.getElementById('epmenu-css')) document.head.append(h('style', { id: 'epmenu-css' }, css as string));
-  const sh = openSheet(t('epMenuTitle'), t('close'), { at, onClose: () => opener?.setAttribute('aria-expanded', 'false') }); sh.el.classList.add('ep-menu-dl');
+  const sh = openSheet(t('epMenuTitle'), t('close'), { at, onClose: () => opener?.setAttribute('aria-expanded', 'false') }); sh.el.classList.add('ep-menu-dl'); sh.body.setAttribute('role', 'menu');
   opener?.setAttribute('aria-expanded', 'true');
-  const row = (ic: string, label: string, sub: string, fn: (() => void) | null, cls: string) => h('button', { type: 'button', class: `dest-row ${cls}`, disabled: !fn, onclick: () => { sh.close(); fn?.(); } },
+  const row = (ic: string, label: string, sub: string, fn: (() => void) | null, cls: string) => h('button', { type: 'button', role: 'menuitem', class: `dest-row ${cls}`, disabled: !fn, onclick: () => { sh.close(); fn?.(); } },
     icon(ic), h('span', { class: 'grow' }, h('span', { class: 'ep-menu-l' }, label), sub ? h('small', { class: 'src' }, sub) : null));
   const n = m.pending;
   sh.body.append(row(n ? 'download' : 'check', n ? t('epMenuSeason') : t('sdlAllHave'), n ? countEpisodes(n) : '', n ? m.onSeason : null, 'ep-menu-season'));
