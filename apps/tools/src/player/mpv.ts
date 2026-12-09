@@ -6,6 +6,7 @@
 // AC-3, E-AC-3, DTS, TrueHD, HEVC, 10-bit, the file's own subtitles (ASS by libass), every Matroska feature.
 import { ktPlugin } from '../native';
 import { refreshModeFor, type DisplayMode } from './mpvOptions';
+import { deskPlug, trackRect, type MpvRect } from './mpvDesk';
 
 export interface MpvTrack { id: number; type: 'video' | 'audio' | 'sub'; title?: string; lang?: string; codec?: string; selected: boolean; external?: boolean; default?: boolean; channels?: number }
 type Ev = { prop?: string; value?: unknown; event?: string; error?: string; log?: string };
@@ -21,11 +22,14 @@ type Plug = {
   mpvShot?(o: { name: string; subs: boolean }): Promise<MpvShot>;
   /** The screen's modes and the one in use; a mode asked for (0: the system's own again). */
   displayModes?(): Promise<{ modes: DisplayMode[]; current: number }>; setDisplayMode?(o: { id: number }): Promise<void>;
+  /** (A computer) the video's place on the page: the shell puts mpv's window there, under the page. */
+  mpvRect?(o: MpvRect): Promise<void>;
   addListener(ev: 'mpv', fn: (e: Ev) => void): Promise<{ remove(): void }>;
 };
-const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null; return p?.mpvAvailable ? p : null; };
+/** The phone's plugin, or a computer's shell (mpvDesk.ts: the same methods). */
+const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null; return p?.mpvAvailable ? p : deskPlug(); };
 
-/** Whether mpv is here (Android, with the mpv pack installed). */
+/** Whether mpv is here (Android, with the mpv pack installed; a computer's shell with libmpv-2.dll found). */
 export async function mpvAvailable(): Promise<boolean> { const p = plug(); if (!p) return false; try { return (await p.mpvAvailable!()).available; } catch { return false; } }
 
 /** Where a saved frame went: its name as the phone keeps it, and its address there (a content uri, or a path). */
@@ -61,6 +65,8 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
   const playingNow = () => { if (!paused && !waiting && !seeking) fire('playing'); };
   let busyWas = false; const busyNow = () => { const b = waiting || seeking; if (b !== busyWas) { busyWas = b; fire('kt-busy'); } };
   let sub: { remove(): void } | null = null;
+  /** (A computer) mpv's window kept on this element's place. */
+  let rects: { force(): void; stop(): void } | null = null; let closed = false;
   // (The screen's rate: a mode whose rate is a whole multiple of the video's, asked once the file is loaded; the
   // system's own again when the player closes.)
   let refreshAsked = false; let refreshSet = false;
@@ -74,7 +80,7 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
   };
   const onEv = (e: Ev) => {
     if (e.error) { error = { code: 4, message: e.error }; fire('error'); return; }
-    if (e.event === 'loaded') { if (opts.matchRefresh && !refreshAsked) { refreshAsked = true; void matchRate(); } loaded = true; window.setTimeout(() => void resync('loaded'), 0); if (!watch) watch = window.setInterval(() => void watchdog(), 1000); ready = 4; if (isFinite(duration)) fire('loadedmetadata'); fire('loadeddata'); fire('canplay'); return; }
+    if (e.event === 'loaded') { rects?.force(); if (opts.matchRefresh && !refreshAsked) { refreshAsked = true; void matchRate(); } loaded = true; window.setTimeout(() => void resync('loaded'), 0); if (!watch) watch = window.setInterval(() => void watchdog(), 1000); ready = 4; if (isFinite(duration)) fire('loadedmetadata'); fire('loadeddata'); fire('canplay'); return; }
     if (e.event === 'restart') { seekTo = null; if (seeking) { seeking = false; fire('seeked'); } busyNow(); playingNow(); return; }
     if (e.event === 'end' && loaded && !ended) { /* (keep-open: eof-reached says it) */ return; }
     const v = e.value;
@@ -152,7 +158,7 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
     screenshot: (o) => (p.mpvShot ? p.mpvShot({ name: o.name, subs: o.subs }) : Promise.reject(new Error('mpvShot'))),
     onTracks: (fn) => { trackFns.push(fn); },
     timeRate: (ms) => { if (ms === rateNow) return; rateNow = ms; void p.mpvTimeRate?.({ ms }).catch(() => undefined); },
-    close: () => { sub?.remove(); window.clearInterval(watch); watch = 0; if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } void p.mpvClose().catch(() => undefined); },
+    close: () => { closed = true; sub?.remove(); rects?.stop(); rects = null; window.clearInterval(watch); watch = 0; if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } void p.mpvClose().catch(() => undefined); },
   };
   Object.defineProperties(el, {
     currentTime: { get: () => time, set: (v: number) => { if (!isFinite(v)) return; time = Math.max(0, v); ended = false; seeking = true; seekTo = time; seekAt = performance.now(); fire('seeking'); busyNow(); command('seek', time.toFixed(3), 'absolute'); fire('timeupdate'); } },
@@ -182,7 +188,7 @@ export function mpvVideo(url: string, opts: { start?: number; alang?: string; sl
   if (opts.headers && Object.keys(opts.headers).length) o['http-header-fields'] = Object.entries(opts.headers).map(([k, v]) => `${k}: ${v.replace(/,/g, '\\,')}`).join(',');
   Object.assign(o, opts.extra ?? {});
   document.documentElement.classList.add('kt-mpv-on');
-  void (opts.before ? opts.before().catch(() => ({})) : Promise.resolve({})).then((more) => p.mpvOpen({ url, options: { ...o, ...more } })).catch((e) => { error = { code: 4, message: String((e as Error).message ?? e) }; fire('error'); });
+  void (opts.before ? opts.before().catch(() => ({})) : Promise.resolve({})).then((more) => p.mpvOpen({ url, options: { ...o, ...more } })).then(() => { if (p.mpvRect && !closed && !rects) rects = trackRect(el, (r) => p.mpvRect!(r)); }).catch((e) => { error = { code: 4, message: String((e as Error).message ?? e) }; fire('error'); });
   return el as unknown as HTMLVideoElement & { _mpv: MpvControl };
 }
 /** The page made opaque again once mpv is let go. */

@@ -116,8 +116,12 @@ pub const OPEN_OPTIONS: &[&str] = &[
     "sub-use-margins", "sub-ass-force-margins", "sub-pos",
 ];
 
+/// Taken at open on a computer only: frames timed to the screen's rate (mpvOptions.ts mpvDecoding('pc'), engine.ts
+/// mpvExtra) — the phone sets its screen's mode instead.
+pub const PC_OPEN_OPTIONS: &[&str] = &["video-sync"];
+
 pub fn open_option_taken(name: &str) -> bool {
-    name == "vo" || OPEN_OPTIONS.contains(&name)
+    name == "vo" || OPEN_OPTIONS.contains(&name) || PC_OPEN_OPTIONS.contains(&name)
 }
 
 /// How a property is observed. Node properties (track-list, chapter-list, audio-device-list) come as mpv's JSON text,
@@ -563,7 +567,7 @@ mod tests {
         }
         let mine: Vec<String> = OPEN_OPTIONS.iter().map(|s| s.to_string()).collect();
         assert_eq!(names, mine);
-        assert!(open_option_taken("vo") && !open_option_taken("start") && !open_option_taken("scripts"));
+        assert!(open_option_taken("vo") && open_option_taken("video-sync") && !open_option_taken("start") && !open_option_taken("scripts"));
     }
 
     #[test]

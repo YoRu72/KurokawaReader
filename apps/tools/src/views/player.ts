@@ -61,7 +61,7 @@ async function inApp(url: string, name: string, opts: PlayOpts): Promise<void> {
     const R = await import('../player/engineRule'); const { titleKeyOf } = await import('../player/source');
     want = R.chooseEngine(getSettings().playerEngine, titleKeyOf({ url, name, ...opts }), R.hintsOf({ url, name, ...opts })).engine;
     if (want === 'mpv') { const { mpvAvailable } = await import('../player/mpv'); if (await mpvAvailable()) engine = 'mpv'; }
-  }
+  } else if (nativePlatform() === 'desktop' && (await import('../player/engineRule')).pcEngineWanted(getSettings() as { pcEngine?: unknown })) { const { mpvAvailable } = await import('../player/mpv'); if (await mpvAvailable()) engine = 'mpv'; }
   // (An MKV, AVI or other container the web view cannot decode — a black picture with sound at best — with no mpv here: the mpv pack offered once, the web view only if declined; not when the web view was chosen.)
   if (nativePlatform() === 'android' && engine === 'web' && want === 'mpv' && /\.(mkv|avi|wmv|flv|ts|m2ts|mts|mpg|mpeg|ogv|rmvb)(\?|$)/i.test(opts.localPath ?? name ?? url)) { try { const { ensurePacks } = await import('../packs'); if (await ensurePacks(['mpv'], t('packWhyMpv'))) { const { mpvAvailable } = await import('../player/mpv'); if (await mpvAvailable()) engine = 'mpv'; } } catch { /* the web view then */ } }
   if (opts.start?.cancelled) return;
