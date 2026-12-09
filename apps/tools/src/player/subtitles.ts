@@ -622,14 +622,11 @@ export function subtitlesPart(c: SubsCtx) {
       h('div', { class: 'row' }, h('span', null, t('subLineSeek')), h('div', { class: 'row-actions' }, iconButton('chevronLeft', t('subPrevLine'), () => subLine(-1)), iconButton('chevronRight', t('subNextLine'), () => subLine(1)))),
       h('div', { class: 'row' }, h('span', null, t('subSpeed'), h('small', { class: 'src' }, t('subSpeedHint'))), pickButton(t('subSpeed'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(p.subSpeed), (v) => { updatePrefs({ subSpeed: Number(v) }); drawSubs(video.currentTime); }, t('close'))));
   }
-  /** (0.26.7) «Details»: each font the subtitle asks for, where it was found, or missing (the default drawn instead). */
-  async function fontDetailsSheet(r: import('./fontResolve').FontReport): Promise<void> {
-    const R = await import('./fontResolve'); const SF = await import('./subFont'); const fb = SF.effectiveFont();
-    const word: Record<import('./fontResolve').FontPlace, string> = { file: t('fontsAtFile'), beside: t('fontsAtBeside'), app: t('fontsAtApp'), folder: t('fontsAtFolder'), computer: t('fontsAtComputer'), bundled: t('fontsAtBundled'), missing: t('fontsAtMissing', { font: fb }) };
-    const sh = openSheet(t('fontsDetailsTitle'), t('close')); sh.el.classList.add('kt-fontdetails');
-    const rows = R.fontRowsOf(r);
-    sh.body.append(h('p', { class: 'hint' }, t('fontsForSub', { n: localDigits(R.foundOf(r).found), m: localDigits(rows.length) })),
-      h('ul', { class: 'kt-fontdet-list' }, ...rows.map((x) => h('li', { class: 'kt-fontdet-row' + (x.place === 'missing' ? ' missing' : ''), 'data-place': x.place }, icon(x.place === 'missing' ? 'alert' : 'type'), h('span', { class: 'kt-fontdet-name', dir: 'auto' }, x.name), h('small', { class: 'kt-fontdet-where', dir: 'auto' }, word[x.place])))));
+  /** (0.26.7) «Details», now the Fonts list (fontNet/ui.ts): each font the subtitle asks for, where it was found or what
+   *  the online search made of it, live; «Find missing fonts online» on top. */
+  async function fontDetailsSheet(_r: import('./fontResolve').FontReport): Promise<void> {
+    const [UI, SF] = await Promise.all([import('./fontNet/ui'), import('./subFont')]); if (c.gone()) return;
+    UI.fontsListSheet({ report: () => fontReport, fallback: () => SF.effectiveFont(), want: () => wantOnline() });
   }
   /** A subtitle loaded «From a file» that is one of a show's set — a .zip of several episodes, or (on a computer, where
    *  the file's place is known) a file beside other numbered ones —: offered as the show's pack, in a toast. */

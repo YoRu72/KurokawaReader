@@ -52,6 +52,10 @@ const defaults = (): Deps => ({
 });
 let deps: Deps | null = null; let queue: Queue | null = null; let namesReady: Promise<void> | null = null;
 const D = (): Deps => (deps ??= defaults());
+/** The settings read again (the screens call it after a change: a switch turned off stops the next request). */
+export async function prefsChanged(): Promise<void> { prefsNow = await onlinePrefs(); }
+/** The sources defined, in their built-in order (the settings list them). */
+export const sourceDefs = (): SourceDef[] => D().sources;
 const Q = (): Queue => (queue ??= makeQueue(D().clock, D().keep));
 /** (Tests) Parts handed in; the queue made again with them. */
 export function _configure(d: Partial<Deps>): void { deps = { ...D(), ...d }; queue = null; states.clear(); namesReady = Promise.resolve(); }
@@ -64,6 +68,10 @@ const subs = new Set<(s: FamilyState) => void>();
 export function subscribe(fn: (s: FamilyState) => void): () => void { subs.add(fn); return () => { subs.delete(fn); }; }
 export const stateOf = (family: string): FamilyState | undefined => states.get(normFamily(family));
 export const allStates = (): FamilyState[] => [...states.values()];
+/** (Tests) How many listeners are subscribed now. */
+export const _subCount = (): number => subs.size;
+/** (Tests) A family's state told as if the engine had reached it. */
+export function _tell(s: FamilyState): void { tell(s); }
 const tell = (s: FamilyState): void => { states.set(normFamily(s.family), s); for (const f of [...subs]) { try { f(s); } catch { /* one listener's fault */ } } };
 
 /* ---------- fonts in use (never removed from the cache) ---------- */
@@ -74,6 +82,19 @@ export function holdFonts(families: string[]): () => void {
   let done = false; return () => { if (done) return; done = true; for (const k of ks) { const n = (held.get(k) ?? 1) - 1; if (n > 0) held.set(k, n); else held.delete(k); } };
 }
 const isHeld = (family: string): boolean => held.has(normFamily(family));
+// (Tests: the engine handed to a test page that asked for it before the app started — nothing of it otherwise.)
+{ const g = globalThis as { __ktFontNetTest?: boolean; __ktFontNet?: unknown }; if (g.__ktFontNetTest) g.__ktFontNet = { _configure, _tell, _subCount, ensureFonts: (f: string[], o?: { force?: boolean }) => ensureFonts(f, o), stateOf: (f: string) => stateOf(f), sourceDefs: () => D().sources, fetchedFonts: () => fetchedFonts() }; }
+/* ---------- the fetched fonts (Settings) ---------- */
+export type { StoredFont } from './store';
+/** The fonts fetched and kept, newest first. */
+export async function fetchedFonts(): Promise<import('./store').StoredFont[]> { return (await D().store.list()).sort((a, b) => b.fetchedAt - a.fetchedAt); }
+/** Fetched fonts removed (all of them when no ids are given, but those in use); their families forgotten here. */
+export async function removeFetched(ids?: string[]): Promise<number> {
+  const list = await D().store.list(); const pick = list.filter((x) => (ids ? ids.includes(x.id) : !isHeld(x.family)));
+  const gone = await D().store.remove(pick.map((x) => x.id));
+  for (const x of list) if (gone.includes(x.id)) states.delete(normFamily(x.family));
+  return gone.length;
+}
 /** The user passed a host's check page himself: it is asked again. */
 export function resumeHost(host: string): void { Q().resume(host.toLowerCase()); }
 
@@ -119,7 +140,9 @@ async function oneFamily(family: string, force: boolean): Promise<{ state: FontS
  * Saved fonts reach the player once, after the batch.
  */
 export async function ensureFonts(input: string[] | string, o: { force?: boolean } = {}): Promise<Record<string, FontState>> {
-  if (!deps) { prefsNow = await onlinePrefs(); namesReady ??= import('../fonts').then((F) => { D().familyNames = F.familyNames; }); await namesReady; }
+  // (Once: the settings read and the name-table reader loaded — also when a screen has asked the engine something first.)
+  if (!namesReady) { prefsNow = await onlinePrefs(); namesReady = import('../fonts').then((F) => { D().familyNames = F.familyNames; }); }
+  await namesReady;
   if (!D().prefs().enabled) return {};
   const fams = typeof input === 'string' ? await missingFor(input) : input;
   const uniq: string[] = []; const seen = new Set<string>(); for (const f of fams) { const k = normFamily(f); if (k && !seen.has(k)) { seen.add(k); uniq.push(f); } }

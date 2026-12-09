@@ -42,6 +42,8 @@ export interface Store {
   /** The least recently used fetched fonts removed until they fit `capBytes`; a held family is kept. */
   evict(capBytes: number, held: (family: string) => boolean): Promise<string[]>;
   list(): Promise<StoredFont[]>;
+  /** These fetched fonts removed (their files and their notes); the ids removed. */
+  remove(ids: string[]): Promise<string[]>;
 }
 
 export function makeStore(be: StoreBackend = appBackend(), now: () => number = Date.now): Store {
@@ -73,5 +75,10 @@ export function makeStore(be: StoreBackend = appBackend(), now: () => number = D
       await be.write(list.filter((x) => !gone.includes(x.id))); return gone;
     }),
     list: () => live(),
+    remove: (ids) => one(async () => {
+      const list = await live(); const gone: string[] = [];
+      for (const x of list) if (ids.includes(x.id)) { await be.remove(x.id); gone.push(x.id); }
+      await be.write(list.filter((x) => !gone.includes(x.id))); return gone;
+    }),
   };
 }
