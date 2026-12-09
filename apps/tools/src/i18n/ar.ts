@@ -5641,5 +5641,11 @@ export const ar: Partial<Strings> = {
   phRemoved: "حذفتَ ⁨{name}⁩، فتُكتَب الترجمات العربية بـ⁨{fallback}⁩",
   phWhyOffline: "لا اتصال",
   phWhyCheck: "عرض المصدر صفحة تحقّق",
+  phRowHere: "على هذا الجهاز",
+  phRowGetting: "جارٍ الجلب…",
+  phRowAbsent: "ليس على هذا الجهاز — يُستعمَل ⁨{fallback}⁩",
+  phRowOff: "مُطفأ — يُستعمَل ⁨{fallback}⁩",
+  phRowRemoved: "محذوف — يُستعمَل ⁨{fallback}⁩",
+  phUthRow: "⁨{name}⁩ — خطّ التطبيق",
   // (BN1) END
 };

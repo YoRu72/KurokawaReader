@@ -4555,5 +4555,11 @@ export const ja: Partial<Strings> = {
   phRemoved: "{name} を削除しました。アラビア語字幕は {fallback} を使用",
   phWhyOffline: "接続なし",
   phWhyCheck: "提供元が確認ページを表示",
+  phRowHere: "この端末にあります",
+  phRowGetting: "取得中…",
+  phRowAbsent: "この端末にありません — {fallback} を使用",
+  phRowOff: "オフ — {fallback} を使用",
+  phRowRemoved: "削除済み — {fallback} を使用",
+  phUthRow: "{name} — アプリ内蔵",
   // (BN1) END
 };

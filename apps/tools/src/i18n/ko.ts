@@ -4555,5 +4555,11 @@ export const ko: Partial<Strings> = {
   phRemoved: "{name}을(를) 삭제했습니다. 아랍어 자막은 {fallback}을(를) 사용합니다",
   phWhyOffline: "연결 없음",
   phWhyCheck: "소스가 확인 페이지를 표시함",
+  phRowHere: "이 기기에 있음",
+  phRowGetting: "받는 중…",
+  phRowAbsent: "이 기기에 없음 — {fallback} 사용",
+  phRowOff: "꺼짐 — {fallback} 사용",
+  phRowRemoved: "삭제됨 — {fallback} 사용",
+  phUthRow: "{name} — 앱 기본 글꼴",
   // (BN1) END
 };

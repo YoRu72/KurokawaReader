@@ -9,6 +9,10 @@
 /** The app's own Arabic subtitle font, Uthman Taha Naskh (src/assets/fonts/UthmanTN1.woff2): only the stopgap while
  *  the main one (PLACEHOLDER_AR) is not on the device — offline, its fetch failed, removed by hand or its switch off. */
 export const UTHMAN_SUB_FONT = 'KFGQPC Uthman Taha Naskh';
+/** Its name as the user reads it (the family name's «KFGQPC» prefix left out). */
+export const UTHMAN_LABEL = 'Uthman Taha Naskh';
+/** A family as the user reads it. */
+export const fontLabel = (fam: string): string => (fam.trim().toLowerCase() === UTHMAN_SUB_FONT.toLowerCase() ? UTHMAN_LABEL : fam);
 /** The MAIN Arabic subtitle font: Bahij Nassim — never shipped with the app (its licence does not allow it), fetched
  *  once on the device (placeholderFont.ts) or found there (the user's folder, the app's fonts, a video's attachments). */
 export const PLACEHOLDER_AR: readonly string[] = ['Bahij Nassim'];

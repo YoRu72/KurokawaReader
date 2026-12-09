@@ -4555,5 +4555,11 @@ export const zh: Partial<Strings> = {
   phRemoved: "你已移除 {name}，阿拉伯语字幕使用 {fallback}",
   phWhyOffline: "无网络连接",
   phWhyCheck: "来源显示了验证页面",
+  phRowHere: "已在此设备上",
+  phRowGetting: "正在获取…",
+  phRowAbsent: "不在此设备上 — 使用 {fallback}",
+  phRowOff: "已关闭 — 使用 {fallback}",
+  phRowRemoved: "已移除 — 使用 {fallback}",
+  phUthRow: "{name} — 应用自带",
   // (BN1) END
 };

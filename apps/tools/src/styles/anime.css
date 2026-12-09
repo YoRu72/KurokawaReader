@@ -1438,6 +1438,18 @@ html.pc .kt-sublang-add { min-height: 40px; }
 .kt-sublang-sheet .kt-sublang-picks { max-height: 60vh; overflow-y: auto; }
 .kt-sublang-sheet .kt-sublang-pick { min-height: 48px; }
 html.pc .kt-sublang-sheet .kt-sublang-pick { min-height: 40px; }
+/* The subtitle font picker: the hint, the search field and the list spaced as the other pickers; each title in the
+   interface's font unless its own face is loaded (subFont.ts previewIn); a row's state on one line. */
+.kt-fontpick-sheet .sheet-body { display: flex; flex-direction: column; gap: 12px; }
+.kt-fontpick-sheet .sheet-body > .hint { margin: 0; }
+.kt-fontpick-sheet .sheet-body > .search-input { flex: none; }
+.kt-fontpick-sheet .sheet-body > .row-actions { margin-top: 0; }
+.kt-fontlist .sub-font-sample { display: block; font-family: var(--font-ui); font-size: 15px; line-height: 1.4; }
+.kt-fontlist .sub-font-row .grow { min-width: 0; }
+.kt-fontlist .sub-font-row .src { display: block; font-family: var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kt-fontlist .sub-font-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.kt-fontlist .kt-ph-rowact { justify-self: end; width: auto; white-space: nowrap; }
+.sub-font-now { font-family: var(--font-ui); }
 
 /* ---------- (GAP2) the player's own surfaces: controls never touch (--tap-gap), the space on the container ---------- */
 .kt-row.buttons, .kt-tools, .kt-top-tools, .kt-bottom { gap: var(--tap-gap, 8px); }

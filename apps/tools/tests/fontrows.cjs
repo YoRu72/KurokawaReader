@@ -22,6 +22,22 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
 const shot = async (p, name, sel) => { if (!SHOTS) return; await p.waitForTimeout(450); if (sel) await p.locator(sel).first().screenshot({ path: path.join(SHOTS, `${PFX}-${name}.png`) }); else await p.screenshot({ path: path.join(SHOTS, `${PFX}-${name}.png`) }); };
 const PFX = (() => { const i = process.argv.indexOf('--prefix'); return i >= 0 ? process.argv[i + 1] : 'PL1'; })();
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 400000).unref();
+// (BN1) The subtitle font picker: Bahij Nassim (absent here) titled in the interface's font, never a system fallback;
+// its state one short line; the app's own Uthman a row of its own, in its real face, its short name; the list spaced
+// from the search field.
+async function pickerCheck(p, L) {
+  await p.waitForSelector('.sheet .kt-fontlist [data-font="default"]'); await p.waitForFunction(() => document.querySelector('.sheet .kt-fontlist [data-font="KFGQPC Uthman Taha Naskh"] .sub-font-sample')?.dataset.face, null, { timeout: 8000 }).catch(() => undefined); await p.waitForTimeout(300);
+  const r = await p.evaluate(() => {
+    const list = document.querySelector('.sheet .kt-fontlist'); const probe = document.createElement('span'); probe.style.fontFamily = 'var(--font-ui)'; list.append(probe); const ui = getComputedStyle(probe).fontFamily; probe.remove();
+    const row = (k) => list.querySelector(`[data-font="${k}"]`); const ff = (k) => (row(k) ? getComputedStyle(row(k).querySelector('.sub-font-sample')).fontFamily : null);
+    const sub = row('default')?.querySelector('.src'); const lh = sub ? parseFloat(getComputedStyle(sub).lineHeight) || 24 : 0;
+    return { ui, def: ff('default'), uth: ff('KFGQPC Uthman Taha Naskh'), uthText: row('KFGQPC Uthman Taha Naskh')?.textContent, defSub: sub?.textContent, lines: sub ? Math.round(sub.getBoundingClientRect().height / lh) : 0, state: row('default')?.dataset.state, tick: !!row('default')?.classList.contains('on'), gap: list.getBoundingClientRect().top - document.querySelector('.sheet input[type=search]').getBoundingClientRect().bottom };
+  });
+  ok(`${L} picker: Bahij Nassim absent → its title in the interface's font (${r.def})`, r.def === r.ui, r);
+  ok(`${L} picker: Uthman Taha Naskh a row of its own, in its real face, its short name`, /^"?KFGQPC Uthman Taha Naskh"?,/.test(r.uth || '') && /Uthman Taha Naskh/.test(r.uthText || '') && !/KFGQPC/.test(r.uthText || ''), r);
+  ok(`${L} picker: the default ticked, its state one short line saying Uthman is used («${r.defSub}»)`, r.tick && r.lines === 1 && /Uthman Taha Naskh/.test(r.defSub || '') && !/KFGQPC/.test(r.defSub || ''), r);
+  ok(`${L} picker: the list spaced from the search field (${Math.round(r.gap)} px)`, r.gap >= 8, r.gap);
+}
 
 async function open(br, port, kind, lang) {
   const ctx = await br.newContext(kind === 'pc' ? { viewport: { width: 1280, height: 860 } } : { viewport: { width: 412, height: 900 }, hasTouch: true, isMobile: true });
@@ -65,6 +81,7 @@ async function open(br, port, kind, lang) {
       await shot(p, `fonts-pc-${lang}`, '.set-sub[data-sub="subtitles"]');
       await p.tap('[data-row="subfont"]'); await p.waitForSelector('.sheet .kt-fontlist');
       ok(`${L} the default font's picker: the bundled face first, a search field`, await p.evaluate(() => !!document.querySelector('.sheet input[type=search]') && /Bahij Nassim/.test(document.querySelector('.sheet .kt-fontlist .dest-row')?.textContent || '')));
+      await pickerCheck(p, L);
       await shot(p, `fonts-default-pc-${lang}`); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
       // ---- Shortcuts
       // (KEYS1: Shortcuts is a section of its own on a computer, right after General — no longer a group of Player.)
@@ -137,6 +154,7 @@ async function open(br, port, kind, lang) {
       ok(`${L} a revoked grant is said, with «Choose again»`, na.includes(T('The folder could not be read — choose it again', 'تعذّرت قراءة المجلد — اختره مرة أخرى')) && na.includes(T('Choose again', 'إعادة الاختيار')), na);
       await p.evaluate(() => [...document.querySelectorAll('.kt-fontdir button')].find((b) => /Forget|نسيان/.test(b.textContent))?.click()); await p.waitForTimeout(400);
       ok(`${L} Forget: no folder any more`, await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); return !s.playerFontsTree && !s.playerFontsDir; }));
+      await sub('subtitles'); await p.tap('[data-row="subfont"]'); await pickerCheck(p, L);
       ok(`${L} no page errors`, !errs.length, errs); await ctx.close(); }
   }
   await br.close(); web.close(); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);

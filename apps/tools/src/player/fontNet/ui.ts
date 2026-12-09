@@ -6,7 +6,7 @@
 import { h, icon, iconButton, openSheet, toast } from '../../ui/dom';
 import { t, localDigits, formatBytes } from '../../i18n';
 import { getSettings, updateSettings } from '../../settings';
-import { fontRowsOf, foundOf, type FontPlace, type FontReport } from '../fontResolve';
+import { fontRowsOf, foundOf, fontLabel, type FontPlace, type FontReport } from '../fontResolve';
 import * as N from './index';
 import type { Licence } from './source';
 import type { StoredFont } from './store';
@@ -102,7 +102,7 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
       mode === 'windows' && at ? row('close', t('fnUninstall'), 'fn-uninstall', async () => { const r = await uninstallFonts([at]); toast(r.every((y) => y.result === 'removed') ? t('fnUninstalled', { name: x.family }) : keepLine('windows', r), 'info', 5000); await readStore(); draw(); }) : null,
       row('trash', t('remove'), 'fn-remove', () => remove(x))));
   };
-  const word = (p: FontPlace): string => ({ file: t('fontsAtFile'), beside: t('fontsAtBeside'), app: t('fontsAtApp'), folder: t('fontsAtFolder'), computer: t('fontsAtComputer'), bundled: t('fontsAtBundled'), missing: t('fontsAtMissing', { font: o.fallback() }) })[p];
+  const word = (p: FontPlace): string => ({ file: t('fontsAtFile'), beside: t('fontsAtBeside'), app: t('fontsAtApp'), folder: t('fontsAtFolder'), computer: t('fontsAtComputer'), bundled: t('fontsAtBundled'), missing: t('fontsAtMissing', { font: fontLabel(o.fallback()) }) })[p];
   const check = async (name: string, host: string) => {
     const { confirmSheet } = await import('../../ui/undo');
     // (The source's page in the app's own page view; when he has closed it, he says whether he passed it.)

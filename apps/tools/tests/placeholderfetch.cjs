@@ -121,7 +121,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   // a check page
   { const { ctx, p } = await phone('challenge'); await p.waitForTimeout(2500);
     const h1 = await p.evaluate(() => window.__http.length); const st = await status(p);
-    ok(`a check page: stopped after ${h1} request, «could not be fetched»`, h1 === 1 && st && st.state === 'failed' && /could not be fetched \(the source showed a check page\)\. KFGQPC Uthman Taha Naskh is used until then\.Try again/.test(st.text), [h1, st]);
+    ok(`a check page: stopped after ${h1} request, «could not be fetched»`, h1 === 1 && st && st.state === 'failed' && /could not be fetched \(the source showed a check page\)\. Uthman Taha Naskh is used until then\.Try again/.test(st.text), [h1, st]);
     await p.evaluate(() => { window.__emit('mpv', { prop: 'sid', value: 0 }); window.__emit('mpv', { prop: 'sid', value: 1 }); }); await p.waitForTimeout(1500);
     ok('…not asked again the same day', (await p.evaluate(() => window.__http.length)) === 1);
     ok('no page errors (check page)', !p.errs.length, p.errs); await ctx.close(); }

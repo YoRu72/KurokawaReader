@@ -5646,6 +5646,12 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   phRemoved: "You removed {name}; Arabic subtitles use {fallback}",
   phWhyOffline: "no connection",
   phWhyCheck: "the source showed a check page",
+  phRowHere: "On this device",
+  phRowGetting: "Getting…",
+  phRowAbsent: "Not on this device — {fallback} is used",
+  phRowOff: "Off — {fallback} is used",
+  phRowRemoved: "Removed — {fallback} is used",
+  phUthRow: "{name} — the app's own",
   // (BN1) END
 } as const;
 
