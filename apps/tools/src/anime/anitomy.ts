@@ -3,9 +3,12 @@
 export interface Parsed { title: string; episode?: number; episodeEnd?: number; season?: number; resolution?: string; group?: string; batch: boolean; year?: number; terms: string[];
   /** The last season of a pack of several («Season 1,2,3», «S01-S03»); a range of years («(2023-2026)»), never episodes. */
   seasonEnd?: number; yearEnd?: number;
+  /** The audio the name states: Japanese with subtitles (none said), dual, several tracks («MULTi»), an English dub. */
+  audio: ReleaseAudio;
   /** (AN3) The release's version (2 for «05v2»); its checksum in brackets («[ABCD1234]»); a part of one episode
    *  («05 Part 2», «05b»); the kind of extra when the name says it is not an episode (an opening, a special…). */
   version?: number; crc?: string; part?: number; extra?: ExtraKind }
+export type ReleaseAudio = 'sub' | 'dual' | 'multi' | 'dub';
 /** What a file is when it is not a regular episode. */
 export type ExtraKind = 'ncop' | 'nced' | 'op' | 'ed' | 'pv' | 'cm' | 'menu' | 'sp' | 'ova' | 'recap' | 'preview' | 'sample' | 'other';
 
@@ -13,7 +16,7 @@ const RES = /\b(2160p|1080p|720p|540p|480p|4k|\d{3,4}x(\d{3,4}))\b/i;
 // (A trailing scene-style group — «…H.264-VARYG», «x265-Tsundere-Raws» — taken only after a codec, source or audio word.)
 const TECH_TAIL = /(?:^|[\s.])(?:x26[45]|h\.?26[45]|hevc|avc|av1|xvid|divx|mpeg-?2|aac[\d.]*|ddp?[\d.]*|e?ac-?3|dts(?:-?hd)?|flac|opus|truehd|atmos|web-?dl|web-?rip|bluray|blu-ray|bdrip|brrip|hdtv|remux|\d{3,4}p|10-?bit|8-?bit|multi|dual|vostfr|repack|proper)$/i;
 const isYearRange = (a: number, b: number) => a >= 1950 && a <= 2099 && b >= 1950 && b <= 2099 && b - a > 0 && b - a < 30;
-const KEYWORDS = /\b(x264|x265|h\.?264|h\.?265|hevc|avc|aac|flac|opus|ac3|eac3|dts|10.?bit|8.?bit|hi10p?|bd|bdrip|bluray|blu-ray|web(?:-?dl|rip)?|hdtv|dvd(?:rip)?|dual.?audio|multi.?sub(?:s)?|uncensored|batch|complete|remux|hdr|dv|raw|english|japanese|subbed|dubbed|dub|sub|v\d)\b/gi;
+const KEYWORDS = /\b(x264|x265|h\.?264|h\.?265|hevc|avc|aac|flac|opus|ac3|eac3|dts|10.?bit|8.?bit|hi10p?|bd|bdrip|bluray|blu-ray|web(?:-?dl|rip)?|hdtv|dvd(?:rip)?|dual.?audio|multi.?sub(?:s)?|uncensored|batch|complete|remux|repack|proper|hdr|dv|raw|english|japanese|subbed|dubbed|dub|sub|v\d)\b/gi;
 
 export function parseFilename(name: string): Parsed {
   let s = name.replace(/\.(mkv|mp4|avi|webm|ts|torrent)$/i, '').replace(/_/g, ' ');
@@ -27,6 +30,8 @@ export function parseFilename(name: string): Parsed {
   let crc: string | undefined; let version: number | undefined;
   { const c = /[\[(]([0-9A-F]{8})[\])]/i.exec(s); if (c && !/^\d{8}$/.test(c[1])) crc = c[1].toUpperCase(); }
   { const v = /(?:\b\d{1,4}|[\s[(])v(\d)\b/i.exec(s); if (v) version = Number(v[1]); }
+  // (Harbor's REPACK: a REPACK or PROPER is a second version, «REPACK2» a third.)
+  if (version === undefined) { const rp = /\b(?:REPACK|PROPER|RERIP)(\d)?\b/i.exec(s); if (rp) version = 1 + Number(rp[1] ?? 1); }
   const brackets: string[] = []; for (let i = 0; i < 4; i++) { const before = s; s = s.replace(/[\[(]([^\[\]()]*)[\])]/g, (_m, inner: string) => { brackets.push(inner); return ' '; }); if (s === before) break; } s = s.replace(/[\[\]()]/g, ' ');
   if (!group) { const tg = /-([A-Za-z0-9]\w*(?:-[A-Za-z]\w*)?)\s*$/.exec(s); if (tg && !/^\d+$/.test(tg[1]) && TECH_TAIL.test(s.slice(0, tg.index))) { group = tg[1]; s = s.slice(0, tg.index); } }
   const whole = `${s} ${brackets.join(' ')}`;
@@ -73,7 +78,7 @@ export function parseFilename(name: string): Parsed {
   // (Harbor's season pack: a season and no episode — «S1 [BDRip]», «Season 2», «Complete» — is the whole season.)
   const seasonPack = season !== undefined && episode === undefined && /(?:\bs\d{1,2}\b(?!\s*e\d)|\bseasons?\s*\d|\bcomplete\b|\d(?:st|nd|rd|th)\s+season)/i.test(whole);
   const extra = extraKind(name, episode);
-  return { title: s, episode, episodeEnd, season, resolution, group, batch: batch || seasonPack || episodeEnd !== undefined, year, terms, ...(seasonEnd ? { seasonEnd } : {}), ...(yearEnd ? { yearEnd } : {}), ...(version ? { version } : {}), ...(crc ? { crc } : {}), ...(part ? { part } : {}), ...(extra ? { extra } : {}) };
+  return { title: s, episode, episodeEnd, season, resolution, group, batch: batch || seasonPack || episodeEnd !== undefined, year, terms, audio: audioOf(name), ...(seasonEnd ? { seasonEnd } : {}), ...(yearEnd ? { yearEnd } : {}), ...(version ? { version } : {}), ...(crc ? { crc } : {}), ...(part ? { part } : {}), ...(extra ? { extra } : {}) };
 }
 /* ---------- (AN3) extras: openings and endings without credits, previews, menus, specials — never an episode ---------- */
 const EXTRA_WORDS: [RegExp, ExtraKind][] = [
@@ -119,6 +124,14 @@ export function seasonFits(p: Parsed, season?: number): boolean {
 }
 /** A release's title with and without the year it was named with («Red River» and «Red River 2026»). */
 export const titleForms = (p: Parsed): string[] => (p.year && p.title && !p.title.includes(String(p.year)) ? [p.title, `${p.title} ${p.year}`] : [p.title]);
+/** The audio a release's name states. «MULTi» (any case) is several audio tracks; «Multi-Subs» / «Multi Sub» is
+ *  subtitles only and says nothing of the audio. */
+export function audioOf(title: string): ReleaseAudio {
+  if (/\bDUAL\b/.test(title) || /\bdual[\s._-]?audio\b/i.test(title)) return 'dual';
+  if (/\bmulti\b(?![\s._-]?subs?\b)/i.test(title) || /\bmulti[\s._-]?audio\b/i.test(title)) return 'multi';
+  if (/\b(english[\s._-]?dub|dubbed|eng[\s._-]?dub)\b/i.test(title)) return 'dub';
+  return 'sub';
+}
 /** The subtitle languages a release's name states (ISO 639-1; «multi» for multi-subs); empty when it says none —
  *  for most English fansubs the default. */
 export function subLanguages(name: string): string[] {

@@ -41,7 +41,7 @@ export function pickFor(rs: TorrentResult[], ep: number, c: Pick<AutoRule, 'reso
     if (r.accuracy !== 'high' && !seasonFits(p, c.season)) return false;
     if (c.resolution && !(r.resolution ?? p.resolution ?? '').startsWith(c.resolution)) return false;
     if (c.group && !(p.group ?? r.group ?? '').toLowerCase().includes(c.group.toLowerCase())) return false;
-    const dubbed = /\b(dub|dubbed|dual[ .-]?audio|multi[ .-]?audio|eng[ .-]?dub)\b/i.test(r.title);
+    const dubbed = p.audio !== 'sub' || /\b(dub|dubbed|eng[ .-]?dub)\b/i.test(r.title);
     if (c.dub === 'dub' && !dubbed) return false; if (c.dub === 'sub' && /\b(dub|dubbed)\b/i.test(r.title) && !/dual/i.test(r.title)) return false;
     if (req.some((w) => !title.includes(w))) return false; if (avoid.some((w) => title.includes(w))) return false;
     return true;

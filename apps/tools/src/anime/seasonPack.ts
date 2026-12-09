@@ -6,7 +6,7 @@
 // (Ported in part from Harbor, MIT: the season download's pending filter, limiter and per-episode queue
 // (src/lib/download/season-download.ts); the scene-style group at the end of a name and its normalization, the
 // source words, REPACK (harbor-core parser.rs); the smallest believable episode size (harbor-core trust.rs).)
-import { parseFilename, similar } from './anitomy';
+import { parseFilename, similar, audioOf } from './anitomy';
 import { codecOf, resolutionOf } from '../streams/parse';
 import type { TorrentResult } from './providers';
 import type { Anime } from '../anilist';
@@ -73,13 +73,7 @@ export function sourceOf(title: string): { source: string; service?: string } {
   const service = SERVICE.exec(title)?.[1]; const kind = SOURCE.find(([re]) => re.test(title))?.[1] ?? '';
   return { source: [service, kind].filter(Boolean).join(' '), ...(service ? { service } : {}) };
 }
-export function audioOf(title: string): Audio {
-  if (/\bDUAL\b/.test(title) || /\bdual[\s._-]?audio\b/i.test(title)) return 'dual';
-  // (Scene names write «MULTi» for several audio tracks; «Multi-Subs» is subtitles only.)
-  if (/\bMULT[iI]\b(?![\s._-]?subs?\b)/.test(title) || /\bmulti[\s._-]?audio\b/i.test(title)) return 'multi';
-  if (/\b(english[\s._-]?dub|dubbed|eng[\s._-]?dub)\b/i.test(title)) return 'dub';
-  return 'sub';
-}
+export { audioOf };
 const multiSubsOf = (title: string): boolean => /\bmulti[\s._-]?subs?\b|\bmultisubs?\b/i.test(title);
 // (Harbor trust.rs anime_episode_min_size, its floor for older releases: below this a file is a stub, not an episode.)
 const MIB = 1024 ** 2;
