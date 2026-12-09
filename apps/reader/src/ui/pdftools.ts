@@ -331,10 +331,11 @@ function mergeSheet(pdfs: Book[], preset: Book | undefined, onDone?: () => void)
   sh.body.append(h('div', { class: 'tool-bar' }, fromLib, fromDev), list);
   const r = runner(sh.body, onDone);
   const go = h('button', { class: 'btn small primary', type: 'button', onclick: () => void r.run([go], async () => {
-    const { mergePdfs, parseRanges, pageCount } = await tools();
+    const { mergePdfs, parseRanges, rangeProblems, pageCount } = await tools();
     const ready: (Source & { pages?: number[] })[] = [];
     for (const p of parts) {
       const n = p.count ?? await withPassword(p, pageCount); if (n === null) return null;
+      const bad = rangeProblems(p.range, n); if (bad.length) { toast(`${p.name}: ${t('rangeUnread', { parts: `\u2068${bad.join(' ')}\u2069` })}`, 'error'); return null; }
       ready.push({ ...p, pages: p.range.trim() ? parseRanges(p.range, n) : undefined });
     }
     const bytes = await mergePdfs(ready, (n) => r.progress((n / ready.length) * 100));
@@ -358,7 +359,7 @@ async function organizeSheet(src: Source, onDone?: () => void, extractOnly = fal
   const sh = openSheet(t(extractOnly ? 'toolExtract' : 'toolOrganize'), t('close'), { stack: true });
   sh.body.style.fontFamily = 'var(--font-ui)';
   sh.el.classList.add('organize-sheet');
-  const { pageCount } = await tools();
+  const { pageCount, readRanges, formatRanges } = await tools();
   const n = await withPassword(src, pageCount).catch((e) => { toast(String((e as Error).message ?? e), 'error'); return null; });
   if (!n) { sh.close(); return; }
   // The pages in their new order, each with its turn and whether it is chosen.
@@ -434,12 +435,26 @@ async function organizeSheet(src: Source, onDone?: () => void, extractOnly = fal
     const k = pages.filter((p) => p.sel).length; count.textContent = t('selectedCount', { n: k });
     extract.disabled = del.disabled = moveSel.disabled = !k;
     changedIn(gridEl);
-    if (document.activeElement !== range) void tools().then(({ formatRanges }) => { range.value = formatRanges(pages.filter((p) => p.sel).map((p) => p.i)); });
+    if (document.activeElement !== range) { range.value = formatRanges(pages.filter((p) => p.sel).map((p) => p.i)); note.hidden = true; }
     if (view === 'pages') paintViewer();
   };
   const range = h('input', { type: 'text', dir: 'ltr', class: 'tool-range organize-range', placeholder: '1-3, 7, 10-', 'aria-label': t('selectPages') }) as HTMLInputElement;
-  range.addEventListener('blur', () => sync());
-  range.addEventListener('input', async () => { const { parseRanges } = await tools(); const chosen = new Set(parseRanges(range.value, n)); for (const p of pages) { if (p.sel !== chosen.has(p.i)) { p.sel = chosen.has(p.i); paint(p); } } sync(); });
+  // (Typed numbers applied after a pause, always from what the field holds then — a phone keyboard's last commit
+  // may come as compositionend alone —; a last part still being typed, «327-» or «327-3», only once the field is
+  // left or Enter pressed. A part that cannot be read is named beside the field.)
+  const note = h('p', { class: 'hint organize-range-note', hidden: true, role: 'status' });
+  let pause = 0;
+  const applyField = (typing: boolean) => {
+    clearTimeout(pause); pause = 0;
+    const r = readRanges(range.value, n, typing); const chosen = new Set(r.pages);
+    for (const p of pages) { if (p.sel !== chosen.has(p.i)) { p.sel = chosen.has(p.i); paint(p); } }
+    sync();
+    note.hidden = !r.bad.length; note.textContent = r.bad.length ? t('rangeUnread', { parts: `\u2068${r.bad.join(' ')}\u2069` }) : '';
+  };
+  const later = () => { clearTimeout(pause); pause = window.setTimeout(() => applyField(document.activeElement === range), 250); };
+  range.addEventListener('input', later); range.addEventListener('compositionend', later);
+  range.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); applyField(false); } });
+  range.addEventListener('blur', () => applyField(false));
   const setAll = (v: boolean) => { for (const p of pages) if (p.sel !== v) { p.sel = v; paint(p); } if (!v) range.value = ''; sync(); };
   // Many pages moved at once: the chosen ones, in their order, to the place typed.
   const moveSel = h('button', { class: 'chip small', type: 'button', onclick: async () => {
@@ -520,21 +535,21 @@ async function organizeSheet(src: Source, onDone?: () => void, extractOnly = fal
       h('p', { class: 'src' }, h('bdi', null, src.name), ' · ', t('pageCount', { n })),
       seg),
     h('div', { class: 'organize-tools' },
-      h('div', { class: 'organize-row' }, range, jump),
+      h('div', { class: 'organize-row' }, range, jump), note,
       h('div', { class: 'organize-row chips' },
         h('button', { class: 'chip small', type: 'button', onclick: () => setAll(true) }, h('span', null, t('selectAll'))),
         h('button', { class: 'chip small', type: 'button', onclick: () => setAll(false) }, h('span', null, t('clearSelection'))),
         ...(extractOnly ? [] : [moveSel]), count)),
     hint, gridEl, vBar, viewer, vFoot);
   const r = runner(sh.body, onDone);
-  const save = (which: 'selected' | 'rest' | 'all') => r.run([extract, del, all], async () => {
+  const save = (which: 'selected' | 'rest' | 'all') => { if (pause || document.activeElement === range) applyField(false); return r.run([extract, del, all], async () => {
     const { pickPages } = await tools();
     const keep = pages.filter((p) => (which === 'selected' ? p.sel : which === 'rest' ? !p.sel : true));
     if (!keep.length) return null;
     const rot: Record<number, number> = {}; for (const p of keep) if (p.rot) rot[p.i] = p.rot;
     const bytes = await pickPages(src, keep.map((p) => p.i), rot);
     return { blob: pdfBlob(bytes), name: `${baseName(src.name)} (${keep.length}).pdf` };
-  });
+  }); };
   const extract = h('button', { class: 'btn small primary', type: 'button', onclick: () => void save('selected') }, icon('file'), t('saveSelected')) as HTMLButtonElement;
   const del = h('button', { class: 'btn small tonal', type: 'button', onclick: () => void save('rest') }, icon('trash'), t('deleteSelected')) as HTMLButtonElement;
   const all = h('button', { class: 'btn small tonal', type: 'button', onclick: () => void save('all') }, icon('check'), t('saveChanges')) as HTMLButtonElement;
@@ -609,7 +624,8 @@ async function toImagesSheet(src: Source): Promise<void> {
       h('label', null, h('span', null, t('resolution')), pickButton(t('resolution'), [['96', '96 dpi'], ['150', '150 dpi'], ['300', '300 dpi']], dpi, (v) => { dpi = v; }, t('close')))));
   const r = runner(sh.body);
   const go = h('button', { class: 'btn small primary', type: 'button', onclick: () => void r.run([go], async () => {
-    const { parseRanges } = await tools();
+    const { parseRanges, rangeProblems } = await tools();
+    const bad = rangeProblems(range.value, n); if (bad.length) { toast(t('rangeUnread', { parts: `\u2068${bad.join(' ')}\u2069` }), 'error'); range.focus(); return null; }
     const list = range.value.trim() ? parseRanges(range.value, n) : Array.from({ length: n }, (_, i) => i);
     if (!list.length) return null;
     const ext = fmt === 'png' ? 'png' : 'jpg'; const base = baseName(src.name);
