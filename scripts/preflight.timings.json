@@ -148,6 +148,7 @@
     "updaterules.cjs": 1
   },
   "tools": {
+    "playercontrols.cjs": 3,
     "addoncatalog.cjs": 1,
     "addonrows.cjs": 4,
     "audiopreset.cjs": 1,

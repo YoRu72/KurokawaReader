@@ -1,0 +1,39 @@
+// The player's API (PlayerApi): what openPlayer (player.ts) hands the chrome and the control registry (controls.ts) —
+// typed actions and getters over the player's state, so neither reads the player's closure. Built once per player.
+import type { MpvControl } from './mpv';
+import type { PlayerSource } from './source';
+import type { PlayerPrefs } from './prefs';
+import type { AbMarks } from './abStrip';
+
+export type RepeatMode = PlayerPrefs['repeat'];
+/** The player's sheets, opened by id. `fab`: the chooser of what Frames/A-B opens. */
+export type SheetId = 'chapters' | 'bookmarks' | 'speed' | 'decoder' | 'zoom' | 'audio' | 'subs' | 'sleep' | 'quality' | 'cut' | 'capture' | 'jump' | 'info' | 'shortcuts' | 'fab';
+export type FramePadMode = 'frames' | 'shot';
+export interface PlayerChapter { start: number; end: number; title: string }
+
+export interface PlayerApi {
+  readonly src: PlayerSource; readonly video: HTMLVideoElement; readonly mpv: MpvControl | null; readonly root: HTMLElement;
+  listen<K extends string>(target: EventTarget, type: K, fn: (e: never) => void, opts?: AddEventListenerOptions): void;
+  // playback
+  toggle(): void; seekBy(dt: number): void; seekTo(s: number): void; setSpeed(v: number): void; speed(): number;
+  frameStep(dir: number): void; setVolume(v: number): void;
+  repeat(): RepeatMode; setRepeat(m: RepeatMode): void;
+  // window
+  lock(on: boolean): void; fullscreen(): Promise<void>; pip(): Promise<void>; canPip(): boolean; cycleOrientation(): void;
+  // picture
+  cycleAspect(): void; aspectName(): string; flip(axis: 'h' | 'v'): void; flipped(axis: 'h' | 'v'): boolean; ambientTick(): void;
+  // marks
+  chapters(): PlayerChapter[]; addBookmark(): void;
+  abMarks(): AbMarks; abPress(): void; markerOn(): boolean; abStripOn(): boolean; toggleAbStrip(on?: boolean): void;
+  // frames and pictures
+  fabTap(): void; framePad(): FramePadMode | null; toggleFramePad(on?: boolean, mode?: FramePadMode): void;
+  frameStripOn(): boolean; toggleFrameStrip(on?: boolean): void; saveFrame(): Promise<void>;
+  // overlays
+  statsOn(): boolean; toggleStats(): void; sleepOn(): boolean;
+  sheet(id: SheetId, at?: Event): void; flash(text: string, long?: boolean): void;
+  /** The bars drawn again (a control's state changed). */
+  redraw(): void;
+}
+
+export const nextRepeat = (m: RepeatMode): RepeatMode => (m === 'off' ? 'one' : m === 'one' ? 'all' : 'off');
+export const repeatKey = (m: RepeatMode): 'repeatOne' | 'repeatAll' | 'repeatOff' => (m === 'one' ? 'repeatOne' : m === 'all' ? 'repeatAll' : 'repeatOff');

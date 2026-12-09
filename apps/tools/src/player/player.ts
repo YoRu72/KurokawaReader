@@ -25,8 +25,10 @@ import { getSettings } from '../settings';
 import { h, icon, iconButton, toast, openSheet, pickButton, onLongPress, closeSheets, perFrame } from '../ui/dom';
 import { t, localDigits, formatBytes } from '../i18n';
 import { offerUndo } from '../ui/undo';
+import { makeControls, barIds, type Control } from './controls';
+import { nextRepeat, repeatKey, type PlayerApi } from './core';
 import type { Task } from '../engine/types';
-import { getPrefs, updatePrefs, isPhone, memoryOf, remember, DEFAULT_FILTERS, DEFAULT_PREFS, type PlayerPrefs, type Bookmark, type TapAction } from './prefs';
+import { getPrefs, updatePrefs, isPhone, memoryOf, remember, DEFAULT_FILTERS, type PlayerPrefs, type Bookmark, type TapAction } from './prefs';
 import { parseCues, cuesAt, sniffFormat, decodeSubtitle, createAssRenderer, langOfTrack, cuesToSrt, type Cue, type AssRenderer } from './subs';
 import { request } from '../http';
 import { ktPlugin } from '../native';
@@ -105,10 +107,6 @@ export function openPlayer(src: PlayerSource): void {
   const timeNow = h('span', { class: 'kt-time' }, '0:00'); const timeEnd = h('button', { type: 'button', class: 'kt-time end', title: t('showRemaining'), onclick: () => { const p = getPrefs(); if (p.showRemaining && !endsAt) { endsAt = true; } else { endsAt = false; updatePrefs({ showRemaining: !p.showRemaining }); } onTime(); } }, '–:––'); let endsAt = false;
   const bar = h('div', { class: 'kt-seek', role: 'slider', tabindex: '0', 'aria-label': t('seekBar') }, h('div', { class: 'kt-buf' }), h('div', { class: 'kt-played' }), h('div', { class: 'kt-knob' }), h('i', { class: 'kt-abrange', hidden: true }), h('i', { class: 'kt-mark a', hidden: true, 'data-l': 'A' }), h('i', { class: 'kt-mark b', hidden: true, 'data-l': 'B' }));
   const playBtn = iconButton('play', t('play'), () => toggle()); playBtn.classList.add('kt-play');
-  const speedBtn = h('button', { type: 'button', class: 'kt-chip', onclick: () => speedSheet() }, `${localDigits(speed)}×`);
-  const abBtn = h('button', { type: 'button', class: 'kt-chip', 'aria-label': t('abStrip'), title: t('abStrip'), onclick: () => { abPress(); if (abA === null && abB === null) { if (!markerOn()) toggleAbStrip(false); } else if (!abStrip) toggleAbStrip(true); } }, 'A/B');
-  const aspectBtn = h('button', { type: 'button', class: 'kt-chip', onclick: () => cycleAspect() }, t('aspectFit'));
-  const skipBtn = h('button', { type: 'button', class: 'kt-chip', title: t('skipAhead'), onclick: () => seekBy(getPrefs().skipAmount) }, `+${localDigits(P.skipAmount)}`);
   // Your own buttons (another player's custom buttons), before the built-in ones.
   const customBox = h('span', { class: 'kt-custom' }); const toolBox = h('span', { class: 'kt-tools' });
   const customLabel = (b: PlayerPrefs['customButtons'][number]) => (b.act === 'seek' ? `${(b.v ?? 0) > 0 ? '+' : '−'}${localDigits(Math.abs(b.v ?? 0))}s` : b.act === 'speed' ? `${localDigits(b.v ?? 1)}×` : b.act === 'jump' ? `→${fmtTime(b.v ?? 0)}` : b.act === 'ab' ? 'A/B' : b.act === 'shot' ? '📷' : b.act === 'sub' ? 'CC' : b.act === 'audio' ? '♪' : '⇥CC');
@@ -120,7 +118,7 @@ export function openPlayer(src: PlayerSource): void {
   const volBox = h('div', { class: 'kt-vol' }, volIcon, volSlider);
   const paintVol = () => { const v = video.muted ? 0 : Math.min(1, video.volume * boost); volSlider.value = String(Math.round(v * 100)); volSlider.style.setProperty('--v', `${Math.round(v * 100)}%`); volIcon.replaceChildren(icon(v === 0 ? 'volumeOff' : 'volume')); };
   video.addEventListener('volumechange', paintVol); queueMicrotask(paintVol);
-  const lockBtn = iconButton('lock', t('lockScreen'), () => lock(true)); const gridBtn = iconButton('grid', t('playerTools'), () => toolsSheet());
+  const lockBtn = iconButton('lock', t('lockScreen'), () => lock(true)); const gridBtn = iconButton('grid', t('playerTools'), () => ctl.toolsSheet());
   // (A phone: the player has the whole screen already — its last button turns the screen, upright ↔ sideways, kept so;
   // a computer: the full screen.)
   const pcUi = document.documentElement.classList.contains('pc');
@@ -140,6 +138,27 @@ export function openPlayer(src: PlayerSource): void {
   const ripple = h('div', { class: 'kt-ripple', hidden: true });
   const unlockBtn = iconButton('lock', t('unlock'), () => lock(false)); unlockBtn.classList.add('kt-unlock'); unlockBtn.hidden = true;
   const root = h('div', { class: 'player-view kt-player', role: 'dialog', 'aria-label': src.name }, stage, centre, ripple, top, bottom, unlockBtn);
+  // (The player's API — core.ts —: what the control registry, controls.ts, and the chrome act through.)
+  const api: PlayerApi = { src, video, mpv, root, listen,
+    toggle: () => toggle(), seekBy: (dt) => seekBy(dt), seekTo: (s) => seekTo(s), setSpeed: (v) => setSpeed(v), speed: () => speed,
+    frameStep: (d) => frameStep(d), setVolume: (v) => setVolume(v), repeat: () => repeat, setRepeat: (m) => { repeat = m; updatePrefs({ repeat }); },
+    lock: (on) => lock(on), fullscreen: () => fullscreen(), pip: () => pip(), cycleOrientation: () => cycleOrientation(),
+    canPip: () => nativePip() || ('pictureInPictureEnabled' in document && document.pictureInPictureEnabled && !mpv),
+    cycleAspect: () => cycleAspect(), aspectName: () => aspectName(aspect), ambientTick: () => ambientTick(),
+    flip: (axis) => { if (axis === 'h') flipH = !flipH; else flipV = !flipV; applyTransform(); }, flipped: (axis) => (axis === 'h' ? flipH : flipV),
+    chapters: () => chapters, addBookmark: () => addBookmark(),
+    abMarks: () => abMarks(), abPress: () => abPress(), markerOn: () => markerOn(), abStripOn: () => !!abStrip, toggleAbStrip: (on) => toggleAbStrip(on),
+    fabTap: () => fabTap(), framePad: () => (framePad ? padMode : null), toggleFramePad: (on, mode) => toggleFramePad(on, mode),
+    frameStripOn: () => !!frameStrip, toggleFrameStrip: (on) => toggleFrameStrip(on), saveFrame: () => saveFrame(),
+    statsOn: () => !!statsBox, toggleStats: () => toggleStats(), sleepOn: () => !!sleepAt,
+    flash: (text, long) => flashText(text, long), redraw: () => drawTools(),
+    sheet: (id, at) => { switch (id) {
+      case 'chapters': chaptersSheet(); break; case 'bookmarks': bookmarksSheet(); break; case 'speed': speedSheet(); break; case 'decoder': decoderSheet(); break;
+      case 'zoom': zoomSheet(); break; case 'audio': audioSheet(); break; case 'subs': void S.subsSheet(at); break; case 'sleep': sleepSheet(); break;
+      case 'quality': qualitySheet(); break; case 'cut': void cutSheet(); break; case 'capture': void captureSheet(); break; case 'jump': jumpSheet(); break;
+      case 'info': infoSheet(); break; case 'shortcuts': shortcutsSheet(); break; case 'fab': fabChooser(); break;
+    } } };
+  const ctl = makeControls(api);
   {
     const m = src.task?.meta ?? src.meta;
     // (The pause overlay — pauseOverlay.ts —: not over a sheet, a card, a locked screen or a recovery screen.)
@@ -368,7 +387,7 @@ export function openPlayer(src: PlayerSource): void {
   }
   function drawBuffer() { const d = video.duration; if (!d || !controlsOn) return; let end = 0; for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= video.currentTime + 0.1 && video.buffered.end(i) > end) end = video.buffered.end(i); (bar.querySelector('.kt-buf') as HTMLElement).style.width = `${(end / d) * 100}%`; }
   const toggle = () => { if (video.paused) void video.play(); else video.pause(); };
-  const setSpeed = (v: number) => { speed = Math.max(0.1, Math.min(8, Math.round(v * 100) / 100)); video.playbackRate = speed; speedBtn.textContent = `${localDigits(speed)}×`; };
+  const setSpeed = (v: number) => { speed = Math.max(0.1, Math.min(8, Math.round(v * 100) / 100)); video.playbackRate = speed; ctl.paint('speed'); };
   const seekTo = (s: number) => { video.currentTime = Math.max(0, Math.min(video.duration || Infinity, s)); };
   const seekBy = (dt: number, quiet = false) => { seekTo(video.currentTime + dt); if (!quiet) flashText(`${dt > 0 ? '+' : '−'}${localDigits(Math.abs(Math.round(dt)))}s`); };
   /** One frame on or back, at the video's own rate (measured as it plays; 30 until known). */
@@ -452,7 +471,6 @@ export function openPlayer(src: PlayerSource): void {
       const up = (ev: Event) => { mk.removeEventListener('pointermove', mv); mk.removeEventListener('pointerup', up); mk.removeEventListener('pointercancel', up); handlesHeld = Math.max(0, handlesHeld - 1); if (ev.type === 'pointercancel') { [abA, abB] = was; syncAb(); } scheduleHide(); };
       mk.addEventListener('pointermove', mv); mk.addEventListener('pointerup', up); mk.addEventListener('pointercancel', up); });
   }
-  onLongPress(abBtn, () => void cutSheet());
 
   // ---- gestures on the stage
   const EDGE = 28; const phoneUi = (): boolean => !document.documentElement.classList.contains('pc');
@@ -663,7 +681,7 @@ export function openPlayer(src: PlayerSource): void {
   listen(window, 'keydown', onKey); listen(window, 'keyup', onKey);
 
   // ---- A/B, aspect, screenshot, pip, fullscreen
-  function abPress() { if (abA === null) { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); } else if (abB === null) { const r = AB.setB(abMarks(), video.currentTime); if (!r.ok) { flashText(t('abBAfterA')); return; } abA = r.marks.a; abB = r.marks.b; abLoops = true; flashText(`A ${fmtTime(abA ?? 0)} · B ${fmtTime(abB ?? 0)}`); abBtn.classList.add('on'); } else { abA = abB = null; abBtn.classList.remove('on'); flashText(t('abOff')); } drawMarks(); abStrip?.refresh(); }
+  function abPress() { if (abA === null) { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); } else if (abB === null) { const r = AB.setB(abMarks(), video.currentTime); if (!r.ok) { flashText(t('abBAfterA')); return; } abA = r.marks.a; abB = r.marks.b; abLoops = true; flashText(`A ${fmtTime(abA ?? 0)} · B ${fmtTime(abB ?? 0)}`); ctl.paint('ab'); } else { abA = abB = null; ctl.paint('ab'); flashText(t('abOff')); } drawMarks(); abStrip?.refresh(); }
   function drawMarks() {
     const d = video.duration || 1; const a = bar.querySelector('.kt-mark.a') as HTMLElement, b = bar.querySelector('.kt-mark.b') as HTMLElement; a.hidden = abA === null; b.hidden = abB === null; if (abA !== null) a.style.insetInlineStart = `${(abA / d) * 100}%`; if (abB !== null) b.style.insetInlineStart = `${(abB / d) * 100}%`;
     const rg = bar.querySelector('.kt-abrange') as HTMLElement; rg.hidden = abA === null || abB === null; if (abA !== null && abB !== null) { rg.style.insetInlineStart = `${(abA / d) * 100}%`; rg.style.width = `${((abB - abA) / d) * 100}%`; }
@@ -682,7 +700,7 @@ export function openPlayer(src: PlayerSource): void {
   // where the pill was left.)
   let abStrip: Strip | null = null;
   const abMarks = (): AB.AbMarks => ({ a: abA, b: abB });
-  const syncAb = () => { abBtn.classList.toggle('on', abA !== null && abB !== null); drawMarks(); abStrip?.el.classList.toggle('pending', abA !== null && abB === null); abStrip?.refresh(); };
+  const syncAb = () => { ctl.paint('ab'); drawMarks(); abStrip?.el.classList.toggle('pending', abA !== null && abB === null); abStrip?.refresh(); };
   /** A set here (again: moved). `quiet`: from the strip (its own label shows the time). */
   function abSetA(quiet = false) { abLoops = false; const m = AB.setA(abMarks(), video.currentTime); abA = m.a; abB = m.b; abState = pressA(abState, video.currentTime); if (!quiet) flashText(`A ${fmtTime(abA ?? 0)}`); syncAb(); }
   /** B set here: only after A (else refused — the strip shakes); the segment kept for Capture too. */
@@ -696,7 +714,7 @@ export function openPlayer(src: PlayerSource): void {
   }
   function abClear() { const r = AB.clearAb(abMarks()); abA = abB = null; abState = { pending: null }; syncAb(); if (r.close) toggleAbStrip(false); else flashText(t('abOff')); }
   function toggleAbStrip(on = !abStrip) {
-    abRo?.disconnect(); abRo = null; abStrip?.remove(); abStrip = null; abBtn.setAttribute('aria-pressed', String(on)); drawTools(); if (!on) { layFloats(); return; }
+    abRo?.disconnect(); abRo = null; abStrip?.remove(); abStrip = null; drawTools(); if (!on) { layFloats(); return; }
     abStrip = floatStrip(root, { key: 'ab', label: t('abStrip'), legacyPos: AB.LEGACY_AB_POS, cls: 'kt-abpill', dir: 'ltr', home: (w, hh) => floatPlan(w, hh).ab ?? null, items: [
       { id: 'a', text: 'A', cls: 'kt-ab-a', label: t('abSetA'), run: () => abSetA(true), on: () => abA !== null, sub: () => (abA !== null ? fmtTime(abA) : '') },
       { id: 'clear', icon: 'close', label: t('abClearStrip'), run: () => abClear() },
@@ -741,7 +759,7 @@ export function openPlayer(src: PlayerSource): void {
     st.setProperty('--vr-l', `${l}px`); st.setProperty('--vr-t', `${tp}px`); st.setProperty('--vr-w', `${w}px`); st.setProperty('--vr-h', `${hh}px`); st.setProperty('--vr-b', `${r.height - tp - hh}px`);
   }
   const stageRo = new ResizeObserver(() => layoutPicture()); stageRo.observe(stage); video.addEventListener('resize', () => layoutPicture()); video.addEventListener('loadedmetadata', () => layoutPicture());
-  function applyAspect() { layoutPicture(); if (applyAspectMpv()) return; video.style.objectFit = aspect === 'fill' ? 'cover' : aspect === 'stretch' ? 'fill' : 'contain'; video.style.aspectRatio = ''; video.style.width = video.style.height = ''; if (/^\d/.test(aspect)) { const [w, hh] = aspect.split(':').map(Number); const r = stage.getBoundingClientRect(); const stageR = r.width / r.height, want = w / hh; if (want > stageR) { video.style.width = '100%'; video.style.height = `${(stageR / want) * 100}%`; } else { video.style.height = '100%'; video.style.width = `${(want / stageR) * 100}%`; } video.style.objectFit = 'fill'; } aspectBtn.textContent = aspectName(aspect); }
+  function applyAspect() { layoutPicture(); if (applyAspectMpv()) return; video.style.objectFit = aspect === 'fill' ? 'cover' : aspect === 'stretch' ? 'fill' : 'contain'; video.style.aspectRatio = ''; video.style.width = video.style.height = ''; if (/^\d/.test(aspect)) { const [w, hh] = aspect.split(':').map(Number); const r = stage.getBoundingClientRect(); const stageR = r.width / r.height, want = w / hh; if (want > stageR) { video.style.width = '100%'; video.style.height = `${(stageR / want) * 100}%`; } else { video.style.height = '100%'; video.style.width = `${(want / stageR) * 100}%`; } video.style.objectFit = 'fill'; } ctl.paint('aspect'); }
   function cycleCrop() { crop = CROPS[(CROPS.indexOf(crop) + 1) % CROPS.length]; applyTransform(); flashText(crop ? `${t('cropTo')} ${localDigits(crop)}` : t('cropOff')); }
   // ---- saved frames: the camera opens the «Save frame» pad; S and a long press on the camera save at once, with the
   // choices remembered there (subtitles drawn on or not, PNG or JPG). Said «saved» only once it really is, with its name.
@@ -1011,7 +1029,6 @@ export function openPlayer(src: PlayerSource): void {
     const list = src.playlist ?? []; const sh = openSheet(t('playlist'), t('close'));
     sh.body.append(h('div', { class: 'dest-list' }, ...list.map((it, i) => { const seen = memoryOf(it.localPath ?? it.url.replace(/^http:\/\/127\.0\.0\.1:\d+/, 'stream:')); return h('button', { type: 'button', class: 'dest-row' + (it.url === src.url ? ' on' : ''), onclick: () => { sh.close(); if (it.url !== src.url) playAt(it); } }, h('span', { class: 'ep-num' }, localDigits(i + 1)), h('span', { class: 'name grow', dir: 'auto' }, it.name), seen?.watched ? icon('check') : seen?.pos && seen.duration ? h('small', { class: 'src' }, `${localDigits(Math.round((seen.pos / seen.duration) * 100))}%`) : null); })));
   }
-  const repeatName = () => (repeat === 'one' ? t('repeatOne') : repeat === 'all' ? t('repeatAll') : t('repeatOff'));
   // ---- the other files of a torrent (another app's picker): when the file chosen for an episode was the wrong one, any
   // video of the release played instead — it is fetched first, the one left behind stops downloading.
   function batchFiles(): Task['files'] {
@@ -1040,60 +1057,10 @@ export function openPlayer(src: PlayerSource): void {
     const fresh = (await eng.list().catch(() => [] as Task[])).find((x) => x.id === tk.id) ?? live;
     close(); const { playTaskFile } = await import('../views/player'); await playTaskFile({ ...fresh, files: fresh.files.map((f) => (f.index === index ? { ...f, priority: 2 as const } : f)) }, index);
   }
-  // ---- another player's tools: every button of its legend, those chosen on the bar (in their order), all in the grid
-  type Tool = { id: string; icon: string; label: string; run: () => void; text?: string; on?: () => boolean; show?: () => boolean };
-  const TOOLS: Tool[] = [
-    { id: 'chapters', icon: 'chapters', label: t('toolChaptersBookmarks'), run: () => (chapters.length ? chaptersSheet() : bookmarksSheet()) },
-    { id: 'speed', icon: 'gauge', label: t('playbackSpeed'), run: () => speedSheet() },
-    { id: 'decoder', icon: 'chip', label: t('toolDecoder'), run: () => decoderSheet() },
-    { id: 'rotation', icon: 'screenRotate', label: t('toolScreenRotation'), run: () => cycleOrientation() },
-    { id: 'frames', icon: 'frameAb', label: t('toolFramesAb'), run: () => fabTap(), on: () => (!!framePad && padMode === 'frames') || !!abStrip },
-    { id: 'zoom', icon: 'zoomIn', label: t('toolZoom'), run: () => zoomSheet() },
-    { id: 'pip', icon: 'mini', label: t('pip'), run: () => void pip(), show: () => nativePip() || ('pictureInPictureEnabled' in document && document.pictureInPictureEnabled && !mpv) },
-    { id: 'aspect', icon: 'aspect', label: t('toolAspect'), run: () => cycleAspect() },
-    { id: 'lock', icon: 'lock', label: t('lockScreen'), run: () => lock(true) },
-    { id: 'audio', icon: 'music', label: t('audioTracks'), run: () => audioSheet() },
-    { id: 'subs', icon: 'subtitles', label: t('navSubs'), run: () => void S.subsSheet() },
-    { id: 'chapter', icon: 'bookmark', label: t('toolCurrentChapter'), run: () => { const c = chapters.find((x) => video.currentTime >= x.start && video.currentTime < x.end); if (c) flashText(c.title || fmtTime(c.start), true); if (chapters.length) chaptersSheet(); else flashText(t('noChapters')); } },
-    { id: 'repeat', icon: 'repeat', label: t('repeatMode'), run: () => { repeat = repeat === 'off' ? 'one' : repeat === 'one' ? 'all' : 'off'; updatePrefs({ repeat }); flashText(repeatName()); drawTools(); }, on: () => repeat !== 'off' },
-    { id: 'shuffle', icon: 'shuffle', label: t('toolShuffle'), run: () => { updatePrefs({ shuffle: !getPrefs().shuffle }); flashText(getPrefs().shuffle ? t('shuffleOn') : t('shuffleOff')); drawTools(); }, on: () => getPrefs().shuffle },
-    { id: 'flipH', icon: 'flipH', label: t('toolFlipH'), run: () => { flipH = !flipH; applyTransform(); drawTools(); }, on: () => flipH },
-    { id: 'flipV', icon: 'flipV', label: t('toolFlipV'), run: () => { flipV = !flipV; applyTransform(); drawTools(); }, on: () => flipV },
-    { id: 'ab', icon: '', text: 'AB', label: t('toolAbLoop'), run: () => abPress(), on: () => abA !== null && abB !== null },
-    { id: 'skip', icon: 'skipFwd', label: t('toolCustomSkip'), run: () => seekBy(getPrefs().skipAmount) },
-    { id: 'background', icon: 'headphones', label: t('backgroundPlay'), run: () => { updatePrefs({ backgroundPlay: !getPrefs().backgroundPlay }); flashText(getPrefs().backgroundPlay ? t('backgroundOn') : t('backgroundOff')); drawTools(); }, on: () => getPrefs().backgroundPlay },
-    { id: 'ambient', icon: 'ambience', label: t('ambientMode'), run: () => { updatePrefs({ ambient: !getPrefs().ambient }); ambientTick(); drawTools(); }, on: () => getPrefs().ambient },
-    { id: 'sleep', icon: 'timer', label: t('sleepTimer'), run: () => sleepSheet(), on: () => !!sleepAt },
-    { id: 'quality', icon: 'hq', label: t('toolQuality'), run: () => qualitySheet() },
-    { id: 'cut', icon: 'scissors', label: t('toolCut'), run: () => void cutSheet() },
-    { id: 'shot', icon: 'camera', label: t('screenshot'), run: () => { if (getPrefs().shotOpens === 'strip') { toggleFramePad(false); toggleFrameStrip(); } else toggleFramePad(!(framePad && padMode === 'shot'), 'shot'); }, on: () => (!!framePad && padMode === 'shot') || !!frameStrip },
-    { id: 'capture', icon: 'grid', label: t('capTool'), run: () => void captureSheet() },
-    { id: 'bookmark', icon: 'bookmarkAdd', label: t('addBookmark'), run: () => addBookmark() },
-    { id: 'jump', icon: 'clock', label: t('jumpToTime'), run: () => jumpSheet() },
-    { id: 'info', icon: 'info', label: t('mediaInfo'), run: () => infoSheet() },
-    { id: 'stats', icon: 'chart', label: t('statsOverlay'), run: () => toggleStats(), on: () => !!statsBox },
-    { id: 'copyTime', icon: 'copy', label: t('copyTime'), run: () => { const at = fmtTime(video.currentTime); void navigator.clipboard?.writeText(`${src.name} — ${at}`).then(() => flashText(t('copiedTime', { t: at }))); } },
-    { id: 'keys', icon: 'keyboard', label: t('shortcutsTitle'), run: () => shortcutsSheet(), show: () => nativePlatformIs('desktop') || nativePlatformIs('web') },
-  ];
-  const toolsHere = () => TOOLS.filter((x) => !x.show || x.show());
-  function toolButton(x: Tool, withLabel = false): HTMLElement {
-    // (The bar's own speed, A/B, aspect and skip buttons kept: their labels follow what they set.)
-    if (!withLabel && x.id === 'speed') return speedBtn; if (!withLabel && x.id === 'ab') return abBtn; if (!withLabel && x.id === 'aspect') return aspectBtn; if (!withLabel && x.id === 'skip') return skipBtn;
-    // (PL1: a computer's tooltip names the key in force — the camera's and the scissors'.)
-    const kh = nativePlatformIs('desktop') ? KT.keyHint(x.id === 'shot' ? 'savePicture' : x.id === 'cut' ? 'clipMark' : x.id === 'capture' ? 'captureScenes' : '') : '';
-    const b = h('button', { type: 'button', class: (withLabel ? 'kt-tool' : 'icon-btn') + (x.on?.() ? ' on' : ''), 'data-tool': x.id, title: kh ? `${x.label} (${kh})` : x.label, 'aria-label': x.label, 'aria-pressed': x.on ? String(!!x.on()) : null, onclick: () => x.run() }, x.text ? h('b', { class: 'kt-tool-text' }, x.text) : icon(x.icon), withLabel ? h('span', null, x.label) : null);
-    // (The camera held: the frame saved at once, with the pad's remembered choices.)
-    if (x.id === 'shot' && !withLabel) onLongPress(b, () => void saveFrame());
-    // (Frame navigation and A/B held, or right-clicked: the chooser of what a tap opens.)
-    if (x.id === 'frames') onLongPress(b, () => fabChooser());
-    return b;
-  }
   function drawTools() {
-    const P2 = getPrefs(); const portrait = window.innerHeight > window.innerWidth; const ids = [...P2.bar, ...(portrait ? (P2.portraitTools ?? []) : [])];
-    // («Separate A/B button»: the old A/B button beside Frame navigation and A/B.)
-    if (P2.abSeparate && !ids.includes('ab')) { const at = ids.indexOf('frames'); ids.splice(at < 0 ? ids.length : at + 1, 0, 'ab'); }
-    toolBox.replaceChildren(...ids.map((id) => toolsHere().find((x) => x.id === id)).filter((x): x is Tool => !!x).map((x) => toolButton(x)));
-    topToolBox.replaceChildren(...(P2.topTools ?? []).map((id) => toolsHere().find((x) => x.id === id)).filter((x): x is Tool => !!x).map((x) => toolButton(x)));
+    const P2 = getPrefs(); const placed = (ids: string[]) => ids.map((id) => ctl.byId(id)).filter((x): x is Control => !!x).map((x) => ctl.button(x));
+    toolBox.replaceChildren(...placed(barIds(P2, window.innerHeight > window.innerWidth)));
+    topToolBox.replaceChildren(...placed(P2.topTools ?? []));
     // (No sideways scroller in the bar: the tools that do not fit in the line are left to the tools grid, never half shown.)
     // (The strip — tools, grid, full screen — is one line: beside the transport buttons in a short landscape screen, else a line of its own.)
     if (root.isConnected) for (let n = 0; n < 24 && toolBox.lastElementChild; n++) {
@@ -1108,33 +1075,6 @@ export function openPlayer(src: PlayerSource): void {
   listen(window, 'resize', resizeTools); requestAnimationFrame(() => { if (!playerGone) drawTools(); });
   // (The subtitles lifted over the control bar by its real height, whatever the layout gives it.)
   const barRo = new ResizeObserver(() => { root.style.setProperty('--kt-bottom-h', `${bottom.getBoundingClientRect().height}px`); }); barRo.observe(bottom);
-  /** The grid of every tool, as another player's legend shows them; and the bar's layout, chosen there. */
-  function toolsSheet() {
-    const sh = openSheet(t('playerTools'), t('close'));
-    sh.body.append(h('div', { class: 'kt-tool-grid' }, ...toolsHere().map((x) => { const b = toolButton(x, true); b.addEventListener('click', () => sh.close()); return b; })),
-      h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); layoutSheet(); } }, icon('layout'), t('playerLayout'))));
-  }
-  /** The player's buttons where the reader wants them: each tool on the bottom bar, the top bar or neither, in the
-   *  order chosen (the grid of every tool stays a tap away). */
-  function layoutSheet() {
-    const sh = openSheet(t('playerLayout'), t('close')); const list = h('div', { class: 'dest-list kt-layout' });
-    type Place = 'bar' | 'topTools';
-    const lists = () => ({ bar: [...getPrefs().bar], topTools: [...(getPrefs().topTools ?? [])] });
-    const placeOf = (id: string): Place | null => { const l = lists(); return l.bar.includes(id) ? 'bar' : l.topTools.includes(id) ? 'topTools' : null; };
-    const save = (l: { bar: string[]; topTools: string[] }) => { updatePrefs({ bar: l.bar, topTools: l.topTools }); draw(); drawTools(); };
-    const draw = () => { const l = lists(); const here = toolsHere(); const by = (ids: string[]) => ids.map((id) => here.find((x) => x.id === id)).filter((x): x is Tool => !!x);
-      const all = [...by(l.bar), ...by(l.topTools), ...here.filter((x) => !l.bar.includes(x.id) && !l.topTools.includes(x.id))];
-      list.replaceChildren(...all.map((x) => { const pl = placeOf(x.id); const arr = pl ? l[pl] : []; const i = arr.indexOf(x.id);
-        const move = (d: number) => { const j = i + d; if (!pl || j < 0 || j >= arr.length) return; const n = [...arr]; [n[i], n[j]] = [n[j], n[i]]; save({ ...l, [pl]: n }); };
-        const setPlace = (to: Place | null) => { const n = { bar: l.bar.filter((y) => y !== x.id), topTools: l.topTools.filter((y) => y !== x.id) }; if (to) n[to].push(x.id); save(n); };
-        const seg = (to: Place, label: string) => h('button', { type: 'button', class: 'chip small' + (pl === to ? ' on' : ''), 'aria-pressed': String(pl === to), onclick: () => setPlace(pl === to ? null : to) }, label);
-        return h('div', { class: 'dest-row' + (pl ? ' on' : '') },
-          x.text ? h('b', { class: 'kt-tool-text' }, x.text) : icon(x.icon), h('span', { class: 'grow', dir: 'auto' }, x.label),
-          h('span', { class: 'kt-place' }, seg('bar', t('layoutBottom')), seg('topTools', t('layoutTop'))),
-          pl ? iconButton('arrowUp', t('moveUp'), () => move(-1)) : null, pl ? iconButton('arrowDown', t('moveDown'), () => move(1)) : null); })); };
-    draw(); sh.body.prepend(h('p', { class: 'hint' }, t('playerLayoutHint2'))); sh.body.append(list);
-    sh.actions.append(h('button', { type: 'button', class: 'btn text', onclick: () => { const p0 = getPrefs(); const was = { bar: [...p0.bar], topTools: [...(p0.topTools ?? [])] }; const dflt = () => { updatePrefs({ bar: [...DEFAULT_PREFS.bar], topTools: [...(DEFAULT_PREFS.topTools ?? [])] }); draw(); drawTools(); }; dflt(); offerUndo(t('layoutReset'), () => { updatePrefs({ bar: [...was.bar], topTools: [...was.topTools] }); draw(); drawTools(); }, dflt, { scope: 'player' }); } }, t('reset')));
-  }
   /** Frame by frame (another player's frame navigation): a frame back or on, ten at a time, the frame's number and time,
    *  saved as a picture, made A or B of the cut. */
   // ---- another player's floating frame controls: on the video while switched on — a frame back, the frame saved, a frame
@@ -1356,7 +1296,7 @@ export function openPlayer(src: PlayerSource): void {
       ...(batchFiles().length > 1 ? [row('folder', t('batchFiles'), () => batchSheet(), localDigits(batchFiles().length))] : []),
       row('bookmark', t('bookmarks'), () => bookmarksSheet(), marks.length ? localDigits(marks.length) : undefined),
       row('clock', t('jumpToTime'), () => jumpSheet()),
-      row('refresh', t('repeatMode'), () => { repeat = repeat === 'off' ? 'one' : repeat === 'one' ? 'all' : 'off'; updatePrefs({ repeat }); toast(repeatName()); }, repeatName()),
+      row('refresh', t('repeatMode'), () => { repeat = nextRepeat(repeat); updatePrefs({ repeat }); toast(t(repeatKey(repeat))); }, t(repeatKey(repeat))),
       ...(src.playlist && src.playlist.length > 1 ? [row('sort', getPrefs().shuffle ? t('shuffleOff') : t('shuffleOn'), () => { updatePrefs({ shuffle: !getPrefs().shuffle }); toast(getPrefs().shuffle ? t('shuffleOn') : t('shuffleOff')); })] : []),
       row('scroll', t('cutClip'), () => void cutSheet(), abA !== null && abB !== null ? `${fmtTime(abA)} – ${fmtTime(abB)}` : t('cutClipHint')),
       row('moon', t('sleepTimer'), () => sleepSheet(), sleepAt ? fmtTime((sleepAt - Date.now()) / 1000) : undefined),
@@ -1421,7 +1361,7 @@ export function openPlayer(src: PlayerSource): void {
     // (The trimmer works on this file's segments: the one given, else the A/B loop, else the newest segment.)
     const last = seg ?? (abA === null && from === undefined ? segList[segList.length - 1] : undefined);
     const D0 = video.duration || 0; const a0 = last ? last.a : from !== undefined ? from : abA ?? Math.max(0, video.currentTime - 30); const b0 = last ? last.b : from !== undefined ? (D0 ? Math.min(D0, from + 10) : from + 10) : abB ?? video.currentTime;
-    await cutClipSheet({ src, a: a0, b: b0, audioIndex: (() => { const at = audioTracks(); if (!at) return undefined; for (let k = 0; k < at.length; k++) if (at[k].enabled) return k; return undefined; })(), segments: segList, segId: last?.id, saveSeg: (id, x, y) => { segList = segList.map((q) => (q.id === id ? { ...q, a: x, b: y } : q)); setFileSegs(segSrc, segList); drawSegBar(); }, duration: video.duration, embeddedSub, subtitle: S.current ? { name: S.current.name, lang: S.current.lang, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay , style: { font: getPrefs().subFont, size: getPrefs().subSize, color: getPrefs().subColor, outline: getPrefs().subOutline, outlineWidth: getPrefs().subOutlineWidth, bold: getPrefs().subBold, italic: getPrefs().subItalic, pos: getPrefs().subPos, background: getPrefs().subBackground } } : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; abBtn.classList.add('on'); drawMarks(); }, abTrim: () => { if (!abStrip) toggleAbStrip(true); } }); }
+    await cutClipSheet({ src, a: a0, b: b0, audioIndex: (() => { const at = audioTracks(); if (!at) return undefined; for (let k = 0; k < at.length; k++) if (at[k].enabled) return k; return undefined; })(), segments: segList, segId: last?.id, saveSeg: (id, x, y) => { segList = segList.map((q) => (q.id === id ? { ...q, a: x, b: y } : q)); setFileSegs(segSrc, segList); drawSegBar(); }, duration: video.duration, embeddedSub, subtitle: S.current ? { name: S.current.name, lang: S.current.lang, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay , style: { font: getPrefs().subFont, size: getPrefs().subSize, color: getPrefs().subColor, outline: getPrefs().subOutline, outlineWidth: getPrefs().subOutlineWidth, bold: getPrefs().subBold, italic: getPrefs().subItalic, pos: getPrefs().subPos, background: getPrefs().subBackground } } : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; ctl.paint('ab'); drawMarks(); }, abTrim: () => { if (!abStrip) toggleAbStrip(true); } }); }
 
   /** Capture: the episode's main scenes taken as stills, a grid, GIFs (src/capture). A stream is captured once whole. */
   async function captureSheet() {
