@@ -22,6 +22,9 @@ import { reviewIcon } from '../anime/reviewIcon';
 import type { ShowNote } from '../anime/notes';
 import { haveSet, missingEps, type ShowIndex, type EpInfo, type EpCopy, type DiskFile } from '../anime/epIndex';
 import { onBack } from '../ui/backstack';
+import { epDl } from '../downloads/epDlState';
+import { epDlButton, type EpDlButton } from './epDlButton';
+import { epMenuButton } from './epDownloadsMenu';
 
 export function animeEntryView(id: number): HTMLElement & { dispose?: () => void } {
   const body = h('div', { class: 'body anime-entry' }, h('div', { class: 'center' }, h('div', { class: 'spinner' })));
@@ -155,15 +158,22 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const d = window.kurokawaTools as unknown as { fileUrl?(p: string): Promise<string | null> } | undefined; const u = await d?.fileUrl?.(path);
     return u ? (await import('../ui/thumbs')).drawThumb(u, name, 240) : null;
   };
+  // (The episode's download ring: the best release fetched; a tap while it comes, the delete sheet; paused, resumed.
+  // Its other releases stay in the row's menu.)
+  const ringOf = (n: number, ie: EpInfo | undefined): EpDlButton => {
+    const b = epDlButton(epDl(ie), {
+      onStart: () => void downloadBest(n),
+      onCancel: () => { const c = ix?.eps.get(n)?.best; if (c) void deleteEp(n, c); },
+      onRetry: () => { const id = ix?.eps.get(n)?.best?.taskId; if (!id) { void downloadBest(n); return; } void getEngine().resume(id).catch((er) => toast(String((er as Error).message ?? er), 'error')); } });
+    b.dataset.ep = String(n); return b;
+  };
   const rowActions = (n: number, aired: boolean, ie: EpInfo | undefined, seen: boolean, noted: boolean, epTitle: string): HTMLElement[] => {
     const st = ie?.state ?? 'none'; const b = ie?.best; const eng = getEngine(); const out: (HTMLElement | null)[] = [];
     if (st === 'downloaded' || st === 'ondisk' || st === 'partly') out.push(iconButton('play', t('play'), () => playEp(n)));
-    else if (st === 'downloading' && b?.taskId) out.push(iconButton('pause', t('pause'), () => void eng.pause(b.taskId!).catch((er) => toast(String((er as Error).message ?? er), 'error'))));
-    else if (st === 'paused' && b?.taskId) out.push(iconButton('download', t('resume'), () => void eng.resume(b.taskId!).catch((er) => toast(String((er as Error).message ?? er), 'error'))));
     // (Waiting in a batch, no data yet: never «Play» — its file raised to come first, where the engine lets a file's priority be set.)
     else if (st === 'queued' && ie?.inBatch && b?.taskId && b.fileIdx !== undefined && eng.setFiles) out.push(iconButton('top', t('epFirst'), () => void firstInBatch(b.taskId!, b.fileIdx!)));
     else if (st === 'gone' && aired) out.push(iconButton('refresh', t('epDownloadAgain'), () => torrentSheet(a!, n)));
-    else if (aired) out.push(iconButton('download', t('animeFindTorrents'), () => torrentSheet(a!, n)));
+    else if (aired || st !== 'none') out.push(ringOf(n, ie));
     // (A computer's wider row: watching online, the review and «seen» beside; a phone keeps them in the row's menu.)
     if (aired && streams && st !== 'downloaded' && st !== 'ondisk') { const x = iconButton('globe', t('streamWatch'), () => void import('./animeStream').then((m) => m.streamSheet(a!, n))); x.classList.add('ep-wide'); out.push(x); }
     if (aired) { const x = iconButton('more', t('reviewThisEp'), () => openNote(n)); x.replaceChildren(reviewIcon()); x.classList.add('ep-note-btn', 'ep-wide'); if (noted) { x.classList.add('on'); x.setAttribute('aria-pressed', 'true'); } out.push(x); }
@@ -289,6 +299,17 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const rule = ruleOf(a.id);
     // (The show's count of what is here, and one button for the rest — never an episode already had or coming.)
     const sum = ix?.summary; const missing = ix ? missingEps(ix, 1, Math.max(0, airedCount)) : [];
+    // (The show's episode downloads, one menu: the season (what is missing), the unwatched ones of it, a range by hand,
+    // new episodes as they air.)
+    const dlMenu = () => {
+      const want = ix ? missingEps(ix, 1, Math.max(0, airedCount)) : Array.from({ length: Math.max(0, airedCount) }, (_, i) => i + 1);
+      const prog = a!.entry?.progress ?? 0; const unseen = want.filter((n) => n > prog); const next = Math.max(1, airedCount + 1);
+      return { pending: want.length, onSeason: () => void import('./seasonPackSheet').then((m) => m.seasonPackSheet(a!, { oneByOne: () => rangeSheet(a!, 1, Math.max(1, airedCount)), onDone: () => draw() })),
+        unwatched: unseen.length, onUnwatched: () => rangeSheet(a!, unseen[0], unseen[unseen.length - 1], true),
+        onChoose: () => rangeSheet(a!, Math.max(1, prog + 1), Math.max(1, airedCount)),
+        ...(a!.status === 'RELEASING' || a!.status === 'NOT_YET_RELEASED' ? { auto: { on: !!ruleOf(a!.id)?.enabled, options: () => ruleSheet(a!, next, () => draw()),
+          set: (on: boolean) => { if (!on) { dropRule(a!.id); toast(t('autoOff')); draw(); return; } saveRule(defaultRule(a!, next)); startAuto(); toast(t('autoOn')); draw(); void checkRules(false); } } } : {}) };
+    };
     const summary = sum && list && a.format !== 'MOVIE' ? h('p', { class: 'ep-summary src', role: 'status' },
       [t('epSumDownloaded', { n: localDigits(sum.downloaded, 'prose'), m: localDigits(Math.max(sum.total, airedCount), 'prose') }), sum.downloading ? t('epSumDownloading', { n: localDigits(sum.downloading, 'prose') }) : '', t('epSumMissing', { n: localDigits(missing.length, 'prose') })].filter(Boolean).join(' · ')) : null;
     const filters = list > 1 && a.format !== 'MOVIE' ? h('div', { class: 'chip-row ep-filters', role: 'tablist' }, ...([['all', t('epFilterAll')], ['have', t('epFilterHave')], ['missing', t('epFilterMissing')]] as const).map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(filter === k), class: 'chip small' + (filter === k ? ' on' : ''), onclick: () => { filter = k; draw(); } }, l)),
@@ -300,12 +321,9 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const epsSec = h('section', { class: 'card anime-episodes' }, h('div', { class: 'card-head' }, h('h3', null, t('episodes')), h('div', { class: 'grow' }),
       // (The show's subtitles: its pack — a folder or an archive, each episode's file loaded when it plays — and the search.)
       h('button', { type: 'button', class: 'btn text small subs-btn', onclick: () => void import('./subPackSheet').then((m) => m.packSheet({ key: `al:${a!.id}`, title: titleOf(a!), anilistId: a!.id, lengths: list ? { '': list } : undefined })) }, icon('subtitles'), t('navSubs')),
-      h('button', { type: 'button', class: 'btn tonal small', onclick: () => torrentSheet(a!, 0) }, icon('magnet'), a.format === 'MOVIE' ? t('animeFindTorrents') : t('animeBatch'))),
+      h('button', { type: 'button', class: 'btn tonal small', onclick: () => torrentSheet(a!, 0) }, icon('magnet'), a.format === 'MOVIE' ? t('animeFindTorrents') : t('animeBatch')),
+      a.format === 'MOVIE' || !list ? null : epMenuButton(() => dlMenu(), !!rule?.enabled)),
       summary,
-      a.format === 'MOVIE' || !list ? null : h('div', { class: 'row-actions ep-main-actions' }, h('button', { type: 'button', class: 'btn primary small', onclick: () => rangeSheet(a!, Math.max(1, (e?.progress ?? 0) + 1), Math.max(1, airedCount)) }, icon('download'), t('autoRange')),
-        h('button', { type: 'button', class: 'btn tonal small ep-season-dl', onclick: () => void import('./seasonPackSheet').then((m) => m.seasonPackSheet(a!, { oneByOne: () => rangeSheet(a!, 1, Math.max(1, airedCount)), onDone: () => draw() })) }, icon('download'), t('sdlTitle')),
-        missing.length && sum && (sum.downloaded || sum.downloading) ? h('button', { type: 'button', class: 'btn tonal small ep-get-missing', onclick: () => rangeSheet(a!, missing[0], missing[missing.length - 1], true) }, icon('download'), t('epGetMissing')) : null,
-        a.status === 'RELEASING' || a.status === 'NOT_YET_RELEASED' ? h('button', { type: 'button', class: 'btn small ' + (rule?.enabled ? 'tonal on' : 'text'), onclick: () => ruleSheet(a!, Math.max(1, airedCount + 1), () => draw()) }, icon('bell'), rule?.enabled ? t('autoOn') : t('autoOff')) : null),
       filters, ...(rangeChips ? [rangeChips] : []), listBox, extras, ...(!list ? [h('p', { class: 'hint' }, t('animeNotYet'))] : []));
     // Relations, links
     const rel = a.relations?.filter((r) => ['PREQUEL', 'SEQUEL', 'SIDE_STORY', 'PARENT', 'ALTERNATIVE', 'SPIN_OFF', 'SOURCE', 'ADAPTATION'].includes(r.relation) && r.format !== 'MANGA' && r.format !== 'NOVEL') ?? [];
@@ -363,6 +381,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
       const row = body.querySelector<HTMLElement>(`.ep-row[data-ep="${x.ep}"]`); if (!row) continue;
       const bar = row.querySelector<HTMLElement>('.ep-prog i'); if (bar) bar.style.width = `${Math.max(2, x.pct ?? 0)}%`;
       const chip = row.querySelector('.ep-chip'); if (chip) chip.replaceWith(stateChip(x, pcNow())!);
+      row.querySelector<EpDlButton>('.ep-dl')?.update(epDl(x));
     }
   });
   const tick = tickCountdowns(body);
@@ -515,10 +534,11 @@ function rangeSheet(a: Anime, from: number, to: number, onlyMissing = false): vo
     toast(t('autoRangeDone', { n: countEpisodes(n) })); sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn primary', onclick: () => { sh.close(); } }, t('done')));
   });
 }
+const defaultRule = (a: Anime, next: number): AutoRule => ({ anilistId: a.id, title: titleOf(a), cover: a.cover, resolution: getSettings().animeQuality, group: '', dub: 'any', require: '', avoid: '', next, enabled: true } as AutoRule);
 /** The auto downloader for one show: new episodes fetched as they air, with these choices. */
 function ruleSheet(a: Anime, next: number, changed: () => void): void {
   const sh = openSheet(`${titleOf(a)} · ${t('autoTitle')}`, t('close'));
-  const r = ruleOf(a.id) ?? { anilistId: a.id, title: titleOf(a), cover: a.cover, resolution: getSettings().animeQuality, group: '', dub: 'any', require: '', avoid: '', next, enabled: true } as AutoRule;
+  const r = ruleOf(a.id) ?? defaultRule(a, next);
   const c = { ...r };
   const from = h('input', { type: 'number', min: '1', value: String(r.next), inputmode: 'numeric', onchange: (e: Event) => { c.next = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); } });
   const numF = (label: string, k: 'minSeeders' | 'maxSizeMb' | 'delayHours', hint?: string) => h('label', { class: 'num-field' }, h('span', null, label, hint ? h('small', { class: 'src' }, ` ${hint}`) : null), h('input', { type: 'number', min: '0', value: String(c[k] ?? ''), placeholder: '0', inputmode: 'numeric', onchange: (e: Event) => { const v = Number((e.target as HTMLInputElement).value); c[k] = v > 0 ? v : undefined; } }));

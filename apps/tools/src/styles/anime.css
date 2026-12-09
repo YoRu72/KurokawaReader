@@ -823,7 +823,6 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 .ep-chip.s-gone { background: var(--md-error-container); color: var(--md-on-error-container); }
 .ep-row .ep-prog { margin-top: 3px; }
 .ep-summary { margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
-.ep-main-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .ep-filters { display: flex; align-items: center; gap: 6px; padding: 8px 0 4px; }
 .ep-extras { margin-top: 10px; border-top: 1px solid var(--md-outline-variant); padding-top: 8px; }
 .ep-extras summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; color: var(--md-on-surface-variant); }
@@ -849,8 +848,6 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
   .ep-row { gap: 10px; }
   .ep-row .ep-pic { width: 96px; }
   .ep-actions .ep-wide { display: none; }
-  .ep-main-actions { flex-direction: column; align-items: stretch; }
-  .ep-main-actions > .btn { flex: none; justify-content: center; min-height: 48px; }
 }
 @media (max-width: 380px) { .ep-row .ep-pic { width: 84px; } .ep-row { gap: 8px; } }
 /* (A computer: wider pictures, and a grid when chosen — remembered on this device.) */

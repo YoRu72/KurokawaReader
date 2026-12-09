@@ -53,3 +53,11 @@
   /* (The ring says the state: the badge kept for screen readers only.) */
   .tv-entry .ep-row:has(.ep-dl) .ep-badge.dl { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* (A phone's anime row, as a TV row: a square picture so the title keeps its room; the state chip cut, never under the
+   ring; the ring's target as wide as the row's other buttons.) */
+@media (max-width: 600px) { .ep-actions > .ep-dl { min-width: 48px; min-height: 48px; justify-content: center; } }
+@media (max-width: 480px) {
+  .anime-entry:not(.tv-entry) .ep-list:has(.ep-dl) .ep-row .ep-pic { width: 46px; aspect-ratio: 1; border-radius: 10px; }
+  .anime-entry:not(.tv-entry) .ep-list:has(.ep-dl) .ep-row { gap: 8px; }
+  .anime-entry:not(.tv-entry) .ep-list:has(.ep-dl) .ep-line2 .ep-chip { max-width: 100%; overflow: hidden; white-space: nowrap; }
+}

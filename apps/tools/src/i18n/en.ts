@@ -5208,7 +5208,6 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   epSumDownloaded: "Downloaded: {n} of {m}",
   epSumDownloading: "Downloading: {n}",
   epSumMissing: "Missing: {n}",
-  epGetMissing: "Download the missing ones",
   epAllHere: "Every aired episode is here",
   epFilterAll: "All",
   epFilterHave: "Downloaded",
@@ -5416,6 +5415,41 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   subCpHebrew: "Hebrew",
   subCpThai: "Thai",
   // (SUBFIX) END
+  // (EPMENU) Episode downloads menu (src/views/epDownloadsMenu.ts)
+  epMenuTitle: "Episode downloads",
+  epMenuSeason: "Download this season",
+  epMenuUnwatched: "Only unwatched ({n})",
+  epMenuChoose: "Choose episodes…",
+  epMenuAuto: "Download new episodes",
+  epMenuAutoOn: "On. New episodes are fetched as they air.",
+  epMenuAutoOff: "Fetch each new episode as it airs",
+  epMenuOptions: "Schedule & options",
+  // (EPMENU) END
+  // (PCX6) the computer player's speed and sleep menu, volume and speed cards, audio menu (src/player/pc/*)
+  pcxSpeedSleep: "Speed and sleep timer",
+  pcxNormal: "Normal",
+  pcxSetDefaultSpeed: "Set as default speed",
+  pcxDefaultSpeed: "Default speed",
+  pcxRemovePreset: "Remove preset",
+  pcxAddPreset: "Add preset",
+  pcxEgSpeed: "e.g. 1.35",
+  pcxEgMinutes: "e.g. 20",
+  pcxMin: "min",
+  pcxHr: "hr",
+  pcxHrN: "{n} hr",
+  pcxSleepEp: "End of episode",
+  pcxSleepEp2: "End of next episode",
+  pcxCancelTimer: "Cancel timer",
+  pcxEndEp: "End ep",
+  pcxPlusEp: "+{n} ep",
+  pcxMuted: "Muted",
+  pcxHoldSpeed: "speed",
+  pcxSearchAudio: "Search audio language",
+  pcxClear: "Clear",
+  pcxNoAudioMatch: "No audio track in that language.",
+  pcxDefault: "Default",
+  pcxResetSync: "Reset sync",
+  // (PCX6) END
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

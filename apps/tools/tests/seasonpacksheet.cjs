@@ -71,14 +71,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const shot = async (n) => { if (!SHOTS) return; await p.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove())); await sleep(250); await p.screenshot({ path: path.join(SHOTS, `sp-${n}-${kind}-${LANG}.png`) }); };
     const settle = (fn, ms = 30000, arg) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
     const rows = () => p.$$eval('.sp-ep', (els) => els.map((e) => ({ ep: Number(e.dataset.ep), group: e.querySelector('.sp-ep-rel b')?.textContent ?? '', meta: e.querySelector('.sp-ep-meta')?.textContent ?? '', tags: [...e.querySelectorAll('.sp-tag')].map((x) => x.className.replace('sp-tag f-', '')), missing: e.classList.contains('missing'), filled: e.classList.contains('filled') })));
-    const open = async () => { await p.evaluate(() => document.querySelector('.ep-season-dl')?.click()); return settle(() => !!document.querySelector('.sheet.sp-sheet'), 8000); };
+    const open = async () => { await p.evaluate(() => document.querySelector('.ep-dl-menu')?.click()); await settle(() => !!document.querySelector('.ep-menu-season:not(:disabled)'), 4000); await p.evaluate(() => document.querySelector('.ep-menu-season')?.click()); return settle(() => !!document.querySelector('.sheet.sp-sheet'), 8000); };
 
     // (The Anime add-on installed as a user would — its three sources come with it.)
     await p.goto(`${BASE}/#/settings/addons`); await p.waitForSelector('.addon-row[data-id="anime"] .btn', { timeout: 15000 }); await p.click('.addon-row[data-id="anime"] .btn');
     ok(`${tag}: the Anime add-on and its sources installed`, await settle((S) => S.every((x) => JSON.parse(localStorage.getItem('kt.settings')).addons.includes(x)), 20000, SOURCES));
     await p.goto(`${BASE}/#/anime/${ID}`);
-    ok(`${tag}: «Download season» on the show's episodes`, await settle(() => !!document.querySelector('.anime-episodes .ep-main-actions .ep-season-dl'), 20000));
-    if (SHOTS && LANG === 'en') { await p.evaluate(() => { const b = document.querySelector('.ep-season-dl'); b.scrollIntoView({ block: 'center' }); document.head.append(Object.assign(document.createElement('style'), { id: 'sp-where', textContent: '.ep-season-dl { box-shadow: 0 0 0 3px #1c1b1f, 0 0 0 6px #ff3b5c !important; }' })); document.querySelectorAll('.toast').forEach((e) => e.remove()); }); await sleep(400); await p.screenshot({ path: path.join(SHOTS, `sp-where-${kind}-en.png`) }); await p.evaluate(() => { const b = document.querySelector('.ep-season-dl'); document.getElementById('sp-where')?.remove(); }); }
+    ok(`${tag}: «Download season» in the show's episode downloads menu`, await settle(() => !!document.querySelector('.anime-episodes .card-head .ep-dl-menu'), 20000));
+    if (SHOTS && LANG === 'en') { await p.evaluate(() => { const b = document.querySelector('.ep-dl-menu'); b.scrollIntoView({ block: 'center' }); document.head.append(Object.assign(document.createElement('style'), { id: 'sp-where', textContent: '.ep-dl-menu { box-shadow: 0 0 0 3px #1c1b1f, 0 0 0 6px #ff3b5c !important; }' })); document.querySelectorAll('.toast').forEach((e) => e.remove()); }); await sleep(400); await p.screenshot({ path: path.join(SHOTS, `sp-where-${kind}-en.png`) }); await p.evaluate(() => { const b = document.querySelector('.ep-dl-menu'); document.getElementById('sp-where')?.remove(); }); }
     // ---------- searching ----------
     let free; net.hold = new Promise((r) => { free = r; });
     ok(`${tag}: the sheet opens`, await open());
@@ -174,7 +174,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(`${tag}: … which opens the per-episode download`, await settle(() => !document.querySelector('.sp-sheet') && !!document.querySelector('.sheet .num-row'), 5000));
     // ---------- no source installed ----------
     await p.evaluate((S) => { const st = JSON.parse(localStorage.getItem('kt.settings')); st.addons = st.addons.filter((x) => !S.includes(x)); localStorage.setItem('kt.settings', JSON.stringify(st)); }, SOURCES);
-    await p.reload(); await settle(() => !!document.querySelector('.ep-season-dl'), 20000);
+    await p.reload(); await settle(() => !!document.querySelector('.ep-dl-menu'), 20000);
     ok(`${tag}: no source installed → said so, with the way to the add-ons`, await open() && await settle(() => !!document.querySelector('.sp-empty .sp-addons'), 30000));
     await shot('nosource');
     await p.click('.sp-empty .sp-addons');

@@ -3,7 +3,7 @@
 // now (picked by itself as the settings say, else the best release, played while it comes), download it, or choose
 // a stream from every source; a film the same.
 import { h, icon, iconButton, toast, openSheet , onLongPress } from '../ui/dom';
-import { t, localDigits, dateLocale } from '../i18n';
+import { t, localDigits, dateLocale, countEpisodes } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { addToCollectionSheet } from './libraryUi';
 import { updateSettings } from '../settings';
@@ -26,6 +26,8 @@ import { magnetOf } from '../anime/providers';
 import { parseFilename } from '../anime/anitomy';
 import { epDl, taskFor } from '../downloads/epDlState';
 import { epDlButton, type EpDlButton } from './epDlButton';
+import { epMenuButton } from './epDownloadsMenu';
+import { pendingTv, perEpisode } from '../tv/seasonDownload';
 
 const epKey = (m: TvMeta, v: { season: number; episode: number }) => `${m.id}:${v.season}:${v.episode}`;
 
@@ -76,7 +78,8 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
         h('div', { class: 'row-actions wrap' }, h('button', { type: 'button', class: 'btn text small', onclick: () => { const all = eps.filter((v) => cm.aired(v)); const allSeen = all.every((v) => lib.isSeen(epKey(mm, v)));
           // (undo-redo) Undo: each episode's seen mark — and when — exactly as it was.
           const was = { ...lib.seen() }; const mark = () => { for (const v of all) lib.setSeen(epKey(mm, v), !allSeen); draw(); }; mark();
-          offerUndo(allSeen ? t('tvSeasonUnmarked') : t('tvSeasonMarked'), () => { const now = lib.seen(); for (const v of all) { const k = epKey(mm, v); if (was[k]) now[k] = was[k]; else delete now[k]; } lib.putSeen(now); draw(); }, mark); } }, icon('check'), t('tvSeasonSeen'))),
+          offerUndo(allSeen ? t('tvSeasonUnmarked') : t('tvSeasonMarked'), () => { const now = lib.seen(); for (const v of all) { const k = epKey(mm, v); if (was[k]) now[k] = was[k]; else delete now[k]; } lib.putSeen(now); draw(); }, mark); } }, icon('check'), t('tvSeasonSeen')),
+          eps.some((v) => cm.aired(v)) ? epMenuButton(() => dlMenu(mm, eps.filter((v) => cm.aired(v))), fol?.enabled === true) : null),
         ...eps.map((v) => {
           const aired = cm.aired(v); const seen = lib.isSeen(epKey(mm, v)); const got = taskFor(tasks, id, v.season, v.episode);
           const rowEl = h('div', { class: 'ep-row' + (seen ? ' seen' : '') + (aired ? '' : ' future') + (got ? ' have' : ''), dataset: { se: `${v.season}:${v.episode}` }, role: aired ? 'button' : undefined, tabindex: aired ? '0' : undefined, onclick: (ev: Event) => { if (!aired || (ev.target as Element).closest('button')) return; episodeSheet(mm, v, got); } },
@@ -155,6 +158,20 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
       onRetry: () => { const g = cur(); if (!g) { void downloadBest(mm, v); return; } getEngine().resume(g.id, true).catch(() => void releasesSheet(mm, v)); } });
     b.dataset.se = v ? `${v.season}:${v.episode}` : '';
     return b;
+  };
+  // (The season's episode downloads, one menu: what is still to fetch (or only the unwatched of it), each episode's best
+  // release two at a time; new episodes as they air — the follow — and its options.)
+  const dlMenu = (mm: TvMeta, aired: TvEpisode[]) => {
+    const want = pendingTv(id, aired, tasks); const unseen = pendingTv(id, aired, tasks, (v) => lib.isSeen(epKey(mm, v))); const fol = lib.followOf(mm.id);
+    return { pending: want.length, onSeason: () => void runSeason(mm, want), unwatched: unseen.length, onUnwatched: () => void runSeason(mm, unseen),
+      auto: { on: fol?.enabled === true, options: () => followSheet(mm, draw),
+        set: (on: boolean) => { if (on) { lib.saveFollow(followOf(mm)); toast(t('autoOn')); draw(); void import('../tv/auto').then((a) => { a.startTvAuto(); return a.checkFollows(false); }); return; }
+          /* (undo-redo) */ const was = lib.follows(); lib.dropFollow(mm.id); draw(); offerUndo(t('autoOff'), () => { updateSettings({ tvFollows: was }); draw(); }, () => { lib.dropFollow(mm.id); draw(); }); } } };
+  };
+  const runSeason = async (mm: TvMeta, list: TvEpisode[]) => {
+    toast(t('watchFinding'));
+    const r = await perEpisode(list, async (v) => { const best = bestOf(await found(mm, v)); return best ? addRelease(mm, best, v) : false; });
+    toast(!r.failed ? t('autoRangeDone', { n: countEpisodes(r.queued) }) : r.queued ? t('sdlPartial', { n: localDigits(r.queued), m: localDigits(r.total) }) : t('sdlNoneQueued'), r.queued ? 'info' : 'error', 6000);
   };
   const episodeSheet = (mm: TvMeta, v: TvEpisode, got?: Task) => {
     const sh = openSheet(`${mm.name} · S${localDigits(v.season)}E${localDigits(v.episode)}`, t('close')); sh.el.classList.add('ep-sheet');
@@ -313,13 +330,17 @@ async function releasesSheet(m: TvMeta, v?: TvEpisode): Promise<void> {
     g.state = 'done'; sheet.addGroup(g); sheet.setNote(t('foundByName', { n: localDigits(g.items.length) }));
   };
 }
+/** A new follow's defaults: from the episode after the last seen, else after the latest out, in the quality set. */
+function followOf(m: TvMeta): lib.Follow {
+  const last = lib.lastSeen(m); const latest = (m.videos ?? []).filter((v) => v.season > 0 && cm.aired(v)).pop();
+  const f: lib.Follow = { id: m.id, name: m.name, poster: m.poster, season: latest?.season ?? 1, episode: (latest?.episode ?? 0) + 1, quality: tvPrefs().quality, enabled: true };
+  if (last) { f.season = last.season; f.episode = last.episode + 1; }
+  return f;
+}
 /** Following a series: new episodes fetched as they come out, from the one set, in the quality set. */
 function followSheet(m: TvMeta, changed: () => void): void {
   const sh = openSheet(`${m.name} · ${t('tvFollow')}`, t('close'));
-  const last = lib.lastSeen(m); const cur = lib.followOf(m.id);
-  const latest = (m.videos ?? []).filter((v) => v.season > 0 && cm.aired(v)).pop();
-  const f: lib.Follow = cur ?? { id: m.id, name: m.name, poster: m.poster, season: latest?.season ?? 1, episode: (latest?.episode ?? 0) + 1, quality: tvPrefs().quality, enabled: true };
-  if (!cur && last) { f.season = last.season; f.episode = last.episode + 1; }
+  const cur = lib.followOf(m.id); const f = cur ?? followOf(m);
   const num = (labelTxt: string, val: number, set: (n: number) => void) => h('label', { class: 'num-field' }, h('span', null, labelTxt), h('input', { type: 'number', min: '0', value: String(val), inputmode: 'numeric', onchange: (e: Event) => set(Math.max(0, Number((e.target as HTMLInputElement).value) || 0)) }));
   const q = h('div', { class: 'chip-row wrap' }); const drawQ = () => q.replaceChildren(...['', '2160', '1080', '720', '480'].map((x) => h('button', { type: 'button', class: 'chip small' + (f.quality === x ? ' on' : ''), onclick: () => { f.quality = x; drawQ(); } }, x ? `${x}p` : t('allQualities')))); drawQ();
   sh.body.append(h('p', { class: 'hint' }, t('tvFollowHint')), h('div', { class: 'num-row' }, num(t('tvSeason'), f.season, (n) => { f.season = n; }), num(t('fromEpisode'), f.episode, (n) => { f.episode = n; })), h('span', { class: 'label' }, t('animeQuality')), q);
