@@ -78,3 +78,6 @@ pub mod fileindex;
 // (Tools 0.25 P04: a finished download whose name says nothing given the extension its bytes say — desktop/sniff.cjs
 // ported for the PC engine; std only, `rustc --edition 2021 --test src/sniff.rs`.)
 pub mod sniff;
+// (PC mpv, Windows: the embedded player's rules — the page's rectangle on the window, the commands and properties it
+// may use, the options taken at open, the event thread's throttling; the shell's mpvwin.rs runs them.)
+pub mod mpvrules;
