@@ -6,7 +6,7 @@ import { t, localDigits } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import { bufferLimits, clampBuffer, type BufferPlat, type BufferPrefs } from './buffer';
 
-const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: string): HTMLElement => h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
+const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: string): HTMLElement => h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 const row = (label: string, control: Node, hint?: string): HTMLElement => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control);
 const memGb = (): number | undefined => (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
 

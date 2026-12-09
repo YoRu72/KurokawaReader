@@ -45,7 +45,7 @@ final class KtMpv {
     // open-options:begin
     static final String[][] OPEN_OPTIONS = {
         { "aid", "auto" }, { "sid", "auto" }, { "alang", "" }, { "slang", "" }, { "speed", "1" }, { "volume", null }, { "user-agent", "libmpv" }, { "http-header-fields", "" },
-        { "hwdec", null }, { "deband", null }, { "vf", "" }, { "sub-ass-override", "scale" }, { "blend-subtitles", "no" }, { "sub-ass-scale-with-window", "no" },
+        { "hwdec", null }, { "deband", null }, { "vf", "" }, { "video-sync", "audio" }, { "sub-ass-override", "scale" }, { "blend-subtitles", "no" }, { "sub-ass-scale-with-window", "no" },
         { "audio-channels", null }, { "volume-max", "130" },
         { "cache", "=base" }, { "cache-secs", "1000" }, { "demuxer-readahead-secs", "1" }, { "demuxer-max-bytes", "=base" },
         { "sub-fonts-dir", null }, { "sub-font", null }, { "sub-ass-style-overrides", "" }, { "sub-font-provider", "auto" },

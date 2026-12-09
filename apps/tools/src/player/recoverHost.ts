@@ -41,7 +41,7 @@ export function attachRecovery(o: RecoverHost): Recover {
   const { src, video, mpv, key } = o; const plat = nativePlatform(); const engine: 'mpv' | 'web' = mpv ? 'mpv' : 'web';
   const torrent = src.task?.kind === 'torrent' && src.task.state !== 'done';
   const network = !src.localPath && /^https?:/i.test(src.url) && !(isLoopback(src.url) && src.task?.state === 'done');
-  const R = new Recovery({ now: () => Date.now(), startupMs: src.startup?.ms, network, torrent, guarded: o.guarded, retriesUsed: src.retries, startAt: src.startAt });
+  const R = new Recovery({ now: () => Date.now(), startupMs: src.startup?.ms, network, torrent, guarded: o.guarded, retriesUsed: src.retries, startAt: src.startAt, black: getPrefs().recoverBlack, stuck: getPrefs().recoverStuck });
   let mpvHere = engine === 'mpv'; let extMpv = false; let stopped = false; let screen: { close(): void } | null = null;
   if (plat === 'android' && !mpvHere) void import('./mpv').then((m) => m.mpvAvailable()).then((v) => { mpvHere = v; }).catch(() => undefined);
   if (plat === 'desktop' && getSettings().recoverExternal !== false) void import('./external/run').then((m) => m.pcPlayer()).then((p) => { extMpv = p.caps?.id === 'mpv'; }).catch(() => undefined);

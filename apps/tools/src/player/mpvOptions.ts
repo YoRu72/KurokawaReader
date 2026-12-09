@@ -52,7 +52,7 @@ export const MPV_OPEN_OPTIONS: Record<string, string | null> = {
   // where it starts and what it picks (mpv.ts)
   aid: 'auto', sid: 'auto', alang: '', slang: '', speed: '1', volume: null, 'user-agent': 'libmpv', 'http-header-fields': '',
   // the decoding (above)
-  hwdec: null, deband: null, vf: '', 'sub-ass-override': 'scale', 'blend-subtitles': 'no', 'sub-ass-scale-with-window': 'no',
+  hwdec: null, deband: null, vf: '', 'video-sync': 'audio', 'sub-ass-override': 'scale', 'blend-subtitles': 'no', 'sub-ass-scale-with-window': 'no',
   // the sound (engine.ts: up to 200 %, the channels)
   'audio-channels': null, 'volume-max': '130',
   // buffering (buffer.ts)

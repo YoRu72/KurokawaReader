@@ -213,7 +213,7 @@ export function fontRows(changed: () => void): HTMLElement[] {
   };
   return [
     h('div', { class: 'row' }, h('span', null, t('subFontDefault'), h('small', { class: 'src' }, t('subFontDefaultHint'))), h('button', { type: 'button', class: 'btn tonal small sub-font-btn', 'data-row': 'subfont', onclick: () => void choose() }, icon('type'), name)),
-    h('label', { class: 'row switch-row' }, h('span', null, t('subFontAss'), h('small', { class: 'src' }, t('subFontAssHint'))), h('input', { type: 'checkbox', checked: getPrefs().subFontAss, onchange: (e: Event) => { updatePrefs({ subFontAss: (e.target as HTMLInputElement).checked }); changed(); } })),
+    h('label', { class: 'row switch-row' }, h('span', null, t('subFontAss'), h('small', { class: 'src' }, t('subFontAssHint'))), h('input', { type: 'checkbox', role: 'switch', checked: getPrefs().subFontAss, onchange: (e: Event) => { updatePrefs({ subFontAss: (e.target as HTMLInputElement).checked }); changed(); } })),
     noSystemRow(changed),
     ...placeholderRows(),
   ];

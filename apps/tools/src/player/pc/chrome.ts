@@ -51,7 +51,7 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
   const chips = h('span', { class: 'pcx-quality' });
   const title = h('div', { class: 'pcx-titlebox' }, h('div', { class: 'pcx-title-row' }, primary, chips), secondaryText ? h('span', { class: 'pcx-title2', dir: 'auto' }, secondaryText) : null);
   // (The quality named once the picture's size has held 1.5 s.)
-  let qTimer = 0; const paintQuality = () => { window.clearTimeout(qTimer); qTimer = window.setTimeout(() => { const q = qualityLabel(video.videoWidth, video.videoHeight); chips.replaceChildren(...(q ? [h('span', { class: 'pcx-chip-q' }, q)] : [])); }, 1500); };
+  let qTimer = 0; const paintQuality = () => { window.clearTimeout(qTimer); qTimer = window.setTimeout(() => { const q = qualityLabel(video.videoWidth, video.videoHeight); if ((chips.textContent ?? '') === (q ?? '')) return; chips.replaceChildren(...(q ? [h('span', { class: 'pcx-chip-q' }, q)] : [])); }, 1500); };
   video.addEventListener('loadedmetadata', paintQuality); video.addEventListener('resize', paintQuality);
   const clock = h('span', { class: 'kt-clock', hidden: !P.showClock });
   const [timeNow, timeEnd] = timeLabels(api); tipIcon(timeEnd, t('showRemaining'));

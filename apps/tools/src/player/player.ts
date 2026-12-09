@@ -136,7 +136,7 @@ export function openPlayer(src: PlayerSource): void {
     abMarks: () => abMarks(), abPress: () => abPress(), markerOn: () => markerOn(), abStripOn: () => !!abStrip, toggleAbStrip: (on) => toggleAbStrip(on),
     fabTap: () => fabTap(), framePad: () => (framePad ? padMode : null), toggleFramePad: (on, mode) => toggleFramePad(on, mode),
     frameStripOn: () => !!frameStrip, toggleFrameStrip: (on) => toggleFrameStrip(on), saveFrame: () => saveFrame(),
-    statsOn: () => !!statsBox, toggleStats: () => toggleStats(), sleepOn: () => !!sleepAt || !!sleepEnds,
+    statsOn: () => !!statsOff || statsWant, toggleStats: () => toggleStats(), sleepOn: () => !!sleepAt || !!sleepEnds,
     sleep: () => ({ mode: sleepEnds === 2 ? 'ep2' : sleepEnds ? 'ep' : sleepAt ? sleepMins : 'off', remainingMs: sleepAt ? Math.max(0, sleepAt - Date.now()) : null }), setSleep: (m) => setSleep(m),
     flash: (text, long) => flashText(text, long), redraw: () => drawTools(),
     close: () => close(), neighbour: (d) => neighbour(d), nextEpisode: () => nextH?.goNext(), rotateTurn: () => rotateTurn(),
@@ -578,9 +578,9 @@ export function openPlayer(src: PlayerSource): void {
     if (gesture === 'pinch') { if (pts.size === 0) gesture = 'none'; return; }
     if (gesture !== 'none') { gesture = 'none'; return; }
     if (moved || locked) return;
-    // (A computer's mouse — another player's stage —: a click plays or pauses at once, two go full screen (dblclick,
-    // below); not the click that closed a menu.)
-    if (hud && e.pointerType === 'mouse') { if (e.button !== 0 || dismissedJustNow()) return; const resuming = video.paused; toggle(); if (resuming) vis.resumeHide(); return; }
+    // (A computer's mouse — another player's stage —: a click plays or pauses at once (or, as set, shows or hides the
+    // bars), two go full screen (dblclick, below); not the click that closed a menu.)
+    if (hud && e.pointerType === 'mouse') { if (e.button !== 0 || dismissedJustNow()) return; if (getPrefs().pcClick === 'controls') { if (vis.visible()) vis.hide(true); else vis.wake(); return; } const resuming = video.paused; toggle(); if (resuming) vis.resumeHide(); return; }
     // Taps: one toggles the controls; two do what each zone was given (a third, fourth… keep seeking).
     const now = Date.now(); const r = stage.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width; const w = getPrefs().doubleTapArea / 100;
     // (Sides as seen: the left one goes back, the right one on — in Arabic too, as players do.)
@@ -1365,24 +1365,19 @@ export function openPlayer(src: PlayerSource): void {
     if (vids.length < 2) { sh.body.append(h('p', { class: 'hint' }, video.videoHeight ? t('qualityOnly', { q: `${localDigits(video.videoWidth)}×${localDigits(video.videoHeight)}` }) : t('qualityOnlyUnknown'))); return; }
     sh.body.append(h('div', { class: 'dest-list' }, ...vids.map((x) => h('button', { type: 'button', class: 'dest-row' + (x.selected ? ' on' : ''), onclick: () => { mpv!.set('vid', x.id); sh.close(); } }, icon('hq'), h('span', { class: 'grow' }, x.title || `#${x.id}`), h('small', { class: 'src' }, (x.codec ?? '').toUpperCase())))));
   }
-  // ---- stats for nerds: the picture, the decoder, frames dropped, the buffer ahead (mpv's own numbers with mpv)
-  let statsBox: HTMLElement | null = null; let statsTimer = 0;
+  // ---- the playback stats over the picture (stats.ts, loaded the first time they are shown)
+  let statsOff: (() => void) | null = null; let statsWant = false;
   function toggleStats() {
-    if (statsBox) { statsBox.remove(); statsBox = null; window.clearInterval(statsTimer); drawTools(); return; }
-    statsBox = h('pre', { class: 'kt-stats', dir: 'ltr' }); root.append(statsBox); drawTools();
-    const tick = async () => {
-      if (!statsBox || document.hidden || !statsBox.isConnected) return; const lines: string[] = [];
-      lines.push(`${video.videoWidth}×${video.videoHeight}  ${fps ? `${Math.round(fps * 100) / 100} fps` : ''}  ×${video.playbackRate}`);
-      let ahead = 0; for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= video.currentTime + 0.1) ahead = Math.max(ahead, video.buffered.end(i) - video.currentTime);
-      lines.push(`${t('statsBuffered')}: ${ahead.toFixed(1)} s`);
-      if (mpv) { const g = async (n: string) => (await ktPluginMpvGet(n)) ?? '–';
-        const [vc, hw, vf, drop, vbr, ac, abr] = await Promise.all(['video-codec', 'hwdec-current', 'estimated-vf-fps', 'frame-drop-count', 'video-bitrate', 'audio-codec-name', 'audio-bitrate'].map(g));
-        lines.push(`video: ${vc}`, `hwdec: ${hw}  out fps: ${vf === '–' ? '–' : Number(vf).toFixed(2)}  dropped: ${drop}`, `bitrate: ${vbr === '–' ? '–' : `${Math.round(Number(vbr) / 1000)} kb/s`}`, `audio: ${ac}  ${abr === '–' ? '' : `${Math.round(Number(abr) / 1000)} kb/s`}`, 'engine: mpv');
-      } else { const q = (video as HTMLVideoElement & { getVideoPlaybackQuality?(): { totalVideoFrames: number; droppedVideoFrames: number } }).getVideoPlaybackQuality?.(); if (q) lines.push(`frames: ${q.totalVideoFrames}  dropped: ${q.droppedVideoFrames}`); lines.push(`engine: ${beside ? 'web + ffmpeg sound' : 'web'}`); }
-      if (statsBox) statsBox.textContent = lines.join('\n');
-    };
-    // (Paused, the numbers are read once more and then left; hidden, not at all.)
-    let still = false; void tick(); statsTimer = window.setInterval(() => { if (document.hidden) return; if (video.paused) { if (still) return; still = true; } else still = false; void tick(); }, 1000);
+    if (statsOff || statsWant) { statsWant = false; statsOff?.(); statsOff = null; drawTools(); return; }
+    statsWant = true; drawTools();
+    void import('./stats').then((m) => {
+      if (!statsWant || playerGone) return; statsWant = false;
+      const key = KT.keysOf(KT.loadKeys()).stats.map(KT.comboLabel).join(' / ');
+      const subName = () => { if (mpv) { const x = mpv.tracks().find((y) => y.type === 'sub' && y.selected); return x ? x.title || x.lang || `#${x.id}` : null; } return S.current ? S.current.name : null; };
+      const audioName = () => { if (mpv) { const y = mpv.tracks().find((z) => z.type === 'audio' && z.selected); return y ? y.title || y.lang || `#${y.id}` : null; } const x = (audioRows() ?? []).find((y) => y.selected); return x ? x.title || x.lang || null : null; };
+      statsOff = m.openStats(root, { video, engine: () => (mpv ? 'mpv' : beside ? 'webff' : 'web'), fps: () => fps, mpvGet: mpv ? ktPluginMpvGet : null, audio: audioName, sub: subName, level: () => video.volume * boost, key });
+      drawTools();
+    });
   }
   /** The keys, as a list (a computer's keyboard). */
   /** The «?» list: the reader's real keys, from the one key table, by group. */
@@ -1393,6 +1388,8 @@ export function openPlayer(src: PlayerSource): void {
     sh.body.append(h('p', { class: 'hint' }, t('scCtrlDragHint')));
   }
   drawTools();
+  // (Settings → Player → Recovery & stats: the stats shown as the video opens.)
+  if (getPrefs().statsAtOpen) toggleStats();
   function moreSheet() {
     const sh = openSheet(src.name, t('close'));
     const row = (ic: string, label: string, fn: () => void, extra?: string) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label), extra ? h('small', { class: 'src' }, extra) : null);
@@ -1568,7 +1565,7 @@ export function openPlayer(src: PlayerSource): void {
     if (src.forCaller) void import('../native').then(({ ktPlugin }) => (ktPlugin() as unknown as { playerDone?(o: { position: number; duration: number; endBy: string }): Promise<void> } | null)?.playerDone?.({ position: Math.round(video.currentTime * 1000), duration: Math.round((video.duration || 0) * 1000), endBy: video.ended ? 'playback_completion' : 'user' })).catch(() => undefined);
     // (A watched episode let go now, when that is the choice — once the player has let go of its file.)
     if (watchedSent && src.task) { const tk = src.task; setTimeout(() => void import('../downloads/episodeCache').then((c) => c.afterPlayback(tk)).then((gone) => { if (gone) toast(t('episodeDeletedWatched')); }), 800); }
-    guard?.stop(); guard = null; converted?.stop(); converted = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; void d?.streamDone?.({ id: src.task.id }).catch(() => undefined); } window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); window.clearInterval(statsTimer); beside?.stop(); sound?.close(); if (mpv) { mpv.close(); mpvDone(); } preview?.dispose(); sheets?.stop(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); document.removeEventListener('visibilitychange', onHidden); stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); S.free(); window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); { const at = location.hash; const tk = src.task; const after = src.after; const on = goingOn; const asked = () => import('./streamKeep').then((K) => K.left(tk, on)).catch(() => undefined);
+    guard?.stop(); guard = null; converted?.stop(); converted = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; void d?.streamDone?.({ id: src.task.id }).catch(() => undefined); } window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); statsOff?.(); statsOff = null; beside?.stop(); sound?.close(); if (mpv) { mpv.close(); mpvDone(); } preview?.dispose(); sheets?.stop(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); document.removeEventListener('visibilitychange', onHidden); stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); S.free(); window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); { const at = location.hash; const tk = src.task; const after = src.after; const on = goingOn; const asked = () => import('./streamKeep').then((K) => K.left(tk, on)).catch(() => undefined);
       // (The page and its sheet are put back first; the question about the episode comes over them.)
       if (on) void asked(); else void import('./returnTo').then((r) => { r.playerClosed({ watched: watchedSent, meta: src.task?.meta ?? src.meta, at }); try { after?.(); } catch { /* none */ } }).then(asked); }
     sessionOff?.(); mediaSessionOff();

@@ -62,8 +62,10 @@ self.addEventListener('fetch', (e) => {
 // The strings cut in two (src/i18n/index.ts): a first build finds the modules of the start — app.js and what it imports
 // statically —; the keys named anywhere in them (any word of their source that is a key: a label kept in a table is
 // found too) stay in each language's table, fetched at the start; the rest go to src/i18n/rest/<lang>.ts, filled by
-// English where the language has none. Every other module that names a key the start does not have imports
-// src/i18n/gate.ts first, which waits for that rest: no screen shows a key, and the start fetches a tenth of the strings.
+// English where the language has none. Every way out of the start into another module is a dynamic import(): each is
+// made to wait for that rest first (lazyAfterRest, below): no screen shows a key, and the start fetches a tenth of the
+// strings. (Not a top-level await in the lazy modules: WebKit resolves a second import() of a module still awaiting
+// before it has run — its exports undefined, «d.add» / «I is not a function» in the desktop shell on Linux.)
 const LANGS = ['en', 'ar', 'ja', 'zh', 'ko'];
 function staticClosure(meta) {
   const seen = new Set(); const todo = [Object.keys(meta.outputs).find((o) => /assets\/app\.js$/.test(o))];
@@ -90,7 +92,6 @@ async function splitStrings(opts) {
   const core = new Set(whole ? keys : keys.filter((k) => words.has(k)));
   const pick = (o, ks) => Object.fromEntries(ks.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
   const restKeys = keys.filter((k) => !core.has(k));
-  const gate = path.join(root, 'src/i18n/gate.ts');
   return { core, start, plugin: { name: 'split-strings', setup(b) {
     b.onLoad({ filter: /\.ts$/ }, async (a) => {
       const m = I18N.exec(a.path); const rel = path.relative(root, a.path).split(path.sep).join('/');
@@ -99,13 +100,29 @@ async function splitStrings(opts) {
         if (!isRest) return { contents: `export const ${l} = ${JSON.stringify(pick(tables[l], [...core]))};`, loader: 'js' };
         return { contents: `export const rest = ${JSON.stringify(Object.fromEntries(restKeys.map((k) => [k, tables[l][k] ?? tables.en[k]]).filter(([, v]) => v !== undefined)))};`, loader: 'js' };
       }
-      if (start.has(rel) || !rel.startsWith('src/') || rel.startsWith('src/i18n/')) return undefined;
-      const src = await fs.readFile(a.path, 'utf8');
-      let need = DYNAMIC.test(src); if (!need) for (const w of wordsOf(src, new Set())) if (!core.has(w) && Object.hasOwn(tables.en, w)) { need = true; break; }
-      // (On the first line, so the lines keep their numbers.)
-      return need ? { contents: `import ${JSON.stringify(gate)}; ${src}`, loader: 'ts' } : undefined;
+      return undefined;
     });
   } } };
+}
+/** The start's import() calls of the other modules (not the string tables) made to wait for the rest of the strings:
+ *  `import("./chunk-x.js")` → `__ktLazy("./chunk-x.js")` (i18n/index.ts, in the start, sets it: the rest, then the
+ *  import, from the folder every chunk is in). Every module outside the start is reached through one of these, so it
+ *  runs with every string here. (Two bytes a call: the start's budget, tests/perfstart.cjs.) */
+async function lazyAfterRest(meta) {
+  const outs = meta.outputs; const rel = (o) => path.relative(path.join(dist, 'assets'), path.resolve(o)).split(path.sep).join('/');
+  const seen = new Set(); const todo = [Object.keys(outs).find((o) => /assets\/app\.js$/.test(o))];
+  while (todo.length) { const o = todo.pop(); if (!o || seen.has(o)) continue; seen.add(o); for (const i of outs[o].imports) if (i.kind === 'import-statement') todo.push(i.path); }
+  const strings = (o) => { const ins = Object.keys(outs[o]?.inputs ?? {}); return ins.length > 0 && ins.every((k) => /^src\/i18n\//.test(k)); };
+  let n = 0;
+  for (const o of seen) {
+    if (!o.endsWith('.js')) continue;
+    const targets = [...new Set(outs[o].imports.filter((i) => i.kind === 'dynamic-import' && !seen.has(i.path) && !strings(i.path)).map((i) => rel(i.path)))];
+    if (!targets.length) continue;
+    const file = path.resolve(o); let code = await fs.readFile(file, 'utf8');
+    for (const tg of targets) { const call = `import(${JSON.stringify(`./${tg}`)})`; const parts = code.split(call); n += parts.length - 1; code = parts.join(`__ktLazy(${JSON.stringify(`./${tg}`)})`); }
+    await fs.writeFile(file, code);
+  }
+  return n;
 }
 const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
 const options = {
@@ -131,9 +148,10 @@ if (watch || serve) {
   const built = await esbuild.build({ ...options, metafile: true, plugins: split ? [split.plugin] : [] });
   if (split) {
     // (The cut checked: the start the same as the first build found, no rest of the strings in it.)
-    const now = staticClosure(built.metafile); const bad = [...now].filter((k) => !split.start.has(k) || /src\/i18n\/(rest\/|gate)/.test(k));
+    const now = staticClosure(built.metafile); const bad = [...now].filter((k) => !split.start.has(k) || /src\/i18n\/rest\//.test(k));
     if (bad.length) throw new Error(`splitStrings: the start changed or took the rest of the strings: ${bad.join(', ')}`);
-    console.log(`Strings at the start: ${split.core.size} keys`);
+    const n = await lazyAfterRest(built.metafile); if (!n) throw new Error('lazyAfterRest: no import() of the start found');
+    console.log(`Strings at the start: ${split.core.size} keys; ${n} ways out of the start wait for the rest`);
   }
   if (!process.env.KR_META) built.metafile = undefined;
   if (built.metafile) await fs.writeFile(path.join(root, 'meta.json'), JSON.stringify(built.metafile));

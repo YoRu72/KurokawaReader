@@ -70,6 +70,11 @@ export interface PlayerPrefs {
   topTools: string[]; portraitTools: string[]; seekBelowButtons: boolean;
   /** Gestures: what one tap does; panning the picture when zoomed; a swipe up or down on the subtitle for the next or previous line. */
   singleTap: 'controls' | 'playpause'; panZoomed: boolean; subtitleSwipe: boolean;
+  /** A computer: what a click on the picture does (a double click is full screen either way). */
+  pcClick: 'playpause' | 'controls';
+  /** Recovery & stats: a picture that stays black (sound, no size) and a load that never starts asked again
+   *  (recovery.ts); the playback stats shown as each video opens. */
+  recoverBlack: boolean; recoverStuck: boolean; statsAtOpen: boolean;
   /** Playback: the aspect remembered per video; a video opened from a folder gets its folder's videos as the queue; the system bars (immersive); fewer animations; glass controls; the player always dark. */
   rememberAspect: boolean; autoQueueFolder: boolean; immersive: 'both' | 'status' | 'none'; reduceMotion: boolean; glassControls: boolean; alwaysDark: boolean;
   /** Decoder: extra mpv options, one «key=value» a line (an mpv.conf of the reader's own), applied when a video opens. */
@@ -87,7 +92,7 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   controlsTimeout: 3.5, keyboardPauseShowsControls: true, seekStepBack: 10, seekStepFwd: 10, seekStepShort: 3, seekStepLong: 60, seekPreview: true, seekPreviewBattery: false, showClock: false,
   bar: ['skip', 'speed', 'frames', 'cut', 'aspect', 'shot', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, audioLangs: [], audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
   repeat: 'off', closeAtEnd: false, rememberBrightness: false, brightness: 1, backgroundPlay: true, pipOnLeave: true,
-  topTools: ['chapters'], shotOpens: 'sheet', portraitTools: [], seekBelowButtons: false, singleTap: 'controls', panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
+  topTools: ['chapters'], shotOpens: 'sheet', portraitTools: [], seekBelowButtons: false, singleTap: 'controls', pcClick: 'playpause', recoverBlack: true, recoverStuck: true, statsAtOpen: false, panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
   subItalic: false, subOutline: '#000000', subOutlineWidth: 2, subBgOpacity: 60, sub2Pos: 10, sub2Size: 85, subSpeed: 1, subForceLtr: false,
   eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', audioPreset: 'normal', normalize: false, mono: false, balance: 0, audioDelay: 0,
   rotate: 0, flipH: false, flipV: false, crop: '', filterPreset: '',

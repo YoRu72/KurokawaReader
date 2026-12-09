@@ -357,7 +357,7 @@ async function page() {
       await p.waitForSelector('.kt-player video.kt-video', { timeout: 10000 });
       ok('a failed hand-over → «Watch in the in-app player»: the stream was not withdrawn', !(await p.evaluate(() => window.__calls.some((c) => c[0] === 'streamDone'))));
       await p.evaluate(() => { window.__failStart = false; });
-      await p.click('.kt-top button[data-icon="back"]'); await p.waitForFunction(() => !document.querySelector('.kt-player'));
+      await p.click('.kt-top :is(.pcx-back, button[data-icon="back"])'); await p.waitForFunction(() => !document.querySelector('.kt-player'));
       // (Reloaded just after the app's player was open: the app goes back to the page it was opened from; then home.)
       await p.goto(base); await p.reload(); await p.waitForTimeout(500); await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.task-card');
     }
@@ -392,7 +392,8 @@ async function page() {
     // Settings → Player on a computer.
     await p.goto(base + '#/settings'); await p.reload(); await p.evaluate(() => { window.__chosen = { path: '/opt/my player/play', args: '--fs {url}', there: true }; });
     await p.goto(base + '#/');
-    await p.goto(base + '#/settings'); await p.waitForSelector('.settings-nav .chip', { timeout: 15000 }); await p.evaluate(() => { const c = [...document.querySelectorAll('.settings-nav .chip')].find((x) => /player/.test(x.dataset.sec || '')); c?.click(); }); await p.waitForSelector('.ext-settings .ext-pc-pick', { timeout: 15000 });
+    // (A computer's Settings: the side rail's pages — the other apps' rows are on Player → Playback.)
+    await p.goto(base + '#/settings/player/playback'); await p.waitForSelector('.ext-settings .ext-pc-pick', { timeout: 15000 });
     const pcs = await p.evaluate(() => ({ rows: [...document.querySelectorAll('.ext-settings [data-service]')].map((b) => b.dataset.service), args: !!document.querySelector('.ext-args') }));
     ok('PC settings: the four kinds of video, «Player on this PC», the chosen program\'s arguments line', pcs.rows.join() === 'torrent,online,http,local' && pcs.args, pcs);
     await p.$eval('.ext-settings', (e) => (e.previousElementSibling ?? e).scrollIntoView({ block: 'start' })); await p.waitForTimeout(200); await shot(p, 'settings-pc');

@@ -64,7 +64,10 @@ export function chromeVis(host: VisHost): ChromeVis {
   if (host.pc) {
     const { listen } = host;
     const activity = () => { kb = false; if (!host.locked() && !host.pip()) wake(); };
-    listen(window, 'mousemove', activity); listen(window, 'touchstart', activity, { passive: true });
+    // (A move to where the pointer already is — sent with a click — is no movement: a click set to show or hide the bars
+    // would else find them always just woken.)
+    let lx = NaN, ly = NaN;
+    listen(window, 'mousemove', (e: MouseEvent) => { if (typeof e.clientX === 'number' && e.clientX === lx && e.clientY === ly) return; lx = e.clientX; ly = e.clientY; activity(); }); listen(window, 'touchstart', activity, { passive: true });
     listen(window, 'pointerdown', () => { kb = false; }, { capture: true }); listen(window, 'keydown', () => { kb = true; }, { capture: true });
     // (The pointer out of the window while playing: hidden at once — not over a menu or the seek bar.)
     listen(document, 'mouseout', (e: MouseEvent) => { if (e.relatedTarget || !host.playing() || holds.has('menu') || holds.has('popover') || holds.has('seek')) return; off(); });

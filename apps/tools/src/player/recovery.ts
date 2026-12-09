@@ -40,6 +40,8 @@ export interface RecoveryOpts {
   retriesUsed?: number;
   /** Where the last open started (a retry's place). */
   startAt?: number;
+  /** The black-screen and stuck-on-load checks (Settings → Player → Recovery & stats; both on unless false). */
+  black?: boolean; stuck?: boolean;
 }
 
 export class Recovery {
@@ -64,7 +66,7 @@ export class Recovery {
     if ((s.w ?? 0) > 0 && (s.h ?? 0) > 0) this.seen = true;
     if (!this.started) return this.stuck(s) ?? this.startTick(s);
     // (Sound and no picture: the picture asked for again.)
-    if (s.w === 0 && s.h === 0 && !this.seen && !s.paused && this.autos < REC.autoMax) {
+    if (this.o.black !== false && s.w === 0 && s.h === 0 && !this.seen && !s.paused && this.autos < REC.autoMax) {
       if (this.blackFrom < 0) this.blackFrom = this.active;
       else if (this.active - this.blackFrom >= REC.blackMs) { this.blackFrom = -1; this.autos++; return { do: 'retry', at: this.lastGood, n: this.autos, of: REC.autoMax, why: 'black' }; }
     } else this.blackFrom = -1;
@@ -77,7 +79,7 @@ export class Recovery {
   }
   /** Nothing known 18 s after the open (no length, nothing played): asked again from the start. */
   private stuck(s: Sample): Step {
-    if (this.o.torrent || s.dur === undefined || s.dur > 0 || s.pos > 0 || this.autos >= REC.autoMax) return null;
+    if (this.o.stuck === false || this.o.torrent || s.dur === undefined || s.dur > 0 || s.pos > 0 || this.autos >= REC.autoMax) return null;
     if (this.active - this.stuckFrom < REC.stuckMs) return null;
     this.stuckFrom = this.active; this.autos++; return { do: 'retry', at: this.o.startAt ?? 0, n: this.autos, of: REC.autoMax, why: 'stuck' };
   }

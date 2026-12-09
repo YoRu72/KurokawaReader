@@ -1,7 +1,7 @@
 // Settings: the look and the language, the downloads (folder, limits, seeding, port), a remote aria2, the
 // add-ons from the Kurokawa repository, the other Kurokawa apps (installed, or fetched from here), updates, about.
 import { engineRows, bufferRows } from '../player/recoverRows';
-import { skipRows, nextRows, extrasRows } from '../player/skipRows';
+import { skipRows, nextRows, extrasRows, seekPreviewRows } from '../player/skipRows';
 import { decodingRows } from '../player/decodingRows';
 import { shortcutRows } from '../player/keyRows';
 import { playerGroups, subOfPanelGroup, searchSubs, foundRows, rowLabel, lightUp, titleOf, PLAYER_SUBS, type PlayerGroups, type PlayerSub } from './settingsGroups';
@@ -38,7 +38,7 @@ import { latestRelease, suitableAsset, fetchAndInstall } from '../installer';
 /** A language's own name (the Subtitles add-on's list, else the browser's names). */
 const card = (id: string, title: string, ...kids: (Node | null)[]) => h('section', { class: 'card', id }, h('h3', null, title), ...kids);
 const row = (label: string, control: Node, hint?: string) => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control);
-const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: string) => { const c = h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }); return h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), c); };
+const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: string) => { const c = h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }); return h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), c); };
 /** The window's title bar — offered only where the shell has the page draw it (the Tauri shell on a computer:
  *  ui/winbar.ts, the Reader's too): the app's own or the system's frame (at once on Windows and Linux, on a Mac at the
  *  next start); the app's own transparent or not, its name shown or not. */
@@ -117,7 +117,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   const pageFor = (id: string, pages: RailPage[]): string => {
     if (pages.some((p) => p.id === id)) return id;
     const [c, sub] = id.split('/');
-    if (c === 'player' && pgroups) return (PLAYER_SUBS as readonly string[]).includes(sub) ? id : pages.find((p) => p.id.startsWith('player/'))?.id ?? '';
+    // (The Player without one of its pages: its first — Appearance, filled a moment later by the player's own preferences.)
+    if (c === 'player' && pgroups) return (PLAYER_SUBS as readonly string[]).includes(sub) ? id : `player/${PLAYER_SUBS[0]}`;
     const at = id ? body.querySelector<HTMLElement>(`#${CSS.escape(id)}`) : null; const card = at?.closest<HTMLElement>('.card');
     if (card) { const s = at?.closest<HTMLElement>('.set-sub')?.dataset.sub; return card.id === 'player' && s && pgroups ? `player/${s}` : card.id; }
     return pages[0]?.id ?? '';
@@ -210,7 +211,15 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   });
   // (The sticky head's height, so a card scrolled to lands below it, not under it.)
   const headRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => body.style.setProperty('--head-h', `${head.offsetHeight}px`)) : null; headRo?.observe(head);
-  const rerender = () => { const all = sections(); drawTabs(all); body.replaceChildren(...(pc() ? [] : [head, results]), ...inTab(all)); decorate(); };
+  // (A redraw that takes out a focused field fires its «change» again, inside this one: that one is done after, not
+  // nested — the page shown and the groups it opens stay the same ones; where the page was scrolled to stays.)
+  let drawing = false; let redo = false;
+  const rerender = () => {
+    if (drawing) { redo = true; return; }
+    drawing = true; const top = body.scrollTop;
+    try { do { redo = false; const all = sections(); drawTabs(all); body.replaceChildren(...(pc() ? [] : [head, results]), ...inTab(all)); decorate(); } while (redo); } finally { drawing = false; }
+    if (top) body.scrollTop = top;
+  };
 
   const sections = (): HTMLElement[] => {
     const s = getSettings();
@@ -447,20 +456,21 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // The player: how videos are watched (another app, or the in-app player of the Player add-on).
     const plat = nativePlatform();
     const withRow = () => row(t('playerWithLabel'), pickButton(t('playerWithLabel'), [['ask', t('playerAsk')], ['app', t('playerApp')], ['external', t('playerExternal')]], s.playerWith, (v) => { updateSettings({ playerWith: v as 'ask' }); rerender(); }, t('close')), t('playerWithHint'));
-    // (With the Player add-on, the section in sub-groups — settingsGroups.ts —: Playback, Skipping, Decoding, Sound,
-    // Subtitles, While playing (the next-episode card with the skips); the player's own preferences spread among them. Without it, the one row and another app's.)
+    // (With the Player add-on, the section in sub-groups — settingsGroups.ts —: Appearance … Recovery & stats; the
+    // player's own preferences spread among them. Without it, the one row and another app's.)
     const groups = plat === 'android' || plat === 'desktop' ? (s.addons.includes('player') ? playerGroups(pc(), (sub) => showSec(`player/${sub}`)) : null) : null; pgroups = groups;
     const extSlot = (plat === 'android' || plat === 'desktop') && s.playerWith !== 'app' ? h('div', { class: 'ext-slot' }) : null;
     const player = plat === 'android' || plat === 'desktop' ? (groups ? card('player', t('playerSection'), groups.el) : card('player', t('playerSection'), withRow(), extSlot)) : null;
+    const prevRows = groups ? seekPreviewRows(plat === 'desktop', rerender) : null;
     if (groups) {
       groups.add('playback', withRow(), extSlot, ...(plat === 'android' ? [] : engineRows(plat, rerender)), bufferRows(plat, rerender), ...(pc() ? [] : [toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint'))]));
-      // (The next-episode card's rules beside the skips: where the credits are decides both.)
-      groups.add('skipping', skipRows(plat === 'desktop', rerender), nextRows(rerender));
+      groups.add('skipping', skipRows(plat === 'desktop', rerender));
+      groups.add('upnext', nextRows(rerender));
+      groups.add('seekbar', prevRows);
       groups.add('decoding', decodingRows(plat === 'desktop', rerender));
       // (PLY2) How many subtitle tracks may be ticked at once: mpv's two slots (sid + secondary-sid); 2 by default.
       groups.add('subtitles', h('div', { class: 'row kt-subs-atonce' }, h('span', null, t('subsAtOnce'), h('small', { class: 'src', style: { display: 'block' } }, t('subsAtOnceHint'))), pickButton(t('subsAtOnce'), [['1', localDigits(1)], ['2', localDigits(2)]], String(getPrefs().subsAtOnce === 1 ? 1 : 2), (v) => updatePrefs({ subsAtOnce: v === '1' ? 1 : 2 }), t('close'))), ...fontRows(plat === 'desktop'));
-      groups.add('while', extrasRows(plat === 'desktop', rerender));
-      // (PL1: the player's keys, a computer only.)
+      groups.add('controls', extrasRows(plat === 'desktop', rerender));
       // (KEYS1: the player's keys are a section of their own on a computer — Settings → Shortcuts, right after General.)
     }
     // (Another app for each kind of video — src/player/external/settingsRows.ts, loaded with the page's card.)
@@ -468,7 +478,11 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // The player's own preferences (another player's groups), with the Player add-on: in the Player card's sub-groups,
     // each in a «pp-panel» of its own (one «Player», not a second «Player settings» beside it).
     const playerPrefs = s.addons.includes('player') ? (() => {
-      if (groups) { void import('../player/panel').then((m) => { const panel = m.playerPrefsPanel(); for (const g of Array.from(panel.querySelectorAll<HTMLElement>(':scope > .pp-group'))) { const to = subOfPanelGroup(g.dataset.g ?? ''); const flat = to !== 'while'; if (flat) (g as HTMLDetailsElement).open = true; groups.add(to, h('div', { class: 'pp-panel pp-part' + (flat ? ' pp-flat' : '') }, g)); } if (pc()) decorate(); else if (search.value.trim()) applySearch(); }); return null; }
+      if (groups) { void import('../player/panel').then((m) => { if (pgroups !== groups) return; const panel = m.playerPrefsPanel();
+        // (The seek previews' switch is the Seek bar page's own here — with its cache, seekPreviewRows —, not twice.)
+        if (prevRows) panel.querySelector('[data-pref="seekPreview"]')?.remove();
+        for (const g of Array.from(panel.querySelectorAll<HTMLElement>(':scope > .pp-group'))) { (g as HTMLDetailsElement).open = true; groups.add(subOfPanelGroup(g.dataset.g ?? ''), h('div', { class: 'pp-panel pp-part pp-flat' }, g)); }
+        groups.add('subtitles', m.subChoiceRows()); if (pc()) decorate(); else if (search.value.trim()) applySearch(); }); return null; }
       const into = card('playerprefs', t('playerSettings')); into.append(h('p', { class: 'hint player-prefs-hint' }, t('playerPrefsHint'))); void import('../player/panel').then((m) => into.append(m.playerPrefsPanel())); return into; })() : null;
     // Sounds (Prism's): when a download finishes or fails and when all are done; the «Download complete» card.
     const sp = (s.sounds ?? {}) as Partial<import('../downloads/done').SoundPrefs>; const SP = { on: true, complete: 'classic', failed: true, allDone: true, volume: 0.7, card: true, ...sp };

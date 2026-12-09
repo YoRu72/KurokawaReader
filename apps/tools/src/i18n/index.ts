@@ -4,7 +4,7 @@ export type Lang = 'en' | 'ar' | 'ja' | 'zh' | 'ko';
 // (English is always here, the fallback for any string; the language in use is fetched before the first view is
 // drawn, and another when chosen — not all five read at every start: a third of the startup's code.)
 // (In the build each table is cut in two — scripts/build.mjs splitStrings —: what the first screen uses, here at once,
-// and the rest, fetched by loadRest() before any other screen's code runs (./gate.ts); filled by English where the
+// and the rest, fetched by loadRest() before any other screen's code runs (__ktLazy, below); filled by English where the
 // language has no string of its own. In the source the first part is the whole table and the rest adds nothing.)
 const tables: Partial<Record<Lang, Partial<Strings>>> = { en };
 const loaders: Record<Exclude<Lang, 'en'>, () => Promise<Partial<Strings>>> = {
@@ -31,6 +31,10 @@ function fetchRest(lang: Lang): Promise<void> {
 }
 /** The rest of the strings of the language in use (and of any chosen later) fetched: every screen but the first. */
 export function loadRest(): Promise<void> { restWanted = true; return fetchRest(current); }
+// (The build makes the start's every import() of another module this — scripts/build.mjs lazyAfterRest —: the rest of
+// the strings first, then the module, from the folder this module's chunk shares with every other.)
+const here = import.meta.url;
+(globalThis as { __ktLazy?: (u: string) => Promise<unknown> }).__ktLazy = (u) => { const go = () => import(/* @vite-ignore */ new URL(u, here).href); return loadRest().then(go, go); };
 /** The strings of `lang` fetched (at once when already here). */
 export async function loadLang(lang: Lang): Promise<void> {
   await fetchCore(lang);

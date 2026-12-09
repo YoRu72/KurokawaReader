@@ -68,7 +68,7 @@ function assFontsSection(file, name) {
   ok('computer: the font argument (pcFontArgs) taken', !cliErr(O.pcFontArgs(UTHMAN)));
   const pcAll = O.mpvDecoding('pc', { hwdec: 'hwfirst', deband: true, gpuNext: true, yuv420p: true, matchRefresh: true, mpvAssPlain: true, mpvAssRes: 'video', mpvAssScale: true });
   const lost = Object.keys(pcAll).filter((k) => !Object.keys(O.openOptionsOnly(pcAll)).includes(k));
-  if (lost.length) note(`mpvDecoding('pc') gives ${lost.join(', ')}, which openOptionsOnly / MPV_OPEN_OPTIONS (mpvOptions.ts) drops at open — a PC plug that filters like the phone loses it`);
+  ok('computer: every decoding option mpvDecoding(\'pc\') gives is one mpv may take at open (openOptionsOnly keeps it)', !lost.length, lost);
 
   // ---- 2. Harbor's options (src-tauri/src/mpv.rs: before init 336-530, after 894-1110) on this mpv
   const HARBOR = [['title', 'Harbor'], ['audio-client-name', 'Harbor'], ['terminal', 'no'], ['msg-level', 'all=warn,vo=v'], ['ytdl', 'no'], ['user-agent', 'x'], ['http-header-fields', 'Referer: x'], ['hwdec', 'auto-safe'], ['hwdec', 'd3d11va'], ['force-window', 'immediate'], ['video-timing-offset', '0'], ['input-default-bindings', 'no'], ['input-media-keys', 'no'], ['input-cursor', 'no'], ['osc', 'no'], ['osd-level', '0'], ['cursor-autohide', '200'], ['volume-max', '600'], ['sub-codepage', 'utf-8'], ['background-color', '#000000'], ['background', 'color'], ['media-controls', 'no'], ['wid', '0'], ['d3d11-flip', 'no'], ['ontop', 'yes'], ['border', 'no'], ['screen', '0'], ['hidpi-window-scale', 'no'], ['keepaspect-window', 'no'], ['geometry', '640x360'], ['gpu-api', 'd3d11'], ['target-colorspace-hint', 'yes'], ['target-peak', '10000'], ['tone-mapping', 'spline'], ['gamut-mapping-mode', 'perceptual'], ['hdr-compute-peak', 'yes'], ['hdr-contrast-recovery', '0.30'], ['hdr-peak-percentile', '99.995'], ['dither-depth', 'auto'], ['target-trc', 'bt.1886'], ['target-prim', 'bt.709'], ['glsl-shaders', ''], ['start', '5'],
@@ -91,7 +91,7 @@ function assFontsSection(file, name) {
   const extra = { ...buf, ...E.mpvExtra(prefs) };
   ok('mpvExtra: an mpv.conf name that is not an open option is dropped', !('not-an-open-option' in extra), extra);
   const openIt = (x) => M.mpvVideo(url, { start: 0, slang: E.mpvLangs(['ar', 'en']), alang: E.mpvLangs(['ja']), speed: 1, headers: { Referer: 'https://a.example/x,y' }, extra: x, before: async () => SE.fontOpenOptions(UTHMAN, fontsDir, false, true) });
-  const v0 = openIt(extra);
+  const v0 = openIt({ ...extra, ...O.openOptionsOnly({ 'video-sync': pcAll['video-sync'] }) });
   await once(v0, 'loadeddata', 10000).catch((e) => ok('loaded', false, e.message));
   await sleep(300);
   ok('open: mpv took every option our code sent', plug.failed.length === 0, plug.failed);
@@ -101,11 +101,13 @@ function assFontsSection(file, name) {
   ok('open: sound and plain-subtitle placement (volume-max 200, audio-channels, sub-pos 90, margins off)', (await rb('volume-max')) === '200.000000' && (await rb('audio-channels')) === 'auto-safe' && (await rb('sub-pos')) === '90.000000' && (await rb('sub-use-margins')) === 'no', [await rb('volume-max'), await rb('audio-channels'), await rb('sub-pos')]);
   ok('open: languages as lists, the header with its comma escaped', (await rb('slang')).startsWith('ar,ara') && (await rb('alang')).startsWith('ja,jpn') && (await rb('http-header-fields')) === 'Referer: https://a.example/x,y', [await rb('slang'), await rb('http-header-fields')]);
   ok('open: deband and plain ASS from the decoding settings', (await rb('deband')) === 'yes' && (await rb('sub-ass-override')) === 'scale', [await rb('deband'), await rb('sub-ass-override')]);
+  ok('open: «Match the display\'s refresh rate» (video-sync=display-resample) taken at open', (await rb('video-sync')) === 'display-resample', await rb('video-sync'));
   // (Opened again with the buffering off: the cache goes back to mpv's own.)
   v0._mpv.close(); await sleep(300);
   const video = openIt(E.mpvExtra(prefs)); const ctl = video._mpv;
   await once(video, 'loadeddata', 10000).catch((e) => ok('loaded again', false, e.message)); await sleep(300);
   ok('opened again: the cache back to mpv\'s own (MPV_OPEN_OPTIONS «=base»)', (await rb('cache')) === 'auto' && plug.failed.length === 0, [await rb('cache'), plug.failed]);
+  ok('opened again without it: video-sync back to mpv\'s own (audio), not left from the last file', (await rb('video-sync')) === 'audio', await rb('video-sync'));
   ok('the page heard the length (12 s) and the track list (video + audio)', Math.abs(video.duration - 12) < 0.2 && ctl.tracksKnown() && ctl.tracks().some((t) => t.type === 'video') && ctl.tracks().some((t) => t.type === 'audio'), [video.duration, ctl.tracks()]);
   video.pause(); await sleep(300); ok('pause(): mpv paused, the page says so', (await m.get('pause')) === true && video.paused);
 

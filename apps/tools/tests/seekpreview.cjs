@@ -131,8 +131,8 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
       await leave(); await shot(pg, 'seekbar-found');
       await pg.evaluate(() => document.querySelector('.kt-player .kt-top button')?.click()); await sleep(300);
       // (Settings → Player rows: the cache now holds the sheets.)
-      await pg.goto(`${BASE}/#/settings/player`); await pg.waitForSelector('.kt-extra-rows', { state: 'attached', timeout: 15000 }).catch(() => undefined); await showGroup(pg, 'extra'); await sleep(500);
-      // (The rows sit in two sub-groups — While playing, Skipping —: each read while it is shown; a phone shows one at a time.)
+      await pg.goto(`${BASE}/#/settings/player`); await pg.waitForSelector('.kt-prev-rows', { state: 'attached', timeout: 15000 }).catch(() => undefined); await showGroup(pg, 'prev'); await sleep(500);
+      // (The rows sit in two sub-groups — Seek bar, Skipping —: each read while it is shown; a phone shows one at a time.)
       const read = () => pg.evaluate(() => { const r = (sel) => document.querySelector(sel); const box = (e) => (e ? e.getBoundingClientRect() : null);
         const sw = (id) => { const l = document.querySelector(`[data-skip="${id}"]`); const i = l?.querySelector('input'); return l ? { on: i.checked, role: i.getAttribute('role'), h: box(l).height } : null; };
         const clear = r('.kt-prev-clear'); const forget = r('.kt-found-forget');
@@ -145,14 +145,14 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
       ok(`${tag}: the preview cache's size shown, «Clear» on, ≥ ${MIN} px`, rows.clear && !rows.clear.dis && rows.clear.h >= MIN - 0.5 && /\d/.test(rows.size || ''), rows);
       ok(`${tag}: «Forget found intros» on, ≥ ${MIN} px`, rows.forget && !rows.forget.dis && rows.forget.h >= MIN - 0.5, rows.forget);
       await pg.evaluate(() => document.querySelector('[data-skip="sound"]')?.scrollIntoView({ block: 'center' })); await sleep(200); await shot(pg, 'settings-skip');
-      await showGroup(pg, 'extra'); await pg.evaluate(() => document.querySelector('.kt-extra-rows')?.scrollIntoView({ block: 'center' })); await sleep(200); await shot(pg, 'settings-previews');
-      const scols = await pg.$$eval('.kt-extra-rows *, .kt-skip-rows *', (es) => es.flatMap((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]));
+      await showGroup(pg, 'prev'); await pg.evaluate(() => document.querySelector('.kt-prev-rows')?.scrollIntoView({ block: 'center' })); await sleep(200); await shot(pg, 'settings-previews');
+      const scols = await pg.$$eval('.kt-prev-rows *, .kt-skip-rows *', (es) => es.flatMap((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]));
       ok(`${tag}: settings rows — nothing yellow, amber or orange`, !scols.some(warm), scols.filter(warm));
       await showGroup(pg, 'skip'); await pg.click('.kt-found-forget'); await sleep(300);
       ok(`${tag}: forgotten — the button off, a toast with Undo`, await pg.evaluate(() => !!document.querySelector('.kt-found-forget')?.disabled && !localStorage.getItem('kt.player.introprint') && !!document.querySelector('.toast button')));
       await pg.evaluate(() => document.querySelector('.toast button')?.click()); await sleep(300);
       ok(`${tag}: …Undo brings them back`, await pg.evaluate(() => !!localStorage.getItem('kt.player.introprint') && !document.querySelector('.kt-found-forget')?.disabled));
-      await showGroup(pg, 'extra'); await pg.click('.kt-prev-clear'); await sleep(400);
+      await showGroup(pg, 'prev'); await pg.click('.kt-prev-clear'); await sleep(400);
       ok(`${tag}: «Clear» — the cache emptied, the button off`, await pg.evaluate(() => !localStorage.getItem('kt.player.seekprev') && !!document.querySelector('.kt-prev-clear')?.disabled));
       await ctx.close(); }
     // (A phone on battery: no sheets until «Also on battery».)

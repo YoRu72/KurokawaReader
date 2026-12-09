@@ -1,8 +1,8 @@
 // Settings → Player is in sub-groups (src/views/settingsGroups.ts): a computer shows each as a page, a phone goes
 // into one at a time. The walks that read a group's rows show it first with this. Not a test by itself (listed in
 // tests/not-in-ci.json): required by the walks.
-const ID = { buffer: 'playback', engine: 'playback', next: 'skipping', skip: 'skipping', dec: 'decoding', extra: 'while', sound: 'sound', subs: 'subtitles' };
-/** The sub-group `id` (playback, skipping, decoding, sound, subtitles, while — or a rows' short name above) shown open. */
+const ID = { buffer: 'playback', engine: 'playback', next: 'upnext', skip: 'skipping', dec: 'decoding', extra: 'controls', prev: 'seekbar', sound: 'sound', subs: 'subtitles' };
+/** The sub-group `id` (settingsGroups.ts PLAYER_SUBS — or a rows' short name above) shown open. */
 async function showGroup(p, id) {
   const sub = ID[id] ?? id;
   await p.waitForSelector(`.set-sub-head[data-sub="${sub}"]`, { state: 'attached', timeout: 15000 }).catch(() => undefined);

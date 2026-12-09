@@ -1,20 +1,22 @@
-// The Player section of Settings in sub-groups — Playback, Skipping, Decoding, Sound, Subtitles, While playing —: on a
+// The Player section of Settings in sub-groups — another player's settings panel: Appearance, Layout, Seek bar, Gestures &
+// mouse, Controls, Playback, Skipping, Up next, Chapters, Subtitles, Sound, Video & decoder, Recovery & stats —: on a
 // computer each one is a page of its own (the side rail's, #/settings/player/<sub>); on a phone the section is a short
 // list of the groups, one tap goes into one (a single level, a back row on top, remembered), nothing as a wall of chips.
 // The player's own preferences (player/panel.ts) are spread among them by what they are about. And the settings
-// search's «jump to»: a found row shown in its section and group, scrolled to and lit for a moment.
+// search's «jump to»: a found row shown in its section and group, scrolled to and lit for a moment. (The keys are a
+// section of their own: Settings → Shortcuts.)
 import { h, icon } from '../ui/dom';
 import { t } from '../i18n';
 
-export const PLAYER_SUBS = ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while', 'shortcuts'] as const;
+export const PLAYER_SUBS = ['appearance', 'layout', 'seekbar', 'gestures', 'controls', 'playback', 'skipping', 'upnext', 'chapters', 'subtitles', 'sound', 'decoding', 'recovery'] as const;
 export type PlayerSub = typeof PLAYER_SUBS[number];
 const KEY = 'kt.settings.playerGroups';
 type Kept = { drill?: PlayerSub | '' };
-const kept = (): Kept => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Kept; } catch { return {}; } };
+const kept = (): Kept => { try { const k = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Kept; return k.drill && !(PLAYER_SUBS as readonly string[]).includes(k.drill) ? {} : k; } catch { return {}; } };
 const keep = (o: Kept) => { try { localStorage.setItem(KEY, JSON.stringify({ ...kept(), ...o })); } catch { /* full */ } };
-export const titleOf = (id: PlayerSub): string => t(({ playback: 'ppPlayback', skipping: 'skipGroup', decoding: 'decodingGroup', sound: 'ppAudio', subtitles: 'ppSubtitles', while: 'playerExtrasGroup', shortcuts: 'scSettings' } as const)[id]);
+export const titleOf = (id: PlayerSub): string => t(({ appearance: 'ppAppearance', layout: 'ppLayout', seekbar: 'setSeekBar', gestures: 'setGesturesMouse', controls: 'ppControls', playback: 'ppPlayback', skipping: 'skipGroup', upnext: 'setUpNext', chapters: 'setChapters', subtitles: 'ppSubtitles', sound: 'ppAudio', decoding: 'setVideoDecoder', recovery: 'setRecoveryStats' } as const)[id]);
 /** Which sub-group a group of the player's own preferences goes into (by its first key: panel.ts's data-g). */
-export const subOfPanelGroup = (g: string): PlayerSub => (g === 'resume' ? 'playback' : g === 'audioLangs' ? 'sound' : g === 'autoSubs' ? 'subtitles' : g === 'hwdec' ? 'decoding' : 'while');
+export const subOfPanelGroup = (g: string): PlayerSub => (({ accent: 'appearance', bar: 'layout', seekStyle: 'seekbar', doubleTapSeek: 'gestures', controlsTimeout: 'controls', resume: 'playback', chapterMarks: 'chapters', autoSubs: 'subtitles', audioLangs: 'sound', hwdec: 'decoding', aspect: 'decoding', recoverBlack: 'recovery' } as Record<string, PlayerSub>)[g] ?? 'controls');
 
 export interface PlayerGroups { el: HTMLElement; add(id: PlayerSub, ...nodes: (Node | null | undefined)[]): void; open(id: PlayerSub): void; refresh(): void; filled(): PlayerSub[] }
 

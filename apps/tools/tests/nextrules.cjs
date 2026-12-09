@@ -205,15 +205,19 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
     ok(`${tag}: defaults — the buttons on, every auto-skip off, the shared skip-times source on, its address field empty (placeholder «Built-in address»; no address shown)`, JSON.stringify(g.autos.filter((x) => x[0] !== 'sound')) === JSON.stringify([['buttons', true], ['intro', false], ['recap', false], ['outro', false], ['preview', false], ['shared', true]]) && g.addr === '' && g.ph === (ar ? 'العنوان المدمج' : 'Built-in address') && !/https?:|\{episode\}/.test(g.s), g);
     ok(`${tag}: the key hint is the ${kind === 'pc' ? 'computer\'s (Enter)' : 'phone\'s (a gamepad only)'}`, kind === 'pc' ? /Enter/.test(g.s) : !/Enter/.test(g.s) && (ar ? /ذراع التحكّم/.test(g.s) : /gamepad/.test(g.s)), g.s);
     ok(`${tag}: «Next episode»: the share 99 %, «Still watching?» off`, /99/.test(await p.$eval('.kt-next-rows .kt-buf-num', (i) => i.value)) && !(await p.$eval('.kt-next-rows [data-skip="still"] input', (i) => i.checked)));
-    const hs = await p.$$eval('.kt-skip-rows .switch-row, .kt-next-rows .switch-row, .kt-next-rows .kt-buf-num, .kt-seg-addr, .kt-next-rows .pick-btn', (es) => es.map((e) => Math.round(e.getBoundingClientRect().height)));
-    ok(`${tag}: rows and fields ≥ ${kind === 'pc' ? 40 : 48} px`, hs.every((x) => x >= (kind === 'pc' ? 40 : 48)), hs);
-    const boxes = await p.$$eval('.kt-skip-rows input, .kt-next-rows input, .kt-next-rows .pick-btn', (es) => es.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; }));
-    const touch = boxes.some((a, i) => boxes.some((b, j) => j > i && !(a[1] + 4 <= b[0] || b[1] + 4 <= a[0] || a[3] + 4 <= b[2] || b[3] + 4 <= a[2])));
-    ok(`${tag}: no controls touching`, !touch, boxes);
+    // (Skipping and Up next are two pages: each read while it is shown.)
+    const sizes = async (sel, boxSel) => { const hs = await p.$$eval(sel, (es) => es.map((e) => Math.round(e.getBoundingClientRect().height)));
+      const boxes = await p.$$eval(boxSel, (es) => es.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; }));
+      return { hs, boxes, touch: boxes.some((a, i) => boxes.some((b, j) => j > i && !(a[1] + 4 <= b[0] || b[1] + 4 <= a[0] || a[3] + 4 <= b[2] || b[3] + 4 <= a[2]))) }; };
+    const sk = await sizes('.kt-skip-rows .switch-row, .kt-seg-addr', '.kt-skip-rows input'); await showGroup(p, 'next');
+    const nx = await sizes('.kt-next-rows .switch-row, .kt-next-rows .kt-buf-num, .kt-next-rows .pick-btn', '.kt-next-rows input, .kt-next-rows .pick-btn');
+    ok(`${tag}: rows and fields ≥ ${kind === 'pc' ? 40 : 48} px`, [...sk.hs, ...nx.hs].every((x) => x >= (kind === 'pc' ? 40 : 48)), [sk.hs, nx.hs]);
+    ok(`${tag}: no controls touching`, !sk.touch && !nx.touch, [sk.boxes, nx.boxes]);
     if (kind === 'pc' && lang === 'en') {
       const pct = p.locator('.kt-next-rows .kt-buf-num').first(); await pct.fill('50'); await pct.dispatchEvent('change'); await sleep(300);
       ok('pc en: a share typed below 97 kept at 97', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerNext?.percent)) === 97);
-      await p.locator('.kt-skip-rows [data-skip="intro"] input').click(); await sleep(200);
+      ok('pc en: the redraw keeps «Up next» shown (the page and its group)', await p.evaluate(() => !!document.querySelector('.kt-next-rows')?.offsetParent && /#\/settings\/player\/upnext$/.test(location.hash)));
+      await showGroup(p, 'skip'); await p.locator('.kt-skip-rows [data-skip="intro"] input').click(); await sleep(200);
       ok('pc en: auto-skip of intros switched on (stored)', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerSkip?.auto?.intro)) === true);
       const st = () => p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerSkip ?? {});
       const addr = p.locator('.kt-seg-addr'); await addr.fill('ftp://nope'); await addr.dispatchEvent('change'); await sleep(200);
@@ -227,9 +231,9 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
       await p.locator('.kt-skip-rows [data-skip="shared"] input').click(); await sleep(300);
       ok('pc en: the shared source switched off (stored; the address greyed)', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerSkip?.shared)) === false && (await p.$eval('.kt-seg-addr', (i) => i.disabled)));
     }
-    await p.locator('.kt-skip-rows').scrollIntoViewIfNeeded(); await sleep(200);
+    await showGroup(p, 'skip'); await p.locator('.kt-skip-rows').scrollIntoViewIfNeeded(); await sleep(200);
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P07-settings-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) });
-    if (SHOTS) { await p.locator('.kt-next-rows').scrollIntoViewIfNeeded(); await sleep(200); await p.screenshot({ path: path.join(SHOTS, `P07-settings-next-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) }); }
+    if (SHOTS) { await showGroup(p, 'next'); await p.locator('.kt-next-rows').scrollIntoViewIfNeeded(); await sleep(200); await p.screenshot({ path: path.join(SHOTS, `P07-settings-next-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) }); }
     await ctx.close();
   }
   // ---- KR_REAL_VIDEO=<a real episode> (local only; never part of CI): its own chapters read and classified, the rules

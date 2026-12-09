@@ -65,10 +65,16 @@ export function extrasRows(pc: boolean, rerender: () => void): HTMLElement {
     h('h4', null, t('playerExtrasGroup')),
     row(t('audioPresetTitle'), pickButton(t('audioPresetTitle'), AUDIO_PRESETS.map((k) => [k, t(`audioPreset_${k}` as 'audioPreset_normal')] as [string, string]), P.audioPreset ?? 'normal', (v) => { updatePrefs({ audioPreset: v as AudioPreset }); rerender(); }, t('close')), t('audioPresetHint')),
     toggle(t('pauseOverlaySetting'), s.playerPauseOverlay !== false, (v) => { updateSettings({ playerPauseOverlay: v }); rerender(); }, t('pauseOverlayHint'), 'pauseov'),
-    // (Seek previews — seekSprite.ts —: a local file's pictures, where ffmpeg's route is; a phone makes them while it
-    // charges unless «Also on battery» (a phone's own row); the cache's size and «Clear».)
-    ...(audioRoute() ? [toggle(t('seekPreview'), P.seekPreview, (v) => { updatePrefs({ seekPreview: v }); rerender(); }, t('seekPreviewHint'), 'seekprev'),
-      ...(!pc && P.seekPreview ? [toggle(t('seekPreviewBattery'), !!P.seekPreviewBattery, (v) => { updatePrefs({ seekPreviewBattery: v }); rerender(); }, t('seekPreviewBatteryHint'), 'seekbat')] : []),
-      row(t('seekPreviewCache'), h('button', { type: 'button', class: 'btn tonal small kt-prev-clear', disabled: !previewCacheSize(), onclick: async () => { await clearPreviewCache(); toast(t('seekPreviewCleared')); rerender(); } }, t('seekPreviewCacheBtn')), t('seekPreviewCacheSize', { size: formatBytes(previewCacheSize()) }))] : []),
     ...(pc ? [toggle(t('mediaKeysSetting'), s.playerMediaKeys !== false, (v) => { updateSettings({ playerMediaKeys: v }); rerender(); }, t('mediaKeysHint'), 'mediakeys')] : []));
+}
+
+/** Settings → Player → Seek bar: the seek previews — seekSprite.ts —: a local file's pictures, where ffmpeg's route is;
+ *  a phone makes them while it charges unless «Also on battery» (a phone's own row); the cache's size and «Clear». */
+export function seekPreviewRows(pc: boolean, rerender: () => void): HTMLElement | null {
+  if (!audioRoute()) return null;
+  const P = getPrefs();
+  return h('div', { class: 'kt-set-rows kt-prev-rows' },
+    toggle(t('seekPreview'), P.seekPreview, (v) => { updatePrefs({ seekPreview: v }); rerender(); }, t('seekPreviewHint'), 'seekprev'),
+    ...(!pc && P.seekPreview ? [toggle(t('seekPreviewBattery'), !!P.seekPreviewBattery, (v) => { updatePrefs({ seekPreviewBattery: v }); rerender(); }, t('seekPreviewBatteryHint'), 'seekbat')] : []),
+    row(t('seekPreviewCache'), h('button', { type: 'button', class: 'btn tonal small kt-prev-clear', disabled: !previewCacheSize(), onclick: async () => { await clearPreviewCache(); toast(t('seekPreviewCleared')); rerender(); } }, t('seekPreviewCacheBtn')), t('seekPreviewCacheSize', { size: formatBytes(previewCacheSize()) })));
 }
