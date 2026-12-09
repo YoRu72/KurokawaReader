@@ -32,8 +32,8 @@ const ROWS = ['dl', 'tor', 'screen', 'file'];
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }) }, PluginHeaders: [] };
     }, o);
     await p.goto(base + '#/settings'); await p.waitForSelector('.settings-body > .card'); await p.waitForTimeout(700);
-    // (At a computer's size the settings show one section at a time: «Advanced» picked from the list beside them.)
-    if (await p.$('.settings-body.pc-one') && await p.$('.settings-nav .chip[data-sec="advanced"]')) { await p.click('.settings-nav .chip[data-sec="advanced"]'); await p.waitForTimeout(200); }
+    // (At a computer's size the settings show one section at a time: «Advanced», listed in the side rail, opened.)
+    if (await p.$('.kset-rail [data-sec="advanced"]')) { await p.evaluate(() => { location.hash = '#/settings/advanced'; }); await p.waitForTimeout(400); }
     if (await p.$('#advanced.collapsed')) await p.click('#advanced h3');
     return { p, ctx };
   };
@@ -44,7 +44,7 @@ const ROWS = ['dl', 'tor', 'screen', 'file'];
     const want = kind === 'pc' || (!core && !tor) ? [] : core ? ROWS : ['tor'];
     check(`${tag}: rows ${want.join(', ') || 'none'}`, JSON.stringify(rows) === JSON.stringify(want), rows);
     if (kind === 'pc' || (!core && !tor)) {
-      check(`${tag}: no «Advanced» card, no status, nothing in the list of sections`, !(await p.$('#advanced')) && !(await p.$('#rust-status')) && !(await p.$('.settings-nav .chip[data-sec="advanced"]')));
+      check(`${tag}: no «Advanced» card, no status, nothing in the list of sections`, !(await p.$('#advanced')) && !(await p.$('#rust-status')) && !(await p.$('.settings-nav .chip[data-sec="advanced"], .kset-rail [data-sec="advanced"]')));
       if (kind === 'pc') { await p.fill('.settings-search', 'engine'); await p.waitForTimeout(200); const body = await p.$eval('.settings-body', (e) => e.textContent); check(`${tag}: a search finds no engine row`, !/Download engine|Torrent engine|Screen translator engine|File jobs engine/.test(body)); }
       await ctx.close(); continue;
     }

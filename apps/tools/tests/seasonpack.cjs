@@ -30,7 +30,7 @@ const xml = { apo: fs.readFileSync(path.join(FX, 'apothecary.xml'), 'utf8'), kur
 
 (async () => {
   const out = await esb.build({ stdin: { contents: `export * from './anime/seasonPack';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, plugins: [stubPlugin], logLevel: 'error' });
-  const { rss } = require('./seasonpackfeed.cjs');
+  const { rss } = require('./support/seasonpackfeed.cjs');
   const P = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
   const apo = rss(xml.apo); const kur = rss(xml.kur);
   const all = (plan) => plan.entries.map((e) => e.release);

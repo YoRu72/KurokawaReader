@@ -1,8 +1,7 @@
 // The player's full screen and the phone's turn («Rotate for full screen», phones only; the Android plugin faked, its
 // orientation calls recorded): turned sideways while playing → the full screen, on the back stack; Back leaves it
 // first and the player stays; still sideways, it does not come back until the phone was upright; upright → out of it.
-// The button: a wide video turns the screen to landscape (either side: the phone's sensor), a tall one to portrait,
-// given back when the full screen ends. The setting off: turning does nothing. In Settings the switch is on a phone's
+// The rotate button turns the screen sideways (then full screen, as a turn of the phone) and upright again. The setting off: turning does nothing. In Settings the switch is on a phone's
 // player section, on by default, and absent on a computer. KT_SHOTS=<dir>: screenshots of both settings.
 // Run: NODE_PATH=$(npm root -g) node tests/playerrotate.cjs
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
@@ -41,15 +40,13 @@ async function phone(br, port, lang) {
     await turn(PORTRAIT); await turn(LANDSCAPE); ok('upright, then sideways again: full screen', await full());
     await turn(PORTRAIT); ok('turned upright: out of the full screen', !(await full()));
     await p.evaluate(() => { window.__turns.length = 0; });
-    await p.evaluate(() => document.querySelector('.kt-player .kt-bottom button[data-icon="fullscreen"]').click()); await p.waitForTimeout(400);
-    ok('the button, a wide video: full screen, the screen turned to landscape (either side)', (await full()) && (await p.evaluate(() => window.__turns.includes('landscape'))), await p.evaluate(() => window.__turns));
-    await p.evaluate(() => document.querySelector('.kt-player .kt-bottom button[data-icon="fullscreen"]').click()); await p.waitForTimeout(400);
-    ok('out again: the turn given back to the phone', !(await full()) && (await p.evaluate(() => window.__turns[window.__turns.length - 1])) === 'auto', await p.evaluate(() => window.__turns));
-    await p.evaluate(() => window.__back()); await p.waitForTimeout(300);
-    await open(1080, 1920); await p.evaluate(() => { window.__turns.length = 0; });
-    await p.evaluate(() => document.querySelector('.kt-player .kt-bottom button[data-icon="fullscreen"]').click()); await p.waitForTimeout(400);
-    ok('the button, a tall video: the screen kept to portrait', (await full()) && (await p.evaluate(() => window.__turns.includes('portrait') && !window.__turns.includes('landscape'))), await p.evaluate(() => window.__turns));
-    await p.evaluate(() => window.__back()); await p.waitForTimeout(300); ok('Back from it: out of the full screen, the player stays', !(await full()) && !!(await p.$('.kt-player')));
+    const rot = () => p.evaluate(() => document.querySelector('.kt-player .kt-bottom button[data-act="rotate"]').click());
+    await rot(); await p.waitForTimeout(400);
+    ok('the rotate button, upright: the screen turned sideways', await p.evaluate(() => window.__turns[window.__turns.length - 1] === 'landscape'), await p.evaluate(() => window.__turns));
+    await turn(LANDSCAPE); ok('sideways by the button: full screen', await full());
+    await rot(); await p.waitForTimeout(400);
+    ok('the rotate button, sideways: the screen turned upright', await p.evaluate(() => window.__turns[window.__turns.length - 1] === 'portrait'), await p.evaluate(() => window.__turns));
+    await turn(PORTRAIT); ok('upright again: out of the full screen, the player stays', !(await full()) && !!(await p.$('.kt-player')));
     await p.evaluate(() => window.__back()); await p.waitForTimeout(300); ok('Back again: the player closed', !(await p.$('.kt-player')));
     // The setting off.
     await p.evaluate(() => { const k = JSON.parse(localStorage.getItem('kt.player') || '{}'); k.autoRotateFull = false; localStorage.setItem('kt.player', JSON.stringify(k)); });

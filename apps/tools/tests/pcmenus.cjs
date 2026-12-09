@@ -68,7 +68,7 @@ setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 600000).un
     await p.waitForTimeout(1250); ok('the card gone after 1.2 s', !(await p.evaluate(() => document.querySelector('.pcx-hud-vol').classList.contains('on'))));
     await p.keyboard.press('BracketRight'); await p.waitForTimeout(120);
     const sc = await p.evaluate(() => ({ on: document.querySelector('.pcx-hud-speed')?.classList.contains('on'), vol: document.querySelector('.pcx-hud-vol')?.classList.contains('on'), val: document.querySelector('.pcx-hud-speed .pcx-hud-val')?.textContent }));
-    ok('speed key: the speed card «1.1×», the volume card hidden', sc.on && !sc.vol && sc.val === '1.1×', sc);
+    ok('speed key: the speed card «1.25×», the volume card hidden', sc.on && !sc.vol && sc.val === '1.25×', sc);
     await shot(p, 'hud-speed');
     await p.keyboard.press('Backspace'); await p.waitForTimeout(120); ok('1× named «Normal»', (await p.evaluate(() => document.querySelector('.pcx-hud-speed .pcx-hud-val').textContent)) === 'Normal');
     // (The wheel over the picture: ±5 %.)
