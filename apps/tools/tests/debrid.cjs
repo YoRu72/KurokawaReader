@@ -111,9 +111,26 @@ async function unit() {
   ok('stopped by its signal → aborted', !a.ok && a.code === 'aborted', a);
   a = { ok: false, code: 'magnet-error', status: 0 };
   ok('another code is shown as it is', debridMessage('X', a) === 'debridErrOther{"service":"X","code":"magnet-error"}');
+
+  const ep = await esb.build({ stdin: { contents: `export { pickFile } from './debrid/episode';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, logLevel: 'error' });
+  const { pickFile } = await import('data:text/javascript;base64,' + Buffer.from(ep.outputFiles[0].text).toString('base64'));
+  // ---------- pickFile: the asked episode, or none — never another episode (a live test's real names) ----------
+  const VF = (n, s = 100) => ({ n, s }); const nm = (x) => x.n, sz = (x) => x.s;
+  ok('pickFile: a single file of another episode (S01E1163 for 1162) → none', pickFile([VF('One.Piece.S01E1163.1080p.CR.WEB-DL.mkv')], nm, sz, undefined, { season: 1, episode: 1162 }) === null);
+  ok('pickFile: its own episode → it', pickFile([VF('One.Piece.S01E1163.1080p.CR.WEB-DL.mkv')], nm, sz, undefined, { season: 1, episode: 1163 })?.n === 'One.Piece.S01E1163.1080p.CR.WEB-DL.mkv');
+  ok('pickFile: S01E09 for episode 10 → none', pickFile([VF('DARK MACHINE THE ANIMATION S01E09 1080p.mkv')], nm, sz, undefined, { season: 1, episode: 10 }) === null);
+  ok('pickFile: a single unnumbered video → it (largest-file fallback)', pickFile([VF('movie.mkv', 900), VF('info.nfo', 1)], nm, sz, undefined, { season: 1, episode: 3 })?.n === 'movie.mkv');
+  ok('pickFile: a single anime-numbered video → it', pickFile([VF('[SubsPlease] Kanata kara - 09 (1080p).mkv')], nm, sz, undefined, { season: 1, episode: 9 })?.n.includes('09'));
+  const pack = [1, 2, 3].map((i) => VF(`Show/Show.S01E0${i}.mkv`, 100 + i));
+  ok('pickFile: a pack without the episode → none, not the largest', pickFile(pack, nm, sz, undefined, { season: 1, episode: 7 }) === null);
+  ok('pickFile: a pack with it → it', pickFile(pack, nm, sz, undefined, { season: 1, episode: 2 })?.n === 'Show/Show.S01E02.mkv');
+  const apack = [1, 2, 3].map((i) => VF(`[Lumen] Starlit Cafe - 0${i} [1080p].mkv`, 100 + i));
+  ok('pickFile: an anime pack by its own numbering', pickFile(apack, nm, sz, undefined, { season: 1, episode: 2 })?.n.includes('- 02') && pickFile(apack, nm, sz, undefined, { season: 1, episode: 5 }) === null);
+  ok('pickFile: no episode asked → the largest video, as before', pickFile(pack, nm, sz, undefined)?.n === 'Show/Show.S01E03.mkv');
 }
 (async () => {
   await unit();
+  if (process.argv.includes('--unit')) process.exit(fails ? 1 : 0);   // (the clients alone, no browser)
   const web = serve(DIST).listen(0); const port = web.address().port;
   const br = await chromium.launch(); const p = await br.newPage({ viewport: { width: 420, height: 860 } });
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));

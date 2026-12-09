@@ -10,7 +10,7 @@ import { t } from '../i18n';
 import * as al from '../anilist';
 import { request } from '../http';
 import { buildQuery, searchAll, rank, magnetOf, type TorrentResult } from './providers';
-import { parseFilename, matchesEpisode, similar } from './anitomy';
+import { parseFilename, matchesEpisode, seasonFits, subLanguages, similar } from './anitomy';
 
 export interface AutoRule { anilistId: number; title: string; cover?: string; resolution: string; group: string; dub: 'any' | 'sub' | 'dub'; require: string; avoid: string; next: number; enabled: boolean; at?: number;
   /** The media-server app's finer rules: at least this many seeders; at most this size (MB); only these providers (names, comma-separated); taken this many hours after airing, not at once. */
@@ -20,14 +20,25 @@ export const ruleOf = (id: number): AutoRule | undefined => rules().find((r) => 
 export function saveRule(r: AutoRule): void { updateSettings({ animeAuto: [...rules().filter((x) => x.anilistId !== r.anilistId), r] }); }
 export function dropRule(id: number): void { updateSettings({ animeAuto: rules().filter((x) => x.anilistId !== id) }); }
 
-/** The release that best fits an episode and the show's choices (null when none does). */
-export function pickFor(rs: TorrentResult[], ep: number, c: Pick<AutoRule, 'resolution' | 'group' | 'dub' | 'require' | 'avoid'> & Partial<Pick<AutoRule, 'minSeeders' | 'maxSizeMb' | 'providers'>>, allowBatch = false): TorrentResult | null {
+/** The season a show's own titles name («… 2nd Season», «… S3»), when they name one. */
+export const seasonOfShow = (a: al.Anime): number | undefined => al.titlesOf(a).map((x) => parseFilename(x).season).find((x) => x !== undefined);
+/** How well a release's subtitles suit the reader: 0 only foreign languages named (VOSTFR, SUBFRENCH…), 1 English or
+ *  none named (most English releases name none), 2 the reader's own non-English language or multi-subs. */
+export function subFit(title: string, langs: string[]): number {
+  const named = subLanguages(title); const want = langs.map((x) => x.slice(0, 2).toLowerCase()).filter((x) => x !== 'en');
+  if (named.includes('multi') || named.some((x) => want.includes(x))) return want.length ? 2 : 1;
+  return !named.length || named.includes('en') ? 1 : 0;
+}
+/** The release that best fits an episode and the show's choices (null when none does). `season`: the show's season
+ *  (a release naming another one is left out); `subLangs`: the reader's subtitle languages (the settings' by default). */
+export function pickFor(rs: TorrentResult[], ep: number, c: Pick<AutoRule, 'resolution' | 'group' | 'dub' | 'require' | 'avoid'> & Partial<Pick<AutoRule, 'minSeeders' | 'maxSizeMb' | 'providers'>> & { season?: number; subLangs?: string[] }, allowBatch = false): TorrentResult | null {
   const words = (s: string) => s.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
   const req = words(c.require), avoid = words(c.avoid); const provs = words(c.providers ?? '');
   const ok = rs.filter((r) => {
     if (c.minSeeders && (r.seeders ?? 0) < c.minSeeders) return false; if (c.maxSizeMb && r.size > c.maxSizeMb * 1048576) return false; if (provs.length && !provs.some((p) => r.provider.toLowerCase().includes(p))) return false;
     const p = parseFilename(r.title); const title = r.title.toLowerCase();
-    if (ep && !(r.accuracy === 'high' && !p.batch) && !(p.episode === ep && p.episodeEnd === undefined) && !(allowBatch && matchesEpisode(p, ep))) return false;
+    if (ep && !(r.accuracy === 'high' && !p.batch) && !(p.episode === ep && p.episodeEnd === undefined) && !(allowBatch && matchesEpisode(p, ep, c.season))) return false;
+    if (r.accuracy !== 'high' && !seasonFits(p, c.season)) return false;
     if (c.resolution && !(r.resolution ?? p.resolution ?? '').startsWith(c.resolution)) return false;
     if (c.group && !(p.group ?? r.group ?? '').toLowerCase().includes(c.group.toLowerCase())) return false;
     const dubbed = /\b(dub|dubbed|dual[ .-]?audio|multi[ .-]?audio|eng[ .-]?dub)\b/i.test(r.title);
@@ -35,7 +46,10 @@ export function pickFor(rs: TorrentResult[], ep: number, c: Pick<AutoRule, 'reso
     if (req.some((w) => !title.includes(w))) return false; if (avoid.some((w) => title.includes(w))) return false;
     return true;
   });
-  return rank(ok, c.resolution)[0] ?? null;
+  // (Subtitles in the reader's language, multi-subs or English first; a release with only foreign subtitles last.)
+  let langs = c.subLangs; if (!langs) try { langs = getSettings().subLangs ?? []; } catch { langs = []; }
+  const L = langs; const ranked = rank(ok, c.resolution); const fit = new Map(ranked.map((r) => [r, subFit(r.title, L)]));
+  return ranked.map((r, i) => ({ r, i })).sort((x, y) => fit.get(y.r)! - fit.get(x.r)! || x.i - y.i)[0]?.r ?? null;
 }
 /** Episodes of a show already among the downloads (by the show and episode they were added with). */
 export async function downloadedEpisodes(anilistId: number): Promise<Map<number, Task>> {
@@ -75,10 +89,10 @@ export async function downloadRange(a: al.Anime, o: RangeOptions, onEach: (ep: n
   // (AN3) What is had or coming, by the episode index — single downloads, batches' own files, the disk —: never fetched again.
   const have = o.skipHave ? await import('./epState').then((S) => S.haveEpisodes(a)).catch(() => new Set<number>()) : new Set<number>();
   const fillers = o.skipFillers ? await fillersOf(a).catch(() => new Set<number>()) : new Set<number>();
-  let added = 0;
+  let added = 0; const season = seasonOfShow(a);
   if (o.preferBatch && o.to - o.from >= 3) {
     const q = await buildQuery(a, 0); const all = await searchAll(q, () => undefined);
-    const batch = rank(all.filter((r) => { const p = parseFilename(r.title); return (p.batch || r.type === 'batch') && (p.episode === undefined || (p.episode <= o.from && (p.episodeEnd ?? 9999) >= o.to)); }).filter((r) => pickFor([r], 0, o.choices)), o.choices.resolution)[0];
+    const batch = rank(all.filter((r) => { const p = parseFilename(r.title); return (p.batch || r.type === 'batch') && (p.episode === undefined || (p.episode <= o.from && (p.episodeEnd ?? 9999) >= o.to)); }).filter((r) => pickFor([r], 0, { ...o.choices, season })), o.choices.resolution)[0];
     if (batch) { const eps: number[] = []; for (let ep = o.from; ep <= o.to; ep++) if (!have.has(ep) && !fillers.has(ep)) eps.push(ep); if (!eps.length) { for (let ep = o.from; ep <= o.to; ep++) onEach(ep, have.has(ep) ? 'have' : 'filler'); return 0; } await addFor(a, batch, 0, eps); for (let ep = o.from; ep <= o.to; ep++) onEach(ep, have.has(ep) ? 'have' : fillers.has(ep) ? 'filler' : 'batch', batch.title); return 1; }
   }
   for (let ep = o.from; ep <= o.to; ep++) {
@@ -87,7 +101,7 @@ export async function downloadRange(a: al.Anime, o: RangeOptions, onEach: (ep: n
     if (fillers.has(ep)) { onEach(ep, 'filler'); continue; }
     try {
       const q = await buildQuery(a, ep); const rs = await searchAll(q, () => undefined);
-      const best = pickFor(rs, ep, o.choices) ?? pickFor(rs, ep, { ...o.choices, group: '' });
+      const best = pickFor(rs, ep, { ...o.choices, season }) ?? pickFor(rs, ep, { ...o.choices, group: '', season });
       if (best) { await addFor(a, best, ep); added++; onEach(ep, 'added', best.title); } else onEach(ep, 'none');
     } catch { onEach(ep, 'none'); }
   }
@@ -100,15 +114,15 @@ export interface PlanItem { ep: number; state: 'pick' | 'have' | 'filler' | 'non
 export async function planRange(a: al.Anime, o: RangeOptions, onEach: (it: PlanItem) => void, stop: () => boolean): Promise<PlanItem[]> {
   const have = o.skipHave ? await import('./epState').then((S) => S.haveEpisodes(a)).catch(() => new Set<number>()) : new Set<number>();
   const fillers = o.skipFillers ? await fillersOf(a).catch(() => new Set<number>()) : new Set<number>();
-  const out: PlanItem[] = [];
+  const out: PlanItem[] = []; const season = seasonOfShow(a);
   for (let ep = o.from; ep <= o.to && !stop(); ep++) {
     let it: PlanItem;
     if (have.has(ep)) it = { ep, state: 'have', options: [], clear: true };
     else if (fillers.has(ep)) it = { ep, state: 'filler', options: [], clear: true };
     else {
       const rs = await searchAll(await buildQuery(a, ep), () => undefined).catch(() => [] as TorrentResult[]);
-      const fit = rank(rs.filter((r) => pickFor([r], ep, { ...o.choices, group: '' })), o.choices.resolution);
-      const best = pickFor(rs, ep, o.choices) ?? fit[0];
+      const fit = rank(rs.filter((r) => pickFor([r], ep, { ...o.choices, group: '', season })), o.choices.resolution);
+      const best = pickFor(rs, ep, { ...o.choices, season }) ?? fit[0];
       const options = best ? [best, ...fit.filter((x) => x !== best)].slice(0, 8) : [];
       const second = options[1];
       it = { ep, state: best ? 'pick' : 'none', options, pick: best ?? undefined, clear: !!best && (options.length === 1 || (best.accuracy === 'high' && (!second || second.accuracy !== 'high' || best.seeders >= second.seeders * 3))) };
@@ -132,7 +146,7 @@ export async function checkRules(quiet = true): Promise<number> {
         // (A delay after airing — the better releases take a few hours — kept when the airing time is known.)
         if (r.delayHours) { const airedAt = (a.schedule ?? []).find((x) => x.episode === ep)?.airingAt; if (airedAt && airedAt * 1000 + r.delayHours * 3600e3 > Date.now()) break; }
         const q = await buildQuery(a, ep); const rs = await searchAll(q, () => undefined).catch(() => [] as TorrentResult[]);
-        const best = pickFor(rs, ep, r); if (!best) break;   // (not out yet in the wanted form: tried again next time)
+        const best = pickFor(rs, ep, { ...r, season: seasonOfShow(a) }); if (!best) break;   // (not out yet in the wanted form: tried again next time)
         await addFor(a, best, ep); n++; next = ep + 1; toast(t('autoAdded', { title: r.title, n: ep }));
       }
       saveRule({ ...rules().find((x) => x.anilistId === r.anilistId) ?? r, next, at: Date.now() });

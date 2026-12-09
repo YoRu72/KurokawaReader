@@ -197,5 +197,42 @@ ok('legacy task without episode or fileEps: mapped by name', E.buildIndex({ show
 const legacy2 = { ...legacy, id: 'L2', meta: { anilistId: 1, episode: 4, fileIdx: 0 }, files: [{ index: 0, path: 'oddname.mkv', size: GB, done: GB, priority: 1 }] };
 ok('legacy single-episode task: its episode whatever the name', E.buildIndex({ show: S1, tasks: [legacy2] }).eps.get(4)?.state === 'downloaded');
 
+/* ---------- real release names (a live Nyaa test, tests/data/nyaa-titles.json): 4-digit SxxEyyyy, a trailing scene
+   group, season and multi-season packs, a show named by a number, a year range, a year after the title, v2 ---------- */
+// (auto.ts and providers.ts bundled whole; the browser globals they touch when loaded, made up.)
+globalThis.window ??= globalThis; window.addEventListener ??= () => {}; window.removeEventListener ??= () => {};
+{ const mem = new Map(); globalThis.localStorage ??= { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear(), key: () => null, get length() { return mem.size; } }; }
+globalThis.sessionStorage ??= globalThis.localStorage;
+(async () => {
+const autoOut = await esbuild.build({ stdin: { contents: `export { pickFor, subFit, seasonOfShow } from './anime/auto'; export { releaseTags } from './anime/providers';`, resolveDir: src, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'error', loader: { '.ttf': 'file', '.woff2': 'file', '.png': 'file', '.svg': 'text', '.css': 'text', '.wasm': 'file' }, outdir: 'x' });
+const A = {}; new Function('module', 'exports', 'require', autoOut.outputFiles[0].text)(A, A.exports = {}, require); const AU = A.exports;
+const NY = require('./data/nyaa-titles.json');
+for (const [name, want] of NY) {
+  const p = E.parseFilename(name); const tags = AU.releaseTags({ title: name, accuracy: 'low', seeders: 1, size: 0 }).map((x) => x.id);
+  const bad = Object.entries(want).filter(([k, v]) => (k === 'tags' ? !v.every((x) => tags.includes(x)) : (p[k] ?? null) !== v));
+  ok(`nyaa: ${name.slice(0, 70)}`, !bad.length, { bad: bad.map(([k]) => k), got: bad.map(([k]) => (k === 'tags' ? tags : p[k])) });
+}
+ok('nyaa: titleForms gives the title with and without its year', JSON.stringify(E.titleForms(E.parseFilename('Red River 2026 S01E23 The Dancer of Arzawa 1080p CR WEB-DL AAC2.0 H.264-VARYG (Multi-Subs)'))) === '["Red River","Red River 2026"]');
+ok('nyaa: «86» pack matches any episode, not only 86', E.matchesEpisode(E.parseFilename(NY.find((x) => /\] 86 /.test(x[0]))[0]), 3));
+const aoS2 = E.parseFilename('Aoashi S02E07 Notebook 1080p CR WEB-DL AAC2.0 H.264-VARYG (Aoashi 2nd Season, Multi-Subs)');
+ok('nyaa: matchesEpisode keeps season 2 out of season 1, in for 2 or unknown', !E.matchesEpisode(aoS2, 7, 1) && E.matchesEpisode(aoS2, 7, 2) && E.matchesEpisode(aoS2, 7));
+const jjk = E.parseFilename('[Anime Time] Jujutsu Kaisen (Season 1,2,3 & Fixed S03E05,S03E06 + Movie) [BD] [Dual Audio][1080p][HEVC 10bit x265][OPUS][Eng Sub] [Batch]');
+ok('nyaa: a multi-season pack holds seasons 1–3, not 4', E.matchesEpisode(jjk, 5, 3) && E.matchesEpisode(jjk, 5, 1) && !E.matchesEpisode(jjk, 5, 4));
+const R = (title, seeders = 10) => ({ title, seeders, size: 1, leechers: 0, provider: 'nyaa', accuracy: 'low', hash: title });
+const C = { resolution: '1080', group: '', dub: 'any', require: '', avoid: '', subLangs: ['ar', 'en'] };
+const dm = [R('DARK MACHINE THE ANIMATION S01E09 1080p CR WEB-DL AAC2.0 H.264-VARYG (DARK MACHINE: The Animation, Multi-Subs)')];
+ok('pickFor: the group «VARYG» found at the end of a name', AU.pickFor(dm, 9, { ...C, group: 'VARYG' }) === dm[0]);
+const op = [R('One Piece S01E1161 A Dangerous Deal Loki of the Underworld and Luffy 1080p CR WEB-DL DUAL AAC2.0 H.264-VARYG (Dual-Audio, Multi-Subs)'), R('One Piece S01E1163 I Want You to Praise Me-The Reunion of Robin and Saul 1080p CR WEB-DL DUAL AAC2.0 H.264-VARYG (Dual-Audio, Multi-Subs)')];
+ok('pickFor: a 4-digit episode', AU.pickFor(op, 1163, C) === op[1] && AU.pickFor(op, 1162, C) === null);
+const ao = [R('Aoashi S02E07 SUBFRENCH 1080p CR WEB-DL AAC2.0 x264-Tsundere-Raws (VOSTFR, Aoashi Season 2)', 500), R('Aoashi S02E07 Notebook 1080p CR WEB-DL AAC2.0 H.264-VARYG (Aoashi 2nd Season, Multi-Subs)', 20), R('[ToonsHub] Aoashi S02E07 1080p CR WEB-DL AAC2.0 H.264', 40)];
+ok('pickFor: French-only subtitles last, multi-subs first for an Arabic reader', AU.pickFor(ao, 7, C) === ao[1], AU.pickFor(ao, 7, C)?.title);
+ok('pickFor: for an English reader the better-seeded unlabelled release, still not the French one', AU.pickFor(ao, 7, { ...C, subLangs: ['en'] }) === ao[2], AU.pickFor(ao, 7, { ...C, subLangs: ['en'] })?.title);
+ok('pickFor: a French reader gets VOSTFR', AU.pickFor(ao, 7, { ...C, subLangs: ['fr'] }) === ao[0]);
+ok('pickFor: only a foreign one still picked rather than nothing', AU.pickFor([ao[0]], 7, C) === ao[0]);
+ok('pickFor: season 1 asked → a season 2 release left out', AU.pickFor(ao, 7, { ...C, season: 1 }) === null && AU.pickFor(ao, 7, { ...C, season: 2 }) !== null);
+ok('seasonOfShow: from the show\'s titles', AU.seasonOfShow({ title: 'Ao Ashi Season 2', titleEnglish: 'Aoashi Season 2', synonyms: [] }) === 2 && AU.seasonOfShow({ title: 'One Piece', synonyms: [] }) === undefined);
+ok('subFit: VOSTFR 0, none 1, Multi-Subs 2 for an Arabic reader', AU.subFit(ao[0].title, ['ar', 'en']) === 0 && AU.subFit(ao[2].title, ['ar', 'en']) === 1 && AU.subFit(ao[1].title, ['ar', 'en']) === 2);
+
 console.log(`${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);
+})();

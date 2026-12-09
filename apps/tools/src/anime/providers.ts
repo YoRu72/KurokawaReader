@@ -421,7 +421,7 @@ export function releaseTags(r: TorrentResult, best = 'Best pick'): ReleaseTag[] 
   if (/\b(dual[ ._-]?audio|multi[ ._-]?audio)\b/i.test(n)) add('dual', 'Dual audio', true); else if (/\b(dub|dubbed|eng[ ._-]?dub)\b/i.test(n)) add('dub', 'Dub');
   if (/\b(multi[ ._-]?subs?)\b/i.test(n)) add('msubs', 'Multi-subs');
   if (/\b(uncensored|uncen)\b/i.test(n)) add('uncen', 'Uncensored');
-  if (/\bv[2-9]\b/i.test(n)) add('fixed', 'v2', true);
+  if (/\bv[2-9]\b/i.test(n) || (p.version ?? 0) >= 2) add('fixed', 'v2', true);
   if (r.accuracy === 'high') add('match', '✓', true);
   return out;
 }
