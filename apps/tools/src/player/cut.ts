@@ -174,10 +174,15 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
           try {
             for (const w of wrote) for (const f of F.familyNames((await readLocal(w.path).catch(() => null)) ?? new Uint8Array(0))) have.add(f);
             for (const f of fileFams) for (const x of f.families ?? []) have.add(x);
-            const { assDefaultFont } = await import('../capture/clipPlan'); const fixed = assDefaultFont(assText, have);
-            if (fixed.changed.length) {
+            // (One face per script — subFallback.ts: each line whose font is missing begun with its own, the rest in the
+            // face of most lines; never a system font.)
+            const SB = await import('./subFallback'); const st = SB.scriptTexts(assText);
+            const arF = await SB.fallbackFile(st.ar || '\u0639\u0631\u0628\u064a'); const otF = await SB.fallbackFile(st.other || 'Latin'); const fb = st.ar.length > st.other.length ? arF : otF;
+            const miss = used.filter((u) => ![...have].some((x) => x.toLowerCase() === u.toLowerCase()));
+            const { assDefaultFont } = await import('../capture/clipPlan'); const fixed = assDefaultFont(SB.lineFaces(assText, miss, (a) => (a ? arF : otF).family), [...have, arF.family, otF.family], fb.family);
+            if (fixed.changed.length || miss.length) {
               const FS = await import('./fontSources');
-              for (const [name, bytes] of [[FS.BUNDLED_FILE, await FS.bundledFileBytes()], [FS.LATIN_FILE, await FS.latinFileBytes()]] as [string, Uint8Array][]) { let b64 = ''; for (let i = 0; i < bytes.length; i += 0x8000) b64 += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); if (d?.writeTempBytes) await d.writeTempBytes({ name, b64: btoa(b64), sub: 'fonts' }); else if (p?.writeTempBytes) await p.writeTempBytes({ name, b64: btoa(b64), sub: 'fonts' }); }
+              for (const [name, bytes] of [[arF.name, arF.bytes], [otF.name, otF.bytes], [FS.LATIN_FILE, await FS.latinFileBytes()]].filter((x, i, l) => l.findIndex((y) => y[0] === x[0]) === i) as [string, Uint8Array][]) { let b64 = ''; for (let i = 0; i < bytes.length; i += 0x8000) b64 += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); if (d?.writeTempBytes) await d.writeTempBytes({ name, b64: btoa(b64), sub: 'fonts' }); else if (p?.writeTempBytes) await p.writeTempBytes({ name, b64: btoa(b64), sub: 'fonts' }); }
               assText = fixed.ass;
             }
           } catch { /* the fonts as they are then */ }

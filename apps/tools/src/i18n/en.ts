@@ -5383,6 +5383,8 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   fnNotFree: "The original is not freely available",
   fnTwins: "Use similar open fonts when the original is not available",
   fnTwinsHint: "A face on no open source is drawn in an open font of the same widths, and its row says so.",
+  subNoSys: "Never use system fonts for subtitles",
+  subNoSysHint: "A font only this device's system has, or a letter the subtitle's own fonts lack, is drawn in your subtitle font, then the app's own, never in a system font.",
   // (DL1) END
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "Download season",

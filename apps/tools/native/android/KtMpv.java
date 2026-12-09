@@ -48,7 +48,7 @@ final class KtMpv {
         { "hwdec", null }, { "deband", null }, { "vf", "" }, { "sub-ass-override", "scale" }, { "blend-subtitles", "no" }, { "sub-ass-scale-with-window", "no" },
         { "audio-channels", null }, { "volume-max", "130" },
         { "cache", "=base" }, { "cache-secs", "1000" }, { "demuxer-readahead-secs", "1" }, { "demuxer-max-bytes", "=base" },
-        { "sub-fonts-dir", null }, { "sub-font", null }, { "sub-ass-style-overrides", "" },
+        { "sub-fonts-dir", null }, { "sub-font", null }, { "sub-ass-style-overrides", "" }, { "sub-font-provider", "auto" },
         { "sub-use-margins", "no" }, { "sub-ass-force-margins", "no" }, { "sub-pos", "100" },
     };
     // open-options:end
@@ -81,6 +81,8 @@ final class KtMpv {
         // (Subtitles: libass for the file's own and those added; the page's renderer is left for the ones it draws.)
         MPVLib.setOptionString("sub-auto", "no");
         MPVLib.setOptionString("embeddedfonts", "yes");
+        // (Arabic and other joined scripts shaped by HarfBuzz, whatever the build's default.)
+        MPVLib.setOptionString("sub-ass-shaper", "complex");
         // (PLY2) Plain subtitles inside the picture, never in the black bars (the bottom of an upright phone's screen).
         MPVLib.setOptionString("sub-use-margins", "no"); MPVLib.setOptionString("sub-ass-force-margins", "no");
         // (PLY2) The fonts folder (the reader's folder copied here, the app's own fonts) known before any file loads —

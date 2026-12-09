@@ -4292,6 +4292,8 @@ export const ja: Partial<Strings> = {
   fnNotFree: "元のフォントは無料で入手できません",
   fnTwins: "元のフォントがないときは似たオープンフォントを使う",
   fnTwinsHint: "オープンなソースにないフォントは、同じ字幅のオープンフォントで表示し、その行に表示します。",
+  subNoSys: "字幕にシステムフォントを使わない",
+  subNoSysHint: "この端末のシステムにしかないフォントや、字幕のフォントにない文字は、選んだ字幕フォント、次にアプリのフォントで表示し、システムフォントでは表示しません。",
   // (DL1) END
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "シーズンをダウンロード",

@@ -1,0 +1,50 @@
+// node tests/subfallback.cjs — the face a subtitle's missing (and system-only) fonts are drawn in, alone (node):
+// the character-map check (fontCover.ts) on the fixture Caladea and the app's Uthman; the fallback order
+// (subFallback.ts pickFallback): the user's font when it has the text's letters, else for Arabic the placeholder, then
+// Uthman, for any other script Inter — never a system font; the phone's mpv told libass's font provider (none while
+// «Never use system fonts for subtitles» is on) at the open and on a change; the rule on by default; a chosen font
+// that is removed sends the choice back to the default (fonts.ts afterRemoval).
+const fs = require('node:fs'); const path = require('node:path'); const esb = require('esbuild');
+const SRC = path.join(__dirname, '..', 'src'); const CAL = fs.readFileSync(path.join(__dirname, 'fixtures', 'Caladea-Bold.ttf')); const UTH = fs.readFileSync(path.join(SRC, 'assets', 'fonts', 'UthmanTN1.ttf'));
+let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); };
+const load = async (contents) => { const out = await esb.build({ stdin: { contents, resolveDir: path.join(SRC, 'player'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } }); const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; };
+
+(async () => {
+  global.window = global; const ls = new Map(); global.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) };
+  const M = await load("export * from './fontCover'; export * from './subFallback'; export * as E from './subEngine'; export { DEFAULT_SUB_FONT } from './fontResolve'; export { getPrefs, updatePrefs } from './prefs';");
+  const AR = 'هذا النصل يملك ماضياً مظلماً'; const EN = 'This blade has a dark past';
+  // ---- the character map
+  const ar = M.sampleOf(AR), en = M.sampleOf(EN);
+  ok('samples: letters only (no digits, spaces or ASS tags)', !M.sampleOf('{\\an8}12 3\\N').length && ar.length > 5 && en.length > 5, { ar, en });
+  ok('Arabic text is told from Latin', M.isArabicText(ar) && !M.isArabicText(en));
+  ok('Caladea has the Latin letters and none of the Arabic', M.covers(CAL, en) === true && M.covers(CAL, ar) === false);
+  ok('Uthman has the Arabic letters and not the Latin ones', M.covers(UTH, ar) === true && M.covers(UTH, en) === false);
+  ok('a WOFF2 file or junk: not known (null)', M.covers(Buffer.from('wOF2xxxxxxxxxxxxxxxx'), en) === null && M.covers(Buffer.alloc(4), en) === null);
+  // ---- the order
+  const lib = (m) => async (f) => m[f.toLowerCase()] ?? null; const bytes = (m) => async (r) => m[r] ?? null;
+  const pick = (text, userFont, have = {}, b = {}) => M.pickFallback(text, { userFont, have: lib(have), bytes: bytes(b) });
+  ok('Arabic, nothing chosen, no placeholder → the app\'s Uthman', (await pick(AR, '')).family === M.DEFAULT_SUB_FONT);
+  ok('Arabic, the placeholder on the device → the placeholder', (await pick(AR, '', { 'bahij nassim': 'db:1' })).family === 'Bahij Nassim');
+  ok('Latin, nothing chosen → the app\'s Inter (not Uthman, which has no Latin letters)', (await pick(EN, '')).family === 'Inter');
+  ok('Latin, the user\'s font with those letters → his font', (await pick(EN, 'Caladea', { caladea: 'db:2' }, { 'db:2': CAL })).family === 'Caladea');
+  ok('Arabic, the user\'s font without Arabic letters → not his font: the placeholder / Uthman', (await pick(AR, 'Caladea', { caladea: 'db:2' }, { 'db:2': CAL })).family === M.DEFAULT_SUB_FONT);
+  ok('the user\'s font not on the device (a system name) → never used', (await pick(EN, 'Arial')).family === 'Inter');
+  ok('dialogue text read from an ASS (the styles\' names left out)', M.dialogueText('Style: Main,Arial,40\nDialogue: 0,0:00:00.00,0:00:01.00,Main,,0,0,0,,Hello, world') === 'Hello, world');
+  // ---- one face per script, line by line
+  const MIX = ['[V4+ Styles]', 'Format: Name, Fontname, Fontsize', 'Style: Default,Nowhere Face,40', 'Style: Sign,Here Face,40', '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    `Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,${AR}`, 'Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\i1}Sing along, now', 'Dialogue: 0,0:00:02.00,0:00:03.00,Sign,,0,0,0,,Kept'].join('\n');
+  const lf = M.lineFaces(MIX, ['nowhere face'], (a) => (a ? 'Ar Face' : 'Lat Face')).split('\n');
+  ok('a missing font\'s Arabic line begins with the Arabic face, its Latin line (commas kept) with the Latin one', lf[7].endsWith(`,{\\fnAr Face}${AR}`) && lf[8].endsWith(',{\\fnLat Face}{\\i1}Sing along, now'), lf.slice(7));
+  ok('a line whose font is there is left as it is', lf[9] === 'Dialogue: 0,0:00:02.00,0:00:03.00,Sign,,0,0,0,,Kept', lf[9]);
+  const st = M.scriptTexts(MIX); ok('the dialogue split by script', st.ar.includes(AR) && /Sing along, now/.test(st.other) && !/هذا/.test(st.other), st);
+  // ---- the rule and mpv
+  ok('the rule is on by default', M.getPrefs().subNoSystemFonts === true && M.noSystemFonts());
+  M.updatePrefs({ subNoSystemFonts: false }); ok('turned off: read as off', !M.noSystemFonts()); M.updatePrefs({ subNoSystemFonts: true });
+  const o = M.E.fontOpenOptions('Inter', '/d', false, true); const o2 = M.E.fontOpenOptions('Inter', '/d', false, false);
+  ok('mpv at the open: font provider none with the rule on, auto with it off', o['sub-font-provider'] === 'none' && o2['sub-font-provider'] === 'auto', { o, o2 });
+  const w = M.E.fontChangeWrites('Inter', '/d', false, true);
+  ok('mpv on a change: the provider written before the renderer is rebuilt (the folder last)', w.findIndex((x) => x[0] === 'sub-font-provider') >= 0 && w[w.length - 1][0] === 'sub-fonts-dir', w);
+  const java = fs.readFileSync(path.join(__dirname, '..', 'native', 'android', 'KtMpv.java'), 'utf8');
+  ok('KtMpv.java: complex shaping set when mpv is made, the provider among the open options', /"sub-ass-shaper", "complex"/.test(java) && /\{ "sub-font-provider", "auto" \}/.test(java));
+  console.log(fails ? `${fails} FAILED, ${passes} passed` : `all passed (${passes})`); process.exit(fails ? 1 : 0);
+})().catch((e) => { console.log('FAIL', e.stack); process.exit(1); });

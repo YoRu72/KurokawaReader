@@ -133,7 +133,7 @@ export function subtitlesPart(c: SubsCtx) {
   // (The reader's font folder read again in the background when it changed — once per app start.)
   void import('./fontDir').then((D) => D.autoRescan()).catch(() => undefined);
   /** The last styled subtitle's fonts: where each came from, and the names found nowhere (drawn in the default). */
-  let fontReport: import('./fontResolve').FontReport | null = null;
+  let fontReport: import('./fontResolve').FontReport | null = null; let fallbackNow = '';
   async function useTrack(tr: SubTrack | null) {
     current = tr; timingFor(tr); ass?.free(); ass = null; dropFontUrls(); subBox.replaceChildren(); subTop.replaceChildren(); delete subBox.dataset.last; delete subTop.dataset.last;
     const SF = await import('./subFont'); const styled0 = tr?.ass ? SF.styledText(tr.ass) : '';
@@ -149,10 +149,10 @@ export function subtitlesPart(c: SubsCtx) {
       // renderer's own Latin-only face. The addresses made here are let go with the renderer.)
       const FS = await import('./fontSources'); const made: string[] = [];
       const rf = await FS.rendererFonts(styled, await fontCtx(tr), made).catch(() => null); if (c.gone()) { for (const u of made) URL.revokeObjectURL(u); return; } trackFonts.push(...made);
-      fontReport = rf?.report ?? null; window.dispatchEvent(new CustomEvent('kt-fontreport')); wantOnline();
+      fontReport = rf?.report ?? null; fallbackNow = rf?.fallback.family ?? ''; window.dispatchEvent(new CustomEvent('kt-fontreport')); wantOnline();
       if (current !== tr || c.gone()) { dropFontUrls(); return; }
       const fallback = rf?.fallback ?? { name: 'kt uthman', url: new URL((await import('../assets/fonts/UthmanTN1.woff2')).default, new URL('assets/', document.baseURI)).href };
-      const r = await createAssRenderer(video, assCanvas, styled, rf?.urls ?? [], {}, fallback); if (current !== tr || c.gone()) { r?.free(); return; }
+      const r = await createAssRenderer(video, assCanvas, rf?.ass ?? styled, rf?.urls ?? [], {}, fallback); if (current !== tr || c.gone()) { r?.free(); return; }
       ass = r; if (ass) { ass.setOffset(-subDelay); assCanvas.hidden = false; } else { assCanvas.hidden = true; noteAssPlain(); } } else { assCanvas.hidden = true; fontReport = null; }
     remember(key, { sub: tr?.id }); if (tr) wantPlaceholder();
     // (Chosen while paused: the line of this moment shown now, not at the next play or seek.)
@@ -198,7 +198,7 @@ export function subtitlesPart(c: SubsCtx) {
     if (!arabic || (P.subFont && !(fontReport?.missing.length))) return;
     void import('./placeholderFont').then((m) => m.ensurePlaceholder()).catch(() => undefined);
   }
-  mpv?.onTracks(() => wantPlaceholder());
+  mpv?.onTracks(() => { wantPlaceholder(); const sid = mpv.sid(); const tr = sid ? mpv.tracks().find((x) => x.type === 'sub' && x.id === sid) : undefined; if (tr || current) void import('./subFont').then((SF) => SF.mpvScriptFont(current ? /^ar/i.test(current.lang ?? '') || current.cues.slice(0, 40).some((x) => /[\u0600-\u06FF]{3}/.test(x.text)) : /^(ar|ara)$/i.test(tr?.lang ?? ''), (n, v) => mpv.set(n, v))); });
   /** (Online fonts) The fonts this styled subtitle names that were found nowhere: fetched in the background
    *  (fontNet/), never awaited; held (kept in the cache) while this player shows them. Not when the user's own font
    *  replaces every style's. */
@@ -633,7 +633,7 @@ export function subtitlesPart(c: SubsCtx) {
    *  the online search made of it, live; «Find missing fonts online» on top. */
   async function fontDetailsSheet(_r: import('./fontResolve').FontReport): Promise<void> {
     const [UI, SF] = await Promise.all([import('./fontNet/ui'), import('./subFont')]); if (c.gone()) return;
-    UI.fontsListSheet({ report: () => fontReport, fallback: () => SF.effectiveFont(), want: () => wantOnline() });
+    UI.fontsListSheet({ report: () => fontReport, fallback: () => fallbackNow || SF.effectiveFont(), want: () => wantOnline() });
   }
   /** A subtitle loaded «From a file» that is one of a show's set — a .zip of several episodes, or (on a computer, where
    *  the file's place is known) a file beside other numbered ones —: offered as the show's pack, in a toast. */

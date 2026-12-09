@@ -219,7 +219,7 @@ export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
       (() => { const b = iconButton('trash', t('remove'), () => { void N.removeFetched([x.id]).then(() => { toast(t('fnRemoved', { name: x.family })); void drawStore(); }); }); b.dataset.act = 'fn-remove'; return b; })()))
       : [h('p', { class: 'empty small kt-fn-none' }, t('fnNone'))]));
   };
-  const rest = h('div', { class: 'kt-fn-rest' });
+  const rest = h('div', { class: 'kt-fn-rest' }); const noSys = h('span', { hidden: true });
   const fill = () => {
     rest.hidden = !enabled();
     rest.replaceChildren(srcBox,
@@ -228,7 +228,8 @@ export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
       ...(desktop ? [] : [sw(t('fnWifiOnly'), t('fnWifiOnlyHint'), prefs().wifiOnly === true, (v) => void setPref({ wifiOnly: v }), 'wifi')]),
       cache, said, list);
   };
-  box.replaceChildren(h('span', { class: 'kt-fontdir-title kt-fn-title' }, t('fnTitle')),
+  box.replaceChildren(h('span', { class: 'kt-fontdir-title kt-fn-title' }, t('fnTitle')), noSys,
     sw(t('fnFind'), t('fnFindHint'), enabled(), (v) => { void setPref({ enabled: v }).then(() => { if (v) { drawSources(); fill(); void drawStore(); } else rest.hidden = true; }); }, 'enabled'), rest);
   drawSources(); fill(); void drawStore();
+  void import('../subFont').then((SF) => { const r = SF.noSystemRow(); r.classList.add('kt-fn-switch'); noSys.replaceWith(r); }).catch(() => undefined);
 }

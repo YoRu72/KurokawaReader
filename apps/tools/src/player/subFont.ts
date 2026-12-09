@@ -90,10 +90,20 @@ async function mpvPutFonts(fam: string): Promise<string | null> {
 /** (PLY2) Before the phone's mpv loads a file: its fonts put in place, and the folder and the REAL family as open
  *  options (libass reads both when it builds its renderer, which happens as the file's subtitle is chosen). */
 export async function mpvOpenFonts(): Promise<Record<string, string>> {
-  await refreshPlaceholder(); const fam = effectiveFont(); const dir = await mpvPutFonts(fam).catch(() => null);
+  await refreshPlaceholder(); const fam = effectiveFont(); mpvFamNow = fam; const dir = await mpvPutFonts(fam).catch(() => null);
   const { fontOpenOptions } = await import('./subEngine'); if (dir) mpvDir = dir;
   // (0.26.7: «In styled subtitles too» from the open on, not only after a change.)
-  return fontOpenOptions(fam, dir, forceStyled());
+  return fontOpenOptions(fam, dir, forceStyled(), getPrefs().subNoSystemFonts !== false);
+}
+/** (No system fonts) With libass's font provider off, mpv has one family for every missing face and letter: the one
+ *  for the script of the subtitle on now — the user's font when he chose one, else for Arabic the placeholder (or the
+ *  app's Uthman), for any other script the app's Inter (in the same folder). Written only when it changes. */
+let mpvFamNow = '';
+export async function mpvScriptFont(arabic: boolean, set: (name: string, value: string) => void): Promise<void> {
+  const p = getPrefs(); if (p.subNoSystemFonts === false || p.subFont) return;
+  const { LATIN_DEFAULT } = await import('./subFallback'); const fam = arabic ? placeholderNow : LATIN_DEFAULT; if (fam === mpvFamNow) return; mpvFamNow = fam;
+  const { fontChangeWrites } = await import('./subEngine');
+  for (const [n, v] of fontChangeWrites(fam, mpvDir, forceStyled(), true)) { set(n, v); if (n === 'sub-fonts-dir') mpvDir = v; }
 }
 /** Whether styled subtitles take the user's font (his «In styled subtitles too»). */
 const forceStyled = (): boolean => !!getPrefs().subFontAss;
@@ -123,9 +133,9 @@ export function mpvFontsReady(set: (name: string, value: string) => void): void 
 /** (PLY2) The font changed while mpv plays: the family written (both slots), then the renderer rebuilt — the track is
  *  never touched. */
 export async function mpvFontChanged(set: (name: string, value: string) => void): Promise<void> {
-  const fam = effectiveFont(); const dir = await mpvPutFonts(fam).catch(() => null); if (dir && !mpvDir) mpvDir = dir;
+  const fam = effectiveFont(); mpvFamNow = fam; const dir = await mpvPutFonts(fam).catch(() => null); if (dir && !mpvDir) mpvDir = dir;
   const { fontChangeWrites } = await import('./subEngine');
-  for (const [n, v] of fontChangeWrites(fam, mpvDir, forceStyled())) { set(n, v); if (n === 'sub-fonts-dir') mpvDir = v; }
+  for (const [n, v] of fontChangeWrites(fam, mpvDir, forceStyled(), getPrefs().subNoSystemFonts !== false)) { set(n, v); if (n === 'sub-fonts-dir') mpvDir = v; }
 }
 
 /**
@@ -182,8 +192,14 @@ export function fontRows(changed: () => void): HTMLElement[] {
   return [
     h('div', { class: 'row' }, h('span', null, t('subFontDefault'), h('small', { class: 'src' }, t('subFontDefaultHint'))), h('button', { type: 'button', class: 'btn tonal small sub-font-btn', 'data-row': 'subfont', onclick: () => void choose() }, icon('type'), name)),
     h('label', { class: 'row switch-row' }, h('span', null, t('subFontAss'), h('small', { class: 'src' }, t('subFontAssHint'))), h('input', { type: 'checkbox', checked: getPrefs().subFontAss, onchange: (e: Event) => { updatePrefs({ subFontAss: (e.target as HTMLInputElement).checked }); changed(); } })),
+    noSystemRow(changed),
     ...placeholderRows(),
   ];
+}
+/** «Never use system fonts for subtitles» (subFallback.ts): on unless turned off; the player's renderer built again. */
+export function noSystemRow(changed?: () => void): HTMLElement {
+  return h('label', { class: 'row switch-row', 'data-row': 'subnosys' }, h('span', { class: 'grow' }, t('subNoSys'), h('small', { class: 'src', style: { display: 'block' } }, t('subNoSysHint'))),
+    h('input', { type: 'checkbox', role: 'switch', checked: getPrefs().subNoSystemFonts !== false, onchange: (e: Event) => { updatePrefs({ subNoSystemFonts: (e.target as HTMLInputElement).checked }); changed?.(); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); } }));
 }
 /** (0.26.7) «Get the default Arabic font automatically» and where it stands: on the device, being fetched, or could not
  *  be fetched (with «Try again»). placeholderFont.ts. */

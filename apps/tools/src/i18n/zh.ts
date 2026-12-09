@@ -4292,6 +4292,8 @@ export const zh: Partial<Strings> = {
   fnNotFree: "原字体无法免费获取",
   fnTwins: "原字体无法获取时使用相似的开源字体",
   fnTwinsHint: "开放来源中没有的字体将以字宽相同的开源字体显示，并在该行注明。",
+  subNoSys: "字幕从不使用系统字体",
+  subNoSysHint: "只有本设备系统才有的字体，或字幕自身字体缺少的字符，会用你选的字幕字体绘制，其次用应用自带的字体，绝不用系统字体。",
   // (DL1) END
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "下载整季",

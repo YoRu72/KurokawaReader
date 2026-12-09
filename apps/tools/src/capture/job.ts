@@ -88,7 +88,11 @@ export async function subPlan(io: CaptureIO, s: CaptureSource, r: Recipe, probe:
   }
   if (!ass) return null;
   const F = await import('../player/fonts'); const { assDefaultFont } = await import('./clipPlan');
-  const sub = `capfonts-${id}`; const uth = await UTHMAN().catch(() => null); const first = await io.tempBytes('KT-Uthman.ttf', uth ?? new Uint8Array(0), sub); made.push(first);
+  // (One face per script for the lines whose font is missing — subFallback.ts; never a system font.)
+  const sub = `capfonts-${id}`; const SB = await import('../player/subFallback'); const st = SB.scriptTexts(ass);
+  const arF = await SB.fallbackFile(st.ar || '\u0639\u0631\u0628\u064a').catch(() => null); const otF = await SB.fallbackFile(st.other || 'Latin').catch(() => null); const fb = st.ar.length > st.other.length ? arF : otF;
+  const first = await io.tempBytes(arF?.name ?? 'KT-Uthman.ttf', arF?.bytes ?? (await UTHMAN().catch(() => new Uint8Array(0))), sub); made.push(first);
+  if (otF && otF.name !== arF?.name) made.push(await io.tempBytes(otF.name, otF.bytes, sub));
   try { const FS = await import('../player/fontSources'); made.push(await io.tempBytes(FS.LATIN_FILE, await FS.latinFileBytes(), sub)); } catch { /* without the Latin companion */ }
   const dir = first.replace(/[\\/][^\\/]*$/, '');
   const have = new Set<string>();
@@ -97,7 +101,8 @@ export async function subPlan(io: CaptureIO, s: CaptureSource, r: Recipe, probe:
   const used = F.fontsUsed(ass).filter((x) => !have.has(x.toLowerCase()) && ![...have].some((h) => h.toLowerCase() === x.toLowerCase()));
   try { const lib = await F.fontFiles(used); for (const [fam, b] of Object.entries(lib)) { made.push(await io.tempBytes(`${fam.replace(/[^\w.-]+/g, '_')}.ttf`, b, sub)); have.add(fam); } } catch { /* none */ }
   // (Every line whose font is not here — Latin too — in the default font; the shell's rule too, burnplan.rs.)
-  const fixed = assDefaultFont(ass, have).ass; const assPath = await io.temp(`cap-${id}.ass`, fixed); made.push(assPath);
+  const miss = F.fontsUsed(ass).filter((x) => ![...have].some((h) => h.toLowerCase() === x.toLowerCase())); const lined = arF && otF ? SB.lineFaces(ass, miss, (a) => (a ? arF : otF).family) : ass;
+  for (const f of [arF, otF]) if (f) have.add(f.family); const fixed = assDefaultFont(lined, have, fb?.family).ass; const assPath = await io.temp(`cap-${id}.ass`, fixed); made.push(assPath);
   return { assPath, fontsDir: dir };
 }
 export async function extractSub(io: CaptureIO, src: string, out: string, id: string): Promise<string | null> {

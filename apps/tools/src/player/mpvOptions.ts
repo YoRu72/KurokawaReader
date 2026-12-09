@@ -58,7 +58,7 @@ export const MPV_OPEN_OPTIONS: Record<string, string | null> = {
   // buffering (buffer.ts)
   cache: '=base', 'cache-secs': '1000', 'demuxer-readahead-secs': '1', 'demuxer-max-bytes': '=base',
   // (PLY2) the subtitle fonts folder and family, before the file loads (subFont.ts mpvOpenFonts)
-  'sub-fonts-dir': null, 'sub-font': null, 'sub-ass-style-overrides': '',
+  'sub-fonts-dir': null, 'sub-font': null, 'sub-ass-style-overrides': '', 'sub-font-provider': 'auto',
   // (PLY2) plain subtitles inside the picture, at the user's Position (engine.ts mpvExtra)
   'sub-use-margins': 'no', 'sub-ass-force-margins': 'no', 'sub-pos': '100',
 };

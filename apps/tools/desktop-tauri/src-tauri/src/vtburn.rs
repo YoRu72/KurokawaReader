@@ -1,6 +1,6 @@
 // Tools 0.24 (Capture, the editor's clips): the PC shell's clip job — burnplan.rs plans, this runs. One call,
 // kt:burn({ id, input, out, a, b, segments?, join?, output, shape, cropPos, srcW, srcH, res, quality, mute, subs,
-// softTrack?, softText?, copy, gifFps, gifWidth, assText?, assPath?, fonts?, fallbackFont? }) → { code, log,
+// softTrack?, softText?, copy, gifFps, gifWidth, assText?, assPath?, fonts?, fallbackFont?, fallbackFamily? }) → { code, log,
 // encoder, args, out, cancelled, tried }:
 // - burned-in subtitles: a working folder (<temp>/kt-burn-<id>) gets a fonts folder made of the video's own attached
 //   fonts (dumped by the pack's ffmpeg), the fonts the page hands over (the user's library, a subtitle pack's) and the
@@ -142,7 +142,7 @@ pub(crate) fn safe_name(s: &str) -> String {
 }
 
 /// The fonts folder for libass: the video's attachments, the fonts handed over and the fallback; their families.
-pub(crate) fn fonts_folder(id: &str, input: &str, dir: &Path, fonts: &[String], fallback: &str) -> Vec<String> {
+pub(crate) fn fonts_folder(id: &str, input: &str, dir: &Path, fonts: &[String], fallback: &str, family: &str) -> Vec<String> {
     let _ = std::fs::create_dir_all(dir);
     // The video's own fonts.
     let probe = vtffmpeg::probe(input);
@@ -185,8 +185,8 @@ pub(crate) fn fonts_folder(id: &str, input: &str, dir: &Path, fonts: &[String], 
     let mut have: Vec<String> = Vec::new();
     if !fallback.is_empty() {
         let ext = Path::new(fallback).extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|| "ttf".into());
-        if std::fs::copy(fallback, dir.join(format!("KT-Uthman.{}", ext))).is_ok() {
-            have.push(bp::FALLBACK_FAMILY.to_string());
+        if std::fs::copy(fallback, dir.join(format!("KT-Fallback.{}", ext))).is_ok() {
+            have.push(family.to_string());
         }
     }
     if let Ok(rd) = std::fs::read_dir(dir) {
@@ -202,6 +202,18 @@ pub(crate) fn fonts_folder(id: &str, input: &str, dir: &Path, fonts: &[String], 
         }
     }
     have
+}
+
+/// The family the page chose for missing fonts (its file sent as fallbackFont: the user's subtitle font, the
+/// placeholder, the app's own — never a system font); the app's Uthman when none was named.
+pub(crate) fn fallback_family(o: &Value) -> String {
+    let f = text(o, "fallbackFamily");
+    let f = f.trim();
+    if f.is_empty() || f.len() > 128 || f.chars().any(|c| c.is_control() || c == ',' || c == '{' || c == '}' || c == '\\') {
+        bp::FALLBACK_FAMILY.to_string()
+    } else {
+        f.to_string()
+    }
 }
 
 /// ffmpeg's reason in its log: its error lines, not the progress lines.
@@ -256,8 +268,9 @@ fn burn_in(app: &AppHandle, id: &str, o: &Value, work: &Path) -> Value {
             return json!({ "code": 1, "log": "no subtitle to burn in" });
         }
         let fd = work.join("fonts");
-        let have = fonts_folder(id, &q.input, &fd, &strings(o, "fonts"), &text(o, "fallbackFont"));
-        let (fixed, changed) = bp::ass_default_font(&ass, &have, bp::FALLBACK_FAMILY);
+        let family = fallback_family(o);
+        let have = fonts_folder(id, &q.input, &fd, &strings(o, "fonts"), &text(o, "fallbackFont"), &family);
+        let (fixed, changed) = bp::ass_default_font(&ass, &have, &family);
         let ap = work.join("clip.ass");
         if let Err(e) = std::fs::write(&ap, fixed) {
             return json!({ "code": 1, "log": e.to_string() });

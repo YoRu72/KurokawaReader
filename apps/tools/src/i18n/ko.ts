@@ -4292,6 +4292,8 @@ export const ko: Partial<Strings> = {
   fnNotFree: "원래 글꼴은 무료로 구할 수 없습니다",
   fnTwins: "원래 글꼴이 없으면 비슷한 오픈 글꼴 사용",
   fnTwinsHint: "오픈 소스에 없는 글꼴은 글자 폭이 같은 오픈 글꼴로 표시하고, 해당 행에 알려 줍니다.",
+  subNoSys: "자막에 시스템 글꼴을 쓰지 않기",
+  subNoSysHint: "이 기기의 시스템에만 있는 글꼴이나 자막 글꼴에 없는 글자는 고른 자막 글꼴, 그다음 앱의 글꼴로 그리며 시스템 글꼴로는 그리지 않습니다.",
   // (DL1) END
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "시즌 다운로드",

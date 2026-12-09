@@ -15,14 +15,18 @@ export function otherSpelling(dir: string | null | undefined): string | null {
 // (signs, typesetting) keep theirs, as on the page (assFont.ts) —; sub-ass-override is left to the decoding settings.
 /** sub-ass-style-overrides for the user's choice ('' = none). */
 export const styleOverride = (family: string, useMineOnStyled: boolean): string => (useMineOnStyled && family ? `FontName=${family.replace(/[,=]/g, ' ')}` : '');
-/** The options for the open: the folder, the family and the styled-subtitle rule. */
-export function fontOpenOptions(family: string, dir: string | null, useMineOnStyled = false): Record<string, string> {
-  const o: Record<string, string> = {}; if (dir) o['sub-fonts-dir'] = dir; if (family) o['sub-font'] = family; o['sub-ass-style-overrides'] = styleOverride(family, useMineOnStyled); return o;
+/** libass's font provider: none while «Never use system fonts for subtitles» is on — then it reads only the fonts
+ *  folder and the video's own fonts, and a missing face or letter goes to sub-font (the user's, the placeholder, the
+ *  app's own), never to a font of the phone's system. */
+export const fontProvider = (noSystem: boolean): string => (noSystem ? 'none' : 'auto');
+/** The options for the open: the folder, the family, the styled-subtitle rule and the font provider. */
+export function fontOpenOptions(family: string, dir: string | null, useMineOnStyled = false, noSystem = true): Record<string, string> {
+  const o: Record<string, string> = {}; if (dir) o['sub-fonts-dir'] = dir; if (family) o['sub-font'] = family; o['sub-ass-style-overrides'] = styleOverride(family, useMineOnStyled); o['sub-font-provider'] = fontProvider(noSystem); return o;
 }
 /** The writes for a font change while playing, in order — the family and the rule first, the renderer rebuilt last
  *  (the folder in its other spelling); `dirNow` is the folder as mpv has it now. */
-export function fontChangeWrites(family: string, dirNow: string | null, useMineOnStyled = false): [string, string][] {
-  const w: [string, string][] = [['sub-font', family], ['secondary-sub-font', family], ['sub-ass-style-overrides', styleOverride(family, useMineOnStyled)]];
+export function fontChangeWrites(family: string, dirNow: string | null, useMineOnStyled = false, noSystem = true): [string, string][] {
+  const w: [string, string][] = [['sub-font', family], ['secondary-sub-font', family], ['sub-ass-style-overrides', styleOverride(family, useMineOnStyled)], ['sub-font-provider', fontProvider(noSystem)]];
   const alt = otherSpelling(dirNow); if (alt) w.push(['sub-fonts-dir', alt]);
   return w;
 }

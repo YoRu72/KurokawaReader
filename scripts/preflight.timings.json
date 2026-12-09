@@ -554,6 +554,8 @@
     "fontnetcheck.cjs": 10,
     "fontnetkeep.cjs": 100,
     "fontnetcat.cjs": 15,
-    "fontnetpcwin.cjs": 15
+    "fontnetpcwin.cjs": 15,
+    "fontnetlive.cjs": 45,
+    "subfallback.cjs": 2
   }
 }

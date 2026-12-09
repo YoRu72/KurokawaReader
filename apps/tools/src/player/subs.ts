@@ -103,7 +103,8 @@ export async function createAssRenderer(video: HTMLVideoElement, canvas: HTMLCan
   const base = new URL('assets/jassub/', document.baseURI).href;
   let r: JassubInst;
   try {
-    r = new J({ video, canvas, subContent: content, workerUrl: `${base}jassub-worker.js`, wasmUrl: `${base}jassub-worker.wasm`, fonts, fallbackFont: fallback?.name ?? 'liberation sans', availableFonts: { 'liberation sans': `${base}default.woff2`, ...(fallback ? { [fallback.name]: fallback.url } : {}), ...extra }, prescaleFactor: 0.8, dropAllAnimations: false,
+    // (useLocalFonts off: a font the subtitle names is never fetched from the system behind the app's resolver.)
+    r = new J({ video, canvas, subContent: content, workerUrl: `${base}jassub-worker.js`, wasmUrl: `${base}jassub-worker.wasm`, fonts, fallbackFont: fallback?.name ?? 'liberation sans', availableFonts: { 'liberation sans': `${base}default.woff2`, ...(fallback ? { [fallback.name]: fallback.url } : {}), ...extra }, prescaleFactor: 0.8, dropAllAnimations: false, useLocalFonts: false,
       // (Never drawn finer than the screen can show: the picture's height on this screen at its pixel ratio, at most twice.)
       maxRenderHeight: Math.round(Math.min(window.screen?.height || 1080, 2160) * Math.min(window.devicePixelRatio || 1, 2)) });
   } catch { return null; }

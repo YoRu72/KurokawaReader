@@ -5,6 +5,7 @@
 import { db, uid } from '../db';
 import { getSettings } from '../settings';
 import { readLocal } from './files';
+import { getPrefs, updatePrefs } from './prefs';
 
 export interface FontEntry { id: string; file: string; families: string[]; size: number }
 // (v2: the PostScript name (6) read too, and the whole folder walked — the older indexes are read again once.)
@@ -55,7 +56,15 @@ export async function library(): Promise<FontEntry[]> { return (await stored()).
 export async function removeFontWithUndo(x: FontEntry, redraw: () => void): Promise<void> {
   const [{ offerUndo }, { t }] = await Promise.all([import('../ui/undo'), import('../i18n')]);
   const hide = () => { heldFonts.add(x.id); redraw(); }; hide();
-  offerUndo(t('fontRemoved', { name: x.families[0] ?? x.file }), () => { heldFonts.delete(x.id); redraw(); }, hide, { commit: async () => { await removeFont(x.id); heldFonts.delete(x.id); } });
+  offerUndo(t('fontRemoved', { name: x.families[0] ?? x.file }), () => { heldFonts.delete(x.id); redraw(); }, hide, { commit: async () => { await removeFont(x.id); heldFonts.delete(x.id); await afterRemoval(x); } });
+}
+/** The subtitle font chosen was this one, and no other file has its family now: the choice goes back to the default
+ *  (the picker is never left on a font that is gone). */
+export async function afterRemoval(x: FontEntry): Promise<boolean> {
+  const fam = getPrefs().subFont; if (!fam || !x.families.some((n) => n.toLowerCase() === fam.toLowerCase())) return false;
+  const has = (l: { families: string[] }[]) => l.some((y) => y.families.some((n) => n.toLowerCase() === fam.toLowerCase()));
+  if (has(await library()) || has((await folderIndex().catch(() => null)) ?? [])) return false;
+  updatePrefs({ subFont: '' }); return true;
 }
 export async function addFonts(files: File[]): Promise<number> {
   const lib = await stored(); let n = 0;
@@ -155,7 +164,8 @@ export async function availableFor(ass: string): Promise<Record<string, string>>
   const out: Record<string, string> = {};
   for (const f of await library()) for (const fam of f.families) { const k = fam.toLowerCase(); if (want.has(k) && !out[k]) { const blob = await db.getFile(`font:${f.id}`); if (blob) out[k] = URL.createObjectURL(blob); } }
   // (A computer's installed fonts: a subtitle naming «Arial» or a font the user installed gets it without anything set.)
-  if (getSettings().playerSystemFonts !== false && [...want].some((k) => !out[k])) {
+  // (Not with «Never use system fonts for subtitles» on: then such a font is fetched online or drawn in the fallback.)
+  if (getSettings().playerSystemFonts !== false && getPrefs().subNoSystemFonts === false && [...want].some((k) => !out[k])) {
     for (const f of await systemFonts().catch(() => [])) for (const fam of f.families) { const k = fam.toLowerCase(); if (want.has(k) && !out[k]) { const b = await readLocal(f.path); if (b) out[k] = URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>], { type: 'font/ttf' })); } }
   }
   if (getSettings().playerFontsDir) {
