@@ -41,3 +41,21 @@ export async function missingFor(ass: string): Promise<string[]> {
   }
   return out;
 }
+
+/** The script subsets a subtitle's text needs (its events only, when it has an [Events] part), latin always: Arabic
+ *  letters → 'arabic'; kana → 'japanese'; Hangul → 'korean'; Han without kana → 'chinese-simplified'; Cyrillic,
+ *  Greek, Hebrew, Thai by their letters. Override tags ({…}) are not text. */
+export function subsetsFor(text: string): string[] {
+  const at = text.search(/^\[Events\]/im); const s = (at >= 0 ? text.slice(at) : text).replace(/\{[^}]*\}/g, '');
+  const out = new Set<string>(['latin']);
+  if (/[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/.test(s)) out.add('arabic');
+  const kana = /[぀-ヿㇰ-ㇿ]/.test(s);
+  if (kana) out.add('japanese');
+  if (/[가-힯ᄀ-ᇿ㄰-㆏]/.test(s)) out.add('korean');
+  if (!kana && /[一-鿿㐀-䶿]/.test(s)) out.add('chinese-simplified');
+  if (/[Ѐ-ӿ]/.test(s)) out.add('cyrillic');
+  if (/[Ͱ-Ͽ]/.test(s)) out.add('greek');
+  if (/[֐-׿]/.test(s)) out.add('hebrew');
+  if (/[฀-๿]/.test(s)) out.add('thai');
+  return [...out];
+}

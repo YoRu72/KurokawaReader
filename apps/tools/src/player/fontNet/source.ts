@@ -7,7 +7,11 @@ import { normFamily } from './normalise';
 /** A font's licence as its source labels it. 'trial' and 'commercial' are skipped unless the user allows them. */
 export type Licence = 'free' | 'personal' | 'trial' | 'commercial' | 'unknown';
 
-export interface SourceDef {
+/** A source of either kind: a site's pages (search page → font page → file), or an open catalogue's JSON index. */
+export type SourceDef = PageSourceDef | CatalogueSourceDef;
+
+/** What every source has: its id, its name in lists, where it lives. */
+interface SourceBase {
   /** Stable id (settings keep the order and the on/off by it). */
   id: string;
   /** The name in lists: the source's own host name (written here only, never in the strings files). */
@@ -16,6 +20,10 @@ export interface SourceDef {
   origin: string;
   /** Every host this source may be reached on (the allow-list; a redirect anywhere else is refused). */
   hosts: string[];
+}
+/** A site walked through its pages. */
+export interface PageSourceDef extends SourceBase {
+  kind?: 'page';
   /** The search address for a family (relative to `origin`, or absolute on an allowed host); `page` from 1. */
   search(name: string, page: number): string;
   /** Search pages walked at most (1 when unset). */
@@ -26,6 +34,18 @@ export interface SourceDef {
   pickFile(html: string, base: string): string | null;
   /** The licence label a font page shows. */
   licence?(html: string): Licence;
+}
+/** An open catalogue with a JSON index: the families matching a name (a list of entries with `id`, `family`,
+ *  `subsets`, `weights`, `styles`, `defSubset`, `type`…), then one entry with its files by weight → style → subset →
+ *  format. Only TrueType files are taken. Tried after the page sources unless the user moves it. */
+export interface CatalogueSourceDef extends SourceBase {
+  kind: 'catalogue';
+  /** The list address for a family (relative to `origin`). */
+  list(family: string): string;
+  /** One entry's address by its id (relative to `origin`). */
+  one(id: string): string;
+  /** The licence from an entry's `type`. */
+  licenceOf(type: unknown): Licence;
 }
 
 const anchors = (html: string): { href: string; text: string }[] => [...html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)].map((m) => ({ href: m[1], text: m[2].replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&') }));

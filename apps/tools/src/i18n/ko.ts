@@ -4265,5 +4265,9 @@ export const ko: Partial<Strings> = {
   fnNoAccess: "글꼴 폴더에 더 이상 쓸 수 없습니다. 다시 선택하세요.",
   fnCheckPc: "소스가 확인을 요청합니다 — PC에서는 아직 사용할 수 없습니다",
   fnMore: "이 글꼴의 더 보기",
+  fnReplaced: "「⁨{x}⁩」(으)로 대체됨",
+  fnNotFree: "원래 글꼴은 무료로 구할 수 없습니다",
+  fnTwins: "원래 글꼴이 없으면 비슷한 오픈 글꼴 사용",
+  fnTwinsHint: "오픈 소스에 없는 글꼴은 글자 폭이 같은 오픈 글꼴로 표시하고, 해당 행에 알려 줍니다.",
   // (DL1) END
 };

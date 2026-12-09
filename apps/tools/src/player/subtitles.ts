@@ -198,7 +198,7 @@ export function subtitlesPart(c: SubsCtx) {
   let releaseOnline: (() => void) | null = null; let stopRetry: (() => void) | null = null;
   function wantOnline(): void {
     const miss = fontReport?.missing ?? []; if (!miss.length || getSettings().onlineFonts?.enabled === false || getPrefs().subFontAss || c.gone()) return;
-    void import('./fontNet').then((m) => { if (c.gone()) return; releaseOnline?.(); releaseOnline = m.holdFonts(miss); stopRetry ??= m.retryWhenOnline(); void m.ensureFonts(miss); }).catch(() => undefined);
+    void import('./fontNet').then((m) => { if (c.gone()) return; releaseOnline?.(); releaseOnline = m.holdFonts(miss); stopRetry ??= m.retryWhenOnline(); void m.ensureFonts(miss, { text: current?.ass }); }).catch(() => undefined);
   }
   /** Whether the subtitle on now is a styled one (the page's ASS, or mpv's own ASS track). */
   const styledNow = (): boolean => { if (current) return !!current.ass; if (!mpv) return false; const sid = mpv.sid(); const tr = sid ? mpv.tracks().find((x) => x.type === 'sub' && x.id === sid) : undefined; return !!tr && /^(ass|ssa)$/i.test(tr.codec ?? ''); };

@@ -61,7 +61,9 @@ function stateWords(s: N.FamilyState): string {
   switch (s.state) {
     case 'searching': return t('fnSearching');
     case 'saved': case 'present': return s.source ? fetchedLine(s.source, s.licence) : t('fontsAtApp');
-    case 'notFound': return t('fnNotFound');
+    // (A stand-in drawn in its place — never silently; the note says why.)
+    case 'replaced': return t('fnReplaced', { x: s.twin ?? '' });
+    case 'notFound': return s.note ? `${t('fnNotFound')} · ${t('fnNotFree')}` : t('fnNotFound');
     // (A check page is the phone's only: on a computer the app's requests do not share the page window's session.)
     case 'needsUser': return isPhone() ? t('fnNeedsUser') : t('fnCheckPc');
     case 'skippedLicence': return t('fnSkipped');
@@ -90,7 +92,7 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
   const readStore = async () => { const m = new Map<string, StoredFont>(); for (const x of await N.fetchedFonts().catch(() => [])) if (!m.has(norm(x.family))) m.set(norm(x.family), x); stored = m; if (mode === 'windows') inst = await installedBySha().catch(() => new Map()); };
   // (A fetched font's own menu: save it to the fonts folder on a phone; install or uninstall it on Windows; remove.)
   const menu = (x: StoredFont, e: Event) => {
-    const m = openSheet(x.family, t('close'), { stack: true, at: e }); m.el.classList.add('kt-fn-menu');
+    const m = openSheet(x.family, t('close'), { stack: true, at: e, menu: true }); m.el.classList.add('kt-fn-menu');
     const row = (ic: string, label: string, act: string, run: () => Promise<void> | void) => h('button', { type: 'button', class: 'dest-row', 'data-act': act, onclick: () => { m.close(); void run(); } }, icon(ic), h('span', { class: 'name' }, label));
     const at = inst.get(x.sha256);
     m.body.append(h('div', { class: 'dest-list' },
@@ -121,9 +123,11 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
       const st = N.stateOf(x.name); const kept = stored.get(norm(x.name));
       const fetched = kept && x.place !== 'missing' ? fetchedLine(kept.source, kept.licence) : st && (st.state === 'saved' || (st.state === 'present' && st.source)) ? stateWords(st) : '';
       // (Where it is; for a missing one, the fallback drawn and, beneath, what the online search made of it.)
-      const where = fetched ? (mode === 'windows' && kept && inst.has(kept.sha256) ? `${fetched} · ${t('fnInstalled')}` : fetched) : word(x.place);
+      const twin = x.place === 'missing' && !fetched && st?.state === 'replaced';
+      const where = fetched ? (mode === 'windows' && kept && inst.has(kept.sha256) ? `${fetched} · ${t('fnInstalled')}` : fetched) : twin ? stateWords(st!) : word(x.place);
       const net = x.place === 'missing' && st && !fetched ? st.state : fetched ? 'saved' : '';
-      const line = x.place === 'missing' && st && !fetched ? h('small', { class: 'kt-fontdet-net', dir: 'auto', title: stateWords(st) }, st.state === 'searching' ? ring() : null, h('span', null, stateWords(st))) : null;
+      const lineText = st ? (twin ? t('fnNotFree') : stateWords(st)) : '';
+      const line = x.place === 'missing' && st && !fetched ? h('small', { class: 'kt-fontdet-net', dir: 'auto', title: lineText }, st.state === 'searching' ? ring() : null, h('span', null, lineText)) : null;
       let act: HTMLElement | null = null;
       if (kept && fetched) {
         act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-remove', onclick: () => void remove(kept) }, icon('trash'), t('remove'));
@@ -204,6 +208,7 @@ export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
     rest.hidden = !enabled();
     rest.replaceChildren(srcBox,
       sw(t('fnSkipRestricted'), t('fnSkipRestrictedHint'), prefs().skipRestricted !== false, (v) => void setPref({ skipRestricted: v }), 'skip'),
+      sw(t('fnTwins'), t('fnTwinsHint'), prefs().twins !== false, (v) => void setPref({ twins: v }), 'twins'),
       ...(desktop ? [] : [sw(t('fnWifiOnly'), t('fnWifiOnlyHint'), prefs().wifiOnly === true, (v) => void setPref({ wifiOnly: v }), 'wifi')]),
       cache, said, list);
   };

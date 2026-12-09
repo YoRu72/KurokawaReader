@@ -4265,5 +4265,9 @@ export const zh: Partial<Strings> = {
   fnNoAccess: "字体文件夹已无法写入。请重新选择。",
   fnCheckPc: "来源要求验证 — 电脑上暂不可用",
   fnMore: "此字体的更多操作",
+  fnReplaced: "已由「⁨{x}⁩」代替",
+  fnNotFree: "原字体无法免费获取",
+  fnTwins: "原字体无法获取时使用相似的开源字体",
+  fnTwinsHint: "开放来源中没有的字体将以字宽相同的开源字体显示，并在该行注明。",
   // (DL1) END
 };

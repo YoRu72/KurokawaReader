@@ -8,14 +8,17 @@
 import { fetchFrom, type FetchResult, type Net } from './fetcher';
 import { makeQueue, realClock, localKeep, type Clock, type Keep, type Queue } from './queue';
 import { makeStore, type Store } from './store';
-import { normFamily, missingFor } from './normalise';
+import { normFamily, missingFor, subsetsFor } from './normalise';
+import { twinOf } from './twins';
 import { SOURCES } from './sources';
 import type { Licence, SourceDef } from './source';
 import type { PageView } from './appNet';
 
-export type FontState = 'searching' | 'saved' | 'present' | 'notFound' | 'needsUser' | 'wrongFont' | 'tooBig' | 'offline' | 'unsupported' | 'skippedLicence' | 'failed';
-export interface FamilyState { family: string; state: FontState; source?: string; licence?: Licence; host?: string; tried: { source: string; result: FetchResult | 'paused' }[] }
-export interface OnlinePrefs { enabled: boolean; sources: { id: string; on: boolean }[]; wifiOnly: boolean; skipRestricted: boolean }
+export type FontState = 'searching' | 'saved' | 'present' | 'replaced' | 'notFound' | 'needsUser' | 'wrongFont' | 'tooBig' | 'offline' | 'unsupported' | 'skippedLicence' | 'failed';
+/** `twin`: the open stand-in drawn for it ('replaced'); `note` 'notFree': the face is on no open source (a stand-in
+ *  exists for it). */
+export interface FamilyState { family: string; state: FontState; source?: string; licence?: Licence; host?: string; twin?: string; note?: 'notFree'; tried: { source: string; result: FetchResult | 'paused' }[] }
+export interface OnlinePrefs { enabled: boolean; sources: { id: string; on: boolean }[]; wifiOnly: boolean; skipRestricted: boolean; twins: boolean }
 
 interface Deps {
   net: () => Promise<Net>; clock: Clock; keep: Keep; store: Store; sources: SourceDef[];
@@ -25,15 +28,18 @@ interface Deps {
   origins: Record<string, string>;
   /** The app's own page view (a source's check page shown to the user). */
   pageView: () => Promise<PageView>;
+  /** The player told to draw `twin` for `family` only; null where the player has no such per-family path (then no
+   *  stand-in is used, nothing is fetched for it, and the row says the original is not freely available). */
+  standIn: ((family: string, twin: string) => void) | null;
 }
 
 /** The settings with their defaults: on; every source on, in the built-in order; Wi-Fi only off; trial and commercial
- *  fonts skipped. */
+ *  fonts skipped; similar open fonts used for faces on no open source. */
 export async function onlinePrefs(): Promise<OnlinePrefs> {
   const { getSettings } = await import('../../settings'); const o = getSettings().onlineFonts ?? {};
-  return { enabled: o.enabled !== false, sources: o.sources ?? [], wifiOnly: o.wifiOnly === true, skipRestricted: o.skipRestricted !== false };
+  return { enabled: o.enabled !== false, sources: o.sources ?? [], wifiOnly: o.wifiOnly === true, skipRestricted: o.skipRestricted !== false, twins: o.twins !== false };
 }
-let prefsNow: OnlinePrefs = { enabled: true, sources: [], wifiOnly: false, skipRestricted: true };
+let prefsNow: OnlinePrefs = { enabled: true, sources: [], wifiOnly: false, skipRestricted: true, twins: true };
 /** The sources to ask, in the user's order (any not in his list after, on); those he turned off left out. */
 export function orderedSources(p: Pick<OnlinePrefs, 'sources'>, all: SourceDef[]): SourceDef[] {
   const byId = new Map(all.map((s) => [s.id, s])); const out: SourceDef[] = []; const seen = new Set<string>();
@@ -53,6 +59,9 @@ const defaults = (): Deps => ({
   familyNames: () => [], capBytes: async () => (await import('../fontDir')).capMb() * (1 << 20),
   origins: {},
   pageView: async () => (await import('./appNet')).appPageView(),
+  // (The player has no per-family font path: mpv's sub-font and style override, and the page's renderer, take one font
+  // for all or a font by its own name. So no stand-in is drawn; the note is shown.)
+  standIn: null,
 });
 let deps: Deps | null = null; let queue: Queue | null = null; let namesReady: Promise<void> | null = null;
 const D = (): Deps => (deps ??= defaults());
@@ -104,6 +113,7 @@ export async function removeFetched(ids?: string[]): Promise<number> {
 function checkAddress(host: string, family?: string): string | null {
   const d = D();
   for (const def of d.sources) {
+    if (def.kind === 'catalogue') continue;
     const origin = d.origins[def.id] ?? def.origin; let own = ''; try { own = new URL(origin).host.toLowerCase(); } catch { continue; }
     const hosts = new Set([own, ...def.hosts.map((x) => x.toLowerCase())]); if (!hosts.has(host)) continue;
     const at = Q().checkUrl(host);
@@ -153,11 +163,18 @@ export function resumeHost(host: string): void { Q().resume(host.toLowerCase());
 /** The final state when no source had the font: a check page first (the user can act), then the most telling. */
 const RANK: FontState[] = ['skippedLicence', 'wrongFont', 'tooBig', 'unsupported', 'failed', 'notFound'];
 
-async function oneFamily(family: string, force: boolean): Promise<{ state: FontState; fresh: boolean }> {
+/** The «not freely available» note for a family left not found, when a stand-in exists for it and they are on. */
+const noteOf = (family: string): Pick<FamilyState, 'note'> => (D().prefs().twins !== false && twinOf(family) ? { note: 'notFree' } : {});
+
+async function oneFamily(family: string, force: boolean, subsets?: string[]): Promise<{ state: FontState; fresh: boolean }> {
   const d = D(); const q = Q(); const key = normFamily(family); const p = d.prefs();
   const tried: FamilyState['tried'] = [];
   if (await d.store.has(family)) { await d.store.touch(family); tell({ family, state: 'present', tried }); return { state: 'present', fresh: false }; }
-  const miss = force ? null : q.missOf(key); if (miss) { tell({ family, state: miss.state as FontState, tried }); return { state: miss.state as FontState, fresh: false }; }
+  const miss = force ? null : q.missOf(key);
+  if (miss) {
+    if (miss.state === 'notFound' || miss.state === 'replaced') { const tw = await standInFor(family, tried, subsets); if (tw) return tw; tell({ family, state: 'notFound', ...noteOf(family), tried }); return { state: 'notFound', fresh: false }; }
+    tell({ family, state: miss.state as FontState, tried }); return { state: miss.state as FontState, fresh: false };
+  }
   if (!d.online() || (p.wifiOnly && d.isPhone() && d.metered())) { tell({ family, state: 'offline', tried }); return { state: 'offline', fresh: false }; }
   tell({ family, state: 'searching', tried });
   const net = q.gate(await d.net()); let needsUser = false; let pausedHost = '';
@@ -165,7 +182,7 @@ async function oneFamily(family: string, force: boolean): Promise<{ state: FontS
   for (const def of orderedSources(p, d.sources)) {
     const origin = d.origins[def.id] ?? def.origin; const host = new URL(origin).host.toLowerCase();
     if (q.paused(host)) { needsUser = true; pausedHost ||= host; tried.push({ source: def.id, result: 'paused' }); continue; }
-    const r = await fetchFrom(def, family, net, { familyNames: d.familyNames, maxBytes: 40 << 20, origin, skipRestricted: p.skipRestricted }).catch((): import('./fetcher').FetchOutcome => ({ result: 'failed', host }));
+    const r = await fetchFrom(def, family, net, { familyNames: d.familyNames, maxBytes: 40 << 20, origin, skipRestricted: p.skipRestricted, subsets }).catch((): import('./fetcher').FetchOutcome => ({ result: 'failed', host }));
     tried.push({ source: def.id, result: r.result });
     if (r.result === 'saved' && r.files?.length) {
       const s = await d.store.save(r.files, { family, source: def.id, licence: r.licence ?? 'unknown' }).catch(() => ({ state: 'failed' as const, ids: [] }));
@@ -182,28 +199,71 @@ async function oneFamily(family: string, force: boolean): Promise<{ state: FontS
   }
   if (needsUser) { tell({ family, state: 'needsUser', host: pausedHost, tried }); return { state: 'needsUser', fresh: false }; }
   const state = RANK.find((s) => seen.has(s)) ?? 'notFound';
-  q.setMiss(key, state); tell({ family, state, tried });
+  q.setMiss(key, state);
+  // (Every source said «not found»: an open stand-in, when there is one and it can be drawn for this family alone.)
+  if (state === 'notFound') { const tw = await standInFor(family, tried, subsets); if (tw) return tw; tell({ family, state, ...noteOf(family), tried }); return { state, fresh: false }; }
+  tell({ family, state, tried });
   return { state, fresh: false };
 }
+
+/** A family found nowhere drawn in its open stand-in: only with the switch on, a stand-in listed, the player able to
+ *  take it for this family alone, and the stand-in here or fetched now (as any family: the sources in order). The row
+ *  then says «replaced by», with the note. Null: none used. */
+async function standInFor(family: string, tried: FamilyState['tried'], subsets?: string[]): Promise<{ state: FontState; fresh: boolean } | null> {
+  const d = D(); const twin = twinOf(family); if (!twin || d.prefs().twins === false || normFamily(twin) === normFamily(family)) return null;
+  if (!d.standIn) return null;
+  const r = await Q().job(normFamily(twin), () => oneFamily(twin, false, subsets)).catch(() => ({ state: 'failed' as FontState, fresh: false }));
+  if (r.state !== 'saved' && r.state !== 'present') return null;
+  try { d.standIn(family, twin); } catch { return null; }
+  tell({ family, state: 'replaced', twin, note: 'notFree', tried });
+  return { state: 'replaced', fresh: r.fresh };
+}
+
+/* ---------- priority: a playing video's families first; a finished download's after them ---------- */
+let asking = 0; let idleWaiters: (() => void)[] = []; let lowChain: Promise<unknown> = Promise.resolve();
+/** Resolves once no ask at normal priority is running. */
+const idle = (): Promise<void> => (asking === 0 ? Promise.resolve() : new Promise((r) => { idleWaiters.push(r); }));
+const askDone = (): void => { if (--asking > 0) return; const w = idleWaiters; idleWaiters = []; for (const f of w) f(); };
 
 /**
  * The fonts a subtitle (its text) or a list of families needs, fetched when missing. Resolves with each family's
  * final state (none when the feature is off — then no request leaves the device). `force`: a day's miss set aside.
- * Saved fonts reach the player once, after the batch.
+ * `text`: the subtitle's text, when a list is given (a catalogue takes the subsets its letters need). `low`: in the
+ * background, one family at a time, each only once no ask at normal priority is running (a finished download's
+ * fonts wait for those a playing video needs). Saved fonts reach the player once, after the batch.
  */
-export async function ensureFonts(input: string[] | string, o: { force?: boolean } = {}): Promise<Record<string, FontState>> {
+export async function ensureFonts(input: string[] | string, o: { force?: boolean; text?: string; low?: boolean } = {}): Promise<Record<string, FontState>> {
+  if (o.low) return ensureLow(input, o);
+  asking++;
+  try { return await ensureNow(input, o); } finally { askDone(); }
+}
+async function ensureLow(input: string[] | string, o: { force?: boolean; text?: string }): Promise<Record<string, FontState>> {
+  const run = lowChain.then(async () => {
+    const out: Record<string, FontState> = {};
+    const fams = await wanted(input); if (!fams) return out;
+    for (const f of fams) { await idle(); Object.assign(out, await ensureNow([f], { ...o, text: o.text ?? (typeof input === 'string' ? input : undefined) })); }
+    return out;
+  });
+  lowChain = run.catch(() => undefined); return run;
+}
+/** The families to ask (each once), or null when the feature is off. */
+async function wanted(input: string[] | string): Promise<string[] | null> {
   // (Once: the settings read and the name-table reader loaded — also when a screen has asked the engine something first.)
   if (!namesReady) { prefsNow = await onlinePrefs(); namesReady = import('../fonts').then((F) => { D().familyNames = F.familyNames; }); }
   await namesReady;
-  if (!D().prefs().enabled) return {};
+  if (!D().prefs().enabled) return null;
   const fams = typeof input === 'string' ? await missingFor(input) : input;
   const uniq: string[] = []; const seen = new Set<string>(); for (const f of fams) { const k = normFamily(f); if (k && !seen.has(k)) { seen.add(k); uniq.push(f); } }
-  if (!uniq.length) return {};
+  return uniq;
+}
+async function ensureNow(input: string[] | string, o: { force?: boolean; text?: string }): Promise<Record<string, FontState>> {
+  const uniq = await wanted(input); if (!uniq?.length) return {};
+  const text = o.text ?? (typeof input === 'string' ? input : undefined); const subsets = text ? subsetsFor(text) : undefined;
   const release = holdFonts(uniq); const out: Record<string, FontState> = {}; let fresh = false;
   try {
     await Promise.all(uniq.map(async (f) => {
       let mine = false;
-      const r = await Q().job(normFamily(f), () => { mine = true; return oneFamily(f, !!o.force); }).catch(() => ({ state: 'failed' as FontState, fresh: false }));
+      const r = await Q().job(normFamily(f), () => { mine = true; return oneFamily(f, !!o.force, subsets); }).catch(() => ({ state: 'failed' as FontState, fresh: false }));
       out[f] = r.state; if (mine && r.fresh) fresh = true;
     }));
   } finally { release(); }

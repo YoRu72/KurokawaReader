@@ -6,7 +6,8 @@
 //   phone (412, a stubbed plugin whose folder uses the page's own rule): no folder → the chooser offered first (declined:
 //   nothing saved; accepted: saved); «Save all» with one already there and another file under the same name → counts
 //   right, the other file untouched (« (2)»); again → all already there; the row menu offers «Save to my fonts folder»;
-//   no PC action anywhere; a «needs you» row keeps «Open the check».
+//   no PC action anywhere; a «needs you» row keeps «Open the check». The row menu (both): a small menu at its ⋮ button,
+//   never a second sheet over the list.
 //   PC (1280, a stubbed Windows bridge): «Install» → «Installed» with «Uninstall»; «Install all» → counts; again → all
 //   already there; «Uninstall» → back, the cache unchanged; no phone action anywhere; a «needs you» row has no «Open the
 //   check», says the PC line and offers «Search again».
@@ -171,19 +172,29 @@ async function device(br, port, lang, kind) {
   const bad = await layoutCheck(p, '.kt-fn-group', phone ? 48 : 40); ok(`${L} settings: no small or touching controls, equal buttons`, !bad.length, bad);
   if (SHOTS && phone) await shot(p, kind, lang);
   // The Fonts list: a fetched row's menu; a «needs you» row.
-  const rep = { found: { 'hazel made up': { kind: 'folder', refs: ['db:x'] } }, missing: ['Cedar Made Up'], counts: {}, asked: ['Hazel Made Up', 'Cedar Made Up'] };
-  await p.evaluate(() => window.__ktFontNet._tell({ family: 'Cedar Made Up', state: 'needsUser', host: 'source.invalid', tried: [] }));
+  const rep = { found: { 'hazel made up': { kind: 'folder', refs: ['db:x'] } }, missing: ['Cedar Made Up', 'Birch Made Up', 'Elm Made Up'], counts: {}, asked: ['Hazel Made Up', 'Cedar Made Up', 'Birch Made Up', 'Elm Made Up'] };
+  await p.evaluate(() => { const N = window.__ktFontNet; N._tell({ family: 'Cedar Made Up', state: 'needsUser', host: 'source.invalid', tried: [] }); N._tell({ family: 'Birch Made Up', state: 'replaced', twin: 'Oak Open', note: 'notFree', tried: [] }); N._tell({ family: 'Elm Made Up', state: 'notFound', note: 'notFree', tried: [] }); });
   const openList = async () => { await p.evaluate((r) => window.__ktFontNet.openList(r), rep); await p.waitForSelector('.kt-fn-sheet .kt-fontdet-row', { timeout: 5000 }); await p.waitForTimeout(300); };
   const closeList = async () => { await p.evaluate(() => document.querySelector('.kt-fn-sheet .sheet-head .icon-btn')?.click()); await p.waitForFunction(() => !document.querySelector('.kt-fn-sheet'), null, { timeout: 3000 }).catch(() => undefined); };
   await openList();
-  const R = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.kt-fn-sheet .kt-fontdet-row')].map((r) => [r.dataset.family, { acts: [...r.querySelectorAll('[data-act]')].map((x) => x.dataset.act), line: r.querySelector('.kt-fontdet-net')?.textContent || '' }])));
+  const R = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.kt-fn-sheet .kt-fontdet-row')].map((r) => [r.dataset.family, { acts: [...r.querySelectorAll('[data-act]')].map((x) => x.dataset.act), line: r.querySelector('.kt-fontdet-net')?.textContent || '', where: r.querySelector('.kt-fontdet-where')?.textContent || '' }])));
   ok(`${L} list: the fetched row has «Remove» and its menu`, R['Hazel Made Up']?.acts.join() === 'fn-remove,fn-more', R['Hazel Made Up']);
   if (phone) ok(`${L} list: «needs you» keeps «Open the check»`, R['Cedar Made Up']?.acts.join() === 'fn-check', R['Cedar Made Up']);
   else ok(`${L} list: «needs you» on PC — no «Open the check», the PC line, «Search again»`, R['Cedar Made Up']?.acts.join() === 'fn-again' && (lang !== 'en' || R['Cedar Made Up'].line === 'The source asks for a check — not available on PC yet') && (lang !== 'ar' || /الحاسوب/.test(R['Cedar Made Up'].line)), R['Cedar Made Up']);
+  // (A stand-in is never silent: the row names it and says why; a face with a stand-in left not found says why too.)
+  const repl = lang === 'en' ? 'Replaced by «\u2068Oak Open\u2069»' : 'حلَّ محلَّه «\u2068Oak Open\u2069»'; const nf = lang === 'en' ? 'The original is not freely available' : 'الخطُّ الأصلي غير متاح مجانًا';
+  ok(`${L} list: a stand-in row says «replaced by» and the note`, R['Birch Made Up']?.where === repl && R['Birch Made Up']?.line === nf, R['Birch Made Up']);
+  ok(`${L} list: a face left not found says the original is not freely available`, R['Elm Made Up']?.line.includes(nf), R['Elm Made Up']);
   const lb = await layoutCheck(p, '.kt-fn-sheet', phone ? 48 : 40); ok(`${L} list: no small or touching controls`, !lb.length, lb);
   await click('.kt-fn-sheet [data-family="Hazel Made Up"] [data-act="fn-more"]'); await p.waitForSelector('.kt-fn-menu .dest-row', { timeout: 5000 }); await p.waitForTimeout(300);
   const menu = await p.evaluate(() => [...document.querySelectorAll('.kt-fn-menu [data-act]')].map((x) => x.dataset.act));
   ok(`${L} row menu: ${menu.join(', ')}`, phone ? menu.join() === 'fn-save,fn-remove' : menu.join() === 'fn-install,fn-remove', menu);
+  // (A small menu beside its ⋮ button, on phone and PC — never a second sheet stacked on the list. Its place is checked on
+  // the phone: on PC the settings walk above (scrolled into view) moved the frameless window's body, so the list itself is off
+  // the screen here.)
+  const mg = await p.evaluate(() => { const m = document.querySelector('.kt-fn-menu').getBoundingClientRect(); const b = document.querySelector('.kt-fn-sheet [data-family="Hazel Made Up"] [data-act="fn-more"]').getBoundingClientRect();
+    return { m: [m.left, m.top, m.right, m.bottom].map(Math.round), b: [b.left, b.top, b.bottom].map(Math.round), menu: document.querySelector('.kt-fn-menu').classList.contains('as-menu'), sheets: document.querySelectorAll('.sheet:not(.as-menu)').length, w: Math.round(m.width), vw: innerWidth, near: Math.min(Math.abs(m.top - b.bottom), Math.abs(m.bottom - b.top)), inside: m.left >= 0 && m.right <= innerWidth && m.top >= 0 && m.bottom <= innerHeight }; });
+  ok(`${L} row menu: a small menu at its button, not a second sheet (${JSON.stringify(mg)})`, mg.menu && mg.sheets === 1 && mg.w <= 340 && mg.w < mg.vw * 0.9 && (!phone || (mg.near <= 12 && mg.inside)), mg);
   if (SHOTS && phone) await p.screenshot({ path: path.join(SHOTS, `row-menu-p412-${lang}.png`) });
   if (phone) {
     await click('.kt-fn-menu [data-act="fn-save"]'); await p.waitForTimeout(800);

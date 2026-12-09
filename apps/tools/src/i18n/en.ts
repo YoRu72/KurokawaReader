@@ -5358,6 +5358,10 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   fnNoAccess: "The fonts folder can no longer be written to. Choose it again.",
   fnCheckPc: "The source asks for a check — not available on PC yet",
   fnMore: "More for this font",
+  fnReplaced: "Replaced by «⁨{x}⁩»",
+  fnNotFree: "The original is not freely available",
+  fnTwins: "Use similar open fonts when the original is not available",
+  fnTwinsHint: "A face on no open source is drawn in an open font of the same widths, and its row says so.",
   // (DL1) END
 } as const;
 
