@@ -38,6 +38,9 @@ export interface Settings {
   /** The interface's font pair (theme/uiFont.ts; unset: the app's own Inter and Sultan) and a font of the reader's own
    *  over it (a family of the app's fonts). */
   uiFontPair?: string; uiFontOwn?: string;
+  /** The font one's own AniList profile page is shown in, in this app (views/aniProfileFont.ts): a Google Fonts family;
+   *  unset: the app's font. */
+  profileFont?: string;
   /** A computer: the animated background (theme/animbg.ts) — off unless chosen —, how much it moves, and the seed its
    *  shapes and places come from (fixed: the same background each start). */
   animBg?: 'off' | 'match' | 'drift' | 'flow' | `scene:${string}`; animBgLevel?: 'full' | 'reduced' | 'still'; animBgSeed?: number;

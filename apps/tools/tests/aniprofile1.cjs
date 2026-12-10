@@ -68,7 +68,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await p.goto(web.base + '#/anime?tab=user'); await p.waitForSelector('.ap-side'); await p.waitForSelector('.ap-watch');
       const side = await p.$$eval('.ap-side-item', (x) => x.map((b) => b.getAttribute('aria-current')));
       ok('computer: the sections down the side, Overview current', side.length === 7 && side[0] === 'page', side);
-      ok('computer: Edit, Find a user, Notifications by the name', (await p.$$('.ap-pcacts > *')).length === 3);
+      ok('computer: Edit, Find a user, Notifications, More (the profile font) by the name', (await p.$$('.ap-pcacts > *')).length === 4 && !!(await p.$('.ap-pcacts .ap-more')));
       await p.click('.al-ava-btn', { button: 'right' }).catch(() => undefined);
       ok('computer: no page errors', !p.errors.length, p.errors); await ctx.close(); }
     // ---- the computer's rail: the profile button shows the AniList picture while signed in

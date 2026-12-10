@@ -12,6 +12,7 @@ import * as al from '../anilist';
 import * as P from '../anime/alProfile';
 import { netLoad, scope } from './animeNet';
 import { ready } from '../anime/listCache';
+import { getSettings } from '../settings';
 import { styles, ava, cover, bidi, ago, num, ic, isPc, SECTIONS, type Section, type Ctx } from './aniProfileUi';
 
 type View = HTMLElement & { dispose?: () => void };
@@ -136,7 +137,11 @@ function profilePage(q?: string): View {
   let section: Section = (SECTIONS.find((s) => s[0] === secRaw)?.[0]) ?? 'overview';
   let built: { hero: HTMLElement; tabs: HTMLElement; side: HTMLElement | null; sec: HTMLElement } | null = null;
   let user: P.PUser | null = null; let secScope = scope(); let io: IntersectionObserver | null = null;
-  v.dispose = () => { sc.stop(); secScope.stop(); io?.disconnect(); };
+  // (One's own page in the profile font while it is shown — views/aniProfileFont.ts, loaded only when there is one.)
+  let fontOff: () => void = () => undefined; let shut = false;
+  const setFont = (f: string | undefined, onFail?: () => void) => { if (!me || (!f && !v.classList.contains('ap-font'))) return; void import('./aniProfileFont').then((m) => { if (shut) return; fontOff(); fontOff = m.applyFont(v, f, onFail); }); };
+  setFont(getSettings().profileFont);
+  v.dispose = () => { shut = true; fontOff(); sc.stop(); secScope.stop(); io?.disconnect(); };
   const ctx = (): Ctx => ({ me, user: user!, pc, signal: secScope.next(), go: (s, sub) => open(s, sub), refresh: () => load() });
   const open = (s: Section, sub?: string) => {
     section = s; if (!built || !user) return;
@@ -166,18 +171,21 @@ function profilePage(q?: string): View {
     const row = (i: string, l: string, f: () => void) => h('button', { type: 'button', class: 'ap-qm-row', role: 'menuitem', onclick: () => { sh.close(); f(); } }, icon(i), h('span', null, l));
     sh.body.append(h('div', { class: 'ap-qm', role: 'menu' }, row('external', t('apOpenOnAniList'), () => void openExternal(u.url)),
       row('copy', t('apCopyLink'), () => void navigator.clipboard?.writeText(u.url).then(() => toast(t('apLinkCopied')), () => toast(u.url))),
-      ...(al.linked() ? [row('swap', t('apCompare'), () => navigate(`/anime?tab=compare&q=${encodeURIComponent(u.name)}`))] : [])));
+      ...(al.linked() && !me ? [row('swap', t('apCompare'), () => navigate(`/anime?tab=compare&q=${encodeURIComponent(u.name)}`))] : [])));
+    // (One's own page: its font first.)
+    if (me) sh.body.firstElementChild!.prepend(row('type', t('apFont'), () => void import('./aniProfileFont').then((m) => m.fontSheet((f) => setFont(f, () => toast(t('apFontFailed'), 'error'))))));
   };
+  const moreBtn = (u: P.PUser, cls: string) => h('button', { type: 'button', class: `${cls} ap-more`, 'aria-label': t('apMore'), 'aria-haspopup': 'menu', onclick: (e: Event) => moreMenu(u, e) }, icon('more'));
   const hero = (u: P.PUser): HTMLElement => {
     const back = h('button', { type: 'button', class: 'ap-round back', 'aria-label': t('back'), onclick: () => goBack('/anime') }, icon('back'));
-    const tools = me ? [h('button', { type: 'button', class: 'ap-round', 'aria-label': t('apFindUser'), onclick: () => openFindUser() }, icon('search')), h('button', { type: 'button', class: 'ap-round', 'aria-label': t('apNotifications'), onclick: (e: Event) => openNotifications(e.currentTarget as HTMLElement) }, icon('bell'))]
+    const tools = me ? [h('button', { type: 'button', class: 'ap-round', 'aria-label': t('apFindUser'), onclick: () => openFindUser() }, icon('search')), h('button', { type: 'button', class: 'ap-round', 'aria-label': t('apNotifications'), onclick: (e: Event) => openNotifications(e.currentTarget as HTMLElement) }, icon('bell')), moreBtn(u, 'ap-round')]
       : [h('button', { type: 'button', class: 'ap-round', 'aria-label': t('apMore'), 'aria-haspopup': 'menu', onclick: (e: Event) => moreMenu(u, e) }, icon('more'))];
     const banner = h('div', { class: 'ap-banner', style: u.banner ? { backgroundImage: `url("${u.banner.replace(/"/g, '%22')}")` } : undefined });
     const badges = [...(u.donator ? [h('span', { class: 'ap-badge' }, u.badge && u.badge !== 'Donator' ? bidi(u.badge) : t('apDonator'))] : []), ...(!me && u.isFollower ? [h('span', { class: 'ap-badge follows' }, t('apFollowsYou'))] : [])];
     const name = h('div', { class: 'ap-name' }, h('h1', null, bidi(u.name)), ...badges);
     const figs: [string, string][] = [[num(u.stats.count), t('apTitles')], [num(Number((u.stats.minutes / 1440).toFixed(1))), t('apDaysWatched')], [P.mean100(u.stats.mean), t('apMeanScore')]];
     if (pc) {
-      const acts = me ? [h('button', { type: 'button', class: 'btn', onclick: () => void openExternal(`${SITE}/settings`) }, icon('pencil'), t('apEdit')), h('button', { type: 'button', class: 'ap-round flat', 'aria-label': t('apFindUser'), onclick: () => openFindUser() }, icon('search')), h('button', { type: 'button', class: 'ap-round flat', 'aria-label': t('apNotifications'), onclick: (e: Event) => openNotifications(e.currentTarget as HTMLElement) }, icon('bell'))]
+      const acts = me ? [h('button', { type: 'button', class: 'btn', onclick: () => void openExternal(`${SITE}/settings`) }, icon('pencil'), t('apEdit')), h('button', { type: 'button', class: 'ap-round flat', 'aria-label': t('apFindUser'), onclick: () => openFindUser() }, icon('search')), h('button', { type: 'button', class: 'ap-round flat', 'aria-label': t('apNotifications'), onclick: (e: Event) => openNotifications(e.currentTarget as HTMLElement) }, icon('bell')), moreBtn(u, 'ap-round flat')]
         : [followBtn(u), ...(al.linked() ? [h('button', { type: 'button', class: 'btn ap-btn-out', onclick: () => navigate(`/anime?tab=compare&q=${encodeURIComponent(u.name)}`) }, icon('swap'), t('apCompare'))] : []), h('button', { type: 'button', class: 'ap-round flat', 'aria-label': t('apMore'), 'aria-haspopup': 'menu', onclick: (e: Event) => moreMenu(u, e) }, icon('more'))];
       return h('div', { class: 'ap-hero' }, banner, h('div', { class: 'ap-hero-top' }, back), h('div', { class: 'ap-id' }, ava(u), h('div', { class: 'ap-idtext' }, name, h('div', { class: 'ap-figline' }, ...figs.map(([n, l]) => h('span', null, h('b', null, n), ' ', l))), bioEl(u)), h('div', { class: 'ap-pcacts' }, ...acts)));
     }
