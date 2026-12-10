@@ -108,7 +108,7 @@ const until = async (what, fn, ms = 15000) => { const end = Date.now() + ms; for
   setAddons([entry('fx-a', '1.3', mod('1.3'), { name: 'Fixture A' })]);
   await checkNow(p);
   await until('updated', async () => (await idb(p, 'meta', 'addon-version:fx-a')) === '1.3');
-  const toastText = await p.waitForSelector('.toast').then((t) => t.textContent()).catch(() => '');
+  const toastText = await p.waitForFunction(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).find((x) => /Updated/.test(x)), null, { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => p.$eval('.toast', (t) => t.textContent).catch(() => ''));
   ok('a newer version with a good checksum is swapped in by itself', (await idb(p, 'files', 'addon:fx-a'))?.includes("'1.3'") && !(await idb(p, 'files', 'addon-next:fx-a')));
   ok('…with one quiet notice «Updated: Fixture A 1.2 → 1.3»', /Updated: .*Fixture A.*1\.2 → 1\.3/.test(toastText), toastText);
   let row = await addonsView(p);
