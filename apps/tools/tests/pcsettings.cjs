@@ -46,7 +46,7 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     check(`${lang}: nothing found says so`, (await p.isVisible('.kset-rail-empty')) && (await p.$$('.kset-rail-results .kset-rail-kid')).length === 0);
     await p.keyboard.press('Escape'); await p.waitForTimeout(150); v = await shown();
     check(`${lang}: Escape lets the search go, the bands back`, (await p.inputValue('.settings-search')) === '' && v.length === 1 && v[0] === 'downloads' && (await p.isVisible('.kset-rail-band')) && !(await p.isVisible('.kset-rail-results')), v);
-    await p.fill('.settings-search', lang === 'ar' ? 'تخزينٌ مؤقّت مخصَّص' : 'buffer'); await p.waitForTimeout(200); await p.press('.settings-search', 'Enter'); await p.waitForTimeout(300); v = await shown();
+    await p.fill('.settings-search', lang === 'ar' ? 'حجم التخزين المؤقّت' : 'buffer'); await p.waitForTimeout(200); await p.press('.settings-search', 'Enter'); await p.waitForTimeout(300); v = await shown();
     const jumped = await p.evaluate(() => ({ lit: !!document.querySelector('.kset-jumped'), hash: location.hash, sub: [...document.querySelectorAll('.set-sub:not([hidden])')].map((x) => x.dataset.sub) }));
     check(`${lang}: Enter opens the first find, lit in the accent`, v[0] === 'player' && jumped.lit && /#\/settings\/player\/[a-z]+$/.test(jumped.hash) && jumped.sub.length === 1, { v, jumped });
     // (The Player's sub-groups: each a page, its name the title, its address kept.)

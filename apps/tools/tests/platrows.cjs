@@ -1,13 +1,14 @@
 // node tests/platrows.cjs : Settings → Player read row by row on a computer (the desktop shell, 1280) and on a phone
 // (Android, 412), every sub-group and the player's own preferences: the rows that only concern a phone (its system bars,
 // its turn, its floating window, the brightness a finger sets, two fingers' zoom, the Videos tab of the phone's videos,
-// the «Upright only» tools) never on the computer; the rows that only concern a computer (the outside mpv when the
-// in-app player fails) never on the phone; the rows both share on both. Prints the rows of each.
+// the «Upright only» tools) never on the computer; the rows that only concern a computer (mpv's log) never on the phone;
+// the rows both share on both; the outside-mpv fallback switch on neither (mpv is the computer's only player). Prints the rows of each.
 const { chromium } = require('playwright'); const F = require('./homefix.cjs');
 let fails = 0, passes = 0; const ok = (name, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + name + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 600))); };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 300000).unref();
 const PHONE_ONLY = ['System bars while playing', 'Orientation', 'Floating window when leaving', 'Remember the brightness', 'Pinch to zoom', 'Pan the picture when zoomed', 'The Videos tab', 'Rotate for full screen', 'Upright only (portrait)', 'Swipe for volume'];
-const PC_ONLY = ['Use mpv when the in-app player fails'];
+const PC_ONLY = ["mpv's log"];
+const GONE = ['Use mpv when the in-app player fails'];
 const BOTH = ['Keep the screen on', 'Play on in the background', 'Swipe to seek', 'Double-tap seek (s)'];
 
 (async () => {
@@ -42,6 +43,7 @@ const BOTH = ['Keep the screen on', 'Play on in the background', 'Swipe to seek'
   }
   for (const r of PHONE_ONLY) { ok(`phone-only «${r}»: not on the computer`, !got.pc.includes(r)); ok(`phone-only «${r}»: on the phone`, got.phone.includes(r)); }
   for (const r of PC_ONLY) { ok(`computer-only «${r}»: on the computer`, got.pc.includes(r)); ok(`computer-only «${r}»: not on the phone`, !got.phone.includes(r)); }
+  for (const r of GONE) ok(`«${r}»: on neither`, !got.pc.includes(r) && !got.phone.includes(r));
   for (const r of BOTH) ok(`«${r}»: on both`, got.pc.includes(r) && got.phone.includes(r));
   // (AN3-E) Settings → Downloads: the folder layout's rows on a computer; on a phone only the note under its own folder setting.
   for (const kind of ['pc', 'phone']) {
