@@ -538,6 +538,7 @@ fn main() {
                 b = b.background_color(tauri::utils::config::Color(r, g, bl, 255));
             }
             b.build()?;
+            mpvwin::at_start(&handle);
             // (Stage P6 part: the icon of the user's choosing put on again — window, taskbar, shortcuts, entry.)
             appicon::at_start(&handle);
             // (The original system: a portable copy's AppUserModelID, a Mac's notice delegate — before this launch's

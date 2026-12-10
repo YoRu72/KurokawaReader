@@ -22,7 +22,7 @@ mod wnd;
 #[cfg(target_os = "linux")]
 #[path = "x11.rs"]
 mod wnd;
-use wnd::{install_erase_guard, main_wid, position_embedded_mpv_child, set_webview_transparent};
+use wnd::{install_erase_guard, main_wid, position_embedded_mpv_child, set_fullscreen_state, set_webview_transparent};
 
 // ---------- libmpv, loaded at run time (client.h) ----------
 
@@ -861,7 +861,15 @@ pub fn rect(app: &AppHandle, o: &Value) -> Result<(), String> {
 
 /// The window changed (moved, resized, another screen's scale, back to the front) while mpv plays: the child put again
 /// on the page's last rectangle now, and the page asked for its rectangle anew (its size in CSS pixels may have changed).
+/// At start: the main window's guard (erases during a move or resize, the maximised clamp and the taskbar gap).
+pub fn at_start(app: &AppHandle) {
+    install_erase_guard(app);
+}
+
 pub fn window_changed(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        set_fullscreen_state(w.is_fullscreen().unwrap_or(false));
+    }
     if session_mpv().is_err() {
         return;
     }
