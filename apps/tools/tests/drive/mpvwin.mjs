@@ -1,0 +1,421 @@
+// PC mpv driven end to end in the REAL Windows app (the Tauri build, WebView2, the real libmpv-2.dll) — preflight.yml's
+// «Windows drive» job (workflow_dispatch input windrive). The app is started with WebView2's remote debugging on and a
+// fresh web profile, Playwright attaches over CDP, and the page is driven by its own state; the pictures are of the WHOLE
+// desktop (mpv draws into a native child window under the web view — the page's own picture never has it), taken and
+// measured by winhelp.ps1, which also moves and clicks the real mouse, places the window and changes the display.
+//
+//   node tests/drive/mpvwin.mjs --exe <dir>/kurokawa-tools.exe --media <test.mp4> [--ass <test.ass>] --out <dir>
+//        [--phase main|pack|all] [--pack-exe <exe without a DLL beside it>] [--pack <dir with the mpv pack's .gz + .packpart.json>]
+//   KT_PW_DIR: a folder whose node_modules has playwright-core. KT_DRIVE_WIPE=1: the app's data folders
+//   (%APPDATA%\app.kurokawa.tools, %LOCALAPPDATA%\app.kurokawa.tools) removed before each start — CI only, never on a PC
+//   whose data matters. Writes <out>/results.json, <out>/summary.md, the pictures, the app's and mpv's logs.
+// Exit 1 when a required step failed.
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, all) => (v.startsWith('--') ? [...a, [v.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : '1']] : a), []));
+const OUT = path.resolve(args.out || 'windrive-out'); fs.mkdirSync(OUT, { recursive: true });
+const MEDIA = path.resolve(args.media || ''); const ASS = args.ass ? path.resolve(args.ass) : '';
+const PHASE = args.phase || 'all';
+const require = createRequire(path.join(path.resolve(process.env.KT_PW_DIR || '.'), 'x.js'));
+const { chromium } = require('playwright-core');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (s) => { console.log(s); fs.appendFileSync(path.join(OUT, 'drive.log'), s + '\n'); };
+
+// ---- results ----
+const results = [];
+const record = (step, ok, note = '', shot = '', required = true) => { results.push({ step, ok, note: String(note).slice(0, 400), shot, required }); log(`${ok ? 'PASS' : ok === null ? 'INFO' : 'FAIL'} ${step}${note ? ' — ' + note : ''}${shot ? ' [' + shot + ']' : ''}`); };
+async function step(name, fn, required = true) {
+  try { const r = (await fn()) || {}; record(name, r.ok !== false, r.note || '', r.shot || '', required); return r; }
+  catch (e) { record(name, false, e && e.message ? e.message.split('\n')[0] : String(e), '', required); return { ok: false, error: e }; }
+}
+const must = (c, what) => { if (!c) throw new Error(what); };
+
+// ---- the PowerShell helper ----
+const ps = spawn(fs.existsSync('C:\\Program Files\\PowerShell\\7\\pwsh.exe') ? 'pwsh' : 'powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, 'winhelp.ps1')], { stdio: ['pipe', 'pipe', 'pipe'] });
+let psBuf = ''; const psWait = [];
+ps.stdout.on('data', (d) => { psBuf += d; let i; while ((i = psBuf.indexOf('\n')) >= 0) { const l = psBuf.slice(0, i).trim(); psBuf = psBuf.slice(i + 1); if (!l) continue; const w = psWait.shift(); if (w) w(l); } });
+ps.stderr.on('data', (d) => log('   [winhelp] ' + String(d).trim()));
+const win = (q) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('winhelp timeout: ' + q.op)), 60000); psWait.push((l) => { clearTimeout(t); try { const j = JSON.parse(l); if (j.error) rej(new Error('winhelp ' + q.op + ': ' + j.error)); else res(j); } catch (e) { rej(new Error('winhelp answer: ' + l.slice(0, 200))); } }); ps.stdin.write(JSON.stringify(q) + '\n'); });
+
+// ---- the app ----
+let app = null; // { proc, browser, page, port, errors, n }
+let launches = 0;
+function wipe() {
+  if (process.env.KT_DRIVE_WIPE !== '1') return;
+  for (const base of [process.env.APPDATA, process.env.LOCALAPPDATA]) { if (!base) continue; const d = path.join(base, 'app.kurokawa.tools'); try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { log('   wipe ' + d + ': ' + e.message); } }
+}
+async function launch(exe, label, initScript) {
+  launches++;
+  const port = 9300 + launches;
+  const udf = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-wv2-'));
+  const logf = fs.openSync(path.join(OUT, `app-${launches}-${label}.log`), 'w');
+  const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, WEBVIEW2_USER_DATA_FOLDER: udf, RUST_BACKTRACE: '1' };
+  const proc = spawn(exe, [], { env, cwd: path.dirname(exe), stdio: ['ignore', logf, logf] });
+  proc.on('exit', (c) => log(`   app (${label}) exited ${c}`));
+  let browser = null;
+  for (let i = 0; i < 120 && !browser; i++) { try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 5000 }); } catch { await sleep(500); } }
+  must(browser, 'no CDP endpoint on port ' + port);
+  let page = null;
+  for (let i = 0; i < 60 && !page; i++) { for (const c of browser.contexts()) for (const p of c.pages()) { if (/index\.html|tauri\.localhost|^tauri:/.test(p.url()) && !page) page = p; } if (!page) await sleep(500); }
+  must(page, 'no app page among ' + browser.contexts().flatMap((c) => c.pages().map((p) => p.url())).join(', '));
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`${m.type()}: ${m.text()}`.slice(0, 500)); });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + String(e.message || e).slice(0, 500)));
+  if (initScript) { await page.context().addInitScript(initScript); await page.reload(); }
+  app = { proc, browser, page, port, errors, n: launches, label };
+  await page.waitForFunction(() => !!window.kurokawaTools && !!document.querySelector('.nav-rail'), null, { timeout: 60000 });
+  return app;
+}
+async function quit() {
+  if (!app) return;
+  fs.writeFileSync(path.join(OUT, `console-${app.n}-${app.label}.txt`), app.errors.join('\n') + '\n');
+  try { await app.browser.close(); } catch { /* gone */ }
+  try { app.proc.kill(); } catch { /* gone */ }
+  await sleep(1500);
+  // (mpv's own log: the shell writes it into its data folder, mpvwin/imp.rs.)
+  const ml = path.join(process.env.APPDATA || '', 'app.kurokawa.tools', 'mpv.log');
+  if (fs.existsSync(ml)) fs.copyFileSync(ml, path.join(OUT, `mpv-${app.n}-${app.label}.log`));
+  app = null;
+}
+const ev = (fn, arg) => app.page.evaluate(fn, arg);
+const get = (name) => ev(async (n) => { try { const r = await window.kurokawaTools.mpvGet({ name: n }); return r.value; } catch (e) { return 'ERR ' + e; } }, name);
+
+// ---- geometry: the page's CSS pixels on the desktop ----
+async function geom() {
+  const w = await win({ op: 'windows', pid: app.proc.pid });
+  const tops = w.tops || [];
+  const top = tops.filter((t) => /Kurokawa Tools/.test(t.title)).sort((a, b) => b.client.w * b.client.h - a.client.w * a.client.h)[0] || tops[0];
+  must(top, 'no window of the app');
+  const kids = top.kids || [];
+  const mpv = kids.find((k) => /^mpv/.test(k.cls) && k.visible) || kids.find((k) => /^mpv/.test(k.cls));
+  const dpr = await ev(() => window.devicePixelRatio);
+  return { screen: w.screen, top, mpv, kids, dpr };
+}
+const toScreen = (g, r) => ({ x: Math.round(g.top.client.x + r.left * g.dpr), y: Math.round(g.top.client.y + r.top * g.dpr), w: Math.round(r.width * g.dpr), h: Math.round(r.height * g.dpr) });
+const cssRect = (sel) => ev((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; }, sel);
+const inner = (r, f) => ({ x: Math.round(r.x + r.w * (1 - f) / 2), y: Math.round(r.y + r.h * (1 - f) / 2), w: Math.round(r.w * f), h: Math.round(r.h * f) });
+let shotN = 0;
+async function shot(name, regions) { shotN++; const f = path.join(OUT, `${String(shotN).padStart(2, '0')}-${name}.png`); const r = await win({ op: 'shot', file: f, regions: regions || {} }); return { file: path.basename(f), regions: r.regions || {} }; }
+const diff = (a, b) => { if (!a || !b || !a.v || !b.v) return 0; let s = 0; for (let i = 0; i < a.v.length; i++) s += Math.abs(a.v[i] - b.v[i]); return s / a.v.length; };
+const picture = (r) => !!r && (r.sd > 6 || r.colours > 12);
+// (mpv's window on the page's video rectangle, in real pixels, within a few pixels.)
+async function placeCheck() {
+  const g = await geom(); const vr = await cssRect('.kt-mpv-video'); must(vr, 'no .kt-mpv-video'); must(g.mpv, 'no mpv child window (children: ' + g.kids.map((k) => k.cls).join(', ') + ')');
+  const want = toScreen(g, vr); const got = g.mpv.rect;
+  const off = Math.max(Math.abs(want.x - got.x), Math.abs(want.y - got.y), Math.abs(want.w - got.w), Math.abs(want.h - got.h));
+  return { ok: off <= 3, g, want, got, off, note: `page video ${JSON.stringify(want)} vs mpv window ${JSON.stringify(got)} (dpr ${g.dpr}, window dpi ${g.top.dpi}, screen ${g.screen.w}x${g.screen.h})` };
+}
+
+// ---- the page ----
+const dirOf = (p) => path.dirname(p); const nameOf = (p) => path.basename(p);
+const fileSel = (p) => '.files-name[title="' + nameOf(p).replace(/"/g, '\\"') + '"]';
+async function settings(extra) {
+  await ev((x) => { localStorage.setItem('kr.lang', 'en'); const s = JSON.parse(localStorage.getItem('kt.settings') || '{}'); s.playerWith = 'app'; s.addons = Array.from(new Set((s.addons || []).concat('player'))); Object.assign(s, x); localStorage.setItem('kt.settings', JSON.stringify(s)); }, extra);
+}
+async function toFiles() {
+  await ev((d) => { location.hash = '#/files?p=' + encodeURIComponent(d); location.reload(); }, dirOf(MEDIA));
+  await sleep(1500);
+  await app.page.waitForFunction(() => !!window.kurokawaTools && !!document.querySelector('.nav-rail'), null, { timeout: 30000 });
+  await app.page.waitForSelector(fileSel(MEDIA), { timeout: 30000 });
+  await ev(() => { window.__packProg = []; if (window.kurokawaTools.onPackProgress) window.kurokawaTools.onPackProgress((p) => window.__packProg.push(p)); });
+}
+async function openVideo() {
+  await ev(() => { window.__mpvEv = []; window.kurokawaTools.onMpv((e) => window.__mpvEv.push(e)); });
+  await app.page.click(fileSel(MEDIA));
+}
+const mpvEvent = (name, ms) => app.page.waitForFunction((n) => document.documentElement.classList.contains('kt-mpv-on') && (window.__mpvEv || []).some((e) => e.event === n), name, { timeout: ms });
+const sheets = () => ev(() => Array.from(document.querySelectorAll('.sheet, .get-card, [role=dialog]')).map((e) => e.textContent.replace(/\s+/g, ' ').trim().slice(0, 200)));
+const toasts = () => ev(() => Array.from(document.querySelectorAll('.toast')).map((e) => e.textContent.trim()));
+async function wakeAt(x, y) { await win({ op: 'move', x: x - 7, y: y - 5 }); await sleep(80); await win({ op: 'move', x, y }); }
+async function closePlayer() { await ev(() => { const b = document.querySelector('.pcx-back'); if (b) b.click(); }); await sleep(2000); }
+
+// ================= main: the DLL beside the program =================
+async function main(exe) {
+  wipe();
+  await step('launch (WebView2 + CDP)', async () => { await launch(exe, 'main'); return { note: `pid ${app.proc.pid}, CDP ${app.port}, ${await app.page.url()}` }; });
+  if (!app) return;
+  const g0 = await geom().catch(() => null);
+  if (g0) { await win({ op: 'front', hwnd: g0.top.hwnd }).catch(() => {}); log('   window ' + JSON.stringify(g0.top.rect) + ' client ' + JSON.stringify(g0.top.client) + ' dpi ' + g0.top.dpi + ' screen ' + JSON.stringify(g0.screen)); }
+  await step('home (desktop picture)', async () => ({ shot: (await shot('home')).file }), false);
+  await step('mpvAvailable (libmpv-2.dll beside the exe)', async () => { const av = await ev(() => window.kurokawaTools.mpvAvailable()); must(av && av.available, JSON.stringify(av)); return { note: JSON.stringify(av) }; });
+  await settings({ pcEngine: 'mpv' });
+  await toFiles();
+  let played = await step('open in mpv → first frame', async () => {
+    await openVideo();
+    await mpvEvent('restart', 30000);
+    const t1 = Number(await get('time-pos')); await sleep(2000); const t2 = Number(await get('time-pos'));
+    must(t2 > t1, `time did not advance: ${t1} → ${t2}`);
+    return { note: `time-pos ${t1.toFixed(2)} → ${t2.toFixed(2)}; duration ${await get('duration')}` };
+  });
+  if (played.ok === false) { await shot('open-failed'); await quit(); return; }
+  await step('engine facts (vo, hwdec, audio)', async () => {
+    const f = {}; for (const n of ['current-vo', 'hwdec', 'hwdec-current', 'video-codec', 'current-ao', 'audio-device', 'aid', 'audio-codec-name', 'sub-font-provider', 'gpu-api', 'd3d11-adapter', 'display-hidpi-scale', 'mpv-version']) f[n] = await get(n);
+    fs.writeFileSync(path.join(OUT, 'mpv-facts.json'), JSON.stringify(f, null, 1));
+    return { ok: null, note: JSON.stringify(f) };
+  }, false);
+  // (The picture really there: the middle of the video's rectangle on the desktop is not one flat colour.)
+  let shown = null;
+  await step('playing, controls shown: picture visible under the page', async () => {
+    const g = await geom(); const vr = toScreen(g, await cssRect('.kt-mpv-video')); const pr = await cssRect('.pcx-play'); must(pr, 'no play button');
+    const ctl = toScreen(g, { left: pr.left - 40, top: pr.top - 6, width: pr.width + 80, height: pr.height + 12 });
+    await wakeAt(vr.x + vr.w / 2, vr.y + vr.h / 2); await sleep(350);
+    const s = await shot('playing-controls', { centre: inner(vr, 0.4), controls: ctl });
+    shown = { ctl, s };
+    must(picture(s.regions.centre), 'the middle of the video is flat: ' + JSON.stringify({ ...s.regions.centre, v: undefined }));
+    return { shot: s.file, note: `centre sd ${s.regions.centre.sd}, colours ${s.regions.centre.colours}` };
+  });
+  await step('controls hidden: the control region changes (drawn over the video)', async () => {
+    must(shown, 'no shown picture');
+    await sleep(3500);
+    const idle = await ev(() => !!document.querySelector('.kt-player.idle, .idle'));
+    const s = await shot('playing-controls-hidden', { controls: shown.ctl });
+    const d = diff(shown.s.regions.controls, s.regions.controls);
+    must(d > 4, `the control region did not change (mean diff ${d.toFixed(1)})`);
+    return { shot: s.file, note: `mean diff ${d.toFixed(1)} (page idle class: ${idle})` };
+  });
+  await step('click on play/pause over the video toggles pause (real mouse)', async () => {
+    const g = await geom(); const pr = await cssRect('.pcx-play'); const b = toScreen(g, pr); const x = b.x + b.w / 2, y = b.y + b.h / 2;
+    const p0 = await get('pause');
+    await wakeAt(x, y); await sleep(450);
+    const c = await win({ op: 'click', x, y }); await sleep(900);
+    const p1 = await get('pause');
+    const s = await shot('clicked-pause');
+    must(p0 === 'no' && p1 === 'yes', `pause ${p0} → ${p1} (window under the pointer: ${c.under && c.under.cls})`);
+    await win({ op: 'click', x, y }); await sleep(900); const p2 = await get('pause');
+    must(p2 === 'no', 'second click did not resume: ' + p2);
+    return { shot: s.file, note: `pause no → yes → no; window under the pointer: ${c.under && c.under.cls}` };
+  });
+  await step('subtitle (ASS, Arabic + English, sub-font-provider)', async () => {
+    must(ASS, 'no --ass');
+    await ev((p) => document.querySelector('.kt-mpv-video')._mpv.addSub(p, 'test.ass'), ASS);
+    await sleep(1800);
+    const txt = await get('sub-text'); const prov = await get('sub-font-provider');
+    const g = await geom(); const vr = toScreen(g, await cssRect('.kt-mpv-video'));
+    await win({ op: 'move', x: vr.x + vr.w / 2, y: vr.y + 10 }); await sleep(2500);
+    const s = await shot('subtitle', { lower: { x: vr.x + vr.w * 0.1, y: vr.y + vr.h * 0.75, w: vr.w * 0.8, h: vr.h * 0.22 } });
+    must(/Hello/.test(txt || ''), 'sub-text ' + JSON.stringify(txt));
+    return { shot: s.file, note: `sub-text ${JSON.stringify(txt)}, provider ${prov}, fonts dir ${await get('sub-fonts-dir')}` };
+  });
+  await step('window resized (OS): mpv window follows the video rectangle', async () => {
+    const g = await geom();
+    await win({ op: 'place', hwnd: g.top.hwnd, x: 20, y: 20, w: Math.min(900, g.screen.w - 40), h: Math.min(600, g.screen.h - 60) });
+    await sleep(2500);
+    const c = await placeCheck(); const s = await shot('resized', { centre: inner(c.want, 0.4) });
+    must(c.ok, c.note); must(picture(s.regions.centre), 'flat picture after resize');
+    return { shot: s.file, note: c.note };
+  });
+  await step('fullscreen (key F)', async () => {
+    await app.page.keyboard.press('f'); await sleep(2500);
+    const c = await placeCheck(); const s = await shot('fullscreen', { centre: inner(c.want, 0.4) });
+    const fs_ = c.g.top.rect.w >= c.g.screen.w && c.g.top.rect.h >= c.g.screen.h;
+    await app.page.keyboard.press('f'); await sleep(2000);
+    must(fs_, 'window not fullscreen: ' + JSON.stringify(c.g.top.rect)); must(c.ok, c.note); must(picture(s.regions.centre), 'flat picture in fullscreen');
+    return { shot: s.file, note: c.note };
+  });
+  await step('stats panel (Ctrl+I)', async () => {
+    await app.page.keyboard.press('Control+KeyI'); await sleep(2500);
+    const g = await geom(); const vr = toScreen(g, await cssRect('.kt-mpv-video')); await wakeAt(vr.x + vr.w / 2, vr.y + vr.h / 2); await sleep(300);
+    const rows = await ev(() => Array.from(document.querySelectorAll('.kt-stats-row')).map((r) => r.textContent));
+    const s = await shot('stats');
+    fs.writeFileSync(path.join(OUT, 'stats-rows.txt'), rows.join('\n'));
+    await app.page.keyboard.press('Control+KeyI'); await sleep(300);
+    must(rows.some((r) => /mpv/.test(r)) && rows.some((r) => /fps/.test(r)), 'rows: ' + JSON.stringify(rows));
+    return { shot: s.file, note: rows.slice(0, 12).join(' | ') };
+  });
+  await step('save a frame (PNG on disk)', async () => {
+    const r = await ev(() => window.kurokawaTools.mpvShot({ name: 'windrive-frame.png', subs: true }));
+    must(r && r.path && fs.existsSync(r.path), 'no file: ' + JSON.stringify(r));
+    const n = fs.statSync(r.path).size; fs.copyFileSync(r.path, path.join(OUT, 'saved-frame.png'));
+    const s = await shot('after-save-frame');
+    must(n > 1000, 'tiny file ' + n);
+    return { shot: s.file + ', saved-frame.png', note: `${r.path} (${n} bytes)` };
+  });
+  await step('paused and seeked (Space, →)', async () => {
+    await app.page.keyboard.press('Space'); await sleep(900);
+    const p = await get('pause'); const t0 = Number(await get('time-pos'));
+    await app.page.keyboard.press('ArrowRight'); await sleep(1500); const t1 = Number(await get('time-pos'));
+    const s = await shot('paused-seeked');
+    must(p === 'yes', 'not paused: ' + p); must(t1 > t0 + 1, `seek ${t0} → ${t1}`);
+    await app.page.keyboard.press('Space'); await sleep(500);
+    return { shot: s.file, note: `pause ${p}, time ${t0.toFixed(2)} → ${t1.toFixed(2)}` };
+  });
+  await display();
+  await step('close → mpv let go', async () => {
+    await closePlayer();
+    const on = await ev(() => document.documentElement.classList.contains('kt-mpv-on')); const t = await get('time-pos'); const g = await geom();
+    const s = await shot('closed');
+    must(!on && t === null, `kt-mpv-on ${on}, time-pos ${t}`);
+    return { shot: s.file, note: `mpv child window after close: ${g.mpv ? JSON.stringify({ visible: g.mpv.visible, rect: g.mpv.rect }) : 'none'}` };
+  });
+  for (let i = 1; i <= 3; i++) {
+    await step(`reopen ${i} → first frame`, async () => {
+      await toFiles(); await openVideo(); await mpvEvent('restart', 30000); await sleep(1200);
+      const g = await geom(); const vr = toScreen(g, await cssRect('.kt-mpv-video')); await wakeAt(vr.x + vr.w / 2, vr.y + vr.h / 2); await sleep(300);
+      const s = await shot(`reopen-${i}`, { centre: inner(vr, 0.4) });
+      const t = Number(await get('time-pos'));
+      must(picture(s.regions.centre), 'flat picture'); must(t >= 0, 'time-pos ' + t);
+      await closePlayer();
+      return { shot: s.file, note: `time-pos ${t}` };
+    });
+  }
+  await quit();
+}
+
+// ---- the display: resolution changed while playing, scaling at 150 % ----
+async function display() {
+  if (args['no-display']) return;
+  let modes = null;
+  await step('display modes', async () => { modes = await win({ op: 'modes' }); return { ok: null, note: `current ${modes.current}; modes ${modes.modes.filter((m) => /@32$/.test(m)).join(' ')}` }; }, false);
+  if (!modes) return;
+  const [cw, ch] = modes.current.split('x').map(Number);
+  const pick = ['1920x1080', '1600x900', '1280x1024', '1280x800', '1280x720', '1024x768'].find((m) => m !== modes.current && modes.modes.some((x) => x.startsWith(m + '@')));
+  if (pick) {
+    await step(`resolution change while playing (${modes.current} → ${pick})`, async () => {
+      const [w, h] = pick.split('x').map(Number); const r = await win({ op: 'res', w, h }); must(r.code === 0, 'ChangeDisplaySettings ' + r.code);
+      await sleep(3500);
+      const c = await placeCheck(); const s = await shot('resolution-' + pick, { centre: inner(c.want, 0.4) });
+      must(c.ok, c.note); must(picture(s.regions.centre), 'flat picture');
+      return { shot: s.file, note: c.note };
+    }, false);
+  } else record('resolution change while playing', null, 'no other mode offered: ' + modes.modes.join(' '), '', false);
+  await step('display scaling 150 % while playing (SPI_SETLOGICALDPIOVERRIDE)', async () => {
+    const before = (await geom()).top.dpi;
+    let got = before; let steps = 0;
+    for (steps = 1; steps <= 4 && got < 144; steps++) { await win({ op: 'scale', steps }); await sleep(3500); got = (await geom()).top.dpi; }
+    const c = await placeCheck(); const s = await shot('scale-' + got, { centre: inner(c.want, 0.4) });
+    await win({ op: 'scale', steps: 0 }).catch(() => {}); await sleep(2500);
+    must(got > before, `the window's dpi stayed ${before} (no live scaling on this machine)`);
+    must(c.ok, c.note); must(picture(s.regions.centre), 'flat picture');
+    return { shot: s.file, note: `window dpi ${before} → ${got}; ${c.note}` };
+  }, false);
+  if (pick) { await win({ op: 'res', w: cw, h: ch }).catch(() => {}); await sleep(2500); }
+}
+
+// ================= pack: the mpv pack fetched from a loopback «release» =================
+async function packPhase(exe, packDir) {
+  const part = JSON.parse(fs.readFileSync(fs.readdirSync(packDir).filter((f) => f.endsWith('.packpart.json')).map((f) => path.join(packDir, f))[0], 'utf8'));
+  const key = Object.keys(part)[0]; const entry = part[key]; const gz = path.join(packDir, entry.file);
+  const manifest = { packs: { mpv: { [key]: { file: entry.file, size: entry.size, sha256: entry.sha256, version: entry.version } } }, versions: { mpv: entry.version } };
+  // (A throttled server with Range; `cut`: the connection dropped and the server closed after that many bytes.)
+  let server = null; let cut = 0; const seen = []; const socks = new Set();
+  const start = (port) => new Promise((res) => {
+    server = http.createServer((q, s) => {
+      seen.push(`${q.method} ${q.url} range=${q.headers.range || '-'}`); log(`   [server] ${q.method} ${q.url} range=${q.headers.range || '-'}`);
+      if (q.url.endsWith('/KurokawaTools-packs.json')) { s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify(manifest)); return; }
+      if (!q.url.endsWith('/' + entry.file)) { s.writeHead(404); s.end(); return; }
+      const all = fs.readFileSync(gz); let from = 0; const m = /bytes=(\d+)-/.exec(q.headers.range || '');
+      if (m) { from = Number(m[1]); s.writeHead(206, { 'content-length': all.length - from, 'content-range': `bytes ${from}-${all.length - 1}/${all.length}`, 'accept-ranges': 'bytes', 'content-type': 'application/gzip' }); }
+      else s.writeHead(200, { 'content-length': all.length, 'accept-ranges': 'bytes', 'content-type': 'application/gzip' });
+      let at = from; let sent = 0;
+      const pump = () => {
+        if (s.destroyed) return;
+        if (cut && sent >= cut) { log(`   [server] cut after ${sent} bytes (at ${at})`); s.destroy(); stop(); return; }
+        if (at >= all.length) { s.end(); return; }
+        const n = Math.min(128 * 1024, all.length - at); s.write(all.subarray(at, at + n)); at += n; sent += n; setTimeout(pump, 40);
+      };
+      pump();
+    });
+    server.on('connection', (c) => { socks.add(c); c.on('close', () => socks.delete(c)); });
+    server.listen(port, '127.0.0.1', () => res(server.address().port));
+  });
+  const stop = () => { if (!server) return; const s = server; server = null; s.close(); for (const c of socks) c.destroy(); };
+  const port = await start(0);
+  const baseUrl = `http://127.0.0.1:${port}/`;
+  log(`   pack server ${baseUrl}: ${entry.file} ${entry.size} bytes, sha256 ${entry.sha256}`);
+  wipe();
+  await step('pack: launch without libmpv-2.dll (loopback release)', async () => { await launch(exe, 'pack', `window.__KT_TEST_PACKS_BASE__ = ${JSON.stringify(baseUrl)};`); const av = await ev(() => window.kurokawaTools.mpvAvailable()); const st = await ev(() => window.kurokawaTools.packStatus()); must(!av.available, 'mpv already available: ' + JSON.stringify(av)); return { note: `mpvAvailable ${JSON.stringify(av)}; packStatus ${JSON.stringify(st)}` }; });
+  if (!app) { stop(); return; }
+  await ev(() => { window.__packProg = []; window.kurokawaTools.onPackProgress((p) => window.__packProg.push(p)); });
+  await settings({ pcEngine: 'mpv' });
+  const toDecoding = async () => { await ev(() => { location.hash = '#/settings/player/decoding'; location.reload(); }); await sleep(1500); await app.page.waitForSelector('.kt-pc-engine-pack', { timeout: 30000 }); await ev(() => { window.__packProg = window.__packProg || []; window.kurokawaTools.onPackProgress((p) => window.__packProg.push(p)); }); };
+  await step('pack: engine row says «not downloaded» with its size', async () => {
+    await toDecoding(); await app.page.waitForSelector('.kt-pc-engine-pack[data-state=none]', { timeout: 30000 }); await sleep(1500);
+    const txt = await ev(() => document.querySelector('.kt-pc-engine-pack').textContent);
+    await app.page.screenshot({ path: path.join(OUT, 'pack-none-page.png') });
+    const s = await shot('pack-none');
+    must(/MB/.test(txt), 'no size: ' + txt);
+    return { shot: s.file + ', pack-none-page.png', note: txt };
+  });
+  // (The failure path: the server stops part-way. First the first-play fetch, else the row's Download.)
+  cut = Math.floor(entry.size * 0.4);
+  await step('pack: server stopped mid-download → message, web engine plays', async () => {
+    await toFiles(); await openVideo();
+    let how = 'first play';
+    const began = await app.page.waitForFunction(() => (window.__packProg || []).length > 0 || !!document.querySelector('.kt-player video:not(.kt-mpv-video)'), null, { timeout: 20000 }).then(() => true, () => false);
+    const sh = await sheets(); log('   sheets on first play: ' + JSON.stringify(sh));
+    await sleep(8000);
+    const st = await ev(() => ({ prog: (window.__packProg || []).slice(-1)[0] || null, web: (() => { const v = document.querySelector('.kt-player video:not(.kt-mpv-video)'); return v ? { t: v.currentTime, paused: v.paused, rs: v.readyState } : null; })(), mpv: document.documentElement.classList.contains('kt-mpv-on') }));
+    const ts = await toasts(); const s = await shot('pack-cut-first-play'); await app.page.screenshot({ path: path.join(OUT, 'pack-cut-first-play-page.png') });
+    if (!st.prog) {
+      how = 'the row\'s Download'; await closePlayer(); await toDecoding();
+      await app.page.click('[data-act=get-mpv]'); await sleep(12000);
+      const ts2 = await toasts(); const s2 = await shot('pack-cut-download');
+      const state = await ev(() => document.querySelector('.kt-pc-engine-pack')?.dataset.state);
+      await toFiles(); await openVideo(); await sleep(6000);
+      const web = await ev(() => { const v = document.querySelector('.kt-player video:not(.kt-mpv-video)'); return v ? { t: v.currentTime, paused: v.paused } : null; });
+      const s3 = await shot('pack-cut-web-plays');
+      await closePlayer();
+      must(server === null, 'the server was not cut (began: ' + began + ')'); must(ts2.length > 0, 'no message'); must(web && web.t > 0.3, 'the web engine does not play: ' + JSON.stringify(web));
+      return { shot: [s.file, s2.file, s3.file].join(', '), note: `${how}; toasts ${JSON.stringify(ts2)}; row ${state}; web ${JSON.stringify(web)}; sheets at first play ${JSON.stringify(sh)}` };
+    }
+    await closePlayer();
+    must(server === null, 'the server was not cut'); must(ts.length > 0, 'no message'); must(st.web && st.web.t > 0.3, 'the web engine does not play: ' + JSON.stringify(st));
+    return { shot: s.file + ', pack-cut-first-play-page.png', note: `${how}; last progress ${JSON.stringify(st.prog)}; toasts ${JSON.stringify(ts)}; web ${JSON.stringify(st.web)}` };
+  });
+  // (The server back: Download resumes from where the cut left it, the SHA-256 checked, «ready», mpv plays.)
+  cut = 0; await start(port);
+  await step('pack: server back → Download → progress → ready (resumed, SHA-256 checked)', async () => {
+    await toDecoding();
+    const n0 = seen.length;
+    const btn = await ev(() => { const b = document.querySelector('[data-act=get-mpv]'); return b ? !b.hidden : null; });
+    if (btn) await app.page.click('[data-act=get-mpv]');
+    let mid = '';
+    const gotGetting = await app.page.waitForSelector('.kt-pc-engine-pack[data-state=getting]', { timeout: 30000 }).then(() => true, () => false);
+    if (gotGetting) { await sleep(1500); mid = (await shot('pack-getting')).file; await app.page.screenshot({ path: path.join(OUT, 'pack-getting-page.png') }); }
+    await app.page.waitForSelector('.kt-pc-engine-pack[data-state=ready]', { timeout: 240000 });
+    await sleep(800);
+    const s = await shot('pack-ready'); await app.page.screenshot({ path: path.join(OUT, 'pack-ready-page.png') });
+    const reqs = seen.slice(n0).filter((l) => l.includes(entry.file));
+    const resumed = reqs.some((l) => /range=bytes=[1-9]/.test(l));
+    const st = await ev(() => window.kurokawaTools.packStatus());
+    must(st.mpv && st.mpv.version === entry.version, 'packStatus ' + JSON.stringify(st.mpv));
+    return { shot: [mid, s.file].filter(Boolean).join(', '), note: `button ${btn}; getting seen ${gotGetting}; requests ${JSON.stringify(reqs)}; resumed ${resumed}; packStatus.mpv ${JSON.stringify(st.mpv)}` };
+  });
+  await step('pack: play with mpv from the pack', async () => {
+    await toFiles(); await openVideo(); await mpvEvent('restart', 30000);
+    const t1 = Number(await get('time-pos')); await sleep(2000); const t2 = Number(await get('time-pos'));
+    const g = await geom(); const vr = toScreen(g, await cssRect('.kt-mpv-video')); await wakeAt(vr.x + vr.w / 2, vr.y + vr.h / 2); await sleep(300);
+    const s = await shot('pack-mpv-playing', { centre: inner(vr, 0.4) });
+    await closePlayer();
+    must(t2 > t1, `time ${t1} → ${t2}`); must(picture(s.regions.centre), 'flat picture');
+    return { shot: s.file, note: `time-pos ${t1.toFixed(2)} → ${t2.toFixed(2)}` };
+  });
+  await quit(); stop();
+}
+
+// ================= run =================
+const timer = setTimeout(() => { log('DRIVE TIMEOUT'); finish(); }, Number(process.env.KT_DRIVE_TIMEOUT_MS || 20 * 60000));
+let done = false;
+async function finish() {
+  if (done) return; done = true; clearTimeout(timer);
+  try { await quit(); } catch { /* gone */ }
+  try { ps.stdin.end(); ps.kill(); } catch { /* gone */ }
+  fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 1));
+  const md = ['| Step | Result | Note | Picture |', '|---|---|---|---|', ...results.map((r) => `| ${r.step} | ${r.ok ? 'pass' : r.ok === null ? 'info' : r.required ? '**FAIL**' : 'fail (not required)'} | ${r.note.replace(/\|/g, '/').replace(/\n/g, ' ').slice(0, 300)} | ${r.shot} |`)].join('\n');
+  fs.writeFileSync(path.join(OUT, 'summary.md'), md + '\n');
+  console.log(md);
+  const bad = results.filter((r) => r.ok === false && r.required);
+  process.exit(bad.length ? 1 : 0);
+}
+try {
+  if (PHASE === 'main' || PHASE === 'all') await main(path.resolve(args.exe));
+  if ((PHASE === 'pack' || PHASE === 'all') && args.pack && args['pack-exe']) await packPhase(path.resolve(args['pack-exe']), path.resolve(args.pack));
+} catch (e) { record('driver', false, e.stack || String(e)); }
+await finish();

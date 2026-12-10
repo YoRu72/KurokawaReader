@@ -42,7 +42,10 @@ type Manifest = { ydl?: string; version?: string; versions?: Record<string, stri
 /** A pack's version in this release's file (the mpv pack has its own; the others are youtubedl-android's). */
 const versionOf = (m: Manifest, n: PackName): string | undefined => m.versions?.[n] ?? m.ydl ?? m.version;
 let manifest: Promise<Manifest> | null = null;
-const base = () => `https://github.com/${REPO}/releases/download/tools-v${APP_VERSION}/`;
+// (Test hook, tests/drive/mpvwin.mjs: a loopback server stands in for the release, which does not exist before it is
+// made. Only an http://127.0.0.1: address is taken, and only code already running in the page can set it.)
+const testBase = (): string | null => { const b = (window as unknown as { __KT_TEST_PACKS_BASE__?: unknown }).__KT_TEST_PACKS_BASE__; return typeof b === 'string' && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(b) ? b : null; };
+const base = () => testBase() ?? `https://github.com/${REPO}/releases/download/tools-v${APP_VERSION}/`;
 /** What this release offers: its packs file (Android), or the desktop's ffmpeg with its checksum beside it. */
 async function readManifest(): Promise<Manifest> {
   manifest ??= (async () => {
