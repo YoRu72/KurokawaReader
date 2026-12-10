@@ -2,6 +2,7 @@
 // not the video player — what is playing, previous / play-pause / next, the place, the volume, ReplayGain
 // (off / track / album) and the queue. Opened from Files («Play as music»); a video starting pauses it (the shell).
 import { h, icon } from '../ui/dom';
+import { pcIcon } from '../player/pc/icons';
 import { t, localDigits } from '../i18n';
 import css from '../styles/musicbar.css' with { type: 'text' };
 
@@ -28,7 +29,7 @@ export async function playMusic(urls: string[], index = 0): Promise<boolean> {
   closeBar(false);
   const P = prefs(); let pos = 0, dur = 0, paused = false, at = Math.min(index, urls.length - 1), title = '', vol = P.volume, failed = false;
   const name = h('b', { class: 'kt-mb-title', dir: 'auto' }); const sub = h('small', { class: 'kt-mb-sub', dir: 'auto' });
-  const btn = (ic: string, label: string, act: string, fn: () => void) => h('button', { type: 'button', class: 'kt-mb-btn', 'data-act': act, title: label, 'aria-label': label, onclick: fn }, icon(ic));
+  const btn = (ic: string, label: string, act: string, fn: () => void) => h('button', { type: 'button', class: 'kt-mb-btn', 'data-act': act, title: label, 'aria-label': label, onclick: fn }, ic === 'prev' ? pcIcon('chevronsLeft', 18, 2.2) : ic === 'next' ? pcIcon('chevronsRight', 18, 2.2) : ic === 'x' ? pcIcon('x', 16, 2.2) : icon(ic));
   const playBtn = btn('pause', t('pause'), 'play', () => { void b.musicCommand({ op: 'pause', paused: !paused }); });
   const seek = h('input', { type: 'range', class: 'kt-mb-seek', min: '0', max: '1000', value: '0', dir: 'ltr', 'aria-label': t('musicPlace'), onchange: () => { if (dur > 0) void b.musicCommand({ op: 'seek', pos: (Number(seek.value) / 1000) * dur }); } }) as HTMLInputElement;
   const time = h('span', { class: 'kt-mb-time', dir: 'ltr' });
@@ -40,7 +41,7 @@ export async function playMusic(urls: string[], index = 0): Promise<boolean> {
   queueBtn.setAttribute('aria-pressed', 'false');
   const el = h('section', { class: 'kt-musicbar', role: 'region', 'aria-label': t('musicTitle') }, list,
     h('div', { class: 'kt-mb-row' }, h('span', { class: 'kt-mb-icon', 'aria-hidden': 'true' }, icon('music')), h('div', { class: 'kt-mb-text' }, name, sub),
-      h('div', { class: 'kt-mb-transport', dir: 'ltr' }, btn('skipBack', t('previous'), 'prev', () => void b.musicCommand({ op: 'prev' })), playBtn, btn('skipForward', t('next'), 'next', () => void b.musicCommand({ op: 'next' }))),
+      h('div', { class: 'kt-mb-transport', dir: 'ltr' }, btn('prev', t('previous'), 'prev', () => void b.musicCommand({ op: 'prev' })), playBtn, btn('next', t('next'), 'next', () => void b.musicCommand({ op: 'next' }))),
       h('div', { class: 'kt-mb-place', dir: 'ltr' }, seek, time), volIn, rg, queueBtn, btn('x', t('close'), 'close', () => closeBar(true))));
   const paint = () => {
     name.textContent = failed ? t('musicFailed') : title || baseName(urls[at] ?? ''); sub.textContent = t('musicOf', { n: localDigits(at + 1), all: localDigits(urls.length) });

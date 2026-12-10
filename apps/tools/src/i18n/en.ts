@@ -5428,6 +5428,17 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   svpErrSetup: "Couldn't set up SVP: {err}",
   svpErrLaunch: "Couldn't start SVP Manager: {err}",
   svpFailedToast: "SVP couldn't start, playing without smoothing",
+  musicTitle: "Music",
+  musicPlay: "Play as music",
+  musicPlace: "Position",
+  musicReplayGain: "ReplayGain",
+  musicReplayGainHint: "Evens out loudness between tracks or albums using the levels stored in the files.",
+  musicRgOff: "Off",
+  musicRgTrack: "Track",
+  musicRgAlbum: "Album",
+  musicQueue: "Queue",
+  musicOf: "{n} of {all}",
+  musicFailed: "This track could not be played",
   // (DL1) END
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "Download season",

@@ -4348,6 +4348,17 @@ export const ko: Partial<Strings> = {
   svpErrSetup: "SVP를 설정하지 못했습니다: {err}",
   svpErrLaunch: "SVP Manager를 시작하지 못했습니다: {err}",
   svpFailedToast: "SVP를 시작하지 못해 보간 없이 재생합니다",
+  musicTitle: "음악",
+  musicPlay: "음악으로 재생",
+  musicPlace: "재생 위치",
+  musicReplayGain: "ReplayGain",
+  musicReplayGainHint: "파일에 저장된 음량 정보로 곡이나 앨범 사이의 음량 차이를 맞춥니다.",
+  musicRgOff: "끔",
+  musicRgTrack: "트랙",
+  musicRgAlbum: "앨범",
+  musicQueue: "대기열",
+  musicOf: "{n} / {all}",
+  musicFailed: "이 곡을 재생할 수 없습니다",
   // (DL1) END
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "시즌 다운로드",
