@@ -67,7 +67,7 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   fontWindow: ['kt_font_window', ['o']], fontWindowFiles: ['kt_font_window_files', ['o']], fontWindowGo: ['kt_font_window_go', ['o']], fontWindowClear: ['kt_font_window_clear', ['o']],
   // (PC mpv, Windows: mpvwin.rs — the Android plugin's mpv methods with the same objects, src/player/mpv.ts.)
   mpvAvailable: ['kt_mpv_available', []], mpvOpen: ['kt_mpv_open', ['o']], mpvCommand: ['kt_mpv_command', ['o']], mpvSet: ['kt_mpv_set', ['o']], mpvGet: ['kt_mpv_get', ['o']],
-  mpvClose: ['kt_mpv_close', []], mpvTimeRate: ['kt_mpv_time_rate', ['o']], mpvShot: ['kt_mpv_shot', ['o']], mpvRect: ['kt_mpv_rect', ['o']] };
+  mpvClose: ['kt_mpv_close', []], mpvTimeRate: ['kt_mpv_time_rate', ['o']], mpvShot: ['kt_mpv_shot', ['o']], mpvFrame: ['kt_mpv_frame', ['o']], mpvRect: ['kt_mpv_rect', ['o']] };
 // (The shell's own events: no channel in the preload.)
 const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell', 'onMpv'];   // (onShell: DL1-C's tray actions, close note and question.)
 // (Preload methods the Tauri bridge has none of. Empty since Tools 0.21 P11 ported the safe-extraction engine —
@@ -186,7 +186,7 @@ function loadBridge(boot) {
     fontInstall: { files: [{ name: 'Alder.ttf', title: 'Alder Made Up', b64: 'AAEC' }] }, fontUninstall: { paths: ['C:\\f\\Alder.ttf'] }, fontInstalled: {},
     fontWindow: { id: 'fw-1', url: 'https://fonts.example.invalid/face/a.htm', title: 'T', hosts: ['fonts.example.invalid'] }, fontWindowFiles: { id: 'fw-1' }, fontWindowGo: { id: 'fw-1', url: 'https://fonts.example.invalid/get/a.ttf' }, fontWindowClear: { id: 'fw-1' } ,
     mpvOpen: { url: 'C:\\v\\a b.mkv', options: { paused: false, start: '12.5', slang: 'ara,ar', 'http-header-fields': 'Referer: https://h/' } }, mpvCommand: { args: ['seek', '12.500', 'absolute'] }, mpvSet: { name: 'volume', value: '80' },
-    mpvGet: { name: 'time-pos' }, mpvTimeRate: { ms: 1000 }, mpvShot: { name: 'Show 01 12.5s.png', subs: true }, mpvRect: { cssLeft: 0, cssTop: 40, cssWidth: 1100, cssHeight: 619, cssViewW: 1100, cssViewH: 740 } };
+    mpvGet: { name: 'time-pos' }, mpvTimeRate: { ms: 1000 }, mpvShot: { name: 'Show 01 12.5s.png', subs: true }, mpvFrame: { subs: false, format: 'png' }, mpvRect: { cssLeft: 0, cssTop: 40, cssWidth: 1100, cssHeight: 619, cssViewW: 1100, cssViewH: 740 } };
   for (const [m, [cmd, ks]] of Object.entries(OWN)) {
     tCalls = []; await kt[m](ownSamples[m]);
     tCalls = tCalls.filter((c) => c.cmd !== 'kt_state');

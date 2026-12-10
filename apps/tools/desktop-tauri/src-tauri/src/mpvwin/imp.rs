@@ -761,6 +761,46 @@ pub async fn shot(app: &AppHandle, o: &Value) -> Result<Value, String> {
     }
 }
 
+/// { subs, format } → { url }: the frame on screen as a data URL, for the page to draw on (a frame saved with the
+/// subtitles the page draws itself). Written to a temporary file by mpv in software, read back, removed.
+pub async fn frame(o: &Value) -> Result<Value, String> {
+    static N: AtomicU64 = AtomicU64::new(0);
+    let (mpv, _) = session_mpv()?;
+    let jpg = s_of(o, "format") == "jpg";
+    let ext = if jpg { "jpg" } else { "png" };
+    let temp = std::env::temp_dir().join(format!("kt-mpv-frame-{}-{}.{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed), ext));
+    let path = temp.to_string_lossy().into_owned();
+    let _ = mpv.set_property("screenshot-format", ext);
+    let _ = mpv.set_property("screenshot-jpeg-quality", "92");
+    let _ = mpv.set_property("screenshot-png-compression", "3");
+    let _ = mpv.set_property("screenshot-high-bit-depth", "no");
+    let _ = mpv.set_property("screenshot-sw", "yes");
+    let what = if b_of(o, "subs") { "subtitles" } else { "video" };
+    mpv.command(&["screenshot-to-file", path.as_str(), what]).map_err(|e| format!("screenshot-to-file: {}", e))?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        let mut waited = 0u64;
+        while waited < 3000 {
+            if std::fs::metadata(&temp).map(|m| m.len() > 0).unwrap_or(false) {
+                // (Written in one go by mpv's thread: a moment more so the last bytes are there.)
+                std::thread::sleep(Duration::from_millis(40));
+                let b = std::fs::read(&temp).unwrap_or_default();
+                let _ = std::fs::remove_file(&temp);
+                return b;
+            }
+            std::thread::sleep(Duration::from_millis(40));
+            waited += 40;
+        }
+        Vec::new()
+    })
+    .await
+    .unwrap_or_default();
+    if bytes.is_empty() {
+        return Err("screenshot did not finish writing".to_string());
+    }
+    let mime = if jpg { "image/jpeg" } else { "image/png" };
+    Ok(json!({ "url": format!("data:{};base64,{}", mime, kurokawa_shell::util::b64_encode(&bytes)) }))
+}
+
 pub fn rect(app: &AppHandle, o: &Value) -> Result<(), String> {
     let f = |k: &str| o.get(k).and_then(|v| v.as_f64()).unwrap_or(f64::NAN);
     let geom = MpvGeometry { css_left: f("cssLeft"), css_top: f("cssTop"), css_width: f("cssWidth"), css_height: f("cssHeight"), css_view_w: f("cssViewW"), css_view_h: f("cssViewH") };

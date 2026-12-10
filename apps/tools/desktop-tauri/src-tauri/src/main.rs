@@ -393,6 +393,7 @@ fn main() {
             mpvwin::kt_mpv_close,
             mpvwin::kt_mpv_time_rate,
             mpvwin::kt_mpv_shot,
+            mpvwin::kt_mpv_frame,
             mpvwin::kt_mpv_rect
         ])
         .on_window_event(|window, event| {

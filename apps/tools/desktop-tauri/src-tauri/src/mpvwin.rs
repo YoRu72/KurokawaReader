@@ -130,6 +130,20 @@ pub async fn kt_mpv_shot(app: AppHandle, o: Value) -> Result<Value, String> {
     }
 }
 
+/// { subs, format } → { url }: the frame on screen as a data URL (not saved anywhere).
+#[tauri::command]
+pub async fn kt_mpv_frame(o: Value) -> Result<Value, String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::frame(&o).await
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        let _ = o;
+        Err("mpv not started".into())
+    }
+}
+
 /// { cssLeft, cssTop, cssWidth, cssHeight, cssViewW, cssViewH } — the page's video rectangle.
 #[tauri::command]
 pub async fn kt_mpv_rect(app: AppHandle, o: Value) -> Result<(), String> {

@@ -94,6 +94,14 @@ async function mpvPlug(m, openOptions) {
       if (r.error !== 'success' || !fs.existsSync(f) || !fs.statSync(f).size) throw new Error(`mpv wrote no picture (${r.error})`);
       return { name: path.basename(f), path: f, mime: 'image/png' };
     },
+    // (As the computer's shell does it — mpvwin imp.rs frame: a temporary file in software, read back as a data URL.)
+    async mpvFrame({ subs, format }) {
+      const ext = format === 'jpg' ? 'jpg' : 'png'; const f = path.join(m.dir, `frame-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`);
+      await m.set('screenshot-format', ext); await m.set('screenshot-sw', 'yes'); await m.set('screenshot-high-bit-depth', 'no');
+      const r = await m.raw(['screenshot-to-file', f, subs ? 'subtitles' : 'video']);
+      if (r.error !== 'success' || !fs.existsSync(f) || !fs.statSync(f).size) throw new Error(`mpv wrote no picture (${r.error})`);
+      const b = fs.readFileSync(f); fs.unlinkSync(f); return { url: `data:image/${ext === 'jpg' ? 'jpeg' : 'png'};base64,${b.toString('base64')}` };
+    },
     async addListener(ev, fn) { fns.add(fn); return { remove: () => fns.delete(fn) }; },
   };
 }

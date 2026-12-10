@@ -202,6 +202,11 @@ function assFontsSection(file, name) {
   const shotS = await ctl.screenshot({ subs: true, name: 'with subs.png' }).catch((e) => ({ err: e.message })); const shotV = await ctl.screenshot({ subs: false, name: 'video.png' }).catch((e) => ({ err: e.message }));
   ok('screenshot-to-file: both written', !!shotS.path && !!shotV.path && fs.statSync(shotS.path).size > 1000 && fs.statSync(shotV.path).size > 1000, [shotS, shotV]);
   if (shotS.path && shotV.path) { const d = L.pngDiff(shotS.path, shotV.path); ok('… and with subtitles on the frame differs from the video alone', d.frac > 0.002, d); evid('shot-with-subs.png', shotS.path); evid('shot-video.png', shotV.path); }
+  { const fV = await ctl.frame({ subs: false, format: 'png' }).catch((e) => e.message); const fS = await ctl.frame({ subs: true, format: 'png' }).catch((e) => e.message);
+    const toFile = (u, n) => { const f = path.join(TMP, n); fs.writeFileSync(f, Buffer.from(String(u).replace(/^data:image\/png;base64,/, ''), 'base64')); return f; };
+    const ok1 = /^data:image\/png;base64,/.test(fV) && /^data:image\/png;base64,/.test(fS);
+    ok('frame(): the frame on screen as a PNG data URL, with and without mpv\'s subtitles', ok1, [String(fV).slice(0, 40), String(fS).slice(0, 40)]);
+    if (ok1 && shotV.path) { const a = toFile(fV, 'frame-video.png'), b = toFile(fS, 'frame-subs.png'); ok('… the video alone is the saved frame\'s picture; with subtitles it differs', L.pngDiff(a, shotV.path).frac < 0.001 && L.pngDiff(a, b).frac > 0.002, [L.pngDiff(a, shotV.path), L.pngDiff(a, b)]); } }
   { const p = once(video, 'seeked'); video.currentTime = 11.9; await p.catch(() => undefined); video.play(); const e = await once(video, 'ended', 4000).then(() => true, () => false); ok('the end: «ended» heard (keep-open)', e && video.ended); }
   ctl.close(); M.mpvDone(); await sleep(200); ok('close(): mpv stopped, idle again', (await m.get('idle-active')) === true);
   await m.quit();

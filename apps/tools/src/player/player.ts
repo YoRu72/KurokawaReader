@@ -807,7 +807,9 @@ export function openPlayer(src: PlayerSource): void {
   let shotBusy = false;
   async function saveFrame(o: { subs?: boolean; quiet?: () => void } = {}): Promise<void> {
     if (shotBusy) return; const subs = o.subs ?? getPrefs().frameSubs === true; const ext = shotExt(); const name = shotName(ext);
-    if (mpv) {
+    // (mpv draws its own subtitles — an ASS track, the file's — into its picture; a plain line the page draws itself
+    // is put on mpv's frame here, as for the web view.)
+    if (mpv && !(subs && S.current && !(S.current.ass && !getPrefs().subAssOverride))) {
       shotBusy = true;
       try {
         const r = await mpv.screenshot({ subs, name });
@@ -833,7 +835,9 @@ export function openPlayer(src: PlayerSource): void {
       try { const b = await ffmpegFrame(ext); if (b) return b; } catch { /* composed here, then */ }
     }
     const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight; if (!c.width || !c.height) return null;
-    const g = c.getContext('2d')!; g.filter = video.style.filter.replace(/url\([^)]*\)/g, '') || 'none'; g.drawImage(video, 0, 0); g.filter = 'none';
+    const g = c.getContext('2d')!;
+    if (mpv) { const img = new Image(); img.src = await mpv.frame({ subs: false, format: 'png' }); await img.decode(); g.drawImage(img, 0, 0, c.width, c.height); }
+    else { g.filter = video.style.filter.replace(/url\([^)]*\)/g, '') || 'none'; g.drawImage(video, 0, 0); g.filter = 'none'; }
     // (The subtitles only when asked: an ASS track as libass drew it, in its own fonts; an SRT in the player's look,
     // its font loaded first.)
     if (subs) { if (S.ass) g.drawImage(assCanvas, 0, 0, c.width, c.height); else { await (await import('./subFont')).ensureFace(getPrefs().subFont || DEFAULT_SUB_FONT); await document.fonts.ready; drawCuesOn(g, c.width, c.height); } }

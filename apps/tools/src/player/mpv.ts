@@ -23,6 +23,8 @@ type Plug = {
   /** How often the place is sent (ms): PERF1, lower while the controls are hidden. */
   mpvTimeRate?(o: { ms: number }): Promise<void>;
   mpvShot?(o: { name: string; subs: boolean }): Promise<MpvShot>;
+  /** (A computer) the frame on screen as a data URL, saved nowhere. */
+  mpvFrame?(o: { subs: boolean; format: 'png' | 'jpg' }): Promise<{ url: string }>;
   /** The screen's modes and the one in use; a mode asked for (0: the system's own again). */
   displayModes?(): Promise<{ modes: DisplayMode[]; current: number }>; setDisplayMode?(o: { id: number }): Promise<void>;
   /** (A computer) the video's place on the page: the shell puts mpv's window there, under the page. */
@@ -51,6 +53,8 @@ export interface MpvControl {
   command(...args: string[]): void;
   /** A frame saved, with the subtitles on it or not: resolved with where it went, rejected with the reason. */
   screenshot(o: { subs: boolean; name: string }): Promise<MpvShot>;
+  /** The frame on screen as a data URL (for the page to draw on), rejected where mpv cannot give it. */
+  frame(o: { subs: boolean; format: 'png' | 'jpg' }): Promise<string>;
   onTracks(fn: () => void): void;
   /** (PLY2) The subtitle tracks on in mpv's two slots as mpv says them (0: none). */
   sid(): number; secondarySid(): number;
@@ -166,6 +170,7 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
     set, command: (...a) => command(...a),
     get: async (n) => { try { return (await p.mpvGet({ name: n })).value ?? null; } catch { return null; } },
     screenshot: (o) => (p.mpvShot ? p.mpvShot({ name: o.name, subs: o.subs }) : Promise.reject(new Error('mpvShot'))),
+    frame: (o) => (p.mpvFrame ? p.mpvFrame(o).then((r) => r.url) : Promise.reject(new Error('mpvFrame'))),
     onTracks: (fn) => { trackFns.push(fn); },
     timeRate: (ms) => { if (ms === rateNow) return; rateNow = ms; void p.mpvTimeRate?.({ ms }).catch(() => undefined); },
     close: () => { closed = true; sub?.remove(); rects?.stop(); rects = null; window.clearInterval(watch); watch = 0; if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } return p.mpvClose().catch(() => undefined); },
