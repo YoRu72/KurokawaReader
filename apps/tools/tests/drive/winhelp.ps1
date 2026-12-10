@@ -112,6 +112,14 @@ while ($true) {
       # (SPI_SETLOGICALDPIOVERRIDE, 0x9F: the primary display's scaling, as steps from the recommended one — what
       # Settings → Display does, without signing out. Undocumented; the answer says whether it was taken.)
       'scale' { $out = @{ ok = [KtWin]::SystemParametersInfo(0x9F, [int]$q.steps, [IntPtr]::Zero, 1) } }
+      # (What is running: the web view's processes with their command lines, the ports listened on — a launch that
+      # gave no CDP endpoint explained.)
+      'diag' {
+        $procs = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'msedgewebview2|kurokawa|Kurokawa' } | ForEach-Object { @{ pid = $_.ProcessId; parent = $_.ParentProcessId; name = $_.Name; cmd = "$($_.CommandLine)".Substring(0, [Math]::Min(600, "$($_.CommandLine)".Length)) } })
+        $ports = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -ge 9000 -and $_.LocalPort -lt 10000 } | ForEach-Object { "$($_.LocalAddress):$($_.LocalPort) pid $($_.OwningProcess)" })
+        $out = @{ procs = $procs; ports = $ports }
+      }
+      'kill' { & taskkill.exe /T /F /PID ([int]$q.pid) 2>&1 | Out-Null; $out = @{ ok = $true } }
       default { throw "unknown op $($q.op)" }
     }
   } catch { $out = @{ error = "$($_.Exception.Message)" } }

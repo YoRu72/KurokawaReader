@@ -61,7 +61,13 @@ async function launch(exe, label, initScript) {
   proc.on('exit', (c) => log(`   app (${label}) exited ${c}`));
   let browser = null;
   for (let i = 0; i < 120 && !browser; i++) { try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 5000 }); } catch { await sleep(500); } }
-  must(browser, 'no CDP endpoint on port ' + port);
+  if (!browser) {
+    const d = await win({ op: 'diag' }).catch((e) => ({ error: e.message }));
+    fs.writeFileSync(path.join(OUT, `diag-${launches}-${label}.json`), JSON.stringify(d, null, 1));
+    await shot('no-cdp-' + label).catch(() => {});
+    await win({ op: 'kill', pid: proc.pid }).catch(() => {});
+    throw new Error(`no CDP endpoint on port ${port}; listening ${JSON.stringify(d.ports)}; web view processes ${(d.procs || []).length}`);
+  }
   let page = null;
   for (let i = 0; i < 60 && !page; i++) { for (const c of browser.contexts()) for (const p of c.pages()) { if (/index\.html|tauri\.localhost|^tauri:/.test(p.url()) && !page) page = p; } if (!page) await sleep(500); }
   must(page, 'no app page among ' + browser.contexts().flatMap((c) => c.pages().map((p) => p.url())).join(', '));
@@ -77,8 +83,8 @@ async function quit() {
   if (!app) return;
   fs.writeFileSync(path.join(OUT, `console-${app.n}-${app.label}.txt`), app.errors.join('\n') + '\n');
   try { await app.browser.close(); } catch { /* gone */ }
-  try { app.proc.kill(); } catch { /* gone */ }
-  await sleep(1500);
+  await win({ op: 'kill', pid: app.proc.pid }).catch(() => {});
+  await sleep(2000);
   // (mpv's own log: the shell writes it into its data folder, mpvwin/imp.rs.)
   const ml = path.join(process.env.APPDATA || '', 'app.kurokawa.tools', 'mpv.log');
   if (fs.existsSync(ml)) fs.copyFileSync(ml, path.join(OUT, `mpv-${app.n}-${app.label}.log`));

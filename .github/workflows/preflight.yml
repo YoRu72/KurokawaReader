@@ -377,7 +377,10 @@ jobs:
           $sys = Get-ChildItem $d -Recurse -Filter Scream.sys | Where-Object FullName -match 'x64' | Select-Object -First 1
           $cat = Get-ChildItem $sys.DirectoryName -Filter *.cat | Select-Object -First 1
           foreach ($f in @($sys, $cat)) { if ($f) { $sig = Get-AuthenticodeSignature $f.FullName; "$($f.Name): $($sig.Status) $($sig.SignerCertificate.Subject)"
-            $st = New-Object System.Security.Cryptography.X509Certificates.X509Store 'TrustedPublisher', 'LocalMachine'; $st.Open('ReadWrite'); $st.Add($sig.SignerCertificate); $st.Close() } }
+            # (Its signer trusted as a publisher, and the chain above it as roots: else Windows asks, and a runner hangs.)
+            $ch = New-Object System.Security.Cryptography.X509Certificates.X509Chain; [void]$ch.Build($sig.SignerCertificate)
+            foreach ($s in 'TrustedPublisher', 'Root') { $st = New-Object System.Security.Cryptography.X509Certificates.X509Store $s, 'LocalMachine'; $st.Open('ReadWrite')
+              if ($s -eq 'Root') { foreach ($e in $ch.ChainElements) { $st.Add($e.Certificate) } } else { $st.Add($sig.SignerCertificate) }; $st.Close() } } }
           $devcon = Get-ChildItem $d -Recurse -Filter 'devcon*.exe' | Where-Object FullName -match 'x64' | Select-Object -First 1
           # (Never waited on for long: a driver install that asks a question hangs a runner.)
           $p = Start-Process $devcon.FullName -ArgumentList 'install', 'Scream.inf', '*Scream' -WorkingDirectory $sys.DirectoryName -PassThru -NoNewWindow
