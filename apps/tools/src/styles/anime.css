@@ -726,6 +726,12 @@ html.pc .kt-fontdet-act > .btn { min-height: 40px; }
 .kt-fn-group .kt-fn-src { flex-wrap: nowrap; }
 /* (Ten sources or more) The list scrolls in its own box, about six rows high; each row's name with the scripts it covers. */
 .kt-fn-srcs { display: flex; flex-direction: column; gap: 8px; max-height: min(392px, 60vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-inline-end: 2px; }
+.kt-fn-srcs > .kt-fn-src { flex: none; }
+.kt-fn-src > .kt-fn-src-name { flex: 1 1 0; }
+.kt-fn-src > .kt-fn-move, .kt-fn-src > .kt-fn-src-sw { flex: none; width: auto; }
+/* (A phone) the name on a line of its own, the arrows and the switch beneath it: a long host name is not cut up. */
+html:not(.pc) .kt-fn-group .kt-fn-src { flex-wrap: wrap; row-gap: 0; padding-block: 8px 4px; }
+html:not(.pc) .kt-fn-src > .kt-fn-src-name { flex: 1 1 100%; }
 .kt-fn-src-text { display: flex; flex-direction: column; min-width: 0; }
 .kt-fn-src-label { overflow-wrap: anywhere; align-self: flex-start; }
 .kt-fn-src-covers { color: var(--md-on-surface-variant); }
