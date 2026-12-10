@@ -50,12 +50,19 @@ export async function onlinePrefs(): Promise<OnlinePrefs> {
   return { enabled: o.enabled !== false, sources: o.sources ?? [], wifiOnly: o.wifiOnly === true, skipRestricted: o.skipRestricted !== false, twins: o.twins !== false };
 }
 let prefsNow: OnlinePrefs = { enabled: true, sources: [], wifiOnly: false, skipRestricted: true, twins: true };
-/** The sources to ask, in the user's order (any not in his list after, on); those he turned off left out. A source
- *  whose files are split per script is asked after every other: a whole file is taken first wherever one exists. */
+/** The user's order with every source defined: one he has never seen (added after he saved his list) goes in at its
+ *  built-in place — after the last of his that comes before it there (first if none) — on; never appended after his. */
+export function sourceOrder(saved: { id: string; on?: boolean }[], all: SourceDef[]): { id: string; on: boolean }[] {
+  const ids = all.map((d) => d.id); const out: { id: string; on: boolean }[] = []; const seen = new Set<string>();
+  for (const s of saved) if (ids.includes(s.id) && !seen.has(s.id)) { seen.add(s.id); out.push({ id: s.id, on: s.on !== false }); }
+  ids.forEach((id, i) => { if (seen.has(id)) return; seen.add(id); let at = 0; out.forEach((x, j) => { if (ids.indexOf(x.id) < i) at = j + 1; }); out.splice(at, 0, { id, on: true }); });
+  return out;
+}
+/** The sources to ask, in the user's order (sourceOrder); those he turned off left out. A source whose files are split
+ *  per script is asked after every other: a whole file is taken first wherever one exists. */
 export function orderedSources(p: Pick<OnlinePrefs, 'sources'>, all: SourceDef[]): SourceDef[] {
-  const byId = new Map(all.map((s) => [s.id, s])); const out: SourceDef[] = []; const seen = new Set<string>();
-  for (const s of p.sources) { const d = byId.get(s.id); if (!d || seen.has(s.id)) continue; seen.add(s.id); if (s.on !== false) out.push(d); }
-  for (const d of all) if (!seen.has(d.id)) out.push(d);
+  const byId = new Map(all.map((s) => [s.id, s]));
+  const out = sourceOrder(p.sources, all).filter((s) => s.on).map((s) => byId.get(s.id)!);
   const split = (d: SourceDef) => d.kind === 'catalogue' && d.split === true;
   return [...out.filter((d) => !split(d)), ...out.filter(split)];
 }
