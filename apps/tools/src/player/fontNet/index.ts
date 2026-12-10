@@ -38,6 +38,9 @@ interface Deps {
   scriptFace: (arabic: boolean) => Promise<string>;
   /** That Arabic face's bytes (a fetched Latin-only family gets a copy of it under its own name for its Arabic letters). */
   arabicBytes: () => Promise<Uint8Array | null>;
+  /** The families a subtitle names that the device does not have (installed, in the video, beside it, in the app):
+   *  only those are ever asked of a source. */
+  missing: (ass: string) => Promise<string[]>;
 }
 
 /** The settings with their defaults: on; every source on, in the built-in order; Wi-Fi only off; trial and commercial
@@ -74,6 +77,7 @@ const defaults = (): Deps => ({
   tick: (ms) => new Promise((r) => setTimeout(r, ms)),
   scriptFace: async (arabic) => { const [SB, R] = await Promise.all([import('../subFallback'), import('../fontResolve')]); return R.fontLabel((await SB.fallbackFor(arabic ? AR_SAMPLE : 'Hello')).family); },
   arabicBytes: async () => (await (await import('../subFallback')).fallbackFile(AR_SAMPLE)).bytes,
+  missing: missingFor,
 });
 const AR_SAMPLE = 'مرحبا بكم في هذه الحلقة';
 let deps: Deps | null = null; let queue: Queue | null = null; let namesReady: Promise<void> | null = null;
@@ -154,7 +158,9 @@ export async function openCheck(o: { host: string; family?: string; title: strin
   try {
     const url = checkAddress(host, o.family);
     if (url) await D().pageView().then((v) => v.open(url, o.title)).catch(() => false);
-    const yes = await o.finished().catch(() => false); if (!yes) return false;
+    const yes = await o.finished().catch(() => false);
+    // (His «no»: the families waiting on that host are drawn in their stand-in, said so; «Search again» still asks.)
+    if (!yes) { for (const s of [...states.values()]) if (s.state === 'needsUser' && s.host === host && s.twin) tell({ ...s, state: 'replaced' }); return false; }
     resumeHost(host);
     // (Every family waiting on that host asked again — one check for the whole subtitle, not one per font.)
     const waiting = [...states.values()].filter((s) => s.state === 'needsUser' && s.host === host).map((s) => s.family);
@@ -313,7 +319,8 @@ async function oneFamily(family: string, force: boolean, subsets?: string[], ar?
     seen.add(r.result === 'refused' ? 'failed' : r.result === 'saved' ? 'notFound' : r.result as FontState);
   }
   if (aside) { const k = await keepFrom(aside.def, aside.host, aside.r); if (k) return k; }
-  if (needsUser) { tell({ family, state: 'needsUser', host: pausedHost, tried }); return { state: 'needsUser', fresh: false }; }
+  // (A check to pass: the family waits for the user; meanwhile its lines are drawn in the face of their script, said.)
+  if (needsUser) { const face = ar != null && p.twins !== false ? await d.scriptFace(ar).catch(() => null) : null; tell({ family, state: 'needsUser', host: pausedHost, ...(face ? { twin: face } : {}), tried }); return { state: 'needsUser', fresh: false }; }
   const state = RANK.find((s) => seen.has(s)) ?? 'notFound';
   q.setMiss(key, state);
   // (Every source said «not found»: an open stand-in, when there is one and it can be drawn for this family alone.)
@@ -370,7 +377,7 @@ async function wanted(input: string[] | string): Promise<string[] | null> {
   if (!namesReady) { prefsNow = await onlinePrefs(); namesReady = import('../fonts').then((F) => { D().familyNames = F.familyNames; }); }
   await namesReady;
   if (!D().prefs().enabled) return null;
-  const fams = typeof input === 'string' ? await missingFor(input) : input;
+  const fams = typeof input === 'string' ? await D().missing(input) : input;
   const uniq: string[] = []; const seen = new Set<string>(); for (const f of fams) { const k = normFamily(f); if (k && !seen.has(k)) { seen.add(k); uniq.push(f); } }
   return uniq;
 }
