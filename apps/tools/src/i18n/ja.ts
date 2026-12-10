@@ -380,7 +380,7 @@ export const ja: Partial<Strings> = {
   subFontSystem: "システムフォント",
   subFontHint: "字幕に使う自分のフォントファイル。通常の字幕（SRT、VTT）に使われ、「スタイル付き字幕にも」がオンならスタイル付き（ASS）にも使われます。",
   subFontAdd: "フォントファイルを追加",
-  subFontNotFont: "フォントファイルではありません（TTF、OTF、WOFF）",
+  subFontNotFont: "フォントファイルではありません（TTF、OTF）",
   subFontInstalled: "この端末にインストール済み",
   subFontAss: "スタイル付き字幕にも",
   subFontAssHint: "ASS ファイルと動画内の字幕：すべてのスタイルがこのフォントに。看板などは元のまま",

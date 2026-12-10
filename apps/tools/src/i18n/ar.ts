@@ -557,7 +557,7 @@ export const ar: Partial<Strings> = {
   subFontSystem: "خطّ النظام",
   subFontHint: "ملفُّ خطٍّ من عندك تُكتب به الترجمة: تُرسم به الترجمات البسيطة (SRT وVTT)، والمنسَّقة (ASS) أيضًا إن فعّلت «في الترجمات المنسَّقة أيضًا».",
   subFontAdd: "أضف ملفَّ خطّ",
-  subFontNotFont: "ليس هذا ملفَّ خطّ (TTF أو OTF أو WOFF)",
+  subFontNotFont: "ليس هذا ملفَّ خطّ (TTF أو OTF)",
   subFontInstalled: "مثبَّت على هذا الجهاز",
   subFontAss: "في الترجمات المنسَّقة أيضًا",
   subFontAssHint: "ملفات ASS وترجمات الفيديو نفسه: يأخذ كلُّ نمطٍ خطَّك، وتبقى اللافتات على خطوطها",

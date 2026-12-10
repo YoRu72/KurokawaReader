@@ -380,7 +380,7 @@ export const ko: Partial<Strings> = {
   subFontSystem: "시스템 글꼴",
   subFontHint: "자막에 쓸 나만의 글꼴 파일. 일반 자막(SRT, VTT)에 쓰이고, «스타일 자막에도»를 켜면 스타일 자막(ASS)에도 쓰입니다.",
   subFontAdd: "글꼴 파일 추가",
-  subFontNotFont: "글꼴 파일이 아닙니다 (TTF, OTF, WOFF)",
+  subFontNotFont: "글꼴 파일이 아닙니다 (TTF, OTF)",
   subFontInstalled: "이 기기에 설치됨",
   subFontAss: "스타일 자막에도",
   subFontAssHint: "ASS 파일과 동영상 자체 자막: 모든 스타일이 이 글꼴로, 간판 등은 그대로",

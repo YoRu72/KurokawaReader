@@ -27,7 +27,7 @@ export const placeholderFont = (): string => placeholderNow;
 /** The subtitle font in use: the reader's choice, else Bahij Nassim (Uthman while it is not on the device). */
 export const effectiveFont = (): string => getPrefs().subFont || placeholderNow;
 
-const FONT_ACCEPT = '.ttf,.otf,.ttc,.otc,.woff,.woff2';
+const FONT_ACCEPT = '.ttf,.otf,.ttc,.otc';
 const faces = new Map<string, Promise<boolean>>();
 
 /** The family loaded into the page (once): the app's default font, one added to the app, or one of the reader's
@@ -193,9 +193,12 @@ export function fontRows(changed: () => void): HTMLElement[] {
   const show = () => { const f = getPrefs().subFont; name.textContent = f ? fontLabel(f) : t('subFontBundled', { name: fontLabel(mainName()) }); previewIn(name, f || placeholderNow); };
   show(); void refreshPlaceholder().then(show);
   const choose = async () => {
-    const F = await import('./fonts'); const sh = openSheet(t('subFont'), t('close'));
+    const F = await import('./fonts'); const SP = await import('./subFontPick'); const sh = openSheet(t('subFont'), t('close')); const pv = SP.previewBox();
     const file = h('input', { type: 'file', multiple: true, hidden: true, ...(ktPlugin() ? {} : { accept: FONT_ACCEPT }), onchange: async (e: Event) => {
-      const fs = Array.from((e.target as HTMLInputElement).files ?? []); if (!fs.length) return;
+      const all = Array.from((e.target as HTMLInputElement).files ?? []); const fs: File[] = [];
+      // (WOFF / WOFF2 refused, here as on a phone: no subtitle renderer of the player's can read them.)
+      for (const f of all) if (await SP.woffFile(f)) toast(t('subFontWoffNo', { name: f.name }), 'error'); else fs.push(f);
+      if (!fs.length) return;
       const before = new Set((await F.library()).map((x) => x.id)); const n = await F.addFonts(fs);
       if (!n) { toast(t('subFontNotFont'), 'error'); return; }
       const added = (await F.library()).filter((x) => !before.has(x.id)); toast(t('fontsAdded', { n: localDigits(n) }));
@@ -207,8 +210,9 @@ export function fontRows(changed: () => void): HTMLElement[] {
     const pick = async (fam: string) => {
       if (fam && fam !== getPrefs().subFont) {
         faces.delete(fam);
+        if (await SP.woffFamily(fam).catch(() => false)) { toast(t('subFontWoffNo', { name: fam }), 'error'); return; }
         // (A1: a phone's mpv cannot read WOFF / WOFF2 — the choice refused, as a face that does not load.)
-        if (ktPlugin() && (await import('./engine')).nativePlatformIs('android') && fam !== UTHMAN_SUB_FONT && !(await familyFile(fam).catch(() => null))) { toast(t('subFontCantLoad', { name: fam }), 'error'); return; }
+        if (ktPlugin() && (await import('./engine')).nativePlatformIs('android') && fam !== UTHMAN_SUB_FONT && !SP.isPreset(fam) && !(await familyFile(fam).catch(() => null))) { toast(t('subFontCantLoad', { name: fam }), 'error'); return; }
         if (!(await ensureFace(fam))) {
           // (One of the app's or the folder's that does not load: refused. A computer's installed face the page has by itself.)
           const F = await import('./fonts'); const ours = (await F.library()).some((x) => x.families.includes(fam)) || ((await F.folderIndex().catch(() => null)) ?? []).some((x) => x.families.includes(fam));
@@ -223,7 +227,7 @@ export function fontRows(changed: () => void): HTMLElement[] {
     // search field for big folders. The default — Bahij Nassim, Uthman while it is not here — first, with where it stands.)
     const q = h('input', { type: 'search', class: 'search-input small', dir: 'auto', placeholder: t('fontsSearch'), 'aria-label': t('fontsSearch'), oninput: () => void draw() }) as HTMLInputElement;
     const list = h('div', { class: 'dest-list kt-fontlist' }); sh.el.classList.add('p12-solid', 'kt-fontpick-sheet');
-    sh.body.replaceChildren(h('p', { class: 'hint' }, t('subFontHint')), q, list, file, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal', onclick: () => file.click() }, icon('plus'), t('subFontAdd'))));
+    sh.body.replaceChildren(h('p', { class: 'hint' }, t('subFontHint')), pv.el, q, list, file, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal', onclick: () => file.click() }, icon('plus'), t('subFontAdd'))));
     const defaultRow = async (): Promise<HTMLElement> => {
       const x = await phLine(); const name = PLACEHOLDER_AR[0] ?? '';
       const short = x.state === 'present' ? t('phRowHere') : x.state === 'fetching' ? t('phRowGetting') : x.state === 'off' ? t('phRowOff', { fallback: UTHMAN_LABEL }) : x.state === 'removed' ? t('phRowRemoved', { fallback: UTHMAN_LABEL }) : t('phRowAbsent', { fallback: UTHMAN_LABEL });
@@ -232,8 +236,10 @@ export function fontRows(changed: () => void): HTMLElement[] {
     };
     // (Its state changing while the picker is open: the list drawn again.)
     void import('./placeholderFont').then((m) => m.watchStatus(list, () => { if (list.isConnected) void draw(); }));
+    // (A font of the app's that does not load: marked in red, with its remove; a WOFF one: shown as not for subtitles.)
+    const mark = (fam: string, r: HTMLElement): HTMLElement => { void SP.woffFamily(fam).then((w) => (w ? SP.markWoff(r) : ensureFace(fam).then((ok) => { if (!ok) SP.markBroken(r); }))); return r; };
     const draw = async () => {
-      const lib = await F.library(); const cur = getPrefs().subFont; const k = q.value.trim().toLowerCase(); const hit = (n: string) => !k || n.toLowerCase().includes(k);
+      const lib = await F.library(); const cur = getPrefs().subFont; pv.update(cur || placeholderNow); const k = q.value.trim().toLowerCase(); const hit = (n: string) => !k || n.toLowerCase().includes(k);
       const known = new Set(lib.flatMap((x) => x.families)); const folder = ((await F.folderIndex().catch(() => null)) ?? []).filter((x) => x.families[0] && !known.has(x.families[0]));
       const seen = new Set<string>();
       list.replaceChildren(
@@ -241,7 +247,8 @@ export function fontRows(changed: () => void): HTMLElement[] {
         // a choice of its own, in its real face.)
         ...(hit(PLACEHOLDER_AR[0] ?? '') ? [await defaultRow()] : []),
         ...(hit(UTHMAN_LABEL) ? [row(UTHMAN_SUB_FONT, t('phUthRow', { name: UTHMAN_LABEL }), t('subFontBundledHint'))] : []),
-        ...lib.filter((x) => hit(x.families[0] ?? x.file)).map((x) => row(x.families[0] ?? x.file, x.families[0] ?? x.file, `${x.file} · ${formatBytes(x.size)}`, iconButton('trash', t('remove'), (ev) => { ev.stopPropagation(); /* (undo-redo) held, with Undo */ void F.removeFontWithUndo(x, () => void draw()); }))),
+        ...SP.SUB_PRESETS.filter((p) => hit(t(p.key)) || hit(p.fam)).map((p) => { const r = row(p.fam, t(p.key), p.fam, undefined, ''); SP.presetLook(r, p.fam); return r; }),
+        ...lib.filter((x) => hit(x.families[0] ?? x.file)).map((x) => mark(x.families[0] ?? x.file, row(x.families[0] ?? x.file, x.families[0] ?? x.file, `${x.file} · ${formatBytes(x.size)}`, iconButton('trash', t('remove'), (ev) => { ev.stopPropagation(); /* (undo-redo) held, with Undo */ void F.removeFontWithUndo(x, () => void draw()); })))),
         ...folder.filter((x) => hit(x.families[0]) && !seen.has(x.families[0]) && seen.add(x.families[0])).slice(0, 200).map((x) => row(x.families[0], x.families[0], x.path.split(/[\\/]/).pop() ?? '')),
         ...(cur && !known.has(cur) && !seen.has(cur) ? [row(cur, cur, t('subFontInstalled'))] : []),
       );
@@ -255,7 +262,7 @@ export function fontRows(changed: () => void): HTMLElement[] {
     ...placeholderRows(),
   ];
 }
-/** «Never use system fonts for subtitles» (subFallback.ts): on unless turned off; the player's renderer built again. */
+/** «Never use system fonts for subtitles» (subFallback.ts): off unless turned on (system fonts allowed); the player's renderer built again. */
 export function noSystemRow(changed?: () => void): HTMLElement {
   return h('label', { class: 'row switch-row', 'data-row': 'subnosys' }, h('span', { class: 'grow' }, t('subNoSys'), h('small', { class: 'src', style: { display: 'block' } }, t('subNoSysHint'))),
     h('input', { type: 'checkbox', role: 'switch', checked: getPrefs().subNoSystemFonts === true, onchange: (e: Event) => { updatePrefs({ subNoSystemFonts: (e.target as HTMLInputElement).checked }); changed?.(); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); } }));

@@ -6,13 +6,13 @@ import { t } from '../i18n';
 import { pcIcon } from '../player/pc/icons';
 import css from '../styles/subpopwin.css' with { type: 'text' };
 
-type Cue = { text?: string; lang?: string | null; paused?: boolean };
+type Cue = { text?: string; lang?: string | null; paused?: boolean; face?: string; font?: string };
 type Bridge = { onSubpopCue(cb: (c: Cue) => void): () => void; subpopReady(): Promise<boolean>; subpopSize(o: { big: boolean }): Promise<boolean>; subpopClose(): Promise<boolean> };
 const bridge = (): Bridge | null => (window as unknown as { kurokawaTools?: Bridge }).kurokawaTools ?? null;
 
 export function subpopView(): HTMLElement {
   document.documentElement.classList.add('kt-subpop-doc'); document.head.append(h('style', { id: 'kt-subpopwin-css' }, css as string));
-  let cue: Required<Cue> = { text: '', lang: null, paused: false }; let last = ''; let big = false; let atBottom = true;
+  let cue: Required<Pick<Cue, 'text' | 'lang' | 'paused'>> = { text: '', lang: null, paused: false }; let last = ''; let big = false; let atBottom = true;
   const lang = h('span', { class: 'kt-sp-tag', dir: 'auto' }); const paused = h('span', { class: 'kt-sp-tag' }, t('subPopPaused'));
   const sizeBtn = h('button', { type: 'button', class: 'kt-sp-btn', onclick: () => { big = !big; paintSize(); void bridge()?.subpopSize({ big }).catch(() => undefined); } }) as HTMLButtonElement;
   const paintSize = () => { const l = big ? t('subPopShrink') : t('subPopExpand'); sizeBtn.title = l; sizeBtn.ariaLabel = l; sizeBtn.replaceChildren(pcIcon(big ? 'minimize' : 'maximize', 13, 2.2)); };
@@ -30,7 +30,14 @@ export function subpopView(): HTMLElement {
     if (atBottom) scroll.scrollTop = scroll.scrollHeight;
   };
   paintSize(); paint();
-  bridge()?.onSubpopCue((c) => { cue = { text: typeof c?.text === 'string' ? c.text : '', lang: c?.lang ?? null, paused: !!c?.paused }; paint(); });
+  // (The player's subtitle font: its face loaded here as the player loads it — the app's, the reader's own, a ready-made
+  // one's web faces —, the line drawn in its stack.)
+  let faceNow = '';
+  const useFont = (face: string, font: string) => {
+    if (font) box.style.setProperty('--kt-sp-font', font); else box.style.removeProperty('--kt-sp-font');
+    if (face && face !== faceNow) { faceNow = face; void import('../player/subFace').then((m) => m.presetFaces(face)); void import('../player/subFont').then((m) => m.ensureFace(face)).catch(() => undefined); }
+  };
+  bridge()?.onSubpopCue((c) => { cue = { text: typeof c?.text === 'string' ? c.text : '', lang: c?.lang ?? null, paused: !!c?.paused }; useFont(typeof c?.face === 'string' ? c.face : '', typeof c?.font === 'string' ? c.font : ''); paint(); });
   void bridge()?.subpopReady().catch(() => undefined);
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') void bridge()?.subpopClose().catch(() => undefined); });
   return h('div', { class: 'kt-sp-win' }, box);

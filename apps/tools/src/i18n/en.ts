@@ -561,7 +561,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   subFontSystem: "System font",
   subFontHint: "A font file of your own for the subtitles. Plain subtitles (SRT, VTT) are drawn in it, and styled ones (ASS) too when «In styled subtitles too» is on.",
   subFontAdd: "Add a font file",
-  subFontNotFont: "That is not a font file (TTF, OTF, WOFF)",
+  subFontNotFont: "That is not a font file (TTF, OTF)",
   subFontInstalled: "Installed on this device",
   subFontAss: "In styled subtitles too",
   subFontAssHint: "ASS files and the video's own: every style takes your font; signs keep theirs",
