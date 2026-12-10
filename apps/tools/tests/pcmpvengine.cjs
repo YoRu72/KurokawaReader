@@ -19,6 +19,7 @@ const DIST = path.join(__dirname, '..', 'dist'); const CLIP = path.join(__dirnam
 const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })();
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); if (!c) fails++; };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 420000).unref();
+const GAPS = process.env.KT_GAPS; const gapShot = async (p, name) => { if (!GAPS) return; fs.mkdirSync(GAPS, { recursive: true }); await p.waitForTimeout(400); await p.screenshot({ path: path.join(GAPS, `${name}.png`), fullPage: true }); };
 const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); await p.waitForTimeout(400); await p.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
 /** A colour in the yellow-to-orange band (hue 20–65°, saturated enough to read as such). */
 const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.exec(c); if (!m || m[4] === '0') return false; const [r, g, b] = [m[1], m[2], m[3]].map(Number); const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx - mn < 60) return false;
@@ -75,6 +76,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
       window.__ev = (e) => cb && cb(e);
       window.__mpv = { duration: '96.000000', 'time-pos': '0.000000', pause: 'no', 'video-params/w': '1920', 'video-params/h': '1080', 'video-codec': 'h264 (H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10)', 'audio-codec-name': 'aac',
         'hwdec-current': 'd3d11va', 'video-bitrate': '4815000', 'audio-bitrate': '128000', 'decoder-frame-drop-count': '0', 'frame-drop-count': '3', 'estimated-vf-fps': '23.976', 'container-fps': '23.976', 'cache-buffering-state': '100',
+        'video-dec-params/gamma': 'bt.1886', 'video-dec-params/primaries': 'bt.709', 'video-dec-params/w': '1920', 'video-dec-params/h': '1080', 'target-colorspace-hint-mode': 'target',
         'chapter-list': JSON.stringify([{ title: 'Intro', time: 0 }, { title: 'Opening', time: 12 }, { title: 'Episode', time: 40 }, { title: 'Ending', time: 80 }]),
         'track-list': JSON.stringify([{ id: 1, type: 'video', codec: 'h264', selected: true }, { id: 1, type: 'audio', codec: 'aac', lang: 'jpn', selected: true, 'demux-channel-count': 2 }]) };
       window.__playMpv = () => setTimeout(() => {
@@ -256,6 +258,34 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     const ts = await toasts(p);
     ok('mpv with no first frame (sound and place moving, no picture): tried again in software (hwdec=no), then the web view\'s own player', r.video && !r.mpv && r.hwdec.length === 2 && r.hwdec[0] !== 'no' && r.hwdec[1] === 'no', { r, ts });
     ok('no first frame: no page errors', !p.errs.length, p.errs); await ctx.close(); }
+
+  // ---- Harbor's video rows (Windows): HDR to SDR (on), the panel, RTX Video HDR (locked while mapping) and Super
+  // Resolution, the line-free mode (on); the open carries them as the shell's own fields; RTX's filter once loaded.
+  for (const lang of ['en', 'ar']) {
+    const { ctx, p } = await ctxOf(lang, 'works');
+    await p.goto(`${base}/#/settings/player/decoding`); await p.waitForSelector('#player [data-dec="hdrToSdr"]', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(400);
+    const r = await p.evaluate(() => { const q = (k) => document.querySelector(`#player .set-sub[data-sub="decoding"] .row[data-dec="${k}"]`); const sw = (k) => q(k)?.querySelector('input[role="switch"]');
+      return { hdr: sw('hdrToSdr')?.checked, panel: q('displayPanel')?.textContent, rtxOff: sw('rtxHdr')?.checked === false && sw('rtxHdr')?.disabled === true, vsr: sw('rtxVsr')?.checked === false && !sw('rtxVsr')?.disabled, flip: sw('d3d11Flip')?.checked, rtl: getComputedStyle(q('hdrToSdr')).direction === 'rtl' }; });
+    ok(`video rows ${lang}: HDR to SDR on, the panel Auto, RTX HDR off and locked while mapping, RTX VSR off, line-free on`, r.hdr === true && /OLED|Auto|تلقائي/.test(r.panel || '') && r.rtxOff && r.vsr && r.flip === true && r.rtl === (lang === 'ar'), r);
+    await p.evaluate(() => document.querySelector('#player [data-dec="hdrToSdr"]')?.scrollIntoView({ block: 'center' })); await gapShot(p, `video-decoder-rows-${lang}`);
+    ok(`video rows ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
+  }
+  { const { ctx, p } = await ctxOf('en', 'nopack');
+    await p.goto(`${base}/#/settings/player/decoding`); await p.waitForSelector('#player [data-dec="hdrToSdr"]', { timeout: 15000 }).catch(() => undefined);
+    const r = await p.evaluate(() => ['hdrToSdr', 'displayPanel', 'rtxHdr', 'rtxVsr', 'd3d11Flip'].map((k) => !!document.querySelector(`#player .row[data-dec="${k}"]`)));
+    ok('video rows, not Windows: HDR to SDR and the panel only (RTX and the flip mode are Windows\'s)', JSON.stringify(r) === '[true,true,false,false,false]', r); await ctx.close(); }
+  for (const [name, prefs, want] of [
+    ['defaults', {}, { hdrToSdr: true, rtxHdr: false, rtxVsr: false, d3d11Flip: true, extra: undefined, vf: null }],
+    ['OLED, RTX both, no mapping', { hdrToSdr: false, displayPanel: 'oled', rtxHdr: true, rtxVsr: true, d3d11Flip: false }, { hdrToSdr: false, rtxHdr: true, rtxVsr: true, d3d11Flip: false, extra: undefined, vf: '@kt-rtx:d3d11vpp=nvidia-true-hdr:scale=2:scaling-mode=nvidia' }],
+    ['OLED while mapping, RTX HDR asked', { displayPanel: 'oled', rtxHdr: true, mpvConf: 'deband=yes' }, { hdrToSdr: true, rtxHdr: false, rtxVsr: false, d3d11Flip: true, extra: 'target-contrast=inf\ndeband=yes', vf: null }]]) {
+    const { ctx, p } = await ctxOf('en', 'works', { pcEngine: 'mpv' }, prefs);
+    await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
+    await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
+    const o = await p.evaluate(() => window.__opens[0]); const vf = await p.evaluate(() => window.__cmds.filter((a) => a[0] === 'vf' && a[1] === 'add').map((a) => a[2])[0] ?? null);
+    const hint = await p.evaluate(() => window.__sets.filter((x) => x[0] === 'target-colorspace-hint-mode').map((x) => x[1]));
+    ok(`open (${name}): the shell's HDR, RTX and flip fields; mpv.conf lines first; RTX filter once loaded`, !!o && o.hdrToSdr === want.hdrToSdr && o.rtxHdr === want.rtxHdr && o.rtxVsr === want.rtxVsr && o.d3d11Flip === want.d3d11Flip && o.extra === want.extra && vf === want.vf && (want.rtxHdr ? hint[0] === 'source' : !hint.length), { o: o && { ...o, url: undefined }, vf, hint });
+    ok(`open (${name}): no page errors`, !p.errs.length, p.errs); await ctx.close();
+  }
 
   await br.close(); web.close();
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

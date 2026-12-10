@@ -37,6 +37,9 @@ export interface PlayerPrefs {
   /** Decoding (mpvOptions.ts): a decode failure tried again once in software; styled subtitles drawn plain by mpv, at
    *  the video's resolution, scaled with the window; 10-bit pictures turned 8-bit; the screen's rate matched. */
   decodeRetrySw: boolean; mpvAssPlain: boolean; mpvAssRes: 'screen' | 'video'; mpvAssScale: boolean; yuv420p: boolean; matchRefresh: boolean;
+  /** (A computer's mpv) HDR mapped to SDR; the panel (OLED: the deepest blacks when mapped); Windows: NVIDIA RTX Video
+   *  HDR and Super Resolution, the line-free present mode. */
+  hdrToSdr: boolean; displayPanel: 'auto' | 'oled' | 'lcd'; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean;
   /** Audio: the preferred languages (two-letter codes, in order), the channels (as the file has them, or down to stereo). */
   audioLangs: string[]; audioChannels: 'auto' | 'stereo';
   /** Subtitles fetched by themselves when the video has none in the preferred languages (the Subtitles add-on). */
@@ -90,7 +93,7 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   skipAmount: 85, autoSkip: 'button', skipSponsor: 'button', skipSilence: false, heatmap: true, filters: { ...DEFAULT_FILTERS }, ambient: false, showRemaining: false, doubleTapArea: 35, shuffle: false,
   tapLeft: 'seek', tapCentre: 'playpause', tapRight: 'seek', reverseDoubleTap: false, swapSides: false, swipeSensitivity: 100, holdSwipeSpeed: true, rememberHoldSpeed: false,
   controlsTimeout: 3.5, keyboardPauseShowsControls: true, seekStepBack: 10, seekStepFwd: 10, seekStepShort: 3, seekStepLong: 60, seekPreview: true, seekPreviewBattery: false, showClock: false,
-  bar: ['skip', 'speed', 'frames', 'cut', 'aspect', 'shot', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, audioLangs: [], audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
+  bar: ['skip', 'speed', 'frames', 'cut', 'aspect', 'shot', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, audioLangs: [], audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
   repeat: 'off', closeAtEnd: false, rememberBrightness: false, brightness: 1, backgroundPlay: true, pipOnLeave: true,
   topTools: ['chapters'], shotOpens: 'sheet', portraitTools: [], seekBelowButtons: false, singleTap: 'controls', pcClick: 'playpause', recoverBlack: true, recoverStuck: true, statsAtOpen: false, panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
   subItalic: false, subOutline: '#000000', subOutlineWidth: 2, subBgOpacity: 60, sub2Pos: 10, sub2Size: 85, subSpeed: 1, subForceLtr: false,

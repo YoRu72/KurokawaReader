@@ -6,10 +6,10 @@ import { getSettings, updateSettings } from '../settings';
 import { t, formatBytes, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { getPrefs } from './prefs';
-import { DECODING_ROWS, HWDEC_CHOICES, decodingIsDefault, decodingOf, hwdecFor, type DecodingKey, type Hwdec } from './mpvOptions';
+import { DECODING_ROWS, PC_WINDOWS_ROWS, HWDEC_CHOICES, decodingIsDefault, decodingOf, hwdecFor, type DecodingKey, type Hwdec } from './mpvOptions';
 import { setDecoding, resetDecoding, restoreDecoding } from './decodingState';
 
-const toggle = (key: DecodingKey, label: string, on: boolean, set: (v: boolean) => void, hint?: string): HTMLElement => h('label', { class: 'row switch-row', 'data-dec': key }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
+const toggle = (key: DecodingKey, label: string, on: boolean, set: (v: boolean) => void, hint?: string, disabled = false): HTMLElement => h('label', { class: 'row switch-row', 'data-dec': key }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, disabled, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 const row = (key: DecodingKey, label: string, control: HTMLElement, hint?: string): HTMLElement => { control.dataset.dec = key; return h('div', { class: 'row', 'data-dec': key }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control); };
 
 /** (Windows) The mpv pack under the engine row: ready, not downloaded (its size, a Download button) or coming (how far). */
@@ -36,7 +36,9 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
   const hwLabel: Record<Hwdec, string> = { hw: t('decHwAuto'), hwfirst: t('decHwFirst'), direct: t('decHwFirst'), hwcopy: t('decHwCopy'), sw: t('decHwSoftware') };
   const hw = hwdecFor(plat, d.hwdec);
   const rows: HTMLElement[] = [];
+  const win = /^win/.test((window as unknown as { kurokawaTools?: { os?: string } }).kurokawaTools?.os ?? '');
   for (const k of DECODING_ROWS[plat]) {
+    if (pc && !win && PC_WINDOWS_ROWS.includes(k)) continue;
     if (k === 'hwdec') rows.push(row(k, t('decHwdec'), pickButton(t('decHwdec'), HWDEC_CHOICES[plat].map((v) => [v, hwLabel[v]] as [Hwdec, string]), hw, (v) => set({ hwdec: v }), t('close')), t(pc ? 'decHwdecHintPc' : 'decHwdecHintPhone')));
     else if (k === 'decodeRetrySw') rows.push(toggle(k, t('decRetrySw'), d.decodeRetrySw, (v) => set({ decodeRetrySw: v }), t('decRetrySwHint')));
     else if (k === 'mpvAssPlain') rows.push(row(k, t('decAss'), pickButton(t('decAss'), [['authored', t('decAssAuthored')], ['plain', t('decAssPlain')]], d.mpvAssPlain ? 'plain' : 'authored', (v) => set({ mpvAssPlain: v === 'plain' }), t('close')), t('decAssHint')));
@@ -46,6 +48,11 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
     else if (k === 'yuv420p') rows.push(toggle(k, t('decYuv'), d.yuv420p, (v) => set({ yuv420p: v }), t('decYuvHint')));
     else if (k === 'matchRefresh') rows.push(toggle(k, t('decRefresh'), d.matchRefresh, (v) => set({ matchRefresh: v }), t(pc ? 'decRefreshHintPc' : 'decRefreshHintPhone')));
     else if (k === 'deband') rows.push(toggle(k, t('decDeband'), d.deband, (v) => set({ deband: v }), t('decDebandHint')));
+    else if (k === 'hdrToSdr') rows.push(toggle(k, t('decHdrToSdr'), d.hdrToSdr, (v) => set({ hdrToSdr: v }), t('decHdrToSdrHint')));
+    else if (k === 'displayPanel') rows.push(row(k, t('decPanel'), pickButton(t('decPanel'), [['auto', t('decPanelAuto')], ['oled', 'OLED'], ['lcd', 'LCD']], d.displayPanel, (v) => set({ displayPanel: v as 'auto' | 'oled' | 'lcd' }), t('close')), t('decPanelHint')));
+    else if (k === 'rtxHdr') rows.push(toggle(k, t('decRtxHdr'), d.rtxHdr && !d.hdrToSdr, (v) => set({ rtxHdr: v }), t('decRtxHdrHint'), d.hdrToSdr));
+    else if (k === 'rtxVsr') rows.push(toggle(k, t('decRtxVsr'), d.rtxVsr, (v) => set({ rtxVsr: v }), t('decRtxVsrHint')));
+    else if (k === 'd3d11Flip') rows.push(toggle(k, t('decFlip'), d.d3d11Flip, (v) => set({ d3d11Flip: v }), t('decFlipHint')));
   }
   // (A computer: which engine the in-app player uses — the web view's own <video> or mpv inside the window; mpv not
   // loading here said under it, with the shell's reason, and the web view's player used.)

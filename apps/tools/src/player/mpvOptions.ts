@@ -4,7 +4,7 @@
 // platform has no use for, or one not known, is dropped, never passed on as it is. With every setting at its
 // default the options are exactly the ones used before these settings existed (the phone: hardware decoding with a
 // copy back, the usual renderer, no debanding; the computer: nothing added — the shell's own «hwdec=auto-safe»).
-// (No HDR here: no tone mapping, no peak, no gamut — not wanted.)
+// (A computer's HDR, RTX and line-free choices go to the shell as the open's own fields — pcVideo — not as options.)
 import type { PlayerPrefs } from './prefs';
 
 export type MpvPlatform = 'android' | 'pc';
@@ -14,15 +14,17 @@ export type Hwdec = PlayerPrefs['hwdec'];
 export const HWDEC_CHOICES: Record<MpvPlatform, Hwdec[]> = { android: ['hw', 'direct', 'sw'], pc: ['hw', 'hwfirst', 'hwcopy', 'sw'] };
 
 /** The decoding settings and their defaults (PlayerPrefs keys). */
-export type DecodingKey = 'hwdec' | 'decodeRetrySw' | 'mpvAssPlain' | 'mpvAssRes' | 'mpvAssScale' | 'gpuNext' | 'yuv420p' | 'matchRefresh' | 'deband';
+export type DecodingKey = 'hwdec' | 'decodeRetrySw' | 'mpvAssPlain' | 'mpvAssRes' | 'mpvAssScale' | 'gpuNext' | 'yuv420p' | 'matchRefresh' | 'deband' | 'hdrToSdr' | 'displayPanel' | 'rtxHdr' | 'rtxVsr' | 'd3d11Flip';
 export type Decoding = Pick<PlayerPrefs, DecodingKey>;
-export const DECODING_DEFAULTS: Decoding = { hwdec: 'hw', decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, gpuNext: false, yuv420p: false, matchRefresh: false, deband: false };
+export const DECODING_DEFAULTS: Decoding = { hwdec: 'hw', decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, gpuNext: false, yuv420p: false, matchRefresh: false, deband: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true };
 export const DECODING_KEYS = Object.keys(DECODING_DEFAULTS) as DecodingKey[];
 /** The rows each platform shows (the phone's retry in software is its in-app mpv's recovery; a computer's mpv runs on its own). */
 export const DECODING_ROWS: Record<MpvPlatform, DecodingKey[]> = {
   android: ['hwdec', 'decodeRetrySw', 'mpvAssPlain', 'mpvAssRes', 'mpvAssScale', 'gpuNext', 'yuv420p', 'matchRefresh', 'deband'],
-  pc: ['hwdec', 'mpvAssPlain', 'mpvAssRes', 'mpvAssScale', 'gpuNext', 'yuv420p', 'matchRefresh', 'deband'],
+  pc: ['hwdec', 'mpvAssPlain', 'mpvAssRes', 'mpvAssScale', 'gpuNext', 'yuv420p', 'matchRefresh', 'deband', 'hdrToSdr', 'displayPanel', 'rtxHdr', 'rtxVsr', 'd3d11Flip'],
 };
+/** (A computer) the rows Windows alone shows: RTX Video needs NVIDIA's D3D11 video processor; the flip mode is D3D11's. */
+export const PC_WINDOWS_ROWS: DecodingKey[] = ['rtxHdr', 'rtxVsr', 'd3d11Flip'];
 
 /** Every option and value this mapping may give, per platform: anything else is dropped. */
 export const MPV_ALLOWED: Record<MpvPlatform, Record<string, string[]>> = {
@@ -79,7 +81,16 @@ export function openOptionsOnly(o: Record<string, string>, phone = true): Record
 export function decodingOf(p: Partial<Record<DecodingKey, unknown>> | undefined): Decoding {
   const x = p ?? {}; const d = DECODING_DEFAULTS; const b = (k: DecodingKey) => (typeof x[k] === 'boolean' ? (x[k] as boolean) : (d[k] as boolean));
   const hw = x.hwdec; const hwdec: Hwdec = hw === 'hw' || hw === 'hwfirst' || hw === 'hwcopy' || hw === 'sw' || hw === 'direct' ? hw : d.hwdec;
-  return { hwdec, decodeRetrySw: b('decodeRetrySw'), mpvAssPlain: b('mpvAssPlain'), mpvAssRes: x.mpvAssRes === 'video' ? 'video' : 'screen', mpvAssScale: b('mpvAssScale'), gpuNext: b('gpuNext'), yuv420p: b('yuv420p'), matchRefresh: b('matchRefresh'), deband: b('deband') };
+  return { hwdec, decodeRetrySw: b('decodeRetrySw'), mpvAssPlain: b('mpvAssPlain'), mpvAssRes: x.mpvAssRes === 'video' ? 'video' : 'screen', mpvAssScale: b('mpvAssScale'), gpuNext: b('gpuNext'), yuv420p: b('yuv420p'), matchRefresh: b('matchRefresh'), deband: b('deband'),
+    hdrToSdr: b('hdrToSdr'), displayPanel: x.displayPanel === 'oled' || x.displayPanel === 'lcd' ? x.displayPanel : 'auto', rtxHdr: b('rtxHdr'), rtxVsr: b('rtxVsr'), d3d11Flip: b('d3d11Flip') };
+}
+/** (A computer) what the shell takes at open beside the options: HDR mapped to SDR, RTX Video HDR (never with the
+ *  mapping: it makes SDR into HDR), RTX Super Resolution, the flip mode off while mapping; and mpv.conf lines put
+ *  before the reader's own (an OLED panel's infinite contrast while mapping). RTX and the flip mode on Windows only. */
+export function pcVideo(p: Partial<Record<DecodingKey, unknown>> | undefined, windows: boolean): { hdrToSdr: boolean; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; lines: string[] } {
+  const d = decodingOf(p); const lines: string[] = [];
+  if (d.displayPanel === 'oled' && d.hdrToSdr) lines.push('target-contrast=inf');
+  return { hdrToSdr: d.hdrToSdr, rtxHdr: windows && d.rtxHdr && !d.hdrToSdr, rtxVsr: windows && d.rtxVsr, d3d11Flip: windows && d.d3d11Flip, lines };
 }
 /** The hardware decoding a platform takes: a choice it does not offer is its default. */
 export const hwdecFor = (plat: MpvPlatform, v: Hwdec): Hwdec => (HWDEC_CHOICES[plat].includes(v) ? v : 'hw');
