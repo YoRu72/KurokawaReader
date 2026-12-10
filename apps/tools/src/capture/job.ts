@@ -94,13 +94,6 @@ export async function subPlan(io: CaptureIO, s: CaptureSource, r: Recipe, probe:
   const first = await io.tempBytes(arF?.name ?? 'KT-Uthman.ttf', arF?.bytes ?? (await UTHMAN().catch(() => new Uint8Array(0))), sub); made.push(first);
   if (otF && otF.name !== arF?.name) made.push(await io.tempBytes(otF.name, otF.bytes, sub));
   try { const FS = await import('../player/fontSources'); made.push(await io.tempBytes(FS.LATIN_FILE, await FS.latinFileBytes(), sub)); } catch { /* without the Latin companion */ }
-  // (The Arabic face's set, as the player's — fontSet.ts: the Latin companion named as it, so a line in it that holds
-  // Latin draws its Latin too; beside Uthman at its fitted size. With no system fonts libass falls back only within a family.)
-  try {
-    const FS = await import('../player/fontSources'); const SET = await import('../player/fontSet'); const { UTHMAN_SUB_FONT } = await import('../player/fontResolve');
-    const fam = arF?.family ?? UTHMAN_SUB_FONT; const box = fam === UTHMAN_SUB_FONT ? SET.lineBox(arF?.bytes ?? await UTHMAN()) : null;
-    const b = SET.intoSet(await FS.latinFileBytes(), 1, fam, box ? { scale: SET.LATIN_BESIDE_UTHMAN, box } : undefined); if (b) made.push(await io.tempBytes(SET.setFileName(1, fam), b, sub));
-  } catch { /* the folder as it is */ }
   const dir = first.replace(/[\\/][^\\/]*$/, '');
   const have = new Set<string>();
   for (const p of await io.dumpFonts(s.src, probe.fonts, dir, id)) { made.push(p); const b = await io.read(p); if (b) for (const f of F.familyNames(b)) have.add(f); }
