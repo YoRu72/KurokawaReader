@@ -38,15 +38,16 @@ export function openStyleBar(api: PlayerApi, host: StyleBarHost): void {
   const fontBtn = h('button', { type: 'button', class: 'pcx-sb-font', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': t('subFont') }) as HTMLButtonElement;
   const paintFont = () => { const f = getPrefs().subFont; void import('../subFont').then((SF) => { const fam = f || SF.placeholderFont(); fontBtn.replaceChildren(h('span', { class: 'grow', dir: 'auto', style: { fontFamily: `"${fam}", sans-serif` } }, f || t('psDefaultFont')), pcIcon('chevronDown', 15, 2)); void SF.ensureFace(fam); }); };
   fontBtn.onclick = () => void (async () => {
-    const F = await import('../fonts'); const SF = await import('../subFont'); const lib = await F.library(); const known = new Set(lib.flatMap((x) => x.families));
+    const F = await import('../fonts'); const SF = await import('../subFont'); const SP = await import('../subFontPick'); const lib = await F.library(); const known = new Set(lib.flatMap((x) => x.families));
     const folder = ((await F.folderIndex().catch(() => null)) ?? []).map((x) => x.families[0]).filter((x): x is string => !!x && !known.has(x));
-    const cur = getPrefs().subFont; const items: [string, string][] = [['', t('psDefaultFont')], ...lib.map((x) => [x.families[0] ?? x.file, x.families[0] ?? x.file] as [string, string]), ...[...new Set(folder)].slice(0, 150).map((x) => [x, x] as [string, string])];
+    const cur = getPrefs().subFont; const items: [string, string][] = [['', t('psDefaultFont')], ...SP.SUB_PRESETS.map((x) => [x.fam, t(x.key)] as [string, string]), ...lib.map((x) => [x.families[0] ?? x.file, x.families[0] ?? x.file] as [string, string]), ...[...new Set(folder)].slice(0, 150).map((x) => [x, x] as [string, string])];
     if (cur && !items.some(([v]) => v === cur)) items.push([cur, cur]);
     const pick = async (fam: string) => {
+      if (fam && (await SP.woffFamily(fam).catch(() => false))) { toast(t('subFontWoffNo', { name: fam }), 'error'); return; }
       if (fam && !(await SF.ensureFace(fam)) && (lib.some((x) => x.families.includes(fam)) || folder.includes(fam))) { toast(t('subFontCantLoad', { name: fam }), 'error'); return; }
       updatePrefs({ subFont: fam }); closeMenu(); host.restyle(); host.fontChanged(); paint();
     };
-    openMenu(fontBtn, h('div', { class: 'pcx-sb-list' }, ...items.map(([v, l]) => { const fam = v || SF.placeholderFont(); void SF.ensureFace(fam); return h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(v === cur), class: 'pcx-sb-item' + (v === cur ? ' on' : ''), style: { fontFamily: `"${fam}", sans-serif` }, onclick: () => void pick(v) }, h('span', { class: 'grow', dir: 'auto' }, l), v === cur ? pcIcon('check', 15, 2) : null); }),
+    openMenu(fontBtn, h('div', { class: 'pcx-sb-list' }, ...items.map(([v, l]) => { const fam = v || SF.placeholderFont(); const pre = SP.isPreset(fam); if (pre) SP.presetFaces(fam); else void SF.ensureFace(fam); return h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(v === cur), class: 'pcx-sb-item' + (v === cur ? ' on' : ''), style: { fontFamily: pre ? SP.cssFamily(fam) : `"${fam}", sans-serif` }, onclick: () => void pick(v) }, h('span', { class: 'grow', dir: 'auto' }, l), v === cur ? pcIcon('check', 15, 2) : null); }),
       h('button', { type: 'button', class: 'pcx-sb-item pcx-sb-fonts', onclick: () => { closeMenu(); host.fontsList(); } }, pcIcon('library', 14, 2), h('span', { class: 'grow' }, t('psFontsList')))), 'pcx-sb-fontmenu', 220);
   })();
   // ---- size: A − value A+ (the value dragged sideways)

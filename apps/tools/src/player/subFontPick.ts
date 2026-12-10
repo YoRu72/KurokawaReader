@@ -6,7 +6,7 @@ import { t } from '../i18n';
 import { getPrefs } from './prefs';
 import { db } from '../db';
 import { cueFamily, cssFamily, presetFaces, SUB_PRESETS, isPreset } from './subFace';
-export { SUB_PRESETS, isPreset };
+export { SUB_PRESETS, isPreset, presetFaces, cssFamily };
 
 const CSS = `
 .kt-subprev { position: relative; height: 104px; margin: 4px 0 10px; border-radius: 14px; overflow: hidden; background: radial-gradient(120% 90% at 30% 20%, #4b5563 0%, #1f2937 55%, #0b0f17 100%); }
