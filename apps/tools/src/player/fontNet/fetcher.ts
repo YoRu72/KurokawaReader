@@ -6,7 +6,7 @@
 // must say the family asked for. A zip is opened in place (src/ipa/zip.ts: stored and deflated entries through the
 // browser's DecompressionStream): only font files inside are read; a path that climbs out (`..`, absolute) rejects
 // the whole archive; archives inside are never opened.
-import type { CatalogueSourceDef, IndexSourceDef, Licence, PageSourceDef, SourceDef } from './source';
+import type { CatalogueSourceDef, IndexSourceDef, PageSourceDef, SourceDef } from './source';
 import { baseName, isBlocked, normFamily, weightOf } from './normalise';
 import { asFamily, faceStyle, libassNames } from '../fontSet';
 
@@ -16,20 +16,18 @@ export interface Net {
   text(url: string): Promise<{ status: number; body: string; url?: string; location?: string }>;
   bytes(url: string, max?: number): Promise<{ status: number; bytes: Uint8Array; url?: string; location?: string }>;
 }
-export type FetchResult = 'saved' | 'notFound' | 'challenge' | 'wrongFont' | 'tooBig' | 'offline' | 'failed' | 'unsupported' | 'refused' | 'skippedLicence';
+export type FetchResult = 'saved' | 'notFound' | 'challenge' | 'wrongFont' | 'tooBig' | 'offline' | 'failed' | 'unsupported' | 'refused';
 export interface FetchFile { name: string; bytes: Uint8Array }
 /** `url`: for a check, the source's page that showed it (the search or the font page — never a file's address);
  *  `file`: for a check met at the file, the file's own address (the computer's check window may be sent there by the
  *  user's «yes»). */
-export interface FetchOutcome { result: FetchResult; files?: FetchFile[]; licence?: Licence; host?: string; why?: string; url?: string; file?: string }
+export interface FetchOutcome { result: FetchResult; files?: FetchFile[]; host?: string; why?: string; url?: string; file?: string }
 export interface FetchOpts {
   familyNames(b: Uint8Array): string[];
   /** Per file (and per archive download). */
   maxBytes: number;
   /** Another origin for the source (a test's stub server): its host joins the allow-list. */
   origin?: string;
-  /** 'trial' and 'commercial' fonts left alone. */
-  skipRestricted?: boolean;
   /** (Catalogues) The subsets the subtitle's text needs ('latin' always added); unset: not known. */
   subsets?: string[];
 }
@@ -148,20 +146,18 @@ async function fetchPages(def: PageSourceDef, family: string, query: string, net
     page = def.pickResult(s.r.body, family, s.url);
   }
   if (!page) return { result: 'notFound', host };
-  // 2. the font page: its licence, its file
+  // 2. the font page: its file
   const f = await get(page, allowed, text); if (!f.ok) return { ...f.out, host: f.out.host ?? host };
   if (isChallenge(f.r.status, f.r.body)) return { result: 'challenge', host, url: f.url };
   if (f.r.status !== 200) return { result: 'failed', host, why: `page ${f.r.status}` };
-  const licence: Licence = def.licence?.(f.r.body) ?? 'unknown';
-  if (o.skipRestricted && (licence === 'trial' || licence === 'commercial')) return { result: 'skippedLicence', licence, host };
-  const file = def.pickFile(f.r.body, f.url); if (!file) return { result: 'notFound', licence, host };
+  const file = def.pickFile(f.r.body, f.url); if (!file) return { result: 'notFound', host };
   // 3. the file, verified
-  const b = await get(file, allowed, bytes); if (!b.ok) return { ...b.out, licence, host: b.out.host ?? host };
+  const b = await get(file, allowed, bytes); if (!b.ok) return { ...b.out, host: b.out.host ?? host };
   if (isChallenge(b.r.status, b.r.status === 200 ? '' : new TextDecoder().decode(b.r.bytes.subarray(0, 4096)))) return { result: 'challenge', host, url: f.url, file };
-  if (b.r.status !== 200) return { result: 'failed', licence, host, why: `file ${b.r.status}` };
+  if (b.r.status !== 200) return { result: 'failed', host, why: `file ${b.r.status}` };
   let v = await verifyDownload(b.r.bytes, b.url, family, o);
   if (v.result === 'saved' && v.files) { const ok = v.files.filter((x) => covers(x.bytes, o.subsets)); v = ok.length ? { ...v, files: ok } : { result: 'wrongFont', why: 'script', files: v.files }; }
-  return { ...v, licence, host, ...(v.result === 'challenge' ? { url: f.url, file } : {}) };
+  return { ...v, host, ...(v.result === 'challenge' ? { url: f.url, file } : {}) };
 }
 
 /* ---------- an open catalogue (JSON index) ---------- */
@@ -214,22 +210,20 @@ async function fetchCatalogue(def: CatalogueSourceDef, family: string, query: st
   const list = json(l.r.body); if (!Array.isArray(list)) return { result: 'notFound', host, why: 'list' };
   const hit = list.find((x): x is Obj => isObj(x) && typeof x.family === 'string' && typeof x.id === 'string' && !!x.id && normFamily(x.family) === want);
   if (!hit) return { result: 'notFound', host };
-  const licence = def.licenceOf(hit.type);
-  if (o.skipRestricted && (licence === 'trial' || licence === 'commercial')) return { result: 'skippedLicence', licence, host };
   // 2. the entry
-  const e = await get(new URL(def.one(hit.id as string), origin).href, allowed, text); if (!e.ok) return { ...e.out, licence, host: e.out.host ?? host };
-  if (e.r.status === 404) return { result: 'notFound', licence, host };
-  if (e.r.status !== 200) return { result: 'failed', licence, host, why: `entry ${e.r.status}` };
-  const entry = json(e.r.body); if (!isObj(entry) || (typeof entry.family === 'string' && normFamily(entry.family) !== want)) return { result: 'notFound', licence, host, why: 'entry' };
+  const e = await get(new URL(def.one(hit.id as string), origin).href, allowed, text); if (!e.ok) return { ...e.out, host: e.out.host ?? host };
+  if (e.r.status === 404) return { result: 'notFound', host };
+  if (e.r.status !== 200) return { result: 'failed', host, why: `entry ${e.r.status}` };
+  const entry = json(e.r.body); if (!isObj(entry) || (typeof entry.family === 'string' && normFamily(entry.family) !== want)) return { result: 'notFound', host, why: 'entry' };
   const picks = pickCatalogueFiles(entry, o.subsets ? [...strs(o.subsets)] : undefined, weightOf(family));
-  if (!picks.length) return { result: 'notFound', licence, host, why: 'files' };
+  if (!picks.length) return { result: 'notFound', host, why: 'files' };
   // 3. the files: each verified; at the cap (files or bytes) the walk stops with what was verified
   const files: FetchFile[] = []; let bytesIn = 0; const seen = new Set<FetchResult>();
   for (const p of picks) {
     if (files.length >= CAT_FILES) break;
     const room = Math.min(o.maxBytes, CAT_BYTES - bytesIn); if (room <= 0) break;
     const b = await get(p.url, allowed, (u: string) => net.bytes(u, room + 1));
-    if (!b.ok) { if (b.out.result === 'offline') return { ...b.out, licence, host }; seen.add(b.out.result); continue; }
+    if (!b.ok) { if (b.out.result === 'offline') return { ...b.out, host }; seen.add(b.out.result); continue; }
     if (b.r.status !== 200) { seen.add('failed'); continue; }
     if (b.r.bytes.length > room) { if (room < o.maxBytes) break; seen.add('tooBig'); continue; }
     if (fileKind(b.r.bytes) !== 'ttf' && fileKind(b.r.bytes) !== 'otf') { seen.add(fileKind(b.r.bytes) === 'woff' ? 'unsupported' : 'wrongFont'); continue; }
@@ -238,9 +232,9 @@ async function fetchCatalogue(def: CatalogueSourceDef, family: string, query: st
     const id = String(hit.id).replace(/[^\w.-]+/g, '_');
     files.push({ name: `${id}-${p.subset.replace(/[^\w-]+/g, '_')}-${p.weight}-${p.style}.ttf`, bytes: v.files[0].bytes }); bytesIn += b.r.bytes.length;
   }
-  if (files.length) return { result: 'saved', files, licence, host };
+  if (files.length) return { result: 'saved', files, host };
   const order: FetchResult[] = ['refused', 'wrongFont', 'tooBig', 'unsupported', 'failed'];
-  return { result: order.find((r) => seen.has(r)) ?? 'notFound', licence, host };
+  return { result: order.find((r) => seen.has(r)) ?? 'notFound', host };
 }
 
 /* ---------- the letters a file has ---------- */
@@ -312,9 +306,9 @@ async function fetchIndex(def: IndexSourceDef, family: string, query: string, ne
   const host = new URL(origin).host.toLowerCase(); if (!normFamily(family)) return { result: 'notFound', host };
   const text = (u: string) => net.text(u);
   // 1. the steps
-  let pick: { files: string[]; licence: Licence } | null = null;
+  let pick: { files: string[] } | null = null;
   const direct = def.direct?.(query) ?? null;
-  if (direct) { try { pick = { files: direct.files.map((f) => new URL(f, origin).href), licence: direct.licence }; } catch { return { result: 'failed', host, why: 'address' }; } }
+  if (direct) { try { pick = { files: direct.files.map((f) => new URL(f, origin).href) }; } catch { return { result: 'failed', host, why: 'address' }; } }
   const at = pick ? '' : def.first(query); if (at === null) return { result: 'notFound', host };
   let url = ''; if (!pick) try { url = new URL(at, origin).href; } catch { return { result: 'failed', host, why: 'address' }; }
   for (let n = 0; n < Math.max(1, def.steps ?? 3) && !pick; n++) {
@@ -324,19 +318,17 @@ async function fetchIndex(def: IndexSourceDef, family: string, query: string, ne
     if (!s) return { result: 'notFound', host };
     try {
       if ('next' in s) { url = new URL(s.next, a.url).href; continue; }
-      pick = { files: s.files.map((f) => new URL(f, a.url).href), licence: s.licence };
+      pick = { files: s.files.map((f) => new URL(f, a.url).href) };
     } catch { return { result: 'notFound', host, why: 'address' }; }
   }
   if (!pick?.files.length) return { result: 'notFound', host };
-  const licence = pick.licence;
-  if (o.skipRestricted && (licence === 'trial' || licence === 'commercial')) return { result: 'skippedLicence', licence, host };
   // 2. the files: each verified; at the cap (files or bytes) the walk stops with what was verified
   const files: FetchFile[] = []; let bytesIn = 0; const seen = new Set<FetchResult>(); const names = new Set<string>(); const lacking: FetchFile[] = [];
   for (const f of [...new Set(pick.files)]) {
     if (files.length >= CAT_FILES) break;
     const room = Math.min(o.maxBytes, CAT_BYTES - bytesIn); if (room <= 0) break;
     const b = await get(f, allowed, (u: string) => net.bytes(u, room + 1));
-    if (!b.ok) { if (b.out.result === 'offline') return { ...b.out, licence, host }; seen.add(b.out.result); continue; }
+    if (!b.ok) { if (b.out.result === 'offline') return { ...b.out, host }; seen.add(b.out.result); continue; }
     if (b.r.status !== 200) { seen.add('failed'); continue; }
     if (b.r.bytes.length > room) { if (room < o.maxBytes) break; seen.add('tooBig'); continue; }
     const v = await verifyDownload(b.r.bytes, b.url, family, o);
@@ -346,9 +338,9 @@ async function fetchIndex(def: IndexSourceDef, family: string, query: string, ne
     for (const x of keep) { if (files.length >= CAT_FILES) break; let nm = x.name; for (let i = 2; names.has(nm.toLowerCase()); i++) nm = x.name.replace(/(\.\w+)?$/, `-${i}$1`); names.add(nm.toLowerCase()); files.push({ name: nm, bytes: x.bytes }); }
     bytesIn += b.r.bytes.length;
   }
-  if (files.length) return { result: 'saved', files, licence, host };
+  if (files.length) return { result: 'saved', files, host };
   // (Faces of the name without the letters needed: told apart, so the engine keeps them only when no source has better.)
-  if (lacking.length) return { result: 'wrongFont', why: 'script', files: lacking, licence, host };
+  if (lacking.length) return { result: 'wrongFont', why: 'script', files: lacking, host };
   const order: FetchResult[] = ['refused', 'wrongFont', 'tooBig', 'unsupported', 'failed'];
-  return { result: order.find((r) => seen.has(r)) ?? 'notFound', licence, host };
+  return { result: order.find((r) => seen.has(r)) ?? 'notFound', host };
 }

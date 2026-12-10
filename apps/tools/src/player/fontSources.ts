@@ -65,7 +65,7 @@ export async function gatherFonts(ctx: FontContext): Promise<FontFile[]> {
   const st = getSettings();
   if (st.playerFontsDir) { const ix = (await F.folderIndex().catch(() => null)) ?? []; for (const x of ix) files.push({ kind: 'folder', names: x.families, ref: `path:${x.path}`, size: x.size }); }
   // (A computer's installed fonts only with «Never use system fonts for subtitles» off — subFallback.ts.)
-  if (st.playerSystemFonts !== false && getPrefs().subNoSystemFonts !== true && window.kurokawaTools) for (const x of await F.systemFonts().catch(() => [])) files.push({ kind: 'computer', names: x.families, ref: `path:${x.path}`, size: x.size });
+  if (st.playerSystemFonts !== false && getPrefs().subNoSystemFonts !== true) for (const x of await F.systemFonts().catch(() => [])) files.push({ kind: 'computer', names: x.families, ref: `path:${x.path}`, size: x.size });
   files.push({ kind: 'bundled', names: [UTHMAN_SUB_FONT, 'KT Uthman', 'Uthman Taha Naskh'], ref: BUNDLED_REF });
   return files;
 }
@@ -79,8 +79,11 @@ export async function cjkBytes(dirNow?: string | null): Promise<Uint8Array | nul
 let cjkHere = false;
 /** Whether that face is there (read once it is; asked again while it is not — the folder known only after mpv's first open). */
 export async function cjkSeeded(dirNow?: string | null): Promise<boolean> { if (!cjkHere) cjkHere = ((await cjkBytes(dirNow).catch(() => null))?.length ?? 0) > 1000; return cjkHere; }
+/** Fonts embedded in a subtitle's own [Fonts] part (assFonts.ts), by reference. */
+const inAss = new Map<string, Uint8Array>();
 /** A font's bytes by its reference. */
 export async function fontBytes(ref: string): Promise<Uint8Array | null> {
+  if (ref.startsWith('assfont:')) return inAss.get(ref) ?? null;
   if (ref === 'cjk') return cjkBytes().catch(() => null);
   if (ref === BUNDLED_REF) return bundledFileBytes().catch(() => null);
   if (ref.startsWith('path:')) return readLocal(ref.slice(5)).catch(() => null);
@@ -97,7 +100,10 @@ export async function fontUrl(ref: string, made: string[]): Promise<string | nul
 
 /** The fonts a styled subtitle names, the default when it names none it can find, and its report. */
 export async function resolveFor(ass: string, ctx: FontContext): Promise<{ report: FontReport; files: FontFile[] }> {
-  const F = await import('./fonts'); const files = await gatherFonts(ctx); const report = resolveFonts(F.fontsUsed(ass), files);
+  const F = await import('./fonts'); const files = await gatherFonts(ctx);
+  // (The subtitle's own embedded fonts — its [Fonts] part — are the file's own, as a video's attachments are.)
+  for (const f of (await import('./assFonts')).assSectionFonts(ass)) { const ref = `assfont:${f.name}:${f.bytes.length}`; inAss.set(ref, f.bytes); files.unshift({ kind: 'file', names: F.familyNames(f.bytes), ref, size: f.bytes.length }); }
+  const report = resolveFonts(F.fontsUsed(ass), files);
   // (A system font is taken only when it has the subtitle's letters: one that would leave them to the system's own
   // glyph fallback counts as missing.)
   const sys = Object.entries(report.found).filter(([, p]) => p.kind === 'computer');

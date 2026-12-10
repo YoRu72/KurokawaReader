@@ -88,7 +88,7 @@ function rustRules() {
   global.kurokawaTools = stub;
   const pv = await M.AN.appPageView();
 
-  const prefs = { enabled: true, sources: [], wifiOnly: false, skipRestricted: true };
+  const prefs = { enabled: true, sources: [], wifiOnly: false };
   const setup = () => { ls.clear(); mem.files.clear(); mem.meta = []; A.hits.length = 0; B.keys.length = 0; B.opened = 0; B.user = async () => undefined; M._configure({ net: async () => net, clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: [def], prefs: () => prefs, onReady: () => undefined, online: () => true, metered: () => false, isPhone: () => false, familyNames: M.familyNames, capBytes: async () => 500 << 20, origins: {}, pageView: async () => pv, tick: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 20))) }); };
   const fileUrl = `${A.origin()}/get/${slug(FAM)}.ttf`; const facePage = `${A.origin()}/face/${slug(FAM)}.htm`;
   const lastWin = () => [...B.wins.values()].pop();

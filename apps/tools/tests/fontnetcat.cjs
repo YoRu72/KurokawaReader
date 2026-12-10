@@ -66,14 +66,14 @@ function entry(id, family, o = {}) {
   const put = (e, pad) => { cat.one[e.id] = e; for (const w of Object.keys(e.variants)) for (const st of Object.keys(e.variants[w])) for (const sub of Object.keys(e.variants[w][st])) { const f = `${e.id}-${sub}-${w}-${st}`; cat.files[`${f}.ttf`] = Buffer.concat([makeFont(e.family, pad), Buffer.from(f)]); cat.files[`${f}.woff2`] = Buffer.from('wOF2' + 'x'.repeat(40)); cat.files[`${f}.woff`] = Buffer.from('wOFF' + 'x'.repeat(40)); } };
 
   // ---- the definition
-  ok('the catalogue: last by default (its files split per script), after the page sources; its hosts are its own two', M.SOURCES.at(-1) === C && C.split === true && M.SOURCES.findIndex((s) => !s.kind) < M.SOURCES.indexOf(C) && C.hosts.length === 2 && C.hosts.every((h) => /^[a-z0-9.-]+$/.test(h)) && C.licenceOf('google') === 'free' && C.licenceOf('other') === 'unknown' && C.licenceOf(undefined) === 'unknown');
+  ok('the catalogue: last by default (its files split per script), after the page sources; its hosts are its own two', M.SOURCES.at(-1) === C && C.split === true && M.SOURCES.findIndex((s) => !s.kind) < M.SOURCES.indexOf(C) && C.hosts.length === 2 && C.hosts.every((h) => /^[a-z0-9.-]+$/.test(h)) && !('licenceOf' in C));
 
   // ---- an exact family, the right files
   const zeta = entry('zeta-sans', 'Zeta Sans', { weights: [300, 400, 700], subsets: ['latin', 'latin-ext', 'cyrillic'] }); put(zeta);
   cat.list['Zeta Sans'] = [entry('zeta-sans-pro', 'Zeta Sans Pro'), zeta];
   asked.length = 0; let r = await fx('Zeta Sans');
   const names = (r.files || []).map((f) => f.name).sort();
-  ok(`exact family: saved, 4 files (400/700 × normal/italic, latin) — ${names.join(' ')}`, r.result === 'saved' && r.licence === 'free' && names.join() === ['zeta-sans-latin-400-italic.ttf', 'zeta-sans-latin-400-normal.ttf', 'zeta-sans-latin-700-italic.ttf', 'zeta-sans-latin-700-normal.ttf'].join() && r.files.every((f) => M.familyNames(f.bytes).includes('Zeta Sans')), r.result);
+  ok(`exact family: saved, 4 files (400/700 × normal/italic, latin) — ${names.join(' ')}`, r.result === 'saved' && names.join() === ['zeta-sans-latin-400-italic.ttf', 'zeta-sans-latin-400-normal.ttf', 'zeta-sans-latin-700-italic.ttf', 'zeta-sans-latin-700-normal.ttf'].join() && r.files.every((f) => M.familyNames(f.bytes).includes('Zeta Sans')), r.result);
   ok('…the similar name (… Pro) never asked; only TrueType files asked, on the file host; the list and the entry on the index host', !asked.some((a) => a.includes('zeta-sans-pro')) && !asked.some((a) => /\.woff2?$/.test(a)) && fileHosts().every((h) => h === CDN) && asked.filter((a) => a.startsWith(API)).length === 2, asked);
   cat.list['Zeta Sans Narrow'] = [entry('zeta-sans', 'Zeta Sans')];
   r = await fx('Zeta Sans Narrow'); ok('…a list whose entries are another family: «notFound»', r.result === 'notFound', r);
@@ -122,10 +122,10 @@ function entry(id, family, o = {}) {
   const mem = { files: new Map(), meta: [] }; let nid = 0;
   const backend = { add: async (f) => { const id = `f${++nid}`; mem.files.set(id, { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); return id; }, remove: async (id) => { mem.files.delete(id); }, ids: async () => new Set(mem.files.keys()), names: async () => [...mem.files.values()].flatMap((x) => M.familyNames(x.bytes)), read: async () => JSON.parse(JSON.stringify(mem.meta)), write: async (v) => { mem.meta = JSON.parse(JSON.stringify(v)); } };
   const page = { id: 'a', label: 'a', origin: porig, hosts: [new URL(porig).host], search: (n) => `/find?q=${encodeURIComponent(n)}`, pickResult: (h, f, b) => M.Src.resultByName(h, f, b, /^\/face\/.+\.htm$/), pickFile: (h, b) => M.Src.fileByPath(h, b, /^\/get\/.+\.ttf$/) };
-  let prefs = { enabled: true, sources: [], wifiOnly: false, skipRestricted: true, twins: true }; const handed = [];
+  let prefs = { enabled: true, sources: [], wifiOnly: false, twins: true }; const handed = [];
   const setup = (o = {}) => { ls.clear(); mem.files.clear(); mem.meta = []; asked.length = 0; pageHits.length = 0; handed.length = 0; M._configure({ net: async () => pnet, clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: [page, C], prefs: () => prefs, onReady: () => undefined, online: () => true, metered: () => false, isPhone: () => false, familyNames: M.familyNames, capBytes: async () => 500 << 20, origins: {}, standIn: 'standIn' in o ? o.standIn : (f, t) => { handed.push([f, t]); } }); };
   setup(); r = await M.ensureFonts(['Zeta Sans']); let st = M.stateOf('Zeta Sans');
-  ok(`order: the page source asked first, then the catalogue — saved from it (${st.tried.map((x) => `${x.source}:${x.result}`).join(' ')})`, r['Zeta Sans'] === 'saved' && st.tried.map((x) => x.source).join() === 'a,c1' && st.tried[0].result === 'notFound' && st.source === 'c1' && st.licence === 'free' && mem.files.size === 4 && pageHits.length >= 1, [st, mem.files.size, pageHits]);
+  ok(`order: the page source asked first, then the catalogue — saved from it (${st.tried.map((x) => `${x.source}:${x.result}`).join(' ')})`, r['Zeta Sans'] === 'saved' && st.tried.map((x) => x.source).join() === 'a,c1' && st.tried[0].result === 'notFound' && st.source === 'c1' && mem.files.size === 4 && pageHits.length >= 1, [st, mem.files.size, pageHits]);
   prefs = { ...prefs, sources: [{ id: 'c1', on: true }, { id: 'a', on: true }] }; setup(); r = await M.ensureFonts(['Zeta Sans']); st = M.stateOf('Zeta Sans');
   ok('…the user\'s order with the catalogue first: still asked last (its files are split per script), the page source first', st.tried.map((x) => x.source).join() === 'a,c1' && st.source === 'c1' && pageHits.length >= 1, st);
   prefs = { ...prefs, sources: [] };
@@ -159,16 +159,16 @@ function entry(id, family, o = {}) {
   ok('the stand-in table', M.Tw.twinOf('Arial') === 'Arimo' && M.Tw.twinOf('arial bold') === 'Arimo' && M.Tw.twinOf('Helvetica') === 'Arimo' && M.Tw.twinOf('Times New Roman') === 'Tinos' && M.Tw.twinOf('Courier New') === 'Cousine' && M.Tw.twinOf('Calibri') === 'Carlito' && M.Tw.twinOf('Cambria') === 'Caladea' && M.Tw.twinOf('Georgia') === 'Gelasio' && M.Tw.twinOf('Verdana') === null && M.Tw.twinOf('Tahoma') === null && M.Tw.twinOf('Trebuchet MS') === null && M.Tw.twinOf('Zeta Sans') === null);
   for (const [fam, twin] of [['Arimo', 'arimo'], ['Tinos', 'tinos'], ['Carlito', 'carlito'], ['Gelasio', 'gelasio']]) { const e = entry(twin, fam, { weights: [400], styles: ['normal'] }); put(e); cat.list[fam] = [e]; }
   setup(); r = await M.ensureFonts(['Arial']); st = M.stateOf('Arial');
-  ok(`a stand-in after «not found» everywhere: «replaced» by Arimo, with its note, handed for that family alone (${JSON.stringify(handed)})`, r.Arial === 'replaced' && st.twin === 'Arimo' && st.note === 'notFree' && st.tried.map((x) => `${x.source}:${x.result}`).join() === 'a:notFound,c1:notFound' && handed.length === 1 && handed[0].join() === 'Arial,Arimo' && [...mem.files.values()].every((x) => M.familyNames(x.bytes).includes('Arimo')), [r, st, handed]);
+  ok(`a stand-in after «not found» everywhere: «replaced» by Arimo, handed for that family alone (${JSON.stringify(handed)})`, r.Arial === 'replaced' && st.twin === 'Arimo' && !('note' in st) && st.tried.map((x) => `${x.source}:${x.result}`).join() === 'a:notFound,c1:notFound' && handed.length === 1 && handed[0].join() === 'Arial,Arimo' && [...mem.files.values()].every((x) => M.familyNames(x.bytes).includes('Arimo')), [r, st, handed]);
   r = await M.ensureFonts(['Arial']); ok('…asked again the same day: «replaced» again, no new request for Arial', r.Arial === 'replaced' && !M._queue().log.slice(-3).some((x) => /Arial/.test(x.url)), r);
   cat.raw['Times New Roman'] = { status: 500, body: 'x' }; setup(); r = await M.ensureFonts(['Times New Roman']); st = M.stateOf('Times New Roman');
   ok('…not when a source answered otherwise («failed»): no stand-in, Tinos never asked', r['Times New Roman'] === 'failed' && !st.twin && !asked.some((a) => /tinos|Tinos/.test(a)) && handed.length === 0, [r, st]);
   delete cat.raw['Times New Roman'];
   prefs = { ...prefs, twins: false }; setup(); r = await M.ensureFonts(['Calibri']); st = M.stateOf('Calibri');
-  ok('…the switch off: «not found», no note, Carlito never asked', r.Calibri === 'notFound' && !st.twin && !st.note && !asked.some((a) => /carlito|Carlito/.test(a)) && handed.length === 0, st);
+  ok('…the switch off: «not found», Carlito never asked', r.Calibri === 'notFound' && !st.twin && !st.note && !asked.some((a) => /carlito|Carlito/.test(a)) && handed.length === 0, st);
   prefs = { ...prefs, twins: true };
   setup({ standIn: null }); r = await M.ensureFonts(['Georgia']); st = M.stateOf('Georgia');
-  ok('…a player with no per-family path (the app today): not substituted, «not found» with the note, Gelasio never asked', r.Georgia === 'notFound' && st.note === 'notFree' && !st.twin && !asked.some((a) => /gelasio|Gelasio/.test(a)), st);
+  ok('…a player with no per-family path (the app today): not substituted, «not found» (no licence note), Gelasio never asked', r.Georgia === 'notFound' && !('note' in st) && !st.twin && !asked.some((a) => /gelasio|Gelasio/.test(a)), st);
   setup(); r = await M.ensureFonts(['Verdana']); st = M.stateOf('Verdana');
   ok('…a face with no stand-in (Verdana): «not found», no note', r.Verdana === 'notFound' && !st.note && !st.twin, st);
 

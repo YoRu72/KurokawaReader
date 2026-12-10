@@ -271,7 +271,7 @@ export function subtitlesPart(c: SubsCtx) {
     const lib = phoneMpv ? (getSettings().playerFontsDir ?? '').replace(/\/+$/, '') : '';
     for (const [k, pick] of Object.entries(r.found)) {
       if (pick.kind === 'computer' || pick.kind === 'bundled') continue;
-      pick.refs.forEach((ref, i) => { if (ref === FS.BUNDLED_REF || (dir && ref.startsWith(`path:${dir}/`)) || (lib && ref.startsWith(`path:${lib}/`))) return; need.push({ ref, name: `sub-${k.replace(/[^a-z0-9]+/g, '_').slice(0, 40)}-${i}.ttf`, bytes: () => FS.fontBytes(ref) }); });
+      pick.refs.forEach((ref, i) => { if (ref === FS.BUNDLED_REF || ref.startsWith('assfont:') || (dir && ref.startsWith(`path:${dir}/`)) || (lib && ref.startsWith(`path:${lib}/`))) return; need.push({ ref, name: `sub-${k.replace(/[^a-z0-9]+/g, '_').slice(0, 40)}-${i}.ttf`, bytes: () => FS.fontBytes(ref) }); });
     }
     const set = (n: string, v: string) => mpv.set(n, v);
     if (need.length) await SF.mpvPutNeeded(need, set);

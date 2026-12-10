@@ -712,6 +712,23 @@ public class KtPlugin extends Plugin {
             JSObject r = new JSObject(); r.put("path", f.getAbsolutePath()); r.put("dir", dir.getAbsolutePath()); call.resolve(r); }
         catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
     }
+    /** The phone's installed fonts (the folders mpv's libass reads through its fontconfig: /system/fonts, /product/fonts;
+     *  and /system_ext/fonts), each with its family names — so a styled subtitle's font the phone has is not asked of
+     *  an online source. { fonts: [{ path, size, mtime, families }] }. */
+    @PluginMethod public void systemFonts(PluginCall call) {
+        bg.execute(() -> {
+            JSArray out = new JSArray();
+            for (String d : new String[] { "/system/fonts", "/product/fonts", "/system_ext/fonts" }) {
+                File[] kids = new File(d).listFiles(); if (kids == null) continue;
+                for (File f : kids) {
+                    String n = f.getName().toLowerCase(java.util.Locale.ROOT); if (!f.isFile() || !(n.endsWith(".ttf") || n.endsWith(".otf") || n.endsWith(".ttc") || n.endsWith(".otc"))) continue;
+                    java.util.List<String> fam = KtFontWalk.families(f); if (fam.isEmpty()) continue;
+                    JSObject o = new JSObject(); o.put("path", f.getAbsolutePath()); o.put("size", f.length()); o.put("mtime", f.lastModified()); JSArray a = new JSArray(); for (String x : fam) a.put(x); o.put("families", a); out.put(o);
+                }
+            }
+            JSObject r = new JSObject(); r.put("fonts", out); call.resolve(r);
+        });
+    }
     private static String pathOfTree(Uri tree) {
         try { String id = android.provider.DocumentsContract.getTreeDocumentId(tree); String[] parts = id.split(":", 2); if ("primary".equalsIgnoreCase(parts[0])) return new File(android.os.Environment.getExternalStorageDirectory(), parts.length > 1 ? parts[1] : "").getAbsolutePath(); } catch (Exception ignored) {}
         return null;

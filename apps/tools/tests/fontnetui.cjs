@@ -2,7 +2,7 @@
 // The player's Fonts list (the «Details» of «Fonts for this subtitle»), on a stubbed phone (412) and a computer-wide
 // window: a styled track asking for one font found in the video and seven found nowhere; the first source answered
 // here by its paths only (nothing leaves the test) — one family fetched for real, one not found; the others' states
-// told by the engine's test hook (searching, needs you, skipped for its licence, too big, offline). Each row shows its
+// told by the engine's test hook (searching, needs you, too big, offline). Each row shows its
 // state; a state told while the list is open redraws it; «Search again» asks again though the day's miss is kept; the
 // switch turned off → no request, no «Search again»; opened and closed 10× → the engine's listeners and the window's
 // listeners as before. Settings → Player → Subtitles → «Online fonts» (phone and computer): the switch, three sources
@@ -93,7 +93,7 @@ async function player(br, port, lang, kind) {
   await p.waitForTimeout(1500);
   ok(`${L} the engine's first pass (Alder ${await p.evaluate(() => window.__ktFontNet?.stateOf('Alder Made Up')?.state)}, Gale ${await p.evaluate(() => window.__ktFontNet?.stateOf('Gale Made Up')?.state)})`, await p.evaluate(() => window.__ktFontNet?.stateOf('Alder Made Up')?.state === 'saved' && window.__ktFontNet.stateOf('Gale Made Up')?.state === 'notFound'));
   // The other states, told as the engine would.
-  await p.evaluate(() => { const N = window.__ktFontNet; N._tell({ family: 'Birch Made Up', state: 'searching', tried: [] }); N._tell({ family: 'Cedar Made Up', state: 'needsUser', host: 'source.invalid', tried: [] }); N._tell({ family: 'Dune Made Up', state: 'skippedLicence', tried: [] }); N._tell({ family: 'Elm Made Up', state: 'tooBig', tried: [] }); N._tell({ family: 'Fern Made Up', state: 'offline', tried: [] }); });
+  await p.evaluate(() => { const N = window.__ktFontNet; N._tell({ family: 'Birch Made Up', state: 'searching', tried: [] }); N._tell({ family: 'Cedar Made Up', state: 'needsUser', host: 'source.invalid', tried: [] }); N._tell({ family: 'Elm Made Up', state: 'tooBig', tried: [] }); N._tell({ family: 'Fern Made Up', state: 'offline', tried: [] }); });
   const settings = async () => {
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.__close ? x.__close() : x.remove()));
     await p.evaluate(() => [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle|الترجمات/i.test(x.getAttribute('aria-label') || ''))?.click());
@@ -117,10 +117,9 @@ async function player(br, port, lang, kind) {
   ok(`${L} in the video`, R['Caladea']?.place === 'file' && R['Caladea'].act === '' && (lang !== 'en' || R['Caladea'].where === 'In the video'), R['Caladea']);
   // (The first source named by its own label, as its definition gives it.)
   const S1 = await p.evaluate(() => window.__ktFontNet.sourceDefs().find((x) => x.id === 's1').label);
-  ok(`${L} fetched: source + licence, «Remove»`, R['Alder Made Up']?.net === 'saved' && R['Alder Made Up'].act === 'fn-remove' && (lang !== 'en' || R['Alder Made Up'].where.includes(`Fetched · ${S1} · Personal use`)) && !!S1 && R['Alder Made Up'].where.includes(S1), R['Alder Made Up']);
+  ok(`${L} fetched: its source (no licence word), «Remove»`, R['Alder Made Up']?.net === 'saved' && R['Alder Made Up'].act === 'fn-remove' && (lang !== 'en' || (R['Alder Made Up'].where.includes(`Fetched · ${S1}`) && !/Personal|Licence|Free/.test(R['Alder Made Up'].where))) && !!S1 && R['Alder Made Up'].where.includes(S1), R['Alder Made Up']);
   ok(`${L} searching: the app's ring, no native spinner, no button`, R['Birch Made Up']?.net === 'searching' && R['Birch Made Up'].ring && !R['Birch Made Up'].spinner && R['Birch Made Up'].act === '', R['Birch Made Up']);
   ok(`${L} needs you, with «Open the check»`, R['Cedar Made Up']?.net === 'needsUser' && R['Cedar Made Up'].act === 'fn-check' && (lang !== 'en' || /Needs you/.test(R['Cedar Made Up'].line)), R['Cedar Made Up']);
-  ok(`${L} skipped (licence)`, R['Dune Made Up']?.net === 'skippedLicence' && (lang !== 'en' || /Skipped/.test(R['Dune Made Up'].line)), R['Dune Made Up']);
   ok(`${L} too big`, R['Elm Made Up']?.net === 'tooBig' && (lang !== 'en' || /Too big/.test(R['Elm Made Up'].line)), R['Elm Made Up']);
   ok(`${L} offline`, R['Fern Made Up']?.net === 'offline' && (lang !== 'en' || /Offline/.test(R['Fern Made Up'].line)), R['Fern Made Up']);
   ok(`${L} not found, replaced by the fallback`, R['Gale Made Up']?.net === 'notFound' && R['Gale Made Up'].act === 'fn-again' && (lang !== 'en' || (/Not found online/.test(R['Gale Made Up'].line) && /^Missing — drawn in /.test(R['Gale Made Up'].where))), R['Gale Made Up']);
@@ -193,9 +192,9 @@ async function settingsGroup(br, port, lang, kind) {
   // (Turned off and on: the group drawn again from the engine as it is now.)
   for (let i = 0; i < 2; i++) { await p.evaluate(() => document.querySelector('.kt-fn-group [data-fn="enabled"] input').click()); await p.waitForTimeout(300); }
   await p.waitForFunction(() => document.querySelectorAll('.kt-fn-group .kt-fn-src').length === 3 && document.querySelectorAll('.kt-fn-group .kt-fn-font').length === 2, null, { timeout: 8000 }).catch(() => undefined);
-  const g = await p.evaluate(() => { const b = document.querySelector('.kt-fn-group'); return { text: b.innerText, srcs: [...b.querySelectorAll('.kt-fn-src')].map((x) => x.dataset.src), fonts: b.querySelectorAll('.kt-fn-font').length, wifi: !!b.querySelector('[data-fn="wifi"]'), skip: b.querySelector('[data-fn="skip"] input')?.checked, on: b.querySelector('[data-fn="enabled"] input')?.checked, cache: b.querySelector('.kt-fn-cache-text')?.textContent, switches: b.querySelectorAll('input[type=checkbox][role=switch]').length, boxes: [...b.querySelectorAll('input[type=checkbox]')].filter((x) => getComputedStyle(x).appearance !== 'none').length }; });
-  ok(`${L} on, three sources in order, licence switch on`, g.on && g.skip && g.srcs.join() === 's1,s2,s3', g);
-  ok(`${L} switches, never plain check boxes (${g.switches})`, g.switches >= (kind === 'phone' ? 6 : 5) && g.boxes === 0, g);
+  const g = await p.evaluate(() => { const b = document.querySelector('.kt-fn-group'); return { text: b.innerText, srcs: [...b.querySelectorAll('.kt-fn-src')].map((x) => x.dataset.src), fonts: b.querySelectorAll('.kt-fn-font').length, wifi: !!b.querySelector('[data-fn="wifi"]'), skip: !!b.querySelector('[data-fn="skip"]'), keep: b.querySelector('[data-fn="keep"] input')?.checked, on: b.querySelector('[data-fn="enabled"] input')?.checked, cache: b.querySelector('.kt-fn-cache-text')?.textContent, switches: b.querySelectorAll('input[type=checkbox][role=switch]').length, boxes: [...b.querySelectorAll('input[type=checkbox]')].filter((x) => getComputedStyle(x).appearance !== 'none').length }; });
+  ok(`${L} on, three sources in order, no licence switch, «keep» off by default where it is offered`, g.on && !g.skip && g.keep !== true && g.srcs.join() === 's1,s2,s3', g);
+  ok(`${L} switches, never plain check boxes (${g.switches})`, g.switches >= (kind === 'phone' ? 5 : 4) && g.boxes === 0, g);
   ok(`${L} «Wi-Fi only» ${kind === 'phone' ? 'on the phone' : 'not on a computer'}`, g.wifi === (kind === 'phone'), g.wifi);
   if (kind === 'pc') ok(`${L} nothing phone-worded`, !/\btap\b|mobile data|بيانات الجوال/i.test(g.text), g.text);
   ok(`${L} the cache line and the fetched fonts (${g.cache})`, g.fonts === 2 && (lang !== 'en' || /^Fetched fonts: 2 · .+ of \u2066?500 MB\u2069?$/.test(g.cache)), g);
