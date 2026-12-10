@@ -5,7 +5,7 @@
 // event subtitles.ts already handles; the subtitle track is never switched off). Never awaited by playback. Each
 // family's state is told to subscribers (a function list — no window or document listener is added here). Loaded
 // lazily, with the player; never from a start module.
-import { fetchFrom, verifyDownload, type FetchResult, type Net } from './fetcher';
+import { fetchFrom, isVariable, verifyDownload, type FetchOutcome, type FetchResult, type Net } from './fetcher';
 import { makeQueue, realClock, localKeep, type Clock, type Keep, type Queue } from './queue';
 import { makeStore, type Store } from './store';
 import { isBlocked, normFamily, missingFor, subsetsFor } from './normalise';
@@ -262,24 +262,35 @@ async function oneFamily(family: string, force: boolean, subsets?: string[]): Pr
   tell({ family, state: 'searching', tried });
   const net = q.gate(await d.net()); let needsUser = false; let pausedHost = '';
   const seen = new Set<FontState>();
+  /** The files kept from one source, and the row told; null: the store refused them. */
+  const keepFrom = async (def: SourceDef, host: string, r: FetchOutcome): Promise<{ state: FontState; fresh: boolean } | null> => {
+    const s = await d.store.save(r.files ?? [], { family, source: def.id, licence: r.licence ?? 'unknown' }).catch(() => ({ state: 'failed' as const, ids: [] }));
+    if (s.state === 'saved' || s.state === 'present') {
+      q.clearMiss(key); tell({ family, state: 'saved', source: def.id, licence: r.licence ?? 'unknown', host, tried });
+      void d.capBytes().then((cap) => d.store.evict(cap, isHeld)).catch(() => undefined);
+      return { state: 'saved', fresh: s.state === 'saved' };
+    }
+    seen.add(s.state === 'tooBig' ? 'tooBig' : 'failed'); return null;
+  };
+  // (Within the family, best first: static files with the letters needed, taken at once; a variable file — libass draws
+  // its default face only and makes a bold one up — kept aside while the next sources are asked for static ones; a face
+  // of the name that lacks the letters needed kept aside last. Whatever is kept aside is used when nothing better came.)
+  let aside: { def: SourceDef; host: string; r: FetchOutcome; rank: number } | null = null;
   for (const def of orderedSources(p, d.sources)) {
     const origin = d.origins[def.id] ?? def.origin; const host = new URL(origin).host.toLowerCase();
     if (q.paused(host)) { needsUser = true; pausedHost ||= host; tried.push({ source: def.id, result: 'paused' }); continue; }
-    const r = await fetchFrom(def, family, net, { familyNames: d.familyNames, maxBytes: 40 << 20, origin, skipRestricted: p.skipRestricted, subsets }).catch((): import('./fetcher').FetchOutcome => ({ result: 'failed', host }));
+    const r = await fetchFrom(def, family, net, { familyNames: d.familyNames, maxBytes: 40 << 20, origin, skipRestricted: p.skipRestricted, subsets }).catch((): FetchOutcome => ({ result: 'failed', host }));
     tried.push({ source: def.id, result: r.result });
     if (r.result === 'saved' && r.files?.length) {
-      const s = await d.store.save(r.files, { family, source: def.id, licence: r.licence ?? 'unknown' }).catch(() => ({ state: 'failed' as const, ids: [] }));
-      if (s.state === 'saved' || s.state === 'present') {
-        q.clearMiss(key); tell({ family, state: 'saved', source: def.id, licence: r.licence ?? 'unknown', host, tried });
-        void d.capBytes().then((cap) => d.store.evict(cap, isHeld)).catch(() => undefined);
-        return { state: 'saved', fresh: s.state === 'saved' };
-      }
-      seen.add(s.state === 'tooBig' ? 'tooBig' : 'failed'); continue;
+      if (r.files.every((f) => isVariable(f.bytes))) { if (!aside || aside.rank < 2) aside = { def, host, r, rank: 2 }; continue; }
+      const k = await keepFrom(def, host, r); if (k) return k; continue;
     }
+    if (r.result === 'wrongFont' && r.why === 'script' && r.files?.length) { if (!aside) aside = { def, host, r: { ...r, result: 'saved' }, rank: 1 }; seen.add('wrongFont'); continue; }
     if (r.result === 'challenge') { q.pause(host, r.url, r.file); needsUser = true; pausedHost ||= host; continue; }
-    if (r.result === 'offline') { tell({ family, state: 'offline', tried }); return { state: 'offline', fresh: false }; }
+    if (r.result === 'offline') { if (aside) break; tell({ family, state: 'offline', tried }); return { state: 'offline', fresh: false }; }
     seen.add(r.result === 'refused' ? 'failed' : r.result === 'saved' ? 'notFound' : r.result as FontState);
   }
+  if (aside) { const k = await keepFrom(aside.def, aside.host, aside.r); if (k) return k; }
   if (needsUser) { tell({ family, state: 'needsUser', host: pausedHost, tried }); return { state: 'needsUser', fresh: false }; }
   const state = RANK.find((s) => seen.has(s)) ?? 'notFound';
   q.setMiss(key, state);

@@ -152,7 +152,8 @@ async function fetchPages(def: PageSourceDef, family: string, net: Net, o: Fetch
   const b = await get(file, allowed, bytes); if (!b.ok) return { ...b.out, licence, host: b.out.host ?? host };
   if (isChallenge(b.r.status, b.r.status === 200 ? '' : new TextDecoder().decode(b.r.bytes.subarray(0, 4096)))) return { result: 'challenge', host, url: f.url, file };
   if (b.r.status !== 200) return { result: 'failed', licence, host, why: `file ${b.r.status}` };
-  const v = await verifyDownload(b.r.bytes, b.url, family, o);
+  let v = await verifyDownload(b.r.bytes, b.url, family, o);
+  if (v.result === 'saved' && v.files) { const ok = v.files.filter((x) => covers(x.bytes, o.subsets)); v = ok.length ? { ...v, files: ok } : { result: 'wrongFont', why: 'script', files: v.files }; }
   return { ...v, licence, host, ...(v.result === 'challenge' ? { url: f.url, file } : {}) };
 }
 
@@ -234,6 +235,53 @@ async function fetchCatalogue(def: CatalogueSourceDef, family: string, net: Net,
   return { result: order.find((r) => seen.has(r)) ?? 'notFound', licence, host };
 }
 
+/* ---------- the letters a file has ---------- */
+/** Letters each script must have (a few common ones), for the subsets subsetsFor() names; Latin is not checked (an
+ *  Arabic-only face is a right answer for an Arabic line). */
+const NEEDS: Record<string, number[]> = {
+  arabic: [0x627, 0x628, 0x62a, 0x644, 0x645, 0x64a], japanese: [0x3042, 0x30a2, 0x65e5], korean: [0xac00, 0xd55c],
+  'chinese-simplified': [0x4e00, 0x4e2d], cyrillic: [0x410, 0x430], greek: [0x391, 0x3b1], hebrew: [0x5d0, 0x5e9], thai: [0xe01, 0xe32],
+};
+/** The code points a font maps (its Unicode cmap subtable, format 4 or 12); null when it has none readable. */
+export function cmapHas(b: Uint8Array): ((cp: number) => boolean) | null {
+  if (b.length < 12) return null; const dv = new DataView(b.buffer, b.byteOffset, b.byteLength); const n = dv.getUint16(4); let cm = -1;
+  for (let i = 0; i < n && 12 + i * 16 + 16 <= b.length; i++) { const r = 12 + i * 16; if (String.fromCharCode(b[r], b[r + 1], b[r + 2], b[r + 3]) === 'cmap') cm = dv.getUint32(r + 8); }
+  if (cm < 0 || cm + 4 > b.length) return null;
+  let best = -1, fmtBest = 0;
+  for (let i = 0, k = dv.getUint16(cm + 2); i < k && cm + 4 + i * 8 + 8 <= b.length; i++) {
+    const r = cm + 4 + i * 8; const pid = dv.getUint16(r), eid = dv.getUint16(r + 2), off = cm + dv.getUint32(r + 4); if (off + 2 > b.length) continue;
+    if (!(pid === 0 || (pid === 3 && (eid === 1 || eid === 10)))) continue; const f = dv.getUint16(off);
+    if ((f === 12 && fmtBest !== 12) || (f === 4 && !fmtBest)) { best = off; fmtBest = f; }
+  }
+  if (best < 0) return null;
+  try {
+    if (fmtBest === 12) { const groups = dv.getUint32(best + 12); const g: [number, number][] = []; for (let i = 0; i < groups && best + 16 + i * 12 + 12 <= b.length; i++) g.push([dv.getUint32(best + 16 + i * 12), dv.getUint32(best + 20 + i * 12)]); return (cp) => g.some(([a, z]) => cp >= a && cp <= z); }
+    const segs = dv.getUint16(best + 6) / 2; const ends = best + 14, starts = ends + segs * 2 + 2, deltas = starts + segs * 2, ros = deltas + segs * 2;
+    return (cp) => {
+      if (cp > 0xffff) return false;
+      for (let i = 0; i < segs; i++) {
+        if (dv.getUint16(ends + i * 2) < cp) continue; const st = dv.getUint16(starts + i * 2); if (st > cp) return false;
+        const ro = dv.getUint16(ros + i * 2); if (!ro) return ((cp + dv.getInt16(deltas + i * 2)) & 0xffff) !== 0;
+        const at = ros + i * 2 + ro + (cp - st) * 2; return at + 2 <= b.length && dv.getUint16(at) !== 0;
+      }
+      return false;
+    };
+  } catch { return null; }
+}
+/** Whether a font has the letters of every script the subtitle needs (unknown needs, a collection or an unreadable
+ *  map: yes). A face that only shares the name asked — a Latin display face for an Arabic line — is not taken. */
+export function covers(b: Uint8Array, subsets?: string[]): boolean {
+  const need = (subsets ?? []).filter((x) => NEEDS[x]); if (!need.length) return true;
+  const k = fileKind(b); if (k !== 'ttf' && k !== 'otf') return true; const has = cmapHas(b); if (!has) return true;
+  return need.every((x) => NEEDS[x].every(has));
+}
+/** Whether a font is variable (one file for every weight: libass draws its default face only, a bold one synthesised). */
+export function isVariable(b: Uint8Array): boolean {
+  if (b.length < 12) return false; const n = (b[4] << 8) | b[5];
+  for (let i = 0; i < n && 12 + i * 16 + 4 <= b.length; i++) { const r = 12 + i * 16; if (String.fromCharCode(b[r], b[r + 1], b[r + 2], b[r + 3]) === 'fvar') return true; }
+  return false;
+}
+
 /* ---------- a site's own index, step by step ---------- */
 const WEIGHT_WORD = /thin|hairline|light|black|heavy|ultra|extra/i;
 /** A variable font whose default face is far from a regular weight (a Thin or a Black default): libass draws that
@@ -253,9 +301,11 @@ async function fetchIndex(def: IndexSourceDef, family: string, net: Net, o: Fetc
   const host = new URL(origin).host.toLowerCase(); if (!normFamily(family)) return { result: 'notFound', host };
   const text = (u: string) => net.text(u);
   // 1. the steps
-  const at = def.first(family); if (at === null) return { result: 'notFound', host };
-  let url = ''; try { url = new URL(at, origin).href; } catch { return { result: 'failed', host, why: 'address' }; }
   let pick: { files: string[]; licence: Licence } | null = null;
+  const direct = def.direct?.(family) ?? null;
+  if (direct) { try { pick = { files: direct.files.map((f) => new URL(f, origin).href), licence: direct.licence }; } catch { return { result: 'failed', host, why: 'address' }; } }
+  const at = pick ? '' : def.first(family); if (at === null) return { result: 'notFound', host };
+  let url = ''; if (!pick) try { url = new URL(at, origin).href; } catch { return { result: 'failed', host, why: 'address' }; }
   for (let n = 0; n < Math.max(1, def.steps ?? 3) && !pick; n++) {
     const a = await get(url, allowed, text); if (!a.ok) return { ...a.out, host: a.out.host ?? host };
     if (a.r.status !== 200 && a.r.status !== 404) return { result: 'failed', host, why: `index ${a.r.status}` };
@@ -270,7 +320,7 @@ async function fetchIndex(def: IndexSourceDef, family: string, net: Net, o: Fetc
   const licence = pick.licence;
   if (o.skipRestricted && (licence === 'trial' || licence === 'commercial')) return { result: 'skippedLicence', licence, host };
   // 2. the files: each verified; at the cap (files or bytes) the walk stops with what was verified
-  const files: FetchFile[] = []; let bytesIn = 0; const seen = new Set<FetchResult>(); const names = new Set<string>();
+  const files: FetchFile[] = []; let bytesIn = 0; const seen = new Set<FetchResult>(); const names = new Set<string>(); const lacking: FetchFile[] = [];
   for (const f of [...new Set(pick.files)]) {
     if (files.length >= CAT_FILES) break;
     const room = Math.min(o.maxBytes, CAT_BYTES - bytesIn); if (room <= 0) break;
@@ -280,11 +330,14 @@ async function fetchIndex(def: IndexSourceDef, family: string, net: Net, o: Fetc
     if (b.r.bytes.length > room) { if (room < o.maxBytes) break; seen.add('tooBig'); continue; }
     const v = await verifyDownload(b.r.bytes, b.url, family, o);
     if (v.result !== 'saved' || !v.files?.length) { seen.add(v.result); continue; }
-    const keep = WEIGHT_WORD.test(family) ? v.files : v.files.filter((x) => !farDefault(x.bytes)); if (!keep.length) { seen.add('wrongFont'); continue; }
+    const named = WEIGHT_WORD.test(family) ? v.files : v.files.filter((x) => !farDefault(x.bytes));
+    const keep = named.filter((x) => covers(x.bytes, o.subsets)); if (!keep.length) { for (const x of named) if (lacking.length < CAT_FILES) lacking.push(x); seen.add('wrongFont'); continue; }
     for (const x of keep) { if (files.length >= CAT_FILES) break; let nm = x.name; for (let i = 2; names.has(nm.toLowerCase()); i++) nm = x.name.replace(/(\.\w+)?$/, `-${i}$1`); names.add(nm.toLowerCase()); files.push({ name: nm, bytes: x.bytes }); }
     bytesIn += b.r.bytes.length;
   }
   if (files.length) return { result: 'saved', files, licence, host };
+  // (Faces of the name without the letters needed: told apart, so the engine keeps them only when no source has better.)
+  if (lacking.length) return { result: 'wrongFont', why: 'script', files: lacking, licence, host };
   const order: FetchResult[] = ['refused', 'wrongFont', 'tooBig', 'unsupported', 'failed'];
   return { result: order.find((r) => seen.has(r)) ?? 'notFound', licence, host };
 }

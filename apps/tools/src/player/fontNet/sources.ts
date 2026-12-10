@@ -54,6 +54,13 @@ export function gfFiles(body: string, family: string): { files: string[]; licenc
  *  folder is the family's name in lower case, letters and digits only); the files beside it. Licence from its field. */
 export const INDEX_GF: IndexSourceDef = {
   kind: 'index', id: 'g1', label: 'github.com/google/fonts', origin: 'https://raw.githubusercontent.com', hosts: ['raw.githubusercontent.com'], scripts: ['arabic', 'latin'],
+  // (The CJK Noto families are one variable file there whose default face is Thin: their static Regular and Bold are
+  // taken from the Noto CJK repository on the same host instead, region subsets, OFL.)
+  direct: (family) => {
+    const m = /^\s*noto\s+(sans|serif)\s+(jp|kr|sc|tc|hk)\s*$/i.exec(family); if (!m) return null;
+    const k = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(); const r = m[2].toUpperCase();
+    return { files: ['Regular', 'Bold'].map((w) => `/notofonts/noto-cjk/main/${k}/SubsetOTF/${r}/Noto${k}${r}-${w}.otf`), licence: 'free' };
+  },
   first: (family) => (gfSlug(family) ? `/google/fonts/main/${GF_DIRS[0]}/${gfSlug(family)}/METADATA.pb` : null),
   step: (a, family, n) => (a.status === 404 ? (n + 1 < GF_DIRS.length ? { next: `/google/fonts/main/${GF_DIRS[n + 1]}/${gfSlug(family)}/METADATA.pb` } : null) : gfFiles(a.body, family)),
 };
