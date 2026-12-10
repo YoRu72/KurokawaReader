@@ -311,7 +311,15 @@ function assFontsSection(file, name) {
       const t2 = v2._mpv.tracks().filter((t) => t.type === 'sub'); const pick = SP.pickSubtitle(t2.map((t) => ({ id: String(t.id), lang: t.lang, title: t.title, external: t.external, default: t.default, cues: 1 })), ['ar', 'en']);
       ok('MKV: mpv chose the Arabic track by slang; subPick picks the same; the page mirrors it', t2.length === 2 && v2._mpv.sid() === t2.find((t) => t.lang === 'ara')?.id && pick?.id === String(v2._mpv.sid()), [t2, v2._mpv.sid(), pick]);
       const ch2 = await mm.get('chapter-list'); ok('MKV: its chapters', ch2?.length === 2 && ch2[1].title === 'Part A', ch2);
+      // (The stats' «Audio track» is the selected audio track of mpv's list: selected with a sound output; with none
+      // that opens, mpv drops the track — «no sound», nothing selected, the row «—» — as in the Linux test build.)
+      const a2 = v2._mpv.tracks().filter((t) => t.type === 'audio'); const at2 = v2.audioTracks;
+      ok('MKV: its sound track selected, as the page lists it', a2.length === 1 && a2[0].selected && at2.length === 1 && at2[0].enabled, a2);
       v2._mpv.close(); await mm.quit();
+      const mn = await L.startMpv(BIN, [...BASE, '--ao=alsa', '--audio-device=alsa/kt-no-such-device']); await mn.cmd('loadfile', mkv); await mn.until('playback-restart').catch(() => undefined);
+      const an = ((await mn.get('track-list')) ?? []).filter((t) => t.type === 'audio');
+      ok('MKV with no sound output that opens: mpv deselects its sound track (aid no)', an.length === 1 && !an[0].selected && (await mn.getStr('aid')) === 'no', [an, await mn.getStr('aid')]);
+      await mn.quit();
     } else note('ffmpeg not installed: the MKV parts (attached font, file tracks, chapters) skipped');
   }
 
