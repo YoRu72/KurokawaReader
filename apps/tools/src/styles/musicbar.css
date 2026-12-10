@@ -29,3 +29,5 @@ html:not(.pc) .kt-musicbar { inset-inline-start: 16px; }
 .kt-mb-queue button { display: block; width: 100%; text-align: start; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kt-mb-queue button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
 .kt-mb-queue button.on { background: color-mix(in srgb, var(--kt-accent, var(--md-primary, #8ab4f8)) 24%, transparent); font-weight: 600; }
+/* (The Arabic UI font's narrow space: «3 من 3», «0:50 / 3:20», «ReplayGain: …» kept apart.) */
+.kt-mb-sub, .kt-mb-time, .kt-musicbar .kt-mb-rg .pick-label { word-spacing: .3em; }
