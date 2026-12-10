@@ -50,7 +50,7 @@ import { drawSegMarks, drawChapterTicks, chapterAt } from './seekMarks';
 import { labelKey } from './segments';
 import { SpriteSheets, canMakePreviews, mayMakeNow } from './seekSprite';
 import { Track } from '../ui/drag';
-import { mpvDone, type MpvControl } from './mpv';
+import { mpvDone, mpvChapters, type MpvControl } from './mpv';
 import { fmtTime, keysOf, parseTime, titleKeyOf, VIDEO_EXT, type PlayerSource } from './source';
 import { chooseEngine, engineOverride, setEngineOverride, hintsOf } from './engineRule';
 import { downloadLine } from './dlLine';
@@ -393,6 +393,8 @@ export function openPlayer(src: PlayerSource): void {
   const frameStep = (n: number) => { video.pause(); if (mpv) { mpv.command(n > 0 ? 'frame-step' : 'frame-back-step'); flashText(`${n > 0 ? '+' : '−'}1 ${t('frameShort')}`); return; } seekTo(video.currentTime + n / (fps || 30)); flashText(`${n > 0 ? '+' : '−'}1 ${t('frameShort')}`); };
   function measureFps() {
     const v = video as HTMLVideoElement & { requestVideoFrameCallback?(cb: (now: number, m: { mediaTime: number; presentedFrames: number }) => void): number };
+    // (mpv: the file's own rate, once it is open.)
+    if (mpv) { void mpv.get('container-fps').then((f) => { const r = Number(f); if (r > 5 && r < 145) fps = r; }); return; }
     if (!v.requestVideoFrameCallback) return; let last: { t: number; f: number } | null = null; const rates: number[] = [];
     const cb = (_n: number, m: { mediaTime: number; presentedFrames: number }) => { if (last && m.presentedFrames > last.f && m.mediaTime > last.t) { const r = (m.presentedFrames - last.f) / (m.mediaTime - last.t); if (r > 5 && r < 145) rates.push(r); } last = { t: m.mediaTime, f: m.presentedFrames }; if (rates.length < 40 && root.isConnected) v.requestVideoFrameCallback!(cb); else if (rates.length) { rates.sort((a, b) => a - b); fps = Math.round(rates[rates.length >> 1] * 1000) / 1000; } };
     v.requestVideoFrameCallback(cb);
@@ -612,7 +614,7 @@ export function openPlayer(src: PlayerSource): void {
   const soundNeeded = () => graphNeeded({ preset: getPrefs().audioPreset ?? 'normal', gain: boost, others: others() });
   function applySound() {
     const p = getPrefs();
-    if (mpv) { const m = mpvAudio({ preset: p.audioPreset ?? 'normal', volume: video.volume }); if (m.af !== mpvAf) { mpvAf = m.af; mpv.set('af', m.af); } mpv.set('audio-delay', delayNow); return; }
+    if (mpv) { const m = mpvAudio({ preset: p.audioPreset ?? 'normal', volume: video.volume, eq: { on: p.eqOn, bands: p.eq, pre: p.eqPreamp }, normalize: p.normalize, mono: p.mono, balance: p.balance }); if (m.af !== mpvAf) { mpvAf = m.af; mpv.set('af', m.af); } mpv.set('audio-delay', delayNow); return; }
     if (!sound && (!soundNeeded() || graphFailed)) return;
     try { sound ??= new SoundGraph(video); sound.apply({ eqOn: p.eqOn, eq: p.eq, eqPreamp: p.eqPreamp, normalize: p.normalize, mono: p.mono, balance: p.balance, audioDelay: delayNow, gain: boost, preset: p.audioPreset ?? 'normal' }); } catch { sound = null; graphFailed = true; if (boost > 1) { boost = 1; video.volume = 1; } }
   }
@@ -1333,11 +1335,10 @@ export function openPlayer(src: PlayerSource): void {
         h('div', { class: 'chips', role: 'group', 'aria-label': t('engineThisTitle') }, ...([['auto', t('playerEngineAuto')], ['mpv', 'mpv'], ['web', t('playerEngineWeb')]] as ['auto' | 'mpv' | 'web', string][]).map(([v, l]) => h('button', { type: 'button', class: 'chip small' + (cur === v ? ' on' : ''), 'aria-pressed': String(cur === v), onclick: () => pick(v) }, l)))));
     }
     if (!mpv) { sh.body.append(h('p', { class: 'hint' }, t('decoderWebOnly'))); return; }
-    const now = h('small', { class: 'src' }); void (ktPluginMpvGet('hwdec-current')).then((v) => { now.textContent = `${t('decoderNow')}: ${v && v !== 'no' ? v : t('decoderSoftware')}`; });
+    const now = h('small', { class: 'src' }); void mpv.get('hwdec-current').then((v) => { now.textContent = `${t('decoderNow')}: ${v && v !== 'no' ? v : t('decoderSoftware')}`; });
     const choose = (v: PlayerPrefs['hwdec']) => { updatePrefs({ hwdec: v }); const ex = mpvExtra(getPrefs()); mpv.set('vo', ex.vo); mpv.set('hwdec', ex.hwdec); sh.close(); flashText(v === 'sw' ? t('decoderSoftware') : v === 'direct' ? t('decoderDirect') : t('decoderHw')); };
     sh.body.append(now, h('div', { class: 'dest-list' }, ...([['hw', t('decoderHw'), t('decoderHwHint')], ['direct', t('decoderDirect'), t('decoderDirectHint')], ['sw', t('decoderSoftware'), t('decoderSoftwareHint')]] as [PlayerPrefs['hwdec'], string, string][]).map(([v, l, d]) => h('button', { type: 'button', class: 'dest-row' + (getPrefs().hwdec === v ? ' on' : ''), onclick: () => choose(v) }, icon('chip'), h('span', { class: 'grow' }, h('span', null, l), h('small', { class: 'src', style: { display: 'block' } }, d))))));
   }
-  const ktPluginMpvGet = async (name: string): Promise<string | null> => { const { ktPlugin } = await import('../native'); const kp = ktPlugin() as unknown as { mpvGet?(o: { name: string }): Promise<{ value: string | null }> } | null; try { return (await kp?.mpvGet?.({ name }))?.value ?? null; } catch { return null; } };
   /** The screen's turn: as the phone is held, landscape, portrait — kept locked so. */
   function cycleOrientation() {
     const next = orientLock === 'any' ? 'landscape' : orientLock === 'landscape' ? 'portrait' : 'any'; orientLock = next;
@@ -1375,7 +1376,7 @@ export function openPlayer(src: PlayerSource): void {
       const key = KT.keysOf(KT.loadKeys()).stats.map(KT.comboLabel).join(' / ');
       const subName = () => { if (mpv) { const x = mpv.tracks().find((y) => y.type === 'sub' && y.selected); return x ? x.title || x.lang || `#${x.id}` : null; } return S.current ? S.current.name : null; };
       const audioName = () => { if (mpv) { const y = mpv.tracks().find((z) => z.type === 'audio' && z.selected); return y ? y.title || y.lang || `#${y.id}` : null; } const x = (audioRows() ?? []).find((y) => y.selected); return x ? x.title || x.lang || null : null; };
-      statsOff = m.openStats(root, { video, engine: () => (mpv ? 'mpv' : beside ? 'webff' : 'web'), fps: () => fps, mpvGet: mpv ? ktPluginMpvGet : null, audio: audioName, sub: subName, level: () => video.volume * boost, key });
+      statsOff = m.openStats(root, { video, engine: () => (mpv ? 'mpv' : beside ? 'webff' : 'web'), fps: () => fps, mpvGet: mpv ? (n) => mpv.get(n) : null, audio: audioName, sub: subName, level: () => video.volume * boost, key });
       drawTools();
     });
   }
@@ -1503,6 +1504,8 @@ export function openPlayer(src: PlayerSource): void {
   void (async () => {
     const pr = await probe() as { chapters?: { start_time: string; end_time: string; tags?: { title?: string } }[] } | null;
     chapters = (pr?.chapters ?? []).map((c) => ({ start: Number(c.start_time), end: Number(c.end_time), title: c.tags?.title ?? '' })).filter((c) => isFinite(c.start) && c.end > c.start);
+    // (No ffprobe here, or a stream: mpv's own chapter list, once the file is open.)
+    if (!chapters.length && mpv) { if (video.readyState < 1) await new Promise((r) => video.addEventListener('loadeddata', r, { once: true })); if (playerGone) return; chapters = mpvChapters(await mpv.get('chapter-list'), video.duration); }
     // (Openings, recaps, credits, previews and sponsor stretches among them: skip segments — chapterKinds.ts, skipHost.ts; the
     // sponsor stretches also drawn on the bar here.)
     for (const c of chapters) { const sb = /^\[SponsorBlock\]:?\s*(.*)$/i.exec(c.title); if (sb) skips.push({ start: c.start, end: c.end, kind: 'sponsor', label: sb[1] }); }

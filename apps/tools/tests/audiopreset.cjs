@@ -27,8 +27,11 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   const mN = A.mpvAudio({ preset: 'normal', volume: 1.5 }); ok('mpv, Normal: no filter, the volume 150', mN.af === '' && mN.volume === 150, mN);
   const mV = A.mpvAudio({ preset: 'voice', volume: 1 }); ok('mpv, Voice boost: one lavfi graph — the rumble cut, the presence raised, a compressor', /^lavfi=\[highpass=f=100,.*equalizer=f=2500:t=q:w=1:g=6.*acompressor=/.test(mV.af) && mV.volume === 100, mV);
   const mNi = A.mpvAudio({ preset: 'night', volume: 3 }); ok('mpv, Night: a strong compressor with makeup; the volume kept at 200', /acompressor=threshold=0\.025:ratio=10:/.test(mNi.af) && /makeup=2\.512/.test(mNi.af) && mNi.volume === 200, mNi);
-  const mB = A.mpvAudio({ preset: 'bass', volume: 0.5 }); ok('mpv, Bass: a low shelf, the whole lowered 3 dB', /bass=g=8:f=110/.test(mB.af) && /volume=-3dB\]$/.test(mB.af) && mB.volume === 50, mB);
+  const mB = A.mpvAudio({ preset: 'bass', volume: 0.5 }); ok('mpv, Bass: a low shelf, the whole lowered 3 dB', /bass=g=8:f=110/.test(mB.af) && /volume=-3dB,alimiter=limit=0\.97\]$/.test(mB.af) && mB.volume === 50, mB);
   ok('mpv: an unknown preset → no filter', A.mpvAudio({ preset: 'loud', volume: 1 }).af === '');
+  const mO = A.mpvAudio({ preset: 'normal', volume: 1, eq: { on: true, bands: [3, 0, 0, 0, 0, 0, 0, 0, 0, -2], pre: -1 }, normalize: true, mono: true, balance: -40 });
+  ok('mpv: the equaliser, loudness evened out, mono and the balance in the same graph, a limiter last', mO.af === 'lavfi=[volume=-1dB,bass=g=3:f=31,treble=g=-2:f=16000,dynaudnorm=f=250:g=15:p=0.9:m=4:b=1,aformat=channel_layouts=mono,stereotools=balance_out=-0.4,alimiter=limit=0.97]', mO);
+  ok('mpv: the equaliser off → no bands', A.mpvAudio({ preset: 'normal', volume: 1, eq: { on: false, bands: [5, 5], pre: 3 } }).af === '');
   const list = [{ lang: 'jpn', label: 'Main' }, { lang: 'eng', label: 'Dub' }, { lang: 'eng', label: 'Commentary' }];
   ok('the track again: same language and name, else the language, else the place; none → -1', A.matchTrack({ lang: 'eng', label: 'Commentary', i: 0 }, list) === 2 && A.matchTrack({ lang: 'eng', label: 'Other', i: 0 }, list) === 1 && A.matchTrack({ lang: 'fre', label: '', i: 1 }, list) === 1 && A.matchTrack({ lang: 'fre', label: '', i: 7 }, list) === -1 && A.matchTrack(undefined, list) === -1);
   A.rememberTitleAudio('al:1', { delay: 0.3 }); A.rememberTitleAudio('al:1', { track: { lang: 'eng', label: 'Dub', i: 1 } });

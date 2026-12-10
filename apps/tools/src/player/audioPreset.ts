@@ -27,9 +27,16 @@ export const clampBoost = (v: number): number => (isFinite(v) ? Math.max(0, Math
 export const graphNeeded = (o: { preset: AudioPreset; gain: number; others: boolean }): boolean => o.preset !== 'normal' || o.gain > 1.001 || o.others;
 
 const n = (x: number): string => String(Math.round(x * 1000) / 1000);
-/** A preset as mpv's `af` (one lavfi graph; '' for Normal) and its volume (0…200, the boost and the makeup in it). */
-export function mpvAudio(o: { preset: AudioPreset; volume: number }): { af: string; volume: number } {
+/** The equaliser's bands (Hz) as audio.ts has them: the first a low shelf, the last a high shelf. */
+const EQ_HZ = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+/** A preset, and the player's other sound choices — the equaliser, loudness evened out, mono, the balance —, as mpv's
+ *  `af` (one lavfi graph, a limiter last; '' when nothing is asked) and its volume (0…200). */
+export function mpvAudio(o: { preset: AudioPreset; volume: number; eq?: { on: boolean; bands: number[]; pre: number }; normalize?: boolean; mono?: boolean; balance?: number }): { af: string; volume: number } {
   const s = PRESET_SHAPES[o.preset] ?? PRESET_SHAPES.normal; const parts: string[] = [];
+  if (o.eq?.on) {
+    if (o.eq.pre) parts.push(`volume=${n(o.eq.pre)}dB`);
+    o.eq.bands.forEach((g, i) => { if (!g || i >= EQ_HZ.length) return; const f = EQ_HZ[i]; parts.push(i === 0 ? `bass=g=${n(g)}:f=${f}` : i === EQ_HZ.length - 1 ? `treble=g=${n(g)}:f=${f}` : `equalizer=f=${f}:t=q:w=1.1:g=${n(g)}`); });
+  }
   for (const f of s.filters) {
     if (f.type === 'highpass') parts.push(`highpass=f=${n(f.f)}`);
     else if (f.type === 'lowshelf') parts.push(`bass=g=${n(f.g)}:f=${n(f.f)}`);
@@ -38,6 +45,11 @@ export function mpvAudio(o: { preset: AudioPreset; volume: number }): { af: stri
   }
   if (s.comp) parts.push(`acompressor=threshold=${n(Math.pow(10, s.comp.threshold / 20))}:ratio=${n(s.comp.ratio)}:attack=${n(s.comp.attack * 1000)}:release=${n(s.comp.release * 1000)}:knee=${n(Math.min(8, Math.max(1, s.comp.knee / 3)))}:makeup=${n(Math.max(1, Math.pow(10, Math.max(0, s.makeup) / 20)))}`);
   else if (s.makeup) parts.push(`volume=${n(s.makeup)}dB`);
+  // (Frame length × window size is the look-ahead the sound waits on at each start and seek: 250 ms × 15.)
+  if (o.normalize) parts.push('dynaudnorm=f=250:g=15:p=0.9:m=4:b=1');
+  if (o.mono) parts.push('aformat=channel_layouts=mono');
+  const bal = Math.max(-100, Math.min(100, o.balance ?? 0)); if (bal) parts.push(`stereotools=balance_out=${n(bal / 100)}`);
+  if (parts.length) parts.push('alimiter=limit=0.97');
   return { af: parts.length ? `lavfi=[${parts.join(',')}]` : '', volume: Math.round(clampBoost(o.volume) * 100) };
 }
 

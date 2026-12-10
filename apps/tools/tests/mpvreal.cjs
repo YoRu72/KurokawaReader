@@ -120,6 +120,8 @@ function assFontsSection(file, name) {
   // chapters (mpv's own list) and frame steps
   const chapters = await m.get('chapter-list');
   ok('chapters: three, as mpv lists them', Array.isArray(chapters) && chapters.length === 3 && chapters[1].title === 'Two' && Math.abs(chapters[2].time - 8) < 0.01, chapters);
+  { const pc = M.mpvChapters(await ctl.get('chapter-list'), video.duration); ok('the player\'s chapters from mpv\'s list (mpvChapters over ctl.get): three, each to the next, the last to the end', pc.length === 3 && pc[1].title === 'Two' && Math.abs(pc[1].end - 8) < 0.01 && Math.abs(pc[2].end - 12) < 0.2, pc); }
+  ok('ctl.get: stats numbers read (fps, codec, the frame-drop counters)', Number(await ctl.get('container-fps')) === 24 && !!(await ctl.get('video-codec')) && (await ctl.get('frame-drop-count')) !== null && (await ctl.get('no-such-property')) === null);
   ctl.set('chapter', 2); await sleep(500); ok('chapter = 2: to the third chapter', (await m.get('chapter')) === 2 && (await m.get('time-pos')) >= 7.9, [await m.get('chapter'), await m.get('time-pos')]);
   { const p0 = once(video, 'seeked'); video.currentTime = 3; await p0.catch(() => undefined); await landed(m, 3); video.pause(); await sleep(200);
     const t0 = await m.get('time-pos'); ctl.command('frame-step'); await sleep(600); const t1 = await m.get('time-pos'); ctl.command('frame-back-step'); await sleep(900); const t2 = await m.get('time-pos');
@@ -177,6 +179,10 @@ function assFontsSection(file, name) {
     const errs = m.logs.slice(before).filter((l) => /^(error|fatal)/.test(l)); const af = await m.getStr('af');
     ok(`audio preset ${preset}: af taken, the filter graph built, volume ${a.volume}`, plug.failed.length === 0 && errs.length === 0 && (preset === 'normal' ? af === '' : /^lavfi=/.test(af)) && (await m.get('volume')) === a.volume, [a.af, af, errs, plug.failed]);
   }
+  { const a = AP.mpvAudio({ preset: 'night', volume: 1, eq: { on: true, bands: [4, 2, 0, -1, 0, 0, 3, 2, 0, -3], pre: -2 }, normalize: true, mono: true, balance: 30 }); const before = m.logs.length; plug.failed.length = 0;
+    ctl.set('af', a.af); await sleep(700); const errs = m.logs.slice(before).filter((l) => /^(error|fatal)/.test(l) || /failed|No such filter|Error/i.test(l)); const af = await m.getStr('af');
+    ok('the sound choices (equaliser, preset, loudness, mono, balance, limiter) as one af chain: taken, the graph built, still playing', plug.failed.length === 0 && errs.length === 0 && /dynaudnorm/.test(af) && /alimiter/.test(af) && (await m.get('pause')) === false && (await m.get('audio-params/channel-count')) > 0, [a.af, af, errs, plug.failed]);
+    ctl.set('af', ''); }
   { const before = m.logs.length; ctl.set('af', 'lavfi=[nosuchfilter=f=1]'); await sleep(500); ok('(the check can fail: a broken graph is reported in mpv\'s log)', m.logs.slice(before).some((l) => /No such filter|filter.*failed/i.test(l))); ctl.set('af', ''); }
   ctl.set('audio-delay', 0.35); await sleep(150); ok('audio-delay 0.35 taken', (await m.get('audio-delay')) === 0.35);
   ctl.set('pause', true);

@@ -46,13 +46,16 @@ export interface MpvControl {
   setTrack(type: 'audio' | 'sub', id: number | 'no'): void;
   addSub(urlOrData: string, title?: string, isData?: boolean): void;
   set(name: string, value: string | number | boolean): void;
+  /** A property read now (null: none, or mpv not answering). */
+  get(name: string): Promise<string | null>;
   command(...args: string[]): void;
   /** A frame saved, with the subtitles on it or not: resolved with where it went, rejected with the reason. */
   screenshot(o: { subs: boolean; name: string }): Promise<MpvShot>;
   onTracks(fn: () => void): void;
   /** (PLY2) The subtitle tracks on in mpv's two slots as mpv says them (0: none). */
   sid(): number; secondarySid(): number;
-  close(): void;
+  /** Let go; resolved once mpv has (a stream it read can then be ended). */
+  close(): Promise<void>;
   /** How often mpv tells its place (ms); sent only when it changes. */
   timeRate(ms: number): void;
 }
@@ -161,10 +164,11 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
     setTrack: (type, id) => set(type === 'audio' ? 'aid' : 'sid', id),
     addSub: (u, title, isData) => command('sub-add', isData ? `memory://${u}` : u, 'select', title ?? ''),
     set, command: (...a) => command(...a),
+    get: async (n) => { try { return (await p.mpvGet({ name: n })).value ?? null; } catch { return null; } },
     screenshot: (o) => (p.mpvShot ? p.mpvShot({ name: o.name, subs: o.subs }) : Promise.reject(new Error('mpvShot'))),
     onTracks: (fn) => { trackFns.push(fn); },
     timeRate: (ms) => { if (ms === rateNow) return; rateNow = ms; void p.mpvTimeRate?.({ ms }).catch(() => undefined); },
-    close: () => { closed = true; sub?.remove(); rects?.stop(); rects = null; window.clearInterval(watch); watch = 0; if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } void p.mpvClose().catch(() => undefined); },
+    close: () => { closed = true; sub?.remove(); rects?.stop(); rects = null; window.clearInterval(watch); watch = 0; if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } return p.mpvClose().catch(() => undefined); },
   };
   Object.defineProperties(el, {
     currentTime: { get: () => time, set: (v: number) => { if (!isFinite(v)) return; time = Math.max(0, v); ended = false; seeking = true; seekTo = time; seekAt = performance.now(); fire('seeking'); busyNow(); command('seek', time.toFixed(3), 'absolute'); fire('timeupdate'); } },
@@ -200,6 +204,15 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
   document.documentElement.classList.add('kt-mpv-on');
   void (opts.before ? opts.before().catch(() => ({})) : Promise.resolve({})).then((fonts) => p.mpvOpen({ url, options: { ...o, ...fonts }, ...more })).then(() => { if (p.mpvRect && !closed && !rects) rects = trackRect(el, (r) => p.mpvRect!(r)); }).catch((e) => { error = { code: 4, message: String((e as Error).message ?? e) }; fire('error'); });
   return el as unknown as HTMLVideoElement & { _mpv: MpvControl };
+}
+/** mpv's chapter-list (its JSON text) as the player's chapters, in order: each to the next one's start, the last to
+ *  the end (`duration`). */
+export function mpvChapters(json: string | null, duration: number): { start: number; end: number; title: string }[] {
+  let list: unknown; try { list = JSON.parse(json || '[]'); } catch { return []; }
+  if (!Array.isArray(list)) return [];
+  const c = (list as Record<string, unknown>[]).map((x) => ({ title: typeof x.title === 'string' ? x.title : '', start: typeof x.time === 'number' ? x.time : NaN }))
+    .filter((x) => Number.isFinite(x.start) && x.start >= 0).sort((a, b) => a.start - b.start);
+  return c.map((x, i) => ({ ...x, end: i + 1 < c.length ? c[i + 1].start : duration })).filter((x) => x.end > x.start);
 }
 /** The page made opaque again once mpv is let go. */
 export function mpvDone(): void { document.documentElement.classList.remove('kt-mpv-on'); }
