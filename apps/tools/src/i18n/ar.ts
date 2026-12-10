@@ -5425,6 +5425,17 @@ export const ar: Partial<Strings> = {
   svpErrSetup: "تعذّر إعداد SVP: {err}",
   svpErrLaunch: "تعذّر تشغيل SVP Manager: {err}",
   svpFailedToast: "تعذّر تشغيل SVP، يستمر العرض دون تنعيم",
+  musicTitle: "الموسيقى",
+  musicPlay: "تشغيل كموسيقى",
+  musicPlace: "الموضع",
+  musicReplayGain: "ReplayGain",
+  musicReplayGainHint: "يوازن علوّ الصوت بين المقاطع أو الألبومات بالمستويات المحفوظة في الملفات.",
+  musicRgOff: "متوقف",
+  musicRgTrack: "المقطع",
+  musicRgAlbum: "الألبوم",
+  musicQueue: "قائمة التشغيل",
+  musicOf: "{n} من {all}",
+  musicFailed: "تعذّر تشغيل هذا المقطع",
   // (DL1) END
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "تنزيل الموسم",

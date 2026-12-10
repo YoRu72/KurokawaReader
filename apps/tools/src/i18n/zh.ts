@@ -4350,6 +4350,17 @@ export const zh: Partial<Strings> = {
   svpErrSetup: "无法设置 SVP：{err}",
   svpErrLaunch: "无法启动 SVP Manager：{err}",
   svpFailedToast: "SVP 无法启动，将不补帧继续播放",
+  musicTitle: "音乐",
+  musicPlay: "作为音乐播放",
+  musicPlace: "播放位置",
+  musicReplayGain: "ReplayGain",
+  musicReplayGainHint: "使用文件中保存的响度信息，平衡曲目或专辑之间的音量差异。",
+  musicRgOff: "关闭",
+  musicRgTrack: "曲目",
+  musicRgAlbum: "专辑",
+  musicQueue: "播放队列",
+  musicOf: "第 {n} 首，共 {all} 首",
+  musicFailed: "无法播放此曲目",
   // (DL1) END
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "下载整季",

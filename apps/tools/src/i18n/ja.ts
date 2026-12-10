@@ -4350,6 +4350,17 @@ export const ja: Partial<Strings> = {
   svpErrSetup: "SVP を設定できませんでした: {err}",
   svpErrLaunch: "SVP Manager を起動できませんでした: {err}",
   svpFailedToast: "SVP を開始できませんでした。補間なしで再生します",
+  musicTitle: "音楽",
+  musicPlay: "音楽として再生",
+  musicPlace: "再生位置",
+  musicReplayGain: "ReplayGain",
+  musicReplayGainHint: "ファイルに記録された音量情報で、曲やアルバムの間の音量差をそろえます。",
+  musicRgOff: "オフ",
+  musicRgTrack: "トラック",
+  musicRgAlbum: "アルバム",
+  musicQueue: "キュー",
+  musicOf: "{n} / {all}",
+  musicFailed: "この曲を再生できませんでした",
   // (DL1) END
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "シーズンをダウンロード",

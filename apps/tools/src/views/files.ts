@@ -972,6 +972,8 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
       ...G(0, [act('external', t('open'), () => void open(e))]),
       ...G(1, (pl && !e.dir ? [act('apps', t('openWith'), () => { if (pl.appsFor) void chooseThenOpen(e); else void pl.openWith({ path: e.path, mime: mimeOf(e.name), title: e.name }); }), act('type', t('filesOpenAs'), () => openAs(e))] : [])),
       ...G(1, (!pl && !e.dir && !isVirtual(e.path) && !isArc(e.path) && desk()?.openPath ? [act('apps', t('openWith'), () => void chooseThenOpen(e))] : [])),
+      // (A computer: an audio file played by the music engine — the folder's audio files from this one on as the queue.)
+      ...G(1, (!pl && !e.dir && !isVirtual(e.path) && !isArc(e.path) && /\.(mp3|flac|m4a|aac|ogg|oga|opus|wav|wv|ape|aiff?|wma|mka)$/i.test(e.name) && (desk() as { musicPlay?: unknown } | null)?.musicPlay ? [act('music', t('musicPlay'), () => void import('../music/musicBar').then((M) => { const q = entries.filter((x) => !x.dir && M.isAudioName(x.name)); const i = Math.max(0, q.findIndex((x) => x.path === e.path)); void M.playMusic(q.length ? q.map((x) => x.path) : [e.path], q.length ? i : 0); }))] : [])),
       ...G(1, (pl ? [act('share', t('share'), () => void pl.shareFile({ path: e.path, title: e.name }))] : [])),
       ...G(1, (capturable([e.path]).length ? [act('aperture', t('capInCapture'), () => toCapture([e]))] : [])),
       ...G(0, (canJobs() ? [act('copy', t('filesCopy'), () => copyPicked('copy', [e.path])), act('scissors', t('filesCut'), () => copyPicked('move', [e.path]))] : [])),
