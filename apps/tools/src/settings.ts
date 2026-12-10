@@ -354,6 +354,9 @@ async function picturesOf(def: ThemeDef, own: string[]): Promise<Record<string, 
   return out;
 }
 const isPcNow = () => typeof document !== 'undefined' && document.documentElement.classList.contains('pc');
+// (Handed in by main.ts, so this module — read by nearly every other — never reaches the font files itself.)
+let uiFontModule: (() => Promise<typeof import('./theme/uiFont')>) | null = null;
+export function setUiFontModule(load: typeof uiFontModule): void { uiFontModule = load; }
 export function applyChrome(s: Settings = current): void {
   const wantLight = s.uiMode === 'light' ? true : s.uiMode === 'dark' ? false : !!mql?.matches;
   const html = document.documentElement;
@@ -377,7 +380,7 @@ export function applyChrome(s: Settings = current): void {
   // (The menu's style: read by the CSS only on a computer — html.pc[data-menu='rail'], styles/pclayout.css.)
   html.dataset.menu = s.menuStyle === 'rail' ? 'rail' : 'panel';
   // (The interface's font: its module only when one is chosen, or to give the app's own back.)
-  if (s.uiFontPair || s.uiFontOwn || html.dataset.uiFont) void import('./theme/uiFont').then((m) => m.applyUiFont(s.uiFontPair, s.uiFontOwn));
+  if (uiFontModule && (s.uiFontPair || s.uiFontOwn || html.dataset.uiFont)) void uiFontModule().then((m) => m.applyUiFont(s.uiFontPair, s.uiFontOwn));
   const roles = ['--md-primary', '--md-on-primary', '--md-primary-container', '--md-on-primary-container', '--md-secondary-container', '--md-on-secondary-container', '--md-tertiary-container', '--md-on-tertiary-container'];
   if (s.accent === 'custom') applyCustomAccent(html, s.accentCustom, light); else if (!useThemeColours) roles.forEach((k) => html.style.removeProperty(k));
   // (A theme's own colours while one background is shown — a computer's — over the accent.)

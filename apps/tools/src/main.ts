@@ -19,7 +19,7 @@ import { wireScrollEdges } from './ui/scrollEdge';
 import { wireRowLabels } from './ui/rowLabels';
 import { noteTab, tabPath } from './ui/backstack';
 const backNav = () => import('./ui/backnav');
-import { applyChrome, onSettingsChange, getSettings, MAIN_NOTE_KEY } from './settings';
+import { applyChrome, onSettingsChange, getSettings, MAIN_NOTE_KEY, setUiFontModule } from './settings';
 import { migrate as migrateProfiles, askAtStart, activeProfile, profiles, PROFILE_COLORS, PROFILE_GLYPHS } from './library/profiles';
 import './styles/library.css';
 import './styles/sync.css';
@@ -249,6 +249,7 @@ function afterFirstPaint(fn: () => void): void { let done = false; const go = ()
 try { migrateProfiles({ hideUnreleased: getSettings().hideUnreleased }); } catch { /* storage closed: the first profile as ever */ }
 registerNativePlugins();
 applyDocumentLang();
+setUiFontModule(() => import('./theme/uiFont'));
 applyChrome();
 // Prism's mini window (the computer): only the speed and what is downloading, nothing else started.
 const MINI = location.hash.startsWith('#/mini');
