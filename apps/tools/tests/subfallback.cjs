@@ -11,7 +11,7 @@ const load = async (contents) => { const out = await esb.build({ stdin: { conten
 
 (async () => {
   global.window = global; const ls = new Map(); global.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) };
-  const M = await load("export * from './fontCover'; export * from './subFallback'; export * as E from './subEngine'; export { DEFAULT_SUB_FONT, UTHMAN_SUB_FONT } from './fontResolve'; export { getPrefs, updatePrefs } from './prefs';");
+  const M = await load("export * from './fontCover'; export * from './subFallback'; export * as E from './subEngine'; export { DEFAULT_SUB_FONT, UTHMAN_SUB_FONT } from './fontResolve'; export { getPrefs, updatePrefs } from './prefs'; export * as SF from './subFace';");
   const AR = 'هذا النصل يملك ماضياً مظلماً'; const EN = 'This blade has a dark past';
   // ---- the character map
   const ar = M.sampleOf(AR), en = M.sampleOf(EN);
@@ -32,6 +32,8 @@ const load = async (contents) => { const out = await esb.build({ stdin: { conten
   ok('Latin, the user\'s font with those letters → his font', (await pick(EN, 'Caladea', { caladea: 'db:2' }, { 'db:2': CAL })).family === 'Caladea');
   ok('Arabic, the user\'s font without Arabic letters → not his font: the placeholder / Uthman', (await pick(AR, 'Caladea', { caladea: 'db:2' }, { 'db:2': CAL })).family === M.DEFAULT_SUB_FONT);
   ok('the user\'s font not on the device (a system name) → never used', (await pick(EN, 'Arial')).family === 'Inter');
+  { const sys = () => M.SF.systemFamily(); const before = sys(); global.Capacitor = { getPlatform: () => 'android' }; const an = sys(); delete global.Capacitor; global.kurokawaTools = { os: 'windows' }; const win = sys(); global.kurokawaTools = { os: 'linux' }; const lin = sys(); delete global.kurokawaTools;
+    ok('«System» is the platform\'s own: Roboto on Android, Segoe UI on Windows, the generic sans elsewhere (shown as system-ui)', an === 'Roboto' && win === 'Segoe UI' && lin === 'sans-serif' && M.SF.presetNote(lin) === 'system-ui' && ['Roboto', 'Segoe UI', 'sans-serif'].every(M.SF.isPreset), { before, an, win, lin }); }
   const JA = 'この刃には暗い過去がある'; const pickC = (text, userFont, have = {}, b = {}, cjk = true) => M.pickFallback(text, { userFont, have: lib(have), bytes: bytes(b), cjk });
   ok('CJK, nothing chosen, Noto Sans JP bundled → Noto Sans JP (not Inter)', (await pickC(JA, '')).family === 'Noto Sans JP' && (await pickC(JA, '')).ref === 'cjk');
   ok('CJK, Noto Sans JP not here → Inter as before', (await pickC(JA, '', {}, {}, false)).family === 'Inter');

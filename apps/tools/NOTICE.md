@@ -458,9 +458,9 @@ Shipped with the app (`src/assets/fonts/`):
 
 Fetched at build time and bundled with the program and the APK (`scripts/fetch-fonts.mjs`, each file pinned by SHA-256, never committed), and the same families loaded from Google Fonts when chosen in the app:
 
-- **Fredoka** — Copyright 2016 The Fredoka Project Authors, SIL Open Font License 1.1.
-- **Vazirmatn** — Copyright 2015 The Vazirmatn Project Authors, SIL Open Font License 1.1.
-- **Noto Sans JP** — Copyright 2014-2021 Adobe (<http://www.adobe.com/>), SIL Open Font License 1.1.
+- **Fredoka** (`Fredoka-Variable.ttf`) — Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One). This Font Software is licensed under the SIL Open Font License, Version 1.1 (<https://scripts.sil.org/OFL>).
+- **Vazirmatn** (`Vazirmatn-Variable.ttf`) — Copyright 2015 The Vazirmatn Project Authors (https://github.com/rastikerdar/vazirmatn). This Font Software is licensed under the SIL Open Font License, Version 1.1 (<https://scripts.sil.org/OFL>).
+- **Noto Sans JP** (`NotoSansJP-Regular.otf`, `NotoSansJP-Bold.otf`) — © 2014-2021 Adobe (http://www.adobe.com/). This Font Software is licensed under the SIL Open Font License, Version 1.1, and is distributed on an «AS IS» basis, without warranties or conditions of any kind (<https://scripts.sil.org/OFL>).
 
 Loaded from the web only when chosen as the interface font or a subtitle font (never shipped): **Fraunces**, **IBM Plex Sans** and **Plus Jakarta Sans** (SIL Open Font License 1.1, through Google Fonts); **Sentient**, **Switzer**, **General Sans** and **Cabinet Grotesk** (the Indian Type Foundry's Fontshare free font licence, through Fontshare).
 

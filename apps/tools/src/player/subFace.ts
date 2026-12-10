@@ -2,22 +2,37 @@
 // The ready-made choices (Serif, Rounded, System, Arabic sans) are plain families for mpv — Times New Roman, the bundled
 // Fredoka, the system's, the bundled Vazirmatn — and a stack of their own here, their web faces fetched when chosen.
 
+/** «System»: the platform's own sans — Roboto on Android, Segoe UI on Windows, else the system's (fontconfig's /
+ *  the page's generic sans). */
+const plat = (): 'android' | 'windows' | 'other' => {
+  if (typeof window === 'undefined') return 'other';
+  const w = window as unknown as { Capacitor?: { getPlatform?(): string }; kurokawaTools?: { os?: string } };
+  if (w.Capacitor?.getPlatform?.() === 'android') return 'android';
+  const os = w.kurokawaTools?.os ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
+  return /win/i.test(os) && !/darwin/i.test(os) ? 'windows' : 'other';
+};
+export const SYSTEM_FAMILIES = ['Segoe UI', 'Roboto', 'sans-serif'];
+export const systemFamily = (): string => ({ android: 'Roboto', windows: 'Segoe UI', other: 'sans-serif' })[plat()];
 /** The ready-made subtitle fonts: the family mpv is given, and the words they are offered by. */
 export const SUB_PRESETS = [
   { fam: 'Times New Roman', key: 'subPresetSerif' },
   { fam: 'Fredoka', key: 'subPresetRounded' },
-  { fam: 'Segoe UI', key: 'subPresetSystem' },
+  { fam: systemFamily(), key: 'subPresetSystem' },
   { fam: 'Vazirmatn', key: 'subPresetArabic' },
 ] as const;
 const STACK: Record<string, { faces: string; generic: string; css?: string }> = {
   'times new roman': { faces: '"Fraunces", Georgia, "Times New Roman"', generic: 'serif', css: 'family=Fraunces:opsz,wght@9..144,400..700' },
-  'segoe ui': { faces: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui', generic: 'sans-serif' },
+  'segoe ui': { faces: '"Segoe UI", system-ui', generic: 'sans-serif' },
+  roboto: { faces: '"Roboto", system-ui', generic: 'sans-serif' },
+  'sans-serif': { faces: 'system-ui, -apple-system, BlinkMacSystemFont', generic: 'sans-serif' },
   fredoka: { faces: '"Fredoka", "SF Pro Rounded"', generic: 'sans-serif', css: 'family=Fredoka:wght@300..700' },
   vazirmatn: { faces: '"Vazirmatn", "Noto Sans Arabic"', generic: 'sans-serif', css: 'family=Vazirmatn:wght@100..900' },
   inter: { faces: '"Inter", -apple-system', generic: 'sans-serif' },
 };
 const quote = (fam: string): string => `"${fam.replace(/["\\]/g, '')}"`;
-export const isPreset = (fam: string): boolean => SUB_PRESETS.some((p) => p.fam.toLowerCase() === fam.trim().toLowerCase());
+/** A ready-made font's note in the picker: its family, «system-ui» for the generic sans. */
+export const presetNote = (fam: string): string => (fam === 'sans-serif' ? 'system-ui' : fam);
+export const isPreset = (fam: string): boolean => [...SUB_PRESETS.map((p) => p.fam), ...SYSTEM_FAMILIES].some((x) => x.toLowerCase() === fam.trim().toLowerCase());
 
 /** The family's faces, without a generic family (the app's own fonts may follow). */
 export function faceStack(fam: string): string { const s = STACK[fam.trim().toLowerCase()]; return s ? s.faces : `${quote(fam)}, "Inter"`; }

@@ -72,13 +72,13 @@ export async function gatherFonts(ctx: FontContext): Promise<FontFile[]> {
 
 /** The bundled CJK face (Noto Sans JP) as put in mpv's fonts folder at start (desktop-tauri fontseed.rs, KtMpv.java). */
 export const CJK_FILE = 'kt-NotoSansJP-Regular.otf';
-export async function cjkBytes(): Promise<Uint8Array | null> {
-  const { mpvFontsDirNow } = await import('./subFont'); const dir = mpvFontsDirNow(); if (!dir) return null;
+export async function cjkBytes(dirNow?: string | null): Promise<Uint8Array | null> {
+  const dir = dirNow || (await import('./subFont')).mpvFontsDirNow(); if (!dir) return null;
   return readLocal(`${dir.replace(/[\\/]+$/, '')}/${CJK_FILE}`).catch(() => null);
 }
 let cjkHere = false;
 /** Whether that face is there (read once it is; asked again while it is not — the folder known only after mpv's first open). */
-export async function cjkSeeded(): Promise<boolean> { if (!cjkHere) cjkHere = ((await cjkBytes().catch(() => null))?.length ?? 0) > 1000; return cjkHere; }
+export async function cjkSeeded(dirNow?: string | null): Promise<boolean> { if (!cjkHere) cjkHere = ((await cjkBytes(dirNow).catch(() => null))?.length ?? 0) > 1000; return cjkHere; }
 /** A font's bytes by its reference. */
 export async function fontBytes(ref: string): Promise<Uint8Array | null> {
   if (ref === 'cjk') return cjkBytes().catch(() => null);

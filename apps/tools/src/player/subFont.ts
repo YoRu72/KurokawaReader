@@ -107,7 +107,9 @@ async function mpvPutFonts(fam: string): Promise<string | null> {
   // (The family's own file, under its own name, once it is really there.)
   if (fam && !putFams.has(fam.toLowerCase())) { try { const f = await familyFile(fam); if (f) { dir = (await host.put(f.name, f.bytes).catch(() => dir)) ?? dir; putFams.add(fam.toLowerCase()); } } catch { /* the set without it */ } }
   const members = [...new Set([fam, placeholderNow, LATIN_DEFAULT].filter(Boolean).map((x) => x.toLowerCase()))];
-  const key = `${fam.toLowerCase()}:${members.join('|')}:${scriptNow ?? ''}`;
+  // (The bundled Noto Sans JP last in the set, when seeded: libass's only fallback for CJK letters the others lack.)
+  const FSrc = await import('./fontSources'); const cjk0 = await FSrc.cjkBytes(dir).catch(() => null); const cjk = cjk0 && cjk0.length > 1000 ? cjk0 : null;
+  const key = `${fam.toLowerCase()}:${members.join('|')}:${scriptNow ?? ''}:${cjk ? 'cjk' : ''}`;
   if (fam && key !== setNow) {
     try {
       const S = await import('./fontSet'); let rank = 0;
@@ -115,7 +117,7 @@ async function mpvPutFonts(fam: string): Promise<string | null> {
       const files: { m: string; bytes: Uint8Array }[] = []; for (const m of members) { const f = await familyFile(m).catch(() => null); if (f) files.push({ m, bytes: f.bytes }); }
       // (Inter after Uthman: drawn at LATIN_BESIDE_UTHMAN of its size, on Uthman's baseline. Beside another font, as it is.)
       let fit: import('./fontSet').SetFit | undefined;
-      for (const { m, bytes } of S.orderForScript(files, scriptNow)) { const b = S.intoSet(bytes, rank, fam, m === LATIN_DEFAULT.toLowerCase() ? fit : undefined);
+      for (const { m, bytes } of [...S.orderForScript(files, scriptNow), ...(cjk ? [{ m: 'noto sans jp', bytes: cjk }] : [])]) { const b = S.intoSet(bytes, rank, fam, m === LATIN_DEFAULT.toLowerCase() ? fit : undefined);
         if (b && rank === 0 && m === UTHMAN_SUB_FONT.toLowerCase()) { const box = S.lineBox(bytes); if (box) fit = { scale: S.LATIN_BESIDE_UTHMAN, box }; } if (!b) continue; dir = (await host.put(S.setFileName(rank, fam, S.isOtf(bytes)), b).catch(() => dir)) ?? dir; rank++; }
       // (Two more families for per-run fonts — runAss.ts —: every member, Arabic first and Latin first.)
       const { RUN_FAMILY } = await import('./runAss');
@@ -247,7 +249,7 @@ export function fontRows(changed: () => void): HTMLElement[] {
         // a choice of its own, in its real face.)
         ...(hit(PLACEHOLDER_AR[0] ?? '') ? [await defaultRow()] : []),
         ...(hit(UTHMAN_LABEL) ? [row(UTHMAN_SUB_FONT, t('phUthRow', { name: UTHMAN_LABEL }), t('subFontBundledHint'))] : []),
-        ...SP.SUB_PRESETS.filter((p) => hit(t(p.key)) || hit(p.fam)).map((p) => { const r = row(p.fam, t(p.key), p.fam, undefined, ''); SP.presetLook(r, p.fam); return r; }),
+        ...SP.SUB_PRESETS.filter((p) => hit(t(p.key)) || hit(p.fam)).map((p) => { const r = row(p.fam, t(p.key), SP.presetNote(p.fam), undefined, ''); SP.presetLook(r, p.fam); return r; }),
         ...lib.filter((x) => hit(x.families[0] ?? x.file)).map((x) => mark(x.families[0] ?? x.file, row(x.families[0] ?? x.file, x.families[0] ?? x.file, `${x.file} · ${formatBytes(x.size)}`, iconButton('trash', t('remove'), (ev) => { ev.stopPropagation(); /* (undo-redo) held, with Undo */ void F.removeFontWithUndo(x, () => void draw()); })))),
         ...folder.filter((x) => hit(x.families[0]) && !seen.has(x.families[0]) && seen.add(x.families[0])).slice(0, 200).map((x) => row(x.families[0], x.families[0], x.path.split(/[\\/]/).pop() ?? '')),
         ...(cur && !known.has(cur) && !seen.has(cur) ? [row(cur, cur, t('subFontInstalled'))] : []),
