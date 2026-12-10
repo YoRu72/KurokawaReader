@@ -211,7 +211,7 @@ async function main(exe) {
   await step('subtitle (ASS, Arabic + English, sub-font-provider)', async () => {
     must(ASS, 'no --ass');
     // (test.ass beside test.mp4: loaded with the video, as a reader's would be; added by hand only when it was not.)
-    let side = /Hello/.test((await get('sub-text')) || '');
+    let side = false; for (let i = 0; i < 6 && !side; i++) { side = /Hello/.test((await get('sub-text')) || ''); if (!side) await sleep(500); }
     if (!side) { await ev((p) => document.querySelector('.kt-mpv-video')._mpv.addSub(p, 'test.ass'), ASS); await sleep(1800); }
     const txt = await get('sub-text'); const prov = await get('sub-font-provider');
     const g = await geom(); const vr = toScreen(g, await cssRect('.kt-mpv-video'));
@@ -228,15 +228,23 @@ async function main(exe) {
     must(c.ok, c.note); must(picture(s.regions.centre), 'flat picture after resize');
     return { shot: s.file, note: c.note };
   });
-  await step('fullscreen (key F): the window fills the screen', async () => {
-    await app.page.keyboard.press('f'); await sleep(2500);
+  await step('fullscreen (key F): the window fills the screen, the picture stays', async () => {
+    await app.page.keyboard.press('f'); await sleep(1500);
     const el = await ev(() => (document.fullscreenElement ? document.fullscreenElement.className : null));
-    const c = await placeCheck(); const s = await shot('fullscreen', { centre: inner(c.want, 0.4) });
+    const c1 = await placeCheck(); const s1 = await shot('fullscreen-1s', { centre: inner(c1.want, 0.4) });
+    await sleep(3500);
+    const c = await placeCheck(); const s = await shot('fullscreen-5s', { centre: inner(c.want, 0.4) });
     const full = c.g.top.rect.w >= c.g.screen.w && c.g.top.rect.h >= c.g.screen.h;
-    await app.page.keyboard.press('f'); await sleep(2000);
-    must(picture(s.regions.centre), 'flat picture in full screen'); must(c.ok, c.note);
-    must(full, `the page went full screen (fullscreenElement .${el}) but the WINDOW did not: ${JSON.stringify(c.g.top.rect)} on ${c.g.screen.w}×${c.g.screen.h}`);
-    return { shot: s.file, note: c.note };
+    const mpvw = c.g.mpv ? { visible: c.g.mpv.visible, rect: c.g.mpv.rect } : null;
+    await app.page.keyboard.press('f'); await sleep(2500);
+    const c2 = await placeCheck(); const s2 = await shot('fullscreen-exited', { centre: inner(c2.want, 0.4) });
+    const note = `fullscreenElement .${el}; window ${JSON.stringify(c.g.top.rect)}; mpv window ${JSON.stringify(mpvw)}; ${c.note}; centre sd ${s1.regions.centre.sd}/${s.regions.centre.sd} in full screen, ${s2.regions.centre.sd} after`;
+    record('fullscreen detail', null, note, '', false);
+    must(full, 'the window did not fill the screen');
+    must(picture(s.regions.centre), 'the picture is flat (black) in full screen — ' + JSON.stringify({ ...s.regions.centre, v: undefined }));
+    must(picture(s2.regions.centre), 'the picture is flat after leaving full screen');
+    must(c.ok, c.note);
+    return { shot: [s1.file, s.file, s2.file].join(', '), note };
   }, false);
   await step('stats panel (Ctrl+I)', async () => {
     await app.page.keyboard.press('Control+KeyI'); await sleep(2500);
