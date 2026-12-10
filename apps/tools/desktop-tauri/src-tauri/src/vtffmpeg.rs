@@ -319,6 +319,8 @@ pub async fn install(app: &AppHandle, o: &Value) -> Result<(), String> {
     }
     let tmp = d.join("download.gz");
     let mark = d.join(vt::PACK_MARKER);
+    // (A fetch that failed or was cancelled leaves its file to be resumed by the next Download; any other end removes it.)
+    let mut keep = true;
     let r = async {
         std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
         let mut last = Instant::now() - Duration::from_secs(1);
@@ -331,6 +333,7 @@ pub async fn install(app: &AppHandle, o: &Value) -> Result<(), String> {
             }
         })
         .await?;
+        keep = false;
         let _ = app.emit("kt:packProgress", json!({ "name": name, "done": got.size, "total": got.size }));
         if flag.load(Ordering::SeqCst) {
             return Err("cancelled".to_string());
@@ -370,7 +373,9 @@ pub async fn install(app: &AppHandle, o: &Value) -> Result<(), String> {
             m.remove(&name);
         }
     }
-    let _ = std::fs::remove_file(&tmp);
+    if !keep {
+        let _ = std::fs::remove_file(&tmp);
+    }
     r
 }
 

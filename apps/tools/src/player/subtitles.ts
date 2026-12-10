@@ -74,7 +74,7 @@ export function subtitlesPart(c: SubsCtx) {
   function drawSubs(c: number) {
     const tm = subTime(c);
     const render = (box: HTMLElement, tr: SubTrack | null, topOnly: boolean | null) => {
-      if (!tr || (tr.ass && ass && tr === current)) { if (box.firstChild) box.replaceChildren(); delete box.dataset.last; return; }
+      if (!tr || (tr.ass && tr === current && (ass || (mpv && !getPrefs().subAssOverride)))) { if (box.firstChild) box.replaceChildren(); delete box.dataset.last; return; }
       // (S3: the sound descriptions taken out when asked — never on signs or a non-Latin language.)
       const sdh = subPrefs().hideSdh && sdhFilterAllowed({ forced: tr.forced, lang: langOfTrack(tr) });
       const texts = cuesAt(tr.cues, tm).filter((x) => topOnly === null || !!x.top === topOnly).map((x) => (sdh ? stripSdhCue(x.text) : x.text)).filter(Boolean);

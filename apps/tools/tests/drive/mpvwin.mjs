@@ -155,7 +155,8 @@ async function main(exe) {
   if (g0) {
     await win({ op: 'front', hwnd: g0.top.hwnd }).catch(() => {});
     const r = g0.top.rect, sc = g0.screen;
-    record('window fits the screen at first start', r.x >= sc.x - 8 && r.y >= sc.y && r.x + r.w <= sc.x + sc.w + 8 && r.y + r.h <= sc.y + sc.h - 40, `window ${JSON.stringify(r)} on a ${sc.w}×${sc.h} screen (taskbar ~48 px)`, '', false);
+    const wa = sc.work || { x: sc.x, y: sc.y, w: sc.w, h: sc.h - 40 };
+    record('window fits the work area at first start', r.x >= wa.x && r.y >= wa.y && r.x + r.w <= wa.x + wa.w && r.y + r.h <= wa.y + wa.h, `window ${JSON.stringify(r)} in the work area ${JSON.stringify(wa)} of a ${sc.w}×${sc.h} screen`);
     // (Made to fit the work area, so the bottom bar is not under the taskbar.)
     await win({ op: 'place', hwnd: g0.top.hwnd, x: 0, y: 0, w: sc.w, h: sc.h - 48 }); await sleep(1500);
   }
@@ -218,6 +219,9 @@ async function main(exe) {
     await win({ op: 'move', x: vr.x + vr.w / 2, y: vr.y + 10 }); await sleep(2500);
     const s = await shot('subtitle', { lower: { x: vr.x + vr.w * 0.1, y: vr.y + vr.h * 0.75, w: vr.w * 0.8, h: vr.h * 0.22 } });
     must(/Hello/.test(txt || ''), 'sub-text ' + JSON.stringify(txt));
+    // (One line: mpv draws it; the page's own subtitle boxes and styled canvas stay empty.)
+    const pageSub = await ev(() => Array.from(document.querySelectorAll('.kt-subs')).map((e) => e.textContent.trim()).join(''));
+    must(!pageSub, 'the page draws the subtitle too: ' + JSON.stringify(pageSub));
     return { shot: s.file, note: `${side ? 'the file beside the video, loaded with it' : 'added through the page'}; sub-text ${JSON.stringify(txt)}, provider ${prov}, fonts dir ${await get('sub-fonts-dir')}` };
   });
   await step('window resized (OS): mpv window follows the video rectangle', async () => {
@@ -245,7 +249,7 @@ async function main(exe) {
     must(picture(s2.regions.centre), 'the picture is flat after leaving full screen');
     must(c.ok, c.note);
     return { shot: [s1.file, s.file, s2.file].join(', '), note };
-  }, false);
+  });
   await step('stats panel (Ctrl+I)', async () => {
     await app.page.keyboard.press('Control+KeyI'); await sleep(2500);
     const g = await geom(); const vr = toScreen(g, await cssRect('.kt-mpv-video')); await wakeAt(vr.x + vr.w / 2, vr.y + vr.h / 2); await sleep(300);
@@ -416,6 +420,7 @@ async function packPhase(exe, packDir) {
     must(/^ready/.test(state || ''), `row ${state}; card ${ct}; requests ${JSON.stringify(reqs)}`);
     must(st.mpv && st.mpv.version === entry.version, 'packStatus ' + JSON.stringify(st.mpv));
     must(reqs.some((l) => /range=bytes=[1-9]/.test(l)), 'not resumed: ' + JSON.stringify(reqs));
+    must(/range=bytes=[1-9]/.test(reqs[0] || ''), 'the new Download started from 0, not from the last one\'s part: ' + JSON.stringify(reqs));
     return { shot: [mid, s.file].filter(Boolean).join(', '), note: `requests ${JSON.stringify(reqs)}; packStatus.mpv ${JSON.stringify(st.mpv)}` };
   });
   await step('pack: play with mpv from the pack', async () => {

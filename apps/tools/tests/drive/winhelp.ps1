@@ -39,6 +39,7 @@ public static class KtWin {
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
   [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, int p, IntPtr v, uint f);
+  [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] public static extern bool SpiRect(uint a, int p, out RECT v, uint f);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettings(string d, int i, ref DEVMODE m);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettings(ref DEVMODE m, int f);
   public static string Text(IntPtr h) { var s = new StringBuilder(256); GetWindowText(h, s, 256); return s.ToString(); }
@@ -61,7 +62,8 @@ function Info($h) {
   @{ hwnd = [int64]$h; title = [KtWin]::Text($h); cls = [KtWin]::Cls($h); rect = (RectOf $h); visible = [KtWin]::IsWindowVisible($h);
      client = @{ x = $p.X; y = $p.Y; w = $c.R; h = $c.B }; dpi = [int][KtWin]::GetDpiForWindow($h) }
 }
-function Screen() { @{ x = [KtWin]::GetSystemMetrics(76); y = [KtWin]::GetSystemMetrics(77); w = [KtWin]::GetSystemMetrics(78); h = [KtWin]::GetSystemMetrics(79) } }
+function Screen() { $wa = New-Object KtWin+RECT; [void][KtWin]::SpiRect(0x30, 0, [ref]$wa, 0)
+  @{ x = [KtWin]::GetSystemMetrics(76); y = [KtWin]::GetSystemMetrics(77); w = [KtWin]::GetSystemMetrics(78); h = [KtWin]::GetSystemMetrics(79); work = @{ x = $wa.L; y = $wa.T; w = $wa.R - $wa.L; h = $wa.B - $wa.T } } }
 # (A region of a picture as a grid of samples: its mean, its spread, how many colours, the samples themselves.)
 function Sample($bmp, $r, $n) {
   $vals = New-Object System.Collections.Generic.List[int]; $cols = @{}; $sum = 0.0; $sq = 0.0
