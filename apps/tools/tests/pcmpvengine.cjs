@@ -285,26 +285,26 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     const { ctx, p } = await ctxOf(lang, 'works');
     await p.goto(`${base}/#/settings/player/decoding`); await p.waitForSelector('#player [data-dec="hdrToSdr"]', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(400);
     const r = await p.evaluate(() => { const q = (k) => document.querySelector(`#player .set-sub[data-sub="decoding"] .row[data-dec="${k}"]`); const sw = (k) => q(k)?.querySelector('input[role="switch"]');
-      return { hdr: sw('hdrToSdr')?.checked, panel: q('displayPanel')?.textContent, rtxOff: sw('rtxHdr')?.checked === false && sw('rtxHdr')?.disabled === true, vsr: sw('rtxVsr')?.checked === false && !sw('rtxVsr')?.disabled, flip: sw('d3d11Flip')?.checked, rtl: getComputedStyle(q('hdrToSdr')).direction === 'rtl' }; });
-    ok(`video rows ${lang}: HDR to SDR on, the panel Auto, RTX HDR off and locked while mapping, RTX VSR off, line-free on`, r.hdr === true && /OLED|Auto|تلقائي/.test(r.panel || '') && r.rtxOff && r.vsr && r.flip === true && r.rtl === (lang === 'ar'), r);
+      return { hdr: sw('hdrToSdr')?.checked, panel: q('displayPanel')?.textContent, rtxOff: sw('rtxHdr')?.checked === false && sw('rtxHdr')?.disabled === true, vsr: sw('rtxVsr')?.checked === false && !sw('rtxVsr')?.disabled, hdrDisp: sw('hdrDisplay')?.checked === false && sw('hdrDisplay')?.disabled === true, flip: sw('d3d11Flip')?.checked, rtl: getComputedStyle(q('hdrToSdr')).direction === 'rtl' }; });
+    ok(`video rows ${lang}: HDR to SDR on, the panel Auto, RTX HDR off and locked while mapping, RTX VSR off, the display's HDR off and locked while mapping, line-free on`, r.hdr === true && /OLED|Auto|تلقائي/.test(r.panel || '') && r.rtxOff && r.vsr && r.hdrDisp && r.flip === true && r.rtl === (lang === 'ar'), r);
     await p.evaluate(() => document.querySelector('#player [data-dec="hdrToSdr"]')?.scrollIntoView({ block: 'center' })); await gapShot(p, `video-decoder-rows-${lang}`);
     ok(`video rows ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
   }
   { const { ctx, p } = await ctxOf('en', 'nopack');
     await p.goto(`${base}/#/settings/player/decoding`); await p.waitForSelector('#player [data-dec="hdrToSdr"]', { timeout: 15000 }).catch(() => undefined);
-    const r = await p.evaluate(() => ['hdrToSdr', 'displayPanel', 'mpvQuality', 'toneMapping', 'sdrBoost', 'rtxHdr', 'rtxVsr', 'd3d11Flip'].map((k) => !!document.querySelector(`#player .row[data-dec="${k}"]`)));
-    ok('video rows, not Windows: HDR to SDR, the panel, the quality, the curve, SDR boost (RTX and the flip mode are Windows\'s)', JSON.stringify(r) === '[true,true,true,true,true,false,false,false]', r); await ctx.close(); }
+    const r = await p.evaluate(() => ['hdrToSdr', 'displayPanel', 'mpvQuality', 'toneMapping', 'sdrBoost', 'rtxHdr', 'rtxVsr', 'd3d11Flip', 'hdrDisplay'].map((k) => !!document.querySelector(`#player .row[data-dec="${k}"]`)));
+    ok('video rows, not Windows: HDR to SDR, the panel, the quality, the curve, SDR boost (RTX, the flip mode and the display\'s HDR are Windows\'s)', JSON.stringify(r) === '[true,true,true,true,true,false,false,false,false]', r); await ctx.close(); }
   for (const [name, prefs, want] of [
-    ['defaults', {}, { hdrToSdr: true, rtxHdr: false, rtxVsr: false, d3d11Flip: true, extra: undefined, vf: null }],
-    ['OLED, RTX both, no mapping', { hdrToSdr: false, displayPanel: 'oled', rtxHdr: true, rtxVsr: true, d3d11Flip: false }, { hdrToSdr: false, rtxHdr: true, rtxVsr: true, d3d11Flip: false, extra: undefined, vf: '@kt-rtx:d3d11vpp=nvidia-true-hdr:scale=2:scaling-mode=nvidia' }],
+    ['defaults', {}, { hdrToSdr: true, rtxHdr: false, rtxVsr: false, d3d11Flip: true, hdrDisplay: false, extra: undefined, vf: null }],
+    ['OLED, RTX both, no mapping, the display\'s HDR', { hdrToSdr: false, displayPanel: 'oled', rtxHdr: true, rtxVsr: true, d3d11Flip: false, hdrDisplay: true }, { hdrToSdr: false, rtxHdr: true, rtxVsr: true, d3d11Flip: false, hdrDisplay: true, extra: undefined, vf: '@kt-rtx:d3d11vpp=nvidia-true-hdr:scale=2:scaling-mode=nvidia' }],
     ['Maximum quality, Hable, SDR boost', { mpvQuality: 'quality', toneMapping: 'hable', sdrBoost: true }, { hdrToSdr: true, rtxHdr: false, rtxVsr: false, d3d11Flip: true, extra: 'scale=ewa_lanczossharp\ncscale=ewa_lanczossharp\ndscale=mitchell\ndeband=yes\ndeband-iterations=2\ndither-depth=auto\ncorrect-downscaling=yes\nlinear-downscaling=yes\nsigmoid-upscaling=yes\nhdr-compute-peak=yes\ntone-mapping=hable\ninverse-tone-mapping=yes', vf: null }],
-    ['OLED while mapping, RTX HDR asked', { displayPanel: 'oled', rtxHdr: true, mpvConf: 'deband=yes' }, { hdrToSdr: true, rtxHdr: false, rtxVsr: false, d3d11Flip: true, extra: 'target-contrast=inf\ndeband=yes', vf: null }]]) {
+    ['OLED while mapping, RTX HDR and the display\'s HDR asked', { displayPanel: 'oled', rtxHdr: true, hdrDisplay: true, mpvConf: 'deband=yes' }, { hdrToSdr: true, rtxHdr: false, rtxVsr: false, d3d11Flip: true, hdrDisplay: false, extra: 'target-contrast=inf\ndeband=yes', vf: null }]]) {
     const { ctx, p } = await ctxOf('en', 'works', {}, prefs);
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
     const o = await p.evaluate(() => window.__opens[0]); const vf = await p.evaluate(() => window.__cmds.filter((a) => a[0] === 'vf' && a[1] === 'add').map((a) => a[2])[0] ?? null);
     const hint = await p.evaluate(() => window.__sets.filter((x) => x[0] === 'target-colorspace-hint-mode').map((x) => x[1]));
-    ok(`open (${name}): the shell's HDR, RTX and flip fields; mpv.conf lines first; RTX filter once loaded`, !!o && o.hdrToSdr === want.hdrToSdr && o.rtxHdr === want.rtxHdr && o.rtxVsr === want.rtxVsr && o.d3d11Flip === want.d3d11Flip && o.extra === want.extra && vf === want.vf && (want.rtxHdr ? hint[0] === 'source' : !hint.length), { o: o && { ...o, url: undefined }, vf, hint });
+    ok(`open (${name}): the shell's HDR, RTX and flip fields; mpv.conf lines first; RTX filter once loaded`, !!o && o.hdrToSdr === want.hdrToSdr && o.rtxHdr === want.rtxHdr && o.rtxVsr === want.rtxVsr && o.d3d11Flip === want.d3d11Flip && (o.hdrDisplay === true) === (want.hdrDisplay ?? false) && o.extra === want.extra && vf === want.vf && (want.rtxHdr ? hint[0] === 'source' : !hint.length), { o: o && { ...o, url: undefined }, vf, hint });
     ok(`open (${name}): no page errors`, !p.errs.length, p.errs); await ctx.close();
   }
 
