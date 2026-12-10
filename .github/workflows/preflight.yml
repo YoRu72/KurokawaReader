@@ -42,6 +42,10 @@ on:
         description: 'Drive the real Windows app with libmpv (whole-desktop pictures; builds the Tauri Windows shell even without compile)'
         type: boolean
         default: false
+      windrive_exe_run:
+        description: 'With windrive: drive the program of this earlier run (its artifact tauri-tools-exe) instead of building one'
+        type: string
+        default: ''
   push:
     branches: ['work-*']
     paths:
@@ -87,7 +91,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           APP: ${{ inputs.app }}
           COMPILE: ${{ inputs.compile }}
-          WINDRIVE: ${{ inputs.windrive }}
+          WINDRIVE: ${{ inputs.windrive && inputs.windrive_exe_run == '' }}
           REF: ${{ github.ref_name }}
           BEFORE: ${{ github.event.before }}
           QUICK_IN: ${{ inputs.quick }}
@@ -337,8 +341,11 @@ jobs:
   windrive:
     name: Windows drive (mpv in the real app)
     needs: [plan, tauri-tools]
-    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.windrive && needs.plan.outputs.tauri_tools == 'true' }}
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.windrive && (needs.plan.outputs.tauri_tools == 'true' || inputs.windrive_exe_run != '') }}
     runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read
     timeout-minutes: 45
     defaults:
       run:
@@ -348,7 +355,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
-        with: { name: tauri-tools-exe, path: '${{ runner.temp }}/exe' }
+        with: { name: tauri-tools-exe, path: '${{ runner.temp }}/exe', run-id: '${{ inputs.windrive_exe_run || github.run_id }}', github-token: '${{ github.token }}' }
       # (The pinned shinchiro libmpv, SHA-256 checked, made into the release's mpv pack — desktop/mpv-pack.cjs; never committed.)
       - name: libmpv (pinned) and its pack
         working-directory: apps/tools/desktop
@@ -358,6 +365,7 @@ jobs:
       # (Best effort: a virtual sound card — Scream, a signed driver installed unattended — so mpv has an audio device.)
       - name: Virtual sound card (Scream, best effort)
         continue-on-error: true
+        timeout-minutes: 4
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -367,10 +375,14 @@ jobs:
           "Scream4.0.zip sha256 $((Get-FileHash $z).Hash)"
           Expand-Archive $z -DestinationPath $d -Force
           $sys = Get-ChildItem $d -Recurse -Filter Scream.sys | Where-Object FullName -match 'x64' | Select-Object -First 1
-          $cert = (Get-AuthenticodeSignature $sys.FullName).SignerCertificate
-          $st = New-Object System.Security.Cryptography.X509Certificates.X509Store 'TrustedPublisher', 'LocalMachine'; $st.Open('ReadWrite'); $st.Add($cert); $st.Close()
+          $cat = Get-ChildItem $sys.DirectoryName -Filter *.cat | Select-Object -First 1
+          foreach ($f in @($sys, $cat)) { if ($f) { $sig = Get-AuthenticodeSignature $f.FullName; "$($f.Name): $($sig.Status) $($sig.SignerCertificate.Subject)"
+            $st = New-Object System.Security.Cryptography.X509Certificates.X509Store 'TrustedPublisher', 'LocalMachine'; $st.Open('ReadWrite'); $st.Add($sig.SignerCertificate); $st.Close() } }
           $devcon = Get-ChildItem $d -Recurse -Filter 'devcon*.exe' | Where-Object FullName -match 'x64' | Select-Object -First 1
-          Push-Location $sys.DirectoryName; & $devcon.FullName install Scream.inf '*Scream'; Pop-Location
+          # (Never waited on for long: a driver install that asks a question hangs a runner.)
+          $p = Start-Process $devcon.FullName -ArgumentList 'install', 'Scream.inf', '*Scream' -WorkingDirectory $sys.DirectoryName -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; throw 'devcon did not finish in 90 s (a prompt?)' }
+          "devcon exit $($p.ExitCode)"
           Start-Sleep 5
           Get-CimInstance Win32_SoundDevice | Format-Table Name, Status -AutoSize
       - name: Playwright (the CDP client only)
