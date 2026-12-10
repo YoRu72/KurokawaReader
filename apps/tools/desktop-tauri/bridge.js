@@ -451,6 +451,12 @@
     svpLaunch: function () { return call('kt_svp_launch'); },
     svpEnsureRunning: function () { return call('kt_svp_ensure_running'); },
     svpApply: function (o) { return call('kt_svp_apply', { o: obj(o) }); },
+    /* the music engine (src-tauri/src/mpvwin/music.rs): musicPlay({ urls, index, volume, replayGain, ceiling, exclusive,
+       device }); musicCommand({ op, … }); musicStop(); onMusic(cb) — { prop, value } / { event }. */
+    musicPlay: function (o) { return call('kt_music_play', { o: obj(o) }); },
+    musicCommand: function (o) { return call('kt_music_command', { o: obj(o) }); },
+    musicStop: function () { return call('kt_music_stop'); },
+    onMusic: function (cb) { return subscribe('kt:music', cb); },
     /* 0.21, device battery (this shell's own; src-tauri/src/battery.rs over apps/tools/core/kt-battery, GPL-3.0-or-later):
        batteryList() → { available, reason?, now, devices: [{ key, name, kind, brand, connection, source, vid, pid,
        merged, status, reading, lastGood, checkedAt }], settings, system: { autostart: 'yes' | 'notYet', tray } } (the

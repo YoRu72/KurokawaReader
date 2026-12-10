@@ -73,9 +73,11 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   // (The player's subtitles window: subpop.rs.)
   subpopOpen: ['kt_subpop_open', []], subpopClose: ['kt_subpop_close', []], subpopPush: ['kt_subpop_push', ['cue']], subpopIsOpen: ['kt_subpop_is_open', []], subpopReady: ['kt_subpop_ready', []], subpopSize: ['kt_subpop_size', ['o']],
   // (SVP: svp.rs.)
-  svpStatus: ['kt_svp_status', []], svpLaunch: ['kt_svp_launch', []], svpEnsureRunning: ['kt_svp_ensure_running', []], svpApply: ['kt_svp_apply', ['o']] };
+  svpStatus: ['kt_svp_status', []], svpLaunch: ['kt_svp_launch', []], svpEnsureRunning: ['kt_svp_ensure_running', []], svpApply: ['kt_svp_apply', ['o']],
+  // (The music engine: mpvwin.rs → music.rs.)
+  musicPlay: ['kt_music_play', ['o']], musicCommand: ['kt_music_command', ['o']], musicStop: ['kt_music_stop', []] };
 // (The shell's own events: no channel in the preload.)
-const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell', 'onMpv', 'onSubpopCue', 'onSubpopReady', 'onSubpopClosed'];   // (onShell: DL1-C's tray actions, close note and question.)
+const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell', 'onMpv', 'onSubpopCue', 'onSubpopReady', 'onSubpopClosed', 'onMusic'];   // (onShell: DL1-C's tray actions, close note and question.)
 // (Preload methods the Tauri bridge has none of. Empty since Tools 0.21 P11 ported the safe-extraction engine —
 // archivePreflight, archiveShelf, archiveJob: extractcmds.rs over kt-core's extractjob.rs —; kept so a new Electron-only
 // call has to be named here.)
@@ -194,7 +196,7 @@ function loadBridge(boot) {
     mpvOpen: { url: 'C:\\v\\a b.mkv', options: { paused: false, start: '12.5', slang: 'ara,ar', 'http-header-fields': 'Referer: https://h/' } }, mpvCommand: { args: ['seek', '12.500', 'absolute'] }, mpvSet: { name: 'volume', value: '80' },
     mpvGet: { name: 'time-pos' }, mpvTimeRate: { ms: 1000 }, mpvShot: { name: 'Show 01 12.5s.png', subs: true }, mpvFrame: { subs: false, format: 'png' }, mpvRect: { cssLeft: 0, cssTop: 40, cssWidth: 1100, cssHeight: 619, cssViewW: 1100, cssViewH: 740 },
     saveBytes: { dir: 'Screenshots/Frieren', name: 'Frieren 01 03.12.500.png', b64: 'AAEC' }, revealPath: '/d/Kurokawa/Screenshots/Frieren/Frieren 01 03.12.500.png',
-    subpopPush: { text: 'A line', lang: 'en', paused: false }, subpopSize: { big: true }, svpApply: { target: '48' } };
+    subpopPush: { text: 'A line', lang: 'en', paused: false }, subpopSize: { big: true }, svpApply: { target: '48' }, musicPlay: { urls: ['C:\\m\\a.flac', 'C:\\m\\b.flac'], index: 1, volume: 80, replayGain: 'track' }, musicCommand: { op: 'seek', pos: 12.5 } };
   for (const [m, [cmd, ks]] of Object.entries(OWN)) {
     tCalls = []; await kt[m](ownSamples[m]);
     tCalls = tCalls.filter((c) => c.cmd !== 'kt_state');
