@@ -626,7 +626,7 @@ html.pc .kt-fp-btn:hover { background: rgb(255 255 255 / .12); }
 .kt-fp-btn b { font-weight: 600; }
 .kt-player.kt-pip .kt-framepad { display: none; }
 @media (orientation: portrait) { .kt-framepad { bottom: 170px; } }
-.kt-framepad.kt-shotpad { align-items: stretch; gap: 10px; width: min(340px, calc(100vw - 32px)); box-sizing: border-box; padding: 12px; border-radius: 20px; color: #fff; background: rgb(24 24 28 / .88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgb(255 255 255 / .08); font: 14px/1.35 var(--font-ui), system-ui, sans-serif; }
+.kt-framepad.kt-shotpad { z-index: 8; align-items: stretch; gap: 10px; width: min(340px, calc(100vw - 32px)); box-sizing: border-box; padding: 12px; border-radius: 20px; color: #fff; background: rgb(24 24 28 / .88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgb(255 255 255 / .08); font: 14px/1.35 var(--font-ui), system-ui, sans-serif; }
 .kt-fp-head { display: flex; align-items: center; gap: 8px; }
 .kt-fp-title { font-size: 15px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 /* (PL1: the time pill shrinks before the title wraps — one line at 360–412 px.) */
