@@ -20,11 +20,12 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     res.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
   }).listen(0); const base = `http://127.0.0.1:${web.address().port}`;
   const br = await chromium.launch();
-  for (const lang of ['en', 'ar']) {
-    const T = `${lang}:`;
+  for (const [lang, on] of [['en', false], ['en', true], ['ar', true]]) {
+    const T = `${lang}${on ? "" : " (music off)"}:`;
     const ctx = await br.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2, colorScheme: 'dark' });
     await ctx.route('**/*', (q) => (q.request().url().startsWith(base) ? q.continue() : q.fulfill({ status: 404, body: '' })));
-    await ctx.addInitScript(([lang]) => {
+    await ctx.addInitScript(([lang, on]) => {
+      if (on) window.__KT_TEST_MUSIC__ = true;
       if (location.protocol !== 'http:') return;
       if (!localStorage.getItem('seeded')) { localStorage.setItem('seeded', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player', 'files'], lang, uiMode: 'dark' })); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); }
       const any = (o) => new Proxy(o, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'http' ? undefined : async () => undefined) });
@@ -33,11 +34,14 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
       window.kurokawaTools = any({ platform: 'desktop', available: true, os: 'windows', list: async () => [], onTasks: (c) => { c([]); return () => {}; }, on: () => () => {}, defaultDir: async () => '/m', homeDir: async () => '/m',
         listDir: async () => ({ entries: [E('a.flac'), E('b.mp3'), E('c.txt'), E('d.opus')] }),
         musicPlay: async (o) => { window.__mu.plays.push(o); }, musicCommand: async (o) => { window.__mu.cmds.push(o); }, musicStop: async () => { window.__mu.stops++; return true; }, onMusic: (cb) => { window.__mu.cb = cb; return () => { window.__mu.cb = null; }; } });
-    }, [lang]);
+    }, [lang, on]);
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(`${base}/#/`); await sleep(700);
     await p.goto(`${base}/#/files?p=${encodeURIComponent('/m')}`); await p.waitForSelector('.files-row', { timeout: 15000 }).catch(() => undefined); await sleep(500);
     const menuOf = async (name) => { await p.keyboard.press('Escape'); await sleep(200); const row = p.locator('.files-row', { hasText: name }).first(); await row.click({ button: 'right' }); await sleep(400); return p.evaluate(() => [...document.querySelectorAll('.sheet .dest-row')].map((b) => b.textContent)); };
+    if (!on) { const aud0 = await menuOf('b.mp3'); const chunks = await p.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /music/i.test(n)));
+      ok(`${T} 0.27 default (music off): no «Play as music» in an audio file's menu, no music chunk, no bar`, aud0.length > 3 && !aud0.some((x) => /music/i.test(x)) && !chunks.length && !(await p.$('.kt-musicbar')), { aud0, chunks });
+      ok(`${T} no page errors`, !errs.length, errs); await ctx.close(); continue; }
     const txt = await menuOf('c.txt'); const aud = await menuOf('b.mp3');
     const label = lang === 'ar' ? 'تشغيل كموسيقى' : 'Play as music';
     ok(`${T} an audio file's menu has «Play as music», a text file's has not`, !!label && aud.includes(label) && !txt.includes(label), { label, aud, txt });
