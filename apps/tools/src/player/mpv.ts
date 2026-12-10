@@ -9,7 +9,7 @@ import { t } from '../i18n';
 import { refreshModeFor, type DisplayMode } from './mpvOptions';
 import { deskPlug, trackRect, type MpvRect } from './mpvDesk';
 
-export interface MpvTrack { id: number; type: 'video' | 'audio' | 'sub'; title?: string; lang?: string; codec?: string; selected: boolean; external?: boolean; default?: boolean; channels?: number; /** An added file's address (mpv's external-filename). */ file?: string }
+export interface MpvTrack { id: number; type: 'video' | 'audio' | 'sub'; title?: string; lang?: string; codec?: string; selected: boolean; external?: boolean; default?: boolean; channels?: number; /** An added file's address (mpv's external-filename). */ file?: string; /** Its stream in the file (mpv's ff-index). */ ffIndex?: number }
 type Ev = { prop?: string; value?: unknown; event?: string; error?: string; log?: string };
 type Plug = {
   mpvAvailable?(): Promise<{ available: boolean }>;
@@ -34,7 +34,7 @@ type Plug = {
   addListener(ev: 'mpv', fn: (e: Ev) => void): Promise<{ remove(): void }>;
 };
 /** (A computer) the shell's own open fields (mpvOptions.ts pcVideo); `lines` go before the reader's mpv.conf. */
-export interface PcOpen { hdrToSdr: boolean; /** SDR made brighter (inverse-tone-mapping): taken off again for an HDR source. */ sdrBoost?: boolean; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; shaders?: string[]; lines?: string[]; /** The sound output ('' : the system's). */ audioDevice?: string; windows?: boolean }
+export interface PcOpen { hdrToSdr: boolean; /** SDR made brighter (inverse-tone-mapping): taken off again for an HDR source. */ sdrBoost?: boolean; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; shaders?: string[]; lines?: string[]; /** (shaderCatalog.ts) the chosen shaders and the options they need, read when the file opens. */ shaderPlan?: () => Promise<{ shaders: string[]; lines: string[] } | null>; /** The sound output ('' : the system's). */ audioDevice?: string; /** The playback cache's folder ('' : the app's). */ cacheDir?: string; windows?: boolean }
 /** The phone's plugin, or a computer's shell (mpvDesk.ts: the same methods). */
 const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null; return p?.mpvAvailable ? p : deskPlug(); };
 
@@ -69,6 +69,9 @@ export interface MpvControl {
   /** The frame on screen as a data URL (for the page to draw on), rejected where mpv cannot give it. */
   frame(o: { subs: boolean; format: 'png' | 'jpg' }): Promise<string>;
   onTracks(fn: () => void): void;
+  /** (runAss.ts) A plain track drawn instead from its per-run ASS: added, kept out of tracks(), and chosen in its place;
+   *  while it is on, sub-ass-override=force so the reader's plain style applies. `rawSid`: mpv's own sid. */
+  addRunsFor(ass: string, orig: MpvTrack): void; rawSid(): number;
   /** (PLY2) The subtitle tracks on in mpv's two slots as mpv says them (0: none). */
   sid(): number; secondarySid(): number;
   /** Let go; resolved once mpv has (a stream it read can then be ended). */
@@ -91,6 +94,10 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
   let busyWas = false; const busyNow = () => { const b = waiting || seeking; if (b !== busyWas) { busyWas = b; fire('kt-busy'); } };
   let sub: { remove(): void } | null = null;
   /** (A computer) the sound output followed (mpvAudioOut.ts), and mpv's device list until it is there. */
+  /** Run tracks (runAss.ts): their id → the plain track they stand for; one being added; the override before force. */
+  const runOf = new Map<number, number>(); let runPending: { file: string; orig: number } | null = null; let overrideWas: string | null = null;
+  const forRun = (orig: number): number | undefined => { for (const [k, v] of runOf) if (v === orig) return k; return undefined; };
+  const runOverride = () => { const on = runOf.has(sidNow); if (on && overrideWas === null) { void control.get('sub-ass-override').then((w) => { overrideWas = w ?? 'scale'; }); set('sub-ass-override', 'force'); } else if (!on && overrideWas !== null) { set('sub-ass-override', overrideWas); overrideWas = null; } };
   let audioOut: { devicesChanged(json: string): void; stop(): void } | null = null; let devList: string | null = null;
   /** (A computer) mpv's window kept on this element's place. */
   let rects: { force(): void; stop(): void } | null = null; let closed = false;
@@ -132,11 +139,11 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
       case 'eof-reached': if (v === true && !ended) { ended = true; paused = true; fire('ended'); } else if (v === false) ended = false; break;
       case 'demuxer-cache-time': if (typeof v === 'number') { cache = v; fire('progress'); } break;
       // (PLY2) mpv's own word on which subtitles are on: the sheet mirrors it.
-      case 'sid': case 'secondary-sid': { const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : 0; if (e.prop === 'sid') sidNow = n; else secNow = n; for (const f of trackFns) f(); fire('tracks'); break; }
+      case 'sid': case 'secondary-sid': { const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : 0; if (e.prop === 'sid') { sidNow = n; runOverride(); } else secNow = n; for (const f of trackFns) f(); fire('tracks'); break; }
       case 'audio-device-list': if (typeof v === 'string') { devList = v; audioOut?.devicesChanged(v); } break;
       case 'video-params/w': if (typeof v === 'number') { w = v; fire('resize'); } break;
       case 'video-params/h': if (typeof v === 'number') { h = v; fire('resize'); } break;
-      case 'track-list': if (typeof v === 'string') { tracksKnown = true; try { tracks = (JSON.parse(v) as { id: number; type: string; title?: string; lang?: string; codec?: string; selected?: boolean; external?: boolean; default?: boolean; 'demux-channel-count'?: number; 'external-filename'?: string }[]).filter((t) => t.type === 'video' || t.type === 'audio' || t.type === 'sub').map((t) => ({ id: t.id, type: t.type as MpvTrack['type'], title: t.title, lang: t.lang, codec: t.codec, selected: !!t.selected, external: t.external, default: t.default, channels: t['demux-channel-count'], file: t['external-filename'] })); } catch { /* left */ } for (const f of trackFns) f(); fire('tracks'); } break;
+      case 'track-list': if (typeof v === 'string') { tracksKnown = true; try { tracks = (JSON.parse(v) as { id: number; type: string; title?: string; lang?: string; codec?: string; selected?: boolean; external?: boolean; default?: boolean; 'demux-channel-count'?: number; 'external-filename'?: string; 'ff-index'?: number }[]).filter((t) => t.type === 'video' || t.type === 'audio' || t.type === 'sub').map((t) => ({ id: t.id, type: t.type as MpvTrack['type'], title: t.title, lang: t.lang, codec: t.codec, selected: !!t.selected, external: t.external, default: t.default, channels: t['demux-channel-count'], file: t['external-filename'], ffIndex: t['ff-index'] })); if (runPending) { const nt = tracks.find((x) => x.type === 'sub' && x.file === runPending!.file); if (nt) { runOf.set(nt.id, runPending.orig); runPending = null; runOverride(); } } } catch { /* left */ } for (const f of trackFns) f(); fire('tracks'); } break;
     }
   };
   void Promise.resolve(p.addListener('mpv', onEv)).then((s) => { sub = s; });
@@ -182,10 +189,12 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
     },
   });
   const control: MpvControl = {
-    tracks: () => tracks,
+    tracks: () => (runOf.size ? tracks.filter((x) => !runOf.has(x.id)).map((x) => (x.type === 'sub' && forRun(x.id) === sidNow && sidNow ? { ...x, selected: true } : x)) : tracks),
+    rawSid: () => sidNow,
+    addRunsFor: (ass, orig) => { const file = `memory://${ass}`; runPending = { file, orig: orig.id }; command('sub-add', file, 'select', orig.title ?? '', ...(orig.lang ? [orig.lang] : [])); },
     tracksKnown: () => tracksKnown,
-    sid: () => sidNow || (tracks.find((x) => x.type === 'sub' && x.selected && x.id !== secNow)?.id ?? 0), secondarySid: () => secNow,
-    setTrack: (type, id) => set(type === 'audio' ? 'aid' : 'sid', id),
+    sid: () => (runOf.get(sidNow) ?? sidNow) || (tracks.find((x) => x.type === 'sub' && x.selected && x.id !== secNow && !runOf.has(x.id))?.id ?? 0), secondarySid: () => secNow,
+    setTrack: (type, id) => set(type === 'audio' ? 'aid' : 'sid', type === 'sub' && typeof id === 'number' ? forRun(id) ?? id : id),
     addSub: (u, title, isData, lang) => { const src = isData ? `memory://${u}` : u; const prior = tracks.filter((x) => x.type === 'sub' && x.external && x.file === src).map((x) => x.id);
       void (async () => { for (const id of prior) await p.mpvCommand({ args: ['sub-remove', String(id)] }).catch(() => undefined); await p.mpvCommand({ args: ['sub-add', src, 'select', title ?? '', ...(lang ? [lang] : [])] }).catch(() => undefined); })(); },
     set, command: (...a) => command(...a),
@@ -227,11 +236,13 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
   const desk = !(ktPlugin() as unknown as Plug | null)?.mpvAvailable; const hdrs = opts.headers && Object.keys(opts.headers).length ? opts.headers : undefined;
   if (hdrs && !desk) o['http-header-fields'] = Object.entries(hdrs).map(([k, v]) => `${k}: ${v.replace(/,/g, '\\,')}`).join(',');
   Object.assign(o, opts.extra ?? {});
-  const pc = opts.pc; const conf = [...(pc?.lines ?? []), ...(opts.conf?.trim() ? [opts.conf] : [])].join('\n');
-  const more = desk ? { ...(hdrs ? { headers: hdrs } : {}), ...(conf ? { extra: conf } : {}), ...(opts.highBitrate ? { highBitrate: true } : {}),
-    ...(pc ? { hdrToSdr: pc.hdrToSdr, rtxHdr: pc.rtxHdr, rtxVsr: pc.rtxVsr, d3d11Flip: pc.d3d11Flip, ...(pc.shaders?.length ? { shaders: pc.shaders } : {}) } : {}) } : {};
+  const pc = opts.pc;
+  // (The shaders chosen — shaderCatalog.ts, from the shaders pack's folder —: their list, and the options they need before the reader's mpv.conf.)
+  const moreOf = (plan: { shaders: string[]; lines: string[] } | null) => { const conf = [...(pc?.lines ?? []), ...(plan?.lines ?? []), ...(opts.conf?.trim() ? [opts.conf] : [])].join('\n'); const shaders = [...(pc?.shaders ?? []), ...(plan?.shaders ?? [])]; return desk ? { ...(hdrs ? { headers: hdrs } : {}), ...(conf ? { extra: conf } : {}), ...(opts.highBitrate ? { highBitrate: true } : {}),
+    ...(pc ? { ...(pc.cacheDir ? { cacheDir: pc.cacheDir } : {}), hdrToSdr: pc.hdrToSdr, rtxHdr: pc.rtxHdr, rtxVsr: pc.rtxVsr, d3d11Flip: pc.d3d11Flip, ...(shaders.length ? { shaders } : {}) } : {}) } : {}; };
   document.documentElement.classList.add('kt-mpv-on');
-  void (opts.before ? opts.before().catch(() => ({})) : Promise.resolve({})).then((fonts) => p.mpvOpen({ url, options: { ...o, ...fonts }, ...more })).then(() => { if (p.mpvRect && !closed && !rects) rects = trackRect(el, (r) => p.mpvRect!(r)); }).catch((e) => { error = { code: 4, message: String((e as Error).message ?? e) }; fire('error'); });
+  const planned = pc?.shaderPlan ? pc.shaderPlan().catch(() => null) : Promise.resolve(null);
+  void (opts.before ? opts.before().catch(() => ({})) : Promise.resolve({})).then(async (fonts) => p.mpvOpen({ url, options: { ...o, ...fonts }, ...moreOf(await planned) })).then(() => { if (p.mpvRect && !closed && !rects) rects = trackRect(el, (r) => p.mpvRect!(r)); }).catch((e) => { error = { code: 4, message: String((e as Error).message ?? e) }; fire('error'); });
   return el as unknown as HTMLVideoElement & { _mpv: MpvControl };
 }
 /** mpv's chapter-list (its JSON text) as the player's chapters, in order: each to the next one's start, the last to

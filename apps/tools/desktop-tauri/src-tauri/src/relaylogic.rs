@@ -395,7 +395,7 @@ pub struct Req {
     pub mpv: Vec<String>,
 }
 /// The decoding arguments the page may ask mpv for (src/player/mpvOptions.ts; extcmd.cjs's same list): anything else is dropped.
-pub const MPV_DECODING: [&str; 10] = ["--hwdec=auto", "--hwdec=auto-copy", "--hwdec=no", "--vo=gpu-next,gpu", "--deband=yes", "--vf=format=yuv420p", "--video-sync=display-resample", "--sub-ass-override=force", "--blend-subtitles=video", "--sub-ass-scale-with-window=yes"];
+pub const MPV_DECODING: [&str; 11] = ["--hwdec=auto", "--hwdec=auto-copy", "--hwdec=no", "--vo=gpu-next,gpu", "--vo=gpu", "--deband=yes", "--vf=format=yuv420p", "--video-sync=display-resample", "--sub-ass-override=force", "--blend-subtitles=video", "--sub-ass-scale-with-window=yes"];
 /// The one argument with a value of the page's own: `--sub-font=<family>` (printable, 1..128 characters;
 /// mpvOptions.ts SUB_FONT_ARG, extcmd.cjs mpvArgOk).
 pub fn mpv_arg_ok(x: &str) -> bool {

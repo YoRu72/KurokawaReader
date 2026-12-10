@@ -130,6 +130,16 @@ pub async fn kt_mpv_shot(app: AppHandle, o: Value) -> Result<Value, String> {
     }
 }
 
+/// → { text }: the end of mpv's log (mpv.log in the app's data folder, its last 256 KB), for the reader to copy.
+#[tauri::command]
+pub async fn kt_mpv_log(app: AppHandle) -> Result<Value, String> {
+    use tauri::Manager;
+    let path = app.path().app_data_dir().map_err(|e| e.to_string())?.join("mpv.log");
+    let bytes = std::fs::read(&path).unwrap_or_default();
+    let from = bytes.len().saturating_sub(256 * 1024);
+    Ok(serde_json::json!({ "text": String::from_utf8_lossy(&bytes[from..]), "path": path.to_string_lossy() }))
+}
+
 /// → { devices: [{ name, description }] }: the sound outputs mpv sees — the playing mpv's, else a short-lived one's.
 #[tauri::command]
 pub async fn kt_mpv_audio_devices(app: AppHandle) -> Result<Value, String> {

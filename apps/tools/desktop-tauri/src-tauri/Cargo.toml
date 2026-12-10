@@ -104,7 +104,7 @@ battery-wgi = ["kt-battery/wgi"]
 #  - mpv (Windows): mpv inside the main window (mpvwin.rs) — libmpv-2.dll loaded at run time, never linked, so the
 #    program starts without it and the page keeps its own <video>; the windows crate's window, subclass and library
 #    calls, and WebView2's background through wry's webview2-com (kt_wv2_single).
-mpv = ["dep:windows", "dep:webview2-com", "windows/Win32_Foundation", "windows/Win32_System_LibraryLoader", "windows/Win32_UI_WindowsAndMessaging", "windows/Win32_UI_Shell", "windows/Win32_Graphics_Gdi"]
+mpv = ["dep:windows", "dep:webview2-com", "windows/Win32_Foundation", "windows/Win32_System_LibraryLoader", "windows/Win32_UI_WindowsAndMessaging", "windows/Win32_UI_Shell", "windows/Win32_Graphics_Gdi", "windows/Win32_Graphics_Dxgi", "windows/Win32_Graphics_Dxgi_Common", "windows/Win32_Devices_Display"]
 
 [profile.release]
 opt-level = "s"

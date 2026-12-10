@@ -117,6 +117,13 @@ async function mpvPutFonts(fam: string): Promise<string | null> {
       let fit: import('./fontSet').SetFit | undefined;
       for (const { m, bytes } of S.orderForScript(files, scriptNow)) { const b = S.intoSet(bytes, rank, fam, m === LATIN_DEFAULT.toLowerCase() ? fit : undefined);
         if (b && rank === 0 && m === UTHMAN_SUB_FONT.toLowerCase()) { const box = S.lineBox(bytes); if (box) fit = { scale: S.LATIN_BESIDE_UTHMAN, box }; } if (!b) continue; dir = (await host.put(S.setFileName(rank, fam, S.isOtf(bytes)), b).catch(() => dir)) ?? dir; rank++; }
+      // (Two more families for per-run fonts — runAss.ts —: every member, Arabic first and Latin first.)
+      const { RUN_FAMILY } = await import('./runAss');
+      // (Inter at the same size in both — fitted to Uthman's line box when Uthman is in the set —, so a mixed line's runs match.)
+      const uthBytes = files.find((f) => f.m === UTHMAN_SUB_FONT.toLowerCase())?.bytes; const uthBox = uthBytes ? S.lineBox(uthBytes) : null;
+      for (const [sc, runFam] of [['arabic', RUN_FAMILY.ar], ['latin', RUN_FAMILY.lat]] as const) { let r2 = 0; let fit2: import('./fontSet').SetFit | undefined = uthBox ? { scale: S.LATIN_BESIDE_UTHMAN, box: uthBox } : undefined;
+        for (const { m, bytes } of S.orderForScript(files, sc)) { const b = S.intoSet(bytes, r2, runFam, m === LATIN_DEFAULT.toLowerCase() ? fit2 : undefined);
+          if (!b) continue; dir = (await host.put(S.setFileName(r2, runFam, S.isOtf(bytes)), b).catch(() => dir)) ?? dir; r2++; } }
       if (rank) setNow = key;
     } catch { /* the folder as it was */ }
   }

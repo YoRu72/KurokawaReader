@@ -78,7 +78,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   ok('shell: a program picked by hand takes none of it', !X.build('chosen', X.check({ target: 'https://cdn.test/v.mkv', mpv: ['--deband=yes'] }, []).req, '{url}').args.some((x) => /deband/.test(x)));
   // ---- defaults and rows
   ok('defaults are default on both; a row the platform does not show does not count', M.decodingIsDefault('android', {}) && M.decodingIsDefault('pc', {}) && !M.decodingIsDefault('android', { deband: true }) && M.decodingIsDefault('pc', { decodeRetrySw: false }) && M.decodingIsDefault('pc', { hwdec: 'direct' }));
-  ok('rows: the retry in software on the phone only; the rest on both', M.DECODING_ROWS.android.includes('decodeRetrySw') && !M.DECODING_ROWS.pc.includes('decodeRetrySw') && M.DECODING_ROWS.pc.length === M.DECODING_ROWS.android.length - 1);
+  ok('rows: the retry in software on the phone only; the computer\'s renderer choice in place of «newer renderer», plus Harbor\'s picture rows (HDR, RTX, quality, curve, interpolation)', M.DECODING_ROWS.android.includes('decodeRetrySw') && !M.DECODING_ROWS.pc.includes('decodeRetrySw') && !M.DECODING_ROWS.pc.includes('gpuNext') && ['pcRenderer', 'motionInterp', 'hdrToSdr', 'rtxHdr', 'mpvQuality', 'toneMapping'].every((k) => M.DECODING_ROWS.pc.includes(k)));
   ok('no HDR options anywhere (tone mapping, peak, gamut, Dolby Vision)', !JSON.stringify(M.MPV_ALLOWED).match(/tone|peak|gamut|dolby|hdr/i));
   // ---- recovery
   const df = (kind, why, startup = true) => R.decodeFailure({ kind, why, startup });
@@ -167,10 +167,10 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     const { p, ctx } = await open(kind, lang); await toSettings(p);
     const d = await decRows(p);
     ok(`${tag}: the Decoding group, titled`, !!d && (ar ? /فكّ الترميز/ : /Decoding/).test(d.text), d && d.text.slice(0, 80));
-    ok(`${tag}: ${pc ? 'the computer\'s rows (no retry in software) and the hint line about the app\'s own player' : 'the phone\'s rows (with the retry in software), no computer hint'}`, !!d && eq(d.keys, M.DECODING_ROWS[pc ? 'pc' : 'android']) && d.hint === pc, d && d.keys);
+    ok(`${tag}: ${pc ? 'the computer\'s rows (no retry in software) and the hint line about the app\'s own player' : 'the phone\'s rows (with the retry in software), no computer hint'}`, !!d && eq(d.keys.filter((k) => !['mpvCacheDir', 'mpvLog', 'mpvConf'].includes(k)), M.DECODING_ROWS[pc ? 'pc' : 'android'].filter((k) => !pc || !M.PC_WINDOWS_ROWS.includes(k) || d.keys.includes(k))) && d.hint === pc, d && d.keys);
     ok(`${tag}: switches, not checkboxes; no controls touching; targets ≥ ${pc ? 40 : 48} px`, !!d && d.roles.every((x) => x === 'switch') && !d.touching.length && d.minRow >= (pc ? 40 : 48) - 0.5 && d.minBtn >= (pc ? 40 : 48) - 0.5, d && { touching: d.touching, minRow: d.minRow, minBtn: d.minBtn });
     ok(`${tag}: digits 0-9 only`, !!d && !/[٠-٩۰-۹]/.test(d.text));
-    ok(`${tag}: no HDR rows`, !!d && !/HDR|tone|Dolby/i.test(d.text));
+    ok(`${tag}: ${pc ? 'Harbor\'s HDR rows (HDR to SDR, the curve)' : 'no HDR rows'}`, !!d && (pc ? /HDR/.test(d.text) : !/HDR|tone|Dolby/i.test(d.text)));
     ok(`${tag}: Reset not offered with everything at its default`, !!d && d.reset === true);
     if (SHOTS) { await p.evaluate(() => document.querySelector('.kt-dec-rows > h4').scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `P09-decoding-${pc ? 'pc1280' : 'phone412'}-${lang}.png`) }); }
     if (!ar) {

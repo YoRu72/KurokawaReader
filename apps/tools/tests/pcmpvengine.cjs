@@ -54,6 +54,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
       window.kurokawaTools = any({ platform: 'desktop', available: true, os: mpv === 'nopack' ? 'linux' : 'windows', list: async () => tasks, onTasks: (c) => { c(tasks); return () => {}; }, on: () => () => {}, defaultDir: async () => '/d',
         mpvAvailable: async () => (mpv === 'missing' || mpv === 'nopack' || (PACK && !window.__mpvPack) ? { available: false, reason: 'libmpv-2.dll not found' } : { available: true, path: 'C:/kt/libmpv-2.dll' }),
         onMpv: (c) => { cb = c; return () => { cb = null; }; },
+        ...(settings.ktTestShaders ? { packStatus: async () => ({ ffmpeg: { version: '1', size: 1 }, python: { version: null, size: 0 }, deno: { version: null, size: 0 }, gif: { version: null, size: 0 }, mpv: { version: '20261020', size: 1 }, shaders: { version: '1', size: 806675, dir: 'C:\\kt\\packs\\shaders' }, platform: 'win32', arch: 'x64' }) } : {}),
         mpvAudioDevices: async () => ({ devices: [{ name: 'wasapi/{hdmi}', description: 'LG TV (HDMI)' }, { name: 'wasapi/{bt}', description: 'Headphones (Bluetooth)' }] }),
         mpvOpen: async (o) => { window.__opens.push(o); if (PLAYS) { window.__playMpv(); return; } setTimeout(() => cb && cb({ error: 'persistent-event-errors' }), 300); },
         mpvGet: async (o) => ({ value: PLAYS && o.name in window.__mpv ? window.__mpv[o.name] : null }), writeTempBytes: async (o) => `/tmp/kurokawa-clip/${o.sub}/${o.name}`,
@@ -317,6 +318,49 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     ok('device list changed: the output reloaded (ao-reload), the audio track put back, an exact seek in place for levelling', after.cmds.includes('ao-reload') && after.sets.some((x) => x[0] === 'aid' && x[1] === '1') && after.cmds.includes('seek 0 relative+exact') && after.cmds.indexOf('ao-reload') < after.cmds.indexOf('seek 0 relative+exact'), after);
     ok(`device ${dev}: no page errors`, !p.errs.length, p.errs); await ctx.close();
   }
+
+  // ---- Harbor's shaders (Windows): the section under Video & decoder — the pack's line, Anime4K, the catalogue (hdr-toys
+  // held off while HDR is mapped to SDR) —; every file the plan can name is one the shaders pack carries; the open carries
+  // the chain in stage order (Anime4K first) from the pack's folder and the options hdr-toys needs.
+  { const esb = require('esbuild'); const o = esb.buildSync({ entryPoints: [path.join(__dirname, '..', 'src/player/shaderCatalog.ts')], bundle: true, write: false, format: 'cjs', platform: 'node' }); const mod = { exports: {} }; new Function('module', 'exports', 'require', o.outputFiles[0].text)(mod, mod.exports, require); const C = mod.exports;
+    const inPack = Object.keys(require('../desktop/shaders-pack.sha256.json')); const named = new Set();
+    for (const m of C.ANIME4K_MODES) for (const tier of ['hq', 'fast']) C.anime4kFiles(m, tier).forEach((f) => named.add(f));
+    for (const e of C.SHADER_CATALOG) [...e.files, ...(e.variants ?? []).flatMap((v) => v.files)].forEach((f) => named.add(f));
+    const lost = [...named].filter((f) => !inPack.includes(f));
+    ok(`shaders: every file Anime4K and the catalogue can name (${named.size}) is in the pinned pack (${inPack.length})`, !lost.length, lost); }
+  for (const lang of ['en', 'ar']) {
+    const { ctx, p } = await ctxOf(lang, 'works', { ktTestShaders: true });
+    await p.goto(`${base}/#/settings/player/decoding`); await p.waitForSelector('#player .kt-shader-rows [data-shader="fsr"]', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(600);
+    await p.click('#player [data-shader="anime4k"] input'); await p.waitForSelector('#player [data-shader="anime4kMode"]', { timeout: 5000 }).catch(() => undefined);
+    await p.click('#player [data-shader="fsrcnnx"] input'); await p.waitForSelector('#player [data-shader="fsrcnnx:variant"]', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(500);
+    const r = await p.evaluate(() => { const sec = document.querySelector('#player .kt-shader-rows'); const q = (k) => sec?.querySelector(`[data-shader="${k}"]`); const boxes = [...(sec?.querySelectorAll('input[type=checkbox]') ?? [])];
+      return { n: sec?.querySelectorAll('[data-shader]').length, pack: sec?.querySelector('.kt-shader-pack')?.dataset.state, hdrLocked: q('hdr-toys')?.querySelector('input')?.disabled, mode: !!q('anime4kMode'), variant: !!q('fsrcnnx:variant'), notSwitch: boxes.filter((b) => b.getAttribute('role') !== 'switch').length, rtl: sec ? getComputedStyle(sec).direction === 'rtl' : null, kept: JSON.parse(localStorage.getItem('kt.player') || '{}') }; });
+    ok(`shaders ${lang}: the pack ready, Anime4K and its rows, the catalogue with FSRCNNX's variant, hdr-toys held off while mapping; switches only`, r.pack === 'ready' && r.mode && r.variant && r.hdrLocked === true && r.n >= 16 && !r.notSwitch && r.kept.anime4k === true && r.kept.shaders?.fsrcnnx?.on === true && r.rtl === (lang === 'ar'), { ...r, kept: { a: r.kept.anime4k, s: r.kept.shaders } });
+    await p.evaluate(() => document.querySelector('#player .kt-shader-rows')?.scrollIntoView({ block: 'start' })); await gapShot(p, `shaders-chooser-${lang}`);
+    ok(`shaders ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
+  }
+  { const { ctx, p } = await ctxOf('en', 'works', { pcEngine: 'mpv', ktTestShaders: true }, { anime4k: true, anime4kAnimeOnly: false, anime4kTier: 'fast', shaders: { krig: { on: true }, fsr: { on: true }, 'hdr-toys': { on: true }, nnedi3: { on: true, variant: 'nns64' } }, hdrToSdr: false });
+    await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
+    await p.waitForFunction(() => window.__opens.length >= 1, null, { timeout: 15000 }).catch(() => undefined);
+    const o = await p.evaluate(() => window.__opens[0]); const names = (o?.shaders ?? []).map((x) => x.split('/').pop());
+    ok('open with shaders: Anime4K (fast, mode A) first, then by stage — FSR, NNEDI3 64, KrigBilateral, hdr-toys —, from the pack\'s folder; hdr-toys\' options', names.join(',') === 'Anime4K_Clamp_Highlights.glsl,Anime4K_Restore_CNN_M.glsl,Anime4K_Upscale_CNN_x2_M.glsl,Anime4K_AutoDownscalePre_x2.glsl,Anime4K_AutoDownscalePre_x4.glsl,Anime4K_Upscale_CNN_x2_M.glsl,NVScaler.glsl'.replace('NVScaler.glsl', 'FSR.glsl,nnedi3-nns64-win8x4.hook,KrigBilateral.glsl,clip_both.glsl,pq_inv.glsl,astra.glsl,bottosson.glsl,bt1886.glsl') && o.shaders.every((x) => x.startsWith('C:/kt/packs/shaders/')) && /tone-mapping=clip/.test(o.extra || '') && /target-trc=pq/.test(o.extra || ''), { names, extra: o?.extra });
+    ok('open with shaders: no page errors', !p.errs.length, p.errs); await ctx.close(); }
+
+  // ---- The rest of Harbor's rows: the compatible renderer, motion interpolation, Less bass, the playback cache folder,
+  // mpv.conf's risky keys said under its box.
+  { const { ctx, p } = await ctxOf('en', 'works', { pcEngine: 'mpv' }, { pcRenderer: 'gpu', motionInterp: true, audioPreset: 'lessBass', mpvCacheDir: 'D:\\cache', mpvConf: 'scripts=x.lua\nbad line here' });
+    await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
+    await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
+    const o = await p.evaluate(() => window.__opens[0]); const af = await p.evaluate(() => [...window.__sets].reverse().find((x) => x[0] === 'af')?.[1]);
+    ok('open: the compatible renderer (vo=gpu), motion interpolation lines, the cache folder; Less bass as a −8 dB low shelf', o?.options.vo === 'gpu' && /video-sync=display-resample\ninterpolation=yes\ntscale=oversample/.test(o.extra || '') && o.cacheDir === 'D:\\cache' && /bass=g=-8:f=110/.test(af || ''), { vo: o?.options.vo, extra: o?.extra, cache: o?.cacheDir, af });
+    await ctx.close(); }
+  { const { ctx, p } = await ctxOf('en', 'works', {}, { mpvConf: 'scripts=x.lua\nbad line here' });
+    await p.goto(`${base}/#/settings/player/decoding`); await p.waitForTimeout(1500);
+    const w = await p.evaluate(() => [...document.querySelectorAll('.kt-conf-warn')].filter((x) => !x.hidden).map((x) => x.textContent).join(' | '));
+    const r = await p.evaluate(() => ({ renderer: document.querySelector('#player .row[data-dec="pcRenderer"]')?.textContent, interp: !!document.querySelector('#player .row[data-dec="motionInterp"] input[role="switch"]'), gpuNext: !!document.querySelector('#player .row[data-dec="gpuNext"]') }));
+    ok('settings: the renderer choice (GPU next / compatibility) replaces «newer renderer» on a computer; Motion interpolation a switch', /GPU next/.test(r.renderer || '') && r.interp && !r.gpuNext, r);
+    ok('mpv.conf: «scripts» named as risky, the unreadable line counted', /scripts/.test(w) && /1 line/.test(w), w);
+    await ctx.close(); }
 
   await br.close(); web.close();
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

@@ -3,8 +3,8 @@
 // graph (audio.ts), the same preset as mpv's audio filter and volume (the Android engine), whether the graph is
 // needed at all (Normal at ≤ 100 % with nothing else asked: the sound goes straight out), and the audio track and
 // delay remembered per title (the show, or the file).
-export type AudioPreset = 'normal' | 'voice' | 'night' | 'bass';
-export const AUDIO_PRESETS: AudioPreset[] = ['normal', 'voice', 'night', 'bass'];
+export type AudioPreset = 'normal' | 'voice' | 'night' | 'bass' | 'lessBass';
+export const AUDIO_PRESETS: AudioPreset[] = ['normal', 'voice', 'night', 'bass', 'lessBass'];
 /** The volume's ceiling: 200 % (the web view's graph, the phone's mpv); a computer's mpv: 600 %, mpv's own ceiling there. */
 export const BOOST_MAX = 2;
 export const BOOST_MAX_PC_MPV = 6;
@@ -21,6 +21,8 @@ export const PRESET_SHAPES: Record<AudioPreset, PresetShape> = {
   night: { filters: [{ type: 'lowshelf', f: 80, q: 0.7, g: -4 }], comp: { threshold: -32, knee: 18, ratio: 10, attack: 0.003, release: 0.25 }, makeup: 8 },
   // (Bass: a low shelf raised, the whole lowered a little so it does not clip.)
   bass: { filters: [{ type: 'lowshelf', f: 110, q: 0.7, g: 8 }, { type: 'peaking', f: 60, q: 0.9, g: 2 }], makeup: -3 },
+  // (Less bass: the low shelf lowered 8 dB — thin speakers, neighbours.)
+  lessBass: { filters: [{ type: 'lowshelf', f: 110, q: 0.7, g: -8 }], makeup: 0 },
 };
 export const isPreset = (v: unknown): v is AudioPreset => typeof v === 'string' && (AUDIO_PRESETS as string[]).includes(v);
 export const clampBoost = (v: number, max = BOOST_MAX): number => (isFinite(v) ? Math.max(0, Math.min(max, v)) : 1);

@@ -23,7 +23,7 @@ const PLAYERS = [
 const byId = (id) => PLAYERS.find((p) => p.id === id);
 /** The decoding arguments the page may ask mpv for (Settings → Player → Decoding; src/player/mpvOptions.ts makes them):
  *  exactly these strings — anything else in a request is dropped, never passed on. */
-const MPV_DECODING = new Set(['--hwdec=auto', '--hwdec=auto-copy', '--hwdec=no', '--vo=gpu-next,gpu', '--deband=yes', '--vf=format=yuv420p', '--video-sync=display-resample', '--sub-ass-override=force', '--blend-subtitles=video', '--sub-ass-scale-with-window=yes']);
+const MPV_DECODING = new Set(['--hwdec=auto', '--hwdec=auto-copy', '--hwdec=no', '--vo=gpu-next,gpu', '--vo=gpu', '--deband=yes', '--vf=format=yuv420p', '--video-sync=display-resample', '--sub-ass-override=force', '--blend-subtitles=video', '--sub-ass-scale-with-window=yes']);
 /** The one argument with a value of the page's own: `--sub-font=<family>` (printable, 1..128 characters;
  *  src/player/mpvOptions.ts SUB_FONT_ARG, relaylogic.rs mpv_arg_ok). */
 const SUB_FONT_ARG = /^--sub-font=[^\u0000-\u001f\u007f]{1,128}$/;

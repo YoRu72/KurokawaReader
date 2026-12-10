@@ -379,6 +379,9 @@ jobs:
       # (The in-app player's mpv on Windows: one pinned shinchiro libmpv build, its DLL gzipped — mpv-pack.cjs.)
       - if: runner.os == 'Windows'
         run: node mpv-pack.cjs && ls -la out
+      # (mpv's shaders for the in-app player on a computer: each pinned by revision and SHA-256 — shaders-pack.cjs.)
+      - if: runner.os == 'Windows'
+        run: node shaders-pack.cjs && ls -la out
       - uses: actions/upload-artifact@v4
         with:
           name: 'packs-${{ runner.os }}'
@@ -535,6 +538,8 @@ jobs:
               m['packs'].setdefault('ffmpeg', {}).update(json.load(open(part))); os.remove(part)
           for part in glob.glob('artifacts/*/mpv-*.packpart.json'):
               m['packs'].setdefault('mpv', {}).update(json.load(open(part))); os.remove(part)
+          for part in glob.glob('artifacts/*/shaders-*.packpart.json'):
+              m['packs'].setdefault('shaders', {}).update(json.load(open(part))); os.remove(part)
           json.dump(m, open(path, 'w'), indent=1)
           print(sorted(m['packs']['ffmpeg']), sorted(m['packs'].get('mpv', {})))
           PY
@@ -655,6 +660,7 @@ jobs:
           if [ "${BRIDGE:-1}" != 0 ]; then for n in $(node scripts/bridge-assets.mjs tools --names); do need "$n"; done; fi
           ls artifacts/packs-*/KurokawaTools-pack-ffmpeg-*.gz > /dev/null 2>&1 || { echo "::error::no computer ffmpeg pack"; missing=1; }
           ls artifacts/packs-*/KurokawaTools-pack-mpv-*.gz > /dev/null 2>&1 || { echo "::error::no computer mpv pack"; missing=1; }
+          ls artifacts/packs-*/KurokawaTools-pack-shaders.gz > /dev/null 2>&1 || { echo "::error::no computer shaders pack"; missing=1; }
           need "KurokawaTools-web.zip"; need "KurokawaTools-packs.json"
           # (The scene engine, when this checkout has it: inside the web package, which the site and the apps serve.)
           if [ -d apps/tools/core/kt-scene ]; then unzip -l artifacts/web/KurokawaTools-web.zip | grep -q ' scene/ktscene.wasm$' || { echo "::error::the web package has no scene/ktscene.wasm"; missing=1; }; fi
