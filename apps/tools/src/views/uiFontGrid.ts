@@ -49,9 +49,9 @@ export function openUiFontSheet(changed: () => void): void {
   const grid = h('div', { class: 'kt-uif-grid', role: 'radiogroup', 'aria-label': t('uifRow') });
   const file = h('input', { type: 'file', hidden: true, accept: '.ttf,.otf,.woff,.woff2', onchange: async (e: Event) => {
     const fs = Array.from((e.target as HTMLInputElement).files ?? []); (e.target as HTMLInputElement).value = ''; if (!fs.length) return;
-    const F = await import('../player/fonts'); const before = new Set((await F.library()).map((x) => x.id)); const n = await F.addFonts(fs);
-    if (!n) { toast(t('uifNotFont'), 'error'); return; }
-    const added = (await F.library()).find((x) => !before.has(x.id)); toast(t('fontsAdded', { n: localDigits(n) }));
+    const F = await import('../player/fonts'); const r = await F.addFontsReport(fs); await F.toastAddReport(r, 'uifNotFont');
+    if (!r.added.length) return;
+    const added = r.added[0];
     if (added?.families[0]) await pickOwn(added.id, added.families[0]); else void draw();
   } }) as HTMLInputElement;
   const pick = (id: string) => { updateSettings({ uiFontPair: id === 'default' ? undefined : id, uiFontOwn: undefined }); changed(); void draw(); };

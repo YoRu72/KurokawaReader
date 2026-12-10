@@ -160,6 +160,8 @@
     writeText: function (o) { return call('kt_write_text', { o: obj(o) }); },
     writeTemp: function (name, text) { return call('kt_write_temp', { o: { name: name, text: text } }); },
     writeTempBytes: function (o) { return call('kt_write_temp_bytes', { o: obj(o) }); },
+    // (A font taken out of the app: its copy in mpv's fonts folder — fontseed.rs remove_copy.)
+    mpvFontRemove: function (name) { return call('kt_mpv_font_remove', { name: name }); },
     removeFile: function (p) { return call('kt_remove_file', { p: str(p) }); },
     hashFile: function (p) { return call('kt_hash_file', { p: str(p) }); },
     deletePath: function (p) { return call('kt_delete_path', { p: str(p) }); },

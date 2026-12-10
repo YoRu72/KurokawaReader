@@ -712,6 +712,21 @@ public class KtPlugin extends Plugin {
             JSObject r = new JSObject(); r.put("path", f.getAbsolutePath()); r.put("dir", dir.getAbsolutePath()); call.resolve(r); }
         catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
     }
+    /** A font taken out of the app (src/player/fonts.ts removeFont): its copy files/subfonts/kt-<name> removed. Only
+     *  a plain name (no path separators, no «..»), only a «kt-» file directly in that folder, and never one of the
+     *  fonts the app carries (seeded there by KtMpv.seedFonts from assets/fonts, or its own uthman/latin). { removed }. */
+    @PluginMethod public void fontsRemove(PluginCall call) {
+        try {
+            String name = call.getString("name", "");
+            if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.contains("..") || name.indexOf('\0') >= 0) { call.reject("badName"); return; }
+            String low = name.toLowerCase(java.util.Locale.ROOT); boolean carried = low.equals("uthman.ttf") || low.equals("latin.ttf");
+            try { String[] seeded = getContext().getAssets().list("fonts"); if (seeded != null) for (String s : seeded) if (s.equalsIgnoreCase(name)) carried = true; } catch (Exception ignored) {}
+            if (carried) { call.reject("appFont"); return; }
+            File dir = new File(getContext().getFilesDir(), "subfonts"); File f = new File(dir, "kt-" + name);
+            if (!dir.getCanonicalPath().equals(f.getParentFile().getCanonicalPath())) { call.reject("badName"); return; }
+            JSObject r = new JSObject(); r.put("removed", f.isFile() && f.delete()); call.resolve(r);
+        } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+    }
     /** The phone's installed fonts (the folders mpv's libass reads through its fontconfig: /system/fonts, /product/fonts;
      *  and /system_ext/fonts), each with its family names — so a styled subtitle's font the phone has is not asked of
      *  an online source. { fonts: [{ path, size, mtime, families }] }. */

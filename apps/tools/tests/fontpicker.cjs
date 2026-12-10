@@ -41,13 +41,13 @@ fs.writeFileSync(BROKEN, Buffer.from('this is not a font file at all, only words
   // (A font added from the picker, then chosen.)
   await p.setInputFiles('.sheet input[type="file"]', FONT); await p.waitForTimeout(1000);
   let c1 = await cue(); ok('a font added and chosen: the subtitle still there, in the new face within 1 s', !!c1 && c1.text === 'A plain line' && /^"?Caladea/.test(c1.font), { before, c1 });
-  // (A file that is no font: refused or kept out — the face does not change, a toast says so.)
+  // (A file that is no font: refused when added — fontAdd.ts, its «not a font» toast — or, kept from before, refused when picked; the face does not change.)
   await openPicker(); await p.setInputFiles('.sheet input[type="file"]', BROKEN); await p.waitForTimeout(800);
   const rows = await p.evaluate(() => [...document.querySelectorAll('.sub-font-row')].map((r) => r.textContent));
   const broken = rows.find((x) => /Broken/.test(x)); if (broken) { await p.evaluate(() => [...document.querySelectorAll('.sub-font-row')].find((r) => /Broken/.test(r.textContent))?.click()); await p.waitForTimeout(1000); }
   const c2 = await cue(); const toastTxt = await p.evaluate(() => [...document.querySelectorAll('.toast, [role="status"], [role="alert"]')].map((x) => x.textContent).join(' | '));
   ok('a font that cannot be loaded: the old face kept, the subtitle still there', !!c2 && c2.text === 'A plain line' && /^"?Caladea/.test(c2.font), { c2, rows });
-  ok('… and a toast says so', (LANG === 'ar' ? /تعذّر تحميل هذا الخط/ : /could not be loaded/).test(toastTxt), toastTxt);
+  ok('… and a toast says so', (LANG === 'ar' ? /تعذّر تحميل هذا الخط|ليس هذا ملفَّ خطّ/ : /could not be loaded|not a font file/).test(toastTxt) && (broken ? true : !/Broken/.test(rows.join(' '))), toastTxt);
   ok('no page errors', !errs.length, errs);
   await br.close(); web.close();
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

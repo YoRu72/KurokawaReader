@@ -72,14 +72,14 @@ let mpvDir: string | null = null; let putDone: Promise<string | null> | null = n
 export const mpvFontsDirNow = (): string | null => mpvDir;
 /** Where a font file is written for mpv: the phone's plugin (fontsPut, or its temporary files), or the computer's shell
  *  (its temporary files); the folder's path back. null where there is neither. */
-function fontHost(): { put(name: string, b: Uint8Array): Promise<string> } | null {
+function fontHost(): { put(name: string, b: Uint8Array): Promise<string>; remove?(name: string): Promise<unknown> } | null {
   const b64of = (b: Uint8Array) => { let s0 = ''; for (let i = 0; i < b.length; i += 0x8000) s0 += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s0); };
   const dirOf = (p: string) => p.replace(/[\\/][^\\/]*$/, '');
-  const pl = ktPlugin() as unknown as { fontsPut?(o: { name: string; b64: string }): Promise<{ path: string; dir: string }>; writeTempBytes?(o: { name: string; sub: string; b64: string }): Promise<{ path: string }> } | null;
-  if (pl?.fontsPut) return { put: async (name, b) => (await pl.fontsPut!({ name, b64: b64of(b) })).dir };
+  const pl = ktPlugin() as unknown as { fontsPut?(o: { name: string; b64: string }): Promise<{ path: string; dir: string }>; fontsRemove?(o: { name: string }): Promise<unknown>; writeTempBytes?(o: { name: string; sub: string; b64: string }): Promise<{ path: string }> } | null;
+  if (pl?.fontsPut) return { put: async (name, b) => (await pl.fontsPut!({ name, b64: b64of(b) })).dir, remove: pl.fontsRemove ? (name) => pl.fontsRemove!({ name }) : undefined };
   if (pl?.writeTempBytes) return { put: async (name, b) => dirOf((await pl.writeTempBytes!({ name, sub: 'subfont', b64: b64of(b) })).path) };
-  const k = (window as unknown as { kurokawaTools?: { writeTempBytes?(o: { name: string; sub: string; b64: string }): Promise<string> } }).kurokawaTools;
-  if (k?.writeTempBytes) return { put: async (name, b) => dirOf(String(await k.writeTempBytes!({ name: `kt-${name}`, sub: 'mpvfonts', b64: b64of(b) }))) };
+  const k = (window as unknown as { kurokawaTools?: { writeTempBytes?(o: { name: string; sub: string; b64: string }): Promise<string>; mpvFontRemove?(name: string): Promise<unknown> } }).kurokawaTools;
+  if (k?.writeTempBytes) return { put: async (name, b) => dirOf(String(await k.writeTempBytes!({ name: `kt-${name}`, sub: 'mpvfonts', b64: b64of(b) }))), remove: k.mpvFontRemove ? (name) => k.mpvFontRemove!(name) : undefined };
   return null;
 }
 /** A family's font file: the app's Uthman, the app's Latin font, one added to the app or one of the reader's font
@@ -89,7 +89,7 @@ async function familyFile(fam: string): Promise<{ name: string; bytes: Uint8Arra
   if (k === UTHMAN_SUB_FONT.toLowerCase()) return { name: 'uthman.ttf', bytes: await FS.bundledFileBytes() };
   const { LATIN_DEFAULT } = await import('./subFallback'); if (k === LATIN_DEFAULT.toLowerCase()) return { name: 'latin.ttf', bytes: await FS.latinFileBytes() };
   const F = await import('./fonts'); const f = (await F.library()).find((x) => x.families.some((n) => n.toLowerCase() === k));
-  if (f) { const blob = await db.getFile(`font:${f.id}`); const b = blob ? new Uint8Array(await blob.arrayBuffer()) : null; return b && !isWoff(b) ? { name: f.file.replace(/[^\w.-]/g, '_'), bytes: b } : null; }
+  if (f) { const blob = await db.getFile(`font:${f.id}`); const b = blob ? new Uint8Array(await blob.arrayBuffer()) : null; return b && !isWoff(b) ? { name: (await import('./fontAdd')).mpvName(f.file), bytes: b } : null; }
   const g = ((await F.folderIndex().catch(() => null)) ?? []).find((x) => x.families.some((n) => n.toLowerCase() === k)); if (!g) return null;
   const { readLocal } = await import('./files'); const b = await readLocal(g.path).catch(() => null);
   return b && !isWoff(b) ? { name: (g.path.split(/[\\/]/).pop() ?? 'font.ttf').replace(/[^\w.-]/g, '_'), bytes: b } : null;
@@ -156,13 +156,25 @@ const forceStyled = (): boolean => !!getPrefs().subFontAss;
  *  there yet are written, then the renderer rebuilt ONCE. WOFF/WOFF2 are left out (libass cannot read them). Returns
  *  how many were put. */
 const putRefs = new Set<string>();
+/** (Font guards) Each name put by mpvPutNeeded and the font last written under it: a font of the app's removed takes
+ *  its own copies with it (mpvFontRemove), never one another font wrote since under the same name. */
+const putBy = new Map<string, string>();
+/** A font taken out of the app (fonts.ts removeFont): its copies in mpv's fonts folder removed — the one under its own
+ *  name (`name`; null when another font of the app's still has a copy so named) and those a subtitle put (ref «db:id»).
+ *  The phone's plugin and the computer's shell remove only a «kt-» file of that folder, never the app's own fonts. */
+export async function mpvFontRemove(id: string, name: string | null, families: string[]): Promise<void> {
+  const host = fontHost(); for (const f of families) putFams.delete(f.toLowerCase());
+  const ref = `db:${id}`; putRefs.delete(ref);
+  const names = [...(name ? [name] : []), ...[...putBy].filter(([, r]) => r === ref).map(([n]) => n)];
+  for (const n of names) { putBy.delete(n); if (host?.remove) await host.remove(n).catch(() => undefined); }
+}
 export async function mpvPutNeeded(files: { ref: string; name: string; bytes: () => Promise<Uint8Array | null> }[], set: (name: string, value: string) => void): Promise<number> {
   const host = fontHost(); if (!host) return 0;
   let n = 0;
   for (const f of files) {
     if (putRefs.has(f.ref)) continue; const b = await f.bytes().catch(() => null); if (!b || b.length < 12) continue;
     if (isWoff(b)) { putRefs.add(f.ref); continue; }
-    try { const d = await host.put(f.name.replace(/[^\w.-]/g, '_'), b); if (d && !mpvDir) mpvDir = d; putRefs.add(f.ref); n++; } catch { /* the next */ }
+    try { const nm = f.name.replace(/[^\w.-]/g, '_'); const d = await host.put(nm, b); if (d && !mpvDir) mpvDir = d; putRefs.add(f.ref); putBy.set(nm, f.ref); n++; } catch { /* the next */ }
   }
   if (n) mpvFontsReady(set);
   return n;
@@ -201,9 +213,9 @@ export function fontRows(changed: () => void): HTMLElement[] {
       // (WOFF / WOFF2 refused, here as on a phone: no subtitle renderer of the player's can read them.)
       for (const f of all) if (await SP.woffFile(f)) toast(t('subFontWoffNo', { name: f.name }), 'error'); else fs.push(f);
       if (!fs.length) return;
-      const before = new Set((await F.library()).map((x) => x.id)); const n = await F.addFonts(fs);
-      if (!n) { toast(t('subFontNotFont'), 'error'); return; }
-      const added = (await F.library()).filter((x) => !before.has(x.id)); toast(t('fontsAdded', { n: localDigits(n) }));
+      // (Font guards — fontAdd.ts —: each file refused for its own reason, the rest of the choice added.)
+      const r = await F.addFontsReport(fs); await F.toastAddReport(r); if (!r.added.length) return;
+      const added = r.added;
       putFams.clear();   // (0.26.7: a file just added is put in mpv's folder even when its family was there before)
       if (added[0]) void pick(added[0].families[0]); else void draw();
     } }) as HTMLInputElement;

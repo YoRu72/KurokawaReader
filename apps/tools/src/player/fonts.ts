@@ -7,6 +7,7 @@ import { getSettings } from '../settings';
 import { readLocal } from './files';
 import { getPrefs, updatePrefs } from './prefs';
 import { PLACEHOLDER_AR } from './fontResolve';
+import { addFontFiles, mpvName, FONT_FILE_MAX, FONT_BATCH_MAX, type AddReport } from './fontAdd';
 
 export interface FontEntry { id: string; file: string; families: string[]; size: number }
 // (v2: the PostScript name (6) read too, and the whole folder walked — the older indexes are read again once.)
@@ -72,17 +73,39 @@ export async function afterRemoval(x: FontEntry): Promise<boolean> {
   if (has(await library()) || has((await folderIndex().catch(() => null)) ?? [])) return false;
   updatePrefs({ subFont: '' }); return true;
 }
-export async function addFonts(files: File[]): Promise<number> {
-  const lib = await stored(); let n = 0;
-  for (const f of files) {
-    if (!FONT_RE.test(f.name) || lib.some((x) => x.file === f.name && x.size === f.size)) continue;
-    const bytes = new Uint8Array(await f.arrayBuffer()); const fam = /\.woff2?$/i.test(f.name) ? byFileName(f.name) : familyNames(bytes);
-    const id = uid(); await db.putFile(`font:${id}`, new Blob([bytes], { type: 'font/ttf' }));
-    lib.push({ id, file: f.name, families: fam.length ? fam : byFileName(f.name), size: f.size }); n++;
-  }
-  await db.setMeta(LIB, lib); return n;
+/** Font files added to the app (fontAdd.ts: a file that is not a font, too big, or past the batch's room refused; one
+ *  already here reported as there; a name taken given a free one); how many were added. */
+export async function addFonts(files: File[]): Promise<number> { return (await addFontsReport(files)).added.length; }
+export async function addFontsReport(files: File[]): Promise<AddReport> {
+  const lib = await stored();
+  const r = await addFontFiles(files, lib, {
+    bytesOf: async (id) => { const b = await db.getFile(`font:${id}`); return b ? new Uint8Array(await b.arrayBuffer()) : null; },
+    save: (id, b) => db.putFile(`font:${id}`, new Blob([b as Uint8Array<ArrayBuffer>], { type: 'font/ttf' })), newId: uid,
+    families: (b, name) => { const fam = /\.woff2?$/i.test(name) ? byFileName(name) : familyNames(b); return fam.length ? fam : byFileName(name); },
+  });
+  if (r.added.length) await db.setMeta(LIB, lib); return r;
 }
-export async function removeFont(id: string): Promise<void> { await db.deleteFile(`font:${id}`).catch(() => undefined); await db.setMeta(LIB, (await stored()).filter((x) => x.id !== id)); }
+/** What an add did, in toasts: the files refused (each kind once, with their names), those already here, those given
+ *  a free name, how many were added. `notFont`: the caller's own «not a font» string. */
+export async function toastAddReport(r: AddReport, notFont: 'subFontNotFont' | 'uifNotFont' = 'subFontNotFont'): Promise<void> {
+  const [{ toast }, { t, localDigits }] = await Promise.all([import('../ui/dom'), import('../i18n')]);
+  const names = (l: string[]) => l.slice(0, 3).join(', ') + (l.length > 3 ? ', …' : ''); const mb = (n: number) => localDigits(n >> 20);
+  if (r.notFont.length) toast(`${t(notFont)}: ${names(r.notFont)}`, 'error', 5000);
+  if (r.tooBig.length) toast(t('fontTooBig', { names: names(r.tooBig), max: mb(FONT_FILE_MAX) }), 'error', 5000);
+  if (r.batchFull.length) toast(t('fontBatchFull', { names: names(r.batchFull), max: mb(FONT_BATCH_MAX) }), 'error', 5000);
+  if (r.present.length) toast(t('fontAlready', { names: names(r.present) }), 'info', 4000);
+  for (const x of r.renamed.slice(0, 2)) toast(t('fontRenamed', { name: x.from, as: x.to }), 'info', 4000);
+  if (r.added.length) toast(t('fontsAdded', { n: localDigits(r.added.length) }));
+}
+/** A font taken out of the app: its file, its row, and its copies in mpv's fonts folder (subFont.ts mpvFontRemove) —
+ *  only this font's: not when another font of the app's has a copy of the same name (two added before names were kept
+ *  apart), never one of the app's own. */
+export async function removeFont(id: string): Promise<void> {
+  const all = await stored(); const x = all.find((y) => y.id === id); const rest = all.filter((y) => y.id !== id);
+  await db.deleteFile(`font:${id}`).catch(() => undefined); await db.setMeta(LIB, rest);
+  if (!x) return; const name = mpvName(x.file); const shared = rest.some((y) => mpvName(y.file).toLowerCase() === name.toLowerCase());
+  await import('./subFont').then((SF) => SF.mpvFontRemove(id, shared ? null : name, x.families)).catch(() => undefined);
+}
 
 /* ---------- the folder ---------- */
 type Lister = { listDir?(p: string): Promise<{ entries: { name: string; path: string; dir: boolean; size: number; mtime: number }[] }> };

@@ -620,7 +620,7 @@ function fontRows(desktop: boolean): HTMLElement[] {
   const D = import('../player/fontDir'); const F = import('../player/fonts');
   /* ---- the folder ---- */
   const folderBox = h('div', { class: 'kt-fontdir' });
-  const file = h('input', { type: 'file', multiple: true, accept: '.ttf,.otf,.ttc,.otc,.woff,.woff2', hidden: true, onchange: async (e: Event) => { const fs = Array.from((e.target as HTMLInputElement).files ?? []); if (!fs.length) return; const n = await (await F).addFonts(fs); toast(t('fontsAdded', { n: localDigits(n) })); void drawFolder(); } }) as HTMLInputElement;
+  const file = h('input', { type: 'file', multiple: true, accept: '.ttf,.otf,.ttc,.otc,.woff,.woff2', hidden: true, onchange: async (e: Event) => { const fs = Array.from((e.target as HTMLInputElement).files ?? []); if (!fs.length) return; const f = await F; await f.toastAddReport(await f.addFontsReport(fs)); void drawFolder(); } }) as HTMLInputElement;
   let progress: HTMLElement | null = null; let note = '';
   const onEach = (d: number, tot: number, phase: 'copy' | 'names') => { if (progress) progress.textContent = t(phase === 'copy' ? 'fontsCopying' : 'fontsScanning', { done: localDigits(d), total: localDigits(tot) }); };
   const run = async (fn: () => Promise<import('../player/fontDir').ScanInfo | null>) => {
