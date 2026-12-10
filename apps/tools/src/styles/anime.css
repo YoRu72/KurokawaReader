@@ -319,6 +319,7 @@ html.pc .tf-cat > summary { min-height: 40px; }
 .kt-player.has-sub2 .kt-subs.top { top: calc(var(--vr-t, 0px) + var(--vr-h, 100%) * (.04 + var(--sub2-lift))); }
 .kt-player.has-sub2 .kt-subs.top .kt-cue { font-size: clamp(13px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100 * var(--sub2-size) / 100), 72px); opacity: .92; }
 .kt-subs .kt-cue { pointer-events: auto; }
+.kt-cue .kt-lat { font-family: var(--sub-font-lat, 'Inter'); }
 .kt-clock { font: 600 14px var(--font-ui); opacity: .85; padding: 0 6px; }
 .kt-bottom .kt-row:first-child { position: relative; }
 .kt-preview { position: absolute; bottom: calc(100% + 10px); width: 164px; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; z-index: 4; direction: ltr; }

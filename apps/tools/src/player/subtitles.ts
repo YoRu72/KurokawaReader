@@ -1,6 +1,7 @@
 // The player's subtitles: the tracks (the file's own, beside it, the add-on's search, a show's pack, those found by
 // themselves, those translated), how they are drawn and styled, their delay and sync, and the subtitles sheet.
-import { DEFAULT_SUB_FONT } from './fontResolve';
+import { DEFAULT_SUB_FONT, UTHMAN_SUB_FONT, PLACEHOLDER_AR } from './fontResolve';
+import { scriptRuns } from './scriptRuns';
 import { getSettings } from '../settings';
 import { h, icon, iconButton, toast, openSheet, pickButton, pickSheet } from '../ui/dom';
 import { t, localDigits } from '../i18n';
@@ -78,13 +79,17 @@ export function subtitlesPart(c: SubsCtx) {
       const sdh = subPrefs().hideSdh && sdhFilterAllowed({ forced: tr.forced, lang: langOfTrack(tr) });
       const texts = cuesAt(tr.cues, tm).filter((x) => topOnly === null || !!x.top === topOnly).map((x) => (sdh ? stripSdhCue(x.text) : x.text)).filter(Boolean);
       const html = texts.join('\n'); if (box.dataset.last === html) return; box.dataset.last = html;
-      box.replaceChildren(...texts.map((tx) => h('span', { class: 'kt-cue', dir: getPrefs().subForceLtr ? 'ltr' : 'auto' }, ...tx.split('\n').flatMap((l, i) => (i ? [h('br'), l] : [l])))));
+      // (Each script run in its own font: a Latin run — its digits and punctuation too — in the Latin font, never the Arabic one.)
+      const runs = (l: string): (Node | string)[] => scriptRuns(l).map(([sc, x]) => (sc === 'lat' ? h('span', { class: 'kt-lat' }, x) : x));
+      box.replaceChildren(...texts.map((tx) => h('span', { class: 'kt-cue', dir: getPrefs().subForceLtr ? 'ltr' : 'auto' }, ...tx.split('\n').flatMap((l, i) => (i ? [h('br'), ...runs(l)] : runs(l))))));
     };
     render(subBox, current, secondary ? null : false); if (secondary) render(subTop, secondary, null); else render(subTop, current, true);
     root.classList.toggle('has-sub2', !!secondary);
   }
   function applySubStyle() {
     const p = getPrefs(); const st = root.style;
+    // (A Latin run's font: the reader's own font when it is not one of the app's Arabic ones, then Inter.)
+    { const f = p.subFont; st.setProperty('--sub-font-lat', f && ![UTHMAN_SUB_FONT, ...PLACEHOLDER_AR].some((x) => x.toLowerCase() === f.toLowerCase()) ? `"${f}", 'Inter'` : "'Inter'"); }
     st.setProperty('--sub-size', String(p.subSize)); st.setProperty('--sub-color', p.subColor); st.setProperty('--sub-lift', String(Math.max(0, 100 - p.subPos) / 100)); if (mpv && !phoneMpv) mpv.set('sub-pos', Math.max(0, Math.min(150, Math.round(p.subPos)))); { const fam = p.subFont || DEFAULT_SUB_FONT; st.setProperty('--sub-font', `"${fam}", `); void import('./subFont').then((m) => m.ensureFace(fam)); }
     st.setProperty('--sub-outline', p.subOutline); st.setProperty('--sub-outline-w', `${p.subOutlineWidth}px`); st.setProperty('--sub-bg-a', String(p.subBgOpacity / 100)); st.setProperty('--sub2-lift', String(Math.max(0, p.sub2Pos - 10) / 100)); st.setProperty('--sub2-size', String(p.sub2Size));
     root.classList.toggle('sub-bold', p.subBold); root.classList.toggle('sub-italic', p.subItalic); root.dataset.subBg = p.subBackground;
