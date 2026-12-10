@@ -158,7 +158,7 @@ export function subtitlesPart(c: SubsCtx) {
   function prevSub() { byHand(); if (!tracks.length) { void subsSheet(); return; } const i = current ? tracks.indexOf(current) : tracks.length; const nx = i > 0 ? tracks[i - 1] : null; void useTrack(nx); if (nx) { showChose(nx); flashText(nx.name); } }
   /** The line before or after the one on screen (another player's subtitle seek; mpv's Ctrl+arrows). */
   function subLine(dir: number) {
-    const tr = current ?? secondary; if (!tr?.cues.length) return;   // (PLY2b: no «no subtitles» words; nothing to seek to)
+    const tr = current ?? secondary; if (!tr?.cues.length) { if ((mpv?.sid() ?? 0) > 0) mpv!.command('sub-seek', String(dir)); return; }   // (PLY2b: no «no subtitles» words; mpv's own track: its sub-seek)
     const tm = subTime(video.currentTime); const sp = speedNow();
     const c = dir > 0 ? tr.cues.find((x) => x.start > tm + 0.05) : [...tr.cues].reverse().find((x) => x.start < tm - 0.6);
     if (!c) return; seekTo(c.start * sp + subDelay); flashText(c.text.split('\n')[0].slice(0, 60), true);
@@ -1090,6 +1090,8 @@ export function subtitlesPart(c: SubsCtx) {
     get subDelay() { return subDelay; }, set subDelay(v: number) { subDelay = v; }, get subScale() { return subScale; }, speedNow, setTiming,
     /** The remembered timing at the start: put back at once only when it names no subtitle (an older memory). */
     restoreTiming() { if (saved && (saved.on === undefined || saved.on.startsWith('mpv:') || sameSubTrack(saved.on, current))) { timingFor(current); applyTiming(); } },
+    /** A subtitle is on (the page's lines, or mpv's own track). */
+    subOn: (): boolean => !!(current ?? secondary)?.cues.length || (mpv?.sid() ?? 0) > 0,
     drawSubs, applySubStyle, nudgeSub, subLine, plain, syncMark, cycleSub, prevSub, liveKey, toggleSubs, subsSheet, autoSubs, dropFontUrls,
     /** Everything the subtitles hold let go (the player's close). */
     free() { ass?.free(); dropFontUrls(); if (packInfo || packTracks.size) void import('./subPacks').then((m) => m.forgetZips()).catch(() => undefined); for (const u of packFonts) URL.revokeObjectURL(u); packFonts = []; for (const x of torrentFonts ?? []) URL.revokeObjectURL(x.ref.slice(4)); torrentFonts = null; if (src.localPath) void import('./embedded').then((E) => E.dropAttached(src.localPath!)); },

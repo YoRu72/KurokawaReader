@@ -50,5 +50,12 @@ const m = {}; new Function('module', 'exports', 'require', out.outputFiles[0].te
   ok(`a fast drag: the volume calls never pile up (${calls.filter((x) => x[0] === 'vol').map((x) => x[1]).join(',')})`, calls.filter((x) => x[0] === 'vol').map((x) => x[1]).join(',') === '5,8', calls);
   D.setBrightness(0.4); D.restore(); await new Promise((r) => setTimeout(r, 10));
   ok('leaving the player: the brightness given back to the system (-1)', calls.filter((x) => x[0] === 'br').pop()[1] === -1, calls);
+  // (A2) long press, its ramp, the presets swipe, the pinch, the subtitle zone
+  ok('long press after 500 ms, the finger within 10 px', G.LONG_PRESS_MS === 500 && G.LONG_PRESS_STILL_PX === 10);
+  { const r = G.rampSteps(1, 2); ok('ramp: 5 steps 16 ms apart, the last exactly the target', r.length === 5 && G.RAMP_STEP_MS === 16 && Math.abs(r[0] - 1.2) < 1e-9 && r[4] === 2, r); }
+  ok('presets swipe: under 10 px nothing; the held preset moves by dx/width × 9 × 3.5', G.presetSpeed(2, 9, 400) === 2 && G.presetSpeed(2, 12, 400) === 2 && G.presetSpeed(2, 15, 400) === 2.5 && G.presetSpeed(2, 26, 400) === 3 && G.presetSpeed(2, -60, 400) === 0.5 && G.presetSpeed(2, 400, 400) === 4 && G.presetSpeed(2, -400, 400) === 0.25, [G.presetSpeed(2, 15, 400), G.presetSpeed(2, -60, 400)]);
+  ok('presets swipe: a held speed that is not a preset counts from 1×', G.presetSpeed(1.8, 15, 400) === 1.5);
+  ok('pinch: ln(ratio) × 1.2 added, held in −1…3; settles 40 ms, starts past 5 px', Math.abs(G.pinchZoom(0, 200, 100) - Math.log(2) * 1.2) < 1e-9 && G.pinchZoom(2.9, 400, 100) === 3 && G.pinchZoom(-0.9, 10, 100) === -1 && G.PINCH_SETTLE_MS === 40 && G.PINCH_START_PX === 5);
+  ok('subtitle seek zone: the top and bottom quarter, 50 px', G.inSubSeekZone(100, 800) && G.inSubSeekZone(700, 800) && !G.inSubSeekZone(400, 800) && G.SUB_SEEK_PX === 50);
   console.log(`\ngesturemath: ${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
 })();

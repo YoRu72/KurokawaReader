@@ -80,3 +80,28 @@ export const volumeLabel = (v: Vol): { pct: number; steps: string; boost: number
 export const brightnessStart = (windowLevel: number, systemLevel: number): number => (windowLevel >= 0 ? windowLevel : systemLevel >= 0 ? systemLevel : 0.5);
 /** The window's brightness during a vertical drag (0…1). */
 export const brightnessDrag = (start: number, startY: number, y: number): number => Math.max(0, Math.min(1, start + (startY - y) * SENS));
+
+/** A still touch becomes a long press after this long, if it stayed within this many pixels of where it began. */
+export const LONG_PRESS_MS = 500, LONG_PRESS_STILL_PX = 10;
+/** The held speed is reached, and given back on release, in this many steps this far apart (no audio-filter stutter). */
+export const RAMP_STEPS = 5, RAMP_STEP_MS = 16;
+/** The speeds a sideways swipe moves through while held; it counts once the finger is this far from where it held. */
+export const SPEED_PRESETS = [0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4] as const;
+export const PRESET_SWIPE_PX = 10;
+/** The speeds of a ramp from one speed to another, the last one exactly the target. */
+export const rampSteps = (from: number, to: number): number[] => Array.from({ length: RAMP_STEPS }, (_, i) => (i === RAMP_STEPS - 1 ? to : from + ((to - from) * (i + 1)) / RAMP_STEPS));
+/** The held speed after a sideways swipe of `dx` on a screen `width` wide: the whole width moves 9 × 3.5 presets from
+ *  the held one (1× when it is not a preset); before the swipe counts, the held speed. */
+export function presetSpeed(held: number, dx: number, width: number): number {
+  if (Math.abs(dx) < PRESET_SWIPE_PX || !(width > 0)) return held;
+  const n = SPEED_PRESETS.length; let i0 = SPEED_PRESETS.findIndex((s) => Math.abs(s - held) < 0.01); if (i0 < 0) i0 = 3;
+  return SPEED_PRESETS[Math.max(0, Math.min(n - 1, i0 + Math.trunc((dx / width) * (n - 1) * 3.5)))];
+}
+/** Two fingers become a pinch once they have settled this long and their distance changed by more than this. */
+export const PINCH_SETTLE_MS = 40, PINCH_START_PX = 5;
+/** The zoom as a power of two (0 = as it is): each frame adds ln(distance ratio) × 1.2, held in −1…3. */
+export const pinchZoom = (z: number, d: number, prev: number): number => (prev > 0 && d > 0 ? Math.max(-1, Math.min(3, z + Math.log(d / prev) * 1.2)) : z);
+/** A sideways swipe that starts in the top or bottom quarter of the picture, a subtitle on, goes from line to line once
+ *  it is this long: to the right the line before, to the left the next one. */
+export const SUB_SEEK_ZONE = 0.25, SUB_SEEK_PX = 50;
+export const inSubSeekZone = (y: number, h: number): boolean => y < h * SUB_SEEK_ZONE || y > h - h * SUB_SEEK_ZONE;

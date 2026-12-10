@@ -754,6 +754,13 @@ public class KtPlugin extends Plugin {
     /** The window's brightness (0…1), or «follow the system» again with a negative value. */
     @PluginMethod public void setScreenBrightness(PluginCall call) { android.app.Activity a = getActivity(); Double v = call.getDouble("value", -1.0); if (a != null) KtLevels.setWindowBrightness(a, v == null ? -1f : v.floatValue()); call.resolve(); }
 
+    /** The player's gestures felt: a long press, or a tick (a speed step); the system's touch-feedback setting decides. */
+    @PluginMethod public void haptic(PluginCall call) {
+        android.app.Activity a = getActivity(); String kind = call.getString("kind", "tick");
+        if (a != null) a.runOnUiThread(() -> { android.view.View v = a.getWindow().getDecorView(); v.performHapticFeedback("long".equals(kind) ? android.view.HapticFeedbackConstants.LONG_PRESS : android.view.HapticFeedbackConstants.CLOCK_TICK); });
+        call.resolve();
+    }
+
     @PluginMethod public void deviceInfo(PluginCall call) {
         JSObject r = new JSObject(); JSArray abis = new JSArray(); for (String a : Build.SUPPORTED_ABIS) abis.put(a); r.put("abis", abis); r.put("sdk", Build.VERSION.SDK_INT); r.put("a11yBuild", KtScreenA11y.declared(getContext()));
         // (The Rust core's state for the diagnostics: its version or null, and the shadow's figures. No UI reads them yet.)
