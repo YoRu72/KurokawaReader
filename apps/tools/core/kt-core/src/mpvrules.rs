@@ -90,8 +90,8 @@ pub fn mpv_header_field(name: &str, value: &str) -> String {
 }
 
 /// The commands the page may send (`kt_mpv_command`); anything else is refused. `sub-add` is the page's own (a
-/// subtitle file or `memory://` text, mpv.ts addSub).
-pub const ALLOWED_COMMANDS: &[&str] = &["af", "vf", "seek", "stop", "frame-step", "frame-back-step", "loadfile", "ao-reload", "sub-add"];
+/// subtitle file or `memory://` text, mpv.ts addSub); `sub-remove` takes the same one away before it is added again.
+pub const ALLOWED_COMMANDS: &[&str] = &["af", "vf", "seek", "stop", "frame-step", "frame-back-step", "loadfile", "ao-reload", "sub-add", "sub-remove"];
 
 pub fn command_allowed(head: &str) -> bool {
     ALLOWED_COMMANDS.contains(&head)
@@ -455,8 +455,53 @@ pub fn free_name(clean: &str, exists: impl Fn(&str) -> bool) -> String {
     }
 }
 
+/// How old a file or folder in mpv's playback cache may get before it is swept away (mpv leaves a session's cache
+/// behind when it is killed).
+pub const MPV_CACHE_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
+
+fn dir_size(path: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(path) else { return 0 };
+    entries.flatten().map(|e| match e.metadata() { Ok(m) if m.is_dir() => dir_size(&e.path()), Ok(m) => m.len(), Err(_) => 0 }).sum()
+}
+/// Everything in mpv's cache folder older than MPV_CACHE_MAX_AGE removed; the bytes freed.
+pub fn sweep_mpv_cache_at(dir: &Path, now: std::time::SystemTime) -> u64 {
+    let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
+    let mut freed = 0_u64;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = entry.metadata() else { continue };
+        let age = meta.modified().ok().and_then(|m| now.duration_since(m).ok()).unwrap_or_default();
+        if age < MPV_CACHE_MAX_AGE {
+            continue;
+        }
+        let size = if meta.is_dir() { dir_size(&path) } else { meta.len() };
+        let removed = if meta.is_dir() { std::fs::remove_dir_all(&path).is_ok() } else { std::fs::remove_file(&path).is_ok() };
+        if removed {
+            freed += size;
+        }
+    }
+    freed
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mpv_cache_sweep_takes_only_old_entries() {
+        use std::time::{Duration, SystemTime};
+        let root = std::env::temp_dir().join(format!("kt-mpv-cache-{}-{}", std::process::id(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos()));
+        let session = root.join("session-a");
+        std::fs::create_dir_all(&session).unwrap();
+        std::fs::write(session.join("chunk"), b"0123456789").unwrap();
+        std::fs::write(root.join("loose.cache"), b"abcd").unwrap();
+        assert_eq!(super::sweep_mpv_cache_at(&root, SystemTime::now()), 0);
+        assert!(session.join("chunk").exists() && root.join("loose.cache").exists());
+        let later = SystemTime::now() + super::MPV_CACHE_MAX_AGE + Duration::from_secs(1);
+        assert_eq!(super::sweep_mpv_cache_at(&root, later), 14);
+        assert!(!session.exists() && !root.join("loose.cache").exists() && root.exists());
+        assert_eq!(super::sweep_mpv_cache_at(&root.join("missing"), later), 0);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     use super::*;
 
     #[test]
@@ -537,7 +582,7 @@ mod tests {
 
     #[test]
     fn commands_and_properties_are_limited() {
-        for c in ["seek", "frame-step", "frame-back-step", "sub-add", "af", "vf", "stop", "loadfile", "ao-reload"] {
+        for c in ["seek", "frame-step", "frame-back-step", "sub-add", "sub-remove", "af", "vf", "stop", "loadfile", "ao-reload"] {
             assert!(command_allowed(c), "{c}");
         }
         for c in ["run", "load-script", "screenshot-to-file", "quit", "subprocess", "script-message", "keypress"] {

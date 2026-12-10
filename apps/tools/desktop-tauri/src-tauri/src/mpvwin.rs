@@ -130,6 +130,20 @@ pub async fn kt_mpv_shot(app: AppHandle, o: Value) -> Result<Value, String> {
     }
 }
 
+/// → { devices: [{ name, description }] }: the sound outputs mpv sees — the playing mpv's, else a short-lived one's.
+#[tauri::command]
+pub async fn kt_mpv_audio_devices(app: AppHandle) -> Result<Value, String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::audio_devices(&app).await
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        let _ = app;
+        Ok(serde_json::json!({ "devices": [] }))
+    }
+}
+
 /// { subs, format } → { url }: the frame on screen as a data URL (not saved anywhere).
 #[tauri::command]
 pub async fn kt_mpv_frame(o: Value) -> Result<Value, String> {
@@ -160,6 +174,15 @@ pub async fn kt_mpv_rect(app: AppHandle, o: Value) -> Result<(), String> {
 
 /// The main window moved, was resized, changed screens (its scale) or came back to the front: mpv's child put again on
 /// the page's last rectangle at once, and the page told («geom») so it sends its rectangle anew.
+/// At start (Windows): the main window kept to the work area when maximised without the system's frame, and the
+/// taskbar's one-pixel gap painted.
+pub fn at_start(app: &AppHandle) {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    imp::at_start(app);
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    let _ = app;
+}
+
 pub fn on_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
     {

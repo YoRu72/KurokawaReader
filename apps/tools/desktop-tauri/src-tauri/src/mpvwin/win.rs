@@ -80,6 +80,11 @@ pub fn set_webview_transparent(app: &AppHandle, on: bool) {
 const ERASE_GUARD_SUBCLASS_ID: usize = 0x4B54_4547;
 static MAIN_IN_SIZE_MOVE: AtomicBool = AtomicBool::new(false);
 static ERASE_GUARD: AtomicBool = AtomicBool::new(false);
+/// The window in full screen: the maximised clamp lifted (full screen covers the taskbar).
+static FULLSCREEN: AtomicBool = AtomicBool::new(false);
+pub fn set_fullscreen_state(on: bool) {
+    FULLSCREEN.store(on, Ordering::Relaxed);
+}
 
 unsafe extern "system" fn erase_guard_subclass_proc(
     hwnd: windows::Win32::Foundation::HWND,
@@ -101,7 +106,57 @@ unsafe extern "system" fn erase_guard_subclass_proc(
     if msg == WM_ERASEBKGND && MAIN_IN_SIZE_MOVE.load(Ordering::Relaxed) {
         return windows::Win32::Foundation::LRESULT(1);
     }
-    DefSubclassProc(hwnd, msg, wparam, lparam)
+    let res = DefSubclassProc(hwnd, msg, wparam, lparam);
+    // (The window without the system's frame, maximised: kept to the screen's work area, never over the taskbar —
+    // lifted in full screen.)
+    let clamp = !FULLSCREEN.load(Ordering::Relaxed);
+    if msg == windows::Win32::UI::WindowsAndMessaging::WM_GETMINMAXINFO && clamp {
+        use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if GetMonitorInfoW(monitor, &mut mi).as_bool() {
+            let mmi = &mut *(lparam.0 as *mut windows::Win32::UI::WindowsAndMessaging::MINMAXINFO);
+            mmi.ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left;
+            mmi.ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top;
+            mmi.ptMaxSize.x = mi.rcWork.right - mi.rcWork.left;
+            mmi.ptMaxSize.y = mi.rcWork.bottom - mi.rcWork.top;
+        }
+    }
+    if matches!(msg, windows::Win32::UI::WindowsAndMessaging::WM_NCPAINT | windows::Win32::UI::WindowsAndMessaging::WM_NCACTIVATE) && clamp {
+        paint_taskbar_gap(hwnd);
+    }
+    res
+}
+
+/// (Maximised, with an auto-hidden taskbar) the one pixel the window keeps free at the bottom for the taskbar: the
+/// page cannot paint it, so it is painted black here — its hit testing, the client area and the restored frame as
+/// they were.
+unsafe fn paint_taskbar_gap(hwnd: windows::Win32::Foundation::HWND) {
+    use windows::Win32::Foundation::{POINT, RECT};
+    use windows::Win32::Graphics::Gdi::{ClientToScreen, FillRect, GetMonitorInfoW, GetStockObject, GetWindowDC, MonitorFromWindow, ReleaseDC, BLACK_BRUSH, HBRUSH, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetWindowRect, IsZoomed};
+    if !IsZoomed(hwnd).as_bool() {
+        return;
+    }
+    let mut client = RECT::default();
+    let mut outer = RECT::default();
+    let mut origin = POINT::default();
+    let mut monitor = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if GetClientRect(hwnd, &mut client).is_err() || GetWindowRect(hwnd, &mut outer).is_err() || !ClientToScreen(hwnd, &mut origin).as_bool() || !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut monitor).as_bool() {
+        return;
+    }
+    let work = monitor.rcWork;
+    if origin.x != work.left || origin.y != work.top || origin.x + client.right != work.right || origin.y + client.bottom != work.bottom - 1 || outer.left > work.left || outer.right < work.right || outer.top > work.bottom - 1 || outer.bottom < work.bottom {
+        return;
+    }
+    let dc = GetWindowDC(Some(hwnd));
+    if dc.0.is_null() {
+        return;
+    }
+    let strip = RECT { left: work.left - outer.left, right: work.right - outer.left, top: work.bottom - 1 - outer.top, bottom: work.bottom - outer.top };
+    let brush = HBRUSH(GetStockObject(BLACK_BRUSH).0);
+    let _ = FillRect(dc, &strip, brush);
+    let _ = ReleaseDC(Some(hwnd), dc);
 }
 
 /// Once: the erase guard on the main window — on its own thread, the only one that may subclass it.

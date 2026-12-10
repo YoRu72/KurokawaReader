@@ -26,6 +26,7 @@ pub fn reset_position() {}
 pub fn set_webview_transparent(_app: &AppHandle, _on: bool) {}
 
 pub fn install_erase_guard(_app: &AppHandle) {}
+pub fn set_fullscreen_state(_on: bool) {}
 
 /// XWindowAttributes up to the fields read (x, y, width, height); the rest kept as room for the library to fill.
 #[repr(C)]

@@ -38,47 +38,11 @@ export function lineBox(font: Uint8Array): [number, number] | null {
  *  proportions as that face's `box` (so both sit on one baseline and the line is no taller). */
 export interface SetFit { scale: number; box: [number, number] }
 
-/** A font's Unicode map (cmap 3,10 format 12, else 3,1 / 0,x format 4): code point → glyph. */
-export function cmapOf(cmap: Uint8Array): Map<number, number> {
-  const out = new Map<number, number>(); if (cmap.length < 4) return out; const n = u16(cmap, 2); let f4 = -1, f12 = -1;
-  for (let i = 0; i < n; i++) { const r = 4 + i * 8; if (r + 8 > cmap.length) break; const pid = u16(cmap, r), eid = u16(cmap, r + 2), off = u32(cmap, r + 4); if (off + 4 > cmap.length) continue; const fmt = u16(cmap, off);
-    if (fmt === 12 && (pid === 3 || pid === 0)) f12 = off; else if (fmt === 4 && (pid === 0 || (pid === 3 && eid === 1))) f4 = off; }
-  if (f12 >= 0) { const g = u32(cmap, f12 + 12); for (let i = 0; i < g; i++) { const r = f12 + 16 + i * 12; if (r + 12 > cmap.length) break; const a = u32(cmap, r), z = u32(cmap, r + 4), gid = u32(cmap, r + 8); for (let c = a; c <= z && c - a < 0x10000; c++) out.set(c, gid + c - a); } return out; }
-  if (f4 < 0) return out; const segX2 = u16(cmap, f4 + 6), ends = f4 + 14, starts = ends + segX2 + 2, deltas = starts + segX2, ranges = deltas + segX2;
-  for (let i = 0; i < segX2 / 2; i++) {
-    const end = u16(cmap, ends + i * 2), start = u16(cmap, starts + i * 2), delta = u16(cmap, deltas + i * 2), ro = u16(cmap, ranges + i * 2);
-    for (let c = start; c <= end && c !== 0xffff; c++) {
-      let gid: number; if (ro === 0) gid = (c + delta) & 0xffff; else { const at = ranges + i * 2 + ro + (c - start) * 2; if (at + 2 > cmap.length) continue; gid = u16(cmap, at); if (gid) gid = (gid + delta) & 0xffff; }
-      if (gid) out.set(c, gid);
-    }
-  }
-  return out;
-}
-/** A cmap of the given map: 3,1 format 4 (the Basic Plane) and, past it, 3,10 format 12. */
-export function cmapTable(map: Map<number, number>): Uint8Array {
-  const cs = [...map.keys()].sort((a, b) => a - b); const runs: [number, number, number][] = [];
-  for (const c of cs) { const g = map.get(c)!; const l = runs[runs.length - 1]; if (l && c === l[1] + 1 && g === l[2] + (c - l[0])) l[1] = c; else runs.push([c, c, g]); }
-  const bmp = runs.filter((r) => r[1] < 0xffff); const segs = [...bmp, [0xffff, 0xffff, 1] as [number, number, number]]; const sc = segs.length;
-  const f4 = new Uint8Array(16 + sc * 8); w16(f4, 0, 4); w16(f4, 2, f4.length); w16(f4, 6, sc * 2);
-  let p2 = 1, e = 0; while (p2 * 2 <= sc) { p2 *= 2; e++; } w16(f4, 8, p2 * 2); w16(f4, 10, e); w16(f4, 12, sc * 2 - p2 * 2);
-  segs.forEach(([a, z, g], i) => { w16(f4, 14 + i * 2, z); w16(f4, 16 + sc * 2 + i * 2, a); w16(f4, 16 + sc * 4 + i * 2, (g - a) & 0xffff); w16(f4, 16 + sc * 6 + i * 2, 0); });
-  const f12 = new Uint8Array(16 + runs.length * 12); w16(f12, 0, 12); w32(f12, 4, f12.length); w32(f12, 12, runs.length);
-  runs.forEach(([a, z, g], i) => { w32(f12, 16 + i * 12, a); w32(f12, 20 + i * 12, z); w32(f12, 24 + i * 12, g); });
-  const big = runs.some((r) => r[1] >= 0xffff); const subs = big ? [f4, f12] : [f4]; const head = 4 + subs.length * 8;
-  const out = new Uint8Array(head + subs.reduce((a, x) => a + x.length, 0)); w16(out, 2, subs.length); let at = head;
-  subs.forEach((x, i) => { w16(out, 4 + i * 8, 3); w16(out, 6 + i * 8, i ? 10 : 1); w32(out, 8 + i * 8, at); out.set(x, at); at += x.length; });
-  return out;
-}
-/** The code points an Arabic member leaves to the Latin one: the space, ASCII digits and punctuation (and letters) —
- *  libass fills each letter from the first member that has it, and Uthman's own digits are small. */
-export const LATIN_ONLY = (c: number): boolean => c >= 0x20 && c <= 0x7e;
-
-/** A TrueType / OpenType font (not a collection, not WOFF) renamed into the set as its `rank`-th member (`noAscii`:
- *  an Arabic font, its ASCII left to the Latin member): its family
+/** A TrueType / OpenType font (not a collection, not WOFF) renamed into the set as its `rank`-th member: its family
  *  `family`, its weight 400 + rank (so with equal styles the first member is the face a line starts in). null when
  *  the bytes are not a single sfnt font. With `fit`, its line box (Windows, typographic and hhea ascent / descent —
  *  libass sizes a font by it) enlarged by 1 / scale and shared out as the first face's: its letters drawn smaller. */
-export function intoSet(font: Uint8Array, rank: number, family: string, fit?: SetFit, opt: { noAscii?: boolean } = {}): Uint8Array | null {
+export function intoSet(font: Uint8Array, rank: number, family: string, fit?: SetFit): Uint8Array | null {
   const own = fit ? lineBox(font) : null; let asc = 0, desc = 0;
   if (fit && own && fit.scale > 0 && fit.box[0] + fit.box[1] > 0) { const total = Math.round((own[0] + own[1]) / fit.scale); asc = Math.round(total * fit.box[0] / (fit.box[0] + fit.box[1])); desc = total - asc; }
   if (font.length < 12) return null; const ver = u32(font, 0);
@@ -93,8 +57,6 @@ export function intoSet(font: Uint8Array, rank: number, family: string, fit?: Se
     else if (tag === 'OS/2' && data.length >= 6) { w16(data, 4, 400 + rank); if (asc && data.length >= 78) { w16(data, 68, asc); w16(data, 70, -desc); w16(data, 72, 0); w16(data, 74, asc); w16(data, 76, desc); } }
     else if (tag === 'hhea' && asc && data.length >= 10) { w16(data, 4, asc); w16(data, 6, -desc); w16(data, 8, 0); }
     else if (tag === 'head' && data.length >= 12) w32(data, 8, 0);
-    // (An Arabic member: the space, ASCII digits and punctuation taken out of its map, so they come from the Latin one.)
-    else if (tag === 'cmap' && opt.noAscii) { const m = cmapOf(data); if (m.size) { for (const c of [...m.keys()]) if (LATIN_ONLY(c)) m.delete(c); data = cmapTable(m); } }
     tables.push({ tag, data });
   }
   if (!tables.some((t) => t.tag === 'name')) tables.push({ tag: 'name', data: nameTable(family, String(rank + 1)) });
@@ -122,3 +84,40 @@ export function setFileName(rank: number, family: string, otf = false): string {
 }
 /** Whether the bytes are a CFF-flavoured OpenType font (the file then named .otf). */
 export const isOtf = (b: Uint8Array): boolean => b.length >= 4 && u32(b, 0) === 0x4f54544f;
+
+/** The script a subtitle track's language is written in, as far as the set's order cares: Arabic letters, Latin
+ *  letters, or neither known (null: the order as it is). */
+export type SetScript = 'arabic' | 'latin' | null;
+const ARABIC_LANGS = /^(ar|ara|fa|per|fas|ur|urd|ps|pus|ku|kur|ckb|sd|snd|ug|uig)$/;
+const LATIN_LANGS = /^(en|eng|fr|fre|fra|de|ger|deu|es|spa|it|ita|pt|por|nl|dut|nld|tr|tur|id|ind|ms|may|msa|vi|vie|pl|pol|sv|swe|no|nor|nb|nob|da|dan|fi|fin|cs|cze|ces|sk|slo|slk|ro|rum|ron|hu|hun|hr|hrv|sl|slv|et|est|lv|lav|lt|lit|tl|fil|tgl|ca|cat|eu|baq|eus|gl|glg|sq|alb|sqi|az|aze|uz|uzb|so|som|sw|swa|ha|hau|af|afr)$/;
+export function scriptOfLang(lang: string | null | undefined): SetScript {
+  const l = (lang ?? '').trim().toLowerCase().split(/[-_]/)[0];
+  return ARABIC_LANGS.test(l) ? 'arabic' : LATIN_LANGS.test(l) ? 'latin' : null;
+}
+/** Whether a font has a glyph for every character of `text` (its cmap: format 4 or 12). */
+export function hasChars(font: Uint8Array, text: string): boolean {
+  if (font.length < 12) return false; const n = u16(font, 4); let cmap = -1;
+  for (let i = 0; i < n; i++) { const r = 12 + i * 16; if (r + 16 > font.length) return false; if (String.fromCharCode(font[r], font[r + 1], font[r + 2], font[r + 3]) === 'cmap') cmap = u32(font, r + 8); }
+  if (cmap < 0 || cmap + 4 > font.length) return false;
+  let sub = -1, fmt = 0; const tables = u16(font, cmap + 2);
+  for (let i = 0; i < tables; i++) { const r = cmap + 4 + i * 8; if (r + 8 > font.length) break; const pid = u16(font, r), eid = u16(font, r + 2), off = cmap + u32(font, r + 4); if (off + 2 > font.length) continue; const f = u16(font, off);
+    if ((pid === 3 && eid === 10 && f === 12) || (pid === 0 && f === 12)) { sub = off; fmt = 12; break; } if (((pid === 3 && eid === 1) || pid === 0) && f === 4 && fmt !== 12) { sub = off; fmt = 4; } }
+  if (sub < 0) return false;
+  const glyph = (c: number): boolean => {
+    if (fmt === 12) { const groups = u32(font, sub + 12); for (let g = 0; g < groups; g++) { const r = sub + 16 + g * 12; if (r + 12 > font.length) return false; if (c >= u32(font, r) && c <= u32(font, r + 4)) return true; } return false; }
+    const segs = u16(font, sub + 6) / 2; const ends = sub + 14, starts = ends + segs * 2 + 2, deltas = starts + segs * 2, ranges = deltas + segs * 2;
+    for (let s = 0; s < segs; s++) { if (c > u16(font, ends + s * 2)) continue; const st = u16(font, starts + s * 2); if (c < st) return false; const ro = u16(font, ranges + s * 2);
+      if (!ro) return ((c + u16(font, deltas + s * 2)) & 0xffff) !== 0; const at = ranges + s * 2 + ro + (c - st) * 2; return at + 2 <= font.length && u16(font, at) !== 0; }
+    return false;
+  };
+  for (const ch of text) if (!glyph(ch.codePointAt(0)!)) return false;
+  return true;
+}
+/** The set's members ordered for a track's script: the first that has that script's letters and the digits put first
+ *  (libass takes a character from the first member that has it, so a line's digits are then drawn in the font of the
+ *  letters around them — an English line's in Inter, an Arabic line's in the Arabic font), the rest as they were. */
+export function orderForScript<T extends { bytes: Uint8Array }>(members: T[], script: SetScript): T[] {
+  const sample = script === 'latin' ? 'Aa0123456789' : script === 'arabic' ? 'بحث0123456789' : '';
+  const i = sample ? members.findIndex((m) => hasChars(m.bytes, sample)) : -1;
+  return i > 0 ? [members[i], ...members.slice(0, i), ...members.slice(i + 1)] : members;
+}

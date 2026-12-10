@@ -22,7 +22,7 @@ mod wnd;
 #[cfg(target_os = "linux")]
 #[path = "x11.rs"]
 mod wnd;
-use wnd::{install_erase_guard, main_wid, position_embedded_mpv_child, set_webview_transparent};
+use wnd::{install_erase_guard, main_wid, position_embedded_mpv_child, set_fullscreen_state, set_webview_transparent};
 
 // ---------- libmpv, loaded at run time (client.h) ----------
 
@@ -573,9 +573,11 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
         }
         let _ = mpv.set_property("stream-buffer-size", if high_bitrate { "32MiB" } else { "16MiB" });
     }
-    // (Subtitles beside a local file found by mpv. The page picks the tracks itself — its languages, «sid» — and mpv
-    // draws the subtitles it selects, as on the phone; so neither slot is emptied nor mpv's subtitles hidden here.)
+    // (Subtitles beside a local file found by mpv — «all»: every one in its folder, a different name too. The page picks
+    // the tracks itself — its languages —, so both slots start empty: mpv's own first pick never shows before it.)
     let _ = mpv.set_property("sub-auto", "all");
+    let _ = mpv.set_property("sid", "no");
+    let _ = mpv.set_property("secondary-sid", "no");
     // (Never the system's fonts for subtitles: libass reads only the fonts folder the page sends — its own font set —
     // and the video's attachments; the page's «sub-font-provider» comes last and is «none» unless the reader turned
     // «Never use system fonts» off.)
@@ -725,6 +727,45 @@ pub fn get(o: &Value) -> Value {
     json!({ "value": v })
 }
 
+/// The sound outputs (without «auto»): the playing mpv's list, else one from an mpv made for the question and let go.
+pub async fn audio_devices(app: &AppHandle) -> Result<Value, String> {
+    let text = match session_mpv() {
+        Ok((m, _)) => m.get_property("audio-device-list").ok(),
+        Err(_) => None,
+    };
+    let text = match text {
+        Some(t) => t,
+        None => {
+            let _lifecycle = lifecycle().lock().await;
+            let lib = load_lib(app)?;
+            let ctx = unsafe { (lib.create)() };
+            if ctx.is_null() {
+                return Err("mpv init: mpv_create failed".into());
+            }
+            let mpv = Mpv { lib: lib.clone(), ctx };
+            let _ = mpv.set_option("media-controls", "no");
+            let _ = mpv.set_option("audio-client-name", TITLE);
+            let rc = unsafe { (lib.initialize)(ctx) };
+            if rc < 0 {
+                return Err(format!("mpv init: {}", mpv.err(rc)));
+            }
+            mpv.get_property("audio-device-list").unwrap_or_default()
+        }
+    };
+    let list: Vec<Value> = serde_json::from_str::<Value>(&text).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    let devices: Vec<Value> = list
+        .iter()
+        .filter_map(|d| {
+            let name = d.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            if name.is_empty() || name == "auto" {
+                return None;
+            }
+            Some(json!({ "name": name, "description": d.get("description").and_then(|v| v.as_str()).unwrap_or("") }))
+        })
+        .collect();
+    Ok(json!({ "devices": devices }))
+}
+
 pub fn time_rate(o: &Value) {
     let ms = o.get("ms").and_then(|v| v.as_i64()).unwrap_or(rules::TIMEPOS_EMIT_INTERVAL_MS as i64);
     TIMEPOS_MS.store(rules::time_rate_ms(ms), Ordering::Relaxed);
@@ -820,7 +861,15 @@ pub fn rect(app: &AppHandle, o: &Value) -> Result<(), String> {
 
 /// The window changed (moved, resized, another screen's scale, back to the front) while mpv plays: the child put again
 /// on the page's last rectangle now, and the page asked for its rectangle anew (its size in CSS pixels may have changed).
+/// At start: the main window's guard (erases during a move or resize, the maximised clamp and the taskbar gap).
+pub fn at_start(app: &AppHandle) {
+    install_erase_guard(app);
+}
+
 pub fn window_changed(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        set_fullscreen_state(w.is_fullscreen().unwrap_or(false));
+    }
     if session_mpv().is_err() {
         return;
     }

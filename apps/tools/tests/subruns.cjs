@@ -21,10 +21,10 @@ setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 120000).un
 
   const fonts = fs.readdirSync(path.join(DIST, 'assets/fonts')); const uth = fonts.find((f) => /^UthmanTN1-.*\.ttf$/.test(f));
   const page = `<!doctype html><html><head><link rel="stylesheet" href="/assets/app.css"><style>@font-face { font-family: 'KFGQPC Uthman Taha Naskh'; src: url('/assets/fonts/${uth}'); } body { margin: 0; background: #234; } .kt-player { position: static; display: block; padding: 20px; } .kt-cue { display: inline-block; margin: 8px 0; font-size: 48px !important; }</style></head>
-    <body><div class="kt-player" style="--sub-font: &quot;KFGQPC Uthman Taha Naskh&quot;, ; --sub-font-lat: 'Inter'"><div id="box"></div></div><script>${lib}; window.SR = SR;</script></body></html>`;
+    <body><div class="kt-player" style="--sub-font: &quot;KFGQPC Uthman Taha Naskh&quot;, ; --sub-font-lat: 'Inter'"><div id="box"></div></div></body></html>`;
   const web = http.createServer((req, res) => { const p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(page); return; } const f = path.join(DIST, p); if (!fs.existsSync(f)) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': p.endsWith('.css') ? 'text/css' : 'application/octet-stream' }); fs.createReadStream(f).pipe(res); }).listen(0);
   const br = await chromium.launch(); const p = await br.newPage({ viewport: { width: 900, height: 420 } });
-  await p.goto(`http://127.0.0.1:${web.address().port}/`);
+  await p.goto(`http://127.0.0.1:${web.address().port}/`); await p.addScriptTag({ content: lib + '; window.SR = SR;' });
   const LINES = ['Line 2 of the first English', 'الحلقة 2 من الموسم', 'قال Hello 2 world ثم 3 مضى'];
   const draw = (runs) => p.evaluate(([lines, runs]) => { const box = document.getElementById('box'); box.replaceChildren(...lines.map((l) => { const c = document.createElement('div'); const s = document.createElement('span'); s.className = 'kt-cue'; s.dir = 'auto'; if (runs) for (const [sc, x] of window.SR.scriptRuns(l)) { if (sc === 'lat') { const e = document.createElement('span'); e.className = 'kt-lat'; e.textContent = x; s.append(e); } else s.append(x); } else s.textContent = l; c.append(s); return c; })); return document.fonts.ready.then(() => document.fonts.load("48px 'KFGQPC Uthman Taha Naskh'")).then(() => document.fonts.load("600 48px 'Inter'")); }, [LINES, runs]);
   // (A digit's drawn width in the line, against the same digit in each font alone.)

@@ -396,6 +396,7 @@ fn main() {
             mpvwin::kt_mpv_time_rate,
             mpvwin::kt_mpv_shot,
             mpvwin::kt_mpv_frame,
+            mpvwin::kt_mpv_audio_devices,
             mpvwin::kt_mpv_rect
         ])
         .on_window_event(|window, event| {
@@ -420,6 +421,15 @@ fn main() {
             ));
             if let Ok(dir) = app.path().app_data_dir() {
                 kurokawa_shell::net::configure_cookies(dir.join("cookies.txt"));
+            }
+            // (mpv's playback cache: what a killed session left behind, older than six hours, swept in the background.)
+            if let Ok(base) = app.path().app_cache_dir() {
+                std::thread::spawn(move || {
+                    let freed = kt_core::mpvrules::sweep_mpv_cache_at(&base.join("mpv-cache"), std::time::SystemTime::now());
+                    if freed > 0 {
+                        eprintln!("[kt::mpv] playback cache: {} bytes swept", freed);
+                    }
+                });
             }
             // The engine: its files in the app's data folder, aria2c looked for in the resource folder (then beside
             // the executable, then on the PATH), started in the background.
@@ -528,6 +538,7 @@ fn main() {
                 b = b.background_color(tauri::utils::config::Color(r, g, bl, 255));
             }
             b.build()?;
+            mpvwin::at_start(&handle);
             // (Stage P6 part: the icon of the user's choosing put on again — window, taskbar, shortcuts, entry.)
             appicon::at_start(&handle);
             // (The original system: a portable copy's AppUserModelID, a Mac's notice delegate — before this launch's

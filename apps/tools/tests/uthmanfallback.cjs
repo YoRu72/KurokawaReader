@@ -26,7 +26,7 @@ const ASS = ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 640', 'PlayResY: 
   const parts = R.reportParts(rep); ok('the subtitle sheet\'s fonts line names it as missing → default', parts.some((x) => x.kind === 'missing' && x.names.includes('Nowhere Made Up Face')), parts);
   const realFetch = globalThis.fetch; globalThis.fetch = (u, x) => realFetch(u, x);
   const rf = await FS.rendererFonts(ASS, {}, []).catch((e) => ({ err: String(e) }));
-  ok('the in-app renderer: its fallback is Uthman (the bundled face), the missing name reported', rf.fallback && rf.fallback.name === R.DEFAULT_SUB_FONT.toLowerCase() && /^data:/.test(rf.fallback.url) && rf.report.missing[0] === 'Nowhere Made Up Face', rf.err ?? rf.fallback);
+  ok('the in-app renderer: its fallback is Uthman (the bundled face, first of the set with Inter after it, both in its fonts), the missing name reported', rf.fallback && rf.fallback.name === R.DEFAULT_SUB_FONT.toLowerCase() && /^blob:/.test(rf.fallback.url) && rf.urls.includes(rf.fallback.url) && rf.urls.filter((u) => /^blob:/.test(u)).length >= 2 && rf.report.missing[0] === 'Nowhere Made Up Face', rf.err ?? rf.fallback);
   const C = await load('capture/clipPlan.ts'); const fixed = C.assDefaultFont(ASS, []);
   ok('burn-in: the style rewritten to Uthman for the Arabic AND the Latin line (one style, no copy)', /Style: Default,KFGQPC Uthman Taha Naskh,40/.test(fixed.ass) && !/KT-AR/.test(fixed.ass) && fixed.changed[0] === 'Nowhere Made Up Face', fixed.ass.split('\n').filter((l) => /^Style/.test(l)));
   const lib = await FS.fontsForLibass(ASS, {}); const def = lib.files.find((x) => x.name === FS.BUNDLED_FILE);

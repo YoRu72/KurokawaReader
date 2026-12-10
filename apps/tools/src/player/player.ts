@@ -44,7 +44,7 @@ import { pushLayer } from '../ui/backstack';
 import { siblingFiles, readLocal } from './files';
 import { fileSegs, setFileSegs, onSegs, segKey, pressA, pressB, type AbState, type Segment } from '../capture/segments';
 import { SoundGraph, EQ_FREQS, EQ_PRESETS, presetValues } from './audio';
-import { AUDIO_PRESETS, BOOST_MAX, clampBoost, graphNeeded, mpvAudio, titleAudio, rememberTitleAudio, matchTrack, type AudioPreset } from './audioPreset';
+import { AUDIO_PRESETS, BOOST_MAX, BOOST_MAX_PC_MPV, clampBoost, graphNeeded, mpvAudio, titleAudio, rememberTitleAudio, matchTrack, type AudioPreset } from './audioPreset';
 import { Picture, FILTER_PRESETS, CROPS } from './vfx';
 import { SeekPreview } from './thumbs';
 import { drawSegMarks, drawChapterTicks, chapterAt } from './seekMarks';
@@ -104,7 +104,9 @@ export function openPlayer(src: PlayerSource): void {
   let repeat = P.repeat; let rotate = 0; let flipH = false, flipV = false; let crop = ''; let marks: Bookmark[] = mem?.marks ?? [];
   let sound: SoundGraph | null = null; let preview: SeekPreview | null = null; let boost = 1; let brightness = P.rememberBrightness ? P.brightness : 1; let sleepAt = sleepCarry?.at ?? 0; let sleepMins = sleepCarry?.mins ?? 0; let sleepEnds = sleepCarry?.ends ?? 0; sleepCarry = null; let watchedSent = false; let fps = 0; let pictureOff = false;
   let graphFailed = false;
-  const volMax = () => (graphFailed ? 1 : Math.min(BOOST_MAX, 1 + Math.max(0, getPrefs().volumeBoost) / 100));
+  // (A computer's mpv goes to 600 %, as its volume-max; the web view's graph and the phone's mpv to 200 %.)
+  const volCeil = mpv && nativePlatformIs('desktop') ? BOOST_MAX_PC_MPV : BOOST_MAX;
+  const volMax = () => (graphFailed ? 1 : Math.min(volCeil, 1 + Math.max(0, getPrefs().volumeBoost) / 100));
   // ---- chrome: the bars around the picture (a phone's chrome/phone.ts, a computer's pc/chrome.ts) made once the API is
   // there; the big play/pause, the flash, the gesture indicators (phone/hud.ts) and the unlock button are the player's own.
   let endsAt = false;
@@ -636,7 +638,7 @@ export function openPlayer(src: PlayerSource): void {
     if (!sound && (!soundNeeded() || graphFailed)) return;
     try { sound ??= new SoundGraph(video); sound.apply({ eqOn: p.eqOn, eq: p.eq, eqPreamp: p.eqPreamp, normalize: p.normalize, mono: p.mono, balance: p.balance, audioDelay: delayNow, gain: boost, preset: p.audioPreset ?? 'normal' }); } catch { sound = null; graphFailed = true; if (boost > 1) { boost = 1; video.volume = 1; } }
   }
-  function setVolume(v: number) { v = clampBoost(v); if (mpv) { video.volume = v; boost = 1; applySound(); return; } if (v > 1 && !graphFailed) { video.volume = 1; boost = v; } else { video.volume = Math.min(1, v); boost = 1; } applySound(); }
+  function setVolume(v: number) { v = clampBoost(v, volCeil); if (mpv) { video.volume = v; boost = 1; applySound(); return; } if (v > 1 && !graphFailed) { video.volume = 1; boost = v; } else { video.volume = Math.min(1, v); boost = 1; } applySound(); }
   function setPreset(v: AudioPreset) { updatePrefs({ audioPreset: v }); applySound(); }
   function setDelay(v: number) { delayNow = Math.max(0, Math.min(5, v)); rememberTitleAudio(titleKey, { delay: delayNow }); applySound(); }
   video.addEventListener('play', () => sound?.resume());

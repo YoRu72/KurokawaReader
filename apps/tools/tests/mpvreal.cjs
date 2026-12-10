@@ -79,6 +79,11 @@ function assFontsSection(file, name) {
   if (argv.includes('--harbor')) for (const [k, v, e] of hRows) console.log(`  ${e ? 'NO ' : 'yes'} --${k}=${v}${e ? `  (${e})` : ''}`);
   ok('Harbor: every cross-platform option is taken (only Windows/GPU-only ones may not be)', rejected.every((r) => ['gpu-api', 'd3d11-flip', 'media-controls', 'background', 'background-color'].includes(r[0])), rejected);
 
+  // (A computer's picture rows as mpv.conf lines — mpvOptions.ts pcVideo: the profiles, the curve, SDR boost, OLED —, each taken.)
+  { const lines = [...new Set([...O.QUALITY_LINES.performance, ...O.QUALITY_LINES.quality, ...O.TONE_MAPPINGS.filter(Boolean).map((v) => O.pcVideo({ toneMapping: v }, true).lines.find((l) => l.startsWith('tone-mapping='))), ...O.pcVideo({ sdrBoost: true, displayPanel: 'oled' }, true).lines])];
+    const bad = lines.map((l) => [l, cliErr([`--${l}`])]).filter((x) => x[1]);
+    ok(`computer: every picture line pcVideo can give is taken (${lines.length})`, !bad.length && lines.includes('inverse-tone-mapping=yes') && lines.includes('target-contrast=inf'), bad); }
+
   // ---- 3. the page's mpvVideo on real mpv
   const m = await L.startMpv(BIN, BASE);
   const plug = await L.mpvPlug(m, O.MPV_OPEN_OPTIONS);
@@ -135,6 +140,11 @@ function assFontsSection(file, name) {
   { ctl.addSub(srtAr, 'Arabic', true); await sleep(600); }
   const subs = ctl.tracks().filter((t) => t.type === 'sub');
   ok('addSub ×2 (a file, memory://): both in mpv\'s track list, external, titled', subs.length === 2 && subs.every((t) => t.external) && subs.map((t) => t.title).join() === 'English,Arabic', subs);
+  // (The same subtitle added again — re-fetched, or a styled one chosen again —: the copy before taken away, sub-remove.)
+  { const cmds = []; const was = plug.mpvCommand; plug.mpvCommand = (o) => { cmds.push(o.args[0]); return was(o); };
+    ctl.addSub(srtAr, 'Arabic', true); await sleep(700); plug.mpvCommand = was; const again = ctl.tracks().filter((t) => t.type === 'sub');
+    ok('addSub of the same text again: the copy before removed first (sub-remove, then sub-add), one copy in the list, on', cmds.join() === 'sub-remove,sub-add' && again.length === 2 && again.filter((t) => t.title === 'Arabic').length === 1 && (await m.get('sid')) === again[1].id, { cmds, again: again.map((t) => [t.id, t.title]) });
+    subs.splice(0, subs.length, ...again); }
   ok('the last one added is on (sid), the page mirrors it', ctl.sid() === subs[1]?.id && (await m.get('sid')) === subs[1]?.id, [ctl.sid(), await m.get('sid')]);
   // (mpv's own tracks with languages, added here as a file's would be: subPick chooses among them as the page does)
   await m.cmd('sub-add', srtEn, 'auto', 'Full', 'eng'); await m.cmd('sub-add', srtEn, 'auto', 'Signs (forced)', 'eng'); const arFile = path.join(TMP, 'ar.srt'); fs.writeFileSync(arFile, srtAr); await m.cmd('sub-add', arFile, 'auto', 'Arabic', 'ara'); await sleep(500);
@@ -283,6 +293,24 @@ function assFontsSection(file, name) {
     ok(`font set: Inter beside Uthman drawn at about ${FSET.LATIN_BESIDE_UTHMAN} of its size (capitals ${iF.h} px of ${iR.h})`, Math.abs(ratio - FSET.LATIN_BESIDE_UTHMAN) < 0.06, [iR, iF]);
     const mixRaw = await render('font-mixed-raw', assFile('mixed3.ass', 'No Such Font Zz', MIX), SE.fontOpenOptions(UTHMAN, rawDir, false, true));
     evid('font-mixed-set.png', mixSet.f); evid('font-mixed-folder.png', mixOld.f); evid('font-mixed-unscaled.png', mixRaw.f); evid('mixed-scaled.png', mixSet.f); }
+  // (Digits in a plain subtitle mpv draws — an SRT —: libass takes each character from the first member of the set that
+  // has it, so the set is ordered by the track's script (fontSet.ts orderForScript): an English line's «2» is Inter's,
+  // as its letters (the same pixels as Inter alone), an Arabic line's «2» Uthman's (the same pixels as Uthman alone).)
+  { const FSET = await load('player/fontSet.ts'); const uth = new Uint8Array(fs.readFileSync(path.join(FONTS, 'UthmanTN1.ttf'))), inter = new Uint8Array(fs.readFileSync(path.join(FONTS, 'Inter-Regular.ttf')));
+    const mk = (tag, list) => { const d = path.join(TMP, `digits-${tag}`); fs.mkdirSync(d); let fit; list.forEach((x, i) => { if (i === 0 && x.n === 'u') fit = { scale: FSET.LATIN_BESIDE_UTHMAN, box: FSET.lineBox(uth) }; fs.writeFileSync(path.join(d, FSET.setFileName(i, UTHMAN)), FSET.intoSet(x.bytes, i, UTHMAN, x.n === 'i' ? fit : undefined)); }); return SE.fontOpenOptions(UTHMAN, d, false, true); };
+    const both = [{ n: 'u', bytes: uth }, { n: 'i', bytes: inter }];
+    const srt = (name, text) => { const f = path.join(TMP, name); fs.writeFileSync(f, `1\n00:00:00,000 --> 00:00:10,000\n${text}\n`); return f; };
+    const EN = 'Line 2 of the first English', ARL = 'الحلقة 2 من';
+    ok('font set order: Latin → Inter first, Arabic → Uthman first; an unknown language keeps the order', FSET.orderForScript(both, 'latin')[0].n === 'i' && FSET.orderForScript([...both].reverse(), 'arabic')[0].n === 'u' && FSET.orderForScript(both, FSET.scriptOfLang('jpn'))[0].n === 'u' && FSET.scriptOfLang('eng') === 'latin' && FSET.scriptOfLang('ara') === 'arabic');
+    const enSet = await render('digits-en-set', srt('digits-en.srt', EN), mk('en', FSET.orderForScript(both, 'latin')));
+    const enInter = await render('digits-en-inter', srt('digits-en2.srt', EN), mk('en-inter', [{ n: 'i', bytes: inter }]));
+    const enOld = await render('digits-en-old', srt('digits-en3.srt', EN), mk('en-old', both));
+    ok('digits: «Line 2 of the first English» (an English track) — the «2» in Inter, as its letters (the same pixels as Inter alone)', L.pngDiff(enSet.f, enInter.f).frac === 0 && L.pngDiff(enOld.f, enInter.f).frac > 0.001, [L.pngDiff(enSet.f, enInter.f), L.pngDiff(enOld.f, enInter.f)]);
+    const arSet = await render('digits-ar-set', srt('digits-ar.srt', ARL), mk('ar', FSET.orderForScript([...both].reverse(), 'arabic')));
+    const arUth = await render('digits-ar-uthman', srt('digits-ar2.srt', ARL), mk('ar-uth', [{ n: 'u', bytes: uth }]));
+    const arOld = await render('digits-ar-old', srt('digits-ar3.srt', ARL), mk('ar-old', [...both].reverse()));
+    ok('digits: «الحلقة 2 من» (an Arabic track) — the «2» in the Arabic font (the same pixels as Uthman alone)', L.pngDiff(arSet.f, arUth.f).frac === 0 && L.pngDiff(arOld.f, arUth.f).frac > 0, [L.pngDiff(arSet.f, arUth.f), L.pngDiff(arOld.f, arUth.f)]);
+    evid('digits-en-set.png', enSet.f); evid('digits-en-old.png', enOld.f); evid('digits-ar-set.png', arSet.f); evid('digits-ar-old.png', arOld.f); }
   // a font changed while playing (fontChangeWrites: the family, then the folder respelled → the renderer rebuilt)
   { const ch = await render('font-changed', assFile('missing3.ass', 'No Such Font Zz', AR), SE.fontOpenOptions('Inter', fontsDir, false, true), { after: async (pl, r) => { await r.raw(['seek', '2', 'absolute', 'exact']); await landed(r, 2); await r.cmd('screenshot-to-file', path.join(TMP, 'font-before-change.png'), 'subtitles'); for (const [n, v] of SE.fontChangeWrites(UTHMAN, fontsDir, false, true)) await pl.mpvSet({ name: n, value: v }).catch(() => undefined); await sleep(200); } });
     ok('font change while playing: every write taken', ch.failed.length === 0, ch.failed);
