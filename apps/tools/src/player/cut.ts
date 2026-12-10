@@ -186,7 +186,7 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
               assText = fixed.ass;
             }
           } catch { /* the fonts as they are then */ }
-          const subPath = await writeText('clip.ass', assText);
+          const subPath = await writeText('clip.ass', (await import('./runAss')).autoBaseDir(assText));
           plan.burnFilter = `ass='${escFilterPath(subPath)}':fontsdir='${escFilterPath(fontsDir)}':shaping=complex`;
         } else if (picOnly && job.embeddedSub) { plan.softTrack = job.embeddedSub.index; plan.softTitle = job.embeddedSub.name; }
         else {

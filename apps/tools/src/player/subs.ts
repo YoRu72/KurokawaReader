@@ -153,6 +153,8 @@ function loadJassub(): Promise<JassubCtor | null> {
  *  (its files missing, no WebAssembly or workers, no answer in 15 s) — the caller then draws the lines as text. */
 export async function createAssRenderer(video: HTMLVideoElement, canvas: HTMLCanvasElement, content: string, fonts: string[], extra: Record<string, string> = {}, fallback?: { name: string; url: string }): Promise<AssRenderer | null> {
   const J = await loadJassub(); if (!J) return null;
+  // (Each line in the direction of its first strong letter — runAss.ts autoBaseDir.)
+  const { autoBaseDir } = await import('./runAss'); content = autoBaseDir(content);
   const base = new URL('assets/jassub/', document.baseURI).href;
   let r: JassubInst;
   try {
@@ -167,7 +169,7 @@ export async function createAssRenderer(video: HTMLVideoElement, canvas: HTMLCan
   // worker in the background, are in.)
   const redraw = () => { if (video.paused) r.setCurrentTime(true, video.currentTime + r.timeOffset, video.playbackRate); };
   const later = [setTimeout(redraw, 400), setTimeout(redraw, 1500)]; redraw();
-  return { setTrack: (c) => r.setTrack(c), free: () => { later.forEach(clearTimeout); r.destroy(); }, setOffset: (s) => { r.timeOffset = s; redraw(); }, resize: () => r.resize(), redraw,
+  return { setTrack: (c) => r.setTrack(autoBaseDir(c)), free: () => { later.forEach(clearTimeout); r.destroy(); }, setOffset: (s) => { r.timeOffset = s; redraw(); }, resize: () => r.resize(), redraw,
     styles: () => new Promise((res) => { const to = setTimeout(() => res([]), 4000); try { r.getStyles((_e, st) => { clearTimeout(to); res(st ?? []); }); } catch { clearTimeout(to); res([]); } }),
     setStyle: (i, f) => { try { r.setStyle(f, i); } catch { /* gone */ } redraw(); } };
 }

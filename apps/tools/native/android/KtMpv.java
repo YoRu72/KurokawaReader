@@ -48,7 +48,7 @@ final class KtMpv {
         { "hwdec", null }, { "deband", null }, { "vf", "" }, { "video-sync", "audio" }, { "sub-ass-override", "scale" }, { "blend-subtitles", "no" }, { "sub-ass-scale-with-window", "no" },
         { "audio-channels", null }, { "volume-max", "130" },
         { "cache", "=base" }, { "cache-secs", "1000" }, { "demuxer-readahead-secs", "1" }, { "demuxer-max-bytes", "=base" },
-        { "sub-fonts-dir", null }, { "sub-font", null }, { "sub-ass-style-overrides", "" }, { "sub-font-provider", "auto" },
+        { "sub-fonts-dir", null }, { "sub-font", null }, { "sub-ass-style-overrides", "Encoding=-1" }, { "sub-font-provider", "auto" },
         { "sub-use-margins", "no" }, { "sub-ass-force-margins", "no" }, { "sub-pos", "100" },
         { "sub-scale", null }, { "sub-color", null }, { "sub-border-color", null }, { "sub-border-size", null }, { "sub-back-color", null }, { "sub-border-style", null }, { "sub-shadow-offset", null },
         { "sub-bold", null }, { "sub-italic", null }, { "secondary-sub-pos", null }, { "secondary-sub-scale", null }, { "sub-align-x", null }, { "sub-spacing", null }, { "sub-vsfilter-bidi-compat", null }, { "sub-codepage", null },

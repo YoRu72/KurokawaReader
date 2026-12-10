@@ -29,8 +29,15 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   try {
     const E = await load('player/subEngine.ts');
     const o1 = E.fontOpenOptions('Caladea', DIR, false), o2 = E.fontOpenOptions('Caladea', DIR, true);
-    ok('open, switch off: folder + family, no style override (the ASS keeps its fonts)', o1['sub-fonts-dir'] === DIR && o1['sub-font'] === 'Caladea' && o1['sub-ass-style-overrides'] === '', o1);
-    ok('open, «In styled subtitles too» on: every style takes the font (FontName=…)', o2['sub-ass-style-overrides'] === 'FontName=Caladea', o2);
+    ok('open, switch off: folder + family, no style override (the ASS keeps its fonts)', o1['sub-fonts-dir'] === DIR && o1['sub-font'] === 'Caladea' && o1['sub-ass-style-overrides'] === 'Encoding=-1', o1);
+    ok('open, «In styled subtitles too» on: every style takes the font (FontName=…)', o2['sub-ass-style-overrides'] === 'Encoding=-1,FontName=Caladea', o2);
+    // (Each line in the direction of its first strong letter: libass does that only with Encoding -1 — the override for
+    // every track, our own generated ASS, and the page's renderer / the burn by rewriting the styles.)
+    const RA = await load('player/runAss.ts');
+    ok('generated ASS (mixed scripts): its style says Encoding -1', /\nStyle: Default,[^\n]*,-1\n/.test(RA.cuesToRunAss([{ start: 0, end: 1, text: 'قال لي Hello 2010' }])));
+    const SAMPLE = HEAD.replace(/(\nStyle: [^\n]*,)-?\d+(?=\r?\n)/g, '$11') + 'Dialogue: 0,0:00:00.00,0:00:05.00,Default,,0,0,0,,\u202bنعم، "ناروكو" {\\fnX}3\n';
+    const fixed = RA.autoBaseDir(SAMPLE); const notStyle = (t) => t.split('\n').filter((l) => !l.startsWith('Style:')).join('\n');
+    ok('autoBaseDir: every style Encoding -1, the lines (their RLE marks, tags) untouched', /\nStyle: [^\n]*,1\n/.test(SAMPLE) && fixed.split('\n').filter((l) => l.startsWith('Style:')).every((l) => l.endsWith(',-1')) && notStyle(fixed) === notStyle(SAMPLE), fixed);
     const w = E.fontChangeWrites('Caladea', DIR, false); const names = w.map((x) => x[0]);
     ok('font change: family, override, then the rebuild LAST', names[0] === 'sub-font' && names.indexOf('sub-ass-style-overrides') > 0 && names[names.length - 1] === 'sub-fonts-dir' && w[w.length - 1][1] === `${DIR}/`, w);
     ok('fonts ready: only the rebuild', JSON.stringify(E.fontsReadyWrites?.(DIR)) === JSON.stringify([['sub-fonts-dir', `${DIR}/`]]), E.fontsReadyWrites?.(DIR));
@@ -92,7 +99,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   await play(2500);
   let c = await calls(); const open = c.find((x) => x[0] === 'open');
   ok('open: fonts folder and the real default family before the load', open && open[2]['sub-fonts-dir'] === DIR && open[2]['sub-font'] === UTHMAN, open && open[2]);
-  ok('open: the ASS track keeps its own fonts (no style override)', open && open[2]['sub-ass-style-overrides'] === '' && open[2]['sub-ass-override'] !== 'force', open && open[2]);
+  ok('open: the ASS track keeps its own fonts (no style override)', open && open[2]['sub-ass-style-overrides'] === 'Encoding=-1' && open[2]['sub-ass-override'] !== 'force', open && open[2]);
   await p.waitForFunction(() => window.__calls.some((x) => x[0] === 'put' && /^sub-caladea/.test(x[1])), null, { timeout: 8000 }).catch(() => undefined); await p.waitForTimeout(400);
   c = await calls();
   ok('the ASS track\'s head read from the start of the file (ffmpeg, its first subtitle stream, 2 s)', c.some((x) => x[0] === 'ffmpeg' && /-map 0:s:0 -t 2 -c:s ass/.test(x[1])), c.filter((x) => x[0] === 'ffmpeg'));
@@ -122,12 +129,12 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   await p.evaluate(() => [...document.querySelectorAll('.sub-font-row')].find((x) => /Caladea/.test(x.textContent))?.click()); await p.waitForTimeout(700);
   c = (await calls()).filter((x) => x[0] === 'set');
   const iF = c.findIndex((x) => x[1] === 'sub-font' && x[2] === 'Caladea'); const iO = c.findIndex((x) => x[1] === 'sub-ass-style-overrides'); const iD = c.findIndex((x, i) => i > iF && x[1] === 'sub-fonts-dir');
-  ok('ASS track, switch off: sub-font = the real family, no override, rebuilt last', iF >= 0 && iO > iF && c[iO][2] === '' && iD > iO, c);
+  ok('ASS track, switch off: sub-font = the real family, no font override (Encoding=-1 only), rebuilt last', iF >= 0 && iO > iF && c[iO][2] === 'Encoding=-1' && iD > iO, c);
   ok('…the track untouched', !c.some((x) => x[1] === 'sid'), c);
   // 5. «In styled subtitles too» on
   await settings(); await clear();
   await p.evaluate(() => { const sw = [...document.querySelectorAll('.sheet .switch-row')].find((r) => /In styled subtitles too/.test(r.textContent))?.querySelector('input'); sw.click(); }); await p.waitForTimeout(700);
-  c = (await calls()).filter((x) => x[0] === 'set'); const jO = c.findIndex((x) => x[1] === 'sub-ass-style-overrides' && x[2] === 'FontName=Caladea'); const jD = c.findIndex((x, i) => i > jO && x[1] === 'sub-fonts-dir');
+  c = (await calls()).filter((x) => x[0] === 'set'); const jO = c.findIndex((x) => x[1] === 'sub-ass-style-overrides' && x[2] === 'Encoding=-1,FontName=Caladea'); const jD = c.findIndex((x, i) => i > jO && x[1] === 'sub-fonts-dir');
   ok('switch on: FontName=Caladea written, then the rebuild', jO >= 0 && jD > jO, c);
   ok('…the hint gone', !(await vis('.kt-font-why')));
   // 6. an SRT track (mpv's own) chosen, the font changed
@@ -145,7 +152,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   // 8. reopened with the switch on and Caladea as the main font
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove())); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   await play(); c = await calls(); const open2 = c.find((x) => x[0] === 'open');
-  ok('reopened: the family and FontName=… in the open options', open2 && open2[2]['sub-font'] === 'Caladea' && open2[2]['sub-ass-style-overrides'] === 'FontName=Caladea', open2 && open2[2]);
+  ok('reopened: the family and FontName=… in the open options', open2 && open2[2]['sub-font'] === 'Caladea' && open2[2]['sub-ass-style-overrides'] === 'Encoding=-1,FontName=Caladea', open2 && open2[2]);
   ok('no page errors', !errs.length, errs);
   await br.close(); web.close();
   console.log(`\nsubfonts267: ${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
