@@ -25,6 +25,10 @@ export function normFamily(name: string): string {
   }
   return w.join('');
 }
+/** Families the user never wants fetched, kept or offered as a stand-in (each by the start of its normalised name). */
+const NEVER = ['amiri'];
+/** Whether a family is one of those: never asked of any source, a file naming it never kept. */
+export const isBlocked = (name: string): boolean => { const n = normFamily(name); return !!n && NEVER.some((x) => n.startsWith(x)); };
 /** Whether two names are the same family once normalised. */
 export const sameFamily = (a: string, b: string): boolean => { const x = normFamily(a); return !!x && x === normFamily(b); };
 
@@ -58,4 +62,51 @@ export function subsetsFor(text: string): string[] {
   if (/[֐-׿]/.test(s)) out.add('hebrew');
   if (/[฀-๿]/.test(s)) out.add('thai');
   return [...out];
+}
+
+const WEIGHTS: Record<string, number> = { thin: 100, hairline: 100, extralight: 200, ultralight: 200, light: 300, semilight: 350, regular: 400, normal: 400, book: 400, roman: 400, plain: 400, medium: 500, semibold: 600, demibold: 600, bold: 700, extrabold: 800, ultrabold: 800, black: 900, heavy: 900, extrablack: 950, ultrablack: 950 };
+/** A name with its trailing style words taken off, as written («Roboto Medium» → «Roboto», «29LT Bukra Bold» → «29LT
+ *  Bukra»); the name itself when it has none. Sources are asked by it when the whole name is not theirs. */
+export function baseName(name: string): string {
+  const t = name.trim().replace(/^@/, '').split(/[\s_]+/).filter(Boolean); let styled = false;
+  while (t.length > 1) { const w = t[t.length - 1].toLowerCase().replace(/[^a-z0-9]/g, ''); if (STYLE.has(w) || /^[1-9]00$/.test(w)) { t.pop(); styled = true; continue; } if (styled && QUALIFIER.has(w)) { t.pop(); continue; } break; }
+  return t.join(' ');
+}
+/** The weight a name asks for by its trailing words («Roboto Medium» → 500; «Extra Bold» → 800); null for none or a
+ *  plain one (Regular). */
+export function weightOf(name: string): number | null {
+  const t = name.trim().split(/[\s_-]+/).map((w) => w.toLowerCase().replace(/[^a-z0-9]/g, '')); let w: number | null = null;
+  for (let i = t.length - 1; i > 0; i--) { const two = WEIGHTS[t[i - 1] + t[i]]; const one = WEIGHTS[t[i]]; if (two && i > 1) { w = two; break; } if (one) { w = one; break; } if (/^[1-9]00$/.test(t[i])) { w = Number(t[i]); break; } if (!STYLE.has(t[i])) break; }
+  return w === 400 ? null : w;
+}
+/** The script subsets of the lines a family draws in a subtitle (its styles' lines and the runs its \fn tags start),
+ *  latin always; null when the text never names it. */
+export function subsetsOfFamily(ass: string, family: string): string[] | null {
+  const r = runsOf(ass, normFamily(family)); return r.named ? subsetsFor(`[Events]\n${r.runs.join(' ')}`) : null;
+}
+/** Whether a family's lines in a subtitle are mostly in Arabic letters (counted, as the player's fallback decides);
+ *  null when the text never names it or it draws no letters. */
+export function arabicRuns(ass: string, family: string): boolean | null {
+  const r = runsOf(ass, normFamily(family)); if (!r.named) return null; let a = 0, l = 0;
+  for (const s of r.runs) { a += (s.match(/[؀-ۿݐ-ݿﭐ-﻿]/g) ?? []).length; l += (s.match(/[A-Za-zÀ-ɏ]/g) ?? []).length; }
+  return a + l ? a >= l : null;
+}
+/** The text a family draws in a subtitle (its styles' lines, the runs its \\fn tags start) and whether it is named at all. */
+function runsOf(ass: string, want: string): { named: boolean; runs: string[] } {
+  const fonts = new Map<string, string>(); let sFmt: string[] = []; let eFmt: string[] = []; let sec = ''; const runs: string[] = []; let named = false;
+  for (const raw of ass.split('\n')) {
+    const line = raw.replace(/\r$/, ''); const m = /^\s*\[(.+)\]\s*$/.exec(line); if (m) { sec = m[1].toLowerCase(); continue; }
+    if (/^Format:/i.test(line)) { const f = line.slice(7).split(',').map((x) => x.trim().toLowerCase()); if (sec.includes('style')) sFmt = f; else if (sec === 'events') eFmt = f; continue; }
+    if (/^Style:/i.test(line)) { const p = line.slice(6).split(','); const ni = Math.max(0, sFmt.indexOf('name')); const fi = sFmt.indexOf('fontname'); const f = normFamily(p[fi >= 0 ? fi : 1] ?? ''); fonts.set((p[ni] ?? '').trim().toLowerCase(), f); if (want && f === want) named = true; continue; }
+    if (!/^Dialogue:/i.test(line) || runs.length > 2000) continue;
+    const fmt = eFmt.length ? eFmt : ['layer', 'start', 'end', 'style', 'name', 'marginl', 'marginr', 'marginv', 'effect', 'text'];
+    const parts = line.slice(line.indexOf(':') + 1).split(','); const ti = fmt.indexOf('text'); if (ti < 0 || parts.length <= ti) continue;
+    const base = fonts.get((parts[Math.max(0, fmt.indexOf('style'))] ?? '').trim().replace(/^\*/, '').toLowerCase()) ?? fonts.get('default') ?? '';
+    let cur = base;
+    for (const seg of parts.slice(ti).join(',').split(/(\{[^}]*\})/)) {
+      if (seg.startsWith('{')) { for (const t of seg.matchAll(/\\(fn|r)([^\\}]*)/g)) { cur = t[1] === 'fn' ? (t[2].trim() ? normFamily(t[2]) : base) : (t[2].trim() ? (fonts.get(t[2].trim().toLowerCase()) ?? base) : base); if (want && cur === want) named = true; } continue; }
+      if (want && cur === want && seg) runs.push(seg.replace(/\\[Nnh]/g, ' '));
+    }
+  }
+  return { named, runs };
 }

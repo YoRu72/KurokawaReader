@@ -724,6 +724,12 @@ html.pc .kt-fontdet-act > .btn { min-height: 40px; }
 .kt-fn-sources { display: flex; flex-direction: column; gap: 8px; }
 .kt-fn-sub { font-weight: 600; margin-top: 4px; } .kt-fn-sub > small { font-weight: 400; }
 .kt-fn-group .kt-fn-src { flex-wrap: nowrap; }
+/* (Ten sources or more) The list scrolls in its own box, about six rows high; each row's name with the scripts it covers. */
+.kt-fn-srcs { display: flex; flex-direction: column; gap: 8px; max-height: min(392px, 60vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-inline-end: 2px; }
+.kt-fn-src-text { display: flex; flex-direction: column; min-width: 0; }
+.kt-fn-src-label { overflow-wrap: anywhere; align-self: flex-start; }
+.kt-fn-src-covers { color: var(--md-on-surface-variant); }
+.kt-fn-above { color: var(--md-on-surface-variant); }
 .kt-fn-src { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 4px 12px; border-radius: 14px; background: var(--md-surface-container-high); }
 .kt-fn-src-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .kt-fn-pos { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 13px; font-weight: 600; }

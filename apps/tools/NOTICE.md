@@ -389,16 +389,18 @@ on libmpv, licensed under the Apache License, Version 2.0 (<http://www.apache.or
   sent at most every 40 ms (150 ms for a stream) while dragging — in `src/player/gestureMath.ts`,
   `src/player/deviceLevels.ts` and `native/android/KtLevels.java`.
 
-## libmpv on Windows (the mpv pack)
+## libmpv on Windows (shipped with the program, and the mpv pack)
 
-On Windows the in-app player can download `libmpv-2.dll` (the «mpv» pack) from this version's release. It is the
+On Windows the in-app player is mpv: the installer and the portable zip carry `libmpv-2.dll` in the program's `mpv`
+folder, with a `SOURCE.txt` beside it naming the build, its SHA-256 and where its source is. When that file is missing
+or damaged the program downloads the same file again (the «mpv» pack) from this version's release. It is the
 unmodified library from shinchiro's mpv-winbuild-cmake build `20261020` (`mpv-dev-x86_64-20261020-git-6a262d11f6.7z`),
 mpv v0.41.0-1224-g6a262d11f with FFmpeg and the other libraries it links. That build is licensed under the GNU General
 Public License, version 3 or later; the full text is in [LICENSE](LICENSE).
 
 Its source: mpv at <https://github.com/mpv-player/mpv/tree/6a262d11f6>, and the build scripts with the versions of
 every library they fetch at <https://github.com/shinchiro/mpv-winbuild-cmake>. **Written offer:** for three years
-after we last distribute this pack, anyone who has it may ask us for the complete corresponding source code (as
+after we last distribute this library (in the installer, the portable zip or the pack), anyone who has it may ask us for the complete corresponding source code (as
 GPL-3.0 section 6 defines it) by opening an issue at <https://github.com/YoRu72/KurokawaReader/issues>; we will provide
 it for no more than the cost of making and sending it.
 

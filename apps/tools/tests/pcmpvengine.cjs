@@ -1,19 +1,20 @@
 // node tests/pcmpvengine.cjs [--shots <dir>] — a computer's playback engine (M4), with fakes only (the desktop bridge a
 // stand-in whose mpv is there or not, and whose mpv can fail):
-//   · Settings → Player → Video & decoder (en, ar): «Playback engine» first — In-app (HTML5) by default, mpv chosen
-//     from its sheet and kept (settings.pcEngine); every on/off a switch; nothing yellow, amber or orange; Arabic right
-//     to left; mpv chosen where libmpv-2.dll did not load: the message, with the shell's reason;
-//   · playing with mpv chosen but not there: a toast says so and the web view's own player plays it;
+//   · Settings → Player → Video & decoder (en, ar): no engine choice (mpv is the player); every on/off a switch; nothing
+//     yellow, amber or orange; Arabic right to left; a shell without the mpv pack where libmpv-2.dll did not load: the
+//     message first, with the shell's reason;
+//   · a shell without mpv (not Windows): the web view's own player, nothing said; a stored «pcEngine: 'web'» ignored;
 //   · playing with mpv there: the source's headers reach the shell as they are (not as an mpv option) with the reader's
 //     mpv.conf lines (`extra`); mpv stopping («persistent-event-errors») is recovery's — a retry in software, then the
-//     web view's own player.
+//     failure screen (never the web view).
 //   · playing with mpv there (en, ar): the sound choices as one af chain and the delay, the picture's look as mpv's
 //     properties, chapter marks from mpv's chapter list, the stats panel from mpv's properties, Space held → 2×.
 //   · frames on mpv: the frame strip's steps and saves through mpv; a line the page draws put on mpv's frame
 //     (mpvFrame); the Capture panel seen over mpv;
-//   · streams: a torrent's stream let go only after mpv let go of it; mpv with no first frame → software → the web view.
-//   · M9 (Windows): the mpv pack's line under the engine row (not downloaded / downloading / ready, en + ar), and the
-//     first play fetching it through the download card — or, the fetch failing, the web view's own player.
+//   · streams: a torrent's stream let go only after mpv let go of it; mpv with no first frame → software → the failure screen.
+//   · M9 (Windows): mpv's files' line first in Video & decoder (not downloaded / downloading / ready, en + ar), and a
+//     play with them missing fetching them at once through the download card — or, the fetch failing, nothing played
+//     and «mpv's files are missing» said (never the web view).
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist'); const CLIP = path.join(__dirname, 'fixtures', 'clip-320x180.webm');
 const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })();
@@ -98,18 +99,13 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
   // ---- Settings → Player → Video & decoder
   for (const lang of ['en', 'ar']) {
     const { ctx, p } = await ctxOf(lang, 'nopack');
-    await p.goto(`${base}/#/settings/player/decoding`); await p.waitForSelector('#player .set-sub[data-sub="decoding"] .kt-pc-engine', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(500);
-    const r = await p.evaluate(() => { const sec = document.querySelector('#player .set-sub[data-sub="decoding"]'); const row = sec?.querySelector('.kt-pc-engine'); const rows = [...sec.querySelectorAll('.row')];
+    await p.goto(`${base}/#/settings/player/decoding`); await p.waitForSelector('#player .set-sub[data-sub="decoding"] .kt-pc-engine-missing:not([hidden])', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(500);
+    const r = await p.evaluate(() => { const sec = document.querySelector('#player .set-sub[data-sub="decoding"]'); const w = sec?.querySelector('.kt-pc-engine-missing'); const rows = [...sec.querySelectorAll('.row')];
       const boxes = [...sec.querySelectorAll('input[type=checkbox]')]; const cols = [...sec.querySelectorAll('*')].flatMap((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]);
-      return { shown: !!row && !sec.hidden, first: rows[0] === row, label: row?.textContent, notSwitch: boxes.filter((i) => i.getAttribute('role') !== 'switch').length, cols, rtl: getComputedStyle(sec).direction === 'rtl', warn: !sec.querySelector('.kt-pc-engine-missing')?.hidden }; });
-    ok(`settings ${lang}: «Playback engine» first in Video & decoder, In-app (HTML5) by default, no message while it is chosen`, r.shown && r.first && /HTML5/.test(r.label) && !r.warn, r);
+      return { shown: !!sec && !sec.hidden, row: !!sec.querySelector('.kt-pc-engine, [data-row="pcEngine"]'), firstWarn: rows[0] === w, text: sec.textContent, notSwitch: boxes.filter((i) => i.getAttribute('role') !== 'switch').length, cols, rtl: getComputedStyle(sec).direction === 'rtl', warn: !!w && !w.hidden, warnText: w?.textContent }; });
+    ok(`settings ${lang}: no engine choice (no «HTML5» anywhere); libmpv-2.dll missing: the message first, with the shell's reason`, r.shown && !r.row && r.firstWarn && !/HTML5/.test(r.text) && r.warn && /libmpv-2\.dll not found/.test(r.warnText), r);
     ok(`settings ${lang}: every on/off a switch; nothing yellow, amber or orange; ${lang === 'ar' ? 'right to left' : 'left to right'}`, !r.notSwitch && !r.cols.filter(warm).length && r.rtl === (lang === 'ar'), { ...r, cols: r.cols.filter(warm) });
     await shot(p, `settings-engine-${lang}`);
-    await p.click('#player .kt-pc-engine .pick-btn'); await p.waitForTimeout(300);
-    await p.locator('.sheet .dest-row, .sheet [role="option"], .sheet button', { hasText: /^mpv$/ }).first().click(); await p.waitForTimeout(800);
-    const after = await p.evaluate(() => { const w = document.querySelector('#player .kt-pc-engine-missing'); return { kept: JSON.parse(localStorage.getItem('kt.settings')).pcEngine, label: document.querySelector('#player .kt-pc-engine')?.textContent, warn: w && !w.hidden ? w.textContent : null }; });
-    ok(`settings ${lang}: mpv chosen and kept; libmpv-2.dll missing: the message with the shell's reason`, after.kept === 'mpv' && /mpv/.test(after.label) && !!after.warn && /libmpv-2\.dll not found/.test(after.warn), after);
-    await shot(p, `settings-engine-missing-${lang}`);
     ok(`settings ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
   }
 
@@ -119,9 +115,9 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     const { ctx, p } = await ctxOf(lang, 'pack');
     await p.goto(`${base}/#/settings/player/decoding`); await p.waitForSelector('#player .kt-pc-engine-pack[data-state="none"]', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(400);
     const line = () => p.evaluate(() => { const r = document.querySelector('#player .kt-pc-engine-pack'); const b = r?.querySelector('[data-act="get-mpv"]'); const cols = r ? [r, ...r.querySelectorAll('*')].flatMap((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]) : [];
-      return { state: r?.dataset.state, text: r?.textContent, button: !!b && !b.hidden, afterEngine: r?.previousElementSibling?.classList.contains('kt-pc-engine'), rtl: r ? getComputedStyle(r).direction === 'rtl' : null, cols, missing: !document.querySelector('#player .kt-pc-engine-missing')?.hidden }; }).then((x) => ({ ...x, cols: undefined, warn: x.cols.filter(warm).length }));
+      return { state: r?.dataset.state, text: r?.textContent, button: !!b && !b.hidden, first: [...document.querySelectorAll('#player .set-sub[data-sub="decoding"] .row')][0] === r, rtl: r ? getComputedStyle(r).direction === 'rtl' : null, cols, missing: !document.querySelector('#player .kt-pc-engine-missing')?.hidden }; }).then((x) => ({ ...x, cols: undefined, warn: x.cols.filter(warm).length }));
     const r0 = await line();
-    ok(`mpv pack ${lang}: under the engine row, not downloaded with its size and a Download button; no other message`, r0.state === 'none' && r0.button && r0.afterEngine && /46 MB|٤٦/.test(r0.text) && !r0.missing && !r0.warn && r0.rtl === (lang === 'ar'), r0);
+    ok(`mpv pack ${lang}: first in Video & decoder, not downloaded with its size and a Download button; no other message`, r0.state === 'none' && r0.button && r0.first && /46 MB|٤٦/.test(r0.text) && !r0.missing && !r0.warn && r0.rtl === (lang === 'ar'), r0);
     await shot(p, `m9-engine-not-downloaded-${lang}`);
     await p.click('#player [data-act="get-mpv"]'); await p.waitForSelector('#player .kt-pc-engine-pack[data-state="getting"]', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(1300);
     const r1 = await line();
@@ -133,58 +129,72 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     await shot(p, `m9-engine-ready-${lang}`);
     ok(`mpv pack ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
   }
-  // ---- M9: first play with mpv chosen and no pack: the card offers it with its size, shows it coming, then mpv plays;
-  // the fetch failing (Not now after it): the web view's own player, said once.
+  // ---- M9: a play with mpv's files missing (an old copy, the DLL deleted): the card fetches them at once, saying why,
+  // then mpv plays; the fetch failing (Not now after it): nothing plays, «mpv's files are missing» said — never the web view.
+  // (A stored «pcEngine: 'web'» from before is ignored.)
   for (const mode of ['pack', 'packfail']) {
-    const { ctx, p } = await ctxOf('en', mode, { pcEngine: 'mpv' });
+    const { ctx, p } = await ctxOf('en', mode, { pcEngine: 'web' });
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
-    await p.waitForSelector('.get-card', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(300);
-    const card = await p.evaluate(() => document.querySelector('.get-card')?.textContent ?? null);
-    ok(`first play (${mode}): the card offers the mpv pack with its size before anything is fetched`, !!card && /mpv/.test(card) && /46 MB/.test(card) && (await p.evaluate(() => window.__packInstalls.length)) === 0, card);
-    await p.click('.get-card .get-actions .btn.primary'); await p.waitForTimeout(1500);
+    await p.waitForSelector('.get-card', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
+    const card = await p.evaluate(() => ({ text: document.querySelector('.get-card')?.textContent ?? null, running: !!document.querySelector('.get-card.running'), installs: window.__packInstalls.length }));
+    ok(`files missing (${mode}): the card says mpv's files are missing and fetches them at once, its size shown`, !!card.text && /mpv's files are missing or damaged/.test(card.text) && /46 MB/.test(card.text) && card.running && card.installs === 1, card);
     if (mode === 'pack') {
-      const pr = await p.evaluate(() => ({ pct: document.querySelector('.get-card .get-pct')?.textContent, running: document.querySelector('.get-card')?.classList.contains('running') }));
-      ok('first play: the download\'s progress shown in the card', pr.running && /\d+ ?%/.test(pr.pct || ''), pr);
       await shot(p, 'm9-first-play-downloading-en');
       await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(600);
       const r = await p.evaluate(() => ({ mpv: !!document.querySelector('.kt-mpv-video'), opens: window.__opens.length, video: !!document.querySelector('.kt-player video:not(.kt-mpv-video)') }));
-      ok('first play: once the pack is in, mpv plays it (not the web view)', r.mpv && r.opens === 1, r);
+      ok('files missing: once they are in, mpv plays it (not the web view, though «web» was stored)', r.mpv && r.opens === 1 && !r.video, r);
     } else {
       await p.waitForSelector('.get-card .get-status:not([hidden])', { timeout: 10000 }).catch(() => undefined);
       const st = await p.evaluate(() => document.querySelector('.get-card .get-status')?.textContent);
-      await p.click('.get-card .get-actions .btn.text'); await p.waitForSelector('.kt-player video', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(600);
-      const r = await p.evaluate(() => ({ video: !!document.querySelector('.kt-player video'), mpv: !!document.querySelector('.kt-mpv-video'), opens: window.__opens.length }));
+      await p.click('.get-card .get-actions .btn.text'); await p.waitForTimeout(2000);
+      const r = await p.evaluate(() => ({ player: !!document.querySelector('.kt-player'), video: !!document.querySelector('.kt-player video'), opens: window.__opens.length }));
       const ts = await toasts(p);
-      ok('first play, the fetch failing: its reason in the card; Not now → the web view\'s own player, mpv never opened, said once', /503/.test(st || '') && r.video && !r.mpv && !r.opens && /mpv isn't available/.test(ts), { st, r, ts });
+      ok('files missing, the fetch failing: its reason in the card; Not now → nothing plays (no web view), «mpv\'s files are missing» said', /503/.test(st || '') && !r.player && !r.video && !r.opens && /mpv's files are missing/.test(ts), { st, r, ts });
     }
-    ok(`first play (${mode}): no page errors`, !p.errs.length, p.errs); await ctx.close();
+    ok(`files missing (${mode}): no page errors`, !p.errs.length, p.errs); await ctx.close();
   }
 
-  // ---- mpv chosen, not there: the web view's own player, said once
-  { const { ctx, p } = await ctxOf('en', 'missing', { pcEngine: 'mpv' });
+  // ---- a shell without mpv and no mpv pack (not Windows): the web view's own player, nothing said
+  { const { ctx, p } = await ctxOf('en', 'nopack');
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
-    await p.waitForSelector('.kt-player video', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(600);
-    const r = await p.evaluate(() => ({ video: !!document.querySelector('.kt-player video'), mpv: !!document.querySelector('.kt-mpv-video'), opens: window.__opens.length }));
+    await p.waitForSelector('.kt-player video', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1000);
+    const r = await p.evaluate(() => ({ video: !!document.querySelector('.kt-player video'), mpv: !!document.querySelector('.kt-mpv-video'), opens: window.__opens.length, card: !!document.querySelector('.get-card') }));
     const ts = await toasts(p);
-    ok('mpv missing: the web view\'s own player plays it, mpv never asked to open; a toast says so', r.video && !r.mpv && !r.opens && /mpv isn't available/.test(ts), { r, ts });
+    ok('no mpv on this shell (not Windows): the web view\'s own player plays it, no card, nothing said', r.video && !r.mpv && !r.opens && !r.card && !/mpv/.test(ts), { r, ts });
+    ok('no mpv (not Windows): no page errors', !p.errs.length, p.errs); await ctx.close(); }
+  // ---- Windows, libmpv-2.dll not loading and nothing to fetch (the shell's pack status unknown): nothing plays, said
+  { const { ctx, p } = await ctxOf('en', 'missing');
+    await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
+    await p.waitForFunction(() => /mpv's files are missing/.test(document.body.textContent), null, { timeout: 15000 }).catch(() => undefined);
+    const r = await p.evaluate(() => ({ player: !!document.querySelector('.kt-player'), video: !!document.querySelector('.kt-player video'), opens: window.__opens.length }));
+    const ts = await toasts(p);
+    ok('Windows, mpv not loading, nothing to fetch: nothing plays (never the web view), «mpv\'s files are missing» said', !r.player && !r.video && !r.opens && /mpv's files are missing/.test(ts), { r, ts });
     await shot(p, 'play-mpv-missing');
-    ok('mpv missing: no page errors', !p.errs.length, p.errs); await ctx.close(); }
+    ok('Windows, mpv missing: no page errors', !p.errs.length, p.errs); await ctx.close(); }
+
+  // ---- mpv there with nothing set: mpv plays it
+  { const { ctx, p } = await ctxOf('en', 'works');
+    await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
+    await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(600);
+    const r = await p.evaluate(() => ({ mpv: !!document.querySelector('.kt-mpv-video'), opens: window.__opens.length }));
+    ok('nothing set, mpv there: mpv plays it', r.mpv && r.opens === 1, r);
+    ok('nothing set: no page errors', !p.errs.length, p.errs); await ctx.close(); }
 
   // ---- mpv there: headers and mpv.conf to the shell; mpv stops answering → software, then the web view
-  { const { ctx, p } = await ctxOf('en', 'fails', { pcEngine: 'mpv' }, { mpvConf: 'deband=yes\nscripts=' });
+  { const { ctx, p } = await ctxOf('en', 'fails', {}, { mpvConf: 'deband=yes\nscripts=' });
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01', headers: { Referer: 'https://site.test/a,b', 'User-Agent': 'KT-Test' } } })), `${base}/clip`);
     await p.waitForFunction(() => window.__opens.length >= 1, null, { timeout: 15000 }).catch(() => undefined);
     const o1 = await p.evaluate(() => window.__opens[0]);
     ok('open: the headers as they are, not as an mpv option; the reader\'s mpv.conf lines as `extra`', !!o1 && o1.headers?.Referer === 'https://site.test/a,b' && o1.headers['User-Agent'] === 'KT-Test' && !('http-header-fields' in o1.options) && o1.extra === 'deband=yes\nscripts=', o1);
-    await p.waitForFunction(() => !!document.querySelector('.kt-player video'), null, { timeout: 20000 }).catch(() => undefined); await p.waitForTimeout(500);
-    const r = await p.evaluate(() => ({ video: !!document.querySelector('.kt-player video'), mpv: !!document.querySelector('.kt-mpv-video'), opens: window.__opens.map((o) => o.options.hwdec) }));
-    ok('mpv stops answering: tried again in software (hwdec=no), then the web view\'s own player', r.video && !r.mpv && r.opens.length === 2 && r.opens[1] === 'no', r);
+    await p.waitForFunction(() => !!document.querySelector('.kt-fail'), null, { timeout: 30000 }).catch(() => undefined); await p.waitForTimeout(500);
+    const r = await p.evaluate(() => ({ fail: !!document.querySelector('.kt-fail'), video: !!document.querySelector('.kt-player video:not(.kt-mpv-video)'), opens: window.__opens.map((o) => o.options.hwdec) }));
+    ok('mpv stops answering: tried again in software (hwdec=no), then the failure screen — never the web view', r.fail && !r.video && r.opens.length === 2 && r.opens[1] === 'no', r);
     ok('mpv fails: no page errors', !p.errs.length, p.errs); await ctx.close(); }
 
   // ---- mpv there and playing (M6): the stats panel from mpv's properties, chapter marks from mpv's list, the sound
   // choices as one af chain and the delay, the picture's look as mpv's properties, Space held → 2×.
   for (const lang of ['en', 'ar']) {
-    const { ctx, p } = await ctxOf(lang, 'works', { pcEngine: 'mpv' }, { audioPreset: 'voice', normalize: true, balance: 20, audioDelay: 0.25, filterPreset: 'vivid' });
+    const { ctx, p } = await ctxOf(lang, 'works', {}, { audioPreset: 'voice', normalize: true, balance: 20, audioDelay: 0.25, filterPreset: 'vivid' });
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(2500);
     const sets = () => p.evaluate(() => window.__sets);
@@ -208,7 +218,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
   // subtitles mpv draws (or none) is mpv's own screenshot; with a line the page draws, mpv's frame (mpvFrame) with the
   // line put on it here and saved; the Capture panel opens over mpv.
   for (const lang of ['en', 'ar']) {
-    const { ctx, p } = await ctxOf(lang, 'works', { pcEngine: 'mpv' });
+    const { ctx, p } = await ctxOf(lang, 'works', {});
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(2000);
     await p.mouse.move(640, 360); await p.keyboard.press('Control+Shift+KeyF'); await p.waitForSelector('.kt-fstrip[data-strip="frames"]', { timeout: 5000 }).catch(() => undefined);
@@ -229,7 +239,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     ok(`frames ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
   }
   // (A stream not on this machine: the frame is not drawn by ffmpeg from the file, which this stand-in has not.)
-  { const { ctx, p } = await ctxOf('en', 'works', { pcEngine: 'mpv' }, { frameSubs: true });
+  { const { ctx, p } = await ctxOf('en', 'works', {}, { frameSubs: true });
     await p.evaluate(([u, s]) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01', subs: [s] } })), ['https://cdn.example/clip.mkv', `${base}/sub.srt`]);
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForFunction(() => /A line the page draws/.test(document.querySelector('.kt-subs')?.textContent || ''), null, { timeout: 10000 }).catch(() => undefined);
     await p.waitForFunction(() => Number(window.__mpv['time-pos']) > 0.5, null, { timeout: 10000 }).catch(() => undefined);
@@ -242,7 +252,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
   // mpv with no first frame — tried again in software, then the web view's own player.
   { const task = { id: 't1', kind: 'torrent', name: 'Harbour Lights S01E02.mkv', source: { url: 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567' }, dir: '/videos', state: 'downloading', done: 50, total: 100, downSpeed: 1000, upSpeed: 0,
       files: [{ index: 0, path: 'Harbour Lights S01E02.mkv', size: 100, done: 50, priority: 1 }], addedAt: Date.now(), engine: 'aria2' };
-    const { ctx, p } = await ctxOf('en', 'works', { pcEngine: 'mpv' }, {}, [task]);
+    const { ctx, p } = await ctxOf('en', 'works', {}, {}, [task]);
     await p.waitForSelector('.task-card', { timeout: 15000 }).catch(() => undefined);
     await p.click('.task-card .task-main').catch(() => undefined); await p.waitForTimeout(600);
     await p.locator('button:has(svg)', { hasText: /^(Stream|Play|Ready to play)/ }).first().click({ timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
@@ -253,12 +263,12 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     const order = await p.evaluate(() => window.__order);
     ok('torrent on mpv: played through its stream; on leaving, streamDone only after mpv let go (mpvClose first)', opened === 1 && order[0] === 'streamUrl' && order.includes('streamDone:t1') && order.indexOf('mpvClose') >= 0 && order.indexOf('mpvClose') < order.indexOf('streamDone:t1'), { opened, order });
     ok('torrent on mpv: no page errors', !p.errs.length, p.errs); await ctx.close(); }
-  { const { ctx, p } = await ctxOf('en', 'noframe', { pcEngine: 'mpv' });
+  { const { ctx, p } = await ctxOf('en', 'noframe', {});
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
-    await p.waitForFunction(() => !!document.querySelector('.kt-player video'), null, { timeout: 90000 }).catch(() => undefined); await p.waitForTimeout(500);
-    const r = await p.evaluate(() => ({ video: !!document.querySelector('.kt-player video'), mpv: !!document.querySelector('.kt-mpv-video'), hwdec: window.__opens.map((o) => o.options.hwdec) }));
+    await p.waitForFunction(() => !!document.querySelector('.kt-fail'), null, { timeout: 90000 }).catch(() => undefined); await p.waitForTimeout(500);
+    const r = await p.evaluate(() => ({ fail: !!document.querySelector('.kt-fail'), video: !!document.querySelector('.kt-player video:not(.kt-mpv-video)'), hwdec: window.__opens.map((o) => o.options.hwdec) }));
     const ts = await toasts(p);
-    ok('mpv with no first frame (sound and place moving, no picture): tried again in software (hwdec=no), then the web view\'s own player', r.video && !r.mpv && r.hwdec.length === 2 && r.hwdec[0] !== 'no' && r.hwdec[1] === 'no', { r, ts });
+    ok('mpv with no first frame (sound and place moving, no picture): tried again in software (hwdec=no), then the failure screen — never the web view', r.fail && !r.video && r.hwdec.length === 2 && r.hwdec[0] !== 'no' && r.hwdec[1] === 'no', { r, ts });
     ok('no first frame: no page errors', !p.errs.length, p.errs); await ctx.close(); }
 
   // ---- Harbor's video rows (Windows): HDR to SDR (on), the panel, RTX Video HDR (locked while mapping) and Super
@@ -281,7 +291,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     ['OLED, RTX both, no mapping', { hdrToSdr: false, displayPanel: 'oled', rtxHdr: true, rtxVsr: true, d3d11Flip: false }, { hdrToSdr: false, rtxHdr: true, rtxVsr: true, d3d11Flip: false, extra: undefined, vf: '@kt-rtx:d3d11vpp=nvidia-true-hdr:scale=2:scaling-mode=nvidia' }],
     ['Maximum quality, Hable, SDR boost', { mpvQuality: 'quality', toneMapping: 'hable', sdrBoost: true }, { hdrToSdr: true, rtxHdr: false, rtxVsr: false, d3d11Flip: true, extra: 'scale=ewa_lanczossharp\ncscale=ewa_lanczossharp\ndscale=mitchell\ndeband=yes\ndeband-iterations=2\ndither-depth=auto\ncorrect-downscaling=yes\nlinear-downscaling=yes\nsigmoid-upscaling=yes\nhdr-compute-peak=yes\ntone-mapping=hable\ninverse-tone-mapping=yes', vf: null }],
     ['OLED while mapping, RTX HDR asked', { displayPanel: 'oled', rtxHdr: true, mpvConf: 'deband=yes' }, { hdrToSdr: true, rtxHdr: false, rtxVsr: false, d3d11Flip: true, extra: 'target-contrast=inf\ndeband=yes', vf: null }]]) {
-    const { ctx, p } = await ctxOf('en', 'works', { pcEngine: 'mpv' }, prefs);
+    const { ctx, p } = await ctxOf('en', 'works', {}, prefs);
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
     const o = await p.evaluate(() => window.__opens[0]); const vf = await p.evaluate(() => window.__cmds.filter((a) => a[0] === 'vf' && a[1] === 'add').map((a) => a[2])[0] ?? null);
@@ -305,7 +315,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     ok(`sound ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
   }
   for (const [dev, want] of [['wasapi/{hdmi}', 'wasapi/{hdmi}'], ['wasapi/{gone}', 'auto']]) {
-    const { ctx, p } = await ctxOf('en', 'works', { pcEngine: 'mpv' }, { audioDevice: dev, normalize: true });
+    const { ctx, p } = await ctxOf('en', 'works', {}, { audioDevice: dev, normalize: true });
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
     const o = await p.evaluate(() => window.__opens[0]); const devSet = await p.evaluate(() => window.__sets.filter((x) => x[0] === 'audio-device').map((x) => x[1]));
@@ -339,7 +349,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     await p.evaluate(() => document.querySelector('#player .kt-shader-rows')?.scrollIntoView({ block: 'start' })); await gapShot(p, `shaders-chooser-${lang}`);
     ok(`shaders ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
   }
-  { const { ctx, p } = await ctxOf('en', 'works', { pcEngine: 'mpv', ktTestShaders: true }, { anime4k: true, anime4kAnimeOnly: false, anime4kTier: 'fast', shaders: { krig: { on: true }, fsr: { on: true }, 'hdr-toys': { on: true }, nnedi3: { on: true, variant: 'nns64' } }, hdrToSdr: false });
+  { const { ctx, p } = await ctxOf('en', 'works', { ktTestShaders: true }, { anime4k: true, anime4kAnimeOnly: false, anime4kTier: 'fast', shaders: { krig: { on: true }, fsr: { on: true }, 'hdr-toys': { on: true }, nnedi3: { on: true, variant: 'nns64' } }, hdrToSdr: false });
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
     await p.waitForFunction(() => window.__opens.length >= 1, null, { timeout: 15000 }).catch(() => undefined);
     const o = await p.evaluate(() => window.__opens[0]); const names = (o?.shaders ?? []).map((x) => x.split('/').pop());
@@ -348,7 +358,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
 
   // ---- The rest of Harbor's rows: the compatible renderer, motion interpolation, Less bass, the playback cache folder,
   // mpv.conf's risky keys said under its box.
-  { const { ctx, p } = await ctxOf('en', 'works', { pcEngine: 'mpv' }, { pcRenderer: 'gpu', motionInterp: true, audioPreset: 'lessBass', mpvCacheDir: 'D:\\cache', mpvConf: 'scripts=x.lua\nbad line here' });
+  { const { ctx, p } = await ctxOf('en', 'works', {}, { pcRenderer: 'gpu', motionInterp: true, audioPreset: 'lessBass', mpvCacheDir: 'D:\\cache', mpvConf: 'scripts=x.lua\nbad line here' });
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
     const o = await p.evaluate(() => window.__opens[0]); const af = await p.evaluate(() => [...window.__sets].reverse().find((x) => x[0] === 'af')?.[1]);
