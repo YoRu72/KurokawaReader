@@ -99,7 +99,7 @@ export function entryEditor(e: P.PEntry, done: (ne: P.PEntry | null) => void): v
   sh.el.classList.add('ape');
   sh.el.querySelector('.sheet-head h3')?.append(h('small', { class: 'ape-sub' }, bidi(e.media.title)));
   const num0 = (id: string, v: number, mx: number | null, step = 1) => h('input', { type: 'number', id, inputmode: step < 1 ? 'decimal' : 'numeric', min: '0', ...(mx !== null ? { max: String(mx) } : {}), step: String(step), value: String(v), dir: 'ltr' }) as HTMLInputElement;
-  const score = num0('ape-score', e.score, max, al.scoreStep(f)); const progress = num0('ape-prog', e.progress, e.media.episodes ?? null); const rep = num0('ape-rep', e.repeat, null);
+  const score = num0('ape-score', e.score, max, al.scoreStep(f)); if (f === 'POINT_10_DECIMAL') score.value = e.score.toFixed(1); const progress = num0('ape-prog', e.progress, e.media.episodes ?? null); const rep = num0('ape-rep', e.repeat, null);
   const start = h('input', { type: 'date', id: 'ape-start', value: fmtDate(e.started).length === 10 ? fmtDate(e.started) : '', dir: 'ltr' }) as HTMLInputElement;
   const end = h('input', { type: 'date', id: 'ape-end', value: fmtDate(e.completed).length === 10 ? fmtDate(e.completed) : '', dir: 'ltr' }) as HTMLInputElement;
   const notes = h('textarea', { id: 'ape-notes', rows: 2, dir: 'auto' }, e.notes) as HTMLTextAreaElement;
@@ -107,7 +107,7 @@ export function entryEditor(e: P.PEntry, done: (ne: P.PEntry | null) => void): v
   const stat = pickButton(t('apStatus'), al.AL_STATUSES.map((s) => [s, statusLabel(s)] as [al.AlStatus, string]), status, (v) => { status = v; if (v === 'COMPLETED' && e.media.episodes) progress.value = String(e.media.episodes); if (v === 'COMPLETED' && !end.value) end.value = new Date().toISOString().slice(0, 10); if (v === 'CURRENT' && !start.value) start.value = new Date().toISOString().slice(0, 10); }, t('close'));
   stat.id = 'ape-status';
   const out = P.outOf(f);
-  const left = [row(t('apStatus'), 'ape-status', stat), row(t('apColScore'), 'ape-score', stepper(t('apColScore'), score, out ? h('small', null, `/ ${out}`) : null)), row(t('apColProgress'), 'ape-prog', stepper(t('apColProgress'), progress, e.media.episodes ? h('small', null, t('apOfN', { n: e.media.episodes })) : null)), row(t('apRewatches'), 'ape-rep', stepper(t('apRewatches'), rep))];
+  const left = [row(t('apStatus'), 'ape-status', stat), row(t('apColScore'), 'ape-score', stepper(t('apColScore'), score, out ? h('small', { dir: 'ltr' }, `/ ${out}`) : null)), row(t('apColProgress'), 'ape-prog', stepper(t('apColProgress'), progress, e.media.episodes ? h('small', null, t('apOfN', { n: e.media.episodes })) : null)), row(t('apRewatches'), 'ape-rep', stepper(t('apRewatches'), rep))];
   const right = [row(t('apStartDate'), 'ape-start', start), row(t('apFinishDate'), 'ape-end', end), row(t('apPrivate'), 'ape-priv', priv.el, 'sw'), row(t('apHideStatus'), 'ape-hide', hide.el, 'sw')];
   sh.body.append(h('div', { class: 'ape-form' }, h('div', { class: 'ape-col' }, ...left), h('div', { class: 'ape-col' }, ...right), row(t('apNotes'), 'ape-notes', notes, 'wide')));
   const save = async () => {
