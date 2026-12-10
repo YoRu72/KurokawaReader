@@ -31,6 +31,7 @@ import { pcChrome } from './pc/chrome';
 import { chromeVis } from './chromeVis';
 import { pcHud } from './pc/hud';
 import { phoneHud } from './phone/hud';
+import { slideToUnlock } from './phone/unlock';
 import { openSpeedMenu } from './pc/speedMenu';
 import { openAudioMenu, type AudioHost } from './pc/audioMenu';
 import { closePop, dismissedJustNow } from './pc/popover';
@@ -115,7 +116,8 @@ export function openPlayer(src: PlayerSource): void {
   // (The middle: the flash, the waiting ring and — a phone — the centre cluster of the chrome; only the cluster's own
   // buttons take a tap — the rest of the middle stays the stage's, for taps, double-taps and swipes.)
   const centre = h('div', { class: 'kt-centre' }, h('div', { class: 'kt-flash' })); const flash = centre.firstChild as HTMLElement;
-  const unlockBtn = iconButton('lock', t('unlock'), () => lock(false)); unlockBtn.classList.add('kt-unlock'); unlockBtn.hidden = true;
+  // (Locked: a tap, Back or Escape shows «Slide to unlock» — phone/unlock.ts —, gone again 2 s later.)
+  const unlocker = slideToUnlock(() => lock(false));
   const root = h('div', { class: 'player-view kt-player', role: 'dialog', 'aria-label': src.name }, stage, centre);
   // (A computer: the volume and speed cards at the top, the held speed's pill — pc/hud.ts —; its menus by their buttons.)
   const hud = pcUi ? pcHud(root) : null;
@@ -159,7 +161,7 @@ export function openPlayer(src: PlayerSource): void {
   const ctl = makeControls(api);
   const chrome = (pcUi ? pcChrome : phoneChrome)(api, ctl);
   const { top, bottom, title, clock, seek: bar, timeNow, timeEnd, playBtn, nextEpBtn } = chrome;
-  root.append(top, bottom, unlockBtn); if (chrome.centre) centre.append(chrome.centre);
+  root.append(top, bottom, unlocker.el); if (chrome.centre) centre.append(chrome.centre);
   // ---- a download coming while it plays (a stream): its slim line under the title row (dlLine.ts).
   if (src.task && !src.localPath && src.task.state !== 'done') downloadLine(top, src.task, () => playerGone, offs);
   {
@@ -187,7 +189,7 @@ export function openPlayer(src: PlayerSource): void {
   const bottomRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => root.style.setProperty('--kt-bottom-h', `${bottom.offsetHeight}px`)) : null; bottomRo?.observe(bottom); let levelTimer = 0; let hintTimer = 0; let hintWaits = false;
   // (On the back stack: Back with the screen locked only shows the unlock button; else the player closes. Its full
   // screen is a layer of its own above it — Back leaves the full screen first.)
-  const unBackPlayer = pushLayer({ kind: 'player', name: 'player', on: () => root.isConnected, back: () => { if (locked) { unlockBtn.hidden = false; unlockBtn.classList.remove('faded'); return true; } close(); return true; } });
+  const unBackPlayer = pushLayer({ kind: 'player', name: 'player', on: () => root.isConnected, back: () => { if (locked) { unlocker.show(); return true; } close(); return true; } });
   let unBackFull: (() => void) | null = null;
   // (The full screen: on a phone the player's own — the system bars away —; on a computer the browser's, else the own —
   // one layer on the back stack either way.)
@@ -439,7 +441,7 @@ export function openPlayer(src: PlayerSource): void {
   const showControls = () => vis.wake();
   /** (The timer never hides them while paused on a phone; a tap does — `byTap`.) */
   const hideControls = (byTap = false) => vis.hide(byTap);
-  function lock(on: boolean) { locked = on; root.classList.toggle('locked', on); unlockBtn.hidden = !on; if (on) { root.classList.add('hide-ui'); setTimeout(() => { unlockBtn.classList.add('faded'); }, 2500); } else { unlockBtn.classList.remove('faded'); showControls(); } }
+  function lock(on: boolean) { locked = on; root.classList.toggle('locked', on); if (on) { root.classList.add('hide-ui'); unlocker.show(); } else showControls(); }
   if (pcUi) vis.wake(); else vis.schedule();
 
   // ---- seek bar (with previews of the time under the finger)
@@ -500,7 +502,7 @@ export function openPlayer(src: PlayerSource): void {
   }
   stage.addEventListener('pointerdown', (e) => {
     dismissHint();
-    if (locked) { unlockBtn.classList.remove('faded'); setTimeout(() => unlockBtn.classList.add('faded'), 2500); return; }
+    if (locked) { unlocker.show(); return; }
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); stage.setPointerCapture(e.pointerId); moved = false;
     // (The screen's own edges belong to the system's Back gesture: a drag that starts there seeks nothing, changes no volume.)
     edgeStart = pts.size === 1 && (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE);
@@ -687,7 +689,7 @@ export function openPlayer(src: PlayerSource): void {
     if ((e.target as HTMLElement).closest('.sheet, .pcx-pop, .pcx-epd, .pcx-sw, input, textarea, [contenteditable="true"]')) return;
     const k = e.key;
     // (Locked: no key does anything, as no touch does; Escape only shows the unlock button, like Back.)
-    if (locked) { if (k === 'Escape') { e.preventDefault(); unlockBtn.hidden = false; unlockBtn.classList.remove('faded'); } return; }
+    if (locked) { if (k === 'Escape') { e.preventDefault(); unlocker.show(); (unlocker.el.querySelector('button') as HTMLElement | null)?.focus(); } return; }
     if (skipH?.key(e)) return;
     if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(k)) return;   // (undo-redo) Ctrl+Z / Ctrl+Y: Undo and Redo (ui/undo.ts); z alone stays the subtitle delay
     // (PrintScreen: often kept by the system on its way down — then only its key-up comes; one run either way.)

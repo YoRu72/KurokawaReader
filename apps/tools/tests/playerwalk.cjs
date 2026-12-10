@@ -66,14 +66,14 @@ const STATE = () => {
   const sl = root.querySelector('.kt-vol-slider'); const pv = root.querySelector('.pcx-vol-track');
   return { t: v.currentTime, d: v.duration, paused: v.paused, rate: v.playbackRate, vol: v.volume, muted: v.muted, hidden: root.classList.contains('hide-ui'), locked: root.classList.contains('locked'), full: root.classList.contains('kt-full'), pip: root.classList.contains('kt-pip'), busy: !!root.querySelector('.kt-centre.busy'), holding: root.classList.contains('holding'),
     playLabel: play && play.getAttribute('aria-label'), bigLabel: big && big.getAttribute('aria-label'), playIcon: svg(play), bigIcon: svg(big), volIcon: svg(vol), chips,
-    sliderVal: pv ? Number(pv.getAttribute('aria-valuenow')) : sl ? Number(sl.value) : -1, ab: root.querySelector('.kt-chip.on') ? root.querySelector('.kt-chip.on').textContent : '', marks: [...root.querySelectorAll('.kt-mark')].map((m) => !m.hidden), unlock: !root.querySelector('.kt-unlock').hidden };
+    sliderVal: pv ? Number(pv.getAttribute('aria-valuenow')) : sl ? Number(sl.value) : -1, ab: root.querySelector('.kt-chip.on') ? root.querySelector('.kt-chip.on').textContent : '', marks: [...root.querySelectorAll('.kt-mark')].map((m) => !m.hidden), unlock: !root.querySelector('.kt-slideunlock').hidden };
 };
 // Every button, chip and handle that is on screen, with its box.
 const BOXES = () => {
   const root = document.querySelector('.kt-player'); const out = [];
   const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && !e.closest('[hidden]') && !e.closest('.hide-ui .kt-top, .hide-ui .kt-bottom'); };
   const rows = [...root.querySelectorAll('.kt-row, .kt-top')];
-  for (const e of root.querySelectorAll('.kt-top button, .kt-bottom button, .kt-bottom input[type=range], .kt-ctr button, .kt-unlock, .kt-skip-op, .kt-mark, .kt-seek')) {
+  for (const e of root.querySelectorAll('.kt-top button, .kt-bottom button, .kt-bottom input[type=range], .kt-ctr button, .kt-su-knob, .kt-skip-op, .kt-mark, .kt-seek')) {
     if (!vis(e)) continue; const r = e.getBoundingClientRect(); const sc = e.closest('.kt-tools'); if (sc) { const q = sc.getBoundingClientRect(); if (r.right > q.right + 1 || r.left < q.left - 1) continue; } const row = e.closest('.kt-row,.kt-top');
     out.push({ seek: e.classList.contains('kt-seek'), n: (e.getAttribute('data-icon') || e.getAttribute('aria-label') || String(e.className) || e.tagName).split(' ').slice(0, 2).join('.') + (e.textContent && e.textContent.trim().length < 8 && e.textContent.trim() ? `[${e.textContent.trim()}]` : ''), x: r.x, y: r.y, w: r.width, h: r.height, row: row ? rows.indexOf(row) : -1 });
   }
@@ -235,10 +235,15 @@ const bottomOrder = new Map();
       await showControls();
       if (pc) { const a = await st(); await tapBtn('.pcx-mute'); await sleep(200); const c = await st(); ok('mute: state, slider and icon agree', c.muted && c.sliderVal === 0 && c.volIcon !== a.volIcon, [c.muted, c.sliderVal]); await tapBtn('.pcx-mute'); await sleep(200); ok('unmute restores icon and slider', !(await st()).muted && (await st()).volIcon === a.volIcon, await st()); }
       await showControls(); await tapBtn('.kt-bottom [data-icon="lock"]'); await sleep(300); s = await st();
-      ok('lock: locked, controls hidden, unlock button drawn', s.locked && s.hidden && s.unlock, s);
+      ok('lock: locked, controls hidden, «Slide to unlock» drawn', s.locked && s.hidden && s.unlock, s);
       const t0 = s.t; if (pc) { await p.keyboard.press('ArrowRight'); await p.keyboard.press('Space'); await sleep(250); } await tap(sg.cx, sg.cy); await sleep(400); s = await st();
       ok('lock: taps and keys change nothing while locked (no seek, no play/pause)', s.t === t0 && s.paused && s.locked, [t0, s.t, s.paused]);
-      await tapBtn('.kt-unlock'); await sleep(300); s = await st(); ok('unlock: controls back, lock cleared', !s.locked && !s.hidden && !s.unlock, s);
+      // (A10: the knob slid half way comes back and keeps the lock; past 85 % of the way it unlocks — right to left in Arabic.)
+      { const dir = lang === 'ar' ? -1 : 1; if ((await st()).unlock === false) { await tap(sg.cx, sg.cy); await sleep(300); }
+        let kb = await rectOf('.kt-su-knob'); await drag([kb.cx, kb.cy], [kb.cx + dir * 60, kb.cy], 8); await sleep(450); s = await st();
+        ok('slide to unlock: let go part way, still locked, the knob back', s.locked && Math.abs((await rectOf('.kt-su-knob')).cx - kb.cx) < 2, s);
+        kb = await rectOf('.kt-su-knob'); await drag([kb.cx, kb.cy], [kb.cx + dir * 170, kb.cy], 12); await sleep(1200); s = await st(); }
+      ok('unlock: controls back, lock cleared', !s.locked && !s.hidden && !s.unlock, s);
       // (The A/B chip: «Separate A/B button», seeded on; at the narrowest width it is left to the tools grid.)
       await showControls(); if (await p.$('.kt-bottom .kt-chip:has-text("A/B")')) { await tapBtn('.kt-chip:has-text("A/B")'); await sleep(200); s = await st(); ok('A/B: first press sets A (marker shown, chip not yet lit)', s.marks[0] === true && s.ab === '', s);
       await p.evaluate(() => { document.querySelector('.kt-video').currentTime = 12; }); await sleep(300); await tapBtn('.kt-chip:has-text("A/B")'); await sleep(200); s = await st(); ok('A/B: second press sets B (both markers, chip lit)', s.marks[1] === true && /A\/B/.test(s.ab), s);

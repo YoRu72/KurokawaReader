@@ -85,7 +85,7 @@ const serve = () => http.createServer((req, res) => {
   check('and pauses again', await p.evaluate(() => document.querySelector('.kt-video').paused) && (await big()).label === 'Play');
   await p.evaluate(() => [...document.querySelectorAll('.kt-player button')].find((b) => b.getAttribute('aria-label') === 'Lock the controls')?.click()); await p.waitForTimeout(200);
   check('locked: no centre buttons', await p.evaluate(() => getComputedStyle(document.querySelector('.kt-ctr')).display === 'none'));
-  await p.evaluate(() => document.querySelector('.kt-unlock').click()); await p.waitForTimeout(200);
+  await p.evaluate(() => document.querySelector('.kt-su-knob').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))); await p.waitForTimeout(200);
   await p.keyboard.press('a'); await p.waitForTimeout(100);   // (the A/B loop set above let go, or it keeps jumping back to A)
   // The camera: the Save frame pad (PL1: «Floating controls» where «Make a clip from here» was), then the clip sheet's subtitle choice three-way.
   // (A phone's camera is in the tools grid since its button row became the other player's: tapped there.)
