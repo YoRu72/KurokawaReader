@@ -516,6 +516,14 @@ fn main() {
             if let (Some(x), Some(y)) = (saved.x, saved.y) {
                 b = b.position(x, y);
             }
+            // (WebView2's own WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS — e.g. tests/drive/mpvwin.mjs's remote debugging — is
+            // dropped once wry passes its arguments: added after wry's defaults here. Unset, nothing changes.)
+            #[cfg(windows)]
+            if let Ok(extra) = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") {
+                if !extra.trim().is_empty() {
+                    b = b.additional_browser_args(&format!("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection {}", extra.trim()));
+                }
+            }
             #[cfg(not(target_os = "macos"))]
             {
                 b = b.decorations(!own);

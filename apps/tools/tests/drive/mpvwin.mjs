@@ -77,6 +77,10 @@ async function launch(exe, label, initScript) {
   if (initScript) { await page.context().addInitScript(initScript); await page.reload(); }
   app = { proc, browser, page, port, errors, n: launches, label };
   await page.waitForFunction(() => !!window.kurokawaTools && !!document.querySelector('.nav-rail'), null, { timeout: 60000 });
+  // (A fresh profile opens on the first-run card: pictured once, then Start.)
+  await sleep(1500);
+  if (await page.$('.fr-start')) { if (launches === 1) await shot('first-run').catch(() => {}); await page.click('.fr-start').catch(() => {}); await sleep(800); }
+  await page.evaluate(() => localStorage.setItem('kt.firstrun.done', String(Date.now())));
   return app;
 }
 async function quit() {
