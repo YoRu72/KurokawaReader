@@ -4183,6 +4183,7 @@ export const zh: Partial<Strings> = {
   subTabMisc: "更多",
   subTabDelay: "时间",
   subTabLooks: "样式",
+  orientationVideo: "跟随视频（宽屏横向，竖屏纵向）",
   slideToUnlock: "滑动解锁",
   speedLockHint: "上滑锁定",
   speedLocked: "速度已锁定",

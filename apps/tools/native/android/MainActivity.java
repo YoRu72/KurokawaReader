@@ -11,13 +11,27 @@ public class MainActivity extends BridgeActivity {
      *  again asks once (KtPlugin.pageRestored) and brings the reader back where he was. */
     static volatile long renderGoneAt = 0; static volatile boolean renderGoneCrash = false;
     static volatile boolean pipAuto = false; static volatile int pipW = 16, pipH = 9;
+    /** The floating window shows its buttons (back, play or pause, on) and whether the video plays now. */
+    static volatile boolean pipActions = false, pipPlaying = false;
+    private android.content.BroadcastReceiver pipReceiver;
     // (Android 12 and later enter by themselves from the params; before that, leaving the app is the cue.)
     @Override protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (pipAuto && android.os.Build.VERSION.SDK_INT >= 26 && android.os.Build.VERSION.SDK_INT < 31) { try { enterPictureInPictureMode(KtPlugin.pipParamsFor(pipW, pipH)); } catch (Throwable ignored) {} }
+        if (pipAuto && android.os.Build.VERSION.SDK_INT >= 26 && android.os.Build.VERSION.SDK_INT < 31) { try { enterPictureInPictureMode(KtPlugin.pipParamsFor(this, pipW, pipH)); } catch (Throwable ignored) {} }
     }
     @Override public void onPictureInPictureModeChanged(boolean on, android.content.res.Configuration cfg) {
         super.onPictureInPictureModeChanged(on, cfg);
+        // (The window's buttons heard only while it floats; each told to the page as «ktpipaction».)
+        try {
+            if (on && pipReceiver == null) {
+                pipReceiver = new android.content.BroadcastReceiver() { @Override public void onReceive(android.content.Context c, Intent i) {
+                    String act = i.getStringExtra("act"); if (act == null || !act.matches("toggle|back|fwd")) return;
+                    try { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('ktpipaction',{detail:'" + act + "'}))", null); } catch (Throwable ignored) {}
+                } };
+                android.content.IntentFilter f = new android.content.IntentFilter(KtPlugin.PIP_ACTION);
+                if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(pipReceiver, f, 4 /* Context.RECEIVER_NOT_EXPORTED */); else registerReceiver(pipReceiver, f);
+            } else if (!on && pipReceiver != null) { unregisterReceiver(pipReceiver); pipReceiver = null; }
+        } catch (Throwable ignored) {}
         try { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('ktpip',{detail:" + on + "}))", null); } catch (Throwable ignored) {}
     }
     @Override public void onCreate(Bundle savedInstanceState) {

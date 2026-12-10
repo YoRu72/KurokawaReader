@@ -63,6 +63,17 @@ const serve = () => http.createServer((req, res) => {
   await p.evaluate(() => document.querySelector('.sheet [data-tool="pip"]')?.click()); await p.waitForTimeout(200);
   const pip = await p.evaluate(() => window.__pip);
   check('the floating window button is there on Android, asking with the video\'s shape', pipBtn && !!pip && pip.w === 320 && pip.h === 180);
+  check('…with its buttons (back, play or pause, on) and the playing state', !!pip && pip.actions === true && typeof pip.playing === 'boolean', pip);
+  { // (A11) the window's buttons, while it floats: on 10 s, back 10 s, play or pause
+    const tt = () => p.evaluate(() => document.querySelector('.kt-video').currentTime);
+    await p.evaluate(() => { const v = document.querySelector('.kt-video'); v.pause(); v.currentTime = 2; window.dispatchEvent(new CustomEvent('ktpip', { detail: true })); }); await p.waitForTimeout(200);
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpipaction', { detail: 'fwd' }))); await p.waitForTimeout(250); const a1 = await tt();
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpipaction', { detail: 'back' }))); await p.waitForTimeout(250); const a2 = await tt();
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpipaction', { detail: 'toggle' }))); await p.waitForTimeout(250); const playing = await p.evaluate(() => !document.querySelector('.kt-video').paused);
+    check('the window\'s buttons: on 10 s, back 10 s, play', Math.abs(a1 - 12) < 0.6 && Math.abs(a2 - 2) < 0.6 && playing, [a1, a2, playing]);
+    await p.evaluate(() => { document.querySelector('.kt-video').pause(); window.dispatchEvent(new CustomEvent('ktpip', { detail: false })); }); await p.waitForTimeout(200);
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpipaction', { detail: 'toggle' }))); await p.waitForTimeout(200);
+    check('…and nothing once the window is back in the app', await p.evaluate(() => document.querySelector('.kt-video').paused)); }
   await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: true })));
   check('in the floating window the controls hide', await p.evaluate(() => document.querySelector('.kt-player').classList.contains('kt-pip') && document.querySelector('.kt-player').classList.contains('hide-ui')));
   await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: false })));

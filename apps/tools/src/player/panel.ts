@@ -113,7 +113,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       sw(t('pitchCorrection'), 'pitchCorrection'),
       sw(t('autoplayNext'), 'autoplayNext'), pick(t('repeatMode'), 'repeat', [['off', t('repeatOff')], ['all', t('repeatAll')], ['one', t('repeatOne')]]), sw(t('closeAtEnd'), 'closeAtEnd'),
       num(t('watchedAt'), 'watchedAt', 50, 100, 5), sw(t('markWatchedAuto'), 'markWatched'), sw(t('keepScreenOn'), 'keepScreenOn'), sw(t('backgroundPlay'), 'backgroundPlay', t('backgroundPlayHint')), ...phoneRows(sw(t('pipOnLeave'), 'pipOnLeave', t('pipOnLeaveHint')), sw(t('rememberBrightness'), 'rememberBrightness'),
-      pick(t('orientation'), 'orientation', [['auto', t('orientationAuto')], ['landscape', t('orientationLandscape')], ['sensor', t('orientationSensor')]])),
+      pick(t('orientation'), 'orientation', [['auto', t('orientationAuto')], ['landscape', t('orientationLandscape')], ['sensor', t('orientationSensor')], ['video', t('orientationVideo')]])),
       // (Phones only: a computer has no turn to follow.)
       ...(isPhone() ? [sw(t('ppAutoRotateFull'), 'autoRotateFull', t('ppAutoRotateFullHint'))] : [])),
     group(t('setChapters'), ['chapterMarks'], sw(t('ppChapterMarks'), 'chapterMarks')),

@@ -840,24 +840,47 @@ public class KtPlugin extends Plugin {
         getActivity().runOnUiThread(() -> { try { getActivity().setRequestedOrientation(o); call.resolve(); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } });
     }
     /* ---------- the player's floating window (picture in picture): now, or by itself when the app is left playing ---------- */
-    @android.annotation.TargetApi(26) private static android.app.PictureInPictureParams pipParams(int w, int h, boolean auto) {
+    /** The floating window's buttons (another player's): back 10 s, play or pause, on 10 s — broadcasts MainActivity hands
+     *  to the page as «ktpipaction» (toggle, back, fwd). */
+    static final String PIP_ACTION = "app.kurokawa.tools.PIP_ACTION";
+    @android.annotation.TargetApi(26) private static android.app.RemoteAction pipButton(android.content.Context c, int icon, String title, String act, int code) {
+        android.content.Intent i = new android.content.Intent(PIP_ACTION).setPackage(c.getPackageName()).putExtra("act", act);
+        android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(c, code, i, android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+        return new android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(c, icon), title, title, pi);
+    }
+    @android.annotation.TargetApi(26) private static android.app.PictureInPictureParams pipParams(android.content.Context c, int w, int h, boolean auto) {
         float r = w > 0 && h > 0 ? (float) w / h : 16f / 9f; r = Math.max(0.42f, Math.min(2.39f, r));
         android.app.PictureInPictureParams.Builder b = new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(Math.round(r * 1000), 1000));
+        if (MainActivity.pipActions && c != null) {
+            java.util.ArrayList<android.app.RemoteAction> acts = new java.util.ArrayList<>();
+            try {
+                acts.add(pipButton(c, android.R.drawable.ic_media_rew, "-10", "back", 1));
+                acts.add(pipButton(c, MainActivity.pipPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, MainActivity.pipPlaying ? "Pause" : "Play", "toggle", 2));
+                acts.add(pipButton(c, android.R.drawable.ic_media_ff, "+10", "fwd", 3));
+                b.setActions(acts);
+            } catch (Throwable ignored) {}
+        }
         if (android.os.Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(auto).setSeamlessResizeEnabled(true);
         return b.build();
     }
+    /** The window's buttons and the playing state they show (`actions`, `playing`, kept for the automatic entry too). */
+    private static void pipState(PluginCall call) {
+        MainActivity.pipActions = Boolean.TRUE.equals(call.getBoolean("actions", MainActivity.pipActions));
+        MainActivity.pipPlaying = Boolean.TRUE.equals(call.getBoolean("playing", MainActivity.pipPlaying));
+    }
     @PluginMethod public void pip(PluginCall call) {
         if (android.os.Build.VERSION.SDK_INT < 26) { call.reject("unsupported"); return; }
-        final int w = call.getInt("w", 16), h = call.getInt("h", 9);
-        getActivity().runOnUiThread(() -> { try { boolean ok = getActivity().enterPictureInPictureMode(pipParams(w, h, MainActivity.pipAuto)); JSObject r = new JSObject(); r.put("ok", ok); call.resolve(r); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } });
+        final int w = call.getInt("w", 16), h = call.getInt("h", 9); pipState(call);
+        getActivity().runOnUiThread(() -> { try { boolean ok = getActivity().enterPictureInPictureMode(pipParams(getActivity(), w, h, MainActivity.pipAuto)); JSObject r = new JSObject(); r.put("ok", ok); call.resolve(r); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } });
     }
     @PluginMethod public void pipAuto(PluginCall call) {
-        final boolean on = Boolean.TRUE.equals(call.getBoolean("on", false)); final int w = call.getInt("w", 16), h = call.getInt("h", 9);
+        final boolean on = Boolean.TRUE.equals(call.getBoolean("on", false)); final int w = call.getInt("w", 16), h = call.getInt("h", 9); pipState(call);
         MainActivity.pipAuto = on; MainActivity.pipW = w; MainActivity.pipH = h;
-        if (android.os.Build.VERSION.SDK_INT >= 31) getActivity().runOnUiThread(() -> { try { getActivity().setPictureInPictureParams(pipParams(w, h, on)); } catch (Throwable ignored) {} });
+        // (Android 8–11 too: the params carry the window's buttons — play or pause redrawn while it floats.)
+        if (android.os.Build.VERSION.SDK_INT >= 26) getActivity().runOnUiThread(() -> { try { getActivity().setPictureInPictureParams(pipParams(getActivity(), w, h, on)); } catch (Throwable ignored) {} });
         call.resolve();
     }
-    @android.annotation.TargetApi(26) static android.app.PictureInPictureParams pipParamsFor(int w, int h) { return pipParams(w, h, true); }
+    @android.annotation.TargetApi(26) static android.app.PictureInPictureParams pipParamsFor(android.content.Context c, int w, int h) { return pipParams(c, w, h, true); }
     /** What is on the clipboard (read while the app is in front, as Android allows), for the clipboard monitor. */
     @PluginMethod public void clipboardText(PluginCall call) {
         getActivity().runOnUiThread(() -> { try { android.content.ClipboardManager cm = (android.content.ClipboardManager) getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE); JSObject r = new JSObject(); String text = ""; if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) { CharSequence c = cm.getPrimaryClip().getItemAt(0).coerceToText(getContext()); if (c != null) text = c.toString(); } r.put("text", text); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } });

@@ -219,7 +219,7 @@ export function openPlayer(src: PlayerSource): void {
   listen(landscape, 'change', onTurn);
   function afterFull() {
     autoFull = false; armed = !landscape.matches;
-    if (turnedByButton) { turnedByButton = false; void turnScreen(getPrefs().orientation !== 'auto' ? 'landscape' : 'auto').catch(() => undefined); }
+    if (turnedByButton) { turnedByButton = false; void turnScreen(prefTurn()).catch(() => undefined); }
   }
   const pic = new Picture(video, root);
   const wake = navigator.wakeLock && P.keepScreenOn ? navigator.wakeLock.request('screen').catch(() => null) : null;
@@ -233,7 +233,10 @@ export function openPlayer(src: PlayerSource): void {
     const o = screen.orientation as ScreenOrientation & { lock?(x: string): Promise<void>; unlock?(): void };
     if (to === 'auto') o.unlock?.(); else await o.lock!(to);
   };
-  if (P.orientation !== 'auto') void turnScreen('landscape').catch(() => undefined);
+  // («Turn the screen»: always sideways, or — «As the video» — sideways for a wide video and upright for a tall one, once its size is known.)
+  const prefTurn = (): 'landscape' | 'portrait' | 'auto' => { const o = getPrefs().orientation; return o === 'auto' ? 'auto' : o === 'video' ? (video.videoHeight > video.videoWidth * 1.05 ? 'portrait' : 'landscape') : 'landscape'; };
+  if (P.orientation === 'video') video.addEventListener('loadedmetadata', () => { if (!playerGone) void turnScreen(prefTurn()).catch(() => undefined); }, { once: true });
+  else if (P.orientation !== 'auto') void turnScreen('landscape').catch(() => undefined);
   const clockTick = () => { clock.textContent = new Date().toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' }); };
   // (Battery: the clock and the ambient light tick only while the video plays on a visible page; paused or hidden, no
   // timer runs — the clock is set again when it shows.)
@@ -955,15 +958,17 @@ export function openPlayer(src: PlayerSource): void {
   }
   // (The floating window: on a phone the whole app shrinks around the player — the web view has none of its own —;
   // elsewhere the browser's own. Left playing, the app goes into it by itself when the setting says.)
-  type PipPlug = { pip?(o: { w: number; h: number }): Promise<{ ok: boolean }>; pipAuto?(o: { on: boolean; w: number; h: number }): Promise<void> };
+  type PipPlug = { pip?(o: { w: number; h: number; actions: boolean; playing: boolean }): Promise<{ ok: boolean }>; pipAuto?(o: { on: boolean; w: number; h: number; actions: boolean; playing: boolean }): Promise<void> };
   const pipPlug = (): PipPlug | null => (ktPlugin() as unknown as PipPlug | null);
   const nativePip = (): boolean => !!pipPlug()?.pip;
   const dims = () => ({ w: video.videoWidth || 16, h: video.videoHeight || 9 });
   async function pip() {
-    if (nativePip()) { try { const r = await pipPlug()!.pip!(dims()); if (!r?.ok) toast(t('pipFailed'), 'error'); } catch { toast(t('pipFailed'), 'error'); } return; }
+    if (nativePip()) { try { const r = await pipPlug()!.pip!({ ...dims(), actions: true, playing: !video.paused }); if (!r?.ok) toast(t('pipFailed'), 'error'); } catch { toast(t('pipFailed'), 'error'); } return; }
     try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await video.requestPictureInPicture(); } catch { toast(t('pipFailed'), 'error'); }
   }
-  const pipArm = (on: boolean) => { if (nativePip()) void pipPlug()!.pipAuto?.({ on: on && getPrefs().pipOnLeave !== false, ...dims() }).catch(() => undefined); };
+  const pipArm = (on: boolean) => { if (nativePip()) void pipPlug()!.pipAuto?.({ on: on && getPrefs().pipOnLeave !== false, ...dims(), actions: true, playing: !video.paused }).catch(() => undefined); };
+  // (A11) The floating window's buttons (KtPlugin pipParams): back 10 s, play or pause, on 10 s.
+  listen(window, 'ktpipaction', (e: CustomEvent<string>) => { if (!root.classList.contains('kt-pip')) return; if (e.detail === 'toggle') toggle(); else if (e.detail === 'back') seekBy(-10, true); else if (e.detail === 'fwd') seekBy(10, true); });
   const onPipChange = (e: Event) => { const on = !!(e as CustomEvent<boolean>).detail; root.classList.toggle('kt-pip', on); if (on) { controlsOn = false; root.classList.add('hide-ui'); hidePreview(); closeSheets(); } else showControls(); };
   window.addEventListener('ktpip', onPipChange);
   video.addEventListener('play', () => pipArm(true)); video.addEventListener('pause', () => pipArm(false));

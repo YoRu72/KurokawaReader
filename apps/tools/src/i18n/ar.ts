@@ -5260,6 +5260,7 @@ export const ar: Partial<Strings> = {
   subTabMisc: "المزيد",
   subTabDelay: "التوقيت",
   subTabLooks: "الأنماط",
+  orientationVideo: "حسب الفيديو (العريض أفقيًا، والطويل رأسيًا)",
   slideToUnlock: "اسحب لفتح القفل",
   colRed: "أحمر",
   colGreen: "أخضر",

@@ -5265,6 +5265,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   subTabMisc: "More",
   subTabDelay: "Timing",
   subTabLooks: "Looks",
+  orientationVideo: "As the video (wide: sideways, tall: upright)",
   slideToUnlock: "Slide to unlock",
   colRed: "Red",
   colGreen: "Green",

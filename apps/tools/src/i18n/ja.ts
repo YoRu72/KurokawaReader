@@ -4183,6 +4183,7 @@ export const ja: Partial<Strings> = {
   subTabMisc: "その他",
   subTabDelay: "タイミング",
   subTabLooks: "スタイル",
+  orientationVideo: "動画に合わせる（横長は横、縦長は縦）",
   slideToUnlock: "スライドでロック解除",
   speedLockHint: "上にスワイプで固定",
   speedLocked: "速度を固定しました",

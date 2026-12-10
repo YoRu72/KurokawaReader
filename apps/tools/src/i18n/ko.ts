@@ -4183,6 +4183,7 @@ export const ko: Partial<Strings> = {
   subTabMisc: "기타",
   subTabDelay: "타이밍",
   subTabLooks: "스타일",
+  orientationVideo: "영상에 맞춤 (가로 영상은 가로, 세로 영상은 세로)",
   slideToUnlock: "밀어서 잠금 해제",
   speedLockHint: "위로 밀어 고정",
   speedLocked: "속도 고정됨",
