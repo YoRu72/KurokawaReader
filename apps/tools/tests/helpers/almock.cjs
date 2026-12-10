@@ -5,6 +5,8 @@
 // machine; every other outside address is refused.
 const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const NOW = Math.floor(Date.now() / 1000);
+// (The signed-in account's picture: a made-up 2×2 PNG, inline — no address to fetch.)
+const AVATAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGNk+M/AwMDAxMDAwMDAAAANHQEDK+mmyAAAAABJRU5ErkJggg==';
 const TITLES = ['Harbor of Small Lights', 'Paper Lantern Express', 'The Ninth Platform', 'Salt Wind Diaries', 'Moss Garden Detectives', 'Clockwork Orchard', 'Blue Hour Radio', 'Kite Over Asagiri', 'Winter Mapmaker', 'Marble Fox Bakery', 'Glass Tide Academy', 'Lanterns at Low Tide', 'Signal from Hollow Bell', 'A Quiet Comet', 'Teacup Typhoon', 'Seven Bridges Home', 'Driftwood Orchestra', 'Copper Moth', 'Rainy Day Archive', 'Last Train to Hoshino', 'Sunflower Courier', 'Ivy Lighthouse', 'Snowglobe Detective', 'Paperback Dragons', 'Midnight Ferris Wheel', 'Ribbon Planet', 'Pebble Knight', 'Orbit Café', 'Tangerine Static', 'Velvet Lantern'];
 const COLORS = ['#2e6b62', '#6b3a6e', '#2d4a74', '#4a3a78', '#356b4a', '#6b3a55', '#2f5e70', '#4d4a7a'];
 const FORMATS = ['TV', 'TV', 'TV', 'MOVIE', 'OVA', 'ONA', 'TV', 'SPECIAL'];
@@ -97,7 +99,7 @@ function answer(S, body, auth) {
     }
     return { data: {} };
   }
-  if (/^query \{ Viewer \{ id name/.test(q)) return { data: { Viewer: { id: me.id, name: me.name, avatar: { medium: null }, mediaListOptions: { scoreFormat: me.scoreFormat } } } };
+  if (/^query \{ Viewer \{ id name/.test(q)) return { data: { Viewer: { id: me.id, name: me.name, avatar: { medium: AVATAR }, mediaListOptions: { scoreFormat: me.scoreFormat } } } };
   if (/^query \{ Viewer \{ unreadNotificationCount \} \}$/.test(q)) return { data: { Viewer: { unreadNotificationCount: S.unread } } };
   if (/User\(name: \$name, id: \$id\)/.test(q)) {
     const u = v.id ? USERS[v.id] : Object.values(USERS).find((x) => x.name.toLowerCase() === String(v.name).toLowerCase());

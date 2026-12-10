@@ -71,6 +71,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       ok('computer: Edit, Find a user, Notifications by the name', (await p.$$('.ap-pcacts > *')).length === 3);
       await p.click('.al-ava-btn', { button: 'right' }).catch(() => undefined);
       ok('computer: no page errors', !p.errors.length, p.errors); await ctx.close(); }
+    // ---- the computer's rail: the profile button shows the AniList picture while signed in
+    { const { ctx, p } = await M.page(br, mock, web.base, { lang, pc: true, linked: false });
+      await p.goto(web.base + '#/anime'); await p.waitForSelector('.rail-profile .prof-av svg'); await p.waitForSelector('.al-ava-btn svg');
+      const label0 = await p.$eval('.rail-profile', (b) => b.getAttribute('aria-label'));
+      ok('rail, signed out: the profile glyph, no picture', !(await p.$('.rail-profile img.rail-al-av')));
+      await p.click('.al-ava-btn'); await p.waitForSelector('.al-token', { state: 'attached' }); await p.evaluate(() => { const r = document.querySelector('.al-paste'); if (r) r.hidden = false; });
+      await p.fill('.al-token', 'MADE-UP-TOKEN'); await p.click('.al-paste .btn');
+      const on = await p.waitForSelector('.rail-profile .prof-av.has-al img.rail-al-av', { timeout: 8000 }).then(() => true, () => false);
+      ok('rail, signed in (no reload): the AniList picture, a circle the same size, the same name', on && (await p.$eval('.rail-profile', (b) => b.getAttribute('aria-label'))) === label0 && (await p.$eval('.rail-profile .prof-av', (e) => { const a = e.getBoundingClientRect(), i = e.querySelector('img').getBoundingClientRect(); return Math.abs(a.width - i.width) < 1 && Math.abs(a.height - i.height) < 1 && getComputedStyle(e.querySelector('img')).borderRadius === '50%'; })));
+      await p.waitForSelector('.al-ava-btn .ap-ava'); await p.click('.al-ava-btn', { button: 'right' }); await p.waitForSelector('.ap-qm'); await p.click('.ap-qm-row >> nth=3');
+      const off = await p.waitForFunction(() => !document.querySelector('.rail-profile img.rail-al-av'), null, { timeout: 5000 }).then(() => true, () => false);
+      ok('rail, signed out again: the glyph back', off && !!(await p.$('.rail-profile .prof-av svg')));
+      ok('rail: no page errors', !p.errors.length, p.errors); await ctx.close(); }
     ok('every AniList request answered by the stand-in (the page reaches nothing else)', mock.state.log.length > 10, mock.state.log.length);
   } catch (e) { ok('ran through', false, String(e && e.stack || e)); }
   await br.close(); web.close(); mock.close();

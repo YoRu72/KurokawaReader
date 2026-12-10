@@ -50,7 +50,7 @@ export interface Anime {
 export function token(): string { try { return localStorage.getItem(TOKEN_KEY) ?? ''; } catch { return ''; } }
 export function user(): AlUser | null { try { return JSON.parse(localStorage.getItem(USER_KEY) ?? 'null') as AlUser | null; } catch { return null; } }
 export const linked = (): boolean => !!token() && !!user();
-export function unlink(): void { try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(USER_KEY); localStorage.removeItem(EXPIRED_KEY); } catch { /* private mode */ } }
+export function unlink(): void { try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(USER_KEY); localStorage.removeItem(EXPIRED_KEY); } catch { /* private mode */ } window.dispatchEvent(new Event('kt-al-account')); }
 // (A sign-in AniList no longer takes: the token let go, but who it was kept — the avatar shows the sign-in as ended and
 // asks again (views/aniProfile.ts); the changes waiting to be sent stay queued until then.)
 const EXPIRED_KEY = 'kt.anilist.expired';

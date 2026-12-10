@@ -87,8 +87,12 @@ function buildNav(): HTMLElement {
 /** The computer's menu: the profile in use (its colour and glyph); a click opens «Who is watching?» to switch. */
 function profileButton(): HTMLElement {
   const p = activeProfile(); const name = p.name || t('profileN', { n: localDigits(profiles().indexOf(p) + 1 || 1) }); const label = t('profileSwitchNamed', { name: `\u2068${name}\u2069` });
-  return h('button', { type: 'button', class: 'rail-item rail-profile', 'aria-label': label, 'data-tip': label, onclick: () => void import('./views/profilesUi').then((m) => m.chooser()) },
+  const b = h('button', { type: 'button', class: 'rail-item rail-profile', 'aria-label': label, 'data-tip': label, onclick: () => void import('./views/profilesUi').then((m) => m.chooser()) },
     h('span', { class: 'rail-pill' }, h('span', { class: 'prof-av small', style: { '--prof-c': PROFILE_COLORS[p.color] ?? PROFILE_COLORS[0] }, 'aria-hidden': 'true' }, icon(PROFILE_GLYPHS[p.glyph] ?? 'user'))), h('span', { class: 'rail-label', dir: 'auto' }, name));
+  // (The AniList picture over it while signed in: ui/railAvatar.ts, fetched only then.)
+  const al = () => { if (b.isConnected || localStorage.getItem('kt.anilist.user')) void import('./ui/railAvatar').then((m) => m.railAvatar(b)); };
+  if (localStorage.getItem('kt.anilist.user')) al(); window.addEventListener('kt-al-account', al);
+  return b;
 }
 const RAIL_KEY = 'kt.rail.mini';
 /** The phone's bar: a place's name too long for its slot («TV & Movies» at 360 px) made smaller, down to 12 px (UIHUNT2: the

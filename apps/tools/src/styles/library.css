@@ -68,6 +68,7 @@ html:not(.pc) .prof-swatch, html:not(.pc) .prof-glyph { width: 48px; height: 48p
 .prof-now > .row-actions > .btn { justify-content: center; }
 .prof-now-who > span:last-child { display: flex; flex-direction: column; }
 .rail-profile .rail-pill .prof-av { --sz: 28px; }
+.rail-profile .prof-av { position: relative; overflow: hidden; } .rail-profile .rail-al-av { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; opacity: 0; } .rail-profile .prof-av.has-al .rail-al-av { opacity: 1; }
 
 /* ---- a card's menu, «Add to collection», collections managed */
 .lib-menu .dest-row.danger { color: var(--md-error); }
