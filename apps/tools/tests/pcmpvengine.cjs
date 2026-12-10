@@ -114,9 +114,9 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     const { ctx, p } = await ctxOf(lang, 'pack');
     await p.goto(`${base}/#/settings/player/decoding`); await p.waitForSelector('#player .kt-pc-engine-pack[data-state="none"]', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(400);
     const line = () => p.evaluate(() => { const r = document.querySelector('#player .kt-pc-engine-pack'); const b = r?.querySelector('[data-act="get-mpv"]'); const cols = r ? [r, ...r.querySelectorAll('*')].flatMap((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]) : [];
-      return { state: r?.dataset.state, text: r?.textContent, button: !!b && !b.hidden, afterEngine: r?.previousElementSibling?.classList.contains('kt-pc-engine'), rtl: r ? getComputedStyle(r).direction === 'rtl' : null, warn: cols.filter(warm).length, missing: !document.querySelector('#player .kt-pc-engine-missing')?.hidden }; });
+      return { state: r?.dataset.state, text: r?.textContent, button: !!b && !b.hidden, afterEngine: r?.previousElementSibling?.classList.contains('kt-pc-engine'), rtl: r ? getComputedStyle(r).direction === 'rtl' : null, cols, missing: !document.querySelector('#player .kt-pc-engine-missing')?.hidden }; }).then((x) => ({ ...x, cols: undefined, warn: x.cols.filter(warm).length }));
     const r0 = await line();
-    ok(`mpv pack ${lang}: under the engine row, not downloaded with its size and a Download button; no other message`, r0.state === 'none' && r0.button && r0.afterEngine && /45[.,٫]7|٤٥/.test(r0.text) && !r0.missing && !r0.warn && r0.rtl === (lang === 'ar'), r0);
+    ok(`mpv pack ${lang}: under the engine row, not downloaded with its size and a Download button; no other message`, r0.state === 'none' && r0.button && r0.afterEngine && /46 MB|٤٦/.test(r0.text) && !r0.missing && !r0.warn && r0.rtl === (lang === 'ar'), r0);
     await shot(p, `m9-engine-not-downloaded-${lang}`);
     await p.click('#player [data-act="get-mpv"]'); await p.waitForSelector('#player .kt-pc-engine-pack[data-state="getting"]', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(1300);
     const r1 = await line();
@@ -135,7 +135,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
     await p.waitForSelector('.get-card', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(300);
     const card = await p.evaluate(() => document.querySelector('.get-card')?.textContent ?? null);
-    ok(`first play (${mode}): the card offers the mpv pack with its size before anything is fetched`, !!card && /mpv/.test(card) && /45\.7 MB/.test(card) && (await p.evaluate(() => window.__packInstalls.length)) === 0, card);
+    ok(`first play (${mode}): the card offers the mpv pack with its size before anything is fetched`, !!card && /mpv/.test(card) && /46 MB/.test(card) && (await p.evaluate(() => window.__packInstalls.length)) === 0, card);
     await p.click('.get-card .get-actions .btn.primary'); await p.waitForTimeout(1500);
     if (mode === 'pack') {
       const pr = await p.evaluate(() => ({ pct: document.querySelector('.get-card .get-pct')?.textContent, running: document.querySelector('.get-card')?.classList.contains('running') }));
