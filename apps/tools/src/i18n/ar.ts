@@ -5309,6 +5309,8 @@ export const ar: Partial<Strings> = {
   fnFindHintSheet: "يُبحث في الشبكة عن خطوط هذه الترجمة التي لا توجد في هذا الجهاز.",
   fnSources: "المصادر",
   fnSourcesHint: "تُسأل بهذا الترتيب، ويؤخذ الخطُّ من أول مصدر يجده.",
+  fnForArabic: "عربي",
+  fnForLatin: "لاتيني",
   fnSourceN: "المصدر {n}",
   fnUp: "انقله إلى أعلى",
   fnDown: "انقله إلى أسفل",

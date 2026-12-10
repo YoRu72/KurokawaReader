@@ -576,6 +576,7 @@
     "fontnetlive.cjs": 45,
     "subfallback.cjs": 2,
     "subpop.cjs": 25,
-    "svp.cjs": 30
+    "svp.cjs": 30,
+    "musicengine.cjs": 20
   }
 }

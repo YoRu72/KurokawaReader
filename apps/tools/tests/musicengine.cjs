@@ -34,7 +34,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
         listDir: async () => ({ entries: [E('a.flac'), E('b.mp3'), E('c.txt'), E('d.opus')] }),
         musicPlay: async (o) => { window.__mu.plays.push(o); }, musicCommand: async (o) => { window.__mu.cmds.push(o); }, musicStop: async () => { window.__mu.stops++; return true; }, onMusic: (cb) => { window.__mu.cb = cb; return () => { window.__mu.cb = null; }; } });
     }, [lang]);
-    const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') console.log('console:', m.text()); });
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(`${base}/#/`); await sleep(700);
     await p.goto(`${base}/#/files?p=${encodeURIComponent('/m')}`); await p.waitForSelector('.files-row', { timeout: 15000 }).catch(() => undefined); await sleep(500);
     const menuOf = async (name) => { await p.keyboard.press('Escape'); await sleep(200); const row = p.locator('.files-row', { hasText: name }).first(); await row.click({ button: 'right' }); await sleep(400); return p.evaluate(() => [...document.querySelectorAll('.sheet .dest-row')].map((b) => b.textContent)); };
@@ -53,7 +53,6 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     const b1 = await bar();
     ok(`${T} events: the title, «3 of 3», the place (0:50 / 3:20, a quarter), Pause offered`, b1.title === 'Song C' && /3.*3/.test(nd(b1.sub)) && nd(b1.time) === '0:50 / 3:20' && b1.seek === '250' && !!b1.play, b1);
     ok(`${T} ${lang === 'ar' ? 'right to left, the transport and the place left to right' : 'left to right'}; nothing yellow, amber or orange`, b1.dir === (lang === 'ar' ? 'rtl' : 'ltr') && b1.tdir === 'ltr' && b1.pdir === 'ltr' && !b1.warm.filter(warm).length, { dir: b1.dir, t: b1.tdir, p: b1.pdir, warm: b1.warm.filter(warm) });
-    await p.screenshot({ path: '/tmp/claude-0/s/610243683925/scratchpad/mb-dbg.png' }); console.log('dbg', await p.evaluate(() => JSON.stringify([...document.querySelectorAll('.kt-musicbar button')].map((b) => [b.dataset.act, Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().x)]))));
     await p.click('.kt-musicbar [data-act=play]'); await p.click('.kt-musicbar [data-act=next]');
     await p.selectOption('.kt-musicbar .kt-mb-rg', 'album');
     await p.evaluate(() => { const v = document.querySelector('.kt-musicbar .kt-mb-vol'); v.value = '60'; v.dispatchEvent(new Event('input')); });
