@@ -184,15 +184,17 @@ export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
   };
   const drawSources = () => {
     const o = order();
-    const move = (i: number, d: number) => { const n = [...o]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; void setPref({ sources: n }).then(() => { drawSources(); (srcBox.querySelectorAll<HTMLElement>('.kt-fn-src')[j]?.querySelector<HTMLElement>(d < 0 ? '[data-act="fn-up"]' : '[data-act="fn-down"]') ?? srcBox.querySelectorAll<HTMLElement>('.kt-fn-src')[j]?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true }); }); };
-    srcBox.replaceChildren(h('div', { class: 'kt-fn-sub' }, t('fnSources'), h('small', { class: 'src', style: { display: 'block' } }, t('fnSourcesHint'))), ...o.map((s, i) => {
+    const move = (i: number, d: number) => { const n = [...o]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; const top = srcBox.querySelector('.kt-fn-srcs')?.scrollTop ?? 0; void setPref({ sources: n }).then(() => { drawSources(); const box = srcBox.querySelector<HTMLElement>('.kt-fn-srcs'); if (box) { box.scrollTop = top; srcBox.querySelectorAll<HTMLElement>('.kt-fn-src')[j]?.scrollIntoView({ block: 'nearest' }); } (srcBox.querySelectorAll<HTMLElement>('.kt-fn-src')[j]?.querySelector<HTMLElement>(d < 0 ? '[data-act="fn-up"]' : '[data-act="fn-down"]') ?? srcBox.querySelectorAll<HTMLElement>('.kt-fn-src')[j]?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true }); }); };
+    const defs = new Map(N.sourceDefs().map((d) => [d.id, d]));
+    srcBox.replaceChildren(h('div', { class: 'kt-fn-sub' }, t('fnSources'), h('small', { class: 'src', style: { display: 'block' } }, t('fnSourcesHint'))), h('div', { class: 'kt-fn-srcs', role: 'list' }, ...o.map((s, i) => {
       const up = iconButton('chevronUp', t('fnUp'), () => move(i, -1)); up.dataset.act = 'fn-up'; up.disabled = i === 0;
       const down = iconButton('chevronDown', t('fnDown'), () => move(i, 1)); down.dataset.act = 'fn-down'; down.disabled = i === o.length - 1;
-      const name = sourceName(s.id);
-      return h('div', { class: 'switch-row kt-fn-src', 'data-src': s.id }, h('span', { class: 'grow kt-fn-src-name' }, h('span', { class: 'kt-fn-pos' }, localDigits(i + 1)), name),
+      const name = sourceName(s.id); const sc = defs.get(s.id)?.scripts ?? [];
+      const covers = sc.map((x) => t(x === 'arabic' ? 'fnForArabic' : 'fnForLatin')).join(' · ');
+      return h('div', { class: 'switch-row kt-fn-src', role: 'listitem', 'data-src': s.id }, h('span', { class: 'grow kt-fn-src-name' }, h('span', { class: 'kt-fn-pos' }, localDigits(i + 1)), h('span', { class: 'kt-fn-src-text' }, h('span', { class: 'kt-fn-src-label', dir: 'ltr' }, name), covers ? h('small', { class: 'src kt-fn-src-covers' }, covers) : null)),
         ...(o.length > 1 ? [h('div', { class: 'kt-fn-move' }, up, down)] : []),
         h('label', { class: 'kt-fn-src-sw' }, h('input', { type: 'checkbox', role: 'switch', 'aria-label': name, checked: s.on, onchange: (e: Event) => { const n = order().map((x) => (x.id === s.id ? { ...x, on: (e.target as HTMLInputElement).checked } : x)); void setPref({ sources: n }); } })));
-    }));
+    })));
   };
   const drawStore = async () => {
     const all = await N.fetchedFonts().catch(() => [] as StoredFont[]); const size = all.reduce((a, x) => a + x.size, 0);

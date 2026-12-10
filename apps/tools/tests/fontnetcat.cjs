@@ -4,7 +4,8 @@
 // families (the catalogue's two hosts are mapped onto it; every address asked is recorded, so a refused host is shown
 // never to have been asked). Cases: an exact family taken (a similar one not), the right files (400/700, normal/italic,
 // TrueType only), both hosts allowed, a file on another host refused, missing or odd fields → «not found» (never a
-// throw), the 12-file and 40 MB caps, Arabic text → the arabic subset; the page sources asked before the catalogue;
+// throw), the 12-file and 40 MB caps, Arabic text → the arabic subset; the page sources asked before the catalogue (also
+// when the user moved it first: its files are split per script);
 // a made-up finished download → its missing fonts asked once, at low priority, not at all with the switch off; a
 // stand-in only after «not found» everywhere, with its note, not with the switch off, not where the player cannot take
 // it for one family.
@@ -65,7 +66,7 @@ function entry(id, family, o = {}) {
   const put = (e, pad) => { cat.one[e.id] = e; for (const w of Object.keys(e.variants)) for (const st of Object.keys(e.variants[w])) for (const sub of Object.keys(e.variants[w][st])) { const f = `${e.id}-${sub}-${w}-${st}`; cat.files[`${f}.ttf`] = Buffer.concat([makeFont(e.family, pad), Buffer.from(f)]); cat.files[`${f}.woff2`] = Buffer.from('wOF2' + 'x'.repeat(40)); cat.files[`${f}.woff`] = Buffer.from('wOFF' + 'x'.repeat(40)); } };
 
   // ---- the definition
-  ok('the catalogue: tried after the page sources by default; its hosts are its own two', M.SOURCES.map((s) => s.kind || 'page').join() === 'page,catalogue' && C.hosts.length === 2 && C.hosts.every((h) => /^[a-z0-9.-]+$/.test(h)) && C.licenceOf('google') === 'free' && C.licenceOf('other') === 'unknown' && C.licenceOf(undefined) === 'unknown');
+  ok('the catalogue: last by default (its files split per script), after the page sources; its hosts are its own two', M.SOURCES.at(-1) === C && C.split === true && M.SOURCES.findIndex((s) => !s.kind) < M.SOURCES.indexOf(C) && C.hosts.length === 2 && C.hosts.every((h) => /^[a-z0-9.-]+$/.test(h)) && C.licenceOf('google') === 'free' && C.licenceOf('other') === 'unknown' && C.licenceOf(undefined) === 'unknown');
 
   // ---- an exact family, the right files
   const zeta = entry('zeta-sans', 'Zeta Sans', { weights: [300, 400, 700], subsets: ['latin', 'latin-ext', 'cyrillic'] }); put(zeta);
@@ -126,7 +127,7 @@ function entry(id, family, o = {}) {
   setup(); r = await M.ensureFonts(['Zeta Sans']); let st = M.stateOf('Zeta Sans');
   ok(`order: the page source asked first, then the catalogue — saved from it (${st.tried.map((x) => `${x.source}:${x.result}`).join(' ')})`, r['Zeta Sans'] === 'saved' && st.tried.map((x) => x.source).join() === 'a,c1' && st.tried[0].result === 'notFound' && st.source === 'c1' && st.licence === 'free' && mem.files.size === 4 && pageHits.length >= 1, [st, mem.files.size, pageHits]);
   prefs = { ...prefs, sources: [{ id: 'c1', on: true }, { id: 'a', on: true }] }; setup(); r = await M.ensureFonts(['Zeta Sans']); st = M.stateOf('Zeta Sans');
-  ok('…the user\'s order: the catalogue first, the page source not asked once it had the font', st.tried.map((x) => x.source).join() === 'c1' && pageHits.length === 0, st);
+  ok('…the user\'s order with the catalogue first: still asked last (its files are split per script), the page source first', st.tried.map((x) => x.source).join() === 'a,c1' && st.source === 'c1' && pageHits.length >= 1, st);
   prefs = { ...prefs, sources: [] };
 
   // ---- the prefetch: a made-up finished download

@@ -5314,6 +5314,8 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   fnFindHintSheet: "Fonts this subtitle asks for that are nowhere on this device are looked for online.",
   fnSources: "Sources",
   fnSourcesHint: "Asked in this order; the first that has the font is used.",
+  fnForArabic: "Arabic",
+  fnForLatin: "Latin",
   fnSourceN: "Source {n}",
   fnUp: "Move up",
   fnDown: "Move down",

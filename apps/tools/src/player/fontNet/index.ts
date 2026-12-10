@@ -8,8 +8,8 @@
 import { fetchFrom, verifyDownload, type FetchResult, type Net } from './fetcher';
 import { makeQueue, realClock, localKeep, type Clock, type Keep, type Queue } from './queue';
 import { makeStore, type Store } from './store';
-import { normFamily, missingFor, subsetsFor } from './normalise';
-import { twinOf } from './twins';
+import { isBlocked, normFamily, missingFor, subsetsFor } from './normalise';
+import { bundledTwinOf, twinOf } from './twins';
 import { SOURCES } from './sources';
 import type { Licence, SourceDef } from './source';
 import type { CaughtFile, PageView } from './appNet';
@@ -42,12 +42,14 @@ export async function onlinePrefs(): Promise<OnlinePrefs> {
   return { enabled: o.enabled !== false, sources: o.sources ?? [], wifiOnly: o.wifiOnly === true, skipRestricted: o.skipRestricted !== false, twins: o.twins !== false };
 }
 let prefsNow: OnlinePrefs = { enabled: true, sources: [], wifiOnly: false, skipRestricted: true, twins: true };
-/** The sources to ask, in the user's order (any not in his list after, on); those he turned off left out. */
+/** The sources to ask, in the user's order (any not in his list after, on); those he turned off left out. A source
+ *  whose files are split per script is asked after every other: a whole file is taken first wherever one exists. */
 export function orderedSources(p: Pick<OnlinePrefs, 'sources'>, all: SourceDef[]): SourceDef[] {
   const byId = new Map(all.map((s) => [s.id, s])); const out: SourceDef[] = []; const seen = new Set<string>();
   for (const s of p.sources) { const d = byId.get(s.id); if (!d || seen.has(s.id)) continue; seen.add(s.id); if (s.on !== false) out.push(d); }
   for (const d of all) if (!seen.has(d.id)) out.push(d);
-  return out;
+  const split = (d: SourceDef) => d.kind === 'catalogue' && d.split === true;
+  return [...out.filter((d) => !split(d)), ...out.filter(split)];
 }
 
 const defaults = (): Deps => ({
@@ -118,7 +120,7 @@ function checkPlace(host: string, family?: string): { def: SourceDef; hosts: str
   const d = D();
   const own = (u: string | null, hosts: Set<string>): string | null => { if (!u) return null; try { const x = new URL(u); return /^https?:$/.test(x.protocol) && hosts.has(x.host.toLowerCase()) ? x.href : null; } catch { return null; } };
   for (const def of d.sources) {
-    if (def.kind === 'catalogue') continue;
+    if (def.kind === 'catalogue' || def.kind === 'index') continue;
     const origin = d.origins[def.id] ?? def.origin; let mine = ''; try { mine = new URL(origin).host.toLowerCase(); } catch { continue; }
     const hosts = new Set([mine, ...def.hosts.map((x) => x.toLowerCase())]); if (!hosts.has(host)) continue;
     let url = own(Q().checkUrl(host), hosts);
@@ -236,6 +238,14 @@ const RANK: FontState[] = ['skippedLicence', 'wrongFont', 'tooBig', 'unsupported
 
 /** The «not freely available» note for a family left not found, when a stand-in exists for it and they are on. */
 const noteOf = (family: string): Pick<FamilyState, 'note'> => (D().prefs().twins !== false && twinOf(family) ? { note: 'notFree' } : {});
+/** A family found nowhere told: in its stand-in when there is one (an open twin fetched, or the app's own Arabic font
+ *  for the faces bundledTwinOf lists — nothing fetched for those), else «not found». */
+async function notFound(family: string, tried: FamilyState['tried'], subsets?: string[]): Promise<{ state: FontState; fresh: boolean }> {
+  const tw = await standInFor(family, tried, subsets); if (tw) return tw;
+  const own = D().prefs().twins !== false ? bundledTwinOf(family) : null;
+  if (own) { tell({ family, state: 'replaced', twin: own, note: 'notFree', tried }); return { state: 'replaced', fresh: false }; }
+  tell({ family, state: 'notFound', ...noteOf(family), tried }); return { state: 'notFound', fresh: false };
+}
 
 async function oneFamily(family: string, force: boolean, subsets?: string[]): Promise<{ state: FontState; fresh: boolean }> {
   const d = D(); const q = Q(); const key = normFamily(family); const p = d.prefs();
@@ -243,9 +253,11 @@ async function oneFamily(family: string, force: boolean, subsets?: string[]): Pr
   if (await d.store.has(family)) { await d.store.touch(family); tell({ family, state: 'present', tried }); return { state: 'present', fresh: false }; }
   const miss = force ? null : q.missOf(key);
   if (miss) {
-    if (miss.state === 'notFound' || miss.state === 'replaced') { const tw = await standInFor(family, tried, subsets); if (tw) return tw; tell({ family, state: 'notFound', ...noteOf(family), tried }); return { state: 'notFound', fresh: false }; }
+    if (miss.state === 'notFound' || miss.state === 'replaced') return notFound(family, tried, subsets);
     tell({ family, state: miss.state as FontState, tried }); return { state: miss.state as FontState, fresh: false };
   }
+  // (A family never fetched: not asked of any source.)
+  if (isBlocked(family)) return notFound(family, tried, subsets);
   if (!d.online() || (p.wifiOnly && d.isPhone() && d.metered())) { tell({ family, state: 'offline', tried }); return { state: 'offline', fresh: false }; }
   tell({ family, state: 'searching', tried });
   const net = q.gate(await d.net()); let needsUser = false; let pausedHost = '';
@@ -272,7 +284,7 @@ async function oneFamily(family: string, force: boolean, subsets?: string[]): Pr
   const state = RANK.find((s) => seen.has(s)) ?? 'notFound';
   q.setMiss(key, state);
   // (Every source said «not found»: an open stand-in, when there is one and it can be drawn for this family alone.)
-  if (state === 'notFound') { const tw = await standInFor(family, tried, subsets); if (tw) return tw; tell({ family, state, ...noteOf(family), tried }); return { state, fresh: false }; }
+  if (state === 'notFound') return notFound(family, tried, subsets);
   tell({ family, state, tried });
   return { state, fresh: false };
 }
@@ -281,7 +293,7 @@ async function oneFamily(family: string, force: boolean, subsets?: string[]): Pr
  *  take it for this family alone, and the stand-in here or fetched now (as any family: the sources in order). The row
  *  then says «replaced by», with the note. Null: none used. */
 async function standInFor(family: string, tried: FamilyState['tried'], subsets?: string[]): Promise<{ state: FontState; fresh: boolean } | null> {
-  const d = D(); const twin = twinOf(family); if (!twin || d.prefs().twins === false || normFamily(twin) === normFamily(family)) return null;
+  const d = D(); const twin = twinOf(family); if (!twin || isBlocked(twin) || d.prefs().twins === false || normFamily(twin) === normFamily(family)) return null;
   if (!d.standIn) return null;
   const r = await Q().job(normFamily(twin), () => oneFamily(twin, false, subsets)).catch(() => ({ state: 'failed' as FontState, fresh: false }));
   if (r.state !== 'saved' && r.state !== 'present') return null;

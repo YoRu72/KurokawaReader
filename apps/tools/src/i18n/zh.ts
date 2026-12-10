@@ -4234,6 +4234,8 @@ export const zh: Partial<Strings> = {
   fnFindHintSheet: "在线查找本字幕所用而设备上没有的字体。",
   fnSources: "来源",
   fnSourcesHint: "按此顺序询问，使用第一个找到的来源。",
+  fnForArabic: "阿拉伯文",
+  fnForLatin: "拉丁文",
   fnSourceN: "来源 {n}",
   fnUp: "上移",
   fnDown: "下移",
