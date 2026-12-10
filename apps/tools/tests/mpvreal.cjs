@@ -66,6 +66,9 @@ function assFontsSection(file, name) {
   for (const a of O.PC_ALLOWED_ARGS) ok(`computer: mpv takes ${a}`, !cliErr([a]), cliErr([a]));
   ok('computer: every setting on at once (pcMpvArgs) taken', !cliErr(O.pcMpvArgs({ hwdec: 'hwcopy', deband: true, gpuNext: true, yuv420p: true, matchRefresh: true, mpvAssPlain: true, mpvAssRes: 'video', mpvAssScale: true })));
   ok('computer: the font argument (pcFontArgs) taken', !cliErr(O.pcFontArgs(UTHMAN)));
+  // (The music engine's core — desktop-tauri mpvwin/music.rs audio_rows and its start: sound only, ReplayGain, ceiling, exclusive output.)
+  { const musicArgs = ['--video=no', '--force-window=no', '--keep-open=no', '--replaygain=album', '--replaygain-clip=no', '--replaygain-preamp=0', '--replaygain-fallback=0', '--volume-max=600', '--audio-exclusive=no', '--audio-device=auto', '--cache-secs=30', '--network-timeout=30'];
+    ok('music engine: every option its core is given is taken', !cliErr(musicArgs), cliErr(musicArgs)); }
   const pcAll = O.mpvDecoding('pc', { hwdec: 'hwfirst', deband: true, gpuNext: true, yuv420p: true, matchRefresh: true, mpvAssPlain: true, mpvAssRes: 'video', mpvAssScale: true });
   const lost = Object.keys(pcAll).filter((k) => !Object.keys(O.openOptionsOnly(pcAll)).includes(k));
   ok('computer: every decoding option mpvDecoding(\'pc\') gives is one mpv may take at open (openOptionsOnly keeps it)', !lost.length, lost);
