@@ -224,12 +224,13 @@ pub fn gif_installed() -> Option<String> {
     }
     std::fs::read_to_string(dirs().packs.join(GIF_PACK).join(vt::PACK_MARKER)).ok().map(|t| t.trim().to_string())
 }
-/// The «mpv» pack — libmpv-2.dll, the in-app player's mpv (mpvwin.rs loads it from here): beside the program in a
-/// portable copy, else in the packs folder.
+/// The «mpv» pack — libmpv-2.dll, the in-app player's mpv (mpvwin.rs loads it from here): beside the program (mpv/) in a
+/// portable copy or where the installer put it, else in the packs folder (an older copy, or the DLL deleted: mended there).
 pub fn mpv_pack_dir() -> PathBuf {
     let exe = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
-    let portable = !crate::vtools::selftest_run() && exe.as_ref().is_some_and(|d| d.join(kt_core::mpvrules::PORTABLE_MARKER).is_file());
-    kt_core::mpvrules::mpv_pack_dir(exe.as_deref(), &dirs().packs, portable)
+    let beside = !crate::vtools::selftest_run()
+        && exe.as_ref().is_some_and(|d| d.join(kt_core::mpvrules::PORTABLE_MARKER).is_file() || d.join("mpv").join(kt_core::mpvrules::DLL_NAME).is_file());
+    kt_core::mpvrules::mpv_pack_dir(exe.as_deref(), &dirs().packs, beside)
 }
 fn pack_mpv() -> PathBuf {
     mpv_pack_dir().join(kt_core::mpvrules::DLL_NAME)

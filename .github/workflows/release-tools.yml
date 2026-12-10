@@ -436,6 +436,12 @@ jobs:
           workspaces: 'apps/tools/desktop-tauri/src-tauri -> target'
           key: release-${{ matrix.target }}
       # (aria2c as the Electron build gets it, and 7-Zip from 7zip-bin.)
+      # (mpv ships with the Windows program: the pinned libmpv-2.dll, its SOURCE.txt and marker into desktop-tauri/mpv/,
+      # which the installer and the portable zip carry as mpv/ — mpv-pack.cjs, the same build and SHA-256 as the pack.)
+      - name: mpv for the bundle
+        if: runner.os == 'Windows'
+        working-directory: apps/tools/desktop
+        run: node mpv-pack.cjs --bundle ../desktop-tauri/mpv && ls -la ../desktop-tauri/mpv
       - name: aria2c and 7-Zip for the bundle
         working-directory: apps/tools/desktop
         run: |
@@ -496,8 +502,9 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             cp target/release/bundle/nsis/*-setup.exe "out/KurokawaTools-$V-windows-x64-setup.exe"
             p="$RUNNER_TEMP/kt-portable"; mkdir -p "$p"; cp target/release/kurokawa-tools.exe "$p/Kurokawa Tools.exe"
-            for r in aria2 7zip; do [ -d "target/release/$r" ] && cp -r "target/release/$r" "$p/"; done
+            for r in aria2 7zip mpv; do [ -d "target/release/$r" ] && cp -r "target/release/$r" "$p/"; done
             echo 'This copy is portable: it never updates itself. Download the new portable zip from the release page.' > "$p/KurokawaTools.portable"
+            test -s "$p/mpv/libmpv-2.dll" || { echo '::error::mpv/libmpv-2.dll is not in the portable copy'; exit 1; }
             (cd "$p" && 7z a -tzip -mx=7 "$GITHUB_WORKSPACE/apps/tools/desktop-tauri/src-tauri/out/KurokawaTools-$V-windows-x64-portable.zip" . > /dev/null)
           fi
           ls -la out

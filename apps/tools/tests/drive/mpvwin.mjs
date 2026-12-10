@@ -162,7 +162,7 @@ async function main(exe) {
   }
   await step('home (desktop picture)', async () => ({ shot: (await shot('home')).file }), false);
   await step('mpvAvailable (libmpv-2.dll beside the exe)', async () => { const av = await ev(() => window.kurokawaTools.mpvAvailable()); must(av && av.available, JSON.stringify(av)); return { note: JSON.stringify(av) }; });
-  await settings({ pcEngine: 'mpv' });
+  await settings({});
   await toFiles();
   let played = await step('open in mpv → first frame', async () => {
     await openVideo();
@@ -365,7 +365,7 @@ async function packPhase(exe, packDir) {
   await step('pack: launch without libmpv-2.dll (loopback release)', async () => { await launch(exe, 'pack', `window.__KT_TEST_PACKS_BASE__ = ${JSON.stringify(baseUrl)};`); const av = await ev(() => window.kurokawaTools.mpvAvailable()); const st = await ev(() => window.kurokawaTools.packStatus()); must(!av.available, 'mpv already available: ' + JSON.stringify(av)); return { note: `mpvAvailable ${JSON.stringify(av)}; packStatus ${JSON.stringify(st)}` }; });
   if (!app) { stop(); return; }
   // (One reload for the settings; after that only the address changes — a reload would lose the page's side of a download.)
-  await settings({ pcEngine: 'mpv' });
+  await settings({});
   await ev(() => { location.hash = '#/settings/player/decoding'; location.reload(); }); await sleep(2000);
   await app.page.waitForFunction(() => !!window.kurokawaTools && !!document.querySelector('.nav-rail'), null, { timeout: 30000 });
   await ev(() => { window.__packProg = []; window.kurokawaTools.onPackProgress((p) => window.__packProg.push(p)); });
@@ -378,14 +378,13 @@ async function packPhase(exe, packDir) {
     must(/MB/.test(txt), 'no size: ' + txt);
     return { shot: s.file, note: txt };
   });
-  // (First play without the pack: the card offers it; Download; the server stops at 40 % and stays down — the card must
-  // say so (the shell tries 6 times, ~45 s), and «Not now» must leave the video to the web view's player.)
+  // (A play without libmpv-2.dll: the card fetches mpv's files at once; the server stops at 40 % and stays down — the card
+  // must say so (the shell tries 6 times, ~45 s), and «Not now» must leave nothing playing — never the web view's player.)
   cut = Math.floor(entry.size * 0.4); backAfter = 0;
-  await step('pack: first play → Download → server stops mid-way → message, web engine plays', async () => {
+  await step('pack: play without mpv → fetched at once → server stops mid-way → message, nothing plays', async () => {
     await toFiles(false); await openVideo();
     await app.page.waitForSelector('.get-card', { timeout: 20000 });
     const s0 = await shot('pack-first-play-card');
-    await app.page.click('.get-card .btn.primary');
     await app.page.waitForFunction(() => (window.__packProg || []).length > 0, null, { timeout: 30000 });
     const t0 = Date.now();
     await app.page.waitForFunction(() => { const e = document.querySelector('.get-card .get-status'); return e && !e.hidden && e.textContent.trim(); }, null, { timeout: 150000 }).catch(() => null);
@@ -393,14 +392,15 @@ async function packPhase(exe, packDir) {
     const msg = await ev(() => { const e = document.querySelector('.get-card .get-status'); return e && !e.hidden ? e.textContent.trim() : ''; });
     const s1 = await shot('pack-cut-message'); const ct = await cardText();
     await ev(() => { const b = document.querySelector('.get-card .btn.text'); if (b) b.click(); });
-    await app.page.waitForFunction(() => { const v = document.querySelector('.kt-player video'); return v && v.currentTime > 0.5; }, null, { timeout: 30000 }).catch(() => null);
-    const web = await ev(() => { const v = document.querySelector('.kt-player video'); return v ? { t: v.currentTime, paused: v.paused, mpv: document.documentElement.classList.contains('kt-mpv-on') } : null; });
-    const ts = await toasts(); await sleep(800); const s2 = await shot('pack-cut-web-plays');
+    await sleep(2500);
+    const after = await ev(() => ({ player: !!document.querySelector('.kt-player'), video: !!document.querySelector('.kt-player video:not(.kt-mpv-video)') }));
+    const ts = await toasts(); const s2 = await shot('pack-cut-nothing-plays');
     await closePlayer();
     must(server === null, 'the server was not cut');
     must(msg, `no message on the card ${waited} s after the cut (card: ${ct})`);
-    must(web && web.t > 0.5 && !web.mpv, 'the web engine does not play: ' + JSON.stringify(web));
-    return { shot: [s0.file, s1.file, s2.file].join(', '), note: `message after ${waited} s: ${JSON.stringify(msg)}; toasts ${JSON.stringify(ts)}; web ${JSON.stringify(web)}` };
+    must(!after.player && !after.video, 'something played without mpv: ' + JSON.stringify(after));
+    must(/mpv's files are missing/.test(ts), 'not said that mpv\'s files are missing: ' + JSON.stringify(ts));
+    return { shot: [s0.file, s1.file, s2.file].join(', '), note: `message after ${waited} s: ${JSON.stringify(msg)}; toasts ${JSON.stringify(ts)}` };
   });
   // (Settings → Download; the server stops at 40 % and is back 4 s later: the shell's next try asks for the rest (Range),
   // the SHA-256 is checked, the row says «ready».)

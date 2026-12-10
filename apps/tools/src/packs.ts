@@ -74,9 +74,9 @@ export async function packOfferSize(n: PackName): Promise<number | null> { try {
 export async function gifCredit(): Promise<{ name: string; source: string; licence: string; tag?: string; commit?: string }> { try { return (await readManifest()).credits?.gif ?? GIF_ADDON_CREDIT; } catch { return GIF_ADDON_CREDIT; } }
 
 /** The packs among `names` that have to be fetched, with where from and how big (null: nothing to fetch). */
-export async function packsToFetch(names: PackName[]): Promise<{ n: PackName; e: Awaited<ReturnType<typeof entryFor>> }[]> {
+export async function packsToFetch(names: PackName[], force = false): Promise<{ n: PackName; e: Awaited<ReturnType<typeof entryFor>> }[]> {
   const st = await statusKept(); if (!st) return [];
-  const need = await missing(names.filter((n) => packNames().includes(n)), st); if (!need.length) return [];
+  const want = names.filter((n) => packNames().includes(n)); const need = force ? want : await missing(want, st); if (!need.length) return [];
   // (The mpv pack is the player's better engine, not a must: a release or a phone without it plays with the web view.
   // The High-quality GIF add-on likewise: without it GIFs are made by the app's own encoder.)
   const got = await Promise.all(need.map(async (n) => { try { return { n, e: await entryFor(n, st) }; } catch (err) { if (n === 'mpv' || n === 'gif' || n === 'shaders') return null; throw err; } }));
@@ -104,9 +104,9 @@ export async function fetchPacks(list: { n: PackName; e: Awaited<ReturnType<type
   } finally { runningPack = null; setNow(null); forgetStatus(); if (typeof off === 'function') off(); else off.remove(); }
 }
 /** Makes sure the packs are here: the download card offers them (with their size) and shows them coming. */
-export async function ensurePacks(names: PackName[], why: string, opts: { start?: boolean } = {}): Promise<boolean> {
+export async function ensurePacks(names: PackName[], why: string, opts: { start?: boolean; /** Fetched again even when the one here looks current (a damaged mpv). */ force?: boolean } = {}): Promise<boolean> {
   let list: Awaited<ReturnType<typeof packsToFetch>>;
-  try { list = await packsToFetch(names); } catch (e) { toast(t('packUnavailable', { why: String((e as Error).message ?? e) }), 'error', 7000); return false; }
+  try { list = await packsToFetch(names, opts.force); } catch (e) { toast(t('packUnavailable', { why: String((e as Error).message ?? e) }), 'error', 7000); return false; }
   if (!list.length) return true;
   const { getCard } = await import('./ui/getCard');
   return getCard({ icon: 'download', title: list.map((x) => packLabel(x.n)).join(' + '), why: `${why} ${t('packWhyShort')}`, steps: list.map((x) => ({ label: packLabel(x.n), size: x.e.size })), run: (p) => fetchPacks(list, p), cancel: cancelPack, start: opts.start });
