@@ -62,7 +62,7 @@ export async function installAndSay(list: StoredFont[]): Promise<string> { retur
 function stateWords(s: N.FamilyState): string {
   switch (s.state) {
     case 'searching': return t('fnSearching');
-    case 'saved': case 'present': return s.source ? fetchedLine(s.source, s.licence) : t('fontsAtApp');
+    case 'saved': case 'present': return s.source ? fetchedLine(s.source, s.licence) + (s.arabicIn ? ` · ${t('fnArabicIn', { x: s.arabicIn })}` : '') : t('fontsAtApp');
     // (A stand-in drawn in its place — never silently; the note says why.)
     case 'replaced': return t('fnReplaced', { x: s.twin ?? '' });
     case 'notFound': return s.note ? `${t('fnNotFound')} · ${t('fnNotFree')}` : t('fnNotFound');
@@ -134,22 +134,24 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
     const r = o.report(); if (!sh.el.isConnected) return;
     if (!r) { count.textContent = ''; list.replaceChildren(); return; }
     const rows = fontRowsOf(r); count.textContent = t('fontsForSub', { n: localDigits(foundOf(r).found), m: localDigits(rows.length) });
-    const on = enabled();
+    const on = enabled(); const checkShown = new Set<string>();
     list.replaceChildren(...rows.map((x) => {
       const st = N.stateOf(x.name); const kept = stored.get(norm(x.name));
-      const fetched = kept && x.place !== 'missing' ? fetchedLine(kept.source, kept.licence) : st && (st.state === 'saved' || (st.state === 'present' && st.source)) ? stateWords(st) : '';
+      const fetched = kept && x.place !== 'missing' ? fetchedLine(kept.source, kept.licence) + (st?.arabicIn ? ` · ${t('fnArabicIn', { x: st.arabicIn })}` : '') : st && (st.state === 'saved' || (st.state === 'present' && st.source)) ? stateWords(st) : '';
       // (Where it is; for a missing one, the fallback drawn and, beneath, what the online search made of it.)
       const twin = x.place === 'missing' && !fetched && st?.state === 'replaced';
       const where = fetched ? (mode === 'windows' && kept && inst.has(kept.sha256) ? `${fetched} · ${t('fnInstalled')}` : fetched) : twin ? stateWords(st!) : word(x.place);
       const net = x.place === 'missing' && st && !fetched ? st.state : fetched ? 'saved' : '';
-      const lineText = st ? (twin ? t('fnNotFree') : stateWords(st)) : '';
+      const lineText = st ? (twin ? (st.note === 'notFree' ? t('fnNotFree') : '') : stateWords(st)) : '';
       const line = x.place === 'missing' && st && !fetched ? h('small', { class: 'kt-fontdet-net', dir: 'auto', title: lineText }, st.state === 'searching' ? ring() : null, h('span', null, lineText)) : null;
       let act: HTMLElement | null = null;
       if (kept && fetched) {
         act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-remove', onclick: () => void remove(kept) }, icon('trash'), t('remove'));
         if (mode) { const more = iconButton('more', t('fnMore'), (e) => menu(kept, e)); more.dataset.act = 'fn-more'; more.classList.add('kt-fn-more'); act = h('div', { class: 'kt-fn-acts' }, act, more); }
       }
-      else if (x.place === 'missing' && on && st?.state === 'needsUser' && st.host && !fetched && (isPhone() || hasCheckWindow())) { const host = st.host; act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-check', onclick: () => void (isPhone() ? check(x.name, host) : checkPc(x.name, host)) }, icon('external'), t('fnOpenCheck')); }
+      // (One «Open the check» per source: every family waiting on it is asked again once the user has passed it.)
+      else if (x.place === 'missing' && on && st?.state === 'needsUser' && st.host && !fetched && checkShown.has(st.host)) act = h('small', { class: 'kt-fn-above', dir: 'auto' }, t('fnCheckAbove'));
+      else if (x.place === 'missing' && on && st?.state === 'needsUser' && st.host && !fetched && (isPhone() || hasCheckWindow())) { const host = st.host; checkShown.add(host); act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-check', onclick: () => void (isPhone() ? check(x.name, host) : checkPc(x.name, host)) }, icon('external'), t('fnOpenCheck')); }
       else if (x.place === 'missing' && on && st && st.state !== 'searching' && !fetched) act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-again', onclick: () => again(x.name) }, icon('refresh'), t('fnSearchAgain'));
       const bad = x.place === 'missing' && !fetched && (!st || ['notFound', 'failed', 'wrongFont', 'unsupported'].includes(st.state));
       return h('li', { class: 'kt-fontdet-row' + (bad ? ' missing' : '') + (act ? ' has-act' : ''), 'data-place': x.place, 'data-net': net || null, 'data-family': x.name },

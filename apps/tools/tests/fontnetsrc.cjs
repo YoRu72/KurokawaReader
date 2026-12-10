@@ -22,12 +22,21 @@ function makeFont(family, o = {}) {
   let p = 6 + names.length * 12; for (const s of strs) { s.copy(name, p); p += s.length; }
   const os2 = Buffer.alloc(96); os2.writeUInt16BE(4, 0); os2.writeUInt16BE(o.weight || 400, 4); os2.writeUInt16BE(o.italic ? 1 : 0x40, 62); os2.writeUInt16BE(800, 74); os2.writeUInt16BE(200, 76);
   const head = Buffer.alloc(54); head.writeUInt32BE(0x00010000, 0); head.writeUInt32BE(0x5f0f3cf5, 12);
-  const tables = [['OS/2', os2], ['head', head], ['name', name], ...(o.fvar ? [['fvar', Buffer.alloc(16)]] : [])].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const tables = [['OS/2', os2], ['head', head], ['name', name], ...(o.fvar ? [['fvar', Buffer.alloc(16)]] : []), ...(o.cps ? [['cmap', cmap4(o.cps)]] : [])].sort((a, b) => (a[0] < b[0] ? -1 : 1));
   const dir = Buffer.alloc(12 + tables.length * 16); dir.writeUInt32BE(0x00010000, 0); dir.writeUInt16BE(tables.length, 4);
   let at = dir.length; const bodies = [];
   tables.forEach(([tag, data], i) => { const r = 12 + i * 16; dir.write(tag, r, 'latin1'); dir.writeUInt32BE(at, r + 8); dir.writeUInt32BE(data.length, r + 12); const padded = Buffer.alloc((data.length + 3) & ~3); data.copy(padded); bodies.push(padded); at += padded.length; });
   return Buffer.concat([dir, ...bodies, Buffer.alloc(o.pad || 64)]);
 }
+/** A cmap (Windows Unicode, format 4) mapping exactly these code points (one segment each, then the 0xFFFF end). */
+function cmap4(cps) {
+  const seg = [...new Set(cps)].sort((a, b) => a - b).map((c) => [c, c]).concat([[0xffff, 0xffff]]); const n = seg.length;
+  const sub = Buffer.alloc(16 + n * 8); sub.writeUInt16BE(4, 0); sub.writeUInt16BE(sub.length, 2); sub.writeUInt16BE(n * 2, 6);
+  seg.forEach(([a, z], i) => { sub.writeUInt16BE(z, 14 + i * 2); sub.writeUInt16BE(a, 16 + n * 2 + i * 2); sub.writeInt16BE(a === 0xffff ? 1 : ((i + 1 - a) << 16) >> 16, 16 + n * 4 + i * 2); });
+  const head = Buffer.alloc(12); head.writeUInt16BE(1, 2); head.writeUInt16BE(3, 4); head.writeUInt16BE(1, 6); head.writeUInt32BE(12, 8);
+  return Buffer.concat([head, sub]);
+}
+const LATIN = [...'AHamburg'].map((c) => c.charCodeAt(0)); const ARABIC = [0x627, 0x628, 0x62a, 0x644, 0x645, 0x64a, 0x631, 0x62d];
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return (b) => { let c = 0xffffffff; for (const x of b) c = t[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }; })();
 /** A made-up zip: [name, bytes] entries, deflated. */
 function makeZip(entries) {
@@ -179,12 +188,12 @@ function makeZip(entries) {
   const backend = { add: async (f) => { const id = `f${++nid}`; mem.files.set(id, { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); return id; }, remove: async (id) => { mem.files.delete(id); }, ids: async () => new Set(mem.files.keys()), names: async () => [...mem.files.values()].flatMap((x) => M.familyNames(x.bytes)), read: async () => JSON.parse(JSON.stringify(mem.meta)), write: async (v) => { mem.meta = JSON.parse(JSON.stringify(v)); } };
   let prefs = { enabled: true, sources: [], wifiOnly: false, skipRestricted: true, twins: true };
   const split = { kind: 'catalogue', id: 'sp', label: 'sp', origin: `https://${IH}`, hosts: [IH], split: true, list: (f) => `/cat?family=${encodeURIComponent(f)}`, one: (id) => `/cat/${id}`, licenceOf: () => 'free' };
-  const setup = () => { ls.clear(); mem.files.clear(); mem.meta = []; asked.length = 0; M._configure({ net: async () => net, clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: [split, gen], prefs: () => prefs, onReady: () => undefined, online: () => true, metered: () => false, isPhone: () => false, familyNames: M.familyNames, capBytes: async () => 500 << 20, origins: {}, standIn: null }); };
+  const setup = () => { ls.clear(); mem.files.clear(); mem.meta = []; asked.length = 0; M._configure({ net: async () => net, clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: [split, gen], prefs: () => prefs, onReady: () => undefined, online: () => true, metered: () => false, isPhone: () => false, familyNames: M.familyNames, capBytes: async () => 500 << 20, origins: {}, standIn: null, scriptFace: async (ar) => (ar ? 'Arabic Face' : 'Latin Face'), arabicBytes: async () => new Uint8Array(makeFont('Stub Arabic', { cps: ARABIC })) }); };
   ok('order: a source of split files after the others, even when the user put it first', M.orderedSources({ sources: [{ id: 'sp', on: true }, { id: 'x1', on: true }] }, [split, gen]).map((s) => s.id).join() === 'x1,sp' && M.orderedSources({ sources: [{ id: 'sp', on: false }] }, [split, gen]).map((s) => s.id).join() === 'x1');
   prefs = { ...prefs, sources: [{ id: 'sp', on: true }, { id: 'x1', on: true }] }; setup(); r = await M.ensureFonts(['Alpha Made Up']); let st = M.stateOf('Alpha Made Up');
   ok(`engine: the whole-file source asked first, the split one not asked once it had it (${st.tried.map((x) => x.source)})`, r['Alpha Made Up'] === 'saved' && st.tried.map((x) => x.source).join() === 'x1' && !asked.some((a) => a.includes('/cat')), st);
   setup(); r = await M.ensureFonts(['Adobe Arabic']); st = M.stateOf('Adobe Arabic');
-  ok(`a commercial Arabic face found nowhere: «replaced» by the app's own Arabic font (${st.twin}), nothing fetched for it`, r['Adobe Arabic'] === 'replaced' && st.twin === M.UTHMAN_LABEL && st.note === 'notFree' && mem.files.size === 0, st);
+  ok(`a commercial Arabic face found nowhere: «replaced» by the app's own Arabic face (${st.twin}), nothing fetched for it`, r['Adobe Arabic'] === 'replaced' && st.twin === 'Arabic Face' && st.note === 'notFree' && mem.files.size === 0, st);
   ok('…the Arabic faces listed (Traditional Arabic, Simplified Arabic, Arabic Typesetting, Sakkal Majalla, Segoe UI Arabic); a Latin face not', ['Traditional Arabic', 'Simplified Arabic', 'Arabic Typesetting', 'Sakkal Majalla', 'Segoe UI Arabic', 'adobe arabic bold'].every((f) => M.Tw.bundledTwinOf(f) === M.UTHMAN_LABEL) && M.Tw.bundledTwinOf('Arial') === null && M.Tw.bundledTwinOf('Alpha Made Up') === null);
   prefs = { ...prefs, twins: false }; setup(); r = await M.ensureFonts(['Sakkal Majalla']); ok('…with stand-ins off: «not found»', r['Sakkal Majalla'] === 'notFound', r);
   prefs = { ...prefs, twins: true };
@@ -192,11 +201,67 @@ function makeZip(entries) {
   const never = ['a', 'm', 'i', 'r', 'i'].join(''); const NEVER = never[0].toUpperCase() + never.slice(1);
   route(IH, `/find?q=${NEVER}`, { body: JSON.stringify({ name: NEVER, files: ['/f/n.ttf'], licence: 'free' }) }); route(IH, '/f/n.ttf', { body: makeFont(NEVER) });
   setup(); r = await M.ensureFonts([NEVER, `${NEVER} Quran`]);
-  ok('a family never fetched: no source asked, no file kept, drawn in the app\'s own Arabic font', !asked.length && mem.files.size === 0 && r[NEVER] === 'replaced' && M.stateOf(NEVER).twin === M.UTHMAN_LABEL && r[`${NEVER} Quran`] === 'replaced', [r, asked]);
+  ok('a family never fetched: no source asked, no file kept, drawn in the app\'s own Arabic face', !asked.length && mem.files.size === 0 && r[NEVER] === 'replaced' && M.stateOf(NEVER).twin === 'Arabic Face' && r[`${NEVER} Quran`] === 'replaced', [r, asked]);
   route(IH, '/find?q=Chi%20Made%20Up', { body: JSON.stringify({ name: 'Chi Made Up', files: ['/f/chi.zip'], licence: 'free' }) });
   route(IH, '/f/chi.zip', { body: makeZip([['chi.ttf', makeFont('Chi Made Up', { id1: `${NEVER} Chi` })]]) });
   r = await fx(gen, 'Chi Made Up'); ok('…a file whose own names include it is never kept', r.result !== 'saved', r.result);
   ok('…and it is no open stand-in for anything', !Object.values({ a: M.Tw.twinOf('Times New Roman'), b: M.Tw.twinOf('Arial'), c: M.Tw.twinOf('Georgia') }).some((x) => x && M.Nm.isBlocked(x)));
+
+  // ---- the letters needed: a face that only shares the name is not taken while another source has the right one
+  route(IH, '/find?q=Omega%20Made%20Up', { body: JSON.stringify({ name: 'Omega Made Up', files: ['/f/omega-latin.ttf'], licence: 'free' }) }); route(IH, '/f/omega-latin.ttf', { body: makeFont('Omega Made Up', { cps: LATIN }) });
+  const arText = M.Nm.subsetsFor('[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,مرحبا');
+  r = await fx(gen, 'Omega Made Up', { subsets: arText }); ok('a Latin-only face for an Arabic line: «wrongFont» (letters missing), its file handed back apart', r.result === 'wrongFont' && r.why === 'script' && r.files?.length === 1, [r.result, r.why]);
+  r = await fx(gen, 'Omega Made Up', { subsets: ['latin'] }); ok('…the same face for a Latin line: taken', has(r, 'Omega Made Up'));
+  ok('letters read from the font\'s own map (format 4): Arabic there or not', M.Fx.covers(makeFont('X', { cps: [...LATIN, ...ARABIC] }), ['latin', 'arabic']) && !M.Fx.covers(makeFont('X', { cps: LATIN }), ['latin', 'arabic']) && M.Fx.covers(makeFont('X', { cps: ARABIC }), ['latin', 'arabic']) && M.Fx.covers(makeFont('X'), ['arabic']));
+  const IH2 = 'second.made-up.invalid';
+  const gen2 = { ...gen, id: 'x2', origin: `https://${IH2}`, hosts: [IH2] };
+  route(IH2, '/find?q=Omega%20Made%20Up', { body: JSON.stringify({ name: 'Omega Made Up', files: ['/f/omega-ar.ttf'], licence: 'free' }) }); route(IH2, '/f/omega-ar.ttf', { body: makeFont('Omega Made Up', { cps: [...LATIN, ...ARABIC] }) });
+  const setup2 = (srcs) => { ls.clear(); mem.files.clear(); mem.meta = []; asked.length = 0; M._configure({ net: async () => net, clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: srcs, prefs: () => ({ ...prefs, sources: [] }), onReady: () => undefined, online: () => true, metered: () => false, isPhone: () => false, familyNames: M.familyNames, capBytes: async () => 500 << 20, origins: {}, standIn: null, scriptFace: async (ar) => (ar ? 'Arabic Face' : 'Latin Face'), arabicBytes: async () => new Uint8Array(makeFont('Stub Arabic', { cps: ARABIC })) }); };
+  const arAss = '[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\fnOmega Made Up}مرحبا';
+  setup2([gen, gen2]); r = await M.ensureFonts(['Omega Made Up'], { text: arAss }); st = M.stateOf('Omega Made Up');
+  ok(`engine: the Latin-only face passed over, the next source's face with Arabic letters kept (${st.tried.map((x) => `${x.source}:${x.result}`)})`, r['Omega Made Up'] === 'saved' && st.source === 'x2' && [...mem.files.values()].every((x) => M.Fx.covers(x.bytes, ['arabic'])), st);
+  setup2([gen]); r = await M.ensureFonts(['Omega Made Up'], { text: arAss }); st = M.stateOf('Omega Made Up');
+  const kept = [...mem.files.values()];
+  ok(`…no source with the letters: the face kept for its Latin letters, the app's Arabic face joined under its name for the Arabic ones (${kept.map((x) => `${M.libassNames(x.bytes)[0]}:${os2(x.bytes)}`).join(' ')}; «${st.arabicIn}»)`, r['Omega Made Up'] === 'saved' && st.source === 'x1' && kept.length === 2 && kept.every((x) => M.libassNames(x.bytes)[0] === 'Omega Made Up') && kept.some((x) => M.Fx.covers(x.bytes, ['arabic']) && os2(x.bytes)[0] === 1000) && st.arabicIn === 'Arabic Face', st);
+  setup2([gen]); r = await M.ensureFonts(['Omega Made Up'], { text: '[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\fnOmega Made Up}Hello{\\fn}مرحبا' });
+  ok('…its own lines Latin (the Arabic in another face): taken as it is, nothing joined', r['Omega Made Up'] === 'saved' && mem.files.size === 1 && !M.stateOf('Omega Made Up').arabicIn, [r, mem.files.size]);
+  // ---- found nowhere: said by the script of its own lines
+  const two = '[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Sigma Ar Made Up,40\nStyle: Sign,Sigma Lat Made Up,40\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,مرحبا بكم A\nDialogue: 0,0:00:01.00,0:00:02.00,Sign,,0,0,0,,EXIT 3\n';
+  setup2([gen]); r = await M.ensureFonts(['Sigma Ar Made Up', 'Sigma Lat Made Up'], { text: two });
+  ok(`found nowhere: «replaced by» the face its lines are drawn in — Arabic lines (${M.stateOf('Sigma Ar Made Up').twin}), Latin ones (${M.stateOf('Sigma Lat Made Up').twin})`, r['Sigma Ar Made Up'] === 'replaced' && M.stateOf('Sigma Ar Made Up').twin === 'Arabic Face' && r['Sigma Lat Made Up'] === 'replaced' && M.stateOf('Sigma Lat Made Up').twin === 'Latin Face', r);
+  ok('a family\'s own lines: its styles and its \\fn runs', M.Nm.subsetsOfFamily(two, 'Sigma Lat Made Up').join() === 'latin' && M.Nm.arabicRuns(two, 'Sigma Ar Made Up') === true && M.Nm.arabicRuns(two, 'Sigma Lat Made Up') === false && M.Nm.arabicRuns(two, 'Nope') === null && M.Nm.subsetsOfFamily(arAss, 'Omega Made Up').includes('arabic'));
+  // ---- a weight in the name asked
+  ok('names: the family and the weight a name asks for', M.Nm.baseName('Roboto Medium') === 'Roboto' && M.Nm.baseName('29LT Bukra Bold') === '29LT Bukra' && M.Nm.baseName('AGA Cairo Regular') === 'AGA Cairo' && M.Nm.baseName('Franklin Gothic Medium Cond') === 'Franklin Gothic Medium Cond' && M.Nm.weightOf('Roboto Medium') === 500 && M.Nm.weightOf('Foo Extra Bold') === 800 && M.Nm.weightOf('AGA Cairo Regular') === null && M.Nm.weightOf('Cairo') === null);
+  route(IH, '/find?q=Rho%20Made%20Up', { body: JSON.stringify({ name: 'Rho Made Up', files: ['/f/rho.zip'], licence: 'free' }) });
+  route(IH, '/f/rho.zip', { body: makeZip([['Rho-Regular.ttf', makeFont('Rho Made Up')], ['Rho-Medium.ttf', makeFont('Rho Made Up', { id1: 'Rho Made Up Medium', weight: 500 })], ['Rho-Bold.ttf', makeFont('Rho Made Up', { weight: 700 })]]) });
+  asked.length = 0; r = await fx(gen, 'Rho Made Up Medium');
+  ok(`a weight in the name («… Medium»): asked as it is, then by its family; the face of that weight kept (${(r.files || []).map((f) => f.name)})`, r.result === 'saved' && r.files.length === 1 && r.files[0].name === 'Rho-Medium.ttf' && asked.some((a) => a.includes('Rho%20Made%20Up%20Medium')) && asked.some((a) => a.endsWith('q=Rho%20Made%20Up')), [r.result, asked]);
+  route(IH, '/find?q=Tau%20Made%20Up', { body: JSON.stringify({ name: 'Tau Made Up', files: ['/f/tau.zip'], licence: 'free' }) });
+  route(IH, '/f/tau.zip', { body: makeZip([['Tau-Light.ttf', makeFont('Tau Made Up', { id1: 'Tau Made Up Light', weight: 300 })], ['Tau-SemiBold.ttf', makeFont('Tau Made Up', { id1: 'Tau Made Up SemiBold', weight: 600 })], ['Tau-Black.ttf', makeFont('Tau Made Up', { id1: 'Tau Made Up Black', weight: 900 })]]) });
+  r = await fx(gen, 'Tau Made Up Medium');
+  ok('…no face named so: the nearest weight alone, renamed to the name asked', r.result === 'saved' && r.files.length === 1 && M.libassNames(r.files[0].bytes)[0] === 'Tau Made Up Medium' && os2(r.files[0].bytes)[0] === 600, r.files && r.files.map((f) => os2(f.bytes)));
+  // ---- one check for the whole subtitle: every family waiting on that host asked again after the user's «yes»
+  const CH = 'check.made-up.invalid'; let wall = true;
+  const page = { id: 'pg', label: 'pg', origin: `https://${CH}`, hosts: [CH], search: (n) => `/s/${encodeURIComponent(n)}`, pickResult: () => null, pickFile: () => null };
+  for (const f of ['Upsilon Ar Made Up', 'Phi Ar Made Up']) route(CH, `/s/${encodeURIComponent(f)}`, { status: 403, body: '<title>Just a moment...</title>' });
+  ls.clear(); asked.length = 0; M._configure({ net: async () => net, clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: [page], prefs: () => ({ ...prefs, sources: [] }), onReady: () => undefined, online: () => true, metered: () => false, isPhone: () => true, familyNames: M.familyNames, capBytes: async () => 500 << 20, origins: {}, standIn: null, scriptFace: async () => 'Arabic Face', arabicBytes: async () => null, pageView: async () => ({ open: async () => true }) });
+  r = await M.ensureFonts(['Upsilon Ar Made Up', 'Phi Ar Made Up']);
+  const firstAsks = asked.length;
+  ok(`a source's check met: its host paused, both families «needs you» on it (${firstAsks} asks, no more)`, r['Upsilon Ar Made Up'] === 'needsUser' && r['Phi Ar Made Up'] === 'needsUser' && firstAsks <= 2 && M.stateOf('Phi Ar Made Up').host === CH, [r, asked]);
+  for (const f of ['Upsilon Ar Made Up', 'Phi Ar Made Up']) delete routes[`${CH}/s/${encodeURIComponent(f)}`];
+  wall = false; await M.openCheck({ host: CH, family: 'Upsilon Ar Made Up', title: 'x', finished: async () => true });
+  ok(`…one check passed: both families asked again (${asked.slice(firstAsks).length} asks), neither waiting any more`, asked.slice(firstAsks).length === 2 && !wall && M.stateOf('Phi Ar Made Up').state !== 'needsUser' && M.stateOf('Upsilon Ar Made Up').state !== 'needsUser', [asked.slice(firstAsks), M.stateOf('Phi Ar Made Up')]);
+  // ---- a variable file kept aside while a later source is asked for static ones
+  route(IH, '/find?q=Psi%20Made%20Up', { body: JSON.stringify({ name: 'Psi Made Up', files: ['/f/psi-var.ttf'], licence: 'free' }) }); route(IH, '/f/psi-var.ttf', { body: makeFont('Psi Made Up', { fvar: true }) });
+  route(IH2, '/find?q=Psi%20Made%20Up', { body: JSON.stringify({ name: 'Psi Made Up', files: ['/f/psi-r.ttf', '/f/psi-b.ttf'], licence: 'free' }) }); route(IH2, '/f/psi-r.ttf', { body: makeFont('Psi Made Up') }); route(IH2, '/f/psi-b.ttf', { body: makeFont('Psi Made Up', { weight: 700 }) });
+  setup2([gen, gen2]); r = await M.ensureFonts(['Psi Made Up']); st = M.stateOf('Psi Made Up');
+  ok(`engine: a variable file (one default face, bold made up) kept aside; the static Regular and Bold of the next source taken (${st.source}, ${mem.files.size} files)`, r['Psi Made Up'] === 'saved' && st.source === 'x2' && mem.files.size === 2 && ![...mem.files.values()].some((x) => M.Fx.isVariable(x.bytes)), st);
+  setup2([gen]); r = await M.ensureFonts(['Psi Made Up']); st = M.stateOf('Psi Made Up');
+  ok('…no static file anywhere: the variable one kept', r['Psi Made Up'] === 'saved' && st.source === 'x1' && mem.files.size === 1, st);
+  // ---- g1: a CJK family straight to its static files (no metadata asked)
+  asked.length = 0; const cjk = M.Defs.INDEX_GF.direct('Noto Sans JP'); route(gh, cjk.files[0], { body: makeFont('Noto Sans JP') }); route(gh, cjk.files[1], { body: makeFont('Noto Sans JP', { weight: 700 }) });
+  r = await fx(G, 'Noto Sans JP'); ok(`g1: a CJK family's static Regular and Bold, asked straight (${asked.length} asks, no metadata)`, has(r, 'Noto Sans JP') && r.files.length === 2 && asked.length === 2 && !asked.some((a) => a.includes('METADATA')), asked);
+  ok('…not for other names', M.Defs.INDEX_GF.direct('Noto Sans') === null && M.Defs.INDEX_GF.direct('Noto Sans Arabic') === null);
 
   srv.close();
   console.log(`\nfontnetsrc: ${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);

@@ -108,7 +108,9 @@ const ctxOf = (br, kind) => br.newContext(kind === 'phone' ? { viewport: { width
 /** Controls closer than 8 px, overlapping, or smaller than the target, inside `sel`; buttons in one row of unequal width. */
 const layoutCheck = (p, sel, min) => p.evaluate(([sel, min]) => {
   const root = document.querySelector(sel); if (!root) return ['no ' + sel];
-  const els = [...root.querySelectorAll('button, input, [role="button"]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; });
+  // (A control scrolled out of its own box — the sources list scrolls in one — is not on screen: left out.)
+  const shown = (e, r) => { for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) { if (!/(auto|scroll|hidden)/.test(getComputedStyle(a).overflowY)) continue; const q = a.getBoundingClientRect(); if (r.bottom <= q.top + 1 || r.top >= q.bottom - 1) return false; } return true; };
+  const els = [...root.querySelectorAll('button, input, [role="button"]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && shown(e, r); });
   const bad = []; const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height }; };
   for (const e of els) { const b = box(e); const big = e.matches('input[type=checkbox]') ? b.h >= 28 : b.h >= min - 0.5 && b.w >= min - 0.5; if (!big) bad.push(`small ${e.className || e.tagName} ${Math.round(b.w)}x${Math.round(b.h)}`); }
   for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) { const a = box(els[i]), c = box(els[j]); const gx = Math.max(c.l - a.r, a.l - c.r), gy = Math.max(c.t - a.b, a.t - c.b); if (Math.max(gx, gy) < 7.5) bad.push(`close ${els[i].className || els[i].tagName} / ${els[j].className || els[j].tagName} ${Math.round(Math.max(gx, gy))}`); }
@@ -210,7 +212,7 @@ async function device(br, port, lang, kind) {
   if (!phone) {
     // (The PC check: the shell's window opened at the source's page; the file's address known → the sheet offers to send
     // the window there; «Fetch the font» → one navigation, to that address; the window closed → the sheet gone.)
-    const host = await p.evaluate(() => { const d = window.__ktFontNet.sourceDefs().find((x) => x.kind !== 'catalogue'); return new URL(d.origin).host; });
+    const host = await p.evaluate(() => { const d = window.__ktFontNet.sourceDefs().find((x) => (x.kind ?? 'page') === 'page'); return new URL(d.origin).host; });
     await p.evaluate((hh) => { const N = window.__ktFontNet; N._pause(hh, `https://${hh}/cedar-made-up-font-download.html`, `https://${hh}/wp-content/fonts/x/cedar-made-up.ttf`); N._tell({ family: 'Cedar Made Up', state: 'needsUser', host: hh, tried: [] }); }, host);
     await p.waitForTimeout(300); await click('.kt-fn-sheet [data-family="Cedar Made Up"] [data-act="fn-check"]');
     await p.waitForSelector('.kt-fn-fetch [data-act="fn-fetch-yes"]', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(500);
