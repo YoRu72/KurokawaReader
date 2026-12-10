@@ -452,7 +452,8 @@ export function openPlayer(src: PlayerSource): void {
   const canPreview = () => getPrefs().seekPreview && !!src.localPath && !(src.task?.kind === 'torrent' && src.task.state !== 'done') && canMakePreviews(src.localPath);
   let sheets: SpriteSheets | null = null;
   const ensurePreview = (): SeekPreview => { if (!preview) { preview = new SeekPreview(sheets, fmtTime, () => (video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9), chrome.pcSeek ? chrome.pcSeek.chapterLine : chapterName); bar.parentElement!.append(preview.el); } return preview; };
-  video.addEventListener('playing', () => window.setTimeout(() => { if (playerGone || sheets || !canPreview() || !(video.duration > 0)) return; sheets = new SpriteSheets(src.localPath!, video.duration); if (preview) { preview.dispose(); preview = null; } void sheets.start(video.currentTime, mayMakeNow); }, 2000), { once: true });
+  // (An HDR picture — mpv says PQ or HLG — tone-mapped in its previews, or they come out grey and washed.)
+  video.addEventListener('playing', () => window.setTimeout(async () => { if (playerGone || sheets || !canPreview() || !(video.duration > 0)) return; const hdr = !!mpv && /^(pq|hlg)$/.test((await mpv.get('video-dec-params/gamma').catch(() => null)) ?? ''); if (playerGone || sheets) return; sheets = new SpriteSheets(src.localPath!, video.duration, hdr); if (preview) { preview.dispose(); preview = null; } void sheets.start(video.currentTime, mayMakeNow); }, 2000), { once: true });
   // (No picture to show — a stream coming, one that needs headers, the setting off —: the time alone, in a bubble over the bar.)
   function hidePreview() { preview?.hide(); bubble.hidden = true; chrome.pcSeek?.pill(null); }
   // (The chapter under the pointer or the finger, named in the pill — only while the file has chapters.)

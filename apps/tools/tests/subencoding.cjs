@@ -46,5 +46,16 @@ const ARABIC_SRT = '1\n00:00:01,000 --> 00:00:03,000\nسلام\n';
   ok('a nested archive refused whole', (await refused(zip([['a.srt', one], ['more.zip', 'PK']]))) === 'nested-archive');
   files = await P.unpackSubtitle('x.zip', zip([['big.srt', 'x'.repeat(4 * 1024 * 1024 + 1)], ['ok.srt', one]]));
   ok('an SRT over 4 MB left out, the rest kept', files.length === 1 && files[0].name === 'ok.srt', files.map((f) => f.name));
+  // (Harbor's mpv.rs: a gzip read only up to the limit, another archive inside refused, what came out checked again; a download over 12 MB refused.)
+  const zlib = require('node:zlib');
+  const bomb = zlib.gzipSync(Buffer.alloc(33 * 1024 * 1024, 0x41));
+  const gzr = async (b) => { try { await P.unpackSubtitle('x.srt.gz', new Uint8Array(b)); return ''; } catch (e) { return e.reason ?? String(e); } };
+  ok('a gzip unpacking past 32 MB refused (read stops there)', (await gzr(bomb)) === 'inflated-limit');
+  ok('a gzip holding a zip refused (nested)', (await gzr(zlib.gzipSync(zip([['a.srt', one]])))) === 'nested-archive');
+  ok('a plain gzip subtitle opened', (await P.unpackSubtitle('a.srt.gz', new Uint8Array(zlib.gzipSync(Buffer.from(one))))).length === 1);
+  files = await P.unpackSubtitle('x.zip', zip([['inner.srt', zip([['a.srt', one]])], ['ok.srt', one]]));
+  ok('an entry named .srt that is itself an archive left out', files.length === 1 && files[0].name === 'ok.srt', files.map((f) => f.name));
+  const dl = (n) => { try { P.checkDownload(new Uint8Array(n)); return ''; } catch (e) { return e.reason; } };
+  ok('a download: 12 MB taken, one byte more refused', dl(12 * 1024 * 1024) === '' && dl(12 * 1024 * 1024 + 1) === 'network-limit');
   console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
 })();

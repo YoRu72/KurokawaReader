@@ -57,7 +57,7 @@ const AR = 'هذا النصل يملك ماضياً مظلماً'; const EN = 'T
         siblings: async () => Object.keys(text), readFile: async (f) => { if (text[f] !== undefined) return new TextEncoder().encode(text[f]).buffer; if (f === '/sys/fonts/Caladea-Bold.ttf') return bin(font64); throw new Error('none'); } },
       { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => undefined) });
       if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.player.hint', '1');
-        localStorage.setItem('kt.player', JSON.stringify({ autoSubs: false, resume: 'never', controlsTimeout: 30, subNoSystemFonts: noSys }));
+        localStorage.setItem('kt.player', JSON.stringify({ autoSubs: false, resume: 'never', controlsTimeout: 30, subNoSystemFonts: noSys, sysFontsOnce: true }));
         localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', playerPauseOverlay: false, subLangs: ['en'], onlineFonts: { enabled: online } })); }
     }, [assOf(o.font, o.text), !!o.sysFont, !!o.online, o.noSys !== false, font64]);
     await p.goto(`${BASE}/#/`); await p.waitForTimeout(800);
