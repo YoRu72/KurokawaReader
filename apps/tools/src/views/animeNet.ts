@@ -102,7 +102,7 @@ export interface LoadOpts<T> {
 }
 // (Each host keeps its strip and its box across loads: a retry, a refresh or a wait asks again for the same list into
 // what is already painted — kept on screen, updated in place — instead of a placeholder in its stead.)
-const slots = new WeakMap<HTMLElement, { note: Notice; box: HTMLElement; key?: string; shown: boolean }>();
+const slots = new WeakMap<HTMLElement, { note: Notice; box: HTMLElement; key?: string; shown: boolean; ctl?: AbortController }>();
 /** Runs the request into the host. Returns nothing: the caller's signal is the way to stop it. */
 export function netLoad<T>(o: LoadOpts<T>): void {
   // (The kept lists read into memory first — a moment, once a session —: the kept one is then painted in one go.)
@@ -112,8 +112,9 @@ export function netLoad<T>(o: LoadOpts<T>): void {
   const same = slot.shown && o.key !== undefined && slot.key === o.key; const sl = slot;
   sl.key = o.key; if (!same) sl.shown = false; if (!same || !sl.note.el.classList.contains('net-bar')) sl.note.clear();
   const { note, box } = sl;
-  const live = (): boolean => !o.signal.aborted && (o.live?.() ?? true);
-  const t0 = o.t0 ?? Date.now(); const ctl = new AbortController(); let done = false; let painted = false; let kept = false; let last: T | undefined;
+  const t0 = o.t0 ?? Date.now(); const ctl = new AbortController(); sl.ctl?.abort(); sl.ctl = ctl;
+  const live = (): boolean => !o.signal.aborted && sl.ctl === ctl && (o.live?.() ?? true);
+  let done = false; let painted = false; let kept = false; let last: T | undefined;
   const timers: number[] = [];
   const onAbort = () => { ctl.abort(); for (const x of timers) window.clearTimeout(x); }; o.signal.addEventListener('abort', onAbort);
   const stop = () => { done = true; o.signal.removeEventListener('abort', onAbort); window.removeEventListener('offline', onOffline); window.removeEventListener('online', onOnline); };
@@ -143,7 +144,7 @@ export function netLoad<T>(o: LoadOpts<T>): void {
   const had = o.seed !== undefined ? { v: o.seed } : o.held !== undefined ? { v: o.held } : o.key ? cached<T>(o.key) : null;
   // (A list fetched a short while ago: shown as it is, nothing asked, nothing said — coming back to a tab.)
   if (o.key && o.seed === undefined && o.held === undefined && had && restFor(o.key) && draw(had.v)) { stop(); return; }
-  if (had && draw(had.v)) { kept = o.seed === undefined; if (o.seed === undefined) note.refreshing(); else note.mirror(); } else if (same) painted = true; else box.replaceChildren(spinner());
+  if (had && draw(had.v)) { kept = o.seed === undefined; if (o.seed === undefined) note.refreshing(); else note.mirror(); } else if (same) painted = true; else if (!o.tries || !box.querySelector(':scope > .net-fail')) box.replaceChildren(spinner());
   let source: 'anilist' | 'mirror' = 'anilist';
   const net: al.HybridNet = { signal: ctl.signal, have: kept, mirrorSeed: o.seed, onSource: (s) => { source = s; if (s === 'mirror' && painted && !done) note.mirror(); },
     onWait: (n) => { if (!done && live() && painted && n > 0) note.refreshing(); } };
