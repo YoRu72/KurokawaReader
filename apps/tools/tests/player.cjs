@@ -58,13 +58,13 @@ const serve = () => http.createServer((req, res) => {
     check('…sized from the picture, its own font kept (600, line-height set)', g.size >= 15 && g.size <= 0.12 * picH + 15 && g.weight === '600' && g.lh !== 'normal');
     await p.setViewportSize({ width: 900, height: 520 }); await p.waitForTimeout(400);
   }
-  // Double taps on the right: +10, then +10 more (adding up in the ripple).
+  // Double taps on the right: +10, then +10 more (adding up in the oval).
   await p.evaluate(() => document.querySelector('.kt-video').pause()); await seek(0);
   const box = await p.$eval('.kt-stage', (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width * 0.92, y: r.top + r.height / 2 }; });
   await p.mouse.click(box.x, box.y); await p.waitForTimeout(60); await p.mouse.click(box.x, box.y); await p.waitForTimeout(120);
-  const t1 = await T(); const r1 = await p.$eval('.kt-ripple', (e) => (e.hidden ? '' : e.textContent));
+  const t1 = await T(); const r1 = await p.$eval('.kt-dtap', (e) => (e.hidden ? '' : e.textContent));
   await p.mouse.click(box.x, box.y); await p.waitForTimeout(150);
-  const r2 = await p.$eval('.kt-ripple', (e) => (e.hidden ? '' : e.textContent)); console.log('double tap:', t1.toFixed(1), r1, '→', r2);
+  const r2 = await p.$eval('.kt-dtap', (e) => (e.hidden ? '' : e.textContent)); console.log('double tap:', t1.toFixed(1), r1, '→', r2);
   check('a double tap on the right seeks ten seconds', t1 >= 9.5 && t1 <= 10.5 && /\+10s/.test(r1));
   check('tapping again adds up', /\+20s/.test(r2) || (await T()) >= 11.5);
   // The equaliser.
