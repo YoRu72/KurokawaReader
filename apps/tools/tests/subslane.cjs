@@ -34,6 +34,8 @@ const SUBS = {
     res.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webm': 'video/webm', '.wasm': 'application/wasm', '.woff2': 'font/woff2' }[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
   }).listen(0); const port = web.address().port; const br = await chromium.launch();
   const ctx = await br.newContext({ viewport: { width: 1280, height: 720 }, colorScheme: 'dark' });
+  // (Offline: a font the sign names, fetched from the web mid-test, would rightly redraw the sign in it.)
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
   await ctx.addInitScript(() => { if (location.protocol !== 'http:') return; if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', subLangs: ['ar', 'en'], lang: 'en', uiMode: 'dark' })); localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.pc.starter', '1'); });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   const sleep = (ms) => p.waitForTimeout(ms);
