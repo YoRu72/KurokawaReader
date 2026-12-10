@@ -297,11 +297,12 @@ async function oneFamily(family: string, force: boolean, subsets?: string[], ar?
   /** The files kept from one source, and the row told; null: the store refused them. */
   const keepFrom = async (def: SourceDef, host: string, r: FetchOutcome): Promise<{ state: FontState; fresh: boolean } | null> => {
     // (A face without the Arabic letters its lines need: the app's Arabic face joins it under the family's own name, at
-    // the heaviest weight so the family's own face still wins every letter it has — libass takes a missing letter from
+    // the heaviest weight libass reads as one (900: above it, libass 0.17 took the copy as the face a line starts in, so
+    // a Latin line's digits and punctuation were Uthman's) so the family's own face still wins every letter it has — libass takes a missing letter from
     // another face of the same family — and sized to its line box as the player's own set does (fontSet.ts).)
     let files = r.files ?? []; let arabicIn: string | undefined;
     if (subsets?.includes('arabic') && !files.some((f) => covers(f.bytes, ['arabic']))) {
-      const ab = await d.arabicBytes().catch(() => null); const S = ab ? await import('../fontSet') : null; const c = ab && S ? S.intoSet(ab, 0, family.trim(), (() => { const box = files[0] ? S.lineBox(files[0].bytes) : null; return box ? { scale: 1 / S.LATIN_BESIDE_UTHMAN, box } : undefined; })(), { weight: 1000, italic: false }) : null;
+      const ab = await d.arabicBytes().catch(() => null); const S = ab ? await import('../fontSet') : null; const c = ab && S ? S.intoSet(ab, 0, family.trim(), (() => { const box = files[0] ? S.lineBox(files[0].bytes) : null; return box ? { scale: 1 / S.LATIN_BESIDE_UTHMAN, box } : undefined; })(), { weight: 900, italic: false }) : null;
       if (c) { files = [...files, { name: S!.setFileName(9, `${family}-arabic`), bytes: c }]; arabicIn = (await d.scriptFace(true).catch(() => '')) || undefined; }
     }
     const s = await d.store.save(files, { family, source: def.id }).catch(() => ({ state: 'failed' as const, ids: [] }));
