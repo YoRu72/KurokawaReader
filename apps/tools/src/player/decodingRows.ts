@@ -6,7 +6,7 @@ import { getSettings, updateSettings } from '../settings';
 import { t, formatBytes, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { getPrefs } from './prefs';
-import { DECODING_ROWS, PC_WINDOWS_ROWS, HWDEC_CHOICES, decodingIsDefault, decodingOf, hwdecFor, type DecodingKey, type Hwdec } from './mpvOptions';
+import { DECODING_ROWS, PC_WINDOWS_ROWS, TONE_MAPPINGS, HWDEC_CHOICES, decodingIsDefault, decodingOf, hwdecFor, type DecodingKey, type Hwdec } from './mpvOptions';
 import { setDecoding, resetDecoding, restoreDecoding } from './decodingState';
 
 const toggle = (key: DecodingKey, label: string, on: boolean, set: (v: boolean) => void, hint?: string, disabled = false): HTMLElement => h('label', { class: 'row switch-row', 'data-dec': key }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, disabled, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
@@ -48,6 +48,10 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
     else if (k === 'yuv420p') rows.push(toggle(k, t('decYuv'), d.yuv420p, (v) => set({ yuv420p: v }), t('decYuvHint')));
     else if (k === 'matchRefresh') rows.push(toggle(k, t('decRefresh'), d.matchRefresh, (v) => set({ matchRefresh: v }), t(pc ? 'decRefreshHintPc' : 'decRefreshHintPhone')));
     else if (k === 'deband') rows.push(toggle(k, t('decDeband'), d.deband, (v) => set({ deband: v }), t('decDebandHint')));
+    else if (k === 'mpvQuality') rows.push(row(k, t('decQuality'), pickButton(t('decQuality'), [['performance', t('decQualityPerf'), t('decQualityPerfHint')], ['balanced', t('decQualityBal'), t('decQualityBalHint')], ['quality', t('decQualityMax'), t('decQualityMaxHint')]], d.mpvQuality, (v) => set({ mpvQuality: v as 'performance' | 'balanced' | 'quality' }), t('close')), t(d.mpvQuality === 'performance' ? 'decQualityPerfHint' : d.mpvQuality === 'quality' ? 'decQualityMaxHint' : 'decQualityBalHint')));
+    else if (k === 'toneMapping') { const lab: Record<string, string> = { '': t('decToneAuto'), 'bt.2390': t('decToneRef'), hable: t('decToneHable'), mobius: t('decToneMobius'), reinhard: t('decToneReinhard'), spline: t('decToneSpline') };
+      rows.push(row(k, t('decTone'), pickButton(t('decTone'), TONE_MAPPINGS.map((v) => [v || 'auto', lab[v]] as [string, string]), d.toneMapping || 'auto', (v) => set({ toneMapping: (v === 'auto' ? '' : v) as typeof d.toneMapping }), t('close')), t('decToneHint'))); }
+    else if (k === 'sdrBoost') rows.push(toggle(k, t('decSdrBoost'), d.sdrBoost, (v) => set({ sdrBoost: v }), t('decSdrBoostHint')));
     else if (k === 'hdrToSdr') rows.push(toggle(k, t('decHdrToSdr'), d.hdrToSdr, (v) => set({ hdrToSdr: v }), t('decHdrToSdrHint')));
     else if (k === 'displayPanel') rows.push(row(k, t('decPanel'), pickButton(t('decPanel'), [['auto', t('decPanelAuto')], ['oled', 'OLED'], ['lcd', 'LCD']], d.displayPanel, (v) => set({ displayPanel: v as 'auto' | 'oled' | 'lcd' }), t('close')), t('decPanelHint')));
     else if (k === 'rtxHdr') rows.push(toggle(k, t('decRtxHdr'), d.rtxHdr && !d.hdrToSdr, (v) => set({ rtxHdr: v }), t('decRtxHdrHint'), d.hdrToSdr));

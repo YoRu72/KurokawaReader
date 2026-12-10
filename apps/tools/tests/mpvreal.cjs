@@ -79,6 +79,11 @@ function assFontsSection(file, name) {
   if (argv.includes('--harbor')) for (const [k, v, e] of hRows) console.log(`  ${e ? 'NO ' : 'yes'} --${k}=${v}${e ? `  (${e})` : ''}`);
   ok('Harbor: every cross-platform option is taken (only Windows/GPU-only ones may not be)', rejected.every((r) => ['gpu-api', 'd3d11-flip', 'media-controls', 'background', 'background-color'].includes(r[0])), rejected);
 
+  // (A computer's picture rows as mpv.conf lines — mpvOptions.ts pcVideo: the profiles, the curve, SDR boost, OLED —, each taken.)
+  { const lines = [...new Set([...O.QUALITY_LINES.performance, ...O.QUALITY_LINES.quality, ...O.TONE_MAPPINGS.filter(Boolean).map((v) => O.pcVideo({ toneMapping: v }, true).lines.find((l) => l.startsWith('tone-mapping='))), ...O.pcVideo({ sdrBoost: true, displayPanel: 'oled' }, true).lines])];
+    const bad = lines.map((l) => [l, cliErr([`--${l}`])]).filter((x) => x[1]);
+    ok(`computer: every picture line pcVideo can give is taken (${lines.length})`, !bad.length && lines.includes('inverse-tone-mapping=yes') && lines.includes('target-contrast=inf'), bad); }
+
   // ---- 3. the page's mpvVideo on real mpv
   const m = await L.startMpv(BIN, BASE);
   const plug = await L.mpvPlug(m, O.MPV_OPEN_OPTIONS);

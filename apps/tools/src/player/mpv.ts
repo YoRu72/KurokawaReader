@@ -34,7 +34,7 @@ type Plug = {
   addListener(ev: 'mpv', fn: (e: Ev) => void): Promise<{ remove(): void }>;
 };
 /** (A computer) the shell's own open fields (mpvOptions.ts pcVideo); `lines` go before the reader's mpv.conf. */
-export interface PcOpen { hdrToSdr: boolean; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; shaders?: string[]; lines?: string[]; /** The sound output ('' : the system's). */ audioDevice?: string; windows?: boolean }
+export interface PcOpen { hdrToSdr: boolean; /** SDR made brighter (inverse-tone-mapping): taken off again for an HDR source. */ sdrBoost?: boolean; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; shaders?: string[]; lines?: string[]; /** The sound output ('' : the system's). */ audioDevice?: string; windows?: boolean }
 /** The phone's plugin, or a computer's shell (mpvDesk.ts: the same methods). */
 const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null; return p?.mpvAvailable ? p : deskPlug(); };
 
@@ -109,6 +109,8 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
     if (e.log) { keepLog(e.log); return; }
     if (e.error) { error = { code: 4, message: e.error === 'persistent-event-errors' ? t('mpvNoResponse') : e.error }; fire('error'); return; }
     if (e.event === 'loaded') { rects?.force(); if (!loaded && opts.pc) void import('./mpvAudioOut').then((a) => { if (closed || audioOut) return; audioOut = a.watchAudioOut(control, { device: opts.pc?.audioDevice ?? '', windows: !!opts.pc?.windows, live: () => loaded && !closed }); if (devList !== null) audioOut.devicesChanged(devList); }).catch(() => undefined);
+      // (SDR made brighter toward HDR: never an HDR source — its PQ / HLG read once the decoder says it.)
+      if (!loaded && opts.pc?.sdrBoost) { const gate = () => void control.get('video-dec-params/gamma').then((g) => { if (g === 'pq' || g === 'hlg') set('inverse-tone-mapping', 'no'); }); gate(); window.setTimeout(gate, 1500); }
       if (!loaded && (opts.pc?.rtxHdr || opts.pc?.rtxVsr)) void import('./rtxVideo').then((r) => r.applyRtxVideo(control, { hdr: !!opts.pc?.rtxHdr, vsr: !!opts.pc?.rtxVsr })).catch(() => undefined); if (opts.matchRefresh && !refreshAsked) { refreshAsked = true; void matchRate(); } loaded = true; window.setTimeout(() => void resync('loaded'), 0); if (!watch) watch = window.setInterval(() => void watchdog(), 1000); ready = 4; if (isFinite(duration)) fire('loadedmetadata'); fire('loadeddata'); fire('canplay'); return; }
     if (e.event === 'geom') { rects?.force(); return; }
     if (e.event === 'restart') { seekTo = null; if (seeking) { seeking = false; fire('seeked'); } busyNow(); playingNow(); return; }

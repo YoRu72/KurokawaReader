@@ -273,11 +273,12 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
   }
   { const { ctx, p } = await ctxOf('en', 'nopack');
     await p.goto(`${base}/#/settings/player/decoding`); await p.waitForSelector('#player [data-dec="hdrToSdr"]', { timeout: 15000 }).catch(() => undefined);
-    const r = await p.evaluate(() => ['hdrToSdr', 'displayPanel', 'rtxHdr', 'rtxVsr', 'd3d11Flip'].map((k) => !!document.querySelector(`#player .row[data-dec="${k}"]`)));
-    ok('video rows, not Windows: HDR to SDR and the panel only (RTX and the flip mode are Windows\'s)', JSON.stringify(r) === '[true,true,false,false,false]', r); await ctx.close(); }
+    const r = await p.evaluate(() => ['hdrToSdr', 'displayPanel', 'mpvQuality', 'toneMapping', 'sdrBoost', 'rtxHdr', 'rtxVsr', 'd3d11Flip'].map((k) => !!document.querySelector(`#player .row[data-dec="${k}"]`)));
+    ok('video rows, not Windows: HDR to SDR, the panel, the quality, the curve, SDR boost (RTX and the flip mode are Windows\'s)', JSON.stringify(r) === '[true,true,true,true,true,false,false,false]', r); await ctx.close(); }
   for (const [name, prefs, want] of [
     ['defaults', {}, { hdrToSdr: true, rtxHdr: false, rtxVsr: false, d3d11Flip: true, extra: undefined, vf: null }],
     ['OLED, RTX both, no mapping', { hdrToSdr: false, displayPanel: 'oled', rtxHdr: true, rtxVsr: true, d3d11Flip: false }, { hdrToSdr: false, rtxHdr: true, rtxVsr: true, d3d11Flip: false, extra: undefined, vf: '@kt-rtx:d3d11vpp=nvidia-true-hdr:scale=2:scaling-mode=nvidia' }],
+    ['Maximum quality, Hable, SDR boost', { mpvQuality: 'quality', toneMapping: 'hable', sdrBoost: true }, { hdrToSdr: true, rtxHdr: false, rtxVsr: false, d3d11Flip: true, extra: 'scale=ewa_lanczossharp\ncscale=ewa_lanczossharp\ndscale=mitchell\ndeband=yes\ndeband-iterations=2\ndither-depth=auto\ncorrect-downscaling=yes\nlinear-downscaling=yes\nsigmoid-upscaling=yes\nhdr-compute-peak=yes\ntone-mapping=hable\ninverse-tone-mapping=yes', vf: null }],
     ['OLED while mapping, RTX HDR asked', { displayPanel: 'oled', rtxHdr: true, mpvConf: 'deband=yes' }, { hdrToSdr: true, rtxHdr: false, rtxVsr: false, d3d11Flip: true, extra: 'target-contrast=inf\ndeband=yes', vf: null }]]) {
     const { ctx, p } = await ctxOf('en', 'works', { pcEngine: 'mpv' }, prefs);
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
