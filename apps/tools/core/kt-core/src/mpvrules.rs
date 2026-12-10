@@ -111,7 +111,7 @@ pub const OPEN_OPTIONS: &[&str] = &[
     "aid", "sid", "alang", "slang", "speed", "volume", "user-agent", "http-header-fields",
     "hwdec", "deband", "vf", "video-sync", "sub-ass-override", "blend-subtitles", "sub-ass-scale-with-window",
     "audio-channels", "volume-max",
-    "cache", "cache-secs", "demuxer-readahead-secs", "demuxer-max-bytes",
+    "cache", "cache-secs", "demuxer-readahead-secs", "demuxer-max-bytes", "demuxer-max-back-bytes", "cache-pause-initial", "cache-pause-wait",
     "sub-fonts-dir", "sub-font", "sub-ass-style-overrides", "sub-font-provider",
     "sub-use-margins", "sub-ass-force-margins", "sub-pos",
     "sub-scale", "sub-color", "sub-border-color", "sub-border-size", "sub-back-color", "sub-border-style", "sub-shadow-offset", "sub-bold", "sub-italic", "secondary-sub-pos", "secondary-sub-scale", "sub-align-x", "sub-spacing", "sub-vsfilter-bidi-compat", "sub-codepage",

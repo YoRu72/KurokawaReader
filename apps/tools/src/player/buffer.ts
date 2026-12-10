@@ -3,9 +3,20 @@
 //   · read-ahead (seconds): 5 .. upper; · cache (seconds): read-ahead .. upper; · cache size (MB): 50 .. the device's
 //   maximum, never below 25. Upper: a phone 120 s (steps of 5 s), a computer 1200 s (steps of 10 s); the size: a
 //   phone up to a quarter of its memory (512 MB when unknown, at most 1024), a computer 2048 MB.
+// Or a size (Harbor's buffer profiles): auto (mpv's own), small, medium, large, max — kept within the same ranges.
 export type BufferPlat = 'phone' | 'pc';
-export interface BufferPrefs { on: boolean; cacheSecs: number; readAhead: number; cacheMb: number }
-export const BUFFER_DEFAULTS: BufferPrefs = { on: false, cacheSecs: 45, readAhead: 15, cacheMb: 100 };
+export type BufferSize = 'auto' | 'small' | 'medium' | 'large' | 'max' | 'custom';
+export const BUFFER_SIZES: BufferSize[] = ['auto', 'small', 'medium', 'large', 'max', 'custom'];
+export interface BufferPrefs { on: boolean; size: BufferSize; cacheSecs: number; readAhead: number; cacheMb: number }
+export const BUFFER_DEFAULTS: BufferPrefs = { on: false, size: 'auto', cacheSecs: 45, readAhead: 15, cacheMb: 100 };
+/** The sizes: cache and read-ahead (s), the forward and back buffer (MB), the wait for data before playing (s). */
+export interface BufferProfile { cacheSecs: number; readAhead: number; cacheMb: number; backMb: number; pauseWait: number }
+export const BUFFER_PROFILES: Record<Exclude<BufferSize, 'auto' | 'custom'>, BufferProfile> = {
+  small: { cacheSecs: 60, readAhead: 20, cacheMb: 150, backMb: 32, pauseWait: 0 },
+  medium: { cacheSecs: 300, readAhead: 120, cacheMb: 512, backMb: 64, pauseWait: 4 },
+  large: { cacheSecs: 600, readAhead: 600, cacheMb: 1024, backMb: 128, pauseWait: 10 },
+  max: { cacheSecs: 1800, readAhead: 1800, cacheMb: 2048, backMb: 256, pauseWait: 20 },
+};
 export interface Limit { min: number; max: number; step: number }
 
 /** The device's top cache size in MB: a computer 2048; a phone a quarter of its memory (GB × 256), 512 unknown, 1024 at most. */
@@ -23,14 +34,26 @@ export function clampBuffer(x: Partial<BufferPrefs> | undefined, plat: BufferPla
   const readAhead = snap(num(x?.readAhead, d.readAhead), L.readAhead.step, L.readAhead.min, L.readAhead.max);
   const cacheSecs = Math.max(readAhead, snap(num(x?.cacheSecs, d.cacheSecs), L.cacheSecs.step, L.cacheSecs.min, L.cacheSecs.max));
   const cacheMb = Math.max(25, snap(num(x?.cacheMb, d.cacheMb), L.cacheMb.step, L.cacheMb.min, L.cacheMb.max));
-  return { on: x?.on === true, cacheSecs, readAhead, cacheMb };
+  // (Stored before the sizes: on → custom, off → auto.)
+  const size: BufferSize = BUFFER_SIZES.includes(x?.size as BufferSize) ? (x!.size as BufferSize) : x?.on === true ? 'custom' : 'auto';
+  return { on: size !== 'auto', size, cacheSecs, readAhead, cacheMb };
 }
-/** As mpv's options (the in-app mpv): nothing when off. */
-export function mpvBufferOptions(b: BufferPrefs): Record<string, string> {
+/** A size's values on this platform (a phone: its top 120 s and its memory's MB; a computer: as they are); null for auto and custom. */
+export function bufferProfile(b: BufferPrefs, plat: BufferPlat, memGb?: number): BufferProfile | null {
+  const p = b.size === 'auto' || b.size === 'custom' ? null : BUFFER_PROFILES[b.size]; if (!p) return null;
+  const L = bufferLimits(plat, memGb); const mb = Math.min(p.cacheMb, L.cacheMb.max);
+  const secs = (v: number) => (plat === 'phone' ? Math.min(v, L.cacheSecs.max) : v);
+  return { cacheSecs: secs(p.cacheSecs), readAhead: secs(p.readAhead), cacheMb: mb, backMb: Math.min(p.backMb, mb), pauseWait: p.pauseWait };
+}
+/** As mpv's options (the in-app mpv): nothing when auto. */
+export function mpvBufferOptions(b: BufferPrefs, plat: BufferPlat = 'phone', memGb?: number): Record<string, string> {
   if (!b.on) return {};
+  const p = bufferProfile(b, plat, memGb);
+  if (p) return { cache: 'yes', 'cache-secs': String(p.cacheSecs), 'demuxer-readahead-secs': String(p.readAhead), 'demuxer-max-bytes': `${p.cacheMb}MiB`, 'demuxer-max-back-bytes': `${p.backMb}MiB`, 'cache-pause-initial': p.pauseWait > 0 ? 'yes' : 'no', 'cache-pause-wait': String(p.pauseWait) };
   return { cache: 'yes', 'cache-secs': String(b.cacheSecs), 'demuxer-readahead-secs': String(b.readAhead), 'demuxer-max-bytes': `${b.cacheMb}MiB` };
 }
-/** For the outside mpv (the shell builds the arguments itself and checks these again): nothing when off. */
+/** For the outside mpv (the shell builds the arguments itself and checks these again): nothing when auto. */
 export function extBufferRequest(b: BufferPrefs): { secs: number; readahead: number; mb: number } | undefined {
-  return b.on ? { secs: b.cacheSecs, readahead: b.readAhead, mb: b.cacheMb } : undefined;
+  const p = bufferProfile(b, 'pc');
+  return p ? { secs: Math.min(1200, p.cacheSecs), readahead: Math.min(1200, p.readAhead), mb: p.cacheMb } : b.on ? { secs: b.cacheSecs, readahead: b.readAhead, mb: b.cacheMb } : undefined;
 }

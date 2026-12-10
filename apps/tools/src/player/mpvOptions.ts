@@ -58,7 +58,7 @@ export const MPV_OPEN_OPTIONS: Record<string, string | null> = {
   // the sound (engine.ts: up to 200 %, the channels)
   'audio-channels': null, 'volume-max': '130',
   // buffering (buffer.ts)
-  cache: '=base', 'cache-secs': '1000', 'demuxer-readahead-secs': '1', 'demuxer-max-bytes': '=base',
+  cache: '=base', 'cache-secs': '1000', 'demuxer-readahead-secs': '1', 'demuxer-max-bytes': '=base', 'demuxer-max-back-bytes': '=base', 'cache-pause-initial': '=base', 'cache-pause-wait': '=base',
   // (PLY2) the subtitle fonts folder and family, before the file loads (subFont.ts mpvOpenFonts)
   'sub-fonts-dir': null, 'sub-font': null, 'sub-ass-style-overrides': 'Encoding=-1', 'sub-font-provider': 'auto',
   // (PLY2) plain subtitles inside the picture, at the user's Position (engine.ts mpvExtra)

@@ -48,7 +48,7 @@ final class KtMpv {
         { "aid", "auto" }, { "sid", "auto" }, { "alang", "" }, { "slang", "" }, { "speed", "1" }, { "volume", null }, { "user-agent", "libmpv" }, { "http-header-fields", "" },
         { "hwdec", null }, { "deband", null }, { "vf", "" }, { "video-sync", "audio" }, { "sub-ass-override", "scale" }, { "blend-subtitles", "no" }, { "sub-ass-scale-with-window", "no" },
         { "audio-channels", null }, { "volume-max", "130" },
-        { "cache", "=base" }, { "cache-secs", "1000" }, { "demuxer-readahead-secs", "1" }, { "demuxer-max-bytes", "=base" },
+        { "cache", "=base" }, { "cache-secs", "1000" }, { "demuxer-readahead-secs", "1" }, { "demuxer-max-bytes", "=base" }, { "demuxer-max-back-bytes", "=base" }, { "cache-pause-initial", "=base" }, { "cache-pause-wait", "=base" },
         { "sub-fonts-dir", null }, { "sub-font", null }, { "sub-ass-style-overrides", "Encoding=-1" }, { "sub-font-provider", "auto" },
         { "sub-use-margins", "no" }, { "sub-ass-force-margins", "no" }, { "sub-pos", "100" },
         { "sub-scale", null }, { "sub-color", null }, { "sub-border-color", null }, { "sub-border-size", null }, { "sub-back-color", null }, { "sub-border-style", null }, { "sub-shadow-offset", null },
@@ -110,7 +110,8 @@ final class KtMpv {
         try { File fd = new File(a.getFilesDir(), "subfonts"); fd.mkdirs(); MPVLib.setOptionString("sub-fonts-dir", fd.getAbsolutePath()); } catch (Throwable ignored) {}
         long megs = Build.VERSION.SDK_INT >= 27 ? 64 : 32;
         MPVLib.setOptionString("demuxer-max-bytes", String.valueOf(megs << 20)); base.put("demuxer-max-bytes", String.valueOf(megs << 20));
-        MPVLib.setOptionString("demuxer-max-back-bytes", String.valueOf(megs << 20));
+        MPVLib.setOptionString("demuxer-max-back-bytes", String.valueOf(megs << 20)); base.put("demuxer-max-back-bytes", String.valueOf(megs << 20));
+        base.put("cache-pause-initial", "no"); base.put("cache-pause-wait", "1");
         MPVLib.setOptionString("cache", "yes"); base.put("cache", "yes");
         // (Saved frames go through shot() below: written by mpv into the app's own cache — always writable — and then
         // handed to the phone's picture store. A public folder written by path fails silently on Android 11+.)
