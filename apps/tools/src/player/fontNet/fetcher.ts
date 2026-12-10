@@ -35,7 +35,7 @@ export interface FetchOpts {
 }
 
 /** A page that is a bot check, not the site's own page. */
-export const isChallenge = (status: number, body: string): boolean => status === 403 || status === 429 || status === 503 || /captcha-delivery|challenge-platform|cf-chl|cf_chl|Just a moment\.\.\.|Attention Required!|Checking your browser|hcaptcha\.com\/captcha|recaptcha\/api2\/bframe|ddos-guard/i.test(body);
+export const isChallenge = (status: number, body: string): boolean => status === 403 || status === 429 || status === 503 || /captcha-delivery|challenge-platform\/(?!scripts\/jsd\/)|cf-chl|cf_chl|Just a moment\.\.\.|Attention Required!|Checking your browser|hcaptcha\.com\/captcha|recaptcha\/api2\/bframe|ddos-guard/i.test(body);
 const tag = (b: Uint8Array): string => (b.length >= 4 ? String.fromCharCode(b[0], b[1], b[2], b[3]) : '');
 /** What a file is by its first bytes. */
 export function fileKind(b: Uint8Array): 'ttf' | 'otf' | 'ttc' | 'woff' | 'zip' | null {
@@ -283,6 +283,9 @@ export function covers(b: Uint8Array, subsets?: string[]): boolean {
   const k = fileKind(b); if (k !== 'ttf' && k !== 'otf') return true; const has = cmapHas(b); if (!has) return true;
   return need.every((x) => NEEDS[x].every(has));
 }
+/** Whether a font maps any basic Latin letter (a face whose map holds none — a symbol-encoded one — draws no line's
+ *  letters at all; unknown: yes). */
+export function hasLatin(b: Uint8Array): boolean { const has = cmapHas(b); if (!has) return true; for (let c = 0x41; c <= 0x7a; c++) if ((c <= 0x5a || c >= 0x61) && has(c)) return true; return false; }
 /** Whether a font is variable (one file for every weight: libass draws its default face only, a bold one synthesised). */
 export function isVariable(b: Uint8Array): boolean {
   if (b.length < 12) return false; const n = (b[4] << 8) | b[5];

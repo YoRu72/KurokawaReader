@@ -5,7 +5,7 @@
 // event subtitles.ts already handles; the subtitle track is never switched off). Never awaited by playback. Each
 // family's state is told to subscribers (a function list — no window or document listener is added here). Loaded
 // lazily, with the player; never from a start module.
-import { covers, fetchFrom, isVariable, verifyDownload, type FetchOutcome, type FetchResult, type Net } from './fetcher';
+import { covers, fetchFrom, hasLatin, isVariable, verifyDownload, type FetchOutcome, type FetchResult, type Net } from './fetcher';
 import { makeQueue, realClock, localKeep, type Clock, type Keep, type Queue } from './queue';
 import { makeStore, type Store } from './store';
 import { arabicRuns, drawsText, isBlocked, normFamily, missingFor, subsetsFor, subsetsOfFamily } from './normalise';
@@ -309,7 +309,7 @@ async function oneFamily(family: string, force: boolean, subsets?: string[], ar?
   };
   // (Within the family, best first: static files with the letters needed, taken at once; a variable file — libass draws
   // its default face only and makes a bold one up — kept aside while the next sources are asked for static ones; a face
-  // of the name that lacks the letters needed kept aside last. Whatever is kept aside is used when nothing better came.)
+  // of the name that lacks the letters needed kept aside last — only one with Latin letters: a symbol-encoded face draws none. Whatever is kept aside is used when nothing better came.)
   let aside: { def: SourceDef; host: string; r: FetchOutcome; rank: number } | null = null;
   for (const def of orderedSources(p, d.sources)) {
     const origin = d.origins[def.id] ?? def.origin; const host = new URL(origin).host.toLowerCase();
@@ -320,7 +320,7 @@ async function oneFamily(family: string, force: boolean, subsets?: string[], ar?
       if (r.files.every((f) => isVariable(f.bytes))) { if (!aside || aside.rank < 2) aside = { def, host, r, rank: 2 }; continue; }
       const k = await keepFrom(def, host, r); if (k) return k; continue;
     }
-    if (r.result === 'wrongFont' && r.why === 'script' && r.files?.length) { if (!aside) aside = { def, host, r: { ...r, result: 'saved' }, rank: 1 }; seen.add('wrongFont'); continue; }
+    if (r.result === 'wrongFont' && r.why === 'script' && r.files?.some((f) => hasLatin(f.bytes))) { if (!aside) aside = { def, host, r: { ...r, result: 'saved' }, rank: 1 }; seen.add('wrongFont'); continue; }
     if (r.result === 'challenge') { q.pause(host, r.url, r.file); needsUser = true; pausedHost ||= host; continue; }
     if (r.result === 'offline') { if (aside) break; tell({ family, state: 'offline', tried }); return { state: 'offline', fresh: false }; }
     seen.add(r.result === 'refused' ? 'failed' : r.result === 'saved' ? 'notFound' : r.result as FontState);

@@ -160,5 +160,22 @@ export const PAGE_FE: PageSourceDef = {
   licence: (html) => { const v = /\/license\/[\w-]+\/"[^>]*rel="tag"[^>]*>([^<]+)</i.exec(html)?.[1] ?? /\/license\/[\w-]+\/"[^>]*>([^<]+)</i.exec(html)?.[1]; return v ? byLabel(v) : licenceFromText(words(html)); },
 };
 
+/** A web-font catalogue: search `/search?q=<name>`, a result's page `/download/<id>` (the link whose text is the name
+ *  asked, as written first, else of the weight asked, else the family), its TrueType file `/t/<id>.ttf` on the file
+ *  host. Licence from the page's own «License:» field (empty on most: unknown). */
+const OW_PAGE = /^\/download\/[0-9a-f]{32}$/;
+export const PAGE_OW: PageSourceDef = {
+  id: 'ow', label: 'onlinewebfonts.com', origin: 'https://www.onlinewebfonts.com', hosts: ['www.onlinewebfonts.com', 'onlinewebfonts.com', 'db.onlinewebfonts.com'], scripts: ['arabic', 'latin'],
+  search: (name) => `/search?q=${encodeURIComponent(name)}`,
+  pickResult: (html, family, base) => {
+    const hits: { href: string; text: string }[] = [];
+    for (const m of html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([^<]*)<\/a>/gi)) { try { const u = new URL(m[1], base); if (u.origin === new URL(base).origin && OW_PAGE.test(u.pathname)) hits.push({ href: u.href, text: m[2].replace(/&amp;/g, '&').trim() }); } catch { /* not an address */ } }
+    const want = family.trim().toLowerCase(); const w = weightOf(family); const fam = hits.filter((x) => same(x.text, family));
+    return (hits.find((x) => x.text.toLowerCase() === want) ?? (w ? fam.find((x) => weightOf(x.text) === w) : undefined) ?? fam[0])?.href ?? null;
+  },
+  pickFile: (html, base) => linkOn(html, base, ['db.onlinewebfonts.com'], /^\/t\/[0-9a-f]{32}\.ttf$/),
+  licence: (html) => licenceFromName(/License:([\s\S]{0,400}?)Copyright:/i.exec(words(html))?.[1].trim()),
+};
+
 /** The default order (the user may reorder them; a catalogue of split files is still asked last). */
-export const SOURCES: SourceDef[] = [INDEX_GF, INDEX_FQ, INDEX_FS, INDEX_KF, INDEX_FL, SOURCE_1, PAGE_DF, PAGE_OF, PAGE_FE, CATALOGUE_1];
+export const SOURCES: SourceDef[] = [INDEX_GF, INDEX_FQ, INDEX_FS, INDEX_KF, INDEX_FL, SOURCE_1, PAGE_DF, PAGE_OF, PAGE_FE, PAGE_OW, CATALOGUE_1];
