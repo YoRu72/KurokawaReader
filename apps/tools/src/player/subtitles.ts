@@ -12,7 +12,7 @@ import { ktPlugin } from '../native';
 import { siblingFiles, readLocal } from './files';
 import { normLang } from './langPrefs';
 import { ISO3, nativePlatformIs, phoneStyleRows } from './engine';
-import { styleWrites, confStyleRows } from './subStyle';
+import { styleWrites, confStyleRows, liftedSubPos } from './subStyle';
 import { pickSubtitle, pickForced, langsFor, subsOffFor, shouldSwitch, langScore, isForcedTrack, type SubCand } from './subPick';
 import { readShow, writeShow, type ShowSubMem } from './showMem';
 import { initialToggle, pressT, arrived, matchDescs, descScore, carryOff, carriedOff, dropCarry, type ToggleState, type SubDesc } from './subToggle';
@@ -104,8 +104,17 @@ export function subtitlesPart(c: SubsCtx) {
   const phoneMpv = !!mpv && nativePlatformIs('android'); const styleSent = new Map<string, string>();
   function sendPhoneStyle(): void {
     if (!mpv) return; const P = getPrefs();
-    const { writes, reload } = styleWrites([...phoneStyleRows(P, { sdh: subPrefs().hideSdh && mpvSdhAllowed() }), ...confStyleRows(P.mpvConf)], styleSent);
+    const rows = [...phoneStyleRows(P, { sdh: subPrefs().hideSdh && mpvSdhAllowed() }), ...confStyleRows(P.mpvConf)];
+    // (The line kept above the controls while they show, put back when they hide — the saved place unchanged.)
+    const pos = Number([...rows].reverse().find((r) => r[0] === 'sub-pos')?.[1] ?? 100); const lifted = liftedSubPos(pos, liftGeo()); if (lifted !== pos) rows.push(['sub-pos', lifted]);
+    const { writes, reload } = styleWrites(rows, styleSent);
     for (const [n, v] of writes) mpv.set(n, v); if (reload) mpv.command('sub-reload');
+  }
+  /** The picture and the controls, for the line's lift: nothing while the controls hide or a sheet covers them. */
+  function liftGeo(): { vrH: number; vrB: number; bar: number } {
+    const n = (k: string) => parseFloat(root.style.getPropertyValue(k)) || 0;
+    const bar = root.classList.contains('hide-ui') || document.querySelector('body > .sheet') ? 0 : n('--kt-bottom-h');
+    return { vrH: n('--vr-h') || root.clientHeight, vrB: n('--vr-b'), bar };
   }
   if (phoneMpv) video.addEventListener('loadedmetadata', () => { styleSent.clear(); sendPhoneStyle(); });
   /** The reader's subtitle style, as assStyle.ts takes it (the font left to «In styled subtitles too»). */
@@ -139,8 +148,8 @@ export function subtitlesPart(c: SubsCtx) {
   }
   // (C: the controls shown or hidden, the picture resized — the dialogue moved again, with override on only.)
   let liftKey = ''; let liftRaf = 0;
-  const liftWatch = new MutationObserver(() => { if (liftRaf) return; liftRaf = requestAnimationFrame(() => { liftRaf = 0; const k = `${clearPx()}|${root.style.getPropertyValue('--vr-h')}`; if (k === liftKey) return; liftKey = k; if (ass && subPrefs().assStyle === 'override') void applyAssStyle(); }); });
-  liftWatch.observe(root, { attributes: true, attributeFilter: ['class', 'style'] });
+  const liftWatch = new MutationObserver(() => { if (liftRaf) return; liftRaf = requestAnimationFrame(() => { liftRaf = 0; const k = `${clearPx()}|${root.style.getPropertyValue('--vr-h')}|${phoneMpv ? JSON.stringify(liftGeo()) : ''}`; if (k === liftKey) return; liftKey = k; if (phoneMpv) sendPhoneStyle(); if (ass && subPrefs().assStyle === 'override') void applyAssStyle(); }); });
+  liftWatch.observe(root, { attributes: true, attributeFilter: ['class', 'style'] }); if (phoneMpv) liftWatch.observe(document.body, { childList: true });
   applySubStyle(); drawCustom();
   /** The delay said: a computer's sync pill (pc/offsetPill.ts), a phone's flash. */
   const sayDelay = (long = false) => { if (pc() && c.api) { const root0 = c.api.root; void import('./pc/offsetPill').then((m) => m.showOffsetPill(root0, subDelay)); } else flashText(t('subDelayNow', { s: subDelay.toFixed(2) }), long); };
@@ -1076,7 +1085,7 @@ export function subtitlesPart(c: SubsCtx) {
   }
   return {
     /** (0.26.7) The window listeners let go when the player closes (a closed player is never kept alive by them). */
-    dispose(): void { window.removeEventListener('kt-fonts-ready', onFontsReady); releaseOnline?.(); releaseOnline = null; stopRetry?.(); stopRetry = null; },
+    dispose(): void { liftWatch.disconnect(); window.removeEventListener('kt-fonts-ready', onFontsReady); releaseOnline?.(); releaseOnline = null; stopRetry?.(); stopRetry = null; },
     get tracks() { return tracks; }, get current() { return current; }, get secondary() { return secondary; }, get ass() { return ass; }, get packFonts() { return packFonts; }, get fontReport() { return fontReport; }, fontCtx: () => fontCtx(current),
     get subDelay() { return subDelay; }, set subDelay(v: number) { subDelay = v; }, get subScale() { return subScale; }, speedNow, setTiming,
     /** The remembered timing at the start: put back at once only when it names no subtitle (an older memory). */

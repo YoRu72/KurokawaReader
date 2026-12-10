@@ -25,6 +25,9 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   ok('rows at the defaults: sub-pos 100, secondary at the top (10) at 85 % of the first, centred, auto encoding', rows['sub-pos'] === '100' && rows['secondary-sub-pos'] === '10' && rows['secondary-sub-scale'] === '0.85' && rows['sub-align-x'] === 'center' && rows['sub-codepage'] === 'auto' && rows['sub-vsfilter-bidi-compat'] === 'no', rows);
   const r2 = Object.fromEntries(S.phoneRows({ ...base, subPos: 140, sub2Pos: 400, subSize: 200, sub2Size: 50, subForceLtr: true, subCodepage: 'windows-1256', align: 'left', spacing: 30 }));
   ok('place up to 150 kept, beyond clamped; the second size relative; LTR, encoding, alignment, room clamped to mpv\'s −10…10', r2['sub-pos'] === '140' && r2['secondary-sub-pos'] === '150' && r2['secondary-sub-scale'] === '1' && r2['sub-vsfilter-bidi-compat'] === 'yes' && r2['sub-codepage'] === 'windows-1256' && r2['sub-align-x'] === 'left' && r2['sub-spacing'] === '10', r2);
+  { const g = { vrH: 309, vrB: 275, bar: 180 }; const L = S.liftedSubPos;
+    ok('lift: controls hidden → the saved place; shown → only a place running under them is lifted, never below 0', L(150, { ...g, bar: 0 }) === 150 && L(100, g) === 100 && L(150, g) < 150 && L(150, g) >= 100 && L(150, { vrH: 412, vrB: 0, bar: 600 }) === 0, [L(150, g), L(100, g)]);
+    ok('lift: a landscape picture filling the screen lifts even place 100 above the bar', L(100, { vrH: 412, vrB: 0, bar: 150 }) < 70); }
   ok('ranges: place 0–150, outline 0–20', S.SUB_RANGES.subPos[1] === 150 && S.SUB_RANGES.sub2Pos[1] === 150 && S.SUB_RANGES.subOutlineWidth[1] === 20);
   const sent = new Map(); let w = S.styleWrites([['sub-scale', 1], ['sub-bold', false], ['sub-vsfilter-bidi-compat', 'no']], sent);
   ok('first send: every row, booleans as yes/no, no reload', w.writes.length === 3 && w.writes[1][1] === 'no' && !w.reload, w);
@@ -58,7 +61,10 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
         const host = document.querySelector('.kt-player') || document.body; if (d.parentElement !== host) host.prepend(d);   // (under the controls, as mpv's picture is)
         const p = window.__props; const col = (v, f) => { const m = /^#([0-9A-F]{2})([0-9A-F]{6})$/i.exec(v || ''); return m ? `#${m[2]}${m[1]}` : f; };
         const scale = Number(p['sub-scale'] || 1); const pos = Number(p['sub-pos'] ?? 100); const ow = Number(p['sub-border-size'] || 0);
-        Object.assign(d.style, { position: 'fixed', left: '0', right: '0', textAlign: 'center', zIndex: '0', pointerEvents: 'none', fontFamily: 'sans-serif', top: `calc(12vh + ${Math.min(pos, 150) / 100} * 58vh - ${Math.round(30 * scale)}px)`, fontSize: `${Math.round(22 * scale)}px`, color: col(p['sub-color'], '#fff'), fontWeight: p['sub-bold'] === 'yes' ? '700' : '400', fontStyle: p['sub-italic'] === 'yes' ? 'italic' : 'normal', webkitTextStroke: `${ow / 2}px ${col(p['sub-border-color'], '#000')}`, paintOrder: 'stroke fill', background: p['sub-border-style'] === 'background-box' ? col(p['sub-back-color'], 'transparent') : 'transparent' });
+        Object.assign(d.style, { position: 'fixed', left: '0', right: '0', textAlign: 'center', zIndex: '0', pointerEvents: 'none', fontFamily: 'sans-serif', fontSize: `${Math.round(22 * scale)}px`, color: col(p['sub-color'], '#fff'), fontWeight: p['sub-bold'] === 'yes' ? '700' : '400', fontStyle: p['sub-italic'] === 'yes' ? 'italic' : 'normal', webkitTextStroke: `${ow / 2}px ${col(p['sub-border-color'], '#000')}`, paintOrder: 'stroke fill', background: p['sub-border-style'] === 'background-box' ? col(p['sub-back-color'], 'transparent') : 'transparent' });
+        // (mpv's geometry: the line's bottom at (picture height − 22/720 of it) × place / 100 below the picture's top.)
+        const pl = document.querySelector('.kt-player'); const v = (k) => parseFloat(pl ? pl.style.getPropertyValue(k) : '') || 0;
+        const vrH = v('--vr-h') || innerHeight; const y = v('--vr-t') + (vrH - (vrH * 22) / 720) * Math.min(pos, 150) / 100; d.style.top = `${Math.round(y - d.offsetHeight)}px`;
       };
       window.__draw = draw;
       const task = { id: 't1', kind: 'http', name: 'Film.mkv', source: { url: 'https://x/f.mkv' }, dir: '/sdcard/Download', state: 'done', done: 100, total: 100, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: 'Film.mkv', size: 100, done: 100, priority: 1 }], addedAt: Date.now(), engine: 'native' };
@@ -86,7 +92,7 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     ok(`${LANG}: the file opens with the style in its options (sub-scale, sub-color, secondary-sub-pos, sub-codepage)`, !!open && ['sub-scale', 'sub-color', 'secondary-sub-pos', 'sub-codepage'].every((k) => k in open[2]), open && open[2]);
     const TRACKS = JSON.stringify([{ id: 1, type: 'video', codec: 'h264', selected: true }, { id: 1, type: 'audio', lang: 'jpn', selected: true }, { id: 1, type: 'sub', lang: 'eng', codec: 'subrip', title: 'English', selected: true }]);
     let n = await mark();
-    await p.evaluate((tr) => { const e = window.__emit; e('mpv', { prop: 'duration', value: 90 }); e('mpv', { event: 'loaded' }); e('mpv', { prop: 'track-list', value: tr }); e('mpv', { prop: 'sid', value: 1 }); e('mpv', { prop: 'pause', value: true }); e('mpv', { prop: 'time-pos', value: 12 }); }, TRACKS);
+    await p.evaluate((tr) => { const e = window.__emit; e('mpv', { prop: 'duration', value: 90 }); e('mpv', { event: 'loaded' }); e('mpv', { prop: 'video-params/w', value: 1440 }); e('mpv', { prop: 'video-params/h', value: 1080 }); e('mpv', { prop: 'track-list', value: tr }); e('mpv', { prop: 'sid', value: 1 }); e('mpv', { prop: 'pause', value: true }); e('mpv', { prop: 'time-pos', value: 12 }); }, TRACKS);
     await p.waitForTimeout(500); await p.evaluate(() => window.__draw());
     let s = await setsSince(n);
     ok(`${LANG}: the file loaded → every style row written again`, ['sub-scale', 'sub-color', 'sub-border-size', 'sub-pos', 'secondary-sub-pos', 'secondary-sub-scale', 'sub-vsfilter-bidi-compat', 'sub-codepage'].every((k) => s.some((x) => x[1] === k)), s);
@@ -114,6 +120,18 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     n = await mark(); await p.evaluate(() => { const b = [...document.querySelectorAll('.sheet.kt-subsettings .row')].find((r) => /Encoding|ترميز|encoding/i.test(r.textContent))?.querySelector('button'); b && b.click(); }); await p.waitForTimeout(200);
     await p.evaluate(() => { const o = [...document.querySelectorAll('.sheet:last-of-type [role=option], .sheet:last-of-type .dest-row, .sheet:last-of-type button')].find((x) => /Windows-1256/.test(x.textContent)); o && o.click(); }); await p.waitForTimeout(100);
     s = await setsSince(n); ok(`${LANG}: encoding Windows-1256 → sub-codepage`, one(s, 'sub-codepage', 'windows-1256'), s);
+    // The line kept above the controls while they show (place 150 runs under them on a 4:3 picture), back when they hide.
+    await slide('kt-vs-subpos', 150);
+    for (let i = 0; i < 4 && (await p.$('body > .sheet')); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(250); }
+    await p.evaluate(() => { const r = document.querySelector('.kt-player'); if (r.classList.contains('hide-ui')) { const s = document.querySelector('.kt-stage').getBoundingClientRect(); r.dispatchEvent(new PointerEvent('pointerdown', { clientX: s.x + s.width / 2, clientY: s.y + 40, bubbles: true })); } });
+    await p.waitForFunction(() => !document.querySelector('.kt-player').classList.contains('hide-ui') && !document.querySelector('body > .sheet'), null, { timeout: 4000 }).catch(() => undefined); await p.waitForTimeout(300); await p.evaluate(() => window.__draw());
+    const geo = () => p.evaluate(() => ({ pos: window.__props['sub-pos'], line: Math.round(document.getElementById('fake-mpv-sub').getBoundingClientRect().bottom), bar: Math.round(document.querySelector('.kt-bottom').getBoundingClientRect().top), hidden: document.querySelector('.kt-player').classList.contains('hide-ui'), sheet: !!document.querySelector('body > .sheet') }));
+    let g = await geo(); ok(`${LANG}: place 150 with the controls shown → mpv's line lifted above them (sub-pos < 150), the saved place kept`, !g.hidden && Number(g.pos) < 150 && g.line <= g.bar && (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player')).subPos)) === 150, g);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${LANG}-4-lifted.png`) });
+    n = await mark(); await p.evaluate(() => window.__emit('mpv', { prop: 'pause', value: false }));
+    await p.waitForFunction(() => document.querySelector('.kt-player').classList.contains('hide-ui'), null, { timeout: 9000 }).catch(() => undefined); await p.waitForTimeout(300); await p.evaluate(() => window.__draw());
+    g = await geo(); ok(`${LANG}: the controls hidden → sub-pos 150 again`, g.hidden && g.pos === '150', g);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${LANG}-5-hidden.png`) });
     ok(`${LANG}: no page errors`, errs.length === 0, errs);
     await ctx.close();
   }
