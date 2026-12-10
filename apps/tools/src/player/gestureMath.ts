@@ -105,3 +105,30 @@ export const pinchZoom = (z: number, d: number, prev: number): number => (prev >
  *  it is this long: to the right the line before, to the left the next one. */
 export const SUB_SEEK_ZONE = 0.25, SUB_SEEK_PX = 50;
 export const inSubSeekZone = (y: number, h: number): boolean => y < h * SUB_SEEK_ZONE || y > h - h * SUB_SEEK_ZONE;
+
+// ---- (A9) the held speed locked; four fingers; the subtitles mpv draws moved and sized by touch
+/** While the speed is held: a swipe up this far keeps it after the finger lifts, down this far lets it go; «Swipe up to
+ *  lock» shows after 2 s of holding, the first few times only. */
+export const SPEED_LOCK_PX = 60, LOCK_HINT_AFTER_MS = 2000, LOCK_HINTS = 3;
+/** The lock's turn for a vertical move while held: 'lock', 'unlock' or nothing. */
+export const lockTurn = (dy: number, locked: boolean): 'lock' | 'unlock' | null => (!locked && dy < -SPEED_LOCK_PX ? 'lock' : locked && dy > SPEED_LOCK_PX ? 'unlock' : null);
+/** Four fingers down together and lifted without moving (each within this many px): the More menu. */
+export const FOUR_TAP_SLOP = 16, FOUR_TAP_MS = 500;
+/** mpv's subtitle box as the touch finds it (another player's estimate): `pos` sub-pos 0–150, `scale` sub-scale,
+ *  `lines` the lines on screen (sub-text), the picture's top and height on the stage. The box's bottom is where mpv puts
+ *  the line's bottom ((height − 12/720 of it) × place / 100), each line 55 units tall at 720 (sub-font-size) times the
+ *  scale, and 34 units of room around it so a finger finds it. */
+export interface SubGeo { pos: number; scale: number; lines: number; vrT: number; vrH: number }
+export function subBox(g: SubGeo): { top: number; bottom: number } | null {
+  if (!(g.lines > 0) || !(g.vrH > 0)) return null; const u = g.vrH / 720;
+  const bottom = g.vrT + (g.vrH - 12 * u) * Math.min(150, Math.max(0, g.pos)) / 100; const tall = g.lines * 55 * Math.max(0.1, g.scale) * u * 1.15;
+  return { top: bottom - tall - 34 * u, bottom: bottom + 34 * u };
+}
+/** The lines in mpv's sub-text (its ASS tags left out; an empty one none). */
+export const subLines = (text: string | null | undefined): number => (text ?? '').replace(/\{[^}]*\}/g, '').split(/\n|\\N/).filter((l) => l.trim()).length;
+/** A drag claims the subtitle unless it runs sideways: |dx| × 2.75 under |dy| × 2 (another player's claim ratio). */
+export const SUB_CLAIM = 2.75;
+/** The place after a drag of `dy` px on a picture `vrH` tall: mpv's 0–150, whole numbers. */
+export const subDragPos = (p0: number, dy: number, vrH: number): number => Math.max(0, Math.min(150, Math.round(p0 + (dy / Math.max(1, vrH)) * 100)));
+/** The size after a pinch from `d0` to `d` px (a base under 8 px ignored): 40–250 % in steps of 5. */
+export const subPinchSize = (s0: number, d: number, d0: number): number => (d0 < 8 ? s0 : Math.max(40, Math.min(250, Math.round((s0 * d) / d0 / 5) * 5)));

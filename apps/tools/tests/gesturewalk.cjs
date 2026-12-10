@@ -302,6 +302,18 @@ const PROBE = () => {
       // long press speed, then the browser cancels
       await finger(cdp, { pts: [[sg.cx, y], [sg.cx, y]], ms: 20, hold: 700, tail: 100, cancel: true }); await sleep(300);
       ok('player: long press speed released by a touch cancel', (await R()) <= 1.01 && await p.evaluate(() => !document.querySelector('.kt-player.holding')), await R());
+      // (A9) the held speed locked by a swipe up survives the release; held again and swiped down, the release gives the speed back
+      await p.evaluate(() => { const v = document.querySelector('.kt-video'); if (v.paused) void v.play(); }); await sleep(200);
+      const yl = sg.y + sg.h * 0.3; await finger(cdp, { pts: lerp([sg.cx, yl], [sg.cx, yl - 90], 8), ms: 16, hold: 700, tail: 120 }); await sleep(400);
+      ok('player: a swipe up while holding locks the speed — it stays after the release', (await R()) > 1.5 && await p.evaluate(() => !document.querySelector('.kt-player.holding')), await R());
+      await finger(cdp, { pts: lerp([sg.cx, yl - 60], [sg.cx, yl + 30], 8), ms: 16, hold: 700, tail: 120 }); await sleep(500);
+      ok('player: held again and swiped down, the release gives the speed back', (await R()) <= 1.01, await R());
+      // (A9) four fingers tapped together: More
+      await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
+      { const four = [0, 1, 2, 3].map((i) => ({ x: sg.x + sg.w * (0.2 + i * 0.18), y: yl, id: i, radiusX: 4, radiusY: 4, force: 0.5 }));
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: four }); await sleep(60); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(600);
+        ok('player: a four-finger tap opens More', await p.evaluate(() => !!document.querySelector('.sheet') && document.querySelectorAll('.sheet .dest-row').length > 3));
+        await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove())); await sleep(200); }
       // a mouse (the computer) must not turn a drag into volume or brightness
       await prof(true); sg = await stage(); await p.evaluate(() => { document.querySelector('.kt-video').volume = 0.5; }); const pv0 = await V();
       for (const side of [0.2, 0.8]) { await p.mouse.move(sg.x + sg.w * side, sg.cy + 100); await p.mouse.down(); for (let i = 1; i <= 10; i++) await p.mouse.move(sg.x + sg.w * side, sg.cy + 100 - i * 18); await p.mouse.up(); await sleep(200); }

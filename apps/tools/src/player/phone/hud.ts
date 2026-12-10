@@ -19,7 +19,8 @@ const CSS = `
 .kt-dtap-tri svg { width: 16px; height: 20px; fill: #fff; opacity: 0; animation: kt-dtap-tri 900ms linear infinite; }
 .kt-dtap-tri svg:nth-child(2) { animation-delay: 150ms; } .kt-dtap-tri svg:nth-child(3) { animation-delay: 300ms; }
 @keyframes kt-dtap-tri { 0% { opacity: 0; } 16.7% { opacity: 1; } 50% { opacity: 1; } 66.7% { opacity: 0; } 100% { opacity: 0; } }
-.kt-hpill { position: absolute; top: max(14px, calc(var(--safe-top, 0px) + 10px)); left: 50%; transform: translateX(-50%); z-index: 6; padding: 8px 16px; border-radius: 999px; background: rgb(0 0 0 / .62); color: #fff; font: 700 15px/1.2 var(--font-ui); font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
+.kt-hpill { position: absolute; top: max(14px, calc(var(--safe-top, 0px) + 10px)); left: 50%; transform: translateX(-50%); z-index: 6; padding: 8px 16px; border-radius: 999px; background: rgb(0 0 0 / .62); color: #fff; font: 700 15px/1.2 var(--font-ui); font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; text-align: center; }
+.kt-hpill-l { display: block; }
 `;
 
 /** m:ss or h:mm:ss. */
@@ -60,7 +61,7 @@ export function phoneHud(root: HTMLElement, area: () => number): PhoneHud {
       oval.className = `kt-dtap ${side < 0 ? 'left' : 'right'}${total < 0 ? ' back' : ''}`; oval.style.width = `${Math.round(area() * 100)}%`;
       amount.textContent = `${total >= 0 ? '+' : '−'}${localDigits(Math.abs(total))}s`; oval.hidden = false;
     },
-    pill(text, ms) { window.clearTimeout(pillTimer); if (text === null) { pillEl.hidden = true; return; } pillEl.textContent = text; pillEl.hidden = false; if (ms) pillTimer = window.setTimeout(() => { pillEl.hidden = true; }, ms); },
+    pill(text, ms) { window.clearTimeout(pillTimer); if (text === null) { pillEl.hidden = true; return; } pillEl.replaceChildren(...text.split('\n').map((l, i) => h('span', { class: 'kt-hpill-l', dir: i ? 'auto' : 'ltr' }, l))); pillEl.hidden = false; if (ms) pillTimer = window.setTimeout(() => { pillEl.hidden = true; }, ms); },
     dispose() { window.clearTimeout(pillTimer); },
   };
 }
