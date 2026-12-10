@@ -11,14 +11,13 @@ import { makeStore, type Store } from './store';
 import { arabicRuns, drawsText, isBlocked, normFamily, missingFor, subsetsFor, subsetsOfFamily } from './normalise';
 import { bundledTwinOf, twinOf } from './twins';
 import { SOURCES } from './sources';
-import type { Licence, SourceDef } from './source';
+import type { SourceDef } from './source';
 import type { CaughtFile, PageView } from './appNet';
 
-export type FontState = 'searching' | 'saved' | 'present' | 'replaced' | 'notFound' | 'needsUser' | 'wrongFont' | 'tooBig' | 'offline' | 'unsupported' | 'skippedLicence' | 'failed';
-/** `twin`: the open stand-in drawn for it ('replaced'); `note` 'notFree': the face is on no open source (a stand-in
- *  exists for it). */
-export interface FamilyState { family: string; state: FontState; source?: string; licence?: Licence; host?: string; twin?: string; note?: 'notFree'; arabicIn?: string; tried: { source: string; result: FetchResult | 'paused' }[] }
-export interface OnlinePrefs { enabled: boolean; sources: { id: string; on: boolean }[]; wifiOnly: boolean; skipRestricted: boolean; twins: boolean }
+export type FontState = 'searching' | 'saved' | 'present' | 'replaced' | 'notFound' | 'needsUser' | 'wrongFont' | 'tooBig' | 'offline' | 'unsupported' | 'failed';
+/** `twin`: the stand-in drawn for it ('replaced'). */
+export interface FamilyState { family: string; state: FontState; source?: string; host?: string; twin?: string; arabicIn?: string; tried: { source: string; result: FetchResult | 'paused' }[] }
+export interface OnlinePrefs { enabled: boolean; sources: { id: string; on: boolean }[]; wifiOnly: boolean; twins: boolean; /** Each font fetched kept on the device too (a phone: saved into the fonts folder; Windows: installed for the user); off: only cached while watched. */ keep: boolean }
 
 interface Deps {
   net: () => Promise<Net>; clock: Clock; keep: Keep; store: Store; sources: SourceDef[];
@@ -41,15 +40,17 @@ interface Deps {
   /** The families a subtitle names that the device does not have (installed, in the video, beside it, in the app):
    *  only those are ever asked of a source. */
   missing: (ass: string) => Promise<string[]>;
+  /** Fonts just fetched (their stored ids) kept on the device — keepNative.ts —, with «keep» on. */
+  keepOut: (ids: string[]) => Promise<void>;
 }
 
-/** The settings with their defaults: on; every source on, in the built-in order; Wi-Fi only off; trial and commercial
- *  fonts skipped; similar open fonts used for faces on no open source. */
+/** The settings with their defaults: on; every source on, in the built-in order; Wi-Fi only off; similar open fonts
+ *  used for faces found on no source. */
 export async function onlinePrefs(): Promise<OnlinePrefs> {
   const { getSettings } = await import('../../settings'); const o = getSettings().onlineFonts ?? {};
-  return { enabled: o.enabled !== false, sources: o.sources ?? [], wifiOnly: o.wifiOnly === true, skipRestricted: o.skipRestricted !== false, twins: o.twins !== false };
+  return { enabled: o.enabled !== false, sources: o.sources ?? [], wifiOnly: o.wifiOnly === true, twins: o.twins !== false, keep: o.keep === true };
 }
-let prefsNow: OnlinePrefs = { enabled: true, sources: [], wifiOnly: false, skipRestricted: true, twins: true };
+let prefsNow: OnlinePrefs = { enabled: true, sources: [], wifiOnly: false, twins: true, keep: false };
 /** The user's order with every source defined: one he has never seen (added after he saved his list) goes in at its
  *  built-in place — after the last of his that comes before it there (first if none) — on; never appended after his. */
 export function sourceOrder(saved: { id: string; on?: boolean }[], all: SourceDef[]): { id: string; on: boolean }[] {
@@ -85,6 +86,11 @@ const defaults = (): Deps => ({
   scriptFace: async (arabic) => { const [SB, R] = await Promise.all([import('../subFallback'), import('../fontResolve')]); return R.fontLabel((await SB.fallbackFor(arabic ? AR_SAMPLE : 'Hello')).family); },
   arabicBytes: async () => (await (await import('../subFallback')).fallbackFile(AR_SAMPLE)).bytes,
   missing: missingFor,
+  keepOut: async (ids) => {
+    const K = await import('./keepNative'); const mode = K.keepMode(); if (!mode) return;
+    const list = (await D().store.list()).filter((x) => ids.includes(x.id)); if (!list.length) return;
+    if (mode === 'phone') await K.saveToFolder(list); else await K.installFonts(list);
+  },
 });
 const AR_SAMPLE = 'مرحبا بكم في هذه الحلقة';
 let deps: Deps | null = null; let queue: Queue | null = null; let namesReady: Promise<void> | null = null;
@@ -233,10 +239,11 @@ async function caught(f: CaughtFile, win: { read(p: string): Promise<Uint8Array>
     const v = await verifyDownload(bytes, f.name, family, { familyNames: d.familyNames, maxBytes: 40 << 20 });
     if (v.result === 'tooBig') big = true;
     if (v.result !== 'saved' || !v.files?.length) continue;
-    const s = await d.store.save(v.files, { family, source, licence: 'unknown' }).catch(() => ({ state: 'failed' as const, ids: [] }));
+    const s = await d.store.save(v.files, { family, source }).catch(() => ({ state: 'failed' as const, ids: [] }));
     if (s.state !== 'saved' && s.state !== 'present') continue;
+    if (s.state === 'saved' && d.prefs().keep) void d.keepOut(s.ids).catch(() => undefined);
     Q().clearMiss(normFamily(family)); out.push(family);
-    tell({ family, state: 'saved', source, licence: 'unknown', host, tried: [] });
+    tell({ family, state: 'saved', source, host, tried: [] });
   }
   if (out.length) { void d.capBytes().then((cap) => d.store.evict(cap, isHeld)).catch(() => undefined); try { d.onReady(); } catch { /* the player gone */ } return { name: f.name, result: 'saved', families: out }; }
   return { name: f.name, result: big ? 'tooBig' : 'wrongFont', families: [] };
@@ -258,10 +265,8 @@ export const _retryHolders = (): number => retryHolders;
 export function resumeHost(host: string): void { Q().resume(host.toLowerCase()); }
 
 /** The final state when no source had the font: a check page first (the user can act), then the most telling. */
-const RANK: FontState[] = ['skippedLicence', 'wrongFont', 'tooBig', 'unsupported', 'failed', 'notFound'];
+const RANK: FontState[] = ['wrongFont', 'tooBig', 'unsupported', 'failed', 'notFound'];
 
-/** The «not freely available» note for a family left not found, when a stand-in exists for it and they are on. */
-const noteOf = (family: string): Pick<FamilyState, 'note'> => (D().prefs().twins !== false && twinOf(family) ? { note: 'notFree' } : {});
 /** A family found nowhere told: in its stand-in when there is one (an open twin fetched, or the app's own Arabic font
  *  for the faces bundledTwinOf lists — nothing fetched for those), else «not found». */
 async function notFound(family: string, tried: FamilyState['tried'], subsets?: string[], ar?: boolean | null): Promise<{ state: FontState; fresh: boolean }> {
@@ -270,8 +275,8 @@ async function notFound(family: string, tried: FamilyState['tried'], subsets?: s
   if (own) { const face = await D().scriptFace(true).catch(() => null); if (face) own = face; }
   // (By the script of its lines: the face the player draws them in, said — never left as a bare «not found».)
   if (!own && on && ar != null) { const face = await D().scriptFace(ar).catch(() => null); if (face) { tell({ family, state: 'replaced', twin: face, tried }); return { state: 'replaced', fresh: false }; } }
-  if (own) { tell({ family, state: 'replaced', twin: own, ...(isBlocked(family) ? {} : { note: 'notFree' as const }), tried }); return { state: 'replaced', fresh: false }; }
-  tell({ family, state: 'notFound', ...noteOf(family), tried }); return { state: 'notFound', fresh: false };
+  if (own) { tell({ family, state: 'replaced', twin: own, tried }); return { state: 'replaced', fresh: false }; }
+  tell({ family, state: 'notFound', tried }); return { state: 'notFound', fresh: false };
 }
 
 async function oneFamily(family: string, force: boolean, subsets?: string[], ar?: boolean | null): Promise<{ state: FontState; fresh: boolean }> {
@@ -292,16 +297,18 @@ async function oneFamily(family: string, force: boolean, subsets?: string[], ar?
   /** The files kept from one source, and the row told; null: the store refused them. */
   const keepFrom = async (def: SourceDef, host: string, r: FetchOutcome): Promise<{ state: FontState; fresh: boolean } | null> => {
     // (A face without the Arabic letters its lines need: the app's Arabic face joins it under the family's own name, at
-    // the heaviest weight so the family's own face still wins every letter it has — libass takes a missing letter from
+    // the heaviest weight libass reads as one (900: above it, libass 0.17 took the copy as the face a line starts in, so
+    // a Latin line's digits and punctuation were Uthman's) so the family's own face still wins every letter it has — libass takes a missing letter from
     // another face of the same family — and sized to its line box as the player's own set does (fontSet.ts).)
     let files = r.files ?? []; let arabicIn: string | undefined;
     if (subsets?.includes('arabic') && !files.some((f) => covers(f.bytes, ['arabic']))) {
-      const ab = await d.arabicBytes().catch(() => null); const S = ab ? await import('../fontSet') : null; const c = ab && S ? S.intoSet(ab, 0, family.trim(), (() => { const box = files[0] ? S.lineBox(files[0].bytes) : null; return box ? { scale: 1 / S.LATIN_BESIDE_UTHMAN, box } : undefined; })(), { weight: 1000, italic: false }) : null;
+      const ab = await d.arabicBytes().catch(() => null); const S = ab ? await import('../fontSet') : null; const c = ab && S ? S.intoSet(ab, 0, family.trim(), (() => { const box = files[0] ? S.lineBox(files[0].bytes) : null; return box ? { scale: 1 / S.LATIN_BESIDE_UTHMAN, box } : undefined; })(), { weight: 900, italic: false }) : null;
       if (c) { files = [...files, { name: S!.setFileName(9, `${family}-arabic`), bytes: c }]; arabicIn = (await d.scriptFace(true).catch(() => '')) || undefined; }
     }
-    const s = await d.store.save(files, { family, source: def.id, licence: r.licence ?? 'unknown' }).catch(() => ({ state: 'failed' as const, ids: [] }));
+    const s = await d.store.save(files, { family, source: def.id }).catch(() => ({ state: 'failed' as const, ids: [] }));
     if (s.state === 'saved' || s.state === 'present') {
-      q.clearMiss(key); tell({ family, state: 'saved', source: def.id, licence: r.licence ?? 'unknown', host, ...(arabicIn ? { arabicIn } : {}), tried });
+      if (s.state === 'saved' && p.keep) void d.keepOut(s.ids).catch(() => undefined);
+      q.clearMiss(key); tell({ family, state: 'saved', source: def.id, host, ...(arabicIn ? { arabicIn } : {}), tried });
       void d.capBytes().then((cap) => d.store.evict(cap, isHeld)).catch(() => undefined);
       return { state: 'saved', fresh: s.state === 'saved' };
     }
@@ -314,7 +321,7 @@ async function oneFamily(family: string, force: boolean, subsets?: string[], ar?
   for (const def of orderedSources(p, d.sources)) {
     const origin = d.origins[def.id] ?? def.origin; const host = new URL(origin).host.toLowerCase();
     if (q.paused(host)) { needsUser = true; pausedHost ||= host; tried.push({ source: def.id, result: 'paused' }); continue; }
-    const r = await fetchFrom(def, family, net, { familyNames: d.familyNames, maxBytes: 40 << 20, origin, skipRestricted: p.skipRestricted, subsets }).catch((): FetchOutcome => ({ result: 'failed', host }));
+    const r = await fetchFrom(def, family, net, { familyNames: d.familyNames, maxBytes: 40 << 20, origin, subsets }).catch((): FetchOutcome => ({ result: 'failed', host }));
     tried.push({ source: def.id, result: r.result });
     if (r.result === 'saved' && r.files?.length) {
       if (r.files.every((f) => isVariable(f.bytes))) { if (!aside || aside.rank < 2) aside = { def, host, r, rank: 2 }; continue; }
@@ -345,7 +352,7 @@ async function standInFor(family: string, tried: FamilyState['tried'], subsets?:
   const r = await Q().job(normFamily(twin), () => oneFamily(twin, false, subsets)).catch(() => ({ state: 'failed' as FontState, fresh: false }));
   if (r.state !== 'saved' && r.state !== 'present') return null;
   try { d.standIn(family, twin); } catch { return null; }
-  tell({ family, state: 'replaced', twin, note: 'notFree', tried });
+  tell({ family, state: 'replaced', twin, tried });
   return { state: 'replaced', fresh: r.fresh };
 }
 

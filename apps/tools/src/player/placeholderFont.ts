@@ -52,11 +52,11 @@ export const isFontFile = (b: Uint8Array): boolean => { const k = fileKind(b); r
 /** The whole fetch, its steps only (tested alone): the file's bytes, or why not. */
 export async function fetchFont(family: string, net: Net, familyNames: (b: Uint8Array) => string[], origin = PLACEHOLDER_SOURCE.origin): Promise<{ result: FetchResult; bytes?: Uint8Array; name?: string }> {
   // (The placeholder's own source, its file links limited to a font as before: no archive.)
-  const def = { ...SOURCE_1, licence: undefined, pickFile: (html: string, base: string) => fileByPath(html, base, PLACEHOLDER_SOURCE.file) };
+  const def = { ...SOURCE_1, pickFile: (html: string, base: string) => fileByPath(html, base, PLACEHOLDER_SOURCE.file) };
   const r = await fetchFrom(def, family, net, { familyNames, maxBytes: MAX_BYTES, origin });
   const f = r.files?.[0];
   if (r.result === 'saved' && f) return { result: 'saved', bytes: f.bytes, name: `${family.replace(/[^\w-]+/g, '-')}.${/\.otf$/i.test(f.name) ? 'otf' : 'ttf'}` };
-  const map: Partial<Record<string, FetchResult>> = { unsupported: 'wrongFont', refused: 'failed', skippedLicence: 'failed', saved: 'failed' };
+  const map: Partial<Record<string, FetchResult>> = { unsupported: 'wrongFont', refused: 'failed', saved: 'failed' };
   return { result: map[r.result] ?? (r.result as FetchResult) };
 }
 

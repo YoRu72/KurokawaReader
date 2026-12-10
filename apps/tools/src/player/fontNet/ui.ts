@@ -1,6 +1,6 @@
 // Online fonts, the screens: the player's Fonts list (the «Details» of «Fonts for this subtitle»: one row per family the
 // subtitle uses, with where it was found or what the online search made of it, live) and the «Online fonts» group of
-// Settings → Player → Subtitles (the switch, the sources in order, the licence switch, Wi-Fi only on a phone, the
+// Settings → Player → Subtitles (the switch, the sources in order, Wi-Fi only on a phone, the
 // fetched fonts and their size). Loaded only when one of them opens; nothing here is in the start-up code. The engine's
 // states come through subscribe(); each screen lets go of its listeners when it closes.
 import { h, icon, iconButton, openSheet, toast } from '../../ui/dom';
@@ -8,7 +8,6 @@ import { t, localDigits, formatBytes } from '../../i18n';
 import { getSettings, updateSettings } from '../../settings';
 import { fontRowsOf, foundOf, fontLabel, type FontPlace, type FontReport } from '../fontResolve';
 import * as N from './index';
-import type { Licence } from './source';
 import type { StoredFont } from './store';
 import { tally, type KeepResult } from './keep';
 import { isPhone } from '../fontDir';
@@ -22,9 +21,7 @@ async function setPref(p: Partial<Prefs>): Promise<void> { updateSettings({ onli
 
 /** A source's name on screen: its definition's own label (sources.ts); its place in the list when it has none. */
 export function sourceName(id: string): string { const all = N.sourceDefs(); const i = all.findIndex((s) => s.id === id); return all[i]?.label || t('fnSourceN', { n: localDigits(i >= 0 ? i + 1 : 1) }); }
-const LIC: Record<Licence, 'fnLicFree'> = { free: 'fnLicFree', personal: 'fnLicPersonal' as 'fnLicFree', trial: 'fnLicTrial' as 'fnLicFree', commercial: 'fnLicCommercial' as 'fnLicFree', unknown: 'fnLicUnknown' as 'fnLicFree' };
-export const licenceName = (l: Licence | undefined): string => t(LIC[l ?? 'unknown'] ?? 'fnLicUnknown');
-const fetchedLine = (source: string, lic: Licence | undefined): string => t('fnFetched', { source: sourceName(source), licence: licenceName(lic) });
+const fetchedLine = (source: string): string => t('fnFetched', { source: sourceName(source) });
 const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim();
 /** The computer's shell has its own check window (fontwindow.rs). */
 const hasCheckWindow = (): boolean => typeof (window as unknown as { kurokawaTools?: { fontWindow?: unknown } }).kurokawaTools?.fontWindow === 'function';
@@ -62,12 +59,11 @@ export async function installAndSay(list: StoredFont[]): Promise<string> { retur
 function stateWords(s: N.FamilyState): string {
   switch (s.state) {
     case 'searching': return t('fnSearching');
-    case 'saved': case 'present': return s.source ? fetchedLine(s.source, s.licence) + (s.arabicIn ? ` · ${t('fnArabicIn', { x: s.arabicIn })}` : '') : t('fontsAtApp');
+    case 'saved': case 'present': return s.source ? fetchedLine(s.source) + (s.arabicIn ? ` · ${t('fnArabicIn', { x: s.arabicIn })}` : '') : t('fontsAtApp');
     // (A stand-in drawn in its place — never silently; the note says why.)
     case 'replaced': return t('fnReplaced', { x: s.twin ?? '' });
-    case 'notFound': return s.note ? `${t('fnNotFound')} · ${t('fnNotFree')}` : t('fnNotFound');
+    case 'notFound': return t('fnNotFound');
     case 'needsUser': return s.twin ? `${t('fnNeedsUser')} · ${t('fnReplaced', { x: s.twin })}` : t('fnNeedsUser');
-    case 'skippedLicence': return t('fnSkipped');
     case 'tooBig': return t('fnTooBig');
     case 'offline': return t('fnOffline');
     case 'wrongFont': return t('fnWrongFont');
@@ -78,8 +74,8 @@ function stateWords(s: N.FamilyState): string {
 
 /**
  * The player's Fonts list: «Find missing fonts online» on top (the same setting as in Settings), then one row per family
- * the subtitle uses — in the video, with the subtitle, in the app, the fonts folder, this computer, fetched (its source
- * and licence), searching, not found, replaced by the fallback, needs you, skipped, too big, offline — with «Search
+ * the subtitle uses — in the video, with the subtitle, in the app, the fonts folder, this computer, fetched (its source),
+ * searching, not found, replaced by the fallback, needs you, too big, offline — with «Search
  * again» or «Remove» where they apply. `report` is read again at each change; `want` asks the player to look for its
  * missing fonts (the switch turned on).
  */
@@ -137,12 +133,12 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
     const on = enabled(); const checkShown = new Set<string>();
     list.replaceChildren(...rows.map((x) => {
       const st = N.stateOf(x.name); const kept = stored.get(norm(x.name));
-      const fetched = kept && x.place !== 'missing' ? fetchedLine(kept.source, kept.licence) + (st?.arabicIn ? ` · ${t('fnArabicIn', { x: st.arabicIn })}` : '') : st && (st.state === 'saved' || (st.state === 'present' && st.source)) ? stateWords(st) : '';
+      const fetched = kept && x.place !== 'missing' ? fetchedLine(kept.source) + (st?.arabicIn ? ` · ${t('fnArabicIn', { x: st.arabicIn })}` : '') : st && (st.state === 'saved' || (st.state === 'present' && st.source)) ? stateWords(st) : '';
       // (Where it is; for a missing one, the fallback drawn and, beneath, what the online search made of it.)
       const twin = x.place === 'missing' && !fetched && st?.state === 'replaced';
       const where = fetched ? (mode === 'windows' && kept && inst.has(kept.sha256) ? `${fetched} · ${t('fnInstalled')}` : fetched) : twin ? stateWords(st!) : word(x.place);
       const net = x.place === 'missing' && st && !fetched ? st.state : fetched ? 'saved' : '';
-      const lineText = st ? (twin ? (st.note === 'notFree' ? t('fnNotFree') : '') : stateWords(st)) : '';
+      const lineText = st && !twin ? stateWords(st) : '';
       const line = x.place === 'missing' && st && !fetched ? h('small', { class: 'kt-fontdet-net', dir: 'auto', title: lineText }, st.state === 'searching' ? ring() : null, h('span', null, lineText)) : null;
       let act: HTMLElement | null = null;
       if (kept && fetched) {
@@ -169,8 +165,8 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
 
 /**
  * Settings → Player → Subtitles → «Online fonts»: on/off; the sources, each with a switch, moved up and down (the order
- * asked); «Skip trial and commercial-only fonts»; on a phone «Wi-Fi only»; «Fetched fonts: N · X of CAP» with «Clear»;
- * the fetched fonts, each with its source, licence, size and Remove. `desktop`: a computer's (no phone-only row).
+ * asked); on a phone «Wi-Fi only»; «Fetched fonts: N · X of CAP» with «Clear»;
+ * the fetched fonts, each with its source, size and Remove. `desktop`: a computer's (no phone-only row).
  */
 export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
   box.classList.add('kt-fn-group'); box.dataset.row = 'onlinefonts';
@@ -215,7 +211,7 @@ export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
       return b;
     };
     list.replaceChildren(...(all.length ? all.map((x) => h('div', { class: 'kt-fn-font', 'data-family': x.family, 'data-installed': mode === 'windows' && inst.has(x.sha256) ? '1' : null }, icon('type'),
-      h('span', { class: 'grow kt-fn-font-text' }, h('span', { class: 'kt-fn-font-name', dir: 'auto' }, x.family, mode === 'windows' && inst.has(x.sha256) ? h('span', { class: 'kt-fn-badge' }, t('fnInstalled')) : null), h('small', { class: 'src', dir: 'auto' }, [sourceName(x.source), licenceName(x.licence), formatBytes(x.size)].join(' · '))),
+      h('span', { class: 'grow kt-fn-font-text' }, h('span', { class: 'kt-fn-font-name', dir: 'auto' }, x.family, mode === 'windows' && inst.has(x.sha256) ? h('span', { class: 'kt-fn-badge' }, t('fnInstalled')) : null), h('small', { class: 'src', dir: 'auto' }, [sourceName(x.source), formatBytes(x.size)].join(' · '))),
       keepBtn(x),
       (() => { const b = iconButton('trash', t('remove'), () => { void N.removeFetched([x.id]).then(() => { toast(t('fnRemoved', { name: x.family })); void drawStore(); }); }); b.dataset.act = 'fn-remove'; return b; })()))
       : [h('p', { class: 'empty small kt-fn-none' }, t('fnNone'))]));
@@ -224,7 +220,7 @@ export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
   const fill = () => {
     rest.hidden = !enabled();
     rest.replaceChildren(srcBox,
-      sw(t('fnSkipRestricted'), t('fnSkipRestrictedHint'), prefs().skipRestricted !== false, (v) => void setPref({ skipRestricted: v }), 'skip'),
+      ...(mode ? [sw(t('fnKeepAuto'), t(mode === 'phone' ? 'fnKeepAutoPhone' : 'fnKeepAutoPc'), prefs().keep === true, (v) => void setPref({ keep: v }), 'keep')] : []),
       // (The stand-in switch is not shown: the player cannot draw a stand-in for one family yet. Its setting is kept.)
       ...(desktop ? [] : [sw(t('fnWifiOnly'), t('fnWifiOnlyHint'), prefs().wifiOnly === true, (v) => void setPref({ wifiOnly: v }), 'wifi')]),
       cache, said, list);

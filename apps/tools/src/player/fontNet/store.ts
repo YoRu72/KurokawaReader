@@ -1,12 +1,11 @@
 // Fetched fonts kept with the app's own stored fonts (fonts.ts addFonts — the same list the player and the font
-// picker read), each with its sha256, the source it came from, its licence label, when it was fetched and last used.
+// picker read), each with its sha256, the source it came from, when it was fetched and last used.
 // The fetched fonts together stay under the cache cap (fontDir.ts capMb, 500 MB by default): the least recently used
 // go first, and a font in use is never removed. One file is at most 40 MB. The same bytes are never kept twice.
-import type { Licence } from './source';
 import { normFamily } from './normalise';
 
 export const FILE_CAP = 40 << 20;
-export interface StoredFont { id: string; family: string; file: string; size: number; sha256: string; source: string; licence: Licence; fetchedAt: number; lastUsed: number }
+export interface StoredFont { id: string; family: string; file: string; size: number; sha256: string; source: string; fetchedAt: number; lastUsed: number }
 /** Where the files and their notes live (the app's fonts and its database; a test hands in its own). */
 export interface StoreBackend {
   add(file: File): Promise<string | null>;
@@ -36,7 +35,7 @@ export interface Store {
   /** Whether the app already has the family (its stored fonts, the user's fonts folder), by normalised name. */
   has(family: string): Promise<boolean>;
   /** The files kept for the family; 'present' when every one was already kept, 'tooBig' when none fit. */
-  save(files: { name: string; bytes: Uint8Array }[], note: { family: string; source: string; licence: Licence }): Promise<{ state: 'saved' | 'present' | 'tooBig'; ids: string[] }>;
+  save(files: { name: string; bytes: Uint8Array }[], note: { family: string; source: string }): Promise<{ state: 'saved' | 'present' | 'tooBig'; ids: string[] }>;
   /** The family's fonts marked as used now. */
   touch(family: string): Promise<void>;
   /** The least recently used fetched fonts removed until they fit `capBytes`; a held family is kept. */
@@ -60,7 +59,7 @@ export function makeStore(be: StoreBackend = appBackend(), now: () => number = D
         const sum = await sha256(f.bytes); const had = list.find((x) => x.sha256 === sum);
         if (had) { had.lastUsed = now(); ids.push(had.id); continue; }
         const id = await be.add(new File([f.bytes as Uint8Array<ArrayBuffer>], f.name, { type: 'font/ttf' })); if (!id) continue;
-        list.push({ id, family: note.family, file: f.name, size: f.bytes.length, sha256: sum, source: note.source, licence: note.licence, fetchedAt: now(), lastUsed: now() }); ids.push(id); kept++;
+        list.push({ id, family: note.family, file: f.name, size: f.bytes.length, sha256: sum, source: note.source, fetchedAt: now(), lastUsed: now() }); ids.push(id); kept++;
       }
       await be.write(list);
       return { state: !fit ? 'tooBig' : kept ? 'saved' : 'present', ids };

@@ -1,11 +1,8 @@
 // One online font source, as data: where it lives (its hosts — the only ones ever contacted for it), the shape of
-// its search address, how a result and a file are picked from its pages, and how its licence label is read. No
+// its search address, how a result and a file are picked from its pages. No
 // pipeline code here: the fetcher (fetcher.ts) walks every source the same way. Adding a source = one definition in
 // sources.ts and one stub-server test.
 import { normFamily } from './normalise';
-
-/** A font's licence as its source labels it. 'trial' and 'commercial' are skipped unless the user allows them. */
-export type Licence = 'free' | 'personal' | 'trial' | 'commercial' | 'unknown';
 
 /** A source of one of three kinds: a site's pages (search page → font page → file), an open catalogue's JSON index
  *  (split files per script), or a site's own index read step by step (whole files or archives). */
@@ -35,8 +32,6 @@ export interface PageSourceDef extends SourceBase {
   pickResult(html: string, family: string, base: string): string | null;
   /** The file (font or archive) linked on a font page, or null. */
   pickFile(html: string, base: string): string | null;
-  /** The licence label a font page shows. */
-  licence?(html: string): Licence;
 }
 /** An open catalogue with a JSON index: the families matching a name (a list of entries with `id`, `family`,
  *  `subsets`, `weights`, `styles`, `defSubset`, `type`…), then one entry with its files by weight → style → subset →
@@ -47,15 +42,13 @@ export interface CatalogueSourceDef extends SourceBase {
   list(family: string): string;
   /** One entry's address by its id (relative to `origin`). */
   one(id: string): string;
-  /** The licence from an entry's `type`. */
-  licenceOf(type: unknown): Licence;
   /** Its files are split per script (one file for Arabic letters, one for Latin…): asked only after every source with
    *  whole files has answered, whatever the order. */
   split?: boolean;
 }
 /** What a step of an index source makes of one answer: another address to ask (on its hosts), the files to take (fonts
  *  or archives, whole), or nothing for this family. */
-export type IndexStep = { next: string } | { files: string[]; licence: Licence } | null;
+export type IndexStep = { next: string } | { files: string[] } | null;
 /** A site's own index (JSON or a page with its list in it), read step by step: `first` is asked, each answer (its
  *  status too: a 404 may lead to another place) handed to `step`, which says what to do next. At most `steps` answers
  *  (3 when unset). No check page is opened for it: a refusing answer ends the attempt. */
@@ -65,7 +58,7 @@ export interface IndexSourceDef extends SourceBase {
    *  cannot have (nothing is asked). */
   first(family: string): string | null;
   /** The files for a family known without asking anything (relative to `origin`), or null: the steps are walked. */
-  direct?(family: string): { files: string[]; licence: Licence } | null;
+  direct?(family: string): { files: string[] } | null;
   /** `family`: the name asked of the source (a weight word may be off); `asked`: the name the subtitle wrote; `n`: the
    *  answer's number (0 first); `url`: the address that answered. */
   step(answer: { status: number; body: string }, family: string, n: number, url: string, asked?: string): IndexStep;
@@ -98,16 +91,6 @@ export function linkOn(html: string, base: string, hosts: string[], file: RegExp
   }
   return null;
 }
-/** Helper for definitions: a licence from a source's own licence name (an index's field): open licences and freeware
- *  'free', «personal use» / non-commercial ones 'personal', shareware / demo 'trial', anything else 'unknown'. */
-export function licenceFromName(name: unknown): Licence {
-  const s = typeof name === 'string' ? name : '';
-  if (/non-?commercial|\bNC\b|personal/i.test(s)) return 'personal';
-  if (/shareware|demo|trial/i.test(s)) return 'trial';
-  if (/commercial\s+(licen[cs]e|only)|paid/i.test(s)) return 'commercial';
-  if (/\bOFL\b|open\s+font|\bGPL\b|general\s+public\s+licen[cs]e|\bLGPL\b|apache|\bMIT\b|public\s+domain|\bCC0\b|\bCC[-\s]BY\b|creative\s+commons|freeware|\bUFL\b|ubuntu\s+font|bitstream\s+vera|free\s+for\s+commercial|100\s*%\s*free/i.test(s)) return 'free';
-  return 'unknown';
-}
 /** Helper for definitions: the first link on the same site (quoted or not) whose path matches `page`, its first group
  *  (the name in the address) being the family once normalised. */
 export function resultBySlug(html: string, family: string, base: string, page: RegExp): string | null {
@@ -123,13 +106,4 @@ export function resultBySlug(html: string, family: string, base: string, page: R
 export function fileByPath(html: string, base: string, file: RegExp): string | null {
   for (const m of html.matchAll(/href\s*=\s*["']([^"']+)["']/gi)) { const u = sameOrigin(m[1], base); if (u && file.test(u.pathname)) return u.href; }
   return null;
-}
-/** Helper for definitions: a licence label from a page's own words (the first that matches, strictest first). */
-export function licenceFromText(html: string): Licence {
-  const s = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-  if (/\b(trial|demo)\s+(only|version)\b|\bfor\s+trial\s+use\b/i.test(s)) return 'trial';
-  if (/\bcommercial\s+(licen[cs]e\s+required|use\s+only|font)\b|\bpaid\s+font\b|\bpurchase\s+(a\s+)?licen[cs]e\b/i.test(s)) return 'commercial';
-  if (/\bfree\s+for\s+personal\s+use\b|\bpersonal\s+use\s+only\b|\bnon-?commercial\s+use\b/i.test(s)) return 'personal';
-  if (/\b100\s*%\s*free\b|\bfree\s+for\s+commercial\s+use\b|\bpublic\s+domain\b|\bopen\s+font\s+licen[cs]e\b|\bSIL\s+OFL\b/i.test(s)) return 'free';
-  return 'unknown';
 }

@@ -133,9 +133,14 @@ export async function forgetFolderIndex(): Promise<void> { await db.deleteMeta(D
  *  kept; read again at most once a day, and only the files that changed. */
 let sysLoading: Promise<DirIndex['files']> | null = null;
 export async function systemFonts(): Promise<DirIndex['files']> {
-  const d = window.kurokawaTools as unknown as { fontDirs?(): Promise<string[]>; fontIndex?(dirs: string[]): Promise<DirIndex['files']> } | undefined; if (!d?.fontDirs) return [];
+  const d = window.kurokawaTools as unknown as { fontDirs?(): Promise<string[]>; fontIndex?(dirs: string[]): Promise<DirIndex['files']> } | undefined;
+  // (A phone: its installed fonts — the folders mpv's libass reads — listed by the plugin, names read there.)
+  const pl = d?.fontDirs ? null : (await import('../native')).ktPlugin() as unknown as { systemFonts?(): Promise<{ fonts: DirIndex['files'] }> } | null;
+  if (!d?.fontDirs && !pl?.systemFonts) return [];
   const old = await db.getMeta<DirIndex & { at?: number }>(SYSIX);
   if (old?.files.length && old.at && Date.now() - old.at < 86400000) return old.files;
+  if (pl?.systemFonts) { sysLoading ??= (async () => { const all = (await pl.systemFonts!()).fonts ?? []; await db.setMeta(SYSIX, { dir: 'android', files: all, at: Date.now() }); return all; })().finally(() => { sysLoading = null; }); return sysLoading; }
+  if (!d?.fontDirs) return [];
   sysLoading ??= (async () => {
     const dirs = await d.fontDirs!(); const all: DirIndex['files'] = [];
     // (Read by the computer's side, seeking only the names in each file; else one folder at a time from here.)

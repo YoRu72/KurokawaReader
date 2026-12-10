@@ -57,7 +57,7 @@ const load = async () => {
   // (The page view: every property asked of it recorded; «the user» acts while it is open, then closes it.)
   const view = { calls: [], keys: new Set(), user: async () => undefined };
   const pv = new Proxy({ open: async (url, title) => { view.calls.push(['open', url, title]); await view.user(url); view.calls.push(['close']); return true; } }, { get: (t, k) => { view.keys.add(String(k)); return t[k]; } });
-  const prefs = { enabled: true, sources: [], wifiOnly: false, skipRestricted: true };
+  const prefs = { enabled: true, sources: [], wifiOnly: false };
   const setup = () => { ls.clear(); mem.files.clear(); mem.meta = []; A.hits.length = 0; view.calls.length = 0; view.keys.clear(); view.user = async () => undefined; M._configure({ net: async () => net, clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: [def], prefs: () => prefs, onReady: () => undefined, online: () => true, metered: () => false, isPhone: () => false, familyNames: M.familyNames, capBytes: async () => 500 << 20, origins: {}, pageView: async () => pv }); };
   const FAM = 'Kestrel Made Up'; const searchUrl = `${A.origin()}/find?q=${encodeURIComponent(FAM)}`;
   const searches = () => A.hits.filter((h) => h.startsWith('/find')).length;

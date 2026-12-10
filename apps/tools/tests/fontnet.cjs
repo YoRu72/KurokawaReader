@@ -41,7 +41,7 @@ function makeZip(entries) {
 const CHALLENGE = '<html><head><title>Just a moment...</title></head><body><div id="challenge-platform"></div></body></html>';
 const slug = (s) => s.toLowerCase().replace(/\s+/g, '-');
 
-/** A made-up source site: `fonts` maps a family to what its file link serves ({ bytes, ext, licence, status, page, redirect }). */
+/** A made-up source site: `fonts` maps a family to what its file link serves ({ bytes, ext, label, status, page, redirect }). */
 function site(fonts) {
   const s = { hits: [], times: [], fonts, mode: 'ok' };
   s.srv = http.createServer((req, res) => {
@@ -56,7 +56,7 @@ function site(fonts) {
     }
     if ((m = /^\/face\/(.+)\.htm$/.exec(u))) {
       const k = Object.keys(s.fonts).find((x) => slug(x) === m[1]); if (!k) { res.writeHead(404); res.end(); return; }
-      const e = s.fonts[k]; res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<html><body><h1>${k}</h1><p>${e.licence || 'Free for personal use'}</p><a href="/get/${slug(k)}.${e.ext || 'ttf'}">Download</a></body></html>`); return;
+      const e = s.fonts[k]; res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<html><body><h1>${k}</h1><p>${e.label || 'Free for personal use'}</p><a href="/get/${slug(k)}.${e.ext || 'ttf'}">Download</a></body></html>`); return;
     }
     if ((m = /^\/get\/(.+)\.(\w+)$/.exec(u))) {
       const k = Object.keys(s.fonts).find((x) => slug(x) === m[1]); const e = k && s.fonts[k]; if (!e) { res.writeHead(404); res.end(); return; }
@@ -83,7 +83,6 @@ const load = async () => {
   ok('normaliser: style words, case, dashes, underscores and camel case meet', N('Foo-Bold') === N('foo bold') && N('FooBold') === N('Foo') && N('Foo_Sans Extra Bold Italic') === N('foo sans') && N('FOO SANS 700') === N('Foo Sans') && N('@Foo') === N('foo'), [N('Foo-Bold'), N('FooBold'), N('Foo_Sans Extra Bold Italic')]);
   ok('normaliser: «MT», «Std», «Pro», a width kept (another cut)', N('Foo MT') !== N('Foo') && N('Foo Std') !== N('Foo') && N('Foo Pro') !== N('Foo') && N('Foo Condensed') !== N('Foo'), [N('Foo MT'), N('Foo Std')]);
   ok('normaliser: a style word alone stays a name; Arabic letters kept; empty never matches', N('Bold') === 'bold' && N('خط تجريبي') === N('خط  تجريبي') && N('خط تجريبي') !== '' && N('---') === '' && !M.Nm.sameFamily('---', '___'), [N('Bold'), N('خط تجريبي')]);
-  ok('licence words read', M.Src.licenceFromText('<p>Trial version only</p>') === 'trial' && M.Src.licenceFromText('<p>Commercial license required</p>') === 'commercial' && M.Src.licenceFromText('<b>Free for personal use</b>') === 'personal' && M.Src.licenceFromText('100% Free') === 'free' && M.Src.licenceFromText('<p>Hello</p>') === 'unknown');
 
   // ---- three made-up sources
   const A = site({}), B = site({}), C = site({}), OFF = site({});
@@ -95,7 +94,7 @@ const load = async () => {
   // (The store in memory.)
   const mem = { files: new Map(), meta: [] }; let nid = 0;
   const backend = { add: async (f) => { const id = `f${++nid}`; mem.files.set(id, { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); return id; }, remove: async (id) => { mem.files.delete(id); }, ids: async () => new Set(mem.files.keys()), names: async () => [...mem.files.values()].flatMap((x) => M.familyNames(x.bytes)), read: async () => JSON.parse(JSON.stringify(mem.meta)), write: async (v) => { mem.meta = JSON.parse(JSON.stringify(v)); } };
-  let readies = 0; let prefs = { enabled: true, sources: [], wifiOnly: false, skipRestricted: true }; let online = true;
+  let readies = 0; let prefs = { enabled: true, sources: [], wifiOnly: false }; let online = true;
   const setup = (o = {}) => { ls.clear(); mem.files.clear(); mem.meta = []; readies = 0; for (const s of [A, B, C, OFF]) s.reset(); M._configure({ net: async () => net, clock: o.clock || clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: [def('a', A), def('b', B), def('c', C)], prefs: () => prefs, onReady: () => { readies++; }, online: () => online, metered: () => false, isPhone: () => false, familyNames: M.familyNames, capBytes: async () => o.cap ?? 500 << 20, origins: {} }); };
   const only = (fam) => mem.files.size > 0 && [...mem.files.values()].every((x) => M.familyNames(x.bytes).includes(fam));
 
@@ -103,15 +102,15 @@ const load = async () => {
   A.fonts = { 'Alpha Test Sans': { bytes: makeFont('Alpha Test Sans') } };
   setup({ clock: M.Qu.realClock });
   let r = await M.ensureFonts(['Alpha Test Sans']); let st = M.stateOf('Alpha Test Sans');
-  ok(`1. exact family on the first source: saved, verified, handed over once (${A.hits.join(' ')})`, r['Alpha Test Sans'] === 'saved' && only('Alpha Test Sans') && readies === 1 && st.source === 'a' && st.licence === 'personal' && A.hits.length === 3, [r, readies, st, A.hits]);
+  ok(`1. exact family on the first source: saved, verified, handed over once (${A.hits.join(' ')})`, r['Alpha Test Sans'] === 'saved' && only('Alpha Test Sans') && readies === 1 && st.source === 'a' && !('licence' in st) && A.hits.length === 3, [r, readies, st, A.hits]);
   const gaps = A.times.slice(1).map((t, i) => t - A.times[i]);
   ok(`13. one request a second to a host, real clock (gaps ${gaps.join(', ')} ms)`, gaps.length === 2 && gaps.every((g) => g >= 990), gaps);
   r = await M.ensureFonts(['alpha-test-sans bold']); ok('…asked again (another spelling): present, no request', r['alpha-test-sans bold'] === 'present' && A.hits.length === 3 && readies === 1, [r, A.hits.length]);
 
   // 2. only on the third source
-  A.fonts = {}; B.fonts = {}; C.fonts = { 'Gamma Made Up': { bytes: makeFont('Gamma Made Up'), licence: '100% Free' } }; setup();
+  A.fonts = {}; B.fonts = {}; C.fonts = { 'Gamma Made Up': { bytes: makeFont('Gamma Made Up'), label: '100% Free' } }; setup();
   r = await M.ensureFonts(['Gamma Made Up']); st = M.stateOf('Gamma Made Up');
-  ok('2. only on the third source: the sources asked in order, saved from the third', r['Gamma Made Up'] === 'saved' && st.source === 'c' && JSON.stringify(st.tried) === JSON.stringify([{ source: 'a', result: 'notFound' }, { source: 'b', result: 'notFound' }, { source: 'c', result: 'saved' }]) && st.licence === 'free', st);
+  ok('2. only on the third source: the sources asked in order, saved from the third', r['Gamma Made Up'] === 'saved' && st.source === 'c' && JSON.stringify(st.tried) === JSON.stringify([{ source: 'a', result: 'notFound' }, { source: 'b', result: 'notFound' }, { source: 'c', result: 'saved' }]), st);
   // (the user's order: c turned off, b first)
   prefs = { ...prefs, sources: [{ id: 'b', on: true }, { id: 'c', on: false }, { id: 'a', on: true }] }; setup();
   r = await M.ensureFonts(['Gamma Made Up']); st = M.stateOf('Gamma Made Up');
@@ -215,21 +214,19 @@ const load = async () => {
   // 16. the cache over its cap
   setup(); const store = M.St.makeStore(backend, () => T);
   const big = (f) => [{ name: `${slug(f)}.ttf`, bytes: new Uint8Array(makeFont(f, 1000)) }];
-  for (const f of ['Sierra Old', 'Tango Mid', 'Uniform New']) { T += 1000; await store.save(big(f), { family: f, source: 'a', licence: 'free' }); }
+  for (const f of ['Sierra Old', 'Tango Mid', 'Uniform New']) { T += 1000; await store.save(big(f), { family: f, source: 'a' }); }
   T += 1000; await store.touch('Tango Mid');
   const size1 = (await store.list())[0].size;
   const gone = await store.evict(size1 * 2, (f) => f === 'Sierra Old');
   const left = (await store.list()).map((x) => x.family).sort();
   ok(`16. over the cap: the least recently used removed first (${gone.length}), a font in use kept`, gone.length === 1 && JSON.stringify(left) === JSON.stringify(['Sierra Old', 'Tango Mid']), left);
-  const again = await store.save(big('Tango Mid'), { family: 'Tango Mid', source: 'b', licence: 'free' });
+  const again = await store.save(big('Tango Mid'), { family: 'Tango Mid', source: 'b' });
   ok('…the same bytes again: not kept twice (sha256)', again.state === 'present' && (await store.list()).length === 2 && /^[0-9a-f]{64}$/.test((await store.list())[0].sha256), again);
 
-  // 18. a trial label
-  A.fonts = { 'Victor Made Up': { bytes: makeFont('Victor Made Up'), licence: 'Trial version only' } }; setup();
+  // 18. a trial label: no reason to skip
+  A.fonts = { 'Victor Made Up': { bytes: makeFont('Victor Made Up'), label: 'Trial version only' } }; setup();
   r = await M.ensureFonts(['Victor Made Up']);
-  ok('18. a trial-only font: skipped by default, its file never asked', r['Victor Made Up'] === 'skippedLicence' && !A.hits.some((h) => h.startsWith('/get/')), [r, A.hits]);
-  prefs = { ...prefs, skipRestricted: false }; setup(); r = await M.ensureFonts(['Victor Made Up']); prefs = { ...prefs, skipRestricted: true };
-  ok('…allowed by the user: saved with its label', r['Victor Made Up'] === 'saved' && M.stateOf('Victor Made Up').licence === 'trial', r);
+  ok('18. a font its page calls «trial only»: fetched all the same (a licence is never a reason to skip)', r['Victor Made Up'] === 'saved' && A.hits.some((h) => h.startsWith('/get/')), [r, A.hits]);
 
   // 21. switched off
   prefs = { ...prefs, enabled: false }; setup(); r = await M.ensureFonts(['Whiskey Made Up']);

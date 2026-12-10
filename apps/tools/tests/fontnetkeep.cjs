@@ -179,7 +179,7 @@ async function device(br, port, lang, kind) {
   if (SHOTS && phone) await shot(p, kind, lang);
   // The Fonts list: a fetched row's menu; a «needs you» row.
   const rep = { found: { 'hazel made up': { kind: 'folder', refs: ['db:x'] } }, missing: ['Cedar Made Up', 'Birch Made Up', 'Elm Made Up'], counts: {}, asked: ['Hazel Made Up', 'Cedar Made Up', 'Birch Made Up', 'Elm Made Up'] };
-  await p.evaluate(() => { const N = window.__ktFontNet; N._tell({ family: 'Cedar Made Up', state: 'needsUser', host: 'source.invalid', tried: [] }); N._tell({ family: 'Birch Made Up', state: 'replaced', twin: 'Oak Open', note: 'notFree', tried: [] }); N._tell({ family: 'Elm Made Up', state: 'notFound', note: 'notFree', tried: [] }); });
+  await p.evaluate(() => { const N = window.__ktFontNet; N._tell({ family: 'Cedar Made Up', state: 'needsUser', host: 'source.invalid', tried: [] }); N._tell({ family: 'Birch Made Up', state: 'replaced', twin: 'Oak Open', tried: [] }); N._tell({ family: 'Elm Made Up', state: 'notFound', tried: [] }); });
   const openList = async () => { await p.evaluate((r) => window.__ktFontNet.openList(r), rep); await p.waitForSelector('.kt-fn-sheet .kt-fontdet-row', { timeout: 5000 }); await p.waitForTimeout(300); };
   const closeList = async () => { await p.evaluate(() => document.querySelector('.kt-fn-sheet .sheet-head .icon-btn')?.click()); await p.waitForFunction(() => !document.querySelector('.kt-fn-sheet'), null, { timeout: 3000 }).catch(() => undefined); };
   await openList();
@@ -188,9 +188,9 @@ async function device(br, port, lang, kind) {
   if (phone) ok(`${L} list: «needs you» keeps «Open the check»`, R['Cedar Made Up']?.acts.join() === 'fn-check', R['Cedar Made Up']);
   else ok(`${L} list: «needs you» on PC — «Open the check» (the shell's check window), the plain line`, R['Cedar Made Up']?.acts.join() === 'fn-check' && (lang !== 'en' || R['Cedar Made Up'].line === 'Needs you: the source asks for a check') && !/الحاسوب|not available on PC/.test(R['Cedar Made Up'].line), R['Cedar Made Up']);
   // (A stand-in is never silent: the row names it and says why; a face with a stand-in left not found says why too.)
-  const repl = lang === 'en' ? 'Replaced by «\u2068Oak Open\u2069»' : 'حلَّ محلَّه «\u2068Oak Open\u2069»'; const nf = lang === 'en' ? 'The original is not freely available' : 'الخطُّ الأصلي غير متاح مجانًا';
-  ok(`${L} list: a stand-in row says «replaced by» and the note`, R['Birch Made Up']?.where === repl && R['Birch Made Up']?.line === nf, R['Birch Made Up']);
-  ok(`${L} list: a face left not found says the original is not freely available`, R['Elm Made Up']?.line.includes(nf), R['Elm Made Up']);
+  const repl = lang === 'en' ? 'Replaced by «\u2068Oak Open\u2069»' : 'حلَّ محلَّه «\u2068Oak Open\u2069»'; const nf = lang === 'en' ? 'freely available' : 'متاح مجانًا';
+  ok(`${L} list: a stand-in row says «replaced by», with no licence note`, R['Birch Made Up']?.where === repl && !R['Birch Made Up']?.line.includes(nf), R['Birch Made Up']);
+  ok(`${L} list: a face left not found says so, with no licence note`, !!R['Elm Made Up']?.line && !R['Elm Made Up'].line.includes(nf), R['Elm Made Up']);
   const lb = await layoutCheck(p, '.kt-fn-sheet', phone ? 48 : 40); ok(`${L} list: no small or touching controls`, !lb.length, lb);
   await click('.kt-fn-sheet [data-family="Hazel Made Up"] [data-act="fn-more"]'); await p.waitForSelector('.kt-fn-menu .dest-row', { timeout: 5000 }); await p.waitForTimeout(300);
   const menu = await p.evaluate(() => [...document.querySelectorAll('.kt-fn-menu [data-act]')].map((x) => x.dataset.act));
