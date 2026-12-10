@@ -240,7 +240,8 @@ export function compareLists(mine: PLists, theirs: PLists): Compare {
   if (sc.length >= 5) {
     const n = sc.length; const ma = sc.reduce((s, x) => s + x.me, 0) / n; const mb = sc.reduce((s, x) => s + x.them, 0) / n;
     let num = 0, da = 0, db = 0; for (const x of sc) { num += (x.me - ma) * (x.them - mb); da += (x.me - ma) ** 2; db += (x.them - mb) ** 2; }
-    affinity = da && db ? Math.max(0, Math.round((num / Math.sqrt(da * db)) * 100)) : 0;
+    // (One side giving every title the same score: no correlation to speak of — said as «too few», not 0 %.)
+    affinity = da && db ? Math.max(0, Math.round((num / Math.sqrt(da * db)) * 100)) : null;
   }
   const byScore = <T extends { media: PMedia }>(k: (x: T) => number) => (x: T, y: T) => k(y) - k(x) || x.media.title.localeCompare(y.media.title);
   shared.sort(byScore((x) => Math.max(x.me, x.them))); onlyThem.sort(byScore((x) => x.them)); onlyMe.sort(byScore((x) => x.me));

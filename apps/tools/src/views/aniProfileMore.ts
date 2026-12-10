@@ -43,7 +43,7 @@ export async function notifPage(v: HTMLElement, signal: AbortSignal): Promise<vo
 /* ---------------------------------------------------------------- compare */
 function ring(p: number | null): HTMLElement {
   const R = 33, C = 2 * Math.PI * R; const ns = 'http://www.w3.org/2000/svg'; const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 76 76'); svg.setAttribute('aria-hidden', 'true');
-  for (const [cls, len] of [['bg', C], ['fg', ((p ?? 0) / 100) * C]] as [string, number][]) { const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', '38'); c.setAttribute('cy', '38'); c.setAttribute('r', String(R)); c.setAttribute('class', cls); c.setAttribute('stroke-dasharray', `${len} ${C}`); svg.append(c); }
+  for (const [cls, len] of ([['bg', C], ['fg', ((p ?? 0) / 100) * C]] as [string, number][]).filter(([c, l]) => c === 'bg' || l > 0)) { const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', '38'); c.setAttribute('cy', '38'); c.setAttribute('r', String(R)); c.setAttribute('class', cls); c.setAttribute('stroke-dasharray', `${len} ${C}`); svg.append(c); }
   return h('div', { class: 'apc-ring', role: 'img', 'aria-label': p === null ? t('apAffinityNone') : `${t('apAffinity')} ${p}%` }, svg, h('span', { dir: 'ltr' }, p === null ? '—' : `${num(p)}%`));
 }
 export async function comparePage(v: HTMLElement, name: string, signal: AbortSignal): Promise<void> {
