@@ -263,6 +263,25 @@ function makeZip(entries) {
   r = await fx(G, 'Noto Sans JP'); ok(`g1: a CJK family's static Regular and Bold, asked straight (${asked.length} asks, no metadata)`, has(r, 'Noto Sans JP') && r.files.length === 2 && asked.length === 2 && !asked.some((a) => a.includes('METADATA')), asked);
   ok('…not for other names', M.Defs.INDEX_GF.direct('Noto Sans') === null && M.Defs.INDEX_GF.direct('Noto Sans Arabic') === null);
 
+  // ---- every family the same three steps (a commercial Arabic face too): installed → drawn as the file says; not
+  // installed → the sources, a check page waiting for the user (the stand-in only meanwhile, said so); none → the stand-in
+  const AH = 'arabic.made-up.invalid'; const ADOBE = 'Adobe Arabic'; const netAss = '[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Adobe Arabic,40\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,مرحبا بكم\n';
+  const apage = { id: 'ap', label: 'ap', origin: `https://${AH}`, hosts: [AH], search: (n) => `/s/${encodeURIComponent(n)}`, pickResult: (h, f, b) => M.Src.resultBySlug(h, f, b, /^\/f\/([\w-]+)$/), pickFile: (h, b) => M.Src.fileByPath(h, b, /^\/get\/.+\.ttf$/) };
+  let installed = [ADOBE];
+  const setup3 = () => { ls.clear(); mem.files.clear(); mem.meta = []; asked.length = 0; M._configure({ net: async () => net, clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: [gen, apage], prefs: () => ({ ...prefs, sources: [] }), onReady: () => undefined, online: () => true, metered: () => false, isPhone: () => true, familyNames: M.familyNames, capBytes: async () => 500 << 20, origins: {}, standIn: null, scriptFace: async (ar) => (ar ? 'Arabic Face' : 'Latin Face'), arabicBytes: async () => null, pageView: async () => ({ open: async () => true }), missing: async (t) => (/Adobe Arabic/.test(t) && !installed.includes(ADOBE) ? [ADOBE] : []) }); };
+  setup3(); r = await M.ensureFonts(netAss);
+  ok('step 1 — installed on the device (or in the video): not asked of any source, nothing replaced', Object.keys(r).length === 0 && asked.length === 0 && !M.stateOf(ADOBE), [r, asked]);
+  installed = []; route(AH, `/s/${encodeURIComponent(ADOBE)}`, { status: 403, body: '<title>Just a moment...</title>' }); setup3(); r = await M.ensureFonts(netAss); st = M.stateOf(ADOBE);
+  ok(`step 2 — not installed: the sources asked; a check page waiting for the user wins over the stand-in («needs you», drawn meanwhile in ${st.twin})`, r[ADOBE] === 'needsUser' && st.state === 'needsUser' && st.twin === 'Arabic Face' && asked.some((a) => a.startsWith(AH)), st);
+  route(AH, `/s/${encodeURIComponent(ADOBE)}`, { body: '<a href="/f/adobe-arabic">Adobe Arabic</a>' }); route(AH, '/f/adobe-arabic', { body: '<p>100% free</p><a href="/get/adobe-arabic.ttf">get</a>' }); route(AH, '/get/adobe-arabic.ttf', { body: makeFont(ADOBE, { cps: ARABIC }) });
+  await M.openCheck({ host: AH, family: ADOBE, title: 'x', finished: async () => true }); st = M.stateOf(ADOBE);
+  ok('…the user passed the check himself: the real font fetched, the stand-in dropped («saved», no twin)', st.state === 'saved' && !st.twin && st.source === 'ap' && mem.files.size === 1, st);
+  route(AH, `/s/${encodeURIComponent(ADOBE)}`, { status: 403, body: '<title>Just a moment...</title>' }); setup3(); await M.ensureFonts(netAss);
+  await M.openCheck({ host: AH, family: ADOBE, title: 'x', finished: async () => false }); st = M.stateOf(ADOBE);
+  ok('step 3 — the user said no to the check and no source has it: «replaced by» the stand-in', st.state === 'replaced' && st.twin === 'Arabic Face' && mem.files.size === 0, st);
+  delete routes[`${AH}/s/${encodeURIComponent(ADOBE)}`]; setup3(); r = await M.ensureFonts(netAss); st = M.stateOf(ADOBE);
+  ok('…no source has it and none waits for the user: «replaced by» the stand-in at once', r[ADOBE] === 'replaced' && st.twin === 'Arabic Face', st);
+
   srv.close();
   console.log(`\nfontnetsrc: ${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
 })();

@@ -66,7 +66,7 @@ function stateWords(s: N.FamilyState): string {
     // (A stand-in drawn in its place — never silently; the note says why.)
     case 'replaced': return t('fnReplaced', { x: s.twin ?? '' });
     case 'notFound': return s.note ? `${t('fnNotFound')} · ${t('fnNotFree')}` : t('fnNotFound');
-    case 'needsUser': return t('fnNeedsUser');
+    case 'needsUser': return s.twin ? `${t('fnNeedsUser')} · ${t('fnReplaced', { x: s.twin })}` : t('fnNeedsUser');
     case 'skippedLicence': return t('fnSkipped');
     case 'tooBig': return t('fnTooBig');
     case 'offline': return t('fnOffline');
