@@ -85,7 +85,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     await showGroup(p, 'buffer');
     const rows = await p.$('.kt-buffer-rows'); ok(`${kind}: Settings → Player has Buffering`, !!rows);
     if (!rows) { await ctx.close(); continue; }
-    ok(`${kind}: it says which mpv it is for`, new RegExp(kind === 'pc' ? 'outside the app' : 'in-app mpv').test(await rows.innerText()));
+    ok(`${kind}: it says it is mpv's buffer, nothing about another player`, /mpv reads ahead/.test(await rows.innerText()) && !/outside|in-app/.test(await rows.innerText()));
     const first = { rows: await rows.innerText(), pick: await p.$eval('.kt-buf-size', (e) => e.textContent).catch(() => null), nums: !!(await p.$('.kt-buffer-rows .kt-buf-num')) };
     ok(`${kind}: a size choice, auto at first, no custom numbers`, /Buffer size/.test(first.rows) && /Auto/.test(first.pick || '') && !first.nums, first);
     await p.click('.kt-buf-size'); await p.waitForTimeout(250);
@@ -96,7 +96,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const txt = await p.$eval('.kt-buffer-rows', (e) => e.innerText);
     ok(`${kind}: the ranges are this platform's (${kind === 'pc' ? '5–1200' : '5–120'} seconds)`, new RegExp(kind === 'pc' ? '5–1200 seconds' : '5–120 seconds').test(txt) && !new RegExp(kind === 'pc' ? '5–120 seconds' : '5–1200 seconds').test(txt), txt);
     const all = await p.$eval('.settings-body', (e) => e.textContent);
-    if (kind === 'pc') ok('pc: the outside mpv row, no engine choice', !/Playback engine|Switch engine after an error|Engine for this title/.test(all) && /Use mpv when the in-app player fails/.test(all));
+    if (kind === 'pc') ok('pc: no engine choice, no fallback to another player', !/Playback engine|Switch engine after an error|Engine for this title|Use mpv when the in-app player fails/.test(all));
     else ok('phone: no computer-only row (the outside mpv), no engine choice (mpv only)', !/Use mpv when the in-app player fails/.test(all) && !/Playback engine|Switch engine after an error/.test(all));
     // (A value typed past the top is kept at the top.)
     const cache = p.locator('.kt-buffer-rows .kt-buf-num').nth(1); await cache.fill('99999'); await cache.dispatchEvent('change'); await p.waitForTimeout(300);

@@ -113,7 +113,7 @@ export class Recovery {
 }
 
 /** What happens after a failure the retries did not mend. */
-export type ChainStep = 'software' | 'source' | 'convert' | 'external' | 'final';
+export type ChainStep = 'software' | 'source' | 'convert' | 'final';
 export interface ChainCtx {
   platform: 'android' | 'desktop' | 'web'; engine: 'mpv' | 'web';
   /** An auto-picked source with failing over on (src.startup). */
@@ -121,8 +121,6 @@ export interface ChainCtx {
   /** The picture or sound cannot be decoded here (a media error 3/4 with the file answering); the conversion is
    *  available and not tried yet. */
   codecError: boolean; canConvert: boolean; converted: boolean;
-  /** The outside mpv: found, allowed, not tried yet. */
-  extMpv: boolean; extOn: boolean; extTried: boolean;
   /** mpv failed to decode (decodeFailure), the retry in software is on, not decoding in software already, not tried. */
   softwareRetry?: boolean;
 }
@@ -137,12 +135,11 @@ export function nextStep(c: ChainCtx): ChainStep {
   // (mpv is the only player, on a phone as on a computer: no switch to the web view's own.)
   if (c.canFallback) return 'source';
   if (c.platform === 'desktop' && c.engine === 'web' && c.codecError && c.canConvert && !c.converted) return 'convert';
-  if (c.platform === 'desktop' && c.extOn && c.extMpv && !c.extTried) return 'external';
   return 'final';
 }
 
 /** What was tried for one episode or file, across the players its recovery opened (the failure screen lists it). */
-export interface Tried { what: 'start' | 'retry' | 'software' | 'source' | 'convert' | 'external'; label: string; why?: string }
+export interface Tried { what: 'start' | 'retry' | 'software' | 'source'; label: string; why?: string }
 const journal = new Map<string, Tried[]>();
 export const triedFor = (key: string): Tried[] => journal.get(key) ?? [];
 export function noteTried(key: string, x: Tried): void { const l = journal.get(key) ?? []; l.push(x); if (l.length > 20) l.shift(); journal.set(key, l); if (journal.size > 50) journal.delete(journal.keys().next().value as string); }

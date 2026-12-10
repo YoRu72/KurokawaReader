@@ -4,7 +4,7 @@
 // picture → playback asked for at 12 s, failed 12 s later unless paused; time in the background not counted; a
 // torrent still coming never capped; mid-stream an error or 20 s of stall → retried at the last good place twice,
 // counted afresh after 5 s of steady playback, then failed; the chain's order (never another engine; the
-// next source, a computer's conversion, the outside mpv, the failure screen); the details text (secrets in the
+// next source, a computer's conversion, the failure screen); the details text (secrets in the
 // address masked). In a browser: a stream that stalls mid-way on a computer is retried with a quiet toast and plays
 // on from where it stopped; on a phone (the mpv fake) an error mid-way reopens mpv at the last good place, twice,
 // then the failure screen; a source that never sends anything ends on the failure screen within the time (never an
@@ -68,14 +68,14 @@ const run = (part) => !ONLY.length || ONLY.includes(part);
     const r2 = drive(R, c, 40, { ...idle, dur: 0 }); ok('stuck on load: again 18 s later', r2 && r2.at === 18 && r2.s.n === 2, r2); }
   { const c = clock(); const R = new Recovery({ now: c.now, network: false, torrent: true }); ok('stuck on load: a torrent still coming → never', drive(R, c, 60, { ...idle, dur: 0 }) === null); }
   { const c = clock(); const R = new Recovery({ now: c.now, network: false }); ok('stuck on load: the length known → never', drive(R, c, 60, { ...idle, readyState: 1, dur: 1420 }) === null); }
-  const base = { platform: 'android', engine: 'mpv', switched: false, switchOn: true, mpvHere: true, canFallback: true, codecError: false, canConvert: false, converted: false, extMpv: false, extOn: true, extTried: false };
+  const base = { platform: 'android', engine: 'mpv', switched: false, switchOn: true, mpvHere: true, canFallback: true, codecError: false, canConvert: false, converted: false };
   ok('chain: Android, mpv the only player → the next source (never the web view)', nextStep(base) === 'source');
   ok('chain: no source left → the failure screen', nextStep({ ...base, canFallback: false }) === 'final');
   const pc = { ...base, platform: 'desktop', engine: 'web', mpvHere: false, canFallback: false };
   ok('chain (computer): a picture it cannot decode → the conversion', nextStep({ ...pc, codecError: true, canConvert: true }) === 'convert');
-  ok('chain (computer): then the outside mpv when one is found', nextStep({ ...pc, codecError: true, canConvert: true, converted: true, extMpv: true }) === 'external' && nextStep({ ...pc, extMpv: true }) === 'external');
-  ok('chain (computer): no mpv found, or turned off, or tried → the failure screen', nextStep(pc) === 'final' && nextStep({ ...pc, extMpv: true, extOn: false }) === 'final' && nextStep({ ...pc, extMpv: true, extTried: true }) === 'final');
-  ok('chain (computer): mpv inside the window never switches to the web view (the outside mpv, else the failure screen); the web view never switches to mpv by itself', nextStep({ ...pc, engine: 'mpv' }) === 'final' && nextStep({ ...pc, engine: 'mpv', extMpv: true }) === 'external' && nextStep({ ...pc, engine: 'mpv', switchOn: false }) === 'final' && nextStep({ ...pc, mpvHere: true }) === 'final');
+  ok('chain (computer): after the conversion, the failure screen — never another player by itself', nextStep({ ...pc, codecError: true, canConvert: true, converted: true }) === 'final');
+  ok('chain (computer): nothing left → the failure screen', nextStep(pc) === 'final');
+  ok('chain (computer): mpv never switches to another player or the web view; the web view never switches to mpv by itself', nextStep({ ...pc, engine: 'mpv' }) === 'final' && nextStep({ ...pc, engine: 'mpv', switchOn: false }) === 'final' && nextStep({ ...pc, mpvHere: true }) === 'final');
   ok('chain (computer): the next source before the conversion', nextStep({ ...pc, canFallback: true, codecError: true, canConvert: true }) === 'source');
   M.noteTried('k', { what: 'start', label: 'Played with mpv', why: 'x' }); M.noteTried('k', { what: 'engine', label: 'Switched' });
   const det = M.detailsText({ name: 'Ep 1', url: 'https://cdn.test/v.mkv?token=SECRET&q=1', engine: 'mpv', why: 'HTTP 404', tried: M.triedFor('k'), at: 12.34 });

@@ -84,7 +84,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   // ---- recovery
   const df = (kind, why, startup = true) => R.decodeFailure({ kind, why, startup });
   ok('a decode failure: at the start, an error or no frame; not a stall, a cap, a start-up limit, an error naming the network, nor one mid-way', df('error', 'libmpv: cannot open') && df('frame', 'frame') && !df('stall', 'stall') && !df('cap', 'cap') && !df('startup', 'startup') && !df('error', 'HTTP error 403 Forbidden') && !df('error', 'tcp: connection refused') && !df('error', 'libmpv: cannot open', false));
-  const ctx = { platform: 'android', engine: 'mpv', switched: false, switchOn: true, mpvHere: true, canFallback: false, codecError: false, canConvert: false, converted: false, extMpv: false, extOn: false, extTried: false };
+  const ctx = { platform: 'android', engine: 'mpv', switched: false, switchOn: true, mpvHere: true, canFallback: false, codecError: false, canConvert: false, converted: false };
   ok('the chain: software first when asked (mpv only), else as before', R.nextStep({ ...ctx, softwareRetry: true }) === 'software' && R.nextStep(ctx) === 'final' && R.nextStep({ ...ctx, engine: 'web', softwareRetry: true }) === 'final');
   // ---- the screen's mode
   const modes = [{ id: 1, w: 1080, h: 2400, hz: 60 }, { id: 2, w: 1080, h: 2400, hz: 120 }, { id: 3, w: 1080, h: 2400, hz: 48 }, { id: 4, w: 720, h: 1600, hz: 24 }, { id: 5, w: 1080, h: 2400, hz: 90 }];

@@ -87,7 +87,7 @@ export function openPlayer(src: PlayerSource): void {
   const rec = attachRecovery({ src, video, mpv, key, guarded, gone: () => playerGone,
     guardRetry: () => { if (!guard) return false; guard.retry(); return true; },
     reopen: (next) => { goingOn = true; close(); openPlayer(next); }, closeQuiet: () => { goingOn = true; close(); }, leave: () => close(),
-    openWith: (auto) => openWith(auto), setBusy: (on) => { if (on) setBusy(); else unbusy(); } });
+    openWith: () => openWith(), setBusy: (on) => { if (on) setBusy(); else unbusy(); } });
   video.addEventListener('error', (e) => { if (rec.onError()) e.stopImmediatePropagation(); });
   const stage = h('div', { class: 'kt-stage' }, video, h('canvas', { class: 'kt-ass' }), h('div', { class: 'kt-subs' }), h('div', { class: 'kt-subs top' }));
   const assCanvas = stage.querySelector('.kt-ass') as HTMLCanvasElement; const subBox = stage.querySelector('.kt-subs:not(.top)') as HTMLElement; const subTop = stage.querySelector('.kt-subs.top') as HTMLElement;
@@ -297,8 +297,6 @@ export function openPlayer(src: PlayerSource): void {
   // left is the file's.)
   video.addEventListener('error', () => { if (guard?.onError()) return; fileError(); });
   function fileError() { const err = video.error; if (!mpv && !converted && !pictureTried && (err?.code === 4 || err?.code === 3)) { void import('./transcode').then(async (T) => { if (T.canConvert()) { const c = await import('./compat'); const pr = await c.probe(src.url).catch(() => null); if (pr) tracksFound = pr; if (await startPicture(T.pictureProblem(pr?.video) ?? (pr?.video?.codec ?? '?').toUpperCase(), Math.max(0, pr?.audio.findIndex((a) => a.isDefault) ?? 0), pr?.duration)) return; } const why = await fetch(src.url, { method: 'HEAD' }).then((r) => (r.ok ? '' : `HTTP ${r.status}`), (e2: unknown) => String((e2 as Error).message ?? e2)).catch(() => '');
-        // (A computer: the picture still not playable here — the outside mpv takes it when one is found: recovery's chain.)
-        if (!why && rec.extOffer(err?.message || t('stateFailed'))) return;
         if (why) toast(t('playerSourceFailed', { why }), 'error', 8000); else problem(err?.code === 3 ? 'damaged' : 'format', err?.message); showControls(); }); return; } if (err?.code === 4 || err?.code === 3) problem(err.code === 3 ? 'damaged' : 'format', err.message); else toast(t('stateFailed'), 'error', 7000); showControls(); }
   // (Never a silent black screen: a file with no audio track, or whose picture does not decode, is said plainly —
   // health.ts, loaded after the first frame.)
@@ -1574,14 +1572,14 @@ export function openPlayer(src: PlayerSource): void {
   /** Another app from here (external/run.ts): the player chooser always, from where it is now; this player closed so
    *  what the other app tells back is the one «watched»; «the in-app player» brings it back at the same place. */
   let handingOver = false;
-  async function openWith(auto = false) {
+  async function openWith() {
     video.pause(); const at = video.currentTime;
     const ext = await import('./external/run'); const { serviceOf } = await import('./external/logic');
     // (An online source's subtitles go along; a file's own and the ones beside it the other player finds itself.)
     const subsNow = src.subtitles ?? [];
     // (The torrent's stream stays: the other player reads it now, and external/run.ts lets it go when that is done.)
     goingOn = true; handingOver = true; close();
-    await ext.playExternally({ src: ext.sourceFor({ url: src.url, name: src.name, localPath: src.localPath, headers: src.headers, subtitles: subsNow, startAt: at > 1 ? at : undefined, key }), service: serviceOf({ taskKind: src.task?.kind, localPath: src.localPath, headers: src.headers }), key, task: src.task, fileIndex: src.fileIndex, meta: src.task?.meta ?? src.meta, alreadyWatched: watchedSent, fromPlayer: true, fallback: () => openPlayer({ ...src, startAt: at, ...(auto ? { extTried: true } : {}) }) }, !auto, auto ? 'out' : undefined);
+    await ext.playExternally({ src: ext.sourceFor({ url: src.url, name: src.name, localPath: src.localPath, headers: src.headers, subtitles: subsNow, startAt: at > 1 ? at : undefined, key }), service: serviceOf({ taskKind: src.task?.kind, localPath: src.localPath, headers: src.headers }), key, task: src.task, fileIndex: src.fileIndex, meta: src.task?.meta ?? src.meta, alreadyWatched: watchedSent, fromPlayer: true, fallback: () => openPlayer({ ...src, startAt: at }) }, true);
   }
 
   // ---- closing

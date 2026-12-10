@@ -1,6 +1,6 @@
 // Settings: the look and the language, the downloads (folder, limits, seeding, port), a remote aria2, the
 // add-ons from the Kurokawa repository, the other Kurokawa apps (installed, or fetched from here), updates, about.
-import { engineRows, bufferRows } from '../player/recoverRows';
+import { bufferRows } from '../player/recoverRows';
 import { skipRows, nextRows, extrasRows, seekPreviewRows } from '../player/skipRows';
 import { decodingRows } from '../player/decodingRows';
 import { shortcutRows } from '../player/keyRows';
@@ -463,7 +463,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const player = plat === 'android' || plat === 'desktop' ? (groups ? card('player', t('playerSection'), groups.el) : card('player', t('playerSection'), withRow(), extSlot)) : null;
     const prevRows = groups ? seekPreviewRows(plat === 'desktop', rerender) : null;
     if (groups) {
-      groups.add('playback', withRow(), extSlot, ...engineRows(plat), bufferRows(plat, rerender), ...(pc() ? [] : [toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint'))]));
+      groups.add('playback', withRow(), extSlot, bufferRows(plat, rerender), ...(pc() ? [] : [toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint'))]));
       groups.add('skipping', skipRows(plat === 'desktop', rerender));
       groups.add('upnext', nextRows(rerender));
       groups.add('seekbar', prevRows);
