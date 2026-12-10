@@ -384,14 +384,25 @@ pub fn source_kind(url: &str) -> &'static str {
 /// The library's file name.
 pub const DLL_NAME: &str = "libmpv-2.dll";
 
-/// Where libmpv-2.dll is looked for, in order: beside the program, then the app's data folder's `mpv`.
-pub fn dll_candidates(exe_dir: Option<&Path>, data_dir: Option<&Path>) -> Vec<PathBuf> {
+/// Beside a portable copy's program: the file that says it is one (the release's portable zip carries it).
+pub const PORTABLE_MARKER: &str = "KurokawaTools.portable";
+
+/// The mpv pack's folder: a portable copy keeps it beside the program (`mpv`), an installed one in the packs folder.
+pub fn mpv_pack_dir(exe_dir: Option<&Path>, packs_dir: &Path, portable: bool) -> PathBuf {
+    match exe_dir {
+        Some(d) if portable => d.join("mpv"),
+        _ => packs_dir.join("mpv"),
+    }
+}
+
+/// Where libmpv-2.dll is looked for, in order: beside the program, then the mpv pack's folder.
+pub fn dll_candidates(exe_dir: Option<&Path>, pack_dir: Option<&Path>) -> Vec<PathBuf> {
     let mut out = Vec::new();
     if let Some(d) = exe_dir {
         out.push(d.join(DLL_NAME));
     }
-    if let Some(d) = data_dir {
-        out.push(d.join("mpv").join(DLL_NAME));
+    if let Some(d) = pack_dir {
+        out.push(d.join(DLL_NAME));
     }
     out
 }
@@ -602,10 +613,18 @@ mod tests {
     }
 
     #[test]
-    fn the_dll_is_looked_for_beside_the_program_then_in_the_data_folder() {
-        let c = dll_candidates(Some(Path::new("/p")), Some(Path::new("/d")));
-        assert_eq!(c, vec![PathBuf::from("/p/libmpv-2.dll"), PathBuf::from("/d/mpv/libmpv-2.dll")]);
+    fn the_dll_is_looked_for_beside_the_program_then_in_the_pack_folder() {
+        let c = dll_candidates(Some(Path::new("/p")), Some(Path::new("/d/packs/mpv")));
+        assert_eq!(c, vec![PathBuf::from("/p/libmpv-2.dll"), PathBuf::from("/d/packs/mpv/libmpv-2.dll")]);
         assert_eq!(dll_candidates(None, None), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn the_mpv_pack_lives_beside_a_portable_copy_else_in_the_packs_folder() {
+        let (exe, packs) = (Path::new("/p"), Path::new("/d/packs"));
+        assert_eq!(mpv_pack_dir(Some(exe), packs, true), PathBuf::from("/p/mpv"));
+        assert_eq!(mpv_pack_dir(Some(exe), packs, false), PathBuf::from("/d/packs/mpv"));
+        assert_eq!(mpv_pack_dir(None, packs, true), PathBuf::from("/d/packs/mpv"));
     }
 
     #[test]

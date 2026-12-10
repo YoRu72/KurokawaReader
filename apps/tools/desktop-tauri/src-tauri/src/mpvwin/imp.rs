@@ -96,10 +96,9 @@ struct Lib {
 static LIB: Mutex<Option<Arc<Lib>>> = Mutex::new(None);
 
 #[cfg(windows)]
-fn candidates(app: &AppHandle) -> Vec<PathBuf> {
+fn candidates(_app: &AppHandle) -> Vec<PathBuf> {
     let exe = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
-    let data = app.path().app_data_dir().ok();
-    rules::dll_candidates(exe.as_deref(), data.as_deref())
+    rules::dll_candidates(exe.as_deref(), Some(crate::vtffmpeg::mpv_pack_dir().as_path()))
 }
 /// (Linux, the test path: the system's libmpv, by its soname.)
 #[cfg(target_os = "linux")]

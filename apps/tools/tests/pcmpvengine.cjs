@@ -12,6 +12,8 @@
 //   · frames on mpv: the frame strip's steps and saves through mpv; a line the page draws put on mpv's frame
 //     (mpvFrame); the Capture panel seen over mpv;
 //   · streams: a torrent's stream let go only after mpv let go of it; mpv with no first frame → software → the web view.
+//   · M9 (Windows): the mpv pack's line under the engine row (not downloaded / downloading / ready, en + ar), and the
+//     first play fetching it through the download card — or, the fetch failing, the web view's own player.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist'); const CLIP = path.join(__dirname, 'fixtures', 'clip-320x180.webm');
 const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })();
@@ -33,20 +35,32 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes', 'content-length': size }); fs.createReadStream(f).pipe(res);
   }).listen(0); const base = `http://127.0.0.1:${web.address().port}`;
   const br = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-  /** `mpv`: 'missing' (libmpv-2.dll not found) or 'fails' (opens, then stops answering). */
+  // (This test's own packs file: the Windows mpv pack beside Android's, never fetched.)
+  const PACKS = { versions: { mpv: 'android-tag' }, packs: { mpv: { 'arm64-v8a': { file: 'a.zip', size: 1, sha256: 'a' }, 'win32-x64': { file: 'KurokawaTools-pack-mpv-win32-x64.gz', size: 47967426, sha256: '2ad4afc781cba0aa3e97d861d3cc4cbceebecaff03e3a189a0528d39d1903b7f', version: '20261020' } } } };
+  /** `mpv`: 'missing' (libmpv-2.dll not found), 'nopack' (the same on a shell without packs), 'fails' (opens, then
+   *  stops answering), 'pack' / 'packfail' (Windows: the mpv pack offered, fetched — or failing — by a fake install). */
   const ctxOf = async (lang, mpv, settings = {}, prefs = {}, tasks = []) => {
     const ctx = await br.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2, colorScheme: 'dark' });
     await ctx.route('**/*', (r) => (r.request().url().startsWith(base) ? r.continue() : r.fulfill({ status: 404, body: '' })));
+    await ctx.route('**/KurokawaTools-packs.json', (r) => r.fulfill({ status: 200, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' }, body: JSON.stringify(PACKS) }));
     await ctx.addInitScript(([lang, mpv, settings, prefs, tasks, base]) => {
       if (!localStorage.getItem('seeded')) { localStorage.setItem('seeded', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', lang, uiMode: 'dark', playerPauseOverlay: false, ...settings })); localStorage.setItem('kt.player', JSON.stringify(prefs)); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); }
       const any = (o) => new Proxy(o, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'http' ? undefined : async () => undefined) });
       window.__opens = []; let cb = null;
-      window.kurokawaTools = any({ platform: 'desktop', available: true, os: 'windows', list: async () => tasks, onTasks: (c) => { c(tasks); return () => {}; }, on: () => () => {}, defaultDir: async () => '/d',
-        mpvAvailable: async () => (mpv === 'missing' ? { available: false, reason: 'libmpv-2.dll not found' } : { available: true, path: 'C:/kt/libmpv-2.dll' }),
+      // ('pack' / 'packfail': Windows without libmpv-2.dll whose mpv pack the release offers; the fake install moves its
+      // bar and then mpv is there — or fails half-way. Nothing is ever fetched: the packs file is this test's own.)
+      const PACK = mpv === 'pack' || mpv === 'packfail'; const PLAYS = mpv === 'works' || mpv === 'noframe' || mpv === 'pack'; window.__packInstalls = [];
+      window.kurokawaTools = any({ platform: 'desktop', available: true, os: mpv === 'nopack' ? 'linux' : 'windows', list: async () => tasks, onTasks: (c) => { c(tasks); return () => {}; }, on: () => () => {}, defaultDir: async () => '/d',
+        mpvAvailable: async () => (mpv === 'missing' || mpv === 'nopack' || (PACK && !window.__mpvPack) ? { available: false, reason: 'libmpv-2.dll not found' } : { available: true, path: 'C:/kt/libmpv-2.dll' }),
         onMpv: (c) => { cb = c; return () => { cb = null; }; },
-        mpvOpen: async (o) => { window.__opens.push(o); if (mpv === 'works' || mpv === 'noframe') { window.__playMpv(); return; } setTimeout(() => cb && cb({ error: 'persistent-event-errors' }), 300); },
-        mpvGet: async (o) => ({ value: (mpv === 'works' || mpv === 'noframe') && o.name in window.__mpv ? window.__mpv[o.name] : null }), writeTempBytes: async (o) => `/tmp/kurokawa-clip/${o.sub}/${o.name}`,
-        ...(mpv === 'works' || mpv === 'noframe' ? {
+        mpvOpen: async (o) => { window.__opens.push(o); if (PLAYS) { window.__playMpv(); return; } setTimeout(() => cb && cb({ error: 'persistent-event-errors' }), 300); },
+        mpvGet: async (o) => ({ value: PLAYS && o.name in window.__mpv ? window.__mpv[o.name] : null }), writeTempBytes: async (o) => `/tmp/kurokawa-clip/${o.sub}/${o.name}`,
+        ...(PACK ? {
+          packStatus: async () => ({ ffmpeg: { version: '1', size: 1 }, python: { version: null, size: 0 }, deno: { version: null, size: 0 }, gif: { version: null, size: 0 }, mpv: { version: window.__mpvPack ? '20261020' : null, size: window.__mpvPack ? 121074176 : 0 }, platform: 'win32', arch: 'x64' }),
+          onPackProgress: (c) => { window.__packCb = c; return () => { window.__packCb = null; }; }, packCancel: async () => undefined,
+          packInstall: async (o) => { window.__packInstalls.push(o); const T = 47967426; for (let i = 1; i <= 10; i++) { await new Promise((r) => setTimeout(r, 400)); if (mpv === 'packfail' && i === 4) throw new Error('HTTP 503'); if (window.__packCb) window.__packCb({ name: o.name, done: Math.round((T * i) / 10), total: T }); } window.__mpvPack = true; },
+        } : {}),
+        ...(PLAYS ? {
           mpvSet: async (o) => { window.__sets.push([o.name, o.value]); window.__mpv[o.name] = o.value; if (['speed', 'volume'].includes(o.name)) window.__ev({ prop: o.name, value: Number(o.value) }); if (['pause', 'mute'].includes(o.name)) window.__ev({ prop: o.name, value: o.value === 'yes' }); },
           mpvCommand: async (o) => { window.__cmds.push(o.args); if (o.args[0] === 'seek') { window.__mpv['time-pos'] = o.args[1]; window.__ev({ prop: 'time-pos', value: Number(o.args[1]) }); window.__ev({ event: 'restart' }); } },
           mpvShot: async (o) => { window.__shots.push(o); return { name: o.name, path: 'C:/Users/u/Pictures/Kurokawa/' + o.name, mime: 'image/png' }; },
@@ -78,7 +92,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
 
   // ---- Settings → Player → Video & decoder
   for (const lang of ['en', 'ar']) {
-    const { ctx, p } = await ctxOf(lang, 'missing');
+    const { ctx, p } = await ctxOf(lang, 'nopack');
     await p.goto(`${base}/#/settings/player/decoding`); await p.waitForSelector('#player .set-sub[data-sub="decoding"] .kt-pc-engine', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(500);
     const r = await p.evaluate(() => { const sec = document.querySelector('#player .set-sub[data-sub="decoding"]'); const row = sec?.querySelector('.kt-pc-engine'); const rows = [...sec.querySelectorAll('.row')];
       const boxes = [...sec.querySelectorAll('input[type=checkbox]')]; const cols = [...sec.querySelectorAll('*')].flatMap((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]);
@@ -92,6 +106,53 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     ok(`settings ${lang}: mpv chosen and kept; libmpv-2.dll missing: the message with the shell's reason`, after.kept === 'mpv' && /mpv/.test(after.label) && !!after.warn && /libmpv-2\.dll not found/.test(after.warn), after);
     await shot(p, `settings-engine-missing-${lang}`);
     ok(`settings ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
+  }
+
+  // ---- M9 (Windows): the mpv pack under the engine row — not downloaded (its size, Download), downloading (how far),
+  // ready — in both languages; the release's file named by the packs file, never fetched here.
+  for (const lang of ['en', 'ar']) {
+    const { ctx, p } = await ctxOf(lang, 'pack');
+    await p.goto(`${base}/#/settings/player/decoding`); await p.waitForSelector('#player .kt-pc-engine-pack[data-state="none"]', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(400);
+    const line = () => p.evaluate(() => { const r = document.querySelector('#player .kt-pc-engine-pack'); const b = r?.querySelector('[data-act="get-mpv"]'); const cols = r ? [r, ...r.querySelectorAll('*')].flatMap((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]) : [];
+      return { state: r?.dataset.state, text: r?.textContent, button: !!b && !b.hidden, afterEngine: r?.previousElementSibling?.classList.contains('kt-pc-engine'), rtl: r ? getComputedStyle(r).direction === 'rtl' : null, warn: cols.filter(warm).length, missing: !document.querySelector('#player .kt-pc-engine-missing')?.hidden }; });
+    const r0 = await line();
+    ok(`mpv pack ${lang}: under the engine row, not downloaded with its size and a Download button; no other message`, r0.state === 'none' && r0.button && r0.afterEngine && /45[.,٫]7|٤٥/.test(r0.text) && !r0.missing && !r0.warn && r0.rtl === (lang === 'ar'), r0);
+    await shot(p, `m9-engine-not-downloaded-${lang}`);
+    await p.click('#player [data-act="get-mpv"]'); await p.waitForSelector('#player .kt-pc-engine-pack[data-state="getting"]', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(1300);
+    const r1 = await line();
+    ok(`mpv pack ${lang}: Download → downloading with how far, the button gone`, r1.state === 'getting' && !r1.button && /%|٪/.test(r1.text), r1);
+    await shot(p, `m9-engine-downloading-${lang}`);
+    await p.waitForSelector('#player .kt-pc-engine-pack[data-state="ready"]', { timeout: 15000 }).catch(() => undefined);
+    const r2 = await line(); const inst = await p.evaluate(() => window.__packInstalls);
+    ok(`mpv pack ${lang}: ready once in; the install asked for the release's file with the packs file's SHA-256 and build`, r2.state === 'ready' && !r2.button && inst.length === 1 && inst[0].name === 'mpv' && /\/releases\/download\/tools-v[^/]+\/KurokawaTools-pack-mpv-win32-x64\.gz$/.test(inst[0].url) && inst[0].sha256 === PACKS.packs.mpv['win32-x64'].sha256 && inst[0].version === '20261020', { r2, inst });
+    await shot(p, `m9-engine-ready-${lang}`);
+    ok(`mpv pack ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
+  }
+  // ---- M9: first play with mpv chosen and no pack: the card offers it with its size, shows it coming, then mpv plays;
+  // the fetch failing (Not now after it): the web view's own player, said once.
+  for (const mode of ['pack', 'packfail']) {
+    const { ctx, p } = await ctxOf('en', mode, { pcEngine: 'mpv' });
+    await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
+    await p.waitForSelector('.get-card', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(300);
+    const card = await p.evaluate(() => document.querySelector('.get-card')?.textContent ?? null);
+    ok(`first play (${mode}): the card offers the mpv pack with its size before anything is fetched`, !!card && /mpv/.test(card) && /45\.7 MB/.test(card) && (await p.evaluate(() => window.__packInstalls.length)) === 0, card);
+    await p.click('.get-card .get-actions .btn.primary'); await p.waitForTimeout(1500);
+    if (mode === 'pack') {
+      const pr = await p.evaluate(() => ({ pct: document.querySelector('.get-card .get-pct')?.textContent, running: document.querySelector('.get-card')?.classList.contains('running') }));
+      ok('first play: the download\'s progress shown in the card', pr.running && /\d+ ?%/.test(pr.pct || ''), pr);
+      await shot(p, 'm9-first-play-downloading-en');
+      await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(600);
+      const r = await p.evaluate(() => ({ mpv: !!document.querySelector('.kt-mpv-video'), opens: window.__opens.length, video: !!document.querySelector('.kt-player video:not(.kt-mpv-video)') }));
+      ok('first play: once the pack is in, mpv plays it (not the web view)', r.mpv && r.opens === 1, r);
+    } else {
+      await p.waitForSelector('.get-card .get-status:not([hidden])', { timeout: 10000 }).catch(() => undefined);
+      const st = await p.evaluate(() => document.querySelector('.get-card .get-status')?.textContent);
+      await p.click('.get-card .get-actions .btn.text'); await p.waitForSelector('.kt-player video', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(600);
+      const r = await p.evaluate(() => ({ video: !!document.querySelector('.kt-player video'), mpv: !!document.querySelector('.kt-mpv-video'), opens: window.__opens.length }));
+      const ts = await toasts(p);
+      ok('first play, the fetch failing: its reason in the card; Not now → the web view\'s own player, mpv never opened, said once', /503/.test(st || '') && r.video && !r.mpv && !r.opens && /mpv isn't available/.test(ts), { st, r, ts });
+    }
+    ok(`first play (${mode}): no page errors`, !p.errs.length, p.errs); await ctx.close();
   }
 
   // ---- mpv chosen, not there: the web view's own player, said once

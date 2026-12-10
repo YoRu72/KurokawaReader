@@ -25,7 +25,9 @@ export const packsHere = (): boolean => !!(plug() || desk());
 /** The packs this platform has (the desktop has only ffmpeg: yt-dlp there is a single program). */
 // (The Tauri shell also has «deno», yt-dlp's JavaScript runtime — Electron gives yt-dlp its own Node.)
 // (Tools 0.24: «gif», the High-quality GIF add-on, where the shell or the phone can run it — kt:gifAddon / gifPack.)
-export const packNames = (): PackName[] => (desk() ? ['ffmpeg', ...((window.kurokawaTools as unknown as { videoJsRuntime?: unknown })?.videoJsRuntime ? ['deno' as PackName] : []), ...(gifPackHere() ? ['gif' as PackName] : [])] : plug() ? ['python', 'ffmpeg', 'mpv', ...(gifPackHere() ? ['gif' as PackName] : [])] : []);
+export const packNames = (): PackName[] => (desk() ? ['ffmpeg', ...(mpvPackHere() ? ['mpv' as PackName] : []), ...((window.kurokawaTools as unknown as { videoJsRuntime?: unknown })?.videoJsRuntime ? ['deno' as PackName] : []), ...(gifPackHere() ? ['gif' as PackName] : [])] : plug() ? ['python', 'ffmpeg', 'mpv', ...(gifPackHere() ? ['gif' as PackName] : [])] : []);
+/** Whether this computer gets the in-app player's mpv as a pack (Windows, a shell with mpv inside the window). */
+export function mpvPackHere(): boolean { const d = window.kurokawaTools as unknown as { mpvAvailable?: unknown; packStatus?: unknown; os?: string } | undefined; return !!d?.packStatus && typeof d.mpvAvailable === 'function' && (d.os === 'windows' || d.os === 'win32'); }
 /** Whether this build can run the High-quality GIF add-on (a computer's shell with kt:gifAddon, a phone with gifPack). */
 export function gifPackHere(): boolean { const d = window.kurokawaTools as unknown as { gifAddon?: unknown; packStatus?: unknown } | undefined; if (d?.packStatus) return typeof d.gifAddon === 'function'; const p = ktPlugin() as unknown as { gifPack?: unknown; packStatus?: unknown } | null; return !!p?.packStatus && typeof p.gifPack === 'function'; }
 
@@ -35,7 +37,7 @@ let kept: { at: number; p: Promise<Status | null> } | null = null;
 export function statusKept(): Promise<Status | null> { if (kept && Date.now() - kept.at < 3000) return kept.p; const p = status(); kept = { at: Date.now(), p }; p.catch(() => { kept = null; }); return p; }
 export function forgetStatus(): void { kept = null; }
 
-type Entry = { file: string; size: number; sha256: string };
+type Entry = { file: string; size: number; sha256: string; /** A pack of its own build (the computer's mpv): its version. */ version?: string };
 type Manifest = { ydl?: string; version?: string; versions?: Record<string, string>; packs: Record<string, Record<string, Entry>>; credits?: Record<string, { name: string; source: string; licence: string; tag?: string; commit?: string }> };
 /** A pack's version in this release's file (the mpv pack has its own; the others are youtubedl-android's). */
 const versionOf = (m: Manifest, n: PackName): string | undefined => m.versions?.[n] ?? m.ydl ?? m.version;
@@ -54,12 +56,12 @@ async function entryFor(name: PackName, st: Status): Promise<{ url: string; size
   const m = await readManifest();
   const key = st.abi ?? `${st.platform}-${st.arch}`;
   const e = m.packs[name]?.[key]; if (!e) throw new Error(t('packNoneForDevice', { what: key }));
-  return { url: base() + e.file, size: e.size, sha256: e.sha256, version: versionOf(m, name) ?? APP_VERSION };
+  return { url: base() + e.file, size: e.size, sha256: e.sha256, version: e.version ?? versionOf(m, name) ?? APP_VERSION };
 }
 /** Packs that are missing (or older than this release's). */
 async function missing(names: PackName[], st: Status): Promise<PackName[]> {
   const out: PackName[] = [];
-  for (const n of names) { const v = st[n]?.version; if (!v) { out.push(n); continue; } try { const m = await readManifest(); const want = versionOf(m, n); if (want && v !== want) out.push(n); } catch { /* offline: the one here will do */ } }
+  for (const n of names) { const v = st[n]?.version; if (!v) { out.push(n); continue; } try { const m = await readManifest(); const want = m.packs[n]?.[st.abi ?? `${st.platform}-${st.arch}`]?.version ?? versionOf(m, n); if (want && v !== want) out.push(n); } catch { /* offline: the one here will do */ } }
   return out;
 }
 export const packLabel = (n: PackName): string => (n === 'python' ? t('packPython') : n === 'mpv' ? t('packMpv') : n === 'deno' ? t('packDeno') : n === 'gif' ? t('packGif') : t('packFfmpeg'));
@@ -78,20 +80,25 @@ export async function packsToFetch(names: PackName[]): Promise<{ n: PackName; e:
   return got.filter((x): x is { n: PackName; e: Awaited<ReturnType<typeof entryFor>> } => !!x);
 }
 let runningPack: PackName | null = null;
+// (The pack coming now and how far — for a row elsewhere that shows it, Settings' engine row; null when none is.)
+let nowProg: Prog | null = null; const nowFns = new Set<() => void>();
+const setNow = (p: Prog | null) => { nowProg = p; nowFns.forEach((f) => f()); };
+export const packNow = (): Prog | null => nowProg;
+export function onPackNow(fn: () => void): () => void { nowFns.add(fn); return () => { nowFns.delete(fn); }; }
 export function cancelPack(): void { if (!runningPack) return; const d = desk(); if (d) void d.packCancel(runningPack); else void plug()?.packCancel({ name: runningPack }); }
 /** Downloads the packs one after another; `progress(i, done, total)` for the i-th. */
 export async function fetchPacks(list: { n: PackName; e: Awaited<ReturnType<typeof entryFor>> }[], progress: (i: number, done: number, total: number) => void): Promise<void> {
   forgetStatus();
   const d = desk(); let i = 0;
-  const onP = (p: Prog) => { const k = list.findIndex((x) => x.n === p.name); if (k >= 0) progress(k, p.done, p.total || list[k].e.size); };
+  const onP = (p: Prog) => { const k = list.findIndex((x) => x.n === p.name); if (k >= 0) { progress(k, p.done, p.total || list[k].e.size); setNow({ name: p.name, done: p.done, total: p.total || list[k].e.size }); } };
   const off: { remove(): void } | (() => void) = d ? d.onPackProgress(onP) : await listen<Prog>(plug()! as never, 'packProgress', onP);
   try {
     for (const r of list) {
-      runningPack = r.n; progress(i, 0, r.e.size);
+      runningPack = r.n; progress(i, 0, r.e.size); setNow({ name: r.n, done: 0, total: r.e.size });
       if (d) await d.packInstall({ name: r.n, url: r.e.url, sha256: r.e.sha256, version: r.e.version }); else await plug()!.packInstall({ name: r.n, url: r.e.url, sha256: r.e.sha256, version: r.e.version });
       progress(i, r.e.size, r.e.size); i++;
     }
-  } finally { runningPack = null; forgetStatus(); if (typeof off === 'function') off(); else off.remove(); }
+  } finally { runningPack = null; setNow(null); forgetStatus(); if (typeof off === 'function') off(); else off.remove(); }
 }
 /** Makes sure the packs are here: the download card offers them (with their size) and shows them coming. */
 export async function ensurePacks(names: PackName[], why: string, opts: { start?: boolean } = {}): Promise<boolean> {

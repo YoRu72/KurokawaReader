@@ -224,7 +224,24 @@ pub fn gif_installed() -> Option<String> {
     }
     std::fs::read_to_string(dirs().packs.join(GIF_PACK).join(vt::PACK_MARKER)).ok().map(|t| t.trim().to_string())
 }
-/// packs.cjs status() (+ the «deno» and «gif» packs, which only this shell has).
+/// The «mpv» pack — libmpv-2.dll, the in-app player's mpv (mpvwin.rs loads it from here): beside the program in a
+/// portable copy, else in the packs folder.
+pub fn mpv_pack_dir() -> PathBuf {
+    let exe = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    let portable = !crate::vtools::selftest_run() && exe.as_ref().is_some_and(|d| d.join(kt_core::mpvrules::PORTABLE_MARKER).is_file());
+    kt_core::mpvrules::mpv_pack_dir(exe.as_deref(), &dirs().packs, portable)
+}
+fn pack_mpv() -> PathBuf {
+    mpv_pack_dir().join(kt_core::mpvrules::DLL_NAME)
+}
+/// The «mpv» pack's version when its library is there.
+pub fn mpv_installed() -> Option<String> {
+    if !pack_mpv().is_file() {
+        return None;
+    }
+    std::fs::read_to_string(mpv_pack_dir().join(vt::PACK_MARKER)).ok().map(|t| t.trim().to_string())
+}
+/// packs.cjs status() (+ the «deno», «gif» and «mpv» packs, which only this shell has).
 pub fn status() -> Value {
     let v = installed();
     let size = if v.is_some() { std::fs::metadata(pack_ffmpeg()).map(|m| m.len()).unwrap_or(0) } else { 0 };
@@ -232,7 +249,9 @@ pub fn status() -> Value {
     let dsize = if dv.is_some() { std::fs::metadata(pack_deno()).map(|m| m.len()).unwrap_or(0) } else { 0 };
     let gv = gif_installed();
     let gsize = if gv.is_some() { std::fs::metadata(pack_gif()).map(|m| m.len()).unwrap_or(0) } else { 0 };
-    json!({ "ffmpeg": { "version": v, "size": size }, "python": { "version": null, "size": 0 }, "deno": { "version": dv, "size": dsize }, "gif": { "version": gv, "size": gsize }, "platform": util::node_platform(), "arch": util::node_arch() })
+    let mv = mpv_installed();
+    let msize = if mv.is_some() { std::fs::metadata(pack_mpv()).map(|m| m.len()).unwrap_or(0) } else { 0 };
+    json!({ "ffmpeg": { "version": v, "size": size }, "python": { "version": null, "size": 0 }, "deno": { "version": dv, "size": dsize }, "gif": { "version": gv, "size": gsize }, "mpv": { "version": mv, "size": msize }, "platform": util::node_platform(), "arch": util::node_arch() })
 }
 
 fn text(o: &Value, k: &str) -> String {
@@ -252,6 +271,8 @@ pub async fn install(app: &AppHandle, o: &Value) -> Result<(), String> {
         "deno" => (dirs().packs.join(vt::DENO_PACK), pack_deno()),
         // (The High-quality GIF add-on: the gzipped program alone, as deno's — the same fetch, SHA-256 and marker.)
         GIF_PACK => (dirs().packs.join(GIF_PACK), pack_gif()),
+        // (The in-app player's mpv: libmpv-2.dll gzipped, as deno's — the same fetch with resume, SHA-256 and marker.)
+        "mpv" => (mpv_pack_dir(), pack_mpv()),
         _ => return Err(format!("pack {}", name)),
     };
     let url = text(o, "url");
@@ -402,7 +423,7 @@ pub async fn kt_pack_cancel(n: String) -> Result<(), String> {
 /// kt:packRemove(name).
 #[tauri::command]
 pub async fn kt_pack_remove(n: String) -> Result<(), String> {
-    let d = dirs().packs.join(&n);
+    let d = if n == "mpv" { mpv_pack_dir() } else { dirs().packs.join(&n) };
     // (Only a pack's own folder: a name with a separator or «..» is no pack.)
     if n.is_empty() || n.contains(['/', '\\']) || n.contains("..") {
         return Ok(());

@@ -1,9 +1,9 @@
 // Settings → Player → «Decoding» (mpvOptions.ts maps them to mpv): on a phone, the in-app mpv's rows; on a computer,
 // those that apply to mpv on this PC, under one line saying the app's own player has none of them. A risky row
 // carries a one-line hint; «Reset decoding settings» puts them all back, with Undo.
-import { h, pickButton } from '../ui/dom';
+import { h, icon, pickButton } from '../ui/dom';
 import { getSettings, updateSettings } from '../settings';
-import { t } from '../i18n';
+import { t, formatBytes, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { getPrefs } from './prefs';
 import { DECODING_ROWS, HWDEC_CHOICES, decodingIsDefault, decodingOf, hwdecFor, type DecodingKey, type Hwdec } from './mpvOptions';
@@ -11,6 +11,24 @@ import { setDecoding, resetDecoding, restoreDecoding } from './decodingState';
 
 const toggle = (key: DecodingKey, label: string, on: boolean, set: (v: boolean) => void, hint?: string): HTMLElement => h('label', { class: 'row switch-row', 'data-dec': key }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 const row = (key: DecodingKey, label: string, control: HTMLElement, hint?: string): HTMLElement => { control.dataset.dec = key; return h('div', { class: 'row', 'data-dec': key }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control); };
+
+/** (Windows) The mpv pack under the engine row: ready, not downloaded (its size, a Download button) or coming (how far). */
+function mpvPackLine(P: typeof import('../packs'), rerender: () => void): HTMLElement {
+  const state = h('small', { class: 'src kt-pc-engine-state', role: 'status' });
+  const get = h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'get-mpv', hidden: true, onclick: async () => { get.disabled = true; await P.ensurePacks(['mpv'], t('packWhyMpvPc'), { start: true }).catch(() => false); rerender(); } }, icon('download'), t('download'));
+  const el = h('div', { class: 'row kt-pc-engine-pack', 'data-row': 'pcEnginePack' }, h('span', null, t('pcEnginePack'), state), get);
+  let probed: boolean | null = null; let size: number | null = null;
+  const draw = () => {
+    const now = P.packNow(); const coming = now?.name === 'mpv';
+    el.dataset.state = coming ? 'getting' : probed ? 'ready' : probed === false ? 'none' : '';
+    state.textContent = coming ? t('pcEnginePackGetting', { pct: localDigits(now.total ? Math.floor((now.done * 100) / now.total) : 0) }) : probed ? t('pcEnginePackReady') : probed === false ? t('pcEnginePackNot') + (size ? ` · ${formatBytes(size)}` : '') : '';
+    get.hidden = coming || probed !== false;
+  };
+  const off = P.onPackNow(() => { if (!el.isConnected) { off(); return; } draw(); });
+  void import('./mpv').then((m) => m.mpvProbe()).then(async (p) => { probed = p.available; if (!p.available) size = await P.packOfferSize('mpv'); draw(); });
+  draw();
+  return el;
+}
 
 export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
   const plat = pc ? 'pc' : 'android'; const d = decodingOf(getPrefs());
@@ -36,7 +54,8 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
     const warn = h('div', { class: 'row kt-pc-engine-missing', hidden: true, role: 'status' });
     rows.unshift(h('div', { class: 'row kt-pc-engine', 'data-row': 'pcEngine' }, h('span', null, t('pcEngine'), h('small', { class: 'src' }, t('pcEngineHint'))),
       pickButton(t('pcEngine'), [['web', t('pcEngineWeb')], ['mpv', 'mpv']], cur, (v) => { updateSettings({ pcEngine: v as 'web' | 'mpv' }); rerender(); }, t('close'))), warn);
-    if (cur === 'mpv') void import('./mpv').then((m) => m.mpvProbe()).then((p) => { if (p.available || !warn.isConnected) return; warn.hidden = false;
+    void import('../packs').then((P) => { if (P.mpvPackHere() && warn.parentNode) warn.before(mpvPackLine(P, rerender)); });
+    if (cur === 'mpv') void import('./mpv').then((m) => m.mpvProbe()).then(async (p) => { if (p.available || !warn.isConnected || (await import('../packs')).mpvPackHere()) return; warn.hidden = false;
       warn.replaceChildren(h('span', { class: 'grow' }, t('pcEngineMissing'), p.reason ? h('small', { class: 'src', dir: 'ltr' }, p.reason) : null)); });
   }
   const reset = h('button', { type: 'button', class: 'btn tonal kt-dec-reset', disabled: decodingIsDefault(plat, getPrefs()),
