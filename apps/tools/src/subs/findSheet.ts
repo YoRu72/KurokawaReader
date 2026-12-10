@@ -25,9 +25,9 @@ const LAST = 'kt.tmp.subsFind';
 const SLOW_MS = 6000;
 /** A result's files, fetched and unpacked (an archive's subtitle files, this episode's first). */
 export async function fetchResult(r: SubResult, query: SubQuery): Promise<{ name: string; bytes: Uint8Array }[]> {
-  const { resolveLink } = await import('./search'); const { request } = await import('../http'); const { unpackSubtitle } = await import('../player/subPack');
+  const { resolveLink } = await import('./search'); const { request } = await import('../http'); const { unpackSubtitle, checkDownload } = await import('../player/subPack');
   const { url, name } = await resolveLink(r, query); const res = await request(url, { binary: true }); if (res.status >= 400) throw new Error(`HTTP ${res.status}`);
-  const bytes = Uint8Array.from(atob(res.body), (c) => c.charCodeAt(0));
+  const bytes = checkDownload(Uint8Array.from(atob(res.body), (c) => c.charCodeAt(0)));
   return unpackSubtitle(name ?? `${r.title}.${r.archive ?? 'srt'}`, bytes, query.animeEpisode ?? query.episode);
 }
 /** The first spoken lines of a subtitle file (styling taken out). */
