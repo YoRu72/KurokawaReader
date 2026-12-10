@@ -6,6 +6,7 @@ import { markDecodingChanged } from './decodingState';
 import { fontRows as subFontRows } from './subFont';
 import { subLangRows } from './langRows';
 import { audioDeviceRow } from './audioDeviceRow';
+import { subFpsOptions } from './subFps';
 import { h, pickButton } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
@@ -117,14 +118,14 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       // (Phones only: a computer has no turn to follow.)
       ...(isPhone() ? [sw(t('ppAutoRotateFull'), 'autoRotateFull', t('ppAutoRotateFullHint'))] : [])),
     group(t('setChapters'), ['chapterMarks'], sw(t('ppChapterMarks'), 'chapterMarks')),
-    group(t('ppSubtitles'), ['autoSubs', 'subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subFont', 'subFontAss', 'subBold', 'subItalic', 'subPos', 'sub2Pos', 'sub2Size', 'subSpeed', 'subForceLtr', 'subAssOverride', 'subCodepage'],
+    group(t('ppSubtitles'), ['autoSubs', 'subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subFont', 'subFontAss', 'subBold', 'subItalic', 'subPos', 'sub2Pos', 'sub2Size', 'subSpeed', 'subFps', 'subForceLtr', 'subAssOverride', 'subCodepage'],
       subLangRows(),
       sw(t('autoSubs'), 'autoSubs', t('autoSubsHint')),
       vnum(t('subSize'), 'subSize', 40, 250, 5, sliderFmt.pct), colour(t('subColor'), 'subColor'), colour(t('subOutlineColor'), 'subOutline'), vnum(t('subOutlineWidth'), 'subOutlineWidth', 0, isPhone() ? SUB_RANGES.subOutlineWidth[1] : 8, 0.5, sliderFmt.px),
       pick(t('subBackground'), 'subBackground', [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]]), vnum(t('subBgOpacity'), 'subBgOpacity', 0, 100, 5, sliderFmt.pct),
       ...subFontRows(() => undefined),
       sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), vnum(t('subPosition'), 'subPos', 0, isPhone() ? SUB_RANGES.subPos[1] : 100, 1, sliderFmt.pct), vnum(t('sub2Position'), 'sub2Pos', 0, isPhone() ? SUB_RANGES.sub2Pos[1] : 100, 1, sliderFmt.pct), vnum(t('sub2Size'), 'sub2Size', 40, 200, 5, sliderFmt.pct),
-      num(t('subSpeed'), 'subSpeed', 0.5, 2, 0.001, t('subSpeedHint')), sw(t('subForceLtr'), 'subForceLtr'), sw(t('subAssOverride'), 'subAssOverride', t('subAssOverrideHint'))),
+      num(t('subSpeed'), 'subSpeed', 0.5, 2, 0.001, t('subSpeedHint')), pick(t('subFps'), 'subFps', subFpsOptions({ none: t('subFpsNone'), auto: t('subFpsAuto') }, null)), sw(t('subForceLtr'), 'subForceLtr'), sw(t('subAssOverride'), 'subAssOverride', t('subAssOverrideHint'))),
     group(t('ppAudio'), ['audioLangs', 'audioChannels', 'volumeBoost', 'audioDevice', 'normalize', 'mono', 'balance', 'audioDelay'],
       langList(t('audioPreferredLangs'), t('audioPreferredLangsHint'), () => getPrefs().audioLangs, (v) => set({ audioLangs: v })), pick(t('audioChannels'), 'audioChannels', [['auto', t('audioChannelsAuto')], ['stereo', t('audioChannelsStereo')]]),
       num(t('volumeBoost'), 'volumeBoost', 0, nativePlatform() === 'desktop' ? 500 : 100, 10, '%'), ...(nativePlatform() === 'desktop' ? [audioDeviceRow()] : []), sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'), num(t('audioBalance'), 'balance', -100, 100, 5, t('audioBalanceHint')), num(t('audioDelay'), 'audioDelay', 0, 5, 0.05, t('audioDelayHint'))),

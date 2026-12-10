@@ -2168,6 +2168,8 @@ html:not(.pc) .row-actions .icon-btn, html:not(.pc) .icon-btn.small { min-width:
 [dir='rtl'] :is(.kt-buffer-rows, .kt-set-rows) > .row > input[dir='ltr'] { margin-left: 0; margin-right: auto; }
 .kt-buf-num, .settings-view .row > input.kt-buf-num[type=number] { width: 7.5em; height: 48px; min-height: 48px; box-sizing: border-box; text-align: center; font-variant-numeric: tabular-nums; }
 html.pc .kt-buf-num, html.pc .settings-view .card .row > input.kt-buf-num[type=number] { height: 40px; min-height: 40px; }
+.kt-subfps-num { width: 6.5em; height: 40px; box-sizing: border-box; text-align: center; font-variant-numeric: tabular-nums; }
+.kt-subfps-num[aria-invalid=true] { border-color: var(--md-error); }
 /* The failure screen's list of what was tried (src/player/failScreen.ts). */
 .kt-fail .ext-error-actions { grid-template-columns: 1fr; margin-top: 16px; }
 /* (The list of what was tried kept clear of the first button: its own box, a gap below it, in either direction.) */

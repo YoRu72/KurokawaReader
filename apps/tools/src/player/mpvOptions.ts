@@ -63,6 +63,8 @@ export const MPV_OPEN_OPTIONS: Record<string, string | null> = {
   'sub-fonts-dir': null, 'sub-font': null, 'sub-ass-style-overrides': 'Encoding=-1', 'sub-font-provider': 'auto',
   // (PLY2) plain subtitles inside the picture, at the user's Position (engine.ts mpvExtra)
   'sub-use-margins': 'no', 'sub-ass-force-margins': 'no', 'sub-pos': '100',
+  // the subtitle file's frame rate (subFps.ts; 0: the video's)
+  'sub-fps': '0',
   // (A1) the subtitle style, before the file loads and written again live (assStyle.ts mpvSubProps, subStyle.ts phoneRows;
   // always sent, so nothing to go back to) — the reader's own mpv.conf lines of these names pass too
   'sub-scale': null, 'sub-color': null, 'sub-border-color': null, 'sub-border-size': null, 'sub-back-color': null, 'sub-border-style': null, 'sub-shadow-offset': null,

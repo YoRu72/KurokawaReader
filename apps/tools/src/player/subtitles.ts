@@ -20,6 +20,7 @@ import { initialToggle, pressT, arrived, matchDescs, descScore, carryOff, carrie
 import { subPrefs, setSubPrefs } from './subPrefs';
 import { sdhFilterAllowed, stripSdhCue, isSdhTrack } from './sdh';
 import { SUB_LIMITS } from './subPack';
+import { cleanSubFps, subtitleFpsToMpvValue, validateSubtitleFps, formatSubtitleFps, subFpsOptions, SUBTITLE_FPS_PRESETS, type SubFpsChoice } from './subFps';
 import type { MpvControl } from './mpv';
 import { toggleSlots, sameSlot, type Slot } from './subSelect';
 import type { PlayerSource } from './source';
@@ -69,6 +70,21 @@ export function subtitlesPart(c: SubsCtx) {
     const box = document.querySelector<HTMLInputElement>('.kt-delay-box'); if (box) box.value = subDelay.toFixed(2);
   }
   function applyTiming() { ass?.setOffset(-subDelay); if (mpv) { mpv.set('sub-delay', subDelay); mpv.set('sub-speed', speedNow()); } delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); document.querySelectorAll('.kt-delay-val').forEach((e) => { e.textContent = fmtDelay(subDelay); }); }
+  /** (subFps.ts) The subtitle file's frame rate for this play — the setting is where it starts —, mpv only; «auto» set
+   *  to the video's rate once mpv knows it. */
+  let subFps: SubFpsChoice = cleanSubFps(P.subFps); let videoFps: number | null = null;
+  async function readVideoFps(): Promise<number | null> { if (!mpv) return null; const n = Number(await mpv.get('container-fps').catch(() => null)); if (Number.isFinite(n) && n > 0) videoFps = n; return videoFps; }
+  async function setSubFps(ch: SubFpsChoice): Promise<void> { subFps = cleanSubFps(ch); if (!mpv) return; mpv.set('sub-fps', subtitleFpsToMpvValue(subFps, subFps === 'auto' ? await readVideoFps() : videoFps)); }
+  if (mpv) { let once = false; mpv.onTracks(() => { if (once) return; once = true; void readVideoFps().then(() => { if (subFps === 'auto') void setSubFps('auto'); }); }); }
+  /** The rate's row: none, the video's, the presets, a rate of one's own (1–240). */
+  function subFpsRow(): HTMLElement {
+    const known = (ch: string) => ch === 'default' || ch === 'auto' || SUBTITLE_FPS_PRESETS.some((x) => x.label === ch);
+    const cur = known(subFps) ? subFps : 'custom';
+    const own = h('input', { type: 'number', class: 'kt-subfps-num', inputmode: 'decimal', dir: 'ltr', min: '1', max: '240', step: '0.001', value: cur === 'custom' ? subFps : '', hidden: cur !== 'custom', 'aria-label': t('subFpsCustom'),
+      onchange: () => { const v = validateSubtitleFps(own.value); if (v == null) { own.setAttribute('aria-invalid', 'true'); toast(t('subFpsRange'), 'error'); return; } own.removeAttribute('aria-invalid'); own.value = formatSubtitleFps(v, 6); void setSubFps(own.value); } }) as HTMLInputElement;
+    const pick = pickButton(t('subFps'), subFpsOptions({ none: t('subFpsNone'), auto: t('subFpsAuto'), custom: t('subFpsCustom') }, videoFps), cur, (v) => { own.hidden = v !== 'custom'; if (v === 'custom') { own.value = formatSubtitleFps(videoFps ?? 25, 6); own.focus(); return; } void setSubFps(v); }, t('close'));
+    return h('div', { class: 'row kt-subfps' }, h('span', null, t('subFps'), h('small', { class: 'src' }, t('subFpsHint'))), h('div', { class: 'row-actions' }, own, pick));
+  }
   /** (0.26.7) The delay as shown beside its label: signed seconds, «+0.3 s» (two decimals only for the 0.05 steps). */
   const fmtDelay = (v: number): string => { const a = Math.abs(v) < 0.005 ? 0 : Math.abs(v); return `${a && v > 0 ? '+' : a && v < 0 ? '−' : ''}${localDigits(a ? String(Number(a.toFixed(2))) : '0')} s`; };
   function drawSubs(c: number) {
@@ -739,6 +755,7 @@ export function subtitlesPart(c: SubsCtx) {
       pick: async (slot) => { const was = slotsNow(); await applySlots(was, slot ? [slot, ...(was[1] && !sameSlot(was[1], slot) ? [was[1]] : [])] : [], 'menu'); },
       second: async (slot) => { const was = slotsNow(); if (slot && !was[0]) { await applySlots(was, [slot], 'menu'); return; } await applySlots(was, [was[0], ...(slot ? [slot] : [])].filter(Boolean) as Slot[], 'menu'); },
       delay: () => subDelay, setDelay: (v) => setSubDelay(v),
+      subFps: () => (mpv ? subFps : null), setSubFps: (v) => void setSubFps(v), videoFps: () => videoFps,
       stream: () => R.streamTags({ release: videoName, season: meta?.season, episode: meta?.episode }),
       sync: syncView, runSync: () => void syncToSpeech(), canSync: async () => !!(await canSync()),
       applyOffer: () => { const st = syncState; if (st.kind !== 'offer') return; setTiming(st.now[0], st.now[1]); syncState = { ...st, kind: 'moved' }; sayDelay(); offerUndo(t('subSyncMoved', { s: (subsyncSigned ?? String)(st.by) }), () => { setTiming(st.was[0], st.was[1]); syncState = { kind: 'idle' }; }, () => { setTiming(st.now[0], st.now[1]); syncState = { ...st, kind: 'moved' }; }, { scope: 'player' }); },
@@ -898,7 +915,8 @@ export function subtitlesPart(c: SubsCtx) {
         h('button', { type: 'button', class: 'btn tonal small kt-delay-zero', title: t('subDelayZero'), onclick: () => { const was = subDelay; if (!was) return; setSubDelay(0); offerUndo(t('subDelayZeroed'), () => setSubDelay(was), () => setSubDelay(0), { scope: 'player' }); } }, icon('undo'), t('subDelayZero')))),
       h('div', { class: 'row' }, h('span', null, t('subSync'), h('small', { class: 'src' }, t('subSyncHint'))), h('div', { class: 'row-actions kt-sync-ear' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => syncMark('heard') }, icon('speak'), t('subSyncHeardBtn')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => { syncMark('seen'); delay.value = subDelay.toFixed(2); } }, icon('eye'), t('subSyncSeenBtn')))),
       h('div', { class: 'row' }, h('span', null, t('subLineSeek')), h('div', { class: 'row-actions' }, iconButton('chevronLeft', t('subPrevLine'), () => subLine(-1)), iconButton('chevronRight', t('subNextLine'), () => subLine(1)))),
-      h('div', { class: 'row' }, h('span', null, t('subSpeed'), h('small', { class: 'src' }, t('subSpeedHint'))), pickButton(t('subSpeed'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(p.subSpeed), (v) => { updatePrefs({ subSpeed: Number(v) }); drawSubs(video.currentTime); }, t('close'))));
+      h('div', { class: 'row' }, h('span', null, t('subSpeed'), h('small', { class: 'src' }, t('subSpeedHint'))), pickButton(t('subSpeed'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(p.subSpeed), (v) => { updatePrefs({ subSpeed: Number(v) }); drawSubs(video.currentTime); }, t('close'))),
+      ...(mpv ? [subFpsRow()] : []));
   }
   /** A switch row (role="switch"): its label, its hint, live on change. */
   function subSwitch(label: string, hint: string, on: boolean, set: (on: boolean) => void, cls: string): HTMLElement {

@@ -114,6 +114,7 @@ pub const OPEN_OPTIONS: &[&str] = &[
     "cache", "cache-secs", "demuxer-readahead-secs", "demuxer-max-bytes", "demuxer-max-back-bytes", "cache-pause-initial", "cache-pause-wait",
     "sub-fonts-dir", "sub-font", "sub-ass-style-overrides", "sub-font-provider",
     "sub-use-margins", "sub-ass-force-margins", "sub-pos",
+    "sub-fps",
     "sub-scale", "sub-color", "sub-border-color", "sub-border-size", "sub-back-color", "sub-border-style", "sub-shadow-offset", "sub-bold", "sub-italic", "secondary-sub-pos", "secondary-sub-scale", "sub-align-x", "sub-spacing", "sub-vsfilter-bidi-compat", "sub-codepage",
 ];
 

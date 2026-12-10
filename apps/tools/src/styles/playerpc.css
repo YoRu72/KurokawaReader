@@ -564,6 +564,9 @@ html.pc .kt-player.pcx .pcx-sp-side .pcx-pop-head { padding: 8px 8px 2px; }
 html.pc .kt-player.pcx .pcx-sp-side .pcx-pop-title { font-size: 11px; color: rgb(255 255 255 / .6); }
 html.pc .kt-player.pcx .pcx-sp-side .pcx-am-row { padding: 2px 8px; }
 html.pc .kt-player.pcx .pcx-sp-side .pcx-select { max-width: 60%; min-width: 0; }
+html.pc .kt-player.pcx .pcx-sp-subfps { flex-wrap: wrap; }
+html.pc .kt-player.pcx .pcx-subfps-num { width: 6em; padding: 4px 8px; border-radius: 6px; border: 1px solid rgb(255 255 255 / .1); background: #2a2b30; color: #fff; font: 500 12px var(--font-ui); text-align: center; }
+html.pc .kt-player.pcx .pcx-subfps-num[aria-invalid=true] { border-color: var(--md-error); }
 html.pc .kt-player.pcx .pcx-sp { display: flex; align-items: center; border-radius: 8px; background: rgb(255 255 255 / .08); }
 html.pc .kt-player.pcx .pcx-pop .pcx-sp-step { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: rgb(255 255 255 / .7); }
 html.pc .kt-player.pcx .pcx-pop .pcx-sp-step:hover { background: rgb(255 255 255 / .08); color: #fff; }

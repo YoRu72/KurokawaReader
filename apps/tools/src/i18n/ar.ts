@@ -253,7 +253,7 @@ export const ar: Partial<Strings> = {
   sub2Position: "بُعد المسار الثاني عن الأعلى",
   sub2Size: "حجم المسار الثاني",
   subSpeed: "التوقيت",
-  subSpeedHint: "لترجمةٍ صُنعت لمعدّل إطارات آخر.",
+  subSpeedHint: "لترجمةٍ صُنعت لمعدّل إطارات آخر.", subFps: "معدّل إطارات الترجمة", subFpsHint: "المعدّل الذي وُقّت له ملف الترجمة. في mpv فقط، وللترجمات النصية.", subFpsNone: "بلا تصحيح (الافتراضي)", subFpsAuto: "تلقائي (كالفيديو)", subFpsCustom: "مخصَّص…", subFpsRange: "أدخل معدّلًا من 1 إلى 240.",
   subForceLtr: "أسطر من اليسار إلى اليمين",
   normalizeAudio: "موازنة شدّة الصوت",
   normalizeAudioHint: "يرتفع الكلام الخافت وتخفت الانفجارات: وضعٌ ليلي.",

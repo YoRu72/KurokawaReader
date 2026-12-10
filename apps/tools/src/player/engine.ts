@@ -12,6 +12,7 @@ import { mpvSubProps } from './assStyle';
 import { phoneRows } from './subStyle';
 import { subPrefs } from './subPrefs';
 import { svpFor } from './svpRule';
+import { cleanSubFps, subtitleFpsToMpvValue } from './subFps';
 import type { PlayerSource } from './source';
 
 /** Two-letter language codes and the three-letter ones files often carry (mpv matches either). */
@@ -27,7 +28,9 @@ export const mpvExtra = (P: PlayerPrefs, opt: { softwareOnce?: boolean } = {}): 
   const o: Record<string, string> = { ...mpvDecoding(desk ? 'pc' : 'android', P, opt), 'audio-channels': P.audioChannels === 'stereo' ? 'stereo' : 'auto-safe', 'volume-max': desk ? '600' : '200',
     // (PLY2) Plain subtitles belong to the picture: mpv's default (sub-use-margins=yes) puts them in the black bars —
     // on an upright phone the bottom of the screen, under the controls. The user's Position as sub-pos (100 = bottom).
-    'sub-use-margins': 'no', 'sub-ass-force-margins': 'no' };
+    'sub-use-margins': 'no', 'sub-ass-force-margins': 'no',
+    // (The subtitle file's frame rate — subFps.ts —; «auto» is set once the video's rate is known, subtitles.ts.)
+    'sub-fps': String(subtitleFpsToMpvValue(cleanSubFps(P.subFps), null)) };
   // (A1: the phone's subtitle style before the file loads — the same rows written live, subtitles.ts applySubStyle.)
   if (!desk) for (const [k, v] of phoneStyleRows(P)) o[k] = typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v);
   else o['sub-pos'] = String(Math.max(0, Math.min(150, Math.round(P.subPos ?? 100))));

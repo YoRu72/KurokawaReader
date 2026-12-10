@@ -257,7 +257,7 @@ export const en = {
   sub2Position: "Second track's height from the top",
   sub2Size: "Second track's size",
   subSpeed: "Timing",
-  subSpeedHint: "For a subtitle made for another frame rate.",
+  subSpeedHint: "For a subtitle made for another frame rate.", subFps: "Subtitle frame rate", subFpsHint: "The rate the subtitle file was timed for. mpv only; text subtitles.", subFpsNone: "No correction (default)", subFpsAuto: "Auto (match video)", subFpsCustom: "Custom…", subFpsRange: "Enter a frame rate from 1 to 240.",
   subForceLtr: "Left-to-right lines",
   normalizeAudio: "Even out the loudness",
   normalizeAudioHint: "Quiet speech louder, explosions softer — a night mode.",

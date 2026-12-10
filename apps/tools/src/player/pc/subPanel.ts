@@ -19,6 +19,7 @@ import { rankByRelease, bestMatch, type ReleaseTags, type MatchReason } from '..
 import type { SyncPhase } from '../textSync';
 import type { Slot } from '../subSelect';
 import type { PlayerApi } from '../core';
+import { SUBTITLE_FPS_PRESETS, validateSubtitleFps, formatSubtitleFps, subFpsOptions } from '../subFps';
 
 export interface PanelRow { id: string; slot: Slot; name: string; lang?: string; fmt: string; external: boolean; imported: boolean; forced: boolean; sdh: boolean; isDefault: boolean; machine: boolean; synced: boolean; on: boolean; second: boolean }
 export type SyncView = { phase: 'idle' } | { phase: 'working'; done: number; of: number } | { phase: SyncPhase; by?: number; scaled?: boolean };
@@ -27,6 +28,8 @@ export interface SubPanelHost {
   rows(): PanelRow[]; langName(code?: string): string;
   pick(slot: Slot | null): Promise<void>; second(slot: Slot | null): Promise<void>;
   delay(): number; setDelay(v: number): void;
+  /** (subFps.ts) The subtitle file's frame rate for this play (null: the page's own player, which has none), and the video's. */
+  subFps(): string | null; setSubFps(v: string): void; videoFps(): number | null;
   /** This video's release tags (its name, season and episode), for the match estimate. */ stream(): ReleaseTags | null;
   sync(): SyncView; runSync(): void; applyOffer(): void; undoSync(): void; thumb(up: boolean): void; canSync(): Promise<boolean>;
   liveSync(): void; openStyleBar(): void; restyle(): void;
@@ -191,6 +194,13 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
       const size = stepper(t('subSize'), () => `${localDigits(getPrefs().subSize)}%`, () => { updatePrefs({ subSize: Math.max(40, getPrefs().subSize - 5) }); host.restyle(); }, () => { updatePrefs({ subSize: Math.min(250, getPrefs().subSize + 5) }); host.restyle(); }, 'pcx-sp-size');
       const pos = stepper(t('subPosition'), () => `${localDigits(getPrefs().subPos)}%`, () => { updatePrefs({ subPos: Math.max(0, getPrefs().subPos - 2) }); host.restyle(); }, () => { updatePrefs({ subPos: Math.min(100, getPrefs().subPos + 2) }); host.restyle(); }, 'pcx-sp-pos');
       const sel = <T extends string>(label: string, opts: [T, string][], cur: T, set: (v: T) => void, cls: string) => { const s = h('select', { class: 'pcx-select', 'aria-label': label, onchange: () => set(s.value as T) }, ...opts.map(([v, l]) => h('option', { value: v, selected: v === cur }, l))) as HTMLSelectElement; return h('div', { class: `pcx-am-row ${cls}` }, h('span', { class: 'pcx-am-label', dir: 'auto' }, label), s); };
+      // (The subtitle file's frame rate: mpv only; «Custom» shows a field for a rate of one's own.)
+      const fpsRow = (): HTMLElement | null => { const ch = host.subFps(); if (ch == null) return null;
+        const known = ch === 'default' || ch === 'auto' || SUBTITLE_FPS_PRESETS.some((x) => x.label === ch); const cur = known ? ch : 'custom';
+        const own = h('input', { type: 'number', class: 'pcx-subfps-num', inputmode: 'decimal', dir: 'ltr', min: '1', max: '240', step: '0.001', value: known ? '' : ch, hidden: known, 'aria-label': t('subFpsCustom'),
+          onchange: () => { const v = validateSubtitleFps(own.value); if (v == null) { own.setAttribute('aria-invalid', 'true'); return; } own.removeAttribute('aria-invalid'); own.value = formatSubtitleFps(v, 6); host.setSubFps(own.value); } }) as HTMLInputElement;
+        const r = sel(t('subFps'), subFpsOptions({ none: t('subFpsNone'), auto: t('subFpsAuto'), custom: t('subFpsCustom') }, host.videoFps()), cur, (v) => { own.hidden = v !== 'custom'; if (v === 'custom') { own.value = formatSubtitleFps(host.videoFps() ?? 25, 6); own.focus(); return; } host.setSubFps(v); }, 'pcx-sp-subfps');
+        r.append(own); return r; };
       const op = subPrefs().offsetPill;
       const POS: OffsetPos[] = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
       const pill = (p: Partial<typeof op>) => { setSubPrefs({ offsetPill: { ...subPrefs().offsetPill, ...p } }); void import('./offsetPill').then((m) => m.showOffsetPill(api.root, host.delay(), true)); };
@@ -200,6 +210,7 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
         sw(t('psSecondSub'), () => getPrefs().subsAtOnce !== 1, (v) => { updatePrefs({ subsAtOnce: v ? 2 : 1 }); if (!v) void host.second(null); drawMid(); }, t('psSecondSubHint'), 'pcx-sp-two'),
         sw(t('subHideSdh'), () => subPrefs().hideSdh, (v) => { setSubPrefs({ hideSdh: v }); host.restyle(); }, undefined, 'pcx-sp-sdh'),
         sel(t('subSpeed'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(getPrefs().subSpeed), (v) => { updatePrefs({ subSpeed: Number(v) }); host.setDelay(host.delay()); }, 'pcx-sp-fps'),
+        ...[fpsRow()].filter((x): x is HTMLElement => !!x),
         h('div', { class: 'pcx-pop-head' }, h('span', { class: 'pcx-pop-title' }, t('psPill'))),
         sw(t('psPillOn'), () => subPrefs().offsetPill.on, (v) => pill({ on: v }), undefined, 'pcx-sp-pill'),
         sel(t('psPillWhere'), POS.map((p) => [p, t(`psPos_${p.replace('-', '_')}` as 'psPos_top')]), op.pos, (v) => pill({ pos: v }), 'pcx-sp-pillpos'),
