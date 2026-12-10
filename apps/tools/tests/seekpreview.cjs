@@ -46,8 +46,9 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const last = S.sheetArgs('/v/x.mkv', p, 4, '/tmp/o.jpg'); ok('the last sheet: only the pictures left', last[last.indexOf('-t') + 1] === String((142 - 120) * 10));
   const hv = S.sheetArgs('/v/x.mkv', p, 1, '/tmp/o.jpg', true); const hvf = hv[hv.indexOf('-vf') + 1];
   ok('an HDR video: tone-mapped (linear, BT.709, Hable) after the pick and before the scale', hvf.startsWith('fps=1/10:round=down,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,scale=160:-2,tile=10x3'), hvf);
-  // (This ffmpeg runs the HDR sheet on a PQ / BT.2020 clip: a picture comes out (the plain one too).)
-  try {
+  // (This ffmpeg runs the HDR sheet on a PQ / BT.2020 clip: a picture comes out (the plain one too). No ffmpeg here: skipped.)
+  let haveFf = true; try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); } catch { haveFf = false; console.log('ffmpeg not available — the HDR sheet check skipped'); }
+  if (haveFf) try {
     const T = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-hdr-')); const clip = path.join(T, 'hdr.mkv');
     execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=1', '-t', '30', '-pix_fmt', 'yuv420p10le', '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', '-c:v', 'ffv1', clip]);
     const pl = S.spritePlan(30); const o1 = path.join(T, 'tm.jpg'); const o0 = path.join(T, 'raw.jpg');
