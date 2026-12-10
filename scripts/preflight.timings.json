@@ -155,7 +155,7 @@
     "pcpanels.cjs": 70,
     "pcsubpanel.cjs": 75,
     "pcstats.cjs": 60,
-    "pcmpvengine.cjs": 30,
+    "pcmpvengine.cjs": 100,
     "submatchq.cjs": 2,
     "subtextsync.cjs": 2,
     "seasonpack.cjs": 1,

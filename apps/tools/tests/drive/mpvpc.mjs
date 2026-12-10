@@ -14,6 +14,8 @@ import { execFileSync } from 'node:child_process';
 export default async (a) => {
   const out = process.env.KT_DRIVE_OUT || '/tmp';
   const ass = process.env.KT_DRIVE_ASS || '';
+  // (KT_DRIVE_LANG=ar: the same run in Arabic — its pictures named with the language.)
+  const lang = process.env.KT_DRIVE_LANG || 'en';
   const screen = (name) => { try { execFileSync('import', ['-window', 'root', `${out}/${name}-screen.png`]); console.log(`   screen ${out}/${name}-screen.png`); } catch (e) { console.log('   no X screenshot: ' + e.message); } };
   const must = (c, what) => { if (!c) throw new Error(what); };
   await a.wait('return !!window.kurokawaTools && !!document.querySelector(".nav-rail")', 30000);
@@ -23,7 +25,7 @@ export default async (a) => {
   must(a.media, 'no video given');
   const dir = a.media.replace(/\/[^/]*$/, ''); const name = a.media.split('/').pop();
   // (Settings → Player → Video & decoder: «Playback engine», In-app (HTML5) by default, mpv picked from its sheet.)
-  await a.js('var s = JSON.parse(localStorage.getItem("kt.settings") || "{}"); s.playerWith = "app"; s.addons = Array.from(new Set((s.addons || []).concat("player"))); delete s.pcEngine; localStorage.setItem("kt.settings", JSON.stringify(s)); location.hash = "#/settings/player/decoding"; location.reload();');
+  await a.js('localStorage.setItem("kr.lang", arguments[0]); var s = JSON.parse(localStorage.getItem("kt.settings") || "{}"); s.playerWith = "app"; s.addons = Array.from(new Set((s.addons || []).concat("player"))); delete s.pcEngine; localStorage.setItem("kt.settings", JSON.stringify(s)); location.hash = "#/settings/player/decoding"; location.reload();', lang);
   await a.wait('return !!document.querySelector("#player .kt-pc-engine .pick-btn")', 20000); await a.sleep(500);
   const row0 = await a.js('return document.querySelector("#player .kt-pc-engine").textContent;'); console.log('   engine row: ' + row0);
   must(/HTML5/.test(row0), 'the engine row does not start at In-app (HTML5)');
@@ -42,7 +44,7 @@ export default async (a) => {
   await a.wait('return !!document.querySelector(".kt-player video")', 20000); await a.sleep(800);
   const miss = await a.js('return { mpv: !!document.querySelector(".kt-mpv-video"), on: document.documentElement.classList.contains("kt-mpv-on"), toast: Array.prototype.map.call(document.querySelectorAll(".toast"), function (e) { return e.textContent; }).join(" | ") };');
   console.log('   libmpv missing: ' + JSON.stringify(miss));
-  must(!miss.mpv && !miss.on && /mpv isn't available/.test(miss.toast), 'libmpv missing: no fallback to the web view with its message');
+  must(!miss.mpv && !miss.on && (lang !== 'en' || /mpv isn't available/.test(miss.toast)) && !!miss.toast, 'libmpv missing: no fallback to the web view with its message');
   await a.shot('mpvpc-missing');
   await toFiles();
   // (Every kt:mpv event kept for the checks below.)
@@ -62,6 +64,24 @@ export default async (a) => {
   // (The page's own keys — the player's key table: Space, →, ], ↑.)
   // (A tap: down then up — Space plays or pauses on its key-up, a hold being 2×.)
   const key = (code, k) => a.js('var t = document.activeElement || document.body, c = arguments[0], k = arguments[1]; ["keydown", "keyup"].forEach(function (y) { t.dispatchEvent(new KeyboardEvent(y, { code: c, key: k, bubbles: true, cancelable: true })); });', code, k);
+  // (M6/M7: the stats panel with mpv's own numbers, the chapter marks on the seek bar, frames saved through the shell
+  // with and without the subtitles mpv draws, and the frame as a data URL — pictures kept for the reader.)
+  const ctrlKey = (code, k) => a.js('var t = document.activeElement || document.body, c = arguments[0], k = arguments[1]; ["keydown", "keyup"].forEach(function (y) { t.dispatchEvent(new KeyboardEvent(y, { code: c, key: k, ctrlKey: true, bubbles: true, cancelable: true })); });', code, k);
+  const statsShot = async (name) => {
+    await ctrlKey('KeyI', 'i'); await a.sleep(2500);
+    await a.js('var s = document.querySelector(".kt-stage") || document.querySelector(".kt-player"); var r = s.getBoundingClientRect(); s.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerType: "mouse" }));'); await a.sleep(400);
+    const st = await a.js('return { rows: Array.prototype.map.call(document.querySelectorAll(".kt-stats-row"), function (r) { return r.textContent; }), ticks: document.querySelectorAll(".kt-player .kt-chapter").length };');
+    console.log(`   ${name}: stats ${JSON.stringify(st.rows)}, chapter marks ${st.ticks}`);
+    must(st.rows.some((r) => /mpv/.test(r)) && st.rows.some((r) => /fps/.test(r)), 'the stats panel has no mpv numbers');
+    await a.shot(name); screen(name);
+    await ctrlKey('KeyI', 'i'); await a.sleep(300);
+    return st;
+  };
+  await statsShot('m6-stats-' + lang);
+  const sv = await a.jsAsync('var done = arguments[arguments.length - 1], L = arguments[0]; var k = window.kurokawaTools; k.mpvShot({ name: "m7-frame-with-subtitles-" + L + ".png", subs: true }).then(function (w) { return k.mpvShot({ name: "m7-frame-video-only-" + L + ".png", subs: false }).then(function (v) { return k.mpvFrame({ subs: false, format: "png" }).then(function (f) { done({ w: w, v: v, frame: f.url.slice(0, 30), len: f.url.length }); }); }); }, function (e) { done({ error: String(e) }); });', lang);
+  console.log('   frames saved by the shell: ' + JSON.stringify(sv));
+  must(sv && sv.w && sv.v && /^data:image\/png;base64,/.test(sv.frame) && sv.len > 1000, 'the shell did not save the frames');
+  try { execFileSync('cp', [sv.w.path, sv.v.path, out + '/']); } catch (e) { console.log('   copy failed: ' + e.message); }
   await key('Space', ' '); await a.sleep(800);
   const paused = await get('pause'); console.log('   Space → pause=' + paused); must(paused === 'yes', 'Space did not pause mpv');
   const before = Number(await get('time-pos')); await key('ArrowRight', 'ArrowRight'); await a.sleep(1200);

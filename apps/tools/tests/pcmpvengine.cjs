@@ -9,6 +9,9 @@
 //     web view's own player.
 //   · playing with mpv there (en, ar): the sound choices as one af chain and the delay, the picture's look as mpv's
 //     properties, chapter marks from mpv's chapter list, the stats panel from mpv's properties, Space held → 2×.
+//   · frames on mpv: the frame strip's steps and saves through mpv; a line the page draws put on mpv's frame
+//     (mpvFrame); the Capture panel seen over mpv;
+//   · streams: a torrent's stream let go only after mpv let go of it; mpv with no first frame → software → the web view.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist'); const CLIP = path.join(__dirname, 'fixtures', 'clip-320x180.webm');
 const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })();
@@ -175,7 +178,9 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
       files: [{ index: 0, path: 'Harbour Lights S01E02.mkv', size: 100, done: 50, priority: 1 }], addedAt: Date.now(), engine: 'aria2' };
     const { ctx, p } = await ctxOf('en', 'works', { pcEngine: 'mpv' }, {}, [task]);
     await p.waitForSelector('.task-card', { timeout: 15000 }).catch(() => undefined);
-    await p.click('.task-card button[aria-label="Play"]').catch(() => undefined); await p.waitForTimeout(400); if (await p.$('.get-card')) await p.click('.get-card .btn.primary');
+    await p.click('.task-card .task-main').catch(() => undefined); await p.waitForTimeout(600);
+    await p.locator('button:has(svg)', { hasText: /^(Stream|Play|Ready to play)/ }).first().click({ timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
+    if (await p.$('.ext-chooser [data-way="app"]')) await p.click('.ext-chooser [data-way="app"]');
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
     const opened = await p.evaluate(() => window.__opens.length);
     await p.click('.pcx-back').catch(() => undefined); await p.waitForTimeout(800);
