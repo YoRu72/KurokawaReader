@@ -12,6 +12,7 @@ import type { StoredFont } from './store';
 import { tally, type KeepResult } from './keep';
 import { isPhone } from '../fontDir';
 import { keepMode, saveToFolder, installFonts, installedBySha, uninstallFonts } from './keepNative';
+import { openMenu } from '../menu/host';
 
 type Prefs = NonNullable<ReturnType<typeof getSettings>['onlineFonts']>;
 const prefs = (): Prefs => getSettings().onlineFonts ?? {};
@@ -81,7 +82,7 @@ function stateWords(s: N.FamilyState): string {
  */
 export function fontsListSheet(o: { report: () => FontReport | null; fallback: () => string; want: () => void }): { close: () => void; el: HTMLElement } {
   let unsub: (() => void) | null = null; let onRep: (() => void) | null = null; let frame = 0; let stopRetry: (() => void) | null = null;
-  const sh = openSheet(t('fontsDetailsTitle'), t('close'), { onClose: () => { unsub?.(); unsub = null; stopRetry?.(); stopRetry = null; if (onRep) window.removeEventListener('kt-fontreport', onRep); onRep = null; if (frame) cancelAnimationFrame(frame); frame = 0; } });
+  const sh = openMenu(t('fontsDetailsTitle'), { onClose: () => { unsub?.(); unsub = null; stopRetry?.(); stopRetry = null; if (onRep) window.removeEventListener('kt-fontreport', onRep); onRep = null; if (frame) cancelAnimationFrame(frame); frame = 0; } });
   sh.el.classList.add('kt-fontdetails', 'kt-fn-sheet');
   const count = h('p', { class: 'hint kt-fn-count' }); const list = h('ul', { class: 'kt-fontdet-list' });
   let stored = new Map<string, StoredFont>();

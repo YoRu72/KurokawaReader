@@ -12,8 +12,9 @@
 //     (webkitAudioDecodedByteCount still 0) and nothing says why — a small notice, the video goes on.
 // Not reliable, and so not tried: frames that decode to grey or garbage (they count as frames); the picture on the
 // phone's mpv engine (mpv draws on its own surface) — only its audio track list is read there.
-import { h, icon, openSheet } from '../ui/dom';
+import { h, icon } from '../ui/dom';
 import { t } from '../i18n';
+import { openMenu } from './menu/host';
 
 type V = Omit<HTMLVideoElement, 'requestVideoFrameCallback' | 'cancelVideoFrameCallback'> & { mozHasAudio?: boolean; webkitAudioDecodedByteCount?: number; audioTracks?: { length: number }; requestVideoFrameCallback?(cb: () => void): number; cancelVideoFrameCallback?(h: number): void };
 export interface HealthOpts {
@@ -70,7 +71,7 @@ export function watchHealth(video: V, o: HealthOpts): () => void {
 
 /** A file the player cannot show: damaged (the picture does not decode) or a kind this player cannot open here. */
 export function problemSheet(kind: 'damaged' | 'format', o: { openWith(): void; redownload?(): void; detail?: string }): void {
-  const sh = openSheet(kind === 'damaged' ? t('fileDamagedTitle') : t('fileFormatTitle'), t('close'), { stack: true });
+  const sh = openMenu(kind === 'damaged' ? t('fileDamagedTitle') : t('fileFormatTitle'), { stack: true });
   sh.body.classList.add('kt-problem');
   sh.body.append(h('p', { class: 'kt-problem-msg' }, kind === 'damaged' ? t('fileDamaged') : t('fileFormat')), o.detail ? h('p', { class: 'hint', dir: 'ltr' }, o.detail) : '',
     h('div', { class: 'ext-error-actions' },

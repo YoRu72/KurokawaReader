@@ -593,16 +593,17 @@ img.fade.in { opacity: 1; }
 .studio-box .dc-rail { margin-bottom: 8px; }
 @media (prefers-reduced-motion: reduce) { .dc-hero.skeleton { animation: none; } .dc-tile-img, .dc-poster-pic, .dc-dot, img.fade, .dc-tile-img.fade { transition: none; } }
 
-/* The player's sheets (chapters, subtitles, audio, more): compact, as another player's — a side panel when the phone is on
-   its side, a short sheet otherwise; the rows smaller. */
+/* The player's sheets (menu/host.ts openMenu): compact — a panel along the end edge when the phone is on its side,
+   min(420px, 50vw) wide; a short bottom sheet otherwise (a tall one for tabs); the rows smaller. */
 body:has(> .kt-player) > .sheet { max-width: 560px; max-height: 62vh; }
+@media (orientation: portrait) { html:not(.pc) body:has(> .kt-player) > .sheet.kt-menu-tall { max-height: 86vh; } }
 body:has(> .kt-player) > .sheet .sheet-head { padding: 2px 8px 2px 18px; }
 body:has(> .kt-player) > .sheet .sheet-head h3 { font-size: 16px; }
 body:has(> .kt-player) > .sheet .sheet-body { padding: 4px 12px 10px; font-size: 14px; line-height: 1.45; }
 body:has(> .kt-player) > .sheet .dest-row { padding: 7px 10px; gap: 10px; font-size: 14px; }
 body:has(> .kt-player) > .sheet .ep-num { width: 30px; height: 30px; border-radius: 8px; font-size: 13px; }
 @media (orientation: landscape) {
-  body:has(> .kt-player) > .sheet, html.pc body:has(> .kt-player) > .sheet { inset: 0 0 0 auto; margin: 0; width: min(380px, 46vw); max-width: none; height: 100%; max-height: none; border-radius: var(--sh-xl) 0 0 var(--sh-xl); padding-bottom: 0; animation: side-in-rtl var(--dur-long) var(--ease-emph-decel); }
+  body:has(> .kt-player) > .sheet, html.pc body:has(> .kt-player) > .sheet { inset: 0 0 0 auto; margin: 0; width: min(420px, 50vw); max-width: none; height: 100%; max-height: none; border-radius: var(--sh-xl) 0 0 var(--sh-xl); padding-bottom: 0; animation: side-in-rtl var(--dur-long) var(--ease-emph-decel); }
   /* (PLY2b: the side panel ends above the phone's navigation area — its rows never scroll under it.) */
   body:has(> .kt-player) > .sheet:not(.as-menu) { padding-bottom: var(--safe-bottom, 0px); box-sizing: border-box; }
   [dir='rtl'] body:has(> .kt-player) > .sheet, html.pc[dir='rtl'] body:has(> .kt-player) > .sheet { inset: 0 auto 0 0; border-radius: 0 var(--sh-xl) var(--sh-xl) 0; animation-name: side-in; }

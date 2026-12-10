@@ -22,7 +22,7 @@ import { floatStrip, type Strip } from './floatStrip';
 import * as AB from './abStrip';
 import * as KT from './keyTable';
 import { getSettings } from '../settings';
-import { h, icon, iconButton, toast, openSheet, pickButton, onLongPress, closeSheets, perFrame } from '../ui/dom';
+import { h, icon, iconButton, toast, pickButton, onLongPress, closeSheets, perFrame } from '../ui/dom';
 import { t, localDigits, formatBytes } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { makeControls, customLabel } from './controls';
@@ -69,6 +69,7 @@ import { busyGate } from './busy';
 import * as GM from './gestureMath';
 import { deviceLevels } from './deviceLevels';
 import { valueSlider, fmt as sliderFmt } from '../ui/valueSlider';
+import { openMenu } from './menu/host';
 export { parseTime, type PlayerSource } from './source';
 export { mpvExtra } from './engine';
 
@@ -1025,7 +1026,7 @@ export function openPlayer(src: PlayerSource): void {
     flashText(t('playerSoundBeside', { codec: (codec || '?').toUpperCase() }), true);
   }
   function audioSheet() {
-    const sh = openSheet(t('audioSection'), t('close')); const p = getPrefs();
+    const sh = openMenu(t('audioSection')); const p = getPrefs();
     const a = audioTracks();
     // (The S.tracks ffprobe found, when the browser does not list them or one is played beside the video: each one
     // either played by the browser or turned into AAC beside it.)
@@ -1078,7 +1079,7 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- picture sheet: rotation, mirroring, crop, zoom, filters and their presets
   function videoSheet() {
-    const sh = openSheet(t('videoSection'), t('close'));
+    const sh = openMenu(t('videoSection'));
     const chips = <T extends string | number>(items: [T, string][], cur: () => T, set: (v: T) => void) => { const box = h('div', { class: 'chips' }); const draw = () => box.replaceChildren(...items.map(([v, l]) => h('button', { type: 'button', class: 'chip small' + (cur() === v ? ' on' : ''), onclick: () => { set(v); draw(); } }, l))); draw(); return box; };
     const zoomS = valueSlider({ label: t('zoomLevel'), min: 100, max: 400, step: 5, value: Math.round(zoom * 100), def: 100, format: sliderFmt.pct, typed: true, onInput: (v) => { zoom = v / 100; applyTransform(); } });
     const sliders = h('div');
@@ -1100,7 +1101,7 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- speed, bookmarks, jump, playlist, more
   function speedSheet() {
-    const sh = openSheet(t('speed'), t('close')); const p = getPrefs(); const out = h('b', { class: 'speed-out' }, `${localDigits(speed)}×`);
+    const sh = openMenu(t('speed')); const p = getPrefs(); const out = h('b', { class: 'speed-out' }, `${localDigits(speed)}×`);
     const range = h('input', { type: 'range', 'aria-label': t('playbackSpeed'), min: '0.25', max: '4', step: '0.05', value: String(speed), oninput: () => { setSpeed(Number(range.value)); out.textContent = `${localDigits(speed)}×`; } }) as HTMLInputElement;
     const step = (d: number) => { setSpeed(speed + d); range.value = String(speed); out.textContent = `${localDigits(speed)}×`; };
     sh.body.append(h('div', { class: 'chips' }, ...p.speedPresets.map((v) => h('button', { type: 'button', class: 'chip' + (v === speed ? ' on' : ''), onclick: () => { setSpeed(v); sh.close(); } }, `${localDigits(v)}×`))),
@@ -1110,19 +1111,19 @@ export function openPlayer(src: PlayerSource): void {
   }
   function addBookmark() { const tm = video.currentTime; marks = [...marks.filter((m) => Math.abs(m.t - tm) > 1), { t: tm, label: fmtTime(tm) }].sort((a, b) => a.t - b.t); remember(key, { marks }); drawMarks(); flashText(`🔖 ${fmtTime(tm)}`); }
   function bookmarksSheet() {
-    const sh = openSheet(t('bookmarks'), t('close')); const list = h('div', { class: 'dest-list' });
+    const sh = openMenu(t('bookmarks')); const list = h('div', { class: 'dest-list' });
     const draw = () => list.replaceChildren(...(marks.length ? marks.map((m, i) => h('div', { class: 'dest-row kt-mark-row' }, h('button', { type: 'button', class: 'grow plain', onclick: () => { seekTo(m.t); sh.close(); } }, h('span', { class: 'ep-num' }, localDigits(i + 1)), h('span', { class: 'name', dir: 'auto' }, m.label), h('small', { class: 'src' }, fmtTime(m.t))),
       iconButton('pen', t('rename'), () => { const v = prompt(t('rename'), m.label); if (v !== null) { m.label = v.trim() || fmtTime(m.t); remember(key, { marks }); draw(); drawMarks(); } }), iconButton('trash', t('delete'), () => { const was = [...marks]; const put = (l: Bookmark[]) => { marks = [...l]; remember(key, { marks }); draw(); drawMarks(); }; const left = marks.filter((x) => x !== m); put(left); offerUndo(t('bookmarkRemoved', { t: m.label }), () => put(was), () => put(left), { scope: 'player' }); }))) : [h('p', { class: 'src' }, t('bookmarksNone'))]));
     draw(); sh.body.append(list); sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { addBookmark(); draw(); } }, icon('bookmarkAdd'), t('bookmarkHere', { t: fmtTime(video.currentTime) })));
   }
   function jumpSheet() {
-    const sh = openSheet(t('jumpToTime'), t('close')); const input = h('input', { type: 'text', dir: 'ltr', inputmode: 'numeric', placeholder: '1:23:45', value: fmtTime(video.currentTime).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))) }) as HTMLInputElement;
+    const sh = openMenu(t('jumpToTime')); const input = h('input', { type: 'text', dir: 'ltr', inputmode: 'numeric', placeholder: '1:23:45', value: fmtTime(video.currentTime).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))) }) as HTMLInputElement;
     const go = () => { const s = parseTime(input.value); if (s === null || !(s >= 0)) { toast(t('jumpBad'), 'error'); return; } seekTo(s); sh.close(); };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
     sh.body.append(h('p', { class: 'src' }, t('jumpHint', { d: fmtTime(video.duration) })), input); sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: go }, t('jumpGo'))); setTimeout(() => input.select(), 50);
   }
   function playlistSheet() {
-    const list = src.playlist ?? []; const sh = openSheet(t('playlist'), t('close'));
+    const list = src.playlist ?? []; const sh = openMenu(t('playlist'));
     sh.body.append(h('div', { class: 'dest-list' }, ...list.map((it, i) => { const seen = memoryOf(it.localPath ?? it.url.replace(/^http:\/\/127\.0\.0\.1:\d+/, 'stream:')); return h('button', { type: 'button', class: 'dest-row' + (it.url === src.url ? ' on' : ''), onclick: () => { sh.close(); if (it.url !== src.url) playAt(it); } }, h('span', { class: 'ep-num' }, localDigits(i + 1)), h('span', { class: 'name grow', dir: 'auto' }, it.name), seen?.watched ? icon('check') : seen?.pos && seen.duration ? h('small', { class: 'src' }, `${localDigits(Math.round((seen.pos / seen.duration) * 100))}%`) : null); })));
   }
   // ---- the other files of a torrent (another app's picker): when the file chosen for an episode was the wrong one, any
@@ -1143,7 +1144,7 @@ export function openPlayer(src: PlayerSource): void {
         tags: [x?.episode !== undefined ? t('episodeN', { n: localDigits(x.episode) }) : '', x?.extra ? t('pickExtra') : '', formatBytes(f.size), done ? t('fileFinished') : f.done ? `${Math.floor((f.done / f.size) * 100)}%` : ''].filter(Boolean).join(' · ') }; });
   }
   function batchSheet() {
-    if (!src.task) return; const sh = openSheet(t('batchFiles'), t('close'));
+    if (!src.task) return; const sh = openMenu(t('batchFiles'));
     sh.body.append(h('p', { class: 'hint' }, t('batchFilesHint')));
     const rows = h('div', { class: 'dest-list' });
     void batchList().then((l) => rows.replaceChildren(...l.map((f) => h('button', { type: 'button', class: 'dest-row' + (f.cur ? ' on' : ''), 'aria-current': f.cur ? 'true' : undefined, onclick: () => { sh.close(); if (!f.cur) void switchTo(f.index); } }, icon(f.cur ? 'play' : 'film'), h('span', { class: 'grow' }, h('span', { dir: 'auto', class: 'pick-name' }, f.name), h('small', { class: 'src' }, f.tags))))));
@@ -1292,7 +1293,7 @@ export function openPlayer(src: PlayerSource): void {
     if (pad && !padOn()) toggleFramePad(true, 'frames'); if (ab && !abStrip) toggleAbStrip(true);
   }
   function fabChooser() {
-    const cur = getPrefs().fabMode; const sh = openSheet(t('toolFramesAb'), t('close'));
+    const cur = getPrefs().fabMode; const sh = openMenu(t('toolFramesAb'));
     sh.body.append(h('div', { class: 'dest-list kt-fab-modes', role: 'radiogroup', 'aria-label': t('toolFramesAb') }, ...([['frames', t('fabFrames'), 'stepFwd'], ['ab', t('fabAb'), 'repeat'], ['both', t('fabBoth'), 'frameAb']] as [FabMode, string, string][]).map(([m, l, ic]) =>
       h('button', { type: 'button', class: 'dest-row' + (cur === m ? ' on' : ''), role: 'radio', 'aria-checked': String(cur === m), 'data-mode': m, onclick: () => { sh.close(); updatePrefs({ fabMode: m }); fabOpen(m); } }, icon(ic), h('span', { class: 'grow' }, l), cur === m ? icon('check') : h('span')))),
       h('p', { class: 'hint' }, t('fabHint')));
@@ -1349,7 +1350,7 @@ export function openPlayer(src: PlayerSource): void {
   let stackRo: ResizeObserver | null = null;
   listen(window, 'resize', () => layFloats());
   function frameSheet() {
-    video.pause(); const sh = openSheet(t('toolFrames'), t('close'), { onClose: () => video.removeEventListener('seeked', paint) }); const rate = () => fps || 30;
+    video.pause(); const sh = openMenu(t('toolFrames'), { onClose: () => video.removeEventListener('seeked', paint) }); const rate = () => fps || 30;
     const info = h('p', { class: 'kt-frame-info', dir: 'ltr' }); const paint = () => { info.textContent = `${fmtTime(video.currentTime)}.${String(Math.floor((video.currentTime % 1) * 1000)).padStart(3, '0')} · ${t('frameShort')} ${localDigits(Math.round(video.currentTime * rate()))} · ${localDigits(Math.round(rate() * 100) / 100)} fps`; };
     const step = (n: number) => { if (mpv && Math.abs(n) === 1) { mpv.command(n > 0 ? 'frame-step' : 'frame-back-step'); window.setTimeout(paint, 250); return; } seekTo(Math.max(0, video.currentTime + n / rate())); window.setTimeout(paint, 200); };
     const b = (label: string, fn: () => void, cls = 'chip') => h('button', { type: 'button', class: cls, onclick: fn }, label);
@@ -1364,7 +1365,7 @@ export function openPlayer(src: PlayerSource): void {
   }
   /** The decoder (mpv): hardware, hardware with copying, software — the file opened again at the same place. */
   function decoderSheet() {
-    const sh = openSheet(t('toolDecoder'), t('close'));
+    const sh = openMenu(t('toolDecoder'));
     if (!mpv) { sh.body.append(h('p', { class: 'hint' }, t('decoderWebOnly'))); return; }
     const now = h('small', { class: 'src' }); void mpv.get('hwdec-current').then((v) => { now.textContent = `${t('decoderNow')}: ${v && v !== 'no' ? v : t('decoderSoftware')}`; });
     const choose = (v: PlayerPrefs['hwdec']) => { updatePrefs({ hwdec: v }); const ex = mpvExtra(getPrefs()); mpv.set('vo', ex.vo); mpv.set('hwdec', ex.hwdec); sh.close(); flashText(v === 'sw' ? t('decoderSoftware') : v === 'direct' ? t('decoderDirect') : t('decoderHw')); };
@@ -1386,13 +1387,13 @@ export function openPlayer(src: PlayerSource): void {
   }
   /** The picture's zoom (and its pan put back). */
   function zoomSheet() {
-    const sh = openSheet(t('toolZoom'), t('close')); const out = h('b', null, `${localDigits(Math.round(zoom * 100))}%`);
+    const sh = openMenu(t('toolZoom')); const out = h('b', null, `${localDigits(Math.round(zoom * 100))}%`);
     const r = h('input', { type: 'range', 'aria-label': t('toolZoom'), min: '50', max: '400', step: '5', value: String(Math.round(zoom * 100)), oninput: () => { zoom = Number(r.value) / 100; out.textContent = `${localDigits(Math.round(zoom * 100))}%`; applyTransform(); } }) as HTMLInputElement;
     sh.body.append(h('div', { class: 'row' }, h('span', null, t('toolZoom')), out), r, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: () => { zoom = 1; panX = panY = 0; r.value = '100'; out.textContent = `${localDigits(100)}%`; applyTransform(); } }, t('reset'))));
   }
   /** The stream's qualities (an online stream's variants, as mpv lists them), or that there is only one. */
   function qualitySheet() {
-    const sh = openSheet(t('toolQuality'), t('close'));
+    const sh = openMenu(t('toolQuality'));
     const vids = mpv ? mpv.tracks().filter((x) => x.type === 'video') : [];
     if (vids.length < 2) { sh.body.append(h('p', { class: 'hint' }, video.videoHeight ? t('qualityOnly', { q: `${localDigits(video.videoWidth)}×${localDigits(video.videoHeight)}` }) : t('qualityOnlyUnknown'))); return; }
     sh.body.append(h('div', { class: 'dest-list' }, ...vids.map((x) => h('button', { type: 'button', class: 'dest-row' + (x.selected ? ' on' : ''), onclick: () => { mpv!.set('vid', x.id); sh.close(); } }, icon('hq'), h('span', { class: 'grow' }, x.title || `#${x.id}`), h('small', { class: 'src' }, (x.codec ?? '').toUpperCase())))));
@@ -1415,7 +1416,7 @@ export function openPlayer(src: PlayerSource): void {
   /** The «?» list: the reader's real keys, from the one key table, by group. */
   function shortcutsSheet() {
     // (KEYS1: the same table, groups and names as Settings → Shortcuts; the mouse's Ctrl + drag said under it.)
-    KT.setKeyWords({ Space: t('kbSpace') }); const sh = openSheet(t('shortcutsTitle'), t('close')); const tbl = KT.keysOf(KT.loadKeys());
+    KT.setKeyWords({ Space: t('kbSpace') }); const sh = openMenu(t('shortcutsTitle')); const tbl = KT.keysOf(KT.loadKeys());
     for (const g of KT.KEY_GROUPS) sh.body.append(h('h4', null, t(`scGroup_${g}` as 'scGroup_playback')), h('div', { class: 'info-list' }, ...KT.KEY_ACTIONS.filter((x) => x.group === g && tbl[x.id].length).map((x) => h('div', { class: 'row' }, h('kbd', { dir: 'ltr' }, x.id === 'seekPercent' ? '0–9' : tbl[x.id].map(KT.comboLabel).join(' / ')), h('span', null, t(x.label as 'scPlayPause'))))));
     sh.body.append(h('p', { class: 'hint' }, t('scCtrlDragHint')));
   }
@@ -1423,7 +1424,7 @@ export function openPlayer(src: PlayerSource): void {
   // (Settings → Player → Recovery & stats: the stats shown as the video opens.)
   if (getPrefs().statsAtOpen) toggleStats();
   function moreSheet() {
-    const sh = openSheet(src.name, t('close'));
+    const sh = openMenu(src.name);
     const row = (ic: string, label: string, fn: () => void, extra?: string) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label), extra ? h('small', { class: 'src' }, extra) : null);
     sh.body.append(h('div', { class: 'dest-list' },
       row('film', t('videoSection'), () => videoSheet(), [rotate ? `${localDigits(rotate)}°` : '', crop ? localDigits(crop) : '', getPrefs().filterPreset ? t(`fx_${getPrefs().filterPreset}` as 'fx_vivid') : ''].filter(Boolean).join(' · ') || undefined),
@@ -1447,7 +1448,7 @@ export function openPlayer(src: PlayerSource): void {
       row('settings', t('playerSettings'), () => playerSettingsSheet())));
   }
   function customSheet() {
-    const sh = openSheet(t('customButtons'), t('close')); const list = h('div', { class: 'dest-list' });
+    const sh = openMenu(t('customButtons')); const list = h('div', { class: 'dest-list' });
     const acts: [PlayerPrefs['customButtons'][number]['act'], string][] = [['seek', t('cbSeek')], ['speed', t('cbSpeed')], ['jump', t('cbJump')], ['ab', t('cbAb')], ['shot', t('screenshot')], ['sub', t('cbSub')], ['audio', t('cbAudio')], ['subline', t('subNextLine')]];
     const draw = () => list.replaceChildren(...(getPrefs().customButtons.length ? getPrefs().customButtons.map((b, i) => h('div', { class: 'dest-row' }, h('b', { class: 'kt-chip' }, customLabel(b)), h('span', { class: 'grow' }, acts.find((a) => a[0] === b.act)?.[1] ?? b.act), iconButton('trash', t('delete'), () => { const was = [...getPrefs().customButtons]; const l = [...was]; l.splice(i, 1); const put = (x: typeof l) => { updatePrefs({ customButtons: [...x] }); draw(); chrome.drawCustom(); }; put(l); offerUndo(t('cbRemoved', { name: customLabel(b) }), () => put(was), () => put(l), { scope: 'player' }); }))) : [h('p', { class: 'src' }, t('cbNone'))]));
     let act: PlayerPrefs['customButtons'][number]['act'] = 'seek';
@@ -1458,9 +1459,9 @@ export function openPlayer(src: PlayerSource): void {
     sh.body.append(list, h('h4', null, t('cbAdd')), h('div', { class: 'row' }, h('span', null, t('cbAction')), pick), h('div', { class: 'row' }, h('span', null, t('cbValue'), hint), val));
     sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { let v: number | undefined; if (act === 'seek' || act === 'speed') v = Number(val.value.replace(',', '.')); else if (act === 'jump') v = parseTime(val.value) ?? undefined; if (['seek', 'speed', 'jump'].includes(act) && (v === undefined || !isFinite(v) || (act === 'speed' && (v <= 0 || v > 8)))) { toast(t('cbBad'), 'error'); return; } updatePrefs({ customButtons: [...getPrefs().customButtons, { act, v }].slice(0, 8) }); draw(); chrome.drawCustom(); } }, icon('plus'), t('cbAdd')));
   }
-  function sleepSheet() { const sh = openSheet(t('sleepTimer'), t('close')); sh.body.append(h('div', { class: 'chips' }, h('button', { type: 'button', class: 'chip' + (sleepEnds ? ' on' : ''), onclick: () => { sleepEnds = sleepEnds ? 0 : 1; sleepAt = 0; toast(sleepEnds ? t('sleepAtEndSet') : t('sleepTimerOff')); sh.close(); } }, t('sleepAtEnd')), ...[0, 5, 10, 15, 30, 45, 60, 90, 120].map((m) => h('button', { type: 'button', class: 'chip', onclick: () => { sleepAt = m ? Date.now() + m * 60000 : 0; toast(m ? t('sleepTimerSet', { n: m }) : t('sleepTimerOff')); sh.close(); } }, m ? t('minutesN', { n: m }) : t('sleepTimerOff'))), h('button', { type: 'button', class: 'chip', onclick: () => { sleepAt = Date.now() + Math.max(1, (video.duration - video.currentTime) / speed) * 1000; toast(t('sleepTimerEnd')); sh.close(); } }, t('sleepTimerEnd')))); }
+  function sleepSheet() { const sh = openMenu(t('sleepTimer')); sh.body.append(h('div', { class: 'chips' }, h('button', { type: 'button', class: 'chip' + (sleepEnds ? ' on' : ''), onclick: () => { sleepEnds = sleepEnds ? 0 : 1; sleepAt = 0; toast(sleepEnds ? t('sleepAtEndSet') : t('sleepTimerOff')); sh.close(); } }, t('sleepAtEnd')), ...[0, 5, 10, 15, 30, 45, 60, 90, 120].map((m) => h('button', { type: 'button', class: 'chip', onclick: () => { sleepAt = m ? Date.now() + m * 60000 : 0; toast(m ? t('sleepTimerSet', { n: m }) : t('sleepTimerOff')); sh.close(); } }, m ? t('minutesN', { n: m }) : t('sleepTimerOff'))), h('button', { type: 'button', class: 'chip', onclick: () => { sleepAt = Date.now() + Math.max(1, (video.duration - video.currentTime) / speed) * 1000; toast(t('sleepTimerEnd')); sh.close(); } }, t('sleepTimerEnd')))); }
   function infoSheet() {
-    const sh = openSheet(t('mediaInfo'), t('close'));
+    const sh = openMenu(t('mediaInfo'));
     const rows: [string, string][] = [[t('fileName'), src.name], [t('resolution'), `${localDigits(video.videoWidth)}×${localDigits(video.videoHeight)}`], [t('duration'), fmtTime(video.duration)]];
     if (fps) rows.push([t('frameRate'), `${localDigits(fps)} fps`]);
     const a = audioTracks(); if (a) rows.push([t('audioTracks'), localDigits(a.length)]);
@@ -1474,7 +1475,7 @@ export function openPlayer(src: PlayerSource): void {
     void (async () => { if (!src.localPath) return; const pr = await probe(); const st = (pr as { streams?: { codec_type?: string; codec_name?: string; width?: number; height?: number; channels?: number; sample_rate?: string; tags?: { language?: string; title?: string } }[] } | null)?.streams ?? []; if (!st.length) return; dl.append(h('dt', null, t('streams')), h('dd', { dir: 'ltr' }, st.map((s) => `${s.codec_type} · ${s.codec_name}${s.width ? ` ${s.width}×${s.height}` : ''}${s.channels ? ` ${s.channels}ch ${s.sample_rate ?? ''}` : ''}${s.tags?.language ? ` [${s.tags.language}]` : ''}`).join('\n'))); })();
   }
   function playerSettingsSheet() {
-    const sh = openSheet(t('playerSettings'), t('close'));
+    const sh = openMenu(t('playerSettings'));
     void import('./panel').then((m) => sh.body.append(m.playerPrefsPanel((keys) => {
       if (keys.some((k) => /^sub/.test(k))) { S.applySubStyle(); delete subBox.dataset.last; S.drawSubs(video.currentTime); }
       if (keys.some((k) => ['normalize', 'mono', 'balance', 'audioDelay', 'volumeBoost'].includes(k))) applySound();
@@ -1549,7 +1550,7 @@ export function openPlayer(src: PlayerSource): void {
     if (video.duration) draw(); else video.addEventListener('loadedmetadata', draw, { once: true });
   })();
   function chapterStep(dir: number) { if (!chapters.length) { seekBy(dir * getPrefs().doubleTapSeek); return; } const c = video.currentTime; const i = chapters.findIndex((x) => c >= x.start && c < x.end); const nx = chapters[(i < 0 ? 0 : i) + dir]; if (nx) { seekTo(nx.start); flashText(nx.title || t('chapterN', { n: chapters.indexOf(nx) + 1 })); } }
-  function chaptersSheet() { const sh = openSheet(t('chapters'), t('close')); sh.body.append(h('div', { class: 'dest-list' }, ...chapters.map((c, i) => h('button', { type: 'button', class: 'dest-row' + (video.currentTime >= c.start && video.currentTime < c.end ? ' on' : ''), onclick: () => { video.currentTime = c.start; sh.close(); } }, h('span', { class: 'ep-num' }, localDigits(i + 1)), h('span', { class: 'name grow', dir: 'auto' }, c.title || t('chapterN', { n: i + 1 })), h('small', { class: 'src' }, fmtTime(c.start)))))); }
+  function chaptersSheet() { const sh = openMenu(t('chapters')); sh.body.append(h('div', { class: 'dest-list' }, ...chapters.map((c, i) => h('button', { type: 'button', class: 'dest-row' + (video.currentTime >= c.start && video.currentTime < c.end ? ' on' : ''), onclick: () => { video.currentTime = c.start; sh.close(); } }, h('span', { class: 'ep-num' }, localDigits(i + 1)), h('span', { class: 'name grow', dir: 'auto' }, c.title || t('chapterN', { n: i + 1 })), h('small', { class: 'src' }, fmtTime(c.start)))))); }
   // Dragging the subtitles up or down moves them (another player's way); the position is kept. A pinch on them
   // resizes them.
   // (A swipe sideways on them goes to the next or the previous line; two fingers pinching them change their size.)

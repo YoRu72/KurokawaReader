@@ -4,7 +4,7 @@ import { DEFAULT_SUB_FONT, UTHMAN_SUB_FONT, PLACEHOLDER_AR } from './fontResolve
 import { scriptRuns } from './scriptRuns';
 import { cssFamily, cueFamily, faceStack, isPreset, presetFaces } from './subFace';
 import { getSettings } from '../settings';
-import { h, icon, iconButton, toast, openSheet, pickButton, pickSheet } from '../ui/dom';
+import { h, icon, iconButton, toast, pickButton, pickSheet } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { getPrefs, updatePrefs, remember, memoryOf, timingTrackOf, sameSubTrack, type PlayerPrefs, type VideoMemory } from './prefs';
@@ -25,6 +25,7 @@ import { cleanSubFps, subtitleFpsToMpvValue, validateSubtitleFps, formatSubtitle
 import type { MpvControl } from './mpv';
 import { toggleSlots, sameSlot, type Slot } from './subSelect';
 import type { PlayerSource } from './source';
+import { openMenu } from './menu/host';
 
 export interface SubTrack { id: string; name: string; lang?: string; cues: Cue[]; ass?: string; fmt: string; /** Its file on the device, when it is one (fonts beside it are looked for there). */ path?: string;
   /** The file's (or source's) default and forced flags. */ default?: boolean; forced?: boolean; /** Read out of the video file itself. */ embedded?: boolean; /** Taken by itself only when nothing else is (a lone file beside the video). */ lastResort?: boolean }
@@ -799,7 +800,7 @@ export function subtitlesPart(c: SubsCtx) {
   async function subsSheet(_at?: Event) {
     if (c.gone()) return;   // (UIHUNT2: asked late — a toast's «Change», a search that ended — after the player closed: never over the page)
     if (pc() && c.api) { await pcPanel(); return; }
-    const sh = openSheet(t('navSubs'), t('close')); sh.el.classList.add('kt-subsheet');
+    const sh = openMenu(t('navSubs')); sh.el.classList.add('kt-subsheet');
     const gear = iconButton('settings', t('subsSettings'), () => { sh.close(); void subsSettingsSheet(); }); gear.classList.add('kt-head-gear');
     const head = sh.el.querySelector('.sheet-head'); head?.insertBefore(gear, head.lastElementChild);
     // (The list mirrors the engine — mpv's sid / secondary-sid, the page's own track and second line —; no «off» row
@@ -860,7 +861,7 @@ export function subtitlesPart(c: SubsCtx) {
     };
     refreshWhy(); void drawDiag(); const onRep = () => { if (!diag.isConnected) { window.removeEventListener('kt-fontreport', onRep); return; } refreshWhy(); void drawDiag(); }; window.addEventListener('kt-fontreport', onRep);
     if (c.gone()) return;
-    const sh = openSheet(t('subsSettings'), t('close')); sh.el.classList.add('kt-subsheet', 'kt-subsettings'); const p = getPrefs();
+    const sh = openMenu(t('subsSettings')); sh.el.classList.add('kt-subsheet', 'kt-subsettings'); const p = getPrefs();
     const back = iconButton('subtitles', t('navSubs'), () => { sh.close(); void subsSheet(); }); back.classList.add('kt-head-gear');
     const head = sh.el.querySelector('.sheet-head'); head?.insertBefore(back, head.lastElementChild);
     const delay = h('input', { type: 'number', class: 'kt-delay-box', step: '0.05', min: '-60', max: '60', dir: 'ltr', value: subDelay.toFixed(2), style: { width: '6em' }, onchange: () => { subDelay = clampDelay(Number(delay.value) || 0); delay.value = subDelay.toFixed(2); applyTiming(); remember(key, { subDelay, subTimingTrack: timingKey() }); } }) as HTMLInputElement;
@@ -946,7 +947,7 @@ export function subtitlesPart(c: SubsCtx) {
   async function localSubs() {
     const pl = ktPlugin() as unknown as { filesRoots(): Promise<{ roots: { path: string; readable: boolean }[] }>; filesSearch(o: { path: string; q: string; hidden?: boolean }): Promise<{ entries: { name: string; path: string; dir: boolean; size: number; mtime: number }[] }>; filesList(o: { path: string }): Promise<{ entries: { name: string; path: string; dir: boolean; size: number; mtime: number }[] }> } | null; if (!pl) return;
     const { parseFilename } = await import('../anime/anitomy'); const m = src.task?.meta ?? src.meta; const parsed = parseFilename(src.name); const ep = m?.episode ?? parsed.episode; const title = (m?.title ?? parsed.title ?? '').trim();
-    const sh = openSheet(t('subsOnPhone'), t('close')); const q = h('input', { type: 'search', value: title, dir: 'auto', placeholder: t('subsOnPhoneHint') }) as HTMLInputElement; const list = h('div', { class: 'sub-list' }); const status = h('p', { class: 'src' });
+    const sh = openMenu(t('subsOnPhone')); const q = h('input', { type: 'search', value: title, dir: 'auto', placeholder: t('subsOnPhoneHint') }) as HTMLInputElement; const list = h('div', { class: 'sub-list' }); const status = h('p', { class: 'src' });
     sh.body.append(h('div', { class: 'row' }, q, h('button', { type: 'button', class: 'btn tonal small', onclick: () => void run() }, icon('search'), t('search'))), status, list);
     const isSub = (n: string) => /\.(ass|ssa|srt|vtt|sub)$/i.test(n); const isPack = (n: string) => /\.(zip|7z|rar)$/i.test(n);
     const epOf = (n: string) => parseFilename(n).episode; const words = (x: string) => x.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
@@ -986,7 +987,7 @@ export function subtitlesPart(c: SubsCtx) {
   let voiceRun: { stop: boolean } | null = null;
   async function voiceSheet() {
     const V = await import('./voiceSubs'); const { SCREEN_LANGS } = await import('../screen/config');
-    const sh = openSheet(t('voiceSubs'), t('close')); const cfg = { ...getPrefs().voice };
+    const sh = openMenu(t('voiceSubs')); const cfg = { ...getPrefs().voice };
     const save = () => updatePrefs({ voice: { ...cfg } });
     const P = () => V.VOICE_PRESETS[cfg.provider];
     const label = (l: string) => (l.startsWith('voice') ? t(l as 'voiceLocal') : l);

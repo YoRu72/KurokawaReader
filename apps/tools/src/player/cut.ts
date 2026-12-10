@@ -3,7 +3,7 @@
 // ffmpeg's `subtitles=` filter (libass) drawing them — or kept as a track of their own in an MKV, their fonts attached;
 // the result lands in Movies/KUROKAWACLIPS on a phone, the download folder on a computer. The argument lists are
 // built by clipArgs (pure, checked by the tests).
-import { h, toast, openSheet, pickButton, icon } from '../ui/dom';
+import { h, toast, pickButton, icon } from '../ui/dom';
 import { t, formatBytes, localDigits } from '../i18n';
 import { ktPlugin } from '../native';
 import { getPrefs, updatePrefs } from './prefs';
@@ -11,6 +11,7 @@ import { getSettings } from '../settings';
 import { cuesToSrt, parseCues, type Cue } from './subs';
 import type { PlayerSource } from './player';
 import { clipArgs, clipOutExt, pictureSub, cuesToStyledAss, clipStreams, decideClip, keyframeArgs, keyframeAt as keyframeAtCrc, keyframeFromCrc, subTrackArgs, subMovArgs, escFilterPath, probeFromFfmpegLog, clipAss, clipCues, clipSubText, assFontsUsed, pickFonts, type ClipPlan, type ClipBox, type ClipTarget } from './clipArgs';
+import { openMenu } from './menu/host';
 
 export interface CutJob { src: PlayerSource; a: number; b: number; /** Opened for a GIF (Ctrl+Shift+G, another player's GIF key). */ kind?: 'gif'; /** This file's segments (the A|B marker's): picked here, and the one being trimmed kept up to date. */ segments?: { id: string; a: number; b: number; name?: string }[]; segId?: string; saveSeg?(id: string, a: number, b: number): void; duration: number; /** The sound track being listened to (its number among the file's sound tracks). */ audioIndex?: number; subtitle?: { name: string; lang?: string; ass?: string; cues: Cue[]; delay: number; /** How the player draws it (SRT/VTT): font family, size (% of the player's), colours, outline, bold, position. */ style?: { font: string; size: number; color: string; outline: string; outlineWidth: number; bold: boolean; italic: boolean; pos: number; background: string } }; video: HTMLVideoElement; fps?: number; setRange?(a: number, b: number): void; /** «A/B trimming»: the sheet closed, the player's floating A/B shown (its A and B kept). */ abTrim?(): void; /** The file's own subtitle track shown by mpv (its number among the file's subtitle streams), kept as a track when asked. */ embeddedSub?: { index: number; name: string; codec?: string } }
 type FfProgress = { id: string; time: number; size?: number; speed?: number; done?: boolean; error?: string };
@@ -22,7 +23,7 @@ export const canCut = (): boolean => !!(desk() || plug());
 const fmt = (s: number) => { const h0 = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60; return `${String(h0).padStart(2, '0')}:${String(m).padStart(2, '0')}:${sec.toFixed(3).padStart(6, '0')}`; };
 
 export async function cutClipSheet(job: CutJob): Promise<void> {
-  const sh = openSheet(t('cutClip'), t('close'));
+  const sh = openMenu(t('cutClip'));
   if (!canCut()) { sh.body.append(h('p', { class: 'hint' }, t('cutUnavailable'))); return; }
   const input = job.src.localPath ?? job.src.url; const isLocal = !!job.src.localPath || /^https?:\/\/127\.0\.0\.1/.test(job.src.url);
   if (!isLocal) sh.body.append(h('p', { class: 'hint' }, t('cutRemoteNote')));

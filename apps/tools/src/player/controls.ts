@@ -3,7 +3,7 @@
 // Placement: a phone keeps the bottom bar / top tools / portrait tools prefs; a computer's slots (another player's
 // chrome slots — top-left, top-right, seek-leading, seek-trailing, bottom-left, bottom-center, bottom-right) come
 // from the same prefs, in today's order.
-import { h, icon, iconButton, onLongPress, openSheet } from '../ui/dom';
+import { h, icon, iconButton, onLongPress } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { getPrefs, updatePrefs, DEFAULT_PREFS, type PlayerPrefs } from './prefs';
@@ -11,6 +11,7 @@ import { nativePlatformIs } from './engine';
 import { fmtTime } from './source';
 import * as KT from './keyTable';
 import { nextRepeat, repeatKey, type PlayerApi } from './core';
+import { openMenu } from './menu/host';
 
 /** A bar's chip (a word, not an icon): its text follows what it sets. */
 export interface Chip { text(): string; title?: string; aria?: boolean; run?(): void; pressed?(): boolean }
@@ -142,14 +143,14 @@ export function makeControls(api: PlayerApi): Controls {
   };
   /** The grid of every tool, as another player's legend shows them; and the bar's layout, chosen there. */
   function toolsSheet() {
-    const sh = openSheet(t('playerTools'), t('close'));
+    const sh = openMenu(t('playerTools'));
     sh.body.append(h('div', { class: 'kt-tool-grid' }, ...here().map((x) => { const b = button(x, true); b.addEventListener('click', () => sh.close()); return b; })),
       h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); layoutSheet(); } }, icon('layout'), t('playerLayout'))));
   }
   /** The player's buttons where the reader wants them: each tool on the bottom bar, the top bar or neither, in the
    *  order chosen (the grid of every tool stays a tap away). */
   function layoutSheet() {
-    const sh = openSheet(t('playerLayout'), t('close')); const list = h('div', { class: 'dest-list kt-layout' });
+    const sh = openMenu(t('playerLayout')); const list = h('div', { class: 'dest-list kt-layout' });
     type Place = 'bar' | 'topTools';
     const lists = () => ({ bar: [...getPrefs().bar], topTools: [...(getPrefs().topTools ?? [])] });
     const placeOf = (id: string): Place | null => { const l = lists(); return l.bar.includes(id) ? 'bar' : l.topTools.includes(id) ? 'topTools' : null; };

@@ -4,10 +4,11 @@
 // Escape key) stops the start cleanly and leaves the page exactly as it was. When the stream is ready the real player
 // takes the screen (`handover`); its own guard (streamGuard.ts) goes on from there. A start that cannot be made shows
 // the same sheet the guard shows — Try again, Back and, when there is another stream to choose, «Another stream».
-import { h, icon, iconButton, openSheet } from '../ui/dom';
+import { h, icon, iconButton } from '../ui/dom';
 import { t } from '../i18n';
 import { pushLayer } from '../ui/backstack';
 import { notePlayerOpen, playerClosed } from './returnTo';
+import { openMenu } from './menu/host';
 
 export interface Start {
   /** Back was pressed (or the start was closed): nothing more should be asked for. */
@@ -43,7 +44,7 @@ export function openStart(o: { title: string; meta?: { anilistId?: number; episo
       if (gone || sheetClose) return; failed = true; root.querySelector('.kt-centre')?.classList.remove('busy');
       // (The sheet put away without a choice — its close button, the scrim, Escape, Back — is Back: no dead black screen left behind.)
       let acted = false;
-      const sh = openSheet(t('streamDeadTitle'), t('close'), { stack: true, onClose: () => { sheetClose = null; if (!acted) cancel(); } }); sheetClose = sh.close; sh.body.classList.add('kt-problem');
+      const sh = openMenu(t('streamDeadTitle'), { stack: true, onClose: () => { sheetClose = null; if (!acted) cancel(); } }); sheetClose = sh.close; sh.body.classList.add('kt-problem');
       const act = (label: string, ic: string, cls: string, fn: () => void) => h('button', { type: 'button', class: `btn ${cls}`, onclick: () => { acted = true; sh.close(); fn(); } }, icon(ic), label);
       sh.body.append(h('p', { class: 'kt-problem-msg', dir: 'auto' }, why), h('div', { class: 'ext-error-actions' },
         ...(a.retry ? [act(t('streamRetry'), 'refresh', 'primary', () => { failed = false; root.querySelector('.kt-centre')?.classList.add('busy'); line.textContent = t('streamStarting'); a.retry!(); })] : []),

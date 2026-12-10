@@ -14,8 +14,9 @@
 //   · an early end (the time jumping to the end with no seek): asked again once at the last place played, then
 //     said with Retry and Back — never counted as watched.
 // Everything it starts (one interval, its listeners, a sheet) ends with `stop()` (the player's close).
-import { h, icon, openSheet } from '../ui/dom';
+import { h, icon } from '../ui/dom';
 import { t } from '../i18n';
+import { openMenu } from './menu/host';
 
 export interface GuardHost {
   video: HTMLVideoElement;
@@ -114,7 +115,7 @@ export function guardStream(o: GuardHost): Guard {
     if (gone || sheetClose) return; o.setBusy(false); say = null;
     lastDetail = detail;
     if (ended === undefined && o.fail?.(detail ? `${t('streamDead')} (\u2066${detail.replace(/ /g, '\u00a0')}\u2069)` : t('streamDead'))) return;
-    const sh = openSheet(t('streamDeadTitle'), t('close'), { stack: true, onClose: () => { sheetClose = null; } }); sheetClose = sh.close;
+    const sh = openMenu(t('streamDeadTitle'), { stack: true, onClose: () => { sheetClose = null; } }); sheetClose = sh.close;
     sh.body.classList.add('kt-problem');
     sh.body.append(h('p', { class: 'kt-problem-msg' }, ended !== undefined ? t('streamEndedEarly', { t: o.fmt(ended) }) : t('streamDead')), detail ? h('p', { class: 'hint', dir: 'ltr' }, detail) : '',
       h('div', { class: 'ext-error-actions' },
