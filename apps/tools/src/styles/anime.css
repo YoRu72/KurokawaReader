@@ -547,6 +547,8 @@ html.pc .dc-arrow { display: inline-grid; }
 .dc-poster { all: unset; flex: none; scroll-snap-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .dc-poster-pic { position: relative; border-radius: var(--card-radius); overflow: hidden; background: var(--cover-color, var(--md-surface-container-high)); display: grid; place-items: center; color: var(--md-on-surface-variant); transition: transform var(--dur-short, .15s) var(--ease-spring), box-shadow .2s; }
 .dc-poster-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.anime-cover > svg, .dc-poster-pic > svg { width: 36px; height: 36px; stroke-width: 1.6; }
+.plate > svg { color: rgb(255 255 255 / .35); }
 .dc-poster:hover .dc-poster-pic, .dc-poster:focus-visible .dc-poster-pic { transform: translateY(-3px); box-shadow: 0 10px 26px rgb(0 0 0 / .35); }
 .dc-poster:active .dc-poster-pic { transform: scale(.96); }
 .dc-badge { position: absolute; top: 0; inset-inline: 0; margin: 0 auto; width: max-content; max-width: 88%; padding: 4px 10px; border-radius: 0 0 var(--sh-sm) var(--sh-sm); font-size: 12px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgb(18 18 20 / .78); color: #fff; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 1; }
