@@ -15,9 +15,9 @@ const utf16be = (s: string): Uint8Array => { const o = new Uint8Array(s.length *
 
 /** A name table (format 0, Windows Unicode English) naming the font `family` / Regular, its full and PostScript
  *  names its own (`tag`). */
-function nameTable(family: string, tag: string): Uint8Array {
+function nameTable(family: string, tag: string, style = 'Regular'): Uint8Array {
   const ps = `${family}-${tag}`.replace(/[^A-Za-z0-9-]/g, '');
-  const recs: [number, string][] = [[1, family], [2, 'Regular'], [3, ps], [4, `${family} ${tag}`], [6, ps]];
+  const recs: [number, string][] = [[1, family], [2, style], [3, ps], [4, `${family} ${tag}`], [6, ps]];
   const strs = recs.map(([, s]) => utf16be(s)); const head = 6 + recs.length * 12; const out = new Uint8Array(head + strs.reduce((a, s) => a + s.length, 0));
   w16(out, 0, 0); w16(out, 2, recs.length); w16(out, 4, head);
   let off = 0;
@@ -42,7 +42,10 @@ export interface SetFit { scale: number; box: [number, number] }
  *  `family`, its weight 400 + rank (so with equal styles the first member is the face a line starts in). null when
  *  the bytes are not a single sfnt font. With `fit`, its line box (Windows, typographic and hhea ascent / descent —
  *  libass sizes a font by it) enlarged by 1 / scale and shared out as the first face's: its letters drawn smaller. */
-export function intoSet(font: Uint8Array, rank: number, family: string, fit?: SetFit): Uint8Array | null {
+export function intoSet(font: Uint8Array, rank: number, family: string, fit?: SetFit, keep?: { weight: number; italic: boolean }): Uint8Array | null {
+  // (`keep`: the face's own weight and slant kept, its style named from them — asFamily.)
+  const style = keep ? (keep.weight >= 600 ? (keep.italic ? 'Bold Italic' : 'Bold') : keep.italic ? 'Italic' : 'Regular') : 'Regular';
+  const tagOf = keep ? `${style.replace(/\s+/g, '')}${keep.weight}` : String(rank + 1);
   const own = fit ? lineBox(font) : null; let asc = 0, desc = 0;
   if (fit && own && fit.scale > 0 && fit.box[0] + fit.box[1] > 0) { const total = Math.round((own[0] + own[1]) / fit.scale); asc = Math.round(total * fit.box[0] / (fit.box[0] + fit.box[1])); desc = total - asc; }
   if (font.length < 12) return null; const ver = u32(font, 0);
@@ -53,13 +56,13 @@ export function intoSet(font: Uint8Array, rank: number, family: string, fit?: Se
     const r = 12 + i * 16; const tag = String.fromCharCode(font[r], font[r + 1], font[r + 2], font[r + 3]); const off = u32(font, r + 8), len = u32(font, r + 12);
     if (off + len > font.length) return null;
     let data: Uint8Array = font.slice(off, off + len);
-    if (tag === 'name') data = nameTable(family, String(rank + 1));
-    else if (tag === 'OS/2' && data.length >= 6) { w16(data, 4, 400 + rank); if (asc && data.length >= 78) { w16(data, 68, asc); w16(data, 70, -desc); w16(data, 72, 0); w16(data, 74, asc); w16(data, 76, desc); } }
+    if (tag === 'name') data = nameTable(family, tagOf, style);
+    else if (tag === 'OS/2' && data.length >= 6) { if (!keep) w16(data, 4, 400 + rank); if (asc && data.length >= 78) { w16(data, 68, asc); w16(data, 70, -desc); w16(data, 72, 0); w16(data, 74, asc); w16(data, 76, desc); } }
     else if (tag === 'hhea' && asc && data.length >= 10) { w16(data, 4, asc); w16(data, 6, -desc); w16(data, 8, 0); }
     else if (tag === 'head' && data.length >= 12) w32(data, 8, 0);
     tables.push({ tag, data });
   }
-  if (!tables.some((t) => t.tag === 'name')) tables.push({ tag: 'name', data: nameTable(family, String(rank + 1)) });
+  if (!tables.some((t) => t.tag === 'name')) tables.push({ tag: 'name', data: nameTable(family, tagOf, style) });
   tables.sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
   const count = tables.length; let size = 12 + count * 16; for (const t of tables) size += (t.data.length + 3) & ~3;
   const out = new Uint8Array(size); w32(out, 0, ver); w16(out, 4, count);
@@ -76,6 +79,32 @@ export function intoSet(font: Uint8Array, rank: number, family: string, fit?: Se
   return out;
 }
 
+/** The names libass matches a face by: its family (name ID 1), full (4) and PostScript (6) names, Windows or Unicode
+ *  platform. */
+export function libassNames(font: Uint8Array): string[] {
+  const out: string[] = []; if (font.length < 12) return out; const n = u16(font, 4);
+  for (let i = 0; i < n; i++) {
+    const r = 12 + i * 16; if (r + 16 > font.length) break;
+    if (String.fromCharCode(font[r], font[r + 1], font[r + 2], font[r + 3]) !== 'name') continue;
+    const t = u32(font, r + 8); if (t + 6 > font.length) break; const count = u16(font, t + 2), strs = t + u16(font, t + 4);
+    for (let j = 0; j < count; j++) {
+      const q = t + 6 + j * 12; if (q + 12 > font.length) break; const pid = u16(font, q), nid = u16(font, q + 6), len = u16(font, q + 8), so = strs + u16(font, q + 10);
+      if ((pid !== 3 && pid !== 0) || ![1, 4, 6].includes(nid) || so + len > font.length) continue;
+      let s = ''; for (let k = 0; k + 1 < len; k += 2) s += String.fromCharCode(u16(font, so + k)); s = s.replace(/\0/g, '').trim(); if (s) out.push(s);
+    }
+  }
+  return out;
+}
+/** A font renamed to `family` with its own weight and slant kept (OS/2's weight class and italic bit; the style name
+ *  read from them), so libass finds it by the name a subtitle asks and still tells its faces apart. null: not a single
+ *  sfnt font. */
+export function asFamily(font: Uint8Array, family: string): Uint8Array | null { return intoSet(font, 0, family, undefined, faceStyle(font)); }
+/** A face's weight class and italic bit (OS/2; 400 upright when it has none). */
+export function faceStyle(font: Uint8Array): { weight: number; italic: boolean } {
+  let weight = 400, italic = false;
+  if (font.length >= 12) for (let i = 0, n = u16(font, 4); i < n; i++) { const r = 12 + i * 16; if (r + 16 > font.length) break; if (String.fromCharCode(font[r], font[r + 1], font[r + 2], font[r + 3]) !== 'OS/2') continue; const o = u32(font, r + 8); if (o + 64 <= font.length) { weight = u16(font, o + 4) || 400; italic = (u16(font, o + 62) & 1) === 1; } }
+  return { weight, italic };
+}
 /** A member's file name: its rank and its family's own mark (`kt-set-1-<hash>.ttf`), so a set of another family never
  *  takes the place of this one's file (the phone's plugin keeps a file of the same name and size as it is). */
 export function setFileName(rank: number, family: string, otf = false): string {

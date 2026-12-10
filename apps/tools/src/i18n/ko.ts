@@ -4234,6 +4234,8 @@ export const ko: Partial<Strings> = {
   fnFindHintSheet: "이 자막의 글꼴 중 기기에 없는 것을 온라인에서 찾습니다.",
   fnSources: "소스",
   fnSourcesHint: "이 순서로 묻고, 처음 찾은 곳의 글꼴을 씁니다.",
+  fnForArabic: "아랍 문자",
+  fnForLatin: "라틴 문자",
   fnSourceN: "소스 {n}",
   fnUp: "위로",
   fnDown: "아래로",

@@ -4234,6 +4234,8 @@ export const ja: Partial<Strings> = {
   fnFindHintSheet: "この字幕のフォントのうち端末にないものをオンラインで探します。",
   fnSources: "ソース",
   fnSourcesHint: "この順に問い合わせ、最初に見つかったものを使います。",
+  fnForArabic: "アラビア文字",
+  fnForLatin: "ラテン文字",
   fnSourceN: "ソース {n}",
   fnUp: "上へ",
   fnDown: "下へ",

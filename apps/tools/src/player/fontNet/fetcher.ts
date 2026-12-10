@@ -6,8 +6,9 @@
 // must say the family asked for. A zip is opened in place (src/ipa/zip.ts: stored and deflated entries through the
 // browser's DecompressionStream): only font files inside are read; a path that climbs out (`..`, absolute) rejects
 // the whole archive; archives inside are never opened.
-import type { CatalogueSourceDef, Licence, PageSourceDef, SourceDef } from './source';
-import { normFamily } from './normalise';
+import type { CatalogueSourceDef, IndexSourceDef, Licence, PageSourceDef, SourceDef } from './source';
+import { isBlocked, normFamily } from './normalise';
+import { asFamily, faceStyle, libassNames } from '../fontSet';
 
 /** The network as the fetcher sees it. `location` / `url`: a redirect handed back unfollowed, or the address that
  *  answered (both are checked against the allow-list). `max`: the body read at most this far. */
@@ -67,7 +68,27 @@ async function get<T extends { status: number; url?: string; location?: string }
 
 /** The verified files of one download (a font, or the fonts in a zip) for `family`. */
 export async function verifyDownload(bytes: Uint8Array, fileUrl: string, family: string, o: Pick<FetchOpts, 'familyNames' | 'maxBytes'>): Promise<FetchOutcome> {
-  const want = normFamily(family); const matches = (b: Uint8Array) => o.familyNames(b).some((n) => normFamily(n) === want);
+  const v = await verifyRaw(bytes, fileUrl, family, o);
+  return v.files ? { ...v, files: forLibass(v.files, family) } : v;
+}
+/** One download's verified files as libass will find them: those whose own names (family, full, PostScript — what it
+ *  matches a face by) include the name asked, as they are; the others left out. When none does — «Foo Thin» for «Foo»
+ *  — copies renamed to that name with their weight and slant kept (fontSet.ts), one per weight and slant (the plainest
+ *  name first), so two faces never claim one place. */
+export function forLibass(files: FetchFile[], family: string): FetchFile[] {
+  const want = family.trim().toLowerCase(); const named = files.map((f) => ({ f, names: libassNames(f.bytes) }));
+  const exact = named.filter((x) => x.names.some((n) => n.toLowerCase() === want)); if (exact.length) return exact.map((x) => x.f);
+  const out: FetchFile[] = []; const taken = new Set<string>();
+  for (const { f } of named.sort((a, b) => (a.names[0]?.length ?? 999) - (b.names[0]?.length ?? 999))) {
+    const k = fileKind(f.bytes); if (k !== 'ttf' && k !== 'otf') { out.push(f); continue; }
+    const st = faceStyle(f.bytes); const key = `${st.weight}/${st.italic}`; if (taken.has(key)) continue;
+    const b = asFamily(f.bytes, family.trim()); if (!b) continue; taken.add(key); out.push({ name: f.name, bytes: b });
+  }
+  return out;
+}
+async function verifyRaw(bytes: Uint8Array, fileUrl: string, family: string, o: Pick<FetchOpts, 'familyNames' | 'maxBytes'>): Promise<FetchOutcome> {
+  const want = normFamily(family); if (isBlocked(family)) return { result: 'notFound' };
+  const matches = (b: Uint8Array) => { const ns = o.familyNames(b); return ns.some((n) => normFamily(n) === want) && !ns.some(isBlocked); };
   if (bytes.length > o.maxBytes) return { result: 'tooBig' };
   const kind = fileKind(bytes);
   if (kind === 'woff') return { result: 'unsupported', why: 'woff' };
@@ -100,7 +121,8 @@ export async function verifyDownload(bytes: Uint8Array, fileUrl: string, family:
 
 /** The whole walk of one source for one family. */
 export async function fetchFrom(def: SourceDef, family: string, net: Net, o: FetchOpts): Promise<FetchOutcome> {
-  return def.kind === 'catalogue' ? fetchCatalogue(def, family, net, o) : fetchPages(def, family, net, o);
+  if (isBlocked(family)) return { result: 'notFound' };
+  return def.kind === 'catalogue' ? fetchCatalogue(def, family, net, o) : def.kind === 'index' ? fetchIndex(def, family, net, o) : fetchPages(def, family, net, o);
 }
 async function fetchPages(def: PageSourceDef, family: string, net: Net, o: FetchOpts): Promise<FetchOutcome> {
   const origin = o.origin ?? def.origin;
@@ -203,7 +225,62 @@ async function fetchCatalogue(def: CatalogueSourceDef, family: string, net: Net,
     const v = await verifyDownload(b.r.bytes, b.url, family, o);
     if (v.result !== 'saved' || !v.files?.length) { seen.add(v.result); continue; }
     const id = String(hit.id).replace(/[^\w.-]+/g, '_');
-    files.push({ name: `${id}-${p.subset.replace(/[^\w-]+/g, '_')}-${p.weight}-${p.style}.ttf`, bytes: b.r.bytes }); bytesIn += b.r.bytes.length;
+    files.push({ name: `${id}-${p.subset.replace(/[^\w-]+/g, '_')}-${p.weight}-${p.style}.ttf`, bytes: v.files[0].bytes }); bytesIn += b.r.bytes.length;
+  }
+  if (files.length) return { result: 'saved', files, licence, host };
+  const order: FetchResult[] = ['refused', 'wrongFont', 'tooBig', 'unsupported', 'failed'];
+  return { result: order.find((r) => seen.has(r)) ?? 'notFound', licence, host };
+}
+
+/* ---------- a site's own index, step by step ---------- */
+const WEIGHT_WORD = /thin|hairline|light|black|heavy|ultra|extra/i;
+/** A variable font whose default face is far from a regular weight (a Thin or a Black default): libass draws that
+ *  default face only, so a plain line would come out hairline or heavy — left for the next source. */
+function farDefault(b: Uint8Array): boolean {
+  if (b.length < 12) return false; const dv = new DataView(b.buffer, b.byteOffset, b.byteLength); const n = dv.getUint16(4); let fvar = false, w = 400;
+  for (let i = 0; i < n && 12 + i * 16 + 16 <= b.length; i++) { const r = 12 + i * 16; const tag = String.fromCharCode(b[r], b[r + 1], b[r + 2], b[r + 3]); if (tag === 'fvar') fvar = true; if (tag === 'OS/2') { const o = dv.getUint32(r + 8); if (o + 6 <= b.length) w = dv.getUint16(o + 4); } }
+  return fvar && (w < 300 || w > 700);
+}
+/** One family from an index source: its steps (each answer read by the definition: another address, the files, or
+ *  nothing), then each file — a font or an archive, whole — on the source's own hosts, verified as every download is.
+ *  At most CAT_FILES fonts and CAT_BYTES in all. A refusing or busy answer ends the attempt (no check page is opened
+ *  for an index); a field of another shape is the definition's «nothing», never a throw. */
+async function fetchIndex(def: IndexSourceDef, family: string, net: Net, o: FetchOpts): Promise<FetchOutcome> {
+  const origin = o.origin ?? def.origin;
+  const allowed = new Set(def.hosts.map((h) => h.toLowerCase())); try { allowed.add(new URL(origin).host.toLowerCase()); } catch { return { result: 'failed' }; }
+  const host = new URL(origin).host.toLowerCase(); if (!normFamily(family)) return { result: 'notFound', host };
+  const text = (u: string) => net.text(u);
+  // 1. the steps
+  const at = def.first(family); if (at === null) return { result: 'notFound', host };
+  let url = ''; try { url = new URL(at, origin).href; } catch { return { result: 'failed', host, why: 'address' }; }
+  let pick: { files: string[]; licence: Licence } | null = null;
+  for (let n = 0; n < Math.max(1, def.steps ?? 3) && !pick; n++) {
+    const a = await get(url, allowed, text); if (!a.ok) return { ...a.out, host: a.out.host ?? host };
+    if (a.r.status !== 200 && a.r.status !== 404) return { result: 'failed', host, why: `index ${a.r.status}` };
+    let s: ReturnType<IndexSourceDef['step']>; try { s = def.step({ status: a.r.status, body: a.r.body }, family, n, a.url); } catch { s = null; }
+    if (!s) return { result: 'notFound', host };
+    try {
+      if ('next' in s) { url = new URL(s.next, a.url).href; continue; }
+      pick = { files: s.files.map((f) => new URL(f, a.url).href), licence: s.licence };
+    } catch { return { result: 'notFound', host, why: 'address' }; }
+  }
+  if (!pick?.files.length) return { result: 'notFound', host };
+  const licence = pick.licence;
+  if (o.skipRestricted && (licence === 'trial' || licence === 'commercial')) return { result: 'skippedLicence', licence, host };
+  // 2. the files: each verified; at the cap (files or bytes) the walk stops with what was verified
+  const files: FetchFile[] = []; let bytesIn = 0; const seen = new Set<FetchResult>(); const names = new Set<string>();
+  for (const f of [...new Set(pick.files)]) {
+    if (files.length >= CAT_FILES) break;
+    const room = Math.min(o.maxBytes, CAT_BYTES - bytesIn); if (room <= 0) break;
+    const b = await get(f, allowed, (u: string) => net.bytes(u, room + 1));
+    if (!b.ok) { if (b.out.result === 'offline') return { ...b.out, licence, host }; seen.add(b.out.result); continue; }
+    if (b.r.status !== 200) { seen.add('failed'); continue; }
+    if (b.r.bytes.length > room) { if (room < o.maxBytes) break; seen.add('tooBig'); continue; }
+    const v = await verifyDownload(b.r.bytes, b.url, family, o);
+    if (v.result !== 'saved' || !v.files?.length) { seen.add(v.result); continue; }
+    const keep = WEIGHT_WORD.test(family) ? v.files : v.files.filter((x) => !farDefault(x.bytes)); if (!keep.length) { seen.add('wrongFont'); continue; }
+    for (const x of keep) { if (files.length >= CAT_FILES) break; let nm = x.name; for (let i = 2; names.has(nm.toLowerCase()); i++) nm = x.name.replace(/(\.\w+)?$/, `-${i}$1`); names.add(nm.toLowerCase()); files.push({ name: nm, bytes: x.bytes }); }
+    bytesIn += b.r.bytes.length;
   }
   if (files.length) return { result: 'saved', files, licence, host };
   const order: FetchResult[] = ['refused', 'wrongFont', 'tooBig', 'unsupported', 'failed'];
