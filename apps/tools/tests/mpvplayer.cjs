@@ -111,6 +111,15 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.screenshot({ path: process.env.SHOT_PAD || '/dev/null' }).catch(() => undefined);
   await p.click('.kt-shotpad .kt-fp-head button[aria-label="Close"]'); await p.waitForTimeout(100);
   check('the pad closes', !(await p.$('.kt-shotpad')));
+  // (A-B repeat: mpv's own ab-loop-a/-b, set from A and B and cleared; the page does not seek back itself.)
+  { const n0 = (await calls()).length; const at = (tm) => p.evaluate((x) => { window.__emit('mpv', { event: 'restart' }); window.__emit('mpv', { prop: 'time-pos', value: x }); }, tm);
+    await at(20); await p.waitForTimeout(250); await p.keyboard.press('a'); await at(25); await p.waitForTimeout(250); await p.keyboard.press('a'); await p.waitForTimeout(200);
+    let ab = (await calls()).slice(n0).filter((x) => x[0] === 'set' && /^ab-loop-/.test(x[1]));
+    check('A-B: mpv\'s ab-loop-a 20 and ab-loop-b 25', ab.some((x) => x[1] === 'ab-loop-a' && Number(x[2]) === 20) && ab.some((x) => x[1] === 'ab-loop-b' && Number(x[2]) === 25));
+    const n1 = (await calls()).length; await at(25.4); await p.waitForTimeout(300);
+    check('A-B: past B the page leaves the jump to mpv (no seek of its own)', !(await calls()).slice(n1).some((x) => x[0] === 'cmd' && x[1] === 'seek'));
+    await p.keyboard.press('a'); await p.waitForTimeout(200); ab = (await calls()).slice(n1).filter((x) => x[0] === 'set' && /^ab-loop-/.test(x[1]));
+    check('A-B off: both back to no', ab.some((x) => x[1] === 'ab-loop-a' && x[2] === 'no') && ab.some((x) => x[1] === 'ab-loop-b' && x[2] === 'no')); }
   await p.keyboard.press('Escape'); await p.waitForTimeout(300); c = await calls();
   check('closed: mpv let go, the page opaque again', c.some((x) => x[0] === 'close') && !(await p.evaluate(() => document.documentElement.classList.contains('kt-mpv-on'))));
   check('no page errors', errors.length === 0 || (console.log(errors), false));
