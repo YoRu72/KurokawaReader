@@ -206,3 +206,36 @@ pub fn on_event(window: &tauri::Window, event: &tauri::WindowEvent) {
         let _ = (window, event);
     }
 }
+
+/// The music engine (imp.rs → music.rs): kt_music_play({ urls, index?, volume?, replayGain?, ceiling?, exclusive?,
+/// device? }) — a queue in its own sound-only mpv; kt_music_command({ op, … }); kt_music_stop. Events: kt:music.
+#[tauri::command]
+pub async fn kt_music_play(app: AppHandle, o: Value) -> Result<(), String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        tauri::async_runtime::spawn_blocking(move || imp::music::play(&app, &o)).await.map_err(|e| e.to_string())?
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        let _ = (app, o);
+        Err("mpv: Windows only".into())
+    }
+}
+#[tauri::command]
+pub async fn kt_music_command(o: Value) -> Result<(), String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::music::command(&o)
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        let _ = o;
+        Err("mpv: Windows only".into())
+    }
+}
+#[tauri::command]
+pub async fn kt_music_stop() -> bool {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    imp::music::stop();
+    true
+}

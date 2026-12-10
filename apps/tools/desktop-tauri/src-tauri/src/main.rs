@@ -337,6 +337,9 @@ fn main() {
             vtselftest::kt_selftest_vt,
             // (Screen translator.)
             screentr::kt_screen_config,
+            mpvwin::kt_music_play,
+            mpvwin::kt_music_command,
+            mpvwin::kt_music_stop,
             svp::kt_svp_status,
             svp::kt_svp_launch,
             svp::kt_svp_ensure_running,

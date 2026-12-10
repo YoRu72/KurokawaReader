@@ -22,6 +22,9 @@ mod wnd;
 #[cfg(target_os = "linux")]
 #[path = "x11.rs"]
 mod wnd;
+// (The music engine: a second, sound-only core — music.rs.)
+#[path = "music.rs"]
+pub mod music;
 use wnd::{install_erase_guard, main_monitor, main_wid, monitor_hdr_active, position_embedded_mpv_child, set_fullscreen_state, set_monitor_advanced_color, set_webview_transparent};
 
 // ---------- libmpv, loaded at run time (client.h) ----------
@@ -501,6 +504,8 @@ fn apply_extra_mpv_options(mpv: &Mpv, raw: &str) {
 
 pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
     let _lifecycle = lifecycle().lock().await;
+    // (A video starts: the music engine's queue paused.)
+    music::pause_for_video();
     let args = open_args(&o);
     if args.url.is_empty() {
         return Err("no address".into());
