@@ -53,7 +53,7 @@ function answer(q, mode) {
 }
 function gql(req, res, body) {
   S.n++; let q = {}; try { q = JSON.parse(body); } catch { /* none */ } if (/season: \$season/.test(q.query || '')) S.seasonN++;
-  const key = (q.query || '').slice(0, 60) + JSON.stringify(q.variables || {}); const nth = (S.seen.set(key, (S.seen.get(key) || 0) + 1), S.seen.get(key));
+  const key = (q.query || '').slice(0, 60) + JSON.stringify({ ...q.variables, start: undefined, end: undefined }); const nth = (S.seen.set(key, (S.seen.get(key) || 0) + 1), S.seen.get(key));
   const send = (status, obj, extra = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...extra }); res.end(typeof obj === 'string' ? obj : JSON.stringify(obj)); };
   const m = S.mode;
   if (m === 'never') { held.add(res); return; }
@@ -87,6 +87,15 @@ const TABS = {
 const CASES = ['ok', 'empty', 'odd', 'never', 'slow', '429', '500x2', 'cut', 'garbage', 'firstslow', 'offline'];
 const COMBOS = [{ w: 360, h: 800, lang: 'en', phone: true }, { w: 412, h: 915, lang: 'ar', phone: true }, { w: 1280, h: 800, lang: 'en', phone: false }, { w: 360, h: 800, lang: 'ar', phone: true }, { w: 412, h: 915, lang: 'en', phone: true }, { w: 1280, h: 800, lang: 'ar', phone: false }];
 
+// (A virtual grid draws only the rows near the screen: scrolled through, every card it draws is counted once.)
+const drawnAll = (p, sel) => p.evaluate(async (sel) => {
+  const seen = new Set(); const take = () => document.querySelectorAll(sel).forEach((e) => { const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0) seen.add(e.textContent.trim()); });
+  const g = document.querySelector('.vgrid'); take(); if (!g) return seen.size;
+  let sc = document.scrollingElement; for (let e = g.parentElement; e; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight) { sc = e; break; } }
+  const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  for (let k = 0; k < 80; k++) { const was = sc.scrollTop; sc.scrollTop += sc.clientHeight / 2; await frame(); take(); if (sc.scrollTop === was) break; }
+  sc.scrollTop = 0; await frame(); return seen.size;
+}, sel);
 const see = (p, tab) => p.evaluate(([sel, disc]) => {
   const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
   const notes = [...document.querySelectorAll('.net-note')].filter(vis); const note = notes[0];
@@ -164,8 +173,8 @@ async function walk(tab, cs, combo, shots) {
         const emptyOk = T.discover || tab === 'diary' || tab === 'entry' ? true : !!s.empty; saw.push(T.discover || tab === 'diary' ? `${s.content} items, no failure` : tab === 'entry' ? `${said(s) || s.text.slice(0, 80)}` : `"${s.empty}"`);
         check('an empty list says so (no spinner, no failure)', !s.spinner && !s.timedOut && (tab === 'entry' ? s.retry : emptyOk && !s.failText && !s.noteBad), s);
       } else if (cs === 'odd') {
-        const need = tab === 'entry' ? 1 : tab === 'diary' ? 1 : tab === 'schedule' ? 10 : VALID_MIN - 2; saw.push(`${s.content} items drawn, nothing blank`);
-        check('odd items: the rest kept, the list not blank', (s.content >= need || (tab === 'diary' && !s.failText)) && !s.timedOut && !s.failText && !s.noteBad, s);
+        const need = tab === 'entry' ? 1 : tab === 'diary' ? 1 : tab === 'schedule' ? 10 : VALID_MIN - 2; const all = await drawnAll(p, T.content); saw.push(`${all} items drawn, nothing blank`);
+        check('odd items: the rest kept, the list not blank', (all >= need && s.content > 0 || (tab === 'diary' && !s.failText)) && !s.timedOut && !s.failText && !s.noteBad, s);
         if (tab === 'season') await ratingWalk(p, check, combo, false, 'rating (odd items): ');
         if (tab === 'season') { // (the sort chip walked on to «For you», and the leftovers chip: neither blanks the list)
           for (const pick of ['sort', 'leftovers']) { await p.evaluate((w) => { const chips = [...document.querySelectorAll('.season-head .chip')]; (w === 'sort' ? chips[chips.length - 1] : chips[0]).click(); }, pick); const s3 = await settledE(p, tab); check(`odd items after the ${pick} chip`, !s3.timedOut && s3.content >= 1 && !s3.failText, s3); }
