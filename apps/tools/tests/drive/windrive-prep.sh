@@ -2,7 +2,8 @@
 # preflight.yml «Windows drive»: the test copies and the test media, on the windows-latest runner (Git Bash).
 #   windrive-prep.sh <temp dir> <folder holding kurokawa-tools.exe> <desktop/out of mpv-pack.cjs>
 # <temp>/KurokawaTools-windows-test/  a portable copy: «Kurokawa Tools.exe», KurokawaTools.portable, mpv/libmpv-2.dll
-#                                     (the pinned build, unpacked from the pack and checked), NOTICE.md, LICENSE
+#                                     (the pinned build, unpacked from the pack and checked) with its version marker
+#                                     (.kurokawa-pack, as the release's bundle), NOTICE.md, LICENSE
 # <temp>/packtest/kurokawa-tools.exe  the program alone (no DLL beside it): the pack's download path
 # <temp>/media/test.mp4, test.ass     120 s 1280×720 test picture with its frame number, a tone, two chapters; one
 #                                     Arabic + English ASS line over the whole length. Generated, never downloaded.
@@ -22,6 +23,9 @@ const h = c.createHash('sha256').update(f.readFileSync(process.argv[1])).digest(
 if (h !== j.unpackedSha256) throw new Error('libmpv-2.dll sha256 ' + h + ' is not the pack\'s ' + j.unpackedSha256);
 console.log('libmpv-2.dll sha256 ' + h + ', build ' + j.version + ', from ' + j.source);
 " "$p/mpv/libmpv-2.dll" "$PACK/mpv-win32-x64.packpart.json" | tee "$p/mpv/SOURCE.txt"
+# (The version marker the release's bundle carries too — mpv-pack.cjs --bundle —: without it the app counts the mpv pack
+# missing and its first-start fetch writes the release's pack over this DLL while the drive's first play opens it.)
+node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))['win32-x64'].version)" "$PACK/mpv-win32-x64.packpart.json" > "$p/mpv/.kurokawa-pack"
 cat >> "$p/mpv/SOURCE.txt" <<'EOF'
 libmpv-2.dll is mpv (https://mpv.io), free software under the GPL-2.0-or-later (this build includes GPL parts).
 Its source: https://github.com/mpv-player/mpv; the build scripts of this binary: https://github.com/shinchiro/mpv-winbuild-cmake
