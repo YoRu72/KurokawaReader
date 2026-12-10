@@ -91,9 +91,14 @@ export function arabicRuns(ass: string, family: string): boolean | null {
   for (const s of r.runs) { a += (s.match(/[؀-ۿݐ-ݿﭐ-﻿]/g) ?? []).length; l += (s.match(/[A-Za-zÀ-ɏ]/g) ?? []).length; }
   return a + l ? a >= l : null;
 }
+/** Whether a family draws any text in a subtitle's lines (a style no line uses, or only drawings: false); null when
+ *  the text has no lines at all (only its head was read) — not known. */
+export function drawsText(ass: string, family: string): boolean | null {
+  const r = runsOf(ass, normFamily(family)); return r.dialogues ? r.runs.some((s) => s.replace(/\s+/g, '') !== '') : null;
+}
 /** The text a family draws in a subtitle (its styles' lines, the runs its \\fn tags start) and whether it is named at all. */
-function runsOf(ass: string, want: string): { named: boolean; runs: string[] } {
-  const fonts = new Map<string, string>(); let sFmt: string[] = []; let eFmt: string[] = []; let sec = ''; const runs: string[] = []; let named = false;
+function runsOf(ass: string, want: string): { named: boolean; runs: string[]; dialogues: boolean } {
+  const fonts = new Map<string, string>(); let sFmt: string[] = []; let eFmt: string[] = []; let sec = ''; const runs: string[] = []; let named = false; let dialogues = false;
   for (const raw of ass.split('\n')) {
     const line = raw.replace(/\r$/, ''); const m = /^\s*\[(.+)\]\s*$/.exec(line); if (m) { sec = m[1].toLowerCase(); continue; }
     if (/^Format:/i.test(line)) { const f = line.slice(7).split(',').map((x) => x.trim().toLowerCase()); if (sec.includes('style')) sFmt = f; else if (sec === 'events') eFmt = f; continue; }
@@ -102,11 +107,12 @@ function runsOf(ass: string, want: string): { named: boolean; runs: string[] } {
     const fmt = eFmt.length ? eFmt : ['layer', 'start', 'end', 'style', 'name', 'marginl', 'marginr', 'marginv', 'effect', 'text'];
     const parts = line.slice(line.indexOf(':') + 1).split(','); const ti = fmt.indexOf('text'); if (ti < 0 || parts.length <= ti) continue;
     const base = fonts.get((parts[Math.max(0, fmt.indexOf('style'))] ?? '').trim().replace(/^\*/, '').toLowerCase()) ?? fonts.get('default') ?? '';
-    let cur = base;
+    let cur = base; let drawing = false; dialogues = true;
     for (const seg of parts.slice(ti).join(',').split(/(\{[^}]*\})/)) {
-      if (seg.startsWith('{')) { for (const t of seg.matchAll(/\\(fn|r)([^\\}]*)/g)) { cur = t[1] === 'fn' ? (t[2].trim() ? normFamily(t[2]) : base) : (t[2].trim() ? (fonts.get(t[2].trim().toLowerCase()) ?? base) : base); if (want && cur === want) named = true; } continue; }
-      if (want && cur === want && seg) runs.push(seg.replace(/\\[Nnh]/g, ' '));
+      // (\p1 and up: what follows is a drawing — its m/l/b commands are not letters.)
+      if (seg.startsWith('{')) { for (const t of seg.matchAll(/\\(fn|r|p)([^\\}]*)/g)) { if (t[1] === 'p') { if (/^\s*\d+\s*$/.test(t[2])) drawing = Number(t[2]) > 0; continue; } cur = t[1] === 'fn' ? (t[2].trim() ? normFamily(t[2]) : base) : (t[2].trim() ? (fonts.get(t[2].trim().toLowerCase()) ?? base) : base); if (want && cur === want) named = true; } continue; }
+      if (want && cur === want && seg && !drawing) runs.push(seg.replace(/\\[Nnh]/g, ' '));
     }
   }
-  return { named, runs };
+  return { named, runs, dialogues };
 }
