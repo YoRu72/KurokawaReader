@@ -402,6 +402,24 @@ after we last distribute this pack, anyone who has it may ask us for the complet
 GPL-3.0 section 6 defines it) by opening an issue at <https://github.com/YoRu72/KurokawaReader/issues>; we will provide
 it for no more than the cost of making and sending it.
 
+## mpv shaders (the shaders pack)
+
+On a computer the in-app player's mpv can download its GLSL shaders (the «shaders» pack) from this version's release.
+They are not in this repository or the installer; `desktop/shaders-pack.cjs` fetches each, unmodified, at the revision
+named below and checks its SHA-256 (`desktop/shaders-pack.sha256.json`). Each keeps its own licence header.
+
+- **Anime4K** — © 2019-2021 bloc97, MIT License. <https://github.com/bloc97/Anime4K> at `7684e958`.
+- **FSRCNNX** — © 2017-2021 igv, GNU Lesser General Public License 3.0 or later. <https://github.com/igv/FSRCNN-TensorFlow>, release `1.1`.
+- **AMD FidelityFX Super Resolution (FSR)** and **Contrast Adaptive Sharpening (CAS)** — © 2017-2024 Advanced Micro Devices, Inc., MIT License; mpv ports by agyild: <https://gist.github.com/agyild/82219c545228d70c5604f865ce0b0ce5> (`f69ed591`), <https://gist.github.com/agyild/bbb4e58298b2f86aa24da3032a0d2ee6> (`99d7dbeb`).
+- **NVIDIA Image Scaling (NIS)** — © 2022 NVIDIA Corporation & affiliates, MIT License; mpv port by agyild: <https://gist.github.com/agyild/7e8951915b2bf24526a9343d951db214> (`9d270a44`).
+- **Snapdragon Game Super Resolution (SGSR)** — © 2023 Qualcomm Innovation Center, Inc., BSD 3-Clause License; mpv port by agyild: <https://gist.github.com/agyild/7715b6b1f38427839d58f80884902cab> (`0ac71744`).
+- **KrigBilateral** and **SSimSuperRes** — by Shiandow, GNU Lesser General Public License 3.0 or later: <https://gist.github.com/igv/a015fc885d5c22e6891820ad89555637> (`03806482`), <https://gist.github.com/igv/2364ffa6e81540f29cb7ab4c9bc05b6b> (`15d93440`).
+- **Adaptive Sharpen** — © 2015-2021 bacondither, MIT License: <https://gist.github.com/igv/8a77e4eb8276753b54bb94c1c50c317e> (`572f5909`).
+- **RAVU Lite** and **NNEDI3** prescalers — bjin, GNU Lesser General Public License 3.0 or later: <https://github.com/bjin/mpv-prescalers> at `b3f0a59d`.
+- **hdr-toys** — © 2023 natural-harmonia-gropius, MIT License: <https://github.com/natural-harmonia-gropius/hdr-toys> at `c8868fb6`.
+
+The LGPL shaders are distributed as their own source text, unmodified; the licence texts are at <https://www.gnu.org/licenses/lgpl-3.0.html> and <https://www.gnu.org/licenses/gpl-3.0.html>.
+
 ## Other notices
 
 The themes' notices are shown in the app under Settings › About › Open-source licences.

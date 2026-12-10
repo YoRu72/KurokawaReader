@@ -455,6 +455,11 @@ pub fn free_name(clean: &str, exists: impl Fn(&str) -> bool) -> String {
     }
 }
 
+/// A shader file's name from the shaders pack: a plain file name (letters, digits, «._-+»), .glsl or .hook, no folder.
+pub fn shader_name_ok(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 96 && !name.starts_with('.') && name.chars().all(|c| c.is_ascii_alphanumeric() || "._-+".contains(c)) && (name.ends_with(".glsl") || name.ends_with(".hook"))
+}
+
 /// How old a file or folder in mpv's playback cache may get before it is swept away (mpv leaves a session's cache
 /// behind when it is killed).
 pub const MPV_CACHE_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
@@ -485,6 +490,11 @@ pub fn sweep_mpv_cache_at(dir: &Path, now: std::time::SystemTime) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn shader_names() {
+        for n in ["FSR.glsl", "ravu-lite-r3.hook", "FSRCNNX_x2_16-0-4-1.glsl"] { assert!(super::shader_name_ok(n), "{n}"); }
+        for n in ["../x.glsl", "a/b.glsl", "x.exe", ".glsl", "a\\b.hook", ""] { assert!(!super::shader_name_ok(n), "{n}"); }
+    }
     #[test]
     fn mpv_cache_sweep_takes_only_old_entries() {
         use std::time::{Duration, SystemTime};

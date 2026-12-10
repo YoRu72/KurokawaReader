@@ -47,17 +47,20 @@ export function phoneStyleRows(P: PlayerPrefs, o: { sdh?: boolean } = {}): [stri
 export const nativePlatformIs = (p: string): boolean => { const c = (window as unknown as { Capacitor?: { getPlatform?(): string } }).Capacitor; const k = (window as unknown as { kurokawaTools?: unknown }).kurokawaTools; return p === 'desktop' ? !!k : p === 'web' ? !k && (!c || c.getPlatform?.() === 'web') : c?.getPlatform?.() === p; };
 
 /** (A computer's shell) HDR, RTX and the flip mode (Windows only for the last ones); none on the phone. */
-export function pcOpen(P: PlayerPrefs): PcOpen | undefined {
+export function pcOpen(P: PlayerPrefs, anime = false): PcOpen | undefined {
   const k = (window as unknown as { kurokawaTools?: { os?: string } }).kurokawaTools; if (!k) return undefined;
   const windows = /^win/.test(k.os ?? ''); const v = pcVideo(P, windows); const dev = (P.audioDevice ?? '').trim();
   // (The chosen output from the start; checked against mpv's list once loaded — mpvAudioOut.ts —, the system's when gone.)
   const line = dev && !/[\r\n]/.test(dev) ? `audio-device=${dev}` : null;
-  return { ...v, lines: line ? [...v.lines, line] : v.lines, audioDevice: dev, windows };
+  const sh = P.shaders ?? {}; const anyShader = !!P.anime4k || Object.values(sh).some((x) => x?.on);
+  const shaderPlan = anyShader ? async () => { const st = (await (await import('../packs')).status().catch(() => null)) as { shaders?: { version: string | null; dir?: string } } | null; const dir = st?.shaders?.version ? st.shaders.dir : null; if (!dir) return null;
+    return (await import('./shaderCatalog')).shaderPlan(dir, { anime4k: !!P.anime4k, anime4kMode: P.anime4kMode ?? 'A', anime4kTier: P.anime4kTier ?? 'hq', anime4kAnimeOnly: P.anime4kAnimeOnly !== false, shaders: sh, hdrToSdr: v.hdrToSdr, rtxHdr: v.rtxHdr }, !!anime); } : undefined;
+  return { ...v, lines: line ? [...v.lines, line] : v.lines, audioDevice: dev, windows, shaderPlan };
 }
 /** The element the player drives: mpv's stand-in for a <video> (mpv.ts), or the web view's own. */
 export function makeVideo(src: PlayerSource, P: PlayerPrefs, key: string, before?: () => Promise<Record<string, string>>): { video: HTMLVideoElement; mpv: MpvControl | null } {
   // (mpv when it is here — every codec, the file's own subtitles —, else the web view's <video>; the player is the same.)
   const slang = mpvLangs(getSettings().subLangs ?? []);
-  const video = (src.engine === 'mpv' ? mpvVideo(src.localPath ?? src.url, { start: src.startAt ? src.startAt : memoryOf(key)?.pos && P.resume === 'always' ? memoryOf(key)!.pos : 0, slang, alang: mpvLangs(P.audioLangs), speed: P.defaultSpeed, headers: src.headers, extra: { ...(memoryOf(key)?.subsHidden ? { sid: 'no' } : {}), ...mpvBufferOptions(clampBuffer(getSettings().playerBuffer, 'phone', (navigator as Navigator & { deviceMemory?: number }).deviceMemory)), ...mpvExtra(P, { softwareOnce: !!src.softwareDecode }) }, matchRefresh: !!P.matchRefresh, conf: P.mpvConf, before, highBitrate: highBitrate({ size: src.task?.files.find((f) => f.index === (src.fileIndex ?? 0))?.size, title: src.name }), pc: pcOpen(P) }) : h('video', { playsinline: true, preload: 'auto', class: 'kt-video', crossorigin: 'anonymous' })) as HTMLVideoElement;
+  const video = (src.engine === 'mpv' ? mpvVideo(src.localPath ?? src.url, { start: src.startAt ? src.startAt : memoryOf(key)?.pos && P.resume === 'always' ? memoryOf(key)!.pos : 0, slang, alang: mpvLangs(P.audioLangs), speed: P.defaultSpeed, headers: src.headers, extra: { ...(memoryOf(key)?.subsHidden ? { sid: 'no' } : {}), ...mpvBufferOptions(clampBuffer(getSettings().playerBuffer, 'phone', (navigator as Navigator & { deviceMemory?: number }).deviceMemory)), ...mpvExtra(P, { softwareOnce: !!src.softwareDecode }) }, matchRefresh: !!P.matchRefresh, conf: P.mpvConf, before, highBitrate: highBitrate({ size: src.task?.files.find((f) => f.index === (src.fileIndex ?? 0))?.size, title: src.name }), pc: pcOpen(P, !!(src.meta ?? src.task?.meta)?.anilistId) }) : h('video', { playsinline: true, preload: 'auto', class: 'kt-video', crossorigin: 'anonymous' })) as HTMLVideoElement;
   return { video, mpv: (video as HTMLVideoElement & { _mpv?: MpvControl })._mpv ?? null };
 }

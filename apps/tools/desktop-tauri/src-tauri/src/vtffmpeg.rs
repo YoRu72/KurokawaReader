@@ -241,6 +241,32 @@ pub fn mpv_installed() -> Option<String> {
     }
     std::fs::read_to_string(mpv_pack_dir().join(vt::PACK_MARKER)).ok().map(|t| t.trim().to_string())
 }
+/// The «shaders» pack — mpv's GLSL shaders (desktop/shaders-pack.cjs): one gzipped JSON, unpacked into its folder.
+pub fn shaders_pack_dir() -> PathBuf {
+    dirs().packs.join("shaders")
+}
+fn pack_shaders() -> PathBuf {
+    shaders_pack_dir().join("shaders.json")
+}
+pub fn shaders_installed() -> Option<String> {
+    if !pack_shaders().is_file() {
+        return None;
+    }
+    std::fs::read_to_string(shaders_pack_dir().join(vt::PACK_MARKER)).ok().map(|t| t.trim().to_string())
+}
+/// The pack's JSON ({ files: { name: text } }) written out as files beside it; a name with a path in it is refused.
+fn unpack_shaders(json_path: &Path) -> Result<(), String> {
+    let v: Value = serde_json::from_slice(&std::fs::read(json_path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let files = v.get("files").and_then(|f| f.as_object()).ok_or("shaders: no files")?;
+    let dir = json_path.parent().ok_or("shaders: no folder")?;
+    for (name, text) in files {
+        if !kt_core::mpvrules::shader_name_ok(name) {
+            return Err(format!("shaders: bad name {}", name));
+        }
+        std::fs::write(dir.join(name), text.as_str().unwrap_or_default()).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
 /// packs.cjs status() (+ the «deno», «gif» and «mpv» packs, which only this shell has).
 pub fn status() -> Value {
     let v = installed();
@@ -251,7 +277,9 @@ pub fn status() -> Value {
     let gsize = if gv.is_some() { std::fs::metadata(pack_gif()).map(|m| m.len()).unwrap_or(0) } else { 0 };
     let mv = mpv_installed();
     let msize = if mv.is_some() { std::fs::metadata(pack_mpv()).map(|m| m.len()).unwrap_or(0) } else { 0 };
-    json!({ "ffmpeg": { "version": v, "size": size }, "python": { "version": null, "size": 0 }, "deno": { "version": dv, "size": dsize }, "gif": { "version": gv, "size": gsize }, "mpv": { "version": mv, "size": msize }, "platform": util::node_platform(), "arch": util::node_arch() })
+    let sv = shaders_installed();
+    let ssize = if sv.is_some() { std::fs::metadata(pack_shaders()).map(|m| m.len()).unwrap_or(0) } else { 0 };
+    json!({ "ffmpeg": { "version": v, "size": size }, "python": { "version": null, "size": 0 }, "deno": { "version": dv, "size": dsize }, "gif": { "version": gv, "size": gsize }, "mpv": { "version": mv, "size": msize }, "shaders": { "version": sv, "size": ssize, "dir": lossy(&shaders_pack_dir()) }, "platform": util::node_platform(), "arch": util::node_arch() })
 }
 
 fn text(o: &Value, k: &str) -> String {
@@ -273,6 +301,8 @@ pub async fn install(app: &AppHandle, o: &Value) -> Result<(), String> {
         GIF_PACK => (dirs().packs.join(GIF_PACK), pack_gif()),
         // (The in-app player's mpv: libmpv-2.dll gzipped, as deno's — the same fetch with resume, SHA-256 and marker.)
         "mpv" => (mpv_pack_dir(), pack_mpv()),
+        // (mpv's shaders: one gzipped JSON — the same fetch and SHA-256 —, then written out as files.)
+        "shaders" => (shaders_pack_dir(), pack_shaders()),
         _ => return Err(format!("pack {}", name)),
     };
     let url = text(o, "url");
@@ -325,6 +355,9 @@ pub async fn install(app: &AppHandle, o: &Value) -> Result<(), String> {
             drop(out);
             vtproc::make_executable(&part).map_err(|e| e.to_string())?;
             std::fs::rename(&part, &dest).map_err(|e| e.to_string())?;
+            if dest.file_name().is_some_and(|n| n == "shaders.json") {
+                unpack_shaders(&dest)?;
+            }
             std::fs::write(&mark, ver).map_err(|e| e.to_string())?;
             Ok(())
         })

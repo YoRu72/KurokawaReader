@@ -71,9 +71,12 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
   }
   const reset = h('button', { type: 'button', class: 'btn tonal kt-dec-reset', disabled: decodingIsDefault(plat, getPrefs()),
     onclick: () => { const was = resetDecoding(); rerender(); offerUndo(t('decodingResetDone'), () => { restoreDecoding(was); rerender(); }, () => { resetDecoding(); rerender(); }); } }, t('decodingReset'));
+  // (A computer, Windows with mpv inside the window: the shaders — shaderRows.ts, loaded when the page is drawn.)
+  const shadersAt = h('div', { class: 'kt-shaders-at' });
+  if (pc) void import('../packs').then((K) => { if (K.mpvPackHere()) void import('./shaderRows').then((m) => shadersAt.replaceChildren(m.shaderRows(rerender))); });
   return h('div', { class: 'kt-set-rows kt-dec-rows', 'data-plat': pc ? 'pc' : 'phone' },
     h('h4', null, t('decodingGroup')),
     ...(pc ? [h('p', { class: 'hint kt-dec-pc-hint' }, t('decodingPcHint'))] : []),
     ...rows,
-    h('div', { class: 'kt-dec-reset-row' }, reset));
+    h('div', { class: 'kt-dec-reset-row' }, reset), shadersAt);
 }

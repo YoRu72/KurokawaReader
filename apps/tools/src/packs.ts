@@ -9,7 +9,7 @@ import { ktPlugin, listen, openExternal } from './native';
 import { REPO, APP_VERSION } from './repo';
 import { request } from './http';
 
-export type PackName = 'python' | 'ffmpeg' | 'mpv' | 'deno' | 'gif';
+export type PackName = 'python' | 'ffmpeg' | 'mpv' | 'deno' | 'gif' | 'shaders';
 type Status = Record<PackName, { version: string | null; size: number }> & { abi?: string; platform?: string; arch?: string };
 /** The High-quality GIF add-on («gif»): a separate open-source program the app runs (never part of the app), built
  *  from its own source by .github/workflows/pack-gif.yml. Credited by name, with its source and licence, in this
@@ -25,7 +25,7 @@ export const packsHere = (): boolean => !!(plug() || desk());
 /** The packs this platform has (the desktop has only ffmpeg: yt-dlp there is a single program). */
 // (The Tauri shell also has «deno», yt-dlp's JavaScript runtime — Electron gives yt-dlp its own Node.)
 // (Tools 0.24: «gif», the High-quality GIF add-on, where the shell or the phone can run it — kt:gifAddon / gifPack.)
-export const packNames = (): PackName[] => (desk() ? ['ffmpeg', ...(mpvPackHere() ? ['mpv' as PackName] : []), ...((window.kurokawaTools as unknown as { videoJsRuntime?: unknown })?.videoJsRuntime ? ['deno' as PackName] : []), ...(gifPackHere() ? ['gif' as PackName] : [])] : plug() ? ['python', 'ffmpeg', 'mpv', ...(gifPackHere() ? ['gif' as PackName] : [])] : []);
+export const packNames = (): PackName[] => (desk() ? ['ffmpeg', ...(mpvPackHere() ? ['mpv', 'shaders'] as PackName[] : []), ...((window.kurokawaTools as unknown as { videoJsRuntime?: unknown })?.videoJsRuntime ? ['deno' as PackName] : []), ...(gifPackHere() ? ['gif' as PackName] : [])] : plug() ? ['python', 'ffmpeg', 'mpv', ...(gifPackHere() ? ['gif' as PackName] : [])] : []);
 /** Whether this computer gets the in-app player's mpv as a pack (Windows, a shell with mpv inside the window). */
 export function mpvPackHere(): boolean { const d = window.kurokawaTools as unknown as { mpvAvailable?: unknown; packStatus?: unknown; os?: string } | undefined; return !!d?.packStatus && typeof d.mpvAvailable === 'function' && (d.os === 'windows' || d.os === 'win32'); }
 /** Whether this build can run the High-quality GIF add-on (a computer's shell with kt:gifAddon, a phone with gifPack). */
@@ -58,16 +58,16 @@ async function readManifest(): Promise<Manifest> {
 async function entryFor(name: PackName, st: Status): Promise<{ url: string; size: number; sha256: string; version: string }> {
   const m = await readManifest();
   const key = st.abi ?? `${st.platform}-${st.arch}`;
-  const e = m.packs[name]?.[key]; if (!e) throw new Error(t('packNoneForDevice', { what: key }));
+  const e = m.packs[name]?.[key] ?? m.packs[name]?.any; if (!e) throw new Error(t('packNoneForDevice', { what: key }));
   return { url: base() + e.file, size: e.size, sha256: e.sha256, version: e.version ?? versionOf(m, name) ?? APP_VERSION };
 }
 /** Packs that are missing (or older than this release's). */
 async function missing(names: PackName[], st: Status): Promise<PackName[]> {
   const out: PackName[] = [];
-  for (const n of names) { const v = st[n]?.version; if (!v) { out.push(n); continue; } try { const m = await readManifest(); const want = m.packs[n]?.[st.abi ?? `${st.platform}-${st.arch}`]?.version ?? versionOf(m, n); if (want && v !== want) out.push(n); } catch { /* offline: the one here will do */ } }
+  for (const n of names) { const v = st[n]?.version; if (!v) { out.push(n); continue; } try { const m = await readManifest(); const want = (m.packs[n]?.[st.abi ?? `${st.platform}-${st.arch}`] ?? m.packs[n]?.any)?.version ?? versionOf(m, n); if (want && v !== want) out.push(n); } catch { /* offline: the one here will do */ } }
   return out;
 }
-export const packLabel = (n: PackName): string => (n === 'python' ? t('packPython') : n === 'mpv' ? t('packMpv') : n === 'deno' ? t('packDeno') : n === 'gif' ? t('packGif') : t('packFfmpeg'));
+export const packLabel = (n: PackName): string => (n === 'python' ? t('packPython') : n === 'mpv' ? t('packMpv') : n === 'shaders' ? t('packShaders') : n === 'deno' ? t('packDeno') : n === 'gif' ? t('packGif') : t('packFfmpeg'));
 /** The size this release's pack has for this device (null: none, or offline). */
 export async function packOfferSize(n: PackName): Promise<number | null> { try { const st = await statusKept(); if (!st) return null; return (await entryFor(n, st)).size; } catch { return null; } }
 /** The add-on's credit: the release's packs file's when it has one, else the one this build knows. */
@@ -79,7 +79,7 @@ export async function packsToFetch(names: PackName[]): Promise<{ n: PackName; e:
   const need = await missing(names.filter((n) => packNames().includes(n)), st); if (!need.length) return [];
   // (The mpv pack is the player's better engine, not a must: a release or a phone without it plays with the web view.
   // The High-quality GIF add-on likewise: without it GIFs are made by the app's own encoder.)
-  const got = await Promise.all(need.map(async (n) => { try { return { n, e: await entryFor(n, st) }; } catch (err) { if (n === 'mpv' || n === 'gif') return null; throw err; } }));
+  const got = await Promise.all(need.map(async (n) => { try { return { n, e: await entryFor(n, st) }; } catch (err) { if (n === 'mpv' || n === 'gif' || n === 'shaders') return null; throw err; } }));
   return got.filter((x): x is { n: PackName; e: Awaited<ReturnType<typeof entryFor>> } => !!x);
 }
 let runningPack: PackName | null = null;

@@ -34,7 +34,7 @@ type Plug = {
   addListener(ev: 'mpv', fn: (e: Ev) => void): Promise<{ remove(): void }>;
 };
 /** (A computer) the shell's own open fields (mpvOptions.ts pcVideo); `lines` go before the reader's mpv.conf. */
-export interface PcOpen { hdrToSdr: boolean; /** SDR made brighter (inverse-tone-mapping): taken off again for an HDR source. */ sdrBoost?: boolean; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; shaders?: string[]; lines?: string[]; /** The sound output ('' : the system's). */ audioDevice?: string; windows?: boolean }
+export interface PcOpen { hdrToSdr: boolean; /** SDR made brighter (inverse-tone-mapping): taken off again for an HDR source. */ sdrBoost?: boolean; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; shaders?: string[]; lines?: string[]; /** (shaderCatalog.ts) the chosen shaders and the options they need, read when the file opens. */ shaderPlan?: () => Promise<{ shaders: string[]; lines: string[] } | null>; /** The sound output ('' : the system's). */ audioDevice?: string; windows?: boolean }
 /** The phone's plugin, or a computer's shell (mpvDesk.ts: the same methods). */
 const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null; return p?.mpvAvailable ? p : deskPlug(); };
 
@@ -236,11 +236,13 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
   const desk = !(ktPlugin() as unknown as Plug | null)?.mpvAvailable; const hdrs = opts.headers && Object.keys(opts.headers).length ? opts.headers : undefined;
   if (hdrs && !desk) o['http-header-fields'] = Object.entries(hdrs).map(([k, v]) => `${k}: ${v.replace(/,/g, '\\,')}`).join(',');
   Object.assign(o, opts.extra ?? {});
-  const pc = opts.pc; const conf = [...(pc?.lines ?? []), ...(opts.conf?.trim() ? [opts.conf] : [])].join('\n');
-  const more = desk ? { ...(hdrs ? { headers: hdrs } : {}), ...(conf ? { extra: conf } : {}), ...(opts.highBitrate ? { highBitrate: true } : {}),
-    ...(pc ? { hdrToSdr: pc.hdrToSdr, rtxHdr: pc.rtxHdr, rtxVsr: pc.rtxVsr, d3d11Flip: pc.d3d11Flip, ...(pc.shaders?.length ? { shaders: pc.shaders } : {}) } : {}) } : {};
+  const pc = opts.pc;
+  // (The shaders chosen — shaderCatalog.ts, from the shaders pack's folder —: their list, and the options they need before the reader's mpv.conf.)
+  const moreOf = (plan: { shaders: string[]; lines: string[] } | null) => { const conf = [...(pc?.lines ?? []), ...(plan?.lines ?? []), ...(opts.conf?.trim() ? [opts.conf] : [])].join('\n'); const shaders = [...(pc?.shaders ?? []), ...(plan?.shaders ?? [])]; return desk ? { ...(hdrs ? { headers: hdrs } : {}), ...(conf ? { extra: conf } : {}), ...(opts.highBitrate ? { highBitrate: true } : {}),
+    ...(pc ? { hdrToSdr: pc.hdrToSdr, rtxHdr: pc.rtxHdr, rtxVsr: pc.rtxVsr, d3d11Flip: pc.d3d11Flip, ...(shaders.length ? { shaders } : {}) } : {}) } : {}; };
   document.documentElement.classList.add('kt-mpv-on');
-  void (opts.before ? opts.before().catch(() => ({})) : Promise.resolve({})).then((fonts) => p.mpvOpen({ url, options: { ...o, ...fonts }, ...more })).then(() => { if (p.mpvRect && !closed && !rects) rects = trackRect(el, (r) => p.mpvRect!(r)); }).catch((e) => { error = { code: 4, message: String((e as Error).message ?? e) }; fire('error'); });
+  const planned = pc?.shaderPlan ? pc.shaderPlan().catch(() => null) : Promise.resolve(null);
+  void (opts.before ? opts.before().catch(() => ({})) : Promise.resolve({})).then(async (fonts) => p.mpvOpen({ url, options: { ...o, ...fonts }, ...moreOf(await planned) })).then(() => { if (p.mpvRect && !closed && !rects) rects = trackRect(el, (r) => p.mpvRect!(r)); }).catch((e) => { error = { code: 4, message: String((e as Error).message ?? e) }; fire('error'); });
   return el as unknown as HTMLVideoElement & { _mpv: MpvControl };
 }
 /** mpv's chapter-list (its JSON text) as the player's chapters, in order: each to the next one's start, the last to
