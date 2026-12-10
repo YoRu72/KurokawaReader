@@ -2,7 +2,7 @@
 // Sources that state an open licence and hand whole files come first; the page sources after them; the catalogue with
 // files split per script last (index.ts asks it after every other whatever the order).
 import { fileByPath, licenceFromName, licenceFromText, linkOn, resultByName, resultBySlug, type CatalogueSourceDef, type IndexSourceDef, type Licence, type PageSourceDef, type SourceDef } from './source';
-import { normFamily } from './normalise';
+import { normFamily, weightOf } from './normalise';
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -40,12 +40,13 @@ const GF_DIRS = ['ofl', 'apache', 'ufl'];
 const gfSlug = (family: string): string => family.toLowerCase().replace(/[^a-z0-9]+/g, '');
 /** The files of a family's METADATA.pb (protobuf text): 400 and 700 when there (else the weight nearest 400), normal
  *  and italic, each file once (a variable file holds every weight). */
-export function gfFiles(body: string, family: string): { files: string[]; licence: Licence } | null {
+export function gfFiles(body: string, family: string, asked?: string): { files: string[]; licence: Licence } | null {
   const name = /^name:\s*"([^"]*)"/m.exec(body)?.[1]; if (!same(name, family)) return null;
   const lic = /^license:\s*"([^"]*)"/m.exec(body)?.[1] ?? '';
   const faces = [...body.matchAll(/^fonts\s*\{([\s\S]*?)^\}/gm)].map((m) => ({ style: /style:\s*"([^"]*)"/.exec(m[1])?.[1] ?? 'normal', weight: Number(/weight:\s*(\d+)/.exec(m[1])?.[1] ?? 400), file: /filename:\s*"([^"]+)"/.exec(m[1])?.[1] ?? '' })).filter((f) => /\.(ttf|otf)$/i.test(f.file) && !/[\\/]/.test(f.file));
   if (!faces.length) return null;
-  const ws = [...new Set(faces.map((f) => f.weight))]; let pick = [400, 700].filter((w) => ws.includes(w));
+  const ws = [...new Set(faces.map((f) => f.weight))]; const want = asked ? weightOf(asked) : null;
+  let pick = want ? [[...ws].sort((a, b) => Math.abs(a - want) - Math.abs(b - want) || a - b)[0]] : [400, 700].filter((w) => ws.includes(w));
   if (!pick.length) pick = [[...ws].sort((a, b) => Math.abs(a - 400) - Math.abs(b - 400) || a - b)[0]];
   const files = [...new Set(faces.filter((f) => pick.includes(f.weight) && (f.style === 'normal' || f.style === 'italic')).map((f) => encodeURIComponent(f.file)))];
   return files.length ? { files, licence: /^(OFL|APACHE2|UFL)$/i.test(lic) ? 'free' : licenceFromName(lic) } : null;
@@ -62,7 +63,7 @@ export const INDEX_GF: IndexSourceDef = {
     return { files: ['Regular', 'Bold'].map((w) => `/notofonts/noto-cjk/main/${k}/SubsetOTF/${r}/Noto${k}${r}-${w}.otf`), licence: 'free' };
   },
   first: (family) => (gfSlug(family) ? `/google/fonts/main/${GF_DIRS[0]}/${gfSlug(family)}/METADATA.pb` : null),
-  step: (a, family, n) => (a.status === 404 ? (n + 1 < GF_DIRS.length ? { next: `/google/fonts/main/${GF_DIRS[n + 1]}/${gfSlug(family)}/METADATA.pb` } : null) : gfFiles(a.body, family)),
+  step: (a, family, n, _url, asked) => (a.status === 404 ? (n + 1 < GF_DIRS.length ? { next: `/google/fonts/main/${GF_DIRS[n + 1]}/${gfSlug(family)}/METADATA.pb` } : null) : gfFiles(a.body, family, asked)),
 };
 
 /* ---------- Font Squirrel: fonts free for commercial use, a JSON index ---------- */

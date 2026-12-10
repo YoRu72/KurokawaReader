@@ -5311,6 +5311,8 @@ export const ar: Partial<Strings> = {
   fnSourcesHint: "تُسأل بهذا الترتيب، ويؤخذ الخطُّ من أول مصدر يجده.",
   fnForArabic: "عربي",
   fnForLatin: "لاتيني",
+  fnArabicIn: "الحروف العربية بخط «⁨{x}⁩»",
+  fnCheckAbove: "ينتظر التحقق أعلاه",
   fnSourceN: "المصدر {n}",
   fnUp: "انقله إلى أعلى",
   fnDown: "انقله إلى أسفل",

@@ -5316,6 +5316,8 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   fnSourcesHint: "Asked in this order; the first that has the font is used.",
   fnForArabic: "Arabic",
   fnForLatin: "Latin",
+  fnArabicIn: "Arabic letters in «⁨{x}⁩»",
+  fnCheckAbove: "Waiting for the check above",
   fnSourceN: "Source {n}",
   fnUp: "Move up",
   fnDown: "Move down",

@@ -729,6 +729,7 @@ html.pc .kt-fontdet-act > .btn { min-height: 40px; }
 .kt-fn-src-text { display: flex; flex-direction: column; min-width: 0; }
 .kt-fn-src-label { overflow-wrap: anywhere; align-self: flex-start; }
 .kt-fn-src-covers { color: var(--md-on-surface-variant); }
+.kt-fn-above { color: var(--md-on-surface-variant); }
 .kt-fn-src { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 4px 12px; border-radius: 14px; background: var(--md-surface-container-high); }
 .kt-fn-src-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .kt-fn-pos { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 13px; font-weight: 600; }

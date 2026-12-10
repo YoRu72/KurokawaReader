@@ -57,7 +57,7 @@ export function intoSet(font: Uint8Array, rank: number, family: string, fit?: Se
     if (off + len > font.length) return null;
     let data: Uint8Array = font.slice(off, off + len);
     if (tag === 'name') data = nameTable(family, tagOf, style);
-    else if (tag === 'OS/2' && data.length >= 6) { if (!keep) w16(data, 4, 400 + rank); if (asc && data.length >= 78) { w16(data, 68, asc); w16(data, 70, -desc); w16(data, 72, 0); w16(data, 74, asc); w16(data, 76, desc); } }
+    else if (tag === 'OS/2' && data.length >= 6) { w16(data, 4, keep ? keep.weight : 400 + rank); if (asc && data.length >= 78) { w16(data, 68, asc); w16(data, 70, -desc); w16(data, 72, 0); w16(data, 74, asc); w16(data, 76, desc); } }
     else if (tag === 'hhea' && asc && data.length >= 10) { w16(data, 4, asc); w16(data, 6, -desc); w16(data, 8, 0); }
     else if (tag === 'head' && data.length >= 12) w32(data, 8, 0);
     tables.push({ tag, data });

@@ -70,7 +70,9 @@ const ctxOf = (br, kind) => br.newContext({ ...(kind === 'phone' ? { viewport: {
 /** Controls closer than 8 px, overlapping, or smaller than the target, inside `sel`. */
 const layoutCheck = (p, sel, min) => p.evaluate(([sel, min]) => {
   const root = document.querySelector(sel); if (!root) return ['no ' + sel];
-  const els = [...root.querySelectorAll('button, input, [role="button"]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; });
+  // (A control scrolled out of its own box — the sources list scrolls in one — is not on screen: left out.)
+  const shown = (e, r) => { for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) { if (!/(auto|scroll|hidden)/.test(getComputedStyle(a).overflowY)) continue; const q = a.getBoundingClientRect(); if (r.bottom <= q.top + 1 || r.top >= q.bottom - 1) return false; } return true; };
+  const els = [...root.querySelectorAll('button, input, [role="button"]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && shown(e, r); });
   const bad = []; const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height }; };
   for (const e of els) { const b = box(e); const big = e.matches('input[type=checkbox]') ? b.h >= 28 : b.h >= min - 0.5 && b.w >= min - 0.5; if (!big) bad.push(`small ${e.className || e.tagName} ${Math.round(b.w)}x${Math.round(b.h)}`); }
   for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) { const a = box(els[i]), c = box(els[j]); const gx = Math.max(c.l - a.r, a.l - c.r), gy = Math.max(c.t - a.b, a.t - c.b); if (Math.max(gx, gy) < 8) bad.push(`close ${els[i].className || els[i].tagName} / ${els[j].className || els[j].tagName} ${Math.round(Math.max(gx, gy))}`); }
@@ -204,7 +206,8 @@ async function settingsGroup(br, port, lang, kind) {
       // (A computer's settings pane scrolls by its own means: its sub-group shot whole, the online group cut out of it.)
       await p.waitForTimeout(450); const buf = await p.locator('.set-sub[data-sub="subtitles"]').first().screenshot();
       const box = await p.evaluate(() => { const a = document.querySelector('.set-sub[data-sub="subtitles"]').getBoundingClientRect(); const b = document.querySelector('.kt-fn-group').getBoundingClientRect(); const k = devicePixelRatio; return { left: Math.max(0, Math.round((b.left - a.left) * k)), top: Math.max(0, Math.round((b.top - a.top - 8) * k)), width: Math.round(b.width * k), height: Math.round((b.height + 16) * k) }; });
-      await require('sharp')(buf).extract(box).toFile(path.join(SHOTS, `settings-group-pc-${lang}.png`));
+      let sharp = null; try { sharp = require('sharp'); } catch { /* not installed: the group shot alone */ }
+      if (sharp) await sharp(buf).extract(box).toFile(path.join(SHOTS, `settings-group-pc-${lang}.png`)); else await p.locator('.kt-fn-group').screenshot({ path: path.join(SHOTS, `settings-group-pc-${lang}.png`) });
     }
   }
   // Moved: the first source down.

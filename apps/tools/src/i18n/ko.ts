@@ -4236,6 +4236,8 @@ export const ko: Partial<Strings> = {
   fnSourcesHint: "이 순서로 묻고, 처음 찾은 곳의 글꼴을 씁니다.",
   fnForArabic: "아랍 문자",
   fnForLatin: "라틴 문자",
+  fnArabicIn: "아랍 문자는 «⁨{x}⁩»",
+  fnCheckAbove: "위의 확인을 기다리는 중",
   fnSourceN: "소스 {n}",
   fnUp: "위로",
   fnDown: "아래로",

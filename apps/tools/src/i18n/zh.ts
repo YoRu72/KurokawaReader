@@ -4236,6 +4236,8 @@ export const zh: Partial<Strings> = {
   fnSourcesHint: "按此顺序询问，使用第一个找到的来源。",
   fnForArabic: "阿拉伯文",
   fnForLatin: "拉丁文",
+  fnArabicIn: "阿拉伯字母使用「⁨{x}⁩」",
+  fnCheckAbove: "等待上方的验证",
   fnSourceN: "来源 {n}",
   fnUp: "上移",
   fnDown: "下移",

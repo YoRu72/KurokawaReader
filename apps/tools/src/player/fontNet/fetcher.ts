@@ -7,7 +7,7 @@
 // browser's DecompressionStream): only font files inside are read; a path that climbs out (`..`, absolute) rejects
 // the whole archive; archives inside are never opened.
 import type { CatalogueSourceDef, IndexSourceDef, Licence, PageSourceDef, SourceDef } from './source';
-import { isBlocked, normFamily } from './normalise';
+import { baseName, isBlocked, normFamily, weightOf } from './normalise';
 import { asFamily, faceStyle, libassNames } from '../fontSet';
 
 /** The network as the fetcher sees it. `location` / `url`: a redirect handed back unfollowed, or the address that
@@ -81,7 +81,10 @@ export function forLibass(files: FetchFile[], family: string): FetchFile[] {
   // (Those as they are, one per weight and slant: an archive holding each face twice — OpenType and TrueType — gives it once.)
   if (exact.length) { const seen = new Set<string>(); return exact.map((x) => x.f).filter((f) => { const st = faceStyle(f.bytes); const k = `${st.weight}/${st.italic}`; if (seen.has(k)) return false; seen.add(k); return true; }); }
   const out: FetchFile[] = []; const taken = new Set<string>();
-  for (const { f } of named.sort((a, b) => (a.names[0]?.length ?? 999) - (b.names[0]?.length ?? 999))) {
+  // (A weight named in the family asked: only the face nearest it, upright and italic — the heavier on a tie.)
+  const w = weightOf(family); let pool = named;
+  if (w) { const by = (it: boolean) => { const c = named.filter((x) => faceStyle(x.f.bytes).italic === it).sort((a, b) => Math.abs(faceStyle(a.f.bytes).weight - w) - Math.abs(faceStyle(b.f.bytes).weight - w) || faceStyle(b.f.bytes).weight - faceStyle(a.f.bytes).weight); return c.slice(0, 1); }; pool = [...by(false), ...by(true)]; }
+  for (const { f } of pool.sort((a, b) => (a.names[0]?.length ?? 999) - (b.names[0]?.length ?? 999))) {
     const k = fileKind(f.bytes); if (k !== 'ttf' && k !== 'otf') { out.push(f); continue; }
     const st = faceStyle(f.bytes); const key = `${st.weight}/${st.italic}`; if (taken.has(key)) continue;
     const b = asFamily(f.bytes, family.trim()); if (!b) continue; taken.add(key); out.push({ name: f.name, bytes: b });
@@ -124,9 +127,13 @@ async function verifyRaw(bytes: Uint8Array, fileUrl: string, family: string, o: 
 /** The whole walk of one source for one family. */
 export async function fetchFrom(def: SourceDef, family: string, net: Net, o: FetchOpts): Promise<FetchOutcome> {
   if (isBlocked(family)) return { result: 'notFound' };
-  return def.kind === 'catalogue' ? fetchCatalogue(def, family, net, o) : def.kind === 'index' ? fetchIndex(def, family, net, o) : fetchPages(def, family, net, o);
+  const walk = (q: string) => (def.kind === 'catalogue' ? fetchCatalogue(def, family, q, net, o) : def.kind === 'index' ? fetchIndex(def, family, q, net, o) : fetchPages(def, family, q, net, o));
+  // (A name with a weight in it — «Roboto Medium» — asked as it is, then by its family alone; the face of that weight
+  // is kept either way: forLibass.)
+  const r = await walk(family.trim()); const base = baseName(family);
+  return r.result === 'notFound' && base && base !== family.trim() ? walk(base) : r;
 }
-async function fetchPages(def: PageSourceDef, family: string, net: Net, o: FetchOpts): Promise<FetchOutcome> {
+async function fetchPages(def: PageSourceDef, family: string, query: string, net: Net, o: FetchOpts): Promise<FetchOutcome> {
   const origin = o.origin ?? def.origin;
   const allowed = new Set(def.hosts.map((h) => h.toLowerCase())); try { allowed.add(new URL(origin).host.toLowerCase()); } catch { return { result: 'failed' }; }
   const host = new URL(origin).host.toLowerCase();
@@ -134,7 +141,7 @@ async function fetchPages(def: PageSourceDef, family: string, net: Net, o: Fetch
   // 1. the search page(s)
   let page: string | null = null;
   for (let n = 1; n <= Math.max(1, def.pages ?? 1) && !page; n++) {
-    const s = await get(new URL(def.search(family, n), origin).href, allowed, text); if (!s.ok) return { ...s.out, host: s.out.host ?? host };
+    const s = await get(new URL(def.search(query, n), origin).href, allowed, text); if (!s.ok) return { ...s.out, host: s.out.host ?? host };
     if (isChallenge(s.r.status, s.r.body)) return { result: 'challenge', host, url: s.url };
     if (s.r.status === 404) break;
     if (s.r.status !== 200 || !/<html|<a\b/i.test(s.r.body)) return { result: 'failed', host, why: `search ${s.r.status}` };
@@ -168,12 +175,13 @@ const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((y): y is st
 /** The files to take from an entry's `variants` (weight → style → subset → url → format): weights 400 and 700 when
  *  there (else the one nearest 400), styles normal and italic when there, the subsets needed (else the entry's default
  *  one) with latin — TrueType addresses only, in that order. */
-export function pickCatalogueFiles(entry: unknown, need?: string[]): { weight: number; style: string; subset: string; url: string }[] {
+export function pickCatalogueFiles(entry: unknown, need?: string[], prefer?: number | null): { weight: number; style: string; subset: string; url: string }[] {
   if (!isObj(entry) || !isObj(entry.variants)) return [];
   const v = entry.variants;
   const weights = Object.keys(v).map(Number).filter((w) => Number.isFinite(w) && isObj(v[String(w)]));
   if (!weights.length) return [];
-  let ws = [400, 700].filter((w) => weights.includes(w));
+  // (A weight named in the family asked — «Foo Medium» — its nearest face alone.)
+  let ws = prefer ? [[...weights].sort((a, b) => Math.abs(a - prefer) - Math.abs(b - prefer) || a - b)[0]] : [400, 700].filter((w) => weights.includes(w));
   if (!ws.length) ws = [[...weights].sort((a, b) => Math.abs(a - 400) - Math.abs(b - 400) || a - b)[0]];
   const def = typeof entry.defSubset === 'string' ? entry.defSubset : '';
   const want = [...new Set([...(need?.length ? need : def ? [def] : []), 'latin'])];
@@ -194,13 +202,13 @@ export function pickCatalogueFiles(entry: unknown, need?: string[]): { weight: n
 /** One family from a catalogue: its list (an exact family only, once normalised), its entry, then its TrueType files,
  *  each on the source's own hosts and verified as every download is. Tolerant: a field missing or of another shape is
  *  «not found», never a throw. A busy or refusing answer ends the attempt (no check page: it is an index, not a site). */
-async function fetchCatalogue(def: CatalogueSourceDef, family: string, net: Net, o: FetchOpts): Promise<FetchOutcome> {
+async function fetchCatalogue(def: CatalogueSourceDef, family: string, query: string, net: Net, o: FetchOpts): Promise<FetchOutcome> {
   const origin = o.origin ?? def.origin;
   const allowed = new Set(def.hosts.map((h) => h.toLowerCase())); try { allowed.add(new URL(origin).host.toLowerCase()); } catch { return { result: 'failed' }; }
   const host = new URL(origin).host.toLowerCase(); const want = normFamily(family); if (!want) return { result: 'notFound', host };
   const text = (u: string) => net.text(u);
   // 1. the list
-  const l = await get(new URL(def.list(family), origin).href, allowed, text); if (!l.ok) return { ...l.out, host: l.out.host ?? host };
+  const l = await get(new URL(def.list(query), origin).href, allowed, text); if (!l.ok) return { ...l.out, host: l.out.host ?? host };
   if (l.r.status === 404) return { result: 'notFound', host };
   if (l.r.status !== 200) return { result: 'failed', host, why: `list ${l.r.status}` };
   const list = json(l.r.body); if (!Array.isArray(list)) return { result: 'notFound', host, why: 'list' };
@@ -213,7 +221,7 @@ async function fetchCatalogue(def: CatalogueSourceDef, family: string, net: Net,
   if (e.r.status === 404) return { result: 'notFound', licence, host };
   if (e.r.status !== 200) return { result: 'failed', licence, host, why: `entry ${e.r.status}` };
   const entry = json(e.r.body); if (!isObj(entry) || (typeof entry.family === 'string' && normFamily(entry.family) !== want)) return { result: 'notFound', licence, host, why: 'entry' };
-  const picks = pickCatalogueFiles(entry, o.subsets ? [...strs(o.subsets)] : undefined);
+  const picks = pickCatalogueFiles(entry, o.subsets ? [...strs(o.subsets)] : undefined, weightOf(family));
   if (!picks.length) return { result: 'notFound', licence, host, why: 'files' };
   // 3. the files: each verified; at the cap (files or bytes) the walk stops with what was verified
   const files: FetchFile[] = []; let bytesIn = 0; const seen = new Set<FetchResult>();
@@ -295,21 +303,21 @@ function farDefault(b: Uint8Array): boolean {
  *  nothing), then each file — a font or an archive, whole — on the source's own hosts, verified as every download is.
  *  At most CAT_FILES fonts and CAT_BYTES in all. A refusing or busy answer ends the attempt (no check page is opened
  *  for an index); a field of another shape is the definition's «nothing», never a throw. */
-async function fetchIndex(def: IndexSourceDef, family: string, net: Net, o: FetchOpts): Promise<FetchOutcome> {
+async function fetchIndex(def: IndexSourceDef, family: string, query: string, net: Net, o: FetchOpts): Promise<FetchOutcome> {
   const origin = o.origin ?? def.origin;
   const allowed = new Set(def.hosts.map((h) => h.toLowerCase())); try { allowed.add(new URL(origin).host.toLowerCase()); } catch { return { result: 'failed' }; }
   const host = new URL(origin).host.toLowerCase(); if (!normFamily(family)) return { result: 'notFound', host };
   const text = (u: string) => net.text(u);
   // 1. the steps
   let pick: { files: string[]; licence: Licence } | null = null;
-  const direct = def.direct?.(family) ?? null;
+  const direct = def.direct?.(query) ?? null;
   if (direct) { try { pick = { files: direct.files.map((f) => new URL(f, origin).href), licence: direct.licence }; } catch { return { result: 'failed', host, why: 'address' }; } }
-  const at = pick ? '' : def.first(family); if (at === null) return { result: 'notFound', host };
+  const at = pick ? '' : def.first(query); if (at === null) return { result: 'notFound', host };
   let url = ''; if (!pick) try { url = new URL(at, origin).href; } catch { return { result: 'failed', host, why: 'address' }; }
   for (let n = 0; n < Math.max(1, def.steps ?? 3) && !pick; n++) {
     const a = await get(url, allowed, text); if (!a.ok) return { ...a.out, host: a.out.host ?? host };
     if (a.r.status !== 200 && a.r.status !== 404) return { result: 'failed', host, why: `index ${a.r.status}` };
-    let s: ReturnType<IndexSourceDef['step']>; try { s = def.step({ status: a.r.status, body: a.r.body }, family, n, a.url); } catch { s = null; }
+    let s: ReturnType<IndexSourceDef['step']>; try { s = def.step({ status: a.r.status, body: a.r.body }, query, n, a.url, family); } catch { s = null; }
     if (!s) return { result: 'notFound', host };
     try {
       if ('next' in s) { url = new URL(s.next, a.url).href; continue; }

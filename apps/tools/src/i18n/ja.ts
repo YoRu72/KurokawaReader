@@ -4236,6 +4236,8 @@ export const ja: Partial<Strings> = {
   fnSourcesHint: "この順に問い合わせ、最初に見つかったものを使います。",
   fnForArabic: "アラビア文字",
   fnForLatin: "ラテン文字",
+  fnArabicIn: "アラビア文字は「⁨{x}⁩」",
+  fnCheckAbove: "上の確認を待っています",
   fnSourceN: "ソース {n}",
   fnUp: "上へ",
   fnDown: "下へ",

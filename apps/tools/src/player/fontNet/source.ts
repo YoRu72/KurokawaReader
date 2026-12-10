@@ -66,8 +66,9 @@ export interface IndexSourceDef extends SourceBase {
   first(family: string): string | null;
   /** The files for a family known without asking anything (relative to `origin`), or null: the steps are walked. */
   direct?(family: string): { files: string[]; licence: Licence } | null;
-  /** `n`: the answer's number (0 first); `url`: the address that answered. */
-  step(answer: { status: number; body: string }, family: string, n: number, url: string): IndexStep;
+  /** `family`: the name asked of the source (a weight word may be off); `asked`: the name the subtitle wrote; `n`: the
+   *  answer's number (0 first); `url`: the address that answered. */
+  step(answer: { status: number; body: string }, family: string, n: number, url: string, asked?: string): IndexStep;
   steps?: number;
 }
 
