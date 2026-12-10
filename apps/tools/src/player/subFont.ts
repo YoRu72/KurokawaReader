@@ -27,6 +27,8 @@ export const placeholderFont = (): string => placeholderNow;
 /** The subtitle font in use: the reader's choice, else Bahij Nassim (Uthman while it is not on the device). */
 export const effectiveFont = (): string => getPrefs().subFont || placeholderNow;
 
+/** Arabic script (letters, Arabic-Indic digits, its punctuation, tatweel) and the joiners and direction marks. */
+export const ARABIC_RANGE = 'U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F';
 const FONT_ACCEPT = '.ttf,.otf,.ttc,.otc,.woff,.woff2';
 const faces = new Map<string, Promise<boolean>>();
 
@@ -45,7 +47,9 @@ export function ensureFace(family: string): Promise<boolean> {
         else { const ix = (await F.folderIndex().catch(() => null)) ?? []; const g = ix.find((x) => x.families.some((n) => n.toLowerCase() === family.toLowerCase())); if (g) { const { readLocal } = await import('./files'); const b = await readLocal(g.path); if (b) bytes = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; } }
       }
       if (!bytes) return false;
-      const face = new FontFace(family, bytes); await face.load(); document.fonts.add(face); return true;
+      // (The app's Arabic fonts for Arabic letters only: ASCII digits, the space and punctuation come from Inter — Uthman's digits are small.)
+      const ar = [UTHMAN_SUB_FONT, ...PLACEHOLDER_AR].some((x) => x.toLowerCase() === family.toLowerCase());
+      const face = new FontFace(family, bytes, ar ? { unicodeRange: ARABIC_RANGE } : {}); await face.load(); document.fonts.add(face); return true;
     })().catch(() => false).then((ok) => { if (!ok) faces.delete(family); return ok; });   // (a face not there yet — Bahij before its fetch — asked again later)
     faces.set(family, p);
   }
@@ -113,7 +117,9 @@ async function mpvPutFonts(fam: string): Promise<string | null> {
       const S = await import('./fontSet'); let rank = 0;
       // (Inter beside Uthman: drawn at LATIN_BESIDE_UTHMAN of its size, on Uthman's baseline. Beside another font, as it is.)
       let fit: import('./fontSet').SetFit | undefined;
-      for (const m of members) { const f = await familyFile(m).catch(() => null); const b = f ? S.intoSet(f.bytes, rank, fam, m === LATIN_DEFAULT.toLowerCase() ? fit : undefined) : null;
+      // (The app's Arabic fonts give their ASCII — digits, space, punctuation — to Inter: Uthman's digits are small.)
+      const arabic = new Set([UTHMAN_SUB_FONT, ...PLACEHOLDER_AR].map((x) => x.toLowerCase()));
+      for (const m of members) { const f = await familyFile(m).catch(() => null); const b = f ? S.intoSet(f.bytes, rank, fam, m === LATIN_DEFAULT.toLowerCase() ? fit : undefined, { noAscii: arabic.has(m) }) : null;
         if (b && rank === 0 && m === UTHMAN_SUB_FONT.toLowerCase()) { const box = S.lineBox(f!.bytes); if (box) fit = { scale: S.LATIN_BESIDE_UTHMAN, box }; } if (!b) continue; dir = (await host.put(S.setFileName(rank, fam, S.isOtf(f!.bytes)), b).catch(() => dir)) ?? dir; rank++; }
       if (rank) setNow = key;
     } catch { /* the folder as it was */ }

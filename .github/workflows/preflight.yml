@@ -38,6 +38,10 @@ on:
         description: 'Also compile the Android and Tauri sides (slow: the Tauri checks build the Windows shell)'
         type: boolean
         default: true
+      windrive:
+        description: 'Drive the real Windows app with libmpv (whole-desktop pictures; builds the Tauri Windows shell even without compile)'
+        type: boolean
+        default: false
   push:
     branches: ['work-*']
     paths:
@@ -83,6 +87,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           APP: ${{ inputs.app }}
           COMPILE: ${{ inputs.compile }}
+          WINDRIVE: ${{ inputs.windrive }}
           REF: ${{ github.ref_name }}
           BEFORE: ${{ github.event.before }}
           QUICK_IN: ${{ inputs.quick }}
@@ -98,7 +103,7 @@ jobs:
             out quick $([ "$QUICK_IN" = true ] && echo true || echo false)
             out android_tools $([ $t = true ] && [ "$c" = true ] && echo true || echo false)
             out android_reader $([ $r = true ] && [ "$c" = true ] && echo true || echo false)
-            out tauri_tools $([ $t = true ] && [ "$c" = true ] && echo true || echo false)
+            out tauri_tools $([ $t = true ] && { [ "$c" = true ] || [ "$WINDRIVE" = true ]; } && echo true || echo false)
             out tauri_reader $([ $r = true ] && [ "$c" = true ] && echo true || echo false)
             out rust_android $([ $t = true ] && [ "$c" = true ] && echo true || echo false)
             out diff_from ''
@@ -325,3 +330,93 @@ jobs:
     needs: plan
     if: needs.plan.outputs.rust_android == 'true'
     uses: ./.github/workflows/android-rust-check.yml
+
+  # (By hand only — input windrive —, never on a push or «[full]»: its pictures need a person to look at them, and it
+  # waits for the whole Tauri check. The real Windows app driven with the real libmpv — tests/drive/mpvwin.mjs —, its
+  # whole-desktop pictures as the artifact windrive-shots, a ready-to-run portable test copy as KurokawaTools-windows-test.)
+  windrive:
+    name: Windows drive (mpv in the real app)
+    needs: [plan, tauri-tools]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.windrive && needs.plan.outputs.tauri_tools == 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: tauri-tools-exe, path: '${{ runner.temp }}/exe' }
+      # (The pinned shinchiro libmpv, SHA-256 checked, made into the release's mpv pack — desktop/mpv-pack.cjs; never committed.)
+      - name: libmpv (pinned) and its pack
+        working-directory: apps/tools/desktop
+        run: node mpv-pack.cjs && ls -la out
+      - name: Test copies and test media
+        run: bash apps/tools/tests/drive/windrive-prep.sh "$RUNNER_TEMP" "$RUNNER_TEMP/exe" apps/tools/desktop/out
+      # (Best effort: a virtual sound card — Scream, a signed driver installed unattended — so mpv has an audio device.)
+      - name: Virtual sound card (Scream, best effort)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Service audiosrv -StartupType Automatic; Start-Service audiosrv -ErrorAction SilentlyContinue
+          $z = Join-Path $env:RUNNER_TEMP 'scream.zip'; $d = Join-Path $env:RUNNER_TEMP 'scream'
+          Invoke-WebRequest 'https://github.com/duncanthrax/scream/releases/download/4.0/Scream4.0.zip' -OutFile $z
+          "Scream4.0.zip sha256 $((Get-FileHash $z).Hash)"
+          Expand-Archive $z -DestinationPath $d -Force
+          $sys = Get-ChildItem $d -Recurse -Filter Scream.sys | Where-Object FullName -match 'x64' | Select-Object -First 1
+          $cert = (Get-AuthenticodeSignature $sys.FullName).SignerCertificate
+          $st = New-Object System.Security.Cryptography.X509Certificates.X509Store 'TrustedPublisher', 'LocalMachine'; $st.Open('ReadWrite'); $st.Add($cert); $st.Close()
+          $devcon = Get-ChildItem $d -Recurse -Filter 'devcon*.exe' | Where-Object FullName -match 'x64' | Select-Object -First 1
+          Push-Location $sys.DirectoryName; & $devcon.FullName install Scream.inf '*Scream'; Pop-Location
+          Start-Sleep 5
+          Get-CimInstance Win32_SoundDevice | Format-Table Name, Status -AutoSize
+      - name: Playwright (the CDP client only)
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null
+          for i in 1 2 3; do npm install --no-audit --no-fund playwright-core@1.64.1 >/dev/null && break; sleep 15; done
+      - name: Drive
+        id: drive
+        continue-on-error: true
+        env: { KT_DRIVE_WIPE: '1' }
+        run: |
+          export KT_PW_DIR="$RUNNER_TEMP/pw"
+          node apps/tools/tests/drive/mpvwin.mjs --exe "$RUNNER_TEMP/KurokawaTools-windows-test/Kurokawa Tools.exe" --media "$RUNNER_TEMP/media/test.mp4" --ass "$RUNNER_TEMP/media/test.ass" \
+            --out "$RUNNER_TEMP/windrive" --phase all --pack-exe "$RUNNER_TEMP/packtest/kurokawa-tools.exe" --pack apps/tools/desktop/out
+      - name: Summary
+        if: always()
+        env: { OUTCOME: '${{ steps.drive.outcome }}' }
+        run: |
+          w="$RUNNER_TEMP/windrive"
+          {
+            echo "### Windows drive — mpv in the real app: $OUTCOME"
+            echo ""
+            cat "$w/summary.md" 2>/dev/null || echo "(no summary: read the Drive step)"
+            echo ""
+            [ -f "$w/mpv-facts.json" ] && echo "**mpv facts:** \`$(tr -d '\n' < "$w/mpv-facts.json")\`" && echo ""
+            echo "**Proven here** (each row above that passed) — on Windows Server, WARP (software D3D11), one 1024-class display."
+            echo ""
+            echo "**Not provable on a hosted runner:** hardware decoding (no GPU — see hwdec-current), HDR and RTX Video, a second real monitor, sound heard (a virtual card at best), touch and pen, a real GPU's presentation timing."
+            echo ""
+            echo "Pictures: artifact **windrive-shots**; a portable copy to try: **KurokawaTools-windows-test**."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windrive-shots
+          retention-days: 7
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/windrive
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: KurokawaTools-windows-test
+          retention-days: 7
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/KurokawaTools-windows-test
+      - name: Verdict
+        if: always()
+        env: { OUTCOME: '${{ steps.drive.outcome }}' }
+        run: '[ "$OUTCOME" = success ]'
