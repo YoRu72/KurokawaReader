@@ -2,6 +2,7 @@
 // themselves, those translated), how they are drawn and styled, their delay and sync, and the subtitles sheet.
 import { DEFAULT_SUB_FONT, UTHMAN_SUB_FONT, PLACEHOLDER_AR } from './fontResolve';
 import { scriptRuns } from './scriptRuns';
+import { cssFamily, cueFamily, faceStack, isPreset, presetFaces } from './subFace';
 import { getSettings } from '../settings';
 import { h, icon, iconButton, toast, openSheet, pickButton, pickSheet } from '../ui/dom';
 import { t, localDigits } from '../i18n';
@@ -105,8 +106,8 @@ export function subtitlesPart(c: SubsCtx) {
   function applySubStyle() {
     const p = getPrefs(); const st = root.style;
     // (A Latin run's font: the reader's own font when it is not one of the app's Arabic ones, then Inter.)
-    { const f = p.subFont; st.setProperty('--sub-font-lat', f && ![UTHMAN_SUB_FONT, ...PLACEHOLDER_AR].some((x) => x.toLowerCase() === f.toLowerCase()) ? `"${f}", 'Inter'` : "'Inter'"); }
-    st.setProperty('--sub-size', String(p.subSize)); st.setProperty('--sub-color', p.subColor); st.setProperty('--sub-lift', String(Math.max(0, 100 - p.subPos) / 100)); if (mpv && !phoneMpv) mpv.set('sub-pos', Math.max(0, Math.min(150, Math.round(p.subPos)))); { const fam = p.subFont || DEFAULT_SUB_FONT; st.setProperty('--sub-font', `"${fam}", `); void import('./subFont').then((m) => m.ensureFace(fam)); }
+    { const f = p.subFont; st.setProperty('--sub-font-lat', f && ![UTHMAN_SUB_FONT, ...PLACEHOLDER_AR].some((x) => x.toLowerCase() === f.toLowerCase()) ? cssFamily(f, p.subNoSystemFonts !== true) : "'Inter'"); }
+    st.setProperty('--sub-size', String(p.subSize)); st.setProperty('--sub-color', p.subColor); st.setProperty('--sub-lift', String(Math.max(0, 100 - p.subPos) / 100)); if (mpv && !phoneMpv) mpv.set('sub-pos', Math.max(0, Math.min(150, Math.round(p.subPos)))); { const fam = p.subFont || DEFAULT_SUB_FONT; st.setProperty('--sub-font', isPreset(fam) ? `${faceStack(fam)}, ` : `"${fam}", `); presetFaces(fam); void import('./subFont').then((m) => m.ensureFace(fam)); }
     st.setProperty('--sub-outline', p.subOutline); st.setProperty('--sub-outline-w', `${p.subOutlineWidth}px`); st.setProperty('--sub-bg-a', String(p.subBgOpacity / 100)); st.setProperty('--sub2-lift', String(Math.max(0, p.sub2Pos - 10) / 100)); st.setProperty('--sub2-size', String(p.sub2Size));
     root.classList.toggle('sub-bold', p.subBold); root.classList.toggle('sub-italic', p.subItalic); root.dataset.subBg = p.subBackground;
     root.dataset.subAlign = subPrefs().align; st.setProperty('--sub-spacing', `${subPrefs().spacing}px`);
@@ -786,7 +787,7 @@ export function subtitlesPart(c: SubsCtx) {
         const s0 = slotsNow()[0]; const mpvOn = !!mpv && s0?.k === 'mpv';
         const text = mpvOn ? P.cueText(mpv!.subText()) : current ? cuesAt(current.cues, subTime(video.currentTime)).map((x) => P.cueText(x.text)).filter(Boolean).join('\n') : '';
         const lang = mpvOn ? mpv!.tracks().find((x) => x.type === 'sub' && x.id === s0!.id)?.lang ?? null : current ? current.lang ?? langOfTrack(current) ?? null : null;
-        return { text, lang: lang || null, paused: video.paused };
+        const fam = getPrefs().subFont || DEFAULT_SUB_FONT; return { text, lang: lang || null, paused: video.paused, face: fam, font: cueFamily(fam, getPrefs().subNoSystemFonts !== true) };
       }, (on) => { root.classList.toggle('kt-subpopped', on); if (mpv) { mpv.set('sub-visibility', on ? 'no' : 'yes'); mpv.set('secondary-sub-visibility', on ? 'no' : 'yes'); } }, () => window.dispatchEvent(new CustomEvent('kt-subpop')));
     }
     return pop.toggle();

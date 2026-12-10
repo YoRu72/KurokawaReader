@@ -380,7 +380,7 @@ export const zh: Partial<Strings> = {
   subFontSystem: "系统字体",
   subFontHint: "用于字幕的自选字体文件。普通字幕（SRT、VTT）使用它；开启“样式字幕也用”后，样式字幕（ASS）也使用它。",
   subFontAdd: "添加字体文件",
-  subFontNotFont: "这不是字体文件（TTF、OTF、WOFF）",
+  subFontNotFont: "这不是字体文件（TTF、OTF）",
   subFontInstalled: "已安装在此设备",
   subFontAss: "样式字幕也用",
   subFontAssHint: "ASS 文件和视频自带字幕：所有样式改用此字体，招牌等保持原样",
