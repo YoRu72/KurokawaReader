@@ -250,14 +250,13 @@ export function subtitlesPart(c: SubsCtx) {
   async function putForMpv(r: import('./fontResolve').FontReport): Promise<void> {
     if (!mpv || c.gone()) return; const SF = await import('./subFont'); const FS = await import('./fontSources'); const dir = (SF.mpvFontsDirNow() ?? '').replace(/\/+$/, '');
     const need: { ref: string; name: string; bytes: () => Promise<Uint8Array | null> }[] = [];
-    // (A1: the reader's folder on a phone is the app's font library — its files staged for mpv by path, nothing read here.)
-    const lib = phoneMpv ? (getSettings().playerFontsDir ?? '').replace(/\/+$/, '') : ''; const staged: string[] = []; const fromLib: typeof need = [];
+    // (A phone's font folder is copied into mpv's own folder — fontDir.ts —: those files are there already.)
+    const lib = phoneMpv ? (getSettings().playerFontsDir ?? '').replace(/\/+$/, '') : '';
     for (const [k, pick] of Object.entries(r.found)) {
       if (pick.kind === 'computer' || pick.kind === 'bundled') continue;
-      pick.refs.forEach((ref, i) => { if (ref === FS.BUNDLED_REF || (dir && ref.startsWith(`path:${dir}/`))) return; const one = { ref, name: `sub-${k.replace(/[^a-z0-9]+/g, '_').slice(0, 40)}-${i}.ttf`, bytes: () => FS.fontBytes(ref) }; if (lib && ref.startsWith(`path:${lib}/`)) { staged.push(ref.slice(5)); fromLib.push(one); } else need.push(one); });
+      pick.refs.forEach((ref, i) => { if (ref === FS.BUNDLED_REF || (dir && ref.startsWith(`path:${dir}/`)) || (lib && ref.startsWith(`path:${lib}/`))) return; need.push({ ref, name: `sub-${k.replace(/[^a-z0-9]+/g, '_').slice(0, 40)}-${i}.ttf`, bytes: () => FS.fontBytes(ref) }); });
     }
     const set = (n: string, v: string) => mpv.set(n, v);
-    if (staged.length && !(await SF.mpvStage(c, staged, set, (n) => mpv.get(n)).catch(() => false))) need.push(...fromLib);
     if (need.length) await SF.mpvPutNeeded(need, set);
   }
   /** (0.26.7) A styled track mpv draws itself (one inside the video): its head read by ffmpeg (only the file's start),

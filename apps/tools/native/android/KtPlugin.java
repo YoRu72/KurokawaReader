@@ -579,8 +579,8 @@ public class KtPlugin extends Plugin {
         }
     }
     /** Tools 0.26 (PL1) — the reader's font folder on a phone: a tree chosen with the system's picker (its read grant
-     *  kept across restarts and updates) whose fonts are copied, flat, into the app's own font library (files/fontlib) —
-     *  where the page reads them by path; only the fonts a subtitle needs go on to mpv's folder (fontsStage). `sig`: the
+     *  kept across restarts and updates) whose fonts are copied, flat, straight into mpv's fonts folder (files/subfonts,
+     *  as REX-Player does) — libass sees every one of them, and the page reads them there by path. `sig`: the
      *  tree's listing as last seen — when it is the same, nothing is copied ({ unchanged: true }). Only new or changed
      *  files are copied (the size and the time compared), those gone from the tree removed; at most `capMb` MB kept
      *  (the largest dropped first, said in `dropped`). Archives are counted, not read. Progress: «fontSync» events
@@ -608,7 +608,7 @@ public class KtPlugin extends Plugin {
                 java.util.Arrays.sort(order, (a, b) -> Long.compare(sizes[b], sizes[a]));
                 java.util.Set<Integer> skip = new java.util.HashSet<>(); long droppedBytes = 0;
                 for (Integer i : order) { if (total <= cap) break; skip.add(i); total -= sizes[i]; droppedBytes += sizes[i]; }
-                File dest = new File(getContext().getFilesDir(), "fontlib"); dest.mkdirs(); File mpvDir = new File(getContext().getFilesDir(), "subfonts");
+                File dest = new File(getContext().getFilesDir(), "subfonts"); dest.mkdirs(); File older = new File(getContext().getFilesDir(), "fontlib");
                 // (A1: the tree's listing — names, sizes, times — the same as last time: nothing copied, nothing read again.)
                 StringBuilder sb = new StringBuilder(); for (int i = 0; i < docs.size(); i++) sb.append(names.get(i)).append('/').append(sizes[i]).append('/').append(docs.get(i).lastModified() / 1000).append('\n');
                 String sig; try { java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1"); StringBuilder hx = new StringBuilder(); for (byte x : md.digest((sb.toString() + cap).getBytes("UTF-8"))) hx.append(String.format("%02x", x)); sig = hx.toString(); } catch (Exception e) { sig = ""; }
@@ -619,8 +619,8 @@ public class KtPlugin extends Plugin {
                     if (fontSyncStop.remove(id)) { call.reject("cancelled"); return; }
                     if (skip.contains(i)) continue;
                     DocumentFile d = docs.get(i); String safe = names.get(i); File o = new File(dest, safe); keep.add(safe); long mt = d.lastModified();
-                    // (A1: a copy made before the library had its own folder — in mpv's — moved, not copied again.)
-                    File older = new File(mpvDir, safe); if (!o.isFile() && older.isFile() && older.length() == sizes[i] && older.renameTo(o) && mt > 0) o.setLastModified(mt);
+                    // (A copy made while the library had a folder of its own — files/fontlib — moved, not copied again.)
+                    File was = new File(older, safe); if (!o.isFile() && was.isFile() && was.length() == sizes[i] && was.renameTo(o) && mt > 0) o.setLastModified(mt);
                     if (!(o.isFile() && o.length() == sizes[i] && o.lastModified() / 1000 >= mt / 1000)) {
                         File part = new File(dest, safe + ".part");
                         // (PLY2: one file that cannot be read is counted and the rest copied — never the whole folder lost.)
@@ -631,9 +631,9 @@ public class KtPlugin extends Plugin {
                     JSObject f = new JSObject(); f.put("path", o.getAbsolutePath()); f.put("size", o.length()); f.put("mtime", o.lastModified()); JSArray fam = new JSArray(); for (String x : KtFontWalk.families(o)) fam.put(x); f.put("families", fam); out.put(f);
                     JSObject ev = new JSObject(); ev.put("id", id); ev.put("done", i + 1); ev.put("total", docs.size()); notifyListeners("fontSync", ev);
                 }
-                File[] old = dest.listFiles(); if (old != null) for (File x : old) if (!keep.contains(x.getName())) x.delete();
-                // (mpv's folder holds only the app's own «kt-» files and the fonts staged for a subtitle.)
-                File[] inMpv = mpvDir.listFiles(); if (inMpv != null) for (File x : inMpv) if (!x.getName().startsWith("kt-")) x.delete();
+                // (The folder's fonts gone from the tree removed; the app's own «kt-» files kept; the old library folder gone.)
+                File[] old = dest.listFiles(); if (old != null) for (File x : old) if (!keep.contains(x.getName()) && !x.getName().startsWith("kt-")) x.delete();
+                File[] left = older.listFiles(); if (left != null) for (File x : left) x.delete(); older.delete();
                 JSObject r = new JSObject(); r.put("dir", dest.getAbsolutePath()); r.put("sig", sig); r.put("files", out); r.put("dropped", skip.size()); r.put("droppedBytes", droppedBytes); r.put("archives", archives[0]); r.put("name", root.getName());
                 JSObject sk = new JSObject(); for (java.util.Map.Entry<String, Integer> kv : walk.skipped.entrySet()) sk.put(kv.getKey(), kv.getValue()); r.put("skipped", sk);
                 r.put("seen", walk.seen); r.put("unreadable", walk.unreadable + copyFailed); if (walk.lastError != null) r.put("lastError", walk.lastError); r.put("authority", u.getAuthority()); r.put("sdk", Build.VERSION.SDK_INT); call.resolve(r);
@@ -654,31 +654,9 @@ public class KtPlugin extends Plugin {
         final String uri = call.getString("uri", "");
         bg.execute(() -> {
             try { if (!uri.isEmpty()) getContext().getContentResolver().releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
-            File dest = new File(getContext().getFilesDir(), "subfonts"); File[] old = dest.listFiles(); if (old != null) for (File x : old) if (!x.getName().startsWith("kt-") || x.getName().startsWith("kt-lib-")) x.delete();
-            File lib = new File(getContext().getFilesDir(), "fontlib"); File[] all = lib.listFiles(); if (all != null) for (File x : all) x.delete();
+            File dest = new File(getContext().getFilesDir(), "subfonts"); File[] old = dest.listFiles(); if (old != null) for (File x : old) if (!x.getName().startsWith("kt-")) x.delete();
+            File lib = new File(getContext().getFilesDir(), "fontlib"); File[] all = lib.listFiles(); if (all != null) for (File x : all) x.delete(); lib.delete();
             call.resolve();
-        });
-    }
-    /** (A1) Only the fonts a subtitle needs given to libass: the listed files of the font library (files/fontlib) put in
-     *  mpv's folder (files/subfonts) as «kt-lib-<name>» — linked where the storage allows, else copied —, and the staged
-     *  ones not listed taken away (libass reads every file of its folder at each rebuild). { dir, staged, removed }. */
-    @PluginMethod public void fontsStage(PluginCall call) {
-        final JSArray paths = call.getArray("paths", new JSArray());
-        bg.execute(() -> {
-            try {
-                File lib = new File(getContext().getFilesDir(), "fontlib").getCanonicalFile(); File dir = new File(getContext().getFilesDir(), "subfonts"); dir.mkdirs();
-                java.util.Set<String> want = new java.util.HashSet<>(); int staged = 0, removed = 0;
-                for (int i = 0; i < paths.length(); i++) {
-                    File f = new File(paths.getString(i)).getCanonicalFile(); if (!f.isFile() || !lib.equals(f.getParentFile())) continue;
-                    String name = "kt-lib-" + f.getName(); want.add(name); File o = new File(dir, name);
-                    if (o.isFile() && o.length() == f.length()) continue;
-                    o.delete(); boolean linked = false; try { android.system.Os.link(f.getAbsolutePath(), o.getAbsolutePath()); linked = true; } catch (Exception ignored) {}
-                    if (!linked) { File part = new File(dir, name + ".part"); try (java.io.InputStream in = new java.io.FileInputStream(f); java.io.OutputStream os = new java.io.FileOutputStream(part)) { byte[] b = new byte[1 << 16]; int k; while ((k = in.read(b)) > 0) os.write(b, 0, k); } if (!part.renameTo(o)) { part.delete(); continue; } }
-                    staged++;
-                }
-                File[] there = dir.listFiles(); if (there != null) for (File x : there) if (x.getName().startsWith("kt-lib-") && !want.contains(x.getName()) && x.delete()) removed++;
-                JSObject r = new JSObject(); r.put("dir", dir.getAbsolutePath()); r.put("staged", staged); r.put("removed", removed); call.resolve(r);
-            } catch (Exception e) { call.reject(e.getClass().getSimpleName() + ": " + e.getMessage()); }
         });
     }
     /** (FONTNET-E) Fetched fonts saved into the user's own fonts folder (the tree chosen for the walk, its kept grant):

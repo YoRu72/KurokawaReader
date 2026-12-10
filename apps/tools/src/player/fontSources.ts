@@ -65,7 +65,7 @@ export async function gatherFonts(ctx: FontContext): Promise<FontFile[]> {
   const st = getSettings();
   if (st.playerFontsDir) { const ix = (await F.folderIndex().catch(() => null)) ?? []; for (const x of ix) files.push({ kind: 'folder', names: x.families, ref: `path:${x.path}`, size: x.size }); }
   // (A computer's installed fonts only with «Never use system fonts for subtitles» off — subFallback.ts.)
-  if (st.playerSystemFonts !== false && getPrefs().subNoSystemFonts === false && window.kurokawaTools) for (const x of await F.systemFonts().catch(() => [])) files.push({ kind: 'computer', names: x.families, ref: `path:${x.path}`, size: x.size });
+  if (st.playerSystemFonts !== false && getPrefs().subNoSystemFonts !== true && window.kurokawaTools) for (const x of await F.systemFonts().catch(() => [])) files.push({ kind: 'computer', names: x.families, ref: `path:${x.path}`, size: x.size });
   files.push({ kind: 'bundled', names: [UTHMAN_SUB_FONT, 'KT Uthman', 'Uthman Taha Naskh'], ref: BUNDLED_REF });
   return files;
 }

@@ -1,13 +1,13 @@
-// The face a styled subtitle's missing fonts are drawn in — and, with «Never use system fonts for subtitles» on (the
-// default), the fonts only the device's system has: the user's chosen subtitle font when it has the text's letters,
+// The face a styled subtitle's missing fonts are drawn in — and, with «Never use system fonts for subtitles» on (off by
+// default, as Harbor), the fonts only the device's system has: the user's chosen subtitle font when it has the text's letters,
 // else for Arabic-script text the main Arabic font (Bahij Nassim) when the device has it, else the app's own Uthman Taha
 // Naskh meanwhile; for any other script the app's own Inter. Never an installed system font, never the renderer's own guess.
 import { getPrefs } from './prefs';
 import { UTHMAN_SUB_FONT, PLACEHOLDER_AR } from './fontResolve';
 import { covers, sampleOf } from './fontCover';
 
-/** The rule: on unless the user turned it off. */
-export const noSystemFonts = (): boolean => getPrefs().subNoSystemFonts !== false;
+/** The rule: off (Harbor's way) unless the user turned it on. */
+export const noSystemFonts = (): boolean => getPrefs().subNoSystemFonts === true;
 /** A subtitle's dialogue text split by script (Arabic-script lines, the others). */
 export function scriptTexts(ass: string): { ar: string; other: string } {
   const ar: string[] = [], other: string[] = [];

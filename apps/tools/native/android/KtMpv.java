@@ -88,7 +88,10 @@ final class KtMpv {
         MPVLib.setOptionString("sub-ass-shaper", "complex");
         // (PLY2) Plain subtitles inside the picture, never in the black bars (the bottom of an upright phone's screen).
         MPVLib.setOptionString("sub-use-margins", "no"); MPVLib.setOptionString("sub-ass-force-margins", "no");
-        // (PLY2) The fonts folder (the reader's folder copied here, the app's own fonts) known before any file loads —
+        // (Fonts and sizes as Harbor's mpv: the system's fonts for a font a styled subtitle names that neither the fonts
+        // folder nor the video has; a plain line's base size 32 of 720 — the reader's size is sub-scale — and margin 12.)
+        MPVLib.setOptionString("sub-font-provider", "auto"); MPVLib.setOptionString("sub-font-size", "32"); MPVLib.setOptionString("sub-margin-y", "12");
+        // (PLY2) The fonts folder (the reader's folder copied here, as REX-Player does; the app's own fonts) known before any file loads —
         // the page sends it again with each open; libass reads it when it builds its renderer.
         try { File fd = new File(a.getFilesDir(), "subfonts"); fd.mkdirs(); MPVLib.setOptionString("sub-fonts-dir", fd.getAbsolutePath()); } catch (Throwable ignored) {}
         long megs = Build.VERSION.SDK_INT >= 27 ? 64 : 32;

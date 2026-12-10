@@ -44,7 +44,7 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   ok('a computer\'s open options keep their list (no phone style names)', !Object.keys(M.openOptionsOnly({ 'sub-scale': '1', 'secondary-sub-pos': '10', 'sub-pos': '90' }, false)).some((k) => k !== 'sub-pos'));
   ok('KtMpv.java forwards libass\'s «v» lines (font choices), capped', /prefix\.contains\("ass"\)/.test(java) && /level <= 50/.test(java) && /\+\+logCount > 60/.test(java));
   const plug = fs.readFileSync(path.join(__dirname, '..', 'native', 'android', 'KtPlugin.java'), 'utf8');
-  ok('KtPlugin.java: the folder copied to files/fontlib (not mpv\'s folder), an unchanged listing copies nothing, fontsStage links or copies only the listed files as kt-lib-*', /new File\(getContext\(\)\.getFilesDir\(\), "fontlib"\); dest\.mkdirs\(\)/.test(plug) && /r\.put\("unchanged", true\)/.test(plug) && /@PluginMethod public void fontsStage/.test(plug) && /"kt-lib-" \+ f\.getName\(\)/.test(plug));
+  ok('KtPlugin.java: the folder copied straight into mpv's folder (files/subfonts, as REX-Player), an unchanged listing copies nothing, no staging left', /new File\(getContext\(\)\.getFilesDir\(\), "subfonts"\); dest\.mkdirs\(\)/.test(plug) && /r\.put\("unchanged", true\)/.test(plug) && !/fontsStage|kt-lib-/.test(plug));
   ls['kt.player'] = JSON.stringify({ subPos: 900, sub2Pos: -4, subOutlineWidth: 50 });
   const P = await load('player/prefs.ts'); const pp = P.getPrefs();
   ok('stored values out of range brought back (place 150, 0; outline 20)', pp.subPos === 150 && pp.sub2Pos === 0 && pp.subOutlineWidth === 20, { subPos: pp.subPos, sub2Pos: pp.sub2Pos, w: pp.subOutlineWidth, keys: Object.keys(ls) });
@@ -62,9 +62,9 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
         const p = window.__props; const col = (v, f) => { const m = /^#([0-9A-F]{2})([0-9A-F]{6})$/i.exec(v || ''); return m ? `#${m[2]}${m[1]}` : f; };
         const scale = Number(p['sub-scale'] || 1); const pos = Number(p['sub-pos'] ?? 100); const ow = Number(p['sub-border-size'] || 0);
         Object.assign(d.style, { position: 'fixed', left: '0', right: '0', textAlign: 'center', zIndex: '0', pointerEvents: 'none', fontFamily: 'sans-serif', fontSize: `${Math.round(22 * scale)}px`, color: col(p['sub-color'], '#fff'), fontWeight: p['sub-bold'] === 'yes' ? '700' : '400', fontStyle: p['sub-italic'] === 'yes' ? 'italic' : 'normal', webkitTextStroke: `${ow / 2}px ${col(p['sub-border-color'], '#000')}`, paintOrder: 'stroke fill', background: p['sub-border-style'] === 'background-box' ? col(p['sub-back-color'], 'transparent') : 'transparent' });
-        // (mpv's geometry: the line's bottom at (picture height − 22/720 of it) × place / 100 below the picture's top.)
+        // (mpv's geometry: the line's bottom at (picture height − 12/720 of it) × place / 100 below the picture's top.)
         const pl = document.querySelector('.kt-player'); const v = (k) => parseFloat(pl ? pl.style.getPropertyValue(k) : '') || 0;
-        const vrH = v('--vr-h') || innerHeight; const y = v('--vr-t') + (vrH - (vrH * 22) / 720) * Math.min(pos, 150) / 100; d.style.top = `${Math.round(y - d.offsetHeight)}px`;
+        const vrH = v('--vr-h') || innerHeight; const y = v('--vr-t') + (vrH - (vrH * 12) / 720) * Math.min(pos, 150) / 100; d.style.top = `${Math.round(y - d.offsetHeight)}px`;
       };
       window.__draw = draw;
       const task = { id: 't1', kind: 'http', name: 'Film.mkv', source: { url: 'https://x/f.mkv' }, dir: '/sdcard/Download', state: 'done', done: 100, total: 100, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: 'Film.mkv', size: 100, done: 100, priority: 1 }], addedAt: Date.now(), engine: 'native' };

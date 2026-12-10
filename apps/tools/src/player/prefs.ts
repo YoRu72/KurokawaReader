@@ -10,7 +10,7 @@ export interface PlayerPrefs {
   speedPresets: number[]; defaultSpeed: number;
   /** A computer's speed menu: the speeds and sleep minutes added to its lists; the wheel over its button changes the speed. */
   pcSpeeds: number[]; pcSleepMins: number[]; pcSpeedWheel: boolean; pitchCorrection: boolean; volumeBoost: number;
-  subSize: number; subColor: string; subBackground: 'none' | 'shadow' | 'box'; subPos: number; /** (PLY2) Subtitles shown at once: 1 or 2 (mpv's sid + secondary-sid). */ subsAtOnce: 1 | 2; subFont: string; /** (0.26.7) The Arabic placeholder font fetched by the app when missing (placeholderFont.ts). */ subFontAutoGet: boolean; /** The main font in styled (ASS) subtitles too. */ subFontAss: boolean; /** Subtitles never drawn in a font installed on the device (any script): a missing or system-only font goes to the chosen font, the placeholder, then the app's own (on unless turned off). */ subNoSystemFonts: boolean; /** Subtitles from the voice: the speech-to-text service, its key, the spoken language; and the language to translate them into ('' none). */ voice: import('./voiceSubs').VoiceConfig; voiceTo: string; subBold: boolean; subCodepage: string; subAssOverride: boolean; subDelay: number;
+  subSize: number; subColor: string; subBackground: 'none' | 'shadow' | 'box'; subPos: number; /** (PLY2) Subtitles shown at once: 1 or 2 (mpv's sid + secondary-sid). */ subsAtOnce: 1 | 2; subFont: string; /** (0.26.7) The Arabic placeholder font fetched by the app when missing (placeholderFont.ts). */ subFontAutoGet: boolean; /** The main font in styled (ASS) subtitles too. */ subFontAss: boolean; /** Subtitles never drawn in a font installed on the device (any script): a missing or system-only font goes to the chosen font, the placeholder, then the app's own (off unless turned on; Harbor's way). */ subNoSystemFonts: boolean; /** Subtitles from the voice: the speech-to-text service, its key, the spoken language; and the language to translate them into ('' none). */ voice: import('./voiceSubs').VoiceConfig; voiceTo: string; subBold: boolean; subCodepage: string; subAssOverride: boolean; subDelay: number;
   resume: 'always' | 'ask' | 'never'; watchedAt: number; markWatched: boolean; autoplayNext: boolean; keepScreenOn: boolean; orientation: 'auto' | 'landscape' | 'sensor'; /** (Phones) the player's full screen follows the phone's turn; the button's picks the video's shape. */ autoRotateFull: boolean;
   aspect: 'fit' | 'fill' | 'stretch' | '16:9' | '4:3' | '21:9';
   sleepTimer: number;
@@ -69,8 +69,8 @@ export interface PlayerPrefs {
   pipOnLeave: boolean;
   /** The tools an update put on the bar once (each only once, so a tool taken off stays off). */
   barAdded?: string[];
-  /** A computer: «Never use system fonts for subtitles» turned off once (mpv's font provider «auto», as Harbor), so a font a styled subtitle names may come from the system; the default font stays the app's. */
-  sysFontsPc?: boolean;
+  /** «Never use system fonts for subtitles» turned off once (mpv's font provider «auto», as Harbor), so a font a styled subtitle names may come from the system; the default font stays the app's. */
+  sysFontsOnce?: boolean;
   /** Subtitles (other players'): italic, outline colour and width, background opacity, the second track's
    *  position and size, timing stretched (a 25 fps file on a 23.976 video), the line direction kept left-to-right. */
   subItalic: boolean; subOutline: string; subOutlineWidth: number; subBgOpacity: number; sub2Pos: number; sub2Size: number; subSpeed: number; subForceLtr: boolean;
@@ -99,7 +99,7 @@ export const DEFAULT_FILTERS: PlayerPrefs['filters'] = { brightness: 100, contra
 export const DEFAULT_PREFS: PlayerPrefs = {
   doubleTapSeek: 10, swipeSeek: true, swipeVolume: true, swipeBrightness: true, longPressSpeed: 2, pinchZoom: true,
   speedPresets: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4], defaultSpeed: 1, pcSpeeds: [], pcSleepMins: [], pcSpeedWheel: true, pitchCorrection: true, volumeBoost: 100,
-  subSize: 100, subColor: '#ffffff', subBackground: 'shadow', subPos: 100, subsAtOnce: 2, subFont: '', subFontAutoGet: true, subFontAss: false, subNoSystemFonts: true, voice: { provider: 'groq', key: '', base: '', model: '', lang: 'auto' }, voiceTo: '', subBold: false, subCodepage: '', subAssOverride: false, subDelay: 0,
+  subSize: 100, subColor: '#ffffff', subBackground: 'shadow', subPos: 100, subsAtOnce: 2, subFont: '', subFontAutoGet: true, subFontAss: false, subNoSystemFonts: false, voice: { provider: 'groq', key: '', base: '', model: '', lang: 'auto' }, voiceTo: '', subBold: false, subCodepage: '', subAssOverride: false, subDelay: 0,
   resume: 'always', watchedAt: 90, markWatched: true, autoplayNext: true, keepScreenOn: true, orientation: 'auto', autoRotateFull: true,
   aspect: 'fit', sleepTimer: 0,
   skipAmount: 85, autoSkip: 'button', skipSponsor: 'button', skipSilence: false, heatmap: true, filters: { ...DEFAULT_FILTERS }, ambient: false, showRemaining: false, doubleTapArea: 35, shuffle: false,
@@ -123,9 +123,9 @@ function load(): PlayerPrefs {
   try {
     const p = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<PlayerPrefs>;
     if (p.bar) { const had = p.barAdded ?? []; for (const id of NEW_ON_BAR) if (!had.includes(id) && !p.bar.includes(id)) p.bar = [...p.bar, id]; p.barAdded = [...new Set([...had, ...NEW_ON_BAR])]; if (!had.includes(MERGED_AB)) { p.bar = p.bar.filter((x) => x !== 'ab'); p.barAdded.push(MERGED_AB); } }
-    // (A computer: a styled subtitle's named font not in the file or the app's set may come from the system, once — the
-    // reader may turn the rule back on; the default font for plain lines stays the app's, subFont.ts effectiveFont.)
-    if (typeof window !== 'undefined' && (window as unknown as { kurokawaTools?: unknown }).kurokawaTools && !p.sysFontsPc) { p.subNoSystemFonts = false; p.sysFontsPc = true; }
+    // (As Harbor: a styled subtitle's named font not in the file or the app's set may come from the system — turned off
+    // once; the reader may turn the rule back on. The default font for plain lines stays the app's, subFont.ts effectiveFont.)
+    if (!p.sysFontsOnce) { p.subNoSystemFonts = false; p.sysFontsOnce = true; }
     // (A1: the subtitle place and outline kept in mpv's ranges, subStyle.ts SUB_RANGES.)
     for (const [k, hi] of [['subPos', 150], ['sub2Pos', 150], ['subOutlineWidth', 20]] as const) if (typeof p[k] === 'number') p[k] = Math.max(0, Math.min(hi, p[k] as number));
     return { ...DEFAULT_PREFS, ...p, filters: { ...DEFAULT_FILTERS, ...(p.filters ?? {}) } };

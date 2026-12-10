@@ -95,13 +95,13 @@ function assFontsSection(file, name) {
   const buf = B.mpvBufferOptions(B.clampBuffer({ on: true, cacheSecs: 60, readAhead: 20, cacheMb: 150 }, 'phone', 4));
   const extra = { ...buf, ...E.mpvExtra(prefs) };
   ok('mpvExtra: an mpv.conf name that is not an open option is dropped', !('not-an-open-option' in extra), extra);
-  const openIt = (x) => M.mpvVideo(url, { start: 0, slang: E.mpvLangs(['ar', 'en']), alang: E.mpvLangs(['ja']), speed: 1, headers: { Referer: 'https://a.example/x,y' }, extra: x, before: async () => SE.fontOpenOptions(UTHMAN, fontsDir, false, true) });
+  const openIt = (x) => M.mpvVideo(url, { start: 0, slang: E.mpvLangs(['ar', 'en']), alang: E.mpvLangs(['ja']), speed: 1, headers: { Referer: 'https://a.example/x,y' }, extra: x, before: async () => SE.fontOpenOptions(UTHMAN, fontsDir) });
   const v0 = openIt({ ...extra, ...O.openOptionsOnly({ 'video-sync': pcAll['video-sync'] }) });
   await once(v0, 'loadeddata', 10000).catch((e) => ok('loaded', false, e.message));
   await sleep(300);
   ok('open: mpv took every option our code sent (newer-mpv-only names apart)', plug.failed.every((f) => tooOld(f[1])), plug.failed);
   const rb = async (n) => m.getStr(n);
-  ok('open: the font options read back (provider none, the folder, the family)', (await rb('sub-font-provider')) === 'none' && (await rb('sub-fonts-dir')) === fontsDir && (await rb('sub-font')) === UTHMAN);
+  ok('open: the font options read back (provider auto as Harbor, the folder, the family)', (await rb('sub-font-provider')) === 'auto' && (await rb('sub-fonts-dir')) === fontsDir && (await rb('sub-font')) === UTHMAN);
   ok('open: buffering (buffer.ts) and the reader\'s mpv.conf last', (await rb('cache-secs')) === '90.000000' && (await rb('demuxer-readahead-secs')) === '20.000000' && Number(await rb('demuxer-max-bytes')) === 150 * 1048576, [await rb('cache-secs'), await rb('demuxer-readahead-secs'), await rb('demuxer-max-bytes')]);
   ok('open: sound and plain-subtitle placement (volume-max 200, audio-channels, sub-pos 90, margins off)', (await rb('volume-max')) === '200.000000' && (await rb('audio-channels')) === 'auto-safe' && (await rb('sub-pos')) === '90.000000' && (await rb('sub-use-margins')) === 'no', [await rb('volume-max'), await rb('audio-channels'), await rb('sub-pos')]);
   ok('open: languages as lists, the header with its comma escaped', (await rb('slang')).startsWith('ar,ara') && (await rb('alang')).startsWith('ja,jpn') && (await rb('http-header-fields')) === 'Referer: https://a.example/x,y', [await rb('slang'), await rb('http-header-fields')]);
@@ -338,6 +338,27 @@ function assFontsSection(file, name) {
       ok('digits per run: one ordered set for the whole line draws a different picture (one digit in the wrong font)', L.pngDiff(oneSet.f, rOnly.f).frac > 0, L.pngDiff(oneSet.f, rOnly.f));
       evid('runs-mixed.png', rRun.f); evid('runs-oneset.png', oneSet.f); }
     evid('digits-en-set.png', enSet.f); evid('digits-en-old.png', enOld.f); evid('digits-ar-set.png', arSet.f); evid('digits-ar-old.png', arOld.f); }
+  // (Harbor's fonts and sizes — the defaults now, imp.rs / KtMpv.java: provider auto, sub-font-size 32, sub-margin-y 12 —:
+  // a font a styled line names that is neither the file's nor in the app's folder comes from the system, as mpv's own
+  // defaults draw it; before, with the rule on, it was replaced by the app's font. The default family stays the app's.)
+  { const hb = ['--sub-font-size=32', '--sub-margin-y=12']; const harbor = SE.fontOpenOptions(UTHMAN, fontsDir); const strict = SE.fontOpenOptions(UTHMAN, fontsDir, false, true);
+    ok('Harbor: the defaults give provider auto', harbor['sub-font-provider'] === 'auto' && strict['sub-font-provider'] === 'none');
+    const EN = 'A sign in a system font'; const ARS = 'لافتة بخط من النظام';
+    for (const [tag, fam, text] of [['en', 'DejaVu Serif', EN], ['ar', 'DejaVu Sans', ARS]]) {
+      const after = await render(`named-${tag}-after`, assFile(`named-${tag}.ass`, fam, text), harbor, { args: hb });
+      const before = await render(`named-${tag}-before`, assFile(`named-${tag}2.ass`, fam, text), strict, { args: hb });
+      const sys = await render(`named-${tag}-system`, assFile(`named-${tag}3.ass`, fam, text), null, { args: hb });
+      ok(`Harbor (${tag}): «${fam}» (on the system, not in the file or the app's folder) drawn from the system — the same pixels as mpv's own defaults; before, replaced (different)`, L.pngDiff(after.f, sys.f).frac === 0 && L.pngDiff(before.f, after.f).frac > 0.002, [L.pngDiff(after.f, sys.f), L.pngDiff(before.f, after.f)]);
+      evid(`named-font-${tag}-before.png`, before.f); evid(`named-font-${tag}-after.png`, after.f);
+    }
+    const pa = await render('plain-default-auto', assFile('plain-a.ass', UTHMAN, AR), harbor, { args: hb }); const pn = await render('plain-default-none', assFile('plain-n.ass', UTHMAN, AR), strict, { args: hb });
+    ok('Harbor: the default family (the app\'s, in its folder) drawn the same with the system\'s fonts allowed', L.pngDiff(pa.f, pn.f).frac === 0, L.pngDiff(pa.f, pn.f));
+    const srtF = path.join(TMP, 'size.srt'); fs.writeFileSync(srtF, '1\n00:00:00,000 --> 00:00:10,000\nHHHH\n');
+    const s32 = await render('size-32', srtF, harbor, { args: hb }); const s55 = await render('size-55', srtF, harbor);
+    const inkH = (f) => { const A = L.readPng(f), P = L.readPng(plain.f); let top = A.h, bot = -1; for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const i = (y * A.w + x) * A.ch; if (Math.abs(A.px[i] - P.px[i]) > 60) { if (y < top) top = y; if (y > bot) bot = y; break; } } return { top, bot, h: bot - top + 1 }; };
+    const i32 = inkH(s32.f), i55 = inkH(s55.f);
+    ok(`Harbor: a plain line at sub-font-size 32 is about 32/55 of mpv's default height (${i32.h} px of ${i55.h}) and sits lower (margin 12)`, Math.abs(i32.h / i55.h - 32 / 55) < 0.12 && i32.bot > i55.bot, [i32, i55]);
+    evid('size-harbor-32.png', s32.f); evid('size-mpv-55.png', s55.f); }
   // a font changed while playing (fontChangeWrites: the family, then the folder respelled → the renderer rebuilt)
   { const ch = await render('font-changed', assFile('missing3.ass', 'No Such Font Zz', AR), SE.fontOpenOptions('Inter', fontsDir, false, true), { after: async (pl, r) => { await r.raw(['seek', '2', 'absolute', 'exact']); await landed(r, 2); await r.cmd('screenshot-to-file', path.join(TMP, 'font-before-change.png'), 'subtitles'); for (const [n, v] of SE.fontChangeWrites(UTHMAN, fontsDir, false, true)) await pl.mpvSet({ name: n, value: v }).catch(() => undefined); await sleep(200); } });
     ok('font change while playing: every write taken', ch.failed.length === 0, ch.failed);

@@ -103,7 +103,7 @@ export function openStyleBar(api: PlayerApi, host: StyleBarHost): void {
       h('div', { class: 'pcx-sb-hr' }),
       swi(t('subAssMine'), t('subAssMineHint'), s.assStyle === 'override', (v) => { setSubPrefs({ assStyle: v ? 'override' : 'own' }); apply(); }, 'pcx-sb-override'),
       swi(t('subFontAss'), t('subFontAssHint'), p.subFontAss, (v) => { updatePrefs({ subFontAss: v }); host.fontChanged(); apply(); }, 'pcx-sb-fontass'),
-      swi(t('subNoSys'), t('subNoSysHint'), p.subNoSystemFonts !== false, (v) => { updatePrefs({ subNoSystemFonts: v }); host.fontChanged(); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); apply(); }, 'pcx-sb-nosys'),
+      swi(t('subNoSys'), t('subNoSysHint'), p.subNoSystemFonts === true, (v) => { updatePrefs({ subNoSystemFonts: v }); host.fontChanged(); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); apply(); }, 'pcx-sb-nosys'),
       swi(t('subItalic'), '', p.subItalic, (v) => set({ subItalic: v }), 'pcx-sb-italic'));
     return body;
   };

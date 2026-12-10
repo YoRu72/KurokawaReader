@@ -171,7 +171,7 @@ export async function availableFor(ass: string): Promise<Record<string, string>>
   for (const f of await library()) for (const fam of f.families) { const k = fam.toLowerCase(); if (want.has(k) && !out[k]) { const blob = await db.getFile(`font:${f.id}`); if (blob) out[k] = URL.createObjectURL(blob); } }
   // (A computer's installed fonts: a subtitle naming «Arial» or a font the user installed gets it without anything set.)
   // (Not with «Never use system fonts for subtitles» on: then such a font is fetched online or drawn in the fallback.)
-  if (getSettings().playerSystemFonts !== false && getPrefs().subNoSystemFonts === false && [...want].some((k) => !out[k])) {
+  if (getSettings().playerSystemFonts !== false && getPrefs().subNoSystemFonts !== true && [...want].some((k) => !out[k])) {
     for (const f of await systemFonts().catch(() => [])) for (const fam of f.families) { const k = fam.toLowerCase(); if (want.has(k) && !out[k]) { const b = await readLocal(f.path); if (b) out[k] = URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>], { type: 'font/ttf' })); } }
   }
   if (getSettings().playerFontsDir) {

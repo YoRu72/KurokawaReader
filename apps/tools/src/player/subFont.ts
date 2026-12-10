@@ -145,7 +145,7 @@ export async function mpvOpenFonts(): Promise<Record<string, string>> {
   const dir = await mpvPutFonts(fam).catch(() => null);
   const { fontOpenOptions } = await import('./subEngine'); if (dir) mpvDir = dir;
   // (0.26.7: «In styled subtitles too» from the open on, not only after a change.)
-  return fontOpenOptions(fam, dir, forceStyled(), getPrefs().subNoSystemFonts !== false);
+  return fontOpenOptions(fam, dir, forceStyled(), getPrefs().subNoSystemFonts === true);
 }
 /** Whether styled subtitles take the user's font (his «In styled subtitles too»). */
 const forceStyled = (): boolean => !!getPrefs().subFontAss;
@@ -175,28 +175,12 @@ export function mpvFontsReady(set: (name: string, value: string) => void, get?: 
     const { fontsReadyWrites } = await import('./subEngine'); for (const [n, v] of fontsReadyWrites(mpvDir)) { set(n, v); if (n === 'sub-fonts-dir') mpvDir = v; }
   })();
 }
-/** (A1) The reader's folder fonts a subtitle needs (files of the phone's font library) given to libass — only those:
- *  libass reads its whole folder at each rebuild. The list holds every font staged since this player opened (both
- *  subtitles keep theirs); those of an earlier player are taken away. Rebuilt once when anything changed. false: the
- *  phone cannot stage (the caller puts the bytes itself). */
-const stagedNow = new Set<string>(); let stageOwner: unknown = null;
-export async function mpvStage(owner: unknown, paths: string[], set: (name: string, value: string) => void, get?: (name: string) => Promise<string | null>): Promise<boolean> {
-  const pl = ktPlugin() as unknown as { fontsStage?(o: { paths: string[] }): Promise<{ dir: string; staged: number; removed: number }> } | null;
-  if (!pl?.fontsStage) return false;
-  if (stageOwner !== owner) { stageOwner = owner; stagedNow.clear(); }
-  const before = stagedNow.size; for (const x of paths) stagedNow.add(x);
-  if (stagedNow.size === before && before) return true;
-  const r = await pl.fontsStage({ paths: [...stagedNow] });
-  if (r.dir && !mpvDir) mpvDir = r.dir;
-  if (r.staged || r.removed) mpvFontsReady(set, get);
-  return true;
-}
 /** (PLY2) The font changed while mpv plays (or the main Arabic font arrived): the set made again, the family written
  *  (both slots), then the renderer rebuilt — the track is never touched. */
 export async function mpvFontChanged(set: (name: string, value: string) => void): Promise<void> {
   const fam = effectiveFont(); const dir = await mpvPutFonts(fam).catch(() => null); if (dir && !mpvDir) mpvDir = dir;
   const { fontChangeWrites } = await import('./subEngine');
-  for (const [n, v] of fontChangeWrites(fam, mpvDir, forceStyled(), getPrefs().subNoSystemFonts !== false)) { set(n, v); if (n === 'sub-fonts-dir') mpvDir = v; }
+  for (const [n, v] of fontChangeWrites(fam, mpvDir, forceStyled(), getPrefs().subNoSystemFonts === true)) { set(n, v); if (n === 'sub-fonts-dir') mpvDir = v; }
 }
 
 /**
@@ -274,7 +258,7 @@ export function fontRows(changed: () => void): HTMLElement[] {
 /** «Never use system fonts for subtitles» (subFallback.ts): on unless turned off; the player's renderer built again. */
 export function noSystemRow(changed?: () => void): HTMLElement {
   return h('label', { class: 'row switch-row', 'data-row': 'subnosys' }, h('span', { class: 'grow' }, t('subNoSys'), h('small', { class: 'src', style: { display: 'block' } }, t('subNoSysHint'))),
-    h('input', { type: 'checkbox', role: 'switch', checked: getPrefs().subNoSystemFonts !== false, onchange: (e: Event) => { updatePrefs({ subNoSystemFonts: (e.target as HTMLInputElement).checked }); changed?.(); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); } }));
+    h('input', { type: 'checkbox', role: 'switch', checked: getPrefs().subNoSystemFonts === true, onchange: (e: Event) => { updatePrefs({ subNoSystemFonts: (e.target as HTMLInputElement).checked }); changed?.(); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); } }));
 }
 /** The main Arabic font wanted (its switch on). */
 const mainOn = (): boolean => getPrefs().subFontAutoGet !== false;

@@ -25,11 +25,11 @@ export function phoneRows(s: PhoneStyle): [string, string][] {
 }
 /** The place mpv draws the line at while the controls show: the saved place, or higher when the line would run under
  *  the controls (a place past 100 sits in the bar under the picture). mpv puts the line's bottom at (height − margin) ×
- *  place / 100 from the picture's top, its margin 22 of 720. `vrH`: the picture's height; `vrB`: the room under it;
+ *  place / 100 from the picture's top, its margin 12 of 720 (sub-margin-y, as Harbor). `vrH`: the picture's height; `vrB`: the room under it;
  *  `bar`: the controls' height from the bottom (0 when hidden). The saved value is not changed. */
 export function liftedSubPos(pos: number, g: { vrH: number; vrB: number; bar: number }): number {
   const p = Math.round(clamp(pos, 0, 150)); if (!(g.bar > 0) || !(g.vrH > 0)) return p;
-  const room = g.vrH + Math.max(0, g.vrB) - g.bar - 10; const m = (g.vrH * 22) / 720;
+  const room = g.vrH + Math.max(0, g.vrB) - g.bar - 10; const m = (g.vrH * 12) / 720;
   return Math.min(p, Math.max(0, Math.floor((room / (g.vrH - m)) * 100)));
 }
 /** Rows that only take effect when the track is read again (mpv's sub-reload). */
@@ -38,7 +38,7 @@ export const RELOAD_ROWS = ['sub-vsfilter-bidi-compat'];
 export const mpvValue = (v: string | number | boolean): string => (typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v));
 
 /** The reader's mpv.conf lines that set a subtitle style («sub-…», «secondary-sub-…»), in order; the fonts folder and
- *  font provider stay the app's (subtitles never fall to the system's fonts). */
+ *  font provider stay the app's. */
 export function confStyleRows(conf: string | undefined): [string, string][] {
   const out: [string, string][] = [];
   for (const line of (conf ?? '').split('\n')) {
