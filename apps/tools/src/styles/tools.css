@@ -11,7 +11,7 @@ html.pc .view > :is(.topbar, .filter-chips) { padding-inline: max(var(--gut), ca
 html.pc .view > .filter-chips { padding-block: 4px 6px; }
 /* A mouse cannot swipe: on a computer the chip rows that scroll sideways on a phone wrap onto more lines. */
 html.pc :is(.chip-row.files-kinds, .filter-chips) { flex-wrap: wrap; overflow: visible; -webkit-mask: none; mask: none; }
-.topbar .title .count { margin-inline-start: 8px; font-size: 13px; color: var(--md-on-surface-dim); font-weight: 500; }
+.topbar .title .count { margin-inline-start: 8px; font-size: 13px; color: color-mix(in srgb, var(--md-on-surface-dim) 70%, var(--md-on-surface)); font-weight: 500; }
 
 /* Bottom navigation (phones) */
 .bottom-nav { position: fixed; inset-inline: 0; bottom: 0; z-index: 30; display: flex; justify-content: space-around; padding: 10px 8px calc(10px + var(--safe-bottom, 0px)); background: var(--md-surface-container); border-top: 1px solid color-mix(in srgb, var(--md-outline-variant) 40%, transparent); }
@@ -50,7 +50,7 @@ html.pc .fab { display: none; }
 .task-kind svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .task-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .task-name { font-weight: 600; font-size: 15px; color: var(--md-on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.task-line { font-size: 12.5px; color: var(--md-on-surface-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-line { font-size: 12.5px; color: color-mix(in srgb, var(--md-on-surface-dim) 70%, var(--md-on-surface)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* (D4/D4b: the line wraps between its parts instead of ending in «…» — the state, the sizes and the speed are never cut;
    on a narrow phone it may take a third line. A failure's reason, its first part, may wrap inside itself.) */
 .task-line { white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
