@@ -4358,6 +4358,7 @@ export const zh: Partial<Strings> = {
   musicRgOff: "关闭",
   musicRgTrack: "曲目",
   musicRgAlbum: "专辑",
+  musicRgLabel: "ReplayGain：{v}",
   musicQueue: "播放队列",
   musicOf: "第 {n} 首，共 {all} 首",
   musicFailed: "无法播放此曲目",

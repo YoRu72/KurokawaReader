@@ -4358,6 +4358,7 @@ export const ja: Partial<Strings> = {
   musicRgOff: "オフ",
   musicRgTrack: "トラック",
   musicRgAlbum: "アルバム",
+  musicRgLabel: "ReplayGain: {v}",
   musicQueue: "キュー",
   musicOf: "{n} / {all}",
   musicFailed: "この曲を再生できませんでした",

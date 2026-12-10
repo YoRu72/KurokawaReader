@@ -5438,6 +5438,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   musicRgOff: "Off",
   musicRgTrack: "Track",
   musicRgAlbum: "Album",
+  musicRgLabel: "ReplayGain: {v}",
   musicQueue: "Queue",
   musicOf: "{n} of {all}",
   musicFailed: "This track could not be played",

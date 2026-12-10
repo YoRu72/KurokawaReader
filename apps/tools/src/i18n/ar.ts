@@ -5433,6 +5433,7 @@ export const ar: Partial<Strings> = {
   musicRgOff: "متوقف",
   musicRgTrack: "المقطع",
   musicRgAlbum: "الألبوم",
+  musicRgLabel: "⁨ReplayGain⁩: {v}",
   musicQueue: "قائمة التشغيل",
   musicOf: "{n} من {all}",
   musicFailed: "تعذّر تشغيل هذا المقطع",

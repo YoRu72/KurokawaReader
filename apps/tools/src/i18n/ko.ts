@@ -4358,6 +4358,7 @@ export const ko: Partial<Strings> = {
   musicRgOff: "끔",
   musicRgTrack: "트랙",
   musicRgAlbum: "앨범",
+  musicRgLabel: "ReplayGain: {v}",
   musicQueue: "대기열",
   musicOf: "{n} / {all}",
   musicFailed: "이 곡을 재생할 수 없습니다",
