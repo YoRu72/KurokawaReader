@@ -254,8 +254,11 @@ applyChrome();
 const MINI = location.hash.startsWith('#/mini');
 // (The computer's screen translator over the screen: only its own view.)
 const OVERLAY = location.hash.startsWith('#/overlay');
+// (The player's subtitles window — the shell's kt-subpop.)
+const SUBPOP = location.hash.startsWith('#/subpop');
 if (MINI) { document.documentElement.classList.add('mini'); const { miniView } = await import('./views/mini'); app.replaceChildren(miniView()); }
 else if (OVERLAY) { const { overlayView } = await import('./views/overlay'); app.replaceChildren(overlayView()); }
+else if (SUBPOP) { const { subpopView } = await import('./views/subpop'); app.replaceChildren(subpopView()); }
 else {
   placeNav();
   // (The window's own bar: the Tauri shell has the page draw all of it, its buttons too — ui/winbar.ts, the Reader's —;

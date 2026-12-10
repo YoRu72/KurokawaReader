@@ -756,8 +756,23 @@ export function subtitlesPart(c: SubsCtx) {
       exportSrt: () => void (async () => { const cur = current; if (!cur?.cues.length) return; const { saveText } = await import('../native'); const nm = `${cur.name.replace(/\.(srt|ass|ssa|vtt)$/i, '')}.srt`; await saveText(nm, cuesToSrt(cur.cues), 'application/x-subrip'); toast(t('subSaved', { name: nm })); })(),
       searchAsk: async () => { const { parseFilename } = await import('../anime/anitomy'); const parsed = parseFilename(src.name); const s0 = await showMeta(); const pk = (await import('./subPacks')).packOf(s0.key); return { title: meta?.title ?? pk?.title ?? parsed.title ?? '', anilistId: meta?.anilistId, imdbId: meta?.imdbId, season: meta?.season ?? parsed.season, episode: meta?.episode ?? parsed.episode, videoName, showKey: s0.key, series: (meta?.season ?? parsed.season) !== undefined }; },
       loadFiles: loadPicked, fontsLine: (close) => fontsLine(close),
+      canPop: () => !!(window as unknown as { kurokawaTools?: { subpopOpen?: unknown } }).kurokawaTools?.subpopOpen, popOpen: () => !!pop?.open(), togglePop: () => togglePop(),
     };
     P0.openSubPanel(api, host, c.anchor?.() ?? null);
+  }
+  /** «Pop out subtitles» (pc/subPop.ts): the line now — mpv's own when mpv draws it, else the page's track — in the
+   *  shell's window; the subtitles in the picture hidden meanwhile. Made on first use. */
+  let pop: import('./pc/subPop').SubPop | null = null;
+  async function togglePop(): Promise<boolean> {
+    if (!pop) { const P = await import('./pc/subPop'); if (c.gone()) return false;
+      pop = P.subPop(() => {
+        const s0 = slotsNow()[0]; const mpvOn = !!mpv && s0?.k === 'mpv';
+        const text = mpvOn ? P.cueText(mpv!.subText()) : current ? cuesAt(current.cues, subTime(video.currentTime)).map((x) => P.cueText(x.text)).filter(Boolean).join('\n') : '';
+        const lang = mpvOn ? mpv!.tracks().find((x) => x.type === 'sub' && x.id === s0!.id)?.lang ?? null : current ? current.lang ?? langOfTrack(current) ?? null : null;
+        return { text, lang: lang || null, paused: video.paused };
+      }, (on) => { root.classList.toggle('kt-subpopped', on); if (mpv) { mpv.set('sub-visibility', on ? 'no' : 'yes'); mpv.set('secondary-sub-visibility', on ? 'no' : 'yes'); } }, () => window.dispatchEvent(new CustomEvent('kt-subpop')));
+    }
+    return pop.toggle();
   }
   /** (PLY2b) The Subtitles sheet holds the TRACKS only — those inside the video and those added (files, a pack, a search,
    *  the voice), each a square check box —, and the ways to add one; the gear beside its close button opens the
@@ -1096,7 +1111,7 @@ export function subtitlesPart(c: SubsCtx) {
   }
   return {
     /** (0.26.7) The window listeners let go when the player closes (a closed player is never kept alive by them). */
-    dispose(): void { liftWatch.disconnect(); window.removeEventListener('kt-fonts-ready', onFontsReady); releaseOnline?.(); releaseOnline = null; stopRetry?.(); stopRetry = null; },
+    dispose(): void { pop?.dispose(); pop = null; liftWatch.disconnect(); window.removeEventListener('kt-fonts-ready', onFontsReady); releaseOnline?.(); releaseOnline = null; stopRetry?.(); stopRetry = null; },
     get tracks() { return tracks; }, get current() { return current; }, get secondary() { return secondary; }, get ass() { return ass; }, get packFonts() { return packFonts; }, get fontReport() { return fontReport; }, fontCtx: () => fontCtx(current),
     get subDelay() { return subDelay; }, set subDelay(v: number) { subDelay = v; }, get subScale() { return subScale; }, speedNow, setTiming,
     /** The remembered timing at the start: put back at once only when it names no subtitle (an older memory). */

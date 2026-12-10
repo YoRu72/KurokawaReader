@@ -1,0 +1,4 @@
+/* «Pop out subtitles» (src/player/pc/subPop.ts): the subtitles in the picture hidden while the window shows them; the
+   head's button lit while it is open. Injected as text when first used. */
+.kt-player.kt-subpopped .kt-subs, .kt-player.kt-subpopped .kt-ass { visibility: hidden !important; }
+html.pc .kt-player.pcx .pcx-pop .pcx-pop-close.pcx-sp-popout.on { background: #fff; color: #000; }

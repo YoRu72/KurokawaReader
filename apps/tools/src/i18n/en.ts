@@ -5373,6 +5373,13 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   fnNotFree: "The original is not freely available",
   subNoSys: "Never use system fonts for subtitles",
   subNoSysHint: "A font only this device's system has, or a letter the subtitle's own fonts lack, is drawn in your subtitle font, then the app's own, never in a system font.",
+  subPopOut: "Pop out subtitles",
+  subPopHide: "Hide subtitles window",
+  subPopWaiting: "Waiting for the next line",
+  subPopLatest: "Jump to latest",
+  subPopExpand: "Expand",
+  subPopShrink: "Shrink",
+  subPopPaused: "Paused",
   // (DL1) END
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "Download season",

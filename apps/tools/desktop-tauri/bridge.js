@@ -433,6 +433,18 @@
     screenOcrLangs: function () { return call('kt_screen_ocr_langs'); },
     screenCaptionSize: function (o) { return call('kt_screen_caption', { o: obj(o) }); },
     onScreenCaption: function (cb) { return subscribe('kt:screenCaption', cb); },
+    /* the player's subtitles window (src-tauri/src/subpop.rs): subpopOpen() → true; subpopClose(); subpopPush({ text, lang,
+       paused }); subpopIsOpen() → bool; subpopReady() (the window listens); subpopSize({ big }); onSubpopCue(cb),
+       onSubpopReady(cb), onSubpopClosed(cb). */
+    subpopOpen: function () { return call('kt_subpop_open'); },
+    subpopClose: function () { return call('kt_subpop_close'); },
+    subpopPush: function (cue) { return call('kt_subpop_push', { cue: obj(cue) }); },
+    subpopIsOpen: function () { return call('kt_subpop_is_open'); },
+    subpopReady: function () { return call('kt_subpop_ready'); },
+    subpopSize: function (o) { return call('kt_subpop_size', { o: obj(o) }); },
+    onSubpopCue: function (cb) { return subscribe('kt:subpopCue', cb); },
+    onSubpopReady: function (cb) { return subscribe('kt:subpopReady', cb); },
+    onSubpopClosed: function (cb) { return subscribe('kt:subpopClosed', cb); },
     /* 0.21, device battery (this shell's own; src-tauri/src/battery.rs over apps/tools/core/kt-battery, GPL-3.0-or-later):
        batteryList() → { available, reason?, now, devices: [{ key, name, kind, brand, connection, source, vid, pid,
        merged, status, reading, lastGood, checkedAt }], settings, system: { autostart: 'yes' | 'notYet', tray } } (the

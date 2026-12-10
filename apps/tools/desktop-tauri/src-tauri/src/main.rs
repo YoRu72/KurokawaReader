@@ -87,6 +87,7 @@ mod vtselftest;
 // capture by each system's own facility; the rules in kt-core's screenlogic.rs.)
 mod screencap;
 mod screentr;
+mod subpop;
 // (Stage P9: the hand-over from the Electron build — its reading half, the engine's files carried before aria2c starts,
 // CI's hand-over check (KTH_SELFTEST); kt-core's handoverlogic.rs decides.)
 mod handover;
@@ -333,6 +334,12 @@ fn main() {
             vtselftest::kt_selftest_vt,
             // (Screen translator.)
             screentr::kt_screen_config,
+            subpop::kt_subpop_open,
+            subpop::kt_subpop_close,
+            subpop::kt_subpop_push,
+            subpop::kt_subpop_is_open,
+            subpop::kt_subpop_ready,
+            subpop::kt_subpop_size,
             screentr::kt_screen_status,
             screentr::kt_screen_action,
             screentr::kt_screen_job,

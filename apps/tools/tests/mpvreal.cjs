@@ -358,7 +358,10 @@ function assFontsSection(file, name) {
     const inkH = (f) => { const A = L.readPng(f), P = L.readPng(plain.f); let top = A.h, bot = -1; for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const i = (y * A.w + x) * A.ch; if (Math.abs(A.px[i] - P.px[i]) > 60) { if (y < top) top = y; if (y > bot) bot = y; break; } } return { top, bot, h: bot - top + 1 }; };
     const i32 = inkH(s32.f), i55 = inkH(s55.f);
     ok(`Harbor: a plain line at sub-font-size 32 is about 32/55 of mpv's default height (${i32.h} px of ${i55.h}) and sits lower (margin 12)`, Math.abs(i32.h / i55.h - 32 / 55) < 0.12 && i32.bot > i55.bot, [i32, i55]);
-    evid('size-harbor-32.png', s32.f); evid('size-mpv-55.png', s55.f); }
+    evid('size-harbor-32.png', s32.f); evid('size-mpv-55.png', s55.f);
+    // (The subtitles window — pc/subPop.ts — hides mpv's own drawing, sub-visibility=no, and reads sub-text: still the line.)
+    let got = null; await render('subtext-hidden', srtF, harbor, { args: [...hb, '--sub-visibility=no'], after: async (pl, r) => { await r.raw(['seek', '2', 'absolute', 'exact']); await landed(r, 2); got = await r.getStr('sub-text'); } });
+    ok('subtitles window: with sub-visibility=no mpv still gives the line as sub-text', got === 'HHHH', got); }
   // a font changed while playing (fontChangeWrites: the family, then the folder respelled → the renderer rebuilt)
   { const ch = await render('font-changed', assFile('missing3.ass', 'No Such Font Zz', AR), SE.fontOpenOptions('Inter', fontsDir, false, true), { after: async (pl, r) => { await r.raw(['seek', '2', 'absolute', 'exact']); await landed(r, 2); await r.cmd('screenshot-to-file', path.join(TMP, 'font-before-change.png'), 'subtitles'); for (const [n, v] of SE.fontChangeWrites(UTHMAN, fontsDir, false, true)) await pl.mpvSet({ name: n, value: v }).catch(() => undefined); await sleep(200); } });
     ok('font change while playing: every write taken', ch.failed.length === 0, ch.failed);

@@ -5368,6 +5368,13 @@ export const ar: Partial<Strings> = {
   fnNotFree: "الخطُّ الأصلي غير متاح مجانًا",
   subNoSys: "عدم استعمال خطوط النظام في الترجمة أبدًا",
   subNoSysHint: "الخطُّ الذي لا يوجد إلا في نظام هذا الجهاز، أو الحرفُ الذي تخلو منه خطوطُ الترجمة نفسها، يُرسَم بخطِّ الترجمة الذي اخترتَه ثم بخطِّ التطبيق، ولا يُرسَم بخطٍّ من خطوط النظام أبدًا.",
+  subPopOut: "الترجمة في نافذة مستقلة",
+  subPopHide: "إخفاء نافذة الترجمة",
+  subPopWaiting: "في انتظار السطر التالي",
+  subPopLatest: "الانتقال إلى الأحدث",
+  subPopExpand: "تكبير",
+  subPopShrink: "تصغير",
+  subPopPaused: "متوقف مؤقتًا",
   // (DL1) END
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "تنزيل الموسم",

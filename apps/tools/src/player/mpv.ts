@@ -72,6 +72,8 @@ export interface MpvControl {
   /** (runAss.ts) A plain track drawn instead from its per-run ASS: added, kept out of tracks(), and chosen in its place;
    *  while it is on, sub-ass-override=force so the reader's plain style applies. `rawSid`: mpv's own sid. */
   addRunsFor(ass: string, orig: MpvTrack): void; rawSid(): number;
+  /** The line mpv shows now (its sub-text; '' between lines) — the subtitles window's. */
+  subText(): string;
   /** (PLY2) The subtitle tracks on in mpv's two slots as mpv says them (0: none). */
   sid(): number; secondarySid(): number;
   /** Let go; resolved once mpv has (a stream it read can then be ended). */
@@ -86,7 +88,7 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
   /** A seek asked by the page and not finished yet (mpv's «restart» ends it): its target, and when it was asked. */
   let seekTo: number | null = null, seekAt = 0;
   let time = 0, duration = NaN, paused = true, speed = opts.speed ?? 1, volume = 1, muted = false, ended = false, cache = 0, w = 0, h = 0, ready = 0, waiting = false, seeking = false;
-  let error: { code: number; message: string } | null = null; let tracks: MpvTrack[] = []; let tracksKnown = false; let sidNow = 0; let secNow = 0; let lastTime = 0; let rateNow = 200; let loaded = false; const trackFns: (() => void)[] = [];
+  let error: { code: number; message: string } | null = null; let tracks: MpvTrack[] = []; let tracksKnown = false; let sidNow = 0; let subTextNow = ''; let secNow = 0; let lastTime = 0; let rateNow = 200; let loaded = false; const trackFns: (() => void)[] = [];
   const fire = (type: string) => el.dispatchEvent(new Event(type));
   const set = (name: string, value: string | number | boolean) => { void p.mpvSet({ name, value: typeof value === 'boolean' ? (value ? 'yes' : 'no') : String(value) }).catch(() => undefined); };
   const command = (...args: string[]) => { void p.mpvCommand({ args }).catch(() => undefined); };
@@ -137,6 +139,7 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
       case 'volume': if (typeof v === 'number') { volume = Math.max(0, v / 100); fire('volumechange'); } break;
       case 'mute': if (typeof v === 'boolean') { muted = v; fire('volumechange'); } break;
       case 'eof-reached': if (v === true && !ended) { ended = true; paused = true; fire('ended'); } else if (v === false) ended = false; break;
+      case 'sub-text': subTextNow = typeof v === 'string' ? v : ''; break;
       case 'demuxer-cache-time': if (typeof v === 'number') { cache = v; fire('progress'); } break;
       // (PLY2) mpv's own word on which subtitles are on: the sheet mirrors it.
       case 'sid': case 'secondary-sid': { const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : 0; if (e.prop === 'sid') { sidNow = n; runOverride(); } else secNow = n; for (const f of trackFns) f(); fire('tracks'); break; }
@@ -190,7 +193,7 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
   });
   const control: MpvControl = {
     tracks: () => (runOf.size ? tracks.filter((x) => !runOf.has(x.id)).map((x) => (x.type === 'sub' && forRun(x.id) === sidNow && sidNow ? { ...x, selected: true } : x)) : tracks),
-    rawSid: () => sidNow,
+    rawSid: () => sidNow, subText: () => subTextNow,
     addRunsFor: (ass, orig) => { const file = `memory://${ass}`; runPending = { file, orig: orig.id }; command('sub-add', file, 'select', orig.title ?? '', ...(orig.lang ? [orig.lang] : [])); },
     tracksKnown: () => tracksKnown,
     sid: () => (runOf.get(sidNow) ?? sidNow) || (tracks.find((x) => x.type === 'sub' && x.selected && x.id !== secNow && !runOf.has(x.id))?.id ?? 0), secondarySid: () => secNow,

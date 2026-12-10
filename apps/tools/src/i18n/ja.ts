@@ -4293,6 +4293,13 @@ export const ja: Partial<Strings> = {
   fnNotFree: "元のフォントは無料で入手できません",
   subNoSys: "字幕にシステムフォントを使わない",
   subNoSysHint: "この端末のシステムにしかないフォントや、字幕のフォントにない文字は、選んだ字幕フォント、次にアプリのフォントで表示し、システムフォントでは表示しません。",
+  subPopOut: "字幕を別ウィンドウで表示",
+  subPopHide: "字幕ウィンドウを隠す",
+  subPopWaiting: "次の行を待っています",
+  subPopLatest: "最新へ移動",
+  subPopExpand: "拡大",
+  subPopShrink: "縮小",
+  subPopPaused: "一時停止中",
   // (DL1) END
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "シーズンをダウンロード",

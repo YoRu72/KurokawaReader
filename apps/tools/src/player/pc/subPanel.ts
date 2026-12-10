@@ -35,6 +35,8 @@ export interface SubPanelHost {
   canTranslate(): boolean; translate(target: string, keep: boolean, status: HTMLElement): void; exportSrt(): void;
   searchAsk(): Promise<SearchAsk>; loadFiles(files: { name: string; bytes: Uint8Array }[], lang?: string): Promise<boolean>;
   fontsLine(close: () => void): HTMLElement;
+  /** «Pop out subtitles» (pc/subPop.ts): here (the computer's shell), open now, and the switch. */
+  canPop(): boolean; popOpen(): boolean; togglePop(): Promise<boolean>;
 }
 type Mode = 'tracks' | 'search' | 'pack' | 'found' | 'translate';
 const ALL = '__all__';
@@ -97,7 +99,9 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
     syncMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); syncMenu.hidden = true; syncBtn.focus(); } }, true);
     const look = h('button', { type: 'button', class: 'pcx-pop-close', 'aria-label': t('psAppearance'), title: t('psAppearance'), onclick: () => { pop.close(); host.openStyleBar(); } }, pcIcon('palette', 17, 2));
     const close = h('button', { type: 'button', class: 'pcx-pop-close', 'aria-label': t('close'), onclick: () => pop.close() }, pcIcon('x', 15, 2.2));
-    const head = h('header', { class: 'pcx-sp-head' }, h('div', { class: 'pcx-am-name' }, h('span', { dir: 'auto' }, t('navSubs')), count), h('div', { class: 'pcx-sp-tools' }, h('div', { class: 'pcx-sp-syncwrap' }, syncBtn, syncMenu), look, close));
+    const popBtn = host.canPop() ? h('button', { type: 'button', class: 'pcx-pop-close pcx-sp-popout' + (host.popOpen() ? ' on' : ''), 'aria-pressed': String(host.popOpen()), 'aria-label': host.popOpen() ? t('subPopHide') : t('subPopOut'), title: host.popOpen() ? t('subPopHide') : t('subPopOut'),
+      onclick: () => { void host.togglePop().then((on) => { popBtn!.classList.toggle('on', on); popBtn!.setAttribute('aria-pressed', String(on)); popBtn!.title = popBtn!.ariaLabel = on ? t('subPopHide') : t('subPopOut'); }); } }, pcIcon('captions', 16, 2)) : null;
+    const head = h('header', { class: 'pcx-sp-head' }, h('div', { class: 'pcx-am-name' }, h('span', { dir: 'auto' }, t('navSubs')), count), h('div', { class: 'pcx-sp-tools' }, h('div', { class: 'pcx-sp-syncwrap' }, syncBtn, syncMenu), look, ...(popBtn ? [popBtn] : []), close));
     // ---- the columns
     const rail = h('nav', { class: 'pcx-sp-rail', 'aria-label': t('psLanguages') });
     const mid = h('section', { class: 'pcx-sp-mid' }); const side = h('aside', { class: 'pcx-sp-side' });

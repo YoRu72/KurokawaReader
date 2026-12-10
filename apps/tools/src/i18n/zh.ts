@@ -4293,6 +4293,13 @@ export const zh: Partial<Strings> = {
   fnNotFree: "原字体无法免费获取",
   subNoSys: "字幕从不使用系统字体",
   subNoSysHint: "只有本设备系统才有的字体，或字幕自身字体缺少的字符，会用你选的字幕字体绘制，其次用应用自带的字体，绝不用系统字体。",
+  subPopOut: "在单独窗口中显示字幕",
+  subPopHide: "隐藏字幕窗口",
+  subPopWaiting: "等待下一行",
+  subPopLatest: "跳到最新",
+  subPopExpand: "放大",
+  subPopShrink: "缩小",
+  subPopPaused: "已暂停",
   // (DL1) END
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "下载整季",

@@ -4293,6 +4293,13 @@ export const ko: Partial<Strings> = {
   fnNotFree: "원래 글꼴은 무료로 구할 수 없습니다",
   subNoSys: "자막에 시스템 글꼴을 쓰지 않기",
   subNoSysHint: "이 기기의 시스템에만 있는 글꼴이나 자막 글꼴에 없는 글자는 고른 자막 글꼴, 그다음 앱의 글꼴로 그리며 시스템 글꼴로는 그리지 않습니다.",
+  subPopOut: "자막을 별도 창으로 보기",
+  subPopHide: "자막 창 숨기기",
+  subPopWaiting: "다음 줄을 기다리는 중",
+  subPopLatest: "최신으로 이동",
+  subPopExpand: "크게",
+  subPopShrink: "작게",
+  subPopPaused: "일시 정지됨",
   // (DL1) END
   // (SDL) Download season (src/views/seasonPackSheet.ts)
   sdlTitle: "시즌 다운로드",
