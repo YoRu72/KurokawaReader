@@ -37,7 +37,7 @@ export function notifPanel(anchor: HTMLElement): void {
 }
 export async function notifPage(v: HTMLElement, signal: AbortSignal): Promise<void> {
   if (!al.linked()) { navigate('/anime?tab=user', true); return; }
-  const host = h('div'); v.append(pageTop(t('apNotifications')), h('div', { class: 'body ap-page' }, host)); loadNotifs(host, signal);
+  const host = h('div'); v.append(pageTop(t('apNotifications')), h('div', { class: 'body' }, h('div', { class: 'ap-page' }, host))); loadNotifs(host, signal);
 }
 
 /* ---------------------------------------------------------------- compare */
@@ -49,7 +49,7 @@ function ring(p: number | null): HTMLElement {
 export async function comparePage(v: HTMLElement, name: string, signal: AbortSignal): Promise<void> {
   const me = al.user(); if (isPc()) v.classList.add('ap-pc');
   if (!me) { navigate('/anime?tab=user', true); return; }
-  const host = h('div'); v.append(pageTop(t('apCompareTitle'), `${me.name} · ${name}`), h('div', { class: 'body ap-page apc' }, host));
+  const host = h('div'); v.append(pageTop(t('apCompareTitle'), `${me.name} · ${name}`), h('div', { class: 'body' }, h('div', { class: 'ap-page apc' }, host)));
   type Both = { gone?: 'private' | 'missing'; mine?: P.PLists; theirs?: P.PLists; user?: P.PUser };
   netLoad<Both>({ host, signal, key: `alp:c:${name.toLowerCase()}`, empty: (x) => !!x.gone,
     ask: async (net) => { try { const user = await P.userProfile(name, net); const [mine, theirs] = await Promise.all([P.userList(me.id, net), P.userList(user.id, net)]); return { user, mine, theirs }; } catch (e) { const k = P.missingKind(e); if (k) return { gone: k }; throw e; } },

@@ -6021,7 +6021,7 @@ export const ar: Partial<Strings> = {
   apRemoveFav: "أزله من المفضّلة",
   apOrderSaved: "حُفظ الترتيب",
   apNoStats: "لا إحصاءات بعد",
-  apDaysHours: "{d} ي {h} س",
+  apDaysHours: "{d} يوم و{h} ساعة",
   apSortedBy: "مرتّب",
   apWritePost: "اكتب منشورًا…",
   apPost: "انشر",

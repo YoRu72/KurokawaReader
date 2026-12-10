@@ -111,10 +111,12 @@ export function statsSection(c: Ctx, host: HTMLElement): void {
 function svgBars(vals: number[], top: number, labels: string[], label: string): SVGElement {
   const W = 320, H = 120, bw = W / vals.length; const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H + 16}`); svg.setAttribute('class', 'aps-svg'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', label);
-  vals.forEach((v, i) => {
-    const hh = Math.max(2, (v / top) * H); const r = document.createElementNS(ns, 'rect');
+  const rtl = document.documentElement.dir === 'rtl';
+  vals.forEach((v, j) => {
+    const i = rtl ? vals.length - 1 - j : j;
+    const hh = Math.max(2, (v / top) * H); void i; const r = document.createElementNS(ns, 'rect');
     r.setAttribute('x', String(i * bw + bw * 0.18)); r.setAttribute('y', String(H - hh)); r.setAttribute('width', String(bw * 0.64)); r.setAttribute('height', String(hh)); r.setAttribute('rx', '2'); svg.append(r);
-    if (i % 2 === 0) { const tx = document.createElementNS(ns, 'text'); tx.setAttribute('x', String(i * bw + bw / 2)); tx.setAttribute('y', String(H + 13)); tx.setAttribute('text-anchor', 'middle'); tx.textContent = labels[i]; svg.append(tx); }
+    if (j % 2 === 0) { const tx = document.createElementNS(ns, 'text'); tx.setAttribute('x', String(i * bw + bw / 2)); tx.setAttribute('y', String(H + 13)); tx.setAttribute('text-anchor', 'middle'); tx.textContent = labels[j]; svg.append(tx); }
   });
   return svg;
 }

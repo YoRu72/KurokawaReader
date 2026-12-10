@@ -7,7 +7,7 @@ import { navigate } from '../router';
 import { openExternal } from '../native';
 import * as al from '../anilist';
 import * as P from '../anime/alProfile';
-import { keep, cached } from '../anime/listCache';
+import { keep, cached, stale } from '../anime/listCache';
 import { netLoad, failBlock } from './animeNet';
 import { cover, ava, bidi, ago, num, ic, isPc, styles, type Ctx } from './aniProfileUi';
 import { actLine, pageTop } from './aniProfile';
@@ -68,17 +68,19 @@ export function activitySection(c: Ctx, host: HTMLElement): void {
       box.replaceChildren(...(v.items.length ? v.items.map((a) => activityCard(a)) : [h('p', { class: 'ap-empty' }, t('apNoActivity'))]), more);
     } });
   };
-  const compose = c.me ? composer(() => { scope = 'user'; drawScopes(); const k = P.actKey(u.id, 'user'); const had = cached<{ items: P.PActivity[]; hasNext: boolean }>(k); if (had) keep(k, had.v); load(); }) : null;
+  // (Posted — or kept to send —: shown at the top at once; the feed asked again behind it.)
+  const compose = c.me ? composer((text) => { scope = 'user'; drawScopes(); const me = al.user(); const a: P.PActivity = { id: -Date.now(), kind: 'text', createdAt: Date.now() / 1000, likes: 0, liked: false, replyCount: 0, replies: [], user: { id: me?.id ?? 0, name: me?.name ?? '', avatar: me?.avatar }, text };
+    const k = P.actKey(u.id, 'user'); const had = cached<{ items: P.PActivity[]; hasNext: boolean }>(k); if (had) keep(k, { ...had.v, items: [a, ...had.v.items] }); stale(k); load(); }) : null;
   drawScopes(); load();
   const side = c.pc && u.favs.anime.length ? h('aside', { class: 'apa-side' }, h('div', { class: 'ap-block-h' }, h('h2', null, t('apFavourites')), h('button', { type: 'button', class: 'see', onclick: () => c.go('favourites') }, t('apSeeAll'))), h('div', { class: 'ap-strip' }, ...u.favs.anime.slice(0, 6).map((m) => h('button', { type: 'button', 'aria-label': m.name, onclick: () => navigate(`/anime/${m.id}`) }, cover(m))))) : null;
   host.replaceChildren(h('div', { class: 'apa-layout' }, h('div', null, compose, scopes, feed), side));
 }
 /** Write a post (one's own page): sent now, or kept and sent later — never twice. */
-function composer(posted: () => void): HTMLElement {
+function composer(posted: (text: string) => void): HTMLElement {
   const me = al.user();
   const ta = h('textarea', { dir: 'auto', placeholder: t('apWritePost'), 'aria-label': t('apWritePost'), rows: 1 }) as HTMLTextAreaElement;
   const btn = h('button', { type: 'button', class: 'btn ap-follow', onclick: () => { const text = ta.value.trim(); if (!text) { ta.focus(); return; } btn.setAttribute('disabled', '');
-    void P.change({ k: 'post', text, tag: String(Date.now()) }).then((r) => { ta.value = ''; toast(r.sent ? t('apPosted') : t('apKeptForLater')); posted(); }, (e) => toast(errText(e), 'error', 6000)).finally(() => btn.removeAttribute('disabled')); } }, ic('send'), t('apPost'));
+    void P.change({ k: 'post', text, tag: String(Date.now()) }).then((r) => { ta.value = ''; toast(r.sent ? t('apPosted') : t('apKeptForLater')); posted(text); }, (e) => toast(errText(e), 'error', 6000)).finally(() => btn.removeAttribute('disabled')); } }, ic('send'), t('apPost'));
   return h('div', { class: 'apa-compose' }, ava(me ? { name: me.name, avatar: me.avatar } : null), ta, btn);
 }
 
@@ -127,5 +129,5 @@ function finder(done?: () => void): HTMLElement {
 export function findUserDialog(): void { styles(); const sh = openSheet(t('apFindUser'), t('close')); sh.el.classList.add('ap-find'); sh.body.append(finder(() => sh.close())); }
 export async function findUserPage(v: HTMLElement): Promise<void> {
   if (isPc()) v.classList.add('ap-pc');
-  v.append(pageTop(t('apFindUser')), h('div', { class: 'body ap-page' }, finder()));
+  v.append(pageTop(t('apFindUser')), h('div', { class: 'body' }, h('div', { class: 'ap-page' }, finder())));
 }

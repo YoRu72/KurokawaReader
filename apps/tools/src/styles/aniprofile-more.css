@@ -66,9 +66,10 @@
 .ap-user-row .btn { height: 38px; padding: 0 16px; font-size: 13.5px; flex: 0 0 auto; }
 .apu-search { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px; border-radius: 26px; background: var(--md-surface-container-high); box-shadow: inset 0 0 0 2px var(--md-on-surface-variant); margin: 8px 0 12px; }
 .apu-search svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; flex: 0 0 auto; }
-.apu-search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--md-on-surface); font: inherit; font-size: 16px; }
+.apu-search input { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0; box-shadow: none; -webkit-appearance: none; appearance: none; outline: 0; color: var(--md-on-surface); font: inherit; font-size: 16px; }
 .apu-h { display: flex; align-items: center; justify-content: space-between; color: var(--md-on-surface-dim); font-size: 13px; font-weight: 600; margin: 10px 0 2px; }
 .apu-h button { color: var(--md-on-surface-variant); font-size: 13px; padding: 6px 0; }
+.ap-pc .ap-page.apc { max-width: 1200px; }
 .ap-page { padding: 0 16px 40px; max-width: 760px; width: 100%; margin: 0 auto; }
 .sheet.ap-find { width: min(520px, calc(100vw - 32px)); }
 /* reviews */

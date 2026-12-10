@@ -303,7 +303,8 @@ export async function change(o: Op): Promise<{ sent: boolean; v?: unknown }> {
   try { const v = await send(o); return { sent: true, v }; }
   catch (e) {
     // (A post that may have reached AniList is not sent again by itself: it would show twice.)
-    if (al.maybeSent(e)) throw e;
+    // (Offline, it never left the device: kept like any other change.)
+    if (al.maybeSent(e) && al.faultKind(e) !== 'offline') throw e;
     if (al.isLater(e) || al.isAuth(e)) { queueOp(o); return { sent: false }; }
     throw e;
   }
@@ -317,7 +318,7 @@ export async function flushOps(): Promise<void> {
   try {
     for (const o of v) {
       try { await send(o); sent.add(JSON.stringify(o)); }
-      catch (e) { if (al.isAuth(e)) break; if (al.isLater(e) && !al.maybeSent(e)) more = true; else sent.add(JSON.stringify(o)); }
+      catch (e) { if (al.isAuth(e)) break; if (al.isLater(e) && (!al.maybeSent(e) || al.faultKind(e) === 'offline')) more = true; else sent.add(JSON.stringify(o)); }
     }
     // (What was made while these went stays: only what was sent, or refused for good, is taken off.)
     keepOps(pendingOps().filter((x) => !sent.has(JSON.stringify(x))));
