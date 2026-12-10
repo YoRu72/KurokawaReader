@@ -1558,6 +1558,7 @@ html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
 .kt-audiolist { display: grid; gap: 6px; margin-bottom: 8px; }
 /* (The delay's value as wide as «−100.0 s» from the start: its hint never rewraps under a moving thumb.) */
 .kt-vs-audiodelay .kt-vs-val { min-width: 5.6em; justify-content: center; text-align: center; }
+.kt-vs-audiodelay .kt-vs-reset[hidden] { display: inline-flex; visibility: hidden; } /* (its room kept: the hint below the label would wrap when it shows, and the slider would jump mid-drag) */
 .kt-audiorow { min-height: 56px; gap: 12px; border-radius: 14px; background: var(--md-surface-container-high); }
 .kt-audiorow.on { background: color-mix(in srgb, var(--md-primary-container) 55%, transparent); }
 .kt-audiorow > .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
