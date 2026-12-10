@@ -23,7 +23,7 @@ function entriesOf(u) {
   for (let k = 0; k < n; k++) {
     const i = (k + u.seed) % TITLES.length; const m = media(i); const st = STATUSES[k % 6 === 5 ? 5 : k % 5];
     const eps = m.episodes; const progress = st === 'COMPLETED' ? eps : st === 'PLANNING' ? 0 : Math.max(1, Math.min(eps - 1, (k * 3) % (eps || 12)));
-    const score10 = st === 'PLANNING' ? 0 : [9, 8, 7.5, 8.5, 6.5, 7, 9.5, 6, 8, 5.5][(k + u.seed) % 10];
+    const score10 = st === 'PLANNING' ? 0 : Math.max(1, Math.min(10, [9, 8, 7.5, 8.5, 6.5, 7, 9.5, 6, 8, 5.5][i % 10] + (u.id === 9001 ? 0 : [0, 0.5, -1, 1, -0.5][k % 5])));
     out.push({ id: u.id * 100 + k, mediaId: m.id, status: st, score10, progress, repeat: k % 7 === 0 ? 1 : 0, private: false, hiddenFromStatusLists: false, notes: k === 0 ? 'The station episode again. Still the best one.' : null, updatedAt: NOW - k * 9000, startedAt: st === 'PLANNING' ? { year: null, month: null, day: null } : { year: 2026, month: 1 + (k % 11), day: 1 + (k % 27) }, completedAt: st === 'COMPLETED' ? { year: 2026, month: 2 + (k % 10), day: 3 + (k % 25) } : { year: null, month: null, day: null }, custom: k % 4 === 0 && u.id === 9001 ? ['Train shows'] : [], media: m });
   }
   return out;

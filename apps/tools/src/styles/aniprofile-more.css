@@ -97,6 +97,6 @@ html[dir='rtl'] .apc-ring svg { transform: rotate(-90deg) scaleY(-1); }
 .apc-col { background: var(--ap-card); border-radius: var(--sh-lg); padding: 12px 14px; min-width: 0; }
 .apc-col h2 { font-size: 14px; margin: 0 0 6px; display: flex; justify-content: space-between; } .apc-col h2 small { color: var(--md-on-surface-dim); font-weight: 500; }
 .apc-item { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
-.apc-item .ap-cover { width: 28px; border-radius: 6px; } .apc-item .tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.apc-item .ap-cover { width: 28px; border-radius: 6px; } .apc-item .tt { text-align: start; color: inherit; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
 .apc-item .btn { height: 32px; padding: 0 12px; font-size: 12.5px; }
 .ap-view:not(.ap-pc) .apc-col { background: none; padding: 0; }
