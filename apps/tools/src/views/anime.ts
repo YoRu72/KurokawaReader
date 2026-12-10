@@ -59,14 +59,25 @@ export const fmtFormat = (f: string): string => ({ TV: 'TV', TV_SHORT: t('format
 const aheadPages = new Map<string, { at: number; v: { media: Anime[]; hasNext: boolean } }>();
 const aheadPage = (k: string): { media: Anime[]; hasNext: boolean } | undefined => { const e = aheadPages.get(k); if (!e) return undefined; if (Date.now() - e.at > 10 * 60000) { aheadPages.delete(k); return undefined; } return e.v; };
 
+/** (AniList profiles) A page drawn by views/aniProfile.ts once it is here. */
+function profileHost(tab: string, q?: string): HTMLElement & { dispose?: () => void } {
+  const v = h('div', { class: 'view' }) as HTMLElement & { dispose?: () => void }; let inner: (HTMLElement & { dispose?: () => void }) | null = null; let gone = false;
+  v.dispose = () => { gone = true; inner?.dispose?.(); };
+  void import('./aniProfile').then((m) => { if (gone) return; inner = m.profileRoute(tab, q); v.append(inner); });
+  return v;
+}
+/** The AniList avatar at the end of the top bar, filled by views/aniProfile.ts. */
+const avatarSlot = (): HTMLElement => { const b = h('button', { type: 'button', class: 'al-ava-btn' }) as HTMLButtonElement; void import('./aniProfile').then((m) => m.mountAvatar(b)); return b; };
+const PROFILE_TABS = ['user', 'notifs', 'finduser', 'compare'];
 export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.SearchFilters>): HTMLElement & { dispose?: () => void } {
+  if (tab && PROFILE_TABS.includes(tab)) return profileHost(tab, q);
   // (A computer has one search field, in the tab row; the phone keeps its Search tab and no field there.)
   const pc = document.documentElement.classList.contains('pc'); const bar = pc ? toolbarSearch('anime') : null;
   const stored = localStorage.getItem(TAB_KEY) as AnimeTab | null;
   let current: AnimeTab = tab ?? ((pc && stored === 'search' ? null : stored) ?? 'discover');
   const body = h('div', { class: 'body anime-body' });
   const chips = h('div', { class: 'chips filter-chips' });
-  const root = h('div', { class: 'view anime-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navAnime'))), h('div', { class: 'topbar-actions' }, iconButton('puzzle', t('animeProviders'), () => navigate('/settings/anime')))), chips, body) as HTMLElement & { dispose?: () => void };
+  const root = h('div', { class: 'view anime-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navAnime'))), h('div', { class: 'topbar-actions' }, iconButton('puzzle', t('animeProviders'), () => navigate('/settings/anime')), avatarSlot())), chips, body) as HTMLElement & { dispose?: () => void };
   const TABS: [AnimeTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ...(pc ? [] : [['search', t('search'), 'search'] as [AnimeTab, string, string]]), ['season', t('animeSeason'), 'calendar'], ['schedule', t('animeSchedule'), 'clock'], ['list', t('animeMyList'), 'bookmark'], ...(nativePlatform() === 'android' || nativePlatform() === 'desktop' ? [['library', t('animeLibrary'), 'folder'] as [AnimeTab, string, string]] : []), ...(al.linked() ? [['diary', t('animeDiary'), 'chart'] as [AnimeTab, string, string]] : [])];
   let timer = 0; let token = 0;
   const drawChips = () => chips.replaceChildren(...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), 'aria-pressed': String(current === k), onclick: () => { current = k; localStorage.setItem(TAB_KEY, k); navigate(`/anime?tab=${k}`, true); draw(); } }, icon(ic), label)), ...(bar ? [bar.el] : []));

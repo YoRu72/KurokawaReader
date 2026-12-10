@@ -27,7 +27,8 @@ export type ScoreFormat = 'POINT_100' | 'POINT_10_DECIMAL' | 'POINT_10' | 'POINT
 export type Season = 'WINTER' | 'SPRING' | 'SUMMER' | 'FALL';
 export interface AlUser { id: number; name: string; avatar?: string; scoreFormat: ScoreFormat }
 export interface AlDate { year?: number | null; month?: number | null; day?: number | null }
-export interface AlEntry { id?: number; status: AlStatus; progress: number; score: number; startedAt?: AlDate; completedAt?: AlDate }
+export interface AlEntry { id?: number; status: AlStatus; progress: number; score: number; startedAt?: AlDate; completedAt?: AlDate;
+  /** (Profile's entry editor) sent only when set. */ repeat?: number; notes?: string; private?: boolean; hiddenFromStatusLists?: boolean }
 export interface Airing { airingAt: number; episode: number }
 export interface Anime {
   id: number; idMal?: number;
@@ -49,7 +50,14 @@ export interface Anime {
 export function token(): string { try { return localStorage.getItem(TOKEN_KEY) ?? ''; } catch { return ''; } }
 export function user(): AlUser | null { try { return JSON.parse(localStorage.getItem(USER_KEY) ?? 'null') as AlUser | null; } catch { return null; } }
 export const linked = (): boolean => !!token() && !!user();
-export function unlink(): void { try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(USER_KEY); } catch { /* private mode */ } }
+export function unlink(): void { try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(USER_KEY); localStorage.removeItem(EXPIRED_KEY); } catch { /* private mode */ } }
+// (A sign-in AniList no longer takes: the token let go, but who it was kept — the avatar shows the sign-in as ended and
+// asks again (views/aniProfile.ts); the changes waiting to be sent stay queued until then.)
+const EXPIRED_KEY = 'kt.anilist.expired';
+export function expired(): AlUser | null { try { return JSON.parse(localStorage.getItem(EXPIRED_KEY) ?? 'null') as AlUser | null; } catch { return null; } }
+function expire(): void { const u = user(); unlink(); if (u) try { localStorage.setItem(EXPIRED_KEY, JSON.stringify(u)); } catch { /* full */ } window.dispatchEvent(new Event('kt-al-account')); }
+/** The sign-in was refused (it ended): what was being sent is kept, not dropped. */
+export const isAuth = (e: unknown): boolean => faultKind(e) === 'auth';
 /** Where the user signs in: AniList shows the token in the address it ends on when the client's redirect is its pin page. */
 /** The sign-in page: the user's own API client, else the app's (see views/anilistLink). */
 export function authUrl(): string { const id = getSettings().anilistClientId.trim() || BUILTIN_CLIENT; return `https://anilist.co/api/v2/oauth/authorize?client_id=${encodeURIComponent(id)}&response_type=token`; }
@@ -71,7 +79,7 @@ export const retryAfterOf = (e: unknown): number | undefined => (e as { retryAft
  *  screens show a quiet «Updating…», never a countdown; `prio`: 0 the user's own action, 1 a screen, 2 background. */
 export interface Net { signal?: AbortSignal; onWait?: (secs: number) => void; quick?: boolean; prio?: number; /** Tries at most (a list entry's save: one — refused, it is kept and sent later). */ tries?: number }
 /** Why a request failed, in a word the screens say in plain language (none: the catalogue's own message is shown). */
-export type FaultKind = 'offline' | 'timeout' | 'cut' | 'busy' | 'server' | 'bad' | 'cancelled';
+export type FaultKind = 'offline' | 'timeout' | 'cut' | 'busy' | 'server' | 'bad' | 'cancelled' | 'auth';
 export const faultKind = (e: unknown): FaultKind | undefined => (e as { kind?: FaultKind })?.kind;
 import { isLimited } from './anime/rateQueue';
 export { isLimited };
@@ -124,7 +132,7 @@ export async function gql<T>(query: string, variables: Record<string, unknown> =
     if (json.errors?.length) {
       const e = json.errors[0];
       if (e.status === 429) { alQueue.pause(60000); throw requeue(later('AniList: busy', 60, false, 'busy')); }
-      if ((e.status === 400 && /invalid token|unauthorized/i.test(e.message)) || r.status === 401) unlink();
+      if (auth && tk2 && ((e.status === 400 && /invalid token|unauthorized/i.test(e.message)) || r.status === 401)) { expire(); throw fault('auth', e.message); }
       throw busy || (e.status ?? 0) >= 500 ? later(e.message, undefined, lost, 'server') : new Error(e.message);
     }
     if (r.status >= 400) throw busy ? later(`AniList: HTTP ${r.status}`, undefined, lost, kind) : fault('bad', `AniList: HTTP ${r.status}`);
@@ -155,7 +163,9 @@ export async function link(tk: string, net?: Net): Promise<AlUser> {
   try {
     const d = await gql<{ Viewer: { id: number; name: string; avatar?: { medium?: string }; mediaListOptions?: { scoreFormat?: ScoreFormat } } }>('query { Viewer { id name avatar { medium } mediaListOptions { scoreFormat } } }', {}, true, false, { ...net, prio: 0 });
     const u: AlUser = { id: d.Viewer.id, name: d.Viewer.name, avatar: d.Viewer.avatar?.medium, scoreFormat: d.Viewer.mediaListOptions?.scoreFormat ?? 'POINT_10' };
-    localStorage.setItem(USER_KEY, JSON.stringify(u)); return u;
+    localStorage.setItem(USER_KEY, JSON.stringify(u)); try { localStorage.removeItem(EXPIRED_KEY); } catch { /* none */ }
+    window.dispatchEvent(new Event('kt-al-account')); window.setTimeout(() => { void flushPending(); void import('./anime/alProfile').then((m) => m.flushOps()).catch(() => undefined); }, 0);
+    return u;
   } catch (e) { if (!isLater(e) && faultKind(e) !== 'cancelled') unlink(); else if (!user()) { try { localStorage.removeItem(TOKEN_KEY); } catch { /* none */ } } throw e; }
 }
 
@@ -422,8 +432,9 @@ const dateIn = (d?: AlDate) => (d && (d.year || d.month || d.day) ? { year: d.ye
 export async function save(mediaId: number, e: AlEntry): Promise<AlEntry> {
   // (A show known only to the mirror so far: its AniList id, when learned; else nothing is sent.)
   if (mediaId < 0) { const x = mirror.alIdOf(-mediaId); if (!x) throw fault('bad', 'AniList: this show is not on AniList yet'); mediaId = x; }
-  const d = await gql<{ SaveMediaListEntry: NonNullable<RawEntry> }>('mutation ($mediaId: Int, $status: MediaListStatus, $progress: Int, $score: Float, $startedAt: FuzzyDateInput, $completedAt: FuzzyDateInput) { SaveMediaListEntry(mediaId: $mediaId, status: $status, progress: $progress, score: $score, startedAt: $startedAt, completedAt: $completedAt) { id status progress score startedAt { year month day } completedAt { year month day } } }',
-    { mediaId, status: e.status, progress: Math.max(0, Math.round(e.progress)), score: e.score, startedAt: dateIn(e.startedAt), completedAt: dateIn(e.completedAt) }, true, false, { prio: 0, tries: 1 });
+  const more: Record<string, unknown> = {}; if (e.repeat !== undefined) more.repeat = e.repeat; if (e.notes !== undefined) more.notes = e.notes; if (e.private !== undefined) more.private = e.private; if (e.hiddenFromStatusLists !== undefined) more.hidden = e.hiddenFromStatusLists;
+  const d = await gql<{ SaveMediaListEntry: NonNullable<RawEntry> }>('mutation ($mediaId: Int, $status: MediaListStatus, $progress: Int, $score: Float, $startedAt: FuzzyDateInput, $completedAt: FuzzyDateInput, $repeat: Int, $notes: String, $private: Boolean, $hidden: Boolean) { SaveMediaListEntry(mediaId: $mediaId, status: $status, progress: $progress, score: $score, startedAt: $startedAt, completedAt: $completedAt, repeat: $repeat, notes: $notes, private: $private, hiddenFromStatusLists: $hidden) { id status progress score startedAt { year month day } completedAt { year month day } } }',
+    { mediaId, status: e.status, progress: Math.max(0, Math.round(e.progress)), score: e.score, startedAt: dateIn(e.startedAt), completedAt: dateIn(e.completedAt), ...more }, true, false, { prio: 0, tries: 1 });
   forgetMedia(mediaId); listStale('list:'); return entryOf(d.SaveMediaListEntry)!;
 }
 export async function remove(entryId: number): Promise<void> { await gql('mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }', { id: entryId }); listStale('list:'); }
@@ -436,10 +447,12 @@ export async function remove(entryId: number): Promise<void> { await gql('mutati
 type Pending = Record<string, { entry: AlEntry; was?: AlEntry | null; tries: number }>;
 const pendingNow = (): Pending => getSettings().anilistPending as Pending;
 const keepPending = (p: Pending) => updateSettings({ anilistPending: p });
+/** The list entries changed and not sent yet. */
+export const pendingEntries = (): Pending => pendingNow();
 /** The entry written — or, when AniList cannot be reached, queued and reported as not yet sent. */
 export async function saveOrQueue(mediaId: number, entry: AlEntry, was?: AlEntry | null): Promise<{ entry: AlEntry; sent: boolean }> {
   try { const e = await save(mediaId, entry); const p = pendingNow(); if (p[mediaId]) { delete p[mediaId]; keepPending(p); } return { entry: e, sent: true }; }
-  catch (err) { if (!isLater(err)) throw err; const p = pendingNow(); const before = p[mediaId]?.was !== undefined ? p[mediaId].was : was ?? null; p[mediaId] = { entry, was: before, tries: 0 }; keepPending(p); flushLater(); return { entry, sent: false }; }
+  catch (err) { if (!isLater(err) && !isAuth(err)) throw err; const p = pendingNow(); const before = p[mediaId]?.was !== undefined ? p[mediaId].was : was ?? null; p[mediaId] = { entry, was: before, tries: 0 }; keepPending(p); flushLater(); return { entry, sent: false }; }
 }
 // (A change kept because AniList was holding requests is sent by itself once the pause is over, not at the next start.)
 let flushTm = 0;
@@ -456,13 +469,14 @@ export function mergeQueued(now: AlEntry | undefined, want: AlEntry, was: AlEntr
   if (!base || want.score !== base.score) { if (!base || now.score === base.score) out.score = want.score; }
   if (!base || !sameDate(want.startedAt, base.startedAt)) { if (!base || sameDate(now.startedAt, base.startedAt)) out.startedAt = want.startedAt; }
   if (!base || !sameDate(want.completedAt, base.completedAt)) { if (!base || sameDate(now.completedAt, base.completedAt)) out.completedAt = want.completedAt; }
+  for (const k of ['repeat', 'notes', 'private', 'hiddenFromStatusLists'] as const) if (want[k] !== undefined) (out as unknown as Record<string, unknown>)[k] = want[k];
   return out;
 }
 let flushing = false;
 export async function flushPending(): Promise<void> {
   if (flushing || !linked()) return; const p = pendingNow(); if (!Object.keys(p).length) return;
   flushing = true;
-  try { for (const [id, q] of Object.entries(p)) { try { const now = (await media(Number(id), undefined, true)).entry; await save(Number(id), mergeQueued(now, q.entry, q.was)); delete p[id]; } catch (err) { if (!isLater(err) || ++q.tries >= 8) delete p[id]; } } keepPending(p); } finally { flushing = false; }
+  try { for (const [id, q] of Object.entries(p)) { try { const now = (await media(Number(id), undefined, true)).entry; await save(Number(id), mergeQueued(now, q.entry, q.was)); delete p[id]; } catch (err) { if (isAuth(err)) break; if (!isLater(err) || ++q.tries >= 8) delete p[id]; } } keepPending(p); } finally { flushing = false; }
   if (Object.keys(p).length && alQueue.paused() > 0) flushLater();
 }
 window.addEventListener('online', () => void flushPending());
