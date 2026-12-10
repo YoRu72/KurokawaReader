@@ -1,12 +1,12 @@
 // The face a styled subtitle's missing fonts are drawn in — and, with «Never use system fonts for subtitles» on (off by
-// default, as Harbor), the fonts only the device's system has: the user's chosen subtitle font when it has the text's letters,
+// default), the fonts only the device's system has: the user's chosen subtitle font when it has the text's letters,
 // else for Arabic-script text the main Arabic font (Bahij Nassim) when the device has it, else the app's own Uthman Taha
 // Naskh meanwhile; for any other script the app's own Inter. Never an installed system font, never the renderer's own guess.
 import { getPrefs } from './prefs';
 import { UTHMAN_SUB_FONT, PLACEHOLDER_AR } from './fontResolve';
 import { covers, sampleOf } from './fontCover';
 
-/** The rule: off (Harbor's way) unless the user turned it on. */
+/** The rule: off (system fonts allowed) unless the user turned it on. */
 export const noSystemFonts = (): boolean => getPrefs().subNoSystemFonts === true;
 /** A subtitle's dialogue text split by script (Arabic-script lines, the others). */
 export function scriptTexts(ass: string): { ar: string; other: string } {
@@ -17,19 +17,25 @@ export function scriptTexts(ass: string): { ar: string; other: string } {
 /** The text a subtitle draws (its dialogue lines' text), for the script check. */
 export const dialogueText = (ass: string): string => ass.split('\n').filter((l) => /^Dialogue:/i.test(l)).map((l) => l.split(',').slice(9).join(',')).join(' ').slice(0, 20000);
 export const LATIN_DEFAULT = 'Inter';
+/** The CJK face bundled with the app (scripts/fetch-fonts.mjs, put in mpv's fonts folder at start). */
+export const CJK_DEFAULT = 'Noto Sans JP';
 
-export interface FallbackFace { family: string; ref: 'bundled' | 'latin' | string }
+export interface FallbackFace { family: string; ref: 'bundled' | 'latin' | 'cjk' | string }
 /** Pure: the family chosen from what is there. `have`: a family's font reference among the app's fonts and the user's
  *  folder (null when absent); `bytes`: its bytes for the letters check (null: not known, taken). */
-export async function pickFallback(text: string, o: { userFont: string; /** The main Arabic font wanted (its switch on). */ main?: boolean; have: (family: string) => Promise<string | null>; bytes: (ref: string) => Promise<Uint8Array | null> }): Promise<FallbackFace> {
+export async function pickFallback(text: string, o: { userFont: string; /** The main Arabic font wanted (its switch on). */ main?: boolean; have: (family: string) => Promise<string | null>; bytes: (ref: string) => Promise<Uint8Array | null>; /** Noto Sans JP is here (bundled, seeded). */ cjk?: boolean }): Promise<FallbackFace> {
   const cps = sampleOf(text, 40); const arabic = arabicLine(text);
   if (o.userFont) { const ref = await o.have(o.userFont).catch(() => null); if (ref) { const b = await o.bytes(ref).catch(() => null); if (!b || covers(b, cps) !== false) return { family: o.userFont, ref }; } }
   if (arabic) {
     if (o.main !== false) for (const ph of PLACEHOLDER_AR) { const ref = await o.have(ph).catch(() => null); if (ref) return { family: ph, ref }; }
     return { family: UTHMAN_SUB_FONT, ref: 'bundled' };
   }
+  // (Chinese, Japanese or Korean text with no face of its own: the bundled Noto Sans JP, when it is here — Inter has none of it.)
+  if (o.cjk && cjkLine(text)) return { family: CJK_DEFAULT, ref: 'cjk' };
   return { family: LATIN_DEFAULT, ref: 'latin' };
 }
+/** Whether a line's letters are mostly Chinese, Japanese or Korean (counted, against Latin letters). */
+export const cjkLine = (text: string): boolean => { const s = text.replace(/\{[^}]*\}/g, ''); const c = (s.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff\uff66-\uff9f]/g) ?? []).length; const l = (s.match(/[A-Za-zÀ-ɏ]/g) ?? []).length; return c > 0 && c >= l; };
 /** Whether a line's letters are mostly Arabic-script (counted, not distinct). */
 export const arabicLine = (text: string): boolean => { const s = text.replace(/\{[^}]*\}/g, ''); const a = (s.match(/[؀-ۿݐ-ݿﭐ-﻿]/g) ?? []).length; const l = (s.match(/[A-Za-zÀ-ɏ]/g) ?? []).length; return a > 0 && a >= l; };
 /** Each dialogue line whose style's font is missing (`missing`, any case) begins with the face for its own script —
@@ -79,7 +85,7 @@ export async function haveFamily(family: string): Promise<string | null> {
 /** The fallback for this subtitle text, with the app's places. */
 export async function fallbackFor(text: string): Promise<FallbackFace> {
   const FS = await import('./fontSources');
-  return pickFallback(text, { userFont: getPrefs().subFont, main: getPrefs().subFontAutoGet !== false, have: haveFamily, bytes: (r) => FS.fontBytes(r) });
+  return pickFallback(text, { userFont: getPrefs().subFont, main: getPrefs().subFontAutoGet !== false, have: haveFamily, bytes: (r) => FS.fontBytes(r), cjk: await FS.cjkSeeded() });
 }
 /** The fallback as a file for libass (clips, Capture, GIFs): its family, a file name and its bytes. A WOFF/WOFF2 font
  *  (which libass cannot read) gives way to the app's own for the script. */

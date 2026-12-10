@@ -1,7 +1,7 @@
 // node tests/subfallback.cjs — the face a subtitle's missing (and system-only) fonts are drawn in, alone (node):
 // the character-map check (fontCover.ts) on the fixture Caladea and the app's Uthman; the fallback order
 // (subFallback.ts pickFallback): the user's font when it has the text's letters, else for Arabic the placeholder, then
-// Uthman, for any other script Inter; the mpv told libass's font provider (auto as Harbor; none while «Never use
+// Uthman, for any other script Inter; the mpv told libass's font provider (auto; none while «Never use
 // system fonts for subtitles» is on) at the open and on a change; the rule off by default (stored «on» turned off once); a chosen font
 // that is removed sends the choice back to the default (fonts.ts afterRemoval).
 const fs = require('node:fs'); const path = require('node:path'); const esb = require('esbuild');
@@ -32,6 +32,11 @@ const load = async (contents) => { const out = await esb.build({ stdin: { conten
   ok('Latin, the user\'s font with those letters → his font', (await pick(EN, 'Caladea', { caladea: 'db:2' }, { 'db:2': CAL })).family === 'Caladea');
   ok('Arabic, the user\'s font without Arabic letters → not his font: the placeholder / Uthman', (await pick(AR, 'Caladea', { caladea: 'db:2' }, { 'db:2': CAL })).family === M.DEFAULT_SUB_FONT);
   ok('the user\'s font not on the device (a system name) → never used', (await pick(EN, 'Arial')).family === 'Inter');
+  const JA = 'この刃には暗い過去がある'; const pickC = (text, userFont, have = {}, b = {}, cjk = true) => M.pickFallback(text, { userFont, have: lib(have), bytes: bytes(b), cjk });
+  ok('CJK, nothing chosen, Noto Sans JP bundled → Noto Sans JP (not Inter)', (await pickC(JA, '')).family === 'Noto Sans JP' && (await pickC(JA, '')).ref === 'cjk');
+  ok('CJK, Noto Sans JP not here → Inter as before', (await pickC(JA, '', {}, {}, false)).family === 'Inter');
+  ok('CJK, the user\'s font without those letters → Noto Sans JP', (await pickC(JA, 'Caladea', { caladea: 'db:2' }, { 'db:2': CAL })).family === 'Noto Sans JP');
+  ok('Latin with Noto Sans JP bundled → still Inter; Arabic still Uthman', (await pickC(EN, '')).family === 'Inter' && (await pickC(AR, '')).family === M.DEFAULT_SUB_FONT);
   ok('dialogue text read from an ASS (the styles\' names left out)', M.dialogueText('Style: Main,Arial,40\nDialogue: 0,0:00:00.00,0:00:01.00,Main,,0,0,0,,Hello, world') === 'Hello, world');
   // ---- one face per script, line by line
   const MIX = ['[V4+ Styles]', 'Format: Name, Fontname, Fontsize', 'Style: Default,Nowhere Face,40', 'Style: Sign,Here Face,40', '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
@@ -46,7 +51,7 @@ const load = async (contents) => { const out = await esb.build({ stdin: { conten
   ok('through assStyle: the reader\'s own font in «override» wins over the face', A.stylePatches(head, { ...rs, font: 'Mine' }, 'override', 0, 0, sf).Default?.FontName === 'Mine');
   const st = M.scriptTexts(MIX); ok('the dialogue split by script', st.ar.includes(AR) && /Sing along, now/.test(st.other) && !/هذا/.test(st.other), st);
   // ---- the rule and mpv
-  ok('the rule is off by default (Harbor: a named font may come from the system), turned off once for a stored «on»', M.getPrefs().subNoSystemFonts === false && !M.noSystemFonts() && M.getPrefs().sysFontsOnce === true);
+  ok('the rule is off by default (a named font may come from the system), turned off once for a stored «on»', M.getPrefs().subNoSystemFonts === false && !M.noSystemFonts() && M.getPrefs().sysFontsOnce === true);
   M.updatePrefs({ subNoSystemFonts: true }); ok('turned on: read as on', M.noSystemFonts()); M.updatePrefs({ subNoSystemFonts: false });
   ok('the open options at the defaults: provider auto (both platforms)', M.E.fontOpenOptions('Inter', '/d')['sub-font-provider'] === 'auto');
   const o = M.E.fontOpenOptions('Inter', '/d', false, true); const o2 = M.E.fontOpenOptions('Inter', '/d', false, false);
@@ -55,7 +60,7 @@ const load = async (contents) => { const out = await esb.build({ stdin: { conten
   ok('mpv on a change: the provider written before the renderer is rebuilt (the folder last)', w.findIndex((x) => x[0] === 'sub-font-provider') >= 0 && w[w.length - 1][0] === 'sub-fonts-dir', w);
   const java = fs.readFileSync(path.join(__dirname, '..', 'native', 'android', 'KtMpv.java'), 'utf8');
   ok('KtMpv.java: complex shaping set when mpv is made, the provider among the open options', /"sub-ass-shaper", "complex"/.test(java) && /\{ "sub-font-provider", "auto" \}/.test(java));
-  ok('KtMpv.java: Harbor\'s defaults when mpv is made — provider auto, plain size 32, margin 12', /setOptionString\("sub-font-provider", "auto"\); MPVLib\.setOptionString\("sub-font-size", "32"\); MPVLib\.setOptionString\("sub-margin-y", "12"\)/.test(java));
+  ok('KtMpv.java: the defaults when mpv is made — provider auto, plain size 32, margin 12', /setOptionString\("sub-font-provider", "auto"\); MPVLib\.setOptionString\("sub-font-size", "32"\); MPVLib\.setOptionString\("sub-margin-y", "12"\)/.test(java));
   const rs2 = fs.readFileSync(path.join(__dirname, '..', 'desktop-tauri', 'src-tauri', 'src', 'mpvwin', 'imp.rs'), 'utf8');
   ok('imp.rs (a computer): the same defaults at init — provider auto, plain size 32, margin 12', /set_property\("sub-font-provider", "auto"\)/.test(rs2) && /set_property\("sub-font-size", "32"\)/.test(rs2) && /set_property\("sub-margin-y", "12"\)/.test(rs2) && !/"sub-font-provider", "none"/.test(rs2));
   console.log(fails ? `${fails} FAILED, ${passes} passed` : `all passed (${passes})`); process.exit(fails ? 1 : 0);
