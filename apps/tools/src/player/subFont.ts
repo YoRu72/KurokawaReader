@@ -107,23 +107,35 @@ async function mpvPutFonts(fam: string): Promise<string | null> {
   // (The family's own file, under its own name, once it is really there.)
   if (fam && !putFams.has(fam.toLowerCase())) { try { const f = await familyFile(fam); if (f) { dir = (await host.put(f.name, f.bytes).catch(() => dir)) ?? dir; putFams.add(fam.toLowerCase()); } } catch { /* the set without it */ } }
   const members = [...new Set([fam, placeholderNow, LATIN_DEFAULT].filter(Boolean).map((x) => x.toLowerCase()))];
-  const key = `${fam.toLowerCase()}:${members.join('|')}`;
+  const key = `${fam.toLowerCase()}:${members.join('|')}:${scriptNow ?? ''}`;
   if (fam && key !== setNow) {
     try {
       const S = await import('./fontSet'); let rank = 0;
-      // (Inter beside Uthman: drawn at LATIN_BESIDE_UTHMAN of its size, on Uthman's baseline. Beside another font, as it is.)
+      // (The track's script decides which member comes first — fontSet.ts orderForScript —: its digits are then that font's.)
+      const files: { m: string; bytes: Uint8Array }[] = []; for (const m of members) { const f = await familyFile(m).catch(() => null); if (f) files.push({ m, bytes: f.bytes }); }
+      // (Inter after Uthman: drawn at LATIN_BESIDE_UTHMAN of its size, on Uthman's baseline. Beside another font, as it is.)
       let fit: import('./fontSet').SetFit | undefined;
-      for (const m of members) { const f = await familyFile(m).catch(() => null); const b = f ? S.intoSet(f.bytes, rank, fam, m === LATIN_DEFAULT.toLowerCase() ? fit : undefined) : null;
-        if (b && rank === 0 && m === UTHMAN_SUB_FONT.toLowerCase()) { const box = S.lineBox(f!.bytes); if (box) fit = { scale: S.LATIN_BESIDE_UTHMAN, box }; } if (!b) continue; dir = (await host.put(S.setFileName(rank, fam, S.isOtf(f!.bytes)), b).catch(() => dir)) ?? dir; rank++; }
+      for (const { m, bytes } of S.orderForScript(files, scriptNow)) { const b = S.intoSet(bytes, rank, fam, m === LATIN_DEFAULT.toLowerCase() ? fit : undefined);
+        if (b && rank === 0 && m === UTHMAN_SUB_FONT.toLowerCase()) { const box = S.lineBox(bytes); if (box) fit = { scale: S.LATIN_BESIDE_UTHMAN, box }; } if (!b) continue; dir = (await host.put(S.setFileName(rank, fam, S.isOtf(bytes)), b).catch(() => dir)) ?? dir; rank++; }
       if (rank) setNow = key;
     } catch { /* the folder as it was */ }
   }
   return dir;
 }
+/** The script of the subtitle mpv draws (fontSet.ts scriptOfLang): the set's first member follows it. */
+let scriptNow: import('./fontSet').SetScript = null;
+/** The subtitle mpv draws changed language: the set ordered for its script and the renderer rebuilt, when it differs. */
+export async function mpvFontScript(lang: string | undefined, set: (name: string, value: string) => void, get?: (name: string) => Promise<string | null>): Promise<void> {
+  const { scriptOfLang } = await import('./fontSet'); const sc = scriptOfLang(lang); if (!sc || sc === scriptNow) return;
+  scriptNow = sc; const dir = await mpvPutFonts(effectiveFont()).catch(() => null); if (dir && !mpvDir) mpvDir = dir; mpvFontsReady(set, get);
+}
 /** (PLY2) Before mpv loads a file: its fonts put in place, and the folder and the family as open options (libass
  *  reads both when it builds its renderer, which happens as the file's subtitle is chosen). */
 export async function mpvOpenFonts(): Promise<Record<string, string>> {
-  await refreshPlaceholder(); const fam = effectiveFont(); const dir = await mpvPutFonts(fam).catch(() => null);
+  await refreshPlaceholder(); const fam = effectiveFont();
+  // (Ordered at the open for the first subtitle language the reader wants — the track most likely picked.)
+  { const { scriptOfLang } = await import('./fontSet'); const { getSettings } = await import('../settings'); scriptNow = scriptOfLang((getSettings().subLangs ?? [])[0]) ?? scriptNow; }
+  const dir = await mpvPutFonts(fam).catch(() => null);
   const { fontOpenOptions } = await import('./subEngine'); if (dir) mpvDir = dir;
   // (0.26.7: «In styled subtitles too» from the open on, not only after a change.)
   return fontOpenOptions(fam, dir, forceStyled(), getPrefs().subNoSystemFonts !== false);

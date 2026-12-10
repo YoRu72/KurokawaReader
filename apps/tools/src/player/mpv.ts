@@ -9,7 +9,7 @@ import { t } from '../i18n';
 import { refreshModeFor, type DisplayMode } from './mpvOptions';
 import { deskPlug, trackRect, type MpvRect } from './mpvDesk';
 
-export interface MpvTrack { id: number; type: 'video' | 'audio' | 'sub'; title?: string; lang?: string; codec?: string; selected: boolean; external?: boolean; default?: boolean; channels?: number }
+export interface MpvTrack { id: number; type: 'video' | 'audio' | 'sub'; title?: string; lang?: string; codec?: string; selected: boolean; external?: boolean; default?: boolean; channels?: number; /** An added file's address (mpv's external-filename). */ file?: string }
 type Ev = { prop?: string; value?: unknown; event?: string; error?: string; log?: string };
 type Plug = {
   mpvAvailable?(): Promise<{ available: boolean }>;
@@ -56,7 +56,8 @@ export interface MpvControl {
   /** Whether mpv has told its track list yet (until then tracks() is empty, not «no tracks»). */
   tracksKnown(): boolean;
   setTrack(type: 'audio' | 'sub', id: number | 'no'): void;
-  addSub(urlOrData: string, title?: string, isData?: boolean): void;
+  /** Added and selected; the same file added before taken away first (no second copy in the list). */
+  addSub(urlOrData: string, title?: string, isData?: boolean, lang?: string): void;
   set(name: string, value: string | number | boolean): void;
   /** A property read now (null: none, or mpv not answering). */
   get(name: string): Promise<string | null>;
@@ -133,7 +134,7 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
       case 'audio-device-list': if (typeof v === 'string') { devList = v; audioOut?.devicesChanged(v); } break;
       case 'video-params/w': if (typeof v === 'number') { w = v; fire('resize'); } break;
       case 'video-params/h': if (typeof v === 'number') { h = v; fire('resize'); } break;
-      case 'track-list': if (typeof v === 'string') { tracksKnown = true; try { tracks = (JSON.parse(v) as { id: number; type: string; title?: string; lang?: string; codec?: string; selected?: boolean; external?: boolean; default?: boolean; 'demux-channel-count'?: number }[]).filter((t) => t.type === 'video' || t.type === 'audio' || t.type === 'sub').map((t) => ({ id: t.id, type: t.type as MpvTrack['type'], title: t.title, lang: t.lang, codec: t.codec, selected: !!t.selected, external: t.external, default: t.default, channels: t['demux-channel-count'] })); } catch { /* left */ } for (const f of trackFns) f(); fire('tracks'); } break;
+      case 'track-list': if (typeof v === 'string') { tracksKnown = true; try { tracks = (JSON.parse(v) as { id: number; type: string; title?: string; lang?: string; codec?: string; selected?: boolean; external?: boolean; default?: boolean; 'demux-channel-count'?: number; 'external-filename'?: string }[]).filter((t) => t.type === 'video' || t.type === 'audio' || t.type === 'sub').map((t) => ({ id: t.id, type: t.type as MpvTrack['type'], title: t.title, lang: t.lang, codec: t.codec, selected: !!t.selected, external: t.external, default: t.default, channels: t['demux-channel-count'], file: t['external-filename'] })); } catch { /* left */ } for (const f of trackFns) f(); fire('tracks'); } break;
     }
   };
   void Promise.resolve(p.addListener('mpv', onEv)).then((s) => { sub = s; });
@@ -183,7 +184,8 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
     tracksKnown: () => tracksKnown,
     sid: () => sidNow || (tracks.find((x) => x.type === 'sub' && x.selected && x.id !== secNow)?.id ?? 0), secondarySid: () => secNow,
     setTrack: (type, id) => set(type === 'audio' ? 'aid' : 'sid', id),
-    addSub: (u, title, isData) => command('sub-add', isData ? `memory://${u}` : u, 'select', title ?? ''),
+    addSub: (u, title, isData, lang) => { const src = isData ? `memory://${u}` : u; const prior = tracks.filter((x) => x.type === 'sub' && x.external && x.file === src).map((x) => x.id);
+      void (async () => { for (const id of prior) await p.mpvCommand({ args: ['sub-remove', String(id)] }).catch(() => undefined); await p.mpvCommand({ args: ['sub-add', src, 'select', title ?? '', ...(lang ? [lang] : [])] }).catch(() => undefined); })(); },
     set, command: (...a) => command(...a),
     exec: (...args) => p.mpvCommand({ args }), put: (name, value) => p.mpvSet({ name, value }),
     get: async (n) => { try { return (await p.mpvGet({ name: n })).value ?? null; } catch { return null; } },

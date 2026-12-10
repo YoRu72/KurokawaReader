@@ -84,3 +84,40 @@ export function setFileName(rank: number, family: string, otf = false): string {
 }
 /** Whether the bytes are a CFF-flavoured OpenType font (the file then named .otf). */
 export const isOtf = (b: Uint8Array): boolean => b.length >= 4 && u32(b, 0) === 0x4f54544f;
+
+/** The script a subtitle track's language is written in, as far as the set's order cares: Arabic letters, Latin
+ *  letters, or neither known (null: the order as it is). */
+export type SetScript = 'arabic' | 'latin' | null;
+const ARABIC_LANGS = /^(ar|ara|fa|per|fas|ur|urd|ps|pus|ku|kur|ckb|sd|snd|ug|uig)$/;
+const LATIN_LANGS = /^(en|eng|fr|fre|fra|de|ger|deu|es|spa|it|ita|pt|por|nl|dut|nld|tr|tur|id|ind|ms|may|msa|vi|vie|pl|pol|sv|swe|no|nor|nb|nob|da|dan|fi|fin|cs|cze|ces|sk|slo|slk|ro|rum|ron|hu|hun|hr|hrv|sl|slv|et|est|lv|lav|lt|lit|tl|fil|tgl|ca|cat|eu|baq|eus|gl|glg|sq|alb|sqi|az|aze|uz|uzb|so|som|sw|swa|ha|hau|af|afr)$/;
+export function scriptOfLang(lang: string | null | undefined): SetScript {
+  const l = (lang ?? '').trim().toLowerCase().split(/[-_]/)[0];
+  return ARABIC_LANGS.test(l) ? 'arabic' : LATIN_LANGS.test(l) ? 'latin' : null;
+}
+/** Whether a font has a glyph for every character of `text` (its cmap: format 4 or 12). */
+export function hasChars(font: Uint8Array, text: string): boolean {
+  if (font.length < 12) return false; const n = u16(font, 4); let cmap = -1;
+  for (let i = 0; i < n; i++) { const r = 12 + i * 16; if (r + 16 > font.length) return false; if (String.fromCharCode(font[r], font[r + 1], font[r + 2], font[r + 3]) === 'cmap') cmap = u32(font, r + 8); }
+  if (cmap < 0 || cmap + 4 > font.length) return false;
+  let sub = -1, fmt = 0; const tables = u16(font, cmap + 2);
+  for (let i = 0; i < tables; i++) { const r = cmap + 4 + i * 8; if (r + 8 > font.length) break; const pid = u16(font, r), eid = u16(font, r + 2), off = cmap + u32(font, r + 4); if (off + 2 > font.length) continue; const f = u16(font, off);
+    if ((pid === 3 && eid === 10 && f === 12) || (pid === 0 && f === 12)) { sub = off; fmt = 12; break; } if (((pid === 3 && eid === 1) || pid === 0) && f === 4 && fmt !== 12) { sub = off; fmt = 4; } }
+  if (sub < 0) return false;
+  const glyph = (c: number): boolean => {
+    if (fmt === 12) { const groups = u32(font, sub + 12); for (let g = 0; g < groups; g++) { const r = sub + 16 + g * 12; if (r + 12 > font.length) return false; if (c >= u32(font, r) && c <= u32(font, r + 4)) return true; } return false; }
+    const segs = u16(font, sub + 6) / 2; const ends = sub + 14, starts = ends + segs * 2 + 2, deltas = starts + segs * 2, ranges = deltas + segs * 2;
+    for (let s = 0; s < segs; s++) { if (c > u16(font, ends + s * 2)) continue; const st = u16(font, starts + s * 2); if (c < st) return false; const ro = u16(font, ranges + s * 2);
+      if (!ro) return ((c + u16(font, deltas + s * 2)) & 0xffff) !== 0; const at = ranges + s * 2 + ro + (c - st) * 2; return at + 2 <= font.length && u16(font, at) !== 0; }
+    return false;
+  };
+  for (const ch of text) if (!glyph(ch.codePointAt(0)!)) return false;
+  return true;
+}
+/** The set's members ordered for a track's script: the first that has that script's letters and the digits put first
+ *  (libass takes a character from the first member that has it, so a line's digits are then drawn in the font of the
+ *  letters around them — an English line's in Inter, an Arabic line's in the Arabic font), the rest as they were. */
+export function orderForScript<T extends { bytes: Uint8Array }>(members: T[], script: SetScript): T[] {
+  const sample = script === 'latin' ? 'Aa0123456789' : script === 'arabic' ? 'بحث0123456789' : '';
+  const i = sample ? members.findIndex((m) => hasChars(m.bytes, sample)) : -1;
+  return i > 0 ? [members[i], ...members.slice(0, i), ...members.slice(i + 1)] : members;
+}

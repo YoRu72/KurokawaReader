@@ -224,7 +224,7 @@ export function subtitlesPart(c: SubsCtx) {
     // (A scale from «Sync to speech»: mpv takes it as sub-speed; the page's styled renderer has none, so its times are scaled.)
     const styled = styled0 && !mpv && speedNow() !== 1 ? (await import('./subsync')).scaleAssTimes(styled0, speedNow()) : styled0;
     // (PLY2: mpv has its fonts folder and family from the open — subFont.ts mpvOpenFonts —; nothing font-related here.)
-    if (mpv) { mpv.setTrack('sub', 'no'); applyTiming(); if (tr?.ass && !getPrefs().subAssOverride) { mpv.addSub(styled, tr.name, true); assCanvas.hidden = true; remember(key, { sub: tr.id }); void reportFonts(tr, styled); wantPlaceholder(); return; } }
+    if (mpv) { mpv.setTrack('sub', 'no'); applyTiming(); if (tr?.ass && !getPrefs().subAssOverride) { mpv.addSub(styled, tr.name, true, tr.lang); assCanvas.hidden = true; remember(key, { sub: tr.id }); void reportFonts(tr, styled); wantPlaceholder(); return; } }
     // (Start first: the styled-subtitle renderer, its fonts and the fonts in the video wait for the first frame.)
     if (tr?.ass && !getPrefs().subAssOverride && !mpv) { await firstFrame; if (current !== tr || c.gone()) return; }
     if (tr?.ass && !getPrefs().subAssOverride) {
@@ -362,6 +362,11 @@ export function subtitlesPart(c: SubsCtx) {
   function offer(tr: SubTrack, external = false): void {
     offered.add(tr.id); scheduleRepick(external);
   }
+  // (A plain subtitle mpv draws itself — an SRT inside the file —: the font set ordered for its language's script, so its
+  // digits are drawn in the font of its letters. Styled ones keep their own fonts.)
+  let scriptSid = -1;
+  mpv?.onTracks(() => { const sid = mpv.sid(); if (sid === scriptSid) return; const tr = mpv.tracks().find((x) => x.type === 'sub' && x.id === sid); if (!tr) return; scriptSid = sid;
+    if (!/^(ass|ssa)$/i.test(tr.codec ?? '')) void import('./subFont').then((F) => F.mpvFontScript(tr.lang, (n, v) => mpv.set(n, v), (n) => mpv.get(n))); });
   mpv?.onTracks(() => { offAtStart(); for (const x of mpv.tracks()) if (x.type === 'sub') noteArrival({ k: 'mpv', id: x.id }); scheduleRepick(false); });
   /** mpv picks a track by itself at the open (slang): taken away again when this video, or the show, starts off. */
   function offAtStart(): void { if (mpv && !chosenByHand && (offAtOpen() || toggle.stash) && mpv.sid() > 0 && !current) mpv.setTrack('sub', 'no'); }

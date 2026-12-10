@@ -113,7 +113,22 @@ export async function rendererFonts(ass: string, ctx: FontContext, made: string[
   const main = st.ar.length > st.other.length ? arF : otF; const url = await faceUrl(main).catch(() => null);
   for (const f of [arF, otF]) { const u = await faceUrl(f).catch(() => null); if (u && !urls.includes(u)) urls.push(u); }
   const faces = SB.styleFaces(ass, report.missing, (a) => (a ? arF : otF).family);
+  // (The fallback as mpv's font set — fontSet.ts —: the face of the file's main script first, the other script's face
+  // renamed into the same family after it, so a letter the first lacks comes from the second and the digits are the
+  // first's, never a whole other font's.)
+  const set = await fallbackSet(main, main === arF ? otF : arF, made).catch(() => null);
+  if (set) { for (const u of set) if (!urls.includes(u)) urls.push(u); return { urls, fallback: { name: main.family.toLowerCase(), url: set[0], family: main.family }, report, faces }; }
   return { urls, fallback: url ? { name: main.family.toLowerCase(), url, family: main.family } : { name: UTHMAN_SUB_FONT.toLowerCase(), url: await bundledUrl(), family: UTHMAN_SUB_FONT }, report, faces };
+}
+/** Two faces as one family named as the first (TrueType / OpenType only; null when the first is not): their addresses. */
+async function fallbackSet(first: import('./subFallback').FallbackFace, second: import('./subFallback').FallbackFace, made: string[]): Promise<string[] | null> {
+  const S = await import('./fontSet');
+  const bytesOf = (fb: import('./subFallback').FallbackFace): Promise<Uint8Array | null> => (fb.ref === 'bundled' ? bundledFileBytes() : fb.ref === 'latin' ? latinFileBytes() : fontBytes(fb.ref));
+  const a = await bytesOf(first); const b = first.family === second.family ? null : await bytesOf(second).catch(() => null); if (!a) return null;
+  const box = first.ref === 'bundled' && second.ref === 'latin' ? S.lineBox(a) : null;
+  const files = [S.intoSet(a, 0, first.family), b ? S.intoSet(b, 1, first.family, box ? { scale: S.LATIN_BESIDE_UTHMAN, box } : undefined) : null];
+  if (!files[0]) return null;
+  return files.filter((f): f is Uint8Array => !!f).map((f) => { const u = URL.createObjectURL(new Blob([f as Uint8Array<ArrayBuffer>], { type: 'font/ttf' })); made.push(u); return u; });
 }
 /** For ffmpeg/libass (saved frames, clips, Capture) and mpv: the found fonts' bytes by a file name, with the default
  *  font among them. */

@@ -573,9 +573,11 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
         }
         let _ = mpv.set_property("stream-buffer-size", if high_bitrate { "32MiB" } else { "16MiB" });
     }
-    // (Subtitles beside a local file found by mpv. The page picks the tracks itself — its languages, «sid» — and mpv
-    // draws the subtitles it selects, as on the phone; so neither slot is emptied nor mpv's subtitles hidden here.)
+    // (Subtitles beside a local file found by mpv — «all»: every one in its folder, a different name too. The page picks
+    // the tracks itself — its languages —, so both slots start empty: mpv's own first pick never shows before it.)
     let _ = mpv.set_property("sub-auto", "all");
+    let _ = mpv.set_property("sid", "no");
+    let _ = mpv.set_property("secondary-sid", "no");
     // (Never the system's fonts for subtitles: libass reads only the fonts folder the page sends — its own font set —
     // and the video's attachments; the page's «sub-font-provider» comes last and is «none» unless the reader turned
     // «Never use system fonts» off.)

@@ -90,8 +90,8 @@ pub fn mpv_header_field(name: &str, value: &str) -> String {
 }
 
 /// The commands the page may send (`kt_mpv_command`); anything else is refused. `sub-add` is the page's own (a
-/// subtitle file or `memory://` text, mpv.ts addSub).
-pub const ALLOWED_COMMANDS: &[&str] = &["af", "vf", "seek", "stop", "frame-step", "frame-back-step", "loadfile", "ao-reload", "sub-add"];
+/// subtitle file or `memory://` text, mpv.ts addSub); `sub-remove` takes the same one away before it is added again.
+pub const ALLOWED_COMMANDS: &[&str] = &["af", "vf", "seek", "stop", "frame-step", "frame-back-step", "loadfile", "ao-reload", "sub-add", "sub-remove"];
 
 pub fn command_allowed(head: &str) -> bool {
     ALLOWED_COMMANDS.contains(&head)
@@ -537,7 +537,7 @@ mod tests {
 
     #[test]
     fn commands_and_properties_are_limited() {
-        for c in ["seek", "frame-step", "frame-back-step", "sub-add", "af", "vf", "stop", "loadfile", "ao-reload"] {
+        for c in ["seek", "frame-step", "frame-back-step", "sub-add", "sub-remove", "af", "vf", "stop", "loadfile", "ao-reload"] {
             assert!(command_allowed(c), "{c}");
         }
         for c in ["run", "load-script", "screenshot-to-file", "quit", "subprocess", "script-message", "keypress"] {
