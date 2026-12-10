@@ -388,10 +388,11 @@ pub const DLL_NAME: &str = "libmpv-2.dll";
 /// Beside a portable copy's program: the file that says it is one (the release's portable zip carries it).
 pub const PORTABLE_MARKER: &str = "KurokawaTools.portable";
 
-/// The mpv pack's folder: a portable copy keeps it beside the program (`mpv`), an installed one in the packs folder.
-pub fn mpv_pack_dir(exe_dir: Option<&Path>, packs_dir: &Path, portable: bool) -> PathBuf {
+/// The mpv pack's folder: beside the program (`mpv`) in a portable copy or where the installer put it (`beside`), else
+/// in the packs folder.
+pub fn mpv_pack_dir(exe_dir: Option<&Path>, packs_dir: &Path, beside: bool) -> PathBuf {
     match exe_dir {
-        Some(d) if portable => d.join("mpv"),
+        Some(d) if beside => d.join("mpv"),
         _ => packs_dir.join("mpv"),
     }
 }

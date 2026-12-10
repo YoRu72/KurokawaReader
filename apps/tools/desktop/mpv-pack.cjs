@@ -1,7 +1,9 @@
-// Release step: the in-app player's mpv on Windows as a pack (never inside the installer). One dated shinchiro
-// libmpv build, x86_64 (not -v3: that one needs AVX2), pinned by its address and SHA-256; its libmpv-2.dll gzipped:
-// out/KurokawaTools-pack-mpv-win32-x64.gz, and a .packpart.json the release merges into the packs file (packs.mpv).
-//   node mpv-pack.cjs   (needs 7z on the PATH)
+// Release step: the in-app player's mpv on Windows. One dated shinchiro libmpv build, x86_64 (not -v3: that one needs
+// AVX2), pinned by its address and SHA-256; its libmpv-2.dll gzipped: out/KurokawaTools-pack-mpv-win32-x64.gz, and a
+// .packpart.json the release merges into the packs file (packs.mpv) — the pack that mends a copy whose DLL is missing.
+// With --bundle <dir>: the DLL itself, its SOURCE.txt and its version marker into <dir> (desktop-tauri/mpv/), which the
+// installer and the portable zip carry as mpv/.
+//   node mpv-pack.cjs [--bundle <dir>]   (needs 7z on the PATH)
 'use strict';
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path'); const zlib = require('node:zlib'); const crypto = require('node:crypto'); const { execFileSync } = require('node:child_process');
 
@@ -31,6 +33,16 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
     // (version: this build's date — what the app keeps beside the DLL and compares with the release's.)
     const part = { [key]: { file: name, size: gz.length, sha256: sha(gz), version: MPV_BUILD, unpacked: raw.length, unpackedSha256: sha(raw), source: MPV_ARCHIVE_URL } };
     fs.writeFileSync(path.join(out, `mpv-${key}.packpart.json`), JSON.stringify(part));
+    const bi = process.argv.indexOf('--bundle');
+    if (bi > 0) {
+      const b = path.resolve(process.argv[bi + 1]); fs.mkdirSync(b, { recursive: true });
+      fs.writeFileSync(path.join(b, 'libmpv-2.dll'), raw); fs.writeFileSync(path.join(b, '.kurokawa-pack'), MPV_BUILD);
+      fs.writeFileSync(path.join(b, 'SOURCE.txt'), `libmpv-2.dll sha256 ${sha(raw)}, build ${MPV_BUILD}, from ${MPV_ARCHIVE_URL}\n`
+        + 'libmpv-2.dll is mpv (https://mpv.io), free software under the GPL-2.0-or-later (this build includes GPL parts).\n'
+        + 'Its source: https://github.com/mpv-player/mpv; the build scripts of this binary: https://github.com/shinchiro/mpv-winbuild-cmake\n'
+        + 'The written offer for the complete corresponding source is in NOTICE.md (libmpv on Windows).\n');
+      console.log(`mpv bundled into ${b}`);
+    }
     console.log(`mpv pack ${key}: ${(gz.length / 1048576).toFixed(1)} MB (${(raw.length / 1048576).toFixed(1)} MB unpacked), build ${MPV_BUILD}`);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 })().catch((e) => { console.error(`::error::${e.message}`); process.exit(1); });

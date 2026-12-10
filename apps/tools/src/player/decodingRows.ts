@@ -15,7 +15,7 @@ const row = (key: DecodingKey, label: string, control: HTMLElement, hint?: strin
 /** (Windows) The mpv pack under the engine row: ready, not downloaded (its size, a Download button) or coming (how far). */
 function mpvPackLine(P: typeof import('../packs'), rerender: () => void): HTMLElement {
   const state = h('small', { class: 'src kt-pc-engine-state', role: 'status' });
-  const get = h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'get-mpv', hidden: true, onclick: async () => { get.disabled = true; await P.ensurePacks(['mpv'], t('packWhyMpvPc'), { start: true }).catch(() => false); rerender(); } }, icon('download'), t('download'));
+  const get = h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'get-mpv', hidden: true, onclick: async () => { get.disabled = true; await P.ensurePacks(['mpv'], t('packWhyMpvPc'), { start: true, force: true }).catch(() => false); rerender(); } }, icon('download'), t('download'));
   const el = h('div', { class: 'row kt-pc-engine-pack', 'data-row': 'pcEnginePack' }, h('span', null, t('pcEnginePack'), state), get);
   let probed: boolean | null = null; let size: number | null = null;
   const draw = () => {
@@ -60,15 +60,13 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
     else if (k === 'rtxVsr') rows.push(toggle(k, t('decRtxVsr'), d.rtxVsr, (v) => set({ rtxVsr: v }), t('decRtxVsrHint')));
     else if (k === 'd3d11Flip') rows.push(toggle(k, t('decFlip'), d.d3d11Flip, (v) => set({ d3d11Flip: v }), t('decFlipHint')));
   }
-  // (A computer: which engine the in-app player uses — the web view's own <video> or mpv inside the window; mpv not
-  // loading here said under it, with the shell's reason, and the web view's player used.)
+  // (A computer: mpv is the player — on Windows its files' line (ready, or missing with Download to fetch them again);
+  // elsewhere mpv not loading said, with the shell's reason.)
   if (pc) {
-    const s = getSettings(); const cur = s.pcEngine === 'mpv' ? 'mpv' : 'web';
     const warn = h('div', { class: 'row kt-pc-engine-missing', hidden: true, role: 'status' });
-    rows.unshift(h('div', { class: 'row kt-pc-engine', 'data-row': 'pcEngine' }, h('span', null, t('pcEngine'), h('small', { class: 'src' }, t('pcEngineHint'))),
-      pickButton(t('pcEngine'), [['web', t('pcEngineWeb')], ['mpv', 'mpv']], cur, (v) => { updateSettings({ pcEngine: v as 'web' | 'mpv' }); rerender(); }, t('close'))), warn);
+    rows.unshift(warn);
     void import('../packs').then((P) => { if (P.mpvPackHere() && warn.parentNode) warn.before(mpvPackLine(P, rerender)); });
-    if (cur === 'mpv') void import('./mpv').then((m) => m.mpvProbe()).then(async (p) => { if (p.available || !warn.isConnected || (await import('../packs')).mpvPackHere()) return; warn.hidden = false;
+    void import('./mpv').then((m) => m.mpvProbe()).then(async (p) => { if (p.available || !warn.isConnected || (await import('../packs')).mpvPackHere()) return; warn.hidden = false;
       warn.replaceChildren(h('span', { class: 'grow' }, t('pcEngineMissing'), p.reason ? h('small', { class: 'src', dir: 'ltr' }, p.reason) : null)); });
   }
   const reset = h('button', { type: 'button', class: 'btn tonal kt-dec-reset', disabled: decodingIsDefault(plat, getPrefs()),

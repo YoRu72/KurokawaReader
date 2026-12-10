@@ -24,7 +24,8 @@
     ],
     "resources": {
       "../aria2/": "aria2/",
-      "../7zip/": "7zip/"
+      "../7zip/": "7zip/",
+      "../mpv/": "mpv/"
     },
     "windows": {
       "webviewInstallMode": {

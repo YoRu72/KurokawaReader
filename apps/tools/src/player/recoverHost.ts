@@ -47,7 +47,7 @@ export function attachRecovery(o: RecoverHost): Recover {
   if (plat === 'desktop' && getSettings().recoverExternal !== false) void import('./external/run').then((m) => m.pcPlayer()).then((p) => { extMpv = p.caps?.id === 'mpv'; }).catch(() => undefined);
   let waiting = false;
   // (A computer's mpv says «playing» before any picture: its first frame is the picture's size known — mpv's
-  // video-params —, or a file with no picture. None: the start's «no frame» failure, then software, then the web view.)
+  // video-params —, or a file with no picture. None: the start's «no frame» failure, then software, then the failure screen.)
   const deskMpv = plat === 'desktop' && !!mpv;
   const pictured = () => !deskMpv || video.videoWidth > 0 || SOUND_EXT.test(src.localPath ?? src.name ?? '') || (mpv!.tracksKnown() && !mpv!.tracks().some((x) => x.type === 'video'));
   const onWaiting = () => { waiting = true; }; const onPlaying = () => { waiting = false; if (!R.started && pictured()) { R.frame(); if (engine === 'mpv') clearDecodingChanged(); } };

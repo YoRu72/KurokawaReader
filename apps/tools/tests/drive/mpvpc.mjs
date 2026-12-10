@@ -1,7 +1,8 @@
 // PC mpv driven end to end in the Linux test build (internal; never in CI — Linux is not shipped): a steps file for
 // scripts/linux-testbuild.sh — KT_DRIVE_STEPS=apps/tools/tests/drive/mpvpc.mjs scripts/linux-testbuild.sh <out> <video>.
-// mpv chosen in Settings → Player → Video & decoder (its row, its sheet); libmpv made to look missing (the bridge's
-// answer replaced): the web view's own player plays it instead, with a toast; then the video opened from the Files page
+// mpv the player with nothing chosen (Settings → Player → Video & decoder has no engine choice, a stored «web» ignored);
+// libmpv made to look missing (the bridge's answer replaced): on this shell without the mpv pack the web view's own
+// player plays it, nothing said; then the video opened from the Files page
 // in the app's own player: the shell's mpv (src-tauri/src/mpvwin.rs; on Linux libmpv.so.2 into the window's X11 id,
 // vo=x11, its window kept on the page's video rectangle) must play it — the place moving, a length, a track list —;
 // pause, seek, speed and volume through the page's own keys; the window resized and mpv's X window following the
@@ -24,27 +25,22 @@ export default async (a) => {
   must(av && av.available, 'mpv not available: ' + JSON.stringify(av));
   must(a.media, 'no video given');
   const dir = a.media.replace(/\/[^/]*$/, ''); const name = a.media.split('/').pop();
-  // (Settings → Player → Video & decoder: «Playback engine», In-app (HTML5) by default, mpv picked from its sheet.)
-  await a.js('localStorage.setItem("kr.lang", arguments[0]); var s = JSON.parse(localStorage.getItem("kt.settings") || "{}"); s.playerWith = "app"; s.addons = Array.from(new Set((s.addons || []).concat("player"))); delete s.pcEngine; localStorage.setItem("kt.settings", JSON.stringify(s)); location.hash = "#/settings/player/decoding"; location.reload();', lang);
-  await a.wait('return !!document.querySelector("#player .kt-pc-engine .pick-btn")', 20000); await a.sleep(500);
-  const row0 = await a.js('return document.querySelector("#player .kt-pc-engine").textContent;'); console.log('   engine row: ' + row0);
-  must(/HTML5/.test(row0), 'the engine row does not start at In-app (HTML5)');
+  // (Settings → Player → Video & decoder: no engine choice; a «web» left from before stored, to be ignored.)
+  await a.js('localStorage.setItem("kr.lang", arguments[0]); var s = JSON.parse(localStorage.getItem("kt.settings") || "{}"); s.playerWith = "app"; s.addons = Array.from(new Set((s.addons || []).concat("player"))); s.pcEngine = "web"; localStorage.setItem("kt.settings", JSON.stringify(s)); location.hash = "#/settings/player/decoding"; location.reload();', lang);
+  await a.wait('return !!document.querySelector("#player .set-sub[data-sub=decoding]")', 20000); await a.sleep(800);
+  const row0 = await a.js('return !!document.querySelector("#player .kt-pc-engine, #player [data-row=pcEngine]");'); console.log('   engine row: ' + row0);
+  must(!row0, 'an engine choice is still in Settings');
   await a.shot('mpvpc-settings-engine');
-  await a.js('document.querySelector("#player .kt-pc-engine .pick-btn").click();'); await a.sleep(500);
-  await a.js('var o = Array.prototype.slice.call(document.querySelectorAll(".sheet .dest-row, .sheet [role=option], .sheet button")).filter(function (e) { return e.textContent.trim() === "mpv"; })[0]; o.click();'); await a.sleep(800);
-  const kept = await a.js('return JSON.parse(localStorage.getItem("kt.settings")).pcEngine;'); console.log('   engine chosen in Settings: ' + kept);
-  must(kept === 'mpv', 'mpv not kept from Settings');
-  await a.shot('mpvpc-settings-mpv');
   const sel = '.files-name[title="' + name.replace(/"/g, '\\"') + '"]';
   const toFiles = async () => { await a.js('location.hash = "#/files?p=" + encodeURIComponent(arguments[0]); location.reload();', dir); await a.sleep(2000); await a.wait('return !!document.querySelector(' + JSON.stringify(sel) + ')', 20000); };
-  // (libmpv missing — the bridge's answer replaced for this page: the web view's own player, a toast saying so.)
+  // (libmpv missing — the bridge's answer replaced for this page; no mpv pack on this shell: the web view's own player.)
   await toFiles();
   await a.js('window.kurokawaTools.mpvAvailable = function () { return Promise.resolve({ available: false, reason: "libmpv.so.2 not found (test)" }); };');
   await a.click(sel);
   await a.wait('return !!document.querySelector(".kt-player video")', 20000); await a.sleep(800);
   const miss = await a.js('return { mpv: !!document.querySelector(".kt-mpv-video"), on: document.documentElement.classList.contains("kt-mpv-on"), toast: Array.prototype.map.call(document.querySelectorAll(".toast"), function (e) { return e.textContent; }).join(" | ") };');
   console.log('   libmpv missing: ' + JSON.stringify(miss));
-  must(!miss.mpv && !miss.on && (lang !== 'en' || /mpv isn't available/.test(miss.toast)) && !!miss.toast, 'libmpv missing: no fallback to the web view with its message');
+  must(!miss.mpv && !miss.on, 'libmpv missing: no fallback to the web view on this shell');
   await a.shot('mpvpc-missing');
   await toFiles();
   // (Every kt:mpv event kept for the checks below.)
