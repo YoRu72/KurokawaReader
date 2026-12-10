@@ -39,7 +39,7 @@ const evid = (name, f) => { if (EVID && f && fs.existsSync(f)) fs.copyFileSync(f
 const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } };
 globalThis.window = globalThis;
 globalThis.document = { createElement: () => Object.assign(new EventTarget(), { className: '', style: {}, removeAttribute() {} }), documentElement: { classList: { add() {}, remove() {} } } };
-const load = async (f) => { const out = await esb.build({ entryPoints: [path.join(SRC, f)], bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent' }); const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; };
+const load = async (f) => { const out = await esb.build({ entryPoints: [path.join(SRC, f)], bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.woff2': 'dataurl', '.ttf': 'dataurl', '.woff': 'dataurl' } }); const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; };
 const once = (el, type, ms = 8000) => new Promise((r, j) => { const t = setTimeout(() => j(new Error(`no «${type}»`)), ms); el.addEventListener(type, () => { clearTimeout(t); r(); }, { once: true }); });
 /** Waits until mpv's place is `t` (a seek landed) and the frame is there. */
 async function landed(m, t, ms = 4000) { const end = Date.now() + ms; while (Date.now() < end) { const p = await m.get('time-pos'); if (typeof p === 'number' && Math.abs(p - t) < 0.06 && (await m.get('seeking')) === false) { await sleep(120); return true; } await sleep(40); } return false; }
@@ -218,6 +218,17 @@ function assFontsSection(file, name) {
     ok('frame(): the frame on screen as a PNG data URL, with and without mpv\'s subtitles', ok1, [String(fV).slice(0, 40), String(fS).slice(0, 40)]);
     if (ok1 && shotV.path) { const a = toFile(fV, 'frame-video.png'), b = toFile(fS, 'frame-subs.png'); ok('… the video alone is the saved frame\'s picture; with subtitles it differs', L.pngDiff(a, shotV.path).frac < 0.001 && L.pngDiff(a, b).frac > 0.002, [L.pngDiff(a, shotV.path), L.pngDiff(a, b)]); } }
   { const p = once(video, 'seeked'); video.currentTime = 11.9; await p.catch(() => undefined); video.play(); const e = await once(video, 'ended', 4000).then(() => true, () => false); ok('the end: «ended» heard (keep-open)', e && video.ended); }
+  // (A plain track beside the file mixing Arabic and Latin: mpvRuns.ts reads it, adds its per-run ASS, and mpv draws
+  // that instead — kept out of the page's list, the plain track still the one «on», the reader's plain style forced.)
+  { const MR = await load('player/mpvRuns.ts'); const mixFile = path.join(TMP, 'mixed-side.srt'); fs.writeFileSync(mixFile, '1\n00:00:00,000 --> 00:00:11,000\nقال Hello 2 world ثم 3 مضى\n');
+    await m.cmd('sub-add', mixFile, 'select', 'Mixed', 'ara'); await sleep(500);
+    const orig = ctl.tracks().find((t) => t.type === 'sub' && t.title === 'Mixed'); const before = await rb('sub-ass-override');
+    globalThis.kurokawaTools = { readFile: async (f) => fs.readFileSync(f) }; MR.watchRuns(ctl, async () => undefined)(); await sleep(1500); delete globalThis.kurokawaTools;
+    const vis = ctl.tracks().filter((t) => t.type === 'sub'); const raw = ctl.rawSid(); const all = JSON.parse(await rb('track-list')).filter((t) => t.type === 'sub');
+    ok('per-run track: added in mpv (memory ASS), on in its place, out of the page\'s list, the plain one still «on», style forced', !!orig && raw !== orig.id && all.some((t) => t.id === raw && /^memory:/.test(t['external-filename'] || '')) && !vis.some((t) => t.id === raw) && ctl.sid() === orig.id && vis.find((t) => t.id === orig.id)?.selected && (await rb('sub-ass-override')) === 'force', { raw, orig: orig?.id, sid: ctl.sid(), ov: await rb('sub-ass-override') });
+    ctl.setTrack('sub', subs[0].id); await sleep(400);
+    ok('per-run track: another subtitle chosen → the style override back as it was', (await rb('sub-ass-override')) === before, [before, await rb('sub-ass-override')]);
+    ctl.setTrack('sub', orig.id); await sleep(400); ok('per-run track: the plain one chosen again → its per-run copy on', ctl.rawSid() === raw, [ctl.rawSid(), raw]); ctl.setTrack('sub', subs[0].id); await sleep(300); }
   ctl.close(); M.mpvDone(); await sleep(200); ok('close(): mpv stopped, idle again', (await m.get('idle-active')) === true);
 
   // ---- 3b. a computer's shell (mpvDesk.ts's plug in place of the phone's): the source's headers handed over as they are
@@ -310,6 +321,22 @@ function assFontsSection(file, name) {
     const arUth = await render('digits-ar-uthman', srt('digits-ar2.srt', ARL), mk('ar-uth', [{ n: 'u', bytes: uth }]));
     const arOld = await render('digits-ar-old', srt('digits-ar3.srt', ARL), mk('ar-old', [...both].reverse()));
     ok('digits: «الحلقة 2 من» (an Arabic track) — the «2» in the Arabic font (the same pixels as Uthman alone)', L.pngDiff(arSet.f, arUth.f).frac === 0 && L.pngDiff(arOld.f, arUth.f).frac > 0, [L.pngDiff(arSet.f, arUth.f), L.pngDiff(arOld.f, arUth.f)]);
+    // (Per run, a line mixing both: runAss.ts turns a plain track into ASS with each script run in its family — copies of
+    // the whole set, Arabic first / Latin first. «قال Hello 2 world ثم 3 مضى»: the 2 in Inter, the 3 in Uthman — the same
+    // pixels as each run drawn from a family holding only that font; one set for the whole line gets one of them wrong.)
+    { const RA = await load('player/runAss.ts'); const MIXD = 'قال Hello 2 world ثم 3 مضى'; const d = path.join(TMP, 'runfams'); fs.mkdirSync(d);
+      const uFit = { scale: FSET.LATIN_BESIDE_UTHMAN, box: FSET.lineBox(uth) };
+      const put = (fam, list) => list.forEach((x, i) => fs.writeFileSync(path.join(d, FSET.setFileName(i, fam)), FSET.intoSet(x.bytes, i, fam, x.n === 'i' ? uFit : undefined)));
+      put(RA.RUN_FAMILY.ar, FSET.orderForScript(both, 'arabic')); put(RA.RUN_FAMILY.lat, FSET.orderForScript(both, 'latin')); put('KT Only Uthman', [{ n: 'u', bytes: uth }]); put('KT Only Inter', [{ n: 'i', bytes: inter }]);
+      const runs = RA.cuesToRunAss([{ start: 0, end: 10, text: MIXD }]); const only = runs.split(RA.RUN_FAMILY.ar).join('KT Only Uthman').split(RA.RUN_FAMILY.lat).join('KT Only Inter');
+      const w = (n, t) => { const f = path.join(TMP, n); fs.writeFileSync(f, t); return f; };
+      const opts = { ...SE.fontOpenOptions(UTHMAN, d, false, true), 'sub-ass-override': 'force' };
+      ok('runAss: the mixed line cut into runs — Arabic, Latin (with the 2), Arabic (with the 3)', RA.mixesScripts([{ start: 0, end: 1, text: MIXD }]) && /\\fnKT Run Latin\}Hello 2 world /.test(runs) && /\\fnKT Run Arabic\}ثم 3 مضى/.test(runs), runs.split('\n').pop() || runs.split('\n').slice(-2)[0]);
+      const rRun = await render('runs-mixed', w('runs.ass', runs), opts); const rOnly = await render('runs-only', w('only.ass', only), opts);
+      const oneSet = await render('runs-oneset', srt('digits-mixed.srt', MIXD), mk('mixed-old', both));
+      ok('digits per run: «قال Hello 2 world ثم 3 مضى» — 2 in the Latin font, 3 in the Arabic font (the same pixels as each run from its font alone)', L.pngDiff(rRun.f, rOnly.f).frac === 0 && L.pngDiff(rRun.f, plain.f).frac > 0.002, [L.pngDiff(rRun.f, rOnly.f), L.pngDiff(rRun.f, plain.f)]);
+      ok('digits per run: one ordered set for the whole line draws a different picture (one digit in the wrong font)', L.pngDiff(oneSet.f, rOnly.f).frac > 0, L.pngDiff(oneSet.f, rOnly.f));
+      evid('runs-mixed.png', rRun.f); evid('runs-oneset.png', oneSet.f); }
     evid('digits-en-set.png', enSet.f); evid('digits-en-old.png', enOld.f); evid('digits-ar-set.png', arSet.f); evid('digits-ar-old.png', arOld.f); }
   // a font changed while playing (fontChangeWrites: the family, then the folder respelled → the renderer rebuilt)
   { const ch = await render('font-changed', assFile('missing3.ass', 'No Such Font Zz', AR), SE.fontOpenOptions('Inter', fontsDir, false, true), { after: async (pl, r) => { await r.raw(['seek', '2', 'absolute', 'exact']); await landed(r, 2); await r.cmd('screenshot-to-file', path.join(TMP, 'font-before-change.png'), 'subtitles'); for (const [n, v] of SE.fontChangeWrites(UTHMAN, fontsDir, false, true)) await pl.mpvSet({ name: n, value: v }).catch(() => undefined); await sleep(200); } });

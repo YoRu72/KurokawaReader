@@ -367,6 +367,8 @@ export function subtitlesPart(c: SubsCtx) {
   let scriptSid = -1;
   mpv?.onTracks(() => { const sid = mpv.sid(); if (sid === scriptSid) return; const tr = mpv.tracks().find((x) => x.type === 'sub' && x.id === sid); if (!tr) return; scriptSid = sid;
     if (!/^(ass|ssa)$/i.test(tr.codec ?? '')) void import('./subFont').then((F) => F.mpvFontScript(tr.lang, (n, v) => mpv.set(n, v), (n) => mpv.get(n))); });
+  // (A plain track mpv draws whose lines mix Arabic and Latin: drawn per run instead — mpvRuns.ts.)
+  if (mpv) { let runs: (() => void) | null = null; mpv.onTracks(() => { if (runs) { runs(); return; } void import('./mpvRuns').then((R) => { runs ??= R.watchRuns(mpv, async () => (await fontCtx(null)).videoPath); runs(); }); }); }
   mpv?.onTracks(() => { offAtStart(); for (const x of mpv.tracks()) if (x.type === 'sub') noteArrival({ k: 'mpv', id: x.id }); scheduleRepick(false); });
   /** mpv picks a track by itself at the open (slang): taken away again when this video, or the show, starts off. */
   function offAtStart(): void { if (mpv && !chosenByHand && (offAtOpen() || toggle.stash) && mpv.sid() > 0 && !current) mpv.setTrack('sub', 'no'); }
