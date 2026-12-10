@@ -54,6 +54,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
       window.kurokawaTools = any({ platform: 'desktop', available: true, os: mpv === 'nopack' ? 'linux' : 'windows', list: async () => tasks, onTasks: (c) => { c(tasks); return () => {}; }, on: () => () => {}, defaultDir: async () => '/d',
         mpvAvailable: async () => (mpv === 'missing' || mpv === 'nopack' || (PACK && !window.__mpvPack) ? { available: false, reason: 'libmpv-2.dll not found' } : { available: true, path: 'C:/kt/libmpv-2.dll' }),
         onMpv: (c) => { cb = c; return () => { cb = null; }; },
+        mpvAudioDevices: async () => ({ devices: [{ name: 'wasapi/{hdmi}', description: 'LG TV (HDMI)' }, { name: 'wasapi/{bt}', description: 'Headphones (Bluetooth)' }] }),
         mpvOpen: async (o) => { window.__opens.push(o); if (PLAYS) { window.__playMpv(); return; } setTimeout(() => cb && cb({ error: 'persistent-event-errors' }), 300); },
         mpvGet: async (o) => ({ value: PLAYS && o.name in window.__mpv ? window.__mpv[o.name] : null }), writeTempBytes: async (o) => `/tmp/kurokawa-clip/${o.sub}/${o.name}`,
         saveBytes: async (o) => { window.__saved.push({ dir: o.dir, name: o.name, n: o.b64.length }); return { path: `/d/Kurokawa/${o.dir}/${o.name}` }; }, openPath: async (p) => { window.__opened = p; }, revealPath: async (p) => { window.__revealed = p; },
@@ -76,7 +77,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
       window.__ev = (e) => cb && cb(e);
       window.__mpv = { duration: '96.000000', 'time-pos': '0.000000', pause: 'no', 'video-params/w': '1920', 'video-params/h': '1080', 'video-codec': 'h264 (H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10)', 'audio-codec-name': 'aac',
         'hwdec-current': 'd3d11va', 'video-bitrate': '4815000', 'audio-bitrate': '128000', 'decoder-frame-drop-count': '0', 'frame-drop-count': '3', 'estimated-vf-fps': '23.976', 'container-fps': '23.976', 'cache-buffering-state': '100',
-        'video-dec-params/gamma': 'bt.1886', 'video-dec-params/primaries': 'bt.709', 'video-dec-params/w': '1920', 'video-dec-params/h': '1080', 'target-colorspace-hint-mode': 'target',
+        'video-dec-params/gamma': 'bt.1886', 'video-dec-params/primaries': 'bt.709', 'video-dec-params/w': '1920', 'video-dec-params/h': '1080', 'target-colorspace-hint-mode': 'target', 'audio-device-list': JSON.stringify([{ name: 'auto', description: 'Autoselect device' }, { name: 'wasapi/{hdmi}', description: 'LG TV (HDMI)' }]),
         'chapter-list': JSON.stringify([{ title: 'Intro', time: 0 }, { title: 'Opening', time: 12 }, { title: 'Episode', time: 40 }, { title: 'Ending', time: 80 }]),
         'track-list': JSON.stringify([{ id: 1, type: 'video', codec: 'h264', selected: true }, { id: 1, type: 'audio', codec: 'aac', lang: 'jpn', selected: true, 'demux-channel-count': 2 }]) };
       window.__playMpv = () => setTimeout(() => {
@@ -285,6 +286,35 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     const hint = await p.evaluate(() => window.__sets.filter((x) => x[0] === 'target-colorspace-hint-mode').map((x) => x[1]));
     ok(`open (${name}): the shell's HDR, RTX and flip fields; mpv.conf lines first; RTX filter once loaded`, !!o && o.hdrToSdr === want.hdrToSdr && o.rtxHdr === want.rtxHdr && o.rtxVsr === want.rtxVsr && o.d3d11Flip === want.d3d11Flip && o.extra === want.extra && vf === want.vf && (want.rtxHdr ? hint[0] === 'source' : !hint.length), { o: o && { ...o, url: undefined }, vf, hint });
     ok(`open (${name}): no page errors`, !p.errs.length, p.errs); await ctx.close();
+  }
+
+  // ---- Harbor's sound on mpv (Windows): the output device chosen in Settings → Sound, sent at open and checked against
+  // mpv's list once loaded (gone: the system's); the output reloaded when the device list changes — the track put back,
+  // and with loudness levelling an exact seek in place; mpv's ceiling 600 %.
+  for (const lang of ['en', 'ar']) {
+    const { ctx, p } = await ctxOf(lang, 'works');
+    await p.goto(`${base}/#/settings/player/sound`); await p.waitForSelector('#player [data-pref="audioDevice"] .pick-btn', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(600);
+    const r0 = await p.evaluate(() => { const row = document.querySelector('#player [data-pref="audioDevice"]'); return { text: row?.textContent, rtl: row ? getComputedStyle(row).direction === 'rtl' : null }; });
+    await p.click('#player [data-pref="audioDevice"] .pick-btn'); await p.waitForTimeout(400);
+    await p.evaluate(() => document.querySelector('#player [data-pref="audioDevice"]')?.scrollIntoView({ block: 'center' })); await gapShot(p, `audio-device-chooser-${lang}`);
+    await p.locator('.sheet .dest-row, .sheet [role="option"], .sheet button', { hasText: 'Headphones (Bluetooth)' }).first().click(); await p.waitForTimeout(400);
+    const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player') || '{}').audioDevice);
+    ok(`sound ${lang}: «Output device» lists the system default and mpv's outputs; the choice kept`, /LG TV|Bluetooth|افتراضي|System default/.test(r0.text || '') && kept === 'wasapi/{bt}' && r0.rtl === (lang === 'ar'), { r0, kept });
+    ok(`sound ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
+  }
+  for (const [dev, want] of [['wasapi/{hdmi}', 'wasapi/{hdmi}'], ['wasapi/{gone}', 'auto']]) {
+    const { ctx, p } = await ctxOf('en', 'works', { pcEngine: 'mpv' }, { audioDevice: dev, normalize: true });
+    await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
+    await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
+    const o = await p.evaluate(() => window.__opens[0]); const devSet = await p.evaluate(() => window.__sets.filter((x) => x[0] === 'audio-device').map((x) => x[1]));
+    ok(`device ${dev}: sent at open as an mpv.conf line; once loaded set to ${want}; volume-max 600`, o?.extra === `audio-device=${dev}` && devSet[devSet.length - 1] === want && o.options['volume-max'] === '600', { extra: o?.extra, devSet, vmax: o?.options['volume-max'] });
+    if (want === 'auto') { ok('device gone: no page errors', !p.errs.length, p.errs); await ctx.close(); continue; }
+    const c0 = await p.evaluate(() => window.__cmds.length);
+    await p.evaluate(() => { window.__ev({ prop: 'audio-device-list', value: window.__mpv['audio-device-list'] }); window.__ev({ prop: 'audio-device-list', value: JSON.stringify([{ name: 'auto' }, { name: 'wasapi/{bt}' }]) }); });
+    await p.waitForTimeout(1200);
+    const after = await p.evaluate((c) => ({ cmds: window.__cmds.slice(c).map((a) => a.join(' ')), sets: window.__sets.slice(-6) }), c0);
+    ok('device list changed: the output reloaded (ao-reload), the audio track put back, an exact seek in place for levelling', after.cmds.includes('ao-reload') && after.sets.some((x) => x[0] === 'aid' && x[1] === '1') && after.cmds.includes('seek 0 relative+exact') && after.cmds.indexOf('ao-reload') < after.cmds.indexOf('seek 0 relative+exact'), after);
+    ok(`device ${dev}: no page errors`, !p.errs.length, p.errs); await ctx.close();
   }
 
   await br.close(); web.close();

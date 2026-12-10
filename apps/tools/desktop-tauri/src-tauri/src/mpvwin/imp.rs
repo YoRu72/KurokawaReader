@@ -725,6 +725,45 @@ pub fn get(o: &Value) -> Value {
     json!({ "value": v })
 }
 
+/// The sound outputs (without «auto»): the playing mpv's list, else one from an mpv made for the question and let go.
+pub async fn audio_devices(app: &AppHandle) -> Result<Value, String> {
+    let text = match session_mpv() {
+        Ok((m, _)) => m.get_property("audio-device-list").ok(),
+        Err(_) => None,
+    };
+    let text = match text {
+        Some(t) => t,
+        None => {
+            let _lifecycle = lifecycle().lock().await;
+            let lib = load_lib(app)?;
+            let ctx = unsafe { (lib.create)() };
+            if ctx.is_null() {
+                return Err("mpv init: mpv_create failed".into());
+            }
+            let mpv = Mpv { lib: lib.clone(), ctx };
+            let _ = mpv.set_option("media-controls", "no");
+            let _ = mpv.set_option("audio-client-name", TITLE);
+            let rc = unsafe { (lib.initialize)(ctx) };
+            if rc < 0 {
+                return Err(format!("mpv init: {}", mpv.err(rc)));
+            }
+            mpv.get_property("audio-device-list").unwrap_or_default()
+        }
+    };
+    let list: Vec<Value> = serde_json::from_str::<Value>(&text).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    let devices: Vec<Value> = list
+        .iter()
+        .filter_map(|d| {
+            let name = d.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            if name.is_empty() || name == "auto" {
+                return None;
+            }
+            Some(json!({ "name": name, "description": d.get("description").and_then(|v| v.as_str()).unwrap_or("") }))
+        })
+        .collect();
+    Ok(json!({ "devices": devices }))
+}
+
 pub fn time_rate(o: &Value) {
     let ms = o.get("ms").and_then(|v| v.as_i64()).unwrap_or(rules::TIMEPOS_EMIT_INTERVAL_MS as i64);
     TIMEPOS_MS.store(rules::time_rate_ms(ms), Ordering::Relaxed);

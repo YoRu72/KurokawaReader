@@ -14,6 +14,7 @@ interface Desk {
   mpvShot(o: { name: string; subs: boolean }): Promise<{ name: string; path?: string; mime?: string }>;
   mpvFrame(o: { subs: boolean; format: 'png' | 'jpg' }): Promise<{ url: string }>;
   mpvRect(o: MpvRect): Promise<void>;
+  mpvAudioDevices?(): Promise<{ devices: { name: string; description: string }[] }>;
   onMpv(cb: (e: Ev) => void): () => void;
 }
 
@@ -25,6 +26,7 @@ export function deskPlug(): (Omit<Desk, 'onMpv'> & { addListener(ev: 'mpv', fn: 
   return {
     mpvAvailable: () => d.mpvAvailable(), mpvOpen: (o) => d.mpvOpen(o), mpvCommand: (o) => d.mpvCommand(o), mpvSet: (o) => d.mpvSet(o), mpvGet: (o) => d.mpvGet(o),
     mpvClose: () => d.mpvClose(), mpvTimeRate: (o) => d.mpvTimeRate(o), mpvShot: (o) => d.mpvShot(o), mpvFrame: (o) => d.mpvFrame(o), mpvRect: (o) => d.mpvRect(o),
+    mpvAudioDevices: () => (d.mpvAudioDevices ? d.mpvAudioDevices() : Promise.resolve({ devices: [] })),
     addListener: (_ev, fn) => Promise.resolve({ remove: d.onMpv(fn) }),
   };
 }

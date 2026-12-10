@@ -6,6 +6,7 @@ import { markDecodingChanged } from './decodingState';
 import { engineRows } from './recoverRows';
 import { fontRows as subFontRows } from './subFont';
 import { subLangRows } from './langRows';
+import { audioDeviceRow } from './audioDeviceRow';
 import { h, pickButton } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
@@ -120,9 +121,9 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       ...subFontRows(() => undefined),
       sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), vnum(t('subPosition'), 'subPos', 0, isPhone() ? SUB_RANGES.subPos[1] : 100, 1, sliderFmt.pct), vnum(t('sub2Position'), 'sub2Pos', 0, isPhone() ? SUB_RANGES.sub2Pos[1] : 100, 1, sliderFmt.pct), vnum(t('sub2Size'), 'sub2Size', 40, 200, 5, sliderFmt.pct),
       num(t('subSpeed'), 'subSpeed', 0.5, 2, 0.001, t('subSpeedHint')), sw(t('subForceLtr'), 'subForceLtr'), sw(t('subAssOverride'), 'subAssOverride', t('subAssOverrideHint'))),
-    group(t('ppAudio'), ['audioLangs', 'audioChannels', 'volumeBoost', 'normalize', 'mono', 'balance', 'audioDelay'],
+    group(t('ppAudio'), ['audioLangs', 'audioChannels', 'volumeBoost', 'audioDevice', 'normalize', 'mono', 'balance', 'audioDelay'],
       langList(t('audioPreferredLangs'), t('audioPreferredLangsHint'), () => getPrefs().audioLangs, (v) => set({ audioLangs: v })), pick(t('audioChannels'), 'audioChannels', [['auto', t('audioChannelsAuto')], ['stereo', t('audioChannelsStereo')]]),
-      num(t('volumeBoost'), 'volumeBoost', 0, 100, 10, '%'), sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'), num(t('audioBalance'), 'balance', -100, 100, 5, t('audioBalanceHint')), num(t('audioDelay'), 'audioDelay', 0, 5, 0.05, t('audioDelayHint'))),
+      num(t('volumeBoost'), 'volumeBoost', 0, nativePlatform() === 'desktop' ? 500 : 100, 10, '%'), ...(nativePlatform() === 'desktop' ? [audioDeviceRow()] : []), sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'), num(t('audioBalance'), 'balance', -100, 100, 5, t('audioBalanceHint')), num(t('audioDelay'), 'audioDelay', 0, 5, 0.05, t('audioDelayHint'))),
     ...(nativePlatform() === 'android' ? [group(t('toolDecoder'), ['hwdec', 'deband', 'gpuNext'],
       ...engineRows('android', () => undefined),
       pick(t('toolDecoder'), 'hwdec', [['hw', t('decoderHw')], ['direct', t('decoderDirect')], ['sw', t('decoderSoftware')]]), sw(t('decoderDeband'), 'deband', t('decoderDebandHint')), sw(t('decoderGpuNext'), 'gpuNext', t('decoderGpuNextHint')),

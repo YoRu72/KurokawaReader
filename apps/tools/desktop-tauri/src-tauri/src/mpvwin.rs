@@ -130,6 +130,20 @@ pub async fn kt_mpv_shot(app: AppHandle, o: Value) -> Result<Value, String> {
     }
 }
 
+/// → { devices: [{ name, description }] }: the sound outputs mpv sees — the playing mpv's, else a short-lived one's.
+#[tauri::command]
+pub async fn kt_mpv_audio_devices(app: AppHandle) -> Result<Value, String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::audio_devices(&app).await
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        let _ = app;
+        Ok(serde_json::json!({ "devices": [] }))
+    }
+}
+
 /// { subs, format } → { url }: the frame on screen as a data URL (not saved anywhere).
 #[tauri::command]
 pub async fn kt_mpv_frame(o: Value) -> Result<Value, String> {

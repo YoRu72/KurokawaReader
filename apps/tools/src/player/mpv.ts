@@ -20,6 +20,8 @@ type Plug = {
   mpvSet(o: { name: string; value: string }): Promise<void>;
   mpvGet(o: { name: string }): Promise<{ value: string | null }>;
   mpvClose(): Promise<void>;
+  /** (A computer) the sound outputs mpv sees (a short-lived mpv asks when none plays). */
+  mpvAudioDevices?(): Promise<{ devices: { name: string; description: string }[] }>;
   /** How often the place is sent (ms): PERF1, lower while the controls are hidden. */
   mpvTimeRate?(o: { ms: number }): Promise<void>;
   mpvShot?(o: { name: string; subs: boolean }): Promise<MpvShot>;
@@ -32,7 +34,7 @@ type Plug = {
   addListener(ev: 'mpv', fn: (e: Ev) => void): Promise<{ remove(): void }>;
 };
 /** (A computer) the shell's own open fields (mpvOptions.ts pcVideo); `lines` go before the reader's mpv.conf. */
-export interface PcOpen { hdrToSdr: boolean; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; shaders?: string[]; lines?: string[] }
+export interface PcOpen { hdrToSdr: boolean; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; shaders?: string[]; lines?: string[]; /** The sound output ('' : the system's). */ audioDevice?: string; windows?: boolean }
 /** The phone's plugin, or a computer's shell (mpvDesk.ts: the same methods). */
 const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null; return p?.mpvAvailable ? p : deskPlug(); };
 
@@ -40,6 +42,8 @@ const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null
  *  not when the shell says. */
 export async function mpvProbe(): Promise<{ available: boolean; reason?: string }> { const p = plug(); if (!p) return { available: false }; try { const r = (await p.mpvAvailable!()) as { available: boolean; reason?: string }; return { available: !!r.available, reason: r.reason }; } catch (e) { return { available: false, reason: String((e as Error).message ?? e) }; } }
 export async function mpvAvailable(): Promise<boolean> { return (await mpvProbe()).available; }
+/** (A computer) the sound outputs mpv can play on (none where the shell cannot say). */
+export async function mpvAudioDevices(): Promise<{ name: string; description: string }[]> { try { return (await plug()?.mpvAudioDevices?.())?.devices ?? []; } catch { return []; } }
 
 /** (A1) mpv's last log lines (its errors, libass's font choices) for the fonts' «Copy details». */
 const logLines: string[] = [];
@@ -57,6 +61,8 @@ export interface MpvControl {
   /** A property read now (null: none, or mpv not answering). */
   get(name: string): Promise<string | null>;
   command(...args: string[]): void;
+  /** The same, awaited (rejected when mpv refuses). */
+  exec(...args: string[]): Promise<void>; put(name: string, value: string): Promise<void>;
   /** A frame saved, with the subtitles on it or not: resolved with where it went, rejected with the reason. */
   screenshot(o: { subs: boolean; name: string }): Promise<MpvShot>;
   /** The frame on screen as a data URL (for the page to draw on), rejected where mpv cannot give it. */
@@ -83,6 +89,8 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
   const playingNow = () => { if (!paused && !waiting && !seeking) fire('playing'); };
   let busyWas = false; const busyNow = () => { const b = waiting || seeking; if (b !== busyWas) { busyWas = b; fire('kt-busy'); } };
   let sub: { remove(): void } | null = null;
+  /** (A computer) the sound output followed (mpvAudioOut.ts), and mpv's device list until it is there. */
+  let audioOut: { devicesChanged(json: string): void; stop(): void } | null = null; let devList: string | null = null;
   /** (A computer) mpv's window kept on this element's place. */
   let rects: { force(): void; stop(): void } | null = null; let closed = false;
   // (The screen's rate: a mode whose rate is a whole multiple of the video's, asked once the file is loaded; the
@@ -99,7 +107,8 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
   const onEv = (e: Ev) => {
     if (e.log) { keepLog(e.log); return; }
     if (e.error) { error = { code: 4, message: e.error === 'persistent-event-errors' ? t('mpvNoResponse') : e.error }; fire('error'); return; }
-    if (e.event === 'loaded') { rects?.force(); if (!loaded && (opts.pc?.rtxHdr || opts.pc?.rtxVsr)) void import('./rtxVideo').then((r) => r.applyRtxVideo(control, { hdr: !!opts.pc?.rtxHdr, vsr: !!opts.pc?.rtxVsr })).catch(() => undefined); if (opts.matchRefresh && !refreshAsked) { refreshAsked = true; void matchRate(); } loaded = true; window.setTimeout(() => void resync('loaded'), 0); if (!watch) watch = window.setInterval(() => void watchdog(), 1000); ready = 4; if (isFinite(duration)) fire('loadedmetadata'); fire('loadeddata'); fire('canplay'); return; }
+    if (e.event === 'loaded') { rects?.force(); if (!loaded && opts.pc) void import('./mpvAudioOut').then((a) => { if (closed || audioOut) return; audioOut = a.watchAudioOut(control, { device: opts.pc?.audioDevice ?? '', windows: !!opts.pc?.windows, live: () => loaded && !closed }); if (devList !== null) audioOut.devicesChanged(devList); }).catch(() => undefined);
+      if (!loaded && (opts.pc?.rtxHdr || opts.pc?.rtxVsr)) void import('./rtxVideo').then((r) => r.applyRtxVideo(control, { hdr: !!opts.pc?.rtxHdr, vsr: !!opts.pc?.rtxVsr })).catch(() => undefined); if (opts.matchRefresh && !refreshAsked) { refreshAsked = true; void matchRate(); } loaded = true; window.setTimeout(() => void resync('loaded'), 0); if (!watch) watch = window.setInterval(() => void watchdog(), 1000); ready = 4; if (isFinite(duration)) fire('loadedmetadata'); fire('loadeddata'); fire('canplay'); return; }
     if (e.event === 'geom') { rects?.force(); return; }
     if (e.event === 'restart') { seekTo = null; if (seeking) { seeking = false; fire('seeked'); } busyNow(); playingNow(); return; }
     if (e.event === 'end' && loaded && !ended) { /* (keep-open: eof-reached says it) */ return; }
@@ -121,6 +130,7 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
       case 'demuxer-cache-time': if (typeof v === 'number') { cache = v; fire('progress'); } break;
       // (PLY2) mpv's own word on which subtitles are on: the sheet mirrors it.
       case 'sid': case 'secondary-sid': { const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : 0; if (e.prop === 'sid') sidNow = n; else secNow = n; for (const f of trackFns) f(); fire('tracks'); break; }
+      case 'audio-device-list': if (typeof v === 'string') { devList = v; audioOut?.devicesChanged(v); } break;
       case 'video-params/w': if (typeof v === 'number') { w = v; fire('resize'); } break;
       case 'video-params/h': if (typeof v === 'number') { h = v; fire('resize'); } break;
       case 'track-list': if (typeof v === 'string') { tracksKnown = true; try { tracks = (JSON.parse(v) as { id: number; type: string; title?: string; lang?: string; codec?: string; selected?: boolean; external?: boolean; default?: boolean; 'demux-channel-count'?: number }[]).filter((t) => t.type === 'video' || t.type === 'audio' || t.type === 'sub').map((t) => ({ id: t.id, type: t.type as MpvTrack['type'], title: t.title, lang: t.lang, codec: t.codec, selected: !!t.selected, external: t.external, default: t.default, channels: t['demux-channel-count'] })); } catch { /* left */ } for (const f of trackFns) f(); fire('tracks'); } break;
@@ -175,12 +185,13 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
     setTrack: (type, id) => set(type === 'audio' ? 'aid' : 'sid', id),
     addSub: (u, title, isData) => command('sub-add', isData ? `memory://${u}` : u, 'select', title ?? ''),
     set, command: (...a) => command(...a),
+    exec: (...args) => p.mpvCommand({ args }), put: (name, value) => p.mpvSet({ name, value }),
     get: async (n) => { try { return (await p.mpvGet({ name: n })).value ?? null; } catch { return null; } },
     screenshot: (o) => (p.mpvShot ? p.mpvShot({ name: o.name, subs: o.subs }) : Promise.reject(new Error('mpvShot'))),
     frame: (o) => (p.mpvFrame ? p.mpvFrame(o).then((r) => r.url) : Promise.reject(new Error('mpvFrame'))),
     onTracks: (fn) => { trackFns.push(fn); },
     timeRate: (ms) => { if (ms === rateNow) return; rateNow = ms; void p.mpvTimeRate?.({ ms }).catch(() => undefined); },
-    close: () => { closed = true; sub?.remove(); rects?.stop(); rects = null; window.clearInterval(watch); watch = 0; if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } return p.mpvClose().catch(() => undefined); },
+    close: () => { closed = true; sub?.remove(); audioOut?.stop(); audioOut = null; rects?.stop(); rects = null; window.clearInterval(watch); watch = 0; if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } return p.mpvClose().catch(() => undefined); },
   };
   Object.defineProperties(el, {
     currentTime: { get: () => time, set: (v: number) => { if (!isFinite(v)) return; time = Math.max(0, v); ended = false; seeking = true; seekTo = time; seekAt = performance.now(); fire('seeking'); busyNow(); command('seek', time.toFixed(3), 'absolute'); fire('timeupdate'); } },
