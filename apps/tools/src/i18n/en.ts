@@ -5740,6 +5740,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   psNoneFound: "No subtitles found. Try other words or another episode.",
   psShowMore: "Show {n} more",
   psSubSync: "Subtitle sync",
+  shotSavedTo: "Saved to {show}",
   psHeardNow: "Heard now",
   psLiveNoLines: "Turn on a text subtitle first: its lines are listed here to line up.",
   psLiveStep1: "Play. When a line is heard, press its «Heard now».",

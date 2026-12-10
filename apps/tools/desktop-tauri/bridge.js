@@ -253,6 +253,10 @@
     fileSearchForget: function () { return call('kt_fsearch_forget'); },
     fileSearchPause: function (o) { return call('kt_fsearch_pause', { o: obj(o) }); },
     openPath: function (p) { return call('kt_open_path', { p: str(p) }); },
+    /* a file written under the download folder: saveBytes({ dir, name, b64 }) → { path } — dir relative to it
+       («Screenshots/<Show>», made when missing), name one file name; revealPath(p) shows the file in its folder. */
+    saveBytes: function (o) { return call('kt_save_bytes', { o: obj(o) }); },
+    revealPath: function (p) { return call('kt_reveal_path', { p: str(p) }); },
     openExternal: function (u) { return call('kt_open_external', { u: str(u) }); },
 
     /* dialogs, clipboard */

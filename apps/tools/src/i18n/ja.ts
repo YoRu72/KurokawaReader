@@ -4650,6 +4650,7 @@ export const ja: Partial<Strings> = {
   psNoneFound: "字幕が見つかりません。別の言葉や話数で試してください。",
   psShowMore: "さらに {n} 件表示",
   psSubSync: "字幕の同期",
+  shotSavedTo: "{show} に保存しました",
   psHeardNow: "今聞こえた",
   psLiveNoLines: "まずテキスト字幕をオンにしてください。合わせるための行がここに並びます。",
   psLiveStep1: "再生して、セリフが聞こえたらその行の「今聞こえた」を押します。",

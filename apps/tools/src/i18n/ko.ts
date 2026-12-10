@@ -4650,6 +4650,7 @@ export const ko: Partial<Strings> = {
   psNoneFound: "자막을 찾지 못했습니다. 다른 단어나 회차로 시도하세요.",
   psShowMore: "{n}개 더 보기",
   psSubSync: "자막 동기화",
+  shotSavedTo: "{show}에 저장됨",
   psHeardNow: "지금 들림",
   psLiveNoLines: "먼저 텍스트 자막을 켜세요. 맞출 줄이 여기에 표시됩니다.",
   psLiveStep1: "재생하다가 대사가 들리면 그 줄의 「지금 들림」을 누르세요.",

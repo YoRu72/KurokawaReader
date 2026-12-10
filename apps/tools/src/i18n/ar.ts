@@ -5735,6 +5735,7 @@ export const ar: Partial<Strings> = {
   psNoneFound: "لم تُعثر على ترجمات. جرّب كلمات أخرى أو حلقة أخرى.",
   psShowMore: "اعرض {n} أخرى",
   psSubSync: "مزامنة الترجمة",
+  shotSavedTo: "حُفظت في {show}",
   psHeardNow: "سُمعت الآن",
   psLiveNoLines: "شغّل ترجمة نصية أولًا: تُعرض سطورها هنا لمطابقتها.",
   psLiveStep1: "شغّل الفيديو. حين تسمع سطرًا اضغط «سُمعت الآن» بجانبه.",

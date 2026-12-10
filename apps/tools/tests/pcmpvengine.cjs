@@ -55,6 +55,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
         onMpv: (c) => { cb = c; return () => { cb = null; }; },
         mpvOpen: async (o) => { window.__opens.push(o); if (PLAYS) { window.__playMpv(); return; } setTimeout(() => cb && cb({ error: 'persistent-event-errors' }), 300); },
         mpvGet: async (o) => ({ value: PLAYS && o.name in window.__mpv ? window.__mpv[o.name] : null }), writeTempBytes: async (o) => `/tmp/kurokawa-clip/${o.sub}/${o.name}`,
+        saveBytes: async (o) => { window.__saved.push({ dir: o.dir, name: o.name, n: o.b64.length }); return { path: `/d/Kurokawa/${o.dir}/${o.name}` }; }, openPath: async (p) => { window.__opened = p; }, revealPath: async (p) => { window.__revealed = p; },
         ...(PACK ? {
           packStatus: async () => ({ ffmpeg: { version: '1', size: 1 }, python: { version: null, size: 0 }, deno: { version: null, size: 0 }, gif: { version: null, size: 0 }, mpv: { version: window.__mpvPack ? '20261020' : null, size: window.__mpvPack ? 121074176 : 0 }, platform: 'win32', arch: 'x64' }),
           onPackProgress: (c) => { window.__packCb = c; return () => { window.__packCb = null; }; }, packCancel: async () => undefined,
@@ -70,7 +71,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
         } : {}) });
       // ('works': mpv as it answers — the file loaded, the picture's size, the tracks, the chapters, the place moving;
       // the stats panel's numbers as mpv's properties.)
-      window.__sets = []; window.__cmds = []; window.__shots = []; window.__frames = []; window.__order = [];
+      window.__sets = []; window.__cmds = []; window.__shots = []; window.__frames = []; window.__order = []; window.__saved = [];
       window.__ev = (e) => cb && cb(e);
       window.__mpv = { duration: '96.000000', 'time-pos': '0.000000', pause: 'no', 'video-params/w': '1920', 'video-params/h': '1080', 'video-codec': 'h264 (H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10)', 'audio-codec-name': 'aac',
         'hwdec-current': 'd3d11va', 'video-bitrate': '4815000', 'audio-bitrate': '128000', 'decoder-frame-drop-count': '0', 'frame-drop-count': '3', 'estimated-vf-fps': '23.976', 'container-fps': '23.976', 'cache-buffering-state': '100',
@@ -214,9 +215,9 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     await p.click('.kt-fstrip[data-strip="frames"] [data-id="shot"]'); await p.waitForTimeout(500);
     await shot(p, `mpv-framestrip-${lang}`);
     await p.keyboard.press('Shift+PrintScreen'); await p.waitForTimeout(500);
-    const shots = await p.evaluate(() => window.__shots);
-    ok(`frames ${lang}: saved through mpv (screenshot-to-file) — the strip's camera and Shift+PrintScreen, no subtitle on`, shots.length >= 2 && shots.every((x) => x.subs === false && /^Harbour Lights S01E01 00\.0\d\.\d{3}\.png$/.test(x.name)), shots);
-    const tsx = await toasts(p); ok(`frames ${lang}: «saved» said with its name`, /Harbour Lights S01E01 00\.0/.test(tsx), tsx);
+    const sv = await p.evaluate(() => ({ frames: window.__frames, saved: window.__saved, shots: window.__shots.length }));
+    ok(`frames ${lang}: saved through mpv's frame (mpvFrame) into Screenshots/<Show> — the strip's camera and Shift+PrintScreen, no subtitle on`, sv.saved.length >= 2 && sv.shots === 0 && sv.frames.length >= 2 && sv.frames.every((x) => x.subs === false) && sv.saved.every((x) => x.dir === 'Screenshots/clip' && x.n > 50 && /^Harbour Lights S01E01 00\.0\d\.\d{3}\.png$/.test(x.name)), sv);
+    const card = await p.evaluate(() => document.querySelector('.pcx-shot')?.textContent || ''); ok(`frames ${lang}: the card says where`, /clip/.test(card), card);
     await p.keyboard.press('Control+Shift+KeyT'); await p.waitForSelector('.kt-cap-panel, .cap-sheet', { timeout: 10000 }).catch(() => undefined); await p.waitForTimeout(800);
     const cap = await p.evaluate(() => { const b = document.querySelector('.kt-cap-panel') || document.querySelector('.cap-sheet'); if (!b) return { shown: false }; const r = b.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + 40); return { shown: getComputedStyle(b).visibility === 'visible' && r.width > 100 && !!top && b.contains(top), text: b.textContent.slice(0, 120) }; });
     ok(`capture ${lang}: the Capture panel opens over mpv, seen (not hidden with the rest of the app)`, cap.shown, cap);
@@ -228,9 +229,9 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     await p.evaluate(([u, s]) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01', subs: [s] } })), ['https://cdn.example/clip.mkv', `${base}/sub.srt`]);
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForFunction(() => /A line the page draws/.test(document.querySelector('.kt-subs')?.textContent || ''), null, { timeout: 10000 }).catch(() => undefined);
     await p.waitForFunction(() => Number(window.__mpv['time-pos']) > 0.5, null, { timeout: 10000 }).catch(() => undefined);
-    await p.mouse.move(640, 360); const dl = p.waitForEvent('download', { timeout: 8000 }).catch(() => null); await p.keyboard.press('KeyS'); const d = await dl;
-    const r = await p.evaluate(() => ({ frames: window.__frames, shots: window.__shots.length }));
-    ok('frames: with a line the page draws, mpv\'s frame (mpvFrame, no mpv subtitles) and the line drawn on it, saved as PNG — not mpv\'s own screenshot', r.frames.length === 1 && r.frames[0].subs === false && r.shots === 0 && !!d && /\.png$/.test(d.suggestedFilename()), { r, file: d && d.suggestedFilename() });
+    await p.mouse.move(640, 360); await p.keyboard.press('KeyS'); await p.waitForFunction(() => window.__saved.length > 0, null, { timeout: 8000 }).catch(() => undefined);
+    const r = await p.evaluate(() => ({ frames: window.__frames, shots: window.__shots.length, saved: window.__saved }));
+    ok('frames: with a line the page draws, mpv\'s frame (mpvFrame, no mpv subtitles) and the line drawn on it, saved as PNG — not mpv\'s own screenshot', r.frames.length === 1 && r.frames[0].subs === false && r.shots === 0 && r.saved.length === 1 && /\.png$/.test(r.saved[0].name), r);
     ok('frames: no page errors', !p.errs.length, p.errs); await ctx.close(); }
 
   // ---- streams (M8): a torrent watched while it comes, on mpv — its stream let go only once mpv has let go of it;

@@ -4650,6 +4650,7 @@ export const zh: Partial<Strings> = {
   psNoneFound: "没有找到字幕。换个关键词或集数试试。",
   psShowMore: "再显示 {n} 个",
   psSubSync: "字幕同步",
+  shotSavedTo: "已保存到 {show}",
   psHeardNow: "刚听到",
   psLiveNoLines: "请先打开文本字幕：用于对齐的台词会列在这里。",
   psLiveStep1: "播放。听到某句台词时，按它旁边的「刚听到」。",

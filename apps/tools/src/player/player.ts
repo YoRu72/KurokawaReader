@@ -809,7 +809,18 @@ export function openPlayer(src: PlayerSource): void {
     if (shotBusy) return; const subs = o.subs ?? getPrefs().frameSubs === true; const ext = shotExt(); const name = shotName(ext);
     // (mpv draws its own subtitles — an ASS track, the file's — into its picture; a plain line the page draws itself
     // is put on mpv's frame here, as for the web view.)
-    if (mpv && !(subs && S.current && !(S.current.ass && !getPrefs().subAssOverride))) {
+    const mpvOwn = !!mpv && !(subs && S.current && !(S.current.ass && !getPrefs().subAssOverride));
+    // (A computer: <download folder>/Screenshots/<Show>/, then the card — pc/shot.ts.)
+    const desk = window.kurokawaTools as unknown as import('./pc/shot').ShotDesk | undefined;
+    if (pcUi && desk?.saveBytes) {
+      shotBusy = true;
+      try {
+        const blob = mpvOwn ? await (await fetch(await mpv!.frame({ subs, format: ext }))).blob() : await frameBlob(subs, ext); if (!blob) throw new Error(t('screenshotFailed'));
+        await (await import('./pc/shot')).savePcShot(root, desk, src, blob, name); o.quiet?.();
+      } catch (e) { shotFail(e); } finally { shotBusy = false; }
+      return;
+    }
+    if (mpvOwn) {
       shotBusy = true;
       try {
         const r = await mpv.screenshot({ subs, name });

@@ -81,3 +81,5 @@ pub mod sniff;
 // (PC mpv, Windows: the embedded player's rules — the page's rectangle on the window, the commands and properties it
 // may use, the options taken at open, the event thread's throttling; the shell's mpvwin.rs runs them.)
 pub mod mpvrules;
+// (A file the page writes under the download folder (kt:saveBytes, a saved frame): its path kept inside.)
+pub mod savebytes;

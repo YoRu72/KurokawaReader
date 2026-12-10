@@ -195,6 +195,8 @@ fn main() {
             commands::kt_write_text,
             commands::kt_write_temp,
             commands::kt_write_temp_bytes,
+            commands::kt_save_bytes,
+            commands::kt_reveal_path,
             commands::kt_remove_file,
             commands::kt_hash_file,
             commands::kt_open_path,
