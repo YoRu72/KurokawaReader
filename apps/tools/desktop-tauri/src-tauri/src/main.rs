@@ -422,6 +422,15 @@ fn main() {
             if let Ok(dir) = app.path().app_data_dir() {
                 kurokawa_shell::net::configure_cookies(dir.join("cookies.txt"));
             }
+            // (mpv's playback cache: what a killed session left behind, older than six hours, swept in the background.)
+            if let Ok(base) = app.path().app_cache_dir() {
+                std::thread::spawn(move || {
+                    let freed = kt_core::mpvrules::sweep_mpv_cache_at(&base.join("mpv-cache"), std::time::SystemTime::now());
+                    if freed > 0 {
+                        eprintln!("[kt::mpv] playback cache: {} bytes swept", freed);
+                    }
+                });
+            }
             // The engine: its files in the app's data folder, aria2c looked for in the resource folder (then beside
             // the executable, then on the PATH), started in the background.
             let handle = app.handle().clone();
