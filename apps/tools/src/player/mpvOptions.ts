@@ -14,14 +14,14 @@ export type Hwdec = PlayerPrefs['hwdec'];
 export const HWDEC_CHOICES: Record<MpvPlatform, Hwdec[]> = { android: ['hw', 'direct', 'sw'], pc: ['hw', 'hwfirst', 'hwcopy', 'sw'] };
 
 /** The decoding settings and their defaults (PlayerPrefs keys). */
-export type DecodingKey = 'hwdec' | 'decodeRetrySw' | 'mpvAssPlain' | 'mpvAssRes' | 'mpvAssScale' | 'gpuNext' | 'yuv420p' | 'matchRefresh' | 'deband' | 'hdrToSdr' | 'displayPanel' | 'rtxHdr' | 'rtxVsr' | 'd3d11Flip' | 'mpvQuality' | 'toneMapping' | 'sdrBoost';
+export type DecodingKey = 'hwdec' | 'decodeRetrySw' | 'mpvAssPlain' | 'mpvAssRes' | 'mpvAssScale' | 'gpuNext' | 'yuv420p' | 'matchRefresh' | 'deband' | 'hdrToSdr' | 'displayPanel' | 'rtxHdr' | 'rtxVsr' | 'd3d11Flip' | 'mpvQuality' | 'toneMapping' | 'sdrBoost' | 'pcRenderer' | 'motionInterp';
 export type Decoding = Pick<PlayerPrefs, DecodingKey>;
-export const DECODING_DEFAULTS: Decoding = { hwdec: 'hw', decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, gpuNext: false, yuv420p: false, matchRefresh: false, deband: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false };
+export const DECODING_DEFAULTS: Decoding = { hwdec: 'hw', decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, gpuNext: false, yuv420p: false, matchRefresh: false, deband: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false, pcRenderer: 'gpu-next', motionInterp: false };
 export const DECODING_KEYS = Object.keys(DECODING_DEFAULTS) as DecodingKey[];
 /** The rows each platform shows (the phone's retry in software is its in-app mpv's recovery; a computer's mpv runs on its own). */
 export const DECODING_ROWS: Record<MpvPlatform, DecodingKey[]> = {
   android: ['hwdec', 'decodeRetrySw', 'mpvAssPlain', 'mpvAssRes', 'mpvAssScale', 'gpuNext', 'yuv420p', 'matchRefresh', 'deband'],
-  pc: ['hwdec', 'mpvAssPlain', 'mpvAssRes', 'mpvAssScale', 'gpuNext', 'yuv420p', 'matchRefresh', 'deband', 'mpvQuality', 'hdrToSdr', 'toneMapping', 'displayPanel', 'sdrBoost', 'rtxHdr', 'rtxVsr', 'd3d11Flip'],
+  pc: ['hwdec', 'mpvAssPlain', 'mpvAssRes', 'mpvAssScale', 'pcRenderer', 'yuv420p', 'matchRefresh', 'motionInterp', 'deband', 'mpvQuality', 'hdrToSdr', 'toneMapping', 'displayPanel', 'sdrBoost', 'rtxHdr', 'rtxVsr', 'd3d11Flip'],
 };
 /** (A computer) the rows Windows alone shows: RTX Video needs NVIDIA's D3D11 video processor; the flip mode is D3D11's. */
 export const PC_WINDOWS_ROWS: DecodingKey[] = ['rtxHdr', 'rtxVsr', 'd3d11Flip'];
@@ -33,7 +33,7 @@ export const MPV_ALLOWED: Record<MpvPlatform, Record<string, string[]>> = {
     'sub-ass-override': ['force'], 'blend-subtitles': ['video'], 'sub-ass-scale-with-window': ['yes'], vf: ['format=yuv420p'],
   },
   pc: {
-    hwdec: ['auto', 'auto-copy', 'no'], vo: ['gpu-next,gpu'], deband: ['yes'],
+    hwdec: ['auto', 'auto-copy', 'no'], vo: ['gpu-next,gpu', 'gpu'], deband: ['yes'],
     'sub-ass-override': ['force'], 'blend-subtitles': ['video'], 'sub-ass-scale-with-window': ['yes'], vf: ['format=yuv420p'], 'video-sync': ['display-resample'],
   },
 };
@@ -83,7 +83,7 @@ export function decodingOf(p: Partial<Record<DecodingKey, unknown>> | undefined)
   const hw = x.hwdec; const hwdec: Hwdec = hw === 'hw' || hw === 'hwfirst' || hw === 'hwcopy' || hw === 'sw' || hw === 'direct' ? hw : d.hwdec;
   return { hwdec, decodeRetrySw: b('decodeRetrySw'), mpvAssPlain: b('mpvAssPlain'), mpvAssRes: x.mpvAssRes === 'video' ? 'video' : 'screen', mpvAssScale: b('mpvAssScale'), gpuNext: b('gpuNext'), yuv420p: b('yuv420p'), matchRefresh: b('matchRefresh'), deband: b('deband'),
     hdrToSdr: b('hdrToSdr'), displayPanel: x.displayPanel === 'oled' || x.displayPanel === 'lcd' ? x.displayPanel : 'auto', rtxHdr: b('rtxHdr'), rtxVsr: b('rtxVsr'), d3d11Flip: b('d3d11Flip'),
-    mpvQuality: x.mpvQuality === 'performance' || x.mpvQuality === 'quality' ? x.mpvQuality : 'balanced', toneMapping: (TONE_MAPPINGS as unknown[]).includes(x.toneMapping) ? x.toneMapping as Decoding['toneMapping'] : '', sdrBoost: b('sdrBoost') };
+    mpvQuality: x.mpvQuality === 'performance' || x.mpvQuality === 'quality' ? x.mpvQuality : 'balanced', toneMapping: (TONE_MAPPINGS as unknown[]).includes(x.toneMapping) ? x.toneMapping as Decoding['toneMapping'] : '', sdrBoost: b('sdrBoost'), pcRenderer: x.pcRenderer === 'gpu' ? 'gpu' : 'gpu-next', motionInterp: b('motionInterp') };
 }
 /** (A computer) the picture profiles as mpv.conf lines: lighter work for a weak PC, mpv's own, or sharper scaling and
  *  smoother gradients for a strong graphics card. */
@@ -102,6 +102,8 @@ export function pcVideo(p: Partial<Record<DecodingKey, unknown>> | undefined, wi
   if (d.displayPanel === 'oled' && d.hdrToSdr) lines.push('target-contrast=inf');
   if (d.toneMapping) lines.push(`tone-mapping=${d.toneMapping}`);
   if (d.sdrBoost) lines.push('inverse-tone-mapping=yes');
+  // (Frames made between frames: timed to the screen's rate, mpv's interpolation with the oversample filter.)
+  if (d.motionInterp) lines.push('video-sync=display-resample', 'interpolation=yes', 'tscale=oversample');
   return { sdrBoost: d.sdrBoost, hdrToSdr: d.hdrToSdr, rtxHdr: windows && d.rtxHdr && !d.hdrToSdr, rtxVsr: windows && d.rtxVsr, d3d11Flip: windows && d.d3d11Flip, lines };
 }
 /** The hardware decoding a platform takes: a choice it does not offer is its default. */
@@ -128,7 +130,8 @@ export function mpvDecoding(plat: MpvPlatform, p: Partial<Record<DecodingKey, un
   } else {
     if (hw === 'hwfirst') out.hwdec = 'auto'; else if (hw === 'hwcopy') out.hwdec = 'auto-copy'; else if (hw === 'sw') out.hwdec = 'no';
     if (d.deband) out.deband = 'yes';
-    if (d.gpuNext) out.vo = 'gpu-next,gpu';
+    // (The compatible renderer when chosen; else mpv's newer one — the shell's own gpu-next.)
+    if (d.pcRenderer === 'gpu') out.vo = 'gpu'; else if (d.gpuNext) out.vo = 'gpu-next,gpu';
     if (d.yuv420p) out.vf = 'format=yuv420p';
     // (mpv on a computer cannot change the screen's mode: it times the frames to the screen's own rate instead.)
     if (d.matchRefresh) out['video-sync'] = 'display-resample';
@@ -175,4 +178,17 @@ export function refreshModeFor(fps: number, modes: DisplayMode[], current: Displ
 export function highBitrate(o: { size?: number | null; title?: string | null }): boolean {
   if (typeof o.size === 'number' && o.size >= 12 * 1024 ** 3) return true;
   return /(?:^|[^a-z0-9])(?:2160p?|4320p?|4k|8k|uhd|remux)(?:[^a-z0-9]|$)/i.test(o.title ?? '');
+}
+
+const RISKY = /^(scripts?|load-script|input-ipc-server|input-conf|input-cmdlist|ytdl-raw-options)$/i;
+/** The reader's mpv.conf read as mpv would: lines it can take, lines it cannot, and the keys that load code or open a
+ *  door (scripts, an IPC server, input files, yt-dlp's raw options). */
+export function validateMpvConf(raw: string): { valid: number; skipped: number; risky: string[] } {
+  let valid = 0, skipped = 0; const risky: string[] = [];
+  for (const line of raw.split('\n')) {
+    const l = line.trim(); if (!l || l.startsWith('#')) continue;
+    const body = l.replace(/^--/, ''); const key = body.split('=')[0].trim();
+    if (/^[a-z0-9-]+(=.*)?$/i.test(body) && key) { valid++; if (RISKY.test(key)) risky.push(key); } else skipped++;
+  }
+  return { valid, skipped, risky };
 }

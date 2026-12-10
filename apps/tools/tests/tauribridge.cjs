@@ -67,7 +67,7 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   fontWindow: ['kt_font_window', ['o']], fontWindowFiles: ['kt_font_window_files', ['o']], fontWindowGo: ['kt_font_window_go', ['o']], fontWindowClear: ['kt_font_window_clear', ['o']],
   // (PC mpv, Windows: mpvwin.rs — the Android plugin's mpv methods with the same objects, src/player/mpv.ts.)
   mpvAvailable: ['kt_mpv_available', []], mpvOpen: ['kt_mpv_open', ['o']], mpvCommand: ['kt_mpv_command', ['o']], mpvSet: ['kt_mpv_set', ['o']], mpvGet: ['kt_mpv_get', ['o']],
-  mpvClose: ['kt_mpv_close', []], mpvTimeRate: ['kt_mpv_time_rate', ['o']], mpvShot: ['kt_mpv_shot', ['o']], mpvFrame: ['kt_mpv_frame', ['o']], mpvRect: ['kt_mpv_rect', ['o']], mpvAudioDevices: ['kt_mpv_audio_devices', []],
+  mpvClose: ['kt_mpv_close', []], mpvTimeRate: ['kt_mpv_time_rate', ['o']], mpvShot: ['kt_mpv_shot', ['o']], mpvFrame: ['kt_mpv_frame', ['o']], mpvRect: ['kt_mpv_rect', ['o']], mpvAudioDevices: ['kt_mpv_audio_devices', []], mpvLog: ['kt_mpv_log', []],
   // (A saved frame under the download folder, and shown in its folder: commands.rs kt_save_bytes / kt_reveal_path.)
   saveBytes: ['kt_save_bytes', ['o']], revealPath: ['kt_reveal_path', ['p']] };
 // (The shell's own events: no channel in the preload.)

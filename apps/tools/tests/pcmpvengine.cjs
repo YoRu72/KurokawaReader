@@ -346,6 +346,22 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     ok('open with shaders: Anime4K (fast, mode A) first, then by stage — FSR, NNEDI3 64, KrigBilateral, hdr-toys —, from the pack\'s folder; hdr-toys\' options', names.join(',') === 'Anime4K_Clamp_Highlights.glsl,Anime4K_Restore_CNN_M.glsl,Anime4K_Upscale_CNN_x2_M.glsl,Anime4K_AutoDownscalePre_x2.glsl,Anime4K_AutoDownscalePre_x4.glsl,Anime4K_Upscale_CNN_x2_M.glsl,NVScaler.glsl'.replace('NVScaler.glsl', 'FSR.glsl,nnedi3-nns64-win8x4.hook,KrigBilateral.glsl,clip_both.glsl,pq_inv.glsl,astra.glsl,bottosson.glsl,bt1886.glsl') && o.shaders.every((x) => x.startsWith('C:/kt/packs/shaders/')) && /tone-mapping=clip/.test(o.extra || '') && /target-trc=pq/.test(o.extra || ''), { names, extra: o?.extra });
     ok('open with shaders: no page errors', !p.errs.length, p.errs); await ctx.close(); }
 
+  // ---- The rest of Harbor's rows: the compatible renderer, motion interpolation, Less bass, the playback cache folder,
+  // mpv.conf's risky keys said under its box.
+  { const { ctx, p } = await ctxOf('en', 'works', { pcEngine: 'mpv' }, { pcRenderer: 'gpu', motionInterp: true, audioPreset: 'lessBass', mpvCacheDir: 'D:\\cache', mpvConf: 'scripts=x.lua\nbad line here' });
+    await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
+    await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
+    const o = await p.evaluate(() => window.__opens[0]); const af = await p.evaluate(() => [...window.__sets].reverse().find((x) => x[0] === 'af')?.[1]);
+    ok('open: the compatible renderer (vo=gpu), motion interpolation lines, the cache folder; Less bass as a −8 dB low shelf', o?.options.vo === 'gpu' && /video-sync=display-resample\ninterpolation=yes\ntscale=oversample/.test(o.extra || '') && o.cacheDir === 'D:\\cache' && /bass=g=-8:f=110/.test(af || ''), { vo: o?.options.vo, extra: o?.extra, cache: o?.cacheDir, af });
+    await ctx.close(); }
+  { const { ctx, p } = await ctxOf('en', 'works', {}, { mpvConf: 'scripts=x.lua\nbad line here' });
+    await p.goto(`${base}/#/settings/player/decoding`); await p.waitForTimeout(1500);
+    const w = await p.evaluate(() => [...document.querySelectorAll('.kt-conf-warn')].filter((x) => !x.hidden).map((x) => x.textContent).join(' | '));
+    const r = await p.evaluate(() => ({ renderer: document.querySelector('#player .row[data-dec="pcRenderer"]')?.textContent, interp: !!document.querySelector('#player .row[data-dec="motionInterp"] input[role="switch"]'), gpuNext: !!document.querySelector('#player .row[data-dec="gpuNext"]') }));
+    ok('settings: the renderer choice (GPU next / compatibility) replaces «newer renderer» on a computer; Motion interpolation a switch', /GPU next/.test(r.renderer || '') && r.interp && !r.gpuNext, r);
+    ok('mpv.conf: «scripts» named as risky, the unreadable line counted', /scripts/.test(w) && /1 line/.test(w), w);
+    await ctx.close(); }
+
   await br.close(); web.close();
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
 })();

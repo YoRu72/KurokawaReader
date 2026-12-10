@@ -1,12 +1,12 @@
 // Settings → Player → «Decoding» (mpvOptions.ts maps them to mpv): on a phone, the in-app mpv's rows; on a computer,
 // those that apply to mpv on this PC, under one line saying the app's own player has none of them. A risky row
 // carries a one-line hint; «Reset decoding settings» puts them all back, with Undo.
-import { h, icon, pickButton } from '../ui/dom';
+import { h, icon, pickButton, toast } from '../ui/dom';
 import { getSettings, updateSettings } from '../settings';
 import { t, formatBytes, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { getPrefs } from './prefs';
-import { DECODING_ROWS, PC_WINDOWS_ROWS, TONE_MAPPINGS, HWDEC_CHOICES, decodingIsDefault, decodingOf, hwdecFor, type DecodingKey, type Hwdec } from './mpvOptions';
+import { DECODING_ROWS, PC_WINDOWS_ROWS, TONE_MAPPINGS, validateMpvConf, HWDEC_CHOICES, decodingIsDefault, decodingOf, hwdecFor, type DecodingKey, type Hwdec } from './mpvOptions';
 import { setDecoding, resetDecoding, restoreDecoding } from './decodingState';
 
 const toggle = (key: DecodingKey, label: string, on: boolean, set: (v: boolean) => void, hint?: string, disabled = false): HTMLElement => h('label', { class: 'row switch-row', 'data-dec': key }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, disabled, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
@@ -51,6 +51,8 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
     else if (k === 'mpvQuality') rows.push(row(k, t('decQuality'), pickButton(t('decQuality'), [['performance', t('decQualityPerf'), t('decQualityPerfHint')], ['balanced', t('decQualityBal'), t('decQualityBalHint')], ['quality', t('decQualityMax'), t('decQualityMaxHint')]], d.mpvQuality, (v) => set({ mpvQuality: v as 'performance' | 'balanced' | 'quality' }), t('close')), t(d.mpvQuality === 'performance' ? 'decQualityPerfHint' : d.mpvQuality === 'quality' ? 'decQualityMaxHint' : 'decQualityBalHint')));
     else if (k === 'toneMapping') { const lab: Record<string, string> = { '': t('decToneAuto'), 'bt.2390': t('decToneRef'), hable: t('decToneHable'), mobius: t('decToneMobius'), reinhard: t('decToneReinhard'), spline: t('decToneSpline') };
       rows.push(row(k, t('decTone'), pickButton(t('decTone'), TONE_MAPPINGS.map((v) => [v || 'auto', lab[v]] as [string, string]), d.toneMapping || 'auto', (v) => set({ toneMapping: (v === 'auto' ? '' : v) as typeof d.toneMapping }), t('close')), t('decToneHint'))); }
+    else if (k === 'pcRenderer') rows.push(row(k, t('decRenderer'), pickButton(t('decRenderer'), [['gpu-next', t('decRendererGpuNext')], ['gpu', t('decRendererGpu')]], d.pcRenderer, (v) => set({ pcRenderer: v as 'gpu-next' | 'gpu' }), t('close')), t(d.pcRenderer === 'gpu' ? 'decRendererGpuHint' : 'decRendererGpuNextHint')));
+    else if (k === 'motionInterp') rows.push(toggle(k, t('decInterp'), d.motionInterp, (v) => set({ motionInterp: v }), t('decInterpHint')));
     else if (k === 'sdrBoost') rows.push(toggle(k, t('decSdrBoost'), d.sdrBoost, (v) => set({ sdrBoost: v }), t('decSdrBoostHint')));
     else if (k === 'hdrToSdr') rows.push(toggle(k, t('decHdrToSdr'), d.hdrToSdr, (v) => set({ hdrToSdr: v }), t('decHdrToSdrHint')));
     else if (k === 'displayPanel') rows.push(row(k, t('decPanel'), pickButton(t('decPanel'), [['auto', t('decPanelAuto')], ['oled', 'OLED'], ['lcd', 'LCD']], d.displayPanel, (v) => set({ displayPanel: v as 'auto' | 'oled' | 'lcd' }), t('close')), t('decPanelHint')));
@@ -71,6 +73,23 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
   }
   const reset = h('button', { type: 'button', class: 'btn tonal kt-dec-reset', disabled: decodingIsDefault(plat, getPrefs()),
     onclick: () => { const was = resetDecoding(); rerender(); offerUndo(t('decodingResetDone'), () => { restoreDecoding(was); rerender(); }, () => { resetDecoding(); rerender(); }); } }, t('decodingReset'));
+  // (A computer: mpv's playback cache in a folder of the reader's choosing, or the app's own.)
+  const pickDir = (window as unknown as { kurokawaTools?: { pickDir?(): Promise<string | null> } }).kurokawaTools?.pickDir;
+  if (pc && pickDir) { const cur = getPrefs().mpvCacheDir ?? '';
+    rows.push(h('div', { class: 'row', 'data-dec': 'mpvCacheDir' }, h('span', null, t('cacheDirTitle'), h('small', { class: 'src' }, t('cacheDirHint')), h('small', { class: 'src', dir: 'ltr' }, cur || t('cacheDirDefault'))),
+      h('span', { class: 'row-btns' }, h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { const d = await pickDir().catch(() => null); if (d) { setDecoding({ mpvCacheDir: d } as never); rerender(); } } }, t('cacheDirChoose')),
+        cur ? h('button', { type: 'button', class: 'btn text small', onclick: () => { setDecoding({ mpvCacheDir: '' } as never); rerender(); } }, t('cacheDirReset')) : null))); }
+  // (A computer: the reader's own mpv.conf lines — applied after everything above —, the risky keys and unreadable
+  // lines said under the box.)
+  if (pc) { const warn = h('small', { class: 'src kt-conf-warn', role: 'status', hidden: true });
+    const check = (raw: string) => { const c = validateMpvConf(raw); const parts = [...(c.risky.length ? [t('ppMpvConfRisky', { keys: c.risky.join(', ') })] : []), ...(c.skipped ? [t('ppMpvConfSkipped', { n: localDigits(c.skipped) })] : [])]; warn.textContent = parts.join(' '); warn.hidden = !parts.length; };
+    check(getPrefs().mpvConf ?? '');
+    rows.push(h('label', { class: 'field', 'data-dec': 'mpvConf' }, h('span', null, t('ppMpvConf'), h('small', { class: 'src' }, t('ppMpvConfHint'))),
+      h('textarea', { rows: 4, dir: 'ltr', spellcheck: 'false', placeholder: 'cache-secs=60\nsub-ass-override=force', oninput: (e: Event) => check((e.target as HTMLTextAreaElement).value), onchange: (e: Event) => setDecoding({ mpvConf: (e.target as HTMLTextAreaElement).value } as never) }, getPrefs().mpvConf ?? ''), warn)); }
+  // (A computer: mpv's log, its end copied for a report.)
+  const mpvLog = (window as unknown as { kurokawaTools?: { mpvLog?(): Promise<{ text: string }> } }).kurokawaTools?.mpvLog;
+  if (pc && mpvLog) rows.push(h('div', { class: 'row', 'data-dec': 'mpvLog' }, h('span', null, t('mpvLogTitle'), h('small', { class: 'src' }, t('mpvLogHint'))),
+    h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { const r = await mpvLog().catch(() => null); if (!r) return; await navigator.clipboard?.writeText(r.text).catch(() => undefined); toast(t('copied')); } }, t('mpvLogCopy'))));
   // (A computer, Windows with mpv inside the window: the shaders — shaderRows.ts, loaded when the page is drawn.)
   const shadersAt = h('div', { class: 'kt-shaders-at' });
   if (pc) void import('../packs').then((K) => { if (K.mpvPackHere()) void import('./shaderRows').then((m) => shadersAt.replaceChildren(m.shaderRows(rerender))); });

@@ -213,6 +213,7 @@
     mpvShot: function (o) { return call('kt_mpv_shot', { o: obj(o) }); },
     mpvFrame: function (o) { return call('kt_mpv_frame', { o: obj(o) }); },
     mpvAudioDevices: function () { return call('kt_mpv_audio_devices'); },
+    mpvLog: function () { return call('kt_mpv_log'); },
     mpvRect: function (o) { return call('kt_mpv_rect', { o: obj(o) }); },
     onMpv: function (cb) { return subscribe('kt:mpv', cb); },
 

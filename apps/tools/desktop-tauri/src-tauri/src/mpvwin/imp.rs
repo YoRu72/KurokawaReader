@@ -22,7 +22,7 @@ mod wnd;
 #[cfg(target_os = "linux")]
 #[path = "x11.rs"]
 mod wnd;
-use wnd::{install_erase_guard, main_wid, position_embedded_mpv_child, set_fullscreen_state, set_webview_transparent};
+use wnd::{install_erase_guard, main_monitor, main_wid, monitor_hdr_active, position_embedded_mpv_child, set_fullscreen_state, set_monitor_advanced_color, set_webview_transparent};
 
 // ---------- libmpv, loaded at run time (client.h) ----------
 
@@ -255,6 +255,26 @@ impl Drop for Mpv {
 struct Session {
     mpv: Arc<Mpv>,
     is_live: bool,
+    /// The monitor mpv opened on, and whether Windows showed it in HDR then: a session that turned HDR on (an mpv.conf
+    /// script such as hdr-mode.lua) has it turned off again once mpv is gone.
+    hdr_monitor: isize,
+    hdr_baseline_on: bool,
+}
+
+/// (Windows) After mpv quit: the monitor back to SDR when this session found it in SDR and it is HDR now — the
+/// script's own switch back can be cut off while mpv's window goes. DisplayConfig can block for seconds: its own thread.
+fn restore_display_sdr_if_flipped(s: &Session) {
+    if s.hdr_baseline_on || s.hdr_monitor == 0 {
+        return;
+    }
+    let mon = s.hdr_monitor;
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        if monitor_hdr_active(mon) {
+            let ok = set_monitor_advanced_color(mon, false);
+            eprintln!("[kt::mpv] display back to SDR after quit: {}", ok);
+        }
+    });
 }
 struct State {
     session: Option<Session>,
@@ -269,6 +289,8 @@ fn lifecycle() -> &'static tauri::async_runtime::Mutex<()> {
 }
 /// This session's number: an event thread of a session already gone says nothing to the page.
 static GEN: AtomicU64 = AtomicU64::new(0);
+/// The latest gamma change (the HDR colour space asserted once, after the last).
+static REASSERT_GEN: AtomicU64 = AtomicU64::new(0);
 /// How often the place reaches the page (ms).
 static TIMEPOS_MS: AtomicU64 = AtomicU64::new(rules::TIMEPOS_EMIT_INTERVAL_MS);
 /// The page's last rectangle.
@@ -319,6 +341,7 @@ struct OpenArgs {
     rtx_vsr: bool,
     d3d11_flip: bool,
     shaders: Vec<String>,
+    cache_dir: String,
 }
 
 fn open_args(o: &Value) -> OpenArgs {
@@ -351,6 +374,7 @@ fn open_args(o: &Value) -> OpenArgs {
         rtx_vsr: b_of(o, "rtxVsr"),
         d3d11_flip: b_of(o, "d3d11Flip"),
         shaders: list("shaders"),
+        cache_dir: s_of(o, "cacheDir").to_string(),
     }
 }
 
@@ -487,13 +511,23 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
     let prev = STATE.lock().ok().and_then(|mut g| g.session.take());
     if let Some(prev) = prev {
         let _ = prev.mpv.command(&["quit"]);
+        restore_display_sdr_if_flipped(&prev);
         drop(prev);
     }
+    let hdr_monitor = main_monitor(&app);
+    let hdr_baseline_on = monitor_hdr_active(hdr_monitor);
     let playback_cache = if args.is_live {
         None
     } else {
-        let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("mpv-cache");
-        std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create playback cache folder: {e}"))?;
+        // (The reader's own folder when chosen — never falling back to the system drive when it is not there —, else the
+        // app's cache; a chosen one swept of what an earlier session left, as the app's is at start.)
+        let base = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+        let custom = !args.cache_dir.trim().is_empty();
+        let dir = rules::playback_cache_dir(&base, Some(&args.cache_dir))?;
+        rules::prepare_playback_cache(&dir)?;
+        if custom {
+            let _ = rules::sweep_mpv_cache_at(&dir, std::time::SystemTime::now());
+        }
         Some(dir)
     };
     let hwnd = main_wid(&app).ok_or("main window missing")?;
@@ -640,7 +674,7 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
         for (k, v) in g.early.drain(..) {
             let _ = mpv_arc.set_property(&k, &v);
         }
-        g.session = Some(Session { mpv: mpv_arc.clone(), is_live });
+        g.session = Some(Session { mpv: mpv_arc.clone(), is_live, hdr_monitor, hdr_baseline_on });
     }
     set_webview_transparent(&app, true);
     // (The child window comes from mpv's video thread soon after init: put under the page and on the page's rectangle
@@ -671,6 +705,7 @@ pub async fn close(app: &AppHandle) -> Result<(), String> {
     });
     if let Some(session) = session {
         let _ = session.mpv.command(&["quit"]);
+        restore_display_sdr_if_flipped(&session);
         drop(session);
     }
     wnd::reset_position();
@@ -968,6 +1003,26 @@ fn spawn_event_loop(app: AppHandle, mpv_keepalive: Arc<Mpv>, gen: u64) {
                     let value = unsafe { property_value(p) };
                     let payload = json!({ "prop": name, "value": value });
                     let now = ms_since(t0);
+                    // (Windows HDR: after the picture's gamma changes, the colour space asserted again 250 ms later —
+                    // target-peak to 10000 and back — when the source is PQ / HLG and the monitor shows HDR; a newer
+                    // change makes the older one moot.)
+                    if name == "video-params/gamma" {
+                        let g = REASSERT_GEN.fetch_add(1, Ordering::Relaxed) + 1;
+                        let m2 = mpv_keepalive.clone();
+                        let mon = STATE.lock().ok().and_then(|s| s.session.as_ref().map(|x| x.hdr_monitor)).unwrap_or(0);
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(250));
+                            if REASSERT_GEN.load(Ordering::Relaxed) != g {
+                                return;
+                            }
+                            let gamma = m2.get_property("video-params/gamma").unwrap_or_default();
+                            if (gamma == "pq" || gamma == "hlg") && monitor_hdr_active(mon) {
+                                let _ = m2.set_property("target-peak", "10000");
+                                std::thread::sleep(std::time::Duration::from_millis(60));
+                                let _ = m2.set_property("target-peak", "auto");
+                            }
+                        });
+                    }
                     let sent = match name.as_str() {
                         "time-pos" => timepos.offer(now, TIMEPOS_MS.load(Ordering::Relaxed), payload),
                         "demuxer-cache-duration" => cache.offer(now, rules::CACHE_EMIT_INTERVAL_MS, payload),

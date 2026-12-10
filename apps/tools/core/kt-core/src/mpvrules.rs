@@ -455,6 +455,32 @@ pub fn free_name(clean: &str, exists: impl Fn(&str) -> bool) -> String {
     }
 }
 
+/// mpv's playback cache folder: the app's cache `mpv-cache`, or «kurokawa-playback-cache» inside the reader's own folder
+/// (an absolute path only).
+pub fn playback_cache_dir(default_base: &Path, custom_base: Option<&str>) -> Result<PathBuf, String> {
+    match custom_base.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(custom) => {
+            let base = Path::new(custom);
+            if !base.is_absolute() {
+                return Err("Playback cache folder must be an absolute path".into());
+            }
+            Ok(base.join("kurokawa-playback-cache"))
+        }
+        None => Ok(default_base.join("mpv-cache")),
+    }
+}
+/// The folder made and a file written and removed in it: a drive that is not there fails here, never sending a large
+/// file back to the system drive.
+pub fn prepare_playback_cache(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("Cannot create playback cache folder: {e}"))?;
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let probe = dir.join(format!(".kt-write-check-{}-{}", std::process::id(), nanos));
+    let file = std::fs::OpenOptions::new().write(true).create_new(true).open(&probe).map_err(|e| format!("Cannot write to playback cache folder: {e}"))?;
+    drop(file);
+    std::fs::remove_file(probe).map_err(|e| format!("Cannot clean up playback cache write check: {e}"))?;
+    Ok(())
+}
+
 /// A shader file's name from the shaders pack: a plain file name (letters, digits, «._-+»), .glsl or .hook, no folder.
 pub fn shader_name_ok(name: &str) -> bool {
     !name.is_empty() && name.len() <= 96 && !name.starts_with('.') && name.chars().all(|c| c.is_ascii_alphanumeric() || "._-+".contains(c)) && (name.ends_with(".glsl") || name.ends_with(".hook"))
@@ -490,6 +516,22 @@ pub fn sweep_mpv_cache_at(dir: &Path, now: std::time::SystemTime) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn playback_cache_folder() {
+        let base = std::env::temp_dir();
+        for custom in [None, Some(""), Some("   ")] {
+            assert_eq!(super::playback_cache_dir(&base, custom).unwrap(), base.join("mpv-cache"));
+        }
+        let custom = std::env::temp_dir().join("custom-cache-root");
+        assert_eq!(super::playback_cache_dir(Path::new("unused"), custom.to_str()).unwrap(), custom.join("kurokawa-playback-cache"));
+        assert!(super::playback_cache_dir(Path::new("unused"), Some("relative-folder")).is_err());
+        let file = std::env::temp_dir().join(format!("kt-cache-test-{}", std::process::id()));
+        std::fs::write(&file, "keep").unwrap();
+        let dir = super::playback_cache_dir(Path::new("unused"), file.to_str()).unwrap();
+        assert!(super::prepare_playback_cache(&dir).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "keep");
+        std::fs::remove_file(file).unwrap();
+    }
     #[test]
     fn shader_names() {
         for n in ["FSR.glsl", "ravu-lite-r3.hook", "FSRCNNX_x2_16-0-4-1.glsl"] { assert!(super::shader_name_ok(n), "{n}"); }

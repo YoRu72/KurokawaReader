@@ -16,6 +16,132 @@ pub fn main_wid(app: &AppHandle) -> Option<isize> {
     Some(h.0 as isize)
 }
 
+/// The monitor the main window is on (an HMONITOR as a number; 0 when there is none).
+pub fn main_monitor(app: &AppHandle) -> isize {
+    use windows::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
+    match main_wid(app) {
+        Some(h) => unsafe { MonitorFromWindow(windows::Win32::Foundation::HWND(h as *mut c_void), MONITOR_DEFAULTTONEAREST) }.0 as isize,
+        None => 0,
+    }
+}
+
+/// Whether Windows shows the monitor in HDR (its DXGI output in the PQ / BT.2020 colour space): found by its handle,
+/// or — GDI's and DXGI's handles differ on several graphics cards — by the monitor's centre inside the output.
+pub fn monitor_hdr_active(hmon_raw: isize) -> bool {
+    use windows::core::Interface;
+    use windows::Win32::Graphics::Dxgi::Common::DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, IDXGIOutput6, DXGI_ERROR_NOT_FOUND};
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFOEXW};
+    let hmon = HMONITOR(hmon_raw as *mut c_void);
+    let mut mi = MONITORINFOEXW::default();
+    mi.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+    let have_rect = hmon_raw != 0 && unsafe { GetMonitorInfoW(hmon, &mut mi.monitorInfo) }.as_bool();
+    let mon_rect = mi.monitorInfo.rcMonitor;
+    let factory: IDXGIFactory1 = match unsafe { CreateDXGIFactory1() } {
+        Ok(f) => f,
+        Err(_) => return false,
+    };
+    let mut adapter_idx = 0u32;
+    loop {
+        let adapter = match unsafe { factory.EnumAdapters1(adapter_idx) } {
+            Ok(a) => a,
+            Err(e) if e.code() == DXGI_ERROR_NOT_FOUND => break,
+            Err(_) => break,
+        };
+        adapter_idx += 1;
+        let mut output_idx = 0u32;
+        loop {
+            let output = match unsafe { adapter.EnumOutputs(output_idx) } {
+                Ok(o) => o,
+                Err(_) => break,
+            };
+            output_idx += 1;
+            let output6: IDXGIOutput6 = match output.cast() {
+                Ok(o) => o,
+                Err(_) => continue,
+            };
+            let desc = match unsafe { output6.GetDesc1() } {
+                Ok(d) => d,
+                Err(_) => continue,
+            };
+            let monitor_matches = hmon_raw != 0 && desc.Monitor.0 as isize == hmon_raw;
+            let rect_matches = have_rect && {
+                let d = desc.DesktopCoordinates;
+                let cx = (mon_rect.left + mon_rect.right) / 2;
+                let cy = (mon_rect.top + mon_rect.bottom) / 2;
+                cx >= d.left && cx < d.right && cy >= d.top && cy < d.bottom
+            };
+            if monitor_matches || rect_matches {
+                return desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+            }
+        }
+    }
+    false
+}
+
+/// The monitor put into or out of Windows' advanced colour (HDR) through DisplayConfig — the switch Windows' own
+/// settings use.
+pub fn set_monitor_advanced_color(hmon_raw: isize, enable: bool) -> bool {
+    use windows::Win32::Devices::Display::{
+        DisplayConfigGetDeviceInfo, DisplayConfigSetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+        DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE, DISPLAYCONFIG_SOURCE_DEVICE_NAME,
+        QDC_ONLY_ACTIVE_PATHS,
+    };
+    use windows::Win32::Foundation::WIN32_ERROR;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFOEXW};
+    fn wide_to_string(raw: &[u16]) -> String {
+        String::from_utf16_lossy(&raw.iter().take_while(|&&c| c != 0).copied().collect::<Vec<u16>>())
+    }
+    if hmon_raw == 0 {
+        return false;
+    }
+    let mut mi = MONITORINFOEXW::default();
+    mi.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+    if !unsafe { GetMonitorInfoW(HMONITOR(hmon_raw as *mut c_void), &mut mi.monitorInfo) }.as_bool() {
+        return false;
+    }
+    let device = wide_to_string(&mi.szDevice);
+    if device.is_empty() {
+        return false;
+    }
+    unsafe {
+        let mut path_count = 0u32;
+        let mut mode_count = 0u32;
+        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count) != WIN32_ERROR(0) || path_count == 0 || path_count > 64 {
+            return false;
+        }
+        let mut paths: Vec<DISPLAYCONFIG_PATH_INFO> = Vec::new();
+        paths.resize_with(path_count as usize, DISPLAYCONFIG_PATH_INFO::default);
+        let mut modes: Vec<DISPLAYCONFIG_MODE_INFO> = Vec::new();
+        modes.resize_with(mode_count.max(1) as usize, DISPLAYCONFIG_MODE_INFO::default);
+        if QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut path_count, paths.as_mut_ptr(), &mut mode_count, modes.as_mut_ptr(), None) != WIN32_ERROR(0) {
+            return false;
+        }
+        for path in paths.iter().take(path_count as usize) {
+            let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME::default();
+            source.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+            source.header.size = std::mem::size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32;
+            source.header.adapterId = path.sourceInfo.adapterId;
+            source.header.id = path.sourceInfo.id;
+            if DisplayConfigGetDeviceInfo(&mut source.header) != 0 {
+                continue;
+            }
+            if wide_to_string(&source.viewGdiDeviceName) != device {
+                continue;
+            }
+            // (Bit 0 of the state union is advancedColorEnabled: 1 = HDR.)
+            let mut set = DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE::default();
+            set.header.r#type = DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE;
+            set.header.size = std::mem::size_of::<DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE>() as u32;
+            set.header.adapterId = path.targetInfo.adapterId;
+            set.header.id = path.targetInfo.id;
+            set.Anonymous.value = if enable { 1 } else { 0 };
+            return DisplayConfigSetDeviceInfo(&set.header) == 0;
+        }
+    }
+    false
+}
+
 /// The child's last placement forgotten (mpv closed).
 pub fn reset_position() {
     if let Ok(mut guard) = POS_LAST_RECT.lock() {

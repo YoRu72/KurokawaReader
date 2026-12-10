@@ -27,6 +27,15 @@ pub fn set_webview_transparent(_app: &AppHandle, _on: bool) {}
 
 pub fn install_erase_guard(_app: &AppHandle) {}
 pub fn set_fullscreen_state(_on: bool) {}
+pub fn main_monitor(_app: &AppHandle) -> isize {
+    0
+}
+pub fn monitor_hdr_active(_hmon: isize) -> bool {
+    false
+}
+pub fn set_monitor_advanced_color(_hmon: isize, _enable: bool) -> bool {
+    false
+}
 
 /// XWindowAttributes up to the fields read (x, y, width, height); the rest kept as room for the library to fill.
 #[repr(C)]

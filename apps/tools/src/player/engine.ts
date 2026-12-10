@@ -55,7 +55,7 @@ export function pcOpen(P: PlayerPrefs, anime = false): PcOpen | undefined {
   const sh = P.shaders ?? {}; const anyShader = !!P.anime4k || Object.values(sh).some((x) => x?.on);
   const shaderPlan = anyShader ? async () => { const st = (await (await import('../packs')).status().catch(() => null)) as { shaders?: { version: string | null; dir?: string } } | null; const dir = st?.shaders?.version ? st.shaders.dir : null; if (!dir) return null;
     return (await import('./shaderCatalog')).shaderPlan(dir, { anime4k: !!P.anime4k, anime4kMode: P.anime4kMode ?? 'A', anime4kTier: P.anime4kTier ?? 'hq', anime4kAnimeOnly: P.anime4kAnimeOnly !== false, shaders: sh, hdrToSdr: v.hdrToSdr, rtxHdr: v.rtxHdr }, !!anime); } : undefined;
-  return { ...v, lines: line ? [...v.lines, line] : v.lines, audioDevice: dev, windows, shaderPlan };
+  return { ...v, lines: line ? [...v.lines, line] : v.lines, audioDevice: dev, windows, shaderPlan, cacheDir: (P.mpvCacheDir ?? '').trim() };
 }
 /** The element the player drives: mpv's stand-in for a <video> (mpv.ts), or the web view's own. */
 export function makeVideo(src: PlayerSource, P: PlayerPrefs, key: string, before?: () => Promise<Record<string, string>>): { video: HTMLVideoElement; mpv: MpvControl | null } {

@@ -304,7 +304,7 @@ html.pc .kt-player.pcx .pcx-pop input[type=range]::-webkit-slider-thumb { -webki
 html.pc .kt-player.pcx .pcx-pop input[type=range]::-moz-range-track { height: 4px; border-radius: 999px; background: rgb(255 255 255 / .18); }
 html.pc .kt-player.pcx .pcx-pop input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--kt-accent, var(--md-primary)); }
 html.pc .kt-player.pcx .pcx-pop input[type=range]:focus-visible { outline-offset: 2px; }
-html.pc .kt-player.pcx .pcx-seg4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 8px; padding: 2px; border-radius: 8px; background: rgb(0 0 0 / .25); }
+html.pc .kt-player.pcx .pcx-seg4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 8px; margin: 0 8px; padding: 2px; border-radius: 8px; background: rgb(0 0 0 / .25); }
 html.pc .kt-player.pcx .pcx-pop .pcx-seg4 button { display: flex; align-items: center; justify-content: center; min-height: 30px; padding: 4px; border-radius: 6px; text-align: center; font: 500 11.5px/1.15 var(--font-ui); color: rgb(255 255 255 / .6); overflow-wrap: anywhere; }
 html.pc .kt-player.pcx .pcx-pop .pcx-seg4 button:hover { color: #fff; }
 html.pc .kt-player.pcx .pcx-pop .pcx-seg4 button[aria-pressed='true'] { background: rgb(255 255 255 / .14); color: #fff; }

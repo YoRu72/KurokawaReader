@@ -397,6 +397,7 @@ fn main() {
             mpvwin::kt_mpv_shot,
             mpvwin::kt_mpv_frame,
             mpvwin::kt_mpv_audio_devices,
+            mpvwin::kt_mpv_log,
             mpvwin::kt_mpv_rect
         ])
         .on_window_event(|window, event| {
