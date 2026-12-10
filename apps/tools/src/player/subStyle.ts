@@ -25,7 +25,7 @@ export function phoneRows(s: PhoneStyle): [string, string][] {
 }
 /** The place mpv draws the line at while the controls show: the saved place, or higher when the line would run under
  *  the controls (a place past 100 sits in the bar under the picture). mpv puts the line's bottom at (height − margin) ×
- *  place / 100 from the picture's top, its margin 12 of 720 (sub-margin-y, as Harbor). `vrH`: the picture's height; `vrB`: the room under it;
+ *  place / 100 from the picture's top, its margin 12 of 720 (sub-margin-y). `vrH`: the picture's height; `vrB`: the room under it;
  *  `bar`: the controls' height from the bottom (0 when hidden). The saved value is not changed. */
 export function liftedSubPos(pos: number, g: { vrH: number; vrB: number; bar: number }): number {
   const p = Math.round(clamp(pos, 0, 150)); if (!(g.bar > 0) || !(g.vrH > 0)) return p;

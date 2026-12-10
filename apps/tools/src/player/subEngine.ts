@@ -17,7 +17,7 @@ export function otherSpelling(dir: string | null | undefined): string | null {
  *  its first strong letter (an Arabic-first line right to left) — with any other Encoding it lays every line out left to
  *  right; a line that is Latin first, or carries its own RLE/RLM marks, is drawn as before. */
 export const styleOverride = (family: string, useMineOnStyled: boolean): string => (useMineOnStyled && family ? `Encoding=-1,FontName=${family.replace(/[,=]/g, ' ')}` : 'Encoding=-1');
-/** libass's font provider: «auto» as Harbor (a font a styled subtitle names that neither the fonts folder nor the video
+/** libass's font provider: «auto» (a font a styled subtitle names that neither the fonts folder nor the video
  *  has may come from the system; the default family, sub-font, is still the app's set); «none» while «Never use system
  *  fonts for subtitles» is on — then a missing face or letter goes to sub-font, never to a system font. */
 export const fontProvider = (noSystem: boolean): string => (noSystem ? 'none' : 'auto');
