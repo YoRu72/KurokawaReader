@@ -182,6 +182,8 @@ async function run(br, port, lang, kind) {
     await p.evaluate(change); await p.goto(`http://127.0.0.1:${port}/`); await p.waitForSelector('.task-card', { timeout: 30000 }); await playCard(p);
     await p.waitForSelector('.kt-video', { timeout: 15000 }).catch(async () => { if (process.env.CAP_DEBUG) await p.screenshot({ path: path.join(process.env.CAP_DEBUG, 'reopen.png') }); });
     await p.waitForFunction(() => document.querySelector('.kt-video')?.readyState >= 2, null, { timeout: 30000 }); await p.evaluate(() => document.querySelector('.kt-video').pause());
+    // (The subtitle beside the file comes a moment after the picture: Capture takes the one loaded when it opens.)
+    await p.evaluate(() => { document.querySelector('.kt-video').currentTime = 1; }); await p.waitForFunction(() => /MADE-UP/.test(document.querySelector('.kt-subs')?.textContent || ''), null, { timeout: 15000 }).catch(() => undefined); await p.evaluate(() => { document.querySelector('.kt-video').currentTime = 0; });
     await openPad(p); await p.click('.kt-fp-capture'); await p.waitForFunction(() => document.querySelectorAll('.cap-tile img').length >= 4, null, { timeout: 60000 }).catch(() => undefined);
   };
   // Subtitles drawn in: the same picks again, the line drawn → the pixels where the line sits differ, the top does not.
