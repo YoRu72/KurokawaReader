@@ -21,6 +21,13 @@ ok('PC bottom-right: your buttons, +85, speed, Frames/A-B, Trim, Fit, capture, P
 ok('PC top: back and title; the top tools (chapters), subtitles, audio, batch, the clock, More', ids('top-left') === 'back,title' && ids('top-right') === 'chapters,subs-menu,audio-menu,batch,clock,more', ids('top-right'));
 ok('PC seek row: the times either side', ids('seek-leading') === 'time-start' && ids('seek-trailing') === 'time-end' && ids('bottom-center') === '');
 ok('PC: each id in exactly one slot', new Set(L.map((c) => c.id)).size === L.length);
+// (Saved layouts: a tool in both the top tools and the bar, a tool that is a fixed part here (lock, volume), the same
+// tool twice, the separate A/B: each id still placed once — a fixed part keeps its own place, else the first.)
+const once = (L) => { const seen = new Map(); for (const c of L) seen.set(c.id, (seen.get(c.id) ?? 0) + 1); return [...seen].filter(([, n]) => n > 1).map(([id]) => id); };
+const SAVED = [{ ...D, topTools: ['pip', 'chapters'], bar: ['pip', 'speed'] }, { ...D, bar: ['lock', 'volume', 'speed', 'speed', 'fullscreen'] }, { ...D, topTools: ['ab', 'more', 'clock'], bar: ['frames'], abSeparate: true }, { ...D, topTools: undefined, bar: [] }, { ...D, portraitTools: ['zoom'], bar: ['zoom', 'tools-grid', 'custom'] }];
+const dup = SAVED.map((p) => once(C.pcLayout(p))); ok('PC: saved layouts — each id in exactly one slot', dup.every((d) => !d.length), dup);
+const L1 = C.pcLayout(SAVED[0]), L2 = C.pcLayout(SAVED[1]);
+ok('PC: a tool in the top tools and the bar stays at the top; a fixed part keeps its own slot', L1.find((c) => c.id === 'pip').slot === 'top-right' && L2.find((c) => c.id === 'lock').slot === 'bottom-left' && L2.find((c) => c.id === 'volume').slot === 'bottom-left' && C.controlsInSlot(L2, 'bottom-right').map((c) => c.id).join() === 'custom,speed,tools-grid,fullscreen', C.controlsInSlot(L2, 'bottom-right'));
 ok('PC: the bar\'s prefs move the right group', C.controlsInSlot(C.pcLayout({ ...D, bar: ['pip', 'speed'] }), 'bottom-right').map((c) => c.id).join() === 'custom,pip,speed,tools-grid,fullscreen');
 ok('controlsInSlot: hidden left out, by order', C.controlsInSlot([{ id: 'a', slot: 'top-left', order: 5 }, { id: 'b', slot: 'top-left', order: 1 }, { id: 'c', slot: 'top-left', order: 0, hidden: true }], 'top-left').map((c) => c.id).join() === 'b,a');
 // ---- the registry over a PlayerApi

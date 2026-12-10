@@ -2,7 +2,7 @@
 // through the bridge's saveBytes({ dir, name, b64 }) (the desktop bridge a stand-in), then a card at the top: the
 // picture, «Saved to <Show>», Open and Show in folder, for 3 s (kept while the pointer is on it).
 //   · alone: the show's name — the series title, else the title's key (a file's name), made safe for a folder;
-//   · the player (en, ar): S saves a PNG under Screenshots/<Show>; the card's text, picture and buttons; Open and
+//   · the player (en, ar): the computer's control row, not the phone's; S saves a PNG under Screenshots/<Show>; the card's text, picture and buttons; Open and
 //     Show in folder get the saved file's path; gone after 3 s; nothing yellow, amber or orange; Arabic right to left.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const esb = require('esbuild');
 const DIST = path.join(__dirname, '..', 'dist'); const SRC = path.join(__dirname, '..', 'src');
@@ -47,6 +47,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01', meta: { title: 'Harbour Lights: Part 1', season: 1, episode: 1 } } })), `${base}/clip`);
     await p.waitForSelector('.kt-player.pcx video', { timeout: 15000 }); await p.waitForFunction(() => document.querySelector('.kt-player video')?.videoWidth > 0, null, { timeout: 10000 }).catch(() => undefined);
     await p.evaluate(() => { const v = document.querySelector('.kt-player video'); v.muted = true; v.currentTime = 1.5; v.pause(); }); await p.waitForTimeout(400);
+    ok(`${lang}: the computer's bars, not the phone's button row (no .kt-bottom .kt-row.buttons)`, await p.evaluate(() => !!document.querySelector('.kt-bottom .pcx-row') && !document.querySelector('.kt-bottom .kt-row.buttons')));
     await p.mouse.move(640, 500); await p.keyboard.press('KeyS'); const t0 = Date.now();
     await p.waitForSelector('.kt-player .pcx-shot', { timeout: 8000 }).catch(() => undefined); await p.waitForTimeout(250);
     const saved = await p.evaluate(() => window.__saved);

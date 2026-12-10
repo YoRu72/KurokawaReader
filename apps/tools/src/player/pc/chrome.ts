@@ -101,7 +101,7 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
   };
   const top = h('div', { class: 'kt-top', dir: 'ltr' }, h('div', { class: 'pcx-top-l' }, ...slot('top-left')), h('div', { class: 'pcx-top-r' }, ...slot('top-right')));
   const groups = [h('div', { class: 'pcx-g pcx-g-l' }, ...slot('bottom-left')), h('div', { class: 'pcx-g pcx-g-c' }, ...slot('bottom-center')), h('div', { class: 'pcx-g pcx-g-r' }, ...slot('bottom-right'))];
-  const row = h('div', { class: 'kt-row buttons pcx-row' }, ...groups);
+  const row = h('div', { class: 'kt-row pcx-row' }, ...groups);
   const bottom = h('div', { class: 'kt-bottom', dir: 'ltr' }, h('div', { class: 'kt-row pcx-seekrow', dir: 'ltr' }, ...slot('seek-leading'), bar, ...slot('seek-trailing')), row);
 
   // ---- the tools placed, and left to the tools grid where the row has no room

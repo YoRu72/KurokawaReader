@@ -91,13 +91,15 @@ export interface PcPlace { id: string; slot: PlayerSlot; order: number; hidden?:
  *  and full screen. The tools between them come from the bar's prefs; the centre group is free for the layout's own. */
 export function pcLayout(p: BarPrefs & Pick<PlayerPrefs, 'topTools'>): PcPlace[] {
   const at = (slot: PlayerSlot, ids: string[], from = 0, step = 10) => ids.map((id, i) => ({ id, slot, order: from + i * step }));
-  return [
-    ...at('top-left', ['back', 'title']),
-    ...at('top-right', p.topTools ?? [], 10, 1), ...at('top-right', ['subs-menu', 'audio-menu', 'batch', 'clock', 'more'], 50),
+  const fixed = [
+    ...at('top-left', ['back', 'title']), ...at('top-right', ['subs-menu', 'audio-menu', 'batch', 'clock', 'more'], 50),
     ...at('seek-leading', ['time-start']), ...at('seek-trailing', ['time-end']),
     ...at('bottom-left', ['lock', 'prev', 'seek-back', 'play-pause', 'seek-forward', 'next', 'volume']),
-    ...at('bottom-right', ['custom']), ...at('bottom-right', barIds(p, false), 10, 1), ...at('bottom-right', ['tools-grid', 'fullscreen'], 900),
+    ...at('bottom-right', ['custom']), ...at('bottom-right', ['tools-grid', 'fullscreen'], 900),
   ];
+  // (Each id in one slot: a fixed part keeps its own place; a tool saved in the top tools and on the bar, or twice, the first.)
+  const seen = new Set(fixed.map((c) => c.id)); const tools = (ids: string[]) => ids.filter((id) => !seen.has(id) && !!seen.add(id));
+  return [...fixed, ...at('top-right', tools(p.topTools ?? []), 10, 1), ...at('bottom-right', tools(barIds(p, false)), 10, 1)];
 }
 export function controlsInSlot(places: PcPlace[], slot: PlayerSlot): PcPlace[] {
   return places.filter((c) => c.slot === slot && !c.hidden).slice().sort((a, b) => a.order - b.order);
