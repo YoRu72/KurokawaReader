@@ -4,7 +4,7 @@
 # <temp>/KurokawaTools-windows-test/  a portable copy: «Kurokawa Tools.exe», KurokawaTools.portable, mpv/libmpv-2.dll
 #                                     (the pinned build, unpacked from the pack and checked), NOTICE.md, LICENSE
 # <temp>/packtest/kurokawa-tools.exe  the program alone (no DLL beside it): the pack's download path
-# <temp>/media/test.mp4, test.ass     40 s 1280×720 test picture with its frame number, a tone, two chapters; one
+# <temp>/media/test.mp4, test.ass     120 s 1280×720 test picture with its frame number, a tone, two chapters; one
 #                                     Arabic + English ASS line over the whole length. Generated, never downloaded.
 set -euo pipefail
 T="$1"; EXE_DIR="$2"; PACK="$3"
@@ -41,11 +41,11 @@ title=Opening
 [CHAPTER]
 TIMEBASE=1/1000
 START=15000
-END=40000
+END=120000
 title=Part two
 EOF
-src=(-f lavfi -i testsrc2=size=1280x720:rate=30:duration=40 -f lavfi -i sine=frequency=440:duration=40 -i "$m/chapters.txt")
-enc=(-map 0:v -map 1:a -map_metadata 2 -map_chapters 2 -c:v libx264 -pix_fmt yuv420p -preset veryfast -c:a aac -shortest)
+src=(-f lavfi -i testsrc2=size=1280x720:rate=30:duration=120 -f lavfi -i sine=frequency=440:duration=120 -i "$m/chapters.txt")
+enc=(-map 0:v -map 1:a -map_metadata 2 -map_chapters 2 -c:v libx264 -pix_fmt yuv420p -preset veryfast -crf 30 -c:a aac -shortest)
 dt="drawtext=fontfile='C\:/Windows/Fonts/arial.ttf':text='frame %{frame_num}':fontsize=72:fontcolor=white:box=1:boxcolor=black@0.6:x=40:y=40"
 ffmpeg -hide_banner -loglevel error -y "${src[@]}" "${enc[@]}" -vf "$dt" "$m/test.mp4" \
   || { echo "(drawtext failed: the test picture without its frame number)"; ffmpeg -hide_banner -loglevel error -y "${src[@]}" "${enc[@]}" "$m/test.mp4"; }

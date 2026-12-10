@@ -387,7 +387,7 @@ jobs:
             [ -f "$w/mpv-facts.json" ] && echo "**mpv facts:** \`$(tr -d '\n' < "$w/mpv-facts.json")\`" && echo ""
             echo "**Proven here** (each row above that passed) — on Windows Server, WARP (software D3D11), one 1024-class display."
             echo ""
-            echo "**Not provable on a hosted runner:** hardware decoding (no GPU — see hwdec-current), HDR and RTX Video, a second real monitor, sound heard (a virtual card at best), touch and pen, a real GPU's presentation timing."
+            echo "**Not provable on a hosted runner:** hardware decoding (no GPU: hwdec-current is «no», D3D11 runs on WARP), HDR and RTX Video, a second monitor and per-monitor DPI moves (no virtual display driver installs unattended), sound (no audio device; the Scream virtual card's signature is not trusted on Windows Server 2025, so its install waits on a prompt), touch and pen, a real GPU's presentation timing."
             echo ""
             echo "Pictures: artifact **windrive-shots**; a portable copy to try: **KurokawaTools-windows-test**."
           } >> "$GITHUB_STEP_SUMMARY"

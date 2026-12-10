@@ -44,6 +44,10 @@ public static class KtWin {
   public static string Text(IntPtr h) { var s = new StringBuilder(256); GetWindowText(h, s, 256); return s.ToString(); }
   public static string Cls(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
   public static List<IntPtr> Tops(uint pid) { var o = new List<IntPtr>(); EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) o.Add(h); return true; }, IntPtr.Zero); return o; }
+  static DEVMODE Dm() { var m = new DEVMODE(); m.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)); return m; }
+  public static string Cur() { var m = Dm(); return EnumDisplaySettings(null, -1, ref m) ? m.dmPelsWidth + "x" + m.dmPelsHeight : "?"; }
+  public static string[] All() { var o = new List<string>(); var m = Dm(); for (int i = 0; EnumDisplaySettings(null, i, ref m); i++) { var k = m.dmPelsWidth + "x" + m.dmPelsHeight + "@" + m.dmBitsPerPel; if (!o.Contains(k)) o.Add(k); } return o.ToArray(); }
+  public static int SetRes(int w, int h) { var m = Dm(); if (!EnumDisplaySettings(null, -1, ref m)) return -100; m.dmPelsWidth = w; m.dmPelsHeight = h; m.dmFields = 0x80000 | 0x100000; return ChangeDisplaySettings(ref m, 0); }
   public static List<IntPtr> Kids(IntPtr top) { var o = new List<IntPtr>(); EnumChildWindows(top, (h, l) => { o.Add(h); return true; }, IntPtr.Zero); return o; }
 }
 '@
@@ -98,17 +102,8 @@ while ($true) {
       }
       'place' { [void][KtWin]::SetWindowPos([IntPtr][int64]$q.hwnd, [IntPtr]::Zero, [int]$q.x, [int]$q.y, [int]$q.w, [int]$q.h, 0x0014); $out = @{ ok = $true } }
       'front' { [void][KtWin]::SetForegroundWindow([IntPtr][int64]$q.hwnd); $out = @{ ok = $true } }
-      'modes' {
-        $m = New-Object KtWin+DEVMODE; $m.dmSize = [Runtime.InteropServices.Marshal]::SizeOf($m); $all = @(); $i = 0
-        while ([KtWin]::EnumDisplaySettings($null, $i, [ref]$m)) { $all += "$($m.dmPelsWidth)x$($m.dmPelsHeight)@$($m.dmBitsPerPel)"; $i++ }
-        $cur = New-Object KtWin+DEVMODE; $cur.dmSize = $m.dmSize; [void][KtWin]::EnumDisplaySettings($null, -1, [ref]$cur)
-        $out = @{ current = "$($cur.dmPelsWidth)x$($cur.dmPelsHeight)"; modes = @($all | Select-Object -Unique) }
-      }
-      'res' {
-        $m = New-Object KtWin+DEVMODE; $m.dmSize = [Runtime.InteropServices.Marshal]::SizeOf($m); [void][KtWin]::EnumDisplaySettings($null, -1, [ref]$m)
-        $m.dmPelsWidth = [int]$q.w; $m.dmPelsHeight = [int]$q.h; $m.dmFields = 0x80000 -bor 0x100000
-        $out = @{ code = [KtWin]::ChangeDisplaySettings([ref]$m, 0) }
-      }
+      'modes' { $out = @{ current = [KtWin]::Cur(); modes = @([KtWin]::All()) } }
+      'res' { $out = @{ code = [KtWin]::SetRes([int]$q.w, [int]$q.h); current = [KtWin]::Cur() } }
       # (SPI_SETLOGICALDPIOVERRIDE, 0x9F: the primary display's scaling, as steps from the recommended one — what
       # Settings → Display does, without signing out. Undocumented; the answer says whether it was taken.)
       'scale' { $out = @{ ok = [KtWin]::SystemParametersInfo(0x9F, [int]$q.steps, [IntPtr]::Zero, 1) } }

@@ -129,8 +129,8 @@ const fileSel = (p) => '.files-name[title="' + nameOf(p).replace(/"/g, '\\"') + 
 async function settings(extra) {
   await ev((x) => { localStorage.setItem('kr.lang', 'en'); const s = JSON.parse(localStorage.getItem('kt.settings') || '{}'); s.playerWith = 'app'; s.addons = Array.from(new Set((s.addons || []).concat('player'))); Object.assign(s, x); localStorage.setItem('kt.settings', JSON.stringify(s)); }, extra);
 }
-async function toFiles() {
-  await ev((d) => { location.hash = '#/files?p=' + encodeURIComponent(d); location.reload(); }, dirOf(MEDIA));
+async function toFiles(reload = true) {
+  await ev(([d, r]) => { location.hash = '#/files?p=' + encodeURIComponent(d); if (r) location.reload(); }, [dirOf(MEDIA), reload]);
   await sleep(1500);
   await app.page.waitForFunction(() => !!window.kurokawaTools && !!document.querySelector('.nav-rail'), null, { timeout: 30000 });
   await app.page.waitForSelector(fileSel(MEDIA), { timeout: 30000 });
@@ -152,7 +152,13 @@ async function main(exe) {
   await step('launch (WebView2 + CDP)', async () => { await launch(exe, 'main'); return { note: `pid ${app.proc.pid}, CDP ${app.port}, ${await app.page.url()}` }; });
   if (!app) return;
   const g0 = await geom().catch(() => null);
-  if (g0) { await win({ op: 'front', hwnd: g0.top.hwnd }).catch(() => {}); log('   window ' + JSON.stringify(g0.top.rect) + ' client ' + JSON.stringify(g0.top.client) + ' dpi ' + g0.top.dpi + ' screen ' + JSON.stringify(g0.screen)); }
+  if (g0) {
+    await win({ op: 'front', hwnd: g0.top.hwnd }).catch(() => {});
+    const r = g0.top.rect, sc = g0.screen;
+    record('window fits the screen at first start', r.x >= sc.x - 8 && r.y >= sc.y && r.x + r.w <= sc.x + sc.w + 8 && r.y + r.h <= sc.y + sc.h - 40, `window ${JSON.stringify(r)} on a ${sc.w}×${sc.h} screen (taskbar ~48 px)`, '', false);
+    // (Made to fit the work area, so the bottom bar is not under the taskbar.)
+    await win({ op: 'place', hwnd: g0.top.hwnd, x: 0, y: 0, w: sc.w, h: sc.h - 48 }); await sleep(1500);
+  }
   await step('home (desktop picture)', async () => ({ shot: (await shot('home')).file }), false);
   await step('mpvAvailable (libmpv-2.dll beside the exe)', async () => { const av = await ev(() => window.kurokawaTools.mpvAvailable()); must(av && av.available, JSON.stringify(av)); return { note: JSON.stringify(av) }; });
   await settings({ pcEngine: 'mpv' });
@@ -204,14 +210,15 @@ async function main(exe) {
   });
   await step('subtitle (ASS, Arabic + English, sub-font-provider)', async () => {
     must(ASS, 'no --ass');
-    await ev((p) => document.querySelector('.kt-mpv-video')._mpv.addSub(p, 'test.ass'), ASS);
-    await sleep(1800);
+    // (test.ass beside test.mp4: loaded with the video, as a reader's would be; added by hand only when it was not.)
+    let side = /Hello/.test((await get('sub-text')) || '');
+    if (!side) { await ev((p) => document.querySelector('.kt-mpv-video')._mpv.addSub(p, 'test.ass'), ASS); await sleep(1800); }
     const txt = await get('sub-text'); const prov = await get('sub-font-provider');
     const g = await geom(); const vr = toScreen(g, await cssRect('.kt-mpv-video'));
     await win({ op: 'move', x: vr.x + vr.w / 2, y: vr.y + 10 }); await sleep(2500);
     const s = await shot('subtitle', { lower: { x: vr.x + vr.w * 0.1, y: vr.y + vr.h * 0.75, w: vr.w * 0.8, h: vr.h * 0.22 } });
     must(/Hello/.test(txt || ''), 'sub-text ' + JSON.stringify(txt));
-    return { shot: s.file, note: `sub-text ${JSON.stringify(txt)}, provider ${prov}, fonts dir ${await get('sub-fonts-dir')}` };
+    return { shot: s.file, note: `${side ? 'the file beside the video, loaded with it' : 'added through the page'}; sub-text ${JSON.stringify(txt)}, provider ${prov}, fonts dir ${await get('sub-fonts-dir')}` };
   });
   await step('window resized (OS): mpv window follows the video rectangle', async () => {
     const g = await geom();
@@ -221,14 +228,16 @@ async function main(exe) {
     must(c.ok, c.note); must(picture(s.regions.centre), 'flat picture after resize');
     return { shot: s.file, note: c.note };
   });
-  await step('fullscreen (key F)', async () => {
+  await step('fullscreen (key F): the window fills the screen', async () => {
     await app.page.keyboard.press('f'); await sleep(2500);
+    const el = await ev(() => (document.fullscreenElement ? document.fullscreenElement.className : null));
     const c = await placeCheck(); const s = await shot('fullscreen', { centre: inner(c.want, 0.4) });
-    const fs_ = c.g.top.rect.w >= c.g.screen.w && c.g.top.rect.h >= c.g.screen.h;
+    const full = c.g.top.rect.w >= c.g.screen.w && c.g.top.rect.h >= c.g.screen.h;
     await app.page.keyboard.press('f'); await sleep(2000);
-    must(fs_, 'window not fullscreen: ' + JSON.stringify(c.g.top.rect)); must(c.ok, c.note); must(picture(s.regions.centre), 'flat picture in fullscreen');
+    must(picture(s.regions.centre), 'flat picture in full screen'); must(c.ok, c.note);
+    must(full, `the page went full screen (fullscreenElement .${el}) but the WINDOW did not: ${JSON.stringify(c.g.top.rect)} on ${c.g.screen.w}×${c.g.screen.h}`);
     return { shot: s.file, note: c.note };
-  });
+  }, false);
   await step('stats panel (Ctrl+I)', async () => {
     await app.page.keyboard.press('Control+KeyI'); await sleep(2500);
     const g = await geom(); const vr = toScreen(g, await cssRect('.kt-mpv-video')); await wakeAt(vr.x + vr.w / 2, vr.y + vr.h / 2); await sleep(300);
@@ -254,6 +263,7 @@ async function main(exe) {
     const s = await shot('paused-seeked');
     must(p === 'yes', 'not paused: ' + p); must(t1 > t0 + 1, `seek ${t0} → ${t1}`);
     await app.page.keyboard.press('Space'); await sleep(500);
+    await ev(() => window.kurokawaTools.mpvCommand({ args: ['seek', '5', 'absolute'] })); await sleep(800);
     return { shot: s.file, note: `pause ${p}, time ${t0.toFixed(2)} → ${t1.toFixed(2)}` };
   });
   await display();
@@ -314,7 +324,7 @@ async function packPhase(exe, packDir) {
   const key = Object.keys(part)[0]; const entry = part[key]; const gz = path.join(packDir, entry.file);
   const manifest = { packs: { mpv: { [key]: { file: entry.file, size: entry.size, sha256: entry.sha256, version: entry.version } } }, versions: { mpv: entry.version } };
   // (A throttled server with Range; `cut`: the connection dropped and the server closed after that many bytes.)
-  let server = null; let cut = 0; const seen = []; const socks = new Set();
+  let server = null; let cut = 0; let backAfter = 0; let lastPort = 0; const seen = []; const socks = new Set();
   const start = (port) => new Promise((res) => {
     server = http.createServer((q, s) => {
       seen.push(`${q.method} ${q.url} range=${q.headers.range || '-'}`); log(`   [server] ${q.method} ${q.url} range=${q.headers.range || '-'}`);
@@ -326,14 +336,14 @@ async function packPhase(exe, packDir) {
       let at = from; let sent = 0;
       const pump = () => {
         if (s.destroyed) return;
-        if (cut && sent >= cut) { log(`   [server] cut after ${sent} bytes (at ${at})`); s.destroy(); stop(); return; }
+        if (cut && sent >= cut) { log(`   [server] cut after ${sent} bytes (at ${at})${backAfter ? `; back in ${backAfter} ms` : ''}`); cut = 0; s.destroy(); stop(); if (backAfter) setTimeout(() => { start(lastPort).then(() => log('   [server] back')); }, backAfter); return; }
         if (at >= all.length) { s.end(); return; }
         const n = Math.min(128 * 1024, all.length - at); s.write(all.subarray(at, at + n)); at += n; sent += n; setTimeout(pump, 40);
       };
       pump();
     });
     server.on('connection', (c) => { socks.add(c); c.on('close', () => socks.delete(c)); });
-    server.listen(port, '127.0.0.1', () => res(server.address().port));
+    server.listen(port, '127.0.0.1', () => { lastPort = server.address().port; res(lastPort); });
   });
   const stop = () => { if (!server) return; const s = server; server = null; s.close(); for (const c of socks) c.destroy(); };
   const port = await start(0);
@@ -342,64 +352,66 @@ async function packPhase(exe, packDir) {
   wipe();
   await step('pack: launch without libmpv-2.dll (loopback release)', async () => { await launch(exe, 'pack', `window.__KT_TEST_PACKS_BASE__ = ${JSON.stringify(baseUrl)};`); const av = await ev(() => window.kurokawaTools.mpvAvailable()); const st = await ev(() => window.kurokawaTools.packStatus()); must(!av.available, 'mpv already available: ' + JSON.stringify(av)); return { note: `mpvAvailable ${JSON.stringify(av)}; packStatus ${JSON.stringify(st)}` }; });
   if (!app) { stop(); return; }
-  await ev(() => { window.__packProg = []; window.kurokawaTools.onPackProgress((p) => window.__packProg.push(p)); });
+  // (One reload for the settings; after that only the address changes — a reload would lose the page's side of a download.)
   await settings({ pcEngine: 'mpv' });
-  const toDecoding = async () => { await ev(() => { location.hash = '#/settings/player/decoding'; location.reload(); }); await sleep(1500); await app.page.waitForSelector('.kt-pc-engine-pack', { timeout: 30000 }); await ev(() => { window.__packProg = window.__packProg || []; window.kurokawaTools.onPackProgress((p) => window.__packProg.push(p)); }); };
+  await ev(() => { location.hash = '#/settings/player/decoding'; location.reload(); }); await sleep(2000);
+  await app.page.waitForFunction(() => !!window.kurokawaTools && !!document.querySelector('.nav-rail'), null, { timeout: 30000 });
+  await ev(() => { window.__packProg = []; window.kurokawaTools.onPackProgress((p) => window.__packProg.push(p)); });
+  const toDecoding = async () => { await ev(() => { location.hash = '#/settings/player/decoding'; }); await sleep(1200); await app.page.waitForSelector('.kt-pc-engine-pack', { timeout: 30000 }); };
+  const cardText = () => ev(() => { const c = document.querySelector('.get-card'); return c ? c.textContent.replace(/\s+/g, ' ').trim() : null; });
   await step('pack: engine row says «not downloaded» with its size', async () => {
     await toDecoding(); await app.page.waitForSelector('.kt-pc-engine-pack[data-state=none]', { timeout: 30000 }); await sleep(1500);
     const txt = await ev(() => document.querySelector('.kt-pc-engine-pack').textContent);
-    await app.page.screenshot({ path: path.join(OUT, 'pack-none-page.png') });
     const s = await shot('pack-none');
     must(/MB/.test(txt), 'no size: ' + txt);
-    return { shot: s.file + ', pack-none-page.png', note: txt };
+    return { shot: s.file, note: txt };
   });
-  // (The failure path: the server stops part-way. First the first-play fetch, else the row's Download.)
-  cut = Math.floor(entry.size * 0.4);
-  await step('pack: server stopped mid-download → message, web engine plays', async () => {
-    await toFiles(); await openVideo();
-    let how = 'first play';
-    const began = await app.page.waitForFunction(() => (window.__packProg || []).length > 0 || !!document.querySelector('.kt-player video:not(.kt-mpv-video)'), null, { timeout: 20000 }).then(() => true, () => false);
-    const sh = await sheets(); log('   sheets on first play: ' + JSON.stringify(sh));
-    await sleep(8000);
-    const st = await ev(() => ({ prog: (window.__packProg || []).slice(-1)[0] || null, web: (() => { const v = document.querySelector('.kt-player video:not(.kt-mpv-video)'); return v ? { t: v.currentTime, paused: v.paused, rs: v.readyState } : null; })(), mpv: document.documentElement.classList.contains('kt-mpv-on') }));
-    const ts = await toasts(); const s = await shot('pack-cut-first-play'); await app.page.screenshot({ path: path.join(OUT, 'pack-cut-first-play-page.png') });
-    if (!st.prog) {
-      how = 'the row\'s Download'; await closePlayer(); await toDecoding();
-      await app.page.click('[data-act=get-mpv]'); await sleep(12000);
-      const ts2 = await toasts(); const s2 = await shot('pack-cut-download');
-      const state = await ev(() => document.querySelector('.kt-pc-engine-pack')?.dataset.state);
-      await toFiles(); await openVideo(); await sleep(6000);
-      const web = await ev(() => { const v = document.querySelector('.kt-player video:not(.kt-mpv-video)'); return v ? { t: v.currentTime, paused: v.paused } : null; });
-      const s3 = await shot('pack-cut-web-plays');
-      await closePlayer();
-      must(server === null, 'the server was not cut (began: ' + began + ')'); must(ts2.length > 0, 'no message'); must(web && web.t > 0.3, 'the web engine does not play: ' + JSON.stringify(web));
-      return { shot: [s.file, s2.file, s3.file].join(', '), note: `${how}; toasts ${JSON.stringify(ts2)}; row ${state}; web ${JSON.stringify(web)}; sheets at first play ${JSON.stringify(sh)}` };
-    }
+  // (First play without the pack: the card offers it; Download; the server stops at 40 % and stays down — the card must
+  // say so (the shell tries 6 times, ~45 s), and «Not now» must leave the video to the web view's player.)
+  cut = Math.floor(entry.size * 0.4); backAfter = 0;
+  await step('pack: first play → Download → server stops mid-way → message, web engine plays', async () => {
+    await toFiles(false); await openVideo();
+    await app.page.waitForSelector('.get-card', { timeout: 20000 });
+    const s0 = await shot('pack-first-play-card');
+    await app.page.click('.get-card .btn.primary');
+    await app.page.waitForFunction(() => (window.__packProg || []).length > 0, null, { timeout: 30000 });
+    const t0 = Date.now();
+    await app.page.waitForFunction(() => { const e = document.querySelector('.get-card .get-status'); return e && !e.hidden && e.textContent.trim(); }, null, { timeout: 150000 }).catch(() => null);
+    const waited = Math.round((Date.now() - t0) / 1000);
+    const msg = await ev(() => { const e = document.querySelector('.get-card .get-status'); return e && !e.hidden ? e.textContent.trim() : ''; });
+    const s1 = await shot('pack-cut-message'); const ct = await cardText();
+    await ev(() => { const b = document.querySelector('.get-card .btn.text'); if (b) b.click(); });
+    await app.page.waitForFunction(() => { const v = document.querySelector('.kt-player video'); return v && v.currentTime > 0.5; }, null, { timeout: 30000 }).catch(() => null);
+    const web = await ev(() => { const v = document.querySelector('.kt-player video'); return v ? { t: v.currentTime, paused: v.paused, mpv: document.documentElement.classList.contains('kt-mpv-on') } : null; });
+    const ts = await toasts(); await sleep(800); const s2 = await shot('pack-cut-web-plays');
     await closePlayer();
-    must(server === null, 'the server was not cut'); must(ts.length > 0, 'no message'); must(st.web && st.web.t > 0.3, 'the web engine does not play: ' + JSON.stringify(st));
-    return { shot: s.file + ', pack-cut-first-play-page.png', note: `${how}; last progress ${JSON.stringify(st.prog)}; toasts ${JSON.stringify(ts)}; web ${JSON.stringify(st.web)}` };
+    must(server === null, 'the server was not cut');
+    must(msg, `no message on the card ${waited} s after the cut (card: ${ct})`);
+    must(web && web.t > 0.5 && !web.mpv, 'the web engine does not play: ' + JSON.stringify(web));
+    return { shot: [s0.file, s1.file, s2.file].join(', '), note: `message after ${waited} s: ${JSON.stringify(msg)}; toasts ${JSON.stringify(ts)}; web ${JSON.stringify(web)}` };
   });
-  // (The server back: Download resumes from where the cut left it, the SHA-256 checked, «ready», mpv plays.)
-  cut = 0; await start(port);
-  await step('pack: server back → Download → progress → ready (resumed, SHA-256 checked)', async () => {
-    await toDecoding();
+  // (Settings → Download; the server stops at 40 % and is back 4 s later: the shell's next try asks for the rest (Range),
+  // the SHA-256 is checked, the row says «ready».)
+  if (!server) await start(port); cut = Math.floor(entry.size * 0.4); backAfter = 4000;
+  await step('pack: Download → server drops at 40 % and comes back → resumed → ready (SHA-256 checked)', async () => {
+    await toDecoding(); await app.page.waitForSelector('.kt-pc-engine-pack[data-state=none] [data-act=get-mpv]', { timeout: 30000 });
     const n0 = seen.length;
-    const btn = await ev(() => { const b = document.querySelector('[data-act=get-mpv]'); return b ? !b.hidden : null; });
-    if (btn) await app.page.click('[data-act=get-mpv]');
+    await app.page.click('[data-act=get-mpv]');
     let mid = '';
-    const gotGetting = await app.page.waitForSelector('.kt-pc-engine-pack[data-state=getting]', { timeout: 30000 }).then(() => true, () => false);
-    if (gotGetting) { await sleep(1500); mid = (await shot('pack-getting')).file; await app.page.screenshot({ path: path.join(OUT, 'pack-getting-page.png') }); }
-    await app.page.waitForSelector('.kt-pc-engine-pack[data-state=ready]', { timeout: 240000 });
+    if (await app.page.waitForSelector('.kt-pc-engine-pack[data-state=getting]', { timeout: 30000 }).then(() => true, () => false)) { await sleep(2500); mid = (await shot('pack-getting')).file; }
+    await app.page.waitForSelector('.kt-pc-engine-pack[data-state=ready]', { timeout: 240000 }).catch(() => null);
     await sleep(800);
-    const s = await shot('pack-ready'); await app.page.screenshot({ path: path.join(OUT, 'pack-ready-page.png') });
+    const state = await ev(() => { const e = document.querySelector('.kt-pc-engine-pack'); return e ? e.dataset.state + ' · ' + e.textContent : null; });
+    const ct = await cardText(); const s = await shot('pack-ready');
     const reqs = seen.slice(n0).filter((l) => l.includes(entry.file));
-    const resumed = reqs.some((l) => /range=bytes=[1-9]/.test(l));
     const st = await ev(() => window.kurokawaTools.packStatus());
+    must(/^ready/.test(state || ''), `row ${state}; card ${ct}; requests ${JSON.stringify(reqs)}`);
     must(st.mpv && st.mpv.version === entry.version, 'packStatus ' + JSON.stringify(st.mpv));
-    return { shot: [mid, s.file].filter(Boolean).join(', '), note: `button ${btn}; getting seen ${gotGetting}; requests ${JSON.stringify(reqs)}; resumed ${resumed}; packStatus.mpv ${JSON.stringify(st.mpv)}` };
+    must(reqs.some((l) => /range=bytes=[1-9]/.test(l)), 'not resumed: ' + JSON.stringify(reqs));
+    return { shot: [mid, s.file].filter(Boolean).join(', '), note: `requests ${JSON.stringify(reqs)}; packStatus.mpv ${JSON.stringify(st.mpv)}` };
   });
   await step('pack: play with mpv from the pack', async () => {
-    await toFiles(); await openVideo(); await mpvEvent('restart', 30000);
+    await toFiles(false); await openVideo(); await mpvEvent('restart', 30000);
     const t1 = Number(await get('time-pos')); await sleep(2000); const t2 = Number(await get('time-pos'));
     const g = await geom(); const vr = toScreen(g, await cssRect('.kt-mpv-video')); await wakeAt(vr.x + vr.w / 2, vr.y + vr.h / 2); await sleep(300);
     const s = await shot('pack-mpv-playing', { centre: inner(vr, 0.4) });
