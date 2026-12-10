@@ -707,13 +707,21 @@ export function addonTabs(addons: string[], index: { addons: AddonEntry[] } | nu
   return out;
 }
 
-/** The flight recorder's sheet: the last events, redacted; the report copied, saved, or cleared. */
+/** The report with mpv's log after it, each line redacted as the events are: a computer's mpv.log (its last 256 KB),
+ *  a phone's mpv lines of this run. */
+async function reportWithMpv(m: typeof import('../downloads/recorder')): Promise<string> {
+  const pcLog = (window as unknown as { kurokawaTools?: { mpvLog?(): Promise<{ text: string }> } }).kurokawaTools?.mpvLog;
+  const log = pcLog ? (await pcLog().catch(() => null))?.text ?? '' : (await import('../player/mpv')).mpvLogLines().join('\n');
+  const lines = log.split(/\r?\n/).filter((l) => l.trim()).map(m.redact);
+  return `${m.report()}\n\n--- mpv.log ---\n${lines.length ? lines.join('\n') : 'No player log yet: mpv has not been started this session.'}`;
+}
+/** The flight recorder's sheet: the last events, redacted; the report (with mpv's log) copied, saved, or cleared. */
 function recorderSheet(m: typeof import('../downloads/recorder')): void {
   const sh = openSheet(t('recorderTitle'), t('close')); const ev = m.events();
   sh.body.append(h('p', { class: 'hint' }, t('recorderHint')), h('pre', { class: 'recorder-log', dir: 'ltr' }, ev.length ? ev.slice(-120).map((e) => `${new Date(e.t).toLocaleTimeString()} ${e.kind} ${e.text}`).join('\n') : t('recorderEmpty')));
   sh.actions.append(h('button', { type: 'button', class: 'btn text', onclick: () => { m.clear(); sh.close(); toast(t('done')); } }, t('clockClear')),
-    h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../native').then(async (n) => { const p = await n.saveText('kurokawa-tools-report.txt', m.report()); if (p) toast(t('recorderSaved')); }) }, icon('download'), t('save')),
-    h('button', { type: 'button', class: 'btn primary', onclick: () => void navigator.clipboard?.writeText(m.report()).then(() => toast(t('copied'))) }, icon('copy'), t('copy')));
+    h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../native').then(async (n) => { const p = await n.saveText('kurokawa-tools-report.txt', await reportWithMpv(m)); if (p) toast(t('recorderSaved')); }) }, icon('download'), t('save')),
+    h('button', { type: 'button', class: 'btn primary', onclick: () => void reportWithMpv(m).then((r) => navigator.clipboard?.writeText(r)).then(() => toast(t('copied'))) }, icon('copy'), t('copy')));
 }
 
 /** An add-on's name in the app's language while the add-on index has not come (offline, or still loading) — never
