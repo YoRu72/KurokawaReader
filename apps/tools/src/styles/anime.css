@@ -1560,6 +1560,20 @@ html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
 .kt-audiorow.on { background: color-mix(in srgb, var(--md-primary-container) 55%, transparent); }
 .kt-audiorow > .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .kt-plrow[aria-current='true'] .name { font-weight: 700; }
+/* ---- a saved frame's card (pc/shot.ts), a computer's and a phone's */
+.kt-player .pcx-shot { position: absolute; z-index: 40; top: 96px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 48px); box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 14px; border: 1px solid rgb(255 255 255 / .2); background: rgb(0 0 0 / .8); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); color: #fff; font: 500 12.5px var(--font-ui); animation: pcx-shot-in 200ms ease-out; transition: opacity 200ms ease-out; }
+.kt-player .pcx-shot.out { opacity: 0; }
+@keyframes pcx-shot-in { from { opacity: 0; } }
+.kt-player .pcx-shot-img { flex: none; width: 72px; height: 40px; object-fit: cover; border-radius: 8px; background: #000; }
+.kt-player .pcx-shot-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-end: 2px; }
+.kt-player .pcx-shot-b { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 4px 12px; border: 0; border-radius: 999px; background: rgb(255 255 255 / .15); color: #fff; font: 600 12px var(--font-ui); cursor: pointer; transition: background-color 150ms; }
+.kt-player .pcx-shot-b:hover { background: rgb(255 255 255 / .25); }
+.kt-player .pcx-shot-b:focus-visible { outline: 2px solid var(--kt-accent, var(--md-primary)); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .kt-player .pcx-shot { animation: none; transition: none; } }
+/* (A12) The card on a phone: under the top bar, 40 px buttons for a finger, the camera in place of the picture. */
+html:not(.pc) .kt-player .pcx-shot { top: calc(136px + var(--safe-top, 0px)); } @media (orientation: landscape) { html:not(.pc) .kt-player .pcx-shot { top: calc(72px + var(--safe-top, 0px)); } }
+html:not(.pc) .kt-player .pcx-shot-b { min-height: 40px; padding: 4px 16px; }
+.kt-player .pcx-shot > svg { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
 .kt-sublist { display: grid; gap: 6px; }
 .kt-sublist .kt-subrow { padding: 6px 12px 6px 14px; border-radius: 14px; background: var(--md-surface-container-high); border: 1px solid transparent; column-gap: 4px; }
 .kt-sublist .kt-subrow.on { background: color-mix(in srgb, var(--md-primary-container) 55%, transparent); border-color: color-mix(in srgb, var(--md-primary) 60%, transparent); color: var(--md-on-primary-container); }

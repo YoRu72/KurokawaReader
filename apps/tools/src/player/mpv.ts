@@ -24,7 +24,7 @@ type Plug = {
   mpvAudioDevices?(): Promise<{ devices: { name: string; description: string }[] }>;
   /** How often the place is sent (ms): PERF1, lower while the controls are hidden. */
   mpvTimeRate?(o: { ms: number }): Promise<void>;
-  mpvShot?(o: { name: string; subs: boolean }): Promise<MpvShot>;
+  mpvShot?(o: { name: string; subs: boolean; dir?: string }): Promise<MpvShot>;
   /** (A computer) the frame on screen as a data URL, saved nowhere. */
   mpvFrame?(o: { subs: boolean; format: 'png' | 'jpg' }): Promise<{ url: string }>;
   /** The screen's modes and the one in use; a mode asked for (0: the system's own again). */
@@ -65,7 +65,7 @@ export interface MpvControl {
   /** The same, awaited (rejected when mpv refuses). */
   exec(...args: string[]): Promise<void>; put(name: string, value: string): Promise<void>;
   /** A frame saved, with the subtitles on it or not: resolved with where it went, rejected with the reason. */
-  screenshot(o: { subs: boolean; name: string }): Promise<MpvShot>;
+  screenshot(o: { subs: boolean; name: string; dir?: string }): Promise<MpvShot>;
   /** The frame on screen as a data URL (for the page to draw on), rejected where mpv cannot give it. */
   frame(o: { subs: boolean; format: 'png' | 'jpg' }): Promise<string>;
   onTracks(fn: () => void): void;
@@ -206,7 +206,7 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
     set, command: (...a) => command(...a),
     exec: (...args) => p.mpvCommand({ args }), put: (name, value) => p.mpvSet({ name, value }),
     get: async (n) => { try { return (await p.mpvGet({ name: n })).value ?? null; } catch { return null; } },
-    screenshot: (o) => (p.mpvShot ? p.mpvShot({ name: o.name, subs: o.subs }) : Promise.reject(new Error('mpvShot'))),
+    screenshot: (o) => (p.mpvShot ? p.mpvShot({ name: o.name, subs: o.subs, ...(o.dir ? { dir: o.dir } : {}) }) : Promise.reject(new Error('mpvShot'))),
     frame: (o) => (p.mpvFrame ? p.mpvFrame(o).then((r) => r.url) : Promise.reject(new Error('mpvFrame'))),
     onTracks: (fn) => { trackFns.push(fn); },
     timeRate: (ms) => { if (ms === rateNow) return; rateNow = ms; void p.mpvTimeRate?.({ ms }).catch(() => undefined); },

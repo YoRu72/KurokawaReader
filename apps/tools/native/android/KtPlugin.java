@@ -1697,10 +1697,10 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void mpvCommand(PluginCall call) { try { KtMpv.get().command(new org.json.JSONArray(call.getArray("args", new com.getcapacitor.JSArray()).toString())); call.resolve(); } catch (Exception e) { call.reject(e.getMessage()); } }
     @PluginMethod public void mpvSet(PluginCall call) { try { KtMpv.get().set(call.getString("name", ""), call.getString("value", "")); call.resolve(); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } }
     @PluginMethod public void mpvGet(PluginCall call) { try { JSObject r = new JSObject(); r.put("value", KtMpv.get().getString(call.getString("name", ""))); call.resolve(r); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } }
-    /** A frame saved for real (KtMpv.shot): its name and where it went, or the reason it could not be saved. */
+    /** A frame saved for real (KtMpv.shot), in Pictures/Kurokawa/<dir>: its name and where it went, or the reason it could not be saved. */
     @PluginMethod public void mpvShot(PluginCall call) {
-        final String name = call.getString("name", "frame.png"); final boolean subs = Boolean.TRUE.equals(call.getBoolean("subs", false));
-        bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtMpv.get().shot(getContext(), name, subs))); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage() == null ? e : e.getMessage())); } });
+        final String name = call.getString("name", "frame.png"); final boolean subs = Boolean.TRUE.equals(call.getBoolean("subs", false)); final String dir = call.getString("dir", "");
+        bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtMpv.get().shot(getContext(), name, subs, dir))); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage() == null ? e : e.getMessage())); } });
     }
     /** How often mpv's place reaches the page (ms, 100..2000): lower while the player's controls are hidden (PERF1). */
     @PluginMethod public void mpvTimeRate(PluginCall call) { KtMpv.get().timeRate(call.getInt("ms", 200)); call.resolve(); }

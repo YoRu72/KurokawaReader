@@ -242,8 +242,11 @@ final class KtMpv {
     /** The frame on screen saved as a picture: mpv writes it (with the subtitles drawn on it, or the picture alone)
      *  into the cache, then it is published to Pictures/Kurokawa — by MediaStore on Android 10+, as a file before.
      *  Returns { name, uri, path? }; throws with a readable reason when anything fails (nothing is said «saved» unknown). */
-    org.json.JSONObject shot(android.content.Context ctx, String name, boolean subs) throws Exception {
+    org.json.JSONObject shot(android.content.Context ctx, String name, boolean subs, String sub) throws Exception {
         if (!created) throw new IllegalStateException("mpv not started");
+        // (A show's own folder under Pictures/Kurokawa — one name, no path in it; none: Pictures/Kurokawa.)
+        String folder = (sub == null ? "" : sub).replaceAll("[\\\\/:*?\"<>|\\u0000-\\u001f]+", " ").trim().replaceAll("^\\.+", "");
+        if (folder.length() > 80) folder = folder.substring(0, 80).trim();
         String clean = (name == null ? "" : name).replaceAll("[\\\\/:*?\"<>|\\u0000-\\u001f]+", " ").trim();
         if (clean.isEmpty()) clean = "frame.png";
         boolean jpg = clean.toLowerCase(java.util.Locale.ROOT).matches(".*\\.jpe?g$");
@@ -260,7 +263,7 @@ final class KtMpv {
                 android.content.ContentValues cv = new android.content.ContentValues();
                 cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, clean);
                 cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
-                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Kurokawa");
+                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Kurokawa" + (folder.isEmpty() ? "" : "/" + folder));
                 cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
                 android.net.Uri u = cr.insert(android.provider.MediaStore.Images.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), cv);
                 if (u == null) throw new java.io.IOException("the picture store refused the file");
@@ -274,7 +277,7 @@ final class KtMpv {
                 try (android.database.Cursor c = cr.query(u, new String[] { android.provider.MediaStore.MediaColumns.DISPLAY_NAME }, null, null, null)) { if (c != null && c.moveToFirst() && c.getString(0) != null) given = c.getString(0); } catch (Throwable ignored) {}
                 r.put("name", given); r.put("uri", u.toString()); r.put("mime", mime);
             } else {
-                File pics = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "Kurokawa");
+                File pics = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "Kurokawa"); if (!folder.isEmpty()) pics = new File(pics, folder);
                 if (!pics.isDirectory() && !pics.mkdirs()) throw new java.io.IOException("cannot make " + pics.getAbsolutePath());
                 File f = new File(pics, clean); String stem = clean.replaceAll("\\.[^.]+$", ""), ext = clean.substring(stem.length());
                 for (int i = 1; f.exists(); i++) f = new File(pics, stem + " (" + i + ")" + ext);

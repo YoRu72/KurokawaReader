@@ -685,16 +685,6 @@ html.pc .kt-player.pcx .pcx-offset:is([data-pos$='left']) { left: 32px; } html.p
 html.pc .kt-player.pcx .pcx-offset:is([data-pos='top'], [data-pos='center'], [data-pos='bottom']) { left: 50%; margin-left: -110px; width: 220px; display: flex; justify-content: center; }
 @media (prefers-reduced-motion: reduce) { html.pc .kt-player.pcx :is(.pcx-offset, .pcx-sb-wrap, .pcx-sp-spin) { transition: none; animation: none; transform: none; } }
 
-/* ---- a saved frame's card (pc/shot.ts) */
-html.pc .kt-player.pcx .pcx-shot { position: absolute; z-index: 40; top: 96px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 48px); box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 14px; border: 1px solid rgb(255 255 255 / .2); background: rgb(0 0 0 / .8); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); color: #fff; font: 500 12.5px var(--font-ui); animation: pcx-shot-in 200ms ease-out; transition: opacity 200ms ease-out; }
-html.pc .kt-player.pcx .pcx-shot.out { opacity: 0; }
-@keyframes pcx-shot-in { from { opacity: 0; } }
-html.pc .kt-player.pcx .pcx-shot-img { flex: none; width: 72px; height: 40px; object-fit: cover; border-radius: 8px; background: #000; }
-html.pc .kt-player.pcx .pcx-shot-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-end: 2px; }
-html.pc .kt-player.pcx .pcx-shot-b { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 4px 12px; border: 0; border-radius: 999px; background: rgb(255 255 255 / .15); color: #fff; font: 600 12px var(--font-ui); cursor: pointer; transition: background-color 150ms; }
-html.pc .kt-player.pcx .pcx-shot-b:hover { background: rgb(255 255 255 / .25); }
-html.pc .kt-player.pcx .pcx-shot-b:focus-visible { outline: 2px solid var(--kt-accent, var(--md-primary)); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { html.pc .kt-player.pcx .pcx-shot { animation: none; transition: none; } }
 
 /* ---- guided live sync (pc/liveSync.ts) */
 html.pc .kt-player.pcx .pcx-ls { position: absolute; z-index: 44; top: 80px; inset-inline-start: 24px; width: 400px; max-width: calc(100vw - 48px); display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 6px; background: #1f2024; border: 1px solid rgb(255 255 255 / .06); box-shadow: 0 10px 30px -12px rgb(0 0 0 / .6); color: #fff; font: 400 12.5px var(--font-ui); }

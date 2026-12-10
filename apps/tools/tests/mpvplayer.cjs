@@ -33,7 +33,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
       localUrl: async (o) => ({ url: 'http://127.0.0.1:9/file?p=' + encodeURIComponent(o.path) }), streamUrl: async () => ({ url: 'http://127.0.0.1:9/t1/0' }),
       openWith: async (o) => { window.__calls.push(['openWith', o.path || o.url]); },
       // (A saved frame: the name and the place the phone answers, or its refusal when the test asks for one.)
-      mpvShot: async (o) => { window.__calls.push(['shot', o.name, o.subs]); if (window.__shotFail) throw new Error(window.__shotFail); return { name: o.name, uri: 'content://media/external/images/media/77', mime: /jpg$/.test(o.name) ? 'image/jpeg' : 'image/png' }; },
+      mpvShot: async (o) => { window.__calls.push(['shot', o.name, o.subs, o.dir]); if (window.__shotFail) throw new Error(window.__shotFail); return { name: o.name, uri: 'content://media/external/images/media/77', mime: /jpg$/.test(o.name) ? 'image/jpeg' : 'image/png' }; },
     }, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
     window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
     if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1'); const st = JSON.parse(localStorage.getItem('kt.settings') || '{}'); st.playerWith = 'app'; st.subLangs = ['ar', 'en']; st.pluginTmdbKey = 'k1'; localStorage.setItem('kt.settings', JSON.stringify(st)); localStorage.setItem('kt.player', JSON.stringify({ audioOriginal: true, audioLangs: ['en'] }));
@@ -61,9 +61,9 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   check('a seek → mpv seek absolute', seek && Number(seek[2]) > 12 && seek[3] === 'absolute');
   await p.click('.kt-top button[aria-label="Sound"], .kt-top [aria-label*="ound"]').catch(() => undefined);
   await p.evaluate(() => { const b = [...document.querySelectorAll('.kt-top button')].find((x) => /sound|audio/i.test(x.getAttribute('aria-label') || '')); b && b.click(); });
-  await p.waitForSelector('.sheet input[name="kt-at"]', { timeout: 4000 }).catch(() => undefined);
-  const audio = await p.$$eval('.sheet input[name="kt-at"]', (e) => e.length); check('the two audio tracks in the sound menu', audio === 2);
-  if (audio === 2) { await p.click('.sheet input[name="kt-at"] >> nth=1'); await p.waitForTimeout(100); c = await calls(); check('chosen → mpv aid', c.some((x) => x[0] === 'set' && x[1] === 'aid' && x[2] === '2')); }
+  await p.waitForSelector('.sheet .kt-audiorow', { timeout: 4000 }).catch(() => undefined);
+  const audio = await p.$$eval('.sheet .kt-audiorow', (e) => e.length); check('the two audio tracks in the sound menu', audio === 2);
+  if (audio === 2) { await p.click('.sheet .kt-audiorow >> nth=1'); await p.waitForTimeout(100); c = await calls(); check('chosen → mpv aid', c.some((x) => x[0] === 'set' && x[1] === 'aid' && x[2] === '2')); }
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
   await p.evaluate(() => { const b = [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle/i.test(x.getAttribute('aria-label') || '')); b && b.click(); });
   await p.waitForSelector('.sheet .dest-row', { timeout: 4000 });
@@ -91,15 +91,17 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
   // The camera: the «Save frame» pad — the subtitles switch, PNG/JPG, saved with the phone's own answer, and a refusal said.
   await p.evaluate(() => document.querySelectorAll('.kt-framepad').forEach((x) => x.remove()));
-  await p.evaluate(() => [...document.querySelectorAll('.kt-tools button')].find((b) => b.getAttribute('aria-label') === 'Screenshot').click());
+  // (A phone's camera is in the tools grid since its button row became the other player's.)
+  await p.evaluate(async () => { document.querySelector('.kt-player [data-icon="grid"]').click(); await new Promise((r) => setTimeout(r, 400)); document.querySelector('.sheet [data-tool="shot"]').click(); });
   await p.waitForSelector('.kt-shotpad', { timeout: 3000 });
   check('the camera opens the Save frame pad', !!(await p.$('.kt-shotpad .kt-fp-title')) && /Save frame/.test(await p.textContent('.kt-shotpad .kt-fp-title')));
   const n0 = (await calls()).length;
   await p.locator('.kt-shotpad button', { hasText: 'Save picture' }).click(); await p.waitForTimeout(200); c = (await calls()).slice(n0);
   const shot1 = c.find((x) => x[0] === 'shot'); console.log('shot:', JSON.stringify(shot1));
   check('saved without subtitles as PNG (the remembered default)', shot1 && shot1[2] === false && /^Film \d\d\.\d\d\.\d{3}\.png$/.test(shot1[1]));
-  check('«Saved: name» with an Open action, said only after the phone answered', await p.evaluate(() => { const t = document.querySelector('.toast'); return !!t && /Saved: «⁨Film .*\.png⁩»/.test(t.textContent) && !!t.querySelector('.toast-act'); }));
-  await p.click('.toast .toast-act'); await p.waitForTimeout(100); c = await calls();
+  check('in Pictures/Kurokawa/<Show> (the show\'s own folder)', shot1 && typeof shot1[3] === 'string' && shot1[3].length > 0, shot1);
+  check('the card «Saved to <Show>» with Open, shown only after the phone answered', await p.evaluate(() => { const t = document.querySelector('.kt-player .pcx-shot'); return !!t && /Saved to /.test(t.textContent) && !!t.querySelector('.pcx-shot-open'); }));
+  await p.click('.kt-player .pcx-shot .pcx-shot-open'); await p.waitForTimeout(100); c = await calls();
   check('Open hands the picture\'s address to the phone', c.some((x) => x[0] === 'openWith' && x[1] === 'content://media/external/images/media/77'));
   await p.click('.kt-shotpad .kt-fp-switch input'); await p.locator('.kt-shotpad .kt-fp-segbtn', { hasText: 'JPG' }).click();
   await p.locator('.kt-shotpad button', { hasText: 'Save picture' }).click(); await p.waitForTimeout(200); c = await calls(); const shot2 = c.filter((x) => x[0] === 'shot').pop();

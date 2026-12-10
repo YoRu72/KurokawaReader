@@ -873,10 +873,12 @@ export function openPlayer(src: PlayerSource): void {
     if (mpvOwn) {
       shotBusy = true;
       try {
-        const r = await mpv.screenshot({ subs, name });
+        // (A12: in Pictures/Kurokawa/<Show>, then the card a computer shows — «Saved to <Show>» and Open.)
+        const SH = await import('./pc/shot'); const show = SH.shotShow(src);
+        const r = await mpv.screenshot({ subs, name, dir: show });
         const pl = ktPlugin() as unknown as { openWith?(o: { path?: string; url?: string; mime: string; title: string }): Promise<void> } | null;
         const where = r.path ? { path: r.path } : r.uri ? { url: r.uri } : null;
-        if (o.quiet) o.quiet(); else toast(t('frameSavedName', { name: r.name }), 'info', 7000, pl?.openWith && where ? { label: t('open'), run: () => void pl.openWith!({ ...where, mime: r.mime ?? 'image/*', title: r.name }).catch(shotFail) } : undefined);
+        if (o.quiet) o.quiet(); else SH.shotCard(root, { show, open: pl?.openWith && where ? () => pl.openWith!({ ...where, mime: r.mime ?? 'image/*', title: r.name }).catch(shotFail) : undefined });
       } catch (e) { shotFail(e); } finally { shotBusy = false; }
       return;
     }
