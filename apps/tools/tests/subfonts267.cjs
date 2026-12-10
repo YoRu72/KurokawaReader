@@ -79,7 +79,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   const calls = () => p.evaluate(() => window.__calls); const clear = () => p.evaluate(() => { window.__calls = []; sessionStorage.setItem('calls', '[]'); });
   // The fonts folder chosen first (one font, «Caladea»).
-  await p.goto(`http://127.0.0.1:${port}/#/settings/player`); await p.waitForSelector('.kt-fontdir button', { state: 'attached', timeout: 15000 }); await p.evaluate(() => document.querySelector('.kt-fontdir button').click());
+  await p.goto(`http://127.0.0.1:${port}/#/settings/player`); await p.waitForFunction(() => { const b = document.querySelector('.kt-fontdir button'); if (!b) return false; b.click(); return true; }, null, { timeout: 15000 });
   await p.waitForFunction(() => /Fonts found: 1/.test(document.querySelector('.kt-fontdir')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => undefined);
   const TRACKS = JSON.stringify([{ id: 1, type: 'video', codec: 'h264', selected: true }, { id: 1, type: 'audio', lang: 'jpn', selected: true }, { id: 1, type: 'sub', lang: 'eng', codec: 'ass', title: 'Styled', selected: true }, { id: 2, type: 'sub', lang: 'eng', codec: 'subrip', title: 'Plain' }]);
   const play = async (syncDelay = 0) => {
