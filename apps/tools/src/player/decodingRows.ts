@@ -56,6 +56,7 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
     else if (k === 'sdrBoost') rows.push(toggle(k, t('decSdrBoost'), d.sdrBoost, (v) => set({ sdrBoost: v }), t('decSdrBoostHint')));
     else if (k === 'hdrToSdr') rows.push(toggle(k, t('decHdrToSdr'), d.hdrToSdr, (v) => set({ hdrToSdr: v }), t('decHdrToSdrHint')));
     else if (k === 'displayPanel') rows.push(row(k, t('decPanel'), pickButton(t('decPanel'), [['auto', t('decPanelAuto')], ['oled', 'OLED'], ['lcd', 'LCD']], d.displayPanel, (v) => set({ displayPanel: v as 'auto' | 'oled' | 'lcd' }), t('close')), t('decPanelHint')));
+    else if (k === 'hdrDisplay') rows.push(toggle(k, t('decHdrDisplay'), d.hdrDisplay && !d.hdrToSdr, (v) => set({ hdrDisplay: v }), t('decHdrDisplayHint'), d.hdrToSdr));
     else if (k === 'rtxHdr') rows.push(toggle(k, t('decRtxHdr'), d.rtxHdr && !d.hdrToSdr, (v) => set({ rtxHdr: v }), t('decRtxHdrHint'), d.hdrToSdr));
     else if (k === 'rtxVsr') rows.push(toggle(k, t('decRtxVsr'), d.rtxVsr, (v) => set({ rtxVsr: v }), t('decRtxVsrHint')));
     else if (k === 'd3d11Flip') rows.push(toggle(k, t('decFlip'), d.d3d11Flip, (v) => set({ d3d11Flip: v }), t('decFlipHint')));

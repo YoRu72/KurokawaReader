@@ -16,7 +16,7 @@ const SRC = path.join(__dirname, '..', 'src'); const DIST = path.join(__dirname,
 const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })(); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } };
-const load = async (f) => { const out = await esb.build({ entryPoints: [path.join(SRC, f)], bundle: true, write: false, format: 'cjs', platform: 'node' }); const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; };
+const load = async (f) => { const out = await esb.build({ entryPoints: [path.join(SRC, f)], bundle: true, write: false, format: 'cjs', platform: 'node', loader: { '.woff2': 'empty', '.woff': 'empty', '.ttf': 'empty', '.otf': 'empty' } }); const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; };
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0); }
 
@@ -79,6 +79,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   // ---- defaults and rows
   ok('defaults are default on both; a row the platform does not show does not count', M.decodingIsDefault('android', {}) && M.decodingIsDefault('pc', {}) && !M.decodingIsDefault('android', { deband: true }) && M.decodingIsDefault('pc', { decodeRetrySw: false }) && M.decodingIsDefault('pc', { hwdec: 'direct' }));
   ok('rows: the retry in software on the phone only; the computer\'s renderer choice in place of «newer renderer», plus Harbor\'s picture rows (HDR, RTX, quality, curve, interpolation)', M.DECODING_ROWS.android.includes('decodeRetrySw') && !M.DECODING_ROWS.pc.includes('decodeRetrySw') && !M.DECODING_ROWS.pc.includes('gpuNext') && ['pcRenderer', 'motionInterp', 'hdrToSdr', 'rtxHdr', 'mpvQuality', 'toneMapping'].every((k) => M.DECODING_ROWS.pc.includes(k)));
+  ok('the display\'s HDR: Windows only, never while mapping HDR to SDR', M.pcVideo({ hdrDisplay: true, hdrToSdr: false }, true).hdrDisplay === true && M.pcVideo({ hdrDisplay: true, hdrToSdr: false }, false).hdrDisplay === false && M.pcVideo({ hdrDisplay: true }, true).hdrDisplay === false && M.pcVideo({}, true).hdrDisplay === false && M.PC_WINDOWS_ROWS.includes('hdrDisplay'));
   ok('no HDR options anywhere (tone mapping, peak, gamut, Dolby Vision)', !JSON.stringify(M.MPV_ALLOWED).match(/tone|peak|gamut|dolby|hdr/i));
   // ---- recovery
   const df = (kind, why, startup = true) => R.decodeFailure({ kind, why, startup });
