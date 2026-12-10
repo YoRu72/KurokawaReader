@@ -1,4 +1,4 @@
-// The engine a source plays on: mpv (Android, the mpv pack) or the web view's own <video>; the element made for it,
+// The engine a source plays on: mpv (Android: in the APK; Windows: with the program) or, in a shell without it, the web view's own <video>; the element made for it,
 // and mpv's options from the player's settings (the decoder, buffering — buffer.ts —, the reader's own mpv.conf last).
 // Which engine a source gets is views/player.ts's: mpv where the shell has it, else (dev shells, tests) the web view.
 import { mpvLangList } from './langPrefs';
