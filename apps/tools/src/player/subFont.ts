@@ -9,7 +9,6 @@ import { getPrefs, updatePrefs } from './prefs';
 import { db } from '../db';
 import { assWithFont } from './assFont';
 import { UTHMAN_SUB_FONT, UTHMAN_LABEL, PLACEHOLDER_AR, setDefaultSubFont, fontLabel } from './fontResolve';
-import { openMenu } from './menu/host';
 export { assWithFont };
 /** (PLY2) The default face in force: the main Arabic font «Bahij Nassim» when the device has it (the app's fonts, the
  *  fonts folder) and its switch is on, else the app's Uthman meanwhile. Read again after a folder scan or a font added
@@ -196,7 +195,7 @@ export function fontRows(changed: () => void): HTMLElement[] {
   const show = () => { const f = getPrefs().subFont; name.textContent = f ? fontLabel(f) : t('subFontBundled', { name: fontLabel(mainName()) }); previewIn(name, f || placeholderNow); };
   show(); void refreshPlaceholder().then(show);
   const choose = async () => {
-    const F = await import('./fonts'); const SP = await import('./subFontPick'); const sh = openMenu(t('subFont')); const pv = SP.previewBox();
+    const F = await import('./fonts'); const SP = await import('./subFontPick'); const { openMenu } = await import('./menu/host'); const sh = openMenu(t('subFont')); const pv = SP.previewBox();
     const file = h('input', { type: 'file', multiple: true, hidden: true, ...(ktPlugin() ? {} : { accept: FONT_ACCEPT }), onchange: async (e: Event) => {
       const all = Array.from((e.target as HTMLInputElement).files ?? []); const fs: File[] = [];
       // (WOFF / WOFF2 refused, here as on a phone: no subtitle renderer of the player's can read them.)
