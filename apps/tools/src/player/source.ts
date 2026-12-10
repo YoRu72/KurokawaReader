@@ -24,7 +24,7 @@ export interface PlayerSource { url: string; name: string; task?: Task; fileInde
   startup?: { ms: number; fail: (why: string) => boolean };
   /** Recovery (recovery.ts) carried into a player it reopened: the retries used, the engine switched once for this
    *  source already, the outside player tried already. */
-  retries?: number; switched?: boolean; extTried?: boolean;
+  retries?: number; switched?: boolean;
   /** This open decodes in software (a decode failure's one retry, mpvOptions.ts); the retry used for this source. */
   softwareDecode?: boolean; swTried?: boolean }
 

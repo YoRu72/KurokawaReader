@@ -27,11 +27,11 @@ export interface RecoverHost {
   /** This player left (Back). */
   leave(): void;
   /** The outside player, chosen without asking (`auto`) or asked. */
-  openWith(auto: boolean): Promise<void>;
+  openWith(): Promise<void>;
   /** Spinner and status line. */
   setBusy(on: boolean): void;
 }
-export interface Recover { onError(): boolean; fail(why: string): boolean; extOffer(why: string): boolean; lastGood(): number; stop(leaving: boolean): void }
+export interface Recover { onError(): boolean; fail(why: string): boolean; lastGood(): number; stop(leaving: boolean): void }
 
 const SOUND_EXT = /\.(mp3|m4a|aac|flac|ogg|oga|opus|wav|wma|alac|ape)$/i;
 const isLoopback = (u: string): boolean => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\//i.test(u);
@@ -42,8 +42,7 @@ export function attachRecovery(o: RecoverHost): Recover {
   const torrent = src.task?.kind === 'torrent' && src.task.state !== 'done';
   const network = !src.localPath && /^https?:/i.test(src.url) && !(isLoopback(src.url) && src.task?.state === 'done');
   const R = new Recovery({ now: () => Date.now(), startupMs: src.startup?.ms, network, torrent, guarded: o.guarded, retriesUsed: src.retries, startAt: src.startAt, black: getPrefs().recoverBlack, stuck: getPrefs().recoverStuck });
-  let extMpv = false; let stopped = false; let screen: { close(): void } | null = null;
-  if (plat === 'desktop' && getSettings().recoverExternal !== false) void import('./external/run').then((m) => m.pcPlayer()).then((p) => { extMpv = p.caps?.id === 'mpv'; }).catch(() => undefined);
+  let stopped = false; let screen: { close(): void } | null = null;
   let waiting = false;
   // (A computer's mpv says «playing» before any picture: its first frame is the picture's size known — mpv's
   // video-params —, or a file with no picture. None: the start's «no frame» failure, then software, then the failure screen.)
@@ -78,7 +77,7 @@ export function attachRecovery(o: RecoverHost): Recover {
   function chain(f: Fail): void {
     if (stopped || o.gone()) return;
     const why = whyOf(f); const at = R.lastGood;
-    const step = nextStep({ platform: plat === 'android' ? 'android' : plat === 'desktop' ? 'desktop' : 'web', engine, canFallback: !!src.startup, codecError: false, canConvert: false, converted: false, extMpv, extOn: getSettings().recoverExternal !== false, extTried: !!src.extTried,
+    const step = nextStep({ platform: plat === 'android' ? 'android' : plat === 'desktop' ? 'desktop' : 'web', engine, canFallback: !!src.startup, codecError: false, canConvert: false, converted: false,
       softwareRetry: engine === 'mpv' && decodeFailure(f) && getPrefs().decodeRetrySw !== false && !src.softwareDecode && !src.swTried && hwdecFor(plat === 'desktop' ? 'pc' : 'android', getPrefs().hwdec) !== 'sw' });
     noteTried(key, { what: R.started ? 'retry' : 'start', label: t('recoverOn', { name: engineName(engine) }), why });
     if (step === 'software') {
@@ -90,10 +89,6 @@ export function attachRecovery(o: RecoverHost): Recover {
       noteTried(key, { what: 'source', label: t('recoverSourceNext') });
       if (src.startup!.fail(why)) { o.closeQuiet(); return; }
     }
-    if (step === 'external') {
-      noteTried(key, { what: 'external', label: t('recoverExternalTo', { name: 'mpv' }) });
-      toast(t('recoverExternalNow', { name: 'mpv' }), 'info', 4000); void o.openWith(true); return;
-    }
     final(why, !R.started);
   }
   function final(why: string, startup: boolean): void {
@@ -101,13 +96,13 @@ export function attachRecovery(o: RecoverHost): Recover {
     const canExt = plat === 'desktop' || plat === 'android';
     const go = src.another;
     screen = showFailure({ why, tried: triedFor(key), startup,
-      retry: () => { screen = null; forgetTried(key); if (o.guarded && o.guardRetry()) { R.reset(); return; } o.reopen({ ...src, startAt: R.lastGood > 1 ? R.lastGood : src.startAt, retries: 0, switched: false, extTried: false, softwareDecode: false, swTried: false }); },
+      retry: () => { screen = null; forgetTried(key); if (o.guarded && o.guardRetry()) { R.reset(); return; } o.reopen({ ...src, startAt: R.lastGood > 1 ? R.lastGood : src.startAt, retries: 0, switched: false, softwareDecode: false, swTried: false }); },
       leave: () => { screen = null; o.leave(); },
       another: go || src.after ? () => { screen = null; const hadAfter = !!src.after; o.leave(); if (go && !hadAfter) go(); } : undefined,
-      external: canExt ? () => { screen = null; void o.openWith(false); } : undefined,
+      external: canExt ? () => { screen = null; void o.openWith(); } : undefined,
       // (A decoding setting changed since a video last played, and this one never started on mpv (or after leaving it):
       // put them all back, try again on mpv.)
-      resetDecoding: plat === 'android' && (engine === 'mpv' || !!src.switched) && startup && decodingSuspect('android') ? () => { screen = null; forgetTried(key); resetDecoding(); toast(t('decodingResetDone')); o.reopen({ ...src, engine: 'mpv', startAt: R.lastGood > 1 ? R.lastGood : src.startAt, retries: 0, switched: false, extTried: false, softwareDecode: false, swTried: false }); } : undefined,
+      resetDecoding: plat === 'android' && (engine === 'mpv' || !!src.switched) && startup && decodingSuspect('android') ? () => { screen = null; forgetTried(key); resetDecoding(); toast(t('decodingResetDone')); o.reopen({ ...src, engine: 'mpv', startAt: R.lastGood > 1 ? R.lastGood : src.startAt, retries: 0, switched: false, softwareDecode: false, swTried: false }); } : undefined,
       details: () => detailsText({ name: src.name, url: src.url, engine: engineName(engine), why, tried: triedFor(key), at: R.lastGood }) });
   }
   return {
@@ -121,13 +116,6 @@ export function attachRecovery(o: RecoverHost): Recover {
     },
     /** A failure another part could not mend (the stream guard's): the chain from here. */
     fail(why: string): boolean { if (stopped || o.gone()) return false; if (R.done) return true; R.done = true; chain({ kind: 'error', why, startup: !R.started }); return true; },
-    /** A computer's file the web view cannot play and could not convert: the outside mpv, when that is the next step. */
-    extOffer(why: string): boolean {
-      if (stopped || plat !== 'desktop' || !extMpv || src.extTried || getSettings().recoverExternal === false) return false;
-      noteTried(key, { what: 'convert', label: t('recoverConverted'), why });
-      noteTried(key, { what: 'external', label: t('recoverExternalTo', { name: 'mpv' }) });
-      toast(t('recoverExternalNow', { name: 'mpv' }), 'info', 4000); void o.openWith(true); return true;
-    },
     lastGood: () => R.lastGood,
     stop(leaving: boolean): void {
       stopped = true; window.clearInterval(timer); screen?.close(); screen = null;
