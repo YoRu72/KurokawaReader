@@ -56,6 +56,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
         mpvAvailable: async () => (mpv === 'missing' || mpv === 'nopack' || (PACK && !window.__mpvPack) ? { available: false, reason: 'libmpv-2.dll not found' } : { available: true, path: 'C:/kt/libmpv-2.dll' }),
         onMpv: (c) => { cb = c; return () => { cb = null; }; },
         ...(settings.ktTestShaders ? { packStatus: async () => ({ ffmpeg: { version: '1', size: 1 }, python: { version: null, size: 0 }, deno: { version: null, size: 0 }, gif: { version: null, size: 0 }, mpv: { version: '20261020', size: 1 }, shaders: { version: '1', size: 806675, dir: 'C:\\kt\\packs\\shaders' }, platform: 'win32', arch: 'x64' }) } : {}),
+        mpvLog: async () => ({ text: '[cplayer] Playing: https://cdn.example/secret/dir/video.mkv?token=abc\n[vo/gpu-next] Using d3d11\n' }),
         mpvAudioDevices: async () => ({ devices: [{ name: 'wasapi/{hdmi}', description: 'LG TV (HDMI)' }, { name: 'wasapi/{bt}', description: 'Headphones (Bluetooth)' }] }),
         mpvOpen: async (o) => { window.__opens.push(o); if (PLAYS) { window.__playMpv(); return; } setTimeout(() => cb && cb({ error: 'persistent-event-errors' }), 300); },
         mpvGet: async (o) => ({ value: PLAYS && o.name in window.__mpv ? window.__mpv[o.name] : null }), writeTempBytes: async (o) => `/tmp/kurokawa-clip/${o.sub}/${o.name}`,
@@ -106,6 +107,13 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     ok(`settings ${lang}: no engine choice (no «HTML5» anywhere); libmpv-2.dll missing: the message first, with the shell's reason`, r.shown && !r.row && r.firstWarn && !/HTML5/.test(r.text) && r.warn && /libmpv-2\.dll not found/.test(r.warnText), r);
     ok(`settings ${lang}: every on/off a switch; nothing yellow, amber or orange; ${lang === 'ar' ? 'right to left' : 'left to right'}`, !r.notSwitch && !r.cols.filter(warm).length && r.rtl === (lang === 'ar'), { ...r, cols: r.cols.filter(warm) });
     await shot(p, `settings-engine-${lang}`);
+    // (The flight recorder's report carries mpv's log after the events, redacted as they are.)
+    if (lang === 'en') {
+      await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+      await p.goto(`${base}/#/settings`); await p.waitForTimeout(400); await p.evaluate(() => [...document.querySelectorAll('button')].find((b) => /Flight recorder/.test(b.textContent)).click()); await p.waitForSelector('.sheet .recorder-log', { timeout: 5000 }).catch(() => undefined);
+      await p.locator('.sheet .sheet-actions .btn.primary').click(); await p.waitForTimeout(400); const rep = await p.evaluate(() => navigator.clipboard.readText()).catch((e) => String(e));
+      ok('the report: mpv\'s log after the events, its links and secrets cut', /\n--- mpv\.log ---\n\[cplayer\] Playing: https:\/\/cdn\.example\/…\n\[vo\/gpu-next\] Using d3d11/.test(rep) && !/secret|token=abc/.test(rep), rep.slice(-300));
+    }
     ok(`settings ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
   }
 
@@ -199,7 +207,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(2500);
     const sets = () => p.evaluate(() => window.__sets);
     const s0 = await sets(); const last = (n) => [...s0].reverse().find((x) => x[0] === n)?.[1];
-    ok(`mpv ${lang}: the sound preset, loudness and balance as one af chain; the delay as audio-delay`, /^lavfi=\[highpass=f=100,.*acompressor=.*dynaudnorm=.*stereotools=balance_out=0\.2,alimiter=limit=0\.97\]$/.test(last('af') || '') && Number(last('audio-delay')) === 0.25, { af: last('af'), delay: last('audio-delay') });
+    ok(`mpv ${lang}: the sound preset, loudness and balance as one af chain; the delay as audio-delay`, /^lavfi=\[equalizer=f=300:t=q:w=1:g=-3,equalizer=f=2800:t=q:w=1:g=5,dynaudnorm=.*stereotools=balance_out=0\.2,alimiter=limit=0\.97\]$/.test(last('af') || '') && Number(last('audio-delay')) === 0.25, { af: last('af'), delay: last('audio-delay') });
     ok(`mpv ${lang}: the picture's look (Vivid) as mpv's own properties`, Number(last('saturation')) === 35 && Number(last('contrast')) === 12 && Number(last('sharpen')) === 0.25, { sat: last('saturation'), con: last('contrast'), sharpen: last('sharpen') });
     const marks = await p.evaluate(() => [...document.querySelectorAll('.kt-player .kt-chapter')].map((e) => e.style.insetInlineStart));
     ok(`mpv ${lang}: chapter marks on the seek bar from mpv's chapter list (no ffprobe for a stream)`, marks.length === 3 && marks[0] === '12.5%', marks);
