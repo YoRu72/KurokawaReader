@@ -131,6 +131,29 @@ pub const WINDOW: winstate::Defaults = winstate::Defaults {
     min_height: 560.0,
 };
 
+/// The window kept inside its screen's work area — a size left on a bigger screen, or the default on a small one, never
+/// past the screen nor under the taskbar.
+fn fit_work_area(w: &tauri::WebviewWindow) {
+    if w.is_maximized().unwrap_or(false) {
+        return;
+    }
+    let Some(m) = w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten()) else { return };
+    let (Ok(outer), Ok(inner), Ok(pos)) = (w.outer_size(), w.inner_size(), w.outer_position()) else { return };
+    let a = m.work_area();
+    let (aw, ah) = (a.size.width as i32, a.size.height as i32);
+    let (ow, oh) = (outer.width as i32, outer.height as i32);
+    let (fw, fh) = (ow.min(aw), oh.min(ah));
+    if (fw, fh) != (ow, oh) {
+        let (dw, dh) = (ow - inner.width as i32, oh - inner.height as i32);
+        let _ = w.set_size(tauri::PhysicalSize::new((fw - dw).max(1) as u32, (fh - dh).max(1) as u32));
+    }
+    let x = pos.x.clamp(a.position.x, a.position.x + aw - fw);
+    let y = pos.y.clamp(a.position.y, a.position.y + ah - fh);
+    if (x, y) != (pos.x, pos.y) {
+        let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+}
+
 /// The page's bridge (../../bridge.js), injected as the window's initialization script.
 const BRIDGE_JS: &str = include_str!("../../bridge.js");
 
@@ -546,7 +569,7 @@ fn main() {
                 let (r, g, bl) = boot::splash(&handle);
                 b = b.background_color(tauri::utils::config::Color(r, g, bl, 255));
             }
-            b.build()?;
+            fit_work_area(&b.build()?);
             mpvwin::at_start(&handle);
             // (Stage P6 part: the icon of the user's choosing put on again — window, taskbar, shortcuts, entry.)
             appicon::at_start(&handle);

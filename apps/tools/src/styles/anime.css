@@ -419,6 +419,8 @@ html.kt-mpv-on, html.kt-mpv-on body { background: transparent !important; }
 html.kt-mpv-on body::before { display: none !important; }
 html.kt-mpv-on body > :not(.kt-player):not(.sheet):not(.scrim):not(.sheet-scrim):not(.toast):not(.get-card):not(.kt-cap-panel):not(.cap-viewer):not(.clip-tray):not(.kt-tip):not(dialog):not(script):not(style) { visibility: hidden !important; }
 html.kt-mpv-on .kt-player, html.kt-mpv-on .kt-stage { background: transparent !important; }
+/* (In the browser's full screen the player is in the top layer over its ::backdrop, which the browser paints black.) */
+html.kt-mpv-on .kt-player:fullscreen::backdrop { background: transparent !important; }
 /* (The stand-in element for mpv's picture is a «.kt-video», which the page paints black: see-through, or it is a black sheet over the picture.) */
 html.kt-mpv-on .kt-mpv-video, .kt-mpv-video { background: transparent !important; filter: none !important; }
 /* (The ambient glow fills the stage with an inset shadow: over mpv's picture, which is under the page, that is a black sheet.) */

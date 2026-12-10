@@ -619,7 +619,10 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
     let _ = mpv.set_property("sub-font-provider", "auto");
     let _ = mpv.set_property("sub-font-size", "32");
     let _ = mpv.set_property("sub-margin-y", "12");
-    let _ = mpv.set_property("sub-ass-shaper", "complex");
+    // (mpv 0.41 renamed «sub-ass-shaper» «sub-shaper»; an older libmpv takes only the old name.)
+    if mpv.set_property("sub-shaper", "complex").is_err() {
+        let _ = mpv.set_property("sub-ass-shaper", "complex");
+    }
     let _ = mpv.set_property("embeddedfonts", "yes");
 
     if !args.extra.is_empty() {
