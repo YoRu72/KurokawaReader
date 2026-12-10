@@ -310,7 +310,7 @@ export async function buildQuery(media: Anime, episode: number): Promise<AnimeQu
   const s = getSettings(); const ids = await idsOf(media.id).catch(() => ({} as Awaited<ReturnType<typeof idsOf>>));
   // (HEVC left out only where nothing here plays it: not on a computer (its graphics card, else ffmpeg's conversion),
   // not on a phone with mpv.)
-  const ex: string[] = []; try { const v = document.createElement('video'); if (!v.canPlayType('video/mp4; codecs="hvc1"') && !v.canPlayType('video/mp4; codecs="hev1"') && !window.kurokawaTools) { const { mpvAvailable } = await import('../player/mpv'); if (s.playerEngine === 'web' || !(await mpvAvailable().catch(() => false))) ex.push('HEVC', 'x265', 'H.265'); } } catch { /* none */ }
+  const ex: string[] = []; try { const v = document.createElement('video'); if (!v.canPlayType('video/mp4; codecs="hvc1"') && !v.canPlayType('video/mp4; codecs="hev1"') && !window.kurokawaTools) { const { mpvAvailable } = await import('../player/mpv'); if (!(await mpvAvailable().catch(() => false))) ex.push('HEVC', 'x265', 'H.265'); } } catch { /* none */ }
   return { media, anilistId: media.id, anidbAid: ids.anidb, kitsuId: ids.kitsu, imdbId: ids.imdb, tmdbId: ids.tmdb, tvdbId: ids.tvdb, titles: titlesOf(media), episode, episodeCount: media.episodes ?? undefined, resolution: s.animeQuality, exclusions: ex };
 }
 // (Some sources — the anime torrent index, the ElfHosted add-ons — take long to answer on a slow day.)

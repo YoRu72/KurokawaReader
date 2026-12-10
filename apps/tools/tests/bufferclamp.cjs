@@ -80,8 +80,8 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const txt = await p.$eval('.kt-buffer-rows', (e) => e.innerText);
     ok(`${kind}: the ranges are this platform's (${kind === 'pc' ? '5–1200' : '5–120'} seconds)`, new RegExp(kind === 'pc' ? '5–1200 seconds' : '5–120 seconds').test(txt) && !new RegExp(kind === 'pc' ? '5–120 seconds' : '5–1200 seconds').test(txt), txt);
     const all = await p.$eval('.settings-body', (e) => e.textContent);
-    if (kind === 'pc') ok('pc: no phone-only rows (engine, switching after an error)', !/Switch engine after an error|Engine for this title/.test(all) && /Use mpv when the in-app player fails/.test(all));
-    else ok('phone: no computer-only row (the outside mpv)', !/Use mpv when the in-app player fails/.test(all) && /Switch engine after an error/.test(all));
+    if (kind === 'pc') ok('pc: the outside mpv row, no engine choice', !/Playback engine|Switch engine after an error|Engine for this title/.test(all) && /Use mpv when the in-app player fails/.test(all));
+    else ok('phone: no computer-only row (the outside mpv), no engine choice (mpv only)', !/Use mpv when the in-app player fails/.test(all) && !/Playback engine|Switch engine after an error/.test(all));
     // (A value typed past the top is kept at the top.)
     const cache = p.locator('.kt-buf-num').nth(1); await cache.fill('99999'); await cache.dispatchEvent('change'); await p.waitForTimeout(300);
     const stored = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerBuffer);

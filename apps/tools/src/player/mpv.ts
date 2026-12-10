@@ -12,7 +12,7 @@ import { deskPlug, trackRect, type MpvRect } from './mpvDesk';
 export interface MpvTrack { id: number; type: 'video' | 'audio' | 'sub'; title?: string; lang?: string; codec?: string; selected: boolean; external?: boolean; default?: boolean; channels?: number; /** An added file's address (mpv's external-filename). */ file?: string; /** Its stream in the file (mpv's ff-index). */ ffIndex?: number }
 type Ev = { prop?: string; value?: unknown; event?: string; error?: string; log?: string; level?: string };
 type Plug = {
-  mpvAvailable?(): Promise<{ available: boolean }>;
+  mpvAvailable?(): Promise<{ available: boolean; bundled?: boolean }>;
   /** (A computer's shell also takes the source's headers as they are — the user agent apart — and the reader's own
    *  mpv.conf lines, `extra`, as mpvwin.rs reads them.) */
   mpvOpen(o: { url: string; options: Record<string, string | boolean>; headers?: Record<string, string>; extra?: string; highBitrate?: boolean } & Partial<PcOpen>): Promise<void>;
@@ -38,9 +38,9 @@ export interface PcOpen { /** (SVP — svpRule.ts —) this file's options, over
 /** The phone's plugin, or a computer's shell (mpvDesk.ts: the same methods). */
 const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null; return p?.mpvAvailable ? p : deskPlug(); };
 
-/** Whether mpv is here (Android, with the mpv pack installed; a computer's shell with libmpv-2.dll found), and why
- *  not when the shell says. */
-export async function mpvProbe(): Promise<{ available: boolean; reason?: string }> { const p = plug(); if (!p) return { available: false }; try { const r = (await p.mpvAvailable!()) as { available: boolean; reason?: string }; return { available: !!r.available, reason: r.reason }; } catch (e) { return { available: false, reason: String((e as Error).message ?? e) }; } }
+/** Whether mpv is here (Android: shipped in the APK, or the repair pack; a computer's shell with libmpv-2.dll found),
+ *  and why not when the shell says. `bundled`: an Android shell whose APK ships mpv — mpv is then its only player. */
+export async function mpvProbe(): Promise<{ available: boolean; reason?: string; bundled?: boolean }> { const p = plug(); if (!p) return { available: false }; try { const r = (await p.mpvAvailable!()) as { available: boolean; reason?: string; bundled?: boolean }; return { available: !!r.available, reason: r.reason, bundled: r.bundled === true }; } catch (e) { return { available: false, reason: String((e as Error).message ?? e) }; } }
 export async function mpvAvailable(): Promise<boolean> { return (await mpvProbe()).available; }
 /** (A computer) the sound outputs mpv can play on (none where the shell cannot say). */
 export async function mpvAudioDevices(): Promise<{ name: string; description: string }[]> { try { return (await plug()?.mpvAudioDevices?.())?.devices ?? []; } catch { return []; } }

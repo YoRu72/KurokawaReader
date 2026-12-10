@@ -1,6 +1,6 @@
 // The engine a source plays on: mpv (Android, the mpv pack) or the web view's own <video>; the element made for it,
 // and mpv's options from the player's settings (the decoder, buffering — buffer.ts —, the reader's own mpv.conf last).
-// Which engine a source gets is engineRule.ts's (views/player.ts asks it).
+// Which engine a source gets is views/player.ts's: mpv where the shell has it, else (dev shells, tests) the web view.
 import { mpvLangList } from './langPrefs';
 import { getSettings } from '../settings';
 import { h } from '../ui/dom';

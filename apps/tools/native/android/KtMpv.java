@@ -18,8 +18,9 @@ import java.io.File;
 import is.xyz.mpv.MPVLib;
 
 /**
- * The Player add-on's engine on Android: mpv (libmpv, as mpv-android and the players built on it use it),
- * from the mpv pack. Its picture is drawn on a TextureView put behind the app's web view, which
+ * The Player add-on's engine on Android, and its only one: mpv (libmpv, as mpv-android and the players built on it use
+ * it), shipped in the APK (lib/<abi>/, put there at build time — scripts/mpvpack.py --bundle); the mpv pack only
+ * repairs it. Its picture is drawn on a TextureView put behind the app's web view, which
  * turns see-through while it plays, so the player's own controls, gestures and subtitles stay on top as they are.
  * mpv plays what the web view cannot: AC-3, E-AC-3, DTS, TrueHD, HEVC and 10-bit video, every Matroska feature,
  * the subtitles inside the file (ASS drawn by libass). The page drives it with commands and properties and hears
@@ -58,13 +59,26 @@ final class KtMpv {
     private volatile long logSecond = 0; private volatile int logCount = 0;
     private final java.util.Map<String, String> early = new java.util.LinkedHashMap<>();
 
+    /** The repair pack's libraries (fetched when the APK's own are missing or do not load). */
     static File libDir(android.content.Context ctx) { return new File(KtPacks.dir(ctx, "mpv"), "usr/lib"); }
-    static boolean available(android.content.Context ctx) { return KtPacks.installed(ctx, "mpv") != null && libDir(ctx).isDirectory(); }
+    /** mpv's libraries in the APK, extracted on install (useLegacyPackaging). */
+    static boolean bundled(android.content.Context ctx) { File d = new File(ctx.getApplicationInfo().nativeLibraryDir); return new File(d, "libmpv.so").isFile() && new File(d, "libplayer.so").isFile(); }
+    static boolean available(android.content.Context ctx) { return why(ctx) == null; }
+    /** Null once mpv's libraries are loaded — the APK's own first, the repair pack's when those are missing or do not
+     *  load —, else why not (told to the page, which then offers the pack again). */
+    static synchronized String why(android.content.Context ctx) {
+        if (MPVLib.isLoaded()) return null;
+        String err;
+        if (bundled(ctx)) { try { MPVLib.loadBundled(); return null; } catch (Throwable e) { err = "libmpv in the APK: " + e.getMessage(); } }
+        else err = "libmpv.so is not in this APK";
+        if (KtPacks.installed(ctx, "mpv") != null && libDir(ctx).isDirectory()) { try { MPVLib.load(libDir(ctx)); return null; } catch (Throwable e) { err += "; mpv pack: " + e.getMessage(); } }
+        return err;
+    }
 
     /** mpv made once for the app's life (its native side allows one), with phone-minded options. */
     private void ensure(Activity a) {
         if (created) return;
-        MPVLib.load(libDir(a));
+        String no = why(a); if (no != null) throw new IllegalStateException("mpv: " + no);
         MPVLib.create(a.getApplicationContext());
         MPVLib.setOptionString("config", "no");
         MPVLib.setOptionString("profile", "fast");

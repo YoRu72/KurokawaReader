@@ -84,7 +84,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   const df = (kind, why, startup = true) => R.decodeFailure({ kind, why, startup });
   ok('a decode failure: at the start, an error or no frame; not a stall, a cap, a start-up limit, an error naming the network, nor one mid-way', df('error', 'libmpv: cannot open') && df('frame', 'frame') && !df('stall', 'stall') && !df('cap', 'cap') && !df('startup', 'startup') && !df('error', 'HTTP error 403 Forbidden') && !df('error', 'tcp: connection refused') && !df('error', 'libmpv: cannot open', false));
   const ctx = { platform: 'android', engine: 'mpv', switched: false, switchOn: true, mpvHere: true, canFallback: false, codecError: false, canConvert: false, converted: false, extMpv: false, extOn: false, extTried: false };
-  ok('the chain: software first when asked (mpv only), else as before', R.nextStep({ ...ctx, softwareRetry: true }) === 'software' && R.nextStep(ctx) === 'engine' && R.nextStep({ ...ctx, engine: 'web', softwareRetry: true }) === 'engine');
+  ok('the chain: software first when asked (mpv only), else as before', R.nextStep({ ...ctx, softwareRetry: true }) === 'software' && R.nextStep(ctx) === 'final' && R.nextStep({ ...ctx, engine: 'web', softwareRetry: true }) === 'final');
   // ---- the screen's mode
   const modes = [{ id: 1, w: 1080, h: 2400, hz: 60 }, { id: 2, w: 1080, h: 2400, hz: 120 }, { id: 3, w: 1080, h: 2400, hz: 48 }, { id: 4, w: 720, h: 1600, hz: 24 }, { id: 5, w: 1080, h: 2400, hz: 90 }];
   ok('display mode: 23.976 fps → 48 Hz (same size, a whole multiple), not the 24 Hz of another size', M.refreshModeFor(23.976, modes, modes[0])?.id === 3);
@@ -202,7 +202,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     await ctx.close();
   }
   {
-    const { p, ctx } = await open('phone', 'en', { prefs: { hwdec: 'direct' }, mark: true, settings: { engineSwitchOnError: false } });
+    const { p, ctx } = await open('phone', 'en', { prefs: { hwdec: 'direct' }, mark: true });
     await p.evaluate(() => { window.__mpvRefuse = true; }); await play(p);
     await p.waitForSelector('.sheet .kt-fail', { timeout: 8000 }).catch(() => undefined);
     const os = await opens(p); const toasts = await p.evaluate(() => window.__toasts); const sheet = await p.$eval('.sheet', (e) => e.innerText).catch(() => '');
@@ -217,14 +217,14 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     await ctx.close();
   }
   {
-    const { p, ctx } = await open('phone', 'en', { settings: { engineSwitchOnError: false } });
+    const { p, ctx } = await open('phone', 'en');
     await p.evaluate(() => { window.__mpvRefuse = true; }); await play(p);
     await p.waitForSelector('.sheet .kt-fail', { timeout: 8000 }).catch(() => undefined); const sheet = await p.$eval('.sheet', (e) => e.innerText).catch(() => '');
     ok('nothing changed: no reset offered on the failure screen', /Couldn't play this/.test(sheet) && !/Reset decoding/.test(sheet), sheet);
     await ctx.close();
   }
   {
-    const { p, ctx } = await open('phone', 'en', { prefs: { decodeRetrySw: false }, settings: { engineSwitchOnError: false } });
+    const { p, ctx } = await open('phone', 'en', { prefs: { decodeRetrySw: false } });
     await p.evaluate(() => { window.__mpvRefuse = true; }); await play(p);
     await p.waitForSelector('.sheet .kt-fail', { timeout: 8000 }).catch(() => undefined);
     ok('the retry in software switched off: opened once', (await opens(p)).length === 1);

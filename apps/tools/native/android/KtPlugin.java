@@ -1646,8 +1646,9 @@ public class KtPlugin extends Plugin {
         r.put("extras", ex); call.resolve(r);
     }
     @PluginMethod public void proxyUrl(PluginCall call) { run(call, () -> { JSObject r = new JSObject(); JSObject hd = call.getObject("headers", new JSObject()); r.put("url", engine().stream().proxyUrl(call.getString("url", ""), hd.toString())); call.resolve(r); }); }
-    /* ---------- the Player add-on's engine: mpv (KtMpv), from the mpv pack ---------- */
-    @PluginMethod public void mpvAvailable(PluginCall call) { JSObject r = new JSObject(); r.put("available", KtMpv.available(getContext())); call.resolve(r); }
+    /* ---------- the Player add-on's engine: mpv (KtMpv), shipped in the APK; the mpv pack repairs it ---------- */
+    // («bundled»: this APK ships mpv, so it is the only player — the page never falls back to the web view's.)
+    @PluginMethod public void mpvAvailable(PluginCall call) { bg.execute(() -> { JSObject r = new JSObject(); String no = KtMpv.why(getContext()); r.put("available", no == null); if (no != null) r.put("reason", no); r.put("bundled", true); call.resolve(r); }); }
     @PluginMethod public void mpvOpen(PluginCall call) {
         if (!KtMpv.available(getContext())) { call.reject("pack:mpv"); return; }
         try { KtMpv.get().open(getActivity(), getBridge().getWebView(), call.getString("url", ""), new org.json.JSONObject(call.getObject("options", new JSObject()).toString()), (o) -> { try { notifyListeners("mpv", JSObject.fromJSONObject(o)); } catch (Exception ignored) {} }); call.resolve(); }

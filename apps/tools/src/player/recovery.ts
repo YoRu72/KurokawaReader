@@ -11,7 +11,7 @@
 //     length and nothing played 18 s after the open (not a torrent still coming) → asked again from the start. These
 //     two checks ask again 5 times at most (another player's auto-retry); the web view's picture size only.
 //   · After that, the chain (nextStep): mpv's decode failure at the start tried once more in software (Settings → Player →
-//     Decoding, on by default; not for a network failure); the other engine once per source (Android, when switching is on; a computer's mpv never leaves for the web view); the next
+//     Decoding, on by default; not for a network failure); mpv never leaves for the web view; the next
 //     source of the gathered list (an auto-picked source, the user's picking rule); on a computer the ffmpeg
 //     conversion for a picture the web view cannot decode, then the outside mpv when one is found; else the failure
 //     screen, which lists what was tried.
@@ -113,11 +113,9 @@ export class Recovery {
 }
 
 /** What happens after a failure the retries did not mend. */
-export type ChainStep = 'software' | 'engine' | 'source' | 'convert' | 'external' | 'final';
+export type ChainStep = 'software' | 'source' | 'convert' | 'external' | 'final';
 export interface ChainCtx {
   platform: 'android' | 'desktop' | 'web'; engine: 'mpv' | 'web';
-  /** The engine was switched once already for this source; switching is on; mpv is here. */
-  switched: boolean; switchOn: boolean; mpvHere: boolean;
   /** An auto-picked source with failing over on (src.startup). */
   canFallback: boolean;
   /** The picture or sound cannot be decoded here (a media error 3/4 with the file answering); the conversion is
@@ -136,8 +134,7 @@ export function decodeFailure(f: Fail): boolean {
 }
 export function nextStep(c: ChainCtx): ChainStep {
   if (c.softwareRetry && c.engine === 'mpv') return 'software';
-  // (A computer: mpv is the only player — no switch to the web view's own.)
-  if (c.switchOn && !c.switched && c.platform === 'android' && (c.engine === 'mpv' || c.mpvHere)) return 'engine';
+  // (mpv is the only player, on a phone as on a computer: no switch to the web view's own.)
   if (c.canFallback) return 'source';
   if (c.platform === 'desktop' && c.engine === 'web' && c.codecError && c.canConvert && !c.converted) return 'convert';
   if (c.platform === 'desktop' && c.extOn && c.extMpv && !c.extTried) return 'external';
@@ -145,7 +142,7 @@ export function nextStep(c: ChainCtx): ChainStep {
 }
 
 /** What was tried for one episode or file, across the players its recovery opened (the failure screen lists it). */
-export interface Tried { what: 'start' | 'retry' | 'software' | 'engine' | 'source' | 'convert' | 'external'; label: string; why?: string }
+export interface Tried { what: 'start' | 'retry' | 'software' | 'source' | 'convert' | 'external'; label: string; why?: string }
 const journal = new Map<string, Tried[]>();
 export const triedFor = (key: string): Tried[] => journal.get(key) ?? [];
 export function noteTried(key: string, x: Tried): void { const l = journal.get(key) ?? []; l.push(x); if (l.length > 20) l.shift(); journal.set(key, l); if (journal.size > 50) journal.delete(journal.keys().next().value as string); }

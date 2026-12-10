@@ -12,10 +12,10 @@ import { setDecoding, resetDecoding, restoreDecoding } from './decodingState';
 const toggle = (key: DecodingKey, label: string, on: boolean, set: (v: boolean) => void, hint?: string, disabled = false): HTMLElement => h('label', { class: 'row switch-row', 'data-dec': key }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, disabled, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 const row = (key: DecodingKey, label: string, control: HTMLElement, hint?: string): HTMLElement => { control.dataset.dec = key; return h('div', { class: 'row', 'data-dec': key }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control); };
 
-/** (Windows) The mpv pack under the engine row: ready, not downloaded (its size, a Download button) or coming (how far). */
-function mpvPackLine(P: typeof import('../packs'), rerender: () => void): HTMLElement {
+/** (Windows; an Android APK with mpv inside) mpv's files: ready, missing (the repair pack's size, a Download button) or coming (how far). */
+function mpvPackLine(P: typeof import('../packs'), rerender: () => void, why: 'packWhyMpvPc' | 'packWhyMpvPhone' = 'packWhyMpvPc'): HTMLElement {
   const state = h('small', { class: 'src kt-pc-engine-state', role: 'status' });
-  const get = h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'get-mpv', hidden: true, onclick: async () => { get.disabled = true; await P.ensurePacks(['mpv'], t('packWhyMpvPc'), { start: true, force: true }).catch(() => false); rerender(); } }, icon('download'), t('download'));
+  const get = h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'get-mpv', hidden: true, onclick: async () => { get.disabled = true; await P.ensurePacks(['mpv'], t(why), { start: true, force: true }).catch(() => false); rerender(); } }, icon('download'), t('download'));
   const el = h('div', { class: 'row kt-pc-engine-pack', 'data-row': 'pcEnginePack' }, h('span', null, t('pcEnginePack'), state), get);
   let probed: boolean | null = null; let size: number | null = null;
   const draw = () => {
@@ -69,6 +69,8 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
     void import('./mpv').then((m) => m.mpvProbe()).then(async (p) => { if (p.available || !warn.isConnected || (await import('../packs')).mpvPackHere()) return; warn.hidden = false;
       warn.replaceChildren(h('span', { class: 'grow' }, t('pcEngineMissing'), p.reason ? h('small', { class: 'src', dir: 'ltr' }, p.reason) : null)); });
   }
+  // (A phone whose APK ships mpv: the same line, missing files fetched again from it.)
+  else { const at = h('div', { hidden: true }); rows.unshift(at); void import('./mpv').then((m) => m.mpvProbe()).then(async (p) => { if (p.bundled && at.parentNode) at.replaceWith(mpvPackLine(await import('../packs'), rerender, 'packWhyMpvPhone')); }); }
   const reset = h('button', { type: 'button', class: 'btn tonal kt-dec-reset', disabled: decodingIsDefault(plat, getPrefs()),
     onclick: () => { const was = resetDecoding(); rerender(); offerUndo(t('decodingResetDone'), () => { restoreDecoding(was); rerender(); }, () => { resetDecoding(); rerender(); }); } }, t('decodingReset'));
   // (A computer: mpv's playback cache in a folder of the reader's choosing, or the app's own.)

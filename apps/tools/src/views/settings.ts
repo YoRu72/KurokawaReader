@@ -463,7 +463,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const player = plat === 'android' || plat === 'desktop' ? (groups ? card('player', t('playerSection'), groups.el) : card('player', t('playerSection'), withRow(), extSlot)) : null;
     const prevRows = groups ? seekPreviewRows(plat === 'desktop', rerender) : null;
     if (groups) {
-      groups.add('playback', withRow(), extSlot, ...(plat === 'android' ? [] : engineRows(plat, rerender)), bufferRows(plat, rerender), ...(pc() ? [] : [toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint'))]));
+      groups.add('playback', withRow(), extSlot, ...engineRows(plat), bufferRows(plat, rerender), ...(pc() ? [] : [toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint'))]));
       groups.add('skipping', skipRows(plat === 'desktop', rerender));
       groups.add('upnext', nextRows(rerender));
       groups.add('seekbar', prevRows);

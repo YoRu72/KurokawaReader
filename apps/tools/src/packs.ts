@@ -77,7 +77,7 @@ export async function gifCredit(): Promise<{ name: string; source: string; licen
 export async function packsToFetch(names: PackName[], force = false): Promise<{ n: PackName; e: Awaited<ReturnType<typeof entryFor>> }[]> {
   const st = await statusKept(); if (!st) return [];
   const want = names.filter((n) => packNames().includes(n)); const need = force ? want : await missing(want, st); if (!need.length) return [];
-  // (The mpv pack is the player's better engine, not a must: a release or a phone without it plays with the web view.
+  // (The mpv pack only repairs mpv shipped with the app (the APK, the Windows program): a release without it is no error.
   // The High-quality GIF add-on likewise: without it GIFs are made by the app's own encoder.)
   const got = await Promise.all(need.map(async (n) => { try { return { n, e: await entryFor(n, st) }; } catch (err) { if (n === 'mpv' || n === 'gif' || n === 'shaders') return null; throw err; } }));
   return got.filter((x): x is { n: PackName; e: Awaited<ReturnType<typeof entryFor>> } => !!x);
@@ -136,7 +136,8 @@ export function packsCard(): HTMLElement | null {
   const list = h('div', { class: 'addons-list' });
   const draw = async () => {
     const st = await status().catch(() => null); if (!st) return;
-    list.replaceChildren(...packNames().map((n) => packRow(n, st, () => void draw())));
+    // (A phone: mpv ships in the APK — its repair pack listed only when one is here, to be removed.)
+    list.replaceChildren(...packNames().filter((n) => n !== 'mpv' || desk() || !!st.mpv?.version).map((n) => packRow(n, st, () => void draw())));
   };
   void draw();
   return h('div', { class: 'packs' }, h('p', { class: 'hint' }, t('packsHint')), list);

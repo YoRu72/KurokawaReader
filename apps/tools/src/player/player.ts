@@ -53,7 +53,6 @@ import { SpriteSheets, canMakePreviews, mayMakeNow } from './seekSprite';
 import { Track } from '../ui/drag';
 import { mpvDone, mpvChapters, type MpvControl } from './mpv';
 import { fmtTime, keysOf, parseTime, titleKeyOf, VIDEO_EXT, type PlayerSource } from './source';
-import { chooseEngine, engineOverride, setEngineOverride, hintsOf } from './engineRule';
 import { downloadLine } from './dlLine';
 import { mediaSessionOn, mediaSessionOff } from './mediaSession';
 import { subtitlesPart, type Subtitles } from './subtitles';
@@ -82,7 +81,7 @@ export function openPlayer(src: PlayerSource): void {
   let scr: { watched(): void; close(): void } | null = null;
   { const sm = src.task?.meta ?? src.meta; if (sm?.imdbId) void import('../sync/playerHook').then((m) => { if (!playerGone) scr = m.attachScrobble(video, sm); }).catch(() => undefined); }
   // (Recovery — recoverHost.ts, the rules in recovery.ts —: the start watched, errors and stalls retried at the last
-  // good place, then the other engine, the next source, the outside mpv, or the failure screen. Its error listener
+  // good place, then the next source, the outside mpv, or the failure screen. Its error listener
   // is the first one: what it takes, the stream guard and the file's own handling do not see.)
   const guarded = !mpv && !src.localPath && /^https?:/i.test(src.url);
   const rec = attachRecovery({ src, video, mpv, key, guarded, gone: () => playerGone,
@@ -244,8 +243,7 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- playback
   if (src.headers && Object.keys(src.headers).length) toast(t('playerHeadersNote'));
-  // (mpv that cannot start here — its libraries not loading on this phone, the file refused —: the other engine,
-  // the same file at the same place — recovery's chain.)
+  // (mpv that cannot start here — the file refused —: recovery's chain; never the web view.)
   if (!mpv) video.src = src.url; video.preservesPitch = P.pitchCorrection; video.playbackRate = speed;
   video.addEventListener('loadedmetadata', () => {
     timeEnd.textContent = fmtTime(video.duration); applyAspect(); applyTransform(); drawMarks();
@@ -1364,14 +1362,6 @@ export function openPlayer(src: PlayerSource): void {
   /** The decoder (mpv): hardware, hardware with copying, software — the file opened again at the same place. */
   function decoderSheet() {
     const sh = openSheet(t('toolDecoder'), t('close'));
-    // (Android: the engine for this title — kept for it; Automatic gives it back to the rule. A change reopens the
-    // video at the same place on the engine chosen; recovery's own switch is then off for this source.)
-    if (nativePlatformIs('android')) {
-      const tk = titleKeyOf(src); const cur = engineOverride(tk) ?? 'auto';
-      const pick = (v: 'auto' | 'mpv' | 'web') => { sh.close(); setEngineOverride(tk, v === 'auto' ? null : v); const want = v === 'auto' ? chooseEngine(getSettings().playerEngine, tk, hintsOf(src)).engine : v; const have = mpv ? 'mpv' : 'web'; if (want === have) { flashText(v === 'auto' ? t('playerEngineAuto') : v === 'mpv' ? 'mpv' : t('playerEngineWeb')); return; } const at = video.currentTime; goingOn = true; close(); openPlayer({ ...src, engine: want, startAt: at > 1 ? at : src.startAt, switched: true, retries: 0 }); };
-      sh.body.append(h('div', { class: 'row' }, h('span', null, t('engineThisTitle'), h('small', { class: 'src' }, t('engineThisTitleHint'))),
-        h('div', { class: 'chips', role: 'group', 'aria-label': t('engineThisTitle') }, ...([['auto', t('playerEngineAuto')], ['mpv', 'mpv'], ['web', t('playerEngineWeb')]] as ['auto' | 'mpv' | 'web', string][]).map(([v, l]) => h('button', { type: 'button', class: 'chip small' + (cur === v ? ' on' : ''), 'aria-pressed': String(cur === v), onclick: () => pick(v) }, l)))));
-    }
     if (!mpv) { sh.body.append(h('p', { class: 'hint' }, t('decoderWebOnly'))); return; }
     const now = h('small', { class: 'src' }); void mpv.get('hwdec-current').then((v) => { now.textContent = `${t('decoderNow')}: ${v && v !== 'no' ? v : t('decoderSoftware')}`; });
     const choose = (v: PlayerPrefs['hwdec']) => { updatePrefs({ hwdec: v }); const ex = mpvExtra(getPrefs()); mpv.set('vo', ex.vo); mpv.set('hwdec', ex.hwdec); sh.close(); flashText(v === 'sw' ? t('decoderSoftware') : v === 'direct' ? t('decoderDirect') : t('decoderHw')); };

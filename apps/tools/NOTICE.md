@@ -404,6 +404,31 @@ after we last distribute this library (in the installer, the portable zip or the
 GPL-3.0 section 6 defines it) by opening an issue at <https://github.com/YoRu72/KurokawaReader/issues>; we will provide
 it for no more than the cost of making and sending it.
 
+## libmpv on Android (shipped in the APK, and the mpv pack)
+
+On Android the in-app player is mpv: the APK carries, for each processor (`arm64-v8a`, `armeabi-v7a`, `x86_64`),
+`libmpv.so`, mpv-android's JNI glue `libplayer.so`, FFmpeg's `libavcodec`, `libavdevice`, `libavfilter`, `libavformat`,
+`libavutil`, `libswresample`, `libswscale` and `libc++_shared.so`. When they are missing or do not load the app
+downloads the same files again (the «mpv» pack) from this version's release. They are the unmodified libraries of
+mpv-android's release `2026-09-17` (commit `fdf74f6830c47dbaa8a22ac79726e8303f1db5af`), taken from its
+`app-default-<abi>-release.apk` files, each checked against its SHA-256 (`scripts/mpvpack.py`).
+
+- **mpv-android** (the JNI glue and the build scripts) — © 2016 Ilya Zhuravlev, sfan5, MIT License:
+  <https://github.com/mpv-android/mpv-android>.
+- **mpv** — GNU General Public License, version 2 or later; and **FFmpeg** (its CI pins `n9.0`), configured with `--enable-gpl
+  --enable-version3`, so the whole is under the GNU General Public License, version 3 or later; the full text is in
+  [LICENSE](LICENSE).
+- Linked into them as that build fetches them: libass (ISC), HarfBuzz (MIT), FriBidi (LGPL-2.1-or-later), FreeType
+  (FreeType License), fontconfig (MIT-style), libunibreak (zlib), libplacebo (LGPL-2.1-or-later), dav1d (BSD-2-Clause),
+  Mbed TLS (Apache-2.0), libxml2 (MIT), libcurl (curl License), Lua 5.2 (MIT); the NDK's libc++ (Apache-2.0 with LLVM
+  exceptions).
+
+Their source: the build scripts with every library's version at
+<https://github.com/mpv-android/mpv-android/tree/2026-09-17/buildscripts>. **Written offer:** for three years after we
+last distribute these libraries (in the APK or the pack), anyone who has them may ask us for the complete corresponding
+source code (as GPL-3.0 section 6 defines it) by opening an issue at <https://github.com/YoRu72/KurokawaReader/issues>;
+we will provide it for no more than the cost of making and sending it.
+
 ## mpv shaders (the shaders pack)
 
 On a computer the in-app player's mpv can download its GLSL shaders (the «shaders» pack) from this version's release.

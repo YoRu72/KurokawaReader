@@ -3,7 +3,6 @@
 import { DECODING_KEYS, validateMpvConf } from './mpvOptions';
 import { SUB_RANGES } from './subStyle';
 import { markDecodingChanged } from './decodingState';
-import { engineRows } from './recoverRows';
 import { fontRows as subFontRows } from './subFont';
 import { subLangRows } from './langRows';
 import { audioDeviceRow } from './audioDeviceRow';
@@ -130,7 +129,6 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       langList(t('audioPreferredLangs'), t('audioPreferredLangsHint'), () => getPrefs().audioLangs, (v) => set({ audioLangs: v })), pick(t('audioChannels'), 'audioChannels', [['auto', t('audioChannelsAuto')], ['stereo', t('audioChannelsStereo')]]),
       num(t('volumeBoost'), 'volumeBoost', 0, nativePlatform() === 'desktop' ? 500 : 100, 10, '%'), ...(nativePlatform() === 'desktop' ? [audioDeviceRow()] : []), sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'), num(t('audioBalance'), 'balance', -100, 100, 5, t('audioBalanceHint')), num(t('audioDelay'), 'audioDelay', 0, 5, 0.05, t('audioDelayHint'))),
     ...(nativePlatform() === 'android' ? [group(t('toolDecoder'), ['hwdec', 'deband', 'gpuNext'],
-      ...engineRows('android', () => undefined),
       pick(t('toolDecoder'), 'hwdec', [['hw', t('decoderHw')], ['direct', t('decoderDirect')], ['sw', t('decoderSoftware')]]), sw(t('decoderDeband'), 'deband', t('decoderDebandHint')), sw(t('decoderGpuNext'), 'gpuNext', t('decoderGpuNextHint')),
       h('label', { class: 'field' }, h('span', null, t('ppMpvConf'), h('small', { class: 'src' }, t('ppMpvConfHint'))), h('textarea', { rows: 4, dir: 'ltr', spellcheck: 'false', placeholder: 'cache-secs=60\nsub-ass-override=force', oninput: (e: Event) => confCheck((e.target as HTMLTextAreaElement).value), onchange: (e: Event) => set({ mpvConf: (e.target as HTMLTextAreaElement).value }) }, p.mpvConf ?? ''), confWarn))] : []),
     group(t('ppVideo'), ['aspect', 'ambient'],

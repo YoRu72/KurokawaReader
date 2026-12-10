@@ -1,133 +1,121 @@
-// Which engine plays a source on Android (src/player/engineRule.ts, views/player.ts, the player's Decoder sheet,
-// recoverHost.ts). The rule table alone: a container the web view cannot open → mpv; HDR or Dolby Vision in a name
-// changes nothing (such files follow the container and codec rules); a codec it usually cannot play → mpv; anime (an anime catalogue's
-// id, the genre, animation from Japan) → mpv; a file or a download → mpv; an online stream → the web view; whole
-// words only. The title's own choice: kept, used before the rule and the setting, given back by Automatic, the
-// newest 200 kept. Then on a stubbed phone through the mpv fake: Automatic plays an MKV download on mpv; the Decoder
-// sheet's «Browser's player» reopens it there at the same place and is remembered for the next open; Automatic
-// again gives mpv back; the setting «Browser's player» is followed; mpv failing to start switches to the web view
-// once, with a quiet toast; with switching off, the failure screen instead.
-const path = require('node:path'); const fs = require('node:fs'); const http = require('node:http'); const esb = require('esbuild');
-const SRC = path.join(__dirname, '..', 'src'); const DIST = path.join(__dirname, '..', 'dist');
-const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })(); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true }); // (Screenshots only with --shots <dir>.)
-let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
-const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } };
+// node tests/engineauto.cjs [--shots <dir>] — the engine on Android (views/player.ts, mpv.ts mpvProbe, recoverHost.ts,
+// decodingRows.ts), with fakes only. mpv ships in the APK and is the only player there: a shell whose plugin says so
+// (mpvAvailable → bundled) plays on mpv whatever an old setting or a title's old choice said; the Decoder sheet and
+// Settings offer no engine; mpv's files missing → the repair pack's card starts at once and mpv plays when it is in;
+// no pack to fetch → a message and nothing plays (never the web view); mpv refusing a file → the failure screen, not
+// the web view. A shell without that word (the dev shell, the browser tests' fakes) keeps the web view as before.
+// Settings → Player → Video & decoder (en, ar): mpv's line (ready / missing with Download); switches only; nothing
+// yellow, amber or orange; Arabic right to left.
+const path = require('node:path'); const fs = require('node:fs'); const http = require('node:http');
+const DIST = path.join(__dirname, '..', 'dist');
+const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })(); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '').slice(0, 600)); if (!c) fails++; };
+setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 300000).unref();
+/** A colour in the yellow-to-orange band (hue 20–65°, saturated enough to read as such). */
+const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.exec(c); if (!m || m[4] === '0') return false; const [r, g, b] = [m[1], m[2], m[3]].map(Number); const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx - mn < 60) return false;
+  const hh = mx === r ? ((g - b) / (mx - mn)) * 60 : mx === g ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - g) / (mx - mn)) * 60; const hue = (hh + 360) % 360; return hue >= 20 && hue <= 65; };
 
 (async () => {
-  const out = await esb.build({ entryPoints: [path.join(SRC, 'player/engineRule.ts')], bundle: true, write: false, format: 'cjs', platform: 'node' });
-  const E = (() => { const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; })();
-  const r = (texts, o = {}) => E.autoEngine({ texts, section: 'online', ...o });
-  const TABLE = [
-    ['HDR in an online MP4: no rule of its own → the section (web view)', r(['Show.S01E02.2160p.HDR.mp4']), 'web', 'default'],
-    ['HDR in a downloaded MP4: no rule of its own → the section (mpv)', r(['Show.S01E02.2160p.HDR.mp4'], { section: 'downloads' }), 'mpv', 'section'],
-    ['HDR10+ with HEVC named → the codec rule', r(['Film 2160p HDR10+ WEB HEVC']), 'mpv', 'codec'],
-    ['DV.mkv → mpv (the container)', r(['Film.2160p.DV.mkv']), 'mpv', 'container'],
-    ['MKV → mpv', r(['Film.mkv']), 'mpv', 'container'],
-    ['an address with a query: .ts? → mpv', r(['https://cdn.test/seg/film.ts?token=1']), 'mpv', 'container'],
-    ['x265 10bit in an MP4 → mpv', r(['Film.1080p.x265.10bit.mp4']), 'mpv', 'codec'],
-    ['E-AC-3 named → mpv', r(['Film 1080p WEB E-AC-3']), 'mpv', 'codec'],
-    ['DTS-HD named → mpv', r(['Film BluRay DTS-HD MA']), 'mpv', 'codec'],
-    ['the show\'s anime id → mpv', r(['ep.mp4'], { anilistId: 5 }), 'mpv', 'anime'],
-    ['an anime catalogue\'s video id prefix → mpv', r(['ep.mp4'], { videoId: 'kitsu:12:3' }), 'mpv', 'anime'],
-    ['the genre «Anime» → mpv', r(['ep.mp4'], { genres: ['Action', 'Anime'] }), 'mpv', 'anime'],
-    ['animation from «Japan, US» → mpv', r(['ep.mp4'], { genres: ['Animation'], country: 'Japan, US' }), 'mpv', 'anime'],
-    ['animation from «JP» → mpv', r(['ep.mp4'], { genres: ['animation'], country: 'jp' }), 'mpv', 'anime'],
-    ['animation from France → the section (online: web view)', r(['ep.mp4'], { genres: ['Animation'], country: 'France' }), 'web', 'default'],
-    ['a file on the phone → mpv', r(['clip.mp4'], { section: 'files' }), 'mpv', 'section'],
-    ['a download → mpv', r(['clip.mp4'], { section: 'downloads' }), 'mpv', 'section'],
-    ['an online MP4 → web view', r(['https://cdn.test/film.mp4']), 'web', 'default'],
-    ['«AC3» inside a word is not a codec', r(['Film.mac3pro.mp4']), 'web', 'default'],
-  ];
-  for (const [what, got, engine, rule] of TABLE) ok(`rule: ${what}`, got.engine === engine && got.rule === rule, got);
-  ok('sections: a download, an anime episode, a file, an online stream', E.sectionOf({ task: {} }) === 'downloads' && E.sectionOf({ meta: { anilistId: 1 } }) === 'anime' && E.sectionOf({ localPath: '/a.mp4' }) === 'files' && E.sectionOf({}) === 'online');
-  const hints = E.hintsOf({ url: 'https://cdn.test/v.mp4?sig=1', name: 'Film', meta: { filename: 'Film.2160p.HDR.mp4' } });
-  ok('hints: the stream\'s file name read (an MKV file name behind an MP4 address → mpv)', E.autoEngine(E.hintsOf({ url: 'https://cdn.test/v.mp4?sig=1', name: 'Film', meta: { filename: 'Film.2160p.mkv' } })).rule === 'container', hints);
-  // The title's own choice.
-  ok('no choice kept: the setting (mpv) is followed', eq(E.chooseEngine('mpv', 'al:1', hints), { engine: 'mpv', rule: 'setting' }));
-  E.setEngineOverride('al:1', 'web');
-  ok('a choice kept is used before the rule', eq(E.chooseEngine('auto', 'al:1', E.hintsOf({ url: 'x', name: 'Film.mkv' })), { engine: 'web', rule: 'override' }));
-  ok('…and before the setting', E.chooseEngine('mpv', 'al:1', hints).engine === 'web');
-  ok('another title is not touched', E.engineOverride('al:2') === null);
-  E.setEngineOverride('al:1', null); ok('Automatic gives it back to the rule', E.engineOverride('al:1') === null && E.chooseEngine('auto', 'al:1', E.hintsOf({ url: 'x', name: 'Film.mkv' })).rule === 'container');
-  for (let i = 0; i < 230; i++) { ls['kt.player.engineFor'] = JSON.stringify({ ...JSON.parse(ls['kt.player.engineFor'] || '{}'), [`t${i}`]: { e: 'mpv', at: i } }); }
-  E.setEngineOverride('newest', 'web'); const kept = Object.keys(JSON.parse(ls['kt.player.engineFor']));
-  ok('the newest 200 kept', kept.length === 200 && kept.includes('newest') && !kept.includes('t0'), kept.length);
-  ls['kt.player.engineFor'] = '{broken'; ok('a broken store is read as empty', E.engineOverride('x') === null);
-
-  // ---- on a stubbed phone, through the mpv fake
-  let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('skip the browser part (no playwright)'); end(); return; }
+  let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('skip (no playwright)'); process.exit(0); }
   const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
-  const web = http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(DIST, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); }).listen(0);
+  // (The release's packs file stands in at /KurokawaTools-packs.json: the mpv repair pack for this phone.)
+  const PACKS = { version: 'x', versions: { mpv: '2026-09-17' }, packs: { mpv: { 'arm64-v8a': { file: 'KurokawaTools-pack-mpv-2026-09-17-arm64-v8a.zip', size: 14000000, sha256: 'ab'.repeat(32) } } } };
+  const web = http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/KurokawaTools-packs.json') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(PACKS)); return; } if (p === '/') p = '/index.html'; const f = path.join(DIST, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); }).listen(0);
   const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch(); const errors = [];
-  const phone = async (settings) => {
-    const ctx = await br.newContext({ viewport: { width: 412, height: 860 }, colorScheme: 'dark' }); const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
-    await ctx.route(/raw\.githubusercontent\.com|api\.github\.com/, (rr) => rr.fulfill({ status: 404, body: '' }));
-    await p.addInitScript((st) => {
+  /** A phone. mpv: 'here' (the APK's), 'missing' (repair pack offered), 'gone' (no pack to fetch), 'dev' (no «bundled»: the old fakes). */
+  const phone = async (mpv, o = {}) => {
+    const ctx = await br.newContext({ viewport: { width: 412, height: 860 }, deviceScaleFactor: 2, colorScheme: 'dark' }); const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
+    await ctx.route(/raw\.githubusercontent\.com|api\.github\.com|github\.com/, (rr) => rr.fulfill({ status: 404, body: '' }));
+    await p.addInitScript(([mpv, lang, base]) => {
       const listeners = {}; window.__emit = (ev, d) => (listeners[ev] || []).forEach((f) => f(d)); window.__calls = []; window.__toasts = [];
       new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.classList && n.classList.contains('toast')) window.__toasts.push(n.textContent); }).observe(document, { childList: true, subtree: true });
-      const task = { id: 't1', kind: 'http', name: 'Film.mkv', source: { url: 'https://x/f.mkv' }, dir: '/sdcard/Download', state: 'done', done: 100, total: 100, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: 'Film.mkv', size: 100, done: 100, priority: 1 }], addedAt: Date.now(), engine: 'native' };
-      const plugin = new Proxy({ addListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); return { remove: () => undefined }; }, list: async () => ({ tasks: [task] }), defaultDir: async () => ({ dir: '/sdcard/Download' }),
-        mpvAvailable: async () => ({ available: true }), mpvOpen: async (o) => { window.__calls.push(['open', o.url, o.options]); if (window.__mpvRefuse) throw new Error('libmpv: cannot open'); },
-        mpvSet: async (o) => { window.__calls.push(['set', o.name, o.value]); }, mpvCommand: async (o) => { window.__calls.push(['cmd', ...o.args]); }, mpvClose: async () => { window.__calls.push(['close']); },
-        localUrl: async () => ({ url: 'http://127.0.0.1:9/nothing.mkv' }) },
-      { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => ({})) });
+      if (mpv === 'missing') window.__KT_TEST_PACKS_BASE__ = base;
+      const task = { id: 't1', kind: 'http', name: 'Film.mp4', source: { url: 'https://x/f.mp4' }, dir: '/sdcard/Download', state: 'done', done: 100, total: 100, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: 'Film.mp4', size: 100, done: 100, priority: 1 }], addedAt: Date.now(), engine: 'native' };
+      const api = { addListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); return { remove: () => undefined }; }, list: async () => ({ tasks: [task] }), defaultDir: async () => ({ dir: '/sdcard/Download' }),
+        mpvOpen: async (o) => { window.__calls.push(['open', o.url]); if (window.__mpvRefuse) throw new Error('libmpv: cannot open'); },
+        mpvSet: async () => undefined, mpvCommand: async () => undefined, mpvClose: async () => undefined, localUrl: async () => ({ url: 'http://127.0.0.1:9/nothing.mp4' }),
+        httpRequest: async (o) => { const r = await fetch(o.url); return { status: r.status, headers: {}, body: await r.text(), url: o.url }; },
+        packStatus: async () => ({ python: { version: null, size: 0 }, ffmpeg: { version: null, size: 0 }, mpv: { version: window.__mpvIn ? '2026-09-17' : null, size: 0 }, gif: { version: null, size: 0 }, abi: 'arm64-v8a' }),
+        packInstall: async (o) => { window.__calls.push(['pack', o.name, o.url, o.sha256]); (listeners.packProgress || []).forEach((f) => f({ name: o.name, done: 14000000, total: 14000000 })); window.__mpvIn = true; } };
+      if (mpv !== 'dev') api.mpvAvailable = async () => ({ available: mpv === 'here' || !!window.__mpvIn, bundled: true, ...(mpv === 'here' || window.__mpvIn ? {} : { reason: 'libmpv.so is not in this APK' }) });
+      const plugin = new Proxy(api, { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => ({})) });
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
-      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.player.hint', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', ...st })); }
-    }, settings);
+      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.player.hint', '1');
+        // (A choice of before 0.27: the browser's player, by the setting and for every title — ignored now.)
+        localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', playerEngine: 'web', engineSwitchOnError: true }));
+        localStorage.setItem('kt.player.engineFor', JSON.stringify({ 'Film': { e: 'web', at: 1 }, 'Film.mp4': { e: 'web', at: 1 } })); }
+    }, [mpv, o.lang ?? 'en', base]);
     await p.goto(base + '#/'); await p.waitForSelector('.task-card', { timeout: 15000 });
     return { p, ctx };
   };
-  const play = async (p) => { await p.click('.task-card button[aria-label="Play"]'); await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary'); await p.waitForSelector('.kt-player', { timeout: 15000 }); await p.waitForTimeout(400); };
+  const tapPlay = async (p) => { await p.click('.task-card button[aria-label="Play"], .task-card button[aria-label="تشغيل"]'); };
   const engineNow = (p) => p.evaluate(() => (document.querySelector('.kt-player .kt-mpv-video') ? 'mpv' : document.querySelector('.kt-player video.kt-video') ? 'web' : 'none'));
-  const leave = async (p) => { await p.evaluate(() => document.querySelector('.kt-player')?.dispatchEvent(new Event('kt-close'))); await p.waitForSelector('.kt-player', { state: 'detached', timeout: 5000 }).catch(() => undefined); await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .toast').forEach((x) => x.remove())); };
+  const decSec = async (p) => { await p.goto(base + '#/settings/player/decoding'); await p.waitForSelector('#player .set-sub[data-sub="decoding"]', { timeout: 15000 }); await p.waitForTimeout(900);
+    if (SHOTS) { const head = await p.$('#player .set-sub[data-sub="decoding"] > .set-sub-head'); if (head && !(await p.$eval('#player .set-sub[data-sub="decoding"] .kt-pc-engine-pack', (e) => e.getBoundingClientRect().height > 0).catch(() => false))) await head.click(); await p.waitForTimeout(500); await p.$eval('#player .set-sub[data-sub="decoding"]', (e) => e.scrollIntoView({ block: 'start' })).catch(() => undefined); await p.waitForTimeout(300); }
+    return p.evaluate(() => { const sec = document.querySelector('#player .set-sub[data-sub="decoding"]'); const line = sec?.querySelector('.kt-pc-engine-pack'); const play = document.querySelector('#player .set-sub[data-sub="playback"]');
+      return { text: (sec?.textContent ?? '') + (play?.textContent ?? ''), line: line?.dataset.state, get: !!line && !line.querySelector('[data-act="get-mpv"]').hidden, first: sec?.querySelector('.row') === line,
+        notSwitch: [...sec.querySelectorAll('input[type=checkbox]')].filter((i) => i.getAttribute('role') !== 'switch').length, cols: [...sec.querySelectorAll('*')].flatMap((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]), rtl: getComputedStyle(sec).direction === 'rtl' }; }); };
+
+  // ---- the shell with mpv in the APK
   {
-    const { p, ctx } = await phone({});
-    await play(p); ok('phone, Automatic: an MKV download plays on mpv', (await engineNow(p)) === 'mpv');
-    await p.evaluate(() => { const e = window.__emit; e('mpv', { prop: 'duration', value: 90 }); e('mpv', { event: 'loaded' }); e('mpv', { prop: 'pause', value: false }); e('mpv', { prop: 'time-pos', value: 33 }); });
-    await p.waitForTimeout(300);
-    await p.click('.kt-player button[aria-label="Tools"]'); await p.click('.sheet button:has-text("Decoder")');
-    await p.waitForSelector('.sheet .chip:has-text("Browser\'s player")', { timeout: 4000 });
-    const chips = await p.$$eval('.sheet .chips[aria-label="Engine for this title"] .chip', (es) => es.map((e) => `${e.textContent}${e.classList.contains('on') ? '*' : ''}`));
-    ok('the Decoder sheet: the engine for this title, Automatic chosen', chips.join('|') === 'Automatic*|mpv|Browser\'s player', chips);
-    await p.waitForTimeout(800); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'P06-engine-title-phone412.png') });
-    await p.click('.sheet .chip:has-text("Browser\'s player")'); await p.waitForTimeout(800);
-    ok('chosen: reopened on the web view', (await engineNow(p)) === 'web');
-    const st = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player.engineFor') || '{}'));
-    ok('the choice kept for this title', Object.values(st).some((x) => x.e === 'web'), st);
-    await leave(p); await play(p); ok('opened again: the title\'s choice (web view) used', (await engineNow(p)) === 'web');
-    await p.click('.kt-player button[aria-label="Tools"]'); await p.click('.sheet button:has-text("Decoder")'); await p.click('.sheet .chip:has-text("Automatic")'); await p.waitForTimeout(800);
-    ok('Automatic again: back on mpv by the rule', (await engineNow(p)) === 'mpv');
-    ok('…and nothing kept for the title', Object.keys(await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player.engineFor') || '{}'))).length === 0);
-    await leave(p); await ctx.close();
-  }
-  {
-    const { p, ctx } = await phone({ playerEngine: 'web' });
-    await play(p); ok('phone, the setting «Browser\'s player»: the web view', (await engineNow(p)) === 'web'); await leave(p);
-    await p.goto(base + '#/settings/player'); await p.waitForSelector('.settings-body', { timeout: 10000 }); await p.waitForTimeout(800);
-    const txt = await p.$eval('.settings-body', (e) => e.textContent);
-    ok('Settings → Player (phone): Playback engine with Automatic among its choices, and switching after an error', /Playback engine/.test(txt) && /Switch engine after an error/.test(txt), txt.slice(0, 400));
+    const { p, ctx } = await phone('here');
+    await tapPlay(p); await p.waitForSelector('.kt-player', { timeout: 15000 }); await p.waitForTimeout(500);
+    ok('APK with mpv: an MP4 download plays on mpv — the old setting and the title\'s old choice (browser\'s player) ignored', (await engineNow(p)) === 'mpv' && (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'open').length)) === 1);
+    await p.evaluate(() => { const e = window.__emit; e('mpv', { prop: 'duration', value: 90 }); e('mpv', { event: 'loaded' }); e('mpv', { prop: 'pause', value: false }); e('mpv', { prop: 'time-pos', value: 3 }); }); await p.waitForTimeout(300);
+    await p.click('.kt-player button[aria-label="Tools"]'); await p.click('.sheet button:has-text("Decoder")'); await p.waitForTimeout(500);
+    const sheet = await p.$eval('.sheet', (e) => e.innerText).catch(() => '');
+    ok('the Decoder sheet: the decoder only, no engine for this title', /Hardware/.test(sheet) && !/Engine for this title|Browser's player|Automatic/.test(sheet) && !(await p.$('.sheet .chips')), sheet);
+    await p.evaluate(() => document.querySelector('.kt-player')?.dispatchEvent(new Event('kt-close'))); await p.waitForTimeout(400);
+    const r = await decSec(p);
+    ok('Settings → Player: no engine choice, no switching after an error; mpv\'s line «Ready» first', !/Playback engine|Switch engine|Browser's player|HTML5/.test(r.text) && r.line === 'ready' && !r.get && r.first, r.text.slice(0, 300));
     await ctx.close();
   }
-  {
-    const { p, ctx } = await phone({});
-    await p.evaluate(() => { window.__mpvRefuse = true; });
-    await p.click('.task-card button[aria-label="Play"]'); await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary');
-    await p.waitForTimeout(2000); const toasts = await p.evaluate(() => window.__toasts);
-    ok('mpv cannot start: switched to the web view once', (await engineNow(p)) === 'web', await engineNow(p));
-    ok('…with a quiet toast saying so', toasts.some((x) => /switched to Browser's player/.test(x)), toasts);
-    await leave(p); await ctx.close();
+  for (const lang of ['en', 'ar']) {
+    const { p, ctx } = await phone('here', { lang }); const r = await decSec(p);
+    ok(`settings ${lang}: every on/off a switch; nothing yellow, amber or orange; ${lang === 'ar' ? 'right to left' : 'left to right'}`, !r.notSwitch && !r.cols.filter(warm).length && r.rtl === (lang === 'ar'), { ...r, text: undefined, cols: r.cols.filter(warm) });
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `settings-decoding-phone-${lang}.png`) });
+    await ctx.close();
   }
+  // ---- mpv's files missing: the repair pack's card at once, then mpv
   {
-    const { p, ctx } = await phone({ engineSwitchOnError: false });
-    await p.evaluate(() => { window.__mpvRefuse = true; });
-    await play(p); await p.waitForSelector('.sheet .kt-fail', { timeout: 6000 }).catch(() => undefined);
+    const { p, ctx } = await phone('missing');
+    await tapPlay(p); await p.waitForSelector('.get-card', { timeout: 8000 }).catch(() => undefined);
+    const card = await p.$eval('.get-card', (e) => e.textContent).catch(() => '');
+    ok('missing: the repair card, started by itself, saying why', /missing or damaged on this phone/.test(card), card);
+    await p.waitForSelector('.kt-player', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(500);
+    const calls = await p.evaluate(() => window.__calls);
+    ok('…the pinned pack fetched (its address and SHA-256 from the release\'s file), then played on mpv', calls.some((c) => c[0] === 'pack' && c[1] === 'mpv' && /pack-mpv-2026-09-17-arm64-v8a\.zip$/.test(c[2]) && c[3] === 'ab'.repeat(32)) && (await engineNow(p)) === 'mpv', calls);
+    await ctx.close();
+  }
+  // ---- no pack to fetch (offline, no release file): a message, and nothing plays — never the web view
+  for (const lang of ['en', 'ar']) {
+    const { p, ctx } = await phone('gone', { lang });
+    await tapPlay(p); await p.waitForTimeout(2500);
+    const toasts = await p.evaluate(() => window.__toasts);
+    if (lang === 'en') ok('gone: «mpv\'s files are missing» said; no player, no <video>', toasts.some((x) => /mpv's files are missing/.test(x)) && (await engineNow(p)) === 'none' && !(await p.$('video.kt-video')), { toasts, e: await engineNow(p) });
+    else ok('gone (ar): the message in Arabic; no <video>', toasts.some((x) => /ملفات mpv مفقودة/.test(x)) && !(await p.$('video.kt-video')), toasts);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `mpv-missing-toast-phone-${lang}.png`) });
+    const r = await decSec(p);
+    ok(`gone ${lang}: Settings shows mpv's line not downloaded, with Download`, r.line === 'none' && r.get, r.line);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `mpv-missing-settings-phone-${lang}.png`) });
+    await ctx.close();
+  }
+  // ---- mpv refusing the file: the failure screen (mpv named), not the web view
+  {
+    const { p, ctx } = await phone('here'); await p.evaluate(() => { window.__mpvRefuse = true; });
+    await tapPlay(p); await p.waitForSelector('.sheet .kt-fail', { timeout: 8000 }).catch(() => undefined);
     const sheet = await p.$eval('.sheet', (e) => e.innerText).catch(() => '');
-    ok('switching off: the failure screen, which names mpv as tried', /Couldn't play this/.test(sheet) && /Played with mpv/.test(sheet) && /libmpv/.test(sheet), sheet);
+    ok('mpv refuses: the failure screen naming mpv; never switched to the web view', /Couldn't play this/.test(sheet) && /Played with mpv/.test(sheet) && !/Switched to/.test(sheet) && !(await p.$('video.kt-video')), sheet);
+    await ctx.close();
+  }
+  // ---- a shell without «bundled» (the dev shell, the older fakes): the web view, as before
+  {
+    const { p, ctx } = await phone('dev');
+    await tapPlay(p); await p.waitForSelector('.kt-player', { timeout: 15000 }); await p.waitForTimeout(400);
+    ok('no mpv plugin: the web view\'s <video>, as before', (await engineNow(p)) === 'web');
     await ctx.close();
   }
   await br.close(); web.close();
   ok('no page errors', errors.length === 0, errors);
-  end();
+  console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e.stack); process.exit(1); });
-function eq(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
-function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0); }

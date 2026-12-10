@@ -35,7 +35,7 @@ export interface GuardHost {
   /** The address answers but the file cannot be played: the player's own handling of a file it cannot read. */
   fileError(): void;
   fmt(s: number): string;
-  /** The final failure handed on (recovery's chain: the other engine, the next source, the failure screen): true
+  /** The final failure handed on (recovery's chain: the next source, the failure screen): true
    *  when taken, and this guard's own sheet is not shown. */
   fail?(why: string): boolean;
 }

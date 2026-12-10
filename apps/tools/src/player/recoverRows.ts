@@ -1,7 +1,7 @@
-// Settings → Player: the engine and recovery (Android: the engine and switching it after an error; a computer: the
-// outside mpv when the in-app player fails) and Buffering (the in-app mpv on a phone, the outside mpv on a computer:
+// Settings → Player: recovery (a computer: the outside mpv when the in-app player fails; a phone has mpv only, nothing
+// to choose) and Buffering (the in-app mpv on a phone, the outside mpv on a computer:
 // each with its own ranges — buffer.ts). Nothing of one platform's shows on the other.
-import { h, pickButton } from '../ui/dom';
+import { h } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import { bufferLimits, clampBuffer, type BufferPlat, type BufferPrefs } from './buffer';
@@ -10,13 +10,9 @@ const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: st
 const row = (label: string, control: Node, hint?: string): HTMLElement => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control);
 const memGb = (): number | undefined => (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
 
-/** The engine rows: Android's engine and switching; a computer's outside mpv. */
-export function engineRows(plat: string, rerender: () => void): HTMLElement[] {
+/** A computer's outside mpv. */
+export function engineRows(plat: string): HTMLElement[] {
   const s = getSettings();
-  if (plat === 'android') return [
-    row(t('playerEngine'), pickButton(t('playerEngine'), [['auto', t('playerEngineAuto')], ['mpv', t('playerEngineMpv')], ['web', t('playerEngineWeb')]], s.playerEngine ?? 'auto', (v) => { updateSettings({ playerEngine: v as 'auto' }); rerender(); }, t('close')), (s.playerEngine ?? 'auto') === 'auto' ? t('playerEngineAutoHint') : t('playerEngineHint')),
-    toggle(t('engineSwitchOnError'), s.engineSwitchOnError !== false, (v) => updateSettings({ engineSwitchOnError: v }), t('engineSwitchOnErrorHint')),
-  ];
   if (plat === 'desktop') return [toggle(t('recoverExternalSetting'), s.recoverExternal !== false, (v) => updateSettings({ recoverExternal: v }), t('recoverExternalSettingHint'))];
   return [];
 }

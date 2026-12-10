@@ -292,6 +292,10 @@ jobs:
           j=android/app/src/main/jniLibs
           if ! { mkdir -p "$j" && cp -R "$RUNNER_TEMP/jniLibs"/. "$j"/; }; then find "$j" -name 'libkt_android.so' -delete 2>/dev/null; exit 1; fi
           find "$j" -name 'libkt_android.so' -exec ls -la {} \;
+      # (mpv is the phone's only player and ships in the APK: libmpv and its libraries per ABI from one pinned mpv-android
+      # release, each APK checked against its SHA-256 — scripts/mpvpack.py. Not optional: no mpv, no release.)
+      - name: mpv in the APK (pinned mpv-android libraries)
+        run: python3 scripts/mpvpack.py --cache "$RUNNER_TEMP/mpvapk" --bundle android/app/src/main/jniLibs
       - name: Signing key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -330,6 +334,7 @@ jobs:
           # updater falls back to, src/installer.ts.)
           f=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1); [ -n "$f" ] || { echo "::error::no APK built"; exit 1; }
           cp "$f" "out/KurokawaTools-$V-universal.apk"
+          for abi in arm64-v8a armeabi-v7a x86_64; do unzip -l "$f" | grep -q "lib/$abi/libmpv.so" || { echo "::error::lib/$abi/libmpv.so is not in the APK"; exit 1; }; done
           ls -la out
       # (The «-a11y» variant declares the screen translator's accessibility service — the one thing Google Play Protect
       # blocks an app installed from a file for — so the ordinary APKs leave it out and read the screen as a picture.)
@@ -347,10 +352,9 @@ jobs:
           ls -la out
       - name: Packs (Python and ffmpeg, downloaded by the app when an add-on needs them)
         run: python3 scripts/packs.py out && ls -la out
-      - name: The mpv pack (the Player add-on's engine, from mpv-android's release)
-        continue-on-error: true   # (without it the player plays with the web view; the release goes out either way)
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: python3 scripts/mpvpack.py out && ls -la out
+      - name: The mpv pack (repairs the APK's own mpv when its libraries are missing; the same pinned files)
+        continue-on-error: true   # (only a repair: the APK carries mpv; the release goes out either way)
+        run: python3 scripts/mpvpack.py --cache "$RUNNER_TEMP/mpvapk" out && ls -la out
       - uses: actions/upload-artifact@v4
         with: { name: android, path: "apps/tools/out/*" }
 

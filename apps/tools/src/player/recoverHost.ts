@@ -1,5 +1,5 @@
 // Recovery wired to a running player (the rules are recovery.ts's): a sample once a second, the first frame and the
-// errors told, and each step carried out — playback asked for, a retry at the last good place, the other engine,
+// errors told, and each step carried out — playback asked for, a retry at the last good place,
 // the next source, the outside mpv, the failure screen. A quiet toast says what happened at each step.
 import { toast } from '../ui/dom';
 import { t } from '../i18n';
@@ -42,8 +42,7 @@ export function attachRecovery(o: RecoverHost): Recover {
   const torrent = src.task?.kind === 'torrent' && src.task.state !== 'done';
   const network = !src.localPath && /^https?:/i.test(src.url) && !(isLoopback(src.url) && src.task?.state === 'done');
   const R = new Recovery({ now: () => Date.now(), startupMs: src.startup?.ms, network, torrent, guarded: o.guarded, retriesUsed: src.retries, startAt: src.startAt, black: getPrefs().recoverBlack, stuck: getPrefs().recoverStuck });
-  let mpvHere = engine === 'mpv'; let extMpv = false; let stopped = false; let screen: { close(): void } | null = null;
-  if (plat === 'android' && !mpvHere) void import('./mpv').then((m) => m.mpvAvailable()).then((v) => { mpvHere = v; }).catch(() => undefined);
+  let extMpv = false; let stopped = false; let screen: { close(): void } | null = null;
   if (plat === 'desktop' && getSettings().recoverExternal !== false) void import('./external/run').then((m) => m.pcPlayer()).then((p) => { extMpv = p.caps?.id === 'mpv'; }).catch(() => undefined);
   let waiting = false;
   // (A computer's mpv says «playing» before any picture: its first frame is the picture's size known — mpv's
@@ -79,19 +78,13 @@ export function attachRecovery(o: RecoverHost): Recover {
   function chain(f: Fail): void {
     if (stopped || o.gone()) return;
     const why = whyOf(f); const at = R.lastGood;
-    const step = nextStep({ platform: plat === 'android' ? 'android' : plat === 'desktop' ? 'desktop' : 'web', engine, switched: !!src.switched, switchOn: getSettings().engineSwitchOnError !== false, mpvHere, canFallback: !!src.startup, codecError: false, canConvert: false, converted: false, extMpv, extOn: getSettings().recoverExternal !== false, extTried: !!src.extTried,
+    const step = nextStep({ platform: plat === 'android' ? 'android' : plat === 'desktop' ? 'desktop' : 'web', engine, canFallback: !!src.startup, codecError: false, canConvert: false, converted: false, extMpv, extOn: getSettings().recoverExternal !== false, extTried: !!src.extTried,
       softwareRetry: engine === 'mpv' && decodeFailure(f) && getPrefs().decodeRetrySw !== false && !src.softwareDecode && !src.swTried && hwdecFor(plat === 'desktop' ? 'pc' : 'android', getPrefs().hwdec) !== 'sw' });
     noteTried(key, { what: R.started ? 'retry' : 'start', label: t('recoverOn', { name: engineName(engine) }), why });
     if (step === 'software') {
       noteTried(key, { what: 'software', label: t('recoverSoftwareTo') });
       toast(t('recoverSoftware'), 'info', 4000);
       o.reopen({ ...src, startAt: at > 1 ? at : src.startAt, softwareDecode: true, swTried: true, retries: 0 }); return;
-    }
-    if (step === 'engine') {
-      const next = engine === 'mpv' ? 'web' : 'mpv';
-      noteTried(key, { what: 'engine', label: t('recoverEngineTo', { name: engineName(next) }) });
-      toast(t('recoverEngine', { name: engineName(next) }), 'info', 4000);
-      o.reopen({ ...src, engine: next, startAt: at > 1 ? at : src.startAt, switched: true, retries: 0 }); return;
     }
     if (step === 'source') {
       noteTried(key, { what: 'source', label: t('recoverSourceNext') });
