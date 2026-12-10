@@ -13,7 +13,7 @@ html:not(.pc) .kt-musicbar { inset-inline-start: 16px; }
 .kt-mb-btn:hover, .kt-mb-btn[aria-pressed=true] { background: color-mix(in srgb, currentColor 12%, transparent); }
 .kt-mb-btn[data-act=play] { background: var(--md-on-surface, #eceef2); color: var(--md-surface-container-high, #22252b); }
 .kt-mb-place { display: flex; align-items: center; gap: 10px; flex: 1 1 0; min-width: 110px; }
-.kt-mb-time { font-size: 12px; opacity: .75; font-variant-numeric: tabular-nums; white-space: pre; }
+.kt-mb-time { flex: none; font-size: 12px; opacity: .75; font-variant-numeric: tabular-nums; white-space: pre; }
 .kt-mb-volbox { display: flex; align-items: center; gap: 6px; flex: none; opacity: .9; }
 .kt-mb-slider { position: relative; display: flex; align-items: center; height: 28px; cursor: pointer; touch-action: none; outline: none; }
 .kt-mb-slider:focus-visible { outline: 2px solid var(--kt-accent, var(--md-primary, #8ab4f8)); outline-offset: 2px; border-radius: 6px; }
@@ -24,7 +24,7 @@ html:not(.pc) .kt-musicbar { inset-inline-start: 16px; }
 .kt-mb-fill { position: absolute; inset-block: 0; left: 0; border-radius: 999px; background: currentColor; opacity: .92; }
 .kt-mb-knob { position: absolute; top: 50%; width: 12px; height: 12px; margin-left: -6px; transform: translateY(-50%) scale(0); border-radius: 50%; background: currentColor; transition: transform .15s; }
 .kt-mb-slider:hover .kt-mb-knob, .kt-mb-slider:focus-visible .kt-mb-knob { transform: translateY(-50%) scale(1); }
-.kt-mb-rg { flex: none; }
+.kt-musicbar .pick-btn.kt-mb-rg { flex: none; width: auto; min-width: 0; max-width: 220px; min-height: 36px; padding: 0 10px 0 12px; font-size: 13px; background: color-mix(in srgb, currentColor 8%, transparent); border-radius: 10px; }
 .kt-mb-queue { list-style: none; margin: 0; padding: 0 0 6px; max-height: 220px; overflow: auto; border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent); }
 .kt-mb-queue button { display: block; width: 100%; text-align: start; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kt-mb-queue button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
