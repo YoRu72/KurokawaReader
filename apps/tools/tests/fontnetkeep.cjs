@@ -210,7 +210,7 @@ async function device(br, port, lang, kind) {
   if (!phone) {
     // (The PC check: the shell's window opened at the source's page; the file's address known → the sheet offers to send
     // the window there; «Fetch the font» → one navigation, to that address; the window closed → the sheet gone.)
-    const host = await p.evaluate(() => { const d = window.__ktFontNet.sourceDefs().find((x) => x.kind !== 'catalogue'); return new URL(d.origin).host; });
+    const host = await p.evaluate(() => { const d = window.__ktFontNet.sourceDefs().find((x) => (x.kind ?? 'page') === 'page'); return new URL(d.origin).host; });
     await p.evaluate((hh) => { const N = window.__ktFontNet; N._pause(hh, `https://${hh}/cedar-made-up-font-download.html`, `https://${hh}/wp-content/fonts/x/cedar-made-up.ttf`); N._tell({ family: 'Cedar Made Up', state: 'needsUser', host: hh, tried: [] }); }, host);
     await p.waitForTimeout(300); await click('.kt-fn-sheet [data-family="Cedar Made Up"] [data-act="fn-check"]');
     await p.waitForSelector('.kt-fn-fetch [data-act="fn-fetch-yes"]', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(500);

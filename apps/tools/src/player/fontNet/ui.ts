@@ -142,7 +142,7 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
       const twin = x.place === 'missing' && !fetched && st?.state === 'replaced';
       const where = fetched ? (mode === 'windows' && kept && inst.has(kept.sha256) ? `${fetched} · ${t('fnInstalled')}` : fetched) : twin ? stateWords(st!) : word(x.place);
       const net = x.place === 'missing' && st && !fetched ? st.state : fetched ? 'saved' : '';
-      const lineText = st ? (twin ? t('fnNotFree') : stateWords(st)) : '';
+      const lineText = st ? (twin ? (st.note === 'notFree' ? t('fnNotFree') : '') : stateWords(st)) : '';
       const line = x.place === 'missing' && st && !fetched ? h('small', { class: 'kt-fontdet-net', dir: 'auto', title: lineText }, st.state === 'searching' ? ring() : null, h('span', null, lineText)) : null;
       let act: HTMLElement | null = null;
       if (kept && fetched) {

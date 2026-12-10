@@ -72,12 +72,14 @@ export async function verifyDownload(bytes: Uint8Array, fileUrl: string, family:
   return v.files ? { ...v, files: forLibass(v.files, family) } : v;
 }
 /** One download's verified files as libass will find them: those whose own names (family, full, PostScript — what it
- *  matches a face by) include the name asked, as they are; the others left out. When none does — «Foo Thin» for «Foo»
+ *  matches a face by) include the name asked, as they are (one per weight and slant); the others left out. When none does — «Foo Thin» for «Foo»
  *  — copies renamed to that name with their weight and slant kept (fontSet.ts), one per weight and slant (the plainest
  *  name first), so two faces never claim one place. */
 export function forLibass(files: FetchFile[], family: string): FetchFile[] {
   const want = family.trim().toLowerCase(); const named = files.map((f) => ({ f, names: libassNames(f.bytes) }));
-  const exact = named.filter((x) => x.names.some((n) => n.toLowerCase() === want)); if (exact.length) return exact.map((x) => x.f);
+  const exact = named.filter((x) => x.names.some((n) => n.toLowerCase() === want));
+  // (Those as they are, one per weight and slant: an archive holding each face twice — OpenType and TrueType — gives it once.)
+  if (exact.length) { const seen = new Set<string>(); return exact.map((x) => x.f).filter((f) => { const st = faceStyle(f.bytes); const k = `${st.weight}/${st.italic}`; if (seen.has(k)) return false; seen.add(k); return true; }); }
   const out: FetchFile[] = []; const taken = new Set<string>();
   for (const { f } of named.sort((a, b) => (a.names[0]?.length ?? 999) - (b.names[0]?.length ?? 999))) {
     const k = fileKind(f.bytes); if (k !== 'ttf' && k !== 'otf') { out.push(f); continue; }

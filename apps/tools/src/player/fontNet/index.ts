@@ -243,7 +243,7 @@ const noteOf = (family: string): Pick<FamilyState, 'note'> => (D().prefs().twins
 async function notFound(family: string, tried: FamilyState['tried'], subsets?: string[]): Promise<{ state: FontState; fresh: boolean }> {
   const tw = await standInFor(family, tried, subsets); if (tw) return tw;
   const own = D().prefs().twins !== false ? bundledTwinOf(family) : null;
-  if (own) { tell({ family, state: 'replaced', twin: own, note: 'notFree', tried }); return { state: 'replaced', fresh: false }; }
+  if (own) { tell({ family, state: 'replaced', twin: own, ...(isBlocked(family) ? {} : { note: 'notFree' as const }), tried }); return { state: 'replaced', fresh: false }; }
   tell({ family, state: 'notFound', ...noteOf(family), tried }); return { state: 'notFound', fresh: false };
 }
 
