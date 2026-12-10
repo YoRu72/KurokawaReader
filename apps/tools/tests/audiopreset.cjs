@@ -21,7 +21,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
 (async () => {
   // ---- alone
   const A = await load('player/audioPreset.ts');
-  ok('four presets: Normal, Voice boost, Night, Bass', JSON.stringify(A.AUDIO_PRESETS) === '["normal","voice","night","bass"]');
+  ok('five presets: Normal, Voice boost, Night, Bass, Less bass', JSON.stringify(A.AUDIO_PRESETS) === '["normal","voice","night","bass","lessBass"]');
   ok('the graph: not for Normal at 100 %; for a preset, a boost, or another sound choice', !A.graphNeeded({ preset: 'normal', gain: 1, others: false }) && A.graphNeeded({ preset: 'night', gain: 1, others: false }) && A.graphNeeded({ preset: 'normal', gain: 1.2, others: false }) && A.graphNeeded({ preset: 'normal', gain: 1, others: true }));
   ok('the boost: 0…200 %; nonsense → 100 %', A.clampBoost(2.6) === 2 && A.clampBoost(-1) === 0 && A.clampBoost(NaN) === 1 && A.BOOST_MAX === 2);
   const mN = A.mpvAudio({ preset: 'normal', volume: 1.5 }); ok('mpv, Normal: no filter, the volume 150', mN.af === '' && mN.volume === 150, mN);
@@ -79,7 +79,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   };
   const st = (p) => p.evaluate(() => { const v = document.querySelector('.kt-video'); const k = document.querySelector('.kt-player')?._kt; return { t: v?.currentTime ?? -1, paused: v?.paused, vol: v?.volume, boost: k?.boost, sound: k?.soundState, acs: window.__acs, delay: k?.delayNow }; });
   const sheet = async (p) => { await p.evaluate(() => { document.querySelector('.kt-player')?.classList.remove('hide-ui'); (document.querySelector('.kt-player.pcx [data-ctl="audio-menu"]') ?? document.querySelector('.kt-top [data-icon="music"]'))?.click(); }); await p.waitForSelector('.sheet .kt-presets, .pcx-pop .pcx-seg4', { timeout: 5000 }).catch(() => undefined); await sleep(300); };
-  // (A computer: the Harbor audio menu — its four presets in one segmented row, the volume on the bar up to 200 %,
+  // (A computer: the Harbor audio menu — its five presets in one segmented row, the volume on the bar up to 200 %,
   // the delay in ±0.1 s steps; a phone: the sound sheet.)
   const preset = (kind, k) => (kind === 'pc' ? `.pcx-pop .pcx-seg4 [data-preset="${k}"]` : `.sheet .kt-preset[data-preset="${k}"]`);
   const playsOn = async (p) => { const a = (await st(p)).t; await sleep(1200); const b = await st(p); return b.t > a + 0.5 && !b.paused; };
@@ -90,8 +90,8 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     const s0 = await st(p); ok(`${tag}: Normal at 100 %: no audio graph made`, s0.acs === 0 && s0.sound === null, s0);
     await sheet(p);
     const row = await p.$$eval(kind === 'pc' ? '.pcx-pop .pcx-seg4 button' : '.sheet .kt-presets .btn', (bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent, on: b.getAttribute('aria-pressed'), x: r.left, r: r.right, y: r.top, b: r.bottom, w: Math.round(r.width), h: r.height }; }));
-    const names = ar ? ['العادي', 'إبراز الحوار', 'الوضع الليلي', 'تعزيز الجهير'] : ['Normal', 'Voice boost', 'Night', 'Bass'];
-    ok(`${tag}: the sheet's presets — ${names.join(', ')}; Normal pressed`, row.length === 4 && row.map((x) => x.t).join() === names.join() && row[0].on === 'true' && row.slice(1).every((x) => x.on === 'false'), row);
+    const names = ar ? ['العادي', 'إبراز الحوار', 'الوضع الليلي', 'تعزيز الجهير', 'جهير أقل'] : ['Normal', 'Voice boost', 'Night', 'Bass', 'Less bass'];
+    ok(`${tag}: the sheet's presets — ${names.join(', ')}; Normal pressed`, row.length === 5 && row.map((x) => x.t).join() === names.join() && row[0].on === 'true' && row.slice(1).every((x) => x.on === 'false'), row);
     const widths = row.map((x) => x.w); const touching = row.some((a, i) => row.some((b, j) => i < j && a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b));
     ok(`${tag}: …equal widths, none touching, at least ${min} px tall${kind === 'phone' ? ' (two rows of two)' : ' (one row)'}`, Math.max(...widths) - Math.min(...widths) <= 1 && !touching && row.every((x) => x.h >= min) && (kind === 'phone' ? new Set(row.map((x) => Math.round(x.y))).size === 2 : new Set(row.map((x) => Math.round(x.y))).size === 1), row);
     const volMax = kind === 'pc' ? await p.$eval('.pcx-vol-track', (e) => e.getAttribute('aria-valuemax')) : await p.$eval('.sheet .kt-vol-boost', (i) => i.max); ok(`${tag}: the volume goes to 200 %`, volMax === '200', volMax);
