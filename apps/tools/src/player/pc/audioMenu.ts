@@ -31,8 +31,8 @@ export function trackMatches(x: AudioRow, query: string): boolean {
   const want = normLang(query); if (want && x.lang && normLang(x.lang) === want) return true;
   return fold([x.title, x.lang && langName(x.lang), x.codec, x.channels].filter(Boolean).join(' ')).includes(fold(query));
 }
-const trackTitle = (x: AudioRow, i: number) => (x.title.trim() && x.title !== x.lang ? x.title : x.lang ? langName(x.lang) : `${t('audioTrack')} ${localDigits(i + 1)}`);
-const trackSub = (x: AudioRow) => [x.lang && langName(x.lang), x.codec, x.channels, x.isDefault ? t('pcxDefault') : ''].filter(Boolean).join(' · ');
+export const trackTitle = (x: AudioRow, i: number): string => (x.title.trim() && x.title !== x.lang ? x.title : x.lang ? langName(x.lang) : `${t('audioTrack')} ${localDigits(i + 1)}`);
+export const trackSub = (x: AudioRow): string => [x.lang && langName(x.lang), x.codec, x.channels, x.isDefault ? t('pcxDefault') : ''].filter(Boolean).join(' · ');
 
 export function openAudioMenu(api: PlayerApi, host: AudioHost, anchor: HTMLElement | null): Pop | null {
   return openPop(api, { id: 'audio', label: t('audioTracks'), width: 700, cls: 'pcx-audiomenu', anchor, build: (pop) => {

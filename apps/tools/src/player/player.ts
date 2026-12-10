@@ -149,8 +149,8 @@ export function openPlayer(src: PlayerSource): void {
     toggleTimeEnd: () => { const p = getPrefs(); if (p.showRemaining && !endsAt) { endsAt = true; } else { endsAt = false; updatePrefs({ showRemaining: !p.showRemaining }); } onTime(); },
     level: () => video.volume * boost, volMax: () => volMax(), holdChrome: (on, by = 'popover') => vis.hold(by, on), batchCount: () => batchFiles().length, runCustom: (b) => runCustom(b),
     sheet: (id, at) => { switch (id) {
-      case 'chapters': chaptersSheet(); break; case 'bookmarks': bookmarksSheet(); break; case 'speed': if (pcUi) openSpeedMenu(api, anchorOf('speed')); else speedSheet(); break; case 'decoder': decoderSheet(); break;
-      case 'zoom': zoomSheet(); break; case 'audio': if (pcUi) pcAudio(); else audioSheet(); break; case 'subs': void S.subsSheet(at); break; case 'sleep': if (pcUi) openSpeedMenu(api, anchorOf('speed')); else sleepSheet(); break;
+      case 'chapters': chaptersSheet(); break; case 'bookmarks': bookmarksSheet(); break; case 'speed': if (pcUi) openSpeedMenu(api, anchorOf('speed')); else phoneSpeed('speed'); break; case 'decoder': decoderSheet(); break;
+      case 'zoom': zoomSheet(); break; case 'audio': if (pcUi) pcAudio(); else phoneAudio(); break; case 'subs': void S.subsSheet(at); break; case 'sleep': if (pcUi) openSpeedMenu(api, anchorOf('speed')); else phoneSpeed('sleep'); break;
       case 'quality': qualitySheet(); break; case 'cut': void cutSheet(); break; case 'capture': void captureSheet(); break; case 'jump': jumpSheet(); break;
       case 'info': infoSheet(); break; case 'shortcuts': shortcutsSheet(); break; case 'fab': fabChooser(); break;
       case 'batch': if (pcUi) pcEpisodes(); else batchSheet(); break; case 'more': moreSheet(); break;
@@ -638,7 +638,7 @@ export function openPlayer(src: PlayerSource): void {
   }
   function setVolume(v: number) { v = clampBoost(v, volCeil); if (mpv) { video.volume = v; boost = 1; applySound(); return; } if (v > 1 && !graphFailed) { video.volume = 1; boost = v; } else { video.volume = Math.min(1, v); boost = 1; } applySound(); }
   function setPreset(v: AudioPreset) { updatePrefs({ audioPreset: v }); applySound(); }
-  function setDelay(v: number) { delayNow = Math.max(0, Math.min(5, v)); rememberTitleAudio(titleKey, { delay: delayNow }); applySound(); }
+  function setDelay(v: number) { delayNow = Math.max(mpv ? -100 : 0, Math.min(mpv ? 100 : 5, v)); rememberTitleAudio(titleKey, { delay: delayNow }); applySound(); }
   video.addEventListener('play', () => sound?.resume());
   applySound();
   // (The audio track remembered for this title, chosen again when the tracks are known; a choice made is kept.)
@@ -1022,36 +1022,30 @@ export function openPlayer(src: PlayerSource): void {
     beside?.stop(); beside = new c.SoundBeside(video, src.url, track, base);
     flashText(t('playerSoundBeside', { codec: (codec || '?').toUpperCase() }), true);
   }
-  function audioSheet() {
-    const sh = openMenu(t('audioSection')); const p = getPrefs();
-    const a = audioTracks();
-    // (The S.tracks ffprobe found, when the browser does not list them or one is played beside the video: each one
-    // either played by the browser or turned into AAC beside it.)
-    if (tracksFound && tracksFound.audio.length > 1 && (beside || converted || !a || a.length < 2)) { const pr = tracksFound; sh.body.append(h('h4', null, t('audioTracks')), h('div', { class: 'dest-list' }, ...pr.audio.map((x) => h('label', { class: 'dest-row' + ((beside ? beside.track === x.index : x.isDefault) ? ' on' : '') }, h('input', { type: 'radio', name: 'kt-pt', checked: converted ? converted.track === x.index : beside ? beside.track === x.index : !!x.isDefault, onchange: () => pickProbed(x) }), icon('music'), h('span', { class: 'grow', dir: 'auto' }, [x.title, x.lang, `${x.codec.toUpperCase()}${x.channels ? ` ${localDigits(x.channels)}ch` : ''}`].filter(Boolean).join(' · ')))))); }
-    else if (a && a.length > 1) sh.body.append(h('h4', null, t('audioTracks')), h('div', { class: 'dest-list' }, ...Array.from({ length: a.length }, (_x, i) => h('label', { class: 'dest-row' + (a[i].enabled ? ' on' : '') }, h('input', { type: 'radio', name: 'kt-at', checked: a[i].enabled, onchange: () => pickTrack(i) }), icon('music'), h('span', { class: 'name', dir: 'auto' }, a[i].label || `${t('audioTrack')} ${localDigits(i + 1)}`), h('small', { class: 'src' }, a[i].language || '')))));
-    else sh.body.append(h('p', { class: 'src' }, a ? t('audioOneTrack') : t('audioTracksNote')));
+  /** A phone's audio menu (menu/audio.ts): the tracks and the delay there; the sound's own rows here — the presets,
+   *  the volume past 100 %, the equaliser, evening out, mono, the balance. */
+  const phoneAudio = () => void import('./menu/audio').then((M) => M.phoneAudioMenu(audioHost, { mpv: !!mpv, extras: soundExtras }));
+  function soundExtras(): Node[] {
+    const p = getPrefs();
     const vol = h('input', { type: 'range', class: 'kt-vol-boost', min: '0', max: String(Math.round(volMax() * 100)), step: '1', 'aria-label': t('volume'), value: String(Math.round(video.volume * boost * 100)), oninput: () => { setVolume(Number(vol.value) / 100); volOut.textContent = `${localDigits(vol.value)}%`; } }) as HTMLInputElement;
     const volOut = h('b', { class: 'kt-vs-val', dir: 'ltr' }, `${localDigits(Math.round(video.volume * boost * 100))}%`);
     // The equaliser: ten sliders (−20…+20 dB), a preamp, another player's presets.
     const eqBox = h('div', { class: 'kt-eq kt-join' });
     const drawEq = () => { const q = getPrefs(); eqBox.replaceChildren(...EQ_FREQS.map((f, i) => { const r = h('input', { type: 'range', min: '-20', max: '20', step: '0.5', value: String(q.eq[i]), 'aria-label': `${f} Hz`, oninput: (e: Event) => { const eq = [...getPrefs().eq] as PlayerPrefs['eq']; eq[i] = Number((e.target as HTMLInputElement).value); updatePrefs({ eq, eqOn: true, eqPreset: 'custom' }); onSw.checked = true; presetBtn.setValue('custom'); applySound(); } }); const bv = h('small', { class: 'kt-eq-val', dir: 'ltr' }, sliderFmt.signed(q.eq[i])); r.addEventListener('input', () => { bv.textContent = sliderFmt.signed(Number(r.value)); }); return h('label', { class: 'kt-eq-band' }, bv, r, h('small', null, f >= 1000 ? `${localDigits(f / 1000)}k` : localDigits(f))); })); };
-    const onSw = h('input', { type: 'checkbox', checked: p.eqOn, onchange: () => { updatePrefs({ eqOn: onSw.checked }); applySound(); } }) as HTMLInputElement;
+    const onSw = h('input', { type: 'checkbox', role: 'switch', checked: p.eqOn, onchange: () => { updatePrefs({ eqOn: onSw.checked }); applySound(); } }) as HTMLInputElement;
     const presetNames: [string, string][] = [...Object.keys(EQ_PRESETS).map((k) => [k, t(`eq_${k}` as 'eq_flat')] as [string, string]), ['custom', t('eqCustom')]];
     const presetBtn = pickButton(t('eqPreset'), presetNames, p.eqPreset, (v) => { const pv = presetValues(v); if (pv) { updatePrefs({ ...pv, eqOn: true, eqPreset: v }); onSw.checked = true; preS.set(pv.eqPreamp); drawEq(); applySound(); } }, t('close'));
     // (0.26.7) The preamp and the balance with their values (ui/slider.ts valueSlider), as every slider of the player.
     const preS = valueSlider({ label: t('eqPreamp'), min: -20, max: 20, step: 0.5, value: p.eqPreamp, def: 0, format: (v) => sliderFmt.signed(v, ' dB'), onInput: (v) => { updatePrefs({ eqPreamp: v }); applySound(); } });
     drawEq();
-    const sw = (label: string, k: 'normalize' | 'mono', hint?: string) => h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', checked: p[k], onchange: (e: Event) => { updatePrefs({ [k]: (e.target as HTMLInputElement).checked }); applySound(); } }));
+    const sw = (label: string, k: 'normalize' | 'mono', hint?: string) => h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: p[k], onchange: (e: Event) => { updatePrefs({ [k]: (e.target as HTMLInputElement).checked }); applySound(); } }));
     const balS = valueSlider({ label: t('audioBalance'), min: -100, max: 100, step: 5, value: p.balance, def: 0, format: (v) => sliderFmt.signed(v), onInput: (v) => { updatePrefs({ balance: v }); applySound(); } });
-    const del = h('input', { type: 'number', class: 'kt-audio-delay', min: '0', max: '5', step: '0.05', dir: 'ltr', value: String(delayNow), style: { width: '6em' }, onchange: () => setDelay(Number(del.value) || 0) }) as HTMLInputElement;
     // (The sound presets: four equal buttons in a row — two rows of two on a narrow phone —, the one on pressed.)
     const presetRow = h('div', { class: 'kt-presets', role: 'group', 'aria-label': t('audioPresetTitle') }, ...AUDIO_PRESETS.map((k) => h('button', { type: 'button', class: 'btn tonal small kt-preset', 'data-preset': k, 'aria-pressed': String((getPrefs().audioPreset ?? 'normal') === k), onclick: (e: Event) => { setPreset(k); for (const b of presetRow.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === e.currentTarget)); } }, t(`audioPreset_${k}` as 'audioPreset_normal'))));
-    sh.body.append(h('h4', null, t('audioPresetTitle')), h('p', { class: 'src kt-preset-hint' }, t('audioPresetHint')), presetRow, h('label', { class: 'field' }, h('span', { class: 'row' }, h('span', null, t('volume'), h('small', { class: 'src' }, t('volumeBoostHint', { n: localDigits(Math.round(volMax() * 100)) }))), volOut), vol),
+    return [h('h4', null, t('audioPresetTitle')), h('p', { class: 'src kt-preset-hint' }, t('audioPresetHint')), presetRow, h('label', { class: 'field' }, h('span', { class: 'row' }, h('span', null, t('volume'), h('small', { class: 'src' }, t('volumeBoostHint', { n: localDigits(Math.round(volMax() * 100)) }))), volOut), vol),
       h('h4', null, t('equalizer')), h('label', { class: 'row switch-row' }, h('span', null, t('eqOn')), onSw), h('div', { class: 'row' }, h('span', null, t('eqPreset')), presetBtn), preS.el, eqBox,
       sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'),
-      balS.el,
-      h('div', { class: 'row' }, h('span', null, t('audioDelay'), h('small', { class: 'src' }, t('audioDelayTitleHint'))), del));
-    sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { resetSound(); sh.close(); } }, t('reset')));
+      balS.el];
   }
   /** Every sound setting back to its start, with Undo. */
   function resetSound() { const p0 = getPrefs(); const was = { eqOn: p0.eqOn, eq: [...p0.eq] as typeof p0.eq, eqPreamp: p0.eqPreamp, eqPreset: p0.eqPreset, normalize: p0.normalize, mono: p0.mono, balance: p0.balance, audioPreset: p0.audioPreset }; const wasDelay = delayNow; const flat = () => { updatePrefs({ eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', normalize: false, mono: false, balance: 0, audioPreset: 'normal' }); setDelay(0); }; flat(); offerUndo(t('soundReset'), () => { updatePrefs({ ...was, eq: [...was.eq] as typeof was.eq }); setDelay(wasDelay); }, flat, { scope: 'player' }); }
@@ -1097,15 +1091,8 @@ export function openPlayer(src: PlayerSource): void {
   }
 
   // ---- speed, bookmarks, jump, playlist, more
-  function speedSheet() {
-    const sh = openMenu(t('speed')); const p = getPrefs(); const out = h('b', { class: 'speed-out' }, `${localDigits(speed)}×`);
-    const range = h('input', { type: 'range', 'aria-label': t('playbackSpeed'), min: '0.25', max: '4', step: '0.05', value: String(speed), oninput: () => { setSpeed(Number(range.value)); out.textContent = `${localDigits(speed)}×`; } }) as HTMLInputElement;
-    const step = (d: number) => { setSpeed(speed + d); range.value = String(speed); out.textContent = `${localDigits(speed)}×`; };
-    sh.body.append(h('div', { class: 'chips' }, ...p.speedPresets.map((v) => h('button', { type: 'button', class: 'chip' + (v === speed ? ' on' : ''), onclick: () => { setSpeed(v); sh.close(); } }, `${localDigits(v)}×`))),
-      h('div', { class: 'score-row' }, iconButton('minus', '−0.05', () => step(-0.05)), range, iconButton('plus', '+0.05', () => step(0.05)), out),
-      h('label', { class: 'row switch-row' }, h('span', null, t('pitchCorrection')), h('input', { type: 'checkbox', checked: p.pitchCorrection, onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; updatePrefs({ pitchCorrection: on }); video.preservesPitch = on; } })));
-    sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { updatePrefs({ defaultSpeed: speed }); toast(t('speedDefaultSet', { s: localDigits(speed) })); } }, t('speedMakeDefault')));
-  }
+  /** A phone's speed and sleep-timer menu (menu/speed.ts). */
+  const phoneSpeed = (at: 'speed' | 'sleep') => void import('./menu/speed').then((M) => M.phoneSpeedMenu(api, at));
   function addBookmark() { const tm = video.currentTime; marks = [...marks.filter((m) => Math.abs(m.t - tm) > 1), { t: tm, label: fmtTime(tm) }].sort((a, b) => a.t - b.t); remember(key, { marks }); drawMarks(); flashText(`🔖 ${fmtTime(tm)}`); }
   function bookmarksSheet() {
     const sh = openMenu(t('bookmarks')); const list = h('div', { class: 'dest-list' });
@@ -1119,10 +1106,8 @@ export function openPlayer(src: PlayerSource): void {
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
     sh.body.append(h('p', { class: 'src' }, t('jumpHint', { d: fmtTime(video.duration) })), input); sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: go }, t('jumpGo'))); setTimeout(() => input.select(), 50);
   }
-  function playlistSheet() {
-    const list = src.playlist ?? []; const sh = openMenu(t('playlist'));
-    sh.body.append(h('div', { class: 'dest-list' }, ...list.map((it, i) => { const seen = memoryOf(it.localPath ?? it.url.replace(/^http:\/\/127\.0\.0\.1:\d+/, 'stream:')); return h('button', { type: 'button', class: 'dest-row' + (it.url === src.url ? ' on' : ''), onclick: () => { sh.close(); if (it.url !== src.url) playAt(it); } }, h('span', { class: 'ep-num' }, localDigits(i + 1)), h('span', { class: 'name grow', dir: 'auto' }, it.name), seen?.watched ? icon('check') : seen?.pos && seen.duration ? h('small', { class: 'src' }, `${localDigits(Math.round((seen.pos / seen.duration) * 100))}%`) : null); })));
-  }
+  /** The playlist (menu/playlist.ts). */
+  const playlistMenu = () => void import('./menu/playlist').then((M) => M.playlistMenu(src, (it) => playAt(it)));
   // ---- the other files of a torrent (another app's picker): when the file chosen for an episode was the wrong one, any
   // video of the release played instead — it is fetched first, the one left behind stops downloading.
   function batchFiles(): Task['files'] {
@@ -1425,15 +1410,15 @@ export function openPlayer(src: PlayerSource): void {
     const row = (ic: string, label: string, fn: () => void, extra?: string) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label), extra ? h('small', { class: 'src' }, extra) : null);
     sh.body.append(h('div', { class: 'dest-list' },
       row('film', t('videoSection'), () => videoSheet(), [rotate ? `${localDigits(rotate)}°` : '', crop ? localDigits(crop) : '', getPrefs().filterPreset ? t(`fx_${getPrefs().filterPreset}` as 'fx_vivid') : ''].filter(Boolean).join(' · ') || undefined),
-      row('music', t('audioSection'), () => (pcUi ? pcAudio() : audioSheet()), getPrefs().eqOn ? t('equalizer') : undefined),
-      ...(src.playlist && src.playlist.length > 1 ? [row('list', t('playlist'), () => (pcUi ? pcEpisodes() : playlistSheet()), localDigits(src.playlist.length))] : []),
+      row('music', t('audioSection'), () => (pcUi ? pcAudio() : phoneAudio()), getPrefs().eqOn ? t('equalizer') : undefined),
+      ...(src.playlist && src.playlist.length > 1 ? [row('list', t('playlist'), () => (pcUi ? pcEpisodes() : playlistMenu()), localDigits(src.playlist.length))] : []),
       ...(batchFiles().length > 1 ? [row('folder', t('batchFiles'), () => (pcUi ? pcEpisodes() : batchSheet()), localDigits(batchFiles().length))] : []),
       row('bookmark', t('bookmarks'), () => bookmarksSheet(), marks.length ? localDigits(marks.length) : undefined),
       row('clock', t('jumpToTime'), () => jumpSheet()),
       row('refresh', t('repeatMode'), () => { repeat = nextRepeat(repeat); updatePrefs({ repeat }); toast(t(repeatKey(repeat))); }, t(repeatKey(repeat))),
       ...(src.playlist && src.playlist.length > 1 ? [row('sort', getPrefs().shuffle ? t('shuffleOff') : t('shuffleOn'), () => { updatePrefs({ shuffle: !getPrefs().shuffle }); toast(getPrefs().shuffle ? t('shuffleOn') : t('shuffleOff')); })] : []),
       row('scroll', t('cutClip'), () => void cutSheet(), abA !== null && abB !== null ? `${fmtTime(abA)} – ${fmtTime(abB)}` : t('cutClipHint')),
-      row('moon', t('sleepTimer'), () => (pcUi ? openSpeedMenu(api, anchorOf('speed')) : sleepSheet()), sleepAt ? fmtTime((sleepAt - Date.now()) / 1000) : undefined),
+      row('moon', t('sleepTimer'), () => (pcUi ? openSpeedMenu(api, anchorOf('speed')) : phoneSpeed('sleep')), sleepAt ? fmtTime((sleepAt - Date.now()) / 1000) : undefined),
       ...(chapters.length ? [row('toc', t('chapters'), () => chaptersSheet(), localDigits(chapters.length))] : []),
       row(pictureOff ? 'eye' : 'music', pictureOff ? t('pictureOn') : t('pictureOff'), () => { pictureOff = !pictureOff; root.classList.toggle('picture-off', pictureOff); }),
       row('heart', getPrefs().ambient ? t('ambientOff') : t('ambientOn'), () => { updatePrefs({ ambient: !getPrefs().ambient }); ambientTick(); }),
@@ -1456,7 +1441,6 @@ export function openPlayer(src: PlayerSource): void {
     sh.body.append(list, h('h4', null, t('cbAdd')), h('div', { class: 'row' }, h('span', null, t('cbAction')), pick), h('div', { class: 'row' }, h('span', null, t('cbValue'), hint), val));
     sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { let v: number | undefined; if (act === 'seek' || act === 'speed') v = Number(val.value.replace(',', '.')); else if (act === 'jump') v = parseTime(val.value) ?? undefined; if (['seek', 'speed', 'jump'].includes(act) && (v === undefined || !isFinite(v) || (act === 'speed' && (v <= 0 || v > 8)))) { toast(t('cbBad'), 'error'); return; } updatePrefs({ customButtons: [...getPrefs().customButtons, { act, v }].slice(0, 8) }); draw(); chrome.drawCustom(); } }, icon('plus'), t('cbAdd')));
   }
-  function sleepSheet() { const sh = openMenu(t('sleepTimer')); sh.body.append(h('div', { class: 'chips' }, h('button', { type: 'button', class: 'chip' + (sleepEnds ? ' on' : ''), onclick: () => { sleepEnds = sleepEnds ? 0 : 1; sleepAt = 0; toast(sleepEnds ? t('sleepAtEndSet') : t('sleepTimerOff')); sh.close(); } }, t('sleepAtEnd')), ...[0, 5, 10, 15, 30, 45, 60, 90, 120].map((m) => h('button', { type: 'button', class: 'chip', onclick: () => { sleepAt = m ? Date.now() + m * 60000 : 0; toast(m ? t('sleepTimerSet', { n: m }) : t('sleepTimerOff')); sh.close(); } }, m ? t('minutesN', { n: m }) : t('sleepTimerOff'))), h('button', { type: 'button', class: 'chip', onclick: () => { sleepAt = Date.now() + Math.max(1, (video.duration - video.currentTime) / speed) * 1000; toast(t('sleepTimerEnd')); sh.close(); } }, t('sleepTimerEnd')))); }
   function infoSheet() {
     const sh = openMenu(t('mediaInfo'));
     const rows: [string, string][] = [[t('fileName'), src.name], [t('resolution'), `${localDigits(video.videoWidth)}×${localDigits(video.videoHeight)}`], [t('duration'), fmtTime(video.duration)]];
