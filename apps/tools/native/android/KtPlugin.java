@@ -628,7 +628,7 @@ public class KtPlugin extends Plugin {
                         catch (Exception ce) { part.delete(); copyFailed++; walk.lastError = ce.getClass().getSimpleName() + ": " + ce.getMessage(); continue; }
                         if (!part.renameTo(o)) { part.delete(); copyFailed++; continue; } if (mt > 0) o.setLastModified(mt);
                     }
-                    JSObject f = new JSObject(); f.put("path", o.getAbsolutePath()); f.put("size", o.length()); f.put("mtime", o.lastModified()); out.put(f);
+                    JSObject f = new JSObject(); f.put("path", o.getAbsolutePath()); f.put("size", o.length()); f.put("mtime", o.lastModified()); JSArray fam = new JSArray(); for (String x : KtFontWalk.families(o)) fam.put(x); f.put("families", fam); out.put(f);
                     JSObject ev = new JSObject(); ev.put("id", id); ev.put("done", i + 1); ev.put("total", docs.size()); notifyListeners("fontSync", ev);
                 }
                 File[] old = dest.listFiles(); if (old != null) for (File x : old) if (!keep.contains(x.getName())) x.delete();

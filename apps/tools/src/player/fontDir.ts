@@ -9,7 +9,7 @@ import { nativePlatformIs } from './engine';
 
 export type FolderState = 'none' | 'ok' | 'noAccess' | 'missing';
 type Picked = { dir: string; uri?: string; name?: string; grantWhy?: string };
-type SyncR = { dir: string; /** (A1) The tree's listing as the phone saw it; `unchanged`: the same as the `sig` sent, nothing copied. */ sig?: string; unchanged?: boolean; files: { path: string; size: number; mtime: number }[]; dropped: number; droppedBytes: number; archives: number; name?: string;
+type SyncR = { dir: string; /** (A1) The tree's listing as the phone saw it; `unchanged`: the same as the `sig` sent, nothing copied. */ sig?: string; unchanged?: boolean; files: { path: string; size: number; mtime: number; /** Read on the phone (name ID 1 first). */ families?: string[] }[]; dropped: number; droppedBytes: number; archives: number; name?: string;
   /** (PLY2) Files left out by kind (extension → count), every file seen, the provider, the phone's API level. */ skipped?: Record<string, number>; seen?: number; unreadable?: number; lastError?: string; authority?: string; sdk?: number };
 type Plug = {
   pickDir(o?: { start?: string }): Promise<Picked>;
@@ -61,7 +61,7 @@ export function cancelScan(): void { if (!running) return; running.ctl.abort(); 
 export async function scanFolder(onEach?: (done: number, total: number, phase: 'copy' | 'names') => void, quick = false): Promise<ScanInfo> {
   cancelScan(); const ctl = new AbortController(); const id = `fonts-${Date.now()}`; running = { ctl, id };
   try {
-    const st = getSettings(); let extra: Partial<ScanInfo> = { grantWhy: lastInfo?.grantWhy };
+    const st = getSettings(); let extra: Partial<ScanInfo> = { grantWhy: lastInfo?.grantWhy }; let known: Map<string, string[]> | undefined;
     if (isPhone() && st.playerFontsTree) {
       const p = plug();
       const fail = (m: string) => { lastState = 'noAccess'; keepInfo({ found: 0, state: 'noAccess', error: m.slice(0, 300), errorClass: errorClassOf(m), grantWhy: extra.grantWhy, authority: authorityOf(st.playerFontsTree ?? '') }); };
@@ -76,11 +76,13 @@ export async function scanFolder(onEach?: (done: number, total: number, phase: '
       if (r.dir !== st.playerFontsDir) updateSettings({ playerFontsDir: r.dir });
       try { if (r.sig) localStorage.setItem(SIG, r.sig); } catch { /* full */ }
       if (r.unchanged && lastInfo?.state === 'ok') { lastState = 'ok'; return lastInfo; }
+      // (The family names the phone read from each copy: the files are not pulled over the bridge to read them again.)
+      known = new Map((r.files ?? []).filter((f) => Array.isArray(f.families)).map((f) => [f.path, f.families!]));
       extra = { ...extra, dropped: r.dropped, droppedBytes: r.droppedBytes, archives: r.archives, skipped: r.skipped, seen: r.seen, unreadable: r.unreadable, error: r.lastError, errorClass: r.lastError ? errorClassOf(r.lastError) : undefined, authority: r.authority ?? authorityOf(st.playerFontsTree), sdk: r.sdk };
     }
     const F = await import('./fonts'); const dir = getSettings().playerFontsDir ?? '';
     if (!dir) { lastState = 'none'; return keepInfo({ found: 0, state: 'none' })!; }
-    const files = await F.folderFonts(dir, (d, t) => onEach?.(d, t, 'names'), undefined, ctl.signal);
+    const files = await F.folderFonts(dir, (d, t) => onEach?.(d, t, 'names'), undefined, ctl.signal, known);
     const w = F.lastWalk();
     if (w.rootFailed) { lastState = 'noAccess'; keepInfo({ found: 0, state: 'noAccess', error: w.error, errorClass: errorClassOf(w.error), ...extra }); throw new Error(w.error || 'noAccess'); }
     const skipped = { ...(extra.skipped ?? {}) }; for (const [k, n] of Object.entries(w.skipped)) skipped[k] = (skipped[k] ?? 0) + n;
