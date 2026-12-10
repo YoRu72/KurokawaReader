@@ -296,6 +296,10 @@ jobs:
       # release, each APK checked against its SHA-256 — scripts/mpvpack.py. Not optional: no mpv, no release.)
       - name: mpv in the APK (pinned mpv-android libraries)
         run: python3 scripts/mpvpack.py --cache "$RUNNER_TEMP/mpvapk" --bundle android/app/src/main/jniLibs
+      # (The subtitle faces bundled with the app — Fredoka, Vazirmatn, Noto Sans JP —, each pinned by SHA-256, into the
+      # APK's assets; KtMpv.java puts them in mpv's fonts folder. scripts/fetch-fonts.mjs, its test stubbed first.)
+      - name: Subtitle fonts in the APK
+        run: node tests/fetchfonts.cjs && node scripts/fetch-fonts.mjs --dest android/app/src/main/assets/fonts
       - name: Signing key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -446,6 +450,11 @@ jobs:
         if: runner.os == 'Windows'
         working-directory: apps/tools/desktop
         run: node mpv-pack.cjs --bundle ../desktop-tauri/mpv && ls -la ../desktop-tauri/mpv
+      # (The same pinned subtitle faces into desktop-tauri/fonts/, carried as resources/fonts/; fontseed.rs puts them in
+      # mpv's fonts folder at start.)
+      - name: Subtitle fonts for the bundle
+        working-directory: apps/tools
+        run: node scripts/fetch-fonts.mjs --dest desktop-tauri/fonts && ls -la desktop-tauri/fonts
       - name: aria2c and 7-Zip for the bundle
         working-directory: apps/tools/desktop
         run: |

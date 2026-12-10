@@ -10,3 +10,6 @@ aria2/*/
 # (libmpv-2.dll, its SOURCE.txt and marker, from ../desktop/mpv-pack.cjs --bundle mpv — the installer's own mpv.)
 mpv/*
 !mpv/README.txt
+# (Subtitle faces from ../scripts/fetch-fonts.mjs --dest desktop-tauri/fonts — never committed.)
+fonts/*
+!fonts/README.txt
