@@ -729,7 +729,8 @@ pub fn time_rate(o: &Value) {
 pub async fn shot(app: &AppHandle, o: &Value) -> Result<Value, String> {
     let (mpv, _) = session_mpv()?;
     let (clean, jpg) = rules::shot_name(s_of(o, "name"));
-    let dir = app.path().picture_dir().map_err(|e| e.to_string())?.join("Kurokawa");
+    // (No Pictures folder known — a Linux home without XDG folders —: the home's «Pictures».)
+    let dir = app.path().picture_dir().or_else(|_| app.path().home_dir().map(|h| h.join("Pictures"))).map_err(|e| e.to_string())?.join("Kurokawa");
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot make {}: {}", dir.display(), e))?;
     let name = rules::free_name(&clean, |n| dir.join(n).exists());
     let target = dir.join(&name);
