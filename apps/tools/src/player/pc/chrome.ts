@@ -82,6 +82,7 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
     custom: customBox, 'tools-grid': gridBtn, fullscreen: fsBtn,
   };
   // (The menus' buttons: found by the menu they open — pc/popover.ts places it beside them.)
+  parts.back!.dataset.icon = 'back';   // (as every other back button: the same hook for the player's way out)
   Object.assign(parts['audio-menu']!.dataset, { ctl: 'audio-menu' }); parts['audio-menu']!.setAttribute('aria-haspopup', 'dialog'); parts['audio-menu']!.setAttribute('aria-expanded', 'false');
   Object.assign(parts['subs-menu']!.dataset, { ctl: 'subs-menu' }); parts['subs-menu']!.setAttribute('aria-haspopup', 'dialog'); parts['subs-menu']!.setAttribute('aria-expanded', 'false');
   const speedBtn = speedButton(api, tips);

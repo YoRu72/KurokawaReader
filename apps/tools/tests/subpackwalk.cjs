@@ -83,7 +83,8 @@ const MOD = `export async function search(q) {
     return { status: 404, headers: {}, body: '' };
   };
   const clear = (p) => p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim, .toast').forEach((e) => e.remove()));
-  const cue = (p, re, ms = 10000) => p.waitForFunction((s) => new RegExp(s).test(document.querySelector('.kt-subs')?.textContent || ''), re.source, { timeout: ms }).then(() => true, () => false);
+  // (The line on screen, or — a styled track the ASS renderer draws on its canvas — the track loaded.)
+  const cue = (p, re, ms = 10000) => p.waitForFunction((s) => new RegExp(s).test(document.querySelector('.kt-subs')?.textContent || '') || new RegExp(s).test(document.querySelector('.kt-player')?._kt?.subText || ''), re.source, { timeout: ms }).then(() => true, () => false);
   const page = async (p, id) => { await p.goto(`${BASE}/#/anime/${id}`); await p.waitForSelector('.subs-btn', { timeout: 15000 }); };
   const packSheet = async (p) => { await clear(p); await p.click('.subs-btn'); await p.waitForSelector('.pack-sheet .pack-sources'); };
   const play = async (p, e) => { await clear(p); await p.click(`.ep-row[data-ep="${e}"] button[data-icon="play"]`); await p.waitForSelector('.kt-player video.kt-video'); };
