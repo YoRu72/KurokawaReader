@@ -103,12 +103,12 @@ final class KtMpv {
         MPVLib.setOptionString("sub-ass-shaper", "complex");
         // (PLY2) Plain subtitles inside the picture, never in the black bars (the bottom of an upright phone's screen).
         MPVLib.setOptionString("sub-use-margins", "no"); MPVLib.setOptionString("sub-ass-force-margins", "no");
-        // (Fonts and sizes as Harbor's mpv: the system's fonts for a font a styled subtitle names that neither the fonts
+        // (Fonts and sizes: the system's fonts for a font a styled subtitle names that neither the fonts
         // folder nor the video has; a plain line's base size 32 of 720 — the reader's size is sub-scale — and margin 12.)
         MPVLib.setOptionString("sub-font-provider", "auto"); MPVLib.setOptionString("sub-font-size", "32"); MPVLib.setOptionString("sub-margin-y", "12");
         // (PLY2) The fonts folder (the reader's folder copied here, as REX-Player does; the app's own fonts) known before any file loads —
         // the page sends it again with each open; libass reads it when it builds its renderer.
-        try { File fd = new File(a.getFilesDir(), "subfonts"); fd.mkdirs(); MPVLib.setOptionString("sub-fonts-dir", fd.getAbsolutePath()); } catch (Throwable ignored) {}
+        try { File fd = new File(a.getFilesDir(), "subfonts"); fd.mkdirs(); final android.content.Context ac = a.getApplicationContext(); new Thread(() -> seedFonts(ac, fd), "kt-fontseed").start(); MPVLib.setOptionString("sub-fonts-dir", fd.getAbsolutePath()); } catch (Throwable ignored) {}
         long megs = Build.VERSION.SDK_INT >= 27 ? 64 : 32;
         MPVLib.setOptionString("demuxer-max-bytes", String.valueOf(megs << 20)); base.put("demuxer-max-bytes", String.valueOf(megs << 20));
         MPVLib.setOptionString("demuxer-max-back-bytes", String.valueOf(megs << 20)); base.put("demuxer-max-back-bytes", String.valueOf(megs << 20));
@@ -290,4 +290,16 @@ final class KtMpv {
      *  is there, never dropped. */
     void set(String name, String value) { synchronized (early) { if (!created) { early.put(name, value); return; } } MPVLib.setPropertyString(name, value); }
     String getString(String name) { return created ? MPVLib.getPropertyString(name) : null; }
+    /** The subtitle faces the APK carries (assets/fonts/: Fredoka, Vazirmatn, Noto Sans JP — scripts/fetch-fonts.mjs) put in
+     *  mpv's fonts folder as «kt-<name>» (kept by fontsForget), each only when missing or of another size. */
+    private static void seedFonts(android.content.Context c, File dir) {
+        String[] names; try { names = c.getAssets().list("fonts"); } catch (Exception e) { return; }
+        if (names == null) return;
+        for (String n : names) {
+            if (!n.matches("(?i).+\\.(ttf|otf|ttc)$")) continue;
+            File to = new File(dir, "kt-" + n);
+            try (android.content.res.AssetFileDescriptor fd = c.getAssets().openFd("fonts/" + n)) { if (to.length() == fd.getLength()) continue; } catch (Exception ignored) { /* a compressed asset: copied below */ }
+            try (java.io.InputStream in = c.getAssets().open("fonts/" + n); java.io.OutputStream out = new java.io.FileOutputStream(to)) { byte[] b = new byte[65536]; int k; while ((k = in.read(b)) > 0) out.write(b, 0, k); } catch (Exception e) { to.delete(); }
+        }
+    }
 }

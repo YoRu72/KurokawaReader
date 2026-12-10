@@ -10,7 +10,7 @@ export interface PlayerPrefs {
   speedPresets: number[]; defaultSpeed: number;
   /** A computer's speed menu: the speeds and sleep minutes added to its lists; the wheel over its button changes the speed. */
   pcSpeeds: number[]; pcSleepMins: number[]; pcSpeedWheel: boolean; pitchCorrection: boolean; volumeBoost: number;
-  subSize: number; subColor: string; subBackground: 'none' | 'shadow' | 'box'; subPos: number; /** (PLY2) Subtitles shown at once: 1 or 2 (mpv's sid + secondary-sid). */ subsAtOnce: 1 | 2; subFont: string; /** (0.26.7) The Arabic placeholder font fetched by the app when missing (placeholderFont.ts). */ subFontAutoGet: boolean; /** The main font in styled (ASS) subtitles too. */ subFontAss: boolean; /** Subtitles never drawn in a font installed on the device (any script): a missing or system-only font goes to the chosen font, the placeholder, then the app's own (off unless turned on; Harbor's way). */ subNoSystemFonts: boolean; /** Subtitles from the voice: the speech-to-text service, its key, the spoken language; and the language to translate them into ('' none). */ voice: import('./voiceSubs').VoiceConfig; voiceTo: string; subBold: boolean; subCodepage: string; subAssOverride: boolean; subDelay: number;
+  subSize: number; subColor: string; subBackground: 'none' | 'shadow' | 'box'; subPos: number; /** (PLY2) Subtitles shown at once: 1 or 2 (mpv's sid + secondary-sid). */ subsAtOnce: 1 | 2; subFont: string; /** (0.26.7) The Arabic placeholder font fetched by the app when missing (placeholderFont.ts). */ subFontAutoGet: boolean; /** The main font in styled (ASS) subtitles too. */ subFontAss: boolean; /** Subtitles never drawn in a font installed on the device (any script): a missing or system-only font goes to the chosen font, the placeholder, then the app's own (off unless turned on). */ subNoSystemFonts: boolean; /** Subtitles from the voice: the speech-to-text service, its key, the spoken language; and the language to translate them into ('' none). */ voice: import('./voiceSubs').VoiceConfig; voiceTo: string; subBold: boolean; subCodepage: string; subAssOverride: boolean; subDelay: number;
   resume: 'always' | 'ask' | 'never'; watchedAt: number; markWatched: boolean; autoplayNext: boolean; keepScreenOn: boolean; orientation: 'auto' | 'landscape' | 'sensor'; /** (Phones) the player's full screen follows the phone's turn; the button's picks the video's shape. */ autoRotateFull: boolean;
   aspect: 'fit' | 'fill' | 'stretch' | '16:9' | '4:3' | '21:9';
   sleepTimer: number;
@@ -39,7 +39,7 @@ export interface PlayerPrefs {
   decodeRetrySw: boolean; mpvAssPlain: boolean; mpvAssRes: 'screen' | 'video'; mpvAssScale: boolean; yuv420p: boolean; matchRefresh: boolean;
   /** (A computer's mpv) HDR mapped to SDR; the panel (OLED: the deepest blacks when mapped); Windows: NVIDIA RTX Video
    *  HDR and Super Resolution, the line-free present mode. */
-  hdrToSdr: boolean; displayPanel: 'auto' | 'oled' | 'lcd'; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean;
+  hdrToSdr: boolean; displayPanel: 'auto' | 'oled' | 'lcd'; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; /** (Windows) the display switched to HDR for an HDR video, back after (never with HDR-to-SDR). */ hdrDisplay: boolean;
   /** (A computer's mpv) the sound output by mpv's name for it ('': the system's own). */
   audioDevice: string;
   /** (A computer's mpv) the playback cache in a folder of the reader's choosing ('': the app's cache). */
@@ -71,7 +71,7 @@ export interface PlayerPrefs {
   pipOnLeave: boolean;
   /** The tools an update put on the bar once (each only once, so a tool taken off stays off). */
   barAdded?: string[];
-  /** «Never use system fonts for subtitles» turned off once (mpv's font provider «auto», as Harbor), so a font a styled subtitle names may come from the system; the default font stays the app's. */
+  /** «Never use system fonts for subtitles» turned off once (mpv's font provider «auto»), so a font a styled subtitle names may come from the system; the default font stays the app's. */
   sysFontsOnce?: boolean;
   /** Subtitles (other players'): italic, outline colour and width, background opacity, the second track's
    *  position and size, timing stretched (a 25 fps file on a 23.976 video), the line direction kept left-to-right. */
@@ -107,7 +107,7 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   skipAmount: 85, autoSkip: 'button', skipSponsor: 'button', skipSilence: false, heatmap: true, filters: { ...DEFAULT_FILTERS }, ambient: false, showRemaining: false, doubleTapArea: 35, shuffle: false,
   tapLeft: 'seek', tapCentre: 'playpause', tapRight: 'seek', reverseDoubleTap: false, swapSides: false, swipeSensitivity: 100, holdSwipeSpeed: true, rememberHoldSpeed: false,
   controlsTimeout: 3.5, keyboardPauseShowsControls: true, seekStepBack: 10, seekStepFwd: 10, seekStepShort: 3, seekStepLong: 60, seekPreview: true, seekPreviewBattery: false, showClock: false,
-  bar: ['skip', 'speed', 'frames', 'cut', 'aspect', 'shot', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, audioDevice: '', mpvCacheDir: '', pcRenderer: 'gpu-next', motionInterp: false, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false, svp: false, svpVpy: '', svpScope: 'all', svpTarget: 'double', anime4k: false, anime4kMode: 'A', anime4kTier: 'hq', anime4kAnimeOnly: true, shaders: {}, audioLangs: [], audioOriginal: false, audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
+  bar: ['skip', 'speed', 'frames', 'cut', 'aspect', 'shot', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, hdrDisplay: false, audioDevice: '', mpvCacheDir: '', pcRenderer: 'gpu-next', motionInterp: false, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false, svp: false, svpVpy: '', svpScope: 'all', svpTarget: 'double', anime4k: false, anime4kMode: 'A', anime4kTier: 'hq', anime4kAnimeOnly: true, shaders: {}, audioLangs: [], audioOriginal: false, audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
   repeat: 'off', closeAtEnd: false, rememberBrightness: false, brightness: 1, backgroundPlay: true, pipOnLeave: true,
   topTools: ['chapters'], shotOpens: 'sheet', portraitTools: [], seekBelowButtons: false, singleTap: 'controls', pcClick: 'playpause', recoverBlack: true, recoverStuck: true, statsAtOpen: false, panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
   subItalic: false, subOutline: '#000000', subOutlineWidth: 2, subBgOpacity: 60, sub2Pos: 10, sub2Size: 85, subSpeed: 1, subFps: 'default', subForceLtr: false,
@@ -125,7 +125,7 @@ function load(): PlayerPrefs {
   try {
     const p = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<PlayerPrefs>;
     if (p.bar) { const had = p.barAdded ?? []; for (const id of NEW_ON_BAR) if (!had.includes(id) && !p.bar.includes(id)) p.bar = [...p.bar, id]; p.barAdded = [...new Set([...had, ...NEW_ON_BAR])]; if (!had.includes(MERGED_AB)) { p.bar = p.bar.filter((x) => x !== 'ab'); p.barAdded.push(MERGED_AB); } }
-    // (As Harbor: a styled subtitle's named font not in the file or the app's set may come from the system — turned off
+    // (A styled subtitle's named font not in the file or the app's set may come from the system — turned off
     // once; the reader may turn the rule back on. The default font for plain lines stays the app's, subFont.ts effectiveFont.)
     if (!p.sysFontsOnce) { p.subNoSystemFonts = false; p.sysFontsOnce = true; }
     // (A1: the subtitle place and outline kept in mpv's ranges, subStyle.ts SUB_RANGES.)

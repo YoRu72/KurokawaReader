@@ -44,6 +44,17 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const a = S.sheetArgs('/v/x.mkv', p, 1, '/tmp/o.jpg');
   ok('ffmpeg: key frames only, from the sheet\'s start for its 30 pictures, 160 px, 10 × 3, one picture', a.includes('-skip_frame') && a[a.indexOf('-ss') + 1] === '300' && a[a.indexOf('-t') + 1] === '300' && /fps=1\/10.*scale=160:-2,tile=10x3/.test(a[a.indexOf('-vf') + 1]) && a[a.indexOf('-frames:v') + 1] === '1' && a[a.length - 1] === '/tmp/o.jpg', a);
   const last = S.sheetArgs('/v/x.mkv', p, 4, '/tmp/o.jpg'); ok('the last sheet: only the pictures left', last[last.indexOf('-t') + 1] === String((142 - 120) * 10));
+  const hv = S.sheetArgs('/v/x.mkv', p, 1, '/tmp/o.jpg', true); const hvf = hv[hv.indexOf('-vf') + 1];
+  ok('an HDR video: tone-mapped (linear, BT.709, Hable) after the pick and before the scale', hvf.startsWith('fps=1/10:round=down,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,scale=160:-2,tile=10x3'), hvf);
+  // (This ffmpeg runs the HDR sheet on a PQ / BT.2020 clip: a picture comes out (the plain one too).)
+  try {
+    const T = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-hdr-')); const clip = path.join(T, 'hdr.mkv');
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=1', '-t', '30', '-pix_fmt', 'yuv420p10le', '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', '-c:v', 'ffv1', clip]);
+    const pl = S.spritePlan(30); const o1 = path.join(T, 'tm.jpg'); const o0 = path.join(T, 'raw.jpg');
+    execFileSync('ffmpeg', S.sheetArgs(clip, pl, 0, o1, true)); execFileSync('ffmpeg', S.sheetArgs(clip, pl, 0, o0, false));
+    ok('ffmpeg: the HDR sheet made by this ffmpeg', fs.existsSync(o1) && fs.statSync(o1).size > 1000 && fs.existsSync(o0));
+    fs.rmSync(T, { recursive: true, force: true });
+  } catch (e) { ok('ffmpeg: the HDR sheet made by this ffmpeg', false, String(e.message).slice(0, 300)); }
 
   // ---- in a browser
   let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('skip (no playwright)'); end(); return; }

@@ -85,7 +85,7 @@ export function stylePatches(head: AssHead, rs: ReaderStyle, mode: 'own' | 'over
   }
   return out;
 }
-/** mpv's options for the same choices (Android, and mpv on a computer), as Harbor's sub-style: the size as sub-scale, the
+/** mpv's options for the same choices (Android, and mpv on a computer): the size as sub-scale, the
  *  colours with their opacity as #AARRGGBB, the box or shadow, the sound descriptions filter, and how ASS takes them
  *  (own → «scale», override → «force»; mpv cannot spare the signs there). Re-sent on every change. */
 export function mpvSubProps(rs: ReaderStyle, mode: 'own' | 'override', o: { sdh: boolean; plainAss: boolean }): [string, string | number | boolean][] {

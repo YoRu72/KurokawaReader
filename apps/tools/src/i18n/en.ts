@@ -561,7 +561,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   subFontSystem: "System font",
   subFontHint: "A font file of your own for the subtitles. Plain subtitles (SRT, VTT) are drawn in it, and styled ones (ASS) too when «In styled subtitles too» is on.",
   subFontAdd: "Add a font file",
-  subFontNotFont: "That is not a font file (TTF, OTF, WOFF)",
+  subFontNotFont: "That is not a font file (TTF, OTF)",
   subFontInstalled: "Installed on this device",
   subFontAss: "In styled subtitles too",
   subFontAssHint: "ASS files and the video's own: every style takes your font; signs keep theirs",
@@ -5020,7 +5020,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   // The computer's layout (src/styles/pclayout.css, src/ui/pcShell.ts, src/ui/pcKeys.ts) and the rating mark
   menuStyle: "Menu style", menuStylePanel: "Panel", menuStyleRail: "Floating rail", menuStyleHint: "Panel: the side menu with icons and names. Floating rail: a slim bar of icons over the page.", ratingAria: "Rating: {n}", tvWebPage: "Open on the web",
   // Playback recovery and buffering (src/player/recovery.ts, recoverHost.ts, failScreen.ts, buffer.ts, recoverRows.ts)
-  recoverFailTitle: "Couldn't play this", recoverTried: "What was tried ({n})", recoverAnother: "Choose another source", recoverExternal: "Open in external player", recoverCopy: "Copy details", recoverCopied: "Details copied", recoverCopyFailed: "Couldn't copy the details", recoverRetryN: "Retry {n} of {of}, from {t}", recoverRetrying: "Playback stopped — trying again ({n} of {of})", recoverWhyStall: "Nothing new came for {n} seconds.", recoverWhyCap: "The video didn't start within {n} seconds.", recoverWhyFrame: "The video loaded, but no picture came.", recoverOn: "Played with {name}", recoverSourceNext: "Moved to the next source", recoverExternalTo: "Handed to {name} outside the app", recoverExternalNow: "Opening it in {name}, outside the app", recoverConverted: "Conversion with ffmpeg", recoverExternalSetting: "Use mpv when the in-app player fails", recoverExternalSettingHint: "When mpv is installed, a video the in-app player can't play opens in it at the same place.", bufferTitle: "Buffering", bufferHintPhone: "For the in-app mpv. Auto: mpv's own defaults.", bufferHintPc: "For mpv in the app and mpv outside the app. Auto: mpv's own defaults.", bufferReadAhead: "Read ahead (seconds)", bufferCacheSecs: "Cache length (seconds)", bufferCacheMb: "Cache size (MB)", bufferRangeSec: "{min}–{max} seconds", bufferRangeMb: "{min}–{max} MB", bufferSize: "Buffer size", bufferAuto: "Auto", bufferSmall: "Small", bufferMedium: "Medium", bufferLarge: "Large", bufferMax: "Maximum", bufferCustom: "Custom", bufferSizeOf: "{secs} s · {mb} MB", audioOriginal: "Original language first", audioOriginalHint: "Plays the title's original-language audio before your languages: Japanese for anime; other titles need the TMDB key in Settings → Anime.",
+  recoverFailTitle: "Couldn't play this", recoverTried: "What was tried ({n})", recoverAnother: "Choose another source", recoverExternal: "Open in external player", recoverCopy: "Copy details", recoverCopied: "Details copied", recoverCopyFailed: "Couldn't copy the details", recoverRetryN: "Retry {n} of {of}, from {t}", recoverRetrying: "Playback stopped — trying again ({n} of {of})", recoverWhyStall: "Nothing new came for {n} seconds.", recoverWhyCap: "The video didn't start within {n} seconds.", recoverWhyFrame: "The video loaded, but no picture came.", recoverOn: "Played with {name}", recoverSourceNext: "Moved to the next source", recoverExternalTo: "Handed to {name} outside the app", recoverExternalNow: "Opening it in {name}, outside the app", recoverConverted: "Conversion with ffmpeg", recoverExternalSetting: "Use mpv when the in-app player fails", recoverExternalSettingHint: "When mpv is installed, a video the in-app player can't play opens in it at the same place.", bufferTitle: "Buffering", bufferHintPhone: "For the in-app mpv. Auto: mpv's own defaults.", bufferHintPc: "For mpv in the app and mpv outside the app. Auto: mpv's own defaults.", bufferReadAhead: "Read ahead (seconds)", bufferCacheSecs: "Cache length (seconds)", bufferCacheMb: "Cache size (MB)", bufferRangeSec: "{min}–{max} seconds", bufferRangeMb: "{min}–{max} MB", bufferSize: "Buffer size", bufferAuto: "Auto", bufferSmall: "Small", bufferMedium: "Medium", bufferLarge: "Large", bufferMax: "Maximum", bufferCustom: "Custom", bufferSizeOf: "{secs} s · {mb} MB", decHdrDisplay: "Turn on the display's HDR", decHdrDisplayHint: "For an HDR video, Windows switches this display to HDR and back to SDR when playback ends. Off while HDR-to-SDR tone mapping is on.", audioOriginal: "Original language first", audioOriginalHint: "Plays the title's original-language audio before your languages: Japanese for anime; other titles need the TMDB key in Settings → Anime.",
   // Skip segments and the next-episode rules (src/player/segments.ts, skipHost.ts, nextHost.ts, skipRows.ts)
   seekPreviewBattery: "Also on battery", seekPreviewBatteryHint: "Previews are made while the phone charges; this makes them on battery too.", seekPreviewCache: "Clear preview cache", seekPreviewCacheSize: "{size} kept on this device", seekPreviewCleared: "Preview cache cleared",
   seekPreviewCacheBtn: "Clear",
@@ -5890,6 +5890,33 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   psPillHint: "For 1.8 s, wherever you choose.",
   setBarStyle: "Style",
   // (P11) END
+  // (fonts: interface font pairs, subtitle font presets and preview)
+  uifRow: "Interface font",
+  uifRowHint: "The typeface of the app's own words. Arabic, Chinese, Japanese and Korean letters keep their own fonts.",
+  uifHint: "A pair gives headings one face and the rest another. A pair's web fonts are fetched the first time they are shown; without a connection the app's own fonts are used. Add your own font to use it over the pair.",
+  uifDefault: "Kurokawa default",
+  uifSystem: "System",
+  uifBlurbDefault: "Inter and Sultan, as the app ships.",
+  uifBlurbSentient: "Humanist serif, warm sans.",
+  uifBlurbFraunces: "Classic serif headings with Inter.",
+  uifBlurbGeneral: "Clean and modern, sans throughout.",
+  uifBlurbCabinet: "Editorial, with strong headlines.",
+  uifBlurbPlex: "Technical. IBM's open family.",
+  uifBlurbJakarta: "Geometric humanist sans.",
+  uifBlurbSystem: "Whatever your system uses.",
+  uifOwnBlurb: "Your own font",
+  uifUpload: "Add a font",
+  uifUploadHint: "TTF, OTF, WOFF or WOFF2",
+  uifNotFont: "That file is not a valid font.",
+  fontBrokenHint: "This font did not load. Remove it and add it again.",
+  subPreviewLine: "This is how your subtitles will look.",
+  subPreview: "Subtitle preview",
+  subPresetSerif: "Serif",
+  subPresetRounded: "Rounded",
+  subPresetSystem: "System",
+  subPresetArabic: "Arabic sans",
+  subFontWoffNo: "{name} is a WOFF font, which the player's subtitle renderer cannot read. Add it as a TTF or OTF file.",
+  subFontWoffRow: "WOFF: not usable for subtitles",
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

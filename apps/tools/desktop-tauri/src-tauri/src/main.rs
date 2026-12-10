@@ -7,6 +7,8 @@
 
 // (Stage P6 part: the app's icon of the user's choosing — the shared crate's appicon.rs.)
 mod appicon;
+// (The bundled subtitle faces put in mpv's fonts folder at start.)
+mod fontseed;
 // (Stage P7: archives — the shared crate's archive.rs under Tools' kt:archive* channels.)
 mod archives;
 // (Tools 0.21 P11: the safe-extraction engine's commands over kt-core's extractjob.rs.)
@@ -472,6 +474,8 @@ fn main() {
                     }
                 });
             }
+            // (The subtitle faces the program carries — resources/fonts/ — into mpv's fonts folder: fontseed.rs.)
+            fontseed::seed_at_start(app.handle());
             // The engine: its files in the app's data folder, aria2c looked for in the resource folder (then beside
             // the executable, then on the PATH), started in the background.
             let handle = app.handle().clone();

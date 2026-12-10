@@ -161,7 +161,8 @@ async function main(exe) {
     await win({ op: 'place', hwnd: g0.top.hwnd, x: 0, y: 0, w: sc.w, h: sc.h - 48 }); await sleep(1500);
   }
   await step('home (desktop picture)', async () => ({ shot: (await shot('home')).file }), false);
-  await step('mpvAvailable (libmpv-2.dll beside the exe)', async () => { const av = await ev(() => window.kurokawaTools.mpvAvailable()); must(av && av.available, JSON.stringify(av)); return { note: JSON.stringify(av) }; });
+  // (Its version marker read too: without it the first start's pack fetch would write the release's pack over this DLL.)
+  await step('mpvAvailable (libmpv-2.dll beside the exe), its pack counted as here', async () => { const av = await ev(() => window.kurokawaTools.mpvAvailable()); const st = await ev(() => window.kurokawaTools.packStatus()); must(av && av.available, JSON.stringify(av)); must(st && st.mpv && st.mpv.version, 'packStatus.mpv ' + JSON.stringify(st && st.mpv)); return { note: `${JSON.stringify(av)}; packStatus.mpv ${JSON.stringify(st.mpv)}` }; });
   await settings({});
   await toFiles();
   let played = await step('open in mpv → first frame', async () => {

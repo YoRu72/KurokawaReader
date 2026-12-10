@@ -258,10 +258,12 @@ impl Drop for Mpv {
 struct Session {
     mpv: Arc<Mpv>,
     is_live: bool,
-    /// The monitor mpv opened on, and whether Windows showed it in HDR then: a session that turned HDR on (an mpv.conf
-    /// script such as hdr-mode.lua) has it turned off again once mpv is gone.
+    /// The monitor mpv opened on, and whether Windows showed it in HDR then: a session that turned HDR on (the reader's
+    /// «Turn on the display's HDR», or an mpv.conf script such as hdr-mode.lua) has it turned off again once mpv is gone.
     hdr_monitor: isize,
     hdr_baseline_on: bool,
+    /// The reader asked for the display's HDR for an HDR video (never with HDR-to-SDR: the page sends it only then).
+    hdr_display: bool,
 }
 
 /// (Windows) After mpv quit: the monitor back to SDR when this session found it in SDR and it is HDR now — the
@@ -343,6 +345,7 @@ struct OpenArgs {
     rtx_hdr: bool,
     rtx_vsr: bool,
     d3d11_flip: bool,
+    hdr_display: bool,
     shaders: Vec<String>,
     cache_dir: String,
 }
@@ -376,6 +379,7 @@ fn open_args(o: &Value) -> OpenArgs {
         rtx_hdr: b_of(o, "rtxHdr"),
         rtx_vsr: b_of(o, "rtxVsr"),
         d3d11_flip: b_of(o, "d3d11Flip"),
+        hdr_display: cfg!(windows) && b_of(o, "hdrDisplay"),
         shaders: list("shaders"),
         cache_dir: s_of(o, "cacheDir").to_string(),
     }
@@ -685,7 +689,7 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
         for (k, v) in g.early.drain(..) {
             let _ = mpv_arc.set_property(&k, &v);
         }
-        g.session = Some(Session { mpv: mpv_arc.clone(), is_live, hdr_monitor, hdr_baseline_on });
+        g.session = Some(Session { mpv: mpv_arc.clone(), is_live, hdr_monitor, hdr_baseline_on, hdr_display: args.hdr_display });
     }
     set_webview_transparent(&app, true);
     // (The child window comes from mpv's video thread soon after init: put under the page and on the page's rectangle
@@ -1014,19 +1018,30 @@ fn spawn_event_loop(app: AppHandle, mpv_keepalive: Arc<Mpv>, gen: u64) {
                     let value = unsafe { property_value(p) };
                     let payload = json!({ "prop": name, "value": value });
                     let now = ms_since(t0);
-                    // (Windows HDR: after the picture's gamma changes, the colour space asserted again 250 ms later —
-                    // target-peak to 10000 and back — when the source is PQ / HLG and the monitor shows HDR; a newer
-                    // change makes the older one moot.)
+                    // (Windows HDR: after the picture's gamma changes, 250 ms later, when the source is PQ / HLG — the
+                    // display switched to HDR first when the reader asked for it (DisplayConfig, up to 3 s to land; back
+                    // to SDR once mpv is gone, restore_display_sdr_if_flipped) —, then the colour space asserted again,
+                    // target-peak to 10000 and back, when the monitor shows HDR; a newer change makes the older one moot.)
                     if name == "video-params/gamma" {
                         let g = REASSERT_GEN.fetch_add(1, Ordering::Relaxed) + 1;
                         let m2 = mpv_keepalive.clone();
-                        let mon = STATE.lock().ok().and_then(|s| s.session.as_ref().map(|x| x.hdr_monitor)).unwrap_or(0);
+                        let (mon, want_hdr) = STATE.lock().ok().and_then(|s| s.session.as_ref().map(|x| (x.hdr_monitor, x.hdr_display))).unwrap_or((0, false));
                         std::thread::spawn(move || {
                             std::thread::sleep(std::time::Duration::from_millis(250));
                             if REASSERT_GEN.load(Ordering::Relaxed) != g {
                                 return;
                             }
                             let gamma = m2.get_property("video-params/gamma").unwrap_or_default();
+                            if (gamma == "pq" || gamma == "hlg") && want_hdr && mon != 0 && !monitor_hdr_active(mon) {
+                                let ok = set_monitor_advanced_color(mon, true);
+                                eprintln!("[kt::mpv] display to HDR for an HDR video: {}", ok);
+                                for _ in 0..30 {
+                                    if !ok || monitor_hdr_active(mon) || REASSERT_GEN.load(Ordering::Relaxed) != g {
+                                        break;
+                                    }
+                                    std::thread::sleep(std::time::Duration::from_millis(100));
+                                }
+                            }
                             if (gamma == "pq" || gamma == "hlg") && monitor_hdr_active(mon) {
                                 let _ = m2.set_property("target-peak", "10000");
                                 std::thread::sleep(std::time::Duration::from_millis(60));
