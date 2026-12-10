@@ -15,7 +15,7 @@ type Plug = {
   mpvAvailable?(): Promise<{ available: boolean }>;
   /** (A computer's shell also takes the source's headers as they are — the user agent apart — and the reader's own
    *  mpv.conf lines, `extra`, as mpvwin.rs reads them.) */
-  mpvOpen(o: { url: string; options: Record<string, string | boolean>; headers?: Record<string, string>; extra?: string }): Promise<void>;
+  mpvOpen(o: { url: string; options: Record<string, string | boolean>; headers?: Record<string, string>; extra?: string; highBitrate?: boolean }): Promise<void>;
   mpvCommand(o: { args: string[] }): Promise<void>;
   mpvSet(o: { name: string; value: string }): Promise<void>;
   mpvGet(o: { name: string }): Promise<{ value: string | null }>;
@@ -65,7 +65,7 @@ export interface MpvControl {
 }
 
 /** An element that plays `url` through mpv, behaving as a <video> for the player. */
-export function mpvVideo(url: string, opts: { /** (A computer) the reader's own mpv.conf lines, as typed. */ conf?: string; start?: number; alang?: string; slang?: string; speed?: number; headers?: Record<string, string>; extra?: Record<string, string>; /** The screen's rate matched to the video (Android 6+, a mode the screen has). */ matchRefresh?: boolean; /** (PLY2) Awaited before the open: more options (the subtitle fonts folder and family, put in place first). */ before?: () => Promise<Record<string, string>> } = {}): HTMLVideoElement & { _mpv: MpvControl } {
+export function mpvVideo(url: string, opts: { /** (A computer) the reader's own mpv.conf lines, as typed. */ conf?: string; start?: number; alang?: string; slang?: string; speed?: number; headers?: Record<string, string>; extra?: Record<string, string>; /** The screen's rate matched to the video (Android 6+, a mode the screen has). */ matchRefresh?: boolean; /** (PLY2) Awaited before the open: more options (the subtitle fonts folder and family, put in place first). */ before?: () => Promise<Record<string, string>>; /** (A computer) a big source: the shell's larger cache. */ highBitrate?: boolean } = {}): HTMLVideoElement & { _mpv: MpvControl } {
   const p = plug()!; const el = document.createElement('div'); el.className = 'kt-video kt-mpv-video';
   /** A seek asked by the page and not finished yet (mpv's «restart» ends it): its target, and when it was asked. */
   let seekTo: number | null = null, seekAt = 0;
@@ -205,7 +205,7 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
   const desk = !(ktPlugin() as unknown as Plug | null)?.mpvAvailable; const hdrs = opts.headers && Object.keys(opts.headers).length ? opts.headers : undefined;
   if (hdrs && !desk) o['http-header-fields'] = Object.entries(hdrs).map(([k, v]) => `${k}: ${v.replace(/,/g, '\\,')}`).join(',');
   Object.assign(o, opts.extra ?? {});
-  const more = desk ? { ...(hdrs ? { headers: hdrs } : {}), ...(opts.conf?.trim() ? { extra: opts.conf } : {}) } : {};
+  const more = desk ? { ...(hdrs ? { headers: hdrs } : {}), ...(opts.conf?.trim() ? { extra: opts.conf } : {}), ...(opts.highBitrate ? { highBitrate: true } : {}) } : {};
   document.documentElement.classList.add('kt-mpv-on');
   void (opts.before ? opts.before().catch(() => ({})) : Promise.resolve({})).then((fonts) => p.mpvOpen({ url, options: { ...o, ...fonts }, ...more })).then(() => { if (p.mpvRect && !closed && !rects) rects = trackRect(el, (r) => p.mpvRect!(r)); }).catch((e) => { error = { code: 4, message: String((e as Error).message ?? e) }; fire('error'); });
   return el as unknown as HTMLVideoElement & { _mpv: MpvControl };

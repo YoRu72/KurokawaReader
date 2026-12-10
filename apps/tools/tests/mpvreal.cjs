@@ -13,7 +13,7 @@
 //   node tests/mpvreal.cjs [--evidence <dir>] [--harbor]   (--harbor: the whole option table)
 //   KR_REAL_ASS=<file.ass> (local only): that file's line at 15:32 drawn with the system's fonts off (evidence).
 //   KR_REAL_VIDEO=<file.mkv> (local only): a real multi-track file — its tracks, the pick, mpv's own choice.
-const path = require('node:path'); const fs = require('node:fs'); const os = require('node:os'); const { spawnSync } = require('node:child_process');
+const path = require('node:path'); const http = require('node:http'); const fs = require('node:fs'); const os = require('node:os'); const { spawnSync } = require('node:child_process');
 const L = require('./lib/mpvipc.cjs');
 const BIN = L.findMpv();
 if (!BIN) { console.log('mpv not installed — skipped'); process.exit(0); }
@@ -209,6 +209,30 @@ function assFontsSection(file, name) {
     if (ok1 && shotV.path) { const a = toFile(fV, 'frame-video.png'), b = toFile(fS, 'frame-subs.png'); ok('… the video alone is the saved frame\'s picture; with subtitles it differs', L.pngDiff(a, shotV.path).frac < 0.001 && L.pngDiff(a, b).frac > 0.002, [L.pngDiff(a, shotV.path), L.pngDiff(a, b)]); } }
   { const p = once(video, 'seeked'); video.currentTime = 11.9; await p.catch(() => undefined); video.play(); const e = await once(video, 'ended', 4000).then(() => true, () => false); ok('the end: «ended» heard (keep-open)', e && video.ended); }
   ctl.close(); M.mpvDone(); await sleep(200); ok('close(): mpv stopped, idle again', (await m.get('idle-active')) === true);
+
+  // ---- 3b. a computer's shell (mpvDesk.ts's plug in place of the phone's): the source's headers handed over as they are
+  // and set as mpvwin imp.rs sets them — seen on the wire by a server here —; the software retry's open (hwdec=no) taken
+  // and playing; the big-source rule (highBitrate) for the shell's larger cache.
+  {
+    const seen = []; const clip = fs.readFileSync(url);
+    const srv = http.createServer((req, res) => { seen.push(req.headers); const mm = /bytes=(\d+)-(\d*)/.exec(req.headers.range || ''); const a = mm ? Number(mm[1]) : 0; const b = mm && mm[2] ? Number(mm[2]) : clip.length - 1;
+      res.writeHead(mm ? 206 : 200, { 'content-type': 'video/x-matroska', 'accept-ranges': 'bytes', 'content-length': b - a + 1, ...(mm ? { 'content-range': `bytes ${a}-${b}/${clip.length}` } : {}) }); res.end(clip.subarray(a, b + 1)); }).listen(0, '127.0.0.1');
+    await new Promise((r) => srv.once('listening', r));
+    const ua0 = await m.getStr('user-agent');
+    const cap = globalThis.Capacitor; delete globalThis.Capacitor; globalThis.kurokawaTools = { ...plug, onMpv: (cb) => { void plug.addListener('mpv', cb); return () => undefined; } };
+    let opened = null; const realOpen = plug.mpvOpen; globalThis.kurokawaTools.mpvOpen = async (o) => { opened = o; return realOpen(o); };
+    const src = `http://127.0.0.1:${srv.address().port}/clip.mkv`;
+    const vd = M.mpvVideo(src, { headers: { Referer: 'https://site.test/a,b', 'User-Agent': 'KT-Test/1', Cookie: 'k=v' }, extra: E.mpvExtra(P.DEFAULT_PREFS, { softwareOnce: true }), highBitrate: O.highBitrate({ title: 'Show S01E01 2160p WEB-DL' }) });
+    await once(vd, 'loadeddata', 10000).catch((e) => ok('desk: loaded over HTTP', false, e.message)); await sleep(800);
+    const got = seen.find((h) => h.referer) || {};
+    ok('desk: the headers reach the shell as they are (not as an mpv option), with the big-source flag', !!opened && opened.headers?.Referer === 'https://site.test/a,b' && !('http-header-fields' in opened.options) && opened.highBitrate === true, opened && { headers: opened.headers, hb: opened.highBitrate });
+    ok('desk: on the wire — Referer with its comma, Cookie, and the user agent as given', got.referer === 'https://site.test/a,b' && got.cookie === 'k=v' && got['user-agent'] === 'KT-Test/1', got);
+    const t0 = await m.get('time-pos'); await sleep(700); const t1 = await m.get('time-pos');
+    ok('desk: the software retry\'s open — hwdec=no taken, decoding in software (hwdec-current no), playing', (await m.getStr('hwdec')) === 'no' && ['no', ''].includes(String(await m.getStr('hwdec-current'))) && t1 > t0 && plug.failed.length === 0, [await m.getStr('hwdec'), await m.getStr('hwdec-current'), t0, t1, plug.failed]);
+    ok('highBitrate: 12 GB or more, or 4K / 2160p / UHD / remux in the name; not a 1080p file of 4 GB', O.highBitrate({ size: 13e9 }) && O.highBitrate({ title: 'Film.2019.UHD.BluRay.REMUX' }) && O.highBitrate({ title: '[Group] Show - 01 (4K)' }) && !O.highBitrate({ size: 4e9, title: 'Show S01E01 1080p' }) && !O.highBitrate({ title: 'remuxed-notes' }));
+    vd._mpv.close(); M.mpvDone(); await sleep(200);
+    delete globalThis.kurokawaTools; globalThis.Capacitor = cap; await m.set('user-agent', ua0); await m.set('http-header-fields', ''); srv.close();
+  }
   await m.quit();
 
   // ---- 4. fonts with real libass (the rule: never a system font; the app's font for a missing one; the file's own first)

@@ -199,7 +199,7 @@
     fontWindowGo: function (o) { return call('kt_font_window_go', { o: obj(o) }); },
     fontWindowClear: function (o) { return call('kt_font_window_clear', { o: obj(o) }); },
     /* mpv inside the window (this shell's own: mpvwin.rs, Windows) — the Android plugin's mpv methods with the same
-       objects (src/player/mpv.ts): mpvAvailable() → { available, path?, reason? }; mpvOpen({ url, options });
+       objects (src/player/mpv.ts): mpvAvailable() → { available, path?, reason? }; mpvOpen({ url, options, headers?, extra?, highBitrate? });
        mpvCommand({ args }); mpvSet({ name, value }); mpvGet({ name }) → { value }; mpvClose(); mpvTimeRate({ ms });
        mpvShot({ name, subs }) → { name, path, mime }; mpvFrame({ subs, format }) → { url } (a data URL); mpvRect({ cssLeft, cssTop, cssWidth, cssHeight, cssViewW,
        cssViewH }) — the video's place on the page; onMpv(cb) — { prop, value } | { event } | { error } | { log } (kt:mpv). */

@@ -13,7 +13,7 @@ const { chromium } = require('playwright'); const http = require('node:http'); c
 const DIST = path.join(__dirname, '..', 'dist'); const CLIP = path.join(__dirname, 'fixtures', 'clip-320x180.webm');
 const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 ? process.argv[i + 1] : undefined; })();
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); if (!c) fails++; };
-setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 240000).unref();
+setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 420000).unref();
 const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); await p.waitForTimeout(400); await p.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
 /** A colour in the yellow-to-orange band (hue 20–65°, saturated enough to read as such). */
 const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.exec(c); if (!m || m[4] === '0') return false; const [r, g, b] = [m[1], m[2], m[3]].map(Number); const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx - mn < 60) return false;
@@ -31,39 +31,42 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
   }).listen(0); const base = `http://127.0.0.1:${web.address().port}`;
   const br = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   /** `mpv`: 'missing' (libmpv-2.dll not found) or 'fails' (opens, then stops answering). */
-  const ctxOf = async (lang, mpv, settings = {}, prefs = {}) => {
+  const ctxOf = async (lang, mpv, settings = {}, prefs = {}, tasks = []) => {
     const ctx = await br.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2, colorScheme: 'dark' });
     await ctx.route('**/*', (r) => (r.request().url().startsWith(base) ? r.continue() : r.fulfill({ status: 404, body: '' })));
-    await ctx.addInitScript(([lang, mpv, settings, prefs]) => {
+    await ctx.addInitScript(([lang, mpv, settings, prefs, tasks, base]) => {
       if (!localStorage.getItem('seeded')) { localStorage.setItem('seeded', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', lang, uiMode: 'dark', playerPauseOverlay: false, ...settings })); localStorage.setItem('kt.player', JSON.stringify(prefs)); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); }
       const any = (o) => new Proxy(o, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'http' ? undefined : async () => undefined) });
       window.__opens = []; let cb = null;
-      window.kurokawaTools = any({ platform: 'desktop', available: true, os: 'windows', list: async () => [], onTasks: (c) => { c([]); return () => {}; }, on: () => () => {}, defaultDir: async () => '/d',
+      window.kurokawaTools = any({ platform: 'desktop', available: true, os: 'windows', list: async () => tasks, onTasks: (c) => { c(tasks); return () => {}; }, on: () => () => {}, defaultDir: async () => '/d',
         mpvAvailable: async () => (mpv === 'missing' ? { available: false, reason: 'libmpv-2.dll not found' } : { available: true, path: 'C:/kt/libmpv-2.dll' }),
         onMpv: (c) => { cb = c; return () => { cb = null; }; },
-        mpvOpen: async (o) => { window.__opens.push(o); if (mpv === 'works') { window.__playMpv(); return; } setTimeout(() => cb && cb({ error: 'persistent-event-errors' }), 300); },
-        mpvGet: async (o) => ({ value: mpv === 'works' && o.name in window.__mpv ? window.__mpv[o.name] : null }), writeTempBytes: async (o) => `/tmp/kurokawa-clip/${o.sub}/${o.name}`,
-        ...(mpv === 'works' ? {
+        mpvOpen: async (o) => { window.__opens.push(o); if (mpv === 'works' || mpv === 'noframe') { window.__playMpv(); return; } setTimeout(() => cb && cb({ error: 'persistent-event-errors' }), 300); },
+        mpvGet: async (o) => ({ value: (mpv === 'works' || mpv === 'noframe') && o.name in window.__mpv ? window.__mpv[o.name] : null }), writeTempBytes: async (o) => `/tmp/kurokawa-clip/${o.sub}/${o.name}`,
+        ...(mpv === 'works' || mpv === 'noframe' ? {
           mpvSet: async (o) => { window.__sets.push([o.name, o.value]); window.__mpv[o.name] = o.value; if (['speed', 'volume'].includes(o.name)) window.__ev({ prop: o.name, value: Number(o.value) }); if (['pause', 'mute'].includes(o.name)) window.__ev({ prop: o.name, value: o.value === 'yes' }); },
           mpvCommand: async (o) => { window.__cmds.push(o.args); if (o.args[0] === 'seek') { window.__mpv['time-pos'] = o.args[1]; window.__ev({ prop: 'time-pos', value: Number(o.args[1]) }); window.__ev({ event: 'restart' }); } },
           mpvShot: async (o) => { window.__shots.push(o); return { name: o.name, path: 'C:/Users/u/Pictures/Kurokawa/' + o.name, mime: 'image/png' }; },
           mpvFrame: async (o) => { window.__frames.push(o); const c = document.createElement('canvas'); c.width = 64; c.height = 36; const g = c.getContext('2d'); g.fillStyle = '#336'; g.fillRect(0, 0, 64, 36); return { url: c.toDataURL('image/png') }; },
-          mpvClose: async () => { window.__closed = (window.__closed || 0) + 1; clearInterval(window.__tick); },
+          mpvClose: async () => { await new Promise((r) => setTimeout(r, 150)); window.__order.push('mpvClose'); window.__closed = (window.__closed || 0) + 1; clearInterval(window.__tick); },
+          streamUrl: async (o) => { window.__order.push('streamUrl'); return { url: `${base}/clip` }; }, streamDone: async (o) => { window.__order.push('streamDone:' + o.id); },
         } : {}) });
       // ('works': mpv as it answers — the file loaded, the picture's size, the tracks, the chapters, the place moving;
       // the stats panel's numbers as mpv's properties.)
-      window.__sets = []; window.__cmds = []; window.__shots = []; window.__frames = [];
+      window.__sets = []; window.__cmds = []; window.__shots = []; window.__frames = []; window.__order = [];
       window.__ev = (e) => cb && cb(e);
       window.__mpv = { duration: '96.000000', 'time-pos': '0.000000', pause: 'no', 'video-params/w': '1920', 'video-params/h': '1080', 'video-codec': 'h264 (H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10)', 'audio-codec-name': 'aac',
         'hwdec-current': 'd3d11va', 'video-bitrate': '4815000', 'audio-bitrate': '128000', 'decoder-frame-drop-count': '0', 'frame-drop-count': '3', 'estimated-vf-fps': '23.976', 'container-fps': '23.976', 'cache-buffering-state': '100',
         'chapter-list': JSON.stringify([{ title: 'Intro', time: 0 }, { title: 'Opening', time: 12 }, { title: 'Episode', time: 40 }, { title: 'Ending', time: 80 }]),
         'track-list': JSON.stringify([{ id: 1, type: 'video', codec: 'h264', selected: true }, { id: 1, type: 'audio', codec: 'aac', lang: 'jpn', selected: true, 'demux-channel-count': 2 }]) };
       window.__playMpv = () => setTimeout(() => {
-        for (const k of ['duration', 'video-params/w', 'video-params/h']) window.__ev({ prop: k, value: Number(window.__mpv[k]) });
+        // ('noframe': mpv plays — its place moves, its sound — but no picture ever comes: no video-params.)
+        if (mpv === 'noframe') { delete window.__mpv['video-params/w']; delete window.__mpv['video-params/h']; }
+        for (const k of ['duration', 'video-params/w', 'video-params/h']) if (k in window.__mpv) window.__ev({ prop: k, value: Number(window.__mpv[k]) });
         window.__ev({ prop: 'track-list', value: window.__mpv['track-list'] }); window.__ev({ prop: 'pause', value: false }); window.__ev({ event: 'loaded' });
         clearInterval(window.__tick); window.__tick = setInterval(() => { if (window.__mpv.pause === 'yes') return; const tp = Number(window.__mpv['time-pos']) + 0.25 * Number(window.__mpv.speed || 1); window.__mpv['time-pos'] = String(tp); window.__ev({ prop: 'time-pos', value: tp }); }, 250);
       }, 200);
-    }, [lang, mpv, settings, prefs]);
+    }, [lang, mpv, settings, prefs, tasks, base]);
     const p = await ctx.newPage(); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message));
     await p.goto(`${base}/#/`); await p.waitForTimeout(800);
     return { ctx, p };
@@ -165,6 +168,27 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     const r = await p.evaluate(() => ({ frames: window.__frames, shots: window.__shots.length }));
     ok('frames: with a line the page draws, mpv\'s frame (mpvFrame, no mpv subtitles) and the line drawn on it, saved as PNG — not mpv\'s own screenshot', r.frames.length === 1 && r.frames[0].subs === false && r.shots === 0 && !!d && /\.png$/.test(d.suggestedFilename()), { r, file: d && d.suggestedFilename() });
     ok('frames: no page errors', !p.errs.length, p.errs); await ctx.close(); }
+
+  // ---- streams (M8): a torrent watched while it comes, on mpv — its stream let go only once mpv has let go of it;
+  // mpv with no first frame — tried again in software, then the web view's own player.
+  { const task = { id: 't1', kind: 'torrent', name: 'Harbour Lights S01E02.mkv', source: { url: 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567' }, dir: '/videos', state: 'downloading', done: 50, total: 100, downSpeed: 1000, upSpeed: 0,
+      files: [{ index: 0, path: 'Harbour Lights S01E02.mkv', size: 100, done: 50, priority: 1 }], addedAt: Date.now(), engine: 'aria2' };
+    const { ctx, p } = await ctxOf('en', 'works', { pcEngine: 'mpv' }, {}, [task]);
+    await p.waitForSelector('.task-card', { timeout: 15000 }).catch(() => undefined);
+    await p.click('.task-card button[aria-label="Play"]').catch(() => undefined); await p.waitForTimeout(400); if (await p.$('.get-card')) await p.click('.get-card .btn.primary');
+    await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
+    const opened = await p.evaluate(() => window.__opens.length);
+    await p.click('.pcx-back').catch(() => undefined); await p.waitForTimeout(800);
+    const order = await p.evaluate(() => window.__order);
+    ok('torrent on mpv: played through its stream; on leaving, streamDone only after mpv let go (mpvClose first)', opened === 1 && order[0] === 'streamUrl' && order.includes('streamDone:t1') && order.indexOf('mpvClose') >= 0 && order.indexOf('mpvClose') < order.indexOf('streamDone:t1'), { opened, order });
+    ok('torrent on mpv: no page errors', !p.errs.length, p.errs); await ctx.close(); }
+  { const { ctx, p } = await ctxOf('en', 'noframe', { pcEngine: 'mpv' });
+    await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
+    await p.waitForFunction(() => !!document.querySelector('.kt-player video'), null, { timeout: 90000 }).catch(() => undefined); await p.waitForTimeout(500);
+    const r = await p.evaluate(() => ({ video: !!document.querySelector('.kt-player video'), mpv: !!document.querySelector('.kt-mpv-video'), hwdec: window.__opens.map((o) => o.options.hwdec) }));
+    const ts = await toasts(p);
+    ok('mpv with no first frame (sound and place moving, no picture): tried again in software (hwdec=no), then the web view\'s own player', r.video && !r.mpv && r.hwdec.length === 2 && r.hwdec[0] !== 'no' && r.hwdec[1] === 'no', { r, ts });
+    ok('no first frame: no page errors', !p.errs.length, p.errs); await ctx.close(); }
 
   await br.close(); web.close();
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

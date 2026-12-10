@@ -5,7 +5,7 @@ type Ev = { prop?: string; value?: unknown; event?: string; error?: string; log?
 export interface MpvRect { cssLeft: number; cssTop: number; cssWidth: number; cssHeight: number; cssViewW: number; cssViewH: number }
 interface Desk {
   mpvAvailable(): Promise<{ available: boolean }>;
-  mpvOpen(o: { url: string; options: Record<string, string | boolean> }): Promise<void>;
+  mpvOpen(o: { url: string; options: Record<string, string | boolean>; headers?: Record<string, string>; extra?: string; highBitrate?: boolean }): Promise<void>;
   mpvCommand(o: { args: string[] }): Promise<void>;
   mpvSet(o: { name: string; value: string }): Promise<void>;
   mpvGet(o: { name: string }): Promise<{ value: string | null }>;

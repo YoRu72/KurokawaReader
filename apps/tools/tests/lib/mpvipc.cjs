@@ -72,13 +72,16 @@ async function mpvPlug(m, openOptions) {
   return {
     sent, failed,
     mpvAvailable: async () => ({ available: true }),
-    async mpvOpen({ url, options }) {
+    async mpvOpen({ url, options, headers }) {
       await setOk('start', options.start ?? 'none', 'open');
       for (const [k, reset] of Object.entries(openOptions)) {
         let v = Object.prototype.hasOwnProperty.call(options, k) ? String(options[k]) : null;
         if (v === null) v = reset === null ? null : reset === '=base' ? base[k] : reset;
         if (v !== null && v !== undefined) await setOk(k, v, 'open');
       }
+      // (A computer's shell takes the headers as they are — mpvwin imp.rs apply_pre_init: the user agent as mpv's own
+      // option, VLC's when none is given, the rest as http-header-fields items, each escaped as kt-core mpv_header_field.)
+      if (headers) { let ua = 'VLC/3.0.20 LibVLC/3.0.20'; const f = []; for (const [k, v] of Object.entries(headers)) { if (k.toLowerCase() === 'user-agent') ua = v; else f.push(`${k}: ${v}`.replace(/\\/g, '\\\\').replace(/,/g, '\\,')); } await setOk('user-agent', ua, 'open'); await setOk('http-header-fields', f.join(','), 'open'); }
       if (options.vo) sent.push(['open', 'vo', options.vo, 'kept (the native side owns vo)']);
       await setOk('pause', options.paused === true || options.paused === 'yes' ? 'yes' : 'no', 'open');
       const r = await m.raw(['loadfile', url]); if (r.error !== 'success') emit({ error: r.error });

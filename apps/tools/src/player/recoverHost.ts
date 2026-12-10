@@ -46,9 +46,15 @@ export function attachRecovery(o: RecoverHost): Recover {
   if (plat === 'android' && !mpvHere) void import('./mpv').then((m) => m.mpvAvailable()).then((v) => { mpvHere = v; }).catch(() => undefined);
   if (plat === 'desktop' && getSettings().recoverExternal !== false) void import('./external/run').then((m) => m.pcPlayer()).then((p) => { extMpv = p.caps?.id === 'mpv'; }).catch(() => undefined);
   let waiting = false;
-  const onWaiting = () => { waiting = true; }; const onPlaying = () => { waiting = false; if (!R.started) { R.frame(); if (engine === 'mpv') clearDecodingChanged(); } };
+  // (A computer's mpv says «playing» before any picture: its first frame is the picture's size known — mpv's
+  // video-params —, or a file with no picture. None: the start's «no frame» failure, then software, then the web view.)
+  const deskMpv = plat === 'desktop' && !!mpv;
+  const pictured = () => !deskMpv || video.videoWidth > 0 || SOUND_EXT.test(src.localPath ?? src.name ?? '') || (mpv!.tracksKnown() && !mpv!.tracks().some((x) => x.type === 'video'));
+  const onWaiting = () => { waiting = true; }; const onPlaying = () => { waiting = false; if (!R.started && pictured()) { R.frame(); if (engine === 'mpv') clearDecodingChanged(); } };
   const onCanPlay = () => { waiting = false; };
+  const onPicture = () => { if (!R.started && !video.paused && pictured()) onPlaying(); };
   video.addEventListener('waiting', onWaiting); video.addEventListener('playing', onPlaying); video.addEventListener('canplay', onCanPlay);
+  if (deskMpv) { video.addEventListener('resize', onPicture); video.addEventListener('tracks', onPicture); }
   const buffered = () => { let e = 0; try { for (let i = 0; i < video.buffered.length; i++) e = Math.max(e, video.buffered.end(i)); } catch { /* none */ } return e; };
   // (The picture's size and the length checked on the web view only; a sound file has no picture.)
   const sizes = !mpv && !SOUND_EXT.test(src.localPath ?? src.name ?? '');
@@ -133,6 +139,7 @@ export function attachRecovery(o: RecoverHost): Recover {
     stop(leaving: boolean): void {
       stopped = true; window.clearInterval(timer); screen?.close(); screen = null;
       video.removeEventListener('waiting', onWaiting); video.removeEventListener('playing', onPlaying); video.removeEventListener('canplay', onCanPlay);
+      video.removeEventListener('resize', onPicture); video.removeEventListener('tracks', onPicture);
       if (leaving) forgetTried(key);
     },
   };

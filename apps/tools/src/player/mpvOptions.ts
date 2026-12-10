@@ -139,3 +139,10 @@ export function refreshModeFor(fps: number, modes: DisplayMode[], current: Displ
   const best = same.filter((m) => fits(m.hz)).sort((a, b) => a.hz - b.hz)[0];
   return best ?? null;
 }
+
+/** (A computer) a big source — 12 GB or more, or named 4K / 2160p / UHD / remux —: the shell gives mpv its larger
+ *  cache and read-ahead for it. */
+export function highBitrate(o: { size?: number | null; title?: string | null }): boolean {
+  if (typeof o.size === 'number' && o.size >= 12 * 1024 ** 3) return true;
+  return /(?:^|[^a-z0-9])(?:2160p?|4320p?|4k|8k|uhd|remux)(?:[^a-z0-9]|$)/i.test(o.title ?? '');
+}
