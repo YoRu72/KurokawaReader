@@ -39,6 +39,10 @@ const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null
 export async function mpvProbe(): Promise<{ available: boolean; reason?: string }> { const p = plug(); if (!p) return { available: false }; try { const r = (await p.mpvAvailable!()) as { available: boolean; reason?: string }; return { available: !!r.available, reason: r.reason }; } catch (e) { return { available: false, reason: String((e as Error).message ?? e) }; } }
 export async function mpvAvailable(): Promise<boolean> { return (await mpvProbe()).available; }
 
+/** (A1) mpv's last log lines (its errors, libass's font choices) for the fonts' «Copy details». */
+const logLines: string[] = [];
+const keepLog = (l: string): void => { logLines.push(l.slice(0, 300)); if (logLines.length > 80) logLines.splice(0, logLines.length - 80); };
+export const mpvLogLines = (): string[] => [...logLines];
 /** Where a saved frame went: its name as the phone keeps it, and its address there (a content uri, or a path). */
 export interface MpvShot { name: string; uri?: string; path?: string; mime?: string }
 export interface MpvControl {
@@ -91,6 +95,7 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
     } catch { /* the screen keeps its rate */ }
   };
   const onEv = (e: Ev) => {
+    if (e.log) { keepLog(e.log); return; }
     if (e.error) { error = { code: 4, message: e.error === 'persistent-event-errors' ? t('mpvNoResponse') : e.error }; fire('error'); return; }
     if (e.event === 'loaded') { rects?.force(); if (opts.matchRefresh && !refreshAsked) { refreshAsked = true; void matchRate(); } loaded = true; window.setTimeout(() => void resync('loaded'), 0); if (!watch) watch = window.setInterval(() => void watchdog(), 1000); ready = 4; if (isFinite(duration)) fire('loadedmetadata'); fire('loadeddata'); fire('canplay'); return; }
     if (e.event === 'geom') { rects?.force(); return; }

@@ -22,7 +22,9 @@ export const lastWalk = (): Walk => walked;
 
 /* ---------- a font file's family names (sfnt «name» table: TrueType, OpenType, collections) ---------- */
 export function familyNames(b: Uint8Array): string[] {
-  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength); const out = new Set<string>();
+  // (A1: the family (name ID 1) first — the name libass matches —, then the typographic family, the full and the
+  // PostScript names.)
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength); const got: [number, string][] = [];
   const one = (off: number) => {
     if (off + 12 > b.length) return; const n = dv.getUint16(off + 4);
     for (let i = 0; i < n; i++) {
@@ -37,7 +39,7 @@ export function familyNames(b: Uint8Array): string[] {
         let s = '';
         if (pid === 3 || pid === 0) { for (let k = 0; k + 1 < len; k += 2) s += String.fromCharCode(dv.getUint16(so + k)); }
         else if (pid === 1 && eid === 0) { for (let k = 0; k < len; k++) s += String.fromCharCode(b[so + k]); }
-        s = s.replace(/\0/g, '').trim(); if (s) out.add(s);
+        s = s.replace(/\0/g, '').trim(); if (s) got.push([nid, s]);
       }
     }
   };
@@ -45,7 +47,8 @@ export function familyNames(b: Uint8Array): string[] {
   const tag = String.fromCharCode(b[0], b[1], b[2], b[3]);
   if (tag === 'ttcf') { const n = dv.getUint32(8); for (let i = 0; i < Math.min(n, 64); i++) one(dv.getUint32(12 + i * 4)); }
   else one(0);
-  return [...out];
+  const rank = (n: number) => [1, 16, 4, 6].indexOf(n);
+  return [...new Set(got.map((x, i) => [rank(x[0]), i, x[1]] as const).sort((a, z) => a[0] - z[0] || a[1] - z[1]).map((x) => x[2]))];
 }
 const byFileName = (file: string) => [file.replace(/\.[^.]+$/, '').replace(/[-_](regular|bold|italic|medium|light|semibold|black|thin)$/i, '').replace(/[-_]+/g, ' ')];
 

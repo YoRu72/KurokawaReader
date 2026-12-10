@@ -11,7 +11,8 @@ import { request } from '../http';
 import { ktPlugin } from '../native';
 import { siblingFiles, readLocal } from './files';
 import { normLang } from './langPrefs';
-import { ISO3 } from './engine';
+import { ISO3, nativePlatformIs, phoneStyleRows } from './engine';
+import { styleWrites, confStyleRows } from './subStyle';
 import { pickSubtitle, pickForced, langsFor, subsOffFor, shouldSwitch, langScore, isForcedTrack, type SubCand } from './subPick';
 import { readShow, writeShow, type ShowSubMem } from './showMem';
 import { initialToggle, pressT, arrived, matchDescs, descScore, carryOff, carriedOff, dropCarry, type ToggleState, type SubDesc } from './subToggle';
@@ -84,7 +85,7 @@ export function subtitlesPart(c: SubsCtx) {
   }
   function applySubStyle() {
     const p = getPrefs(); const st = root.style;
-    st.setProperty('--sub-size', String(p.subSize)); st.setProperty('--sub-color', p.subColor); st.setProperty('--sub-lift', String(Math.max(0, 100 - p.subPos) / 100)); if (mpv) mpv.set('sub-pos', Math.max(0, Math.min(150, Math.round(p.subPos)))); { const fam = p.subFont || DEFAULT_SUB_FONT; st.setProperty('--sub-font', `"${fam}", `); void import('./subFont').then((m) => m.ensureFace(fam)); }
+    st.setProperty('--sub-size', String(p.subSize)); st.setProperty('--sub-color', p.subColor); st.setProperty('--sub-lift', String(Math.max(0, 100 - p.subPos) / 100)); if (mpv && !phoneMpv) mpv.set('sub-pos', Math.max(0, Math.min(150, Math.round(p.subPos)))); { const fam = p.subFont || DEFAULT_SUB_FONT; st.setProperty('--sub-font', `"${fam}", `); void import('./subFont').then((m) => m.ensureFace(fam)); }
     st.setProperty('--sub-outline', p.subOutline); st.setProperty('--sub-outline-w', `${p.subOutlineWidth}px`); st.setProperty('--sub-bg-a', String(p.subBgOpacity / 100)); st.setProperty('--sub2-lift', String(Math.max(0, p.sub2Pos - 10) / 100)); st.setProperty('--sub2-size', String(p.sub2Size));
     root.classList.toggle('sub-bold', p.subBold); root.classList.toggle('sub-italic', p.subItalic); root.dataset.subBg = p.subBackground;
     root.dataset.subAlign = subPrefs().align; st.setProperty('--sub-spacing', `${subPrefs().spacing}px`);
@@ -94,9 +95,19 @@ export function subtitlesPart(c: SubsCtx) {
     title.hidden = !p.showTitle; root.classList.toggle('no-chapter-marks', !p.chapterMarks);
     // (A: the same style reaches what is not drawn by the page's CSS — mpv's own options, the styled renderer's
     // dialogue styles — at once, nothing reopened.)
-    if (mpv) void import('./assStyle').then((A) => { for (const [n, v] of A.mpvSubProps(readerStyle(), subPrefs().assStyle, { sdh: subPrefs().hideSdh && mpvSdhAllowed(), plainAss: !!getPrefs().mpvAssPlain })) mpv.set(n, v as string); });
+    if (phoneMpv) sendPhoneStyle();
+    else if (mpv) void import('./assStyle').then((A) => { for (const [n, v] of A.mpvSubProps(readerStyle(), subPrefs().assStyle, { sdh: subPrefs().hideSdh && mpvSdhAllowed(), plainAss: !!getPrefs().mpvAssPlain })) mpv.set(n, v as string); });
     void applyAssStyle();
   }
+  /** (A1) The phone's mpv: every style row whose value changed written at once (the reader's mpv.conf «sub-*» lines
+   *  last), all of them again when a file is loaded; right-to-left handling read again with the track. */
+  const phoneMpv = !!mpv && nativePlatformIs('android'); const styleSent = new Map<string, string>();
+  function sendPhoneStyle(): void {
+    if (!mpv) return; const P = getPrefs();
+    const { writes, reload } = styleWrites([...phoneStyleRows(P, { sdh: subPrefs().hideSdh && mpvSdhAllowed() }), ...confStyleRows(P.mpvConf)], styleSent);
+    for (const [n, v] of writes) mpv.set(n, v); if (reload) mpv.command('sub-reload');
+  }
+  if (phoneMpv) video.addEventListener('loadedmetadata', () => { styleSent.clear(); sendPhoneStyle(); });
   /** The reader's subtitle style, as assStyle.ts takes it (the font left to «In styled subtitles too»). */
   function readerStyle(): import('./assStyle').ReaderStyle { const p = getPrefs(); return { size: p.subSize, pos: p.subPos, color: p.subColor, outline: p.subOutline, outlineWidth: p.subOutlineWidth, background: p.subBackground, bgOpacity: p.subBgOpacity / 100, bold: p.subBold, italic: p.subItalic, font: '', align: subPrefs().align }; }
   /** mpv's sub-filter-sdh only where it is safe: the track on is not forced and in a Latin-script language. */
@@ -225,11 +236,15 @@ export function subtitlesPart(c: SubsCtx) {
   async function putForMpv(r: import('./fontResolve').FontReport): Promise<void> {
     if (!mpv || c.gone()) return; const SF = await import('./subFont'); const FS = await import('./fontSources'); const dir = (SF.mpvFontsDirNow() ?? '').replace(/\/+$/, '');
     const need: { ref: string; name: string; bytes: () => Promise<Uint8Array | null> }[] = [];
+    // (A1: the reader's folder on a phone is the app's font library — its files staged for mpv by path, nothing read here.)
+    const lib = phoneMpv ? (getSettings().playerFontsDir ?? '').replace(/\/+$/, '') : ''; const staged: string[] = []; const fromLib: typeof need = [];
     for (const [k, pick] of Object.entries(r.found)) {
       if (pick.kind === 'computer' || pick.kind === 'bundled') continue;
-      pick.refs.forEach((ref, i) => { if (ref === FS.BUNDLED_REF || (dir && ref.startsWith(`path:${dir}/`))) return; need.push({ ref, name: `sub-${k.replace(/[^a-z0-9]+/g, '_').slice(0, 40)}-${i}.ttf`, bytes: () => FS.fontBytes(ref) }); });
+      pick.refs.forEach((ref, i) => { if (ref === FS.BUNDLED_REF || (dir && ref.startsWith(`path:${dir}/`))) return; const one = { ref, name: `sub-${k.replace(/[^a-z0-9]+/g, '_').slice(0, 40)}-${i}.ttf`, bytes: () => FS.fontBytes(ref) }; if (lib && ref.startsWith(`path:${lib}/`)) { staged.push(ref.slice(5)); fromLib.push(one); } else need.push(one); });
     }
-    if (need.length) await SF.mpvPutNeeded(need, (n, v) => mpv.set(n, v));
+    const set = (n: string, v: string) => mpv.set(n, v);
+    if (staged.length && !(await SF.mpvStage(c, staged, set, (n) => mpv.get(n)).catch(() => false))) need.push(...fromLib);
+    if (need.length) await SF.mpvPutNeeded(need, set);
   }
   /** (0.26.7) A styled track mpv draws itself (one inside the video): its head read by ffmpeg (only the file's start),
    *  so the fonts line and «Details» say which fonts it uses and where they are — and those found elsewhere put in
@@ -800,11 +815,16 @@ export function subtitlesPart(c: SubsCtx) {
     // (0.26.7) Each slider with its value beside its label, live while dragging; a tap on the size types it; reset when changed.
     const VS = await import('../ui/valueSlider'); const D = (await import('./prefs')).DEFAULT_PREFS;
     const size = VS.valueSlider({ label: t('subSize'), min: 40, max: 250, step: 5, value: p.subSize, def: D.subSize, format: VS.fmt.pct, typed: true, cls: 'kt-vs-subsize', onInput: (v) => { updatePrefs({ subSize: v }); applySubStyle(); } });
-    const pos = VS.valueSlider({ label: t('subPosition'), min: 0, max: 100, step: 1, value: p.subPos, def: D.subPos, format: VS.fmt.pct, typed: true, cls: 'kt-vs-subpos', onInput: (v) => { updatePrefs({ subPos: v }); applySubStyle(); } });
+    // (A1: the ranges mpv allows — the place up to 150, below the picture's bottom; the outline up to 20.)
+    const SR = (await import('./subStyle')).SUB_RANGES;
+    const vs = (label: string, k: 'subPos' | 'subOutlineWidth' | 'subBgOpacity' | 'sub2Pos' | 'sub2Size', min: number, max: number, step: number, format: (v: number) => string) => VS.valueSlider({ label, min, max, step, value: p[k], def: D[k], format, typed: true, cls: `kt-vs-${k.toLowerCase()}`, onInput: (v) => { updatePrefs({ [k]: v }); applySubStyle(); } });
+    const pos = vs(t('subPosition'), 'subPos', SR.subPos[0], SR.subPos[1], 1, VS.fmt.pct);
+    const outlineW = vs(t('subOutlineWidth'), 'subOutlineWidth', SR.subOutlineWidth[0], SR.subOutlineWidth[1], 0.5, VS.fmt.px); const bgA = vs(t('subBgOpacity'), 'subBgOpacity', 0, 100, 5, VS.fmt.pct);
+    const pos2 = vs(t('sub2Position'), 'sub2Pos', SR.sub2Pos[0], SR.sub2Pos[1], 1, VS.fmt.pct); const size2 = vs(t('sub2Size'), 'sub2Size', SR.sub2Size[0], SR.sub2Size[1], 5, VS.fmt.pct);
     const delayVal = h('output', { class: 'kt-vs-val kt-delay-val', dir: 'ltr' }, fmtDelay(subDelay));
     const color = h('input', { type: 'color', value: p.subColor, oninput: () => { updatePrefs({ subColor: color.value }); applySubStyle(); } });
     const outline = h('input', { type: 'color', value: p.subOutline, oninput: () => { updatePrefs({ subOutline: outline.value }); applySubStyle(); } });
-    const sw = (label: string, k: 'subBold' | 'subItalic' | 'subForceLtr', after?: () => void) => h('label', { class: 'row switch-row' }, h('span', null, label), h('input', { type: 'checkbox', checked: p[k], onchange: (e: Event) => { updatePrefs({ [k]: (e.target as HTMLInputElement).checked }); applySubStyle(); after?.(); } }));
+    const sw = (label: string, k: 'subBold' | 'subItalic' | 'subForceLtr', after?: () => void) => h('label', { class: 'row switch-row' }, h('span', null, label), h('input', { type: 'checkbox', role: 'switch', checked: p[k], onchange: (e: Event) => { updatePrefs({ [k]: (e.target as HTMLInputElement).checked }); applySubStyle(); after?.(); } }));
     // (The track as a file of its own — a translation kept, or a file's inner subtitle taken out —, and the
     // translation shown with its original or by itself, or the original alone, in one tap.)
     const exportRow = current?.cues.length ? h('div', { class: 'row-actions wrap' },
@@ -823,13 +843,13 @@ export function subtitlesPart(c: SubsCtx) {
     const atOnce = h('div', { class: 'row' }, h('span', null, t('subsAtOnce'), h('small', { class: 'src' }, t('subsAtOnceHint'))), pickButton(t('subsAtOnce'), [['1', localDigits(1)], ['2', localDigits(2)]], String(getPrefs().subsAtOnce === 1 ? 1 : 2), (v) => updatePrefs({ subsAtOnce: v === '1' ? 1 : 2 }), t('close')));
     sh.body.append(h('h4', null, t('subsStyle')),
       size.el, pos.el,
-      h('div', { class: 'row' }, h('span', null, t('subColor')), color), h('div', { class: 'row' }, h('span', null, t('subOutlineColor')), outline),
-      h('div', { class: 'row' }, h('span', null, t('subBackground')), pickButton(t('subBackground'), [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]], p.subBackground, (v) => { updatePrefs({ subBackground: v }); applySubStyle(); }, t('close'))),
-      ...subFontRows, why, diag, sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), sw(t('subForceLtr'), 'subForceLtr', () => { delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }), atOnce,
+      h('div', { class: 'row' }, h('span', null, t('subColor')), color), h('div', { class: 'row' }, h('span', null, t('subOutlineColor')), outline), outlineW.el,
+      h('div', { class: 'row' }, h('span', null, t('subBackground')), pickButton(t('subBackground'), [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]], p.subBackground, (v) => { updatePrefs({ subBackground: v }); applySubStyle(); }, t('close'))), bgA.el,
+      ...subFontRows, why, diag, sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), sw(t('subForceLtr'), 'subForceLtr', () => { delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }), atOnce, pos2.el, size2.el,
       // (A: «Use the file's own styling» / «Override with my style» — live, the track not reopened; S3: sound descriptions.)
       subSwitch(t('subAssMine'), t('subAssMineHint'), subPrefs().assStyle === 'override', (on) => { setSubPrefs({ assStyle: on ? 'override' : 'own' }); applySubStyle(); }, 'kt-ass-mine'),
       subSwitch(t('subHideSdh'), t('subHideSdhHint'), subPrefs().hideSdh, (on) => { setSubPrefs({ hideSdh: on }); applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }, 'kt-sdh'),
-      h('div', { class: 'row' }, h('span', null, t('subCodepage')), pickButton(t('subCodepage'), [['', t('subCodepageAuto')], ['windows-1256', 'Windows-1256 (Arabic)'], ['utf-8', 'UTF-8'], ['windows-1252', 'Windows-1252'], ['windows-1251', `Windows-1251 (${t('subCpCyrillic')})`], ['windows-1250', `Windows-1250 (${t('subCpCentralEu')})`], ['windows-1255', `Windows-1255 (${t('subCpHebrew')})`], ['windows-874', `Windows-874 (${t('subCpThai')})`], ['shift_jis', 'Shift_JIS'], ['euc-kr', 'EUC-KR'], ['gbk', 'GBK'], ['big5', 'Big5'], ['windows-1254', 'Windows-1254']], p.subCodepage, (v) => updatePrefs({ subCodepage: v }), t('close'))),
+      h('div', { class: 'row' }, h('span', null, t('subCodepage')), pickButton(t('subCodepage'), [['', t('subCodepageAuto')], ['windows-1256', 'Windows-1256 (Arabic)'], ['utf-8', 'UTF-8'], ['windows-1252', 'Windows-1252'], ['windows-1251', `Windows-1251 (${t('subCpCyrillic')})`], ['windows-1250', `Windows-1250 (${t('subCpCentralEu')})`], ['windows-1255', `Windows-1255 (${t('subCpHebrew')})`], ['windows-874', `Windows-874 (${t('subCpThai')})`], ['shift_jis', 'Shift_JIS'], ['euc-kr', 'EUC-KR'], ['gbk', 'GBK'], ['big5', 'Big5'], ['windows-1254', 'Windows-1254']], p.subCodepage, (v) => { updatePrefs({ subCodepage: v }); applySubStyle(); }, t('close'))),
       ...(exportRow ? [exportRow] : []), trBox,
       // (S1: how a track is chosen by itself.)
       h('h4', null, t('subChoosing')),

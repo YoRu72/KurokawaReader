@@ -100,7 +100,10 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   ok('its found font put in mpv\'s fonts folder, then the renderer rebuilt once', iPut >= 0 && iRe > iPut, c.filter((x) => x[0] !== 'ffmpeg'));
   ok('…the track untouched (no sid write, no sub-add)', !c.some((x) => (x[0] === 'set' && x[1] === 'sid') || (x[0] === 'cmd' && x[1] === 'sub-add')), c);
   // 2. the folder copy finishes after the open: one rebuild after it
-  await p.waitForFunction(() => window.__calls.some((x) => x[0] === 'synced'), null, { timeout: 8000 }).catch(() => undefined); await p.waitForTimeout(500);
+  // (A1: never while the file opens — the folder is listed again 10 s after the player started, not at once.)
+  const tOpen = Date.now(); ok('the fonts folder not copied in the first seconds of playback', !(await calls()).some((x) => x[0] === 'synced'));
+  await p.waitForFunction(() => window.__calls.some((x) => x[0] === 'synced'), null, { timeout: 16000 }).catch(() => undefined); await p.waitForTimeout(500);
+  ok('…but some 10 s after the open', Date.now() - tOpen >= 5000);
   c = await calls(); const iSync = c.findIndex((x) => x[0] === 'synced'); const after = c.filter((x, i) => i > iSync && x[0] === 'set' && x[1] === 'sub-fonts-dir');
   ok(`the fonts folder copied after the open: the renderer rebuilt after the copy finished (${after.length})`, iSync >= 0 && after.length >= 1, c.filter((x) => x[0] !== 'ffmpeg'));
   // 3. the subtitle settings: the fonts line, Details, the hint

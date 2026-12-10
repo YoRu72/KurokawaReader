@@ -27,7 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 240000).unref();
 const VER = (() => { const r = spawnSync(BIN, ['--version'], { encoding: 'utf8' }); const m = /mpv v?(\d+)\.(\d+)/.exec(r.stdout || ''); return { text: (r.stdout || '').split('\n')[0], n: m ? Number(m[1]) * 1000 + Number(m[2]) : 0 }; })();
 /** Properties our code writes that only newer mpv has (their first version): older ones say «property not found». */
-const NEWER = { 'sub-border-style': 39, 'secondary-sub-delay': 38, 'secondary-sub-ass-override': 38 };
+const NEWER = { 'sub-border-style': 39, 'secondary-sub-delay': 38, 'secondary-sub-ass-override': 38, 'secondary-sub-pos': 38, 'secondary-sub-scale': 38, 'sub-vsfilter-bidi-compat': 38 };
 const tooOld = (name) => NEWER[name] !== undefined && VER.n < NEWER[name];
 const FFMPEG = L.hasExe('ffmpeg');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ktmpvreal-'));
@@ -94,7 +94,7 @@ function assFontsSection(file, name) {
   const v0 = openIt({ ...extra, ...O.openOptionsOnly({ 'video-sync': pcAll['video-sync'] }) });
   await once(v0, 'loadeddata', 10000).catch((e) => ok('loaded', false, e.message));
   await sleep(300);
-  ok('open: mpv took every option our code sent', plug.failed.length === 0, plug.failed);
+  ok('open: mpv took every option our code sent (newer-mpv-only names apart)', plug.failed.every((f) => tooOld(f[1])), plug.failed);
   const rb = async (n) => m.getStr(n);
   ok('open: the font options read back (provider none, the folder, the family)', (await rb('sub-font-provider')) === 'none' && (await rb('sub-fonts-dir')) === fontsDir && (await rb('sub-font')) === UTHMAN);
   ok('open: buffering (buffer.ts) and the reader\'s mpv.conf last', (await rb('cache-secs')) === '90.000000' && (await rb('demuxer-readahead-secs')) === '20.000000' && Number(await rb('demuxer-max-bytes')) === 150 * 1048576, [await rb('cache-secs'), await rb('demuxer-readahead-secs'), await rb('demuxer-max-bytes')]);
@@ -106,7 +106,7 @@ function assFontsSection(file, name) {
   v0._mpv.close(); await sleep(300);
   const video = openIt(E.mpvExtra(prefs)); const ctl = video._mpv;
   await once(video, 'loadeddata', 10000).catch((e) => ok('loaded again', false, e.message)); await sleep(300);
-  ok('opened again: the cache back to mpv\'s own (MPV_OPEN_OPTIONS «=base»)', (await rb('cache')) === 'auto' && plug.failed.length === 0, [await rb('cache'), plug.failed]);
+  ok('opened again: the cache back to mpv\'s own (MPV_OPEN_OPTIONS «=base»)', (await rb('cache')) === 'auto' && plug.failed.every((f) => tooOld(f[1])), [await rb('cache'), plug.failed]);
   ok('opened again without it: video-sync back to mpv\'s own (audio), not left from the last file', (await rb('video-sync')) === 'audio', await rb('video-sync'));
   ok('the page heard the length (12 s) and the track list (video + audio)', Math.abs(video.duration - 12) < 0.2 && ctl.tracksKnown() && ctl.tracks().some((t) => t.type === 'video') && ctl.tracks().some((t) => t.type === 'audio'), [video.duration, ctl.tracks()]);
   video.pause(); await sleep(300); ok('pause(): mpv paused, the page says so', (await m.get('pause')) === true && video.paused);

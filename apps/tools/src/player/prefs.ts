@@ -108,6 +108,8 @@ function load(): PlayerPrefs {
   try {
     const p = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<PlayerPrefs>;
     if (p.bar) { const had = p.barAdded ?? []; for (const id of NEW_ON_BAR) if (!had.includes(id) && !p.bar.includes(id)) p.bar = [...p.bar, id]; p.barAdded = [...new Set([...had, ...NEW_ON_BAR])]; if (!had.includes(MERGED_AB)) { p.bar = p.bar.filter((x) => x !== 'ab'); p.barAdded.push(MERGED_AB); } }
+    // (A1: the subtitle place and outline kept in mpv's ranges, subStyle.ts SUB_RANGES.)
+    for (const [k, hi] of [['subPos', 150], ['sub2Pos', 150], ['subOutlineWidth', 20]] as const) if (typeof p[k] === 'number') p[k] = Math.max(0, Math.min(hi, p[k] as number));
     return { ...DEFAULT_PREFS, ...p, filters: { ...DEFAULT_FILTERS, ...(p.filters ?? {}) } };
   } catch { return { ...DEFAULT_PREFS }; }
 }

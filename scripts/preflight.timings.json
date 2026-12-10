@@ -555,6 +555,7 @@
     "subencoding.cjs": 1,
     "subsdh.cjs": 1,
     "assstyle.cjs": 1,
+    "substyle.cjs": 20,
     "subslane.cjs": 25,
     "dl1logic.cjs": 1,
     "dl1ready.cjs en": 16,

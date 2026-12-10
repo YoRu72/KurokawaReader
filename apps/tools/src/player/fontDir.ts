@@ -9,11 +9,11 @@ import { nativePlatformIs } from './engine';
 
 export type FolderState = 'none' | 'ok' | 'noAccess' | 'missing';
 type Picked = { dir: string; uri?: string; name?: string; grantWhy?: string };
-type SyncR = { dir: string; files: { path: string; size: number; mtime: number }[]; dropped: number; droppedBytes: number; archives: number; name?: string;
+type SyncR = { dir: string; /** (A1) The tree's listing as the phone saw it; `unchanged`: the same as the `sig` sent, nothing copied. */ sig?: string; unchanged?: boolean; files: { path: string; size: number; mtime: number }[]; dropped: number; droppedBytes: number; archives: number; name?: string;
   /** (PLY2) Files left out by kind (extension → count), every file seen, the provider, the phone's API level. */ skipped?: Record<string, number>; seen?: number; unreadable?: number; lastError?: string; authority?: string; sdk?: number };
 type Plug = {
   pickDir(o?: { start?: string }): Promise<Picked>;
-  fontsSync?(o: { uri: string; id: string; capMb: number }): Promise<SyncR>; fontsSyncCancel?(o: { id: string }): Promise<void>; fontsForget?(o: { uri: string }): Promise<void>;
+  fontsSync?(o: { uri: string; id: string; capMb: number; sig?: string }): Promise<SyncR>; fontsSyncCancel?(o: { id: string }): Promise<void>; fontsForget?(o: { uri: string }): Promise<void>;
   addListener?(ev: string, cb: (e: { id: string; done: number; total: number }) => void): Promise<{ remove(): void }>;
 };
 const plug = (): Plug | null => ktPlugin() as unknown as Plug | null;
@@ -26,7 +26,7 @@ export interface ScanInfo { found: number; dropped?: number; droppedBytes?: numb
   /** (PLY2) Never silent: files left out by kind, files seen, folders that could not be listed, the last error (its
    *  class and words), the grant's failure when the folder was chosen, the provider and the API level. */
   skipped?: Record<string, number>; seen?: number; unreadable?: number; error?: string; errorClass?: string; grantWhy?: string; authority?: string; sdk?: number; byExt?: Record<string, number> }
-const INFO = 'kt.fonts.lastScan';
+const INFO = 'kt.fonts.lastScan'; const SIG = 'kt.fonts.treeSig';
 let lastState: FolderState = 'none'; let lastInfo: ScanInfo | null = (() => { try { return JSON.parse(localStorage.getItem(INFO) ?? 'null') as ScanInfo | null; } catch { return null; } })();
 if (lastInfo?.state === 'noAccess') lastState = 'noAccess';
 const keepInfo = (x: ScanInfo | null): ScanInfo | null => { lastInfo = x; try { if (x) localStorage.setItem(INFO, JSON.stringify(x)); else localStorage.removeItem(INFO); } catch { /* full */ } return x; };
@@ -43,7 +43,9 @@ export function fontDiag(x: ScanInfo | null, label: string): string {
 /** The details as copied: the API level asked of the phone when the scan did not say it (a failed one). */
 export async function fontDetails(label: string): Promise<string> {
   let x = lastInfo; if (x && x.sdk === undefined && isPhone()) { try { const d = await (ktPlugin() as unknown as { deviceInfo?(): Promise<{ sdk?: number }> } | null)?.deviceInfo?.(); if (d?.sdk) x = { ...x, sdk: d.sdk }; } catch { /* unknown */ } }
-  return fontDiag(x, label);
+  // (A1: libass's own lines — which font it chose for each name — as mpv last told them.)
+  const ass = isPhone() ? (await import('./mpv')).mpvLogLines().filter((l) => /ass/i.test(l.split(':')[0] ?? '')).slice(-40) : [];
+  return ass.length ? `${fontDiag(x, label)}\nlibass:\n${ass.join('\n')}` : fontDiag(x, label);
 }
 const extCount = (paths: string[]): Record<string, number> => { const o: Record<string, number> = {}; for (const p of paths) { const e = (/\.([^.\\/]+)$/.exec(p)?.[1] ?? '?').toLowerCase(); o[e] = (o[e] ?? 0) + 1; } return o; };
 export const folderState = (): FolderState => (getSettings().playerFontsDir || getSettings().playerFontsTree ? lastState === 'none' ? 'ok' : lastState : 'none');
@@ -56,7 +58,7 @@ let running: { ctl: AbortController; id: string } | null = null;
 export function cancelScan(): void { if (!running) return; running.ctl.abort(); void plug()?.fontsSyncCancel?.({ id: running.id }).catch(() => undefined); }
 
 /** The folder read again: on a phone its fonts copied first; then the names indexed. `onEach(done, total, phase)`. */
-export async function scanFolder(onEach?: (done: number, total: number, phase: 'copy' | 'names') => void): Promise<ScanInfo> {
+export async function scanFolder(onEach?: (done: number, total: number, phase: 'copy' | 'names') => void, quick = false): Promise<ScanInfo> {
   cancelScan(); const ctl = new AbortController(); const id = `fonts-${Date.now()}`; running = { ctl, id };
   try {
     const st = getSettings(); let extra: Partial<ScanInfo> = { grantWhy: lastInfo?.grantWhy };
@@ -66,10 +68,14 @@ export async function scanFolder(onEach?: (done: number, total: number, phase: '
       if (!p?.fontsSync) { fail('noBridge: fontsSync missing'); throw new Error('noAccess'); }
       const off = await Promise.resolve(p.addListener?.('fontSync', (e) => { if (e.id === id) onEach?.(e.done, e.total, 'copy'); })).catch(() => null);
       let r: SyncR;
-      try { r = await p.fontsSync({ uri: st.playerFontsTree, id, capMb: capMb() }); }
+      // (A1: the listing last seen sent — the same tree is not copied or indexed again; a scan the user asks copies anyway.)
+      const sig = quick ? localStorage.getItem(SIG) ?? '' : '';
+      try { r = await p.fontsSync({ uri: st.playerFontsTree, id, capMb: capMb(), sig }); }
       catch (e) { const m = String((e as Error)?.message ?? e); if (!/cancel/.test(m)) fail(m); throw e; }
       finally { off?.remove(); }
       if (r.dir !== st.playerFontsDir) updateSettings({ playerFontsDir: r.dir });
+      try { if (r.sig) localStorage.setItem(SIG, r.sig); } catch { /* full */ }
+      if (r.unchanged && lastInfo?.state === 'ok') { lastState = 'ok'; return lastInfo; }
       extra = { ...extra, dropped: r.dropped, droppedBytes: r.droppedBytes, archives: r.archives, skipped: r.skipped, seen: r.seen, unreadable: r.unreadable, error: r.lastError, errorClass: r.lastError ? errorClassOf(r.lastError) : undefined, authority: r.authority ?? authorityOf(st.playerFontsTree), sdk: r.sdk };
     }
     const F = await import('./fonts'); const dir = getSettings().playerFontsDir ?? '';
@@ -103,17 +109,18 @@ export async function forgetFolder(): Promise<void> {
   cancelScan(); const st = getSettings();
   if (isPhone()) await plug()?.fontsForget?.({ uri: st.playerFontsTree ?? '' }).catch(() => undefined);
   updateSettings({ playerFontsDir: undefined, playerFontsTree: undefined, playerFontsName: undefined });
-  await (await import('./fonts')).forgetFolderIndex(); lastState = 'none'; keepInfo(null);
+  await (await import('./fonts')).forgetFolderIndex(); lastState = 'none'; keepInfo(null); try { localStorage.removeItem(SIG); } catch { /* none */ }
 }
 
 /** At most once per app start, when the player opens: the folder read again in the background when its listing
- *  changed since the last time (a phone: the copy brought up to date, which copies only what changed). */
-let checked = false;
+ *  changed since the last time (a phone: the tree listed natively, and copied only when that listing changed — never
+ *  in the first 10 s, while the file opens). */
+let checked = false; const RESCAN_AFTER_MS = 10000;
 export function autoRescan(): void {
   if (checked) return; checked = true; const st = getSettings(); if (!st.playerFontsDir && !st.playerFontsTree) return;
   void (async () => {
     try {
-      if (isPhone() && st.playerFontsTree) { await scanFolder(); return; }
+      if (isPhone() && st.playerFontsTree) { await new Promise((r) => window.setTimeout(r, RESCAN_AFTER_MS)); await scanFolder(undefined, true); return; }
       const F = await import('./fonts'); if (await F.folderChanged()) await scanFolder(); else lastState = 'ok';
     } catch { /* the state says it */ }
   })();

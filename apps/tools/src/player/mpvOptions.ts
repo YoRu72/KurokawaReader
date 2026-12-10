@@ -61,11 +61,18 @@ export const MPV_OPEN_OPTIONS: Record<string, string | null> = {
   'sub-fonts-dir': null, 'sub-font': null, 'sub-ass-style-overrides': '', 'sub-font-provider': 'auto',
   // (PLY2) plain subtitles inside the picture, at the user's Position (engine.ts mpvExtra)
   'sub-use-margins': 'no', 'sub-ass-force-margins': 'no', 'sub-pos': '100',
+  // (A1) the subtitle style, before the file loads and written again live (assStyle.ts mpvSubProps, subStyle.ts phoneRows;
+  // always sent, so nothing to go back to) — the reader's own mpv.conf lines of these names pass too
+  'sub-scale': null, 'sub-color': null, 'sub-border-color': null, 'sub-border-size': null, 'sub-back-color': null, 'sub-border-style': null, 'sub-shadow-offset': null,
+  'sub-bold': null, 'sub-italic': null, 'secondary-sub-pos': null, 'secondary-sub-scale': null, 'sub-align-x': null, 'sub-spacing': null, 'sub-vsfilter-bidi-compat': null, 'sub-codepage': null,
 };
 export const MPV_OPEN_KEYS = Object.keys(MPV_OPEN_OPTIONS);
-/** Only the options the phone's mpv takes at open (the reader's own mpv.conf lines go through this too). */
-export function openOptionsOnly(o: Record<string, string>): Record<string, string> {
-  const out: Record<string, string> = {}; for (const [k, v] of Object.entries(o)) if (k === 'vo' || MPV_OPEN_KEYS.includes(k)) out[k] = v; return out;
+/** The style names only the phone takes at open (a computer's shell keeps its own list). */
+export const PHONE_STYLE_OPEN_KEYS = MPV_OPEN_KEYS.slice(MPV_OPEN_KEYS.indexOf('sub-scale'));
+/** Only the options the phone's mpv takes at open (the reader's own mpv.conf lines go through this too); `phone` false:
+ *  without the phone's style names. */
+export function openOptionsOnly(o: Record<string, string>, phone = true): Record<string, string> {
+  const out: Record<string, string> = {}; for (const [k, v] of Object.entries(o)) if (k === 'vo' || (MPV_OPEN_KEYS.includes(k) && (phone || !PHONE_STYLE_OPEN_KEYS.includes(k)))) out[k] = v; return out;
 }
 
 /** The settings read leniently: a value of the wrong kind is its default. */

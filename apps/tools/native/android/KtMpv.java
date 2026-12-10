@@ -50,9 +50,12 @@ final class KtMpv {
         { "cache", "=base" }, { "cache-secs", "1000" }, { "demuxer-readahead-secs", "1" }, { "demuxer-max-bytes", "=base" },
         { "sub-fonts-dir", null }, { "sub-font", null }, { "sub-ass-style-overrides", "" }, { "sub-font-provider", "auto" },
         { "sub-use-margins", "no" }, { "sub-ass-force-margins", "no" }, { "sub-pos", "100" },
+        { "sub-scale", null }, { "sub-color", null }, { "sub-border-color", null }, { "sub-border-size", null }, { "sub-back-color", null }, { "sub-border-style", null }, { "sub-shadow-offset", null },
+        { "sub-bold", null }, { "sub-italic", null }, { "secondary-sub-pos", null }, { "secondary-sub-scale", null }, { "sub-align-x", null }, { "sub-spacing", null }, { "sub-vsfilter-bidi-compat", null }, { "sub-codepage", null },
     };
     // open-options:end
     private final java.util.Map<String, String> base = new java.util.HashMap<>();
+    private volatile long logSecond = 0; private volatile int logCount = 0;
     private final java.util.Map<String, String> early = new java.util.LinkedHashMap<>();
 
     static File libDir(android.content.Context ctx) { return new File(KtPacks.dir(ctx, "mpv"), "usr/lib"); }
@@ -114,7 +117,14 @@ final class KtMpv {
             @Override public void eventProperty(String property, double value) { tell(property, value); }
             @Override public void event(int id) { try { JSONObject o = new JSONObject(); o.put("event", id == MPVLib.MPV_EVENT_FILE_LOADED ? "loaded" : id == MPVLib.MPV_EVENT_END_FILE ? "end" : id == MPVLib.MPV_EVENT_PLAYBACK_RESTART ? "restart" : id == MPVLib.MPV_EVENT_SEEK ? "seek" : id == MPVLib.MPV_EVENT_START_FILE ? "start" : "e" + id); Events e = events; if (e != null) e.on(o); } catch (Exception ignored) {} }
         });
-        MPVLib.addLogObserver((prefix, level, text) -> { if (level <= 20) { try { JSONObject o = new JSONObject(); o.put("log", prefix + ": " + text.trim()); Events e = events; if (e != null) e.on(o); } catch (Exception ignored) {} } });
+        // (Errors, and — A1 — libass's own lines up to «v» (its font choices, «fontselect»), at most 60 a second, for the
+        // fonts' «Copy details».)
+        MPVLib.addLogObserver((prefix, level, text) -> {
+            boolean ass = level <= 50 && prefix != null && prefix.contains("ass");
+            if (level > 20 && !ass) return;
+            long now = android.os.SystemClock.uptimeMillis(); if (now - logSecond >= 1000) { logSecond = now; logCount = 0; } if (ass && level > 20 && ++logCount > 60) return;
+            try { JSONObject o = new JSONObject(); o.put("log", prefix + ": " + text.trim()); Events e = events; if (e != null) e.on(o); } catch (Exception ignored) {}
+        });
         synchronized (early) { created = true; for (java.util.Map.Entry<String, String> kv : early.entrySet()) MPVLib.setPropertyString(kv.getKey(), kv.getValue()); early.clear(); }
     }
     /** (PERF1) The two properties mpv changes at every frame — the place and the cache's end — sent to the page at most

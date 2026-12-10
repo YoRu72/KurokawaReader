@@ -148,9 +148,29 @@ export async function mpvPutNeeded(files: { ref: string; name: string; bytes: ()
 }
 /** WOFF / WOFF2 by their first bytes. */
 export const isWoff = (b: Uint8Array): boolean => b.length >= 4 && b[0] === 0x77 && b[1] === 0x4f && b[2] === 0x46 && (b[3] === 0x46 || b[3] === 0x32);
-/** New fonts in the folder: the renderer rebuilt once (the track untouched). */
-export function mpvFontsReady(set: (name: string, value: string) => void): void {
-  void import('./subEngine').then(({ fontsReadyWrites }) => { for (const [n, v] of fontsReadyWrites(mpvDir)) { set(n, v); if (n === 'sub-fonts-dir') mpvDir = v; } });
+/** New fonts in the folder: the renderer rebuilt once (the track untouched). The folder's spelling read back from mpv
+ *  when it is not known here (`get`). */
+export function mpvFontsReady(set: (name: string, value: string) => void, get?: (name: string) => Promise<string | null>): void {
+  void (async () => {
+    if (!mpvDir && get) mpvDir = await get('sub-fonts-dir').catch(() => null);
+    const { fontsReadyWrites } = await import('./subEngine'); for (const [n, v] of fontsReadyWrites(mpvDir)) { set(n, v); if (n === 'sub-fonts-dir') mpvDir = v; }
+  })();
+}
+/** (A1) The reader's folder fonts a subtitle needs (files of the phone's font library) given to libass — only those:
+ *  libass reads its whole folder at each rebuild. The list holds every font staged since this player opened (both
+ *  subtitles keep theirs); those of an earlier player are taken away. Rebuilt once when anything changed. false: the
+ *  phone cannot stage (the caller puts the bytes itself). */
+const stagedNow = new Set<string>(); let stageOwner: unknown = null;
+export async function mpvStage(owner: unknown, paths: string[], set: (name: string, value: string) => void, get?: (name: string) => Promise<string | null>): Promise<boolean> {
+  const pl = ktPlugin() as unknown as { fontsStage?(o: { paths: string[] }): Promise<{ dir: string; staged: number; removed: number }> } | null;
+  if (!pl?.fontsStage) return false;
+  if (stageOwner !== owner) { stageOwner = owner; stagedNow.clear(); }
+  const before = stagedNow.size; for (const x of paths) stagedNow.add(x);
+  if (stagedNow.size === before && before) return true;
+  const r = await pl.fontsStage({ paths: [...stagedNow] });
+  if (r.dir && !mpvDir) mpvDir = r.dir;
+  if (r.staged || r.removed) mpvFontsReady(set, get);
+  return true;
 }
 /** (PLY2) The font changed while mpv plays (or the main Arabic font arrived): the set made again, the family written
  *  (both slots), then the renderer rebuilt — the track is never touched. */
@@ -184,6 +204,8 @@ export function fontRows(changed: () => void): HTMLElement[] {
     const pick = async (fam: string) => {
       if (fam && fam !== getPrefs().subFont) {
         faces.delete(fam);
+        // (A1: a phone's mpv cannot read WOFF / WOFF2 — the choice refused, as a face that does not load.)
+        if (ktPlugin() && (await import('./engine')).nativePlatformIs('android') && fam !== UTHMAN_SUB_FONT && !(await familyFile(fam).catch(() => null))) { toast(t('subFontCantLoad', { name: fam }), 'error'); return; }
         if (!(await ensureFace(fam))) {
           // (One of the app's or the folder's that does not load: refused. A computer's installed face the page has by itself.)
           const F = await import('./fonts'); const ours = (await F.library()).some((x) => x.families.includes(fam)) || ((await F.folderIndex().catch(() => null)) ?? []).some((x) => x.families.includes(fam));

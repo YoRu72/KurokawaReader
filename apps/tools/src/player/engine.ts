@@ -8,6 +8,9 @@ import { memoryOf, type PlayerPrefs } from './prefs';
 import { mpvVideo, type MpvControl } from './mpv';
 import { clampBuffer, mpvBufferOptions } from './buffer';
 import { mpvDecoding, openOptionsOnly, highBitrate } from './mpvOptions';
+import { mpvSubProps } from './assStyle';
+import { phoneRows } from './subStyle';
+import { subPrefs } from './subPrefs';
 import type { PlayerSource } from './source';
 
 /** Two-letter language codes and the three-letter ones files often carry (mpv matches either). */
@@ -23,13 +26,24 @@ export const mpvExtra = (P: PlayerPrefs, opt: { softwareOnce?: boolean } = {}): 
   const o: Record<string, string> = { ...mpvDecoding(desk ? 'pc' : 'android', P, opt), 'audio-channels': P.audioChannels === 'stereo' ? 'stereo' : 'auto-safe', 'volume-max': '200',
     // (PLY2) Plain subtitles belong to the picture: mpv's default (sub-use-margins=yes) puts them in the black bars —
     // on an upright phone the bottom of the screen, under the controls. The user's Position as sub-pos (100 = bottom).
-    'sub-use-margins': 'no', 'sub-ass-force-margins': 'no', 'sub-pos': String(Math.max(0, Math.min(150, Math.round(P.subPos ?? 100)))) };
+    'sub-use-margins': 'no', 'sub-ass-force-margins': 'no' };
+  // (A1: the phone's subtitle style before the file loads — the same rows written live, subtitles.ts applySubStyle.)
+  if (!desk) for (const [k, v] of phoneStyleRows(P)) o[k] = typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v);
+  else o['sub-pos'] = String(Math.max(0, Math.min(150, Math.round(P.subPos ?? 100))));
   // (The reader's own mpv.conf lines, «key=value», last — they win over the choices above; comments and blanks skipped.)
   // (Only names the phone's mpv takes at open — mpvOptions.ts MPV_OPEN_OPTIONS —: any other is dropped here, not sent.)
   for (const line of (P.mpvConf ?? '').split('\n')) { const l = line.trim(); if (!l || l.startsWith('#')) continue; const i = l.indexOf('='); if (i <= 0) { o[l] = 'yes'; continue; } o[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
   // (A computer's mpv also takes the timing to the screen's rate, «video-sync» — the phone sets its screen's mode instead.)
-  return desk && o['video-sync'] ? { ...openOptionsOnly(o), 'video-sync': o['video-sync'] } : openOptionsOnly(o);
+  return desk && o['video-sync'] ? { ...openOptionsOnly(o, false), 'video-sync': o['video-sync'] } : openOptionsOnly(o, !desk);
 };
+/** (A1) The phone's subtitle style as mpv's rows: the shared look (assStyle.ts) and the phone's own (subStyle.ts). */
+export function phoneStyleRows(P: PlayerPrefs, o: { sdh?: boolean } = {}): [string, string | number | boolean][] {
+  const sp = subPrefs();
+  return [
+    ...mpvSubProps({ size: P.subSize, pos: P.subPos, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, background: P.subBackground, bgOpacity: P.subBgOpacity / 100, bold: P.subBold, italic: P.subItalic, font: '', align: sp.align }, sp.assStyle, { sdh: !!o.sdh, plainAss: !!P.mpvAssPlain }),
+    ...phoneRows({ subSize: P.subSize, subPos: P.subPos, sub2Pos: P.sub2Pos, sub2Size: P.sub2Size, subForceLtr: !!P.subForceLtr, subCodepage: P.subCodepage ?? '', align: sp.align, spacing: sp.spacing }),
+  ];
+}
 export const nativePlatformIs = (p: string): boolean => { const c = (window as unknown as { Capacitor?: { getPlatform?(): string } }).Capacitor; const k = (window as unknown as { kurokawaTools?: unknown }).kurokawaTools; return p === 'desktop' ? !!k : p === 'web' ? !k && (!c || c.getPlatform?.() === 'web') : c?.getPlatform?.() === p; };
 
 /** The element the player drives: mpv's stand-in for a <video> (mpv.ts), or the web view's own. */

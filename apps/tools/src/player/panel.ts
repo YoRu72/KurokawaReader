@@ -1,6 +1,7 @@
 // The player's preferences, in groups (Appearance, Layout, Seek bar, Gestures, Controls, Playback, Chapters, Subtitles,
 // Audio, Video, Recovery & stats): one panel, shown in the player's own sheet and on the Player add-on's page in Settings.
 import { DECODING_KEYS } from './mpvOptions';
+import { SUB_RANGES } from './subStyle';
 import { markDecodingChanged } from './decodingState';
 import { engineRows } from './recoverRows';
 import { fontRows as subFontRows } from './subFont';
@@ -114,10 +115,10 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
     group(t('ppSubtitles'), ['autoSubs', 'subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subFont', 'subFontAss', 'subBold', 'subItalic', 'subPos', 'sub2Pos', 'sub2Size', 'subSpeed', 'subForceLtr', 'subAssOverride', 'subCodepage'],
       subLangRows(),
       sw(t('autoSubs'), 'autoSubs', t('autoSubsHint')),
-      vnum(t('subSize'), 'subSize', 40, 250, 5, sliderFmt.pct), colour(t('subColor'), 'subColor'), colour(t('subOutlineColor'), 'subOutline'), vnum(t('subOutlineWidth'), 'subOutlineWidth', 0, 8, 0.5, sliderFmt.px),
+      vnum(t('subSize'), 'subSize', 40, 250, 5, sliderFmt.pct), colour(t('subColor'), 'subColor'), colour(t('subOutlineColor'), 'subOutline'), vnum(t('subOutlineWidth'), 'subOutlineWidth', 0, isPhone() ? SUB_RANGES.subOutlineWidth[1] : 8, 0.5, sliderFmt.px),
       pick(t('subBackground'), 'subBackground', [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]]), vnum(t('subBgOpacity'), 'subBgOpacity', 0, 100, 5, sliderFmt.pct),
       ...subFontRows(() => undefined),
-      sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), vnum(t('subPosition'), 'subPos', 0, 100, 1, sliderFmt.pct), vnum(t('sub2Position'), 'sub2Pos', 0, 100, 1, sliderFmt.pct), vnum(t('sub2Size'), 'sub2Size', 40, 200, 5, sliderFmt.pct),
+      sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), vnum(t('subPosition'), 'subPos', 0, isPhone() ? SUB_RANGES.subPos[1] : 100, 1, sliderFmt.pct), vnum(t('sub2Position'), 'sub2Pos', 0, isPhone() ? SUB_RANGES.sub2Pos[1] : 100, 1, sliderFmt.pct), vnum(t('sub2Size'), 'sub2Size', 40, 200, 5, sliderFmt.pct),
       num(t('subSpeed'), 'subSpeed', 0.5, 2, 0.001, t('subSpeedHint')), sw(t('subForceLtr'), 'subForceLtr'), sw(t('subAssOverride'), 'subAssOverride', t('subAssOverrideHint'))),
     group(t('ppAudio'), ['audioLangs', 'audioChannels', 'volumeBoost', 'normalize', 'mono', 'balance', 'audioDelay'],
       langList(t('audioPreferredLangs'), t('audioPreferredLangsHint'), () => getPrefs().audioLangs, (v) => set({ audioLangs: v })), pick(t('audioChannels'), 'audioChannels', [['auto', t('audioChannelsAuto')], ['stereo', t('audioChannelsStereo')]]),
