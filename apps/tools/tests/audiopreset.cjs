@@ -20,6 +20,13 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
 
 (async () => {
   // ---- alone
+  const OA = await load('player/originalAudio.ts');
+  ok('original language: «xx» none, a code normalised; an anime → Japanese; the title\'s own first', OA.usableOriginalLanguage('xx') === null && OA.usableOriginalLanguage('EN') === 'en' && OA.originalLanguageForMeta({ anilistId: 5 }) === 'ja' && OA.originalLanguageForMeta({ anilistId: 5, originalLanguage: 'zh' }) === 'zh' && OA.originalLanguageForMeta({}) === null);
+  ok('original language: TMDB find — a series takes the TV hit first, a film the film hit', OA.originalLanguageFromFind({ movie_results: [{ original_language: 'fr' }], tv_results: [{ original_language: 'ko' }] }, true) === 'ko' && OA.originalLanguageFromFind({ movie_results: [{ original_language: 'fr' }], tv_results: [{ original_language: 'ko' }] }, false) === 'fr' && OA.originalLanguageFromFind({ tv_results: [{ original_language: 'ko' }] }, false) === 'ko');
+  ok('audio order: remembered, original, then the list (no repeats)', JSON.stringify(OA.audioLanguageOrder(['en', 'ja'], 'ar', 'ja')) === '["ar","ja","en"]' && JSON.stringify(OA.audioLanguageOrder(['en'], null, null)) === '["en"]');
+  { let asked = 0; const get = async (u) => { asked++; return { status: 200, body: JSON.stringify({ movie_results: [{ original_language: 'ko' }] }), u }; };
+    const a = await OA.resolveOriginalLanguage({ imdbId: 'tt123' }, 'key', get); const b = await OA.resolveOriginalLanguage({ imdbId: 'tt123' }, 'key', get); const c = await OA.resolveOriginalLanguage({ imdbId: 'tt9' }, '', get);
+    ok('resolve: asked once by the IMDb id, kept; no key → none, nothing asked', a === 'ko' && b === 'ko' && asked === 1 && c === null, { a, b, c, asked }); }
   const A = await load('player/audioPreset.ts');
   ok('five presets: Normal, Voice boost, Night, Bass, Less bass', JSON.stringify(A.AUDIO_PRESETS) === '["normal","voice","night","bass","lessBass"]');
   ok('the graph: not for Normal at 100 %; for a preset, a boost, or another sound choice', !A.graphNeeded({ preset: 'normal', gain: 1, others: false }) && A.graphNeeded({ preset: 'night', gain: 1, others: false }) && A.graphNeeded({ preset: 'normal', gain: 1.2, others: false }) && A.graphNeeded({ preset: 'normal', gain: 1, others: true }));

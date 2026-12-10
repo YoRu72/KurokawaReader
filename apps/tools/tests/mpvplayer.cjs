@@ -16,14 +16,18 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   const errors = []; p.on('pageerror', (e) => { errors.push(e.message); console.log('STACK', e.stack.split('\n').slice(0, 4).join(' | ')); });
   const check = (w, ok) => { console.log(ok ? 'ok  ' : 'FAIL', w); if (!ok) errors.push(w); };
   await p.route(/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/main\/repo\/(.*)/, (r) => { const f = path.join(REPO, r.request().url().split('/main/repo/')[1].split('?')[0]); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: '' }); r.fulfill({ body: fs.readFileSync(f), contentType: 'text/plain', headers: { 'access-control-allow-origin': '*' } }); });
+  // (The title's original language — originalAudio.ts —: the metadata service says Korean for this IMDb id.)
+  let tmdbAsked = ''; await p.route(/api\.themoviedb\.org\/3\/find\//, (r) => { tmdbAsked = r.request().url(); r.fulfill({ body: JSON.stringify({ movie_results: [{ original_language: 'ko' }] }), contentType: 'application/json', headers: { 'access-control-allow-origin': '*' } }); });
   await p.addInitScript(() => {
     const listeners = {}; window.__emit = (ev, d) => (listeners[ev] || []).forEach((f) => f(d)); window.__calls = [];
-    const task = { id: 't1', kind: 'http', name: 'Film.mkv', source: { url: 'https://x/f.mkv' }, dir: '/sdcard/Download', state: 'done', done: 100, total: 100, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: 'Film.mkv', size: 100, done: 100, priority: 1 }], addedAt: Date.now(), engine: 'native' };
+    const task = { id: 't1', kind: 'http', name: 'Film.mkv', source: { url: 'https://x/f.mkv' }, dir: '/sdcard/Download', state: 'done', done: 100, total: 100, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: 'Film.mkv', size: 100, done: 100, priority: 1 }], addedAt: Date.now(), engine: 'native', meta: { imdbId: 'tt0000001' } };
     const plugin = new Proxy({
       addListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); return { remove: () => undefined }; },
       list: async () => ({ tasks: [task] }), defaultDir: async () => ({ dir: '/sdcard/Download' }),
       packStatus: async () => ({ python: { version: null, size: 0 }, ffmpeg: { version: '1', size: 1 }, mpv: { version: 'm1', size: 1 }, abi: 'arm64-v8a' }),
       mpvAvailable: async () => ({ available: true }),
+      // (The phone's own requests: only the metadata service's answered, through the page.)
+      httpRequest: async (o) => { if (!/themoviedb/.test(o.url)) return {}; const r = await fetch(o.url); return { status: r.status, body: await r.text(), headers: {} }; },
       mpvOpen: async (o) => { window.__calls.push(['open', o.url, o.options]); },
       mpvSet: async (o) => { window.__calls.push(['set', o.name, o.value]); }, mpvCommand: async (o) => { window.__calls.push(['cmd', ...o.args]); }, mpvClose: async () => { window.__calls.push(['close']); },
       localUrl: async (o) => ({ url: 'http://127.0.0.1:9/file?p=' + encodeURIComponent(o.path) }), streamUrl: async () => ({ url: 'http://127.0.0.1:9/t1/0' }),
@@ -32,7 +36,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
       mpvShot: async (o) => { window.__calls.push(['shot', o.name, o.subs]); if (window.__shotFail) throw new Error(window.__shotFail); return { name: o.name, uri: 'content://media/external/images/media/77', mime: /jpg$/.test(o.name) ? 'image/jpeg' : 'image/png' }; },
     }, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
     window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
-    if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1'); const st = JSON.parse(localStorage.getItem('kt.settings') || '{}'); st.playerWith = 'app'; st.subLangs = ['ar', 'en']; localStorage.setItem('kt.settings', JSON.stringify(st));
+    if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1'); const st = JSON.parse(localStorage.getItem('kt.settings') || '{}'); st.playerWith = 'app'; st.subLangs = ['ar', 'en']; st.pluginTmdbKey = 'k1'; localStorage.setItem('kt.settings', JSON.stringify(st)); localStorage.setItem('kt.player', JSON.stringify({ audioOriginal: true, audioLangs: ['en'] }));
   });
   await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForSelector('.task-card'); await p.click('.task-card button[aria-label="Play"]');
   await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary');   // (the player is built in: no add-on to fetch)
@@ -43,6 +47,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   let c = await calls(); const open = c.find((x) => x[0] === 'open'); console.log('open:', JSON.stringify(open));
   check('opened in mpv, by its path', open && /Film\.mkv$/.test(open[1]));
   check('the preferred subtitle languages handed to mpv', open && /ar,ara,en,eng/.test(open[2].slang));
+  check('«Original language first»: the title\'s original language (asked by its IMDb id with the key) before the reader\'s audio languages', open && /^ko,kor,en,eng/.test(open[2].alang) && /find\/tt0000001\?external_source=imdb_id&api_key=k1/.test(tmdbAsked));
   check('the page see-through while it plays', await p.evaluate(() => document.documentElement.classList.contains('kt-mpv-on')));
   // mpv says: loaded, 2 audio tracks, 2 subtitle tracks, 90 s long, playing at 12 s.
   await p.evaluate(() => { const e = window.__emit; e('mpv', { prop: 'duration', value: 90 }); e('mpv', { event: 'loaded' });
@@ -106,6 +111,15 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.screenshot({ path: process.env.SHOT_PAD || '/dev/null' }).catch(() => undefined);
   await p.click('.kt-shotpad .kt-fp-head button[aria-label="Close"]'); await p.waitForTimeout(100);
   check('the pad closes', !(await p.$('.kt-shotpad')));
+  // (A-B repeat: mpv's own ab-loop-a/-b, set from A and B and cleared; the page does not seek back itself.)
+  { const n0 = (await calls()).length; const at = (tm) => p.evaluate((x) => { window.__emit('mpv', { event: 'restart' }); window.__emit('mpv', { prop: 'time-pos', value: x }); }, tm);
+    await at(20); await p.waitForTimeout(250); await p.keyboard.press('a'); await at(25); await p.waitForTimeout(250); await p.keyboard.press('a'); await p.waitForTimeout(200);
+    let ab = (await calls()).slice(n0).filter((x) => x[0] === 'set' && /^ab-loop-/.test(x[1]));
+    check('A-B: mpv\'s ab-loop-a 20 and ab-loop-b 25', ab.some((x) => x[1] === 'ab-loop-a' && Number(x[2]) === 20) && ab.some((x) => x[1] === 'ab-loop-b' && Number(x[2]) === 25));
+    const n1 = (await calls()).length; await at(25.4); await p.waitForTimeout(300);
+    check('A-B: past B the page leaves the jump to mpv (no seek of its own)', !(await calls()).slice(n1).some((x) => x[0] === 'cmd' && x[1] === 'seek'));
+    await p.keyboard.press('a'); await p.waitForTimeout(200); ab = (await calls()).slice(n1).filter((x) => x[0] === 'set' && /^ab-loop-/.test(x[1]));
+    check('A-B off: both back to no', ab.some((x) => x[1] === 'ab-loop-a' && x[2] === 'no') && ab.some((x) => x[1] === 'ab-loop-b' && x[2] === 'no')); }
   await p.keyboard.press('Escape'); await p.waitForTimeout(300); c = await calls();
   check('closed: mpv let go, the page opaque again', c.some((x) => x[0] === 'close') && !(await p.evaluate(() => document.documentElement.classList.contains('kt-mpv-on'))));
   check('no page errors', errors.length === 0 || (console.log(errors), false));

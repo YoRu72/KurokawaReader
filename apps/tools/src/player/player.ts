@@ -365,7 +365,7 @@ export function openPlayer(src: PlayerSource): void {
     // (Nothing read while there is no video — the close's or a stream's new request emptied it: its 0 is not a place.)
     if (playerGone || video.readyState < 1) return;
     const d = video.duration || 0, c = video.currentTime;
-    if (abLoops && abA !== null && abB !== null && c >= abB) video.currentTime = abA;
+    if (mpv) syncMpvAb(); else if (abLoops && abA !== null && abB !== null && c >= abB) video.currentTime = abA;
     paintTime(c, d);
     S.drawSubs(c);
     if (Math.abs(c - lastSavedAt) >= 5 || c < lastSavedAt) { lastSavedAt = c; void import('./returnTo').then((r) => r.touchPlayerOpen()); keepPlace(key, placeAt(c, d), src); }
@@ -439,7 +439,7 @@ export function openPlayer(src: PlayerSource): void {
   const vis = chromeVis({ pc: pcUi, root, listen, playing: () => !video.paused, locked: () => locked, pip: () => root.classList.contains('kt-pip'),
     phoneMs: () => Math.max(1, getPrefs().controlsTimeout) * 1000, keyboardPauseShows: () => getPrefs().keyboardPauseShowsControls !== false,
     show: () => { const was = controlsOn; controlsOn = true; if (!was && !playerGone && video.readyState >= 1) { paintTime(); drawBuffer(); } if (!was) mpv?.timeRate(200); root.classList.remove('hide-ui'); skipH?.tick(video.currentTime); },
-    hide: () => { controlsOn = false; root.classList.add('hide-ui'); hidePreview(); skipH?.tick(video.currentTime); mpv?.timeRate(abLoops ? 200 : 500); } });
+    hide: () => { controlsOn = false; root.classList.add('hide-ui'); hidePreview(); skipH?.tick(video.currentTime); mpv?.timeRate(500); } });
   const showControls = () => vis.wake();
   /** (The timer never hides them while paused on a phone; a tap does — `byTap`.) */
   const hideControls = (byTap = false) => vis.hide(byTap);
@@ -741,7 +741,11 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- A/B, aspect, screenshot, pip, fullscreen
   function abPress() { if (abA === null) { abA = video.currentTime; flashText(`A ${fmtTime(abA)}`); } else if (abB === null) { const r = AB.setB(abMarks(), video.currentTime); if (!r.ok) { flashText(t('abBAfterA')); return; } abA = r.marks.a; abB = r.marks.b; abLoops = true; flashText(`A ${fmtTime(abA ?? 0)} · B ${fmtTime(abB ?? 0)}`); ctl.paint('ab'); } else { abA = abB = null; ctl.paint('ab'); flashText(t('abOff')); } drawMarks(); abStrip?.refresh(); }
+  // (A-B repeat on mpv: its own ab-loop-a/-b — the jump at B exact, never late —; the page's jump in onTime only for the <video>.)
+  let abSent = '';
+  function syncMpvAb() { if (!mpv) return; const on = abLoops && abA !== null && abB !== null; const k = on ? `${abA}|${abB}` : ''; if (k === abSent) return; abSent = k; mpv.set('ab-loop-a', on ? abA! : 'no'); mpv.set('ab-loop-b', on ? abB! : 'no'); }
   function drawMarks() {
+    syncMpvAb();
     const d = video.duration || 1; const a = bar.querySelector('.kt-mark.a') as HTMLElement, b = bar.querySelector('.kt-mark.b') as HTMLElement; a.hidden = abA === null; b.hidden = abB === null; if (abA !== null) a.style.insetInlineStart = `${(abA / d) * 100}%`; if (abB !== null) b.style.insetInlineStart = `${(abB / d) * 100}%`;
     const rg = bar.querySelector('.kt-abrange') as HTMLElement; rg.hidden = abA === null || abB === null; if (abA !== null && abB !== null) { rg.style.insetInlineStart = `${(abA / d) * 100}%`; rg.style.width = `${((abB - abA) / d) * 100}%`; }
     bar.querySelectorAll('.kt-bm').forEach((x) => x.remove()); if (video.duration) for (const m of marks) bar.append(h('i', { class: 'kt-bm', title: m.label, style: { insetInlineStart: `${(m.t / d) * 100}%` } }));
