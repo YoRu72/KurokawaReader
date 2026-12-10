@@ -91,6 +91,7 @@ const CUT = () => {
 };
 const DIGITS = (s) => String(s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 
+const bottomOrder = new Map();
 (async () => {
   const web = serve().listen(0); const port = web.address().port; const base = `http://127.0.0.1:${port}/`;
   const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
@@ -139,6 +140,11 @@ const DIGITS = (s) => String(s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩
       const ltrRun = await p.evaluate(() => { const q = (x) => document.querySelector(x).getBoundingClientRect(); const ic = (n) => (document.querySelector(`.kt-bottom [data-icon="${n}"]`) || document.querySelector(`.pcx-step[data-dir="${n === 'rewind' ? 'back' : 'forward'}"]`)).getBoundingClientRect().x; const k = document.querySelector('.kt-knob'); return { now: q('.kt-time').x, end: q('.kt-time.end').x, seek: q('.kt-seek').x, knob: q('.kt-knob').x, rw: ic('rewind'), pl: q('.kt-play').x, ff: ic('fastForward'), pt: document.querySelector('.kt-play').parentElement.dir }; });
       ok('seek row: elapsed label at the left, total at the right, thumb at the start (left), in every language', ltrRun.now < ltrRun.seek && ltrRun.end > ltrRun.seek && ltrRun.knob < ltrRun.seek + 30, ltrRun);
       ok('transport row: rewind, play, forward left to right in every language', ltrRun.rw < ltrRun.pl && ltrRun.pl < ltrRun.ff, ltrRun);
+      if (!pc) { // (the seek row and the button row under it: the same order in Arabic as in English, lock first)
+        const order = await p.evaluate(() => { const els = [...document.querySelectorAll('.kt-bottom :is(button, .kt-seek, .kt-time)')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.closest('[hidden]'); }); const rs = els.map((e) => ({ e, r: e.getBoundingClientRect() })); rs.sort((a, c) => (Math.abs(a.r.top - c.r.top) > 12 ? a.r.top - c.r.top : a.r.left - c.r.left)); return rs.map(({ e }) => e.dataset.tool || e.dataset.icon || e.className.split(' ')[0] + (e.classList.contains('end') ? '.end' : '')); });
+        if (lang === 'en') bottomOrder.set(W, order); else if (bottomOrder.has(W)) ok('phone: the seek row and the button row read in the same order as in English', JSON.stringify(order) === JSON.stringify(bottomOrder.get(W)), { en: bottomOrder.get(W), [lang]: order });
+        ok('phone: the lock button is the first of the button row', order[order.indexOf('kt-time.end') + 1] === 'lock', order);
+      }
       { const kb = await p.evaluate(() => { const v = document.querySelector('.kt-video'); v.currentTime = v.duration * 0.75; v.dispatchEvent(new Event('timeupdate')); return new Promise((r) => setTimeout(() => r(document.querySelector('.kt-knob').getBoundingClientRect().x), 300)); }); ok('the thumb moves right as the film advances (75% is right of 0%)', kb > ltrRun.knob + 50, [ltrRun.knob, kb]); await p.evaluate(() => { document.querySelector('.kt-video').currentTime = 0; }); await sleep(300); }
       const fit = await p.evaluate(() => { const row = document.querySelector('.kt-row.buttons, .kt-row.pcx-row'); const rr = row.getBoundingClientRect(); const out = [...row.querySelectorAll(':scope > *, .kt-tools > *, .kt-transport > *')].filter((c) => { const r = c.getBoundingClientRect(); return r.width && (r.right > rr.right + 0.5 || r.left < rr.left - 0.5); }).map((c) => c.getAttribute('aria-label') || c.className); const sc = [...document.querySelectorAll('.kt-tools')].filter((e) => e.scrollWidth > e.clientWidth + 1).length; return { out, sc, cs: getComputedStyle(document.querySelector('.kt-bottom .kt-tools')).overflowX }; });
       ok('the bottom row: no child partly outside it and no sideways scroller', !fit.out.length && !fit.sc && fit.cs !== 'auto' && fit.cs !== 'scroll', fit);

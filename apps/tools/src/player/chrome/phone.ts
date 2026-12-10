@@ -1,6 +1,6 @@
 // A phone's bars around the picture: the top bar (back, title, clock, the top tools, subtitles, audio, the batch's
 // files, More) and the bottom one (the seek row; lock, the transport, the volume, your own buttons, the bar's tools,
-// the tools grid and the screen's turn). Mirrored in Arabic but for the seek row and the transport.
+// the tools grid and the screen's turn). Mirrored in Arabic but for the seek row and the button row under it.
 import { h, icon, iconButton } from '../../ui/dom';
 import { t } from '../../i18n';
 import { getPrefs } from '../prefs';
@@ -53,7 +53,8 @@ export function phoneChrome(api: PlayerApi, ctl: Controls): Chrome {
   const bottom = h('div', { class: 'kt-bottom' },
     // (Playback runs left to right in every language, as on every player: elapsed at the left, the thumb moving right, rewind · play · forward in that order.)
     h('div', { class: 'kt-row', dir: 'ltr' }, timeNow, bar, timeEnd),
-    h('div', { class: 'kt-row buttons' }, lockBtn, h('span', { class: 'kt-transport', dir: 'ltr' }, src.playlist?.length ? iconButton('chevronLeft', t('previous'), () => api.neighbour(-1)) : null, iconButton('rewind', t('frameBack'), () => api.frameStep(-1)), playBtn, iconButton('fastForward', t('frameForward'), () => api.frameStep(1)), src.playlist?.length ? iconButton('chevronRight', t('next'), () => api.neighbour(1)) : nextEpBtn), volumeBox(api),
+    // (So is the button row: lock first, the tools after, the same order in Arabic as in English.)
+    h('div', { class: 'kt-row buttons', dir: 'ltr' }, lockBtn, h('span', { class: 'kt-transport', dir: 'ltr' }, src.playlist?.length ? iconButton('chevronLeft', t('previous'), () => api.neighbour(-1)) : null, iconButton('rewind', t('frameBack'), () => api.frameStep(-1)), playBtn, iconButton('fastForward', t('frameForward'), () => api.frameStep(1)), src.playlist?.length ? iconButton('chevronRight', t('next'), () => api.neighbour(1)) : nextEpBtn), volumeBox(api),
       h('span', { class: 'grow' }), customBox, toolBox, gridBtn, fsBtn));
   return { top, bottom, title, clock, seek: bar, timeNow, timeEnd, playBtn, nextEpBtn,
     drawTools: () => placeTools(ctl, api.root, toolBox, topToolBox, [gridBtn, fsBtn], lockBtn), drawCustom: () => drawCustomIn(customBox, api), paintFull: () => undefined };
