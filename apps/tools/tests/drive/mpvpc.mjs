@@ -78,6 +78,7 @@ export default async (a) => {
     return st;
   };
   await statsShot('m6-stats-' + lang);
+  console.log(`   sound: aid ${await get('aid')}, output ${await get('current-ao')}, codec ${await get('audio-codec-name')}`);
   const sv = await a.jsAsync('var done = arguments[arguments.length - 1], L = arguments[0]; var k = window.kurokawaTools; k.mpvShot({ name: "m7-frame-with-subtitles-" + L + ".png", subs: true }).then(function (w) { return k.mpvShot({ name: "m7-frame-video-only-" + L + ".png", subs: false }).then(function (v) { return k.mpvFrame({ subs: false, format: "png" }).then(function (f) { done({ w: w, v: v, frame: f.url.slice(0, 30), len: f.url.length }); }); }); }, function (e) { done({ error: String(e) }); });', lang);
   console.log('   frames saved by the shell: ' + JSON.stringify(sv));
   must(sv && sv.w && sv.v && /^data:image\/png;base64,/.test(sv.frame) && sv.len > 1000, 'the shell did not save the frames');
@@ -125,4 +126,14 @@ export default async (a) => {
   console.log('   closed: html.kt-mpv-on ' + onAfter + ', time-pos ' + tAfter);
   must(!onAfter && tAfter === null, 'closing the player did not let mpv go');
   screen('mpvpc-closed');
+  // (One episode after another: opened again in the same app three times — each to its first frame, then closed.)
+  for (let i = 1; i <= 3; i++) {
+    await toFiles();
+    await a.js('window.__mpvEv = []; window.kurokawaTools.onMpv(function (e) { window.__mpvEv.push(e); });');
+    await a.click(sel);
+    await a.wait('return document.documentElement.classList.contains("kt-mpv-on") && (window.__mpvEv || []).some(function (e) { return e.event === "restart"; })', 20000).catch(() => { throw new Error('reopen ' + i + ': no first frame'); });
+    const t = Number(await get('time-pos')); console.log(`   reopen ${i}: first frame, time-pos ${t}`);
+    await a.js('document.querySelector(".pcx-back").click();'); await a.sleep(1500);
+    must((await get('time-pos')) === null, 'reopen ' + i + ': closing did not let mpv go');
+  }
 };

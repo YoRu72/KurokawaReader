@@ -405,6 +405,11 @@ fn apply_pre_init(mpv: &Mpv, args: &OpenArgs, hwnd: isize) -> Result<(), String>
     let _ = mpv.set_option("background", "color");
     let _ = mpv.set_option("media-controls", "no");
 
+    // (Linux test path: the output named before init — with force-window=immediate mpv_initialize otherwise probes
+    // its own list, and under Xvfb's software GL lands on the SDL output, whose second start in one process never
+    // returns.)
+    #[cfg(target_os = "linux")]
+    set("vo", "x11");
     mpv.set_option_i64("wid", hwnd as i64).map_err(|e| format!("set wid={}: {}", hwnd, e))?;
     if cfg!(windows) && args.d3d11_flip && args.hdr_to_sdr {
         set("d3d11-flip", "no");
