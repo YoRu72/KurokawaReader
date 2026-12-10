@@ -11,6 +11,7 @@ import { mpvDecoding, openOptionsOnly, highBitrate, pcVideo } from './mpvOptions
 import { mpvSubProps } from './assStyle';
 import { phoneRows } from './subStyle';
 import { subPrefs } from './subPrefs';
+import { svpFor } from './svpRule';
 import type { PlayerSource } from './source';
 
 /** Two-letter language codes and the three-letter ones files often carry (mpv matches either). */
@@ -55,7 +56,9 @@ export function pcOpen(P: PlayerPrefs, anime = false): PcOpen | undefined {
   const sh = P.shaders ?? {}; const anyShader = !!P.anime4k || Object.values(sh).some((x) => x?.on);
   const shaderPlan = anyShader ? async () => { const st = (await (await import('../packs')).status().catch(() => null)) as { shaders?: { version: string | null; dir?: string } } | null; const dir = st?.shaders?.version ? st.shaders.dir : null; if (!dir) return null;
     return (await import('./shaderCatalog')).shaderPlan(dir, { anime4k: !!P.anime4k, anime4kMode: P.anime4kMode ?? 'A', anime4kTier: P.anime4kTier ?? 'hq', anime4kAnimeOnly: P.anime4kAnimeOnly !== false, shaders: sh, hdrToSdr: v.hdrToSdr, rtxHdr: v.rtxHdr }, !!anime); } : undefined;
-  return { ...v, lines: line ? [...v.lines, line] : v.lines, audioDevice: dev, windows, shaderPlan, cacheDir: (P.mpvCacheDir ?? '').trim() };
+  // (SVP — svp.ts —: its filter and the decoder it needs as this file's options, which win over the decoding ones.)
+  const svp = svpFor(P, anime);
+  return { ...v, lines: [...v.lines, ...(line ? [line] : []), ...(svp?.lines ?? [])], audioDevice: dev, windows, shaderPlan, cacheDir: (P.mpvCacheDir ?? '').trim(), ...(svp ? { svpOptions: svp.options, svp: true } : {}) };
 }
 /** The element the player drives: mpv's stand-in for a <video> (mpv.ts), or the web view's own. */
 export function makeVideo(src: PlayerSource, P: PlayerPrefs, key: string, before?: () => Promise<Record<string, string>>): { video: HTMLVideoElement; mpv: MpvControl | null } {

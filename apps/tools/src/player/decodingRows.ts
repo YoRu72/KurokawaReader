@@ -93,9 +93,12 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
   // (A computer, Windows with mpv inside the window: the shaders — shaderRows.ts, loaded when the page is drawn.)
   const shadersAt = h('div', { class: 'kt-shaders-at' });
   if (pc) void import('../packs').then((K) => { if (K.mpvPackHere()) void import('./shaderRows').then((m) => shadersAt.replaceChildren(m.shaderRows(rerender))); });
+  // (A computer: SVP motion smoothing — svpRows.ts, loaded when the page is drawn.)
+  const svpAt = h('div', { class: 'kt-svp-at' });
+  if (pc) void import('./svpRows').then((m) => { if (m.svpHere()) svpAt.replaceChildren(m.svpRows(rerender)); });
   return h('div', { class: 'kt-set-rows kt-dec-rows', 'data-plat': pc ? 'pc' : 'phone' },
     h('h4', null, t('decodingGroup')),
     ...(pc ? [h('p', { class: 'hint kt-dec-pc-hint' }, t('decodingPcHint'))] : []),
     ...rows,
-    h('div', { class: 'kt-dec-reset-row' }, reset), shadersAt);
+    h('div', { class: 'kt-dec-reset-row' }, reset), shadersAt, svpAt);
 }

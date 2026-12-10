@@ -10,7 +10,7 @@ import { refreshModeFor, type DisplayMode } from './mpvOptions';
 import { deskPlug, trackRect, type MpvRect } from './mpvDesk';
 
 export interface MpvTrack { id: number; type: 'video' | 'audio' | 'sub'; title?: string; lang?: string; codec?: string; selected: boolean; external?: boolean; default?: boolean; channels?: number; /** An added file's address (mpv's external-filename). */ file?: string; /** Its stream in the file (mpv's ff-index). */ ffIndex?: number }
-type Ev = { prop?: string; value?: unknown; event?: string; error?: string; log?: string };
+type Ev = { prop?: string; value?: unknown; event?: string; error?: string; log?: string; level?: string };
 type Plug = {
   mpvAvailable?(): Promise<{ available: boolean }>;
   /** (A computer's shell also takes the source's headers as they are — the user agent apart — and the reader's own
@@ -34,7 +34,7 @@ type Plug = {
   addListener(ev: 'mpv', fn: (e: Ev) => void): Promise<{ remove(): void }>;
 };
 /** (A computer) the shell's own open fields (mpvOptions.ts pcVideo); `lines` go before the reader's mpv.conf. */
-export interface PcOpen { hdrToSdr: boolean; /** SDR made brighter (inverse-tone-mapping): taken off again for an HDR source. */ sdrBoost?: boolean; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; shaders?: string[]; lines?: string[]; /** (shaderCatalog.ts) the chosen shaders and the options they need, read when the file opens. */ shaderPlan?: () => Promise<{ shaders: string[]; lines: string[] } | null>; /** The sound output ('' : the system's). */ audioDevice?: string; /** The playback cache's folder ('' : the app's). */ cacheDir?: string; windows?: boolean }
+export interface PcOpen { /** (SVP — svpRule.ts —) this file's options, over the decoding ones; on. */ svpOptions?: Record<string, string>; svp?: boolean; hdrToSdr: boolean; /** SDR made brighter (inverse-tone-mapping): taken off again for an HDR source. */ sdrBoost?: boolean; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; shaders?: string[]; lines?: string[]; /** (shaderCatalog.ts) the chosen shaders and the options they need, read when the file opens. */ shaderPlan?: () => Promise<{ shaders: string[]; lines: string[] } | null>; /** The sound output ('' : the system's). */ audioDevice?: string; /** The playback cache's folder ('' : the app's). */ cacheDir?: string; windows?: boolean }
 /** The phone's plugin, or a computer's shell (mpvDesk.ts: the same methods). */
 const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null; return p?.mpvAvailable ? p : deskPlug(); };
 
@@ -88,7 +88,7 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
   /** A seek asked by the page and not finished yet (mpv's «restart» ends it): its target, and when it was asked. */
   let seekTo: number | null = null, seekAt = 0;
   let time = 0, duration = NaN, paused = true, speed = opts.speed ?? 1, volume = 1, muted = false, ended = false, cache = 0, w = 0, h = 0, ready = 0, waiting = false, seeking = false;
-  let error: { code: number; message: string } | null = null; let tracks: MpvTrack[] = []; let tracksKnown = false; let sidNow = 0; let subTextNow = ''; let secNow = 0; let lastTime = 0; let rateNow = 200; let loaded = false; const trackFns: (() => void)[] = [];
+  let error: { code: number; message: string } | null = null; let tracks: MpvTrack[] = []; let tracksKnown = false; let sidNow = 0; let subTextNow = ''; let svpGone = false; let secNow = 0; let lastTime = 0; let rateNow = 200; let loaded = false; const trackFns: (() => void)[] = [];
   const fire = (type: string) => el.dispatchEvent(new Event(type));
   const set = (name: string, value: string | number | boolean) => { void p.mpvSet({ name, value: typeof value === 'boolean' ? (value ? 'yes' : 'no') : String(value) }).catch(() => undefined); };
   const command = (...args: string[]) => { void p.mpvCommand({ args }).catch(() => undefined); };
@@ -115,7 +115,10 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
     } catch { /* the screen keeps its rate */ }
   };
   const onEv = (e: Ev) => {
-    if (e.log) { keepLog(e.log); return; }
+    if (e.log) { keepLog(e.log);
+      // (SVP's filter could not start: taken off, the video plays on without smoothing, and the reader told once.)
+      if (opts.pc?.svp && !svpGone) void import('./svpRule').then((R) => { if (svpGone || !R.svpFailed(e.log!, e.level)) return; svpGone = true; command('vf', 'remove', `@${R.SVP_LABEL}`); window.dispatchEvent(new CustomEvent('kt-svp-failed')); });
+      return; }
     if (e.error) { error = { code: 4, message: e.error === 'persistent-event-errors' ? t('mpvNoResponse') : e.error }; fire('error'); return; }
     if (e.event === 'loaded') { rects?.force(); if (!loaded && opts.pc) void import('./mpvAudioOut').then((a) => { if (closed || audioOut) return; audioOut = a.watchAudioOut(control, { device: opts.pc?.audioDevice ?? '', windows: !!opts.pc?.windows, live: () => loaded && !closed }); if (devList !== null) audioOut.devicesChanged(devList); }).catch(() => undefined);
       // (SDR made brighter toward HDR: never an HDR source — its PQ / HLG read once the decoder says it.)
@@ -239,7 +242,7 @@ export function mpvVideo(url: string, opts: { /** (A computer) the reader's own 
   const desk = !(ktPlugin() as unknown as Plug | null)?.mpvAvailable; const hdrs = opts.headers && Object.keys(opts.headers).length ? opts.headers : undefined;
   if (hdrs && !desk) o['http-header-fields'] = Object.entries(hdrs).map(([k, v]) => `${k}: ${v.replace(/,/g, '\\,')}`).join(',');
   Object.assign(o, opts.extra ?? {});
-  const pc = opts.pc;
+  const pc = opts.pc; for (const [k, v] of Object.entries(pc?.svpOptions ?? {})) o[k] = v;
   // (The shaders chosen — shaderCatalog.ts, from the shaders pack's folder —: their list, and the options they need before the reader's mpv.conf.)
   const moreOf = (plan: { shaders: string[]; lines: string[] } | null) => { const conf = [...(pc?.lines ?? []), ...(plan?.lines ?? []), ...(opts.conf?.trim() ? [opts.conf] : [])].join('\n'); const shaders = [...(pc?.shaders ?? []), ...(plan?.shaders ?? [])]; return desk ? { ...(hdrs ? { headers: hdrs } : {}), ...(conf ? { extra: conf } : {}), ...(opts.highBitrate ? { highBitrate: true } : {}),
     ...(pc ? { ...(pc.cacheDir ? { cacheDir: pc.cacheDir } : {}), hdrToSdr: pc.hdrToSdr, rtxHdr: pc.rtxHdr, rtxVsr: pc.rtxVsr, d3d11Flip: pc.d3d11Flip, ...(shaders.length ? { shaders } : {}) } : {}) } : {}; };

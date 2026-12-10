@@ -88,6 +88,7 @@ mod vtselftest;
 mod screencap;
 mod screentr;
 mod subpop;
+mod svp;
 // (Stage P9: the hand-over from the Electron build — its reading half, the engine's files carried before aria2c starts,
 // CI's hand-over check (KTH_SELFTEST); kt-core's handoverlogic.rs decides.)
 mod handover;
@@ -149,6 +150,8 @@ fn main() {
     if let Some(code) = batreport::run_cli() {
         std::process::exit(code);
     }
+    // (SVP, when the user installed it: VapourSynth's script library made known to mpv before any player starts — svp.rs.)
+    svp::prime_svp_env();
     let mut builder = tauri::Builder::default();
     // (Stage P6: a second launch hands its magnets, links and .torrent files to this window and ends — main.cjs's
     // requestSingleInstanceLock / second-instance. Registered first, as the plugin asks; on Linux only with a D-Bus
@@ -334,6 +337,10 @@ fn main() {
             vtselftest::kt_selftest_vt,
             // (Screen translator.)
             screentr::kt_screen_config,
+            svp::kt_svp_status,
+            svp::kt_svp_launch,
+            svp::kt_svp_ensure_running,
+            svp::kt_svp_apply,
             subpop::kt_subpop_open,
             subpop::kt_subpop_close,
             subpop::kt_subpop_push,

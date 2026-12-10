@@ -445,6 +445,12 @@
     onSubpopCue: function (cb) { return subscribe('kt:subpopCue', cb); },
     onSubpopReady: function (cb) { return subscribe('kt:subpopReady', cb); },
     onSubpopClosed: function (cb) { return subscribe('kt:subpopClosed', cb); },
+    /* SVP motion smoothing (src-tauri/src/svp.rs): svpStatus() → { supported, reason, installed, ready, loadable, loadError,
+       linux }; svpLaunch(); svpEnsureRunning() → true when SVP Manager was started; svpApply({ target }) → the script's path. */
+    svpStatus: function () { return call('kt_svp_status'); },
+    svpLaunch: function () { return call('kt_svp_launch'); },
+    svpEnsureRunning: function () { return call('kt_svp_ensure_running'); },
+    svpApply: function (o) { return call('kt_svp_apply', { o: obj(o) }); },
     /* 0.21, device battery (this shell's own; src-tauri/src/battery.rs over apps/tools/core/kt-battery, GPL-3.0-or-later):
        batteryList() → { available, reason?, now, devices: [{ key, name, kind, brand, connection, source, vid, pid,
        merged, status, reading, lastGood, checkedAt }], settings, system: { autostart: 'yes' | 'notYet', tray } } (the

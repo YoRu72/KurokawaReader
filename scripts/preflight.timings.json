@@ -575,6 +575,7 @@
     "fontnetpcwin.cjs": 15,
     "fontnetlive.cjs": 45,
     "subfallback.cjs": 2,
-    "subpop.cjs": 25
+    "subpop.cjs": 25,
+    "svp.cjs": 30
   }
 }

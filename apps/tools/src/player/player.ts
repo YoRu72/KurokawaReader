@@ -121,6 +121,9 @@ export function openPlayer(src: PlayerSource): void {
   // (A computer: the volume and speed cards at the top, the held speed's pill — pc/hud.ts —; its menus by their buttons.)
   const hud = pcUi ? pcHud(root) : null;
   // (The gestures' indicators: the swipe-seek card, the double-tap ovals, the held speed's pill — phone/hud.ts.)
+  // (SVP's filter could not start — mpv.ts —: said once; mpv plays on without smoothing. While it runs SVP Manager is needed.)
+  listen(window, 'kt-svp-failed', () => flashText(t('svpFailedToast'), true));
+  if (mpv && getPrefs().svp) void (window as unknown as { kurokawaTools?: { svpEnsureRunning?(): Promise<boolean> } }).kurokawaTools?.svpEnsureRunning?.().catch(() => undefined);
   const phHud = phoneHud(root, () => getPrefs().doubleTapArea / 100); offs.push(() => phHud.dispose());
   const anchorOf = (id: string): HTMLElement | null => [...root.querySelectorAll<HTMLElement>(`.kt-top [data-ctl="${id}"], .kt-bottom [data-ctl="${id}"]`)].find((b) => !b.classList.contains('pcx-out')) ?? null;
   /** The speed now shown: a computer's card, a phone's flash. */
