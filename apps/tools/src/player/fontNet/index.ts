@@ -8,7 +8,7 @@
 import { covers, fetchFrom, isVariable, verifyDownload, type FetchOutcome, type FetchResult, type Net } from './fetcher';
 import { makeQueue, realClock, localKeep, type Clock, type Keep, type Queue } from './queue';
 import { makeStore, type Store } from './store';
-import { arabicRuns, isBlocked, normFamily, missingFor, subsetsFor, subsetsOfFamily } from './normalise';
+import { arabicRuns, drawsText, isBlocked, normFamily, missingFor, subsetsFor, subsetsOfFamily } from './normalise';
 import { bundledTwinOf, twinOf } from './twins';
 import { SOURCES } from './sources';
 import type { Licence, SourceDef } from './source';
@@ -384,7 +384,8 @@ async function wanted(input: string[] | string): Promise<string[] | null> {
   if (!namesReady) { prefsNow = await onlinePrefs(); namesReady = import('../fonts').then((F) => { D().familyNames = F.familyNames; }); }
   await namesReady;
   if (!D().prefs().enabled) return null;
-  const fams = typeof input === 'string' ? await D().missing(input) : input;
+  // (From a subtitle: only the families its lines draw text in — a style no line uses is never asked.)
+  const fams = typeof input === 'string' ? (await D().missing(input)).filter((f) => drawsText(input, f) !== false) : input;
   const uniq: string[] = []; const seen = new Set<string>(); for (const f of fams) { const k = normFamily(f); if (k && !seen.has(k)) { seen.add(k); uniq.push(f); } }
   return uniq;
 }
