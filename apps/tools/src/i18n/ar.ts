@@ -6075,5 +6075,12 @@ export const ar: Partial<Strings> = {
   apAdd: "أضِف",
   apAddedPlanning: "أُضيف إلى «أنوي مشاهدته»",
   apNothingShared: "لا عناوين مشتركة",
+  apActWatchedMany: "شاهد الحلقات {ep} من {title}",
+  apActRewatchedMany: "أعاد مشاهدة الحلقات {ep} من {title}",
+  apNoFavAnime: "لا أنمي مفضّل بعد",
+  apNoFavChars: "لا شخصيات مفضّلة بعد",
+  apNoFavStaff: "لا أحد من الطاقم في المفضّلة بعد",
+  apNoFavStudios: "لا استوديوهات مفضّلة بعد",
+  apNoFavHint: "انقر القلب في صفحته على AniList لإضافته.",
   // (/AniList profiles)
 };

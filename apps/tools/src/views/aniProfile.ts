@@ -134,7 +134,7 @@ function profilePage(q?: string): View {
   }
   const mini = h('div', { class: 'ap-mini' }); v.append(mini, body);
   let section: Section = (SECTIONS.find((s) => s[0] === secRaw)?.[0]) ?? 'overview';
-  let built: { hero: HTMLElement; tabs: HTMLElement; side: HTMLElement | null; sec: HTMLElement; bio: HTMLElement } | null = null;
+  let built: { hero: HTMLElement; tabs: HTMLElement; side: HTMLElement | null; sec: HTMLElement } | null = null;
   let user: P.PUser | null = null; let secScope = scope(); let io: IntersectionObserver | null = null;
   v.dispose = () => { sc.stop(); secScope.stop(); io?.disconnect(); };
   const ctx = (): Ctx => ({ me, user: user!, pc, signal: secScope.next(), go: (s, sub) => open(s, sub), refresh: () => load() });
@@ -179,15 +179,15 @@ function profilePage(q?: string): View {
     if (pc) {
       const acts = me ? [h('button', { type: 'button', class: 'btn', onclick: () => void openExternal(`${SITE}/settings`) }, icon('pencil'), t('apEdit')), h('button', { type: 'button', class: 'ap-round flat', 'aria-label': t('apFindUser'), onclick: () => openFindUser() }, icon('search')), h('button', { type: 'button', class: 'ap-round flat', 'aria-label': t('apNotifications'), onclick: (e: Event) => openNotifications(e.currentTarget as HTMLElement) }, icon('bell'))]
         : [followBtn(u), ...(al.linked() ? [h('button', { type: 'button', class: 'btn ap-btn-out', onclick: () => navigate(`/anime?tab=compare&q=${encodeURIComponent(u.name)}`) }, icon('swap'), t('apCompare'))] : []), h('button', { type: 'button', class: 'ap-round flat', 'aria-label': t('apMore'), 'aria-haspopup': 'menu', onclick: (e: Event) => moreMenu(u, e) }, icon('more'))];
-      return h('div', { class: 'ap-hero' }, banner, h('div', { class: 'ap-hero-top' }, back), h('div', { class: 'ap-id' }, ava(u), h('div', { class: 'ap-idtext' }, name, h('div', { class: 'ap-figline' }, ...figs.map(([n, l]) => h('span', null, h('b', null, n), ' ', l)))), h('div', { class: 'ap-pcacts' }, ...acts)));
+      return h('div', { class: 'ap-hero' }, banner, h('div', { class: 'ap-hero-top' }, back), h('div', { class: 'ap-id' }, ava(u), h('div', { class: 'ap-idtext' }, name, h('div', { class: 'ap-figline' }, ...figs.map(([n, l]) => h('span', null, h('b', null, n), ' ', l))), bioEl(u)), h('div', { class: 'ap-pcacts' }, ...acts)));
     }
     const acts = me ? [h('button', { type: 'button', class: 'btn on', onclick: () => void openExternal(`${SITE}/settings`) }, icon('pencil'), t('apEdit')), h('button', { type: 'button', class: 'btn out', onclick: () => void openExternal(u.url) }, icon('external'), t('apOpenOnAniList'))]
       : [followBtn(u), al.linked() ? h('button', { type: 'button', class: 'btn out', onclick: () => navigate(`/anime?tab=compare&q=${encodeURIComponent(u.name)}`) }, icon('swap'), t('apCompare')) : h('button', { type: 'button', class: 'btn out', onclick: () => void openExternal(u.url) }, icon('external'), t('apOpenOnAniList'))];
-    return h('div', { class: 'ap-hero' }, banner, h('div', { class: 'ap-hero-top' }, back, h('span', { class: 'sp' }), ...tools), h('div', { class: 'ap-id' }, ava(u), name),
+    return h('div', { class: 'ap-hero' }, banner, h('div', { class: 'ap-hero-top' }, back, h('span', { class: 'sp' }), ...tools), h('div', { class: 'ap-id' }, ava(u), name), bioEl(u),
       h('div', { class: 'ap-figs' }, ...figs.map(([n, l]) => h('div', { class: 'ap-fig' }, h('b', null, n), h('small', null, l)))),
-      bioEl(u), h('div', { class: 'ap-acts' }, ...acts));
+      h('div', { class: 'ap-acts' }, ...acts));
   };
-  const bioEl = (u: P.PUser): HTMLElement => { const text = P.plain(u.about); if (!text) return h('div'); const p = h('div', { class: 'ap-bio-text', dir: 'auto' }, text); return h('div', { class: 'ap-bio' }, ...clampable(p, t('apShowMore'), t('apShowLess'), pc ? 6 : 2)); };
+  const bioEl = (u: P.PUser): HTMLElement => { const text = P.plain(u.about); if (!text) return h('div'); const p = h('div', { class: 'ap-bio-text', dir: 'auto' }, text); return h('div', { class: 'ap-bio' }, ...clampable(p, t('apShowMore'), t('apShowLess'), 2)); };
   const miniBar = (u: P.PUser) => mini.replaceChildren(h('div', null, h('button', { type: 'button', class: 'ap-round flat back', 'aria-label': t('back'), onclick: () => goBack('/anime') }, icon('back')), ava(u), h('b', null, bidi(u.name)),
     me ? h('button', { type: 'button', class: 'ap-round flat', 'aria-label': t('apEdit'), onclick: () => void openExternal(`${SITE}/settings`) }, icon('pencil')) : followBtn(u)));
   const build = (u: P.PUser, box: HTMLElement) => {
@@ -196,10 +196,9 @@ function profilePage(q?: string): View {
     // (← → between the tabs, as a tab row is walked.)
     tabs.addEventListener('keydown', (e) => { const all = [...tabs.querySelectorAll<HTMLElement>('[role=tab]')]; const i = all.indexOf(document.activeElement as HTMLElement); if (i < 0) return; const rtl = document.documentElement.dir === 'rtl'; const d = e.key === 'ArrowRight' ? (rtl ? -1 : 1) : e.key === 'ArrowLeft' ? (rtl ? 1 : -1) : 0; if (!d) return; e.preventDefault(); const n = all[(i + d + all.length) % all.length]; n.focus(); n.click(); });
     const sec = h('section', { class: 'ap-sec', id: 'ap-sec', role: pc ? 'region' : 'tabpanel', tabindex: '-1' });
-    const bio = bioEl(u);
-    const side = pc ? h('nav', { class: 'ap-side', 'aria-label': t('apSections') }, ...SECTIONS.map(([k, key, i]) => h('button', { type: 'button', class: 'ap-side-item', 'data-sec': k, onclick: () => open(k) }, ic(i), t(key as 'apOverview'))), bio) : null;
+    const side = pc ? h('nav', { class: 'ap-side', 'aria-label': t('apSections') }, ...SECTIONS.map(([k, key, i]) => h('button', { type: 'button', class: 'ap-side-item', 'data-sec': k, onclick: () => open(k) }, ic(i), t(key as 'apOverview')))) : null;
     const he = hero(u);
-    built = { hero: he, tabs, side, sec, bio };
+    built = { hero: he, tabs, side, sec };
     box.replaceChildren(he, tabs, pc ? h('div', { class: 'ap-main' }, side!, sec) : sec);
     if (!pc) {
       miniBar(u);
@@ -233,18 +232,21 @@ function recent(u: P.PUser): void {
 const block = (title: string, see: (() => void) | null, ...kids: (HTMLElement | null)[]) => h('div', { class: 'ap-block ap-card' }, h('div', { class: 'ap-block-h' }, h('h2', null, title), see ? h('button', { type: 'button', class: 'see', onclick: see }, t('apSeeAll')) : null), ...kids);
 /** One line of what someone did: «watched episode 5 of …», «completed …», «plans to watch …». */
 export function actLine(a: P.PActivity): (string | HTMLElement)[] {
-  const title = bidi(a.media?.title ?? ''); const s = (a.status ?? '').toLowerCase();
+  const title = h('b', null, bidi(a.media?.title ?? '')); const s = (a.status ?? '').toLowerCase();
+  // (AniList writes a span as «1 - 2»: «episodes 1–2».)
+  const ep = (a.progress ?? '').replace(/\s*-\s*/g, '–'); const many = ep.includes('–');
   const parts = (key: Parameters<typeof t>[0], vars?: Record<string, string>) => { const txt = t(key, vars); const [x, y] = txt.split('{title}'); return y === undefined ? [txt, ' ', title] : [x, title, y]; };
-  if (/watched episode/.test(s)) return parts(/rewatched/.test(s) ? 'apActRewatched' : 'apActWatched', { ep: a.progress ?? '' });
+  if (/watched episode/.test(s)) return parts(/rewatched/.test(s) ? (many ? 'apActRewatchedMany' : 'apActRewatched') : many ? 'apActWatchedMany' : 'apActWatched', { ep });
   if (/completed/.test(s)) return parts('apActCompleted');
   if (/plans to watch/.test(s)) return parts('apActPlans');
   if (/dropped/.test(s)) return parts('apActDropped');
   if (/paused/.test(s)) return parts('apActPaused');
   return [a.status ?? '', ' ', title];
 }
-export function genreBar(genres: P.Stats['genres'], max = 6): HTMLElement {
+// (The five largest in colour, the rest of the bar left as its track.)
+export function genreBar(genres: P.Stats['genres'], max = 5): HTMLElement {
   const top = genres.slice(0, max); const total = genres.reduce((s, g) => s + g.count, 0) || 1;
-  return h('div', { class: 'ap-genres' }, h('div', { class: 'bar', role: 'img', 'aria-label': top.map((g) => `${g.genre} ${Math.round((g.count / total) * 100)}%`).join(', ') }, ...top.map((g, i) => h('i', { class: `ap-c${i % 6}`, style: { flex: String(g.count) } }))),
+  return h('div', { class: 'ap-genres' }, h('div', { class: 'bar', role: 'img', 'aria-label': top.map((g) => `${g.genre} ${Math.round((g.count / total) * 100)}%`).join(', ') }, ...top.map((g, i) => h('i', { class: `ap-c${i % 6}`, style: { width: `${(g.count / total) * 100}%`, flex: '0 0 auto' } }))),
     h('div', { class: 'ap-legend' }, ...top.slice(0, 4).map((g, i) => h('span', null, h('i', { class: `ap-c${i}` }), bidi(g.genre), h('b', null, `${Math.round((g.count / total) * 100)}%`)))));
 }
 function overview(c: Ctx, host: HTMLElement): void {
@@ -259,5 +261,5 @@ function overview(c: Ctx, host: HTMLElement): void {
     show: (v, box) => box.replaceChildren(...(v.items.length ? v.items.slice(0, c.pc ? 4 : 3).map((a) => h('div', { class: 'ap-act-row' }, a.media ? cover(a.media) : ava(a.user), h('div', null, h('p', null, h('b', null, bidi(a.user.name)), ' ', ...(a.kind === 'list' ? actLine(a) : [h('span', { dir: 'auto' }, P.plain(a.text).slice(0, 140))])), h('small', null, ago(a.createdAt))))) : [h('p', { class: 'ap-empty' }, t('apNoActivity'))])) });
   netLoad<P.PLists>({ host: watchHost, signal: c.signal, key: P.listKey(u.id), ask: (net) => P.userList(u.id, net),
     show: (l, box) => { const cur = Object.values(l.entries).filter((e) => e.status === 'CURRENT' || e.status === 'REPEATING').sort((a, b) => b.updatedAt - a.updatedAt).slice(0, c.pc ? 6 : 4);
-      box.replaceChildren(...(cur.length ? cur.map((e) => h('button', { type: 'button', class: 'ap-watch', onclick: () => navigate(`/anime/${e.media.id}`) }, cover(e.media), h('div', null, h('b', null, bidi(e.media.title)), h('small', { class: 'ap-time' }, `${num(e.progress)}${e.media.episodes ? ` / ${num(e.media.episodes)}` : ''}`), h('div', { class: 'ap-prog' }, h('i', { style: { width: `${e.media.episodes ? Math.min(100, (e.progress / e.media.episodes) * 100) : 0}%` } }))))) : [h('p', { class: 'ap-empty' }, t('apNothingWatching'))])); } });
+      box.replaceChildren(...(cur.length ? cur.map((e) => h('button', { type: 'button', class: 'ap-watch', onclick: () => navigate(`/anime/${e.media.id}`) }, cover(e.media), h('div', null, h('b', null, bidi(e.media.title)), h('small', { class: 'ap-time' }, `${num(e.progress)} / ${e.media.episodes ? num(e.media.episodes) : '?'}`), h('div', { class: 'ap-prog' }, h('i', { style: { width: `${e.media.episodes ? Math.min(100, (e.progress / e.media.episodes) * 100) : 0}%` } }))))) : [h('p', { class: 'ap-empty' }, t('apNothingWatching'))])); } });
 }

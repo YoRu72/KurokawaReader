@@ -50,8 +50,12 @@ export function activityCard(a: P.PActivity, opts: { onUser?: boolean } = {}): H
     writer = h('div', { class: 'apa-write' }, inp, h('button', { type: 'button', class: 'btn ap-follow', onclick: send }, ic('send'), t('apSend')));
     card.append(writer); reply.setAttribute('aria-expanded', 'true'); inp.focus();
   } }, t('apReply'));
-  const bar = h('div', { class: 'apa-bar' }, likeBtn(a.likes, a.liked, (on) => like({ k: 'like', id: a.id, on })), count, h('span', { class: 'sp' }), al.linked() ? reply : null);
-  const card = h('article', { class: 'apa-card' }, head, a.kind === 'text' ? postText(a.text ?? '') : null, bar, replies);
+  const lk = likeBtn(a.likes, a.liked, (on) => like({ k: 'like', id: a.id, on }));
+  // (A list update: one line with its like at the end; its replies, if any, under it. A post: the whole bar.)
+  const compact = a.kind === 'list' && !a.replyCount;
+  if (compact) head.append(lk);
+  const bar = compact ? null : h('div', { class: 'apa-bar' }, lk, count, h('span', { class: 'sp' }), al.linked() ? reply : null);
+  const card = h('article', { class: 'apa-card' + (compact ? ' compact' : '') }, head, a.kind === 'text' ? postText(a.text ?? '') : null, bar, replies);
   void opts;
   return card;
 }
@@ -101,7 +105,7 @@ export function socialSection(c: Ctx, host: HTMLElement): void {
   host.replaceChildren(box);
   netLoad<P.PSocial>({ host: box, signal: c.signal, key: P.socKey(u.id), ask: (net) => P.social(u.id, net), show: (s, b) => {
     const list = (xs: P.PSocialUser[]) => (xs.length ? h('div', { role: 'list' }, ...xs.map((x) => { const r = userRow(x, followBtnFor(x)); r.setAttribute('role', 'listitem'); return r; })) : h('p', { class: 'ap-empty' }, t('apNoUsers')));
-    if (c.pc) { b.replaceChildren(h('div', { class: 'ap-soc-cols' }, h('section', null, h('h2', null, t('apFollowing'), ' ', h('span', { class: 'apl-n' }, num(s.nFollowing))), list(s.following)), h('section', null, h('h2', null, t('apFollowers'), ' ', h('span', { class: 'apl-n' }, num(s.nFollowers))), list(s.followers)))); return; }
+    if (c.pc) { b.replaceChildren(h('div', { class: 'aps-tabs', 'aria-hidden': 'true' }, h('span', { class: 'chip on' }, t('apFollowing'), h('span', { class: 'apl-n' }, num(s.nFollowing))), h('span', { class: 'chip' }, t('apFollowers'), h('span', { class: 'apl-n' }, num(s.nFollowers)))), h('div', { class: 'ap-soc-cols' }, h('section', null, h('h2', null, t('apFollowing')), list(s.following)), h('section', null, h('h2', null, t('apFollowers')), list(s.followers)))); return; }
     const draw = () => b.replaceChildren(h('div', { class: 'aps-tabs', role: 'tablist' }, ...([['following', t('apFollowing'), s.nFollowing], ['followers', t('apFollowers'), s.nFollowers]] as const).map(([k, l, n]) => h('button', { type: 'button', role: 'tab', class: 'chip' + (tab === k ? ' on' : ''), 'aria-selected': String(tab === k), onclick: () => { tab = k; draw(); } }, l, h('span', { class: 'apl-n' }, num(n))))), list(tab === 'following' ? s.following : s.followers));
     draw();
   } });

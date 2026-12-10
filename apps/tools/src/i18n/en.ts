@@ -6080,6 +6080,13 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   apAdd: "Add",
   apAddedPlanning: "Added to Planning",
   apNothingShared: "No titles in common",
+  apActWatchedMany: "watched episodes {ep} of {title}",
+  apActRewatchedMany: "rewatched episodes {ep} of {title}",
+  apNoFavAnime: "No favourite anime yet",
+  apNoFavChars: "No favourite characters yet",
+  apNoFavStaff: "No favourite staff yet",
+  apNoFavStudios: "No favourite studios yet",
+  apNoFavHint: "Tap the heart on its page on AniList to add one.",
   // (/AniList profiles)
 } as const;
 

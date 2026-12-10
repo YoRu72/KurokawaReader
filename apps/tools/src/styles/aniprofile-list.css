@@ -1,5 +1,5 @@
 /* AniList profiles: the list and the entry editor (views/aniProfileList.ts). */
-.apl-tabs { padding: 4px 0 8px; margin: 0; }
+.apl-tabs { padding: 4px 0 8px; margin: 0; flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; }
 .apl-tabs .chip { height: 36px; padding: 0 12px; }
 .apl-n { font-size: 12px; color: var(--md-on-surface-dim); font-weight: 500; }
 .apl-tools { display: flex; gap: 8px; align-items: center; padding: 4px 0 10px; }
@@ -34,7 +34,7 @@
 .apl-table td { padding: 4px 8px; border-bottom: 1px solid color-mix(in srgb, var(--ap-line) 60%, transparent); white-space: nowrap; }
 .apl-table td.ti, .apl-table th.ti { width: 46%; white-space: normal; }
 .apl-table .apl-open { padding: 4px 0; gap: 10px; font-weight: 550; }
-.apl-table .ap-cover { width: 28px; border-radius: 6px; }
+.apl-table .ap-cover { width: 34px; border-radius: 6px; }
 .apl-table tbody tr:hover { background: var(--md-surface-container-low); }
 .apl-table .apl-edit { width: 34px; height: 34px; }
 .apl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 16px 12px; }

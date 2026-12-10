@@ -5002,5 +5002,12 @@ export const zh: Partial<Strings> = {
   apAdd: "添加",
   apAddedPlanning: "已加入计划观看",
   apNothingShared: "没有共同作品",
+  apActWatchedMany: "看了 {title} 第 {ep} 集",
+  apActRewatchedMany: "重看了 {title} 第 {ep} 集",
+  apNoFavAnime: "暂无收藏的动画",
+  apNoFavChars: "暂无收藏的角色",
+  apNoFavStaff: "暂无收藏的制作人员",
+  apNoFavStudios: "暂无收藏的工作室",
+  apNoFavHint: "在 AniList 的页面上点按爱心即可添加。",
   // (/AniList profiles)
 };

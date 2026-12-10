@@ -5002,5 +5002,12 @@ export const ja: Partial<Strings> = {
   apAdd: "追加",
   apAddedPlanning: "「見たい」に追加しました",
   apNothingShared: "共通の作品はありません",
+  apActWatchedMany: "{title} の第{ep}話を見ました",
+  apActRewatchedMany: "{title} の第{ep}話を見直しました",
+  apNoFavAnime: "お気に入りのアニメはまだありません",
+  apNoFavChars: "お気に入りのキャラクターはまだいません",
+  apNoFavStaff: "お気に入りのスタッフはまだいません",
+  apNoFavStudios: "お気に入りのスタジオはまだありません",
+  apNoFavHint: "AniList のページでハートをタップすると追加できます。",
   // (/AniList profiles)
 };

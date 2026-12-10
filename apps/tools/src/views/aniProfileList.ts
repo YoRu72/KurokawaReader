@@ -19,7 +19,7 @@ const FORMATS = ['TV', 'TV_SHORT', 'MOVIE', 'SPECIAL', 'OVA', 'ONA', 'MUSIC'];
 const dnum = (d?: al.AlDate) => (d?.year ? d.year * 10000 + (d.month ?? 0) * 100 + (d.day ?? 0) : 0);
 const pref = <T extends string>(k: string, d: T): T => (localStorage.getItem(k) as T | null) ?? d;
 const setPref = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* full */ } };
-const outOfEl = () => { const o = P.outOf(); return o ? h('small', null, `/ ${o}`) : null; };
+const outOfEl = () => { const o = P.outOf(); return o ? h('small', { dir: 'ltr' }, `/ ${o}`) : null; };
 
 export function listSection(c: Ctx, host: HTMLElement): void {
   const u = c.user; const own = c.me;
@@ -55,7 +55,7 @@ export function listSection(c: Ctx, host: HTMLElement): void {
     const k = key[sort]; es.sort((a, b) => { const x = k(a), y = k(b); const r = typeof x === 'string' ? x.localeCompare(y as string) : (x as number) - (y as number); return (desc ? -r : r) || a.media.title.localeCompare(b.media.title); });
     return es;
   };
-  const prog = (e: P.PEntry) => `${num(e.progress)}${e.media.episodes ? ` / ${num(e.media.episodes)}` : ''}`;
+  const prog = (e: P.PEntry) => `${num(e.progress)} / ${e.media.episodes ? num(e.media.episodes) : '?'}`;
   const pct = (e: P.PEntry) => (e.media.episodes ? Math.min(100, (e.progress / e.media.episodes) * 100) : e.status === 'COMPLETED' ? 100 : 0);
   const edit = (e: P.PEntry) => entryEditor(e, (ne) => { if (!data) return; if (ne) data.entries[ne.id] = ne; else { delete data.entries[e.id]; for (const l of data.lists) l.ids = l.ids.filter((x) => x !== e.id); } if (ne && ne.status !== e.status) { for (const l of data.lists) if (!l.custom) l.ids = l.ids.filter((x) => x !== e.id); let l = data.lists.find((x) => !x.custom && x.status === ne.status); if (!l) { l = { name: ne.status, custom: false, status: ne.status, ids: [] }; data.lists.push(l); } l.ids.unshift(ne.id); } keep(P.listKey(u.id), data); drawTabs(data); draw(); });
   const open = (e: P.PEntry) => navigate(`/anime/${e.media.id}`);
@@ -68,7 +68,7 @@ export function listSection(c: Ctx, host: HTMLElement): void {
     if (!es.length) { box.replaceChildren(h('p', { class: 'ap-empty' }, q || fmt ? t('apNoMatches') : t('apListEmpty'))); return; }
     if (!c.pc) {
       box.replaceChildren(h('div', { class: 'apl-rows', role: 'list' }, ...es.map((e) => h('div', { class: 'apl-row', role: 'listitem' },
-        h('button', { type: 'button', class: 'apl-open', onclick: () => open(e) }, cover(e.media), h('span', { class: 'apl-txt' }, h('b', null, bidi(e.media.title)), h('small', null, `${e.media.format ? fmtFormat(e.media.format) : ''} · ${prog(e)}`), h('span', { class: 'ap-prog' }, h('i', { style: { width: `${pct(e)}%` } }))),
+        h('button', { type: 'button', class: 'apl-open', onclick: () => open(e) }, cover(e.media), h('span', { class: 'apl-txt' }, h('b', null, bidi(e.media.title)), h('small', null, e.media.format ? fmtFormat(e.media.format) : '', ' · ', h('bdi', { dir: 'ltr' }, prog(e))), h('span', { class: 'ap-prog' }, h('i', { style: { width: `${pct(e)}%` } }))),
           h('span', { class: 'apl-score' }, h('b', null, P.fmtScore(e.score)), outOfEl())), editBtn(e)))));
       return;
     }

@@ -5002,5 +5002,12 @@ export const ko: Partial<Strings> = {
   apAdd: "추가",
   apAddedPlanning: "볼 예정에 추가했습니다",
   apNothingShared: "공통 작품이 없습니다",
+  apActWatchedMany: "{title} {ep}화를 봤습니다",
+  apActRewatchedMany: "{title} {ep}화를 다시 봤습니다",
+  apNoFavAnime: "즐겨찾는 애니가 아직 없습니다",
+  apNoFavChars: "즐겨찾는 캐릭터가 아직 없습니다",
+  apNoFavStaff: "즐겨찾는 스태프가 아직 없습니다",
+  apNoFavStudios: "즐겨찾는 스튜디오가 아직 없습니다",
+  apNoFavHint: "AniList 페이지에서 하트를 누르면 추가됩니다.",
   // (/AniList profiles)
 };

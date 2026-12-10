@@ -17,8 +17,9 @@ const SITE: Record<Kind, string> = { anime: 'anime', character: 'character', sta
 export function favSection(c: Ctx, host: HTMLElement): void {
   const u = c.user; const own = c.me;
   const save = () => keep(P.userKey(own ? undefined : u.name), u);
-  const groups = GROUPS.filter(([, k]) => u.favs[k].length);
-  if (!groups.length) { host.replaceChildren(h('p', { class: 'ap-empty' }, t('apNoFavourites'))); return; }
+  // (Every group shown, an empty one as a dashed note, as the approved pictures have it.)
+  const groups = GROUPS;
+  if (!GROUPS.some(([, k]) => u.favs[k].length)) { host.replaceChildren(h('p', { class: 'ap-empty' }, t('apNoFavourites'))); return; }
   const draw = () => host.replaceChildren(h('div', { class: 'apf' + (c.pc ? ' pc' : '') }, ...groups.map(([kind, key, title]) => group(kind, key, t(title)))));
   const group = (kind: Kind, key: keyof P.Favs, title: string): HTMLElement => {
     const items = u.favs[key];
@@ -47,7 +48,9 @@ export function favSection(c: Ctx, host: HTMLElement): void {
     };
     const fill = () => grid.replaceChildren(...items.map(tile));
     fill();
-    return h('section', { class: 'apf-group ap-block' }, h('div', { class: 'ap-block-h' }, h('h2', null, title), own ? h('span', { class: 'hint' }, t('apDragReorder')) : null), grid);
+    const none = !items.length;
+    const empty = none ? h('div', { class: 'apf-none' }, icon('heart'), h('div', null, h('b', null, t(({ anime: 'apNoFavAnime', character: 'apNoFavChars', staff: 'apNoFavStaff', studio: 'apNoFavStudios' } as const)[kind])), own ? h('small', null, t('apNoFavHint')) : null)) : null;
+    return h('section', { class: 'apf-group ap-block' }, h('div', { class: 'ap-block-h' }, h('h2', null, title), own && items.length > 1 ? h('span', { class: 'hint' }, t('apDragReorder')) : null), none ? empty : grid);
   };
   draw();
 }
@@ -95,14 +98,14 @@ export function statsSection(c: Ctx, host: HTMLElement): void {
       h('div', { class: 'ap-legend' }, ...s.formats.slice(0, 6).map((x, i) => h('span', null, h('i', { class: `ap-c${i % 6}` }), fmtFormat(x.format), h('b', null, localDigits(pct(x.count, allF))))))));
   const yrs = [...s.years].sort((a, b) => a.year - b.year).slice(-16); const ytop = Math.max(1, ...yrs.map((y) => y.count));
   const years = c.pc && yrs.length ? h('div', { class: 'aps-card' }, h('div', { class: 'ap-block-h' }, h('h2', null, t('apReleaseYears'))),
-    svgBars(yrs.map((y) => y.count), ytop, yrs.map((y) => String(y.year).slice(2)), yrs.map((y) => `${y.year}: ${y.count}`).join(', '))) : null;
+    svgBars(yrs.map((y) => y.count), ytop, yrs.map((y) => `'${String(y.year).slice(2)}`), yrs.map((y) => `${y.year}: ${y.count}`).join(', '))) : null;
   type GK = 'count' | 'mean' | 'minutes'; let gk: GK = 'count';
   const gHost = h('div', { class: 'aps-card' });
   const genres = () => {
-    const rows = [...s.genres].sort((a, b) => b[gk] - a[gk]);
+    const rows = [...s.genres].sort((a, b) => b[gk] - a[gk]); const gmax = Math.max(1, ...s.genres.map((g) => g.count));
     const th = (k: GK, l: string) => h('th', { scope: 'col', 'aria-sort': gk === k ? 'descending' : 'none' }, h('button', { type: 'button', onclick: () => { gk = k; genres(); } }, l, gk === k ? icon('arrowDown') : null));
     gHost.replaceChildren(h('table', { class: 'apl-table aps-genres' }, h('thead', null, h('tr', null, h('th', { scope: 'col', class: 'ti' }, t('apGenreCol')), th('count', t('apCount')), th('mean', t('apMean')), th('minutes', t('apTime')))),
-      h('tbody', null, ...rows.map((g, i) => h('tr', null, h('td', { class: 'ti' }, h('span', { class: 'aps-g' }, h('i', { class: i < 6 ? `ap-c${i}` : 'ap-c5' }), bidi(g.genre))), h('td', null, num(g.count)), h('td', null, P.mean100(g.mean, f)), h('td', null, dh(g.minutes)))))));
+      h('tbody', null, ...rows.map((g, i) => h('tr', null, h('td', { class: 'ti' }, h('span', { class: 'aps-g' }, h('i', { class: i < 6 ? `ap-c${i}` : 'ap-c5', style: { width: `${Math.max(12, (g.count / gmax) * 240)}px` } }), bidi(g.genre))), h('td', null, num(g.count)), h('td', null, P.mean100(g.mean, f)), h('td', null, dh(g.minutes)))))));
   };
   genres();
   host.replaceChildren(h('div', { class: 'aps' + (c.pc ? ' pc' : '') }, totals, h('div', { class: 'aps-charts' }, dist, formats, years), gHost));
