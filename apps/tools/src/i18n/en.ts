@@ -5890,6 +5890,33 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   psPillHint: "For 1.8 s, wherever you choose.",
   setBarStyle: "Style",
   // (P11) END
+  // (fonts: interface font pairs, subtitle font presets and preview)
+  uifRow: "Interface font",
+  uifRowHint: "The typeface of the app's own words. Arabic, Chinese, Japanese and Korean letters keep their own fonts.",
+  uifHint: "A pair gives headings one face and the rest another. A pair's web fonts are fetched the first time they are shown; without a connection the app's own fonts are used. Add your own font to use it over the pair.",
+  uifDefault: "Kurokawa default",
+  uifSystem: "System",
+  uifBlurbDefault: "Inter and Sultan, as the app ships.",
+  uifBlurbSentient: "Humanist serif, warm sans.",
+  uifBlurbFraunces: "Classic serif headings with Inter.",
+  uifBlurbGeneral: "Clean and modern, sans throughout.",
+  uifBlurbCabinet: "Editorial, with strong headlines.",
+  uifBlurbPlex: "Technical. IBM's open family.",
+  uifBlurbJakarta: "Geometric humanist sans.",
+  uifBlurbSystem: "Whatever your system uses.",
+  uifOwnBlurb: "Your own font",
+  uifUpload: "Add a font",
+  uifUploadHint: "TTF, OTF, WOFF or WOFF2",
+  uifNotFont: "That file is not a valid font.",
+  fontBrokenHint: "This font did not load. Remove it and add it again.",
+  subPreviewLine: "This is how your subtitles will look.",
+  subPreview: "Subtitle preview",
+  subPresetSerif: "Serif",
+  subPresetRounded: "Rounded",
+  subPresetSystem: "System",
+  subPresetArabic: "Arabic sans",
+  subFontWoffNo: "{name} is a WOFF font, which the player's subtitle renderer cannot read. Add it as a TTF or OTF file.",
+  subFontWoffRow: "WOFF: not usable for subtitles",
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };
