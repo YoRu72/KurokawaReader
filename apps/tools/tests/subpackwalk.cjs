@@ -39,7 +39,7 @@ mk('served'); const zs2 = path.join(MEDIA, 'zs2'); fs.mkdirSync(zs2); for (const
 W('served/one.ass', ass('SEARCHED EP 2')); W('served/other.srt', srt('OTHER'));
 
 const real = (p0) => path.join(MEDIA, p0.replace(/^\/sdcard\/?/, ''));
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webm': 'video/webm' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webm': 'video/webm', '.wasm': 'application/wasm' };
 const web = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
   const f = p.startsWith('/media/') ? path.join(MEDIA, p.slice(7)) : path.join(DIST, p);
