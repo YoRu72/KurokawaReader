@@ -612,10 +612,13 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
     let _ = mpv.set_property("sub-auto", "all");
     let _ = mpv.set_property("sid", "no");
     let _ = mpv.set_property("secondary-sid", "no");
-    // (Never the system's fonts for subtitles: libass reads only the fonts folder the page sends — its own font set —
-    // and the video's attachments; the page's «sub-font-provider» comes last and is «none» unless the reader turned
-    // «Never use system fonts» off.)
-    let _ = mpv.set_property("sub-font-provider", "none");
+    // (Fonts as Harbor: libass reads the fonts folder the page sends — its own font set, the default family — and the
+    // video's attachments first, then the system's for a font a styled subtitle names that neither has; the page's
+    // «sub-font-provider» comes last and is «none» when the reader turned «Never use system fonts» on. Sizes as
+    // Harbor: a plain line's base size 32 (of 720; the reader's size is sub-scale) and its bottom margin 12.)
+    let _ = mpv.set_property("sub-font-provider", "auto");
+    let _ = mpv.set_property("sub-font-size", "32");
+    let _ = mpv.set_property("sub-margin-y", "12");
     let _ = mpv.set_property("sub-ass-shaper", "complex");
     let _ = mpv.set_property("embeddedfonts", "yes");
 
