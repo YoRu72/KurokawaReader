@@ -44,7 +44,7 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   ok('a computer\'s open options keep their list (no phone style names)', !Object.keys(M.openOptionsOnly({ 'sub-scale': '1', 'secondary-sub-pos': '10', 'sub-pos': '90' }, false)).some((k) => k !== 'sub-pos'));
   ok('KtMpv.java forwards libass\'s «v» lines (font choices), capped', /prefix\.contains\("ass"\)/.test(java) && /level <= 50/.test(java) && /\+\+logCount > 60/.test(java));
   const plug = fs.readFileSync(path.join(__dirname, '..', 'native', 'android', 'KtPlugin.java'), 'utf8');
-  ok('KtPlugin.java: the folder copied straight into mpv's folder (files/subfonts, as REX-Player), an unchanged listing copies nothing, no staging left', /new File\(getContext\(\)\.getFilesDir\(\), "subfonts"\); dest\.mkdirs\(\)/.test(plug) && /r\.put\("unchanged", true\)/.test(plug) && !/fontsStage|kt-lib-/.test(plug));
+  ok('KtPlugin.java: the folder copied straight into mpv\'s folder (files/subfonts, as REX-Player), an unchanged listing copies nothing, no staging left', /new File\(getContext\(\)\.getFilesDir\(\), "subfonts"\); dest\.mkdirs\(\)/.test(plug) && /r\.put\("unchanged", true\)/.test(plug) && !/fontsStage|kt-lib-/.test(plug));
   ls['kt.player'] = JSON.stringify({ subPos: 900, sub2Pos: -4, subOutlineWidth: 50 });
   const P = await load('player/prefs.ts'); const pp = P.getPrefs();
   ok('stored values out of range brought back (place 150, 0; outline 20)', pp.subPos === 150 && pp.sub2Pos === 0 && pp.subOutlineWidth === 20, { subPos: pp.subPos, sub2Pos: pp.sub2Pos, w: pp.subOutlineWidth, keys: Object.keys(ls) });
