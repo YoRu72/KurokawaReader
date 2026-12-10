@@ -628,7 +628,7 @@ public class KtPlugin extends Plugin {
                         catch (Exception ce) { part.delete(); copyFailed++; walk.lastError = ce.getClass().getSimpleName() + ": " + ce.getMessage(); continue; }
                         if (!part.renameTo(o)) { part.delete(); copyFailed++; continue; } if (mt > 0) o.setLastModified(mt);
                     }
-                    JSObject f = new JSObject(); f.put("path", o.getAbsolutePath()); f.put("size", o.length()); f.put("mtime", o.lastModified()); out.put(f);
+                    JSObject f = new JSObject(); f.put("path", o.getAbsolutePath()); f.put("size", o.length()); f.put("mtime", o.lastModified()); JSArray fam = new JSArray(); for (String x : KtFontWalk.families(o)) fam.put(x); f.put("families", fam); out.put(f);
                     JSObject ev = new JSObject(); ev.put("id", id); ev.put("done", i + 1); ev.put("total", docs.size()); notifyListeners("fontSync", ev);
                 }
                 File[] old = dest.listFiles(); if (old != null) for (File x : old) if (!keep.contains(x.getName())) x.delete();
@@ -753,6 +753,13 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void screenBrightness(PluginCall call) { JSObject r = new JSObject(); android.app.Activity a = getActivity(); r.put("window", a != null ? KtLevels.windowBrightness(a) : -1f); r.put("system", KtLevels.systemBrightness(getContext())); call.resolve(r); }
     /** The window's brightness (0…1), or «follow the system» again with a negative value. */
     @PluginMethod public void setScreenBrightness(PluginCall call) { android.app.Activity a = getActivity(); Double v = call.getDouble("value", -1.0); if (a != null) KtLevels.setWindowBrightness(a, v == null ? -1f : v.floatValue()); call.resolve(); }
+
+    /** The player's gestures felt: a long press, or a tick (a speed step); the system's touch-feedback setting decides. */
+    @PluginMethod public void haptic(PluginCall call) {
+        android.app.Activity a = getActivity(); String kind = call.getString("kind", "tick");
+        if (a != null) a.runOnUiThread(() -> { android.view.View v = a.getWindow().getDecorView(); v.performHapticFeedback("long".equals(kind) ? android.view.HapticFeedbackConstants.LONG_PRESS : android.view.HapticFeedbackConstants.CLOCK_TICK); });
+        call.resolve();
+    }
 
     @PluginMethod public void deviceInfo(PluginCall call) {
         JSObject r = new JSObject(); JSArray abis = new JSArray(); for (String a : Build.SUPPORTED_ABIS) abis.put(a); r.put("abis", abis); r.put("sdk", Build.VERSION.SDK_INT); r.put("a11yBuild", KtScreenA11y.declared(getContext()));

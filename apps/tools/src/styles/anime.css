@@ -320,9 +320,6 @@ html.pc .tf-cat > summary { min-height: 40px; }
 .kt-player.has-sub2 .kt-subs.top .kt-cue { font-size: clamp(13px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100 * var(--sub2-size) / 100), 72px); opacity: .92; }
 .kt-subs .kt-cue { pointer-events: auto; }
 .kt-clock { font: 600 14px var(--font-ui); opacity: .85; padding: 0 6px; }
-.kt-ripple { position: absolute; top: 0; bottom: 0; width: 34%; display: flex; align-items: center; justify-content: center; font: 700 20px var(--font-ui); color: #fff; background: radial-gradient(circle at center, rgb(255 255 255 / .18), transparent 70%); pointer-events: none; z-index: 3; animation: kt-ripple .5s ease-out; }
-.kt-ripple.left { left: 0; border-radius: 0 50% 50% 0; } .kt-ripple.right { right: 0; border-radius: 50% 0 0 50%; }
-@keyframes kt-ripple { from { opacity: .3; } to { opacity: 1; } }
 .kt-bottom .kt-row:first-child { position: relative; }
 .kt-preview { position: absolute; bottom: calc(100% + 10px); width: 164px; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; z-index: 4; direction: ltr; }
 .kt-preview[hidden], .kt-preview-pic[hidden] { display: none; }
@@ -331,7 +328,6 @@ html.pc .tf-cat > summary { min-height: 40px; }
 .kt-seek .kt-bm { position: absolute; top: -3px; bottom: -3px; width: 3px; border-radius: 2px; background: #ce93d8; transform: translateX(-50%); pointer-events: none; }
 .kt-player.picture-off .kt-video { opacity: 0; }
 .kt-player.picture-off .kt-stage::after { content: '♪'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 72px; opacity: .25; }
-.kt-player.holding .kt-flash { opacity: 1; }
 .kt-eq { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; height: 170px; margin: 8px 0 14px; direction: ltr; }
 .kt-eq-band { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
 .kt-eq-band input[type=range] { writing-mode: vertical-lr; direction: rtl; width: 28px; flex: 1; min-height: 0; }
@@ -970,8 +966,9 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-level.left { right: auto; left: 28px; }
 .kt-level[hidden] { display: none; }
 .kt-level-icon svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
-.kt-level-track { position: relative; width: 8px; height: 140px; border-radius: 4px; background: rgb(255 255 255 / .25); overflow: hidden; }
-.kt-level-fill { position: absolute; inset-inline: 0; bottom: 0; background: var(--kt-accent, var(--md-primary)); border-radius: 4px; transition: height .06s linear; }
+.kt-level-track { position: relative; width: 32px; height: 120px; border-radius: 16px; background: rgb(255 255 255 / .25); overflow: hidden; animation: kt-level-grow .15s ease-out; }
+@keyframes kt-level-grow { from { width: 22px; } }
+.kt-level-fill { position: absolute; inset-inline: 0; bottom: 0; background: var(--kt-accent, var(--md-primary)); border-radius: 0; transition: height .06s linear; }
 .kt-level.over .kt-level-fill { background: var(--md-tertiary, #fff); }
 .kt-level b { font: 700 12px/1.3 var(--font-ui); font-variant-numeric: tabular-nums; text-align: center; overflow-wrap: anywhere; }
 .kt-bubble { position: absolute; bottom: calc(100% + 2px); padding: 4px 10px; border-radius: 10px; background: rgb(0 0 0 / .72); font: 700 13px var(--font-ui); font-variant-numeric: tabular-nums; direction: ltr; white-space: nowrap; pointer-events: none; z-index: 4; }

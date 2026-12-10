@@ -94,7 +94,7 @@ async function list(dir: string): Promise<{ name: string; path: string; dir: boo
 /** The folder's fonts, their names read once (and again when a file's size or time changes), the whole folder
  *  walked (sub-folders too, up to 8 deep, 3000 fonts). Big folders: `onEach` told as it goes, the page let breathe
  *  between files, and `signal` stops it (the index kept as far as it got is not saved). */
-export async function folderFonts(dir = getSettings().playerFontsDir ?? '', onEach?: (done: number, total: number) => void, key = DIRIX, signal?: AbortSignal): Promise<DirIndex['files']> {
+export async function folderFonts(dir = getSettings().playerFontsDir ?? '', onEach?: (done: number, total: number) => void, key = DIRIX, signal?: AbortSignal, known?: Map<string, string[]>): Promise<DirIndex['files']> {
   if (!dir) return [];
   const files: { path: string; size: number; mtime: number }[] = []; const w: Walk = { unreadable: 0, error: '', rootFailed: false, skipped: {} };
   // (PLY2: a folder that cannot be listed is counted and its error kept — never read as «no fonts»; a kind no
@@ -111,7 +111,7 @@ export async function folderFonts(dir = getSettings().playerFontsDir ?? '', onEa
     if (signal?.aborted) throw new DOMException('cancelled', 'AbortError');
     const h = had.get(f.path);
     if (h && h.size === f.size && h.mtime === f.mtime) out.push(h);
-    else { const name = f.path.split(/[\\/]/).pop() ?? f.path; let fam: string[] = []; if (!/\.woff2?$/i.test(name) && f.size < 60 << 20) { const b = await readLocal(f.path); if (b) fam = familyNames(b); } out.push({ ...f, families: fam.length ? fam : byFileName(name) }); }
+    else { const name = f.path.split(/[\\/]/).pop() ?? f.path; let fam: string[] = known?.get(f.path) ?? []; if (!known?.has(f.path) && !/\.woff2?$/i.test(name) && f.size < 60 << 20) { const b = await readLocal(f.path); if (b) fam = familyNames(b); } out.push({ ...f, families: fam.length ? fam : byFileName(name) }); }
     onEach?.(++i, files.length);
     if (i % 16 === 0) await new Promise((r) => setTimeout(r, 0));
   }

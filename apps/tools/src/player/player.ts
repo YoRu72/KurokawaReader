@@ -30,6 +30,7 @@ import { phoneChrome } from './chrome/phone';
 import { pcChrome } from './pc/chrome';
 import { chromeVis } from './chromeVis';
 import { pcHud } from './pc/hud';
+import { phoneHud } from './phone/hud';
 import { openSpeedMenu } from './pc/speedMenu';
 import { openAudioMenu, type AudioHost } from './pc/audioMenu';
 import { closePop, dismissedJustNow } from './pc/popover';
@@ -105,7 +106,7 @@ export function openPlayer(src: PlayerSource): void {
   let graphFailed = false;
   const volMax = () => (graphFailed ? 1 : Math.min(BOOST_MAX, 1 + Math.max(0, getPrefs().volumeBoost) / 100));
   // ---- chrome: the bars around the picture (a phone's chrome/phone.ts, a computer's pc/chrome.ts) made once the API is
-  // there; the big play/pause, the flash, the ripple and the unlock button are the player's own.
+  // there; the big play/pause, the flash, the gesture indicators (phone/hud.ts) and the unlock button are the player's own.
   let endsAt = false;
   const runCustom = (b: PlayerPrefs['customButtons'][number]) => { if (b.act === 'seek') seekBy(b.v ?? 10); else if (b.act === 'speed') { setSpeed(speed === (b.v ?? 1) ? 1 : (b.v ?? 1)); speedShown(); } else if (b.act === 'jump') seekTo(b.v ?? 0); else if (b.act === 'ab') abPress(); else if (b.act === 'shot') screenshot(); else if (b.act === 'sub') S.cycleSub(); else if (b.act === 'audio') cycleAudio(); else S.subLine(1); };
   const pcUi = document.documentElement.classList.contains('pc');
@@ -113,11 +114,12 @@ export function openPlayer(src: PlayerSource): void {
   // disc takes a tap — the rest of the middle stays the stage's, for taps, double-taps and swipes.
   const bigPlay = h('button', { type: 'button', class: 'kt-bigplay', 'aria-label': t('play'), title: t('play'), onclick: (e: Event) => { e.stopPropagation(); const resuming = video.paused; toggle(); showControls(); if (resuming) vis.resumeHide(); } }, icon('play'));
   const centre = h('div', { class: 'kt-centre' }, h('div', { class: 'kt-flash' }), bigPlay); const flash = centre.firstChild as HTMLElement;
-  const ripple = h('div', { class: 'kt-ripple', hidden: true });
   const unlockBtn = iconButton('lock', t('unlock'), () => lock(false)); unlockBtn.classList.add('kt-unlock'); unlockBtn.hidden = true;
-  const root = h('div', { class: 'player-view kt-player', role: 'dialog', 'aria-label': src.name }, stage, centre, ripple);
+  const root = h('div', { class: 'player-view kt-player', role: 'dialog', 'aria-label': src.name }, stage, centre);
   // (A computer: the volume and speed cards at the top, the held speed's pill — pc/hud.ts —; its menus by their buttons.)
   const hud = pcUi ? pcHud(root) : null;
+  // (The gestures' indicators: the swipe-seek card, the double-tap ovals, the held speed's pill — phone/hud.ts.)
+  const phHud = phoneHud(root, () => getPrefs().doubleTapArea / 100); offs.push(() => phHud.dispose());
   const anchorOf = (id: string): HTMLElement | null => [...root.querySelectorAll<HTMLElement>(`.kt-top [data-ctl="${id}"], .kt-bottom [data-ctl="${id}"]`)].find((b) => !b.classList.contains('pcx-out')) ?? null;
   /** The speed now shown: a computer's card, a phone's flash. */
   const speedShown = (long = false) => { if (hud) hud.speed(speed); else flashText(`${localDigits(speed)}×`, long); };
@@ -481,8 +483,12 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- gestures on the stage
   const EDGE = 28; const phoneUi = (): boolean => !document.documentElement.classList.contains('pc');
-  let tapTimer = 0; let lastTap = 0; let lastTapZone = -1; let pressTimer = 0; let pressing = false; let heldSpeed = 0; let gesture: 'none' | 'seek' | 'volume' | 'bright' | 'pinch' | 'speed' = 'none'; let speedStart = 1; let lastCtrlTap = 0; let start = { x: 0, y: 0, t: 0, vol: 1, br: 1, at: 0 }; const pts = new Map<number, { x: number; y: number }>(); let pinchStart = 0; let zoomStart = 1; let moved = false; let edgeStart = false; let track = new Track(0, 0);
-  let seekAcc = { side: 0, total: 0, timer: 0 };
+  let tapTimer = 0; let lastTap = 0; let lastTapZone = -1; let pressTimer = 0; let pressing = false; let heldSpeed = 0; let gesture: 'none' | 'seek' | 'volume' | 'bright' | 'pinch' | 'speed' = 'none'; let speedStart = 1; let lastCtrlTap = 0; let start = { x: 0, y: 0, t: 0, vol: 1, br: 1, at: 0 }; const pts = new Map<number, { x: number; y: number }>(); let pinchPrev = 0; let pinchAt = 0; let pinchOn = false; let zoomLog = 0; let moved = false; let edgeStart = false; let track = new Track(0, 0);
+  let seekAcc = { side: 0, total: 0, timer: 0 }; let rampTimer = 0; let heldBase = 0; let subSeek: 'off' | 'armed' | 'done' = 'off';
+  /** The phone felt (the system's touch-feedback setting decides): a long press, or a tick. */
+  const haptic = (kind: 'long' | 'tick'): void => { if (phoneUi()) void (ktPlugin() as unknown as { haptic?(o: { kind: string }): Promise<void> } | null)?.haptic?.({ kind }).catch(() => undefined); };
+  /** The rate moved to `to` in a few quick steps (no stutter of the sound's filters). */
+  const rampRate = (to: number): void => { window.clearTimeout(rampTimer); const steps = GM.rampSteps(video.playbackRate || speed, to); const next = (): void => { video.playbackRate = steps.shift()!; if (steps.length) rampTimer = window.setTimeout(next, GM.RAMP_STEP_MS); }; next(); };
   stage.addEventListener('pointerdown', (e) => {
     dismissHint();
     if (locked) { unlockBtn.classList.remove('faded'); setTimeout(() => unlockBtn.classList.add('faded'), 2500); return; }
@@ -490,32 +496,40 @@ export function openPlayer(src: PlayerSource): void {
     // (The screen's own edges belong to the system's Back gesture: a drag that starts there seeks nothing, changes no volume.)
     edgeStart = pts.size === 1 && (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE);
     if (pts.size === 2 && gesture === 'seek') { seekEnd(null); hidePreview(); gesture = 'none'; (stage as HTMLElement & { _seekTo?: number })._seekTo = undefined; }
-    if (pts.size === 2 && P.pinchZoom) { const [a, b] = [...pts.values()]; pinchStart = Math.hypot(a.x - b.x, a.y - b.y); zoomStart = zoom; gesture = 'pinch'; window.clearTimeout(pressTimer); return; }
+    if (pts.size === 2 && P.pinchZoom) { const [a, b] = [...pts.values()]; pinchPrev = Math.hypot(a.x - b.x, a.y - b.y); pinchAt = performance.now(); pinchOn = false; zoomLog = Math.log2(Math.max(1, zoom)); gesture = 'pinch'; window.clearTimeout(pressTimer); return; }
     start = { x: e.clientX, y: e.clientY, t: video.currentTime, vol: video.volume * boost, br: brightness, at: performance.now() }; gesture = 'none'; track = new Track(e.clientX, e.clientY);
     // (KEYS1, a computer: Ctrl + drag up/down = the speed — up faster, down slower, 1× held near the start; no selection, no seek, no tap.)
     if (e.ctrlKey && e.pointerType === 'mouse' && !phoneUi() && pts.size === 1) { e.preventDefault(); gesture = 'speed'; speedStart = speed; window.clearTimeout(pressTimer); return; }
-    pressTimer = window.setTimeout(() => { if (moved || pts.size !== 1) return; pressing = true; heldSpeed = speed * getPrefs().longPressSpeed; video.playbackRate = heldSpeed; if (hud) hud.hold(heldSpeed); else flashText(`${localDigits(heldSpeed)}× ${getPrefs().holdSwipeSpeed ? '⇆' : ''}`, true); root.classList.add('holding'); if (navigator.vibrate) navigator.vibrate(10); }, 450);
+    subSeek = 'off';
+    // (A still touch, held while playing: the speed ramps to the held one; the finger must stay within 10 px.)
+    pressTimer = window.setTimeout(() => { const q = [...pts.values()][0]; if (moved || pts.size !== 1 || !q || Math.hypot(q.x - start.x, q.y - start.y) >= GM.LONG_PRESS_STILL_PX || video.paused) return; pressing = true; heldSpeed = heldBase = speed * getPrefs().longPressSpeed; rampRate(heldSpeed); if (hud) hud.hold(heldSpeed); else phHud.pill(`${localDigits(heldSpeed)}×${getPrefs().holdSwipeSpeed ? ' ⇆' : ''}`); root.classList.add('holding'); haptic('long'); }, GM.LONG_PRESS_MS);
   });
   stage.addEventListener('pointermove', (e) => {
     if (locked) return; const p = pts.get(e.pointerId); if (!p) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (gesture === 'pinch' && pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); zoom = Math.max(1, Math.min(6, zoomStart * (d / pinchStart))); applyTransform(); flashText(`${localDigits(Math.round(zoom * 100))}%`); return; }
+    if (gesture === 'pinch' && pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+      // (Once the fingers have settled and moved apart or together: the zoom follows the distance frame by frame.)
+      if (!pinchOn) { if (performance.now() - pinchAt < GM.PINCH_SETTLE_MS || Math.abs(d - pinchPrev) <= GM.PINCH_START_PX) return; pinchOn = true; }
+      zoomLog = GM.pinchZoom(zoomLog, d, pinchPrev); pinchPrev = d; zoom = Math.max(1, Math.min(6, 2 ** zoomLog)); applyTransform(); phHud.pill(`${localDigits(Math.round(zoom * 100))}%`, 1000); return; }
     const dx = e.clientX - start.x, dy = e.clientY - start.y; track.add(e.clientX, e.clientY);
     if (gesture === 'speed') {
       if (Math.abs(dy) > 4) moved = true;
       let v = speedStart * Math.pow(2, -dy / 150); v = Math.max(0.25, Math.min(4, Math.round(v * 20) / 20)); if (Math.abs(v - 1) < 0.08) v = 1;
       if (v !== speed) setSpeed(v); speedShown(true); return;
     }
-    // Held for speed: a swipe sideways changes it (a quarter for each 40 px), another player's way.
-    if (pressing) { if (getPrefs().holdSwipeSpeed && Math.abs(dx) > 20) { const v = Math.max(0.25, Math.min(8, Math.round((speed * getPrefs().longPressSpeed + Math.trunc(dx / 40) * 0.25) * 100) / 100)); if (v !== heldSpeed) { heldSpeed = v; video.playbackRate = v; if (hud) hud.hold(v); else flashText(`${localDigits(v)}×`, true); } } return; }
+    // Held for speed: a swipe sideways steps through the presets (the whole width about 31 of them), a tick for each.
+    if (pressing) { if (getPrefs().holdSwipeSpeed) { const v = GM.presetSpeed(heldBase, dx, stage.getBoundingClientRect().width); if (v !== heldSpeed) { heldSpeed = v; window.clearTimeout(rampTimer); video.playbackRate = v; haptic('tick'); if (hud) hud.hold(v); else phHud.pill(`${localDigits(v)}× ⇆`); } } return; }
+    // (A sideways swipe begun in the top or bottom quarter with a subtitle on: the line before or the next one, once.)
+    if (subSeek === 'armed') { if (Math.abs(dx) > GM.SUB_SEEK_PX) { subSeek = 'done'; S.subLine(dx > 0 ? -1 : 1); haptic('long'); } return; }
+    if (subSeek === 'done') return;
     if (!moved && Math.hypot(dx, dy) > 18) { moved = true; window.clearTimeout(pressTimer); }
     if (!moved) return;
     if (edgeStart && gesture === 'none') return;
     const r = stage.getBoundingClientRect(); const left = start.x < r.left + r.width / 2; const volSide = getPrefs().swapSides ? left : !left;
     // (0.26.7, gestureMath.ts: 20 px and one axis leading by 1.5× before a drag is classed; a sideways one seeks once it
     // is 30 px long, flat enough and past 100 ms; a vertical one that starts on an edge or a bar is the system's.)
-    if (gesture === 'none') { const axis = GM.axisOf(dx, dy); if (zoom > 1 && e.pointerType === 'touch') gesture = 'pinch'; else if (axis === 'x') { if (!P.swipeSeek) gesture = 'none'; else if (GM.seekStarts(dx, dy, performance.now() - start.at)) { gesture = 'seek'; seekBegin(); } else return; } else if (axis === 'y') { gesture = !phoneUi() || GM.nearEdge(start.x - r.left, start.y - r.top, r.width, r.height) ? 'none' : volSide ? (P.swipeVolume ? 'volume' : 'none') : (P.swipeBrightness ? 'bright' : 'none'); if (gesture === 'volume' || gesture === 'bright') levelsBegin(gesture); else if (gesture === 'none') { edgeStart = true; return; } } else return; }
+    if (gesture === 'none') { const axis = GM.axisOf(dx, dy); if (zoom > 1 && e.pointerType === 'touch') gesture = 'pinch'; else if (axis === 'x') { if (GM.seekStarts(dx, dy, performance.now() - start.at) && phoneUi() && getPrefs().subtitleSwipe !== false && GM.inSubSeekZone(start.y - r.top, r.height) && S.subOn()) { subSeek = 'armed'; return; } if (!P.swipeSeek) gesture = 'none'; else if (GM.seekStarts(dx, dy, performance.now() - start.at)) { gesture = 'seek'; seekBegin(); } else return; } else if (axis === 'y') { gesture = !phoneUi() || GM.nearEdge(start.x - r.left, start.y - r.top, r.width, r.height) ? 'none' : volSide ? (P.swipeVolume ? 'volume' : 'none') : (P.swipeBrightness ? 'bright' : 'none'); if (gesture === 'volume' || gesture === 'bright') levelsBegin(gesture); else if (gesture === 'none') { edgeStart = true; return; } } else return; }
     if (gesture === 'pinch' && getPrefs().panZoomed !== false) { panX += e.movementX; panY += e.movementY; applyTransform(); }
-    else if (gesture === 'seek') { const to = GM.seekTarget(start.t, dx, video.duration || 0, getPrefs().swipeSensitivity); flashText(localDigits(GM.seekText(to, start.t)), true); (stage as HTMLElement & { _seekTo?: number })._seekTo = to; dragSeek.ask(to); if (!canPreview() && video.duration) { showControls(); const br0 = bar.getBoundingClientRect(); const f0 = to / video.duration; bubbleAt(br0.left + (getComputedStyle(bar).direction === 'rtl' ? 1 - f0 : f0) * br0.width, to); } if (canPreview()) { showControls(); const rr = bar.parentElement!.getBoundingClientRect(); const br = bar.getBoundingClientRect(); const f = video.duration ? to / video.duration : 0; const rtl = getComputedStyle(bar).direction === 'rtl'; ensurePreview().show(to, (br.left - rr.left) + (rtl ? 1 - f : f) * br.width, rr.width); } }
+    else if (gesture === 'seek') { const to = GM.seekTarget(start.t, dx, video.duration || 0, getPrefs().swipeSensitivity); if (phoneUi()) phHud.seek(to, start.t, video.duration || 0, chapterOf(to)); else flashText(localDigits(GM.seekText(to, start.t)), true); (stage as HTMLElement & { _seekTo?: number })._seekTo = to; dragSeek.ask(to); if (!canPreview() && video.duration) { showControls(); const br0 = bar.getBoundingClientRect(); const f0 = to / video.duration; bubbleAt(br0.left + (getComputedStyle(bar).direction === 'rtl' ? 1 - f0 : f0) * br0.width, to); } if (canPreview()) { showControls(); const rr = bar.parentElement!.getBoundingClientRect(); const br = bar.getBoundingClientRect(); const f = video.duration ? to / video.duration : 0; const rtl = getComputedStyle(bar).direction === 'rtl'; ensurePreview().show(to, (br.left - rr.left) + (rtl ? 1 - f : f) * br.width, rr.width); } }
     else if (gesture === 'volume' && dev && volDrag) { devMove(e.clientY); showDevVol(left); }
     else if (gesture === 'volume') { const v = Math.max(0, Math.min(volMax(), start.vol - dy / (r.height * 0.6) * 1.5)); setVolume(v); showLevel('vol', v, left); }
     else if (gesture === 'bright' && dev && devBright !== null) { devBright = GM.brightnessDrag(brStart, start.y, e.clientY); dev.setBrightness(devBright); showLevel('bright', devBright, left, 1); if (getPrefs().rememberBrightness) { try { localStorage.setItem(DEV_BRIGHT, String(devBright)); } catch { /* full */ } } }
@@ -548,32 +562,35 @@ export function openPlayer(src: PlayerSource): void {
   const dragSeek = GM.coalescer(coarseSeek, remoteSrc ? GM.COALESCE_REMOTE_MS : GM.COALESCE_LOCAL_MS);
   let seekWasPlaying = false;
   function seekBegin(): void { seekWasPlaying = !video.paused; if (seekWasPlaying) video.pause(); }
-  function seekEnd(to: number | null): void { dragSeek.drop(); seekTo(to ?? start.t); if (seekWasPlaying) void video.play().catch(() => undefined); seekWasPlaying = false; }
+  /** The chapter a time is in, as n/N and its name (two chapters or more). */
+  const chapterOf = (tm: number): { n: number; of: number; title: string } | null => { if (chapters.length < 2) return null; const i = chapters.findIndex((c) => tm >= c.start && tm < c.end); return i < 0 ? null : { n: i + 1, of: chapters.length, title: chapters[i].title || '' }; };
+  function seekEnd(to: number | null): void { phHud.seekDone(); dragSeek.drop(); seekTo(to ?? start.t); if (seekWasPlaying) void video.play().catch(() => undefined); seekWasPlaying = false; }
   let bigTimer = 0;
   /** The level drawn at the side of the picture while it changes (volume past the full mark and brightness too), for a moment. */
   function showLevel(kind: 'vol' | 'bright', v: number, right = true, maxIn?: number, note?: string) {
     const max = maxIn ?? (kind === 'vol' ? volMax() : 1.6); const shown = video.muted && kind === 'vol' ? 0 : v;
     levelFill.style.height = `${Math.max(0, Math.min(100, (shown / max) * 100))}%`; levelPct.textContent = note ?? `${localDigits(Math.round(shown * 100))}%`;
     levelIcon.replaceChildren(icon(kind === 'bright' ? 'brightness' : shown === 0 ? 'volumeOff' : 'volume')); level.classList.toggle('left', !right); level.classList.toggle('over', kind === 'vol' && shown > 1);
-    level.hidden = false; window.clearTimeout(levelTimer); levelTimer = window.setTimeout(() => { level.hidden = true; }, 900);
+    level.hidden = false; window.clearTimeout(levelTimer); levelTimer = window.setTimeout(() => { level.hidden = true; }, 1000);
   }
   /** The big button shown for a moment over hidden controls (a tap that played or paused). */
   const flashBig = () => { root.classList.add('big-flash'); window.clearTimeout(bigTimer); bigTimer = window.setTimeout(() => root.classList.remove('big-flash'), 700); };
-  const runTap = (a: TapAction, side: number) => {
+  const runTap = (a: TapAction, side: number, shown = side) => {
     if (a === 'playpause') { toggle(); flashBig(); return; }
     if (a === 'chapter') { chapterStep(side < 0 ? -1 : 1); return; }
     if (a !== 'seek') return;
-    // Seeks add up while the same side is tapped again (+10, +20, +30…), shown in a ripple on that side.
+    // Seeks add up while the same side is tapped again (+10, +20, +30…), shown in an oval on the side tapped.
     const step = (getPrefs().doubleTapSeek) * (side < 0 ? -1 : 1);
     if (seekAcc.side !== side) seekAcc = { side, total: 0, timer: 0 };
     seekAcc.total += step; seekBy(step, true);
-    ripple.hidden = false; ripple.className = `kt-ripple ${side < 0 ? 'left' : 'right'}`; ripple.textContent = `${seekAcc.total > 0 ? '+' : '−'}${localDigits(Math.abs(seekAcc.total))}s`;
-    window.clearTimeout(seekAcc.timer); seekAcc.timer = window.setTimeout(() => { ripple.hidden = true; seekAcc = { side: 0, total: 0, timer: 0 }; }, 800);
+    phHud.taps(shown, seekAcc.total);
+    window.clearTimeout(seekAcc.timer); seekAcc.timer = window.setTimeout(() => { phHud.taps(shown, null); seekAcc = { side: 0, total: 0, timer: 0 }; }, 800);
   };
   const endPointer = (e: PointerEvent) => {
     // (A cancel — the browser took the finger, the system's Back gesture began — is not a release: no seek is made, no tap counted; a held speed goes back.)
     const cancelled = e.type === 'pointercancel'; pts.delete(e.pointerId); window.clearTimeout(pressTimer);
-    if (pressing) { pressing = false; root.classList.remove('holding'); if (getPrefs().rememberHoldSpeed && heldSpeed && speed) updatePrefs({ longPressSpeed: Math.round((heldSpeed / speed) * 100) / 100 }); video.playbackRate = speed; if (hud) hud.hold(null); else flashText(`${localDigits(speed)}×`); return; }
+    if (subSeek !== 'off') { subSeek = 'off'; moved = false; return; }
+    if (pressing) { pressing = false; root.classList.remove('holding'); if (getPrefs().rememberHoldSpeed && heldSpeed && speed) updatePrefs({ longPressSpeed: Math.round((heldSpeed / speed) * 100) / 100 }); rampRate(speed); if (hud) hud.hold(null); else phHud.pill(`${localDigits(speed)}×`, 700); return; }
     if (cancelled) { if (gesture === 'seek') { hidePreview(); (stage as HTMLElement & { _seekTo?: number })._seekTo = undefined; seekEnd(null); } if (gesture !== 'pinch' || pts.size === 0) gesture = 'none'; moved = false; edgeStart = false; return; }
     if (gesture === 'seek') { const to = (stage as HTMLElement & { _seekTo?: number })._seekTo; seekEnd(to ?? null); gesture = 'none'; hidePreview(); return; }
     if (gesture === 'speed') { gesture = 'none'; if (!moved && !cancelled) { const now0 = Date.now(); if (now0 - lastCtrlTap < 350) { setSpeed(1); speedShown(); lastCtrlTap = 0; } else lastCtrlTap = now0; } moved = false; return; }
@@ -586,10 +603,11 @@ export function openPlayer(src: PlayerSource): void {
     // Taps: one toggles the controls; two do what each zone was given (a third, fourth… keep seeking).
     const now = Date.now(); const r = stage.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width; const w = getPrefs().doubleTapArea / 100;
     // (Sides as seen: the left one goes back, the right one on — in Arabic too, as players do.)
-    const zone = x < w ? -1 : x > 1 - w ? 1 : 0; const side = zone;
+    // («Swap left and right taps»: each side does the other's.)
+    const zone0 = x < w ? -1 : x > 1 - w ? 1 : 0; const zone = getPrefs().reverseDoubleTap && phoneUi() ? -zone0 : zone0; const side = zone;
     const action = (z: number): TapAction => (z < 0 ? getPrefs().tapLeft : z > 0 ? getPrefs().tapRight : getPrefs().tapCentre);
-    if (seekAcc.total && zone === seekAcc.side && action(zone) === 'seek') { window.clearTimeout(tapTimer); lastTap = now; runTap('seek', side); return; }
-    if (now - lastTap < 300 && zone === lastTapZone) { window.clearTimeout(tapTimer); lastTap = now; runTap(action(zone), zone === 0 ? 0 : side); return; }
+    if (seekAcc.total && zone === seekAcc.side && action(zone) === 'seek') { window.clearTimeout(tapTimer); lastTap = now; runTap('seek', side, zone0); return; }
+    if (now - lastTap < 300 && zone === lastTapZone) { window.clearTimeout(tapTimer); lastTap = now; runTap(action(zone), zone === 0 ? 0 : side, zone0); return; }
     lastTap = now; lastTapZone = zone; tapTimer = window.setTimeout(() => {
       // («Tap plays/pauses»: a tap in the middle plays or pauses — the big button flashes there —; a tap on either side
       // still shows or hides the controls, paused or not. Otherwise any tap shows them, or hides them, paused too.)
@@ -1546,7 +1564,7 @@ export function openPlayer(src: PlayerSource): void {
       subPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       if (subPointers.size >= 2 && pinch0 > 0) { const [a, b] = [...subPointers.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); const sz = Math.max(40, Math.min(250, Math.round((size0 * d) / pinch0 / 5) * 5)); if (top) updatePrefs({ sub2Size: sz }); else updatePrefs({ subSize: sz }); S.applySubStyle(); flashText(`${localDigits(sz)}%`, true); moved = true; return; }
       const dx = ev.clientX - x0, dy = ev.clientY - y0; if (!moved && Math.abs(dx) < 8 && Math.abs(dy) < 8) return; moved = true;
-      if (Math.abs(dx) > Math.abs(dy) * 1.5) { if (!swiped && Math.abs(dx) > 48 && getPrefs().subtitleSwipe !== false) { swiped = true; S.subLine(dx > 0 !== (document.documentElement.dir === 'rtl') ? 1 : -1); } return; }
+      if (Math.abs(dx) > Math.abs(dy) * 1.5) { if (!swiped && Math.abs(dx) > 48 && getPrefs().subtitleSwipe !== false) { swiped = true; S.subLine(dx > 0 ? -1 : 1); } return; }
       if (swiped) return; const d = ((y0 - ev.clientY) / r.height) * 100; if (top) updatePrefs({ sub2Pos: Math.max(0, Math.min(90, Math.round(p0 - d))) }); else updatePrefs({ subPos: Math.max(5, Math.min(100, Math.round(p0 - d))) }); S.applySubStyle(); };
     const up = (ev: PointerEvent) => { subPointers.delete(ev.pointerId); if (subPointers.size < 2) pinch0 = 0; box.removeEventListener('pointermove', mv); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up); };
     box.addEventListener('pointermove', mv); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
@@ -1576,7 +1594,7 @@ export function openPlayer(src: PlayerSource): void {
     barRo.disconnect(); stageRo.disconnect(); bottomRo?.disconnect(); pipArm(false); window.removeEventListener('ktpip', onPipChange);
     saveNow(); playerGone = true; for (const off of offs.splice(0)) off();
     vis.stop();
-    for (const id of [levelTimer, hintTimer, bigTimer, tapTimer, pressTimer, hold.timer, waitTimer, noticeTimer, firstFrameTimer, seekAcc.timer, (flash as HTMLElement & { _t?: number })._t ?? 0]) window.clearTimeout(id);
+    for (const id of [levelTimer, hintTimer, bigTimer, tapTimer, pressTimer, rampTimer, hold.timer, waitTimer, noticeTimer, firstFrameTimer, seekAcc.timer, (flash as HTMLElement & { _t?: number })._t ?? 0]) window.clearTimeout(id);
     window.clearTimeout(bigTimer); stopRepeat(); if (framePad) toggleFramePad(false);
     keepPlace(key, placeAt(video.currentTime, video.duration));
     // (Opened by another app: the position and the length handed back to it, and the app steps aside.)
