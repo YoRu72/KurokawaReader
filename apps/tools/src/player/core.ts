@@ -19,7 +19,7 @@ export interface PlayerApi {
   readonly src: PlayerSource; readonly video: HTMLVideoElement; readonly mpv: MpvControl | null; readonly root: HTMLElement;
   listen<K extends string>(target: EventTarget, type: K, fn: (e: never) => void, opts?: AddEventListenerOptions): void;
   // playback
-  toggle(): void; seekBy(dt: number): void; seekTo(s: number): void; setSpeed(v: number): void; speed(): number;
+  toggle(): void; /** The play button's tap: played or paused, the bars shown (and hidden again once it plays). */ playTap(): void; seekBy(dt: number): void; seekTo(s: number): void; setSpeed(v: number): void; speed(): number;
   frameStep(dir: number): void; setVolume(v: number): void;
   repeat(): RepeatMode; setRepeat(m: RepeatMode): void;
   // window
@@ -54,6 +54,7 @@ export interface Chrome {
   top: HTMLElement; bottom: HTMLElement; title: HTMLElement; clock: HTMLElement; seek: HTMLElement;
   timeNow: HTMLElement; timeEnd: HTMLElement; playBtn: HTMLElement; nextEpBtn: HTMLElement;
   drawTools(): void; drawCustom(): void; paintFull(on: boolean): void;
+  /** A phone's centre cluster (previous, the steps, play, next), put in the middle of the picture. */ centre?: HTMLElement;
   /** A computer's: the play button drawn for the state (playing or not); the seek bar's pill, held place and dot. */
   paintPlay?(playing: boolean): void; pcSeek?: PcSeek;
 }

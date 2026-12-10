@@ -1,10 +1,16 @@
-// A phone's bars around the picture: the top bar (back, title, clock, the top tools, subtitles, audio, the batch's
-// files, More) and the bottom one (the seek row; lock, the transport, the volume, your own buttons, the bar's tools,
-// the tools grid and the screen's turn). Mirrored in Arabic but for the seek row and the button row under it.
-import { h, icon, iconButton } from '../../ui/dom';
-import { t } from '../../i18n';
-import { getPrefs } from '../prefs';
-import { barIds, customLabel, type Control, type Controls } from '../controls';
+// A phone's bars around the picture, laid out as another player's capsules:
+//   top — back and the title (with n/N in a playlist) in one capsule, the clock; the top tools, subtitles, audio, the
+//   batch's files and More in another (a second line when the phone is upright);
+//   centre — previous, the back step, play, the forward step, next (the steps' numbers from the seek-step choice, held:
+//   that choice);
+//   bottom — the chapter pill and the skip chip above the seek row; lock, the bar's tools (the speed, Frames and A/B,
+//   the clip…), your own buttons, the tools grid and the screen's turn under it.
+// Mirrored in Arabic but for the seek row and the centre cluster (playback runs left to right).
+import { h, icon, iconButton, onLongPress } from '../../ui/dom';
+import { t, localDigits } from '../../i18n';
+import { getPrefs, updatePrefs, SEEK_STEP_OPTIONS } from '../prefs';
+import { customLabel, barIds, type Control, type Controls } from '../controls';
+import { openMenu } from '../menu/host';
 import type { Chrome, PlayerApi } from '../core';
 
 /** The seek bar and its marks (A, B, the A/B range); the bar's segments and bookmarks are drawn into it. */
@@ -12,50 +18,81 @@ export const seekBar = (): HTMLElement => h('div', { class: 'kt-seek', role: 'sl
 export const timeLabels = (api: PlayerApi): [HTMLElement, HTMLElement] => [h('span', { class: 'kt-time' }, '0:00'), h('button', { type: 'button', class: 'kt-time end', title: t('showRemaining'), onclick: () => api.toggleTimeEnd() }, '–:––')];
 /** Your own buttons (another player's custom buttons), before the built-in ones. */
 export const drawCustomIn = (box: HTMLElement, api: PlayerApi): void => { box.replaceChildren(...getPrefs().customButtons.map((b) => h('button', { type: 'button', class: 'kt-chip', onclick: () => api.runCustom(b) }, customLabel(b)))); };
-/** A computer's volume, as a player there has it: the speaker to mute, a slider beside it; the wheel and ↑ ↓ too. */
-export function volumeBox(api: PlayerApi): HTMLElement {
-  const { video } = api;
-  const volIcon = iconButton('volume', t('scMute'), () => { video.muted = !video.muted; paintVol(); });
-  const volSlider = h('input', { type: 'range', class: 'kt-vol-slider', min: '0', max: '100', step: '1', 'aria-label': t('scVolume'), oninput: () => { video.muted = false; api.setVolume(Number(volSlider.value) / 100); paintVol(); } }) as HTMLInputElement;
-  const paintVol = () => { const v = video.muted ? 0 : Math.min(1, api.level()); volSlider.value = String(Math.round(v * 100)); volSlider.style.setProperty('--v', `${Math.round(v * 100)}%`); volIcon.replaceChildren(icon(v === 0 ? 'volumeOff' : 'volume')); };
-  video.addEventListener('volumechange', paintVol); queueMicrotask(paintVol);
-  return h('div', { class: 'kt-vol' }, volIcon, volSlider);
+/** The centre's own pictures (another player's skip previous / next), not in the app's icon set. */
+const OWN: Record<string, string> = { skipPrev: '<path d="M6 5v14"/><path d="M19 5 9 12l10 7z"/>', skipNext: '<path d="M18 5v14"/><path d="M5 5l10 7-10 7z"/>' };
+const ownButton = (name: string, label: string, run: () => void): HTMLButtonElement => { const b = iconButton(name, label, run); b.querySelector('svg')!.innerHTML = OWN[name]; return b; };
+const upright = (): boolean => window.innerHeight > window.innerWidth;
+type StepKey = 'seekStepBack' | 'seekStepFwd';
+const stepOf = (k: StepKey): number => { const v = getPrefs()[k]; return (SEEK_STEP_OPTIONS as readonly number[]).includes(v) ? v : 10; };
+
+/** A seek step button: the numbered arrow (the computer's pictures), the step seeked; held, the step chosen. */
+function stepButton(api: PlayerApi, dir: 'back' | 'forward'): HTMLElement {
+  const k: StepKey = dir === 'back' ? 'seekStepBack' : 'seekStepFwd'; const sign = dir === 'back' ? -1 : 1;
+  const img = h('img', { class: 'kt-step-img', width: '30', height: '30', alt: '', draggable: 'false' }) as HTMLImageElement;
+  const b = h('button', { type: 'button', class: 'icon-btn kt-step', 'data-dir': dir, onclick: () => api.seekBy(sign * stepOf(k)) }, img);
+  const paint = () => { const n = stepOf(k); img.src = `player-icons/seek-${dir}-${n}.png`; b.setAttribute('aria-label', t(dir === 'back' ? 'pcxBackN' : 'pcxFwdN', { n: localDigits(n) })); b.title = b.getAttribute('aria-label')!; };
+  onLongPress(b, () => {
+    const m = openMenu(t('pcxSeekStep'), { id: 'seek-step' });
+    const row = h('div', { class: 'chips kt-step-chips', dir: 'ltr' }, ...SEEK_STEP_OPTIONS.map((n) => h('button', { type: 'button', class: 'chip' + (n === stepOf(k) ? ' on' : ''), 'aria-pressed': String(n === stepOf(k)), onclick: () => { updatePrefs({ [k]: n }); paint(); m.close(); } }, `${sign < 0 ? '−' : '+'}${localDigits(n)} s`)));
+    m.body.append(row);
+  });
+  paint(); return b;
 }
-/** The bar's tools and the top tools placed again: on the bar, the tools that do not fit in the line are left to the
- *  tools grid, never half shown — no sideways scroller. `ends`: the buttons after the tools on the same line. */
-export function placeTools(ctl: Controls, root: HTMLElement, toolBox: HTMLElement, topToolBox: HTMLElement, ends: HTMLElement[], lockBtn: HTMLElement): void {
+
+/** The bar's tools placed again: on the button row, the tools that do not fit in its line are left to the tools grid,
+ *  never half shown — no sideways scroller. The skip chip sits above the seek bar, not on the row. */
+function placeTools(ctl: Controls, root: HTMLElement, toolBox: HTMLElement, topToolBox: HTMLElement, skipBox: HTMLElement, row: HTMLElement): void {
   const P2 = getPrefs(); const placed = (ids: string[]) => ids.map((id) => ctl.byId(id)).filter((x): x is Control => !!x).map((x) => ctl.button(x));
-  toolBox.replaceChildren(...placed(barIds(P2, window.innerHeight > window.innerWidth)));
-  topToolBox.replaceChildren(...placed(P2.topTools ?? []));
-  // (The strip — tools, grid, full screen — is one line: beside the transport buttons in a short landscape screen, else a line of its own.)
+  const ids = barIds(P2, upright());
+  skipBox.replaceChildren(...placed(ids.filter((id) => id === 'skip')));
+  toolBox.replaceChildren(...placed(ids.filter((id) => id !== 'skip')));
+  // (Upright, the chapters are the pill above the seek bar: not again in the top capsule.)
+  topToolBox.replaceChildren(...placed((P2.topTools ?? []).filter((id) => !(upright() && id === 'chapters'))));
   if (root.isConnected) for (let n = 0; n < 24 && toolBox.lastElementChild; n++) {
-    const strip = [...toolBox.children, ...ends]; const ts = strip.map((c) => c.getBoundingClientRect().top); const lo = Math.min(...ts), hi = Math.max(...ts);
-    const rr = toolBox.parentElement!.getBoundingClientRect(); const out = strip.some((c) => { const r = c.getBoundingClientRect(); return r.width > 0 && (r.right > rr.right + 0.5 || r.left < rr.left - 0.5); });
-    if (!out && hi - lo <= 8 && (window.innerHeight >= 420 || Math.abs(lockBtn.getBoundingClientRect().top - lo) <= 8)) break;
+    const rr = row.getBoundingClientRect(); const kids = [...row.querySelectorAll('button')].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0);
+    const out = kids.some((r) => r.right > rr.right + 0.5 || r.left < rr.left - 0.5);
+    const ys = kids.map((r) => r.top + r.height / 2); if (!out && Math.max(...ys) - Math.min(...ys) <= 8) break;
     toolBox.lastElementChild.remove();
   }
 }
 
 export function phoneChrome(api: PlayerApi, ctl: Controls): Chrome {
-  const { src } = api; const P = getPrefs();
+  const { src, video } = api; const P = getPrefs();
+  const list = src.playlist ?? []; const at = list.findIndex((x) => x.url === src.url);
   const title = h('span', { class: 'kt-title grow', dir: 'auto' }, src.name);
+  const head = h('div', { class: 'kt-cap kt-ph-head' }, iconButton('back', t('back'), () => api.close()), h('i', { class: 'kt-cap-div', 'aria-hidden': 'true' }), title,
+    list.length > 1 && at >= 0 ? h('small', { class: 'kt-ph-pos', dir: 'ltr' }, localDigits(`${at + 1}/${list.length}`)) : null);
   const clock = h('span', { class: 'kt-clock', hidden: !P.showClock });
   const topToolBox = h('span', { class: 'kt-tools kt-top-tools' });
-  const top = h('div', { class: 'kt-top' }, iconButton('back', t('back'), () => api.close()), title, clock, topToolBox, iconButton('subtitles', t('navSubs'), (e) => api.sheet('subs', e)), iconButton('music', t('audioSection'), () => api.sheet('audio')), api.batchCount() > 1 ? iconButton('list', t('batchFiles'), () => api.sheet('batch')) : null, iconButton('more', t('more'), () => api.sheet('more')));
+  const tools = h('div', { class: 'kt-cap kt-ph-tools' }, topToolBox, iconButton('subtitles', t('navSubs'), (e) => api.sheet('subs', e)), iconButton('music', t('audioSection'), () => api.sheet('audio')), api.batchCount() > 1 ? iconButton('list', t('batchFiles'), () => api.sheet('batch')) : null, iconButton('more', t('more'), () => api.sheet('more')));
+  const top = h('div', { class: 'kt-top kt-phc' }, head, clock, tools);
+  // ---- the centre cluster: previous · the back step · play · the forward step · next (left to right in every language)
+  const playBtn = iconButton('play', t('play'), () => api.playTap()); playBtn.classList.add('kt-play');
+  const nextEpBtn = ownButton('skipNext', t('nextGroup'), () => api.nextEpisode()); nextEpBtn.hidden = true;
+  const centre = h('div', { class: 'kt-ctr', dir: 'ltr' },
+    list.length ? ownButton('skipPrev', t('previous'), () => api.neighbour(-1)) : null, stepButton(api, 'back'), playBtn, stepButton(api, 'forward'),
+    list.length ? ownButton('skipNext', t('next'), () => api.neighbour(1)) : nextEpBtn);
+  // ---- above the seek row: the chapter here (a tap: the list), and the skip chip
+  const chapText = h('span', { class: 'kt-chap-t', dir: 'auto' }); const chapN = h('b', { class: 'kt-chap-n', dir: 'ltr' });
+  const chapPill = h('button', { type: 'button', class: 'kt-chap', hidden: true, 'aria-label': t('chapters'), onclick: () => api.sheet('chapters') }, icon('chapters'), chapN, chapText);
+  let chapShown = -2;
+  const paintChapter = () => { const ch = api.chapters(); const c = video.currentTime; const i = ch.length ? ch.findIndex((x) => c >= x.start && c < x.end) : -1; const k = ch.length ? i : -2; if (k === chapShown) return; chapShown = k;
+    chapPill.hidden = ch.length < 1 || i < 0; if (i < 0) return; chapN.textContent = localDigits(`${i + 1}/${ch.length}`); chapText.textContent = ch[i].title || t('chapterN', { n: localDigits(i + 1) }); };
+  // (Once the player is built: the chapters are its.)
+  queueMicrotask(() => { video.addEventListener('timeupdate', paintChapter); video.addEventListener('seeked', paintChapter); });
+  const skipBox = h('span', { class: 'kt-ph-skip' });
   const [timeNow, timeEnd] = timeLabels(api); const bar = seekBar();
-  const playBtn = iconButton('play', t('play'), () => api.toggle()); playBtn.classList.add('kt-play');
   const customBox = h('span', { class: 'kt-custom' }); const toolBox = h('span', { class: 'kt-tools' });
   const lockBtn = iconButton('lock', t('lockScreen'), () => api.lock(true)); const gridBtn = iconButton('grid', t('playerTools'), () => ctl.toolsSheet());
   // (The player has the whole screen already — its last button turns the screen, upright ↔ sideways, kept so.)
   const fsBtn = iconButton('screenRotate', t('rotateScreen'), () => api.rotateTurn()); fsBtn.dataset.act = 'rotate';
-  // (An episode with no list: the next one, from the card's rules — there even after its card was put away.)
-  const nextEpBtn = iconButton('chevronRight', t('nextGroup'), () => api.nextEpisode()); nextEpBtn.hidden = true;
-  const bottom = h('div', { class: 'kt-bottom' },
-    // (Playback runs left to right in every language, as on every player: elapsed at the left, the thumb moving right, rewind · play · forward in that order.)
+  gridBtn.classList.add('kt-ph-grid');
+  const buttons = h('div', { class: 'kt-row buttons' }, lockBtn, toolBox, customBox, gridBtn, fsBtn);
+  const bottom = h('div', { class: 'kt-bottom kt-phc' },
+    h('div', { class: 'kt-ph-chips' }, chapPill, h('span', { class: 'grow' }), skipBox),
+    // (Playback runs left to right in every language, as on every player: elapsed at the left, the thumb moving right.)
     h('div', { class: 'kt-row', dir: 'ltr' }, timeNow, bar, timeEnd),
-    // (So is the button row: lock first, the tools after, the same order in Arabic as in English.)
-    h('div', { class: 'kt-row buttons', dir: 'ltr' }, lockBtn, h('span', { class: 'kt-transport', dir: 'ltr' }, src.playlist?.length ? iconButton('chevronLeft', t('previous'), () => api.neighbour(-1)) : null, iconButton('rewind', t('frameBack'), () => api.frameStep(-1)), playBtn, iconButton('fastForward', t('frameForward'), () => api.frameStep(1)), src.playlist?.length ? iconButton('chevronRight', t('next'), () => api.neighbour(1)) : nextEpBtn), volumeBox(api),
-      h('span', { class: 'grow' }), customBox, toolBox, gridBtn, fsBtn));
-  return { top, bottom, title, clock, seek: bar, timeNow, timeEnd, playBtn, nextEpBtn,
-    drawTools: () => placeTools(ctl, api.root, toolBox, topToolBox, [gridBtn, fsBtn], lockBtn), drawCustom: () => drawCustomIn(customBox, api), paintFull: () => undefined };
+    buttons);
+  return { top, bottom, title, clock, seek: bar, timeNow, timeEnd, playBtn, nextEpBtn, centre,
+    drawTools: () => { placeTools(ctl, api.root, toolBox, topToolBox, skipBox, buttons); chapShown = -3; queueMicrotask(paintChapter); }, drawCustom: () => drawCustomIn(customBox, api), paintFull: () => undefined };
 }

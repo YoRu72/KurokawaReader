@@ -165,7 +165,6 @@ html.pc .kt-player.pcx .pcx-vol [hidden] { display: none; }
 html.pc .kt-player.pcx.pcx-tight :is(.pcx-vol, .pcx-step-wrap, .pcx-ep) { display: none; }
 
 /* ---- no big play in the middle; waiting: a 64 px disc, a 36 px ring in it (450 ms, 300 ms in) */
-html.pc .kt-player.pcx .kt-bigplay { display: none; }
 html.pc .kt-player.pcx .kt-centre.busy::before { content: ''; position: absolute; left: calc(50% - 32px); top: calc(50% - 32px); width: 64px; height: 64px; border-radius: 50%; background: rgb(0 0 0 / .4); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 8px 24px -10px rgb(0 0 0 / .7); z-index: 15; animation: pcx-in .3s .05s backwards; }
 html.pc .kt-player.pcx .kt-centre.busy::after { left: calc(50% - 18px); top: calc(50% - 18px); width: 36px; height: 36px; box-sizing: border-box; border-width: 3px; border-color: rgb(255 255 255 / .2); border-top-color: #fff; z-index: 16; animation: spin .8s linear infinite, pcx-in .3s .05s backwards; }
 html.pc .kt-player.pcx .kt-centre .kt-wait { top: calc(50% + 44px); }

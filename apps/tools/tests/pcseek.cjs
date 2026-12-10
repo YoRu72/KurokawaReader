@@ -77,7 +77,7 @@ setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 600000).un
     const wake = async () => { await p.mouse.move(640, 300); await p.mouse.move(645, 305); await sleep(350); };
     const R = (sel) => p.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, cx: r.left + r.width / 2, cy: r.top + r.height / 2 }; }, sel);
     await wake();
-    const base = await p.evaluate(() => ({ pcx: document.querySelector('.kt-player').classList.contains('pcx'), dir: getComputedStyle(document.querySelector('.kt-seek')).direction, big: getComputedStyle(document.querySelector('.kt-bigplay')).display, title: document.querySelector('.pcx-title')?.textContent, sub: document.querySelector('.pcx-title2')?.textContent }));
+    const base = await p.evaluate(() => ({ pcx: document.querySelector('.kt-player').classList.contains('pcx'), dir: getComputedStyle(document.querySelector('.kt-seek')).direction, big: document.querySelector('.kt-ctr') ? getComputedStyle(document.querySelector('.kt-ctr')).display : 'none', title: document.querySelector('.pcx-title')?.textContent, sub: document.querySelector('.pcx-title2')?.textContent }));
     ok(`${tag}: the computer's bars; the seek bar left to right; no big play button`, base.pcx && base.dir === 'ltr' && base.big === 'none', base);
     ok(`${tag}: the title in two lines — the show, then its season and episode`, base.title === 'Lantern Grove' && /1/.test(base.sub || '') && /2/.test(base.sub || ''), base);
     const now = await R('.kt-time'); const sb = await R('.kt-seek'); const end0 = await R('.kt-time.end');

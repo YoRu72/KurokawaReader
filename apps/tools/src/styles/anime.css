@@ -127,7 +127,7 @@
 .kt-player .icon-btn { color: #fff; }
 .kt-title { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kt-row { display: flex; align-items: center; gap: 10px; }
-.kt-row.buttons { gap: 2px; flex-wrap: wrap; }
+.kt-row.buttons { gap: 4px; flex-wrap: nowrap; }
 .kt-time { font-variant-numeric: tabular-nums; font-size: 13px; min-width: 3em; direction: ltr; }
 .kt-time.end { text-align: end; }
 .kt-seek { position: relative; flex: 1; height: 40px; cursor: pointer; touch-action: none; }
@@ -138,8 +138,6 @@
 .kt-knob { position: absolute; top: 14px; width: 12px; height: 12px; margin-inline-start: -6px; border-radius: 50%; background: var(--md-primary); box-shadow: 0 0 0 4px rgb(0 0 0 / .3); }
 .kt-mark { position: absolute; top: 6px; width: 3px; height: 16px; background: #ce93d8; margin-inline-start: -1px; }
 .kt-mark.b { background: #4fc3f7; }
-.kt-play { width: 52px; height: 52px; }
-.kt-play svg { width: 30px; height: 30px; }
 .kt-chip { flex: none; white-space: nowrap; height: 40px; min-width: 40px; padding: 0 12px; border-radius: 20px; background: rgb(255 255 255 / .14); color: #fff; font-size: 13px; font-weight: 600; }
 .kt-chip.on { background: var(--md-primary); color: var(--md-on-primary); }
 .kt-centre { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
@@ -640,20 +638,11 @@ html.pc .kt-fp-btn:hover { background: rgb(255 255 255 / .12); }
 .kt-fp-seg { display: flex; gap: 6px; }
 .kt-fp-segbtn { all: unset; box-sizing: border-box; min-width: 64px; height: 40px; padding: 0 12px; display: grid; place-items: center; border-radius: 999px; border: 1px solid rgb(255 255 255 / .28); font-weight: 600; cursor: pointer; }
 .kt-fp-segbtn.on { background: var(--md-primary); border-color: var(--md-primary); color: var(--md-on-primary); }
-.kt-fp-segbtn:focus-visible, .kt-bigplay:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.kt-fp-segbtn:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
 .kt-fp-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .kt-fp-acts .btn { min-height: 48px; height: auto; white-space: normal; justify-content: center; text-align: center; line-height: 1.2; padding: 6px 12px; gap: 8px; min-width: 0; }
 .kt-fp-acts .btn svg { flex: none; }
 @media (max-height: 520px) { .kt-framepad.kt-shotpad { bottom: 12px; max-height: calc(100% - 24px - var(--safe-top, 0px)); overflow-y: auto; gap: 8px; padding: 10px; } }
-/* The big play/pause in the middle: with the controls, gone with them (a tap that played or paused shows it a moment). */
-.kt-centre { z-index: 1; }
-.kt-bigplay { all: unset; box-sizing: border-box; position: relative; pointer-events: auto; width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; color: #fff; cursor: pointer; background: rgb(0 0 0 / .42); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 2px 12px rgb(0 0 0 / .3); transition: opacity .2s, transform .2s; z-index: 1; }
-.kt-bigplay svg { width: 40px; height: 40px; fill: currentColor; }
-.kt-bigplay:active { transform: scale(.94); }
-.kt-player[data-size='small'] .kt-bigplay { width: 60px; height: 60px; } .kt-player[data-size='large'] .kt-bigplay { width: 84px; height: 84px; }
-.kt-player.hide-ui:not(.big-flash) .kt-bigplay { opacity: 0; pointer-events: none; transform: scale(.9); }
-.kt-player.big-flash.hide-ui .kt-bigplay { pointer-events: none; }
-.kt-player.locked .kt-bigplay, .kt-player.kt-pip .kt-bigplay, .kt-player.holding .kt-bigplay, .kt-centre.busy .kt-bigplay { display: none; }
 
 /* The filters' studio list: a search box over a list of rows to tick, the ticked first. */
 .studio-picker .sheet-body { display: flex; flex-direction: column; gap: 8px; }
@@ -669,7 +658,6 @@ html.pc .kt-fp-btn:hover { background: rgb(255 255 255 / .12); }
 .sp-row small { white-space: nowrap; }
 
 /* The volume slider is a computer's (styles/playerpc.css); a phone has its gestures. */
-.kt-vol { display: none; }
 
 /* A subtitle file dragged over the player (a computer): the frame lit up as the place to let go. */
 .kt-player.kt-drop::after { content: ''; position: absolute; inset: 12px; border: 2px dashed rgba(255,255,255,.85); border-radius: 20px; background: rgba(255,255,255,.06); pointer-events: none; z-index: 50; }
@@ -996,9 +984,46 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 
 .kt-transport { display: inline-flex; align-items: center; gap: 2px; }
 .kt-player .kt-tools { max-width: none; overflow: visible; }
+/* (A5) A phone's chrome as another player's capsules (chrome/phone.ts): the title and the tools in two capsules at the
+   top (two lines upright), the centre cluster, the chapter pill and the skip chip over the seek row, the button row. */
+.kt-centre { z-index: 1; }
+.kt-top.kt-phc { flex-wrap: wrap; align-items: center; gap: 8px; padding: calc(8px + var(--safe-top, 0px)) 10px 8px; }
+.kt-cap { display: inline-flex; align-items: center; height: 48px; min-width: 0; padding: 0 2px; box-sizing: border-box; border-radius: 24px; background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.kt-cap .icon-btn, .kt-top .kt-cap .kt-top-tools .icon-btn { width: 44px; height: 44px; }
+.kt-cap-div { flex: none; width: 1px; height: 16px; background: rgb(255 255 255 / .18); }
+.kt-ph-head { flex: 0 1 auto; }
+.kt-ph-head .kt-title { flex: 0 1 auto; padding-inline: 10px 14px; font: 500 15px/1.5 var(--font-ui); }
+.kt-ph-pos { flex: none; margin-inline-start: -8px; padding-inline-end: 14px; font: 500 13px var(--font-ui); opacity: .72; }
+.kt-ph-tools { flex: none; margin-inline-start: auto; }
+.kt-ph-tools .kt-top-tools { gap: 0; }
+.kt-top.kt-phc .kt-clock { flex: none; font: 500 14px var(--font-ui); font-variant-numeric: tabular-nums; }
+@media (orientation: portrait) { .kt-top.kt-phc::after { content: ''; order: 2; flex-basis: 100%; } .kt-ph-tools { order: 3; } }
+.kt-ctr { display: flex; align-items: center; gap: 18px; pointer-events: none; transition: opacity .25s; }
+.kt-ctr > * { pointer-events: auto; }
+.kt-ctr .icon-btn { width: 52px; height: 52px; border-radius: 50%; background: rgb(24 26 31 / .5); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.kt-ctr .icon-btn svg { width: 26px; height: 26px; }
+.kt-ctr .kt-play { width: 68px; height: 68px; }
+.kt-ctr .kt-play svg { width: 36px; height: 36px; fill: currentColor; }
+.kt-ctr .icon-btn[hidden] { display: none; }
+.kt-step-img { width: 30px; height: 30px; pointer-events: none; }
+.kt-player.hide-ui:not(.big-flash) .kt-ctr { opacity: 0; } .kt-player.hide-ui .kt-ctr > * { pointer-events: none; }
+.kt-player.big-flash.hide-ui .kt-ctr > :not(.kt-play) { visibility: hidden; }
+.kt-player.locked .kt-ctr, .kt-player.kt-pip .kt-ctr, .kt-player.holding .kt-ctr { display: none; }
+.kt-step-chips .chip { min-width: 64px; justify-content: center; }
+.kt-ph-chips { display: flex; align-items: center; gap: 8px; }
+.kt-ph-chips:not(:has(.kt-chap:not([hidden]), .kt-ph-skip > *)) { display: none; }
+.kt-chap { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 72%; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); color: #fff; font: 500 13px var(--font-ui); cursor: pointer; }
+.kt-chap[hidden] { display: none; }
+.kt-bottom.kt-phc { padding-inline: 10px; } .kt-bottom.kt-phc .kt-custom:empty { display: none; } .kt-bottom.kt-phc .kt-ph-grid { margin-inline-start: auto; }
+.kt-bottom.kt-phc .kt-chip:not(.on) { background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); }
+.kt-chap svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.kt-chap-n { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.kt-chap-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kt-chap:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+@media (max-height: 420px) { .kt-bottom.kt-phc .kt-ph-chips { position: absolute; inset-inline: 10px; bottom: calc(100% - 2px); } .kt-ctr { gap: 14px; } .kt-ctr .icon-btn { width: 48px; height: 48px; } .kt-ctr .kt-play { width: 60px; height: 60px; } .kt-top.kt-phc { padding-bottom: 0; } }
 @media (max-width: 340px) { .kt-top { gap: 2px; padding-inline: 6px; } .kt-top .kt-title { min-width: 48px; } }
 /* A short screen (a phone turned sideways): the bars lean closer so the picture keeps its room */
-@media (max-height: 420px) { .kt-top { padding-top: calc(4px + var(--safe-top, 0px)); padding-bottom: 0; } .kt-bottom { gap: 0; padding-bottom: calc(6px + var(--safe-bottom, 0px)); } .kt-play { width: 44px; height: 44px; } }
+@media (max-height: 420px) { .kt-top { padding-top: calc(4px + var(--safe-top, 0px)); padding-bottom: 0; } .kt-bottom { gap: 0; padding-bottom: calc(6px + var(--safe-bottom, 0px)); } }
 
 /* The catalogue slow, busy or away: the strip above a list (refreshing / the wait asked for / the failure kept beside what is shown) and the full failure. */
 .net-note { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px; border-radius: var(--sh-lg); background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 14px; line-height: 1.45; min-height: 48px; }
@@ -1493,21 +1518,31 @@ html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
 
 /* (The chosen filters above the results: one row, sideways, «Clear all» at its end.) */
 .chip-row.wrap.anime-active { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; } .anime-active::-webkit-scrollbar { display: none; }
-/* (PLY2) The subtitles list: a square check box per track (M3 checkbox: 18 px box, 2 px outline, 2 px corners, the
-   primary fill and an on-primary tick when on; the whole 48 px row is its target; a visible focus ring). */
-.kt-sublist .kt-subrow { min-height: 48px; align-items: center; gap: 12px; }
-input.kt-check { appearance: none; -webkit-appearance: none; flex: 0 0 18px; width: 18px; height: 18px; margin: 15px; border: 2px solid var(--md-on-surface-variant, #c4c7c5); border-radius: 2px; background: transparent; display: grid; place-content: center; cursor: pointer; }
-input.kt-check:checked { background: var(--md-primary); border-color: var(--md-primary); }
-input.kt-check:checked::after { content: ''; width: 10px; height: 5px; border: solid var(--md-on-primary, #fff); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
-/* (The focus ring on the ROW, so the focused box looks like every other box.) */
-input.kt-check:focus-visible { outline: none; }
-.kt-subrow:has(input.kt-check:focus-visible) { outline: 2px solid var(--md-primary); outline-offset: 1px; }
-.kt-sublist .kt-subrow > .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-/* (PLY2b) The Subtitles sheet: tracks only, the settings behind the gear beside the close button. */
-.kt-subsheet .sheet-head .kt-head-gear { margin: 0; }
+/* (A7) A phone's Subtitles menu as another player's: the tabs under its head (a line that scrolls sideways when narrow),
+   each track a card with its marks and a switch at the end, the colour cards (swatches, then R/G/B), the looks. */
+.kt-subtabs { display: flex; gap: 2px; flex: none; padding: 0 8px 8px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--md-outline-variant); }
+.kt-subtabs::-webkit-scrollbar { display: none; }
+.kt-subtab { all: unset; box-sizing: border-box; flex: 1 0 auto; justify-content: center; min-height: 40px; padding: 0 8px; border-radius: 20px; display: inline-flex; align-items: center; font: 600 13px var(--font-ui); color: var(--md-on-surface-variant); cursor: pointer; }
+.kt-subtab[aria-selected='true'] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.kt-subtab:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.kt-sublist .kt-subrow { min-height: 56px; align-items: center; gap: 12px; }
+.kt-sublist .kt-subrow > .grow { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.kt-submarks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .kt-subsheet .kt-subhead { margin: 10px 4px 4px; font-size: 13px; font-weight: 650; letter-spacing: .01em; color: var(--md-primary); }
+.kt-colr { display: grid; gap: 4px; padding: 10px 12px; margin-bottom: 10px; border-radius: 16px; background: var(--md-surface-container-high); }
+.kt-colr-now { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(128 128 128 / .5); }
+.kt-swatches { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0 6px; }
+.kt-swatch { all: unset; box-sizing: border-box; width: 40px; height: 40px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(128 128 128 / .5); cursor: pointer; }
+.kt-swatch[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--md-surface-container-high), 0 0 0 4px var(--md-primary); }
+.kt-swatch:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 3px; }
+.kt-delay-chips { display: flex; flex-wrap: nowrap; gap: 6px; margin: 6px 0 0; } .kt-delay-chips .chip { flex: 1 1 0; min-width: 0; padding: 0 4px; justify-content: center; }
+.kt-looks { display: grid; gap: 6px; }
+.kt-look { gap: 12px; min-height: 56px; border-radius: 14px; background: var(--md-surface-container-high); }
+.kt-look.on { background: color-mix(in srgb, var(--md-primary-container) 55%, transparent); }
+.kt-look-swatch { flex: none; width: 48px; height: 36px; border-radius: 10px; display: grid; place-items: center; font: 700 17px var(--font-ui); }
+.kt-look-save { gap: 8px; margin-top: 10px; } .kt-look-save .kt-look-name { flex: 1; min-width: 0; }
 .kt-sublist { display: grid; gap: 6px; }
-.kt-sublist .kt-subrow { padding: 4px 12px 4px 0; border-radius: 14px; background: var(--md-surface-container-high); border: 1px solid transparent; column-gap: 4px; }
+.kt-sublist .kt-subrow { padding: 6px 12px 6px 14px; border-radius: 14px; background: var(--md-surface-container-high); border: 1px solid transparent; column-gap: 4px; }
 .kt-sublist .kt-subrow.on { background: color-mix(in srgb, var(--md-primary-container) 55%, transparent); border-color: color-mix(in srgb, var(--md-primary) 60%, transparent); color: var(--md-on-primary-container); }
 .kt-sublist .kt-subrow .name { font-size: 15px; font-weight: 550; line-height: 1.3; overflow-wrap: anywhere; }
 .kt-sublist .kt-subrow.on .name { font-weight: 700; }

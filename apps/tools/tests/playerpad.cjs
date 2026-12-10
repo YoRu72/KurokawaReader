@@ -58,8 +58,9 @@ const serve = () => http.createServer((req, res) => {
   await p.click('.kt-top button[aria-label="Subtitles"]'); await p.waitForSelector('.sheet');
   await p.mouse.click(10, 10); await p.waitForTimeout(300);
   check('a tap outside a sheet closes it, over the player too', !(await p.$('.sheet')));
-  const pipBtn = await p.evaluate(() => [...document.querySelectorAll('.kt-player button')].some((b) => /Picture in picture|Floating/i.test(b.getAttribute('aria-label') || b.title || '')));
-  await p.evaluate(() => [...document.querySelectorAll('.kt-player button')].find((b) => /Picture in picture|Floating/i.test(b.getAttribute('aria-label') || b.title || ''))?.click()); await p.waitForTimeout(200);
+  // (A phone: the floating window is in the tools grid — the button row became the other player's.)
+  const pipBtn = await p.evaluate(async () => { document.querySelector('.kt-player [data-icon="grid"]').click(); await new Promise((r) => setTimeout(r, 400)); return !!document.querySelector('.sheet [data-tool="pip"]'); });
+  await p.evaluate(() => document.querySelector('.sheet [data-tool="pip"]')?.click()); await p.waitForTimeout(200);
   const pip = await p.evaluate(() => window.__pip);
   check('the floating window button is there on Android, asking with the video\'s shape', pipBtn && !!pip && pip.w === 320 && pip.h === 180);
   await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: true })));
@@ -70,7 +71,7 @@ const serve = () => http.createServer((req, res) => {
   await p.evaluate(() => document.querySelector('.kt-player').dispatchEvent(new PointerEvent('pointermove', { bubbles: true })));
   await p.evaluate(() => { const v = document.querySelector('.kt-video'); if (!v.paused) v.pause(); }); await p.waitForTimeout(250);
   if (!(await ui())) { await p.mouse.click(700, 330); await p.waitForTimeout(450); }
-  const big = () => p.evaluate(() => { const b = document.querySelector('.kt-bigplay'); const r = b.getBoundingClientRect(); return { label: b.getAttribute('aria-label'), shown: parseFloat(getComputedStyle(b).opacity) > 0.9 && r.width >= 56, cx: r.x + r.width / 2, cy: r.y + r.height / 2 }; });
+  const big = () => p.evaluate(() => { const b = document.querySelector('.kt-ctr .kt-play'); const r = b.getBoundingClientRect(); return { label: b.getAttribute('aria-label'), shown: parseFloat(getComputedStyle(b.closest('.kt-ctr')).opacity) > 0.9 && r.width >= 56, cx: r.x + r.width / 2, cy: r.y + r.height / 2 }; });
   let bg = await big(); check('paused: the big button in the middle says Play', bg.label === 'Play' && bg.shown && Math.abs(bg.cx - 450) < 4 && Math.abs(bg.cy - 260) < 4, bg);
   await p.screenshot({ path: process.env.SHOT_CENTRE || '/dev/null' }).catch(() => undefined);
   await p.mouse.click(450, 130); await p.waitForTimeout(450);
@@ -78,16 +79,17 @@ const serve = () => http.createServer((req, res) => {
   await p.mouse.click(700, 330); await p.waitForTimeout(450);
   check('a second tap shows them again', await ui());
   await p.waitForTimeout(400); check('paused, they do not hide by themselves', await ui());
-  await p.click('.kt-bigplay'); await p.waitForTimeout(300);
+  await p.click('.kt-ctr .kt-play'); await p.waitForTimeout(300);
   bg = await big(); check('the big button plays, and turns to Pause', !(await p.evaluate(() => document.querySelector('.kt-video').paused)) && bg.label === 'Pause');
-  await p.click('.kt-bigplay'); await p.waitForTimeout(300);
+  await p.click('.kt-ctr .kt-play'); await p.waitForTimeout(300);
   check('and pauses again', await p.evaluate(() => document.querySelector('.kt-video').paused) && (await big()).label === 'Play');
   await p.evaluate(() => [...document.querySelectorAll('.kt-player button')].find((b) => b.getAttribute('aria-label') === 'Lock the controls')?.click()); await p.waitForTimeout(200);
-  check('locked: no big button', await p.evaluate(() => getComputedStyle(document.querySelector('.kt-bigplay')).display === 'none'));
+  check('locked: no centre buttons', await p.evaluate(() => getComputedStyle(document.querySelector('.kt-ctr')).display === 'none'));
   await p.evaluate(() => document.querySelector('.kt-unlock').click()); await p.waitForTimeout(200);
   await p.keyboard.press('a'); await p.waitForTimeout(100);   // (the A/B loop set above let go, or it keeps jumping back to A)
   // The camera: the Save frame pad (PL1: «Floating controls» where «Make a clip from here» was), then the clip sheet's subtitle choice three-way.
-  await p.evaluate(() => [...document.querySelectorAll('.kt-tools button')].find((b) => b.getAttribute('aria-label') === 'Screenshot').click());
+  // (A phone's camera is in the tools grid since its button row became the other player's: tapped there.)
+  await p.evaluate(async () => { const b = [...document.querySelectorAll('.kt-tools button')].find((x) => x.getAttribute('aria-label') === 'Screenshot'); if (b) { b.click(); return; } document.querySelector('.kt-player [data-icon="grid"]').click(); await new Promise((r) => setTimeout(r, 400)); document.querySelector('.sheet [data-tool="shot"]').click(); });
   await p.waitForSelector('.kt-shotpad', { timeout: 3000 });
   const pad = await p.evaluate(() => { const q = (s) => [...document.querySelectorAll('.kt-shotpad ' + s)]; const nav = q('.kt-fp-nav .kt-fp-btn').map((b) => Math.round(b.getBoundingClientRect().width)); const acts = q('.kt-fp-acts .btn').map((b) => Math.round(b.getBoundingClientRect().width)); return { nav, acts, sw: !!document.querySelector('.kt-shotpad .switch-row input'), seg: q('.kt-fp-segbtn').map((b) => b.textContent), time: document.querySelector('.kt-shotpad .kt-fp-info').textContent }; });
   check('pad: ±1 s and frame steps of equal width, two equal actions, the switch, PNG/JPG, the exact time', pad.nav.length === 4 && new Set(pad.nav).size === 1 && pad.acts.length === 2 && Math.abs(pad.acts[0] - pad.acts[1]) <= 1 && pad.sw && pad.seg.join() === 'PNG,JPG' && /\d:\d\d\.\d{3}/.test(pad.time), pad);
@@ -119,7 +121,7 @@ const serve = () => http.createServer((req, res) => {
   await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelector('.kt-player .kt-top button')?.click()); await p.waitForTimeout(400);
   const turns = await p.evaluate(() => window.__orient || []);
   check('the rotation button turns the screen; leaving the player puts it back', (turns.includes('landscape') || turns.includes('portrait')) && turns[turns.length - 1] === 'auto' && !(await p.$('.kt-player')), turns);
-  check('no page errors', !errors.length);
+  check('no page errors', !errors.length); if (errors.length) console.log(errors);
   await br.close(); web.close();
   if (errors.length) { console.log('errors', errors); process.exit(1); } console.log('all passed');
 })().catch((e) => { console.error(e); process.exit(1); });

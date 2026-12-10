@@ -71,6 +71,8 @@ export interface PlayerPrefs {
   pipOnLeave: boolean;
   /** The tools an update put on the bar once (each only once, so a tool taken off stays off). */
   barAdded?: string[];
+  /** (A5) The phone's button row made the other player's: the aspect, the camera and the floating window left it for the tools grid, once. */
+  phoneBarOnce?: boolean;
   /** «Never use system fonts for subtitles» turned off once (mpv's font provider «auto»), so a font a styled subtitle names may come from the system; the default font stays the app's. */
   sysFontsOnce?: boolean;
   /** Subtitles (other players'): italic, outline colour and width, background opacity, the second track's
@@ -120,6 +122,7 @@ const KEY = 'kt.player'; const MEM = (): string => pk('kt.player.memory');
 const NEW_ON_BAR = ['frames', 'rotation', 'pip'];
 // (Frames and A/B became one tool: the A/B button left the bar once — «Separate A/B button» puts it back.)
 const MERGED_AB = 'fab';
+const PHONE_GRID_ONLY = ['aspect', 'shot', 'pip'];
 let prefs: PlayerPrefs = load();
 function load(): PlayerPrefs {
   try {
@@ -127,6 +130,7 @@ function load(): PlayerPrefs {
     if (p.bar) { const had = p.barAdded ?? []; for (const id of NEW_ON_BAR) if (!had.includes(id) && !p.bar.includes(id)) p.bar = [...p.bar, id]; p.barAdded = [...new Set([...had, ...NEW_ON_BAR])]; if (!had.includes(MERGED_AB)) { p.bar = p.bar.filter((x) => x !== 'ab'); p.barAdded.push(MERGED_AB); } }
     // (A styled subtitle's named font not in the file or the app's set may come from the system — turned off
     // once; the reader may turn the rule back on. The default font for plain lines stays the app's, subFont.ts effectiveFont.)
+    if (!p.phoneBarOnce && window.Capacitor?.getPlatform?.() === 'android') { p.bar = (p.bar ?? DEFAULT_PREFS.bar).filter((id) => !PHONE_GRID_ONLY.includes(id)); p.phoneBarOnce = true; }
     if (!p.sysFontsOnce) { p.subNoSystemFonts = false; p.sysFontsOnce = true; }
     // (A1: the subtitle place and outline kept in mpv's ranges, subStyle.ts SUB_RANGES.)
     for (const [k, hi] of [['subPos', 150], ['sub2Pos', 150], ['subOutlineWidth', 20]] as const) if (typeof p[k] === 'number') p[k] = Math.max(0, Math.min(hi, p[k] as number));

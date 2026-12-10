@@ -112,10 +112,9 @@ export function openPlayer(src: PlayerSource): void {
   let endsAt = false;
   const runCustom = (b: PlayerPrefs['customButtons'][number]) => { if (b.act === 'seek') seekBy(b.v ?? 10); else if (b.act === 'speed') { setSpeed(speed === (b.v ?? 1) ? 1 : (b.v ?? 1)); speedShown(); } else if (b.act === 'jump') seekTo(b.v ?? 0); else if (b.act === 'ab') abPress(); else if (b.act === 'shot') screenshot(); else if (b.act === 'sub') S.cycleSub(); else if (b.act === 'audio') cycleAudio(); else S.subLine(1); };
   const pcUi = document.documentElement.classList.contains('pc');
-  // The big round play/pause in the middle (phone and computer): shown and hidden with the controls; only its own
-  // disc takes a tap — the rest of the middle stays the stage's, for taps, double-taps and swipes.
-  const bigPlay = h('button', { type: 'button', class: 'kt-bigplay', 'aria-label': t('play'), title: t('play'), onclick: (e: Event) => { e.stopPropagation(); const resuming = video.paused; toggle(); showControls(); if (resuming) vis.resumeHide(); } }, icon('play'));
-  const centre = h('div', { class: 'kt-centre' }, h('div', { class: 'kt-flash' }), bigPlay); const flash = centre.firstChild as HTMLElement;
+  // (The middle: the flash, the waiting ring and — a phone — the centre cluster of the chrome; only the cluster's own
+  // buttons take a tap — the rest of the middle stays the stage's, for taps, double-taps and swipes.)
+  const centre = h('div', { class: 'kt-centre' }, h('div', { class: 'kt-flash' })); const flash = centre.firstChild as HTMLElement;
   const unlockBtn = iconButton('lock', t('unlock'), () => lock(false)); unlockBtn.classList.add('kt-unlock'); unlockBtn.hidden = true;
   const root = h('div', { class: 'player-view kt-player', role: 'dialog', 'aria-label': src.name }, stage, centre);
   // (A computer: the volume and speed cards at the top, the held speed's pill — pc/hud.ts —; its menus by their buttons.)
@@ -133,7 +132,7 @@ export function openPlayer(src: PlayerSource): void {
   function setSleep(m: SleepMode) { sleepAt = typeof m === 'number' ? Date.now() + m * 60000 : 0; sleepMins = typeof m === 'number' ? m : 0; sleepEnds = m === 'ep2' ? 2 : m === 'ep' ? 1 : 0; drawTools(); }
   // (The player's API — core.ts —: what the control registry, controls.ts, and the chrome act through.)
   const api: PlayerApi = { src, video, mpv, root, listen,
-    toggle: () => toggle(), seekBy: (dt) => seekBy(dt), seekTo: (s) => seekTo(s), setSpeed: (v) => setSpeed(v), speed: () => speed,
+    toggle: () => toggle(), playTap: () => { const resuming = video.paused; toggle(); showControls(); if (resuming) vis.resumeHide(); }, seekBy: (dt) => seekBy(dt), seekTo: (s) => seekTo(s), setSpeed: (v) => setSpeed(v), speed: () => speed,
     frameStep: (d) => frameStep(d), setVolume: (v) => setVolume(v), repeat: () => repeat, setRepeat: (m) => { repeat = m; updatePrefs({ repeat }); },
     lock: (on) => lock(on), fullscreen: () => fullscreen(), pip: () => pip(), cycleOrientation: () => cycleOrientation(),
     canPip: () => nativePip() || ('pictureInPictureEnabled' in document && document.pictureInPictureEnabled && !mpv),
@@ -160,7 +159,7 @@ export function openPlayer(src: PlayerSource): void {
   const ctl = makeControls(api);
   const chrome = (pcUi ? pcChrome : phoneChrome)(api, ctl);
   const { top, bottom, title, clock, seek: bar, timeNow, timeEnd, playBtn, nextEpBtn } = chrome;
-  root.append(top, bottom, unlockBtn);
+  root.append(top, bottom, unlockBtn); if (chrome.centre) centre.append(chrome.centre);
   // ---- a download coming while it plays (a stream): its slim line under the title row (dlLine.ts).
   if (src.task && !src.localPath && src.task.state !== 'done') downloadLine(top, src.task, () => playerGone, offs);
   {
@@ -275,8 +274,6 @@ export function openPlayer(src: PlayerSource): void {
     else if (!hintWaits) { hintWaits = true; window.clearTimeout(hintTimer); }
   }
 
-  const paintBig = () => { const on = !video.paused; bigPlay.replaceChildren(icon(on ? 'pause' : 'play')); bigPlay.setAttribute('aria-label', on ? t('pause') : t('play')); bigPlay.title = on ? t('pause') : t('play'); bigPlay.classList.toggle('playing', on); };
-  video.addEventListener('play', paintBig); video.addEventListener('pause', paintBig);
   const paintPlay = (on: boolean) => { if (chrome.paintPlay) { chrome.paintPlay(on); return; } playBtn.replaceChildren(icon(on ? 'pause' : 'play')); playBtn.setAttribute('aria-label', t(on ? 'pause' : 'play')); };
   video.addEventListener('play', () => { paintPlay(true); vis.playChanged(); });
   video.addEventListener('pause', () => { paintPlay(false); vis.playChanged(); });
@@ -1546,7 +1543,7 @@ export function openPlayer(src: PlayerSource): void {
     // (The sponsor stretches are drawn with the other parts — seekMarks.ts, from skipHost's list; the replay heatmap above
     // the bar, from yt-dlp's info.json beside the file.)
     if (src.localPath && getPrefs().heatmap) { void (async () => { const { readSidecar } = await import('../downloads/sidecars'); const raw = await readSidecar(src.localPath!.replace(/\.[^./]+$/, '') + '.info.json'); if (!raw) return; let hm: { start_time: number; end_time: number; value: number }[] = []; try { hm = (JSON.parse(raw) as { heatmap?: typeof hm }).heatmap ?? []; } catch { return; } if (!hm.length) return; const draw = () => { const dur = video.duration || 0; if (!dur) return; let heat = bar.querySelector('.kt-heat') as HTMLElement | null; if (!heat) { heat = h('div', { class: 'kt-heat' }); bar.append(heat); } heat.replaceChildren(...hm.map((x) => h('i', { style: { insetInlineStart: `${(x.start_time / dur) * 100}%`, width: `${((x.end_time - x.start_time) / dur) * 100}%`, height: `${Math.round(Math.max(0.08, Math.min(1, x.value)) * 100)}%` } }))); }; if (video.duration) draw(); else video.addEventListener('loadedmetadata', draw, { once: true }); })(); }
-    const draw = () => drawChapterTicks(bar, chapters, video.duration || 0);
+    const draw = () => { drawChapterTicks(bar, chapters, video.duration || 0); if (chapters.length) drawTools(); };
     if (video.duration) draw(); else video.addEventListener('loadedmetadata', draw, { once: true });
   })();
   function chapterStep(dir: number) { if (!chapters.length) { seekBy(dir * getPrefs().doubleTapSeek); return; } const c = video.currentTime; const i = chapters.findIndex((x) => c >= x.start && c < x.end); const nx = chapters[(i < 0 ? 0 : i) + dir]; if (nx) { seekTo(nx.start); flashText(nx.title || t('chapterN', { n: chapters.indexOf(nx) + 1 })); } }
