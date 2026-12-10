@@ -99,43 +99,48 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${LANG}-1-before.png`) });
     // The subtitle settings sheet.
     await p.evaluate(() => { const b = [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle|ترجم/i.test(x.getAttribute('aria-label') || '')); b && b.click(); });
-    await p.waitForSelector('.sheet .kt-head-gear', { timeout: 5000 }).catch(() => undefined);
-    await p.evaluate(() => document.querySelector('.sheet .kt-head-gear')?.click()); await p.waitForSelector('.sheet.kt-subsettings', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(300);
-    ok(`${LANG}: the sheet has the place (to 150), outline (to 20), background opacity and the second subtitle's place and size`, await p.evaluate(() => { const q = (c) => document.querySelector(`.sheet.kt-subsettings .${c} input[type=range]`); return q('kt-vs-subpos')?.max === '150' && q('kt-vs-suboutlinewidth')?.max === '20' && !!q('kt-vs-subbgopacity') && q('kt-vs-sub2pos')?.max === '150' && !!q('kt-vs-sub2size'); }));
-    ok(`${LANG}: its switches are switches`, await p.evaluate(() => [...document.querySelectorAll('.sheet.kt-subsettings input[type=checkbox]')].every((x) => x.getAttribute('role') === 'switch')));
+    // (A7: the menu's tabs — the text, the colours, the rest, the timing.)
+    const tab = async (k) => { await p.waitForSelector(`.sheet .kt-subtab[data-tab="${k}"]`, { timeout: 5000 }).catch(() => undefined); await p.evaluate((k) => document.querySelector(`.sheet .kt-subtab[data-tab="${k}"]`)?.click(), k); await p.waitForTimeout(350); };
+    const swOnly = () => p.evaluate(() => [...document.querySelectorAll('.sheet.kt-subprefs input[type=checkbox]')].every((x) => x.getAttribute('role') === 'switch'));
+    await tab('type');
+    ok(`${LANG}: the Text tab has the outline (to 20) and the background opacity`, await p.evaluate(() => { const q = (c) => document.querySelector(`.sheet.kt-subprefs .${c} input[type=range]`); return q('kt-vs-suboutlinewidth')?.max === '20' && !!q('kt-vs-subbgopacity'); }));
+    const swType = await swOnly(); await tab('misc');
+    ok(`${LANG}: the More tab has the place (to 150) and the second subtitle's place and size`, await p.evaluate(() => { const q = (c) => document.querySelector(`.sheet.kt-subprefs .${c} input[type=range]`); return q('kt-vs-subpos')?.max === '150' && q('kt-vs-sub2pos')?.max === '150' && !!q('kt-vs-sub2size'); }));
+    ok(`${LANG}: its switches are switches`, swType && (await swOnly()));
+    await tab('delay');
     // (The subtitle file's frame rate — subFps.ts —: opened with mpv's own, 0; a preset and a rate of one's own reach mpv's sub-fps.)
     { const open = (await calls()).find((x) => x[0] === 'open'); ok(`${LANG}: opened with sub-fps 0 (no correction)`, open && open[2]['sub-fps'] === '0', open && open[2]['sub-fps']); }
-    ok(`${LANG}: the subtitle frame rate row is there`, !!(await p.$('.sheet.kt-subsettings .kt-subfps .pick-btn')));
+    ok(`${LANG}: the subtitle frame rate row is there`, !!(await p.$('.sheet.kt-subprefs .kt-subfps .pick-btn')));
     { const lastSheet = () => p.evaluate(() => { const ss = [...document.querySelectorAll('.sheet')]; return [...ss[ss.length - 1].querySelectorAll('.dest-row .name')].map((e) => e.textContent); });
-      await p.click('.sheet.kt-subsettings .kt-subfps .pick-btn'); await p.waitForTimeout(250); const names = await lastSheet();
+      await p.click('.sheet.kt-subprefs .kt-subfps .pick-btn'); await p.waitForTimeout(250); const names = await lastSheet();
       ok(`${LANG}: its choices: none, auto, the eight presets, custom`, names.length === 11 && names.includes('23.976') && names.includes('59.94'), names);
       if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${LANG}-subfps-choices.png`) });
       n = await mark(); await p.evaluate(() => { const ss = [...document.querySelectorAll('.sheet')]; [...ss[ss.length - 1].querySelectorAll('.dest-row')].find((r) => r.querySelector('.name')?.textContent === '25').querySelector('input').click(); }); await p.waitForTimeout(150);
       let fs1 = await setsSince(n); ok(`${LANG}: 25 → sub-fps 25`, fs1.some((x) => x[1] === 'sub-fps' && Number(x[2]) === 25), fs1);
-      await p.click('.sheet.kt-subsettings .kt-subfps .pick-btn'); await p.waitForTimeout(250);
+      await p.click('.sheet.kt-subprefs .kt-subfps .pick-btn'); await p.waitForTimeout(250);
       await p.evaluate(() => { const ss = [...document.querySelectorAll('.sheet')]; [...ss[ss.length - 1].querySelectorAll('.dest-row')].pop().querySelector('input').click(); }); await p.waitForTimeout(150);
-      ok(`${LANG}: Custom → a number field`, await p.isVisible('.sheet.kt-subsettings .kt-subfps-num'));
-      n = await mark(); await p.fill('.sheet.kt-subsettings .kt-subfps-num', '12.5'); await p.dispatchEvent('.sheet.kt-subsettings .kt-subfps-num', 'change'); await p.waitForTimeout(150);
+      ok(`${LANG}: Custom → a number field`, await p.isVisible('.sheet.kt-subprefs .kt-subfps-num'));
+      n = await mark(); await p.fill('.sheet.kt-subprefs .kt-subfps-num', '12.5'); await p.dispatchEvent('.sheet.kt-subprefs .kt-subfps-num', 'change'); await p.waitForTimeout(150);
       fs1 = await setsSince(n); ok(`${LANG}: 12.5 → sub-fps 12.5`, fs1.some((x) => x[1] === 'sub-fps' && Number(x[2]) === 12.5), fs1);
-      n = await mark(); await p.fill('.sheet.kt-subsettings .kt-subfps-num', '500'); await p.dispatchEvent('.sheet.kt-subsettings .kt-subfps-num', 'change'); await p.waitForTimeout(150);
-      fs1 = await setsSince(n); ok(`${LANG}: 500 refused (1–240), nothing sent`, !fs1.some((x) => x[1] === 'sub-fps') && (await p.getAttribute('.sheet.kt-subsettings .kt-subfps-num', 'aria-invalid')) === 'true', fs1);
-      if (SHOTS) { await p.locator('.sheet.kt-subsettings .kt-subfps').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(SHOTS, `${LANG}-subfps-row.png`) }); }
+      n = await mark(); await p.fill('.sheet.kt-subprefs .kt-subfps-num', '500'); await p.dispatchEvent('.sheet.kt-subprefs .kt-subfps-num', 'change'); await p.waitForTimeout(150);
+      fs1 = await setsSince(n); ok(`${LANG}: 500 refused (1–240), nothing sent`, !fs1.some((x) => x[1] === 'sub-fps') && (await p.getAttribute('.sheet.kt-subprefs .kt-subfps-num', 'aria-invalid')) === 'true', fs1);
+      if (SHOTS) { await p.locator('.sheet.kt-subprefs .kt-subfps').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(SHOTS, `${LANG}-subfps-row.png`) }); }
       await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove())); }
     if (SHOTS) { await p.evaluate(() => { document.getElementById('fake-mpv-sub').style.visibility = 'hidden'; }); await p.screenshot({ path: path.join(SHOTS, `${LANG}-2-panel.png`) }); await p.evaluate(() => { document.getElementById('fake-mpv-sub').style.visibility = ''; }); }
-    const slide = async (cls, v) => { const m = await mark(); await p.evaluate(([c, v]) => { const i = document.querySelector(`.sheet.kt-subsettings .${c} input[type=range]`); i.value = String(v); i.dispatchEvent(new Event('input', { bubbles: true })); }, [cls, v]); await p.waitForTimeout(30); return setsSince(m); };
+    const slide = async (cls, v) => { const m = await mark(); await p.evaluate(([c, v]) => { const i = document.querySelector(`.sheet.kt-subprefs .${c} input[type=range]`); i.value = String(v); i.dispatchEvent(new Event('input', { bubbles: true })); }, [cls, v]); await p.waitForTimeout(30); return setsSince(m); };
     const one = (st, k, v) => st.some((x) => x[1] === k && (v === undefined || x[2] === v));
-    s = await slide('kt-vs-subpos', 130); ok(`${LANG}: place 130 → sub-pos 130 at once`, one(s, 'sub-pos', '130'), s);
-    s = await slide('kt-vs-suboutlinewidth', 6); ok(`${LANG}: outline 6 → sub-border-size 6, nothing else`, one(s, 'sub-border-size', '6') && s.length === 1, s);
+    await tab('misc'); s = await slide('kt-vs-subpos', 130); ok(`${LANG}: place 130 → sub-pos 130 at once`, one(s, 'sub-pos', '130'), s);
+    await tab('type'); s = await slide('kt-vs-suboutlinewidth', 6); ok(`${LANG}: outline 6 → sub-border-size 6, nothing else`, one(s, 'sub-border-size', '6') && s.length === 1, s);
     s = await slide('kt-vs-subsize', 150); ok(`${LANG}: size 150 % → sub-scale 1.5 (and the second follows)`, one(s, 'sub-scale', '1.5') && s.some((x) => x[1] === 'secondary-sub-scale' && /^1\.2[78]$/.test(x[2])), s);
-    s = await slide('kt-vs-sub2pos', 30); ok(`${LANG}: second place → secondary-sub-pos`, one(s, 'secondary-sub-pos', '30'), s);
+    await tab('misc'); s = await slide('kt-vs-sub2pos', 30); ok(`${LANG}: second place → secondary-sub-pos`, one(s, 'secondary-sub-pos', '30'), s);
     s = await slide('kt-vs-sub2size', 60); ok(`${LANG}: second size → secondary-sub-scale`, one(s, 'secondary-sub-scale', '0.9'), s);
-    n = await mark(); await p.evaluate(() => { const c = document.querySelector('.sheet.kt-subsettings input[type=color]'); c.value = '#00e5ff'; c.dispatchEvent(new Event('input', { bubbles: true })); }); await p.waitForTimeout(30);
+    await tab('colours'); n = await mark(); await slide('kt-vs-subcolor-r', 0); await slide('kt-vs-subcolor-g', 229);
     s = await setsSince(n); ok(`${LANG}: colour → sub-color #FF00E5FF`, one(s, 'sub-color', '#FF00E5FF'), s);
-    const sw = async (re) => { const m = await mark(); await p.evaluate((re) => { const x = [...document.querySelectorAll('.sheet.kt-subsettings .switch-row')].find((r) => new RegExp(re).test(r.querySelector('span')?.textContent ?? '')); x.querySelector('input').click(); }, re); await p.waitForTimeout(30); return (await calls()).slice(m); };
-    let cs = await sw('^(Bold|عريض)$'); ok(`${LANG}: Bold → sub-bold yes`, cs.some((x) => x[0] === 'set' && x[1] === 'sub-bold' && x[2] === 'yes'), cs);
+    const sw = async (re) => { const m = await mark(); await p.evaluate((re) => { const x = [...document.querySelectorAll('.sheet.kt-subprefs .switch-row')].find((r) => new RegExp(re).test(r.querySelector('span')?.textContent ?? '')); x.querySelector('input').click(); }, re); await p.waitForTimeout(30); return (await calls()).slice(m); };
+    await tab('type'); let cs = await sw('^(Bold|عريض)$'); ok(`${LANG}: Bold → sub-bold yes`, cs.some((x) => x[0] === 'set' && x[1] === 'sub-bold' && x[2] === 'yes'), cs);
     if (SHOTS) { await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => { x.style.visibility = 'hidden'; })); await p.waitForTimeout(100); await p.screenshot({ path: path.join(SHOTS, `${LANG}-3-after.png`) }); await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => { x.style.visibility = ''; })); }
-    cs = await sw('^(Left-to-right lines|أسطر من اليسار إلى اليمين)$'); ok(`${LANG}: Force left-to-right → sub-vsfilter-bidi-compat yes, then sub-reload`, cs.findIndex((x) => x[0] === 'set' && x[1] === 'sub-vsfilter-bidi-compat' && x[2] === 'yes') >= 0 && cs.some((x) => x[0] === 'cmd' && x[1] === 'sub-reload'), cs);
-    n = await mark(); await p.evaluate(() => { const b = [...document.querySelectorAll('.sheet.kt-subsettings .row')].find((r) => /Encoding|ترميز|encoding/i.test(r.textContent))?.querySelector('button'); b && b.click(); }); await p.waitForTimeout(200);
+    await tab('misc'); cs = await sw('^(Left-to-right lines|أسطر من اليسار إلى اليمين)$'); ok(`${LANG}: Force left-to-right → sub-vsfilter-bidi-compat yes, then sub-reload`, cs.findIndex((x) => x[0] === 'set' && x[1] === 'sub-vsfilter-bidi-compat' && x[2] === 'yes') >= 0 && cs.some((x) => x[0] === 'cmd' && x[1] === 'sub-reload'), cs);
+    n = await mark(); await p.evaluate(() => { const b = [...document.querySelectorAll('.sheet.kt-subprefs .row')].find((r) => /Encoding|ترميز|encoding/i.test(r.textContent))?.querySelector('button'); b && b.click(); }); await p.waitForTimeout(200);
     await p.evaluate(() => { const o = [...document.querySelectorAll('.sheet:last-of-type [role=option], .sheet:last-of-type .dest-row, .sheet:last-of-type button')].find((x) => /Windows-1256/.test(x.textContent)); o && o.click(); }); await p.waitForTimeout(100);
     s = await setsSince(n); ok(`${LANG}: encoding Windows-1256 → sub-codepage`, one(s, 'sub-codepage', 'windows-1256'), s);
     // The line kept above the controls while they show (place 150 runs under them on a 4:3 picture), back when they hide.

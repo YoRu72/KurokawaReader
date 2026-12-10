@@ -43,6 +43,9 @@ let assPlainNoted = false;
 /** The main Arabic font fetched ahead once a run (the first player open). */
 let phAhead = false;
 function noteAssPlain(): void { if (assPlainNoted) return; assPlainNoted = true; toast(t('subAssPlain'), 'info', 7000); }
+type SubTab = 'tracks' | 'type' | 'colours' | 'misc' | 'delay' | 'looks';
+/** The Subtitles menu's tab open now (a phone; it opens on the tracks). */
+let lastTab: SubTab = 'tracks';
 export function subtitlesPart(c: SubsCtx) {
   const { P, src, video, mpv, root, title, subBox, subTop, assCanvas, key, mem, firstFrame, flashText, seekTo, drawCustom } = c;
   let tracks: SubTrack[] = []; let current: SubTrack | null = null; let secondary: SubTrack | null = null; let subDelay = P.subDelay; let ass: AssRenderer | null = null;
@@ -793,23 +796,38 @@ export function subtitlesPart(c: SubsCtx) {
     }
     return pop.toggle();
   }
-  /** (PLY2b) The Subtitles sheet holds the TRACKS only — those inside the video and those added (files, a pack, a search,
-   *  the voice), each a square check box —, and the ways to add one; the gear beside its close button opens the
-   *  subtitle SETTINGS (subsSettingsSheet): two sections, as the reference player separates them. A phone: a bottom
-   *  sheet (a side panel in landscape); a computer: the subtitle panel (pc/subPanel.ts) instead. */
-  async function subsSheet(_at?: Event) {
+  /** (A7) A phone's Subtitles menu, as another player's: tabs — the tracks, the type, the colours, the rest, the timing
+   *  and the looks —, each tab's rows live (subStyle.ts / assStyle.ts carry them to mpv at once). It opens on the
+   *  tracks. A computer: the subtitle panel (pc/subPanel.ts) instead. */
+  async function subsSheet(_at?: Event, tab: SubTab = 'tracks') {
     if (c.gone()) return;   // (UIHUNT2: asked late — a toast's «Change», a search that ended — after the player closed: never over the page)
     if (pc() && c.api) { await pcPanel(); return; }
-    const sh = openMenu(t('navSubs')); sh.el.classList.add('kt-subsheet');
-    const gear = iconButton('settings', t('subsSettings'), () => { sh.close(); void subsSettingsSheet(); }); gear.classList.add('kt-head-gear');
-    const head = sh.el.querySelector('.sheet-head'); head?.insertBefore(gear, head.lastElementChild);
+    const sh = openMenu(t('navSubs'), { id: 'subs', size: 'tall' }); sh.el.classList.add('kt-subsheet');
+    const tabs = h('div', { class: 'kt-subtabs', role: 'tablist', 'aria-label': t('navSubs') });
+    const keys: [SubTab, string][] = [['tracks', t('subTabTracks')], ['type', t('subTabType')], ['colours', t('subTabColours')], ['misc', t('subTabMisc')], ['delay', t('subTabDelay')], ['looks', t('subTabLooks')]];
+    let seq = 0;
+    const show = async (k: SubTab): Promise<void> => {
+      lastTab = k; const my = ++seq;
+      for (const b of tabs.children) { const on = (b as HTMLElement).dataset.tab === k; b.setAttribute('aria-selected', String(on)); (b as HTMLElement).tabIndex = on ? 0 : -1; }
+      const nodes = k === 'tracks' ? await tracksTab(sh) : await settingsTab(sh, k); if (my !== seq || !sh.el.isConnected) return;
+      sh.el.classList.toggle('kt-subprefs', k !== 'tracks'); sh.body.replaceChildren(...nodes); sh.body.scrollTop = 0;
+      (tabs.querySelector('[aria-selected="true"]') as HTMLElement | null)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
+    tabs.append(...keys.map(([k, label]) => h('button', { type: 'button', role: 'tab', class: 'kt-subtab', 'data-tab': k, 'aria-selected': 'false', onclick: () => void show(k) }, label)));
+    tabs.addEventListener('keydown', (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; const i = keys.findIndex(([k]) => k === lastTab); const rtl = getComputedStyle(tabs).direction === 'rtl'; const d = (e.key === 'ArrowRight') !== rtl ? 1 : -1; const n = keys[(i + d + keys.length) % keys.length][0]; e.preventDefault(); void show(n).then(() => (tabs.querySelector(`[data-tab="${n}"]`) as HTMLElement | null)?.focus()); });
+    sh.el.insertBefore(tabs, sh.body);
+    await show(tab);
+  }
+  /** The Tracks tab: those inside the video and those added (files, a pack, a search, the voice), each a card with its
+   *  marks and a switch; the ways to add one under them. */
+  async function tracksTab(sh: { close(): void; body: HTMLElement }): Promise<Node[]> {
     // (The list mirrors the engine — mpv's sid / secondary-sid, the page's own track and second line —; no «off» row
-    // and no «off» words: a box unticked says it.)
+    // and no «off» words: a switch turned off says it.)
     const list = h('div', { class: 'dest-list kt-sublist' });
     const subRow = (slot: Slot, name: string, meta: string, marks: string[] = []) => {
       const on = slotsNow().some((x) => sameSlot(x, slot));
-      const box = h('input', { type: 'checkbox', class: 'kt-check', checked: on, 'aria-label': name, onchange: () => void tapSlot(slot) }) as HTMLInputElement;
-      return h('label', { class: 'dest-row kt-subrow' + (on ? ' on' : ''), dataset: { slot: `${slot.k}:${slot.id}` } }, box, h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, name, ...marks.map((m) => h('span', { class: 'chip small kt-submark' }, m))), meta ? h('small', { class: 'src kt-submeta', dir: 'auto' }, meta) : null));
+      const box = h('input', { type: 'checkbox', role: 'switch', class: 'kt-subsw', checked: on, 'aria-checked': String(on), 'aria-label': name, onchange: () => void tapSlot(slot) }) as HTMLInputElement;
+      return h('label', { class: 'dest-row switch-row kt-subrow' + (on ? ' on' : ''), dataset: { slot: `${slot.k}:${slot.id}` } }, h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, name), h('span', { class: 'kt-submarks' }, ...marks.map((m) => h('span', { class: 'chip small kt-submark' }, m)), meta ? h('small', { class: 'src kt-submeta', dir: 'auto' }, meta) : null)), box);
     };
     const drawList = () => {
       const rows: HTMLElement[] = [];
@@ -841,11 +859,12 @@ export function subtitlesPart(c: SubsCtx) {
     window.addEventListener('kt-subslots', function on() { if (!list.isConnected) { window.removeEventListener('kt-subslots', on); return; } drawList(); });
     const packBox = await packRows(() => sh.close()); const autoBox = autoRows(() => sh.close()); const autoGetBox = h('div', { class: 'dest-list' });
     if (ownLangs().count && autoState?.state !== 'looking' && getSettings().addons.includes('subtitles')) autoGetBox.append(h('button', { type: 'button', class: 'dest-row kt-auto-get', onclick: () => { sh.close(); void runAuto(false).then(() => { if (!c.gone()) void subsSheet().then(() => document.querySelector('.sheet .kt-auto')?.scrollIntoView({ block: 'start' })); }); } }, icon('search'), h('span', { class: 'name' }, t('subGetOther'))));
-    sh.body.append(list, ...(autoGetBox.firstChild ? [autoGetBox] : []), fontsLine(sh.close), ...(autoBox ? [autoBox] : []), ...(packBox ? [packBox] : []), addHead, hint, adds, fileIn);
+    return [list, ...(autoGetBox.firstChild ? [autoGetBox] : []), fontsLine(sh.close), ...(autoBox ? [autoBox] : []), ...(packBox ? [packBox] : []), addHead, hint, adds, fileIn];
   }
-  /** (PLY2b) The subtitle SETTINGS: the style (font, size, position, colours…), the timing, how many show at once, the
-   *  translation and the export. Opened from the gear of the Subtitles sheet. */
-  async function subsSettingsSheet() {
+  /** The settings tabs: the type (font, size, weight, outline, background), the colours (swatches and R/G/B), the
+   *  rest (place, the second subtitle, how styled subtitles take the style, the encoding, how a track is chosen, the
+   *  translation and the export), the timing (delay, speech sync, speed, frame rate) and the looks. */
+  async function settingsTab(sh: { close(): void }, tab: Exclude<SubTab, 'tracks'>): Promise<Node[]> {
     let refreshWhy = (): void => undefined;
     const subFontRows = (await import('./subFont')).fontRows(() => { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); fontChanged(); refreshWhy(); });
     // (0.26.7) Why a new font shows no change on a styled track (its own fonts are kept unless «In styled subtitles too»
@@ -860,10 +879,7 @@ export function subtitlesPart(c: SubsCtx) {
       diag.replaceChildren(h('span', { class: 'kt-fontdiag-text' }, t('fontsForSub', { n: localDigits(found), m: localDigits(used) })), h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'font-details', onclick: () => fontDetailsSheet(r) }, icon('list'), t('fontsDetails')));
     };
     refreshWhy(); void drawDiag(); const onRep = () => { if (!diag.isConnected) { window.removeEventListener('kt-fontreport', onRep); return; } refreshWhy(); void drawDiag(); }; window.addEventListener('kt-fontreport', onRep);
-    if (c.gone()) return;
-    const sh = openMenu(t('subsSettings')); sh.el.classList.add('kt-subsheet', 'kt-subsettings'); const p = getPrefs();
-    const back = iconButton('subtitles', t('navSubs'), () => { sh.close(); void subsSheet(); }); back.classList.add('kt-head-gear');
-    const head = sh.el.querySelector('.sheet-head'); head?.insertBefore(back, head.lastElementChild);
+    const p = getPrefs();
     const delay = h('input', { type: 'number', class: 'kt-delay-box', step: '0.05', min: '-60', max: '60', dir: 'ltr', value: subDelay.toFixed(2), style: { width: '6em' }, onchange: () => { subDelay = clampDelay(Number(delay.value) || 0); delay.value = subDelay.toFixed(2); applyTiming(); remember(key, { subDelay, subTimingTrack: timingKey() }); } }) as HTMLInputElement;
     const nudge = (d: number) => { nudgeSub(d); delay.value = subDelay.toFixed(2); };
     // (0.26.7) Each slider with its value beside its label, live while dragging; a tap on the size types it; reset when changed.
@@ -876,8 +892,17 @@ export function subtitlesPart(c: SubsCtx) {
     const outlineW = vs(t('subOutlineWidth'), 'subOutlineWidth', SR.subOutlineWidth[0], SR.subOutlineWidth[1], 0.5, VS.fmt.px); const bgA = vs(t('subBgOpacity'), 'subBgOpacity', 0, 100, 5, VS.fmt.pct);
     const pos2 = vs(t('sub2Position'), 'sub2Pos', SR.sub2Pos[0], SR.sub2Pos[1], 1, VS.fmt.pct); const size2 = vs(t('sub2Size'), 'sub2Size', SR.sub2Size[0], SR.sub2Size[1], 5, VS.fmt.pct);
     const delayVal = h('output', { class: 'kt-vs-val kt-delay-val', dir: 'ltr' }, fmtDelay(subDelay));
-    const color = h('input', { type: 'color', value: p.subColor, oninput: () => { updatePrefs({ subColor: color.value }); applySubStyle(); } });
-    const outline = h('input', { type: 'color', value: p.subOutline, oninput: () => { updatePrefs({ subOutline: outline.value }); applySubStyle(); } });
+    // (Another player's colour card: swatches — no yellow, amber or orange — and the colour's red, green and blue, each live.)
+    const colourCard = (label: string, k: 'subColor' | 'subOutline', swatches: string[]): HTMLElement => {
+      const rgb = (hex: string): [number, number, number] => { const m = /^#?([0-9a-f]{6})$/i.exec(hex); const n = m ? parseInt(m[1], 16) : 0xffffff; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+      const hex = (c3: number[]): string => `#${c3.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('')}`;
+      const chip = h('i', { class: 'kt-colr-now', 'aria-hidden': 'true' });
+      const set = (v: string, from?: number): void => { updatePrefs({ [k]: v }); applySubStyle(); chip.style.background = v; sws.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.c === v.toLowerCase()))); const c3 = rgb(v); chans.forEach((s, i) => { if (i !== from) s.set(c3[i]); }); };
+      const sws = swatches.map((c3) => h('button', { type: 'button', class: 'kt-swatch', 'data-c': c3, 'aria-label': c3, 'aria-pressed': String(getPrefs()[k].toLowerCase() === c3), style: { background: c3 }, onclick: () => set(c3) }));
+      const chans = ([t('colRed'), t('colGreen'), t('colBlue')]).map((name, i) => VS.valueSlider({ label: name, min: 0, max: 255, step: 1, value: rgb(getPrefs()[k])[i], typed: true, cls: `kt-vs-${k.toLowerCase()}-${'rgb'[i]}`, onInput: (v) => { const c3 = rgb(getPrefs()[k]); c3[i] = v; set(hex(c3), i); } }));
+      chip.style.background = getPrefs()[k];
+      return h('div', { class: `kt-colr kt-colr-${k.toLowerCase()}` }, h('div', { class: 'row' }, h('span', null, label), chip), h('div', { class: 'kt-swatches' }, ...sws), ...chans.map((s) => s.el));
+    };
     const sw = (label: string, k: 'subBold' | 'subItalic' | 'subForceLtr', after?: () => void) => h('label', { class: 'row switch-row' }, h('span', null, label), h('input', { type: 'checkbox', role: 'switch', checked: p[k], onchange: (e: Event) => { updatePrefs({ [k]: (e.target as HTMLInputElement).checked }); applySubStyle(); after?.(); } }));
     // (The track as a file of its own — a translation kept, or a file's inner subtitle taken out —, and the
     // translation shown with its original or by itself, or the original alone, in one tap.)
@@ -891,34 +916,66 @@ export function subtitlesPart(c: SubsCtx) {
       let target = cfg.target; let keep = true; const src = current!;
       trBox.append(h('h4', null, t('subTr')), h('p', { class: 'hint' }, t('subTrHint', { engine: cfg.engine === 'deepl' ? 'DeepL' : cfg.engine === 'ai' ? t('scrEngineAi') : 'Google' }), ' ', t('subTrSavedNote')),
         h('div', { class: 'row' }, h('span', null, t('scrTo')), pickButton(t('scrTo'), SCREEN_LANGS, target, (v) => { target = v; const c = loadScreen(); c.target = v; saveScreen(c); }, t('close'))),
-        h('label', { class: 'row switch-row' }, h('span', null, t('subTrKeep')), h('input', { type: 'checkbox', checked: true, onchange: (e: Event) => { keep = (e.target as HTMLInputElement).checked; } })),
+        h('label', { class: 'row switch-row' }, h('span', null, t('subTrKeep')), h('input', { type: 'checkbox', role: 'switch', checked: true, onchange: (e: Event) => { keep = (e.target as HTMLInputElement).checked; } })),
         h('button', { type: 'button', class: 'btn tonal', onclick: () => void translateTrack(src.id.includes('→') ? (tracks.find((x) => src.id.startsWith(x.id + '→')) ?? src) : src, target, keep, status) }, icon('translate'), t('subTrGo')), status);
     })();
     const atOnce = h('div', { class: 'row' }, h('span', null, t('subsAtOnce'), h('small', { class: 'src' }, t('subsAtOnceHint'))), pickButton(t('subsAtOnce'), [['1', localDigits(1)], ['2', localDigits(2)]], String(getPrefs().subsAtOnce === 1 ? 1 : 2), (v) => updatePrefs({ subsAtOnce: v === '1' ? 1 : 2 }), t('close')));
-    sh.body.append(h('h4', null, t('subsStyle')),
-      size.el, pos.el,
-      h('div', { class: 'row' }, h('span', null, t('subColor')), color), h('div', { class: 'row' }, h('span', null, t('subOutlineColor')), outline), outlineW.el,
+    // (Another player's delay chips: half a second and a tenth either way, and none.)
+    const delayChips = h('div', { class: 'chips kt-delay-chips', dir: 'ltr' }, ...[-0.5, -0.1, 0, 0.1, 0.5].map((d) => h('button', { type: 'button', class: 'chip', onclick: () => { if (d === 0) setSubDelay(0); else nudge(d); delay.value = subDelay.toFixed(2); } }, d === 0 ? localDigits(0) : `${d > 0 ? '+' : '−'}${localDigits(Math.abs(d))} s`)));
+    const fontBox = h('div', { class: 'kt-subfonts' }, ...subFontRows, why, diag);
+    switch (tab) {
+      case 'type': return [fontBox, size.el, sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), outlineW.el,
       h('div', { class: 'row' }, h('span', null, t('subBackground')), pickButton(t('subBackground'), [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]], p.subBackground, (v) => { updatePrefs({ subBackground: v }); applySubStyle(); }, t('close'))), bgA.el,
-      ...subFontRows, why, diag, sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), sw(t('subForceLtr'), 'subForceLtr', () => { delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }), atOnce, pos2.el, size2.el,
-      // (A: «Use the file's own styling» / «Override with my style» — live, the track not reopened; S3: sound descriptions.)
+        alignRow(), spacingSlider(VS)];
+      case 'colours': return [colourCard(t('subColor'), 'subColor', ['#ffffff', '#e0e0e0', '#80deea', '#a5d6a7', '#f48fb1', '#b39ddb']), colourCard(t('subOutlineColor'), 'subOutline', ['#000000', '#212121', '#37474f', '#1a237e', '#4a148c', '#004d40'])];
+      case 'misc': return [pos.el, atOnce, pos2.el, size2.el,
+        // (A: «Use the file's own styling» / «Override with my style» — live, the track not reopened; S3: sound descriptions.)
       subSwitch(t('subAssMine'), t('subAssMineHint'), subPrefs().assStyle === 'override', (on) => { setSubPrefs({ assStyle: on ? 'override' : 'own' }); applySubStyle(); }, 'kt-ass-mine'),
       subSwitch(t('subHideSdh'), t('subHideSdhHint'), subPrefs().hideSdh, (on) => { setSubPrefs({ hideSdh: on }); applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }, 'kt-sdh'),
+        sw(t('subForceLtr'), 'subForceLtr', () => { delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }),
       h('div', { class: 'row' }, h('span', null, t('subCodepage')), pickButton(t('subCodepage'), [['', t('subCodepageAuto')], ['windows-1256', 'Windows-1256 (Arabic)'], ['utf-8', 'UTF-8'], ['windows-1252', 'Windows-1252'], ['windows-1251', `Windows-1251 (${t('subCpCyrillic')})`], ['windows-1250', `Windows-1250 (${t('subCpCentralEu')})`], ['windows-1255', `Windows-1255 (${t('subCpHebrew')})`], ['windows-874', `Windows-874 (${t('subCpThai')})`], ['shift_jis', 'Shift_JIS'], ['euc-kr', 'EUC-KR'], ['gbk', 'GBK'], ['big5', 'Big5'], ['windows-1254', 'Windows-1254']], p.subCodepage, (v) => { updatePrefs({ subCodepage: v }); applySubStyle(); }, t('close'))),
-      ...(exportRow ? [exportRow] : []), trBox,
-      // (S1: how a track is chosen by itself.)
-      h('h4', null, t('subChoosing')),
+        ...(exportRow ? [exportRow] : []), trBox,
+        // (S1: how a track is chosen by itself.)
+        h('h4', null, t('subChoosing')),
       subSwitch(t('subPreferEmbedded'), t('subPreferEmbeddedHint'), subPrefs().preferEmbedded, (on) => setSubPrefs({ preferEmbedded: on }), 'kt-pref-embedded'),
       subSwitch(t('subForcedNative'), t('subForcedNativeHint'), subPrefs().forcedWhenNativeAudio, (on) => setSubPrefs({ forcedWhenNativeAudio: on }), 'kt-pref-forced'),
       subSwitch(t('subAutoUpgrade'), t('subAutoUpgradeHint'), subPrefs().autoUpgrade, (on) => setSubPrefs({ autoUpgrade: on }), 'kt-pref-upgrade'),
       subSwitch(t('subStartOff'), t('subStartOffHint'), subPrefs().startOff, (on) => setSubPrefs({ startOff: on }), 'kt-pref-startoff'),
-      h('h4', null, t('subTiming')), ...speechRow(delay),
-      h('div', { class: 'row' }, h('span', { class: 'kt-vs-head' }, h('span', { class: 'kt-vs-label' }, t('subDelay'), h('small', { class: 'src' }, t('subDelayHint'))), delayVal), h('div', { class: 'kt-delay-ctl' }, h('div', { class: 'progress-ctl' }, holdButton('minus', t('less'), () => nudge(-0.05)), delay, holdButton('plus', t('more'), () => nudge(0.05))),
+      ];
+      case 'delay': return [
+      h('div', { class: 'row' }, h('span', { class: 'kt-vs-head' }, h('span', { class: 'kt-vs-label' }, t('subDelay'), h('small', { class: 'src' }, t('subDelayHint'))), delayVal), h('div', { class: 'kt-delay-ctl' }, delayChips, h('div', { class: 'progress-ctl' }, holdButton('minus', t('less'), () => nudge(-0.05)), delay, holdButton('plus', t('more'), () => nudge(0.05))),
         // (undo-redo) Back to no delay in one tap, and Undo for it — beside the stepper, named, never a second «0» inside it (UIHUNT2).
         h('button', { type: 'button', class: 'btn tonal small kt-delay-zero', title: t('subDelayZero'), onclick: () => { const was = subDelay; if (!was) return; setSubDelay(0); offerUndo(t('subDelayZeroed'), () => setSubDelay(was), () => setSubDelay(0), { scope: 'player' }); } }, icon('undo'), t('subDelayZero')))),
       h('div', { class: 'row' }, h('span', null, t('subSync'), h('small', { class: 'src' }, t('subSyncHint'))), h('div', { class: 'row-actions kt-sync-ear' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => syncMark('heard') }, icon('speak'), t('subSyncHeardBtn')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => { syncMark('seen'); delay.value = subDelay.toFixed(2); } }, icon('eye'), t('subSyncSeenBtn')))),
       h('div', { class: 'row' }, h('span', null, t('subLineSeek')), h('div', { class: 'row-actions' }, iconButton('chevronLeft', t('subPrevLine'), () => subLine(-1)), iconButton('chevronRight', t('subNextLine'), () => subLine(1)))),
       h('div', { class: 'row' }, h('span', null, t('subSpeed'), h('small', { class: 'src' }, t('subSpeedHint'))), pickButton(t('subSpeed'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(p.subSpeed), (v) => { updatePrefs({ subSpeed: Number(v) }); drawSubs(video.currentTime); }, t('close'))),
-      ...(mpv ? [subFpsRow()] : []));
+        ...speechRow(delay), ...(mpv ? [subFpsRow()] : [])];
+      default: return looksTab(sh);
+    }
+  }
+  /** The lines' alignment (mpv's sub-align-x), as three chips. */
+  function alignRow(): HTMLElement {
+    const box = h('div', { class: 'chips kt-align-chips' });
+    const draw = () => box.replaceChildren(...([['left', t('psLeft')], ['center', t('psCenter')], ['right', t('psRight')]] as const).map(([v, label]) => h('button', { type: 'button', class: 'chip' + (subPrefs().align === v ? ' on' : ''), 'aria-pressed': String(subPrefs().align === v), onclick: () => { setSubPrefs({ align: v }); applySubStyle(); draw(); } }, label)));
+    draw(); return h('div', { class: 'row kt-subalign' }, h('span', null, t('psAlign')), box);
+  }
+  /** The room between lines (mpv's sub-spacing). */
+  function spacingSlider(VS: typeof import('../ui/valueSlider')): HTMLElement {
+    return VS.valueSlider({ label: t('psSpacing'), min: -10, max: 10, step: 0.5, value: subPrefs().spacing, def: 0, format: VS.fmt.plain, cls: 'kt-vs-spacing', onInput: (v) => { setSubPrefs({ spacing: v }); applySubStyle(); } }).el;
+  }
+  /** The Looks tab: the saved looks (subPresets.ts — the same as a computer's appearance bar), a tap puts one on; the
+   *  style now saved as a new look. */
+  async function looksTab(_sh: { close(): void }): Promise<Node[]> {
+    const L = await import('./subPresets');
+    const list = h('div', { class: 'dest-list kt-looks' }); const looks = () => subPrefs().looks ?? L.SEED_LOOKS;
+    const nameOf = (l: import('./subPresets').SubLook) => (l.seed ? t(`psLook_${l.seed}` as 'psLook_english') : l.name);
+    const draw = () => { const now = L.snapshot(getPrefs(), subPrefs()); list.replaceChildren(...looks().map((l) => { const on = L.matches(l, now);
+      return h('button', { type: 'button', class: 'dest-row kt-look' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { const pa = L.patchOf(l.values); updatePrefs(pa.prefs); setSubPrefs(pa.sub); applySubStyle(); fontChanged(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); draw(); } },
+        h('span', { class: 'kt-look-swatch', 'aria-hidden': 'true', style: { color: l.values.color, background: l.values.background === 'box' ? 'rgb(0 0 0 / .7)' : 'rgb(60 64 72)', textShadow: l.values.background === 'none' ? 'none' : `0 0 ${Math.max(1, l.values.outlineWidth)}px ${l.values.outline}` } }, 'Aa'),
+        h('span', { class: 'grow name', dir: 'auto' }, nameOf(l)), on ? icon('check') : null); })); };
+    const name = h('input', { type: 'text', class: 'kt-look-name', dir: 'auto', placeholder: t('psNewLookName'), 'aria-label': t('psNameLook') }) as HTMLInputElement;
+    const save = h('button', { type: 'button', class: 'btn tonal small', onclick: () => { const n = name.value.trim(); if (!n) { name.focus(); return; } const r = L.addLook(looks(), n, L.snapshot(getPrefs(), subPrefs())); setSubPrefs({ looks: r.list }); name.value = ''; draw(); } }, icon('plus'), t('psSaveLook'));
+    draw(); return [list, h('div', { class: 'row kt-look-save' }, name, save)];
   }
   /** A switch row (role="switch"): its label, its hint, live on change. */
   function subSwitch(label: string, hint: string, on: boolean, set: (on: boolean) => void, cls: string): HTMLElement {

@@ -46,7 +46,7 @@ const rows = (p) => p.evaluate(() => {
 });
 const overlap = (a, b) => a && b && a[0] < b[1] - 1 && b[0] < a[1] - 1 && a[2] < b[3] - 1 && b[2] < a[3] - 1;
 const drag = (p, label, v) => p.evaluate(([l, v]) => { const r = [...document.querySelectorAll('.sheet input[type=range]')].find((x) => x.getAttribute('aria-label') === l); r.value = String(v); r.dispatchEvent(new Event('input', { bubbles: true })); return r.closest('.kt-vs')?.querySelector('.kt-vs-val')?.textContent ?? null; }, [label, v]);
-const openSubSettings = async (p) => { await p.evaluate(() => [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle|ترجم/i.test(x.getAttribute('aria-label') || ''))?.click()); await p.waitForSelector('.sheet .kt-head-gear', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet .kt-head-gear').click()); await p.waitForSelector('.sheet input[type=range]', { timeout: 5000 }); await p.waitForTimeout(300); };
+const openSubSettings = async (p) => { await p.evaluate(() => [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle|ترجم/i.test(x.getAttribute('aria-label') || ''))?.click()); await p.waitForSelector('.sheet .kt-subtab[data-tab="type"]', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet .kt-subtab[data-tab="type"]').click()); await p.waitForSelector('.sheet input[type=range]', { timeout: 5000 }); await p.waitForTimeout(300); };
 const closeSheets = (p) => p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
 const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: path.join(SHOTS, name) }); };
 const checkRows = (tag, rs, rtl) => {
@@ -72,6 +72,7 @@ const checkRows = (tag, rs, rtl) => {
         ok(`a tap on the value types an exact size (${JSON.stringify(typed)})`, typed.v === '135%' && typed.r === 135, typed);
         await p.click('.kt-vs-subsize .kt-vs-reset', { timeout: 3000 }).catch(() => undefined); const back = await p.evaluate(() => ({ v: document.querySelector('.kt-vs-subsize .kt-vs-val')?.textContent, hidden: document.querySelector('.kt-vs-subsize .kt-vs-reset').hidden }));
         ok('reset: back to 100%, the reset hidden', back.v === '100%' && back.hidden, back);
+        await p.evaluate(() => document.querySelector('.sheet .kt-subtab[data-tab="delay"]')?.click()); await p.waitForSelector('.kt-delay-box', { timeout: 5000 });
         const d0 = await p.evaluate(() => document.querySelector('.kt-delay-val')?.textContent); await p.evaluate(() => document.querySelector('.kt-delay-ctl button[aria-label]')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
         await p.evaluate(() => { const b = document.querySelector('.kt-delay-box'); b.value = '0.3'; b.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(100);
         const d1 = await p.evaluate(() => document.querySelector('.kt-delay-val')?.textContent); ok(`the delay shown as signed seconds beside its label (${d0} → ${d1})`, d0 === '0 s' && d1 === '+0.3 s', [d0, d1]);

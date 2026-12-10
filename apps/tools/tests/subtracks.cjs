@@ -1,9 +1,9 @@
 // node tests/subtracks.cjs [en|ar] [p412|p320|land] [--shots <dir>] — PLY2 I + PLY2b (the sheet rebuilt): the Subtitles sheet mirrors the engine. On a stubbed phone with
 // mpv: the engine says the Arabic track is on (sid) — the sheet ticks it (never a «No subtitles» row, in any
-// language); each track row is a square check box (48 px row); a second track ticked goes to mpv's second slot
+// language); each track row is a card with a switch (48 px row); a second track ticked goes to mpv's second slot
 // (secondary-sid), the first untouched; unticking the first promotes the second; unticking the last turns them off and
 // a plain line says «Subtitles are off»; with «Subtitles shown at once» = 1 another track replaces the first. Alone:
-// the toggle rule. PLY2b: the sheet holds tracks only — a settings gear beside the close button (≥ 8 px apart, 48 px
+// the toggle rule. PLY2b: the menu opens on its Tracks tab — the settings in the other tabs (≥ 8 px apart, 48 px
 // targets) opens the subtitle SETTINGS; no «off» line or words anywhere; the ways to add one in ONE row of equal
 // buttons; files added appear under their own heading with the same boxes. (A computer has the subtitle
 // panel instead: tests/pcsubpanel.cjs.)
@@ -39,11 +39,11 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   // (Shared probes: the sheet's head, its add row, its rows.)
   const probe = () => p.evaluate(() => {
     const sh = [...document.querySelectorAll('.sheet')].pop(); if (!sh) return null; const r = (e) => e && e.getBoundingClientRect();
-    const head = sh.querySelector('.sheet-head'); const gear = head?.querySelector('.kt-head-gear'); const x = head?.lastElementChild; const g = r(gear), xb = r(x);
+    const head = sh.querySelector('.sheet-head'); const gear = null; const x = head?.lastElementChild; const g = r(gear), xb = r(x); const tabs = [...sh.querySelectorAll('.kt-subtabs [role=tab]')]; const tb = tabs.map((e) => r(e));
     const gap = g && xb ? (document.documentElement.dir === 'rtl' ? g.left - xb.right : xb.left - g.right) : -1;
     const adds = [...sh.querySelectorAll('.kt-sub-adds > .kt-subadd')].map((b) => r(b));
-    const rows = [...sh.querySelectorAll('.kt-subrow')].map((row) => { const i = row.querySelector('input.kt-check'); const b = r(i); return { slot: row.dataset.slot, name: row.querySelector('.name')?.textContent, meta: row.querySelector('.kt-submeta')?.textContent ?? '', on: !!i?.checked, h: Math.round(r(row).height), box: b && Math.abs(b.width - b.height) < 1 ? 'square' : 'no' }; });
-    return { text: sh.textContent, radios: sh.querySelectorAll('input[type="radio"][name="kt-sub"]').length, gear: !!gear, gearNextToX: !!gear && gear.nextElementSibling === x, gap: Math.round(gap), gearH: g ? Math.round(Math.min(g.width, g.height)) : 0, xH: xb ? Math.round(Math.min(xb.width, xb.height)) : 0,
+    const rows = [...sh.querySelectorAll('.kt-subrow')].map((row) => { const i = row.querySelector('input[role=switch]'); const b = r(i); return { slot: row.dataset.slot, name: row.querySelector('.name')?.textContent, meta: row.querySelector('.kt-submeta')?.textContent ?? '', on: !!i?.checked, h: Math.round(r(row).height), box: i && i.getAttribute('role') === 'switch' ? 'switch' : 'no' }; });
+    return { tabs: tabs.map((e) => e.dataset.tab), tabSel: tabs.find((e) => e.getAttribute('aria-selected') === 'true')?.dataset.tab, tabH: tb.length ? Math.round(Math.min(...tb.map((q) => q.height))) : 0, text: sh.textContent, radios: sh.querySelectorAll('input[type="radio"][name="kt-sub"]').length, gear: !!gear, gearNextToX: !!gear && gear.nextElementSibling === x, gap: Math.round(gap), gearH: g ? Math.round(Math.min(g.width, g.height)) : 0, xH: xb ? Math.round(Math.min(xb.width, xb.height)) : 0,
       adds: adds.length, addsOneRow: adds.length > 1 && adds.every((b) => Math.abs(b.top - adds[0].top) < 1), addsEqual: adds.length > 1 && adds.every((b) => Math.abs(b.width - adds[0].width) < 1), addsTouch: adds.some((b, i) => i && Math.abs(b.left - adds[i - 1].right) < 8 && Math.abs(b.right - adds[i - 1].left) < 8),
       offLine: !!sh.querySelector('.kt-subs-off'), heads: [...sh.querySelectorAll('.kt-sublist .kt-subhead')].map((h) => h.textContent), rows, settingsBits: !!sh.querySelector('[data-row="subfont"]') };
   });
@@ -53,12 +53,12 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const sheet = async () => { await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove())); await subBtn(); await p.waitForSelector('.sheet .sheet-head', { timeout: 5000 }); await p.waitForTimeout(200); return probe(); };
   const tap = async (slot) => { await p.evaluate((sl) => document.querySelector(`.sheet .kt-subrow[data-slot="${sl}"] input`)?.click(), slot); await p.waitForTimeout(200); };
   const layoutChecks = (s, L) => {
-    ok(`${L} a settings gear right beside the close button, ≥ 8 px apart`, s.gear && s.gearNextToX && s.gap >= 8, { gap: s.gap, gear: s.gear, next: s.gearNextToX });
-    ok(`${L} gear and close ≥ 48 px targets`, s.gearH >= 48 && s.xH >= 48, { gear: s.gearH, x: s.xH });
+    ok(`${L} the tabs under the head: tracks, text, colours, more, timing, looks; the tracks open first`, JSON.stringify(s.tabs) === JSON.stringify(['tracks', 'type', 'colours', 'misc', 'delay', 'looks']) && s.tabSel === 'tracks', { tabs: s.tabs, sel: s.tabSel });
+    ok(`${L} tabs ≥ 40 px, close ≥ 48 px targets`, s.tabH >= 40 && s.xH >= 48, { tab: s.tabH, x: s.xH });
     ok(`${L} the add actions in ONE row of equal buttons, never touching`, s.addsOneRow && s.addsEqual && !s.addsTouch, s);
     ok(`${L} no «off» line, no «no subtitles» words, no radio list`, !s.offLine && !OFF_WORDS.test(s.text) && s.radios === 0, s.text.slice(0, 200));
     ok(`${L} tracks only: the settings are not in this sheet`, !s.settingsBits, s.text.slice(0, 200));
-    ok(`${L} each track row a square check box, ≥ 48 px`, s.rows.length >= 1 && s.rows.every((r) => r.box === 'square' && r.h >= 48), s.rows);
+    ok(`${L} each track row a card with a switch, ≥ 48 px`, s.rows.length >= 1 && s.rows.every((r) => r.box === 'switch' && r.h >= 48), s.rows);
   };
   const ctx = await br.newContext({ viewport: { width: SIZE[0], height: SIZE[1] }, hasTouch: true, isMobile: true, colorScheme: 'dark' });
   await ctx.addInitScript((LANG) => {
@@ -100,11 +100,13 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   // (A file added from the sheet: its own heading, the same boxes.)
   if (await p.$('.sheet input[type="file"]')) await p.setInputFiles('.sheet input[type="file"]', { name: 'Show 04.en.srt', mimeType: 'text/plain', buffer: Buffer.from(SRT.en) }); await p.waitForTimeout(700);
   s = await sheet(); const added = s.rows.find((r) => /^page:/.test(r.slot));
-  ok(`${L} a file added: under its own heading, a check box, ticked (it is on)`, !!added && added.on && s.heads.length === 2, { heads: s.heads, rows: s.rows }); await shot('with-file');
-  // (The gear: the settings, apart.)
-  await p.evaluate(() => document.querySelector('.sheet .kt-head-gear')?.click()); await p.waitForSelector('.sheet.kt-subsettings', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(250);
-  const st = await p.evaluate(() => { const sh = document.querySelector('.sheet.kt-subsettings'); if (!sh) return null; return { font: !!sh.querySelector('[data-row="subfont"]'), atOnce: /Subtitles shown at once|عدد الترجمات المعروضة معًا/.test(sh.textContent), tracks: sh.querySelectorAll('.kt-subrow').length, back: !!sh.querySelector('.sheet-head .kt-head-gear') }; });
-  ok(`${L} the gear opens the SETTINGS: font, «Subtitles shown at once», no track rows, a way back`, !!st && st.font && st.atOnce && st.tracks === 0 && st.back, st); await shot('settings');
+  ok(`${L} a file added: under its own heading, a switch, on`, !!added && added.on && s.heads.length === 2, { heads: s.heads, rows: s.rows }); await shot('with-file');
+  // (The settings tabs: apart from the tracks.)
+  await p.evaluate(() => document.querySelector('.sheet .kt-subtab[data-tab="type"]')?.click()); await p.waitForSelector('.sheet.kt-subprefs [data-row="subfont"]', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(250);
+  const st0 = await p.evaluate(() => { const sh = document.querySelector('.sheet.kt-subprefs'); return sh ? { font: !!sh.querySelector('[data-row="subfont"]'), tracks: sh.querySelectorAll('.kt-subrow').length } : null; });
+  await p.evaluate(() => document.querySelector('.sheet .kt-subtab[data-tab="misc"]')?.click()); await p.waitForTimeout(400);
+  const st = await p.evaluate(() => { const sh = document.querySelector('.sheet.kt-subprefs'); if (!sh) return null; return { font: true, atOnce: /Subtitles shown at once|عدد الترجمات المعروضة معًا/.test(sh.textContent), tracks: sh.querySelectorAll('.kt-subrow').length, back: !!sh.querySelector('.kt-subtab[data-tab="tracks"]') }; });
+  ok(`${L} the settings tabs: the font under Text, «Subtitles shown at once» under More, no track rows, the Tracks tab a tap away`, !!st0 && st0.font && st0.tracks === 0 && !!st && st.atOnce && st.tracks === 0 && st.back, { st0, st }); await shot('settings');
   if (LANG === 'en' && TAG === 'p412-en') {
     await p.evaluate(() => { const k = JSON.parse(localStorage.getItem('kt.player') || '{}'); k.subsAtOnce = 1; localStorage.setItem('kt.player', JSON.stringify(k)); });
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove())); await p.evaluate(() => { location.hash = '#/'; }); await p.reload(); await play();

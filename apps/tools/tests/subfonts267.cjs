@@ -91,7 +91,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const settings = async () => {
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
     await p.evaluate(() => [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle|الترجمات/i.test(x.getAttribute('aria-label') || ''))?.click());
-    await p.waitForSelector('.sheet .kt-head-gear', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet .kt-head-gear').click()); await p.waitForSelector('.sheet [data-row="subfont"]', { timeout: 5000 }); await p.waitForTimeout(300);
+    await p.waitForSelector('.sheet .kt-subtab[data-tab="type"]', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet .kt-subtab[data-tab="type"]').click()); await p.waitForSelector('.sheet [data-row="subfont"]', { timeout: 5000 }); await p.waitForTimeout(300);
   };
   const vis = (sel) => p.evaluate((s) => { const e = document.querySelector(s); if (!e) return ''; const r = e.getBoundingClientRect(); return !e.hidden && r.width > 0 && r.height > 0 ? e.textContent.trim() : ''; }, sel);
 

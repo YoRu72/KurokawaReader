@@ -97,7 +97,7 @@ async function player(br, port, lang, kind) {
   const settings = async () => {
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.__close ? x.__close() : x.remove()));
     await p.evaluate(() => [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle|الترجمات/i.test(x.getAttribute('aria-label') || ''))?.click());
-    await p.waitForSelector('.sheet .kt-head-gear', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet .kt-head-gear').click()); await p.waitForSelector('.sheet [data-act="font-details"]', { timeout: 8000 });
+    await p.waitForSelector('.sheet .kt-subtab[data-tab="type"]', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet .kt-subtab[data-tab="type"]').click()); await p.waitForSelector('.sheet [data-act="font-details"]', { timeout: 8000 });
   };
   // (A computer: the subtitles panel → «Subtitle appearance» → the font menu → «Fonts list».)
   const pcList = async () => {

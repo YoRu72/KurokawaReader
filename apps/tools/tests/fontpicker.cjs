@@ -27,7 +27,7 @@ fs.writeFileSync(BROKEN, Buffer.from('this is not a font file at all, only words
   const openPicker = async () => {
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
     await p.evaluate(() => [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle|ترجم/i.test(x.getAttribute('aria-label') || ''))?.click());
-    await p.waitForSelector('.sheet .kt-head-gear', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet .kt-head-gear').click());   /* (PLY2b: the font is in the subtitle SETTINGS, behind the gear) */
+    await p.waitForSelector('.sheet .kt-subtab[data-tab="type"]', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet .kt-subtab[data-tab="type"]').click());   /* (PLY2b: the font is in the subtitle SETTINGS, behind the gear) */
     await p.waitForSelector('.sheet [data-row="subfont"]', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet [data-row="subfont"]').click());
     await p.waitForSelector('.sub-font-row', { timeout: 5000 }); await p.waitForTimeout(300);
   };

@@ -45,7 +45,7 @@ const serve = () => http.createServer((req, res) => {
   await p.waitForFunction(() => document.querySelector('.kt-video').currentTime > 0.3, null, { timeout: 15000 });
   const seek = (s) => p.evaluate((s) => { const v = document.querySelector('.kt-video'); v.pause(); v.currentTime = s; }, s);
   await seek(5.5); await p.waitForFunction(() => /Second line/.test(document.querySelector('.kt-subs')?.textContent || ''), null, { timeout: 8000 });
-  await p.click('.kt-top button[aria-label="Subtitles"]'); await p.click('.sheet .kt-head-gear'); await p.waitForSelector('.sheet .sub-tr button.btn'); // (the translation: in the subtitles' settings, behind the sheet's gear)
+  await p.click('.kt-top button[aria-label="Subtitles"]'); await p.click('.sheet .kt-subtab[data-tab="misc"]'); await p.waitForSelector('.sheet .sub-tr button.btn'); // (the translation: in the subtitles' settings, behind the sheet's gear)
   await p.locator('.sheet .sub-tr .row', { hasText: 'To' }).locator('.pick-btn').click(); await p.locator('.sheet .dest-row', { hasText: '日本語' }).last().click(); await p.waitForTimeout(200);
   await p.click('.sheet .sub-tr button.btn.tonal'); await p.waitForFunction(() => /Translated into/.test(document.querySelector('.sub-tr-status')?.textContent || ''), null, { timeout: 10000 }).catch(() => undefined);
   console.log('status:', await p.textContent('.sub-tr-status').catch(() => '?'));

@@ -1557,7 +1557,7 @@ html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
 .kt-sub-adds > .kt-subadd > span { max-width: 100%; }
 .kt-sub-adds > .kt-subadd svg { width: 20px; height: 20px; }
 /* (PLY2b) The subtitle settings leave the picture visible — the change is seen live on the playing video. */
-body:has(> .kt-player) > .sheet-scrim:has(+ .sheet.kt-subsettings) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+body:has(> .kt-player) > .sheet-scrim:has(+ .sheet.kt-subprefs) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* (PLY2b) While a sheet or menu is open over the player, the floating strip does not peek out from behind it. */
 body:has(> .sheet) .kt-player .kt-fstrip { visibility: hidden; }
