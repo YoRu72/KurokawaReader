@@ -155,15 +155,22 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
   }
 
   // ---- a shell without mpv and no mpv pack (not Windows): the web view's own player, nothing said
-  for (const mode of ['missing', 'nopack']) {
-    const { ctx, p } = await ctxOf('en', mode);
+  { const { ctx, p } = await ctxOf('en', 'nopack');
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
     await p.waitForSelector('.kt-player video', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1000);
     const r = await p.evaluate(() => ({ video: !!document.querySelector('.kt-player video'), mpv: !!document.querySelector('.kt-mpv-video'), opens: window.__opens.length, card: !!document.querySelector('.get-card') }));
     const ts = await toasts(p);
-    ok(`no mpv on this shell (${mode}): the web view's own player plays it, no card, nothing said`, r.video && !r.mpv && !r.opens && !r.card && !/mpv/.test(ts), { r, ts });
-    ok(`no mpv (${mode}): no page errors`, !p.errs.length, p.errs); await ctx.close();
-  }
+    ok('no mpv on this shell (not Windows): the web view\'s own player plays it, no card, nothing said', r.video && !r.mpv && !r.opens && !r.card && !/mpv/.test(ts), { r, ts });
+    ok('no mpv (not Windows): no page errors', !p.errs.length, p.errs); await ctx.close(); }
+  // ---- Windows, libmpv-2.dll not loading and nothing to fetch (the shell's pack status unknown): nothing plays, said
+  { const { ctx, p } = await ctxOf('en', 'missing');
+    await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
+    await p.waitForFunction(() => /mpv's files are missing/.test(document.body.textContent), null, { timeout: 15000 }).catch(() => undefined);
+    const r = await p.evaluate(() => ({ player: !!document.querySelector('.kt-player'), video: !!document.querySelector('.kt-player video'), opens: window.__opens.length }));
+    const ts = await toasts(p);
+    ok('Windows, mpv not loading, nothing to fetch: nothing plays (never the web view), «mpv\'s files are missing» said', !r.player && !r.video && !r.opens && /mpv's files are missing/.test(ts), { r, ts });
+    await shot(p, 'play-mpv-missing');
+    ok('Windows, mpv missing: no page errors', !p.errs.length, p.errs); await ctx.close(); }
 
   // ---- mpv there with nothing set: mpv plays it
   { const { ctx, p } = await ctxOf('en', 'works');
@@ -174,7 +181,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     ok('nothing set: no page errors', !p.errs.length, p.errs); await ctx.close(); }
 
   // ---- mpv there: headers and mpv.conf to the shell; mpv stops answering → software, then the web view
-  { const { ctx, p } = await ctxOf('en', 'fails', { mpvConf: 'deband=yes\nscripts=' });
+  { const { ctx, p } = await ctxOf('en', 'fails', {}, { mpvConf: 'deband=yes\nscripts=' });
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01', headers: { Referer: 'https://site.test/a,b', 'User-Agent': 'KT-Test' } } })), `${base}/clip`);
     await p.waitForFunction(() => window.__opens.length >= 1, null, { timeout: 15000 }).catch(() => undefined);
     const o1 = await p.evaluate(() => window.__opens[0]);
@@ -187,7 +194,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
   // ---- mpv there and playing (M6): the stats panel from mpv's properties, chapter marks from mpv's list, the sound
   // choices as one af chain and the delay, the picture's look as mpv's properties, Space held → 2×.
   for (const lang of ['en', 'ar']) {
-    const { ctx, p } = await ctxOf(lang, 'works', { audioPreset: 'voice', normalize: true, balance: 20, audioDelay: 0.25, filterPreset: 'vivid' });
+    const { ctx, p } = await ctxOf(lang, 'works', {}, { audioPreset: 'voice', normalize: true, balance: 20, audioDelay: 0.25, filterPreset: 'vivid' });
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(2500);
     const sets = () => p.evaluate(() => window.__sets);
@@ -211,7 +218,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
   // subtitles mpv draws (or none) is mpv's own screenshot; with a line the page draws, mpv's frame (mpvFrame) with the
   // line put on it here and saved; the Capture panel opens over mpv.
   for (const lang of ['en', 'ar']) {
-    const { ctx, p } = await ctxOf(lang, 'works');
+    const { ctx, p } = await ctxOf(lang, 'works', {});
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(2000);
     await p.mouse.move(640, 360); await p.keyboard.press('Control+Shift+KeyF'); await p.waitForSelector('.kt-fstrip[data-strip="frames"]', { timeout: 5000 }).catch(() => undefined);
@@ -232,7 +239,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     ok(`frames ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
   }
   // (A stream not on this machine: the frame is not drawn by ffmpeg from the file, which this stand-in has not.)
-  { const { ctx, p } = await ctxOf('en', 'works', { frameSubs: true });
+  { const { ctx, p } = await ctxOf('en', 'works', {}, { frameSubs: true });
     await p.evaluate(([u, s]) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01', subs: [s] } })), ['https://cdn.example/clip.mkv', `${base}/sub.srt`]);
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForFunction(() => /A line the page draws/.test(document.querySelector('.kt-subs')?.textContent || ''), null, { timeout: 10000 }).catch(() => undefined);
     await p.waitForFunction(() => Number(window.__mpv['time-pos']) > 0.5, null, { timeout: 10000 }).catch(() => undefined);
@@ -245,7 +252,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
   // mpv with no first frame — tried again in software, then the web view's own player.
   { const task = { id: 't1', kind: 'torrent', name: 'Harbour Lights S01E02.mkv', source: { url: 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567' }, dir: '/videos', state: 'downloading', done: 50, total: 100, downSpeed: 1000, upSpeed: 0,
       files: [{ index: 0, path: 'Harbour Lights S01E02.mkv', size: 100, done: 50, priority: 1 }], addedAt: Date.now(), engine: 'aria2' };
-    const { ctx, p } = await ctxOf('en', 'works', {}, [task]);
+    const { ctx, p } = await ctxOf('en', 'works', {}, {}, [task]);
     await p.waitForSelector('.task-card', { timeout: 15000 }).catch(() => undefined);
     await p.click('.task-card .task-main').catch(() => undefined); await p.waitForTimeout(600);
     await p.locator('button:has(svg)', { hasText: /^(Stream|Play|Ready to play)/ }).first().click({ timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
@@ -256,7 +263,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     const order = await p.evaluate(() => window.__order);
     ok('torrent on mpv: played through its stream; on leaving, streamDone only after mpv let go (mpvClose first)', opened === 1 && order[0] === 'streamUrl' && order.includes('streamDone:t1') && order.indexOf('mpvClose') >= 0 && order.indexOf('mpvClose') < order.indexOf('streamDone:t1'), { opened, order });
     ok('torrent on mpv: no page errors', !p.errs.length, p.errs); await ctx.close(); }
-  { const { ctx, p } = await ctxOf('en', 'noframe');
+  { const { ctx, p } = await ctxOf('en', 'noframe', {});
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
     await p.waitForFunction(() => !!document.querySelector('.kt-fail'), null, { timeout: 90000 }).catch(() => undefined); await p.waitForTimeout(500);
     const r = await p.evaluate(() => ({ fail: !!document.querySelector('.kt-fail'), video: !!document.querySelector('.kt-player video:not(.kt-mpv-video)'), hwdec: window.__opens.map((o) => o.options.hwdec) }));
@@ -284,7 +291,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     ['OLED, RTX both, no mapping', { hdrToSdr: false, displayPanel: 'oled', rtxHdr: true, rtxVsr: true, d3d11Flip: false }, { hdrToSdr: false, rtxHdr: true, rtxVsr: true, d3d11Flip: false, extra: undefined, vf: '@kt-rtx:d3d11vpp=nvidia-true-hdr:scale=2:scaling-mode=nvidia' }],
     ['Maximum quality, Hable, SDR boost', { mpvQuality: 'quality', toneMapping: 'hable', sdrBoost: true }, { hdrToSdr: true, rtxHdr: false, rtxVsr: false, d3d11Flip: true, extra: 'scale=ewa_lanczossharp\ncscale=ewa_lanczossharp\ndscale=mitchell\ndeband=yes\ndeband-iterations=2\ndither-depth=auto\ncorrect-downscaling=yes\nlinear-downscaling=yes\nsigmoid-upscaling=yes\nhdr-compute-peak=yes\ntone-mapping=hable\ninverse-tone-mapping=yes', vf: null }],
     ['OLED while mapping, RTX HDR asked', { displayPanel: 'oled', rtxHdr: true, mpvConf: 'deband=yes' }, { hdrToSdr: true, rtxHdr: false, rtxVsr: false, d3d11Flip: true, extra: 'target-contrast=inf\ndeband=yes', vf: null }]]) {
-    const { ctx, p } = await ctxOf('en', 'works', prefs);
+    const { ctx, p } = await ctxOf('en', 'works', {}, prefs);
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
     const o = await p.evaluate(() => window.__opens[0]); const vf = await p.evaluate(() => window.__cmds.filter((a) => a[0] === 'vf' && a[1] === 'add').map((a) => a[2])[0] ?? null);
@@ -308,7 +315,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     ok(`sound ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
   }
   for (const [dev, want] of [['wasapi/{hdmi}', 'wasapi/{hdmi}'], ['wasapi/{gone}', 'auto']]) {
-    const { ctx, p } = await ctxOf('en', 'works', { audioDevice: dev, normalize: true });
+    const { ctx, p } = await ctxOf('en', 'works', {}, { audioDevice: dev, normalize: true });
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
     const o = await p.evaluate(() => window.__opens[0]); const devSet = await p.evaluate(() => window.__sets.filter((x) => x[0] === 'audio-device').map((x) => x[1]));
@@ -351,7 +358,7 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
 
   // ---- The rest of Harbor's rows: the compatible renderer, motion interpolation, Less bass, the playback cache folder,
   // mpv.conf's risky keys said under its box.
-  { const { ctx, p } = await ctxOf('en', 'works', { pcRenderer: 'gpu', motionInterp: true, audioPreset: 'lessBass', mpvCacheDir: 'D:\\cache', mpvConf: 'scripts=x.lua\nbad line here' });
+  { const { ctx, p } = await ctxOf('en', 'works', {}, { pcRenderer: 'gpu', motionInterp: true, audioPreset: 'lessBass', mpvCacheDir: 'D:\\cache', mpvConf: 'scripts=x.lua\nbad line here' });
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
     const o = await p.evaluate(() => window.__opens[0]); const af = await p.evaluate(() => [...window.__sets].reverse().find((x) => x[0] === 'af')?.[1]);
