@@ -180,10 +180,7 @@ export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
   const say = (line: string | null) => { if (!line) return; said.textContent = line; said.hidden = false; };
   let busy = false;
   const doing = async (run: () => Promise<void>) => { if (busy) return; busy = true; box.classList.add('kt-fn-busy'); try { await run(); } finally { busy = false; box.classList.remove('kt-fn-busy'); } };
-  const order = (): { id: string; on: boolean }[] => {
-    const all = N.sourceDefs(); const mine = (prefs().sources ?? []).filter((s) => all.some((d) => d.id === s.id)); const seen = new Set(mine.map((s) => s.id));
-    return [...mine.map((s) => ({ id: s.id, on: s.on !== false })), ...all.filter((d) => !seen.has(d.id)).map((d) => ({ id: d.id, on: true }))];
-  };
+  const order = (): { id: string; on: boolean }[] => N.sourceOrder(prefs().sources ?? [], N.sourceDefs());
   const drawSources = () => {
     const o = order();
     const move = (i: number, d: number) => { const n = [...o]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; const top = srcBox.querySelector('.kt-fn-srcs')?.scrollTop ?? 0; void setPref({ sources: n }).then(() => { drawSources(); const box = srcBox.querySelector<HTMLElement>('.kt-fn-srcs'); if (box) { box.scrollTop = top; srcBox.querySelectorAll<HTMLElement>('.kt-fn-src')[j]?.scrollIntoView({ block: 'nearest' }); } (srcBox.querySelectorAll<HTMLElement>('.kt-fn-src')[j]?.querySelector<HTMLElement>(d < 0 ? '[data-act="fn-up"]' : '[data-act="fn-down"]') ?? srcBox.querySelectorAll<HTMLElement>('.kt-fn-src')[j]?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true }); }); };
