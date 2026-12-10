@@ -12,7 +12,7 @@
 .apf-name { font-size: 12.5px; font-weight: 550; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .apf-tile small { color: var(--md-on-surface-dim); font-size: 11.5px; margin-top: -4px; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .apf-studio .apf-tile { width: 140px; }
-.apf-studio { display: grid; place-items: center; width: 100%; height: 52px; border-radius: var(--sh-md); background: var(--md-surface-container-high); font-weight: 700; letter-spacing: .04em; }
+.apf-stile { display: grid; place-items: center; width: 100%; height: 52px; border-radius: var(--sh-md); background: var(--md-surface-container-high); font-weight: 700; letter-spacing: .04em; }
 .apf-tile.dragging { position: relative; z-index: 5; opacity: .85; box-shadow: var(--el-3); transition: none; }
 .apf-item.drop-before::before, .apf-item.drop-after::after { content: ''; position: absolute; top: 0; bottom: 18px; width: 3px; border-radius: 2px; background: var(--ap-teal); }
 .apf-item.drop-before::before { inset-inline-start: -8px; } .apf-item.drop-after::after { inset-inline-end: -8px; }

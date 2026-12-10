@@ -1,4 +1,4 @@
-// A profile's favourites (anime, characters, staff, studios — one's own put in order by dragging, by Alt+← / Alt+→ on a
+// A profile's favourites (anime, characters, staff, studios — one's own put in order by dragging, by Alt+↑ / Alt+↓ on a
 // focused tile, or from its menu, and taken out) and its statistics: totals, the score distribution, the formats, the
 // release years and the genres — charts in plain CSS and SVG.
 import { h, icon, openSheet, toast } from '../ui/dom';
@@ -34,12 +34,13 @@ export function favSection(c: Ctx, host: HTMLElement): void {
     };
     const openIt = (x: P.Img) => (kind === 'anime' ? navigate(`/anime/${x.id}`) : kind === 'studio' ? navigate(`/anime/studio/${x.id}?name=${encodeURIComponent(x.name)}`) : void openExternal(`https://anilist.co/${SITE[kind]}/${x.id}`));
     const tile = (x: P.Img, i: number) => {
-      const pic = kind === 'anime' ? cover(x) : kind === 'studio' ? h('span', { class: 'apf-studio', 'aria-hidden': 'true' }, x.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase()) : ava({ name: x.name, avatar: x.image }, 'apf-round');
+      const pic = kind === 'anime' ? cover(x) : kind === 'studio' ? h('span', { class: 'apf-stile', 'aria-hidden': 'true' }, x.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase()) : ava({ name: x.name, avatar: x.image }, 'apf-round');
       const b = h('button', { type: 'button', class: 'apf-tile', 'aria-label': x.role ? `${x.name}, ${x.role}` : x.name, onclick: () => openIt(x) }, pic, h('span', { class: 'apf-name' }, bidi(x.name)), x.role ? h('small', null, x.role) : null);
       if (own) {
         b.setAttribute('aria-roledescription', t('apDragReorder'));
         b.addEventListener('contextmenu', (e) => { e.preventDefault(); menu(i, e); });
-        b.addEventListener('keydown', (e) => { if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return; e.preventDefault(); const rtl = document.documentElement.dir === 'rtl'; move(i, i + ((e.key === 'ArrowRight') !== rtl ? 1 : -1)); });
+        // (Alt+↑ / Alt+↓ as every reorderable list of the app — Alt+← is the browser's Back.)
+        b.addEventListener('keydown', (e) => { if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return; e.preventDefault(); move(i, i + (e.key === 'ArrowDown' ? 1 : -1)); });
         dragTile(b, grid, i, (to) => move(i, to), (e) => menu(i, e));
       }
       return h('div', { role: 'listitem', class: 'apf-item' }, b);
