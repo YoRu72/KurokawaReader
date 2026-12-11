@@ -21,6 +21,8 @@ const sum = (b) => { let s = 0; for (let i = 0; i < b.length; i += 4) s = (s + (
 const pad4 = (b) => (b.length % 4 ? Buffer.concat([b, Buffer.alloc(4 - (b.length % 4))]) : b);
 const utf16be = (s) => { const o = Buffer.alloc(s.length * 2); for (let i = 0; i < s.length; i++) o.writeUInt16BE(s.charCodeAt(i), i * 2); return o; };
 
+/** The one line every subtitle of the font phase shows (the pixel proof compares like with like). */
+export const LINE = 'KT Hamburgefonstiv 0123 AaBbGgQq';
 /** The PostScript name a family gets here: «KT Drive Test» → KTDriveTest-Regular. */
 export const psName = (family) => `${family.replace(/[^A-Za-z0-9]/g, '')}-Regular`;
 /** A single TrueType/OpenType font (not a collection) with its whole name table replaced: family `family`, style
@@ -87,11 +89,11 @@ function make(out, base, portable, fontDirs) {
   const ffmpeg = (a) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...a], { stdio: 'inherit' });
   // (Each video 30 s of the drive's test picture, its subtitle beside it — loaded with it, as a reader's would be.)
   for (const v of ['plain', 'folder', 'embedded']) ffmpeg(['-i', base, '-t', '30', '-c', 'copy', path.join(out, `${v}.mp4`)]);
-  fs.writeFileSync(path.join(out, 'plain.srt'), '1\r\n00:00:00,000 --> 09:00:00,000\r\nKT plain line 0123 AaBbGgQq\r\n\r\n');
-  fs.writeFileSync(path.join(out, 'folder.ass'), assText('KT Folder Face', 'KT folder line 0123 AaBbGgQq'));
-  fs.writeFileSync(path.join(out, 'embedded.ass'), assText('KT Embedded Face', 'KT embedded line 0123 AaBbGgQq', ['KTEmbeddedFace.ttf', emb]));
+  fs.writeFileSync(path.join(out, 'plain.srt'), `1\r\n00:00:00,000 --> 09:00:00,000\r\n${LINE}\r\n\r\n`);
+  fs.writeFileSync(path.join(out, 'folder.ass'), assText('KT Folder Face', LINE));
+  fs.writeFileSync(path.join(out, 'embedded.ass'), assText('KT Embedded Face', LINE, ['KTEmbeddedFace.ttf', emb]));
   const tmp = path.join(out, 'attach-src'); fs.mkdirSync(tmp, { recursive: true });
-  fs.writeFileSync(path.join(tmp, 'attached.ass'), assText('KT Attached Face', 'KT attached line 0123 AaBbGgQq')); fs.writeFileSync(path.join(tmp, 'KTAttachedFace.ttf'), att);
+  fs.writeFileSync(path.join(tmp, 'attached.ass'), assText('KT Attached Face', LINE)); fs.writeFileSync(path.join(tmp, 'KTAttachedFace.ttf'), att);
   ffmpeg(['-i', base, '-i', path.join(tmp, 'attached.ass'), '-t', '30', '-map', '0:v', '-map', '0:a?', '-map', '1:s', '-c', 'copy', '-metadata:s:s:0', 'language=eng', '-disposition:s:0', 'default',
     '-attach', path.join(tmp, 'KTAttachedFace.ttf'), '-metadata:s:t:0', 'mimetype=application/x-truetype-font', '-metadata:s:t:0', 'filename=KTAttachedFace.ttf', path.join(out, 'attached.mkv')]);
   fs.rmSync(tmp, { recursive: true, force: true });
