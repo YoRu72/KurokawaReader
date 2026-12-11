@@ -95,9 +95,10 @@ const file = (name, bytes, size = bytes.length) => ({ name, size, arrayBuffer: a
   ok('4: removed with Undo: nothing swept while Undo is offered', rm.length === 0 && (await Fs.library()).length === 1);
   globalThis.__undo.undo(); ok('4: Undo: the font back, mpv\'s copy never touched', rm.length === 0 && (await Fs.library()).length === 2);
   globalThis.__undo.redo(); await globalThis.__undo.commit();
-  ok('4: removed for good: its copy (and only its) swept', rm.length === 1 && rm[0][0] === m1.id && rm[0][1] === 'Mine.ttf' && rm[0][2][0] === 'Mine', rm);
+  ok('4: removed for good: its copy (and only its) swept', rm.length === 1 && rm[0][0] === m1.id && rm[0][1] === 'Mine.ttf' && rm[0][2][0] === 'Mine' && rm[0][3].length === 0, rm);
   ok('4: the other «Mine» stays', (await Fs.library()).map((x) => x.file).join('|') === 'Mine (1).ttf');
   await Fs.removeFont(m2.id); ok('4: its copy is «Mine__1_.ttf» as mpv\'s folder names it', rm[1][1] === 'Mine__1_.ttf', rm[1]);
+  ok('4: the last font of the family «Mine» removed: its font sets swept too', JSON.stringify(rm[1][3]) === '["Mine"]', rm[1]);
 
   // (Two fonts of the same name added before this guard: removing one leaves the shared copy.)
   const legacy = [{ id: 'L1', file: 'Old.ttf', families: ['Old'], size: 10 }, { id: 'L2', file: 'Old.ttf', families: ['Old'], size: 12 }];
@@ -120,6 +121,9 @@ const file = (name, bytes, size = bytes.length) => ({ name, size, arrayBuffer: a
   await SF.mpvPutNeeded([{ ref: 'db:B2', name: 'sub-shared-0.ttf', bytes: async () => fb }], set);
   await SF.mpvFontRemove('A', 'Mine.ttf', ['Mine']);
   ok('4: on the phone: the font\'s own copy and the subtitle copy it wrote removed; one another font wrote since kept', calls.rm.sort().join('|') === 'Mine.ttf|sub-mine-0.ttf', calls.rm);
+  calls.rm.length = 0; await SF.mpvFontRemove('C', 'C.ttf', ['C Face'], ['C Face']);
+  const FSet = await load('src/player/fontSet.ts', {}); const want = ['C.ttf', ...[0, 1, 2, 3].flatMap((r) => [FSet.setFileName(r, 'C Face'), FSet.setFileName(r, 'C Face', true)])];
+  ok('4: a family no other font has: its font-set copies (kt-set-…) removed with it', calls.rm.sort().join('|') === want.sort().join('|'), calls.rm);
   calls.rm.length = 0; await SF.mpvFontRemove('Q', null, ['Q']); ok('4: a shared name (null) asks nothing of the plugin', calls.rm.length === 0);
   globalThis.__plug = { fontsPut: globalThis.__plug.fontsPut }; await SF.mpvFontRemove('B2', 'x.ttf', []); ok('4: an older plugin without fontsRemove: nothing thrown', true);
 

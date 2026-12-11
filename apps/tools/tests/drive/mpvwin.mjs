@@ -501,19 +501,19 @@ async function fontsPhase(exe, dir) {
   // ---- 5. the added font removed (The app's fonts → its bin; the Undo let run out): its kt- copy leaves mpvfonts
   // (fontseed.rs kt_mpv_font_remove), the choice goes back to the default, the program's own fonts stay
   await toSubSettings();
-  await step('fonts 5a: «KT Drive Test» removed → kt-KTDriveTest.ttf gone from mpvfonts, the program\'s own fonts kept, the choice back to the default', async () => {
+  await step('fonts 5a: «KT Drive Test» removed → kt-KTDriveTest.ttf and its font-set copies gone from mpvfonts, the program\'s own fonts kept, the choice back to the default', async () => {
     const rows = await appFonts();
     const bin = await ev(() => { const r = [...document.querySelectorAll('.sheet .dest-row')].find((x) => /KT Drive Test/.test(x.textContent)); const b = r && r.querySelector('button'); if (b) b.click(); return !!b; });
     must(bin, 'no remove button on its row: ' + JSON.stringify(rows));
     await sleep(800); const s0 = await shot('fonts-removed-undo');
-    const gone = await until(() => !mpvFontFiles().includes('kt-KTDriveTest.ttf'), 20000); await sleep(500);
+    const gone = await until(() => !mpvFontFiles().includes('kt-KTDriveTest.ttf'), 20000); await until(() => !mpvFontFiles().some((f) => f.includes(setHash('KT Drive Test'))), 5000); await sleep(500);
     const files = mpvFontFiles(); const pf = await prefFont(); const left = await appFonts(); const s1 = await shot('fonts-removed'); await closeSheets();
     const keep = ['kt-KTSeedProbe.ttf', 'kt-uthman.ttf', 'kt-latin.ttf'].filter((f) => !files.includes(f));
     const sets = files.filter((f) => f.includes(setHash('KT Drive Test')));
     proof('5a removed: KT Drive Test', [`mpvfonts after: ${files.join(', ')}`, `prefs subFont: ${JSON.stringify(pf)}`, `KT Drive Test's font-set copies still there: ${sets.join(', ') || 'none'}`]);
-    if (sets.length) record('fonts 5a detail: «KT Drive Test»\'s font-set copies (fontSet.ts, renamed to its family) left in mpvfonts', null, sets.join(', '), '', false);
     must(gone, 'kt-KTDriveTest.ttf still in mpvfonts 20 s after: ' + files.join(', '));
     must(!keep.length, 'the program\'s own fonts gone too: ' + keep.join(', '));
+    must(!sets.length, '«KT Drive Test»\'s font-set copies (fontSet.ts, renamed to its family) left: ' + sets.join(', '));
     must(pf === '', 'the choice is still ' + JSON.stringify(pf)); must(!left.some((r) => /KT Drive Test/.test(r)), 'still listed: ' + JSON.stringify(left));
     return { shot: [s0.file, s1.file].join(', '), note: `mpvfonts now: ${files.join(', ')}; prefs subFont ''` };
   });

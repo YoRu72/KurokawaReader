@@ -160,12 +160,16 @@ const putRefs = new Set<string>();
  *  its own copies with it (mpvFontRemove), never one another font wrote since under the same name. */
 const putBy = new Map<string, string>();
 /** A font taken out of the app (fonts.ts removeFont): its copies in mpv's fonts folder removed — the one under its own
- *  name (`name`; null when another font of the app's still has a copy so named) and those a subtitle put (ref «db:id»).
+ *  name (`name`; null when another font of the app's still has a copy so named), those a subtitle put (ref «db:id»)
+ *  and the font sets named after `setFams` (its families no other font of the app's has: the set's members are copies
+ *  of it renamed to that family — left, libass would still draw the family from them; windrive found them).
  *  The phone's plugin and the computer's shell remove only a «kt-» file of that folder, never the app's own fonts. */
-export async function mpvFontRemove(id: string, name: string | null, families: string[]): Promise<void> {
+export async function mpvFontRemove(id: string, name: string | null, families: string[], setFams: string[] = []): Promise<void> {
   const host = fontHost(); for (const f of families) putFams.delete(f.toLowerCase());
   const ref = `db:${id}`; putRefs.delete(ref);
-  const names = [...(name ? [name] : []), ...[...putBy].filter(([, r]) => r === ref).map(([n]) => n)];
+  const S = setFams.length ? await import('./fontSet') : null; if (S) setNow = '';
+  const sets = S ? setFams.flatMap((f) => [0, 1, 2, 3].flatMap((r) => [S.setFileName(r, f), S.setFileName(r, f, true)])) : [];
+  const names = [...(name ? [name] : []), ...[...putBy].filter(([, r]) => r === ref).map(([n]) => n), ...sets];
   for (const n of names) { putBy.delete(n); if (host?.remove) await host.remove(n).catch(() => undefined); }
 }
 export async function mpvPutNeeded(files: { ref: string; name: string; bytes: () => Promise<Uint8Array | null> }[], set: (name: string, value: string) => void): Promise<number> {
