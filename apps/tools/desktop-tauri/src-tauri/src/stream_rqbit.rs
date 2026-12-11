@@ -1,6 +1,7 @@
 // librqbit as torrent streaming's back end (stage P4, the hybrid engine's «far seek» half) — compiled ONLY with
 // `--features rqbit` (rqbit-feature.cjs turns it on in CI's copy of Cargo.toml; a plain build never names librqbit).
-// Every librqbit call below is one that compiled against librqbit 8.1.1 in CI run 43597302499; this file adds no other.
+// Every librqbit call below is one that compiled against librqbit 8.1.1 in CI run 43597302499, plus the per-torrent
+// peer options and tracker interval Harbor sets on the same librqbit 8.1.1 (PeerConnectionOptions, force_tracker_interval).
 //
 // What it does: stream_hybrid.rs has paused aria2 (and owns the torrent for librqbit — hybridlogic's Owners) before
 // `add`; librqbit takes the same torrent with aria2's files (`overwrite`: the files on the disk are checked and their
@@ -140,30 +141,35 @@ impl StreamEngine for RqbitStream {
             return Ok(files);
         }
         run(|rt| -> Result<(), String> {
+            // (A magnet gets the public trackers written into it as tr= — librqbit 8.1.1 announces a magnet's own
+            // trackers only, not AddTorrentOptions.trackers; Harbor's torrent_engine/trackers.rs, MIT.)
             let add = match (&src.torrent, &src.magnet) {
                 (Some(t), _) => librqbit::AddTorrent::from_bytes(t.clone()),
-                (None, Some(m)) => librqbit::AddTorrent::from_url(m.clone()),
+                (None, Some(m)) => librqbit::AddTorrent::from_url(hl::embed_trackers(m, hl::PUBLIC_TRACKERS)),
                 _ => return Err("not a torrent".into()),
             };
             // (aria2's own files: the folder hybridlogic::rqbit_folder gives, overwrite on — librqbit checks what is
             // there and keeps every good piece; only the watched file wanted.)
             let only: Vec<usize> = src.want.map(|w| vec![w]).unwrap_or_default();
             let folder = src.folder.clone().unwrap_or_else(|| src.dir.clone());
-            let opts = librqbit::AddTorrentOptions { only_files: Some(only.clone()), output_folder: Some(folder), overwrite: true, ..Default::default() };
+            // (Harbor's per-torrent options, MIT: a peer given 4 s to connect and 10 s per read or write, so dead ones
+            // are let go fast; the trackers asked again every 5 minutes for fresh peers.)
+            let peer_opts = librqbit::PeerConnectionOptions { connect_timeout: Some(Duration::from_secs(4)), read_write_timeout: Some(Duration::from_secs(10)), keep_alive_interval: None };
+            let opts = librqbit::AddTorrentOptions { only_files: Some(only.clone()), output_folder: Some(folder), overwrite: true, peer_opts: Some(peer_opts), force_tracker_interval: Some(Duration::from_secs(300)), ..Default::default() };
             let resp = rt.block_on(self.session.add_torrent(add, Some(opts))).map_err(|e| format!("rqbit: {:#}", e))?;
             let (rq_id, handle) = match resp {
                 librqbit::AddTorrentResponse::Added(i, h) => (i, h),
                 librqbit::AddTorrentResponse::AlreadyManaged(i, h) => (i, h),
                 _ => return Err("rqbit: listed only".into()),
             };
-            // (A magnet's metadata, and the check of the files on the disk: 90 s at most.)
-            let ready = rt.block_on(async { tokio::time::timeout(Duration::from_secs(90), handle.wait_until_initialized()).await });
+            // (A magnet's metadata, and the check of the files on the disk: 60 s at most, as Harbor waits.)
+            let ready = rt.block_on(async { tokio::time::timeout(Duration::from_secs(60), handle.wait_until_initialized()).await });
             match ready {
                 Ok(Ok(())) => {}
                 _ => {
                     drop(handle);
                     self.forget(rt, rq_id);
-                    return Err("rqbit: not ready in 90 s".into());
+                    return Err("rqbit: not ready in 60 s".into());
                 }
             }
             lock(&self.held).insert(src.id.clone(), Held { handle, rq_id, files: only.into_iter().collect() });

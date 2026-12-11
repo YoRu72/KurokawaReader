@@ -1297,6 +1297,7 @@ html.pc .kt-fs-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--m
 .stream-lead > .t-cached:not(.checked) { background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); box-shadow: inset 0 0 0 1px var(--md-outline-variant); }
 .rel-tag.t-dl.k-done { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .rel-tag.t-dl.k-downloading { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.debrid-health { margin-inline-start: 8px; vertical-align: middle; } .debrid-health.h-active { background: var(--md-secondary-container); color: var(--md-on-secondary-container); } .debrid-health.h-expiring { background: var(--md-tertiary-container, var(--md-primary-container)); color: var(--md-on-tertiary-container, var(--md-on-primary-container)); } .debrid-health.h-expired { background: var(--md-error-container); color: var(--md-on-error-container); }
 .result-play { flex: none; }
 .chip.failed { color: var(--md-error); }
 .stream-regex { width: 100%; box-sizing: border-box; font-family: var(--font-mono, monospace); }

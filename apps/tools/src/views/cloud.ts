@@ -1,8 +1,10 @@
 // The cloud: what the debrid service is fetching for us (with its progress), what it already holds (every
-// torrent on the account, each fetchable from here), and the account itself.
+// torrent on the account, each fetchable from here), and the account itself with its state (active, expiring,
+// expired); with no key yet, where each service hands one out.
 import { h, icon, iconButton, toast, openSheet } from '../ui/dom';
 import { t, formatBytes, localDigits, countFiles } from '../i18n';
-import { debridServices, debridMessage, orThrow, type Debrid, type DebridTorrent } from '../debrid';
+import { debridServices, debridMessage, orThrow, accountHealth, DEBRID_NAMES, DEBRID_KEY_PAGES, type Debrid, type DebridTorrent, type DebridAccount, type DebridId } from '../debrid';
+import { openExternal } from '../native';
 import { pendingTransfers, latestOf, cancelTransfer, onTransfersChange, poll } from '../debrid/transfers';
 import { getEngine } from '../engine';
 import { getSettings } from '../settings';
@@ -10,7 +12,8 @@ import { getSettings } from '../settings';
 export async function cloudSheet(): Promise<void> {
   const sh = openSheet(t('cloud'), t('close'));
   const svcs = await debridServices();
-  if (!svcs.length) { sh.body.append(h('p', { class: 'hint' }, t('debridNoService'))); return; }
+  // (No key yet: where each service hands one out.)
+  if (!svcs.length) { sh.body.append(h('p', { class: 'hint' }, t('debridNoService')), ...(Object.keys(DEBRID_KEY_PAGES) as DebridId[]).map((id) => h('button', { type: 'button', class: 'dest-row', onclick: () => void openExternal(DEBRID_KEY_PAGES[id]) }, icon('external'), h('span', { class: 'grow' }, t('debridGetKey', { service: DEBRID_NAMES[id] })), h('small', { class: 'src', dir: 'ltr' }, DEBRID_KEY_PAGES[id].replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''))))); return; }
   const box = h('div', { class: 'cloud-box' }); sh.body.append(box);
   const row = (name: string, line: string, pct: number | null, actions: HTMLElement[]) => h('div', { class: 'task-card cloud-row' }, h('span', { class: 'task-kind' }, icon('cloud')), h('span', { class: 'task-text' }, h('span', { class: 'task-name', dir: 'auto' }, name), h('span', { class: 'task-line' }, line), pct === null ? null : h('span', { class: 'task-bar' }, h('i', { style: { width: `${pct}%` } }))), h('span', { class: 'task-actions' }, ...actions));
   const draw = async () => {
@@ -18,7 +21,7 @@ export async function cloudSheet(): Promise<void> {
     const parts: HTMLElement[] = [];
     for (const s of svcs) {
       const a = await s.account();
-      parts.push(h('h4', null, a.ok ? `${s.name} · ${a.data.user}${a.data.premium ? '' : ` · ${t('debridNotPremium')}`}${a.data.expires ? ` · ${t('debridUntil', { d: new Date(a.data.expires).toLocaleDateString() })}` : ''}` : debridMessage(s.name, a)));
+      parts.push(h('h4', null, a.ok ? `${s.name} · ${a.data.user}${a.data.expires ? ` · ${t('debridUntil', { d: new Date(a.data.expires).toLocaleDateString() })}` : ''}` : debridMessage(s.name, a), a.ok ? health(a.data) : null));
       const mine = pendingTransfers().filter((x) => x.service === s.id);
       for (const tr of mine) { const info = latestOf(tr.id); parts.push(row(info?.name || tr.name, info ? `${stateOf(info)}${info.speed ? ` · ${formatBytes(info.speed)}/s` : ''}${info.seeders !== undefined ? ` · ↑${localDigits(info.seeders)}` : ''}` : t('debridWaiting'), info?.progress ?? 0, [iconButton('close', t('cancel'), () => void cancelTransfer(tr, true).then(draw))])); }
       const l = await s.torrents(); const all = l.ok ? l.data : [];
@@ -31,6 +34,11 @@ export async function cloudSheet(): Promise<void> {
   };
   const off = onTransfersChange(() => void draw()); sh.el.addEventListener('remove', off);
   void draw(); void poll();
+}
+/** The account's state as a tag (Harbor's debrid tab): active, expiring in N days, expired (or not premium). */
+function health(a: DebridAccount): HTMLElement {
+  const x = accountHealth(a); const text = x.status === 'active' ? t('debridActive') : x.status === 'expiring' ? t('debridExpiring', { n: localDigits(x.daysLeft ?? 0) }) : a.premium ? t('debridExpired') : t('debridNotPremium');
+  return h('span', { class: `rel-tag debrid-health h-${x.status}`, role: 'status' }, text);
 }
 const stateOf = (x: DebridTorrent): string => t(x.status === 'ready' ? 'debridStateReady' : x.status === 'downloading' ? 'debridStateFetching' : x.status === 'queued' ? 'debridStateQueued' : x.status === 'error' ? 'stateFailed' : 'stateQueued') + (x.status === 'downloading' ? ` ${localDigits(x.progress)}%` : '');
 async function fetchFrom(s: Debrid, x: DebridTorrent): Promise<void> {
