@@ -1109,4 +1109,10 @@ export const zh: Partial<Strings> = {
   repoErrTimeout: "仓库未能及时响应。",
   repoErrBlocked: "仓库所在网站拒绝了请求。",
   repoErrFailed: "无法获取仓库列表。",
+  fontExtrasHint: "带下载标记的字体在首次选择时下载，之后保存在本设备上。",
+  fontExtrasKept: "已下载的字体",
+  fontExtraGet: "{name}：下载（{size}）并使用",
+  fontExtraGetting: "{name}：正在下载…",
+  fontExtraFailed: "无法下载该字体（是否离线？）。正文保持原来的字体。",
+  fontExtraRemove: "从本设备删除 {name}",
 };
