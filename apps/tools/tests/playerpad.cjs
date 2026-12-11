@@ -116,7 +116,7 @@ const serve = () => http.createServer((req, res) => {
   await p.click('.kt-fstrip[data-strip="frames"] button[data-id="close"]'); await p.waitForTimeout(150);
   // (The clip sheet's subtitles: «Burn subtitles», a switch of its own right above the cut button; keeping them as a
   // track is the «Original format» result's own switch.)
-  await p.evaluate(() => [...document.querySelectorAll('.kt-tools button')].find((b) => b.getAttribute('data-tool') === 'cut').click()); await p.waitForSelector('.sheet .cut-burn input', { timeout: 4000 });
+  await p.evaluate(() => [...document.querySelectorAll('.kt-tools button, .kt-ph-cap button')].find((b) => b.getAttribute('data-tool') === 'cut').click()); await p.waitForSelector('.sheet .cut-burn input', { timeout: 4000 });
   check('subtitles: «Burn subtitles» is a switch right above the cut button', await p.evaluate(() => { const r = document.querySelector('.sheet .cut-burn'); const i = r.querySelector('input'); return i.getAttribute('role') === 'switch' && /Burn subtitles/.test(r.textContent) && !!r.nextElementSibling?.matches('.btn.primary'); }));
   const resultRow = await p.evaluate(() => { const r = [...document.querySelectorAll('.sheet .cut-opts .row')].find((x) => x.querySelector(':scope > span')?.textContent.startsWith('Result')); r?.querySelector('.pick-btn')?.click(); return !!r; }); await p.waitForTimeout(250);
   const choices = await p.evaluate(() => [...document.querySelectorAll('label.dest-row')].filter((r) => r.querySelector('input[name=kr-pick]')).map((b) => b.textContent.trim()));
