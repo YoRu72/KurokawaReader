@@ -204,7 +204,7 @@ async function runAllIn(job: CaptureJob, c: Ctl, io: CaptureIO, written: string[
   if (io.kind === 'web') throw new Error('web');
   const probe = await io.probe(s.src); const est = job.estimate ?? await estimateAll(s, r, io);
   const dir = r.dest || await io.defaultDir(); const batch = folderName(r.folder.mode, s.name, r.folder.custom, await io.names(dir));
-  const staging = io.join(dir, `.${batch}.kt-part`); await io.mkdir(staging); written.push(staging);
+  const staging = io.join(dir, `.${batch}.kt-part`); notePartDir(dir); await io.mkdir(staging); written.push(staging);
   const chunks = est.spans.flatMap((sp) => A.chunkPlan(sp.a, sp.b, probe.fps || 24)); chunks.forEach((x, i) => { x.folder = String(i + 1).padStart(Math.max(3, String(chunks.length).length), '0'); });
   const ext = r.format; let n = 0; const total = Math.max(est.count, 1);
   for (let i = 0; i < chunks.length; i++) {
@@ -263,6 +263,26 @@ let gifEncoder: GifEncoder = autoGif;
 /** Another GIF encoder put in. */
 export function setGifEncoder(e: GifEncoder): void { gifEncoder = e; }
 export const currentGifEncoder = (): GifEncoder => gifEncoder;
+
+/* ---------- leftovers ---------- */
+const PART_DIRS = 'kt.capture.partDirs';
+/** A folder a run stages in («.<batch>.kt-part», «name.kt-part.ext»), recorded for the sweep below (the last 20). */
+function notePartDir(dir: string): void {
+  try { const xs = (JSON.parse(localStorage.getItem(PART_DIRS) ?? '[]') as string[]).filter((x) => x !== dir); xs.push(dir); localStorage.setItem(PART_DIRS, JSON.stringify(xs.slice(-20))); } catch { /* no storage: no sweep */ }
+}
+const isPart = (name: string): boolean => /^\..+\.kt-part$/.test(name) || /\.kt-part\.[a-z0-9]+$/i.test(name);
+/** What a run the app did not see end (killed, crashed) left behind — its staging folder or «.kt-part» files —
+ *  removed from the folders runs recorded, never while a run is under way; nothing else is touched. The count. */
+export async function sweepParts(io: CaptureIO = captureIO()): Promise<number> {
+  if (io.kind === 'web') return 0; let dirs: string[] = [];
+  try { dirs = JSON.parse(localStorage.getItem(PART_DIRS) ?? '[]') as string[]; } catch { return 0; }
+  const busy = () => jobs.some((j) => ['waiting', 'queued', 'running', 'paused'].includes(j.state)); let n = 0;
+  for (const d of dirs) {
+    if (busy()) return n;
+    for (const name of (await io.names(d)).filter(isPart)) { if (busy()) return n; await io.remove(io.join(d, name)).then(() => { n++; }, () => undefined); }
+  }
+  return n;
+}
 
 /* ---------- the queue ---------- */
 const jobs: CaptureJob[] = []; const watchers = new Set<(all: CaptureJob[]) => void>(); let running: CaptureJob | null = null;
@@ -331,6 +351,7 @@ async function runJob(job: CaptureJob, c: Ctl, seed: number): Promise<JobResult>
       batchFolder = folderName(r.folder.mode, s.name, r.folder.custom, existing); finalDir = io.join(dir, batchFolder);
       staging = io.join(dir, `.${batchFolder}.kt-part`); await io.mkdir(staging); stagingIsFolder = true; existing = [];
     } else finalDir = dir;
+    if (!web) notePartDir(dir);
     if (web && r.folder.make) batchFolder = folderName(r.folder.mode, s.name, r.folder.custom);
     const ext = r.format; const names = batchNames(r.naming, picks.map((p) => p.t), ext, ctx, existing);
     const taken = new Set<string>([...existing, ...names].map((x) => x.toLowerCase()));
