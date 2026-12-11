@@ -277,7 +277,7 @@ export function enqueue(source: CaptureSource, recipe: Recipe, o: { picks?: Pick
   const job: CaptureJob = {
     id: `cap${Date.now().toString(36)}${(seq++).toString(36)}`, source, recipe, state: 'queued', phase: o.task ? 'clip' : 'scan', progress: 0, picks: o.picks, gifs: o.gifs, estimate: o.estimate, skip: o.skip, work: o.work && !o.task ? true : undefined, kind: o.task ? 'clip' : 'capture',
     on(fn) { subs.add(fn); return () => subs.delete(fn); },
-    cancel() { cancelled = true; unhook?.(); if (job.state === 'waiting' || job.state === 'queued') set('cancelled'); else { o.onCancel?.(); void captureIO().cancel(`${job.id}-scan`); void captureIO().cancel(`${job.id}-f`); void captureIO().cancel(`${job.id}-f2`); void captureIO().cancel(`${job.id}-gif`); } wake?.(); },
+    cancel() { cancelled = true; unhook?.(); if (job.state === 'waiting' || job.state === 'queued') set('cancelled'); else { o.onCancel?.(); void captureIO().cancel(`${job.id}-scan`); void captureIO().cancel(`${job.id}-scan2`); void captureIO().cancel(`${job.id}-f`); void captureIO().cancel(`${job.id}-f2`); void captureIO().cancel(`${job.id}-gif`); } wake?.(); },
     pause() { if (job.state === 'running') { paused = true; set('paused'); } },
     resume() { if (paused) { paused = false; set('running'); wake?.(); } },
   };

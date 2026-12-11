@@ -69,7 +69,7 @@ export async function scanVideo(io: CaptureIO, src: string, key: string, o: Scan
   const result = (complete: boolean): ScanResult => { const a = analyze(samples, duration || scanned, o.chapters ?? pr.chapters, o.cues ?? []); return { key, duration: duration || scanned, fps: pr.fps || 24, width: pr.width, height: pr.height, samples, ...a, scanned, complete }; };
   if (cached?.complete) { o.onProgress?.(1, 1); return result(true); }
   let prev: Uint8Array | null = null; const math = chunkMath();
-  const ahead = false; const busy = new Map<number, { id: string; p: Promise<Gray> }>();
+  const ahead = io.kind === 'pc' && duration > 0; const busy = new Map<number, { id: string; p: Promise<Gray> }>();
   const decode = (i: number, from: number, len: number) => { if (busy.has(i)) return; const id = ahead && i % 2 ? `${o.id}-scan2` : `${o.id}-scan`; const p = io.scan(src, from, len, fps, id); p.catch(() => undefined); busy.set(i, { id, p }); };
   try {
     for (let i = 0; !duration || scanned < duration - 0.05; i++) {
