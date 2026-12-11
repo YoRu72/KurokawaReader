@@ -57,7 +57,7 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
     s = await setsSince(n); ok(`${LANG}: a swatch → sub-color at once (#AARRGGBB)`, s.some((x) => x[1] === 'sub-color' && /^#FF80DEEA$/i.test(x[2])), s);
     n = await mark(); await p.evaluate(() => { const i = document.querySelector('.sheet .kt-vs-subcolor-r input'); i.value = '0'; i.dispatchEvent(new Event('input', { bubbles: true })); }); await p.waitForTimeout(60);
     s = await setsSince(n); ok(`${LANG}: red 0 → sub-color #FF00DEEA`, s.some((x) => x[1] === 'sub-color' && /^#FF00DEEA$/i.test(x[2])), s);
-    await tab('misc'); ok(`${LANG}: More has the place and the second subtitle`, await p.evaluate(() => !!document.querySelector('.sheet .kt-vs-subpos') && !!document.querySelector('.sheet .kt-vs-sub2pos')));
+    await tab('misc'); ok(`${LANG}: More has the place and «Dual subtitles» (S9)`, await p.evaluate(() => !!document.querySelector('.sheet .kt-vs-subpos') && !!document.querySelector('.sheet .kt-dual')));
     await tab('delay'); n = await mark(); await p.evaluate(() => [...document.querySelectorAll('.sheet .kt-delay-chips .chip')][3].click()); await p.waitForTimeout(100);
     s = await setsSince(n); ok(`${LANG}: the +0.1 s chip → sub-delay 0.1`, s.some((x) => x[1] === 'sub-delay' && Math.abs(Number(x[2]) - 0.1) < 1e-6), s);
     await tab('looks'); n = await mark(); await p.evaluate(() => [...document.querySelectorAll('.sheet .kt-look')][1].click()); await p.waitForTimeout(150);
