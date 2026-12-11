@@ -19,6 +19,7 @@ import { rankByRelease, bestMatch, type ReleaseTags, type MatchReason } from '..
 import type { SyncPhase } from '../textSync';
 import type { Slot } from '../subSelect';
 import type { PlayerApi } from '../core';
+import { secondLangOptions, setSecond } from '../dualRows';
 import { SUBTITLE_FPS_PRESETS, validateSubtitleFps, formatSubtitleFps, subFpsOptions } from '../subFps';
 
 export interface PanelRow { id: string; slot: Slot; name: string; lang?: string; fmt: string; external: boolean; imported: boolean; forced: boolean; sdh: boolean; isDefault: boolean; machine: boolean; synced: boolean; on: boolean; second: boolean }
@@ -207,7 +208,9 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
       side.replaceChildren(
         h('div', { class: 'pcx-pop-head' }, h('span', { class: 'pcx-pop-title' }, t('subTiming'))), d.el, verdictBox(),
         h('div', { class: 'pcx-pop-head' }, h('span', { class: 'pcx-pop-title' }, t('subsStyle'))), size.el, pos.el,
-        sw(t('psSecondSub'), () => getPrefs().subsAtOnce !== 1, (v) => { updatePrefs({ subsAtOnce: v ? 2 : 1 }); if (!v) void host.second(null); drawMid(); }, t('psSecondSubHint'), 'pcx-sp-two'),
+        // (S9: the second language, turned on by itself beside the main one, and where its line sits — dualRows.ts.)
+        sel(t('dualLang'), secondLangOptions(), subPrefs().second.lang, (v) => { setSecond({ lang: v }); drawSide(); }, 'pcx-sp-two'),
+        ...(subPrefs().second.lang ? [sel(t('dualWhere'), [['top', t('dualTop')], ['above', t('dualAbove')]], subPrefs().second.place, (v) => setSecond({ place: v as 'top' }), 'pcx-sp-twoplace')] : []),
         sw(t('subHideSdh'), () => subPrefs().hideSdh, (v) => { setSubPrefs({ hideSdh: v }); host.restyle(); }, undefined, 'pcx-sp-sdh'),
         sel(t('subSpeed'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(getPrefs().subSpeed), (v) => { updatePrefs({ subSpeed: Number(v) }); host.setDelay(host.delay()); }, 'pcx-sp-fps'),
         ...[fpsRow()].filter((x): x is HTMLElement => !!x),

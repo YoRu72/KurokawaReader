@@ -4177,8 +4177,18 @@ export const ko: Partial<Strings> = {
   fontsShowAll: "모두 보기 ({n})",
   fontsShowLess: "간단히 보기",
   fontsCopyDetails: "세부 정보 복사",
-  subsAtOnce: "동시에 표시할 자막",
-  subsAtOnceHint: "자막 목록에서 이 수만큼 트랙을 선택할 수 있으며, 두 번째는 첫 번째 위에 표시됩니다.",
+  dualTitle: "이중 자막",
+  dualHint: "두 언어의 자막을 동시에 표시합니다. 언어 학습이나 함께 볼 때 유용합니다.",
+  dualLang: "두 번째 자막 언어",
+  dualLangHint: "기본 자막과 함께 표시되며, 해당 언어의 트랙이 있으면 자동으로 켜집니다. 자막 목록의 «2nd»로 동영상마다 설정하거나 해제할 수 있습니다.",
+  dualOff: "끄기",
+  dualWhere: "표시 위치",
+  dualWhereHint: "둘 다 화면에 있을 때 각 줄의 위치입니다.",
+  dualTop: "화면 위쪽",
+  dualAbove: "기본 줄 위",
+  dualSize: "두 번째 줄 크기",
+  dualPreviewMain: "기본 자막 줄",
+  dualPreviewSecond: "두 번째 줄",
   subFontCantLoad: "이 글꼴을 불러올 수 없습니다 — {name}은(는) 쓰지 않고 이전 글꼴을 유지합니다",
   subTabTracks: "트랙",
   subTabType: "글자",
@@ -4703,8 +4713,6 @@ export const ko: Partial<Strings> = {
   psLoadFile: "파일 불러오기",
   psLoadFileHint: "컴퓨터에서 .srt 또는 .ass 불러오기",
   psTrHint: "지금 자막을 새 트랙으로 번역합니다. 이전 번역은 이 기기에 보관됩니다.",
-  psSecondSub: "두 번째 자막",
-  psSecondSubHint: "두 개 동시 표시: 행의 「두 번째」로 기본 자막 위에 표시",
   psPill: "동기화 표시",
   psPillOn: "오프셋이 바뀌면 표시",
   psPillWhere: "위치",
@@ -5052,4 +5060,11 @@ export const ko: Partial<Strings> = {
   apNoFavStudios: "즐겨찾는 스튜디오가 아직 없습니다",
   apNoFavHint: "AniList 페이지에서 하트를 누르면 추가됩니다.",
   // (/AniList profiles)
+  // (W5 best stream)
+  streamModeBest: "가장 좋은 스트림",
+  streamModeBestHint: "화질, 소스, 시더 수로 점수를 매깁니다. 캐시된 링크가 먼저이고, 극장 촬영본은 다른 것이 없을 때만 고릅니다.",
+  // (/W5 best stream)
+  // (D7 download through debrid)
+  dlViaDebrid: "{service}에서 내려받는 중",
+  // (/D7 download through debrid)
 };

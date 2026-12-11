@@ -254,8 +254,6 @@ export const ar: Partial<Strings> = {
   subOutlineWidth: "سُمك الحدّ",
   subBgOpacity: "عتمة الخلفية",
   subItalic: "مائل",
-  sub2Position: "بُعد المسار الثاني عن الأعلى",
-  sub2Size: "حجم المسار الثاني",
   subSpeed: "التوقيت",
   subSpeedHint: "لترجمةٍ صُنعت لمعدّل إطارات آخر.", subFps: "معدّل إطارات الترجمة", subFpsHint: "المعدّل الذي وُقّت له ملف الترجمة. في mpv فقط، وللترجمات النصية.", subFpsNone: "بلا تصحيح (الافتراضي)", subFpsAuto: "تلقائي (كالفيديو)", subFpsCustom: "مخصَّص…", subFpsRange: "أدخل معدّلًا من 1 إلى 240.",
   subForceLtr: "أسطر من اليسار إلى اليمين",
@@ -5248,8 +5246,6 @@ export const ar: Partial<Strings> = {
   fontsShowAll: "عرض الكل ({n})",
   fontsShowLess: "عرض أقل",
   fontsCopyDetails: "نسخ التفاصيل",
-  subsAtOnce: "عدد الترجمات المعروضة معًا",
-  subsAtOnceHint: "حدِّد حتى هذا العدد من المسارات في قائمة الترجمة؛ وتُرسم الثانية فوق الأولى.",
   subFontCantLoad: "تعذّر تحميل هذا الخط — لم يُستعمل {name}، وبقي الخط السابق",
   subTabTracks: "المسارات",
   subTabType: "النص",
@@ -5742,6 +5738,18 @@ export const ar: Partial<Strings> = {
   ps2nd: "الثانية",
   psShow2nd: "اعرضها ترجمةً ثانية",
   psStop2nd: "أوقف عرضها ترجمةً ثانية",
+  dualTitle: "ترجمتان معًا",
+  dualHint: "اعرض ترجمتين بلغتين في الوقت نفسه؛ مفيد لتعلّم لغة أو للمشاهدة مع غيرك.",
+  dualLang: "لغة الترجمة الثانية",
+  dualLangHint: "تُعرض مع ترجمتك الرئيسية، وتظهر وحدها متى وُجد مسار بتلك اللغة. «الثانية» في قائمة الترجمات تضبطها أو تلغيها لمقطع واحد.",
+  dualOff: "إيقاف",
+  dualWhere: "مكان ظهورها",
+  dualWhereHint: "موضع كل سطر حين يظهران معًا.",
+  dualTop: "أعلى الشاشة",
+  dualAbove: "فوق السطر الرئيسي",
+  dualSize: "حجم السطر الثاني",
+  dualPreviewMain: "سطر الترجمة الرئيسي",
+  dualPreviewSecond: "السطر الثاني",
   psMore: "المزيد",
   psTranslations: "الترجمات الآلية",
   psPacks: "حزمة المسلسل",
@@ -5768,8 +5776,6 @@ export const ar: Partial<Strings> = {
   psLoadFile: "تحميل ملف",
   psLoadFileHint: "حمّل ملف ‎.srt أو ‎.ass من حاسوبك",
   psTrHint: "تُترجَم الترجمة الحالية إلى مسار جديد، ويُحفظ ما تُرجم سابقًا على هذا الجهاز.",
-  psSecondSub: "ترجمة ثانية",
-  psSecondSubHint: "ترجمتان معًا: «الثانية» على أي صف تعرضها فوق الرئيسية",
   psPill: "مؤشر المزامنة",
   psPillOn: "اعرض الإزاحة عند تغيّرها",
   psPillWhere: "المكان",
@@ -6117,4 +6123,11 @@ export const ar: Partial<Strings> = {
   apNoFavStudios: "لا استوديوهات مفضّلة بعد",
   apNoFavHint: "انقر القلب في صفحته على AniList لإضافته.",
   // (/AniList profiles)
+  // (W5 best stream)
+  streamModeBest: "أفضل بثّ",
+  streamModeBestHint: "يُقيَّم بالجودة والمصدر وعدد الموزِّعين. الروابط المخزَّنة أولًا، ونسخة السينما فقط إن لم يوجد غيرها.",
+  // (/W5 best stream)
+  // (D7 download through debrid)
+  dlViaDebrid: "يُنزَّل من {service}",
+  // (/D7 download through debrid)
 };

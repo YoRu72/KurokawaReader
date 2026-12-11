@@ -4177,8 +4177,18 @@ export const ja: Partial<Strings> = {
   fontsShowAll: "すべて表示 ({n})",
   fontsShowLess: "表示を減らす",
   fontsCopyDetails: "詳細をコピー",
-  subsAtOnce: "同時に表示する字幕",
-  subsAtOnceHint: "字幕リストでこの数までトラックにチェックできます。2 つ目は 1 つ目の上に表示されます。",
+  dualTitle: "2 か国語字幕",
+  dualHint: "2 つの言語の字幕を同時に表示します。語学学習や一緒に観るときに便利です。",
+  dualLang: "2 つ目の字幕の言語",
+  dualLangHint: "メインの字幕と同時に表示され、その言語のトラックがあれば自動で表示されます。字幕リストの「2nd」で動画ごとに設定・解除できます。",
+  dualOff: "オフ",
+  dualWhere: "表示位置",
+  dualWhereHint: "両方が表示されているときの各行の位置。",
+  dualTop: "画面の上部",
+  dualAbove: "メイン行の上",
+  dualSize: "2 行目のサイズ",
+  dualPreviewMain: "メインの字幕行",
+  dualPreviewSecond: "2 行目",
   subFontCantLoad: "このフォントを読み込めませんでした — {name} は使わず、前のフォントのままです",
   subTabTracks: "トラック",
   subTabType: "文字",
@@ -4703,8 +4713,6 @@ export const ja: Partial<Strings> = {
   psLoadFile: "ファイルを読み込む",
   psLoadFileHint: "パソコンから .srt や .ass を読み込みます",
   psTrHint: "表示中の字幕を新しいトラックに翻訳します。翻訳済みの分はこのデバイスに保存されます。",
-  psSecondSub: "第2字幕",
-  psSecondSubHint: "2つ同時に表示: 行の「第2」でメインの上に表示",
   psPill: "同期インジケーター",
   psPillOn: "変更時にオフセットを表示",
   psPillWhere: "位置",
@@ -5052,4 +5060,11 @@ export const ja: Partial<Strings> = {
   apNoFavStudios: "お気に入りのスタジオはまだありません",
   apNoFavHint: "AniList のページでハートをタップすると追加できます。",
   // (/AniList profiles)
+  // (W5 best stream)
+  streamModeBest: "最適なストリーム",
+  streamModeBestHint: "画質・ソース・シーダー数で採点します。キャッシュ済みのリンクを優先し、劇場撮影版は他にないときだけ選びます。",
+  // (/W5 best stream)
+  // (D7 download through debrid)
+  dlViaDebrid: "{service} からダウンロード中",
+  // (/D7 download through debrid)
 };

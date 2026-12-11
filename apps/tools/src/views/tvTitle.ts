@@ -287,7 +287,10 @@ async function addRelease(m: TvMeta, r: TvRelease, v?: TvEpisode, choose = false
     files = got === 'all' ? undefined : got;
   }
   const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta(metaOf(m, r, v), { year: m.year, movie: m.type === 'movie' }));
-  const tk = await getEngine().add({ source, name: r.url ? (r.file ?? r.title) : undefined, sequential: !!r.url, files, meta: metaOf(m, r, v), ...(dir ? { dir } : {}) });
+  // (A torrent cached on a debrid service: its episode's file downloaded from the service — src/downloads/viaDebrid.ts.)
+  const via = !r.url && !choose && r.hash && tvPrefs().debrid ? await import('../downloads/viaDebrid').then((D) => D.addViaDebrid({ infoHash: r.hash, fileIdx: r.fileIdx }, { hint: v ? { season: v.season, episode: v.episode } : undefined, meta: metaOf(m, r, v), dir })) : null;
+  if (via) toast(t('dlViaDebrid', { service: (await import('../debrid')).DEBRID_NAMES[via.meta?.debrid as 'torbox'] ?? via.meta?.debrid ?? '' }), 'info', 4000);
+  const tk = via ?? await getEngine().add({ source, name: r.url ? (r.file ?? r.title) : undefined, sequential: !!r.url, files, meta: metaOf(m, r, v), ...(dir ? { dir } : {}) });
   void import('../ui/dlFloat').then((m) => m.downloadStarted(tk, r.title)); return true;
 }
 /** One episode, held: watch, download, choose a release, mark it (or every one up to it) seen or not, its

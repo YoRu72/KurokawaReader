@@ -6,12 +6,13 @@ import { slimNow } from '../slim';
 import { aiTtsSupported } from '../ai';
 import { h, clear, icon, pickButton, pickSheet, askText } from './dom';
 import { colorField } from './colorpicker';
-import { t, countMinutes, localDigits, dateLocale } from '../i18n';
+import { t, countMinutes, localDigits, dateLocale, formatBytes } from '../i18n';
 import { keepAwake } from '../native';
 import { fits, only, onPhone } from '../platform';
 import { AI_VOICES, aiReady } from '../ai';
-import { getSettings, updateSettings, setBgImage, loadBgImage, activeBookId, bookScoped, setBookScoped, type VisualSettings, type Theme, type Texture, type LatinFont, type ArabicFont, type CjkFont, type TapAction, DEFAULT_TAP_ZONES } from '../settings';
+import { getSettings, updateSettings, resetSetting, setBgImage, loadBgImage, activeBookId, bookScoped, setBookScoped, type VisualSettings, type Theme, type Texture, type LatinFont, type ArabicFont, type CjkFont, type TapAction, DEFAULT_TAP_ZONES } from '../settings';
 import { fontsSync } from '../fonts';
+import { extrasSync, isKept, isFetching, extraFamily, fetchExtra, removeExtra, refreshExtras, type ExtraFont } from '../fontextras';
 import { placedItemsEditor } from './placeditems';
 import { buttonsField } from './buttonsheet';
 import { dictPanel } from './readingdict';
@@ -164,10 +165,36 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
   const customCjk = fontsSync().filter((f) => f.script === 'cjk').map((f): [CjkFont, string] => [`custom:${f.id}`, f.name]);
   const cjkBook = !!document.querySelector('.cjk-book');
   const cjk: [CjkFont, string][] = [['system', t('fontSystemDefault')], ['mincho', t('fontMincho')], ['gothic', t('fontGothic')], ...customCjk, ...sys, ['publisher', t('fontPublisher')]];
-  grid.append(section([t('latinFont'), 'latinFont'], segmented(latin, s.latinFont, (v) => { updateSettings({ latinFont: v }); rerender(); })));
+  // The optional fonts (src/fontextras.ts): after the app's own, those not on the device yet marked to be downloaded —
+  // fetched when picked, chosen once they are here; a failed download leaves the font that was in force.
+  const { catalogue, kept } = extrasSync();
+  const extras = [...kept, ...catalogue.filter((f) => !isKept(f.id))];
+  const extraItems = (script: ExtraFont['script']): [string, string][] => extras.filter((f) => f.script === script).map((f) => [`extra:${f.id}`, f.name]);
+  latin.splice(latin.findIndex(([id]) => id === 'serif'), 0, ...extraItems('latin'));
+  arabic.splice(arabic.findIndex(([id]) => id === 'naskh') + 1, 0, ...extraItems('arabic'));
+  const pickFont = (key: 'latinFont' | 'arabicFont') => (v: string): void => {
+    const ex = v.startsWith('extra:') ? v.slice(6) : null;
+    if (!ex || isKept(ex)) { updateSettings({ [key]: v } as Partial<VisualSettings>); rerender(); return; }
+    const done = fetchExtra(ex); rerender();
+    void done.then(() => { updateSettings({ [key]: v } as Partial<VisualSettings>); bump(); }, () => void import('./dom').then((m) => m.toast(t('fontExtraFailed'), 'error', 5000))).finally(() => { if (container.isConnected) rerender(); });
+  };
+  // (The catalogue read again once a session: a font added to it shows without an update of the app.)
+  void refreshExtras().then((news) => { if (news && container.isConnected) rerender(); });
+  grid.append(section([t('latinFont'), 'latinFont'], segmented(latin, s.latinFont, pickFont('latinFont'))));
   // (A slim package: the fonts it fetches when first chosen, said once under the list.)
   { const remote = Object.keys(slimNow().fonts ?? {}); if (remote.length) grid.append(h('p', { class: 'hint', dir: 'auto' }, t('fontFetched', { names: new Intl.ListFormat(dateLocale(), { type: 'conjunction' }).format(remote) }))); }
-  grid.append(section([t('arabicFont'), 'arabicFont'], segmented(arabic, s.arabicFont, (v) => { updateSettings({ arabicFont: v }); rerender(); }, true)));
+  grid.append(section([t('arabicFont'), 'arabicFont'], segmented(arabic, s.arabicFont, pickFont('arabicFont'), true)));
+  if (extras.some((f) => !isKept(f.id))) grid.append(h('p', { class: 'hint' }, t('fontExtrasHint')));
+  // The optional fonts on the device, each to be taken off it (the text back to the default font where it was in force).
+  if (kept.length) grid.append(section(t('fontExtrasKept'), h('div', { class: 'fx-kept' }, ...kept.map((f) => h('div', { class: 'fx-row', 'data-extra': f.id },
+    h('span', { class: 'fx-name', dir: 'auto', style: { fontFamily: extraFamily(f.id) } }, f.name),
+    h('span', { class: 'fx-size' }, formatBytes(f.faces.reduce((n, x) => n + x.size, 0))),
+    h('button', { type: 'button', class: 'btn small outlined fx-remove', 'aria-label': t('fontExtraRemove', { name: f.name }), onclick: async () => {
+      const now = getSettings();
+      if (now.latinFont === `extra:${f.id}`) resetSetting('latinFont');
+      if (now.arabicFont === `extra:${f.id}`) resetSetting('arabicFont');
+      await removeExtra(f.id); rerender(); bump();
+    } }, icon('trash'), t('remove')))))));
   if (cjkBook || customCjk.length) grid.append(section([t('cjkFont'), 'cjkFont'], segmented(cjk, s.cjkFont, (v) => { updateSettings({ cjkFont: v }); rerender(); })));
   grid.append(toggle([t('headingsFont'), 'headingsFont'], s.headingsFont, (v) => updateSettings({ headingsFont: v })));
   grid.append(toggle([t('bookSizes'), 'bookSizes'], s.bookSizes, (v) => updateSettings({ bookSizes: v })), h('p', { class: 'hint' }, t('bookSizesHint')));
@@ -388,11 +415,22 @@ function colorInput(value: string, onChange: (v: string) => void): HTMLElement {
 function segmented<T extends string>(items: [T, string][], value: T, onPick: (v: T) => void, arabicFont = false): HTMLElement {
   const fam = (id: string): string | undefined => {
     if (id.startsWith('custom:')) { const f = fontsSync().find((x) => x.id === id.slice(7)); return f ? `'${f.family}'` : undefined; }
+    if (id.startsWith('extra:')) return extraFamily(id.slice(6));
     if (arabicFont) return id === 'uthman' ? "'Uthman TN1'" : id === 'sultan' ? "'Sultan'" : id === 'naskh' ? "'Noto Naskh Arabic'" : undefined;
     const named: Record<string, string> = { merriweather: "'Merriweather'", termes: "'TeX Gyre Termes'", lora: "'Lora'", literata: "'Literata'", garamond: "'EB Garamond'", crimson: "'Crimson Pro'", sourceserif: "'Source Serif'", gelasio: "'Gelasio'", vollkorn: "'Vollkorn'", bitter: "'Bitter'", atkinson: "'Atkinson Hyperlegible'", inter: "'Inter'" };
     return named[id];
   };
-  return h('div', { class: 'segmented' }, ...items.map(([id, label]) => { const f = fam(id); return h('button', { type: 'button', 'aria-pressed': String(value === id), onclick: () => onPick(id), style: f ? { fontFamily: f, fontSize: arabicFont ? '16px' : undefined } : undefined }, label); }));
+  return h('div', { class: 'segmented' }, ...items.map(([id, label]) => {
+    const f = fam(id);
+    // (An optional font not on the device yet: its size and a download mark; while it is fetched, said so.)
+    const ex = id.startsWith('extra:') ? extrasSync().catalogue.find((x) => x.id === id.slice(6)) : undefined;
+    if (ex && !isKept(ex.id)) {
+      const getting = isFetching(ex.id); const size = formatBytes(ex.faces.reduce((n, x) => n + x.size, 0));
+      return h('button', { type: 'button', class: 'fx-get', 'data-extra': ex.id, 'aria-pressed': 'false', 'aria-busy': String(getting), disabled: getting || undefined, 'aria-label': t(getting ? 'fontExtraGetting' : 'fontExtraGet', { name: label, size }), onclick: () => onPick(id) },
+        h('span', { dir: 'auto' }, label), h('span', { class: 'fx-mark' }, icon('download'), getting ? '…' : size));
+    }
+    return h('button', { type: 'button', 'aria-pressed': String(value === id), onclick: () => onPick(id), style: f ? { fontFamily: f, fontSize: arabicFont ? '16px' : undefined } : undefined }, label);
+  }));
 }
 
 function stepper(label: Label, value: number, min: number, max: number, step: number, onChange: (v: number) => void, fmt: (v: number) => string): HTMLElement {

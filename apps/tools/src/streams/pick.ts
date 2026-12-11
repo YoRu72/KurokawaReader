@@ -5,8 +5,11 @@
 import { getSettings } from '../settings';
 import { matchTexts } from './regexMatch';
 import { playbackId, type StreamItem } from './parse';
+import { untrusted } from './trust';
+import { rankBest } from './score';
 
-export type PickMode = 'MANUAL' | 'FIRST_STREAM' | 'REGEX_MATCH';
+/** I choose; the first stream; the first matching a pattern; the best by score (./score.ts: cached first, never a cam by choice). */
+export type PickMode = 'MANUAL' | 'FIRST_STREAM' | 'REGEX_MATCH' | 'BEST';
 export type PickScope = 'ALL_SOURCES' | 'INSTALLED_ADDONS_ONLY' | 'ENABLED_PLUGINS_ONLY';
 export const UNLIMITED = 2147483647;
 export const TIMEOUT_STEPS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, UNLIMITED];
@@ -38,7 +41,7 @@ export function normalizePick(p: Partial<PickPrefs> | undefined): PickPrefs {
   const x = { ...PICK_DEFAULT, ...(p ?? {}) }; const b = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
   const n = Number(x.streamAutoPlayTimeoutSeconds);
   return {
-    streamAutoPlayMode: (['MANUAL', 'FIRST_STREAM', 'REGEX_MATCH'] as const).includes(x.streamAutoPlayMode) ? x.streamAutoPlayMode : 'MANUAL',
+    streamAutoPlayMode: (['MANUAL', 'FIRST_STREAM', 'REGEX_MATCH', 'BEST'] as const).includes(x.streamAutoPlayMode) ? x.streamAutoPlayMode : 'MANUAL',
     streamAutoPlaySource: (['ALL_SOURCES', 'INSTALLED_ADDONS_ONLY', 'ENABLED_PLUGINS_ONLY'] as const).includes(x.streamAutoPlaySource) ? x.streamAutoPlaySource : 'ALL_SOURCES',
     streamAutoPlaySelectedAddons: Array.isArray(x.streamAutoPlaySelectedAddons) ? x.streamAutoPlaySelectedAddons.filter((v) => typeof v === 'string') : [],
     streamAutoPlaySelectedPlugins: Array.isArray(x.streamAutoPlaySelectedPlugins) ? x.streamAutoPlaySelectedPlugins.filter((v) => typeof v === 'string') : [],
@@ -121,7 +124,7 @@ const ticked = (s: StreamItem, p: PickPrefs) => (s.sourceKind === 'plugin' ? !p.
 export function isEffectivelyEnabled(p: PickPrefs): boolean {
   if (p.streamReuseLastLinkEnabled) return true;
   if (p.streamAutoPlayReuseBingeGroup && p.streamAutoPlayPreferBingeGroup) return true;
-  return p.streamAutoPlayMode === 'FIRST_STREAM' || (p.streamAutoPlayMode === 'REGEX_MATCH' && regexConfigured(p.streamAutoPlayRegex));
+  return p.streamAutoPlayMode === 'FIRST_STREAM' || p.streamAutoPlayMode === 'BEST' || (p.streamAutoPlayMode === 'REGEX_MATCH' && regexConfigured(p.streamAutoPlayRegex));
 }
 /** For the next episode, played on from the last: «I choose» with next-episode playing or the release group on
  *  becomes «the first stream», from every source, with no other filter. */
@@ -161,15 +164,21 @@ export interface PickCtx {
   nextEpisode?: boolean;
   /** Already tried (playback ids), and the last one tried: only streams after it are considered. */
   tried?: Set<string>; after?: string;
+  /** The show's own names (a trailer word in them is not taken for a trailer). */
+  titles?: string[];
+  /** Whether a direct link is a stub (./preflight.ts): asked of each stream before failing over to it. */
+  stub?: (s: StreamItem) => Promise<boolean>;
 }
 export interface PickResult { pick: StreamItem | null; ready: StreamItem[]; why?: 'manual' | 'none' | 'invalid' | 'slow'; binge?: boolean }
 /** The stream to start among those gathered so far, by the settings; `pick` null when none may be (the list then). */
 export async function pickStream(items: StreamItem[], ctx: PickCtx, match = matchTexts): Promise<PickResult> {
   const p = effectivePrefs(ctx.prefs, !!ctx.nextEpisode);
   let pool = items;
-  if (ctx.after) { const i = pool.findIndex((s) => playbackId(s) === ctx.after); if (i >= 0) pool = pool.slice(i + 1); }
+  // (Best by score: the order is the score's, so only what was tried is left out, not what comes before it.)
+  if (ctx.after && p.streamAutoPlayMode !== 'BEST') { const i = pool.findIndex((s) => playbackId(s) === ctx.after); if (i >= 0) pool = pool.slice(i + 1); }
   if (ctx.tried?.size) pool = pool.filter((s) => !ctx.tried!.has(playbackId(s)));
-  const cands = pool.filter((s) => inPickScope(s, p.streamAutoPlaySource) && ticked(s, p) && isPlayable(s, ctx));
+  // (A banner, a program or archive, a trailer, a fake group or a file under 5 MiB is never picked: ./trust.ts.)
+  const cands = pool.filter((s) => inPickScope(s, p.streamAutoPlaySource) && ticked(s, p) && isPlayable(s, ctx) && !untrusted(s, ctx.titles));
   // (The last episode's release group: its file name made this episode's, then its hash, then the group alone.)
   let bingeHit: StreamItem | null = null;
   const b = p.streamAutoPlayPreferBingeGroup && p.streamAutoPlayReuseBingeGroup ? ctx.binge : undefined;
@@ -182,6 +191,7 @@ export async function pickStream(items: StreamItem[], ctx: PickCtx, match = matc
   if (bingeHit) return { pick: bingeHit, ready: [bingeHit], binge: true };
   if (bingeOnly) return { pick: null, ready: [], why: 'none', binge: true };
   if (p.streamAutoPlayMode === 'MANUAL') return { pick: null, ready: [], why: 'manual' };
+  if (p.streamAutoPlayMode === 'BEST') { const r = rankBest(cands); const ready = r.primary ? [r.primary, ...r.all.map((x) => x.s).filter((x) => x !== r.primary)] : []; return { pick: r.primary, ready, ...(ready.length ? {} : { why: 'none' as const }) }; }
   if (p.streamAutoPlayMode === 'FIRST_STREAM') return { pick: cands[0] ?? null, ready: cands, ...(cands.length ? {} : { why: 'none' as const }) };
   if (!regexConfigured(p.streamAutoPlayRegex)) return { pick: null, ready: [], why: 'invalid' };
   let hits: boolean[];
@@ -230,13 +240,15 @@ export class FallbackRun {
   excludes(items: StreamItem[], failed: StreamItem): void { if (failed.infoHash) for (const s of items) if (s.sourceId === failed.sourceId && s.infoHash === failed.infoHash) this.tried.add(playbackId(s)); }
 }
 /** The next stream to try after `failed`: the pick among those after it that were not tried, waiting (every half a
- *  second, thirty times at most) while sources are still answering and there is none yet. */
+ *  second, thirty times at most) while sources are still answering and there is none yet. A stub (ctx.stub) is
+ *  passed over without using an attempt. */
 export async function nextCandidate(run: FallbackRun, failed: StreamItem, ctx: Omit<PickCtx, 'tried' | 'after'>, items: () => StreamItem[], loading: () => boolean, wait = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<StreamItem | null> {
   if (run.left <= 0) return null;
   for (let poll = 0; ; poll++) {
     if (run.cancelled) return null;
     const all = items(); run.excludes(all, failed);
     const r = await pickStream(all, { ...ctx, nextEpisode: false, binge: undefined, tried: run.tried, after: run.last });
+    if (r.pick && ctx.stub && (await ctx.stub(r.pick))) { run.tried.add(playbackId(r.pick)); run.last = playbackId(r.pick); continue; }
     if (r.pick && (!failed.url || r.pick.url !== failed.url)) return r.pick;
     if (r.pick) { run.tried.add(playbackId(r.pick)); continue; }
     if (!loading() || poll >= 30) return null;

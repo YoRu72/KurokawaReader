@@ -38,6 +38,7 @@ import { closePop, dismissedJustNow } from './pc/popover';
 import { nextRepeat, repeatKey, type PlayerApi, type SleepMode } from './core';
 import type { Task } from '../engine/types';
 import { getPrefs, updatePrefs, isPhone, memoryOf, remember, DEFAULT_FILTERS, type PlayerPrefs, type Bookmark, type TapAction } from './prefs';
+import { subPrefs, setSubPrefs } from './subPrefs';
 import { parseCues, cuesAt, sniffFormat, decodeSubtitle, createAssRenderer, langOfTrack, cuesToSrt, type Cue, type AssRenderer } from './subs';
 import { request } from '../http';
 import { ktPlugin } from '../native';
@@ -1584,15 +1585,15 @@ export function openPlayer(src: PlayerSource): void {
   // (A swipe sideways on them goes to the next or the previous line; two fingers pinching them change their size.)
   const subPointers = new Map<number, { x: number; y: number }>(); let pinch0 = 0; let size0 = 0;
   for (const box of [subBox, subTop]) box.addEventListener('pointerdown', (e) => {
-    if (locked || !(e.target as HTMLElement).closest('.kt-cue')) return; e.stopPropagation(); const r = stage.getBoundingClientRect(); const x0 = e.clientX, y0 = e.clientY; const top = box === subTop && !!S.secondary; const p0 = top ? getPrefs().sub2Pos : getPrefs().subPos; box.setPointerCapture(e.pointerId);
+    if (locked || !(e.target as HTMLElement).closest('.kt-cue')) return; e.stopPropagation(); const r = stage.getBoundingClientRect(); const x0 = e.clientX, y0 = e.clientY; const top = box === subTop && !!S.secondary; const two = top || !!(e.target as HTMLElement).closest('.kt-cue2'); const p0 = getPrefs().subPos; box.setPointerCapture(e.pointerId);
     subPointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); let moved = false; let swiped = false;
-    if (subPointers.size === 2) { const [a, b] = [...subPointers.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); size0 = top ? getPrefs().sub2Size : getPrefs().subSize; }
+    if (subPointers.size === 2) { const [a, b] = [...subPointers.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); size0 = two ? Math.round(subPrefs().second.scale * 100) : getPrefs().subSize; }
     const mv = (ev: PointerEvent) => {
       subPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-      if (subPointers.size >= 2 && pinch0 > 0) { const [a, b] = [...subPointers.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); const sz = Math.max(40, Math.min(250, Math.round((size0 * d) / pinch0 / 5) * 5)); if (top) updatePrefs({ sub2Size: sz }); else updatePrefs({ subSize: sz }); S.applySubStyle(); flashText(`${localDigits(sz)}%`, true); moved = true; return; }
+      if (subPointers.size >= 2 && pinch0 > 0) { const [a, b] = [...subPointers.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); const sz = Math.max(40, Math.min(two ? 140 : 250, Math.round((size0 * d) / pinch0 / 5) * 5)); if (two) setSubPrefs({ second: { ...subPrefs().second, scale: sz / 100 } }); else updatePrefs({ subSize: sz }); S.applySubStyle(); flashText(`${localDigits(sz)}%`, true); moved = true; return; }
       const dx = ev.clientX - x0, dy = ev.clientY - y0; if (!moved && Math.abs(dx) < 8 && Math.abs(dy) < 8) return; moved = true;
       if (Math.abs(dx) > Math.abs(dy) * 1.5) { if (!swiped && Math.abs(dx) > 48 && getPrefs().subtitleSwipe !== false) { swiped = true; S.subLine(dx > 0 ? -1 : 1); } return; }
-      if (swiped) return; const d = ((y0 - ev.clientY) / r.height) * 100; if (top) updatePrefs({ sub2Pos: Math.max(0, Math.min(90, Math.round(p0 - d))) }); else updatePrefs({ subPos: Math.max(5, Math.min(100, Math.round(p0 - d))) }); S.applySubStyle(); };
+      if (swiped) return; if (top) return; const d = ((y0 - ev.clientY) / r.height) * 100; updatePrefs({ subPos: Math.max(5, Math.min(100, Math.round(p0 - d))) }); S.applySubStyle(); };
     const up = (ev: PointerEvent) => { subPointers.delete(ev.pointerId); if (subPointers.size < 2) pinch0 = 0; box.removeEventListener('pointermove', mv); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up); };
     box.addEventListener('pointermove', mv); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
   });
