@@ -13,7 +13,7 @@ import css from '../styles/mpvpipwin.css' with { type: 'text' };
 type Ev = { prop?: string; value?: unknown; event?: string; on?: boolean };
 type Bridge = {
   mpvGet(o: { name: string }): Promise<{ value: string | null }>; mpvSet(o: { name: string; value: string }): Promise<void>; mpvCommand(o: { args: string[] }): Promise<void>;
-  onMpv(cb: (e: Ev) => void): () => void; mpvPipExit(o: { show: boolean }): Promise<void>; mpvPipFullscreen(): Promise<boolean>;
+  onMpv(cb: (e: Ev) => void): () => void; mpvPipExit(o: { show: boolean; why?: string }): Promise<void>; mpvPipFullscreen(): Promise<boolean>;
 };
 const bridge = (): Bridge | null => (window as unknown as { kurokawaTools?: Bridge }).kurokawaTools ?? null;
 const IDLE_MS = 2200;
@@ -29,12 +29,12 @@ export function mpvPipView(): HTMLElement {
   const set = (name: string, value: string) => void b?.mpvSet({ name, value }).catch(() => undefined);
   const seekTo = (s: number) => void b?.mpvCommand({ args: ['seek', s.toFixed(3), 'absolute'] }).catch(() => undefined);
   const seekBy = (d: number) => void b?.mpvCommand({ args: ['seek', String(d), 'relative'] }).catch(() => undefined);
-  const back = () => void b?.mpvPipExit({ show: true }).catch(() => undefined);
-  const close = () => { set('pause', 'yes'); void b?.mpvPipExit({ show: false }).catch(() => undefined); };
+  const back = (why = 'back') => void b?.mpvPipExit({ show: true, why }).catch(() => undefined);
+  const close = () => { set('pause', 'yes'); void b?.mpvPipExit({ show: false, why: 'close' }).catch(() => undefined); };
   const toggleFull = () => void b?.mpvPipFullscreen().then((on) => { full = !!on; paint(); }).catch(() => undefined);
 
   const title = h('span', { class: 'kt-vp-title', dir: 'auto', 'data-tauri-drag-region': '' });
-  const backBtn = btn('kt-vp-back', t('mpvPipBack'), back); backBtn.append(pcIcon('moveDiag', 15, 2.2));
+  const backBtn = btn('kt-vp-back', t('mpvPipBack'), () => back()); backBtn.append(pcIcon('moveDiag', 15, 2.2));
   const closeBtn = btn('kt-vp-close', t('mpvPipClose'), close); closeBtn.append(pcIcon('x', 15, 2.4));
   const top = h('div', { class: 'kt-vp-top', 'data-tauri-drag-region': '' }, title, h('div', { class: 'kt-vp-acts' }, backBtn, closeBtn));
   const playBtn = btn('kt-vp-play', '', () => set('pause', paused ? 'no' : 'yes'));
@@ -77,7 +77,7 @@ export function mpvPipView(): HTMLElement {
   b?.onMpv((e) => { if (e.prop) take(e.prop, e.value); else if (e.event === 'loaded') read(); });
   read(); paint(); wake();
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); if (full) toggleFull(); else back(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); if (full) toggleFull(); else back('escape'); return; }
     const on = e.target as HTMLElement | null; if (on?.closest?.('input') || (e.key === ' ' && on?.closest?.('button'))) return;
     const k = e.key.toLowerCase(); let done = true;
     if (e.key === ' ' || k === 'k') set('pause', paused ? 'no' : 'yes');

@@ -117,8 +117,8 @@ pub async fn enter(app: &AppHandle, o: &Value) -> Result<(), String> {
 }
 
 /// mpv's window back in the main window (on the page's last rectangle), the floating one closed; `show`: the main window
-/// brought to the front too.
-pub fn exit(app: &AppHandle, show: bool) -> Result<(), String> {
+/// brought to the front too. `why`: who asked (for the log).
+pub fn exit(app: &AppHandle, show: bool, why: &str) -> Result<(), String> {
     if !ACTIVE.swap(false, Ordering::SeqCst) {
         return Ok(());
     }
@@ -142,7 +142,7 @@ pub fn exit(app: &AppHandle, show: bool) -> Result<(), String> {
     }
     let _ = app.emit(super::EVENT, json!({ "event": "pip", "on": false }));
     let _ = app.emit(super::EVENT, json!({ "event": "geom" }));
-    eprintln!("[kt::mpv] pip off");
+    eprintln!("[kt::mpv] pip off ({})", why);
     moved
 }
 
@@ -182,7 +182,7 @@ pub fn on_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     match event {
         tauri::WindowEvent::CloseRequested { api, .. } if active() => {
             api.prevent_close();
-            let _ = exit(app, false);
+            let _ = exit(app, false, "its window closed");
         }
         tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_) | tauri::WindowEvent::ScaleFactorChanged { .. } => fit(app),
         _ => {}
