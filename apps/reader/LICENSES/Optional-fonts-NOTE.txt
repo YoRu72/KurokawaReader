@@ -13,3 +13,8 @@ TeX Gyre Pagella (stand-in for Harbor's "Classic": Book Antiqua, Palatino)
 Blending (Harbor's e-book book font, --font-book)
   Copyright (c) 2019, SSI.Scraps
   Freeware, as distributed with Harbor (src/assets/fonts/blending.otf)
+
+Sentient (Harbor's second e-book book font, --font-book)
+  Indian Type Foundry
+  Fontshare free font licence
+  https://www.fontshare.com/fonts/sentient
