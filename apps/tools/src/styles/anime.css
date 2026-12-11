@@ -314,13 +314,14 @@ html.pc .tf-cat > summary { min-height: 40px; }
 
 /* The player, round 3 (other players'): subtitle outline and opacity, a second track on top, the seek
    ripple, previews over the bar, bookmarks on it, a clock, the equaliser, «sound only». */
-.kt-player { --sub-outline: #000; --sub-outline-w: 2px; --sub-bg-a: .6; --sub2-lift: 0; --sub2-size: 85; }
+.kt-player { --sub-outline: #000; --sub-outline-w: 2px; --sub-bg-a: .6; --sub2-scale: .85; }
 .kt-player[data-sub-bg='shadow'] .kt-cue { text-shadow: 0 0 var(--sub-outline-w) var(--sub-outline), 0 0 calc(var(--sub-outline-w) * 1.5) var(--sub-outline), 0 2px 3px rgb(0 0 0 / .8); }
 .kt-player[data-sub-bg='none'] .kt-cue { text-shadow: none; -webkit-text-stroke: calc(var(--sub-outline-w) * .6) var(--sub-outline); paint-order: stroke fill; }
 .kt-player[data-sub-bg='box'] .kt-cue { background: rgb(0 0 0 / var(--sub-bg-a)); }
 .kt-player.sub-italic .kt-cue { font-style: italic; }
-.kt-player.has-sub2 .kt-subs.top { top: calc(var(--vr-t, 0px) + var(--vr-h, 100%) * (.04 + var(--sub2-lift))); }
-.kt-player.has-sub2 .kt-subs.top .kt-cue { font-size: clamp(13px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100 * var(--sub2-size) / 100), 72px); opacity: .92; }
+/* (S9) The second subtitle: at the top of the picture, or just above the main line (drawn in the main box, first),
+   at its own size against the main one. */
+.kt-player .kt-cue.kt-cue2 { font-size: clamp(11px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100 * var(--sub2-scale)), 96px); opacity: .92; }
 .kt-subs .kt-cue { pointer-events: auto; }
 .kt-cue .kt-lat { font-family: var(--sub-font-lat, 'Inter'); }
 .kt-clock { font: 600 14px var(--font-ui); opacity: .85; padding: 0 6px; }
@@ -1648,3 +1649,17 @@ html.pc:root:root .ep-del-opts > .dest-row { min-height: 48px; }
 .kt-framepad:not(.kt-shotpad) .kt-fp-row { gap: var(--tap-gap, 8px); padding: var(--tap-gap, 8px); }
 .kt-framepad:not(.kt-shotpad) .kt-fp-btn { width: 48px; height: 48px; }
 html.pc .kt-framepad:not(.kt-shotpad) .kt-fp-btn { width: 40px; height: 40px; }
+/* (S9) Dual subtitles: a row's «2nd» (48 px), the row shown second, and the settings' preview of where the lines sit. */
+.kt-sublist .kt-sub2nd { flex: none; min-width: 48px; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; color: var(--md-on-surface-variant); font: 700 11px/1 var(--font-ui); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.kt-sublist .kt-sub2nd svg { width: 16px; height: 16px; }
+.kt-sublist .kt-sub2nd.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.kt-sublist .kt-subrow.second { border-color: color-mix(in srgb, var(--md-secondary-container) 90%, var(--md-outline)); }
+.kt-submark2 { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.kt-dual-head { margin: 14px 4px 2px; }
+.kt-dual-more { display: grid; gap: 10px; }
+.kt-dual-place .chip { min-height: 40px; }
+.kt-dual-preview { position: relative; height: 112px; max-width: 520px; border-radius: 10px; background: #111; color: #fff; overflow: hidden; font-family: var(--font-ui); }
+.kt-dual-preview .kt-dual-top { position: absolute; inset-inline: 0; top: 12px; display: flex; justify-content: center; padding: 0 12px; }
+.kt-dual-preview .kt-dual-bottom { position: absolute; inset-inline: 0; bottom: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 12px; }
+.kt-dual-preview .kt-dual-main { font-size: 16.5px; font-weight: 600; line-height: 24px; }
+.kt-dual-preview .kt-dual-2nd { opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

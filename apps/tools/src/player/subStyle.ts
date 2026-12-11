@@ -1,22 +1,20 @@
 // The subtitle style as the phone's mpv takes it — pure, tested alone (tests/substyle.cjs). The shared look (size,
 // colours, outline, box or shadow, bold, italic, how ASS takes it) is assStyle.ts mpvSubProps; these are the rows the
-// phone adds on top: the place of both subtitles and the second one's size, the alignment and line room, right-to-left
+// phone adds on top: the place of the main line (the second's — secondSub.ts secondRows), the alignment and line room, right-to-left
 // handling and the encoding. Every row is written the moment its setting changes (only the rows whose value changed),
 // all of them again once each file is loaded, and the same names go at open (engine.ts) so the first line is drawn
 // right. The reader's own mpv.conf «sub-*» lines are written after them and win.
 
 /** The ranges the controls and the stored values keep (mpv's own: sub-pos 0–150). */
-export const SUB_RANGES = { subPos: [0, 150], sub2Pos: [0, 150], subOutlineWidth: [0, 20], subSize: [40, 250], sub2Size: [40, 200] } as const;
+export const SUB_RANGES = { subPos: [0, 150], subOutlineWidth: [0, 20], subSize: [40, 250] } as const;
 const clamp = (v: number, lo: number, hi: number): number => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
 
-export interface PhoneStyle { subSize: number; subPos: number; sub2Pos: number; sub2Size: number; subForceLtr: boolean; subCodepage: string; align: 'left' | 'center' | 'right'; spacing: number }
-/** The phone's rows, in order. The second subtitle's size is relative to the first's (as on the page). */
+export interface PhoneStyle { subPos: number; subForceLtr: boolean; subCodepage: string; align: 'left' | 'center' | 'right'; spacing: number }
+/** The phone's rows, in order. */
 export function phoneRows(s: PhoneStyle): [string, string][] {
   const r2 = (v: number) => String(Math.round(v * 100) / 100);
   return [
     ['sub-pos', String(Math.round(clamp(s.subPos, 0, 150)))],
-    ['secondary-sub-pos', String(Math.round(clamp(s.sub2Pos, 0, 150)))],
-    ['secondary-sub-scale', r2(clamp((s.subSize / 100) * (s.sub2Size / 100), 0.1, 5))],
     ['sub-align-x', s.align === 'left' || s.align === 'right' ? s.align : 'center'],
     ['sub-spacing', r2(clamp(s.spacing, -10, 10))],
     ['sub-vsfilter-bidi-compat', s.subForceLtr ? 'yes' : 'no'],

@@ -10,6 +10,7 @@ import { clampBuffer, mpvBufferOptions } from './buffer';
 import { mpvDecoding, openOptionsOnly, highBitrate, pcVideo } from './mpvOptions';
 import { mpvSubProps } from './assStyle';
 import { phoneRows } from './subStyle';
+import { secondRows } from './secondSub';
 import { subPrefs } from './subPrefs';
 import { svpFor } from './svpRule';
 import { cleanSubFps, subtitleFpsToMpvValue } from './subFps';
@@ -45,7 +46,8 @@ export function phoneStyleRows(P: PlayerPrefs, o: { sdh?: boolean } = {}): [stri
   const sp = subPrefs();
   return [
     ...mpvSubProps({ size: P.subSize, pos: P.subPos, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, background: P.subBackground, bgOpacity: P.subBgOpacity / 100, bold: P.subBold, italic: P.subItalic, font: '', align: sp.align }, sp.assStyle, { sdh: !!o.sdh, plainAss: !!P.mpvAssPlain }),
-    ...phoneRows({ subSize: P.subSize, subPos: P.subPos, sub2Pos: P.sub2Pos, sub2Size: P.sub2Size, subForceLtr: !!P.subForceLtr, subCodepage: P.subCodepage ?? '', align: sp.align, spacing: sp.spacing }),
+    ...phoneRows({ subPos: P.subPos, subForceLtr: !!P.subForceLtr, subCodepage: P.subCodepage ?? '', align: sp.align, spacing: sp.spacing }),
+    ...secondRows(sp.second, P.subPos, P.subSize),
   ];
 }
 export const nativePlatformIs = (p: string): boolean => { const c = (window as unknown as { Capacitor?: { getPlatform?(): string } }).Capacitor; const k = (window as unknown as { kurokawaTools?: unknown }).kurokawaTools; return p === 'desktop' ? !!k : p === 'web' ? !k && (!c || c.getPlatform?.() === 'web') : c?.getPlatform?.() === p; };
