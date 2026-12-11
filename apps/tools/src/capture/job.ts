@@ -379,8 +379,9 @@ async function runJob(job: CaptureJob, c: Ctl, seed: number): Promise<JobResult>
     const tileW = r.grid ? Math.max(160, Math.min(960, Math.ceil(r.grid_.width / Math.max(1, r.grid_.cols)))) : 0;
     const tiles: (Uint8Array | null)[] = picks.map(() => null); const outputs: { staged: string; name: string }[] = [];
     const outOf = (i: number) => (r.stills && !web ? at(names[i]) : undefined); let got = 0;
+    // (Each still's place counted as written before its run: a run stopped half-way leaves none of its batch behind.)
+    for (let i = 0; i < picks.length; i++) { const out = outOf(i); if (out) written.push(out); }
     await takeStills(io, s.src, picks.map((p) => p.t), (i) => ({ width: r.width, format: r.format, quality: r.quality, subs: plan, tile: tileW || undefined, out: outOf(i) }), `${job.id}-f`, c, (i, f) => {
-      const out = outOf(i); if (out) written.push(out);
       if (web && r.stills && f.bytes) zipFiles.push({ name: names[i], bytes: f.bytes });
       tiles[i] = f.tile ?? null; c.progress('stills', ++got / picks.length);
     });

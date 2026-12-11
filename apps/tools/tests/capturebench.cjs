@@ -11,7 +11,7 @@
 const esbuild = require('esbuild'); const path = require('node:path'); const fs = require('node:fs'); const os = require('node:os');
 const http = require('node:http'); const crypto = require('node:crypto'); const { spawn, execFileSync } = require('node:child_process');
 const SECS = Number(process.env.CAPBENCH_SECONDS || 360); const NSTILLS = Number(process.env.CAPBENCH_STILLS || 200);
-const ONLY = (process.env.CAPBENCH_ONLY || 'probe,scan,android,stills,subs,grid,sweep').split(',');
+const ONLY = (process.env.CAPBENCH_ONLY || 'probe,scan,android,stills,subs,grid,sweep,cancel').split(',');
 const CACHE = path.join(os.tmpdir(), 'kt-capbench'); fs.mkdirSync(CACHE, { recursive: true });
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-capbench-run-')); const TMP = path.join(ROOT, 'tmp'), OUT = path.join(ROOT, 'out');
 for (const d of [TMP, OUT]) fs.mkdirSync(d, { recursive: true });
@@ -139,6 +139,15 @@ const scanHash = (s) => sha(JSON.stringify(s.samples.map((x) => [x.t, x.luma, x.
     const bytes = new Uint8Array(3e6); for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 2654435761) >>> 24;
     await time('grid write ×10', async () => { for (let i = 0; i < 10; i++) await io.write(path.join(OUT, `sheet${i}.png`), bytes); });
     hashes.grid = sha(fs.readFileSync(path.join(OUT, 'sheet9.png')));
+  }
+  if (ONLY.includes('cancel')) {
+    // (A run stopped while its stills are being made, written straight into the folder: nothing of it left.)
+    const dest = path.join(OUT, 'cancel'); fs.mkdirSync(dest, { recursive: true });
+    const job = C.enqueue({ ...source }, { ...base, dest, folder: { make: false, mode: 'episode', custom: '' } }, { picks, seed: 7 });
+    let n = 0; job.on((j) => { if (j.phase === 'stills' && j.state === 'running' && ++n === 2) j.cancel(); });
+    await new Promise((res) => { const off = job.on((j) => { if (['done', 'failed', 'cancelled'].includes(j.state)) { off(); res(); } }); });
+    await new Promise((r) => setTimeout(r, 500)); const left = fs.readdirSync(dest);
+    console.log(`${job.state === 'cancelled' && !left.length ? 'ok  ' : 'FAIL'} cancel: a run stopped half-way leaves nothing (${job.state}, ${left.length} left)`); if (job.state !== 'cancelled' || left.length) process.exitCode = 1;
   }
   if (ONLY.includes('sweep') && C.sweepParts) {
     // (Leftovers of a run killed with the app: removed from the folders runs recorded, nothing else.)
