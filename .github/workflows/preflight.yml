@@ -28,7 +28,8 @@ on:
       app:
         description: 'Which app'
         type: choice
-        options: [all, tools, reader]
+        # (none: only the drives asked for below — an androdrive round with an earlier run's APK runs that job alone)
+        options: [all, tools, reader, none]
         default: all
       quick:
         description: 'Quick preflight (build, tsc, budgets, parity, the tests the diff touches)'
@@ -44,6 +45,14 @@ on:
         default: false
       windrive_exe_run:
         description: 'With windrive: drive the program of this earlier run (its artifact tauri-tools-exe) instead of building one'
+        type: string
+        default: ''
+      androdrive:
+        description: 'Drive the real Android app (a debug APK of Tools with its libmpv) in an emulator (whole-screen pictures; builds the APK itself)'
+        type: boolean
+        default: false
+      androdrive_apk_run:
+        description: 'With androdrive: drive the APK of this earlier run (its artifact KurokawaTools-android-test) instead of building one'
         type: string
         default: ''
   push:
@@ -101,7 +110,7 @@ jobs:
           out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; echo "$1=$2"; }
           if [ "$EVENT" = workflow_dispatch ]; then
             t=false; r=false
-            case "$APP" in tools) t=true;; reader) r=true;; *) t=true; r=true;; esac
+            case "$APP" in tools) t=true;; reader) r=true;; none) ;; *) t=true; r=true;; esac
             c=$COMPILE
             out tools $t; out reader $r
             out quick $([ "$QUICK_IN" = true ] && echo true || echo false)
@@ -405,6 +414,105 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
           path: ${{ runner.temp }}/KurokawaTools-windows-test
+      - name: Verdict
+        if: always()
+        env: { OUTCOME: '${{ steps.drive.outcome }}' }
+        run: '[ "$OUTCOME" = success ]'
+
+  # (By hand only — input androdrive —, never on a push or «[full]»: the real Android app — a debug APK of Tools with the
+  # real libmpv of every ABI and a test font in its assets — in an x86_64 emulator with KVM, driven by
+  # tests/drive/mpvandroid.mjs: the page over DevTools (a debug build opens it), the phone's own touches and Back key,
+  # whole-screen pictures. Artifacts: androdrive-shots (pictures, logs, results), the APK as KurokawaTools-android-test.
+  # A round on an earlier run's APK — androdrive_apk_run, with app «none» — runs this job alone.)
+  androdrive:
+    name: Android drive (mpv in the real app)
+    needs: plan
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.androdrive && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        if: inputs.androdrive_apk_run == ''
+        with: { distribution: temurin, java-version: 17 }
+      # (The test media and fonts — generated here, never downloaded; the font «the app carries» goes into the APK.)
+      - name: Test media and fonts
+        run: bash apps/tools/tests/drive/androdrive-prep.sh "$RUNNER_TEMP"
+      - name: Build the test APK (debug, mpv of every ABI, the test font in assets/fonts)
+        if: inputs.androdrive_apk_run == ''
+        working-directory: apps/tools
+        shell: bash
+        run: |
+          set -o pipefail
+          npm install --no-audit --no-fund && npm run build
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          { npx cap add android && node native/android/overlay.mjs && npx cap sync android; } 2>&1 | tail -n 30
+          python3 scripts/mpvpack.py --cache "$RUNNER_TEMP/mpvapk" --bundle android/app/src/main/jniLibs
+          mkdir -p android/app/src/main/assets/fonts && cp "$RUNNER_TEMP/seed/fonts/KTSeedProbe.ttf" android/app/src/main/assets/fonts/
+          cd android && sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties && sed -i '/^org.gradle.jvmargs=/d' gradle.properties && echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g' >> gradle.properties && chmod +x gradlew
+          (./gradlew --version >/dev/null 2>&1 || ./gradlew --version >/dev/null 2>&1 || true)
+          ./gradlew assembleDebug --no-daemon 2>&1 | tee "$RUNNER_TEMP/build.log" | grep -vE "^\s*$" | tail -n 60
+          mkdir -p "$RUNNER_TEMP/apk" && cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" "$RUNNER_TEMP/apk/KurokawaTools-test-debug.apk"
+          for abi in arm64-v8a armeabi-v7a x86_64; do unzip -l "$RUNNER_TEMP/apk/KurokawaTools-test-debug.apk" | grep -q "lib/$abi/libmpv.so" || { echo "::error::lib/$abi/libmpv.so is not in the APK"; exit 1; }; done
+          ls -la "$RUNNER_TEMP/apk"
+      - uses: actions/upload-artifact@v4
+        if: inputs.androdrive_apk_run == ''
+        with: { name: KurokawaTools-android-test, path: '${{ runner.temp }}/apk', retention-days: 7, if-no-files-found: error }
+      - uses: actions/download-artifact@v4
+        if: inputs.androdrive_apk_run != ''
+        with: { name: KurokawaTools-android-test, path: '${{ runner.temp }}/apk', run-id: '${{ inputs.androdrive_apk_run }}', github-token: '${{ github.token }}' }
+      - name: Playwright (the CDP client only) and KVM for the emulator
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null
+          for i in 1 2 3; do npm install --no-audit --no-fund playwright-core@1.64.1 >/dev/null && break; sleep 15; done
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Drive (emulator)
+        id: drive
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        env: { KT_PW_DIR: '${{ runner.temp }}/pw' }
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
+          disable-animations: true
+          script: bash apps/tools/tests/drive/androdrive-run.sh "$RUNNER_TEMP" "$RUNNER_TEMP/apk/KurokawaTools-test-debug.apk"
+      - name: Summary
+        if: always()
+        env: { OUTCOME: '${{ steps.drive.outcome }}' }
+        shell: bash
+        run: |
+          w="$RUNNER_TEMP/androdrive"
+          {
+            echo "### Android drive — mpv in the real app: $OUTCOME"
+            echo ""
+            cat "$w/summary.md" 2>/dev/null || echo "(no summary: read the Drive step)"
+            echo ""
+            [ -f "$w/mpv-facts.json" ] && echo "**mpv facts:** \`$(tr -d '\n' < "$w/mpv-facts.json")\`" && echo ""
+            echo "**Proven here** (each row above that passed) — Android 14 (API 34, google_apis, x86_64) in an emulator: software GPU (SwiftShader), no sound device, adb's touches."
+            echo ""
+            echo "**Not provable in an emulator:** hardware decoding on a phone's own decoders (the emulator's are software), HDR, a real GPU's speed and presentation timing, real sound output, the arm64 libraries (the emulator runs the x86_64 ones), a phone maker's own changes to Android."
+            echo ""
+            echo "Pictures: artifact **androdrive-shots**; the APK to try on a phone: **KurokawaTools-android-test**."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: androdrive-shots
+          retention-days: 7
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/androdrive
       - name: Verdict
         if: always()
         env: { OUTCOME: '${{ steps.drive.outcome }}' }

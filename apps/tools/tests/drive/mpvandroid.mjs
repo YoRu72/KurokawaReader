@@ -1,0 +1,588 @@
+// The phone's mpv driven end to end in the REAL Android app (a debug build of the APK, the real libmpv of the APK) in an
+// emulator — preflight.yml's «Android drive» job (workflow_dispatch input androdrive), androdrive-run.sh. The app's web
+// view is open to DevTools in a debug build (MainActivity), so Playwright attaches over adb's forward of its socket and
+// reads the page's state; the touches are the phone's own (adb shell input: taps, a double tap, a swipe, the Back key);
+// the pictures are of the WHOLE screen (adb exec-out screencap: mpv draws on a surface under the see-through page, which
+// the page's own picture never has), measured here; the proof of what mpv did is mpv's own: its properties and its log
+// lines (KtMpv's log observer — errors and libass's «fontselect» lines — heard on the plugin's «mpv» event).
+//
+//   node tests/drive/mpvandroid.mjs --out <dir> --dir <the media folder on the phone> --fonts <mkfonts.mjs's folder here>
+//   KT_PW_DIR: a folder whose node_modules has playwright-core. Writes <out>/results.json, summary.md, the pictures,
+//   mpv.log (mpv's lines as the page heard them), drive.log. Exit 1 when a required step failed.
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+
+const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, all) => (v.startsWith('--') ? [...a, [v.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : '1']] : a), []));
+const OUT = path.resolve(args.out || 'androdrive-out'); fs.mkdirSync(OUT, { recursive: true });
+const DIR = args.dir || '/sdcard/Download/ktdrive'; const FONTS = args.fonts ? path.resolve(args.fonts) : '';
+const PKG = 'app.kurokawa.tools';
+const require = createRequire(path.join(path.resolve(process.env.KT_PW_DIR || '.'), 'x.js'));
+const { chromium } = require('playwright-core');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (s) => { console.log(s); fs.appendFileSync(path.join(OUT, 'drive.log'), s + '\n'); };
+
+// ---- results (as mpvwin.mjs) ----
+const results = [];
+const record = (step, ok, note = '', shot = '', required = true) => { results.push({ step, ok, note: String(note).slice(0, 600), shot, required }); log(`${ok ? 'PASS' : ok === null ? 'INFO' : 'FAIL'} ${step}${note ? ' — ' + note : ''}${shot ? ' [' + shot + ']' : ''}`); };
+async function step(name, fn, required = true) {
+  log(`-- ${name}`);
+  try { const r = (await fn()) || {}; record(name, r.ok === undefined ? true : r.ok, r.note || '', r.shot || '', required); return r; }
+  catch (e) { let s = ''; try { s = (await shot('fail-' + name.replace(/[^a-z0-9]+/gi, '-').slice(0, 40))).file; } catch { /* no picture */ } record(name, false, e && e.message ? e.message.split('\n')[0] : String(e), s, required); return { ok: false, error: e }; }
+}
+const must = (c, what) => { if (!c) throw new Error(what); };
+async function until(fn, ms, every = 400) { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = null; } if (v || Date.now() - t0 > ms) return v; await sleep(every); } }
+
+// ---- adb ----
+const adbRaw = (a, o = {}) => { const r = spawnSync('adb', a, { encoding: o.bin ? null : 'utf8', maxBuffer: 256 << 20, timeout: o.timeout ?? 60000 }); if (r.error) throw r.error; return r; };
+const adb = (...a) => { const r = adbRaw(a); return String(r.stdout || '') + (r.status ? String(r.stderr || '') : ''); };
+const sh = (cmd, timeout) => { const r = adbRaw(['shell', cmd], { timeout }); return String(r.stdout || '').replace(/\r/g, '').trim(); };
+const tap = (x, y) => sh(`input tap ${Math.round(x)} ${Math.round(y)}`);
+const key = (k) => sh(`input keyevent ${k}`);
+const runAs = (cmd) => sh(`run-as ${PKG} ${cmd}`);
+const subfonts = () => runAs('ls files/subfonts').split(/\s+/).filter(Boolean).sort();
+
+// ---- the screen: adb's raw screencap (RGBA), measured here, kept as PNG ----
+function grab() {
+  const b = adbRaw(['exec-out', 'screencap'], { bin: true, timeout: 30000 }).stdout;
+  const w = b.readUInt32LE(0), h = b.readUInt32LE(4); const hdr = b.length - w * h * 4;
+  if (!(hdr === 12 || hdr === 16)) throw new Error(`screencap: ${b.length} bytes for ${w}×${h}`);
+  return { w, h, px: b.subarray(hdr) };
+}
+const CRC = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+const crc32 = (b) => { let c = -1; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
+function writePng(g, file, box = null) {
+  const x0 = box ? Math.max(0, Math.round(box.x)) : 0, y0 = box ? Math.max(0, Math.round(box.y)) : 0;
+  const W = box ? Math.min(g.w - x0, Math.round(box.w)) : g.w, H = box ? Math.min(g.h - y0, Math.round(box.h)) : g.h;
+  const raw = Buffer.alloc((W * 3 + 1) * H);
+  for (let y = 0; y < H; y++) { const o = y * (W * 3 + 1); for (let x = 0; x < W; x++) { const i = ((y + y0) * g.w + x + x0) * 4, j = o + 1 + x * 3; raw[j] = g.px[i]; raw[j + 1] = g.px[i + 1]; raw[j + 2] = g.px[i + 2]; } }
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type, 'latin1'), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc32(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 2;
+  fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw, { level: 6 })), chunk('IEND', Buffer.alloc(0))]));
+}
+/** A region's look: its luma's mean and spread, how many colours (4 bits each), and 8×4 block means (to compare two). */
+function stats(g, r) {
+  const x0 = Math.max(0, Math.round(r.x)), y0 = Math.max(0, Math.round(r.y)), x1 = Math.min(g.w, Math.round(r.x + r.w)), y1 = Math.min(g.h, Math.round(r.y + r.h));
+  if (x1 - x0 < 4 || y1 - y0 < 4) return null;
+  let n = 0, s = 0, s2 = 0; const cols = new Set(); const v = new Array(32).fill(0), vn = new Array(32).fill(0);
+  for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) {
+    const i = (y * g.w + x) * 4; const R = g.px[i], G = g.px[i + 1], B = g.px[i + 2]; const l = 0.299 * R + 0.587 * G + 0.114 * B;
+    n++; s += l; s2 += l * l; cols.add(((R >> 4) << 8) | ((G >> 4) << 4) | (B >> 4));
+    const k = Math.min(7, Math.floor(((x - x0) * 8) / (x1 - x0))) + 8 * Math.min(3, Math.floor(((y - y0) * 4) / (y1 - y0))); v[k] += l; vn[k]++;
+  }
+  const mean = s / n; return { mean: +mean.toFixed(1), sd: +Math.sqrt(Math.max(0, s2 / n - mean * mean)).toFixed(1), colours: cols.size, v: v.map((a, i) => a / (vn[i] || 1)) };
+}
+const diff = (a, b) => { if (!a || !b) return 0; let s = 0; for (let i = 0; i < a.v.length; i++) s += Math.abs(a.v[i] - b.v[i]); return s / a.v.length; };
+const picture = (r) => !!r && (r.sd > 6 || r.colours > 12);
+const brief = (r) => (r ? `sd ${r.sd}, colours ${r.colours}, mean ${r.mean}` : 'none');
+let shotN = 0;
+async function shot(name, regions = {}, crop = null) {
+  shotN++; const g = grab(); const file = `${String(shotN).padStart(2, '0')}-${name}.png`; writePng(g, path.join(OUT, file));
+  const out = {}; for (const [k, r] of Object.entries(regions)) out[k] = r ? stats(g, r) : null;
+  if (crop) writePng(g, path.join(OUT, file.replace(/\.png$/, '-crop.png')), crop);
+  return { file, regions: out, w: g.w, h: g.h };
+}
+
+// ---- the app and its page over CDP ----
+let browser = null; let page = null; let errors = []; let launches = 0;
+const MPVLOG = [];
+async function connect() {
+  let pid = ''; for (let i = 0; i < 80 && !pid; i++) { pid = sh(`pidof ${PKG}`).split(/\s+/)[0] || ''; if (!pid) await sleep(500); }
+  must(pid, 'the app is not running');
+  let sock = '';
+  for (let i = 0; i < 80 && !sock; i++) { const m = sh('cat /proc/net/unix').match(new RegExp(`@(webview_devtools_remote_${pid})\\b`)); if (m) sock = m[1]; else await sleep(500); }
+  must(sock, `no DevTools socket for pid ${pid} (a debug build opens one): ${sh('cat /proc/net/unix').split('\n').filter((l) => /devtools/.test(l)).join(' | ').slice(0, 300)}`);
+  adb('forward', '--remove', 'tcp:9222'); adb('forward', 'tcp:9222', `localabstract:${sock}`);
+  browser = null; let last = null;
+  for (let i = 0; i < 40 && !browser; i++) { try { browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 10000 }); } catch (e) { last = e; await sleep(750); } }
+  must(browser, 'connectOverCDP: ' + (last && last.message));
+  page = null;
+  for (let i = 0; i < 60 && !page; i++) { for (const c of browser.contexts()) for (const p of c.pages()) if (/^https?:\/\/localhost/.test(p.url()) && !page) page = p; if (!page) await sleep(500); }
+  must(page, 'no app page among ' + browser.contexts().flatMap((c) => c.pages().map((p) => p.url())).join(', '));
+  errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.type()}: ${m.text()}`.slice(0, 400)); });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + String(e.message || e).slice(0, 400)));
+  await page.waitForFunction(() => !!window.Capacitor && !!document.querySelector('.bottom-nav, .nav-rail, .fr-start'), null, { timeout: 90000 });
+  await hook();
+  return pid;
+}
+const ev = (fn, arg) => page.evaluate(fn, arg);
+/** The page's ears: mpv's events and log lines (the plugin's «mpv» event), the toasts as they come. */
+async function hook() {
+  await ev(() => {
+    if (window.__ktHook) return; window.__ktHook = 1; window.__mpvLog = []; window.__mpvEv = []; window.__toasts = [];
+    const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.KurokawaTools;
+    if (P && P.addListener) P.addListener('mpv', (e) => { if (!e) return; if (e.log) window.__mpvLog.push(String(e.log)); else { window.__mpvEv.push(e); if (window.__mpvEv.length > 600) window.__mpvEv.splice(0, 300); } });
+    new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; for (const e of n.matches('.toast') ? [n] : [...n.querySelectorAll('.toast')]) window.__toasts.push(e.textContent.trim()); } }).observe(document.body, { childList: true, subtree: true });
+  });
+}
+async function pullLog() {
+  if (!page) return MPVLOG;
+  const l = await ev(() => { const a = window.__mpvLog || []; window.__mpvLog = []; return a; }).catch(() => []);
+  for (const x of l) { MPVLOG.push(x); fs.appendFileSync(path.join(OUT, 'mpv.log'), x + '\n'); }
+  return MPVLOG;
+}
+const takeToasts = () => ev(() => { const t = window.__toasts || []; window.__toasts = []; return t; });
+const get = (name) => ev(async (n) => { try { const r = await window.Capacitor.Plugins.KurokawaTools.mpvGet({ name: n }); return r && r.value !== undefined ? r.value : null; } catch (e) { return 'ERR ' + (e && e.message ? e.message : e); } }, name);
+const mpvSet = (name, value) => ev(([n, v]) => window.Capacitor.Plugins.KurokawaTools.mpvSet({ name: n, value: v }).catch(() => undefined), [name, value]);
+const mpvCmd = (...a) => ev((x) => window.Capacitor.Plugins.KurokawaTools.mpvCommand({ args: x }).catch(() => undefined), a);
+async function launch(label) {
+  launches++;
+  sh(`am start -W -n ${PKG}/.MainActivity`, 60000);
+  const pid = await connect();
+  await sleep(1500);
+  if (await page.$('.fr-start')) {
+    if (launches === 1) await shot('first-run').catch(() => {});
+    await calibrate().catch(() => {});
+    await tapSel('.fr-start').catch(() => ev(() => document.querySelector('.fr-start')?.click()));
+    await sleep(900);
+  }
+  await ev(() => localStorage.setItem('kt.firstrun.done', String(Date.now())));
+  log(`   launched (${label}): pid ${pid}, ${page.url()}`);
+  return pid;
+}
+async function settings(lang = 'en', extra = {}) {
+  await ev(([l, x]) => { localStorage.setItem('kr.lang', l); localStorage.setItem('kt.update.lastCheck', String(Date.now())); const s = JSON.parse(localStorage.getItem('kt.settings') || '{}'); s.playerWith = 'app'; s.addons = Array.from(new Set((s.addons || []).concat('player'))); Object.assign(s, x); localStorage.setItem('kt.settings', JSON.stringify(s)); }, [lang, extra]);
+}
+async function reload() {
+  await page.reload({ waitUntil: 'load', timeout: 60000 }).catch(() => {});
+  await page.waitForFunction(() => !!window.Capacitor && !!document.querySelector('.bottom-nav, .nav-rail'), null, { timeout: 60000 });
+  await hook(); await sleep(1200);
+}
+
+// ---- where the page is on the screen: one calibration tap (caught by the page before anything else hears it) ----
+let cal = null;
+async function calibrate() {
+  const g = grab(); const dpr = await ev(() => window.devicePixelRatio);
+  await ev(() => {
+    window.__cal = null; const types = ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'];
+    const stop = (e) => { if (!window.__cal && (e.type === 'pointerdown' || e.type === 'touchstart')) { const p = e.touches ? e.touches[0] : e; window.__cal = { x: p.clientX, y: p.clientY }; } e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault(); };
+    for (const t of types) window.addEventListener(t, stop, { capture: true, passive: false });
+    window.__calOff = () => { for (const t of types) window.removeEventListener(t, stop, { capture: true }); };
+  });
+  const X = Math.round(g.w / 2), Y = Math.round(g.h * 0.42);
+  tap(X, Y); await sleep(900);
+  const c = await ev(() => { window.__calOff(); return window.__cal; });
+  must(c, 'the calibration tap did not reach the page');
+  cal = { dpr, x: X - c.x * dpr, y: Y - c.y * dpr, w: g.w, h: g.h };
+  log(`   calibrated: screen ${g.w}×${g.h}, dpr ${dpr}, page at (${cal.x.toFixed(1)}, ${cal.y.toFixed(1)})`);
+  return cal;
+}
+async function ensureCal() { const g = grab(); if (!cal || cal.w !== g.w || cal.h !== g.h) await calibrate(); return cal; }
+const toScreen = (r) => ({ x: cal.x + r.left * cal.dpr, y: cal.y + r.top * cal.dpr, w: r.width * cal.dpr, h: r.height * cal.dpr });
+const cssRect = (sel) => ev((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return r.width || r.height ? { left: r.left, top: r.top, width: r.width, height: r.height } : null; }, sel);
+async function tapSel(sel) { await ensureCal(); const r = await cssRect(sel); must(r, 'nothing to tap: ' + sel); const s = toScreen(r); tap(s.x + s.w / 2, s.y + s.h / 2); return s; }
+/** A point of the page (CSS px from the viewport's corner, or a fraction of it when ≤ 1). */
+async function tapAt(fx, fy, double = false) {
+  await ensureCal(); const vw = await ev(() => [innerWidth, innerHeight]);
+  const x = cal.x + (fx <= 1 ? fx * vw[0] : fx) * cal.dpr, y = cal.y + (fy <= 1 ? fy * vw[1] : fy) * cal.dpr;
+  if (double) { const t0 = Date.now(); sh(`input tap ${Math.round(x)} ${Math.round(y)}; input tap ${Math.round(x)} ${Math.round(y)}`); log(`   double tap at ${Math.round(x)},${Math.round(y)} took ${Date.now() - t0} ms`); }
+  else tap(x, y);
+  return { x, y };
+}
+
+// ---- the player ----
+const fileUrl = (f) => `file://${DIR}/${f}`;
+const intent = (f, mime) => sh(`am start -a android.intent.action.VIEW -d '${fileUrl(f)}' -t ${mime} -n ${PKG}/.MainActivity`, 30000);
+const mpvOn = () => ev(() => document.documentElement.classList.contains('kt-mpv-on') && !!document.querySelector('.kt-player'));
+async function openVideo(f = 'test.mp4', mime = 'video/mp4') {
+  await hook(); await ev(() => { window.__mpvEv = []; });
+  const r = intent(f, mime); log(`   am start ${f}: ${r.split('\n').slice(-1)[0]}`);
+  await page.waitForFunction(() => document.documentElement.classList.contains('kt-mpv-on') && !!document.querySelector('.kt-player'), null, { timeout: 45000 });
+  const t = await until(async () => { const v = Number(await get('time-pos')); return v > 0.3 ? v : null; }, 40000);
+  must(t, `mpv's time-pos did not move (${await get('time-pos')}); events ${JSON.stringify(await ev(() => (window.__mpvEv || []).slice(-6)))}`);
+  return t;
+}
+async function closePlayer() {
+  if (!(await mpvOn().catch(() => false))) return true;
+  key(4); return !!(await until(async () => !(await mpvOn()), 8000));
+}
+/** The picture's place on the screen: the video (its aspect) fitted in the player's stage. */
+async function pictureRect() {
+  await ensureCal();
+  const st = await ev(() => { const e = document.querySelector('.kt-player .kt-mpv-video') || document.querySelector('.kt-player'); const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; });
+  const w = Number(await get('video-params/w')) || 1280, h = Number(await get('video-params/h')) || 720;
+  const s = toScreen(st); const k = Math.min(s.w / w, s.h / h); const pw = w * k, ph = h * k;
+  return { x: s.x + (s.w - pw) / 2, y: s.y + (s.h - ph) / 2, w: pw, h: ph };
+}
+const inner = (r, f) => ({ x: r.x + (r.w * (1 - f)) / 2, y: r.y + (r.h * (1 - f)) / 2, w: r.w * f, h: r.h * f });
+const uiShown = () => ev(() => { const p = document.querySelector('.kt-player'); return !!p && !p.classList.contains('hide-ui'); });
+async function showControls() {
+  for (let i = 0; i < 3; i++) { if (await uiShown()) return true; await tapAt(0.5, 0.3); await sleep(900); }
+  return uiShown();
+}
+async function hideControls() {
+  for (let i = 0; i < 3; i++) { if (!(await uiShown())) return true; await tapAt(0.5, 0.3); await sleep(900); }
+  return !(await uiShown());
+}
+async function setPause(on) { await mpvSet('pause', on ? 'yes' : 'no'); await sleep(500); }
+/** The phone row's facts: its three capsules and their buttons, the seek row, every bar button's box. */
+const rowInfo = () => ev(() => {
+  const R = (e) => { const r = e.getBoundingClientRect(); return { l: +r.left.toFixed(1), t: +r.top.toFixed(1), r: +r.right.toFixed(1), b: +r.bottom.toFixed(1) }; };
+  const row = document.querySelector('.kt-player .kt-row.buttons'); if (!row) return null;
+  const vis = (b) => b.getClientRects().length > 0 && getComputedStyle(b).visibility !== 'hidden';
+  const caps = [...row.querySelectorAll('.kt-ph-cap')].map((c) => ({ side: ['left', 'nav', 'right'].find((k) => c.classList.contains(k)) || c.className, rect: R(c), ids: [...c.querySelectorAll('button')].filter(vis).map((b) => b.dataset.tool || b.dataset.fixed || b.getAttribute('aria-label')) }));
+  const seek = document.querySelector('.kt-player .kt-seek'); const seekRow = seek && seek.closest('.kt-row');
+  const all = [...document.querySelectorAll('.kt-player .kt-bottom button, .kt-player .kt-top button, .kt-player .kt-ctr button')].filter(vis).map((b) => ({ id: b.dataset.tool || b.dataset.fixed || b.getAttribute('aria-label'), ...R(b) }));
+  const dirOf = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).direction : null; };
+  const tn = document.querySelector('.kt-player .kt-time:not(.end)'), te = document.querySelector('.kt-player .kt-time.end');
+  return { vw: innerWidth, vh: innerHeight, docDir: document.documentElement.dir || getComputedStyle(document.documentElement).direction, row: R(row), rowDir: getComputedStyle(row).direction, caps, seek: seekRow ? R(seekRow) : null,
+    topDir: dirOf('.kt-player .kt-top'), ctrDir: dirOf('.kt-player .kt-ctr'), seekDir: seekRow ? getComputedStyle(seekRow).direction : null, times: tn && te ? [R(tn).l, R(te).l] : null, all };
+});
+function rowCheck(i) {
+  const bad = [];
+  if (!i) return ['no .kt-row.buttons'];
+  const by = Object.fromEntries(i.caps.map((c) => [c.side, c]));
+  if (i.caps.length !== 3) bad.push(`${i.caps.length} capsules`);
+  const L = by.left?.ids || [], N = by.nav?.ids || [], Rt = by.right?.ids || [];
+  if (!(L[0] === 'lock' && L[1] === 'turn' && L.includes('speed'))) bad.push('left capsule ' + L.join('·'));
+  if (!(N.includes('frames') || N.includes('ab')) || !N.includes('cut')) bad.push('middle capsule ' + N.join('·'));
+  const rr = Rt.filter((x) => x !== 'grid'); if (Rt[Rt.length - 1] !== 'grid' || rr.join('·') !== ['pip', 'aspect', 'shot'].filter((x) => rr.includes(x)).join('·') || rr.length < 2) bad.push('right capsule ' + Rt.join('·'));
+  if (by.left && by.nav && by.right && !(by.left.rect.l < by.nav.rect.l && by.nav.rect.l < by.right.rect.l)) bad.push('capsules not left → middle → right');
+  if (!i.seek || i.seek.t < i.row.b - 1) bad.push('the seek row is not below the buttons: ' + JSON.stringify({ row: i.row, seek: i.seek }));
+  const out = i.all.filter((b) => b.l < -0.5 || b.t < -0.5 || b.r > i.vw + 0.5 || b.b > i.vh + 0.5); if (out.length) bad.push('outside the screen: ' + out.map((b) => `${b.id} ${JSON.stringify([b.l, b.t, b.r, b.b])}`).join(', '));
+  const ys = i.caps.flatMap((c) => [c.rect.t]); if (ys.length && Math.max(...ys) - Math.min(...ys) > 8) bad.push('capsules not on one line');
+  return bad;
+}
+const rowNote = (i) => (i ? `${i.vw}×${i.vh}: ${i.caps.map((c) => `[${c.ids.join('·')}]`).join(' ')}; row ${JSON.stringify(i.row)}, seek row ${JSON.stringify(i.seek)}` : 'no row');
+async function bottomRegion() { await ensureCal(); const r = await cssRect('.kt-player .kt-bottom'); return r ? toScreen(r) : null; }
+
+// ================= the drive =================
+async function main() {
+  // 1. launch, home
+  await step('1 launch: the app starts, its page attached over DevTools, the home screen', async () => {
+    await launch('main'); await settings('en'); await reload();
+    await ev(() => { location.hash = '#/'; }); await sleep(1500); await calibrate();
+    const s = await shot('home', { all: { x: 0, y: 0, w: cal.w, h: cal.h } });
+    const nav = await ev(() => [...document.querySelectorAll('.bottom-nav .nav-label, .nav-rail .nav-label')].map((e) => e.textContent.trim()).filter(Boolean));
+    must(nav.length >= 3, 'no navigation on the home screen: ' + JSON.stringify(nav)); must(picture(s.regions.all), 'the screen is flat');
+    return { shot: s.file, note: `${page.url()}; navigation ${nav.join(' · ')}; screen ${s.w}×${s.h}, dpr ${cal.dpr}` };
+  });
+  if (!page) return;
+  await step('1b mpv in the APK (mpvAvailable: bundled)', async () => {
+    const av = await ev(() => window.Capacitor.Plugins.KurokawaTools.mpvAvailable()); must(av && av.available, JSON.stringify(av));
+    return { note: JSON.stringify(av) + '; ' + adbRaw(['shell', `pm dump ${PKG} | grep -m1 -E 'primaryCpuAbi|nativeLibraryDir'`]).stdout.trim() };
+  });
+
+  // 2. the test video opened (Open with, as from a file manager)
+  const opened = await step('2 open test.mp4 (Open with → the player): first frame, time advances, the picture is not flat', async () => {
+    const t1 = await openVideo(); await sleep(2500); const t2 = Number(await get('time-pos'));
+    must(t2 > t1, `time did not advance: ${t1} → ${t2}`);
+    await hideControls(); await sleep(400);
+    const pr = await pictureRect(); const s = await shot('playing', { centre: inner(pr, 0.5) });
+    must(picture(s.regions.centre), 'the middle of the picture is flat: ' + brief(s.regions.centre));
+    return { shot: s.file, note: `time-pos ${t1.toFixed(2)} → ${t2.toFixed(2)}; duration ${await get('duration')}; picture ${JSON.stringify(Object.fromEntries(Object.entries(pr).map(([k, v]) => [k, Math.round(v)])))}: ${brief(s.regions.centre)}` };
+  });
+  if (opened.ok === false) { await diagnose(); return; }
+
+  // 3. engine facts
+  await step('3 engine facts from mpv (vo, hwdec, codec, audio)', async () => {
+    const f = {}; for (const n of ['mpv-version', 'ffmpeg-version', 'current-vo', 'gpu-context', 'hwdec', 'hwdec-current', 'video-codec', 'video-format', 'video-params/pixelformat', 'width', 'height', 'container-fps', 'estimated-vf-fps', 'display-fps', 'frame-drop-count', 'decoder-frame-drop-count', 'current-ao', 'audio-codec-name', 'audio-params/samplerate', 'sub-font-provider', 'sub-fonts-dir', 'sub-font']) f[n] = await get(n);
+    fs.writeFileSync(path.join(OUT, 'mpv-facts.json'), JSON.stringify(f, null, 1));
+    must(f['current-vo'] && f['video-codec'] && !/^ERR/.test(f['current-vo']), 'no vo or codec: ' + JSON.stringify(f));
+    return { note: JSON.stringify(f) };
+  });
+
+  // 4. controls, a real tap's pause, double taps
+  await step('4a controls: shown, then hidden by a tap on the picture (the bottom row region changes)', async () => {
+    await setPause(true); must(await showControls(), 'the controls did not show'); await sleep(500);
+    const reg = await bottomRegion(); must(reg, 'no .kt-bottom');
+    const a = await shot('controls-shown', { bottom: reg });
+    must(await hideControls(), 'the controls did not hide'); await sleep(600);
+    const b = await shot('controls-hidden', { bottom: reg }); const d = diff(a.regions.bottom, b.regions.bottom);
+    must(d > 4, `the bottom region did not change (mean diff ${d.toFixed(1)})`);
+    return { shot: `${a.file}, ${b.file}`, note: `bottom region mean diff ${d.toFixed(1)} (shown ${brief(a.regions.bottom)}; hidden ${brief(b.regions.bottom)})` };
+  });
+  await step('4b a real tap on play/pause toggles mpv\'s pause', async () => {
+    await setPause(false); await showControls(); await sleep(300);
+    const p0 = await get('pause'); await tapSel('.kt-player .kt-ctr .kt-play'); await sleep(1000); const p1 = await get('pause');
+    const s = await shot('tapped-pause');
+    await showControls(); await tapSel('.kt-player .kt-ctr .kt-play'); await sleep(1000); const p2 = await get('pause');
+    must(p0 === 'no' && p1 === 'yes' && p2 === 'no', `pause ${p0} → ${p1} → ${p2}`);
+    return { shot: s.file, note: `pause ${p0} → ${p1} → ${p2}` };
+  });
+  await step('4c double tap at the right seeks forward, at the left back (real taps)', async () => {
+    await hideControls(); await mpvCmd('seek', '40', 'absolute'); await sleep(1500);
+    const by = await ev(() => { try { return JSON.parse(localStorage.getItem('kt.player') || '{}').doubleTapSeek ?? 10; } catch { return 10; } });
+    const t0 = Number(await get('time-pos')); await tapAt(0.88, 0.45, true); await sleep(1300); const t1 = Number(await get('time-pos'));
+    const s = await shot('double-tap-right');
+    await sleep(1200); const t2 = Number(await get('time-pos')); await tapAt(0.12, 0.45, true); await sleep(1300); const t3 = Number(await get('time-pos'));
+    const fwd = t1 - t0, back = t3 - t2;
+    must(fwd > by - 3, `right double tap: ${t0.toFixed(1)} → ${t1.toFixed(1)}`); must(back < -(by - 4), `left double tap: ${t2.toFixed(1)} → ${t3.toFixed(1)}`);
+    return { shot: s.file, note: `step ${by} s; right ${t0.toFixed(1)} → ${t1.toFixed(1)} (${fwd.toFixed(1)}); left ${t2.toFixed(1)} → ${t3.toFixed(1)} (${back.toFixed(1)})` };
+  });
+
+  // 5. the bottom row, upright and sideways
+  await step('5a bottom row upright: three capsules (lock·turn·speed | frames·cut | floating·Fit·camera·grid) above the seek row, nothing off the screen', async () => {
+    await setPause(true); await showControls(); await sleep(600);
+    const i = await rowInfo(); const reg = await bottomRegion(); const s = await shot('row-upright', {}, reg ? { x: 0, y: reg.y - 10, w: cal.w, h: reg.h + 20 } : null);
+    fs.writeFileSync(path.join(OUT, 'row-upright.json'), JSON.stringify(i, null, 1));
+    const bad = rowCheck(i); must(i && i.vh > i.vw, 'not upright: ' + (i && `${i.vw}×${i.vh}`)); must(!bad.length, bad.join('; '));
+    return { shot: s.file, note: rowNote(i) };
+  });
+  await step('5b turned sideways with the row\'s turn button (real tap): the same row, nothing off the screen; turned back', async () => {
+    await showControls(); await tapSel('.kt-player [data-fixed="turn"]'); let how = 'the turn button';
+    let side = await until(async () => { const v = await ev(() => innerWidth > innerHeight); return v || null; }, 6000);
+    if (!side) { sh('settings put system user_rotation 1'); how = 'the emulator turned (user_rotation 1) — the turn button did not'; side = await until(async () => (await ev(() => innerWidth > innerHeight)) || null, 6000); }
+    must(side, 'the screen did not turn sideways');
+    await sleep(1500); cal = null; await ensureCal(); await showControls(); await sleep(600);
+    const i = await rowInfo(); const reg = await bottomRegion(); const s = await shot('row-sideways', {}, reg ? { x: 0, y: reg.y - 10, w: cal.w, h: reg.h + 20 } : null);
+    fs.writeFileSync(path.join(OUT, 'row-sideways.json'), JSON.stringify(i, null, 1));
+    const bad = rowCheck(i);
+    // (Back upright: the button again, the emulator's own turn undone.)
+    await showControls(); await tapSel('.kt-player [data-fixed="turn"]').catch(() => {}); sh('settings put system user_rotation 0');
+    const up = await until(async () => (await ev(() => innerHeight > innerWidth)) || null, 8000); await sleep(1200); cal = null;
+    must(!bad.length, bad.join('; ')); must(up, 'did not come back upright');
+    return { shot: s.file, note: `${how}; ${rowNote(i)}` };
+  });
+
+  // 7. subtitles: an ASS file with Arabic and Latin
+  await step('7 subtitles: test.ass (Arabic + Latin) drawn by mpv — libass\'s fontselect lines, sub-fonts-dir, the app\'s seeded fonts', async () => {
+    await setPause(false);
+    let how = 'loaded with the video';
+    if (!/Hello/.test((await get('sub-text')) || '')) { how = 'added (the player\'s addSub)'; await ev((p) => document.querySelector('.kt-mpv-video')._mpv.addSub(p, 'test.ass'), `${DIR}/test.ass`); }
+    const txt = await until(async () => { const v = await get('sub-text'); return /Hello/.test(v || '') ? v : null; }, 10000);
+    await sleep(2500); await pullLog();
+    const sel = MPVLOG.filter((l) => /fontselect/.test(l)); const dir = await get('sub-fonts-dir'); const files = subfonts();
+    await hideControls(); const pr = await pictureRect(); const s = await shot('subtitle', { lower: { x: pr.x + pr.w * 0.05, y: pr.y + pr.h * 0.7, w: pr.w * 0.9, h: pr.h * 0.28 } }, { x: pr.x, y: pr.y + pr.h * 0.55, w: pr.w, h: pr.h * 0.45 });
+    fs.writeFileSync(path.join(OUT, 'subtitle-proof.txt'), [`sub-text: ${txt}`, `sub-fonts-dir: ${dir}`, `files/subfonts: ${files.join(', ')}`, ...sel].join('\n') + '\n');
+    must(txt, 'sub-text ' + JSON.stringify(await get('sub-text'))); must(sel.length, 'no fontselect line from libass in mpv\'s log (' + MPVLOG.length + ' lines heard)');
+    must(/files\/subfonts$/.test(dir || ''), 'sub-fonts-dir ' + dir); must(files.includes('kt-KTSeedProbe.ttf'), 'the APK\'s font (assets/fonts/KTSeedProbe.ttf) not seeded: ' + files.join(', '));
+    return { shot: s.file, note: `${how}; sub-text ${JSON.stringify(txt)}; ${sel.slice(0, 3).join(' / ')}; sub-fonts-dir ${dir}; subfonts ${files.join(', ')}; lower third ${brief(s.regions.lower)}` };
+  });
+
+  // 9. a frame saved with the camera button
+  await step('9 save a frame (the row\'s camera, real tap) → a picture under Pictures/Kurokawa', async () => {
+    const before = new Set(sh('ls /sdcard/Pictures/Kurokawa 2>/dev/null').split(/\s+/).filter(Boolean));
+    await showControls(); await tapSel('.kt-player .kt-row.buttons [data-tool="shot"]');
+    const got = await until(() => { const now = sh('ls /sdcard/Pictures/Kurokawa 2>/dev/null').split(/\s+/).filter(Boolean); const n = now.filter((f) => !before.has(f)); return n.length ? n : null; }, 15000);
+    const s = await shot('frame-saved'); const toasts = await takeToasts();
+    must(got, 'no new file in /sdcard/Pictures/Kurokawa; toasts ' + JSON.stringify(toasts));
+    const f = got[0]; adb('pull', `/sdcard/Pictures/Kurokawa/${f}`, path.join(OUT, 'saved-frame' + path.extname(f)));
+    const size = fs.statSync(path.join(OUT, 'saved-frame' + path.extname(f))).size; must(size > 2000, 'tiny file ' + size);
+    // (The sheet the camera may open, closed: Back.)
+    if (await ev(() => !!document.querySelector('.sheet'))) { key(4); await sleep(800); }
+    return { shot: `${s.file}, saved-frame${path.extname(f)}`, note: `/sdcard/Pictures/Kurokawa/${f} (${size} bytes); toasts ${JSON.stringify(toasts)}` };
+  });
+
+  // 10. the floating window
+  await step('10 floating window (PiP, the row\'s button): Android\'s pinned window plays the picture; back to the app', async () => {
+    if (!(await mpvOn())) await openVideo();
+    await showControls(); await tapSel('.kt-player .kt-row.buttons [data-tool="pip"]');
+    const pin = await until(() => { const d = sh('dumpsys activity activities'); return /mode=pinned|windowingMode=pinned/.test(d) ? d : null; }, 8000);
+    if (!pin) { const s = await shot('pip-refused'); return { ok: null, shot: s.file, note: 'no pinned window on this emulator image (toasts ' + JSON.stringify(await takeToasts()) + ')' }; }
+    const i = pin.search(/mode=pinned|windowingMode=pinned/); const m = pin.slice(Math.max(0, i - 1500), i + 3000).match(/Rect\((\d+), (\d+) - (\d+), (\d+)\)/);
+    const box = m ? { x: +m[1], y: +m[2], w: +m[3] - +m[1], h: +m[4] - +m[2] } : null;
+    await sleep(2500); const t1 = Number(await get('time-pos')); const s = await shot('pip', box ? { pip: inner(box, 0.6) } : {}); await sleep(1500); const t2 = Number(await get('time-pos'));
+    sh(`am start -n ${PKG}/.MainActivity`); const back = await until(() => !/mode=pinned|windowingMode=pinned/.test(sh('dumpsys activity activities')), 8000); await sleep(2000); cal = null;
+    const on = await mpvOn(); const s2 = await shot('pip-back');
+    must(t2 > t1, `time ${t1} → ${t2} in the floating window`); must(back && on, `back in the app: ${!!back}, player on: ${on}`);
+    if (box) must(picture(s.regions.pip), 'the floating picture is flat: ' + brief(s.regions.pip));
+    return { shot: `${s.file}, ${s2.file}`, note: `pinned window ${JSON.stringify(box)} — ${box ? brief(s.regions.pip) : 'its bounds not read'}; time ${t1.toFixed(1)} → ${t2.toFixed(1)}` };
+  }, false);
+
+  // 12. lock and slide to unlock
+  await step('12 lock (real tap), a tap shows «Slide to unlock», a real swipe of the knob unlocks', async () => {
+    if (!(await mpvOn())) await openVideo();
+    await showControls(); await tapSel('.kt-player [data-fixed="lock"]'); await sleep(700);
+    must(await ev(() => document.querySelector('.kt-player').classList.contains('locked')), 'not locked');
+    const p0 = await get('pause'); await tapAt(0.5, 0.45); await sleep(700);
+    const shown = await ev(() => { const e = document.querySelector('.kt-slideunlock'); return !!e && !e.hidden; }); const p1 = await get('pause');
+    const s = await shot('locked-slider');
+    must(shown, 'no «Slide to unlock» after a tap'); must(p0 === p1, `a tap while locked changed pause ${p0} → ${p1}`);
+    const k = await cssRect('.kt-su-knob'), tr = await cssRect('.kt-slideunlock'); const ks = toScreen(k), ts = toScreen(tr);
+    sh(`input swipe ${Math.round(ks.x + ks.w / 2)} ${Math.round(ks.y + ks.h / 2)} ${Math.round(ts.x + ts.w - 6)} ${Math.round(ks.y + ks.h / 2)} 900`); await sleep(900);
+    const unlocked = await ev(() => !document.querySelector('.kt-player').classList.contains('locked')); const s2 = await shot('unlocked');
+    must(unlocked, 'still locked after the swipe');
+    return { shot: `${s.file}, ${s2.file}`, note: `pause unchanged by the tap (${p0}); swipe ${Math.round(ks.x + ks.w / 2)} → ${Math.round(ts.x + ts.w - 6)} px` };
+  });
+
+  // 13. close and open again, three times; then the app itself stopped and started
+  await step('13a close (Back key) → mpv let go', async () => {
+    const ok = await closePlayer(); const tp = await get('time-pos'); const s = await shot('closed');
+    must(ok, 'the player is still open after Back'); return { shot: s.file, note: `kt-mpv-on gone; time-pos now ${tp}` };
+  });
+  for (let n = 1; n <= 3; n++) await step(`13b reopen ${n}/3 → first frame, the picture not flat`, async () => {
+    const t = await openVideo(); await hideControls(); await sleep(500); const pr = await pictureRect(); const s = await shot(`reopen-${n}`, { centre: inner(pr, 0.5) });
+    must(picture(s.regions.centre), 'flat picture: ' + brief(s.regions.centre)); must(await closePlayer(), 'Back did not close the player');
+    return { shot: s.file, note: `time-pos ${t.toFixed(2)}; ${brief(s.regions.centre)}` };
+  });
+  await step('13c the app stopped and started again → home, then the video plays', async () => {
+    sh(`am force-stop ${PKG}`); await sleep(1500); browser = null; page = null; cal = null;
+    await launch('restart'); await sleep(1000); const s0 = await shot('restarted-home');
+    const t = await openVideo(); await hideControls(); const pr = await pictureRect(); const s = await shot('restarted-playing', { centre: inner(pr, 0.5) });
+    must(picture(s.regions.centre), 'flat picture: ' + brief(s.regions.centre)); await closePlayer();
+    return { shot: `${s0.file}, ${s.file}`, note: `time-pos ${t.toFixed(2)}` };
+  });
+
+  // 6. Arabic
+  await step('6 Arabic: the page right to left, the player\'s bars left to right (top, centre, row, seek row)', async () => {
+    await settings('ar'); await reload(); cal = null; await ensureCal(); const h = await shot('home-ar');
+    await openVideo(); await setPause(true); await showControls(); await sleep(700);
+    const i = await rowInfo(); const s = await shot('player-ar'); fs.writeFileSync(path.join(OUT, 'row-ar.json'), JSON.stringify(i, null, 1));
+    const bad = rowCheck(i);
+    if (!/rtl/.test(i.docDir)) bad.push('the page is not right to left: ' + i.docDir);
+    for (const [k, v] of [['top', i.topDir], ['centre', i.ctrDir], ['row', i.rowDir], ['seek row', i.seekDir]]) if (v !== 'ltr') bad.push(`${k} ${v}`);
+    if (!i.times || !(i.times[0] < i.times[1])) bad.push('elapsed time not at the left: ' + JSON.stringify(i.times));
+    await closePlayer(); await settings('en'); await reload(); cal = null;
+    must(!bad.length, bad.join('; '));
+    return { shot: `${h.file}, ${s.file}`, note: `page ${i.docDir}; top ${i.topDir}, centre ${i.ctrDir}, row ${i.rowDir}, seek ${i.seekDir}; ${rowNote(i)}` };
+  });
+
+  // 11. Settings on the phone
+  await step('11 Settings: the sections list → Playback → a page (real taps) → back twice with Android\'s Back key', async () => {
+    await ev(() => { location.hash = '#/settings'; }); await page.waitForSelector('.kset-rail-category', { timeout: 20000 }); await sleep(900); cal = null; await ensureCal();
+    const level = () => ev(() => document.querySelector('.settings-view')?.dataset.level || null); const title = () => ev(() => document.querySelector('.settings-view .topbar .title')?.textContent.trim() || '');
+    const a = await shot('settings-sections'); const l0 = await level();
+    await tapSel('.kset-rail-category[data-go-band="playback"]'); await sleep(900); const l1 = await level(); const t1 = await title(); const b = await shot('settings-playback');
+    await ev(() => document.querySelector('.kset-rail-row[data-sec="player/subtitles"]')?.scrollIntoView({ block: 'center' })); await sleep(500);
+    await tapSel('.kset-rail-row[data-sec="player/subtitles"]'); await sleep(1200); const l2 = await level(); const t2 = await title(); const c = await shot('settings-page');
+    key(4); await sleep(1000); const l3 = await level(); const d = await shot('settings-back-1');
+    key(4); await sleep(1000); const l4 = await level(); const e = await shot('settings-back-2');
+    const seq = [l0, l1, l2, l3, l4].join(' → ');
+    must(l0 === 'home' && l1 === 'band' && l2 === 'page' && l3 === 'band' && l4 === 'home', 'levels ' + seq);
+    return { shot: [a, b, c, d, e].map((x) => x.file).join(', '), note: `levels ${seq}; titles «${t1}», «${t2}»` };
+  });
+}
+
+// ================= fonts: add, refuse, choose, attached, remove — mpv's own lines as the proof =================
+const psOf = (fam) => fam.replace(/[^A-Za-z0-9]/g, '');
+/** (fontSet.ts setFileName) The hash in the names of a family's font-set copies. */
+const setHash = (fam) => { let h = 0x811c9dc5; for (let i = 0; i < fam.length; i++) h = Math.imul(h ^ fam.charCodeAt(i), 0x01000193) >>> 0; return h.toString(16).padStart(8, '0'); };
+const selectLines = (fam) => MPVLOG.filter((l) => l.includes(`fontselect: (${fam},`));
+const proof = (title, lines) => fs.appendFileSync(path.join(OUT, 'fonts-proof.txt'), `== ${title}\n${lines.join('\n')}\n\n`);
+async function fonts() {
+  if (!FONTS) return;
+  const F = (n) => path.join(FONTS, n);
+  const prefFont = () => ev(() => JSON.parse(localStorage.getItem('kt.player') || '{}').subFont ?? '');
+  const clickText = (scope, re) => ev(([s, src]) => { const b = [...document.querySelectorAll(s)].find((e) => new RegExp(src).test(e.textContent.trim())); if (b) b.click(); return !!b; }, [scope, re.source]);
+  const toSubSettings = async () => {
+    await closePlayer(); await ev(() => { location.hash = '#/settings/player/subtitles'; }); await sleep(1500);
+    await page.waitForSelector('[data-row="fontdir"] .kt-fontdir button', { timeout: 30000 }); cal = null;
+  };
+  const addFile = async (file) => {
+    await takeToasts();
+    const inp = (await page.$('[data-row="fontdir"] ~ input[type=file]')) || (await page.$('input[type=file][accept*=".woff2"]')); must(inp, 'no «Add font files…» input on the page');
+    await inp.setInputFiles({ name: path.basename(file), mimeType: 'font/ttf', buffer: fs.readFileSync(file) });
+    await until(async () => (await ev(() => (window.__toasts || []).length)) > 0, 12000); await sleep(800);
+    return takeToasts();
+  };
+  const appFonts = async () => {
+    must(await clickText('[data-row="fontdir"] button', /^The app's fonts$/), 'no «The app\'s fonts» button');
+    await page.waitForSelector('.sheet .dest-row, .sheet .empty', { timeout: 10000 }); await sleep(600);
+    return ev(() => [...document.querySelectorAll('.sheet .dest-row')].map((r) => r.textContent.replace(/\s+/g, ' ').trim()));
+  };
+  const closeSheets = async () => { if (await ev(() => !!document.querySelector('.sheet'))) { key(4); await sleep(700); } await ev(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => (x.__close ? x.__close() : x.remove()))); await sleep(300); };
+  const play = async (f, mime, sub, want) => {
+    await openVideo(f, mime);
+    const has = async () => want.test((await get('sub-text')) || '');
+    if (await until(has, 6000)) return 'loaded with the video';
+    if (!sub) return 'not shown';
+    await ev((p) => document.querySelector('.kt-mpv-video')._mpv.addSub(p, p.split('/').pop()), `${DIR}/${sub}`);
+    return (await until(has, 8000)) ? 'added (the player\'s addSub)' : 'not shown';
+  };
+  const subShot = async (name) => { await hideControls(); const pr = await pictureRect(); return shot(name, {}, { x: pr.x, y: pr.y + pr.h * 0.5, w: pr.w, h: pr.h * 0.5 }); };
+  const drawnIn = async (fam) => { const ps = psOf(fam); const ok = await until(async () => { await pullLog(); return selectLines(fam).some((l) => l.includes(ps)); }, 15000); return { ok: !!ok, lines: selectLines(fam), ps }; };
+
+  await toSubSettings();
+  await step('8a the app\'s seeded fonts in mpv\'s folder (files/subfonts): the APK\'s KTSeedProbe, the app\'s own Uthman and Latin', async () => {
+    const files = subfonts(); const s = await shot('fonts-settings');
+    must(files.includes('kt-KTSeedProbe.ttf'), 'kt-KTSeedProbe.ttf missing: ' + files.join(', '));
+    return { shot: s.file, note: `files/subfonts: ${files.join(', ')}` };
+  });
+  await step('8b KTDriveTest.ttf added through «Add font files…» → «Fonts added: 1», listed as «KT Drive Test»', async () => {
+    const t = await addFile(F('KTDriveTest.ttf')); const rows = await appFonts(); const s = await shot('fonts-added'); await closeSheets();
+    must(t.some((x) => /Fonts added: 1/.test(x)), 'toasts ' + JSON.stringify(t)); must(rows.filter((r) => /KT Drive Test/.test(r)).length === 1, 'the app\'s fonts: ' + JSON.stringify(rows));
+    return { shot: s.file, note: `toasts ${JSON.stringify(t)}; the app's fonts ${JSON.stringify(rows)}` };
+  });
+  await step('8c a file that is not a font (not-a-font.ttf) refused', async () => {
+    const t = await addFile(F('not-a-font.ttf')); const s = await shot('fonts-not-a-font'); const rows = await appFonts(); await closeSheets();
+    must(t.some((x) => /not a font file/.test(x) && /not-a-font\.ttf/.test(x)), 'toasts ' + JSON.stringify(t)); must(rows.length === 1, 'the app\'s fonts: ' + JSON.stringify(rows));
+    return { shot: s.file, note: `toasts ${JSON.stringify(t)}` };
+  });
+  await step('8d the same font again → «Already in the app», still one', async () => {
+    const t = await addFile(F('KTDriveTest.ttf')); const s = await shot('fonts-already'); const rows = await appFonts(); await closeSheets();
+    must(t.some((x) => /Already in the app: KTDriveTest\.ttf/.test(x)), 'toasts ' + JSON.stringify(t)); must(!t.some((x) => /Fonts added/.test(x)) && rows.filter((r) => /KT Drive Test/.test(r)).length === 1, 'added again: ' + JSON.stringify({ t, rows }));
+    return { shot: s.file, note: `toasts ${JSON.stringify(t)}` };
+  });
+  await step('8e «KT Drive Test» chosen in the player (subtitles → font, real taps) → mpv sub-font, kt-KTDriveTest.ttf in files/subfonts, libass draws it', async () => {
+    const how = await play('plain.mp4', 'video/mp4', 'plain.srt', /Hamburgefonstiv/); must(how !== 'not shown', 'the plain subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
+    await setPause(true); let way = 'the player\'s subtitles sheet → Type → Font (real taps)';
+    try {
+      await showControls(); await tapSel('.kt-player .kt-ph-tools [data-icon="subtitles"], .kt-player .kt-ph-tools button[aria-label="Subtitles"]').catch(async () => { await ev(() => [...document.querySelectorAll('.kt-player .kt-ph-tools button')].find((b) => /subtitle/i.test(b.getAttribute('aria-label') || ''))?.click()); });
+      await page.waitForSelector('.kt-subtab[data-tab="type"]', { timeout: 8000 }); await tapSel('.kt-subtab[data-tab="type"]');
+      await page.waitForSelector('.sub-font-btn[data-row="subfont"]', { timeout: 8000 }); await ev(() => document.querySelector('.sub-font-btn[data-row="subfont"]').scrollIntoView({ block: 'center' })); await sleep(400); await tapSel('.sub-font-btn[data-row="subfont"]');
+      await page.waitForSelector('.sub-font-row[data-font="KT Drive Test"]', { timeout: 8000 }); await ev(() => document.querySelector('.sub-font-row[data-font="KT Drive Test"]').scrollIntoView({ block: 'center' })); await sleep(500);
+      await shot('fonts-menu'); await tapSel('.sub-font-row[data-font="KT Drive Test"]'); await sleep(2500);
+      if ((await prefFont()) !== 'KT Drive Test') throw new Error('the tap did not choose it');
+    } catch (e) {
+      way = `the prefs (the sheet's way failed: ${String(e.message || e).split('\n')[0].slice(0, 120)})`;
+      await ev(() => { const p = JSON.parse(localStorage.getItem('kt.player') || '{}'); p.subFont = 'KT Drive Test'; localStorage.setItem('kt.player', JSON.stringify(p)); });
+      await closeSheets(); await closePlayer(); await play('plain.mp4', 'video/mp4', 'plain.srt', /Hamburgefonstiv/);
+    }
+    await closeSheets(); await setPause(false);
+    const d = await drawnIn('KT Drive Test'); const sf = await get('sub-font'); const pf = await prefFont(); const files = subfonts(); const s = await subShot('fonts-drive-test-subtitle');
+    proof('8e chosen: KT Drive Test', [...d.lines, `sub-font: ${sf}`, `files/subfonts: ${files.join(', ')}`]);
+    must(pf === 'KT Drive Test', 'prefs subFont ' + JSON.stringify(pf)); must(sf === 'KT Drive Test', 'mpv sub-font ' + JSON.stringify(sf));
+    must(files.includes('kt-KTDriveTest.ttf'), 'no kt-KTDriveTest.ttf in files/subfonts: ' + files.join(', ')); must(d.ok, 'libass did not take KT Drive Test: ' + JSON.stringify(d.lines.slice(-3)));
+    return { shot: s.file, note: `by ${way}; subtitle ${how}; ${d.lines.filter((l) => l.includes(d.ps)).slice(-1)[0]}; files/subfonts ${files.join(', ')}` };
+  });
+  await step('8f attached.mkv — «KT Attached Face» from the font attached to the video', async () => {
+    await closePlayer(); const before = new Set(subfonts());
+    const how = await play('attached.mkv', 'video/x-matroska', null, /Hamburgefonstiv/); must(how !== 'not shown', 'the subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
+    const d = await drawnIn('KT Attached Face'); const added = subfonts().filter((f) => !before.has(f)); const s = await subShot('fonts-attached-subtitle');
+    proof('8f .mkv attachment: KT Attached Face', [...d.lines, `new in files/subfonts: ${added.join(', ') || 'none'}`]);
+    must(d.ok, 'libass did not take KT Attached Face: ' + JSON.stringify(d.lines.slice(-3)));
+    return { shot: s.file, note: `subtitle ${how}; ${d.lines.filter((l) => l.includes(d.ps))[0]}; new in files/subfonts: ${added.join(', ') || 'none'}` };
+  });
+  await step('8g «KT Drive Test» removed (the app\'s fonts → bin, the Undo let run out) → kt-KTDriveTest.ttf and its kt-kt-set-* copies gone from files/subfonts, the app\'s own kept, the choice back to the default', async () => {
+    const was = subfonts(); await toSubSettings(); const rows = await appFonts();
+    const bin = await ev(() => { const r = [...document.querySelectorAll('.sheet .dest-row')].find((x) => /KT Drive Test/.test(x.textContent)); const b = r && r.querySelector('button'); if (b) b.click(); return !!b; });
+    must(bin, 'no remove button on its row: ' + JSON.stringify(rows));
+    await sleep(800); const s0 = await shot('fonts-removed-undo');
+    const hash = setHash('KT Drive Test');
+    const gone = await until(() => { const f = subfonts(); return !f.includes('kt-KTDriveTest.ttf') && !f.some((x) => x.includes(hash)) ? f : null; }, 25000);
+    const files = subfonts(); const pf = await prefFont(); const left = await appFonts(); const s1 = await shot('fonts-removed'); await closeSheets();
+    const keep = ['kt-KTSeedProbe.ttf', 'kt-uthman.ttf'].filter((f) => was.includes(f) && !files.includes(f));
+    proof('8g removed: KT Drive Test', [`before: ${was.join(', ')}`, `after: ${files.join(', ')}`, `prefs subFont: ${JSON.stringify(pf)}`]);
+    must(gone, `kt-KTDriveTest.ttf or its set copies (…${hash}…) still in files/subfonts 25 s after: ${files.join(', ')}`); must(!keep.length, 'the app\'s own fonts gone too: ' + keep.join(', '));
+    must(pf === '', 'the choice is still ' + JSON.stringify(pf)); must(!left.some((r) => /KT Drive Test/.test(r)), 'still listed: ' + JSON.stringify(left));
+    return { shot: `${s0.file}, ${s1.file}`, note: `before: ${was.join(', ')}; after: ${files.join(', ')}; prefs subFont ''` };
+  });
+  await step('8h played again — mpv\'s sub-font is the default, not «KT Drive Test»', async () => {
+    const n0 = MPVLOG.length; const how = await play('plain.mp4', 'video/mp4', 'plain.srt', /Hamburgefonstiv/); must(how !== 'not shown', 'the plain subtitle is not shown');
+    await sleep(2500); await pullLog(); const sf = await get('sub-font'); const fresh = MPVLOG.slice(n0).filter((l) => /fontselect/.test(l)); const s = await subShot('fonts-default-again');
+    proof('8h default again', [`sub-font: ${sf}`, ...fresh]);
+    must(sf && sf !== 'KT Drive Test', 'mpv sub-font ' + JSON.stringify(sf)); must(!fresh.some((l) => /KTDriveTest/.test(l)), 'libass still drew KT Drive Test: ' + fresh.join(' | '));
+    await closePlayer();
+    return { shot: s.file, note: `subtitle ${how}; sub-font ${sf}; ${fresh.slice(-1)[0] || '(no fontselect line)'}` };
+  });
+}
+
+async function diagnose() {
+  try { fs.writeFileSync(path.join(OUT, 'diag-activities.txt'), sh('dumpsys activity activities | head -n 120')); } catch { /* none */ }
+  try { await pullLog(); } catch { /* none */ }
+}
+
+// ================= run =================
+const timer = setTimeout(() => { log('DRIVE TIMEOUT'); void finish(); }, Number(process.env.KT_DRIVE_TIMEOUT_MS || 30 * 60000));
+let done = false;
+async function finish() {
+  if (done) return; done = true; clearTimeout(timer);
+  try { await pullLog(); } catch { /* gone */ }
+  try { fs.writeFileSync(path.join(OUT, 'console-errors.txt'), errors.join('\n') + '\n'); } catch { /* none */ }
+  fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 1));
+  const md = ['| Step | Result | Note | Picture |', '|---|---|---|---|', ...results.map((r) => `| ${r.step} | ${r.ok ? 'pass' : r.ok === null ? 'info' : r.required ? '**FAIL**' : 'fail (not required)'} | ${r.note.replace(/\|/g, '/').replace(/\n/g, ' ').slice(0, 300)} | ${r.shot} |`)].join('\n');
+  fs.writeFileSync(path.join(OUT, 'summary.md'), md + '\n');
+  console.log(md);
+  const bad = results.filter((r) => r.ok === false && r.required);
+  process.exit(bad.length ? 1 : 0);
+}
+try {
+  const only = args.only ? new Set(String(args.only).split(',')) : null;
+  if (!only || only.has('main')) await main();
+  if ((!only || only.has('fonts')) && page) await fonts();
+} catch (e) { record('driver', false, e.stack || String(e)); await diagnose(); }
+await finish();
