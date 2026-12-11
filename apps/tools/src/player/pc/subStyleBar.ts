@@ -102,8 +102,8 @@ export function openStyleBar(api: PlayerApi, host: StyleBarHost): void {
       row(t('psAlign'), seg<'left' | 'center' | 'right'>([['left', t('psLeft')], ['center', t('psCenter')], ['right', t('psRight')]], s.align, (v) => { setSubPrefs({ align: v }); apply(); }, 'pcx-sb-align')),
       row(t('psSpacing'), step(localDigits(String(s.spacing)), () => { setSubPrefs({ spacing: clamp(subPrefs().spacing - 1, 0, 12) }); apply(); }, () => { setSubPrefs({ spacing: clamp(subPrefs().spacing + 1, 0, 12) }); apply(); }, 'pcx-sb-spacing')),
       h('div', { class: 'pcx-sb-hr' }),
-      swi(t('subAssMine'), t('subAssMineHint'), s.assStyle === 'override', (v) => { setSubPrefs({ assStyle: v ? 'override' : 'own' }); apply(); }, 'pcx-sb-override'),
-      swi(t('subFontAss'), t('subFontAssHint'), p.subFontAss, (v) => { updatePrefs({ subFontAss: v }); host.fontChanged(); apply(); }, 'pcx-sb-fontass'),
+      // (S10, as Harbor's advanced menu: «Use my style» on — mpv's «force» —, off back to the file's own; Settings has the three.)
+      swi(t('assForce'), t('assForceHint'), s.assMode === 'force', (v) => { setSubPrefs({ assMode: v ? 'force' : 'no' }); apply(); window.dispatchEvent(new Event('kt-subsprefs')); }, 'pcx-sb-override'),
       swi(t('subNoSys'), t('subNoSysHint'), p.subNoSystemFonts === true, (v) => { updatePrefs({ subNoSystemFonts: v }); host.fontChanged(); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); apply(); }, 'pcx-sb-nosys'),
       swi(t('subItalic'), '', p.subItalic, (v) => set({ subItalic: v }), 'pcx-sb-italic'));
     return body;

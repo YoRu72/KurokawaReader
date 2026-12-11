@@ -64,12 +64,12 @@ function assFontsSection(file, name) {
   // ---- 1. what the shell hands a computer's mpv on its command line (mpvDecoding('pc') → pcMpvArgs, the font arg)
   const cliErr = (args) => { const r = spawnSync(BIN, ['--no-config', '--idle=no', '--vo=null', '--ao=null', ...args], { encoding: 'utf8' }); const out = `${r.stdout}\n${r.stderr}`; const m = /(Error parsing option[^\n]*|option [^\n]*not found[^\n]*|Invalid value[^\n]*|unsupported[^\n]*)/i.exec(out); return m ? m[1].trim() : ''; };
   for (const a of O.PC_ALLOWED_ARGS) ok(`computer: mpv takes ${a}`, !cliErr([a]), cliErr([a]));
-  ok('computer: every setting on at once (pcMpvArgs) taken', !cliErr(O.pcMpvArgs({ hwdec: 'hwcopy', deband: true, gpuNext: true, yuv420p: true, matchRefresh: true, mpvAssPlain: true, mpvAssRes: 'video', mpvAssScale: true })));
+  ok('computer: every setting on at once (pcMpvArgs) taken', !cliErr(O.pcMpvArgs({ hwdec: 'hwcopy', deband: true, gpuNext: true, yuv420p: true, matchRefresh: true, mpvAssRes: 'video', mpvAssScale: true })));
   ok('computer: the font argument (pcFontArgs) taken', !cliErr(O.pcFontArgs(UTHMAN)));
   // (The music engine's core — desktop-tauri mpvwin/music.rs audio_rows and its start: sound only, ReplayGain, ceiling, exclusive output.)
   { const musicArgs = ['--video=no', '--force-window=no', '--keep-open=no', '--replaygain=album', '--replaygain-clip=no', '--replaygain-preamp=0', '--replaygain-fallback=0', '--volume-max=600', '--audio-exclusive=no', '--audio-device=auto', '--cache-secs=30', '--network-timeout=30'];
     ok('music engine: every option its core is given is taken', !cliErr(musicArgs), cliErr(musicArgs)); }
-  const pcAll = O.mpvDecoding('pc', { hwdec: 'hwfirst', deband: true, gpuNext: true, yuv420p: true, matchRefresh: true, mpvAssPlain: true, mpvAssRes: 'video', mpvAssScale: true });
+  const pcAll = O.mpvDecoding('pc', { hwdec: 'hwfirst', deband: true, gpuNext: true, yuv420p: true, matchRefresh: true, mpvAssRes: 'video', mpvAssScale: true });
   const lost = Object.keys(pcAll).filter((k) => !Object.keys(O.openOptionsOnly(pcAll)).includes(k));
   ok('computer: every decoding option mpvDecoding(\'pc\') gives is one mpv may take at open (openOptionsOnly keeps it)', !lost.length, lost);
 
@@ -94,7 +94,7 @@ function assFontsSection(file, name) {
   ok('mpvAvailable() through the plugin', await M.mpvAvailable());
   // (A 12 s clip, 24 fps, sound, three chapters: tests/data/mpvreal/clip.mkv, made by ffmpeg from lavfi.)
   const url = path.join(__dirname, 'data', 'mpvreal', 'clip.mkv');
-  const prefs = { ...P.DEFAULT_PREFS, deband: true, mpvAssPlain: true, subPos: 90, mpvConf: '# mine\ncache-secs=90\nsub-ass-override=scale\nnot-an-open-option=1' };
+  const prefs = { ...P.DEFAULT_PREFS, deband: true, subPos: 90, mpvConf: '# mine\ncache-secs=90\nsub-ass-override=scale\nnot-an-open-option=1' };
   const buf = B.mpvBufferOptions(B.clampBuffer({ on: true, cacheSecs: 60, readAhead: 20, cacheMb: 150 }, 'phone', 4));
   const extra = { ...buf, ...E.mpvExtra(prefs) };
   ok('mpvExtra: an mpv.conf name that is not an open option is dropped', !('not-an-open-option' in extra), extra);
