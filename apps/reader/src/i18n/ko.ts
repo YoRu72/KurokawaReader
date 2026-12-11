@@ -1109,4 +1109,10 @@ export const ko: Partial<Strings> = {
   repoErrTimeout: "저장소가 제시간에 응답하지 않았습니다.",
   repoErrBlocked: "저장소 사이트가 요청을 거부했습니다.",
   repoErrFailed: "저장소 목록을 가져오지 못했습니다.",
+  fontExtrasHint: "다운로드 표시가 있는 글꼴은 처음 고를 때 받아 이 기기에 보관합니다.",
+  fontExtrasKept: "받은 글꼴",
+  fontExtraGet: "{name}: 다운로드({size}) 후 사용",
+  fontExtraGetting: "{name}: 다운로드 중…",
+  fontExtraFailed: "글꼴을 받지 못했습니다(오프라인인가요?). 본문은 이전 글꼴을 유지합니다.",
+  fontExtraRemove: "이 기기에서 {name} 삭제",
 };

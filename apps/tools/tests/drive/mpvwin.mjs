@@ -465,13 +465,13 @@ async function fontsPhase(exe, dir) {
   // one). A plain subtitle is drawn with mpv's own sub-* settings as its style; a styled one with its own styles.)
   const pixelStep = (name, tag, o) => step(name, async () => {
     const PX = await import('./fontpix.mjs'); const dirP = path.join(OUT, 'pixels'); fs.mkdirSync(dirP, { recursive: true });
-    await ev(() => window.kurokawaTools.mpvCommand({ args: ['set', 'pause', 'yes'] })); await ev((t) => window.kurokawaTools.mpvCommand({ args: ['seek', String(t), 'absolute+exact'] }), PIX_T); await sleep(2000);
+    await ev(() => window.kurokawaTools.mpvSet({ name: 'pause', value: 'yes' })); await ev((t) => window.kurokawaTools.mpvCommand({ args: ['seek', String(t), 'absolute+exact'] }), PIX_T); await sleep(2000);
     const tp = Number(await get('time-pos')); const w = Number(await get('width')), h = Number(await get('height')); must(w > 0 && h > 0, `video size ${w}x${h}`);
     const sh = async (label) => { const r = await ev((n) => window.kurokawaTools.mpvShot({ name: n, subs: true }), `kt-pix-${tag}-${label}.png`); must(r && r.path && fs.existsSync(r.path), 'mpvShot ' + JSON.stringify(r)); const to = path.join(dirP, `${tag}-mpv-${label}.png`); fs.copyFileSync(r.path, to); return to; };
     // (Both in mpv's «subtitles» mode — the same conversion of the frame —, the second with the subtitle hidden.)
-    const withP = await sh('with'); await ev(() => window.kurokawaTools.mpvCommand({ args: ['set', 'sub-visibility', 'no'] })); await sleep(800);
+    const withP = await sh('with'); await ev(() => window.kurokawaTools.mpvSet({ name: 'sub-visibility', value: 'no' })); await sleep(800);
     const withoutP = await sh('without');
-    await ev(() => window.kurokawaTools.mpvCommand({ args: ['set', 'sub-visibility', 'yes'] }));
+    await ev(() => window.kurokawaTools.mpvSet({ name: 'sub-visibility', value: 'yes' }));
     const snap = fs.mkdtempSync(path.join(os.tmpdir(), `kt-pixfonts-${tag}-`)); for (const f of mpvFontFiles()) fs.copyFileSync(path.join(MPVFONTS, f), path.join(snap, f));
     let style = () => '';
     if (o.plain) {

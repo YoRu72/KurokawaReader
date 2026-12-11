@@ -1109,4 +1109,10 @@ export const ja: Partial<Strings> = {
   repoErrTimeout: "リポジトリが時間内に応答しませんでした。",
   repoErrBlocked: "リポジトリのサイトが要求を拒否しました。",
   repoErrFailed: "リポジトリの一覧を取得できませんでした。",
+  fontExtrasHint: "ダウンロードの印が付いたフォントは、最初に選んだときに取得され、この端末に保存されます。",
+  fontExtrasKept: "ダウンロード済みのフォント",
+  fontExtraGet: "{name}：ダウンロード（{size}）して使う",
+  fontExtraGetting: "{name}：ダウンロード中…",
+  fontExtraFailed: "フォントをダウンロードできませんでした（オフライン？）。本文は元のフォントのままです。",
+  fontExtraRemove: "{name} をこの端末から削除",
 };

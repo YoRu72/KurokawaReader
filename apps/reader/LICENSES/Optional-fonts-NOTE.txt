@@ -1,0 +1,15 @@
+OPTIONAL READING FONTS (not in the app's package)
+
+The fonts listed in repo/reader/fonts.json are not shipped with KurokawaReader. The app downloads
+them from the addresses below when the reader chooses one, and keeps them on that device.
+They are the fonts of Harbor's e-book reader (https://github.com/crazyrabbit0/harbor, MIT License,
+Copyright (c) 2026 Harbor) that the app does not already have.
+
+TeX Gyre Pagella (stand-in for Harbor's "Classic": Book Antiqua, Palatino)
+  Copyright (c) 2006-2009 B. Jackowski, J. M. Nowacki, GUST e-foundry
+  GUST Font License (LaTeX Project Public License 1.3c)
+  https://ctan.org/pkg/tex-gyre  (files: mirrors.ctan.org/fonts/tex-gyre/opentype/)
+
+Blending (Harbor's e-book book font, --font-book)
+  Copyright (c) 2019, SSI.Scraps
+  Freeware, as distributed with Harbor (src/assets/fonts/blending.otf)

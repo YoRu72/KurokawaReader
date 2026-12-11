@@ -14,6 +14,7 @@ import { h, closeSheets } from './ui/dom';
 import { libraryView } from './views/library';
 import { applyChrome, onSettingsChange, getSettings, warmFonts } from './settings';
 import { loadFonts } from './fonts';
+import { loadExtras } from './fontextras';
 import { initNativeBridges, isNative, setVolumeKeys } from './native';
 import { registerNativePlugins } from './capacitor';
 import { initPcShell } from './ui/pcshell';
@@ -114,6 +115,7 @@ if ((window as unknown as { __KR_SHELL__?: string }).__KR_SHELL__ === 'tauri') v
 else void import('./ui/titlebar').then((m) => m.startTitleBar((window as unknown as { kurokawaDesktop?: never }).kurokawaDesktop, t('appName')));
 setTimeout(() => void import('./ui/share').then((m) => m.clearShareCache()), 8000);
 void loadFonts();
+void loadExtras();   // (the optional reading fonts kept on the device: src/fontextras.ts)
 // (A slim package: what it left out, and the chosen font fetched before the first book opens.)
 void loadSlim().then((sl) => { if (sl.fonts) warmFonts(); });
 window.addEventListener('kr:font-missing', () => void import('./ui/dom').then((m) => m.toast(t('fontFetchFailed'), 'info', 5000)));
