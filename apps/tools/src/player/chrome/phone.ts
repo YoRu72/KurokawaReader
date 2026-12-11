@@ -101,7 +101,10 @@ export function phoneChrome(api: PlayerApi, ctl: Controls): Chrome {
     const items = [lockBtn, ...([...toolBox.children] as HTMLElement[]), customBox, gridBtn, fsBtn].map((e) => e.getBoundingClientRect().width).filter((w) => w > 0);
     const free = buttons.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - items.reduce((a, w) => a + w, 0) - gap * items.length;
     const n = free >= 48 * 3 + gap * 3 + 2 ? 3 : free >= 48 + gap + 2 ? 1 : 0;
-    miniPlay.hidden = n < 1; kids[0].hidden = kids[2].hidden = n < 3;
+    const show = (k: number) => { miniPlay.hidden = k < 1; kids[0].hidden = kids[2].hidden = k < 3; };
+    // (Measured, not trusted: a step down while anything of the row is partly outside it.)
+    const out = () => { const rr = buttons.getBoundingClientRect(); return [...buttons.querySelectorAll('button')].map((c) => c.getBoundingClientRect()).some((r) => r.width > 0 && (r.right > rr.right + 0.5 || r.left < rr.left - 0.5)); };
+    show(n); if (n === 3 && out()) show(1); if (n && out()) show(0);
   };
   const buttons = h('div', { class: 'kt-row buttons' }, lockBtn, mini, toolBox, customBox, gridBtn, fsBtn);
   const bottom = h('div', { class: 'kt-bottom kt-phc' },
