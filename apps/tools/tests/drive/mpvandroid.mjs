@@ -1,6 +1,6 @@
 // The phone's mpv driven end to end in the REAL Android app (a debug build of the APK, the real libmpv of the APK) in an
 // emulator — preflight.yml's «Android drive» job (workflow_dispatch input androdrive), androdrive-run.sh. The app's web
-// view is open to DevTools in a debug build (Capacitor opens it when the APK is debuggable), so Playwright attaches over adb's forward of its socket and
+// view is open to DevTools in a debug build (Capacitor opens it when the APK is debuggable), so the driver attaches to its page over adb's forward of its socket and
 // reads the page's state; the touches are the phone's own (adb shell input: taps, a double tap, a swipe, the Back key);
 // the pictures are of the WHOLE screen (adb exec-out screencap: mpv draws on a surface under the see-through page, which
 // the page's own picture never has), measured here; the proof of what mpv did is mpv's own: its properties and its log
