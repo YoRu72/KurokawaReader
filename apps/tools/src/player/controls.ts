@@ -133,7 +133,7 @@ export function makeControls(api: PlayerApi): Controls {
   const chipOf = (x: Control, c: Chip): HTMLElement => {
     let b = chips.get(x.id);
     if (!b) {
-      b = h('button', { type: 'button', class: 'kt-chip', title: c.title ?? null, 'aria-label': c.aria ? c.title ?? null : null, onclick: () => (c.run ?? x.run)() });
+      b = h('button', { type: 'button', class: 'kt-chip', 'data-tool': x.id, title: c.title ?? null, 'aria-label': c.aria ? c.title ?? null : null, onclick: () => (c.run ?? x.run)() });
       if (x.barHold) onLongPress(b, () => x.barHold!()); chips.set(x.id, b);
     }
     paint(x.id); return b;
