@@ -1,17 +1,17 @@
 // The Downloads page's options, the way the reader's Library sheet has them (the manga reader's Filter · Sort · Display in
 // one place), with what matters for downloads: filters by state, kind, category and size; sorting by when added,
 // name, size, progress, speed or time left (a second tap turns the order round); and the look — comfortable,
-// compact or names only — grouped by state, category or day, with the details each card shows.
-import { h, icon, openSheet } from '../ui/dom';
+// compact or names only — grouped by state, category, day or show, with the details each card shows. (The sheet itself is
+// downloadsSheet.ts, loaded on the first tap: the page's first screen does not need it.)
 import { t } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import { displayName } from '../engine';
 import type { Task, TaskState } from '../engine/types';
-import { allCategories, categoryOf, categoryName } from '../downloads/categories';
+import { categoryOf, categoryName } from '../downloads/categories';
 
 export type DlSort = 'queue' | 'added' | 'name' | 'size' | 'state' | 'progress' | 'speed' | 'eta';
 export type DlLook = 'comfortable' | 'compact' | 'minimal';
-export type DlGroup = 'none' | 'state' | 'category' | 'day';
+export type DlGroup = 'none' | 'state' | 'category' | 'day' | 'show';
 export interface DlPrefs {
   states: string[]; kinds: string[]; cats: string[]; sizes: string[];
   desc: boolean; look: DlLook; group: DlGroup; activeFirst: boolean;
@@ -19,14 +19,13 @@ export interface DlPrefs {
 }
 export const DL_DEFAULT: DlPrefs = { states: [], kinds: [], cats: [], sizes: [], desc: true, look: 'comfortable', group: 'none', activeFirst: false, show: { speed: true, eta: true, peers: true, size: true } };
 export const dlPrefs = (): DlPrefs => { const p = getSettings().dl as Partial<DlPrefs> | undefined; return { ...DL_DEFAULT, ...p, show: { ...DL_DEFAULT.show, ...p?.show } }; };
-const setDl = (o: Partial<DlPrefs>) => updateSettings({ dl: { ...dlPrefs(), ...o } });
+export const setDl = (o: Partial<DlPrefs>) => updateSettings({ dl: { ...dlPrefs(), ...o } });
 
-const STATE_GROUPS: [string, string, TaskState[]][] = [['downloading', 'stateDownloading', ['downloading', 'metadata', 'checking']], ['queued', 'stateQueued', ['queued']], ['paused', 'statePaused', ['paused']], ['seeding', 'stateSeeding', ['seeding']], ['done', 'stateDone', ['done']], ['failed', 'stateFailed', ['failed']]];
-const KINDS: [string, string, string][] = [['torrent', 'kindTorrent', 'magnet'], ['http', 'kindHttp', 'link'], ['video', 'kindVideo', 'film'], ['debrid', 'kindDebrid', 'cloud']];
-const SIZES: [string, string, (n: number) => boolean][] = [['s', 'sizeSmall', (n) => n > 0 && n < 100 * 1048576], ['m', 'sizeMedium', (n) => n >= 100 * 1048576 && n < 1073741824], ['l', 'sizeLarge', (n) => n >= 1073741824]];
-const SORTS: [DlSort, string, string][] = [['queue', 'sortQueue', 'list'], ['added', 'sort_added', 'clock'], ['name', 'sort_name', 'type'], ['size', 'sort_size', 'archive'], ['progress', 'sortProgress', 'chart'], ['speed', 'sortSpeed', 'flash'], ['eta', 'sortEta', 'calendar'], ['state', 'sort_state', 'filter']];
-const catOf = (x: Task) => categoryOf(displayName(x), x.kind);
-const kindOf = (x: Task) => (x.meta as { kind?: string } | undefined)?.kind === 'video' ? 'video' : x.kind;
+export const STATE_GROUPS: [string, string, TaskState[]][] = [['downloading', 'stateDownloading', ['downloading', 'metadata', 'checking']], ['queued', 'stateQueued', ['queued']], ['paused', 'statePaused', ['paused']], ['seeding', 'stateSeeding', ['seeding']], ['done', 'stateDone', ['done']], ['failed', 'stateFailed', ['failed']]];
+export const KINDS: [string, string, string][] = [['torrent', 'kindTorrent', 'magnet'], ['http', 'kindHttp', 'link'], ['video', 'kindVideo', 'film'], ['debrid', 'kindDebrid', 'cloud']];
+export const SIZES: [string, string, (n: number) => boolean][] = [['s', 'sizeSmall', (n) => n > 0 && n < 100 * 1048576], ['m', 'sizeMedium', (n) => n >= 100 * 1048576 && n < 1073741824], ['l', 'sizeLarge', (n) => n >= 1073741824]];
+export const catOf = (x: Task) => categoryOf(displayName(x), x.kind);
+export const kindOf = (x: Task) => (x.meta as { kind?: string } | undefined)?.kind === 'video' ? 'video' : x.kind;
 const ACTIVE: TaskState[] = ['downloading', 'metadata', 'checking', 'queued', 'seeding'];
 
 /** How many filters are in force (for the badge on the options button). */
@@ -61,42 +60,11 @@ export function groupOf(x: Task, g: DlGroup): { key: string; label: string } | n
     const label = diff === 0 ? t('dayToday') : diff === 1 ? t('dayYesterday') : diff < 7 ? t('dayThisWeek') : diff < 31 ? t('dayThisMonth') : new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(d);
     return { key: diff < 7 ? `d${Math.min(diff, 2)}` : diff < 31 ? 'm' : `${d.getFullYear()}-${d.getMonth()}`, label };
   }
+  // (A show: its AniList or IMDb id — the episodes of one series together, a film on its own; the rest under «Other».)
+  if (g === 'show') { const m = x.meta; const id = m?.anilistId ? `a${m.anilistId}` : m?.imdbId ? `i${m.imdbId}` : ''; return id ? { key: id, label: m?.title || displayName(x) } : { key: 'other', label: t('dlGroupOther') }; }
   return null;
 }
-
-/** The sheet: Filter · Sort · Display. `changed` redraws the list behind it as each option is touched. */
-export function downloadsOptionsSheet(tasks: Task[], changed: () => void, tab: 'filter' | 'sort' | 'display' = 'filter'): void {
-  const sh = openSheet(t('dlOptions'), t('close'));
-  const tabs = h('div', { class: 'segmented lib-sheet-tabs' }); const panel = h('div', { class: 'lib-sheet-panel' });
-  const draw = (which: typeof tab) => {
-    tabs.replaceChildren(...(['filter', 'sort', 'display'] as const).map((id) => h('button', { type: 'button', 'aria-pressed': String(id === which), onclick: () => draw(id) }, t(id === 'filter' ? 'filters' : id === 'sort' ? 'sortBy' : 'displayMode'))));
-    panel.replaceChildren();
-    const row = (label: string, on: boolean, click: () => void, ic?: string, trail?: string) => h('button', { type: 'button', class: 'lib-opt' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { click(); draw(which); changed(); } }, ic ? icon(ic) : h('span', { class: 'lib-opt-check' }, on ? icon('check') : null), h('span', { class: 'grow' }, label), trail ? h('small', null, trail) : null);
-    const toggleIn = (key: 'states' | 'kinds' | 'cats' | 'sizes', id: string) => { const p = dlPrefs(); const cur = new Set(p[key]); if (cur.has(id)) cur.delete(id); else cur.add(id); setDl({ [key]: [...cur] }); };
-    const count = (f: (x: Task) => boolean) => String(tasks.filter(f).length);
-    const p = dlPrefs();
-    if (which === 'filter') {
-      panel.append(h('h4', null, t('dlState')));
-      for (const [id, label, st] of STATE_GROUPS) if (tasks.some((x) => st.includes(x.state)) || p.states.includes(id)) panel.append(row(t(label as 'stateDone'), p.states.includes(id), () => toggleIn('states', id), undefined, count((x) => st.includes(x.state))));
-      const kinds = KINDS.filter(([id]) => tasks.some((x) => kindOf(x) === id) || p.kinds.includes(id));
-      if (kinds.length > 1) { panel.append(h('h4', null, t('dlKind'))); for (const [id, label, ic] of kinds) panel.append(row(t(label as 'kindTorrent'), p.kinds.includes(id), () => toggleIn('kinds', id), p.kinds.includes(id) ? 'check' : ic, count((x) => kindOf(x) === id))); }
-      const cats = allCategories().filter((c) => tasks.some((x) => catOf(x).id === c.id) || p.cats.includes(c.id));
-      if (cats.length > 1) { panel.append(h('h4', null, t('dlCategory'))); for (const c of cats) panel.append(row(categoryName(c), p.cats.includes(c.id), () => toggleIn('cats', c.id), p.cats.includes(c.id) ? 'check' : c.icon, count((x) => catOf(x).id === c.id))); }
-      panel.append(h('h4', null, t('dlSize'))); for (const [id, label, ok] of SIZES) panel.append(row(t(label as 'sizeSmall'), p.sizes.includes(id), () => toggleIn('sizes', id), undefined, count((x) => ok(x.total || 0))));
-      if (activeFilters(p)) panel.append(h('button', { type: 'button', class: 'btn tonal small', onclick: () => { setDl({ states: [], kinds: [], cats: [], sizes: [] }); draw(which); changed(); } }, icon('close'), t('clearFilters')));
-    } else if (which === 'sort') {
-      const cur = getSettings().sort as DlSort;
-      for (const [id, label, ic] of SORTS) panel.append(row(t(label as 'sort_added'), cur === id, () => { if (cur === id) setDl({ desc: !p.desc }); else { updateSettings({ sort: id as 'added' }); setDl({ desc: id !== 'name' && id !== 'eta' && id !== 'queue' }); } }, cur === id ? 'sort' : ic, cur === id ? (p.desc ? t('sortDescending') : t('sortAscending')) : undefined));
-      panel.append(row(t('dlActiveFirst'), p.activeFirst, () => setDl({ activeFirst: !p.activeFirst })));
-      panel.append(h('p', { class: 'hint' }, t('sortDirHint')));
-    } else {
-      panel.append(h('h4', null, t('displayMode')));
-      for (const [id, label] of [['comfortable', t('lookComfortable')], ['compact', t('lookCompact')], ['minimal', t('dlLookMinimal')]] as [DlLook, string][]) panel.append(row(label, p.look === id, () => setDl({ look: id })));
-      panel.append(h('h4', null, t('dlGroupBy')));
-      for (const [id, label] of [['none', t('dlGroupNone')], ['state', t('dlState')], ['category', t('dlCategory')], ['day', t('dlGroupDay')]] as [DlGroup, string][]) panel.append(row(label, p.group === id, () => setDl({ group: id })));
-      panel.append(h('h4', null, t('dlShow')));
-      for (const [k, label] of [['speed', t('dlShowSpeed')], ['eta', t('dlShowEta')], ['size', t('dlShowSize')], ['peers', t('dlShowPeers')]] as [keyof DlPrefs['show'], string][]) panel.append(row(label, p.show[k], () => setDl({ show: { ...p.show, [k]: !p.show[k] } })));
-    }
-  };
-  sh.body.append(tabs, panel); draw(tab);
-}
+/** The page of the show a download belongs to (an anime's, a series' or a film's), or null. */
+export const showRoute = (m: Task['meta']): string | null => m?.anilistId ? `/anime/${m.anilistId}` : m?.imdbId ? `/tv/${m.season === undefined ? 'movie' : 'series'}/${encodeURIComponent(m.imdbId)}${m.season ? `?s=${m.season}` : ''}` : null;
+/** The sheet, loaded on its first tap. */
+export const downloadsOptionsSheet = (...a: Parameters<typeof import('./downloadsSheet').downloadsOptionsSheet>): void => { void import('./downloadsSheet').then((m) => m.downloadsOptionsSheet(...a)); };

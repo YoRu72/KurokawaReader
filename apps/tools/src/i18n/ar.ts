@@ -450,7 +450,7 @@ export const ar: Partial<Strings> = {
   torrentProxy: "التورنت عبر الوسيط", torrentProxyHint: "الوسيط المعيَّن في «الاتصال»، للأقران والمتتبِّعات أيضًا.", bindIface: "واجهة الشبكة", bindIfaceHint: "اقصر التورنت على واجهة واحدة (واجهة VPN مثل tun0 وwg0)، فلا يخرج شيء إن انقطعت.", bindAny: "أيّ واجهة", anonymousMode: "الوضع المجهول", anonymousHint: "يُخفي عن الأقران والمتتبِّعات ما يدلّ على التطبيق.",
   usageTitle: "ما تشغله التنزيلات", usageDownloads: "التنزيلات كلها", usageFree: "المساحة الحرّة", usagePacks: "حزم الإضافات",
   reviewPicks: "راجِع الاختيارات قبل الإضافة", reviewUnsure: "غير مؤكَّد", reviewChange: "غيِّر", reviewFinding: "يُبحث عن إصدارات كل حلقة…", reviewAdd: "أضِف ({n})", reviewCountdown: "الاختيارات كلها واضحة: تُضاف بعد {n} ث (اضغط القائمة للإيقاف).",
-  navTv: "أفلام ومسلسلات", tvAddWatchlist: "أضف إلى قائمة المشاهدة", tvAddedWl: "أُضيف إلى قائمة المشاهدة", tvAutoAdded: "{title}: أُضيفت م{s} ح{e}", tvBestHint: "بحسب الجودة والتفضيل في الإعدادات ← أفلام ومسلسلات", tvCached: "في السحابة", tvCachedOn: "في السحابة على {service}",tvCast: "التمثيل", tvDirector: "الإخراج", tvDiscover: "اكتشف", tvFilm: "فيلم", tvFilmsPl: "أفلام", tvFollow: "تابِع", tvFollowHint: "تُنزَّل الحلقات الجديدة وحدها حين تصدر، من هذه فصاعدًا، بهذه الجودة.", tvInWatchlist: "في قائمة المشاهدة", tvPack: "حزمة", tvRemovedWl: "أُزيل من قائمة المشاهدة", tvSearchHint: "ابحث عن أفلام ومسلسلات", tvSeason: "الموسم", tvSeasonN: "الموسم {n}", tvSeasonSeen: "شوهد الموسم", tvSeries: "مسلسل", tvSeriesPl: "مسلسلات", tvSpecials: "الحلقات الخاصة", tvTrailer: "الإعلان", tvWatch: "شاهد", tvWatchlist: "قائمة المشاهدة", tvWatchlistEmpty: "قائمة المشاهدة فارغة: أضف الأفلام والمسلسلات من صفحاتها.",
+  navTv: "أفلام ومسلسلات", tvAddWatchlist: "أضف إلى قائمة المشاهدة", tvAddedWl: "أُضيف إلى قائمة المشاهدة", tvAutoAdded: "{title}: أُضيفت م{s} ح{e}", tvCached: "في السحابة", tvCachedOn: "في السحابة على {service}",tvCast: "التمثيل", tvDirector: "الإخراج", tvDiscover: "اكتشف", tvFilm: "فيلم", tvFilmsPl: "أفلام", tvFollow: "تابِع", tvFollowHint: "تُنزَّل الحلقات الجديدة وحدها حين تصدر، من هذه فصاعدًا، بهذه الجودة.", tvInWatchlist: "في قائمة المشاهدة", tvPack: "حزمة", tvRemovedWl: "أُزيل من قائمة المشاهدة", tvSearchHint: "ابحث عن أفلام ومسلسلات", tvSeason: "الموسم", tvSeasonN: "الموسم {n}", tvSeasonSeen: "شوهد الموسم", tvSeries: "مسلسل", tvSeriesPl: "مسلسلات", tvSpecials: "الحلقات الخاصة", tvTrailer: "الإعلان", tvWatch: "شاهد", tvWatchlist: "قائمة المشاهدة", tvWatchlistEmpty: "قائمة المشاهدة فارغة: أضف الأفلام والمسلسلات من صفحاتها.",
   tvSettingsHint: "تأتي الأفلام والمسلسلات من إضافة الفهرس، وتورنتاتها من إضافة المصادر بهذه الخيارات.", tvProviders: "المواقع", tvSort: "الترتيب", tvSortQualitySize: "الجودة ثم الحجم", tvSortQuality: "الجودة", tvLeaveOut: "استبعِد", tvLanguage: "لغة أولًا", tvLanguageHint: "تُقدَّم الإصدارات بهذه اللغة.", tvUseDebrid: "استعمل مفتاح إضافة Debrid", tvUseDebridHint: "تعود الروابط محلولةً إلى تنزيلات مباشرة.", tvCustom: "إعداد إضافة المصادر", tvCustomHint: "الصق العنوان الذي تعطيه صفحة إعداده لتستعمله كما هو.", tvFollowed: "المسلسلات المتابَعة",
   pickHint: "في هذا الإصدار ملفات عدّة، وقد عُلِّم ما تريده منها؛ فغيِّره كما تشاء.", pickFilesTitle: "اختر الملفات", pickExtra: "مُلحَق", pickSub: "ترجمة", pickThisEp: "الحلقة {n} وحدها", pickTheseEps: "هذه الحلقات", pickEpisodes: "الحلقات وحدها", pickAll: "تحديد الكل", pickNone: "إلغاء تحديد الكل", pickRange: "اختر", pickNoList: "تعذّرت قراءة قائمة الملفات (لم يُجِب أحد من الأقران)، ويمكن تنزيل الإصدار كاملًا.", pickWhole: "نزّله كاملًا", pickNoneChosen: "لم يُختَر أيّ ملف.",
   swipeTabs: "التنقّل بين الأقسام بالسحب",
@@ -6117,4 +6117,20 @@ export const ar: Partial<Strings> = {
   apNoFavStudios: "لا استوديوهات مفضّلة بعد",
   apNoFavHint: "انقر القلب في صفحته على AniList لإضافته.",
   // (/AniList profiles)
+  // (DL3) Downloads by show, folder chip, nav count, season pack, download while watching
+  dlGroupShow: "العمل",
+  dlGroupOther: "غير ذلك",
+  dlGoToShow: "اذهب إلى العمل",
+  dlSavingTo: "الحفظ في {folder}",
+  dlSavingToTitle: "الحفظ في",
+  dlFolderDefault: "المجلد الافتراضي",
+  dlSeeAll: "عرض الكل",
+  sdlSeasonN: "الموسم · {n}",
+  dlShowEps: "الحلقات: {n}",
+  offlineHasDownloads: "تنزيلاتك تعمل دون اتصال.",
+  plDownload: "نزّل هذا الفيديو",
+  plDownloadHint: "يُحفظ في تنزيلاتك لتشاهده دون اتصال.",
+  plDownloadPrep: "يُجهَّز التنزيل",
+  plDownloadPct: "يُنزَّل {p}%",
+  // (DL3) END
 };

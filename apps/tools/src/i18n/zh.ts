@@ -276,7 +276,7 @@ export const zh: Partial<Strings> = {
   torrentProxy: "种子也走代理", torrentProxyHint: "“连接”中设置的代理，也用于节点和 Tracker。", bindIface: "网络接口", bindIfaceHint: "把种子限定在一个接口（VPN 的 tun0、wg0…）；断开时不发出任何流量。", bindAny: "任意", anonymousMode: "匿名模式", anonymousHint: "向节点和 Tracker 透露更少的应用信息。",
   usageTitle: "下载占用", usageDownloads: "全部下载", usageFree: "可用空间", usagePacks: "附加组件包",
   reviewPicks: "添加前检查所选", reviewUnsure: "不确定", reviewChange: "更换", reviewFinding: "正在查找每集的版本…", reviewAdd: "添加 {n}", reviewCountdown: "所选都很明确：{n} 秒后添加（点列表可停止）。",
-  navTv: "影视", tvAddWatchlist: "加入待看", tvAddedWl: "已加入待看", tvAutoAdded: "{title}：已添加 S{s}E{e}", tvBestHint: "按 设置 → 影视 中的画质与偏好", tvCached: "云端已有", tvCachedOn: "{service} 云端已有",tvCast: "演员", tvDirector: "导演", tvDiscover: "发现", tvFilm: "电影", tvFilmsPl: "电影", tvFollow: "追剧", tvFollowHint: "新剧集上线后自动下载，从这一集起，按此画质。", tvInWatchlist: "已在待看", tvPack: "合集", tvRemovedWl: "已移出待看", tvSearchHint: "搜索电影和剧集", tvSeason: "季", tvSeasonN: "第 {n} 季", tvSeasonSeen: "本季已看", tvSeries: "剧集", tvSeriesPl: "剧集", tvSpecials: "特别篇", tvTrailer: "预告片", tvWatch: "观看", tvWatchlist: "待看", tvWatchlistEmpty: "待看列表为空：在作品页面添加。",
+  navTv: "影视", tvAddWatchlist: "加入待看", tvAddedWl: "已加入待看", tvAutoAdded: "{title}：已添加 S{s}E{e}", tvCached: "云端已有", tvCachedOn: "{service} 云端已有",tvCast: "演员", tvDirector: "导演", tvDiscover: "发现", tvFilm: "电影", tvFilmsPl: "电影", tvFollow: "追剧", tvFollowHint: "新剧集上线后自动下载，从这一集起，按此画质。", tvInWatchlist: "已在待看", tvPack: "合集", tvRemovedWl: "已移出待看", tvSearchHint: "搜索电影和剧集", tvSeason: "季", tvSeasonN: "第 {n} 季", tvSeasonSeen: "本季已看", tvSeries: "剧集", tvSeriesPl: "剧集", tvSpecials: "特别篇", tvTrailer: "预告片", tvWatch: "观看", tvWatchlist: "待看", tvWatchlistEmpty: "待看列表为空：在作品页面添加。",
   tvSettingsHint: "电影和剧集来自目录附加组件，种子来自资源附加组件，按此设置获取。", tvProviders: "站点", tvSort: "排序", tvSortQualitySize: "画质再大小", tvSortQuality: "画质", tvLeaveOut: "排除", tvLanguage: "优先语言", tvLanguageHint: "此语言的版本排在前面。", tvUseDebrid: "使用 Debrid 附加组件的密钥", tvUseDebridHint: "链接会被解析为直接下载。", tvCustom: "资源附加组件配置", tvCustomHint: "粘贴其配置页给出的地址，原样使用。", tvFollowed: "已追的剧",
   swipeTabs: "滑动切换位置",
   swipeTabsHint: "横向滑动页面，切换到底部栏的下一个或上一个位置",
@@ -5052,4 +5052,20 @@ export const zh: Partial<Strings> = {
   apNoFavStudios: "暂无收藏的工作室",
   apNoFavHint: "在 AniList 的页面上点按爱心即可添加。",
   // (/AniList profiles)
+  // (DL3) Downloads by show, folder chip, nav count, season pack, download while watching
+  dlGroupShow: "作品",
+  dlGroupOther: "其他",
+  dlGoToShow: "前往作品",
+  dlSavingTo: "保存到 {folder}",
+  dlSavingToTitle: "保存到",
+  dlFolderDefault: "默认文件夹",
+  dlSeeAll: "查看全部",
+  sdlSeasonN: "整季 · {n}",
+  dlShowEps: "{n} 集",
+  offlineHasDownloads: "已下载的内容仍可播放。",
+  plDownload: "下载此视频",
+  plDownloadHint: "保存到下载中，无网络时也能观看。",
+  plDownloadPrep: "正在准备下载",
+  plDownloadPct: "正在下载 {p}%",
+  // (DL3) END
 };

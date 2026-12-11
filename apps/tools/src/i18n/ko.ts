@@ -276,7 +276,7 @@ export const ko: Partial<Strings> = {
   torrentProxy: "토렌트도 프록시로", torrentProxyHint: "“연결”의 프록시를 피어와 트래커에도 씁니다.", bindIface: "네트워크 인터페이스", bindIfaceHint: "토렌트를 하나(VPN의 tun0, wg0…)로 한정. 끊기면 아무것도 나가지 않습니다.", bindAny: "아무거나", anonymousMode: "익명 모드", anonymousHint: "피어와 트래커에 앱 정보를 덜 알립니다.",
   usageTitle: "다운로드 사용량", usageDownloads: "모든 다운로드", usageFree: "남은 공간", usagePacks: "부가 기능 팩",
   reviewPicks: "추가하기 전에 선택 확인", reviewUnsure: "불확실", reviewChange: "바꾸기", reviewFinding: "각 화의 릴리스를 찾는 중…", reviewAdd: "{n} 추가", reviewCountdown: "선택이 모두 확실합니다: {n}초 뒤 추가(목록을 누르면 멈춤).",
-  navTv: "TV·영화", tvAddWatchlist: "보관함에 추가", tvAddedWl: "보관함에 추가했습니다", tvAutoAdded: "{title}: S{s}E{e} 추가", tvBestHint: "설정 → TV·영화의 화질과 선호에 따라", tvCached: "클라우드에 있음", tvCachedOn: "{service} 클라우드에 있음",tvCast: "출연", tvDirector: "감독", tvDiscover: "둘러보기", tvFilm: "영화", tvFilmsPl: "영화", tvFollow: "팔로우", tvFollowHint: "새 에피소드가 나오면 이 화부터 이 화질로 자동으로 받습니다.", tvInWatchlist: "보관함에 있음", tvPack: "팩", tvRemovedWl: "보관함에서 뺐습니다", tvSearchHint: "영화와 시리즈 검색", tvSeason: "시즌", tvSeasonN: "시즌 {n}", tvSeasonSeen: "시즌 다 봄", tvSeries: "시리즈", tvSeriesPl: "시리즈", tvSpecials: "스페셜", tvTrailer: "예고편", tvWatch: "보기", tvWatchlist: "보관함", tvWatchlistEmpty: "보관함이 비어 있습니다: 작품 페이지에서 추가하세요.",
+  navTv: "TV·영화", tvAddWatchlist: "보관함에 추가", tvAddedWl: "보관함에 추가했습니다", tvAutoAdded: "{title}: S{s}E{e} 추가", tvCached: "클라우드에 있음", tvCachedOn: "{service} 클라우드에 있음",tvCast: "출연", tvDirector: "감독", tvDiscover: "둘러보기", tvFilm: "영화", tvFilmsPl: "영화", tvFollow: "팔로우", tvFollowHint: "새 에피소드가 나오면 이 화부터 이 화질로 자동으로 받습니다.", tvInWatchlist: "보관함에 있음", tvPack: "팩", tvRemovedWl: "보관함에서 뺐습니다", tvSearchHint: "영화와 시리즈 검색", tvSeason: "시즌", tvSeasonN: "시즌 {n}", tvSeasonSeen: "시즌 다 봄", tvSeries: "시리즈", tvSeriesPl: "시리즈", tvSpecials: "스페셜", tvTrailer: "예고편", tvWatch: "보기", tvWatchlist: "보관함", tvWatchlistEmpty: "보관함이 비어 있습니다: 작품 페이지에서 추가하세요.",
   tvSettingsHint: "영화와 시리즈는 카탈로그 부가 기능에서, 토렌트는 스트림 부가 기능에서 이 설정으로 옵니다.", tvProviders: "사이트", tvSort: "정렬", tvSortQualitySize: "화질 다음 크기", tvSortQuality: "화질", tvLeaveOut: "제외", tvLanguage: "우선 언어", tvLanguageHint: "이 언어 릴리스를 먼저 보여 줍니다.", tvUseDebrid: "Debrid 부가 기능 키 사용", tvUseDebridHint: "링크가 직접 다운로드로 풀려 돌아옵니다.", tvCustom: "스트림 부가 기능 설정", tvCustomHint: "설정 페이지가 주는 주소를 붙이면 그대로 씁니다.", tvFollowed: "팔로우한 시리즈",
   swipeTabs: "스와이프로 위치 전환",
   swipeTabsHint: "페이지를 옆으로 스와이프해 아래 막대의 다음 또는 이전 위치로 이동합니다",
@@ -5052,4 +5052,20 @@ export const ko: Partial<Strings> = {
   apNoFavStudios: "즐겨찾는 스튜디오가 아직 없습니다",
   apNoFavHint: "AniList 페이지에서 하트를 누르면 추가됩니다.",
   // (/AniList profiles)
+  // (DL3) Downloads by show, folder chip, nav count, season pack, download while watching
+  dlGroupShow: "작품",
+  dlGroupOther: "기타",
+  dlGoToShow: "작품으로 가기",
+  dlSavingTo: "저장 위치: {folder}",
+  dlSavingToTitle: "저장 위치",
+  dlFolderDefault: "기본 폴더",
+  dlSeeAll: "모두 보기",
+  sdlSeasonN: "시즌 · {n}",
+  dlShowEps: "{n}화",
+  offlineHasDownloads: "다운로드한 영상은 그대로 재생됩니다.",
+  plDownload: "이 영상 다운로드",
+  plDownloadHint: "다운로드에 저장되어 연결 없이도 볼 수 있습니다.",
+  plDownloadPrep: "다운로드 준비 중",
+  plDownloadPct: "다운로드 중 {p}%",
+  // (DL3) END
 };

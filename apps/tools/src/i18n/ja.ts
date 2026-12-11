@@ -276,7 +276,7 @@ export const ja: Partial<Strings> = {
   torrentProxy: "トレントもプロキシ経由", torrentProxyHint: "「接続」のプロキシをピアとトラッカーにも使います。", bindIface: "ネットワークインターフェース", bindIfaceHint: "トレントを1つ（VPNの tun0, wg0…）に限定。切れたら通信しません。", bindAny: "指定なし", anonymousMode: "匿名モード", anonymousHint: "ピアやトラッカーにアプリの情報をあまり送りません。",
   usageTitle: "ダウンロードの使用量", usageDownloads: "すべてのダウンロード", usageFree: "空き容量", usagePacks: "アドオンのパック",
   reviewPicks: "追加前に選択を確認", reviewUnsure: "不確か", reviewChange: "変更", reviewFinding: "各話のリリースを探しています…", reviewAdd: "{n} を追加", reviewCountdown: "すべて明確です：{n} 秒後に追加します（一覧を押すと停止）。",
-  navTv: "TV・映画", tvAddWatchlist: "ウォッチリストに追加", tvAddedWl: "ウォッチリストに追加しました", tvAutoAdded: "{title}: S{s}E{e} を追加", tvBestHint: "設定 → TV・映画 の画質と優先順位に従って", tvCached: "クラウドにあり", tvCachedOn: "{service} のクラウドにあり",tvCast: "出演", tvDirector: "監督", tvDiscover: "見つける", tvFilm: "映画", tvFilmsPl: "映画", tvFollow: "フォロー", tvFollowHint: "新しいエピソードが出たら、この話からこの画質で自動ダウンロードします。", tvInWatchlist: "ウォッチリストにあり", tvPack: "パック", tvRemovedWl: "ウォッチリストから外しました", tvSearchHint: "映画やシリーズを検索", tvSeason: "シーズン", tvSeasonN: "シーズン {n}", tvSeasonSeen: "シーズン視聴済み", tvSeries: "シリーズ", tvSeriesPl: "シリーズ", tvSpecials: "特別編", tvTrailer: "予告編", tvWatch: "視聴", tvWatchlist: "ウォッチリスト", tvWatchlistEmpty: "ウォッチリストは空です：作品ページから追加してください。",
+  navTv: "TV・映画", tvAddWatchlist: "ウォッチリストに追加", tvAddedWl: "ウォッチリストに追加しました", tvAutoAdded: "{title}: S{s}E{e} を追加", tvCached: "クラウドにあり", tvCachedOn: "{service} のクラウドにあり",tvCast: "出演", tvDirector: "監督", tvDiscover: "見つける", tvFilm: "映画", tvFilmsPl: "映画", tvFollow: "フォロー", tvFollowHint: "新しいエピソードが出たら、この話からこの画質で自動ダウンロードします。", tvInWatchlist: "ウォッチリストにあり", tvPack: "パック", tvRemovedWl: "ウォッチリストから外しました", tvSearchHint: "映画やシリーズを検索", tvSeason: "シーズン", tvSeasonN: "シーズン {n}", tvSeasonSeen: "シーズン視聴済み", tvSeries: "シリーズ", tvSeriesPl: "シリーズ", tvSpecials: "特別編", tvTrailer: "予告編", tvWatch: "視聴", tvWatchlist: "ウォッチリスト", tvWatchlistEmpty: "ウォッチリストは空です：作品ページから追加してください。",
   tvSettingsHint: "映画とシリーズはカタログのアドオン、トレントはストリームのアドオンから、この設定で取得します。", tvProviders: "サイト", tvSort: "並び順", tvSortQualitySize: "画質→サイズ", tvSortQuality: "画質", tvLeaveOut: "除外", tvLanguage: "優先言語", tvLanguageHint: "この言語のリリースを先に表示します。", tvUseDebrid: "Debrid アドオンのキーを使う", tvUseDebridHint: "リンクが直接ダウンロードに変換されます。", tvCustom: "ストリームアドオンの設定", tvCustomHint: "設定ページのアドレスを貼ると、そのまま使います。", tvFollowed: "フォロー中のシリーズ",
   swipeTabs: "スワイプで場所を切り替え",
   swipeTabsHint: "ページを横にスワイプして、下部バーの次または前の場所へ移動します",
@@ -5052,4 +5052,20 @@ export const ja: Partial<Strings> = {
   apNoFavStudios: "お気に入りのスタジオはまだありません",
   apNoFavHint: "AniList のページでハートをタップすると追加できます。",
   // (/AniList profiles)
+  // (DL3) Downloads by show, folder chip, nav count, season pack, download while watching
+  dlGroupShow: "作品",
+  dlGroupOther: "その他",
+  dlGoToShow: "作品ページへ",
+  dlSavingTo: "保存先: {folder}",
+  dlSavingToTitle: "保存先",
+  dlFolderDefault: "既定のフォルダー",
+  dlSeeAll: "すべて表示",
+  sdlSeasonN: "シーズン · {n}",
+  dlShowEps: "{n} 話",
+  offlineHasDownloads: "ダウンロード済みの動画はそのまま再生できます。",
+  plDownload: "この動画をダウンロード",
+  plDownloadHint: "ダウンロードに保存し、オフラインでも見られます。",
+  plDownloadPrep: "ダウンロードを準備中",
+  plDownloadPct: "ダウンロード中 {p}%",
+  // (DL3) END
 };
