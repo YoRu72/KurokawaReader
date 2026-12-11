@@ -2,14 +2,28 @@
 // when the connection comes back what was waiting is asked for again by itself (a forced refresh).
 import { h, icon } from './dom';
 import { t } from '../i18n';
+import { navigate, parseRoute, sectionOfRoute } from '../router';
+import { getEngine, isVideo } from '../engine';
 
 export const isOffline = (): boolean => typeof navigator !== 'undefined' && navigator.onLine === false;
 
-/** The offline card: «You are offline», one line of what happens next, and «Retry» (which asks again at once). */
+/** The offline card: «You are offline», one line of what happens next, and «Retry» (which asks again at once). With
+ *  finished videos among the downloads (D15, Harbor's offline banner): that they still play, and a way to them. */
 export function offlineCard(retry: () => void): HTMLElement {
-  return h('div', { class: 'kc-offline', role: 'status', 'data-state': 'offline' }, icon('wifi'),
-    h('div', { class: 'kc-offline-text' }, h('b', { dir: 'auto' }, t('offlineTitle')), h('span', { dir: 'auto' }, t('offlineHint'))),
+  const hint = h('span', { dir: 'auto' }, t('offlineHint'));
+  const card = h('div', { class: 'kc-offline', role: 'status', 'data-state': 'offline' }, icon('wifi'),
+    h('div', { class: 'kc-offline-text' }, h('b', { dir: 'auto' }, t('offlineTitle')), hint),
     h('button', { type: 'button', class: 'btn tonal kc-retry', onclick: retry }, icon('refresh'), t('offlineRetry')));
+  void hasPlayable().then((yes) => { if (!yes) return; hint.textContent = t('offlineHasDownloads'); card.append(h('button', { type: 'button', class: 'btn tonal kc-to-dl', 'data-act': 'downloads', onclick: () => navigate('/') }, icon('download'), t('navDownloads'))); });
+  return card;
+}
+/** Whether a finished video is among the downloads (what plays with no connection). */
+export async function hasPlayable(): Promise<boolean> {
+  try { return (await getEngine().list()).some((x) => x.state === 'done' && (isVideo(x.name) || x.files.some((f) => f.priority > 0 && isVideo(f.path)))); } catch { return false; }
+}
+/** Started with no connection on another page: the Downloads opened, once, when there is something there to play. */
+export async function offlineStart(): Promise<void> {
+  if (isOffline() && sectionOfRoute(parseRoute()) !== 'downloads' && (await hasPlayable())) navigate('/');
 }
 /** A failure that is not «offline»: the reason, and «Retry» when there is a way to ask again. */
 export function failCard(message: string, retry?: () => void): HTMLElement {
