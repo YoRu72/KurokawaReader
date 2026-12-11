@@ -9,6 +9,7 @@
 //    `$getUserPreference` — are shimmed).
 // Every provider is installed by the user from a repository URL (Settings → Anime), kept in IndexedDB, and
 // run with a timeout; results are sanitised the torrent-streaming app way (a 40/64-hex hash is required).
+import { nativePlatform } from '../native';
 import { db } from '../db';
 import { addonFetch, request } from '../http';
 import { getSettings, updateSettings } from '../settings';
@@ -310,7 +311,8 @@ export async function buildQuery(media: Anime, episode: number): Promise<AnimeQu
   const s = getSettings(); const ids = await idsOf(media.id).catch(() => ({} as Awaited<ReturnType<typeof idsOf>>));
   // (HEVC left out only where nothing here plays it: not on a computer (its graphics card, else ffmpeg's conversion),
   // not on a phone with mpv.)
-  const ex: string[] = []; try { const v = document.createElement('video'); if (!v.canPlayType('video/mp4; codecs="hvc1"') && !v.canPlayType('video/mp4; codecs="hev1"') && !window.kurokawaTools) { const { mpvAvailable } = await import('../player/mpv'); if (!(await mpvAvailable().catch(() => false))) ex.push('HEVC', 'x265', 'H.265'); } } catch { /* none */ }
+  // (Asked of the web view only where it is the player: the browser build; a phone asks mpv.)
+  const ex: string[] = []; try { const plat = nativePlatform(); if (plat === 'android') { const { mpvAvailable } = await import('../player/mpv'); if (!(await mpvAvailable().catch(() => false))) ex.push('HEVC', 'x265', 'H.265'); } else if (plat !== 'desktop') { const v = document.createElement('video'); if (!v.canPlayType('video/mp4; codecs="hvc1"') && !v.canPlayType('video/mp4; codecs="hev1"')) ex.push('HEVC', 'x265', 'H.265'); } } catch { /* none */ }
   return { media, anilistId: media.id, anidbAid: ids.anidb, kitsuId: ids.kitsu, imdbId: ids.imdb, tmdbId: ids.tmdb, tvdbId: ids.tvdb, titles: titlesOf(media), episode, episodeCount: media.episodes ?? undefined, resolution: s.animeQuality, exclusions: ex };
 }
 // (Some sources — the anime torrent index, the ElfHosted add-ons — take long to answer on a slow day.)

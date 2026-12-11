@@ -52,7 +52,8 @@ async function inApp(url: string, name: string, opts: PlayOpts): Promise<void> {
   if (!getSettings().addons.includes('player')) {
     // (Offered in the download card, with its ffmpeg; declined or offline: the system's own controls this time.)
     const { needAddon } = await import('../addons/need');
-    if (!(await needAddon('player', t('addonWhyPlayer')))) { bare(url, name, opts.task?.meta ?? opts.meta); return; }
+    // (Where mpv is the only player — Android, Windows —: another app plays it then, never the web view's.)
+    if (!(await needAddon('player', t('addonWhyPlayer')))) { const plat = nativePlatform(); if (plat === 'android' || plat === 'desktop') { if (!(await external(url, name, opts.localPath))) toast(t('stateFailed'), 'error'); return; } bare(url, name, opts.task?.meta ?? opts.meta); return; }
   }
   // (mpv is the player: on Android shipped in the APK, on Windows with the program. Its files missing or damaged there
   // are fetched again first (the repair pack), the card saying why; still not there, nothing plays and it is said — never
@@ -79,7 +80,7 @@ async function external(url: string, name: string, localPath?: string): Promise<
   } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
   return false;
 }
-/** The browser's own <video> (when the Player add-on cannot be fetched). */
+/** The browser's own <video> (when the Player add-on cannot be fetched): the browser build and the Linux dev shell only. */
 function bare(url: string, name: string, meta?: { anilistId?: number; episode?: number }): void {
   const video = h('video', { src: url, controls: true, autoplay: true, playsinline: true, class: 'kt-video' }) as HTMLVideoElement;
   const root = h('div', { class: 'player-view', role: 'dialog', 'aria-label': name },
