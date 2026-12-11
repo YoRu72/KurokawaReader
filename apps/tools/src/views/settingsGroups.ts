@@ -11,7 +11,7 @@ export const PLAYER_SUBS = ['appearance', 'layout', 'seekbar', 'gestures', 'cont
 export type PlayerSub = typeof PLAYER_SUBS[number];
 export const titleOf = (id: PlayerSub): string => t(({ appearance: 'ppAppearance', layout: 'ppLayout', seekbar: 'setSeekBar', gestures: 'setGesturesMouse', controls: 'ppControls', playback: 'ppPlayback', skipping: 'skipGroup', upnext: 'setUpNext', chapters: 'setChapters', subtitles: 'ppSubtitles', sound: 'ppAudio', decoding: 'setVideoDecoder', recovery: 'setRecoveryStats' } as const)[id]);
 /** Which sub-group a group of the player's own preferences goes into (by its first key: panel.ts's data-g). */
-export const subOfPanelGroup = (g: string): PlayerSub => (({ accent: 'appearance', bar: 'layout', seekStyle: 'seekbar', doubleTapSeek: 'gestures', controlsTimeout: 'controls', resume: 'playback', chapterMarks: 'chapters', autoSubs: 'subtitles', audioLangs: 'sound', hwdec: 'decoding', aspect: 'decoding', recoverBlack: 'recovery' } as Record<string, PlayerSub>)[g] ?? 'controls');
+export const subOfPanelGroup = (g: string): PlayerSub => (({ accent: 'appearance', bar: 'layout', seekStyle: 'seekbar', doubleTapSeek: 'gestures', controlsTimeout: 'controls', resume: 'playback', chapterMarks: 'chapters', subSize: 'subtitles', audioLangs: 'sound', hwdec: 'decoding', aspect: 'decoding', recoverBlack: 'recovery' } as Record<string, PlayerSub>)[g] ?? 'controls');
 
 export interface PlayerGroups { el: HTMLElement; add(id: PlayerSub, ...nodes: (Node | null | undefined)[]): void; open(id: PlayerSub): void; refresh(): void; filled(): PlayerSub[] }
 

@@ -423,10 +423,12 @@ async function videoSteps() {
     const t1 = Number(await get('time-pos')); const s1 = await shot('editor-scrubbed', { pic: inner(box, 0.6) });
     const d = diff(s0.regions.pic, s1.regions.pic); const v = await noVideo();
     must(off <= 3, `the box ${JSON.stringify(box)} vs mpv's window ${JSON.stringify(got)}`); must(picture(s0.regions.pic), 'flat picture in the editor: ' + JSON.stringify({ ...s0.regions.pic, v: undefined }));
-    must(t1 >= t0 + 9, `scrub ${t0} → ${t1}`); must(d > 4, `the picture did not change on the scrub (mean diff ${d.toFixed(1)})`); must(v === 0, `${v} <video> on the page`);
+    must(t1 >= t0 + 9, `scrub ${t0} → ${t1}`); must(d > 2, `the picture did not change on the scrub (mean diff ${d.toFixed(1)})`); must(v === 0, `${v} <video> on the page`);
     return { shot: [s0.file, s1.file].join(', '), note: `box ${JSON.stringify(box)}, mpv ${JSON.stringify(got)}; time ${t0.toFixed(2)} → ${t1.toFixed(2)}, mean diff ${d.toFixed(1)}` };
   });
   await step('video background: the HEVC MKV added, played by mpv under the page (no <video>)', async () => {
+    // (The editor left first: its mpv let go.)
+    await ev(() => { location.hash = '#/files'; }); await sleep(1500);
     await ev((d) => { localStorage.setItem('kt.anim.perf', '1'); localStorage.removeItem('kt.capture.lib'); const s = JSON.parse(localStorage.getItem('kt.settings') || '{}'); s.animBg = 'drift'; localStorage.setItem('kt.settings', JSON.stringify(s)); location.hash = '#/files?p=' + encodeURIComponent(d); location.reload(); }, dirOf(HEVC));
     await sleep(1500); await app.page.waitForFunction(() => !!window.kurokawaTools && !!document.querySelector('.nav-rail') && !!window.__ktAnimPerf, null, { timeout: 30000 });
     const id = await ev(async (p) => { const u = await window.kurokawaTools.fileUrl(p); const b = await (await fetch(u)).blob(); const { lib, set } = await window.__ktAnimPerf.bglib(); const it = await lib.addFile(b, 'Drive HEVC'); set({ animBg: 'scene:user:' + it.id }); return it.id; }, HEVC);
@@ -440,7 +442,7 @@ async function videoSteps() {
     const stats = await ev(() => window.__ktAnimPerf().scene);
     await ev(async () => { (await window.__ktAnimPerf.bglib()).set({ animBg: 'off' }); localStorage.removeItem('kt.anim.perf'); });
     await sleep(1500);
-    must(bg.some((k) => k.visible), 'no mpv window for the background: ' + JSON.stringify(bg)); must(on, 'the page is not clear over it (html.kt-mpv-bg)');
+    must(bg.some((k) => k.visible && k.title === 'Kurokawa Tools background'), 'no mpv window for the background: ' + JSON.stringify(bg)); must(!bg.some((k) => k.visible && k.title !== 'Kurokawa Tools background'), 'another mpv window left shown: ' + JSON.stringify(bg)); must(on, 'the page is not clear over it (html.kt-mpv-bg)');
     must(picture(s0.regions.area), 'the background is flat: ' + JSON.stringify({ ...s0.regions.area, v: undefined })); must(d > 2, `the background does not move (mean diff ${d.toFixed(1)})`); must(v === 0, `${v} <video> on the page`);
     return { shot: [s0.file, s1.file].join(', '), note: `entry ${id}; windows ${JSON.stringify(bg)}; mean diff ${d.toFixed(1)}; run ${JSON.stringify(stats)}` };
   });

@@ -72,8 +72,10 @@ export async function openBgMpv(it: BgItem, blob: Blob): Promise<BgMpv> {
       window.clearInterval(timer); timer = 0; if (want) { window.setTimeout(() => void grab(), 400); timer = window.setInterval(() => void grab(), GRAB_MS); }
     },
     speed: (k) => set('speed', String(k)), ground: (hex) => set('background-color', hex),
-    close: () => { if (dead) return; dead = true; window.clearInterval(timer); rects?.stop(); rects = null; c.still?.close(); c.still = null; html.classList.remove('kt-mpv-bg'); void d.mpvBg({ op: 'close' }).catch(() => undefined); },
+    close: () => { if (dead) return; dead = true; window.removeEventListener('pagehide', c.close); window.clearInterval(timer); rects?.stop(); rects = null; c.still?.close(); c.still = null; html.classList.remove('kt-mpv-bg'); void d.mpvBg({ op: 'close' }).catch(() => undefined); },
   };
   window.setTimeout(() => void grab(), 1200);
+  // (The page left — reloaded, closed —: mpv let go with it.)
+  window.addEventListener('pagehide', c.close);
   return c;
 }

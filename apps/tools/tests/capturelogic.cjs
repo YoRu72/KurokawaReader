@@ -7,7 +7,7 @@
 const esbuild = require('esbuild'); const path = require('node:path');
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else { fails++; console.log('FAIL ' + n + (x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); } };
 const src = path.join(__dirname, '..', 'src/capture');
-const entry = ['features', 'analyze', 'pick', 'naming', 'grid', 'assFallback', 'zip', 'recipe', 'allframes', 'library', 'scenemap', 'runcheck', 'keep'].map((m) => `export * from ${JSON.stringify(path.join(src, m))};`).join('\n') + `\nexport { scanArgs, frameArgs, readProbe, filterPath } from ${JSON.stringify(path.join(src, 'io'))};` + `\nexport * from ${JSON.stringify(path.join(src, '..', 'ui', 'progressText'))};`;
+const entry = ['features', 'analyze', 'pick', 'naming', 'grid', 'assFallback', 'zip', 'recipe', 'allframes', 'library', 'scenemap', 'runcheck', 'keep'].map((m) => `export * from ${JSON.stringify(path.join(src, m))};`).join('\n') + `\nexport { scanArgs, frameArgs, framesArgs, readProbe, filterPath, probeMemo } from ${JSON.stringify(path.join(src, 'io'))};` + `\nexport * from ${JSON.stringify(path.join(src, '..', 'ui', 'progressText'))};`;
 const out = esbuild.buildSync({ stdin: { contents: entry, resolveDir: src, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node' });
 const m = {}; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports = {}, require); const C = m.exports;
 
@@ -345,6 +345,11 @@ const fg = fa[fa.indexOf('-filter_complex') + 1];
 ok('subtitles drawn: libass first, -copyts, escaped Windows paths', fa.includes('-copyts') && fg.startsWith("[0:v:0]ass='C\\:/t/it\\'s.ass':fontsdir='C\\:/t/fonts':shaping=complex,split=2[s][t]") , fg);
 ok('still and tile from one decode', /\[o\]/.test(fg) && /scale=320:-2.*\[q\]/.test(fg) && fa.includes('libwebp') && fa[fa.length - 1] === 'C:\\t\\tile.jpg', fa);
 fa = C.frameArgs('/v/a.mkv', 1, { width: 0, format: 'jpg', quality: 80, tile: 240 }, 1920, '/t/t.jpg'); ok('tile only (preview)', fa.filter((x) => x === '-map').length === 1 && /scale=240/.test(fa[fa.indexOf('-filter_complex') + 1]));
+{ const sub = { assPath: '/t/a.ass', fontsDir: '/t/f' }; const one = C.frameArgs('/v/a.mkv', 5, { width: 1280, format: 'png', quality: 92, out: '/o/1.png', tile: 320, subs: sub }, 1920, '/t/q.jpg');
+  const two = C.framesArgs('/v/a.mkv', [{ t: 5, o: { width: 1280, format: 'png', quality: 92, out: '/o/1.png', tile: 320, subs: sub }, tileOut: '/t/q.jpg' }, { t: 9.25, o: { width: 1280, format: 'png', quality: 92, out: '/o/2.png', tile: 320, subs: sub }, tileOut: '/t/q2.jpg' }], 1920);
+  const g1 = one[one.indexOf('-filter_complex') + 1], g2 = two[two.indexOf('-filter_complex') + 1];
+  ok('frames: one input each, seeked as one frame is', two.filter((x) => x === '-i').length === 2 && two[two.indexOf('-ss') + 1] === '5.000' && two[two.lastIndexOf('-ss') + 1] === '9.250' && two.filter((x) => x === '-copyts').length === 1, two);
+  ok('frames: each leg the one-frame graph, its labels its own', g2.split(';[1:v:0]')[0] === g1.replace(/\[(s|t|o|q)\]/g, '[$10]') && g2.includes('[1:v:0]') && /\[o1\]/.test(g2) && two.filter((x) => x === '-map').length === 4 && two.includes('/o/2.png') && two.includes('/t/q2.jpg'), [g1, g2]); }
 const pr = C.readProbe({ streams: [{ index: 0, codec_type: 'video', codec_name: 'hevc', width: 1920, height: 1080, avg_frame_rate: '24000/1001' }, { index: 2, codec_type: 'subtitle', codec_name: 'ass' }, { index: 3, codec_type: 'attachment', tags: { filename: 'a/b.ttf', mimetype: 'application/x-truetype-font' } }, { index: 4, codec_type: 'attachment', tags: { filename: 'cover.jpg', mimetype: 'image/jpeg' } }], format: { duration: '1420.7' }, chapters: [{ start_time: '0', end_time: '90', tags: { title: 'OP' } }] });
 ok('probe read: size, rate, chapters, subtitle, fonts only', pr.width === 1920 && Math.abs(pr.fps - 23.976) < 0.01 && pr.chapters[0].title === 'OP' && pr.subs.length === 1 && pr.fonts.length === 1 && pr.fonts[0].filename === 'a_b.ttf', pr);
 
@@ -597,5 +602,15 @@ ok('preset removed', C.allPresets(C.removePreset(st, st.presets[0].id)).length =
   ok('nothing cached: nothing to clear', C.cachePlan(C.emptyLib(), { videos: {}, unsaved: 0, scans: 0 }).bytes === 0);
 }
 
-console.log(fails ? `capturelogic: ${fails} FAILED, ${passes} passed` : `capturelogic: all ${passes} passed`);
-process.exit(fails ? 1 : 0);
+/* ---------- the probe kept per file (path, size, time) ---------- */
+(async () => {
+  let asked = 0; let st = { exists: true, size: 10, mtime: 1000 }; let fail = false;
+  const pm = C.probeMemo(async () => { asked++; if (fail) throw new Error('x'); return { duration: 60, width: 1920 }; }, async () => st);
+  await pm('/v/a.mkv'); await pm('/v/a.mkv'); ok('probe: asked once for the same file', asked === 1, asked);
+  st = { exists: true, size: 10, mtime: 2000 }; await pm('/v/a.mkv'); ok('probe: a changed file is asked again', asked === 2, asked);
+  await pm('/v/b.mkv'); ok('probe: another file is its own', asked === 3, asked);
+  fail = true; st = { exists: true, size: 11, mtime: 1 }; await pm('/v/c.mkv').catch(() => null); fail = false; await pm('/v/c.mkv'); ok('probe: a failed answer is not kept', asked === 5, asked);
+  const nost = C.probeMemo(async () => { asked++; return { duration: 1, width: 1 }; }, async () => null); const n0 = asked; await nost('/v/d'); await nost('/v/d'); ok('probe: no size or time known: asked each time', asked === n0 + 2);
+  console.log(fails ? `capturelogic: ${fails} FAILED, ${passes} passed` : `capturelogic: all ${passes} passed`);
+  process.exit(fails ? 1 : 0);
+})();

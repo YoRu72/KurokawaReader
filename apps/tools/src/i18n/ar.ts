@@ -4697,6 +4697,7 @@ export const ar: Partial<Strings> = {
   capCopied: "جارٍ النسخ إلى المجلد المختار",
   capMakeGrid: "إنشاء شبكة",
   capNothingNew: "لا جديد: هذه اللحظات محفوظة من قبل",
+  capKeepAlive: "الالتقاط جارٍ",
   capSaveWhyAccess: "تعذّرت الكتابة في المجلد، فاختره من جديد",
   capSaveWhyMissing: "الملف لم يعد موجودًا",
   capSaveWhyUnknown: "لم يؤكّد المجلد حفظه",

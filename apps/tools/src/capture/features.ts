@@ -79,3 +79,14 @@ export function frameSample(t: number, gray: Uint8Array, w: number, h: number, r
   const [hi, lo] = phash(gray, w, h);
   return { t: Math.round(t * 1000) / 1000, luma: Math.round(meanLuma(gray) * 10) / 10, hash: [hi, lo], sharp: Math.round(sharpness(gray, w, h)), motion: Math.round(motion(gray, prev) * 100) / 100, color: rgb ? dominant(rgb) : [0, 0, 0], ...(rgb && rgbW ? { sig: colourSig(rgb, rgbW, Math.floor(rgb.length / 3 / rgbW)), skin: skinShare(rgb, rgbW, Math.floor(rgb.length / 3 / rgbW)) } : {}) };
 }
+
+/** One scanned chunk's frames turned into samples (`from`: its first frame's time), the frame before it given in
+ *  `prev`; the last frame handed back for the next chunk. The scan's worker and its fallback run this alike. */
+export function chunkSamples(g: { gray: Uint8Array; rgb: Uint8Array; count: number; w: number; h: number; cw: number; ch: number }, from: number, fps: number, prev: Uint8Array | null): { samples: Sample[]; prev: Uint8Array | null } {
+  const px = g.w * g.h, cx = g.cw * g.ch * 3; const samples: Sample[] = [];
+  for (let k = 0; k < g.count; k++) {
+    const gray = g.gray.subarray(k * px, (k + 1) * px);
+    samples.push(frameSample(from + k / fps, gray, g.w, g.h, g.rgb.subarray(k * cx, (k + 1) * cx), prev, g.cw)); prev = gray.slice();
+  }
+  return { samples, prev };
+}

@@ -1755,6 +1755,12 @@ public class KtPlugin extends Plugin {
         if (d == null) d = engine().defaultDir();
         JSObject r = new JSObject(); r.put("dir", d.getAbsolutePath()); call.resolve(r);
     }
+    /** Capture's runs kept going while the app is left (KtService.Capture): `on` with the notification's title, text and
+     *  how far (0–100), or off once the queue is empty. */
+    @PluginMethod public void captureKeepAlive(PluginCall call) {
+        KtService.Capture.set(getContext(), Boolean.TRUE.equals(call.getBoolean("on", false)), call.getString("title", ""), call.getString("text", ""), call.getInt("pct", 0), call.getString("channel", ""));
+        call.resolve();
+    }
     /** Tools 0.25.1 — Capture's working storage for results not saved yet (auto-save off): the app's private files
      *  (getFilesDir, never seen by the media scanner nor other apps), with a .nomedia as well. */
     @PluginMethod public void captureWorkDir(PluginCall call) {
