@@ -5,7 +5,7 @@
 //    file's own, never asked online — and not put in mpv's folder again (libass reads them from the file);
 // 4. none of those → reported missing, and only it is asked of the online sources.
 // Both detectors are checked: the player's (fontSources.resolveFor) and the download prefetch's (normalise.missingFor).
-// And the user's own subtitle font never replaces a styled file's fonts unless «In styled subtitles too» is on.
+// And the user's own subtitle font never replaces a styled file's fonts unless «Use my style» is chosen.
 const esbuild = require('esbuild'); const path = require('node:path');
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); };
 const load = async (entry, stubs = {}) => {
@@ -73,7 +73,7 @@ global.window = { addEventListener() {}, dispatchEvent() {} }; global.document =
   const E = await load('src/player/subEngine.ts');
   const o1 = E.fontOpenOptions('My Own Font', '/data/subfonts', false, false); const o2 = E.fontOpenOptions('My Own Font', '/data/subfonts', true, false);
   ok('styled file: no FontName override, system font provider on (installed fonts drawn as the file says)', !/FontName/.test(o1['sub-ass-style-overrides']) && o1['sub-font-provider'] === 'auto' && o1['sub-fonts-dir'] === '/data/subfonts', o1);
-  ok('«In styled subtitles too» on: only then every style takes the user\'s font', /FontName=My Own Font/.test(o2['sub-ass-style-overrides']), o2);
+  ok('«Use my style»: only then every style takes the user\'s font', /FontName=My Own Font/.test(o2['sub-ass-style-overrides']), o2);
 
   console.log(`fontsteps: ${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e); process.exit(1); });

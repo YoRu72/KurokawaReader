@@ -34,7 +34,7 @@ export const mpvExtra = (P: PlayerPrefs, opt: { softwareOnce?: boolean } = {}): 
     'sub-fps': String(subtitleFpsToMpvValue(cleanSubFps(P.subFps), null)) };
   // (A1: the phone's subtitle style before the file loads — the same rows written live, subtitles.ts applySubStyle.)
   if (!desk) for (const [k, v] of phoneStyleRows(P)) o[k] = typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v);
-  else o['sub-pos'] = String(Math.max(0, Math.min(150, Math.round(P.subPos ?? 100))));
+  else { o['sub-pos'] = String(Math.max(0, Math.min(150, Math.round(P.subPos ?? 100)))); o['sub-ass-override'] = subPrefs().assMode; }
   // (The reader's own mpv.conf lines, «key=value», last — they win over the choices above; comments and blanks skipped.)
   // (Only names the phone's mpv takes at open — mpvOptions.ts MPV_OPEN_OPTIONS —: any other is dropped here, not sent.)
   for (const line of (P.mpvConf ?? '').split('\n')) { const l = line.trim(); if (!l || l.startsWith('#')) continue; const i = l.indexOf('='); if (i <= 0) { o[l] = 'yes'; continue; } o[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
@@ -42,10 +42,10 @@ export const mpvExtra = (P: PlayerPrefs, opt: { softwareOnce?: boolean } = {}): 
   return desk && o['video-sync'] ? { ...openOptionsOnly(o, false), 'video-sync': o['video-sync'] } : openOptionsOnly(o, !desk);
 };
 /** (A1) The phone's subtitle style as mpv's rows: the shared look (assStyle.ts) and the phone's own (subStyle.ts). */
-export function phoneStyleRows(P: PlayerPrefs, o: { sdh?: boolean } = {}): [string, string | number | boolean][] {
+export function phoneStyleRows(P: PlayerPrefs, o: { sdh?: boolean; assScale?: number | null } = {}): [string, string | number | boolean][] {
   const sp = subPrefs();
   return [
-    ...mpvSubProps({ size: P.subSize, pos: P.subPos, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, background: P.subBackground, bgOpacity: P.subBgOpacity / 100, bold: P.subBold, italic: P.subItalic, font: '', align: sp.align }, sp.assStyle, { sdh: !!o.sdh, plainAss: !!P.mpvAssPlain }),
+    ...mpvSubProps({ size: P.subSize, pos: P.subPos, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, background: P.subBackground, bgOpacity: P.subBgOpacity / 100, bold: P.subBold, italic: P.subItalic, font: '', align: sp.align }, sp.assMode, { sdh: !!o.sdh, assScale: o.assScale }),
     ...phoneRows({ subPos: P.subPos, subForceLtr: !!P.subForceLtr, subCodepage: P.subCodepage ?? '', align: sp.align, spacing: sp.spacing }),
     ...secondRows(sp.second, P.subPos, P.subSize),
   ];

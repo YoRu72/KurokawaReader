@@ -217,6 +217,14 @@
     mpvAudioDevices: function () { return call('kt_mpv_audio_devices'); },
     mpvLog: function () { return call('kt_mpv_log'); },
     mpvRect: function (o) { return call('kt_mpv_rect', { o: obj(o) }); },
+    /* mpvBox({ left, top, width, height, clipLeft, clipTop, clipWidth, clipHeight, radius, show, cssViewW, cssViewH }) —
+       an mpv opened with options.box: its window over the page on that box (Capture's editor); mpvStill({ path, px, at?,
+       meta? }) → { url, w?, h?, duration? } — one frame of a file, no window (Files, Capture's clips, episodes);
+       mpvBg({ op: 'open', path, options } | { op: 'set', name, value } | { op: 'rect', cssLeft… } | { op: 'frame', format }
+       | { op: 'close' } | { op: 'file', id, ext, size, offset?, b64? }) — the app's background video (mpvwin/bg.rs). */
+    mpvBox: function (o) { return call('kt_mpv_box', { o: obj(o) }); },
+    mpvStill: function (o) { return call('kt_mpv_still', { o: obj(o) }); },
+    mpvBg: function (o) { return call('kt_mpv_bg', { o: obj(o) }); },
     onMpv: function (cb) { return subscribe('kt:mpv', cb); },
     /* picture in picture (src-tauri/src/mpvwin/pip.rs): mpvPipEnter({ w, h }) — mpv's window into a small floating one,
        on top of every program; mpvPipExit({ show }) — back in the main window (show: the main window to the front);

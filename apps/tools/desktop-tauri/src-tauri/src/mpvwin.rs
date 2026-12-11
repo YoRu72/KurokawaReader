@@ -186,6 +186,61 @@ pub async fn kt_mpv_rect(app: AppHandle, o: Value) -> Result<(), String> {
     }
 }
 
+/// (A box of the page — Capture's editor —) { left, top, width, height, clipLeft, clipTop, clipWidth, clipHeight,
+/// radius, show, cssViewW, cssViewH }: mpv's window over the page there (mpvwin/win.rs place_box).
+#[tauri::command]
+pub async fn kt_mpv_box(app: AppHandle, o: Value) -> Result<(), String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::mpv_box(&app, &o)
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        let _ = (app, o);
+        Ok(())
+    }
+}
+
+/// { path, px, at?, meta? } → { url, w?, h?, duration? }: one frame of a video file, with no window (mpvwin/still.rs).
+#[tauri::command]
+pub async fn kt_mpv_still(app: AppHandle, o: Value) -> Result<Value, String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::still::still(&app, &o).await
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        let _ = (app, o);
+        Err("mpv: Windows only".into())
+    }
+}
+
+/// The app's background video (mpvwin/bg.rs): { op: open | set | rect | frame | close | file, ... } → per op.
+#[tauri::command]
+pub async fn kt_mpv_bg(app: AppHandle, o: Value) -> Result<Value, String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        use imp::{bg, still};
+        match o.get("op").and_then(|v| v.as_str()).unwrap_or("") {
+            "open" => bg::open(app, o).await.map(|_| Value::Null),
+            "set" => bg::set(&o).map(|_| Value::Null),
+            "rect" => bg::rect(&app, &o).map(|_| Value::Null),
+            "frame" => bg::frame(&o).await,
+            "close" => {
+                bg::close(&app);
+                Ok(Value::Null)
+            }
+            "file" => still::bg_file(&app, &o),
+            op => Err(format!("unknown op {}", op)),
+        }
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        let _ = (app, o);
+        Err("mpv: Windows only".into())
+    }
+}
+
 /// { w, h } (the picture's size) — picture in picture: mpv's window moved into a small floating window, on top of every
 /// program (mpvwin/pip.rs); the page told { event: "pip", on: true }.
 #[tauri::command]

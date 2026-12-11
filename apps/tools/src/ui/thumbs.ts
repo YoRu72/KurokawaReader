@@ -58,8 +58,11 @@ export function placeImg(box: HTMLElement, url: string): void {
 }
 
 /* ---------- a computer's pictures, drawn here ---------- */
-const IMG_RE = /\.(jpe?g|png|webp|gif|bmp|avif|ico)$/i; const VID_RE = /\.(mp4|m4v|webm|mov|mkv|ogv)$/i;
+// (A video: drawn here through a <video> in the browser build and the Linux dev shell; on Windows mpv's own frame —
+// ui/videoStill.ts —, which reads every container mpv plays.)
+const IMG_RE = /\.(jpe?g|png|webp|gif|bmp|avif|ico)$/i; const VID_RE = /\.(mp4|m4v|webm|mov|mkv|ogv|avi|ts|m2ts|mts|wmv|flv|3gp)$/i;
 export const pcThumbable = (name: string): boolean => IMG_RE.test(name) || VID_RE.test(name);
+export const pcVideo = (name: string): boolean => VID_RE.test(name);
 const toUrl = (c: HTMLCanvasElement): string | null => { try { return c.toDataURL('image/jpeg', 0.78); } catch { return null; } };
 function fit(w: number, hh: number, px: number): [number, number] { const k = Math.min(1, px / Math.max(1, Math.min(w, hh))); return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(hh * k))]; }
 /** A picture (its first frame, for a GIF) or a video's frame from `src` (a file's address), as a small JPEG. */
