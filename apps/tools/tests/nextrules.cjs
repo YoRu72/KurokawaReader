@@ -139,8 +139,8 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
     ok(`${tag}: the card small (≤ 400 px wide, ≤ a third of the height), at the end side, its X ≥ ${kind === 'pc' ? 40 : 48} px`, geo.hh <= 0.34 && geo.w <= 401 && (ar ? geo.l < geo.r : geo.r < geo.l) && geo.xh >= (kind === 'pc' ? 40 : 48) && geo.xw >= (kind === 'pc' ? 40 : 48), geo);
     await p.$eval('.kt-next-close', (b) => b.click()); await sleep(300);
     ok(`${tag}: its X closes it; the player stays, nothing starts`, !(await card(p)) && !!(await p.$('.kt-player video.kt-video')) && !(await p.$('.kt-start')));
-    if (lang === 'en') { // (Closed: the controls' «Next episode» button is still there.)
-      const nb = await p.evaluate((nm) => [...document.querySelectorAll('.kt-bottom button')].some((b) => b.getAttribute('aria-label') === nm && !b.hidden), 'Next episode');
+    if (lang === 'en') { // (Closed: the controls' «Next episode» button is still there — on a phone in the centre group.)
+      const nb = await p.evaluate((nm) => [...document.querySelectorAll('.kt-bottom button, .kt-ctr button')].some((b) => b.getAttribute('aria-label') === nm && !b.hidden), 'Next episode');
       ok(`${tag}: …the controls' «Next episode» button left for the next one`, nb); }
     await ctx.close();
   }
