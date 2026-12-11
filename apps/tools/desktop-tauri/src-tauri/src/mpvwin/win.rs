@@ -371,7 +371,69 @@ fn find_mpv_children(parent: isize) -> (Vec<isize>, Vec<(isize, String, String)>
     unsafe {
         let _ = EnumChildWindows(Some(HWND(parent as *mut c_void)), Some(enum_proc), LPARAM(state_ptr as isize));
     }
+    // (The background video's window — bg.rs — is never the player's.)
+    let bg: Vec<isize> = state.all_classes.iter().filter(|(h, _, t)| super::bg::is_bg(*h, t)).map(|x| x.0).collect();
+    state.mpv_hwnds.retain(|h| !bg.contains(h));
     (state.mpv_hwnds, state.all_classes)
+}
+
+/// Every mpv window inside `parent` — the background's too (bg.rs tells its own by the one that was not there before).
+pub fn mpv_windows(parent: isize) -> Vec<isize> {
+    find_mpv_children(parent).1.into_iter().filter(|(_, c, t)| c == "mpv" || c.starts_with("mpv ") || (c.is_empty() && t.starts_with(TITLE))).map(|x| x.0).collect()
+}
+
+/// (bg.rs) A window put under the page on the page's rectangle (None: the whole client area), or hidden.
+pub fn place_under(app: &AppHandle, hwnd: isize, css: Option<MpvGeometry>, show: bool) {
+    use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, SetWindowPos, HWND_BOTTOM, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW};
+    let Some(parent) = main_wid(app) else { return };
+    let target = HWND(hwnd as *mut c_void);
+    unsafe {
+        if !show {
+            let _ = SetWindowPos(target, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW);
+            return;
+        }
+        let mut rc = RECT::default();
+        let _ = GetClientRect(HWND(parent as *mut c_void), &mut rc);
+        let (cw, ch) = (rc.right.max(1), rc.bottom.max(1));
+        let (x, y, w, h) = match css {
+            Some(g) => rules::native_pixels(&g, cw, ch),
+            None => (0, 0, cw as u32, ch as u32),
+        };
+        let _ = SetWindowPos(target, Some(HWND_BOTTOM), x, y, w as i32, h as i32, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    }
+}
+
+/// (A box of the page — Capture's editor —) mpv's child OVER the page on the box's place, cut to its visible part and
+/// its rounded corners; hidden when it does not show (a sheet over it, the box off the screen) or before the first word.
+pub fn place_box(app: &AppHandle, b: Option<super::BoxPlace>) -> Result<(), String> {
+    use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
+    use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, SetWindowPos, HWND_TOP, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW};
+    let parent = main_wid(app).ok_or_else(|| "main window missing".to_string())?;
+    let found = find_mpv_children(parent).0;
+    let first = *found.first().ok_or_else(|| "Native video window is not ready".to_string())?;
+    let target = HWND(first as *mut c_void);
+    reset_position();
+    let mut rc = RECT::default();
+    let _ = unsafe { GetClientRect(HWND(parent as *mut c_void), &mut rc) };
+    let (cw, ch) = (rc.right.max(1), rc.bottom.max(1));
+    let shown = b.filter(|b| b.show && b.clip.css_width > 1.0 && b.clip.css_height > 1.0);
+    unsafe {
+        let Some(b) = shown else {
+            let _ = SetWindowPos(target, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW);
+            return Ok(());
+        };
+        let (x, y, w, h) = rules::native_pixels(&b.rect, cw, ch);
+        let (cx, cy, cw2, ch2) = rules::native_pixels(&b.clip, cw, ch);
+        let k = if b.rect.css_view_w > 0.0 { cw as f64 / b.rect.css_view_w } else { 1.0 };
+        let r = (b.radius * k * 2.0).round() as i32;
+        let (l, t) = (cx - x, cy - y);
+        let rgn = CreateRoundRectRgn(l, t, l + cw2 as i32 + 1, t + ch2 as i32 + 1, r, r);
+        SetWindowPos(target, Some(HWND_TOP), x, y, w as i32, h as i32, SWP_NOACTIVATE | SWP_SHOWWINDOW).map_err(|e| format!("SetWindowPos: {}", e))?;
+        let _ = SetWindowRgn(target, Some(rgn), true);
+    }
+    Ok(())
 }
 
 /// mpv's child under the page, on the page's rectangle (None: the whole client area), see-through to input.

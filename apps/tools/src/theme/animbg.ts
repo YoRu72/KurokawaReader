@@ -326,6 +326,7 @@ const PANELS = '.nav-rail,.topbar,.dl-status,.card,.task-card,.video-row,.video-
 const CSS_ID = 'kt-animbg-css';
 const CSS = `html.abg body{background:transparent}html.abg{background:var(--th-ground,var(--md-surface))}
 #kt-animbg{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;contain:strict}
+html.kt-mpv-bg,html.kt-mpv-bg body{background:transparent!important}html.kt-mpv-bg body::before{display:none!important}
 .abg-canvas{position:absolute;inset:-16px;width:calc(100% + 32px);height:calc(100% + 32px);display:block;will-change:transform}
 .abg-grain{position:absolute;inset:0;background-size:96px 96px;pointer-events:none}
 html.abg-scene :is(${PANELS}):not([data-abg-bare]){background-image:linear-gradient(rgb(var(--abg-g) / var(--abg-p,var(--abg-p0,0))),rgb(var(--abg-g) / var(--abg-p,var(--abg-p0,0))))!important}
@@ -536,8 +537,13 @@ class Inst {
   /** The engine and the scene fetched (lazily); on any failure, «drift» from then on. */
   async loadScene(id: string): Promise<void> {
     try {
-      const run: Run = id.startsWith('user:') ? await import('./bgRun').then((m) => m.openUserBg(id.slice(5))) : await import('./sceneHost').then((m) => m.openScene(id, this.seed));
+      const run: Run = id.startsWith('user:') ? await import('./bgRun').then((m) => m.openUserBg(id.slice(5), this.global)) : await import('./sceneHost').then((m) => m.openScene(id, this.seed));
       if (this.dead) { run.free(); return; }
+      // (A video of the reader's own on Windows: mpv's picture under the page — the canvas made see-through, the place kept.)
+      if ('clear' in run && run.clear) {
+        const c = document.createElement('canvas'); c.className = 'abg-canvas'; c.setAttribute('aria-hidden', 'true'); this.canvas.replaceWith(c); this.canvas = c; this.g = c.getContext('2d');
+        run.mount(this.host);
+      }
       run.trapAfter = trapAfter(); run.thumb = this.art;
       // (Mounted for the page or a preview: the reader's own background playing as the gate says from its first frame.)
       if (this.global) { run.dom = sceneDom; run.onScrim = (sc) => applyScrim(sc, run.veil); }

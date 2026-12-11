@@ -372,7 +372,7 @@ jobs:
         env: { KT_DRIVE_WIPE: '1' }
         run: |
           export KT_PW_DIR="$RUNNER_TEMP/pw"
-          node apps/tools/tests/drive/mpvwin.mjs --exe "$RUNNER_TEMP/KurokawaTools-windows-test/Kurokawa Tools.exe" --media "$RUNNER_TEMP/media/test.mp4" --ass "$RUNNER_TEMP/media/test.ass" \
+          node apps/tools/tests/drive/mpvwin.mjs --exe "$RUNNER_TEMP/KurokawaTools-windows-test/Kurokawa Tools.exe" --media "$RUNNER_TEMP/media/test.mp4" --ass "$RUNNER_TEMP/media/test.ass" --hevc "$RUNNER_TEMP/media/test-hevc.mkv" \
             --out "$RUNNER_TEMP/windrive" --phase all --fonts "$RUNNER_TEMP/media/fonts" --pack-exe "$RUNNER_TEMP/packtest/kurokawa-tools.exe" --pack apps/tools/desktop/out
       - name: Summary
         if: always()

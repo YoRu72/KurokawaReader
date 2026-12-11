@@ -4,7 +4,8 @@
 // moving or deleting the original breaks nothing — after its caps are checked from its header (a small file can claim a
 // huge picture) and it is decoded once: a still re-encoded within a 3840×2400 box (its EXIF turn and colour profile
 // baked in, its metadata dropped), a moving picture kept as it is (drawn frame by frame under the background's pause
-// gate), a video kept as it is (played muted through a <video> element only). Its few colours are read once, here, from
+// gate), a video kept as it is (played muted through a <video> element only; on Windows checked and played by mpv —
+// ui/videoStill.ts, theme/bgMpv.ts —, never the web view's). Its few colours are read once, here, from
 // a small copy (a video: from four frames), for «Match the app's colours to the background».
 // The list itself lives in the settings (animBgLib: cleaned on every read, never trusted; it travels in a backup, the
 // files do not — a restored entry whose file is not here is shown as missing). Loaded on first use only.
@@ -239,9 +240,30 @@ function once(el: HTMLMediaElement, ev: string, ms: number): Promise<void> {
     el.addEventListener(ev, onOk); el.addEventListener('error', onErr);
   });
 }
+/** The caps a video's size and length must meet. */
+function videoCaps(w: number, h: number, dur: number): void {
+  if (!w || !h) throw new BgError('decode');
+  if (w * h > VID_MAX_PX || w > SIDE_MAX || h > SIDE_MAX) throw new BgError('tooBig');
+  if (!Number.isFinite(dur) || dur > VID_MAX_SEC) throw new BgError('tooLong');
+  if (dur < 0.5) throw new BgError('tooShort');
+}
+/** (Windows) The same through mpv: a copy on disk for it, four of its frames (the first with the size and length). */
+async function prepareVideoMpv(blob: Blob, type: string): Promise<Prepared> {
+  const [{ bgFile }, S] = await Promise.all([import('./bgMpv'), import('../ui/videoStill')]);
+  let path: string; try { path = await bgFile('import', type, blob); } catch { throw new BgError('decode'); }
+  const px: number[] = []; let thumb: Blob | null = null; let w = 0, h = 0, dur = NaN;
+  for (const f of [10, 35, 60, 85]) {
+    const r = await S.videoFrameMeta(path, 640, `${f}%`); if (!r) throw new BgError('decode');
+    if (!thumb) { w = r.w; h = r.h; dur = r.duration; videoCaps(w, h, dur); }
+    let bmp: ImageBitmap; try { bmp = await createImageBitmap(await (await fetch(r.url)).blob()); } catch { throw new BgError('decode'); }
+    try { sample(bmp, bmp.width, bmp.height, px); if (!thumb) thumb = await thumbOf(bmp, bmp.width, bmp.height); } finally { bmp.close(); }
+  }
+  return { kind: 'video', type, file: blob.type === type ? blob : new Blob([blob], { type }), thumb: thumb!, w, h, dur, pal: swatchesOf(new Uint8ClampedArray(px)) };
+}
 /** A video checked (its size, length and first frames, through a <video> element, muted) and made ready to keep. */
 async function prepareVideo(blob: Blob, type: string): Promise<Prepared> {
   if (blob.size > VID_MAX_IN) throw new BgError('tooLarge');
+  if ((await import('../ui/videoStill')).mpvOnly()) return prepareVideoMpv(blob, type);
   const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.playsInline = true;
   const url = URL.createObjectURL(blob);
   try {
@@ -249,10 +271,7 @@ async function prepareVideo(blob: Blob, type: string): Promise<Prepared> {
     // (A recorder's WebM says no length until it is sought far past its end.)
     if (!Number.isFinite(v.duration)) { const p = once(v, 'durationchange', META_MS); v.currentTime = 1e7; await p.catch(() => undefined); }
     const dur = v.duration, w = v.videoWidth, h = v.videoHeight;
-    if (!w || !h) throw new BgError('decode');
-    if (w * h > VID_MAX_PX || w > SIDE_MAX || h > SIDE_MAX) throw new BgError('tooBig');
-    if (!Number.isFinite(dur) || dur > VID_MAX_SEC) throw new BgError('tooLong');
-    if (dur < 0.5) throw new BgError('tooShort');
+    videoCaps(w, h, dur);
     // (Four frames for the colours; the first of them for its small picture.)
     const px: number[] = []; let thumb: Blob | null = null;
     for (const f of [0.1, 0.35, 0.6, 0.85]) {
@@ -321,7 +340,9 @@ export async function sweep(): Promise<void> {
   const keep = new Set(libItems().map((x) => x.id)); const left: string[] = [];
   for (const id of trash()) {
     if (keep.has(id) || timers.has(id) || adding.has(id)) { if (!keep.has(id)) left.push(id); continue; }
-    try { await db.deleteFile(fileKey(id)); await db.deleteFile(thumbKey(id)); thumbs.delete(id); } catch { left.push(id); }
+    try { await db.deleteFile(fileKey(id)); await db.deleteFile(thumbKey(id)); thumbs.delete(id); } catch { left.push(id); continue; }
+    // (Windows: mpv's copy of it on disk too.)
+    if ((await import('../ui/videoStill')).mpvOnly()) (await import('./bgMpv')).dropBgFile(id);
   }
   keepTrash(left);
 }
