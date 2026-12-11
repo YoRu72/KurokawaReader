@@ -93,9 +93,10 @@ const serve = () => http.createServer((req, res) => {
   // Line by line, and the two-tap sync.
   await seek(1.2); await p.waitForTimeout(100); await p.keyboard.press('Control+ArrowRight'); await p.waitForTimeout(150);
   const tl = await T(); console.log('next line at', tl.toFixed(2)); check('Ctrl+→ goes to the next subtitle line', Math.abs(tl - 5) < 0.2);
-  await p.keyboard.press('Shift+H'); await seek(6); await p.waitForTimeout(80); await p.keyboard.press('Shift+J'); await p.waitForTimeout(150);
-  const flashText = await p.$eval('.kt-flash', (e) => e.textContent); console.log('sync:', flashText);
-  check('heard, then shown: the delay is the difference', /-1\.00/.test(flashText) || /−1\.00/.test(flashText));
+  // (S6: Shift+J — the guided live sync's card; Shift+H — the line on screen heard now; Escape puts back what was there.)
+  await p.keyboard.press('Shift+J'); await p.waitForTimeout(300);
+  check('Shift+J: the guided live sync opens', !!(await p.$('.kt-player .pcx-ls')));
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200); check('…Escape closes it', !(await p.$('.kt-player .pcx-ls')));
   // Seek-bar previews.
   const bar = await p.$eval('.kt-seek', (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height / 2 }; });
   await p.evaluate(() => document.querySelector('.kt-player').classList.remove('hide-ui'));
@@ -228,7 +229,7 @@ const serve = () => http.createServer((req, res) => {
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
     await p.evaluate(() => { window.__ffOn = false; });
   }
-  check('no page errors', !errors.length);
+  check('no page errors', !errors.length); if (errors.length) console.log('page errors:', errors.slice(0, 5));
   await br.close(); web.close(); fs.rmSync(MEDIA, { recursive: true, force: true });
   if (errors.length) { console.log('errors', errors); process.exit(1); } console.log('all passed');
 })().catch((e) => { console.error(e); process.exit(1); });
