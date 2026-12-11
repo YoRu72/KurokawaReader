@@ -12,7 +12,8 @@
 // «1st/2nd choice», a name not found noted); each episode's list grouped by group with the source named; no source
 // installed → the add-ons page. Also: «Season» beside «Batch» opens it; no group named in advance, the ones found as
 // chips (tap adds to the order); a reason line on every card and one «Recommended»; the smart card's size equal to the
-// total; every card row whole on a computer; a season from two groups said plainly; groups learned and forgotten.
+// total; every card row whole on a computer; a season from two groups said plainly; groups learned and forgotten;
+// «Season» counting what is still to fetch, and off as «Season downloaded» once every aired episode is here.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const A = require('./uiaudit.cjs');
 const LANG = process.argv[2] === 'ar' ? 'ar' : 'en';
@@ -67,8 +68,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       localStorage.setItem('kt.anime.epseason', JSON.stringify({ [ID]: { at: Date.now(), off: 48, season: 3 } }));
       window.__added = [];
       const task = (o) => ({ id: `t${window.__added.length}`, kind: 'torrent', name: 'x', source: o.source, dir: '/d', state: 'metadata', done: 0, total: 0, downSpeed: 0, upSpeed: 0, files: [], addedAt: Date.now(), meta: o.meta });
-      if (window.kurokawaTools) { const k = window.kurokawaTools; window.kurokawaTools = new Proxy(k, { get: (t, x) => (x === 'add' ? async (o) => { window.__added.push(o); return task(o); } : t[x]) }); }
-      const C = window.Capacitor; if (C) { const k = C.Plugins.KurokawaTools; C.Plugins.KurokawaTools = new Proxy(k, { get: (t, x) => (x === 'add' ? async (o) => { window.__added.push(o); return { task: task(o) }; } : t[x]) }); }
+      // (The downloads here: none, unless a check puts some in sessionStorage — «Season downloaded» below.)
+      const had = () => JSON.parse(sessionStorage.getItem('sp-had') || '[]');
+      if (window.kurokawaTools) { const k = window.kurokawaTools; window.kurokawaTools = new Proxy(k, { get: (t, x) => (x === 'add' ? async (o) => { window.__added.push(o); return task(o); } : x === 'list' ? async () => had() : t[x]) }); }
+      const C = window.Capacitor; if (C) { const k = C.Plugins.KurokawaTools; C.Plugins.KurokawaTools = new Proxy(k, { get: (t, x) => (x === 'add' ? async (o) => { window.__added.push(o); return { task: task(o) }; } : x === 'list' ? async () => ({ tasks: had() }) : t[x]) }); }
     }, [ID, SOURCES]);
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     const shot = async (n) => { if (!SHOTS) return; await p.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove())); await sleep(250); await p.screenshot({ path: path.join(SHOTS, `sp-${n}-${kind}-${LANG}.png`) }); };
@@ -86,6 +89,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const sb = await p.evaluate(() => { const b = document.querySelector('.anime-episodes .card-head .sp-season-btn'); const prev = b?.previousElementSibling; const r = b?.getBoundingClientRect(), q = prev?.getBoundingClientRect();
       return { has: !!b, afterBatch: !!prev && prev.classList.contains('tonal') && !!prev.querySelector('svg'), sameRow: !!r && !!q && Math.abs(r.top - q.top) < 4, side: r && q ? (document.documentElement.dir === 'rtl' ? r.right <= q.left + 1 : r.left >= q.right - 1) : false, one: document.querySelectorAll('.anime-episodes .card-head .sp-season-btn').length === 1 }; });
     ok(`${tag}: a «Season» button right after «Batch», same row${LANG === 'ar' ? ', mirrored' : ''}`, sb.has && sb.afterBatch && sb.sameRow && sb.side && sb.one, sb);
+    await settle(() => /\d/.test(document.querySelector('.anime-episodes .sp-season-btn')?.textContent ?? ''), 8000);
+    { const txt = digits(await p.textContent('.anime-episodes .sp-season-btn')); ok(`${tag}: «Season» counts what is still to fetch (10)`, /10/.test(txt) && !(await p.$eval('.anime-episodes .sp-season-btn', (b) => b.disabled)), txt); }
     if (SHOTS) { await p.evaluate(() => document.querySelector('.anime-episodes .card-head').scrollIntoView({ block: 'center' })); await sleep(300); await p.screenshot({ path: path.join(SHOTS, `sp-titlerow-${kind}-${LANG}.png`) }); }
     // ---------- searching ----------
     let free; net.hold = new Promise((r) => { free = r; });
@@ -216,6 +221,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await shot('nosource');
     await p.click('.sp-empty .sp-addons');
     ok(`${tag}: … which opens the add-ons page`, await settle(() => location.hash.startsWith('#/settings/addons'), 8000));
+    // ---------- every aired episode here: «Season downloaded», off ----------
+    await p.evaluate((ID) => { const name = (n) => `[Grp] Kusuriya no Hitorigoto 3rd Season - ${String(n).padStart(2, '0')} [1080p].mkv`; sessionStorage.setItem('sp-had', JSON.stringify(Array.from({ length: 10 }, (_, i) => ({ id: `h${i}`, kind: 'torrent', name: name(i + 1), source: { magnet: 'magnet:?xt=urn:btih:' + String(i).repeat(40) }, dir: '/d', state: 'done', done: 1e9, total: 1e9, downSpeed: 0, upSpeed: 0, addedAt: Date.now(), files: [{ index: 0, path: name(i + 1), size: 1e9, done: 1e9, priority: 1 }], meta: { anilistId: ID, title: 'Kusuriya no Hitorigoto 3rd Season', episode: i + 1 } })))); }, ID);
+    await p.evaluate((ID) => { location.hash = `#/anime/${ID}`; }, ID); await p.reload(); await settle(() => !!document.querySelector('.anime-episodes .sp-season-btn:disabled'), 20000);
+    { const b = await p.$eval('.anime-episodes .sp-season-btn', (e) => ({ off: e.disabled, text: e.textContent })).catch(async () => ({ none: await p.evaluate(() => [location.hash, document.querySelector('.anime-episodes .card-head')?.innerText ?? document.body.innerText.slice(0, 300)]) })); ok(`${tag}: all here → «Season downloaded», off`, !!b && b.off && b.text === (LANG === 'ar' ? 'نُزِّل الموسم' : 'Season downloaded'), b); }
+    if (SHOTS) { await p.evaluate(() => document.querySelector('.anime-episodes .card-head').scrollIntoView({ block: 'center' })); await sleep(300); await p.screenshot({ path: path.join(SHOTS, `sp-titlerow-done-${kind}-${LANG}.png`) }); }
     ok(`${tag}: no page errors`, !errs.length, errs.slice(0, 3));
     await ctx.close();
   }

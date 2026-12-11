@@ -325,7 +325,9 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
       h('button', { type: 'button', class: 'btn text small subs-btn', onclick: () => void import('./subPackSheet').then((m) => m.packSheet({ key: `al:${a!.id}`, title: titleOf(a!), anilistId: a!.id, lengths: list ? { '': list } : undefined })) }, icon('subtitles'), t('navSubs')),
       // (Batch and Season kept side by side, wrapping together.)
       h('span', { class: 'ep-dl-pair' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => torrentSheet(a!, 0) }, icon('magnet'), a.format === 'MOVIE' ? t('animeFindTorrents') : t('animeBatch')),
-        a.format === 'MOVIE' || airedCount < 1 ? null : h('button', { type: 'button', class: 'btn tonal small sp-season-btn', onclick: openSeason }, icon('calendar'), t('sdlSeasonBtn'))),
+        // (With what is still to fetch counted, as Harbor's menu has it; off, «Season downloaded», when nothing is.)
+        a.format === 'MOVIE' || airedCount < 1 ? null : ix && !missing.length ? h('button', { type: 'button', class: 'btn tonal small sp-season-btn', disabled: true }, icon('check'), t('sdlAllHave'))
+          : h('button', { type: 'button', class: 'btn tonal small sp-season-btn', onclick: openSeason }, icon('calendar'), ix ? t('sdlSeasonN', { n: localDigits(missing.length) }) : t('sdlSeasonBtn'))),
       a.format === 'MOVIE' || !list ? null : epMenuButton(() => dlMenu(), !!rule?.enabled)),
       summary,
       filters, ...(rangeChips ? [rangeChips] : []), listBox, extras, ...(!list ? [h('p', { class: 'hint' }, t('animeNotYet'))] : []));
