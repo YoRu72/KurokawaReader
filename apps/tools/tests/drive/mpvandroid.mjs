@@ -10,7 +10,7 @@
 //   Node 22 (its WebSocket: raw CDP on the page's own target — a web view refuses Playwright's browser-wide attach,
 //   «Browser context management is not supported»). Writes <out>/results.json, summary.md, the pictures,
 //   mpv.log (mpv's lines as the page heard them), drive.log. Exit 1 when a required step failed.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -232,7 +232,10 @@ async function tapSel(sel) {
   // (What the page has under that point, said in the log when it is not the element meant.)
   const hit = await ev(([s, x, y]) => { const e = document.elementFromPoint(x, y); const t = document.querySelector(s); return !e ? 'nothing' : t && (t === e || t.contains(e)) ? '' : `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 60)}`; }, [sel, r.left + r.width / 2, r.top + r.height / 2]);
   if (hit) log(`   tap ${sel}: ${hit} is on top of it`);
-  const s = toScreen(r); tap(s.x + s.w / 2, s.y + s.h / 2); return s;
+  // (A sheet still sliding in, a page still laying out: the box read until it holds still.)
+  let r2 = r; for (let i = 0; i < 12; i++) { await sleep(150); const n = await cssRect(sel); if (n && r2 && Math.abs(n.left - r2.left) < 0.5 && Math.abs(n.top - r2.top) < 0.5 && Math.abs(n.width - r2.width) < 0.5) break; r2 = n; }
+  must(r2, 'nothing to tap: ' + sel);
+  const s = toScreen(r2); tap(s.x + s.w / 2, s.y + s.h / 2); return s;
 }
 /** A tool of the player's: its button in the row, or else in the tools grid (the row's last button) — real taps. */
 async function tapTool(id) {
@@ -258,7 +261,10 @@ function touchDev() {
   if (touch !== undefined) return touch; touch = null;
   try {
     const out = sh('getevent -p'); const blocks = out.split(/add device \d+: /).slice(1);
-    for (const b of blocks) { const dev = b.split('\n')[0].trim(); const mx = b.match(/0035\s*:\s*value \d+, min (\d+), max (\d+)/), my = b.match(/0036\s*:\s*value \d+, min (\d+), max (\d+)/); if (mx && my) { touch = { dev, mx: +mx[2], my: +my[2] }; break; } }
+    // (An emulator has a touchscreen per possible display; the main display's is «…multi_touch_1», else the first.)
+    const all = [];
+    for (const b of blocks) { const dev = b.split('\n')[0].trim(); const name = (b.match(/name:\s*"([^"]*)"/) || [])[1] || ''; const mx = b.match(/0035\s*:\s*value \d+, min (\d+), max (\d+)/), my = b.match(/0036\s*:\s*value \d+, min (\d+), max (\d+)/); if (mx && my) all.push({ dev, name, mx: +mx[2], my: +my[2], n: Number((name.match(/(\d+)$/) || [])[1] ?? 99) }); }
+    all.sort((a, b) => a.n - b.n); touch = all[0] || null;
   } catch { /* none */ }
   log('   touchscreen: ' + JSON.stringify(touch)); return touch;
 }
@@ -476,7 +482,7 @@ async function main() {
   // 10. the floating window
   await step('10 floating window (PiP, the row\'s button): Android\'s pinned window plays the picture; back to the app', async () => {
     if (!(await mpvOn())) await openVideo();
-    const from = await tapTool('pip');
+    await setPause(false); const from = await tapTool('pip');
     const pin = await until(() => { const d = sh('dumpsys activity activities'); return /mode=pinned|windowingMode=pinned/.test(d) ? d : null; }, 8000);
     if (!pin) { const s = await shot('pip-refused'); return { ok: null, shot: s.file, note: 'no pinned window on this emulator image (toasts ' + JSON.stringify(await takeToasts()) + ')' }; }
     const i = pin.search(/mode=pinned|windowingMode=pinned/); const m = pin.slice(i, i + 3000).match(/Rect\((\d+), (\d+) - (\d+), (\d+)\)/);
@@ -497,13 +503,15 @@ async function main() {
     const p0 = await get('pause'); await tapAt(0.5, 0.45); await sleep(500);
     const shown = await ev(() => { const e = document.querySelector('.kt-slideunlock'); return !!e && !e.hidden; }); const s = await shot('locked-slider'); const p1 = await get('pause');
     must(shown, 'no «Slide to unlock» after a tap'); must(p0 === p1, `a tap while locked changed pause ${p0} → ${p1}`);
-    // (The track hides 2 s after the last touch: shown again by a tap, its knob read and swiped at once.)
-    await tapAt(0.5, 0.45); await sleep(300);
+    // (The track hides 2 s after the last touch: shown again by a tap — once it has hidden —, its knob read and swiped
+    // at once, the picture taken while the finger slides.)
+    await until(() => ev(() => !!document.querySelector('.kt-slideunlock')?.hidden), 4000); await tapAt(0.5, 0.45); await sleep(350);
     const k = await cssRect('.kt-su-knob'), tr = await cssRect('.kt-slideunlock'); must(k && tr, 'the track hid before the swipe'); const ks = toScreen(k), ts = toScreen(tr);
-    sh(`input swipe ${Math.round(ks.x + ks.w / 2)} ${Math.round(ks.y + ks.h / 2)} ${Math.round(ts.x + ts.w - 6)} ${Math.round(ks.y + ks.h / 2)} 900`); await sleep(900);
+    const sw = new Promise((res) => { const c = spawn('adb', ['shell', `input swipe ${Math.round(ks.x + ks.w / 2)} ${Math.round(ks.y + ks.h / 2)} ${Math.round(ts.x + ts.w - 6)} ${Math.round(ks.y + ks.h / 2)} 1500`]); c.on('exit', res); c.on('error', res); });
+    await sleep(700); const sm = await shot('unlock-sliding'); await sw; await sleep(700);
     const unlocked = await ev(() => !document.querySelector('.kt-player').classList.contains('locked')); const s2 = await shot('unlocked');
     must(unlocked, 'still locked after the swipe');
-    return { shot: `${s.file}, ${s2.file}`, note: `pause unchanged by the tap (${p0}); swipe ${Math.round(ks.x + ks.w / 2)} → ${Math.round(ts.x + ts.w - 6)} px` };
+    return { shot: `${s.file}, ${sm.file}, ${s2.file}`, note: `pause unchanged by the tap (${p0}); swipe ${Math.round(ks.x + ks.w / 2)} → ${Math.round(ts.x + ts.w - 6)} px` };
   });
 
   // 13. close and open again, three times; then the app itself stopped and started
