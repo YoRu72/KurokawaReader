@@ -42,8 +42,8 @@ export interface CaptureIO {
 }
 
 type FfRun = (o: { id: string; args: string[] }) => Promise<{ code: number; log: string }>;
-type Desk = { ffmpeg: FfRun; ffmpegCancel(id: string): Promise<void>; ffprobe(p: string): Promise<unknown>; ffmpegAvailable?(): Promise<{ ok: boolean; why?: string }>; writeTemp(n: string, t: string): Promise<string>; writeTempBytes(o: { name: string; b64: string; sub?: string }): Promise<string>; readFile(p: string): Promise<ArrayBuffer>; removeFile(p: string): Promise<unknown>; deletePath?(p: string): Promise<unknown>; filesMkdir(o: { path: string }): Promise<{ ok: boolean; path: string }>; filesRename(o: { path: string; name: string }): Promise<{ ok: boolean; path: string }>; listDir(p: string): Promise<unknown>; openPath(p: string): Promise<unknown>; defaultDir(): Promise<unknown>; pickDir(): Promise<unknown> };
-type Plug = { ffmpeg(o: { id: string; args: string[] }): Promise<{ code: number; log: string }>; ffmpegCancel(o: { id: string }): Promise<void>; ffprobe(o: { path: string }): Promise<{ json: string }>; writeTemp(o: { name: string; text: string }): Promise<{ path: string }>; writeTempBytes(o: { name: string; b64: string; sub?: string }): Promise<{ path: string }>; uriRead(o: { path: string; offset?: number; max?: number }): Promise<{ b64: string; size: number; whole: boolean }>; uriWrite(o: { path: string; b64: string }): Promise<unknown>; deletePath(o: { path: string }): Promise<unknown>; filesMkdir(o: { path: string }): Promise<unknown>; filesRename(o: { path: string; name: string }): Promise<{ path?: string }>; filesList(o: { path: string }): Promise<unknown>; openWith?(o: { path: string; mime: string; title: string }): Promise<void>; mediaScan?(o: { path: string }): Promise<void>; pickDir(): Promise<{ dir: string }>; clipsDir(): Promise<{ dir: string }> };
+type Desk = { ffmpeg: FfRun; ffmpegCancel(id: string): Promise<void>; ffprobe(p: string): Promise<unknown>; ffmpegAvailable?(): Promise<{ ok: boolean; why?: string }>; writeTemp(n: string, t: string): Promise<string>; writeTempBytes(o: { name: string; b64: string; sub?: string }): Promise<string>; readFile(p: string): Promise<ArrayBuffer>; removeFile(p: string): Promise<unknown>; deletePath?(p: string): Promise<unknown>; filesMkdir(o: { path: string }): Promise<{ ok: boolean; path: string }>; filesRename(o: { path: string; name: string }): Promise<{ ok: boolean; path: string }>; listDir(p: string): Promise<unknown>; filesStat?(o: { path: string }): Promise<Stat>; openPath(p: string): Promise<unknown>; defaultDir(): Promise<unknown>; pickDir(): Promise<unknown> };
+type Plug = { ffmpeg(o: { id: string; args: string[] }): Promise<{ code: number; log: string }>; ffmpegCancel(o: { id: string }): Promise<void>; ffprobe(o: { path: string }): Promise<{ json: string }>; writeTemp(o: { name: string; text: string }): Promise<{ path: string }>; writeTempBytes(o: { name: string; b64: string; sub?: string }): Promise<{ path: string }>; uriRead(o: { path: string; offset?: number; max?: number }): Promise<{ b64: string; size: number; whole: boolean }>; uriWrite(o: { path: string; b64: string }): Promise<unknown>; deletePath(o: { path: string }): Promise<unknown>; filesMkdir(o: { path: string }): Promise<unknown>; filesRename(o: { path: string; name: string }): Promise<{ path?: string }>; filesList(o: { path: string }): Promise<unknown>; filesStat?(o: { path: string }): Promise<Stat>; openWith?(o: { path: string; mime: string; title: string }): Promise<void>; mediaScan?(o: { path: string }): Promise<void>; pickDir(): Promise<{ dir: string }>; clipsDir(): Promise<{ dir: string }> };
 const desk = (): Desk | null => { const d = window.kurokawaTools as unknown as Partial<Desk> | undefined; return d?.ffmpeg && d.readFile ? (d as Desk) : null; };
 const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null; return p?.ffmpeg ? p : null; };
 
@@ -93,10 +93,27 @@ export function frameArgs(src: string, t: number, o: FrameAsk, srcWidth: number,
 
 const ffFail = (r: { code: number; log: string }) => { if (r.code !== 0) throw new Error(/pack:ffmpeg/.test(r.log) ? 'pack:ffmpeg' : (r.log || `ffmpeg ${r.code}`).trim().split('\n').slice(-3).join(' ').slice(0, 300)); };
 
-function shell(run: FfRun, x: { cancel(id: string): Promise<void>; probe(p: string): Promise<unknown>; temp(n: string, t: string): Promise<string>; tempBytes(n: string, b: Uint8Array, sub: string): Promise<string>; read(p: string): Promise<Uint8Array | null>; remove(p: string): Promise<void> }) {
+type Stat = { exists?: boolean; size?: number; mtime?: number };
+/** The probe kept per file — its path, size and time — so the run's steps, a swap, a nudge or «Pick again» do not start
+ *  ffprobe again (a changed file has another key; a failed or empty answer is not kept). */
+export function probeMemo(ask: (src: string) => Promise<ProbeInfo>, stat?: (src: string) => Promise<Stat | null>): (src: string) => Promise<ProbeInfo> {
+  const kept = new Map<string, Promise<ProbeInfo>>();
+  return async (src) => {
+    const st = stat ? await stat(src).catch(() => null) : null;
+    const key = st && st.exists !== false && (st.size || st.mtime) ? `${src}|${st.size ?? 0}|${Math.round(st.mtime ?? 0)}` : '';
+    const hit = key ? kept.get(key) : undefined; if (hit) return hit;
+    const p = ask(src); if (!key) return p;
+    kept.set(key, p); while (kept.size > 16) kept.delete(kept.keys().next().value as string);
+    p.then((r) => { if (!r.duration && !r.width) kept.delete(key); }, () => kept.delete(key));
+    return p;
+  };
+}
+
+function shell(run: FfRun, x: { cancel(id: string): Promise<void>; probe(p: string): Promise<unknown>; stat?(p: string): Promise<Stat | null>; temp(n: string, t: string): Promise<string>; tempBytes(n: string, b: Uint8Array, sub: string): Promise<string>; read(p: string): Promise<Uint8Array | null>; remove(p: string): Promise<void> }) {
   const tmpPair = async (id: string) => [await x.temp(`cap-${id}-g.raw`, ''), await x.temp(`cap-${id}-c.raw`, '')];
+  const probe = probeMemo(async (src) => readProbe(await x.probe(src)), x.stat);
   return {
-    async probe(src: string) { return readProbe(await x.probe(src)); },
+    probe,
     async scan(src: string, from: number, len: number, fps: number, id: string): Promise<Gray> {
       const [g, c] = await tmpPair(id);
       try {
@@ -124,7 +141,7 @@ function pcIO(d: Desk): CaptureIO {
   const read = async (p: string) => { try { return new Uint8Array(await d.readFile(p)); } catch { return null; } };
   const remove = async (p: string) => { await (d.deletePath ? d.deletePath(p) : d.removeFile(p)); };
   const temp = (n: string, t: string) => d.writeTemp(n, t); const tempBytes = (n: string, b: Uint8Array, sub: string) => d.writeTempBytes({ name: n, b64: b64of(b), sub });
-  const sh = shell(d.ffmpeg.bind(d), { cancel: (id) => d.ffmpegCancel(id), probe: (p) => d.ffprobe(p), temp, tempBytes, read, remove: (p) => d.removeFile(p).then(() => undefined) });
+  const sh = shell(d.ffmpeg.bind(d), { cancel: (id) => d.ffmpegCancel(id), probe: (p) => d.ffprobe(p), stat: d.filesStat ? (p) => d.filesStat!({ path: p }) : undefined, temp, tempBytes, read, remove: (p) => d.removeFile(p).then(() => undefined) });
   let srcW = 0;
   return {
     kind: 'pc',
@@ -150,7 +167,7 @@ function androidIO(p: Plug): CaptureIO {
   const read = async (path: string) => { try { const parts: Uint8Array[] = []; let off = 0; for (;;) { const r = await p.uriRead({ path, offset: off, max: 4_000_000 }); const b = bytesOf(r.b64); parts.push(b); off += b.length; if (r.whole || !b.length || off >= r.size) break; } const all = new Uint8Array(off); let k = 0; for (const b of parts) { all.set(b, k); k += b.length; } return all; } catch { return null; } };
   const temp = async (n: string, t: string) => (await p.writeTemp({ name: n, text: t })).path; const tempBytes = async (n: string, b: Uint8Array, sub: string) => (await p.writeTempBytes({ name: n, b64: b64of(b), sub })).path;
   const remove = async (x: string) => { await p.deletePath({ path: x }); };
-  const sh = shell((o) => p.ffmpeg(o), { cancel: (id) => p.ffmpegCancel({ id }), probe: async (x) => JSON.parse((await p.ffprobe({ path: x })).json), temp, tempBytes, read, remove });
+  const sh = shell((o) => p.ffmpeg(o), { cancel: (id) => p.ffmpegCancel({ id }), probe: async (x) => JSON.parse((await p.ffprobe({ path: x })).json), stat: p.filesStat ? (x) => p.filesStat!({ path: x }) : undefined, temp, tempBytes, read, remove });
   let srcW = 0;
   return {
     kind: 'android',

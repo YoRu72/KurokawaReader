@@ -7,7 +7,7 @@
 const esbuild = require('esbuild'); const path = require('node:path');
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else { fails++; console.log('FAIL ' + n + (x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); } };
 const src = path.join(__dirname, '..', 'src/capture');
-const entry = ['features', 'analyze', 'pick', 'naming', 'grid', 'assFallback', 'zip', 'recipe', 'allframes', 'library', 'scenemap', 'runcheck', 'keep'].map((m) => `export * from ${JSON.stringify(path.join(src, m))};`).join('\n') + `\nexport { scanArgs, frameArgs, readProbe, filterPath } from ${JSON.stringify(path.join(src, 'io'))};` + `\nexport * from ${JSON.stringify(path.join(src, '..', 'ui', 'progressText'))};`;
+const entry = ['features', 'analyze', 'pick', 'naming', 'grid', 'assFallback', 'zip', 'recipe', 'allframes', 'library', 'scenemap', 'runcheck', 'keep'].map((m) => `export * from ${JSON.stringify(path.join(src, m))};`).join('\n') + `\nexport { scanArgs, frameArgs, readProbe, filterPath, probeMemo } from ${JSON.stringify(path.join(src, 'io'))};` + `\nexport * from ${JSON.stringify(path.join(src, '..', 'ui', 'progressText'))};`;
 const out = esbuild.buildSync({ stdin: { contents: entry, resolveDir: src, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node' });
 const m = {}; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports = {}, require); const C = m.exports;
 
@@ -597,5 +597,15 @@ ok('preset removed', C.allPresets(C.removePreset(st, st.presets[0].id)).length =
   ok('nothing cached: nothing to clear', C.cachePlan(C.emptyLib(), { videos: {}, unsaved: 0, scans: 0 }).bytes === 0);
 }
 
-console.log(fails ? `capturelogic: ${fails} FAILED, ${passes} passed` : `capturelogic: all ${passes} passed`);
-process.exit(fails ? 1 : 0);
+/* ---------- the probe kept per file (path, size, time) ---------- */
+(async () => {
+  let asked = 0; let st = { exists: true, size: 10, mtime: 1000 }; let fail = false;
+  const pm = C.probeMemo(async () => { asked++; if (fail) throw new Error('x'); return { duration: 60, width: 1920 }; }, async () => st);
+  await pm('/v/a.mkv'); await pm('/v/a.mkv'); ok('probe: asked once for the same file', asked === 1, asked);
+  st = { exists: true, size: 10, mtime: 2000 }; await pm('/v/a.mkv'); ok('probe: a changed file is asked again', asked === 2, asked);
+  await pm('/v/b.mkv'); ok('probe: another file is its own', asked === 3, asked);
+  fail = true; st = { exists: true, size: 11, mtime: 1 }; await pm('/v/c.mkv').catch(() => null); fail = false; await pm('/v/c.mkv'); ok('probe: a failed answer is not kept', asked === 5, asked);
+  const nost = C.probeMemo(async () => { asked++; return { duration: 1, width: 1 }; }, async () => null); const n0 = asked; await nost('/v/d'); await nost('/v/d'); ok('probe: no size or time known: asked each time', asked === n0 + 2);
+  console.log(fails ? `capturelogic: ${fails} FAILED, ${passes} passed` : `capturelogic: all ${passes} passed`);
+  process.exit(fails ? 1 : 0);
+})();
