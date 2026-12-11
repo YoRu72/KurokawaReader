@@ -19,7 +19,7 @@ export function streamPickRows({ row, toggle, rerender }: Kit): HTMLElement[] {
   const pick = <T extends string>(label: string, opts: [T, string][], v: T, set: (x: T) => void, hint?: string) => row(label, pickButton(label, opts, v, (x) => { set(x); rerender(); }, t('close')), hint);
   const secs = (n: number) => (n === 0 ? t('streamWaitNow') : n >= UNLIMITED ? t('streamWaitAll') : t('secShort', { n: localDigits(n) }));
   out.push(h('h4', null, t('streamPickTitle')), h('p', { class: 'hint' }, t('streamPickHint')),
-    pick(t('streamPickMode'), [['MANUAL', t('streamModeManual')], ['FIRST_STREAM', t('streamModeFirst')], ['REGEX_MATCH', t('streamModeRegex')]], p.streamAutoPlayMode, (v) => setPick({ streamAutoPlayMode: v })));
+    pick(t('streamPickMode'), [['MANUAL', t('streamModeManual')], ['FIRST_STREAM', t('streamModeFirst')], ['REGEX_MATCH', t('streamModeRegex')], ['BEST', t('streamModeBest')]], p.streamAutoPlayMode, (v) => setPick({ streamAutoPlayMode: v }), p.streamAutoPlayMode === 'BEST' ? t('streamModeBestHint') : undefined));
   if (p.streamAutoPlayMode === 'REGEX_MATCH') {
     const err = h('small', { class: 'field-error stream-regex-error', role: 'alert' });
     const input = h('input', { type: 'text', dir: 'ltr', spellcheck: 'false', autocapitalize: 'off', class: 'stream-regex', value: p.streamAutoPlayRegex, maxlength: '400',

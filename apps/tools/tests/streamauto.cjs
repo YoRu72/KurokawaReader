@@ -15,6 +15,9 @@ const mediaHits = [];
 const web = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
   if (p.startsWith('/media/')) mediaHits.push(req.url);
+  // (The stub preflight's two-byte probe answered as for a full-size film — the test videos are tiny — so a picked
+  // link is played, and fails or not, as the case wants.)
+  if (p.startsWith('/media/') && req.headers.range === 'bytes=0-1') { res.writeHead(206, { 'content-type': 'video/webm', 'content-range': 'bytes 0-1/2000000000', 'content-length': 2, 'access-control-allow-origin': '*' }); res.end('xx'); return; }
   const f = p.startsWith('/media/') ? path.join(MEDIA, p.slice(7)) : path.join(DIST, p);
   if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
   const size = fs.statSync(f).size; const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || ''); const type = MIME[path.extname(f)] || 'application/octet-stream';
