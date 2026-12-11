@@ -534,11 +534,16 @@ async function fontsPhase(exe, dir) {
     const before = new Set(mpvFontFiles());
     const how = await play(F('attached.mkv'), null, /KT attached/); must(how !== 'not shown', 'the subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
     const d = await drawnIn('KT Attached Face'); const added = mpvFontFiles().filter((f) => !before.has(f)); const s = await subShot('fonts-attached-subtitle'); keepLog('4b-attached');
-    const att = mpvLogNow().split(/\r?\n/).filter((l) => /attachment|KTAttachedFace/i.test(l) && !/fontselect/.test(l)).slice(0, 6);
-    proof('4b .mkv attachment: KT Attached Face', [...att, ...d.lines, `new in mpvfonts: ${added.join(', ') || 'none'}`]);
+    // (The page may also put the attachment — read by ffmpeg — in mpvfonts, then rebuild the renderer: libass's FIRST
+    // choice, logged before any «sub-fonts-dir» write after the file opened, can only be the attachment itself.)
+    const L = mpvLogNow().split(/\r?\n/); const iAtt = L.findIndex((l) => /\[mkv\] Attachment: KTAttachedFace\.ttf/.test(l));
+    const iSel = L.findIndex((l, i) => i > iAtt && l.includes('fontselect: (KT Attached Face,') && l.includes(d.ps)); const iDir = L.findIndex((l, i) => i > iAtt && /Set property: sub-fonts-dir=/.test(l));
+    const att = L.filter((l) => /\[mkv\].*ttachment/.test(l)).slice(0, 4); const rebuilt = iDir >= 0 ? [L[iDir]] : [];
+    proof('4b .mkv attachment: KT Attached Face', [...att, ...d.lines, ...rebuilt, `new in mpvfonts: ${added.join(', ') || 'none'}`]);
     must(d.ok, 'libass did not take KT Attached Face: ' + JSON.stringify(d.lines.slice(-4)));
-    must(!added.some((f) => /attached/i.test(f)), 'the face came from a copy in mpvfonts: ' + added.join(', '));
-    return { shot: s.file, note: `subtitle ${how}; ${d.lines.filter((l) => l.includes(d.ps)).slice(-1)[0].trim()}; ${att.length ? att[0].trim() + '; ' : ''}nothing of it in mpvfonts (new: ${added.join(', ') || 'none'})` };
+    must(iAtt >= 0, 'mpv\'s log has no «[mkv] Attachment: KTAttachedFace.ttf»');
+    must(iSel >= 0 && (iDir < 0 || iSel < iDir), `libass's first choice of the face came after the renderer was rebuilt (select line ${iSel}, rebuild line ${iDir}): it may be the copy`);
+    return { shot: s.file, note: `subtitle ${how}; ${L[iAtt].trim()}; first ${L[iSel].trim()}${iDir >= 0 ? ` — before the rebuild ${L[iDir].trim().slice(0, 60)}` : ''}; the page's copy in mpvfonts: ${added.join(', ') || 'none'}` };
   });
   await closePlayer();
 
