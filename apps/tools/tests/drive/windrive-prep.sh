@@ -7,6 +7,8 @@
 # <temp>/packtest/kurokawa-tools.exe  the program alone (no DLL beside it): the pack's download path
 # <temp>/media/test.mp4, test.ass     120 s 1280×720 test picture with its frame number, a tone, two chapters; one
 #                                     Arabic + English ASS line over the whole length. Generated, never downloaded.
+# <temp>/media/fonts/                 the font phase's fonts and media (mkfonts.mjs: Windows' own fonts renamed — none
+#                                     committed or downloaded); <portable>/fonts/KTSeedProbe.ttf a font «the program carries»
 set -euo pipefail
 T="$1"; EXE_DIR="$2"; PACK="$3"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -69,3 +71,5 @@ Dialogue: 0,0:00:00.00,9:00:00.00,Default,,0,0,0,,قال لي Hello world ثم �
 EOF
 ffprobe -hide_banner -loglevel error -show_entries format=duration:stream=codec_name:chapter=start_time -of compact "$m/test.mp4" || true
 ls -la "$m"
+node "$ROOT/tests/drive/mkfonts.mjs" "$m/fonts" "$m/test.mp4" "$p"
+ls -la "$m/fonts" "$p/fonts"

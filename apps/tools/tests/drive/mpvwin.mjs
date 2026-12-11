@@ -5,7 +5,8 @@
 // measured by winhelp.ps1, which also moves and clicks the real mouse, places the window and changes the display.
 //
 //   node tests/drive/mpvwin.mjs --exe <dir>/kurokawa-tools.exe --media <test.mp4> [--ass <test.ass>] --out <dir>
-//        [--phase main|pack|all] [--pack-exe <exe without a DLL beside it>] [--pack <dir with the mpv pack's .gz + .packpart.json>]
+//        [--phase main|fonts|pack|all] [--pack-exe <exe without a DLL beside it>] [--pack <dir with the mpv pack's .gz + .packpart.json>]
+//        [--fonts <dir made by mkfonts.mjs: the font phase's fonts and media>]
 //   KT_PW_DIR: a folder whose node_modules has playwright-core. KT_DRIVE_WIPE=1: the app's data folders
 //   (%APPDATA%\app.kurokawa.tools, %LOCALAPPDATA%\app.kurokawa.tools) removed before each start — CI only, never on a PC
 //   whose data matters. Writes <out>/results.json, <out>/summary.md, the pictures, the app's and mpv's logs.
@@ -129,16 +130,16 @@ const fileSel = (p) => '.files-name[title="' + nameOf(p).replace(/"/g, '\\"') + 
 async function settings(extra) {
   await ev((x) => { localStorage.setItem('kr.lang', 'en'); const s = JSON.parse(localStorage.getItem('kt.settings') || '{}'); s.playerWith = 'app'; s.addons = Array.from(new Set((s.addons || []).concat('player'))); Object.assign(s, x); localStorage.setItem('kt.settings', JSON.stringify(s)); }, extra);
 }
-async function toFiles(reload = true) {
-  await ev(([d, r]) => { location.hash = '#/files?p=' + encodeURIComponent(d); if (r) location.reload(); }, [dirOf(MEDIA), reload]);
+async function toFiles(reload = true, media = MEDIA) {
+  await ev(([d, r]) => { location.hash = '#/files?p=' + encodeURIComponent(d); if (r) location.reload(); }, [dirOf(media), reload]);
   await sleep(1500);
   await app.page.waitForFunction(() => !!window.kurokawaTools && !!document.querySelector('.nav-rail'), null, { timeout: 30000 });
-  await app.page.waitForSelector(fileSel(MEDIA), { timeout: 30000 });
+  await app.page.waitForSelector(fileSel(media), { timeout: 30000 });
   await ev(() => { window.__packProg = []; if (window.kurokawaTools.onPackProgress) window.kurokawaTools.onPackProgress((p) => window.__packProg.push(p)); });
 }
-async function openVideo() {
+async function openVideo(media = MEDIA) {
   await ev(() => { window.__mpvEv = []; window.kurokawaTools.onMpv((e) => window.__mpvEv.push(e)); });
-  await app.page.click(fileSel(MEDIA));
+  await app.page.click(fileSel(media));
 }
 const mpvEvent = (name, ms) => app.page.waitForFunction((n) => document.documentElement.classList.contains('kt-mpv-on') && (window.__mpvEv || []).some((e) => e.event === n), name, { timeout: ms });
 const sheets = () => ev(() => Array.from(document.querySelectorAll('.sheet, .get-card, [role=dialog]')).map((e) => e.textContent.replace(/\s+/g, ' ').trim().slice(0, 200)));
@@ -331,6 +332,204 @@ async function display() {
   if (pick) { await win({ op: 'res', w: cw, h: ch }).catch(() => {}); await sleep(2500); }
 }
 
+// ================= fonts: subtitle fonts end to end, mpv's own log as the proof =================
+// (The fonts and media are made on the runner — mkfonts.mjs —: copies of Windows' own fonts renamed to families no machine
+// has, so a line drawn in one can only come from where the test put it. libass says which face it took for each name —
+// «fontselect: (family, weight, italic) -> file or PostScript name, index, PostScript name» — in mpv's log, which the shell
+// writes to the app's data folder and which each new player starts afresh: read while that player is open.)
+const MPVFONTS = path.join(os.tmpdir(), 'kurokawa-clip', 'mpvfonts');
+const mpvLogNow = () => { try { return fs.readFileSync(path.join(process.env.APPDATA || '', 'app.kurokawa.tools', 'mpv.log'), 'utf8'); } catch { return ''; } };
+const mpvFontFiles = () => { try { return fs.readdirSync(MPVFONTS).sort(); } catch { return []; } };
+const psOf = (fam) => fam.replace(/[^A-Za-z0-9]/g, '');
+const selectLines = (log, fam) => log.split(/\r?\n/).filter((l) => l.includes(`fontselect: (${fam},`));
+const proof = (title, lines) => fs.appendFileSync(path.join(OUT, 'fonts-proof.txt'), `== ${title}\n${lines.join('\n')}\n\n`);
+async function until(fn, ms, every = 500) { const t0 = Date.now(); for (;;) { const v = await fn(); if (v || Date.now() - t0 > ms) return v; await sleep(every); } }
+/** (fontSet.ts setFileName) The hash in the names of a family's font-set copies. */
+const setHash = (fam) => { let h = 0x811c9dc5; for (let i = 0; i < fam.length; i++) h = Math.imul(h ^ fam.charCodeAt(i), 0x01000193) >>> 0; return h.toString(16).padStart(8, '0'); };
+
+async function fontsPhase(exe, dir) {
+  const F = (n) => path.join(dir, n); const prefFont = () => ev(() => JSON.parse(localStorage.getItem('kt.player') || '{}').subFont ?? '');
+  // (Every toast the page shows, kept: some last two seconds.)
+  const watchToasts = () => ev(() => { if (window.__toastObs) return; window.__toasts = []; window.__toastObs = new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; for (const e of n.matches('.toast') ? [n] : [...n.querySelectorAll('.toast')]) window.__toasts.push(e.textContent.trim()); } }); window.__toastObs.observe(document.body, { childList: true, subtree: true }); });
+  const takeToasts = () => ev(() => { const t = window.__toasts || []; window.__toasts = []; return t; });
+  const clickText = (scope, re) => ev(([s, src]) => { const b = [...document.querySelectorAll(s)].find((e) => new RegExp(src).test(e.textContent.trim())); if (b) b.click(); return !!b; }, [scope, re.source]);
+  const toSubSettings = async (reload = false) => {
+    await ev((r) => { location.hash = '#/settings/player/subtitles'; if (r) location.reload(); }, reload); await sleep(1500);
+    await app.page.waitForFunction(() => !!window.kurokawaTools && !!document.querySelector('.nav-rail'), null, { timeout: 30000 });
+    await app.page.waitForSelector('[data-row="fontdir"] .kt-fontdir button', { timeout: 30000 }); await watchToasts();
+  };
+  const addFile = async (file) => {
+    await takeToasts();
+    const inp = (await app.page.$('[data-row="fontdir"] + input[type=file]')) || (await app.page.$('input[type=file][accept*=".woff2"]')); must(inp, 'no «Add font files…» input on the page');
+    await inp.setInputFiles({ name: path.basename(file), mimeType: 'font/ttf', buffer: fs.readFileSync(file) });
+    await until(async () => (await ev(() => (window.__toasts || []).length)) > 0, 10000); await sleep(700);
+    return takeToasts();
+  };
+  const appFonts = async () => {
+    must(await clickText('[data-row="fontdir"] button', /^The app's fonts$/), 'no «The app\'s fonts» button');
+    await app.page.waitForSelector('.sheet .dest-row, .sheet .empty', { timeout: 10000 }); await sleep(600);
+    return ev(() => [...document.querySelectorAll('.sheet .dest-row')].map((r) => r.textContent.replace(/\s+/g, ' ').trim()));
+  };
+  const closeSheets = async () => { await app.page.keyboard.press('Escape').catch(() => {}); await sleep(400); await ev(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => (x.__close ? x.__close() : x.remove()))); await sleep(300); };
+  // (A file opened from the Files page; its subtitle beside it, loaded with it — else chosen in the subtitles panel as a
+  // reader would, and only as the last resort added by hand.) How it came, for the note.
+  const play = async (media, sub, want) => {
+    await toFiles(false, media); await openVideo(media); await mpvEvent('restart', 30000);
+    const has = async () => want.test((await get('sub-text')) || '');
+    if (await until(has, 5000)) return 'loaded with the video';
+    await ev(() => document.querySelector('[data-ctl="subs-menu"]')?.click()); await sleep(1200);
+    await ev(() => { document.querySelector('.pcx-sp-all')?.click(); }); await sleep(500);
+    const picked = await ev(() => { const b = [...document.querySelectorAll('.pcx-subpanel .pcx-sp-pick[aria-pressed="false"]')][0]; if (b) b.click(); return b ? b.textContent.trim() : null; });
+    await sleep(500); await app.page.keyboard.press('Escape').catch(() => {});
+    if (picked && (await until(has, 5000))) return `chosen in the subtitles panel («${picked}»)`;
+    if (!sub) return 'not shown';
+    await ev((p) => document.querySelector('.kt-mpv-video')._mpv.addSub(p, p.split(/[\\/]/).pop()), sub);
+    return (await until(has, 5000)) ? 'added by hand (mpv sub-add)' : 'not shown';
+  };
+  const subShot = async (name) => {
+    const g = await geom(); const vr = toScreen(g, await cssRect('.kt-mpv-video'));
+    await win({ op: 'move', x: vr.x + vr.w / 2, y: vr.y + 10 }); await sleep(2500);
+    return shot(name, { lower: { x: vr.x + vr.w * 0.05, y: vr.y + vr.h * 0.7, w: vr.w * 0.9, h: vr.h * 0.28 } });
+  };
+  // (libass's choice for `fam`, waited for: the line whose PostScript name is the test font's.)
+  const drawnIn = async (fam) => { const ps = psOf(fam); const ok = await until(() => selectLines(mpvLogNow(), fam).some((l) => l.includes(ps)), 15000); const lines = selectLines(mpvLogNow(), fam); return { ok: !!ok, lines, ps }; };
+  const keepLog = (tag) => fs.writeFileSync(path.join(OUT, `mpv-fonts-${tag}.log`), mpvLogNow());
+
+  // (The test copy's «carried» font removed from mpv's folder first, so the start's seeding is seen.)
+  for (const f of ['kt-KTSeedProbe.ttf', 'kt-KTDriveTest.ttf']) fs.rmSync(path.join(MPVFONTS, f), { force: true });
+  wipe();
+  await step('fonts: launch', async () => { await launch(exe, 'fonts'); return { note: `pid ${app.proc.pid}, CDP ${app.port}` }; });
+  if (!app) return;
+  const g0 = await geom().catch(() => null);
+  if (g0) { await win({ op: 'front', hwnd: g0.top.hwnd }).catch(() => {}); await win({ op: 'place', hwnd: g0.top.hwnd, x: 0, y: 0, w: g0.screen.w, h: g0.screen.h - 48 }); await sleep(1500); }
+  await settings({});
+  await toSubSettings(true);
+  await step('fonts 0: the program\'s own font seeded into mpv\'s fonts folder at start (fontseed.rs)', async () => {
+    const got = await until(() => mpvFontFiles().includes('kt-KTSeedProbe.ttf'), 15000);
+    const s = await shot('fonts-settings');
+    must(got, `no kt-KTSeedProbe.ttf in ${MPVFONTS}: ${mpvFontFiles().join(', ')}`);
+    return { shot: s.file, note: `${MPVFONTS}: ${mpvFontFiles().join(', ')}` };
+  });
+
+  // ---- 1. a font file added (Settings → Player → Subtitles → «Add font files…»: fonts.ts addFontsReport, its toasts)
+  await step('fonts 1a: KTDriveTest.ttf added through «Add font files…» → «Fonts added: 1», listed as «KT Drive Test»', async () => {
+    const t = await addFile(F('KTDriveTest.ttf')); const rows = await appFonts(); const s = await shot('fonts-added'); await closeSheets();
+    must(t.some((x) => /Fonts added: 1/.test(x)), 'toasts ' + JSON.stringify(t));
+    must(rows.filter((r) => /KT Drive Test/.test(r)).length === 1, 'the app\'s fonts: ' + JSON.stringify(rows));
+    return { shot: s.file, note: `toasts ${JSON.stringify(t)}; the app's fonts ${JSON.stringify(rows)}` };
+  });
+  // ---- 2. a file that is not a font refused; the same font again «already there»
+  await step('fonts 2a: a file that is not a font (not-a-font.ttf) refused — «not a font» toast, nothing added', async () => {
+    const t = await addFile(F('not-a-font.ttf')); const s = await shot('fonts-not-a-font'); const rows = await appFonts(); await closeSheets();
+    must(t.some((x) => /not a font file/.test(x) && /not-a-font\.ttf/.test(x)), 'toasts ' + JSON.stringify(t));
+    must(rows.length === 1, 'the app\'s fonts: ' + JSON.stringify(rows));
+    return { shot: s.file, note: `toasts ${JSON.stringify(t)}; the app's fonts ${JSON.stringify(rows)}` };
+  });
+  await step('fonts 2b: the same font added twice — «Already in the app», still one', async () => {
+    const t = await addFile(F('KTDriveTest.ttf')); const s = await shot('fonts-already'); const rows = await appFonts(); await closeSheets();
+    must(t.some((x) => /Already in the app: KTDriveTest\.ttf/.test(x)), 'toasts ' + JSON.stringify(t));
+    must(!t.some((x) => /Fonts added/.test(x)) && rows.filter((r) => /KT Drive Test/.test(r)).length === 1, 'added again: ' + JSON.stringify({ t, rows }));
+    return { shot: s.file, note: `toasts ${JSON.stringify(t)}; the app's fonts ${JSON.stringify(rows)}` };
+  });
+
+  // ---- 1b. chosen for subtitles in the player (the subtitles panel → «Subtitle appearance» → the font menu)
+  await step('fonts 1b: «KT Drive Test» chosen in the player → mpv sub-font, kt-KTDriveTest.ttf in mpvfonts, libass draws it', async () => {
+    const how = await play(F('plain.mp4'), F('plain.srt'), /KT plain/); must(how !== 'not shown', 'the plain subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
+    await ev(() => document.querySelector('[data-ctl="subs-menu"]').click());
+    await app.page.waitForSelector('.pcx-pop-close[aria-label="Subtitle appearance"]', { timeout: 8000 }); await ev(() => document.querySelector('.pcx-pop-close[aria-label="Subtitle appearance"]').click());
+    await app.page.waitForSelector('.pcx-sb-font', { state: 'attached', timeout: 8000 }); await ev(() => document.querySelector('.pcx-sb-font').click());
+    await app.page.waitForSelector('.pcx-sb-fontmenu .pcx-sb-item', { timeout: 8000 }); await sleep(500);
+    const items = await ev(() => [...document.querySelectorAll('.pcx-sb-fontmenu .pcx-sb-item')].map((e) => e.textContent.trim()));
+    const sm = await shot('fonts-menu');
+    must(await clickText('.pcx-sb-fontmenu .pcx-sb-item', /^KT Drive Test$/), 'not in the font menu: ' + JSON.stringify(items));
+    await sleep(2500); await app.page.keyboard.press('Escape').catch(() => {});
+    const d = await drawnIn('KT Drive Test'); const log = mpvLogNow(); const set = log.split(/\r?\n/).filter((l) => /Set property: sub-font="KT Drive Test"/.test(l));
+    const sf = await get('sub-font'); const pf = await prefFont(); const files = mpvFontFiles(); const s = await subShot('fonts-drive-test-subtitle'); keepLog('1b-chosen');
+    proof('1b chosen: KT Drive Test', [...set, ...d.lines, `mpvfonts: ${files.join(', ')}`]);
+    must(pf === 'KT Drive Test', 'prefs subFont ' + JSON.stringify(pf)); must(sf === 'KT Drive Test', 'mpv sub-font ' + JSON.stringify(sf));
+    must(set.length, 'mpv\'s log has no «Set property: sub-font="KT Drive Test"»'); must(files.includes('kt-KTDriveTest.ttf'), 'no kt-KTDriveTest.ttf in mpvfonts: ' + files.join(', '));
+    must(d.ok, 'libass did not take KT Drive Test: ' + JSON.stringify(d.lines.slice(-4)));
+    return { shot: [sm.file, s.file].join(', '), note: `subtitle ${how}; ${set[set.length - 1].trim()}; ${d.lines.filter((l) => l.includes(d.ps)).slice(-1)[0].trim()}; mpvfonts has kt-KTDriveTest.ttf` };
+  });
+  await closePlayer();
+
+  // ---- 3. a fonts folder chosen (Settings → «Choose a folder»: fontDir.ts chooseFolder, the shell's folder dialog
+  // answered with the test folder), a styled subtitle naming a family only that folder has
+  await toSubSettings();
+  await step('fonts 3a: the fonts folder chosen → «Fonts found: 1», «KT Folder Face»', async () => {
+    const stub = await ev((d) => { window.kurokawaTools.pickDir = async () => d; return String(window.kurokawaTools.pickDir).includes('=>'); }, F('fontdir'));
+    must(stub, 'the folder dialog could not be answered (kurokawaTools.pickDir not replaceable)');
+    must(await clickText('[data-row="fontdir"] button', /^Choose a folder$/), 'no «Choose a folder» button');
+    const ok = await until(() => ev(() => /Fonts found: 1/.test(document.querySelector('.kt-fontdir')?.textContent || '') && /KT Folder Face/.test(document.querySelector('.kt-fontdir')?.textContent || '')), 20000);
+    const txt = await ev(() => document.querySelector('.kt-fontdir')?.textContent.replace(/\s+/g, ' ').trim()); const s = await shot('fonts-folder-chosen');
+    must(ok, 'the folder row: ' + txt);
+    return { shot: s.file, note: txt };
+  });
+  await step('fonts 3b: folder.ass (style font «KT Folder Face») drawn by libass in the folder\'s font', async () => {
+    const before = new Set(mpvFontFiles());
+    const how = await play(F('folder.mp4'), F('folder.ass'), /KT folder/); must(how !== 'not shown', 'the subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
+    const d = await drawnIn('KT Folder Face'); const added = mpvFontFiles().filter((f) => !before.has(f)); const s = await subShot('fonts-folder-subtitle'); keepLog('3b-folder');
+    proof('3b fonts folder: KT Folder Face', [...d.lines, `new in mpvfonts: ${added.join(', ') || 'none'}`]);
+    must(d.ok, 'libass did not take KT Folder Face: ' + JSON.stringify(d.lines.slice(-4)));
+    return { shot: s.file, note: `subtitle ${how}; ${d.lines.filter((l) => l.includes(d.ps)).slice(-1)[0].trim()}; new in mpvfonts: ${added.join(', ') || 'none'}` };
+  });
+  await closePlayer();
+
+  // ---- 4. a styled subtitle's own [Fonts] part, and a font attached to an .mkv (mpv's embeddedfonts)
+  await step('fonts 4a: embedded.ass — «KT Embedded Face» from the subtitle\'s own [Fonts] part', async () => {
+    const before = new Set(mpvFontFiles());
+    const how = await play(F('embedded.mp4'), F('embedded.ass'), /KT embedded/); must(how !== 'not shown', 'the subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
+    const d = await drawnIn('KT Embedded Face'); const added = mpvFontFiles().filter((f) => !before.has(f)); const s = await subShot('fonts-embedded-subtitle'); keepLog('4a-embedded');
+    proof('4a [Fonts] part: KT Embedded Face', [...d.lines, `new in mpvfonts: ${added.join(', ') || 'none'}`]);
+    must(d.ok, 'libass did not take KT Embedded Face: ' + JSON.stringify(d.lines.slice(-4)));
+    must(!added.some((f) => /embedded/i.test(f)), 'the face came from a copy in mpvfonts: ' + added.join(', '));
+    return { shot: s.file, note: `subtitle ${how}; ${d.lines.filter((l) => l.includes(d.ps)).slice(-1)[0].trim()}; nothing of it in mpvfonts (new: ${added.join(', ') || 'none'})` };
+  });
+  await closePlayer();
+  await step('fonts 4b: attached.mkv — «KT Attached Face» from the font attached to the video', async () => {
+    const before = new Set(mpvFontFiles());
+    const how = await play(F('attached.mkv'), null, /KT attached/); must(how !== 'not shown', 'the subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
+    const d = await drawnIn('KT Attached Face'); const added = mpvFontFiles().filter((f) => !before.has(f)); const s = await subShot('fonts-attached-subtitle'); keepLog('4b-attached');
+    const att = mpvLogNow().split(/\r?\n/).filter((l) => /attachment|KTAttachedFace/i.test(l) && !/fontselect/.test(l)).slice(0, 6);
+    proof('4b .mkv attachment: KT Attached Face', [...att, ...d.lines, `new in mpvfonts: ${added.join(', ') || 'none'}`]);
+    must(d.ok, 'libass did not take KT Attached Face: ' + JSON.stringify(d.lines.slice(-4)));
+    must(!added.some((f) => /attached/i.test(f)), 'the face came from a copy in mpvfonts: ' + added.join(', '));
+    return { shot: s.file, note: `subtitle ${how}; ${d.lines.filter((l) => l.includes(d.ps)).slice(-1)[0].trim()}; ${att.length ? att[0].trim() + '; ' : ''}nothing of it in mpvfonts (new: ${added.join(', ') || 'none'})` };
+  });
+  await closePlayer();
+
+  // ---- 5. the added font removed (The app's fonts → its bin; the Undo let run out): its kt- copy leaves mpvfonts
+  // (fontseed.rs kt_mpv_font_remove), the choice goes back to the default, the program's own fonts stay
+  await toSubSettings();
+  await step('fonts 5a: «KT Drive Test» removed → kt-KTDriveTest.ttf and its font-set copies gone from mpvfonts, the program\'s own fonts kept, the choice back to the default', async () => {
+    const rows = await appFonts();
+    const bin = await ev(() => { const r = [...document.querySelectorAll('.sheet .dest-row')].find((x) => /KT Drive Test/.test(x.textContent)); const b = r && r.querySelector('button'); if (b) b.click(); return !!b; });
+    must(bin, 'no remove button on its row: ' + JSON.stringify(rows));
+    await sleep(800); const s0 = await shot('fonts-removed-undo');
+    const gone = await until(() => !mpvFontFiles().includes('kt-KTDriveTest.ttf'), 20000); await until(() => !mpvFontFiles().some((f) => f.includes(setHash('KT Drive Test'))), 5000); await sleep(500);
+    const files = mpvFontFiles(); const pf = await prefFont(); const left = await appFonts(); const s1 = await shot('fonts-removed'); await closeSheets();
+    const keep = ['kt-KTSeedProbe.ttf', 'kt-uthman.ttf', 'kt-latin.ttf'].filter((f) => !files.includes(f));
+    const sets = files.filter((f) => f.includes(setHash('KT Drive Test')));
+    proof('5a removed: KT Drive Test', [`mpvfonts after: ${files.join(', ')}`, `prefs subFont: ${JSON.stringify(pf)}`, `KT Drive Test's font-set copies still there: ${sets.join(', ') || 'none'}`]);
+    must(gone, 'kt-KTDriveTest.ttf still in mpvfonts 20 s after: ' + files.join(', '));
+    must(!keep.length, 'the program\'s own fonts gone too: ' + keep.join(', '));
+    must(!sets.length, '«KT Drive Test»\'s font-set copies (fontSet.ts, renamed to its family) left: ' + sets.join(', '));
+    must(pf === '', 'the choice is still ' + JSON.stringify(pf)); must(!left.some((r) => /KT Drive Test/.test(r)), 'still listed: ' + JSON.stringify(left));
+    return { shot: [s0.file, s1.file].join(', '), note: `mpvfonts now: ${files.join(', ')}; prefs subFont ''` };
+  });
+  await step('fonts 5b: played again — mpv\'s sub-font is the default, not «KT Drive Test»', async () => {
+    const how = await play(F('plain.mp4'), F('plain.srt'), /KT plain/); must(how !== 'not shown', 'the plain subtitle is not shown');
+    const sf = await get('sub-font'); const set = mpvLogNow().split(/\r?\n/).filter((l) => /Set property: sub-font=/.test(l));
+    const fam = String(sf || ''); const d = fam ? await until(() => selectLines(mpvLogNow(), fam).length > 0, 10000).then(() => selectLines(mpvLogNow(), fam)) : [];
+    const s = await subShot('fonts-default-again'); keepLog('5b-default');
+    proof('5b default again', [...set, ...d, ...selectLines(mpvLogNow(), 'KT Drive Test')]);
+    must(sf && sf !== 'KT Drive Test', 'mpv sub-font ' + JSON.stringify(sf)); must(!set.some((l) => /KT Drive Test/.test(l)), 'KT Drive Test still set: ' + set.join(' | '));
+    return { shot: s.file, note: `subtitle ${how}; ${set.slice(-1)[0]?.trim() || '(no Set property line)'}; ${d.slice(-1)[0]?.trim() || '(no fontselect line for the default)'}` };
+  });
+  await closePlayer();
+  await quit();
+}
+
 // ================= pack: the mpv pack fetched from a loopback «release» =================
 async function packPhase(exe, packDir) {
   const part = JSON.parse(fs.readFileSync(fs.readdirSync(packDir).filter((f) => f.endsWith('.packpart.json')).map((f) => path.join(packDir, f))[0], 'utf8'));
@@ -452,6 +651,7 @@ async function finish() {
 }
 try {
   if (PHASE === 'main' || PHASE === 'all') await main(path.resolve(args.exe));
+  if ((PHASE === 'fonts' || PHASE === 'all') && args.fonts) await fontsPhase(path.resolve(args.exe), path.resolve(args.fonts));
   if ((PHASE === 'pack' || PHASE === 'all') && args.pack && args['pack-exe']) await packPhase(path.resolve(args['pack-exe']), path.resolve(args.pack));
 } catch (e) { record('driver', false, e.stack || String(e)); }
 await finish();

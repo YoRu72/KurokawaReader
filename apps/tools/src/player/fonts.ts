@@ -104,7 +104,9 @@ export async function removeFont(id: string): Promise<void> {
   const all = await stored(); const x = all.find((y) => y.id === id); const rest = all.filter((y) => y.id !== id);
   await db.deleteFile(`font:${id}`).catch(() => undefined); await db.setMeta(LIB, rest);
   if (!x) return; const name = mpvName(x.file); const shared = rest.some((y) => mpvName(y.file).toLowerCase() === name.toLowerCase());
-  await import('./subFont').then((SF) => SF.mpvFontRemove(id, shared ? null : name, x.families)).catch(() => undefined);
+  // (Its families no other font of the app's has: their font-set copies — renamed copies of it — go too.)
+  const only = x.families.filter((f) => !rest.some((y) => y.families.some((n) => n.toLowerCase() === f.toLowerCase())));
+  await import('./subFont').then((SF) => SF.mpvFontRemove(id, shared ? null : name, x.families, only)).catch(() => undefined);
 }
 
 /* ---------- the folder ---------- */
