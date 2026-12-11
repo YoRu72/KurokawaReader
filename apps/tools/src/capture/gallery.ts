@@ -10,6 +10,7 @@ import { galleryList, dropMissing, type GalleryKind, type GalleryQuery } from '.
 import { itemUrl, dirOf, baseOf, isWeb } from './ops';
 import { timeLabel } from './job';
 import { openViewer, confirmDelete } from './viewer';
+import { videoTile } from '../ui/videoStill';
 import { selectionBar } from './selbar';
 import { saveSelection } from './saveTo';
 
@@ -56,7 +57,9 @@ export function galleryPane(): HTMLElement & { dispose(): void } {
     const allB = q.kind === 'all' || q.kind === 'still' ? getLib().episodes.filter((e) => !q.ep || e.id === q.ep).flatMap((e) => e.batches.filter((b) => b.all).map((b) => ({ e, b }))) : [];
     count.textContent = countLabel(list.length);
     grid.replaceChildren(...shown.map((x, i) => {
-      const im = (x.kind === 'clip' ? h('video', { muted: true, preload: 'metadata', playsinline: true }) : h('img', { alt: '', loading: 'lazy' })) as HTMLImageElement; let u = urls.get(x.path); if (!u) { u = itemUrl(x.path); urls.set(x.path, u); } void u.then((s) => { if (s) im.src = x.kind === 'clip' ? `${s}#t=0.1` : s; });
+      // (A clip: its still — videoStill.ts: the phone's own frame, never a <video> there.)
+      const urlOf = () => { let u = urls.get(x.path); if (!u) { u = itemUrl(x.path); urls.set(x.path, u); } return u; };
+      const im = x.kind === 'clip' ? videoTile(x.path, urlOf, 320) : h('img', { alt: '', loading: 'lazy' }) as HTMLImageElement; if (x.kind !== 'clip') void urlOf().then((s) => { if (s) (im as HTMLImageElement).src = s; });
       const on = picked.includes(x.path);
       return h('button', { type: 'button', class: 'cap-rtile' + (selecting && on ? ' picked' : ''), 'data-kind': x.kind, 'data-path': x.path, 'aria-label': x.name, title: x.name, 'aria-pressed': selecting ? String(on) : null, onclick: (e: Event) => { if (selecting) { const k = picked.indexOf(x.path); if (k >= 0) picked.splice(k, 1); else picked.push(x.path); (e.currentTarget as HTMLElement).classList.toggle('picked', k < 0); (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(k < 0)); drawSel(); return; } openViewer(shown.map((y) => ({ path: y.path, name: y.name, kind: y.kind, t: y.t, end: y.end, from: y.from })), i, { onGone: () => drawGrid() }); } },
         im, x.kind === 'clip' ? h('span', { class: 'cap-clipmark', 'aria-hidden': 'true' }, icon('play')) : null, h('span', { class: 'cap-time', dir: x.kind === 'pic' ? 'auto' : 'ltr' }, x.t !== undefined ? timeLabel(x.t) : x.kind === 'grid' ? t('capGrid') : x.kind === 'pic' ? (x.from?.author || t('lkGalLinks')) : 'GIF'));

@@ -9,7 +9,8 @@ import { t, formatBytes, formatDate, localDigits, countItems } from '../i18n';
 import { ktPlugin } from '../native';
 import { hear } from '../nativeHear';
 import type { Entry } from './files';
-import { canExtractName } from './filesArc';
+import { canExtractName, arcThumb } from './filesArc';
+import { videoStill } from '../ui/videoStill';
 import { isVideo } from '../engine';
 
 type Plug = {
@@ -195,22 +196,23 @@ export async function editorSheet(e: Entry, refresh: () => void, io: EditorIo | 
 
 /* ---------- the picture viewer: pinch to zoom; a swipe — the picture following the finger — to the folder's next or
    previous picture or GIF; its videos among them, each a still with a Play button (a swipe there would fight the
-   player's seeking, so the video plays in the player, with the folder's videos as its queue) ---------- */
+   player's seeking, so the video plays in the player — mpv —, with the folder's videos as its queue). The still is the
+   phone's own frame (ui/videoStill.ts), never the web view's <video>. ---------- */
 export async function imageViewer(items: Entry[], index: number, urlOf: (p: string) => Promise<string | null>, onDelete: (e: Entry) => void, o: { readOnly?: boolean; onClose?: () => void } = {}): Promise<void> {
   const pl = plug(); let i = index; const sh = openSheet(items[i].name, t('close'), { onClose: o.onClose }); sh.el.classList.add('files-viewer');
   const img = h('img', { class: 'files-viewer-img', alt: '', draggable: 'false' }) as HTMLImageElement;
-  const vid = h('video', { class: 'files-viewer-img', muted: true, playsinline: true, preload: 'metadata', hidden: true }) as HTMLVideoElement; let vidUrl = '';
+  let vidUrl = '';
   const play = h('button', { type: 'button', class: 'files-viewer-play', hidden: true, 'aria-label': t('play'), onclick: () => { const e = items[i]; if (!vidUrl) return; sh.close(); void import('./player').then((m) => m.openPlayer(vidUrl, e.name, /^arc:\/\//.test(e.path) ? {} : { localPath: e.path })); } }, icon('play'));
   const isVid = (e: Entry) => isVideo(e.name);
-  const stage = h('div', { class: 'files-viewer-stage' }, img, vid, play); const counter = h('small', { class: 'src' });
+  const stage = h('div', { class: 'files-viewer-stage' }, img, play); const counter = h('small', { class: 'src' });
   let scale = 1, tx = 0, ty = 0; const apply = () => { img.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`; };
   const title = sh.el.querySelector('.sheet-head h3') as HTMLElement | null;
   // (What the web view cannot draw — HEIC/HEIF, TIFF — is decoded by the phone to a JPEG in the cache first.)
   const needsDecode = (name: string) => /\.(heic|heif|hif|tiff?|wbmp)$/i.test(name);
   const decodeIt = async (e: Entry): Promise<string | null> => { const p = pl as unknown as { filesDecode?(o: { path: string }): Promise<{ path: string }> } | null; if (!p?.filesDecode) return null; try { let local = e.path; if (/^arc:\/\//.test(e.path)) local = await (await import('./filesArc')).arcFetch(e.path); const r = await p.filesDecode({ path: local }); const { localFileUrl } = await import('../player/files'); return localFileUrl(r.path); } catch { return null; } };
   let showing = 0;
-  const show = async () => { const my = ++showing; const e = items[i]; if (title) title.textContent = e.name; counter.textContent = `${localDigits(i + 1)} / ${localDigits(items.length)}`; scale = 1; tx = ty = 0; apply(); const v = isVid(e); img.hidden = v; vid.hidden = !v; play.hidden = !v; for (const b of imageOnly) b.hidden = v; vid.removeAttribute('src'); vidUrl = '';
-    if (v) { const u = await urlOf(e.path); if (my !== showing) return; vidUrl = u ?? ''; if (u) vid.src = `${u}#t=1`; return; }
+  const show = async () => { const my = ++showing; const e = items[i]; if (title) title.textContent = e.name; counter.textContent = `${localDigits(i + 1)} / ${localDigits(items.length)}`; scale = 1; tx = ty = 0; apply(); const v = isVid(e); play.hidden = !v; for (const b of imageOnly) b.hidden = v; vidUrl = '';
+    if (v) { img.onerror = null; img.removeAttribute('src'); const [u, still] = await Promise.all([urlOf(e.path), /^arc:\/\//.test(e.path) ? arcThumb(e.path, 1280).catch(() => null) : videoStill(e.path, 1280)]); if (my !== showing) return; vidUrl = u ?? ''; if (still) img.src = still; return; }
     img.classList.add('loading'); const u = needsDecode(e.name) ? await decodeIt(e) : await urlOf(e.path); if (my !== showing) return; img.src = u ?? ''; img.classList.remove('loading'); img.onerror = () => { if (my !== showing) return; void decodeIt(e).then((d) => { if (d && my === showing) img.src = d; }); }; };
   // (Pointers: one drags when zoomed, swipes sideways to the next picture, or down to close; two pinch; a double tap
   // zooms in where it was tapped, and out again.)
@@ -218,7 +220,7 @@ export async function imageViewer(items: Entry[], index: number, urlOf: (p: stri
   let tr: Track | null = null; let abandoned = false; const rtlNow = (): boolean => getComputedStyle(document.documentElement).direction === 'rtl';
   const zoomAt = (x: number, y: number) => { if (scale > 1) { scale = 1; tx = ty = 0; } else { const r = stage.getBoundingClientRect(); scale = 2.5; tx = (r.left + r.width / 2 - x) * (scale - 1); ty = (r.top + r.height / 2 - y) * (scale - 1); } settle(img, { transform: `translate(${tx}px, ${ty}px) scale(${scale})` }, 220); };
   // (Put back: a cancel — the browser took the finger, the system's Back gesture began —, or a second finger that turned the drag into a pinch.)
-  const home = () => { tx = ty = 0; img.style.transition = 'none'; apply(); vid.style.transform = ''; sh.el.style.opacity = ''; axis = ''; tr = null; };
+  const home = () => { tx = ty = 0; img.style.transition = 'none'; apply(); sh.el.style.opacity = ''; axis = ''; tr = null; };
   stage.addEventListener('pointerdown', (ev) => { if (play.contains(ev.target as Node)) return; stage.setPointerCapture(ev.pointerId); pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); if (pts.size === 2) { const [a, b] = [...pts.values()]; startDist = Math.hypot(a.x - b.x, a.y - b.y); startScale = scale; if (axis && scale === 1) home(); abandoned = true; } else { abandoned = false; sx = ev.clientX; sy = ev.clientY; stx = tx; sty = ty; axis = ''; tr = new Track(sx, sy, ev.timeStamp); const g = grab(img, 'x'); void g; } });
   stage.addEventListener('pointermove', (ev) => {
     if (!pts.has(ev.pointerId)) return; pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
@@ -227,18 +229,18 @@ export async function imageViewer(items: Entry[], index: number, urlOf: (p: stri
     if (scale > 1) { tx = stx + (ev.clientX - sx); ty = sty + (ev.clientY - sy); apply(); return; }
     tr?.add(ev.clientX, ev.clientY, ev.timeStamp); const mx = ev.clientX - sx, my = ev.clientY - sy;
     if (!axis) { if (Math.abs(mx) < 10 && Math.abs(my) < 10) return; axis = my > 0 && my > Math.abs(mx) * 1.2 ? 'y' : 'x'; }
-    if (axis === 'y') { ty = Math.max(0, my); tx = 0; apply(); vid.style.transform = img.style.transform; sh.el.style.opacity = String(Math.max(0.35, 1 - ty / 500)); }
-    else if (items.length > 1) { tx = mx; apply(); vid.style.transform = img.style.transform; }
+    if (axis === 'y') { ty = Math.max(0, my); tx = 0; apply(); sh.el.style.opacity = String(Math.max(0.35, 1 - ty / 500)); }
+    else if (items.length > 1) { tx = mx; apply(); }
   });
   const up = (ev: PointerEvent) => {
     if (!pts.has(ev.pointerId)) return; pts.delete(ev.pointerId); if (pts.size !== 0) return;
     // (A pinch, or a drag that a second finger joined, ends with every finger up: nothing is closed or turned.)
-    if (abandoned) { abandoned = false; if (scale < 1.12) { scale = 1; tx = ty = 0; axis = ''; tr = null; vid.style.transform = ''; sh.el.style.opacity = ''; settle(img, { transform: 'translate(0px, 0px) scale(1)' }, 200, () => apply()); } return; }
+    if (abandoned) { abandoned = false; if (scale < 1.12) { scale = 1; tx = ty = 0; axis = ''; tr = null; sh.el.style.opacity = ''; settle(img, { transform: 'translate(0px, 0px) scale(1)' }, 200, () => apply()); } return; }
     if (scale !== 1) return;
     const dx = ev.clientX - sx, dy = ev.clientY - sy; const t = tr; tr = null;
     if (axis === 'y' && commits(dy, 110, t?.velocity('y', ev.timeStamp) ?? 0, 0.5, 40)) { sh.close(); return; }
     const flick = t?.velocity('x', ev.timeStamp) ?? 0; const next = axis === 'x' && items.length > 1 && commits(Math.abs(dx), 60, Math.abs(flick) * (Math.sign(flick) === Math.sign(dx) ? 1 : 0), 0.5, 30);
-    tx = ty = 0; settle(img, { transform: `translate(0px, 0px) scale(${scale})` }, 200, () => { apply(); }); vid.style.transform = ''; sh.el.style.opacity = '';
+    tx = ty = 0; settle(img, { transform: `translate(0px, 0px) scale(${scale})` }, 200, () => { apply(); }); sh.el.style.opacity = '';
     // (Toward the line's start goes back, toward its end goes on — mirrored in Arabic, as the page swipe is.)
     if (next) { i = (i + (dx * (rtlNow() ? -1 : 1) < 0 ? 1 : -1) + items.length) % items.length; void show(); return; }
     if (!axis && ev.pointerType !== 'mouse') { const now = Date.now(); if (now - lastTap < 300 && Math.hypot(ev.clientX - lastX, ev.clientY - lastY) < 30) { lastTap = 0; zoomAt(ev.clientX, ev.clientY); } else { lastTap = now; lastX = ev.clientX; lastY = ev.clientY; } }
