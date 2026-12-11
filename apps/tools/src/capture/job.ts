@@ -7,7 +7,7 @@ import type { Chapter, CueLite, Pick, GifMoment, ScanResult, PickOptions, GifOpt
 import type { Recipe } from './recipe';
 import type { Cue } from '../player/subs';
 import type { SubStyle } from '../player/clipArgs';
-import { captureIO, scanMedia, workDir, type CaptureIO, type ProbeInfo, type SubPlan } from './io';
+import { captureIO, scanMedia, workDir, type CaptureIO, type FrameAsk, type ProbeInfo, type SubPlan } from './io';
 import { scanVideo, scanKey } from './scan';
 import { pickStills, pickGifMoments, nearest, freshStills, freshGifs, seenSlots, seenGifSlots, nextSeed } from './pick';
 import { batchNames, folderName, parseEpisode, safePart, unique } from './naming';
@@ -140,12 +140,39 @@ export async function renderGrid(s: CaptureSource, r: Recipe, times: number[], s
   try {
     const probe = await io.probe(s.src); const plan = r.subs === 'drawn' && io.kind !== 'web' ? await subPlan(io, s, r, probe, id, made).catch(() => null) : null;
     const tileW = Math.max(160, Math.min(960, Math.ceil(r.grid_.width / Math.max(1, r.grid_.cols)))); const items: { image: Uint8Array; label: string; color?: [number, number, number] }[] = [];
-    for (const t of times) { const f = await io.frame(s.src, t, { width: r.width, format: 'jpg', quality: 80, subs: plan, tile: tileW }, `${id}-f`).catch(() => null); if (f?.tile) items.push({ image: f.tile, label: timeLabel(t), color: scan ? scan.samples[nearest(scan, t)]?.color : undefined }); }
+    const ask: FrameAsk = { width: r.width, format: 'jpg', quality: 80, subs: plan, tile: tileW }; const got: (Uint8Array | undefined)[] = times.map(() => undefined);
+    // (Many to each run; a run that cannot be made: one by one, a moment that fails left out, as before.)
+    try { await takeStills(io, s.src, times, () => ask, `${id}-f`, null, (i, f) => { got[i] = f.tile; }); }
+    catch { for (let i = 0; i < times.length; i++) got[i] = (await io.frame(s.src, times[i], ask, `${id}-f`).catch(() => null))?.tile; }
+    times.forEach((t, i) => { const tile = got[i]; if (tile) items.push({ image: tile, label: timeLabel(t), color: scan ? scan.samples[nearest(scan, t)]?.color : undefined }); });
     if (!items.length) return null; const { drawGrid } = await import('./gridDraw'); const ep = { ...parseEpisode(s.name), ...(s.meta ?? {}) } as { show: string; ep: string };
     const aspect = probe.width && probe.height ? probe.width / probe.height : 16 / 9;
     const sheets = await drawGrid(items, aspect, r.grid_, headerLine({ show: ep.show, ep: ep.ep, width: probe.width, height: probe.height, duration: scan?.duration ?? probe.duration, file: s.name }));
     return sheets[0]?.bytes ?? null;
   } finally { for (const p of made) await io.remove(p).catch(() => undefined); }
+}
+
+/** Exact frames at `ts`, each asked as `ask(i)` gives; `each` told of every one as it comes (in no set order). Where
+ *  the platform takes several in one ffmpeg run, a few to each run — two runs at once on a computer —, else one by
+ *  one; paused or cancelled between runs. */
+export async function takeStills(io: CaptureIO, src: string, ts: number[], ask: (i: number) => FrameAsk, id: string, c: { isCancelled(): boolean; waitIfPaused(): Promise<void> } | null, each: (i: number, f: { tile?: Uint8Array; bytes?: Uint8Array }) => void): Promise<void> {
+  const stop = () => !!c?.isCancelled();
+  if (!io.frames || ts.length < 2) {
+    for (let i = 0; i < ts.length; i++) { if (stop()) throw new Error('cancelled'); await c?.waitIfPaused(); each(i, await io.frame(src, ts[i], ask(i), id)); }
+    return;
+  }
+  const size = io.kind === 'pc' ? 8 : 4, lanes = io.kind === 'pc' ? 2 : 1; const batches: number[][] = [];
+  for (let i = 0; i < ts.length; i += size) batches.push(Array.from({ length: Math.min(size, ts.length - i) }, (_, k) => i + k));
+  let next = 0; let failed: unknown = null;
+  const lane = async (lid: string) => {
+    while (next < batches.length && !failed) {
+      if (stop()) throw new Error('cancelled'); await c?.waitIfPaused(); if (failed) return;
+      const b = batches[next++]; const r = await io.frames!(src, b.map((i) => ({ t: ts[i], o: ask(i) })), lid, stop);
+      b.forEach((i, k) => each(i, r[k] ?? {}));
+    }
+  };
+  const runs = await Promise.allSettled(Array.from({ length: Math.min(lanes, batches.length) }, (_, k) => lane(k ? `${id}${k + 1}` : id).catch((e) => { failed ??= e; throw e; })));
+  void runs; if (failed) throw failed;
 }
 
 /* ---------- All frames ---------- */
@@ -250,7 +277,7 @@ export function enqueue(source: CaptureSource, recipe: Recipe, o: { picks?: Pick
   const job: CaptureJob = {
     id: `cap${Date.now().toString(36)}${(seq++).toString(36)}`, source, recipe, state: 'queued', phase: o.task ? 'clip' : 'scan', progress: 0, picks: o.picks, gifs: o.gifs, estimate: o.estimate, skip: o.skip, work: o.work && !o.task ? true : undefined, kind: o.task ? 'clip' : 'capture',
     on(fn) { subs.add(fn); return () => subs.delete(fn); },
-    cancel() { cancelled = true; unhook?.(); if (job.state === 'waiting' || job.state === 'queued') set('cancelled'); else { o.onCancel?.(); void captureIO().cancel(`${job.id}-scan`); void captureIO().cancel(`${job.id}-f`); void captureIO().cancel(`${job.id}-gif`); } wake?.(); },
+    cancel() { cancelled = true; unhook?.(); if (job.state === 'waiting' || job.state === 'queued') set('cancelled'); else { o.onCancel?.(); void captureIO().cancel(`${job.id}-scan`); void captureIO().cancel(`${job.id}-f`); void captureIO().cancel(`${job.id}-f2`); void captureIO().cancel(`${job.id}-gif`); } wake?.(); },
     pause() { if (job.state === 'running') { paused = true; set('paused'); } },
     resume() { if (paused) { paused = false; set('running'); wake?.(); } },
   };
@@ -312,15 +339,14 @@ async function runJob(job: CaptureJob, c: Ctl, seed: number): Promise<JobResult>
     const at = (name: string) => (stagingIsFolder ? io.join(staging, name) : io.join(finalDir, name.replace(/(\.[^.]+)$/, '.kt-part$1')));
     // The stills (and the grid's tiles from the same decode).
     const tileW = r.grid ? Math.max(160, Math.min(960, Math.ceil(r.grid_.width / Math.max(1, r.grid_.cols)))) : 0;
-    const tiles: (Uint8Array | null)[] = []; const outputs: { staged: string; name: string }[] = [];
-    for (let i = 0; i < picks.length; i++) {
-      if (c.isCancelled()) throw new Error('cancelled'); await c.waitIfPaused();
-      const out = r.stills && !web ? at(names[i]) : undefined;
-      const f = await io.frame(s.src, picks[i].t, { width: r.width, format: r.format, quality: r.quality, subs: plan, tile: tileW || undefined, out }, `${job.id}-f`);
-      if (out) { written.push(out); outputs.push({ staged: out, name: names[i] }); }
+    const tiles: (Uint8Array | null)[] = picks.map(() => null); const outputs: { staged: string; name: string }[] = [];
+    const outOf = (i: number) => (r.stills && !web ? at(names[i]) : undefined); let got = 0;
+    await takeStills(io, s.src, picks.map((p) => p.t), (i) => ({ width: r.width, format: r.format, quality: r.quality, subs: plan, tile: tileW || undefined, out: outOf(i) }), `${job.id}-f`, c, (i, f) => {
+      const out = outOf(i); if (out) written.push(out);
       if (web && r.stills && f.bytes) zipFiles.push({ name: names[i], bytes: f.bytes });
-      tiles.push(f.tile ?? null); c.progress('stills', (i + 1) / picks.length);
-    }
+      tiles[i] = f.tile ?? null; c.progress('stills', ++got / picks.length);
+    });
+    for (let i = 0; i < picks.length; i++) { const out = outOf(i); if (out) outputs.push({ staged: out, name: names[i] }); }
     // The grid.
     if (r.grid && tiles.some(Boolean)) {
       c.progress('grid', 0); const { drawGrid } = await import('./gridDraw');

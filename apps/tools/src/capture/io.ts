@@ -21,6 +21,8 @@ export interface CaptureIO {
   scan(src: string, from: number, len: number, fps: number, id: string): Promise<Gray>;
   /** One exact frame: written to `out` and/or a small tile returned (PC/Android); the encoded bytes (web). */
   frame(src: string, t: number, o: FrameAsk, id: string): Promise<{ tile?: Uint8Array; bytes?: Uint8Array }>;
+  /** Several exact frames in one ffmpeg run (PC and Android), in order; one that fails makes them again one by one. */
+  frames?(src: string, items: { t: number; o: FrameAsk }[], id: string, cancelled?: () => boolean): Promise<{ tile?: Uint8Array }[]>;
   cancel(id: string): Promise<void>;
   /* ---- files (PC/Android) ---- */
   join(dir: string, name: string): string;
@@ -75,20 +77,33 @@ export function scanArgs(src: string, from: number, len: number, fps: number, gr
 /** libass drawing an ASS file with its fonts folder. Complex shaping (HarfBuzz) asked outright: with the simple one,
  *  Arabic letters a font gives no presentation form for (an isolated alef, a final ba in Uthman Taha Naskh) vanish. */
 export const assFilter = (p: SubPlan): string => `ass='${filterPath(p.assPath)}':fontsdir='${filterPath(p.fontsDir)}':shaping=complex`;
-/** One exact frame's ffmpeg arguments: the still (to `o.out`, at its width, in its format) and/or a small JPEG tile. */
-export function frameArgs(src: string, t: number, o: FrameAsk, srcWidth: number, tileOut?: string): string[] {
+/** One frame's leg of the graph: input `k`'s picture (the subtitles drawn in) → the still and/or the small JPEG tile;
+ *  its labels end in `x` so several legs share one graph. */
+function frameLeg(k: number, x: string, o: FrameAsk, srcWidth: number, tileOut?: string): { g: string; maps: string[][] } {
   const w = o.width > 0 && srcWidth > 0 && o.width < srcWidth ? o.width : 0;
   const pix = o.format === 'png' ? 'rgb24' : o.format === 'jpg' ? 'yuvj420p' : 'yuv420p';
   const subs = o.subs ? `${assFilter(o.subs)},` : '';
-  const outs: string[] = []; const maps: string[][] = [];
+  const maps: string[][] = [];
   const legs = (o.out ? 1 : 0) + (tileOut && o.tile ? 1 : 0);
-  let g = `[0:v:0]${subs}${legs > 1 ? 'split=2[s][t];[s]' : ''}`;
-  if (o.out) { g += `${w ? `scale=${w}:-2:flags=lanczos,` : ''}format=${pix}[o]`; outs.push('[o]');
+  let g = `[${k}:v:0]${subs}${legs > 1 ? `split=2[s${x}][t${x}];[s${x}]` : ''}`;
+  if (o.out) { g += `${w ? `scale=${w}:-2:flags=lanczos,` : ''}format=${pix}[o${x}]`;
     const enc = o.format === 'png' ? ['-c:v', 'png'] : o.format === 'jpg' ? ['-c:v', 'mjpeg', '-q:v', String(Math.max(2, Math.min(31, Math.round(31 - (o.quality / 100) * 29))))] : ['-c:v', 'libwebp', '-quality', String(o.quality)];
-    maps.push(['-map', '[o]', '-frames:v', '1', ...enc, '-f', 'image2', '-update', '1', o.out]); }
-  if (tileOut && o.tile) { g += `${o.out ? ';[t]' : ''}scale=${o.tile}:-2:flags=bilinear,format=yuvj420p[q]`; maps.push(['-map', '[q]', '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '4', '-f', 'image2', '-update', '1', tileOut]); }
+    maps.push(['-map', `[o${x}]`, '-frames:v', '1', ...enc, '-f', 'image2', '-update', '1', o.out]); }
+  if (tileOut && o.tile) { g += `${o.out ? `;[t${x}]` : ''}scale=${o.tile}:-2:flags=bilinear,format=yuvj420p[q${x}]`; maps.push(['-map', `[q${x}]`, '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '4', '-f', 'image2', '-update', '1', tileOut]); }
+  return { g, maps };
+}
+/** One exact frame's ffmpeg arguments: the still (to `o.out`, at its width, in its format) and/or a small JPEG tile. */
+export function frameArgs(src: string, t: number, o: FrameAsk, srcWidth: number, tileOut?: string): string[] {
+  const { g, maps } = frameLeg(0, '', o, srcWidth, tileOut);
   // (-copyts: the frame keeps the file's own time, so the subtitles of that moment are the ones drawn.)
   return ['-hide_banner', '-nostdin', '-v', 'error', '-y', '-ss', sec(t), ...(o.subs ? ['-copyts'] : []), '-i', src, '-an', '-sn', '-dn', '-filter_complex', g, ...maps.flat()];
+}
+/** Several exact frames in one ffmpeg run: each its own input seeked as frameArgs seeks it and its own leg of the graph
+ *  — the same frames and the same files as one run each, without starting ffmpeg (and libass) again for every one. */
+export function framesArgs(src: string, items: { t: number; o: FrameAsk; tileOut?: string }[], srcWidth: number): string[] {
+  const legs = items.map((it, k) => frameLeg(k, String(k), it.o, srcWidth, it.tileOut));
+  const ins = items.flatMap((it) => ['-ss', sec(it.t), '-i', src]);
+  return ['-hide_banner', '-nostdin', '-v', 'error', '-y', ...(items.some((it) => it.o.subs) ? ['-copyts'] : []), ...ins, '-an', '-sn', '-dn', '-filter_complex', legs.map((l) => l.g).join(';'), ...legs.flatMap((l) => l.maps.flat())];
 }
 
 const ffFail = (r: { code: number; log: string }) => { if (r.code !== 0) throw new Error(/pack:ffmpeg/.test(r.log) ? 'pack:ffmpeg' : (r.log || `ffmpeg ${r.code}`).trim().split('\n').slice(-3).join(' ').slice(0, 300)); };
@@ -128,6 +143,18 @@ function shell(run: FfRun, x: { cancel(id: string): Promise<void>; probe(p: stri
       try { ffFail(await run({ id, args: frameArgs(src, t, o, srcWidth, tile) })); return { tile: tile ? (await x.read(tile)) ?? undefined : undefined }; }
       finally { if (tile) await x.remove(tile).catch(() => undefined); }
     },
+    async frames(src: string, items: { t: number; o: FrameAsk }[], id: string, srcWidth = 0, cancelled?: () => boolean) {
+      if (items.length === 1) return [await this.frame(src, items[0].t, items[0].o, id, srcWidth)];
+      const tiles: (string | undefined)[] = [];
+      for (let k = 0; k < items.length; k++) tiles.push(items[k].o.tile ? await x.temp(`cap-${id}-tile${k}.jpg`, '') : undefined);
+      try {
+        const r = await run({ id, args: framesArgs(src, items.map((it, k) => ({ ...it, tileOut: tiles[k] })), srcWidth) });
+        if (r.code === 0) { const out: { tile?: Uint8Array }[] = []; for (const f of tiles) out.push({ tile: f ? (await x.read(f)) ?? undefined : undefined }); return out; }
+        if (cancelled?.() || /pack:ffmpeg/.test(r.log)) ffFail(r);
+      } finally { for (const f of tiles) if (f) await x.remove(f).catch(() => undefined); }
+      // (The run failed — one bad moment, an ffmpeg that will not take so many inputs —: one run each, as before.)
+      const out: { tile?: Uint8Array }[] = []; for (const it of items) out.push(await this.frame(src, it.t, it.o, id, srcWidth)); return out;
+    },
     async dumpFonts(src: string, fonts: ProbeInfo['fonts'], dir: string, id: string): Promise<string[]> {
       if (!fonts.length) return []; const args = ['-y', '-hide_banner', '-nostdin', '-v', 'error']; const paths: string[] = [];
       for (const f of fonts.slice(0, 80)) { const p = `${dir}/${f.filename}`; paths.push(p); args.push(`-dump_attachment:${f.index}`, p); }
@@ -148,7 +175,7 @@ function pcIO(d: Desk): CaptureIO {
     async ready() { const a = await d.ffmpegAvailable?.().catch(() => null); return a && !a.ok ? { ok: false, why: a.why ?? 'pack:ffmpeg' } : { ok: true }; },
     async probe(src) { const p = await sh.probe(src); srcW = p.width; return p; },
     // (A cancel reaches the app's own GIF encoder's run of that id too — vtgif.rs.)
-    scan: sh.scan, frame: (src, t, o, id) => sh.frame(src, t, o, id, srcW), cancel: async (id) => { const x = d as unknown as { gifCancel?(id: string): Promise<void>; gifAddonCancel?(id: string): Promise<void> }; await Promise.all([d.ffmpegCancel(id), x.gifCancel ? x.gifCancel.call(d, id).catch(() => undefined) : undefined, x.gifAddonCancel ? x.gifAddonCancel.call(d, id).catch(() => undefined) : undefined]); }, dumpFonts: sh.dumpFonts, ff: (args, id) => d.ffmpeg({ id, args }),
+    scan: sh.scan, frame: (src, t, o, id) => sh.frame(src, t, o, id, srcW), frames: (src, items, id, cancelled) => sh.frames(src, items, id, srcW, cancelled), cancel: async (id) => { const x = d as unknown as { gifCancel?(id: string): Promise<void>; gifAddonCancel?(id: string): Promise<void> }; await Promise.all([d.ffmpegCancel(id), x.gifCancel ? x.gifCancel.call(d, id).catch(() => undefined) : undefined, x.gifAddonCancel ? x.gifAddonCancel.call(d, id).catch(() => undefined) : undefined]); }, dumpFonts: sh.dumpFonts, ff: (args, id) => d.ffmpeg({ id, args }),
     join: (dir, name) => `${dir.replace(/[\\/]+$/, '')}${sep(dir)}${name}`,
     async names(dir) { try { const r = await d.listDir(dir) as { entries?: { name: string }[] } | { name: string }[] | null; const xs = Array.isArray(r) ? r : r?.entries ?? []; return xs.map((e) => e.name); } catch { return []; } },
     async mkdir(dir) { const r = await d.filesMkdir({ path: dir }); if (r && r.ok === false) throw new Error('mkdir'); },
@@ -173,7 +200,7 @@ function androidIO(p: Plug): CaptureIO {
     kind: 'android',
     async ready() { return { ok: true }; },
     async probe(src) { const r = await sh.probe(src); srcW = r.width; return r; },
-    scan: sh.scan, frame: (src, t, o, id) => sh.frame(src, t, o, id, srcW), cancel: async (id) => { const x = p as unknown as { gifPackCancel?(o: { id: string }): Promise<void> }; await Promise.all([p.ffmpegCancel({ id }), x.gifPackCancel ? x.gifPackCancel.call(p, { id }).catch(() => undefined) : undefined]); }, dumpFonts: sh.dumpFonts, ff: (args, id) => p.ffmpeg({ id, args }),
+    scan: sh.scan, frame: (src, t, o, id) => sh.frame(src, t, o, id, srcW), frames: (src, items, id, cancelled) => sh.frames(src, items, id, srcW, cancelled), cancel: async (id) => { const x = p as unknown as { gifPackCancel?(o: { id: string }): Promise<void> }; await Promise.all([p.ffmpegCancel({ id }), x.gifPackCancel ? x.gifPackCancel.call(p, { id }).catch(() => undefined) : undefined]); }, dumpFonts: sh.dumpFonts, ff: (args, id) => p.ffmpeg({ id, args }),
     join: (dir, name) => `${dir.replace(/\/+$/, '')}/${name}`,
     async names(dir) { try { const r = await p.filesList({ path: dir }) as { items?: { name: string }[]; entries?: { name: string }[] }; return (r.items ?? r.entries ?? []).map((e) => e.name); } catch { return []; } },
     async mkdir(dir) { await p.filesMkdir({ path: dir }); },
