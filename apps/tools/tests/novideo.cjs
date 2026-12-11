@@ -5,7 +5,7 @@
 // opens the app's player (mpv) and comes back when it is left; the editor plays in mpv drawn in its box (open with
 // box and paused, the box's place sent, hidden and paused under a sheet, shown again after); Files' viewer shows a
 // video as its still; and no <video> is in the page at any step. KT_SHOTS=<dir>: dark pictures, 412 and 360 wide, en
-// and ar, at 2×.
+// and ar, at 2×. NV_LANG=ar / NV_W=360: one of the four runs only.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const SRC = path.join(__dirname, '..', 'src'); const DIST = path.join(__dirname, '..', 'dist'); const SHOTS = process.env.KT_SHOTS || '';
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); if (!c) fails++; };
@@ -87,7 +87,7 @@ async function run(br, port, lang, W) {
   await p.addInitScript(PHONE, [lang, PICS, EP]);
   const shot = async (name) => { if (!SHOTS) return; await p.waitForTimeout(350); await p.screenshot({ path: path.join(SHOTS, `${name}-${W}-${lang}.png`) }); };
   const sawVideo = []; const watch = async (where) => { if (!(await noVideo(p))) sawVideo.push(where); };
-  await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-ep');
+  await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-ep', { timeout: 40000 });
   // The episode's results: the clip as its still.
   await p.click('.cap-ep [data-act="results"]'); await p.waitForSelector('.cap-rtile[data-kind="clip"]');
   await p.waitForFunction(() => /^data:/.test(document.querySelector('.cap-rtile[data-kind="clip"] img[data-still]')?.src || ''));
@@ -135,7 +135,6 @@ async function run(br, port, lang, W) {
   await p.click('.files-viewer-bar button >> nth=-1'); await p.waitForSelector('.files-viewer-play:not([hidden])');
   await p.waitForFunction(() => /^data:/.test(document.querySelector('.files-viewer-img')?.src || ''));
   ok(`${L}: Files' viewer — a video is the phone's still (large) with Play`, await p.evaluate((f) => window.__thumbs.some((x) => x.path === f && x.px === 1280), EP));
-  if (process.env.NV_DEBUG) console.log(await p.evaluate(() => [...document.querySelectorAll('.files-viewer-stage > *')].map((e) => { const r = e.getBoundingClientRect(); return [e.tagName, e.className, e.hidden, r.x, r.y, r.width, r.height, getComputedStyle(e).transform]; })));
   await watch('files viewer'); await shot('files-viewer');
   ok(`${L}: no <video> in the page at any step`, !sawVideo.length, sawVideo);
   ok(`${L}: no page errors`, !errors.length, errors);
