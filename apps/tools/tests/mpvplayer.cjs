@@ -73,7 +73,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   check('one ticked → mpv shows it (PLY2: Arabic is on, so English takes the second slot, secondary-sid)', c.some((x) => x[0] === 'set' && (x[1] === 'sid' || x[1] === 'secondary-sid') && x[2] === '2'));
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
   // The player's tools: the scissors on the bar, the grid of every tool, the bar's layout changed, frame navigation on mpv.
-  check('the scissors (cut) on the bar', !!(await p.$('.kt-tools button[aria-label="Cut"]')));
+  check('the scissors (cut) on the bar', !!(await p.$('.kt-bottom :is(.kt-tools, .kt-ph-cap) button[aria-label="Cut"]')));
   await p.click('.kt-bottom button[aria-label="Tools"]'); await p.waitForSelector('.kt-tool-grid');
   const tools = await p.$$eval('.kt-tool-grid .kt-tool', (e) => e.map((x) => x.textContent.trim())); console.log('tools:', tools.length, tools.join(' | '));
   check('every tool of the legend in the grid', ['Chapters / bookmarks', 'Playback speed', 'Decoder', 'Screen rotation', 'Frames and A/B', 'Video zoom', 'Aspect ratio', 'Lock', 'Audio tracks', 'Subtitles', 'Current chapter', 'Repeat', 'Shuffle', 'Horizontal flip', 'Vertical flip', 'A-B loop', 'Custom skip', 'Background', 'Ambient', 'Sleep', 'Video quality', 'Cut'].every((w) => tools.some((x) => x.toLowerCase().includes(w.toLowerCase()))));
@@ -81,7 +81,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   // (The bar holds only what fits with the 8 px gaps: one tool is taken off first so that the Decoder has room.)
   await p.locator('.kt-layout .dest-row', { hasText: 'Picture in picture' }).locator('.kt-place .chip >> nth=0').click(); await p.waitForTimeout(100);
   await p.locator('.kt-layout .dest-row', { hasText: 'Decoder' }).locator('.kt-place .chip >> nth=0').click(); await p.waitForTimeout(100);
-  check('a tool put on the bar from the layout', !!(await p.$('.kt-tools button[aria-label="Decoder"]')));
+  check('a tool put on the bar from the layout', !!(await p.$('.kt-bottom :is(.kt-tools, .kt-ph-cap) button[aria-label="Decoder"]')));
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
   await p.evaluate(() => document.querySelector('.kt-bottom button[aria-label="Tools"]').click()); await p.waitForSelector('.kt-tool-grid'); await p.locator('.kt-tool', { hasText: 'Frames and A/B' }).click(); await p.waitForSelector('.sheet .kt-fab-modes [data-mode="frames"]'); await p.click('.sheet .kt-fab-modes [data-mode="frames"]'); await p.waitForSelector('.kt-framepad'); await p.click('.kt-framepad .kt-fp-info'); await p.waitForSelector('.kt-frame-row');
   await p.locator('.kt-frame-row .chip', { hasText: '+1' }).first().click(); await p.waitForTimeout(100); c = await calls();
