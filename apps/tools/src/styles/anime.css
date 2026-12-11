@@ -1738,3 +1738,5 @@ html:not(.pc) .kt-player .pcx-ls-foot .pcx-sp-use { min-height: 48px; }
 .kt-subsheet .pcx-sp-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 4px; color: var(--md-on-surface-variant); } .kt-subsheet .pcx-sp-empty p { margin: 0; }
 .kt-subsheet .pcx-sp-again { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; border-radius: 14px; background: var(--md-surface-container); color: var(--md-on-surface-variant); }
 .kt-subsheet .pcx-sp-spin svg { animation: spin 1s linear infinite; }
+/* (S11) Settings → Player → Subtitles: Harbor's sections, each a heading and its line. */
+.kt-subsec { margin-top: 18px; } .kt-subsec-head { margin: 0 4px 2px; }
