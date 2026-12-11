@@ -106,7 +106,7 @@ export function phoneChrome(api: PlayerApi, ctl: Controls): Chrome {
     const out = () => { const rr = buttons.getBoundingClientRect(); return [...buttons.querySelectorAll('button')].map((c) => c.getBoundingClientRect()).some((r) => r.width > 0 && (r.right > rr.right + 0.5 || r.left < rr.left - 0.5)); };
     show(n); if (n === 3 && out()) show(1); if (n && out()) show(0);
   };
-  const buttons = h('div', { class: 'kt-row buttons' }, lockBtn, mini, toolBox, customBox, gridBtn, fsBtn);
+  const buttons = h('div', { class: 'kt-row buttons', dir: 'ltr' }, lockBtn, mini, toolBox, customBox, gridBtn, fsBtn);
   const bottom = h('div', { class: 'kt-bottom kt-phc' },
     h('div', { class: 'kt-ph-chips' }, chapPill, h('span', { class: 'grow' }), skipBox),
     // (Playback runs left to right in every language, as on every player: elapsed at the left, the thumb moving right.)
