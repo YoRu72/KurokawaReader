@@ -84,10 +84,11 @@ export function phoneChrome(api: PlayerApi, ctl: Controls): Chrome {
   // (The player has the whole screen already — the turn's button turns the screen, upright ↔ sideways, kept so.)
   const turnBtn = fixed(iconButton('screenRotate', t('rotateScreen'), () => api.rotateTurn()), 'turn'); turnBtn.dataset.act = 'rotate';
   const gridBtn = fixed(iconButton('grid', t('playerTools'), () => ctl.toolsSheet()), 'grid'); gridBtn.classList.add('kt-ph-grid');
+  // (A capsule's buttons are one joined group, as a segmented control — kt-join: 48 px each, no gap between.)
   // (REX Player's bottom row, PlayerControls.kt: the left region's capsules from the start, the right region's at the end,
   // the row above the seek bar. Left to right in every language.)
-  const caps: PhoneRow = { left: h('div', { class: 'kt-cap kt-ph-cap left' }, lockBtn, turnBtn), nav: h('div', { class: 'kt-cap kt-ph-cap nav' }),
-    right: h('div', { class: 'kt-cap kt-ph-cap right' }, gridBtn), row: null as unknown as HTMLElement };
+  const caps: PhoneRow = { left: h('div', { class: 'kt-cap kt-ph-cap kt-join left' }, lockBtn, turnBtn), nav: h('div', { class: 'kt-cap kt-ph-cap kt-join nav' }),
+    right: h('div', { class: 'kt-cap kt-ph-cap kt-join right' }, gridBtn), row: null as unknown as HTMLElement };
   caps.row = h('div', { class: 'kt-row buttons', dir: 'ltr' }, caps.left, caps.nav, customBox, caps.right);
   const bottom = h('div', { class: 'kt-bottom kt-phc' },
     h('div', { class: 'kt-ph-chips' }, chapPill, h('span', { class: 'grow' }), skipBox),
