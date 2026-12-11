@@ -136,6 +136,8 @@ const options = {
 await fs.rm(dist, { recursive: true, force: true });
 await copyDir(path.join(root, 'public'), dist);
 await copyJassub();
+// (Capture's scan worker: its own small file beside the chunks, never in the start — src/capture/scan.ts.)
+await esbuild.build({ entryPoints: [path.join(root, 'src/capture/scanWorker.ts')], bundle: true, format: 'iife', platform: 'browser', target: options.target, outfile: path.join(dist, 'assets', 'capscan.js'), minify: options.minify, charset: 'utf8', logLevel: 'warning' });
 if (watch || serve) {
   const ctx = await esbuild.context(options);
   if (watch) await ctx.watch(); else await ctx.rebuild();
