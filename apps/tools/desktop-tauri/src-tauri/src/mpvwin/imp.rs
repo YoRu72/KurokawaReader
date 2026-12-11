@@ -594,7 +594,7 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
     let prev = STATE.lock().ok().and_then(|mut g| g.session.take());
     if let Some(prev) = prev {
         // (Its window out of the floating one first: that window closes, and a window closed with mpv's in it ends mpv's.)
-        let _ = pip::exit(&app, false);
+        let _ = pip::exit(&app, false, "the next file");
         let _ = prev.mpv.command(&["quit"]);
         restore_display_sdr_if_flipped(&prev);
         drop(prev);
@@ -820,7 +820,7 @@ pub async fn close(app: &AppHandle) -> Result<(), String> {
         g.session.take()
     });
     if let Some(session) = session {
-        let _ = pip::exit(app, false);
+        let _ = pip::exit(app, false, "mpv closed");
         let _ = session.mpv.command(&["quit"]);
         restore_display_sdr_if_flipped(&session);
         drop(session);

@@ -201,12 +201,12 @@ pub async fn kt_mpv_pip_enter(app: AppHandle, o: Value) -> Result<(), String> {
     }
 }
 
-/// { show } — the picture back in the main window, the floating one closed (`show`: the main window to the front).
+/// { show, why? } — the picture back in the main window, the floating one closed (`show`: the main window to the front).
 #[tauri::command]
 pub async fn kt_mpv_pip_exit(app: AppHandle, o: Value) -> Result<(), String> {
     #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
     {
-        imp::pip::exit(&app, o.get("show").and_then(|v| v.as_bool()).unwrap_or(false))
+        imp::pip::exit(&app, o.get("show").and_then(|v| v.as_bool()).unwrap_or(false), o.get("why").and_then(|v| v.as_str()).unwrap_or("the page"))
     }
     #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
     {
