@@ -414,7 +414,7 @@ async function videoSteps() {
     await app.page.waitForSelector('.cap-ed-screen .kt-mpv-video', { timeout: 40000 });
     let g = null; for (let i = 0; i < 40; i++) { g = await geom(); if (g.mpv && g.mpv.visible) break; await sleep(500); }
     must(g && g.mpv && g.mpv.visible, 'no mpv window shown: ' + JSON.stringify(g && g.kids.map((k) => [k.cls, k.visible, k.rect])));
-    await sleep(1500);
+    await sleep(1500); g = await geom();
     const box = toScreen(g, await cssRect('.cap-ed-screen .kt-mpv-video')); const got = g.mpv.rect;
     const off = Math.max(Math.abs(box.x - got.x), Math.abs(box.y - got.y), Math.abs(box.w - got.w), Math.abs(box.h - got.h));
     const t0 = Number(await get('time-pos'));
