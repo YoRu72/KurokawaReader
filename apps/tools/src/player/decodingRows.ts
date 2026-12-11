@@ -30,6 +30,19 @@ function mpvPackLine(P: typeof import('../packs'), rerender: () => void, why: 'p
   return el;
 }
 
+type Screen = { id: string; device: string; name: string; primary: boolean; width: number; height: number; scale: number };
+/** A screen's line: its model's name (else its device name), its size in real pixels, its scaling; «main» for the primary. */
+export const screenLabel = (m: Screen): string => [m.name || m.device.replace(/^\\\\\.\\/, ''), `${m.width} × ${m.height}`, `${Math.round(m.scale * 100)} %`, ...(m.primary ? [t('decMonitorMain')] : [])].join(' · ');
+/** (Windows) The separate window's screen: Automatic (the main window's) or one of the screens the shell lists, in mpv's
+ *  order; one kept but not connected now said so (Automatic is used meanwhile). Filled once the shell has answered. */
+function monitorRow(cur: string, pick: (v: string) => void): HTMLElement {
+  const choices = (list: Screen[]): [string, string][] => [['', t('decMonitorAuto')], ...list.map((m) => [m.id, screenLabel(m)] as [string, string]), ...(cur && !list.some((m) => m.id === cur) ? [[cur, t('decMonitorGone')] as [string, string]] : [])];
+  const r = row('mpvMonitor', t('decMonitor'), pickButton(t('decMonitor'), choices([]), cur, pick, t('close')), t('decMonitorHint'));
+  const ask = (window as unknown as { kurokawaTools?: { mpvMonitors?(): Promise<Screen[]> } }).kurokawaTools?.mpvMonitors;
+  void ask?.().then((list) => { const old = r.querySelector('.pick-btn'); if (!old || !Array.isArray(list)) return; const b = pickButton(t('decMonitor'), choices(list), cur, pick, t('close')); b.dataset.dec = 'mpvMonitor'; old.replaceWith(b); }).catch(() => undefined);
+  return r;
+}
+
 export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
   const plat = pc ? 'pc' : 'android'; const d = decodingOf(getPrefs());
   const set = (o: Parameters<typeof setDecoding>[0]) => { setDecoding(o); rerender(); };
@@ -60,6 +73,8 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
     else if (k === 'rtxHdr') rows.push(toggle(k, t('decRtxHdr'), d.rtxHdr && !d.hdrToSdr, (v) => set({ rtxHdr: v }), t('decRtxHdrHint'), d.hdrToSdr));
     else if (k === 'rtxVsr') rows.push(toggle(k, t('decRtxVsr'), d.rtxVsr, (v) => set({ rtxVsr: v }), t('decRtxVsrHint')));
     else if (k === 'd3d11Flip') rows.push(toggle(k, t('decFlip'), d.d3d11Flip, (v) => set({ d3d11Flip: v }), t('decFlipHint')));
+    else if (k === 'mpvSeparate') rows.push(toggle(k, t('decSeparate'), d.mpvSeparate, (v) => set({ mpvSeparate: v }), t('decSeparateHint')));
+    else if (k === 'mpvMonitor' && d.mpvSeparate) rows.push(monitorRow(d.mpvMonitor, (v) => set({ mpvMonitor: v })));
   }
   // (A computer: mpv is the player — on Windows its files' line (ready, or missing with Download to fetch them again);
   // elsewhere mpv not loading said, with the shell's reason.)

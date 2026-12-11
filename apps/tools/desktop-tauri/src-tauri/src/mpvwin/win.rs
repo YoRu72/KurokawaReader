@@ -518,3 +518,58 @@ pub fn webview_clear(app: &AppHandle, label: &str) {
         let _ = (app, label);
     }
 }
+
+// ---------- the separate window (imp.rs Host::Separate): mpv's own top-level window on a chosen screen ----------
+
+/// mpv's own top-level window (class «mpv», this process's), when it is there.
+fn separate_window() -> Option<isize> {
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetWindowThreadProcessId};
+    struct Find {
+        pid: u32,
+        found: Option<isize>,
+    }
+    unsafe extern "system" fn each(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let f = &mut *(lparam.0 as *mut Find);
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid != f.pid {
+            return BOOL(1);
+        }
+        let mut buf = [0u16; 256];
+        let n = GetClassNameW(hwnd, &mut buf);
+        let class = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
+        if class == "mpv" || class.starts_with("mpv ") {
+            f.found = Some(hwnd.0 as isize);
+            return BOOL(0);
+        }
+        BOOL(1)
+    }
+    let mut f = Find { pid: std::process::id(), found: None };
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut f as *mut Find as isize));
+    }
+    f.found
+}
+
+/// The separate window on `rect` (x, y, w, h — the screen's real pixels; None: where it is) and, with `front`, to the
+/// front so its keys reach it. Set directly rather than through mpv's `geometry`, which keeps a frameless window inside
+/// the work area and to the video's shape. → its HWND (none yet: Err).
+pub fn place_separate(rect: Option<(i32, i32, i32, i32)>, front: bool) -> Result<isize, String> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{SetForegroundWindow, SetWindowPos, HWND_TOP, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW};
+    let h = separate_window().ok_or_else(|| "mpv's window is not there yet".to_string())?;
+    let target = HWND(h as *mut c_void);
+    unsafe {
+        match rect {
+            Some((x, y, w, hh)) if w > 0 && hh > 0 => SetWindowPos(target, Some(HWND_TOP), x, y, w, hh, SWP_FRAMECHANGED | SWP_SHOWWINDOW),
+            _ => SetWindowPos(target, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW),
+        }
+        .map_err(|e| format!("SetWindowPos: {}", e))?;
+        if front {
+            let _ = SetForegroundWindow(target);
+        }
+    }
+    Ok(h)
+}

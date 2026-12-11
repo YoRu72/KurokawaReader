@@ -437,10 +437,10 @@ export function openPlayer(src: PlayerSource): void {
   // ---- controls visibility
   let scrubbing = false; let handlesHeld = 0; let scrubFrom = 0;
   // (When the bars show and hide — chromeVis.ts —: a computer's timings and holds, a phone's «Controls hide after».)
-  const vis = chromeVis({ pc: pcUi, root, listen, playing: () => !video.paused, locked: () => locked, pip: () => root.classList.contains('kt-pip'),
+  const vis = chromeVis({ pc: pcUi, root, listen, playing: () => !video.paused && !mpv?.separate(), locked: () => locked, pip: () => root.classList.contains('kt-pip'),
     phoneMs: () => Math.max(1, getPrefs().controlsTimeout) * 1000, keyboardPauseShows: () => getPrefs().keyboardPauseShowsControls !== false,
     show: () => { const was = controlsOn; controlsOn = true; if (!was && !playerGone && video.readyState >= 1) { paintTime(); drawBuffer(); } if (!was) mpv?.timeRate(200); root.classList.remove('hide-ui'); skipH?.tick(video.currentTime); },
-    hide: () => { controlsOn = false; root.classList.add('hide-ui'); hidePreview(); skipH?.tick(video.currentTime); mpv?.timeRate(500); } });
+    hide: () => { if (mpv?.separate()) return; controlsOn = false; root.classList.add('hide-ui'); hidePreview(); skipH?.tick(video.currentTime); mpv?.timeRate(500); } });
   const showControls = () => vis.wake();
   /** (The timer never hides them while paused on a phone; a tap does — `byTap`.) */
   const hideControls = (byTap = false) => vis.hide(byTap);
@@ -978,6 +978,14 @@ export function openPlayer(src: PlayerSource): void {
   const notePip = (on: boolean) => { pipNote?.remove(); pipNote = null; if (!on || !mpv) return;
     const back = h('button', { type: 'button', class: 'btn tonal', 'data-act': 'pip-back', onclick: (ev: Event) => { ev.stopPropagation(); void mpv.pip(false).catch(() => undefined); } }, t('mpvPipBring'));
     pipNote = h('div', { class: 'kt-pipnote', role: 'status', onpointerdown: (ev: Event) => ev.stopPropagation(), onclick: (ev: Event) => ev.stopPropagation(), ondblclick: (ev: Event) => ev.stopPropagation() }, h('p', {}, t('mpvPipHere')), back); root.append(pipNote); };
+  // (Windows, mpv in a window of its own: this player is its remote — its controls stay, a card where the picture
+  // would be names the window and brings it to the front; that window's Escape, Q or close is this player's Back.)
+  if (mpv?.separate()) {
+    root.classList.add('kt-separate');
+    const front = h('button', { type: 'button', class: 'btn tonal', 'data-act': 'window-front', onclick: (ev: Event) => { ev.stopPropagation(); void mpv.front().catch(() => undefined); } }, t('mpvSepFront'));
+    root.append(h('div', { class: 'kt-pipnote kt-sepnote', role: 'status', onpointerdown: (ev: Event) => ev.stopPropagation(), onclick: (ev: Event) => ev.stopPropagation(), ondblclick: (ev: Event) => ev.stopPropagation() }, h('p', {}, t('mpvSepHere')), front));
+    listen(window, 'kt-mpv-window-closed', () => { if (!playerGone) close(); });
+  }
   const onPipChange = (e: Event) => { const on = !!(e as CustomEvent<boolean>).detail; root.classList.toggle('kt-pip', on); notePip(on); if (on) { controlsOn = false; root.classList.add('hide-ui'); hidePreview(); closeSheets(); } else showControls(); };
   window.addEventListener('ktpip', onPipChange);
   video.addEventListener('play', () => pipArm(true)); video.addEventListener('pause', () => pipArm(false));

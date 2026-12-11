@@ -323,6 +323,26 @@ async function main(exe) {
       return { shot: s.file, note: `time-pos ${t}` };
     });
   }
+  // (The separate window — imp.rs Host::Separate: mpv's own window on a screen (here the only one, Automatic), set to
+  // that screen's real pixels; the page stays opaque as its remote; Back closes it.)
+  await step('separate window: mpv\'s own window covers the screen\'s real pixels with the picture; the page a remote; Back closes it', async () => {
+    await ev(() => { const p = JSON.parse(localStorage.getItem('kt.player') || '{}'); p.mpvSeparate = true; p.mpvMonitor = ''; localStorage.setItem('kt.player', JSON.stringify(p)); });
+    await toFiles(); await openVideo();
+    await app.page.waitForFunction(() => (window.__mpvEv || []).some((e) => e.event === 'restart'), null, { timeout: 30000 }); await sleep(2500);
+    const w = await win({ op: 'windows', pid: app.proc.pid });
+    const own = (w.tops || []).find((t) => /^mpv/.test(t.cls));
+    const page = await ev(() => ({ on: document.documentElement.classList.contains('kt-mpv-on'), note: !!document.querySelector('.kt-sepnote') }));
+    must(own, 'no window of mpv\'s own: ' + JSON.stringify((w.tops || []).map((t) => ({ title: t.title, cls: t.cls, rect: t.rect }))));
+    const sc = w.screen; const off = Math.max(Math.abs(own.rect.x - sc.x), Math.abs(own.rect.y - sc.y), Math.abs(own.rect.w - sc.w), Math.abs(own.rect.h - sc.h));
+    const s = await shot('separate-window', { centre: inner(own.rect, 0.4) });
+    const t1 = Number(await get('time-pos')); await sleep(1500); const t2 = Number(await get('time-pos'));
+    await closePlayer(); await sleep(800);
+    const gone = !((await win({ op: 'windows', pid: app.proc.pid })).tops || []).some((t) => /^mpv/.test(t.cls));
+    await ev(() => { const p = JSON.parse(localStorage.getItem('kt.player') || '{}'); p.mpvSeparate = false; localStorage.setItem('kt.player', JSON.stringify(p)); });
+    must(off <= 2, `mpv's window ${JSON.stringify(own.rect)} vs the screen ${JSON.stringify(sc)}`); must(picture(s.regions.centre), 'flat picture in the separate window');
+    must(!page.on && page.note, `the page: kt-mpv-on ${page.on}, card ${page.note}`); must(t2 > t1, `time ${t1} → ${t2}`); must(gone, 'mpv\'s window still there after Back');
+    return { shot: s.file, note: `window ${JSON.stringify(own.rect)} (dpi ${own.dpi}) on a ${sc.w}×${sc.h} screen; time ${t1.toFixed(2)} → ${t2.toFixed(2)}` };
+  });
   await quit();
 }
 

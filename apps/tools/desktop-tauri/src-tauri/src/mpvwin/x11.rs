@@ -141,3 +141,7 @@ pub fn move_mpv_child(_from: isize, _to: isize) -> Result<usize, String> {
 }
 pub fn fill_with_mpv(_host: isize) {}
 pub fn webview_clear(_app: &AppHandle, _label: &str) {}
+/// (The separate window is Windows's: the open never asks for it here.)
+pub fn place_separate(_rect: Option<(i32, i32, i32, i32)>, _front: bool) -> Result<isize, String> {
+    Err("Windows only".into())
+}
