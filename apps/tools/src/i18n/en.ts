@@ -6126,6 +6126,9 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   streamModeBest: "The best stream",
   streamModeBestHint: "Scored by quality, source and seeders. Cached links come first; a cinema copy only when nothing else is there.",
   // (/W5 best stream)
+  // (D7 download through debrid)
+  dlViaDebrid: "Downloading from {service}",
+  // (/D7 download through debrid)
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };
