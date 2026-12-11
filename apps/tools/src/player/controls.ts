@@ -63,6 +63,8 @@ export function toolControls(api: PlayerApi): Control[] {
       run: () => { if (getPrefs().shotOpens === 'strip') { api.toggleFramePad(false); api.toggleFrameStrip(); } else api.toggleFramePad(api.framePad() !== 'shot', 'shot'); },
       on: () => api.framePad() === 'shot' || api.frameStripOn() },
     { id: 'capture', icon: 'grid', label: t('capTool'), run: () => api.sheet('capture'), keyId: 'captureScenes' },
+    // (D14: an online video — a stream's link, not a download's — kept on the disk; its menu is player/dlNow.ts.)
+    { id: 'download', icon: 'download', label: t('plDownload'), run: () => void import('./dlNow').then((m) => m.dlNowMenu(api.src)), show: () => !!(api.src as { origin?: { url?: string } }).origin?.url && !api.src.task && !api.src.localPath },
     { id: 'bookmark', icon: 'bookmarkAdd', label: t('addBookmark'), run: () => api.addBookmark() },
     { id: 'jump', icon: 'clock', label: t('jumpToTime'), run: () => api.sheet('jump') },
     { id: 'info', icon: 'info', label: t('mediaInfo'), run: () => api.sheet('info') },
