@@ -26,6 +26,11 @@ adb shell ls -la "$D" | tee -a "$OUT/device.txt"
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0
 adb shell svc power stayon true; adb shell input keyevent 82; adb shell wm dismiss-keyguard 2>/dev/null || true
 adb shell settings put secure immersive_mode_confirmations confirmed 2>/dev/null || true
+# (A cold emulator's launcher is slow to settle and can raise «isn't responding» over the app: such dialogs kept away,
+# and a minute's quiet given to the boot before the drive starts.)
+adb shell settings put global hide_error_dialogs 1 2>/dev/null || true
+adb shell 'for i in $(seq 1 30); do [ "$(getprop sys.boot_completed)" = 1 ] && break; sleep 2; done'; sleep 45
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
 adb logcat -c || true
 adb logcat -v time > "$OUT/logcat.txt" 2>&1 &
 LP=$!

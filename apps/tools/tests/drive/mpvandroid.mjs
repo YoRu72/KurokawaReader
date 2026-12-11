@@ -209,6 +209,8 @@ async function calibrate() {
   });
   const X = Math.round(g.w / 2), Y = Math.round(g.h * 0.42);
   tap(X, Y); await sleep(900);
+  // (A system dialog over the app — an emulator's «isn't responding» — closed, and the tap made again.)
+  if (!(await ev(() => window.__cal))) { log('   calibration: the tap did not reach the page; system dialogs closed, again'); sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS'); await sleep(1500); tap(X, Y); await sleep(900); }
   const c = await ev(() => { window.__calOff(); return window.__cal; });
   must(c, 'the calibration tap did not reach the page');
   cal = { dpr, x: X - c.x * dpr, y: Y - c.y * dpr, w: g.w, h: g.h };
@@ -477,7 +479,7 @@ async function main() {
     const from = await tapTool('pip');
     const pin = await until(() => { const d = sh('dumpsys activity activities'); return /mode=pinned|windowingMode=pinned/.test(d) ? d : null; }, 8000);
     if (!pin) { const s = await shot('pip-refused'); return { ok: null, shot: s.file, note: 'no pinned window on this emulator image (toasts ' + JSON.stringify(await takeToasts()) + ')' }; }
-    const i = pin.search(/mode=pinned|windowingMode=pinned/); const m = pin.slice(Math.max(0, i - 1500), i + 3000).match(/Rect\((\d+), (\d+) - (\d+), (\d+)\)/);
+    const i = pin.search(/mode=pinned|windowingMode=pinned/); const m = pin.slice(i, i + 3000).match(/Rect\((\d+), (\d+) - (\d+), (\d+)\)/);
     const box = m ? { x: +m[1], y: +m[2], w: +m[3] - +m[1], h: +m[4] - +m[2] } : null;
     await sleep(2500); const t1 = Number(await get('time-pos')); const note = await ev(() => !!document.querySelector('.kt-pipnote')); const s = await shot('pip', box ? { pip: inner(box, 0.6) } : {}, box); await sleep(1500); const t2 = Number(await get('time-pos'));
     sh(`am start -n ${PKG}/.MainActivity`); const back = await until(() => !/mode=pinned|windowingMode=pinned/.test(sh('dumpsys activity activities')), 8000); await sleep(2000); cal = null;
