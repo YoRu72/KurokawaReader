@@ -258,6 +258,7 @@
     homeDir: function () { return call('kt_home_dir'); },
     filesRoots: function () { return call('kt_files_roots'); },
     filesStat: function (o) { return call('kt_files_stat', { o: obj(o) }); },
+    writeBytes: function (o) { return call('kt_write_bytes', { o: obj(o) }); },
     filesMkdir: function (o) { return call('kt_files_mkdir', { o: obj(o) }); },
     filesRename: function (o) { return call('kt_files_rename', { o: obj(o) }); },
     /* fast file search (this shell's own, Tools 0.21: src-tauri/src/filesearch.rs over kt-core's fileindex): the

@@ -234,6 +234,7 @@ fn main() {
             commands::kt_write_text,
             commands::kt_write_temp,
             commands::kt_write_temp_bytes,
+            commands::kt_write_bytes,
             fontseed::kt_mpv_font_remove,
             commands::kt_save_bytes,
             commands::kt_reveal_path,

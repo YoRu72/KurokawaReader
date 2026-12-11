@@ -289,6 +289,24 @@ pub async fn kt_write_temp_bytes(o: Value) -> Result<String, String> {
     Ok(lossy(&f))
 }
 
+/// kt:writeBytes({ path, b64 }): the bytes written to the path, its folder made if missing (Capture's grid sheet: no
+/// temporary file and no ffmpeg run to copy it into place).
+#[tauri::command]
+pub async fn kt_write_bytes(o: Value) -> Result<Value, String> {
+    let p = text_of(&o, "path");
+    if p.is_empty() {
+        return Err("no path".to_string());
+    }
+    let bytes = util::b64_decode(&text_of(&o, "b64"));
+    if let Some(d) = std::path::Path::new(&p).parent() {
+        if !d.as_os_str().is_empty() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+    }
+    std::fs::write(&p, &bytes).map_err(|e| e.to_string())?;
+    Ok(json!({ "ok": true }))
+}
+
 /// kt:saveBytes({ dir, name, b64 }): the bytes written to <download folder>/dir/name, its folders made → { path }. The
 /// path is kept inside the download folder (kt_core::savebytes::confine).
 #[tauri::command]
