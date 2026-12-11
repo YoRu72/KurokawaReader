@@ -16,7 +16,7 @@ import { SCENE_GROUPS, MIX_GROUPS, sceneEntry, type SceneGroup } from '../theme/
 import '../theme/palettes';
 
 const row = (label: string, control: Node, hint?: string) => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control);
-const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: string) => { const c = h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }); return h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), c); };
+const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: string) => { const c = h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }); return h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), c); };
 // (Olive, gold and sand are yellow or amber: no longer offered — still shown while one is the accent in use, so it can
 //  be seen and changed.)
 const ACCENTS: Accent[] = ['graphite', 'mono', 'teal', 'aqua', 'mint', 'coral', 'rose', 'violet'];
@@ -286,7 +286,7 @@ export function appearanceCard(rerender: () => void): HTMLElement {
     ...(pc ? animRows(rerender) : []),
     def.force ? row(t('uiMode'), h('span', { class: 'src' }, t(def.force === 'dark' ? 'themeDarkOnly' : 'themeLightOnly'))) : row(t('uiMode'), pickButton(t('uiMode'), [['system', t('uiSystem')], ['light', t('uiLight')], ['dark', t('uiDark')]], s.uiMode, (v) => { updateSettings({ uiMode: v as UiMode }); rerender(); }, t('close')), t('uiModeHint')),
     // («AMOLED black»: a phone's and a computer's; over the dark tone, which it makes needless while on.)
-    def.force === 'light' ? null : h('label', { class: 'row switch-row amoled-row' }, h('span', null, t('amoledBlack'), h('small', { class: 'src' }, t('amoledBlackHint'))), h('input', { type: 'checkbox', class: 'amoled-switch', checked: !!s.amoled, onchange: (e: Event) => { updateSettings({ amoled: (e.target as HTMLInputElement).checked || undefined }); rerender(); } })),
+    def.force === 'light' ? null : h('label', { class: 'row switch-row amoled-row' }, h('span', null, t('amoledBlack'), h('small', { class: 'src' }, t('amoledBlackHint'))), h('input', { type: 'checkbox', role: 'switch', class: 'amoled-switch', checked: !!s.amoled, onchange: (e: Event) => { updateSettings({ amoled: (e.target as HTMLInputElement).checked || undefined }); rerender(); } })),
     followsTone && !s.amoled ? row(t('darkTone'), pickButton(t('darkTone'), [['default', t('darkToneDefault')], ['grey', t('darkToneGrey')], ['black', t('darkToneBlack')]], s.darkTone, (v) => { updateSettings({ darkTone: v as DarkTone }); rerender(); }, t('close'))) : null,
     row(t('accent'), swatches, ownColours ? t('accentThemeHint') : undefined),
     uiFontRow(),

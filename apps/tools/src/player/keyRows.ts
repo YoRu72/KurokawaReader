@@ -44,8 +44,6 @@ export function shortcutRows(): HTMLElement {
   };
   const draw = () => {
     const k = q.value.trim().toLowerCase(); const tbl = KT.keysOf(custom); list.replaceChildren();
-    // (Group headers stick just under the settings page's own sticky head.)
-    const head = document.querySelector<HTMLElement>('.settings-head'); box.style.setProperty('--kt-keys-sticky', `${head ? head.offsetHeight : 0}px`);
     for (const g of KT.KEY_GROUPS) {
       const rows = KT.KEY_ACTIONS.filter((a) => a.group === g).filter((a) => !k || label(a.id).toLowerCase().includes(k) || tbl[a.id].some((c) => KT.comboLabel(c).toLowerCase().includes(k)));
       if (!rows.length) continue;

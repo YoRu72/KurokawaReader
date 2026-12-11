@@ -122,7 +122,6 @@ html.pc .post-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)
 .add-files-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .add-files-head b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 /* Settings */
-.settings-body .card { margin-bottom: 14px; }
 .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .accent-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
 .swatch { width: 28px; height: 28px; border-radius: 50%; border: 0; cursor: pointer; box-shadow: inset 0 0 0 2px transparent; background: var(--sw, var(--md-primary)); position: relative; }
@@ -241,7 +240,6 @@ input, textarea, pre, code, .release-notes, .kv dd { -webkit-user-select: text; 
 .video-using { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
 .video-ffmpeg svg { width: 14px; height: 14px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 2; }
 .video-ask small { display: block; }
-.settings-body .card.collapsed { padding-block: 16px; }
 
 /* Torrent search: releases under the works they belong to */
 .search-body > * { flex: none; }
@@ -593,7 +591,6 @@ html.mini .bottom-nav, html.mini .nav-rail { display: none !important; }
 .settings-view .row > input[type=number]{ flex: none; width: 5.5em; max-width: 34vw; height: var(--tap, 40px); min-height: 0; padding: 0 12px; border-radius: 12px; text-align: center; box-sizing: border-box; font-size: 15px; }
 .settings-view .row > input[type=text], .settings-view .row > input[type=url], .settings-view .row > input[type=password] { flex: 1 1 100%; min-width: 0; height: var(--tap, 40px); min-height: 0; border-radius: 12px; box-sizing: border-box; }
 /* The search and the section chips stay over the page as it scrolls, on a solid ground (nothing shows above or under them). */
-.settings-view .settings-head { top: -8px; background: var(--md-surface); box-shadow: 0 6px 8px -8px rgb(0 0 0 / .45); padding-bottom: 8px; }
 .settings-view .card > .row:not([hidden]), .settings-view .card details > .row:not([hidden]), .settings-view .card :not(.row) > .row:not([hidden]):not(.switch-row):not(.kt-key-row) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 44px; }
 .settings-view .card .row > span:first-child { flex: 1 1 11em; }
 .settings-view .card .row > :not(span):last-child { margin-inline-start: auto; }
@@ -622,12 +619,6 @@ html.mini .bottom-nav, html.mini .nav-rail { display: none !important; }
 .task-detail { overflow-x: hidden; }
 
 /* Settings' bar of tabs: every setting, the app's own, each add-on's — one row that scrolls sideways. */
-.settings-view .settings-tabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 10px; margin-bottom: 4px; }
-.settings-view .settings-tabs::-webkit-scrollbar { display: none; }
-.settings-view .settings-tabs[hidden] { display: none; }
-.settings-view .settings-tabs .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 20px; }
-.settings-view .settings-tabs .chip svg { width: 18px; height: 18px; }
-.settings-view .settings-tabs .chip.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 600; }
 
 /* The update sheet: each version's notes folded under its number, the newest open; a bar that runs while unsure. */
 .upd-versions { display: flex; flex-direction: column; gap: 6px; max-height: 42vh; overflow: auto; margin-bottom: 12px; }
@@ -1103,11 +1094,6 @@ html.kb-open .view .body { padding-bottom: 12px; }
 .bottom-nav[data-count="6"], .bottom-nav[data-count="7"], .bottom-nav[data-count="8"], .bottom-nav[data-count="9"] { align-items: center; }
 .bottom-nav[data-count="6"] .nav-item.active .nav-label, .bottom-nav[data-count="7"] .nav-item.active .nav-label, .bottom-nav[data-count="8"] .nav-item.active .nav-label, .bottom-nav[data-count="9"] .nav-item.active .nav-label { font-size: 12px; overflow: visible; max-width: none; }
 .bottom-nav[data-count="6"] .nav-item, .bottom-nav[data-count="7"] .nav-item, .bottom-nav[data-count="8"] .nav-item, .bottom-nav[data-count="9"] .nav-item { min-height: 52px; justify-content: center; }
-/* Settings on a phone: the sections as one tight list, in sentence case — not a column of capitals far apart. */
-html:not(.pc) .settings-body .card { margin-bottom: 8px; }
-html:not(.pc) .settings-body .card.collapsed { padding-block: 13px; }
-html:not(.pc) .settings-body .card > h3.card-title { text-transform: none; letter-spacing: 0; font-size: 15.5px; font-weight: 600; color: var(--md-on-surface); }
-html:not(.pc) .settings-body .card.collapsed > h3.card-title svg { margin-inline-start: auto; order: 2; }
 /* A download swiped aside: the action it will do shown under it. */
 .task-card { touch-action: pan-y; position: relative; overflow: hidden; }
 .task-card > .swipe-under { position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; padding: 0 24px; font: 600 13.5px var(--font-ui); z-index: 0; }
@@ -2016,34 +2002,11 @@ html.pc .lk-thumb { width: 100%; height: auto; aspect-ratio: 1; }
 html.pc svg.lk-thumb { padding: 30%; }
 html.pc .lk-tick { position: absolute; top: 12px; inset-inline-end: 12px; background: rgb(0 0 0 / .45); border-color: #fff; }
 html.pc .lk-cap { padding: 0 4px 4px; }
-/* P15: Settings → Player in sub-groups (settingsGroups.ts): a computer shows each as a page (settingspc.css); a phone lists them and
-   goes into one (a back row on top). The search's «jump to» list, and the row lit after a jump. */
-.set-subs { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); }
-.set-sub { border-radius: var(--sh-lg, 16px); background: var(--md-surface-container-low); overflow: hidden; }
-.set-sub-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 14px; text-align: start; font: 600 15px var(--font-ui); color: var(--md-on-surface); background: none; border: 0; border-radius: inherit; cursor: pointer; }
-.set-sub-head { scroll-margin-top: calc(var(--head-h, 0px) + 8px); }
-.set-sub-head svg { width: 20px; height: 20px; flex: none; transition: transform var(--dur-short, .15s) ease; }
-.set-subs.phone .set-sub-head:dir(rtl) svg, .settings-jump:dir(rtl) svg { transform: scaleX(-1); }
+/* Settings → Player in sub-groups (settingsGroups.ts): each a page of its own (settingspc.css). */
 .set-sub-body .pp-part.pp-flat > .pp-group > summary { display: none; }
-.set-sub-head:hover { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
-.set-sub-head:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
-.set-sub-body { padding: var(--tap-gap, 8px) 14px 12px; display: flex; flex-direction: column; }
 /* (A group's own heading inside its sub-group of the same name: kept for screen readers, not shown twice.) */
 .set-sub-body > .kt-set-rows > h4:first-child { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-.set-subs.phone .set-sub.open { background: none; }
-.set-subs.phone .set-sub.open > .set-sub-head { color: var(--md-primary); padding-inline: 4px; }
-.set-subs.phone .set-sub.open > .set-sub-body { padding-inline: 0; }
-.set-subs.searching .set-sub-head { pointer-events: none; }
-.set-subs.searching .set-sub-head svg { visibility: hidden; }
 .set-sub-body .pp-part { padding: 0; }
-.settings-results { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; padding: 8px; border-radius: var(--sh-lg, 16px); background: var(--md-surface-container); }
-.settings-results-n { margin: 2px 8px 4px; }
-.settings-jump { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px; border-radius: 12px; text-align: start; background: none; border: 0; color: var(--md-on-surface); cursor: pointer; font: 500 15px var(--font-ui); }
-.settings-jump .grow { display: flex; flex-direction: column; min-width: 0; }
-.settings-jump svg { width: 18px; height: 18px; flex: none; color: var(--md-on-surface-variant); }
-.settings-jump:hover, .settings-jump:focus-visible { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); outline: none; }
-.settings-hit { border-radius: 12px; animation: settings-hit 2.4s ease-out; }
-@keyframes settings-hit { 0%, 55% { background: color-mix(in srgb, var(--md-primary) 22%, transparent); box-shadow: 0 0 0 2px var(--md-primary); } 100% { background: transparent; box-shadow: 0 0 0 2px transparent; } }
 /* P15: the accent swatches as targets of 40 px (computer) / 48 px (phone), the colour a circle inside; the live preview. */
 .accent-swatches { gap: var(--tap-gap, 8px); }
 .accent-swatches .swatch { width: 40px; height: 40px; display: grid; place-items: center; background: none; box-shadow: none; border-radius: 50%; padding: 0; }

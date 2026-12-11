@@ -1,8 +1,9 @@
-// Settings on a computer: a side rail of categories (the search on top, the profile in use, then bands that open to
-// their pages), each settings card one page of its band (the Player's sub-groups each a page: player/<sub>). A band
-// with one page is a plain button. A search lists its finds in the rail — pages, then settings —, the page shown stays.
-// And the controls' few moving parts: the segmented choice's sliding mark, a slider's fill and value, the side menu's
-// width. Loaded with settings.ts (its lazy chunk); a phone keeps the folding cards.
+// Settings, one page at a time (views/settings.ts): a side rail of categories — the search on top, the profile in use,
+// then bands that open to their pages —, each settings card one page of its band (the Player's sub-groups each a page:
+// player/<sub>). On a computer the rail stays beside the page, a band with one page a plain button. On a phone the rail
+// is the first page — the bands, each going into a list of its pages (one with a single page straight into it) —, and a
+// page is shown on its own. A search lists its finds in the rail — pages, then settings. And the controls' few moving
+// parts: the segmented choice's sliding mark, a slider's fill and value, the side menu's width. Loaded with settings.ts.
 import { h, icon } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import type { Strings } from '../i18n/en';
@@ -23,7 +24,7 @@ export const CATEGORIES: { id: string; label: keyof Strings; glyph: string; card
   { id: 'updates', label: 'setBandUpdates', glyph: 'arrowUpCircle', cards: ['updates', 'backup', 'apps'] },
   { id: 'help', label: 'setBandHelp', glyph: 'help', cards: ['about'] },
 ];
-const bandOf = (id: string): string => { const card = id.split('/')[0]; return card.startsWith('src-') ? 'addons' : CATEGORIES.find((c) => c.cards.includes(card))?.id ?? 'system'; };
+export const bandOf = (id: string): string => { const card = id.split('/')[0]; return card.startsWith('src-') ? 'addons' : CATEGORIES.find((c) => c.cards.includes(card))?.id ?? 'system'; };
 
 // (The glyphs the app's own set has not got.)
 const GLYPHS: Record<string, string> = {
@@ -38,12 +39,17 @@ const glyph = (name: string): SVGElement => { const svg = icon(name); if (GLYPHS
 export interface RailPage { id: string; label: string; dot: boolean }
 /** A setting a search found: its name, where it lives (page › group), its page, and the jump to it. */
 export interface RailHit { label: string; where: string; sec: string; go(): void }
-export interface Rail { el: HTMLElement; draw(pages: RailPage[]): void; mark(current: string): void; found(q: string, hits: RailHit[]): void; first(): (() => void) | null }
+export interface Rail { el: HTMLElement; draw(pages: RailPage[]): void; mark(current: string): void; found(q: string, hits: RailHit[]): void; first(): (() => void) | null;
+  /** A phone: the band gone into ('' the list of bands). */ band(id: string): void;
+  /** A band's pages, in the rail's order. */ pagesOf(band: string): RailPage[] }
+/** A band's name. */
+export const bandName = (id: string): string => { const c = CATEGORIES.find((x) => x.id === id); return c ? t(c.label) : t('settings'); };
 const MAX_HITS = 24;
 
-/** The rail: the search box (the view's own, moved here), the profile in use with «Manage profiles», the bands. */
-export function settingsRail(search: HTMLInputElement, pick: (id: string) => void): Rail {
-  const opened = new Set<string>();
+/** The rail: the search box (the view's own, moved here), the profile in use with «Manage profiles», the bands.
+ *  `phone()`: the rail is a page of its own; `goBand` goes into a band of several pages. */
+export function settingsRail(search: HTMLInputElement, pick: (id: string) => void, phone: () => boolean, goBand: (id: string) => void): Rail {
+  const opened = new Set<string>(); let inBand = '';
   const nav = h('div', { class: 'kset-rail-nav' });
   const tools = h('div', { class: 'kset-rail-tools' }, h('label', { class: 'kset-search' }, icon('search'), search));
   const me = h('button', { type: 'button', class: 'kset-rail-me', onclick: () => pick('library') });
@@ -57,17 +63,23 @@ export function settingsRail(search: HTMLInputElement, pick: (id: string) => voi
     me.replaceChildren(avatar(p, 'kset-rail-me-avatar'), h('span', { class: 'kset-rail-me-text' }, h('span', { class: 'kset-rail-me-name', dir: 'auto' }, name),
       h('span', { class: 'kset-rail-me-link' }, t('profileManage'))));
   };
+  // (A phone's rows end in a chevron, the reading direction's way.)
+  const go = () => phone() ? h('span', { class: 'kset-go', 'aria-hidden': 'true' }, icon('chevronRight')) : null;
   const row = (pg: RailPage) => h('button', { type: 'button', class: 'kset-rail-row', 'data-sec': pg.id, onclick: () => pick(pg.id) },
-    h('span', { class: 'kset-rail-label', dir: 'auto' }, pg.label), pg.dot ? h('i', { class: 'new-dot', 'aria-hidden': 'true' }) : null);
+    h('span', { class: 'kset-rail-label', dir: 'auto' }, pg.label), pg.dot ? h('i', { class: 'new-dot', 'aria-hidden': 'true' }) : null, go());
+  // (A band's pages in the table's order; an add-on's own pages after.)
+  const pagesOf = (b: string): RailPage[] => { const c = CATEGORIES.find((x) => x.id === b); const at = (id: string) => (c?.cards.indexOf(id.split('/')[0]) ?? -1) + 1 || 999; return pages.filter((p) => bandOf(p.id) === b).sort((x, y) => at(x.id) - at(y.id)); };
   const render = () => {
-    const by = new Map<string, RailPage[]>();
-    for (const pg of pages) { const b = bandOf(pg.id); (by.get(b) ?? by.set(b, []).get(b)!).push(pg); }
-    nav.replaceChildren(...CATEGORIES.filter((c) => by.get(c.id)?.length).map((c) => {
-      const list = by.get(c.id)!;
-      // (A band's pages in the table's order; an add-on's own pages after.)
-      const at = (id: string) => c.cards.indexOf(id.split('/')[0]) + 1 || 999; list.sort((a, b) => at(a.id) - at(b.id));
+    el.classList.toggle('kset-rail-phone', phone()); el.toggleAttribute('data-in-band', phone() && !!inBand);
+    if (phone() && inBand) { nav.replaceChildren(h('div', { class: 'kset-category-pages', role: 'group', 'aria-label': bandName(inBand) }, ...pagesOf(inBand).map(row))); return; }
+    nav.replaceChildren(...CATEGORIES.filter((c) => pagesOf(c.id).length).map((c) => {
+      const list = pagesOf(c.id);
       const ico = h('span', { class: 'kset-category-icon', 'aria-hidden': 'true' }, glyph(c.glyph));
       const name = h('span', { class: 'kset-category-name' }, t(c.label));
+      // (A phone: each band a row — its glyph, its name over its pages' names —, into its list, or its one page.)
+      if (phone()) return h('div', { class: 'kset-rail-band', 'data-band': c.id }, h('button', { type: 'button', class: 'kset-rail-category is-flat', 'data-sec': list.length === 1 ? list[0].id : undefined, 'data-go-band': c.id, onclick: () => (list.length === 1 ? pick(list[0].id) : goBand(c.id)) },
+        ico, h('span', { class: 'kset-rail-stack kset-category-name' }, h('span', { class: 'kset-rail-label' }, t(c.label)), h('span', { class: 'kset-rail-where', dir: 'auto' }, list.map((p) => p.label).join(t('listSep')))),
+        list.some((p) => p.dot) ? h('i', { class: 'new-dot', 'aria-hidden': 'true' }) : null, go()));
       if (list.length === 1) return h('div', { class: 'kset-rail-band', 'data-band': c.id }, h('button', { type: 'button', class: 'kset-rail-category is-flat', 'data-sec': list[0].id, onclick: () => pick(list[0].id) }, ico, name, list[0].dot ? h('i', { class: 'new-dot', 'aria-hidden': 'true' }) : null));
       const open = opened.has(c.id);
       const btn = h('button', { type: 'button', class: 'kset-rail-category', id: `kset-band-btn-${c.id}`, 'aria-expanded': String(open), 'aria-controls': `kset-band-${c.id}` }, ico, name,
@@ -84,8 +96,8 @@ export function settingsRail(search: HTMLInputElement, pick: (id: string) => voi
   };
   const mark = (current: string) => {
     cur = current;
-    // (The page's band opens itself, as it is shown.)
-    const b = bandOf(current); if (current && !opened.has(b)) { opened.add(b); render(); }
+    // (The page's band opens itself, as it is shown — a computer's rail.)
+    const b = bandOf(current); if (current && !phone() && !opened.has(b)) { opened.add(b); render(); }
     for (const x of Array.from(nav.querySelectorAll<HTMLElement>('[data-sec]'))) { const on = x.dataset.sec === cur; x.classList.toggle('is-on', on); if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); }
     for (const x of Array.from(nav.querySelectorAll<HTMLElement>('.kset-rail-band'))) x.classList.toggle('has-on', x.dataset.band === b);
   };
@@ -105,7 +117,8 @@ export function settingsRail(search: HTMLInputElement, pick: (id: string) => voi
       ...(pg.length ? [h('h2', { class: 'kset-rail-band-title' }, t('setSearchPages')), ...pg.map((p) => kid(p.label, t(band(p.id)?.label ?? 'settings'), p.id, () => pick(p.id)))] : []),
       ...(shown.length ? [h('h2', { class: 'kset-rail-band-title' + (pg.length ? ' is-spaced' : '') }, t('settings')), ...shown.map((x) => kid(x.label, x.where, x.sec, x.go))] : []));
   };
-  return { el, draw: (p) => { pages = p; drawMe(p.some((x) => x.id === 'library')); render(); mark(cur); }, mark, found, first: () => firstHit };
+  return { el, draw: (p) => { pages = p; drawMe(p.some((x) => x.id === 'library')); render(); mark(cur); }, mark, found, first: () => firstHit,
+    band: (id) => { if (id === inBand) return; inBand = id; render(); mark(cur); }, pagesOf };
 }
 
 /** The segmented choices of the page with a mark that slides to the one chosen (its own size, so a choice on a second

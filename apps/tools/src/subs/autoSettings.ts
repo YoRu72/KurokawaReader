@@ -10,7 +10,7 @@ import { getPrefs, updatePrefs } from '../player/prefs';
 import { nativePlatform } from '../native';
 import { subLangRows } from '../player/langRows';
 
-const sw = (label: string, hint: string, on: boolean, set: (v: boolean) => void, cls: string) => h('label', { class: `row switch-row ${cls}` }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
+const sw = (label: string, hint: string, on: boolean, set: (v: boolean) => void, cls: string) => h('label', { class: `row switch-row ${cls}` }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 
 export function subtitleSettings(): HTMLElement[] {
   // (PERF1: the same ordered list as Settings → Player → Subtitles — one component, player/langRows.ts.)

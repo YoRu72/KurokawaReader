@@ -1,8 +1,12 @@
-/* Settings on a computer (views/settingsPc.ts): a side rail of bands beside one page at a time — the page's name as the
-   title, its settings as flat rows with hairlines between. A phone keeps its folding cards (none of this applies). */
+/* Settings (views/settings.ts, settingsPc.ts), one page at a time — the page's name as the title, its settings as flat
+   rows with hairlines between —, and the rail of bands that picks it: beside the page on a computer, the first page on
+   a phone (its sections, a band's pages, then the page). (The rows and controls are the computer's on another view that
+   is a settings-view too — Translate on screen —; a phone's keeps its own.) */
+.kset-view, html.pc .view.settings-view {
+  --kset-row-pad: 14px; --kset-hairline: color-mix(in srgb, var(--md-on-surface) 5%, transparent);
+}
 html.pc .view.settings-view {
   --kset-nav-w: 288px; --kset-content-max: 1040px; --kset-pad: clamp(32px, 4vw, 72px);
-  --kset-row-pad: 14px; --kset-hairline: color-mix(in srgb, var(--md-on-surface) 5%, transparent);
   --kset-sidebar-bg: color-mix(in srgb, var(--md-on-surface) 4%, var(--md-surface));
   display: grid; grid-template-columns: var(--kset-nav-w) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
 }
@@ -26,9 +30,9 @@ html.pc[data-glass][dir='rtl'] .settings-view > .kset-rail { box-shadow: inset 1
 .kset-rail-tools { flex: none; min-block-size: calc(96px + var(--safe-top, 0px)); padding: calc(26px + var(--safe-top, 0px)) 16px 8px; box-sizing: border-box; }
 .kset-search { position: relative; display: block; }
 .kset-search > svg { position: absolute; inset-block-start: 13px; inset-inline-start: 14px; width: 18px; height: 18px; fill: none; stroke: var(--md-on-surface-variant); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-html.pc .kset-search > .settings-search { width: 100%; height: 44px; min-height: 44px; margin: 0; box-sizing: border-box; padding-block: 0; padding-inline: 42px 12px; border-radius: 10px; font-size: 16.5px; background: var(--md-surface-container-high); }
-html.pc .kset-search > .settings-search:focus { background: var(--md-surface-container-highest); }
-html.pc[data-glass] .kset-search > .settings-search { background: var(--g-card, var(--md-surface-container-high)); box-shadow: inset 0 0 0 1px var(--g-edge); }
+html .kset-search > .settings-search { width: 100%; height: 44px; min-height: 44px; margin: 0; box-sizing: border-box; padding-block: 0; padding-inline: 42px 12px; border-radius: 10px; font-size: 16.5px; background: var(--md-surface-container-high); }
+html .kset-search > .settings-search:focus { background: var(--md-surface-container-highest); }
+html[data-glass] .kset-search > .settings-search { background: var(--g-card, var(--md-surface-container-high)); box-shadow: inset 0 0 0 1px var(--g-edge); }
 
 /* the profile in use */
 .kset-rail-me { flex: none; display: flex; align-items: center; gap: 12px; min-inline-size: 0; min-block-size: 60px; margin: 0 8px 8px; padding-inline: 11px; border: 0; border-radius: 10px; background: transparent; color: var(--md-on-surface); text-align: start; cursor: pointer; transition: background 150ms ease-out; }
@@ -70,146 +74,144 @@ html.pc[data-glass] .kset-search > .settings-search { background: var(--g-card, 
 @keyframes kset-expand { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
 
 /* ---------- the page ---------- */
-html.pc .settings-body.pc-one > .card { background: none; box-shadow: none; border: 0; border-radius: 0; padding: 0; margin: 0; }
-html.pc .settings-view .card { gap: 0; }
-html.pc .settings-view .card > h3.card-title { cursor: default; pointer-events: none; }
-html.pc .settings-view .card > h3.card-title > svg { display: none; }
+html .settings-view > .settings-body.kset-one > .card { background: none; box-shadow: none; border: 0; border-radius: 0; padding: 0; margin: 0; }
+:is(html.pc .settings-view, .kset-view) .card { gap: 0; }
 /* (Its name is the title above: not said twice.) */
-html.pc .settings-body.pc-one > .card > h3.card-title { display: none; }
+html .settings-view > .settings-body.kset-one > .card > h3 { display: none; }
 /* the caption: the page's first note */
-html.pc .settings-body.pc-one > .card > h3 + p.hint { max-inline-size: 72ch; margin: 0 0 24px; font-size: 16px; line-height: 24px; font-weight: 400; color: var(--md-on-surface-variant); }
+html .settings-view > .settings-body.kset-one > .card > h3 + p.hint { max-inline-size: 72ch; margin: 0 0 24px; font-size: 16px; line-height: 24px; font-weight: 400; color: var(--md-on-surface-variant); }
 /* a section's title inside a page */
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > h4 { margin: 0 0 11px; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.35px; color: var(--md-on-surface); }
-html.pc[dir='rtl'] .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > h4 { letter-spacing: 0; }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > h4 { margin: 0 0 11px; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.35px; color: var(--md-on-surface); }
+[dir='rtl'] :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > h4 { letter-spacing: 0; }
 /* (Rows touch rows; anything else keeps its distance — 36 px before a section title.) */
-html.pc .settings-view .card > :not(h3) + :not(.row, .switch-row), html.pc .settings-view .card > :not(h3, .row, .switch-row) + :is(.row, .switch-row) { margin-block-start: 20px; }
-html.pc .settings-view .card > :not(h3) + h4 { margin-block-start: 36px; }
+:is(html.pc .settings-view, .kset-view) .card > :not(h3) + :not(.row, .switch-row), :is(html.pc .settings-view, .kset-view) .card > :not(h3, .row, .switch-row) + :is(.row, .switch-row) { margin-block-start: 20px; }
+:is(html.pc .settings-view, .kset-view) .card > :not(h3) + h4 { margin-block-start: 36px; }
 
 /* ---------- the rows: text at the start, the control at the end, a hairline between ---------- */
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row):not([hidden]) {
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row):not([hidden]) {
   position: relative; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; column-gap: 24px; row-gap: 12px;
   min-block-size: 76px; padding: 16px var(--kset-row-pad); margin-inline: calc(var(--kset-row-pad) * -1); border-radius: 10px; box-sizing: border-box;
   background: transparent; transition: background-color 120ms ease-out;
 }
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) + :is(.row, .switch-row)::before { content: ''; position: absolute; inset-block-start: 0; inset-inline: var(--kset-row-pad); block-size: 1px; background: var(--kset-hairline); }
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row { cursor: pointer; }
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row:hover { background: var(--md-surface-container-high); }
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row:hover::before, html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row:hover + :is(.row, .switch-row)::before { background: transparent; }
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > .grow > span:first-child { display: block; font-size: 16.5px; line-height: 24px; font-weight: 500; color: var(--md-on-surface); }
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > .grow > small { display: block; margin-top: 4px; font-size: 15.5px; line-height: 22px; color: var(--md-on-surface-variant); }
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child { flex: 1 1 auto; min-width: 0; font-size: 16.5px; line-height: 24px; font-weight: 500; letter-spacing: -0.1px; color: var(--md-on-surface); }
-html.pc[dir='rtl'] .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child { letter-spacing: 0; }
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child > small { display: block; max-inline-size: 66ch; margin-top: 4px; font-size: 15.5px; line-height: 22px; font-weight: 400; color: var(--md-on-surface-variant); opacity: 1; }
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > :not(span):last-child { flex: 0 1 auto; max-inline-size: 320px; }
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > :is(.pick-btn, .btn, input[type=number], input[type=text]):last-child { min-block-size: 44px; }
-html.pc .settings-view .card .row > .pick-btn { width: auto; flex: 0 1 auto; min-width: 200px; max-width: 320px; padding: 0 12px 0 14px; border-radius: 10px; font-size: 14px; background: var(--md-surface-container-high); }
-html.pc .settings-view .card .row > .pick-btn:hover { background: color-mix(in srgb, var(--md-on-surface) 10%, var(--md-surface-container-high)); }
-html.pc .settings-view .card .row > :is(input[type=number], input[type=text]) { border-radius: 10px; }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) + :is(.row, .switch-row)::before { content: ''; position: absolute; inset-block-start: 0; inset-inline: var(--kset-row-pad); block-size: 1px; background: var(--kset-hairline); }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row { cursor: pointer; }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row:hover { background: var(--md-surface-container-high); }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row:hover::before, :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row:hover + :is(.row, .switch-row)::before { background: transparent; }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > .grow > span:first-child { display: block; font-size: 16.5px; line-height: 24px; font-weight: 500; color: var(--md-on-surface); }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > .grow > small { display: block; margin-top: 4px; font-size: 15.5px; line-height: 22px; color: var(--md-on-surface-variant); }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child { flex: 1 1 auto; min-width: 0; font-size: 16.5px; line-height: 24px; font-weight: 500; letter-spacing: -0.1px; color: var(--md-on-surface); }
+[dir='rtl'] :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child { letter-spacing: 0; }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child > small { display: block; max-inline-size: 66ch; margin-top: 4px; font-size: 15.5px; line-height: 22px; font-weight: 400; color: var(--md-on-surface-variant); opacity: 1; }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > :not(span):last-child { flex: 0 1 auto; max-inline-size: 320px; }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > :is(.pick-btn, .btn, input[type=number], input[type=text]):last-child { min-block-size: 44px; }
+:is(html.pc .settings-view, .kset-view) .card .row > .pick-btn { width: auto; flex: 0 1 auto; min-width: 200px; max-width: 320px; padding: 0 12px 0 14px; border-radius: 10px; font-size: 14px; background: var(--md-surface-container-high); }
+:is(html.pc .settings-view, .kset-view) .card .row > .pick-btn:hover { background: color-mix(in srgb, var(--md-on-surface) 10%, var(--md-surface-container-high)); }
+:is(html.pc .settings-view, .kset-view) .card .row > :is(input[type=number], input[type=text]) { border-radius: 10px; }
 /* (Two buttons side by side — the connections' pick and «Speed test», the other app's two — one width.) */
-html.pc .settings-view .card .row > .row:has(> .speed-btn), html.pc .settings-view .app-actions { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; max-inline-size: 420px; }
-html.pc .settings-view .app-actions { flex: none; max-inline-size: none; }
-html.pc .settings-view .card .row > .row:has(> .speed-btn) > :is(.pick-btn, .btn) { min-width: 0; max-width: none; }
+:is(html.pc .settings-view, .kset-view) .card .row > .row:has(> .speed-btn), :is(html.pc .settings-view, .kset-view) .app-actions { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; max-inline-size: 420px; }
+:is(html.pc .settings-view, .kset-view) .app-actions { flex: none; max-inline-size: none; }
+:is(html.pc .settings-view, .kset-view) .card .row > .row:has(> .speed-btn) > :is(.pick-btn, .btn) { min-width: 0; max-width: none; }
 /* (A narrower window: a row's control goes under its text; a switch stays beside it.) */
 @media (max-width: 1099px) {
-  html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not([hidden]):not(.switch-row) { flex-wrap: wrap; }
-  html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not(.switch-row) > span:first-child { flex-basis: 100%; }
-  html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not(.switch-row) > :not(span):last-child { margin-inline-start: 0; }
+  :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not([hidden]):not(.switch-row) { flex-wrap: wrap; }
+  :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not(.switch-row) > span:first-child { flex-basis: 100%; }
+  :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not(.switch-row) > :not(span):last-child { margin-inline-start: 0; }
 }
 
 /* ---------- a page shown: its sections rise in, one after another ---------- */
 @keyframes kset-cascade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-html.pc .settings-body > .card.kset-cascade > * { animation: kset-cascade-in 190ms ease-out backwards; }
-html.pc .settings-body > .card.kset-cascade > :nth-child(2) { animation-delay: 18ms; }
-html.pc .settings-body > .card.kset-cascade > :nth-child(3) { animation-delay: 32ms; }
-html.pc .settings-body > .card.kset-cascade > :nth-child(4) { animation-delay: 44ms; }
-html.pc .settings-body > .card.kset-cascade > :nth-child(5) { animation-delay: 54ms; }
-html.pc .settings-body > .card.kset-cascade > :nth-child(n + 6) { animation-delay: 62ms; }
+html .settings-view > .settings-body > .card.kset-cascade > * { animation: kset-cascade-in 190ms ease-out backwards; }
+html .settings-view > .settings-body > .card.kset-cascade > :nth-child(2) { animation-delay: 18ms; }
+html .settings-view > .settings-body > .card.kset-cascade > :nth-child(3) { animation-delay: 32ms; }
+html .settings-view > .settings-body > .card.kset-cascade > :nth-child(4) { animation-delay: 44ms; }
+html .settings-view > .settings-body > .card.kset-cascade > :nth-child(5) { animation-delay: 54ms; }
+html .settings-view > .settings-body > .card.kset-cascade > :nth-child(n + 6) { animation-delay: 62ms; }
 @media (prefers-reduced-motion: reduce) {
-  html.pc .settings-body > .card.kset-cascade > *, .kset-expand { animation: none; }
+  html .settings-view > .settings-body > .card.kset-cascade > *, .kset-expand { animation: none; }
   .kset-category-caret { transition: none; }
 }
 
 /* ---------- the Player's sub-groups: each a page of its own, its rows flat like any page's ---------- */
-html.pc .settings-view .set-subs.pc { display: block; }
-html.pc .settings-view .set-subs.pc > .set-sub { background: none; border-radius: 0; overflow: visible; }
-html.pc .settings-view .set-subs.pc > .set-sub > .set-sub-head { display: none; }
-html.pc .settings-view .set-subs.pc :is(.set-sub-body, .pp-part, .pp-group, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows) { padding: 0; margin-inline: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
-html.pc .settings-view .set-sub-body > * + *, html.pc .settings-view :is(.kt-set-rows, .ext-settings, .kt-buffer-rows, .pp-group) > :not(.row, .switch-row) + :is(.row, .switch-row) { margin-block-start: 20px; }
-html.pc .settings-view :is(.set-sub-body, .kt-set-rows, .ext-settings, .kt-buffer-rows, .pp-group) > :not(h3) + h4 { margin-block-start: 36px; }
+:is(html.pc .settings-view, .kset-view) .set-subs { display: block; }
+:is(html.pc .settings-view, .kset-view) .set-subs > .set-sub { background: none; border-radius: 0; overflow: visible; }
+:is(html.pc .settings-view, .kset-view) .set-subs > .set-sub > .set-sub-head { display: none; }
+:is(html.pc .settings-view, .kset-view) .set-subs :is(.set-sub-body, .pp-part, .pp-group, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows) { padding: 0; margin-inline: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+:is(html.pc .settings-view, .kset-view) .set-sub-body > * + *, :is(html.pc .settings-view, .kset-view) :is(.kt-set-rows, .ext-settings, .kt-buffer-rows, .pp-group) > :not(.row, .switch-row) + :is(.row, .switch-row) { margin-block-start: 20px; }
+:is(html.pc .settings-view, .kset-view) :is(.set-sub-body, .kt-set-rows, .ext-settings, .kt-buffer-rows, .pp-group) > :not(h3) + h4 { margin-block-start: 36px; }
 
 /* ---------- the controls ---------- */
-html.pc .settings-view {
+:is(html.pc .settings-view, .kset-view) {
   --kset-ctl-h: 44px; --kset-edge-soft: color-mix(in srgb, var(--md-outline-variant) 60%, transparent);
 }
 /* a switch: a 52 × 32 pill, a 26 px knob 3 px in, 20 px of travel */
-html.pc .settings-view :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox]) {
-  width: 52px; height: 32px; border: 0; border-radius: 999px; background: var(--md-outline-variant); transition: background-color 140ms ease-out;
+:is(html.pc .settings-view, .kset-view) :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox]) {
+  flex: none; width: 52px; height: 32px; border: 0; border-radius: 999px; background: var(--md-outline-variant); transition: background-color 140ms ease-out;
 }
-html.pc .settings-view :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox])::before {
+:is(html.pc .settings-view, .kset-view) :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox])::before {
   top: 3px; inset-inline-start: 3px; width: 26px; height: 26px; transform: none; background: var(--md-surface); transition: inset-inline-start 140ms ease-out, background-color 140ms ease-out;
 }
-html.pc .settings-view :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox]):checked { background: var(--md-primary); }
-html.pc .settings-view :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox]):checked::before { inset-inline-start: 23px; width: 26px; height: 26px; background: var(--md-on-primary); }
+:is(html.pc .settings-view, .kset-view) :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox]):checked { background: var(--md-primary); }
+:is(html.pc .settings-view, .kset-view) :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox]):checked::before { inset-inline-start: 23px; width: 26px; height: 26px; background: var(--md-on-primary); }
 
 /* a segmented choice: a well with a mark that slides to the choice */
-html.pc .settings-view .card .segmented { position: relative; display: inline-flex; flex-wrap: wrap; gap: 2px; inline-size: fit-content; max-inline-size: 100%; padding: 4px; border-radius: 10px; background: var(--md-surface-container-high); box-sizing: border-box; }
-html.pc .settings-view .card .segmented > button { position: relative; z-index: 1; flex: 0 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--kset-ctl-h); height: auto; padding: 0 16px; border-radius: 6px; background: transparent; color: var(--md-on-surface-variant); font-size: 15px; font-weight: 600; transition: color 200ms ease-out; transform: none; }
-html.pc .settings-view .card .segmented > button:hover { background: transparent; color: var(--md-on-surface); }
-html.pc .settings-view .card .segmented > button:is([aria-pressed='true'], [aria-checked='true']) { background: transparent; color: var(--md-on-primary); border-radius: 6px; }
-html.pc .settings-view .card .segmented:not(.kset-seg) > button:is([aria-pressed='true'], [aria-checked='true']) { background: var(--md-primary); }
-html.pc .settings-view .card .segmented > button svg { width: 18px; height: 18px; }
+:is(html.pc .settings-view, .kset-view) .card .segmented { position: relative; display: inline-flex; flex-wrap: wrap; gap: 2px; inline-size: fit-content; max-inline-size: 100%; padding: 4px; border-radius: 10px; background: var(--md-surface-container-high); box-sizing: border-box; }
+:is(html.pc .settings-view, .kset-view) .card .segmented > button { position: relative; z-index: 1; flex: 0 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--kset-ctl-h); height: auto; padding: 0 16px; border-radius: 6px; background: transparent; color: var(--md-on-surface-variant); font-size: 15px; font-weight: 600; transition: color 200ms ease-out; transform: none; }
+:is(html.pc .settings-view, .kset-view) .card .segmented > button:hover { background: transparent; color: var(--md-on-surface); }
+:is(html.pc .settings-view, .kset-view) .card .segmented > button:is([aria-pressed='true'], [aria-checked='true']) { background: transparent; color: var(--md-on-primary); border-radius: 6px; }
+:is(html.pc .settings-view, .kset-view) .card .segmented:not(.kset-seg) > button:is([aria-pressed='true'], [aria-checked='true']) { background: var(--md-primary); }
+:is(html.pc .settings-view, .kset-view) .card .segmented > button svg { width: 18px; height: 18px; }
 .kset-seg-thumb { position: absolute; z-index: 0; border-radius: 6px; background: var(--md-primary); opacity: 0; pointer-events: none; }
 
 /* a dropdown: the choice and a chevron, 44 px */
-html.pc .settings-view .card .row > .pick-btn { min-height: var(--kset-ctl-h); height: auto; padding-inline: 14px 12px; font-size: 15px; font-weight: 500; }
-html.pc .settings-view .card .row > .pick-btn:hover { background: var(--md-surface-container-highest); }
-html.pc .settings-view .card .row > .pick-btn > svg { width: 16px; height: 16px; stroke-width: 2; color: var(--md-on-surface-variant); }
+:is(html.pc .settings-view, .kset-view) .card .row > .pick-btn { min-height: var(--kset-ctl-h); height: auto; padding-inline: 14px 12px; font-size: 15px; font-weight: 500; }
+:is(html.pc .settings-view, .kset-view) .card .row > .pick-btn:hover { background: var(--md-surface-container-highest); }
+:is(html.pc .settings-view, .kset-view) .card .row > .pick-btn > svg { width: 16px; height: 16px; stroke-width: 2; color: var(--md-on-surface-variant); }
 
 /* buttons: plain (an edge, quiet until hovered), filled in the accent, a dangerous one quiet until hovered */
-html.pc .settings-view .card .btn { height: var(--kset-ctl-h); min-height: var(--kset-ctl-h); padding: 0 16px; gap: 8px; border-radius: 10px; font-size: 15px; font-weight: 600; line-height: 1; box-sizing: border-box; transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out, opacity 120ms ease-out; }
-html.pc .settings-view .card .btn:is(.tonal, .danger, :not(.primary, .filled, .text)) { border: 1px solid var(--kset-edge-soft); background: var(--md-surface-container-high); color: var(--md-on-surface-variant); }
-html.pc .settings-view .card .btn:is(.tonal, :not(.primary, .filled, .text, .danger)):hover:not(:disabled) { border-color: var(--md-outline-variant); background: var(--md-surface-container-highest); color: var(--md-on-surface); }
-html.pc .settings-view .card .btn:is(.primary, .filled) { border: 0; background: var(--md-primary); color: var(--md-on-primary); }
-html.pc .settings-view .card .btn:is(.primary, .filled):hover:not(:disabled) { opacity: .9; }
-html.pc .settings-view .card .btn.text { border: 0; background: transparent; color: var(--md-primary); }
-html.pc .settings-view .card .btn.text:hover:not(:disabled) { background: var(--md-surface-container-high); }
-html.pc .settings-view .card .btn.danger:hover:not(:disabled) { border-color: color-mix(in srgb, var(--md-error) 40%, transparent); background: var(--md-surface-container-high); color: var(--md-error); }
-html.pc .settings-view .card .btn:active:not(:disabled) { transform: scale(.97); }
-html.pc .settings-view .card .btn:disabled { opacity: .45; }
-html.pc .settings-view .card .btn svg { width: 18px; height: 18px; }
+:is(html.pc .settings-view, .kset-view) .card .btn { height: var(--kset-ctl-h); min-height: var(--kset-ctl-h); padding: 0 16px; gap: 8px; border-radius: 10px; font-size: 15px; font-weight: 600; line-height: 1; box-sizing: border-box; transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out, opacity 120ms ease-out; }
+:is(html.pc .settings-view, .kset-view) .card .btn:is(.tonal, .danger, :not(.primary, .filled, .text)) { border: 1px solid var(--kset-edge-soft); background: var(--md-surface-container-high); color: var(--md-on-surface-variant); }
+:is(html.pc .settings-view, .kset-view) .card .btn:is(.tonal, :not(.primary, .filled, .text, .danger)):hover:not(:disabled) { border-color: var(--md-outline-variant); background: var(--md-surface-container-highest); color: var(--md-on-surface); }
+:is(html.pc .settings-view, .kset-view) .card .btn:is(.primary, .filled) { border: 0; background: var(--md-primary); color: var(--md-on-primary); }
+:is(html.pc .settings-view, .kset-view) .card .btn:is(.primary, .filled):hover:not(:disabled) { opacity: .9; }
+:is(html.pc .settings-view, .kset-view) .card .btn.text { border: 0; background: transparent; color: var(--md-primary); }
+:is(html.pc .settings-view, .kset-view) .card .btn.text:hover:not(:disabled) { background: var(--md-surface-container-high); }
+:is(html.pc .settings-view, .kset-view) .card .btn.danger:hover:not(:disabled) { border-color: color-mix(in srgb, var(--md-error) 40%, transparent); background: var(--md-surface-container-high); color: var(--md-error); }
+:is(html.pc .settings-view, .kset-view) .card .btn:active:not(:disabled) { transform: scale(.97); }
+:is(html.pc .settings-view, .kset-view) .card .btn:disabled { opacity: .45; }
+:is(html.pc .settings-view, .kset-view) .card .btn svg { width: 18px; height: 18px; }
 /* (A row of buttons keeps them one width: a long name wraps inside its button.) */
-html.pc .settings-view .card .row-actions > .btn { min-width: 0; height: auto; padding-block: 6px; white-space: normal; text-align: center; line-height: 1.25; }
+:is(html.pc .settings-view, .kset-view) .card .row-actions > .btn { min-width: 0; height: auto; padding-block: 6px; white-space: normal; text-align: center; line-height: 1.25; }
 
 /* a field: 44 px on the raised surface, brighter with the accent edge while typed in */
-html.pc .settings-view .card :is(.row > input:is([type=number], [type=text], [type=url], [type=password], [type=search]), .field > input:not([type=checkbox], [type=range], [type=color]), .field > textarea, .sync-secret-row) {
+:is(html.pc .settings-view, .kset-view) .card :is(.row > input:is([type=number], [type=text], [type=url], [type=password], [type=search]), .field > input:not([type=checkbox], [type=range], [type=color]), .field > textarea, .sync-secret-row) {
   min-block-size: var(--kset-ctl-h); padding-inline: 14px; border: 1px solid var(--kset-edge-soft); border-radius: 10px; background: var(--md-surface-container-high); color: var(--md-on-surface); font-size: 16.5px; box-sizing: border-box; outline: none; box-shadow: none; transition: background-color 120ms ease-out, border-color 120ms ease-out;
 }
-html.pc .settings-view .card :is(.row > input, .field > input, .field > textarea):not([type=checkbox], [type=range], [type=color]):focus, html.pc .settings-view .card .sync-secret-row:focus-within { background: var(--md-surface-container-highest); border-color: var(--md-primary); }
-html.pc .settings-view .card :is(.row > input, .field > input, .field > textarea)::placeholder { color: var(--md-on-surface-variant); opacity: .8; }
-html.pc .settings-view .card .row > input:is([type=number], [type=text], [type=url], [type=password]) { block-size: var(--kset-ctl-h); }
+:is(html.pc .settings-view, .kset-view) .card :is(.row > input, .field > input, .field > textarea):not([type=checkbox], [type=range], [type=color]):focus, :is(html.pc .settings-view, .kset-view) .card .sync-secret-row:focus-within { background: var(--md-surface-container-highest); border-color: var(--md-primary); }
+:is(html.pc .settings-view, .kset-view) .card :is(.row > input, .field > input, .field > textarea)::placeholder { color: var(--md-on-surface-variant); opacity: .8; }
+:is(html.pc .settings-view, .kset-view) .card .row > input:is([type=number], [type=text], [type=url], [type=password]) { block-size: var(--kset-ctl-h); }
 /* a secret: the eye inside the field, at its end */
-html.pc .settings-view .card .sync-secret-row { display: flex; align-items: center; gap: 8px; padding-inline: 14px 0; }
-html.pc .settings-view .card .sync-secret-row > input { flex: 1 1 auto; min-inline-size: 0; block-size: calc(var(--kset-ctl-h) - 2px); min-block-size: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; font: inherit; color: inherit; }
-html.pc .settings-view .card .sync-secret-row > .sync-eye { flex: none; inline-size: var(--kset-ctl-h); block-size: calc(var(--kset-ctl-h) - 2px); min-block-size: 0; border-radius: 0 9px 9px 0; color: var(--md-on-surface-variant); }
-html.pc[dir='rtl'] .settings-view .card .sync-secret-row > .sync-eye { border-radius: 9px 0 0 9px; }
-html.pc .settings-view .card .sync-secret-row > .sync-eye:hover { color: var(--md-on-surface); background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
+:is(html.pc .settings-view, .kset-view) .card .sync-secret-row { display: flex; align-items: center; gap: 8px; padding-inline: 14px 0; }
+:is(html.pc .settings-view, .kset-view) .card .sync-secret-row > input { flex: 1 1 auto; min-inline-size: 0; block-size: calc(var(--kset-ctl-h) - 2px); min-block-size: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; font: inherit; color: inherit; }
+:is(html.pc .settings-view, .kset-view) .card .sync-secret-row > .sync-eye { flex: none; inline-size: var(--kset-ctl-h); block-size: calc(var(--kset-ctl-h) - 2px); min-block-size: 0; border-radius: 0 9px 9px 0; color: var(--md-on-surface-variant); }
+[dir='rtl'] :is(html.pc .settings-view, .kset-view) .card .sync-secret-row > .sync-eye { border-radius: 9px 0 0 9px; }
+:is(html.pc .settings-view, .kset-view) .card .sync-secret-row > .sync-eye:hover { color: var(--md-on-surface); background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
 
 /* a slider: a 14 px well filled in the accent up to the value, a pill of a thumb, the value at the end */
-html.pc .settings-view .row > .kset-slider-box:last-child { display: flex; align-items: center; gap: 12px; flex: 0 1 320px; inline-size: 320px; min-inline-size: 200px; }
-html.pc .settings-view .kset-slider { -webkit-appearance: none; appearance: none; flex: 1 1 auto; min-inline-size: 0; height: var(--kset-ctl-h); margin: 0; background: transparent; cursor: pointer; outline: none; --kset-well: color-mix(in srgb, var(--md-on-surface) 9%, var(--md-surface)); }
-html.pc .settings-view .kset-slider::-webkit-slider-runnable-track { height: 14px; border-radius: 999px; background: linear-gradient(to right, var(--md-primary) 0 var(--fill, 0%), var(--kset-well) var(--fill, 0%) 100%); }
-html.pc[dir='rtl'] .settings-view .kset-slider::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--md-primary) 0 var(--fill, 0%), var(--kset-well) var(--fill, 0%) 100%); }
-html.pc .settings-view .kset-slider::-moz-range-track { height: 14px; border-radius: 999px; background: var(--kset-well); }
-html.pc .settings-view .kset-slider::-moz-range-progress { height: 14px; border-radius: 999px; background: var(--md-primary); }
-html.pc .settings-view .kset-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 11px; height: 28px; margin-top: -7px; border: 3px solid var(--md-surface); border-radius: 999px; background: var(--md-on-surface); box-sizing: content-box; transition: transform 150ms ease-out; }
-html.pc .settings-view .kset-slider::-moz-range-thumb { width: 11px; height: 28px; border: 3px solid var(--md-surface); border-radius: 999px; background: var(--md-on-surface); transition: transform 150ms ease-out; }
-html.pc .settings-view .kset-slider:hover::-webkit-slider-thumb { transform: scale(1.12); }
-html.pc .settings-view .kset-slider:active::-webkit-slider-thumb { transform: scale(.94); }
-html.pc .settings-view .kset-slider:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--md-primary); outline-offset: 2px; }
-html.pc .settings-view .kset-slider-value { flex: none; inline-size: 64px; text-align: end; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); }
+:is(html.pc .settings-view, .kset-view) .row > .kset-slider-box:last-child { display: flex; align-items: center; gap: 12px; flex: 0 1 320px; inline-size: 320px; min-inline-size: 200px; }
+:is(html.pc .settings-view, .kset-view) .kset-slider { -webkit-appearance: none; appearance: none; flex: 1 1 auto; min-inline-size: 0; height: var(--kset-ctl-h); margin: 0; background: transparent; cursor: pointer; outline: none; --kset-well: color-mix(in srgb, var(--md-on-surface) 9%, var(--md-surface)); }
+:is(html.pc .settings-view, .kset-view) .kset-slider::-webkit-slider-runnable-track { height: 14px; border-radius: 999px; background: linear-gradient(to right, var(--md-primary) 0 var(--fill, 0%), var(--kset-well) var(--fill, 0%) 100%); }
+[dir='rtl'] :is(html.pc .settings-view, .kset-view) .kset-slider::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--md-primary) 0 var(--fill, 0%), var(--kset-well) var(--fill, 0%) 100%); }
+:is(html.pc .settings-view, .kset-view) .kset-slider::-moz-range-track { height: 14px; border-radius: 999px; background: var(--kset-well); }
+:is(html.pc .settings-view, .kset-view) .kset-slider::-moz-range-progress { height: 14px; border-radius: 999px; background: var(--md-primary); }
+:is(html.pc .settings-view, .kset-view) .kset-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 11px; height: 28px; margin-top: -7px; border: 3px solid var(--md-surface); border-radius: 999px; background: var(--md-on-surface); box-sizing: content-box; transition: transform 150ms ease-out; }
+:is(html.pc .settings-view, .kset-view) .kset-slider::-moz-range-thumb { width: 11px; height: 28px; border: 3px solid var(--md-surface); border-radius: 999px; background: var(--md-on-surface); transition: transform 150ms ease-out; }
+:is(html.pc .settings-view, .kset-view) .kset-slider:hover::-webkit-slider-thumb { transform: scale(1.12); }
+:is(html.pc .settings-view, .kset-view) .kset-slider:active::-webkit-slider-thumb { transform: scale(.94); }
+:is(html.pc .settings-view, .kset-view) .kset-slider:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+:is(html.pc .settings-view, .kset-view) .kset-slider-value { flex: none; inline-size: 64px; text-align: end; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); }
 
 /* the focus ring */
-html.pc .settings-view .card :is(button, .btn, .pick-btn, input, select, textarea, a):focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+:is(html.pc .settings-view, .kset-view) .card :is(button, .btn, .pick-btn, input, select, textarea, a):focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
 
 /* ---------- the rail's search: its finds in place of the bands ---------- */
 .kset-rail-nav[hidden] { display: none; }
@@ -238,5 +240,48 @@ html.pc .settings-view .card :is(button, .btn, .pick-btn, input, select, textare
 }
 @media (prefers-reduced-motion: reduce) {
   .kset-jumped { animation: kset-jump 700ms linear forwards; }
-  html.pc .settings-view :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox], .switch-row input[type=checkbox]::before) { transition: none; }
+  :is(html.pc .settings-view, .kset-view) :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox], .switch-row input[type=checkbox]::before) { transition: none; }
 }
+
+/* ---------- a phone: the rail is the first page (the bands, then a band's pages), a page on its own after it ---------- */
+html:not(.pc) .settings-view.kset-view { --kset-row-pad: 12px; --kset-ctl-h: 48px; }
+html:not(.pc) .settings-view > .kset-rail { display: flex; flex-direction: column; flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior-y: contain; padding-block-end: calc(24px + var(--safe-bottom, 0px)); }
+html:not(.pc) .settings-view[data-level='page'] > .kset-rail, html:not(.pc) .settings-view:not([data-level='page']) > .settings-body { display: none; }
+.kset-rail-phone > .kset-rail-tools { min-block-size: 0; padding: 4px 16px 12px; }
+.kset-rail-phone[data-in-band] > :is(.kset-rail-tools, .kset-rail-me), .kset-rail-phone:has(> .kset-rail-results:not([hidden])) > .kset-rail-me { display: none; }
+html:not(.pc) .kset-search > .settings-search { height: 48px; min-height: 48px; border-radius: 24px; font-size: 16px; }
+html:not(.pc) .kset-search > svg { inset-block-start: 15px; inset-inline-start: 16px; }
+.kset-rail-phone > .kset-rail-me { margin: 0 8px 4px; padding-inline: 12px; min-block-size: 64px; border-radius: 16px; }
+.kset-rail-phone > .kset-rail-me > .prof-av.kset-rail-me-avatar { width: 40px; height: 40px; }
+.kset-rail-phone .kset-rail-band { margin-inline: 8px; }
+.kset-rail-phone .kset-rail-band + .kset-rail-band { margin-block-start: 2px; }
+.kset-rail-phone .kset-rail-category { gap: 16px; min-block-size: 68px; padding: 10px 12px; border-radius: 16px; color: var(--md-on-surface); font-weight: 500; }
+.kset-rail-phone .kset-rail-category > .kset-category-icon { inline-size: 40px; block-size: 40px; border-radius: 999px; background: color-mix(in srgb, var(--md-primary) 14%, transparent); color: var(--md-primary); }
+.kset-rail-phone .kset-rail-category > .kset-category-icon > svg { width: 22px; height: 22px; }
+.kset-rail-phone .kset-rail-category .kset-rail-label { font-size: 16.5px; line-height: 22px; font-weight: 500; }
+.kset-rail-phone .kset-rail-category .kset-rail-where { font-size: 13.5px; line-height: 18px; font-weight: 400; }
+.kset-rail-phone .kset-rail-category.is-flat.is-on { background: transparent; }
+.kset-rail-phone .kset-category-pages { padding: 0 8px; gap: 2px; }
+.kset-rail-phone .kset-rail-row { min-block-size: 56px; padding-inline: 16px 12px; border-radius: 16px; color: var(--md-on-surface); font-size: 16.5px; font-weight: 500; }
+.kset-rail-phone .kset-rail-row.is-on { font-weight: 500; background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
+.kset-rail-phone .kset-rail-row > .kset-rail-label { flex: 1 1 auto; }
+@media (hover: none) { .kset-rail-phone :is(.kset-rail-category, .kset-rail-row, .kset-rail-kid):hover { background: transparent; } }
+.kset-rail-phone :is(.kset-rail-category, .kset-rail-row, .kset-rail-kid):active { background: color-mix(in srgb, var(--md-on-surface) 10%, transparent); }
+.kset-rail-phone .kset-rail-results { margin-inline: 8px; }
+.kset-rail-phone .kset-rail-kid { min-block-size: 56px; padding: 6px 12px; gap: 16px; border-radius: 16px; color: var(--md-on-surface); font-size: 16px; }
+.kset-go { display: grid; place-items: center; flex: none; margin-inline-start: auto; color: var(--md-on-surface-variant); }
+.kset-go > svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kset-go:dir(rtl) > svg { transform: scaleX(-1); }
+/* the page: flat rows the width of the screen, a control too wide beside its words under them */
+html:not(.pc) .settings-view > .settings-body.kset-one { gap: 0; padding: 4px 16px calc(32px + var(--safe-bottom, 0px)); }
+html:not(.pc) .settings-view > .settings-body.kset-one > .card > h3 + p.hint { margin: 4px 0 16px; font-size: 15px; line-height: 22px; }
+html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row):not([hidden]) { min-block-size: 64px; padding-block: 12px; column-gap: 16px; }
+html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child,
+html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > .grow > span:first-child { font-size: 16px; line-height: 22px; }
+html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child > small,
+html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > .grow > small { font-size: 14px; line-height: 20px; margin-top: 2px; }
+html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > h4 { font-size: 18px; line-height: 24px; letter-spacing: 0; }
+html:not(.pc) .settings-view.kset-view .card .row > .pick-btn { min-width: 0; max-width: 100%; }
+html:not(.pc) .settings-view.kset-view .card .row > .row { justify-content: flex-start; }
+html:not(.pc) .settings-view.kset-view .card .row > .kset-slider-box:last-child { flex: 1 1 100%; inline-size: auto; min-inline-size: 0; }
+html:not(.pc) .settings-view.kset-view .card .segmented > button { padding-inline: 14px; }

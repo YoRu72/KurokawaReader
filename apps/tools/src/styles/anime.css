@@ -1466,7 +1466,7 @@ html.pc .stream-tools .stream-sort { flex: 0 1 auto; }
 .kt-keys-box .search-input { flex: 1 1 200px; min-width: 0; }
 /* (PERF1) one clean two-column list: the action at the start, its keys in one column at the end (the «+» last),
    Reset in a fixed trailing cell (empty when unchanged) so nothing jumps; rows 40 px; group headers stick. */
-.kt-keys-group { position: sticky; top: var(--kt-keys-sticky, 0px); z-index: 2; margin: 0; padding: 12px 0 4px; font-size: 13px; color: var(--md-on-surface-variant); background: var(--md-surface-container-low); }
+.kt-keys-group { position: sticky; top: 0; z-index: 2; margin: 0; padding: 12px 0 4px; font-size: 13px; color: var(--md-on-surface-variant); background: var(--md-surface-container-low); }
 .kt-keys { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); } /* (GAP1: the rows stand --tap-gap apart, the container owns the space) */
 .kt-keys .kt-key-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 76px; align-items: center; column-gap: 12px; min-height: 40px; padding: 0; margin: 0; }
 .kt-keys .kt-key-row > .grow { min-width: 0; text-align: start; }
