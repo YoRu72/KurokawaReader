@@ -148,6 +148,12 @@ html:not(.pc) .cap-save-notice .icon-btn { width: 48px; height: 48px; }
 .cap-view-count { font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); }
 .cap-view-stage { position: relative; overflow: hidden; display: grid; place-items: center; touch-action: none; user-select: none; }
 .cap-view-stage.zoomed { cursor: grab; }
+.cap-viewer[hidden] { display: none; }
+/* (A clip's still where video plays through mpv only: its Play button over the middle of the picture.) */
+.cap-view-stage > .cap-view-img, .cap-view-play { grid-area: 1 / 1; }
+.cap-view-play { width: 72px; height: 72px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgb(0 0 0 / .55); color: #fff; cursor: pointer; z-index: 1; }
+.cap-view-play[hidden] { display: none; }
+.cap-view-play svg { width: 36px; height: 36px; }
 .cap-view-img { max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center; transition: transform .12s; }
 .cap-view-prev, .cap-view-next { position: absolute; top: 50%; margin-top: -24px; width: 48px; height: 48px; border-radius: 50%; background: color-mix(in srgb, var(--md-surface-container-high) 85%, transparent); }
 .cap-view-prev { inset-inline-start: 12px; } .cap-view-next { inset-inline-end: 12px; }

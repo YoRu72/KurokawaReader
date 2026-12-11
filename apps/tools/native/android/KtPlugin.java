@@ -1611,7 +1611,7 @@ public class KtPlugin extends Plugin {
         return def;
     }
     /** A video's small picture as a data: URL: kept on disk (by its id, path, time and size); else Android's own
-     *  thumbnail from its media index; else a frame read from the file itself. */
+     *  thumbnail from its media index; else a frame read from the file itself (KtFiles.videoFrame). */
     @PluginMethod public void videoThumb(PluginCall call) {
         final long id = longArg(call, "id", 0L); final String path = call.getString("path", ""); final long mtime = longArg(call, "mtime", 0L); final long size = longArg(call, "size", 0L);
         bg.execute(() -> {
@@ -1628,10 +1628,7 @@ public class KtPlugin extends Plugin {
                     } catch (Throwable ignored) {}
                 }
                 if (b == null && path != null && !path.isEmpty()) {
-                    try {
-                        if (Build.VERSION.SDK_INT >= 29) b = android.media.ThumbnailUtils.createVideoThumbnail(new File(path), new android.util.Size(320, 180), null);
-                        else b = android.media.ThumbnailUtils.createVideoThumbnail(path, android.provider.MediaStore.Images.Thumbnails.MINI_KIND);
-                    } catch (Throwable ignored) {}
+                    try { b = KtFiles.videoFrame(getContext(), new File(path), 320); } catch (Throwable ignored) {}
                 }
                 if (b == null) { call.reject("none"); return; }
                 java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 72, bo); b.recycle();
@@ -1720,6 +1717,11 @@ public class KtPlugin extends Plugin {
     /** How often mpv's place reaches the page (ms, 100..2000): lower while the player's controls are hidden (PERF1). */
     @PluginMethod public void mpvTimeRate(PluginCall call) { KtMpv.get().timeRate(call.getInt("ms", 200)); call.resolve(); }
     @PluginMethod public void mpvClose(PluginCall call) { KtMpv.get().close(); call.resolve(); }
+    /** (A video in a box of the page: Capture's editor) the box's place, the part of it shown, and whether it shows (KtMpv.box). */
+    @PluginMethod public void mpvBox(PluginCall call) {
+        KtMpv.get().box(call.getDouble("left", 0.0), call.getDouble("top", 0.0), call.getDouble("width", 0.0), call.getDouble("height", 0.0), call.getDouble("clipLeft", 0.0), call.getDouble("clipTop", 0.0), call.getDouble("clipWidth", 0.0), call.getDouble("clipHeight", 0.0), call.getDouble("dpr", 1.0), call.getDouble("radius", 0.0), Boolean.TRUE.equals(call.getBoolean("show", false)));
+        call.resolve();
+    }
     /** The screen's modes (id, size, rate) and the one in use: the player matches the rate to a video's (mpvOptions.ts picks). */
     @PluginMethod public void displayModes(PluginCall call) {
         getActivity().runOnUiThread(() -> {

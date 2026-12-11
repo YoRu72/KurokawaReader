@@ -29,8 +29,15 @@ let cache: Vid[] | null = null;
 export function videosView(route: Extract<Route, { name: 'videos' }>): HTMLElement & { dispose?: () => void } {
   const tab = route.tab ?? (localStorage.getItem('kt.videos.tab') || 'phone');
   const body = h('div', { class: 'body videos-body' });
+  // (A file chosen: on a phone or a computer by the app's own picker — a path mpv opens —; a web view's object URL is
+  // for the browser build only: mpv cannot read it.)
+  const openFile = async () => {
+    if (nativePlatform() === 'web') { fileIn.click(); return; }
+    const { pickFiles } = await import('../archives'); const [f] = await pickFiles(false).catch(() => [] as string[]); if (!f) return;
+    const u = await urlOf(f); if (!u) { toast(t('playerCantPlay'), 'error'); return; } await play(u, f.split(/[\\/]/).pop() ?? f, { localPath: f });
+  };
   const fileIn = h('input', { type: 'file', accept: 'video/*,.mkv,.ts,.m2ts,.mts', hidden: true, onchange: () => { const f = fileIn.files?.[0]; if (f) void play(URL.createObjectURL(f), f.name); } }) as HTMLInputElement;
-  const root = h('div', { class: 'view videos-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navVideos'))), h('div', { class: 'topbar-actions' }, iconButton('upload', t('videosOpenFile'), () => fileIn.click()))), fileIn, body) as HTMLElement & { dispose?: () => void };
+  const root = h('div', { class: 'view videos-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navVideos'))), h('div', { class: 'topbar-actions' }, iconButton('upload', t('videosOpenFile'), () => void openFile()))), fileIn, body) as HTMLElement & { dispose?: () => void };
   const TABS: [string, string, string][] = [['phone', nativePlatform() === 'android' ? t('videosPhone') : t('videosFiles'), 'folder'], ['recent', t('videosRecent'), 'history'], ['servers', t('videosServers'), 'cloud'], ...(getSettings().addons.includes('video') ? [['followed', t('videosFollowed'), 'bell'] as [string, string, string]] : [])];
   const chips = h('div', { class: 'chips filter-chips' }, ...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (tab === k ? ' on' : ''), onclick: () => { try { localStorage.setItem('kt.videos.tab', k); } catch { /* */ } navigate(`/videos?tab=${k}`, true); } }, icon(ic), label)));
   body.append(chips);
