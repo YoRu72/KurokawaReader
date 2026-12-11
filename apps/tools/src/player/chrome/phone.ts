@@ -61,7 +61,7 @@ export function phoneChrome(api: PlayerApi, ctl: Controls): Chrome {
   const clock = h('span', { class: 'kt-clock', hidden: !P.showClock });
   const topToolBox = h('span', { class: 'kt-tools kt-top-tools' });
   const tools = h('div', { class: 'kt-cap kt-ph-tools' }, topToolBox, iconButton('subtitles', t('navSubs'), (e) => api.sheet('subs', e)), iconButton('music', t('audioSection'), () => api.sheet('audio')), api.batchCount() > 1 ? iconButton('list', t('batchFiles'), () => api.sheet('batch')) : null, iconButton('more', t('more'), () => api.sheet('more')));
-  const top = h('div', { class: 'kt-top kt-phc' }, head, clock, tools);
+  const top = h('div', { class: 'kt-top kt-phc', dir: 'ltr' }, head, clock, tools);
   // ---- the centre cluster: previous · play · next (left to right in every language)
   const playBtn = iconButton('play', t('play'), () => api.playTap()); playBtn.classList.add('kt-play');
   const nextEpBtn = ownButton('skipNext', t('nextGroup'), () => api.nextEpisode()); nextEpBtn.hidden = true;
@@ -91,7 +91,8 @@ export function phoneChrome(api: PlayerApi, ctl: Controls): Chrome {
     right: h('div', { class: 'kt-cap kt-ph-cap kt-join right' }, gridBtn), row: null as unknown as HTMLElement };
   caps.row = h('div', { class: 'kt-row buttons', dir: 'ltr' }, caps.left, caps.nav, customBox, caps.right);
   const bottom = h('div', { class: 'kt-bottom kt-phc' },
-    h('div', { class: 'kt-ph-chips' }, chapPill, h('span', { class: 'grow' }), skipBox),
+    // (The whole phone chrome keeps one left-to-right order in every language, as players do; only words follow their own direction.)
+    h('div', { class: 'kt-ph-chips', dir: 'ltr' }, chapPill, h('span', { class: 'grow' }), skipBox),
     caps.row,
     // (Playback runs left to right in every language, as on every player: elapsed at the left, the thumb moving right.)
     h('div', { class: 'kt-row', dir: 'ltr' }, timeNow, bar, timeEnd));
