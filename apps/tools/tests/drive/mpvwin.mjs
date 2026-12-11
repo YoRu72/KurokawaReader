@@ -282,7 +282,10 @@ async function main(exe) {
   });
   // (Picture in picture — mpvwin/pip.rs: the same mpv's window moved into the shell's floating window, always on top;
   // its picture there, then back on the page's rectangle.)
-  await step('picture in picture: the floating window shows the picture; back, the page\'s rectangle again', async () => {
+  // (Five rounds in and back: the move must hold every time, not only the first.)
+  for (let round = 1; round <= 5; round++) await step(`picture in picture ${round}/5: the floating window shows the picture; back, the page's rectangle again`, async () => {
+    const pics = round === 1 || round === 5;
+    if (await ev(() => document.documentElement.classList.contains('kt-mpv-away'))) { await ev(() => document.querySelector('.kt-mpv-video')._mpv.pip(false)).catch(() => {}); await sleep(1500); }
     await ev(() => document.querySelector('.kt-mpv-video')._mpv.pip(true)); await sleep(2500);
     const w = await win({ op: 'windows', pid: app.proc.pid });
     const main = (await geom()).top;
@@ -294,16 +297,22 @@ async function main(exe) {
     const inMain = ((await geom()).kids || []).some((k) => /^mpv/.test(k.cls));
     const note1 = await ev(() => !!document.querySelector('.kt-pipnote'));
     await win({ op: 'move', x: pip.client.x + pip.client.w / 2, y: pip.client.y + pip.client.h / 2 }); await sleep(500);
-    const s = await shot('pip', { pip: inner(mk.rect, 0.5) });
+    const s = await shot(`pip-${round}`, { pip: inner(mk.rect, 0.5) });
     must(!inMain, 'mpv\'s window still in the main window'); must(off <= 3, `mpv's window ${JSON.stringify(mk.rect)} vs the floating client ${JSON.stringify(pip.client)}`);
     must(note1, 'no card in the player'); must(picture(s.regions.pip), 'the floating picture is flat: ' + JSON.stringify({ ...s.regions.pip, v: undefined }));
     const t1 = Number(await get('time-pos'));
     await ev(() => document.querySelector('.kt-pipnote [data-act="pip-back"]').click()); await sleep(2500);
     const t2 = Number(await get('time-pos'));
-    const c = await placeCheck(); const s2 = await shot('pip-back', { centre: inner(c.want, 0.4) });
+    const c = await placeCheck(); const s2 = await shot(`pip-back-${round}`, { centre: inner(c.want, 0.4) });
     const gone = !((await win({ op: 'windows', pid: app.proc.pid })).tops || []).some((t) => t.hwnd === pip.hwnd);
     must(c.ok, c.note); must(picture(s2.regions.centre), 'flat picture after coming back'); must(gone, 'the floating window is still there'); must(t2 > t1, `time ${t1} → ${t2}: playback stopped`);
-    return { shot: [s.file, s2.file].join(', '), note: `floating ${JSON.stringify(pip.rect)} (dpi ${pip.dpi}), mpv ${JSON.stringify(mk.rect)}; back: ${c.note}; time ${t1.toFixed(2)} → ${t2.toFixed(2)}` };
+    if (!pics) { for (const f of [s.file, s2.file]) try { fs.rmSync(path.join(OUT, f)); } catch { /* kept */ } }
+    return { shot: pics ? [s.file, s2.file].join(', ') : '', note: `floating ${JSON.stringify(pip.rect)} (dpi ${pip.dpi}), mpv ${JSON.stringify(mk.rect)}; back: ${c.note}; time ${t1.toFixed(2)} → ${t2.toFixed(2)}` };
+  });
+  // (Whatever the rounds did, the picture is on the page's rectangle afterwards — a refused or failed entry included.)
+  await step('after picture in picture: mpv\'s window on the page\'s rectangle', async () => {
+    if (await ev(() => document.documentElement.classList.contains('kt-mpv-away'))) { await ev(() => document.querySelector('.kt-mpv-video')._mpv.pip(false)).catch(() => {}); await sleep(2000); }
+    const c = await placeCheck(); must(c.ok, c.note); return { note: c.note };
   });
   await display();
   await step('close → mpv let go', async () => {

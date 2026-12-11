@@ -5,6 +5,7 @@
 // own) moves the picture into the main window again, on the page's last rectangle. The page hears each change as the
 // «kt:mpv» event { event: "pip", on }.
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
@@ -19,6 +20,11 @@ const MARGIN: f64 = 24.0;
 
 /// Whether mpv's window is in the floating one now.
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// The floating window's page has loaded: WebView2 has finished making it, so the windows' thread is free again.
+static PAGE_READY: AtomicBool = AtomicBool::new(false);
+/// How long the floating window's page may take to load, and the windows' thread to make the move.
+const READY_WAIT_MS: u64 = 15_000;
+const MOVE_WAIT_MS: u64 = 10_000;
 pub fn active() -> bool {
     ACTIVE.load(Ordering::SeqCst)
 }
@@ -71,7 +77,13 @@ fn ensure_window(app: &AppHandle, w: f64, h: f64, x: f64, y: f64) -> Result<taur
         .shadow(false)
         .visible(false)
         .disable_drag_drop_handler()
-        .initialization_script(script.as_str());
+        .initialization_script(script.as_str())
+        .on_page_load(|_, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                PAGE_READY.store(true, Ordering::SeqCst);
+            }
+        });
+    PAGE_READY.store(false, Ordering::SeqCst);
     #[cfg(not(target_os = "macos"))]
     {
         b = b.transparent(true);
@@ -103,27 +115,77 @@ pub async fn enter(app: &AppHandle, o: &Value) -> Result<(), String> {
     let win = ensure_window(app, w, h, x, y)?;
     wnd::webview_clear(app, LABEL);
     let host = wnd::wid_of(app, LABEL).ok_or("floating window missing")?;
+    // (WebView2 makes the new window's web view on the windows' own thread, which can hold that thread for seconds:
+    // the move waits until the floating page has loaded, so it is not queued behind that.)
+    let t0 = std::time::Instant::now();
+    let ready = tauri::async_runtime::spawn_blocking(|| {
+        let t = std::time::Instant::now();
+        while !PAGE_READY.load(Ordering::SeqCst) && t.elapsed().as_millis() < READY_WAIT_MS as u128 {
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        PAGE_READY.load(Ordering::SeqCst)
+    })
+    .await
+    .unwrap_or(false);
+    if !ready {
+        let _ = win.close();
+        eprintln!("[kt::mpv] pip refused: the floating page did not load in {} ms", READY_WAIT_MS);
+        return Err("the floating window did not load".into());
+    }
     // (Active first: the page's rectangle and the main window's moves leave mpv's window alone from now on. The move
     // made on the windows' own thread, where the main window and the floating one were made.)
     ACTIVE.store(true, Ordering::SeqCst);
     let _ = win.show();
+    // (Who has the move: 0 not done yet, 1 given up — the thread then leaves mpv's window where it is —, 2 moved,
+    // 3 failed. A late answer never takes the window after this side gave up, nor is a done move left unanswered.)
+    let state = Arc::new(Mutex::new(0u8));
+    let st = state.clone();
     let (tx, rx) = std::sync::mpsc::channel();
     let ran = app.run_on_main_thread(move || {
-        let _ = tx.send(wnd::move_mpv_child(main, host));
+        let mut g = match st.lock() {
+            Ok(g) => g,
+            Err(_) => return,
+        };
+        if *g == 1 {
+            return;
+        }
+        let r = wnd::move_mpv_child(main, host);
+        *g = if r.is_ok() { 2 } else { 3 };
+        let _ = tx.send(r);
     });
     let moved = match ran {
-        Ok(()) => rx.recv_timeout(std::time::Duration::from_secs(3)).unwrap_or_else(|_| Err("the window thread did not answer".into())),
+        Ok(()) => {
+            let waited = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_millis(MOVE_WAIT_MS))).await;
+            match waited {
+                Ok(Ok(r)) => r.map(|_| ()),
+                _ => {
+                    // (No answer in time: given up unless the move got done meanwhile.)
+                    let mut g = state.lock().map_err(|_| "pip state".to_string())?;
+                    match *g {
+                        2 => Ok(()),
+                        0 => {
+                            *g = 1;
+                            Err("the window thread did not answer".to_string())
+                        }
+                        _ => Err("the move failed".to_string()),
+                    }
+                }
+            }
+        }
         Err(e) => Err(e.to_string()),
     };
     if let Err(e) = moved {
         ACTIVE.store(false, Ordering::SeqCst);
+        // (Whatever happened, mpv's window is put back under the main window before the floating one goes.)
+        let _ = wnd::move_mpv_child(host, main);
         let _ = win.close();
-        eprintln!("[kt::mpv] pip refused: {}", e);
+        super::place_again(app);
+        eprintln!("[kt::mpv] pip refused after {} ms: {}", t0.elapsed().as_millis(), e);
         return Err(e);
     }
     // (The page's own size settles after it is shown: the picture fitted to it again a moment later.)
     refit_soon(app.clone());
-    eprintln!("[kt::mpv] pip on ({}x{}, window {:#x}, shown {})", w, h, host, win.is_visible().unwrap_or(false));
+    eprintln!("[kt::mpv] pip on ({}x{}, window {:#x}, shown {}, {} ms)", w, h, host, win.is_visible().unwrap_or(false), t0.elapsed().as_millis());
     let _ = app.emit(super::EVENT, json!({ "event": "pip", "on": true }));
     Ok(())
 }
