@@ -187,7 +187,7 @@ export function subtitlesPart(c: SubsCtx) {
         assAgain = false; const r = ass; const tr = current; if (!r || !tr?.ass) return;
         const A = await import('./assStyle'); if (assHead?.tr !== tr) assHead = { tr, head: A.readAssHead(tr.ass) };
         if (!assBase) { const st = await r.styles(); if (r !== ass) continue; assBase = st.map((x, idx) => ({ idx, name: String(x.Name ?? ''), base: Object.fromEntries(STYLE_KEYS.map((k) => [k, x[k]])) })); }
-        const clear = subPrefs().assMode === 'force' ? clearPx() : 0; root.dataset.assClear = String(Math.round(clear));   // (what the dialogue clears now: tests read it)
+        const clear = subPrefs().assMode === 'force' ? clearPx() : 0; root.dataset.assClear = String(Math.round(clear));   // (what the dialogue clears now: tests read it; none while a track opens)
         const patches = A.stylePatches(assHead.head, readerStyle(), subPrefs().assMode, clear, parseFloat(root.style.getPropertyValue('--vr-h')) || 0, assFaces);
         for (const b of assBase) { const want = { ...b.base, ...(patches[b.name] ?? {}) }; const k = JSON.stringify(want); if (assSent.get(b.idx) === k) continue; assSent.set(b.idx, k); r.setStyle(b.idx, want); }
       } while (assAgain);
@@ -255,7 +255,7 @@ export function subtitlesPart(c: SubsCtx) {
   /** The last styled subtitle's fonts: where each came from, and the names found nowhere (drawn in the default). */
   let fontReport: import('./fontResolve').FontReport | null = null; let fallbackNow = ''; let assFaces: Record<string, string> = {};
   async function useTrack(tr: SubTrack | null) {
-    current = tr; timingFor(tr); ass?.free(); ass = null; assBase = null; assSent.clear(); dropFontUrls(); subBox.replaceChildren(); subTop.replaceChildren(); delete subBox.dataset.last; delete subTop.dataset.last;
+    current = tr; timingFor(tr); ass?.free(); ass = null; assBase = null; assSent.clear(); delete root.dataset.assClear; dropFontUrls(); subBox.replaceChildren(); subTop.replaceChildren(); delete subBox.dataset.last; delete subTop.dataset.last;
     const SF = await import('./subFont'); const styled0 = tr?.ass ? SF.styledText(tr.ass) : '';
     // (A scale from «Sync to speech»: mpv takes it as sub-speed; the page's styled renderer has none, so its times are scaled.)
     const styled = styled0 && !mpv && speedNow() !== 1 ? (await import('./subsync')).scaleAssTimes(styled0, speedNow()) : styled0;

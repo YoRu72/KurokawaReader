@@ -122,6 +122,11 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
     check('A-B: past B the page leaves the jump to mpv (no seek of its own)', !(await calls()).slice(n1).some((x) => x[0] === 'cmd' && x[1] === 'seek'));
     await p.keyboard.press('a'); await p.waitForTimeout(200); ab = (await calls()).slice(n1).filter((x) => x[0] === 'set' && /^ab-loop-/.test(x[1]));
     check('A-B off: both back to no', ab.some((x) => x[1] === 'ab-loop-a' && x[2] === 'no') && ab.some((x) => x[1] === 'ab-loop-b' && x[2] === 'no')); }
+  // (Android's floating window is this page itself — MainActivity tells it «ktpip» —: the picture shown there, no card of
+  // the computer's «playing in the floating player» over it; androdrive found the card covering the floating video.)
+  await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: true }))); await p.waitForTimeout(250);
+  check('floating window (Android): the player marked, no «playing in the floating player» card over the picture', await p.evaluate(() => document.querySelector('.kt-player').classList.contains('kt-pip') && !document.querySelector('.kt-pipnote')));
+  await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: false }))); await p.waitForTimeout(250);
   await p.keyboard.press('Escape'); await p.waitForTimeout(300); c = await calls();
   check('closed: mpv let go, the page opaque again', c.some((x) => x[0] === 'close') && !(await p.evaluate(() => document.documentElement.classList.contains('kt-mpv-on'))));
   check('no page errors', errors.length === 0 || (console.log(errors), false));

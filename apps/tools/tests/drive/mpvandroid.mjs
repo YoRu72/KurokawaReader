@@ -1,6 +1,6 @@
 // The phone's mpv driven end to end in the REAL Android app (a debug build of the APK, the real libmpv of the APK) in an
 // emulator — preflight.yml's «Android drive» job (workflow_dispatch input androdrive), androdrive-run.sh. The app's web
-// view is open to DevTools in a debug build (MainActivity), so Playwright attaches over adb's forward of its socket and
+// view is open to DevTools in a debug build (Capacitor opens it when the APK is debuggable), so the driver attaches to its page over adb's forward of its socket and
 // reads the page's state; the touches are the phone's own (adb shell input: taps, a double tap, a swipe, the Back key);
 // the pictures are of the WHOLE screen (adb exec-out screencap: mpv draws on a surface under the see-through page, which
 // the page's own picture never has), measured here; the proof of what mpv did is mpv's own: its properties and its log
@@ -218,7 +218,12 @@ async function ensureCal() { const k = await calKey(); if (!cal || cal.key !== k
 const toScreen = (r) => ({ x: cal.x + r.left * cal.dpr, y: cal.y + r.top * cal.dpr, w: r.width * cal.dpr, h: r.height * cal.dpr });
 const cssRect = (sel) => ev((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return r.width || r.height ? { left: r.left, top: r.top, width: r.width, height: r.height } : null; }, sel);
 async function tapSel(sel) {
-  await ensureCal(); const r = await cssRect(sel); must(r, 'nothing to tap: ' + sel);
+  await ensureCal();
+  // (The calibration's tap takes a moment: the player's bars may have hidden meanwhile — shown again; an element out of
+  // its scroller's view brought into it.)
+  if (/^\.kt-player/.test(sel) && !(await uiShown())) await showControls();
+  await ev((s) => { const e = document.querySelector(s); if (!e) return; const r = e.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) e.scrollIntoView({ block: 'center', inline: 'center' }); }, sel); await sleep(250);
+  const r = await cssRect(sel); must(r, 'nothing to tap: ' + sel);
   // (What the page has under that point, said in the log when it is not the element meant.)
   const hit = await ev(([s, x, y]) => { const e = document.elementFromPoint(x, y); const t = document.querySelector(s); return !e ? 'nothing' : t && (t === e || t.contains(e)) ? '' : `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 60)}`; }, [sel, r.left + r.width / 2, r.top + r.height / 2]);
   if (hit) log(`   tap ${sel}: ${hit} is on top of it`);
@@ -235,9 +240,29 @@ async function tapTool(id) {
 async function tapAt(fx, fy, double = false) {
   await ensureCal(); const vw = await ev(() => [innerWidth, innerHeight]);
   const x = cal.x + (fx <= 1 ? fx * vw[0] : fx) * cal.dpr, y = cal.y + (fy <= 1 ? fy * vw[1] : fy) * cal.dpr;
-  if (double) { const t0 = Date.now(); sh(`input tap ${Math.round(x)} ${Math.round(y)}; input tap ${Math.round(x)} ${Math.round(y)}`); log(`   double tap at ${Math.round(x)},${Math.round(y)} took ${Date.now() - t0} ms`); }
+  if (double) { const t0 = Date.now(); const how = doubleTap(x, y); log(`   double tap at ${Math.round(x)},${Math.round(y)} (${how}) took ${Date.now() - t0} ms`); }
   else tap(x, y);
   return { x, y };
+}
+
+/** Two taps closer together than «input tap» can give (each is a process of its own: ~170 ms): the touchscreen's own
+ *  events written with sendevent in one shell — a real touch as the kernel's driver hands it to Android. Upright only (the
+ *  device's axes are the screen's natural ones); else, or without the device, two «input tap». */
+let touch;
+function touchDev() {
+  if (touch !== undefined) return touch; touch = null;
+  try {
+    const out = sh('getevent -p'); const blocks = out.split(/add device \d+: /).slice(1);
+    for (const b of blocks) { const dev = b.split('\n')[0].trim(); const mx = b.match(/0035\s*:\s*value \d+, min (\d+), max (\d+)/), my = b.match(/0036\s*:\s*value \d+, min (\d+), max (\d+)/); if (mx && my) { touch = { dev, mx: +mx[2], my: +my[2] }; break; } }
+  } catch { /* none */ }
+  log('   touchscreen: ' + JSON.stringify(touch)); return touch;
+}
+function doubleTap(x, y) {
+  const t = touchDev(); const g = cal;
+  if (!t || !g || g.w > g.h) { sh(`input tap ${Math.round(x)} ${Math.round(y)}; input tap ${Math.round(x)} ${Math.round(y)}`); return 'two input taps'; }
+  const X = Math.round((x * (t.mx + 1)) / g.w), Y = Math.round((y * (t.my + 1)) / g.h); const d = t.dev;
+  const one = (id) => [`sendevent ${d} 3 47 0`, `sendevent ${d} 3 57 ${id}`, `sendevent ${d} 3 53 ${X}`, `sendevent ${d} 3 54 ${Y}`, `sendevent ${d} 3 58 50`, `sendevent ${d} 1 330 1`, `sendevent ${d} 0 0 0`, 'sleep 0.04', `sendevent ${d} 3 57 4294967295`, `sendevent ${d} 1 330 0`, `sendevent ${d} 0 0 0`].join('; ');
+  sh(`${one(701)}; sleep 0.09; ${one(702)}`); return `sendevent on ${d}`;
 }
 
 // ---- the player ----
@@ -420,7 +445,12 @@ async function main() {
   // 9. a frame saved with the camera button
   await step('9 save a frame (the row\'s camera, real tap) → a picture under Pictures/Kurokawa', async () => {
     const pics = () => sh('find /sdcard/Pictures/Kurokawa -type f 2>/dev/null').split('\n').filter(Boolean); const before = new Set(pics());
-    const from = await tapTool('shot');
+    let from = await tapTool('shot');
+    // (The camera opens the «Save frame» pad — shotOpens: sheet —: its «Save picture», a real tap.)
+    if (await until(() => ev(() => !!document.querySelector('.kt-shotpad')), 4000)) {
+      await shot('frame-pad'); const ok = await ev(() => { const b = [...document.querySelectorAll('.kt-shotpad button')].find((x) => /Save picture/.test(x.textContent)); if (b) b.setAttribute('data-kt-drive', 'save'); return !!b; });
+      must(ok, 'no «Save picture» on the pad'); await tapSel('.kt-shotpad button[data-kt-drive="save"]'); from += ' → the pad\'s «Save picture»';
+    }
     const got = await until(() => { const n = pics().filter((f) => !before.has(f)); return n.length ? n : null; }, 15000);
     const s = await shot('frame-saved'); const toasts = await takeToasts();
     must(got, 'no new file in /sdcard/Pictures/Kurokawa; toasts ' + JSON.stringify(toasts));
@@ -439,10 +469,10 @@ async function main() {
     if (!pin) { const s = await shot('pip-refused'); return { ok: null, shot: s.file, note: 'no pinned window on this emulator image (toasts ' + JSON.stringify(await takeToasts()) + ')' }; }
     const i = pin.search(/mode=pinned|windowingMode=pinned/); const m = pin.slice(Math.max(0, i - 1500), i + 3000).match(/Rect\((\d+), (\d+) - (\d+), (\d+)\)/);
     const box = m ? { x: +m[1], y: +m[2], w: +m[3] - +m[1], h: +m[4] - +m[2] } : null;
-    await sleep(2500); const t1 = Number(await get('time-pos')); const s = await shot('pip', box ? { pip: inner(box, 0.6) } : {}); await sleep(1500); const t2 = Number(await get('time-pos'));
+    await sleep(2500); const t1 = Number(await get('time-pos')); const note = await ev(() => !!document.querySelector('.kt-pipnote')); const s = await shot('pip', box ? { pip: inner(box, 0.6) } : {}, box); await sleep(1500); const t2 = Number(await get('time-pos'));
     sh(`am start -n ${PKG}/.MainActivity`); const back = await until(() => !/mode=pinned|windowingMode=pinned/.test(sh('dumpsys activity activities')), 8000); await sleep(2000); cal = null;
     const on = await mpvOn(); const s2 = await shot('pip-back');
-    must(t2 > t1, `time ${t1} → ${t2} in the floating window`); must(back && on, `back in the app: ${!!back}, player on: ${on}`);
+    must(t2 > t1, `time ${t1} → ${t2} in the floating window`); must(!note, 'a «playing in the floating player» card covers the floating window\'s picture'); must(back && on, `back in the app: ${!!back}, player on: ${on}`);
     if (box) must(picture(s.regions.pip), 'the floating picture is flat: ' + brief(s.regions.pip));
     return { shot: `${s.file}, ${s2.file}`, note: `from ${from}; pinned window ${JSON.stringify(box)} — ${box ? brief(s.regions.pip) : 'its bounds not read'}; time ${t1.toFixed(1)} → ${t2.toFixed(1)}` };
   }, false);

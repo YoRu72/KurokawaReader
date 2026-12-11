@@ -35,8 +35,8 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
 const PC = { viewport: { width: 1280, height: 800 } };
 const PHONE = { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true };
 const T = {
-  en: { mine: 'Your pictures and videos', add: 'Add a picture or video', we: 'Wallpaper Engine', count: /^Shown: (\d+)$/, later: 'Later update', notMedia: 'This is not a picture or video the app can show' },
-  ar: { mine: 'صورُك ومقاطعُك', add: 'أضِفْ صورةً أو مقطعًا', we: 'Wallpaper Engine', count: /^المعروض \(العدد: (\d+)\)$/, later: 'في تحديثٍ لاحق', notMedia: 'ليس هذا صورةً ولا مقطعًا يعرضُه التطبيق' },
+  en: { mine: 'Your pictures and videos', add: 'Add a picture or video', we: 'Wallpaper Engine', count: /^Shown: (\d+)$/, later: 'Later update', notMedia: 'This is not a picture or video the app can show', home: ['Downloads', 'You haven’t downloaded anything yet', 'Add a link, a magnet or a .torrent'] },
+  ar: { mine: 'صورُك ومقاطعُك', add: 'أضِفْ صورةً أو مقطعًا', we: 'Wallpaper Engine', count: /^المعروض \(العدد: (\d+)\)$/, later: 'في تحديثٍ لاحق', notMedia: 'ليس هذا صورةً ولا مقطعًا يعرضُه التطبيق', home: ['التنزيلات', 'لم تنزّل شيئًا بعدُ', 'أضف رابطًا أو رابط مغناطيس'] },
 }[LANG];
 
 /* ---------- a tiny PNG writer (made-up pictures: plain colour blocks) ---------- */
@@ -125,7 +125,7 @@ const READ = () => {
   const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   const parse = (s) => { let m = /rgba?\(([^)]+)\)/.exec(s); if (m) { const v = m[1].split(/[ ,/]+/).filter(Boolean).map(parseFloat); return [v[0], v[1], v[2], v[3] ?? 1]; } m = /color\(srgb ([^)]+)\)/.exec(s); if (m) { const v = m[1].split(/[ /]+/).filter(Boolean).map(parseFloat); return [v[0] * 255, v[1] * 255, v[2] * 255, v[3] ?? 1]; } return [0, 0, 0, 0]; };
   const over = (t, u) => [t[0] * t[3] + u[0] * (1 - t[3]), t[1] * t[3] + u[1] * (1 - t[3]), t[2] * t[3] + u[2] * (1 - t[3]), 1];
-  let w = 99, at = null, n = 0; const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let node;
+  let w = 99, at = null, n = 0; const texts = []; const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let node;
   while ((node = walker.nextNode())) {
     if (!node.nodeValue.trim()) continue; const el = node.parentElement; if (!el || el.closest('#kt-animbg,script,style,[hidden],[aria-hidden="true"],.toast')) continue;
     const st = getComputedStyle(el); if (st.visibility === 'hidden' || +st.opacity === 0) continue;
@@ -139,10 +139,10 @@ const READ = () => {
     const chain = []; for (let a = el; a && a !== document.documentElement; a = a.parentElement) chain.push(a);
     for (const a of chain.reverse()) { const cs = getComputedStyle(a); back = over(parse(cs.backgroundColor), back); const m = /^linear-gradient\((rgba?\([^)]*\)|color\([^)]*\)), \1\)$/.exec(cs.backgroundImage); if (m) back = over(parse(m[1]), back); }
     if (el.closest('[data-abg-halo]')) { const g = getComputedStyle(document.documentElement).getPropertyValue('--abg-g').trim().split(/\s+/).map(Number); if (g.length === 3) back = over([g[0], g[1], g[2], 0.35], back); }
-    const fg = parse(st.color); if (fg[3] < 0.05) continue; const ratio = cr(over(fg, back), back); n++; void worst;
+    const fg = parse(st.color); if (fg[3] < 0.05) continue; const ratio = cr(over(fg, back), back); n++; texts.push(node.nodeValue.trim()); void worst;
     if (ratio < w) { w = ratio; at = { text: node.nodeValue.trim().slice(0, 30), ratio: +ratio.toFixed(2) }; }
   }
-  return { w: +w.toFixed(2), at, n };
+  return { w: +w.toFixed(2), at, n, texts };
 };
 /** A colour's hue (degrees) and chroma (0–1) from «rgb(r g b)». */
 const HUE = (s) => { const v = (s.match(/[\d.]+/g) || []).map(Number); const [r, g, b] = v; const mx = Math.max(r, g, b), mn = Math.min(r, g, b); const d = mx - mn; if (!d) return [0, 0]; let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; return [Math.round(h), +(d / 255).toFixed(3)]; };
@@ -250,7 +250,11 @@ const HUE = (s) => { const v = (s.match(/[\d.]+/g) || []).map(Number); const [r,
     ok(`${mode}: …the background drawn by the user-background run`, await waitFor(p, () => document.getElementById('kt-animbg')?.dataset.engine === 'scene' && document.getElementById('kt-animbg')?.dataset.state === 'still' || document.getElementById('kt-animbg')?.dataset.state === 'running', null, 8000));
     await p.evaluate(() => { location.hash = '#/'; }); await p.waitForTimeout(3200);
     const rr = await p.evaluate(READ);
-    ok(`${mode}: every text ≥ 4.5:1 over the bright picture (lowest ${rr.w}, ${rr.n} texts)`, rr.w >= 4.5 && rr.n > 10, rr.at);
+    // (The home page is the Downloads page; empty, its chips with no tasks are left out (D9), so it has ten texts: the
+    // check names the ones that must be among those read — the title, the empty page's heading and its hint, the
+    // status bar — rather than only counting them.)
+    const missing = T.home.filter((x) => !rr.texts.some((y) => y.startsWith(x)));
+    ok(`${mode}: every text ≥ 4.5:1 over the bright picture (lowest ${rr.w}, ${rr.n} texts)`, rr.w >= 4.5 && rr.n >= 10 && !missing.length && rr.texts.some((y) => y.includes('0 B')), { at: rr.at, missing, texts: rr.texts });
     const acc = await p.evaluate(() => { const cs = getComputedStyle(document.documentElement); return { on: document.documentElement.classList.contains('abg-tint'), p: cs.getPropertyValue('--md-primary').trim(), g: getComputedStyle(document.documentElement).getPropertyValue('--abg-g').trim() }; });
     const [hh, ch] = HUE(acc.p);
     ok(`${mode}: «Match the app's colours»: the accent from the picture, out of the banned hues (${hh}°)`, acc.on && (ch < 0.06 || hh < 20 || hh > 85), acc);

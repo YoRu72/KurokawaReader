@@ -977,8 +977,9 @@ export function openPlayer(src: PlayerSource): void {
   listen(window, 'ktpipaction', (e: CustomEvent<string>) => { if (!root.classList.contains('kt-pip')) return; if (e.detail === 'toggle') toggle(); else if (e.detail === 'back') seekBy(-10, true); else if (e.detail === 'fwd') seekBy(10, true); });
   // (Windows, mpv in the floating window: where the picture was, a card that says so and brings it back.)
   let pipNote: HTMLElement | null = null;
-  const notePip = (on: boolean) => { pipNote?.remove(); pipNote = null; if (!on || !mpv) return;
-    const back = h('button', { type: 'button', class: 'btn tonal', 'data-act': 'pip-back', onclick: (ev: Event) => { ev.stopPropagation(); void mpv.pip(false).catch(() => undefined); } }, t('mpvPipBring'));
+  // (Only there: a phone's floating window IS this page, so a card there would cover the picture it floats — androdrive.)
+  const notePip = (on: boolean) => { pipNote?.remove(); pipNote = null; if (!on || !mpv?.canPip()) return;
+    const back = h('button', { type: 'button', class: 'btn tonal', 'data-act': 'pip-back', onclick: (ev: Event) => { ev.stopPropagation(); void mpv!.pip(false).catch(() => undefined); } }, t('mpvPipBring'));
     pipNote = h('div', { class: 'kt-pipnote', role: 'status', onpointerdown: (ev: Event) => ev.stopPropagation(), onclick: (ev: Event) => ev.stopPropagation(), ondblclick: (ev: Event) => ev.stopPropagation() }, h('p', {}, t('mpvPipHere')), back); root.append(pipNote); };
   // (Windows, mpv in a window of its own: this player is its remote — its controls stay, a card where the picture
   // would be names the window and brings it to the front; that window's Escape, Q or close is this player's Back.)
