@@ -288,3 +288,5 @@ html:not(.pc) .settings-view.kset-view .card .row > .row { justify-content: flex
 html:not(.pc) .settings-view.kset-view .card .row > .kset-slider-box:last-child { flex: 1 1 100%; inline-size: auto; min-inline-size: 0; }
 html:not(.pc) .settings-view.kset-view .card .segmented > button { padding-inline: 14px; }
 html:not(.pc) .settings-view.kset-view .card .sync-secret-row > :is(input, .sync-eye) { block-size: var(--kset-ctl-h); }
+/* (The shared glass sheet gives the Reader's settings cards a lit edge on a phone; these pages are flat rows.) */
+@media (max-width: 759px) { html[data-glass] .kset-view .settings-body > .card { box-shadow: none; } }

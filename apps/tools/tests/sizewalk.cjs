@@ -44,6 +44,7 @@ const EXEMPT = [
   ['size', '', 'a.inline', 'an inline text link inside a sentence (WCAG 2.5.8 allows it)'],
   ['size', '', 'button.dc-dot', 'the phone\'s classic hero (P03 restored it as it was): its dots mark a swiped carousel, 14 px apart — a full-size target each needs the phone redesign the owner previews first (P05); the computer\'s dots are full-size (styles/pclayout.css) and still checked', /^(p\d|land)/],
   ['dead', 'subs', 'button «Subtitle workshop»', 'asks the shell\'s own file picker for a subtitle first (the fixture\'s shell is a stub that picks nothing); tests/subs.cjs covers the workshop'],
+  ['dead', 'videos', 'button «Open a video file»', 'asks the shell\'s own file picker for a video (the fixture\'s shell is a stub that picks nothing); tests/novideo.cjs covers the path it opens'],
   ['dead', '', 'button «Open the browser»', 'opens the app\'s browser window outside the page: the fixture\'s shell is a stub, so nothing here changes (tests/browsewalk.cjs covers it)'],
   ['loading', 'files', 'div.spinner', 'the fixture has no storage to list: the page waits for the host and shows its own «still reading» card with Try again after 8 s (tests/filesstable.cjs); not a stuck page'],
   ['rtl', 'anime-entry', 'button.btn.text.small', 'the «Sign in» text button inside a wrapping sentence: the Arabic sentence breaks at another word, so the button ends its second line where the English one began it (a width effect, not hard-coded left/right)'],
