@@ -247,7 +247,7 @@ html .settings-view > .settings-body > .card.kset-cascade > :nth-child(n + 6) { 
 
 /* ---------- a phone: the rail is the first page (the bands, then a band's pages), a page on its own after it ---------- */
 html:not(.pc) .settings-view.kset-view { --kset-row-pad: 12px; --kset-ctl-h: 48px; }
-html:not(.pc) .settings-view > .kset-rail { display: flex; flex-direction: column; flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior-y: contain; padding-block-end: calc(24px + var(--safe-bottom, 0px)); }
+html:not(.pc) .settings-view > .kset-rail { display: flex; flex-direction: column; flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior-y: contain; padding-block-end: calc(96px + var(--safe-bottom, 0px)); }
 html:not(.pc) .settings-view[data-level='page'] > .kset-rail, html:not(.pc) .settings-view:not([data-level='page']) > .settings-body { display: none; }
 .kset-rail-phone > .kset-rail-tools { min-block-size: 0; padding: 4px 16px 12px; }
 .kset-rail-phone[data-in-band] > :is(.kset-rail-tools, .kset-rail-me), .kset-rail-phone:has(> .kset-rail-results:not([hidden])) > .kset-rail-me { display: none; }
@@ -275,7 +275,7 @@ html:not(.pc) .kset-search > svg { inset-block-start: 15px; inset-inline-start: 
 .kset-go > svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .kset-go:dir(rtl) > svg { transform: scaleX(-1); }
 /* the page: flat rows the width of the screen, a control too wide beside its words under them */
-html:not(.pc) .settings-view > .settings-body.kset-one { gap: 0; padding: 4px 16px calc(32px + var(--safe-bottom, 0px)); }
+html:not(.pc) .settings-view > .settings-body.kset-one { gap: 0; padding: 4px 16px calc(96px + var(--safe-bottom, 0px)); }
 html:not(.pc) .settings-view > .settings-body.kset-one > .card > h3 + p.hint { margin: 4px 0 16px; font-size: 15px; line-height: 22px; }
 html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row):not([hidden]) { min-block-size: 64px; padding-block: 12px; column-gap: 16px; }
 html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child,

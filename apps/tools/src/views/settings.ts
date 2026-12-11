@@ -13,7 +13,7 @@ import { BUILT_IN, getSettings, updateSettings } from '../settings';
 import { appearanceCard } from './appearance';
 import { releaseGalleryLive } from '../theme/galleryLive';
 import { navigate } from '../router';
-import { onBack } from '../ui/backstack';
+import { onBack, pushLayer } from '../ui/backstack';
 import { APP_VERSION, REPO, SITE_URL } from '../repo';
 import { nativePlatform, ktPlugin, openExternal } from '../native';
 import { Aria2Rpc } from '../engine/aria2';
@@ -501,7 +501,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   rerender();
   // (Back: a search typed is let go first; on a phone, then up a level — a page to its band, a band to the list.)
   const unBack = onBack(() => { if (!root.isConnected) return false; if (search.value) { search.value = ''; applySearch(); return true; } return false; }, 'search', 'settings');
-  const unUp = onBack(() => root.isConnected && up(), 'subpage', 'settings-page');
+  const unUp = pushLayer({ kind: 'subpage', name: 'settings-page', back: up, on: () => root.isConnected && !pc() && level !== 'home' });
   const was = root.dispose; root.dispose = () => { unBack(); unUp(); releaseGalleryLive(root); was?.(); };
   // (A link to a place inside a page: shown, scrolled to.)
   if (section) setTimeout(() => { const at = body.querySelector<HTMLElement>(`#${CSS.escape(section)}`); const sub = at?.closest<HTMLElement>('.set-sub'); if (sub?.dataset.sub) (sub.closest('.set-subs') as (HTMLElement & { __open?: (id: string) => void }) | null)?.__open?.(sub.dataset.sub); at?.scrollIntoView({ block: 'start' }); }, 50);
