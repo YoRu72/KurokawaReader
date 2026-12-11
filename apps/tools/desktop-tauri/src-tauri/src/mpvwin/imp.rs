@@ -25,6 +25,9 @@ mod wnd;
 // (The music engine: a second, sound-only core — music.rs.)
 #[path = "music.rs"]
 pub mod music;
+// (Picture in picture: mpv's window moved into a small floating one — pip.rs.)
+#[path = "pip.rs"]
+pub mod pip;
 use wnd::{install_erase_guard, main_monitor, main_wid, monitor_hdr_active, position_embedded_mpv_child, set_fullscreen_state, set_monitor_advanced_color, set_webview_transparent};
 
 // ---------- libmpv, loaded at run time (client.h) ----------
@@ -301,6 +304,17 @@ static TIMEPOS_MS: AtomicU64 = AtomicU64::new(rules::TIMEPOS_EMIT_INTERVAL_MS);
 /// The page's last rectangle.
 static LAST_GEOM: Mutex<Option<MpvGeometry>> = Mutex::new(None);
 
+/// Whether an mpv plays now (pip.rs: nothing to move without one).
+fn session_alive() -> Result<(), String> {
+    session_mpv().map(|_| ())
+}
+
+/// mpv's child put again on the page's last rectangle (back from the floating window).
+fn place_again(app: &AppHandle) {
+    let geom = LAST_GEOM.lock().ok().and_then(|g| *g);
+    let _ = position_embedded_mpv_child(app, geom);
+}
+
 fn session_mpv() -> Result<(Arc<Mpv>, bool), String> {
     let g = STATE.lock().map_err(|_| "mpv state")?;
     let s = g.session.as_ref().ok_or_else(|| "mpv not started".to_string())?;
@@ -519,6 +533,8 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
     // (The last one quit and let go first: its event thread ends on its shutdown.)
     let prev = STATE.lock().ok().and_then(|mut g| g.session.take());
     if let Some(prev) = prev {
+        // (Its window out of the floating one first: that window closes, and a window closed with mpv's in it ends mpv's.)
+        let _ = pip::exit(&app, false);
         let _ = prev.mpv.command(&["quit"]);
         restore_display_sdr_if_flipped(&prev);
         drop(prev);
@@ -719,6 +735,7 @@ pub async fn close(app: &AppHandle) -> Result<(), String> {
         g.session.take()
     });
     if let Some(session) = session {
+        let _ = pip::exit(app, false);
         let _ = session.mpv.command(&["quit"]);
         restore_display_sdr_if_flipped(&session);
         drop(session);
@@ -903,7 +920,8 @@ pub fn rect(app: &AppHandle, o: &Value) -> Result<(), String> {
     if let Ok(mut g) = LAST_GEOM.lock() {
         *g = Some(geom);
     }
-    if session_mpv().is_err() {
+    // (In the floating window the page's rectangle is kept for the way back.)
+    if session_mpv().is_err() || pip::active() {
         return Ok(());
     }
     position_embedded_mpv_child(app, Some(geom))
@@ -921,6 +939,11 @@ pub fn window_changed(app: &AppHandle) {
         set_fullscreen_state(w.is_fullscreen().unwrap_or(false));
     }
     if session_mpv().is_err() {
+        return;
+    }
+    // (In the floating window: mpv may have sized its window to the main one again — fitted to the floating one.)
+    if pip::active() {
+        pip::fit(app);
         return;
     }
     let geom = LAST_GEOM.lock().ok().and_then(|g| *g);

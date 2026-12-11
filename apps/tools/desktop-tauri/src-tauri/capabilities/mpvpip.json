@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "mpvpip",
+  "description": "PC mpv's floating window (src/mpvwin/pip.rs, kt-mpvpip): the page on #/mpvpip listens for kt:mpv and is dragged by its picture; the app's own kt_* commands need no permission. No file system, shell or network permissions.",
+  "windows": ["kt-mpvpip"],
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
+}
