@@ -63,7 +63,7 @@ const FEDI = { id: '1234567', account: { acct: 'clipper', id: '1' }, content: '<
         fileUrl: async (p) => (files.has(p) ? `data:image/png;base64,${files.get(p)}` : null),
         ffmpeg: async (o) => { const i = o.args.indexOf('-i'); const src = o.args[i + 1]; const dst = o.args[o.args.length - 1]; if (files.has(src)) files.set(dst, files.get(src)); return { code: 0, log: '' }; },
         ffmpegCancel: async () => {}, ffprobe: async () => ({ format: { duration: '9' }, streams: [{ codec_type: 'video', width: 1280, height: 720 }] }), ffmpegAvailable: async () => ({ ok: true }), onFfmpegProgress: () => () => {},
-        writeTemp: async (n) => `/tmp/${n}`, writeTempBytes: async (o) => { const p = `/tmp/${o.sub || ''}/${o.name}`; files.set(p, b64(o.b64)); return p; }, readFile: async () => new ArrayBuffer(0), removeFile: async (p) => { files.delete(p); }, deletePath: async (p) => { files.delete(p); },
+        writeTemp: async (n) => `/tmp/${n}`, writeBytes: async (o) => { files.set(o.path, b64(o.b64)); return { ok: true, path: o.path }; }, writeTempBytes: async (o) => { const p = `/tmp/${o.sub || ''}/${o.name}`; files.set(p, b64(o.b64)); return p; }, readFile: async () => new ArrayBuffer(0), removeFile: async (p) => { files.delete(p); }, deletePath: async (p) => { files.delete(p); },
         filesMkdir: async (o) => ({ ok: true, path: o.path }), filesRename: async (o) => ({ ok: true, path: o.path }), listDir: async (d) => ({ entries: [...files.keys()].filter((k) => k.startsWith(d + '/') && !k.slice(d.length + 1).includes('/')).map((k) => ({ name: k.slice(d.length + 1) })) }),
         openPath: async () => {}, defaultDir: async () => '/home/u/Pictures', pickDir: async () => '/home/u/Pictures',
       };
