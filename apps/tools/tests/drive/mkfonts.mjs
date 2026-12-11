@@ -10,7 +10,8 @@
 // <out>/folder.mp4 + folder.ass    a styled subtitle naming «KT Folder Face»
 // <out>/embedded.mp4 + embedded.ass  a styled subtitle with «KT Embedded Face» in its own [Fonts] part
 // <out>/attached.mkv               a styled track naming «KT Attached Face», that font attached to the .mkv
-// <portable>/fonts/KTSeedProbe.ttf «KT Seed Probe»: a font «carried by the program» (seeded at start, fontseed.rs)
+// <portable>/fonts/KTSeedProbe.ttf «KT Seed Probe»: a font «carried by the program» (seeded at start, fontseed.rs; on
+//                                  Android the APK's assets/fonts, KtMpv.seedFonts)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -68,18 +69,26 @@ export function assText(family, text, fonts = null) {
 }
 
 // (Windows' own fonts, each test font from a different-looking one, so the pictures tell them apart.)
+// (On Linux — the Android drive's ubuntu runner, androdrive-prep.sh —: the runner's own DejaVu and Liberation faces,
+// found anywhere under the font folders.)
 const WANT = {
-  drive: ['consola.ttf', 'cour.ttf', 'lucon.ttf'], folder: ['georgia.ttf', 'times.ttf', 'pala.ttf'], embedded: ['comic.ttf', 'segoepr.ttf', 'impact.ttf'],
-  attached: ['impact.ttf', 'trebuc.ttf', 'courbd.ttf'], seed: ['verdana.ttf', 'tahoma.ttf', 'arial.ttf'],
+  drive: ['consola.ttf', 'cour.ttf', 'lucon.ttf', 'DejaVuSansMono.ttf', 'LiberationMono-Regular.ttf'], folder: ['georgia.ttf', 'times.ttf', 'pala.ttf', 'DejaVuSerif.ttf', 'LiberationSerif-Regular.ttf'],
+  embedded: ['comic.ttf', 'segoepr.ttf', 'impact.ttf', 'DejaVuSans-Bold.ttf', 'LiberationSans-Bold.ttf'],
+  attached: ['impact.ttf', 'trebuc.ttf', 'courbd.ttf', 'DejaVuSerif-Bold.ttf', 'LiberationMono-Bold.ttf', 'LiberationSerif-Bold.ttf'], seed: ['verdana.ttf', 'tahoma.ttf', 'arial.ttf', 'DejaVuSans.ttf', 'LiberationSans-Regular.ttf'],
 };
-function pick(dirs, names, used) {
-  for (const n of names) for (const d of dirs) { const f = path.join(d, n); if (fs.existsSync(f) && !used.has(f)) { used.add(f); return f; } }
-  throw new Error('none of ' + names.join(', ') + ' in ' + dirs.join(', '));
+/** Every file under `dirs` (a few levels down), by its name. */
+function index(dirs) {
+  const m = new Map(); const walk = (d, depth) => { let ks = []; try { ks = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const k of ks) { const f = path.join(d, k.name); if (k.isDirectory() && depth < 4) walk(f, depth + 1); else if (k.isFile() && !m.has(k.name)) m.set(k.name, f); } };
+  for (const d of dirs) walk(d, 0); return m;
+}
+function pick(files, names, used) {
+  for (const n of names) { const f = files.get(n); if (f && !used.has(f)) { used.add(f); return f; } }
+  throw new Error('none of ' + names.join(', ') + ' among ' + files.size + ' font files');
 }
 
 function make(out, base, portable, fontDirs) {
   fs.mkdirSync(path.join(out, 'fontdir'), { recursive: true }); fs.mkdirSync(path.join(portable, 'fonts'), { recursive: true });
-  const used = new Set(); const src = {}; for (const k of Object.keys(WANT)) src[k] = pick(fontDirs, WANT[k], used);
+  const used = new Set(); const src = {}; const files = index(fontDirs); for (const k of Object.keys(WANT)) src[k] = pick(files, WANT[k], used);
   const mk = (k, fam) => { const b = renameFont(fs.readFileSync(src[k]), fam); console.log(`${fam} ← ${path.basename(src[k])} (${b.length} bytes)`); return b; };
   fs.writeFileSync(path.join(out, 'KTDriveTest.ttf'), mk('drive', 'KT Drive Test'));
   fs.writeFileSync(path.join(out, 'not-a-font.ttf'), Buffer.from('This is a text file with a font\'s name, not a font.\n'.repeat(40)));
@@ -125,7 +134,7 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1] === fileU
   if (process.argv[2] === '--self-test') await selfTest();
   else {
     const [out, base, portable] = process.argv.slice(2).map((x) => path.resolve(x)); if (!out || !base || !portable) { console.error('usage: mkfonts.mjs <out> <base video> <portable dir>'); process.exit(2); }
-    const win = process.env.WINDIR || 'C:\\Windows'; make(out, base, portable, [path.join(win, 'Fonts'), ...(process.env.KT_FONT_DIRS ? process.env.KT_FONT_DIRS.split(path.delimiter) : [])]);
+    const win = process.env.WINDIR || 'C:\\Windows'; const sys = process.platform === 'win32' ? [path.join(win, 'Fonts')] : ['/usr/share/fonts', '/usr/local/share/fonts']; make(out, base, portable, [...sys, ...(process.env.KT_FONT_DIRS ? process.env.KT_FONT_DIRS.split(path.delimiter) : [])]);
     console.log(fs.readdirSync(out).join(' '));
   }
 }

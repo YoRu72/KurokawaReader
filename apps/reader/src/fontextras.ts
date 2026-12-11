@@ -46,19 +46,20 @@ export async function loadExtras(): Promise<void> {
   changed();
 }
 
-let refreshing: Promise<boolean> | null = null;
-/** The catalogue read again from the repository (once a session; quietly nothing offline). True when it changed. */
-export function refreshExtras(): Promise<boolean> {
-  return (refreshing ??= (async () => {
-    try {
-      const { themeIo } = await import('./readertheme/io');
-      const j = JSON.parse(new TextDecoder().decode(await themeIo.fetchBytes(indexUrl()))) as { kurokawa?: string; fonts?: ExtraFont[] };
-      if (j.kurokawa !== 'fonts' || !Array.isArray(j.fonts)) return false;
-      const next = j.fonts.filter((f) => valid(f) && !banned(f));
-      if (JSON.stringify(next) === JSON.stringify(catalogue)) return false;
-      catalogue = next; await db.setMeta('fontExtras.index', next).catch(() => undefined); changed(); return true;
-    } catch { refreshing = null; return false; }
-  })());
+let refreshed = false; let triedAt = 0;
+/** The catalogue read again from the repository: once a session (offline, tried again a minute later at the soonest).
+ *  True for the one call that found it changed — the caller draws the lists again then, and only then. */
+export async function refreshExtras(): Promise<boolean> {
+  if (refreshed || Date.now() - triedAt < 60_000) return false;
+  refreshed = true; triedAt = Date.now();
+  try {
+    const { themeIo } = await import('./readertheme/io');
+    const j = JSON.parse(new TextDecoder().decode(await themeIo.fetchBytes(indexUrl()))) as { kurokawa?: string; fonts?: ExtraFont[] };
+    if (j.kurokawa !== 'fonts' || !Array.isArray(j.fonts)) return false;
+    const next = j.fonts.filter((f) => valid(f) && !banned(f));
+    if (JSON.stringify(next) === JSON.stringify(catalogue)) return false;
+    catalogue = next; await db.setMeta('fontExtras.index', next).catch(() => undefined); changed(); return true;
+  } catch { refreshed = false; return false; }
 }
 
 const busy = new Map<string, Promise<void>>();
