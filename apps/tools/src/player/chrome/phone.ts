@@ -89,26 +89,27 @@ export function phoneChrome(api: PlayerApi, ctl: Controls): Chrome {
   // (The player has the whole screen already — its last button turns the screen, upright ↔ sideways, kept so.)
   const fsBtn = iconButton('screenRotate', t('rotateScreen'), () => api.rotateTurn()); fsBtn.dataset.act = 'rotate';
   gridBtn.classList.add('kt-ph-grid');
-  // (The room left between the speed and the bar's tools is not left empty: play / pause there, and the two steps
-  // beside it when all three fit — on its side, or a wide phone; none where the row is full.)
+  // (Beside the lock: play / pause, and the two steps with it when all three fit — on its side, or a wide phone;
+  // none where the row is full. The bar's tools, the grid and the screen turn sit together at the end.)
   const miniPlay = iconButton('play', t('play'), () => api.playTap()); miniPlay.classList.add('kt-mini-play');
   const mini = h('span', { class: 'kt-ph-mini', dir: 'ltr' }, stepButton(api, 'back'), miniPlay, stepButton(api, 'forward'));
+  const hideMini = () => { for (const k of [...mini.children] as HTMLElement[]) k.hidden = true; }; hideMini();
   const fitMini = () => {
-    const kids = [...mini.children] as HTMLElement[]; for (const k of kids) k.hidden = true;
+    const kids = [...mini.children] as HTMLElement[];
     if (!api.root.isConnected) return;
     const cs = getComputedStyle(buttons); const gap = parseFloat(cs.columnGap) || 8;
     const items = [lockBtn, ...([...toolBox.children] as HTMLElement[]), customBox, gridBtn, fsBtn].map((e) => e.getBoundingClientRect().width).filter((w) => w > 0);
     const free = buttons.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - items.reduce((a, w) => a + w, 0) - gap * items.length;
-    const n = free >= 48 * 3 + gap * 2 ? 3 : free >= 48 ? 1 : 0;
+    const n = free >= 48 * 3 + gap * 3 + 2 ? 3 : free >= 48 + gap + 2 ? 1 : 0;
     miniPlay.hidden = n < 1; kids[0].hidden = kids[2].hidden = n < 3;
   };
-  const buttons = h('div', { class: 'kt-row buttons' }, lockBtn, toolBox, mini, customBox, gridBtn, fsBtn);
+  const buttons = h('div', { class: 'kt-row buttons' }, lockBtn, mini, toolBox, customBox, gridBtn, fsBtn);
   const bottom = h('div', { class: 'kt-bottom kt-phc' },
     h('div', { class: 'kt-ph-chips' }, chapPill, h('span', { class: 'grow' }), skipBox),
     // (Playback runs left to right in every language, as on every player: elapsed at the left, the thumb moving right.)
     h('div', { class: 'kt-row', dir: 'ltr' }, timeNow, bar, timeEnd),
     buttons);
   return { top, bottom, title, clock, seek: bar, timeNow, timeEnd, playBtn, nextEpBtn, centre,
-    drawTools: () => { placeTools(ctl, api.root, toolBox, topToolBox, skipBox, buttons); fitMini(); chapShown = -3; queueMicrotask(paintChapter); },
+    drawTools: () => { hideMini(); placeTools(ctl, api.root, toolBox, topToolBox, skipBox, buttons); fitMini(); chapShown = -3; queueMicrotask(paintChapter); },
     paintPlay: (on: boolean) => { for (const b of [playBtn, miniPlay]) { b.replaceChildren(icon(on ? 'pause' : 'play')); b.setAttribute('aria-label', t(on ? 'pause' : 'play')); } }, drawCustom: () => drawCustomIn(customBox, api), paintFull: () => undefined };
 }
