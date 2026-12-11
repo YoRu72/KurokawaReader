@@ -83,7 +83,9 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
     group(t('ppAppearance'), ['accent', 'glassControls', 'reduceMotion', 'alwaysDark', 'controlsDim', 'showTitle', 'controlSize', 'showClock', 'showRemaining'],
       accentRow, sw(t('ppGlass'), 'glassControls'), sw(t('ppReduceMotion'), 'reduceMotion'), sw(t('ppAlwaysDark'), 'alwaysDark'), num(t('ppControlsDim'), 'controlsDim', 0, 100, 5, '%'),
       pick(t('ppControlSize'), 'controlSize', [['small', t('ppSizeSmall')], ['normal', t('ppSizeNormal')], ['large', t('ppSizeLarge')]]), sw(t('ppShowTitle'), 'showTitle'), sw(t('showClock'), 'showClock'), sw(t('showRemaining'), 'showRemaining')),
-    group(t('ppLayout'), ['bar', 'topTools', 'portraitTools', 'seekBelowButtons'], h('p', { class: 'hint' }, t('playerLayoutHint')), groupsList, sw(t('ppSeekBelow'), 'seekBelowButtons')),
+    group(t('ppLayout'), ['bar', 'topTools', 'portraitTools', 'seekBelowButtons'], h('p', { class: 'hint' }, t('playerLayoutHint')), groupsList,
+      // (A computer's choice: a phone's button row is above the seek bar always, as REX Player's.)
+      ...pcRows(sw(t('ppSeekBelow'), 'seekBelowButtons'))),
     group(t('setSeekBar'), ['seekStyle', 'heatmap'],
       pick(t('setBarStyle'), 'seekStyle', [['thin', t('ppSeekThin')], ['thick', t('ppSeekThick')], ['rounded', t('ppSeekRounded')], ['simple', t('ppSeekSimple')], ['wave', t('ppSeekWave')]]), sw(t('heatmap'), 'heatmap', t('heatmapHint'))),
     group(t('ppGestures'), ['doubleTapSeek', 'singleTap', 'pcClick', 'pcSpeedWheel', 'tapLeft', 'tapCentre', 'tapRight', 'reverseDoubleTap', 'doubleTapArea', 'swipeSeek', 'swipeVolume', 'swipeBrightness', 'swapSides', 'swipeSensitivity', 'pinchZoom', 'longPressSpeed', 'holdSwipeSpeed', 'rememberHoldSpeed', 'fourFingerMore'],
