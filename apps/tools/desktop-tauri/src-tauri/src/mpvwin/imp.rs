@@ -1111,11 +1111,12 @@ pub fn window_changed(app: &AppHandle) {
     let _ = app.emit(EVENT, json!({ "event": "geom" }));
 }
 
-/// The child placed (under the page, on the page's last rectangle, or the whole client area before one came), tried
-/// every 50 ms for up to 3 s while mpv's video thread makes it.
+/// The child placed (under the page, on the page's last rectangle, or the whole client area before one came; a box's
+/// hidden until its place comes), tried every 10 ms for up to 3 s while mpv's video thread makes it — soon, as mpv makes
+/// it over the whole window.
 fn place_when_ready(app: AppHandle, gen: u64) {
     std::thread::spawn(move || {
-        for _ in 0..60 {
+        for _ in 0..300 {
             if GEN.load(Ordering::SeqCst) != gen {
                 return;
             }
@@ -1123,7 +1124,7 @@ fn place_when_ready(app: AppHandle, gen: u64) {
             if placed.is_ok() {
                 return;
             }
-            std::thread::sleep(Duration::from_millis(50));
+            std::thread::sleep(Duration::from_millis(10));
         }
     });
 }
