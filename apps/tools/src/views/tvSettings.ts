@@ -1,13 +1,13 @@
 // Settings → TV & Movies: the stream service as its configure page offers it — the sites it reads, the order, the
 // qualities left out, a language put first —, the quality wanted and what decides among equals, the Debrid
-// add-on's key used or not, or a configuration copied from the stream service's own page; the series followed.
+// add-on's key used or not, or a configuration copied from the stream service's own page; a link to the series
+// followed (the «New episodes» manager).
 import { layout, setLayout } from '../library/homeLayout';
 import { h, icon, pickButton, toast } from '../ui/dom';
 import { t, localDigits } from '../i18n';
-import { offerUndo } from '../ui/undo';
 import { updateSettings, getSettings } from '../settings';
 import { PROVIDERS, QUALITY_OUT, tvPrefs, type TvPrefs } from '../tv/torrentio';
-import { follows, dropFollow } from '../tv/library';
+import { follows } from '../tv/library';
 
 const LANGS: [string, string][] = [['', '—'], ['english', 'English'], ['arabic', 'العربية'], ['japanese', '日本語'], ['korean', '한국어'], ['chinese', '中文'], ['french', 'Français'], ['german', 'Deutsch'], ['spanish', 'Español'], ['latino', 'Latino'], ['portuguese', 'Português'], ['italian', 'Italiano'], ['russian', 'Русский'], ['turkish', 'Türkçe'], ['hindi', 'हिन्दी']];
 export function tvSettingsCard(rerender: () => void): HTMLElement {
@@ -25,5 +25,6 @@ export function tvSettingsCard(rerender: () => void): HTMLElement {
     h('label', { class: 'row switch-row' }, h('span', null, t('tvUseDebrid'), h('small', { class: 'src' }, t('tvUseDebridHint'))), h('input', { type: 'checkbox', role: 'switch', checked: p.debrid, onchange: (e: Event) => set({ debrid: (e.target as HTMLInputElement).checked }) })),
     h('label', { class: 'row switch-row' }, h('span', null, t('hideUnreleased'), h('small', { class: 'src' }, t('hideUnreleasedHint'))), h('input', { type: 'checkbox', role: 'switch', checked: layout().hideUnreleased, onchange: (e: Event) => setLayout({ hideUnreleased: (e.target as HTMLInputElement).checked }) })),
     row(t('tvCustom'), h('input', { type: 'text', dir: 'ltr', value: p.custom, placeholder: 'https://…/manifest.json', autocomplete: 'off', onchange: (e: Event) => { set({ custom: (e.target as HTMLInputElement).value.trim() }); toast(t('save')); } }), t('tvCustomHint')),
-    ...(fl.length ? [h('h4', null, t('tvFollowed')), ...fl.map((f) => h('div', { class: 'dest-row' }, icon('bell'), h('span', { class: 'grow' }, h('span', { dir: 'auto' }, f.name), h('small', { class: 'src' }, ` · S${f.season}E${f.episode}${f.quality ? ` · ${f.quality}p` : ''}`)), h('button', { type: 'button', class: 'btn text small', onclick: () => { /* (undo-redo) */ const was = follows(); dropFollow(f.id); rerender(); offerUndo(t('autoOff'), () => { updateSettings({ tvFollows: was }); rerender(); }, () => { dropFollow(f.id); rerender(); }); } }, t('autoStop'))))] : []));
+    // (The series followed live in one list with the anime rules: «New episodes», src/views/autoManager.ts.)
+    h('button', { type: 'button', class: 'dest-row auto-mgr-link', onclick: () => void import('./autoManager').then((m) => m.openAutoManager()) }, icon('bell'), h('span', { class: 'grow' }, t('autoMgrLink')), fl.length ? h('small', { class: 'src' }, localDigits(fl.length)) : null));
 }

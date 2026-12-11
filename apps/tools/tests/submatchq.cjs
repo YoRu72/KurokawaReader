@@ -24,7 +24,11 @@ ok('ranked: the synced one first at 100 %, the same 1080p group next, the file\'
 ok('a different resolution never above 74 %; no evidence: no percent', by.a.percent <= 74 && by.d.percent === undefined, [by.a.percent, by.d.percent]);
 ok('better match: the best from «high» up, none from «low»', R.bestMatch(rows.filter((x) => x.id !== 'e'), S)?.id === 'b' && R.bestMatch([rows[3]], S) === null);
 ok('no stream tags: every external low, no percent', R.rankByRelease(rows, null).every((x) => x.id === 'e' ? x.percent === 100 : x.percent === undefined));
-ok('classification kinds in order', JSON.stringify(R.classKinds({ machineTranslated: true, hearingImpaired: true })) === '["hearingImpaired","machineTranslated"]');
+{ const T = (k) => ({ clsHI: 'Hearing impaired', clsHIShort: 'HI/SDH', clsForced: 'Forced', clsForeign: 'Foreign-only', clsMT: 'Machine-translated', clsMTShort: 'MT' })[k];
+  // (S4, Harbor's subtitle-classification-labels test: order, full and compact words, nothing for none.)
+  ok('classification labels in order: HI, forced, foreign-only, machine-translated', JSON.stringify(R.classLabels({ machineTranslated: true, foreignOnly: true, forced: true, hearingImpaired: true }, T).map((x) => x.kind)) === '["hearingImpaired","forced","foreignOnly","machineTranslated"]');
+  ok('full words; compact «HI/SDH» and «MT»', JSON.stringify(R.classLabels({ hearingImpaired: true, machineTranslated: true }, T).map((x) => x.label)) === '["Hearing impaired","Machine-translated"]' && JSON.stringify(R.classLabels({ hearingImpaired: true, machineTranslated: true }, T, 'compact').map((x) => x.label)) === '["HI/SDH","MT"]');
+  ok('no flags → no labels', R.classLabels({}, T).length === 0); }
 const k = R.searchKey({ title: ' Show ', episode: 3, langs: ['ar'], sources: ['b', 'a'] }); ok('search key: words trimmed, sources sorted', k === R.searchKey({ title: 'show', episode: 3, langs: ['ar'], sources: ['a', 'b'] }));
 R.keepSearch(k, [1], 1000); ok('a search kept ten minutes, then gone', JSON.stringify(R.cachedSearch(k, 1000 + 9 * 60000)) === '[1]' && R.cachedSearch(k, 1000 + R.SEARCH_TTL_MS) === null);
 console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);

@@ -6,7 +6,8 @@
 //
 //   node tests/drive/mpvwin.mjs --exe <dir>/kurokawa-tools.exe --media <test.mp4> [--ass <test.ass>] --out <dir>
 //        [--phase main|fonts|pack|all] [--pack-exe <exe without a DLL beside it>] [--pack <dir with the mpv pack's .gz + .packpart.json>]
-//        [--fonts <dir made by mkfonts.mjs: the font phase's fonts and media>]
+//        [--fonts <dir made by mkfonts.mjs: the font phase's fonts and media>] [--hevc <a 10-bit HEVC .mkv>: the video steps —
+//        Files' thumbnail, Capture's clip tile, viewer and player, its editor's picture, a video background, all mpv's]
 //   KT_PW_DIR: a folder whose node_modules has playwright-core. KT_DRIVE_WIPE=1: the app's data folders
 //   (%APPDATA%\app.kurokawa.tools, %LOCALAPPDATA%\app.kurokawa.tools) removed before each start — CI only, never on a PC
 //   whose data matters. Writes <out>/results.json, <out>/summary.md, the pictures, the app's and mpv's logs.
@@ -21,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, all) => (v.startsWith('--') ? [...a, [v.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : '1']] : a), []));
 const OUT = path.resolve(args.out || 'windrive-out'); fs.mkdirSync(OUT, { recursive: true });
-const MEDIA = path.resolve(args.media || ''); const ASS = args.ass ? path.resolve(args.ass) : '';
+const MEDIA = path.resolve(args.media || ''); const ASS = args.ass ? path.resolve(args.ass) : ''; const HEVC = args.hevc ? path.resolve(args.hevc) : '';
 const PHASE = args.phase || 'all';
 const require = createRequire(path.join(path.resolve(process.env.KT_PW_DIR || '.'), 'x.js'));
 const { chromium } = require('playwright-core');
@@ -353,7 +354,96 @@ async function main(exe) {
     must(!page.on && page.note, `the page: kt-mpv-on ${page.on}, card ${page.note}`); must(t2 > t1, `time ${t1} → ${t2}`); must(gone, 'mpv\'s window still there after Back');
     return { shot: s.file, note: `window ${JSON.stringify(own.rect)} (dpi ${own.dpi}) on a ${sc.w}×${sc.h} screen; time ${t1.toFixed(2)} → ${t2.toFixed(2)}` };
   });
+  if (HEVC) await videoSteps();
   await quit();
+}
+
+// ================= video beyond the player: mpv only, never the web view's <video> =================
+// (A 10-bit HEVC Matroska file — WebView2's own decoder plays neither —: Files' thumbnail, Capture's clip tile and
+// viewer and its play in the player, Capture's editor picture over the page and its scrubbing, a video background under
+// the page. Each step also proves no <video> element is on the page.)
+/** An <img>'s pixels measured in the page (as winhelp measures the desktop's): its size, spread and colours. `sel`: its
+ *  selector, or { thumb: a path } for the picture of Files' row of that file. */
+const imgStats = (sel) => ev(async (want) => {
+  const im = typeof want === 'string' ? document.querySelector(want) : [...document.querySelectorAll('[data-thumb]')].find((x) => x.dataset.thumb === want.thumb)?.querySelector('img'); if (!im) return null;
+  for (let i = 0; i < 50 && !(im.complete && im.naturalWidth); i++) await new Promise((r) => setTimeout(r, 200));
+  if (!im.naturalWidth) return { src: (im.getAttribute('src') || '').slice(0, 40), w: 0 };
+  const c = document.createElement('canvas'); const w = c.width = Math.min(160, im.naturalWidth); const h = c.height = Math.max(1, Math.round(w * im.naturalHeight / im.naturalWidth));
+  const g = c.getContext('2d'); g.drawImage(im, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data; let s = 0, q = 0, n = 0; const cols = new Set();
+  for (let i = 0; i < d.length; i += 4) { const y = (d[i] + d[i + 1] + d[i + 2]) / 3; s += y; q += y * y; n++; cols.add(((d[i] >> 4) << 8) | ((d[i + 1] >> 4) << 4) | (d[i + 2] >> 4)); }
+  const m = s / n; return { src: im.src.slice(0, 23), w: im.naturalWidth, h: im.naturalHeight, mean: +m.toFixed(1), sd: +Math.sqrt(Math.max(0, q / n - m * m)).toFixed(1), colours: cols.size };
+}, sel);
+const noVideo = () => ev(() => document.querySelectorAll('video').length);
+const flat = (st) => !st || !st.w || !(st.sd > 6 || st.colours > 12);
+async function videoSteps() {
+  await step('Files: the HEVC MKV\'s thumbnail is mpv\'s frame — a picture, no <video>', async () => {
+    await toFiles(true, HEVC);
+    await app.page.waitForFunction((p) => { const e = [...document.querySelectorAll('[data-thumb]')].find((x) => x.dataset.thumb === p); return !!e && !!e.querySelector('img'); }, HEVC, { timeout: 40000 });
+    const st = await imgStats({ thumb: HEVC });
+    const r = await ev((p) => { const e = [...document.querySelectorAll('[data-thumb]')].find((x) => x.dataset.thumb === p); const b = e.getBoundingClientRect(); return { left: b.left, top: b.top, width: b.width, height: b.height }; }, HEVC);
+    const g = await geom(); const s = await shot('files-hevc-thumb', { thumb: inner(toScreen(g, r), 0.8) }); const v = await noVideo();
+    must(/^data:image\/jpeg/.test(st && st.src || ''), 'not mpv\'s still: ' + JSON.stringify(st)); must(!flat(st), 'a flat thumbnail: ' + JSON.stringify(st)); must(v === 0, `${v} <video> on the page`);
+    return { shot: s.file, note: `thumbnail ${JSON.stringify(st)}; on the desktop sd ${s.regions.thumb.sd}, colours ${s.regions.thumb.colours}` };
+  });
+  // (Capture's library made of the file: one episode, one clip of it — as an export leaves them.)
+  await ev(([p, dir]) => { const now = Date.now(); const ep = { id: 'drive-hevc', src: p, name: 'test-hevc.mkv', size: 0, mtime: 0, addedAt: now, state: 'saved', batches: [{ id: 'b1', dir, at: now, items: [{ kind: 'clip', path: p, name: 'test-hevc.mkv', t: 2, end: 12, at: now }] }] };
+    localStorage.setItem('kt.capture.lib', JSON.stringify({ v: 1, episodes: [ep] })); localStorage.setItem('kt.capture.edep', 'drive-hevc'); location.hash = '#/capture'; location.reload(); }, [HEVC, dirOf(HEVC)]);
+  await sleep(1500); await app.page.waitForFunction(() => !!window.kurokawaTools && !!document.querySelector('.nav-rail'), null, { timeout: 30000 });
+  await step('Capture: a clip\'s tile is mpv\'s still; its viewer the still with Play; Play plays it in mpv', async () => {
+    await app.page.waitForSelector('.cap-tabs [data-tab="gallery"]', { timeout: 30000 }); await app.page.click('.cap-tabs [data-tab="gallery"]');
+    await app.page.waitForSelector('.cap-rtile[data-kind="clip"] img[data-still][src^="data:"]', { timeout: 40000 });
+    const st = await imgStats('.cap-rtile[data-kind="clip"] img[data-still]');
+    const g = await geom(); const s0 = await shot('capture-clip-tile', { tile: inner(toScreen(g, await cssRect('.cap-rtile[data-kind="clip"]')), 0.8) });
+    const v0 = await noVideo();
+    await app.page.click('.cap-rtile[data-kind="clip"]'); await app.page.waitForSelector('.cap-viewer .cap-view-play:not([hidden])', { timeout: 20000 });
+    await app.page.waitForFunction(() => /^data:/.test(document.querySelector('.cap-viewer .cap-view-img')?.getAttribute('src') || ''), null, { timeout: 30000 });
+    const sv = await imgStats('.cap-viewer .cap-view-img'); const v1 = await noVideo();
+    const s1 = await shot('capture-clip-viewer');
+    await ev(() => { window.__mpvEv = []; window.kurokawaTools.onMpv((e) => window.__mpvEv.push(e)); });
+    await app.page.click('.cap-viewer .cap-view-play'); await mpvEvent('restart', 30000);
+    const t1 = Number(await get('time-pos')); await sleep(2000); const t2 = Number(await get('time-pos')); const codec = await get('video-codec');
+    const g2 = await geom(); const vr = toScreen(g2, await cssRect('.kt-mpv-video')); await wakeAt(vr.x + vr.w / 2, vr.y + vr.h / 2); await sleep(300);
+    const s2 = await shot('capture-clip-playing', { centre: inner(vr, 0.4) }); const v2 = await noVideo();
+    await closePlayer(); await ev(() => { const b = document.querySelector('.cap-viewer .cap-view-head button[aria-label="Close"]'); if (b) b.click(); }); await sleep(800);
+    must(!flat(st), 'the tile is flat: ' + JSON.stringify(st)); must(!flat(sv), 'the viewer\'s still is flat: ' + JSON.stringify(sv));
+    must(v0 + v1 + v2 === 0, `<video> on the page: tile ${v0}, viewer ${v1}, playing ${v2}`); must(t2 > t1, `time ${t1} → ${t2}`); must(picture(s2.regions.centre), 'the clip plays flat');
+    return { shot: [s0.file, s1.file, s2.file].join(', '), note: `tile ${JSON.stringify(st)}; viewer ${JSON.stringify(sv)}; played by mpv (${codec}): time ${t1.toFixed(2)} → ${t2.toFixed(2)}` };
+  });
+  await step('Capture editor: the picture is mpv\'s window over the page on the viewer\'s box; it scrubs', async () => {
+    await app.page.click('.cap-tabs [data-tab="editor"]');
+    await app.page.waitForSelector('.cap-ed-screen .kt-mpv-video', { timeout: 40000 });
+    let g = null; for (let i = 0; i < 40; i++) { g = await geom(); if (g.mpv && g.mpv.visible) break; await sleep(500); }
+    must(g && g.mpv && g.mpv.visible, 'no mpv window shown: ' + JSON.stringify(g && g.kids.map((k) => [k.cls, k.visible, k.rect])));
+    await sleep(1500);
+    const box = toScreen(g, await cssRect('.cap-ed-screen .kt-mpv-video')); const got = g.mpv.rect;
+    const off = Math.max(Math.abs(box.x - got.x), Math.abs(box.y - got.y), Math.abs(box.w - got.w), Math.abs(box.h - got.h));
+    const t0 = Number(await get('time-pos'));
+    const s0 = await shot('editor-mpv', { pic: inner(box, 0.6) });
+    await app.page.click('.cap-ed-transport [data-act="f10"]'); await sleep(2000);
+    const t1 = Number(await get('time-pos')); const s1 = await shot('editor-scrubbed', { pic: inner(box, 0.6) });
+    const d = diff(s0.regions.pic, s1.regions.pic); const v = await noVideo();
+    must(off <= 3, `the box ${JSON.stringify(box)} vs mpv's window ${JSON.stringify(got)}`); must(picture(s0.regions.pic), 'flat picture in the editor: ' + JSON.stringify({ ...s0.regions.pic, v: undefined }));
+    must(t1 >= t0 + 9, `scrub ${t0} → ${t1}`); must(d > 4, `the picture did not change on the scrub (mean diff ${d.toFixed(1)})`); must(v === 0, `${v} <video> on the page`);
+    return { shot: [s0.file, s1.file].join(', '), note: `box ${JSON.stringify(box)}, mpv ${JSON.stringify(got)}; time ${t0.toFixed(2)} → ${t1.toFixed(2)}, mean diff ${d.toFixed(1)}` };
+  });
+  await step('video background: the HEVC MKV added, played by mpv under the page (no <video>)', async () => {
+    await ev((d) => { localStorage.setItem('kt.anim.perf', '1'); localStorage.removeItem('kt.capture.lib'); const s = JSON.parse(localStorage.getItem('kt.settings') || '{}'); s.animBg = 'drift'; localStorage.setItem('kt.settings', JSON.stringify(s)); location.hash = '#/files?p=' + encodeURIComponent(d); location.reload(); }, dirOf(HEVC));
+    await sleep(1500); await app.page.waitForFunction(() => !!window.kurokawaTools && !!document.querySelector('.nav-rail') && !!window.__ktAnimPerf, null, { timeout: 30000 });
+    const id = await ev(async (p) => { const u = await window.kurokawaTools.fileUrl(p); const b = await (await fetch(u)).blob(); const { lib, set } = await window.__ktAnimPerf.bglib(); const it = await lib.addFile(b, 'Drive HEVC'); set({ animBg: 'scene:user:' + it.id }); return it.id; }, HEVC);
+    await app.page.waitForFunction(() => { const r = window.__ktAnimPerf(); return r && r.scene && r.scene.kind === 'mpv' && r.scene.playing === true; }, null, { timeout: 40000 });
+    await sleep(3000);
+    const g = await geom(); const c = g.top.client; const nav = await cssRect('.nav-rail');
+    const area = { x: c.x + Math.round(((nav ? nav.left + nav.width : 0) + 24) * g.dpr), y: c.y + Math.round(c.h * 0.7), w: Math.round(c.w - ((nav ? nav.left + nav.width : 0) + 48) * g.dpr), h: Math.round(c.h * 0.2) };
+    const s0 = await shot('background-video', { area }); await sleep(1500); const s1 = await shot('background-video-later', { area });
+    const d = diff(s0.regions.area, s1.regions.area); const v = await noVideo(); const on = await ev(() => document.documentElement.classList.contains('kt-mpv-bg'));
+    const bg = (g.kids || []).filter((k) => /^mpv/.test(k.cls)).map((k) => ({ title: k.title, visible: k.visible, rect: k.rect }));
+    const stats = await ev(() => window.__ktAnimPerf().scene);
+    await ev(async () => { (await window.__ktAnimPerf.bglib()).set({ animBg: 'off' }); localStorage.removeItem('kt.anim.perf'); });
+    await sleep(1500);
+    must(bg.some((k) => k.visible), 'no mpv window for the background: ' + JSON.stringify(bg)); must(on, 'the page is not clear over it (html.kt-mpv-bg)');
+    must(picture(s0.regions.area), 'the background is flat: ' + JSON.stringify({ ...s0.regions.area, v: undefined })); must(d > 2, `the background does not move (mean diff ${d.toFixed(1)})`); must(v === 0, `${v} <video> on the page`);
+    return { shot: [s0.file, s1.file].join(', '), note: `entry ${id}; windows ${JSON.stringify(bg)}; mean diff ${d.toFixed(1)}; run ${JSON.stringify(stats)}` };
+  });
 }
 
 // ---- the display: resolution changed while playing, scaling at 150 % ----

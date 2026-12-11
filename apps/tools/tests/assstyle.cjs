@@ -26,19 +26,21 @@ const kind = Object.fromEntries(head.styles.map((s) => [s.name, A.isDialogueStyl
 ok('dialogue: Default and Top; signs: Sign-Board (name), OP Romaji (name), Placed (its lines are \\pos)', kind.Default && kind.Top && !kind['Sign-Board'] && !kind['OP Romaji'] && !kind.Placed, kind);
 ok('PlayResY: from X alone 3/4, none 288', A.readAssHead('[Script Info]\nPlayResX: 640\n').playResY === 480 && A.readAssHead('[Script Info]\n').playResY === 288);
 const rs = { size: 150, pos: 90, color: '#ffd400', outline: '#101010', outlineWidth: 3, background: 'box', bgOpacity: 0.5, bold: true, italic: false, font: '' };
-let p = A.stylePatches(head, rs, 'own');
-ok('own: only the dialogue styles patched', Object.keys(p).sort().join() === 'Default,Top', Object.keys(p));
-ok('own: size ×1.5, bottom line raised by the position (10 % of 1080 = 108), no colours', p.Default.FontSize === 105 && p.Default.MarginV === 158 && p.Default.PrimaryColour === undefined && p.Default.BorderStyle === undefined, p.Default);
-ok('own: a top style is resized, not moved', p.Top.FontSize === 105 && p.Top.MarginV === undefined, p.Top);
-ok('own: the controls never move ASS (C: override only)', A.stylePatches(head, { ...rs, pos: 100 }, 'own', 200, 540).Default.MarginV === undefined);
-p = A.stylePatches(head, { ...rs, pos: 100 }, 'override');
-ok('override: the reader\'s size (5.8 % × 1.5), colours as libass holds them (0xRRGGBBAA), bold, a half-opaque box', Math.abs(p.Default.FontSize - 94) < 0.1 && p.Default.PrimaryColour === 0xffd40000 && p.Default.OutlineColour === 0x10101000 && p.Default.Bold === -1 && p.Default.BorderStyle === 3 && p.Default.BackColour === 0x00000080, p.Default);
-ok('override: signs untouched', !p['Sign-Board'] && !p['OP Romaji'] && !p.Placed);
-p = A.stylePatches(head, { ...rs, pos: 100 }, 'override', 120, 540);
-ok('C: controls showing (the lines must clear 120 px of a 540 px picture) → MarginV 240 in 1080 units; never below the file\'s', p.Default.MarginV === 240 && A.stylePatches(head, { ...rs, pos: 100 }, 'override', 5, 540).Default.MarginV === undefined, p.Default);
+let p = A.stylePatches(head, rs, 'scale');
+ok('scale: only the dialogue styles patched', Object.keys(p).sort().join() === 'Default,Top', Object.keys(p));
+ok('scale: size ×1.5, bottom line raised by the position (10 % of 1080 = 108), no colours', p.Default.FontSize === 105 && p.Default.MarginV === 158 && p.Default.PrimaryColour === undefined && p.Default.BorderStyle === undefined, p.Default);
+ok('scale: a top style is resized, not moved', p.Top.FontSize === 105 && p.Top.MarginV === undefined, p.Top);
+ok('scale: the controls never move ASS (C: override only)', A.stylePatches(head, { ...rs, pos: 100 }, 'scale', 200, 540).Default.MarginV === undefined);
+p = A.stylePatches(head, { ...rs, pos: 100 }, 'force');
+ok('force: the reader\'s size (5.8 % × 1.5), colours as libass holds them (0xRRGGBBAA), bold, a half-opaque box', Math.abs(p.Default.FontSize - 94) < 0.1 && p.Default.PrimaryColour === 0xffd40000 && p.Default.OutlineColour === 0x10101000 && p.Default.Bold === -1 && p.Default.BorderStyle === 3 && p.Default.BackColour === 0x00000080, p.Default);
+ok('force: signs untouched', !p['Sign-Board'] && !p['OP Romaji'] && !p.Placed);
+p = A.stylePatches(head, { ...rs, pos: 100 }, 'force', 120, 540);
+ok('C: controls showing (the lines must clear 120 px of a 540 px picture) → MarginV 240 in 1080 units; never below the file\'s', p.Default.MarginV === 240 && A.stylePatches(head, { ...rs, pos: 100 }, 'force', 5, 540).Default.MarginV === undefined, p.Default);
 ok('C: a top style is never lifted', p.Top.MarginV === undefined);
 ok('libassColour: white opaque, black 60 %', A.libassColour('#ffffff') === 0xffffff00 && A.libassColour('#000000', 0.6) === 0x66);
-const mp = Object.fromEntries(A.mpvSubProps(rs, 'own', { sdh: true, plainAss: false }));
-ok('mpv: sub-scale, #AARRGGBB colours, a box, own → «scale»', mp['sub-scale'] === 1.5 && mp['sub-color'] === '#FFFFD400' && mp['sub-back-color'] === '#80000000' && mp['sub-ass-override'] === 'scale' && mp['sub-filter-sdh'] === true, mp);
-ok('mpv: override → «force»; «draw styled as plain» (decoding) → «force»', Object.fromEntries(A.mpvSubProps(rs, 'override', { sdh: false, plainAss: false }))['sub-ass-override'] === 'force' && Object.fromEntries(A.mpvSubProps(rs, 'own', { sdh: false, plainAss: true }))['sub-ass-override'] === 'force');
+const mp = Object.fromEntries(A.mpvSubProps(rs, 'scale', { sdh: true }));
+ok('mpv: sub-scale, #AARRGGBB colours, a box, scale → «scale»', mp['sub-scale'] === 1.5 && mp['sub-color'] === '#FFFFD400' && mp['sub-back-color'] === '#80000000' && mp['sub-ass-override'] === 'scale' && mp['sub-filter-sdh'] === true, mp);
+ok('mpv (S10): the three ways as sub-ass-override — no, scale, force', ['no', 'scale', 'force'].every((m) => Object.fromEntries(A.mpvSubProps(rs, m, { sdh: false }))['sub-ass-override'] === m));
+{ const n = Object.fromEntries(A.mpvSubProps(rs, 'no', { sdh: false, assScale: 9 })); ok('mpv (S10): a normalised scale → «scale» and sub-scale kept to 0.2–6', n['sub-ass-override'] === 'scale' && n['sub-scale'] === 6, n); }
+{ const q = A.stylePatches(head, rs, 'no'); ok('no (S10): the file as it is — no style patched (only a missing font\'s face)', Object.keys(q).length === 0 && A.stylePatches(head, rs, 'no', 0, 0, { Default: 'Ar Face' }).Default?.FontName === 'Ar Face', q); }
 console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);

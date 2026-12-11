@@ -696,9 +696,9 @@
         "ko": "데브리드",
         "zh": "Debrid"
       },
-      "description": "Real-Debrid, AllDebrid, Premiumize and TorBox: torrents and hoster links fetched in the cloud and downloaded from there at full speed — from the add sheet, the search and the anime pickers; a Cloud view of what the service holds.",
+      "description": "Real-Debrid, AllDebrid, Premiumize, TorBox and Debrid-Link: torrents and hoster links fetched in the cloud and downloaded from there at full speed — from the add sheet, the search and the anime pickers; a Cloud view of what the service holds.",
       "descriptions": {
-        "ar": "Real-Debrid وAllDebrid وPremiumize وTorBox: تُجلب التورنتات وروابط المستضيفين في السحابة وتُنزَّل منها بأقصى سرعة — من ورقة الإضافة والبحث ومنتقيات الأنمي؛ وعرضٌ للسحابة بما تحمله الخدمة."
+        "ar": "Real-Debrid وAllDebrid وPremiumize وTorBox وDebrid-Link: تُجلب التورنتات وروابط المستضيفين في السحابة وتُنزَّل منها بأقصى سرعة — من ورقة الإضافة والبحث ومنتقيات الأنمي؛ وعرضٌ للسحابة بما تحمله الخدمة."
       },
       "version": "0.1.0",
       "icon": "cloud",
@@ -707,14 +707,18 @@
           "id": "preferred",
           "label": "Preferred service",
           "labels": {
-            "ar": "الخدمة المفضلة"
+            "ar": "الخدمة المفضلة",
+            "ja": "優先するサービス",
+            "ko": "우선 서비스",
+            "zh": "首选服务"
           },
           "type": "select",
           "options": [
             "realdebrid",
             "alldebrid",
             "premiumize",
-            "torbox"
+            "torbox",
+            "debridlink"
           ],
           "value": "realdebrid"
         },
@@ -722,31 +726,54 @@
           "id": "realdebridKey",
           "label": "Real-Debrid API token (real-debrid.com/apitoken)",
           "labels": {
-            "ar": "رمز Real-Debrid (real-debrid.com/apitoken)"
+            "ar": "رمز Real-Debrid (real-debrid.com/apitoken)",
+            "ja": "Real-Debrid の API トークン (real-debrid.com/apitoken)",
+            "ko": "Real-Debrid API 토큰 (real-debrid.com/apitoken)",
+            "zh": "Real-Debrid API 令牌 (real-debrid.com/apitoken)"
           },
           "type": "password"
         },
         {
           "id": "alldebridKey",
-          "label": "AllDebrid API key",
+          "label": "AllDebrid API key (alldebrid.com/apikeys)",
           "labels": {
-            "ar": "مفتاح AllDebrid"
+            "ar": "مفتاح AllDebrid (alldebrid.com/apikeys)",
+            "ja": "AllDebrid の API キー (alldebrid.com/apikeys)",
+            "ko": "AllDebrid API 키 (alldebrid.com/apikeys)",
+            "zh": "AllDebrid API 密钥 (alldebrid.com/apikeys)"
           },
           "type": "password"
         },
         {
           "id": "premiumizeKey",
-          "label": "Premiumize API key",
+          "label": "Premiumize API key (premiumize.me/account)",
           "labels": {
-            "ar": "مفتاح Premiumize"
+            "ar": "مفتاح Premiumize (premiumize.me/account)",
+            "ja": "Premiumize の API キー (premiumize.me/account)",
+            "ko": "Premiumize API 키 (premiumize.me/account)",
+            "zh": "Premiumize API 密钥 (premiumize.me/account)"
           },
           "type": "password"
         },
         {
           "id": "torboxKey",
-          "label": "TorBox API key",
+          "label": "TorBox API key (torbox.app/settings)",
           "labels": {
-            "ar": "مفتاح TorBox"
+            "ar": "مفتاح TorBox (torbox.app/settings)",
+            "ja": "TorBox の API キー (torbox.app/settings)",
+            "ko": "TorBox API 키 (torbox.app/settings)",
+            "zh": "TorBox API 密钥 (torbox.app/settings)"
+          },
+          "type": "password"
+        },
+        {
+          "id": "debridlinkKey",
+          "label": "Debrid-Link API key (debrid-link.com/webapp/apikey)",
+          "labels": {
+            "ar": "مفتاح Debrid-Link (debrid-link.com/webapp/apikey)",
+            "ja": "Debrid-Link の API キー (debrid-link.com/webapp/apikey)",
+            "ko": "Debrid-Link API 키 (debrid-link.com/webapp/apikey)",
+            "zh": "Debrid-Link API 密钥 (debrid-link.com/webapp/apikey)"
           },
           "type": "password"
         }

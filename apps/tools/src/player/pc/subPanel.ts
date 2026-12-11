@@ -15,10 +15,11 @@ import { normLang } from '../langPrefs';
 import { pcIcon } from './icons';
 import { openPop, type Pop, type PopSpec } from './popover';
 import { readPanelSize, savePanelSize, fitPanelSize, keySize, DEFAULT_PANEL_SIZE, type PanelSize } from './panelSize';
-import { rankByRelease, bestMatch, type ReleaseTags, type MatchReason } from '../../subs/releaseMatch';
+import { classLabels, rankByRelease, bestMatch, type ReleaseTags, type MatchReason } from '../../subs/releaseMatch';
 import type { SyncPhase } from '../textSync';
 import type { Slot } from '../subSelect';
 import type { PlayerApi } from '../core';
+import { secondLangOptions, setSecond } from '../dualRows';
 import { SUBTITLE_FPS_PRESETS, validateSubtitleFps, formatSubtitleFps, subFpsOptions } from '../subFps';
 
 export interface PanelRow { id: string; slot: Slot; name: string; lang?: string; fmt: string; external: boolean; imported: boolean; forced: boolean; sdh: boolean; isDefault: boolean; machine: boolean; synced: boolean; on: boolean; second: boolean }
@@ -131,7 +132,7 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
     // ---- the variants
     const tab = (id: typeof source, label: string, n: number) => h('button', { type: 'button', class: 'pcx-sp-tab' + (source === id ? ' on' : ''), 'aria-pressed': String(source === id), disabled: !n && id !== 'all', onclick: () => { source = id; drawMid(); } }, label, h('small', { dir: 'ltr' }, localDigits(n)));
     const chip = (label: string, on: boolean, fn: () => void, hint?: string) => h('button', { type: 'button', class: 'pcx-sp-chip' + (on ? ' on' : ''), 'aria-pressed': String(on), title: hint, onclick: fn }, label);
-    const tags = (r: PanelRow): [string, 'warn' | 'info' | 'plain'][] => [...(r.sdh ? [[t('psHI'), 'warn']] : []), ...(r.forced ? [[t('subMarkForced'), 'info']] : []), ...(r.machine ? [[t('psMT'), 'warn']] : []), ...(r.synced ? [[t('psAudioVerified'), 'info']] : []), ...(r.isDefault ? [[t('subMarkDefault'), 'plain']] : [])] as [string, 'warn' | 'info' | 'plain'][];
+    const tags = (r: PanelRow): [string, 'warn' | 'info' | 'plain'][] => [...classLabels({ hearingImpaired: r.sdh, forced: r.forced, machineTranslated: r.machine }, t, 'compact').map((x): [string, 'warn' | 'info'] => [x.label, x.kind === 'forced' ? 'info' : 'warn']), ...(r.synced ? [[t('psAudioVerified'), 'info']] : []), ...(r.isDefault ? [[t('subMarkDefault'), 'plain']] : [])] as [string, 'warn' | 'info' | 'plain'][];
     const variant = (r: PanelRow, rank: number, pct: number | undefined, why: MatchReason[]) => {
       const src = r.imported ? t('psImported') : r.external ? t('psExternal') : t('psEmbedded');
       const est = pct === undefined ? `${t('psMatch')}: ${t('psUnknown')}` : `${t('psMatch')}: ${localDigits(pct)}%`;
@@ -163,7 +164,7 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
       const a = host.auto();
       const parts: HTMLElement[] = [];
       if (all.length) parts.push(h('div', { class: 'pcx-sp-filters' }, tab('all', t('psAll'), all.length), tab('embedded', t('psEmbedded'), all.filter((r) => !r.external).length), tab('external', t('psExternal'), all.filter((r) => r.external).length),
-        h('span', { class: 'pcx-sp-chips' }, chip(t('psHI'), !hideHI, () => { hideHI = !hideHI; drawMid(); }, hideHI ? t('psHidden') : t('psShown')), chip(t('subMarkForced'), forcedOnly, () => { forcedOnly = !forcedOnly; drawMid(); }))));
+        h('span', { class: 'pcx-sp-chips' }, chip(t('clsHIShort'), !hideHI, () => { hideHI = !hideHI; drawMid(); }, hideHI ? t('psHidden') : t('psShown')), chip(t('clsForced'), forcedOnly, () => { forcedOnly = !forcedOnly; drawMid(); }))));
       if (better) parts.push(h('div', { class: 'pcx-sp-better', role: 'status' }, h('span', { class: 'grow', dir: 'auto' }, h('b', null, t('psBetterMatch')), ' · ', better.name), h('button', { type: 'button', class: 'pcx-sp-use', onclick: () => { void host.pick(better.slot).then(redraw); } }, t('psUseIt'))));
       if (a.state === 'looking') parts.push(h('p', { class: 'pcx-sp-line' }, h('span', { class: 'pcx-sp-spin' }, pcIcon('loader', 12, 2.4)), t('psSearchingAll')));
       else if (a.state === 'failed') parts.push(h('p', { class: 'pcx-sp-line err' }, h('span', { class: 'grow' }, t('psSearchFailed')), h('button', { type: 'button', class: 'pcx-sp-use ghost', onclick: () => { host.autoAgain(); drawMid(); } }, t('subsTryAgain'))));
@@ -206,8 +207,13 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
       const pill = (p: Partial<typeof op>) => { setSubPrefs({ offsetPill: { ...subPrefs().offsetPill, ...p } }); void import('./offsetPill').then((m) => m.showOffsetPill(api.root, host.delay(), true)); };
       side.replaceChildren(
         h('div', { class: 'pcx-pop-head' }, h('span', { class: 'pcx-pop-title' }, t('subTiming'))), d.el, verdictBox(),
+        // (S8: auto-sync and, while it is on, applying what the audio alone found — autoSyncRows.ts's on the settings page.)
+        sw(t('autoSyncOn'), () => subPrefs().autoSync, (v) => { setSubPrefs({ autoSync: v }); drawSide(); }, t('autoSyncOnHint'), 'pcx-sp-autosync'),
+        ...(subPrefs().autoSync ? [sw(t('autoSyncApply'), () => subPrefs().autoSyncApply, (v) => setSubPrefs({ autoSyncApply: v }), t('autoSyncApplyHint'), 'pcx-sp-autoapply')] : []),
         h('div', { class: 'pcx-pop-head' }, h('span', { class: 'pcx-pop-title' }, t('subsStyle'))), size.el, pos.el,
-        sw(t('psSecondSub'), () => getPrefs().subsAtOnce !== 1, (v) => { updatePrefs({ subsAtOnce: v ? 2 : 1 }); if (!v) void host.second(null); drawMid(); }, t('psSecondSubHint'), 'pcx-sp-two'),
+        // (S9: the second language, turned on by itself beside the main one, and where its line sits — dualRows.ts.)
+        sel(t('dualLang'), secondLangOptions(), subPrefs().second.lang, (v) => { setSecond({ lang: v }); drawSide(); }, 'pcx-sp-two'),
+        ...(subPrefs().second.lang ? [sel(t('dualWhere'), [['top', t('dualTop')], ['above', t('dualAbove')]], subPrefs().second.place, (v) => setSecond({ place: v as 'top' }), 'pcx-sp-twoplace')] : []),
         sw(t('subHideSdh'), () => subPrefs().hideSdh, (v) => { setSubPrefs({ hideSdh: v }); host.restyle(); }, undefined, 'pcx-sp-sdh'),
         sel(t('subSpeed'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(getPrefs().subSpeed), (v) => { updatePrefs({ subSpeed: Number(v) }); host.setDelay(host.delay()); }, 'pcx-sp-fps'),
         ...[fpsRow()].filter((x): x is HTMLElement => !!x),

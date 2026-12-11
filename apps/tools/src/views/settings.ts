@@ -414,8 +414,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       groups.add('upnext', nextRows(rerender));
       groups.add('seekbar', prevRows);
       groups.add('decoding', decodingRows(plat === 'desktop', rerender));
-      // (PLY2) How many subtitle tracks may be ticked at once: mpv's two slots (sid + secondary-sid); 2 by default.
-      groups.add('subtitles', h('div', { class: 'row kt-subs-atonce' }, h('span', null, t('subsAtOnce'), h('small', { class: 'src', style: { display: 'block' } }, t('subsAtOnceHint'))), pickButton(t('subsAtOnce'), [['1', localDigits(1)], ['2', localDigits(2)]], String(getPrefs().subsAtOnce === 1 ? 1 : 2), (v) => updatePrefs({ subsAtOnce: v === '1' ? 1 : 2 }), t('close'))), ...fontRows(plat === 'desktop'));
+      // (The fonts folder; the subtitle sections — dual subtitles, choosing, turning on, styled, sync, reset — are player/panel.ts subtitleSections.)
+      groups.add('subtitles', ...fontRows(plat === 'desktop'));
       groups.add('controls', extrasRows(plat === 'desktop', rerender));
       // (KEYS1: the player's keys are a section of their own on a computer — Settings → Shortcuts, right after General.)
     }
@@ -428,7 +428,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
         // (The seek previews' switch is the Seek bar page's own here — with its cache, seekPreviewRows —, not twice.)
         if (prevRows) panel.querySelector('[data-pref="seekPreview"]')?.remove();
         for (const g of Array.from(panel.querySelectorAll<HTMLElement>(':scope > .pp-group'))) { (g as HTMLDetailsElement).open = true; groups.add(subOfPanelGroup(g.dataset.g ?? ''), h('div', { class: 'pp-panel pp-part pp-flat' }, g)); }
-        groups.add('subtitles', m.subChoiceRows()); decorate(); }); return null; }
+        groups.add('subtitles', m.subtitleSections()); decorate(); }); return null; }
       const into = card('playerprefs', t('playerSettings')); into.append(h('p', { class: 'hint player-prefs-hint' }, t('playerPrefsHint'))); void import('../player/panel').then((m) => into.append(m.playerPrefsPanel())); return into; })() : null;
     // Sounds (Prism's): when a download finishes or fails and when all are done; the «Download complete» card.
     const sp = (s.sounds ?? {}) as Partial<import('../downloads/done').SoundPrefs>; const SP = { on: true, complete: 'classic', failed: true, allDone: true, volume: 0.7, card: true, ...sp };

@@ -58,12 +58,6 @@ export async function resolveLink(r: SubResult, q: SubQuery): Promise<{ url: str
   const m = await load(a.id); if (!m.resolve) throw new Error(`${r.site}: no link`);
   return m.resolve(r, q, { settings: addonSettings(a) });
 }
-export function rankSubs(rs: SubResult[], langs: string[], episode?: number): SubResult[] {
-  // (A source's «ara», «Arabic» or «ar» is one language — player/langPrefs.ts; the first in the list wins.)
-  const li = (l?: string) => { const i = langRankOf(l, langs); return i >= 999 ? 99 : i; };
-  const ep = (r: SubResult) => (episode && r.episode !== undefined ? (r.episode === episode ? 0 : 1) : 0);  // (the anime number, or the tt-id one — either counts as the episode)
-  return [...rs].sort((a, b) => li(a.language) - li(b.language) || ep(a) - ep(b) || (a.partial ? 1 : 0) - (b.partial ? 1 : 0) || (b.downloads ?? 0) - (a.downloads ?? 0));
-}
 
 /* ---------- the player's search: ranked like a pack's files (../player/subMatch) ---------- */
 export interface RankedSub { r: SubResult; score: number; /** a season's (or a range's) archive */ pack: boolean; /** in a language the user did not ask for */ otherLang: boolean; applied: boolean; format?: string }

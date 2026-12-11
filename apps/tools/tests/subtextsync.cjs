@@ -30,11 +30,11 @@ ok('tiers: an error and a picture subtitle said as such', ph({ ok: false, kind: 
 ok('pill: +300 ms / −50 ms / 0 ms', T.offsetText(0.3) === '+300 ms' && T.offsetText(-0.05) === '−50 ms' && T.offsetText(0) === '0 ms');
 // ---- looks
 const now = { subBackground: 'shadow', subFont: '', subSize: 90, subColor: '#FFFFFF', subOutline: '#000000', subOutlineWidth: 2, subPos: 100, subBgOpacity: 60 };
-const snap = L.snapshot(now, { align: 'center', assStyle: 'own', spacing: 0 });
+const snap = L.snapshot(now, { align: 'center', assMode: 'no', spacing: 0 });
 ok('three seeds; the English seed matches the default look (colours read in any case)', L.SEED_LOOKS.length === 3 && L.matches(L.SEED_LOOKS[0], snap) && !L.matches(L.SEED_LOOKS[1], snap));
 ok('no yellow among the seeds', L.SEED_LOOKS.every((l) => !/^#ff(e|d|c)/i.test(l.values.color)));
 let r = L.addLook(L.SEED_LOOKS, ' Mine ', { ...snap, size: 150 }); ok('a look saved after the others, named', r.list.length === 4 && r.list[3].name === 'Mine' && r.list[3].values.size === 150);
-const pa = L.patchOf(r.list[3].values); ok('a look split into the prefs and the subtitle prefs', pa.prefs.subSize === 150 && pa.sub.align === 'center' && pa.sub.assStyle === 'own');
+const pa = L.patchOf(r.list[3].values); ok('a look split into the prefs and the subtitle prefs', pa.prefs.subSize === 150 && pa.sub.align === 'center' && pa.sub.assMode === 'no');
 let list = L.overwriteLook(r.list, r.id, { ...snap, size: 200 }); ok('overwritten', list[3].values.size === 200);
 list = L.removeLook(list, r.id); ok('deleted', list.length === 3);
 let many = []; for (let i = 0; i < 14; i++) many = L.addLook(many, 'L' + i, snap).list; ok('twelve at most (the oldest let go)', many.length === 12 && many[0].name === 'L2');
@@ -43,4 +43,11 @@ ok('steps: outline 1–6 by halves, size 40–250 by 5', L.stepOutline(6, 0.5) =
 ok('size: 720 × 460 at first, clamped 420–920 × 320–720', JSON.stringify(P.clampPanelSize({ width: 2000, height: 100 }, { width: 1920, height: 1080 })) === '{"width":920,"height":320}' && P.DEFAULT_PANEL_SIZE.width === 720);
 ok('size: a small window (1280 × 720) keeps 48 px across and 120 px below', JSON.stringify(P.clampPanelSize({ width: 2000, height: 2000 }, { width: 900, height: 600 })) === '{"width":852,"height":480}');
 ok('keys: arrows 24 px (Shift 48), Home back to the first size, others nothing', P.keySize({ width: 500, height: 400 }, 'ArrowLeft', false).width === 476 && P.keySize({ width: 500, height: 400 }, 'ArrowUp', true).height === 448 && P.keySize({ width: 1, height: 1 }, 'Home', false).width === 720 && P.keySize({ width: 1, height: 1 }, 'a', false) === null);
+// ---- S6/S7 on both engines: the old heard/seen marks gone; Shift+H / Shift+J the live sync's on a phone too; the pill says every delay change
+{ const fs = require('node:fs'); const rd = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'); const sub = rd('player/subtitles.ts'), pl = rd('player/player.ts'), keys = rd('player/keyTable.ts');
+  ok('S6: syncMark and heardAt gone from the player', !/syncMark|heardAt/.test(sub + pl));
+  ok('S6: Shift+H → the line heard now, Shift+J → the guided card, on every engine (no computer-only branch)', /'Shift\+KeyH'/.test(keys) && /'Shift\+KeyJ'/.test(keys) && /case 'syncHeard': void S\.liveKey\('heard'\); break; case 'syncSeen': void S\.liveKey\('open'\);/.test(pl));
+  ok('S6: the phone\'s timing tab opens the guided card', /kt-livesync/.test(sub) && /liveKey\('open'\)/.test(sub));
+  ok('S7: the delay said by the pill alone (no text flash), a phone\'s too', /const sayDelay = \(\) => \{ void import\('\.\/pc\/offsetPill'\)\.then\(\(m\) => m\.showOffsetPill\(root, subDelay\)\); \};/.test(sub) && !/subDelayNow/.test(sub));
+  for (const l of ['en', 'ar', 'ja', 'ko', 'zh']) { const tx = rd(`i18n/${l}.ts`); ok(`${l}: the heard/seen strings gone, live sync named`, !/\b(subSyncHeard|subSyncFirst|subSyncHeardBtn|subSyncSeenBtn|subDelayNow):/.test(tx) && /\bliveSyncHint:/.test(tx)); } }
 console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);

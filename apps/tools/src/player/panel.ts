@@ -3,10 +3,9 @@
 import { DECODING_KEYS, validateMpvConf } from './mpvOptions';
 import { markDecodingChanged } from './decodingState';
 import { fontRows as subFontRows } from './subFont';
-import { subLangRows } from './langRows';
 import { audioDeviceRow } from './audioDeviceRow';
 import { subFpsOptions } from './subFps';
-import { h, pickButton } from '../ui/dom';
+import { h, icon, pickButton } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { getPrefs, updatePrefs, resetPrefs, isPhone, DEFAULT_PREFS, SEEK_STEP_OPTIONS, type PlayerPrefs, type TapAction } from './prefs';
@@ -119,15 +118,14 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       // (Phones only: a computer has no turn to follow.)
       ...(isPhone() ? [sw(t('ppAutoRotateFull'), 'autoRotateFull', t('ppAutoRotateFullHint'))] : [])),
     group(t('setChapters'), ['chapterMarks'], sw(t('ppChapterMarks'), 'chapterMarks')),
-    group(t('ppSubtitles'), ['autoSubs', 'subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subFont', 'subFontAss', 'subBold', 'subItalic', 'subPos', 'sub2Pos', 'sub2Size', 'subSpeed', 'subFps', 'subForceLtr', 'subAssOverride', 'subCodepage'],
-      subLangRows(),
-      sw(t('autoSubs'), 'autoSubs', t('autoSubsHint')),
+    group(t('ppSubtitles'), ['subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subFont', 'subBold', 'subItalic', 'subPos', 'subSpeed', 'subFps', 'subForceLtr', 'subCodepage'],
       // (A7: a phone sets the look in the player's Subtitles menu — its tabs —; here only on a computer.)
       ...pcRows(vnum(t('subSize'), 'subSize', 40, 250, 5, sliderFmt.pct), colour(t('subColor'), 'subColor'), colour(t('subOutlineColor'), 'subOutline'), vnum(t('subOutlineWidth'), 'subOutlineWidth', 0, 8, 0.5, sliderFmt.px),
         pick(t('subBackground'), 'subBackground', [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]]), vnum(t('subBgOpacity'), 'subBgOpacity', 0, 100, 5, sliderFmt.pct)),
       ...subFontRows(() => undefined),
-      ...pcRows(sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), vnum(t('subPosition'), 'subPos', 0, 100, 1, sliderFmt.pct), vnum(t('sub2Position'), 'sub2Pos', 0, 100, 1, sliderFmt.pct), vnum(t('sub2Size'), 'sub2Size', 40, 200, 5, sliderFmt.pct)),
-      num(t('subSpeed'), 'subSpeed', 0.5, 2, 0.001, t('subSpeedHint')), pick(t('subFps'), 'subFps', subFpsOptions({ none: t('subFpsNone'), auto: t('subFpsAuto') }, null)), ...pcRows(sw(t('subForceLtr'), 'subForceLtr')), sw(t('subAssOverride'), 'subAssOverride', t('subAssOverrideHint'))),
+      ...pcRows(sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), vnum(t('subPosition'), 'subPos', 0, 100, 1, sliderFmt.pct)),
+      num(t('subSpeed'), 'subSpeed', 0.5, 2, 0.001, t('subSpeedHint')), pick(t('subFps'), 'subFps', subFpsOptions({ none: t('subFpsNone'), auto: t('subFpsAuto') }, null)), ...pcRows(sw(t('subForceLtr'), 'subForceLtr')),
+      ),
     group(t('ppAudio'), ['audioLangs', 'audioOriginal', 'audioChannels', 'volumeBoost', 'audioDevice', 'normalize', 'mono', 'balance', 'audioDelay'],
       langList(t('audioPreferredLangs'), t('audioPreferredLangsHint'), () => getPrefs().audioLangs, (v) => set({ audioLangs: v })), sw(t('audioOriginal'), 'audioOriginal', t('audioOriginalHint')), pick(t('audioChannels'), 'audioChannels', [['auto', t('audioChannelsAuto')], ['stereo', t('audioChannelsStereo')]]),
       num(t('volumeBoost'), 'volumeBoost', 0, nativePlatform() === 'desktop' ? 500 : 100, 10, '%'), ...(nativePlatform() === 'desktop' ? [audioDeviceRow()] : []), sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'), num(t('audioBalance'), 'balance', -100, 100, 5, t('audioBalanceHint')), num(t('audioDelay'), 'audioDelay', 0, 5, 0.05, t('audioDelayHint'))),
@@ -142,21 +140,39 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
   );
 }
 
-/** Settings → Player → Subtitles: how a track is chosen and the sync pill (subPrefs.ts — the PC subtitle panel's own
- *  settings, the same values). */
-export function subChoiceRows(): HTMLElement {
+/** (S11) Settings → Player → Subtitles, as Harbor's subtitle pages: «Dual subtitles», «Choosing a track», «Turning them
+ *  on», sound descriptions, styled (ASS) subtitles, the sync indicator, auto-sync and «Reset subtitle style» (the style
+ *  rows themselves are the group above). The languages and the automatic search are the Subtitles card's (one place
+ *  each). The same values as the computer's subtitle panel and the phone's menu. */
+export function subtitleSections(): HTMLElement {
   const sp = subPrefs();
   const sw = (label: string, hint: string, on: boolean, put: (v: boolean) => void, key: string) => h('label', { class: 'row switch-row', 'data-pref': key }, h('span', null, label, h('small', { class: 'src' }, hint)), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => put((e.target as HTMLInputElement).checked) }));
   const pill = (o: Partial<SubPrefs['offsetPill']>) => setSubPrefs({ offsetPill: { ...subPrefs().offsetPill, ...o } });
   const POS: OffsetPos[] = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
-  return h('div', { class: 'pp-panel pp-part pp-flat kt-subchoice-rows' }, h('details', { class: 'pp-group', open: true }, h('summary', null, h('b', null, t('subChoosing'))),
-    sw(t('subPreferEmbedded'), t('subPreferEmbeddedHint'), sp.preferEmbedded, (v) => setSubPrefs({ preferEmbedded: v }), 'preferEmbedded'),
-    sw(t('subForcedNative'), t('subForcedNativeHint'), sp.forcedWhenNativeAudio, (v) => setSubPrefs({ forcedWhenNativeAudio: v }), 'forcedWhenNativeAudio'),
-    sw(t('subAutoUpgrade'), t('subAutoUpgradeHint'), sp.autoUpgrade, (v) => setSubPrefs({ autoUpgrade: v }), 'autoUpgrade'),
-    sw(t('subStartOff'), t('subStartOffHint'), sp.startOff, (v) => setSubPrefs({ startOff: v }), 'startOff'),
-    sw(t('subHideSdh'), t('subHideSdhHint'), sp.hideSdh, (v) => setSubPrefs({ hideSdh: v }), 'hideSdh'),
-    h('h4', null, t('psPill')),
-    sw(t('psPillOn'), t('psPillHint'), sp.offsetPill.on, (v) => pill({ on: v }), 'offsetPill'),
-    h('div', { class: 'row' }, h('span', null, t('psPillWhere')), pickButton(t('psPillWhere'), POS.map((x) => [x, t(`psPos_${x.replace('-', '_')}` as 'psPos_top')] as [OffsetPos, string]), sp.offsetPill.pos, (v) => pill({ pos: v }), t('close'))),
-    h('div', { class: 'row' }, h('span', null, t('psPillSize')), pickButton(t('psPillSize'), [['small', t('psSmall')], ['medium', t('psMedium')], ['large', t('psLarge')]] as ['small' | 'medium' | 'large', string][], sp.offsetPill.size, (v) => pill({ size: v }), t('close')))));
+  const lazy = (cls: string, mk: () => Promise<HTMLElement>) => { const box = h('div', { class: cls }); void mk().then((el) => box.replaceWith(el)); return box; };
+  const section = (key: string, title: string, hint: string | null, ...rows: Node[]) => h('section', { class: 'kt-subsec', 'data-sec': key }, h('h4', { class: 'kt-subsec-head' }, title), ...(hint ? [h('p', { class: 'hint' }, hint)] : []), ...rows);
+  // («Reset subtitle style»: the look back to the defaults — never the font choice, which is the reader's own.)
+  const reset = h('button', { type: 'button', class: 'btn tonal small kt-subreset', 'data-act': 'sub-reset', onclick: () => {
+    const keys: (keyof PlayerPrefs)[] = ['subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subBold', 'subItalic', 'subPos'];
+    const was = { p: Object.fromEntries(keys.map((k) => [k, getPrefs()[k]])) as Partial<PlayerPrefs>, s: { align: subPrefs().align, spacing: subPrefs().spacing, assMode: subPrefs().assMode, assNormalize: subPrefs().assNormalize } };
+    const put = (p: Partial<PlayerPrefs>, s: Partial<SubPrefs>) => { updatePrefs(p); setSubPrefs(s); window.dispatchEvent(new Event('kt-subsprefs')); };
+    resetPrefs(keys); setSubPrefs({ align: 'center', spacing: 0, assMode: 'no', assNormalize: false }); window.dispatchEvent(new Event('kt-subsprefs'));
+    offerUndo(t('subResetDone'), () => put(was.p, was.s), () => { resetPrefs(keys); put({}, { align: 'center', spacing: 0, assMode: 'no', assNormalize: false }); });
+  } }, icon('undo'), t('subResetStyle'));
+  return h('div', { class: 'pp-panel pp-part pp-flat kt-subchoice-rows' }, h('details', { class: 'pp-group', open: true }, h('summary', null, h('b', null, t('dualTitle'))),
+    lazy('kt-dual-slot', async () => (await import('./dualRows')).dualRows()),
+    section('choosing', t('subChoosing'), t('subChoosingHint'),
+      sw(t('subPreferEmbedded'), t('subPreferEmbeddedHint'), sp.preferEmbedded, (v) => setSubPrefs({ preferEmbedded: v }), 'preferEmbedded'),
+      sw(t('subForcedNative'), t('subForcedNativeHint'), sp.forcedWhenNativeAudio, (v) => setSubPrefs({ forcedWhenNativeAudio: v }), 'forcedWhenNativeAudio'),
+      sw(t('subAutoUpgrade'), t('subAutoUpgradeHint'), sp.autoUpgrade, (v) => setSubPrefs({ autoUpgrade: v }), 'autoUpgrade')),
+    section('turning', t('subTurningOn'), t('subTurningOnHint'),
+      sw(t('subStartOff'), t('subStartOffHint'), sp.startOff, (v) => setSubPrefs({ startOff: v }), 'startOff')),
+    section('sdh', t('subSdhTitle'), null, sw(t('subHideSdh'), t('subHideSdhHint'), sp.hideSdh, (v) => { setSubPrefs({ hideSdh: v }); window.dispatchEvent(new Event('kt-subsprefs')); }, 'hideSdh')),
+    lazy('kt-assmode-slot', async () => (await import('./assModeRows')).assModeRows({ normalize: true })),
+    section('pill', t('psPill'), null,
+      sw(t('psPillOn'), t('psPillHint'), sp.offsetPill.on, (v) => pill({ on: v }), 'offsetPill'),
+      h('div', { class: 'row' }, h('span', null, t('psPillWhere')), pickButton(t('psPillWhere'), POS.map((x) => [x, t(`psPos_${x.replace('-', '_')}` as 'psPos_top')] as [OffsetPos, string]), sp.offsetPill.pos, (v) => pill({ pos: v }), t('close'))),
+      h('div', { class: 'row' }, h('span', null, t('psPillSize')), pickButton(t('psPillSize'), [['small', t('psSmall')], ['medium', t('psMedium')], ['large', t('psLarge')]] as ['small' | 'medium' | 'large', string][], sp.offsetPill.size, (v) => pill({ size: v }), t('close')))),
+    lazy('kt-autosync-slot', async () => (await import('./autoSyncRows')).autoSyncRows()),
+    section('reset', t('subResetStyle'), t('subResetHint'), h('div', { class: 'row-actions' }, reset))));
 }

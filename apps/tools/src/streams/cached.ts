@@ -17,7 +17,7 @@ export const hasDebridMarker = (s: Texts): boolean => { const x = text(s); retur
 /** The add-on says it is cached (a service tag with «+», ⚡ or ✅), and nothing in it says not. */
 export const markerCached = (s: Texts): boolean => { const x = text(s); return !UNCACHED_MARKER_RX.test(x) && (CACHED_TAG_RX.test(x) || CACHED_MARKER_RX.test(x)); };
 
-export const DEBRID_SHORT: Record<DebridId, string> = { realdebrid: 'RD', alldebrid: 'AD', premiumize: 'PM', torbox: 'TB' };
+export const DEBRID_SHORT: Record<DebridId, string> = { realdebrid: 'RD', alldebrid: 'AD', premiumize: 'PM', torbox: 'TB', debridlink: 'DL' };
 const SHORT_OF: Record<string, string> = { realdebrid: 'RD', 'real-debrid': 'RD', alldebrid: 'AD', 'all-debrid': 'AD', premiumize: 'PM', torbox: 'TB', trb: 'TB', debridlink: 'DL', 'debrid-link': 'DL', easydebrid: 'ED', offcloud: 'OC', putio: 'PIO' };
 
 /** The services that answered «cached» for this stream, in the services' order. */

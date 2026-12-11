@@ -24,7 +24,7 @@ export async function configString(p = tvPrefs()): Promise<string> {
   if (p.qualityOut.length) parts.push(`qualityfilter=${p.qualityOut.join(',')}`);
   if (p.language) parts.push(`language=${p.language}`);
   if (p.debrid && getSettings().addons.includes('debrid')) {
-    try { const { loadIndex, addonSettings } = await import('../addons'); const e = (await loadIndex()).addons.find((a) => a.id === 'debrid'); if (e) { const s = addonSettings(e); const order = [String(s.preferred ?? ''), 'realdebrid', 'alldebrid', 'premiumize', 'torbox']; for (const id of order) { const k = String(s[`${id}Key`] ?? '').trim(); if (id && k) { parts.push(`${id}=${k}`); break; } } } } catch { /* none */ }
+    try { const { loadIndex, addonSettings } = await import('../addons'); const e = (await loadIndex()).addons.find((a) => a.id === 'debrid'); if (e) { const s = addonSettings(e); const order = [String(s.preferred ?? ''), 'realdebrid', 'alldebrid', 'premiumize', 'torbox', 'debridlink']; for (const id of order) { const k = String(s[`${id}Key`] ?? '').trim(); if (id && k) { parts.push(`${id}=${k}`); break; } } } } catch { /* none */ }
   }
   return parts.join('|');
 }
