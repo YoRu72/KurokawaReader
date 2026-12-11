@@ -186,7 +186,10 @@ async function launch(label) {
   return pid;
 }
 async function settings(lang = 'en', extra = {}) {
-  await ev(([l, x]) => { localStorage.setItem('kr.lang', l); localStorage.setItem('kt.update.lastCheck', String(Date.now())); const s = JSON.parse(localStorage.getItem('kt.settings') || '{}'); s.playerWith = 'app'; s.addons = Array.from(new Set((s.addons || []).concat('player'))); Object.assign(s, x); localStorage.setItem('kt.settings', JSON.stringify(s)); }, [lang, extra]);
+  await ev(([l, x]) => { localStorage.setItem('kr.lang', l); localStorage.setItem('kt.update.lastCheck', String(Date.now())); const s = JSON.parse(localStorage.getItem('kt.settings') || '{}'); s.playerWith = 'app'; s.addons = Array.from(new Set((s.addons || []).concat('player'))); Object.assign(s, x); localStorage.setItem('kt.settings', JSON.stringify(s));
+    // (The bars stay 8 s after a touch — the player's own «Controls hide after» — so a tap meant for a button never lands on bars
+    // that hid while adb was still on its way: an emulator's adb round takes a second.)
+    const p = JSON.parse(localStorage.getItem('kt.player') || '{}'); p.controlsTimeout = 8; localStorage.setItem('kt.player', JSON.stringify(p)); }, [lang, extra]);
 }
 async function reload() {
   await page.reload();
@@ -240,7 +243,7 @@ async function tapTool(id) {
 async function tapAt(fx, fy, double = false) {
   await ensureCal(); const vw = await ev(() => [innerWidth, innerHeight]);
   const x = cal.x + (fx <= 1 ? fx * vw[0] : fx) * cal.dpr, y = cal.y + (fy <= 1 ? fy * vw[1] : fy) * cal.dpr;
-  if (double) { const t0 = Date.now(); const how = doubleTap(x, y); log(`   double tap at ${Math.round(x)},${Math.round(y)} (${how}) took ${Date.now() - t0} ms`); }
+  if (double) { touchDev(); const t0 = Date.now(); const how = doubleTap(x, y); log(`   double tap at ${Math.round(x)},${Math.round(y)} (${how}) took ${Date.now() - t0} ms`); }
   else tap(x, y);
   return { x, y };
 }
@@ -260,9 +263,16 @@ function touchDev() {
 function doubleTap(x, y) {
   const t = touchDev(); const g = cal;
   if (!t || !g || g.w > g.h) { sh(`input tap ${Math.round(x)} ${Math.round(y)}; input tap ${Math.round(x)} ${Math.round(y)}`); return 'two input taps'; }
-  const X = Math.round((x * (t.mx + 1)) / g.w), Y = Math.round((y * (t.my + 1)) / g.h); const d = t.dev;
-  const one = (id) => [`sendevent ${d} 3 47 0`, `sendevent ${d} 3 57 ${id}`, `sendevent ${d} 3 53 ${X}`, `sendevent ${d} 3 54 ${Y}`, `sendevent ${d} 3 58 50`, `sendevent ${d} 1 330 1`, `sendevent ${d} 0 0 0`, 'sleep 0.04', `sendevent ${d} 3 57 4294967295`, `sendevent ${d} 1 330 0`, `sendevent ${d} 0 0 0`].join('; ');
-  sh(`${one(701)}; sleep 0.09; ${one(702)}`); return `sendevent on ${d}`;
+  // (struct input_event on a 64-bit kernel: 16 bytes of time — ignored on a write —, type, code, value; one write each for
+  // a finger down and a finger up, «cat» into the device: a few ms each, where sendevent took 50 ms an event.)
+  const X = Math.round((x * (t.mx + 1)) / g.w), Y = Math.round((y * (t.my + 1)) / g.h);
+  const ev3 = (list) => Buffer.concat(list.map(([ty, co, va]) => { const b = Buffer.alloc(24); b.writeUInt16LE(ty, 16); b.writeUInt16LE(co, 18); b.writeInt32LE(va, 20); return b; }));
+  const down = (id) => ev3([[3, 47, 0], [3, 57, id], [3, 53, X], [3, 54, Y], [3, 58, 50], [1, 330, 1], [0, 0, 0]]); const up = ev3([[3, 57, -1], [1, 330, 0], [0, 0, 0]]);
+  const f = (n, b) => { const l = path.join(OUT, `.touch-${n}`); fs.writeFileSync(l, b); adb('push', l, `/data/local/tmp/kt-${n}`); fs.rmSync(l); };
+  f('d1', down(701)); f('d2', down(702)); f('up', up);
+  const d = t.dev; const T = '/data/local/tmp/kt-';
+  sh(`cat ${T}d1 > ${d}; sleep 0.05; cat ${T}up > ${d}; sleep 0.09; cat ${T}d2 > ${d}; sleep 0.05; cat ${T}up > ${d}`);
+  return `raw touch events on ${d}`;
 }
 
 // ---- the player ----
@@ -482,11 +492,12 @@ async function main() {
     if (!(await mpvOn())) await openVideo();
     await showControls(); await tapSel('.kt-player [data-fixed="lock"]'); await sleep(700);
     must(await ev(() => document.querySelector('.kt-player').classList.contains('locked')), 'not locked');
-    const p0 = await get('pause'); await tapAt(0.5, 0.45); await sleep(700);
-    const shown = await ev(() => { const e = document.querySelector('.kt-slideunlock'); return !!e && !e.hidden; }); const p1 = await get('pause');
-    const s = await shot('locked-slider');
+    const p0 = await get('pause'); await tapAt(0.5, 0.45); await sleep(500);
+    const shown = await ev(() => { const e = document.querySelector('.kt-slideunlock'); return !!e && !e.hidden; }); const s = await shot('locked-slider'); const p1 = await get('pause');
     must(shown, 'no «Slide to unlock» after a tap'); must(p0 === p1, `a tap while locked changed pause ${p0} → ${p1}`);
-    const k = await cssRect('.kt-su-knob'), tr = await cssRect('.kt-slideunlock'); const ks = toScreen(k), ts = toScreen(tr);
+    // (The track hides 2 s after the last touch: shown again by a tap, its knob read and swiped at once.)
+    await tapAt(0.5, 0.45); await sleep(300);
+    const k = await cssRect('.kt-su-knob'), tr = await cssRect('.kt-slideunlock'); must(k && tr, 'the track hid before the swipe'); const ks = toScreen(k), ts = toScreen(tr);
     sh(`input swipe ${Math.round(ks.x + ks.w / 2)} ${Math.round(ks.y + ks.h / 2)} ${Math.round(ts.x + ts.w - 6)} ${Math.round(ks.y + ks.h / 2)} 900`); await sleep(900);
     const unlocked = await ev(() => !document.querySelector('.kt-player').classList.contains('locked')); const s2 = await shot('unlocked');
     must(unlocked, 'still locked after the swipe');
@@ -606,7 +617,10 @@ async function fonts() {
     try {
       await showControls(); await tapSel('.kt-player .kt-ph-tools [data-icon="subtitles"], .kt-player .kt-ph-tools button[aria-label="Subtitles"]').catch(async () => { await ev(() => [...document.querySelectorAll('.kt-player .kt-ph-tools button')].find((b) => /subtitle/i.test(b.getAttribute('aria-label') || ''))?.click()); });
       await page.waitForSelector('.kt-subtab[data-tab="type"]', { timeout: 8000 }); await tapSel('.kt-subtab[data-tab="type"]');
-      await page.waitForSelector('.sub-font-btn[data-row="subfont"]', { timeout: 8000 }); await ev(() => document.querySelector('.sub-font-btn[data-row="subfont"]').scrollIntoView({ block: 'center' })); await sleep(400); await tapSel('.sub-font-btn[data-row="subfont"]');
+      await page.waitForSelector('.sub-font-btn[data-row="subfont"]', { timeout: 8000 }); await ev(() => document.querySelector('.sub-font-btn[data-row="subfont"]').scrollIntoView({ block: 'center' })); await sleep(400);
+      const fb = await cssRect('.sub-font-btn[data-row="subfont"]'); await ensureCal(); await shot('subs-type-tab', {}, fb ? (() => { const r = toScreen(fb); return { x: 0, y: r.y - 120, w: cal.w, h: r.h + 240 }; })() : null);
+      fs.writeFileSync(path.join(OUT, 'subs-type-row.json'), JSON.stringify(await ev(() => { const b = document.querySelector('.sub-font-btn[data-row="subfont"]'); const row = b.closest('.row'); const R = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((v) => +v.toFixed(1)); }; return { button: R(b), row: row && R(row), kids: row ? [...row.querySelectorAll('*')].map((e) => [e.tagName + '.' + e.className, R(e)]) : [] }; }), null, 1));
+      await tapSel('.sub-font-btn[data-row="subfont"]');
       await page.waitForSelector('.sub-font-row[data-font="KT Drive Test"]', { timeout: 8000 }); await ev(() => document.querySelector('.sub-font-row[data-font="KT Drive Test"]').scrollIntoView({ block: 'center' })); await sleep(500);
       await shot('fonts-menu'); await tapSel('.sub-font-row[data-font="KT Drive Test"]'); await sleep(2500);
       if ((await prefFont()) !== 'KT Drive Test') throw new Error('the tap did not choose it');
