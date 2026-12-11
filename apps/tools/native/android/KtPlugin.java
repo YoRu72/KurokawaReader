@@ -1611,7 +1611,7 @@ public class KtPlugin extends Plugin {
         return def;
     }
     /** A video's small picture as a data: URL: kept on disk (by its id, path, time and size); else Android's own
-     *  thumbnail from its media index; else a frame read from the file itself. */
+     *  thumbnail from its media index; else a frame read from the file itself (KtFiles.videoFrame). */
     @PluginMethod public void videoThumb(PluginCall call) {
         final long id = longArg(call, "id", 0L); final String path = call.getString("path", ""); final long mtime = longArg(call, "mtime", 0L); final long size = longArg(call, "size", 0L);
         bg.execute(() -> {
