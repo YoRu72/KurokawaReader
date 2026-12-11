@@ -388,6 +388,12 @@ on libmpv, licensed under the Apache License, Version 2.0 (<http://www.apache.or
   device, the brightness starting from the system's level, 0.05 s per pixel for a sideways seek with keyframe seeks
   sent at most every 40 ms (150 ms for a stream) while dragging — in `src/player/gestureMath.ts`,
   `src/player/deviceLevels.ts` and `native/android/KtLevels.java`.
+- The phone player's bottom row (Tools 0.27) follows REX Player's layout, read at commit `626e6f4f020a815354d0e957e3b0fac50d37dc92`
+  (9 Dec 2026): `ui/player/controls/PlayerControls.kt`
+  (the button row above the seek bar), `RegionRenderer.kt`, `NodeRow.kt`, `components/ControlsButton.kt` (ControlsGroup:
+  buttons grouped in capsules, the bottom-left region from the start, the bottom-right at the end) and the default regions
+  in `preferences/AppearancePreferences.kt` (lock, rotation, speed; repeat and A-B; picture-in-picture, aspect ratio).
+  Ported as our own TypeScript and CSS, no file copied: `src/player/chrome/phone.ts`, `src/styles/anime.css`.
 
 ## libmpv on Windows (shipped with the program, and the mpv pack)
 

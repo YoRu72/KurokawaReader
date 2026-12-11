@@ -494,7 +494,7 @@ kbd { display: inline-block; min-width: 2.2em; padding: 2px 8px; border-radius: 
 .pp-search { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
 .pp-hidden { display: none !important; }
 /* another player's extra looks: the seek bar under the buttons, glass controls, fewer animations, always dark, more seek styles */
-.kt-player.seek-below .kt-bottom { display: flex; flex-direction: column-reverse; }
+.kt-player.seek-below .kt-bottom:not(.kt-phc) { display: flex; flex-direction: column-reverse; }   /* (a phone's row is above the seek bar always, as REX Player's) */
 .kt-player.glass .kt-top, .kt-player.glass .kt-bottom { backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); background: rgb(20 20 24 / .35) !important; }
 .kt-player.reduce-motion *, .kt-player.reduce-motion *::before, .kt-player.reduce-motion *::after { transition: none !important; animation: none !important; }
 .kt-player.always-dark { color-scheme: dark; --md-surface: #111; --md-on-surface: #eee; --md-surface-container: #1d1f24; --md-surface-container-high: #272a30; --md-outline-variant: #44464f; }   /* (the floating strips and pills read these: a dark pill under the light text in the light theme too) */
@@ -994,7 +994,7 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-transport { display: inline-flex; align-items: center; gap: 2px; }
 .kt-player .kt-tools { max-width: none; overflow: visible; }
 /* (A5) A phone's chrome as another player's capsules (chrome/phone.ts): the title and the tools in two capsules at the
-   top (two lines upright), the centre cluster, the chapter pill and the skip chip over the seek row, the button row. */
+   top (two lines upright), the centre cluster, the chapter pill and the skip chip, the button row, the seek row. */
 .kt-centre { z-index: 1; }
 .kt-top.kt-phc { flex-wrap: wrap; align-items: center; gap: 8px; padding: calc(8px + var(--safe-top, 0px)) 10px 8px; }
 .kt-cap { display: inline-flex; align-items: center; height: 48px; min-width: 0; padding: 0 2px; box-sizing: border-box; border-radius: 24px; background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
@@ -1014,23 +1014,24 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-ctr .kt-play { width: 68px; height: 68px; }
 .kt-ctr .kt-play svg { width: 36px; height: 36px; fill: currentColor; }
 .kt-ctr .icon-btn[hidden] { display: none; }
-.kt-step-img { width: 30px; height: 30px; pointer-events: none; }
 .kt-player.hide-ui:not(.big-flash) .kt-ctr { opacity: 0; } .kt-player.hide-ui .kt-ctr > * { pointer-events: none; }
 .kt-player.big-flash.hide-ui .kt-ctr > :not(.kt-play) { visibility: hidden; }
 .kt-player.locked .kt-ctr, .kt-player.kt-pip .kt-ctr, .kt-player.holding .kt-ctr { display: none; }
-.kt-step-chips .chip { min-width: 64px; justify-content: center; }
 .kt-ph-chips { display: flex; align-items: center; gap: 8px; }
 .kt-ph-chips:not(:has(.kt-chap:not([hidden]), .kt-ph-skip > *)) { display: none; }
 .kt-chap { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 72%; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); color: #fff; font: 500 13px var(--font-ui); cursor: pointer; }
 .kt-chap[hidden] { display: none; }
-.kt-bottom.kt-phc { padding-inline: 10px; } .kt-bottom.kt-phc .kt-custom:empty { display: none; } .kt-bottom.kt-phc .kt-ph-grid { margin-inline-start: auto; }
-/* (The bottom row: the lock, then play and the steps where they fit; the bar's tools, the grid and the screen turn
-   together at the end.) */
-.kt-bottom.kt-phc .kt-row.buttons > .kt-tools { display: contents; } .kt-bottom.kt-phc .kt-row.buttons > .kt-tools > :first-child { margin-inline-start: auto; }
-.kt-bottom.kt-phc .kt-row.buttons > .kt-tools:has(> *) ~ .kt-ph-grid { margin-inline-start: 0; }
-.kt-ph-mini { display: inline-flex; align-items: center; gap: var(--tap-gap, 8px); } .kt-ph-mini:not(:has(> :not([hidden]))), .kt-ph-mini > [hidden] { display: none; }
-.kt-ph-mini .icon-btn { width: 48px; height: 48px; } .kt-ph-mini .kt-mini-play svg { fill: currentColor; } .kt-ph-mini .kt-step-img { width: 26px; height: 26px; }
+.kt-bottom.kt-phc { padding-inline: 10px; } .kt-bottom.kt-phc .kt-custom:empty { display: none; }
+/* (The bottom row as REX Player's, PlayerControls.kt / RegionRenderer.kt: capsules of buttons above the seek row — the
+   left ones from the start a gap apart, the right one at the end; each button's touch 48px, the capsule as tall.) */
+.kt-bottom.kt-phc .kt-row.buttons { gap: 8px; }
+.kt-bottom.kt-phc .kt-ph-cap { flex: none; height: 48px; padding: 0; } .kt-bottom.kt-phc .kt-ph-cap:not(:has(> *)) { display: none; }
+.kt-bottom.kt-phc .kt-ph-cap.right { margin-inline-start: auto; }
+.kt-bottom.kt-phc .kt-ph-cap .icon-btn { width: 48px; height: 48px; } .kt-player[data-size='large'] .kt-bottom.kt-phc .kt-ph-cap .icon-btn { width: 52px; height: 52px; }
+.kt-player[data-size='large'] .kt-bottom.kt-phc .kt-ph-cap { height: 52px; }
 .kt-bottom.kt-phc .kt-row.buttons .kt-chip { min-width: 56px; padding: 0 8px; }
+.kt-bottom.kt-phc .kt-ph-cap .kt-chip { height: 48px; border-radius: 24px; }
+.kt-bottom.kt-phc .kt-ph-cap .kt-chip:not(.on) { background: transparent; box-shadow: none; }
 .kt-bottom.kt-phc .kt-chip:not(.on) { background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); }
 .kt-chap svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
 .kt-chap-n { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }

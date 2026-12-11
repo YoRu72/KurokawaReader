@@ -108,8 +108,9 @@ export function controlsInSlot(places: PcPlace[], slot: PlayerSlot): PcPlace[] {
 
 export interface Controls {
   all: Control[]; here(): Control[]; byId(id: string): Control | undefined;
-  /** A control's button: an icon on a bar (a chip where it has one), icon and label in the grid. */
-  button(x: Control, withLabel?: boolean): HTMLElement;
+  /** A control's button: an icon on a bar (a chip where it has one, unless `iconOnly`: then the icon, its state in the
+   *  label), icon and label in the grid. */
+  button(x: Control, withLabel?: boolean, iconOnly?: boolean): HTMLElement;
   /** A chip's text and state drawn again. */
   paint(id: string): void;
   toolsSheet(): void; layoutSheet(): void;
@@ -120,9 +121,11 @@ export function makeControls(api: PlayerApi): Controls {
   const here = () => all.filter((x) => !x.show || x.show());
   const byId = (id: string) => here().find((x) => x.id === id);
   // (A chip is one element for the player's life: its text follows what it sets.)
-  const chips = new Map<string, HTMLElement>();
+  const chips = new Map<string, HTMLElement>(); const iconChips = new Map<string, HTMLElement>();
   const paint = (id: string) => {
-    const x = all.find((c) => c.id === id); const b = chips.get(id); if (!x?.chip || !b) return;
+    const x = all.find((c) => c.id === id); const ib = iconChips.get(id);
+    if (x?.chip && ib) { const v = `${x.label}: ${x.chip.text()}`; ib.title = v; ib.setAttribute('aria-label', v); }
+    const b = chips.get(id); if (!x?.chip || !b) return;
     b.textContent = x.chip.text(); if (x.on) b.classList.toggle('on', x.on()); if (x.chip.pressed) b.setAttribute('aria-pressed', String(x.chip.pressed()));
   };
   const chipOf = (x: Control, c: Chip): HTMLElement => {
@@ -133,12 +136,14 @@ export function makeControls(api: PlayerApi): Controls {
     }
     paint(x.id); return b;
   };
-  const button = (x: Control, withLabel = false): HTMLElement => {
-    if (!withLabel && x.chip) return chipOf(x, x.chip);
+  const button = (x: Control, withLabel = false, iconOnly = false): HTMLElement => {
+    if (!withLabel && x.chip && !iconOnly) return chipOf(x, x.chip);
     // (PL1: a computer's tooltip names the key in force — the camera's and the scissors'.)
     const kh = x.keyId && nativePlatformIs('desktop') ? KT.keyHint(x.keyId) : '';
     const b = h('button', { type: 'button', class: (withLabel ? 'kt-tool' : 'icon-btn') + (x.on?.() ? ' on' : ''), 'data-tool': x.id, title: kh ? `${x.label} (${kh})` : x.label, 'aria-label': x.label, 'aria-pressed': x.on ? String(!!x.on()) : null, onclick: () => x.run() }, x.text ? h('b', { class: 'kt-tool-text' }, x.text) : icon(x.icon), withLabel ? h('span', null, x.label) : null);
     if (x.hold) onLongPress(b, () => x.hold!()); else if (x.barHold && !withLabel) onLongPress(b, () => x.barHold!());
+    // (A chip drawn as its icon — the phone's aspect — names what it is set to in its label; one per player, as a chip.)
+    if (iconOnly && x.chip && !withLabel) { iconChips.set(x.id, b); paint(x.id); }
     return b;
   };
   /** The grid of every tool, as another player's legend shows them; and the bar's layout, chosen there. */
