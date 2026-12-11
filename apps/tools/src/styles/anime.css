@@ -1024,8 +1024,12 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-chap { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 72%; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); color: #fff; font: 500 13px var(--font-ui); cursor: pointer; }
 .kt-chap[hidden] { display: none; }
 .kt-bottom.kt-phc { padding-inline: 10px; } .kt-bottom.kt-phc .kt-custom:empty { display: none; } .kt-bottom.kt-phc .kt-ph-grid { margin-inline-start: auto; }
-/* (The bar's icon tools sit at the end, beside the grid and the screen turn; a chip — the speed — stays by the lock.) */
-.kt-bottom.kt-phc .kt-row.buttons > .kt-tools { flex: 1 1 auto; min-width: 0; } .kt-bottom.kt-phc .kt-row.buttons > .kt-tools > .icon-btn:not(.icon-btn ~ .icon-btn) { margin-inline-start: auto; }
+/* (The bottom row, in order: the lock, the bar's chips (the speed), play and the steps in the room left, then the bar's
+   icon tools, the grid and the screen turn at the end.) */
+.kt-bottom.kt-phc .kt-row.buttons > .kt-tools { display: contents; } .kt-bottom.kt-phc .kt-row.buttons > .kt-tools > * { order: 3; } .kt-bottom.kt-phc .kt-row.buttons > .kt-tools > .kt-chip { order: 1; }
+.kt-bottom.kt-phc .kt-row.buttons > .kt-ph-mini { order: 2; margin-inline: auto; display: inline-flex; align-items: center; gap: var(--tap-gap, 8px); } .kt-ph-mini > [hidden] { display: none; }
+.kt-ph-mini .icon-btn { width: 48px; height: 48px; } .kt-ph-mini .kt-step-img { width: 26px; height: 26px; }
+.kt-bottom.kt-phc .kt-row.buttons > :is(.kt-custom, .kt-ph-grid, [data-act="rotate"]) { order: 4; } .kt-bottom.kt-phc .kt-row.buttons > .kt-ph-grid { margin-inline-start: 0; }
 .kt-bottom.kt-phc .kt-row.buttons .kt-chip { min-width: 56px; padding: 0 8px; }
 .kt-bottom.kt-phc .kt-chip:not(.on) { background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); }
 .kt-chap svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
