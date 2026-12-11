@@ -287,7 +287,8 @@ async function main(exe) {
     const w = await win({ op: 'windows', pid: app.proc.pid });
     const main = (await geom()).top;
     const pip = (w.tops || []).find((t) => t.hwnd !== main.hwnd && (t.kids || []).some((k) => /^mpv/.test(k.cls)));
-    must(pip, 'no floating window with mpv in it: ' + JSON.stringify((w.tops || []).map((t) => ({ title: t.title, cls: t.cls, kids: (t.kids || []).map((k) => k.cls) }))));
+    const plog = () => { try { return fs.readFileSync(path.join(OUT, `app-${app.n}-${app.label}.log`), 'utf8').split(/\r?\n/).filter((l) => /pip|mpv window/.test(l)).join(' / '); } catch { return ''; } };
+    must(pip, 'no floating window with mpv in it (shell: ' + plog() + '): ' + JSON.stringify((w.tops || []).map((t) => ({ title: t.title, cls: t.cls, kids: (t.kids || []).map((k) => k.cls) }))));
     const mk = pip.kids.find((k) => /^mpv/.test(k.cls));
     const off = Math.max(Math.abs(mk.rect.w - pip.client.w), Math.abs(mk.rect.h - pip.client.h), Math.abs(mk.rect.x - pip.client.x), Math.abs(mk.rect.y - pip.client.y));
     const inMain = ((await geom()).kids || []).some((k) => /^mpv/.test(k.cls));

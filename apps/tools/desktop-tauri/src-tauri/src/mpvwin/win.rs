@@ -468,6 +468,12 @@ pub fn move_mpv_child(from: isize, to: isize) -> Result<usize, String> {
     }
     for &child in &found {
         unsafe { SetParent(HWND(child as *mut c_void), Some(HWND(to as *mut c_void))) }.map_err(|e| format!("SetParent: {}", e))?;
+        // (Said in the log: where the window is now — the floating window's check on a real Windows.)
+        let now = unsafe { windows::Win32::UI::WindowsAndMessaging::GetParent(HWND(child as *mut c_void)) }.map(|h| h.0 as isize).unwrap_or(0);
+        eprintln!("[kt::mpv] mpv window {:#x} moved {:#x} -> {:#x} (its parent now {:#x})", child, from, to, now);
+        if now != to {
+            return Err(format!("mpv's window stayed under {:#x}", now));
+        }
     }
     // (The main window's last placement forgotten: back there, the rectangle is put again in full.)
     reset_position();

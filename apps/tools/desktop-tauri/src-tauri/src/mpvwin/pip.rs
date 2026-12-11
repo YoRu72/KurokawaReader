@@ -103,15 +103,27 @@ pub async fn enter(app: &AppHandle, o: &Value) -> Result<(), String> {
     let win = ensure_window(app, w, h, x, y)?;
     wnd::webview_clear(app, LABEL);
     let host = wnd::wid_of(app, LABEL).ok_or("floating window missing")?;
-    if let Err(e) = wnd::move_mpv_child(main, host) {
-        let _ = win.close();
-        return Err(e);
-    }
+    // (Active first: the page's rectangle and the main window's moves leave mpv's window alone from now on. The move
+    // made on the windows' own thread, where the main window and the floating one were made.)
     ACTIVE.store(true, Ordering::SeqCst);
     let _ = win.show();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let ran = app.run_on_main_thread(move || {
+        let _ = tx.send(wnd::move_mpv_child(main, host));
+    });
+    let moved = match ran {
+        Ok(()) => rx.recv_timeout(std::time::Duration::from_secs(3)).unwrap_or_else(|_| Err("the window thread did not answer".into())),
+        Err(e) => Err(e.to_string()),
+    };
+    if let Err(e) = moved {
+        ACTIVE.store(false, Ordering::SeqCst);
+        let _ = win.close();
+        eprintln!("[kt::mpv] pip refused: {}", e);
+        return Err(e);
+    }
     // (The page's own size settles after it is shown: the picture fitted to it again a moment later.)
     refit_soon(app.clone());
-    eprintln!("[kt::mpv] pip on ({}x{})", w, h);
+    eprintln!("[kt::mpv] pip on ({}x{}, window {:#x}, shown {})", w, h, host, win.is_visible().unwrap_or(false));
     let _ = app.emit(super::EVENT, json!({ "event": "pip", "on": true }));
     Ok(())
 }
