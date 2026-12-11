@@ -287,3 +287,4 @@ html:not(.pc) .settings-view.kset-view .card .row > .pick-btn { min-width: 0; ma
 html:not(.pc) .settings-view.kset-view .card .row > .row { justify-content: flex-start; }
 html:not(.pc) .settings-view.kset-view .card .row > .kset-slider-box:last-child { flex: 1 1 100%; inline-size: auto; min-inline-size: 0; }
 html:not(.pc) .settings-view.kset-view .card .segmented > button { padding-inline: 14px; }
+html:not(.pc) .settings-view.kset-view .card .sync-secret-row > :is(input, .sync-eye) { block-size: var(--kset-ctl-h); }
