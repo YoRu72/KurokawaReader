@@ -190,8 +190,15 @@ function pcIO(d: Desk): CaptureIO {
   };
 }
 
+/** A file of the app's read straight as bytes through Capacitor's own file route (the web view's local server): no
+ *  base64 across the bridge — a scan chunk's 5 MB of frames was 7 MB of text, then decoded a byte at a time. Null
+ *  when the route is not there (the plugin's reads then, as before). */
+async function routeRead(path: string): Promise<Uint8Array | null> {
+  const conv = window.Capacitor?.convertFileSrc; if (!conv || !path.startsWith('/')) return null;
+  try { const r = await fetch(conv.call(window.Capacitor, path)); if (!r.ok || /text\/html/i.test(r.headers.get('content-type') ?? '')) return null; return new Uint8Array(await r.arrayBuffer()); } catch { return null; }
+}
 function androidIO(p: Plug): CaptureIO {
-  const read = async (path: string) => { try { const parts: Uint8Array[] = []; let off = 0; for (;;) { const r = await p.uriRead({ path, offset: off, max: 4_000_000 }); const b = bytesOf(r.b64); parts.push(b); off += b.length; if (r.whole || !b.length || off >= r.size) break; } const all = new Uint8Array(off); let k = 0; for (const b of parts) { all.set(b, k); k += b.length; } return all; } catch { return null; } };
+  const read = async (path: string) => { const b = await routeRead(path); if (b) return b; try { const parts: Uint8Array[] = []; let off = 0; for (;;) { const r = await p.uriRead({ path, offset: off, max: 4_000_000 }); const b = bytesOf(r.b64); parts.push(b); off += b.length; if (r.whole || !b.length || off >= r.size) break; } const all = new Uint8Array(off); let k = 0; for (const b of parts) { all.set(b, k); k += b.length; } return all; } catch { return null; } };
   const temp = async (n: string, t: string) => (await p.writeTemp({ name: n, text: t })).path; const tempBytes = async (n: string, b: Uint8Array, sub: string) => (await p.writeTempBytes({ name: n, b64: b64of(b), sub })).path;
   const remove = async (x: string) => { await p.deletePath({ path: x }); };
   const sh = shell((o) => p.ffmpeg(o), { cancel: (id) => p.ffmpegCancel({ id }), probe: async (x) => JSON.parse((await p.ffprobe({ path: x })).json), stat: p.filesStat ? (x) => p.filesStat!({ path: x }) : undefined, temp, tempBytes, read, remove });
