@@ -1,0 +1,31 @@
+{
+  "kurokawa": "fonts",
+  "app": "reader",
+  "format": 1,
+  "_": "Optional reading fonts of KurokawaReader (Harbor's e-book reader's fonts the app does not ship): fetched by the app from each font's own upstream when first chosen, checked against size (and sha256 where given), kept on the device. No font file lives in this repository.",
+  "fonts": [
+    {
+      "id": "pagella",
+      "name": "TeX Gyre Pagella",
+      "family": "TeX Gyre Pagella",
+      "script": "latin",
+      "harbor": "Classic (Book Antiqua, Palatino)",
+      "faces": [
+        { "url": "https://mirrors.ctan.org/fonts/tex-gyre/opentype/texgyrepagella-regular.otf", "weight": "400", "style": "normal", "size": 218100 },
+        { "url": "https://mirrors.ctan.org/fonts/tex-gyre/opentype/texgyrepagella-bold.otf", "weight": "700", "style": "normal", "size": 219564 },
+        { "url": "https://mirrors.ctan.org/fonts/tex-gyre/opentype/texgyrepagella-italic.otf", "weight": "400", "style": "italic", "size": 221936 },
+        { "url": "https://mirrors.ctan.org/fonts/tex-gyre/opentype/texgyrepagella-bolditalic.otf", "weight": "700", "style": "italic", "size": 216296 }
+      ]
+    },
+    {
+      "id": "blending",
+      "name": "Blending",
+      "family": "Blending",
+      "script": "latin",
+      "harbor": "the e-book shelf's book font (--font-book)",
+      "faces": [
+        { "url": "https://raw.githubusercontent.com/crazyrabbit0/harbor/925f60203b541c9b10d824d25b5a34d2b12e78b5/src/assets/fonts/blending.otf", "weight": "400", "style": "normal", "size": 10568, "sha256": "e601ed99d741a7c74edeed9119b2112b168189ebcf1a4103d50705ad5f5d081d" }
+      ]
+    }
+  ]
+}
