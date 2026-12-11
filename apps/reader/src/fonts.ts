@@ -1,6 +1,7 @@
 // User fonts: stored as blobs in IndexedDB and registered with the FontFace API
 // at start-up, so they work offline and show up in the Visual Options lists.
 import { db, uid } from './db';
+import { extraFamily } from './fontextras';
 
 export type FontScript = 'latin' | 'arabic' | 'cjk';
 export interface CustomFont { id: string; name: string; family: string; script: FontScript; size: number }
@@ -74,9 +75,10 @@ export async function setFontScript(id: string, script: FontScript): Promise<voi
   listeners.forEach((fn) => fn());
 }
 
-/** CSS family for a font setting value: built-ins or `custom:<id>`. */
+/** CSS family for a font setting value: built-ins, `custom:<id>` or `extra:<id>`. */
 export function familyFor(value: string, builtins: Record<string, string>): string {
   if (value.startsWith('system:')) return `'${value.slice(7).replace(/'/g, '')}'`;
+  if (value.startsWith('extra:')) return extraFamily(value.slice(6)) ?? 'inherit';   // (an optional font: src/fontextras.ts)
   if (value.startsWith('custom:')) {
     const f = fontsSync().find((x) => x.id === value.slice(7));
     return f ? `'${f.family}'` : 'inherit';
