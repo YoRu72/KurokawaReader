@@ -108,7 +108,7 @@ const PC = ([lang, port, out, section]) => {
     platform: 'desktop', available: true, os: 'linux', list: async () => window.__tasks || [], onTasks: (fn) => { (window.__taskFns ||= []).push(fn); setTimeout(() => fn(window.__tasks || []), 50); return () => {}; }, freeSpace: async () => 5e11,
     fileUrl: async (p) => `http://127.0.0.1:${port}/file?p=${encodeURIComponent(p)}`,
     ffmpeg: (o) => call('ffmpeg', o), ffmpegCancel: (id) => call('ffmpegCancel', { id }), ffprobe: async (p) => JSON.parse(await call('ffprobe', { path: p })), ffmpegAvailable: async () => ({ ok: true, path: 'ffmpeg' }), onFfmpegProgress: () => () => {},
-    writeTemp: (name, text) => call('writeTemp', { name, text }), writeTempBytes: (o) => call('writeTempBytes', o), readFile: async (p) => ab(await call('read', { path: p })), removeFile: (p) => call('remove', { path: p }), deletePath: (p) => call('remove', { path: p }),
+    writeTemp: (name, text) => call('writeTemp', { name, text }), writeTempBytes: (o) => call('writeTempBytes', o), writeBytes: (o) => call('write', o), readFile: async (p) => ab(await call('read', { path: p })), removeFile: (p) => call('remove', { path: p }), deletePath: (p) => call('remove', { path: p }),
     filesMkdir: (o) => call('mkdir', o), filesRename: (o) => call('rename', o), filesStat: (o) => call('stat', o), listDir: async (p) => ({ entries: await call('list', { path: p }) }), openPath: async (p) => { window.__opened = p; }, defaultDir: async () => out, pickDir: async () => window.__saveDir || out,
     pickFile: async () => window.__pick || [], filesJob: (o) => call('copy', o),
   };
