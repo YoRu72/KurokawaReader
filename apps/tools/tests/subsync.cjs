@@ -71,6 +71,15 @@ function assOf(cues, extra) {
   const v2 = S.verdictOf({ ok: true, shift: 2.5, scale: 1, score: 0.5, second: 0.1, wide: false }, { delay: 2.45, scale: 1 }, 0.5);
   ok('the delay in use already right: «in sync», nothing changed', v2.kind === 'insync');
   ok('a result no better than the delay in use: «in sync» (never worse)', S.verdictOf({ ok: true, shift: 1, scale: 1, score: 0.4, second: 0.1, wide: false }, { delay: 0, scale: 1 }, 0.41).kind === 'insync');
+  // (S8: the safety gate on the engine's own numbers — syncGate.ts —: a subtitle 2.5 s and 37 s late with no delay in use.)
+  { const G = await load('player/syncGate.ts');
+    const gate = (shift, applyAuto) => { const sp1 = S.dialogueSpans(cuesOf(bursts, shift, 1)); const r = S.alignSpeech(speech, sp1); const fit0 = S.fitOf(speech, sp1, 1, 0); const sg = S.signalsAt(speech, sp1, r.scale, r.shift);
+      return { r, sg, g: G.evaluateGate({ offsetSec: r.shift, ratio: r.scale, score: r.score, second: r.second, ok: r.ok, agreeing: sg.lvl >= 0.15 && sg.ons >= 0.15 ? 2 : 1, conflict: Math.max(0, -Math.min(sg.lvl, sg.ons) * 2), fitBefore: fit0, fitAfter: r.score, coverage: S.coverageOf(speech, sp1, r.scale, r.shift), format: 'srt', applyAuto }) }; };
+    const a = gate(2.5, true), b = gate(2.5, false), c = gate(37, true);
+    ok(`gate: 2.5 s late, clear peak, both signals → applied (p ${a.g.pCorrect.toFixed(2)}, ${a.g.rule})`, a.g.decision === 'apply', a);
+    ok('gate: the same found automatically with «Apply automatically» off → offered', b.g.decision === 'offer' && b.g.rule === 'structural-opt-in', b.g);
+    ok('gate: 37 s late → refused (past 30 s)', c.g.decision === 'refuse' && c.g.rule === 'bounded-search', c.g);
+    const sp0g = S.dialogueSpans(cuesOf(bursts, 0, 1)); ok('gate: the untouched subtitle fits already (fit ≥ «already good»)', S.fitOf(speech, sp0g, 1, 0) >= G.FIT.alreadyGood, S.fitOf(speech, sp0g, 1, 0)); }
   // (Refused: nothing to change.)
   const music = wins.map((w) => S.speechOf({ start: w.start, rate: RATE, pcm: sound(bursts, w.start, w.len, true) }));
   const rm = S.alignSpeech(music, S.dialogueSpans(cuesOf(bursts, 1.2, 1)));

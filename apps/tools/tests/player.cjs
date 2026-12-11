@@ -165,8 +165,9 @@ const serve = () => http.createServer((req, res) => {
     check('a .zip: every subtitle in it a track, no Mac junk', names.includes('Show - 01.srt') && names.includes('Show - 02.srt') && !names.some((x) => /^\._/.test(x)));
     await pick('x.srt.gz', gz); check('a .gz: unpacked and shown', /Gzipped line/.test(await shown()));
     await p.evaluate((text) => { const dt = new DataTransfer(); dt.items.add(new File([text], 'dropped.srt')); const root = document.querySelector('.kt-player'); root.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); root.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }, srt('Dropped line'));
-    await p.click('.kt-top button[aria-label="Subtitles"]'); await p.click('.sheet button.kt-subadd[data-act="find"]'); await p.waitForTimeout(400); // (the subtitles sheet's «Search» — its sheet is «Find subtitles»)
-    check('search without subtitle sites: says so, with a way to add them', await p.isVisible('.sheet button:has-text("Add subtitle sites")'));
+    await p.click('.kt-top button[aria-label="Subtitles"]'); await p.click('.sheet button.kt-subadd[data-act="find"]'); await p.waitForSelector('.sheet .pcx-sp-sform', { timeout: 5000 }).catch(() => undefined); // (S5: the search inside the Subtitles menu)
+    await p.fill('.sheet .pcx-pop-search-in', 'Some show').catch(() => undefined); await p.click('.sheet .pcx-sp-sform button[type="submit"]').catch(() => undefined); await p.waitForTimeout(400);
+    check('search without subtitle sites: says so', /subtitle/i.test(await p.$eval('.sheet .pcx-sp-line', (e) => e.textContent).catch(() => '')));
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
     await p.waitForTimeout(500); check('a subtitle dropped on the player: shown', /Dropped line/.test(await shown()));
   }

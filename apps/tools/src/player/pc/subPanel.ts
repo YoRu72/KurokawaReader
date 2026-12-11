@@ -207,6 +207,9 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
       const pill = (p: Partial<typeof op>) => { setSubPrefs({ offsetPill: { ...subPrefs().offsetPill, ...p } }); void import('./offsetPill').then((m) => m.showOffsetPill(api.root, host.delay(), true)); };
       side.replaceChildren(
         h('div', { class: 'pcx-pop-head' }, h('span', { class: 'pcx-pop-title' }, t('subTiming'))), d.el, verdictBox(),
+        // (S8: auto-sync and, while it is on, applying what the audio alone found — autoSyncRows.ts's on the settings page.)
+        sw(t('autoSyncOn'), () => subPrefs().autoSync, (v) => { setSubPrefs({ autoSync: v }); drawSide(); }, t('autoSyncOnHint'), 'pcx-sp-autosync'),
+        ...(subPrefs().autoSync ? [sw(t('autoSyncApply'), () => subPrefs().autoSyncApply, (v) => setSubPrefs({ autoSyncApply: v }), t('autoSyncApplyHint'), 'pcx-sp-autoapply')] : []),
         h('div', { class: 'pcx-pop-head' }, h('span', { class: 'pcx-pop-title' }, t('subsStyle'))), size.el, pos.el,
         // (S9: the second language, turned on by itself beside the main one, and where its line sits — dualRows.ts.)
         sel(t('dualLang'), secondLangOptions(), subPrefs().second.lang, (v) => { setSecond({ lang: v }); drawSide(); }, 'pcx-sp-two'),

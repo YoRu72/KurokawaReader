@@ -157,6 +157,8 @@ export function subChoiceRows(): HTMLElement {
     sw(t('subAutoUpgrade'), t('subAutoUpgradeHint'), sp.autoUpgrade, (v) => setSubPrefs({ autoUpgrade: v }), 'autoUpgrade'),
     sw(t('subStartOff'), t('subStartOffHint'), sp.startOff, (v) => setSubPrefs({ startOff: v }), 'startOff'),
     sw(t('subHideSdh'), t('subHideSdhHint'), sp.hideSdh, (v) => setSubPrefs({ hideSdh: v }), 'hideSdh'),
+    // (S8: auto-sync — autoSyncRows.ts —, loaded with the page.)
+    (() => { const box = h('div', { class: 'kt-autosync-slot' }); void import('./autoSyncRows').then((m) => box.replaceWith(m.autoSyncRows())); return box; })(),
     h('h4', null, t('psPill')),
     sw(t('psPillOn'), t('psPillHint'), sp.offsetPill.on, (v) => pill({ on: v }), 'offsetPill'),
     h('div', { class: 'row' }, h('span', null, t('psPillWhere')), pickButton(t('psPillWhere'), POS.map((x) => [x, t(`psPos_${x.replace('-', '_')}` as 'psPos_top')] as [OffsetPos, string]), sp.offsetPill.pos, (v) => pill({ pos: v }), t('close'))),

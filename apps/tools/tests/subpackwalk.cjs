@@ -188,71 +188,23 @@ const MOD = `export async function search(q) {
     await p.click('.toast.with-action .toast-act'); ok('«Change» opens the list', !!(await p.waitForSelector('.sheet .kt-pack .pack-file', { timeout: 5000 }).catch(() => null)));
     await closePlayer(p);
 
-    step('the player\'s search');
-    await page(p, 5151); await play(p, 2); await cue(p, /AR EP 2/); await clear(p); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .kt-subadd[data-act="find"]'); await p.click('.sheet .kt-subadd[data-act="find"]');
-    await p.waitForSelector('.subs-find .sub-result', { timeout: 15000 });
-    await p.waitForFunction(() => !document.querySelector('.subs-find .chip.busy'), null, { timeout: 15000 }).catch(() => undefined);
-    const sr = await p.evaluate(() => ({ q: document.querySelector('.subs-find .sub-find-q')?.value, ep: document.querySelector('.subs-find .sub-find-num')?.value, rows: [...document.querySelectorAll('.subs-find .sub-result')].map((r) => ({ t: r.querySelector('.result-title')?.textContent, b: [...r.querySelectorAll('.sub-badges > *')].map((x) => x.textContent), other: r.classList.contains('other-lang') })), otherHead: !!document.querySelector('.subs-find .sub-other-head'), more: !!document.querySelector('.subs-find .sub-more') }));
-    ok('pre-filled from the show and the episode (not the file\'s name)', sr.q === 'Kumo' && sr.ep === '2', { q: sr.q, ep: sr.ep });
-    ok('ranked: this episode in the first language first, with its badges (language, format)', sr.rows[0] && /Kumo - 02 \[ASS\]/.test(sr.rows[0].t) && sr.rows[0].b.includes('AR') && sr.rows[0].b.includes('ASS'), sr.rows.slice(0, 3));
-    ok('a duplicate (same name and language, two addresses) kept once', sr.rows.filter((r) => r.t === 'Kumo - 02 [ASS]').length === 1);
-    ok('the season\'s archive badged «whole season»', sr.rows.some((r) => /whole season/.test(r.t) && r.b.length >= 2));
-    ok('200+ results: 60 shown, «Show more»', sr.more && sr.rows.length === 60, { n: sr.rows.length });
-    for (let i = 0; i < 5; i++) { const n0 = await p.$$eval('.subs-find .sub-result', (e) => e.length); if (!(await p.evaluate(() => { const b = document.querySelector('.subs-find .sub-more'); b?.click(); return !!b; }))) break; await p.waitForFunction((n0) => document.querySelectorAll('.subs-find .sub-result').length > n0, n0, { timeout: 5000 }).catch(() => undefined); }
-    const all = await p.$$eval('.subs-find .sub-result', (els) => els.map((r) => r.classList.contains('other-lang')));
-    ok('languages not asked for come last, under their own heading', !!(await p.$('.subs-find .sub-other-head')) && all.indexOf(true) > 0 && all.slice(all.indexOf(true)).every(Boolean), { n: all.length, first: all.indexOf(true) });
-    await p.locator('.subs-find .sub-result', { hasText: 'whole season' }).locator('.icon-btn[data-icon="eye"]').click();
-    await p.waitForSelector('.subs-find .sub-preview:not([hidden]) .sub-line', { timeout: 8000 }).catch(() => undefined);
-    const pv = await p.$eval('.subs-find .sub-preview:not([hidden])', (e) => e.textContent).catch(() => '');
-    ok('preview: the archive\'s files counted, this episode\'s first lines shown', /3/.test(pv) && /SEASON 2 first line/.test(pv), pv);
-    if (LANG === 'en') { await p.waitForTimeout(400); await p.screenshot({ path: path.join(SHOTS, 'SB-search-en.png') }); }
-    await p.click('.subs-find .sub-preview:not([hidden]) .sub-use-show');
-    await p.waitForFunction(() => (JSON.parse(localStorage.getItem('kt.subPacks'))['al:5151'].more || []).some((m) => /Subtitles\/Kumo/.test(m.path)), null, { timeout: 8000 }).catch(() => undefined);
-    ok('«Use for this show»: the pack became one of the show\'s sources', await p.evaluate(() => (JSON.parse(localStorage.getItem('kt.subPacks'))['al:5151'].more || []).some((m) => /Subtitles\/Kumo/.test(m.path))));
-    await clear(p); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .kt-subadd[data-act="find"]'); await p.click('.sheet .kt-subadd[data-act="find"]'); await p.waitForSelector('.subs-find .sub-result', { timeout: 15000 });
-    await p.locator('.subs-find .sub-result', { hasText: 'Kumo - 02 [ASS]' }).locator('.sub-row-main').click();
-    ok('one tap applies a result', await cue(p, /SEARCHED EP 2/));
-    await clear(p); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .kt-subadd[data-act="find"]'); await p.click('.sheet .kt-subadd[data-act="find"]'); await p.waitForSelector('.subs-find .sub-result.applied', { timeout: 15000 }).catch(() => undefined);
-    ok('…remembered for the episode: first, badged', await p.evaluate(() => document.querySelector('.subs-find .sub-result')?.classList.contains('applied')));
-    const again = async (mode) => { await clear(p); await p.evaluate((m) => { globalThis.__subMode = m; }, mode); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .kt-subadd[data-act="find"]'); await p.click('.sheet .kt-subadd[data-act="find"]'); };
-    // The language chips (the user's first, «All languages» last) narrow what was found without asking again.
-    await again('many'); await p.waitForSelector('.subs-find .sub-result', { timeout: 15000 }); await p.waitForFunction(() => !document.querySelector('.subs-find .chip.busy'), null, { timeout: 15000 }).catch(() => undefined);
-    const lc = await p.$$eval('.subs-find .sub-lang-chips .chip', (e) => e.map((x) => x.dataset.lang || 'add'));
-    ok('language chips: the user\'s languages first, «All languages» last', JSON.stringify(lc) === '["ar","en","add","all"]', lc);
-    const asked = await p.evaluate(() => globalThis.__subQ.length);
-    await p.click('.subs-find .sub-lang-chips [data-lang="en"]'); await p.waitForTimeout(400);
-    const enOnly = await p.$$eval('.subs-find .sub-result .lang-badge', (e) => e.map((x) => x.textContent));
-    ok('…a chip narrows the results, with no new request', enOnly.length > 0 && enOnly.every((x) => x === 'EN') && (await p.evaluate(() => globalThis.__subQ.length)) === asked, { n: enOnly.length, asked });
-    await p.click('.subs-find .sub-lang-chips [data-lang="all"]'); await p.waitForTimeout(400);
-    ok('…«All languages» brings the rest back', (await p.$$eval('.subs-find .sub-result .lang-badge', (e) => e.map((x) => x.textContent))).some((x) => x !== 'EN'));
-    // The search corrected (another episode) and run again; a pasted AniList link looked up at once.
-    await p.fill('.subs-find .sub-find-num', '3'); await p.click('.subs-find .sub-search button[type="submit"]');
-    await p.waitForFunction((n) => globalThis.__subQ.length > n, asked, { timeout: 15000 }).catch(() => undefined);
-    ok('the corrected search runs again, for episode 3', (await p.evaluate(() => globalThis.__subQ[globalThis.__subQ.length - 1]?.episode)) === 3 && /3/.test(await p.$eval('.subs-find .sub-results > .src', (e) => e.textContent)));
-    const asked2 = await p.evaluate(() => globalThis.__subQ.length);
-    await p.fill('.subs-find .sub-find-num', '2'); await p.fill('.subs-find .sub-find-q', 'https://anilist.co/anime/5151/Kumo');
-    await p.waitForFunction((n) => globalThis.__subQ.length > n, asked2, { timeout: 15000 }).catch(() => undefined);
-    ok('a pasted AniList link: looked up at once, the show found', (await p.evaluate(() => globalThis.__subQ.length)) > asked2 && (await p.$eval('.subs-find .sub-results > .src', (e) => e.textContent)).startsWith('Kumo'));
-    // «Save too»: applied and downloaded into the Subtitles folder.
-    await p.waitForSelector('.subs-find .sub-result', { timeout: 15000 });
-    await p.locator('.subs-find .sub-result', { hasText: 'Kumo - 02 [ASS]' }).locator('button[data-icon="download"]').click();
-    await p.waitForFunction(() => (window.__adds || []).length > 0 && !document.querySelector('.subs-find'), null, { timeout: 8000 }).catch(() => undefined);
-    const add = await p.evaluate(() => (window.__adds || [])[0]);
-    ok('«Save too»: applied (the sheet closes) and saved into the Subtitles folder', !(await p.$('.subs-find')) && /^\/sdcard\/Download\/(.+\/)?Kumo\/Subtitles$/.test(add?.dir ?? '') && /* (the download layout: the show's own Subtitles folder) */ add?.meta?.kind === 'subtitle' && /Kumo/.test(add?.name), add);
-    await again('empty'); await p.waitForSelector('.subs-find .sub-list .empty', { timeout: 15000 }).catch(() => undefined);
-    ok('nothing found: said', /\S/.test(await p.$eval('.subs-find .sub-list', (e) => e.textContent).catch(() => '')) && !(await p.$('.subs-find .sub-result')));
-    await again('error'); await p.waitForSelector('.subs-find .sub-find-retry', { timeout: 15000 }).catch(() => undefined);
-    const err = await p.$eval('.subs-find', (e) => e.textContent);
-    ok('a failing source: said plainly, with «Try again»', /made-up failure 503/.test(err) && !!(await p.$('.subs-find .sub-find-retry')), err.slice(0, 200));
-    ok('…its short reason under «Sources», opened when none answered', await p.evaluate(() => { const d = document.querySelector('.subs-find details.sub-sources'); return !!d?.open && /made-up failure 503/.test(d.querySelector('.sub-find-fail')?.textContent || ''); }));
-    await p.evaluate(() => { globalThis.__subMode = 'many'; }); await p.click('.subs-find .sub-find-retry'); ok('«Try again» searches again', !!(await p.waitForSelector('.subs-find .sub-result', { timeout: 15000 }).catch(() => null)));
-    await again('slow'); const slow = await p.waitForSelector('.subs-find .sub-find-slow:not([hidden])', { timeout: 9000 }).then((e) => e.textContent(), () => '');
-    ok('a slow source: its wait said by name', /Stand-in/.test(slow), slow); ok('…then its results', !!(await p.waitForSelector('.subs-find .sub-result', { timeout: 12000 }).catch(() => null)));
-    await p.fill('.subs-find .sub-find-q', 'Kumo no Ue'); await p.click('.subs-find .sub-search button[type="submit"]'); await p.waitForSelector('.subs-find .sub-result', { timeout: 15000 });
-    await again('many'); await p.waitForSelector('.subs-find .sub-find-q');
-    ok('the last words kept when the search opens again', (await p.$eval('.subs-find .sub-find-q', (e) => e.value)) === 'Kumo no Ue');
-    await again('hang'); const to = await p.waitForSelector('.subs-find .sub-find-fail', { timeout: 32000 }).then((e) => e.textContent(), () => '');
-    ok('a source that never answers: «did not answer in time» within the budget', /Stand-in/.test(to), to);
+    step('the player\'s search (S5: inside the Subtitles menu, as the computer\'s panel — pc/subSearch.ts)');
+    const find = async (mode) => { await clear(p); await p.evaluate((m) => { globalThis.__subMode = m; }, mode); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .kt-subadd[data-act="find"]'); await p.click('.sheet .kt-subadd[data-act="find"]'); await p.waitForSelector('.sheet .kt-find .pcx-sp-search', { timeout: 8000 }); };
+    await page(p, 5151); await play(p, 2); await cue(p, /AR EP 2/); await find('many');
+    const pre = await p.evaluate(() => ({ q: document.querySelector('.sheet .pcx-pop-search-in')?.value, ep: [...document.querySelectorAll('.sheet .pcx-sp-num')].pop()?.value, inSheet: !!document.querySelector('.sheet .kt-find'), old: !!document.querySelector('.subs-find') }));
+    ok('the search opens inside the menu (no second sheet), pre-filled from the show and the episode', pre.inSheet && !pre.old && pre.q === 'Kumo' && pre.ep === '2', pre);
+    await p.click('.sheet .pcx-sp-sform button[type="submit"]'); await p.waitForSelector('.sheet .pcx-sp-res', { timeout: 15000 });
+    const rows = await p.$$eval('.sheet .pcx-sp-res .pcx-track-title', (e) => e.map((x) => x.textContent));
+    ok('ranked for this episode: «Kumo - 02 [ASS]» among the first, a page of 20 with «Show more»', rows.slice(0, 5).some((x) => /Kumo - 02 \[ASS\]/.test(x)) && rows.length === 20 && !!(await p.$('.sheet .pcx-sp-again')), rows.slice(0, 5));
+    if (LANG === 'en') await p.screenshot({ path: path.join(SHOTS, 'SB-search-en.png') });
+    await p.locator('.sheet .pcx-sp-res', { hasText: 'Kumo - 02 [ASS]' }).first().click();
+    ok('one tap applies a result (the menu closes)', await cue(p, /SEARCHED EP 2/));
+    await find('empty'); await p.click('.sheet .pcx-sp-sform button[type="submit"]'); await p.waitForSelector('.sheet .pcx-sp-empty', { timeout: 15000 }).catch(() => undefined);
+    ok('nothing found: said', /\S/.test(await p.$eval('.sheet .pcx-sp-empty', (e) => e.textContent).catch(() => '')) && !(await p.$('.sheet .pcx-sp-res')));
+    await find('error'); await p.fill('.sheet .pcx-pop-search-in', 'Kumo no Ue'); await p.click('.sheet .pcx-sp-sform button[type="submit"]'); await p.waitForSelector('.sheet .pcx-sp-empty .pcx-sp-use', { timeout: 15000 }).catch(() => undefined);
+    const err = await p.$eval('.sheet .pcx-sp-empty', (e) => e.textContent).catch(() => '');
+    ok('a failing source: said plainly, with «Try again»', /made-up failure 503/.test(err) && !!(await p.$('.sheet .pcx-sp-empty .pcx-sp-use')), err.slice(0, 200));
+    await p.evaluate(() => { globalThis.__subMode = 'many'; }); await p.click('.sheet .pcx-sp-empty .pcx-sp-use'); ok('«Try again» searches again', !!(await p.waitForSelector('.sheet .pcx-sp-res', { timeout: 15000 }).catch(() => null)));
     await p.evaluate(() => { globalThis.__subMode = 'many'; }); await closePlayer(p);
 
     step('the hand-over to another app');

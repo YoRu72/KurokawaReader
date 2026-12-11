@@ -8,6 +8,8 @@ export interface SubPrefs {
   /** Sound descriptions and speaker labels hidden (Latin-script tracks only). */ hideSdh: boolean;
   /** (S10) Styled (ASS) subtitles, Harbor's three ways (mpv's sub-ass-override): 'no' — kept as the file has them;
    *  'scale' — the file's look, only resized by the size setting; 'force' — the reader's size, font and colours. */ assMode: AssMode;
+  /** (S8) «Auto-sync subtitles»: a subtitle found elsewhere synced to the speech by itself when it comes on (off); and
+   *  «Apply automatically»: a result the audio alone found applied, not only offered (off). */ autoSync: boolean; autoSyncApply: boolean;
   /** (S10) With 'no' or 'scale': the dialogue of every styled file drawn at the same size (assHeader.ts; mpv only). */ assNormalize: boolean;
   /** Where the plain lines sit across the picture, and the room added between two lines (0–12 px). */ align: 'left' | 'center' | 'right'; spacing: number;
   /** The looks saved from the appearance bar (subPresets.ts); undefined: the three seeds. */ looks?: import('./subPresets').SubLook[];
@@ -18,7 +20,7 @@ export interface SubPrefs {
 export type AssMode = 'no' | 'scale' | 'force';
 export interface SecondPrefs { lang: string; place: 'top' | 'above'; scale: number }
 export type OffsetPos = 'top-left' | 'top' | 'top-right' | 'left' | 'center' | 'right' | 'bottom-left' | 'bottom' | 'bottom-right';
-export const SUB_PREFS_DEFAULT: SubPrefs = { preferEmbedded: false, forcedWhenNativeAudio: false, autoUpgrade: false, startOff: false, hideSdh: false, assMode: 'no', assNormalize: false, align: 'center', spacing: 0, offsetPill: { on: true, pos: 'bottom', size: 'medium' }, second: { lang: '', place: 'top', scale: 0.85 } };
+export const SUB_PREFS_DEFAULT: SubPrefs = { preferEmbedded: false, forcedWhenNativeAudio: false, autoUpgrade: false, startOff: false, hideSdh: false, assMode: 'no', assNormalize: false, autoSync: false, autoSyncApply: false, align: 'center', spacing: 0, offsetPill: { on: true, pos: 'bottom', size: 'medium' }, second: { lang: '', place: 'top', scale: 0.85 } };
 const KEY = 'kt.player.subs.v1';
 let cur: SubPrefs | null = null;
 export function subPrefs(): SubPrefs {
