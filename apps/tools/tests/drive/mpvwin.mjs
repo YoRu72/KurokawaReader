@@ -373,16 +373,23 @@ async function display() {
       return { shot: s.file, note: c.note };
     }, false);
   } else record('resolution change while playing', null, 'no other mode offered: ' + modes.modes.join(' '), '', false);
-  await step('display scaling 150 % while playing (SPI_SETLOGICALDPIOVERRIDE)', async () => {
-    const before = (await geom()).top.dpi;
-    let got = before; let steps = 0;
-    for (steps = 1; steps <= 4 && got < 144; steps++) { await win({ op: 'scale', steps }); await sleep(3500); got = (await geom()).top.dpi; }
-    const c = await placeCheck(); const s = await shot('scale-' + got, { centre: inner(c.want, 0.4) });
-    await win({ op: 'scale', steps: 0 }).catch(() => {}); await sleep(2500);
-    must(got > before, `the window's dpi stayed ${before} (no live scaling on this machine)`);
-    must(c.ok, c.note); must(picture(s.regions.centre), 'flat picture');
-    return { shot: s.file, note: `window dpi ${before} → ${got}; ${c.note}` };
-  }, false);
+  // (Each step a few moves and sizes of the main window at once, each answered by mpv sizing its child to the whole
+  // client area — win.rs install_hold_hook: the child must end on the page's rectangle every time.)
+  await step('display scaling 125 / 150 / 175 % while playing (SPI_SETLOGICALDPIOVERRIDE)', async () => {
+    const before = (await geom()).top.dpi; const seen = []; let file = ''; let bad = '';
+    try {
+      for (const steps of [1, 2, 3]) {
+        await win({ op: 'scale', steps }); await sleep(3500);
+        const c = (await until(async () => { const r = await placeCheck(); return r.ok ? r : null; }, 3000)) || (await placeCheck());
+        const dpi = c.g.top.dpi; seen.push(`${dpi}: ${c.ok ? 'ok' : 'OFF ' + c.off}`);
+        if (dpi === 144) { const s = await shot('scale-' + dpi, { centre: inner(c.want, 0.4) }); file = s.file; if (!picture(s.regions.centre)) bad ||= `flat picture at dpi ${dpi}`; }
+        if (!c.ok) bad ||= `dpi ${dpi}: ${c.note}; client ${JSON.stringify(c.g.top.client)}`;
+      }
+    } finally { await win({ op: 'scale', steps: 0 }).catch(() => {}); await sleep(2500); }
+    must(seen.some((x) => x.startsWith('144:')), `the window's dpi never reached 144 from ${before} (${seen.join(', ')}; no live scaling on this machine?)`);
+    must(!bad, bad);
+    return { shot: file, note: `window dpi ${before} → ${seen.join(', ')}` };
+  });
   if (pick) { await win({ op: 'res', w: cw, h: ch }).catch(() => {}); await sleep(2500); }
 }
 
@@ -458,13 +465,13 @@ async function fontsPhase(exe, dir) {
   // one). A plain subtitle is drawn with mpv's own sub-* settings as its style; a styled one with its own styles.)
   const pixelStep = (name, tag, o) => step(name, async () => {
     const PX = await import('./fontpix.mjs'); const dirP = path.join(OUT, 'pixels'); fs.mkdirSync(dirP, { recursive: true });
-    await ev(() => window.kurokawaTools.mpvCommand({ args: ['set', 'pause', 'yes'] })); await ev((t) => window.kurokawaTools.mpvCommand({ args: ['seek', String(t), 'absolute+exact'] }), PIX_T); await sleep(2000);
+    await ev(() => window.kurokawaTools.mpvSet({ name: 'pause', value: 'yes' })); await ev((t) => window.kurokawaTools.mpvCommand({ args: ['seek', String(t), 'absolute+exact'] }), PIX_T); await sleep(2000);
     const tp = Number(await get('time-pos')); const w = Number(await get('width')), h = Number(await get('height')); must(w > 0 && h > 0, `video size ${w}x${h}`);
     const sh = async (label) => { const r = await ev((n) => window.kurokawaTools.mpvShot({ name: n, subs: true }), `kt-pix-${tag}-${label}.png`); must(r && r.path && fs.existsSync(r.path), 'mpvShot ' + JSON.stringify(r)); const to = path.join(dirP, `${tag}-mpv-${label}.png`); fs.copyFileSync(r.path, to); return to; };
     // (Both in mpv's «subtitles» mode — the same conversion of the frame —, the second with the subtitle hidden.)
-    const withP = await sh('with'); await ev(() => window.kurokawaTools.mpvCommand({ args: ['set', 'sub-visibility', 'no'] })); await sleep(800);
+    const withP = await sh('with'); await ev(() => window.kurokawaTools.mpvSet({ name: 'sub-visibility', value: 'no' })); await sleep(800);
     const withoutP = await sh('without');
-    await ev(() => window.kurokawaTools.mpvCommand({ args: ['set', 'sub-visibility', 'yes'] }));
+    await ev(() => window.kurokawaTools.mpvSet({ name: 'sub-visibility', value: 'yes' }));
     const snap = fs.mkdtempSync(path.join(os.tmpdir(), `kt-pixfonts-${tag}-`)); for (const f of mpvFontFiles()) fs.copyFileSync(path.join(MPVFONTS, f), path.join(snap, f));
     let style = () => '';
     if (o.plain) {

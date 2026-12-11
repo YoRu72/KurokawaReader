@@ -38,6 +38,9 @@ public class MainActivity extends BridgeActivity {
         catchCrashes(getApplicationContext());
         noteLastExit(getApplicationContext());
         registerPlugin(KtPlugin.class);
+        // (A debug build only — the Android drive's test APK, preflight.yml «androdrive» —: its page open to DevTools, so a
+        // driver can steer it over adb. A release is never debuggable, so this never runs there.)
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) { try { android.webkit.WebView.setWebContentsDebuggingEnabled(true); } catch (Throwable ignored) {} }
         super.onCreate(savedInstanceState);
         // The page's renderer ending (a crash or Android reclaiming its memory) would take the whole app with it:
         // written down, and the page loaded again instead.
