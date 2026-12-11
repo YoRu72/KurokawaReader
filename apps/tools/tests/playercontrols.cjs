@@ -6,7 +6,7 @@ const esbuild = require('esbuild'); const path = require('node:path');
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x))); if (!c) fails++; };
 const store = new Map(); global.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
 global.window = global; global.document = { documentElement: { classList: { contains: () => false }, lang: 'en', dir: 'ltr' }, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] }; global.navigator = global.navigator ?? {};
-const load = (f) => { const o = esbuild.buildSync({ entryPoints: [path.join(__dirname, '..', f)], bundle: true, write: false, format: 'cjs', platform: 'node', loader: { '.css': 'empty' } }); const m = {}; new Function('module', 'exports', 'require', o.outputFiles[0].text)(m, m.exports = {}, require); return m.exports; };
+const load = (f) => { const o = esbuild.buildSync({ entryPoints: [path.join(__dirname, '..', f)], bundle: true, write: false, format: 'cjs', platform: 'node', loader: { '.css': 'empty', '.woff2': 'empty', '.ttf': 'empty' } }); const m = {}; new Function('module', 'exports', 'require', o.outputFiles[0].text)(m, m.exports = {}, require); return m.exports; };
 const C = load('src/player/controls.ts'); const P = load('src/player/prefs.ts');
 const D = P.DEFAULT_PREFS;
 // ---- the bar
@@ -38,7 +38,7 @@ const api = new Proxy({ src: { name: 'Show' }, video: { currentTime: 12 }, mpv: 
   framePad: () => st.pad, frameStripOn: () => false, chapters: () => [], canPip: () => false, statsOn: () => false, sleepOn: () => false,
 }, { get: (o, k) => (k in o ? o[k] : (...a) => { calls.push(`${String(k)}${a.length ? ':' + a.filter((x) => x !== undefined).join(',') : ''}`); }) });
 const T = C.toolControls(api); const by = (id) => T.find((x) => x.id === id);
-ok('every tool once', new Set(T.map((x) => x.id)).size === T.length && T.length === 31, T.length);
+ok('every tool once', new Set(T.map((x) => x.id)).size === T.length && T.length === 32, T.length);
 ok('every bar default is a tool', D.bar.every((id) => by(id)) && (D.topTools ?? []).every((id) => by(id)));
 ok('chips: speed, Fit, +85, A/B read what they set', by('speed').chip.text() === '1.5×' && by('aspect').chip.text() === 'Fit' && by('skip').chip.text() === `+${D.skipAmount}` && by('ab').chip.text() === 'A/B');
 calls.length = 0; by('repeat').run(); ok('repeat: off → one, said, redrawn', st.repeat === 'one' && /^flash:./.test(calls[0]) && calls[1] === 'redraw' && calls.length === 2, calls);
@@ -50,4 +50,5 @@ calls.length = 0; by('shot').run(); ok('camera: the shot pad', calls.join() === 
 ok('held: Frames/A-B the chooser anywhere; camera and A/B only on a bar', !!by('frames').hold && !!by('shot').barHold && !!by('ab').barHold && !by('shot').hold);
 ok('tooltips name the keys of the camera, scissors and Capture', by('shot').keyId === 'savePicture' && by('cut').keyId === 'clipMark' && by('capture').keyId === 'captureScenes');
 ok('PiP only where it works', by('pip').show() === false);
+ok('download: only for an online video (a link, not a task, not a file on the disk)', by('download').show() === false && C.toolControls({ ...api, src: { name: 'S', origin: { url: 'https://x.test/v' } } }).find((x) => x.id === 'download').show() === true && C.toolControls({ ...api, src: { name: 'S', origin: { url: 'https://x.test/v' }, localPath: '/v.mkv' } }).find((x) => x.id === 'download').show() === false);
 console.log(fails ? `${fails} failed` : 'all ok'); process.exit(fails ? 1 : 0);
