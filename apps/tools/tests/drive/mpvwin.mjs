@@ -373,16 +373,23 @@ async function display() {
       return { shot: s.file, note: c.note };
     }, false);
   } else record('resolution change while playing', null, 'no other mode offered: ' + modes.modes.join(' '), '', false);
-  await step('display scaling 150 % while playing (SPI_SETLOGICALDPIOVERRIDE)', async () => {
-    const before = (await geom()).top.dpi;
-    let got = before; let steps = 0;
-    for (steps = 1; steps <= 4 && got < 144; steps++) { await win({ op: 'scale', steps }); await sleep(3500); got = (await geom()).top.dpi; }
-    const c = await placeCheck(); const s = await shot('scale-' + got, { centre: inner(c.want, 0.4) });
-    await win({ op: 'scale', steps: 0 }).catch(() => {}); await sleep(2500);
-    must(got > before, `the window's dpi stayed ${before} (no live scaling on this machine)`);
-    must(c.ok, c.note); must(picture(s.regions.centre), 'flat picture');
-    return { shot: s.file, note: `window dpi ${before} → ${got}; ${c.note}` };
-  }, false);
+  // (Each step a few moves and sizes of the main window at once, each answered by mpv sizing its child to the whole
+  // client area — win.rs install_hold_hook: the child must end on the page's rectangle every time.)
+  await step('display scaling 125 / 150 / 175 % while playing (SPI_SETLOGICALDPIOVERRIDE)', async () => {
+    const before = (await geom()).top.dpi; const seen = []; let file = ''; let bad = '';
+    try {
+      for (const steps of [1, 2, 3]) {
+        await win({ op: 'scale', steps }); await sleep(3500);
+        const c = (await until(async () => { const r = await placeCheck(); return r.ok ? r : null; }, 3000)) || (await placeCheck());
+        const dpi = c.g.top.dpi; seen.push(`${dpi}: ${c.ok ? 'ok' : 'OFF ' + c.off}`);
+        if (dpi === 144) { const s = await shot('scale-' + dpi, { centre: inner(c.want, 0.4) }); file = s.file; if (!picture(s.regions.centre)) bad ||= `flat picture at dpi ${dpi}`; }
+        if (!c.ok) bad ||= `dpi ${dpi}: ${c.note}; client ${JSON.stringify(c.g.top.client)}`;
+      }
+    } finally { await win({ op: 'scale', steps: 0 }).catch(() => {}); await sleep(2500); }
+    must(seen.some((x) => x.startsWith('144:')), `the window's dpi never reached 144 from ${before} (${seen.join(', ')}; no live scaling on this machine?)`);
+    must(!bad, bad);
+    return { shot: file, note: `window dpi ${before} → ${seen.join(', ')}` };
+  });
   if (pick) { await win({ op: 'res', w: cw, h: ch }).catch(() => {}); await sleep(2500); }
 }
 

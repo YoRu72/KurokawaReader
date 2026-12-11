@@ -1,7 +1,7 @@
 // mpvwin.rs's window on Windows: mpv's child window of the main window (HWND) under WebView2, input passed through,
 // WebView2's background made transparent while it plays, the main window's erase guard.
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use kt_core::mpvrules::{self as rules, MpvGeometry};
@@ -144,6 +144,7 @@ pub fn set_monitor_advanced_color(hmon_raw: isize, enable: bool) -> bool {
 
 /// The child's last placement forgotten (mpv closed).
 pub fn reset_position() {
+    PLACED_CHILD.store(0, Ordering::Relaxed);
     if let Ok(mut guard) = POS_LAST_RECT.lock() {
         *guard = None;
     }
@@ -308,6 +309,7 @@ pub fn install_erase_guard(app: &AppHandle) {
             ERASE_GUARD.store(false, Ordering::SeqCst);
         }
         eprintln!("[kt::mpv] erase guard installed: {}", ok);
+        install_hold_hook();
     });
     if res.is_err() {
         ERASE_GUARD.store(false, Ordering::SeqCst);
@@ -338,6 +340,86 @@ unsafe extern "system" fn mpv_subclass_proc(
 
 static POS_LAST_COUNT: AtomicUsize = AtomicUsize::new(usize::MAX);
 static POS_LAST_RECT: Mutex<Option<(isize, i32, i32, u32, u32)>> = Mutex::new(None);
+/// The mpv child last placed on the page's rectangle, and the window it was placed in (0: none — closed, floating).
+static PLACED_CHILD: AtomicIsize = AtomicIsize::new(0);
+static PLACED_PARENT: AtomicIsize = AtomicIsize::new(0);
+static HOLD_HOOK: AtomicBool = AtomicBool::new(false);
+static HOLD_LOGGED: AtomicUsize = AtomicUsize::new(0);
+
+/// Once, on the main window's thread: mpv's child held on the page's rectangle. mpv (w32_common.c resize_child_win)
+/// answers every WM_WINDOWPOSCHANGED of its parent by sizing its child to the parent's whole client area at (0, 0) —
+/// asynchronously (SWP_ASYNCWINDOWPOS, run by mpv's own thread whenever it next reads its queue), so it can land after
+/// this shell's placement and after the page's own; a scaling change (several moves and sizes of the main window at
+/// once) left the picture over the whole client area, the top bar included. Each move of that child is seen here and,
+/// when it is not where it was placed, it is put back.
+fn install_hold_hook() {
+    use windows::Win32::UI::Accessibility::SetWinEventHook;
+    use windows::Win32::UI::WindowsAndMessaging::{EVENT_OBJECT_LOCATIONCHANGE, WINEVENT_OUTOFCONTEXT};
+    if HOLD_HOOK.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let hook = unsafe { SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, None, Some(hold_hook_proc), std::process::id(), 0, WINEVENT_OUTOFCONTEXT) };
+    let ok = !hook.0.is_null();
+    if !ok {
+        HOLD_HOOK.store(false, Ordering::SeqCst);
+    }
+    eprintln!("[kt::mpv] placement hold installed: {}", ok);
+}
+
+unsafe extern "system" fn hold_hook_proc(
+    _hook: windows::Win32::UI::Accessibility::HWINEVENTHOOK,
+    event: u32,
+    hwnd: windows::Win32::Foundation::HWND,
+    idobject: i32,
+    idchild: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    use windows::Win32::UI::WindowsAndMessaging::{CHILDID_SELF, EVENT_OBJECT_LOCATIONCHANGE, OBJID_WINDOW};
+    if event != EVENT_OBJECT_LOCATIONCHANGE || idobject != OBJID_WINDOW.0 || idchild != CHILDID_SELF as i32 || hwnd.0.is_null() {
+        return;
+    }
+    let child = hwnd.0 as isize;
+    if child != PLACED_CHILD.load(Ordering::Relaxed) {
+        return;
+    }
+    hold_place(child);
+}
+
+/// The child put back on its last placement if something else (mpv) moved it — only while it is still in the window
+/// it was placed in.
+fn hold_place(child: isize) {
+    use windows::Win32::Foundation::{HWND, POINT, RECT};
+    use windows::Win32::Graphics::Gdi::ScreenToClient;
+    use windows::Win32::UI::WindowsAndMessaging::{GetParent, GetWindowRect, SetWindowPos, HWND_BOTTOM, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE};
+    let Some((placed, x, y, w, h)) = POS_LAST_RECT.lock().ok().and_then(|g| *g) else {
+        return;
+    };
+    let parent = PLACED_PARENT.load(Ordering::Relaxed);
+    let target = HWND(child as *mut c_void);
+    if placed != child || parent == 0 || unsafe { GetParent(target) }.map(|p| p.0 as isize).unwrap_or(0) != parent {
+        return;
+    }
+    let mut r = RECT::default();
+    if unsafe { GetWindowRect(target, &mut r) }.is_err() {
+        return;
+    }
+    let mut origin = POINT { x: r.left, y: r.top };
+    if !unsafe { ScreenToClient(HWND(parent as *mut c_void), &mut origin) }.as_bool() {
+        return;
+    }
+    let now = (origin.x, origin.y, (r.right - r.left) as u32, (r.bottom - r.top) as u32);
+    if now == (x, y, w, h) {
+        return;
+    }
+    if HOLD_LOGGED.fetch_add(1, Ordering::Relaxed) < 40 {
+        eprintln!("[kt::mpv] mpv moved its window to x={} y={} w={} h={}: put back on x={} y={} w={} h={}", now.0, now.1, now.2, now.3, x, y, w, h);
+    }
+    // (Queued to mpv's thread behind mpv's own move, never waiting on it here.)
+    unsafe {
+        let _ = SetWindowPos(target, Some(HWND_BOTTOM), x, y, w as i32, h as i32, SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    }
+}
 
 /// mpv's child window(s) of the main window: class «mpv» (or «mpv …»), or no class and mpv's title.
 fn find_mpv_children(parent: isize) -> (Vec<isize>, Vec<(isize, String, String)>) {
@@ -429,6 +511,8 @@ pub fn position_embedded_mpv_child(app: &AppHandle, css: Option<MpvGeometry>) ->
         Err(_) => None,
     };
     let first_position = prev_rect.map(|r| r.0) != Some(first);
+    PLACED_PARENT.store(parent, Ordering::Relaxed);
+    PLACED_CHILD.store(first, Ordering::Relaxed);
     let target = HWND(first as *mut c_void);
     unsafe {
         if first_position {
