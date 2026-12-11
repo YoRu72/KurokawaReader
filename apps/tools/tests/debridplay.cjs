@@ -2,7 +2,8 @@
 // stand-in services and no network: a link too small to be the video refused and the next service tried; a stream
 // not checked yet asked about first; the list's first two cached links prepared (one at a time per service, a request
 // under way shared, six a minute), a prepared link used and a bad one let go; Watch now's cached hash going to the
-// HTTP player, a refused key said and peer to peer taken, an uncached one or the setting off peer to peer at once.
+// HTTP player, a refused key said and peer to peer taken, an uncached one or the setting off peer to peer at once;
+// a stream already downloaded played from the disk first (its file), one still downloading not.
 const path = require('node:path'); const esb = require('esbuild'); const SRC = path.join(__dirname, '..', 'src');
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const DEBRID = `export const magnetFromHash = (h) => 'magnet:?xt=urn:btih:' + h; export const debridServices = async () => globalThis.__services; export const debridMessage = (service, r) => 'msg:' + service + ':' + r.code;`;
@@ -11,10 +12,10 @@ const STUBS = {
   'ui/dom': `export const toast = (m, kind) => globalThis.__toasts.push([m, kind]);`,
   i18n: `export const t = (k, v) => k + (v ? JSON.stringify(v) : ''); export const localDigits = (n) => String(n);`,
   settings: `export const getSettings = () => ({ playerWith: 'app' });`,
-  engine: `export const getEngine = () => ({ streamUrl: 'x' });`,
+  engine: `export const getEngine = () => ({ streamUrl: 'x', list: async () => globalThis.__tasks ?? [] });`,
   'anime/stream': `export const playableUrl = async () => '';`,
   'streams/gather': `export const gather = async () => { throw new Error('no gather here'); };`,
-  'views/player': `export const canPlayExternally = () => false; export const openPlayer = async (...a) => { globalThis.__players.push(a); };`,
+  'views/player': `export const canPlayExternally = () => false; export const openPlayer = async (...a) => { globalThis.__players.push(a); }; export const playTaskFile = async (...a) => { globalThis.__local.push(a); };`,
   'player/starting': `export const openStart = (o) => { const s = { lines: [], closed: false, cancelled: false, status(x) { s.lines.push(x); }, close() { s.closed = true; }, fail() {}, handover() {} }; globalThis.__starts.push(s); return s; };`,
   'streams/pick': `export const pickPrefs = () => globalThis.__prefs; export const lastLinkKey = () => 'k'; export const saveLastLink = () => {}; export const saveBinge = () => {}; export const fallbackActive = () => false;
     export const isEffectivelyEnabled = () => false; export const effectivePrefs = (p) => p; export const pickStream = async () => ({}); export const lastLink = () => null; export const dropLastLink = () => {}; export const bingeOf = () => null; export class FallbackRun {} export const nextCandidate = async () => null; export const UNLIMITED = 999; export const HARD_TIMEOUT_MS = 1;`,
@@ -102,6 +103,17 @@ const svc = (id, o = {}) => {
   globalThis.__prefs = { streamDebridCached: true }; globalThis.__services = [];
   wt = w(); await M.play(wt, item(H(24), { torbox: true }), globalThis.__prefs, { auto: false, session: null });
   ok('no service with a key: peer to peer', wt.torrents.length === 1 && globalThis.__starts.length === starts);
+
+  // ---------- already downloaded ----------
+  globalThis.__local = []; a = svc('torbox', { holds: [H(25)] }); globalThis.__services = [a];
+  const task = (h, state, o = {}) => ({ id: 'x' + h.slice(-2), state, done: state === 'done' ? 10 : 5, total: 10, source: { magnet: 'magnet:?xt=urn:btih:' + h }, files: [{ index: 0, path: 'a/Show.S01E01.mkv', priority: 1 }, { index: 3, path: 'a/Show.S01E02.mkv', priority: 1 }], meta: { season: 1, episode: 2, ...o } });
+  globalThis.__tasks = [task(H(25), 'done', { fileIdx: 3 })];
+  wt = w(); await M.play(wt, { ...item(H(25)), fileIdx: 3 }, globalThis.__prefs, { auto: false, session: null });
+  ok('a stream already downloaded: its file from the disk, no service, no peer', globalThis.__local.length === 1 && globalThis.__local[0][1] === 3 && a.checks.length === 0 && wt.torrents.length === 0, globalThis.__local.map((x) => x[1]));
+  globalThis.__tasks = [task(H(25), 'downloading', { fileIdx: 3 })];
+  wt = w(); await M.play(wt, { ...item(H(25)), fileIdx: 3 }, globalThis.__prefs, { auto: false, session: null });
+  ok('… one still downloading: played as before (through the service)', globalThis.__local.length === 1 && globalThis.__players.length === 1, globalThis.__players.length);
+  globalThis.__players = []; globalThis.__tasks = [];
 
   // ---------- the list ----------
   a = svc('torbox'); globalThis.__services = [a];

@@ -4,7 +4,8 @@
 // within the start-up time) gives way to the next one after it, from where it would have started, as many times as
 // set; a message names the source it moved to; Back stops it; the user's own choice is never replaced. A torrent
 // cached on a debrid service plays from the service's link (./resolve.ts); not cached, or the service failing, peer
-// to peer as before — a refused key, an account not premium or too many requests said.
+// to peer as before — a refused key, an account not premium or too many requests said. A stream already downloaded
+// plays from the disk first.
 import { toast } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { getSettings } from '../settings';
@@ -104,10 +105,17 @@ export async function play(w: WatchTarget, s: StreamItem, prefs: PickPrefs = pic
   let run = o.run; const active = o.auto && fallbackActive(prefs, external());
   if (active && !run) { run = new FallbackRun(prefs.streamAutoPlayFallbackMaxSources); run.mark(s, false); }
   const startup: Startup | undefined = active && run ? { ms: prefs.streamAutoPlayFallbackStartupTimeoutSeconds * 1000, fail: (why) => failOver(w, s, prefs, run!, o.session, why) } : undefined;
+  // (Already downloaded: the file from the disk, before any service or peer is asked — ./localFirst.ts.)
+  const local = s.url || s.infoHash ? await localDone(w, s) : null;
+  if (local) { const { playTaskFile } = await import('../views/player'); await playTaskFile(local.task, local.fileIndex, startup ? { startup } : {}); return; }
   if (s.url) await playUrl(w, s, startup);
   else if (s.infoHash) await playHash(w, s, startup);
   else { toast(t('streamCantPlay'), 'error'); w.list(); }
 }
+const localDone = async (w: WatchTarget, s: StreamItem) => {
+  const tasks = await Promise.resolve().then(() => getEngine().list()).catch(() => [] as Task[]);
+  return tasks.length ? (await import('./localFirst')).completedFor(tasks, s, { season: w.season, episode: w.episode }) : null;
+};
 /** The next stream after a failed one, or the end: its last link forgotten and the reason shown. */
 function failOver(w: WatchTarget, failed: StreamItem, prefs: PickPrefs, run: FallbackRun, session: Session | null, why: string): boolean {
   if (run.left <= 0 || run.cancelled) { dropLastLink(lastKeyFor(w)); return false; }

@@ -5067,4 +5067,9 @@ export const ko: Partial<Strings> = {
   // (D7 download through debrid)
   dlViaDebrid: "{service}에서 내려받는 중",
   // (/D7 download through debrid)
+  // (D8 stream list download state)
+  relQueued: "대기 중",
+  relDownloading: "내려받는 중 {p}",
+  relDownloaded: "내려받음",
+  // (/D8 stream list download state)
 };

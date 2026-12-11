@@ -6,6 +6,8 @@
 // download. P15: each source's group folds shut by its head (kept for that source); the filters — the sources, the
 // quality, the size, the language — one row (a phone's scrolls sideways, a computer's sits inline), with the order of
 // the rows (kept); and, when this title was part watched, «Resume from 12:34» on top, playing the stream used last.
+// A row already among the downloads says so (queued, downloading 42 %, downloaded — kept up as the engine changes);
+// tapping a downloaded one plays the file from the disk (src/streams/localFirst.ts, Harbor's stremio-layout.tsx).
 import { h, icon, iconButton, toast, openSheet, onLongPress, pickButton, fadeEdges } from '../ui/dom';
 import { t, localDigits, formatBytes } from '../i18n';
 import { fmtTime } from '../player/source';
@@ -16,6 +18,9 @@ import { gather, type Target, type Session, type Group } from '../streams/gather
 import { sizeBadge, playbackId, type StreamItem } from '../streams/parse';
 import { cachedBadge, cachedOn } from '../streams/cached';
 import { DEBRID_NAMES } from '../debrid';
+import { getEngine } from '../engine';
+import type { Task } from '../engine/types';
+import { streamDl, completedFor } from '../streams/localFirst';
 
 export interface StreamListOpts {
   title: string; target: Target;
@@ -91,14 +96,26 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     const what = names.length ? t('tvCachedOn', { service: names.join(', ') }) : t('tvCached');
     el.append(h('span', { class: `rel-tag t-cached${b.checked ? ' checked' : ''}`, role: 'img', title: what, 'aria-label': what, dir: 'ltr' }, (b.short[0] ?? '✓') + (b.short.length > 1 ? '+' : '')));
   };
+  // (Its download: a tag at the end of the row's tags, put in place as the engine changes.)
+  let tasks: Task[] = []; const hint = o.target.kind === 'title' ? { season: o.target.season, episode: o.target.episode } : undefined;
+  const dls = new Map<StreamItem, HTMLElement>();
+  const setDl = (el: HTMLElement, s: StreamItem) => {
+    const d = streamDl(tasks, s, hint); const text = d.kind === 'done' ? t('relDownloaded') : d.kind === 'downloading' ? t('relDownloading', { p: `${localDigits(d.pct)}%` }) : d.kind === 'queued' || d.kind === 'paused' ? t('relQueued') : '';
+    if (el.textContent === text) return; el.textContent = text; el.hidden = !text; el.className = `rel-tag t-dl k-${d.kind}`;
+  };
+  const dlTag = (s: StreamItem) => { const el = h('span', { class: 'rel-tag t-dl' }); el.hidden = true; setDl(el, s); dls.set(s, el); return el; };
+  const offEng = getEngine().onChange((ts) => { tasks = ts; for (const [s, el] of dls) if (el.isConnected) setDl(el, s); else dls.delete(s); });
+  void getEngine().list().then((ts) => { tasks = ts; for (const [s, el] of dls) setDl(el, s); }).catch(() => undefined);
+  /** A downloaded row played from the disk; false when it is not downloaded. */
+  const playLocal = (s: StreamItem): boolean => { const c = completedFor(tasks, s, hint); if (!c) return false; sh.close(); void import('./player').then((P) => P.playTaskFile(c.task, c.fileIndex)); return true; };
   const lead = (s: StreamItem) => { const el = h('span', { class: 'stream-lead' }, icon(s.url ? 'link' : 'magnet')); setCached(el, s); leads.set(s, el); return el; };
   const row = (s: StreamItem) => {
     const last = !!lastId && playbackId(s) === lastId;
     const label = s.release.title || s.title || s.name || s.sourceName;
     const sub = [s.name && s.name !== label ? s.name.replace(/\s+/g, ' ') : '', name({ kind: s.sourceKind, name: s.sourceName } as Group), (s.release as { languages?: string }).languages ?? ''].filter(Boolean).join(' · ');
-    const main = h('button', { type: 'button', class: 'result-row' + (last ? ' last-used' : ''), onclick: () => void add(s, !s.url && o.canPick()) },
+    const main = h('button', { type: 'button', class: 'result-row' + (last ? ' last-used' : ''), onclick: () => { if (!playLocal(s)) void add(s, !s.url && o.canPick()); } },
       lead(s), h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, label),
-        h('span', { class: 'rel-tags', dir: 'ltr' }, ...badges(s), ...(last ? [h('span', { class: 'rel-tag t-last' }, o.last?.pct ? t('streamLastPct', { p: localDigits(o.last.pct) }) : t('streamLast'))] : [])),
+        h('span', { class: 'rel-tags', dir: 'ltr' }, ...badges(s), ...(last ? [h('span', { class: 'rel-tag t-last' }, o.last?.pct ? t('streamLastPct', { p: localDigits(o.last.pct) }) : t('streamLast'))] : []), dlTag(s)),
         h('small', { class: 'src' }, sub)));
     onLongPress(main, (ev) => menu(s, ev));
     const play = iconButton('play', t('play'), () => { sh.close(); o.onPlay(s); }); play.classList.add('result-play');
@@ -116,7 +133,7 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     if (s.url || s.infoHash) item('download', t('download'), () => void add(s, false));
   };
   const draw = () => {
-    leads.clear();
+    leads.clear(); dls.clear();
     const groups = [...(session?.groups ?? []), ...extra];
     srcChips.replaceChildren(...(groups.length > 1 ? [h('button', { type: 'button', class: 'chip small' + (!only ? ' on' : ''), onclick: () => { only = ''; draw(); } }, t('streamAllSources')),
       ...groups.map((g) => h('button', { type: 'button', class: 'chip small' + (only === g.id ? ' on' : '') + (g.state === 'failed' ? ' failed' : ''), onclick: () => { only = only === g.id ? '' : g.id; draw(); } }, name(g)))] : []));
@@ -156,6 +173,6 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     catch (e) { list.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); }
   }
   void load(false);
-  const obs = new MutationObserver(() => { if (!sh.el.isConnected) { off?.(); obs.disconnect(); } }); obs.observe(document.body, { childList: true });
+  const obs = new MutationObserver(() => { if (!sh.el.isConnected) { off?.(); offEng(); obs.disconnect(); } }); obs.observe(document.body, { childList: true });
   return { el: sh.el, close: sh.close, addGroup: (g) => { const i = extra.findIndex((x) => x.id === g.id); if (i >= 0) extra[i] = g; else extra.push(g); draw(); }, setNote: (text) => { note.textContent = text; }, session: () => session };
 }

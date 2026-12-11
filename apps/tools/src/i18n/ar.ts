@@ -6130,4 +6130,9 @@ export const ar: Partial<Strings> = {
   // (D7 download through debrid)
   dlViaDebrid: "يُنزَّل من {service}",
   // (/D7 download through debrid)
+  // (D8 stream list download state)
+  relQueued: "في الانتظار",
+  relDownloading: "يُنزَّل {p}",
+  relDownloaded: "مُنزَّل",
+  // (/D8 stream list download state)
 };
