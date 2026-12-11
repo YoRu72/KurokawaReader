@@ -1024,6 +1024,8 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-chap { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 72%; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); color: #fff; font: 500 13px var(--font-ui); cursor: pointer; }
 .kt-chap[hidden] { display: none; }
 .kt-bottom.kt-phc { padding-inline: 10px; } .kt-bottom.kt-phc .kt-custom:empty { display: none; } .kt-bottom.kt-phc .kt-ph-grid { margin-inline-start: auto; }
+/* (The bar's icon tools sit at the end, beside the grid and the screen turn; a chip — the speed — stays by the lock.) */
+.kt-bottom.kt-phc .kt-row.buttons > .kt-tools { flex: 1 1 auto; min-width: 0; } .kt-bottom.kt-phc .kt-row.buttons > .kt-tools > .icon-btn:not(.icon-btn ~ .icon-btn) { margin-inline-start: auto; }
 .kt-bottom.kt-phc .kt-row.buttons .kt-chip { min-width: 56px; padding: 0 8px; }
 .kt-bottom.kt-phc .kt-chip:not(.on) { background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); }
 .kt-chap svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
