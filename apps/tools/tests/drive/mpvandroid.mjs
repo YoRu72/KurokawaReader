@@ -212,10 +212,25 @@ async function calibrate() {
   log(`   calibrated: screen ${g.w}×${g.h}, dpr ${dpr}, page at (${cal.x.toFixed(1)}, ${cal.y.toFixed(1)})`);
   return cal;
 }
-async function ensureCal() { const g = grab(); if (!cal || cal.w !== g.w || cal.h !== g.h) await calibrate(); return cal; }
+/** The calibration's key: the screen's size and the page's (the player's full screen moves the page). */
+const calKey = async () => { const g = grab(); const v = await ev(() => [innerWidth, innerHeight, document.documentElement.classList.contains('kt-mpv-on')]); return `${g.w}x${g.h}/${v.join('/')}`; };
+async function ensureCal() { const k = await calKey(); if (!cal || cal.key !== k) { await calibrate(); cal.key = await calKey(); } return cal; }
 const toScreen = (r) => ({ x: cal.x + r.left * cal.dpr, y: cal.y + r.top * cal.dpr, w: r.width * cal.dpr, h: r.height * cal.dpr });
 const cssRect = (sel) => ev((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return r.width || r.height ? { left: r.left, top: r.top, width: r.width, height: r.height } : null; }, sel);
-async function tapSel(sel) { await ensureCal(); const r = await cssRect(sel); must(r, 'nothing to tap: ' + sel); const s = toScreen(r); tap(s.x + s.w / 2, s.y + s.h / 2); return s; }
+async function tapSel(sel) {
+  await ensureCal(); const r = await cssRect(sel); must(r, 'nothing to tap: ' + sel);
+  // (What the page has under that point, said in the log when it is not the element meant.)
+  const hit = await ev(([s, x, y]) => { const e = document.elementFromPoint(x, y); const t = document.querySelector(s); return !e ? 'nothing' : t && (t === e || t.contains(e)) ? '' : `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 60)}`; }, [sel, r.left + r.width / 2, r.top + r.height / 2]);
+  if (hit) log(`   tap ${sel}: ${hit} is on top of it`);
+  const s = toScreen(r); tap(s.x + s.w / 2, s.y + s.h / 2); return s;
+}
+/** A tool of the player's: its button in the row, or else in the tools grid (the row's last button) — real taps. */
+async function tapTool(id) {
+  await showControls();
+  if (await cssRect(`.kt-player .kt-row.buttons [data-tool="${id}"]`)) { await tapSel(`.kt-player .kt-row.buttons [data-tool="${id}"]`); return 'the row'; }
+  await tapSel('.kt-player [data-fixed="grid"]'); await page.waitForSelector(`.sheet [data-tool="${id}"]`, { timeout: 8000 }); await sleep(500);
+  await tapSel(`.sheet [data-tool="${id}"]`); return 'the tools grid';
+}
 /** A point of the page (CSS px from the viewport's corner, or a fraction of it when ≤ 1). */
 async function tapAt(fx, fy, double = false) {
   await ensureCal(); const vw = await ev(() => [innerWidth, innerHeight]);
@@ -280,15 +295,18 @@ function rowCheck(i) {
   if (i.caps.length !== 3) bad.push(`${i.caps.length} capsules`);
   const L = by.left?.ids || [], N = by.nav?.ids || [], Rt = by.right?.ids || [];
   if (!(L[0] === 'lock' && L[1] === 'turn' && L.includes('speed'))) bad.push('left capsule ' + L.join('·'));
+  // (The bar's tools that do not fit leave from its end — chrome/phone.ts placeTools —, so only the capsules' order is checked here; what left is told.)
   if (!(N.includes('frames') || N.includes('ab')) || !N.includes('cut')) bad.push('middle capsule ' + N.join('·'));
-  const rr = Rt.filter((x) => x !== 'grid'); if (Rt[Rt.length - 1] !== 'grid' || rr.join('·') !== ['pip', 'aspect', 'shot'].filter((x) => rr.includes(x)).join('·') || rr.length < 2) bad.push('right capsule ' + Rt.join('·'));
+  const rr = Rt.filter((x) => x !== 'grid'); if (Rt[Rt.length - 1] !== 'grid' || rr.join('·') !== ['pip', 'aspect', 'shot'].filter((x) => rr.includes(x)).join('·') || rr.length < 1) bad.push('right capsule ' + Rt.join('·'));
   if (by.left && by.nav && by.right && !(by.left.rect.l < by.nav.rect.l && by.nav.rect.l < by.right.rect.l)) bad.push('capsules not left → middle → right');
   if (!i.seek || i.seek.t < i.row.b - 1) bad.push('the seek row is not below the buttons: ' + JSON.stringify({ row: i.row, seek: i.seek }));
   const out = i.all.filter((b) => b.l < -0.5 || b.t < -0.5 || b.r > i.vw + 0.5 || b.b > i.vh + 0.5); if (out.length) bad.push('outside the screen: ' + out.map((b) => `${b.id} ${JSON.stringify([b.l, b.t, b.r, b.b])}`).join(', '));
   const ys = i.caps.flatMap((c) => [c.rect.t]); if (ys.length && Math.max(...ys) - Math.min(...ys) > 8) bad.push('capsules not on one line');
   return bad;
 }
-const rowNote = (i) => (i ? `${i.vw}×${i.vh}: ${i.caps.map((c) => `[${c.ids.join('·')}]`).join(' ')}; row ${JSON.stringify(i.row)}, seek row ${JSON.stringify(i.seek)}` : 'no row');
+const BAR = ['speed', 'frames', 'cut', 'aspect', 'shot', 'pip'];
+const dropped = (i) => (i ? BAR.filter((id) => !i.caps.some((c) => c.ids.includes(id))) : BAR);
+const rowNote = (i) => (i ? `${i.vw}×${i.vh}: ${i.caps.map((c) => `[${c.ids.join('·')}]`).join(' ')}; not in the row (in the tools grid): ${dropped(i).join(', ') || 'none'}; row ${JSON.stringify(i.row)}, seek row ${JSON.stringify(i.seek)}` : 'no row');
 async function bottomRegion() { await ensureCal(); const r = await cssRect('.kt-player .kt-bottom'); return r ? toScreen(r) : null; }
 
 // ================= the drive =================
@@ -303,6 +321,7 @@ async function main() {
     return { shot: s.file, note: `${await ev(() => location.href)}; navigation ${nav.join(' · ')}; screen ${s.w}×${s.h}, dpr ${cal.dpr}` };
   });
   if (!page) return;
+  windows('home');
   await step('1b mpv in the APK (mpvAvailable: bundled)', async () => {
     const av = await ev(() => window.Capacitor.Plugins.KurokawaTools.mpvAvailable()); must(av && av.available, JSON.stringify(av));
     return { note: JSON.stringify(av) + '; ' + adbRaw(['shell', `pm dump ${PKG} | grep -m1 -E 'primaryCpuAbi|nativeLibraryDir'`]).stdout.trim() };
@@ -317,6 +336,7 @@ async function main() {
     must(picture(s.regions.centre), 'the middle of the picture is flat: ' + brief(s.regions.centre));
     return { shot: s.file, note: `time-pos ${t1.toFixed(2)} → ${t2.toFixed(2)}; duration ${await get('duration')}; picture ${JSON.stringify(Object.fromEntries(Object.entries(pr).map(([k, v]) => [k, Math.round(v)])))}: ${brief(s.regions.centre)}` };
   });
+  windows('player');
   if (opened.ok === false) { await diagnose(); return; }
 
   // 3. engine facts
@@ -362,6 +382,7 @@ async function main() {
     const i = await rowInfo(); const reg = await bottomRegion(); const s = await shot('row-upright', {}, reg ? { x: 0, y: reg.y - 10, w: cal.w, h: reg.h + 20 } : null);
     fs.writeFileSync(path.join(OUT, 'row-upright.json'), JSON.stringify(i, null, 1));
     const bad = rowCheck(i); must(i && i.vh > i.vw, 'not upright: ' + (i && `${i.vw}×${i.vh}`)); must(!bad.length, bad.join('; '));
+    record('5a′ every default bar tool in the row upright (else it waits in the tools grid)', !dropped(i).length, `not in the row at ${i.vw} px: ${dropped(i).join(', ') || 'none'}`, '', false);
     return { shot: s.file, note: rowNote(i) };
   });
   await step('5b turned sideways with the row\'s turn button (real tap): the same row, nothing off the screen; turned back', async () => {
@@ -384,21 +405,22 @@ async function main() {
   await step('7 subtitles: test.ass (Arabic + Latin) drawn by mpv — libass\'s fontselect lines, sub-fonts-dir, the app\'s seeded fonts', async () => {
     await setPause(false);
     let how = 'loaded with the video';
+    const n0 = MPVLOG.length;
     if (!/Hello/.test((await get('sub-text')) || '')) { how = 'added (the player\'s addSub)'; await ev((p) => document.querySelector('.kt-mpv-video')._mpv.addSub(p, 'test.ass'), `${DIR}/test.ass`); }
     const txt = await until(async () => { const v = await get('sub-text'); return /Hello/.test(v || '') ? v : null; }, 10000);
     await sleep(2500); await pullLog();
-    const sel = MPVLOG.filter((l) => /fontselect/.test(l)); const dir = await get('sub-fonts-dir'); const files = subfonts();
+    const sel = MPVLOG.slice(n0).filter((l) => /fontselect/.test(l)); const dir = await get('sub-fonts-dir'); const files = subfonts();
     await hideControls(); const pr = await pictureRect(); const s = await shot('subtitle', { lower: { x: pr.x + pr.w * 0.05, y: pr.y + pr.h * 0.7, w: pr.w * 0.9, h: pr.h * 0.28 } }, { x: pr.x, y: pr.y + pr.h * 0.55, w: pr.w, h: pr.h * 0.45 });
     fs.writeFileSync(path.join(OUT, 'subtitle-proof.txt'), [`sub-text: ${txt}`, `sub-fonts-dir: ${dir}`, `files/subfonts: ${files.join(', ')}`, ...sel].join('\n') + '\n');
     must(txt, 'sub-text ' + JSON.stringify(await get('sub-text'))); must(sel.length, 'no fontselect line from libass in mpv\'s log (' + MPVLOG.length + ' lines heard)');
-    must(/files\/subfonts$/.test(dir || ''), 'sub-fonts-dir ' + dir); must(files.includes('kt-KTSeedProbe.ttf'), 'the APK\'s font (assets/fonts/KTSeedProbe.ttf) not seeded: ' + files.join(', '));
+    must(/files\/subfonts\/?$/.test(dir || ''), 'sub-fonts-dir ' + dir); must(files.includes('kt-KTSeedProbe.ttf'), 'the APK\'s font (assets/fonts/KTSeedProbe.ttf) not seeded: ' + files.join(', '));
     return { shot: s.file, note: `${how}; sub-text ${JSON.stringify(txt)}; ${sel.slice(0, 3).join(' / ')}; sub-fonts-dir ${dir}; subfonts ${files.join(', ')}; lower third ${brief(s.regions.lower)}` };
   });
 
   // 9. a frame saved with the camera button
   await step('9 save a frame (the row\'s camera, real tap) → a picture under Pictures/Kurokawa', async () => {
     const pics = () => sh('find /sdcard/Pictures/Kurokawa -type f 2>/dev/null').split('\n').filter(Boolean); const before = new Set(pics());
-    await showControls(); await tapSel('.kt-player .kt-row.buttons [data-tool="shot"]');
+    const from = await tapTool('shot');
     const got = await until(() => { const n = pics().filter((f) => !before.has(f)); return n.length ? n : null; }, 15000);
     const s = await shot('frame-saved'); const toasts = await takeToasts();
     must(got, 'no new file in /sdcard/Pictures/Kurokawa; toasts ' + JSON.stringify(toasts));
@@ -406,13 +428,13 @@ async function main() {
     const size = fs.statSync(path.join(OUT, 'saved-frame' + path.extname(f))).size; must(size > 2000, 'tiny file ' + size);
     // (The sheet the camera may open, closed: Back.)
     if (await ev(() => !!document.querySelector('.sheet'))) { key(4); await sleep(800); }
-    return { shot: `${s.file}, saved-frame${path.extname(f)}`, note: `${f} (${size} bytes); toasts ${JSON.stringify(toasts)}` };
+    return { shot: `${s.file}, saved-frame${path.extname(f)}`, note: `from ${from}; ${f} (${size} bytes); toasts ${JSON.stringify(toasts)}` };
   });
 
   // 10. the floating window
   await step('10 floating window (PiP, the row\'s button): Android\'s pinned window plays the picture; back to the app', async () => {
     if (!(await mpvOn())) await openVideo();
-    await showControls(); await tapSel('.kt-player .kt-row.buttons [data-tool="pip"]');
+    const from = await tapTool('pip');
     const pin = await until(() => { const d = sh('dumpsys activity activities'); return /mode=pinned|windowingMode=pinned/.test(d) ? d : null; }, 8000);
     if (!pin) { const s = await shot('pip-refused'); return { ok: null, shot: s.file, note: 'no pinned window on this emulator image (toasts ' + JSON.stringify(await takeToasts()) + ')' }; }
     const i = pin.search(/mode=pinned|windowingMode=pinned/); const m = pin.slice(Math.max(0, i - 1500), i + 3000).match(/Rect\((\d+), (\d+) - (\d+), (\d+)\)/);
@@ -422,7 +444,7 @@ async function main() {
     const on = await mpvOn(); const s2 = await shot('pip-back');
     must(t2 > t1, `time ${t1} → ${t2} in the floating window`); must(back && on, `back in the app: ${!!back}, player on: ${on}`);
     if (box) must(picture(s.regions.pip), 'the floating picture is flat: ' + brief(s.regions.pip));
-    return { shot: `${s.file}, ${s2.file}`, note: `pinned window ${JSON.stringify(box)} — ${box ? brief(s.regions.pip) : 'its bounds not read'}; time ${t1.toFixed(1)} → ${t2.toFixed(1)}` };
+    return { shot: `${s.file}, ${s2.file}`, note: `from ${from}; pinned window ${JSON.stringify(box)} — ${box ? brief(s.regions.pip) : 'its bounds not read'}; time ${t1.toFixed(1)} → ${t2.toFixed(1)}` };
   }, false);
 
   // 12. lock and slide to unlock
@@ -540,8 +562,8 @@ async function fonts() {
   });
   await step('8c a file that is not a font (not-a-font.ttf) refused', async () => {
     const t = await addFile(F('not-a-font.ttf')); const s = await shot('fonts-not-a-font'); const rows = await appFonts(); await closeSheets();
-    must(t.some((x) => /not a font file/.test(x) && /not-a-font\.ttf/.test(x)), 'toasts ' + JSON.stringify(t)); must(rows.length === 1, 'the app\'s fonts: ' + JSON.stringify(rows));
-    return { shot: s.file, note: `toasts ${JSON.stringify(t)}` };
+    must(t.some((x) => /not a font file/.test(x) && /not-a-font\.ttf/.test(x)), 'toasts ' + JSON.stringify(t)); must(rows.filter((r) => /not-a-font/.test(r)).length === 0 && rows.filter((r) => /KT /.test(r)).length === 1, 'the app\'s fonts: ' + JSON.stringify(rows));
+    return { shot: s.file, note: `toasts ${JSON.stringify(t)}; the app's fonts ${JSON.stringify(rows)}` };
   });
   await step('8d the same font again → «Already in the app», still one', async () => {
     const t = await addFile(F('KTDriveTest.ttf')); const s = await shot('fonts-already'); const rows = await appFonts(); await closeSheets();
@@ -561,7 +583,7 @@ async function fonts() {
     } catch (e) {
       way = `the prefs (the sheet's way failed: ${String(e.message || e).split('\n')[0].slice(0, 120)})`;
       await ev(() => { const p = JSON.parse(localStorage.getItem('kt.player') || '{}'); p.subFont = 'KT Drive Test'; localStorage.setItem('kt.player', JSON.stringify(p)); });
-      await closeSheets(); await closePlayer(); await play('plain.mp4', 'video/mp4', 'plain.srt', /Hamburgefonstiv/);
+      await closeSheets(); await closePlayer(); await reload(); await play('plain.mp4', 'video/mp4', 'plain.srt', /Hamburgefonstiv/);
     }
     await closeSheets(); await setPause(false);
     const d = await drawnIn('KT Drive Test'); const sf = await get('sub-font'); const pf = await prefFont(); const files = subfonts(); const s = await subShot('fonts-drive-test-subtitle');
@@ -571,11 +593,12 @@ async function fonts() {
     return { shot: s.file, note: `by ${way}; subtitle ${how}; ${d.lines.filter((l) => l.includes(d.ps)).slice(-1)[0]}; files/subfonts ${files.join(', ')}` };
   });
   await step('8f attached.mkv — «KT Attached Face» from the font attached to the video', async () => {
-    await closePlayer(); const before = new Set(subfonts());
+    await closePlayer(); const before = new Set(subfonts()); await pullLog(); const n0 = MPVLOG.length;
     const how = await play('attached.mkv', 'video/x-matroska', null, /Hamburgefonstiv/); must(how !== 'not shown', 'the subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
     const d = await drawnIn('KT Attached Face'); const added = subfonts().filter((f) => !before.has(f)); const s = await subShot('fonts-attached-subtitle');
-    proof('8f .mkv attachment: KT Attached Face', [...d.lines, `new in files/subfonts: ${added.join(', ') || 'none'}`]);
-    must(d.ok, 'libass did not take KT Attached Face: ' + JSON.stringify(d.lines.slice(-3)));
+    const props = {}; for (const n of ['sub-ass-style-overrides', 'sub-ass-override', 'sub-font', 'sub-fonts-dir', 'embeddedfonts', 'sid', 'current-tracks/sub/codec', 'current-tracks/sub/external', 'track-list/count']) props[n] = await get(n);
+    proof('8f .mkv attachment: KT Attached Face', [JSON.stringify(props), ...MPVLOG.slice(n0), `new in files/subfonts: ${added.join(', ') || 'none'}`]);
+    must(d.ok, `libass did not take KT Attached Face: ${JSON.stringify(MPVLOG.slice(n0).filter((l) => /fontselect/.test(l)).slice(-3))}; ${JSON.stringify(props)}`);
     return { shot: s.file, note: `subtitle ${how}; ${d.lines.filter((l) => l.includes(d.ps))[0]}; new in files/subfonts: ${added.join(', ') || 'none'}` };
   });
   await step('8g «KT Drive Test» removed (the app\'s fonts → bin, the Undo let run out) → kt-KTDriveTest.ttf and its kt-kt-set-* copies gone from files/subfonts, the app\'s own kept, the choice back to the default', async () => {
@@ -602,6 +625,14 @@ async function fonts() {
   });
 }
 
+/** What is on the screen, as Android says it: its windows, the app's view tree, the notifications. */
+function windows(tag) {
+  try {
+    const w = sh('dumpsys window windows').split('\n').filter((l) => /Window #|mFrame=|mAttrs=|ty=|isVisible|mHasSurface=true/.test(l)).join('\n');
+    fs.writeFileSync(path.join(OUT, `windows-${tag}.txt`), [w, '', '== activity top', sh('dumpsys activity top').split('\n').slice(0, 220).join('\n'), '', '== notifications', sh('dumpsys notification --noredact').split('\n').filter((l) => /NotificationRecord|pkg=|importance=|android.title=|android.text=/.test(l)).slice(0, 80).join('\n')].join('\n'));
+    sh('uiautomator dump /sdcard/ui.xml', 30000); adb('pull', '/sdcard/ui.xml', path.join(OUT, `ui-${tag}.xml`));
+  } catch (e) { log('   windows ' + tag + ': ' + e.message); }
+}
 async function diagnose() {
   try { fs.writeFileSync(path.join(OUT, 'diag-activities.txt'), sh('dumpsys activity activities | head -n 120')); } catch { /* none */ }
   try { await pullLog(); } catch { /* none */ }
