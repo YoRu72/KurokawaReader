@@ -43,4 +43,11 @@ ok('steps: outline 1–6 by halves, size 40–250 by 5', L.stepOutline(6, 0.5) =
 ok('size: 720 × 460 at first, clamped 420–920 × 320–720', JSON.stringify(P.clampPanelSize({ width: 2000, height: 100 }, { width: 1920, height: 1080 })) === '{"width":920,"height":320}' && P.DEFAULT_PANEL_SIZE.width === 720);
 ok('size: a small window (1280 × 720) keeps 48 px across and 120 px below', JSON.stringify(P.clampPanelSize({ width: 2000, height: 2000 }, { width: 900, height: 600 })) === '{"width":852,"height":480}');
 ok('keys: arrows 24 px (Shift 48), Home back to the first size, others nothing', P.keySize({ width: 500, height: 400 }, 'ArrowLeft', false).width === 476 && P.keySize({ width: 500, height: 400 }, 'ArrowUp', true).height === 448 && P.keySize({ width: 1, height: 1 }, 'Home', false).width === 720 && P.keySize({ width: 1, height: 1 }, 'a', false) === null);
+// ---- S6/S7 on both engines: the old heard/seen marks gone; Shift+H / Shift+J the live sync's on a phone too; the pill says every delay change
+{ const fs = require('node:fs'); const rd = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'); const sub = rd('player/subtitles.ts'), pl = rd('player/player.ts'), keys = rd('player/keyTable.ts');
+  ok('S6: syncMark and heardAt gone from the player', !/syncMark|heardAt/.test(sub + pl));
+  ok('S6: Shift+H → the line heard now, Shift+J → the guided card, on every engine (no computer-only branch)', /'Shift\+KeyH'/.test(keys) && /'Shift\+KeyJ'/.test(keys) && /case 'syncHeard': void S\.liveKey\('heard'\); break; case 'syncSeen': void S\.liveKey\('open'\);/.test(pl));
+  ok('S6: the phone\'s timing tab opens the guided card', /kt-livesync/.test(sub) && /liveKey\('open'\)/.test(sub));
+  ok('S7: the delay said by the pill alone (no text flash), a phone\'s too', /const sayDelay = \(\) => \{ void import\('\.\/pc\/offsetPill'\)\.then\(\(m\) => m\.showOffsetPill\(root, subDelay\)\); \};/.test(sub) && !/subDelayNow/.test(sub));
+  for (const l of ['en', 'ar', 'ja', 'ko', 'zh']) { const tx = rd(`i18n/${l}.ts`); ok(`${l}: the heard/seen strings gone, live sync named`, !/\b(subSyncHeard|subSyncFirst|subSyncHeardBtn|subSyncSeenBtn|subDelayNow):/.test(tx) && /\bliveSyncHint:/.test(tx)); } }
 console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);

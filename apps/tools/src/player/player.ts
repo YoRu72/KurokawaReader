@@ -742,7 +742,7 @@ export function openPlayer(src: PlayerSource): void {
       case 'chapterNext': case 'chapterPrev': if (!chapters.length) return false; chapterStep(act === 'chapterNext' ? 1 : -1); break;
       case 'nextSub': S.cycleSub(); break; case 'prevSub': S.prevSub(); break; case 'toggleSubs': void S.toggleSubs(); break; case 'nextAudio': cycleAudio(); break; case 'prevAudio': cycleAudio(-1); break; case 'crop': cycleCrop(); break;
       case 'rotate': rotate = ((rotate + 90) % 360) as 0; applyTransform(); flashText(`${localDigits(rotate)}°`); break;
-      case 'subDelayMinus': S.nudgeSub(-0.1); break; case 'subDelayPlus': S.nudgeSub(0.1); break; case 'subDelayMinusFine': S.nudgeSub(-0.05); break; case 'subDelayPlusFine': S.nudgeSub(0.05); break; case 'syncHeard': if (pcUi) void S.liveKey('heard'); else S.syncMark('heard'); break; case 'syncSeen': if (pcUi) void S.liveKey('open'); else S.syncMark('seen'); break;
+      case 'subDelayMinus': S.nudgeSub(-0.1); break; case 'subDelayPlus': S.nudgeSub(0.1); break; case 'subDelayMinusFine': S.nudgeSub(-0.05); break; case 'subDelayPlusFine': S.nudgeSub(0.05); break; case 'syncHeard': void S.liveKey('heard'); break; case 'syncSeen': void S.liveKey('open'); break;
       case 'next': if (!src.playlist?.length && nextH?.canNext()) nextH.goNext(); else neighbour(1); break; case 'prev': neighbour(-1); break; case 'showTime': flashText(`${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`, true); break;
       case 'info': infoSheet(); break; case 'bookmark': addBookmark(); break; case 'help': shortcutsSheet(); break; case 'undoSkip': if (!skipH?.undo()) return false; break;
       case 'home': seekTo(0); break; case 'end': seekTo((video.duration || 1) - 1); break;
@@ -1012,7 +1012,7 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- subtitles (subtitles.ts)
   let playerGone = false; let goingOn = false; // (goingOn: closed only to open the next file or another engine — no return to the page.)
-  const S: Subtitles = subtitlesPart({ P, src, video, mpv, root, title, subBox, subTop, assCanvas, key, mem, firstFrame, gone: () => playerGone, flashText, seekTo, drawCustom: () => chrome.drawCustom(), ...(pcUi ? { api, anchor: () => anchorOf('subs-menu') ?? anchorOf('subs') } : {}) }); offs.push(() => S.dispose());
+  const S: Subtitles = subtitlesPart({ P, src, video, mpv, root, title, subBox, subTop, assCanvas, key, mem, firstFrame, gone: () => playerGone, flashText, seekTo, drawCustom: () => chrome.drawCustom(), api, ...(pcUi ? { anchor: () => anchorOf('subs-menu') ?? anchorOf('subs') } : {}) }); offs.push(() => S.dispose());
   // ---- sound sheet: S.tracks, volume, the equaliser, evening out, mono, balance, delay
   type AT = { length: number; [i: number]: { enabled: boolean; label: string; language: string; id: string } };
   const audioTracks = () => (video as HTMLVideoElement & { audioTracks?: AT }).audioTracks;
@@ -1638,5 +1638,5 @@ export function openPlayer(src: PlayerSource): void {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); void wake?.then((w) => w?.release()); void turnScreen('auto').catch(() => undefined);
   }
   root.addEventListener('kt-close', close);
-  (root as HTMLElement & { _kt?: unknown })._kt = { setVolume, applySound, get soundState() { return sound ? sound.state : graphFailed ? "failed" : null; }, get delayNow() { return delayNow; }, subLine: (d: number) => S.subLine(d), syncMark: (w: 'heard' | 'seen') => S.syncMark(w), get subDelay() { return S.subDelay; }, get subScale() { return S.subScale; }, get boost() { return boost; }, get subText() { const c = S.current; return c ? c.ass ?? c.cues.map((x) => x.text).join('\n') : ''; }, addBookmark, cycleCrop };
+  (root as HTMLElement & { _kt?: unknown })._kt = { setVolume, applySound, get soundState() { return sound ? sound.state : graphFailed ? "failed" : null; }, get delayNow() { return delayNow; }, subLine: (d: number) => S.subLine(d), liveKey: (w: 'heard' | 'open') => S.liveKey(w), get subDelay() { return S.subDelay; }, get subScale() { return S.subScale; }, get boost() { return boost; }, get subText() { const c = S.current; return c ? c.ass ?? c.cues.map((x) => x.text).join('\n') : ''; }, addBookmark, cycleCrop };
 }

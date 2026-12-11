@@ -103,9 +103,19 @@ export function rankByRelease(tracks: MatchTrack[], stream: ReleaseTags | null):
 }
 /** The best of the pool when it is at least «high» and scored above nothing: offered as «Better match». */
 export function bestMatch(tracks: MatchTrack[], stream: ReleaseTags | null): Verdict | null { const top = rankByRelease(tracks, stream)[0]; return top && confidenceRank(top.confidence) >= 4 && top.score > 0 ? top : null; }
-/** The kinds a row is marked with (hearing impaired, forced, foreign parts only, machine-translated). */
+/** (S4) The labels a subtitle is marked with, as Harbor's classification-labels.ts: hearing impaired, forced, foreign
+ *  parts only, machine-translated — in that order; «compact» (a row's tag) says «HI/SDH» and «MT». `t` the app's words. */
 export type ClassKind = 'hearingImpaired' | 'forced' | 'foreignOnly' | 'machineTranslated';
-export function classKinds(f: Partial<Record<ClassKind, boolean>>): ClassKind[] { return (['hearingImpaired', 'forced', 'foreignOnly', 'machineTranslated'] as const).filter((k) => f[k]); }
+export interface ClassLabel { kind: ClassKind; label: string }
+type ClassWord = 'clsHI' | 'clsHIShort' | 'clsForced' | 'clsForeign' | 'clsMT' | 'clsMTShort';
+export function classLabels(f: Partial<Record<ClassKind, boolean>>, t: (k: ClassWord) => string, presentation: 'full' | 'compact' = 'full'): ClassLabel[] {
+  const out: ClassLabel[] = []; const c = presentation === 'compact';
+  if (f.hearingImpaired) out.push({ kind: 'hearingImpaired', label: t(c ? 'clsHIShort' : 'clsHI') });
+  if (f.forced) out.push({ kind: 'forced', label: t('clsForced') });
+  if (f.foreignOnly) out.push({ kind: 'foreignOnly', label: t('clsForeign') });
+  if (f.machineTranslated) out.push({ kind: 'machineTranslated', label: t(c ? 'clsMTShort' : 'clsMT') });
+  return out;
+}
 
 /* ---------- a search's results kept 10 minutes (the same words, languages and sources) ---------- */
 export const SEARCH_TTL_MS = 10 * 60 * 1000;

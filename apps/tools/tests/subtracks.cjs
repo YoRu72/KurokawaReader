@@ -100,6 +100,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const st = await p.evaluate(() => { const sh = document.querySelector('.sheet.kt-subprefs'); if (!sh) return null; return { font: true, atOnce: !!sh.querySelector('.kt-dual .kt-dual-lang'), tracks: sh.querySelectorAll('.kt-subrow').length, back: !!sh.querySelector('.kt-subtab[data-tab="tracks"]') }; });
   ok(`${L} the settings tabs: the font under Text, «Dual subtitles» under More, no track rows, the Tracks tab a tap away`, !!st0 && st0.font && st0.tracks === 0 && !!st && st.atOnce && st.tracks === 0 && st.back, { st0, st }); await shot('settings');
   // (S9: a second language set → its track comes on by itself as the second; T takes both off and brings both back.)
+  await engine(0, 0); s = await sheet(); await tap('mpv:1'); await p.waitForTimeout(200);   // (the video's subtitles on again, as its memory then says)
   await p.evaluate(() => { localStorage.setItem('kt.player.subs.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('kt.player.subs.v1') || '{}'), second: { lang: 'en', place: 'top', scale: 0.85 } })); });
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove())); await p.evaluate(() => { location.hash = '#/'; }); await p.reload(); await play();
   await p.evaluate(() => { const e = window.__emit; e('mpv', { prop: 'duration', value: 1400 }); e('mpv', { event: 'loaded' }); e('mpv', { prop: 'time-pos', value: 30 }); });

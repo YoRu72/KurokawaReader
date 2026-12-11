@@ -49,7 +49,7 @@ const STUBS = { '../settings': 'module.exports = { getSettings: () => ({ subLang
   globalThis.window ??= globalThis; globalThis.addEventListener ??= () => undefined; globalThis.removeEventListener ??= () => undefined; if (!globalThis.localStorage) { const m = new Map(); globalThis.localStorage = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; }
   const SR = await load('subs/search.ts', { ...STUBS, '../addons': 'module.exports = { loadIndex: async () => ({ addons: [] }), installed: () => [], moduleUrl: () => "", addonSettings: () => ({}) };', '../http': 'module.exports = { addonFetch: async () => null };' });
   const found = [{ title: 'Show - 03', language: 'English', site: 'A', episode: 3 }, { title: 'Show - 03', language: 'ara', site: 'B', episode: 3 }, { title: 'Show - 03', language: 'jpn', site: 'C', episode: 3 }];
-  ok('the add-on sources\' list (rankSubs): the first of the order wins — «ara» before «English»', eq(SR.rankSubs(found, ['ar', 'en'], 3).map((x) => x.site), ['B', 'A', 'C']) && eq(SR.rankSubs(found, ['en', 'ar'], 3).map((x) => x.site), ['A', 'B', 'C']));
+  ok('the add-on sources\' list (rankForEpisode — rankSubs gone, S4): the first of the order wins — «ara» before «English»', eq((await SR.rankForEpisode(found, { langs: ['ar', 'en'], episode: 3 })).map((x) => x.r.site), ['B', 'A', 'C']) && eq((await SR.rankForEpisode(found, { langs: ['en', 'ar'], episode: 3 })).map((x) => x.r.site), ['A', 'B', 'C']) && !('rankSubs' in SR));
   const rk = await SR.rankForEpisode(found, { langs: ['ar', 'en'], episode: 3 });
   ok('the subtitle search (rankForEpisode, what «find subtitles automatically» picks from): Arabic first, English next', rk[0].r.site === 'B' && rk[1].r.site === 'A', rk.map((x) => [x.r.site, x.score]));
   const runSrc = fs.readFileSync(path.join(SRC, 'player/external/run.ts'), 'utf8');
@@ -70,12 +70,12 @@ const STUBS = { '../settings': 'module.exports = { getSettings: () => ({ subLang
       else window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', PluginHeaders: [], Plugins: { KurokawaTools: any({ addListener: async () => ({ remove: () => undefined }), list: async () => ({ tasks: [] }), mpvAvailable: async () => ({ available: false }) }) } };
     }, [kind, lang, THEME, stored]);
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(`http://127.0.0.1:${port}/#/settings/player`); await p.waitForSelector('#player .set-subs', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(500);
-    await p.evaluate(() => { const h = document.querySelector('.set-sub-head[data-sub="subtitles"]'); if (h && !document.querySelector('.set-sub[data-sub="subtitles"]').classList.contains('open')) h.click(); }); await p.waitForTimeout(300);
+    // (S11: the list lives in the Subtitles card only — Player → Subtitles holds the player's own sections, no second copy.)
+    await p.goto(`http://127.0.0.1:${port}/#/settings/sublangs`); await p.waitForSelector('#sublangs .kt-sublangs', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(500);
     return { ctx, p, errs };
   };
   const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).subLangs);
-  const rows = (p) => p.evaluate(() => [...document.querySelectorAll('#player .kt-sublangs .kt-sublang-row')].map((r) => r.dataset.k));
+  const rows = (p) => p.evaluate(() => [...document.querySelectorAll('#sublangs .kt-sublangs .kt-sublang-row')].map((r) => r.dataset.k));
   for (const lang of LANGS) {
     const T = (en, ar) => (lang === 'ar' ? ar : en);
     // (Migration: the old default for an English app — «en» alone — becomes ar, en; a chosen list is kept.)
@@ -83,14 +83,14 @@ const STUBS = { '../settings': 'module.exports = { getSettings: () => ({ subLang
     { const { ctx, p } = await open('phone', 'en', ['ja', 'en']); ok(`${lang}: a list the reader chose is kept`, eq(await rows(p), ['ja', 'en']), await rows(p)); await ctx.close(); }
     for (const kind of ['phone', 'pc']) {
       const L = `${kind} ${lang}:`; const { ctx, p, errs } = await open(kind, lang, null);
-      { const st = await p.evaluate(() => ({ field: !!document.querySelector('.set-sub[data-sub="subtitles"] input[placeholder="ar, en, ja"]'), list: !!document.querySelector('#player .kt-sublangs') })); const r0 = await rows(p); ok(`${L} no text field; the list in its place, default ar then en`, !st.field && st.list && eq(r0, ['ar', 'en']), { st, r0 }); }
-      const look = await p.evaluate(() => { const r = [...document.querySelectorAll('#player .kt-sublang-row')]; return { names: r.map((x) => x.querySelector('.kt-sublang-name').textContent), h: r.map((x) => Math.round(x.getBoundingClientRect().height)), btn: [...document.querySelectorAll('#player .kt-sublang-row button')].map((b) => Math.round(Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))) }; });
+      { const st = await p.evaluate(() => ({ field: !!document.querySelector('.set-sub[data-sub="subtitles"] input[placeholder="ar, en, ja"]'), list: !!document.querySelector('#sublangs .kt-sublangs') })); const r0 = await rows(p); ok(`${L} no text field; the list in its place, default ar then en`, !st.field && st.list && eq(r0, ['ar', 'en']), { st, r0 }); }
+      const look = await p.evaluate(() => { const r = [...document.querySelectorAll('#sublangs .kt-sublang-row')]; return { names: r.map((x) => x.querySelector('.kt-sublang-name').textContent), h: r.map((x) => Math.round(x.getBoundingClientRect().height)), btn: [...document.querySelectorAll('#sublangs .kt-sublang-row button')].map((b) => Math.round(Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))) }; });
       const min = kind === 'pc' ? 40 : 48;
       ok(`${L} rows named in the app's language with their own name`, look.names[0] === T('Arabic · العربية', 'العربية') && look.names[1] === T('English', 'الإنجليزية · English'), look.names);
       ok(`${L} targets at least ${min} px`, look.h.every((x) => x >= min) && look.btn.every((x) => x >= min), look);
-      if (SHOTS) { await p.evaluate(() => { const el = document.querySelector('#player .kt-sublangs'); let sc = el.parentElement; while (sc && !(/(auto|scroll)/.test(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight)) sc = sc.parentElement; if (sc && sc !== document.body) { const r = el.getBoundingClientRect(), q = sc.getBoundingClientRect(); sc.scrollTop += r.top - q.top - q.height / 2 + r.height / 2; } else el.scrollIntoView({ block: 'center' }); }); await p.waitForTimeout(350); await p.screenshot({ path: path.join(SHOTS, `PERF1-sublangs-${kind}-${lang}.png`) }); }
+      if (SHOTS) { await p.evaluate(() => { const el = document.querySelector('#sublangs .kt-sublangs'); let sc = el.parentElement; while (sc && !(/(auto|scroll)/.test(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight)) sc = sc.parentElement; if (sc && sc !== document.body) { const r = el.getBoundingClientRect(), q = sc.getBoundingClientRect(); sc.scrollTop += r.top - q.top - q.height / 2 + r.height / 2; } else el.scrollIntoView({ block: 'center' }); }); await p.waitForTimeout(350); await p.screenshot({ path: path.join(SHOTS, `PERF1-sublangs-${kind}-${lang}.png`) }); }
       // (Add: the sheet, common first, search, several at once.)
-      await p.evaluate(() => document.querySelector('#player .kt-sublang-add').click()); await p.waitForSelector('.kt-sublang-sheet .kt-sublang-pick');
+      await p.evaluate(() => document.querySelector('#sublangs .kt-sublang-add').click()); await p.waitForSelector('.kt-sublang-sheet .kt-sublang-pick');
       const sh = await p.evaluate(() => ({ first: [...document.querySelectorAll('.kt-sublang-pick')].slice(0, 3).map((x) => x.dataset.lang), solid: document.querySelector('.kt-sublang-sheet').classList.contains('p12-solid'), sw: document.querySelectorAll('.kt-sublang-pick input[role=switch]').length, cb: document.querySelectorAll('.kt-sublang-pick input:not([role=switch])').length }));
       ok(`${L} the add sheet: solid, switches, the common languages first (ar, en already chosen left out)`, sh.solid && sh.sw > 20 && sh.cb === 0 && eq(sh.first, ['ja', 'ko', 'zh']), sh);
       if (SHOTS) { await p.waitForTimeout(900); await p.screenshot({ path: path.join(SHOTS, `PERF1-sublangs-add-${kind}-${lang}.png`) }); }
@@ -101,12 +101,12 @@ const STUBS = { '../settings': 'module.exports = { getSettings: () => ({ subLang
       await p.evaluate(() => document.querySelector('.kt-sublang-sheet [data-act="add-picked"]').click()); await p.waitForTimeout(300);
       ok(`${L} two picked at once: added at the end, in the order picked; stored as the codes list`, eq(await rows(p), ['ar', 'en', 'ja', 'fr']) && eq(await stored(p), ['ar', 'en', 'ja', 'fr']), await stored(p));
       // (Order: ↑ on Japanese → before English; remove French.)
-      await p.evaluate(() => document.querySelector('#player .kt-sublang-row[data-k="ja"] .ro-up').click()); await p.waitForTimeout(200);
-      await p.evaluate(() => [...document.querySelectorAll('#player .kt-sublang-row[data-k="fr"] button')].pop().click()); await p.waitForTimeout(200);
+      await p.evaluate(() => document.querySelector('#sublangs .kt-sublang-row[data-k="ja"] .ro-up').click()); await p.waitForTimeout(200);
+      await p.evaluate(() => [...document.querySelectorAll('#sublangs .kt-sublang-row[data-k="fr"] button')].pop().click()); await p.waitForTimeout(200);
       ok(`${L} moved up and removed: the order is the priority`, eq(await stored(p), ['ar', 'ja', 'en']), await stored(p));
-      ok(`${L} the Subtitles card shows the same list, the same component, kept in step`, eq(await p.evaluate(() => [...document.querySelectorAll('#sublangs .kt-sublangs .kt-sublang-row')].map((r) => r.dataset.k)), ['ar', 'ja', 'en']), await p.evaluate(() => [...document.querySelectorAll('#sublangs .kt-sublang-row')].map((r) => r.dataset.k)));
+      ok(`${L} one list only (S11): none in Player → Subtitles`, !(await p.evaluate(() => !!document.querySelector('#player .kt-sublangs'))) && eq(await p.evaluate(() => [...document.querySelectorAll('#sublangs .kt-sublangs .kt-sublang-row')].map((r) => r.dataset.k)), ['ar', 'ja', 'en']), await p.evaluate(() => [...document.querySelectorAll('#sublangs .kt-sublang-row')].map((r) => r.dataset.k)));
       ok(`${L} chosen by hand: remembered as chosen (no default migration later)`, await p.evaluate(() => localStorage.getItem('kt.subLangsChosen') === '1'));
-      const dirOk = await p.evaluate(() => { const r = document.querySelector('#player .kt-sublang-row'); const hd = r.querySelector('.ro-handle').getBoundingClientRect(); const nm = r.querySelector('.kt-sublang-name').getBoundingClientRect(); return document.documentElement.dir === 'rtl' ? hd.left > nm.left : hd.left < nm.left; });
+      const dirOk = await p.evaluate(() => { const r = document.querySelector('#sublangs .kt-sublang-row'); const hd = r.querySelector('.ro-handle').getBoundingClientRect(); const nm = r.querySelector('.kt-sublang-name').getBoundingClientRect(); return document.documentElement.dir === 'rtl' ? hd.left > nm.left : hd.left < nm.left; });
       ok(`${L} mirrored in Arabic (the handle at the start)`, dirOk);
       ok(`${L} no page errors`, !errs.length, errs); await ctx.close();
     }
