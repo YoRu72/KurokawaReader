@@ -182,6 +182,49 @@ pub async fn kt_mpv_rect(app: AppHandle, o: Value) -> Result<(), String> {
     }
 }
 
+/// { w, h } (the picture's size) — picture in picture: mpv's window moved into a small floating window, on top of every
+/// program (mpvwin/pip.rs); the page told { event: "pip", on: true }.
+#[tauri::command]
+pub async fn kt_mpv_pip_enter(app: AppHandle, o: Value) -> Result<(), String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::pip::enter(&app, &o).await
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        let _ = (app, o);
+        Err("mpv: Windows only".into())
+    }
+}
+
+/// { show } — the picture back in the main window, the floating one closed (`show`: the main window to the front).
+#[tauri::command]
+pub async fn kt_mpv_pip_exit(app: AppHandle, o: Value) -> Result<(), String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::pip::exit(&app, o.get("show").and_then(|v| v.as_bool()).unwrap_or(false))
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        let _ = (app, o);
+        Ok(())
+    }
+}
+
+/// → whether the floating window is full screen now (it was toggled).
+#[tauri::command]
+pub async fn kt_mpv_pip_fullscreen(app: AppHandle) -> Result<bool, String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::pip::fullscreen(&app)
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        let _ = app;
+        Err("mpv: Windows only".into())
+    }
+}
+
 /// The main window moved, was resized, changed screens (its scale) or came back to the front: mpv's child put again on
 /// the page's last rectangle at once, and the page told («geom») so it sends its rectangle anew.
 /// At start (Windows): the main window kept to the work area when maximised without the system's frame, and the
@@ -197,6 +240,10 @@ pub fn on_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
     {
         use tauri::Manager;
+        if window.label() == imp::pip::LABEL {
+            imp::pip::on_event(window, event);
+            return;
+        }
         if window.label() == "main" && matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. } | tauri::WindowEvent::Focused(true)) {
             imp::window_changed(window.app_handle());
         }

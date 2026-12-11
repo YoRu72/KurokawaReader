@@ -10,7 +10,7 @@ import { refreshModeFor, type DisplayMode } from './mpvOptions';
 import { deskPlug, trackRect, type MpvRect } from './mpvDesk';
 
 export interface MpvTrack { id: number; type: 'video' | 'audio' | 'sub'; title?: string; lang?: string; codec?: string; selected: boolean; external?: boolean; default?: boolean; channels?: number; /** An added file's address (mpv's external-filename). */ file?: string; /** Its stream in the file (mpv's ff-index). */ ffIndex?: number }
-type Ev = { prop?: string; value?: unknown; event?: string; error?: string; log?: string; level?: string };
+type Ev = { prop?: string; value?: unknown; event?: string; error?: string; log?: string; level?: string; on?: boolean };
 type Plug = {
   mpvAvailable?(): Promise<{ available: boolean; bundled?: boolean }>;
   /** (A computer's shell also takes the source's headers as they are — the user agent apart — and the reader's own
@@ -33,6 +33,8 @@ type Plug = {
   mpvRect?(o: MpvRect): Promise<void>;
   /** (Android) a video in a box of the page: its place, the part shown, whether it shows (mpvBox.ts). */
   mpvBox?(o: import('./mpvBox').BoxRect): Promise<void>;
+  /** (Windows) picture in picture: mpv's window into the shell's floating window, and back. */
+  mpvPipEnter?(o: { w: number; h: number }): Promise<void>; mpvPipExit?(o: { show: boolean }): Promise<void>;
   addListener(ev: 'mpv', fn: (e: Ev) => void): Promise<{ remove(): void }>;
 };
 /** (A computer) the shell's own open fields (mpvOptions.ts pcVideo); `lines` go before the reader's mpv.conf. */
@@ -82,6 +84,8 @@ export interface MpvControl {
   close(): Promise<void>;
   /** How often mpv tells its place (ms); sent only when it changes. */
   timeRate(ms: number): void;
+  /** (Windows) whether mpv's picture can go into the floating window; whether it is there now; there or back. */
+  canPip(): boolean; inPip(): boolean; pip(on: boolean): Promise<void>;
 }
 
 /** (Android) The box playing now (Capture's editor): let go — not closed: the player now owns mpv — when the player opens. */
@@ -108,6 +112,8 @@ export function mpvVideo(url: string, opts: { /** (Android) In a box of the page
   let audioOut: { devicesChanged(json: string): void; stop(): void } | null = null; let devList: string | null = null;
   /** (A computer) mpv's window kept on this element's place. */
   let rects: { force(): void; stop(): void } | null = null; let closed = false;
+  /** (Windows) mpv's picture in the floating window (the shell says so: { event: 'pip', on }). */
+  let pipOn = false;
   // (The screen's rate: a mode whose rate is a whole multiple of the video's, asked once the file is loaded; the
   // system's own again when the player closes.)
   let refreshAsked = false; let refreshSet = false;
@@ -130,6 +136,9 @@ export function mpvVideo(url: string, opts: { /** (Android) In a box of the page
       if (!loaded && opts.pc?.sdrBoost) { const gate = () => void control.get('video-dec-params/gamma').then((g) => { if (g === 'pq' || g === 'hlg') set('inverse-tone-mapping', 'no'); }); gate(); window.setTimeout(gate, 1500); }
       if (!loaded && (opts.pc?.rtxHdr || opts.pc?.rtxVsr)) void import('./rtxVideo').then((r) => r.applyRtxVideo(control, { hdr: !!opts.pc?.rtxHdr, vsr: !!opts.pc?.rtxVsr })).catch(() => undefined); if (opts.matchRefresh && !refreshAsked) { refreshAsked = true; void matchRate(); } loaded = true; window.setTimeout(() => void resync('loaded'), 0); if (!watch) watch = window.setInterval(() => void watchdog(), 1000); ready = 4; if (isFinite(duration)) fire('loadedmetadata'); fire('loadeddata'); fire('canplay'); return; }
     if (e.event === 'geom') { rects?.force(); return; }
+    // (The floating window: the player's own state follows — its «kt-pip» look — and the page stays opaque meanwhile,
+    // nothing under it; back, the picture is put on the page's rectangle again.)
+    if (e.event === 'pip') { const on = e.on === true; if (on === pipOn || closed) return; pipOn = on; document.documentElement.classList.toggle('kt-mpv-away', on); window.dispatchEvent(new CustomEvent('ktpip', { detail: on })); if (!on) rects?.force(); return; }
     if (e.event === 'restart') { seekTo = null; if (seeking) { seeking = false; fire('seeked'); } busyNow(); playingNow(); return; }
     if (e.event === 'end' && loaded && !ended) { /* (keep-open: eof-reached says it) */ return; }
     const v = e.value;
@@ -215,7 +224,9 @@ export function mpvVideo(url: string, opts: { /** (Android) In a box of the page
     frame: (o) => (p.mpvFrame ? p.mpvFrame(o).then((r) => r.url) : Promise.reject(new Error('mpvFrame'))),
     onTracks: (fn) => { trackFns.push(fn); },
     timeRate: (ms) => { if (ms === rateNow) return; rateNow = ms; void p.mpvTimeRate?.({ ms }).catch(() => undefined); },
-    close: () => { closed = true; sub?.remove(); audioOut?.stop(); audioOut = null; rects?.stop(); rects = null; window.clearInterval(watch); watch = 0; if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } return p.mpvClose().catch(() => undefined); },
+    canPip: () => !!(opts.pc?.windows && p.mpvPipEnter && p.mpvPipExit), inPip: () => pipOn,
+    pip: async (on) => { if (!p.mpvPipEnter || !p.mpvPipExit || on === pipOn) return; if (on) await p.mpvPipEnter({ w: w || 16, h: h || 9 }); else await p.mpvPipExit({ show: false }); },
+    close: () => { closed = true; if (pipOn) { pipOn = false; document.documentElement.classList.remove('kt-mpv-away'); } sub?.remove(); audioOut?.stop(); audioOut = null; rects?.stop(); rects = null; window.clearInterval(watch); watch = 0; if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } return p.mpvClose().catch(() => undefined); },
   };
   Object.defineProperties(el, {
     currentTime: { get: () => time, set: (v: number) => { if (!isFinite(v)) return; time = Math.max(0, v); ended = false; seeking = true; seekTo = time; seekAt = performance.now(); fire('seeking'); busyNow(); command('seek', time.toFixed(3), 'absolute'); fire('timeupdate'); } },
@@ -274,4 +285,4 @@ export function mpvChapters(json: string | null, duration: number): { start: num
   return c.map((x, i) => ({ ...x, end: i + 1 < c.length ? c[i + 1].start : duration })).filter((x) => x.end > x.start);
 }
 /** The page made opaque again once mpv is let go. */
-export function mpvDone(): void { document.documentElement.classList.remove('kt-mpv-on'); }
+export function mpvDone(): void { document.documentElement.classList.remove('kt-mpv-on', 'kt-mpv-away'); }

@@ -429,6 +429,10 @@ html.kt-mpv-on .kt-mpv-video, .kt-mpv-video { background: transparent !important
 /* (The ambient glow fills the stage with an inset shadow: over mpv's picture, which is under the page, that is a black sheet.) */
 html.kt-mpv-on .kt-player.ambient .kt-stage { box-shadow: none !important; }
 .kt-mpv-video { position: absolute; inset: 0; pointer-events: none; }
+/* (Windows: mpv's picture in the floating window — the player opaque again, a card where the picture was.) */
+html.kt-mpv-on.kt-mpv-away .kt-player, html.kt-mpv-on.kt-mpv-away .kt-stage { background: #000 !important; }
+.kt-pipnote { position: absolute; inset: 0; z-index: 30; margin: auto; width: max-content; max-width: 80%; height: max-content; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 22px 28px; border-radius: 18px; background: var(--md-surface-container-high); color: var(--md-on-surface); text-align: center; pointer-events: auto; }
+.kt-pipnote p { margin: 0; font-size: 15px; font-weight: 500; }
 
 /* another player's tools: the bar's chosen ones, the grid of all of them, frame navigation */
 .kt-tools { display: inline-flex; align-items: center; gap: 2px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 60vw; }

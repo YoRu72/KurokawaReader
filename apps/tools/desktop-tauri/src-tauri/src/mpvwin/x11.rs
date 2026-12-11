@@ -131,3 +131,13 @@ fn place(app: &AppHandle, css: Option<MpvGeometry>) -> Result<(), String> {
     }
     Ok(())
 }
+
+// (Picture in picture is Windows's: pip.rs refuses before these are reached.)
+pub fn wid_of(_app: &AppHandle, _label: &str) -> Option<isize> {
+    None
+}
+pub fn move_mpv_child(_from: isize, _to: isize) -> Result<usize, String> {
+    Err("Windows only".into())
+}
+pub fn fill_with_mpv(_host: isize) {}
+pub fn webview_clear(_app: &AppHandle, _label: &str) {}
