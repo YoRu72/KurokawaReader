@@ -532,13 +532,14 @@ fn awake_alive() -> bool {
 /* ---------- the taskbar ---------- */
 
 #[cfg(kt_progress)]
-fn set_progress(app: &AppHandle, p: Option<f64>) -> bool {
+fn set_progress(app: &AppHandle, p: Option<f64>, paused: bool) -> bool {
     let w = match app.get_webview_window("main") {
         Some(w) => w,
         None => return false,
     };
     let v = match p {
         None => json!({ "status": "none" }),
+        Some(x) if paused => json!({ "status": "paused", "progress": (x.clamp(0.0, 1.0) * 100.0).round() as u64 }),
         Some(x) if x > 1.0 => json!({ "status": "indeterminate" }),
         Some(x) => json!({ "status": "normal", "progress": (x.clamp(0.0, 1.0) * 100.0).round() as u64 }),
     };
@@ -548,7 +549,7 @@ fn set_progress(app: &AppHandle, p: Option<f64>) -> bool {
     }
 }
 #[cfg(not(kt_progress))]
-fn set_progress(_app: &AppHandle, _p: Option<f64>) -> bool {
+fn set_progress(_app: &AppHandle, _p: Option<f64>, _paused: bool) -> bool {
     false
 }
 
@@ -593,7 +594,7 @@ pub fn on_tasks(app: &AppHandle, tasks: &Value) {
         d.last_down = s.down;
         s
     };
-    set_progress(app, step.progress);
+    set_progress(app, step.progress, step.paused);
     set_badge(app, step.moving);
     if !AWAKE_TEST.load(std::sync::atomic::Ordering::SeqCst) {
         set_awake(step.awake);
@@ -1230,7 +1231,7 @@ pub async fn kt_selftest_desk(app: AppHandle, o: Value) -> Result<Value, String>
                 logic::CloseAct::Leave => "leave",
             }))
         }
-        "progress" => Ok(json!(set_progress(&app, o.get("p").and_then(|v| v.as_f64()).filter(|p| *p >= 0.0)))),
+        "progress" => Ok(json!(set_progress(&app, o.get("p").and_then(|v| v.as_f64()).filter(|p| *p >= 0.0), false))),
         "notify" => {
             use tauri_plugin_notification::NotificationExt;
             Ok(json!(app.notification().builder().title(APP).body("Self-test notice").show().is_ok()))

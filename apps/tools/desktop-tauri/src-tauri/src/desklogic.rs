@@ -53,6 +53,8 @@ pub fn when_done_ok(s: &str) -> bool {
 pub struct Step {
     /// The taskbar's progress: None takes it away (main.cjs's −1), Some(2.0) indeterminate, else 0–1.
     pub progress: Option<f64>,
+    /// Every download not over is paused (Harbor's taskbar-progress.ts): the bar shown paused, where they stopped.
+    pub paused: bool,
     pub moving: usize,
     /// The speed down over every moving download (the tray's tooltip).
     pub down: f64,
@@ -78,7 +80,12 @@ impl Watch {
         let moving: Vec<&TaskLite> = tasks.iter().filter(|x| is_moving(&x.state)).collect();
         let total: f64 = moving.iter().map(|x| num(x.total)).sum();
         let done: f64 = moving.iter().map(|x| num(x.done)).sum();
-        let progress = if moving.is_empty() {
+        let open: Vec<&TaskLite> = tasks.iter().filter(|x| !matches!(x.state.as_str(), "done" | "seeding" | "failed")).collect();
+        let paused = moving.is_empty() && !open.is_empty() && open.iter().all(|x| x.state == "paused");
+        let progress = if paused {
+            let t: f64 = open.iter().map(|x| num(x.total)).sum();
+            Some(if t > 0.0 { (open.iter().map(|x| num(x.done)).sum::<f64>() / t).min(1.0) } else { 0.0 })
+        } else if moving.is_empty() {
             None
         } else if total > 0.0 {
             Some((done / total).min(1.0))
@@ -113,6 +120,7 @@ impl Watch {
         self.was_active = !moving.is_empty();
         Step {
             progress,
+            paused,
             moving: moving.len(),
             down: moving.iter().map(|x| num(x.down)).sum(),
             awake: !moving.is_empty() && p.keep_awake,
@@ -576,6 +584,28 @@ mod tests {
         assert_eq!(s.notify.len(), 1);
         let s = w.step(&[t("d", "done", 5.0, 5.0)], &p);
         assert_eq!(s.when_done, None);
+    }
+
+    #[test]
+    fn paused_bar() {
+        let mut w = Watch::default();
+        let p = Prefs::default();
+        // (Every download not over paused: the bar paused where they stopped; finished and failed ones left out.)
+        let s = w.step(&[t("a", "paused", 30.0, 100.0), t("b", "paused", 10.0, 100.0), t("c", "done", 9.0, 9.0), t("f", "failed", 0.0, 50.0)], &p);
+        assert!(s.paused);
+        assert_eq!(s.progress, Some(0.2));
+        assert!(!s.awake);
+        // (Sizes not known yet: paused at nothing.)
+        let s = w.step(&[t("a", "paused", 0.0, 0.0)], &p);
+        assert!(s.paused && s.progress == Some(0.0));
+        // (One still moving, or one waiting its turn: not paused.)
+        let s = w.step(&[t("a", "paused", 30.0, 100.0), t("d", "downloading", 50.0, 100.0)], &p);
+        assert!(!s.paused && s.progress == Some(0.5));
+        let s = w.step(&[t("a", "paused", 30.0, 100.0), t("q", "queued", 0.0, 0.0)], &p);
+        assert!(!s.paused && s.progress.is_none());
+        // (Nothing at all: no bar.)
+        let s = w.step(&[t("c", "done", 9.0, 9.0)], &p);
+        assert!(!s.paused && s.progress.is_none());
     }
 
     #[test]
