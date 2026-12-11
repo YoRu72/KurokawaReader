@@ -53,14 +53,15 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
   // ---- the preload: asked once per episode (the stream search and the catalogue stubbed)
   const gathered = [];
   const stub = { name: 'stubs', setup(b) {
-    b.onResolve({ filter: /^\.\/gather$|^\.\/pick$|^\.\/resolve$|^\.\.\/tv\/cinemeta$/ }, (a) => ({ path: a.path, namespace: 'stub' }));
+    b.onResolve({ filter: /^\.\/gather$|^\.\/pick$|^\.\/resolve$|^\.\.\/tv\/cinemeta$|^\.\.\/settings$/ }, (a) => ({ path: a.path, namespace: 'stub' }));
     b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ loader: 'js', contents: a.path === './gather' ? 'exports.gather = async (t) => { globalThis.__gathered.push(t); return {}; };'
-      : a.path === './pick' ? 'exports.pickPrefs = () => ({ preloadNextEpisodeSources: true, streamAutoPlayTimeoutSeconds: 3 });'
-      : a.path === './resolve' ? 'exports.warmSession = async () => {};'
+      : a.path === './pick' ? 'exports.pickPrefs = () => ({ preloadNextEpisodeSources: true, streamAutoPlayTimeoutSeconds: 3, streamDebridCached: true });'
+      : a.path === './resolve' ? 'exports.warmSession = async () => {};' : a.path === '../settings' ? 'exports.getSettings = () => ({ addons: globalThis.__addons || [] });'
       : 'exports.meta = async () => ({ id: "tt9", videos: [1, 2, 3].map((e) => ({ id: "tt9:1:" + e, season: 1, episode: e })) }); exports.aired = () => true;' })); } };
   globalThis.__gathered = gathered;
   const PL = await load('streams/preload.ts', [stub]);
   ok('preload lead: the wait × 1000, at least 10 s, at most 30 s', PL.leadMs(3) === 10000 && PL.leadMs(20) === 20000 && PL.leadMs(60) === 30000);
+  ok('preload lead: streaming through debrid, 90 s before the end (the debrid warm-up), whatever the wait', PL.leadMs(3, true) === 90000 && PL.leadMs(60, true) === 90000 && (globalThis.__addons = ['debrid'], PL.leadMs(3)) === 90000 && (globalThis.__addons = [], PL.leadMs(3)) === 10000);
   await Promise.all([PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 1 }), PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 1 })]); await PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 1 });
   ok('preload: called three times for one episode → the next one\'s streams asked once (S01E02)', gathered.length === 1 && gathered[0].episode === 2 && gathered[0].season === 1, gathered);
   await PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 3 }); ok('…the last episode: nothing to preload', gathered.length === 1);

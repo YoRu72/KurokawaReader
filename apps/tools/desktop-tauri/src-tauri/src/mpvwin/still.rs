@@ -4,7 +4,7 @@
 // the first frame shown after `start` as a JPEG, scaled within `px` by a lavfi filter, and quits. Without a given time:
 // 10 % in, then a quarter, then the start; a frame that compresses to almost nothing (a fade, a black opening) is passed
 // over for the next and kept only when none is better. Kept on disk (the app's cache «stills»), keyed by the file's path,
-// its size and change time, `px` and the time; at most two cores at once.
+// its size and change time, `px` and the time (the oldest let go past 3000); at most two cores at once.
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -107,6 +107,10 @@ fn frame_of(lib: &Arc<Lib>, path: &Path, px: u32, at: Option<String>, meta: bool
     let (bytes, m) = best.ok_or(why)?;
     if std::fs::create_dir_all(cache).is_ok() {
         let _ = std::fs::write(&kept, &bytes);
+        static WRITES: AtomicU64 = AtomicU64::new(0);
+        if WRITES.fetch_add(1, Ordering::Relaxed) % 100 == 99 {
+            sweep(cache, KEEP);
+        }
     }
     let mut out = json!({ "url": url_of(&bytes) });
     if let (Some(o), Some(m)) = (out.as_object_mut(), m.as_object()) {
@@ -115,6 +119,21 @@ fn frame_of(lib: &Arc<Lib>, path: &Path, px: u32, at: Option<String>, meta: bool
         }
     }
     Ok(out)
+}
+
+/// At most this many stills kept: past it, the oldest go.
+const KEEP: usize = 3000;
+fn sweep(cache: &Path, keep: usize) {
+    let Ok(rd) = std::fs::read_dir(cache) else { return };
+    let mut all: Vec<(std::time::SystemTime, PathBuf)> = rd.flatten().filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
+    if all.len() <= keep {
+        return;
+    }
+    all.sort();
+    let drop = all.len() - keep * 2 / 3;
+    for (_, p) in all.into_iter().take(drop) {
+        let _ = std::fs::remove_file(p);
+    }
 }
 
 fn url_of(b: &[u8]) -> String {

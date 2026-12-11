@@ -5080,4 +5080,9 @@ export const zh: Partial<Strings> = {
   // (D7 download through debrid)
   dlViaDebrid: "正在从 {service} 下载",
   // (/D7 download through debrid)
+  // (D8 stream list download state)
+  relQueued: "排队中",
+  relDownloading: "下载中 {p}",
+  relDownloaded: "已下载",
+  // (/D8 stream list download state)
 };

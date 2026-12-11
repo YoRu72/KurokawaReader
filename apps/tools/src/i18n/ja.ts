@@ -5080,4 +5080,9 @@ export const ja: Partial<Strings> = {
   // (D7 download through debrid)
   dlViaDebrid: "{service} からダウンロード中",
   // (/D7 download through debrid)
+  // (D8 stream list download state)
+  relQueued: "待機中",
+  relDownloading: "ダウンロード中 {p}",
+  relDownloaded: "ダウンロード済み",
+  // (/D8 stream list download state)
 };

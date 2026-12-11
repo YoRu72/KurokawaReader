@@ -6142,6 +6142,11 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   // (D7 download through debrid)
   dlViaDebrid: "Downloading from {service}",
   // (/D7 download through debrid)
+  // (D8 stream list download state)
+  relQueued: "Queued",
+  relDownloading: "Downloading {p}",
+  relDownloaded: "Downloaded",
+  // (/D8 stream list download state)
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };
