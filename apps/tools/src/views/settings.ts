@@ -265,7 +265,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const addonsBox = h('div', { class: 'addons-list' }, h('div', { class: 'center small' }, h('div', { class: 'spinner small' })));
     // (Tools 0.24: the add-on packs that are add-ons of their own — the High-quality GIF add-on —, under the list.)
     const addonPacksBox = h('div'); void import('../packs').then((m) => { const r = m.addonPackRows(); if (r) addonPacksBox.replaceChildren(r); });
-    const addons = card('addons', t('addons'), h('p', { class: 'hint' }, t('addonsHint')), addonsBox, addonPacksBox, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: () => void drawAddons(true) }, icon('refresh'), t('addonsRefresh'))));
+    const addons = card('addons', t('addons'), h('p', { class: 'hint' }, t('addonsHint')), addonsBox, addonPacksBox, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: () => { toast(t('addonsRefreshing')); void drawAddons(true); } }, icon('refresh'), t('addonsRefresh'))));
     const drawAddons = async (fresh = false) => {
       try {
         const ix = await loadIndex(fresh); const lang = getLang();
