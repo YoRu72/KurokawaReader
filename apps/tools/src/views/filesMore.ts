@@ -197,7 +197,7 @@ export async function editorSheet(e: Entry, refresh: () => void, io: EditorIo | 
 /* ---------- the picture viewer: pinch to zoom; a swipe — the picture following the finger — to the folder's next or
    previous picture or GIF; its videos among them, each a still with a Play button (a swipe there would fight the
    player's seeking, so the video plays in the player — mpv —, with the folder's videos as its queue). The still is the
-   phone's own frame (ui/videoStill.ts), never the web view's <video>. ---------- */
+   phone's or mpv's own frame (ui/videoStill.ts), never the web view's <video>. ---------- */
 export async function imageViewer(items: Entry[], index: number, urlOf: (p: string) => Promise<string | null>, onDelete: (e: Entry) => void, o: { readOnly?: boolean; onClose?: () => void } = {}): Promise<void> {
   const pl = plug(); let i = index; const sh = openSheet(items[i].name, t('close'), { onClose: o.onClose }); sh.el.classList.add('files-viewer');
   const img = h('img', { class: 'files-viewer-img', alt: '', draggable: 'false' }) as HTMLImageElement;

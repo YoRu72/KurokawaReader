@@ -33,7 +33,7 @@ type Plug = {
   mpvRect?(o: MpvRect): Promise<void>;
   /** (Windows) mpv's own window (the separate window) brought to the front. */
   mpvWindowFront?(): Promise<void>;
-  /** (Android) a video in a box of the page: its place, the part shown, whether it shows (mpvBox.ts). */
+  /** (Android, Windows) a video in a box of the page: its place, the part shown, whether it shows (mpvBox.ts). */
   mpvBox?(o: import('./mpvBox').BoxRect): Promise<void>;
   /** (Windows) picture in picture: mpv's window into the shell's floating window, and back. */
   mpvPipEnter?(o: { w: number; h: number }): Promise<void>; mpvPipExit?(o: { show: boolean }): Promise<void>;
@@ -92,10 +92,10 @@ export interface MpvControl {
   separate(): boolean; front(): Promise<void>;
 }
 
-/** (Android) The box playing now (Capture's editor): let go — not closed: the player now owns mpv — when the player opens. */
+/** The box playing now (Capture's editor): let go — not closed: the player now owns mpv — when the player opens. */
 let liveBox: (() => void) | null = null;
 /** An element that plays `url` through mpv, behaving as a <video> for the player. */
-export function mpvVideo(url: string, opts: { /** (Android) In a box of the page (Capture's editor): drawn over the page there only, the page left opaque (mpvBox.ts); fires «kt-mpv-taken» when the player takes mpv. */ box?: boolean; /** Opened paused. */ paused?: boolean; /** (A computer) the reader's own mpv.conf lines, as typed. */ conf?: string; start?: number; alang?: string; slang?: string; speed?: number; headers?: Record<string, string>; extra?: Record<string, string>; /** The screen's rate matched to the video (Android 6+, a mode the screen has). */ matchRefresh?: boolean; /** (PLY2) Awaited before the open: more options (the subtitle fonts folder and family, put in place first). */ before?: () => Promise<Record<string, string>>; /** (A computer) a big source: the shell's larger cache. */ highBitrate?: boolean; /** (A computer) HDR, RTX, the flip mode, shaders. */ pc?: PcOpen } = {}): HTMLVideoElement & { _mpv: MpvControl } {
+export function mpvVideo(url: string, opts: { /** In a box of the page (Capture's editor): drawn over the page there only, the page left opaque (mpvBox.ts); fires «kt-mpv-taken» when the player takes mpv. */ box?: boolean; /** Opened paused. */ paused?: boolean; /** (A computer) the reader's own mpv.conf lines, as typed. */ conf?: string; start?: number; alang?: string; slang?: string; speed?: number; headers?: Record<string, string>; extra?: Record<string, string>; /** The screen's rate matched to the video (Android 6+, a mode the screen has). */ matchRefresh?: boolean; /** (PLY2) Awaited before the open: more options (the subtitle fonts folder and family, put in place first). */ before?: () => Promise<Record<string, string>>; /** (A computer) a big source: the shell's larger cache. */ highBitrate?: boolean; /** (A computer) HDR, RTX, the flip mode, shaders. */ pc?: PcOpen } = {}): HTMLVideoElement & { _mpv: MpvControl } {
   const p = plug()!; const el = document.createElement('div'); el.className = 'kt-video kt-mpv-video';
   if (!opts.box) liveBox?.();
   /** A seek asked by the page and not finished yet (mpv's «restart» ends it): its target, and when it was asked. */

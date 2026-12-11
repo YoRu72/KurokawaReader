@@ -3,25 +3,25 @@
 // Arabic) until the reader saves their own (12 at most, kept in the subtitle prefs). Pure (tests/subpresets.cjs).
 export interface LookValues {
   background: 'none' | 'shadow' | 'box'; font: string; size: number; color: string; outline: string; outlineWidth: number;
-  pos: number; align: 'left' | 'center' | 'right'; assStyle: 'own' | 'override'; bgOpacity: number; spacing: number;
+  pos: number; align: 'left' | 'center' | 'right'; assMode: import('./subPrefs').AssMode; bgOpacity: number; spacing: number;
 }
 export interface SubLook { id: string; name: string; /** A seed's name is said in the reader's language. */ seed?: 'english' | 'foreign' | 'arabic'; values: LookValues }
-const base: LookValues = { background: 'shadow', font: '', size: 90, color: '#ffffff', outline: '#000000', outlineWidth: 2, pos: 100, align: 'center', assStyle: 'own', bgOpacity: 60, spacing: 0 };
+const base: LookValues = { background: 'shadow', font: '', size: 90, color: '#ffffff', outline: '#000000', outlineWidth: 2, pos: 100, align: 'center', assMode: 'no', bgOpacity: 60, spacing: 0 };
 export const SEED_LOOKS: SubLook[] = [
   { id: 'english', name: 'English', seed: 'english', values: { ...base } },
   { id: 'foreign', name: 'Foreign', seed: 'foreign', values: { ...base, background: 'none', size: 125, pos: 98 } },
-  { id: 'arabic', name: 'Arabic', seed: 'arabic', values: { ...base, background: 'none', size: 125, pos: 98, assStyle: 'override' } },
+  { id: 'arabic', name: 'Arabic', seed: 'arabic', values: { ...base, background: 'none', size: 125, pos: 98, assMode: 'force' } },
 ];
 export const MAX_LOOKS = 12;
 /** What the prefs hold now, as a look's values. */
 export interface StyleNow { subBackground: LookValues['background']; subFont: string; subSize: number; subColor: string; subOutline: string; subOutlineWidth: number; subPos: number; subBgOpacity: number }
-export function snapshot(p: StyleNow, s: { align: LookValues['align']; assStyle: LookValues['assStyle']; spacing: number }): LookValues {
-  return { background: p.subBackground, font: p.subFont, size: p.subSize, color: p.subColor.toLowerCase(), outline: p.subOutline.toLowerCase(), outlineWidth: p.subOutlineWidth, pos: p.subPos, align: s.align, assStyle: s.assStyle, bgOpacity: p.subBgOpacity, spacing: s.spacing };
+export function snapshot(p: StyleNow, s: { align: LookValues['align']; assMode: LookValues['assMode']; spacing: number }): LookValues {
+  return { background: p.subBackground, font: p.subFont, size: p.subSize, color: p.subColor.toLowerCase(), outline: p.subOutline.toLowerCase(), outlineWidth: p.subOutlineWidth, pos: p.subPos, align: s.align, assMode: s.assMode, bgOpacity: p.subBgOpacity, spacing: s.spacing };
 }
 export function matches(look: SubLook, now: LookValues): boolean { return (Object.keys(look.values) as (keyof LookValues)[]).every((k) => String(look.values[k]).toLowerCase() === String(now[k]).toLowerCase()); }
 /** A look split into what the player's prefs and the subtitle prefs keep. */
-export function patchOf(v: LookValues): { prefs: Partial<StyleNow>; sub: { align: LookValues['align']; assStyle: LookValues['assStyle']; spacing: number } } {
-  return { prefs: { subBackground: v.background, subFont: v.font, subSize: v.size, subColor: v.color, subOutline: v.outline, subOutlineWidth: v.outlineWidth, subPos: v.pos, subBgOpacity: v.bgOpacity }, sub: { align: v.align, assStyle: v.assStyle, spacing: v.spacing } };
+export function patchOf(v: LookValues): { prefs: Partial<StyleNow>; sub: { align: LookValues['align']; assMode: LookValues['assMode']; spacing: number } } {
+  return { prefs: { subBackground: v.background, subFont: v.font, subSize: v.size, subColor: v.color, subOutline: v.outline, subOutlineWidth: v.outlineWidth, subPos: v.pos, subBgOpacity: v.bgOpacity }, sub: { align: v.align, assMode: v.assMode, spacing: v.spacing } };
 }
 /** A new look named by the reader, kept after the others (the oldest past twelve let go). */
 export function addLook(list: SubLook[], name: string, v: LookValues): { list: SubLook[]; id: string } {

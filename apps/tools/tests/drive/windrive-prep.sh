@@ -7,6 +7,7 @@
 # <temp>/packtest/kurokawa-tools.exe  the program alone (no DLL beside it): the pack's download path
 # <temp>/media/test.mp4, test.ass     120 s 1280×720 test picture with its frame number, a tone, two chapters; one
 #                                     Arabic + English ASS line over the whole length. Generated, never downloaded.
+# <temp>/media/test-hevc.mkv          20 s 1280×720 10-bit HEVC in Matroska (the video steps). Generated too.
 # <temp>/media/fonts/                 the font phase's fonts and media (mkfonts.mjs: Windows' own fonts renamed — none
 #                                     committed or downloaded); <portable>/fonts/KTSeedProbe.ttf a font «the program carries»
 set -euo pipefail
@@ -55,6 +56,9 @@ enc=(-map 0:v -map 1:a -map_metadata 2 -map_chapters 2 -c:v libx264 -pix_fmt yuv
 dt="drawtext=fontfile='C\:/Windows/Fonts/arial.ttf':text='frame %{frame_num}':fontsize=72:fontcolor=white:box=1:boxcolor=black@0.6:x=40:y=40"
 ffmpeg -hide_banner -loglevel error -y "${src[@]}" "${enc[@]}" -vf "$dt" "$m/test.mp4" \
   || { echo "(drawtext failed: the test picture without its frame number)"; ffmpeg -hide_banner -loglevel error -y "${src[@]}" "${enc[@]}" "$m/test.mp4"; }
+# (A 10-bit HEVC Matroska file — WebView2's own decoder plays neither — for the video steps: Files' thumbnail, Capture's
+# clip and editor, a video background, all through mpv.)
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=1280x720:rate=24:duration=20 -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params log-level=error "$m/test-hevc.mkv"
 cat > "$m/test.ass" <<'EOF'
 [Script Info]
 ScriptType: v4.00+

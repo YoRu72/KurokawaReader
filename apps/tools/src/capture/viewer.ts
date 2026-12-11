@@ -25,7 +25,7 @@ export function confirmDelete(n: number): Promise<boolean> {
 export function openViewer(items: ViewItem[], start: number, o: { onGone?(path: string): void } = {}): () => void {
   let i = Math.max(0, Math.min(items.length - 1, start)); let zoom = 1; let px = 0, py = 0;
   const img = h('img', { class: 'cap-view-img', alt: '', draggable: false }) as HTMLImageElement;
-  // (A clip: where video goes through mpv only (Android), its still with a Play button — the clip then plays in the
+  // (A clip: where video goes through mpv only (Android, Windows), its still with a Play button — the clip then plays in the
   // app's player, this view hidden under it and back when the player is left —; the browser build's <video> plays it here.)
   const vid = mpvOnly() ? null : h('video', { class: 'cap-view-img cap-view-vid', controls: true, playsinline: true, preload: 'metadata', hidden: true }) as HTMLVideoElement;
   const playClip = async () => {

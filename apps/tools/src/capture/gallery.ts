@@ -57,7 +57,7 @@ export function galleryPane(): HTMLElement & { dispose(): void } {
     const allB = q.kind === 'all' || q.kind === 'still' ? getLib().episodes.filter((e) => !q.ep || e.id === q.ep).flatMap((e) => e.batches.filter((b) => b.all).map((b) => ({ e, b }))) : [];
     count.textContent = countLabel(list.length);
     grid.replaceChildren(...shown.map((x, i) => {
-      // (A clip: its still — videoStill.ts: the phone's own frame, never a <video> there.)
+      // (A clip: its still — videoStill.ts: the phone's or mpv's own frame, never a <video> there.)
       const urlOf = () => { let u = urls.get(x.path); if (!u) { u = itemUrl(x.path); urls.set(x.path, u); } return u; };
       const im = x.kind === 'clip' ? videoTile(x.path, urlOf, 320) : h('img', { alt: '', loading: 'lazy' }) as HTMLImageElement; if (x.kind !== 'clip') void urlOf().then((s) => { if (s) (im as HTMLImageElement).src = s; });
       const on = picked.includes(x.path);

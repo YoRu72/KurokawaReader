@@ -860,7 +860,7 @@ export function openPlayer(src: PlayerSource): void {
     if (shotBusy) return; const subs = o.subs ?? getPrefs().frameSubs === true; const ext = shotExt(); const name = shotName(ext);
     // (mpv draws its own subtitles — an ASS track, the file's — into its picture; a plain line the page draws itself
     // is put on mpv's frame here, as for the web view.)
-    const mpvOwn = !!mpv && !(subs && S.current && !(S.current.ass && !getPrefs().subAssOverride));
+    const mpvOwn = !!mpv && !(subs && S.current && !S.current.ass);
     // (A computer: <download folder>/Screenshots/<Show>/, then the card — pc/shot.ts.)
     const desk = window.kurokawaTools as unknown as import('./pc/shot').ShotDesk | undefined;
     if (pcUi && desk?.saveBytes) {
