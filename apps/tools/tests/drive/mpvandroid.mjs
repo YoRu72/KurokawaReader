@@ -1,6 +1,6 @@
 // The phone's mpv driven end to end in the REAL Android app (a debug build of the APK, the real libmpv of the APK) in an
 // emulator — preflight.yml's «Android drive» job (workflow_dispatch input androdrive), androdrive-run.sh. The app's web
-// view is open to DevTools in a debug build (MainActivity), so Playwright attaches over adb's forward of its socket and
+// view is open to DevTools in a debug build (Capacitor opens it when the APK is debuggable), so Playwright attaches over adb's forward of its socket and
 // reads the page's state; the touches are the phone's own (adb shell input: taps, a double tap, a swipe, the Back key);
 // the pictures are of the WHOLE screen (adb exec-out screencap: mpv draws on a surface under the see-through page, which
 // the page's own picture never has), measured here; the proof of what mpv did is mpv's own: its properties and its log
@@ -218,7 +218,12 @@ async function ensureCal() { const k = await calKey(); if (!cal || cal.key !== k
 const toScreen = (r) => ({ x: cal.x + r.left * cal.dpr, y: cal.y + r.top * cal.dpr, w: r.width * cal.dpr, h: r.height * cal.dpr });
 const cssRect = (sel) => ev((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return r.width || r.height ? { left: r.left, top: r.top, width: r.width, height: r.height } : null; }, sel);
 async function tapSel(sel) {
-  await ensureCal(); const r = await cssRect(sel); must(r, 'nothing to tap: ' + sel);
+  await ensureCal();
+  // (The calibration's tap takes a moment: the player's bars may have hidden meanwhile — shown again; an element out of
+  // its scroller's view brought into it.)
+  if (/^\.kt-player/.test(sel) && !(await uiShown())) await showControls();
+  await ev((s) => { const e = document.querySelector(s); if (!e) return; const r = e.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) e.scrollIntoView({ block: 'center', inline: 'center' }); }, sel); await sleep(250);
+  const r = await cssRect(sel); must(r, 'nothing to tap: ' + sel);
   // (What the page has under that point, said in the log when it is not the element meant.)
   const hit = await ev(([s, x, y]) => { const e = document.elementFromPoint(x, y); const t = document.querySelector(s); return !e ? 'nothing' : t && (t === e || t.contains(e)) ? '' : `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 60)}`; }, [sel, r.left + r.width / 2, r.top + r.height / 2]);
   if (hit) log(`   tap ${sel}: ${hit} is on top of it`);
@@ -235,9 +240,29 @@ async function tapTool(id) {
 async function tapAt(fx, fy, double = false) {
   await ensureCal(); const vw = await ev(() => [innerWidth, innerHeight]);
   const x = cal.x + (fx <= 1 ? fx * vw[0] : fx) * cal.dpr, y = cal.y + (fy <= 1 ? fy * vw[1] : fy) * cal.dpr;
-  if (double) { const t0 = Date.now(); sh(`input tap ${Math.round(x)} ${Math.round(y)}; input tap ${Math.round(x)} ${Math.round(y)}`); log(`   double tap at ${Math.round(x)},${Math.round(y)} took ${Date.now() - t0} ms`); }
+  if (double) { const t0 = Date.now(); const how = doubleTap(x, y); log(`   double tap at ${Math.round(x)},${Math.round(y)} (${how}) took ${Date.now() - t0} ms`); }
   else tap(x, y);
   return { x, y };
+}
+
+/** Two taps closer together than «input tap» can give (each is a process of its own: ~170 ms): the touchscreen's own
+ *  events written with sendevent in one shell — a real touch as the kernel's driver hands it to Android. Upright only (the
+ *  device's axes are the screen's natural ones); else, or without the device, two «input tap». */
+let touch;
+function touchDev() {
+  if (touch !== undefined) return touch; touch = null;
+  try {
+    const out = sh('getevent -p'); const blocks = out.split(/add device \d+: /).slice(1);
+    for (const b of blocks) { const dev = b.split('\n')[0].trim(); const mx = b.match(/0035\s*:\s*value \d+, min (\d+), max (\d+)/), my = b.match(/0036\s*:\s*value \d+, min (\d+), max (\d+)/); if (mx && my) { touch = { dev, mx: +mx[2], my: +my[2] }; break; } }
+  } catch { /* none */ }
+  log('   touchscreen: ' + JSON.stringify(touch)); return touch;
+}
+function doubleTap(x, y) {
+  const t = touchDev(); const g = cal;
+  if (!t || !g || g.w > g.h) { sh(`input tap ${Math.round(x)} ${Math.round(y)}; input tap ${Math.round(x)} ${Math.round(y)}`); return 'two input taps'; }
+  const X = Math.round((x * (t.mx + 1)) / g.w), Y = Math.round((y * (t.my + 1)) / g.h); const d = t.dev;
+  const one = (id) => [`sendevent ${d} 3 47 0`, `sendevent ${d} 3 57 ${id}`, `sendevent ${d} 3 53 ${X}`, `sendevent ${d} 3 54 ${Y}`, `sendevent ${d} 3 58 50`, `sendevent ${d} 1 330 1`, `sendevent ${d} 0 0 0`, 'sleep 0.04', `sendevent ${d} 3 57 4294967295`, `sendevent ${d} 1 330 0`, `sendevent ${d} 0 0 0`].join('; ');
+  sh(`${one(701)}; sleep 0.09; ${one(702)}`); return `sendevent on ${d}`;
 }
 
 // ---- the player ----
