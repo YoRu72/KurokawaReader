@@ -600,8 +600,11 @@ export function subtitlesPart(c: SubsCtx) {
     if (syncState.kind === 'working' || !src.localPath) return;
     const R = await import('./subsyncRun'); const S = await import('./subsync');
     const ms = mpvSub(); if (ms && isPicture(ms.codec)) { syncState = { kind: 'picture' }; syncPaint?.(); return; }
+    // (An automatic run never asks to fetch the sound pack: only when ffmpeg is here already.)
+    if (auto) { const st = await (await import('../packs')).status().catch(() => null) as { ffmpeg?: { version: string | null } } | null; if (st && !st.ffmpeg?.version) return; }
     if (!(await R.readyToSync(t('subSyncPackWhy')))) return;
-    const paint = (x: SyncState) => { syncState = x; syncPaint?.(); };
+    // (An automatic run says nothing when it changes nothing — no failure shown for a sync nobody asked for.)
+    const paint = (x: SyncState) => { syncState = auto && (x.kind === 'fail' || x.kind === 'error' || x.kind === 'wrong' || x.kind === 'picture') ? { kind: 'idle' } : x; syncPaint?.(); };
     paint({ kind: 'working', done: 0, of: 3 });
     try {
       let lines: { start: number; end: number; text: string }[]; let assText: string | undefined;

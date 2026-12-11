@@ -1715,7 +1715,7 @@ html:not(.pc) .kt-player .pcx-ls-foot { display: flex; align-items: center; gap:
 html:not(.pc) .kt-player .pcx-ls-foot .pcx-sp-use { min-height: 48px; }
 /* (S5) The phone's search inside the Subtitles menu (pc/subSearch.ts's section, the sheet's colours, 48 px targets). */
 .kt-find-head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; } .kt-find-head .kt-subhead { margin: 0; }
-.kt-find-back { min-height: 48px; }
+.kt-find-back { min-height: 48px; } html[dir='rtl'] .kt-find-back svg { transform: scaleX(-1); }
 .kt-subsheet .pcx-sp-search { display: flex; flex-direction: column; gap: 8px; }
 .kt-subsheet .pcx-sp-sform { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .kt-subsheet .pcx-pop-search { flex: 1 1 200px; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; border-radius: 14px; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); box-sizing: border-box; }
@@ -1723,11 +1723,11 @@ html:not(.pc) .kt-player .pcx-ls-foot .pcx-sp-use { min-height: 48px; }
 .kt-subsheet .pcx-sp-num { all: unset; box-sizing: border-box; width: 64px; min-height: 48px; padding: 0 10px; border-radius: 14px; background: var(--md-surface-container-high); font: 400 15px var(--font-ui); color: var(--md-on-surface); text-align: center; }
 .kt-subsheet .pcx-sp-num[hidden] { display: none; }
 .kt-subsheet .pcx-sp-search button { all: unset; box-sizing: border-box; cursor: pointer; }
-.kt-subsheet .pcx-sp-use { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 0 18px; border-radius: 999px; background: var(--md-primary); color: var(--md-on-primary); font: 600 14px var(--font-ui); }
-.kt-subsheet .pcx-sp-use.ghost { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.kt-subsheet .pcx-sp-search .pcx-sp-use { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 0 18px; border-radius: 999px; background: var(--md-primary); color: var(--md-on-primary); font: 600 14px var(--font-ui); }
+.kt-subsheet .pcx-sp-search .pcx-sp-use.ghost { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .kt-subsheet .pcx-sp-line { display: flex; align-items: center; gap: 8px; margin: 0; font: 400 13px var(--font-ui); color: var(--md-on-surface-variant); } .kt-subsheet .pcx-sp-line:empty { display: none; }
 .kt-subsheet .pcx-sp-results { display: flex; flex-direction: column; gap: 6px; }
-.kt-subsheet .pcx-sp-res { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 10px; border-radius: 14px; background: var(--md-surface-container-high); }
+.kt-subsheet .pcx-sp-search .pcx-sp-res { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 10px; border-radius: 14px; background: var(--md-surface-container-high); }
 .kt-subsheet .pcx-sp-res.busy { opacity: .6; } .kt-subsheet .pcx-sp-res.done { outline: 2px solid var(--md-primary); } .kt-subsheet .pcx-sp-res.fail { outline: 2px solid var(--md-error); }
 .kt-subsheet .pcx-sp-badge { flex: none; min-width: 34px; padding: 3px 6px; border-radius: 8px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font: 700 11px var(--font-ui); text-align: center; }
 .kt-subsheet .pcx-sp-res .pcx-track-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
@@ -1737,7 +1737,8 @@ html:not(.pc) .kt-player .pcx-ls-foot .pcx-sp-use { min-height: 48px; }
 .kt-subsheet .pcx-sp-est { flex: none; min-width: 44px; text-align: end; font: 600 12.5px var(--font-ui); font-variant-numeric: tabular-nums; color: var(--md-on-surface); }
 .kt-subsheet .pcx-sp-est .acc { color: var(--md-primary); } .kt-subsheet .pcx-sp-est .mute { color: var(--md-on-surface-variant); }
 .kt-subsheet .pcx-sp-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 4px; color: var(--md-on-surface-variant); } .kt-subsheet .pcx-sp-empty p { margin: 0; }
-.kt-subsheet .pcx-sp-again { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; border-radius: 14px; background: var(--md-surface-container); color: var(--md-on-surface-variant); }
+.kt-subsheet .pcx-sp-search .pcx-sp-again { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; border-radius: 14px; background: var(--md-surface-container); color: var(--md-on-surface-variant); }
 .kt-subsheet .pcx-sp-spin svg { animation: spin 1s linear infinite; }
 /* (S11) Settings → Player → Subtitles: Harbor's sections, each a heading and its line. */
 .kt-subsec { margin-top: 18px; } .kt-subsec-head { margin: 0 4px 2px; }
+html:not(.pc) .kt-player .pcx-offset { z-index: 46; } html:not(.pc) .kt-player .pcx-offset-in { padding: 6px 14px; border-radius: 999px; background: rgb(0 0 0 / .62); filter: none; }

@@ -1,9 +1,9 @@
 // node tests/subtracks.cjs [en|ar] [p412|p320|land] [--shots <dir>] — PLY2 I + PLY2b (the sheet rebuilt): the Subtitles sheet mirrors the engine. On a stubbed phone with
 // mpv: the engine says the Arabic track is on (sid) — the sheet ticks it (never a «No subtitles» row, in any
-// language); each track row is a card with a switch (48 px row); a second track ticked goes to mpv's second slot
-// (secondary-sid), the first untouched; unticking the first promotes the second; unticking the last turns them off and
-// a plain line says «Subtitles are off»; with «Subtitles shown at once» = 1 another track replaces the first. Alone:
-// the toggle rule. PLY2b: the menu opens on its Tracks tab — the settings in the other tabs (≥ 8 px apart, 48 px
+// language); each track row is a card with a switch (48 px row) — the main subtitle — and «2nd» (S9): a second shown
+// goes to mpv's second slot (secondary-sid), the first untouched; switching the second on as the main drops it as the
+// second; switching the last off turns them off with no «off» words; a second language set comes on by itself, and T
+// takes both off and brings exactly both back. PLY2b: the menu opens on its Tracks tab — the settings in the other tabs (≥ 8 px apart, 48 px
 // targets) opens the subtitle SETTINGS; no «off» line or words anywhere; the ways to add one in ONE row of equal
 // buttons; files added appear under their own heading with the same boxes. (A computer has the subtitle
 // panel instead: tests/pcsubpanel.cjs.)

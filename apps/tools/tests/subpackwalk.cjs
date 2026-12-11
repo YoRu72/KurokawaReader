@@ -194,12 +194,13 @@ const MOD = `export async function search(q) {
     const pre = await p.evaluate(() => ({ q: document.querySelector('.sheet .pcx-pop-search-in')?.value, ep: [...document.querySelectorAll('.sheet .pcx-sp-num')].pop()?.value, inSheet: !!document.querySelector('.sheet .kt-find'), old: !!document.querySelector('.subs-find') }));
     ok('the search opens inside the menu (no second sheet), pre-filled from the show and the episode', pre.inSheet && !pre.old && pre.q === 'Kumo' && pre.ep === '2', pre);
     await p.click('.sheet .pcx-sp-sform button[type="submit"]'); await p.waitForSelector('.sheet .pcx-sp-res', { timeout: 15000 });
-    const rows = await p.$$eval('.sheet .pcx-sp-res .pcx-track-title', (e) => e.map((x) => x.textContent));
-    ok('ranked for this episode: «Kumo - 02 [ASS]» among the first, a page of 20 with «Show more»', rows.slice(0, 5).some((x) => /Kumo - 02 \[ASS\]/.test(x)) && rows.length === 20 && !!(await p.$('.sheet .pcx-sp-again')), rows.slice(0, 5));
+    const found = await p.$$eval('.sheet .pcx-sp-res .pcx-track-title', (e) => e.map((x) => x.textContent));
+    ok('ranked for this episode: «Kumo - 02 [ASS]» among the first, a page of 20 with «Show more»', found.slice(0, 5).some((x) => /Kumo - 02 \[ASS\]/.test(x)) && found.length === 20 && !!(await p.$('.sheet .pcx-sp-again')), found.slice(0, 5));
     if (LANG === 'en') await p.screenshot({ path: path.join(SHOTS, 'SB-search-en.png') });
     await p.locator('.sheet .pcx-sp-res', { hasText: 'Kumo - 02 [ASS]' }).first().click();
     ok('one tap applies a result (the menu closes)', await cue(p, /SEARCHED EP 2/));
-    await find('empty'); await p.click('.sheet .pcx-sp-sform button[type="submit"]'); await p.waitForSelector('.sheet .pcx-sp-empty', { timeout: 15000 }).catch(() => undefined);
+    await find('empty'); await p.fill('.sheet .pcx-pop-search-in', 'Kumo Empty'); await p.click('.sheet .pcx-sp-sform button[type="submit"]');   // (other words: the same ones are kept ten minutes)
+ await p.waitForSelector('.sheet .pcx-sp-empty', { timeout: 15000 }).catch(() => undefined);
     ok('nothing found: said', /\S/.test(await p.$eval('.sheet .pcx-sp-empty', (e) => e.textContent).catch(() => '')) && !(await p.$('.sheet .pcx-sp-res')));
     await find('error'); await p.fill('.sheet .pcx-pop-search-in', 'Kumo no Ue'); await p.click('.sheet .pcx-sp-sform button[type="submit"]'); await p.waitForSelector('.sheet .pcx-sp-empty .pcx-sp-use', { timeout: 15000 }).catch(() => undefined);
     const err = await p.$eval('.sheet .pcx-sp-empty', (e) => e.textContent).catch(() => '');
