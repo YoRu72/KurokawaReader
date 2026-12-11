@@ -67,7 +67,7 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   fontWindow: ['kt_font_window', ['o']], fontWindowFiles: ['kt_font_window_files', ['o']], fontWindowGo: ['kt_font_window_go', ['o']], fontWindowClear: ['kt_font_window_clear', ['o']],
   // (PC mpv, Windows: mpvwin.rs — the Android plugin's mpv methods with the same objects, src/player/mpv.ts.)
   mpvAvailable: ['kt_mpv_available', []], mpvOpen: ['kt_mpv_open', ['o']], mpvCommand: ['kt_mpv_command', ['o']], mpvFontRemove: ['kt_mpv_font_remove', ['name']], mpvSet: ['kt_mpv_set', ['o']], mpvGet: ['kt_mpv_get', ['o']],
-  mpvClose: ['kt_mpv_close', []], mpvTimeRate: ['kt_mpv_time_rate', ['o']], mpvShot: ['kt_mpv_shot', ['o']], mpvFrame: ['kt_mpv_frame', ['o']], mpvRect: ['kt_mpv_rect', ['o']], mpvAudioDevices: ['kt_mpv_audio_devices', []], mpvLog: ['kt_mpv_log', []],
+  mpvClose: ['kt_mpv_close', []], mpvTimeRate: ['kt_mpv_time_rate', ['o']], mpvShot: ['kt_mpv_shot', ['o']], mpvFrame: ['kt_mpv_frame', ['o']], mpvRect: ['kt_mpv_rect', ['o']], mpvAudioDevices: ['kt_mpv_audio_devices', []], mpvLog: ['kt_mpv_log', []], mpvPipEnter: ['kt_mpv_pip_enter', ['o']], mpvPipExit: ['kt_mpv_pip_exit', ['o']], mpvPipFullscreen: ['kt_mpv_pip_fullscreen', []], mpvMonitors: ['kt_mpv_monitors', []], mpvWindowFront: ['kt_mpv_window_front', []],
   // (A saved frame under the download folder, and shown in its folder: commands.rs kt_save_bytes / kt_reveal_path.)
   saveBytes: ['kt_save_bytes', ['o']], revealPath: ['kt_reveal_path', ['p']],
   // (The player's subtitles window: subpop.rs.)
@@ -194,7 +194,7 @@ function loadBridge(boot) {
     fontInstall: { files: [{ name: 'Alder.ttf', title: 'Alder Made Up', b64: 'AAEC' }] }, fontUninstall: { paths: ['C:\\f\\Alder.ttf'] }, fontInstalled: {},
     fontWindow: { id: 'fw-1', url: 'https://fonts.example.invalid/face/a.htm', title: 'T', hosts: ['fonts.example.invalid'] }, fontWindowFiles: { id: 'fw-1' }, fontWindowGo: { id: 'fw-1', url: 'https://fonts.example.invalid/get/a.ttf' }, fontWindowClear: { id: 'fw-1' } ,
     mpvOpen: { url: 'C:\\v\\a b.mkv', options: { paused: false, start: '12.5', slang: 'ara,ar', 'http-header-fields': 'Referer: https://h/' } }, mpvCommand: { args: ['seek', '12.500', 'absolute'] }, mpvFontRemove: 'Made Up (1).ttf', mpvSet: { name: 'volume', value: '80' },
-    mpvGet: { name: 'time-pos' }, mpvTimeRate: { ms: 1000 }, mpvShot: { name: 'Show 01 12.5s.png', subs: true }, mpvFrame: { subs: false, format: 'png' }, mpvRect: { cssLeft: 0, cssTop: 40, cssWidth: 1100, cssHeight: 619, cssViewW: 1100, cssViewH: 740 },
+    mpvGet: { name: 'time-pos' }, mpvTimeRate: { ms: 1000 }, mpvShot: { name: 'Show 01 12.5s.png', subs: true }, mpvFrame: { subs: false, format: 'png' }, mpvPipEnter: { w: 1920, h: 1080 }, mpvPipExit: { show: true }, mpvRect: { cssLeft: 0, cssTop: 40, cssWidth: 1100, cssHeight: 619, cssViewW: 1100, cssViewH: 740 },
     saveBytes: { dir: 'Screenshots/Frieren', name: 'Frieren 01 03.12.500.png', b64: 'AAEC' }, revealPath: '/d/Kurokawa/Screenshots/Frieren/Frieren 01 03.12.500.png',
     subpopPush: { text: 'A line', lang: 'en', paused: false }, subpopSize: { big: true }, svpApply: { target: '48' }, musicPlay: { urls: ['C:\\m\\a.flac', 'C:\\m\\b.flac'], index: 1, volume: 80, replayGain: 'track' }, musicCommand: { op: 'seek', pos: 12.5 } };
   for (const [m, [cmd, ks]] of Object.entries(OWN)) {

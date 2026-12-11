@@ -261,9 +261,12 @@ const MINI = location.hash.startsWith('#/mini');
 const OVERLAY = location.hash.startsWith('#/overlay');
 // (The player's subtitles window — the shell's kt-subpop.)
 const SUBPOP = location.hash.startsWith('#/subpop');
+// (PC mpv's floating player — the shell's kt-mpvpip.)
+const MPVPIP = location.hash.startsWith('#/mpvpip');
 if (MINI) { document.documentElement.classList.add('mini'); const { miniView } = await import('./views/mini'); app.replaceChildren(miniView()); }
 else if (OVERLAY) { const { overlayView } = await import('./views/overlay'); app.replaceChildren(overlayView()); }
 else if (SUBPOP) { const { subpopView } = await import('./views/subpop'); app.replaceChildren(subpopView()); }
+else if (MPVPIP) { const { mpvPipView } = await import('./views/mpvpip'); app.replaceChildren(mpvPipView()); }
 else {
   placeNav();
   // (The window's own bar: the Tauri shell has the page draw all of it, its buttons too — ui/winbar.ts, the Reader's —;

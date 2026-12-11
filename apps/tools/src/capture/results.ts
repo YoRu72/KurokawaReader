@@ -13,6 +13,7 @@ import { saveSelection } from './saveTo';
 import { timeLabel } from './job';
 import { captureIO } from './io';
 import { openViewer, confirmDelete } from './viewer';
+import { videoTile } from '../ui/videoStill';
 import { isUnsaved, markOf } from './keep';
 import { autoSaveSwitch, afterSaveRow } from './keepui';
 
@@ -55,7 +56,8 @@ export function resultsPane(epId: string, o: { side: boolean; onClose?(): void }
       act('trash', t('capRemove'), () => void (async () => { if (await confirmDelete(1)) await deleteItems([it.path]); })())));
   };
   const tile = (it: LibItem, list: LibItem[]) => {
-    const im = (it.kind === 'clip' ? h('video', { muted: true, preload: 'metadata', playsinline: true }) : h('img', { alt: '', loading: 'lazy' })) as HTMLImageElement; void url(it.path, it.at).then((u) => { if (u) im.src = it.kind === 'clip' ? `${u}#t=0.1` : u; });
+    // (A clip: its still — videoStill.ts: the phone's own frame, never a <video> there.)
+    const im = it.kind === 'clip' ? videoTile(it.path, () => url(it.path, it.at), 320) : h('img', { alt: '', loading: 'lazy' }) as HTMLImageElement; if (it.kind !== 'clip') void url(it.path, it.at).then((u) => { if (u) (im as HTMLImageElement).src = u; });
     const on = picked.has(it.path); const mk = markOf(it);
     const b = h('button', { type: 'button', class: 'cap-rtile' + (it.pinned ? ' pinned' : ''), 'data-kind': it.kind, 'data-path': it.path, 'aria-pressed': selecting ? String(on) : null, 'aria-label': `${it.name}${it.t !== undefined ? ` — ${timeLabel(it.t)}` : ''}`,
       onclick: (e: MouseEvent) => {

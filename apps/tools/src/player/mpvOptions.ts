@@ -14,18 +14,18 @@ export type Hwdec = PlayerPrefs['hwdec'];
 export const HWDEC_CHOICES: Record<MpvPlatform, Hwdec[]> = { android: ['hw', 'direct', 'sw'], pc: ['hw', 'hwfirst', 'hwcopy', 'sw'] };
 
 /** The decoding settings and their defaults (PlayerPrefs keys). */
-export type DecodingKey = 'hwdec' | 'decodeRetrySw' | 'mpvAssPlain' | 'mpvAssRes' | 'mpvAssScale' | 'gpuNext' | 'yuv420p' | 'matchRefresh' | 'deband' | 'hdrToSdr' | 'displayPanel' | 'rtxHdr' | 'rtxVsr' | 'd3d11Flip' | 'hdrDisplay' | 'mpvQuality' | 'toneMapping' | 'sdrBoost' | 'pcRenderer' | 'motionInterp';
+export type DecodingKey = 'hwdec' | 'decodeRetrySw' | 'mpvAssPlain' | 'mpvAssRes' | 'mpvAssScale' | 'gpuNext' | 'yuv420p' | 'matchRefresh' | 'deband' | 'hdrToSdr' | 'displayPanel' | 'rtxHdr' | 'rtxVsr' | 'd3d11Flip' | 'hdrDisplay' | 'mpvQuality' | 'toneMapping' | 'sdrBoost' | 'pcRenderer' | 'motionInterp' | 'mpvSeparate' | 'mpvMonitor';
 export type Decoding = Pick<PlayerPrefs, DecodingKey>;
-export const DECODING_DEFAULTS: Decoding = { hwdec: 'hw', decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, gpuNext: false, yuv420p: false, matchRefresh: false, deband: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, hdrDisplay: false, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false, pcRenderer: 'gpu-next', motionInterp: false };
+export const DECODING_DEFAULTS: Decoding = { hwdec: 'hw', decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, gpuNext: false, yuv420p: false, matchRefresh: false, deband: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, hdrDisplay: false, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false, pcRenderer: 'gpu-next', motionInterp: false, mpvSeparate: false, mpvMonitor: '' };
 export const DECODING_KEYS = Object.keys(DECODING_DEFAULTS) as DecodingKey[];
 /** The rows each platform shows (the phone's retry in software is its in-app mpv's recovery; a computer's mpv runs on its own). */
 export const DECODING_ROWS: Record<MpvPlatform, DecodingKey[]> = {
   android: ['hwdec', 'decodeRetrySw', 'mpvAssPlain', 'mpvAssRes', 'mpvAssScale', 'gpuNext', 'yuv420p', 'matchRefresh', 'deband'],
-  pc: ['hwdec', 'mpvAssPlain', 'mpvAssRes', 'mpvAssScale', 'pcRenderer', 'yuv420p', 'matchRefresh', 'motionInterp', 'deband', 'mpvQuality', 'hdrToSdr', 'toneMapping', 'displayPanel', 'sdrBoost', 'hdrDisplay', 'rtxHdr', 'rtxVsr', 'd3d11Flip'],
+  pc: ['hwdec', 'mpvAssPlain', 'mpvAssRes', 'mpvAssScale', 'pcRenderer', 'yuv420p', 'matchRefresh', 'motionInterp', 'deband', 'mpvQuality', 'hdrToSdr', 'toneMapping', 'displayPanel', 'sdrBoost', 'hdrDisplay', 'rtxHdr', 'rtxVsr', 'd3d11Flip', 'mpvSeparate', 'mpvMonitor'],
 };
 /** (A computer) the rows Windows alone shows: RTX Video needs NVIDIA's D3D11 video processor; the flip mode is D3D11's;
- *  the display's HDR switch is Windows' DisplayConfig. */
-export const PC_WINDOWS_ROWS: DecodingKey[] = ['hdrDisplay', 'rtxHdr', 'rtxVsr', 'd3d11Flip'];
+ *  the display's HDR switch is Windows' DisplayConfig; the separate window and its screen are the Windows shell's. */
+export const PC_WINDOWS_ROWS: DecodingKey[] = ['hdrDisplay', 'rtxHdr', 'rtxVsr', 'd3d11Flip', 'mpvSeparate', 'mpvMonitor'];
 
 /** Every option and value this mapping may give, per platform: anything else is dropped. */
 export const MPV_ALLOWED: Record<MpvPlatform, Record<string, string[]>> = {
@@ -86,7 +86,7 @@ export function decodingOf(p: Partial<Record<DecodingKey, unknown>> | undefined)
   const hw = x.hwdec; const hwdec: Hwdec = hw === 'hw' || hw === 'hwfirst' || hw === 'hwcopy' || hw === 'sw' || hw === 'direct' ? hw : d.hwdec;
   return { hwdec, decodeRetrySw: b('decodeRetrySw'), mpvAssPlain: b('mpvAssPlain'), mpvAssRes: x.mpvAssRes === 'video' ? 'video' : 'screen', mpvAssScale: b('mpvAssScale'), gpuNext: b('gpuNext'), yuv420p: b('yuv420p'), matchRefresh: b('matchRefresh'), deband: b('deband'),
     hdrToSdr: b('hdrToSdr'), displayPanel: x.displayPanel === 'oled' || x.displayPanel === 'lcd' ? x.displayPanel : 'auto', rtxHdr: b('rtxHdr'), rtxVsr: b('rtxVsr'), d3d11Flip: b('d3d11Flip'), hdrDisplay: b('hdrDisplay'),
-    mpvQuality: x.mpvQuality === 'performance' || x.mpvQuality === 'quality' ? x.mpvQuality : 'balanced', toneMapping: (TONE_MAPPINGS as unknown[]).includes(x.toneMapping) ? x.toneMapping as Decoding['toneMapping'] : '', sdrBoost: b('sdrBoost'), pcRenderer: x.pcRenderer === 'gpu' ? 'gpu' : 'gpu-next', motionInterp: b('motionInterp') };
+    mpvQuality: x.mpvQuality === 'performance' || x.mpvQuality === 'quality' ? x.mpvQuality : 'balanced', toneMapping: (TONE_MAPPINGS as unknown[]).includes(x.toneMapping) ? x.toneMapping as Decoding['toneMapping'] : '', sdrBoost: b('sdrBoost'), pcRenderer: x.pcRenderer === 'gpu' ? 'gpu' : 'gpu-next', motionInterp: b('motionInterp'), mpvSeparate: b('mpvSeparate'), mpvMonitor: typeof x.mpvMonitor === 'string' ? x.mpvMonitor : '' };
 }
 /** (A computer) the picture profiles as mpv.conf lines: lighter work for a weak PC, mpv's own, or sharper scaling and
  *  smoother gradients for a strong graphics card. */
@@ -99,15 +99,16 @@ export const QUALITY_LINES: Record<Decoding['mpvQuality'], string[]> = {
 export const TONE_MAPPINGS: Decoding['toneMapping'][] = ['', 'bt.2390', 'hable', 'mobius', 'reinhard', 'spline'];
 /** (A computer) what the shell takes at open beside the options: HDR mapped to SDR, RTX Video HDR (never with the
  *  mapping: it makes SDR into HDR), RTX Super Resolution, the flip mode off while mapping; and mpv.conf lines put
- *  before the reader's own (an OLED panel's infinite contrast while mapping). RTX and the flip mode on Windows only. */
-export function pcVideo(p: Partial<Record<DecodingKey, unknown>> | undefined, windows: boolean): { hdrToSdr: boolean; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; hdrDisplay: boolean; sdrBoost: boolean; lines: string[] } {
+ *  before the reader's own (an OLED panel's infinite contrast while mapping). RTX, the flip mode and the separate window
+ *  (on the screen kept by its id) on Windows only. */
+export function pcVideo(p: Partial<Record<DecodingKey, unknown>> | undefined, windows: boolean): { hdrToSdr: boolean; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; hdrDisplay: boolean; sdrBoost: boolean; separate: boolean; monitor: string; lines: string[] } {
   const d = decodingOf(p); const lines: string[] = [...QUALITY_LINES[d.mpvQuality]];
   if (d.displayPanel === 'oled' && d.hdrToSdr) lines.push('target-contrast=inf');
   if (d.toneMapping) lines.push(`tone-mapping=${d.toneMapping}`);
   if (d.sdrBoost) lines.push('inverse-tone-mapping=yes');
   // (Frames made between frames: timed to the screen's rate, mpv's interpolation with the oversample filter.)
   if (d.motionInterp) lines.push('video-sync=display-resample', 'interpolation=yes', 'tscale=oversample');
-  return { sdrBoost: d.sdrBoost, hdrToSdr: d.hdrToSdr, rtxHdr: windows && d.rtxHdr && !d.hdrToSdr, rtxVsr: windows && d.rtxVsr, d3d11Flip: windows && d.d3d11Flip, hdrDisplay: windows && d.hdrDisplay && !d.hdrToSdr, lines };
+  return { sdrBoost: d.sdrBoost, hdrToSdr: d.hdrToSdr, rtxHdr: windows && d.rtxHdr && !d.hdrToSdr, rtxVsr: windows && d.rtxVsr, d3d11Flip: windows && d.d3d11Flip, hdrDisplay: windows && d.hdrDisplay && !d.hdrToSdr, separate: windows && d.mpvSeparate, monitor: windows && d.mpvSeparate ? d.mpvMonitor : '', lines };
 }
 /** The hardware decoding a platform takes: a choice it does not offer is its default. */
 export const hwdecFor = (plat: MpvPlatform, v: Hwdec): Hwdec => (HWDEC_CHOICES[plat].includes(v) ? v : 'hw');

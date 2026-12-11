@@ -39,7 +39,7 @@ export interface PlayerPrefs {
   decodeRetrySw: boolean; mpvAssPlain: boolean; mpvAssRes: 'screen' | 'video'; mpvAssScale: boolean; yuv420p: boolean; matchRefresh: boolean;
   /** (A computer's mpv) HDR mapped to SDR; the panel (OLED: the deepest blacks when mapped); Windows: NVIDIA RTX Video
    *  HDR and Super Resolution, the line-free present mode. */
-  hdrToSdr: boolean; displayPanel: 'auto' | 'oled' | 'lcd'; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; /** (Windows) the display switched to HDR for an HDR video, back after (never with HDR-to-SDR). */ hdrDisplay: boolean;
+  hdrToSdr: boolean; displayPanel: 'auto' | 'oled' | 'lcd'; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; /** (Windows) the display switched to HDR for an HDR video, back after (never with HDR-to-SDR). */ hdrDisplay: boolean; /** (Windows) mpv in a window of its own on a chosen screen (its id; '' : the main window's), the player its remote. */ mpvSeparate: boolean; mpvMonitor: string;
   /** (A computer's mpv) the sound output by mpv's name for it ('': the system's own). */
   audioDevice: string;
   /** (A computer's mpv) the playback cache in a folder of the reader's choosing ('': the app's cache). */
@@ -72,7 +72,6 @@ export interface PlayerPrefs {
   /** The tools an update put on the bar once (each only once, so a tool taken off stays off). */
   barAdded?: string[];
   /** (A5) The phone's button row made the other player's: the aspect, the camera and the floating window left it for the tools grid, once. */
-  phoneBarOnce?: boolean;
   /** «Never use system fonts for subtitles» turned off once (mpv's font provider «auto»), so a font a styled subtitle names may come from the system; the default font stays the app's. */
   sysFontsOnce?: boolean;
   /** Subtitles (other players'): italic, outline colour and width, background opacity, the second track's
@@ -109,7 +108,7 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   skipAmount: 85, autoSkip: 'button', skipSponsor: 'button', skipSilence: false, heatmap: true, filters: { ...DEFAULT_FILTERS }, ambient: false, showRemaining: false, doubleTapArea: 35, shuffle: false,
   tapLeft: 'seek', tapCentre: 'playpause', tapRight: 'seek', reverseDoubleTap: false, swapSides: false, swipeSensitivity: 100, holdSwipeSpeed: true, rememberHoldSpeed: false, speedLockHints: 0, fourFingerMore: true,
   controlsTimeout: 3.5, keyboardPauseShowsControls: true, seekStepBack: 10, seekStepFwd: 10, seekStepShort: 3, seekStepLong: 60, seekPreview: true, seekPreviewBattery: false, showClock: false,
-  bar: ['skip', 'speed', 'frames', 'cut', 'aspect', 'shot', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, hdrDisplay: false, audioDevice: '', mpvCacheDir: '', pcRenderer: 'gpu-next', motionInterp: false, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false, svp: false, svpVpy: '', svpScope: 'all', svpTarget: 'double', anime4k: false, anime4kMode: 'A', anime4kTier: 'hq', anime4kAnimeOnly: true, shaders: {}, audioLangs: [], audioOriginal: false, audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
+  bar: ['skip', 'speed', 'frames', 'cut', 'aspect', 'shot', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, hdrDisplay: false, mpvSeparate: false, mpvMonitor: '', audioDevice: '', mpvCacheDir: '', pcRenderer: 'gpu-next', motionInterp: false, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false, svp: false, svpVpy: '', svpScope: 'all', svpTarget: 'double', anime4k: false, anime4kMode: 'A', anime4kTier: 'hq', anime4kAnimeOnly: true, shaders: {}, audioLangs: [], audioOriginal: false, audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
   repeat: 'off', closeAtEnd: false, rememberBrightness: false, brightness: 1, backgroundPlay: true, pipOnLeave: true,
   topTools: ['chapters'], shotOpens: 'sheet', portraitTools: [], seekBelowButtons: false, singleTap: 'controls', pcClick: 'playpause', recoverBlack: true, recoverStuck: true, statsAtOpen: false, panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
   subItalic: false, subOutline: '#000000', subOutlineWidth: 2, subBgOpacity: 60, sub2Pos: 10, sub2Size: 85, subSpeed: 1, subFps: 'default', subForceLtr: false,
@@ -122,7 +121,6 @@ const KEY = 'kt.player'; const MEM = (): string => pk('kt.player.memory');
 const NEW_ON_BAR = ['frames', 'rotation', 'pip'];
 // (Frames and A/B became one tool: the A/B button left the bar once — «Separate A/B button» puts it back.)
 const MERGED_AB = 'fab';
-const PHONE_GRID_ONLY = ['aspect', 'shot', 'pip'];
 let prefs: PlayerPrefs = load();
 function load(): PlayerPrefs {
   try {
@@ -130,7 +128,6 @@ function load(): PlayerPrefs {
     if (p.bar) { const had = p.barAdded ?? []; for (const id of NEW_ON_BAR) if (!had.includes(id) && !p.bar.includes(id)) p.bar = [...p.bar, id]; p.barAdded = [...new Set([...had, ...NEW_ON_BAR])]; if (!had.includes(MERGED_AB)) { p.bar = p.bar.filter((x) => x !== 'ab'); p.barAdded.push(MERGED_AB); } }
     // (A styled subtitle's named font not in the file or the app's set may come from the system — turned off
     // once; the reader may turn the rule back on. The default font for plain lines stays the app's, subFont.ts effectiveFont.)
-    if (!p.phoneBarOnce && typeof window !== 'undefined' && window.Capacitor?.getPlatform?.() === 'android') { p.bar = (p.bar ?? DEFAULT_PREFS.bar).filter((id) => !PHONE_GRID_ONLY.includes(id)); p.phoneBarOnce = true; }
     if (!p.sysFontsOnce) { p.subNoSystemFonts = false; p.sysFontsOnce = true; }
     // (A1: the subtitle place and outline kept in mpv's ranges, subStyle.ts SUB_RANGES.)
     for (const [k, hi] of [['subPos', 150], ['sub2Pos', 150], ['subOutlineWidth', 20]] as const) if (typeof p[k] === 'number') p[k] = Math.max(0, Math.min(hi, p[k] as number));

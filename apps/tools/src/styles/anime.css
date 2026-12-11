@@ -429,6 +429,10 @@ html.kt-mpv-on .kt-mpv-video, .kt-mpv-video { background: transparent !important
 /* (The ambient glow fills the stage with an inset shadow: over mpv's picture, which is under the page, that is a black sheet.) */
 html.kt-mpv-on .kt-player.ambient .kt-stage { box-shadow: none !important; }
 .kt-mpv-video { position: absolute; inset: 0; pointer-events: none; }
+/* (Windows: mpv's picture in the floating window — the player opaque again, a card where the picture was.) */
+html.kt-mpv-on.kt-mpv-away .kt-player, html.kt-mpv-on.kt-mpv-away .kt-stage { background: #000 !important; }
+.kt-pipnote { position: absolute; inset: 0; z-index: 30; margin: auto; width: max-content; max-width: 80%; height: max-content; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 22px 28px; border-radius: 18px; background: var(--md-surface-container-high); color: var(--md-on-surface); text-align: center; pointer-events: auto; }
+.kt-pipnote p { margin: 0; font-size: 15px; font-weight: 500; }
 
 /* another player's tools: the bar's chosen ones, the grid of all of them, frame navigation */
 .kt-tools { display: inline-flex; align-items: center; gap: 2px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 60vw; }
@@ -1020,6 +1024,12 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-chap { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 72%; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); color: #fff; font: 500 13px var(--font-ui); cursor: pointer; }
 .kt-chap[hidden] { display: none; }
 .kt-bottom.kt-phc { padding-inline: 10px; } .kt-bottom.kt-phc .kt-custom:empty { display: none; } .kt-bottom.kt-phc .kt-ph-grid { margin-inline-start: auto; }
+/* (The bottom row: the lock, then play and the steps where they fit; the bar's tools, the grid and the screen turn
+   together at the end.) */
+.kt-bottom.kt-phc .kt-row.buttons > .kt-tools { display: contents; } .kt-bottom.kt-phc .kt-row.buttons > .kt-tools > :first-child { margin-inline-start: auto; }
+.kt-bottom.kt-phc .kt-row.buttons > .kt-tools:has(> *) ~ .kt-ph-grid { margin-inline-start: 0; }
+.kt-ph-mini { display: inline-flex; align-items: center; gap: var(--tap-gap, 8px); } .kt-ph-mini:not(:has(> :not([hidden]))), .kt-ph-mini > [hidden] { display: none; }
+.kt-ph-mini .icon-btn { width: 48px; height: 48px; } .kt-ph-mini .kt-mini-play svg { fill: currentColor; } .kt-ph-mini .kt-step-img { width: 26px; height: 26px; }
 .kt-bottom.kt-phc .kt-row.buttons .kt-chip { min-width: 56px; padding: 0 8px; }
 .kt-bottom.kt-phc .kt-chip:not(.on) { background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); }
 .kt-chap svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }

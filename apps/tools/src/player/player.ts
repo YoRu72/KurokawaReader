@@ -137,7 +137,7 @@ export function openPlayer(src: PlayerSource): void {
     toggle: () => toggle(), playTap: () => { const resuming = video.paused; toggle(); showControls(); if (resuming) vis.resumeHide(); }, seekBy: (dt) => seekBy(dt), seekTo: (s) => seekTo(s), setSpeed: (v) => setSpeed(v), speed: () => speed,
     frameStep: (d) => frameStep(d), setVolume: (v) => setVolume(v), repeat: () => repeat, setRepeat: (m) => { repeat = m; updatePrefs({ repeat }); },
     lock: (on) => lock(on), fullscreen: () => fullscreen(), pip: () => pip(), cycleOrientation: () => cycleOrientation(),
-    canPip: () => nativePip() || ('pictureInPictureEnabled' in document && document.pictureInPictureEnabled && !mpv),
+    canPip: () => nativePip() || !!mpv?.canPip() || ('pictureInPictureEnabled' in document && document.pictureInPictureEnabled && !mpv),
     cycleAspect: () => cycleAspect(), aspectName: () => aspectName(aspect), ambientTick: () => ambientTick(),
     flip: (axis) => { if (axis === 'h') flipH = !flipH; else flipV = !flipV; applyTransform(); }, flipped: (axis) => (axis === 'h' ? flipH : flipV),
     chapters: () => chapters, addBookmark: () => addBookmark(),
@@ -437,10 +437,10 @@ export function openPlayer(src: PlayerSource): void {
   // ---- controls visibility
   let scrubbing = false; let handlesHeld = 0; let scrubFrom = 0;
   // (When the bars show and hide — chromeVis.ts —: a computer's timings and holds, a phone's «Controls hide after».)
-  const vis = chromeVis({ pc: pcUi, root, listen, playing: () => !video.paused, locked: () => locked, pip: () => root.classList.contains('kt-pip'),
+  const vis = chromeVis({ pc: pcUi, root, listen, playing: () => !video.paused && !mpv?.separate(), locked: () => locked, pip: () => root.classList.contains('kt-pip'),
     phoneMs: () => Math.max(1, getPrefs().controlsTimeout) * 1000, keyboardPauseShows: () => getPrefs().keyboardPauseShowsControls !== false,
     show: () => { const was = controlsOn; controlsOn = true; if (!was && !playerGone && video.readyState >= 1) { paintTime(); drawBuffer(); } if (!was) mpv?.timeRate(200); root.classList.remove('hide-ui'); skipH?.tick(video.currentTime); },
-    hide: () => { controlsOn = false; root.classList.add('hide-ui'); hidePreview(); skipH?.tick(video.currentTime); mpv?.timeRate(500); } });
+    hide: () => { if (mpv?.separate()) return; controlsOn = false; root.classList.add('hide-ui'); hidePreview(); skipH?.tick(video.currentTime); mpv?.timeRate(500); } });
   const showControls = () => vis.wake();
   /** (The timer never hides them while paused on a phone; a tap does — `byTap`.) */
   const hideControls = (byTap = false) => vis.hide(byTap);
@@ -966,12 +966,27 @@ export function openPlayer(src: PlayerSource): void {
   const dims = () => ({ w: video.videoWidth || 16, h: video.videoHeight || 9 });
   async function pip() {
     if (nativePip()) { try { const r = await pipPlug()!.pip!({ ...dims(), actions: true, playing: !video.paused }); if (!r?.ok) toast(t('pipFailed'), 'error'); } catch { toast(t('pipFailed'), 'error'); } return; }
+    // (Windows: mpv's own window moved into the shell's floating one — the same mpv, nothing reopened.)
+    if (mpv?.canPip()) { try { await mpv.pip(!mpv.inPip()); } catch { toast(t('pipFailed'), 'error'); } return; }
     try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await video.requestPictureInPicture(); } catch { toast(t('pipFailed'), 'error'); }
   }
   const pipArm = (on: boolean) => { if (nativePip()) void pipPlug()!.pipAuto?.({ on: on && getPrefs().pipOnLeave !== false, ...dims(), actions: true, playing: !video.paused }).catch(() => undefined); };
   // (A11) The floating window's buttons (KtPlugin pipParams): back 10 s, play or pause, on 10 s.
   listen(window, 'ktpipaction', (e: CustomEvent<string>) => { if (!root.classList.contains('kt-pip')) return; if (e.detail === 'toggle') toggle(); else if (e.detail === 'back') seekBy(-10, true); else if (e.detail === 'fwd') seekBy(10, true); });
-  const onPipChange = (e: Event) => { const on = !!(e as CustomEvent<boolean>).detail; root.classList.toggle('kt-pip', on); if (on) { controlsOn = false; root.classList.add('hide-ui'); hidePreview(); closeSheets(); } else showControls(); };
+  // (Windows, mpv in the floating window: where the picture was, a card that says so and brings it back.)
+  let pipNote: HTMLElement | null = null;
+  const notePip = (on: boolean) => { pipNote?.remove(); pipNote = null; if (!on || !mpv) return;
+    const back = h('button', { type: 'button', class: 'btn tonal', 'data-act': 'pip-back', onclick: (ev: Event) => { ev.stopPropagation(); void mpv.pip(false).catch(() => undefined); } }, t('mpvPipBring'));
+    pipNote = h('div', { class: 'kt-pipnote', role: 'status', onpointerdown: (ev: Event) => ev.stopPropagation(), onclick: (ev: Event) => ev.stopPropagation(), ondblclick: (ev: Event) => ev.stopPropagation() }, h('p', {}, t('mpvPipHere')), back); root.append(pipNote); };
+  // (Windows, mpv in a window of its own: this player is its remote — its controls stay, a card where the picture
+  // would be names the window and brings it to the front; that window's Escape, Q or close is this player's Back.)
+  if (mpv?.separate()) {
+    root.classList.add('kt-separate');
+    const front = h('button', { type: 'button', class: 'btn tonal', 'data-act': 'window-front', onclick: (ev: Event) => { ev.stopPropagation(); void mpv.front().catch(() => undefined); } }, t('mpvSepFront'));
+    root.append(h('div', { class: 'kt-pipnote kt-sepnote', role: 'status', onpointerdown: (ev: Event) => ev.stopPropagation(), onclick: (ev: Event) => ev.stopPropagation(), ondblclick: (ev: Event) => ev.stopPropagation() }, h('p', {}, t('mpvSepHere')), front));
+    listen(window, 'kt-mpv-window-closed', () => { if (!playerGone) close(); });
+  }
+  const onPipChange = (e: Event) => { const on = !!(e as CustomEvent<boolean>).detail; root.classList.toggle('kt-pip', on); notePip(on); if (on) { controlsOn = false; root.classList.add('hide-ui'); hidePreview(); closeSheets(); } else showControls(); };
   window.addEventListener('ktpip', onPipChange);
   video.addEventListener('play', () => pipArm(true)); video.addEventListener('pause', () => pipArm(false));
   async function fullscreen() {

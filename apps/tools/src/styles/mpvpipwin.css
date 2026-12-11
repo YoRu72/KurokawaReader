@@ -1,0 +1,40 @@
+/* The floating player (src/views/mpvpip.ts, the shell's kt-mpvpip): mpv's picture is a native window under this page,
+   so every painted pixel here is a control and the rest stays see-through. Injected as text by the view. */
+html.kt-mpvpip-doc, html.kt-mpvpip-doc body { background: transparent !important; margin: 0; height: 100%; overflow: hidden; }
+html.kt-mpvpip-doc body::before { display: none !important; }
+html.kt-mpvpip-doc #app { height: 100%; }
+.kt-vp { position: fixed; inset: 0; overflow: hidden; color: #fff; user-select: none; -webkit-user-select: none; font-family: var(--font-ui); }
+.kt-vp-drag { position: absolute; inset: 0; cursor: grab; }
+.kt-vp-drag:active { cursor: grabbing; }
+.kt-vp-chrome { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; opacity: 0; transition: opacity .18s ease-out; pointer-events: none; }
+.kt-vp[data-awake] .kt-vp-chrome, .kt-vp-chrome:focus-within { opacity: 1; }
+.kt-vp-chrome::before, .kt-vp-chrome::after { content: ""; position: absolute; inset-inline: 0; height: 46%; pointer-events: none; }
+.kt-vp-chrome::before { top: 0; background: linear-gradient(180deg, rgb(0 0 0 / .72), transparent); }
+.kt-vp-chrome::after { bottom: 0; background: linear-gradient(0deg, rgb(0 0 0 / .78), transparent); }
+.kt-vp-top, .kt-vp-bottom { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 10px 12px; pointer-events: auto; }
+.kt-vp-top { cursor: grab; }
+.kt-vp-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; text-shadow: 0 1px 6px rgb(0 0 0 / .7); }
+.kt-vp-acts { display: flex; flex: none; gap: 4px; }
+.kt-vp-btn { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 0; padding: 0; border-radius: 8px; color: #fff; background: transparent; cursor: pointer; transition: background-color .15s ease-out, transform .15s ease-out; }
+.kt-vp-btn:hover { background: rgb(255 255 255 / .18); }
+.kt-vp-acts .kt-vp-btn, .kt-vp-play { background: rgb(255 255 255 / .1); }
+.kt-vp-acts .kt-vp-btn:hover, .kt-vp-play:hover { background: rgb(255 255 255 / .24); }
+.kt-vp-btn:active { transform: scale(.94); }
+.kt-vp :is(button, input):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.kt-vp-sound { display: flex; align-items: center; gap: 2px; flex: none; }
+/* (The app's own slider — base.css, a tall pill — made the floating bar's: a thin rail, a small round thumb.) */
+html.kt-mpvpip-doc .kt-vp input[type=range] { -webkit-appearance: none; appearance: none; height: 22px; margin: 0; padding: 0; background: transparent; cursor: pointer; }
+html.kt-mpvpip-doc .kt-vp input[type=range]::-webkit-slider-runnable-track { height: 3px; border-radius: 999px; background: transparent; }
+html.kt-mpvpip-doc .kt-vp input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 11px; height: 11px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgb(0 0 0 / .6); transition: opacity .15s ease-out; }
+html.kt-mpvpip-doc .kt-vp input[type=range]:active::-webkit-slider-thumb { transform: none; }
+html.kt-mpvpip-doc .kt-vp input.kt-vp-vol { width: 56px; }
+html.kt-mpvpip-doc .kt-vp input.kt-vp-vol::-webkit-slider-runnable-track { background: rgb(255 255 255 / .34); }
+.kt-vp-scrub { position: relative; flex: 1; min-width: 40px; height: 22px; display: flex; align-items: center; }
+.kt-vp-rail { position: absolute; inset-inline: 0; height: 3px; border-radius: 999px; background: rgb(255 255 255 / .26); pointer-events: none; overflow: hidden; }
+.kt-vp-fill { height: 100%; width: 0; border-radius: 999px; background: var(--md-primary, #8ab4f8); }
+html.kt-mpvpip-doc .kt-vp input.kt-vp-seek { position: relative; width: 100%; }
+html.kt-mpvpip-doc .kt-vp input.kt-vp-seek::-webkit-slider-thumb { opacity: 0; }
+html.kt-mpvpip-doc .kt-vp:hover input.kt-vp-seek::-webkit-slider-thumb, html.kt-mpvpip-doc .kt-vp input.kt-vp-seek:focus-visible::-webkit-slider-thumb { opacity: 1; }
+.kt-vp-time { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 5px rgb(0 0 0 / .7); }
+@media (max-width: 420px) { html.kt-mpvpip-doc .kt-vp input.kt-vp-vol, .kt-vp-rew, .kt-vp-fwd { display: none; } .kt-vp-bottom { gap: 4px; padding-inline: 8px; } }
+@media (prefers-reduced-motion: reduce) { .kt-vp-chrome, .kt-vp-btn, html.kt-mpvpip-doc .kt-vp input[type=range]::-webkit-slider-thumb { transition: none; } }

@@ -218,6 +218,17 @@
     mpvLog: function () { return call('kt_mpv_log'); },
     mpvRect: function (o) { return call('kt_mpv_rect', { o: obj(o) }); },
     onMpv: function (cb) { return subscribe('kt:mpv', cb); },
+    /* picture in picture (src-tauri/src/mpvwin/pip.rs): mpvPipEnter({ w, h }) — mpv's window into a small floating one,
+       on top of every program; mpvPipExit({ show }) — back in the main window (show: the main window to the front);
+       mpvPipFullscreen() → whether the floating window is full screen now. The page hears { event: 'pip', on } (kt:mpv). */
+    mpvPipEnter: function (o) { return call('kt_mpv_pip_enter', { o: obj(o) }); },
+    mpvPipExit: function (o) { return call('kt_mpv_pip_exit', { o: obj(o) }); },
+    mpvPipFullscreen: function () { return call('kt_mpv_pip_fullscreen'); },
+    /* the separate window (mpvwin/imp.rs, Windows): mpvMonitors() → [{ id, device, name, primary, x, y, width, height,
+       scale }] (mpv's screen order); mpvWindowFront() — mpv's own window to the front. mpvOpen({ separate, monitor })
+       opens it there; its Escape / Q / close is heard as { event: 'window', closed: true } (kt:mpv). */
+    mpvMonitors: function () { return call('kt_mpv_monitors'); },
+    mpvWindowFront: function () { return call('kt_mpv_window_front'); },
 
     /* the Files page's jobs (this shell's own: the phone plugin's shapes — { id, status, … } events as kt:files) */
     // (This shell's own: whether yt-dlp has a JavaScript runtime here — the «deno» pack offered when it has none;

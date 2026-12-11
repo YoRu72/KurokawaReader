@@ -35,6 +35,9 @@ final class KtMpv {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private volatile boolean created = false; private android.view.TextureView view; private android.view.Surface surface; private WebView web; private android.graphics.drawable.Drawable webBg; private boolean bgSaved = false; private String pendingUrl; private Events events;
     private String voInUse = "gpu";
+    /** (A box of the page — Capture's editor —) the picture drawn over the page in the box's place only, the page left
+     *  opaque; else the whole screen under the see-through page (the player). */
+    private boolean boxed = false;
     /** The video output was switched off when the surface went (the player closed, the app left): it must be switched
      *  back on with the next surface, a file waiting or not — else the next file plays its sound over a black picture. */
     private boolean voOff = false;
@@ -196,7 +199,8 @@ final class KtMpv {
                 // (A different output asked for: taken now when a surface is there, else when the next one comes.)
                 { String vo = opt.optString("vo", ""); if (!vo.isEmpty() && !vo.equals(voInUse)) { voInUse = vo; if (surface != null && !voOff) MPVLib.setPropertyString("vo", vo); else voOff = true; } }
                 if (opt.optBoolean("paused", false)) MPVLib.setPropertyBoolean("pause", true); else MPVLib.setPropertyBoolean("pause", false);
-                web = webView; if (!bgSaved) { webBg = webView.getBackground(); bgSaved = true; }
+                boolean box = opt.optBoolean("box", false);
+                web = webView; if (!box && !bgSaved) { webBg = webView.getBackground(); bgSaved = true; }
                 // (A TextureView, drawn in the window like any view — under the see-through page —: a SurfaceView's «hole»
                 // stayed black under the web view on some phones, the sound playing with no picture.)
                 if (view == null) {
@@ -214,11 +218,19 @@ final class KtMpv {
                     });
                 }
                 ViewGroup parent = (ViewGroup) webView.getParent();
-                if (view.getParent() == null && parent != null) parent.addView(view, 0, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                webView.setBackgroundColor(Color.TRANSPARENT);
+                // (The other place than last time: taken out and put in again — its surface comes back with it, the file then loads.)
+                if (view.getParent() != null && boxed != box) { ((ViewGroup) view.getParent()).removeView(view); }
+                boxed = box;
+                if (view.getParent() == null && parent != null) {
+                    if (box) { view.setX(0); view.setY(0); view.setClipBounds(null); parent.addView(view, new ViewGroup.LayoutParams(1, 1)); }
+                    else { view.setX(0); view.setY(0); view.setClipBounds(null); view.setClipToOutline(false); parent.addView(view, 0, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)); }
+                }
+                if (!box) webView.setBackgroundColor(Color.TRANSPARENT);
                 if (view.isAvailable() && surface != null) { voOn(); MPVLib.command(new String[] { "loadfile", url }); }
                 else pendingUrl = url;
-                view.setVisibility(View.VISIBLE);
+                // (A box shows once the page has said where it is — box() —; never touched: the page under it takes the fingers.)
+                view.setClickable(false); view.setFocusable(false);
+                view.setVisibility(box ? View.INVISIBLE : View.VISIBLE);
             } catch (Throwable e) {
                 Log.w(TAG, "open", e);
                 try { JSONObject o = new JSONObject(); o.put("error", String.valueOf(e.getMessage() == null ? e : e.getMessage())); if (ev != null) ev.on(o); } catch (Exception ignored) {}
@@ -232,6 +244,25 @@ final class KtMpv {
             if (view != null) { ViewGroup p = (ViewGroup) view.getParent(); if (p != null) p.removeView(view); }
             if (web != null && bgSaved) { web.setBackground(webBg); bgSaved = false; }
             pendingUrl = null; events = null;
+        });
+    }
+    /** (A box) where the picture goes: the box in the page's CSS pixels (`dpr` device pixels each), the part of it to
+     *  show (`c*`, the rest scrolled away or under the page's own bars), its corners' radius, and whether it shows at all
+     *  (a sheet or a menu over the box hides it: the picture is drawn over the page). */
+    void box(final double l, final double t, final double w, final double h, final double cl, final double ct, final double cw, final double ch, final double dpr, final double radius, final boolean show) {
+        ui.post(() -> {
+            try {
+                if (view == null || !boxed || web == null || view.getParent() == null) return;
+                final int pw = Math.max(1, (int) Math.round(w * dpr)), ph = Math.max(1, (int) Math.round(h * dpr));
+                ViewGroup.LayoutParams lp = view.getLayoutParams();
+                if (lp != null && (lp.width != pw || lp.height != ph)) { lp.width = pw; lp.height = ph; view.setLayoutParams(lp); }
+                view.setX((float) (web.getX() + l * dpr)); view.setY((float) (web.getY() + t * dpr));
+                view.setClipBounds(new android.graphics.Rect((int) Math.round((cl - l) * dpr), (int) Math.round((ct - t) * dpr), (int) Math.round((cl + cw - l) * dpr), (int) Math.round((ct + ch - t) * dpr)));
+                final float r = (float) (radius * dpr);
+                view.setOutlineProvider(new android.view.ViewOutlineProvider() { @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), r); } });
+                view.setClipToOutline(r > 0);
+                view.setVisibility(show && cw > 0 && ch > 0 ? View.VISIBLE : View.INVISIBLE);
+            } catch (Throwable e) { Log.w(TAG, "box", e); }
         });
     }
     void command(JSONArray args) throws Exception {

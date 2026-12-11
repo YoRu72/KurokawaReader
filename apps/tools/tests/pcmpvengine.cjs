@@ -58,6 +58,9 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
         ...(settings.ktTestShaders ? { packStatus: async () => ({ ffmpeg: { version: '1', size: 1 }, python: { version: null, size: 0 }, deno: { version: null, size: 0 }, gif: { version: null, size: 0 }, mpv: { version: '20261020', size: 1 }, shaders: { version: '1', size: 806675, dir: 'C:\\kt\\packs\\shaders' }, platform: 'win32', arch: 'x64' }) } : {}),
         mpvLog: async () => ({ text: '[cplayer] Playing: https://cdn.example/secret/dir/video.mkv?token=abc\n[vo/gpu-next] Using d3d11\n' }),
         mpvAudioDevices: async () => ({ devices: [{ name: 'wasapi/{hdmi}', description: 'LG TV (HDMI)' }, { name: 'wasapi/{bt}', description: 'Headphones (Bluetooth)' }] }),
+        // (Two screens as the shell lists them — mpvwin/monitors.rs: a 4K one at 150 % (the primary), a TV beside it.)
+        mpvMonitors: async () => [{ id: 'MONITOR\\DEL42A3\\{1}', device: '\\\\.\\DISPLAY1', name: 'DELL U2723QE', primary: true, x: 0, y: 0, width: 3840, height: 2160, scale: 1.5 }, { id: 'MONITOR\\GSM7706\\{2}', device: '\\\\.\\DISPLAY2', name: 'LG TV SSCR2', primary: false, x: 3840, y: 0, width: 1920, height: 1080, scale: 1 }],
+        mpvWindowFront: async () => { window.__front = (window.__front || 0) + 1; },
         mpvOpen: async (o) => { window.__opens.push(o); if (PLAYS) { window.__playMpv(); return; } setTimeout(() => cb && cb({ error: 'persistent-event-errors' }), 300); },
         mpvGet: async (o) => ({ value: PLAYS && o.name in window.__mpv ? window.__mpv[o.name] : null }), writeTempBytes: async (o) => `/tmp/kurokawa-clip/${o.sub}/${o.name}`,
         saveBytes: async (o) => { window.__saved.push({ dir: o.dir, name: o.name, n: o.b64.length }); return { path: `/d/Kurokawa/${o.dir}/${o.name}` }; }, openPath: async (p) => { window.__opened = p; }, revealPath: async (p) => { window.__revealed = p; },
@@ -73,10 +76,15 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
           mpvFrame: async (o) => { window.__frames.push(o); const c = document.createElement('canvas'); c.width = 64; c.height = 36; const g = c.getContext('2d'); g.fillStyle = '#336'; g.fillRect(0, 0, 64, 36); return { url: c.toDataURL('image/png') }; },
           mpvClose: async () => { await new Promise((r) => setTimeout(r, 150)); window.__order.push('mpvClose'); window.__closed = (window.__closed || 0) + 1; clearInterval(window.__tick); },
           streamUrl: async (o) => { window.__order.push('streamUrl'); return { url: `${base}/clip` }; }, streamDone: async (o) => { window.__order.push('streamDone:' + o.id); },
+          // (Picture in picture: the shell says where mpv's picture is now, as mpvwin/pip.rs does.)
+          mpvRect: async (o) => { window.__rects.push(o); },
+          mpvPipEnter: async (o) => { window.__pip.push(['enter', o]); window.__ev({ event: 'pip', on: true }); },
+          mpvPipExit: async (o) => { window.__pip.push(['exit', o]); window.__ev({ event: 'pip', on: false }); window.__ev({ event: 'geom' }); },
+          mpvPipFullscreen: async () => { window.__pip.push(['full']); window.__pipFull = !window.__pipFull; return window.__pipFull; },
         } : {}) });
       // ('works': mpv as it answers — the file loaded, the picture's size, the tracks, the chapters, the place moving;
       // the stats panel's numbers as mpv's properties.)
-      window.__sets = []; window.__cmds = []; window.__shots = []; window.__frames = []; window.__order = []; window.__saved = [];
+      window.__pip = []; window.__rects = []; window.__sets = []; window.__cmds = []; window.__shots = []; window.__frames = []; window.__order = []; window.__saved = [];
       window.__ev = (e) => cb && cb(e);
       window.__mpv = { duration: '96.000000', 'time-pos': '0.000000', pause: 'no', 'video-params/w': '1920', 'video-params/h': '1080', 'video-codec': 'h264 (H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10)', 'audio-codec-name': 'aac',
         'hwdec-current': 'd3d11va', 'video-bitrate': '4815000', 'audio-bitrate': '128000', 'decoder-frame-drop-count': '0', 'frame-drop-count': '3', 'estimated-vf-fps': '23.976', 'container-fps': '23.976', 'cache-buffering-state': '100',
@@ -379,6 +387,109 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
     ok('settings: the renderer choice (GPU next / compatibility) replaces «newer renderer» on a computer; Motion interpolation a switch', /GPU next/.test(r.renderer || '') && r.interp && !r.gpuNext, r);
     ok('mpv.conf: «scripts» named as risky, the unreadable line counted', /scripts/.test(w) && /1 line/.test(w), w);
     await ctx.close(); }
+
+  // ---- picture in picture (Windows): the player's control moves mpv's picture into the shell's floating window (the
+  // picture's size sent), the player shows a card where it was and stays opaque; «Bring it back here» moves it back
+  // (the main window not raised) and the page's rectangle is sent again.
+  for (const lang of ['en', 'ar']) {
+    const { ctx, p } = await ctxOf(lang, 'works');
+    await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
+    await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
+    await p.mouse.move(640, 300); await p.waitForTimeout(200);
+    const btn = await p.$('.kt-player [data-ctl="pip"]:not([hidden])'); const viaBar = !!btn && (await btn.isVisible());
+    if (viaBar) await btn.click(); else await p.keyboard.press('u');
+    await p.waitForSelector('.kt-pipnote', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(300);
+    const r = await p.evaluate(() => { const n = document.querySelector('.kt-pipnote'); return { calls: JSON.parse(JSON.stringify(window.__pip)), pip: document.querySelector('.kt-player')?.classList.contains('kt-pip'), away: document.documentElement.classList.contains('kt-mpv-away'), note: n?.textContent, rtl: n ? getComputedStyle(n).direction === 'rtl' : null,
+      bg: getComputedStyle(document.querySelector('.kt-player')).backgroundColor, cols: n ? [n, ...n.querySelectorAll('*')].flatMap((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]) : [] }; });
+    ok(`pip ${lang}: the player's control (on the bar: ${viaBar}) asks the shell with the picture's size; a card where the picture was, the player opaque; ${lang === 'ar' ? 'right to left' : 'left to right'}; nothing yellow, amber or orange`,
+      r.calls.length === 1 && r.calls[0][0] === 'enter' && r.calls[0][1].w === 1920 && r.calls[0][1].h === 1080 && r.pip && r.away && (lang === 'ar' ? /المشغّل العائم/ : /floating player/).test(r.note || '') && r.rtl === (lang === 'ar') && r.bg === 'rgb(0, 0, 0)' && !r.cols.filter(warm).length, { ...r, cols: r.cols.filter(warm) });
+    await shot(p, `pip-main-${lang}`);
+    const n0 = await p.evaluate(() => window.__rects.length);
+    await p.click('.kt-pipnote [data-act="pip-back"]'); await p.waitForTimeout(900);
+    const r2 = await p.evaluate(() => ({ calls: JSON.parse(JSON.stringify(window.__pip)), note: !!document.querySelector('.kt-pipnote'), pip: document.querySelector('.kt-player')?.classList.contains('kt-pip'), away: document.documentElement.classList.contains('kt-mpv-away'), rects: window.__rects.length }));
+    ok(`pip ${lang}: «Bring it back here» → back in the player (the main window not raised), the card gone, the rectangle sent again`, r2.calls.length === 2 && r2.calls[1][0] === 'exit' && r2.calls[1][1].show === false && !r2.note && !r2.pip && !r2.away && r2.rects > n0, { ...r2, n0 });
+    ok(`pip ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
+  }
+  // ---- the floating window's own page (#/mpvpip): the same mpv's state read and heard; its controls speak to mpv and to
+  // the shell; laid out left to right in every language, its labels in the reader's.
+  for (const lang of ['en', 'ar']) {
+    const { ctx, p } = await ctxOf(lang, 'works');
+    await p.setViewportSize({ width: 480, height: 270 });
+    await p.goto(`${base}/?pip#/mpvpip`); await p.waitForSelector('.kt-vp', { timeout: 15000 }).catch(() => undefined);
+    await p.evaluate(() => { Object.assign(window.__mpv, { 'media-title': 'Harbour Lights S01E01', volume: '80', mute: 'no', 'time-pos': '754', pause: 'yes', duration: '1440' }); window.__ev({ event: 'loaded' });
+      const u = document.createElement('div'); u.style.cssText = 'position:fixed;inset:0;z-index:-1;background:linear-gradient(135deg,#1d3557,#2a9d8f 55%,#264653)'; document.body.prepend(u); });
+    await p.mouse.move(240, 140); await p.waitForTimeout(500);
+    const lab = (sel) => `document.querySelector('${sel}')?.getAttribute('aria-label')`;
+    const r = await p.evaluate(`({ dir: getComputedStyle(document.querySelector('.kt-vp')).direction, awake: document.querySelector('.kt-vp').hasAttribute('data-awake'), title: document.querySelector('.kt-vp-title')?.textContent, time: document.querySelector('.kt-vp-time')?.textContent,
+      back: ${lab('.kt-vp-back')}, close: ${lab('.kt-vp-close')}, play: ${lab('.kt-vp-play')}, rew: ${lab('.kt-vp-rew')}, full: ${lab('.kt-vp-full')}, vol: document.querySelector('.kt-vp-vol')?.value, seek: document.querySelector('.kt-vp-seek')?.value,
+      bg: getComputedStyle(document.body).backgroundColor, cols: [...document.querySelectorAll('.kt-vp *')].flatMap((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]) })`);
+    const want = lang === 'ar' ? { back: 'العودة إلى التطبيق', play: 'تشغيل' } : { back: 'Back to the app', play: 'Play' };
+    ok(`pip window ${lang}: left to right, the title and the place read from mpv, the controls shown, labels in ${lang}; the page see-through; nothing yellow, amber or orange`,
+      r.dir === 'ltr' && r.awake && r.title === 'Harbour Lights S01E01' && /12:34|١٢:٣٤/.test(r.time || '') && r.back === want.back && (lang === 'en' ? r.play === 'Play' : !!r.play && r.play !== 'Play') && r.vol === '80' && r.seek === '754' && r.bg === 'rgba(0, 0, 0, 0)' && !r.cols.filter(warm).length, { ...r, cols: r.cols.filter(warm) });
+    await shot(p, `pip-window-${lang}`);
+    await p.click('.kt-vp-play'); await p.click('.kt-vp-rew'); await p.click('.kt-vp-mute'); await p.keyboard.press('f'); await p.waitForTimeout(300);
+    await p.click('.kt-vp-back'); await p.waitForTimeout(300);
+    const c = await p.evaluate(() => ({ sets: window.__sets, cmds: window.__cmds, pip: window.__pip }));
+    ok(`pip window ${lang}: play, 10 s back, mute go to mpv; F is full screen; «Back to the app» asks the shell with the main window raised`,
+      c.sets.some((x) => x[0] === 'pause' && x[1] === 'no') && c.cmds.some((a) => a[0] === 'seek' && a[1] === '-10' && a[2] === 'relative') && c.sets.some((x) => x[0] === 'mute' && x[1] === 'yes') && c.pip.some((x) => x[0] === 'full') && c.pip.some((x) => x[0] === 'exit' && x[1].show === true), c);
+    await p.click('.kt-vp-close'); await p.waitForTimeout(300);
+    const c2 = await p.evaluate(() => ({ sets: window.__sets.slice(-2), pip: window.__pip.slice(-1) }));
+    ok(`pip window ${lang}: its close pauses and moves the picture back without raising the main window`, c2.sets.some((x) => x[0] === 'pause' && x[1] === 'yes') && c2.pip[0][0] === 'exit' && c2.pip[0][1].show === false, c2);
+    ok(`pip window ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
+  }
+
+  // ---- the separate window (Windows): Settings → Video & decoder's «Play in a separate window» (a switch) and, while
+  // on, its «Screen» (Automatic, or a screen by name, size and scaling, the primary marked; one kept but gone said so).
+  const TV = 'MONITOR\\GSM7706\\{2}';
+  for (const lang of ['en', 'ar']) {
+    const { ctx, p } = await ctxOf(lang, 'works', {}, { mpvSeparate: true, mpvMonitor: TV });
+    await p.goto(`${base}/#/settings/player/decoding`); await p.waitForSelector('#player .row[data-dec="mpvMonitor"]', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(800);
+    await p.evaluate(() => document.querySelector('#player .row[data-dec="mpvSeparate"]')?.scrollIntoView({ block: 'center' })); await p.waitForTimeout(300);
+    const r = await p.evaluate(() => { const q = (k) => document.querySelector(`#player .row[data-dec="${k}"]`); const sw = q('mpvSeparate')?.querySelector('input'); const m = q('mpvMonitor');
+      return { role: sw?.getAttribute('role'), on: sw?.checked, label: m?.querySelector('.pick-label')?.textContent, rtl: m ? getComputedStyle(m).direction === 'rtl' : null, text: (q('mpvSeparate')?.textContent ?? '') + (m?.textContent ?? ''),
+        cols: [q('mpvSeparate'), m].filter(Boolean).flatMap((e) => [e, ...e.querySelectorAll('*')]).flatMap((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]) }; });
+    ok(`separate ${lang}: a switch, on; its screen shown by name, size and scaling; ${lang === 'ar' ? 'right to left' : 'left to right'}; nothing yellow, amber or orange`,
+      r.role === 'switch' && r.on === true && r.label === 'LG TV SSCR2 · 1920 × 1080 · 100 %' && r.rtl === (lang === 'ar') && (lang === 'ar' ? /نافذة منفصلة/ : /separate window/).test(r.text) && !r.cols.filter(warm).length, { ...r, cols: r.cols.filter(warm) });
+    await shot(p, `separate-rows-${lang}`);
+    await p.click('#player .row[data-dec="mpvMonitor"] .pick-btn'); await p.waitForTimeout(700);
+    const opts = await p.evaluate(() => [...document.querySelectorAll('.sheet .dest-row')].map((b) => b.textContent.trim()));
+    ok(`separate ${lang}: the screens offered — Automatic, the 4K one at 150 % marked main, the TV`, opts.some((x) => (lang === 'ar' ? /تلقائي/ : /Automatic/).test(x)) && opts.some((x) => /DELL U2723QE · 3840 × 2160 · 150 % · (main|الرئيسية)/.test(x)) && opts.some((x) => /LG TV SSCR2/.test(x)), opts);
+    await shot(p, `separate-screen-picker-${lang}`);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+    await p.click('#player .row[data-dec="mpvSeparate"] input[role="switch"]'); await p.waitForTimeout(500);
+    const off = await p.evaluate(() => ({ monitor: !!document.querySelector('#player .row[data-dec="mpvMonitor"]'), stored: JSON.parse(localStorage.getItem('kt.player') || '{}').mpvSeparate }));
+    ok(`separate ${lang}: switched off, the screen row goes`, !off.monitor && off.stored === false, off);
+    ok(`separate ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
+  }
+  { const { ctx, p } = await ctxOf('en', 'works', {}, { mpvSeparate: true, mpvMonitor: 'MONITOR\\GONE\\{9}' });
+    await p.goto(`${base}/#/settings/player/decoding`); await p.waitForSelector('#player .row[data-dec="mpvMonitor"]', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(800);
+    const l = await p.evaluate(() => document.querySelector('#player .row[data-dec="mpvMonitor"] .pick-label')?.textContent);
+    ok('separate: a screen kept but not connected is said so', /Not connected/.test(l || ''), l); await ctx.close(); }
+  { const { ctx, p } = await ctxOf('en', 'nopack', {}, { mpvSeparate: true });
+    await p.goto(`${base}/#/settings/player/decoding`); await p.waitForSelector('#player [data-dec="hdrToSdr"]', { timeout: 15000 }).catch(() => undefined);
+    const r = await p.evaluate(() => ['mpvSeparate', 'mpvMonitor'].map((k) => !!document.querySelector(`#player .row[data-dec="${k}"]`)));
+    ok('separate, not Windows: no such rows', JSON.stringify(r) === '[false,false]', r); await ctx.close(); }
+  // ---- playing in the separate window: the open carries it and its screen; the page stays opaque and sends no
+  // rectangle; the player is the remote — its controls stay, a card names the window and brings it to the front, no
+  // picture in picture —; that window's Escape (the shell's { event: 'window', closed }) closes the player.
+  for (const lang of ['en', 'ar']) {
+    const { ctx, p } = await ctxOf(lang, 'works', {}, { mpvSeparate: true, mpvMonitor: TV });
+    await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
+    await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(800);
+    await p.mouse.move(640, 300); await p.waitForTimeout(4500);
+    const r = await p.evaluate(() => { const n = document.querySelector('.kt-sepnote'); const pipB = document.querySelector('.kt-player [data-ctl="pip"]'); return { o: window.__opens[0] && { separate: window.__opens[0].separate, monitor: window.__opens[0].monitor }, on: document.documentElement.classList.contains('kt-mpv-on'), rects: window.__rects.length,
+      note: n?.textContent, rtl: n ? getComputedStyle(n).direction === 'rtl' : null, hidden: document.querySelector('.kt-player')?.classList.contains('hide-ui'), pip: !!pipB && pipB.offsetParent !== null && !pipB.hidden, sep: document.querySelector('.kt-player')?.classList.contains('kt-separate'),
+      cols: n ? [n, ...n.querySelectorAll('*')].flatMap((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]) : [] }; });
+    ok(`separate play ${lang}: the open asks for mpv's own window on the TV; the page opaque, no rectangle sent; the card; the controls stay while it plays; no picture in picture; nothing yellow, amber or orange`,
+      r.o?.separate === true && r.o?.monitor === TV && !r.on && r.rects === 0 && (lang === 'ar' ? /نافذة منفصلة/ : /separate window/).test(r.note || '') && r.rtl === (lang === 'ar') && r.hidden === false && !r.pip && r.sep && !r.cols.filter(warm).length, { ...r, cols: r.cols.filter(warm) });
+    await shot(p, `separate-player-${lang}`);
+    await p.click('.kt-sepnote [data-act="window-front"]'); await p.waitForTimeout(300);
+    const f = await p.evaluate(() => window.__front || 0);
+    await p.evaluate(() => window.__ev({ event: 'window', closed: true })); await p.waitForTimeout(1500);
+    const g = await p.evaluate(() => ({ player: !!document.querySelector('.kt-player'), closed: window.__closed || 0 }));
+    ok(`separate play ${lang}: «Show that window» asks the shell; that window's Escape closes the player and mpv`, f === 1 && !g.player && g.closed >= 1, { f, g });
+    ok(`separate play ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
+  }
 
   await br.close(); web.close();
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

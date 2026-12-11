@@ -187,6 +187,67 @@ final class KtFiles {
             return ctx.getContentResolver().loadThumbnail(android.content.ContentUris.withAppendedId(table, c.getLong(0)), new android.util.Size(px, px), null);
         } catch (Throwable e) { return null; }
     }
+    /** A video's picture for a list or a poster, never the web view's player: the system's frame reader at 10 s, then
+     *  15 s, then the start (each held to the video's length), a frame mostly of one colour — a fade, a black opening —
+     *  passed over for the next and kept only when none is better; when the reader gets nothing (a codec or a container
+     *  it lacks: HEVC 10-bit, many Matroska files), one frame decoded by the ffmpeg pack. At most `px` on its longer side. */
+    static Bitmap videoFrame(Context ctx, File f, int px) {
+        Bitmap solid = null;
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        try {
+            r.setDataSource(f.getAbsolutePath());
+            long dur = -1; try { String d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION); if (d != null) dur = Long.parseLong(d); } catch (Throwable ignored) {}
+            for (long at : new long[] { 10_000_000L, 15_000_000L, 0L }) {
+                long us = dur > 0 ? Math.min(at, Math.max(0L, dur - 100L) * 1000L) : at;
+                Bitmap b = null;
+                if (Build.VERSION.SDK_INT >= 27) { try { b = r.getScaledFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, px, px); } catch (Throwable ignored) {} }
+                if (b == null) { try { b = fitMax(r.getFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC), px); } catch (Throwable ignored) {} }
+                if (b == null) continue;
+                if (mostlyOneColour(b)) { if (solid != null) solid.recycle(); solid = b; continue; }
+                if (solid != null) solid.recycle();
+                return b;
+            }
+        } catch (Throwable ignored) {
+        } finally { try { r.release(); } catch (Throwable ignored) {} }
+        if (solid != null) return solid;
+        return ffmpegFrame(ctx, f, px);
+    }
+    /** One frame by the ffmpeg pack (10 s in, else the start), at most `px` a side; null without the pack or a frame. */
+    static Bitmap ffmpegFrame(Context ctx, File f, int px) {
+        if (KtPacks.installed(ctx, "ffmpeg") == null) return null;
+        File out = new File(ctx.getCacheDir(), "kt-frame-" + System.nanoTime() + ".jpg");
+        try {
+            for (String at : new String[] { "10", "0" }) {
+                java.util.List<String> a = java.util.Arrays.asList("-hide_banner", "-nostdin", "-v", "error", "-y", "-ss", at, "-i", f.getAbsolutePath(), "-an", "-sn", "-dn", "-frames:v", "1",
+                    "-vf", "scale='min(" + px + ",iw)':'min(" + px + ",ih)':force_original_aspect_ratio=decrease", "-q:v", "4", "-f", "image2", "-update", "1", out.getAbsolutePath());
+                final Process p = KtPacks.command(ctx, KtPacks.ffmpegBin(ctx), a).redirectErrorStream(true).start();
+                Thread guard = new Thread(() -> { try { Thread.sleep(20000); p.destroy(); } catch (InterruptedException ignored) {} }, "kt-frame-guard"); guard.setDaemon(true); guard.start();
+                try (InputStream in = p.getInputStream()) { byte[] buf = new byte[4096]; while (in.read(buf) > 0) { /* drained */ } }
+                p.waitFor(); guard.interrupt();
+                if (out.length() > 0) { Bitmap b = BitmapFactory.decodeFile(out.getAbsolutePath()); if (b != null) return b; }
+            }
+        } catch (Throwable ignored) {
+        } finally { out.delete(); }
+        return null;
+    }
+    private static Bitmap fitMax(Bitmap b, int px) {
+        if (b == null || (b.getWidth() <= px && b.getHeight() <= px)) return b;
+        float k = (float) px / Math.max(b.getWidth(), b.getHeight());
+        Bitmap s = Bitmap.createScaledBitmap(b, Math.max(1, Math.round(b.getWidth() * k)), Math.max(1, Math.round(b.getHeight() * k)), true);
+        if (s != b) b.recycle();
+        return s;
+    }
+    /** Whether 70% of a 10×10 grid inside the frame's middle (a tenth in from each edge) is within 30 of its first colour. */
+    static boolean mostlyOneColour(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight(); if (w <= 0 || h <= 0) return false;
+        int mx = w / 10, my = h / 10, sx = (w - 2 * mx) / 10, sy = (h - 2 * my) / 10; if (sx <= 0 || sy <= 0) return false;
+        int ref = b.getPixel(mx, my), same = 0, n = 0;
+        for (int x = 0; x < 10; x++) for (int y = 0; y < 10; y++) {
+            int c = b.getPixel(mx + x * sx, my + y * sy); n++;
+            if (Math.abs(((c >> 16) & 0xff) - ((ref >> 16) & 0xff)) <= 30 && Math.abs(((c >> 8) & 0xff) - ((ref >> 8) & 0xff)) <= 30 && Math.abs((c & 0xff) - (ref & 0xff)) <= 30) same++;
+        }
+        return n > 0 && same >= 0.7f * n;
+    }
     static String thumb(Context ctx, File f, int px) {
         String key = f.getAbsolutePath() + "|" + f.lastModified() + "|" + f.length() + "|" + px; String had = thumbs.get(key); if (had != null) return had;
         String kept = diskThumb(ctx, key); if (kept != null) { if (thumbs.size() > 600) thumbs.clear(); thumbs.put(key, kept); return kept; }
@@ -199,7 +260,7 @@ final class KtFiles {
                 if (full == null && Build.VERSION.SDK_INT >= 28) { try { full = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(f), (dec, info, s2) -> { dec.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE); dec.setTargetSampleSize(Math.max(1, Math.min(info.getSize().getWidth(), info.getSize().getHeight()) / Math.max(1, px * 2))); }); } catch (Throwable ignored) {} }
                 if (full != null) { b = ThumbnailUtils.extractThumbnail(full, px, px, ThumbnailUtils.OPTIONS_RECYCLE_INPUT); }
             } else if (name.matches(".*\\.(mp4|mkv|webm|m4v|mov|avi|3gp|ts|m2ts|mts|flv|wmv)$")) { isVideo = true;
-                b = Build.VERSION.SDK_INT >= 29 ? ThumbnailUtils.createVideoThumbnail(f, new android.util.Size(px, px), null) : ThumbnailUtils.createVideoThumbnail(f.getAbsolutePath(), android.provider.MediaStore.Images.Thumbnails.MINI_KIND);
+                b = videoFrame(ctx, f, px);
             } else if (name.endsWith(".apk")) {
                 android.content.pm.PackageInfo pi = ctx.getPackageManager().getPackageArchiveInfo(f.getAbsolutePath(), 0);
                 if (pi != null) { pi.applicationInfo.sourceDir = f.getAbsolutePath(); pi.applicationInfo.publicSourceDir = f.getAbsolutePath(); android.graphics.drawable.Drawable d = pi.applicationInfo.loadIcon(ctx.getPackageManager()); b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888); android.graphics.Canvas c = new android.graphics.Canvas(b); d.setBounds(0, 0, px, px); d.draw(c); }

@@ -446,3 +446,130 @@ pub fn position_embedded_mpv_child(app: &AppHandle, css: Option<MpvGeometry>) ->
     }
     Ok(())
 }
+
+// ---------- picture in picture (pip.rs): mpv's child moved between the main window and the floating one ----------
+
+/// A window's HWND by its label.
+pub fn wid_of(app: &AppHandle, label: &str) -> Option<isize> {
+    let w = app.get_webview_window(label)?;
+    let h = w.hwnd().ok()?;
+    Some(h.0 as isize)
+}
+
+/// mpv's child window(s) moved from `from` to `to` and made to fill it: mpv goes on decoding and drawing into the same
+/// window — nothing reopened, no seek. The child keeps its see-through style and subclass, so the page over it gets
+/// every click and key. → how many were moved (none: Err).
+pub fn move_mpv_child(from: isize, to: isize) -> Result<usize, String> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::SetParent;
+    let (found, _) = find_mpv_children(from);
+    if found.is_empty() {
+        return Err("Native video window is not ready".to_string());
+    }
+    for &child in &found {
+        unsafe { SetParent(HWND(child as *mut c_void), Some(HWND(to as *mut c_void))) }.map_err(|e| format!("SetParent: {}", e))?;
+    }
+    // (The main window's last placement forgotten: back there, the rectangle is put again in full.)
+    reset_position();
+    fill_with_mpv(to);
+    Ok(found.len())
+}
+
+/// mpv's child under `host`'s page, over its whole client area (the floating window, after a move or a resize).
+pub fn fill_with_mpv(host: isize) {
+    use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::Graphics::Gdi::{RedrawWindow, RDW_ALLCHILDREN, RDW_INVALIDATE, RDW_UPDATENOW};
+    use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, SetWindowPos, HWND_BOTTOM, SWP_NOACTIVATE, SWP_SHOWWINDOW};
+    let host_hwnd = HWND(host as *mut c_void);
+    let mut rc = RECT::default();
+    let ok = unsafe { GetClientRect(host_hwnd, &mut rc) }.is_ok();
+    let (w, h) = if ok && rc.right > 0 && rc.bottom > 0 { (rc.right, rc.bottom) } else { (1, 1) };
+    for child in find_mpv_children(host).0 {
+        let target = HWND(child as *mut c_void);
+        unsafe {
+            let _ = SetWindowPos(target, Some(HWND_BOTTOM), 0, 0, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            let _ = RedrawWindow(Some(target), None, None, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+        }
+    }
+}
+
+/// A window's WebView2 made fully see-through (the floating window: mpv's picture under its controls).
+pub fn webview_clear(app: &AppHandle, label: &str) {
+    #[cfg(kt_wv2_single)]
+    {
+        let Some(window) = app.get_webview_window(label) else {
+            return;
+        };
+        let res = window.with_webview(|webview| unsafe {
+            use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Controller2, COREWEBVIEW2_COLOR};
+            use windows::core::Interface;
+            if let Ok(controller2) = webview.controller().cast::<ICoreWebView2Controller2>() {
+                if let Err(e) = controller2.SetDefaultBackgroundColor(COREWEBVIEW2_COLOR { A: 0, R: 0, G: 0, B: 0 }) {
+                    eprintln!("[kt::mpv] pip background FAILED: {:?}", e);
+                }
+            }
+        });
+        if let Err(e) = res {
+            eprintln!("[kt::mpv] pip with_webview FAILED: {:?}", e);
+        }
+    }
+    #[cfg(not(kt_wv2_single))]
+    {
+        let _ = (app, label);
+    }
+}
+
+// ---------- the separate window (imp.rs Host::Separate): mpv's own top-level window on a chosen screen ----------
+
+/// mpv's own top-level window (class «mpv», this process's), when it is there.
+fn separate_window() -> Option<isize> {
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetWindowThreadProcessId};
+    struct Find {
+        pid: u32,
+        found: Option<isize>,
+    }
+    unsafe extern "system" fn each(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let f = &mut *(lparam.0 as *mut Find);
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid != f.pid {
+            return BOOL(1);
+        }
+        let mut buf = [0u16; 256];
+        let n = GetClassNameW(hwnd, &mut buf);
+        let class = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
+        if class == "mpv" || class.starts_with("mpv ") {
+            f.found = Some(hwnd.0 as isize);
+            return BOOL(0);
+        }
+        BOOL(1)
+    }
+    let mut f = Find { pid: std::process::id(), found: None };
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut f as *mut Find as isize));
+    }
+    f.found
+}
+
+/// The separate window on `rect` (x, y, w, h — the screen's real pixels; None: where it is) and, with `front`, to the
+/// front so its keys reach it. Set directly rather than through mpv's `geometry`, which keeps a frameless window inside
+/// the work area and to the video's shape. → its HWND (none yet: Err).
+pub fn place_separate(rect: Option<(i32, i32, i32, i32)>, front: bool) -> Result<isize, String> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{SetForegroundWindow, SetWindowPos, HWND_TOP, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW};
+    let h = separate_window().ok_or_else(|| "mpv's window is not there yet".to_string())?;
+    let target = HWND(h as *mut c_void);
+    unsafe {
+        match rect {
+            Some((x, y, w, hh)) if w > 0 && hh > 0 => SetWindowPos(target, Some(HWND_TOP), x, y, w, hh, SWP_FRAMECHANGED | SWP_SHOWWINDOW),
+            _ => SetWindowPos(target, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW),
+        }
+        .map_err(|e| format!("SetWindowPos: {}", e))?;
+        if front {
+            let _ = SetForegroundWindow(target);
+        }
+    }
+    Ok(h)
+}

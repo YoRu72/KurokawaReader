@@ -280,6 +280,30 @@ async function main(exe) {
     await ev(() => window.kurokawaTools.mpvCommand({ args: ['seek', '5', 'absolute'] })); await sleep(800);
     return { shot: s.file, note: `pause ${p}, time ${t0.toFixed(2)} → ${t1.toFixed(2)}` };
   });
+  // (Picture in picture — mpvwin/pip.rs: the same mpv's window moved into the shell's floating window, always on top;
+  // its picture there, then back on the page's rectangle.)
+  await step('picture in picture: the floating window shows the picture; back, the page\'s rectangle again', async () => {
+    await ev(() => document.querySelector('.kt-mpv-video')._mpv.pip(true)); await sleep(2500);
+    const w = await win({ op: 'windows', pid: app.proc.pid });
+    const main = (await geom()).top;
+    const pip = (w.tops || []).find((t) => t.hwnd !== main.hwnd && (t.kids || []).some((k) => /^mpv/.test(k.cls)));
+    must(pip, 'no floating window with mpv in it: ' + JSON.stringify((w.tops || []).map((t) => ({ title: t.title, cls: t.cls, kids: (t.kids || []).map((k) => k.cls) }))));
+    const mk = pip.kids.find((k) => /^mpv/.test(k.cls));
+    const off = Math.max(Math.abs(mk.rect.w - pip.client.w), Math.abs(mk.rect.h - pip.client.h), Math.abs(mk.rect.x - pip.client.x), Math.abs(mk.rect.y - pip.client.y));
+    const inMain = ((await geom()).kids || []).some((k) => /^mpv/.test(k.cls));
+    const note1 = await ev(() => !!document.querySelector('.kt-pipnote'));
+    await win({ op: 'move', x: pip.client.x + pip.client.w / 2, y: pip.client.y + pip.client.h / 2 }); await sleep(500);
+    const s = await shot('pip', { pip: inner(mk.rect, 0.5) });
+    must(!inMain, 'mpv\'s window still in the main window'); must(off <= 3, `mpv's window ${JSON.stringify(mk.rect)} vs the floating client ${JSON.stringify(pip.client)}`);
+    must(note1, 'no card in the player'); must(picture(s.regions.pip), 'the floating picture is flat: ' + JSON.stringify({ ...s.regions.pip, v: undefined }));
+    const t1 = Number(await get('time-pos'));
+    await ev(() => document.querySelector('.kt-pipnote [data-act="pip-back"]').click()); await sleep(2500);
+    const t2 = Number(await get('time-pos'));
+    const c = await placeCheck(); const s2 = await shot('pip-back', { centre: inner(c.want, 0.4) });
+    const gone = !((await win({ op: 'windows', pid: app.proc.pid })).tops || []).some((t) => t.hwnd === pip.hwnd);
+    must(c.ok, c.note); must(picture(s2.regions.centre), 'flat picture after coming back'); must(gone, 'the floating window is still there'); must(t2 > t1, `time ${t1} → ${t2}: playback stopped`);
+    return { shot: [s.file, s2.file].join(', '), note: `floating ${JSON.stringify(pip.rect)} (dpi ${pip.dpi}), mpv ${JSON.stringify(mk.rect)}; back: ${c.note}; time ${t1.toFixed(2)} → ${t2.toFixed(2)}` };
+  });
   await display();
   await step('close → mpv let go', async () => {
     await closePlayer();
@@ -299,6 +323,26 @@ async function main(exe) {
       return { shot: s.file, note: `time-pos ${t}` };
     });
   }
+  // (The separate window — imp.rs Host::Separate: mpv's own window on a screen (here the only one, Automatic), set to
+  // that screen's real pixels; the page stays opaque as its remote; Back closes it.)
+  await step('separate window: mpv\'s own window covers the screen\'s real pixels with the picture; the page a remote; Back closes it', async () => {
+    await ev(() => { const p = JSON.parse(localStorage.getItem('kt.player') || '{}'); p.mpvSeparate = true; p.mpvMonitor = ''; localStorage.setItem('kt.player', JSON.stringify(p)); });
+    await toFiles(); await openVideo();
+    await app.page.waitForFunction(() => (window.__mpvEv || []).some((e) => e.event === 'restart'), null, { timeout: 30000 }); await sleep(2500);
+    const w = await win({ op: 'windows', pid: app.proc.pid });
+    const own = (w.tops || []).find((t) => /^mpv/.test(t.cls));
+    const page = await ev(() => ({ on: document.documentElement.classList.contains('kt-mpv-on'), note: !!document.querySelector('.kt-sepnote') }));
+    must(own, 'no window of mpv\'s own: ' + JSON.stringify((w.tops || []).map((t) => ({ title: t.title, cls: t.cls, rect: t.rect }))));
+    const sc = w.screen; const off = Math.max(Math.abs(own.rect.x - sc.x), Math.abs(own.rect.y - sc.y), Math.abs(own.rect.w - sc.w), Math.abs(own.rect.h - sc.h));
+    const s = await shot('separate-window', { centre: inner(own.rect, 0.4) });
+    const t1 = Number(await get('time-pos')); await sleep(1500); const t2 = Number(await get('time-pos'));
+    await closePlayer(); await sleep(800);
+    const gone = !((await win({ op: 'windows', pid: app.proc.pid })).tops || []).some((t) => /^mpv/.test(t.cls));
+    await ev(() => { const p = JSON.parse(localStorage.getItem('kt.player') || '{}'); p.mpvSeparate = false; localStorage.setItem('kt.player', JSON.stringify(p)); });
+    must(off <= 2, `mpv's window ${JSON.stringify(own.rect)} vs the screen ${JSON.stringify(sc)}`); must(picture(s.regions.centre), 'flat picture in the separate window');
+    must(!page.on && page.note, `the page: kt-mpv-on ${page.on}, card ${page.note}`); must(t2 > t1, `time ${t1} → ${t2}`); must(gone, 'mpv\'s window still there after Back');
+    return { shot: s.file, note: `window ${JSON.stringify(own.rect)} (dpi ${own.dpi}) on a ${sc.w}×${sc.h} screen; time ${t1.toFixed(2)} → ${t2.toFixed(2)}` };
+  });
   await quit();
 }
 

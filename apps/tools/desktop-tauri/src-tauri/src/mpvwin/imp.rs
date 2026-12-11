@@ -25,7 +25,13 @@ mod wnd;
 // (The music engine: a second, sound-only core — music.rs.)
 #[path = "music.rs"]
 pub mod music;
-use wnd::{install_erase_guard, main_monitor, main_wid, monitor_hdr_active, position_embedded_mpv_child, set_fullscreen_state, set_monitor_advanced_color, set_webview_transparent};
+// (Picture in picture: mpv's window moved into a small floating one — pip.rs.)
+#[path = "pip.rs"]
+pub mod pip;
+// (The screens, for the separate window — monitors.rs.)
+#[path = "monitors.rs"]
+pub mod monitors;
+use wnd::{install_erase_guard, main_monitor, main_wid, monitor_hdr_active, place_separate, position_embedded_mpv_child, set_fullscreen_state, set_monitor_advanced_color, set_webview_transparent};
 
 // ---------- libmpv, loaded at run time (client.h) ----------
 
@@ -52,6 +58,11 @@ struct EventLog {
     log_level: c_int,
 }
 #[repr(C)]
+struct EventClientMessage {
+    num_args: c_int,
+    args: *const *const c_char,
+}
+#[repr(C)]
 struct EventEndFile {
     reason: c_int,
     error: c_int,
@@ -69,6 +80,7 @@ const EVENT_LOG_MESSAGE: c_int = 2;
 const EVENT_START_FILE: c_int = 6;
 const EVENT_END_FILE: c_int = 7;
 const EVENT_FILE_LOADED: c_int = 8;
+const EVENT_CLIENT_MESSAGE: c_int = 16;
 const EVENT_SEEK: c_int = 20;
 const EVENT_PLAYBACK_RESTART: c_int = 21;
 const EVENT_PROPERTY_CHANGE: c_int = 22;
@@ -264,6 +276,9 @@ struct Session {
     hdr_baseline_on: bool,
     /// The reader asked for the display's HDR for an HDR video (never with HDR-to-SDR: the page sends it only then).
     hdr_display: bool,
+    /// (Windows) mpv in a window of its own on a chosen screen, not inside the main window: nothing placed on the page's
+    /// rectangle, no floating window.
+    separate: bool,
 }
 
 /// (Windows) After mpv quit: the monitor back to SDR when this session found it in SDR and it is HDR now — the
@@ -300,6 +315,29 @@ static REASSERT_GEN: AtomicU64 = AtomicU64::new(0);
 static TIMEPOS_MS: AtomicU64 = AtomicU64::new(rules::TIMEPOS_EMIT_INTERVAL_MS);
 /// The page's last rectangle.
 static LAST_GEOM: Mutex<Option<MpvGeometry>> = Mutex::new(None);
+/// (The separate window) its screen's rectangle, put again once the file is loaded: mpv fits its window to the video
+/// then, within the work area.
+static SEPARATE_RECT: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
+
+/// Whether an mpv plays now (pip.rs: nothing to move without one).
+fn session_alive() -> Result<(), String> {
+    session_mpv()?;
+    if session_separate() {
+        return Err("mpv plays in a window of its own".into());
+    }
+    Ok(())
+}
+
+/// Whether mpv plays in a window of its own now (the separate window).
+fn session_separate() -> bool {
+    STATE.lock().ok().and_then(|g| g.session.as_ref().map(|s| s.separate)).unwrap_or(false)
+}
+
+/// mpv's child put again on the page's last rectangle (back from the floating window).
+fn place_again(app: &AppHandle) {
+    let geom = LAST_GEOM.lock().ok().and_then(|g| *g);
+    let _ = position_embedded_mpv_child(app, geom);
+}
 
 fn session_mpv() -> Result<(Arc<Mpv>, bool), String> {
     let g = STATE.lock().map_err(|_| "mpv state")?;
@@ -348,6 +386,9 @@ struct OpenArgs {
     hdr_display: bool,
     shaders: Vec<String>,
     cache_dir: String,
+    /// (Windows) mpv in a window of its own, on the screen kept by this id ('' : the main window's).
+    separate: bool,
+    monitor: String,
 }
 
 fn open_args(o: &Value) -> OpenArgs {
@@ -382,11 +423,23 @@ fn open_args(o: &Value) -> OpenArgs {
         hdr_display: cfg!(windows) && b_of(o, "hdrDisplay"),
         shaders: list("shaders"),
         cache_dir: s_of(o, "cacheDir").to_string(),
+        separate: cfg!(windows) && b_of(o, "separate"),
+        monitor: s_of(o, "monitor").to_string(),
     }
 }
 
 /// The options set before mpv initializes (its window is made during init, so `wid` must be there already).
-fn apply_pre_init(mpv: &Mpv, args: &OpenArgs, hwnd: isize) -> Result<(), String> {
+/// Where mpv's video goes: inside the main window (its HWND, mpv's `wid`), or a window of its own on a screen.
+enum Host {
+    Embedded(isize),
+    Separate { screen: Option<monitors::Monitor>, input_conf: Option<PathBuf> },
+}
+
+/// The separate window's keys (mpv's own input.conf; its built-in bindings stay off): Space, the arrows, M; Escape, Q and
+/// the window's close are «back» — a message the page hears ({ event: "window", closed }), never mpv quitting by itself.
+const SEPARATE_KEYS: &str = "SPACE cycle pause\nLEFT seek -5\nRIGHT seek 5\nUP add volume 5\nDOWN add volume -5\nm cycle mute\nESC script-message kt-window close\nq script-message kt-window close\nCLOSE_WIN script-message kt-window close\n";
+
+fn apply_pre_init(mpv: &Mpv, args: &OpenArgs, host: &Host) -> Result<(), String> {
     // (Best-effort: a build without an optional property — `osc` without Lua — still starts.)
     let set = |k: &str, v: &str| {
         if let Err(e) = mpv.set_option(k, v) {
@@ -440,7 +493,28 @@ fn apply_pre_init(mpv: &Mpv, args: &OpenArgs, hwnd: isize) -> Result<(), String>
     // returns.)
     #[cfg(target_os = "linux")]
     set("vo", "x11");
-    mpv.set_option_i64("wid", hwnd as i64).map_err(|e| format!("set wid={}: {}", hwnd, e))?;
+    match host {
+        Host::Embedded(hwnd) => mpv.set_option_i64("wid", *hwnd as i64).map_err(|e| format!("set wid={}: {}", hwnd, e))?,
+        // (A window of its own, made while mpv initializes (force-window=immediate): its screen named before — mpv's
+        // `screen` counts as EnumDisplayMonitors does —, no frame, and mpv's own scaling of the size off so the screen's
+        // real pixels are taken as they are (at 225 % a 3840×2160 screen otherwise became a 3648×2052 window); its
+        // shape not snapped back to the video's. The exact rectangle is put once the window is there: place_separate.)
+        Host::Separate { screen, input_conf } => {
+            set("border", "no");
+            set("hidpi-window-scale", "no");
+            set("keepaspect-window", "no");
+            set("auto-window-resize", "no");
+            if let Some(m) = screen {
+                set("screen", &m.index.to_string());
+                set("fs-screen", &m.index.to_string());
+                set("geometry", &format!("{}x{}", m.rect.2, m.rect.3));
+            }
+            if let Some(p) = input_conf {
+                set("input-conf", &p.to_string_lossy());
+            }
+            set("input-vo-keyboard", "yes");
+        }
+    }
     if cfg!(windows) && args.d3d11_flip && args.hdr_to_sdr {
         set("d3d11-flip", "no");
     }
@@ -519,11 +593,19 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
     // (The last one quit and let go first: its event thread ends on its shutdown.)
     let prev = STATE.lock().ok().and_then(|mut g| g.session.take());
     if let Some(prev) = prev {
+        // (Its window out of the floating one first: that window closes, and a window closed with mpv's in it ends mpv's.)
+        let _ = pip::exit(&app, false);
         let _ = prev.mpv.command(&["quit"]);
         restore_display_sdr_if_flipped(&prev);
         drop(prev);
     }
-    let hdr_monitor = main_monitor(&app);
+    // (The separate window's screen: the one the reader chose, else the main window's. HDR follows the screen the
+    // picture is on — the separate window's, or the main window's.)
+    let screen = if args.separate { monitors::target(&args.monitor, main_wid(&app)) } else { None };
+    let hdr_monitor = match &screen {
+        Some(m) => m.hmon,
+        None => main_monitor(&app),
+    };
     let hdr_baseline_on = monitor_hdr_active(hdr_monitor);
     let playback_cache = if args.is_live {
         None
@@ -539,8 +621,19 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
         }
         Some(dir)
     };
-    let hwnd = main_wid(&app).ok_or("main window missing")?;
-    eprintln!("[kt::mpv] start source_kind={} hwnd={:#x}", rules::source_kind(&args.url), hwnd);
+    let host = if args.separate {
+        let input_conf = app.path().app_data_dir().ok().and_then(|d| {
+            let _ = std::fs::create_dir_all(&d);
+            let p = d.join("mpv-window-input.conf");
+            std::fs::write(&p, SEPARATE_KEYS).ok().map(|_| p)
+        });
+        eprintln!("[kt::mpv] start source_kind={} separate screen={:?}", rules::source_kind(&args.url), screen.as_ref().map(|m| (m.index, &m.device, m.rect, m.scale)));
+        Host::Separate { screen: screen.clone(), input_conf }
+    } else {
+        let hwnd = main_wid(&app).ok_or("main window missing")?;
+        eprintln!("[kt::mpv] start source_kind={} hwnd={:#x}", rules::source_kind(&args.url), hwnd);
+        Host::Embedded(hwnd)
+    };
     install_erase_guard(&app);
 
     let ctx = unsafe { (lib.create)() };
@@ -548,7 +641,7 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
         return Err("mpv init: mpv_create failed".into());
     }
     let mpv = Mpv { lib: lib.clone(), ctx };
-    apply_pre_init(&mpv, &args, hwnd)?;
+    apply_pre_init(&mpv, &args, &host)?;
     let rc = unsafe { (lib.initialize)(ctx) };
     if rc < 0 {
         let msg = format!("mpv init: {}", mpv.err(rc));
@@ -689,12 +782,20 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
         for (k, v) in g.early.drain(..) {
             let _ = mpv_arc.set_property(&k, &v);
         }
-        g.session = Some(Session { mpv: mpv_arc.clone(), is_live, hdr_monitor, hdr_baseline_on, hdr_display: args.hdr_display });
+        g.session = Some(Session { mpv: mpv_arc.clone(), is_live, hdr_monitor, hdr_baseline_on, hdr_display: args.hdr_display, separate: args.separate });
     }
-    set_webview_transparent(&app, true);
-    // (The child window comes from mpv's video thread soon after init: put under the page and on the page's rectangle
-    // as soon as it is there.)
-    place_when_ready(app.clone(), gen);
+    if let Ok(mut g) = SEPARATE_RECT.lock() {
+        *g = if args.separate { screen.as_ref().map(|m| m.rect) } else { None };
+    }
+    if args.separate {
+        // (Its own window: the page stays as it is — a remote —, the window put on its screen's whole rectangle.)
+        place_separate_when_ready(gen, screen.map(|m| m.rect));
+    } else {
+        set_webview_transparent(&app, true);
+        // (The child window comes from mpv's video thread soon after init: put under the page and on the page's rectangle
+        // as soon as it is there.)
+        place_when_ready(app.clone(), gen);
+    }
 
     eprintln!("[kt::mpv] loadfile source_kind={}", rules::source_kind(&args.url));
     mpv_arc.command(&["loadfile", &args.url, "replace"]).map_err(|e| {
@@ -719,12 +820,16 @@ pub async fn close(app: &AppHandle) -> Result<(), String> {
         g.session.take()
     });
     if let Some(session) = session {
+        let _ = pip::exit(app, false);
         let _ = session.mpv.command(&["quit"]);
         restore_display_sdr_if_flipped(&session);
         drop(session);
     }
     wnd::reset_position();
     if let Ok(mut g) = LAST_GEOM.lock() {
+        *g = None;
+    }
+    if let Ok(mut g) = SEPARATE_RECT.lock() {
         *g = None;
     }
     set_webview_transparent(app, false);
@@ -903,7 +1008,8 @@ pub fn rect(app: &AppHandle, o: &Value) -> Result<(), String> {
     if let Ok(mut g) = LAST_GEOM.lock() {
         *g = Some(geom);
     }
-    if session_mpv().is_err() {
+    // (In the floating window the page's rectangle is kept for the way back; a window of its own has none.)
+    if session_mpv().is_err() || pip::active() || session_separate() {
         return Ok(());
     }
     position_embedded_mpv_child(app, Some(geom))
@@ -920,7 +1026,12 @@ pub fn window_changed(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         set_fullscreen_state(w.is_fullscreen().unwrap_or(false));
     }
-    if session_mpv().is_err() {
+    if session_mpv().is_err() || session_separate() {
+        return;
+    }
+    // (In the floating window: mpv may have sized its window to the main one again — fitted to the floating one.)
+    if pip::active() {
+        pip::fit(app);
         return;
     }
     let geom = LAST_GEOM.lock().ok().and_then(|g| *g);
@@ -943,6 +1054,37 @@ fn place_when_ready(app: AppHandle, gen: u64) {
             std::thread::sleep(Duration::from_millis(50));
         }
     });
+}
+
+/// The separate window put on its screen's whole rectangle (real pixels) and brought to the front, tried every 50 ms
+/// for up to 3 s while mpv's video thread makes it. Without a screen (none found) mpv's own placement stays.
+fn place_separate_when_ready(gen: u64, rect: Option<(i32, i32, i32, i32)>) {
+    std::thread::spawn(move || {
+        for _ in 0..60 {
+            if GEN.load(Ordering::SeqCst) != gen {
+                return;
+            }
+            if let Ok(h) = place_separate(rect, true) {
+                eprintln!("[kt::mpv] separate window {:#x} on {:?}", h, rect);
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        eprintln!("[kt::mpv] separate window not found to place");
+    });
+}
+
+/// (Windows) The separate window brought to the front.
+pub fn window_front() -> Result<(), String> {
+    if !session_separate() {
+        return Err("mpv is not in a window of its own".into());
+    }
+    place_separate(None, true).map(|_| ())
+}
+
+/// The screens for the separate window: [{ id, device, name, primary, x, y, width, height, scale }].
+pub fn monitor_list() -> Value {
+    Value::Array(monitors::list().iter().map(|m| m.to_json()).collect())
 }
 
 // ---------- the event thread ----------
@@ -1080,7 +1222,33 @@ fn spawn_event_loop(app: AppHandle, mpv_keepalive: Arc<Mpv>, gen: u64) {
                         emit(json!({ "error": mpv_keepalive.err(ef.error) }));
                     }
                 }
-                EVENT_FILE_LOADED => emit(json!({ "event": "loaded" })),
+                EVENT_FILE_LOADED => {
+                    emit(json!({ "event": "loaded" }));
+                    // (The separate window: on its screen's whole rectangle again, after mpv fitted it to the video.)
+                    if let Some(r) = SEPARATE_RECT.lock().ok().and_then(|g| *g) {
+                        let g0 = gen;
+                        std::thread::spawn(move || {
+                            for ms in [0u64, 200, 800] {
+                                std::thread::sleep(Duration::from_millis(ms));
+                                if GEN.load(Ordering::SeqCst) != g0 {
+                                    return;
+                                }
+                                let _ = place_separate(Some(r), false);
+                            }
+                        });
+                    }
+                }
+                // (The separate window's Escape, Q or close — its input.conf: SEPARATE_KEYS.)
+                EVENT_CLIENT_MESSAGE => {
+                    let m = unsafe { &*(ev.data as *const EventClientMessage) };
+                    let args: Vec<String> = (0..m.num_args.max(0) as usize)
+                        .map(|i| unsafe { *m.args.add(i) })
+                        .map(|p| if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() })
+                        .collect();
+                    if args.first().map(|a| a == "kt-window").unwrap_or(false) && args.get(1).map(|a| a == "close").unwrap_or(false) {
+                        emit(json!({ "event": "window", "closed": true }));
+                    }
+                }
                 EVENT_PLAYBACK_RESTART => emit(json!({ "event": "restart" })),
                 EVENT_SEEK => emit(json!({ "event": "seek" })),
                 EVENT_START_FILE => emit(json!({ "event": "start" })),

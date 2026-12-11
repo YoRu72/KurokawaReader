@@ -14,6 +14,9 @@
 // One mpv per file: an open quits the last one first; a lifecycle lock keeps an open and a close from crossing.
 // The rules without a window (the rectangle's maths, the allow-lists, the option lines, the throttling) are kt-core's
 // mpvrules.rs.
+// Two other places for the picture (Windows): picture in picture — the same child moved into a small floating window
+// and back (mpvwin/pip.rs) —, and the separate window — mpv opened without `wid`, in its own frameless window set to a
+// chosen screen's real pixels (mpvwin/monitors.rs), the page its remote.
 use serde_json::Value;
 use tauri::AppHandle;
 
@@ -35,7 +38,8 @@ pub async fn kt_mpv_available(app: AppHandle) -> Value {
 }
 
 /// { url, options: { name: value }, live?, fullDownload?, highBitrate?, headers?, extra?, subtitles?, hdrToSdr?,
-/// rtxHdr?, rtxVsr?, d3d11Flip?, shaders? } — a file played in the window, the last one quit first.
+/// rtxHdr?, rtxVsr?, d3d11Flip?, shaders?, separate?, monitor? } — a file played in the window (separate: in mpv's own
+/// window on the screen kept as `monitor`, Windows), the last one quit first.
 #[tauri::command]
 pub async fn kt_mpv_open(app: AppHandle, o: Value) -> Result<(), String> {
     #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
@@ -182,6 +186,76 @@ pub async fn kt_mpv_rect(app: AppHandle, o: Value) -> Result<(), String> {
     }
 }
 
+/// { w, h } (the picture's size) — picture in picture: mpv's window moved into a small floating window, on top of every
+/// program (mpvwin/pip.rs); the page told { event: "pip", on: true }.
+#[tauri::command]
+pub async fn kt_mpv_pip_enter(app: AppHandle, o: Value) -> Result<(), String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::pip::enter(&app, &o).await
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        let _ = (app, o);
+        Err("mpv: Windows only".into())
+    }
+}
+
+/// { show } — the picture back in the main window, the floating one closed (`show`: the main window to the front).
+#[tauri::command]
+pub async fn kt_mpv_pip_exit(app: AppHandle, o: Value) -> Result<(), String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::pip::exit(&app, o.get("show").and_then(|v| v.as_bool()).unwrap_or(false))
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        let _ = (app, o);
+        Ok(())
+    }
+}
+
+/// → whether the floating window is full screen now (it was toggled).
+#[tauri::command]
+pub async fn kt_mpv_pip_fullscreen(app: AppHandle) -> Result<bool, String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::pip::fullscreen(&app)
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        let _ = app;
+        Err("mpv: Windows only".into())
+    }
+}
+
+/// → [{ id, device, name, primary, x, y, width, height, scale }]: the screens for the separate window (Windows; none
+/// elsewhere), in the order mpv counts them.
+#[tauri::command]
+pub async fn kt_mpv_monitors() -> Value {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::monitor_list()
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        serde_json::json!([])
+    }
+}
+
+/// The separate window (mpv's own, on its screen) brought to the front.
+#[tauri::command]
+pub async fn kt_mpv_window_front() -> Result<(), String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::window_front()
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        Err("mpv: Windows only".into())
+    }
+}
+
 /// The main window moved, was resized, changed screens (its scale) or came back to the front: mpv's child put again on
 /// the page's last rectangle at once, and the page told («geom») so it sends its rectangle anew.
 /// At start (Windows): the main window kept to the work area when maximised without the system's frame, and the
@@ -197,6 +271,10 @@ pub fn on_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
     {
         use tauri::Manager;
+        if window.label() == imp::pip::LABEL {
+            imp::pip::on_event(window, event);
+            return;
+        }
         if window.label() == "main" && matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. } | tauri::WindowEvent::Focused(true)) {
             imp::window_changed(window.app_handle());
         }
