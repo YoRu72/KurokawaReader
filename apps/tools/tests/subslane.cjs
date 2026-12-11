@@ -39,6 +39,9 @@ const SUBS = {
   await ctx.addInitScript(() => { if (location.protocol !== 'http:') return; if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', subLangs: ['ar', 'en'], lang: 'en', uiMode: 'dark' })); localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.pc.starter', '1'); });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   const sleep = (ms) => p.waitForTimeout(ms);
+  // («Use my style» turned on or off opens the styled track again with the reader's font or the file's own (S10): the
+  // renderer is back, styled, once the player says again what the dialogue clears — data-ass-clear, gone meanwhile.)
+  const assBack = async (want = () => true) => { for (let i = 0; i < 60; i++) { const v = await p.evaluate(() => document.querySelector('.kt-player').dataset.assClear); if (v !== undefined && want(v)) { await sleep(400); return v; } await sleep(200); } return 'none'; };
   const open = async (subs) => {
     await p.goto('about:blank'); await p.goto(`http://127.0.0.1:${port}/#/`); await sleep(700);
     await p.evaluate(([port, subs]) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: `http://127.0.0.1:${port}/clip.webm?Show%2004.webm`, name: 'Show 04.webm', subs: subs.map((n) => `http://127.0.0.1:${port}/subs/${encodeURIComponent(n)}`) } })), [port, subs]);
@@ -68,7 +71,7 @@ const SUBS = {
   let rows = await menu();
   const on = rows.filter((r) => r.on).map((r) => r.slot);
   ok('D: Arabic first: the Arabic ASS on (styled over the Arabic SRT), though the English SRT is the source\'s default', on.length === 1 && /ar\.ass/.test(on[0]), rows);
-  ok('marks: the source\'s default (the English SRT) and the SDH file marked', rows.find((r) => /en\.srt/.test(r.slot))?.marks.includes('Default') && rows.find((r) => /sdh/.test(r.slot))?.marks.includes('HI'), rows);
+  ok('marks: the source\'s default (the English SRT) and the SDH file marked', rows.find((r) => /en\.srt/.test(r.slot))?.marks.includes('Default') && rows.find((r) => /sdh/.test(r.slot))?.marks.includes('HI/SDH'), rows);
   // ---- A on ASS (the renderer drawing the page: built with jassub)
   if (!jassubHere) console.log('     (jassub not in dist: the ASS checks are skipped — npm install)');
   else {
@@ -84,13 +87,13 @@ const SUBS = {
     ok('A: the size setting resizes the ASS dialogue at once (no reopen)', !dlg1.equals(dlg0)); ok('A: …and never the sign', sign1.equals(sign0));
     await advanced(); const sw = await p.evaluate(() => { const i = document.querySelector('.pcx-sb-override'); return i && { role: i.getAttribute('role'), aria: i.getAttribute('aria-checked') }; });
     ok('A: «Override with my style» is a switch (role=switch), off at first', sw && sw.role === 'switch' && sw.aria === 'false', sw);
-    await p.evaluate(() => document.querySelector('.pcx-sb-override').click()); await closeSheets(); await hideUi(); await sleep(600);
+    await p.evaluate(() => document.querySelector('.pcx-sb-override').click()); await closeSheets(); await hideUi(); await assBack(); await sleep(600);
     const sign2 = await sign(), dlg2 = await region(...dlgY);
     ok('A: override on restyles the dialogue live', !dlg2.equals(dlg1)); ok('A: override leaves the sign alone', sign2.equals(sign0));
     // C on ASS: controls shown → the dialogue lifted (override on), the sign unmoved
-    await showUi(); const sign3 = await sign(); const dlg3 = await region(...dlgY); const clearOn = await p.evaluate(() => document.querySelector('.kt-player').dataset.assClear);
+    await showUi(); const clearOn = await assBack((v) => Number(v) > 0); const sign3 = await sign(); const dlg3 = await region(...dlgY);
     ok('C: controls showing lift the ASS dialogue (override on)', !dlg3.equals(dlg2)); ok('C: …the sign never moves', sign3.equals(sign0));
-    await advanced(); await p.evaluate(() => document.querySelector('.pcx-sb-override').click()); await closeSheets(); await sizeTo(100);
+    await advanced(); await p.evaluate(() => document.querySelector('.pcx-sb-override').click()); await closeSheets(); await sizeTo(100); await assBack();
     await hideUi(); await showUi(); await sleep(300); const clearOff = await p.evaluate(() => document.querySelector('.kt-player').dataset.assClear);
     ok('C: the dialogue cleared the controls with override on; override off: the controls do not move it', Number(clearOn) > 0 && clearOff === '0', { clearOn, clearOff });
   }

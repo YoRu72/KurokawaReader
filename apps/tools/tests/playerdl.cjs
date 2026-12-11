@@ -1,4 +1,4 @@
-// node tests/playerdl.cjs [en|ar] (needs a build with KR_META=1): «Download this video» in the player (D14,
+// node tests/playerdl.cjs [en|ar] (needs a build with KR_META=1, as the preflight's and the release's are): «Download this video» in the player (D14,
 // src/player/dlNow.ts) on a stubbed phone with the in-app mpv faked. An online video (opened with its own address and
 // headers, as a stream is) has the tool in the tools grid — not on the bar —; its menu starts the download (the
 // engine given the address, its headers, a name with the extension, sequential), then shows the percentage with
@@ -15,7 +15,8 @@ setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 180000).un
   const out = Object.entries(JSON.parse(fs.readFileSync(meta, 'utf8')).outputs).find(([, o]) => o.entryPoint === 'src/views/player.ts'); if (!out) { console.log('FAIL no chunk for views/player.ts'); process.exit(1); }
   const CHUNK = '/' + out[0].replace(/^dist\//, '');
   const MEDIA = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-playerdl-'));
-  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=5', '-t', '20', '-c:v', 'libvpx', '-b:v', '60k', path.join(MEDIA, 'clip.webm')]);
+  // (the committed 30 s VP8 fixture — no ffmpeg needed, so the preflight's machines run this too)
+  fs.copyFileSync(path.join(__dirname, 'fixtures', 'clip-320x180.webm'), path.join(MEDIA, 'clip.webm'));
   const web = http.createServer((req, res) => { let p = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (p === '/') p = '/index.html'; const f = p.startsWith('/media/') ? path.join(MEDIA, p.slice(7)) : path.join(DIST, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': A.mime(f) }); fs.createReadStream(f).pipe(res); }).listen(0);
   const BASE = `http://127.0.0.1:${web.address().port}`; const URL_ = `${BASE}/media/clip.webm`;
   const br = await chromium.launch();

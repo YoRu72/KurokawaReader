@@ -168,9 +168,12 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
       await p.evaluate(() => document.querySelector('.pcx-sb-adv').click()); await sleep(200);
       await p.evaluate(() => { const s = document.querySelector('.pcx-sb-override'); if (s?.getAttribute('aria-checked') === 'false') s.click(); }); await sleep(200);
       await p.evaluate(() => document.querySelector('.pcx-sb-sw[data-c="#fca5a5"]').click()); await sleep(900);
+      // («Use my style» opens the styled track again with the reader's font (S10): the renderer back once the player says
+      // again what the dialogue clears — data-ass-clear, gone while the track opens.)
+      if (jassubHere) for (let i = 0; i < 60 && await p.evaluate(() => document.querySelector('.kt-player').dataset.assClear === undefined); i++) await sleep(200);
       const st = await p.evaluate(() => ({ canvas: !document.querySelector('.kt-player canvas')?.hidden, clear: document.querySelector('.kt-player').dataset.assClear, cue: document.querySelector('.kt-subs .kt-cue') ? [document.querySelector('.kt-subs .kt-cue').textContent, getComputedStyle(document.querySelector('.kt-subs .kt-cue')).color] : null }));
       // (No styled renderer in this build — jassub not installed —: the styled lines drawn plain take the colour.)
-      if (jassubHere) ok(`${T} a styled subtitle drawn by the renderer, «Override with my style» on: restyled in place (no reopen)`, st.canvas && st.clear !== undefined, st);
+      if (jassubHere) ok(`${T} a styled subtitle drawn by the renderer, «Override with my style» on: drawn again by the renderer, restyled`, st.canvas && st.clear !== undefined, st);
       else ok(`${T} a styled subtitle (drawn plain: no renderer in this build) takes the colour at once`, !!st.cue && /Styled|Sintel|\S/.test(st.cue[0]) && /252, 165, 165/.test(st.cue[1]), st);
       await shot(p, 'bar-ass');
       await p.keyboard.press('Escape'); await sleep(150); await p.keyboard.press('Escape'); await sleep(150);

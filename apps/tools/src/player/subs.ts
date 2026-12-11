@@ -141,7 +141,7 @@ export function cuesToSrt(cues: Cue[]): string {
 export interface AssRenderer { setTrack(content: string): void; free(): void; setOffset(seconds: number): void; resize(): void; /** Drawn again now (paused: no new frame comes to draw it). */ redraw(): void;
   /** The track's styles as libass holds them (name and index; assStyle.ts patches them). */ styles(): Promise<{ Name: string; [k: string]: unknown }[]>;
   /** A style's fields changed in place — no re-reading of the file —, drawn again. */ setStyle(index: number, fields: Record<string, unknown>): void }
-type JassubInst = EventTarget & { setTrack(c: string): void; freeTrack(): void; destroy(): void; timeOffset: number; resize(): void; setCurrentTime(paused: boolean, time: number, rate?: number): void; getStyles(cb: (e: unknown, s: { Name: string }[]) => void): void; setStyle(s: Record<string, unknown>, i: number): void };
+type JassubInst = EventTarget & { setTrack(c: string): void; freeTrack(): void; destroy(): void; timeOffset: number; resize(): void; setCurrentTime(paused: boolean, time: number, rate?: number): void; getStyles(cb: (e: unknown, s: { Name: string }[]) => void): void; _fetchFromWorker?(m: { target: string }, cb: (e: unknown, d?: { styles?: { Name: string }[] }) => void): void; setStyle(s: Record<string, unknown>, i: number): void };
 type JassubCtor = new (o: Record<string, unknown>) => JassubInst;
 let jassub: Promise<JassubCtor | null> | null = null;
 export function assAvailable(): Promise<boolean> { return loadJassub().then((c) => !!c); }
@@ -170,7 +170,10 @@ export async function createAssRenderer(video: HTMLVideoElement, canvas: HTMLCan
   const redraw = () => { if (video.paused) r.setCurrentTime(true, video.currentTime + r.timeOffset, video.playbackRate); };
   const later = [setTimeout(redraw, 400), setTimeout(redraw, 1500)]; redraw();
   return { setTrack: (c) => r.setTrack(autoBaseDir(c)), free: () => { later.forEach(clearTimeout); r.destroy(); }, setOffset: (s) => { r.timeOffset = s; redraw(); }, resize: () => r.resize(), redraw,
-    styles: () => new Promise((res) => { const to = setTimeout(() => res([]), 4000); try { r.getStyles((_e, st) => { clearTimeout(to); res(st ?? []); }); } catch { clearTimeout(to); res([]); } }),
+    // (Asked through JASSUB's own fetch, not getStyles: getStyles reads `.styles` off an answer that a renderer freed
+    // meanwhile — the track reopened by «Use my style» — or a timed-out worker never gives, and throws on the page.)
+    styles: () => new Promise((res) => { const to = setTimeout(() => res([]), 4000); const done = (_e: unknown, d?: { styles?: { Name: string }[] }) => { clearTimeout(to); res(d?.styles ?? []); };
+      try { if (r._fetchFromWorker) r._fetchFromWorker({ target: 'getStyles' }, done); else r.getStyles((e, st) => done(e, { styles: st })); } catch { clearTimeout(to); res([]); } }),
     setStyle: (i, f) => { try { r.setStyle(f, i); } catch { /* gone */ } redraw(); } };
 }
 

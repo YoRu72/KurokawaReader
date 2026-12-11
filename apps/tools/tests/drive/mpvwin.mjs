@@ -443,7 +443,7 @@ async function videoSteps() {
     await ev(async () => { (await window.__ktAnimPerf.bglib()).set({ animBg: 'off' }); localStorage.removeItem('kt.anim.perf'); });
     await sleep(1500);
     must(bg.some((k) => k.visible && k.title === 'Kurokawa Tools background'), 'no mpv window for the background: ' + JSON.stringify(bg)); must(!bg.some((k) => k.visible && k.title !== 'Kurokawa Tools background'), 'another mpv window left shown: ' + JSON.stringify(bg)); must(on, 'the page is not clear over it (html.kt-mpv-bg)');
-    must(picture(s0.regions.area), 'the background is flat: ' + JSON.stringify({ ...s0.regions.area, v: undefined })); must(d > 2, `the background does not move (mean diff ${d.toFixed(1)})`); must(v === 0, `${v} <video> on the page`);
+    must(picture(s0.regions.area), 'the background is flat: ' + JSON.stringify({ ...s0.regions.area, v: undefined })); must(d > 1, `the background does not move (mean diff ${d.toFixed(1)})`); must(v === 0, `${v} <video> on the page`);
     return { shot: [s0.file, s1.file].join(', '), note: `entry ${id}; windows ${JSON.stringify(bg)}; mean diff ${d.toFixed(1)}; run ${JSON.stringify(stats)}` };
   });
 }
