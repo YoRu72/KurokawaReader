@@ -27,7 +27,7 @@ import { parseFilename } from '../anime/anitomy';
 import { epDl, taskFor } from '../downloads/epDlState';
 import { epDlButton, type EpDlButton } from './epDlButton';
 import { epMenuButton } from './epDownloadsMenu';
-import { pendingTv, perEpisode } from '../tv/seasonDownload';
+import { pendingTv, perEpisode, fromPack, isSeasonPack } from '../tv/seasonDownload';
 
 const epKey = (m: TvMeta, v: { season: number; episode: number }) => `${m.id}:${v.season}:${v.episode}`;
 
@@ -170,8 +170,13 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
   };
   const runSeason = async (mm: TvMeta, list: TvEpisode[]) => {
     toast(t('watchFinding'));
-    const r = await perEpisode(list, async (v) => { const best = bestOf(await found(mm, v)); return best ? addRelease(mm, best, v) : false; });
-    toast(!r.failed ? t('autoRangeDone', { n: countEpisodes(r.queued) }) : r.queued ? t('sdlPartial', { n: localDigits(r.queued), m: localDigits(r.total) }) : t('sdlNoneQueued'), r.queued ? 'info' : 'error', 6000);
+    // (A season pack first — one torrent, the episodes' files taken in one go —; what it does not hold, and everything
+    // when there is none, each episode's best release.)
+    const pk = list.length > 1 && canPick() ? await packSeason(mm, list, tasks).catch(() => null) : null;
+    const rest = pk ? pk.missing : list;
+    const r = rest.length ? await perEpisode(rest, async (v) => { const best = bestOf(await found(mm, v)); return best ? addRelease(mm, best, v) : false; }) : { total: 0, queued: 0, failed: 0 };
+    const queued = r.queued + (pk?.queued ?? 0); const total = list.length;
+    toast(!r.failed ? t('autoRangeDone', { n: countEpisodes(queued) }) : queued ? t('sdlPartial', { n: localDigits(queued), m: localDigits(total) }) : t('sdlNoneQueued'), queued ? 'info' : 'error', 6000);
   };
   const episodeSheet = (mm: TvMeta, v: TvEpisode, got?: Task) => {
     const sh = openSheet(`${mm.name} · S${localDigits(v.season)}E${localDigits(v.episode)}`, t('close')); sh.el.classList.add('ep-sheet');
@@ -179,7 +184,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     if (got) sh.body.append(progressLine(got));
     const row = (ic: string, l: string, hint: string, fn: () => void, primary = false) => sh.body.append(h('button', { type: 'button', class: 'dest-row' + (primary ? ' primary' : ''), onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, h('span', null, l), hint ? h('small', { class: 'src' }, hint) : null)));
     row('play', got?.state === 'done' ? t('play') : t('epWatchNow'), got ? '' : t('epWatchNowHint'), () => void watch(mm, v), true);
-    if (!got) row('download', t('epDownloadBest'), t('tvBestHint'), () => void downloadBest(mm, v));
+    // (No «Download best» here: the row's own ring, always on screen, does it.)
     row('magnet', t('epChoose'), t('epChooseHint'), () => void releasesSheet(mm, v));
     if (got) row('info', t('details'), '', () => navigate(`/task/${encodeURIComponent(got.id)}`));
   };
@@ -276,6 +281,19 @@ async function found(m: TvMeta, v?: TvEpisode): Promise<TvRelease[]> {
   return items.filter((x) => x.url || x.infoHash).map((x) => x.release as TvRelease);
 }
 const canPick = () => !!getEngine().torrentInfo && getEngine().can.pickFiles;
+/** The season from a pack among the first episode's releases (the best by the quality settings), or null when none is
+ *  one; its episodes' files taken in one download (tv/seasonDownload.ts fromPack). */
+async function packSeason(m: TvMeta, list: TvEpisode[], tasks: Task[]): Promise<{ queued: number; missing: TvEpisode[] } | null> {
+  const season = list[0].season; const pack = bestOf((await found(m, list[0])).filter((r) => isSeasonPack(r, season)));
+  if (!pack?.hash) return null;
+  const meta: Task['meta'] = { ...metaOf(m, pack), season, batch: true, fileIdx: undefined };
+  const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta(meta, { year: m.year }));
+  const eng = getEngine();
+  return fromPack(list, { magnet: magnetOf(pack) }, pack.hash, { tasks,
+    info: (s) => eng.torrentInfo!(s),
+    add: async (s, files) => { const tk = await eng.add({ source: s, files, meta, ...(dir ? { dir } : {}) }); void import('../ui/dlFloat').then((f) => f.downloadStarted(tk, pack.title)); },
+    setFiles: async (id, p) => { await eng.setFiles?.(id, p); } });
+}
 /** A release added: only the episode's file of a season pack (the stream service names it); `choose` shows the pack's
  *  files to tick first. False when the choice was cancelled. */
 async function addRelease(m: TvMeta, r: TvRelease, v?: TvEpisode, choose = false): Promise<boolean> {
@@ -287,7 +305,10 @@ async function addRelease(m: TvMeta, r: TvRelease, v?: TvEpisode, choose = false
     files = got === 'all' ? undefined : got;
   }
   const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta(metaOf(m, r, v), { year: m.year, movie: m.type === 'movie' }));
-  const tk = await getEngine().add({ source, name: r.url ? (r.file ?? r.title) : undefined, sequential: !!r.url, files, meta: metaOf(m, r, v), ...(dir ? { dir } : {}) });
+  // (A torrent cached on a debrid service: its episode's file downloaded from the service — src/downloads/viaDebrid.ts.)
+  const via = !r.url && !choose && r.hash && tvPrefs().debrid ? await import('../downloads/viaDebrid').then((D) => D.addViaDebrid({ infoHash: r.hash, fileIdx: r.fileIdx }, { hint: v ? { season: v.season, episode: v.episode } : undefined, meta: metaOf(m, r, v), dir })) : null;
+  if (via) toast(t('dlViaDebrid', { service: (await import('../debrid')).DEBRID_NAMES[via.meta?.debrid as 'torbox'] ?? via.meta?.debrid ?? '' }), 'info', 4000);
+  const tk = via ?? await getEngine().add({ source, name: r.url ? (r.file ?? r.title) : undefined, sequential: !!r.url, files, meta: metaOf(m, r, v), ...(dir ? { dir } : {}) });
   void import('../ui/dlFloat').then((m) => m.downloadStarted(tk, r.title)); return true;
 }
 /** One episode, held: watch, download, choose a release, mark it (or every one up to it) seen or not, its

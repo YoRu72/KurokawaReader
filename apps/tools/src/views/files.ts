@@ -18,7 +18,8 @@ const countLabelFiles = (n: number): string => (getLang() === 'ar' ? countLabel(
 import { ktPlugin, listen, nativePlatform } from '../native';
 import { navigate, previousPath } from '../router';
 import { onBack as onBackStep } from '../ui/backstack';
-import { lazyThumb, placeImg, drawThumb, pcThumbable, dropThumbs } from '../ui/thumbs';
+import { lazyThumb, placeImg, drawThumb, pcThumbable, pcVideo, dropThumbs } from '../ui/thumbs';
+import { mpvOnly, videoStill } from '../ui/videoStill';
 import { mimeMatches, mimeOfName, pickResult, kindsAsked, type PickRequest } from './pickLogic';
 import { kindOfFile } from './taskFiles';
 import { isArc, arcPath, parseArc, arcName, looksArchive, canExtractName } from './filesArc';
@@ -350,6 +351,8 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
     if (isArc(path)) return (await import('./filesArc')).arcThumb(path, px);
     if (isApps(path)) return (await import('./filesApps')).appIcon(parseApps(path).pkg);
     if (pl) return (await pl.filesThumb({ path, px })).url;
+    // (A video on Windows: mpv's own frame — ui/videoStill.ts —, never the web view's <video>.)
+    if (mpvOnly() && pcVideo(name)) return videoStill(path, px);
     const u = await desk()?.fileUrl?.(path); return u ? drawThumb(u, name, px) : null;
   };
   const thumbInto = (el: HTMLElement, e: Entry) => { const px = prefs.view === 'grid' ? 240 : prefs.view === 'gallery' ? (colsNow() <= 3 ? 240 : 160) : 96; lazyThumb(el, `f:${e.path}:${e.mtime}:${e.size}:${px}`, () => thumbOf(e.path, e.name, px), (u) => placeImg(el, u)); };

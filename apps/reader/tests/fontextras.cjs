@@ -98,7 +98,12 @@ const textFont = (p, sel) => p.evaluate((sel) => { const el = [...document.query
 const loaded = (p, fam) => p.evaluate((fam) => [...document.fonts].some((f) => f.family.replace(/^['"]|['"]$/g, '') === fam && f.status === 'loaded'), fam);
 const clickExtra = (p, id) => p.evaluate((id) => { const b = document.querySelector(`.panel.open .options-grid .segmented button[data-extra="${id}"]`); b?.scrollIntoView({ block: 'center' }); b?.click(); return !!b; }, id);
 const clickFont = (p, fam) => p.evaluate((fam) => { const b = [...document.querySelectorAll('.panel.open .options-grid .segmented button')].find((x) => x.style.fontFamily.includes(fam)); b?.click(); return !!b; }, fam);
-const shoot = async (p, name) => { if (!SHOTS) return; await p.evaluate(() => { const f = [...document.querySelectorAll('.panel.open .options-grid .segmented button.fx-get, .panel.open .options-grid .fx-row')][0]; (f?.closest('.field') ?? f)?.scrollIntoView({ block: 'start' }); }); await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `${name}-${LANG}.png`) }); };
+const shoot = async (p, name, kept = false) => {
+  if (!SHOTS) return;
+  await until(p, () => ![...document.querySelectorAll('.toast')].some((x) => x.getBoundingClientRect().height > 0), undefined, 8000);
+  await p.evaluate((kept) => { const el = kept ? document.querySelector('.panel.open .fx-kept') : document.querySelector('.panel.open .options-grid .segmented button[data-extra]')?.closest('.field'); el?.scrollIntoView({ block: kept ? 'end' : 'start' }); }, kept);
+  await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `${name}-${LANG}.png`) });
+};
 
 (async () => {
   /* 6. The bundled catalogue (no browser). */
@@ -152,7 +157,7 @@ const shoot = async (p, name) => { if (!SHOTS) return; await p.evaluate(() => { 
     await until(p, () => JSON.parse(localStorage.getItem('kr.visual') || '{}').arabicFont === 'extra:stubnaskh');
     const fa = await textFont(p, '[dir=rtl]');
     ok(`${label}: an Arabic one picked: applied to the Arabic text`, /Stub Naskh/.test(fa) && (await loaded(p, 'Stub Naskh')), fa);
-    if (label === 'phone') await shoot(p, 'fonts-phone-downloaded'); else await shoot(p, 'fonts-pc-downloaded');
+    await shoot(p, `fonts-${label}-downloaded`, true);
     if (SHOTS) { await p.evaluate(() => document.querySelector('.panel.open .panel-head > button[data-icon="close"]')?.click()); await p.waitForTimeout(400); await p.screenshot({ path: path.join(SHOTS, `text-${label}-${LANG}.png`) }); }
     /* 4. */
     upstreamDown = true; asked.length = 0;

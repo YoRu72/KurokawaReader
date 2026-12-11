@@ -1,7 +1,10 @@
 // The Debrid add-on. First its clients by themselves (src/debrid, ported from Harbor), the services' APIs faked:
 // TorBox's cache check in batches of 25 (null or false not cached, a failed batch nothing cached), a torrent already
 // on the account reused and its copies removed, a hoster link made a web download before its link is asked for;
-// Real-Debrid's files chosen only once the magnet is converted (the episode alone when playing); 401/402/429 and a
+// Real-Debrid's files chosen only once the magnet is converted (the episode alone when playing); Debrid-Link (its
+// cache asked 20 hashes at a time, a magnet added async and watched until done — the episode's file played —, one not
+// cached let go, the account's premium left read, a key page for every service); an account active, expiring within
+// 7 days, or expired; 401/402/429 and a
 // dead network turned into the user's words. Then in a browser: Real-Debrid stubbed; a magnet sent through it from
 // the add sheet, the cloud watched until ready, the files queued as HTTP downloads on the (faked) engine; the Cloud sheet.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
@@ -23,7 +26,7 @@ const stubPlugin = { name: 'stubs', setup(b) {
 } };
 async function unit() {
   const out = await esb.build({ stdin: { contents: `export * from './debrid/index';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, plugins: [stubPlugin], logLevel: 'error' });
-  const { debridMessage, debridServices } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+  const { debridMessage, debridServices, accountHealth, DEBRID_KEY_PAGES } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
   const make = async (id, key) => { globalThis.__keys = { preferred: id, [`${id}Key`]: key }; return (await debridServices())[0]; };
   let calls = []; let handler = () => ({ status: 404, body: '{}' });
   globalThis.__req = async (url, init) => { calls.push({ url, method: init.method || 'GET', body: init.body || '' }); const r = await handler(url, init); return { status: r.status ?? 200, url, headers: {}, body: typeof r.body === 'string' ? r.body : JSON.stringify(r.json) }; };
@@ -71,6 +74,33 @@ async function unit() {
   r = await tb.unrestrict('https://hoster.example/abc');
   const order = calls.map((c) => new URL(c.url).pathname.split('/').slice(-2).join('/'));
   ok('TorBox hoster link: the web download created first, waited for, then its link asked for', r.ok && r.data.url === 'https://tb.example/web/314' && order[0] === 'webdl/createwebdownload' && order[order.length - 1] === 'webdl/requestdl' && /web_id=314/.test(calls[calls.length - 1].url) && /link=https%3A%2F%2Fhoster/.test(calls[0].body), order);
+
+  // ---------- Debrid-Link ----------
+  const dl = await make('debridlink', 'DLKEY'); ok('Debrid-Link made from its key', dl && dl.id === 'debridlink' && dl.name === 'Debrid-Link', dl && dl.id);
+  calls = []; handler = (u) => { const hs = decodeURIComponent(new URL(u).searchParams.get('url')).split(','); const value = {}; for (const h of hs) if (h !== H(2)) value[h] = { name: 'x', hash: h }; return { json: { success: true, value } }; };
+  r = await dl.cacheCheck(hashes.slice(0, 45), sig());
+  ok('Debrid-Link: cache asked 20 at a time (/seedbox/cached?url=a,b,…), with the key as a bearer token', JSON.stringify(calls.map((c) => decodeURIComponent(new URL(c.url).searchParams.get('url')).split(',').length)) === '[20,20,5]' && calls.every((c) => c.url.startsWith('https://debrid-link.com/api/v2/seedbox/cached')) && r.ok && Object.keys(r.data).length === 44 && !(H(2) in r.data), calls.length);
+  let lpolls = 0; calls = []; handler = (u, init) => {
+    if (u.endsWith('/seedbox/add')) return { json: { success: true, value: { id: 'sb1', status: 2 } } };
+    if (u.includes('/seedbox/list?ids=sb1')) { lpolls++; return { json: { success: true, value: [{ id: 'sb1', status: lpolls > 1 ? 6 : 2, downloadPercent: lpolls > 1 ? 100 : 50, files: [{ id: 'f0', name: 'Show.S01E01.mkv', size: 900, downloadUrl: 'https://dl.example/f0' }, { id: 'f1', name: 'Show.S01E02.mkv', size: 800, downloadUrl: 'https://dl.example/f1' }] }] } }; }
+    return { status: 404, json: {} };
+  };
+  r = await dl.playableUrl(H(9), undefined, sig(), { season: 1, episode: 2 });
+  const addCall = calls.find((c) => c.url.endsWith('/seedbox/add'));
+  ok('Debrid-Link: the magnet added async, watched until done, the episode\'s file\'s link', r.ok && r.data.url === 'https://dl.example/f1' && r.data.name === 'Show.S01E02.mkv' && /async=true/.test(addCall.body) && decodeURIComponent(addCall.body).includes(`magnet:?xt=urn:btih:${H(9)}`) && lpolls === 2, r);
+  calls = []; handler = (u, init) => u.endsWith('/seedbox/add') ? { json: { success: true, value: { id: 'sb2' } } } : u.includes('/seedbox/list?ids=sb2') ? { json: { success: true, value: [{ id: 'sb2', status: 100 }] } } : u.includes('/seedbox/sb2/remove') ? { json: { success: true } } : { status: 404, json: {} };
+  r = await dl.playableUrl(H(10), undefined, sig());
+  await new Promise((res) => setTimeout(res, 20));
+  ok('Debrid-Link: an error on the service: failed, the seedbox removed', !r.ok && calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/seedbox/sb2/remove')), r);
+  calls = []; handler = () => ({ json: { success: true, value: { username: 'u1', accountType: 1, premiumLeft: 3 * 86400 + 100 } } });
+  r = await dl.account(sig());
+  ok('Debrid-Link: the account — name, premium, its end from the seconds left', r.ok && r.data.user === 'u1' && r.data.premium && Math.abs(Date.parse(r.data.expires) - (Date.now() + (3 * 86400 + 100) * 1000)) < 5000, r);
+  handler = () => ({ status: 401, json: { success: false, error: 'badToken' } });
+  r = await dl.account(sig()); ok('Debrid-Link: a refused key is «unauthorized»', !r.ok && r.code === 'unauthorized', r);
+  const now = Date.now(); const iso = (d) => new Date(now + d * 864e5).toISOString();
+  ok('account state: active (more than 7 days), expiring (7 or fewer), expired (past, or not premium)', accountHealth({ user: 'a', premium: true, expires: iso(30) }, now).status === 'active' && accountHealth({ user: 'a', premium: true }, now).status === 'active'
+    && JSON.stringify(accountHealth({ user: 'a', premium: true, expires: iso(3.5) }, now)) === '{"status":"expiring","daysLeft":3}' && accountHealth({ user: 'a', premium: true, expires: iso(-1) }, now).status === 'expired' && accountHealth({ user: 'a', premium: false }, now).status === 'expired');
+  ok('a key page for every service', ['realdebrid', 'alldebrid', 'premiumize', 'torbox', 'debridlink'].every((k) => /^https:\/\//.test(DEBRID_KEY_PAGES[k])));
 
   // ---------- Real-Debrid ----------
   const rd = await make('realdebrid', 'RDK');

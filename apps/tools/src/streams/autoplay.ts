@@ -4,7 +4,8 @@
 // within the start-up time) gives way to the next one after it, from where it would have started, as many times as
 // set; a message names the source it moved to; Back stops it; the user's own choice is never replaced. A torrent
 // cached on a debrid service plays from the service's link (./resolve.ts); not cached, or the service failing, peer
-// to peer as before — a refused key, an account not premium or too many requests said.
+// to peer as before — a refused key, an account not premium or too many requests said. A stream already downloaded
+// plays from the disk first.
 import { toast } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { getSettings } from '../settings';
@@ -81,9 +82,11 @@ export async function watchAuto(w: WatchTarget): Promise<void> {
   let stop = false; const start = openStart({ title: w.title, meta: w.meta, onCancel: () => { stop = true; } }); start.status(t('watchFinding'), 8);
   const session = await gather(w.target); if (stop) return;
   const ctx = ctxOf(w, prefs);
-  const pick = await waitForPick(session, ctx, prefs, () => stop || start.cancelled); if (stop || start.cancelled) return;
+  let pick = await waitForPick(session, ctx, prefs, () => stop || start.cancelled); if (stop || start.cancelled) return;
+  // (A picked link that is a stub — an add-on's «not available» clip, a dead link — gives way to the next at once.)
+  if (pick && ctx.stub && (await ctx.stub(pick))) { const run = new FallbackRun(prefs.streamAutoPlayFallbackMaxSources); run.mark(pick, false); pick = await nextCandidate(run, pick, ctx, () => session.items(), () => session.loading); if (stop || start.cancelled) return; }
   if (pick && w.countdown) {
-    const go = await start.countdown(3, (n) => t('nextPlaysIn', { name: pick.sourceKind === 'builtin' ? t('streamBuiltin') : pick.sourceName, n: localDigits(n) }));
+    const p = pick; const go = await start.countdown(3, (n) => t('nextPlaysIn', { name: p.sourceKind === 'builtin' ? t('streamBuiltin') : p.sourceName, n: localDigits(n) }));
     if (start.cancelled) return;
     if (!go) { start.close(); w.list(); return; }
   }
@@ -91,7 +94,9 @@ export async function watchAuto(w: WatchTarget): Promise<void> {
   if (!pick) { w.list(); return; }
   await play(w, pick, prefs, { auto: true, session });
 }
-const ctxOf = (w: WatchTarget, prefs: PickPrefs): PickCtx => ({ prefs, torrents: torrentsHere(), binge: bingeOf(w.parentId), season: w.season, episode: w.episode, ...(w.next ? { nextEpisode: true } : {}) });
+/** Whether a direct link is a stub (./preflight.ts: under 5 MiB, 404 or 410). */
+const isStub = async (s: StreamItem): Promise<boolean> => { if (!s.url) return false; const r = await (await import('./preflight')).preflightCheck(s.url, s.headers); return !r.ok && r.reason === 'stub'; };
+const ctxOf = (w: WatchTarget, prefs: PickPrefs): PickCtx => ({ prefs, torrents: torrentsHere(), binge: bingeOf(w.parentId), season: w.season, episode: w.episode, titles: [w.title], stub: isStub, ...(w.next ? { nextEpisode: true } : {}) });
 
 /** One stream started: kept as the last link and the release group; a picked one with failover when that is on. */
 export async function play(w: WatchTarget, s: StreamItem, prefs: PickPrefs = pickPrefs(), o: { auto: boolean; session: Session | null; run?: FallbackRun }): Promise<void> {
@@ -100,10 +105,17 @@ export async function play(w: WatchTarget, s: StreamItem, prefs: PickPrefs = pic
   let run = o.run; const active = o.auto && fallbackActive(prefs, external());
   if (active && !run) { run = new FallbackRun(prefs.streamAutoPlayFallbackMaxSources); run.mark(s, false); }
   const startup: Startup | undefined = active && run ? { ms: prefs.streamAutoPlayFallbackStartupTimeoutSeconds * 1000, fail: (why) => failOver(w, s, prefs, run!, o.session, why) } : undefined;
+  // (Already downloaded: the file from the disk, before any service or peer is asked — ./localFirst.ts.)
+  const local = s.url || s.infoHash ? await localDone(w, s) : null;
+  if (local) { const { playTaskFile } = await import('../views/player'); await playTaskFile(local.task, local.fileIndex, startup ? { startup } : {}); return; }
   if (s.url) await playUrl(w, s, startup);
   else if (s.infoHash) await playHash(w, s, startup);
   else { toast(t('streamCantPlay'), 'error'); w.list(); }
 }
+const localDone = async (w: WatchTarget, s: StreamItem) => {
+  const tasks = await Promise.resolve().then(() => getEngine().list()).catch(() => [] as Task[]);
+  return tasks.length ? (await import('./localFirst')).completedFor(tasks, s, { season: w.season, episode: w.episode }) : null;
+};
 /** The next stream after a failed one, or the end: its last link forgotten and the reason shown. */
 function failOver(w: WatchTarget, failed: StreamItem, prefs: PickPrefs, run: FallbackRun, session: Session | null, why: string): boolean {
   if (run.left <= 0 || run.cancelled) { dropLastLink(lastKeyFor(w)); return false; }

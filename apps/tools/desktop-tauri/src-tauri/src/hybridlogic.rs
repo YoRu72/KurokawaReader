@@ -317,9 +317,88 @@ pub fn wanted(prev: &HashSet<usize>, index: usize) -> Vec<usize> {
     v
 }
 
+/// Public trackers written into a magnet librqbit streams (Harbor's torrent_engine/trackers.rs ALL, MIT).
+pub const PUBLIC_TRACKERS: &[&str] = &[
+    "https://tracker.zhuqiy.com:443/announce", "https://tracker.nekomi.cn:443/announce", "https://tracker.gcrenwp.top:443/announce", "https://tracker.7471.top:443/announce",
+    "https://tracker.leechshield.link:443/announce", "https://tracker.pmman.tech:443/announce", "https://tr.zukizuki.org:443/announce", "https://tr.nyacat.pw:443/announce",
+    "https://torrents.tmtime.dev:443/announce", "https://t.213891.xyz:443/announce", "https://tracker.yemekyedim.com:443/announce", "https://tracker.anibt.net:443/announce",
+    "https://tracker.manager.v6.navy:443/announce", "http://tracker.opentrackr.org:1337/announce", "http://bt1.archive.org:6969/announce", "http://tracker.mywaifu.best:6969/announce",
+    "http://tracker.renfei.net:8080/announce", "http://tracker.dhitechnical.com:6969/announce", "http://tracker.waaa.moe:6969/announce", "http://tracker.tritan.gg:8080/announce",
+    "http://tracker.dler.org:6969/announce", "http://tracker.qu.ax:6969/announce", "http://tracker.bittor.pw:1337/announce", "udp://tracker.opentrackr.org:1337/announce",
+    "udp://open.demonii.com:1337/announce", "udp://open.stealth.si:80/announce", "udp://tracker.torrent.eu.org:451/announce", "udp://tracker.dler.org:6969/announce",
+    "udp://tracker.qu.ax:6969/announce", "udp://tracker-udp.gbitt.info:80/announce", "udp://tracker.bittor.pw:1337/announce", "udp://bt1.archive.org:6969/announce",
+    "udp://exodus.desync.com:6969/announce",
+];
+
+/// A tracker address as a magnet's `tr=` value: everything outside RFC 3986's unreserved set percent-encoded.
+fn pct_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for &b in s.as_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => out.push(b as char),
+            _ => out.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    out
+}
+
+/// A `tr=` value read back (percent-escapes and `+` undone).
+fn pct_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Some(v) = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(if b[i] == b'+' { b' ' } else { b[i] });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Trackers added to a magnet as `tr=` parameters (Harbor's embed_into_magnet, MIT): only what it does not name
+/// already, each once, blanks skipped; anything but a magnet is left as it is. Only ever adds.
+pub fn embed_trackers(magnet: &str, extra: &[&str]) -> String {
+    if !magnet.starts_with("magnet:") {
+        return magnet.to_string();
+    }
+    let query = magnet.split_once('?').map(|(_, q)| q).unwrap_or("");
+    let mut seen: HashSet<String> = query.split('&').filter_map(|kv| kv.strip_prefix("tr=")).map(pct_decode).collect();
+    let mut out = magnet.to_string();
+    let mut sep = if out.contains('?') { '&' } else { '?' };
+    for t in extra {
+        let t = t.trim();
+        if t.is_empty() || !seen.insert(t.to_string()) {
+            continue;
+        }
+        out.push(sep);
+        sep = '&';
+        out.push_str("tr=");
+        out.push_str(&pct_encode(t));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trackers_written_into_a_magnet_once() {
+        let m = "magnet:?xt=urn:btih:abc&dn=x&tr=udp%3A%2F%2Fone.example%3A1%2Fannounce";
+        let out = embed_trackers(m, &["udp://one.example:1/announce", " ", "https://two.example/announce?k=v&x=1", "https://two.example/announce?k=v&x=1"]);
+        assert_eq!(out, format!("{}&tr=https%3A%2F%2Ftwo.example%2Fannounce%3Fk%3Dv%26x%3D1", m));
+        assert_eq!(embed_trackers("magnet:", &["udp://a:1/x"]), "magnet:?tr=udp%3A%2F%2Fa%3A1%2Fx");
+        assert_eq!(embed_trackers("https://x/y.torrent", &["udp://a:1/x"]), "https://x/y.torrent");
+        assert_eq!(embed_trackers("magnet:?xt=urn:btih:abc", PUBLIC_TRACKERS).matches("&tr=").count(), PUBLIC_TRACKERS.len());
+        assert_eq!(pct_decode("%E6%97%A5%4"), "日%4");
+        assert_eq!(pct_decode("a%é"), "a%é");
+    }
 
     fn facts() -> Facts {
         Facts { purpose: Purpose::Stream, built: true, session_up: true, is_torrent: true, file_complete: false, failed_before: false, held: false }

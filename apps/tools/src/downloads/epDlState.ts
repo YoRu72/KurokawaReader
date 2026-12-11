@@ -2,6 +2,7 @@
 // entry in the show index. Pure: no DOM, no engine.
 import type { Task } from '../engine/types';
 import type { EpInfo } from '../anime/epIndex';
+import { matchEpisodeFileIndex } from '../debrid/episode';
 
 export type EpDlKind = 'none' | 'queued' | 'downloading' | 'paused' | 'done' | 'failed';
 export interface EpDl { kind: EpDlKind; pct: number; taskId?: string; fileIdx?: number }
@@ -34,5 +35,17 @@ export function taskFor(tasks: readonly Task[], imdbId: string, season?: number 
     const m = x.meta; if (m?.imdbId !== imdbId) return false;
     return season != null && episode != null ? m.season === season && m.episode === episode : m.season == null && m.episode == null;
   });
-  return mine.sort((a, b) => RANK[KIND[a.state] ?? 'none'] - RANK[KIND[b.state] ?? 'none'])[0];
+  const one = mine.sort((a, b) => RANK[KIND[a.state] ?? 'none'] - RANK[KIND[b.state] ?? 'none'])[0];
+  if (one || season == null || episode == null) return one;
+  // (A season pack holding the episode — tv/seasonDownload.ts —: its file, seen as a download of its own — that file's
+  // progress, done once the file is whole; the pack's files not read yet: the pack itself.)
+  for (const x of tasks) {
+    const m = x.meta; if (m?.imdbId !== imdbId || !m.batch || m.season !== season || x.state === 'failed') continue;
+    if (!x.files.length) return { ...x, meta: { ...m, episode } };
+    const names = x.files.map((f) => f.path.split('/').pop() ?? f.path); const i = matchEpisodeFileIndex(names, { season, episode }); const f = i >= 0 ? x.files[i] : undefined;
+    if (!f || f.priority === 0) continue;
+    const whole = f.size > 0 && f.done >= f.size;
+    return { ...x, done: f.done, total: f.size, state: whole && x.state !== 'seeding' ? 'done' : x.state, meta: { ...m, episode, fileIdx: f.index } };
+  }
+  return undefined;
 }

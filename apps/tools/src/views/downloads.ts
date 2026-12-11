@@ -17,7 +17,7 @@ import { nativePlatform, ktPlugin, clipboardText } from '../native';
 import { canArchive, isArchiveName } from '../archiveNames';
 import { allCategories, categoryOf, categoryName } from '../downloads/categories';
 import { updateSettings } from '../settings';
-import { dlPrefs, applyFilters, sortTasks, groupOf, activeFilters, downloadsOptionsSheet } from './downloadsOptions';
+import { dlPrefs, applyFilters, sortTasks, groupOf, activeFilters, downloadsOptionsSheet, showRoute } from './downloadsOptions';
 import { historyOf, sparkline } from './taskspark';
 import { torEngineBadge } from './engineInfo';
 import { offerUndo } from '../ui/undo';
@@ -86,6 +86,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     row('chart', t('dlStats'), () => statsSheet(tasks));
     row('history', t('trashTitle'), () => void import('./trash').then((m) => m.trashSheet()));
     if (getSettings().addons.includes('debrid')) row('cloud', t('cloud'), () => void import('./cloud').then((m) => m.cloudSheet()));
+    row('bell', t('autoMgrTitle'), () => void import('./autoManager').then((m) => m.openAutoManager()));
     row('settings', t('settings'), () => navigate('/settings'));
   };
   // (The app's browser, opened straight away — no address needed: a site's downloads caught as they start.)
@@ -116,9 +117,14 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
       next ? h('span', { class: 'sb' }, icon('clock'), t('sbNext', { time: next })) : null,
       h('span', { class: 'grow' }),
       getEngine().can.limits ? h('button', { type: 'button', class: 'sb sb-btn' + (lim ? ' on' : ''), onclick: () => toggleLimiter() }, icon('flash'), lim ? t('sbLimit', { v: t('perSecond', { n: formatBytes(lim) }) }) : t('sbLimitOff')) : null,
+      // (D13: where downloads go — the folder's name; a tap shows the whole path, changes it, opens it, and the layout.)
+      h('button', { type: 'button', class: 'sb sb-btn dl-folder', title: dirNow(), 'aria-label': t('dlSavingTo', { folder: dirNow() || folderName() }), onclick: () => void import('./downloadsFolder').then((m) => m.savingToSheet(defDir, drawStatus)) }, icon('folder'), h('b', { dir: 'auto' }, folderName())),
       free >= 0 ? h('span', { class: 'sb' }, t('sbFree', { size: formatBytes(free) })) : null].filter((n): n is HTMLElement => !!n));
+    if (!defAsked) { defAsked = true; void (window.kurokawaTools?.defaultDir?.() ?? ktPlugin()?.defaultDir?.().then((r) => r?.dir))?.then((d) => { if (d && d !== defDir) { defDir = d; if (root.isConnected) drawStatus(); } }).catch(() => undefined); }
     if (Date.now() - freeAt > 60000) { freeAt = Date.now(); void import('../archives').then((m) => m.freeSpaceAt(getSettings().downloadDir || '')).then((f) => { if (f !== free) { free = f; drawStatus(); } }).catch(() => undefined); }
   };
+  let defDir = ''; let defAsked = false; const dirNow = () => getSettings().downloadDir || defDir;
+  const folderName = () => { const d = dirNow(); let v = d; try { v = decodeURIComponent(d); } catch { /* as it is */ } return v.split(/[\\/:]/).filter(Boolean).pop() || t('dlFolderDefault'); };
   const toggleLimiter = () => { void import('../ui/dropzone').then((m) => m.toggleLimiter()); };
   const onLimits = () => drawStatus(); window.addEventListener('kt:limits', onLimits);
   const root = h('div', { class: 'view downloads-view' }, h('header', { class: 'topbar' }, title, actions), h('div', { class: 'body' }, note, recovery, searchRow, chips, statusBar, empty, list), selectBar, fab) as HTMLElement & { dispose?: () => void };
@@ -145,14 +151,16 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
 
   const FILTERS: [string, string][] = [['all', t('filterAll')], ['active', t('filterActive')], ['done', t('filterDone')], ['failed', t('filterFailed')]];
   const catOf = (x: Task) => categoryOf(displayName(x), x.kind);
+  const inFilter = (x: Task, k: string) => k === 'all' || (k === 'active' ? ACTIVE.includes(x.state) || x.state === 'paused' : k === 'done' ? x.state === 'done' : x.state === 'failed');
   const drawChips = () => {
     const cats = allCategories().filter((c) => tasks.some((x) => catOf(x).id === c.id));
-    chips.replaceChildren(...FILTERS.map(([k, label]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), 'aria-pressed': String(current === k), onclick: () => { current = k; navigate(`/${k === 'all' ? '' : `?f=${k}`}`, true); draw(); } }, label)),
+    // (Each with how many it holds; one with none is left out — unless it is the one chosen.)
+    chips.replaceChildren(...FILTERS.map(([k, label]) => [k, label, tasks.filter((x) => inFilter(x, k)).length] as const).filter(([k, , n]) => n || k === 'all' || k === current).map(([k, label, n]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), 'aria-pressed': String(current === k), onclick: () => { current = k; navigate(`/${k === 'all' ? '' : `?f=${k}`}`, true); draw(); } }, label, h('small', { class: 'chip-n' }, localDigits(n)))),
       ...(cats.length > 1 ? [h('span', { class: 'chip-sep' }), ...cats.map((c) => h('button', { type: 'button', class: 'chip' + (cat === c.id ? ' on' : ''), onclick: () => { cat = cat === c.id ? '' : c.id; draw(); } }, icon(c.icon), categoryName(c)))] : []),
       h('button', { type: 'button', class: 'chip sort-chip', onclick: () => downloadsOptionsSheet(tasks, draw, 'sort') }, icon('sort'), t((({ queue: 'sortQueue', progress: 'sortProgress', speed: 'sortSpeed', eta: 'sortEta' } as Record<string, string>)[getSettings().sort] ?? `sort_${getSettings().sort}`) as 'sort_added')));
   };
   const shown = () => {
-    const list = tasks.filter((x) => (current === 'all' ? true : current === 'active' ? ACTIVE.includes(x.state) || x.state === 'paused' : current === 'done' ? x.state === 'done' : x.state === 'failed') && (!cat || catOf(x).id === cat));
+    const list = tasks.filter((x) => inFilter(x, current) && (!cat || catOf(x).id === cat));
     return sortTasks(applyFilters(list, query));
   };
   const cards = new Map<string, HTMLElement>(); const heads = new Map<string, HTMLElement>();
@@ -206,7 +214,14 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     else {
       const groups = new Map<string, { label: string; items: Task[] }>();
       for (const x of vis) { const g = groupOf(x, P.group)!; const e = groups.get(g.key) ?? groups.set(g.key, { label: g.label, items: [] }).get(g.key)!; e.items.push(x); }
-      for (const [key, g] of groups) { let hd = heads.get(key); if (!hd) { hd = h('h3', { class: 'task-group' }); heads.set(key, hd); } hd.replaceChildren(h('span', null, g.label), h('small', null, localDigits(g.items.length))); nodes.push(hd, ...g.items.map((x) => cardFor(x))); }
+      for (const [key, g] of groups) {
+        let hd = heads.get(key); if (!hd) { hd = h('h3', { class: 'task-group' }); heads.set(key, hd); }
+        // (By show, as Harbor has it: the cover, the title — a way to the show's page —, its episodes in order, their size.)
+        const m = g.items[0].meta; const go = P.group === 'show' ? showRoute(m) : null;
+        if (go) { g.items.sort((a, b) => (a.meta?.season ?? 0) - (b.meta?.season ?? 0) || (a.meta?.episode ?? 0) - (b.meta?.episode ?? 0)); hd.className = 'task-group show-group'; hd.replaceChildren(m?.cover ? h('img', { src: m.cover, alt: '', loading: 'lazy' }) : h('span', { class: 'sg-noimg' }, icon('film')), h('button', { type: 'button', class: 'grow sg-go', title: t('dlGoToShow'), onclick: () => navigate(go) }, h('span', { class: 'sg-title', dir: 'auto' }, g.label), h('small', null, [m?.anilistId || m?.season !== undefined ? t('dlShowEps', { n: localDigits(g.items.length) }) : '', formatBytes(g.items.reduce((a, x) => a + (x.done || 0), 0))].filter(Boolean).join(' · ')))); }
+        else { hd.className = 'task-group'; hd.replaceChildren(h('span', null, g.label), h('small', null, localDigits(g.items.length))); }
+        nodes.push(hd, ...g.items.map((x) => cardFor(x)));
+      }
     }
     placeRows(nodes);
     if (!vis.length && tasks.length) list.append(h('p', { class: 'empty small' }, t('noResults')));
@@ -371,6 +386,7 @@ export function openTaskMenu(x: Task, at?: Event, o: { details?: () => void; lea
   const eng = getEngine();
   const row = (ic: string, label: string, fn: () => void) => sh.body.append(h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label)));
   if (o.details) row('info', t('details'), o.details);
+  { const go = showRoute(x.meta); if (go) row('tv', t('dlGoToShow'), () => navigate(go)); }
   if (x.state === 'done' && eng.open) { row('external', t('open'), () => void eng.open!(x.id).catch((er) => toast(String(er.message ?? er) === 'notFound' ? t('fileGone') : String(er.message ?? er), 'error'))); row('folder', t('showInFolder'), () => void import('./folder').then((m) => m.showInFolder(x))); if (canShareFiles() && mainFilePath(x)) row('share', t('share'), () => void shareFiles([mainFilePath(x)]).catch((er) => toast(String(er.message ?? er), 'error'))); if (eng.rename) row('pen', t('rename'), () => void import('./folder').then((m) => m.renameSheet(x))); }
   if (x.state === 'done' && x.kind !== 'torrent' && canArchive() && isArchiveName(displayName(x)) && x.dir && !x.dir.startsWith('content:')) row('archive', t('extract'), async () => { if (!getSettings().addons.includes('archives')) { const { needAddon } = await import('../addons/need'); if (!(await needAddon('archives', t('addonWhyArchives')))) return; } void import('./extract').then((m) => m.extractSheet(`${x.dir.replace(/[\\/]$/, '')}/${x.name}`)); });
   if (x.state === 'done' && x.kind !== 'torrent' && canArchive() && isArchiveName(displayName(x)) && x.dir && !x.dir.startsWith('content:')) row('folder', t('archiveBrowse'), () => void import('./archiveBrowse').then((m) => m.browseArchive(`${x.dir.replace(/[\\/]$/, '')}/${x.name}`)));

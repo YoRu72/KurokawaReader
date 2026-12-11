@@ -1,7 +1,7 @@
-// How a styled (ASS) subtitle takes the reader's subtitle style (A), as mpv's sub-ass-override sees it: 'own' (mpv
-// «scale») — the file's look kept, its DIALOGUE styles only resized by the size setting and moved by the position (and
-// above the controls when they show, C, only with override on); 'override' (mpv «force», but kinder) — its dialogue
-// styles drawn in the reader's font, colours, outline, box and size. Signs, songs and typesetting (styles named so, or
+// How a styled (ASS) subtitle takes the reader's subtitle style (A; S10, Harbor's three ways as mpv's sub-ass-override
+// sees them): 'no' — the file as it is; 'scale' — the file's look kept, its DIALOGUE styles only resized by the size
+// setting and moved by the position; 'force' (mpv «force», but kinder on the page) — its dialogue styles drawn in the
+// reader's font, colours, outline, box and size (and above the controls when they show, C). Signs, songs and typesetting (styles named so, or
 // whose lines are placed by hand: \pos, \move, \org, \clip, drawings) are never touched. Pure (tests/assstyle.cjs).
 export interface AssStyleRow { name: string; fontName: string; fontSize: number; primary: string; outlineColour: string; back: string; bold: boolean; italic: boolean; borderStyle: number; outline: number; shadow: number; alignment: number; marginV: number }
 export interface AssHead { playResY: number; styles: AssStyleRow[]; /** Style name → its lines, and how many are placed by hand. */ use: Record<string, { lines: number; placed: number }> }
@@ -58,17 +58,17 @@ export function libassColour(hex: string, opacity = 1): number {
  *  stay (the controls showing; override only), `videoH` — the picture's height on screen, both in screen pixels (to
  *  turn them into the file's units). Signs get nothing but `faces`: a style whose font is found nowhere (subFallback.ts
  *  styleFaces) drawn in the face for its lines' script — unless the reader's own font overrides it. */
-export function stylePatches(head: AssHead, rs: ReaderStyle, mode: 'own' | 'override', clearPx = 0, videoH = 0, faces: Record<string, string> = {}): Record<string, StylePatch> {
+export function stylePatches(head: AssHead, rs: ReaderStyle, mode: import('./subPrefs').AssMode, clearPx = 0, videoH = 0, faces: Record<string, string> = {}): Record<string, StylePatch> {
   const out: Record<string, StylePatch> = {}; const unit = videoH > 0 ? head.playResY / videoH : 0;
   // (The position setting: 100 is the bottom; below 100 the line rises by that share of the picture, as the plain lines do.)
   const rise = (Math.max(0, 100 - rs.pos) / 100) * head.playResY; const k = Math.max(0.2, rs.size / 100);
   for (const s of head.styles) {
     const face = faces[s.name];
-    if (!isDialogueStyle(s, head)) { if (face) out[s.name] = { FontName: face }; continue; } const p: StylePatch = {};
-    if (face && !(mode === 'override' && rs.font)) p.FontName = face;
+    if (mode === 'no' || !isDialogueStyle(s, head)) { if (face) out[s.name] = { FontName: face }; continue; } const p: StylePatch = {};
+    if (face && !(mode === 'force' && rs.font)) p.FontName = face;
     const bottom = s.alignment >= 1 && s.alignment <= 3;
-    const clear = mode === 'override' && bottom ? clearPx * unit : 0;
-    if (mode === 'own') { if (k !== 1) p.FontSize = Math.round(s.fontSize * k * 10) / 10; }
+    const clear = mode === 'force' && bottom ? clearPx * unit : 0;
+    if (mode === 'scale') { if (k !== 1) p.FontSize = Math.round(s.fontSize * k * 10) / 10; }
     else {
       // (The reader's size as the plain lines have it: 5.8 % of the picture's height at 100 %.)
       p.FontSize = Math.round(head.playResY * 0.058 * k * 10) / 10;
@@ -87,14 +87,15 @@ export function stylePatches(head: AssHead, rs: ReaderStyle, mode: 'own' | 'over
 }
 /** mpv's options for the same choices (Android, and mpv on a computer): the size as sub-scale, the
  *  colours with their opacity as #AARRGGBB, the box or shadow, the sound descriptions filter, and how ASS takes them
- *  (own → «scale», override → «force»; mpv cannot spare the signs there). Re-sent on every change. */
-export function mpvSubProps(rs: ReaderStyle, mode: 'own' | 'override', o: { sdh: boolean; plainAss: boolean }): [string, string | number | boolean][] {
+ *  (the mode as mpv's sub-ass-override; mpv cannot spare the signs with «force»). `assScale`: «Normalize embedded
+ *  subtitle size» (assHeader.ts) — the styled track's own scale, mpv's «scale» with it (0.2–6). Re-sent on every change. */
+export function mpvSubProps(rs: ReaderStyle, mode: import('./subPrefs').AssMode, o: { sdh: boolean; assScale?: number | null }): [string, string | number | boolean][] {
   const col = (hex: string, a = 1) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim()); return `#${Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0').toUpperCase()}${(m ? m[1] : 'FFFFFF').toUpperCase()}`; };
   const box = rs.background === 'box';
   return [
-    ['sub-scale', Math.min(4, Math.max(0.4, rs.size / 100))], ['sub-color', col(rs.color)], ['sub-border-color', col(rs.outline)], ['sub-border-size', Math.max(0, rs.outlineWidth)],
+    ['sub-scale', o.assScale != null ? Math.round(Math.min(6, Math.max(0.2, o.assScale)) * 1000) / 1000 : Math.min(4, Math.max(0.4, rs.size / 100))], ['sub-color', col(rs.color)], ['sub-border-color', col(rs.outline)], ['sub-border-size', Math.max(0, rs.outlineWidth)],
     ['sub-back-color', box ? col('#000000', rs.bgOpacity) : '#00000000'], ['sub-border-style', box ? 'background-box' : 'outline-and-shadow'], ['sub-shadow-offset', rs.background === 'shadow' ? 1.4 : 0],
     ['sub-bold', rs.bold ? 'yes' : 'no'], ['sub-italic', rs.italic ? 'yes' : 'no'], ['sub-filter-sdh', o.sdh], ['sub-filter-sdh-harder', false],
-    ['sub-ass-override', o.plainAss || mode === 'override' ? 'force' : 'scale'],
+    ['sub-ass-override', o.assScale != null ? 'scale' : mode],
   ];
 }

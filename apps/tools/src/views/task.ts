@@ -19,6 +19,7 @@ import { trailOf, autoRelinkOn, setAutoRelink, expired, replayTrail } from '../d
 import type { Task } from '../engine/types';
 import { back, navigate } from '../router';
 import { stateLabel, openTaskMenu } from './downloads';
+import { showRoute } from './downloadsOptions';
 import { historyOf, fileMap, lanes, speedChart, logList, meter, infoList } from './taskmap';
 import { torEngineBadge } from './engineInfo';
 /** (Stage M3: the torrent's engine in its details, debuggable builds only.) */
@@ -93,6 +94,8 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     if (x.state === 'done' && x.dir && !x.dir.startsWith('content:')) void import('../downloads/wifishare').then((m) => { if (m.canShareWifi()) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void m.shareWifiSheet([x]) }, icon('wifi'), t('wifiShare'))); });
     { const ref = x.source.headers?.Referer ?? x.source.headers?.referer; if (ref && /^https?:/.test(ref)) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../browser').then((m) => m.openBrowser(ref)) }, icon('globe'), t('openSourcePage'))); }
     acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../downloads/extras').then((m) => { const sh = openSheet(t('taskNote'), t('close')); const area = h('textarea', { class: 'text-input', rows: '3', dir: 'auto', value: m.noteOf(x.id), placeholder: t('taskNoteHint') }) as HTMLTextAreaElement; area.value = m.noteOf(x.id); sh.body.append(area); sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { m.setNote(x.id, area.value); sh.close(); toast(t('saved')); } }, icon('check'), t('save'))); }) }, icon('pen'), t('taskNote')));
+    // (A show's episode or film: back to its page.)
+    { const go = showRoute(x.meta); if (go) acts.append(h('button', { type: 'button', class: 'btn tonal', 'data-act': 'show', onclick: () => navigate(go) }, icon('tv'), t('dlGoToShow'))); }
     acts.append(h('button', { type: 'button', class: 'btn text danger', onclick: () => void import('./downloads').then((m) => m.removeSheet([x], leave)) }, icon('trash'), t('removeTask')));
     const files = x.files.length > 1 || (x.files.length === 1 && x.kind === 'torrent') ? filesEl(x) : null;
     const panel = h('section', { class: 'card kt-panel' },

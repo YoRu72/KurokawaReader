@@ -20,15 +20,18 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
 (async () => {
   // ---- alone
   const S = await load('player/subStyle.ts'); const M = await load('player/mpvOptions.ts');
-  const base = { subSize: 100, subPos: 100, sub2Pos: 10, sub2Size: 85, subForceLtr: false, subCodepage: '', align: 'center', spacing: 0 };
+  const base = { subPos: 100, subForceLtr: false, subCodepage: '', align: 'center', spacing: 0 };
   const rows = Object.fromEntries(S.phoneRows(base));
-  ok('rows at the defaults: sub-pos 100, secondary at the top (10) at 85 % of the first, centred, auto encoding', rows['sub-pos'] === '100' && rows['secondary-sub-pos'] === '10' && rows['secondary-sub-scale'] === '0.85' && rows['sub-align-x'] === 'center' && rows['sub-codepage'] === 'auto' && rows['sub-vsfilter-bidi-compat'] === 'no', rows);
-  const r2 = Object.fromEntries(S.phoneRows({ ...base, subPos: 140, sub2Pos: 400, subSize: 200, sub2Size: 50, subForceLtr: true, subCodepage: 'windows-1256', align: 'left', spacing: 30 }));
-  ok('place up to 150 kept, beyond clamped; the second size relative; LTR, encoding, alignment, room clamped to mpv\'s −10…10', r2['sub-pos'] === '140' && r2['secondary-sub-pos'] === '150' && r2['secondary-sub-scale'] === '1' && r2['sub-vsfilter-bidi-compat'] === 'yes' && r2['sub-codepage'] === 'windows-1256' && r2['sub-align-x'] === 'left' && r2['sub-spacing'] === '10', r2);
+  ok('rows at the defaults: sub-pos 100, centred, auto encoding (the second subtitle\'s rows are secondSub.ts\'s)', rows['sub-pos'] === '100' && !('secondary-sub-pos' in rows) && rows['sub-align-x'] === 'center' && rows['sub-codepage'] === 'auto' && rows['sub-vsfilter-bidi-compat'] === 'no', rows);
+  const r2 = Object.fromEntries(S.phoneRows({ ...base, subPos: 140, subForceLtr: true, subCodepage: 'windows-1256', align: 'left', spacing: 30 }));
+  ok('place up to 150 kept; LTR, encoding, alignment, room clamped to mpv\'s −10…10', r2['sub-pos'] === '140' && r2['sub-vsfilter-bidi-compat'] === 'yes' && r2['sub-codepage'] === 'windows-1256' && r2['sub-align-x'] === 'left' && r2['sub-spacing'] === '10', r2);
+  const D2 = await load('player/secondSub.ts'); const sr = (o, pos, size) => Object.fromEntries(D2.secondRows({ lang: 'en', place: 'top', scale: 0.85, ...o }, pos, size));
+  { const a = sr({}, 100, 100), b = sr({ place: 'above', scale: 0.5 }, 90, 200);
+    ok('the second (S9): at the top → secondary-sub-pos 0, 85 % of the main size, shown; above the main line → its place − 8, the scale relative', a['secondary-sub-pos'] === '0' && a['secondary-sub-scale'] === '0.85' && a['secondary-sub-visibility'] === 'yes' && b['secondary-sub-pos'] === '82' && b['secondary-sub-scale'] === '1', [a, b]); }
   { const g = { vrH: 309, vrB: 275, bar: 180 }; const L = S.liftedSubPos;
     ok('lift: controls hidden → the saved place; shown → only a place running under them is lifted, never below 0', L(150, { ...g, bar: 0 }) === 150 && L(100, g) === 100 && L(150, g) < 150 && L(150, g) >= 100 && L(150, { vrH: 412, vrB: 0, bar: 600 }) === 0, [L(150, g), L(100, g)]);
     ok('lift: a landscape picture filling the screen lifts even place 100 above the bar', L(100, { vrH: 412, vrB: 0, bar: 150 }) < 70); }
-  ok('ranges: place 0–150, outline 0–20', S.SUB_RANGES.subPos[1] === 150 && S.SUB_RANGES.sub2Pos[1] === 150 && S.SUB_RANGES.subOutlineWidth[1] === 20);
+  ok('ranges: place 0–150, outline 0–20', S.SUB_RANGES.subPos[1] === 150 && S.SUB_RANGES.subOutlineWidth[1] === 20);
   const sent = new Map(); let w = S.styleWrites([['sub-scale', 1], ['sub-bold', false], ['sub-vsfilter-bidi-compat', 'no']], sent);
   ok('first send: every row, booleans as yes/no, no reload', w.writes.length === 3 && w.writes[1][1] === 'no' && !w.reload, w);
   w = S.styleWrites([['sub-scale', 1.5], ['sub-bold', false], ['sub-vsfilter-bidi-compat', 'no']], sent);
@@ -45,9 +48,11 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   ok('KtMpv.java forwards libass\'s «v» lines (font choices), capped', /prefix\.contains\("ass"\)/.test(java) && /level <= 50/.test(java) && /\+\+logCount > 60/.test(java));
   const plug = fs.readFileSync(path.join(__dirname, '..', 'native', 'android', 'KtPlugin.java'), 'utf8');
   ok('KtPlugin.java: the folder copied straight into mpv\'s folder (files/subfonts, as REX-Player), an unchanged listing copies nothing, no staging left', /new File\(getContext\(\)\.getFilesDir\(\), "subfonts"\); dest\.mkdirs\(\)/.test(plug) && /r\.put\("unchanged", true\)/.test(plug) && !/fontsStage|kt-lib-/.test(plug));
-  ls['kt.player'] = JSON.stringify({ subPos: 900, sub2Pos: -4, subOutlineWidth: 50 });
+  ls['kt.player'] = JSON.stringify({ subPos: 900, sub2Pos: 70, sub2Size: 300, subsAtOnce: 1, subOutlineWidth: 50 });
   const P = await load('player/prefs.ts'); const pp = P.getPrefs();
-  ok('stored values out of range brought back (place 150, 0; outline 20)', pp.subPos === 150 && pp.sub2Pos === 0 && pp.subOutlineWidth === 20, { subPos: pp.subPos, sub2Pos: pp.sub2Pos, w: pp.subOutlineWidth, keys: Object.keys(ls) });
+  ok('stored values out of range brought back (place 150; outline 20)', pp.subPos === 150 && pp.subOutlineWidth === 20, { subPos: pp.subPos, w: pp.subOutlineWidth, keys: Object.keys(ls) });
+  { const sp = JSON.parse(ls['kt.player.subs.v1'] || '{}'); const kept = JSON.parse(ls['kt.player']);
+    ok('S9 migration: the old second place (70 > 50) → «above the main line», its size → the scale (clamped to 1.4); sub2Pos, sub2Size and subsAtOnce gone from the stored prefs', sp.second?.place === 'above' && sp.second?.scale === 1.4 && sp.second?.lang === '' && !('sub2Pos' in kept) && !('sub2Size' in kept) && !('subsAtOnce' in kept) && !('sub2Pos' in pp), { sp, kept }); }
 
   // ---- the phone
   const web = serve().listen(0); const port = web.address().port; const br = await chromium.launch();
@@ -105,7 +110,7 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     await tab('type');
     ok(`${LANG}: the Text tab has the outline (to 20) and the background opacity`, await p.evaluate(() => { const q = (c) => document.querySelector(`.sheet.kt-subprefs .${c} input[type=range]`); return q('kt-vs-suboutlinewidth')?.max === '20' && !!q('kt-vs-subbgopacity'); }));
     const swType = await swOnly(); await tab('misc');
-    ok(`${LANG}: the More tab has the place (to 150) and the second subtitle's place and size`, await p.evaluate(() => { const q = (c) => document.querySelector(`.sheet.kt-subprefs .${c} input[type=range]`); return q('kt-vs-subpos')?.max === '150' && q('kt-vs-sub2pos')?.max === '150' && !!q('kt-vs-sub2size'); }));
+    ok(`${LANG}: the More tab has the place (to 150) and «Dual subtitles» (off: only the language)`, await p.evaluate(() => { const q = (c) => document.querySelector(`.sheet.kt-subprefs .${c} input[type=range]`); return q('kt-vs-subpos')?.max === '150' && !!document.querySelector('.sheet.kt-subprefs .kt-dual .kt-dual-lang .pick-btn') && !document.querySelector('.sheet.kt-subprefs .kt-dual-place') && !document.querySelector('.sheet.kt-subprefs .kt-vs-sub2pos'); }));
     ok(`${LANG}: its switches are switches`, swType && (await swOnly()));
     await tab('delay');
     // (The subtitle file's frame rate — subFps.ts —: opened with mpv's own, 0; a preset and a rate of one's own reach mpv's sub-fps.)
@@ -132,8 +137,12 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     await tab('misc'); s = await slide('kt-vs-subpos', 130); ok(`${LANG}: place 130 → sub-pos 130 at once`, one(s, 'sub-pos', '130'), s);
     await tab('type'); s = await slide('kt-vs-suboutlinewidth', 6); ok(`${LANG}: outline 6 → sub-border-size 6, nothing else`, one(s, 'sub-border-size', '6') && s.length === 1, s);
     s = await slide('kt-vs-subsize', 150); ok(`${LANG}: size 150 % → sub-scale 1.5 (and the second follows)`, one(s, 'sub-scale', '1.5') && s.some((x) => x[1] === 'secondary-sub-scale' && /^1\.2[78]$/.test(x[2])), s);
-    await tab('misc'); s = await slide('kt-vs-sub2pos', 30); ok(`${LANG}: second place → secondary-sub-pos`, one(s, 'secondary-sub-pos', '30'), s);
-    s = await slide('kt-vs-sub2size', 60); ok(`${LANG}: second size → secondary-sub-scale`, one(s, 'secondary-sub-scale', '0.9'), s);
+    await tab('misc'); await p.click('.sheet.kt-subprefs .kt-dual-lang .pick-btn'); await p.waitForTimeout(250);
+    await p.evaluate(() => { const ss = [...document.querySelectorAll('.sheet')]; [...ss[ss.length - 1].querySelectorAll('.dest-row')].find((r) => /English/.test(r.querySelector('.name')?.textContent ?? '')).querySelector('input').click(); }); await p.waitForTimeout(250);
+    ok(`${LANG}: a second language set → where it shows and its size appear`, !!(await p.$('.sheet.kt-subprefs .kt-dual-place')) && !!(await p.$('.sheet.kt-subprefs .kt-vs-dualsize')));
+    if (SHOTS) { await p.locator('.sheet.kt-subprefs .kt-dual').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(SHOTS, `${LANG}-dual-rows.png`) }); }
+    n = await mark(); await p.click('.sheet.kt-subprefs .kt-dual-place [data-place="above"]'); await p.waitForTimeout(80); s = await setsSince(n); ok(`${LANG}: «Above the main line» → secondary-sub-pos = the main place − 8`, one(s, 'secondary-sub-pos', '122') || one(s, 'secondary-sub-pos', '100'), s);
+    s = await slide('kt-vs-dualsize', 60); ok(`${LANG}: second size 60 % → secondary-sub-scale (main 150 % × 0.6)`, one(s, 'secondary-sub-scale', '0.9'), s);
     await tab('colours'); n = await mark(); await slide('kt-vs-subcolor-r', 0); await slide('kt-vs-subcolor-g', 229);
     s = await setsSince(n); ok(`${LANG}: colour → sub-color #FF00E5FF`, one(s, 'sub-color', '#FF00E5FF'), s);
     const sw = async (re) => { const m = await mark(); await p.evaluate((re) => { const x = [...document.querySelectorAll('.sheet.kt-subprefs .switch-row')].find((r) => new RegExp(re).test(r.querySelector('span')?.textContent ?? '')); x.querySelector('input').click(); }, re); await p.waitForTimeout(30); return (await calls()).slice(m); };

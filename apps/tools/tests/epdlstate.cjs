@@ -34,4 +34,12 @@ ok('film: only the task with no season or episode', E.taskFor(ts, 'tt1')?.id ===
 ok('none for an episode not had', E.taskFor(ts, 'tt1', 2, 1) === undefined);
 ok('another title never', E.taskFor(ts, 'tt9')  === undefined && E.taskFor(ts, 'tt9', 1, 2)?.id === 'other');
 
+// (D6) A season pack (one torrent, meta.batch): the episode's own file — its progress, done once whole —; a file skipped is nothing.
+{ const pk = { id: 'pk', kind: 'torrent', name: 'S01', source: {}, dir: '/d', state: 'downloading', done: 150, total: 300, files: [{ index: 0, path: 'S01/Show.S01E01.mkv', size: 100, done: 100, priority: 1 }, { index: 1, path: 'S01/Show.S01E02.mkv', size: 100, done: 50, priority: 1 }, { index: 2, path: 'S01/Show.S01E03.mkv', size: 100, done: 0, priority: 0 }], meta: { imdbId: 'tt5', season: 1, batch: true } };
+  const e1 = E.taskFor([pk], 'tt5', 1, 1), e2 = E.taskFor([pk], 'tt5', 1, 2);
+  ok('pack: E01 whole → done, its file', e1?.id === 'pk' && E.epDl(e1).kind === 'done' && e1.meta.fileIdx === 0 && e1.meta.episode === 1, e1);
+  ok('pack: E02 half → downloading 50 %', E.epDl(e2).kind === 'downloading' && E.epDl(e2).pct === 50, E.epDl(e2));
+  ok('pack: E03 skipped → nothing; another season → nothing', E.taskFor([pk], 'tt5', 1, 3) === undefined && E.taskFor([pk], 'tt5', 2, 1) === undefined);
+  ok('pack: files not read yet → the pack itself', E.taskFor([{ ...pk, files: [] }], 'tt5', 1, 7)?.id === 'pk');
+  ok('pack: a single download of the episode first', E.taskFor([pk, { ...pk, id: 'one', files: [], meta: { imdbId: 'tt5', season: 1, episode: 2 } }], 'tt5', 1, 2)?.id === 'one'); }
 console.log(`${passes} passed, ${fails} failed`); if (fails) process.exit(1);

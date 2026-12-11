@@ -6,6 +6,7 @@ import { h, icon, iconButton, toast } from '../ui/dom';
 import { t, localDigits, formatBytes } from '../i18n';
 import { ktPlugin } from '../native';
 import { getPrefs, updatePrefs } from './prefs';
+import { subPrefs } from './subPrefs';
 import { db } from '../db';
 import { assWithFont } from './assFont';
 import { UTHMAN_SUB_FONT, UTHMAN_LABEL, PLACEHOLDER_AR, setDefaultSubFont, fontLabel } from './fontResolve';
@@ -60,8 +61,8 @@ function previewIn(el: HTMLElement, fam: string): void {
   void ensureFace(fam).then((ok) => { const q = `16px "${fam.replace(/"/g, '')}"`; if (ok && document.fonts.check(q)) { el.style.fontFamily = `"${fam}", var(--font-ui)`; el.dataset.face = fam; } });
 }
 
-/** The text a styled subtitle is drawn from: in the main font when the reader wants it so. */
-export function styledText(ass: string): string { const p = getPrefs(); return p.subFontAss ? assWithFont(ass, effectiveFont()) : ass; }
+/** The text a styled subtitle is drawn from: in the main font with «Use my style» (S10). */
+export function styledText(ass: string): string { return forceStyled() ? assWithFont(ass, effectiveFont()) : ass; }
 
 /** mpv's fonts folder for its libass (a phone: the app's own files/subfonts — the reader's folder copied there,
  *  fontDir.ts —; a computer: the shell's temporary «mpvfonts»): the app's own fonts and the font in use put in it, and
@@ -146,11 +147,11 @@ export async function mpvOpenFonts(): Promise<Record<string, string>> {
   { const { scriptOfLang } = await import('./fontSet'); const { getSettings } = await import('../settings'); scriptNow = scriptOfLang((getSettings().subLangs ?? [])[0]) ?? scriptNow; }
   const dir = await mpvPutFonts(fam).catch(() => null);
   const { fontOpenOptions } = await import('./subEngine'); if (dir) mpvDir = dir;
-  // (0.26.7: «In styled subtitles too» from the open on, not only after a change.)
+  // (0.26.7: «Use my style» from the open on, not only after a change.)
   return fontOpenOptions(fam, dir, forceStyled(), getPrefs().subNoSystemFonts === true);
 }
-/** Whether styled subtitles take the user's font (his «In styled subtitles too»). */
-const forceStyled = (): boolean => !!getPrefs().subFontAss;
+/** Whether styled subtitles take the user's font (S10: «Use my style»). */
+const forceStyled = (): boolean => subPrefs().assMode === 'force';
 /** (0.26.7) Font files a subtitle needs put in mpv's fonts folder (a pack's, a torrent's, the fonts added to the app,
  *  the video's attachments read by ffmpeg — libass reads only that folder and the video's own attachments): those not
  *  there yet are written, then the renderer rebuilt ONCE. WOFF/WOFF2 are left out (libass cannot read them). Returns
@@ -275,7 +276,6 @@ export function fontRows(changed: () => void): HTMLElement[] {
   };
   return [
     h('div', { class: 'row' }, h('span', null, t('subFontDefault'), h('small', { class: 'src' }, t('subFontDefaultHint'))), h('button', { type: 'button', class: 'btn tonal small sub-font-btn', 'data-row': 'subfont', onclick: () => void choose() }, icon('type'), name)),
-    h('label', { class: 'row switch-row' }, h('span', null, t('subFontAss'), h('small', { class: 'src' }, t('subFontAssHint'))), h('input', { type: 'checkbox', role: 'switch', checked: getPrefs().subFontAss, onchange: (e: Event) => { updatePrefs({ subFontAss: (e.target as HTMLInputElement).checked }); changed(); } })),
     noSystemRow(changed),
     ...placeholderRows(),
   ];

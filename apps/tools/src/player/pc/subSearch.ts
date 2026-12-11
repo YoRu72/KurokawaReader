@@ -7,7 +7,7 @@ import { h } from '../../ui/dom';
 import { t, localDigits } from '../../i18n';
 import { getSettings } from '../../settings';
 import { pcIcon } from './icons';
-import { rankByRelease, searchKey, cachedSearch, keepSearch } from '../../subs/releaseMatch';
+import { classLabels, rankByRelease, searchKey, cachedSearch, keepSearch } from '../../subs/releaseMatch';
 import type { SubPanelHost } from './subPanel';
 import type { SubQuery, SubResult } from '../../subs/search';
 
@@ -40,7 +40,7 @@ export function searchSection(host: SubPanelHost): HTMLElement {
         try { const { fetchResult } = await import('../../subs/findSheet'); const files = await fetchResult(x.r, f.query); const ok = files.length ? await host.loadFiles(files, x.r.language) : false; row.classList.toggle('done', ok); row.classList.toggle('fail', !ok); }
         catch { row.classList.add('fail'); } finally { row.classList.remove('busy'); row.removeAttribute('aria-busy'); }
       } }, h('span', { class: 'pcx-sp-badge', dir: 'ltr' }, (x.r.language ?? '?').toUpperCase().slice(0, 3)),
-        h('span', { class: 'pcx-track-text' }, h('span', { class: 'pcx-track-title', dir: 'auto', title: x.r.title }, x.r.title), h('span', { class: 'pcx-sp-meta' }, h('span', { dir: 'auto' }, x.r.site), ...(x.pack ? [h('span', { class: 'pcx-sp-tag info' }, t('subsBadgeSeason'))] : []), ...(x.r.hi ? [h('span', { class: 'pcx-sp-tag warn' }, t('psHI'))] : []), ...(x.r.ai ? [h('span', { class: 'pcx-sp-tag warn' }, t('psMT'))] : []), ...(x.format ? [h('span', { dir: 'ltr' }, x.format)] : []))),
+        h('span', { class: 'pcx-track-text' }, h('span', { class: 'pcx-track-title', dir: 'auto', title: x.r.title }, x.r.title), h('span', { class: 'pcx-sp-meta' }, h('span', { dir: 'auto' }, x.r.site), ...(x.pack ? [h('span', { class: 'pcx-sp-tag info' }, t('subsBadgeSeason'))] : []), ...classLabels({ hearingImpaired: !!x.r.hi, machineTranslated: !!x.r.ai }, t, 'compact').map((c) => h('span', { class: 'pcx-sp-tag warn' }, c.label)), ...(x.format ? [h('span', { dir: 'ltr' }, x.format)] : []))),
         h('span', { class: 'pcx-sp-est', title: pct === undefined ? `${t('psMatch')}: ${t('psUnknown')}` : `${t('psMatch')}: ${localDigits(pct)}%` }, h('span', { class: pct === undefined ? 'mute' : pct >= 90 ? 'acc' : pct >= 70 ? '' : 'mute', dir: 'ltr' }, pct === undefined ? '—' : `${localDigits(pct)}%`)));
       return row;
     }));

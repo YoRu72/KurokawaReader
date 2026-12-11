@@ -359,6 +359,39 @@ html.pc .settings-view .ext-settings .row:not([hidden]):not(.ext-args-row) { fle
 .task-list.look-minimal .task-bar { height: 3px; }
 .task-group { margin: 14px 4px 4px; font-size: 13px; font-weight: 600; color: var(--md-on-surface-variant); display: flex; align-items: center; gap: 8px; }
 .task-group small { font-weight: 400; }
+/* (D13: the folder in the status bar, and its «Saving to» sheet.) */
+.dl-status .dl-folder b { max-inline-size: 18ch; overflow: hidden; text-overflow: ellipsis; }
+.dl-saving-path { overflow-wrap: anywhere; }
+.show-group .sg-noimg svg { inline-size: 20px; block-size: 20px; }
+.dl-saving-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+/* (D12: the downloads not over yet, counted on the Downloads place.) */
+:is(.nav-pill, .rail-pill):has(> .dl-n) { position: relative; }
+.dl-n { position: absolute; inset-block-start: -4px; inset-inline-end: 8px; min-inline-size: 16px; block-size: 16px; padding-inline: 4px; box-sizing: border-box; border-radius: 8px; background: var(--md-primary); color: var(--md-on-primary); font: 700 10px/16px var(--font-ui); text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
+.rail-pill > .dl-n { inset-block-start: -7px; inset-inline-end: -9px; }
+@media (prefers-reduced-motion: no-preference) { html[data-glass] .nav-item:not(.active) .nav-pill > .dl-n { transform: scaleX(1.39); } }
+/* (D12: a computer's quick list beside the sidebar.) */
+.dl-popover { position: fixed; z-index: 60; inline-size: 340px; max-block-size: min(70vh, 480px); display: flex; flex-direction: column; border-radius: 16px; background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: 0 18px 50px -15px rgb(0 0 0 / .55), 0 0 0 1px color-mix(in srgb, var(--md-outline) 35%, transparent); overflow: hidden; }
+.dlp-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 4px 16px; font-size: 14px; }
+.dlp-list { overflow-y: auto; padding: 4px 6px 8px; display: flex; flex-direction: column; gap: 2px; }
+.dlp-list .hint { padding: 8px 10px; }
+.dlp-row { display: flex; align-items: center; gap: 4px; border-radius: 12px; }
+.dlp-row:hover { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
+.dlp-main { all: unset; flex: 1; cursor: pointer; min-inline-size: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 12px; }
+.dlp-main:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.dlp-name { font-size: 13px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dlp-bar { display: block; block-size: 4px; border-radius: 2px; background: color-mix(in srgb, var(--md-on-surface) 12%, transparent); overflow: hidden; }
+.dlp-bar i { display: block; block-size: 100%; background: var(--md-primary); border-radius: 2px; }
+.dlp-line { font-size: 11px; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.dlp-row.state-failed .dlp-line { color: var(--md-error); }
+.dlp-row.state-done .dlp-line { color: var(--md-primary); }
+.dlp-acts { display: flex; flex: none; }
+.filter-chips .chip-n { margin-inline-start: 6px; font-weight: 400; opacity: .75; }
+/* (Downloads grouped by show: the cover, the title as a way to the show, episodes · size.) */
+.task-group.show-group { margin: 16px 4px 6px; gap: 12px; }
+.show-group > img, .show-group .sg-noimg { inline-size: 36px; block-size: 52px; border-radius: 6px; object-fit: cover; flex: none; background: var(--md-surface-container-high); display: grid; place-items: center; }
+.show-group .sg-go { all: unset; flex: 1; cursor: pointer; display: flex; flex-direction: column; justify-content: center; min-inline-size: 0; min-block-size: 52px; gap: 2px; border-radius: 8px; }
+.show-group .sg-title { font-size: 14px; font-weight: 600; color: var(--md-on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.show-group .sg-go:hover .sg-title, .show-group .sg-go:focus-visible .sg-title { text-decoration: underline; }
 .dl-search { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
 .dl-search input { flex: 1; min-width: 0; }
 .opt-badge { position: relative; }

@@ -26,6 +26,8 @@ import './styles/sync.css';
 import { navPlacesAll, phoneSplit } from './ui/navPlaces';
 import { registerNativePlugins, isNative, nativePlatform } from './native';
 import { downloadsView } from './views/downloads';
+import { getEngine, onEngineChange } from './engine';
+import type { Task } from './engine/types';
 // (undo-redo) The snackbar's Undo / Redo, a computer's Ctrl+Z, and a settings restore that can still be taken back.
 import './styles/undo.css';
 import { wireUndoKeys } from './ui/undo';
@@ -141,7 +143,19 @@ function placeNav(): void {
   nav?.remove(); nav = buildNav(); nav.dataset.addons = navKey(getSettings()); nav.dataset.count = String(nav.querySelectorAll('[data-dest]').length);
   document.documentElement.classList.toggle('pc', isPc()); if (isPc()) { fitRail(); void import('./ui/pcShell').then((m) => m.startPcShell(nav!)); }
   if (isPc()) document.body.prepend(nav); else { document.body.append(nav); fitNavLabels(); watchNavHeight(nav); } void import('./ui/keyboard').then((m) => m.watchKeyboard());
-  markNav(parseRoute()); if (abg) animBg();
+  markNav(parseRoute()); if (abg) animBg(); markDl();
+}
+// (D12, Harbor's nav count: the downloads not over yet — under way, waiting, paused — counted on the Downloads place; on a
+// computer its quick list, ui/dlPopover.ts, on hover or a right-click.)
+let dlN = '';
+function markDl(): void {
+  const el = nav?.querySelector<HTMLElement>('[data-dest="downloads"]'); const pill = el?.firstElementChild; if (!el || !pill) return;
+  let b = pill.querySelector('.dl-n'); if (!dlN) b?.remove(); else { if (!b) pill.append(b = h('span', { class: 'dl-n', 'aria-hidden': 'true' })); b.textContent = dlN; }
+  if (isPc() && !el.dataset.pop) { el.dataset.pop = '1'; const pop = (e: Event) => void import('./ui/dlPopover').then((m) => m.dlPopover(el, e)); el.addEventListener('pointerenter', pop); el.addEventListener('contextmenu', (e) => { e.preventDefault(); pop(e); }); }
+}
+function countDownloads(): void {
+  const got = (ts: Task[]) => { const n = ts.filter((x) => /^(downloading|metadata|checking|queued|paused)$/.test(x.state)).length; dlN = n ? (n > 99 ? `${localDigits(99)}+` : localDigits(n)) : ''; markDl(); };
+  let off = getEngine().onChange(got); onEngineChange((e) => { off(); off = e.onChange(got); });
 }
 const destOf = sectionOfRoute;
 /* Each tab remembers where it was (a show's page in Anime, a section of Settings…): going back to the tab
@@ -331,7 +345,7 @@ else {
   if (nativePlatform() === 'android') window.setTimeout(() => void import('./native').then(async ({ ktPlugin }) => { const p = ktPlugin() as unknown as { pickRequest?(): Promise<{ request: string | null }> } | null; const r = p?.pickRequest ? await p.pickRequest().catch(() => null) : null; if (r?.request && parseRoute().name !== 'pick') navigate(`/pick?t=${Date.now()}`); }), 1200);
   // (The rest — heavy or periodic work nobody waits for — once the first screen is drawn.)
   afterFirstPaint(() => {
-  animBg();
+  animBg(); countDownloads(); if (!navigator.onLine) void import('./ui/offline').then((m) => m.offlineStart());
   // (The rest of the strings — every screen but this one waits for them — fetched once the list is up and the page idle,
   // so the first other screen opened does not wait for them.)
   { const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback; if (idle) idle(() => void loadRest(), { timeout: 1500 }); else setTimeout(() => void loadRest(), 300); }

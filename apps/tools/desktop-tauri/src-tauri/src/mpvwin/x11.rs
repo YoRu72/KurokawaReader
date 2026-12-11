@@ -133,6 +133,14 @@ fn place(app: &AppHandle, css: Option<MpvGeometry>) -> Result<(), String> {
 }
 
 // (Picture in picture is Windows's: pip.rs refuses before these are reached.)
+/// (Windows only: the background video and a box of the page.)
+pub fn mpv_windows(_parent: isize) -> Vec<isize> {
+    Vec::new()
+}
+pub fn place_under(_app: &AppHandle, _hwnd: isize, _css: Option<MpvGeometry>, _show: bool) {}
+pub fn place_box(_app: &AppHandle, _b: Option<super::BoxPlace>) -> Result<(), String> {
+    Ok(())
+}
 pub fn wid_of(_app: &AppHandle, _label: &str) -> Option<isize> {
     None
 }

@@ -152,10 +152,12 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
   const artInto = (pic: HTMLElement, key: string, load: () => Promise<string | null>) => void import('../ui/thumbs').then((T) => T.lazyThumb(pic, key, load, (u) => {
     const img = h('img', { src: u, alt: '', decoding: 'async', onload: () => pic.classList.remove('none'), onerror: (ev: Event) => { (ev.target as HTMLElement).remove(); pic.classList.add('none'); } }); pic.prepend(img);
   }));
-  /** A frame of a downloaded episode with no picture from the hosts (the Files thumbnail way: the phone's plugin, the computer's own drawing). */
+  /** A frame of a downloaded episode with no picture from the hosts (the Files thumbnail way: the phone's plugin, Windows' mpv, else the computer's own drawing). */
   const localFrame = async (path: string, name: string): Promise<string | null> => {
     const pl = (await import('../native')).ktPlugin() as unknown as { filesThumb?(o: { path: string; px: number }): Promise<{ url?: string }> } | null;
     if (pl?.filesThumb) return (await pl.filesThumb({ path, px: 240 })).url || null;
+    // (Windows: mpv's own frame, never the web view's <video>.)
+    const S = await import('../ui/videoStill'); if (S.mpvOnly()) return S.videoStill(path, 240);
     const d = window.kurokawaTools as unknown as { fileUrl?(p: string): Promise<string | null> } | undefined; const u = await d?.fileUrl?.(path);
     return u ? (await import('../ui/thumbs')).drawThumb(u, name, 240) : null;
   };
@@ -325,7 +327,9 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
       h('button', { type: 'button', class: 'btn text small subs-btn', onclick: () => void import('./subPackSheet').then((m) => m.packSheet({ key: `al:${a!.id}`, title: titleOf(a!), anilistId: a!.id, lengths: list ? { '': list } : undefined })) }, icon('subtitles'), t('navSubs')),
       // (Batch and Season kept side by side, wrapping together.)
       h('span', { class: 'ep-dl-pair' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => torrentSheet(a!, 0) }, icon('magnet'), a.format === 'MOVIE' ? t('animeFindTorrents') : t('animeBatch')),
-        a.format === 'MOVIE' || airedCount < 1 ? null : h('button', { type: 'button', class: 'btn tonal small sp-season-btn', onclick: openSeason }, icon('calendar'), t('sdlSeasonBtn'))),
+        // (With what is still to fetch counted, as Harbor's menu has it; off, «Season downloaded», when nothing is.)
+        a.format === 'MOVIE' || airedCount < 1 ? null : ix && !missing.length ? h('button', { type: 'button', class: 'btn tonal small sp-season-btn', disabled: true }, icon('check'), t('sdlAllHave'))
+          : h('button', { type: 'button', class: 'btn tonal small sp-season-btn', onclick: openSeason }, icon('calendar'), ix ? t('sdlSeasonN', { n: localDigits(missing.length) }) : t('sdlSeasonBtn'))),
       a.format === 'MOVIE' || !list ? null : epMenuButton(() => dlMenu(), !!rule?.enabled)),
       summary,
       filters, ...(rangeChips ? [rangeChips] : []), listBox, extras, ...(!list ? [h('p', { class: 'hint' }, t('animeNotYet'))] : []));

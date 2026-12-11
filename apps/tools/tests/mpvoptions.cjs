@@ -32,19 +32,19 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   ok('phone, the newer renderer falls back by itself: vo gpu-next,gpu', A({ gpuNext: true }).vo === 'gpu-next,gpu');
   ok('phone, deband on: yes', A({ deband: true }).deband === 'yes');
   ok('phone, 10-bit to 8-bit: vf format=yuv420p (not with direct, mpv draws nothing there)', A({ yuv420p: true }).vf === 'format=yuv420p' && !('vf' in A({ yuv420p: true, hwdec: 'direct' })));
-  ok('phone, styled subtitles plain / at the video\'s resolution / scaled with the window', A({ mpvAssPlain: true })['sub-ass-override'] === 'force' && A({ mpvAssRes: 'video' })['blend-subtitles'] === 'video' && A({ mpvAssScale: true })['sub-ass-scale-with-window'] === 'yes');
+  ok('phone, styled subtitles at the video\'s resolution / scaled with the window (S10: their style is the subtitle settings\' three ways, not a decoding choice)', !('sub-ass-override' in A({ mpvAssPlain: true })) && A({ mpvAssRes: 'video' })['blend-subtitles'] === 'video' && A({ mpvAssScale: true })['sub-ass-scale-with-window'] === 'yes');
   ok('phone, matching the refresh rate is no mpv option (the screen\'s mode is set apart)', eq(A({ matchRefresh: true }), A({})));
   ok('phone, a software retry: hwdec no and the usual output even when direct is chosen', eq(A({ hwdec: 'direct' }, { softwareOnce: true }), { hwdec: 'no', deband: 'no', vo: 'gpu' }));
   ok('phone, the 10-bit filter kept first beside the mirroring filters', M.mpvVf({ yuv420p: true }, ['hflip', '']) === 'format=yuv420p,hflip' && M.mpvVf({}, ['vflip']) === 'vflip' && M.mpvVf({}, []) === '');
   const E = await load('player/engine.ts');
   const P0 = (await load('player/prefs.ts')).DEFAULT_PREFS;
-  ok('phone, the engine\'s whole map with the default preferences: the options of before (+ the sound\'s two, + PLY2\'s three subtitle-placement ones, + A1\'s subtitle style, sub-ass-override at its reset value, the subtitle frame rate 0)', eq(Object.keys(E.mpvExtra(P0)).sort(), [...new Set(['audio-channels', 'deband', 'hwdec', 'sub-ass-force-margins', 'sub-pos', 'sub-use-margins', 'sub-fps', 'vo', 'volume-max', 'sub-ass-override', ...M.PHONE_STYLE_OPEN_KEYS])].sort()) && E.mpvExtra(P0)['sub-ass-override'] === 'scale' && E.mpvExtra(P0).hwdec === 'mediacodec-copy' && E.mpvExtra(P0).vo === 'gpu' && E.mpvExtra(P0).deband === 'no' && E.mpvExtra(P0)['sub-fps'] === '0', E.mpvExtra(P0));
+  ok('phone, the engine\'s whole map with the default preferences: the options of before (+ the sound\'s two, + PLY2\'s three subtitle-placement ones, + A1\'s subtitle style, sub-ass-override «no», Harbor\'s «Keep original» (S10), the subtitle frame rate 0)', eq(Object.keys(E.mpvExtra(P0)).sort(), [...new Set(['audio-channels', 'deband', 'hwdec', 'sub-ass-force-margins', 'sub-pos', 'sub-use-margins', 'sub-fps', 'vo', 'volume-max', 'sub-ass-override', ...M.PHONE_STYLE_OPEN_KEYS])].sort()) && E.mpvExtra(P0)['sub-ass-override'] === 'no' && E.mpvExtra(P0).hwdec === 'mediacodec-copy' && E.mpvExtra(P0).vo === 'gpu' && E.mpvExtra(P0).deband === 'no' && E.mpvExtra(P0)['sub-fps'] === '0', E.mpvExtra(P0));
   // ---- the computer
   ok('computer, defaults: nothing added (the shell keeps its own --hwdec=auto-safe)', eq(M.mpvDecoding('pc', {}), {}) && eq(M.pcMpvArgs({}), []) && eq(M.pcMpvArgs(P0), []));
   ok('computer, Hardware first / copied back / software → auto / auto-copy / no', M.pcMpvArgs({ hwdec: 'hwfirst' })[0] === '--hwdec=auto' && M.pcMpvArgs({ hwdec: 'hwcopy' })[0] === '--hwdec=auto-copy' && M.pcMpvArgs({ hwdec: 'sw' })[0] === '--hwdec=no');
   ok('computer, the phone-only «direct» → dropped (the default)', eq(M.pcMpvArgs({ hwdec: 'direct' }), []));
-  const all = M.pcMpvArgs({ hwdec: 'sw', gpuNext: true, deband: true, yuv420p: true, matchRefresh: true, mpvAssPlain: true, mpvAssRes: 'video', mpvAssScale: true, decodeRetrySw: false });
-  ok('computer, everything on: one argument per option, in a fixed order', eq(all, ['--hwdec=no', '--vo=gpu-next,gpu', '--deband=yes', '--vf=format=yuv420p', '--video-sync=display-resample', '--sub-ass-override=force', '--blend-subtitles=video', '--sub-ass-scale-with-window=yes']), all);
+  const all = M.pcMpvArgs({ hwdec: 'sw', gpuNext: true, deband: true, yuv420p: true, matchRefresh: true, mpvAssRes: 'video', mpvAssScale: true, decodeRetrySw: false });
+  ok('computer, everything on: one argument per option, in a fixed order', eq(all, ['--hwdec=no', '--vo=gpu-next,gpu', '--deband=yes', '--vf=format=yuv420p', '--video-sync=display-resample', '--blend-subtitles=video', '--sub-ass-scale-with-window=yes']), all);
   ok('the allow-list: unknown keys and values dropped', eq(M.allowedOnly('pc', { hwdec: 'vaapi', 'glsl-shaders': '/x', deband: 'yes', vo: 1 }), { deband: 'yes' }) && eq(M.allowedOnly('android', { 'video-sync': 'display-resample', vf: 'lavfi=[x]' }), {}));
   ok('the shell\'s list is exactly the page\'s computer list', eq([...X.MPV_DECODING].sort(), [...M.PC_ALLOWED_ARGS].sort()), { shell: [...X.MPV_DECODING], page: M.PC_ALLOWED_ARGS });
   const sh = (mpv) => { const r = X.check({ target: 'https://cdn.test/v.mkv', ...(mpv ? { mpv } : {}) }, []); return X.build('mpv', r.req).args; };
@@ -99,7 +99,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   ok('KtMpv.java applies the open list (no second, shorter list of names)', /for \(String\[\] kv : OPEN_OPTIONS\)/.test(java) && !/new String\[\] \{ "aid", "sid"/.test(java));
   const B = await load('player/buffer.ts');
   const sent = new Set(['start', 'paused', 'alang', 'slang', 'speed', 'http-header-fields']);
-  const decoSets = [{}, { hwdec: 'direct' }, { hwdec: 'sw' }, { gpuNext: true, deband: true, yuv420p: true, mpvAssPlain: true, mpvAssRes: 'video', mpvAssScale: true }];
+  const decoSets = [{}, { hwdec: 'direct' }, { hwdec: 'sw' }, { gpuNext: true, deband: true, yuv420p: true, mpvAssRes: 'video', mpvAssScale: true }];
   for (const s of decoSets) for (const k of Object.keys(E.mpvExtra({ ...P0, ...s }))) sent.add(k);
   for (const k of Object.keys(B.mpvBufferOptions(B.clampBuffer({ on: true }, 'phone')))) sent.add(k);
   for (const k of Object.keys(M.MPV_ALLOWED.android)) sent.add(k);
@@ -117,7 +117,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     let mpvBin = ''; try { mpvBin = execFileSync('which', ['mpv']).toString().trim(); } catch { mpvBin = ''; }
     if (!mpvBin) console.log('real: no mpv binary on this machine — the options were not played (nothing installed)');
     else {
-      const sets = [{}, { hwdec: 'hwfirst' }, { hwdec: 'hwcopy' }, { hwdec: 'sw' }, { gpuNext: true }, { deband: true }, { yuv420p: true }, { matchRefresh: true }, { mpvAssPlain: true }, { mpvAssRes: 'video' }, { mpvAssScale: true }, { hwdec: 'sw', gpuNext: true, deband: true, yuv420p: true, matchRefresh: true, mpvAssPlain: true, mpvAssRes: 'video', mpvAssScale: true }];
+      const sets = [{}, { hwdec: 'hwfirst' }, { hwdec: 'hwcopy' }, { hwdec: 'sw' }, { gpuNext: true }, { deband: true }, { yuv420p: true }, { matchRefresh: true }, { mpvAssRes: 'video' }, { mpvAssScale: true }, { hwdec: 'sw', gpuNext: true, deband: true, yuv420p: true, matchRefresh: true, mpvAssRes: 'video', mpvAssScale: true }];
       for (const s of sets) {
         const args = M.pcMpvArgs(s).filter((a) => !/^--vo=/.test(a)); let okRun = true; let err = '';
         try { execFileSync(mpvBin, ['--no-config', '--vo=null', '--ao=null', '--frames=48', '--msg-level=all=error', ...args, '--', REAL], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 }); } catch (e) { okRun = false; err = String(e.stderr || e.message).slice(0, 300); }
@@ -193,7 +193,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   {
     const { p, ctx } = await open('phone', 'en'); await play(p);
     const o = (await opens(p))[0] || {};
-    ok('phone player, defaults: mpv opened with the options of before and none of the new ones', o.hwdec === 'mediacodec-copy' && o.vo === 'gpu' && o.deband === 'no' && !['vf', 'blend-subtitles', 'sub-ass-scale-with-window', 'video-sync'].some((k) => k in o) && (o['sub-ass-override'] ?? 'scale') === 'scale', o);
+    ok('phone player, defaults: mpv opened with the options of before and none of the new ones', o.hwdec === 'mediacodec-copy' && o.vo === 'gpu' && o.deband === 'no' && !['vf', 'blend-subtitles', 'sub-ass-scale-with-window', 'video-sync'].some((k) => k in o) && (o['sub-ass-override'] ?? 'no') === 'no', o);
     await ctx.close();
   }
   {

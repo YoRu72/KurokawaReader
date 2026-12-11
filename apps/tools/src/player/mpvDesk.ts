@@ -14,6 +14,8 @@ interface Desk {
   mpvShot(o: { name: string; subs: boolean }): Promise<{ name: string; path?: string; mime?: string }>;
   mpvFrame(o: { subs: boolean; format: 'png' | 'jpg' }): Promise<{ url: string }>;
   mpvRect(o: MpvRect): Promise<void>;
+  /** (Windows) an mpv opened in a box of the page: its window over the page there (mpvBox.ts; win.rs place_box). */
+  mpvBox?(o: import('./mpvBox').BoxRect & { cssViewW: number; cssViewH: number }): Promise<void>;
   mpvAudioDevices?(): Promise<{ devices: { name: string; description: string }[] }>;
   /** (Windows) picture in picture: mpv's window into a small floating one, and back (mpvwin/pip.rs). */
   mpvPipEnter?(o: { w: number; h: number }): Promise<void>; mpvPipExit?(o: { show: boolean }): Promise<void>;
@@ -32,6 +34,7 @@ export function deskPlug(): (Omit<Desk, 'onMpv'> & { addListener(ev: 'mpv', fn: 
     mpvClose: () => d.mpvClose(), mpvTimeRate: (o) => d.mpvTimeRate(o), mpvShot: (o) => d.mpvShot(o), mpvFrame: (o) => d.mpvFrame(o), mpvRect: (o) => d.mpvRect(o),
     mpvAudioDevices: () => (d.mpvAudioDevices ? d.mpvAudioDevices() : Promise.resolve({ devices: [] })),
     ...(d.mpvWindowFront ? { mpvWindowFront: () => d.mpvWindowFront!() } : {}),
+    ...(d.mpvBox ? { mpvBox: (r: import('./mpvBox').BoxRect) => d.mpvBox!({ ...r, cssViewW: window.innerWidth, cssViewH: window.innerHeight }) } : {}),
     ...(d.mpvPipEnter && d.mpvPipExit ? { mpvPipEnter: (o: { w: number; h: number }) => d.mpvPipEnter!(o), mpvPipExit: (o: { show: boolean }) => d.mpvPipExit!(o) } : {}),
     addListener: (_ev, fn) => Promise.resolve({ remove: d.onMpv(fn) }),
   };
