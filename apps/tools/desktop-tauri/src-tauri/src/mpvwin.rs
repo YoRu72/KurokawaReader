@@ -14,6 +14,9 @@
 // One mpv per file: an open quits the last one first; a lifecycle lock keeps an open and a close from crossing.
 // The rules without a window (the rectangle's maths, the allow-lists, the option lines, the throttling) are kt-core's
 // mpvrules.rs.
+// Two other places for the picture (Windows): picture in picture — the same child moved into a small floating window
+// and back (mpvwin/pip.rs) —, and the separate window — mpv opened without `wid`, in its own frameless window set to a
+// chosen screen's real pixels (mpvwin/monitors.rs), the page its remote.
 use serde_json::Value;
 use tauri::AppHandle;
 
@@ -35,7 +38,8 @@ pub async fn kt_mpv_available(app: AppHandle) -> Value {
 }
 
 /// { url, options: { name: value }, live?, fullDownload?, highBitrate?, headers?, extra?, subtitles?, hdrToSdr?,
-/// rtxHdr?, rtxVsr?, d3d11Flip?, shaders? } — a file played in the window, the last one quit first.
+/// rtxHdr?, rtxVsr?, d3d11Flip?, shaders?, separate?, monitor? } — a file played in the window (separate: in mpv's own
+/// window on the screen kept as `monitor`, Windows), the last one quit first.
 #[tauri::command]
 pub async fn kt_mpv_open(app: AppHandle, o: Value) -> Result<(), String> {
     #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
@@ -221,6 +225,33 @@ pub async fn kt_mpv_pip_fullscreen(app: AppHandle) -> Result<bool, String> {
     #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
     {
         let _ = app;
+        Err("mpv: Windows only".into())
+    }
+}
+
+/// → [{ id, device, name, primary, x, y, width, height, scale }]: the screens for the separate window (Windows; none
+/// elsewhere), in the order mpv counts them.
+#[tauri::command]
+pub async fn kt_mpv_monitors() -> Value {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::monitor_list()
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
+        serde_json::json!([])
+    }
+}
+
+/// The separate window (mpv's own, on its screen) brought to the front.
+#[tauri::command]
+pub async fn kt_mpv_window_front() -> Result<(), String> {
+    #[cfg(all(any(windows, target_os = "linux"), feature = "mpv"))]
+    {
+        imp::window_front()
+    }
+    #[cfg(not(all(any(windows, target_os = "linux"), feature = "mpv")))]
+    {
         Err("mpv: Windows only".into())
     }
 }

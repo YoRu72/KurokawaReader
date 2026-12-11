@@ -224,6 +224,11 @@
     mpvPipEnter: function (o) { return call('kt_mpv_pip_enter', { o: obj(o) }); },
     mpvPipExit: function (o) { return call('kt_mpv_pip_exit', { o: obj(o) }); },
     mpvPipFullscreen: function () { return call('kt_mpv_pip_fullscreen'); },
+    /* the separate window (mpvwin/imp.rs, Windows): mpvMonitors() → [{ id, device, name, primary, x, y, width, height,
+       scale }] (mpv's screen order); mpvWindowFront() — mpv's own window to the front. mpvOpen({ separate, monitor })
+       opens it there; its Escape / Q / close is heard as { event: 'window', closed: true } (kt:mpv). */
+    mpvMonitors: function () { return call('kt_mpv_monitors'); },
+    mpvWindowFront: function () { return call('kt_mpv_window_front'); },
 
     /* the Files page's jobs (this shell's own: the phone plugin's shapes — { id, status, … } events as kt:files) */
     // (This shell's own: whether yt-dlp has a JavaScript runtime here — the «deno» pack offered when it has none;

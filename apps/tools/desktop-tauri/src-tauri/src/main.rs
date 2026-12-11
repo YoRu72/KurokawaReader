@@ -444,7 +444,9 @@ fn main() {
             mpvwin::kt_mpv_rect,
             mpvwin::kt_mpv_pip_enter,
             mpvwin::kt_mpv_pip_exit,
-            mpvwin::kt_mpv_pip_fullscreen
+            mpvwin::kt_mpv_pip_fullscreen,
+            mpvwin::kt_mpv_monitors,
+            mpvwin::kt_mpv_window_front
         ])
         .on_window_event(|window, event| {
             winstate::on_event(window, event);
