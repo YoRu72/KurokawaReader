@@ -19,6 +19,6 @@
 .auto-mgr .auto-title b { overflow-wrap: anywhere; }
 .auto-mgr .auto-status { line-height: 1.4; }
 .auto-mgr .auto-picks { display: flex; flex-wrap: wrap; gap: 6px; }
-.auto-mgr .auto-picks > button { min-height: 48px; }
+.auto-mgr .auto-picks > button { min-height: 48px; width: auto; flex: 0 1 auto; max-width: 100%; }
 .auto-mgr .auto-stop { min-height: 48px; min-width: 48px; color: var(--md-error); }
 @media (max-width: 420px) { .auto-mgr .auto-row { grid-template-columns: auto 1fr; } .auto-mgr .auto-stop { grid-column: 2; justify-self: start; } .auto-mgr .auto-add .btn span, .auto-mgr .auto-add .btn { white-space: nowrap; } }

@@ -68,7 +68,7 @@ export function openAutoManager(): void {
       pickButton(t('autoStopLabel'), [['off', t('autoStopOff')], ['seasonEnd', t('autoStopSeason')], ...COUNTS.map((n) => [`count:${n}`, t('autoStopN', { n: localDigits(n) })] as [string, string])], stopValue(AS.normalStop(st.stop)), (v) => save(e, { stop: stopOf(v, st) }), t('close')));
     const status = h('small', { class: 'src auto-status', 'aria-live': 'polite' }, statusLine(st, { checking: AS.isChecking(keyOf(e)), nextRun: AS.nextRunAt(), cursorSeason: e.kind === 'tv' ? e.f.season : undefined }));
     return h('div', { class: 'auto-row', role: 'listitem', dataset: { key: keyOf(e) } },
-      h('button', { type: 'button', class: 'auto-cover', tabindex: '-1', 'aria-hidden': 'true', onclick: go }, cover ? h('img', { src: cover, alt: '', loading: 'lazy' }) : icon(e.kind === 'tv' ? 'tv' : 'anime')),
+      h('button', { type: 'button', class: 'auto-cover', tabindex: '-1', 'aria-hidden': 'true', onclick: go }, cover ? h('img', { src: cover, alt: '', loading: 'lazy' }) : icon(e.kind === 'tv' ? 'film' : 'tv')),
       h('div', { class: 'auto-body' },
         h('button', { type: 'button', class: 'auto-title', onclick: go }, h('b', { dir: 'auto' }, title), h('small', { class: 'src' }, e.kind === 'tv' ? t('autoKindTv') : t('autoKindAnime'))),
         status, picks),
