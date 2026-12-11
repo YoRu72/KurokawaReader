@@ -29,7 +29,7 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
     }, [o, torrent]);
     await p.goto(base + hash); await p.waitForTimeout(hash === '#/settings' ? 0 : 1200);
-    if (hash === '#/settings') { await p.waitForSelector('.settings-body > .card'); await p.waitForTimeout(600); if (await p.$('#advanced.collapsed')) await p.click('#advanced h3'); }
+    if (hash === '#/settings') { await p.waitForSelector('.settings-body > .card', { state: 'attached' }); await p.waitForTimeout(600); if (await p.$('#advanced') && !/advanced$/.test(await p.evaluate(() => location.hash))) { await p.evaluate(() => { location.hash = '#/settings/advanced'; }); await p.waitForSelector('#advanced:not([hidden])'); await p.waitForTimeout(300); } }
     return { p, ctx };
   };
   const choices = async (p) => { await p.click('#advanced .tor-engine-row button'); await p.waitForTimeout(300); const l = await p.$$eval('label.dest-row', (e) => e.map((x) => x.textContent.trim())); return l; };

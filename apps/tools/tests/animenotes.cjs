@@ -254,7 +254,6 @@ const mutations = () => calls.filter((c) => /^\s*mutation/.test(c.query));
 
   // ---- MyAnimeList: signing in with one's own client (no secret), then the comments ----
   await p.goto(`${BASE}/#/settings/anime`); await p.waitForSelector('#anime .notes-settings', { state: 'attached' });
-  await p.evaluate(() => { const c = document.querySelector('#anime'); if (c?.classList.contains('collapsed')) c.querySelector('h3')?.click(); });
   await p.waitForSelector('.notes-settings .notes-mal'); await p.$eval('.notes-settings', (e) => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); await shot(p, 'settings-notes-phone');
   await p.click('.notes-mal button'); await p.waitForSelector('.mal-sheet .mal-id');
   await p.waitForTimeout(200); await shot(p, 'mal-account-phone');
@@ -299,7 +298,7 @@ const mutations = () => calls.filter((c) => /^\s*mutation/.test(c.query));
   await q.waitForTimeout(200); await shot(q, 'note-editor-pc');
   await q.click('.note-send'); await q.waitForSelector('.send-sheet'); await q.click('.send-sheet .send-target >> nth=0 >> .switch-row'); await q.waitForSelector('.send-sheet .send-preview'); await q.waitForTimeout(300); await shot(q, 'send-confirm-pc');
   await closeSheets(q);
-  await q.goto(`${BASE}/#/settings/anime`); await q.waitForSelector('#anime .notes-settings', { state: 'attached' }); await q.evaluate(() => { const c = document.querySelector('#anime'); if (c?.classList.contains('collapsed')) c.querySelector('h3')?.click(); });
+  await q.goto(`${BASE}/#/settings/anime`); await q.waitForSelector('#anime .notes-settings', { state: 'attached' });
   await q.waitForSelector('.notes-settings .notes-mal'); await q.$eval('.notes-settings', (e) => e.scrollIntoView({ block: 'center' })); await q.waitForTimeout(300); await shot(q, 'settings-notes-pc');
   await q.click('.notes-mode .chip >> nth=1'); await q.waitForFunction(() => JSON.parse(localStorage.getItem('kt.settings')).animeNotesMode === 'notes');
   check('the setting kept: «Keep in my list notes»', true);

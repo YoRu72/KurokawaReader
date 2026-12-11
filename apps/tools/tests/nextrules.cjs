@@ -198,7 +198,6 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
   for (const [kind, lang] of [['pc', 'en'], ['pc', 'ar'], ['phone', 'en'], ['phone', 'ar']]) {
     const tag = `${kind} ${lang}`; const ar = lang === 'ar';
     const { p, ctx } = await page(kind, lang); await p.goto(`${BASE}/#/settings/player`); await p.waitForSelector('.kt-skip-rows', { state: 'attached', timeout: 15000 }).catch(() => undefined); await showGroup(p, 'skip');
-    if (await p.$('#player.collapsed')) await p.click('#player > h3').catch(() => undefined);
     const g = await p.evaluate(() => { const s = document.querySelector('.kt-skip-rows'); const n = document.querySelector('.kt-next-rows'); return s && n ? { s: s.innerText, n: n.innerText, autos: [...s.querySelectorAll('[data-skip] input')].map((i) => [i.closest('[data-skip]').dataset.skip, i.checked]), addr: s.querySelector('.kt-seg-addr').value, ph: s.querySelector('.kt-seg-addr').placeholder } : null; });
     ok(`${tag}: both groups there`, !!g && (ar ? /التخطّي/.test(g.s) && /الحلقة التالية/.test(g.n) : /Skipping/.test(g.s) && /Next episode/.test(g.n)), g);
     if (!g) { await ctx.close(); continue; }

@@ -60,15 +60,15 @@ const VIEWS = [
   ['subs', '#/subs'], ['subs-q', '#/subs?q=glass'],
   ['tv-discover', '#/tv?tab=discover'], ['tv-browse', '#/tv?tab=browse'], ['tv-schedule', '#/tv?tab=schedule'], ['tv-search', '#/tv?tab=search&q=glass'], ['tv-watchlist', '#/tv?tab=watchlist'], ['tv-title', '#/tv/series/tt3000001'], ['tv-movie', '#/tv/movie/tt3100007'],
   ['videos', '#/videos'], ['files', '#/files'], ['screen', '#/screen'], ['capture', '#/capture'], ['capture-link', '#/capture?link=' + encodeURIComponent('https://sky.walk.test/profile/mira.walk.test/post/p1')], ['battery', '#/battery'], ['courses', '#/courses'],
-  // (Every section of Settings on a phone too — the section's own card opens —, and the Player section's folded
-  // sub-groups one by one: a computer shows each as a page of its own (#/settings/player/<sub>), a phone goes into one at a time.)
+  // (Every section of Settings, one page at a time on a phone too, and the Player section's sub-groups each a page of
+  // its own: #/settings/player/<sub>.)
   ...SETTINGS.map((s) => ['settings-' + s, '#/settings/' + s]),
   // (Sheets that Settings opens from its rows, audited open: the profiles, a new profile, the collections, the speed test.)
   ['settings-library>profiles', '#/settings/library', `document.querySelector('.prof-manage-btn')?.click()`],
   ['settings-library>profile-new', '#/settings/library', `(async () => { document.querySelector('.prof-manage-btn')?.click(); await new Promise((r) => setTimeout(r, 600)); document.querySelector('.sheet .prof-add')?.click(); })()`],
   ['settings-library>collections', '#/settings/library', `document.querySelector('.col-manage-btn')?.click()`],
   ['settings-downloads>speedtest', '#/settings/downloads', `document.querySelector('.speed-btn')?.click()`],
-  ...PLAYER_SUBS.map((g) => ['settings-player-' + g, '#/settings/player/' + g, `document.querySelector('.set-subs.phone')?.__open?.('${g}')`]),
+  ...PLAYER_SUBS.map((g) => ['settings-player-' + g, '#/settings/player/' + g]),
 ];
 // buttons that open a sheet / menu / dialog of the view: clicked in turn, the sheet audited as its own view
 const TRIGGERS = [['.fab, .rail-fab', 'fab'], ['.pick-btn', 'picker'], ['button[aria-haspopup]', 'menu'], ['.topbar .icon-btn:not([data-icon="back"])', 'topbar-button'], ['.dc-hero-btn, .more-btn', 'hero-button']];
@@ -364,7 +364,6 @@ async function open(br, pl, lang, theme) {
       if (ONLY && !name.startsWith(ONLY)) continue; if (PART && (PART === 'settings') !== name.startsWith('settings-')) continue; if (SLICE && VIEWS.findIndex((v) => v[0] === name) % SLICE[1] !== SLICE[0]) continue;
       try {
         await p.evaluate((h) => { location.hash = h; }, hash); await wait(2300);
-        if (name.startsWith('settings-') && P.pc) await p.evaluate(() => document.querySelectorAll('.settings-view .card.folded, .settings-view .card:not(.open)').forEach((c) => c.querySelector('.card-title, h3')?.click())); await wait(150);
         if (prep) { await p.evaluate(prep); await wait(name.includes('>') ? 1100 : 500); }
         await runView(name);
         // sheets and menus this view opens with its own buttons

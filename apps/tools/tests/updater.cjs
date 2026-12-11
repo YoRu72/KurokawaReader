@@ -31,7 +31,7 @@ const UNIVERSAL = RELEASES.map((r) => { const v = r.tag_name.replace(/^\D+/, '')
       const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
     }, o);
-    await p.goto(`http://127.0.0.1:${port}/#/settings`); await p.waitForSelector('#updates'); if (await p.$('#updates.collapsed')) await p.click('#updates h3');
+    await p.goto(`http://127.0.0.1:${port}/#/settings/updates`); await p.waitForSelector('#updates');
     await p.locator('#updates button', { hasText: 'Check for updates' }).click(); await p.waitForSelector('.update-sheet .upd-version', { timeout: 10000 });
     return p;
   };

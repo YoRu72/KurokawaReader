@@ -34,14 +34,14 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
       const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
     }, o);
-    await p.goto(base + '#/settings'); await p.waitForSelector('.settings-body > .card'); await p.waitForTimeout(600);
+    await p.goto(base + '#/settings'); await p.waitForSelector('.settings-body > .card', { state: 'attached' }); await p.waitForTimeout(600);
     return { p, ctx };
   };
 
   // A phone with the core.
   let { p, ctx } = await open({ kind: 'phone', core: '0.3.0' });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => undefined);
-  if (await p.$('#advanced.collapsed')) await p.click('#advanced h3');
+  if (await p.$('#advanced') && !/advanced$/.test(await p.evaluate(() => location.hash))) { await p.evaluate(() => { location.hash = '#/settings/advanced'; }); await p.waitForSelector('#advanced:not([hidden])'); await p.waitForTimeout(300); }
   check('phone with the core: the file jobs engine row', !!(await p.$('#advanced .file-engine-row')));
   check('…Classic chosen by default', /Classic/.test(await p.$eval('#advanced .file-engine-row button', (e) => e.textContent)));
   const st = await p.$eval('#rust-status', (e) => e.textContent);
@@ -68,12 +68,12 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   await ctx.close();
   // A build before M5 (only M2's fields): the status shows what there is, without errors.
   ({ p, ctx } = await open({ kind: 'phone', core: '0.3.0', old: true }));
-  if (await p.$('#advanced.collapsed')) await p.click('#advanced h3');
+  if (await p.$('#advanced') && !/advanced$/.test(await p.evaluate(() => location.hash))) { await p.evaluate(() => { location.hash = '#/settings/advanced'; }); await p.waitForSelector('#advanced:not([hidden])'); await p.waitForTimeout(300); }
   check('older fields only: the status still there, the download engine in it, no journal line', !!(await p.$('#rust-status .rust-engine[data-area="dl"]')) && !(await p.$('#rust-status .rust-journal')) && !(await p.$('#rust-status .rust-jobs-open')));
   await ctx.close();
   // Arabic.
   ({ p, ctx } = await open({ kind: 'phone', core: '0.3.0', lang: 'ar' }));
-  if (await p.$('#advanced.collapsed')) await p.click('#advanced h3');
+  if (await p.$('#advanced') && !/advanced$/.test(await p.evaluate(() => location.hash))) { await p.evaluate(() => { location.hash = '#/settings/advanced'; }); await p.waitForSelector('#advanced:not([hidden])'); await p.waitForTimeout(300); }
   const ar = await p.$eval('#advanced', (e) => e.textContent);
   check('Arabic: the row and the status in Arabic, counts as «العدد»', /محرّك مهامّ الملفّات/.test(ar) && /حالُ نواة Rust/.test(ar) && /العدد: ٤|العدد: 4/.test(ar) && /خططُ «الموجِّه»، العدد: (٣١|31)/.test(ar), ar.slice(0, 400));
   await ctx.close();

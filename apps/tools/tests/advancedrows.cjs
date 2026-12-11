@@ -31,10 +31,10 @@ const ROWS = ['dl', 'tor', 'screen', 'file'];
         filesJournals: async () => ({ items: [{ id: 'j1', op: 'move', dest: '/storage/emulated/0/Movies', steps: 9, done: 4, resumable: true }] }) };
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }) }, PluginHeaders: [] };
     }, o);
-    await p.goto(base + '#/settings'); await p.waitForSelector('.settings-body > .card'); await p.waitForTimeout(700);
+    await p.goto(base + '#/settings'); await p.waitForSelector('.settings-body > .card', { state: 'attached' }); await p.waitForTimeout(700);
     // (At a computer's size the settings show one section at a time: «Advanced», listed in the side rail, opened.)
     if (await p.$('.kset-rail [data-sec="advanced"]')) { await p.evaluate(() => { location.hash = '#/settings/advanced'; }); await p.waitForTimeout(400); }
-    if (await p.$('#advanced.collapsed')) await p.click('#advanced h3');
+    if (await p.$('#advanced') && !/advanced$/.test(await p.evaluate(() => location.hash))) { await p.evaluate(() => { location.hash = '#/settings/advanced'; }); await p.waitForSelector('#advanced:not([hidden])'); await p.waitForTimeout(300); }
     return { p, ctx };
   };
   for (const kind of ['phone', 'pc']) for (const size of ['phone', 'pc']) for (const core of ['0.3.0', null]) for (const tor of ['0.1.0', null]) {

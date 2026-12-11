@@ -103,6 +103,8 @@ html .settings-view > .settings-body.kset-one > .card > h3 + p.hint { max-inline
 [dir='rtl'] :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child { letter-spacing: 0; }
 :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child > small { display: block; max-inline-size: 66ch; margin-top: 4px; font-size: 15.5px; line-height: 22px; font-weight: 400; color: var(--md-on-surface-variant); opacity: 1; }
 :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > :not(span):last-child { flex: 0 1 auto; max-inline-size: 320px; }
+/* (A switch keeps its size beside words that wrap.) */
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > input[type=checkbox]:last-child { flex: none; }
 :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > :is(.pick-btn, .btn, input[type=number], input[type=text]):last-child { min-block-size: 44px; }
 :is(html.pc .settings-view, .kset-view) .card .row > .pick-btn { width: auto; flex: 0 1 auto; min-width: 200px; max-width: 320px; padding: 0 12px 0 14px; border-radius: 10px; font-size: 14px; background: var(--md-surface-container-high); }
 :is(html.pc .settings-view, .kset-view) .card .row > .pick-btn:hover { background: color-mix(in srgb, var(--md-on-surface) 10%, var(--md-surface-container-high)); }
