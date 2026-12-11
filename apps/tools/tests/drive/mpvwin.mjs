@@ -280,6 +280,30 @@ async function main(exe) {
     await ev(() => window.kurokawaTools.mpvCommand({ args: ['seek', '5', 'absolute'] })); await sleep(800);
     return { shot: s.file, note: `pause ${p}, time ${t0.toFixed(2)} → ${t1.toFixed(2)}` };
   });
+  // (Picture in picture — mpvwin/pip.rs: the same mpv's window moved into the shell's floating window, always on top;
+  // its picture there, then back on the page's rectangle.)
+  await step('picture in picture: the floating window shows the picture; back, the page\'s rectangle again', async () => {
+    await ev(() => document.querySelector('.kt-mpv-video')._mpv.pip(true)); await sleep(2500);
+    const w = await win({ op: 'windows', pid: app.proc.pid });
+    const main = (await geom()).top;
+    const pip = (w.tops || []).find((t) => t.hwnd !== main.hwnd && (t.kids || []).some((k) => /^mpv/.test(k.cls)));
+    must(pip, 'no floating window with mpv in it: ' + JSON.stringify((w.tops || []).map((t) => ({ title: t.title, cls: t.cls, kids: (t.kids || []).map((k) => k.cls) }))));
+    const mk = pip.kids.find((k) => /^mpv/.test(k.cls));
+    const off = Math.max(Math.abs(mk.rect.w - pip.client.w), Math.abs(mk.rect.h - pip.client.h), Math.abs(mk.rect.x - pip.client.x), Math.abs(mk.rect.y - pip.client.y));
+    const inMain = ((await geom()).kids || []).some((k) => /^mpv/.test(k.cls));
+    const note1 = await ev(() => !!document.querySelector('.kt-pipnote'));
+    await win({ op: 'move', x: pip.client.x + pip.client.w / 2, y: pip.client.y + pip.client.h / 2 }); await sleep(500);
+    const s = await shot('pip', { pip: inner(mk.rect, 0.5) });
+    must(!inMain, 'mpv\'s window still in the main window'); must(off <= 3, `mpv's window ${JSON.stringify(mk.rect)} vs the floating client ${JSON.stringify(pip.client)}`);
+    must(note1, 'no card in the player'); must(picture(s.regions.pip), 'the floating picture is flat: ' + JSON.stringify({ ...s.regions.pip, v: undefined }));
+    const t1 = Number(await get('time-pos'));
+    await ev(() => document.querySelector('.kt-pipnote [data-act="pip-back"]').click()); await sleep(2500);
+    const t2 = Number(await get('time-pos'));
+    const c = await placeCheck(); const s2 = await shot('pip-back', { centre: inner(c.want, 0.4) });
+    const gone = !((await win({ op: 'windows', pid: app.proc.pid })).tops || []).some((t) => t.hwnd === pip.hwnd);
+    must(c.ok, c.note); must(picture(s2.regions.centre), 'flat picture after coming back'); must(gone, 'the floating window is still there'); must(t2 > t1, `time ${t1} → ${t2}: playback stopped`);
+    return { shot: [s.file, s2.file].join(', '), note: `floating ${JSON.stringify(pip.rect)} (dpi ${pip.dpi}), mpv ${JSON.stringify(mk.rect)}; back: ${c.note}; time ${t1.toFixed(2)} → ${t2.toFixed(2)}` };
+  });
   await display();
   await step('close → mpv let go', async () => {
     await closePlayer();
