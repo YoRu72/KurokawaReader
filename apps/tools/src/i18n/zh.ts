@@ -5060,4 +5060,8 @@ export const zh: Partial<Strings> = {
   apNoFavStudios: "暂无收藏的工作室",
   apNoFavHint: "在 AniList 的页面上点按爱心即可添加。",
   // (/AniList profiles)
+  // (W5 best stream)
+  streamModeBest: "最佳串流",
+  streamModeBestHint: "按画质、来源和做种数打分。已缓存的链接优先；只有别无选择时才选影院录制版。",
+  // (/W5 best stream)
 };

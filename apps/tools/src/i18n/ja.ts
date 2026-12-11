@@ -5060,4 +5060,8 @@ export const ja: Partial<Strings> = {
   apNoFavStudios: "お気に入りのスタジオはまだありません",
   apNoFavHint: "AniList のページでハートをタップすると追加できます。",
   // (/AniList profiles)
+  // (W5 best stream)
+  streamModeBest: "最適なストリーム",
+  streamModeBestHint: "画質・ソース・シーダー数で採点します。キャッシュ済みのリンクを優先し、劇場撮影版は他にないときだけ選びます。",
+  // (/W5 best stream)
 };

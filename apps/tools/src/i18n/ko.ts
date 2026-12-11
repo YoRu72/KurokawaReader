@@ -5060,4 +5060,8 @@ export const ko: Partial<Strings> = {
   apNoFavStudios: "즐겨찾는 스튜디오가 아직 없습니다",
   apNoFavHint: "AniList 페이지에서 하트를 누르면 추가됩니다.",
   // (/AniList profiles)
+  // (W5 best stream)
+  streamModeBest: "가장 좋은 스트림",
+  streamModeBestHint: "화질, 소스, 시더 수로 점수를 매깁니다. 캐시된 링크가 먼저이고, 극장 촬영본은 다른 것이 없을 때만 고릅니다.",
+  // (/W5 best stream)
 };

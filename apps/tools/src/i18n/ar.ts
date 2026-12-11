@@ -6123,4 +6123,8 @@ export const ar: Partial<Strings> = {
   apNoFavStudios: "لا استوديوهات مفضّلة بعد",
   apNoFavHint: "انقر القلب في صفحته على AniList لإضافته.",
   // (/AniList profiles)
+  // (W5 best stream)
+  streamModeBest: "أفضل بثّ",
+  streamModeBestHint: "يُقيَّم بالجودة والمصدر وعدد الموزِّعين. الروابط المخزَّنة أولًا، ونسخة السينما فقط إن لم يوجد غيرها.",
+  // (/W5 best stream)
 };

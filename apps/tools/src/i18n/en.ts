@@ -6128,6 +6128,10 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   apNoFavStudios: "No favourite studios yet",
   apNoFavHint: "Tap the heart on its page on AniList to add one.",
   // (/AniList profiles)
+  // (W5 best stream)
+  streamModeBest: "The best stream",
+  streamModeBestHint: "Scored by quality, source and seeders. Cached links come first; a cinema copy only when nothing else is there.",
+  // (/W5 best stream)
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };
