@@ -2,6 +2,9 @@
 //   the episodes still to fetch (none of their own download or a failed one; another title's or another season's
 //   never counted; seen ones left out when asked), each handed on two at a time and never more, in their order, a
 //   failure (false or thrown) counted without stopping the rest, the progress told after each, and a stop honoured.
+//   (D6) The season pack: which releases are packs, each episode matched to its file (S01E01–E12, a double episode,
+//   duplicates and extras refused), one add with only those files, an existing same-hash download given them instead,
+//   and an episode in a pack seen by its ring (downloads/epDlState taskFor).
 const esbuild = require('esbuild'); const path = require('node:path');
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else { fails++; console.log('FAIL ' + n + (x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); } };
 const src = path.join(__dirname, '..', 'src');
@@ -36,6 +39,34 @@ ok('at most two at once', S.MAX_AT_ONCE === 2);
   const L = S.limiter(1); const seq = []; await Promise.all([1, 2, 3].map((i) => L(async () => { seq.push(`+${i}`); await sleep(3); seq.push(`-${i}`); })));
   ok('limiter(1) runs one after another', seq.join(' ') === '+1 -1 +2 -2 +3 -3', seq);
   ok('empty → nothing, no calls', JSON.stringify(await S.perEpisode([], async () => { throw new Error('no'); })) === JSON.stringify({ total: 0, queued: 0, failed: 0 }));
+  // ---- (D6) season packs
+  ok('pack: a hash and a season, no episode', S.isSeasonPack({ hash: 'ab', title: 'Severance.S01.1080p.WEB-DL.x265' }, 1));
+  ok('pack: a multi-season pack holding the season', S.isSeasonPack({ hash: 'ab', title: 'Severance S01-S02 Complete 1080p' }, 2));
+  ok('not a pack: an episode', !S.isSeasonPack({ hash: 'ab', title: 'Severance.S01E03.1080p.WEB' }, 1));
+  ok('not a pack: another season', !S.isSeasonPack({ hash: 'ab', title: 'Severance.S02.1080p' }, 1));
+  ok('not a pack: a link', !S.isSeasonPack({ hash: 'ab', url: 'https://x/y.mkv', title: 'Severance.S01.1080p' }, 1));
+  ok('not a pack: no hash', !S.isSeasonPack({ title: 'Severance.S01.1080p' }, 1));
+  const files = [{ index: 0, path: 'Sev.S01/Sev.S01E01.1080p.mkv' }, { index: 1, path: 'Sev.S01/Sev.S01E01.1080p.srt' }, { index: 2, path: 'Sev.S01/Sev.S01E02.1080p.mkv' }, { index: 3, path: 'Sev.S01/sample-Sev.S01E02.mkv' },
+    { index: 4, path: 'Sev.S01/Sev.S01E03E04.1080p.mkv' }, ...Array.from({ length: 8 }, (_, i) => ({ index: 5 + i, path: `Sev.S01/Sev.S01E${String(i + 5).padStart(2, '0')}.1080p.mkv` })), { index: 13, path: 'Sev.S01/Featurette.mkv' }];
+  const pf = S.packFiles(files, eps);
+  ok('pack files: E01–E12 matched to their videos (a double episode once)', JSON.stringify(pf.picks.map((p) => [p.ep.episode, p.idx])) === JSON.stringify([[1, 0], [2, 2], [3, 4], [5, 5], [6, 6], [7, 7], [8, 8], [9, 9], [10, 10], [11, 11], [12, 12]]), pf.picks.map((p) => [p.ep.episode, p.idx]));
+  ok('pack files: E04 in E03\'s file is missing, not taken twice', JSON.stringify(pf.missing.map((e) => e.episode)) === '[4]', pf.missing);
+  const calls = []; const info = { name: 'Sev.S01', infoHash: 'ab', total: 1, files: files.map((f) => ({ ...f, size: 100 })) };
+  const io = (tasks) => ({ tasks, info: async (s) => { calls.push(['info', s.magnet]); return info; }, add: async (s, fs) => { calls.push(['add', fs]); }, setFiles: async (id, p) => { calls.push(['setFiles', id, p]); } });
+  const want = eps.filter((e) => [2, 5, 6].includes(e.episode));
+  const r1 = await S.fromPack(want, { magnet: 'magnet:?xt=urn:btih:AB' }, 'AB', io([]));
+  ok('fromPack: torrent read once, one add with only the episodes\' files', JSON.stringify(calls) === JSON.stringify([['info', 'magnet:?xt=urn:btih:AB'], ['add', [2, 5, 6]]]) && r1.queued === 3 && !r1.missing.length, { calls, r1 });
+  calls.length = 0;
+  const here = { id: 'pk', kind: 'torrent', name: 'Sev.S01', source: { magnet: 'magnet:?xt=urn:btih:ab' }, dir: '/d', state: 'downloading', done: 0, total: 1, files: files.map((f) => ({ ...f, size: 100, done: 0, priority: f.index === 0 ? 1 : 0 })), meta: { imdbId: 'tt1', season: 1, batch: true } };
+  const r2b = await S.fromPack(want, { magnet: 'magnet:?xt=urn:btih:ab' }, 'ab', io([here]));
+  ok('fromPack: the same torrent here → its files widened (E01 kept), no second add', calls.length === 2 && calls[1][0] === 'setFiles' && calls[1][1] === 'pk' && calls[1][2].join('') === '10100110000000' && r2b.queued === 3, calls);
+  calls.length = 0;
+  const r3 = await S.fromPack([{ season: 1, episode: 40 }], { magnet: 'm' }, 'cd', io([]));
+  ok('fromPack: nothing of the pack wanted → no add, all missing', calls.length === 1 && r3.queued === 0 && r3.missing.length === 1, { calls, r3 });
+  // (The ring: an episode inside the pack is that file's download; one the pack skips is nothing.)
+  const packT = { ...here, files: here.files.map((f) => ({ ...f, priority: [0, 2, 5].includes(f.index) ? 1 : 0, done: f.index === 0 ? 100 : f.index === 2 ? 40 : 0 })) };
+  const pending = S.pendingTv('tt1', eps.slice(0, 6), [packT]).map((e) => e.episode);
+  ok('pending: the pack\'s episodes are had', JSON.stringify(pending) === '[3,4,6]', pending);
   console.log(`${passes} passed, ${fails} failed`);
   process.exit(fails ? 1 : 0);
 })();
