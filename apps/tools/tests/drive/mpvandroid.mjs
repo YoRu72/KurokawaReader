@@ -445,7 +445,12 @@ async function main() {
   // 9. a frame saved with the camera button
   await step('9 save a frame (the row\'s camera, real tap) → a picture under Pictures/Kurokawa', async () => {
     const pics = () => sh('find /sdcard/Pictures/Kurokawa -type f 2>/dev/null').split('\n').filter(Boolean); const before = new Set(pics());
-    const from = await tapTool('shot');
+    let from = await tapTool('shot');
+    // (The camera opens the «Save frame» pad — shotOpens: sheet —: its «Save picture», a real tap.)
+    if (await until(() => ev(() => !!document.querySelector('.kt-shotpad')), 4000)) {
+      await shot('frame-pad'); const ok = await ev(() => { const b = [...document.querySelectorAll('.kt-shotpad button')].find((x) => /Save picture/.test(x.textContent)); if (b) b.setAttribute('data-kt-drive', 'save'); return !!b; });
+      must(ok, 'no «Save picture» on the pad'); await tapSel('.kt-shotpad button[data-kt-drive="save"]'); from += ' → the pad\'s «Save picture»';
+    }
     const got = await until(() => { const n = pics().filter((f) => !before.has(f)); return n.length ? n : null; }, 15000);
     const s = await shot('frame-saved'); const toasts = await takeToasts();
     must(got, 'no new file in /sdcard/Pictures/Kurokawa; toasts ' + JSON.stringify(toasts));
@@ -464,10 +469,10 @@ async function main() {
     if (!pin) { const s = await shot('pip-refused'); return { ok: null, shot: s.file, note: 'no pinned window on this emulator image (toasts ' + JSON.stringify(await takeToasts()) + ')' }; }
     const i = pin.search(/mode=pinned|windowingMode=pinned/); const m = pin.slice(Math.max(0, i - 1500), i + 3000).match(/Rect\((\d+), (\d+) - (\d+), (\d+)\)/);
     const box = m ? { x: +m[1], y: +m[2], w: +m[3] - +m[1], h: +m[4] - +m[2] } : null;
-    await sleep(2500); const t1 = Number(await get('time-pos')); const s = await shot('pip', box ? { pip: inner(box, 0.6) } : {}); await sleep(1500); const t2 = Number(await get('time-pos'));
+    await sleep(2500); const t1 = Number(await get('time-pos')); const note = await ev(() => !!document.querySelector('.kt-pipnote')); const s = await shot('pip', box ? { pip: inner(box, 0.6) } : {}, box); await sleep(1500); const t2 = Number(await get('time-pos'));
     sh(`am start -n ${PKG}/.MainActivity`); const back = await until(() => !/mode=pinned|windowingMode=pinned/.test(sh('dumpsys activity activities')), 8000); await sleep(2000); cal = null;
     const on = await mpvOn(); const s2 = await shot('pip-back');
-    must(t2 > t1, `time ${t1} → ${t2} in the floating window`); must(back && on, `back in the app: ${!!back}, player on: ${on}`);
+    must(t2 > t1, `time ${t1} → ${t2} in the floating window`); must(!note, 'a «playing in the floating player» card covers the floating window\'s picture'); must(back && on, `back in the app: ${!!back}, player on: ${on}`);
     if (box) must(picture(s.regions.pip), 'the floating picture is flat: ' + brief(s.regions.pip));
     return { shot: `${s.file}, ${s2.file}`, note: `from ${from}; pinned window ${JSON.stringify(box)} — ${box ? brief(s.regions.pip) : 'its bounds not read'}; time ${t1.toFixed(1)} → ${t2.toFixed(1)}` };
   }, false);
