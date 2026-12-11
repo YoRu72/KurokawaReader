@@ -26,14 +26,14 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
       const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
     }, o);
-    await p.goto(base + '#/settings'); await p.waitForSelector('.settings-body > .card'); await p.waitForTimeout(600);
+    await p.goto(base + '#/settings'); await p.waitForSelector('.settings-body > .card', { state: 'attached' }); await p.waitForTimeout(600);
     return { p, ctx };
   };
 
   // A phone with the core: the card, Java by default.
   let { p, ctx } = await open({ kind: 'phone', core: '0.3.0' });
   check('phone with the core: «Advanced» is there', !!(await p.$('#advanced')));
-  if (await p.$('#advanced.collapsed')) await p.click('#advanced h3');
+  if (await p.$('#advanced') && !/advanced$/.test(await p.evaluate(() => location.hash))) { await p.evaluate(() => { location.hash = '#/settings/advanced'; }); await p.waitForSelector('#advanced:not([hidden])'); await p.waitForTimeout(300); }
   const txt = await p.$eval('#advanced', (e) => e.textContent);
   check('it names the download engine, Classic (Java) chosen by default', /Download engine/.test(txt) && /Classic/.test(await p.$eval('#advanced .dl-engine-row button', (e) => e.textContent)), txt);
   check('the core\'s version, the engine in use, the fallbacks', /Rust core 0\.3\.0/.test(txt) && /in use: Classic/.test(txt) && /handed back to Classic: 2/.test(txt), txt);
@@ -46,7 +46,7 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   await ctx.close();
   // The same phone in Arabic: the card in its words.
   ({ p, ctx } = await open({ kind: 'phone', core: '0.3.0', lang: 'ar' }));
-  if (await p.$('#advanced.collapsed')) await p.click('#advanced h3');
+  if (await p.$('#advanced') && !/advanced$/.test(await p.evaluate(() => location.hash))) { await p.evaluate(() => { location.hash = '#/settings/advanced'; }); await p.waitForSelector('#advanced:not([hidden])'); await p.waitForTimeout(300); }
   const ar = await p.$eval('#advanced', (e) => e.textContent);
   check('Arabic: the card in Arabic, the count as «العدد»', /محرّك التنزيل/.test(ar) && /العدد: ٢|العدد: 2/.test(ar), ar);
   await ctx.close();

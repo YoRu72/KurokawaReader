@@ -59,8 +59,7 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
   for (const who of ['slow', 'failing', 'good']) { await p.fill('.repo-add input', `https://${who}.example.test/manifest.json`); await p.waitForTimeout(200); await p.click('.repo-add button'); await p.waitForFunction((n) => document.body.innerText.includes(n), `${who[0].toUpperCase()}${who.slice(1)} source`, { timeout: 20000 }); await p.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove())); await p.waitForTimeout(600); }
 
   // A bad pattern in Settings is refused with its reason.
-  await p.goto(`${BASE}/#/settings/tv`); await p.waitForSelector('#streaming', { timeout: 15000 });
-  if (await p.$('#streaming.collapsed')) await p.click('#streaming > h3'); await p.locator('#streaming .stream-regex').scrollIntoViewIfNeeded(); await p.waitForSelector('.stream-regex', { timeout: 15000 });
+  await p.goto(`${BASE}/#/settings/streaming`); await p.waitForSelector('#streaming', { timeout: 15000 }); await p.locator('#streaming .stream-regex').scrollIntoViewIfNeeded(); await p.waitForSelector('.stream-regex', { timeout: 15000 });
   await p.fill('.stream-regex', '^(a+)+$'); const slowWhy = await p.$eval('.stream-regex-error', (e) => e.textContent);
   await p.fill('.stream-regex', '(1080'); const badWhy = await p.$eval('.stream-regex-error', (e) => e.textContent);
   await p.fill('.stream-regex', '1080p'); const goodWhy = await p.$eval('.stream-regex-error', (e) => e.textContent);

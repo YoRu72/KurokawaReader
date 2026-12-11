@@ -42,7 +42,7 @@ const MANIFEST = { ydl: '0.18.1', packs: { python: { 'arm64-v8a': { file: 'Kurok
   const installed = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings') || '{}').addons || []);
   const calls1 = await p.evaluate(() => window.__calls); console.log('installs:', JSON.stringify(calls1), '| video add-on:', installed.includes('video'));
   // Storage lists them with their size
-  await p.goto(`http://127.0.0.1:${port}/#/settings/storage`); await p.waitForSelector('#storage .addon-row'); await p.evaluate(() => document.querySelector('#storage').classList.remove('collapsed'));
+  await p.goto(`http://127.0.0.1:${port}/#/settings/storage`); await p.waitForSelector('#storage .addon-row');
   const storage = (await p.$eval('#storage', (e) => e.innerText)).replace(/\s+/g, ' '); console.log('storage:', storage.slice(0, 200));
   // Play: asked how (the one chooser); another app, remembered for this kind of video (files on this device).
   await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForSelector('.task-card'); await p.click('.task-card button[aria-label="Play"]'); await p.waitForSelector('.ext-chooser .watch-choice');

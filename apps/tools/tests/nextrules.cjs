@@ -139,8 +139,8 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
     ok(`${tag}: the card small (≤ 400 px wide, ≤ a third of the height), at the end side, its X ≥ ${kind === 'pc' ? 40 : 48} px`, geo.hh <= 0.34 && geo.w <= 401 && (ar ? geo.l < geo.r : geo.r < geo.l) && geo.xh >= (kind === 'pc' ? 40 : 48) && geo.xw >= (kind === 'pc' ? 40 : 48), geo);
     await p.$eval('.kt-next-close', (b) => b.click()); await sleep(300);
     ok(`${tag}: its X closes it; the player stays, nothing starts`, !(await card(p)) && !!(await p.$('.kt-player video.kt-video')) && !(await p.$('.kt-start')));
-    if (lang === 'en') { // (Closed: the controls' «Next episode» button is still there.)
-      const nb = await p.evaluate((nm) => [...document.querySelectorAll('.kt-bottom button')].some((b) => b.getAttribute('aria-label') === nm && !b.hidden), 'Next episode');
+    if (lang === 'en') { // (Closed: the controls' «Next episode» button is still there — on a phone in the centre group.)
+      const nb = await p.evaluate((nm) => [...document.querySelectorAll('.kt-bottom button, .kt-ctr button')].some((b) => b.getAttribute('aria-label') === nm && !b.hidden), 'Next episode');
       ok(`${tag}: …the controls' «Next episode» button left for the next one`, nb); }
     await ctx.close();
   }
@@ -198,7 +198,6 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
   for (const [kind, lang] of [['pc', 'en'], ['pc', 'ar'], ['phone', 'en'], ['phone', 'ar']]) {
     const tag = `${kind} ${lang}`; const ar = lang === 'ar';
     const { p, ctx } = await page(kind, lang); await p.goto(`${BASE}/#/settings/player`); await p.waitForSelector('.kt-skip-rows', { state: 'attached', timeout: 15000 }).catch(() => undefined); await showGroup(p, 'skip');
-    if (await p.$('#player.collapsed')) await p.click('#player > h3').catch(() => undefined);
     const g = await p.evaluate(() => { const s = document.querySelector('.kt-skip-rows'); const n = document.querySelector('.kt-next-rows'); return s && n ? { s: s.innerText, n: n.innerText, autos: [...s.querySelectorAll('[data-skip] input')].map((i) => [i.closest('[data-skip]').dataset.skip, i.checked]), addr: s.querySelector('.kt-seg-addr').value, ph: s.querySelector('.kt-seg-addr').placeholder } : null; });
     ok(`${tag}: both groups there`, !!g && (ar ? /التخطّي/.test(g.s) && /الحلقة التالية/.test(g.n) : /Skipping/.test(g.s) && /Next episode/.test(g.n)), g);
     if (!g) { await ctx.close(); continue; }

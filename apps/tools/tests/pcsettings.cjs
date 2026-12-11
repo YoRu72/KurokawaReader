@@ -86,11 +86,11 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     check(`${theme}-${mode}: no yellow, amber or orange`, !warm.length, warm);
     await ctx.close();
   }
-  // A phone: the folding list as before.
+  // A phone: the same rail as the first page (phonesettings.cjs walks it).
   const ctx = await br.newContext({ viewport: { width: 412, height: 900 }, isMobile: true, hasTouch: true }); const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
   await ctx.route(/raw\.githubusercontent\.com/, (r) => r.fulfill({ status: 404 }));
-  await p.addInitScript(() => localStorage.setItem('kr.lang', 'en')); await p.goto(base + '#/settings'); await p.waitForSelector('.settings-body > .card'); await p.waitForTimeout(300);
-  const n = await p.$$eval('.settings-body > .card:not([hidden])', (e) => e.length); check('phone: every section listed', n > 4, n); check('phone: no side rail, the chips as before', !(await p.$('.kset-rail')) && !!(await p.$('.settings-nav .chip')));
+  await p.addInitScript(() => localStorage.setItem('kr.lang', 'en')); await p.goto(base + '#/settings'); await p.waitForSelector('.kset-rail-category'); await p.waitForTimeout(300);
+  const n = await p.$$eval('.kset-rail-category', (e) => e.filter((x) => x.offsetParent).length); check('phone: the bands listed as the first page', n > 4, n); check('phone: no page beside them', !(await p.isVisible('.settings-body')));
   await ctx.close(); await br.close(); web.close();
   if (errors.length) { console.log('errors', errors); process.exit(1); } console.log('all passed');
 })().catch((e) => { console.error(e); process.exit(1); });

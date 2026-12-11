@@ -187,7 +187,7 @@ function restoreInit(lang) {
 async function restore(br, base, lang, kind) {
   const L = (s) => `[${lang} restore ${kind}] ${s}`;
   const p = await br.newPage({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2 }); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await ctxRoutes(p); await p.addInitScript(restoreInit, lang); await p.goto(base + '#/settings'); await p.waitForSelector('.settings-body');
+  await ctxRoutes(p); await p.addInitScript(restoreInit, lang); await p.goto(base + '#/settings/about'); await p.waitForSelector('.settings-body');
   const file = kind === 'settings' ? { app: 'kurokawa-tools', kind: 'settings', version: 1, data: { 'kt.test.a': 'NEW', 'kt.test.b': 'B', 'kt.anilist.token': 'STOLEN' } }
     : { kurokawa: 'tools-backup', data: { 'kt.test.a': 'NEW', 'kt.test.b': 'B', 'kr.test': 'newkr', 'kt.debrid.key': 'STOLEN', 'kt.anilist.token': 'STOLEN' } };
   const label = kind === 'settings' ? (lang === 'ar' ? 'استعِد الإعدادات' : 'Restore the settings') : null;

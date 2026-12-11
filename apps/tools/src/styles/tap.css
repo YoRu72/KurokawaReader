@@ -21,8 +21,6 @@ html:not(.pc) .topbar .icon-btn { width: 48px; height: 48px; }
 :root:root :is(.dest-row, .check-row, .switch-row) { min-height: var(--tap); box-sizing: border-box; }
 .dl-status .sb-btn { min-height: var(--tap); padding-block: 0; }
 summary { min-height: var(--tap); display: flex; align-items: center; box-sizing: border-box; margin-block: var(--tap-gap); }
-html:not(.pc) .card > h3.card-title, html:not(.pc) .card .card-title { min-height: 48px; box-sizing: border-box; }
-.settings-view .settings-tabs .chip { min-height: var(--tap); }
 :root:root :is(input.input, select.input, select.select, input.screen-key, input.screen-colour, .cap-recipe-chip) { min-height: var(--tap); box-sizing: border-box; }
 .screen-colour { width: var(--tap); height: var(--tap); }
 .cap-swatch { min-width: var(--tap); min-height: var(--tap); }

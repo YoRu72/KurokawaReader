@@ -15,7 +15,7 @@ import * as PL from '../anime/plugins';
 
 const card = (id: string, title: string, ...kids: (Node | null)[]) => h('section', { class: 'card', id }, h('h3', null, title), ...kids.filter((k): k is Node => !!k));
 const row = (label: string, control: Node, hint?: string) => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control);
-const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: string) => { const c = h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }); return h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), c); };
+const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: string) => { const c = h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }); return h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), c); };
 
 /** The AniList account (Settings shows it on its own, near the top, once the Anime add-on is in): linked, who it is
  *  and the progress sent by itself; else how to link it. */
@@ -35,8 +35,8 @@ export function animeSettingsCard(rerender: () => void): HTMLElement {
   const s = getSettings();
   const prefs = [
     row(t('animeQuality'), pickButton(t('animeQuality'), [['', t('unlimited')], ['2160', '2160p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p']], s.animeQuality, (v) => updateSettings({ animeQuality: v as '' }), t('close'))),
-    h('label', { class: 'row switch-row' }, h('span', null, t('animePreloadNext'), h('small', { class: 'src' }, t('animePreloadNextHint'))), h('input', { type: 'checkbox', checked: getSettings().animePreloadNext !== false, onchange: (e: Event) => updateSettings({ animePreloadNext: (e.target as HTMLInputElement).checked }) })),
-    h('label', { class: 'row switch-row' }, h('span', null, t('hideSpoilers'), h('small', { class: 'src' }, t('hideSpoilersHint'))), h('input', { type: 'checkbox', checked: !!s.animeHideSpoilers, onchange: (e: Event) => updateSettings({ animeHideSpoilers: (e.target as HTMLInputElement).checked }) })),
+    h('label', { class: 'row switch-row' }, h('span', null, t('animePreloadNext'), h('small', { class: 'src' }, t('animePreloadNextHint'))), h('input', { type: 'checkbox', role: 'switch', checked: getSettings().animePreloadNext !== false, onchange: (e: Event) => updateSettings({ animePreloadNext: (e.target as HTMLInputElement).checked }) })),
+    h('label', { class: 'row switch-row' }, h('span', null, t('hideSpoilers'), h('small', { class: 'src' }, t('hideSpoilersHint'))), h('input', { type: 'checkbox', role: 'switch', checked: !!s.animeHideSpoilers, onchange: (e: Event) => updateSettings({ animeHideSpoilers: (e.target as HTMLInputElement).checked }) })),
     row(t('animeLookup'), pickButton(t('animeLookup'), [['quality', t('lookupQuality')], ['size', t('lookupSize')], ['seeders', t('lookupSeeders')]], s.animeLookup ?? 'quality', (v) => updateSettings({ animeLookup: v as 'quality' }), t('close'))),
     row(t('animeTitleLang'), pickButton(t('animeTitleLang'), [['preferred', t('titlePreferred')], ['romaji', t('titleRomaji')], ['english', t('titleEnglish')], ['native', t('titleNative')]], s.animeTitleLang, (v) => updateSettings({ animeTitleLang: v as 'preferred' }), t('close'))),
     toggle(t('animeAdult'), s.animeAdult, (v) => updateSettings({ animeAdult: v })),
@@ -51,7 +51,7 @@ export function animeSettingsCard(rerender: () => void): HTMLElement {
     const ps = await providers(); const lang = getLang();
     if (!ps.length) { list.replaceChildren(h('p', { class: 'src' }, t('animeProvidersNone'))); return; }
     list.replaceChildren(...ps.map((p, i) => {
-      const sw = h('input', { type: 'checkbox', checked: p.enabled, onchange: (e: Event) => void setEnabled(p.id, (e.target as HTMLInputElement).checked) });
+      const sw = h('input', { type: 'checkbox', role: 'switch', checked: p.enabled, onchange: (e: Event) => void setEnabled(p.id, (e.target as HTMLInputElement).checked) });
       const manifest = p.format === 'stremio';
       if (p.format === 'plugin') return pluginRow(p, sw as HTMLInputElement, () => void drawList());
       return h('div', { class: 'addon-row' }, p.icon ? h('img', { class: 'addon-icon', src: p.icon, alt: '' }) : icon(p.role === 'stream' ? 'play' : 'magnet'),
@@ -110,7 +110,7 @@ async function drawPluginRepos(box: HTMLElement, rerender: () => void): Promise<
   box.replaceChildren(...rs.map((r) => h('div', { class: 'repo-row plugin-repo' },
     h('span', { class: 'grow' }, h('b', { dir: 'auto' }, r.name, h('span', { class: 'market-badge s-serves' }, t('pluginBadge'))), h('small', { class: 'src', dir: 'ltr' }, ` ${r.url}`), r.error ? h('small', { class: 'src addon-health bad', dir: 'auto' }, ` ${t('pluginRepoError', { why: r.error })}`) : null),
     iconButton('trash', t('animeRepoRemove'), async () => { await PL.removePluginRepo(r.url); rerender(); }),
-    h('label', { class: 'switch-row inline', title: t('pluginRepoOn') }, h('input', { type: 'checkbox', checked: r.enabled, 'aria-label': t('pluginRepoOn'), onchange: async (e: Event) => { await PL.setPluginRepoEnabled(r.url, (e.target as HTMLInputElement).checked); rerender(); } })))));
+    h('label', { class: 'switch-row inline', title: t('pluginRepoOn') }, h('input', { type: 'checkbox', role: 'switch', checked: r.enabled, 'aria-label': t('pluginRepoOn'), onchange: async (e: Event) => { await PL.setPluginRepoEnabled(r.url, (e.target as HTMLInputElement).checked); rerender(); } })))));
 }
 /** An address pasted: when it is a plugin repository, the warning first (Add / Cancel), then it is added. True
  *  when it was one (added or not). */
@@ -149,7 +149,7 @@ async function pluginSettingsSheet(p: ProviderEntry): Promise<void> {
       const cur = String(work[f.key!] ?? f.defaultValue ?? ''); const opts = f.options ?? [];
       sh.body.append(h('label', { class: 'field' }, h('span', { dir: 'auto' }, f.label), desc, h('select', { onchange: (e: Event) => { work[f.key!] = (e.target as HTMLSelectElement).value; } },
         ...(opts.some((o) => o.value === cur) ? [] : [h('option', { value: cur, selected: true }, cur || t('pluginSelect'))]), ...opts.map((o) => h('option', { value: o.value, selected: o.value === cur }, o.label || o.value)))));
-    } else sh.body.append(h('label', { class: 'switch-row' }, h('span', { class: 'grow' }, h('span', { dir: 'auto' }, f.label), desc), h('input', { type: 'checkbox', checked: work[f.key!] !== undefined ? work[f.key!] === true : f.defaultValue === true, onchange: (e: Event) => { work[f.key!] = (e.target as HTMLInputElement).checked; } })));
+    } else sh.body.append(h('label', { class: 'switch-row' }, h('span', { class: 'grow' }, h('span', { dir: 'auto' }, f.label), desc), h('input', { type: 'checkbox', role: 'switch', checked: work[f.key!] !== undefined ? work[f.key!] === true : f.defaultValue === true, onchange: (e: Event) => { work[f.key!] = (e.target as HTMLInputElement).checked; } })));
   }
   sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { updateSettings({ addonSettings: { ...getSettings().addonSettings, [p.id]: work } }); toast(t('saved')); sh.close(); } }, t('save')));
 }
@@ -172,7 +172,7 @@ function optionsSheet(p: ProviderEntry, lang: string): void {
   const save = (k: string, v: string | number | boolean) => updateSettings({ addonSettings: { ...getSettings().addonSettings, [key]: { ...optionsOf(p), [k]: v } } });
   for (const [k, f] of Object.entries(p.options ?? {})) {
     const label = (f as { labels?: Record<string, string> }).labels?.[lang] ?? f.label ?? f.description ?? k;
-    if (f.type === 'boolean' || f.type === 'switch' || f.type === 'toggle') sh.body.append(h('label', { class: 'switch-row' }, h('span', { class: 'grow' }, label), h('input', { type: 'checkbox', checked: String(cur[k]) === 'true', onchange: (e: Event) => save(k, (e.target as HTMLInputElement).checked) })));
+    if (f.type === 'boolean' || f.type === 'switch' || f.type === 'toggle') sh.body.append(h('label', { class: 'switch-row' }, h('span', { class: 'grow' }, label), h('input', { type: 'checkbox', role: 'switch', checked: String(cur[k]) === 'true', onchange: (e: Event) => save(k, (e.target as HTMLInputElement).checked) })));
     else if (f.type === 'select' && f.values?.length) sh.body.append(h('label', { class: 'field' }, h('span', null, label), h('select', { onchange: (e: Event) => save(k, (e.target as HTMLSelectElement).value) }, ...f.values.map((o) => { const v = typeof o === 'object' && o ? String((o as { value: unknown }).value) : String(o); return h('option', { value: v, selected: String(cur[k] ?? '') === v }, v || '—'); }))));
     else sh.body.append(h('label', { class: 'field' }, h('span', null, label), f.description && f.label ? h('small', { class: 'src' }, f.description) : null, h('input', { type: f.type === 'number' ? 'number' : f.type === 'password' ? 'password' : 'text', value: String(cur[k] ?? ''), dir: 'ltr', autocomplete: 'off', onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value; save(k, f.type === 'number' ? Number(v) : v); } })));
   }

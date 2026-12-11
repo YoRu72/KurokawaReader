@@ -81,7 +81,6 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app' })); }
     }, kind);
     await p.goto(base2 + '#/settings/player'); await p.waitForSelector('.kt-buffer-rows', { timeout: 15000 }).catch(() => undefined);
-    if (await p.$('#player.collapsed')) await p.click('#player > h3').catch(() => undefined);
     await showGroup(p, 'buffer');
     const rows = await p.$('.kt-buffer-rows'); ok(`${kind}: Settings → Player has Buffering`, !!rows);
     if (!rows) { await ctx.close(); continue; }

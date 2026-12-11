@@ -3966,7 +3966,6 @@ export const ko: Partial<Strings> = {
   libSortFilter: "정렬 및 필터", libSortedBy: "정렬: {s}", libType: "종류", libState: "시청 상태", libDone: "완료", libActiveN: "적용된 필터: {n}", libRemoveFilter: "필터 «{name}» 빼기",
   ratingChip: "평점 {n}", advisoryLine: "콘텐츠 안내: {text}", whereToWatch: "시청 가능한 곳: {names}", alertSwitch: "새 에피소드 알림", alertSwitchHint: "새 에피소드가 나오면 알려 줍니다.", alertNewTitle: "{name}", alertNewOne: "에피소드 {ep} 공개", alertNewMany: "새 에피소드 {n}개, 최신은 {ep}", alertTest: "테스트 알림 보내기", alertTestHint: "새 에피소드 알림이 어떻게 보이는지 확인합니다.", alertTestTitle: "테스트 알림", alertTestBody: "새 에피소드 알림은 이렇게 도착합니다.", alertDenied: "시스템에서 앱 알림이 꺼져 있습니다.", alertOn: "알림 켜짐", notificationsTitle: "알림", ratingGrid: "평점 표", ratingGridTitle: "에피소드 평점", ratingGridHint: "열은 시즌, 행은 회차입니다. 색이 진할수록 평점이 높습니다.", randomEpisode: "무작위 에피소드", randomPicked: "에피소드 {ep}", spotlight: "스포트라이트", spotlightHint: "히어로가 여러 작품을 돌아가며 보여 줍니다. 끄면 한 작품만 보여 줍니다.", browseByGenre: "장르별로 보기", pickedForYou: "회원님을 위한 추천",
   animeAdultAdvisory: "성인 콘텐츠(18세 이상)",
-  settingsFound: "찾은 설정: {n}",
   amoledBlack: "AMOLED 블랙", amoledBlackHint: "어두운 모드에서 모든 테마의 배경과 표면을 완전한 검정으로 바꿉니다. OLED 화면과 배터리에 좋습니다.", themePreview: "미리 보기", themePreviewTitle: "이렇게 보입니다", themePreviewText: "선택한 색으로 표시한 글자, 버튼, 선택 항목, 스위치입니다.", themePreviewChip: "선택됨",
   streamResumeFrom: "{time}부터 이어 보기", streamAllSizes: "모든 크기", streamAllLangs: "모든 언어", streamFilters: "필터",
   relBestTag: "최상",

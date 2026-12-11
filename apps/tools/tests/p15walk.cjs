@@ -3,9 +3,9 @@
 //   title — a title's actions on the computer (1280) and the phone (412, 360): «Watch» first, then one grid of equal
 //   tonal buttons (two columns on a phone), targets 40/48 px, nothing touching, the same order in RTL; the rare actions
 //   (its page on the web, its link copied) only in the «More» menu (opaque, contrast, nothing through it).
-//   settings — Settings → Player in sub-groups (Playback, Skipping, Decoding, Sound, Subtitles, While playing; a computer's list also Shortcuts): folded
-//   open and shut on a computer, one level of drill-in on a phone, each remembered after a reload; the search's «jump to»
-//   list: a found row shown in its group, scrolled into view and lit.
+//   settings — Settings → Player in sub-groups (another player's thirteen; a computer's Shortcuts a section of its own):
+//   each a page of the rail's — beside the page on a computer, the Playback band's list on a phone, the arrow going up —,
+//   kept in the address over a reload; the search's «jump to» list: a found row shown on its page, scrolled into view and lit.
 //   theme — Settings → Appearance: «AMOLED black» (a switch; true-black ground and surfaces in the dark, a glass
 //   palette theme too; nothing in the light), the accents only cool or neutral (no free-form colour, targets 40/48 px),
 //   the live preview following the accent at once, «Reset appearance» with Undo bringing both back.
@@ -99,8 +99,9 @@ async function settingsWalk(br, base, lang) {
     // (KEYS1, 0.26.5: the shortcuts are a Settings section of their own on a computer, right after General. P11: another
     // player's thirteen groups, the same on both.)
     const want = ['appearance', 'layout', 'seekbar', 'gestures', 'controls', 'playback', 'skipping', 'upnext', 'chapters', 'subtitles', 'sound', 'decoding', 'recovery'];
-    // (A computer: each group a page of the side rail's; a phone: the list of groups.)
-    const here = vp.pc ? (await p.$$eval('.kset-rail [data-sec^="player/"]', (es) => es.map((e) => ({ id: e.dataset.sec.slice(7), h: Math.round(e.getBoundingClientRect().height) || 99 })))) : subs.filter((x) => x.shown);
+    // (Each group a page of the rail's: beside the page on a computer; on a phone the Playback band's list, the arrow up from the page.)
+    if (!vp.pc) { await p.click('.settings-view .topbar [data-icon="back"]'); await p.waitForTimeout(250); }
+    const here = await p.$$eval('.kset-rail [data-sec^="player/"]', (es) => es.map((e) => ({ id: e.dataset.sec.slice(7), h: Math.round(e.getBoundingClientRect().height) || 99 })));
     ok(`${tag}: ${want.length} sub-groups in order (no Shortcuts under Player)`, JSON.stringify(here.map((x) => x.id)) === JSON.stringify(want), { here, subs });
     const scSec = await p.evaluate(() => ({ section: !!document.querySelector('section.card#shortcuts'), afterGeneral: document.querySelector('section.card#general')?.nextElementSibling?.id === 'shortcuts' }));
     ok(`${tag}: ${vp.pc ? 'the Shortcuts section right after General' : 'no Shortcuts section on a phone'}`, vp.pc ? scSec.section && scSec.afterGeneral : !scSec.section, scSec);
@@ -109,35 +110,27 @@ async function settingsWalk(br, base, lang) {
     const spread = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#player .set-sub')].map((e) => [e.dataset.sub, [...e.querySelectorAll('.pp-group')].map((g) => g.dataset.g)])));
     ok(`${tag}: the player's own groups spread: each to its page (appearance, layout, seek bar, gestures, controls, playback, chapters, subtitles, sound, video, recovery)`, spread.sound.includes('audioLangs') && spread.subtitles.includes('autoSubs') && spread.playback.includes('resume') && spread.appearance.includes('accent') && spread.layout.includes('bar') && spread.seekbar.includes('seekStyle') && spread.gestures.includes('doubleTapSeek') && spread.controls.includes('controlsTimeout') && spread.chapters.includes('chapterMarks') && spread.decoding.includes('aspect') && spread.recovery.includes('recoverBlack'), spread);
     ok(`${tag}: no wall of chips in the Player section`, (await p.$$('#player .folder-chips, #player .chip-row.wrap')).length === 0);
-    if (vp.pc) {
-      ok(`${tag}: a computer shows one group, Appearance at first`, subs[0].shown && subs.slice(1).every((x) => !x.shown), subs);
-      await p.click('.kset-rail [data-sec="player/skipping"]'); await p.waitForTimeout(200);
-      ok(`${tag}: «Skipping» shown from the rail, in the address`, (await p.$$eval('#player .set-sub:not([hidden])', (es) => es.map((e) => e.dataset.sub).join())) === 'skipping' && /#\/settings\/player\/skipping$/.test(p.url()));
-      await p.reload(); await p.waitForSelector('#player .set-subs'); await p.waitForTimeout(400);
-      ok(`${tag}: …and still shown after a reload (the address)`, await p.$eval('#player .set-sub[data-sub="skipping"]', (e) => !e.hidden));
-      await shot(p, `settings-player-pc-${lang}`);
-    } else {
-      ok(`${tag}: a phone lists the groups, none open`, subs.every((x) => !x.open) && (await p.$$eval('#player .set-sub-body', (b) => b.every((x) => x.hidden))));
-      await shot(p, `settings-player-phone-${lang}`);
-      await p.click('#player .set-sub-head[data-sub="decoding"]'); await p.waitForTimeout(250);
-      const st = await p.$$eval('#player .set-sub', (es) => es.map((e) => [e.dataset.sub, !e.hidden]));
-      ok(`${tag}: one tap goes into «Decoding» — only it shown, with a back row`, st.filter((x) => x[1]).length === 1 && st.find((x) => x[1])[0] === 'decoding' && /—/.test(await p.$eval('#player .set-sub-head[data-sub="decoding"]', (b) => b.getAttribute('aria-label'))), st);
-      await p.reload(); await p.waitForSelector('#player .set-subs'); await p.waitForTimeout(400);
-      ok(`${tag}: …still inside «Decoding» after a reload (kept on this device)`, await p.$eval('#player .set-sub[data-sub="decoding"]', (e) => e.classList.contains('open') && !e.hidden));
-      await shot(p, `settings-player-phone-drill-${lang}`);
-      await p.click('#player .set-sub-head[data-sub="decoding"]'); await p.waitForTimeout(250);
-      ok(`${tag}: the back row returns to the list`, (await p.$$eval('#player .set-sub', (es) => es.filter((e) => !e.hidden).length)) === want.length);
+    ok(`${tag}: one group shown, Appearance at first`, subs[0].shown && subs.slice(1).every((x) => !x.shown), subs);
+    await p.click('.kset-rail [data-sec="player/skipping"]'); await p.waitForTimeout(250);
+    ok(`${tag}: «Skipping» shown from the rail, in the address`, (await p.$$eval('#player .set-sub:not([hidden])', (es) => es.map((e) => e.dataset.sub).join())) === 'skipping' && /#\/settings\/player\/skipping$/.test(p.url()) && await p.isVisible('#player .set-sub[data-sub="skipping"]'));
+    await p.reload(); await p.waitForSelector('#player .set-subs'); await p.waitForTimeout(400);
+    ok(`${tag}: …and still shown after a reload (the address)`, await p.$eval('#player .set-sub[data-sub="skipping"]', (e) => !e.hidden));
+    await shot(p, `settings-player-${vp.pc ? 'pc' : 'phone'}-${lang}`);
+    if (!vp.pc) {
+      await p.click('.settings-view .topbar [data-icon="back"]'); await p.waitForTimeout(250);
+      ok(`${tag}: the arrow goes up to the Playback band's list`, (await p.$$eval('.kset-rail-row', (es) => es.filter((e) => e.offsetParent).length)) >= want.length && !(await p.isVisible('#player')));
+      await p.click('.settings-view .topbar [data-icon="back"]'); await p.waitForTimeout(250);
+      ok(`${tag}: …then to the list of bands, the search on top`, await p.isVisible('.kset-rail-category[data-go-band="playback"]') && await p.isVisible('.settings-search'));
     }
     // the search's «jump to»
     const word = await p.$eval('#player .set-sub[data-sub="skipping"] .kt-skip-rows .switch-row > span', (s) => [...s.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim());
     const q = word.slice(0, Math.min(14, word.length)); await p.fill('.settings-search', q); await p.waitForTimeout(300);
-    const res = await p.$$eval(vp.pc ? '.kset-rail-results .kset-rail-kid' : '.settings-results .settings-jump', (bs) => bs.map((b) => ({ t: b.textContent, h: Math.round(b.getBoundingClientRect().height) })));
+    const res = await p.$$eval('.kset-rail-results .kset-rail-kid', (bs) => bs.map((b) => ({ t: b.textContent, h: Math.round(b.getBoundingClientRect().height) })));
     ok(`${tag}: the search «${q}» lists the rows found, each with its place (${res.length})`, res.length >= 1 && res.some((r) => r.t.includes(word)) && res.every((r) => r.h >= min), res);
     await shot(p, `settings-search-${vp.n}-${lang}`);
-    if (!vp.pc) await p.evaluate(() => { localStorage.removeItem('kt.settings.playerGroups'); });
     if (vp.pc) await p.goto(`${base}#/settings/general`).then(() => p.waitForTimeout(400)).then(() => p.fill('.settings-search', q)).then(() => p.waitForTimeout(300));
-    await p.locator(vp.pc ? '.kset-rail-results .kset-rail-kid' : '.settings-results .settings-jump', { hasText: word }).first().click(); await p.waitForTimeout(700);
-    const lit = await p.evaluate(() => { const r = document.querySelector('.settings-hit, .kset-jumped'); if (!r) return null; const b = r.getBoundingClientRect(); return { inView: b.top >= 0 && b.bottom <= innerHeight, sub: r.closest('.set-sub')?.dataset.sub, open: r.closest('.set-sub')?.classList.contains('open'), q: document.querySelector('.settings-search').value }; });
+    await p.locator('.kset-rail-results .kset-rail-kid', { hasText: word }).first().click(); await p.waitForTimeout(700);
+    const lit = await p.evaluate(() => { const r = document.querySelector('.kset-jumped'); if (!r) return null; const b = r.getBoundingClientRect(); return { inView: b.top >= 0 && b.bottom <= innerHeight, sub: r.closest('.set-sub')?.dataset.sub, open: r.closest('.set-sub')?.classList.contains('open'), q: document.querySelector('.settings-search').value }; });
     ok(`${tag}: a tap jumps: the search cleared, the row in «Skipping» opened, in view and lit`, !!lit && lit.inView && lit.sub === 'skipping' && lit.open && lit.q === '', lit);
     await shot(p, `settings-jump-${vp.n}-${lang}`);
     ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);

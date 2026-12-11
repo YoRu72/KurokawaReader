@@ -20,7 +20,6 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.goto(`http://127.0.0.1:${port}/#/settings/addons`); await p.waitForSelector('.addon-row');
   await p.click('.addon-row[data-id="anime"] .btn'); await p.waitForSelector('.toast');
   await p.goto(`http://127.0.0.1:${port}/#/settings/anime`); await p.reload(); await p.waitForSelector('#anime');
-  await p.evaluate(() => document.querySelector('#anime').classList.remove('collapsed'));
   await p.click('#anime button:has-text("Browse extensions")'); await p.waitForTimeout(3000); console.log('sheet:', (await p.$eval('.market-sheet', (e) => e.innerText).catch((e) => 'no sheet ' + e.message)).slice(0, 300)); await p.waitForSelector('.market-list .addon-row', { timeout: 10000 });
   console.log('seanime sources:', await p.$$eval('.market-list .addon-row', (e) => e.length), '| first:', (await p.$$eval('.market-list .addon-row b', (e) => e.slice(0, 5).map((x) => x.textContent))).join(' | '));
   console.log('langs:', (await p.$$eval('.market-sheet .chip-row:nth-of-type(2) .chip', (e) => e.map((x) => x.textContent))).join(' '));

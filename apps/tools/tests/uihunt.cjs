@@ -75,7 +75,7 @@ function hunt({ phone, rtl }) {
       const gap = Math.max(b.left - a.right, a.left - b.right); const ov = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
       const icons = bs[i].e.classList.contains('icon-btn') && bs[j].e.classList.contains('icon-btn'); if (ov > 4 && gap < (icons ? 1 : 4)) add("touching", bs[j].e, `in ${p.tagName.toLowerCase()}.${[...p.classList].join(".")} with ${desc(bs[i].e)} gap ${Math.round(gap)}`);
     }
-    const btns = es.filter((e) => e.tagName === 'BUTTON' && !e.classList.contains('icon-btn') && e.textContent.trim() && !e.closest('.chips, .chip-row, .folder-chips, .settings-tabs, [role=tablist], .seg, .bottom-nav, .nav-rail'));
+    const btns = es.filter((e) => e.tagName === 'BUTTON' && !e.classList.contains('icon-btn') && e.textContent.trim() && !e.closest('.chips, .chip-row, .folder-chips, [role=tablist], .seg, .bottom-nav, .nav-rail'));
     if (btns.length >= 2 && btns.length === es.length && /actions|btns|row|buttons/.test(p.className + ' ')) {
       const rs = btns.map((e) => e.getBoundingClientRect()); const sameLine = rs.every((r) => Math.abs(r.top - rs[0].top) < 8);
       if (sameLine) { const w = rs.map((r) => Math.round(r.width)); if (Math.max(...w) - Math.min(...w) > 3) add('unequal-buttons', p, w.join('/')); }
@@ -89,8 +89,8 @@ function hunt({ phone, rtl }) {
   await new Promise((r) => server.listen(PORT, r));
   const b = await chromium.launch(); let fails = 0; let allowedN = 0; const summary = {};
   for (const lang of LANGS) for (const dev of ['phone', 'pc']) {
-    // (The phone page shows every settings card at once; the computer shows one section at a time.)
-    const VIEWS_HERE = VIEWS.filter(([n]) => !n.startsWith('settings-') || dev === 'pc').map((v) => (v[0] === 'settings-general' || dev === 'pc' ? v : v)); if (dev === 'phone') VIEWS_HERE.push(['settings', '#/settings/general']);
+    // (Settings one section at a time, on a phone as on a computer.)
+    const VIEWS_HERE = VIEWS;
     const phone = dev === 'phone';
     const ctx = await b.newContext(phone ? { ...devices['Pixel 7'], viewport: { width: 412, height: 915 }, locale: lang } : { viewport: { width: 1280, height: 800 }, locale: lang });
     await ctx.route((u) => !/^https?:\/\/localhost[:/]/.test(u.href), (r) => r.abort()); // offline: nothing leaves the machine
@@ -102,8 +102,6 @@ function hunt({ phone, rtl }) {
       try {
         await p.evaluate((h) => { location.hash = h; }, hash); await p.waitForTimeout(700);
         if (act) await act(p); await p.waitForTimeout(250);
-        // Open every folded card of a settings view so its rows are measured too.
-        if (name.startsWith('settings-')) await p.evaluate(() => document.querySelectorAll('.settings-view .card.folded, .settings-view .card:not(.open)').forEach((c) => c.querySelector('.card-title, h3')?.click()));
         await p.waitForTimeout(150);
         const faults = await p.evaluate(hunt, { phone, rtl: lang === 'ar' });
         const seen = new Set();
