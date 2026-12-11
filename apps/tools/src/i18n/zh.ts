@@ -3624,6 +3624,7 @@ export const zh: Partial<Strings> = {
   capCopied: "正在复制到所选文件夹",
   capMakeGrid: "制作网格",
   capNothingNew: "没有新内容：这些片段已经保存过",
+  capKeepAlive: "正在截取",
   capSaveWhyAccess: "已无法写入该文件夹，请重新选择",
   capSaveWhyMissing: "文件已不存在",
   capSaveWhyUnknown: "文件夹未确认保存",

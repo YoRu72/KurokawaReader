@@ -3624,6 +3624,7 @@ export const ja: Partial<Strings> = {
   capCopied: "選んだフォルダーにコピーしています",
   capMakeGrid: "グリッドを作る",
   capNothingNew: "新しいものはありません：これらの場面は保存済みです",
+  capKeepAlive: "キャプチャを実行中",
   capSaveWhyAccess: "フォルダーに書き込めなくなりました。もう一度選んでください",
   capSaveWhyMissing: "ファイルがもうありません",
   capSaveWhyUnknown: "フォルダーで確認できませんでした",

@@ -76,6 +76,7 @@ const PHONE = ([lang, port, media, out, recipe, streaming]) => {
     filesMkdir: (o) => call('mkdir', o), filesRename: (o) => call('rename', o), filesList: async (o) => ({ items: await call('list', o) }),
     pickDir: async () => ({ dir: out }), clipsDir: async () => ({ dir: `${out}/Movies/KUROKAWACLIPS` }), openWith: async (o) => { window.__opened = o; }, mediaScan: async () => ({}),
     readText: async (o) => ({ text: atob(await call('read', o)) }),
+    captureKeepAlive: async (o) => { (window.__ka ||= []).push(o); },
   };
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }) }, PluginHeaders: [] };
   try { localStorage.setItem('kr.lang', lang); if (!sessionStorage.getItem('cap-init')) { sessionStorage.setItem('cap-init', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], navOrder: ['downloads'], playerWith: 'app', capture: { presets: [], last: recipe } })); localStorage.setItem('kt.player', JSON.stringify({ controlsTimeout: 30, bar: ['shot', 'capture'] })); } } catch { /* blank */ }
@@ -178,6 +179,7 @@ async function run(br, port, lang, kind) {
   ok(`${L}: the stills at the source's size (640×360)`, stills.every((f) => { const s = png(path.join(folder, f)); return s && s.w === 640 && s.h === 360; }));
   const gs = grid[0] ? jpgSize(path.join(folder, grid[0])) : null; ok(`${L}: the grid 1280 px wide, two columns of 640×360 shrunk, taller than one row`, gs && gs.w === 1280 && gs.h > 360, gs);
   ok(`${L}: nothing staged left (no .kt-part)`, !walk(out).some((f) => /kt-part/.test(f)), walk(out));
+  if (kind !== 'pc') { await p.waitForTimeout(300); const ka = await p.evaluate(() => window.__ka || []); ok(`${L}: kept going in the background while it ran (the phone's notification on, its title, then off)`, ka.some((x) => x.on && x.title && x.text && x.channel) && ka.length > 0 && ka[ka.length - 1].on === false, ka.slice(-3)); }
   const reopen = async (change) => {
     await p.evaluate(change); await p.goto(`http://127.0.0.1:${port}/`); await p.waitForSelector('.task-card', { timeout: 30000 }); await playCard(p);
     await p.waitForSelector('.kt-video', { timeout: 15000 }).catch(async () => { if (process.env.CAP_DEBUG) await p.screenshot({ path: path.join(process.env.CAP_DEBUG, 'reopen.png') }); });

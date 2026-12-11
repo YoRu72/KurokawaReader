@@ -3624,6 +3624,7 @@ export const ko: Partial<Strings> = {
   capCopied: "고른 폴더로 복사하는 중",
   capMakeGrid: "그리드 만들기",
   capNothingNew: "새로운 것이 없습니다: 이 장면들은 이미 저장되었습니다",
+  capKeepAlive: "캡처 진행 중",
   capSaveWhyAccess: "폴더에 더 이상 쓸 수 없습니다. 다시 선택하세요",
   capSaveWhyMissing: "파일이 더 이상 없습니다",
   capSaveWhyUnknown: "폴더에서 확인되지 않았습니다",

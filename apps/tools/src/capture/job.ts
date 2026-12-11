@@ -288,7 +288,24 @@ export async function sweepParts(io: CaptureIO = captureIO()): Promise<number> {
 const jobs: CaptureJob[] = []; const watchers = new Set<(all: CaptureJob[]) => void>(); let running: CaptureJob | null = null;
 export const captureJobs = (): CaptureJob[] => jobs.slice();
 export function onCaptureJobs(fn: (all: CaptureJob[]) => void): () => void { watchers.add(fn); return () => watchers.delete(fn); }
-const tell = () => { for (const w of watchers) w(jobs.slice()); };
+const tell = () => { for (const w of watchers) w(jobs.slice()); keepAlive(); };
+/* A phone: a foreground service while the queue has work (KtService.Capture), so a run goes on with the screen off or
+   in another app; its notification brought up to date once a second at most, gone with the last run. */
+let kaOn = false, kaAt = 0, kaTimer: ReturnType<typeof setTimeout> | null = null, kaChain: Promise<void> = Promise.resolve();
+type KeepAlive = { captureKeepAlive?(o: { on: boolean; title: string; text: string; pct: number; channel: string }): Promise<void> };
+function keepAlive(): void {
+  const busy = jobs.filter((j) => ['waiting', 'queued', 'running', 'paused'].includes(j.state)); const on = busy.length > 0;
+  if (!on && !kaOn) return;
+  if (on && kaOn && Date.now() - kaAt < 1000) { kaTimer ??= setTimeout(() => { kaTimer = null; keepAlive(); }, 1000); return; }
+  if (!on && kaTimer) { clearTimeout(kaTimer); kaTimer = null; }
+  kaAt = Date.now(); kaOn = on; const cur = busy.find((j) => j.state === 'running') ?? busy[0];
+  const text = cur ? cur.source.name + (busy.length > 1 ? ` (+${busy.length - 1})` : '') : ''; const pct = cur ? Math.round((cur.overall ?? 0) * 100) : 0;
+  kaChain = kaChain.then(async () => {
+    if (captureIO().kind !== 'android') return;
+    const pl = (await import('../native')).ktPlugin() as unknown as KeepAlive | null; if (!pl?.captureKeepAlive) return;
+    const { t } = await import('../i18n'); await pl.captureKeepAlive({ on, title: t('capKeepAlive'), text, pct, channel: t('capSection') });
+  }).catch(() => undefined);
+}
 let seq = 0;
 /** A run queued. `picks`/`gifs`: the ones chosen in the preview (else picked anew from the scan). */
 export type JobTask = (job: CaptureJob, c: Ctl) => Promise<JobResult>;

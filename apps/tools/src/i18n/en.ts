@@ -4702,6 +4702,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   capCopied: "Copying to the chosen folder",
   capMakeGrid: "Make a grid",
   capNothingNew: "Nothing new: these moments are already saved",
+  capKeepAlive: "Capture is working",
   capSaveWhyAccess: "the folder can no longer be written to — choose it again",
   capSaveWhyMissing: "the file is no longer there",
   capSaveWhyUnknown: "the folder did not confirm it",
