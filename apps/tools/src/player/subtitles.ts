@@ -25,6 +25,7 @@ import { cleanSubFps, subtitleFpsToMpvValue, validateSubtitleFps, formatSubtitle
 import type { MpvControl } from './mpv';
 import { sameSlot, type Slot } from './subSelect';
 import { computeAssBaseFactor, scaleForSize } from './assHeader';
+import { classLabels } from '../subs/releaseMatch';
 import { wantedSecond, secondRows, isPictureCodec, type SecondChoice, type SecondCand } from './secondSub';
 import type { PlayerSource } from './source';
 import { openMenu } from './menu/host';
@@ -901,7 +902,8 @@ export function subtitlesPart(c: SubsCtx) {
       // (mpv: the subtitles inside the file — every one it carries, text or picture.)
       const inFile = mpv ? mpv.tracks().filter((x) => x.type === 'sub' && !x.external) : [];
       // (Each row's marks: the file's default and forced flags, a track for the hard of hearing — S1/S3.)
-      const marks = (o: { default?: boolean; forced?: boolean; name?: string; title?: string }) => [o.default ? t('subMarkDefault') : '', o.forced || isForcedTrack({ id: '', ...o }) ? t('subMarkForced') : '', isSdhTrack(o) ? t('subMarkSdh') : ''].filter(Boolean);
+      // (S4: the classification labels — releaseMatch.ts classLabels, Harbor's —, after the file's default flag.)
+      const marks = (o: { default?: boolean; forced?: boolean; name?: string; title?: string; id?: string | number }) => [o.default ? t('subMarkDefault') : '', ...classLabels({ hearingImpaired: isSdhTrack(o), forced: !!o.forced || isForcedTrack({ ...o, id: '' }), machineTranslated: String(o.id ?? '').includes('→') }, t, 'compact').map((x) => x.label)].filter(Boolean);
       if (inFile.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsInVideo')), ...inFile.map((x) => { const ln = langName(x.lang); return subRow({ k: 'mpv', id: x.id }, ln || x.title || `#${localDigits(x.id)}`, [(x.codec ?? '').toUpperCase(), (x.lang ?? '').toLowerCase(), ln ? x.title : ''].filter(Boolean).join(' · '), marks(x), isPictureCodec(x.codec)); }));
       if (tracks.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsAdded')), ...tracks.map((tr) => { const lg = tr.lang ?? langOfTrack(tr); const ln = langName(lg); return subRow({ k: 'page', id: tr.id }, ln || tr.name, [tr.fmt.toUpperCase(), (lg ?? '').toLowerCase(), ln ? tr.name : ''].filter(Boolean).join(' · '), marks(tr)); }));
       list.replaceChildren(...rows); hint.hidden = !!rows.length && !hintOpen;

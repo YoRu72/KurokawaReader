@@ -33,5 +33,5 @@ const sub = fs.readFileSync(path.join(SRC, 'player/subtitles.ts'), 'utf8'); cons
 ok('drawn: stripSdhCue in drawSubs, gated by sdhFilterAllowed', /hideSdh && sdhFilterAllowed\(/.test(sub) && /stripSdhCue\(x\.text\)/.test(sub));
 ok('off by default', /hideSdh: false/.test(prefs));
 ok('mpv: sub-filter-sdh (gated), sub-filter-sdh-harder never', /\['sub-filter-sdh', o\.sdh\]/.test(st) && /\['sub-filter-sdh-harder', false\]/.test(st) && /mpvSdhAllowed\(\)/.test(sub));
-for (const l of ['en', 'ar', 'ja', 'ko', 'zh']) { const t = fs.readFileSync(path.join(SRC, `i18n/${l}.ts`), 'utf8'); ok(`${l}: the switch and the SDH mark named`, /\bsubHideSdh:/.test(t) && /\bsubHideSdhHint:/.test(t) && /\bsubMarkSdh:/.test(t)); }
+for (const l of ['en', 'ar', 'ja', 'ko', 'zh']) { const t = fs.readFileSync(path.join(SRC, `i18n/${l}.ts`), 'utf8'); ok(`${l}: the switch and the HI label named`, /\bsubHideSdh:/.test(t) && /\bsubHideSdhHint:/.test(t) && /\bclsHIShort:/.test(t)); }
 console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
