@@ -76,6 +76,11 @@ fn ensure_window(app: &AppHandle, w: f64, h: f64, x: f64, y: f64) -> Result<taur
     {
         b = b.transparent(true);
     }
+    // (The same WebView2 arguments as the main window's, or WebView2 refuses a second window of the profile.)
+    #[cfg(windows)]
+    if let Some(args) = crate::main_browser_args() {
+        b = b.additional_browser_args(&args);
+    }
     b.build().map_err(|e| e.to_string())
 }
 
