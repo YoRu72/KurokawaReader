@@ -30,11 +30,11 @@ ok('tiers: an error and a picture subtitle said as such', ph({ ok: false, kind: 
 ok('pill: +300 ms / −50 ms / 0 ms', T.offsetText(0.3) === '+300 ms' && T.offsetText(-0.05) === '−50 ms' && T.offsetText(0) === '0 ms');
 // ---- looks
 const now = { subBackground: 'shadow', subFont: '', subSize: 90, subColor: '#FFFFFF', subOutline: '#000000', subOutlineWidth: 2, subPos: 100, subBgOpacity: 60 };
-const snap = L.snapshot(now, { align: 'center', assStyle: 'own', spacing: 0 });
+const snap = L.snapshot(now, { align: 'center', assMode: 'no', spacing: 0 });
 ok('three seeds; the English seed matches the default look (colours read in any case)', L.SEED_LOOKS.length === 3 && L.matches(L.SEED_LOOKS[0], snap) && !L.matches(L.SEED_LOOKS[1], snap));
 ok('no yellow among the seeds', L.SEED_LOOKS.every((l) => !/^#ff(e|d|c)/i.test(l.values.color)));
 let r = L.addLook(L.SEED_LOOKS, ' Mine ', { ...snap, size: 150 }); ok('a look saved after the others, named', r.list.length === 4 && r.list[3].name === 'Mine' && r.list[3].values.size === 150);
-const pa = L.patchOf(r.list[3].values); ok('a look split into the prefs and the subtitle prefs', pa.prefs.subSize === 150 && pa.sub.align === 'center' && pa.sub.assStyle === 'own');
+const pa = L.patchOf(r.list[3].values); ok('a look split into the prefs and the subtitle prefs', pa.prefs.subSize === 150 && pa.sub.align === 'center' && pa.sub.assMode === 'no');
 let list = L.overwriteLook(r.list, r.id, { ...snap, size: 200 }); ok('overwritten', list[3].values.size === 200);
 list = L.removeLook(list, r.id); ok('deleted', list.length === 3);
 let many = []; for (let i = 0; i < 14; i++) many = L.addLook(many, 'L' + i, snap).list; ok('twelve at most (the oldest let go)', many.length === 12 && many[0].name === 'L2');

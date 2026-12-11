@@ -54,7 +54,6 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
     if (pc && !win && PC_WINDOWS_ROWS.includes(k)) continue;
     if (k === 'hwdec') rows.push(row(k, t('decHwdec'), pickButton(t('decHwdec'), HWDEC_CHOICES[plat].map((v) => [v, hwLabel[v]] as [Hwdec, string]), hw, (v) => set({ hwdec: v }), t('close')), t(pc ? 'decHwdecHintPc' : 'decHwdecHintPhone')));
     else if (k === 'decodeRetrySw') rows.push(toggle(k, t('decRetrySw'), d.decodeRetrySw, (v) => set({ decodeRetrySw: v }), t('decRetrySwHint')));
-    else if (k === 'mpvAssPlain') rows.push(row(k, t('decAss'), pickButton(t('decAss'), [['authored', t('decAssAuthored')], ['plain', t('decAssPlain')]], d.mpvAssPlain ? 'plain' : 'authored', (v) => set({ mpvAssPlain: v === 'plain' }), t('close')), t('decAssHint')));
     else if (k === 'mpvAssRes') rows.push(row(k, t('decAssRes'), pickButton(t('decAssRes'), [['screen', t('decAssResScreen')], ['video', t('decAssResVideo')]], d.mpvAssRes, (v) => set({ mpvAssRes: v as 'screen' | 'video' }), t('close')), t('decAssResHint')));
     else if (k === 'mpvAssScale') rows.push(toggle(k, t('decAssScale'), d.mpvAssScale, (v) => set({ mpvAssScale: v }), t('decAssScaleHint')));
     else if (k === 'gpuNext') rows.push(row(k, t('decRenderer'), pickButton(t('decRenderer'), [['default', t('decRendererDefault')], ['next', t('decRendererNext')]], d.gpuNext ? 'next' : 'default', (v) => set({ gpuNext: v === 'next' }), t('close')), t('decRendererHint')));

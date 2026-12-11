@@ -4,7 +4,7 @@
 // attachment — the open options keep the ASS track's own fonts (no style override), the track's head is read, its
 // fonts reported (found in the video / missing), the found ones put in mpv's fonts folder and the renderer rebuilt
 // once; «Fonts for this subtitle: 1 found of 2 used» and «Details» in the subtitle settings, with the hint saying why a
-// new font does not show on a styled track; a font change with «In styled subtitles too» off writes no override, with
+// new font does not show on a styled track; a font change with «Use my style» off writes no override, with
 // it on writes FontName=…, the rebuild always last and the track untouched; the fonts folder copied AFTER the open →
 // one rebuild after the copy finished; an SRT track → the font written and rebuilt, no report; a font added to the app
 // while playing is put in mpv's folder BEFORE its family is written; reopened with the switch on → the override in the
@@ -30,7 +30,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
     const E = await load('player/subEngine.ts');
     const o1 = E.fontOpenOptions('Caladea', DIR, false), o2 = E.fontOpenOptions('Caladea', DIR, true);
     ok('open, switch off: folder + family, no style override (the ASS keeps its fonts)', o1['sub-fonts-dir'] === DIR && o1['sub-font'] === 'Caladea' && o1['sub-ass-style-overrides'] === 'Encoding=-1', o1);
-    ok('open, «In styled subtitles too» on: every style takes the font (FontName=…)', o2['sub-ass-style-overrides'] === 'Encoding=-1,FontName=Caladea', o2);
+    ok('open, «Use my style»: every style takes the font (FontName=…)', o2['sub-ass-style-overrides'] === 'Encoding=-1,FontName=Caladea', o2);
     // (Each line in the direction of its first strong letter: libass does that only with Encoding -1 — the override for
     // every track, our own generated ASS, and the page's renderer / the burn by rewriting the styles.)
     const RA = await load('player/runAss.ts');
@@ -131,12 +131,13 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const iF = c.findIndex((x) => x[1] === 'sub-font' && x[2] === 'Caladea'); const iO = c.findIndex((x) => x[1] === 'sub-ass-style-overrides'); const iD = c.findIndex((x, i) => i > iF && x[1] === 'sub-fonts-dir');
   ok('ASS track, switch off: sub-font = the real family, no font override (Encoding=-1 only), rebuilt last', iF >= 0 && iO > iF && c[iO][2] === 'Encoding=-1' && iD > iO, c);
   ok('…the track untouched', !c.some((x) => x[1] === 'sid'), c);
-  // 5. «In styled subtitles too» on
+  // 5. «Use my style» (S10: styled subtitles' third way, under More)
   await settings(); await clear();
-  await p.evaluate(() => { const sw = [...document.querySelectorAll('.sheet .switch-row')].find((r) => /In styled subtitles too/.test(r.textContent))?.querySelector('input'); sw.click(); }); await p.waitForTimeout(700);
+  await p.evaluate(() => document.querySelector('.sheet .kt-subtab[data-tab="misc"]').click()); await p.waitForSelector('.sheet .kt-assmode-choice[data-mode="force"]', { timeout: 5000 });
+  await p.evaluate(() => document.querySelector('.sheet .kt-assmode-choice[data-mode="force"]').click()); await p.waitForTimeout(700);
   c = (await calls()).filter((x) => x[0] === 'set'); const jO = c.findIndex((x) => x[1] === 'sub-ass-style-overrides' && x[2] === 'Encoding=-1,FontName=Caladea'); const jD = c.findIndex((x, i) => i > jO && x[1] === 'sub-fonts-dir');
-  ok('switch on: FontName=Caladea written, then the rebuild', jO >= 0 && jD > jO, c);
-  ok('…the hint gone', !(await vis('.kt-font-why')));
+  ok('«Use my style»: sub-ass-override force and FontName=Caladea written, then the rebuild', jO >= 0 && jD > jO && c.some((x) => x[1] === 'sub-ass-override' && x[2] === 'force'), c);
+  await settings(); ok('…the hint gone', !(await vis('.kt-font-why')));
   // 6. an SRT track (mpv's own) chosen, the font changed
   await p.evaluate(() => { window.__emit('mpv', { prop: 'sid', value: 2 }); }); await p.waitForTimeout(300); await settings(); await clear();
   ok('SRT track: no fonts report, no hint', !(await vis('.kt-fontdiag-text')) && !(await vis('.kt-font-why')));
