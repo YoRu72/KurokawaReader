@@ -7,10 +7,10 @@
 // lines (KtMpv's log observer — errors and libass's «fontselect» lines — heard on the plugin's «mpv» event).
 //
 //   node tests/drive/mpvandroid.mjs --out <dir> --dir <the media folder on the phone> --fonts <mkfonts.mjs's folder here>
-//   KT_PW_DIR: a folder whose node_modules has playwright-core. Writes <out>/results.json, summary.md, the pictures,
+//   Node 22 (its WebSocket: raw CDP on the page's own target — a web view refuses Playwright's browser-wide attach,
+//   «Browser context management is not supported»). Writes <out>/results.json, summary.md, the pictures,
 //   mpv.log (mpv's lines as the page heard them), drive.log. Exit 1 when a required step failed.
 import { spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -19,8 +19,6 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, all) => (
 const OUT = path.resolve(args.out || 'androdrive-out'); fs.mkdirSync(OUT, { recursive: true });
 const DIR = args.dir || '/sdcard/Download/ktdrive'; const FONTS = args.fonts ? path.resolve(args.fonts) : '';
 const PKG = 'app.kurokawa.tools';
-const require = createRequire(path.join(path.resolve(process.env.KT_PW_DIR || '.'), 'x.js'));
-const { chromium } = require('playwright-core');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (s) => { console.log(s); fs.appendFileSync(path.join(OUT, 'drive.log'), s + '\n'); };
 
@@ -86,7 +84,55 @@ async function shot(name, regions = {}, crop = null) {
 }
 
 // ---- the app and its page over CDP ----
-let browser = null; let page = null; let errors = []; let launches = 0;
+/** The page's own DevTools target over a WebSocket: evaluate, wait, reload — the little the drive needs. */
+class CdpPage {
+  static async open(port) {
+    const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+    const t = list.find((x) => x.type === 'page' && /^https?:\/\/localhost/.test(x.url)); if (!t) throw new Error('targets: ' + list.map((x) => `${x.type} ${x.url}`).join(', '));
+    const url = `ws://127.0.0.1:${port}/devtools/page/${t.id}`;
+    const p = new CdpPage(); await p.connect(url); return p;
+  }
+  connect(url) {
+    this.n = 0; this.wait = new Map(); this.onError = null; this.href = '';
+    return new Promise((res, rej) => {
+      const ws = new WebSocket(url); this.ws = ws;
+      ws.onopen = async () => { try { await this.send('Runtime.enable'); await this.send('Page.enable').catch(() => {}); res(); } catch (e) { rej(e); } };
+      ws.onerror = (e) => rej(new Error('CDP socket: ' + (e.message || 'error')));
+      ws.onclose = () => { for (const [, w] of this.wait) w.rej(new Error('CDP socket closed')); this.wait.clear(); this.closed = true; };
+      ws.onmessage = (m) => {
+        const j = JSON.parse(String(m.data));
+        if (j.id && this.wait.has(j.id)) { const w = this.wait.get(j.id); this.wait.delete(j.id); if (j.error) w.rej(new Error(`${w.method}: ${j.error.message}`)); else w.res(j.result); return; }
+        if (j.method === 'Runtime.exceptionThrown') this.onError?.('pageerror: ' + (j.params.exceptionDetails.exception?.description || j.params.exceptionDetails.text));
+        else if (j.method === 'Runtime.consoleAPICalled' && j.params.type === 'error') this.onError?.('error: ' + j.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
+      };
+    });
+  }
+  send(method, params = {}, ms = 60000) {
+    if (this.closed) return Promise.reject(new Error('CDP socket closed'));
+    const id = ++this.n; this.ws.send(JSON.stringify({ id, method, params }));
+    return new Promise((res, rej) => { const t = setTimeout(() => { this.wait.delete(id); rej(new Error(method + ' timed out')); }, ms); this.wait.set(id, { method, res: (v) => { clearTimeout(t); res(v); }, rej: (e) => { clearTimeout(t); rej(e); } }); });
+  }
+  async evaluate(fn, arg) {
+    const r = await this.send('Runtime.evaluate', { expression: `(${fn})(${arg === undefined ? '' : JSON.stringify(arg)})`, awaitPromise: true, returnByValue: true, userGesture: true });
+    if (r.exceptionDetails) throw new Error('evaluate: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text).split('\n')[0]);
+    return r.result.value;
+  }
+  async waitForFunction(fn, arg, o = {}) {
+    const t0 = Date.now(); const ms = o.timeout ?? 30000;
+    for (;;) { let v = null; try { v = await this.evaluate(fn, arg ?? undefined); } catch { /* the page between two loads */ } if (v) return v; if (Date.now() - t0 > ms) throw new Error(`waited ${ms} ms for ${String(fn).slice(0, 120)}`); await sleep(250); }
+  }
+  waitForSelector(sel, o = {}) { return this.waitForFunction((s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }, sel, o); }
+  has(sel) { return this.evaluate((s) => !!document.querySelector(s), sel); }
+  async reload() { await this.send('Page.reload', {}).catch(() => this.evaluate(() => location.reload())); await sleep(1500); }
+  /** Files given to an <input type=file> as a person's choice would: a DataTransfer's files, then «change». */
+  setInputFiles(sel, files) {
+    return this.evaluate(([s, fs]) => { const inp = document.querySelector(s); if (!inp) return false; const dt = new DataTransfer();
+      for (const f of fs) { const b = Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0)); dt.items.add(new File([b], f.name, { type: f.type })); }
+      inp.files = dt.files; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); return true; }, [sel, files]);
+  }
+}
+
+let page = null; let errors = []; let launches = 0;
 const MPVLOG = [];
 async function connect() {
   let pid = ''; for (let i = 0; i < 80 && !pid; i++) { pid = sh(`pidof ${PKG}`).split(/\s+/)[0] || ''; if (!pid) await sleep(500); }
@@ -95,15 +141,11 @@ async function connect() {
   for (let i = 0; i < 80 && !sock; i++) { const m = sh('cat /proc/net/unix').match(new RegExp(`@(webview_devtools_remote_${pid})\\b`)); if (m) sock = m[1]; else await sleep(500); }
   must(sock, `no DevTools socket for pid ${pid} (a debug build opens one): ${sh('cat /proc/net/unix').split('\n').filter((l) => /devtools/.test(l)).join(' | ').slice(0, 300)}`);
   adb('forward', '--remove', 'tcp:9222'); adb('forward', 'tcp:9222', `localabstract:${sock}`);
-  browser = null; let last = null;
-  for (let i = 0; i < 40 && !browser; i++) { try { browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 10000 }); } catch (e) { last = e; await sleep(750); } }
-  must(browser, 'connectOverCDP: ' + (last && last.message));
-  page = null;
-  for (let i = 0; i < 60 && !page; i++) { for (const c of browser.contexts()) for (const p of c.pages()) if (/^https?:\/\/localhost/.test(p.url()) && !page) page = p; if (!page) await sleep(500); }
-  must(page, 'no app page among ' + browser.contexts().flatMap((c) => c.pages().map((p) => p.url())).join(', '));
+  page = null; let last = null;
+  for (let i = 0; i < 60 && !page; i++) { try { page = await CdpPage.open(9222); } catch (e) { last = e; await sleep(750); } }
+  must(page, 'no app page over CDP: ' + (last && last.message));
   errors = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.type()}: ${m.text()}`.slice(0, 400)); });
-  page.on('pageerror', (e) => errors.push('pageerror: ' + String(e.message || e).slice(0, 400)));
+  page.onError = (t) => errors.push(t.slice(0, 400));
   await page.waitForFunction(() => !!window.Capacitor && !!document.querySelector('.bottom-nav, .nav-rail, .fr-start'), null, { timeout: 90000 });
   await hook();
   return pid;
@@ -133,21 +175,21 @@ async function launch(label) {
   sh(`am start -W -n ${PKG}/.MainActivity`, 60000);
   const pid = await connect();
   await sleep(1500);
-  if (await page.$('.fr-start')) {
+  if (await page.has('.fr-start')) {
     if (launches === 1) await shot('first-run').catch(() => {});
     await calibrate().catch(() => {});
     await tapSel('.fr-start').catch(() => ev(() => document.querySelector('.fr-start')?.click()));
     await sleep(900);
   }
   await ev(() => localStorage.setItem('kt.firstrun.done', String(Date.now())));
-  log(`   launched (${label}): pid ${pid}, ${page.url()}`);
+  log(`   launched (${label}): pid ${pid}, ${await ev(() => location.href)}`);
   return pid;
 }
 async function settings(lang = 'en', extra = {}) {
   await ev(([l, x]) => { localStorage.setItem('kr.lang', l); localStorage.setItem('kt.update.lastCheck', String(Date.now())); const s = JSON.parse(localStorage.getItem('kt.settings') || '{}'); s.playerWith = 'app'; s.addons = Array.from(new Set((s.addons || []).concat('player'))); Object.assign(s, x); localStorage.setItem('kt.settings', JSON.stringify(s)); }, [lang, extra]);
 }
 async function reload() {
-  await page.reload({ waitUntil: 'load', timeout: 60000 }).catch(() => {});
+  await page.reload();
   await page.waitForFunction(() => !!window.Capacitor && !!document.querySelector('.bottom-nav, .nav-rail'), null, { timeout: 60000 });
   await hook(); await sleep(1200);
 }
@@ -258,7 +300,7 @@ async function main() {
     const s = await shot('home', { all: { x: 0, y: 0, w: cal.w, h: cal.h } });
     const nav = await ev(() => [...document.querySelectorAll('.bottom-nav .nav-label, .nav-rail .nav-label')].map((e) => e.textContent.trim()).filter(Boolean));
     must(nav.length >= 3, 'no navigation on the home screen: ' + JSON.stringify(nav)); must(picture(s.regions.all), 'the screen is flat');
-    return { shot: s.file, note: `${page.url()}; navigation ${nav.join(' · ')}; screen ${s.w}×${s.h}, dpr ${cal.dpr}` };
+    return { shot: s.file, note: `${await ev(() => location.href)}; navigation ${nav.join(' · ')}; screen ${s.w}×${s.h}, dpr ${cal.dpr}` };
   });
   if (!page) return;
   await step('1b mpv in the APK (mpvAvailable: bundled)', async () => {
@@ -410,7 +452,7 @@ async function main() {
     return { shot: s.file, note: `time-pos ${t.toFixed(2)}; ${brief(s.regions.centre)}` };
   });
   await step('13c the app stopped and started again → home, then the video plays', async () => {
-    sh(`am force-stop ${PKG}`); await sleep(1500); browser = null; page = null; cal = null;
+    sh(`am force-stop ${PKG}`); await sleep(1500); page = null; cal = null;
     await launch('restart'); await sleep(1000); const s0 = await shot('restarted-home');
     const t = await openVideo(); await hideControls(); const pr = await pictureRect(); const s = await shot('restarted-playing', { centre: inner(pr, 0.5) });
     must(picture(s.regions.centre), 'flat picture: ' + brief(s.regions.centre)); await closePlayer();
@@ -464,8 +506,7 @@ async function fonts() {
   };
   const addFile = async (file) => {
     await takeToasts();
-    const inp = (await page.$('[data-row="fontdir"] ~ input[type=file]')) || (await page.$('input[type=file][accept*=".woff2"]')); must(inp, 'no «Add font files…» input on the page');
-    await inp.setInputFiles({ name: path.basename(file), mimeType: 'font/ttf', buffer: fs.readFileSync(file) });
+    const ok = await page.setInputFiles('input[type=file][accept*=".woff2"]', [{ name: path.basename(file), type: 'font/ttf', b64: fs.readFileSync(file).toString('base64') }]); must(ok, 'no «Add font files…» input on the page');
     await until(async () => (await ev(() => (window.__toasts || []).length)) > 0, 12000); await sleep(800);
     return takeToasts();
   };

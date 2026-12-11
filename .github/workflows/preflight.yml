@@ -466,18 +466,16 @@ jobs:
       - uses: actions/download-artifact@v4
         if: inputs.androdrive_apk_run != ''
         with: { name: KurokawaTools-android-test, path: '${{ runner.temp }}/apk', run-id: '${{ inputs.androdrive_apk_run }}', github-token: '${{ github.token }}' }
-      - name: Playwright (the CDP client only) and KVM for the emulator
+      # (The driver speaks CDP itself — Node 22's WebSocket —: nothing to install but the emulator's access to KVM.)
+      - name: KVM for the emulator
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null
-          for i in 1 2 3; do npm install --no-audit --no-fund playwright-core@1.64.1 >/dev/null && break; sleep 15; done
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Drive (emulator)
         id: drive
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
-        env: { KT_PW_DIR: '${{ runner.temp }}/pw' }
         with:
           api-level: 34
           target: google_apis
