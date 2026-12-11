@@ -98,7 +98,8 @@ export function openPlayer(src: PlayerSource): void {
   // (The end — the next episode's card or a film's post-play screen: nextHost.ts —; the skip button: skipHost.ts.
   // Both made once the player's root exists.)
   let nextH: NextHost | null = null; let skipH: SkipHost | null = null; let pauseOv: PauseOverlay | null = null;
-  let sourcesAsked = false; const preLead = Math.min(30_000, Math.max(10_000, (Number(getSettings().streamPick?.streamAutoPlayTimeoutSeconds ?? 3) || 0) * 1000)) / 1000;
+  // (src/streams/preload.ts leadMs: streaming through debrid, 90 s before the end so the next episode's links are prepared in time.)
+  let sourcesAsked = false; const preLead = (getSettings().addons.includes('debrid') && getSettings().streamPick?.streamDebridCached !== false ? 90_000 : Math.min(30_000, Math.max(10_000, (Number(getSettings().streamPick?.streamAutoPlayTimeoutSeconds ?? 3) || 0) * 1000))) / 1000;
   // (Everything the player hangs on the window or the document is taken off in one place when it closes.)
   const offs: (() => void)[] = []; const listen = <K extends string>(target: EventTarget, type: K, fn: (e: never) => void, opts?: AddEventListenerOptions) => { target.addEventListener(type, fn as EventListener, opts); offs.push(() => target.removeEventListener(type, fn as EventListener, opts)); };
   // ---- state
