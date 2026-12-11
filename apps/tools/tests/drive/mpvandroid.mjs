@@ -397,16 +397,16 @@ async function main() {
 
   // 9. a frame saved with the camera button
   await step('9 save a frame (the row\'s camera, real tap) → a picture under Pictures/Kurokawa', async () => {
-    const before = new Set(sh('ls /sdcard/Pictures/Kurokawa 2>/dev/null').split(/\s+/).filter(Boolean));
+    const pics = () => sh('find /sdcard/Pictures/Kurokawa -type f 2>/dev/null').split('\n').filter(Boolean); const before = new Set(pics());
     await showControls(); await tapSel('.kt-player .kt-row.buttons [data-tool="shot"]');
-    const got = await until(() => { const now = sh('ls /sdcard/Pictures/Kurokawa 2>/dev/null').split(/\s+/).filter(Boolean); const n = now.filter((f) => !before.has(f)); return n.length ? n : null; }, 15000);
+    const got = await until(() => { const n = pics().filter((f) => !before.has(f)); return n.length ? n : null; }, 15000);
     const s = await shot('frame-saved'); const toasts = await takeToasts();
     must(got, 'no new file in /sdcard/Pictures/Kurokawa; toasts ' + JSON.stringify(toasts));
-    const f = got[0]; adb('pull', `/sdcard/Pictures/Kurokawa/${f}`, path.join(OUT, 'saved-frame' + path.extname(f)));
+    const f = got[0]; adb('pull', f, path.join(OUT, 'saved-frame' + path.extname(f)));
     const size = fs.statSync(path.join(OUT, 'saved-frame' + path.extname(f))).size; must(size > 2000, 'tiny file ' + size);
     // (The sheet the camera may open, closed: Back.)
     if (await ev(() => !!document.querySelector('.sheet'))) { key(4); await sleep(800); }
-    return { shot: `${s.file}, saved-frame${path.extname(f)}`, note: `/sdcard/Pictures/Kurokawa/${f} (${size} bytes); toasts ${JSON.stringify(toasts)}` };
+    return { shot: `${s.file}, saved-frame${path.extname(f)}`, note: `${f} (${size} bytes); toasts ${JSON.stringify(toasts)}` };
   });
 
   // 10. the floating window
