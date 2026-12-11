@@ -275,7 +275,9 @@ export function mpvVideo(url: string, opts: { /** In a box of the page (Capture'
   else if (opts.box) {
     // (Let go when the player takes mpv: its events no longer ours, nothing sent, mpv not closed under the player.)
     let taken = false; const release = () => { if (closed) return; closed = true; taken = true; if (liveBox === release) liveBox = null; sub?.remove(); rects?.stop(); rects = null; window.clearInterval(watch); watch = 0; paused = true; fire('pause'); fire('kt-mpv-taken'); };
-    liveBox = release; const close0 = control.close; control.close = () => { if (liveBox === release) liveBox = null; return taken ? Promise.resolve() : close0(); };
+    // (The page left — reloaded, closed —: mpv let go with it, or its window would stay over the next page.)
+    const gone = () => { void control.close(); }; window.addEventListener('pagehide', gone);
+    liveBox = release; const close0 = control.close; control.close = () => { window.removeEventListener('pagehide', gone); if (liveBox === release) liveBox = null; return taken ? Promise.resolve() : close0(); };
   }
   const planned = pc?.shaderPlan ? pc.shaderPlan().catch(() => null) : Promise.resolve(null);
   void (opts.before ? opts.before().catch(() => ({})) : Promise.resolve({})).then(async (fonts) => p.mpvOpen({ url, options: { ...o, ...fonts }, ...moreOf(await planned) })).then(async () => {
