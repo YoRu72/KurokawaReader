@@ -161,6 +161,16 @@ fn fit_work_area(w: &tauri::WebviewWindow) {
 /// The page's bridge (../../bridge.js), injected as the window's initialization script.
 const BRIDGE_JS: &str = include_str!("../../bridge.js");
 
+/// (Windows) The main window's WebView2 arguments when WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS is set (wry's defaults with
+/// them after): a later window of the same profile must ask for the very same ones, or WebView2 refuses to make it
+/// (0x8007139F) — mpvwin/pip.rs's floating window.
+#[cfg(windows)]
+pub fn main_browser_args() -> Option<String> {
+    let extra = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok()?;
+    let extra = extra.trim();
+    if extra.is_empty() { None } else { Some(format!("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection {}", extra)) }
+}
+
 fn main() {
     // (Start-up timing: counted from here.)
     boot::mark_start();
@@ -569,10 +579,8 @@ fn main() {
             // (WebView2's own WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS — e.g. tests/drive/mpvwin.mjs's remote debugging — is
             // dropped once wry passes its arguments: added after wry's defaults here. Unset, nothing changes.)
             #[cfg(windows)]
-            if let Ok(extra) = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") {
-                if !extra.trim().is_empty() {
-                    b = b.additional_browser_args(&format!("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection {}", extra.trim()));
-                }
+            if let Some(args) = main_browser_args() {
+                b = b.additional_browser_args(&args);
             }
             #[cfg(not(target_os = "macos"))]
             {
