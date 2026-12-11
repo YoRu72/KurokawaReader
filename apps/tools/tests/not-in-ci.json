@@ -75,6 +75,11 @@
       "name": "uiplayerwalk.cjs",
       "reason": "UIHUNT2: the player's surfaces walked with the hunt kinds (args: p412|pc en|ar --long --part top|tools|more, ~90 s each). Not in the release chain yet: findings are still open (see /home/claude/briefs/UIHUNT2-findings.md); the same holds for the hunt mode of sizewalk.cjs (<p320|p360|p412|land|pc> <en|ar> --theme dark|light --hunt --long --slice k/4), kept out of the chain until it reaches 0. Move both into RELEASE_CHAIN when they pass.",
       "run": false
+    },
+    {
+      "name": "capturebench.cjs",
+      "reason": "A benchmark, not a pass/fail check of the app: Capture's speed on this machine's own ffmpeg over a made-up 360 s 1080p clip; needs ffmpeg with libx264 and takes minutes. Run by hand when Capture's work changes.",
+      "run": false
     }
   ]
 }
