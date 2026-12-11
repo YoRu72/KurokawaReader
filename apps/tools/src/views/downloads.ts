@@ -86,6 +86,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     row('chart', t('dlStats'), () => statsSheet(tasks));
     row('history', t('trashTitle'), () => void import('./trash').then((m) => m.trashSheet()));
     if (getSettings().addons.includes('debrid')) row('cloud', t('cloud'), () => void import('./cloud').then((m) => m.cloudSheet()));
+    row('bell', t('autoMgrTitle'), () => void import('./autoManager').then((m) => m.openAutoManager()));
     row('settings', t('settings'), () => navigate('/settings'));
   };
   // (The app's browser, opened straight away — no address needed: a site's downloads caught as they start.)

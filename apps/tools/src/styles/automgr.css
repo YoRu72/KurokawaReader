@@ -1,0 +1,24 @@
+/* «New episodes» (src/views/autoManager.ts): one row per series — cover, title, status, choices, Stop. Theme colours
+   only; logical properties, so right-to-left mirrors; tap targets 48 px. */
+.auto-mgr .auto-head { display: flex; justify-content: flex-end; margin-block: 4px 8px; }
+.auto-mgr .auto-check, .auto-mgr .auto-add .btn { min-height: 48px; display: inline-flex; align-items: center; gap: 8px; }
+.auto-mgr .auto-add { display: flex; gap: 8px; align-items: center; margin-block-end: 8px; }
+.auto-mgr .auto-search { flex: 1; min-width: 0; min-height: 48px; }
+.auto-mgr .auto-found:not(:empty) { display: grid; gap: 4px; margin-block-end: 12px; padding-block-end: 8px; border-block-end: 1px solid var(--md-outline-variant); }
+.auto-mgr .auto-hit { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+.auto-mgr .auto-hit .grow { display: grid; min-width: 0; }
+.auto-mgr .auto-hit .btn { min-width: 48px; min-height: 48px; justify-content: center; }
+.auto-mgr .auto-list { display: grid; gap: 4px; }
+.auto-mgr .auto-row { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; padding-block: 10px; border-block-end: 1px solid var(--md-outline-variant); }
+.auto-mgr .auto-row:last-child { border-block-end: 0; }
+.auto-mgr .auto-cover { inline-size: 56px; block-size: 84px; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); display: grid; place-items: center; cursor: pointer; }
+.auto-mgr .auto-cover.small { inline-size: 36px; block-size: 54px; border-radius: 6px; flex: none; }
+.auto-mgr .auto-cover img { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
+.auto-mgr .auto-body { display: grid; gap: 4px; min-width: 0; }
+.auto-mgr .auto-title { display: grid; justify-items: start; gap: 2px; min-height: 48px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.auto-mgr .auto-title b { overflow-wrap: anywhere; }
+.auto-mgr .auto-status { line-height: 1.4; }
+.auto-mgr .auto-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.auto-mgr .auto-picks > button { min-height: 48px; }
+.auto-mgr .auto-stop { min-height: 48px; min-width: 48px; color: var(--md-error); }
+@media (max-width: 420px) { .auto-mgr .auto-row { grid-template-columns: auto 1fr; } .auto-mgr .auto-stop { grid-column: 2; justify-self: start; } .auto-mgr .auto-add .btn span, .auto-mgr .auto-add .btn { white-space: nowrap; } }
