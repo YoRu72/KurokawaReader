@@ -392,6 +392,10 @@ async function display() {
 // «fontselect: (family, weight, italic) -> file or PostScript name, index, PostScript name» — in mpv's log, which the shell
 // writes to the app's data folder and which each new player starts afresh: read while that player is open.)
 const MPVFONTS = path.join(os.tmpdir(), 'kurokawa-clip', 'mpvfonts');
+/** The default subtitle family on a fresh runner (fontResolve.ts UTHMAN_SUB_FONT: Uthman, its Latin from the app's set). */
+const DEFAULT_FAM = 'KFGQPC Uthman Taha Naskh';
+/** The paused moment every pixel proof is taken at. */
+const PIX_T = 5;
 const mpvLogNow = () => { try { return fs.readFileSync(path.join(process.env.APPDATA || '', 'app.kurokawa.tools', 'mpv.log'), 'utf8'); } catch { return ''; } };
 const mpvFontFiles = () => { try { return fs.readdirSync(MPVFONTS).sort(); } catch { return []; } };
 const psOf = (fam) => fam.replace(/[^A-Za-z0-9]/g, '');
@@ -448,6 +452,38 @@ async function fontsPhase(exe, dir) {
   // (libass's choice for `fam`, waited for: the line whose PostScript name is the test font's.)
   const drawnIn = async (fam) => { const ps = psOf(fam); const ok = await until(() => selectLines(mpvLogNow(), fam).some((l) => l.includes(ps)), 15000); const lines = selectLines(mpvLogNow(), fam); return { ok: !!ok, lines, ps }; };
   const keepLog = (tag) => fs.writeFileSync(path.join(OUT, `mpv-fonts-${tag}.log`), mpvLogNow());
+  // (Pixel proof, fontpix.mjs: mpv's own screenshot of the paused frame at PIX_T with and without the subtitle — its
+  // ink —, against libass drawing the same subtitle on the same frame here, from a copy of mpv's fonts folder as it is
+  // now: once in the font the step is about (`fam`), once in the other font (`alt`: the default, or for 5b the removed
+  // one). A plain subtitle is drawn with mpv's own sub-* settings as its style; a styled one with its own styles.)
+  const pixelStep = (name, tag, o) => step(name, async () => {
+    const PX = await import('./fontpix.mjs'); const dirP = path.join(OUT, 'pixels'); fs.mkdirSync(dirP, { recursive: true });
+    await ev(() => window.kurokawaTools.mpvCommand({ args: ['set', 'pause', 'yes'] })); await ev((t) => window.kurokawaTools.mpvCommand({ args: ['seek', String(t), 'absolute+exact'] }), PIX_T); await sleep(2000);
+    const tp = Number(await get('time-pos')); const w = Number(await get('width')), h = Number(await get('height')); must(w > 0 && h > 0, `video size ${w}x${h}`);
+    const sh = async (label) => { const r = await ev((n) => window.kurokawaTools.mpvShot({ name: n, subs: true }), `kt-pix-${tag}-${label}.png`); must(r && r.path && fs.existsSync(r.path), 'mpvShot ' + JSON.stringify(r)); const to = path.join(dirP, `${tag}-mpv-${label}.png`); fs.copyFileSync(r.path, to); return to; };
+    // (Both in mpv's «subtitles» mode — the same conversion of the frame —, the second with the subtitle hidden.)
+    const withP = await sh('with'); await ev(() => window.kurokawaTools.mpvCommand({ args: ['set', 'sub-visibility', 'no'] })); await sleep(800);
+    const withoutP = await sh('without');
+    await ev(() => window.kurokawaTools.mpvCommand({ args: ['set', 'sub-visibility', 'yes'] }));
+    const snap = fs.mkdtempSync(path.join(os.tmpdir(), `kt-pixfonts-${tag}-`)); for (const f of mpvFontFiles()) fs.copyFileSync(path.join(MPVFONTS, f), path.join(snap, f));
+    let style = () => '';
+    if (o.plain) {
+      const P = {}; for (const n of ['sub-font-size', 'sub-bold', 'sub-outline-size', 'sub-border-size', 'sub-shadow-offset', 'sub-spacing']) P[n] = await get(n);
+      const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0); const bord = Number.isFinite(Number(P['sub-outline-size'])) ? num(P['sub-outline-size']) : num(P['sub-border-size']);
+      style = (fam) => `FontName=${fam},Fontsize=${num(P['sub-font-size']) || 32},Bold=${P['sub-bold'] === 'yes' ? -1 : 0},Outline=${bord},Shadow=${num(P['sub-shadow-offset'])},Spacing=${num(P['sub-spacing'])}`;
+      fs.writeFileSync(path.join(dirP, `${tag}-mpv-sub-props.json`), JSON.stringify(P));
+    }
+    const seen = PX.signature(PX.ink(PX.raw(withP, w, h), PX.raw(withoutP, w, h), w, h), w, h); must(seen, 'no subtitle ink in mpv\'s screenshot');
+    const ref = (fam, own, extra = []) => { const r = PX.reference({ video: o.video, sub: o.sub, t: tp, w, h, fontsDir: snap, style: o.plain ? style(fam) : own ? '' : `FontName=${fam}`, work: path.join(os.tmpdir(), `kt-pix-${tag}-${own ? 'own' : 'alt'}`), extraFonts: extra }); const sg = PX.signature(PX.ink(r.with, r.without, w, h), w, h); return { sg, png: r.png }; };
+    const own = ref(o.fam, true); const alt = ref(o.alt, false, o.altFonts || []); must(own.sg && alt.sg, 'a reference drew nothing');
+    PX.crop(withP, seen.box, path.join(dirP, `${tag}-seen.png`)); PX.crop(own.png, own.sg.box, path.join(dirP, `${tag}-ref-${psOf(o.fam)}.png`)); PX.crop(alt.png, alt.sg.box, path.join(dirP, `${tag}-ref-${psOf(o.alt)}.png`));
+    const dOwn = PX.distance(seen, own.sg), dAlt = PX.distance(seen, alt.sg); const v = PX.verdict(dOwn, dAlt);
+    const nums = { tag, t: tp, fam: o.fam, alt: o.alt, box: seen.box, ar: { seen: +seen.ar.toFixed(3), own: +own.sg.ar.toFixed(3), alt: +alt.sg.ar.toFixed(3) }, own: { d: +dOwn.d.toFixed(3), ar: +dOwn.ar.toFixed(3), col: +dOwn.col.toFixed(3), row: +dOwn.row.toFixed(3) }, alt: { d: +dAlt.d.toFixed(3), ar: +dAlt.ar.toFixed(3), col: +dAlt.col.toFixed(3), row: +dAlt.row.toFixed(3) }, ...v };
+    fs.appendFileSync(path.join(dirP, 'pixels.jsonl'), JSON.stringify(nums) + '\n'); fs.rmSync(snap, { recursive: true, force: true });
+    const note = `t ${tp}; box ${seen.box.w}x${seen.box.h}; vs «${o.fam}» d ${nums.own.d} (ratio ${nums.own.ar}); vs «${o.alt}» d ${nums.alt.d} (ratio ${nums.alt.ar})`;
+    must(v.close, 'not close to its own reference: ' + note); must(v.away, 'not clearly apart from the other font\'s: ' + note);
+    return { shot: `pixels/${tag}-seen.png`, note };
+  });
 
   // (The test copy's «carried» font removed from mpv's folder first, so the start's seeding is seen.)
   for (const f of ['kt-KTSeedProbe.ttf', 'kt-KTDriveTest.ttf']) fs.rmSync(path.join(MPVFONTS, f), { force: true });
@@ -488,7 +524,7 @@ async function fontsPhase(exe, dir) {
 
   // ---- 1b. chosen for subtitles in the player (the subtitles panel → «Subtitle appearance» → the font menu)
   await step('fonts 1b: «KT Drive Test» chosen in the player → mpv sub-font, kt-KTDriveTest.ttf in mpvfonts, libass draws it', async () => {
-    const how = await play(F('plain.mp4'), F('plain.srt'), /KT plain/); must(how !== 'not shown', 'the plain subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
+    const how = await play(F('plain.mp4'), F('plain.srt'), /Hamburgefonstiv/); must(how !== 'not shown', 'the plain subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
     await ev(() => document.querySelector('[data-ctl="subs-menu"]').click());
     await app.page.waitForSelector('.pcx-pop-close[aria-label="Subtitle appearance"]', { timeout: 8000 }); await ev(() => document.querySelector('.pcx-pop-close[aria-label="Subtitle appearance"]').click());
     await app.page.waitForSelector('.pcx-sb-font', { state: 'attached', timeout: 8000 }); await ev(() => document.querySelector('.pcx-sb-font').click());
@@ -505,6 +541,7 @@ async function fontsPhase(exe, dir) {
     must(d.ok, 'libass did not take KT Drive Test: ' + JSON.stringify(d.lines.slice(-4)));
     return { shot: [sm.file, s.file].join(', '), note: `subtitle ${how}; ${set[set.length - 1].trim()}; ${d.lines.filter((l) => l.includes(d.ps)).slice(-1)[0].trim()}; mpvfonts has kt-KTDriveTest.ttf` };
   });
+  await pixelStep('fonts 1b pixels: the line mpv drew matches libass\'s «KT Drive Test», not the default', '1b', { video: F('plain.mp4'), sub: F('plain.srt'), plain: true, fam: 'KT Drive Test', alt: DEFAULT_FAM });
   await closePlayer();
 
   // ---- 3. a fonts folder chosen (Settings → «Choose a folder»: fontDir.ts chooseFolder, the shell's folder dialog
@@ -521,28 +558,30 @@ async function fontsPhase(exe, dir) {
   });
   await step('fonts 3b: folder.ass (style font «KT Folder Face») drawn by libass in the folder\'s font', async () => {
     const before = new Set(mpvFontFiles());
-    const how = await play(F('folder.mp4'), F('folder.ass'), /KT folder/); must(how !== 'not shown', 'the subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
+    const how = await play(F('folder.mp4'), F('folder.ass'), /Hamburgefonstiv/); must(how !== 'not shown', 'the subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
     const d = await drawnIn('KT Folder Face'); const added = mpvFontFiles().filter((f) => !before.has(f)); const s = await subShot('fonts-folder-subtitle'); keepLog('3b-folder');
     proof('3b fonts folder: KT Folder Face', [...d.lines, `new in mpvfonts: ${added.join(', ') || 'none'}`]);
     must(d.ok, 'libass did not take KT Folder Face: ' + JSON.stringify(d.lines.slice(-4)));
     return { shot: s.file, note: `subtitle ${how}; ${d.lines.filter((l) => l.includes(d.ps)).slice(-1)[0].trim()}; new in mpvfonts: ${added.join(', ') || 'none'}` };
   });
+  await pixelStep('fonts 3b pixels: the line mpv drew matches libass\'s «KT Folder Face», not the default', '3b', { video: F('folder.mp4'), sub: F('folder.ass'), fam: 'KT Folder Face', alt: DEFAULT_FAM });
   await closePlayer();
 
   // ---- 4. a styled subtitle's own [Fonts] part, and a font attached to an .mkv (mpv's embeddedfonts)
   await step('fonts 4a: embedded.ass — «KT Embedded Face» from the subtitle\'s own [Fonts] part', async () => {
     const before = new Set(mpvFontFiles());
-    const how = await play(F('embedded.mp4'), F('embedded.ass'), /KT embedded/); must(how !== 'not shown', 'the subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
+    const how = await play(F('embedded.mp4'), F('embedded.ass'), /Hamburgefonstiv/); must(how !== 'not shown', 'the subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
     const d = await drawnIn('KT Embedded Face'); const added = mpvFontFiles().filter((f) => !before.has(f)); const s = await subShot('fonts-embedded-subtitle'); keepLog('4a-embedded');
     proof('4a [Fonts] part: KT Embedded Face', [...d.lines, `new in mpvfonts: ${added.join(', ') || 'none'}`]);
     must(d.ok, 'libass did not take KT Embedded Face: ' + JSON.stringify(d.lines.slice(-4)));
     must(!added.some((f) => /embedded/i.test(f)), 'the face came from a copy in mpvfonts: ' + added.join(', '));
     return { shot: s.file, note: `subtitle ${how}; ${d.lines.filter((l) => l.includes(d.ps)).slice(-1)[0].trim()}; nothing of it in mpvfonts (new: ${added.join(', ') || 'none'})` };
   });
+  await pixelStep('fonts 4a pixels: the line mpv drew matches libass\'s «KT Embedded Face», not the default', '4a', { video: F('embedded.mp4'), sub: F('embedded.ass'), fam: 'KT Embedded Face', alt: DEFAULT_FAM });
   await closePlayer();
   await step('fonts 4b: attached.mkv — «KT Attached Face» from the font attached to the video', async () => {
     const before = new Set(mpvFontFiles());
-    const how = await play(F('attached.mkv'), null, /KT attached/); must(how !== 'not shown', 'the subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
+    const how = await play(F('attached.mkv'), null, /Hamburgefonstiv/); must(how !== 'not shown', 'the subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
     const d = await drawnIn('KT Attached Face'); const added = mpvFontFiles().filter((f) => !before.has(f)); const s = await subShot('fonts-attached-subtitle'); keepLog('4b-attached');
     // (The page may also put the attachment — read by ffmpeg — in mpvfonts, then rebuild the renderer: libass's FIRST
     // choice, logged before any «sub-fonts-dir» write after the file opened, can only be the attachment itself.)
@@ -555,6 +594,7 @@ async function fontsPhase(exe, dir) {
     must(iSel >= 0 && (iDir < 0 || iSel < iDir), `libass's first choice of the face came after the renderer was rebuilt (select line ${iSel}, rebuild line ${iDir}): it may be the copy`);
     return { shot: s.file, note: `subtitle ${how}; ${L[iAtt].trim()}; first ${L[iSel].trim()}${iDir >= 0 ? ` — before the rebuild ${L[iDir].trim().slice(0, 60)}` : ''}; the page's copy in mpvfonts: ${added.join(', ') || 'none'}` };
   });
+  await pixelStep('fonts 4b pixels: the line mpv drew matches libass\'s «KT Attached Face», not the default', '4b', { video: F('attached.mkv'), sub: F('attached.mkv'), fam: 'KT Attached Face', alt: DEFAULT_FAM });
   await closePlayer();
 
   // ---- 5. the added font removed (The app's fonts → its bin; the Undo let run out): its kt- copy leaves mpvfonts
@@ -577,7 +617,7 @@ async function fontsPhase(exe, dir) {
     return { shot: [s0.file, s1.file].join(', '), note: `mpvfonts now: ${files.join(', ')}; prefs subFont ''` };
   });
   await step('fonts 5b: played again — mpv\'s sub-font is the default, not «KT Drive Test»', async () => {
-    const how = await play(F('plain.mp4'), F('plain.srt'), /KT plain/); must(how !== 'not shown', 'the plain subtitle is not shown');
+    const how = await play(F('plain.mp4'), F('plain.srt'), /Hamburgefonstiv/); must(how !== 'not shown', 'the plain subtitle is not shown');
     const sf = await get('sub-font'); const set = mpvLogNow().split(/\r?\n/).filter((l) => /Set property: sub-font=/.test(l));
     const fam = String(sf || ''); const d = fam ? await until(() => selectLines(mpvLogNow(), fam).length > 0, 10000).then(() => selectLines(mpvLogNow(), fam)) : [];
     const s = await subShot('fonts-default-again'); keepLog('5b-default');
@@ -585,6 +625,7 @@ async function fontsPhase(exe, dir) {
     must(sf && sf !== 'KT Drive Test', 'mpv sub-font ' + JSON.stringify(sf)); must(!set.some((l) => /KT Drive Test/.test(l)), 'KT Drive Test still set: ' + set.join(' | '));
     return { shot: s.file, note: `subtitle ${how}; ${set.slice(-1)[0]?.trim() || '(no Set property line)'}; ${d.slice(-1)[0]?.trim() || '(no fontselect line for the default)'}` };
   });
+  await pixelStep('fonts 5b pixels: the line mpv drew matches libass\'s default font, not the removed «KT Drive Test»', '5b', { video: F('plain.mp4'), sub: F('plain.srt'), plain: true, fam: DEFAULT_FAM, alt: 'KT Drive Test', altFonts: [F('KTDriveTest.ttf')] });
   await closePlayer();
   await quit();
 }
