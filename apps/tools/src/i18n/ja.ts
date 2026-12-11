@@ -5070,4 +5070,7 @@ export const ja: Partial<Strings> = {
   streamModeBest: "最適なストリーム",
   streamModeBestHint: "画質・ソース・シーダー数で採点します。キャッシュ済みのリンクを優先し、劇場撮影版は他にないときだけ選びます。",
   // (/W5 best stream)
+  // (D7 download through debrid)
+  dlViaDebrid: "{service} からダウンロード中",
+  // (/D7 download through debrid)
 };

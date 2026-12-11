@@ -5070,4 +5070,7 @@ export const zh: Partial<Strings> = {
   streamModeBest: "最佳串流",
   streamModeBestHint: "按画质、来源和做种数打分。已缓存的链接优先；只有别无选择时才选影院录制版。",
   // (/W5 best stream)
+  // (D7 download through debrid)
+  dlViaDebrid: "正在从 {service} 下载",
+  // (/D7 download through debrid)
 };

@@ -1,5 +1,6 @@
-// mpv in a box of the page (Android: Capture's editor). The picture is a view drawn OVER the web view in the box's
-// place (KtMpv.box), so the page stays opaque around it; this keeps it there: the box's place in CSS pixels, the part of
+// mpv in a box of the page (Capture's editor). The picture is drawn OVER the web view in the box's place — Android: a
+// view (KtMpv.box); Windows: mpv's child window over WebView2's (mpvwin/win.rs place_box) —, so the page stays opaque
+// around it; this keeps it there: the box's place in CSS pixels, the part of
 // it left visible by its scrolling parents and the app's bars (the rest clipped away), its corners, and whether it
 // shows at all — not while a sheet, a menu, a dialog or the player is over it (it would cover them), nor while the box
 // is not on the screen or the app is away; then the video is paused too. Fingers go through it to the page.

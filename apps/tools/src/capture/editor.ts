@@ -18,6 +18,7 @@ import { gifControls, engineLine } from './gifControls';
 import { DEFAULT_SPEC, specLook, fitSpec, outputsFor, subsFor, platform, probeOf, estimateFor, softNote, fastPossible, exportClips, keyframeFor, shaped, type ExportSpec, type ExportOutput } from './clipExport';
 import { GIF_MAX, type ClipShape, type ClipRes, type ClipQuality, type ClipSubsMode } from './clipPlan';
 import { timeLabel, type CaptureJob } from './job';
+import { mpvOnly } from '../ui/videoStill';
 import type { CueLite, GifMoment, ScanResult } from './types';
 
 const isPc = () => document.documentElement.classList.contains('pc');
@@ -40,10 +41,12 @@ export function editorPane(): HTMLElement & { dispose(): void } {
   const root = h('div', { class: `cap-ed ${pc ? 'pc' : 'phone'}`, 'data-platform': p }) as unknown as HTMLElement & { dispose(): void };
 
   /* ---- the viewer ---- */
-  // (The picture: where video plays through mpv only (Android), mpv drawn in this box over the page (player/mpvBox.ts) —
-  // a stand-in until an episode is open, an mpv element per episode —; the browser build's and the dev shell's <video>
-  // elsewhere; frames drawn by ffmpeg when neither can play it.)
-  const viaMpv = p === 'android';
+  // (The picture: where video plays through mpv only (Android, Windows), mpv drawn in this box over the page
+  // (player/mpvBox.ts: a view over the web view on Android, mpv's child window over WebView2 on Windows; nothing of the
+  // page is drawn over the picture, the timeline and the tools are under it) — a stand-in until an episode is open, an
+  // mpv element per episode —; the browser build's and the dev shell's <video> elsewhere; frames drawn by ffmpeg when
+  // neither can play it.)
+  const viaMpv = p === 'android' || mpvOnly();
   let video = (viaMpv ? Object.assign(h('div', { class: 'cap-ed-video', hidden: true }), { paused: true, currentTime: 0, duration: NaN, pause: () => undefined, play: () => Promise.resolve(), load: () => undefined })
     : h('video', { class: 'cap-ed-video', playsinline: true, preload: 'auto', muted: false, crossorigin: 'anonymous' })) as HTMLVideoElement;
   const still = h('img', { class: 'cap-ed-still', alt: '', hidden: true }) as HTMLImageElement;

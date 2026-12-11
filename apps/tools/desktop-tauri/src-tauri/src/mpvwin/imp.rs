@@ -31,6 +31,11 @@ pub mod pip;
 // (The screens, for the separate window — monitors.rs.)
 #[path = "monitors.rs"]
 pub mod monitors;
+// (A frame of a file, with no window — still.rs —, and the app's background video, a core of its own — bg.rs.)
+#[path = "still.rs"]
+pub mod still;
+#[path = "bg.rs"]
+pub mod bg;
 use wnd::{install_erase_guard, main_monitor, main_wid, monitor_hdr_active, place_separate, position_embedded_mpv_child, set_fullscreen_state, set_monitor_advanced_color, set_webview_transparent};
 
 // ---------- libmpv, loaded at run time (client.h) ----------
@@ -279,6 +284,9 @@ struct Session {
     /// (Windows) mpv in a window of its own on a chosen screen, not inside the main window: nothing placed on the page's
     /// rectangle, no floating window.
     separate: bool,
+    /// (Windows) mpv in a box of the page (Capture's editor): its window OVER the page on the box's place, the page left
+    /// opaque (mpv_box).
+    boxed: bool,
 }
 
 /// (Windows) After mpv quit: the monitor back to SDR when this session found it in SDR and it is HDR now — the
@@ -318,6 +326,16 @@ static LAST_GEOM: Mutex<Option<MpvGeometry>> = Mutex::new(None);
 /// (The separate window) its screen's rectangle, put again once the file is loaded: mpv fits its window to the video
 /// then, within the work area.
 static SEPARATE_RECT: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
+/// (A box of the page) its place, the part of it shown, its corners, whether it shows: the page's last word.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct BoxPlace {
+    pub rect: MpvGeometry,
+    pub clip: MpvGeometry,
+    pub radius: f64,
+    pub show: bool,
+}
+static BOX: Mutex<Option<BoxPlace>> = Mutex::new(None);
 
 /// Whether an mpv plays now (pip.rs: nothing to move without one).
 fn session_alive() -> Result<(), String> {
@@ -331,6 +349,18 @@ fn session_alive() -> Result<(), String> {
 /// Whether mpv plays in a window of its own now (the separate window).
 fn session_separate() -> bool {
     STATE.lock().ok().and_then(|g| g.session.as_ref().map(|s| s.separate)).unwrap_or(false)
+}
+/// Whether mpv plays in a box of the page now.
+fn session_boxed() -> bool {
+    STATE.lock().ok().and_then(|g| g.session.as_ref().map(|s| s.boxed)).unwrap_or(false)
+}
+/// Whether the player's own mpv plays under the page now (not in a box, nor in a window of its own).
+pub fn player_embedded() -> bool {
+    STATE.lock().ok().and_then(|g| g.session.as_ref().map(|s| !s.boxed && !s.separate)).unwrap_or(false)
+}
+/// WebView2's background see-through while a picture is under the page — the player's, or the background video's.
+pub fn see_through(app: &AppHandle) {
+    set_webview_transparent(app, player_embedded() || bg::active());
 }
 
 /// mpv's child put again on the page's last rectangle (back from the floating window).
@@ -389,6 +419,8 @@ struct OpenArgs {
     /// (Windows) mpv in a window of its own, on the screen kept by this id ('' : the main window's).
     separate: bool,
     monitor: String,
+    /// (Windows) in a box of the page (the option «box»).
+    boxed: bool,
 }
 
 fn open_args(o: &Value) -> OpenArgs {
@@ -425,6 +457,7 @@ fn open_args(o: &Value) -> OpenArgs {
         cache_dir: s_of(o, "cacheDir").to_string(),
         separate: cfg!(windows) && b_of(o, "separate"),
         monitor: s_of(o, "monitor").to_string(),
+        boxed: cfg!(windows) && o.get("options").and_then(|m| m.get("box")).map(|v| v.as_bool() == Some(true) || v.as_str() == Some("yes")).unwrap_or(false),
     }
 }
 
@@ -782,7 +815,10 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
         for (k, v) in g.early.drain(..) {
             let _ = mpv_arc.set_property(&k, &v);
         }
-        g.session = Some(Session { mpv: mpv_arc.clone(), is_live, hdr_monitor, hdr_baseline_on, hdr_display: args.hdr_display, separate: args.separate });
+        g.session = Some(Session { mpv: mpv_arc.clone(), is_live, hdr_monitor, hdr_baseline_on, hdr_display: args.hdr_display, separate: args.separate, boxed: args.boxed });
+    }
+    if let Ok(mut g) = BOX.lock() {
+        *g = None;
     }
     if let Ok(mut g) = SEPARATE_RECT.lock() {
         *g = if args.separate { screen.as_ref().map(|m| m.rect) } else { None };
@@ -791,7 +827,9 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
         // (Its own window: the page stays as it is — a remote —, the window put on its screen's whole rectangle.)
         place_separate_when_ready(gen, screen.map(|m| m.rect));
     } else {
-        set_webview_transparent(&app, true);
+        // (Under the page: the page see-through, the background video's window hidden meanwhile. In a box: over it.)
+        see_through(&app);
+        bg::place(&app);
         // (The child window comes from mpv's video thread soon after init: put under the page and on the page's rectangle
         // as soon as it is there.)
         place_when_ready(app.clone(), gen);
@@ -832,7 +870,11 @@ pub async fn close(app: &AppHandle) -> Result<(), String> {
     if let Ok(mut g) = SEPARATE_RECT.lock() {
         *g = None;
     }
-    set_webview_transparent(app, false);
+    if let Ok(mut g) = BOX.lock() {
+        *g = None;
+    }
+    see_through(app);
+    bg::place(app);
     Ok(())
 }
 
@@ -965,8 +1007,12 @@ pub async fn shot(app: &AppHandle, o: &Value) -> Result<Value, String> {
 /// { subs, format } → { url }: the frame on screen as a data URL, for the page to draw on (a frame saved with the
 /// subtitles the page draws itself). Written to a temporary file by mpv in software, read back, removed.
 pub async fn frame(o: &Value) -> Result<Value, String> {
-    static N: AtomicU64 = AtomicU64::new(0);
     let (mpv, _) = session_mpv()?;
+    frame_from(mpv, o).await
+}
+/// The same from a given core (the background video's too).
+async fn frame_from(mpv: Arc<Mpv>, o: &Value) -> Result<Value, String> {
+    static N: AtomicU64 = AtomicU64::new(0);
     let jpg = s_of(o, "format") == "jpg";
     let ext = if jpg { "jpg" } else { "png" };
     let temp = std::env::temp_dir().join(format!("kt-mpv-frame-{}-{}.{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed), ext));
@@ -1008,11 +1054,31 @@ pub fn rect(app: &AppHandle, o: &Value) -> Result<(), String> {
     if let Ok(mut g) = LAST_GEOM.lock() {
         *g = Some(geom);
     }
-    // (In the floating window the page's rectangle is kept for the way back; a window of its own has none.)
-    if session_mpv().is_err() || pip::active() || session_separate() {
+    // (In the floating window the page's rectangle is kept for the way back; a window of its own has none, a box its own.)
+    if session_mpv().is_err() || pip::active() || session_separate() || session_boxed() {
         return Ok(());
     }
     position_embedded_mpv_child(app, Some(geom))
+}
+
+/// (A box of the page) { left, top, width, height, clipLeft, clipTop, clipWidth, clipHeight, radius, show, cssViewW,
+/// cssViewH } — CSS pixels (mpvBox.ts): mpv's window over the page there, only its visible part, hidden when not shown.
+pub fn mpv_box(app: &AppHandle, o: &Value) -> Result<(), String> {
+    let f = |k: &str| o.get(k).and_then(|v| v.as_f64()).unwrap_or(f64::NAN);
+    let (vw, vh) = (f("cssViewW"), f("cssViewH"));
+    let g = |l: &str, t: &str, w: &str, h: &str| MpvGeometry { css_left: f(l), css_top: f(t), css_width: f(w), css_height: f(h), css_view_w: vw, css_view_h: vh };
+    let place = BoxPlace { rect: g("left", "top", "width", "height"), clip: g("clipLeft", "clipTop", "clipWidth", "clipHeight"), radius: f("radius").max(0.0), show: b_of(o, "show") };
+    if let Ok(mut b) = BOX.lock() {
+        *b = Some(place);
+    }
+    if !session_boxed() {
+        return Ok(());
+    }
+    place_box(app)
+}
+fn place_box(app: &AppHandle) -> Result<(), String> {
+    let b = BOX.lock().ok().and_then(|g| *g);
+    wnd::place_box(app, b)
 }
 
 /// The window changed (moved, resized, another screen's scale, back to the front) while mpv plays: the child put again
@@ -1026,7 +1092,13 @@ pub fn window_changed(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         set_fullscreen_state(w.is_fullscreen().unwrap_or(false));
     }
+    bg::place(app);
     if session_mpv().is_err() || session_separate() {
+        return;
+    }
+    if session_boxed() {
+        let _ = place_box(app);
+        let _ = app.emit(EVENT, json!({ "event": "geom" }));
         return;
     }
     // (In the floating window: mpv may have sized its window to the main one again — fitted to the floating one.)
@@ -1047,8 +1119,8 @@ fn place_when_ready(app: AppHandle, gen: u64) {
             if GEN.load(Ordering::SeqCst) != gen {
                 return;
             }
-            let geom = LAST_GEOM.lock().ok().and_then(|g| *g);
-            if position_embedded_mpv_child(&app, geom).is_ok() {
+            let placed = if session_boxed() { place_box(&app) } else { position_embedded_mpv_child(&app, LAST_GEOM.lock().ok().and_then(|g| *g)) };
+            if placed.is_ok() {
                 return;
             }
             std::thread::sleep(Duration::from_millis(50));

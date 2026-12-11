@@ -6133,4 +6133,7 @@ export const ar: Partial<Strings> = {
   streamModeBest: "أفضل بثّ",
   streamModeBestHint: "يُقيَّم بالجودة والمصدر وعدد الموزِّعين. الروابط المخزَّنة أولًا، ونسخة السينما فقط إن لم يوجد غيرها.",
   // (/W5 best stream)
+  // (D7 download through debrid)
+  dlViaDebrid: "يُنزَّل من {service}",
+  // (/D7 download through debrid)
 };
