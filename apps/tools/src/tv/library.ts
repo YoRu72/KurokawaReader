@@ -4,9 +4,12 @@
 import type { TvKind, TvMeta, TvEpisode } from './cinemeta';
 import { getSettings, updateSettings } from '../settings';
 import { pk } from '../library/profiles';
+import type { AutoStatus } from '../downloads/autoState';
 
 export interface Saved { id: string; type: TvKind; name: string; poster?: string; year?: string; /** Its rating when the catalogue gave one (the library sorts by it). */ rating?: string; added: number }
-export interface Follow { id: string; name: string; poster?: string; season: number; episode: number; quality: string; enabled: boolean; at?: number }
+/** A followed series: the next episode looked for (season, episode), the highest quality, on or off, the last check;
+ *  the stop rule and status (src/downloads/autoState.ts); torrents allowed when nothing is cached (on unless set off). */
+export interface Follow extends AutoStatus { id: string; name: string; poster?: string; season: number; episode: number; quality: string; enabled: boolean; at?: number; allowP2p?: boolean }
 const WL = (): string => pk('kt.tv.watchlist'); const SEEN = (): string => pk('kt.tv.seen'); const UNSEEN = (): string => pk('kt.tv.unseen');
 const read = <T>(k: string, d: T): T => { try { return (JSON.parse(localStorage.getItem(k) ?? 'null') as T) ?? d; } catch { return d; } };
 const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full */ } };
