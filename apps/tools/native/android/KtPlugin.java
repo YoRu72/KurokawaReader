@@ -62,6 +62,7 @@ public class KtPlugin extends Plugin {
     }
     private volatile boolean visible = true, behind = false;
     @Override protected void handleOnPause() { super.handleOnPause(); visible = false; }
+    @Override protected void handleOnDestroy() { stopTurnWatch(); super.handleOnDestroy(); }
     @Override protected void handleOnResume() { super.handleOnResume(); visible = true; if (behind) { behind = false; JSObject ev = new JSObject(); try { ev.put("tasks", new JSArray(lastTasks.toString())); } catch (Exception ignored) {} notifyListeners("tasksChanged", ev); }
         // (0.21 P2: back from the «Nearby devices» dialog — the device battery page told the answer.)
         if (KtBattery.askPending) { KtBattery.askPending = false; final android.app.Activity a = getActivity(); bg.execute(() -> batteryEvent(KtBattery.state(getContext(), a))); } }
@@ -849,10 +850,33 @@ public class KtPlugin extends Plugin {
         } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); }
     }
     /** The screen's turn for the player: landscape, portrait, or back to what the phone and the app do by themselves. */
+    /*  (0.27.1) «device»: the sensor as the system allows (FULL_USER) — 0.27.0 asked nothing for «Follow the device», so the
+     *  player kept the activity's own turn, and a lock of the rotate button stayed until the player closed. The app's
+     *  own orientation is kept at the player's first turn and given back by «auto». `release` (the rotate button, the
+     *  setting «Follow the device»): the lock lets go — the sensor followed again — once the phone is held the locked
+     *  way, when the system's auto-rotate is on (locked, the button's turn stays). KtTurn holds the rules. */
+    private static int appTurn = KtTurn.NONE;
+    private android.view.OrientationEventListener turnWatch;
+    private void stopTurnWatch() { if (turnWatch != null) { try { turnWatch.disable(); } catch (Throwable ignored) {} turnWatch = null; } }
     @PluginMethod public void orientation(PluginCall call) {
-        String to = call.getString("to", "auto");
-        final int o = "landscape".equals(to) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : "portrait".equals(to) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
-        getActivity().runOnUiThread(() -> { try { getActivity().setRequestedOrientation(o); call.resolve(); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } });
+        final String to = call.getString("to", "auto"); final boolean release = Boolean.TRUE.equals(call.getBoolean("release", false));
+        getActivity().runOnUiThread(() -> { try {
+            final android.app.Activity a = getActivity(); stopTurnWatch();
+            final boolean back = KtTurn.isApp(to);
+            if (!back && appTurn == KtTurn.NONE) appTurn = a.getRequestedOrientation();
+            final int o = KtTurn.code(to, appTurn); if (back) appTurn = KtTurn.NONE;
+            a.setRequestedOrientation(o);
+            if (release && (o == KtTurn.SENSOR_LANDSCAPE || o == KtTurn.SENSOR_PORTRAIT)) {
+                final boolean side = o == KtTurn.SENSOR_LANDSCAPE; final long[] since = { 0 };
+                turnWatch = new android.view.OrientationEventListener(a) { @Override public void onOrientationChanged(int deg) {
+                    if (!KtTurn.held(deg, side)) { since[0] = 0; return; } long now = android.os.SystemClock.uptimeMillis(); if (since[0] == 0) { since[0] = now; return; } if (now - since[0] < 600) return;
+                    boolean auto = false; try { auto = android.provider.Settings.System.getInt(a.getContentResolver(), android.provider.Settings.System.ACCELEROMETER_ROTATION, 0) == 1; } catch (Throwable ignored) {}
+                    stopTurnWatch(); if (auto) a.runOnUiThread(() -> { try { a.setRequestedOrientation(KtTurn.FULL_USER); } catch (Throwable ignored) {} });
+                } };
+                if (turnWatch.canDetectOrientation()) turnWatch.enable(); else turnWatch = null;
+            }
+            JSObject r = new JSObject(); r.put("requested", o); call.resolve(r);
+        } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } });
     }
     /* ---------- the player's floating window (picture in picture): now, or by itself when the app is left playing ---------- */
     /** The floating window's buttons (another player's): back 10 s, play or pause, on 10 s — broadcasts MainActivity hands

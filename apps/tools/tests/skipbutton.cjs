@@ -128,18 +128,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await seek(p, 6); await p.evaluate(() => document.querySelector('.kt-video').play()); await sleep(1200);
     const label = await p.$eval('.kt-skipseg', (b) => b.textContent).catch(() => null);
     ok(`${tag}: entering the intro → the button «${ar ? 'تخطّي المقدمة' : 'Skip intro'}»`, (await visible(p)) && label === (ar ? 'تخطّي المقدمة' : 'Skip intro'), label);
-    // (With the controls showing, and then hidden: never over them, never over the subtitle.)
+    // (With the controls showing, and then hidden: never over them; hidden, never over the subtitle, which never moves.)
     // (The controls shown by a key — the volume up and back down; «T», used here before, is the subtitles' own key now and
     // would take the line away.)
     await showControls(p, kind); await sleep(350);
     const withControls = { btn: await rect(p, '.kt-skipseg'), bar: await rect(p, '.kt-bottom'), cue: await rect(p, '.kt-subs:not(.top) .kt-cue'), hidden: await p.evaluate(() => document.querySelector('.kt-player').classList.contains('hide-ui')) };
-    ok(`${tag}: controls shown: clear of them and of the subtitle`, !withControls.hidden && !!withControls.cue && apart(withControls.btn, withControls.bar) && apart(withControls.btn, withControls.cue), withControls);
+    ok(`${tag}: controls shown: clear of them (the subtitle stays at its place — 0.27.1 —, shown over or under it as it falls)`, !withControls.hidden && !!withControls.cue && apart(withControls.btn, withControls.bar), withControls);
     ok(`${tag}: tall enough to touch (≥ ${kind === 'pc' ? 40 : 48} px)`, withControls.btn && withControls.btn.h >= (kind === 'pc' ? 40 : 48), withControls.btn);
     const side = await p.evaluate(() => { const r = document.querySelector('.kt-skipseg').getBoundingClientRect(); return { l: r.left, r: innerWidth - r.right }; });
     ok(`${tag}: at the end side (${ar ? 'left' : 'right'})`, ar ? side.l < side.r : side.r < side.l, side);
     await shot(p, `P07-skip-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`);
     await sleep(2600); const hiddenUi = { btn: await rect(p, '.kt-skipseg'), cue: await rect(p, '.kt-subs:not(.top) .kt-cue'), ui: await p.evaluate(() => document.querySelector('.kt-player').classList.contains('hide-ui')) };
-    ok(`${tag}: controls hidden: the subtitle moved above it`, !!hiddenUi.cue && hiddenUi.ui && apart(hiddenUi.btn, hiddenUi.cue), hiddenUi);
+    ok(`${tag}: controls hidden: the subtitle above it`, !!hiddenUi.cue && hiddenUi.ui && apart(hiddenUi.btn, hiddenUi.cue), hiddenUi);
+    ok(`${tag}: the subtitle did not move when the controls hid (0.27.1)`, !!hiddenUi.cue && Math.abs(hiddenUi.cue.b - withControls.cue.b) < 0.5, [withControls.cue, hiddenUi.cue]);
     if (kind === 'pc') { await p.evaluate(() => document.activeElement?.blur?.()); await p.keyboard.press('Enter'); }
     else await p.$eval('.kt-skipseg', (b) => b.click());
     await sleep(500); const at = await now(p);

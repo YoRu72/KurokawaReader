@@ -19,7 +19,7 @@ async function phone(br, port, lang) {
   await p.addInitScript((lang) => {
     localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', playerEngine: 'web' }));
     window.__turns = [];
-    const api = { addListener: () => ({ remove() {} }), list: async () => ({ tasks: [] }), orientation: async (o) => { window.__turns.push(o.to); }, systemBars: async () => {}, mpvAvailable: async () => ({ available: false }) };
+    const api = { addListener: () => ({ remove() {} }), list: async () => ({ tasks: [] }), orientation: async (o) => { window.__turns.push(o.to); (window.__turnArgs ||= []).push(o); }, systemBars: async () => {}, mpvAvailable: async () => ({ available: false }) };
     const App = { addListener: (ev, fn) => { if (ev === 'backButton') window.__back = fn; return { remove() {} }; }, minimizeApp: () => {}, exitApp: () => {} };
     window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }), App }, PluginHeaders: [] };
   }, lang);
@@ -32,6 +32,8 @@ async function phone(br, port, lang) {
   if (lang === 'en') {
     await open(1920, 1080);
     ok('opened upright: not in full screen', !(await full()));
+    // (0.27.1) «Follow the device» (the default): the player asks for the phone's sensor as the system allows it.
+    ok('«Follow the device» (default): opening asks for the sensor («device»)', await p.evaluate(() => window.__turns[0] === 'device'), await p.evaluate(() => window.__turns));
     await turn(LANDSCAPE); ok('turned sideways while playing: full screen', await full());
     ok('the full screen is on the back stack, above the player', (await top()) === 'fullscreen');
     await p.evaluate(() => window.__back()); await p.waitForTimeout(400);
@@ -43,11 +45,29 @@ async function phone(br, port, lang) {
     const rot = () => p.evaluate(() => document.querySelector('.kt-player .kt-bottom button[data-act="rotate"]').click());
     await rot(); await p.waitForTimeout(400);
     ok('the rotate button, upright: the screen turned sideways', await p.evaluate(() => window.__turns[window.__turns.length - 1] === 'landscape'), await p.evaluate(() => window.__turns));
+    ok('…a lock that lets go once the phone is held that way (release, «Follow the device»)', await p.evaluate(() => window.__turnArgs[window.__turnArgs.length - 1].release === true), await p.evaluate(() => window.__turnArgs.slice(-1)));
     await turn(LANDSCAPE); ok('sideways by the button: full screen', await full());
     await rot(); await p.waitForTimeout(400);
     ok('the rotate button, sideways: the screen turned upright', await p.evaluate(() => window.__turns[window.__turns.length - 1] === 'portrait'), await p.evaluate(() => window.__turns));
     await turn(PORTRAIT); ok('upright again: out of the full screen, the player stays', !(await full()) && !!(await p.$('.kt-player')));
     await p.evaluate(() => window.__back()); await p.waitForTimeout(300); ok('Back again: the player closed', !(await p.$('.kt-player')));
+    ok('leaving the player gives the app its own turn back («auto»)', await p.evaluate(() => window.__turns[window.__turns.length - 1] === 'auto'), await p.evaluate(() => window.__turns));
+    // (0.27.1) The setting's other choices: «As the video» waits for the picture's size (the phone's mpv tells
+    // «loadedmetadata» before it), then sideways for a wide video and upright for a tall one; «Landscape», either way: sideways.
+    const setTurn = async (o) => { await p.evaluate((o) => { const k = JSON.parse(localStorage.getItem('kt.player') || '{}'); k.orientation = o; k.autoRotateFull = false; localStorage.setItem('kt.player', JSON.stringify(k)); }, o); await p.reload(); await p.waitForFunction(() => !!window.__ktBack); await p.waitForTimeout(300); await p.evaluate(() => { window.__turns.length = 0; }); };
+    const closeP = async () => { await p.evaluate(() => window.__back()); await p.waitForTimeout(300); };
+    for (const [w, hh, want] of [[1920, 1080, 'landscape'], [720, 1280, 'portrait']]) {
+      await setTurn('video'); await open(0, 0);
+      await p.evaluate(() => document.querySelector('.kt-player video').dispatchEvent(new Event('loadedmetadata'))); await p.waitForTimeout(150);
+      const early = await p.evaluate(() => window.__turns.slice());
+      await p.evaluate(([w, hh]) => { const v = document.querySelector('.kt-player video'); Object.defineProperty(v, 'videoWidth', { configurable: true, get: () => w }); Object.defineProperty(v, 'videoHeight', { configurable: true, get: () => hh }); v.dispatchEvent(new Event('resize')); v.dispatchEvent(new Event('resize')); }, [w, hh]); await p.waitForTimeout(200);
+      const turns = await p.evaluate(() => window.__turns.slice());
+      ok(`«As the video» ${w}×${hh}: nothing while the size is 0×0, then «${want}» once`, early.length === 0 && turns.length === 1 && turns[0] === want, { early, turns });
+      await closeP();
+    }
+    for (const o of ['landscape', 'sensor']) { await setTurn(o); await open(1920, 1080); const turns = await p.evaluate(() => window.__turns.slice()); ok(`«${o}»: opening turns the screen sideways`, turns[0] === 'landscape', turns); await closeP(); }
+    await p.evaluate(() => { const k = JSON.parse(localStorage.getItem('kt.player') || '{}'); delete k.orientation; delete k.autoRotateFull; localStorage.setItem('kt.player', JSON.stringify(k)); });
+    await p.reload(); await p.waitForFunction(() => !!window.__ktBack); await p.waitForTimeout(300);
     // The setting off.
     await p.evaluate(() => { const k = JSON.parse(localStorage.getItem('kt.player') || '{}'); k.autoRotateFull = false; localStorage.setItem('kt.player', JSON.stringify(k)); });
     await p.reload(); await p.waitForFunction(() => !!window.__ktBack); await p.waitForTimeout(300);

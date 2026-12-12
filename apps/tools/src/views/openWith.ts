@@ -9,7 +9,7 @@ import { h, icon, toast, openSheet } from '../ui/dom';
 import { t, formatBytes } from '../i18n';
 import { ktPlugin } from '../native';
 import { hear } from '../nativeHear';
-import { navigate, previousPath } from '../router';
+import { navigate, goPrev } from '../router';
 import type { Entry } from './files';
 import { ENTRIES, isOn, parseOpen, stepFor, parentOf, extOf, loadDefaults, setDefault, chooserList, type OpenItem, type OpenRequest, type OwEntry, type AppChoice, type OwnWay, type DefaultApp } from './openWithLogic';
 
@@ -49,7 +49,7 @@ export function openWithView(route: { kind: string; id: string }): HTMLElement &
   /** Done, once: the invisible activity in the calling app's task ends; `back`: that app comes to the front. */
   const leave = (back: boolean) => {
     if (left) return; left = true; void p?.openDone?.({ id: req?.id ?? route.id, back }).catch(() => undefined);
-    if (back && !gone) { if (previousPath()) history.back(); else navigate('/files', true); }
+    if (back && !gone) { if (!goPrev()) navigate('/files', true); }
   };
   const banner = () => h('div', { class: 'ow-banner', role: 'note' }, icon('external'), h('span', { class: 'grow', dir: 'auto' }, req?.caller ? t('owFrom', { app: req.caller }) : t('owFromApp')),
     h('button', { type: 'button', class: 'btn text small', onclick: () => leave(true) }, t('owHandBack')));
