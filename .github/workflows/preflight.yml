@@ -307,12 +307,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The one result of the run: waits for every shard (also a shard that failed or was cancelled), merges their results into one
-  # table in the summary and fails when any row is a FAIL or a shard left no result. The job's name carries what the run
-  # covered («full: reader,tools», or «full: none» for a quick run): the release workflows read it (find-green-preflight.mjs).
+  # The one result of the run: waits for every shard (also a shard that failed or was cancelled) and for the drives, merges their
+  # results into one table in the summary and fails when any row is a FAIL, a shard left no result, or a drive that ran failed or
+  # was cancelled (a drive not asked for is skipped and not counted). The job's name carries what the run covered («full:
+  # reader,tools», or «full: none» for a quick run): the release workflows read it (find-green-preflight.mjs).
+  # (The Windows drive needs the Tauri check, so on a run with the Tauri check this job ends after it, drive asked for or not.)
   verdict:
     name: "Preflight verdict [full: ${{ needs.plan.outputs.full_apps }}]"
-    needs: [plan, preflight]
+    needs: [plan, preflight, windrive, androdrive]
     # (Also when a shard failed; not when the whole run was cancelled by a newer push: then nobody wants a verdict.)
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
@@ -324,7 +326,7 @@ jobs:
           echo "::error::the plan job ended as ${{ needs.plan.result }}, so nothing was checked"
           exit 1
       - uses: actions/checkout@v4
-        if: needs.plan.result == 'success' && needs.plan.outputs.any == 'true'
+        if: needs.plan.result == 'success'
         with: { sparse-checkout: scripts, sparse-checkout-cone-mode: true }
       - uses: actions/download-artifact@v4
         if: needs.plan.result == 'success' && needs.plan.outputs.any == 'true'
@@ -342,11 +344,14 @@ jobs:
           FULL: ${{ needs.plan.outputs.full_apps }}
           QUICK: ${{ needs.plan.outputs.quick }}
           NOTE: ${{ needs.plan.outputs.diff_note }}
+          JOBS: '{"Windows drive (mpv in the real app)": "${{ needs.windrive.result }}", "Android drive (mpv in the real app)": "${{ needs.androdrive.result }}"}'
         run: |
-          if [ "$ANY" != true ]; then echo "### Preflight verdict: nothing to check (no app is part of this run)" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          drives=$(node -e "console.log(Object.values(JSON.parse(process.env.JOBS)).some((r) => r && r !== 'skipped'))")
+          if [ "$ANY" != true ] && [ "$drives" != true ]; then echo "### Preflight verdict: nothing to check (no app and no drive is part of this run)" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
           expect=$(node -e "console.log(JSON.stringify(JSON.parse(process.env.MATRIX).include))")
+          mkdir -p pf-json
           set +e
-          node scripts/preflight-verdict.mjs pf-json --expect "$expect" --title "Preflight verdict ($([ "$QUICK" = true ] && echo "quick: $NOTE" || echo "full: $FULL"))" > verdict.md
+          node scripts/preflight-verdict.mjs pf-json --expect "$expect" --jobs "$JOBS" --title "Preflight verdict ($([ "$QUICK" = true ] && echo "quick: $NOTE" || echo "full: $FULL"))" > verdict.md
           code=$?
           cat verdict.md >> "$GITHUB_STEP_SUMMARY"; cat verdict.md
           exit $code
