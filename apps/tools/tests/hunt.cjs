@@ -51,6 +51,8 @@ const ROUTES = ['/', '/?f=active', '/add', '/search?q=test', '/addons', '/subs?q
       const bs = await p.$$('.topbar button, .fab'); if (!bs[i]) break;
       try { await bs[i].click({ timeout: 800 }); } catch { continue; }
       await p.waitForTimeout(120); const sheet = await p.$('.sheet'); if (sheet) { opened++; await p.keyboard.press('Escape'); await p.waitForTimeout(80); if (await p.$('.sheet')) { const x = await p.$('.sheet-head button'); if (x) await x.click().catch(() => undefined); } }
+      // (A menu opened instead — the + button's —: closed too, or its scrim takes every later click on the page.)
+      else if (await p.$('.fab-menu, [role=menu]')) { await p.keyboard.press('Escape'); await p.waitForTimeout(80); }
       if (!(await p.url()).includes('#' + r)) { await p.goto(ORIGIN + '/#' + r); await p.waitForTimeout(120); }
     }
   }
