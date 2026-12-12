@@ -600,10 +600,19 @@ async function fonts() {
     return ev(() => [...document.querySelectorAll('.sheet .dest-row')].map((r) => r.textContent.replace(/\s+/g, ' ').trim()));
   };
   const closeSheets = async () => { if (await ev(() => !!document.querySelector('.sheet'))) { key(4); await sleep(700); } await ev(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => (x.__close ? x.__close() : x.remove()))); await sleep(300); };
+  // (What draws the subtitle now: mpv's two slots and its subtitle tracks, the page's own lines, the second-subtitle prefs.)
+  const subsState = async (tag) => {
+    const P = {}; for (const n of ['sid', 'secondary-sid', 'sub-text', 'secondary-sub-text', 'sub-scale', 'secondary-sub-scale', 'secondary-sub-pos', 'sub-visibility', 'secondary-sub-visibility']) P[n] = await get(n);
+    let tl = []; try { tl = JSON.parse((await get('track-list')) || '[]').filter((x) => x.type === 'sub').map((x) => ({ id: x.id, selected: x.selected, main: x['main-selection'], external: x.external, file: x['external-filename'], title: x.title, codec: x.codec })); } catch { /* none */ }
+    const pg = await ev(() => ({ lines: [...document.querySelectorAll('.kt-subs')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map((e) => e.textContent.trim()).filter(Boolean), second: (() => { try { return JSON.parse(localStorage.getItem('kt.player') || '{}').second ?? null; } catch { return null; } })() }));
+    const st = { tag, mpv: P, tracks: tl, page: pg }; fs.writeFileSync(path.join(OUT, `subs-state-${tag}.json`), JSON.stringify(st, null, 1)); return st;
+  };
+  // (The subtitle beside the video is waited for — mpv's line or the page's own —; only when neither shows it after
+  // 15 s is it added, so a picture never has a copy the drive made.)
   const play = async (f, mime, sub, want) => {
     await openVideo(f, mime);
-    const has = async () => want.test((await get('sub-text')) || '');
-    if (await until(has, 6000)) return 'loaded with the video';
+    const has = async () => want.test((await get('sub-text')) || '') || (await ev((re) => [...document.querySelectorAll('.kt-subs')].some((e) => new RegExp(re).test(e.textContent)), want.source));
+    if (await until(has, 15000)) return 'loaded with the video';
     if (!sub) return 'not shown';
     await ev((p) => document.querySelector('.kt-mpv-video')._mpv.addSub(p, p.split('/').pop()), `${DIR}/${sub}`);
     return (await until(has, 8000)) ? 'added (the player\'s addSub)' : 'not shown';
@@ -634,7 +643,7 @@ async function fonts() {
   });
   await step('8e «KT Drive Test» chosen in the player (subtitles → font, real taps) → mpv sub-font, kt-KTDriveTest.ttf in files/subfonts, libass draws it', async () => {
     const how = await play('plain.mp4', 'video/mp4', 'plain.srt', /Hamburgefonstiv/); must(how !== 'not shown', 'the plain subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
-    await setPause(true); let way = 'the player\'s subtitles sheet → Type → Font (real taps)';
+    await subsState('8e-open'); await setPause(true); let way = 'the player\'s subtitles sheet → Type → Font (real taps)';
     try {
       await showControls(); await tapSel('.kt-player .kt-ph-tools [data-icon="subtitles"], .kt-player .kt-ph-tools button[aria-label="Subtitles"]').catch(async () => { await ev(() => [...document.querySelectorAll('.kt-player .kt-ph-tools button')].find((b) => /subtitle/i.test(b.getAttribute('aria-label') || ''))?.click()); });
       await page.waitForSelector('.kt-subtab[data-tab="type"]', { timeout: 8000 }); await tapSel('.kt-subtab[data-tab="type"]');
@@ -652,11 +661,13 @@ async function fonts() {
       await closeSheets(); await closePlayer(); await reload(); await play('plain.mp4', 'video/mp4', 'plain.srt', /Hamburgefonstiv/);
     }
     await closeSheets(); await setPause(false);
-    const d = await drawnIn('KT Drive Test'); const sf = await get('sub-font'); const pf = await prefFont(); const files = subfonts(); const s = await subShot('fonts-drive-test-subtitle');
+    const d = await drawnIn('KT Drive Test'); const sf = await get('sub-font'); const pf = await prefFont(); const files = subfonts(); const s = await subShot('fonts-drive-test-subtitle'); const ss = await subsState('8e');
+    const lines = (ss.mpv['sub-text'] ? 1 : 0) + (ss.mpv['secondary-sub-text'] ? 1 : 0) + ss.page.lines.length;
     proof('8e chosen: KT Drive Test', [...d.lines, `sub-font: ${sf}`, `files/subfonts: ${files.join(', ')}`]);
     must(pf === 'KT Drive Test', 'prefs subFont ' + JSON.stringify(pf)); must(sf === 'KT Drive Test', 'mpv sub-font ' + JSON.stringify(sf));
     must(files.includes('kt-KTDriveTest.ttf'), 'no kt-KTDriveTest.ttf in files/subfonts: ' + files.join(', ')); must(d.ok, 'libass did not take KT Drive Test: ' + JSON.stringify(d.lines.slice(-3)));
-    return { shot: s.file, note: `by ${way}; subtitle ${how}; ${d.lines.filter((l) => l.includes(d.ps)).slice(-1)[0]}; files/subfonts ${files.join(', ')}` };
+    must(lines === 1, `the subtitle is drawn ${lines} times: sid ${ss.mpv.sid}, secondary-sid ${ss.mpv['secondary-sid']}, page ${JSON.stringify(ss.page.lines)}, sub tracks ${JSON.stringify(ss.tracks)}`);
+    return { shot: s.file, note: `one line (sid ${ss.mpv.sid}, secondary-sid ${ss.mpv['secondary-sid']}, sub tracks ${ss.tracks.length}); by ${way}; subtitle ${how}; ${d.lines.filter((l) => l.includes(d.ps)).slice(-1)[0]}; files/subfonts ${files.join(', ')}` };
   });
   await step('8f attached.mkv — «KT Attached Face» from the font attached to the video', async () => {
     await closePlayer(); const before = new Set(subfonts()); await pullLog(); const n0 = MPVLOG.length;
@@ -686,7 +697,7 @@ async function fonts() {
   });
   await step('8h played again — mpv\'s sub-font is the default, not «KT Drive Test»', async () => {
     const n0 = MPVLOG.length; const how = await play('plain.mp4', 'video/mp4', 'plain.srt', /Hamburgefonstiv/); must(how !== 'not shown', 'the plain subtitle is not shown');
-    await sleep(2500); await pullLog(); const sf = await get('sub-font'); const fresh = MPVLOG.slice(n0).filter((l) => /fontselect/.test(l)); const s = await subShot('fonts-default-again');
+    await sleep(2500); await pullLog(); await subsState('8h'); const sf = await get('sub-font'); const fresh = MPVLOG.slice(n0).filter((l) => /fontselect/.test(l)); const s = await subShot('fonts-default-again');
     proof('8h default again', [`sub-font: ${sf}`, ...fresh]);
     must(sf && sf !== 'KT Drive Test', 'mpv sub-font ' + JSON.stringify(sf)); must(!fresh.some((l) => /KTDriveTest/.test(l)), 'libass still drew KT Drive Test: ' + fresh.join(' | '));
     await closePlayer();
