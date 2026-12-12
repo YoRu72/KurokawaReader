@@ -140,10 +140,16 @@ jobs:
             "$d/$n$ext"
           done
 
+      # (The crates.io registry and the dependencies' builds in target/, restored and saved by rust-cache. Keyed on the OS, the
+      # toolchain (rustc -vV) and every Cargo.toml of the workspace: Cargo.lock is not committed, so it is not in the key.
+      # One shared key for this job and the other app-build job (tauri-check.yml «build» / release-tools.yml «rust-desktop»):
+      # a branch reads only its own caches and main's, so a new branch's first full Preflight starts from the release's
+      # cache on main instead of building every crate; nothing a branch saves ever reaches a release on main. The app's own
+      # crate is never cached: it is built afresh every time (release profile, LTO), the same program as without the cache.)
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: 'apps/tools/desktop-tauri/src-tauri -> target'
-          key: ${{ matrix.target }}
+          shared-key: tools-tauri-${{ matrix.target }}
 
       # aria2c as the Electron build gets it (desktop/fetch-aria2.mjs → desktop/aria2/<plat>-<arch>/),
       # copied into desktop-tauri/aria2/, which tauri.conf.json bundles as resources/aria2/.
