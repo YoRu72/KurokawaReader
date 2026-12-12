@@ -32,11 +32,27 @@ fs.writeFileSync(BROKEN, Buffer.from('this is not a font file at all, only words
     await p.waitForSelector('.sub-font-row', { timeout: 5000 }); await p.waitForTimeout(300);
   };
   const cue = () => p.evaluate(() => { const c = document.querySelector('.kt-subs .kt-cue'); return c ? { text: c.textContent, font: getComputedStyle(c).fontFamily } : null; });
+  // (The Text tab's «Default subtitle font» button: a finger's target, never under its hint — at 412 and 360 px wide.)
+  for (const w of [412, 360]) {
+    await p.setViewportSize({ width: w, height: 915 }); await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
+    await p.evaluate(() => [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle|ترجم/i.test(x.getAttribute('aria-label') || ''))?.click());
+    await p.waitForSelector('.sheet .kt-subtab[data-tab="type"]', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet .kt-subtab[data-tab="type"]').click());
+    await p.waitForSelector('.sheet [data-row="subfont"]', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.sheet [data-row="subfont"]').scrollIntoView({ block: 'center' })); await p.waitForTimeout(300);
+    const fb = await p.evaluate(() => { const b = document.querySelector('.sheet [data-row="subfont"]'); const r = b.getBoundingClientRect(); const hr = b.closest('.row').querySelector('small').getBoundingClientRect(); const pts = []; for (const fx of [0.1, 0.5, 0.9]) for (const fy of [0.2, 0.5, 0.8]) { const e = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy); pts.push(!!e && (e === b || b.contains(e))); } return { h: r.height, w: r.width, overlap: !(hr.right <= r.left || hr.left >= r.right || hr.bottom <= r.top || hr.top >= r.bottom), hit: pts.every(Boolean) }; });
+    ok(`${w} px: «Default subtitle font» is a ≥ 48 px target, apart from its hint, every point of it its own`, fb.h >= 48 && fb.w >= 48 && !fb.overlap && fb.hit, fb);
+  }
+  await p.setViewportSize({ width: 412, height: 915 });
   await openPicker();
   const geo = await p.evaluate(() => [...document.querySelectorAll('.sub-font-row')].map((r) => { const b = r.getBoundingClientRect(); const kids = [...r.querySelectorAll('*')].filter((k) => k.getClientRects().length && k.textContent.trim()).map((k) => k.getBoundingClientRect()); return { top: b.top, bottom: b.bottom, h: b.height, inside: kids.every((k) => k.top >= b.top - 1 && k.bottom <= b.bottom + 1) }; }));
   ok('every font row holds its name and note (nothing spills out)', geo.length && geo.every((g) => g.inside), geo);
   ok('rows never overlap, each ≥ 48 px', geo.every((g, i) => g.h >= 48 && (i === 0 || g.top >= geo[i - 1].bottom - 1)), geo);
   if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: path.join(SHOTS, `fontpicker-rows-${LANG}.png`) }); }
+  // (G1: Harbor's «Inter» among the ready-made fonts, the app's own Inter: chosen, the subtitle drawn in it; then the default again.)
+  const interRow = await p.evaluate(() => { const r = document.querySelector('.sub-font-row[data-font="Inter"]'); return r ? { h: r.getBoundingClientRect().height, text: r.textContent, face: getComputedStyle(r.querySelector('.sub-font-sample')).fontFamily } : null; });
+  ok('«Inter» is a ready-made font of its own, shown in its face', !!interRow && interRow.h >= 48 && /^"?Inter/.test(interRow.face), interRow);
+  await p.evaluate(() => document.querySelector('.sub-font-row[data-font="Inter"]').click()); await p.waitForTimeout(600);
+  const ci = await cue(); ok('… chosen: the subtitle drawn in Inter (nothing fetched for it)', !!ci && /^"?Inter/.test(ci.font) && !(await p.evaluate(() => [...document.querySelectorAll('link[data-sub-face]')].some((l) => /Inter/.test(l.href)))), ci);
+  await openPicker(); await p.evaluate(() => document.querySelector('.sub-font-row[data-font="default"]').click()); await p.waitForTimeout(400); await openPicker();
   const before = await cue();
   // (A font added from the picker, then chosen.)
   await p.setInputFiles('.sheet input[type="file"]', FONT); await p.waitForTimeout(1000);

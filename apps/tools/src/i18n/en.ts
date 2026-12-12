@@ -5953,6 +5953,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   fontBrokenHint: "This font did not load. Remove it and add it again.",
   subPreviewLine: "This is how your subtitles will look.",
   subPreview: "Subtitle preview",
+  subPresetInter: "Inter",
   subPresetSerif: "Serif",
   subPresetRounded: "Rounded",
   subPresetSystem: "System",

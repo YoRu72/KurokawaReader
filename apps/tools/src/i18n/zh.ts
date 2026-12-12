@@ -4891,6 +4891,7 @@ export const zh: Partial<Strings> = {
   fontBrokenHint: "此字体未能加载。请移除后重新添加。",
   subPreviewLine: "字幕将会是这个样子。",
   subPreview: "字幕预览",
+  subPresetInter: "Inter",
   subPresetSerif: "衬线",
   subPresetRounded: "圆体",
   subPresetSystem: "系统",

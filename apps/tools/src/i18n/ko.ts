@@ -4891,6 +4891,7 @@ export const ko: Partial<Strings> = {
   fontBrokenHint: "이 글꼴을 불러오지 못했습니다. 삭제한 뒤 다시 추가하세요.",
   subPreviewLine: "자막은 이렇게 보입니다.",
   subPreview: "자막 미리 보기",
+  subPresetInter: "Inter",
   subPresetSerif: "세리프",
   subPresetRounded: "둥근",
   subPresetSystem: "시스템",

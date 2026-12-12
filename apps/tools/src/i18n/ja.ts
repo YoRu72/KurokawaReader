@@ -4891,6 +4891,7 @@ export const ja: Partial<Strings> = {
   fontBrokenHint: "このフォントは読み込めませんでした。削除してから追加し直してください。",
   subPreviewLine: "字幕はこのように表示されます。",
   subPreview: "字幕のプレビュー",
+  subPresetInter: "Inter",
   subPresetSerif: "セリフ",
   subPresetRounded: "丸ゴシック",
   subPresetSystem: "システム",

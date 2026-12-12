@@ -5948,6 +5948,7 @@ export const ar: Partial<Strings> = {
   fontBrokenHint: "لم يُحمَّل هذا الخط. أزِله ثم أضِفه من جديد.",
   subPreviewLine: "هكذا ستبدو ترجماتك.",
   subPreview: "معاينة الترجمة",
+  subPresetInter: "Inter",
   subPresetSerif: "مذيَّل",
   subPresetRounded: "مستدير",
   subPresetSystem: "خط النظام",

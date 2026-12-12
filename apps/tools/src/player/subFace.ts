@@ -1,6 +1,7 @@
 // The subtitle font as the page draws it: a family's CSS stack for the overlay, the preview and the pop-out window.
-// The ready-made choices (Serif, Rounded, System, Arabic sans) are plain families for mpv — Times New Roman, the bundled
-// Fredoka, the system's, the bundled Vazirmatn — and a stack of their own here, their web faces fetched when chosen.
+// The ready-made choices (Harbor's: Inter, System, Rounded, Serif, Arabic) are plain families for mpv — the app's own
+// Inter (its latin.ttf), Times New Roman, the bundled Fredoka, the system's, the bundled Vazirmatn — and a stack of their
+// own here, their web faces fetched when chosen (Inter is the app's: nothing fetched).
 
 /** «System»: the platform's own sans — Roboto on Android, Segoe UI on Windows, else the system's (fontconfig's /
  *  the page's generic sans). */
@@ -15,6 +16,7 @@ export const SYSTEM_FAMILIES = ['Segoe UI', 'Roboto', 'sans-serif'];
 export const systemFamily = (): string => ({ android: 'Roboto', windows: 'Segoe UI', other: 'sans-serif' })[plat()];
 /** The ready-made subtitle fonts: the family mpv is given, and the words they are offered by. */
 export const SUB_PRESETS = [
+  { fam: 'Inter', key: 'subPresetInter' },
   { fam: 'Times New Roman', key: 'subPresetSerif' },
   { fam: 'Fredoka', key: 'subPresetRounded' },
   { fam: systemFamily(), key: 'subPresetSystem' },
