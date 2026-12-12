@@ -6,6 +6,7 @@
   background: var(--prof-c, var(--md-primary)); color: #fff; box-shadow: 0 0 0 2px color-mix(in srgb, var(--prof-c, var(--md-primary)) 40%, transparent) inset; }
 .prof-av svg { width: 46%; height: 46%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .prof-av.small { --sz: 32px; } .prof-av.big { --sz: 96px; } .prof-av.pin-av { --sz: 64px; }
+.prof-av { position: relative; } .prof-av .prof-al { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; opacity: 0; } .prof-av.has-al .prof-al { opacity: 1; }
 
 /* ---- «Who is watching?» */
 .prof-chooser { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px; padding: 32px 16px;
