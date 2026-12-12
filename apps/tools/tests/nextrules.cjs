@@ -10,7 +10,8 @@
 // a phone at 412, English and Arabic): the card at the outro's start and not before; with no outro at 99 %; the
 // countdown («Starts in 10 s») stopped by a key, nothing started; «Still watching?» after N episodes in a row, Keep
 // watching → the countdown; «watched» kept at 90 % / at the outro; a film's post-play screen (Watch again goes back to
-// the start); Settings → Player's «Skipping» and «Next episode» groups (defaults off/empty, the computer's key hint
+// the start); the post-play card over no phone control (sideways and upright), its buttons one height, its X clear,
+// one turn button on the phone's bars; Settings → Player's «Skipping» and «Next episode» groups (defaults off/empty, the computer's key hint
 // only on a computer, rows tall enough, a value typed past its range kept at the edge). Shots only with --shots <dir>.
 const { showGroup } = require('./playergroups.cjs');
 const path = require('node:path'); const fs = require('node:fs'); const os = require('node:os'); const http = require('node:http'); const { execFileSync } = require('node:child_process'); const esb = require('esbuild');
@@ -88,7 +89,7 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
   const BASE = `http://127.0.0.1:${web.address().port}`; const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
   const br = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }); const errors = [];
   const page = async (kind, lang, o = {}) => {
-    const ctx = await br.newContext({ viewport: kind === 'pc' ? { width: 1280, height: 800 } : { width: 412, height: 860 }, colorScheme: 'dark' }); const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(`${kind} ${lang}: ${e.message}`));
+    const ctx = await br.newContext({ viewport: o.viewport ?? (kind === 'pc' ? { width: 1280, height: 800 } : { width: 412, height: 860 }), deviceScaleFactor: o.dpr ?? 1, colorScheme: 'dark' }); const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(`${kind} ${lang}: ${e.message}`));
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => {
       const u = new URL(r.request().url());
       if (/\/meta\/series\/tt0000888\.json$/.test(u.pathname)) return r.fulfill({ headers: cors, json: { meta: { id: 'tt0000888', imdb_id: 'tt0000888', type: 'series', name: 'Test Show', videos: [1, 2, 3].map((e) => ({ id: `tt0000888:1:${e}`, season: 1, episode: e, name: `Part ${e}`, released: `2020-01-0${e}T00:00:00.000Z` })) } } });
@@ -103,7 +104,7 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
           { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => ({})) });
         window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
       }
-      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); if (ex.still) sessionStorage.setItem('kt.stillwatch', String(ex.still)); localStorage.setItem('kr.lang', l); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.player.hint', '1'); localStorage.setItem('kt.player', JSON.stringify({ autoSubs: false, resume: 'never', controlsTimeout: 2 })); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player', 'tv'], playerWith: 'app', ...(ex.settings || {}) })); }
+      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); if (ex.still) sessionStorage.setItem('kt.stillwatch', String(ex.still)); localStorage.setItem('kr.lang', l); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.player.hint', '1'); localStorage.setItem('kt.player', JSON.stringify({ autoSubs: false, resume: 'never', controlsTimeout: 2, ...(ex.player || {}) })); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player', 'tv'], playerWith: 'app', ...(ex.settings || {}) })); }
     }, [kind, lang, o, PROBE]);
     await p.goto(`${BASE}/#/`); await p.waitForTimeout(800);
     return { p, ctx };
@@ -193,6 +194,45 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
     const upAtEnd = !!(await p.$('.kt-postplay'));
     if (kind === 'pc') await p.keyboard.press('Escape'); else await p.evaluate(() => window.dispatchEvent(new Event('kt:back')));
     await sleep(500); ok(`${kind} ${lang}: at the end, ${kind === 'pc' ? 'Esc' : 'Back'} closes the post-play card, not the player`, upAtEnd && !(await p.$('.kt-postplay')) && !!(await p.$('.kt-player video.kt-video')));
+    await ctx.close(); }
+
+  // A film's post-play card over the phone's controls, as a phone shows them at the credits (sideways 800×360, 915×412;
+  // upright 360×800, 412×915; English and Arabic; the bar of an older install: the screen's turn and the lock on it as
+  // tools too, the skip chip, the chapter pill): the card over no control (the centre's previous · play · next, the skip
+  // chip, the chapter pill, the top and bottom capsules, the seek row); its three buttons one height, the words centred;
+  // its X 48 px, over no button. The phone's bars: one turn button (the fixed one), no picture twice.
+  const FIT = SHOTS;
+  for (const [w, hh] of [[800, 360], [915, 412], [360, 800], [412, 915]]) for (const lang of ['en', 'ar']) {
+    const tag = `phone ${w}×${hh} ${lang}`;
+    const { p, ctx } = await page('phone', lang, { viewport: { width: w, height: hh }, dpr: FIT ? 2 : 1, player: { bar: ['skip', 'speed', 'rotation', 'lock', 'frames', 'cut', 'aspect', 'shot', 'pip'], barAdded: ['frames', 'rotation', 'pip', 'fab'], skipAmount: 85 } });
+    await play(p, 'ep.webm', { imdbId: 'tt0000999', title: 'Fool Night' }, 2);
+    await seek(p, 121); await p.waitForSelector('.kt-postplay', { timeout: 6000 }).catch(() => undefined); await sleep(400);
+    const g = await p.evaluate(() => {
+      const root = document.querySelector('.kt-player'); root.classList.remove('hide-ui');
+      // (The centre at its widest, as in a playlist: previous · play · next — a film alone shows only play.)
+      const ctr = document.querySelector('.kt-ctr'); for (const b of ctr.querySelectorAll('button[hidden]')) b.hidden = false;
+      if (ctr.children.length < 3) ctr.prepend(ctr.lastElementChild.cloneNode(true)); document.body.offsetWidth;
+      const R = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+      const shown = (e) => e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().width > 0;
+      const cross = (a, b) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0.5 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0.5;
+      const c = document.querySelector('.kt-postplay'); if (!c) return null; const card = R(c);
+      const ctl = [...document.querySelectorAll('.kt-top .kt-cap, .kt-ctr > button, .kt-ph-chips .kt-chap, .kt-ph-skip > *, .kt-bottom .kt-ph-cap, .kt-bottom .kt-row:not(.buttons)')].filter(shown);
+      const over = ctl.filter((e) => cross(card, R(e))).map((e) => e.className || e.tagName);
+      const btns = [...c.querySelectorAll('.kt-next-actions button')]; const pills = btns.map((b) => R(b.querySelector('.kt-next-pill')));
+      const off = btns.map((b) => { const pr = R(b.querySelector('.kt-next-pill')), lr = R(b.querySelector('.kt-next-pill > span')); return Math.round(Math.abs((lr.l + lr.r) / 2 - (pr.l + pr.r) / 2)); });
+      const x = R(c.querySelector('.kt-next-close')); const xOver = btns.filter((b) => cross(x, R(b))).length;
+      const bar = [...document.querySelectorAll('.kt-top.kt-phc button, .kt-bottom.kt-phc button:not(.kt-chap)')].filter(shown).map((b) => b.querySelector('svg')?.innerHTML ?? '').filter(Boolean);
+      const turn = document.querySelector('.kt-bottom [data-act="rotate"] svg')?.innerHTML;
+      return { over, n: ctl.length, card, hs: btns.map((b) => Math.round(b.getBoundingClientRect().height)), ph: pills.map((r) => Math.round(r.h)), off, x: { w: x.w, h: x.h }, xOver,
+        stack: [...document.querySelector('.kt-pillstack').children].map((e) => e.className), turns: bar.filter((s) => s === turn).length, twice: bar.length - new Set(bar).size, skip: !!document.querySelector('.kt-ph-skip > *') };
+    });
+    ok(`${tag}: the post-play card over no control (centre, skip chip, chapter pill, capsules, seek row)`, g && g.n >= 6 && g.skip && g.over.length === 0, g && { over: g.over, card: g.card, n: g.n, stack: g.stack });
+    ok(`${tag}: its three buttons one height, the words centred`, g && g.hs.length === 3 && new Set(g.hs).size === 1 && new Set(g.ph).size === 1 && g.off.every((d) => d <= 1), g && { hs: g.hs, ph: g.ph, off: g.off });
+    ok(`${tag}: its X 48 px, over no button`, g && g.x.w >= 48 && g.x.h >= 48 && g.xOver === 0, g && g.x);
+    ok(`${tag}: one turn button on the bars, no picture twice`, g && g.turns === 1 && g.twice === 0, g && { turns: g.turns, twice: g.twice });
+    await clean(p); await p.evaluate(() => document.querySelector('.kt-player').classList.remove('hide-ui'));
+    if (FIT && (lang === 'en' || hh < w)) await p.screenshot({ path: path.join(FIT, `postplay-${w}x${hh}-${lang}.png`) });
+    if (FIT && w === 915 && lang === 'en') await p.screenshot({ path: path.join(FIT, 'bottombar-915x412-en.png'), clip: { x: 0, y: hh - 150, width: w, height: 150 } });
     await ctx.close(); }
 
   // ---- Settings → Player: Skipping and Next episode
