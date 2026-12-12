@@ -11,10 +11,10 @@
       "script": "latin",
       "harbor": "Classic (Book Antiqua, Palatino)",
       "faces": [
-        { "url": "https://mirrors.ctan.org/fonts/tex-gyre/opentype/texgyrepagella-regular.otf", "weight": "400", "style": "normal", "size": 218100, "sha256": "44e64260716d8f2bbe412baa1ee99b7c995190ac4573177c24def0b9200438c7" },
-        { "url": "https://mirrors.ctan.org/fonts/tex-gyre/opentype/texgyrepagella-bold.otf", "weight": "700", "style": "normal", "size": 219564, "sha256": "dd4f9b69f0b24f1fb9be8634abf1fce2009e5c68a30842a3e9f5d6e535900abd" },
-        { "url": "https://mirrors.ctan.org/fonts/tex-gyre/opentype/texgyrepagella-italic.otf", "weight": "400", "style": "italic", "size": 221936, "sha256": "069bb27f48eb98a741715227fc6e4b7baf3639c29fc13925f70d1ed8884ac29a" },
-        { "url": "https://mirrors.ctan.org/fonts/tex-gyre/opentype/texgyrepagella-bolditalic.otf", "weight": "700", "style": "italic", "size": 216296, "sha256": "556fd64655a92bd9f5485ae2c03f7b9cdaf745a27a91d7edb3c3abde997206d2" }
+        { "url": "https://cdn.jsdelivr.net/gh/a-running-snail/read-android@b611092c9886815cc6460586c5974af2678ea6fc/assets/fonts/texgyrepagella-regular.otf", "weight": "400", "style": "normal", "size": 144472, "sha256": "22156014353c014c1ad6aea004de48de56a843cd73e5ee5d2fbc15f127b5c252" },
+        { "url": "https://cdn.jsdelivr.net/gh/a-running-snail/read-android@b611092c9886815cc6460586c5974af2678ea6fc/assets/fonts/texgyrepagella-bold.otf", "weight": "700", "style": "normal", "size": 143844, "sha256": "d1fdba14982bb8b1c500ea7d0e820ecec2efa704bd8ce6aff3aede57276ef184" },
+        { "url": "https://cdn.jsdelivr.net/gh/a-running-snail/read-android@b611092c9886815cc6460586c5974af2678ea6fc/assets/fonts/texgyrepagella-italic.otf", "weight": "400", "style": "italic", "size": 146432, "sha256": "e032d2feab47a9d418b7d7b84d3cc38d9730ae4ae8c876943b0af56de55b1afe" },
+        { "url": "https://cdn.jsdelivr.net/gh/a-running-snail/read-android@b611092c9886815cc6460586c5974af2678ea6fc/assets/fonts/texgyrepagella-bolditalic.otf", "weight": "700", "style": "italic", "size": 134516, "sha256": "a49a038d55eef84cb7a7b9a4f7747c81c648ba7c634c9f72ac4e170869024b99" }
       ]
     },
     {

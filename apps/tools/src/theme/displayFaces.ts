@@ -52,7 +52,8 @@ async function entry(id: string, io: FacesIo): Promise<DisplayFont | undefined> 
     if (j.kurokawa === 'fonts' && Array.isArray(j.fonts)) { list = j.fonts.filter(validFont); await io.setMeta(INDEX, list).catch(() => undefined); }
   } catch { /* offline: the one kept */ }
   list ??= ((await io.getMeta<DisplayFont[]>(INDEX).catch(() => undefined)) ?? []).filter(validFont);
-  return list.find((f) => f.id === id);
+  // (The catalogue the app was built with stands in where the repository's has no such font yet.)
+  return list.find((f) => f.id === id) ?? ((await import('../../../../repo/tools/fonts.json')).default as { fonts: DisplayFont[] }).fonts.filter(validFont).find((f) => f.id === id);
 }
 
 const asked = new Map<string, Promise<boolean>>(); const failedAt = new Map<string, number>();
