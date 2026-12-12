@@ -2,7 +2,7 @@
 // pressed, and what must follow — on a pretend phone (Android's back key, the App plugin faked) and on a computer
 // (Esc, the mouse's back button, Alt+←). The stack is read from the page (window.__ktBack) so a layer that forgot to
 // register, or forgot to go, shows. Then the tab trail: Back at a tab's top goes to the tab the reader came from,
-// never round between two. Each kind the app registers must be covered by a row.
+// never round between two — since 0.27.1 the downloads, the start tab, once. Each kind the app registers must be covered by a row.
 // Run: NODE_PATH=$(npm root -g) node tests/backlayers.cjs
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist');
@@ -36,11 +36,12 @@ async function phone(br, port) {
   const rows = [
     ['a sheet (the add sheet)', 'sheet', async () => { await home(); await p.click('.fab'); await p.locator('.fab-item').first().click(); await p.waitForSelector('.sheet'); }, async () => !(await p.$('.sheet')) && (await hash()) === '#/'],
     ['the + menu', 'menu', async () => { await home(); await p.click('.fab'); await p.waitForSelector('.fab-menu'); }, async () => !(await p.$('.fab-menu')) && (await hash()) === '#/'],
-    ['the downloads\' selection', 'selection', async () => { await home(); await p.click('.downloads-view .topbar button[data-icon="check"]'); await p.waitForSelector('.downloads-view.selecting'); }, async () => !(await p.$('.downloads-view.selecting')) && (await hash()) === '#/'],
+    ['the downloads\' More (Select is in it on a phone)', 'sheet', async () => { await home(); await p.click('.downloads-view .topbar button[data-icon="more"]'); await p.waitForSelector('.sheet .dest-row[data-act="check"]'); }, async () => !(await p.$('.sheet')) && (await hash()) === '#/'],
+    ['the downloads\' selection', 'selection', async () => { await home(); await p.click('.downloads-view .topbar button[data-icon="more"]'); await p.click('.sheet .dest-row[data-act="check"]'); await p.waitForSelector('.downloads-view.selecting'); }, async () => !(await p.$('.downloads-view.selecting')) && (await hash()) === '#/'],
     ['the downloads\' search', 'selection', async () => { await home(); await p.click('.downloads-view .topbar button[data-icon="search"]'); await p.waitForSelector('.dl-search:not([hidden])'); await p.fill('.dl-search input', 'show'); }, async () => !!(await p.$('.dl-search[hidden]')) && (await hash()) === '#/'],
     ['a folder of Videos', 'drill', async () => { await p.click('[data-dest="videos"]'); await p.waitForSelector('.video-folder'); await p.click('.video-folder:has-text("Kurokawa")'); await p.waitForSelector('.videos-crumb'); }, async () => !(await p.$('.videos-crumb')) && /^#\/videos/.test(await hash())],
     ['a search in a folder of Videos', 'search', async () => { await p.click('.video-folder:has-text("Kurokawa")'); await p.waitForSelector('.videos-crumb'); await p.fill('.videos-tools input[type=search]', 'a'); await p.waitForTimeout(100); }, async () => !!(await p.$('.videos-crumb')) && (await p.inputValue('.videos-tools input[type=search]')) === ''],
-    ['Files (at its top)', 'drill', async () => { await navTo(p, 'files'); await p.waitForSelector('.files-view'); await p.waitForTimeout(300); }, async () => !(await p.$('.files-view')) && /^#\/videos/.test(await hash())],
+    ['Files (at its top)', 'drill', async () => { await navTo(p, 'files'); await p.waitForSelector('.files-view'); await p.waitForTimeout(300); }, async () => !(await p.$('.files-view')) && (await hash()) === '#/'],
     ['a search in Settings', 'search', async () => { await navTo(p, 'settings'); await p.waitForSelector('.settings-view .settings-search'); await p.fill('.settings-view .settings-search', 'player'); await p.waitForTimeout(100); }, async () => /^#\/settings/.test(await hash()) && (await p.inputValue('.settings-view .settings-search')) === ''],
     ['the player', 'player', async () => { await home(); await player(); }, async () => !(await p.$('.kt-player')) && (await hash()) === '#/'],
     ['the player\'s full screen', 'fullscreen', async () => { await player(); await p.setViewportSize({ width: 860, height: 412 }); await p.waitForFunction(() => !!document.fullscreenElement || !!document.querySelector('.kt-player.kt-full'), null, { timeout: 8000 }).catch(() => undefined); await p.waitForTimeout(200); }, async () => { const left = !!(await p.$('.kt-player')) && !(await p.evaluate(() => !!document.fullscreenElement || !!document.querySelector('.kt-player.kt-full'))); await p.setViewportSize({ width: 412, height: 860 }); await p.waitForTimeout(400); return left; }],
@@ -56,20 +57,19 @@ async function phone(br, port) {
     await back(); ok(`[phone] ${name}: Back`, await after(), await hash());
   }
   ok('[phone] no layer left behind once everything was closed', (await p.evaluate(() => window.__ktBack.layers.filter((l) => !l.on || l.on()).every((l) => ['selection', 'drill', 'search', 'view'].includes(l.kind)))), await kinds());
-  // The tab trail: downloads → Search → Videos → Settings; Back at each top goes back the way the reader came.
+  // The tabs: downloads → Search → Videos → Settings; Back at Settings' top goes to the downloads, the start tab, once —
+  // not back the way the reader came (0.27.1: that replayed every tab switched to).
   // (Videos tapped twice: its top — it was left inside a folder above, which it would bring back.)
   await home(); await p.click('[data-dest="search"]'); await p.waitForSelector('.search-view'); await p.click('[data-dest="videos"]'); await p.waitForSelector('.videos-view'); await p.click('[data-dest="videos"]'); await p.waitForTimeout(300); await navTo(p, 'settings'); await p.waitForSelector('.settings-view'); await p.waitForTimeout(200);
-  await back(); ok('[phone] Back at Settings\' top: Videos, where the reader came from', /^#\/videos/.test(await hash()), await hash());
-  await back(); ok('[phone] Back at Videos\' top: Search', /^#\/search/.test(await hash()), await hash());
-  await back(); ok('[phone] Back at Search\'s top: the downloads', (await hash()) === '#/', await hash());
+  await back(); ok('[phone] Back at Settings\' top: the downloads, not Videos or Search', (await hash()) === '#/', await hash());
   await back(); ok('[phone] Back at the downloads\' top: a warning, the app stays', (await p.evaluate(() => window.__min)) === 0 && (await hash()) === '#/');
   // (Never round: Videos ↔ Files and back again, then Back twice reaches the downloads.)
   await p.click('[data-dest="videos"]'); await p.waitForSelector('.videos-view'); await navTo(p, 'files'); await p.waitForSelector('.files-view'); await p.click('[data-dest="videos"]'); await p.waitForSelector('.videos-view'); await p.waitForTimeout(200);
-  await back(); ok('[phone] Videos → Files → Videos, Back: Files', /^#\/files/.test(await hash()), await hash());
-  await back(); ok('[phone] Back again: the downloads — not round to Videos', (await hash()) === '#/', await hash());
+  await back(); ok('[phone] Videos → Files → Videos, Back: the downloads — not Files, not round', (await hash()) === '#/', await hash());
+  await back(); ok('[phone] Back again: the downloads stay', (await hash()) === '#/', await hash());
   // The in-page arrow of Settings does what Back does.
   await p.click('[data-dest="search"]'); await p.waitForSelector('.search-view'); await navTo(p, 'settings'); await p.waitForSelector('.settings-view');
-  await p.click('.settings-view .topbar button[data-icon="back"]'); await p.waitForTimeout(400); ok('[phone] Settings\' arrow: the tab the reader came from (Search)', /^#\/search/.test(await hash()), await hash());
+  await p.click('.settings-view .topbar button[data-icon="back"]'); await p.waitForTimeout(400); ok('[phone] Settings\' arrow does what Back does: the downloads', (await hash()) === '#/', await hash());
   ok('[phone] no page errors', !errors.length, errors);
   await ctx.close();
 }
