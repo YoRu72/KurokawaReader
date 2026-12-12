@@ -31,6 +31,9 @@ html.light { --ap-rose: #c2557a; --ap-teal: #2f8f7f; --ap-lilac: #7a5fc0; --ap-s
 /* ---- the profile page ---- */
 .ap-view { --ap-pad: 16px; }
 .ap-view > .body { padding: 0 0 40px; }
+/* (The page itself never scrolls sideways — only its tab strip and its strips of covers do: a row too wide, a long title
+   that would not shrink, must not carry the whole page off to one side.) */
+.ap-view > .body { overflow-x: hidden; }
 .ap-hero { position: relative; }
 .ap-banner { height: 116px; background: linear-gradient(120deg, #2b3550, #46406a 55%, #5b5d86); background-size: cover; background-position: center; position: relative; }
 .ap-banner::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, color-mix(in srgb, var(--md-surface) 55%, transparent)); }
@@ -121,7 +124,7 @@ html.pc .ap-view > .body { max-width: none; margin: 0; padding: 0 0 40px; }
 .ap-pc .ap-card { background: var(--ap-card); border-radius: var(--sh-lg); padding: 14px 16px; }
 .ap-pc .ap-over .ap-block { margin-top: 0; } .ap-pc .ap-over > div { display: flex; flex-direction: column; gap: 16px; }
 .ap-pc .ap-strip .ap-cover { width: 92px; }
-.ap-watchgrid { display: grid; grid-template-columns: 1fr; gap: 0 18px; }
+.ap-watchgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 18px; } /* (minmax: a long title is cut, not the column widened to it) */
 .ap-pc .ap-watchgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* ---- shared page top (notifications, find user, compare, private) ---- */

@@ -10,9 +10,16 @@ import type { Profile } from '../library/profiles';
 
 const nameOf = (p: Profile): string => p.name || t('profileN', { n: localDigits(P.profiles().indexOf(p) + 1 || 1) });
 const wrap = (s: string): string => `⁨${s}⁩`;
-/** A profile's round picture: its colour and its glyph. */
+/** The AniList picture kept when the account signed in (kt.anilist.user — no request of its own). */
+const alPicture = (): string => { try { return (JSON.parse(localStorage.getItem('kt.anilist.user') ?? 'null') as { avatar?: string } | null)?.avatar ?? ''; } catch { return ''; } };
+/** A profile's round picture: its colour and its glyph — and, for the profile in use while an AniList account is signed in
+ *  (sign-ins are shared, so the account is the one in use's), that account's picture over the glyph, which stays underneath
+ *  while the picture loads and whenever it cannot (offline with nothing cached, gone). Other profiles keep their glyph. */
 export function avatar(p: Profile, cls = ''): HTMLElement {
-  return h('span', { class: 'prof-av ' + cls, style: { '--prof-c': P.PROFILE_COLORS[p.color] ?? P.PROFILE_COLORS[0] }, 'aria-hidden': 'true' }, icon(P.PROFILE_GLYPHS[p.glyph] ?? 'user'));
+  const el = h('span', { class: 'prof-av ' + cls, style: { '--prof-c': P.PROFILE_COLORS[p.color] ?? P.PROFILE_COLORS[0] }, 'aria-hidden': 'true' }, icon(P.PROFILE_GLYPHS[p.glyph] ?? 'user'));
+  const src = p.id === P.activeId() ? alPicture() : '';
+  if (src) { const im = h('img', { class: 'prof-al', src, alt: '', decoding: 'async', onload: () => el.classList.add('has-al'), onerror: () => { im.remove(); el.classList.remove('has-al'); } }); el.append(im); }
+  return el;
 }
 /** The profile in use, again (the page reloads so nothing of the other one stays in memory). */
 function become(id: string): void { if (id === P.activeId()) return; P.setActive(id); location.reload(); }
