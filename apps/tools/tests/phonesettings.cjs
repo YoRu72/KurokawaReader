@@ -79,7 +79,9 @@ const ORDER = ['setup', 'playback', 'languages', 'addons', 'downloads', 'appeara
     check(L('Android\'s back lets the search go first, the bands back'), (await p.inputValue('.settings-search')) === '' && (await level()) === 'home' && await p.isVisible('.kset-rail-category'));
     await p.fill('.settings-search', priv.toLowerCase()); await p.press('.settings-search', 'Enter'); await p.waitForTimeout(400);
     check(L('Enter opens the first find: the page'), (await shown()).join() === 'privacy' && (await title()) === priv && (await p.inputValue('.settings-search')) === '');
-    await back(); check(L('…and back goes up to its band (System)'), (await level()) === 'band' && await p.isVisible('.kset-rail-row[data-sec="privacy"]'));
+    await back(); check(L('…and back goes up to its band (System)'), (await level()) === 'band' && await p.isVisible('.kset-rail-row[data-sec="privacy"]')); await p.mouse.move(2, 2); await p.waitForTimeout(250); check(L('…and no row of the list is kept marked on the way back'), await p.$$eval('.kset-rail-row', (rs) => rs.filter((r) => r.offsetParent).every((r) => { const c = getComputedStyle(r).backgroundColor; return c === 'rgba(0, 0, 0, 0)' || c === 'transparent'; })));
+    await p.evaluate(() => { window.dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.' })); }); await p.waitForTimeout(500);
+    check(L('the browser\'s resize-observer notice is never shown as an error'), !(await p.$$eval('.toast', (ts) => ts.some((x) => /ResizeObserver/.test(x.textContent)))));
     await back();
     const q = AR ? 'حجم التخزين المؤقّت' : 'buffer'; await p.fill('.settings-search', q); await p.waitForTimeout(250);
     await p.locator('.kset-rail-results .kset-rail-kid').last().click(); await p.waitForTimeout(700);

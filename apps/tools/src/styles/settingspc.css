@@ -265,7 +265,8 @@ html:not(.pc) .kset-search > svg { inset-block-start: 15px; inset-inline-start: 
 .kset-rail-phone .kset-rail-category.is-flat.is-on { background: transparent; }
 .kset-rail-phone .kset-category-pages { padding: 0 8px; gap: 2px; }
 .kset-rail-phone .kset-rail-row { min-block-size: 56px; padding-inline: 16px 12px; border-radius: 16px; color: var(--md-on-surface); font-size: 16.5px; font-weight: 500; }
-.kset-rail-phone .kset-rail-row.is-on { font-weight: 500; background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
+/* (A phone's list is a menu, not a rail beside its page: the page last opened is not kept marked on the way back.) */
+.kset-rail-phone .kset-rail-row.is-on { font-weight: 500; background: transparent; }
 .kset-rail-phone .kset-rail-row > .kset-rail-label { flex: 1 1 auto; }
 @media (hover: none) { .kset-rail-phone :is(.kset-rail-category, .kset-rail-row, .kset-rail-kid):hover { background: transparent; } }
 .kset-rail-phone :is(.kset-rail-category, .kset-rail-row, .kset-rail-kid):active { background: color-mix(in srgb, var(--md-on-surface) 10%, transparent); }

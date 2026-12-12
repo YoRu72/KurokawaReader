@@ -40,7 +40,8 @@ applyBrandIcon(); void import('./ui/slider').then((m) => m.wireSliderFill()); wi
 void import('./ui/fitTopbar').then((m) => setTimeout(m.startFitTopbar, 0));
 
 const app = document.getElementById('app')!;
-window.addEventListener('error', (e) => { console.error(e.error ?? e.message); void import('./ui/dom').then((m) => m.toast(String(e.error?.message ?? e.message), 'error', 6000)); });
+// (A resize observer that had more to tell in one frame is the browser's own notice, not a fault: never shown.)
+window.addEventListener('error', (e) => { if (/^ResizeObserver loop/.test(String(e.message))) return; console.error(e.error ?? e.message); void import('./ui/dom').then((m) => m.toast(String(e.error?.message ?? e.message), 'error', 6000)); });
 window.addEventListener('unhandledrejection', (e) => { const r = (e as PromiseRejectionEvent).reason; console.error(r); void import('./ui/dom').then((m) => m.toast(String(r?.message ?? r), 'error', 6000)); });
 let current: (HTMLElement & { dispose?: () => void }) | null = null; let currentKey = ''; let shownPath = ''; const scrolls = new Map<string, [number, number]>();
 
