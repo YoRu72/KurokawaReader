@@ -62,29 +62,32 @@ function leaveApp(): void {
 /** The phone's Back key or gesture: one step back, else out of the app. */
 export function systemBack(): void { if (!goBack() && android()) leaveApp(); }
 
-/** The browser's own history is kept from going back through the app's: one entry the app sits on above one below it.
- *  A step back taken by the browser itself — Android's WebView when its Back is not handed to the page, a browser's
- *  Back, a shell's back key or mouse button — lands on the one below; it is put back and made the app's own Back. */
+/** The browser's own history is kept from going back through the app's: the app sits on entries of its own, and a step
+ *  back taken by the browser itself — Android's WebView when its Back is not handed to the page, a browser's Back, a
+ *  shell's back key or mouse button — lands on the one below, which is made the app's own Back (forward likewise). */
 function guardHistory(): void {
   type St = { ktb?: string; n?: number } | null;
-  const doc = Math.random().toString(36).slice(2); let at = 1;
+  // (A few entries, so a browser's Forward still has the one Back left above it; on the last one they are laid again.)
+  const doc = Math.random().toString(36).slice(2); let at = 0; const DEPTH = 4;
   const st = () => history.state as St;
-  try { history.replaceState({ ...(st() ?? {}), ktb: doc, n: 0 }, ''); history.pushState({ ktb: doc, n: 1 }, ''); } catch { return; }
+  const top = () => `#${routerInternals.stack[routerInternals.stack.length - 1] ?? '/'}`;
+  const lay = () => { while (at < DEPTH) history.pushState({ ktb: doc, n: ++at }, '', top()); };
+  try { history.replaceState({ ...(st() ?? {}), ktb: doc, n: 0 }, ''); lay(); } catch { return; }
   const seen = () => {
     const s = st(); const n = s?.ktb === doc && typeof s.n === 'number' ? s.n : -1;
     if (n === at) return;
-    if (n >= 0 && n < at) {
-      // (The address put back to the place the app shows, which Back then steps from.)
-      const top = () => `#${routerInternals.stack[routerInternals.stack.length - 1] ?? '/'}`;
+    // (Forward: the app's own forward, the address put back to the place the app shows first.)
+    if (n > at) { at = n; history.replaceState(s, '', top()); goAhead(); return; }
+    if (n >= 0) {
       at = n; history.replaceState(s, '', top()); const went = goBack();
       // (A plain browser tab at the start: Back leaves the app's pages, as a site's would.)
       if (!went && !android() && !window.kurokawaTools) { history.go(-(n + 1)); return; }
-      history.pushState({ ktb: doc, n: ++at }, '', top());
+      if (n === 0) lay();
       if (!went && android()) leaveApp();
       return;
     }
     // (A new address set from outside: the entry the app now sits on.)
-    at = Math.max(at, n) + 1; history.replaceState({ ...(s ?? {}), ktb: doc, n: at }, '');
+    at++; history.replaceState({ ...(s ?? {}), ktb: doc, n: at }, '');
   };
   window.addEventListener('popstate', seen); window.addEventListener('hashchange', seen);
 }

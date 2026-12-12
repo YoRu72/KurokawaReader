@@ -27,6 +27,9 @@ const upright = (): boolean => window.innerHeight > window.innerWidth;
  *  ASPECT_RATIO, the screenshot). Any other tool joins the middle one; the order inside a capsule is the bar's own, but
  *  the right one's three read as REX's (floating window · aspect · camera) whatever their order on the bar (a computer's). */
 const CAPSULE: Record<string, 'left' | 'right'> = { rotation: 'left', speed: 'left', pip: 'right', aspect: 'right', shot: 'right' };
+/** Bar tools the phone's bars already have as fixed buttons (the bottom left capsule's lock and turn, the top capsule's
+ *  subtitles and audio). */
+const FIXED_TWIN = ['lock', 'rotation', 'subs', 'audio'];
 export interface PhoneRow { row: HTMLElement; left: HTMLElement; nav: HTMLElement; right: HTMLElement; size?: string }
 
 /** A fade at the row's end that has more (the row scrolls sideways). */
@@ -37,7 +40,9 @@ const edges = (row: HTMLElement): void => { const x = row.scrollLeft, m = row.sc
 function placeTools(ctl: Controls, root: HTMLElement, at: PhoneRow, topToolBox: HTMLElement, skipBox: HTMLElement): void {
   const P2 = getPrefs(); const one = (id: string) => { const x = ctl.byId(id); return x ? ctl.button(x, false, id === 'aspect') : null; };
   const placed = (ids: string[]) => ids.map(one).filter((x): x is HTMLElement => !!x);
-  const ids = barIds(P2, upright());
+  // (A tool that is one of the bars' own fixed buttons — the lock, the screen's turn, subtitles, audio — is not drawn a
+  // second time beside it; it stays in the tools grid, and on a computer's bar.)
+  const ids = barIds(P2, upright()).filter((id) => !FIXED_TWIN.includes(id));
   skipBox.replaceChildren(...placed(ids.filter((id) => id === 'skip')));
   const tools = ids.filter((id) => id !== 'skip').map((id) => [id, one(id)] as const).filter((x): x is readonly [string, HTMLElement] => !!x[1]);
   const REX_RIGHT = ['pip', 'aspect', 'shot'];
@@ -48,7 +53,7 @@ function placeTools(ctl: Controls, root: HTMLElement, at: PhoneRow, topToolBox: 
   for (const box of [at.left, at.nav, at.right]) for (const k of [...box.children]) if (!(k as HTMLElement).dataset.fixed) k.remove();
   into(at.left, 'left', null); into(at.nav, undefined, null); into(at.right, 'right', at.right.querySelector('[data-fixed="grid"]'));
   // (Upright, the chapters are the pill above the seek bar: not again in the top capsule.)
-  topToolBox.replaceChildren(...placed((P2.topTools ?? []).filter((id) => !(upright() && id === 'chapters'))));
+  topToolBox.replaceChildren(...placed((P2.topTools ?? []).filter((id) => !FIXED_TWIN.includes(id) && !(upright() && id === 'chapters'))));
   if (!root.isConnected) return;
   const k = `${window.innerWidth}x${window.innerHeight}`; if (at.size !== k) { at.size = k; at.row.scrollLeft = 0; }
   edges(at.row);

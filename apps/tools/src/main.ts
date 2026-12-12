@@ -261,8 +261,8 @@ function mountInner(route: Route): void {
   window.scrollTo(0, 0);
   markNav(route);
   // (Back to a place: scrolled as it was, again while what it shows comes in.)
-  const sc = lastMove() === 'pop' ? scrolls.get(path) : undefined;
-  if (sc) for (const ms of [0, 200, 500, 1000]) setTimeout(() => { if (shownPath !== path) return; window.scrollTo(0, sc[0]); const b = current?.querySelector<HTMLElement>('.body'); if (b && b.scrollTop < sc[1]) b.scrollTop = sc[1]; }, ms);
+  const sc = lastMove() === 'pop' && route.name !== 'files' ? scrolls.get(path) : undefined; // (Files keeps each folder's own.)
+  if (sc && (sc[0] || sc[1])) for (const ms of [0, 200, 500, 1000]) setTimeout(() => { if (shownPath !== path) return; if (sc[0]) window.scrollTo(0, sc[0]); const b = current?.querySelector<HTMLElement>('.body'); if (b && b.scrollTop < sc[1]) b.scrollTop = sc[1]; }, ms);
 }
 
 // (The language and the shell's state asked together: neither waits for the other before the first screen.)
