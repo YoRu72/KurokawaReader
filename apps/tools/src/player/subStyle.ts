@@ -21,15 +21,6 @@ export function phoneRows(s: PhoneStyle): [string, string][] {
     ['sub-codepage', (s.subCodepage || '').trim() || 'auto'],
   ];
 }
-/** The place mpv draws the line at while the controls show: the saved place, or higher when the line would run under
- *  the controls (a place past 100 sits in the bar under the picture). mpv puts the line's bottom at (height − margin) ×
- *  place / 100 from the picture's top, its margin 12 of 720 (sub-margin-y). `vrH`: the picture's height; `vrB`: the room under it;
- *  `bar`: the controls' height from the bottom (0 when hidden). The saved value is not changed. */
-export function liftedSubPos(pos: number, g: { vrH: number; vrB: number; bar: number }): number {
-  const p = Math.round(clamp(pos, 0, 150)); if (!(g.bar > 0) || !(g.vrH > 0)) return p;
-  const room = g.vrH + Math.max(0, g.vrB) - g.bar - 10; const m = (g.vrH * 12) / 720;
-  return Math.min(p, Math.max(0, Math.floor((room / (g.vrH - m)) * 100)));
-}
 /** Rows that only take effect when the track is read again (mpv's sub-reload). */
 export const RELOAD_ROWS = ['sub-vsfilter-bidi-compat'];
 /** mpv's value as a string (booleans as yes/no). */

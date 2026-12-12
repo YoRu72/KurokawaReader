@@ -109,10 +109,12 @@
 .kt-stage { position: absolute; inset: 0; overflow: hidden; display: grid; place-items: center; }
 .kt-stage video { width: 100%; height: 100%; object-fit: contain; background: #000; transition: transform .05s linear; }
 .kt-ass { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* (0.27.1) The line stays where the user put it: no lift for the controls, a sheet, the skip chip or the frame tools. */
 .kt-subs { position: absolute; left: calc(var(--vr-l, 0px) + var(--vr-w, 100%) * .04); width: calc(var(--vr-w, 100%) * .92); bottom: calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))); display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; text-align: center; transition: bottom .2s; }
 .kt-subs.top { bottom: auto; top: calc(var(--vr-t, 0px) + var(--vr-h, 100%) * .05); }
+/* (The skip chip's own room while it is up — the same with the controls shown or hidden, so they never move the line.) */
+.kt-player.skip-on .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(40px + 48px + 16px + var(--safe-bottom, 0px))); }
 /* (Inside the picture, above the controls only where the picture reaches under them.) */
-.kt-player:not(.hide-ui) .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(var(--kt-bottom-h, 110px) + 10px)); }
 /* (Sized from the picture, as players do — about a nineteenth of its height —, not from the screen.) */
 .kt-cue { font: 600 clamp(15px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100), 84px) / 1.3 var(--sub-font) 'KT Uthman', 'Inter'; color: var(--sub-color); padding: 1px 8px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .kt-player.sub-bold .kt-cue { font-weight: 800; }
@@ -1338,8 +1340,6 @@ html.pc .stream-group-head { padding-inline: 10px; }
 .kt-skipseg.tucked { background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: none; }
 .kt-skipseg.tucked .kt-skipseg-bar { display: none; }
 html.pc .kt-skipseg, html.pc .kt-skipundo { min-height: 44px; } html.pc .kt-skipseg-x { width: 40px; height: 40px; }
-.kt-player.skip-on.hide-ui .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(40px + 48px + 16px + var(--safe-bottom, 0px))); }
-.kt-player.skip-on:not(.hide-ui) .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(var(--kt-bottom-h, 110px) + 12px + 48px + 16px)); }
 /* The end card (src/player/endCard.ts — the next episode, «Still watching?», a film's post-play): 360 px on a computer,
    the still at the start; dark translucent glass, a solid fallback; «Starts in N s» over the title; a white pill to
    play; the countdown's bar along the bottom. Narrow or short screens: no still, one row, 280 px at most. */
@@ -1658,7 +1658,6 @@ html[lang='ar'] :is(.kt-key-chip, .sheet kbd) { letter-spacing: 0; font-family: 
 .ep-del-opts > .dest-row:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
 html.pc:root:root .ep-del-opts > .dest-row { min-height: 48px; }
 /* (A phone held upright: the frame pad and the A/B strip in the band under the picture, the subtitle line lifted over them.) */
-.kt-player.floats-low .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), var(--kt-floats-h, 0px)) !important; }
 /* (The frame pad's row at the A/B strip's scale — the same targets, gaps and pill — so the two read as one pair.) */
 .kt-framepad:not(.kt-shotpad) .kt-fp-row { gap: var(--tap-gap, 8px); padding: var(--tap-gap, 8px); }
 .kt-framepad:not(.kt-shotpad) .kt-fp-btn { width: 48px; height: 48px; }

@@ -1367,16 +1367,11 @@ export function openPlayer(src: PlayerSource): void {
     const over = (o: (P | null)[]) => cue.filter((q) => o.some((p, i) => p && p.x < q.r && p.x + pieces[i]!.w > q.l && p.y < q.b && p.y + pieces[i]!.h > q.t));
     const fits = (o: (P | null)[]) => o.every((p, i) => !p || (p.y >= y0 && p.x >= left && p.y + pieces[i]!.h <= lim + 0.5));
     const above = (side: boolean) => { const o = lay(side, lim); const q = over(o); return q.length ? lay(side, Math.min(...q.map((c) => c.t)) - 8) : o; };
-    // (Clear of the subtitle line at the bottom; else — a phone held upright — the pair kept in the band under the
-    // picture and the line lifted over it; else the pair above the line; else at the bottom all the same.)
-    const upright = !pcUi && r.height > r.width;
-    // (Lifted already: the line's own place is not measured again — it stays lifted while the pair is there.)
-    const liftPlan: [(P | null)[], boolean][] = upright ? [[lay(false, lim), true]] : []; const wasLifted = upright && root.classList.contains('floats-low');
-    const plans: [(P | null)[], boolean][] = [...(wasLifted ? liftPlan : []), [lay(false, lim), false], [lay(true, lim), false], ...liftPlan, [above(false), false], [above(true), false]];
-    const [best, lift] = plans.find(([o, l]) => fits(o) && (l || !over(o).length)) ?? [lay(false, lim), false];
+    // (Clear of the subtitle line at the bottom; else the pair above the line; else at the bottom all the same. The line
+    // itself never moves for the pair — 0.27.1: a sign or karaoke stays where the file puts it.)
+    const plans: (P | null)[][] = [lay(false, lim), lay(true, lim), above(false), above(true)];
+    const best = plans.find((o) => fits(o) && !over(o).length) ?? lay(false, lim);
     const at = (p: P | null, i: number) => (p ? { x: Math.max(left, p.x), y: Math.max(8, Math.min(p.y, r.height - pieces[i]!.h - 8)) } : undefined);
-    const topY = Math.min(...best.map((p) => p?.y ?? Infinity));
-    root.classList.toggle('floats-low', lift && isFinite(topY)); if (lift) root.style.setProperty('--kt-floats-h', `${Math.round(r.height - topY + 8)}px`);
     return { pad: at(best[0], 0), ab: at(best[1], 1) };
   }
   /** The pad and the strip put in their places (again: opened, closed, the screen turned or resized); the first-run

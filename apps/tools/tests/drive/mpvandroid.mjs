@@ -504,6 +504,17 @@ async function main() {
     return { shot: s.file, note: `${how}; sub-text ${JSON.stringify(txt)}; ${sel.slice(0, 3).join(' / ')}; sub-fonts-dir ${dir}; subfonts ${files.join(', ')}; lower third ${brief(s.regions.lower)}` };
   });
 
+  // 7b (0.27.1, not required) the subtitle never moves for the controls or a pause: mpv's placing properties the same
+  // with the controls hidden, shown and paused, and the line's band of the screen the same once they hid again.
+  await step('7b (0.27.1) the subtitle stays put: sub-pos, sub-margin-y, video margins the same with the controls hidden, shown and paused', async () => {
+    const props = async () => { const o = {}; for (const n of ['sub-pos', 'sub-margin-y', 'video-margin-ratio-bottom', 'secondary-sub-pos']) o[n] = await get(n); return JSON.stringify(o); };
+    await setPause(false); await hideControls(); await sleep(800); const a = await props(); const s1 = await shot('sub-controls-hidden');
+    await showControls(); await sleep(800); const b = await props(); const s2 = await shot('sub-controls-shown');
+    await setPause(true); await sleep(600); const c = await props(); await setPause(false); await hideControls(); await sleep(800); const d = await props(); const s3 = await shot('sub-controls-hidden-again');
+    must(a === b && b === c && c === d, `moved: hidden ${a} · shown ${b} · paused ${c} · hidden again ${d}`);
+    return { shot: `${s1.file}, ${s2.file}, ${s3.file}`, note: a };
+  }, false);
+
   // 9. a frame saved with the camera button
   await step('9 save a frame (the row\'s camera, real tap) → a picture under Pictures/Kurokawa', async () => {
     const pics = () => sh('find /sdcard/Pictures/Kurokawa -type f 2>/dev/null').split('\n').filter(Boolean); const before = new Set(pics());
