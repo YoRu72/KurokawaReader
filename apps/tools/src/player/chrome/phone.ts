@@ -4,7 +4,7 @@
 //   centre — previous, play, next (a double tap at either side seeks, as in REX Player: no step buttons);
 //   bottom — the chapter pill and the skip chip, then REX Player's button row in capsules (left: lock, the screen's
 //   turn, the speed; then Frames/A-B, the clip and the bar's other tools; at the right: the floating window, the
-//   aspect, the camera, the tools grid), the seek row the lowest.
+//   aspect, the camera, the tools grid; scrolled sideways where the phone is narrower), the seek row the lowest.
 // Mirrored in Arabic but for the seek row and the centre cluster (playback runs left to right).
 import { h, icon, iconButton } from '../../ui/dom';
 import { t, localDigits } from '../../i18n';
@@ -27,10 +27,13 @@ const upright = (): boolean => window.innerHeight > window.innerWidth;
  *  ASPECT_RATIO, the screenshot). Any other tool joins the middle one; the order inside a capsule is the bar's own, but
  *  the right one's three read as REX's (floating window · aspect · camera) whatever their order on the bar (a computer's). */
 const CAPSULE: Record<string, 'left' | 'right'> = { rotation: 'left', speed: 'left', pip: 'right', aspect: 'right', shot: 'right' };
-export interface PhoneRow { row: HTMLElement; left: HTMLElement; nav: HTMLElement; right: HTMLElement }
+export interface PhoneRow { row: HTMLElement; left: HTMLElement; nav: HTMLElement; right: HTMLElement; size?: string }
 
-/** The bar's tools placed again in their capsules: the tools that do not fit in the row's one line leave from the bar's
- *  end (they stay in the tools grid), never half shown — no sideways scroller. The skip chip sits above, not on the row. */
+/** A fade at the row's end that has more (the row scrolls sideways). */
+const edges = (row: HTMLElement): void => { const x = row.scrollLeft, m = row.scrollWidth - row.clientWidth; row.classList.toggle('more-l', x > 1); row.classList.toggle('more-r', x < m - 1); };
+/** The bar's tools placed again in their capsules. An upright phone is narrower than REX's nine 48 px buttons (432 px):
+ *  the row scrolls sideways — every tool stays on the bar, none is sent to the grid —, and starts at its left end in every
+ *  language whenever the screen's size changes. The skip chip sits above, not on the row. */
 function placeTools(ctl: Controls, root: HTMLElement, at: PhoneRow, topToolBox: HTMLElement, skipBox: HTMLElement): void {
   const P2 = getPrefs(); const one = (id: string) => { const x = ctl.byId(id); return x ? ctl.button(x, false, id === 'aspect') : null; };
   const placed = (ids: string[]) => ids.map(one).filter((x): x is HTMLElement => !!x);
@@ -47,9 +50,8 @@ function placeTools(ctl: Controls, root: HTMLElement, at: PhoneRow, topToolBox: 
   // (Upright, the chapters are the pill above the seek bar: not again in the top capsule.)
   topToolBox.replaceChildren(...placed((P2.topTools ?? []).filter((id) => !(upright() && id === 'chapters'))));
   if (!root.isConnected) return;
-  const fits = () => { const rr = at.row.getBoundingClientRect(); const kids = [...at.row.querySelectorAll('button')].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0);
-    const ys = kids.map((r) => r.top + r.height / 2); return !kids.some((r) => r.right > rr.right + 0.5 || r.left < rr.left - 0.5) && Math.max(...ys) - Math.min(...ys) <= 8; };
-  for (let n = tools.length - 1; n >= 0 && !fits(); n--) tools[n][1].remove();
+  const k = `${window.innerWidth}x${window.innerHeight}`; if (at.size !== k) { at.size = k; at.row.scrollLeft = 0; }
+  edges(at.row);
 }
 
 export function phoneChrome(api: PlayerApi, ctl: Controls): Chrome {
@@ -90,6 +92,7 @@ export function phoneChrome(api: PlayerApi, ctl: Controls): Chrome {
   const caps: PhoneRow = { left: h('div', { class: 'kt-cap kt-ph-cap kt-join left' }, lockBtn, turnBtn), nav: h('div', { class: 'kt-cap kt-ph-cap kt-join nav' }),
     right: h('div', { class: 'kt-cap kt-ph-cap kt-join right' }, gridBtn), row: null as unknown as HTMLElement };
   caps.row = h('div', { class: 'kt-row buttons', dir: 'ltr' }, caps.left, caps.nav, customBox, caps.right);
+  caps.row.addEventListener('scroll', () => edges(caps.row), { passive: true });
   const bottom = h('div', { class: 'kt-bottom kt-phc' },
     // (The whole phone chrome keeps one left-to-right order in every language, as players do; only words follow their own direction.)
     h('div', { class: 'kt-ph-chips', dir: 'ltr' }, chapPill, h('span', { class: 'grow' }), skipBox),

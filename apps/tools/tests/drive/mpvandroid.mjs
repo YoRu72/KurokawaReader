@@ -237,10 +237,15 @@ async function tapSel(sel, strict = false) {
   must(r2, 'nothing to tap: ' + sel);
   const s = toScreen(r2); tap(s.x + s.w / 2, s.y + s.h / 2); return s;
 }
-/** A tool of the player's: its button in the row, or else in the tools grid (the row's last button) — real taps. */
+/** A tool of the player's: its button in the row (the row scrolled sideways first, so the button is wholly in view), or
+ *  else in the tools grid (the row's last button) — real taps. */
 async function tapTool(id) {
   await showControls();
-  if (await cssRect(`.kt-player .kt-row.buttons [data-tool="${id}"]`)) { await tapSel(`.kt-player .kt-row.buttons [data-tool="${id}"]`); return 'the row'; }
+  const sel = `.kt-player .kt-row.buttons [data-tool="${id}"]`;
+  if (await cssRect(sel)) {
+    const x = await ev((s) => { const b = document.querySelector(s); const row = b.closest('.kt-row.buttons'); b.scrollIntoView({ block: 'nearest', inline: 'center' }); return row.scrollLeft; }, sel); await sleep(400);
+    await tapSel(sel); return x > 0 ? `the row (scrolled ${Math.round(x)} px)` : 'the row';
+  }
   await tapSel('.kt-player [data-fixed="grid"]'); await page.waitForSelector(`.sheet [data-tool="${id}"]`, { timeout: 8000 }); await sleep(500);
   await tapSel(`.sheet [data-tool="${id}"]`); return 'the tools grid';
 }
@@ -325,10 +330,10 @@ const rowInfo = () => ev(() => {
   const vis = (b) => b.getClientRects().length > 0 && getComputedStyle(b).visibility !== 'hidden';
   const caps = [...row.querySelectorAll('.kt-ph-cap')].map((c) => ({ side: ['left', 'nav', 'right'].find((k) => c.classList.contains(k)) || c.className, rect: R(c), ids: [...c.querySelectorAll('button')].filter(vis).map((b) => b.dataset.tool || b.dataset.fixed || b.getAttribute('aria-label')) }));
   const seek = document.querySelector('.kt-player .kt-seek'); const seekRow = seek && seek.closest('.kt-row');
-  const all = [...document.querySelectorAll('.kt-player .kt-bottom button, .kt-player .kt-top button, .kt-player .kt-ctr button')].filter(vis).map((b) => ({ id: b.dataset.tool || b.dataset.fixed || b.getAttribute('aria-label'), ...R(b) }));
+  const all = [...document.querySelectorAll('.kt-player .kt-bottom button, .kt-player .kt-top button, .kt-player .kt-ctr button')].filter(vis).map((b) => ({ id: b.dataset.tool || b.dataset.fixed || b.getAttribute('aria-label'), inRow: row.contains(b), ...R(b) }));
   const dirOf = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).direction : null; };
   const tn = document.querySelector('.kt-player .kt-time:not(.end)'), te = document.querySelector('.kt-player .kt-time.end');
-  return { vw: innerWidth, vh: innerHeight, docDir: document.documentElement.dir || getComputedStyle(document.documentElement).direction, row: R(row), rowDir: getComputedStyle(row).direction, caps, seek: seekRow ? R(seekRow) : null,
+  return { vw: innerWidth, vh: innerHeight, docDir: document.documentElement.dir || getComputedStyle(document.documentElement).direction, row: R(row), rowDir: getComputedStyle(row).direction, rowScroll: [row.scrollLeft, row.scrollWidth - row.clientWidth], caps, seek: seekRow ? R(seekRow) : null,
     topDir: dirOf('.kt-player .kt-top'), ctrDir: dirOf('.kt-player .kt-ctr'), seekDir: seekRow ? getComputedStyle(seekRow).direction : null, times: tn && te ? [R(tn).l, R(te).l] : null, all };
 });
 function rowCheck(i) {
@@ -338,18 +343,22 @@ function rowCheck(i) {
   if (i.caps.length !== 3) bad.push(`${i.caps.length} capsules`);
   const L = by.left?.ids || [], N = by.nav?.ids || [], Rt = by.right?.ids || [];
   if (!(L[0] === 'lock' && L[1] === 'turn' && L.includes('speed'))) bad.push('left capsule ' + L.join('·'));
-  // (The bar's tools that do not fit leave from its end — chrome/phone.ts placeTools —, so only the capsules' order is checked here; what left is told.)
+  // (Every bar tool stays in the row — it scrolls sideways when wider than the screen —; 5a′ checks that none is missing.)
   if (!(N.includes('frames') || N.includes('ab')) || !N.includes('cut')) bad.push('middle capsule ' + N.join('·'));
   const rr = Rt.filter((x) => x !== 'grid'); if (Rt[Rt.length - 1] !== 'grid' || rr.join('·') !== ['pip', 'aspect', 'shot'].filter((x) => rr.includes(x)).join('·') || rr.length < 1) bad.push('right capsule ' + Rt.join('·'));
   if (by.left && by.nav && by.right && !(by.left.rect.l < by.nav.rect.l && by.nav.rect.l < by.right.rect.l)) bad.push('capsules not left → middle → right');
   if (!i.seek || i.seek.t < i.row.b - 1) bad.push('the seek row is not below the buttons: ' + JSON.stringify({ row: i.row, seek: i.seek }));
-  const out = i.all.filter((b) => b.l < -0.5 || b.t < -0.5 || b.r > i.vw + 0.5 || b.b > i.vh + 0.5); if (out.length) bad.push('outside the screen: ' + out.map((b) => `${b.id} ${JSON.stringify([b.l, b.t, b.r, b.b])}`).join(', '));
+  // (The row scrolls sideways when wider than the screen — chrome/phone.ts —: its buttons past the screen's edge are a swipe
+  // away; the row itself must be on the screen, at its left end.)
+  if (i.row.l < -0.5 || i.row.r > i.vw + 0.5) bad.push('the row outside the screen: ' + JSON.stringify(i.row));
+  if (i.rowScroll && i.rowScroll[0] > 1) bad.push(`the row not at its left end (scrolled ${i.rowScroll[0]} px)`);
+  const out = i.all.filter((b) => (b.inRow ? b.t < -0.5 || b.b > i.vh + 0.5 : b.l < -0.5 || b.t < -0.5 || b.r > i.vw + 0.5 || b.b > i.vh + 0.5)); if (out.length) bad.push('outside the screen: ' + out.map((b) => `${b.id} ${JSON.stringify([b.l, b.t, b.r, b.b])}`).join(', '));
   const ys = i.caps.flatMap((c) => [c.rect.t]); if (ys.length && Math.max(...ys) - Math.min(...ys) > 8) bad.push('capsules not on one line');
   return bad;
 }
 const BAR = ['speed', 'frames', 'cut', 'aspect', 'shot', 'pip'];
 const dropped = (i) => (i ? BAR.filter((id) => !i.caps.some((c) => c.ids.includes(id))) : BAR);
-const rowNote = (i) => (i ? `${i.vw}×${i.vh}: ${i.caps.map((c) => `[${c.ids.join('·')}]`).join(' ')}; not in the row (in the tools grid): ${dropped(i).join(', ') || 'none'}; row ${JSON.stringify(i.row)}, seek row ${JSON.stringify(i.seek)}` : 'no row');
+const rowNote = (i) => (i ? `${i.vw}×${i.vh}: ${i.caps.map((c) => `[${c.ids.join('·')}]`).join(' ')}; not in the row (in the tools grid): ${dropped(i).join(', ') || 'none'}; row ${JSON.stringify(i.row)} scrolled ${JSON.stringify(i.rowScroll)} (now, of most), seek row ${JSON.stringify(i.seek)}` : 'no row');
 async function bottomRegion() { await ensureCal(); const r = await cssRect('.kt-player .kt-bottom'); return r ? toScreen(r) : null; }
 
 // ================= the drive =================
@@ -433,7 +442,7 @@ async function main() {
     const i = await rowInfo(); const reg = await bottomRegion(); const s = await shot('row-upright', {}, reg ? { x: 0, y: reg.y - 10, w: cal.w, h: reg.h + 20 } : null);
     fs.writeFileSync(path.join(OUT, 'row-upright.json'), JSON.stringify(i, null, 1));
     const bad = rowCheck(i); must(i && i.vh > i.vw, 'not upright: ' + (i && `${i.vw}×${i.vh}`)); must(!bad.length, bad.join('; '));
-    record('5a′ every default bar tool in the row upright (else it waits in the tools grid)', !dropped(i).length, `not in the row at ${i.vw} px: ${dropped(i).join(', ') || 'none'}`, '', false);
+    record('5a′ every default bar tool in the row upright (the row scrolls sideways; none waits in the tools grid)', !dropped(i).length, `not in the row at ${i.vw} px: ${dropped(i).join(', ') || 'none'}; row scrolls ${i.rowScroll ? i.rowScroll[1] : '?'} px`, '', true);
     return { shot: s.file, note: rowNote(i) };
   });
   await step('5b turned sideways with the row\'s turn button (real tap): the same row, nothing off the screen; turned back', async () => {

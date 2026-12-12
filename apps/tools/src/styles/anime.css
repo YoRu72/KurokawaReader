@@ -1028,6 +1028,12 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 /* (The bottom row as REX Player's, PlayerControls.kt / RegionRenderer.kt: capsules of buttons above the seek row — the
    left ones from the start a gap apart, the right one at the end; each button's touch 48px, the capsule as tall.) */
 .kt-bottom.kt-phc .kt-row.buttons { gap: 8px; }
+/* (Upright, REX's nine 48 px buttons are wider than the phone: the row scrolls sideways under a finger, no scrollbar, the
+   page behind still; a fade at the end that has more.) */
+.kt-bottom.kt-phc .kt-row.buttons { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x; }
+.kt-bottom.kt-phc .kt-row.buttons::-webkit-scrollbar { display: none; }
+.kt-bottom.kt-phc .kt-row.buttons.more-r { --kt-fr: transparent; } .kt-bottom.kt-phc .kt-row.buttons.more-l { --kt-fl: transparent; }
+.kt-bottom.kt-phc .kt-row.buttons:is(.more-l, .more-r) { -webkit-mask-image: linear-gradient(to right, var(--kt-fl, #000), #000 32px, #000 calc(100% - 32px), var(--kt-fr, #000)); mask-image: linear-gradient(to right, var(--kt-fl, #000), #000 32px, #000 calc(100% - 32px), var(--kt-fr, #000)); }
 .kt-bottom.kt-phc .kt-ph-cap { flex: none; height: 48px; padding: 0; } .kt-bottom.kt-phc .kt-ph-cap:not(:has(> *)) { display: none; }
 .kt-bottom.kt-phc .kt-ph-cap.right { margin-inline-start: auto; }
 .kt-bottom.kt-phc .kt-ph-cap .icon-btn { width: 48px; height: 48px; } .kt-player[data-size='large'] .kt-bottom.kt-phc .kt-ph-cap .icon-btn { width: 52px; height: 52px; }
