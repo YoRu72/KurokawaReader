@@ -22,7 +22,11 @@ export interface MyMode { surfaces: Surfaces; text: TextRoles; roles: Roles | nu
 /** Colours of the theme's own while one background is shown (its id as in the settings: «drift», «scene:…»). */
 export interface MyPerBg { bg: string; accent: string; accent2?: string; dark?: Roles; light?: Roles }
 export interface MyTheme { v: 1; id: string; name: string; base: string; radius: number; accent: 'app' | 'theme'; force?: Mode; dark?: MyMode; light?: MyMode; at: number;
-  density?: 'compact' | 'comfortable'; scale?: number; perBg?: MyPerBg[] }
+  density?: 'compact' | 'comfortable'; scale?: number; perBg?: MyPerBg[];
+  /** (Harbor's «font:» line) The interface's font pair the theme goes with, by its id — written when the theme is passed
+   *  on as a file, put in use with the theme by an app that has pairs. Only ever a pair's name: a font of the reader's
+   *  own is not carried, and no font's bytes are ever in a theme. */
+  font?: string }
 
 /** The ranges every number is held to (the editor's sliders use them too). */
 export const RANGES = { strength: [0, 0.98, 0.01], blur: [0, 48, 1], sat: [0.5, 2.5, 0.05], edge: [0, 0.4, 0.01], sheen: [0, 0.4, 0.01], shadow: [0, 1, 0.05], radius: [0, 2, 0.05], veil: [0, 0.85, 0.01], picBlur: [0, 40, 1], surfMix: [0, 0.35, 0.01], scale: [0.85, 1.25, 0.05] } as const;
@@ -102,6 +106,7 @@ export function toDef(my: MyTheme): ThemeDef {
   };
   const radius = Object.fromEntries(Object.entries(M3E).map(([k, r]) => [k, Math.round(r * my.radius)])) as ThemeDef['radius'];
   const def: ThemeDef = { id: my.id, name: my.name, custom: true, base: my.base, force: my.force, followsAccent: my.accent === 'app', radius, density: my.density, scale: my.scale };
+  if (my.font) def.font = my.font;
   if (my.perBg?.length) def.perBg = Object.fromEntries(my.perBg.map((p) => [p.bg, { dark: p.dark, light: p.light }]));
   if (my.dark) def.dark = build('dark', my.dark);
   if (my.light) def.light = build('light', my.light);
@@ -195,6 +200,8 @@ export function sanitise(x: unknown, opts: { newId?: boolean } = {}): MyTheme {
       return { bg: e.bg, accent: colour(e.accent, `perBg[${i}].accent`), accent2: e.accent2 === undefined ? undefined : colour(e.accent2, `perBg[${i}].accent2`), dark: r('dark'), light: r('light') };
     });
   }
+  // (A pair's id, or nothing: anything else — a stack, a URL, a font's bytes — is dropped, the theme kept.)
+  if (typeof x.font === 'string' && /^[a-z0-9-]{1,40}$/.test(x.font)) my.font = x.font;
   if (!my.dark && !my.light) fail('schema', 'no mode');
   return my;
 }

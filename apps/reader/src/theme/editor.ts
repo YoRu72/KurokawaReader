@@ -44,6 +44,9 @@ export interface EditorDeps {
   keys?(handler: (op: 'undo' | 'redo') => boolean): () => void;
   /** Optional (a computer's backgrounds): the one shown now (its settings id, null when none) and a name for any id. */
   backgrounds?: { current(): string | null; name(id: string): string };
+  /** Optional (an app with interface font pairs): the pair in use now, by its id — written into a theme passed on as a
+   *  file (only its name: never a font's bytes, never a font of the reader's own). */
+  uiFont?(): string;
 }
 
 /* ---------- colours the editor makes (its extras) ---------- */
@@ -139,7 +142,7 @@ function remove(d: EditorDeps, my: MyTheme): void {
   d.toast(d.t('myDeleted', { name: my.name }), 'info', { label: d.t('undo'), run: () => { job.undo(); mine.splice(Math.min(at, mine.length), 0, my); upsertTheme(toDef(my)); persist(d.store); if (wasInUse) d.use(my.id, my.accent === 'theme'); d.changed(); } }, 6000);
 }
 async function exportFile(d: EditorDeps, my: MyTheme): Promise<void> {
-  try { const text = await exportTheme(my, await blobsOf(d.store, my)); const safe = my.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 40) || 'theme'; const p = await d.saveText(`${safe}.ktheme`, text); if (p) d.toast(d.t('myExported', { name: my.name })); }
+  try { const text = await exportTheme(d.uiFont ? { ...my, font: d.uiFont() } : my, await blobsOf(d.store, my)); const safe = my.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 40) || 'theme'; const p = await d.saveText(`${safe}.ktheme`, text); if (p) d.toast(d.t('myExported', { name: my.name })); }
   catch (e) { d.toast(String((e as Error).message ?? e), 'error'); }
 }
 /** A theme file chosen by the reader: checked (see custom.ts), added to «My themes». */

@@ -40,6 +40,10 @@ function useTheme(id: string, own: boolean): void {
   const accent: Accent = takeOwn ? 'theme' : cur.accent === 'theme' ? (cur.accentPrev ?? 'graphite') : cur.accent;
   updateSettings({ theme: id, themeChosen: true, accent, accentPrev: takeOwn && cur.accent !== 'theme' ? cur.accent : cur.accentPrev });
   reloadThemePictures();
+  // (A theme that came as a file with its interface font pair — Harbor's «font:» — brings the pair; a font of the
+  // reader's own, when one is chosen, stays over it.)
+  const pair = next.custom ? next.font : undefined;
+  if (pair) void import('../theme/uiFont').then((m) => { if (m.UI_PAIRS.some((p) => p.id === pair) && getSettings().theme === id) updateSettings({ uiFontPair: pair === 'default' ? undefined : pair }); });
 }
 /** A file chosen by the reader (null when the chooser was closed). */
 function pickFile(accept: string): Promise<Blob | null> {
@@ -72,6 +76,8 @@ export function editorDeps(rerender: () => void): EditorDeps {
     keys: (handler) => undoScope(handler),
     // (A computer's backgrounds, for the theme's colours per background.)
     backgrounds: { current: () => { const b = getSettings().animBg; return pc() && b && b !== 'off' ? b : null; }, name: bgName },
+    // (A theme passed on as a file carries the interface's font pair — its name only.)
+    uiFont: () => getSettings().uiFontPair ?? 'default',
   };
 }
 const RESET_KEYS = ['theme', 'themeChosen', 'glassBlur', 'amoled', 'accent', 'accentCustom', 'accentPrev', 'darkTone', 'uiMode', 'uiScale', 'glassRail', 'menuStyle', 'glassBattery', 'themeKeepColours', 'animBg', 'animBgLevel', 'animBgWhere', 'animBgTint', 'animBgReact', 'uiFontPair', 'uiFontOwn'] as const;
