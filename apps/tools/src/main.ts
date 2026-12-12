@@ -13,7 +13,7 @@ import './styles/glass-tools.css';
 import './styles/pclayout.css';
 import './styles/settingspc.css';
 import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t, localDigits } from './i18n';
-import { onRoute, parseRoute, navigate, sectionOfRoute, type Route } from './router';
+import { onRoute, parseRoute, navigate, sectionOfRoute, lastMove, type Route } from './router';
 import { h, icon, closeSheets } from './ui/dom';
 import { wireScrollEdges } from './ui/scrollEdge';
 import { wireRowLabels } from './ui/rowLabels';
@@ -42,7 +42,7 @@ void import('./ui/fitTopbar').then((m) => setTimeout(m.startFitTopbar, 0));
 const app = document.getElementById('app')!;
 window.addEventListener('error', (e) => { console.error(e.error ?? e.message); void import('./ui/dom').then((m) => m.toast(String(e.error?.message ?? e.message), 'error', 6000)); });
 window.addEventListener('unhandledrejection', (e) => { const r = (e as PromiseRejectionEvent).reason; console.error(r); void import('./ui/dom').then((m) => m.toast(String(r?.message ?? r), 'error', 6000)); });
-let current: (HTMLElement & { dispose?: () => void }) | null = null; let currentKey = '';
+let current: (HTMLElement & { dispose?: () => void }) | null = null; let currentKey = ''; let shownPath = ''; const scrolls = new Map<string, [number, number]>();
 
 function lazyView(make: () => Promise<HTMLElement & { dispose?: () => void }>): HTMLElement & { dispose?: () => void } {
   const shell = h('div', { class: 'view' }, h('div', { class: 'center' }, h('div', { class: 'spinner' }))) as HTMLElement & { dispose?: () => void };
@@ -185,6 +185,9 @@ function mountInner(route: Route): void {
   if (key === currentKey && current) return;
   const prevRoute = currentKey ? (JSON.parse(currentKey) as Route) : null;
   currentKey = key;
+  // (Where each place was scrolled to, for coming back to it with Back.)
+  if (current) scrolls.set(shownPath, [window.scrollY, current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0]);
+  const path = (shownPath = location.hash.replace(/^#/, '') || '/');
   const dest = destOf(route); if (route.name !== 'pick' && route.name !== 'openWith') noteTab(dest, location.hash.replace(/^#/, '') || '/');
   // Leaving a tab: its screen kept (not torn down) to come back to; staying in the tab: replaced as before.
   if (current && prevRoute && destOf(prevRoute) !== dest && prevRoute.name !== 'add' && prevRoute.name !== 'pick' && prevRoute.name !== 'openWith') {
@@ -257,6 +260,9 @@ function mountInner(route: Route): void {
   app.appendChild(current);
   window.scrollTo(0, 0);
   markNav(route);
+  // (Back to a place: scrolled as it was, again while what it shows comes in.)
+  const sc = lastMove() === 'pop' && route.name !== 'files' ? scrolls.get(path) : undefined; // (Files keeps each folder's own.)
+  if (sc && (sc[0] || sc[1])) for (const ms of [0, 200, 500, 1000]) setTimeout(() => { if (shownPath !== path) return; if (sc[0]) window.scrollTo(0, sc[0]); const b = current?.querySelector<HTMLElement>('.body'); if (b && b.scrollTop < sc[1]) b.scrollTop = sc[1]; }, ms);
 }
 
 // (The language and the shell's state asked together: neither waits for the other before the first screen.)
@@ -291,7 +297,7 @@ else {
   // (At the start, before the first screen — each a listener or a setting another flow reads at once: a key, a
   // download's «done» or a shell's event in the first moments must find someone listening; the network and power
   // choices are in force before any download moves; the hand-over's hooks are there for the shell and the tests.)
-  void backNav().then((m) => m.wirePcBack());
+  void backNav().then((m) => { m.wireBack(); m.wirePcBack(); });
   wireUndoKeys();
   streamHooks.recordWhere = (id, names) => { void import('./tv/alerts').then((m) => m.recordWhere(id, names)); };
   onSettingsChange((s) => { applyChrome(s); const want = navKey(s); if ((nav?.dataset.addons ?? '') !== want) placeNav(); animBg(); });
@@ -389,22 +395,7 @@ else {
   // usable sooner. A window that opens hidden — no frames — starts it all the same, a moment later.)
   document.documentElement.dataset.platform = nativePlatform();
 
-  // Android's back: the native side asks the page (through the plugin's `backButton` event when present).
-  window.addEventListener('kt:back', () => void backNav().then((m) => { if (!m.goBack()) (window.Capacitor?.Plugins?.App as { exitApp?(): void } | undefined)?.exitApp?.(); }));
-  // (Android's own back, taken from the WebView — which otherwise stepped back through every tab switched to,
-  // round and round between two of them —: the open sheet first, then up a level, then the downloads; only from
-  // the downloads' top does the app go to the background.)
-  if (window.Capacitor?.isNativePlatform?.() && window.Capacitor.getPlatform?.() === 'android') {
-    // (The bridge's own App object answers addListener with a plain handle, not a promise — «….catch is not a
-    // function» —, so every answer is taken through Promise.resolve, the registered plugin first.)
-    type AppPlugin = { addListener(ev: 'backButton', fn: () => void): unknown; minimizeApp(): unknown; exitApp(): unknown };
-    const App = (window.Capacitor.registerPlugin?.('App') ?? window.Capacitor.Plugins?.App) as AppPlugin | undefined;
-    const call = (f: () => unknown) => { try { return Promise.resolve(f()); } catch (e) { return Promise.reject(e); } };
-    // (Nothing left to close: the app is put away only on a second press within two seconds — a Back that lands
-    // right after a file picker or a sheet that was lost no longer throws the reader out of the app.)
-    let backAt = 0;
-    if (App) void call(() => App.addListener('backButton', () => void backNav().then((m) => { if (m.goBack()) return; if (Date.now() - backAt > 2000) { backAt = Date.now(); void import('./ui/dom').then(({ toast }) => toast(t('pressAgainToExit'))); return; } void call(() => App.minimizeApp()).catch(() => call(() => App.exitApp())).catch(() => undefined); }))).catch(() => undefined);
-  }
+  // (Back — Android's key, the page's kt:back, the browser's own history —: ui/backnav.ts wireBack, with the computer's ways.)
   // Links handed to the app (a magnet opened with it, a .torrent shared): straight into the add sheet.
   // (A video or a sound opened with «Kurokawa Player» from another app: straight into the player, where it asked.)
   // (A phone app's answer that came after Android let this app go: Capacitor hands it back on the next start.)

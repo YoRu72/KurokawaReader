@@ -47,7 +47,7 @@ export function problemChip(chip: HTMLElement, a: AddonEntry, e: Error & { code?
 }
 /** The site opened in the app's own window (the phone's WebView, or a window of the computer app sharing its
  *  cookies) for the user to pass its check; resolves when the window is closed. */
-async function siteCheck(url: string, name: string): Promise<void> {
+export async function siteCheck(url: string, name: string): Promise<void> {
   const d = window.kurokawaTools as unknown as { siteWindow?(o: { url: string; title: string }): Promise<void> } | undefined;
   if (d?.siteWindow) { await d.siteWindow({ url, title: name }); return; }
   const p = ktPlugin() as unknown as { captureUrl?(o: { url: string; marker: string; title: string }): Promise<{ url: string | null }> } | null;

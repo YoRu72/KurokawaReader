@@ -225,11 +225,13 @@ const MEDIA_AL = () => ({ id: ID, idMal: IDMAL, title: { romaji: 'Hoshizora Kiss
   ok('two downloads: one bar, «count: 2», the overall progress (40%)', await settle(() => /40|٤٠/.test(document.querySelector('.dl-float .dlf-pct')?.textContent || '')) && /2|٢/.test(await p.$eval('.dl-float .dlf-name', (e) => e.textContent)));
   await shot(p, 'dl-float-many-phone');
   // (The same bar over the show's page.)
+  // (Back goes up within a tab now, never to another tab's page: the subtitles page is gone back to by its address.)
+  const subsAt = await p.evaluate(() => location.hash);
   await p.evaluate((ID) => { location.hash = `#/anime/${ID}`; }, ID); await p.waitForSelector('.ep-row[data-ep="5"]'); await p.waitForSelector('.dl-float:not([hidden])'); await shot(p, 'dl-float-many-anime-phone');
   ok('…opaque over the show\'s page too', await p.$eval('.dl-float', (e) => { const c = getComputedStyle(e).backgroundColor; const m = /rgba?\(([^)]+)\)/.exec(c); const a = m && m[1].split(',')[3]; return (a === undefined || Number(a) === 1) && getComputedStyle(e).opacity === '1'; }));
-  await p.evaluate(() => history.back()); await p.waitForSelector('.sub-row');
+  await p.evaluate((h) => { location.hash = h; }, subsAt); await p.waitForSelector('.sub-row');
   await p.evaluate(() => { location.hash = '#/'; }); ok('on the Downloads page: hidden', await settle(() => document.querySelector('.dl-float')?.hidden === true));
-  await p.evaluate(() => history.back()); ok('…shown again when leaving it', await settle(() => document.querySelector('.dl-float')?.hidden === false));
+  await p.evaluate((h) => { location.hash = h; }, subsAt); ok('…shown again when leaving it', await settle(() => document.querySelector('.dl-float')?.hidden === false));
   await emitAdded("return i === 0 ? { state: 'done', done: 100, total: 100 } : { state: 'failed', error: 'Disk full\\nmore detail', done: 30, total: 100 };");
   ok('a failure: kept, with its short reason', await settle(() => document.querySelector('.dl-float.failed') && /Disk full/.test(document.querySelector('.dl-float .dlf-pct').textContent) && !/more detail/.test(document.querySelector('.dl-float .dlf-pct').textContent)));
   await p.evaluate(() => window.__emit(window.__tasks.filter((x) => !/^n/.test(x.id))));

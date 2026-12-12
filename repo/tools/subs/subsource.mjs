@@ -10,7 +10,10 @@ const epOf = (s) => { const m = /\bS(\d{1,2})\s*E(\d{1,4})\b/i.exec(s) || /\b(?:
 // (An answer read: a short reason for a refusal, a bot-check page or a page in place of data — never a raw throw.)
 const botCheck = (text) => /just a moment|cf-chl|challenge-platform/i.test(String(text).slice(0, 4000));
 const why = (r, text = '') => (botCheck(text) ? 'the site asks for a browser check' : r.status === 429 ? 'too many requests; try again later' : `HTTP ${r.status}`);
-async function data(r) { const text = await r.text(); if (!r.ok || botCheck(text)) throw new Error(why(r, text)); try { return JSON.parse(text); } catch { throw new Error('answered with a page, not data'); } }
+// (The site's browser check: said with the site to open once in the app's own window, whose cookies then go with
+// the search.)
+const check = () => Object.assign(new Error('SubSource asks for a browser check'), { code: 'check', site: 'https://subsource.net' });
+async function data(r) { const text = await r.text(); if (botCheck(text) || (r.status === 403 && /<html/i.test(text.slice(0, 400)))) throw check(); if (!r.ok) throw new Error(why(r, text)); try { return JSON.parse(text); } catch { throw new Error('answered with a page, not data'); } }
 export default {
   async search(q) {
     const r = await q.fetch(`${API}/movie/search`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ query: q.title, includeSeasons: true, limit: 15 }) });

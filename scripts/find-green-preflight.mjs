@@ -4,7 +4,8 @@
 //   node scripts/find-green-preflight.mjs <tools|reader> [--sha <commit>] [--github-output <file>]
 //
 // «Exactly these files»: the git tree of every path the app's release depends on is the same at the released commit and at
-// the commit the Preflight ran on: apps/<app> (its docs/ folder left out), shared, repo, .github/actions, and the release workflow of that app (its test
+// the commit the Preflight ran on: apps/<app> (its docs/ folder left out, and the «version» value of apps/<app>/package.json and
+// apps/<app>/desktop/package.json: a release's bump alone asks for no second full run), shared, repo, .github/actions, and the release workflow of that app (its test
 // chain is what the Preflight runs; a changed chain is never trusted). The merge commit's second parent (the work branch's
 // head) is the usual match; then its first parent; then every recent Preflight run, newest first.
 // «Green full Preflight»: a run of preflight.yml whose job «Preflight verdict [full: <apps>]» concluded success and names this
@@ -16,6 +17,7 @@
 // runs the full chain as before. It can never make a release weaker than that.
 // Tests: scripts/find-green-preflight.test.mjs (a made-up repository and a made-up API).
 import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -24,14 +26,29 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const WORKFLOW_OF = { tools: '.github/workflows/release-tools.yml', reader: '.github/workflows/release.yml' };
 export const pathsOf = (app) => [`apps/${app}`, 'shared', 'repo', '.github/actions', WORKFLOW_OF[app]];
 
+// A package.json with its top-level «version» value replaced by «*», byte for byte otherwise; the raw text when that
+// replacement is not exactly the top-level field of a valid JSON file (then any difference counts, as before).
+export function versionless(text) {
+  const t = text.replace(/^(\s*"version"\s*:\s*)"[^"\n]*"/m, '$1"*"');
+  try { return t !== text && JSON.parse(t).version === '*' ? t : text; } catch { return text; }
+}
+
 // The signature of a commit for an app: the tree id of each path («-» when the path is not there), or null when the commit is unknown.
 // apps/<app> is taken without its docs/ folder (the notes and guides: no test or build reads them, and release-check.mjs
-// checks the notes on the release itself), so notes written after the green run do not ask for another full run.
+// checks the notes on the release itself), so notes written after the green run do not ask for another full run; and its two
+// version files (package.json, desktop/package.json) count by their text with the version value left out (versionless), so the
+// release's version bump alone does not either. Everything else of the app still counts by tree id.
 export function signature(app, sha, cwd) {
-  const git = (args) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
+  const git = (args, raw) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 << 20 }); return r.status === 0 ? (raw ? r.stdout : r.stdout.trim()) : null; };
   if (spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd }).status !== 0) return null;
   const appDir = `apps/${app}`;
-  const ofApp = () => { const t = git(['ls-tree', `${sha}:${appDir}`]); return t === null ? '-' : t.split('\n').filter((l) => !/\tdocs$/.test(l)).join(';'); };
+  const tree = (dir, drop) => { const t = git(['ls-tree', `${sha}:${dir}`]); return t === null ? '-' : t.split('\n').filter((l) => !drop.test(l)).join(';'); };
+  const pkg = (file) => { const t = git(['show', `${sha}:${file}`], true); return t === null ? '-' : 'v:' + crypto.createHash('sha1').update(versionless(t)).digest('hex'); };
+  const ofApp = () => {
+    const top = tree(appDir, /\t(docs|package\.json|desktop)$/);
+    if (top === '-') return '-';
+    return [top, 'desktop:' + tree(`${appDir}/desktop`, /\tpackage\.json$/), pkg(`${appDir}/package.json`), pkg(`${appDir}/desktop/package.json`)].join(';');
+  };
   return pathsOf(app).map((p) => (p === appDir ? ofApp() : git(['rev-parse', '--verify', '--quiet', `${sha}:${p}`]) || '-')).join(' ');
 }
 
@@ -63,7 +80,7 @@ export async function findGreen({ app, sha, cwd, api, fetchCommit = () => false,
       if (!v) { tried.push(`run ${run.id} (no verdict job: an older Preflight)`); continue; }
       if (v.conclusion !== 'success') { tried.push(`run ${run.id} (verdict ${v.conclusion})`); continue; }
       if (!fullAppsOf(v.name).includes(app)) { tried.push(`run ${run.id} (${v.name}: not a full run of ${app})`); continue; }
-      return { found: true, run_id: run.id, run_url: run.html_url || '', sha: c, reason: `${v.name} succeeded in run ${run.id} on ${c.slice(0, 9)}, whose ${pathsOf(app).join(', ')} are identical to this commit's` };
+      return { found: true, run_id: run.id, run_url: run.html_url || '', sha: c, reason: `${v.name} succeeded in run ${run.id} on ${c.slice(0, 9)}, whose ${pathsOf(app).join(', ')} are identical to this commit's (the version value of the app's two package.json files aside)` };
     }
   }
   return { found: false, reason: `no green full Preflight of the same files (looked at: ${tried.slice(0, 8).join('; ') || 'no Preflight run found'})` };

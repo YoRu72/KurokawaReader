@@ -109,10 +109,12 @@
 .kt-stage { position: absolute; inset: 0; overflow: hidden; display: grid; place-items: center; }
 .kt-stage video { width: 100%; height: 100%; object-fit: contain; background: #000; transition: transform .05s linear; }
 .kt-ass { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* (0.27.1) The line stays where the user put it: no lift for the controls, a sheet, the skip chip or the frame tools. */
 .kt-subs { position: absolute; left: calc(var(--vr-l, 0px) + var(--vr-w, 100%) * .04); width: calc(var(--vr-w, 100%) * .92); bottom: calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))); display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; text-align: center; transition: bottom .2s; }
 .kt-subs.top { bottom: auto; top: calc(var(--vr-t, 0px) + var(--vr-h, 100%) * .05); }
+/* (The skip chip's own room while it is up — the same with the controls shown or hidden, so they never move the line.) */
+.kt-player.skip-on .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(40px + 48px + 16px + var(--safe-bottom, 0px))); }
 /* (Inside the picture, above the controls only where the picture reaches under them.) */
-.kt-player:not(.hide-ui) .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(var(--kt-bottom-h, 110px) + 10px)); }
 /* (Sized from the picture, as players do — about a nineteenth of its height —, not from the screen.) */
 .kt-cue { font: 600 clamp(15px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100), 84px) / 1.3 var(--sub-font) 'KT Uthman', 'Inter'; color: var(--sub-color); padding: 1px 8px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .kt-player.sub-bold .kt-cue { font-weight: 800; }
@@ -978,15 +980,20 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-problem p.kt-problem-msg { margin: 4px 0 12px; line-height: 1.55; }
 
 /* The level at the side while the volume or brightness changes; the time bubble on the seek bar; the one-time hint */
-.kt-level { position: absolute; top: 50%; right: 28px; transform: translateY(-50%); z-index: 4; min-width: 56px; max-width: 132px; box-sizing: border-box; padding: 12px 8px; display: flex; flex-direction: column; align-items: center; gap: 10px; border-radius: 28px; background: rgb(0 0 0 / .55); backdrop-filter: blur(8px); pointer-events: none; direction: ltr; }
-.kt-level.left { right: auto; left: 28px; }
+/* (0.27.1) Opposite the finger at the screen's edge, as REX Player (56 px wide, 48 px in from the edge, vertically
+   centred) — nearer the edge where 48 px would reach the centre buttons (208 px in the middle: at 360 px, 10 px in);
+   the steps under the percentage; never takes a tap. */
+.kt-level { position: absolute; top: 50%; right: max(10px, env(safe-area-inset-right), min(48px, calc(50% - 170px))); transform: translateY(-50%); z-index: 4; width: 56px; box-sizing: border-box; padding: 12px 4px; display: flex; flex-direction: column; align-items: center; gap: 10px; border-radius: 28px; background: rgb(0 0 0 / .55); backdrop-filter: blur(8px); pointer-events: none; direction: ltr; }
+.kt-level.left { right: auto; left: max(10px, env(safe-area-inset-left), min(48px, calc(50% - 170px))); }
 .kt-level[hidden] { display: none; }
+/* (Sideways on a phone — a short screen —: a shorter track, and in from the edge past the chips at the bar's ends (the custom skip «+85»), still clear of the centre buttons.) */
+@media (max-height: 420px) { .kt-level { right: max(72px, env(safe-area-inset-right)); } .kt-level.left { right: auto; left: max(72px, env(safe-area-inset-left)); } .kt-level .kt-level-track { height: 72px; } .kt-level { padding: 8px 4px; gap: 6px; } }
 .kt-level-icon svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
 .kt-level-track { position: relative; width: 32px; height: 120px; border-radius: 16px; background: rgb(255 255 255 / .25); overflow: hidden; animation: kt-level-grow .15s ease-out; }
 @keyframes kt-level-grow { from { width: 22px; } }
 .kt-level-fill { position: absolute; inset-inline: 0; bottom: 0; background: var(--kt-accent, var(--md-primary)); border-radius: 0; transition: height .06s linear; }
 .kt-level.over .kt-level-fill { background: var(--md-tertiary, #fff); }
-.kt-level b { font: 700 12px/1.3 var(--font-ui); font-variant-numeric: tabular-nums; text-align: center; overflow-wrap: anywhere; }
+.kt-level b { font: 700 12px/1.3 var(--font-ui); font-variant-numeric: tabular-nums; text-align: center; overflow-wrap: anywhere; white-space: pre-line; }
 .kt-bubble { position: absolute; bottom: calc(100% + 2px); padding: 4px 10px; border-radius: 10px; background: rgb(0 0 0 / .72); font: 700 13px var(--font-ui); font-variant-numeric: tabular-nums; direction: ltr; white-space: nowrap; pointer-events: none; z-index: 4; }
 .kt-bubble[hidden] { display: none; }
 .kt-hint { position: absolute; inset-inline: 24px; margin-inline: auto; max-width: 420px; bottom: calc(var(--kt-bottom-h, 110px) + 24px); padding: 12px 18px; border-radius: 20px; background: rgb(0 0 0 / .74); color: #fff; font: 500 14px/1.45 var(--font-ui); text-align: center; pointer-events: none; z-index: 5; }
@@ -1010,6 +1017,8 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-ph-tools .kt-top-tools { gap: 0; }
 .kt-top.kt-phc .kt-clock { flex: none; font: 500 14px var(--font-ui); font-variant-numeric: tabular-nums; }
 @media (orientation: portrait) { .kt-top.kt-phc::after { content: ''; order: 2; flex-basis: 100%; } .kt-ph-tools { order: 3; } }
+/* (Sideways the name and the tools share one line: a long name is cut short, it never pushes the tools under it.) */
+@media (orientation: landscape) { .kt-top.kt-phc { flex-wrap: nowrap; } }
 .kt-ctr { display: flex; align-items: center; gap: 18px; pointer-events: none; transition: opacity .25s; }
 .kt-ctr > * { pointer-events: auto; }
 .kt-ctr .icon-btn { width: 52px; height: 52px; border-radius: 50%; background: rgb(24 26 31 / .5); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
@@ -1322,6 +1331,8 @@ html.pc .stream-group-head { padding-inline: 10px; }
    the skip pill (or «Undo skip») under it. */
 .kt-pillstack { position: absolute; inset-inline-end: 24px; bottom: calc(40px + var(--safe-bottom, 0px)); z-index: 7; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: calc(100% - 48px); pointer-events: none; }
 .kt-player:not(.hide-ui) .kt-pillstack { bottom: calc(var(--kt-bottom-h, 110px) + 12px); }
+/* (A phone sideways: the chapter pill and the skip chip stand above the bars (≤ 44 px): the stack goes above them.) */
+@media (max-height: 420px) { .kt-player:not(.hide-ui):has(.kt-ph-chips :is(.kt-chap:not([hidden]), .kt-ph-skip > *)) .kt-pillstack { bottom: calc(var(--kt-bottom-h, 110px) + 52px); } }
 .kt-skipbox { display: flex; align-items: center; gap: 8px; pointer-events: none; }
 .kt-skipbox > button { pointer-events: auto; }
 .kt-skipseg, .kt-skipundo { position: relative; min-height: 48px; padding: 0 20px 2px; overflow: hidden; border-radius: 999px; border: 1px solid rgb(255 255 255 / .12); background: rgb(14 16 20 / .72); -webkit-backdrop-filter: blur(18px) saturate(1.25); backdrop-filter: blur(18px) saturate(1.25); color: #fff; font: 600 15px var(--font-ui); box-shadow: inset 0 1px 0 rgb(255 255 255 / .1), 0 6px 20px rgb(0 0 0 / .35); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
@@ -1335,8 +1346,6 @@ html.pc .stream-group-head { padding-inline: 10px; }
 .kt-skipseg.tucked { background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: none; }
 .kt-skipseg.tucked .kt-skipseg-bar { display: none; }
 html.pc .kt-skipseg, html.pc .kt-skipundo { min-height: 44px; } html.pc .kt-skipseg-x { width: 40px; height: 40px; }
-.kt-player.skip-on.hide-ui .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(40px + 48px + 16px + var(--safe-bottom, 0px))); }
-.kt-player.skip-on:not(.hide-ui) .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(var(--kt-bottom-h, 110px) + 12px + 48px + 16px)); }
 /* The end card (src/player/endCard.ts — the next episode, «Still watching?», a film's post-play): 360 px on a computer,
    the still at the start; dark translucent glass, a solid fallback; «Starts in N s» over the title; a white pill to
    play; the countdown's bar along the bottom. Narrow or short screens: no still, one row, 280 px at most. */
@@ -1401,13 +1410,16 @@ html:not(.pc) .kt-next-btn { min-height: 48px; margin-block: -6px; }
   .kt-next.ask .kt-next-body, .kt-postplay .kt-next-body { grid-template-columns: minmax(0, 1fr) 24px; grid-template-areas: 'eye .' 'title .' 'acts acts'; }
   .kt-next.ask .kt-next-actions { justify-content: flex-start; gap: 8px; margin-top: 4px; }
   .kt-postplay { width: min(328px, calc(100vw - 32px)); }
-  .kt-postplay .kt-next-title { margin-top: 4px; }
+  /* (The X's own 48 px in the top end corner: the title's row as tall, the buttons under it.) */
+  .kt-postplay .kt-next-body { grid-template-columns: minmax(0, 1fr) 36px; grid-template-rows: 0 minmax(52px, auto) auto; padding-top: 0; }
+  .kt-postplay .kt-next-title { align-self: center; margin: 4px 0; }
   .kt-postplay .kt-next-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 4px; }
-  .kt-postplay .kt-next-btn { margin-block: 0; min-width: 0; width: 100%; }
-  .kt-postplay .kt-next-pill { flex-direction: column; justify-content: center; gap: 3px; width: 100%; height: auto; min-height: 48px; padding: 6px 6px; border-radius: 14px; font-size: 11.5px; line-height: 1.2; white-space: normal; text-align: center; }
+  .kt-postplay .kt-next-btn { margin-block: 0; min-width: 0; width: 100%; align-items: stretch; }
+  .kt-postplay .kt-next-pill { flex-direction: column; justify-content: center; gap: 3px; width: 100%; height: auto; min-height: 48px; box-sizing: border-box; padding: 6px 6px; border-radius: 14px; font-size: 11.5px; line-height: 1.2; white-space: normal; text-align: center; }
   .kt-postplay .kt-next-pill svg { display: block; width: 16px; height: 16px; }
 }
-@media (min-width: 600px) and (max-height: 479px) { .kt-next, .kt-postplay { width: min(340px, calc(100vw - 32px)); } .kt-next.ask { max-width: min(340px, 100%); } }
+/* (Sideways: the card keeps clear of the centre's previous · play · next (184 px, 196 when large), 16 px apart.) */
+@media (min-width: 600px) and (max-height: 479px) { .kt-next, .kt-postplay { width: min(340px, calc(50vw - 132px)); } .kt-next.ask { max-width: min(340px, calc(50vw - 132px)); } }
 /* The 3-2-1 before the next episode plays (src/player/starting.ts). */
 .kt-start.counting .kt-centre { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
 .kt-count-big { font: 700 64px/1 var(--font-ui); color: #fff; font-variant-numeric: tabular-nums; }
@@ -1549,11 +1561,12 @@ html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
 .chip-row.wrap.anime-active { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; } .anime-active::-webkit-scrollbar { display: none; }
 /* (A7) A phone's Subtitles menu as another player's: the tabs under its head (a line that scrolls sideways when narrow),
    each track a card with its marks and a switch at the end, the colour cards (swatches, then R/G/B), the looks. */
-.kt-subtabs { display: flex; gap: 2px; flex: none; padding: 0 8px 8px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--md-outline-variant); }
+.kt-subtabs { display: flex; gap: 2px; flex: none; padding: 0 8px 8px; scroll-padding-inline: 8px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--md-outline-variant); }
 .kt-subtabs::-webkit-scrollbar { display: none; }
 .kt-subtab { all: unset; box-sizing: border-box; flex: 1 0 auto; justify-content: center; min-height: 40px; padding: 0 8px; border-radius: 20px; display: inline-flex; align-items: center; font: 600 13px var(--font-ui); color: var(--md-on-surface-variant); cursor: pointer; }
 .kt-subtab[aria-selected='true'] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
-.kt-subtab:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+/* (The row scrolls sideways and cuts what is drawn outside a tab, so the ring is drawn inside it.) */
+.kt-subtab:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
 .kt-sublist .kt-subrow { min-height: 56px; align-items: center; gap: 12px; }
 .kt-sublist .kt-subrow > .grow { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .kt-submarks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
@@ -1655,7 +1668,6 @@ html[lang='ar'] :is(.kt-key-chip, .sheet kbd) { letter-spacing: 0; font-family: 
 .ep-del-opts > .dest-row:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
 html.pc:root:root .ep-del-opts > .dest-row { min-height: 48px; }
 /* (A phone held upright: the frame pad and the A/B strip in the band under the picture, the subtitle line lifted over them.) */
-.kt-player.floats-low .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), var(--kt-floats-h, 0px)) !important; }
 /* (The frame pad's row at the A/B strip's scale — the same targets, gaps and pill — so the two read as one pair.) */
 .kt-framepad:not(.kt-shotpad) .kt-fp-row { gap: var(--tap-gap, 8px); padding: var(--tap-gap, 8px); }
 .kt-framepad:not(.kt-shotpad) .kt-fp-btn { width: 48px; height: 48px; }
@@ -1747,6 +1759,13 @@ html:not(.pc) .kt-player .pcx-ls-foot .pcx-sp-use { min-height: 48px; }
 .kt-subsheet .pcx-sp-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 4px; color: var(--md-on-surface-variant); } .kt-subsheet .pcx-sp-empty p { margin: 0; }
 .kt-subsheet .pcx-sp-search .pcx-sp-again { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; border-radius: 14px; background: var(--md-surface-container); color: var(--md-on-surface-variant); }
 .kt-subsheet .pcx-sp-spin svg { animation: spin 1s linear infinite; }
+.kt-subsheet .pcx-sp-fails { display: flex; flex-direction: column; gap: 6px; width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--md-error) 10%, var(--md-surface-container)); color: var(--md-on-surface); }
+.kt-subsheet .pcx-sp-fails-head { margin: 0; font: 600 13px var(--font-ui); color: var(--md-error); }
+.kt-subsheet .pcx-sp-fail { display: flex; align-items: center; gap: 10px; } .kt-subsheet .pcx-sp-fail small { flex: 1; min-width: 0; font: 400 12.5px/1.45 var(--font-ui); overflow-wrap: anywhere; }
+.kt-subsheet .pcx-sp-search .pcx-sp-fix { flex: none; padding: 0 14px; font-size: 13px; }
+/* «Find subtitles automatically» under the ways to add one; the sources that failed in «Found automatically». */
+.kt-auto-switch { margin-top: 10px; min-height: 56px; } .kt-auto-switch .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .kt-auto-switch small { white-space: normal; }
+.kt-auto-fails { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; } .kt-auto-fail { align-items: center; gap: 8px; } .kt-auto-fail small { overflow-wrap: anywhere; } .kt-auto-fix { flex: none; min-height: 48px; }
 /* (S11) Settings → Player → Subtitles: Harbor's sections, each a heading and its line. */
 .kt-subsec { margin-top: 18px; } .kt-subsec-head { margin: 0 4px 2px; }
 html:not(.pc) .kt-player .pcx-offset { z-index: 46; } html:not(.pc) .kt-player .pcx-offset-in { padding: 6px 14px; border-radius: 999px; background: rgb(0 0 0 / .62); filter: none; }

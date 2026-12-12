@@ -26,8 +26,14 @@ const SLOW_MS = 6000;
 /** A result's files, fetched and unpacked (an archive's subtitle files, this episode's first). */
 export async function fetchResult(r: SubResult, query: SubQuery): Promise<{ name: string; bytes: Uint8Array }[]> {
   const { resolveLink } = await import('./search'); const { request } = await import('../http'); const { unpackSubtitle, checkDownload } = await import('../player/subPack');
-  const { url, name } = await resolveLink(r, query); const res = await request(url, { binary: true }); if (res.status >= 400) throw new Error(`HTTP ${res.status}`);
-  const bytes = checkDownload(Uint8Array.from(atob(res.body), (c) => c.charCodeAt(0)));
+  const { url, name } = await resolveLink(r, query); const res = await request(url, { binary: true });
+  const bytes = Uint8Array.from(atob(res.body), (c) => c.charCodeAt(0));
+  // (A site's browser check in place of the file — YIFY's downloads sit behind one —: said as that, with the site to
+  // open once, not as «HTTP 403» or an unreadable file.)
+  const head = new TextDecoder().decode(bytes.subarray(0, 4000));
+  if (/just a moment|cf-chl|challenge-platform/i.test(head)) throw Object.assign(new Error(`${r.site}: the site asks for a browser check`), { code: 'check', site: new URL(url).origin });
+  if (res.status >= 400) throw new Error(`${r.site}: HTTP ${res.status}`);
+  checkDownload(bytes);
   return unpackSubtitle(name ?? `${r.title}.${r.archive ?? 'srt'}`, bytes, query.animeEpisode ?? query.episode);
 }
 /** The first spoken lines of a subtitle file (styling taken out). */
@@ -71,7 +77,7 @@ export function findSubsSheet(o: FindOptions): void {
   const numOf = (el: HTMLInputElement | null) => { const v = el?.value.trim() ?? ''; if (!v) return undefined; const n = Number(v.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))); return Number.isFinite(n) && n >= 0 ? n : undefined; };
   const retryBtn = () => h('button', { type: 'button', class: 'btn tonal small sub-find-retry', onclick: () => void run() }, icon('refresh'), t('subsTryAgain'));
   const run = async () => {
-    const S = await import('./search'); const { lookup, enrich } = await import('./lookup');
+    const S = await import('./search'); const { lookup, enrich } = await import('./lookup'); const W = await import('./why');
     const my = ++token; stopTimers(); keep(); const words = q.value.trim(); const ep = numOf(epIn); const season = seIn ? numOf(seIn) : o.season;
     status.replaceChildren(); reasons.replaceChildren(); sum.textContent = ''; redraw = null;
     if (!words) { out.replaceChildren(h('p', { class: 'empty small' }, t('subsSearchHint'))); return; }
@@ -81,8 +87,9 @@ export function findSubsSheet(o: FindOptions): void {
       // (The show's own id while the words are still its title — the right show, not the first by that name.)
       const same = words === o.title; const ref = same && o.anilistId ? `anilist:${o.anilistId}` : same && o.imdbId ? o.imdbId : words;
       const cards = await lookup(ref); if (my !== token) return;
-      if (!cards.length) { out.replaceChildren(h('p', { class: 'empty small' }, t('noResults'))); return; }
-      const c = await enrich(cards[0]); if (my !== token) return; title = c.title; query = S.queryFor(c, season, ep, getSettings().subLangs); if (same && o.videoName) query.fileName = o.videoName;
+      const best = (await import('./lookup')).bestCard(cards, words, { season, episode: ep });
+      if (!best) { out.replaceChildren(h('p', { class: 'empty small' }, t('noResults'))); return; }
+      const c = await enrich(best); if (my !== token) return; title = c.title; query = S.queryFor(c, season, ep, getSettings().subLangs); if (same && o.videoName) query.fileName = o.videoName;
     } catch (e) { if (my === token) out.replaceChildren(h('div', { class: 'empty small sub-find-error' }, h('p', null, String((e as Error).message ?? e)), retryBtn())); return; }
     const srcs = await S.subtitleSources(); if (my !== token) return;
     if (!srcs.length) { out.replaceChildren(h('p', { class: 'empty small' }, t('subsNoSources'))); return; }
@@ -111,7 +118,7 @@ export function findSubsSheet(o: FindOptions): void {
       if (my !== token) return; const chip = chips.get(a.id);
       if (chip) { chip.classList.remove('busy'); chip.querySelector('.spinner')?.remove(); }
       if (res instanceof Error) {
-        const why = /timed out/i.test(res.message) ? t('subsTimeout', { name: a.name }) : t('subsFailedOne', { name: a.name, why: res.message.replace(new RegExp(`^${a.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:\\s*`), '') });
+        const why = W.plainWhy(res, a.name);
         failed.push(why); const code = (res as Error & { code?: string }).code;
         if (chip && (code === 'key' || code === 'check')) problemChip(chip, a, res, () => void run());
         else if (chip) { chip.classList.add('failed'); chip.prepend(icon('alert')); chip.title = why; chip.append(h('small', null, ` ${t('subsTryAgain')}`)); chip.onclick = () => void run(); }
@@ -121,14 +128,14 @@ export function findSubsSheet(o: FindOptions): void {
       if (![...chips.values()].some((c) => c.classList.contains('busy'))) slow.hidden = true;
       tally(); void draw();
     });
-    if (my === token) void draw();
+    if (my === token) { void draw(); void import('./autoOffer').then((m) => m.offerAuto()); }
   };
   const row = (x: RankedSub, query: SubQuery, ep: number | undefined, season: number | undefined, title: string) => {
     const r = x.r; const pv = h('div', { class: 'sub-preview', hidden: true }); let files: { name: string; bytes: Uint8Array }[] | null = null;
     const get = async () => (files ??= await fetchResult(r, query));
     // («Save too»: downloaded into the Subtitles folder as well, and applied all the same.)
     const save = async () => { try { await saveSubtitle(r, query, title); } catch (e) { toast(t('taskFailed', { error: String((e as Error).message ?? e) }), 'error', 5000); } };
-    const apply = async (andSave = false) => { if (andSave) void save(); try { const fs = await get(); if (o.showKey) (await import('./search')).rememberApplied(o.showKey, season, ep, r); await o.onPick(r, query, () => sh.close(), fs); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } };
+    const apply = async (andSave = false) => { if (andSave) void save(); try { const fs = await get(); if (o.showKey) (await import('./search')).rememberApplied(o.showKey, season, ep, r); await o.onPick(r, query, () => sh.close(), fs); } catch (e) { (await import('./why')).loadFailed(e as Error, r.site); } };
     const badges = [h('span', { class: 'lang-badge' }, (r.language ?? '?').toUpperCase()), ...(x.format ? [h('span', { class: 'chip small sub-badge' }, x.format)] : []), ...(x.pack ? [h('span', { class: 'chip small sub-badge pack' }, t('subsBadgeSeason'))] : []), ...(x.applied ? [h('span', { class: 'chip small sub-badge on' }, t('subsAppliedBefore'))] : [])];
     const preview = async () => {
       if (!pv.hidden) { pv.hidden = true; return; }

@@ -29,7 +29,10 @@
 .aps-bar i { width: 100%; border-radius: 4px 4px 1px 1px; background: var(--ap-teal); display: block; }
 .aps-bar small { font-size: 11px; color: var(--md-on-surface-dim); }
 .aps-svg { width: 100%; height: auto; display: block; } .aps-svg rect { fill: var(--ap-lilac); } .aps-svg text { fill: var(--md-on-surface-dim); font-size: 9px; }
-.aps-genres td { padding: 8px; } .aps-g { display: inline-flex; align-items: center; gap: 10px; } .aps-g i { width: 22px; height: 6px; border-radius: 3px; display: inline-block; }
+.aps-genres td { padding: 8px; }
+/* (a phone: the genres table within the page — the headings may take two lines, the bars stay short) */
+.ap-view:not(.ap-pc) .aps-genres :is(th, td) { padding-inline: 4px; } .ap-view:not(.ap-pc) .aps-genres th { white-space: normal; }
+.ap-view:not(.ap-pc) .aps-genres th button { text-align: start; } .ap-view:not(.ap-pc) .aps-g { gap: 6px; } .ap-view:not(.ap-pc) .aps-g i { max-width: 32px; flex: none; } .aps-g { display: inline-flex; align-items: center; gap: 10px; } .aps-g i { width: 22px; height: 6px; border-radius: 3px; display: inline-block; }
 /* activity */
 .apa-compose { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0 4px; }
 .apa-compose .ap-ava { width: 40px; height: 40px; font-size: 17px; margin-top: 2px; }
@@ -61,7 +64,7 @@
 .apa-side .ap-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; overflow: visible; } .apa-side .ap-strip > button, .apa-side .ap-cover { width: 100% !important; }
 /* social, find a user */
 .aps-tabs { display: flex; gap: 8px; margin: 8px 0; }
-.ap-soc-cols { display: grid; grid-template-columns: 1fr; gap: 0 28px; } .ap-pc .ap-soc-cols { grid-template-columns: 1fr 1fr; }
+.ap-soc-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 28px; } .ap-pc .ap-soc-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .ap-soc-cols h2 { font-size: 14px; font-weight: 600; color: var(--md-on-surface-variant); margin: 10px 0 4px; }
 .ap-user-row .btn { height: 38px; padding: 0 16px; font-size: 13.5px; flex: 0 0 auto; }
 .apu-search { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px; border-radius: 26px; background: var(--md-surface-container-high); box-shadow: inset 0 0 0 2px var(--md-on-surface-variant); margin: 8px 0 12px; }
@@ -75,6 +78,9 @@
 /* reviews */
 .apr-row { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--ap-line); width: 100%; text-align: start; align-items: flex-start; }
 .apr-row .ap-cover { width: 48px; } .apr-row > div { flex: 1; min-width: 0; } .apr-row p { margin: 2px 0; line-height: 1.45; }
+/* (its title one line, cut; the «opens on AniList» mark its own small size — unsized, it was drawn 300 px wide) */
+.apr-row b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apr-row > svg { width: 18px; height: 18px; flex: none; margin-top: 4px; fill: none; stroke: var(--md-on-surface-dim); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .apr-score { font-weight: 700; padding: 2px 8px; border-radius: 10px; background: var(--md-surface-container-high); }
 /* notifications */
 .apn-h { color: var(--md-on-surface-dim); font-size: 12.5px; font-weight: 600; margin: 12px 0 2px; }

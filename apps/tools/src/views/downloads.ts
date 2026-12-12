@@ -67,10 +67,18 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   };
   const fab = h('button', { type: 'button', class: 'fab', 'aria-label': t('addDownload'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: (e: Event) => { const b = e.currentTarget as HTMLElement; void import('./fabMenu').then((m) => m.fabMenu(b)); } }, icon('plus'), h('span', null, t('addDownload')));
   const title = h('div', { class: 'title' }, h('span', null, t('navDownloads')), h('small', { class: 'count' }));
+  const phone = !document.documentElement.classList.contains('pc');
   const err = (e: unknown) => toast(String((e as Error).message ?? e), 'error');
   const moreMenu = () => {
     const sh = openSheet(t('navDownloads'), t('close'));
-    const row = (ic: string, label: string, fn: () => void) => sh.body.append(h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label)));
+    const row = (ic: string, label: string, fn: () => void) => sh.body.append(h('button', { type: 'button', class: 'dest-row', 'data-act': ic, onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label)));
+    // (A phone's bar keeps Search, Options and More beside the title, on one row; the rest come first here. Select is
+    // also a long press on a download; the browser is also in «Add a download».)
+    if (phone) {
+      row('check', t('dlSelect'), () => setSelecting(true));
+      if (browseBtn) row('globe', t('browseOpen'), () => openBrowser(''));
+      if (screenBtn && !screenBtn.hidden) row('translate', t('scrTitle'), () => navigate('/screen'));
+    }
     row('copy', t('pasteDownload'), () => void (async () => { const text = await clipboardText(); if (!text.trim()) { toast(t('clipboardEmpty'), 'error'); return; } addSheet(text.trim()); })());
     // (Slow mode: the downloads held to a gentle speed — a call, a game, a shared connection —, and back.)
     { const slow = !!getSettings().slowMode; row('clock', slow ? t('slowModeOff') : t('slowModeOn'), () => { const st = getSettings(); const was = st.slowMode; const limits = was ? (was.prev ?? { down: 0, up: 0 }) : { down: 512 * 1024, up: 64 * 1024 }; updateSettings({ limits, slowMode: was ? undefined : { prev: st.limits } }); void getEngine().setLimits?.(limits); toast(was ? t('slowModeOff') : t('slowModeOnToast')); }); }
@@ -96,12 +104,12 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   const screenBtn = screenHere ? iconButton('translate', t('scrTitle'), () => navigate('/screen')) : null; screenBtn?.classList.add('screen-btn');
   const showScreen = () => { if (screenBtn) screenBtn.hidden = !getSettings().addons.includes('screen'); }; showScreen();
   const offScreen = onSettingsChange(showScreen);
-  const actions = h('div', { class: 'topbar-actions' }, ...(screenBtn ? [screenBtn] : []), ...(browseBtn ? [browseBtn] : []), iconButton('more', t('more'), moreMenu));
+  const actions = h('div', { class: 'topbar-actions' }, ...(screenBtn && !phone ? [screenBtn] : []), ...(browseBtn && !phone ? [browseBtn] : []), iconButton('more', t('more'), moreMenu));
   // Search, options (with how many filters are on), select
   const searchIn = h('input', { type: 'search', class: 'search-input', placeholder: t('dlSearch'), dir: 'auto', oninput: () => { query = searchIn.value; drawSoon(); } }) as HTMLInputElement; const drawSoon = debounce(() => { if (searchIn.isConnected) draw(); }, 120);
   const searchRow = h('div', { class: 'dl-search', hidden: true }, searchIn);
   const optBtn = iconButton('filter', t('dlOptions'), () => downloadsOptionsSheet(tasks, draw)); optBtn.classList.add('opt-badge');
-  actions.prepend(iconButton('search', t('search'), () => { searchRow.hidden = !searchRow.hidden; if (!searchRow.hidden) searchIn.focus(); else { searchIn.value = ''; query = ''; draw(); } }), optBtn, iconButton('check', t('dlSelect'), () => setSelecting(!selecting)));
+  actions.prepend(iconButton('search', t('search'), () => { searchRow.hidden = !searchRow.hidden; if (!searchRow.hidden) searchIn.focus(); else { searchIn.value = ''; query = ''; draw(); } }), optBtn, ...(phone ? [] : [iconButton('check', t('dlSelect'), () => setSelecting(!selecting))]));
   const selectBar = h('div', { class: 'select-bar', hidden: true });
   // The status bar, as Prism's: total speeds, active · queued, the next scheduled start, the limiter at a tap, free space.
   const statusBar = h('footer', { class: 'dl-status', 'aria-live': 'off' }); let free = -1; let freeAt = 0;

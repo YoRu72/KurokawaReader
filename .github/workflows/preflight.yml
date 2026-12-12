@@ -3,6 +3,7 @@ name: Preflight
 # One run that tells a work branch is ready for the final push, so release day is boring. It costs little on an
 # ordinary push and is complete when you ask for it:
 #   · a push to a work-* branch (apps/**, shared/**, repo/** or the preflight itself): the QUICK preflight on Linux
+#     (on any other branch but main a push does nothing unless its head commit message contains «[full]»)
 #     (build, type check, string parity, version and notes, budgets, the tests the diff touches and a smoke set), and the
 #     Android compile check of the app when the branch changes what the APK is made from;
 #   · the FULL preflight (every test of the release workflow), the Tauri checks (Windows only for now — Linux and macOS are not released —, runtime
@@ -10,7 +11,8 @@ name: Preflight
 #     tools, reader or all), on a push whose head commit message contains «[full]», and on every push of a release branch
 #     (one whose apps/*/package.json version differs from main's: the merged commit then has its green full verdict).
 # The tests of an app are split over parallel machines (shards: scripts/preflight.mjs --shard i/n, split by the measured
-# seconds in scripts/preflight.timings.json: on a full run one per 25 planned minutes, 4 to 8 per app; 1 or 2 on a quick one). The job «Preflight verdict»
+# seconds in scripts/preflight.timings.json; scripts/preflight-plan.mjs chooses how many: Tools one per 12 planned minutes, up to
+# 16, the Reader one per 25, 4 to 8, a quick run one per 12; the Plan stops a split that would not fit a shard's time limit). The job «Preflight verdict»
 # waits for every shard, merges their results into ONE table in the run's summary, and is the single result to look at (and
 # to require). A quick run (no «[full]») chooses its tests by what THIS push changed (the last push, plus the smoke set); a new
 # branch, a forced history, «[full]» and a manual run choose as before. Every shard keeps the whole output of each failing or
@@ -55,28 +57,37 @@ on:
         description: 'With androdrive: drive the APK of this earlier run (its artifact KurokawaTools-android-test) instead of building one'
         type: string
         default: ''
+  # (Every branch but main: on work-* every push runs (quick, or full as below); on any other branch — ccr-*, claude/* — only
+  # a push whose head commit message contains «[full]» does anything, the full run; any other push there stays silent: the
+  # plan job is skipped, and so is every job after it.)
   push:
-    branches: ['work-*']
+    branches: ['**', '!main']
     paths:
       - 'apps/**'
       - '!apps/*/docs/**'   # (notes and guides: no test reads them, and the release's green-run lookup ignores them)
       - 'shared/**'
       - 'repo/**'
       - 'scripts/preflight.mjs'
+      - 'scripts/preflight-plan.mjs'
       - 'scripts/preflight.config.json'
       - '.github/workflows/preflight.yml'
 
 permissions:
   contents: read
 
+# (A silent push — not work-*, no «[full]» — gets a group of its own, so it never cancels a full run of its branch in progress.)
 concurrency:
-  group: preflight-${{ github.ref }}-${{ inputs.app || 'push' }}
+  group: preflight-${{ github.ref }}-${{ inputs.app || (github.event_name == 'push' && !startsWith(github.ref_name, 'work-') && !contains(github.event.head_commit.message, '[full]') && format('silent-{0}', github.run_id)) || 'push' }}
   cancel-in-progress: true
 
 jobs:
   plan:
     name: Plan
+    # (A push on a branch other than work-* runs only with «[full]» in its head commit's message; see «on: push» above.)
+    if: github.event_name != 'push' || startsWith(github.ref_name, 'work-') || contains(github.event.head_commit.message, '[full]')
     runs-on: ubuntu-latest
+    # (actions: read — the lookup of an earlier green full run of the same files, find-green-preflight.mjs.)
+    permissions: { contents: read, actions: read }
     outputs:
       tools: ${{ steps.p.outputs.tools }}
       reader: ${{ steps.p.outputs.reader }}
@@ -105,6 +116,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           QUICK_IN: ${{ inputs.quick }}
           HEAD_MSG: ${{ github.event.head_commit.message }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -u
           out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; echo "$1=$2"; }
@@ -149,24 +161,44 @@ jobs:
             if [ -n "$now" ] && [ "$was" != "$now" ]; then bumped="$bumped $a ${was:-none}->$now"; fi
           done
           if [ -n "$bumped" ] && [ $full != true ]; then full=true; echo "release branch (version bumped:$bumped): the full preflight, as with [full]"; fi
-          out quick $([ $full = true ] && echo false || echo true)
           has() { grep -qE "$2" "$1"; }
+          # No second full run for the same files: when every app this run covers already has a green FULL Preflight of
+          # the same files — the version value of its two package.json files and its docs/ aside (scripts/find-green-preflight.mjs,
+          # the lookup the release makes) —, a release's bump commit runs the quick preflight (version parity, notes, smoke)
+          # and the summary names the run that stands in. A manual run is always full.
+          if [ $full = true ]; then
+            reuse=''; every=true
+            for a in tools reader; do
+              has "$RUNNER_TEMP/branch.txt" "^(apps/$a/|shared/|repo/)" || continue
+              node scripts/find-green-preflight.mjs $a --sha HEAD --github-output "$RUNNER_TEMP/green-$a.txt" || true
+              if grep -q '^found=true$' "$RUNNER_TEMP/green-$a.txt" 2>/dev/null; then reuse="$reuse $a: run $(sed -n 's/^run_id=//p' "$RUNNER_TEMP/green-$a.txt")"; else every=false; fi
+            done
+            if [ $every = true ] && [ -n "$reuse" ]; then
+              full=false
+              echo "### A green full Preflight of these files stands in (${reuse# }): this push runs the quick preflight" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          out quick $([ $full = true ] && echo false || echo true)
           tf() { if "$@"; then echo true; else echo false; fi; }
           B="$RUNNER_TEMP/branch.txt"; P="$RUNNER_TEMP/push.txt"
           out tools $(tf has "$B" '^(apps/tools/|shared/|repo/)')
           out reader $(tf has "$B" '^(apps/reader/|shared/|repo/)')
           # Java: the same paths android-check-<app>.yml watches; skipped when this push already started that workflow.
           at='^apps/tools/(native/android/|tests/native/|capacitor\.config|package\.json)'; ar='^apps/reader/(native/android/|capacitor\.config|package\.json)'
-          if has "$B" "$at" && ! has "$P" "$at"; then out android_tools true; else out android_tools false; fi
-          if has "$B" "$ar" && ! has "$P" "$ar"; then out android_reader true; else out android_reader false; fi
+          # (their own trigger fires on work-* only: on another branch the preflight always starts them itself)
+          case "$REF" in work-*) own=true;; *) own=false;; esac
+          if has "$B" "$at" && { [ $own = false ] || ! has "$P" "$at"; }; then out android_tools true; else out android_tools false; fi
+          if has "$B" "$ar" && { [ $own = false ] || ! has "$P" "$ar"; }; then out android_reader true; else out android_reader false; fi
           # Rust: Tauri shells (and the crate they share); their own triggers are the work-tauri* / work-reader-tauri* branches.
           tt='^(apps/tools/(desktop-tauri|core)/|shared/shell-rs/)'; rt='^(apps/reader/desktop-tauri/|shared/shell-rs/)'
           if [ $full != true ]; then out tauri_tools false; else case "$REF" in work-tauri*) out tauri_tools false;; *) out tauri_tools $(tf has "$B" "$tt");; esac; fi
           if [ $full != true ]; then out tauri_reader false; else case "$REF" in work-reader-tauri*) out tauri_reader false;; *) out tauri_reader $(tf has "$B" "$rt");; esac; fi
           if [ $full != true ]; then out rust_android false; else case "$REF" in work-tt-p5|work-tauri|work-and-all) out rust_android false;; *) out rust_android $(tf has "$B" '^apps/tools/(core|native)/');; esac; fi
-      # The shards: what each app's run plans (scripts/preflight.mjs --list, nothing is run), and how many machines that needs:
-      # a full run one per 25 planned minutes (at least 4, at most 8 per app: 8 + 5 + the compile jobs stay under the 20
-      # jobs that run at once); a quick run 2 when its planned tests take more than 12 minutes, else 1.
+      # The shards: what each app's run plans (scripts/preflight.mjs --list, nothing is run), and how many machines that needs
+      # (scripts/preflight-plan.mjs): Tools one per 12 planned minutes (4 to 16 on a full run), the Reader one per 25 (4 to 8),
+      # a quick run one per 12 (1 up to the same caps); then the fewest that are no slower (the longest test sets a floor);
+      # Reader + Tools shards at most 16 in one run. The Plan fails here, with the reason, when a shard's planned time does not
+      # fit in the shard job's time limit (timeout-minutes below), instead of a shard being cancelled at its limit.
       - id: m
         shell: bash
         env:
@@ -175,21 +207,33 @@ jobs:
           QUICK: ${{ steps.p.outputs.quick }}
           DIFF_FROM: ${{ steps.p.outputs.diff_from }}
           DIFF_NOTE: ${{ steps.p.outputs.diff_note }}
+          # (the jobs that start beside the shards, for the «jobs wait in the queue» line: GitHub runs 20 at once here; the Tools
+          # Tauri check is three Windows machines that start together — build, self-test, installer —, and the Windows drive
+          # starts with them too, waiting for the build's program)
+          OTHER: ${{ steps.p.outputs.android_tools }} ${{ steps.p.outputs.android_reader }} ${{ steps.p.outputs.tauri_tools }} ${{ steps.p.outputs.tauri_tools }} ${{ steps.p.outputs.tauri_tools }} ${{ steps.p.outputs.tauri_reader }} ${{ steps.p.outputs.rust_android }} ${{ inputs.androdrive == true }} ${{ inputs.windrive == true }}
         run: |
           set -u
-          include='[]'; apps=''
+          other=$(printf '%s\n' $OTHER | grep -c '^true$' || true)
+          files=(); apps=''
           for app in tools reader; do
             if [ "$app" = tools ]; then on=$TOOLS; else on=$READER; fi
             [ "$on" = true ] || continue
             args=("$app" --list)
             if [ "$QUICK" = true ]; then args+=(--quick); if [ -n "$DIFF_FROM" ]; then args+=(--diff-from "$DIFF_FROM"); fi; args+=(--diff-note "$DIFF_NOTE"); fi
             node scripts/preflight.mjs "${args[@]}" > "$RUNNER_TEMP/list-$app.json" || echo '{}' > "$RUNNER_TEMP/list-$app.json"
-            total=$(node -e "const j=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));console.log(j.plannedSecTotal||0)" "$RUNNER_TEMP/list-$app.json")
-            if [ "$QUICK" = true ]; then if [ "$total" -gt 720 ]; then n=2; else n=1; fi; else n=$(( (total + 1499) / 1500 )); [ $n -lt 4 ] && n=4; [ $n -gt 8 ] && n=8; fi
-            echo "$app: planned $((total/60)) min over $n shard(s)"
-            include=$(node -e "const a=JSON.parse(process.argv[1]);for(let i=1;i<=+process.argv[3];i++)a.push({app:process.argv[2],shard:i,of:+process.argv[3]});console.log(JSON.stringify(a))" "$include" "$app" "$n")
+            files+=("$RUNNER_TEMP/list-$app.json")
             apps="$apps${apps:+,}$app"
           done
+          include='[]'
+          if [ -n "$apps" ]; then
+            set +e
+            node scripts/preflight-plan.mjs $([ "$QUICK" = true ] && echo --quick) --limit-min 75 --other-jobs "$other" "${files[@]}" > "$RUNNER_TEMP/plan.json"
+            code=$?
+            set -e
+            node -e "const j=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));for(const l of j.lines||[])console.log('- '+l);if(j.error)console.log('- **'+j.error+'**')" "$RUNNER_TEMP/plan.json" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ $code != 0 ]; then echo "::error::$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).error || 'the shard plan failed'" "$RUNNER_TEMP/plan.json")"; exit 1; fi
+            include=$(node -p "JSON.stringify(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).include)" "$RUNNER_TEMP/plan.json")
+          fi
           echo "matrix={\"include\":$include}" >> "$GITHUB_OUTPUT"
           echo "any=$([ -n "$apps" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "full_apps=$([ "$QUICK" = true ] && echo none || echo "${apps:-none}")" >> "$GITHUB_OUTPUT"
@@ -200,8 +244,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.any == 'true'
     runs-on: ubuntu-latest
-    # (Each shard is a part of the run: on a full run some 25 planned minutes of tests (4 to 8 shards); 75 leaves room for a slow
-    # machine. Before the split one job did it all: 150 minutes were needed for a full Tools run.)
+    # (Each shard is a part of the run: on a full run some 12 (Tools) or 25 (Reader) planned minutes of tests; 75 leaves room for
+    # a slow machine, and the Plan refuses a split whose shard would not fit in it — keep the two numbers together.)
     timeout-minutes: 75
     strategy:
       fail-fast: false
@@ -274,14 +318,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The one result of the run: waits for every shard (also a shard that failed or was cancelled), merges their results into one
-  # table in the summary and fails when any row is a FAIL or a shard left no result. The job's name carries what the run
-  # covered («full: reader,tools», or «full: none» for a quick run): the release workflows read it (find-green-preflight.mjs).
+  # The one result of the run: waits for every shard (also a shard that failed or was cancelled) and for the drives, merges their
+  # results into one table in the summary and fails when any row is a FAIL, a shard left no result, or a drive that ran failed or
+  # was cancelled (a drive not asked for is skipped and not counted). The job's name carries what the run covered («full:
+  # reader,tools», or «full: none» for a quick run): the release workflows read it (find-green-preflight.mjs).
+  # (It also waits for the Tools Tauri check — its three Windows jobs —, so on a run with that check it ends after it, drive asked
+  # for or not; the check's own result is read in its jobs, not counted here.)
   verdict:
     name: "Preflight verdict [full: ${{ needs.plan.outputs.full_apps }}]"
-    needs: [plan, preflight]
-    # (Also when a shard failed; not when the whole run was cancelled by a newer push: then nobody wants a verdict.)
-    if: ${{ !cancelled() }}
+    needs: [plan, preflight, windrive, androdrive, tauri-tools]
+    # (Also when a shard failed; not when the whole run was cancelled by a newer push: then nobody wants a verdict; not on a
+    # silent push, whose plan was skipped.)
+    if: ${{ !cancelled() && needs.plan.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -291,7 +339,7 @@ jobs:
           echo "::error::the plan job ended as ${{ needs.plan.result }}, so nothing was checked"
           exit 1
       - uses: actions/checkout@v4
-        if: needs.plan.result == 'success' && needs.plan.outputs.any == 'true'
+        if: needs.plan.result == 'success'
         with: { sparse-checkout: scripts, sparse-checkout-cone-mode: true }
       - uses: actions/download-artifact@v4
         if: needs.plan.result == 'success' && needs.plan.outputs.any == 'true'
@@ -309,11 +357,14 @@ jobs:
           FULL: ${{ needs.plan.outputs.full_apps }}
           QUICK: ${{ needs.plan.outputs.quick }}
           NOTE: ${{ needs.plan.outputs.diff_note }}
+          JOBS: '{"Windows drive (mpv in the real app)": "${{ needs.windrive.result }}", "Android drive (mpv in the real app)": "${{ needs.androdrive.result }}"}'
         run: |
-          if [ "$ANY" != true ]; then echo "### Preflight verdict: nothing to check (no app is part of this run)" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          drives=$(node -e "console.log(Object.values(JSON.parse(process.env.JOBS)).some((r) => r && r !== 'skipped'))")
+          if [ "$ANY" != true ] && [ "$drives" != true ]; then echo "### Preflight verdict: nothing to check (no app and no drive is part of this run)" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
           expect=$(node -e "console.log(JSON.stringify(JSON.parse(process.env.MATRIX).include))")
+          mkdir -p pf-json
           set +e
-          node scripts/preflight-verdict.mjs pf-json --expect "$expect" --title "Preflight verdict ($([ "$QUICK" = true ] && echo "quick: $NOTE" || echo "full: $FULL"))" > verdict.md
+          node scripts/preflight-verdict.mjs pf-json --expect "$expect" --jobs "$JOBS" --title "Preflight verdict ($([ "$QUICK" = true ] && echo "quick: $NOTE" || echo "full: $FULL"))" > verdict.md
           code=$?
           cat verdict.md >> "$GITHUB_STEP_SUMMARY"; cat verdict.md
           exit $code
@@ -332,6 +383,8 @@ jobs:
     name: Tauri check (Tools)
     needs: plan
     if: needs.plan.outputs.tauri_tools == 'true'
+    # (actions: read — its self-test and installer jobs wait for, and download, the build job's artifacts of this run.)
+    permissions: { contents: read, actions: read }
     uses: ./.github/workflows/tauri-check.yml
   tauri-reader:
     name: Tauri check (Reader)
@@ -344,18 +397,20 @@ jobs:
     if: needs.plan.outputs.rust_android == 'true'
     uses: ./.github/workflows/android-rust-check.yml
 
-  # (By hand only — input windrive —, never on a push or «[full]»: its pictures need a person to look at them, and it
-  # waits for the whole Tauri check. The real Windows app driven with the real libmpv — tests/drive/mpvwin.mjs —, its
-  # whole-desktop pictures as the artifact windrive-shots, a ready-to-run portable test copy as KurokawaTools-windows-test.)
+  # (By hand only — input windrive —, never on a push or «[full]»: its pictures need a person to look at them. It starts with
+  # the Tauri check, makes its test media meanwhile and goes on the moment the check's «Windows build» has uploaded the
+  # program (scripts/wait-artifact.mjs), not after the check's self-test and installer jobs. The real Windows app driven
+  # with the real libmpv — tests/drive/mpvwin.mjs —, its whole-desktop pictures as the artifact windrive-shots, a
+  # ready-to-run portable test copy as KurokawaTools-windows-test.)
   windrive:
     name: Windows drive (mpv in the real app)
-    needs: [plan, tauri-tools]
-    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.windrive && (needs.plan.outputs.tauri_tools == 'true' || inputs.windrive_exe_run != '') }}
+    needs: plan
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.windrive && (needs.plan.outputs.tauri_tools == 'true' || inputs.windrive_exe_run != '') }}
     runs-on: windows-latest
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 45
+    timeout-minutes: 75
     defaults:
       run:
         shell: bash
@@ -363,18 +418,39 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - uses: actions/download-artifact@v4
-        with: { name: tauri-tools-exe, path: '${{ runner.temp }}/exe', run-id: '${{ inputs.windrive_exe_run || github.run_id }}', github-token: '${{ github.token }}' }
       # (The pinned shinchiro libmpv, SHA-256 checked, made into the release's mpv pack — desktop/mpv-pack.cjs; never committed.)
       - name: libmpv (pinned) and its pack
         working-directory: apps/tools/desktop
         run: node mpv-pack.cjs && ls -la out
+      # (While the program is being built: the test copies with an empty stand-in for it, and the test media.)
       - name: Test copies and test media
-        run: bash apps/tools/tests/drive/windrive-prep.sh "$RUNNER_TEMP" "$RUNNER_TEMP/exe" apps/tools/desktop/out
+        run: |
+          mkdir -p "$RUNNER_TEMP/exe-standin" && : > "$RUNNER_TEMP/exe-standin/kurokawa-tools.exe"
+          bash apps/tools/tests/drive/windrive-prep.sh "$RUNNER_TEMP" "$RUNNER_TEMP/exe-standin" apps/tools/desktop/out
       - name: Playwright (the CDP client only)
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null
           for i in 1 2 3; do npm install --no-audit --no-fund playwright-core@1.64.1 >/dev/null && break; sleep 15; done
+      - name: Wait for the Tauri check's program
+        if: inputs.windrive_exe_run == ''
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
+        run: node scripts/wait-artifact.mjs --name tauri-tools-exe --job 'Windows build' --timeout-min 60 --require
+      - uses: actions/download-artifact@v4
+        with: { name: tauri-tools-exe, path: '${{ runner.temp }}/exe', run-id: '${{ inputs.windrive_exe_run || github.run_id }}', github-token: '${{ github.token }}' }
+      # (The program into the two places windrive-prep.sh put the stand-in; should they not be there as two empty files — the
+      # script changed —, the script is run again with the program.)
+      - name: The program into the test copies
+        run: |
+          exe=$(find "$RUNNER_TEMP/exe" -name kurokawa-tools.exe | head -1); [ -s "$exe" ] || { echo "no kurokawa-tools.exe in the artifact"; exit 1; }
+          a="$RUNNER_TEMP/KurokawaTools-windows-test/Kurokawa Tools.exe"; b="$RUNNER_TEMP/packtest/kurokawa-tools.exe"
+          rm -rf "$RUNNER_TEMP/exe-standin"
+          if [ -f "$a" ] && [ ! -s "$a" ] && [ -f "$b" ] && [ ! -s "$b" ] && [ "$(find "$RUNNER_TEMP" -type f -iname '*.exe' -size 0 | wc -l)" = 2 ]; then
+            cp "$exe" "$a"; cp "$exe" "$b"; echo "the program ($(wc -c < "$exe") bytes) into the test copy and packtest/"
+          else
+            echo "the stand-in is not where expected: windrive-prep.sh again, with the program"
+            bash apps/tools/tests/drive/windrive-prep.sh "$RUNNER_TEMP" "$RUNNER_TEMP/exe" apps/tools/desktop/out
+          fi
+          [ -s "$a" ] && [ -s "$b" ] && [ -z "$(find "$RUNNER_TEMP" -type f \( -iname 'kurokawa-tools.exe' -o -iname 'Kurokawa Tools.exe' \) -size 0)" ] || { echo "an empty stand-in is left"; exit 1; }
       - name: Drive
         id: drive
         continue-on-error: true
@@ -439,7 +515,7 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
         if: inputs.androdrive_apk_run == ''
-        with: { distribution: temurin, java-version: 17 }
+        with: { distribution: temurin, java-version: 17, cache: gradle, cache-dependency-path: "apps/tools/package.json\napps/tools/native/android/overlay.mjs" }
       # (The test media and fonts — generated here, never downloaded; the font «the app carries» goes into the APK.)
       - name: Test media and fonts
         run: bash apps/tools/tests/drive/androdrive-prep.sh "$RUNNER_TEMP"
@@ -456,7 +532,7 @@ jobs:
           mkdir -p android/app/src/main/assets/fonts && cp "$RUNNER_TEMP/seed/fonts/KTSeedProbe.ttf" android/app/src/main/assets/fonts/
           cd android && sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties && sed -i '/^org.gradle.jvmargs=/d' gradle.properties && echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g' >> gradle.properties && chmod +x gradlew
           (./gradlew --version >/dev/null 2>&1 || ./gradlew --version >/dev/null 2>&1 || true)
-          ./gradlew assembleDebug --no-daemon 2>&1 | tee "$RUNNER_TEMP/build.log" | grep -vE "^\s*$" | tail -n 60
+          bash "$GITHUB_WORKSPACE/scripts/gradle-build.sh" "$RUNNER_TEMP/build.log" assembleDebug --no-daemon | grep -vE "^\s*$" | tail -n 60
           mkdir -p "$RUNNER_TEMP/apk" && cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" "$RUNNER_TEMP/apk/KurokawaTools-test-debug.apk"
           for abi in arm64-v8a armeabi-v7a x86_64; do unzip -l "$RUNNER_TEMP/apk/KurokawaTools-test-debug.apk" | grep -q "lib/$abi/libmpv.so" || { echo "::error::lib/$abi/libmpv.so is not in the APK"; exit 1; }; done
           ls -la "$RUNNER_TEMP/apk"

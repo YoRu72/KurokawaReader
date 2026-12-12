@@ -25,8 +25,30 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  # (Is this push a release of this app? A merge that touches shared/** or repo/** starts both release workflows: the merge
+  # message's «[tools only]» / «[reader only]» says which app is meant, and the other workflow stops here, green, with one line
+  # in the summary and nothing built or published — scripts/release-guard.mjs. No marker, or a manual run: built as always.)
+  guard:
+    name: Meant for this app
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.g.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: "scripts\napps/reader/package.json", sparse-checkout-cone-mode: false }
+      - id: g
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_MSG: ${{ github.event.head_commit.message }}
+          PUSH_MSGS: ${{ toJSON(github.event.commits.*.message) }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/release-guard.mjs reader --github-output "$GITHUB_OUTPUT"
+
   version:
     name: Version
+    needs: guard
+    if: needs.guard.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # (The topics step below writes the repository's topics: REPO_ADMIN_TOKEN when there is one, else the run's own token, which may not.)
@@ -217,7 +239,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
+        with: { distribution: temurin, java-version: 17, cache: gradle, cache-dependency-path: "apps/reader/package.json\napps/reader/native/android/overlay.mjs" }
       - run: npm install
       - run: npm run build
         env: { KR_SLIM: '1' }
@@ -259,7 +281,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          cd android && sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties && chmod +x gradlew && (./gradlew --version >/dev/null 2>&1 || ./gradlew --version >/dev/null 2>&1 || true) && ./gradlew assembleRelease --no-daemon 2>&1 | tee $RUNNER_TEMP/android-build.log | grep -vE "^\s*$" | tail -n 400
+          cd android && sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties && chmod +x gradlew && (./gradlew --version >/dev/null 2>&1 || ./gradlew --version >/dev/null 2>&1 || true) && bash "$GITHUB_WORKSPACE/scripts/gradle-build.sh" $RUNNER_TEMP/android-build.log assembleRelease --no-daemon | grep -vE "^\s*$" | tail -n 400
       - name: Report failure
         if: failure()
         env: { GH_TOKEN: "${{ github.token }}" }

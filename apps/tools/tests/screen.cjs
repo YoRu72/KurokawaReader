@@ -91,9 +91,11 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   check('no sideways overflow at 360 px (' + over + ')', over <= 1);
   await p.screenshot({ path: path.join(__dirname, `shot-screen-${lang}.png`), fullPage: false });
   // 9. Reached from the + menu and from Settings.
-  await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForSelector('.topbar .screen-btn');
-  check('the Downloads page\'s top bar leads to it', await p.$eval('.topbar .screen-btn', (e) => !e.hidden));
-  await p.click('.topbar .screen-btn'); await p.waitForSelector('.screen-view');
+  // (A phone's bar keeps Search, Options and More: Translate on screen is one of More's first rows.)
+  await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForSelector('.downloads-view > .topbar .topbar-actions');
+  await p.click('.downloads-view > .topbar .topbar-actions > button:last-child'); await p.waitForSelector('.sheet .dest-row[data-act]');
+  check('the Downloads page\'s More leads to it', !!(await p.$('.sheet .dest-row[data-act=translate]')));
+  await p.click('.sheet .dest-row[data-act=translate]'); await p.waitForSelector('.screen-view');
   // Lettering and the glossary: a font of the reader's added and set for thoughts; terms pasted one a line; both sent
   // to the floating translator with its settings.
   {

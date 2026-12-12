@@ -36,10 +36,9 @@ export function playerClosed(o: { watched: boolean; meta?: { anilistId?: number;
   if (o.watched && id && ep) try { sessionStorage.setItem('kt.anime.reviewAsk', JSON.stringify({ id, ep, at: Date.now() })); } catch { /* none */ }
   if (o.watched && id && ep) window.dispatchEvent(new CustomEvent('kt-anime-watched', { detail: { id, ep } }));
 }
-/** The history put back as it was: the browser's entries and the router's, so Back goes where it went before. */
+/** The history put back as it was (the router's — the app's own), so Back goes where it went before. */
 function seedHistory(paths: string[]): void {
-  history.replaceState(history.state, '', `#${paths[0]}`);
-  for (const p of paths.slice(1)) history.pushState(history.state, '', `#${p}`);
+  history.replaceState(history.state, '', `#${paths[paths.length - 1]}`);
   const { stack, listeners, setMove } = routerInternals; stack.length = 0; stack.push(...paths); setMove('replace');
   listeners.forEach((fn) => fn(parseRoute())); setMove('push');
 }
