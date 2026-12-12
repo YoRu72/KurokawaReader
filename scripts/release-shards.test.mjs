@@ -53,7 +53,7 @@ ok('tools: the env-prefixed items are kept whole (PATH="/usr/bin:$PATH" KT_REQUI
 // ---------- 2. a made-up app, run for real ----------
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-relshards-'));
 const put = (rel, t) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), t); };
-fs.mkdirSync(path.join(dir, 'scripts')); fs.copyFileSync(path.join(HERE, 'preflight.mjs'), path.join(dir, 'scripts/preflight.mjs'));
+fs.mkdirSync(path.join(dir, 'scripts')); for (const f of ['preflight.mjs', 'preflight-plan.mjs']) fs.copyFileSync(path.join(HERE, f), path.join(dir, 'scripts', f));
 put('scripts/preflight.config.json', JSON.stringify({ tools: { noRetry: ['updater.cjs'], timeoutSec: { default: 60 } } }));
 put('scripts/preflight.timings.json', JSON.stringify({ defaultSec: 5, tools: {} }));
 const mark = path.join(dir, 'marks'); fs.mkdirSync(mark);
