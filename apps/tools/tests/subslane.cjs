@@ -90,12 +90,13 @@ const SUBS = {
     await p.evaluate(() => document.querySelector('.pcx-sb-override').click()); await closeSheets(); await hideUi(); await assBack(); await sleep(600);
     const sign2 = await sign(), dlg2 = await region(...dlgY);
     ok('A: override on restyles the dialogue live', !dlg2.equals(dlg1)); ok('A: override leaves the sign alone', sign2.equals(sign0));
-    // C on ASS: controls shown → the dialogue lifted (override on), the sign unmoved
-    await showUi(); const clearOn = await assBack((v) => Number(v) > 0); const sign3 = await sign(); const dlg3 = await region(...dlgY);
-    ok('C: controls showing lift the ASS dialogue (override on)', !dlg3.equals(dlg2)); ok('C: …the sign never moves', sign3.equals(sign0));
+    // C on ASS (0.27.1): the controls showing move nothing — the dialogue (override on) and the sign stay where they are
+    // (The bar draws over the dialogue's band while it shows: compared once it hid again, and what the renderer was told meanwhile.)
+    await showUi(); await sleep(600); const clearOn = await p.evaluate(() => document.querySelector('.kt-player').dataset.assClear); const sign3 = await sign(); await hideUi(); await sleep(600); const dlg3 = await region(...dlgY);
+    ok('C: controls showing leave the ASS dialogue where it is (override on: nothing cleared, the same after)', clearOn === '0' && dlg3.equals(dlg2), clearOn); ok('C: …the sign never moves', sign3.equals(sign0));
     await advanced(); await p.evaluate(() => document.querySelector('.pcx-sb-override').click()); await closeSheets(); await sizeTo(100); await assBack();
     await hideUi(); await showUi(); await sleep(300); const clearOff = await p.evaluate(() => document.querySelector('.kt-player').dataset.assClear);
-    ok('C: the dialogue cleared the controls with override on; override off: the controls do not move it', Number(clearOn) > 0 && clearOff === '0', { clearOn, clearOff });
+    ok('C: nothing cleared for the controls, override on or off', clearOn === '0' && clearOff === '0', { clearOn, clearOff });
   }
   // ---- B: T with the delay set while watching
   await closeSheets(); await p.evaluate(() => document.activeElement?.blur?.()); for (let i = 0; i < 15; i++) await p.keyboard.press('KeyZ'); await sleep(200);
@@ -109,7 +110,7 @@ const SUBS = {
   // ---- A and C on a plain track: the Arabic SRT chosen in the menu
   await only(/ar\.srt/);
   await hideUi(); const c0 = await cueBox(); await showUi(); const c1 = await cueBox(); const bar = await barTop();
-  ok('C: a bottom plain line sits above the controls while they show', c0 && c1 && c1.bottom <= bar + 1 && c1.bottom < c0.bottom, { c0, c1, bar });
+  ok('C: a bottom plain line stays at its place while the controls show (0.27.1: no lift)', c0 && c1 && Math.abs(c1.bottom - c0.bottom) < 0.5, { c0, c1, bar });
   await advanced(); await p.keyboard.press('Escape'); await p.evaluate(() => { const c = document.querySelector('.pcx-sb-any'); c.value = '#7fd4ff'; c.dispatchEvent(new Event('input', { bubbles: true })); }); await closeSheets(); await sizeTo(140); await sleep(300); await hideUi();
   const c2 = await cueBox(); ok('A: a plain line takes the new size and colour at once', c2 && c2.size > c0.size * 1.25 && c2.color === 'rgb(127, 212, 255)', { c0, c2 });
   // ---- S3 drawn: the SDH file with «Hide sound descriptions»

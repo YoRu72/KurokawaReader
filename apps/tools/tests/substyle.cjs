@@ -28,9 +28,7 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   const D2 = await load('player/secondSub.ts'); const sr = (o, pos, size) => Object.fromEntries(D2.secondRows({ lang: 'en', place: 'top', scale: 0.85, ...o }, pos, size));
   { const a = sr({}, 100, 100), b = sr({ place: 'above', scale: 0.5 }, 90, 200);
     ok('the second (S9): at the top → secondary-sub-pos 0, 85 % of the main size, shown; above the main line → its place − 8, the scale relative', a['secondary-sub-pos'] === '0' && a['secondary-sub-scale'] === '0.85' && a['secondary-sub-visibility'] === 'yes' && b['secondary-sub-pos'] === '82' && b['secondary-sub-scale'] === '1', [a, b]); }
-  { const g = { vrH: 309, vrB: 275, bar: 180 }; const L = S.liftedSubPos;
-    ok('lift: controls hidden → the saved place; shown → only a place running under them is lifted, never below 0', L(150, { ...g, bar: 0 }) === 150 && L(100, g) === 100 && L(150, g) < 150 && L(150, g) >= 100 && L(150, { vrH: 412, vrB: 0, bar: 600 }) === 0, [L(150, g), L(100, g)]);
-    ok('lift: a landscape picture filling the screen lifts even place 100 above the bar', L(100, { vrH: 412, vrB: 0, bar: 150 }) < 70); }
+  ok('(0.27.1) no lift of the line for the controls: subStyle has no liftedSubPos', S.liftedSubPos === undefined);
   ok('ranges: place 0–150, outline 0–20', S.SUB_RANGES.subPos[1] === 150 && S.SUB_RANGES.subOutlineWidth[1] === 20);
   const sent = new Map(); let w = S.styleWrites([['sub-scale', 1], ['sub-bold', false], ['sub-vsfilter-bidi-compat', 'no']], sent);
   ok('first send: every row, booleans as yes/no, no reload', w.writes.length === 3 && w.writes[1][1] === 'no' && !w.reload, w);
@@ -152,18 +150,24 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     n = await mark(); await p.evaluate(() => { const b = [...document.querySelectorAll('.sheet.kt-subprefs .row')].find((r) => /Encoding|ترميز|encoding/i.test(r.textContent))?.querySelector('button'); b && b.click(); }); await p.waitForTimeout(200);
     await p.evaluate(() => { const o = [...document.querySelectorAll('.sheet:last-of-type [role=option], .sheet:last-of-type .dest-row, .sheet:last-of-type button')].find((x) => /Windows-1256/.test(x.textContent)); o && o.click(); }); await p.waitForTimeout(100);
     s = await setsSince(n); ok(`${LANG}: encoding Windows-1256 → sub-codepage`, one(s, 'sub-codepage', 'windows-1256'), s);
-    // The line kept above the controls while they show (place 150 runs under them on a 4:3 picture), back when they hide.
+    // (0.27.1) The line never moves for what shows over it: place 150 (in the bar under a 4:3 picture) stays mpv's
+    // sub-pos with the controls shown, hidden, paused and a menu open — the user's place, and nothing written meanwhile.
     await slide('kt-vs-subpos', 150);
     for (let i = 0; i < 4 && (await p.$('body > .sheet')); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(250); }
-    await p.evaluate(() => { const r = document.querySelector('.kt-player'); if (r.classList.contains('hide-ui')) { const s = document.querySelector('.kt-stage').getBoundingClientRect(); r.dispatchEvent(new PointerEvent('pointerdown', { clientX: s.x + s.width / 2, clientY: s.y + 40, bubbles: true })); } });
-    await p.waitForFunction(() => !document.querySelector('.kt-player').classList.contains('hide-ui') && !document.querySelector('body > .sheet'), null, { timeout: 4000 }).catch(() => undefined); await p.waitForTimeout(300); await p.evaluate(() => window.__draw());
-    const geo = () => p.evaluate(() => ({ pos: window.__props['sub-pos'], line: Math.round(document.getElementById('fake-mpv-sub').getBoundingClientRect().bottom), bar: Math.round(document.querySelector('.kt-bottom').getBoundingClientRect().top), hidden: document.querySelector('.kt-player').classList.contains('hide-ui'), sheet: !!document.querySelector('body > .sheet') }));
-    let g = await geo(); ok(`${LANG}: place 150 with the controls shown → mpv's line lifted above them (sub-pos < 150), the saved place kept`, !g.hidden && Number(g.pos) < 150 && g.line <= g.bar && (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player')).subPos)) === 150, g);
-    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${LANG}-4-lifted.png`) });
-    n = await mark(); await p.evaluate(() => window.__emit('mpv', { prop: 'pause', value: false }));
+    const geo = () => p.evaluate(() => ({ pos: window.__props['sub-pos'], line: Math.round(document.getElementById('fake-mpv-sub').getBoundingClientRect().bottom), hidden: document.querySelector('.kt-player').classList.contains('hide-ui'), sheet: !!document.querySelector('body > .sheet') }));
+    const showUi = async () => { await p.evaluate(() => { const r = document.querySelector('.kt-player'); if (r.classList.contains('hide-ui')) { const s = document.querySelector('.kt-stage').getBoundingClientRect(); r.dispatchEvent(new PointerEvent('pointerdown', { clientX: s.x + s.width / 2, clientY: s.y + 40, bubbles: true })); } }); await p.waitForFunction(() => !document.querySelector('.kt-player').classList.contains('hide-ui'), null, { timeout: 4000 }).catch(() => undefined); await p.waitForTimeout(300); await p.evaluate(() => window.__draw()); };
+    n = await mark(); await showUi(); const gShown = await geo();
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${LANG}-4-shown.png`) });
+    await p.evaluate(() => window.__emit('mpv', { prop: 'pause', value: true })); await p.waitForTimeout(300); await p.evaluate(() => window.__draw()); const gPaused = await geo();
+    await p.evaluate(() => window.__emit('mpv', { prop: 'pause', value: false }));
     await p.waitForFunction(() => document.querySelector('.kt-player').classList.contains('hide-ui'), null, { timeout: 9000 }).catch(() => undefined); await p.waitForTimeout(300); await p.evaluate(() => window.__draw());
-    g = await geo(); ok(`${LANG}: the controls hidden → sub-pos 150 again`, g.hidden && g.pos === '150', g);
+    const gHidden = await geo();
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${LANG}-5-hidden.png`) });
+    await showUi(); await p.evaluate(() => document.querySelector('.kt-player .kt-top button[data-act="subs"], .kt-player [data-tool="subs"], .kt-player .kt-top-tools button')?.click()); await p.waitForTimeout(500); await p.evaluate(() => window.__draw()); const gMenu = await geo();
+    const moved = (await setsSince(n)).filter((x) => /sub-pos|sub-margin|video-margin/.test(x[1] ?? ''));
+    const all = [gShown, gPaused, gHidden, gMenu];
+    ok(`${LANG}: place 150 — mpv's sub-pos and the line the same with the controls shown, paused, hidden and a menu open; nothing written`, all.every((g) => g.pos === '150' && g.line === gHidden.line) && gHidden.hidden && !gShown.hidden && moved.length === 0 && (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player')).subPos)) === 150, { all, moved, menu: gMenu.sheet });
+    for (let i = 0; i < 4 && (await p.$('body > .sheet')); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(250); }
     ok(`${LANG}: no page errors`, errs.length === 0, errs);
     await ctx.close();
   }

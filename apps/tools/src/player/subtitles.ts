@@ -14,7 +14,7 @@ import { ktPlugin } from '../native';
 import { siblingFiles, readLocal } from './files';
 import { normLang } from './langPrefs';
 import { ISO3, nativePlatformIs, phoneStyleRows } from './engine';
-import { styleWrites, confStyleRows, liftedSubPos } from './subStyle';
+import { styleWrites, confStyleRows } from './subStyle';
 import { pickSubtitle, pickForced, langsFor, subsOffFor, shouldSwitch, langScore, isForcedTrack, type SubCand } from './subPick';
 import { readShow, writeShow, type ShowSubMem } from './showMem';
 import { initialToggle, pressT, arrived, matchDescs, descScore, carryOff, carriedOff, dropCarry, type ToggleState, type SubDesc } from './subToggle';
@@ -153,16 +153,9 @@ export function subtitlesPart(c: SubsCtx) {
   function sendPhoneStyle(): void {
     if (!mpv) return; const P = getPrefs();
     const rows = [...phoneStyleRows(P, { sdh: subPrefs().hideSdh && mpvSdhAllowed(), assScale: assScaleNow() }), ...confStyleRows(P.mpvConf)];
-    // (The line kept above the controls while they show, put back when they hide — the saved place unchanged.)
-    const pos = Number([...rows].reverse().find((r) => r[0] === 'sub-pos')?.[1] ?? 100); const lifted = liftedSubPos(pos, liftGeo()); if (lifted !== pos) rows.push(['sub-pos', lifted], ...secondRows(subPrefs().second, lifted, P.subSize));
+    // (0.27.1: the line stays at the saved place whatever shows over it — no lift for the controls, a menu or a pause.)
     const { writes, reload } = styleWrites(rows, styleSent);
     for (const [n, v] of writes) mpv.set(n, v); if (reload) mpv.command('sub-reload');
-  }
-  /** The picture and the controls, for the line's lift: nothing while the controls hide or a sheet covers them. */
-  function liftGeo(): { vrH: number; vrB: number; bar: number } {
-    const n = (k: string) => parseFloat(root.style.getPropertyValue(k)) || 0;
-    const bar = root.classList.contains('hide-ui') || document.querySelector('body > .sheet') ? 0 : n('--kt-bottom-h');
-    return { vrH: n('--vr-h') || root.clientHeight, vrB: n('--vr-b'), bar };
   }
   if (phoneMpv) video.addEventListener('loadedmetadata', () => { styleSent.clear(); sendPhoneStyle(); });
   /** The reader's subtitle style, as assStyle.ts takes it (the font left to «In styled subtitles too»). */
@@ -173,12 +166,6 @@ export function subtitlesPart(c: SubsCtx) {
   let assHead: { tr: SubTrack; head: import('./assStyle').AssHead } | null = null;
   let assBase: { idx: number; name: string; base: Record<string, unknown> }[] | null = null; const assSent = new Map<number, string>();
   const STYLE_KEYS = ['FontName', 'FontSize', 'PrimaryColour', 'OutlineColour', 'BackColour', 'Bold', 'Italic', 'BorderStyle', 'Outline', 'Shadow', 'MarginV', 'Alignment'];
-  /** How far above the picture's bottom edge the lines must stay: above the controls while they show (C). */
-  function clearPx(): number {
-    if (root.classList.contains('hide-ui')) return 0;
-    const bar = parseFloat(root.style.getPropertyValue('--kt-bottom-h')) || 0; const vb = parseFloat(root.style.getPropertyValue('--vr-b')) || 0;
-    return bar ? Math.max(0, bar + 10 - vb) : 0;
-  }
   let assApplying: Promise<void> | null = null; let assAgain = false;
   async function applyAssStyle(): Promise<void> {
     if (assApplying) { assAgain = true; return assApplying; }
@@ -187,17 +174,19 @@ export function subtitlesPart(c: SubsCtx) {
         assAgain = false; const r = ass; const tr = current; if (!r || !tr?.ass) return;
         const A = await import('./assStyle'); if (assHead?.tr !== tr) assHead = { tr, head: A.readAssHead(tr.ass) };
         if (!assBase) { const st = await r.styles(); if (r !== ass) continue; assBase = st.map((x, idx) => ({ idx, name: String(x.Name ?? ''), base: Object.fromEntries(STYLE_KEYS.map((k) => [k, x[k]])) })); }
-        const clear = subPrefs().assMode === 'force' ? clearPx() : 0; root.dataset.assClear = String(Math.round(clear));   // (what the dialogue clears now: tests read it; none while a track opens)
-        const patches = A.stylePatches(assHead.head, readerStyle(), subPrefs().assMode, clear, parseFloat(root.style.getPropertyValue('--vr-h')) || 0, assFaces);
+        // (0.27.1: the dialogue is never lifted over the controls — signs and karaoke stay where the file puts them. 0: tests read it.)
+        root.dataset.assClear = '0';
+        const patches = A.stylePatches(assHead.head, readerStyle(), subPrefs().assMode, 0, parseFloat(root.style.getPropertyValue('--vr-h')) || 0, assFaces);
         for (const b of assBase) { const want = { ...b.base, ...(patches[b.name] ?? {}) }; const k = JSON.stringify(want); if (assSent.get(b.idx) === k) continue; assSent.set(b.idx, k); r.setStyle(b.idx, want); }
       } while (assAgain);
     })().finally(() => { assApplying = null; });
     return assApplying;
   }
-  // (C: the controls shown or hidden, the picture resized — the dialogue moved again, with override on only.)
+  // (The picture resized — the dialogue's size follows it, with override on only. The controls showing or hiding move
+  // nothing: 0.27.1.)
   let liftKey = ''; let liftRaf = 0;
-  const liftWatch = new MutationObserver(() => { if (liftRaf) return; liftRaf = requestAnimationFrame(() => { liftRaf = 0; const k = `${clearPx()}|${root.style.getPropertyValue('--vr-h')}|${phoneMpv ? JSON.stringify(liftGeo()) : ''}`; if (k === liftKey) return; liftKey = k; if (phoneMpv) sendPhoneStyle(); if (ass && subPrefs().assMode === 'force') void applyAssStyle(); }); });
-  liftWatch.observe(root, { attributes: true, attributeFilter: ['class', 'style'] }); if (phoneMpv) liftWatch.observe(document.body, { childList: true });
+  const liftWatch = new MutationObserver(() => { if (liftRaf) return; liftRaf = requestAnimationFrame(() => { liftRaf = 0; const k = root.style.getPropertyValue('--vr-h'); if (k === liftKey) return; liftKey = k; if (ass && subPrefs().assMode === 'force') void applyAssStyle(); }); });
+  liftWatch.observe(root, { attributes: true, attributeFilter: ['style'] });
   applySubStyle(); drawCustom();
   /** (S7) The delay said by the sync pill (pc/offsetPill.ts), a computer's and a phone's alike: «Subtitle sync | +300 ms»
    *  where and how big the settings say. */
@@ -879,7 +868,9 @@ export function subtitlesPart(c: SubsCtx) {
       for (const b of tabs.children) { const on = (b as HTMLElement).dataset.tab === k; b.setAttribute('aria-selected', String(on)); (b as HTMLElement).tabIndex = on ? 0 : -1; }
       const nodes = k === 'tracks' ? await tracksTab(sh) : await settingsTab(sh, k); if (my !== seq || !sh.el.isConnected) return;
       sh.el.classList.toggle('kt-subprefs', k !== 'tracks'); sh.body.replaceChildren(...nodes); sh.body.scrollTop = 0;
-      (tabs.querySelector('[aria-selected="true"]') as HTMLElement | null)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      // (Whole and with its neighbour in sight, also when the sheet was still sliding in at the first ask.)
+      const reveal = () => (tabs.querySelector('[aria-selected="true"]') as HTMLElement | null)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+      reveal(); requestAnimationFrame(reveal);
     };
     tabs.append(...keys.map(([k, label]) => h('button', { type: 'button', role: 'tab', class: 'kt-subtab', 'data-tab': k, 'aria-selected': 'false', onclick: () => void show(k) }, label)));
     tabs.addEventListener('keydown', (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; const i = keys.findIndex(([k]) => k === lastTab); const rtl = getComputedStyle(tabs).direction === 'rtl'; const d = (e.key === 'ArrowRight') !== rtl ? 1 : -1; const n = keys[(i + d + keys.length) % keys.length][0]; e.preventDefault(); void show(n).then(() => (tabs.querySelector(`[data-tab="${n}"]`) as HTMLElement | null)?.focus()); });
