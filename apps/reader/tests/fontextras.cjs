@@ -137,6 +137,17 @@ const shoot = async (p, name, kept = false) => {
     ok(`${label}: no Amiri anywhere in the options`, !/amiri/i.test(L.text) && !L.buttons.some((b) => b.id === 'stubamiri'));
     ok(`${label}: no font file fetched before one is picked (only the catalogue)`, asked.every((u) => u === '/fx/fonts.json'), asked);
     if (label === 'phone') await shoot(p, 'fonts-phone-listed'); else await shoot(p, 'fonts-pc-listed');
+    /* 1b. Harbor's «Classic»: the system's Book Antiqua / Palatino, the downloaded Pagella next, then serif — nothing fetched. */
+    {
+      const n0 = asked.length;
+      const has = await clickFont(p, 'Book Antiqua');
+      await until(p, () => JSON.parse(localStorage.getItem('kr.visual') || '{}').latinFont === 'classic', undefined, 5000);
+      const fc = await textFont(p, ':not([dir=rtl])');
+      ok(`${label}: «Classic» chosen: the reading text in Book Antiqua, Palatino, then the downloaded TeX Gyre Pagella, then serif`, has && /^"?Book Antiqua"?, "?Palatino Linotype"?, Palatino, "?TeX Gyre Pagella"?/.test(fc) && (await visual(p)).latinFont === 'classic', { has, fc });
+      ok(`${label}: … nothing fetched for it`, asked.length === n0, asked.slice(n0));
+      if (SHOTS) { await p.evaluate(() => [...document.querySelectorAll('.panel.open .options-grid .segmented button')].find((b) => b.style.fontFamily.includes('Book Antiqua'))?.scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `fonts-${label}-classic-${LANG}.png`) }); }
+      await clickFont(p, 'Literata'); await until(p, () => JSON.parse(localStorage.getItem('kr.visual') || '{}').latinFont === 'literata', undefined, 5000);
+    }
     const before = await textFont(p, ':not([dir=rtl])');
     /* 2. */
     for (const bad of ['stubbroken', 'stubgone']) {

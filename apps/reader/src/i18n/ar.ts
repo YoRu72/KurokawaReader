@@ -176,6 +176,7 @@ export const ar: Strings = {
   arabicFont: 'الخط العربي',
   fontPublisher: 'خط الناشر',
   fontSystemSerif: 'خط النظام المذيَّل',
+  fontClassic: 'كلاسيكي',
   fontSystemSans: 'خط النظام المجرَّد',
   fontSize: 'حجم الخط',
   lineHeight: 'تباعد الأسطر',

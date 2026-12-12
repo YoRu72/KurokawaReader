@@ -171,6 +171,7 @@ export const en = {
   arabicFont: 'Arabic font',
   fontPublisher: 'Publisher',
   fontSystemSerif: 'System serif',
+  fontClassic: 'Classic',
   fontSystemSans: 'System sans',
   fontSize: 'Font size',
   lineHeight: 'Line height',
