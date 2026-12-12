@@ -10,7 +10,8 @@ name: Preflight
 #     tools, reader or all), on a push whose head commit message contains «[full]», and on every push of a release branch
 #     (one whose apps/*/package.json version differs from main's: the merged commit then has its green full verdict).
 # The tests of an app are split over parallel machines (shards: scripts/preflight.mjs --shard i/n, split by the measured
-# seconds in scripts/preflight.timings.json: on a full run one per 25 planned minutes, 4 to 8 per app; 1 or 2 on a quick one). The job «Preflight verdict»
+# seconds in scripts/preflight.timings.json; scripts/preflight-plan.mjs chooses how many: Tools one per 12 planned minutes, up to
+# 16, the Reader one per 25, 4 to 8; 1 or 2 on a quick one). The job «Preflight verdict»
 # waits for every shard, merges their results into ONE table in the run's summary, and is the single result to look at (and
 # to require). A quick run (no «[full]») chooses its tests by what THIS push changed (the last push, plus the smoke set); a new
 # branch, a forced history, «[full]» and a manual run choose as before. Every shard keeps the whole output of each failing or
@@ -63,6 +64,7 @@ on:
       - 'shared/**'
       - 'repo/**'
       - 'scripts/preflight.mjs'
+      - 'scripts/preflight-plan.mjs'
       - 'scripts/preflight.config.json'
       - '.github/workflows/preflight.yml'
 
@@ -183,9 +185,10 @@ jobs:
           if [ $full != true ]; then out tauri_tools false; else case "$REF" in work-tauri*) out tauri_tools false;; *) out tauri_tools $(tf has "$B" "$tt");; esac; fi
           if [ $full != true ]; then out tauri_reader false; else case "$REF" in work-reader-tauri*) out tauri_reader false;; *) out tauri_reader $(tf has "$B" "$rt");; esac; fi
           if [ $full != true ]; then out rust_android false; else case "$REF" in work-tt-p5|work-tauri|work-and-all) out rust_android false;; *) out rust_android $(tf has "$B" '^apps/tools/(core|native)/');; esac; fi
-      # The shards: what each app's run plans (scripts/preflight.mjs --list, nothing is run), and how many machines that needs:
-      # a full run one per 25 planned minutes (at least 4, at most 8 per app: 8 + 5 + the compile jobs stay under the 20
-      # jobs that run at once); a quick run 2 when its planned tests take more than 12 minutes, else 1.
+      # The shards: what each app's run plans (scripts/preflight.mjs --list, nothing is run), and how many machines that needs
+      # (scripts/preflight-plan.mjs): Tools one per 12 planned minutes (4 to 16 on a full run), the Reader one per 25 (4 to 8),
+      # a quick run 2 when its planned tests take more than 12 minutes, else 1; then the fewest that are no slower (the longest
+      # test sets a floor); Reader + Tools shards at most 16 in one run.
       - id: m
         shell: bash
         env:
@@ -194,21 +197,31 @@ jobs:
           QUICK: ${{ steps.p.outputs.quick }}
           DIFF_FROM: ${{ steps.p.outputs.diff_from }}
           DIFF_NOTE: ${{ steps.p.outputs.diff_note }}
+          # (the jobs that start beside the shards, for the «jobs wait in the queue» line: GitHub runs 20 at once here)
+          OTHER: ${{ steps.p.outputs.android_tools }} ${{ steps.p.outputs.android_reader }} ${{ steps.p.outputs.tauri_tools }} ${{ steps.p.outputs.tauri_reader }} ${{ steps.p.outputs.rust_android }} ${{ inputs.androdrive == true }}
         run: |
           set -u
-          include='[]'; apps=''
+          other=$(printf '%s\n' $OTHER | grep -c '^true$' || true)
+          files=(); apps=''
           for app in tools reader; do
             if [ "$app" = tools ]; then on=$TOOLS; else on=$READER; fi
             [ "$on" = true ] || continue
             args=("$app" --list)
             if [ "$QUICK" = true ]; then args+=(--quick); if [ -n "$DIFF_FROM" ]; then args+=(--diff-from "$DIFF_FROM"); fi; args+=(--diff-note "$DIFF_NOTE"); fi
             node scripts/preflight.mjs "${args[@]}" > "$RUNNER_TEMP/list-$app.json" || echo '{}' > "$RUNNER_TEMP/list-$app.json"
-            total=$(node -e "const j=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));console.log(j.plannedSecTotal||0)" "$RUNNER_TEMP/list-$app.json")
-            if [ "$QUICK" = true ]; then if [ "$total" -gt 720 ]; then n=2; else n=1; fi; else n=$(( (total + 1499) / 1500 )); [ $n -lt 4 ] && n=4; [ $n -gt 8 ] && n=8; fi
-            echo "$app: planned $((total/60)) min over $n shard(s)"
-            include=$(node -e "const a=JSON.parse(process.argv[1]);for(let i=1;i<=+process.argv[3];i++)a.push({app:process.argv[2],shard:i,of:+process.argv[3]});console.log(JSON.stringify(a))" "$include" "$app" "$n")
+            files+=("$RUNNER_TEMP/list-$app.json")
             apps="$apps${apps:+,}$app"
           done
+          include='[]'
+          if [ -n "$apps" ]; then
+            set +e
+            node scripts/preflight-plan.mjs $([ "$QUICK" = true ] && echo --quick) --limit-min 75 --other-jobs "$other" "${files[@]}" > "$RUNNER_TEMP/plan.json"
+            code=$?
+            set -e
+            node -e "const j=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));for(const l of j.lines||[])console.log('- '+l);if(j.error)console.log('- **'+j.error+'**')" "$RUNNER_TEMP/plan.json" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ $code != 0 ]; then echo "::error::$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).error || 'the shard plan failed'" "$RUNNER_TEMP/plan.json")"; exit 1; fi
+            include=$(node -p "JSON.stringify(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).include)" "$RUNNER_TEMP/plan.json")
+          fi
           echo "matrix={\"include\":$include}" >> "$GITHUB_OUTPUT"
           echo "any=$([ -n "$apps" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "full_apps=$([ "$QUICK" = true ] && echo none || echo "${apps:-none}")" >> "$GITHUB_OUTPUT"
@@ -219,8 +232,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.any == 'true'
     runs-on: ubuntu-latest
-    # (Each shard is a part of the run: on a full run some 25 planned minutes of tests (4 to 8 shards); 75 leaves room for a slow
-    # machine. Before the split one job did it all: 150 minutes were needed for a full Tools run.)
+    # (Each shard is a part of the run: on a full run some 12 (Tools) or 25 (Reader) planned minutes of tests; 75 leaves room for
+    # a slow machine.)
     timeout-minutes: 75
     strategy:
       fail-fast: false

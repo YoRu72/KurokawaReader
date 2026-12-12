@@ -56,6 +56,7 @@ import zlib from 'node:zlib';
 import net from 'node:net';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { planShards, shardCount } from './preflight-plan.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -161,14 +162,8 @@ function takeLock(app) {
 function writeLog(name, text) {
   try { fs.mkdirSync(LOGS_DIR, { recursive: true }); const f = path.join(LOGS_DIR, name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') + '.log'); fs.writeFileSync(f, text); return f; } catch { return null; }
 }
-// Greedy, longest first: items [{p, idx, sec}] into n bins, each bin starting at its own load (bin 1 carries the static
-// steps). Stable: the same items give the same bins (ties go to the lower index / the lower bin); inside a bin the plan order is kept.
-function planShards(items, n, firstLoad = 0) {
-  const bins = Array.from({ length: n }, (_, k) => ({ items: [], sec: k === 0 ? firstLoad : 0 }));
-  for (const it of [...items].sort((a, b) => b.sec - a.sec || a.idx - b.idx)) { let best = bins[0]; for (const b of bins) if (b.sec < best.sec) best = b; best.items.push(it); best.sec += it.sec; }
-  for (const b of bins) b.items.sort((a, b2) => a.idx - b2.idx);
-  return bins;
-}
+// (The split: planShards of scripts/preflight-plan.mjs — greedy, longest first, stable —, the same function the workflow's Plan
+// uses to choose the shard count, so the shards run the split it planned.)
 
 // The release workflow's chain: the one line «RELEASE_CHAIN: <cmd> && <cmd> …» (the step's env; the shards run it). Each item:
 // {cmd (as written), env prefixes stripped for the label, file (tests/-relative, for ports and timeouts), args, label (the
@@ -271,7 +266,9 @@ async function preflight(app) {
   const S1 = I === 1 && !RELEASE; // build/tsc/static checks run in shard 1 only; every shard builds when it has tests (--release: none of them)
   if (LIST) {
     const secs = bins.map((b) => Math.round(b.sec));
-    return { app, version, rows: [], list: { app, mode: selMode, shards: N, shard: SHARD ? I : null, total: sel.length, plannedSecTotal: secs.reduce((a, b) => a + b, 0), plannedSecByShard: secs, staticSec: S1 ? staticSec : 0, plannedSec: secs[I - 1], tests: (SHARD ? bins[I - 1].items : bins.flatMap((b) => b.items).sort((a, b) => a.idx - b.idx)).map((x) => ({ label: labelOf(x.p), sec: x.sec, ...(x.p.cmd ? { cmd: x.p.cmd } : {}) })) } };
+    // (without --shard: the split the workflow's Plan would choose for this app alone — scripts/preflight-plan.mjs)
+    const suggested = SHARD || RELEASE ? undefined : (({ n, secs: s2, why }) => ({ shards: n, plannedSecByShard: s2, why }))(shardCount({ app, secs: sel.map(secOf), staticSec, quick: QUICK }));
+    return { app, version, rows: [], list: { app, mode: selMode, shards: N, shard: SHARD ? I : null, total: sel.length, plannedSecTotal: secs.reduce((a, b) => a + b, 0), plannedSecByShard: secs, staticSec: S1 ? staticSec : 0, plannedSec: secs[I - 1], ...(suggested ? { suggested } : {}), tests: (SHARD ? bins[I - 1].items : bins.flatMap((b) => b.items).sort((a, b) => a.idx - b.idx)).map((x) => ({ label: labelOf(x.p), sec: x.sec, ...(x.p.cmd ? { cmd: x.p.cmd } : {}) })) } };
   }
   add('tests chosen by', 'INFO', `${selMode}${SHARD ? `; shard ${I}/${N}: ${mine.length} of ${sel.length}, planned ${(bins[I - 1].sec / 60).toFixed(1)} min` : ''}`);
 
