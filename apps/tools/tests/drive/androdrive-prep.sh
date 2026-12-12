@@ -3,7 +3,8 @@
 #   androdrive-prep.sh <temp dir>
 # <temp>/media/test.mp4, test.ass   120 s 1280×720 test picture with its frame number, a tone, two chapters; one Arabic +
 #                                   English ASS line over the whole length (windrive-prep.sh's, with the runner's DejaVu)
-# <temp>/media/fonts/               the font steps' fonts and media (mkfonts.mjs: the runner's own fonts renamed)
+# <temp>/media/fonts/               the font steps' fonts and media (mkfonts.mjs: the runner's own fonts renamed),
+#                                   and plain.mkv: plain.mp4 with plain.srt inside
 # <temp>/seed/fonts/KTSeedProbe.ttf «KT Seed Probe»: put in the test APK's assets/fonts, as a font the app carries
 set -euo pipefail
 T="$1"
@@ -45,4 +46,7 @@ Dialogue: 0,0:00:00.00,9:00:00.00,Default,,0,0,0,,قال لي Hello world ثم �
 EOF
 ffprobe -hide_banner -loglevel error -show_entries format=duration:stream=codec_name:chapter=start_time -of compact "$m/test.mp4" || true
 node "$ROOT/tests/drive/mkfonts.mjs" "$m/fonts" "$m/test.mp4" "$T/seed"
+# (The plain line inside the video too — plain.mkv —: mpv draws an embedded plain track in the chosen subtitle font,
+# where a plain .srt beside the video is drawn by the page on Android.)
+ffmpeg -hide_banner -loglevel error -y -i "$m/fonts/plain.mp4" -i "$m/fonts/plain.srt" -map 0:v -map 0:a? -map 1:s -c copy -c:s srt -metadata:s:s:0 language=eng -disposition:s:0 default "$m/fonts/plain.mkv"
 ls -la "$m" "$m/fonts" "$T/seed/fonts"

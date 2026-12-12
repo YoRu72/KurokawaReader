@@ -20,7 +20,7 @@ adb shell appops set --uid "$PKG" MANAGE_EXTERNAL_STORAGE allow || true
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 adb shell mkdir -p "$D"
 adb push "$T/media/test.mp4" "$T/media/test.ass" "$D/" >/dev/null
-for f in plain.mp4 plain.srt attached.mkv; do adb push "$T/media/fonts/$f" "$D/" >/dev/null; done
+for f in plain.mp4 plain.srt plain.mkv attached.mkv; do adb push "$T/media/fonts/$f" "$D/" >/dev/null; done
 adb shell ls -la "$D" | tee -a "$OUT/device.txt"
 # (Upright, the screen kept on, no lock screen, the «full screen» hint of Android not shown over the first pictures.)
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0
