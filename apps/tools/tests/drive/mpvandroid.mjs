@@ -461,6 +461,33 @@ async function main() {
     return { shot: s.file, note: `${how}; ${rowNote(i)}` };
   });
 
+  // 5c/5d (0.27.1, not required: the emulator's sensor and SystemUI vary by image) — «Follow the device» asks for the
+  // sensor (FULL_USER) while the player is up: with Android's auto-rotate on, turning the emulator turns the player;
+  // a volume swipe shows the player's card only, never Android's own volume panel.
+  await step('5c (0.27.1) auto-rotate on: turning the emulator (adb emu rotate) turns the player; turned back upright', async () => {
+    const was = sh('settings get system accelerometer_rotation'); sh('settings put system accelerometer_rotation 1'); sh('settings put system user_rotation 0');
+    const reqd = () => (/requestedOrientation=(-?\d+)|mRequestedOrientation=(-?\d+)/.exec(sh('dumpsys activity top')) || []).slice(1).find((x) => x !== undefined) ?? '?';
+    const before = reqd(); adb('emu', 'rotate');
+    const side = await until(async () => (await ev(() => innerWidth > innerHeight)) || null, 8000);
+    await sleep(1200); cal = null; await ensureCal(); const s = await shot('auto-rotate-sideways');
+    for (let i = 0; i < 3; i++) adb('emu', 'rotate');
+    const up = await until(async () => (await ev(() => innerHeight > innerWidth)) || null, 8000); await sleep(1200); cal = null;
+    sh(`settings put system accelerometer_rotation ${/^[01]$/.test(was) ? was : 0}`);
+    must(side, `the player did not turn sideways (requested orientation ${before}; 13 = FULL_USER)`); must(up, 'did not come back upright');
+    return { shot: s.file, note: `requested orientation ${before} (13 = FULL_USER, the sensor as Android allows)` };
+  }, false);
+  await step('5d (0.27.1) a volume swipe (real, right half): the player\'s card at the LEFT edge, no Android volume panel', async () => {
+    await ensureCal(); await showControls(); const st = await cssRect('.kt-stage'); must(st, 'no picture'); const r = toScreen(st);
+    const x = Math.round(r.x + r.w * 0.8), y0 = Math.round(r.y + r.h * 0.55), y1 = Math.round(r.y + r.h * 0.4);
+    const sw = new Promise((res) => { const c = spawn('adb', ['shell', `input swipe ${x} ${y0} ${x} ${y1} 600`]); c.on('exit', res); c.on('error', res); });
+    const card = await until(() => ev(() => { const l = document.querySelector('.kt-level'); if (!l || l.hidden) return null; const q = l.getBoundingClientRect(); return { l: q.left, r: q.right, W: innerWidth, txt: l.textContent }; }), 3000, 100);
+    const panel = sh('dumpsys window windows').split('\n').filter((l) => /VolumeDialog|volume_dialog/i.test(l)).join(' | ');
+    const s = await shot('volume-swipe'); await sw;
+    const shown = /VolumeDialog[^|]*(isVisible=true|mHasSurface=true)|mViewVisibility=0x0[^|]*VolumeDialog/i.test(panel) || (/VolumeDialog/i.test(panel) && /isOnScreen=true/i.test(sh('dumpsys window windows | grep -A12 -i VolumeDialog')));
+    must(card && card.r < card.W / 2, `the card is not in the left half: ${JSON.stringify(card)}`); must(!shown, `Android's volume panel is on the screen: ${panel.slice(0, 300)}`);
+    return { shot: s.file, note: `card ${JSON.stringify(card)}; SystemUI volume windows: ${panel.slice(0, 200) || 'none listed'}` };
+  }, false);
+
   // 7. subtitles: an ASS file with Arabic and Latin
   await step('7 subtitles: test.ass (Arabic + Latin) drawn by mpv — libass\'s fontselect lines, sub-fonts-dir, the app\'s seeded fonts', async () => {
     await setPause(false);

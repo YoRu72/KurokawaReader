@@ -572,7 +572,7 @@ export function openPlayer(src: PlayerSource): void {
   // and the window's brightness from the device's level, given back to the system when the player closes. A computer
   // keeps the player's own volume and has no brightness control.
   const dev = phoneUi() && nativePlatformIs('android') ? deviceLevels() : null; const DEV_BRIGHT = 'kt.player.deviceBrightness';
-  let devVol: GM.Vol | null = null; let volDrag: ReturnType<typeof GM.volumeDrag> | null = null; let devSetAt = 0; let devBright: number | null = null; let brStart = 0.5;
+  let devVol: GM.Vol | null = null; let volDrag: ReturnType<typeof GM.volumeDrag> | null = null; let devBright: number | null = null; let brStart = 0.5;
   const boostCap = (): number => Math.max(0, Math.round((volMax() - 1) * 100));
   // (Started once the player is built: the volume and the filters it touches are set up further down.)
   if (dev) queueMicrotask(() => { if (playerGone) return;
@@ -580,12 +580,14 @@ export function openPlayer(src: PlayerSource): void {
     void dev.volume().then((v) => { if (playerGone || typeof v?.step !== 'number' || !(v.max > 0)) return; devVol = { step: v.step, max: v.max, boost: 100 }; setVolume(1); }).catch(() => undefined);
     void dev.brightness().then((b) => { if (playerGone || typeof b?.window !== 'number') return; brightness = 1; applyFilters(); let saved = NaN; try { saved = Number(localStorage.getItem(DEV_BRIGHT) ?? 'NaN'); } catch { /* none */ }
       if (getPrefs().rememberBrightness && saved >= 0 && saved <= 1) { devBright = saved; dev.setBrightness(saved); } else devBright = GM.brightnessStart(b.window, b.system); }).catch(() => undefined);
-    const unwatch = dev.watch((v) => { if (playerGone || !devVol) return; devVol = { ...devVol, step: v.step, max: v.max, boost: v.step < v.max ? 100 : devVol.boost }; if (devVol.boost === 100 && video.volume * boost > 1) setVolume(1); if (Date.now() - devSetAt > 400) showDevVol(true); });
+    // (0.27.1: a change the player did not make — the hardware keys, another app — is only followed, not drawn: Android
+    // shows its own volume panel for it, and the player's card beside it made two panels at once.)
+    const unwatch = dev.watch((v) => { if (playerGone || !devVol) return; devVol = { ...devVol, step: v.step, max: v.max, boost: v.step < v.max ? 100 : devVol.boost }; if (devVol.boost === 100 && video.volume * boost > 1) setVolume(1); });
     offs.push(unwatch, () => dev.restore());
   });
   function levelsBegin(g: 'volume' | 'bright'): void { if (!dev) return; if (g === 'volume' && devVol) volDrag = GM.volumeDrag(devVol, start.y, boostCap()); if (g === 'bright' && devBright !== null) brStart = devBright; }
-  function devMove(y: number): void { if (!dev || !volDrag || !devVol) return; const r = volDrag.move(y); if (r.step !== devVol.step) { dev.setVolume(r.step); devSetAt = Date.now(); } if (r.boost !== devVol.boost) setVolume(r.boost / 100); devVol = r; }
-  function showDevVol(right = true): void { if (!devVol) return; const L = GM.volumeLabel(devVol); showLevel('vol', devVol.step / Math.max(1, devVol.max) + L.boost / 100, right, 1 + boostCap() / 100, L.boost ? `${t('volBoost')} +${localDigits(L.boost)}%` : `${localDigits(L.pct)}% · ${localDigits(L.steps)}`); }
+  function devMove(y: number): void { if (!dev || !volDrag || !devVol) return; const r = volDrag.move(y); if (r.step !== devVol.step) dev.setVolume(r.step); if (r.boost !== devVol.boost) setVolume(r.boost / 100); devVol = r; }
+  function showDevVol(right = true): void { if (!devVol) return; const L = GM.volumeLabel(devVol); showLevel('vol', devVol.step / Math.max(1, devVol.max) + L.boost / 100, right, 1 + boostCap() / 100, L.boost ? `${t('volBoost')} +${localDigits(L.boost)}%` : `${localDigits(L.pct)}%\n${localDigits(L.steps)}`); }
   // (0.26.7) A sideways swipe seeks live as the finger moves — the picture paused meanwhile, a few coarse (keyframe)
   // seeks at most, exact ones for a short video —, lands exactly where it is let go and plays on; a second finger or a
   // cancelled touch puts it back where it began.
@@ -598,7 +600,9 @@ export function openPlayer(src: PlayerSource): void {
   const chapterOf = (tm: number): { n: number; of: number; title: string } | null => { if (chapters.length < 2) return null; const i = chapters.findIndex((c) => tm >= c.start && tm < c.end); return i < 0 ? null : { n: i + 1, of: chapters.length, title: chapters[i].title || '' }; };
   function seekEnd(to: number | null): void { phHud.seekDone(); dragSeek.drop(); seekTo(to ?? start.t); if (seekWasPlaying) void video.play().catch(() => undefined); seekWasPlaying = false; }
   let bigTimer = 0;
-  /** The level drawn at the side of the picture while it changes (volume past the full mark and brightness too), for a moment. */
+  /** The level drawn at the side of the picture while it changes (volume past the full mark and brightness too), for a
+   *  moment: on the side opposite the finger (a physical side, not mirrored in Arabic; REX Player's place), at the
+   *  screen's edge, 56 px wide and vertically centred, clear of the centre buttons (0.27.1). `right`: drawn at the right edge. */
   function showLevel(kind: 'vol' | 'bright', v: number, right = true, maxIn?: number, note?: string) {
     const max = maxIn ?? (kind === 'vol' ? volMax() : 1.6); const shown = video.muted && kind === 'vol' ? 0 : v;
     levelFill.style.height = `${Math.max(0, Math.min(100, (shown / max) * 100))}%`; levelPct.textContent = note ?? `${localDigits(Math.round(shown * 100))}%`;
