@@ -3,6 +3,7 @@ name: Preflight
 # One run that tells a work branch is ready for the final push, so release day is boring. It costs little on an
 # ordinary push and is complete when you ask for it:
 #   · a push to a work-* branch (apps/**, shared/**, repo/** or the preflight itself): the QUICK preflight on Linux
+#     (on any other branch but main a push does nothing unless its head commit message contains «[full]»)
 #     (build, type check, string parity, version and notes, budgets, the tests the diff touches and a smoke set), and the
 #     Android compile check of the app when the branch changes what the APK is made from;
 #   · the FULL preflight (every test of the release workflow), the Tauri checks (Windows only for now — Linux and macOS are not released —, runtime
@@ -56,8 +57,11 @@ on:
         description: 'With androdrive: drive the APK of this earlier run (its artifact KurokawaTools-android-test) instead of building one'
         type: string
         default: ''
+  # (Every branch but main: on work-* every push runs (quick, or full as below); on any other branch — ccr-*, claude/* — only
+  # a push whose head commit message contains «[full]» does anything, the full run; any other push there stays silent: the
+  # plan job is skipped, and so is every job after it.)
   push:
-    branches: ['work-*']
+    branches: ['**', '!main']
     paths:
       - 'apps/**'
       - '!apps/*/docs/**'   # (notes and guides: no test reads them, and the release's green-run lookup ignores them)
@@ -71,13 +75,16 @@ on:
 permissions:
   contents: read
 
+# (A silent push — not work-*, no «[full]» — gets a group of its own, so it never cancels a full run of its branch in progress.)
 concurrency:
-  group: preflight-${{ github.ref }}-${{ inputs.app || 'push' }}
+  group: preflight-${{ github.ref }}-${{ inputs.app || (github.event_name == 'push' && !startsWith(github.ref_name, 'work-') && !contains(github.event.head_commit.message, '[full]') && format('silent-{0}', github.run_id)) || 'push' }}
   cancel-in-progress: true
 
 jobs:
   plan:
     name: Plan
+    # (A push on a branch other than work-* runs only with «[full]» in its head commit's message; see «on: push» above.)
+    if: github.event_name != 'push' || startsWith(github.ref_name, 'work-') || contains(github.event.head_commit.message, '[full]')
     runs-on: ubuntu-latest
     # (actions: read — the lookup of an earlier green full run of the same files, find-green-preflight.mjs.)
     permissions: { contents: read, actions: read }
@@ -178,8 +185,10 @@ jobs:
           out reader $(tf has "$B" '^(apps/reader/|shared/|repo/)')
           # Java: the same paths android-check-<app>.yml watches; skipped when this push already started that workflow.
           at='^apps/tools/(native/android/|tests/native/|capacitor\.config|package\.json)'; ar='^apps/reader/(native/android/|capacitor\.config|package\.json)'
-          if has "$B" "$at" && ! has "$P" "$at"; then out android_tools true; else out android_tools false; fi
-          if has "$B" "$ar" && ! has "$P" "$ar"; then out android_reader true; else out android_reader false; fi
+          # (their own trigger fires on work-* only: on another branch the preflight always starts them itself)
+          case "$REF" in work-*) own=true;; *) own=false;; esac
+          if has "$B" "$at" && { [ $own = false ] || ! has "$P" "$at"; }; then out android_tools true; else out android_tools false; fi
+          if has "$B" "$ar" && { [ $own = false ] || ! has "$P" "$ar"; }; then out android_reader true; else out android_reader false; fi
           # Rust: Tauri shells (and the crate they share); their own triggers are the work-tauri* / work-reader-tauri* branches.
           tt='^(apps/tools/(desktop-tauri|core)/|shared/shell-rs/)'; rt='^(apps/reader/desktop-tauri/|shared/shell-rs/)'
           if [ $full != true ]; then out tauri_tools false; else case "$REF" in work-tauri*) out tauri_tools false;; *) out tauri_tools $(tf has "$B" "$tt");; esac; fi
@@ -315,8 +324,9 @@ jobs:
   verdict:
     name: "Preflight verdict [full: ${{ needs.plan.outputs.full_apps }}]"
     needs: [plan, preflight, windrive, androdrive]
-    # (Also when a shard failed; not when the whole run was cancelled by a newer push: then nobody wants a verdict.)
-    if: ${{ !cancelled() }}
+    # (Also when a shard failed; not when the whole run was cancelled by a newer push: then nobody wants a verdict; not on a
+    # silent push, whose plan was skipped.)
+    if: ${{ !cancelled() && needs.plan.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
