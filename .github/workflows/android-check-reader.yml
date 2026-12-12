@@ -14,6 +14,8 @@ on:
 jobs:
   compile:
     runs-on: ubuntu-latest
+    # (A newer push of the branch cancels this check of the older one; a Preflight run calling it is its own group.)
+    concurrency: { group: 'android-reader-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}', cancel-in-progress: true }
     timeout-minutes: 40
     defaults: { run: { working-directory: apps/reader } }
     steps:

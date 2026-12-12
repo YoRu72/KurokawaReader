@@ -73,13 +73,14 @@ function judge(rd, F, R, rtl, f, lo = 0, hi = Infinity) {
 /** slider-fill: every visible slider (input[type=range]) in scope, at first paint, min / 30 % / max set by the program, and
  *  after a pointer drag: the fill ends at the thumb's centre. Returns findings. */
 async function sliders(p, o = {}) {
-  const out = []; const n = await p.evaluate((scope) => { const all = [...document.querySelectorAll('input[type=range]')].filter((e) => (!scope || e.closest(scope)) && e.getBoundingClientRect().width > 20); all.forEach((e, i) => { e.dataset.uiSl = String(i); }); return all.length; }, o.scope || '');
+  // (A slider in a closed <details> is laid out but not shown: not read. One still off the screen after scrolling into view: reported, not read.)
+  const out = []; const n = await p.evaluate((scope) => { const all = [...document.querySelectorAll('input[type=range]')].filter((e) => (!scope || e.closest(scope)) && e.getBoundingClientRect().width > 20 && !e.closest('details:not([open])') && (!e.checkVisibility || e.checkVisibility())); all.forEach((e, i) => { e.dataset.uiSl = String(i); }); return all.length; }, o.scope || '');
   for (let i = 0; i < n; i++) {
     const info = await p.evaluate((i) => { const e = document.querySelector(`[data-ui-sl="${i}"]`); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); const lab = (e.getAttribute('aria-label') || e.closest('label, .field, .row')?.textContent || '').trim().slice(0, 30); const v = (n) => Number(n); const cs2 = getComputedStyle(e); return { pl: parseFloat(cs2.paddingLeft) + parseFloat(cs2.borderLeftWidth), pr: parseFloat(cs2.paddingRight) + parseFloat(cs2.borderRightWidth), x: r.left, y: r.top, w: r.width, h: r.height, rtl: getComputedStyle(e).direction === 'rtl', vertical: !getComputedStyle(e).writingMode.startsWith('horizontal'), lab, min: v(e.min || 0), max: v(e.max || 100), val: v(e.value), shown: getComputedStyle(e).visibility !== 'hidden' }; }, i);
     if (info.vertical || !info.shown || info.h < 8) continue; await sleep(120);
     // (the box reaches 10 px past the track on each side: the colour there is the ground the thumb is told from)
     const pad = Math.min(10, Math.max(0, info.x)); const box = { x: info.x - pad, y: Math.max(0, info.y + info.h / 2 - 20), width: Math.min(info.w + pad + 10, 4000), height: 40 };
-    const name = `slider «${info.lab}»`; const f0 = info.max > info.min ? (info.val - info.min) / (info.max - info.min) : 0;
+    const name = `slider «${info.lab}»`; const vh = await p.evaluate(() => innerHeight); if (info.y + info.h / 2 < 0 || info.y + info.h / 2 > vh) { out.push({ kind: 'slider-fill', ctl: name, info: `off the screen after scrolling into view (y ${Math.round(info.y)})` }); continue; } const f0 = info.max > info.min ? (info.val - info.min) / (info.max - info.min) : 0;
     const first = await readSlider(p, box);
     const set = async (v) => { await p.evaluate(([i, v]) => { const e = document.querySelector(`[data-ui-sl="${i}"]`); e.value = String(v); }, [i, v]); await sleep(120); return readSlider(p, box); };
     const lo = await set(info.min), hi = await set(info.max);

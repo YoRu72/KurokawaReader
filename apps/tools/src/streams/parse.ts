@@ -3,6 +3,7 @@
 // same record. Also the rules around them: which add-on serves a title (its types and id prefixes), the ids asked,
 // the request address, quality, size and codec read from the text, the size badge, and each stream's identity.
 import type { TorrentResult, ProviderEntry } from '../anime/providers';
+import type { DebridId } from '../debrid';
 
 export type SourceKind = 'builtin' | 'addon' | 'plugin' | 'provider';
 export interface StreamHints { bingeGroup?: string; notWebReady?: boolean; videoHash?: string; videoSize?: number; filename?: string }
@@ -18,6 +19,8 @@ export interface StreamItem extends StreamHints {
   /** Read from the text: the vertical resolution (0 unknown), the size in bytes (0 unknown), the video codec. */
   resolution: number; size: number; codec?: 'hevc' | 'avc' | 'av1';
   seeders?: number;
+  /** What the debrid services with a key answered for its hash in the gathering (a service missing: not asked yet). */
+  cached: Partial<Record<DebridId, boolean>>;
   /** The release the app's player and downloader take (a torrent's magnet and file, or the direct address). */
   release: TorrentResult;
 }
@@ -127,7 +130,7 @@ export function parseStreamEntry(raw: unknown, src: { id: string; name: string; 
     sources: strList(raw.sources), type: str(raw.type)?.trim().toLowerCase() || undefined, servers: strList(raw.servers), fileMustInclude: raw.fileMustInclude,
     bingeGroup: str(bh.bingeGroup), notWebReady: bh.notWebReady === true || !!headers || !!responseHeaders, videoHash: str(bh.videoHash), videoSize, filename,
     ...(headers ? { headers } : {}), ...(responseHeaders ? { responseHeaders } : {}),
-    resolution: resolutionOf(text), size, codec: codecOf(text), ...(seeders ? { seeders } : {}), release: null as unknown as TorrentResult };
+    resolution: resolutionOf(text), size, codec: codecOf(text), ...(seeders ? { seeders } : {}), cached: {}, release: null as unknown as TorrentResult };
   item.key = identityKey(item); item.release = releaseOf(item);
   return item;
 }
@@ -147,6 +150,6 @@ export function fromRelease(r: TorrentResult & { file?: string; languages?: stri
   const item: StreamItem = { key: '', sourceId: src.id, sourceName: src.name, sourceKind: src.kind, name: r.provider !== src.name ? r.provider : undefined, title: r.title, description: [r.title, r.languages].filter(Boolean).join('\n'),
     ...(r.url ? { url: r.url } : {}), ...(r.hash ? { infoHash: r.hash.toLowerCase() } : {}), ...(r.fileIdx !== undefined ? { fileIdx: r.fileIdx } : {}), ...(r.headers ? { headers: cleanHeaders(r.headers) } : {}),
     bingeGroup: hints.bingeGroup, notWebReady: hints.notWebReady || !!r.headers, videoHash: hints.videoHash, videoSize: hints.videoSize, filename,
-    resolution: (r.resolution ? resolutionOf(r.resolution) : 0) || resolutionOf(text), size: r.size || hints.videoSize || 0, codec: codecOf(text), seeders: r.seeders, release: r };
+    resolution: (r.resolution ? resolutionOf(r.resolution) : 0) || resolutionOf(text), size: r.size || hints.videoSize || 0, codec: codecOf(text), seeders: r.seeders, cached: {}, release: r };
   item.key = identityKey(item); return item;
 }

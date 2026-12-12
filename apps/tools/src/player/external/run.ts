@@ -15,7 +15,7 @@ import { getPrefs, memoryOf, remember } from '../prefs';
 import type { Task } from '../../engine/types';
 import { clampBuffer, extBufferRequest } from '../buffer';
 import { pcMpvArgs, pcFontArgs } from '../mpvOptions';
-import { DEFAULT_SUB_FONT } from '../fontResolve';
+import { DEFAULT_SUB_FONT, UTHMAN_SUB_FONT } from '../fontResolve';
 import { mpvLangList } from '../langPrefs';
 import { decodingSuspect, resetDecoding, clearDecodingChanged } from '../decodingState';
 import { plan, withPackSubs, androidIntent, androidResult, isWatched, autoPick, pcCaps, chosenCaps, wayOf, isLoopback, type ExtSource, type Platform, type Service, type Ready, type AndroidIntent, type Caps, type Way } from './logic';
@@ -290,7 +290,8 @@ function bufferReq(): { cache?: { secs: number; readahead: number; mb: number } 
  *  (the shell's own arguments as before); the shell keeps only the arguments on its own list. */
 function decodingReq(id: string): { mpv?: string[] } {
   if (id !== 'mpv') return {};
-  // (PERF1: and the default subtitle font by name — the reader's choice, else Uthman Taha Naskh — for plain subtitles
+  // (PERF1: and the default subtitle font by name — the reader's choice, else Bahij Nassim (Uthman Taha Naskh while it is
+  // not on the device; fontsReq read which, just before) — for plain subtitles
   // and a styled one's missing fonts; its file is in the folders below.)
   const a = [...pcMpvArgs(getPrefs()), ...pcFontArgs(getPrefs().subFont || DEFAULT_SUB_FONT)]; return a.length ? { mpv: a } : {};
 }
@@ -306,6 +307,9 @@ async function fontsReq(id: string): Promise<{ fontsDirs?: string[] }> {
       const FS = await import('../fontSources'); const b = await FS.bundledFileBytes(); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
       const at = await d.writeTempBytes({ name: FS.BUNDLED_FILE, b64: btoa(s), sub: 'kt-mpv-default-font' }); if (typeof at === 'string' && at) dirs.push(at.replace(/[\\/][^\\/]*$/, ''));
       // (The Latin companion beside it: Uthman has no Latin letters.)
+      // (The main Arabic font beside them when it is on the device: its file in the same folder.)
+      const SF = await import('../subFont'); const main = await SF.refreshPlaceholder();
+      if (main.toLowerCase() !== UTHMAN_SUB_FONT.toLowerCase()) { const SB = await import('../subFallback'); const ref = await SB.haveFamily(main); const mb = ref ? await FS.fontBytes(ref) : null; if (mb && mb.length > 12 && !SF.isWoff(mb)) { let ms = ''; for (let i = 0; i < mb.length; i += 0x8000) ms += String.fromCharCode(...mb.subarray(i, i + 0x8000)); await d.writeTempBytes({ name: `KT-Main-${main.replace(/[^\w-]+/g, '_')}.ttf`, b64: btoa(ms), sub: 'kt-mpv-default-font' }); } }
       const lb = await FS.latinFileBytes(); let ls = ''; for (let i = 0; i < lb.length; i += 0x8000) ls += String.fromCharCode(...lb.subarray(i, i + 0x8000)); await d.writeTempBytes({ name: FS.LATIN_FILE, b64: btoa(ls), sub: 'kt-mpv-default-font' });
     }
   } catch { /* without the default font file: mpv's own then */ }

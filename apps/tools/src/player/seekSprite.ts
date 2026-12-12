@@ -47,12 +47,14 @@ export function evict(entries: { key: string; bytes: number; at: number }[], cap
   for (const e of [...entries].sort((a, b) => a.at - b.at)) { if (total <= cap) break; if (e.key === keep) continue; out.push(e.key); total -= e.bytes; }
   return out;
 }
+/** An HDR picture (PQ, HLG) brought to SDR: linear light, BT.709 primaries, the Hable curve, then BT.709 again. */
+export const HDR_TONEMAP = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p';
 /** The ffmpeg arguments of sheet `n`: only the key frames decoded (fast even for a long, heavy video), one every
- *  `step` s from the sheet's start, scaled to 160 px wide and laid out 10 × 3, as one JPEG. */
-export function sheetArgs(path: string, p: SpritePlan, n: number, out: string): string[] {
+ *  `step` s from the sheet's start, tone-mapped when HDR, scaled to 160 px wide and laid out 10 × 3, as one JPEG. */
+export function sheetArgs(path: string, p: SpritePlan, n: number, out: string, hdr = false): string[] {
   const from = n * p.perSheet * p.step; const count = Math.min(p.perSheet, p.tiles - n * p.perSheet);
   return ['-y', '-hide_banner', '-nostdin', '-v', 'error', '-skip_frame', 'nokey', '-ss', String(from), '-t', String(count * p.step), '-i', path, '-map', '0:v:0', '-an', '-sn', '-dn',
-    '-vf', `fps=1/${p.step}:round=down,scale=${SPRITE.width}:-2,tile=${SPRITE.cols}x${SPRITE.rows}`, '-frames:v', '1', '-q:v', '5', out];
+    '-vf', `fps=1/${p.step}:round=down,${hdr ? `${HDR_TONEMAP},` : ''}scale=${SPRITE.width}:-2,tile=${SPRITE.cols}x${SPRITE.rows}`, '-frames:v', '1', '-q:v', '5', out];
 }
 
 /* ---------- the cache's index (the sheets themselves are files) ---------- */
@@ -80,7 +82,7 @@ export async function mayMakeNow(): Promise<boolean> {
 export class SpriteSheets {
   readonly plan: SpritePlan; private urls = new Map<number, string>(); private ready = new Set<number>(); private stopped = false; private key: string;
   private listeners: (() => void)[] = []; private running = '';
-  constructor(private path: string, duration: number) { this.plan = spritePlan(duration); this.key = `${path}|${Math.round(duration)}`; }
+  constructor(private path: string, duration: number, private hdr = false) { this.plan = spritePlan(duration); this.key = `${path}|${Math.round(duration)}${hdr ? '|hdr' : ''}`; }
   /** Told whenever a sheet is ready. */ onReady(f: () => void): void { this.listeners.push(f); }
   /** The picture for `t`: its sheet's address and where in it, the nearest made one meanwhile; null — none yet. */
   at(t: number): { url: string; col: number; row: number; exact: boolean } | null {
@@ -98,7 +100,9 @@ export class SpriteSheets {
       if (had) { const b = await readLocal(had.path).catch(() => null); if (b && b.length) { this.place(n, b); continue; } delete mine.sheets[n]; }
       if (!(await allowed()) || this.stopped) return;
       const id = `seekprev-${Date.now()}-${n}`; const out = (await r.temp(`${id}.jpg`)); this.running = id;
-      const x = await r.run({ id, args: sheetArgs(this.path, this.plan, n, out) }).catch(() => null); this.running = '';
+      let x = await r.run({ id, args: sheetArgs(this.path, this.plan, n, out, this.hdr) }).catch(() => null); this.running = '';
+      // (An ffmpeg without the tone-mapping filters: the plain sheets from then on.)
+      if (this.hdr && x?.code !== 0 && !this.stopped) { this.hdr = false; this.running = id; x = await r.run({ id, args: sheetArgs(this.path, this.plan, n, out) }).catch(() => null); this.running = ''; }
       if (this.stopped) { void r.remove?.(out).catch(() => undefined); return; }
       const b = x?.code === 0 ? await readLocal(out).catch(() => null) : null; if (!b || !b.length) { void r.remove?.(out).catch(() => undefined); continue; }
       this.place(n, b);

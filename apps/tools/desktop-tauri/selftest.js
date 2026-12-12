@@ -808,6 +808,42 @@
     await check('desktop: a site window refuses a plain http address (siteWindow)', true, async function () {
       var r = await kt.siteWindow({ url: cfg.base + '/text', title: 'x' }); must(r === false, 'answered ' + short(r)); return 'refused';
     });
+    // (FONTNET-G) The font window: a loopback page; an address off its list refused; the tiny made-up font the window
+    // downloads kept in the app's own folder (its first bytes read back); closed as the user would → the file listed;
+    // its folder deleted after. Nothing is evaluated in the window.
+    await check('desktop: a font window keeps the font it downloads, refuses an address off its list (fontWindow)', !mac, async function () {
+      if (typeof kt.fontWindow !== 'function') throw new Error('no fontWindow');
+      var fw = function (o) { return env.invoke('kt_selftest_fontwin', { o: o }); };
+      var host = cfg.base.replace(/^https?:\/\//, '').replace(/\/.*$/, ''); var id = 'fw-st-' + env.now();
+      var p = kt.fontWindow({ id: id, url: cfg.base + '/site/', title: 'Kurokawa Tools', hosts: [host] });
+      var st = null; for (var i = 0; i < 50; i++) { st = await kt.fontWindowFiles({ id: id }).catch(function () { return null; }); if (st && st.open) break; await env.sleep(200); }
+      must(st && st.open, 'no font window');
+      must((await kt.fontWindowGo({ id: id, url: 'https://elsewhere.invalid/a.ttf' })) === false, 'sent off its list');
+      must((await kt.fontWindowGo({ id: id, url: cfg.base + '/site/font.ttf' })) === true, 'not sent to the font');
+      var got = null; for (var k = 0; k < 75 && !got; k++) { var r = await kt.fontWindowFiles({ id: id }); if (r && r.files && r.files.length) got = r.files; else await env.sleep(200); }
+      must(got, 'the download not caught');
+      must(got.length === 1 && got[0].name === 'kt-selftest-font.ttf' && got[0].bytes >= 12, short(got));
+      var b = bytesOf(await kt.readFile(got[0].path)); must(b[0] === 0 && b[1] === 1 && b[2] === 0 && b[3] === 0, 'bytes ' + short(b.slice(0, 4)));
+      await fw({ act: 'close', id: id });
+      var done = await Promise.race([p, new Promise(function (ok) { setTimeout(function () { ok('timeout'); }, 15000); })]);
+      must(done && done.files && done.files.length === 1 && done.files[0].path === got[0].path, 'closed: answered ' + short(done));
+      must((await kt.fontWindowClear({ id: id })) === true, 'not cleared');
+      must((await kt.exists([got[0].path]))[0] === false, 'its file still there');
+      return 'refused off the list; kept ' + got[0].bytes + ' bytes; cleared';
+    }, 45000);
+    // (PC mpv, Windows: mpvwin.rs.) Whether libmpv-2.dll is found is said, either way; without it an open is refused
+    // with the reason, a read answers null and a close is harmless — the page then keeps its own <video>.
+    await check('desktop: mpv in the window answers whether libmpv-2.dll is here (mpvAvailable)', true, async function () {
+      if (typeof kt.mpvAvailable !== 'function') throw new Error('no mpvAvailable');
+      var a = await kt.mpvAvailable(); must(a && typeof a.available === 'boolean', short(a));
+      must(win || cfg.os === 'linux' || !a.available, 'available off Windows and Linux');
+      if (a.available) return 'found: ' + a.path;
+      var refused = await kt.mpvOpen({ url: cfg.base + '/text', options: { paused: true } }).then(function () { return null; }, function (e) { return String(e && e.message || e); });
+      must(refused, 'an open without libmpv was not refused');
+      var g = await kt.mpvGet({ name: 'time-pos' }); must(g && g.value === null, 'read ' + short(g));
+      await kt.mpvClose();
+      return 'not here (' + (a.reason || '') + '); open refused: ' + refused;
+    });
     await check('desktop: a second launch hands over a magnet and a .torrent, and ends', win, async function () {
       must(s0.single, 'no single-instance here (Linux without a D-Bus session bus)');
       var tor = await kt.writeTempBytes({ name: 'kt-selftest.torrent', b64: 'ZDQ6aW5mb2Rl' });
@@ -843,6 +879,23 @@
       for (var i = 0; i < ix.length; i++) must(ix[i] && typeof ix[i].path === 'string' && Array.isArray(ix[i].families) && ix[i].families.length > 0, short(ix[i]));
       return ix.length + ' fonts' + (ix[0] ? ', e.g. ' + ix[0].families[0] : '');
     }, 60000);
+    // (FONTNET-E) Install for this account, the self-test's variant only: a made-up tiny font into a folder under TEMP with
+    // its key kept as a file there — never the real fonts folder, never the real key. Copied, then skipped, then removed.
+    await check('fontInstall (TEMP variant): copy, skip, uninstall', true, async function () {
+      if (typeof kt.fontInstall !== 'function') throw new Error('no fontInstall');
+      var tdir = J(cfg.temp, 'kt-selftest-fontkeep-' + env.now()); var b64 = 'AAEAAAABAAAAAAAAbmFtZQAAAAAAAAAcAAAAkAAAAAMAKgADAAEECQABACQAAAADAAEECQAEACQAJAADAAEECQAGAB4ASABLAGUAZQBwACAAQwBoAGUAYwBrACAATQBhAGQAZQAgAFUAcABLAGUAZQBwACAAQwBoAGUAYwBrACAATQBhAGQAZQAgAFUAcABLAGUAZQBwAEMAaABlAGMAawBNAGEAZABlAFUAcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+      var files = [{ name: 'KeepCheck.ttf', title: 'Keep Check Made Up', b64: b64 }, { name: 'KeepCheck copy.ttf', title: 'Keep Check Made Up', b64: b64 }];
+      var r1 = await kt.fontInstall({ files: files, test: tdir });
+      must(r1 && r1.files && r1.files[0].result === 'installed' && r1.files[1].result === 'alreadyThere', short(r1));
+      must(r1.files[0].path.indexOf(tdir.replace(/[\\/]+$/, '').split(/[\\/]/).pop()) >= 0, 'not under the test folder: ' + r1.files[0].path);
+      must((await has([r1.files[0].path]))[0] === true, 'not copied');
+      var r2 = await kt.fontInstall({ files: files, test: tdir }); must(r2.files.every(function (x) { return x.result === 'alreadyThere'; }), 'second run: ' + short(r2));
+      var l = await kt.fontInstalled({ test: tdir }); must(l.fonts.length === 1, short(l));
+      var u = await kt.fontUninstall({ test: tdir }); must(u.files.length === 1 && u.files[0].result === 'removed', short(u));
+      must((await has([r1.files[0].path]))[0] === false, 'still there after uninstall');
+      await kt.deletePath(tdir).catch(function () { return null; });
+      return 'installed, skipped twice, removed';
+    });
     await check('megaDecrypt', true, async function () {
       var p = await kt.writeTempBytes({ name: 'kt-selftest-mega.bin', b64: cfg.megaEncB64, sub: 'kt-selftest' });
       var r = await kt.megaDecrypt({ path: p, key: cfg.megaKey }); must(r === true, short(r));

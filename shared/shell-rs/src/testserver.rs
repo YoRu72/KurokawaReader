@@ -27,6 +27,7 @@
 //   GET  /site/private  signed in only: 200 «signed-in;clearance=<0|1>;ua=<User-Agent>» with kr_site's cookie, else
 //                       401 «signed out»
 //   GET  /site/file.epub   a file offered as a download (Content-Disposition: attachment; SITE_FILE bytes)
+//   GET  /site/font.ttf    a tiny made-up font offered as a download (SITE_FONT bytes; a font window's self-test)
 //   GET  /site/popup    a page (KR popup)
 //   GET  /site/token    302 → /site/landing#access_token=SITE_TOKEN (a sign-in's end)
 //   GET  /site/landing  a page (KR landing)
@@ -52,6 +53,9 @@ pub const SITE_COOKIE: &str = "signed-in";
 pub const SITE_TOKEN: &str = "kr-token-1";
 pub const SITE_FILE: &[u8] = b"PK\x03\x04 kurokawa selftest download";
 pub const SITE_FILE_NAME: &str = "kr-selftest-download.epub";
+/// A tiny made-up font: an sfnt header (TrueType), no tables of use — only its first bytes are looked at.
+pub const SITE_FONT: &[u8] = b"\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00 kurokawa selftest font";
+pub const SITE_FONT_NAME: &str = "kt-selftest-font.ttf";
 /// The made-up name /dns-query answers with 127.0.0.1 (.test is reserved: no real resolver knows it).
 pub const DOH_HOST: &str = "kr-doh-selftest.test";
 static DNS_QUERIES: AtomicUsize = AtomicUsize::new(0);
@@ -379,6 +383,12 @@ fn serve(mut s: TcpStream) -> std::io::Result<()> {
             ("Content-Disposition", format!("attachment; filename=\"{}\"", SITE_FILE_NAME)),
         ];
         answer(&mut s, "200 OK", &h, SITE_FILE)
+    } else if path == "/site/font.ttf" {
+        let h = [
+            ("Content-Type", "font/ttf".to_string()),
+            ("Content-Disposition", format!("attachment; filename=\"{}\"", SITE_FONT_NAME)),
+        ];
+        answer(&mut s, "200 OK", &h, SITE_FONT)
     } else if path == "/site/popup" || path == "/site/landing" || path == "/site/check" {
         let title = match path.as_str() {
             "/site/popup" => "KR popup",
@@ -587,6 +597,9 @@ mod tests {
         let f = get(port, "GET /site/file.epub HTTP/1.1\r\n\r\n");
         assert!(String::from_utf8_lossy(&f).contains(&format!("Content-Disposition: attachment; filename=\"{}\"", SITE_FILE_NAME)));
         assert!(f.ends_with(SITE_FILE));
+        let ft = get(port, "GET /site/font.ttf HTTP/1.1\r\n\r\n");
+        assert!(String::from_utf8_lossy(&ft).contains(&format!("Content-Disposition: attachment; filename=\"{}\"", SITE_FONT_NAME)));
+        assert!(ft.ends_with(SITE_FONT) && SITE_FONT.starts_with(&[0, 1, 0, 0]) && SITE_FONT.len() >= 12);
         let t = String::from_utf8_lossy(&get(port, "GET /site/token HTTP/1.1\r\n\r\n")).into_owned();
         assert!(t.starts_with("HTTP/1.1 302") && t.contains("Location: /site/landing#access_token=kr-token-1\r\n"));
         assert!(body_of(&get(port, "GET /site/check HTTP/1.1\r\n\r\n")).contains("<title>Just a moment...</title>"));

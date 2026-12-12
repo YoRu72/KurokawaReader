@@ -148,6 +148,12 @@ html:not(.pc) .cap-save-notice .icon-btn { width: 48px; height: 48px; }
 .cap-view-count { font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); }
 .cap-view-stage { position: relative; overflow: hidden; display: grid; place-items: center; touch-action: none; user-select: none; }
 .cap-view-stage.zoomed { cursor: grab; }
+.cap-viewer[hidden] { display: none; }
+/* (A clip's still where video plays through mpv only: its Play button over the middle of the picture.) */
+.cap-view-stage > .cap-view-img, .cap-view-play { grid-area: 1 / 1; }
+.cap-view-play { width: 72px; height: 72px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgb(0 0 0 / .55); color: #fff; cursor: pointer; z-index: 1; }
+.cap-view-play[hidden] { display: none; }
+.cap-view-play svg { width: 36px; height: 36px; }
 .cap-view-img { max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center; transition: transform .12s; }
 .cap-view-prev, .cap-view-next { position: absolute; top: 50%; margin-top: -24px; width: 48px; height: 48px; border-radius: 50%; background: color-mix(in srgb, var(--md-surface-container-high) 85%, transparent); }
 .cap-view-prev { inset-inline-start: 12px; } .cap-view-next { inset-inline-end: 12px; }
@@ -374,15 +380,26 @@ html:not(.pc) .cap-ep-acts:has([data-act='video-menu']) { grid-template-columns:
 .cap-unsaved, .cap-cacheall { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
 .cap-unsaved > .grow, .cap-cacheall > .grow { flex: 1 1 auto; min-width: 0; }
 .cap-unsaved > .btn, .cap-cacheall > .btn { flex: none; }
-/* (Tools 0.25.1: a save's outcome on a line of the results, not a toast over their controls.) */
-.cap-res-note { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 16px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 14px; }
-.cap-res-note[hidden] { display: none; }
-.cap-res-note.error { background: var(--md-error-container); color: var(--md-on-error-container); }
-.cap-res-note > svg { width: 20px; height: 20px; flex: none; }
-.cap-res-note .btn { min-height: 40px; flex: none; }
-html:not(.pc) .cap-res-note .btn { min-height: 48px; }
 
 /* (GAP1) A Capture form — the settings sheet, the grid tool, the frames tool, the export panel — stacks its rows
    --tap-gap apart on the container, not by each row's own margin. */
 .cap-form { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); }
 .cap-form > * { margin-block: 0; }
+
+/* The save card (capture/saveCard.ts): the app's snackbar, a picture save's progress and outcome; one at a time. */
+.toast.cap-save-card { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; min-height: 48px; box-sizing: border-box; padding-block: 8px; padding-inline: 16px 8px; width: max-content; min-width: min(300px, calc(100vw - 32px)); max-width: min(520px, calc(100vw - 32px)); overflow: hidden; }
+.cap-save-card .cap-sc-ic { display: grid; place-items: center; flex: none; }
+.cap-save-card .cap-sc-ic svg { width: 20px; height: 20px; }
+.cap-save-card > .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-block: 4px; line-height: 1.35; }
+.cap-save-card .cap-sc-msg { overflow-wrap: anywhere; }
+.cap-save-card .cap-sc-sub { font-size: 12px; font-weight: 400; opacity: .8; overflow-wrap: anywhere; }
+.cap-save-card .cap-sc-sub[hidden], .cap-save-card .cap-sc-bar[hidden] { display: none; }
+.cap-save-card .cap-sc-act:empty { display: none; }
+.cap-save-card .toast-act { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 14px; }
+.cap-save-card .toast-act svg { width: 18px; height: 18px; }
+.cap-save-card.error .toast-act { color: inherit; background: color-mix(in srgb, currentColor 12%, transparent); }
+html:not(.pc) .cap-save-card .toast-act { min-height: 48px; min-width: 48px; }
+.cap-save-card .cap-sc-bar { position: absolute; inset-inline: 0; bottom: 0; height: 3px; background: color-mix(in srgb, currentColor 18%, transparent); }
+.cap-save-card .cap-sc-bar > i { display: block; height: 100%; inline-size: 0; background: var(--md-inverse-primary, currentColor); transition: inline-size var(--dur-med, .25s) linear; }
+.cap-save-card .cap-sc-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .toast.cap-save-card, .cap-save-card .cap-sc-bar > i { animation: none; transition: none; } }

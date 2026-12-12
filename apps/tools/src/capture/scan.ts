@@ -4,9 +4,9 @@
 // index (the last few files), so a second batch from the same episode starts at once.
 import { db } from '../db';
 import type { ScanResult, Sample, Chapter, CueLite } from './types';
-import { frameSample } from './features';
+import { chunkSamples } from './features';
 import { analyze } from './analyze';
-import type { CaptureIO, ProbeInfo } from './io';
+import type { CaptureIO, Gray, ProbeInfo } from './io';
 
 const IX = 'capture:scans'; const CAP = 12; const VERSION = 2;
 type Packed = { v: number; key: string; duration: number; fps: number; width: number; height: number; scanned: number; complete: boolean; s: number[][] };
@@ -33,30 +33,60 @@ export async function forgetScans(): Promise<void> { try { for (const x of (awai
 
 export interface ScanOptions { fps?: number; chunk?: number; chapters?: Chapter[]; cues?: CueLite[]; onProgress?(done: number, total: number): void; isCancelled?(): boolean; waitIfPaused?(): Promise<void>; id: string; probe?: ProbeInfo }
 
-/** The scan of `src` (from the cache when it is there and complete; a partial one goes on). */
+/** The chunks' numbers worked out in a worker (assets/capscan.js), so a long scan does not hold the page; where no
+ *  worker can be made (or it fails) the same code here. One per scan, in order. */
+function chunkMath(): { run(g: Gray, from: number, fps: number, prev: Uint8Array | null): Promise<{ samples: Sample[]; prev: Uint8Array | null }>; close(): void } {
+  let w: Worker | null = null; let n = 0; const wait = new Map<number, { res(x: { samples: Sample[]; prev: Uint8Array | null }): void; rej(e: unknown): void }>();
+  try {
+    if (typeof Worker !== 'undefined') {
+      w = new Worker(new URL('./capscan.js', import.meta.url));
+      w.onmessage = (e: MessageEvent<{ n: number; samples?: Sample[]; prev?: Uint8Array | null; error?: string }>) => { const p = wait.get(e.data.n); if (!p) return; wait.delete(e.data.n); if (e.data.error || !e.data.samples) p.rej(new Error(e.data.error ?? 'worker')); else p.res({ samples: e.data.samples, prev: e.data.prev ?? null }); };
+      w.onerror = (e) => { e.preventDefault?.(); const ps = [...wait.values()]; wait.clear(); w?.terminate(); w = null; for (const p of ps) p.rej(new Error('worker')); };
+    }
+  } catch { w = null; }
+  return {
+    async run(g, from, fps, prev) {
+      if (w) {
+        // (A copy of the frame before stays here: the worker's answer may not come.)
+        const k = n++; const keep = prev ? prev.slice() : null; const bufs = [...new Set([g.gray.buffer, g.rgb.buffer])] as ArrayBuffer[];
+        const msg = { n: k, g: { gray: g.gray, rgb: g.rgb, count: g.count, w: g.w, h: g.h, cw: g.cw, ch: g.ch }, from, fps, prev };
+        const g2 = { ...g, gray: g.gray.slice(), rgb: g.rgb.slice() };
+        try { return await new Promise((res, rej) => { wait.set(k, { res, rej }); w!.postMessage(msg, bufs); }); }
+        catch { w?.terminate(); w = null; return chunkSamples(g2, from, fps, keep); }
+      }
+      return chunkSamples(g, from, fps, prev);
+    },
+    close() { w?.terminate(); w = null; },
+  };
+}
+
+/** The scan of `src` (from the cache when it is there and complete; a partial one goes on). On a computer the next
+ *  chunk is decoded while this one is (two ffmpeg runs at once); the chunks, their times and their order as before. */
 export async function scanVideo(io: CaptureIO, src: string, key: string, o: ScanOptions): Promise<ScanResult> {
   const pr = o.probe ?? await io.probe(src); const fps = o.fps ?? 3; const chunk = o.chunk ?? 120;
   const cached = await cachedScan(key); let samples: Sample[] = cached ? unpackSamples(cached) : []; let scanned = cached?.scanned ?? 0;
   const duration = pr.duration || cached?.duration || 0;
   const result = (complete: boolean): ScanResult => { const a = analyze(samples, duration || scanned, o.chapters ?? pr.chapters, o.cues ?? []); return { key, duration: duration || scanned, fps: pr.fps || 24, width: pr.width, height: pr.height, samples, ...a, scanned, complete }; };
   if (cached?.complete) { o.onProgress?.(1, 1); return result(true); }
-  let prev: Uint8Array | null = null;
-  while (!duration || scanned < duration - 0.05) {
-    if (o.isCancelled?.()) throw new Error('cancelled');
-    await o.waitIfPaused?.();
-    const len = duration ? Math.min(chunk, duration - scanned) : chunk;
-    const g = await io.scan(src, scanned, len, fps, `${o.id}-scan`);
-    const px = g.w * g.h, cx = g.cw * g.ch * 3;
-    for (let k = 0; k < g.count; k++) {
-      const gray = g.gray.subarray(k * px, (k + 1) * px); const t = scanned + k / fps;
-      samples.push(frameSample(t, gray, g.w, g.h, g.rgb.subarray(k * cx, (k + 1) * cx), prev, g.cw)); prev = gray.slice();
+  let prev: Uint8Array | null = null; const math = chunkMath();
+  const ahead = io.kind === 'pc' && duration > 0; const busy = new Map<number, { id: string; p: Promise<Gray> }>();
+  const decode = (i: number, from: number, len: number) => { if (busy.has(i)) return; const id = ahead && i % 2 ? `${o.id}-scan2` : `${o.id}-scan`; const p = io.scan(src, from, len, fps, id); p.catch(() => undefined); busy.set(i, { id, p }); };
+  try {
+    for (let i = 0; !duration || scanned < duration - 0.05; i++) {
+      if (o.isCancelled?.()) throw new Error('cancelled');
+      await o.waitIfPaused?.();
+      const len = duration ? Math.min(chunk, duration - scanned) : chunk;
+      decode(i, scanned, len);
+      if (ahead && scanned + len < duration - 0.05) decode(i + 1, scanned + len, Math.min(chunk, duration - scanned - len));
+      const g = await busy.get(i)!.p; busy.delete(i);
+      const r = await math.run(g, scanned, fps, prev); prev = r.prev; for (const x of r.samples) samples.push(x);
+      scanned = duration ? Math.min(duration, scanned + len) : scanned + g.count / fps;
+      o.onProgress?.(duration ? scanned / duration : 0, 1);
+      const last = !duration ? g.count < Math.floor(len * fps) - 1 : scanned >= duration - 0.05;
+      await store({ key, duration: duration || scanned, fps: pr.fps || 24, width: pr.width, height: pr.height, samples, cuts: [], scenes: [], ranges: [], scanned, complete: last || g.count === 0 });
+      if (last || g.count === 0) break;
     }
-    scanned = duration ? Math.min(duration, scanned + len) : scanned + g.count / fps;
-    o.onProgress?.(duration ? scanned / duration : 0, 1);
-    const last = !duration ? g.count < Math.floor(len * fps) - 1 : scanned >= duration - 0.05;
-    await store({ key, duration: duration || scanned, fps: pr.fps || 24, width: pr.width, height: pr.height, samples, cuts: [], scenes: [], ranges: [], scanned, complete: last || g.count === 0 });
-    if (last || g.count === 0) break;
-  }
+  } finally { math.close(); for (const b of busy.values()) void io.cancel(b.id).catch(() => undefined); }
   samples = samples.sort((a, b) => a.t - b.t);
   return result(true);
 }

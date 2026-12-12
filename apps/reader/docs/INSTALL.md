@@ -1,12 +1,12 @@
 ## Installing
 
 ### Android
-1. Download the APK that matches your phone — `arm64-v8a` fits almost every phone made since 2016; `armeabi-v7a` is for older 32‑bit devices; `universal` works everywhere but is larger.
+1. Download `KurokawaReader-<version>-universal.apk` — one APK for every phone and tablet.
 2. Open the file. If Android asks, allow installing from this source (Settings → Apps → Special access → Install unknown apps).
 3. Updates install over the previous version and keep your library; the app offers them itself (*Settings → App updates*).
 
 ### Windows
-Run `KurokawaReader-<version>-windows-x64.exe` (about 13 MB): one screen — **Install**, with *Options* for the folder, a desktop shortcut, opening EPUB, PDF and other books with KurokawaReader, and opening it when done. It installs for you only, in a few seconds, with no administrator prompt. `…-windows-x64-setup.exe` is the classic installer (silent installs: `/S`); `…-windows-x64-portable.zip` runs from any folder and never updates itself. SmartScreen may warn because the build is not code‑signed — choose *More info → Run anyway*.
+Run `KurokawaReader-<version>-windows-x64-setup.exe`: one screen — **Install**, with *Options* for the folder, a desktop shortcut, opening EPUB, PDF and other books with KurokawaReader, and opening it when done. It installs for you only, in a few seconds, with no administrator prompt. Silent installs: `/S`. `…-windows-x64-portable.zip` runs from any folder and never updates itself. SmartScreen may warn because the build is not code‑signed — choose *More info → Run anyway*.
 **Coming from the previous KurokawaReader?** Update it from inside the app (*Settings → App updates*): it prepares your library, checks it, then installs the new app, which brings everything over on its first start. Nothing is deleted from your library. If you install the new app by hand while the previous one is still there, the previous one is kept beside it until you open it once and let it update.
 
 ### Updates

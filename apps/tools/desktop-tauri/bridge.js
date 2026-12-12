@@ -160,6 +160,8 @@
     writeText: function (o) { return call('kt_write_text', { o: obj(o) }); },
     writeTemp: function (name, text) { return call('kt_write_temp', { o: { name: name, text: text } }); },
     writeTempBytes: function (o) { return call('kt_write_temp_bytes', { o: obj(o) }); },
+    // (A font taken out of the app: its copy in mpv's fonts folder — fontseed.rs remove_copy.)
+    mpvFontRemove: function (name) { return call('kt_mpv_font_remove', { name: name }); },
     removeFile: function (p) { return call('kt_remove_file', { p: str(p) }); },
     hashFile: function (p) { return call('kt_hash_file', { p: str(p) }); },
     deletePath: function (p) { return call('kt_delete_path', { p: str(p) }); },
@@ -187,6 +189,54 @@
     megaDecrypt: function (o) { return call('kt_mega_decrypt', { o: obj(o) }); },
     screenFontAdd: function (o) { return call('kt_screen_font_add', { o: obj(o) }); },
     screenFontRemove: function (o) { return call('kt_screen_font_remove', { o: obj(o) }); },
+    /* fetched fonts installed for this Windows account (this shell's own: fontinstall.rs) */
+    fontInstall: function (o) { return call('kt_font_install', { o: obj(o) }); },
+    fontUninstall: function (o) { return call('kt_font_uninstall', { o: obj(o) }); },
+    fontInstalled: function (o) { return call('kt_font_installed', { o: obj(o) }); },
+    /* a source's check page in a window of its own whose downloads the app picks up (this shell's own: fontwindow.rs):
+       fontWindow({ id, url, title, hosts }) → { files } once closed; fontWindowFiles({ id }) → { open, files };
+       fontWindowGo({ id, url }) → false off the window's list; fontWindowClear({ id }) → its folder deleted */
+    fontWindow: function (o) { return call('kt_font_window', { o: obj(o) }); },
+    fontWindowFiles: function (o) { return call('kt_font_window_files', { o: obj(o) }); },
+    fontWindowGo: function (o) { return call('kt_font_window_go', { o: obj(o) }); },
+    fontWindowClear: function (o) { return call('kt_font_window_clear', { o: obj(o) }); },
+    /* mpv inside the window (this shell's own: mpvwin.rs, Windows) — the Android plugin's mpv methods with the same
+       objects (src/player/mpv.ts): mpvAvailable() → { available, path?, reason? }; mpvOpen({ url, options, headers?, extra?, highBitrate? });
+       mpvCommand({ args }); mpvSet({ name, value }); mpvGet({ name }) → { value }; mpvClose(); mpvTimeRate({ ms });
+       mpvShot({ name, subs }) → { name, path, mime }; mpvFrame({ subs, format }) → { url } (a data URL); mpvRect({ cssLeft, cssTop, cssWidth, cssHeight, cssViewW,
+       cssViewH }) — the video's place on the page; onMpv(cb) — { prop, value } | { event } | { error } | { log } (kt:mpv). */
+    mpvAvailable: function () { return call('kt_mpv_available'); },
+    mpvOpen: function (o) { return call('kt_mpv_open', { o: obj(o) }); },
+    mpvCommand: function (o) { return call('kt_mpv_command', { o: obj(o) }); },
+    mpvSet: function (o) { return call('kt_mpv_set', { o: obj(o) }); },
+    mpvGet: function (o) { return call('kt_mpv_get', { o: obj(o) }); },
+    mpvClose: function () { return call('kt_mpv_close'); },
+    mpvTimeRate: function (o) { return call('kt_mpv_time_rate', { o: obj(o) }); },
+    mpvShot: function (o) { return call('kt_mpv_shot', { o: obj(o) }); },
+    mpvFrame: function (o) { return call('kt_mpv_frame', { o: obj(o) }); },
+    mpvAudioDevices: function () { return call('kt_mpv_audio_devices'); },
+    mpvLog: function () { return call('kt_mpv_log'); },
+    mpvRect: function (o) { return call('kt_mpv_rect', { o: obj(o) }); },
+    /* mpvBox({ left, top, width, height, clipLeft, clipTop, clipWidth, clipHeight, radius, show, cssViewW, cssViewH }) —
+       an mpv opened with options.box: its window over the page on that box (Capture's editor); mpvStill({ path, px, at?,
+       meta? }) → { url, w?, h?, duration? } — one frame of a file, no window (Files, Capture's clips, episodes);
+       mpvBg({ op: 'open', path, options } | { op: 'set', name, value } | { op: 'rect', cssLeft… } | { op: 'frame', format }
+       | { op: 'close' } | { op: 'file', id, ext, size, offset?, b64? }) — the app's background video (mpvwin/bg.rs). */
+    mpvBox: function (o) { return call('kt_mpv_box', { o: obj(o) }); },
+    mpvStill: function (o) { return call('kt_mpv_still', { o: obj(o) }); },
+    mpvBg: function (o) { return call('kt_mpv_bg', { o: obj(o) }); },
+    onMpv: function (cb) { return subscribe('kt:mpv', cb); },
+    /* picture in picture (src-tauri/src/mpvwin/pip.rs): mpvPipEnter({ w, h }) — mpv's window into a small floating one,
+       on top of every program; mpvPipExit({ show }) — back in the main window (show: the main window to the front);
+       mpvPipFullscreen() → whether the floating window is full screen now. The page hears { event: 'pip', on } (kt:mpv). */
+    mpvPipEnter: function (o) { return call('kt_mpv_pip_enter', { o: obj(o) }); },
+    mpvPipExit: function (o) { return call('kt_mpv_pip_exit', { o: obj(o) }); },
+    mpvPipFullscreen: function () { return call('kt_mpv_pip_fullscreen'); },
+    /* the separate window (mpvwin/imp.rs, Windows): mpvMonitors() → [{ id, device, name, primary, x, y, width, height,
+       scale }] (mpv's screen order); mpvWindowFront() — mpv's own window to the front. mpvOpen({ separate, monitor })
+       opens it there; its Escape / Q / close is heard as { event: 'window', closed: true } (kt:mpv). */
+    mpvMonitors: function () { return call('kt_mpv_monitors'); },
+    mpvWindowFront: function () { return call('kt_mpv_window_front'); },
 
     /* the Files page's jobs (this shell's own: the phone plugin's shapes — { id, status, … } events as kt:files) */
     // (This shell's own: whether yt-dlp has a JavaScript runtime here — the «deno» pack offered when it has none;
@@ -208,6 +258,7 @@
     homeDir: function () { return call('kt_home_dir'); },
     filesRoots: function () { return call('kt_files_roots'); },
     filesStat: function (o) { return call('kt_files_stat', { o: obj(o) }); },
+    writeBytes: function (o) { return call('kt_write_bytes', { o: obj(o) }); },
     filesMkdir: function (o) { return call('kt_files_mkdir', { o: obj(o) }); },
     filesRename: function (o) { return call('kt_files_rename', { o: obj(o) }); },
     /* fast file search (this shell's own, Tools 0.21: src-tauri/src/filesearch.rs over kt-core's fileindex): the
@@ -226,6 +277,10 @@
     fileSearchForget: function () { return call('kt_fsearch_forget'); },
     fileSearchPause: function (o) { return call('kt_fsearch_pause', { o: obj(o) }); },
     openPath: function (p) { return call('kt_open_path', { p: str(p) }); },
+    /* a file written under the download folder: saveBytes({ dir, name, b64 }) → { path } — dir relative to it
+       («Screenshots/<Show>», made when missing), name one file name; revealPath(p) shows the file in its folder. */
+    saveBytes: function (o) { return call('kt_save_bytes', { o: obj(o) }); },
+    revealPath: function (p) { return call('kt_reveal_path', { p: str(p) }); },
     openExternal: function (u) { return call('kt_open_external', { u: str(u) }); },
 
     /* dialogs, clipboard */
@@ -400,6 +455,30 @@
     screenOcrLangs: function () { return call('kt_screen_ocr_langs'); },
     screenCaptionSize: function (o) { return call('kt_screen_caption', { o: obj(o) }); },
     onScreenCaption: function (cb) { return subscribe('kt:screenCaption', cb); },
+    /* the player's subtitles window (src-tauri/src/subpop.rs): subpopOpen() → true; subpopClose(); subpopPush({ text, lang,
+       paused }); subpopIsOpen() → bool; subpopReady() (the window listens); subpopSize({ big }); onSubpopCue(cb),
+       onSubpopReady(cb), onSubpopClosed(cb). */
+    subpopOpen: function () { return call('kt_subpop_open'); },
+    subpopClose: function () { return call('kt_subpop_close'); },
+    subpopPush: function (cue) { return call('kt_subpop_push', { cue: obj(cue) }); },
+    subpopIsOpen: function () { return call('kt_subpop_is_open'); },
+    subpopReady: function () { return call('kt_subpop_ready'); },
+    subpopSize: function (o) { return call('kt_subpop_size', { o: obj(o) }); },
+    onSubpopCue: function (cb) { return subscribe('kt:subpopCue', cb); },
+    onSubpopReady: function (cb) { return subscribe('kt:subpopReady', cb); },
+    onSubpopClosed: function (cb) { return subscribe('kt:subpopClosed', cb); },
+    /* SVP motion smoothing (src-tauri/src/svp.rs): svpStatus() → { supported, reason, installed, ready, loadable, loadError,
+       linux }; svpLaunch(); svpEnsureRunning() → true when SVP Manager was started; svpApply({ target }) → the script's path. */
+    svpStatus: function () { return call('kt_svp_status'); },
+    svpLaunch: function () { return call('kt_svp_launch'); },
+    svpEnsureRunning: function () { return call('kt_svp_ensure_running'); },
+    svpApply: function (o) { return call('kt_svp_apply', { o: obj(o) }); },
+    /* the music engine (src-tauri/src/mpvwin/music.rs): musicPlay({ urls, index, volume, replayGain, ceiling, exclusive,
+       device }); musicCommand({ op, … }); musicStop(); onMusic(cb) — { prop, value } / { event }. */
+    musicPlay: function (o) { return call('kt_music_play', { o: obj(o) }); },
+    musicCommand: function (o) { return call('kt_music_command', { o: obj(o) }); },
+    musicStop: function () { return call('kt_music_stop'); },
+    onMusic: function (cb) { return subscribe('kt:music', cb); },
     /* 0.21, device battery (this shell's own; src-tauri/src/battery.rs over apps/tools/core/kt-battery, GPL-3.0-or-later):
        batteryList() → { available, reason?, now, devices: [{ key, name, kind, brand, connection, source, vid, pid,
        merged, status, reading, lastGood, checkedAt }], settings, system: { autostart: 'yes' | 'notYet', tray } } (the

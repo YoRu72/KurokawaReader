@@ -71,6 +71,8 @@ export interface ThemeDef {
   /** A theme drawn from a palette of its own (theme/palettes.ts, an app's own): its colours are its identity, so the
    *  calm rules for the glass themes (near-neutral grounds) do not bind it; the no-yellow rule and contrast still do. */
   palette?: boolean;
+  /** A theme of the reader's own that came as a file: the interface's font pair it goes with (custom.ts MyTheme.font). */
+  font?: string;
 }
 
 /* ---------- the app's own surfaces (the same values as base.css), by mode and dark tone ---------- */

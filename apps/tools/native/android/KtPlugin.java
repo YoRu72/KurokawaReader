@@ -579,14 +579,15 @@ public class KtPlugin extends Plugin {
         }
     }
     /** Tools 0.26 (PL1) — the reader's font folder on a phone: a tree chosen with the system's picker (its read grant
-     *  kept across restarts and updates) whose fonts are copied, flat, into the app's own folder (files/subfonts) —
-     *  where the page reads them by path and mpv's libass takes the folder as its fonts folder. Only new or changed
+     *  kept across restarts and updates) whose fonts are copied, flat, straight into mpv's fonts folder (files/subfonts,
+     *  as REX-Player does) — libass sees every one of them, and the page reads them there by path. `sig`: the
+     *  tree's listing as last seen — when it is the same, nothing is copied ({ unchanged: true }). Only new or changed
      *  files are copied (the size and the time compared), those gone from the tree removed; at most `capMb` MB kept
      *  (the largest dropped first, said in `dropped`). Archives are counted, not read. Progress: «fontSync» events
      *  { id, done, total }; fontsSyncCancel({ id }) stops it. Rejects «noAccess» when the grant is gone. */
     private static final java.util.Set<String> fontSyncStop = java.util.concurrent.ConcurrentHashMap.newKeySet();
     @PluginMethod public void fontsSync(PluginCall call) {
-        final String uri = call.getString("uri", ""); final String id = call.getString("id", "fonts"); final long cap = Math.max(16L, call.getLong("capMb", 500L)) << 20;
+        final String uri = call.getString("uri", ""); final String id = call.getString("id", "fonts"); final long cap = Math.max(16L, call.getLong("capMb", 500L)) << 20; final String sigWas = call.getString("sig", "");
         bg.execute(() -> {
             fontSyncStop.remove(id);
             try {
@@ -607,24 +608,33 @@ public class KtPlugin extends Plugin {
                 java.util.Arrays.sort(order, (a, b) -> Long.compare(sizes[b], sizes[a]));
                 java.util.Set<Integer> skip = new java.util.HashSet<>(); long droppedBytes = 0;
                 for (Integer i : order) { if (total <= cap) break; skip.add(i); total -= sizes[i]; droppedBytes += sizes[i]; }
-                File dest = new File(getContext().getFilesDir(), "subfonts"); dest.mkdirs();
+                File dest = new File(getContext().getFilesDir(), "subfonts"); dest.mkdirs(); File older = new File(getContext().getFilesDir(), "fontlib");
+                // (A1: the tree's listing — names, sizes, times — the same as last time: nothing copied, nothing read again.)
+                StringBuilder sb = new StringBuilder(); for (int i = 0; i < docs.size(); i++) sb.append(names.get(i)).append('/').append(sizes[i]).append('/').append(docs.get(i).lastModified() / 1000).append('\n');
+                String sig; try { java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1"); StringBuilder hx = new StringBuilder(); for (byte x : md.digest((sb.toString() + cap).getBytes("UTF-8"))) hx.append(String.format("%02x", x)); sig = hx.toString(); } catch (Exception e) { sig = ""; }
+                String[] had = dest.list();
+                if (!sig.isEmpty() && sig.equals(sigWas) && had != null && had.length > 0) { JSObject r = new JSObject(); r.put("unchanged", true); r.put("sig", sig); r.put("dir", dest.getAbsolutePath()); r.put("name", root.getName()); r.put("sdk", Build.VERSION.SDK_INT); call.resolve(r); return; }
                 java.util.Set<String> keep = new java.util.HashSet<>(); JSArray out = new JSArray(); int copyFailed = 0;
                 for (int i = 0; i < docs.size(); i++) {
                     if (fontSyncStop.remove(id)) { call.reject("cancelled"); return; }
                     if (skip.contains(i)) continue;
                     DocumentFile d = docs.get(i); String safe = names.get(i); File o = new File(dest, safe); keep.add(safe); long mt = d.lastModified();
-                    if (!(o.isFile() && o.length() == sizes[i] && o.lastModified() / 1000 == mt / 1000)) {
+                    // (A copy made while the library had a folder of its own — files/fontlib — moved, not copied again.)
+                    File was = new File(older, safe); if (!o.isFile() && was.isFile() && was.length() == sizes[i] && was.renameTo(o) && mt > 0) o.setLastModified(mt);
+                    if (!(o.isFile() && o.length() == sizes[i] && o.lastModified() / 1000 >= mt / 1000)) {
                         File part = new File(dest, safe + ".part");
                         // (PLY2: one file that cannot be read is counted and the rest copied — never the whole folder lost.)
                         try (java.io.InputStream in = getContext().getContentResolver().openInputStream(d.getUri()); java.io.OutputStream os = new java.io.FileOutputStream(part)) { if (in == null) throw new java.io.IOException("no stream"); byte[] b = new byte[1 << 16]; int k; while ((k = in.read(b)) > 0) os.write(b, 0, k); }
                         catch (Exception ce) { part.delete(); copyFailed++; walk.lastError = ce.getClass().getSimpleName() + ": " + ce.getMessage(); continue; }
                         if (!part.renameTo(o)) { part.delete(); copyFailed++; continue; } if (mt > 0) o.setLastModified(mt);
                     }
-                    JSObject f = new JSObject(); f.put("path", o.getAbsolutePath()); f.put("size", o.length()); f.put("mtime", o.lastModified()); out.put(f);
+                    JSObject f = new JSObject(); f.put("path", o.getAbsolutePath()); f.put("size", o.length()); f.put("mtime", o.lastModified()); JSArray fam = new JSArray(); for (String x : KtFontWalk.families(o)) fam.put(x); f.put("families", fam); out.put(f);
                     JSObject ev = new JSObject(); ev.put("id", id); ev.put("done", i + 1); ev.put("total", docs.size()); notifyListeners("fontSync", ev);
                 }
+                // (The folder's fonts gone from the tree removed; the app's own «kt-» files kept; the old library folder gone.)
                 File[] old = dest.listFiles(); if (old != null) for (File x : old) if (!keep.contains(x.getName()) && !x.getName().startsWith("kt-")) x.delete();
-                JSObject r = new JSObject(); r.put("dir", dest.getAbsolutePath()); r.put("files", out); r.put("dropped", skip.size()); r.put("droppedBytes", droppedBytes); r.put("archives", archives[0]); r.put("name", root.getName());
+                File[] left = older.listFiles(); if (left != null) for (File x : left) x.delete(); older.delete();
+                JSObject r = new JSObject(); r.put("dir", dest.getAbsolutePath()); r.put("sig", sig); r.put("files", out); r.put("dropped", skip.size()); r.put("droppedBytes", droppedBytes); r.put("archives", archives[0]); r.put("name", root.getName());
                 JSObject sk = new JSObject(); for (java.util.Map.Entry<String, Integer> kv : walk.skipped.entrySet()) sk.put(kv.getKey(), kv.getValue()); r.put("skipped", sk);
                 r.put("seen", walk.seen); r.put("unreadable", walk.unreadable + copyFailed); if (walk.lastError != null) r.put("lastError", walk.lastError); r.put("authority", u.getAuthority()); r.put("sdk", Build.VERSION.SDK_INT); call.resolve(r);
             } catch (Exception e) { call.reject(e.getClass().getSimpleName() + ": " + e.getMessage()); }
@@ -645,8 +655,54 @@ public class KtPlugin extends Plugin {
         bg.execute(() -> {
             try { if (!uri.isEmpty()) getContext().getContentResolver().releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
             File dest = new File(getContext().getFilesDir(), "subfonts"); File[] old = dest.listFiles(); if (old != null) for (File x : old) if (!x.getName().startsWith("kt-")) x.delete();
+            File lib = new File(getContext().getFilesDir(), "fontlib"); File[] all = lib.listFiles(); if (all != null) for (File x : all) x.delete(); lib.delete();
             call.resolve();
         });
+    }
+    /** (FONTNET-E) Fetched fonts saved into the user's own fonts folder (the tree chosen for the walk, its kept grant):
+     *  fontsSave({ uri, files: [{ name, b64 }] }) → { state: "ok" | "noFolder" | "noAccess", files: [{ name, result:
+     *  "saved" | "alreadyThere" | "failed", as?, reason? }] }. The rule is KtFontWalk.planKeep (same bytes, or same name and
+     *  size → already there; a taken name → « (2)»; nothing written over). Bytes of a file there are read only when its
+     *  size is that of a file to save. Files of one call are checked against each other too. */
+    @PluginMethod public void fontsSave(PluginCall call) {
+        final String uri = call.getString("uri", ""); final JSArray files = call.getArray("files", new JSArray());
+        bg.execute(() -> {
+            JSObject r = new JSObject();
+            try {
+                if (uri.isEmpty()) { r.put("state", "noFolder"); call.resolve(r); return; }
+                Uri u = Uri.parse(uri); boolean canWrite = false;
+                for (android.content.UriPermission g : getContext().getContentResolver().getPersistedUriPermissions()) if (g.getUri().equals(u) && g.isWritePermission()) canWrite = true;
+                DocumentFile root = canWrite ? DocumentFile.fromTreeUri(getContext(), u) : null;
+                if (root == null || !root.isDirectory() || !root.canWrite()) { r.put("state", "noAccess"); call.resolve(r); return; }
+                KtFontWalk.Result walk = KtFontWalk.walk(docNode(root), null);
+                java.util.List<DocumentFile> there = new java.util.ArrayList<>(); for (KtFontWalk.Node n : walk.fonts) there.add(((DocNode) n).d);
+                java.util.Set<Long> sizes = new java.util.HashSet<>(); java.util.List<byte[]> in = new java.util.ArrayList<>();
+                for (int i = 0; i < files.length(); i++) { byte[] b = android.util.Base64.decode(files.getJSONObject(i).optString("b64", ""), android.util.Base64.DEFAULT); in.add(b); sizes.add((long) b.length); }
+                java.util.List<String[]> have = new java.util.ArrayList<>();
+                for (DocumentFile d : there) { long len = d.length(); String sum = null; if (sizes.contains(len)) { try (java.io.InputStream s = getContext().getContentResolver().openInputStream(d.getUri())) { sum = s == null ? null : sha256Hex(s); } catch (Exception ignored) {} } have.add(new String[] { d.getName(), String.valueOf(len), sum }); }
+                JSArray out = new JSArray();
+                for (int i = 0; i < in.size(); i++) {
+                    String name = KtFontWalk.safeName(files.getJSONObject(i).optString("name", "font.ttf")); byte[] b = in.get(i); JSObject o = new JSObject(); o.put("name", name);
+                    try {
+                        if (b.length == 0) throw new java.io.IOException("empty");
+                        String sum = sha256Hex(new java.io.ByteArrayInputStream(b)); String plan = KtFontWalk.planKeep(name, b.length, sum, have);
+                        String as = plan.substring(plan.indexOf(':') + 1); o.put("as", as);
+                        if (plan.startsWith("already:")) { o.put("result", "alreadyThere"); out.put(o); continue; }
+                        DocumentFile f = root.createFile("application/octet-stream", as); if (f == null) throw new java.io.IOException("createFile");
+                        try (java.io.OutputStream os = getContext().getContentResolver().openOutputStream(f.getUri(), "w")) { if (os == null) throw new java.io.IOException("no stream"); os.write(b); }
+                        catch (Exception we) { f.delete(); throw we; }
+                        String got = f.getName() != null ? f.getName() : as; o.put("as", got); o.put("result", "saved");
+                        have.add(new String[] { got, String.valueOf(b.length), sum });
+                    } catch (Exception e) { o.put("result", "failed"); o.put("reason", e.getClass().getSimpleName() + ": " + e.getMessage()); }
+                    out.put(o);
+                }
+                r.put("state", "ok"); r.put("files", out); call.resolve(r);
+            } catch (Exception e) { call.reject(e.getClass().getSimpleName() + ": " + e.getMessage()); }
+        });
+    }
+    private static String sha256Hex(java.io.InputStream s) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256"); byte[] buf = new byte[1 << 16]; int k; while ((k = s.read(buf)) > 0) md.update(buf, 0, k);
+        StringBuilder sb = new StringBuilder(); for (byte x : md.digest()) sb.append(String.format("%02x", x)); return sb.toString();
     }
     /** A file of the app's own in its fonts folder (files/subfonts/kt-<name>): the default subtitle font and the
      *  reader's main font, for mpv. Its path. */
@@ -655,6 +711,38 @@ public class KtPlugin extends Plugin {
             if (!(f.isFile() && f.length() == b.length)) try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(b); }
             JSObject r = new JSObject(); r.put("path", f.getAbsolutePath()); r.put("dir", dir.getAbsolutePath()); call.resolve(r); }
         catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+    }
+    /** A font taken out of the app (src/player/fonts.ts removeFont): its copy files/subfonts/kt-<name> removed. Only
+     *  a plain name (no path separators, no «..»), only a «kt-» file directly in that folder, and never one of the
+     *  fonts the app carries (seeded there by KtMpv.seedFonts from assets/fonts, or its own uthman/latin). { removed }. */
+    @PluginMethod public void fontsRemove(PluginCall call) {
+        try {
+            String name = call.getString("name", "");
+            if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.contains("..") || name.indexOf('\0') >= 0) { call.reject("badName"); return; }
+            String low = name.toLowerCase(java.util.Locale.ROOT); boolean carried = low.equals("uthman.ttf") || low.equals("latin.ttf");
+            try { String[] seeded = getContext().getAssets().list("fonts"); if (seeded != null) for (String s : seeded) if (s.equalsIgnoreCase(name)) carried = true; } catch (Exception ignored) {}
+            if (carried) { call.reject("appFont"); return; }
+            File dir = new File(getContext().getFilesDir(), "subfonts"); File f = new File(dir, "kt-" + name);
+            if (!dir.getCanonicalPath().equals(f.getParentFile().getCanonicalPath())) { call.reject("badName"); return; }
+            JSObject r = new JSObject(); r.put("removed", f.isFile() && f.delete()); call.resolve(r);
+        } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+    }
+    /** The phone's installed fonts (the folders mpv's libass reads through its fontconfig: /system/fonts, /product/fonts;
+     *  and /system_ext/fonts), each with its family names — so a styled subtitle's font the phone has is not asked of
+     *  an online source. { fonts: [{ path, size, mtime, families }] }. */
+    @PluginMethod public void systemFonts(PluginCall call) {
+        bg.execute(() -> {
+            JSArray out = new JSArray();
+            for (String d : new String[] { "/system/fonts", "/product/fonts", "/system_ext/fonts" }) {
+                File[] kids = new File(d).listFiles(); if (kids == null) continue;
+                for (File f : kids) {
+                    String n = f.getName().toLowerCase(java.util.Locale.ROOT); if (!f.isFile() || !(n.endsWith(".ttf") || n.endsWith(".otf") || n.endsWith(".ttc") || n.endsWith(".otc"))) continue;
+                    java.util.List<String> fam = KtFontWalk.families(f); if (fam.isEmpty()) continue;
+                    JSObject o = new JSObject(); o.put("path", f.getAbsolutePath()); o.put("size", f.length()); o.put("mtime", f.lastModified()); JSArray a = new JSArray(); for (String x : fam) a.put(x); o.put("families", a); out.put(o);
+                }
+            }
+            JSObject r = new JSObject(); r.put("fonts", out); call.resolve(r);
+        });
     }
     private static String pathOfTree(Uri tree) {
         try { String id = android.provider.DocumentsContract.getTreeDocumentId(tree); String[] parts = id.split(":", 2); if ("primary".equalsIgnoreCase(parts[0])) return new File(android.os.Environment.getExternalStorageDirectory(), parts.length > 1 ? parts[1] : "").getAbsolutePath(); } catch (Exception ignored) {}
@@ -675,6 +763,13 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void screenBrightness(PluginCall call) { JSObject r = new JSObject(); android.app.Activity a = getActivity(); r.put("window", a != null ? KtLevels.windowBrightness(a) : -1f); r.put("system", KtLevels.systemBrightness(getContext())); call.resolve(r); }
     /** The window's brightness (0…1), or «follow the system» again with a negative value. */
     @PluginMethod public void setScreenBrightness(PluginCall call) { android.app.Activity a = getActivity(); Double v = call.getDouble("value", -1.0); if (a != null) KtLevels.setWindowBrightness(a, v == null ? -1f : v.floatValue()); call.resolve(); }
+
+    /** The player's gestures felt: a long press, or a tick (a speed step); the system's touch-feedback setting decides. */
+    @PluginMethod public void haptic(PluginCall call) {
+        android.app.Activity a = getActivity(); String kind = call.getString("kind", "tick");
+        if (a != null) a.runOnUiThread(() -> { android.view.View v = a.getWindow().getDecorView(); v.performHapticFeedback("long".equals(kind) ? android.view.HapticFeedbackConstants.LONG_PRESS : android.view.HapticFeedbackConstants.CLOCK_TICK); });
+        call.resolve();
+    }
 
     @PluginMethod public void deviceInfo(PluginCall call) {
         JSObject r = new JSObject(); JSArray abis = new JSArray(); for (String a : Build.SUPPORTED_ABIS) abis.put(a); r.put("abis", abis); r.put("sdk", Build.VERSION.SDK_INT); r.put("a11yBuild", KtScreenA11y.declared(getContext()));
@@ -760,24 +855,47 @@ public class KtPlugin extends Plugin {
         getActivity().runOnUiThread(() -> { try { getActivity().setRequestedOrientation(o); call.resolve(); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } });
     }
     /* ---------- the player's floating window (picture in picture): now, or by itself when the app is left playing ---------- */
-    @android.annotation.TargetApi(26) private static android.app.PictureInPictureParams pipParams(int w, int h, boolean auto) {
+    /** The floating window's buttons (another player's): back 10 s, play or pause, on 10 s — broadcasts MainActivity hands
+     *  to the page as «ktpipaction» (toggle, back, fwd). */
+    static final String PIP_ACTION = "app.kurokawa.tools.PIP_ACTION";
+    @android.annotation.TargetApi(26) private static android.app.RemoteAction pipButton(android.content.Context c, int icon, String title, String act, int code) {
+        android.content.Intent i = new android.content.Intent(PIP_ACTION).setPackage(c.getPackageName()).putExtra("act", act);
+        android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(c, code, i, android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+        return new android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(c, icon), title, title, pi);
+    }
+    @android.annotation.TargetApi(26) private static android.app.PictureInPictureParams pipParams(android.content.Context c, int w, int h, boolean auto) {
         float r = w > 0 && h > 0 ? (float) w / h : 16f / 9f; r = Math.max(0.42f, Math.min(2.39f, r));
         android.app.PictureInPictureParams.Builder b = new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(Math.round(r * 1000), 1000));
+        if (MainActivity.pipActions && c != null) {
+            java.util.ArrayList<android.app.RemoteAction> acts = new java.util.ArrayList<>();
+            try {
+                acts.add(pipButton(c, android.R.drawable.ic_media_rew, "-10", "back", 1));
+                acts.add(pipButton(c, MainActivity.pipPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, MainActivity.pipPlaying ? "Pause" : "Play", "toggle", 2));
+                acts.add(pipButton(c, android.R.drawable.ic_media_ff, "+10", "fwd", 3));
+                b.setActions(acts);
+            } catch (Throwable ignored) {}
+        }
         if (android.os.Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(auto).setSeamlessResizeEnabled(true);
         return b.build();
     }
+    /** The window's buttons and the playing state they show (`actions`, `playing`, kept for the automatic entry too). */
+    private static void pipState(PluginCall call) {
+        MainActivity.pipActions = Boolean.TRUE.equals(call.getBoolean("actions", MainActivity.pipActions));
+        MainActivity.pipPlaying = Boolean.TRUE.equals(call.getBoolean("playing", MainActivity.pipPlaying));
+    }
     @PluginMethod public void pip(PluginCall call) {
         if (android.os.Build.VERSION.SDK_INT < 26) { call.reject("unsupported"); return; }
-        final int w = call.getInt("w", 16), h = call.getInt("h", 9);
-        getActivity().runOnUiThread(() -> { try { boolean ok = getActivity().enterPictureInPictureMode(pipParams(w, h, MainActivity.pipAuto)); JSObject r = new JSObject(); r.put("ok", ok); call.resolve(r); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } });
+        final int w = call.getInt("w", 16), h = call.getInt("h", 9); pipState(call);
+        getActivity().runOnUiThread(() -> { try { boolean ok = getActivity().enterPictureInPictureMode(pipParams(getActivity(), w, h, MainActivity.pipAuto)); JSObject r = new JSObject(); r.put("ok", ok); call.resolve(r); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } });
     }
     @PluginMethod public void pipAuto(PluginCall call) {
-        final boolean on = Boolean.TRUE.equals(call.getBoolean("on", false)); final int w = call.getInt("w", 16), h = call.getInt("h", 9);
+        final boolean on = Boolean.TRUE.equals(call.getBoolean("on", false)); final int w = call.getInt("w", 16), h = call.getInt("h", 9); pipState(call);
         MainActivity.pipAuto = on; MainActivity.pipW = w; MainActivity.pipH = h;
-        if (android.os.Build.VERSION.SDK_INT >= 31) getActivity().runOnUiThread(() -> { try { getActivity().setPictureInPictureParams(pipParams(w, h, on)); } catch (Throwable ignored) {} });
+        // (Android 8–11 too: the params carry the window's buttons — play or pause redrawn while it floats.)
+        if (android.os.Build.VERSION.SDK_INT >= 26) getActivity().runOnUiThread(() -> { try { getActivity().setPictureInPictureParams(pipParams(getActivity(), w, h, on)); } catch (Throwable ignored) {} });
         call.resolve();
     }
-    @android.annotation.TargetApi(26) static android.app.PictureInPictureParams pipParamsFor(int w, int h) { return pipParams(w, h, true); }
+    @android.annotation.TargetApi(26) static android.app.PictureInPictureParams pipParamsFor(android.content.Context c, int w, int h) { return pipParams(c, w, h, true); }
     /** What is on the clipboard (read while the app is in front, as Android allows), for the clipboard monitor. */
     @PluginMethod public void clipboardText(PluginCall call) {
         getActivity().runOnUiThread(() -> { try { android.content.ClipboardManager cm = (android.content.ClipboardManager) getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE); JSObject r = new JSObject(); String text = ""; if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) { CharSequence c = cm.getPrimaryClip().getItemAt(0).coerceToText(getContext()); if (c != null) text = c.toString(); } r.put("text", text); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } });
@@ -1493,7 +1611,7 @@ public class KtPlugin extends Plugin {
         return def;
     }
     /** A video's small picture as a data: URL: kept on disk (by its id, path, time and size); else Android's own
-     *  thumbnail from its media index; else a frame read from the file itself. */
+     *  thumbnail from its media index; else a frame read from the file itself (KtFiles.videoFrame). */
     @PluginMethod public void videoThumb(PluginCall call) {
         final long id = longArg(call, "id", 0L); final String path = call.getString("path", ""); final long mtime = longArg(call, "mtime", 0L); final long size = longArg(call, "size", 0L);
         bg.execute(() -> {
@@ -1510,10 +1628,7 @@ public class KtPlugin extends Plugin {
                     } catch (Throwable ignored) {}
                 }
                 if (b == null && path != null && !path.isEmpty()) {
-                    try {
-                        if (Build.VERSION.SDK_INT >= 29) b = android.media.ThumbnailUtils.createVideoThumbnail(new File(path), new android.util.Size(320, 180), null);
-                        else b = android.media.ThumbnailUtils.createVideoThumbnail(path, android.provider.MediaStore.Images.Thumbnails.MINI_KIND);
-                    } catch (Throwable ignored) {}
+                    try { b = KtFiles.videoFrame(getContext(), new File(path), 320); } catch (Throwable ignored) {}
                 }
                 if (b == null) { call.reject("none"); return; }
                 java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 72, bo); b.recycle();
@@ -1583,8 +1698,9 @@ public class KtPlugin extends Plugin {
         r.put("extras", ex); call.resolve(r);
     }
     @PluginMethod public void proxyUrl(PluginCall call) { run(call, () -> { JSObject r = new JSObject(); JSObject hd = call.getObject("headers", new JSObject()); r.put("url", engine().stream().proxyUrl(call.getString("url", ""), hd.toString())); call.resolve(r); }); }
-    /* ---------- the Player add-on's engine: mpv (KtMpv), from the mpv pack ---------- */
-    @PluginMethod public void mpvAvailable(PluginCall call) { JSObject r = new JSObject(); r.put("available", KtMpv.available(getContext())); call.resolve(r); }
+    /* ---------- the Player add-on's engine: mpv (KtMpv), shipped in the APK; the mpv pack repairs it ---------- */
+    // («bundled»: this APK ships mpv, so it is the only player — the page never falls back to the web view's.)
+    @PluginMethod public void mpvAvailable(PluginCall call) { bg.execute(() -> { JSObject r = new JSObject(); String no = KtMpv.why(getContext()); r.put("available", no == null); if (no != null) r.put("reason", no); r.put("bundled", true); call.resolve(r); }); }
     @PluginMethod public void mpvOpen(PluginCall call) {
         if (!KtMpv.available(getContext())) { call.reject("pack:mpv"); return; }
         try { KtMpv.get().open(getActivity(), getBridge().getWebView(), call.getString("url", ""), new org.json.JSONObject(call.getObject("options", new JSObject()).toString()), (o) -> { try { notifyListeners("mpv", JSObject.fromJSONObject(o)); } catch (Exception ignored) {} }); call.resolve(); }
@@ -1593,14 +1709,19 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void mpvCommand(PluginCall call) { try { KtMpv.get().command(new org.json.JSONArray(call.getArray("args", new com.getcapacitor.JSArray()).toString())); call.resolve(); } catch (Exception e) { call.reject(e.getMessage()); } }
     @PluginMethod public void mpvSet(PluginCall call) { try { KtMpv.get().set(call.getString("name", ""), call.getString("value", "")); call.resolve(); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } }
     @PluginMethod public void mpvGet(PluginCall call) { try { JSObject r = new JSObject(); r.put("value", KtMpv.get().getString(call.getString("name", ""))); call.resolve(r); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } }
-    /** A frame saved for real (KtMpv.shot): its name and where it went, or the reason it could not be saved. */
+    /** A frame saved for real (KtMpv.shot), in Pictures/Kurokawa/<dir>: its name and where it went, or the reason it could not be saved. */
     @PluginMethod public void mpvShot(PluginCall call) {
-        final String name = call.getString("name", "frame.png"); final boolean subs = Boolean.TRUE.equals(call.getBoolean("subs", false));
-        bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtMpv.get().shot(getContext(), name, subs))); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage() == null ? e : e.getMessage())); } });
+        final String name = call.getString("name", "frame.png"); final boolean subs = Boolean.TRUE.equals(call.getBoolean("subs", false)); final String dir = call.getString("dir", "");
+        bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtMpv.get().shot(getContext(), name, subs, dir))); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage() == null ? e : e.getMessage())); } });
     }
     /** How often mpv's place reaches the page (ms, 100..2000): lower while the player's controls are hidden (PERF1). */
     @PluginMethod public void mpvTimeRate(PluginCall call) { KtMpv.get().timeRate(call.getInt("ms", 200)); call.resolve(); }
     @PluginMethod public void mpvClose(PluginCall call) { KtMpv.get().close(); call.resolve(); }
+    /** (A video in a box of the page: Capture's editor) the box's place, the part of it shown, and whether it shows (KtMpv.box). */
+    @PluginMethod public void mpvBox(PluginCall call) {
+        KtMpv.get().box(call.getDouble("left", 0.0), call.getDouble("top", 0.0), call.getDouble("width", 0.0), call.getDouble("height", 0.0), call.getDouble("clipLeft", 0.0), call.getDouble("clipTop", 0.0), call.getDouble("clipWidth", 0.0), call.getDouble("clipHeight", 0.0), call.getDouble("dpr", 1.0), call.getDouble("radius", 0.0), Boolean.TRUE.equals(call.getBoolean("show", false)));
+        call.resolve();
+    }
     /** The screen's modes (id, size, rate) and the one in use: the player matches the rate to a video's (mpvOptions.ts picks). */
     @PluginMethod public void displayModes(PluginCall call) {
         getActivity().runOnUiThread(() -> {
@@ -1633,6 +1754,12 @@ public class KtPlugin extends Plugin {
         try { File pub = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MOVIES), "KUROKAWACLIPS"); if ((pub.isDirectory() || pub.mkdirs()) && pub.canWrite()) d = pub; } catch (Throwable ignored) {}
         if (d == null) d = engine().defaultDir();
         JSObject r = new JSObject(); r.put("dir", d.getAbsolutePath()); call.resolve(r);
+    }
+    /** Capture's runs kept going while the app is left (KtService.Capture): `on` with the notification's title, text and
+     *  how far (0–100), or off once the queue is empty. */
+    @PluginMethod public void captureKeepAlive(PluginCall call) {
+        KtService.Capture.set(getContext(), Boolean.TRUE.equals(call.getBoolean("on", false)), call.getString("title", ""), call.getString("text", ""), call.getInt("pct", 0), call.getString("channel", ""));
+        call.resolve();
     }
     /** Tools 0.25.1 — Capture's working storage for results not saved yet (auto-save off): the app's private files
      *  (getFilesDir, never seen by the media scanner nor other apps), with a .nomedia as well. */

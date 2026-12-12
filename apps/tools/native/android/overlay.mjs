@@ -1,6 +1,6 @@
 // Run after `npx cap add android`: the plugin and its engine copied in, libtorrent4j added, the manifest given its
 // permissions, service, intent filters (magnets, .torrent files, links shared), the app's names per language,
-// ABI splits and release signing (as the reader's overlay does).
+// release signing and one APK for every processor, no ABI splits (as the reader's overlay does).
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
@@ -54,14 +54,14 @@ for (const f of ['KtFilePlan.java', 'KtFileExec.java', 'KtRemoteRules.java', /* 
 await fs.copyFile(path.join(root, 'native/android', 'KtGifPackPlan.java'), path.join(pkgDir, 'KtGifPackPlan.java'));
 for (const f of ['KtPickActivity.java', /* (others' «Open with» / «Share»: the same, for files handed in) */ 'KtOpenActivity.java', /* (D5: the browser's address rule) */ 'KtWebRules.java', /* (PLY2: the phone's font-folder walk, KtPlugin.fontsSync) */ 'KtFontWalk.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
 
-// mpv's Java side (its native libraries come with the mpv pack): the class name its JNI code binds to.
+// mpv's Java side (its native libraries ship in the APK — scripts/mpvpack.py --bundle —, the mpv pack repairs them): the class name its JNI code binds to.
 { const d = path.join(app, 'src/main/java/is/xyz/mpv'); await fs.mkdir(d, { recursive: true }); await fs.copyFile(path.join(root, 'native/android/mpv/MPVLib.java'), path.join(d, 'MPVLib.java')); }
 
 // --- the launcher icon (its own, not the template's; drawn by native/icon/render.cjs): adaptive layers, the themed
 // (monochrome) layer of Android 13, and the older launchers' icons ---
 await fs.cp(path.join(root, 'native/android/res'), path.join(app, 'src/main/res'), { recursive: true, force: true });
 
-// --- gradle: libtorrent4j, ABI splits, signing, version ---
+// --- gradle: libtorrent4j, signing (one universal APK: no ABI splits), version ---
 const gradlePath = path.join(app, 'build.gradle');
 let gradle = await fs.readFile(gradlePath, 'utf8');
 const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
@@ -103,16 +103,8 @@ if (!gradle.includes('libpython.zip.so')) gradle = gradle.replace(/android \{/, 
 // the Python pack — which yt-dlp needs to run anyway (KtVideo.init puts it in place, or fetches it).
 await fs.mkdir(path.join(app, 'src/main/res/raw'), { recursive: true });
 await fs.writeFile(path.join(app, 'src/main/res/raw/ytdlp'), '# placeholder: yt-dlp comes with the Python pack\n');
-if (!gradle.includes('splits {')) {
+if (!gradle.includes('KR_KEYSTORE')) {
   gradle = gradle.replace(/android \{/, `android {
-    splits {
-        abi {
-            enable true
-            reset()
-            include 'arm64-v8a', 'armeabi-v7a', 'x86_64'
-            universalApk true
-        }
-    }
     signingConfigs {
         release {
             if (System.getenv("KR_KEYSTORE") != null) {

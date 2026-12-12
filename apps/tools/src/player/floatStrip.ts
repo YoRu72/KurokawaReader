@@ -3,8 +3,8 @@
 // a phone, 40 on a computer) in a rounded pill of the app's dark surface; dragged anywhere by its body (a tap on a
 // button stays a tap), its place kept per orientation, inside the screen's safe area; it stays while the player's
 // controls hide, and takes only the touches inside its own box. Two strips shown at once never overlap: the second
-// docks below the first unless it was placed by hand. The order follows the page's direction (mirrored in Arabic):
-// the caller gives the items in reading order, and arrows keep their meaning (the caller's icons).
+// docks below the first unless it was placed by hand. The order is left to right in every language
+// when the caller says so (the player's two strips, as the seek bar); the caller gives the items in that order.
 import { h, icon } from '../ui/dom';
 
 export interface StripItem {
@@ -17,7 +17,7 @@ export interface StripItem {
   /** Its name now (a toggle's state, a disabled button's reason). */ title?(): string;
   /** A tiny label under the button (A's set time). */ sub?(): string;
 }
-export interface Strip { el: HTMLElement; refresh(): void; tick(id: string): void; shake(id: string): void; remove(): void }
+export interface Strip { el: HTMLElement; refresh(): void; tick(id: string): void; shake(id: string): void; remove(): void; /** Put in its place again (kept, or its home). */ place(): void; /** Placed by hand in this orientation. */ placed(): boolean }
 type Pos = { x: number; y: number };
 const KEY = (k: string, portrait: boolean) => `kt.player.strip.${k}.${portrait ? 'p' : 'l'}`;
 const shown = new Set<HTMLElement>();
@@ -32,8 +32,8 @@ export function clampPos(x: number, y: number, w: number, hh: number, box: { wid
   return { x: Math.max(safe.left, Math.min(box.width - w - safe.right, x)), y: Math.max(safe.top, Math.min(box.height - hh - safe.bottom, y)) };
 }
 
-export function floatStrip(root: HTMLElement, o: { key: string; label: string; items: StripItem[]; legacyPos?: string; onPress?(): void; cls?: string }): Strip {
-  const el = h('div', { class: 'kt-fstrip' + (o.cls ? ` ${o.cls}` : ''), role: 'toolbar', 'aria-label': o.label, 'data-strip': o.key });
+export function floatStrip(root: HTMLElement, o: { key: string; label: string; items: StripItem[]; legacyPos?: string; onPress?(): void; cls?: string; /** Its own direction (left to right, as the seek bar, in every language). */ dir?: 'ltr'; /** Its place when not placed by hand (the player's: beside the frame pad). */ home?(w: number, h: number): Pos | null }): Strip {
+  const el = h('div', { class: 'kt-fstrip' + (o.cls ? ` ${o.cls}` : ''), role: 'toolbar', 'aria-label': o.label, 'data-strip': o.key, dir: o.dir ?? null });
   const btns = new Map<string, HTMLButtonElement>(); let timer = 0;
   const stop = () => { window.clearTimeout(timer); window.clearInterval(timer); timer = 0; };
   for (const it of o.items) {
@@ -57,9 +57,9 @@ export function floatStrip(root: HTMLElement, o: { key: string; label: string; i
     let p = savedPos(o.key, portrait(), o.legacyPos); let x: number, y: number;
     if (p) { x = p.x * r.width; y = p.y * r.height; }
     else {
-      // (Not placed yet: at the end side, a fifth down; below the other strip when one is there.)
-      const rtl = getComputedStyle(root).direction === 'rtl'; x = rtl ? 16 : r.width - w - 16; y = r.height * 0.2;
-      for (const other of shown) if (other !== el && other.isConnected) { const q = other.getBoundingClientRect(); y = Math.max(y, q.bottom - r.top + 10); }
+      // (Not placed yet: its home, else at the right in every language, a fifth down; below the other strip when one is there.)
+      const hm = o.home?.(w, hh); x = hm ? hm.x : r.width - w - 16; y = hm ? hm.y : r.height * 0.2;
+      if (!hm) for (const other of shown) if (other !== el && other.isConnected) { const q = other.getBoundingClientRect(); y = Math.max(y, q.bottom - r.top + 10); }
     }
     const c = clampPos(x, y, w, hh, r, safe()); el.style.left = `${c.x}px`; el.style.top = `${c.y}px`;
     // (Still over another strip — both placed by hand on the same spot —: moved below it.)
@@ -90,6 +90,7 @@ export function floatStrip(root: HTMLElement, o: { key: string; label: string; i
     el, refresh,
     tick: (id) => { const b = btns.get(id); if (!b) return; b.classList.remove('ticked'); void b.offsetWidth; b.classList.add('ticked'); window.setTimeout(() => b.classList.remove('ticked'), 1400); },
     shake: (id) => { const b = btns.get(id); if (!b) return; b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); window.setTimeout(() => b.classList.remove('shake'), 400); },
+    place, placed: () => !!savedPos(o.key, portrait(), o.legacyPos),
     remove: () => { stop(); window.removeEventListener('resize', onResize); shown.delete(el); el.remove(); },
   };
 }

@@ -21,8 +21,6 @@ html:not(.pc) .topbar .icon-btn { width: 48px; height: 48px; }
 :root:root :is(.dest-row, .check-row, .switch-row) { min-height: var(--tap); box-sizing: border-box; }
 .dl-status .sb-btn { min-height: var(--tap); padding-block: 0; }
 summary { min-height: var(--tap); display: flex; align-items: center; box-sizing: border-box; margin-block: var(--tap-gap); }
-html:not(.pc) .card > h3.card-title, html:not(.pc) .card .card-title { min-height: 48px; box-sizing: border-box; }
-.settings-view .settings-tabs .chip { min-height: var(--tap); }
 :root:root :is(input.input, select.input, select.select, input.screen-key, input.screen-colour, .cap-recipe-chip) { min-height: var(--tap); box-sizing: border-box; }
 .screen-colour { width: var(--tap); height: var(--tap); }
 .cap-swatch { min-width: var(--tap); min-height: var(--tap); }
@@ -59,7 +57,7 @@ html.pc .dc-dot::after { inset: -16px -8px; }
 .pick-btn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 details > summary + * { margin-top: var(--tap-gap); }
 html:not(.pc) .screen-range input, .screen-range input { min-height: var(--tap); }
-:root:root .screen-colour { width: var(--tap); height: var(--tap); }
+:root:root .screen-colour { width: var(--tap); height: var(--tap); flex: none; }
 .courses-body .row-actions { width: 100%; } /* (UIHUNT2: the two-column button grid primitive, base.css) */
 .courses-body .row-actions > .btn { justify-content: center; }
 .task-name { overflow-wrap: anywhere; }

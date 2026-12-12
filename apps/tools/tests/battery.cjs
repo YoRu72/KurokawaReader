@@ -223,11 +223,11 @@ function fake({ lang, mode }) {
   {
     const { ctx, p } = await open('tauri', '#/settings');
     // (A computer's Settings shows one part at a time: chosen from its list.)
-    await p.click('[data-sec="battery"]'); await p.waitForSelector('#battery a[href="#/battery"]');
+    await p.evaluate(() => { location.hash = '#/settings/battery'; }); await p.waitForSelector('#battery a[href="#/battery"]');
     check('Settings has the device battery card on a computer', true);
     await p.click('#battery a[href="#/battery"]'); await p.waitForSelector('.bat-card');
     check('the card opens the page', (await p.evaluate(() => location.hash)) === '#/battery');
-    await p.evaluate(() => { location.hash = '#/settings'; }); await p.click('[data-sec="about"]'); await p.waitForSelector('#about .about-licence');
+    await p.evaluate(() => { location.hash = '#/settings/about'; }); await p.waitForSelector('#about .about-licence');
     const about = await p.textContent('#about');
     check('About names the licence and the work the battery is derived from', /GNU|جنو/.test(about) && about.includes('Wireless Device Battery Monitor') && about.includes('krisgfx9'));
     await ctx.close();

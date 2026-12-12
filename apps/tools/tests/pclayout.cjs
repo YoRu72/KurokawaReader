@@ -124,6 +124,7 @@ const RAIL = () => { const n = document.querySelector('.nav-rail'); const r = n.
     {
       const tag = `${lang} fold`; const { ctx, p } = await open(br, { lang });
       await p.goto(base + '#/'); await p.waitForSelector('.nav-rail .rail-item');
+      await p.evaluate(() => localStorage.setItem('kt.rail.mini', '0')); await p.reload(); await p.waitForSelector('.nav-rail .rail-item'); await wait(200);
       await p.click('.rail-fold'); await wait(150); const mini = await p.evaluate(() => document.documentElement.classList.contains('rail-mini'));
       await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); s.menuStyle = 'rail'; localStorage.setItem('kt.settings', JSON.stringify(s)); }); await p.reload(); await p.waitForSelector('.nav-rail .rail-item'); await wait(300);
       const r = await p.evaluate(RAIL);
@@ -163,11 +164,11 @@ const RAIL = () => { const n = document.querySelector('.nav-rail'); const r = n.
       await p.setViewportSize({ width: 1024, height: 700 }); await wait(200); await p.click('.task-card[data-id="a"] .task-main'); await wait(500);
       ok(`${tag}: a narrow window opens the details' own page`, (await p.evaluate(() => location.hash)).startsWith('#/task/'));
       await p.setViewportSize({ width: 1280, height: 800 });
-      await p.evaluate(() => { location.hash = '#/settings/general'; }); await p.waitForSelector('.settings-nav .chip'); await wait(300);
-      const st = await p.evaluate(() => { const nav = document.querySelector('.settings-nav').getBoundingClientRect(); const cards = [...document.querySelectorAll('.settings-body > .card')].filter((c) => !c.hidden); const c = cards[0].getBoundingClientRect(); const rtl = document.documentElement.dir === 'rtl'; return { n: cards.length, apart: rtl ? nav.left >= c.right : nav.right <= c.left }; });
+      await p.evaluate(() => { location.hash = '#/settings/general'; }); await p.waitForSelector('.kset-rail [data-sec]'); await wait(300);
+      const st = await p.evaluate(() => { const nav = document.querySelector('.kset-rail').getBoundingClientRect(); const cards = [...document.querySelectorAll('.settings-body > .card')].filter((c) => !c.hidden); const c = cards[0].getBoundingClientRect(); const rtl = document.documentElement.dir === 'rtl'; return { n: cards.length, apart: rtl ? nav.left >= c.right : nav.right <= c.left }; });
       ok(`${tag}: the settings: the categories beside one page`, st.n === 1 && st.apart, st);
       await p.evaluate(() => { location.hash = '#/addons'; }); await wait(1500);
-      const ad = await p.evaluate(() => ({ sheet: !!document.querySelector('.sheet'), settings: !!document.querySelector('.settings-view'), on: document.querySelector('.settings-nav .chip.on')?.dataset.sec }));
+      const ad = await p.evaluate(() => ({ sheet: !!document.querySelector('.sheet'), settings: !!document.querySelector('.settings-view'), on: document.querySelector('.kset-rail [data-sec].is-on')?.dataset.sec }));
       ok(`${tag}: #/addons is the add-ons' page (not the Add sheet)`, !ad.sheet && ad.settings && /addons/.test(ad.on || ''), ad);
       // one bar per view, on the same edge as its body
       const edges = [];

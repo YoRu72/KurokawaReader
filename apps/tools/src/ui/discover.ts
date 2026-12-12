@@ -3,15 +3,15 @@
 // episode» — and a line of facts at the bottom, picture tiles with a big label (genres, seasons, decades, studios), and
 // «continue watching» cards with their bar. Each rail is drawn at once with grey placeholders and filled when its
 // data comes, so the page never waits on its slowest row.
-import { h, icon } from './dom';
+import { h, icon, patchKids, fadeIn } from './dom';
 import { pageRow, wireArrows } from './homeRows';
 import { t } from '../i18n';
 import { shapeOfKind, skeletonCards, markWatched, progressBar, withRating } from './cards';
 import { isOffline, offlineCard, failCard, onBackOnline, onNet } from './offline';
 
-export interface PosterItem { /** the title's key (the hero follows a card by it) */ key?: string; /** «landscape»: the 16:9 card of the home rows — the wide picture, the logo (or the name) over it */ shape?: 'landscape'; backdrop?: string; logo?: string; image?: string; title: string; sub?: string; badge?: string; badgeKind?: 'rank' | 'new' | 'live' | 'soon' | 'plain'; overlay?: string; color?: string; /** seen to the end: the «Watched» mark */ watched?: boolean; /** part-watched (0..1): the bar */ progress?: number; onClick: () => void }
-export interface TileItem { image?: string; label: string; sub?: string; color?: string; onClick: () => void }
-export interface ContinueItem { image?: string; title: string; line?: string; chip?: string; progress?: number; watched?: boolean; onClick: () => void }
+export interface PosterItem { /** the title's key (the hero follows a card by it) */ key?: string; /** «landscape»: the 16:9 card of the home rows — the wide picture, the logo (or the name) over it */ shape?: 'landscape'; backdrop?: string; logo?: string; image?: string; title: string; sub?: string; badge?: string; badgeKind?: 'rank' | 'new' | 'live' | 'soon' | 'plain' | 'top'; overlay?: string; color?: string; /** seen to the end: the «Watched» mark */ watched?: boolean; /** part-watched (0..1): the bar */ progress?: number; onClick: () => void }
+export interface TileItem { /** kept across repaints (the label by default) */ key?: string; image?: string; label: string; sub?: string; color?: string; onClick: () => void }
+export interface ContinueItem { key?: string; image?: string; title: string; line?: string; chip?: string; progress?: number; watched?: boolean; onClick: () => void }
 
 import { hero as pcHero, type HeroItem, type HeroChip } from './homeHero';
 export type { HeroItem } from './homeHero';
@@ -27,7 +27,18 @@ export function hero(items: HeroItem[], opts?: Parameters<typeof pcHero>[1]): HT
   return classicHero(items.map((x) => ({ image: x.image, logo: x.logo, title: x.title, facts: x.facts, chips: x.chips, text: x.text?.slice(0, 260), color: x.color, onClick: x.onClick })));
 }
 
-const img = (src: string | undefined, cls = '') => (src ? h('img', { class: cls, src, alt: '', loading: 'lazy', decoding: 'async', onerror: (e: Event) => { (e.target as HTMLElement).remove(); } }) : null);
+const img = (src: string | undefined, cls = '', failed?: () => void) => (src ? h('img', { class: `${cls} fade`.trim(), src, alt: '', loading: 'lazy', decoding: 'async', onload: fadeIn, onerror: (e: Event) => { (e.target as HTMLElement).remove(); failed?.(); } }) : null);
+/** A card's plate while its picture is not there (none, it failed, or it is still coming and the card has no colour of
+ *  its own): soft glows of a hue drawn from its name, the
+ *  same each time — never the yellow / orange range. */
+export function plateOf(seed: string): string {
+  let n = 0; for (let i = 0; i < seed.length; i++) n = (n << 5) - n + seed.charCodeAt(i); n = Math.abs(Math.imul(n, 0x9E3779B1) >> 7);
+  const safe = (hue: number): number => { const x = hue % 360; return x >= 30 && x < 145 ? (x + 115) % 360 : x; };
+  const a = safe(n % 360), b = safe((a + 140) % 360), c = safe((a + 60) % 360);
+  return `radial-gradient(ellipse at 25% 30%, oklch(0.45 0.14 ${a}) 0%, transparent 55%), radial-gradient(ellipse at 75% 75%, oklch(0.32 0.10 ${b}) 0%, transparent 55%), linear-gradient(135deg, oklch(0.20 0.05 ${c}), oklch(0.10 0.02 ${b}))`;
+}
+/** Puts the plate on a picture's box (under the picture, which covers it once loaded). */
+export const putPlate = (box: HTMLElement, seed: string): void => { box.style.background = plateOf(seed); box.classList.add('plate'); };
 
 
 // One shared seven-second clock for every hero on screen, so none outlives its view: it runs only while some hero is in
@@ -89,7 +100,13 @@ export function rail(title: string, ic?: string, opts: { seeAll?: () => void; ki
     opts.seeAll ? h('button', { type: 'button', class: 'btn text small dc-all', onclick: opts.seeAll }, isPc() ? h('span', { class: 'dc-all-pc' }, t('viewAll')) : h('span', { class: 'dc-all-phone' }, t('seeAll')), isPc() ? icon('chevronRight') : null) : null);
   const el = h('section', { class: 'dc-rail', 'data-state': 'loading', 'aria-label': title }, head, row);
   wireArrows(row, head.querySelector<HTMLButtonElement>('.dc-prev'), head.querySelector<HTMLButtonElement>('.dc-next'));
-  const set = (state: string, ...kids: HTMLElement[]) => { el.dataset.state = state; row.setAttribute('aria-busy', String(state === 'loading')); row.replaceChildren(...kids); };
+  // (A row keeps its height while it goes from cards or placeholders to the offline or failure card and back, so the
+  // rows under it never move; cards already shown are kept, not drawn again.)
+  const set = (state: string, ...kids: HTMLElement[]) => {
+    const hold = state === 'offline' || state === 'failed' ? row.offsetHeight : 0; row.style.minHeight = hold ? `${hold}px` : '';
+    el.dataset.state = state; row.setAttribute('aria-busy', String(state === 'loading'));
+    if (state === 'ready') patchKids(row, kids); else row.replaceChildren(...kids);
+  };
   const r: Rail = {
     el, row,
     fill: (cards) => { if (!cards.length) { el.hidden = true; return; } el.hidden = false; set('ready', ...cards); },
@@ -107,9 +124,10 @@ export function rail(title: string, ic?: string, opts: { seeAll?: () => void; ki
 /** A poster: the picture, a badge at its top, a dim line of facts over its foot, the title and a line under it. */
 export function poster(p: PosterItem): HTMLElement {
   if (p.shape === 'landscape' && isPc()) return landCard(p);
-  const pic = h('span', { class: 'dc-poster-pic kc-pic' }, img(p.image) ?? icon('film'), p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.overlay ? h('span', { class: 'dc-overlay' }, ...withRating(p.overlay)) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null);
+  const pic: HTMLElement = h('span', { class: 'dc-poster-pic kc-pic' }, img(p.image, '', () => putPlate(pic, p.key ?? p.title)) ?? icon('film'), p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.overlay ? h('span', { class: 'dc-overlay' }, ...withRating(p.overlay)) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null);
   const el = h('button', { type: 'button', class: 'dc-poster kc kc-poster kc-text', 'data-key': p.key, style: p.color ? { '--cover-color': p.color } : undefined, onclick: p.onClick },
     pic, h('span', { class: 'dc-poster-title kc-title', dir: 'auto' }, p.title), h('span', { class: 'dc-poster-sub kc-sub', dir: 'auto' }, ...withRating(p.sub ?? '')));
+  if (!p.image || !p.color) putPlate(pic, p.key ?? p.title);
   if (p.watched) markWatched(el, pic);
   return el;
 }
@@ -119,21 +137,22 @@ function landCard(p: PosterItem): HTMLElement {
   const art = p.backdrop ?? p.image;
   const name = () => h('b', { class: 'dc-land-name', dir: 'auto' }, p.title);
   const mark = p.logo ? h('img', { class: 'dc-land-logo', src: p.logo, alt: '', loading: 'lazy', decoding: 'async', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(name()); } }) : name();
-  const pic = h('span', { class: 'dc-poster-pic kc-pic dc-land-pic' + (p.backdrop ? '' : ' cover') }, img(art) ?? icon('film'), h('span', { class: 'dc-land-shade' }), h('span', { class: 'dc-land-mark' }, mark),
+  const pic: HTMLElement = h('span', { class: 'dc-poster-pic kc-pic dc-land-pic' + (p.backdrop ? '' : ' cover') }, img(art, '', () => putPlate(pic, p.key ?? p.title)) ?? icon('film'), h('span', { class: 'dc-land-shade' }), h('span', { class: 'dc-land-mark' }, mark),
     p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null);
   const el = h('button', { type: 'button', class: 'dc-poster dc-land kc kc-landscape kc-text', 'data-key': p.key, style: p.color ? { '--cover-color': p.color } : undefined, onclick: p.onClick },
     pic, h('span', { class: 'dc-poster-title kc-title', dir: 'auto' }, p.title), h('span', { class: 'dc-poster-sub kc-sub', dir: 'auto' }, ...withRating([p.sub, p.overlay].filter(Boolean).join(' • '))));
+  if (!art || !p.color) putPlate(pic, p.key ?? p.title);
   if (p.watched) markWatched(el, pic);
   return el;
 }
 /** A picture tile with a big label (genres, seasons, decades) — `square` for the studios. */
 export function tile(x: TileItem, square = false): HTMLElement {
-  return h('button', { type: 'button', class: `dc-tile kc kc-pic ${square ? 'square kc-square' : 'kc-landscape'}`, style: x.color ? { '--dc-tint': x.color } : undefined, onclick: x.onClick },
+  return h('button', { type: 'button', class: `dc-tile kc kc-pic ${square ? 'square kc-square' : 'kc-landscape'}`, 'data-key': x.key ?? x.label, style: x.color ? { '--dc-tint': x.color } : undefined, onclick: x.onClick },
     img(x.image, 'dc-tile-img'), h('span', { class: 'dc-tile-shade' }), h('span', { class: 'dc-tile-text' }, h('b', { class: 'dc-tile-label', dir: 'auto' }, x.label), x.sub ? h('small', { dir: 'auto' }, x.sub) : null));
 }
 /** A wide «continue watching» card: the picture, a chip at its corner, the episode, the title, its bar. */
 export function continueCard(c: ContinueItem): HTMLElement {
-  const el = h('button', { type: 'button', class: 'dc-cont kc kc-wide kc-pic', onclick: c.onClick },
+  const el = h('button', { type: 'button', class: 'dc-cont kc kc-wide kc-pic', 'data-key': c.key, onclick: c.onClick },
     img(c.image, 'dc-cont-img'), h('span', { class: 'dc-tile-shade' }), c.chip ? h('span', { class: 'dc-badge k-plain dc-cont-chip' }, c.chip) : null,
     h('span', { class: 'dc-cont-text' }, c.line ? h('small', { dir: 'auto' }, c.line) : null, h('b', { dir: 'auto' }, c.title)),
     c.progress !== undefined && !c.watched ? progressBar(c.progress) : null);

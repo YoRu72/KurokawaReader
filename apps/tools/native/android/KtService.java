@@ -149,4 +149,56 @@ public class KtService extends Service {
         Notification n = new NotificationCompat.Builder(c, CH_DONE).setSmallIcon(ok ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error).setContentTitle(ok ? (ar ? "اكتمل التنزيل" : "Download finished") : (ar ? "تعذّر التنزيل" : "Download failed")).setContentText(ok ? name : name + (error != null ? " — " + error : "")).setAutoCancel(true).setContentIntent(openApp(c)).build();
         try { NotificationManagerCompat.from(c).notify(doneSeq++, n); } catch (SecurityException ignored) {}
     }
+    /* ---------- Capture: a run kept going while the app is left ---------- */
+    /** A foreground service while Capture has a run going or waiting (the page asks with captureKeepAlive): one quiet
+     *  notification with the run's progress, the phone's CPU kept awake (a screen turned off does not stop ffmpeg);
+     *  gone when the queue is empty. The page's queue and its runs are as before. */
+    public static class Capture extends Service {
+        static final String CH = "kt_capture"; static final int NOTE = 8321;
+        private static volatile boolean on = false, started = false;
+        private static volatile String title = "", text = "", chName = "";
+        private static volatile int pct = 0;
+        private static android.os.PowerManager.WakeLock cpu;
+        @Override public IBinder onBind(Intent intent) { return null; }
+        @Override public int onStartCommand(Intent intent, int flags, int startId) {
+            // (startForeground first, always: a service started in the foreground that stops before it crashes the app.)
+            try {
+                Notification n = note(this);
+                if (Build.VERSION.SDK_INT >= 34) { try { startForeground(NOTE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE); } catch (RuntimeException e) { startForeground(NOTE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC); } }
+                else startForeground(NOTE, n);
+                started = true;
+            } catch (RuntimeException e) { on = false; started = false; stopSelf(); return START_NOT_STICKY; }
+            if (!on) { end(this); return START_NOT_STICKY; }
+            holdCpu(this);
+            return START_NOT_STICKY;
+        }
+        public void onTimeout(int startId, int fgsType) { on = false; end(this); }
+        public void onTimeout(int startId) { on = false; end(this); }
+        @Override public void onDestroy() { letCpu(); started = false; super.onDestroy(); }
+        private static void end(Service s) { letCpu(); try { if (Build.VERSION.SDK_INT >= 24) s.stopForeground(STOP_FOREGROUND_REMOVE); else s.stopForeground(true); } catch (Exception ignored) {} started = false; s.stopSelf(); }
+        private static synchronized void holdCpu(Context c) {
+            try { if (cpu == null) { android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE); cpu = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "kurokawa:capture"); cpu.setReferenceCounted(false); } if (!cpu.isHeld()) cpu.acquire(3 * 3600 * 1000L); } catch (Throwable ignored) {}
+        }
+        private static synchronized void letCpu() { try { if (cpu != null && cpu.isHeld()) cpu.release(); } catch (Throwable ignored) {} }
+        private static Notification note(Context c) {
+            if (Build.VERSION.SDK_INT >= 26) { NotificationManager nm = c.getSystemService(NotificationManager.class); if (nm != null && nm.getNotificationChannel(CH) == null) { NotificationChannel ch = new NotificationChannel(CH, chName.isEmpty() ? "Capture" : chName, NotificationManager.IMPORTANCE_LOW); ch.setShowBadge(false); nm.createNotificationChannel(ch); } }
+            return new NotificationCompat.Builder(c, CH).setSmallIcon(android.R.drawable.ic_menu_camera).setContentTitle(title).setContentText(text).setProgress(100, Math.max(0, Math.min(100, pct)), pct <= 0)
+                .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setContentIntent(openApp(c)).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).setCategory(NotificationCompat.CATEGORY_PROGRESS).build();
+        }
+        /** On (the notification's lines and how far, 0–100) or off. */
+        static synchronized void set(Context c, boolean want, String t, String x, int p, String channel) {
+            title = t == null ? "" : t; text = x == null ? "" : x; pct = p; if (channel != null && !channel.isEmpty()) chName = channel;
+            if (want && !on) {
+                on = true;
+                try { Intent i = new Intent(c, Capture.class); if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i); }
+                catch (Exception e) { on = false; /* a start from the background not allowed: the run still goes on while the app lives */ }
+                return;
+            }
+            if (want) { if (started) try { NotificationManagerCompat.from(c).notify(NOTE, note(c)); } catch (SecurityException ignored) {} return; }
+            if (!on) return;
+            on = false;
+            // (Not in the foreground yet: onStartCommand sees «off» and ends it, after startForeground.)
+            if (started) { letCpu(); try { c.stopService(new Intent(c, Capture.class)); } catch (Exception ignored) {} started = false; try { NotificationManagerCompat.from(c).cancel(NOTE); } catch (Exception ignored) {} }
+        }
+    }
 }

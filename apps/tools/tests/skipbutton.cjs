@@ -1,12 +1,14 @@
 // node tests/skipbutton.cjs [--shots <dir>]
 // The skip button (src/player/skipState.ts, skipHost.ts). With a clock of the test's own: it shows on entering a part,
-// counts 10 s only while the controls are hidden and playback runs, then tucks (gone with the controls hidden, shown
-// flat with them) until the part ends; a new part starts afresh; auto-skip once per part, not while paused or
-// scrubbing, never a part sought into on purpose, Undo back to the start and the part left alone. In a browser (a
+// counts 10 s only while the controls are hidden and playback runs, then turns quiet (tucked) but stays while the part
+// lasts (Harbor's); its X tucks it into the controls (gone with them hidden, shown flat with them); a new part starts
+// afresh; auto-skip once per part, not while paused or scrubbing, never a part sought into on purpose, Undo back to
+// where playback was and the part left alone. In a browser (a
 // computer at 1280 and a phone at 412, English and Arabic; a clip made here by ffmpeg with chapters, the chapters
 // handed over as the shells' ffprobe would): the button labelled by kind, clear of the controls and the subtitles,
-// ≥ 48 px on a phone / ≥ 40 on a computer; Enter (computer), a tap (phone) and a gamepad's A press it; it tucks after
-// 10 s; auto-skip with the toast «Skipped the intro · Undo», Undo; no auto-skip after a deliberate seek.
+// ≥ 48 px on a phone / ≥ 40 on a computer; Enter (computer), a tap (phone) and a gamepad's A press it; it stays after
+// 10 s, its X puts it away; «Undo skip» after a pressed skip and after auto-skip (Shift+K on a computer), back to where
+// playback was, not skipped by itself again; no auto-skip after a deliberate seek.
 // Screenshots only with --shots <dir>.
 const path = require('node:path'); const fs = require('node:fs'); const os = require('node:os'); const http = require('node:http'); const { execFileSync } = require('node:child_process'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src'); const DIST = path.join(__dirname, '..', 'dist');
@@ -26,12 +28,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // (Settings' shape — the buttons, auto per kind — as the modes the rules read.)
   const modes = (o = {}) => { const m = { ...M.SKIP_DEFAULTS.mode, ...(o.mode || {}) }; for (const k of ['intro', 'recap', 'outro', 'preview']) m[k] = o.auto?.[k] ? 'auto' : o.buttons === false ? 'off' : m[k]; return { mode: m }; };
   const P = (o = {}) => ({ controls: false, playing: true, scrubbing: false, prefs: modes(o) });
+  ok('numbers: «Undo skip» 4 s (Harbor\'s)', M.UNDO_MS === 4000);
   ok('numbers: shown 10 s; a button for every kind, no auto-skip, silences left alone by default', M.SKIP_SHOW_MS === 10000 && ['intro', 'recap', 'outro', 'preview', 'sponsor'].every((k) => M.SKIP_DEFAULTS.mode[k] === 'button') && M.SKIP_DEFAULTS.mode.silence === 'off');
   { const { S, go } = mk(); const v0 = S.tick(5, P()); const v1 = S.tick(10, P());
     ok('before the part: nothing; entering it: the button floats', v0.mode === 'none' && v1.mode === 'float' && v1.seg.kind === 'intro');
     let v; for (let i = 0; i < 9; i++) { go(1000); v = S.tick(11 + i, P()); } ok('9 s on: still floating, 90 % used', v.mode === 'float' && Math.abs(v.progress - 0.9) < 0.01, v);
-    go(1000); v = S.tick(21, P()); ok('10 s on: tucked — gone while the controls are hidden', v.mode === 'none' && v.seg === null, v);
-    go(500); v = S.tick(21.5, P({}) && { ...P(), controls: true }); ok('…shown, tucked, with the controls (still reachable inside the part)', v.mode === 'tucked' && v.seg.kind === 'intro', v);
+    go(1000); v = S.tick(21, P()); ok('10 s on: tucked (quiet) — still there with the controls hidden, while the part lasts', v.mode === 'tucked' && v.seg?.kind === 'intro', v);
+    S.dismiss(); go(500); v = S.tick(21.2, P()); ok('its X: gone while the controls are hidden', v.mode === 'none' && v.seg === null, v);
+    go(500); v = S.tick(21.5, { ...P(), controls: true }); ok('…shown, tucked, with the controls (still reachable inside the part)', v.mode === 'tucked' && v.seg.kind === 'intro', v);
     go(500); v = S.tick(100, { ...P(), controls: true }); ok('the part over: no button even with the controls', v.mode === 'none');
     go(500); v = S.tick(1300, P()); ok('a new part: afresh (floating, its count from zero)', v.mode === 'float' && v.progress < 0.1 && v.seg.kind === 'outro'); }
   { const { S, go } = mk(); S.tick(10, P()); for (let i = 0; i < 20; i++) { go(1000); S.tick(11 + i, { ...P(), controls: true }); } const v = S.tick(31, P());
@@ -40,7 +44,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   { const { S } = mk(); const p = P({ auto: { intro: true, recap: false, outro: false, preview: false } });
     const v = S.tick(10.2, p); ok('auto-skip: the intro skipped to its end', v.auto && v.auto.kind === 'intro' && v.auto.to === 100, v);
     ok('…once per part (back inside it: the button, no second skip)', !S.tick(20, p).auto && S.tick(20, p).mode === 'float');
-    const back = S.undo(v.auto.seg); ok('Undo → the part\'s start, and the part left alone', back === 10 && !S.tick(10.5, p).auto); }
+    const back = S.undo(v.auto.seg); ok('Undo → the part\'s start, and the part left alone', back === 10 && !S.tick(10.5, p).auto);
+    ok('Undo with where playback was → there', S.undo(v.auto.seg, 12.5) === 12.5); }
+  { const { S } = mk(); const p = P({ auto: { intro: true, recap: false, outro: false, preview: false } }); S.userSeek(30); S.tick(30, p);
+    const to = S.press(segs[0]).to; const back = S.undo(segs[0], 30); ok('pressed, then Undo → where it was pressed (30 s), never auto-skipped after', to === 100 && back === 30 && !S.tick(30.5, p).auto && !S.tick(31, p).auto); }
   { const { S } = mk(); const p = P({ auto: { intro: true, recap: false, outro: false, preview: false } });
     S.userSeek(40); ok('a seek into the part on purpose: never auto-skipped (the button still offered)', !S.tick(40, p).auto && S.tick(41, p).mode === 'float'); }
   { const { S } = mk(); const p = P({ auto: { intro: true, recap: false, outro: false, preview: false } });
@@ -109,6 +116,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const seek = (p, s) => p.evaluate((x) => { const v = document.querySelector('.kt-video'); v.currentTime = x; void v.play(); }, s);
   const visible = (p) => p.evaluate(() => { const b = document.querySelector('.kt-skipseg'); return !!b && !b.hidden && b.getBoundingClientRect().height > 0; });
   const rect = (p, sel) => p.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height }; }, sel);
+  // (The controls shown: on a computer by the mouse moved over the picture — its volume keys show a card of their own,
+  // not the controls (Harbor's) —; on a phone by the volume up and back down.)
+  const showControls = async (p, kind) => { if (kind === 'pc') { await p.mouse.move(600, 300); await p.mouse.move(640, 320); } else { await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowDown'); } };
   const apart = (a, b) => !a || !b || a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t;
 
   for (const [kind, lang] of [['pc', 'en'], ['pc', 'ar'], ['phone', 'en'], ['phone', 'ar']]) {
@@ -121,7 +131,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // (With the controls showing, and then hidden: never over them, never over the subtitle.)
     // (The controls shown by a key — the volume up and back down; «T», used here before, is the subtitles' own key now and
     // would take the line away.)
-    await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowDown'); await sleep(350);
+    await showControls(p, kind); await sleep(350);
     const withControls = { btn: await rect(p, '.kt-skipseg'), bar: await rect(p, '.kt-bottom'), cue: await rect(p, '.kt-subs:not(.top) .kt-cue'), hidden: await p.evaluate(() => document.querySelector('.kt-player').classList.contains('hide-ui')) };
     ok(`${tag}: controls shown: clear of them and of the subtitle`, !withControls.hidden && !!withControls.cue && apart(withControls.btn, withControls.bar) && apart(withControls.btn, withControls.cue), withControls);
     ok(`${tag}: tall enough to touch (≥ ${kind === 'pc' ? 40 : 48} px)`, withControls.btn && withControls.btn.h >= (kind === 'pc' ? 40 : 48), withControls.btn);
@@ -143,28 +153,40 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(`${tag}: the credits → «${ar ? 'تخطّي شارة النهاية' : 'Skip credits'}»`, cl === (ar ? 'تخطّي شارة النهاية' : 'Skip credits'), cl);
     await p.evaluate(() => { window.__padA = true; }); await sleep(400); await p.evaluate(() => { window.__padA = false; }); await sleep(400);
     const at2 = await now(p); ok(`${tag}: a gamepad's A → the credits' end (145 s)`, at2 >= 144.5 && at2 < 149, at2);
+    // («Undo skip» after a pressed skip: back to where it was pressed; not skipped by itself after.)
+    await seek(p, 8); await sleep(1200); const pressAt = await now(p);
+    if (kind === 'pc') { await p.evaluate(() => document.activeElement?.blur?.()); await p.keyboard.press('Enter'); } else await p.$eval('.kt-skipseg', (b) => b.click());
+    await sleep(500); const undoShown = await p.evaluate(() => { const u = document.querySelector('.kt-skipundo'); const r = u && !u.hidden ? u.getBoundingClientRect() : null; return r ? { text: u.textContent, h: r.height, l: r.left, r: innerWidth - r.right } : null; });
+    ok(`${tag}: a pressed skip → «${ar ? 'تراجع عن التخطّي' : 'Undo skip'}» at the end side, ≥ ${kind === 'pc' ? 40 : 48} px`, !!undoShown && undoShown.text === (ar ? 'تراجع عن التخطّي' : 'Undo skip') && undoShown.h >= (kind === 'pc' ? 40 : 48) && (ar ? undoShown.l < undoShown.r : undoShown.r < undoShown.l), undoShown);
+    await shot(p, `P07-undo-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`);
+    if (kind === 'pc') await p.keyboard.press('Shift+K'); else await p.$eval('.kt-skipundo', (b) => b.click());
+    await sleep(700); const ub = await now(p);
+    ok(`${tag}: ${kind === 'pc' ? 'Shift+K' : 'Undo skip'} → back where it was pressed (${pressAt.toFixed(1)} s), the button again, the pill gone`, ub >= pressAt - 0.5 && ub < pressAt + 2.5 && (await visible(p)) && (await p.$eval('.kt-skipundo', (u) => u.hidden)), ub);
     if (kind === 'pc' && lang === 'en') {
-      // (It tucks after 10 s with the controls hidden; the controls bring it back.)
+      // (After 10 s with the controls hidden it stays, quiet; its X puts it away; the controls bring it back.)
       await seek(p, 6); await sleep(1000); ok('pc en: in the intro again → shown', await visible(p));
-      await sleep(11500); const gone = !(await visible(p)) && (await p.evaluate(() => document.querySelector('.kt-player').classList.contains('hide-ui')));
-      ok('pc en: after ~10 s with the controls hidden it tucks away', gone);
-      await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowDown'); await sleep(400);
+      await sleep(11500); const still = (await visible(p)) && (await p.evaluate(() => document.querySelector('.kt-player').classList.contains('hide-ui'))) && (await p.$eval('.kt-skipseg', (b) => b.classList.contains('tucked')));
+      ok('pc en: after ~10 s with the controls hidden it stays (quiet) while the part lasts', still);
+      await p.$eval('.kt-skipseg-x', (b) => b.click()); await sleep(400);
+      ok('pc en: its X puts it away', !(await visible(p)));
+      await showControls(p, 'pc'); await sleep(400);
       ok('pc en: the controls shown → it is there, tucked into them', (await visible(p)) && (await p.$eval('.kt-skipseg', (b) => b.classList.contains('tucked'))));
+      await sleep(4500); ok('pc en: «Undo skip» gone after 4 s', await p.$eval('.kt-skipundo', (u) => u.hidden));
     }
     await ctx.close();
   }
-  // ---- auto-skip: the toast with Undo; no auto-skip after a deliberate seek
+  // ---- auto-skip: «Undo skip»; no auto-skip after a deliberate seek
   for (const [kind, lang] of [['pc', 'en'], ['phone', 'ar']]) {
     const tag = `${kind} ${lang}`; const ar = lang === 'ar';
     const { p, ctx } = await page(kind, lang, { playerSkip: { auto: { intro: true } } }); await play(p, false);
     await seek(p, 3.5); await sleep(2600);
-    const t1 = await p.$$eval('.toast', (es) => es.map((e) => e.innerText.replace(/\s+/g, ' ')));
+    const t1 = await p.$eval('.kt-skipundo', (u) => (u.hidden ? null : u.textContent)).catch(() => null);
     const at = await now(p);
     ok(`${tag}: auto-skip on for intros → played into the intro, skipped to 35 s`, at >= 34.5, at);
-    ok(`${tag}: the toast «${ar ? 'تُخطّيت المقدمة · تراجع' : 'Skipped the intro · Undo'}»`, t1.some((x) => (ar ? /تُخطّيت المقدمة/.test(x) && /تراجع/.test(x) : /Skipped the intro/.test(x) && /Undo/.test(x))), t1);
+    ok(`${tag}: «${ar ? 'تراجع عن التخطّي' : 'Undo skip'}» instead of a toast`, t1 === (ar ? 'تراجع عن التخطّي' : 'Undo skip') && !(await p.$('.toast')), t1);
     await shot(p, `P07-autoskip-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`);
-    await p.$eval('.toast .toast-act', (b) => b.click()); await sleep(1500); const back = await now(p);
-    ok(`${tag}: Undo → back at the intro's start, and not skipped again`, back >= 5 && back < 9, back);
+    await p.$eval('.kt-skipundo', (b) => b.click()); await sleep(1500); const back = await now(p);
+    ok(`${tag}: Undo → back where it was (the intro's start), and not skipped again`, back >= 5 && back < 9, back);
     ok(`${tag}: …the button offered there instead`, await visible(p));
     await ctx.close();
     const { p: q, ctx: c2 } = await page(kind, lang, { playerSkip: { auto: { intro: true } } }); await play(q, false);

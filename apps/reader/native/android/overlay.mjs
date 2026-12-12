@@ -1,6 +1,6 @@
 // Run after `npx cap add android`: adds the document intent filters (so the
 // app appears in "Open with" for EPUB/PDF/DOCX/…), the Arabic app name, the
-// PROCESS_TEXT plugin, ABI splits and release signing.
+// PROCESS_TEXT plugin and release signing (one APK for every processor: no ABI splits).
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
@@ -229,23 +229,16 @@ await fs.writeFile(path.join(app, 'src/main/res/layout/bridge_layout_main.xml'),
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
 `);
 
-// ABI splits + signing config read from environment variables set by CI.
+// Signing config read from environment variables set by CI. One APK for every processor (app-release.apk): the
+// release publishes only the universal one, so no ABI splits are built.
 const gradlePath = path.join(app, 'build.gradle');
 let gradle = await fs.readFile(gradlePath, 'utf8');
 // versionCode / versionName follow package.json so each release installs over the last.
 const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
 const [maj, min, pat] = pkg.version.split('.').map((n) => parseInt(n, 10) || 0);
 gradle = gradle.replace(/versionCode \d+/, `versionCode ${maj * 10000 + min * 100 + pat}`).replace(/versionName "[^"]*"/, `versionName "${pkg.version}"`);
-if (!gradle.includes('splits {')) {
+if (!gradle.includes('KR_KEYSTORE')) {
   gradle = gradle.replace(/android \{/, `android {
-    splits {
-        abi {
-            enable true
-            reset()
-            include 'arm64-v8a', 'armeabi-v7a', 'x86_64'
-            universalApk true
-        }
-    }
     signingConfigs {
         release {
             if (System.getenv("KR_KEYSTORE") != null) {

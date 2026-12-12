@@ -18,6 +18,7 @@ import { gifControls, engineLine } from './gifControls';
 import { DEFAULT_SPEC, specLook, fitSpec, outputsFor, subsFor, platform, probeOf, estimateFor, softNote, fastPossible, exportClips, keyframeFor, shaped, type ExportSpec, type ExportOutput } from './clipExport';
 import { GIF_MAX, type ClipShape, type ClipRes, type ClipQuality, type ClipSubsMode } from './clipPlan';
 import { timeLabel, type CaptureJob } from './job';
+import { mpvOnly } from '../ui/videoStill';
 import type { CueLite, GifMoment, ScanResult } from './types';
 
 const isPc = () => document.documentElement.classList.contains('pc');
@@ -40,7 +41,14 @@ export function editorPane(): HTMLElement & { dispose(): void } {
   const root = h('div', { class: `cap-ed ${pc ? 'pc' : 'phone'}`, 'data-platform': p }) as unknown as HTMLElement & { dispose(): void };
 
   /* ---- the viewer ---- */
-  const video = h('video', { class: 'cap-ed-video', playsinline: true, preload: 'auto', muted: false, crossorigin: 'anonymous' }) as HTMLVideoElement;
+  // (The picture: where video plays through mpv only (Android, Windows), mpv drawn in this box over the page
+  // (player/mpvBox.ts: a view over the web view on Android, mpv's child window over WebView2 on Windows; nothing of the
+  // page is drawn over the picture, the timeline and the tools are under it) — a stand-in until an episode is open, an
+  // mpv element per episode —; the browser build's and the dev shell's <video> elsewhere; frames drawn by ffmpeg when
+  // neither can play it.)
+  const viaMpv = p === 'android' || mpvOnly();
+  let video = (viaMpv ? Object.assign(h('div', { class: 'cap-ed-video', hidden: true }), { paused: true, currentTime: 0, duration: NaN, pause: () => undefined, play: () => Promise.resolve(), load: () => undefined })
+    : h('video', { class: 'cap-ed-video', playsinline: true, preload: 'auto', muted: false, crossorigin: 'anonymous' })) as HTMLVideoElement;
   const still = h('img', { class: 'cap-ed-still', alt: '', hidden: true }) as HTMLImageElement;
   const empty = h('div', { class: 'cap-ed-noep empty' }, h('div', { class: 'glyph' }, icon('film')), h('p', null, t('capEdNoEpisode')));
   const screen = h('div', { class: 'cap-ed-screen' }, video, still, empty);
@@ -252,18 +260,29 @@ export function editorPane(): HTMLElement & { dispose(): void } {
     empty.hidden = !!ep; video.hidden = !ep; still.hidden = true; drawEps(); drawLane(); drawList(); drawPanel(); paintHead();
     if (!ep) { video.removeAttribute('src'); return; }
     try { probe = await probeOf(ep.src); } catch { probe = null; } if (my !== gen) return;
-    const u = p === 'web' ? ep.src : await (await import('../player/files')).localFileUrl(ep.src).catch(() => null); if (my !== gen) return;
-    if (u) video.src = u; else useFrames();
+    if (viaMpv) {
+      // (mpv, opened paused in the box; mpv missing here: the frames only — never the web view's player.)
+      const M = await import('../player/mpv'); const here = await M.mpvAvailable().catch(() => false); if (my !== gen) return;
+      if (here) { const v = M.mpvVideo(ep.src, { box: true, paused: true }); v.classList.add('cap-ed-video'); video.removeAttribute('src'); video.replaceWith(v); video = v; wire(v); } else useFrames();
+    } else {
+      const u = p === 'web' ? ep.src : await (await import('../player/files')).localFileUrl(ep.src).catch(() => null); if (my !== gen) return;
+      if (u) video.src = u; else useFrames();
+    }
     drawLane(); drawList(); drawPanel(); paintHead();
     if (p !== 'web' || probe) void ensureScan();
   }
   const useFrames = () => { if (frameMode) return; frameMode = true; video.hidden = true; still.hidden = false; scanLine.textContent = t('capEdFramesOnly'); void drawStill(); };
-  video.addEventListener('error', () => { if (cur()) useFrames(); });
-  video.addEventListener('loadedmetadata', () => { drawLane(); paintHead(); });
   let raf = 0; const tick = () => { raf = 0; if (frameMode) return; tNow = video.currentTime; const s = selSeg(); if (loop && s && tNow >= s.b) { video.currentTime = s.a; tNow = s.a; } paintHead(); if (!video.paused) raf = requestAnimationFrame(tick); };
-  video.addEventListener('play', () => { playBtn.replaceChildren(icon('pause'), h('span', null, t('pause'))); if (!raf) raf = requestAnimationFrame(tick); });
-  video.addEventListener('pause', () => { playBtn.replaceChildren(icon('play'), h('span', null, t('play'))); tNow = video.currentTime; paintHead(); });
-  video.addEventListener('seeked', () => { if (!frameMode) { tNow = video.currentTime; paintHead(); } });
+  function wire(v: HTMLVideoElement): void {
+    v.addEventListener('error', () => { if (cur()) useFrames(); });
+    // (The player took mpv — it opened over the editor —: the frames from here on.)
+    v.addEventListener('kt-mpv-taken', () => { if (cur()) useFrames(); });
+    v.addEventListener('loadedmetadata', () => { drawLane(); paintHead(); });
+    v.addEventListener('play', () => { playBtn.replaceChildren(icon('pause'), h('span', null, t('pause'))); if (!raf) raf = requestAnimationFrame(tick); });
+    v.addEventListener('pause', () => { playBtn.replaceChildren(icon('play'), h('span', null, t('play'))); tNow = video.currentTime; paintHead(); });
+    v.addEventListener('seeked', () => { if (!frameMode) { tNow = video.currentTime; paintHead(); } });
+  }
+  if (!viaMpv) wire(video);
   offs.push(() => { if (raf) cancelAnimationFrame(raf); video.pause(); video.removeAttribute('src'); video.load(); if (stillUrl) URL.revokeObjectURL(stillUrl); });
   offs.push(onSegs((key) => { const ep = cur(); if (ep && segKey(ep.src) === key) { const before = new Set(segs.map((s) => s.id)); segs = fileSegs(ep.src); for (const s of segs) if (!before.has(s.id)) chosen.add(s.id); drawLane(); drawList(); drawPanel(); } }));
   offs.push(onEditorAsk(() => { const id = takeEditor(); if (id) void select(id); }));

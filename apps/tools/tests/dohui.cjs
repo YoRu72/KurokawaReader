@@ -41,8 +41,7 @@ const STATUS = `(() => { const ids = ['cloudflare','google','quad9','adguard','a
       };
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }) }, PluginHeaders: [] };
     }, [LANG, settings({}), STATUS]);
-    await p.goto(base + '#/settings'); await p.waitForSelector('#privacy'); await p.waitForTimeout(400);
-    if (await p.$('#privacy.collapsed')) { await p.click('#privacy h3'); await p.waitForTimeout(200); }
+    await p.goto(base + '#/settings/privacy'); await p.waitForSelector('#privacy'); await p.waitForTimeout(400);
     await p.locator('#privacy').scrollIntoViewIfNeeded(); await p.waitForSelector('#privacy .doh-hrow'); await p.waitForTimeout(300);
     const rows = await p.$$eval('#privacy .doh-hrow', (e) => e.map((r) => ({ id: r.dataset.id, cls: r.className, txt: r.innerText.replace(/\s+/g, ' ') })));
     check('every resolver listed with its health, in the order asked', rows.length === 9 && rows[0].id === 'cloudflare' && rows[8].id === 'google', rows.map((r) => r.id));

@@ -42,7 +42,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   check('All files access asked, then the download resumed', c.some((x) => x[0] === 'access' && x[1]) && c.some((x) => x[0] === 'resume' && x[1] === 't1') && !(await p.$('.sheet')));
   // A folder chosen in Settings that cannot be written: the app's folder kept instead.
   await p.evaluate(() => { window.__calls = []; }); await p.addInitScript(() => {});
-  await p.goto(`http://127.0.0.1:${port}/#/settings`); await p.waitForSelector('#downloads'); if (await p.$('#downloads.collapsed')) await p.click('#downloads h3');
+  await p.goto(`http://127.0.0.1:${port}/#/settings/downloads`); await p.waitForSelector('#downloads');
   await p.evaluate(() => { const pl = window.Capacitor.Plugins.KurokawaTools; pl.folderAccess = async (o) => ({ all: false, writable: false, defaultDir: '/storage/emulated/0/Download/Kurokawa' }); });
   await p.locator('#downloads .row', { hasText: lang === 'ar' ? 'مجلد التنزيل' : 'Download folder' }).first().locator('button').click(); await p.waitForSelector('.sheet .btn.tonal');
   await p.click('.sheet .btn.tonal'); await p.waitForTimeout(400);

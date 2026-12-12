@@ -1,12 +1,13 @@
 // Capture — the large view of a saved picture (the results' and the gallery's): ← → (and the keyboard's arrows on a
 // computer, a swipe on a phone) through the list, zoom (buttons, the wheel, a double tap), its details (where in the
 // episode, resolution, size), delete with a question first, its folder (a computer) or share (a phone).
-import { h, iconButton, openSheet } from '../ui/dom';
+import { h, icon, iconButton, openSheet } from '../ui/dom';
 import { t, formatBytes } from '../i18n';
 import { pushLayer } from '../ui/backstack';
 import { itemUrl, deleteItems, showFolder, shareItems, isWeb } from './ops';
 import { timeLabel } from './job';
 import type { ItemKind, LinkSource } from './library';
+import { mpvOnly, videoStill } from '../ui/videoStill';
 
 export interface ViewItem { path: string; name: string; kind: ItemKind; t?: number; end?: number; from?: LinkSource }
 const isPc = () => document.documentElement.classList.contains('pc');
@@ -24,9 +25,16 @@ export function confirmDelete(n: number): Promise<boolean> {
 export function openViewer(items: ViewItem[], start: number, o: { onGone?(path: string): void } = {}): () => void {
   let i = Math.max(0, Math.min(items.length - 1, start)); let zoom = 1; let px = 0, py = 0;
   const img = h('img', { class: 'cap-view-img', alt: '', draggable: false }) as HTMLImageElement;
-  // (A clip plays in place of the picture.)
-  const vid = h('video', { class: 'cap-view-img cap-view-vid', controls: true, playsinline: true, preload: 'metadata', hidden: true }) as HTMLVideoElement;
-  const stage = h('div', { class: 'cap-view-stage' }, img, vid);
+  // (A clip: where video goes through mpv only (Android, Windows), its still with a Play button — the clip then plays in the
+  // app's player, this view hidden under it and back when the player is left —; the browser build's <video> plays it here.)
+  const vid = mpvOnly() ? null : h('video', { class: 'cap-view-img cap-view-vid', controls: true, playsinline: true, preload: 'metadata', hidden: true }) as HTMLVideoElement;
+  const playClip = async () => {
+    const it = items[i]; const u = await itemUrl(it.path); if (!u || shut) return;
+    const back = () => { root.hidden = false; }; root.hidden = true;
+    try { const { openPlayer } = await import('../views/player'); await openPlayer(u, it.name, { localPath: it.path, after: back }); } finally { if (!document.querySelector('.kt-player')) back(); }
+  };
+  const playBtn = h('button', { type: 'button', class: 'cap-view-play', hidden: true, 'aria-label': t('play'), onclick: () => void playClip() }, icon('play'));
+  const stage = h('div', { class: 'cap-view-stage' }, img, ...(vid ? [vid] : [playBtn]));
   const title = h('b', { class: 'grow cap-view-name', dir: 'auto' }); const count = h('span', { class: 'cap-view-count', dir: 'ltr' });
   const details = h('p', { class: 'cap-view-details', dir: 'auto' });
   const rtl = () => document.documentElement.dir === 'rtl';
@@ -45,7 +53,8 @@ export function openViewer(items: ViewItem[], start: number, o: { onGone?(path: 
     const it = items[i]; const my = ++seq; zoom = 1; px = 0; py = 0; paintZoom();
     title.textContent = it.name; count.textContent = `${i + 1} / ${items.length}`; prev.disabled = i <= 0; next.disabled = i >= items.length - 1;
     const u = await itemUrl(it.path); if (my !== seq) return; const clip = it.kind === 'clip';
-    img.hidden = clip; vid.hidden = !clip; if (clip) { img.removeAttribute('src'); vid.src = u ?? ''; } else { vid.pause(); vid.removeAttribute('src'); img.src = u ?? ''; }
+    if (vid) { img.hidden = clip; vid.hidden = !clip; if (clip) { img.removeAttribute('src'); vid.src = u ?? ''; } else { vid.pause(); vid.removeAttribute('src'); img.src = u ?? ''; } }
+    else { playBtn.hidden = !clip; if (clip) { img.removeAttribute('src'); const s = await videoStill(it.path, 1280); if (my !== seq) return; img.src = s ?? ''; } else img.src = u ?? ''; }
     const parts: string[] = []; if (it.t !== undefined) parts.push(t('capAtTime', { time: timeLabel(it.t) }));
     // (A picture from a link: its post — the author, the link, the post's words.)
     if (it.from) { if (it.from.author) parts.push(t('lkByAuthor', { name: it.from.author })); parts.push(t('lkFromLink', { link: it.from.link })); if (it.from.text) parts.push(it.from.text.slice(0, 200)); }
@@ -60,14 +69,14 @@ export function openViewer(items: ViewItem[], start: number, o: { onGone?(path: 
   const go = (d: number) => { const j = i + d; if (j < 0 || j >= items.length) return; i = j; void show(); };
   const remove = async () => { const it = items[i]; if (!(await confirmDelete(1))) return; await deleteItems([it.path]); o.onGone?.(it.path); items.splice(i, 1); if (!items.length) { close(); return; } i = Math.min(i, items.length - 1); void show(); };
   const onKey = (e: KeyboardEvent) => {
-    if (document.querySelectorAll('.sheet').length) return;
+    if (root.hidden || document.querySelectorAll('.sheet').length) return;
     const back = rtl() ? 'ArrowRight' : 'ArrowLeft', fwd = rtl() ? 'ArrowLeft' : 'ArrowRight';
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } else if (e.key === back) { e.preventDefault(); go(-1); } else if (e.key === fwd) { e.preventDefault(); go(1); }
     else if (e.key === '+' || e.key === '=') setZoom(zoom * 2); else if (e.key === '-') setZoom(zoom / 2); else if (e.key === 'Delete') void remove();
   };
   // (A swipe changes the picture when not zoomed; zoomed, a drag moves it. A double tap or double click zooms.)
   let sx = 0, sy = 0, down = false, bx = 0, by = 0;
-  stage.addEventListener('pointerdown', (e) => { down = true; sx = e.clientX; sy = e.clientY; bx = px; by = py; try { stage.setPointerCapture?.(e.pointerId); } catch { /* a pointer the browser no longer has */ } });
+  stage.addEventListener('pointerdown', (e) => { if (playBtn.contains(e.target as Node)) return; down = true; sx = e.clientX; sy = e.clientY; bx = px; by = py; try { stage.setPointerCapture?.(e.pointerId); } catch { /* a pointer the browser no longer has */ } });
   stage.addEventListener('pointermove', (e) => { if (!down || zoom <= 1) return; px = bx + (e.clientX - sx); py = by + (e.clientY - sy); paintZoom(); });
   stage.addEventListener('pointerup', (e) => { if (!down) return; down = false; const dx = e.clientX - sx, dy = e.clientY - sy; if (zoom <= 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go((dx < 0) !== rtl() ? 1 : -1); });
   stage.addEventListener('dblclick', () => setZoom(zoom > 1 ? 1 : 2));
@@ -75,7 +84,7 @@ export function openViewer(items: ViewItem[], start: number, o: { onGone?(path: 
   const unLayer = pushLayer({ kind: 'overlay', back: () => { close(); return true; }, on: () => root.isConnected, name: 'capture viewer' });
   window.addEventListener('keydown', onKey, true);
   let shut = false;
-  function close(): void { if (shut) return; shut = true; vid.pause(); vid.removeAttribute('src'); window.removeEventListener('keydown', onKey, true); unLayer(); root.remove(); }
+  function close(): void { if (shut) return; shut = true; vid?.pause(); vid?.removeAttribute('src'); window.removeEventListener('keydown', onKey, true); unLayer(); root.remove(); }
   document.body.append(root); void show(); setTimeout(() => (isPc() ? next : root).focus?.(), 30);
   return close;
 }

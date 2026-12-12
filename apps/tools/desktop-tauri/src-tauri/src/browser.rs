@@ -517,7 +517,14 @@ pub fn open(app: &AppHandle, url: &str) -> Result<(), String> {
     }
     keep_profile(app);
     let win = new_win("browse");
-    let external = match u.parse() {
+    // (Where the web view's own answers are watched, the window opens blank and goes to the page once the watch is on:
+    // a page that loads before it would have its media unseen — mediawatch.rs. location.replace: no blank in its history.)
+    if u.parse::<tauri::Url>().is_err() {
+        return Err("Bad address".to_string());
+    }
+    let watched = crate::mediawatch::watch_built();
+    let first = if watched { "about:blank" } else { u.as_str() };
+    let external = match first.parse() {
         Ok(x) => tauri::WebviewUrl::External(x),
         Err(_) => return Err("Bad address".to_string()),
     };
@@ -550,6 +557,11 @@ pub fn open(app: &AppHandle, url: &str) -> Result<(), String> {
     }
     // (The hybrid: its answers' content types watched where the web view tells them — mediawatch.rs.)
     crate::mediawatch::attach(app, &win.label);
+    if watched {
+        if let Some(w) = app.get_webview_window(&win.label) {
+            let _ = w.eval(&format!("location.replace({});", js_str(&u)));
+        }
+    }
     Ok(())
 }
 

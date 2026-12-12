@@ -3,6 +3,7 @@ import type { Strings } from './en';
 
 export const zh: Partial<Strings> = {
   appName: '黑川阅读器',
+  rangeUnread: '无法识别: {parts}',
 
   library: '书库', importBooks: '添加图书', images: '图片', settings: '设置', back: '返回', close: '关闭', cancel: '取消', done: '完成', delete: '删除', open: '打开', openTogether: '一起阅读', select: '选择', selectAll: '全选', selectNone: '取消全选', shareFile: '分享文件', selectedCount: '已选 {n} 项', more: '更多', cropMargins: '裁掉页边', cropMarginsOff: '显示整页（取消裁剪）', cropMarginsHint: '从页面图像中找出印刷区域，只显示这一部分，让文字填满屏幕；整本书使用同一宽度，不会晃动。', hideQuotes: '隐藏每日一句', showQuote: '在书库页显示我高亮中的一句', readInOrder: '按顺序阅读', readInOrderHint: '这些书将依次阅读：一本读完后，继续滚动即打开下一本。排好顺序后开始。随时可在阅读器菜单中更改或停止。', startReading: '开始阅读', orderKept: '已保存阅读顺序', orderCleared: '已取消阅读顺序', stopOrder: '停止按顺序阅读', nextInOrder: '下一本', remove: '移除', itemsPerRow: '每行数量', autoFit: '自动', speedReading: '速读', speedWpm: '每分钟词数', wpm: '词/分', pause: '暂停', nextVolume: '下一卷', volumeOf: '共 {total} 卷，第 {n} 卷', readingRuler: '阅读标尺', readingRulerHint: '几行高的清晰条带跟随鼠标或最后一次点按，其余部分略微变暗。', customCss: '自定义 CSS', customCssHint: '像 Moon+ 一样为书籍正文添加自己的样式（p、h1、blockquote、img…）。规则只作用于正文。', backToPlace: '回到原来的位置', updateReady: '更新已下载 — 退出时安装', restartNow: '立即重启', updateChannel: '更新', channelStable: '稳定版', channelBeta: '测试版（含预发布）', updateEvery: '检查', everyLaunch: '每次启动', everyDay: '每天', everyWeek: '每周', updateAutoDownload: '在后台下载更新并在退出时安装', updateAutoDownloadHint: '只获取变化的部分（几 MB）。准备好后会提示重启，否则在下次关闭应用时安装。', noteOnPage: '在此页添加备注…', tapWhereNote: '点按页面上要放置备注的位置',
 
@@ -14,7 +15,7 @@ export const zh: Partial<Strings> = {
 
   copySelected: '复制', copied: '已复制', searchSelected: '搜索', defineSelected: '释义', translateSelected: '翻译', highlight: '高亮', highlights: '高亮', noHighlights: '还没有高亮', speakSelected: '朗读', define: '释义', translate: '翻译', translateTo: '翻译为', translating: '正在翻译…', lookingUp: '正在查询…', offlineService: '需要联网。阅读器本身可完全离线使用，释义和翻译会在联网时从网络获取。', noDefinition: '未找到释义。', openInDictionary: '在词典中打开', openInTranslator: '在翻译器中打开', serviceFailed: '无法连接到服务。',
 
-  theme: '主题', themeDark: '深色', themeBlack: '纯黑', themeSepia: '复古', themeLight: '浅色', themePaper: '纸张', latinFont: '西文字体', arabicFont: '阿拉伯文字体', fontPublisher: '出版方', fontSystemSerif: '系统衬线体', fontSystemSans: '系统无衬线体', fontSize: '字号', lineHeight: '行距', paragraphSpacing: '段距', pageWidth: '正文宽度', margins: '边距', textAlign: '对齐', alignStart: '行首对齐', alignJustify: '两端对齐', alignCenter: '居中', publisherStyles: '使用出版方样式', dimImages: '深色主题下调暗图片', resetDefaults: '恢复默认', wordSpacing: '词距', letterSpacing: '字距',
+  theme: '主题', themeDark: '深色', themeBlack: '纯黑', themeSepia: '复古', themeLight: '浅色', themePaper: '纸张', latinFont: '西文字体', arabicFont: '阿拉伯文字体', fontPublisher: '出版方', fontSystemSerif: '系统衬线体', fontClassic: '经典', fontSystemSans: '系统无衬线体', fontSize: '字号', lineHeight: '行距', paragraphSpacing: '段距', pageWidth: '正文宽度', margins: '边距', textAlign: '对齐', alignStart: '行首对齐', alignJustify: '两端对齐', alignCenter: '居中', publisherStyles: '使用出版方样式', dimImages: '深色主题下调暗图片', resetDefaults: '恢复默认', wordSpacing: '词距', letterSpacing: '字距',
   bookSizes: '书中自带的字号与粗体', bookSizesHint: '按书中的设定显示大标题、粗体、斜体和大号首字母，并以你选的字号为基准。',
   chapterTitles: '章节标题', chapterTitlesCenter: '居中', chapterTitlesStart: '行首', chapterTitlesBook: '按书中设定',
   hideChapterWord: '隐藏“第N章”字样', hideChapterWordHint: '“第1章：归来”显示为“归来”；只有“第1章”的标题保持不变。',
@@ -1108,4 +1109,10 @@ export const zh: Partial<Strings> = {
   repoErrTimeout: "仓库未能及时响应。",
   repoErrBlocked: "仓库所在网站拒绝了请求。",
   repoErrFailed: "无法获取仓库列表。",
+  fontExtrasHint: "带下载标记的字体在首次选择时下载，之后保存在本设备上。",
+  fontExtrasKept: "已下载的字体",
+  fontExtraGet: "{name}：下载（{size}）并使用",
+  fontExtraGetting: "{name}：正在下载…",
+  fontExtraFailed: "无法下载该字体（是否离线？）。正文保持原来的字体。",
+  fontExtraRemove: "从本设备删除 {name}",
 };

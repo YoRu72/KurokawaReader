@@ -76,7 +76,7 @@ const MODS = { A: mod('A'), B: mod('B') };
   const page = async () => { await p.goto(`${BASE}/#/anime/6161`); await p.waitForSelector('.ep-row[data-ep="1"] button[data-icon="play"]', { timeout: 15000 }); };
   const play = async (e) => { await clear(); await p.click(`.ep-row[data-ep="${e}"] button[data-icon="play"]`); await p.waitForSelector('.kt-player video.kt-video'); };
   const closePlayer = async () => { await clear(); await p.click('.kt-top button[data-icon="back"]'); await p.waitForSelector('.kt-player', { state: 'detached' }); };
-  const settings = async () => { await p.goto(`${BASE}/#/settings`); await p.waitForSelector('#sublangs h3', { timeout: 15000 }); if (!(await p.$('#sublangs .sub-auto-on:visible'))) await p.click('#sublangs h3'); await p.waitForSelector('.sub-settings .sub-auto-on', { timeout: 15000 }); await p.evaluate(() => document.querySelector('.sub-settings')?.scrollIntoView({ block: 'start' })); };
+  const settings = async () => { await p.goto(`${BASE}/#/settings/sublangs`); await p.waitForSelector('#sublangs', { timeout: 15000 }); await p.waitForSelector('.sub-settings .sub-auto-on', { timeout: 15000 }); await p.evaluate(() => document.querySelector('.sub-settings')?.scrollIntoView({ block: 'start' })); };
   const reload = async () => { await p.reload(); };
   const toastText = (ms = 9000) => p.waitForSelector('.toast.with-action', { timeout: ms }).then((e) => e.textContent(), () => '');
 

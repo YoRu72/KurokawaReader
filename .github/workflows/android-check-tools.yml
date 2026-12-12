@@ -14,6 +14,8 @@ on:
 jobs:
   compile:
     runs-on: ubuntu-latest
+    # (A newer push of the branch cancels this check of the older one; a Preflight run calling it is its own group.)
+    concurrency: { group: 'android-tools-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}', cancel-in-progress: true }
     timeout-minutes: 40
     defaults: { run: { working-directory: apps/tools } }
     steps:
@@ -45,7 +47,7 @@ jobs:
           cd android && sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties && sed -i '/^org.gradle.jvmargs=/d' gradle.properties && echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g' >> gradle.properties && chmod +x gradlew && (./gradlew --version >/dev/null 2>&1 || ./gradlew --version >/dev/null 2>&1 || true) && ./gradlew assembleRelease --no-daemon 2>&1 | tee $RUNNER_TEMP/build.log | grep -vE "^\s*$" | tail -n 150
           ls -la app/build/outputs/apk/release/ | awk '{print $5, $9}'
       - name: Packs and APK contents (the Python pack carries yt-dlp; the APK no yt-dlp, no Picnic tables)
-        run: python3 scripts/packs.py $RUNNER_TEMP/packs > /dev/null && python3 scripts/checksize.py $RUNNER_TEMP/packs "$(ls android/app/build/outputs/apk/release/*arm64*.apk | head -1)"
+        run: python3 scripts/packs.py $RUNNER_TEMP/packs > /dev/null && python3 scripts/checksize.py $RUNNER_TEMP/packs "$(ls android/app/build/outputs/apk/release/app-release*.apk | head -1)"
       - name: Report failure
         if: failure()
         env: { GH_TOKEN: "${{ github.token }}" }

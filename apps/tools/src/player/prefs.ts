@@ -1,13 +1,18 @@
 import { pk } from '../library/profiles';
+import { foldLegacy } from './subPrefs';
 // The player's own preferences and per-video memory (position, chosen subtitle, speed, zoom, bookmarks), kept
 // apart from the app's settings; the keys are other players' ideas in the app's words.
 export type TapAction = 'seek' | 'playpause' | 'none' | 'chapter';
+/** The seek steps a computer's seek buttons offer (s). */
+export const SEEK_STEP_OPTIONS = [1, 3, 5, 10, 15, 30, 60, 90] as const;
 export type EqBands = [number, number, number, number, number, number, number, number, number, number];
 export interface PlayerPrefs {
   doubleTapSeek: number; swipeSeek: boolean; swipeVolume: boolean; swipeBrightness: boolean; longPressSpeed: number; pinchZoom: boolean;
-  speedPresets: number[]; defaultSpeed: number; pitchCorrection: boolean; volumeBoost: number;
-  subSize: number; subColor: string; subBackground: 'none' | 'shadow' | 'box'; subPos: number; /** (PLY2) Subtitles shown at once: 1 or 2 (mpv's sid + secondary-sid). */ subsAtOnce: 1 | 2; subFont: string; /** (0.26.7) The Arabic placeholder font fetched by the app when missing (placeholderFont.ts). */ subFontAutoGet: boolean; /** The main font in styled (ASS) subtitles too. */ subFontAss: boolean; /** Subtitles from the voice: the speech-to-text service, its key, the spoken language; and the language to translate them into ('' none). */ voice: import('./voiceSubs').VoiceConfig; voiceTo: string; subBold: boolean; subCodepage: string; subAssOverride: boolean; subDelay: number;
-  resume: 'always' | 'ask' | 'never'; watchedAt: number; markWatched: boolean; autoplayNext: boolean; keepScreenOn: boolean; orientation: 'auto' | 'landscape' | 'sensor'; /** (Phones) the player's full screen follows the phone's turn; the button's picks the video's shape. */ autoRotateFull: boolean;
+  speedPresets: number[]; defaultSpeed: number;
+  /** A computer's speed menu: the speeds and sleep minutes added to its lists; the wheel over its button changes the speed. */
+  pcSpeeds: number[]; pcSleepMins: number[]; pcSpeedWheel: boolean; pitchCorrection: boolean; volumeBoost: number;
+  subSize: number; subColor: string; subBackground: 'none' | 'shadow' | 'box'; subPos: number; subFont: string; /** (0.26.7) The Arabic placeholder font fetched by the app when missing (placeholderFont.ts). */ subFontAutoGet: boolean; /** Subtitles never drawn in a font installed on the device (any script): a missing or system-only font goes to the chosen font, the placeholder, then the app's own (off unless turned on). */ subNoSystemFonts: boolean; /** Subtitles from the voice: the speech-to-text service, its key, the spoken language; and the language to translate them into ('' none). */ voice: import('./voiceSubs').VoiceConfig; voiceTo: string; subBold: boolean; subCodepage: string; subDelay: number;
+  resume: 'always' | 'ask' | 'never'; watchedAt: number; markWatched: boolean; autoplayNext: boolean; keepScreenOn: boolean; orientation: 'auto' | 'landscape' | 'sensor' | 'video'; /** (Phones) the player's full screen follows the phone's turn; the button's picks the video's shape. */ autoRotateFull: boolean;
   aspect: 'fit' | 'fill' | 'stretch' | '16:9' | '4:3' | '21:9';
   sleepTimer: number;
   /** another player's extras: a skip button's amount, skipping openings/endings (the skip-times service, chapters), the picture's filters, the ambient glow, the remaining time, the double-tap zones' width (%), shuffle. */
@@ -16,11 +21,13 @@ export interface PlayerPrefs {
   skipSponsor: 'off' | 'button' | 'auto'; skipSilence: boolean; heatmap: boolean; filters: { brightness: number; contrast: number; saturation: number; hue: number; gamma: number; sharpness: number; temperature: number }; ambient: boolean; showRemaining: boolean; doubleTapArea: number; shuffle: boolean;
   /** Gestures (another player's): what a double tap does on each side and in the middle, the sides swapped (volume on
    *  the left), how far a swipe seeks, a swipe while holding for speed changing it, the held speed remembered. */
-  tapLeft: TapAction; tapCentre: TapAction; tapRight: TapAction; swapSides: boolean; swipeSensitivity: number; holdSwipeSpeed: boolean; rememberHoldSpeed: boolean;
+  tapLeft: TapAction; tapCentre: TapAction; tapRight: TapAction; swapSides: boolean; swipeSensitivity: number; holdSwipeSpeed: boolean; rememberHoldSpeed: boolean; /** (A9) «Swipe up to lock» shown this many times (3 at most). */ speedLockHints: number; /** (A9) Four fingers tapped together open More. */ fourFingerMore: boolean;
   /** Controls: how long they stay, the seek bar's previews, a clock on top, the seek time shown while seeking. */
-  controlsTimeout: number; seekPreview: boolean; /** A phone: seek previews made on battery too (else only while charging). */ seekPreviewBattery: boolean; showClock: boolean;
+  controlsTimeout: number; /** A computer: a play or pause by key shows the bars (else they stay hidden). */ keyboardPauseShowsControls: boolean; /** A computer: the seek buttons' steps (s) — back, forward —, the short and the long one (their menu, the keys). */ seekStepBack: number; seekStepFwd: number; seekStepShort: number; seekStepLong: number; seekPreview: boolean; /** A phone: seek previews made on battery too (else only while charging). */ seekPreviewBattery: boolean; showClock: boolean;
   /** The floating A|B marker (Capture's segments): auto = shown on a computer, hidden on a phone until switched on. */
   abMarker?: 'auto' | 'on' | 'off';
+  /** The «Frames and A/B» tool: what a tap opens (the last chosen); the old A/B button kept on the bar beside it. */
+  fabMode?: 'both' | 'frames' | 'ab'; abSeparate?: boolean;
   /** another player's layout: the buttons on the bar, in their order (the rest in the tools menu). */
   bar: string[];
   /** Appearance (another player's page): the accent colour (empty: the app's), the seek bar's look, how dark the controls' shade is, the title shown, the chapter marks on the bar, the controls' size. */
@@ -30,9 +37,24 @@ export interface PlayerPrefs {
   hwdec: 'hw' | 'hwfirst' | 'hwcopy' | 'sw' | 'direct'; deband: boolean; gpuNext: boolean;
   /** Decoding (mpvOptions.ts): a decode failure tried again once in software; styled subtitles drawn plain by mpv, at
    *  the video's resolution, scaled with the window; 10-bit pictures turned 8-bit; the screen's rate matched. */
-  decodeRetrySw: boolean; mpvAssPlain: boolean; mpvAssRes: 'screen' | 'video'; mpvAssScale: boolean; yuv420p: boolean; matchRefresh: boolean;
+  decodeRetrySw: boolean; mpvAssRes: 'screen' | 'video'; mpvAssScale: boolean; yuv420p: boolean; matchRefresh: boolean;
+  /** (A computer's mpv) HDR mapped to SDR; the panel (OLED: the deepest blacks when mapped); Windows: NVIDIA RTX Video
+   *  HDR and Super Resolution, the line-free present mode. */
+  hdrToSdr: boolean; displayPanel: 'auto' | 'oled' | 'lcd'; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; /** (Windows) the display switched to HDR for an HDR video, back after (never with HDR-to-SDR). */ hdrDisplay: boolean; /** (Windows) mpv in a window of its own on a chosen screen (its id; '' : the main window's), the player its remote. */ mpvSeparate: boolean; mpvMonitor: string;
+  /** (A computer's mpv) the sound output by mpv's name for it ('': the system's own). */
+  audioDevice: string;
+  /** (A computer's mpv) the playback cache in a folder of the reader's choosing ('': the app's cache). */
+  mpvCacheDir: string;
+  /** (A computer's mpv) the picture's processing (scalers, debanding), the HDR curve ('' : mpv's own), SDR made brighter on an HDR screen. */
+  /** (A computer's mpv) Anime4K (its mode, its tier, anime only) and the catalogue's shaders (shaderCatalog.ts), on or off with their variant. */
+  /** (A computer's mpv) SVP motion smoothing (svp.ts): on, the VapourSynth script the shell wrote, where it applies, the rate. */
+  svp: boolean; svpVpy: string; svpScope: 'all' | 'anime' | 'non-anime'; svpTarget: 'double' | '48' | '60' | 'display';
+  anime4k: boolean; anime4kMode: 'A' | 'B' | 'C' | 'AA' | 'BB' | 'CA'; anime4kTier: 'hq' | 'fast'; anime4kAnimeOnly: boolean; shaders: Record<string, { on?: boolean; variant?: string }>;
+  /** (A computer's mpv) the renderer (the newer one, or the compatible one for a card that has trouble with it); frames made between frames. */
+  pcRenderer: 'gpu-next' | 'gpu'; motionInterp: boolean;
+  mpvQuality: 'performance' | 'balanced' | 'quality'; toneMapping: '' | 'bt.2390' | 'hable' | 'mobius' | 'reinhard' | 'spline'; sdrBoost: boolean;
   /** Audio: the preferred languages (two-letter codes, in order), the channels (as the file has them, or down to stereo). */
-  audioLangs: string[]; audioChannels: 'auto' | 'stereo';
+  audioLangs: string[]; /** The title's original language before the list (originalAudio.ts; off unless turned on). */ audioOriginal: boolean; audioChannels: 'auto' | 'stereo';
   /** Subtitles fetched by themselves when the video has none in the preferred languages (the Subtitles add-on). */
   autoSubs: boolean;
   /** Saved frames carry the subtitle on screen (drawn in the player's style). */
@@ -50,9 +72,12 @@ export interface PlayerPrefs {
   pipOnLeave: boolean;
   /** The tools an update put on the bar once (each only once, so a tool taken off stays off). */
   barAdded?: string[];
+  /** (A5) The phone's button row made the other player's: the aspect, the camera and the floating window left it for the tools grid, once. */
+  /** «Never use system fonts for subtitles» turned off once (mpv's font provider «auto»), so a font a styled subtitle names may come from the system; the default font stays the app's. */
+  sysFontsOnce?: boolean;
   /** Subtitles (other players'): italic, outline colour and width, background opacity, the second track's
    *  position and size, timing stretched (a 25 fps file on a 23.976 video), the line direction kept left-to-right. */
-  subItalic: boolean; subOutline: string; subOutlineWidth: number; subBgOpacity: number; sub2Pos: number; sub2Size: number; subSpeed: number; subForceLtr: boolean;
+  subItalic: boolean; subOutline: string; subOutlineWidth: number; subBgOpacity: number; subSpeed: number; /** The subtitle file's frame rate (subFps.ts): 'default', 'auto' or a rate. */ subFps: string; subForceLtr: boolean;
   /** Audio (another player's): a 10-band equaliser and its preamp, a preset's name, loudness evened out (night mode), mono,
    *  left/right balance, the sound delayed against the picture. */
   eqOn: boolean; eq: EqBands; eqPreamp: number; eqPreset: string; /** The sound preset (audioPreset.ts). */ audioPreset: import('./audioPreset').AudioPreset; normalize: boolean; mono: boolean; balance: number; audioDelay: number;
@@ -63,7 +88,12 @@ export interface PlayerPrefs {
   /** another player's layout groups: the tools on the top bar's end (besides the bottom bar's `bar`), and the extra ones shown only upright (portrait). */
   topTools: string[]; portraitTools: string[]; seekBelowButtons: boolean;
   /** Gestures: what one tap does; panning the picture when zoomed; a swipe up or down on the subtitle for the next or previous line. */
-  singleTap: 'controls' | 'playpause'; panZoomed: boolean; subtitleSwipe: boolean;
+  singleTap: 'controls' | 'playpause'; panZoomed: boolean; subtitleSwipe: boolean; reverseDoubleTap: boolean;
+  /** A computer: what a click on the picture does (a double click is full screen either way). */
+  pcClick: 'playpause' | 'controls';
+  /** Recovery & stats: a picture that stays black (sound, no size) and a load that never starts asked again
+   *  (recovery.ts); the playback stats shown as each video opens. */
+  recoverBlack: boolean; recoverStuck: boolean; statsAtOpen: boolean;
   /** Playback: the aspect remembered per video; a video opened from a folder gets its folder's videos as the queue; the system bars (immersive); fewer animations; glass controls; the player always dark. */
   rememberAspect: boolean; autoQueueFolder: boolean; immersive: 'both' | 'status' | 'none'; reduceMotion: boolean; glassControls: boolean; alwaysDark: boolean;
   /** Decoder: extra mpv options, one «key=value» a line (an mpv.conf of the reader's own), applied when a video opens. */
@@ -72,17 +102,17 @@ export interface PlayerPrefs {
 export const DEFAULT_FILTERS: PlayerPrefs['filters'] = { brightness: 100, contrast: 100, saturation: 100, hue: 0, gamma: 100, sharpness: 0, temperature: 0 };
 export const DEFAULT_PREFS: PlayerPrefs = {
   doubleTapSeek: 10, swipeSeek: true, swipeVolume: true, swipeBrightness: true, longPressSpeed: 2, pinchZoom: true,
-  speedPresets: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4], defaultSpeed: 1, pitchCorrection: true, volumeBoost: 100,
-  subSize: 100, subColor: '#ffffff', subBackground: 'shadow', subPos: 100, subsAtOnce: 2, subFont: '', subFontAutoGet: true, subFontAss: false, voice: { provider: 'groq', key: '', base: '', model: '', lang: 'auto' }, voiceTo: '', subBold: false, subCodepage: '', subAssOverride: false, subDelay: 0,
+  speedPresets: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4], defaultSpeed: 1, pcSpeeds: [], pcSleepMins: [], pcSpeedWheel: true, pitchCorrection: true, volumeBoost: 100,
+  subSize: 100, subColor: '#ffffff', subBackground: 'shadow', subPos: 100, subFont: '', subFontAutoGet: true, subNoSystemFonts: false, voice: { provider: 'groq', key: '', base: '', model: '', lang: 'auto' }, voiceTo: '', subBold: false, subCodepage: '', subDelay: 0,
   resume: 'always', watchedAt: 90, markWatched: true, autoplayNext: true, keepScreenOn: true, orientation: 'auto', autoRotateFull: true,
   aspect: 'fit', sleepTimer: 0,
   skipAmount: 85, autoSkip: 'button', skipSponsor: 'button', skipSilence: false, heatmap: true, filters: { ...DEFAULT_FILTERS }, ambient: false, showRemaining: false, doubleTapArea: 35, shuffle: false,
-  tapLeft: 'seek', tapCentre: 'playpause', tapRight: 'seek', swapSides: false, swipeSensitivity: 100, holdSwipeSpeed: true, rememberHoldSpeed: false,
-  controlsTimeout: 3.5, seekPreview: true, seekPreviewBattery: false, showClock: false,
-  bar: ['skip', 'speed', 'ab', 'cut', 'aspect', 'shot', 'frames', 'rotation', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, audioLangs: [], audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
+  tapLeft: 'seek', tapCentre: 'playpause', tapRight: 'seek', reverseDoubleTap: false, swapSides: false, swipeSensitivity: 100, holdSwipeSpeed: true, rememberHoldSpeed: false, speedLockHints: 0, fourFingerMore: true,
+  controlsTimeout: 3.5, keyboardPauseShowsControls: true, seekStepBack: 10, seekStepFwd: 10, seekStepShort: 3, seekStepLong: 60, seekPreview: true, seekPreviewBattery: false, showClock: false,
+  bar: ['skip', 'speed', 'frames', 'cut', 'aspect', 'shot', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, hdrDisplay: false, mpvSeparate: false, mpvMonitor: '', audioDevice: '', mpvCacheDir: '', pcRenderer: 'gpu-next', motionInterp: false, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false, svp: false, svpVpy: '', svpScope: 'all', svpTarget: 'double', anime4k: false, anime4kMode: 'A', anime4kTier: 'hq', anime4kAnimeOnly: true, shaders: {}, audioLangs: [], audioOriginal: false, audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
   repeat: 'off', closeAtEnd: false, rememberBrightness: false, brightness: 1, backgroundPlay: true, pipOnLeave: true,
-  topTools: ['chapters'], shotOpens: 'sheet', portraitTools: [], seekBelowButtons: false, singleTap: 'controls', panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
-  subItalic: false, subOutline: '#000000', subOutlineWidth: 2, subBgOpacity: 60, sub2Pos: 10, sub2Size: 85, subSpeed: 1, subForceLtr: false,
+  topTools: ['chapters'], shotOpens: 'sheet', portraitTools: [], seekBelowButtons: false, singleTap: 'controls', pcClick: 'playpause', recoverBlack: true, recoverStuck: true, statsAtOpen: false, panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
+  subItalic: false, subOutline: '#000000', subOutlineWidth: 2, subBgOpacity: 60, subSpeed: 1, subFps: 'default', subForceLtr: false,
   eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', audioPreset: 'normal', normalize: false, mono: false, balance: 0, audioDelay: 0,
   rotate: 0, flipH: false, flipV: false, crop: '', filterPreset: '',
   customButtons: [],
@@ -90,11 +120,20 @@ export const DEFAULT_PREFS: PlayerPrefs = {
 const KEY = 'kt.player'; const MEM = (): string => pk('kt.player.memory');
 // (Tools an update puts on the bar, once each.)
 const NEW_ON_BAR = ['frames', 'rotation', 'pip'];
+// (Frames and A/B became one tool: the A/B button left the bar once — «Separate A/B button» puts it back.)
+const MERGED_AB = 'fab';
 let prefs: PlayerPrefs = load();
 function load(): PlayerPrefs {
   try {
     const p = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<PlayerPrefs>;
-    if (p.bar) { const had = p.barAdded ?? []; for (const id of NEW_ON_BAR) if (!had.includes(id) && !p.bar.includes(id)) p.bar = [...p.bar, id]; p.barAdded = [...new Set([...had, ...NEW_ON_BAR])]; }
+    if (p.bar) { const had = p.barAdded ?? []; for (const id of NEW_ON_BAR) if (!had.includes(id) && !p.bar.includes(id)) p.bar = [...p.bar, id]; p.barAdded = [...new Set([...had, ...NEW_ON_BAR])]; if (!had.includes(MERGED_AB)) { p.bar = p.bar.filter((x) => x !== 'ab'); p.barAdded.push(MERGED_AB); } }
+    // (A styled subtitle's named font not in the file or the app's set may come from the system — turned off
+    // once; the reader may turn the rule back on. The default font for plain lines stays the app's, subFont.ts effectiveFont.)
+    if (!p.sysFontsOnce) { p.subNoSystemFonts = false; p.sysFontsOnce = true; }
+    // (A1: the subtitle place and outline kept in mpv's ranges, subStyle.ts SUB_RANGES.)
+    for (const [k, hi] of [['subPos', 150], ['subOutlineWidth', 20]] as const) if (typeof p[k] === 'number') p[k] = Math.max(0, Math.min(hi, p[k] as number));
+    // (S9: the second track's place and size folded into the dual subtitles' prefs, subPrefs.ts; written back at once.)
+    if (foldLegacy(p as Record<string, unknown>)) try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* full */ }
     return { ...DEFAULT_PREFS, ...p, filters: { ...DEFAULT_FILTERS, ...(p.filters ?? {}) } };
   } catch { return { ...DEFAULT_PREFS }; }
 }

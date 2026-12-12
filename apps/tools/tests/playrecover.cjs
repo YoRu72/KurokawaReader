@@ -3,11 +3,11 @@
 // after 20 s with no progress, 30 s with no first frame, or an auto-picked source's own start-up time; ready with no
 // picture → playback asked for at 12 s, failed 12 s later unless paused; time in the background not counted; a
 // torrent still coming never capped; mid-stream an error or 20 s of stall → retried at the last good place twice,
-// counted afresh after 5 s of steady playback, then failed; the chain's order (the other engine once on Android, the
-// next source, a computer's conversion, the outside mpv, the failure screen); the details text (secrets in the
+// counted afresh after 5 s of steady playback, then failed; the chain's order (never another engine; the
+// next source, a computer's conversion, the failure screen); the details text (secrets in the
 // address masked). In a browser: a stream that stalls mid-way on a computer is retried with a quiet toast and plays
 // on from where it stopped; on a phone (the mpv fake) an error mid-way reopens mpv at the last good place, twice,
-// then the other engine; a source that never sends anything ends on the failure screen within the time (never an
+// then the failure screen; a source that never sends anything ends on the failure screen within the time (never an
 // endless spinner), and one that answers 404 at once — the screen lists what was tried, offers Retry, the outside
 // player, Copy details (copied), is in the UI language (en, ar), and put away it leaves the player (a failed start
 // can always be left); the auto-picked sources fall back in order (silent → 404 → a broken container → the good one)
@@ -52,16 +52,30 @@ const run = (part) => !ONLY.length || ONLY.includes(part);
   { const c = clock(); const R = new Recovery({ now: c.now, network: true }); R.frame(); const r = drive(R, c, 60, { pos: 8, buffered: 9, readyState: 4, paused: true, waiting: false, hidden: false }); ok('paused by the viewer: never a stall', r === null); }
   { const c = clock(); const R = new Recovery({ now: c.now, network: true, guarded: true }); R.frame(); const r = drive(R, c, 60, { pos: 8, buffered: 9, readyState: 2, paused: false, waiting: true, hidden: false }); ok('a web-view stream: its mid-stream stalls are the guard\'s', r === null); }
   { const c = clock(); const R = new Recovery({ now: c.now, network: true, retriesUsed: 2, startAt: 50 }); R.frame(); const s = R.error('again'); ok('a player reopened by a retry carries the count (third error → failed)', s.do === 'fail'); }
-  const base = { platform: 'android', engine: 'mpv', switched: false, switchOn: true, mpvHere: true, canFallback: true, codecError: false, canConvert: false, converted: false, extMpv: false, extOn: true, extTried: false };
-  ok('chain: Android → the other engine first', nextStep(base) === 'engine');
-  ok('chain: switched once already → the next source', nextStep({ ...base, switched: true }) === 'source');
-  ok('chain: switching off → the next source', nextStep({ ...base, switchOn: false }) === 'source');
-  ok('chain: the web view with no mpv here → the next source', nextStep({ ...base, engine: 'web', mpvHere: false }) === 'source');
-  ok('chain: no source left → the failure screen', nextStep({ ...base, switched: true, canFallback: false }) === 'final');
+  // (Another player's auto-retry: a black screen and a load that never moves, five times at most.)
+  ok('numbers: black screen 6 s, stuck on load 18 s, those asked again 5 times at most', REC.blackMs === 6000 && REC.stuckMs === 18000 && REC.autoMax === 5);
+  { const c = clock(); const R = new Recovery({ now: c.now, network: false }); R.frame(); const play = (i) => ({ pos: i, buffered: i + 5, readyState: 4, paused: false, waiting: false, hidden: false, w: 0, h: 0, dur: 100 });
+    const r = drive(R, c, 20, play); ok('black screen: playing with no picture size for 6 s → asked again at the last good place', r && r.at === 7 && r.s.do === 'retry' && r.s.why === 'black' && r.s.n === 1 && r.s.of === 5 && r.s.at > 0, r);
+    const n = []; for (let k = 0; k < 8; k++) { const x = drive(R, c, 10, play); if (x) n.push(x.s.n); } ok('black screen: five times at most, then left (no endless loop)', JSON.stringify(n) === '[2,3,4,5]', n); }
+  { const c = clock(); const R = new Recovery({ now: c.now, network: false }); R.frame(); const r = drive(R, c, 30, (i) => ({ pos: i, buffered: i + 5, readyState: 4, paused: false, waiting: false, hidden: false, w: i < 3 ? 0 : 640, h: i < 3 ? 0 : 360, dur: 100 }));
+    ok('black screen: a picture that comes within the wait → nothing', r === null, r); }
+  { const c = clock(); const R = new Recovery({ now: c.now, network: false }); R.frame(); const r = drive(R, c, 30, { pos: 5, buffered: 9, readyState: 4, paused: true, waiting: false, hidden: false, w: 0, h: 0, dur: 100 });
+    ok('black screen: paused → never', r === null, r); }
+  { const c = clock(); const R = new Recovery({ now: c.now, network: false }); R.frame(); const r = drive(R, c, 30, (i) => ({ pos: i, buffered: i + 5, readyState: 4, paused: false, waiting: false, hidden: false }));
+    ok('black screen: no picture size given (mpv, a sound file) → never', r === null, r); }
+  { const c = clock(); const R = new Recovery({ now: c.now, network: false, startAt: 12 }); const r = drive(R, c, 40, { ...idle, dur: 0 });
+    ok('stuck on load: no length and nothing played for 18 s → asked again from where it opened', r && r.at === 18 && r.s.do === 'retry' && r.s.why === 'stuck' && r.s.at === 12 && r.s.of === 5, r);
+    const r2 = drive(R, c, 40, { ...idle, dur: 0 }); ok('stuck on load: again 18 s later', r2 && r2.at === 18 && r2.s.n === 2, r2); }
+  { const c = clock(); const R = new Recovery({ now: c.now, network: false, torrent: true }); ok('stuck on load: a torrent still coming → never', drive(R, c, 60, { ...idle, dur: 0 }) === null); }
+  { const c = clock(); const R = new Recovery({ now: c.now, network: false }); ok('stuck on load: the length known → never', drive(R, c, 60, { ...idle, readyState: 1, dur: 1420 }) === null); }
+  const base = { platform: 'android', engine: 'mpv', switched: false, switchOn: true, mpvHere: true, canFallback: true, codecError: false, canConvert: false, converted: false };
+  ok('chain: Android, mpv the only player → the next source (never the web view)', nextStep(base) === 'source');
+  ok('chain: no source left → the failure screen', nextStep({ ...base, canFallback: false }) === 'final');
   const pc = { ...base, platform: 'desktop', engine: 'web', mpvHere: false, canFallback: false };
   ok('chain (computer): a picture it cannot decode → the conversion', nextStep({ ...pc, codecError: true, canConvert: true }) === 'convert');
-  ok('chain (computer): then the outside mpv when one is found', nextStep({ ...pc, codecError: true, canConvert: true, converted: true, extMpv: true }) === 'external' && nextStep({ ...pc, extMpv: true }) === 'external');
-  ok('chain (computer): no mpv found, or turned off, or tried → the failure screen', nextStep(pc) === 'final' && nextStep({ ...pc, extMpv: true, extOn: false }) === 'final' && nextStep({ ...pc, extMpv: true, extTried: true }) === 'final');
+  ok('chain (computer): after the conversion, the failure screen — never another player by itself', nextStep({ ...pc, codecError: true, canConvert: true, converted: true }) === 'final');
+  ok('chain (computer): nothing left → the failure screen', nextStep(pc) === 'final');
+  ok('chain (computer): mpv never switches to another player or the web view; the web view never switches to mpv by itself', nextStep({ ...pc, engine: 'mpv' }) === 'final' && nextStep({ ...pc, engine: 'mpv', switchOn: false }) === 'final' && nextStep({ ...pc, mpvHere: true }) === 'final');
   ok('chain (computer): the next source before the conversion', nextStep({ ...pc, canFallback: true, codecError: true, canConvert: true }) === 'source');
   M.noteTried('k', { what: 'start', label: 'Played with mpv', why: 'x' }); M.noteTried('k', { what: 'engine', label: 'Switched' });
   const det = M.detailsText({ name: 'Ep 1', url: 'https://cdn.test/v.mkv?token=SECRET&q=1', engine: 'mpv', why: 'HTTP 404', tried: M.triedFor('k'), at: 12.34 });
@@ -134,7 +148,7 @@ const run = (part) => !ONLY.length || ONLY.includes(part);
     await ctx.close();
   }
   if (run('mpv')) {
-    // A phone, mpv: an error mid-way, twice → reopened at the last good place; the third → the other engine.
+    // A phone, mpv: an error mid-way, twice → reopened at the last good place; the third → the failure screen.
     const { p, ctx } = await page('phone', 'en', { mpv: true, task: true });
     await p.waitForSelector('.task-card', { timeout: 15000 }); await p.click('.task-card button[aria-label="Play"]'); await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary');
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 });
@@ -148,8 +162,8 @@ const run = (part) => !ONLY.length || ONLY.includes(part);
     await goTo(42); await sleep(1500); await p.evaluate(() => window.__emit('mpv', { error: 'again' })); await sleep(1200);
     opens = (await p.evaluate(() => window.__calls)).filter((x) => x[0] === 'open'); ok('…a second time', opens.length === 3, opens.length);
     await goTo(42); await sleep(1500); await p.evaluate(() => window.__emit('mpv', { error: 'and again' }));
-    const t3 = await toastsSeen(p, 4000, /switched to Browser's player/); await sleep(800);
-    ok('…the third: the other engine (the web view), with a toast', !!t3 && !!(await p.$('.kt-player video.kt-video')) && !(await p.$('.kt-mpv-video')), t3);
+    await p.waitForSelector('.sheet .kt-fail', { timeout: 6000 }).catch(() => undefined);
+    ok('…the third: the failure screen — never the web view', !!(await p.$('.sheet .kt-fail')) && !(await p.$('.kt-player video.kt-video')), await p.$eval('.sheet', (e) => e.innerText).catch(() => ''));
     await ctx.close();
   }
   if (run('final')) {

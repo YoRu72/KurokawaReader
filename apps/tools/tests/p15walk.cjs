@@ -3,9 +3,9 @@
 //   title — a title's actions on the computer (1280) and the phone (412, 360): «Watch» first, then one grid of equal
 //   tonal buttons (two columns on a phone), targets 40/48 px, nothing touching, the same order in RTL; the rare actions
 //   (its page on the web, its link copied) only in the «More» menu (opaque, contrast, nothing through it).
-//   settings — Settings → Player in sub-groups (Playback, Skipping, Decoding, Sound, Subtitles, While playing; a computer's list also Shortcuts): folded
-//   open and shut on a computer, one level of drill-in on a phone, each remembered after a reload; the search's «jump to»
-//   list: a found row shown in its group, scrolled into view and lit.
+//   settings — Settings → Player in sub-groups (another player's thirteen; a computer's Shortcuts a section of its own):
+//   each a page of the rail's — beside the page on a computer, the Playback band's list on a phone, the arrow going up —,
+//   kept in the address over a reload; the search's «jump to» list: a found row shown on its page, scrolled into view and lit.
 //   theme — Settings → Appearance: «AMOLED black» (a switch; true-black ground and surfaces in the dark, a glass
 //   palette theme too; nothing in the light), the accents only cool or neutral (no free-form colour, targets 40/48 px),
 //   the live preview following the accent at once, «Reset appearance» with Undo bringing both back.
@@ -14,6 +14,9 @@
 //   streams — a film's stream picker with two stand-in add-ons and the built-in torrents: «Resume from 12:34» on top,
 //   each source's group folded by its head (kept after reopening), the filters in one row (a phone's scrolls sideways,
 //   a computer's inline), the size and language chips filtering, the order chosen and kept.
+//   cached — the same picker with a TorBox key (PC 1280×720 dark, phone 360×800 light, scale 2): the service's answer
+//   puts «TB» under the row's icon at its start (the right in Arabic) while a source is still loading, nothing moved;
+//   a row the service does not hold has none; an add-on's own «[RD+]» marker shows «RD» (outlined); readable.
 // Dark theme; shots only with --shots, names P15-*.png, taken after the opening animations; no native dialog.
 const G = require('./gapcheck.cjs'); // (the sizewalk's touch rule)
 const { chromium } = require('playwright'); const fs = require('node:fs'); const path = require('node:path'); const F = require('./homefix.cjs'); const DC = require('./dialogcheck.cjs');
@@ -93,45 +96,41 @@ async function settingsWalk(br, base, lang) {
     const tag = `${lang} ${vp.n} settings`; const { ctx, p } = await openPage(br, { ...vp, lang, native: true, settings: { addons: ['anime', 'tv', 'player'], playerWith: 'app' } }); const min = vp.pc ? 40 : 48;
     await p.goto(`${base}#/settings/player`); await p.waitForSelector('#player .set-subs'); await p.waitForSelector('#player .pp-part', { state: 'attached' }); await p.waitForTimeout(500);
     const subs = await p.$$eval('#player .set-sub', (es) => es.map((e) => ({ id: e.dataset.sub, shown: !e.hidden, open: e.classList.contains('open'), h: Math.round(e.querySelector('.set-sub-head').getBoundingClientRect().height) })));
-    // (KEYS1, 0.26.5: the shortcuts are a Settings section of their own on a computer, right after General — Player keeps six sub-groups on both.)
-    const want = ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while'];
-    const here = subs.filter((x) => x.shown);
-    ok(`${tag}: ${want.length} sub-groups in order (no Shortcuts under Player)`, JSON.stringify(here.map((x) => x.id)) === JSON.stringify(want), subs);
+    // (KEYS1, 0.26.5: the shortcuts are a Settings section of their own on a computer, right after General. P11: another
+    // player's thirteen groups, the same on both.)
+    const want = ['appearance', 'layout', 'seekbar', 'gestures', 'controls', 'playback', 'skipping', 'upnext', 'chapters', 'subtitles', 'sound', 'decoding', 'recovery'];
+    // (Each group a page of the rail's: beside the page on a computer; on a phone the Playback band's list, the arrow up from the page.)
+    if (!vp.pc) { await p.click('.settings-view .topbar [data-icon="back"]'); await p.waitForTimeout(250); }
+    const here = await p.$$eval('.kset-rail [data-sec^="player/"]', (es) => es.map((e) => ({ id: e.dataset.sec.slice(7), h: Math.round(e.getBoundingClientRect().height) || 99 })));
+    ok(`${tag}: ${want.length} sub-groups in order (no Shortcuts under Player)`, JSON.stringify(here.map((x) => x.id)) === JSON.stringify(want), { here, subs });
     const scSec = await p.evaluate(() => ({ section: !!document.querySelector('section.card#shortcuts'), afterGeneral: document.querySelector('section.card#general')?.nextElementSibling?.id === 'shortcuts' }));
     ok(`${tag}: ${vp.pc ? 'the Shortcuts section right after General' : 'no Shortcuts section on a phone'}`, vp.pc ? scSec.section && scSec.afterGeneral : !scSec.section, scSec);
     if (!vp.pc) ok(`${tag}: Shortcuts is not shown on the phone`, !here.some((x) => x.id === 'shortcuts'), subs);
     ok(`${tag}: their heads ${min}px tall at least`, here.every((x) => x.h >= min), here.map((x) => x.h));
     const spread = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#player .set-sub')].map((e) => [e.dataset.sub, [...e.querySelectorAll('.pp-group')].map((g) => g.dataset.g)])));
-    ok(`${tag}: the player's own groups spread: sound → Sound, subtitles → Subtitles, playback → Playback`, spread.sound.includes('audioLangs') && spread.subtitles.includes('autoSubs') && spread.playback.includes('resume') && spread.while.includes('accent'), spread);
+    ok(`${tag}: the player's own groups spread: each to its page (appearance, layout, seek bar, gestures, controls, playback, chapters, subtitles, sound, video, recovery)`, spread.sound.includes('audioLangs') && spread.subtitles.includes('subSize') && spread.playback.includes('resume') && spread.appearance.includes('accent') && spread.layout.includes('bar') && spread.seekbar.includes('seekStyle') && spread.gestures.includes('doubleTapSeek') && spread.controls.includes('controlsTimeout') && spread.chapters.includes('chapterMarks') && spread.decoding.includes('aspect') && spread.recovery.includes('recoverBlack'), spread);
     ok(`${tag}: no wall of chips in the Player section`, (await p.$$('#player .folder-chips, #player .chip-row.wrap')).length === 0);
-    if (vp.pc) {
-      ok(`${tag}: a computer folds: Playback open at first, the others shut`, subs[0].open && subs.slice(1).every((x) => !x.open), subs);
-      await p.click('#player .set-sub-head[data-sub="skipping"]'); await p.waitForTimeout(200);
-      ok(`${tag}: «Skipping» opened by its head`, await p.$eval('#player .set-sub[data-sub="skipping"]', (e) => e.classList.contains('open') && !e.querySelector('.set-sub-body').hidden));
-      await p.reload(); await p.waitForSelector('#player .set-subs'); await p.waitForTimeout(400);
-      ok(`${tag}: …and still open after a reload (kept on this device)`, await p.$eval('#player .set-sub[data-sub="skipping"]', (e) => e.classList.contains('open')));
-      await shot(p, `settings-player-pc-${lang}`);
-    } else {
-      ok(`${tag}: a phone lists the groups, none open`, subs.every((x) => !x.open) && (await p.$$eval('#player .set-sub-body', (b) => b.every((x) => x.hidden))));
-      await shot(p, `settings-player-phone-${lang}`);
-      await p.click('#player .set-sub-head[data-sub="decoding"]'); await p.waitForTimeout(250);
-      const st = await p.$$eval('#player .set-sub', (es) => es.map((e) => [e.dataset.sub, !e.hidden]));
-      ok(`${tag}: one tap goes into «Decoding» — only it shown, with a back row`, st.filter((x) => x[1]).length === 1 && st.find((x) => x[1])[0] === 'decoding' && /—/.test(await p.$eval('#player .set-sub-head[data-sub="decoding"]', (b) => b.getAttribute('aria-label'))), st);
-      await p.reload(); await p.waitForSelector('#player .set-subs'); await p.waitForTimeout(400);
-      ok(`${tag}: …still inside «Decoding» after a reload (kept on this device)`, await p.$eval('#player .set-sub[data-sub="decoding"]', (e) => e.classList.contains('open') && !e.hidden));
-      await shot(p, `settings-player-phone-drill-${lang}`);
-      await p.click('#player .set-sub-head[data-sub="decoding"]'); await p.waitForTimeout(250);
-      ok(`${tag}: the back row returns to the list`, (await p.$$eval('#player .set-sub', (es) => es.filter((e) => !e.hidden).length)) === 6);
+    ok(`${tag}: one group shown, Appearance at first`, subs[0].shown && subs.slice(1).every((x) => !x.shown), subs);
+    await p.click('.kset-rail [data-sec="player/skipping"]'); await p.waitForTimeout(250);
+    ok(`${tag}: «Skipping» shown from the rail, in the address`, (await p.$$eval('#player .set-sub:not([hidden])', (es) => es.map((e) => e.dataset.sub).join())) === 'skipping' && /#\/settings\/player\/skipping$/.test(p.url()) && await p.isVisible('#player .set-sub[data-sub="skipping"]'));
+    await p.reload(); await p.waitForSelector('#player .set-subs'); await p.waitForTimeout(400);
+    ok(`${tag}: …and still shown after a reload (the address)`, await p.$eval('#player .set-sub[data-sub="skipping"]', (e) => !e.hidden));
+    await shot(p, `settings-player-${vp.pc ? 'pc' : 'phone'}-${lang}`);
+    if (!vp.pc) {
+      await p.click('.settings-view .topbar [data-icon="back"]'); await p.waitForTimeout(250);
+      ok(`${tag}: the arrow goes up to the Playback band's list`, (await p.$$eval('.kset-rail-row', (es) => es.filter((e) => e.offsetParent).length)) >= want.length && !(await p.isVisible('#player')));
+      await p.click('.settings-view .topbar [data-icon="back"]'); await p.waitForTimeout(250);
+      ok(`${tag}: …then to the list of bands, the search on top`, await p.isVisible('.kset-rail-category[data-go-band="playback"]') && await p.isVisible('.settings-search'));
     }
     // the search's «jump to»
     const word = await p.$eval('#player .set-sub[data-sub="skipping"] .kt-skip-rows .switch-row > span', (s) => [...s.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim());
     const q = word.slice(0, Math.min(14, word.length)); await p.fill('.settings-search', q); await p.waitForTimeout(300);
-    const res = await p.$$eval('.settings-results .settings-jump', (bs) => bs.map((b) => ({ t: b.textContent, h: Math.round(b.getBoundingClientRect().height) })));
+    const res = await p.$$eval('.kset-rail-results .kset-rail-kid', (bs) => bs.map((b) => ({ t: b.textContent, h: Math.round(b.getBoundingClientRect().height) })));
     ok(`${tag}: the search «${q}» lists the rows found, each with its place (${res.length})`, res.length >= 1 && res.some((r) => r.t.includes(word)) && res.every((r) => r.h >= min), res);
     await shot(p, `settings-search-${vp.n}-${lang}`);
-    if (!vp.pc) await p.evaluate(() => { localStorage.removeItem('kt.settings.playerGroups'); });
-    await p.locator('.settings-results .settings-jump', { hasText: word }).first().click(); await p.waitForTimeout(700);
-    const lit = await p.evaluate(() => { const r = document.querySelector('.settings-hit'); if (!r) return null; const b = r.getBoundingClientRect(); return { inView: b.top >= 0 && b.bottom <= innerHeight, sub: r.closest('.set-sub')?.dataset.sub, open: r.closest('.set-sub')?.classList.contains('open'), q: document.querySelector('.settings-search').value }; });
+    if (vp.pc) await p.goto(`${base}#/settings/general`).then(() => p.waitForTimeout(400)).then(() => p.fill('.settings-search', q)).then(() => p.waitForTimeout(300));
+    await p.locator('.kset-rail-results .kset-rail-kid', { hasText: word }).first().click(); await p.waitForTimeout(700);
+    const lit = await p.evaluate(() => { const r = document.querySelector('.kset-jumped'); if (!r) return null; const b = r.getBoundingClientRect(); return { inView: b.top >= 0 && b.bottom <= innerHeight, sub: r.closest('.set-sub')?.dataset.sub, open: r.closest('.set-sub')?.classList.contains('open'), q: document.querySelector('.settings-search').value }; });
     ok(`${tag}: a tap jumps: the search cleared, the row in «Skipping» opened, in view and lit`, !!lit && lit.inView && lit.sub === 'skipping' && lit.open && lit.q === '', lit);
     await shot(p, `settings-jump-${vp.n}-${lang}`);
     ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
@@ -277,6 +276,53 @@ async function streamWalk(br, base, lang) {
   }
 }
 
+const CTORRENTS = [
+  { name: 'Torrent\n1080p', title: 'Test.Film.2001.1080p.BluRay\n👤 40 💾 1.8 GB ⚙️ SiteA', infoHash: 'a'.repeat(40) },
+  { name: 'Torrent\n720p', title: 'Test.Film.2001.720p.WEB\n👤 12 💾 900 MB ⚙️ SiteB', infoHash: 'b'.repeat(40) },
+  { name: '[RD+] Torrent\n2160p', title: 'Test.Film.2001.2160p.WEB\n👤 7 💾 12 GB ⚙️ SiteC', infoHash: 'c'.repeat(40) },
+];
+async function cachedWalk(br, base, lang) {
+  const REPO = path.join(__dirname, '..', '..', '..', 'repo');
+  for (const vp of [{ n: 'pc', pc: true, w: 1280, h: 720, dpr: 2, ui: 'dark' }, { n: 'phone360', w: 360, h: 800, dpr: 2, ui: 'light' }]) {
+    const tag = `${lang} ${vp.n} cached`;
+    const { ctx, p } = await openPage(br, { ...vp, lang, settings: { uiMode: vp.ui, addons: ['player', 'anime', 'tv', 'debrid'], addonSettings: { debrid: { torboxKey: 'tb-test' } }, playerWith: 'app' } });
+    await ctx.route(/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/main\/repo\/(.*)/, (r) => { const f = path.join(REPO, r.request().url().split('/main/repo/')[1].split('?')[0]); if (!fs.existsSync(f)) return r.fulfill({ status: 404, headers: F.cors, body: '' }); r.fulfill({ body: fs.readFileSync(f), contentType: 'text/plain', headers: F.cors }); });
+    let slow = null; const asked = [];
+    await ctx.route(/example\.test\//, async (r) => { const u = new URL(r.request().url()); if (u.pathname.endsWith('/manifest.json')) return r.fulfill({ headers: F.cors, json: { id: 'test.other', name: 'Other source', version: '1.0.0', resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: [] } }); await new Promise((res) => { slow = res; setTimeout(res, 6000); }); return r.fulfill({ headers: F.cors, json: { streams: [{ name: 'Other 1080p', title: 'Other copy 1080p\n💾 1.2 GB', url: 'https://other.example.test/o.mp4' }] } }); });
+    await ctx.route(/torrentio\.strem\.fun\//, (r) => r.fulfill({ headers: F.cors, json: { streams: CTORRENTS } }));
+    await ctx.route(/api\.torbox\.app\//, async (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: F.cors }); const hs = new URL(r.request().url()).searchParams.getAll('hash'); asked.push(...hs); await new Promise((res) => setTimeout(res, 1500)); r.fulfill({ headers: F.cors, json: { success: true, data: Object.fromEntries(hs.map((h) => [h, h === 'a'.repeat(40) ? { hash: h } : null])) } }); });
+    await ctx.route(/v3-cinemeta\.strem\.io\/meta\/movie\//, (r) => r.fulfill({ headers: F.cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Test Film', genres: ['Drama'], year: '2001' } } }));
+    await p.goto(`${base}#/settings/anime`); await p.waitForSelector('.repo-add input'); await p.waitForTimeout(500);
+    await p.fill('.repo-add input', 'https://other.example.test/manifest.json'); await p.click('.repo-add button'); await p.waitForFunction(() => document.body.innerText.includes('Other source'), null, { timeout: 20000 }); await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
+    await p.evaluate(() => { location.hash = '#/tv/movie/tt0000777'; }); await p.waitForSelector('.tv-movie'); await p.locator('.tv-movie .btn.text').first().click();
+    const G0 = '.stream-group[data-source="builtin:torrents"]';
+    await p.waitForSelector(`${G0} .result-row`, { timeout: 15000 });
+    // (Measured against the list, once the sheet's opening animation is over: TorBox answers 1.5 s after it is asked.)
+    const rects = () => p.$$eval(`${G0} .result-row`, (rs) => rs.map((r) => { const l = r.closest('.stream-list').getBoundingClientRect(); const b = r.getBoundingClientRect(); const t = r.querySelector('.result-title').getBoundingClientRect(); return [r.querySelector('.result-title').textContent, Math.round(b.top - l.top), Math.round(b.height), Math.round(t.left - l.left), Math.round(t.right - l.left)].join('|'); }));
+    await p.waitForTimeout(800); const early = !(await p.$('.t-cached.checked')); const before = await rects();
+    await p.waitForSelector('.stream-lead .t-cached.checked', { timeout: 15000 });
+    const after = await rects(); const loading = !!(await p.$('.stream-group.s-loading'));
+    ok(`${tag}: TorBox's answer shows while a source is still loading`, loading && asked.length >= 3, { loading, asked: asked.length });
+    ok(`${tag}: nothing moved or re-ordered when it came`, early && JSON.stringify(before) === JSON.stringify(after), { before, after });
+    const rowInfo = await p.$$eval(`${G0} .result-row`, (rs) => rs.map((r) => { const b = r.querySelector('.t-cached'); const t = r.querySelector('.result-title').getBoundingClientRect(); const rr = r.getBoundingClientRect(); const bb = b?.getBoundingClientRect(); const cs = b ? getComputedStyle(b) : null;
+      return { title: r.querySelector('.result-title').textContent, badge: b?.textContent ?? '', checked: !!b?.classList.contains('checked'), label: b?.getAttribute('aria-label') ?? '', side: bb ? (bb.right <= t.left + 1 ? 'left' : bb.left >= t.right - 1 ? 'right' : 'over') : '', inside: bb ? bb.bottom <= rr.bottom + 1 && bb.top >= rr.top - 1 : true, fg: cs?.color, bg: cs?.backgroundColor }; }));
+    const by = (re) => rowInfo.find((x) => re.test(x.title)) ?? {};
+    const a = by(/1080p/), b = by(/720p/), c = by(/2160p/);
+    ok(`${tag}: the cached row says «TB», named in full for a screen reader`, a.badge === 'TB' && a.checked && /TorBox/.test(a.label), a);
+    ok(`${tag}: a row TorBox does not hold has no badge`, b.badge === '', b);
+    ok(`${tag}: the add-on's own «[RD+]» marker: «RD», outlined (not checked)`, c.badge === 'RD' && !c.checked, c);
+    const side = lang === 'ar' ? 'right' : 'left';
+    ok(`${tag}: the badge at the row's start (${side}), inside the row`, [a, c].every((x) => x.side === side && x.inside), [a.side, c.side, a.inside, c.inside]);
+    const lum = (s) => { const [r, g, bl] = (s.match(/[\d.]+/g) || []).map(Number).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+    const ratio = (x) => { const l1 = lum(x.fg), l2 = lum(x.bg); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    ok(`${tag}: readable (${vp.ui}): contrast 4.5:1 at least`, [a, c].every((x) => ratio(x) >= 4.5), [a, c].map((x) => [x.fg, x.bg, ratio(x).toFixed(2)]));
+    ok(`${tag}: no horizontal overflow`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    if (SHOTS) { await p.waitForTimeout(400); await p.screenshot({ path: path.join(SHOTS, `W2-cached-${vp.n}-${lang}.png`) }); }
+    slow?.(); ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
+    await ctx.close();
+  }
+}
+
 (async () => {
   const web = F.serve(); const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
   for (const lang of LANGS) {
@@ -285,6 +331,7 @@ async function streamWalk(br, base, lang) {
     if (on('theme')) await themeWalk(br, base, lang);
     if (on('reorder')) await reorderWalk(br, base, lang);
     if (on('streams')) await streamWalk(br, base, lang);
+    if (on('cached')) await cachedWalk(br, base, lang);
   }
   await br.close(); web.close();
   console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);

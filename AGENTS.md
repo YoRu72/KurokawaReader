@@ -1,42 +1,44 @@
 # AGENTS.md
 
-Goal: correct result, fewest tokens.
+How agents work in this repository. One person owns it, reads results on a phone, judges interface work by pictures and pays for every token. Aim for a result that is correct and checked, at a cost that fits the task.
 
-## Models
-Tree: the root delegates on demand, then integrates and verifies itself.
-- Root / orchestrator: Fable 5.2, medium. Plans, briefs, reads results, verifies, merges. Does not do bulk edits or searches.
-- Explorer: Haiku 5.5. Finds files, maps code, read-only.
-- Worker: Opus 5.5 (`claude-opus-5-5`, never an older Opus), medium. Edits code.
-- Tester: Haiku 5.5. Runs tests and screenshots, reports pass/fail with the failing lines.
-- One subagent at a time (two only for small, disjoint jobs). Brief with exact files/lines; reports ≤250 words.
+## Working
+- The outcome is yours: understand the request, do the work, check the finished result against what was asked, and say plainly what you checked and what you could not.
+- Keep a change to what the task needs. One person reviews each release from its diff, and unrelated renames or reformatting hide the real change. Restructure code when the task is better served by it.
+- Pick the sensible default and state it. Ask first only where a wrong guess is costly to undo: a release, a merge to `main`, deleting someone's data.
+- Check finished work with the tests that cover what changed. The whole suite is long (a full CI run is 4 to 8 shards of about 25 minutes), so run it once per finished piece, not per edit.
+- Browser tests share one browser and its ports, so two at once fail each other: run one at a time, and wait for another agent's run to end.
+- Context is the budget. Lockfiles, build output, generated or vendored code and long logs are rarely worth reading whole.
+- If something outside your reach blocks the task (a denied host, a missing tool or key, a failing check you did not cause), say what it is and what you tried, then carry on with the rest.
 
-## Read
-- Search (rg/glob) before opening files; open only needed ranges.
-- Don't re-read files already in context or just edited.
-- Skip lockfiles, build output, vendored/generated code, `.git`.
-- Truncate long command output (`| head`, `| tail`, `-q`).
+## Delegating
+A sub-agent starts with nothing but your brief and returns a summary, so it costs more than it looks. It pays when:
+- pieces are independent and can run side by side, each in its own worktree with files no other agent edits;
+- a search is broad and you need the conclusion, not the files;
+- a long run (the whole suite, a build) would otherwise hold up your own work.
 
-## Act
-- Smallest diff that solves the task. No drive-by refactors, renames, or reformatting.
-- Batch independent tool calls in one turn.
-- Ask only when blocked by a real ambiguity; otherwise pick the sensible default and state it.
-- Run the narrowest relevant test/check, not the full suite, unless asked.
+Do the work yourself when it is a few edits, a lookup whose place you know, or anything quicker to do than to brief.
 
-## Write
-- Replies: terse; result first; no preamble, recap, or restating the request.
-- Show diffs/snippets only when needed; reference `path:line` instead of pasting code.
-- No comments explaining obvious code. No new docs unless asked.
+Models the owner wants: Opus 5.5 (`claude-opus-5-5`; no older Opus) for editing code, Haiku 5.5 for searching and for running tests. The session's own model plans, integrates and checks.
+
+A brief gives the goal, why it matters, what done looks like and what is already known or ruled out. Ask for conclusions with `path:line`. A hand-back is evidence, not a result: look at the diff and run its check before you report it. Commit and push a hand-back before heavy verification, because the container is temporary and unpushed work is lost with it.
+
+## Reporting
+- Result first and short; it is read on a phone. Give `path:line` rather than pasted code.
+- Interface changes are judged by pictures: send screenshots with the result.
+- Comments say why, where the code cannot. New documents only when asked for.
 
 ## Git
-- Conventional, one-line commit subjects. Commit only when asked.
+- Conventional, one-line commit subjects.
+- When the checks pass, commit and push to the session's work branch without asking. Merging to `main` and releasing wait for the owner's word.
 
 ## Project: Kurokawa apps
 Code is on this repo's branches: `work-1126` newest work, `main` released (created by the first release merge).
 - `apps/reader` (KurokawaReader), `apps/tools` (Kurokawa Tools): TypeScript in `src/`, tests in `tests/*.cjs`, Rust shell in `desktop-tauri/`, Android/iOS overlays in `native/`.
 - `shared/shell-rs` shared Rust; `repo/` add-on/theme/scene catalogue; `scripts/` preflight + release; `.github/workflows/` CI.
 - Per app (`cd apps/<app>`): `npm run typecheck`, `npm run build`, one test: `node tests/<name>.cjs` (reader takes `en`/`ar`).
-- Whole suite: `node scripts/preflight.mjs <reader|tools>` — once per piece, never per edit. Never run two browser tests at once.
-- CI is cheap by default; `[full]` in the commit message runs everything. Use it only when Rust/Java changed or before a release.
+- Whole suite: `node scripts/preflight.mjs <reader|tools>`.
+- CI is cheap by default on `work-*` branches; `[full]` in the commit message runs everything. Use it only when Rust/Java changed or before a release. On any other branch nothing runs on a push: start «Preflight» by hand (Actions → Run workflow).
+- Releasing: bump the version and write the notes in the last commit (after a bump every push is a full run; `[full]` is then implied). A flaky shard: «Re-run failed jobs», don't push again.
 - Before review or merge read `REVIEW.md` (only rules whose trigger matches the diff); releasing: `docs/RELEASING.md`.
 - Strings go in all five languages (`en ar ja ko zh`). Never commit `package-lock.json` or `ktscene.wasm`.
-- Commit and push a worker's hand-back before heavy verification.

@@ -3,6 +3,7 @@ import type { Strings } from './en';
 
 export const ko: Partial<Strings> = {
   appName: '쿠로카와 리더',
+  rangeUnread: '읽을 수 없음: {parts}',
 
   library: '서재', importBooks: '책 추가', images: '이미지', settings: '설정', back: '뒤로', close: '닫기', cancel: '취소', done: '완료', delete: '삭제', open: '열기', openTogether: '함께 읽기', select: '선택', selectAll: '모두 선택', selectNone: '선택 해제', shareFile: '파일 공유', selectedCount: '{n}개 선택됨', more: '더 보기', cropMargins: '여백 잘라내기', cropMarginsOff: '전체 페이지 보기 (여백 복원)', cropMarginsHint: '각 페이지의 인쇄 영역만 그림에서 찾아 표시해 글자가 화면을 채웁니다. 책 전체에 같은 너비를 써서 흔들리지 않습니다.', hideQuotes: '오늘의 한 줄 숨기기', showQuote: '서재에 내 하이라이트 한 줄 표시', readInOrder: '순서대로 읽기', readInOrderHint: '이 책들을 차례로 읽습니다. 한 권이 끝나면 계속 스크롤하여 다음 권이 열립니다. 순서를 정한 뒤 시작하세요. 순서는 리더 메뉴에서 언제든 바꾸거나 중단할 수 있습니다.', startReading: '읽기 시작', orderKept: '읽기 순서를 저장했습니다', orderCleared: '읽기 순서를 해제했습니다', stopOrder: '순서대로 읽기 중단', nextInOrder: '다음', remove: '제거', itemsPerRow: '한 줄에 표시할 수', autoFit: '자동', speedReading: '속독', speedWpm: '분당 단어 수', wpm: '단어/분', pause: '일시정지', nextVolume: '다음 권', volumeOf: '{total}권 중 {n}권', readingRuler: '읽기 자', readingRulerHint: '몇 줄 높이의 밝은 띠가 마우스나 마지막 탭을 따라가고, 나머지는 조금 어두워집니다.', customCss: '사용자 CSS', customCssHint: 'Moon+처럼 책 본문에 내 스타일을 적용합니다(p, h1, blockquote, img…). 본문에만 적용됩니다.', backToPlace: '있던 곳으로 돌아가기', updateReady: '업데이트를 내려받았습니다 — 종료 시 설치됩니다', restartNow: '지금 다시 시작', updateChannel: '업데이트', channelStable: '안정', channelBeta: '베타 (사전 릴리스 포함)', updateEvery: '확인', everyLaunch: '실행할 때마다', everyDay: '매일', everyWeek: '매주', updateAutoDownload: '백그라운드에서 업데이트를 내려받고 종료 시 설치', updateAutoDownloadHint: '바뀐 부분만(몇 MB) 가져옵니다. 준비되면 다시 시작을 제안하고, 아니면 다음에 앱을 닫을 때 설치합니다.', noteOnPage: '이 페이지에 메모…', tapWhereNote: '메모를 둘 곳을 페이지에서 탭하세요',
 
@@ -14,7 +15,7 @@ export const ko: Partial<Strings> = {
 
   copySelected: '복사', copied: '복사했습니다', searchSelected: '검색', defineSelected: '뜻', translateSelected: '번역', highlight: '형광펜', highlights: '형광펜', noHighlights: '아직 형광펜이 없습니다', speakSelected: '읽기', define: '뜻풀이', translate: '번역', translateTo: '번역할 언어', translating: '번역 중…', lookingUp: '찾는 중…', offlineService: '인터넷 연결이 필요합니다. 리더 자체는 오프라인으로 작동하며, 뜻풀이와 번역은 연결될 때 웹에서 가져옵니다.', noDefinition: '뜻풀이를 찾지 못했습니다.', openInDictionary: '사전에서 열기', openInTranslator: '번역기에서 열기', serviceFailed: '서비스에 연결할 수 없습니다.',
 
-  theme: '테마', themeDark: '다크', themeBlack: '블랙', themeSepia: '세피아', themeLight: '라이트', themePaper: '종이', latinFont: '로마자 글꼴', arabicFont: '아랍 문자 글꼴', fontPublisher: '출판사 지정', fontSystemSerif: '시스템 명조', fontSystemSans: '시스템 고딕', fontSize: '글자 크기', lineHeight: '줄 간격', paragraphSpacing: '문단 간격', pageWidth: '본문 너비', margins: '여백', textAlign: '정렬', alignStart: '기본', alignJustify: '양쪽 정렬', alignCenter: '가운데 정렬', publisherStyles: '출판사 스타일 사용', dimImages: '다크 테마에서 이미지 어둡게', resetDefaults: '기본값으로 되돌리기', wordSpacing: '단어 간격', letterSpacing: '자간',
+  theme: '테마', themeDark: '다크', themeBlack: '블랙', themeSepia: '세피아', themeLight: '라이트', themePaper: '종이', latinFont: '로마자 글꼴', arabicFont: '아랍 문자 글꼴', fontPublisher: '출판사 지정', fontSystemSerif: '시스템 명조', fontClassic: '클래식', fontSystemSans: '시스템 고딕', fontSize: '글자 크기', lineHeight: '줄 간격', paragraphSpacing: '문단 간격', pageWidth: '본문 너비', margins: '여백', textAlign: '정렬', alignStart: '기본', alignJustify: '양쪽 정렬', alignCenter: '가운데 정렬', publisherStyles: '출판사 스타일 사용', dimImages: '다크 테마에서 이미지 어둡게', resetDefaults: '기본값으로 되돌리기', wordSpacing: '단어 간격', letterSpacing: '자간',
   bookSizes: '책의 글자 크기와 굵기', bookSizesHint: '책이 정한 큰 제목, 굵은 글씨, 기울임, 큰 첫 글자를 내가 고른 글자 크기에 맞춰 보여 줍니다.',
   chapterTitles: '장 제목', chapterTitlesCenter: '가운데', chapterTitlesStart: '줄 시작', chapterTitlesBook: '책대로',
   hideChapterWord: '“제N장” 표시 숨기기', hideChapterWordHint: '“제1장: 귀환”은 “귀환”으로 보입니다. “제1장”만 있는 제목은 그대로 둡니다.',
@@ -1108,4 +1109,10 @@ export const ko: Partial<Strings> = {
   repoErrTimeout: "저장소가 제시간에 응답하지 않았습니다.",
   repoErrBlocked: "저장소 사이트가 요청을 거부했습니다.",
   repoErrFailed: "저장소 목록을 가져오지 못했습니다.",
+  fontExtrasHint: "다운로드 표시가 있는 글꼴은 처음 고를 때 받아 이 기기에 보관합니다.",
+  fontExtrasKept: "받은 글꼴",
+  fontExtraGet: "{name}: 다운로드({size}) 후 사용",
+  fontExtraGetting: "{name}: 다운로드 중…",
+  fontExtraFailed: "글꼴을 받지 못했습니다(오프라인인가요?). 본문은 이전 글꼴을 유지합니다.",
+  fontExtraRemove: "이 기기에서 {name} 삭제",
 };

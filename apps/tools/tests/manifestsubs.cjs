@@ -90,7 +90,7 @@ globalThis.window = globalThis; globalThis.addEventListener = () => {};
   ok('direct links kept; a bad link or none left out', JSON.stringify(mine.map((r) => r.url)) === JSON.stringify(['https://subs.example.test/dl/101', 'https://subs.example.test/dl/One%20Piece%2005.ar.srt', 'https://cdn.example.test/x.vtt', 'https://subs.example.test/dl/104']), mine.map((r) => r.url));
   ok('the site is the add-on\'s name; a file name as the title when the link has one', mine.every((r) => r.site === 'Subs Only') && mine[1].title === 'One Piece 05.ar.srt' && mine[0].title === 'One Piece - 05 · 101', mine.map((r) => r.title));
   ok('the link needs no second step', (await S.resolveLink(mine[0], q)).url === 'https://subs.example.test/dl/101');
-  ok('ranked with the others by language', S.rankSubs(all, ['ar', 'en'], 5)[0].language === 'ar');
+  ok('ranked with the others by language', (await S.rankForEpisode(all, { langs: ['ar', 'en'], episode: 5 }))[0].r.language === 'ar');
 
   // ---------- a movie, the per-source switch, an add-on turned off ----------
   const mq = S.queryFor({ kind: 'movie', title: 'A Film', titles: ['A Film'], ids: { imdb: 'tt0111161' } }, undefined, undefined, ['en']);

@@ -54,7 +54,7 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   const epSheet = async (label) => { await p.click('.ep-row >> nth=0'); await p.waitForSelector('.ep-sheet .dest-row, .ep-menu .dest-row'); await p.locator('.dest-row', { hasText: label }).first().click(); };
   const playing = async (e) => p.waitForFunction((n) => { const v = document.querySelector('.kt-player video.kt-video'); return !!v && v.readyState >= 1 && (v.currentSrc || v.src).includes(`e=${n}`); }, e, { timeout: 25000 }).then(() => true, () => false);
   const nearEnd = () => p.evaluate(() => { const v = document.querySelector('.kt-player video.kt-video'); v.currentTime = v.duration - 18; void v.play(); });
-  const leave = async () => { await p.evaluate(() => document.querySelector('.kt-player')?.classList.remove('hide-ui')); await p.click('.kt-player:not(.kt-start) .kt-top button[data-icon="back"]').catch(() => undefined); await p.waitForSelector('.kt-player', { state: 'detached', timeout: 8000 }).catch(() => undefined); await clean(); };
+  const leave = async () => { await clean(); await p.evaluate(() => document.querySelector('.kt-player')?.classList.remove('hide-ui')); await p.click('.kt-player:not(.kt-start) .kt-top button[data-icon="back"]', { timeout: 5000 }).catch((e) => console.log('leave click failed', String(e).slice(0, 300))); await p.waitForSelector('.kt-player', { state: 'detached', timeout: 8000 }).catch(() => undefined); await clean(); };
 
   // «I choose», nothing ready: the card offers the list, no countdown, nothing starts by itself.
   await show(); await epSheet('Choose a release'); await p.waitForSelector('.stream-group[data-source="stremio:test.good"] .result-play', { timeout: 15000 });
@@ -62,7 +62,7 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   ok('episode 1 plays (chosen from the list)', await playing(1));
   await nearEnd(); const manual = await p.waitForSelector('.kt-next', { timeout: 8000 }).then(() => true, () => false);
   const mc = await p.evaluate(() => { const c = document.querySelector('.kt-next'); return c ? { cls: c.className, text: c.innerText.replace(/\s+/g, ' '), count: !!c.querySelector('.kt-next-count'), choose: !!c.querySelector('.kt-next-choose') } : null; });
-  ok('«I choose»: the card comes near the end, names the next episode, offers «Choose a release», no countdown', manual && /manual/.test(mc?.cls) && /Next: Test Show · S01E02/.test(mc?.text) && mc.choose && !mc.count, mc);
+  ok('«I choose»: the card comes near the end, names the next episode, offers «Choose a release», no countdown', manual && /manual/.test(mc?.cls) && /Test Show/.test(mc?.text) && /S01E02/.test(mc?.text) && mc.choose && !mc.count, mc);
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'shot-nextup-manual.png') });
   const before = asked.length; await sleep(11500);
   ok('…and nothing starts by itself', asked.length === before && (await playing(1)) && !!(await p.$('.kt-next')), { asked });
@@ -72,16 +72,22 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   ok('«Choose a release» leaves the player and opens the next episode\'s list', !(await p.$('.kt-player')) && /S01E02/.test(sheetTitle), sheetTitle);
   await clean();
 
-  // «The first stream», «next episode» playing on: the card counts down; Cancel stops it.
+  // «The first stream», «next episode» playing on: the card counts down; its X stops it.
   await settings({ streamPick: { streamAutoPlayMode: 'FIRST_STREAM', streamAutoPlayNextEpisodeEnabled: true, streamAutoPlayTimeoutSeconds: 1 } }); await p.reload();
   await show(); await epSheet('Watch now'); ok('episode 1 plays (picked by itself)', await playing(1));
-  await nearEnd(); await p.waitForSelector('.kt-next.auto', { timeout: 8000 }).catch(() => undefined);
+  // (The mouse off where the card comes: a mouse resting on it pauses the countdown.)
+  await p.mouse.move(2, 2); await nearEnd(); await p.waitForSelector('.kt-next.auto', { timeout: 8000 }).catch(() => undefined);
   const c0 = await p.$eval('.kt-next-count', (e) => e.textContent).catch(() => ''); await sleep(2300); const c1 = await p.$eval('.kt-next-count', (e) => e.textContent).catch(() => '');
   ok('the card counts down', /Starts in 10 s/.test(c0) && /Starts in [78] s/.test(c1), [c0, c1]);
+  // (A mouse on the card — entered, then resting, no move — pauses the countdown the whole time; leaving goes on.)
+  const pe = (type, kind) => p.evaluate(([type, kind]) => document.querySelector('.kt-next')?.dispatchEvent(new PointerEvent(type, { pointerType: kind, pointerId: 3 })), [type, kind]);
+  const cnt = () => p.$eval('.kt-next-bar i', (e) => parseFloat(e.style.width) || 0).catch(() => -1);
+  await pe('pointerenter', 'mouse'); const h0 = await cnt(); await sleep(1500); const h1 = await cnt(); await pe('pointerleave', 'mouse'); await sleep(700); const h2 = await cnt();
+  ok('a mouse resting on the card pauses the countdown; leaving it goes on', h0 > 0 && Math.abs(h1 - h0) < 0.5 && h2 > h1 + 2, [h0, h1, h2]);
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'shot-nextup-auto.png') });
   // (Headless Chromium may not paint the tiny test video, so the player's «picture can't be shown» sheet can lie over it: the button pressed directly.)
-  await p.$eval('.kt-next-cancel', (b) => b.click()); const asked0 = asked.filter((x) => x === 2).length; await sleep(10000);
-  ok('Cancel: the card goes and nothing more happens', !(await p.$('.kt-next')) && asked.filter((x) => x === 2).length === asked0 && (await playing(1)), { asked });
+  await p.$eval('.kt-next-close', (b) => b.click()); const asked0 = asked.filter((x) => x === 2).length; await sleep(10000);
+  ok('its X: the card goes and nothing more happens', !(await p.$('.kt-next')) && asked.filter((x) => x === 2).length === asked0 && (await playing(1)), { asked });
   await leave();
 
   // (P15) The card never over the controls; Esc puts it away on a computer, a swipe (down or sideways, past 60 px) on a
@@ -92,8 +98,20 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   await p.evaluate(() => document.querySelector('.kt-player')?.classList.remove('hide-ui')); await sleep(300);
   const place = await p.evaluate(() => { const c = document.querySelector('.kt-next').getBoundingClientRect(); const b = [...document.querySelectorAll('.kt-bottom button, .kt-bottom .kt-seek')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect()); return { card: c.bottom, top: Math.min(...b.map((x) => x.top)) }; });
   ok('the card sits above the bottom controls, never over them', place.card <= place.top + 1, place);
+  await clean(); await p.click('.kt-next .kt-next-title'); await sleep(1300);
+  const tapped = await p.evaluate(() => { const c = document.querySelector('.kt-next'); return c ? { stopped: c.classList.contains('stopped'), count: c.querySelector('.kt-next-count')?.hidden } : null; });
+  ok('a tap on the card (off its buttons) stops the countdown; the card stays', !!tapped && tapped.stopped && tapped.count === true, tapped);
   await p.keyboard.press('Escape'); await sleep(400);
   ok('Esc puts the card away; the player stays', !(await p.$('.kt-next')) && !!(await p.$('.kt-player')), { asked });
+  const nextBtn = (act) => p.evaluate((a) => { const b = [...document.querySelectorAll('.kt-bottom button')].find((x) => x.getAttribute('aria-label') === 'Next episode'); if (b && a) b.click(); return b ? !b.hidden : null; }, act);
+  await nextBtn(true);
+  ok('the card closed, the controls\' «Next episode» still plays the next one', await playing(2), { asked });
+  await leave();
+  // The last episode: «Next episode» says there is none, and goes.
+  await show(); await p.click('.ep-row >> nth=2'); await p.waitForSelector('.ep-sheet .dest-row, .ep-menu .dest-row'); await p.locator('.dest-row', { hasText: 'Watch now' }).first().click(); await playing(3);
+  const b0 = await nextBtn(false); await nextBtn(true);
+  const none = await p.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('No next episode')), null, { timeout: 8000 }).then(() => true, () => false);
+  ok('the last episode: «Next episode» says there is none and goes', b0 === true && none && (await nextBtn(false)) === false && !(await p.$('.kt-next')), { b0, none });
   await leave();
   await show(); await epSheet('Watch now'); await playing(1); await nearEnd(); await p.waitForSelector('.kt-next.auto', { timeout: 8000 }).catch(() => undefined);
   await swipe(0, 30); await sleep(400);

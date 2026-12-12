@@ -149,7 +149,7 @@ jobs:
         timeout-minutes: 40
         shell: bash
         env:
-          RELEASE_CHAIN: node tests/updater.cjs && node tests/sourcesmove.cjs && node tests/backpdf.cjs && node tests/comicreader.cjs en && node tests/comicreader.cjs ar && node tests/comicarchives.cjs en && node tests/comicarchives.cjs ar && node tests/ranobesession.cjs && node tests/pdffling.cjs && node tests/pdfzoom.cjs && node tests/pdfzoomperf.cjs && node tests/pdfcrop.cjs && node tests/pdftextpic.cjs && node tests/pdf2docxrules.cjs && node tests/pendingmark.cjs && node tests/sourcesupdates.cjs en && node tests/sourcesupdates.cjs ar && node tests/extsearch.cjs en && node tests/extsearch.cjs ar && node tests/translator/run.cjs && node tests/aitabs.cjs en && node tests/aitabs.cjs ar && node tests/aitranslateflow.cjs en && node tests/aitranslateflow.cjs ar && node tests/translatedepub.cjs en && node tests/translatedepub.cjs ar && node tests/customapi.cjs && node tests/pdfsearch.cjs && node tests/copybuttons.cjs && node tests/backupsafe.cjs && node tests/dbatomic.cjs && node tests/libselect.cjs && node tests/libraryhelpers.cjs en && node tests/libraryhelpers.cjs ar && node tests/syncmerge.cjs && node tests/highlightplace.cjs && node tests/readpos.cjs && node tests/staysinbook.cjs && node tests/epubcrash.cjs && node tests/epubglue.cjs && node tests/chaptertitles.cjs && node tests/readgestures.cjs && node tests/perfbudget.cjs && node tests/diag.cjs && node tests/backkeys.cjs && node tests/readbar.cjs && node tests/readbuttons.cjs && node tests/lazychapters.cjs && node tests/pdfroom.cjs && node tests/statsshape.cjs && node tests/platformsettings.cjs && node tests/coverbadges.cjs && node tests/booksearch.cjs && node tests/speakstop.cjs && node tests/exportpins.cjs && node tests/textmeta.cjs && node tests/docxlists.cjs && node tests/epubanchors.cjs && node tests/pdfpassword.cjs && node tests/booksettings.cjs && node tests/chaptermap.cjs && node tests/chapterhealth.cjs && node tests/textrules.cjs && node tests/pdf2docxrunstate.cjs && node tests/pdf2docxchars.cjs && node tests/pdf2docxspaces.cjs && node tests/pdf2docxlines.cjs && node tests/pdf2docxpagenum.cjs && node tests/pdf2docxfonts.cjs && node tests/pdf2docxfontsout.cjs && node tests/pdf2docxmem.cjs && node tests/pdf2docxcorpus.cjs && node tests/pdf2docxcorpus3.cjs && node tests/pdf2docxedit.cjs && node tests/anilistlink.cjs && node tests/alreview.cjs en && node tests/alreview.cjs ar && node tests/glossary.cjs && node tests/aisheetfit.cjs en && node tests/aisheetfit.cjs ar && node tests/glossarytidy.cjs && node tests/glossarytap.cjs en && node tests/glossarytap.cjs ar && node tests/glossarylang.cjs && node tests/pcui.cjs && node tests/pcmenu.cjs && node tests/pcread.cjs && node tests/titlebar.cjs reader && node tests/appicon.cjs && node tests/resettle.cjs && node tests/resettle.cjs late && node tests/scrollsites.cjs && node tests/convbudget.cjs && node tests/firstrun.cjs && node tests/handover.cjs && node tests/handover-fixture.cjs && node tests/installerpatch.cjs && node tests/updatenames.cjs && node tests/setupui.cjs && node tests/tauribridge.cjs && node tests/pins.cjs && node tests/deletebooks.cjs && node tests/undo.cjs && node tests/undopill.cjs && node tests/uihunt.cjs && node tests/startup.cjs && node tests/glass.cjs && node tests/styleeditor.cjs && node tests/stylepair.cjs && node tests/apptheme.cjs && node tests/readingdict.cjs && node tests/readingdictreal.cjs && node tests/readingdictkuro.cjs && node tests/shared-copies.cjs && node tests/sourcesflow.cjs
+          RELEASE_CHAIN: node tests/updater.cjs && node tests/sourcesmove.cjs && node tests/backpdf.cjs && node tests/comicreader.cjs en && node tests/comicreader.cjs ar && node tests/fontextras.cjs en && node tests/fontextras.cjs ar && node tests/comicarchives.cjs en && node tests/comicarchives.cjs ar && node tests/ranobesession.cjs && node tests/pdffling.cjs && node tests/pdfzoom.cjs && node tests/pdfzoomperf.cjs && node tests/pdfcrop.cjs && node tests/pdftextpic.cjs && node tests/pdf2docxrules.cjs && node tests/pendingmark.cjs && node tests/sourcesupdates.cjs en && node tests/sourcesupdates.cjs ar && node tests/extsearch.cjs en && node tests/extsearch.cjs ar && node tests/translator/run.cjs && node tests/aitabs.cjs en && node tests/aitabs.cjs ar && node tests/aitranslateflow.cjs en && node tests/aitranslateflow.cjs ar && node tests/translatedepub.cjs en && node tests/translatedepub.cjs ar && node tests/customapi.cjs && node tests/pdfsearch.cjs && node tests/copybuttons.cjs && node tests/backupsafe.cjs && node tests/dbatomic.cjs && node tests/libselect.cjs && node tests/libraryhelpers.cjs en && node tests/libraryhelpers.cjs ar && node tests/syncmerge.cjs && node tests/highlightplace.cjs && node tests/readpos.cjs && node tests/staysinbook.cjs && node tests/epubcrash.cjs && node tests/epubglue.cjs && node tests/chaptertitles.cjs && node tests/readgestures.cjs && node tests/perfbudget.cjs && node tests/diag.cjs && node tests/backkeys.cjs && node tests/readbar.cjs && node tests/readbuttons.cjs && node tests/lazychapters.cjs && node tests/pdfroom.cjs && node tests/statsshape.cjs && node tests/platformsettings.cjs && node tests/coverbadges.cjs && node tests/booksearch.cjs && node tests/speakstop.cjs && node tests/exportpins.cjs && node tests/textmeta.cjs && node tests/docxlists.cjs && node tests/epubanchors.cjs && node tests/pdfpassword.cjs && node tests/booksettings.cjs && node tests/chaptermap.cjs && node tests/chapterhealth.cjs && node tests/textrules.cjs && node tests/pdf2docxrunstate.cjs && node tests/pdf2docxchars.cjs && node tests/pdf2docxspaces.cjs && node tests/pdf2docxlines.cjs && node tests/pdf2docxpagenum.cjs && node tests/pdf2docxfonts.cjs && node tests/pdf2docxfontsout.cjs && node tests/pdf2docxmem.cjs && node tests/pdf2docxcorpus.cjs && node tests/pdf2docxcorpus3.cjs && node tests/pdf2docxedit.cjs && node tests/anilistlink.cjs && node tests/alreview.cjs en && node tests/alreview.cjs ar && node tests/glossary.cjs && node tests/aisheetfit.cjs en && node tests/aisheetfit.cjs ar && node tests/glossarytidy.cjs && node tests/glossarytap.cjs en && node tests/glossarytap.cjs ar && node tests/glossarylang.cjs && node tests/pcui.cjs && node tests/pcmenu.cjs && node tests/pcread.cjs && node tests/titlebar.cjs reader && node tests/appicon.cjs && node tests/resettle.cjs && node tests/resettle.cjs late && node tests/scrollsites.cjs && node tests/convbudget.cjs && node tests/firstrun.cjs && node tests/handover.cjs && node tests/handover-fixture.cjs && node tests/installerpatch.cjs && node tests/updatenames.cjs && node tests/setupui.cjs && node tests/tauribridge.cjs && node tests/pins.cjs && node tests/deletebooks.cjs && node tests/undo.cjs && node tests/undopill.cjs && node tests/uihunt.cjs && node tests/startup.cjs && node tests/glass.cjs && node tests/styleeditor.cjs && node tests/stylepair.cjs && node tests/pagerange.cjs en && node tests/pagerange.cjs ar && node tests/apptheme.cjs && node tests/readingdict.cjs && node tests/readingdictreal.cjs && node tests/readingdictkuro.cjs && node tests/shared-copies.cjs && node tests/sourcesflow.cjs && node tests/noamiri.cjs
         run: |
           mkdir -p "$RUNNER_TEMP/rel-json" "$RUNNER_TEMP/rel-logs"
           set +e
@@ -270,11 +270,10 @@ jobs:
         run: |
           mkdir -p out
           V=${{ needs.version.outputs.v }}
-          for f in android/app/build/outputs/apk/release/*.apk; do
-            base=$(basename "$f")
-            abi=$(echo "$base" | sed -E 's/app-(.*)-release.*\.apk/\1/')
-            cp "$f" "out/KurokawaReader-$V-$abi.apk"
-          done
+          # (One APK for every processor — no ABI splits —, published as …-universal.apk: the name every installed copy's
+          # updater falls back to, src/updates.ts.)
+          f=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1); [ -n "$f" ] || { echo "::error::no APK built"; exit 1; }
+          cp "$f" "out/KurokawaReader-$V-universal.apk"
           ls -la out
       - uses: actions/upload-artifact@v4
         with: { name: android, path: apps/reader/out/*.apk }
@@ -325,34 +324,15 @@ jobs:
         if: runner.os == 'Windows'
         working-directory: apps/reader/desktop-tauri
         run: node src-tauri/installer/onepage.cjs src-tauri
-      # (Stage R6c, Windows: the designed setup program — desktop-tauri/setup, setup/INTEGRATION.md — with the NSIS
-      # installer above embedded and run silently underneath. Published as the Windows download people take,
-      # KurokawaReader-<v>-windows-x64.exe; the plain NSIS installer stays …-windows-x64-setup.exe, the file the app's
-      # updater picks (updatelogic.rs, desktop/rustswitch.cjs, src/updateCore.ts). Should it fail to build, the release
-      # still has the plain installer, and the job says so.)
-      - name: Setup program
-        if: runner.os == 'Windows'
-        continue-on-error: true
-        shell: pwsh
-        working-directory: apps/reader/desktop-tauri/src-tauri
-        run: |
-          $inner = Get-ChildItem 'target/release/bundle/nsis/*-setup.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          if (-not $inner) { throw 'no NSIS installer to embed' }
-          $v = (node -p "require('../../package.json').version").Trim()
-          $env:KR_SETUP_INNER = $inner.FullName
-          $env:KR_SETUP_APP_BYTES = "$((Get-Item 'target/release/KurokawaReader.exe').Length)"
-          $env:CARGO_TARGET_DIR = (Resolve-Path 'target').Path
-          cargo build --release --manifest-path ../setup/src-tauri/Cargo.toml 2>&1 | Write-Host
-          if ($LASTEXITCODE) { "::warning::the setup program did not build: the release has the plain installer only"; throw "setup program: cargo build failed ($LASTEXITCODE)" }
-          New-Item -ItemType Directory -Force -Path 'target/release/bundle/setup' | Out-Null
-          Copy-Item 'target/release/KurokawaReaderSetup.exe' "target/release/bundle/setup/KurokawaReader-$v-windows-x64.exe" -Force
+      # (One Windows exe: the NSIS installer above, …-windows-x64-setup.exe — the file the app's updater picks
+      # (updatelogic.rs, desktop/rustswitch.cjs, src/updateCore.ts). The designed setup program, desktop-tauri/setup, is
+      # no longer published.)
       - name: Collect, under the release's names
         working-directory: apps/reader/desktop-tauri/src-tauri
         run: |
           V=${{ needs.version.outputs.v }}; mkdir -p out
           if [ "$RUNNER_OS" = Windows ]; then
             cp target/release/bundle/nsis/*-setup.exe "out/KurokawaReader-$V-windows-x64-setup.exe"
-            for f in target/release/bundle/setup/*-windows-x64.exe; do [ -f "$f" ] && cp "$f" "out/KurokawaReader-$V-windows-x64.exe"; done
             p="$RUNNER_TEMP/kr-portable"; mkdir -p "$p"; cp target/release/KurokawaReader.exe "$p/"; [ -d target/release/7zip ] && cp -r target/release/7zip "$p/"
             echo 'This copy is portable: it never updates itself. Download the new portable zip from the release page.' > "$p/KurokawaReader.portable"
             (cd "$p" && 7z a -tzip -mx=7 "$GITHUB_WORKSPACE/apps/reader/desktop-tauri/src-tauri/out/KurokawaReader-$V-windows-x64-portable.zip" . > /dev/null)
@@ -397,11 +377,8 @@ jobs:
             echo
             echo "| Platform | File |"
             echo "|---|---|"
-            echo "| Android (most phones) | \`*-arm64-v8a.apk\` |"
-            echo "| Android (older 32-bit phones) | \`*-armeabi-v7a.apk\` |"
-            echo "| Android (emulators / x86 tablets) | \`*-x86_64.apk\` |"
-            echo "| Android (any, larger) | \`*-universal.apk\` |"
-            echo "| Windows | \`*-windows-x64.exe\` — the installer (a few seconds, no administrator rights). The classic installer is \`*-windows-x64-setup.exe\`; the portable build is \`*-windows-x64-portable.zip\` |"
+            echo "| Android (every phone and tablet) | \`*-universal.apk\` |"
+            echo "| Windows | \`*-windows-x64-setup.exe\` — the installer (no administrator rights); the portable build is \`*-windows-x64-portable.zip\` |"
             echo "| Web (self-host) | \`KurokawaReader-web.zip\` — or use the hosted app above |"
             echo
             echo "_\`*-SHA256SUMS.txt\` holds every file's SHA-256, which the app's updater checks before it installs anything. The files named \`*-win-x64*.exe\`, \`latest.yml\` and \`*.blockmap\` are the last copy of the program this app replaced, repeated in every release only so that an older copy can update itself to the new app: they are not downloads to choose._"
@@ -446,7 +423,7 @@ jobs:
         run: |
           V=${{ needs.version.outputs.v }}; missing=0
           need() { if ! ls artifacts/*/"$1" > /dev/null 2>&1; then echo "::error::missing from the release: $1"; missing=1; fi; }
-          for abi in arm64-v8a armeabi-v7a x86_64 universal; do need "KurokawaReader-$V-$abi.apk"; done
+          need "KurokawaReader-$V-universal.apk"
           need "KurokawaReader-$V-windows-x64-setup.exe"; need "KurokawaReader-$V-windows-x64-portable.zip"; need "KurokawaReader-web.zip"
           if [ "${BRIDGE:-1}" != 0 ]; then for n in $(node scripts/bridge-assets.mjs reader --names) latest.yml; do need "$n"; done; fi
           [ -s "KurokawaReader-$V-SHA256SUMS.txt" ] || { echo "::error::no checksums file"; missing=1; }

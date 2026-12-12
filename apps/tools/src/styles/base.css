@@ -294,7 +294,7 @@ html[dir='rtl'] .fab { padding: 0 20px 0 24px; }
 /* (0.26.7) A slider row with its value (ui/slider.ts valueSlider): the label, then at the row's end the value in tabular
    digits (a tap types it where offered) and a small reset once it differs from its default. */
 .kt-vs { margin-block: 8px; }
-.kt-vs-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.kt-vs-head { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 40px; } /* (the reset's height kept: the slider never jumps when it shows mid-drag) */
 .kt-vs-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .kt-vs-label > small { display: block; }
 .kt-vs-end { flex: none; display: inline-flex; align-items: center; gap: 8px; }
@@ -304,7 +304,7 @@ button.kt-vs-val:focus-visible { outline: 2px solid var(--md-primary); outline-o
 .kt-vs-edit { width: 88px; min-height: 40px; font-variant-numeric: tabular-nums; text-align: center; }
 .kt-vs-reset[hidden] { display: none; }
 .kt-vs-reset { width: 40px; height: 40px; }
-@media (pointer: coarse) { button.kt-vs-val, .kt-vs-edit { min-height: 48px; } .kt-vs-reset { width: 48px; height: 48px; } }
+@media (pointer: coarse) { button.kt-vs-val, .kt-vs-edit, .kt-vs-head { min-height: 48px; } .kt-vs-reset { width: 48px; height: 48px; } }
 input[type='text'], input[type='search'], input[type='number'], input[type='url'], input[type='email'], input[type='password'], select, textarea {
   background: var(--md-surface-container-high); border: 0; border-radius: var(--sh-full);
   height: 48px; padding: 0 20px; color: var(--md-on-surface); outline: none; min-width: 0;
@@ -575,7 +575,7 @@ html[dir='rtl'] .panel-head { padding: 12px 22px 8px 10px; }
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 22px; }
 /* (UIHUNT2: a header with its scroller moved under it shows the app's divider — ui/scrollEdge.ts sets .scrolled.) */
-:is(.sheet-head, .topbar, .filter-chips, .af-summary, .settings-head, .sheet-tabs).scrolled { box-shadow: 0 1px 0 var(--md-outline-variant); }
+:is(.sheet-head, .topbar, .filter-chips, .af-summary, .sheet-tabs).scrolled { box-shadow: 0 1px 0 var(--md-outline-variant); }
 :is(.sheet-head, .af-summary).scrolled { position: relative; z-index: 1; }
 html[dir='rtl'] .sheet-head { padding: 6px 22px 6px 12px; }
 .sheet-head h3 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
@@ -837,14 +837,7 @@ html[dir='rtl'] .upd-arrow svg { transform: scaleX(-1); }
 .sheet .btn { white-space: nowrap; }
 
 /* Settings: sections, collapsing, search */
-.settings-head { position: sticky; top: 0; z-index: 5; padding: 8px 0 6px; margin: -8px 0 10px; background: linear-gradient(var(--md-surface) 80%, transparent); }
 .settings-search { width: 100%; margin-bottom: 10px; }
-.settings-nav { padding-bottom: 4px; }
-.card .card-title { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; -webkit-user-select: none; }
-.card .card-title svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform var(--dur-med) var(--ease-spring); }
-.card.collapsed > :not(.card-title) { display: none !important; }
-.card.collapsed .card-title svg { transform: rotate(-90deg); }
-html[dir='rtl'] .card.collapsed .card-title svg { transform: rotate(90deg); }
 .key-cap { justify-self: end; padding: 6px 12px; border-radius: 10px; background: var(--md-surface-container-highest); font: 600 12.5px ui-monospace, Menlo, Consolas, monospace; letter-spacing: .02em; box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--md-on-surface) 15%, transparent); white-space: nowrap; }
 .key-cap.listening { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .dest-row:has(.key-cap) { grid-template-columns: auto 1fr auto; }
@@ -1145,6 +1138,9 @@ html.rail-mini .rail-brand { flex-direction: column; padding: 0; gap: 8px; }
 html.rail-mini :is(.rail-name, .rail-fab-label, .rail-label) { display: none; }
 html.rail-mini .rail-fab { justify-content: center; padding: 0; }
 html.rail-mini .rail-item { justify-content: center; padding: 0; }
+html.pc.rail-mini .nav-rail { background: color-mix(in srgb, var(--md-surface-container-low) 55%, var(--md-surface)); border-inline-end-color: color-mix(in srgb, var(--md-outline-variant) 50%, transparent); }
+html.rail-mini .rail-item:not(.active):not(:hover) { color: color-mix(in srgb, var(--md-on-surface-variant) 72%, transparent); }
+html.rail-mini .rail-item.active { background: color-mix(in srgb, var(--md-secondary-container) 70%, transparent); }
 
 
 
@@ -1166,7 +1162,6 @@ html.pc .cover { transition: transform var(--dur-long) var(--spring), border-rad
 
 /* Settings and notes: a large header in place of the back arrow (the rail is the way back). */
 html.pc:not(.rail-off) :is(.settings-view, .view.notes-view) > .topbar { height: calc(88px + var(--safe-top)); background: transparent; backdrop-filter: none; position: static; width: 100%; flex: 0 0 auto; }
-html.pc .settings-body { max-width: var(--col, 960px); padding: 8px var(--gut, 36px) 48px; box-sizing: border-box; }
 
 html.pc:not(.rail-off) :is(.settings-view, .view.notes-view) > .topbar > .icon-btn[data-icon='back'] { display: none; }
 html.pc:not(.rail-off) :is(.settings-view, .view.notes-view) > .topbar .title { font-size: 32px; font-weight: 650; letter-spacing: -.02em; }
@@ -1207,6 +1202,17 @@ html.pc .sheet.as-menu .dest-row { padding: 7px 10px; min-height: 34px; border-r
 html.pc .sheet.as-menu .dest-row svg { width: 18px; height: 18px; }
 html.pc .sheet.as-menu .dest-row:hover, html.pc .sheet.as-menu .sheet-actions .btn:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
 html.pc .scrim.menu-scrim { background: transparent; backdrop-filter: none; }
+/* A phone: a row's own menu over a sheet (openSheet's `menu`) — small, beside its ⋮ button, never a second sheet. */
+html:not(.pc) .sheet.as-menu { inset: auto; margin: 0; width: max-content; min-width: 220px; max-width: min(320px, calc(100vw - 16px)); max-height: min(60vh, 480px); border-radius: 12px; padding-bottom: 0;
+  box-shadow: 0 10px 32px rgba(0,0,0,.4), var(--el-2); animation: menu-in var(--dur-short) var(--ease-emph-decel); background: var(--md-surface-container); }
+html:not(.pc) .sheet.as-menu::before { display: none; }
+html:not(.pc) .sheet.as-menu .sheet-head { padding: 10px 16px 2px; }
+html:not(.pc) .sheet.as-menu .sheet-head h3 { font-size: 13px; font-weight: 600; color: var(--md-on-surface-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:not(.pc) .sheet.as-menu .sheet-head .icon-btn { display: none; }
+html:not(.pc) .sheet.as-menu .sheet-body { padding: 2px 6px 6px; overflow-y: auto; }
+html:not(.pc) .sheet.as-menu .sheet-actions:empty { display: none; }
+html:not(.pc) .sheet.as-menu .dest-row { min-height: 48px; padding: 8px 12px; border-radius: 8px; gap: 12px; font-size: 15px; }
+html:not(.pc) .scrim.menu-scrim { background: transparent; backdrop-filter: none; }
 @keyframes menu-in { from { opacity: 0; transform: scale(.96); } }
 @keyframes dialog-in { from { transform: scale(.88) translateY(14px); opacity: 0; } 40% { opacity: 1; } }
 html.pc .scrim { backdrop-filter: blur(2px); }
@@ -1452,7 +1458,7 @@ html[dir='rtl'] :not(.kr-content, .kr-content *, kbd, .key-cap) { letter-spacing
 
 
 /* Controls and lists are not text to copy: a hold selects an item, not its letters. */
-.book-card, .book-tile, .chapter-list, .plain-list, .dest-row, .chip, .sel-act, .selection-bar, .sheet-actions, .segmented, .tool-bar, .stars, .track-hit, .page-tile, .strip-cell, .library-tools, .folder-chips, .settings-nav, .topbar, .pdf-bar, .ink-bar { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.book-card, .book-tile, .chapter-list, .plain-list, .dest-row, .chip, .sel-act, .selection-bar, .sheet-actions, .segmented, .tool-bar, .stars, .track-hit, .page-tile, .strip-cell, .library-tools, .folder-chips, .topbar, .pdf-bar, .ink-bar { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .conv-opts { margin: 8px 0 10px; }
 .conv-pdf-opts { display: contents; }
 .conv-pdf-opts[hidden] { display: none; }
@@ -2150,11 +2156,15 @@ html:not(.pc) .row-actions .icon-btn, html:not(.pc) .icon-btn.small { min-width:
 .kt-buffer-rows > .row:not([hidden]), .kt-set-rows > .row:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 48px; padding-block: 4px; }
 .kt-buffer-rows > .row > span:first-child, .kt-set-rows > .row > span:first-child { flex: 1 1 11em; }
 .kt-buffer-rows > .row > input, .kt-set-rows > .row > input { margin-inline-start: auto; }
+/* (The size button ends the group: the row after the group the same 4 px further off, a full --tap-gap from it.) */
+:is(.kt-buffer-rows, .kt-set-rows) + :is(.row, .switch-row) { margin-block-start: calc(var(--tap-gap, 8px) / 2); }
 /* (A number field is dir=ltr — its «start» is the left even in Arabic —: in an Arabic row it is pushed to the left end, as the
    row's own end, when it wraps under its label.) */
 [dir='rtl'] :is(.kt-buffer-rows, .kt-set-rows) > .row > input[dir='ltr'] { margin-left: 0; margin-right: auto; }
 .kt-buf-num, .settings-view .row > input.kt-buf-num[type=number] { width: 7.5em; height: 48px; min-height: 48px; box-sizing: border-box; text-align: center; font-variant-numeric: tabular-nums; }
 html.pc .kt-buf-num, html.pc .settings-view .card .row > input.kt-buf-num[type=number] { height: 40px; min-height: 40px; }
+.kt-subfps-num { width: 6.5em; height: 40px; box-sizing: border-box; text-align: center; font-variant-numeric: tabular-nums; }
+.kt-subfps-num[aria-invalid=true] { border-color: var(--md-error); }
 /* The failure screen's list of what was tried (src/player/failScreen.ts). */
 .kt-fail .ext-error-actions { grid-template-columns: 1fr; margin-top: 16px; }
 /* (The list of what was tried kept clear of the first button: its own box, a gap below it, in either direction.) */
@@ -2169,7 +2179,7 @@ html.pc .kt-buf-num, html.pc .settings-view .card .row > input.kt-buf-num[type=n
 .kt-seg-addr { min-height: 48px; box-sizing: border-box; width: 100%; }
 html.pc .kt-seg-addr { min-height: 40px; } html.pc .kt-skip-rows > .switch-row, html.pc .kt-next-rows > .switch-row { min-height: 40px; }
 .kt-skip-keys { margin: 4px 0 8px; }
-.settings-view .kt-next-rows .row > .pick-btn { min-height: 48px; } html.pc .settings-view .card .kt-next-rows .row > .pick-btn { min-height: 40px; height: auto; }
+.settings-view .kt-next-rows .row > .pick-btn { min-height: 48px; }
 .kt-seg-addr-row { display: flex; gap: 8px; align-items: center; } .kt-seg-addr-row > .kt-seg-addr { flex: 1 1 auto; min-width: 0; }
 .kt-seg-reset { min-height: 48px; flex: 0 0 auto; } html.pc .kt-seg-reset { min-height: 40px; }
 /* P08: Settings → Player → While playing: the same heights as the skip rows. */
@@ -2177,7 +2187,7 @@ html.pc .kt-seg-addr { min-height: 40px; } html.pc .kt-skip-rows > .switch-row, 
 .kt-dec-rows > .switch-row { min-height: 48px; box-sizing: border-box; padding-block: 6px; } html.pc .kt-dec-rows > .switch-row { min-height: 40px; }
 .kt-dec-rows > .kt-dec-pc-hint { margin: 0 0 6px; }
 .kt-dec-reset-row { display: flex; justify-content: flex-end; margin-top: 10px; } .kt-dec-reset-row > .btn { min-height: 48px; } html.pc .kt-dec-reset-row > .btn { min-height: 40px; }
-.settings-view .kt-extra-rows .row > .pick-btn, .settings-view .kt-dec-rows .row > .pick-btn { min-height: 48px; } html.pc .settings-view .card .kt-extra-rows .row > .pick-btn, html.pc .settings-view .card .kt-dec-rows .row > .pick-btn { min-height: 40px; height: auto; }
+.settings-view .kt-extra-rows .row > .pick-btn, .settings-view .kt-dec-rows .row > .pick-btn { min-height: 48px; }
 /* (UIHUNT2 «rtl-mirror»: Back points the way the page came from — right in Arabic — on every screen, from one place.) */
 :is([data-icon='back'], [data-icon='chevronLeft'], [data-icon='chevronRight']):dir(rtl) > svg { transform: scaleX(-1); } /* (and «previous / next» chevrons the same: the reading direction's way, inside a dir=ltr strip left as drawn) */
 /* (UIHUNT2 «tiny-text»: the browser's «smaller» under a 13 px line was 10.8 px — readable text is never under 12 px.) */

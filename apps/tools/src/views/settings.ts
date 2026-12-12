@@ -1,18 +1,19 @@
 // Settings: the look and the language, the downloads (folder, limits, seeding, port), a remote aria2, the
 // add-ons from the Kurokawa repository, the other Kurokawa apps (installed, or fetched from here), updates, about.
-import { engineRows, bufferRows } from '../player/recoverRows';
-import { skipRows, nextRows, extrasRows } from '../player/skipRows';
+import { bufferRows } from '../player/recoverRows';
+import { skipRows, nextRows, extrasRows, seekPreviewRows } from '../player/skipRows';
 import { decodingRows } from '../player/decodingRows';
 import { shortcutRows } from '../player/keyRows';
-import { playerGroups, subOfPanelGroup, searchSubs, foundRows, rowLabel, lightUp } from './settingsGroups';
+import { playerGroups, subOfPanelGroup, foundRows, rowLabel, lightUp, titleOf, PLAYER_SUBS, type PlayerGroups, type PlayerSub } from './settingsGroups';
+import { settingsRail, cascade, segThumbs, sliders, railWidthRow, bandOf, bandName, type Rail, type RailPage } from './settingsPc';
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
-import { h, icon, iconButton, toast, openSheet, pickButton, clampable, fadeEdges } from '../ui/dom';
+import { h, icon, iconButton, toast, openSheet, pickButton, clampable } from '../ui/dom';
 import { t, getLang, getLangPref, setLangPref, LANGS, formatBytes, localDigits, dateLocale, countAddons, getDirPref, setDirPref, digitsPref, type DirPref } from '../i18n';
 import { BUILT_IN, getSettings, updateSettings } from '../settings';
 import { appearanceCard } from './appearance';
 import { releaseGalleryLive } from '../theme/galleryLive';
 import { navigate } from '../router';
-import { onBack } from '../ui/backstack';
+import { onBack, pushLayer } from '../ui/backstack';
 import { APP_VERSION, REPO, SITE_URL } from '../repo';
 import { nativePlatform, ktPlugin, openExternal } from '../native';
 import { Aria2Rpc } from '../engine/aria2';
@@ -37,7 +38,7 @@ import { latestRelease, suitableAsset, fetchAndInstall } from '../installer';
 /** A language's own name (the Subtitles add-on's list, else the browser's names). */
 const card = (id: string, title: string, ...kids: (Node | null)[]) => h('section', { class: 'card', id }, h('h3', null, title), ...kids);
 const row = (label: string, control: Node, hint?: string) => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control);
-const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: string) => { const c = h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }); return h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), c); };
+const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: string) => { const c = h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }); return h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), c); };
 /** The window's title bar — offered only where the shell has the page draw it (the Tauri shell on a computer:
  *  ui/winbar.ts, the Reader's too): the app's own or the system's frame (at once on Windows and Linux, on a Mac at the
  *  next start); the app's own transparent or not, its name shown or not. */
@@ -46,7 +47,7 @@ function titleBarRows(rerender: () => void): HTMLElement[] {
   const s = getSettings();
   const waits = document.documentElement.classList.contains('wb-mac') || /Mac/.test(navigator.platform);
   const sw = (label: string, on: boolean, set: (v: boolean) => void, cls: string, hint?: string): HTMLElement => {
-    const c = h('input', { type: 'checkbox', class: cls, checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) });
+    const c = h('input', { type: 'checkbox', role: 'switch', class: cls, checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) });
     return h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), c);
   };
   return [
@@ -63,107 +64,109 @@ const numberField = (value: number, set: (v: number) => void, o: { min?: number;
 
 export function settingsView(section?: string): HTMLElement & { dispose?: () => void } {
   const s = getSettings();
-  const body = h('div', { class: 'body settings-body' });
-  const root = h('div', { class: 'view settings-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => void import('../ui/backnav').then((m) => m.leaveTab())), h('div', { class: 'title' }, h('span', null, t('settings')))), body) as HTMLElement & { dispose?: () => void };
-  // The reader's way: every card folded to its heading (a short page of sections), chips to jump to one, a
-  // search box that opens and filters the rows that mention what is typed. What is open stays open on redraw.
-  const open = new Set<string>(section ? [section] : ['updates']);
+  const body = h('div', { class: 'body settings-body kset-one' });
+  const heading = h('span', null, t('settings'));
+  // (The arrow goes up a level on a phone — a page to its band, a band to the sections —, else leaves Settings.)
+  const root = h('div', { class: 'view settings-view kset-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => { if (!up()) void import('../ui/backnav').then((m) => m.leaveTab()); }), h('div', { class: 'title' }, heading)), body) as HTMLElement & { dispose?: () => void };
   const search = h('input', { type: 'search', class: 'settings-search', placeholder: t('searchSettings'), 'aria-label': t('searchSettings') }) as HTMLInputElement;
-  const nav = h('div', { class: 'folder-chips settings-nav', role: 'tablist' });
-  // The bar of tabs (when chosen): every setting, the app's own, then each installed add-on's — its cards and
-  // its sources' options together, on a page of their own.
-  let tab = 'all'; let index: Awaited<ReturnType<typeof loadIndex>> | null = null;
-  const tabsBar = h('div', { class: 'settings-tabs', role: 'tablist' });
-  const head = h('div', { class: 'settings-head' }, tabsBar, search, nav);
-  void loadIndex().then((ix) => { index = ix; if (getSettings().settingsLayout === 'tabs') rerender(); }).catch(() => undefined);
-  const drawTabs = (all: HTMLElement[]) => {
-    const s = getSettings(); tabsBar.hidden = s.settingsLayout !== 'tabs'; if (tabsBar.hidden) { tab = 'all'; return; }
-    const lang = getLang(); const ids = new Set(all.map((c) => c.id));
-    const mine = addonTabs(s.addons, index, ids);
-    if (tab !== 'all' && tab !== 'app' && !mine.some((m) => m.id === tab)) tab = 'all';
-    const btn = (id: string, label: string, ic?: string) => h('button', { type: 'button', role: 'tab', class: 'chip' + (tab === id ? ' on' : ''), 'aria-selected': String(tab === id), onclick: () => { tab = id; search.value = ''; rerender(); body.scrollTop = 0; } }, ic ? icon(ic) : null, h('span', null, label));
-    tabsBar.replaceChildren(btn('all', t('settingsAll'), 'list'), btn('app', t('settingsApp'), 'settings'), ...mine.map((m) => btn(m.id, m.entry ? nameOf(m.entry, lang) : localAddonName(m.id), m.entry?.icon ?? 'puzzle')));
-    if (!document.documentElement.classList.contains('pc')) fadeEdges(tabsBar);
+  // (Each installed add-on's sources' options: a page of their own, with the add-ons.)
+  let index: Awaited<ReturnType<typeof loadIndex>> | null = null;
+  void loadIndex().then((ix) => { index = ix; rerender(); }).catch(() => undefined);
+  const withSources = (all: HTMLElement[]): HTMLElement[] => {
+    const lang = getLang();
+    return [...all, ...addonTabs(getSettings().addons, index, new Set(all.map((c) => c.id))).filter((m) => m.sources.length).map((m) => { const box = card(`src-${m.id}`, m.entry ? nameOf(m.entry, lang) : localAddonName(m.id), h('p', { class: 'hint' }, t('addonSourcesSettings'))); addonFields(box, m.sources, lang); return box; })];
   };
-  const inTab = (all: HTMLElement[]): HTMLElement[] => {
-    const s = getSettings(); if (s.settingsLayout !== 'tabs' || tab === 'all') return all;
-    const ids = new Set(all.map((c) => c.id)); const mine = addonTabs(s.addons, index, ids);
-    if (tab === 'app') { const owned = new Set(mine.flatMap((m) => m.cards)); return all.filter((c) => !owned.has(c.id)); }
-    const m = mine.find((x) => x.id === tab); if (!m) return all;
-    const out = all.filter((c) => m.cards.includes(c.id)); m.cards.forEach((id) => open.add(id));
-    if (m.sources.length) { const box = card(`src-${m.id}`, t('addonSourcesSettings')); addonFields(box, m.sources, getLang()); open.add(box.id); out.push(box); }
-    return out;
-  };
-  // On a computer, as its own settings app has it: the side list picks one section, shown open on its own; a search
-  // still looks through them all. (A phone keeps the folding list.)
+  // As a computer's own settings app has it: one page at a time — a section, or one of the Player's sub-groups
+  // (player/<sub>, #/settings/player/<sub>) — and the rail of bands (settingsPc.ts) to pick it, its search listing its
+  // finds. A computer has the rail beside the page; a phone has it as its first page — the bands, a band's pages, then
+  // the page —, each a level the arrow and Android's back go up from, where it was scrolled to kept.
   const pc = () => document.documentElement.classList.contains('pc');
-  let pcSec = section ?? '';
+  const subAsked = section === 'player' ? /^#\/settings\/player\/([a-z]+)/.exec(location.hash)?.[1] : undefined;
+  let pcSec = subAsked ? `player/${subAsked}` : section ?? '';
+  let level: 'home' | 'band' | 'page' = section ? 'page' : 'home'; let band = '';
+  const railTop = new Map<string, number>();
+  let rail: Rail | null = null; let pgroups: PlayerGroups | null = null;
+  const cardOf = (id: string) => body.querySelector<HTMLElement>(`:scope > .card#${CSS.escape(id.split('/')[0])}`);
+  const address = (id: string) => { try { history.replaceState(null, '', `#/settings${id ? `/${id}` : ''}`); } catch { /* not ours */ } };
   const showSec = (id: string) => {
-    pcSec = id; search.value = ''; applySearch(); body.scrollTop = 0;
-    try { history.replaceState(null, '', `#/settings/${id}`); } catch { /* not ours */ }
+    const again = id === pcSec && !search.value && level === 'page';
+    if (level !== 'page' && rail) railTop.set(band, rail.el.scrollTop);
+    pcSec = id; level = 'page'; search.value = ''; applySearch(); body.scrollTop = 0;
+    if (!again) cascade(cardOf(id));
+    address(id);
+  };
+  // (A phone: the list of the bands (''), or a band's pages; scrolled as it was when coming back up to it.)
+  const showList = (b: string, back = false) => {
+    if (level !== 'page' && rail) railTop.set(band, rail.el.scrollTop);
+    level = b ? 'band' : 'home'; band = b; applySearch(); address('');
+    if (rail) rail.el.scrollTop = back ? railTop.get(b) ?? 0 : 0;
+  };
+  const up = (): boolean => {
+    if (pc() || level === 'home') return false;
+    if (level === 'band') { showList('', true); return true; }
+    const b = bandOf(pcSec); showList((rail?.pagesOf(b).length ?? 0) > 1 ? b : '', true);
+    return true;
+  };
+  // (The page asked for, if it is one; the Player's own, its first group; a place inside a page, that page; else the first.)
+  const pageFor = (id: string, pages: RailPage[]): string => {
+    if (pages.some((p) => p.id === id)) return id;
+    const [c, sub] = id.split('/');
+    // (The Player without one of its pages: its first — Appearance, filled a moment later by the player's own preferences.)
+    if (c === 'player' && pgroups) return (PLAYER_SUBS as readonly string[]).includes(sub) ? id : `player/${PLAYER_SUBS[0]}`;
+    const at = id ? body.querySelector<HTMLElement>(`#${CSS.escape(id)}`) : null; const card = at?.closest<HTMLElement>('.card');
+    if (card) { const s = at?.closest<HTMLElement>('.set-sub')?.dataset.sub; return card.id === 'player' && s && pgroups ? `player/${s}` : card.id; }
+    return pages[0]?.id ?? '';
   };
   const decorate = () => {
-    nav.replaceChildren();
     const cards = Array.from(body.querySelectorAll<HTMLElement>(':scope > .card'));
-    if (pc() && !cards.some((c) => c.id === pcSec)) pcSec = cards.find((c) => c.querySelector(':scope > h3'))?.id ?? '';
-    for (const card of cards) {
-      const title = card.querySelector<HTMLElement>(':scope > h3'); if (!title) continue;
-      // (A computer shows one section at a time, open: its heading is a heading, not a button — a phone's folds.)
-      title.classList.add('card-title'); if (pc()) { title.removeAttribute('role'); title.removeAttribute('tabindex'); title.removeAttribute('aria-expanded'); } else { title.setAttribute('role', 'button'); title.setAttribute('tabindex', '0'); title.setAttribute('aria-expanded', String(open.has(card.id))); }
-      if (!title.querySelector('svg')) title.prepend(icon('chevronDown'));
-      card.classList.toggle('collapsed', !open.has(card.id));
-      const flip = () => { if (pc()) return; const on = card.classList.toggle('collapsed'); if (on) open.delete(card.id); else open.add(card.id); title.setAttribute('aria-expanded', String(!on)); };
-      title.onclick = flip; title.onkeydown = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } };
-      nav.append(h('button', { type: 'button', class: 'chip small', 'data-sec': card.id, onclick: () => { if (pc()) { showSec(card.id); return; } open.add(card.id); card.classList.remove('collapsed'); title.setAttribute('aria-expanded', 'true'); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, h('span', null, title.textContent ?? ''), title.querySelector('.new-dot:not([hidden])') ? h('i', { class: 'new-dot', 'aria-hidden': 'true' }) : null));
-    }
-    if (!pc()) fadeEdges(nav);
+    rail ??= settingsRail(search, showSec, () => !pc(), (b) => showList(b));
+    const pages = cards.filter((c) => c.querySelector(':scope > h3')).flatMap((c): RailPage[] => {
+      const ti = c.querySelector<HTMLElement>(':scope > h3')!;
+      if (c.id === 'player' && pgroups) return pgroups.filled().map((sub) => ({ id: `player/${sub}`, label: titleOf(sub), dot: false }));
+      return [{ id: c.id, label: (ti.textContent ?? '').trim(), dot: !!ti.querySelector('.new-dot:not([hidden])') }];
+    });
+    pcSec = pageFor(pcSec, pages);
+    rail.draw(pages);
+    if (rail.el.parentNode !== root) root.insertBefore(rail.el, body);
+    segThumbs(body); sliders(body);
     applySearch();
   };
   const applySearch = () => {
-    const q = search.value.trim().toLowerCase(); const one = pc();
-    body.classList.toggle('pc-one', one && !q);
-    for (const b of Array.from(nav.querySelectorAll<HTMLElement>('[data-sec]'))) { const on = one && !q && b.dataset.sec === pcSec; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); }
-    for (const card of Array.from(body.querySelectorAll<HTMLElement>(':scope > .card'))) {
-      const rows = Array.from(card.children).filter((r) => !r.matches('h3')) as HTMLElement[];
-      if (!q && one) { card.hidden = card.id !== pcSec; rows.forEach((r) => { r.hidden = false; }); card.classList.remove('collapsed'); continue; }
-      if (!q) { card.hidden = false; rows.forEach((r) => { r.hidden = false; }); card.classList.toggle('collapsed', !open.has(card.id)); continue; }
-      const titleHit = (card.querySelector(':scope > h3')?.textContent ?? '').toLowerCase().includes(q);
-      let any = false; for (const r of rows) { const hit = titleHit || (r.matches('.set-subs') ? searchSubs(r, q, (x) => (x.textContent ?? '').toLowerCase().includes(q)) : (r.textContent ?? '').toLowerCase().includes(q)); r.hidden = !hit; if (hit) any = true; }
-      if (titleHit) for (const r of rows) if (r.matches('.set-subs')) searchSubs(r, q, () => true);
-      card.hidden = !any; card.classList.remove('collapsed');
-    }
-    // (The sub-groups put back as they were when the search is cleared.)
-    if (!q) for (const g of Array.from(body.querySelectorAll<HTMLElement>('.set-subs.searching'))) searchSubs(g, '', () => true);
-    drawResults(q);
+    const q = search.value.trim().toLowerCase();
+    // (The page stays as it is, its name the title; what a search finds is listed in the rail.)
+    const [cid, sub] = pcSec.split('/') as [string, PlayerSub | undefined];
+    if (sub) pgroups?.open(sub);
+    const lvl = pc() ? 'page' : level; root.dataset.level = lvl; rail?.band(lvl === 'band' ? band : '');
+    heading.textContent = lvl === 'home' ? t('settings') : lvl === 'band' ? bandName(band) : sub ? titleOf(sub) : (cardOf(cid)?.querySelector(':scope > h3')?.textContent ?? t('settings')).trim();
+    for (const card of Array.from(body.querySelectorAll<HTMLElement>(':scope > .card'))) card.hidden = card.id !== cid;
+    rail?.mark(pcSec);
+    rail?.found(q, q ? foundRows(body, q, 24).map((r) => { const c = r.closest<HTMLElement>('.card'); const s = r.closest<HTMLElement>('.set-sub')?.dataset.sub as PlayerSub | undefined;
+      const where = [(c?.querySelector(':scope > h3')?.textContent ?? '').trim(), s ? titleOf(s) : ''].filter(Boolean).join(' › ');
+      return { label: rowLabel(r), where, sec: s && pgroups ? `player/${s}` : c?.id ?? '', go: () => jumpTo(r) }; }) : []);
   };
-  // (The search's «jump to» list: each row found, with its section; a tap shows the row where it lives — its section
-  // opened (a computer: the section shown), its sub-group opened —, scrolls to it and lights it for a moment.)
-  const results = h('div', { class: 'settings-results', role: 'list', hidden: true });
-  const drawResults = (q: string) => {
-    if (!q) { results.hidden = true; results.replaceChildren(); return; }
-    const found = foundRows(body, q);
-    results.hidden = !found.length;
-    results.replaceChildren(h('p', { class: 'src settings-results-n' }, t('settingsFound', { n: localDigits(found.length) })), ...found.map((r) => {
-      const c = r.closest<HTMLElement>('.card'); const sub = r.closest<HTMLElement>('.set-sub');
-      const where = [(c?.querySelector(':scope > h3')?.textContent ?? '').trim(), sub ? (sub.querySelector('.set-sub-head')?.textContent ?? '').trim() : ''].filter(Boolean).join(' › ');
-      return h('button', { type: 'button', role: 'listitem', class: 'settings-jump', onclick: () => jumpTo(r) }, h('span', { class: 'grow' }, h('span', { dir: 'auto' }, rowLabel(r)), h('small', { class: 'src', dir: 'auto' }, where)), icon('chevronRight'));
-    }));
-  };
+  // (A find tapped: its page shown, the row scrolled to and lit for a moment.)
   const jumpTo = (r: HTMLElement) => {
     const c = r.closest<HTMLElement>('.card'); if (!c) return;
-    search.value = '';
-    if (pc()) { pcSec = c.id; try { history.replaceState(null, '', `#/settings/${c.id}`); } catch { /* not ours */ } } else open.add(c.id);
-    applySearch();
-    const sub = r.closest<HTMLElement>('.set-sub'); const subs = sub?.closest<HTMLElement>('.set-subs') as (HTMLElement & { __open?: (id: string) => void }) | null;
-    if (sub?.dataset.sub) subs?.__open?.(sub.dataset.sub);
+    const sub = r.closest<HTMLElement>('.set-sub');
+    showSec(sub?.dataset.sub && pgroups ? `player/${sub.dataset.sub}` : c.id);
     for (let d = r.closest('details'); d; d = d.parentElement?.closest('details') ?? null) (d as HTMLDetailsElement).open = true;
-    c.querySelector(':scope > h3')?.setAttribute('aria-expanded', 'true');
     requestAnimationFrame(() => { r.scrollIntoView({ block: 'center' }); lightUp(r); if (pc()) r.querySelector<HTMLElement>('input, button, select, textarea')?.focus({ preventScroll: true }); });
   };
   search.addEventListener('input', applySearch);
-  // (The sticky head's height, so a card scrolled to lands below it, not under it.)
-  const headRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => body.style.setProperty('--head-h', `${head.offsetHeight}px`)) : null; headRo?.observe(head);
-  const rerender = () => { const all = sections(); drawTabs(all); body.replaceChildren(head, results, ...inTab(all)); decorate(); };
+  // (Enter opens the first find, Escape lets the search go.)
+  search.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'Enter') { const go = rail?.first(); if (go) { e.preventDefault(); go(); } }
+    else if (e.key === 'Escape' && search.value) { e.preventDefault(); e.stopPropagation(); search.value = ''; applySearch(); }
+  });
+  // (A redraw that takes out a focused field fires its «change» again, inside this one: that one is done after, not
+  // nested — the page shown and the groups it opens stay the same ones; where the page was scrolled to stays.)
+  let drawing = false; let redo = false;
+  const rerender = () => {
+    if (drawing) { redo = true; return; }
+    drawing = true; const top = body.scrollTop;
+    try { do { redo = false; body.replaceChildren(...withSources(sections())); decorate(); } while (redo); } finally { drawing = false; }
+    if (top) body.scrollTop = top;
+  };
 
   const sections = (): HTMLElement[] => {
     const s = getSettings();
@@ -172,13 +175,13 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       appIconRow(),
       row(t('language'), pickButton(t('language'), langOpts, getLangPref(), (v) => { setLangPref(v as 'system'); }, t('close'))),
       row(t('direction'), pickButton(t('direction'), [['auto', t('dirAuto')], ['ltr', t('dirLtr')], ['rtl', t('dirRtl')]], getDirPref(), (v) => { setDirPref(v as DirPref); rerender(); }, t('close'))),
-      row(t('settingsLayout'), pickButton(t('settingsLayout'), [['tabs', t('settingsLayoutTabs')], ['list', t('settingsLayoutList')]], s.settingsLayout ?? 'tabs', (v) => { updateSettings({ settingsLayout: v as 'tabs' }); tab = 'all'; rerender(); }, t('close')), t('settingsLayoutHint')),
       row(t('navCustomize'), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./navCustomize').then((m) => m.navCustomizeSheet()) }, icon('layout'), t('customizeBtn')), t('navCustomizeHint')),
       toggle(t('swipeTabs'), s.swipeTabs !== false, (v) => updateSettings({ swipeTabs: v }), t('swipeTabsHint')),
       row(t('uiScale'), pickButton(t('uiScale'), [['75', '75%'], ['85', '85%'], ['90', '90%'], ['100', '100%'], ['110', '110%'], ['125', '125%']], String(s.uiScale), (v) => { updateSettings({ uiScale: Number(v) }); rerender(); }, t('close')), t('uiScaleHint')),
       ...titleBarRows(rerender),
     );
     const appearance = appearanceCard(rerender);
+    if (pc() && s.menuStyle !== 'rail') appearance.querySelector(':scope > .menu-style-row')?.after(railWidthRow());
     const eng = getEngine();
     const dirLabel = h('span', { class: 'src', dir: 'ltr' }, s.downloadDir || t('defaultFolder'));
     const canPick = !!(window.kurokawaTools?.pickDir || ktPlugin());
@@ -262,7 +265,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const addonsBox = h('div', { class: 'addons-list' }, h('div', { class: 'center small' }, h('div', { class: 'spinner small' })));
     // (Tools 0.24: the add-on packs that are add-ons of their own — the High-quality GIF add-on —, under the list.)
     const addonPacksBox = h('div'); void import('../packs').then((m) => { const r = m.addonPackRows(); if (r) addonPacksBox.replaceChildren(r); });
-    const addons = card('addons', t('addons'), h('p', { class: 'hint' }, t('addonsHint')), addonsBox, addonPacksBox, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: () => void drawAddons(true) }, icon('refresh'), t('addonsRefresh'))));
+    const addons = card('addons', t('addons'), h('p', { class: 'hint' }, t('addonsHint')), addonsBox, addonPacksBox, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: () => { toast(t('addonsRefreshing')); void drawAddons(true); } }, icon('refresh'), t('addonsRefresh'))));
     const drawAddons = async (fresh = false) => {
       try {
         const ix = await loadIndex(fresh); const lang = getLang();
@@ -399,20 +402,21 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // The player: how videos are watched (another app, or the in-app player of the Player add-on).
     const plat = nativePlatform();
     const withRow = () => row(t('playerWithLabel'), pickButton(t('playerWithLabel'), [['ask', t('playerAsk')], ['app', t('playerApp')], ['external', t('playerExternal')]], s.playerWith, (v) => { updateSettings({ playerWith: v as 'ask' }); rerender(); }, t('close')), t('playerWithHint'));
-    // (With the Player add-on, the section in sub-groups — settingsGroups.ts —: Playback, Skipping, Decoding, Sound,
-    // Subtitles, While playing (the next-episode card with the skips); the player's own preferences spread among them. Without it, the one row and another app's.)
-    const groups = plat === 'android' || plat === 'desktop' ? (s.addons.includes('player') ? playerGroups(pc()) : null) : null;
+    // (With the Player add-on, the section in sub-groups — settingsGroups.ts —: Appearance … Recovery & stats; the
+    // player's own preferences spread among them. Without it, the one row and another app's.)
+    const groups = plat === 'android' || plat === 'desktop' ? (s.addons.includes('player') ? playerGroups((sub) => showSec(`player/${sub}`)) : null) : null; pgroups = groups;
     const extSlot = (plat === 'android' || plat === 'desktop') && s.playerWith !== 'app' ? h('div', { class: 'ext-slot' }) : null;
     const player = plat === 'android' || plat === 'desktop' ? (groups ? card('player', t('playerSection'), groups.el) : card('player', t('playerSection'), withRow(), extSlot)) : null;
+    const prevRows = groups ? seekPreviewRows(plat === 'desktop', rerender) : null;
     if (groups) {
-      groups.add('playback', withRow(), extSlot, ...(plat === 'android' ? [] : engineRows(plat, rerender)), bufferRows(plat, rerender), ...(pc() ? [] : [toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint'))]));
-      // (The next-episode card's rules beside the skips: where the credits are decides both.)
-      groups.add('skipping', skipRows(plat === 'desktop', rerender), nextRows(rerender));
+      groups.add('playback', withRow(), extSlot, bufferRows(plat, rerender), ...(pc() ? [] : [toggle(t('videosTabToggle'), s.videosTab !== false, (v) => updateSettings({ videosTab: v }), t('videosTabHint'))]));
+      groups.add('skipping', skipRows(plat === 'desktop', rerender));
+      groups.add('upnext', nextRows(rerender));
+      groups.add('seekbar', prevRows);
       groups.add('decoding', decodingRows(plat === 'desktop', rerender));
-      // (PLY2) How many subtitle tracks may be ticked at once: mpv's two slots (sid + secondary-sid); 2 by default.
-      groups.add('subtitles', h('div', { class: 'row kt-subs-atonce' }, h('span', null, t('subsAtOnce'), h('small', { class: 'src', style: { display: 'block' } }, t('subsAtOnceHint'))), pickButton(t('subsAtOnce'), [['1', localDigits(1)], ['2', localDigits(2)]], String(getPrefs().subsAtOnce === 1 ? 1 : 2), (v) => updatePrefs({ subsAtOnce: v === '1' ? 1 : 2 }), t('close'))), ...fontRows(plat === 'desktop'));
-      groups.add('while', extrasRows(plat === 'desktop', rerender));
-      // (PL1: the player's keys, a computer only.)
+      // (The fonts folder; the subtitle sections — dual subtitles, choosing, turning on, styled, sync, reset — are player/panel.ts subtitleSections.)
+      groups.add('subtitles', ...fontRows(plat === 'desktop'));
+      groups.add('controls', extrasRows(plat === 'desktop', rerender));
       // (KEYS1: the player's keys are a section of their own on a computer — Settings → Shortcuts, right after General.)
     }
     // (Another app for each kind of video — src/player/external/settingsRows.ts, loaded with the page's card.)
@@ -420,7 +424,11 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // The player's own preferences (another player's groups), with the Player add-on: in the Player card's sub-groups,
     // each in a «pp-panel» of its own (one «Player», not a second «Player settings» beside it).
     const playerPrefs = s.addons.includes('player') ? (() => {
-      if (groups) { void import('../player/panel').then((m) => { const panel = m.playerPrefsPanel(); for (const g of Array.from(panel.querySelectorAll<HTMLElement>(':scope > .pp-group'))) { const to = subOfPanelGroup(g.dataset.g ?? ''); const flat = to !== 'while'; if (flat) (g as HTMLDetailsElement).open = true; groups.add(to, h('div', { class: 'pp-panel pp-part' + (flat ? ' pp-flat' : '') }, g)); } if (search.value.trim()) applySearch(); }); return null; }
+      if (groups) { void import('../player/panel').then((m) => { if (pgroups !== groups) return; const panel = m.playerPrefsPanel();
+        // (The seek previews' switch is the Seek bar page's own here — with its cache, seekPreviewRows —, not twice.)
+        if (prevRows) panel.querySelector('[data-pref="seekPreview"]')?.remove();
+        for (const g of Array.from(panel.querySelectorAll<HTMLElement>(':scope > .pp-group'))) { (g as HTMLDetailsElement).open = true; groups.add(subOfPanelGroup(g.dataset.g ?? ''), h('div', { class: 'pp-panel pp-part pp-flat' }, g)); }
+        groups.add('subtitles', m.subtitleSections()); decorate(); }); return null; }
       const into = card('playerprefs', t('playerSettings')); into.append(h('p', { class: 'hint player-prefs-hint' }, t('playerPrefsHint'))); void import('../player/panel').then((m) => into.append(m.playerPrefsPanel())); return into; })() : null;
     // Sounds (Prism's): when a download finishes or fails and when all are done; the «Download complete» card.
     const sp = (s.sounds ?? {}) as Partial<import('../downloads/done').SoundPrefs>; const SP = { on: true, complete: 'classic', failed: true, allDone: true, volume: 0.7, card: true, ...sp };
@@ -491,12 +499,12 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     return [general, shortcuts, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, sounds, player, playerPrefs, screen, battery, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
   };
   rerender();
-  // (Back: a search typed is let go first, then a tab of the bar back to «All»; then Settings is left.)
-  const unBack = onBack(() => { if (!root.isConnected) return false; if (search.value) { search.value = ''; applySearch(); return true; } if (tab !== 'all') { tab = 'all'; rerender(); return true; } return false; }, 'search', 'settings');
-  const was = root.dispose; root.dispose = () => { unBack(); headRo?.disconnect(); releaseGalleryLive(root); was?.(); };
-  // (A link to a place inside a folded Player sub-group opens that group first.)
+  // (Back: a search typed is let go first; on a phone, then up a level — a page to its band, a band to the list.)
+  const unBack = onBack(() => { if (!root.isConnected) return false; if (search.value) { search.value = ''; applySearch(); return true; } return false; }, 'search', 'settings');
+  const unUp = pushLayer({ kind: 'subpage', name: 'settings-page', back: up, on: () => root.isConnected && !pc() && level !== 'home' });
+  const was = root.dispose; root.dispose = () => { unBack(); unUp(); releaseGalleryLive(root); was?.(); };
+  // (A link to a place inside a page: shown, scrolled to.)
   if (section) setTimeout(() => { const at = body.querySelector<HTMLElement>(`#${CSS.escape(section)}`); const sub = at?.closest<HTMLElement>('.set-sub'); if (sub?.dataset.sub) (sub.closest('.set-subs') as (HTMLElement & { __open?: (id: string) => void }) | null)?.__open?.(sub.dataset.sub); at?.scrollIntoView({ block: 'start' }); }, 50);
-  void decorate;
   void s; void navigate; void localDigits; void formatBytes; void openSheet; void countAddons;
   return root;
 }
@@ -543,14 +551,14 @@ export function addonFields(into: HTMLElement, list: AddonEntry[], lang: string)
     for (const f of a.settings ?? []) {
       const label = f.labels?.[lang] ?? f.label;
       const save = (v: string | number | boolean) => setAddonSettings(a.id, { ...addonSettings(a), [f.id]: v });
-      if (f.type === 'toggle') sh.body.append(h('label', { class: 'switch-row' }, h('span', { class: 'grow' }, label), h('input', { type: 'checkbox', checked: !!cur[f.id], onchange: (e: Event) => save((e.target as HTMLInputElement).checked) })));
+      if (f.type === 'toggle') sh.body.append(h('label', { class: 'switch-row' }, h('span', { class: 'grow' }, label), h('input', { type: 'checkbox', role: 'switch', checked: !!cur[f.id], onchange: (e: Event) => save((e.target as HTMLInputElement).checked) })));
       else if (f.type === 'select') sh.body.append(h('label', { class: 'field' }, h('span', null, label), h('select', { onchange: (e: Event) => save((e.target as HTMLSelectElement).value) }, ...(f.options ?? []).map((o) => h('option', { value: o, selected: String(cur[f.id] ?? '') === o }, o || '—')))));
       else sh.body.append(h('label', { class: 'field' }, h('span', null, label), h('input', { type: f.type === 'number' ? 'number' : f.type === 'password' ? 'password' : 'text', value: String(cur[f.id] ?? ''), autocomplete: 'off', spellcheck: 'false', onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value; save(f.type === 'number' ? Number(v) : v); } })));
     }
   }
 }
 
-/** The Player add-on's subtitle fonts (PL1): the default subtitle font (the app's Uthman unless another is chosen),
+/** The Player add-on's subtitle fonts (PL1): the default subtitle font (Bahij Nassim, Uthman while it is absent, unless another is chosen),
  *  the reader's font folder — a computer's path, or a phone's folder chosen with the system picker and kept —, with
  *  how many fonts it holds, Rescan, Change, Forget and the list of them; a computer's installed fonts; font files
  *  added to the app one by one. */
@@ -558,7 +566,7 @@ function fontRows(desktop: boolean): HTMLElement[] {
   const D = import('../player/fontDir'); const F = import('../player/fonts');
   /* ---- the folder ---- */
   const folderBox = h('div', { class: 'kt-fontdir' });
-  const file = h('input', { type: 'file', multiple: true, accept: '.ttf,.otf,.ttc,.otc,.woff,.woff2', hidden: true, onchange: async (e: Event) => { const fs = Array.from((e.target as HTMLInputElement).files ?? []); if (!fs.length) return; const n = await (await F).addFonts(fs); toast(t('fontsAdded', { n: localDigits(n) })); void drawFolder(); } }) as HTMLInputElement;
+  const file = h('input', { type: 'file', multiple: true, accept: '.ttf,.otf,.ttc,.otc,.woff,.woff2', hidden: true, onchange: async (e: Event) => { const fs = Array.from((e.target as HTMLInputElement).files ?? []); if (!fs.length) return; const f = await F; await f.toastAddReport(await f.addFontsReport(fs)); void drawFolder(); } }) as HTMLInputElement;
   let progress: HTMLElement | null = null; let note = '';
   const onEach = (d: number, tot: number, phase: 'copy' | 'names') => { if (progress) progress.textContent = t(phase === 'copy' ? 'fontsCopying' : 'fontsScanning', { done: localDigits(d), total: localDigits(tot) }); };
   const run = async (fn: () => Promise<import('../player/fontDir').ScanInfo | null>) => {
@@ -623,6 +631,8 @@ function fontRows(desktop: boolean): HTMLElement[] {
     ...(sys ? [sys] : []),
     h('div', { class: 'kt-fontdir-group', 'data-row': 'fontdir' }, h('span', { class: 'kt-fontdir-title' }, desktop ? t('fontsDirPc') : t('fontsDirPhone2')), folderBox),
     file,
+    // (Online fonts: its group drawn by its own module, loaded with this page — never at the start.)
+    (() => { const box = h('div', { class: 'kt-fontdir-group kt-fn-group', 'data-row': 'onlinefonts' }); void import('../player/fontNet/ui').then((m) => m.onlineFontsGroup(box, desktop)); return box; })(),
   ];
 }
 
@@ -643,13 +653,21 @@ export function addonTabs(addons: string[], index: { addons: AddonEntry[] } | nu
   return out;
 }
 
-/** The flight recorder's sheet: the last events, redacted; the report copied, saved, or cleared. */
+/** The report with mpv's log after it, each line redacted as the events are: a computer's mpv.log (its last 256 KB),
+ *  a phone's mpv lines of this run. */
+async function reportWithMpv(m: typeof import('../downloads/recorder')): Promise<string> {
+  const pcLog = (window as unknown as { kurokawaTools?: { mpvLog?(): Promise<{ text: string }> } }).kurokawaTools?.mpvLog;
+  const log = pcLog ? (await pcLog().catch(() => null))?.text ?? '' : (await import('../player/mpv')).mpvLogLines().join('\n');
+  const lines = log.split(/\r?\n/).filter((l) => l.trim()).map(m.redact);
+  return `${m.report()}\n\n--- mpv.log ---\n${lines.length ? lines.join('\n') : 'No player log yet: mpv has not been started this session.'}`;
+}
+/** The flight recorder's sheet: the last events, redacted; the report (with mpv's log) copied, saved, or cleared. */
 function recorderSheet(m: typeof import('../downloads/recorder')): void {
   const sh = openSheet(t('recorderTitle'), t('close')); const ev = m.events();
   sh.body.append(h('p', { class: 'hint' }, t('recorderHint')), h('pre', { class: 'recorder-log', dir: 'ltr' }, ev.length ? ev.slice(-120).map((e) => `${new Date(e.t).toLocaleTimeString()} ${e.kind} ${e.text}`).join('\n') : t('recorderEmpty')));
   sh.actions.append(h('button', { type: 'button', class: 'btn text', onclick: () => { m.clear(); sh.close(); toast(t('done')); } }, t('clockClear')),
-    h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../native').then(async (n) => { const p = await n.saveText('kurokawa-tools-report.txt', m.report()); if (p) toast(t('recorderSaved')); }) }, icon('download'), t('save')),
-    h('button', { type: 'button', class: 'btn primary', onclick: () => void navigator.clipboard?.writeText(m.report()).then(() => toast(t('copied'))) }, icon('copy'), t('copy')));
+    h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../native').then(async (n) => { const p = await n.saveText('kurokawa-tools-report.txt', await reportWithMpv(m)); if (p) toast(t('recorderSaved')); }) }, icon('download'), t('save')),
+    h('button', { type: 'button', class: 'btn primary', onclick: () => void reportWithMpv(m).then((r) => navigator.clipboard?.writeText(r)).then(() => toast(t('copied'))) }, icon('copy'), t('copy')));
 }
 
 /** An add-on's name in the app's language while the add-on index has not come (offline, or still loading) — never

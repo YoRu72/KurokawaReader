@@ -1,0 +1,63 @@
+/* An episode's download ring (src/views/epDlButton.ts). Theme colours only; the ring starts at the top and fills from
+   the inline start (clockwise, counter-clockwise in RTL). */
+.ep-dl { flex: none; display: inline-flex; align-items: center; gap: 8px; min-width: 40px; min-height: 40px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--md-on-surface-variant); font: inherit; cursor: pointer; transition: opacity .2s, background-color .2s, transform .15s; -webkit-tap-highlight-color: transparent; }
+.ep-dl:active { transform: scale(.92); }
+.ep-dl:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.ep-dl-disc { position: relative; display: grid; place-items: center; flex: none; border-radius: 999px; transition: background-color .2s; }
+.ep-dl:hover .ep-dl-disc { background: var(--md-surface-container-high); }
+.ep-dl-disc > * { grid-area: 1 / 1; }
+.ep-dl-ring { transform: rotate(-90deg); display: none; }
+[dir=rtl] .ep-dl-ring { transform: scaleX(-1) rotate(-90deg); }
+.ep-dl-track { stroke: currentColor; stroke-opacity: .18; }
+.ep-dl-arc { stroke: var(--md-primary); transition: stroke-dashoffset .5s ease-out; }
+.ep-dl-pct { font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--md-on-surface); transition: opacity .15s; }
+.ep-dl-ic svg { width: 20px; height: 20px; display: block; }
+.ep-dl-x { opacity: 0; transition: opacity .15s; }
+.ep-dl-x svg { width: 15px; height: 15px; display: block; color: var(--md-on-surface); }
+.ep-dl-l { font-size: 14px; font-weight: 600; padding-inline-end: 14px; white-space: nowrap; }
+.ep-dl.labelled { background: var(--md-secondary-container); color: var(--md-on-secondary-container); padding-inline-start: 0; }
+.ep-dl.labelled:hover .ep-dl-disc { background: none; }
+.ep-dl.labelled:hover { background: color-mix(in srgb, var(--md-secondary-container) 88%, var(--md-on-secondary-container)); }
+/* (States.) */
+.ep-dl[data-st=queued] .ep-dl-ring, .ep-dl[data-st=downloading] .ep-dl-ring, .ep-dl[data-st=paused] .ep-dl-ring { display: block; }
+.ep-dl[data-st=queued] .ep-dl-arc { stroke: none; }
+.ep-dl[data-st=queued] .ep-dl-ic svg, .ep-dl[data-st=paused] .ep-dl-ic svg { width: 15px; height: 15px; }
+.ep-dl[data-st=paused] .ep-dl-arc { stroke: var(--md-outline); }
+.ep-dl[data-st=queued]:is(:hover, :focus-visible) :is(.ep-dl-ic, .ep-dl-pct),
+.ep-dl[data-st=downloading]:is(:hover, :focus-visible) :is(.ep-dl-ic, .ep-dl-pct) { opacity: 0; }
+.ep-dl[data-st=queued]:is(:hover, :focus-visible) .ep-dl-x,
+.ep-dl[data-st=downloading]:is(:hover, :focus-visible) .ep-dl-x { opacity: 1; }
+.ep-dl[data-st=done] { color: var(--md-primary); }
+.ep-dl[data-st=done]:not(.labelled) .ep-dl-disc { background: var(--md-primary-container); color: var(--md-on-primary-container); transform: scale(.8); }
+.ep-dl[data-st=failed] { color: var(--md-error); }
+.ep-dl[data-st=failed]:hover .ep-dl-disc { background: color-mix(in srgb, var(--md-error) 12%, transparent); }
+.ep-dl.labelled[data-st=failed] { background: var(--md-error-container); color: var(--md-on-error-container); }
+/* (A row's idle button, on a screen with a mouse: shown when the row is hovered or focused, as the other states always.) */
+@media (hover: hover) and (pointer: fine) {
+  .ep-row .ep-dl[data-st=none] { opacity: 0; }
+  .ep-row:is(:hover, :focus-within) .ep-dl[data-st=none], .ep-row .ep-dl[data-st=none]:focus-visible { opacity: 1; }
+}
+/* (Its failed and paused badges.) */
+.ep-badge.fail { background: var(--md-error-container); color: var(--md-on-error-container); }
+.ep-badge.paused { background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
+/* (A phone's TV & Movies row: its picture, its text, and the ring and play — «seen» moves to the row's held menu, as on
+   an anime row (AN3), so the text keeps its width; a line too long is cut with an ellipsis.) */
+@media (max-width: 480px) {
+  .tv-entry .ep-row:has(.ep-dl) > .icon-btn:last-child { display: none; }
+  .tv-entry .ep-row:has(.ep-dl) { gap: 6px; }
+  .tv-entry .ep-row:has(.ep-dl) .ep-pic { width: 46px; aspect-ratio: 1; border-radius: 10px; }
+  .tv-entry .ep-row > .grow { min-width: 0; }
+  .tv-entry .ep-row > .grow > .ep-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .tv-entry .ep-row > .grow > .src { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tv-entry .ep-row > .grow > .ep-prog { max-width: none; }
+  /* (The ring says the state: the badge kept for screen readers only.) */
+  .tv-entry .ep-row:has(.ep-dl) .ep-badge.dl { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* (A phone's anime row, as a TV row: a square picture so the title keeps its room; the state chip cut, never under the
+   ring; the ring's target as wide as the row's other buttons.) */
+@media (max-width: 600px) { .ep-actions > .ep-dl { min-width: 48px; min-height: 48px; justify-content: center; } }
+@media (max-width: 480px) {
+  .anime-entry:not(.tv-entry) .ep-list:has(.ep-dl) .ep-row .ep-pic { width: 46px; aspect-ratio: 1; border-radius: 10px; }
+  .anime-entry:not(.tv-entry) .ep-list:has(.ep-dl) .ep-row { gap: 8px; }
+  .anime-entry:not(.tv-entry) .ep-list:has(.ep-dl) .ep-line2 .ep-chip { max-width: 100%; overflow: hidden; white-space: nowrap; }
+}

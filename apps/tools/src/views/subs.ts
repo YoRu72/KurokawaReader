@@ -8,7 +8,7 @@ import { poster } from '../ui/discover';
 import { skeletonCards } from '../ui/cards';
 import { getSettings, updateSettings } from '../settings';
 import { lookup, enrich, parseRef, type TitleCard } from '../subs/lookup';
-import { searchSubtitles, subtitleSources, queryFor, rankSubs, type SubResult, type SubQuery } from '../subs/search';
+import { searchSubtitles, subtitleSources, queryFor, rankForEpisode, type SubResult, type SubQuery } from '../subs/search';
 import { LANG_NAMES, langSheet, problemChip, saveSubtitle } from '../subs/common';
 
 const kindName = (k: TitleCard['kind']) => t(k === 'anime' ? 'kindAnime' : k === 'movie' ? 'formatMovie' : 'kindSeries');
@@ -55,12 +55,13 @@ export function subsView(q?: string): HTMLElement & { dispose?: () => void } {
     const status = h('div', { class: 'chips provider-chips' }, ...srcs.map((a) => h('span', { class: 'chip small busy', dataset: { id: a.id } }, h('span', { class: 'spinner tiny' }), a.name)));
     const list = h('div', { class: 'sub-list' }); results.append(status, list);
     const query = queryFor(c, season, episode, langs); let all: SubResult[] = [];
-    const redraw = () => { const rs = rankSubs(all, langs, episode); list.replaceChildren(...rs.slice(0, 150).map((r) => row(r, query))); if (!rs.length && !status.querySelector('.busy')) list.append(h('p', { class: 'empty small' }, t('noResults'))); };
+    // (S4: ranked as the player's search ranks them — the episode, the languages in order, the format, popularity.)
+    let drawn = 0; const redraw = async () => { const n = ++drawn; const rs = (await rankForEpisode(all, { langs, episode, season })).map((x) => x.r); if (n !== drawn || my !== token) return; list.replaceChildren(...rs.slice(0, 150).map((r) => row(r, query))); if (!rs.length && !status.querySelector('.busy')) list.append(h('p', { class: 'empty small' }, t('noResults'))); };
     await searchSubtitles(query, (a, res) => {
       if (my !== token) return;
       const chip = status.querySelector<HTMLElement>(`[data-id="${CSS.escape(a.id)}"]`);
       if (chip) { chip.classList.remove('busy'); chip.querySelector('.spinner')?.remove(); if (res instanceof Error) problemChip(chip, a, res, () => void run()); else chip.append(h('small', null, ` ${countResults(res.length)}`)); }
-      if (!(res instanceof Error)) all = all.concat(res); redraw();
+      if (!(res instanceof Error)) all = all.concat(res); void redraw();
     });
   };
   const row = (r: SubResult, query: SubQuery) => h('button', { type: 'button', class: 'result-row sub-row', onclick: () => void download(r, query) },

@@ -11,7 +11,7 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   for (const lang of ['en', 'ar']) {
     const ctx = await br.newContext({ viewport: { width: 1366, height: 768 } }); const p = await ctx.newPage(); p.setDefaultTimeout(6000); p.on('pageerror', (e) => errors.push(e.message));
     await ctx.route(/raw\.githubusercontent|graphql|cinemeta/, (r) => r.abort());
-    await p.addInitScript((l) => { localStorage.setItem('kr.lang', l); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime', 'tv', 'player', 'files', 'video'], settingsLayout: 'tabs' })); window.kurokawaTools = { platform: 'desktop', available: true, os: 'win32', ready: async () => ({}), list: async () => [], on: () => () => {}, onTasks: () => () => {}, freeSpace: async () => 5e11 }; }, lang);
+    await p.addInitScript((l) => { if (!sessionStorage.getItem('rail-init')) { sessionStorage.setItem('rail-init', '1'); localStorage.setItem('kt.rail.mini', '0'); } localStorage.setItem('kr.lang', l); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime', 'tv', 'player', 'files', 'video'], settingsLayout: 'tabs' })); window.kurokawaTools = { platform: 'desktop', available: true, os: 'win32', ready: async () => ({}), list: async () => [], on: () => () => {}, onTasks: () => () => {}, freeSpace: async () => 5e11 }; }, lang);
     await p.goto(base + '#/'); await p.waitForSelector('.nav-rail .rail-item');
     const rail = await p.evaluate(() => { const r = document.querySelector('.nav-rail').getBoundingClientRect(); const lab = document.querySelector('.rail-item[data-dest="search"] .rail-label'); return { w: Math.round(r.width), label: lab && getComputedStyle(lab).display !== 'none' ? lab.textContent : null, name: !!document.querySelector('.rail-name')?.offsetWidth }; });
     check(`${lang}: a sidebar with the places' names`, rail.w >= 220 && !!rail.label && rail.name, rail);
@@ -22,8 +22,8 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     await p.reload(); await p.waitForSelector('.nav-rail .rail-item');
     const kept = await p.evaluate(() => document.documentElement.classList.contains('rail-mini'));
     check(`${lang}: folded to its icons, and kept so`, folded.w <= 90 && folded.label === 'none' && kept, { folded, kept });
-    await p.click('.rail-fold'); await p.goto(base + '#/settings'); await p.waitForSelector('.settings-nav .chip');
-    const st = await p.evaluate(() => { const nav = document.querySelector('.settings-nav'); const tabs = [...document.querySelectorAll('.settings-tabs .chip')].map((x) => x.textContent.trim()); return { overflow: nav.scrollWidth > nav.clientWidth + 2, tabs }; });
+    await p.click('.rail-fold'); await p.goto(base + '#/settings'); await p.waitForSelector('.kset-rail [data-sec]');
+    const st = await p.evaluate(() => { const nav = document.querySelector('.kset-rail'); const tabs = [...document.querySelectorAll('.kset-rail [data-sec]')].map((x) => x.textContent.trim()); return { overflow: nav.scrollWidth > nav.clientWidth + 2, tabs }; });
     check(`${lang}: the settings' sections all in view (no sideways scrolling)`, !st.overflow, st);
     check(`${lang}: add-on tabs by name, not by id`, !st.tabs.some((x) => /^(anime|tv|player|video|files)$/.test(x)), st.tabs);
     await ctx.close();

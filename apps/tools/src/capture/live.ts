@@ -4,7 +4,7 @@
 // once whole (the download engine's own signal). What a run saved becomes a batch of the episode.
 import { getSettings, updateSettings } from '../settings';
 import { captureIO } from './io';
-import { enqueue, estimateAll, type CaptureSource, type CaptureJob, type AllEstimate } from './job';
+import { enqueue, estimateAll, sweepParts, type CaptureSource, type CaptureJob, type AllEstimate } from './job';
 import { allPresets, cleanRecipe, sectionPrefs, DEFAULT_RECIPE, type Recipe, type SectionPrefs } from './recipe';
 import { addEpisodes, addBatch, batchFromRun, batchFromClips, findEp, loadLib, patchEp, saveLib, savedMoments, seenMoments, type Library, type LibEpisode, type NewFile } from './library';
 import { db } from '../db';
@@ -201,6 +201,8 @@ export async function estimateFor(id: string): Promise<AllEstimate | null> { con
 /** At the start: downloads still waited for are watched again. */
 export function startLive(): void {
   for (const e of lib.episodes) if (e.task) hookDownload(e);
+  // (What a run killed with the app left behind — its «.kt-part» staging — cleared once, quietly.)
+  void sweepParts().catch(() => undefined);
   // (Tools 0.25.1: someone new to Capture never had captures saved by themselves — the notice is not for them.)
   const p = prefs(); if (!p.saveNotice && !p.autoSave && !lib.episodes.length) setPrefs({ saveNotice: true });
 }

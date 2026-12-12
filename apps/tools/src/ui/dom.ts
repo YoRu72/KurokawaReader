@@ -39,6 +39,29 @@ export function clear(el: Element): void {
   while (el.firstChild) el.removeChild(el.firstChild);
 }
 
+/** Puts `kids` in `parent` keeping what is already painted: a child with the same `data-key` and the same content stays
+ *  the very node it was (its picture is not loaded again); one whose content changed is swapped for the new node, which
+ *  takes over its loaded pictures. Only the nodes that move are touched. */
+export function patchKids(parent: Element, kids: Element[]): void {
+  const old = new Map<string, Element>();
+  for (const c of parent.children) { const k = c.getAttribute('data-key'); if (k !== null && !old.has(k)) old.set(k, c); }
+  const next = kids.map((n) => {
+    const k = n.getAttribute('data-key'); const o = k !== null ? old.get(k) : undefined; if (!o) return n; old.delete(k!);
+    const pics = new Map<string, HTMLImageElement>(); o.querySelectorAll('img').forEach((i) => { if (i.complete && i.naturalWidth) pics.set(i.getAttribute('src') ?? '', i); });
+    const same = [...n.querySelectorAll('img')].map((i) => { const p = pics.get(i.getAttribute('src') ?? ''); if (p) { pics.delete(i.getAttribute('src') ?? ''); i.className = p.className; } return [i, p] as const; });
+    if (o.isEqualNode(n)) return o;
+    for (const [i, p] of same) if (p) i.replaceWith(p);
+    return n;
+  });
+  // (Nothing kept — placeholders, another list: put in at once.)
+  if (!next.some((n) => n.parentElement === parent)) { parent.replaceChildren(...next); return; }
+  next.forEach((n, i) => { const at = parent.children[i]; if (at !== n) parent.insertBefore(n, at ?? null); });
+  while (parent.children.length > next.length) parent.lastElementChild!.remove();
+}
+
+/** A picture that fades in once it has loaded (its box is laid out before, so nothing moves). */
+export const fadeIn = (e: Event): void => { (e.target as HTMLElement).classList.add('in'); };
+
 /** Inline SVG icons (Lucide-style strokes). */
 const PATHS: Record<string, string> = {
   magnet: '<path d="M6 15 12 9l6 6a8 8 0 0 1-12 0Z"/><path d="M6 15 3 12l6-6 3 3"/><path d="m18 15 3-3-6-6-3 3"/>',
@@ -74,18 +97,14 @@ const PATHS: Record<string, string> = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16.9l-5.3 2.8 1.1-5.9-4.3-4.1 5.9-.8z"/>',
   pen: '<path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/><path d="M13.5 7.5l3 3"/>',
-  eraser: '<path d="M7 20h10"/><path d="M4.5 14.5l8-8a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8l-6 6a2 2 0 0 1-2.8 0l-5.2-4z"/><path d="M9 10l5 5"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
-  sortAsc: '<path d="M4 7h10M4 12h7M4 17h4M18 6v12M15 15l3 3 3-3"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   sort: '<path d="M11 5h10"/><path d="M11 9h7"/><path d="M11 13h4"/><path d="m3 17 3 3 3-3"/><path d="M6 18V4"/>',
   arrowRight: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
   cloud: '<path d="M17.5 19a4.5 4.5 0 1 0-.9-8.9A6 6 0 0 0 5 12.3 3.5 3.5 0 0 0 6 19h11.5z"/><path d="M12 13v6"/><path d="m9.5 15.5 2.5-2.5 2.5 2.5"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-  define: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h6"/><path d="M9 11h6"/>',
   translate: '<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>',
-  highlight: '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
   speak: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
   play: '<polygon points="6 3 20 12 6 21 6 3"/>',
   pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
@@ -145,14 +164,12 @@ const PATHS: Record<string, string> = {
   tag: '<path d="M12.59 2.59A2 2 0 0 0 11.17 2H4a2 2 0 0 0-2 2v7.17a2 2 0 0 0 .59 1.42l8.7 8.7a2.43 2.43 0 0 0 3.42 0l6.58-6.58a2.43 2.43 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1"/>',
   chart: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
   flash: '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>',
-  flashOff: '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/><path d="M3 3l18 18"/>',
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
   file: '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/>',
   convert: '<path d="M4 7h12l-3-3"/><path d="M16 7l-3 3"/><path d="M20 17H8l3 3"/><path d="M8 17l3-3"/>',
   thumbUp: '<path d="M7 10v11H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3z"/><path d="M7 10l4-7a2 2 0 0 1 2.9 1.9L13.2 9H19a2 2 0 0 1 2 2.3l-1.2 7.6A2.5 2.5 0 0 1 17.3 21H7"/>',
   thumbDown: '<path d="M17 14V3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-3z"/><path d="M17 14l-4 7a2 2 0 0 1-2.9-1.9l.7-4.1H5a2 2 0 0 1-2-2.3l1.2-7.6A2.5 2.5 0 0 1 6.7 3H17"/>',
   heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/>',
-  heartFill: '<path fill="currentColor" d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/>',
   undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
   // (undo-redo) Redo: the Undo arrow turned the other way.
   redo: '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 15-6.7L21 13"/>',
@@ -161,6 +178,9 @@ const PATHS: Record<string, string> = {
   gauge: '<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
   chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
   screenRotate: '<rect x="7" y="3" width="10" height="18" rx="2" transform="rotate(45 12 12)"/><path d="M3 9a9 9 0 0 1 6-6M21 15a9 9 0 0 1-6 6"/>',
+  // (The player's «Frames and A/B» tool: a frame step between brackets; a step on to its bar.)
+  frameAb: '<path d="M6 4H4v16h2"/><path d="M18 4h2v16h-2"/><path d="M9 8.5v7"/><path d="m12 8.5 4 3.5-4 3.5z"/>',
+  stepFwd: '<path d="M18 5v14"/><path d="m6 5 9 7-9 7z"/>',
   aperture: '<circle cx="12" cy="12" r="10"/><path d="M14.31 8l5.74 9.94M9.69 8h11.48M7.38 12l5.74-9.94M9.69 16L3.95 6.06M14.31 16H2.83M16.62 12l-5.74 9.94"/>',
   aspect: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 12V8h4M18 12v4h-4"/>',
   repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
@@ -178,7 +198,6 @@ const PATHS: Record<string, string> = {
   mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/>',
   pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   layout: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>',
-  gesture: '<path d="M4 15c2-3 4-6 6-6s1 6 3 6 3-8 5-8 2 3 2 3"/>',
   minus: '<path d="M5 12h14"/>',
   // (The text editor's wrap and go-to-line buttons: each its own picture.)
   wrapText: '<path d="M3 6h18"/><path d="M3 12h13a3 3 0 0 1 0 6h-4"/><path d="m14 15-3 3 3 3"/><path d="M3 18h4"/>',
@@ -258,6 +277,12 @@ export function toast(msg: string, kind: 'info' | 'error' = 'info', ms = 2200, a
   // (With an action — «Show» —: a button in it, and it can be touched.)
   const el = h('div', { class: 'toast' + (kind === 'error' ? ' error' : '') + (action ? ' with-action' : ''), role: 'status' }, h('span', null, msg),
     action ? h('button', { type: 'button', class: 'toast-act', onclick: () => { el.remove(); action.run(); } }, action.label) : null);
+  placeToast(el);
+  document.body.appendChild(el);
+  toastTimer = window.setTimeout(() => el.remove(), ms);   // (undo-redo: each its own time, so a message never cuts an Undo short)
+}
+/** Where a snackbar sits: above the player's bar, or Capture's selection / save bar, while it shows. */
+export function placeToast(el: HTMLElement): void {
   // (Over the player: placed just above its control bar, never on top of the controls, a computer's and a phone's.)
   const bar = document.querySelector<HTMLElement>('.kt-player .kt-bottom'); const r = bar?.getBoundingClientRect();
   if (bar && r && r.height > 0) el.style.bottom = `${Math.max(16, Math.round(window.innerHeight - r.top + 12))}px`;
@@ -268,8 +293,6 @@ export function toast(msg: string, kind: 'info' | 'error' = 'info', ms = 2200, a
       const want = top === Infinity ? '' : `${Math.round(window.innerHeight - top + 12)}px`; if (el.style.bottom !== want) { if (want) el.style.bottom = want; else el.style.removeProperty('bottom'); } };
     place(); const tick = window.setInterval(() => { if (!el.isConnected) { clearInterval(tick); return; } place(); }, 250);
   }
-  document.body.appendChild(el);
-  toastTimer = window.setTimeout(() => el.remove(), ms);   // (undo-redo: each its own time, so a message never cuts an Undo short)
 }
 
 /** A bottom sheet. Returns the body element and a close function. */
@@ -278,7 +301,7 @@ export function closeSheets(): void {
   document.querySelectorAll<HTMLElement & { __close?: () => void }>('.sheet').forEach((s) => { if (s.__close) s.__close(); else s.remove(); });
   document.querySelectorAll('.sheet-scrim').forEach((s) => s.remove());
 }
-export function openSheet(title: string, closeLabel: string, opts: { stack?: boolean; /** Told once, however the sheet went (the button, the scrim, Escape, or `close`). */ onClose?: () => void; /** (undo-redo) Asked before any close but closeSheets' (the button, the scrim, Escape, Back, a drag): false keeps it open — unsaved work. */ beforeClose?: () => boolean | Promise<boolean>; /** On a computer: a small menu at this point (the pointer, or the button's corner) instead of a dialog. */ at?: { x: number; y: number } | Event } = {}): { body: HTMLElement; actions: HTMLElement; close: () => void; el: HTMLElement } {
+export function openSheet(title: string, closeLabel: string, opts: { stack?: boolean; /** Told once, however the sheet went (the button, the scrim, Escape, or `close`). */ onClose?: () => void; /** (undo-redo) Asked before any close but closeSheets' (the button, the scrim, Escape, Back, a drag): false keeps it open — unsaved work. */ beforeClose?: () => boolean | Promise<boolean>; /** On a computer: a small menu at this point (the pointer, or the button's corner) instead of a dialog. */ at?: { x: number; y: number } | Event; /** With `at`: that small menu on a phone too (a row's own menu over a sheet — never a second sheet). */ menu?: boolean } = {}): { body: HTMLElement; actions: HTMLElement; close: () => void; el: HTMLElement } {
   // A stacked sheet opens above the current one (choice lists inside a form) instead of replacing it.
   if (!opts.stack) closeSheets();
   const depth = opts.stack ? document.querySelectorAll('.sheet').length : 0;
@@ -304,7 +327,9 @@ export function openSheet(title: string, closeLabel: string, opts: { stack?: boo
   // (On the back stack: Back closes the newest sheet first, through its own close — its question about unsaved work too.)
   const unLayer = pushLayer({ kind: opts.at ? 'menu' : 'sheet', back: () => { close(); return true; }, on: () => el.isConnected, name: title });
   document.body.append(scrim, el);
-  if (opts.at && document.documentElement.classList.contains('pc')) {
+  const pc = document.documentElement.classList.contains('pc');
+  if (opts.at && !pc && opts.menu) placeMenu(el, scrim, opts.at);
+  else if (opts.at && pc) {
     placeMenu(el, scrim, opts.at);
     // (A computer's menu, keys too: its first row takes the focus, ↑/↓ move through its rows, and the focus goes back to
     // what opened it when it closes.)

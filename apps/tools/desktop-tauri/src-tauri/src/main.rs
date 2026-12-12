@@ -7,6 +7,8 @@
 
 // (Stage P6 part: the app's icon of the user's choosing — the shared crate's appicon.rs.)
 mod appicon;
+// (The bundled subtitle faces put in mpv's fonts folder at start.)
+mod fontseed;
 // (Stage P7: archives — the shared crate's archive.rs under Tools' kt:archive* channels.)
 mod archives;
 // (Tools 0.21 P11: the safe-extraction engine's commands over kt-core's extractjob.rs.)
@@ -38,6 +40,12 @@ mod lanshare;
 mod engine;
 // (Stage P3: the recycle bin, free space, fonts, MEGA, the Files page's jobs.)
 mod filecmds;
+// (FONTNET-E: fetched fonts installed for this Windows account — the rule and steps, then the commands.)
+mod fontkeep;
+mod fontinstall;
+// (FONTNET-G: a source's check page in a window of its own whose downloads the app picks up — rules, then commands.)
+mod fontwin;
+mod fontwindow;
 mod rpc;
 mod selftest;
 // (Stage P3: the window's own title bar, the Reader's — the page draws it, src/ui/winbar.ts.)
@@ -81,9 +89,13 @@ mod vtselftest;
 // capture by each system's own facility; the rules in kt-core's screenlogic.rs.)
 mod screencap;
 mod screentr;
+mod subpop;
+mod svp;
 // (Stage P9: the hand-over from the Electron build — its reading half, the engine's files carried before aria2c starts,
 // CI's hand-over check (KTH_SELFTEST); kt-core's handoverlogic.rs decides.)
 mod handover;
+// (PC mpv, Windows: mpv inside the main window, under the page — the Android engine's twin; kt-core mpvrules.rs its rules.)
+mod mpvwin;
 // (Stage P9, after the hand-over: one program runs the downloads both sessions name — the owner file, its heartbeat;
 // kt-core's ownerlogic.rs decides.)
 mod ownerlock;
@@ -123,8 +135,41 @@ pub const WINDOW: winstate::Defaults = winstate::Defaults {
     min_height: 560.0,
 };
 
+/// The window kept inside its screen's work area — a size left on a bigger screen, or the default on a small one, never
+/// past the screen nor under the taskbar.
+fn fit_work_area(w: &tauri::WebviewWindow) {
+    if w.is_maximized().unwrap_or(false) {
+        return;
+    }
+    let Some(m) = w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten()) else { return };
+    let (Ok(outer), Ok(inner), Ok(pos)) = (w.outer_size(), w.inner_size(), w.outer_position()) else { return };
+    let a = m.work_area();
+    let (aw, ah) = (a.size.width as i32, a.size.height as i32);
+    let (ow, oh) = (outer.width as i32, outer.height as i32);
+    let (fw, fh) = (ow.min(aw), oh.min(ah));
+    if (fw, fh) != (ow, oh) {
+        let (dw, dh) = (ow - inner.width as i32, oh - inner.height as i32);
+        let _ = w.set_size(tauri::PhysicalSize::new((fw - dw).max(1) as u32, (fh - dh).max(1) as u32));
+    }
+    let x = pos.x.clamp(a.position.x, a.position.x + aw - fw);
+    let y = pos.y.clamp(a.position.y, a.position.y + ah - fh);
+    if (x, y) != (pos.x, pos.y) {
+        let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+}
+
 /// The page's bridge (../../bridge.js), injected as the window's initialization script.
 const BRIDGE_JS: &str = include_str!("../../bridge.js");
+
+/// (Windows) The main window's WebView2 arguments when WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS is set (wry's defaults with
+/// them after): a later window of the same profile must ask for the very same ones, or WebView2 refuses to make it
+/// (0x8007139F) — mpvwin/pip.rs's floating window.
+#[cfg(windows)]
+pub fn main_browser_args() -> Option<String> {
+    let extra = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok()?;
+    let extra = extra.trim();
+    if extra.is_empty() { None } else { Some(format!("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection {}", extra)) }
+}
 
 fn main() {
     // (Start-up timing: counted from here.)
@@ -140,6 +185,8 @@ fn main() {
     if let Some(code) = batreport::run_cli() {
         std::process::exit(code);
     }
+    // (SVP, when the user installed it: VapourSynth's script library made known to mpv before any player starts — svp.rs.)
+    svp::prime_svp_env();
     let mut builder = tauri::Builder::default();
     // (Stage P6: a second launch hands its magnets, links and .torrent files to this window and ends — main.cjs's
     // requestSingleInstanceLock / second-instance. Registered first, as the plugin asks; on Linux only with a D-Bus
@@ -187,6 +234,10 @@ fn main() {
             commands::kt_write_text,
             commands::kt_write_temp,
             commands::kt_write_temp_bytes,
+            commands::kt_write_bytes,
+            fontseed::kt_mpv_font_remove,
+            commands::kt_save_bytes,
+            commands::kt_reveal_path,
             commands::kt_remove_file,
             commands::kt_hash_file,
             commands::kt_open_path,
@@ -213,6 +264,14 @@ fn main() {
             filecmds::kt_mega_decrypt,
             filecmds::kt_screen_font_add,
             filecmds::kt_screen_font_remove,
+            fontinstall::kt_font_install,
+            fontinstall::kt_font_uninstall,
+            fontinstall::kt_font_installed,
+            fontwindow::kt_font_window,
+            fontwindow::kt_font_window_files,
+            fontwindow::kt_font_window_go,
+            fontwindow::kt_font_window_clear,
+            fontwindow::kt_selftest_fontwin,
             filecmds::kt_files_job,
             filecmds::kt_files_cancel,
             filecmds::kt_files_answer,
@@ -315,6 +374,19 @@ fn main() {
             vtselftest::kt_selftest_vt,
             // (Screen translator.)
             screentr::kt_screen_config,
+            mpvwin::kt_music_play,
+            mpvwin::kt_music_command,
+            mpvwin::kt_music_stop,
+            svp::kt_svp_status,
+            svp::kt_svp_launch,
+            svp::kt_svp_ensure_running,
+            svp::kt_svp_apply,
+            subpop::kt_subpop_open,
+            subpop::kt_subpop_close,
+            subpop::kt_subpop_push,
+            subpop::kt_subpop_is_open,
+            subpop::kt_subpop_ready,
+            subpop::kt_subpop_size,
             screentr::kt_screen_status,
             screentr::kt_screen_action,
             screentr::kt_screen_job,
@@ -367,7 +439,28 @@ fn main() {
             battery::kt_bt_act,
             battery::kt_bt_settings,
             // (0.21, piece S1: the system on the taskbar — what this computer gives.)
-            battery::kt_sysmon_probe
+            battery::kt_sysmon_probe,
+            // (PC mpv: mpvwin.rs.)
+            mpvwin::kt_mpv_available,
+            mpvwin::kt_mpv_open,
+            mpvwin::kt_mpv_command,
+            mpvwin::kt_mpv_set,
+            mpvwin::kt_mpv_get,
+            mpvwin::kt_mpv_close,
+            mpvwin::kt_mpv_time_rate,
+            mpvwin::kt_mpv_shot,
+            mpvwin::kt_mpv_frame,
+            mpvwin::kt_mpv_audio_devices,
+            mpvwin::kt_mpv_log,
+            mpvwin::kt_mpv_rect,
+            mpvwin::kt_mpv_box,
+            mpvwin::kt_mpv_still,
+            mpvwin::kt_mpv_bg,
+            mpvwin::kt_mpv_pip_enter,
+            mpvwin::kt_mpv_pip_exit,
+            mpvwin::kt_mpv_pip_fullscreen,
+            mpvwin::kt_mpv_monitors,
+            mpvwin::kt_mpv_window_front
         ])
         .on_window_event(|window, event| {
             winstate::on_event(window, event);
@@ -379,6 +472,8 @@ fn main() {
             screentr::on_event(window, event);
             // (Device battery: close to the tray while it keeps running in the background.)
             battery::on_event(window, event);
+            // (PC mpv: its child kept on the page's video rectangle — mpvwin.rs.)
+            mpvwin::on_event(window, event);
         })
         .setup(|app| {
             // (Before any request: the app's own requests named as Tools' (shared crate's net.rs), the cookies sites
@@ -390,6 +485,17 @@ fn main() {
             if let Ok(dir) = app.path().app_data_dir() {
                 kurokawa_shell::net::configure_cookies(dir.join("cookies.txt"));
             }
+            // (mpv's playback cache: what a killed session left behind, older than six hours, swept in the background.)
+            if let Ok(base) = app.path().app_cache_dir() {
+                std::thread::spawn(move || {
+                    let freed = kt_core::mpvrules::sweep_mpv_cache_at(&base.join("mpv-cache"), std::time::SystemTime::now());
+                    if freed > 0 {
+                        eprintln!("[kt::mpv] playback cache: {} bytes swept", freed);
+                    }
+                });
+            }
+            // (The subtitle faces the program carries — resources/fonts/ — into mpv's fonts folder: fontseed.rs.)
+            fontseed::seed_at_start(app.handle());
             // The engine: its files in the app's data folder, aria2c looked for in the resource folder (then beside
             // the executable, then on the PATH), started in the background.
             let handle = app.handle().clone();
@@ -474,6 +580,12 @@ fn main() {
             if let (Some(x), Some(y)) = (saved.x, saved.y) {
                 b = b.position(x, y);
             }
+            // (WebView2's own WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS — e.g. tests/drive/mpvwin.mjs's remote debugging — is
+            // dropped once wry passes its arguments: added after wry's defaults here. Unset, nothing changes.)
+            #[cfg(windows)]
+            if let Some(args) = main_browser_args() {
+                b = b.additional_browser_args(&args);
+            }
             #[cfg(not(target_os = "macos"))]
             {
                 b = b.decorations(!own);
@@ -496,7 +608,8 @@ fn main() {
                 let (r, g, bl) = boot::splash(&handle);
                 b = b.background_color(tauri::utils::config::Color(r, g, bl, 255));
             }
-            b.build()?;
+            fit_work_area(&b.build()?);
+            mpvwin::at_start(&handle);
             // (Stage P6 part: the icon of the user's choosing put on again — window, taskbar, shortcuts, entry.)
             appicon::at_start(&handle);
             // (The original system: a portable copy's AppUserModelID, a Mac's notice delegate — before this launch's

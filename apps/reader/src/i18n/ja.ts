@@ -3,6 +3,7 @@ import type { Strings } from './en';
 
 export const ja: Partial<Strings> = {
   appName: '黒川リーダー',
+  rangeUnread: '読み取れません: {parts}',
 
   library: 'ライブラリ', importBooks: '本を追加', images: '画像', settings: '設定', back: '戻る', close: '閉じる', cancel: 'キャンセル', done: '完了', delete: '削除', open: '開く', openTogether: 'まとめて読む', select: '選択', selectAll: 'すべて選択', selectNone: '選択解除', shareFile: 'ファイルを共有', selectedCount: '{n} 件を選択', more: 'その他', cropMargins: '余白を切り落とす', cropMarginsOff: 'ページ全体を表示（余白を戻す）', cropMarginsHint: '各ページの印字部分だけを画像から見つけて表示し、文字が画面いっぱいになります。本全体で同じ幅なので位置がずれません。', hideQuotes: '今日の一文を隠す', showQuote: 'ライブラリにハイライトから一文を表示', readInOrder: '順番に読む', readInOrderHint: 'これらの本を順に読みます。1 冊が終わるとスクロールを続けて次が開きます。並べ替えてから開始してください。順番はリーダーのメニューからいつでも変更・停止できます。', startReading: '読み始める', orderKept: '読む順番を保存しました', orderCleared: '読む順番を解除しました', stopOrder: '順番読みをやめる', nextInOrder: '次', remove: '削除', itemsPerRow: '1 行あたりの数', autoFit: '自動', speedReading: '速読', speedWpm: '1 分あたりの語数', wpm: '語/分', pause: '一時停止', nextVolume: '次の巻', volumeOf: '{total} 巻中 {n} 巻目', readingRuler: '読書ルーラー', readingRulerHint: '数行分の明るい帯がマウスや最後のタップに付いていき、それ以外はやや暗くなります。', customCss: 'カスタム CSS', customCssHint: 'Moon+ のように本文に自分のスタイルを当てます（p、h1、blockquote、img…）。本文だけに効きます。', backToPlace: '元の場所に戻る', updateReady: '更新をダウンロードしました — 終了時にインストールします', restartNow: '今すぐ再起動', updateChannel: '更新', channelStable: '安定版', channelBeta: 'ベータ（プレリリースも）', updateEvery: '確認', everyLaunch: '起動ごと', everyDay: '毎日', everyWeek: '毎週', updateAutoDownload: '更新をバックグラウンドでダウンロードし、終了時にインストール', updateAutoDownloadHint: '変更された部分だけ（数 MB）を取得します。準備ができると再起動を提案し、そうでなければ次にアプリを閉じたときにインストールします。', noteOnPage: 'このページにメモ…', tapWhereNote: 'メモを置く場所をページでタップしてください',
 
@@ -14,7 +15,7 @@ export const ja: Partial<Strings> = {
 
   copySelected: 'コピー', copied: 'コピーしました', searchSelected: '検索', defineSelected: '意味', translateSelected: '翻訳', highlight: 'ハイライト', highlights: 'ハイライト', noHighlights: 'ハイライトはまだありません', speakSelected: '読み上げ', define: '意味', translate: '翻訳', translateTo: '翻訳先', translating: '翻訳中…', lookingUp: '調べています…', offlineService: 'インターネット接続が必要です。リーダー自体はオフラインで動作しますが、意味の検索と翻訳はウェブから取得します。', noDefinition: '意味が見つかりません。', openInDictionary: '辞書で開く', openInTranslator: '翻訳サイトで開く', serviceFailed: 'サービスに接続できませんでした。',
 
-  theme: 'テーマ', themeDark: 'ダーク', themeBlack: 'ブラック', themeSepia: 'セピア', themeLight: 'ライト', themePaper: '紙', latinFont: '欧文フォント', arabicFont: 'アラビア文字フォント', fontPublisher: '出版社指定', fontSystemSerif: 'システム明朝', fontSystemSans: 'システムゴシック', fontSize: '文字サイズ', lineHeight: '行間', paragraphSpacing: '段落間隔', pageWidth: '本文の幅', margins: '余白', textAlign: '揃え', alignStart: '行頭揃え', alignJustify: '両端揃え', alignCenter: '中央揃え', publisherStyles: '出版社のスタイルを使う', dimImages: 'ダークテーマで画像を暗くする', resetDefaults: '初期設定に戻す', wordSpacing: '単語間隔', letterSpacing: '字間',
+  theme: 'テーマ', themeDark: 'ダーク', themeBlack: 'ブラック', themeSepia: 'セピア', themeLight: 'ライト', themePaper: '紙', latinFont: '欧文フォント', arabicFont: 'アラビア文字フォント', fontPublisher: '出版社指定', fontSystemSerif: 'システム明朝', fontClassic: 'クラシック', fontSystemSans: 'システムゴシック', fontSize: '文字サイズ', lineHeight: '行間', paragraphSpacing: '段落間隔', pageWidth: '本文の幅', margins: '余白', textAlign: '揃え', alignStart: '行頭揃え', alignJustify: '両端揃え', alignCenter: '中央揃え', publisherStyles: '出版社のスタイルを使う', dimImages: 'ダークテーマで画像を暗くする', resetDefaults: '初期設定に戻す', wordSpacing: '単語間隔', letterSpacing: '字間',
   bookSizes: '本の文字サイズと太字', bookSizesHint: '本が指定した大きな見出し・太字・斜体・大きな頭文字を、選んだ文字サイズを基準に表示します。',
   chapterTitles: '章タイトル', chapterTitlesCenter: '中央', chapterTitlesStart: '行頭', chapterTitlesBook: '本のとおり',
   hideChapterWord: '「第◯章」の表記を隠す', hideChapterWordHint: '「第1章：帰還」は「帰還」と表示します。「第1章」だけのタイトルはそのまま残ります。',
@@ -1108,4 +1109,10 @@ export const ja: Partial<Strings> = {
   repoErrTimeout: "リポジトリが時間内に応答しませんでした。",
   repoErrBlocked: "リポジトリのサイトが要求を拒否しました。",
   repoErrFailed: "リポジトリの一覧を取得できませんでした。",
+  fontExtrasHint: "ダウンロードの印が付いたフォントは、最初に選んだときに取得され、この端末に保存されます。",
+  fontExtrasKept: "ダウンロード済みのフォント",
+  fontExtraGet: "{name}：ダウンロード（{size}）して使う",
+  fontExtraGetting: "{name}：ダウンロード中…",
+  fontExtraFailed: "フォントをダウンロードできませんでした（オフライン？）。本文は元のフォントのままです。",
+  fontExtraRemove: "{name} をこの端末から削除",
 };

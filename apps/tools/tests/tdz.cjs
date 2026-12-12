@@ -18,10 +18,10 @@ for (const file of files) {
         // (An async function reads its variables after its first await, by when they exist: left out.)
         if (ts.isIdentifier(d.name) && d.initializer && (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer)) && !(d.initializer.modifiers || []).some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)) fns.set(d.name.text, d.initializer);
       }
-      if (ts.isFunctionDeclaration(s) && s.name) fns.set(s.name.text, s);
+      if (ts.isFunctionDeclaration(s) && s.name && !(s.modifiers || []).some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)) fns.set(s.name.text, s);
     }
     // what each function reads (names only, from its whole body)
-    const reads = new Map(); for (const [n, f] of fns) { const set = new Set(); const body = f.body; const v = (x) => { if (ts.isFunctionLike(x)) return; if (ts.isIdentifier(x)) set.add(x.text); ts.forEachChild(x, v); }; if (body) ts.forEachChild(body, v), ts.isExpression(body) && v(body); reads.set(n, set); }
+    const reads = new Map(); for (const [n, f] of fns) { const set = new Set(); const body = f.body; const v = (x) => { if (ts.isFunctionLike(x)) return; if (ts.isIdentifier(x) && !(x.parent && ts.isPropertyAccessExpression(x.parent) && x.parent.name === x)) set.add(x.text); ts.forEachChild(x, v); }; if (body) ts.forEachChild(body, v), ts.isExpression(body) && v(body); for (const p of f.parameters || []) if (ts.isIdentifier(p.name)) set.delete(p.name.text); reads.set(n, set); }
     // closure: f reads g (a function) → reads what g reads
     for (let i = 0; i < 4; i++) for (const [n, set] of reads) for (const g of [...set]) if (reads.has(g) && g !== n) for (const x of reads.get(g)) set.add(x);
     // direct calls at this block's level (not inside nested functions)

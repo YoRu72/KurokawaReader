@@ -79,7 +79,7 @@ export const videoBytes = async (epId: string): Promise<number> => { const e = g
 export async function saveVideo(epId: string): Promise<void> {
   const e = getLib().episodes.find((x) => x.id === epId); if (!e || !hasCachedVideo(e)) return;
   const { saveSelection } = await import('./saveTo');
-  await saveSelection([e.src], undefined, undefined, undefined, { only: (key, xs) => { const cur = getLib().episodes.find((x) => x.id === epId); return cur && videoSavedAt(cur, key) ? [] : xs; }, after: (r) => { if (r.key && r.savedPaths?.length) setLib(markVideoSaved(getLib(), epId, r.key, r.where)); } });
+  await saveSelection([e.src], undefined, undefined, { only: (key, xs) => { const cur = getLib().episodes.find((x) => x.id === epId); return cur && videoSavedAt(cur, key) ? [] : xs; }, after: (r) => { if (r.key && r.savedPaths?.length) setLib(markVideoSaved(getLib(), epId, r.key, r.where)); } });
 }
 /** The cached video deleted (asked first in the app's own sheet: it cannot be undone), its download let go too. */
 export async function deleteCachedVideo(epId: string, ask = true, after?: () => void): Promise<boolean> {

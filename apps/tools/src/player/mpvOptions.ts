@@ -4,7 +4,7 @@
 // platform has no use for, or one not known, is dropped, never passed on as it is. With every setting at its
 // default the options are exactly the ones used before these settings existed (the phone: hardware decoding with a
 // copy back, the usual renderer, no debanding; the computer: nothing added — the shell's own «hwdec=auto-safe»).
-// (No HDR here: no tone mapping, no peak, no gamut — not wanted.)
+// (A computer's HDR, RTX and line-free choices go to the shell as the open's own fields — pcVideo — not as options.)
 import type { PlayerPrefs } from './prefs';
 
 export type MpvPlatform = 'android' | 'pc';
@@ -14,15 +14,18 @@ export type Hwdec = PlayerPrefs['hwdec'];
 export const HWDEC_CHOICES: Record<MpvPlatform, Hwdec[]> = { android: ['hw', 'direct', 'sw'], pc: ['hw', 'hwfirst', 'hwcopy', 'sw'] };
 
 /** The decoding settings and their defaults (PlayerPrefs keys). */
-export type DecodingKey = 'hwdec' | 'decodeRetrySw' | 'mpvAssPlain' | 'mpvAssRes' | 'mpvAssScale' | 'gpuNext' | 'yuv420p' | 'matchRefresh' | 'deband';
+export type DecodingKey = 'hwdec' | 'decodeRetrySw' | 'mpvAssRes' | 'mpvAssScale' | 'gpuNext' | 'yuv420p' | 'matchRefresh' | 'deband' | 'hdrToSdr' | 'displayPanel' | 'rtxHdr' | 'rtxVsr' | 'd3d11Flip' | 'hdrDisplay' | 'mpvQuality' | 'toneMapping' | 'sdrBoost' | 'pcRenderer' | 'motionInterp' | 'mpvSeparate' | 'mpvMonitor';
 export type Decoding = Pick<PlayerPrefs, DecodingKey>;
-export const DECODING_DEFAULTS: Decoding = { hwdec: 'hw', decodeRetrySw: true, mpvAssPlain: false, mpvAssRes: 'screen', mpvAssScale: false, gpuNext: false, yuv420p: false, matchRefresh: false, deband: false };
+export const DECODING_DEFAULTS: Decoding = { hwdec: 'hw', decodeRetrySw: true, mpvAssRes: 'screen', mpvAssScale: false, gpuNext: false, yuv420p: false, matchRefresh: false, deband: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, hdrDisplay: false, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false, pcRenderer: 'gpu-next', motionInterp: false, mpvSeparate: false, mpvMonitor: '' };
 export const DECODING_KEYS = Object.keys(DECODING_DEFAULTS) as DecodingKey[];
 /** The rows each platform shows (the phone's retry in software is its in-app mpv's recovery; a computer's mpv runs on its own). */
 export const DECODING_ROWS: Record<MpvPlatform, DecodingKey[]> = {
-  android: ['hwdec', 'decodeRetrySw', 'mpvAssPlain', 'mpvAssRes', 'mpvAssScale', 'gpuNext', 'yuv420p', 'matchRefresh', 'deband'],
-  pc: ['hwdec', 'mpvAssPlain', 'mpvAssRes', 'mpvAssScale', 'gpuNext', 'yuv420p', 'matchRefresh', 'deband'],
+  android: ['hwdec', 'decodeRetrySw', 'mpvAssRes', 'mpvAssScale', 'gpuNext', 'yuv420p', 'matchRefresh', 'deband'],
+  pc: ['hwdec', 'mpvAssRes', 'mpvAssScale', 'pcRenderer', 'yuv420p', 'matchRefresh', 'motionInterp', 'deband', 'mpvQuality', 'hdrToSdr', 'toneMapping', 'displayPanel', 'sdrBoost', 'hdrDisplay', 'rtxHdr', 'rtxVsr', 'd3d11Flip', 'mpvSeparate', 'mpvMonitor'],
 };
+/** (A computer) the rows Windows alone shows: RTX Video needs NVIDIA's D3D11 video processor; the flip mode is D3D11's;
+ *  the display's HDR switch is Windows' DisplayConfig; the separate window and its screen are the Windows shell's. */
+export const PC_WINDOWS_ROWS: DecodingKey[] = ['hdrDisplay', 'rtxHdr', 'rtxVsr', 'd3d11Flip', 'mpvSeparate', 'mpvMonitor'];
 
 /** Every option and value this mapping may give, per platform: anything else is dropped. */
 export const MPV_ALLOWED: Record<MpvPlatform, Record<string, string[]>> = {
@@ -31,7 +34,7 @@ export const MPV_ALLOWED: Record<MpvPlatform, Record<string, string[]>> = {
     'sub-ass-override': ['force'], 'blend-subtitles': ['video'], 'sub-ass-scale-with-window': ['yes'], vf: ['format=yuv420p'],
   },
   pc: {
-    hwdec: ['auto', 'auto-copy', 'no'], vo: ['gpu-next,gpu'], deband: ['yes'],
+    hwdec: ['auto', 'auto-copy', 'no'], vo: ['gpu-next,gpu', 'gpu'], deband: ['yes'],
     'sub-ass-override': ['force'], 'blend-subtitles': ['video'], 'sub-ass-scale-with-window': ['yes'], vf: ['format=yuv420p'], 'video-sync': ['display-resample'],
   },
 };
@@ -52,27 +55,60 @@ export const MPV_OPEN_OPTIONS: Record<string, string | null> = {
   // where it starts and what it picks (mpv.ts)
   aid: 'auto', sid: 'auto', alang: '', slang: '', speed: '1', volume: null, 'user-agent': 'libmpv', 'http-header-fields': '',
   // the decoding (above)
-  hwdec: null, deband: null, vf: '', 'sub-ass-override': 'scale', 'blend-subtitles': 'no', 'sub-ass-scale-with-window': 'no',
+  hwdec: null, deband: null, vf: '', 'video-sync': 'audio', 'sub-ass-override': 'scale', 'blend-subtitles': 'no', 'sub-ass-scale-with-window': 'no',
   // the sound (engine.ts: up to 200 %, the channels)
   'audio-channels': null, 'volume-max': '130',
   // buffering (buffer.ts)
-  cache: '=base', 'cache-secs': '1000', 'demuxer-readahead-secs': '1', 'demuxer-max-bytes': '=base',
+  cache: '=base', 'cache-secs': '1000', 'demuxer-readahead-secs': '1', 'demuxer-max-bytes': '=base', 'demuxer-max-back-bytes': '=base', 'cache-pause-initial': '=base', 'cache-pause-wait': '=base',
   // (PLY2) the subtitle fonts folder and family, before the file loads (subFont.ts mpvOpenFonts)
-  'sub-fonts-dir': null, 'sub-font': null, 'sub-ass-style-overrides': '',
+  'sub-fonts-dir': null, 'sub-font': null, 'sub-ass-style-overrides': 'Encoding=-1', 'sub-font-provider': 'auto',
   // (PLY2) plain subtitles inside the picture, at the user's Position (engine.ts mpvExtra)
   'sub-use-margins': 'no', 'sub-ass-force-margins': 'no', 'sub-pos': '100',
+  // the subtitle file's frame rate (subFps.ts; 0: the video's)
+  'sub-fps': '0',
+  // (A1) the subtitle style, before the file loads and written again live (assStyle.ts mpvSubProps, subStyle.ts phoneRows;
+  // always sent, so nothing to go back to) — the reader's own mpv.conf lines of these names pass too
+  'sub-scale': null, 'sub-color': null, 'sub-border-color': null, 'sub-border-size': null, 'sub-back-color': null, 'sub-border-style': null, 'sub-shadow-offset': null,
+  'sub-bold': null, 'sub-italic': null, 'secondary-sub-pos': null, 'secondary-sub-scale': null, 'sub-align-x': null, 'sub-spacing': null, 'sub-vsfilter-bidi-compat': null, 'sub-codepage': null,
 };
 export const MPV_OPEN_KEYS = Object.keys(MPV_OPEN_OPTIONS);
-/** Only the options the phone's mpv takes at open (the reader's own mpv.conf lines go through this too). */
-export function openOptionsOnly(o: Record<string, string>): Record<string, string> {
-  const out: Record<string, string> = {}; for (const [k, v] of Object.entries(o)) if (k === 'vo' || MPV_OPEN_KEYS.includes(k)) out[k] = v; return out;
+/** The style names only the phone takes at open (a computer's shell keeps its own list). */
+export const PHONE_STYLE_OPEN_KEYS = MPV_OPEN_KEYS.slice(MPV_OPEN_KEYS.indexOf('sub-scale'));
+/** Only the options the phone's mpv takes at open (the reader's own mpv.conf lines go through this too); `phone` false:
+ *  without the phone's style names. */
+export function openOptionsOnly(o: Record<string, string>, phone = true): Record<string, string> {
+  const out: Record<string, string> = {}; for (const [k, v] of Object.entries(o)) if (k === 'vo' || (MPV_OPEN_KEYS.includes(k) && (phone || !PHONE_STYLE_OPEN_KEYS.includes(k)))) out[k] = v; return out;
 }
 
 /** The settings read leniently: a value of the wrong kind is its default. */
 export function decodingOf(p: Partial<Record<DecodingKey, unknown>> | undefined): Decoding {
   const x = p ?? {}; const d = DECODING_DEFAULTS; const b = (k: DecodingKey) => (typeof x[k] === 'boolean' ? (x[k] as boolean) : (d[k] as boolean));
   const hw = x.hwdec; const hwdec: Hwdec = hw === 'hw' || hw === 'hwfirst' || hw === 'hwcopy' || hw === 'sw' || hw === 'direct' ? hw : d.hwdec;
-  return { hwdec, decodeRetrySw: b('decodeRetrySw'), mpvAssPlain: b('mpvAssPlain'), mpvAssRes: x.mpvAssRes === 'video' ? 'video' : 'screen', mpvAssScale: b('mpvAssScale'), gpuNext: b('gpuNext'), yuv420p: b('yuv420p'), matchRefresh: b('matchRefresh'), deband: b('deband') };
+  return { hwdec, decodeRetrySw: b('decodeRetrySw'), mpvAssRes: x.mpvAssRes === 'video' ? 'video' : 'screen', mpvAssScale: b('mpvAssScale'), gpuNext: b('gpuNext'), yuv420p: b('yuv420p'), matchRefresh: b('matchRefresh'), deband: b('deband'),
+    hdrToSdr: b('hdrToSdr'), displayPanel: x.displayPanel === 'oled' || x.displayPanel === 'lcd' ? x.displayPanel : 'auto', rtxHdr: b('rtxHdr'), rtxVsr: b('rtxVsr'), d3d11Flip: b('d3d11Flip'), hdrDisplay: b('hdrDisplay'),
+    mpvQuality: x.mpvQuality === 'performance' || x.mpvQuality === 'quality' ? x.mpvQuality : 'balanced', toneMapping: (TONE_MAPPINGS as unknown[]).includes(x.toneMapping) ? x.toneMapping as Decoding['toneMapping'] : '', sdrBoost: b('sdrBoost'), pcRenderer: x.pcRenderer === 'gpu' ? 'gpu' : 'gpu-next', motionInterp: b('motionInterp'), mpvSeparate: b('mpvSeparate'), mpvMonitor: typeof x.mpvMonitor === 'string' ? x.mpvMonitor : '' };
+}
+/** (A computer) the picture profiles as mpv.conf lines: lighter work for a weak PC, mpv's own, or sharper scaling and
+ *  smoother gradients for a strong graphics card. */
+export const QUALITY_LINES: Record<Decoding['mpvQuality'], string[]> = {
+  balanced: [],
+  performance: ['scale=bilinear', 'cscale=bilinear', 'dscale=bilinear', 'dither=no', 'deband=no', 'vd-lavc-fast=yes', 'interpolation=no', 'hdr-compute-peak=no'],
+  quality: ['scale=ewa_lanczossharp', 'cscale=ewa_lanczossharp', 'dscale=mitchell', 'deband=yes', 'deband-iterations=2', 'dither-depth=auto', 'correct-downscaling=yes', 'linear-downscaling=yes', 'sigmoid-upscaling=yes', 'hdr-compute-peak=yes'],
+};
+/** The HDR curves offered ('' : mpv's own choice). */
+export const TONE_MAPPINGS: Decoding['toneMapping'][] = ['', 'bt.2390', 'hable', 'mobius', 'reinhard', 'spline'];
+/** (A computer) what the shell takes at open beside the options: HDR mapped to SDR, RTX Video HDR (never with the
+ *  mapping: it makes SDR into HDR), RTX Super Resolution, the flip mode off while mapping; and mpv.conf lines put
+ *  before the reader's own (an OLED panel's infinite contrast while mapping). RTX, the flip mode and the separate window
+ *  (on the screen kept by its id) on Windows only. */
+export function pcVideo(p: Partial<Record<DecodingKey, unknown>> | undefined, windows: boolean): { hdrToSdr: boolean; rtxHdr: boolean; rtxVsr: boolean; d3d11Flip: boolean; hdrDisplay: boolean; sdrBoost: boolean; separate: boolean; monitor: string; lines: string[] } {
+  const d = decodingOf(p); const lines: string[] = [...QUALITY_LINES[d.mpvQuality]];
+  if (d.displayPanel === 'oled' && d.hdrToSdr) lines.push('target-contrast=inf');
+  if (d.toneMapping) lines.push(`tone-mapping=${d.toneMapping}`);
+  if (d.sdrBoost) lines.push('inverse-tone-mapping=yes');
+  // (Frames made between frames: timed to the screen's rate, mpv's interpolation with the oversample filter.)
+  if (d.motionInterp) lines.push('video-sync=display-resample', 'interpolation=yes', 'tscale=oversample');
+  return { sdrBoost: d.sdrBoost, hdrToSdr: d.hdrToSdr, rtxHdr: windows && d.rtxHdr && !d.hdrToSdr, rtxVsr: windows && d.rtxVsr, d3d11Flip: windows && d.d3d11Flip, hdrDisplay: windows && d.hdrDisplay && !d.hdrToSdr, separate: windows && d.mpvSeparate, monitor: windows && d.mpvSeparate ? d.mpvMonitor : '', lines };
 }
 /** The hardware decoding a platform takes: a choice it does not offer is its default. */
 export const hwdecFor = (plat: MpvPlatform, v: Hwdec): Hwdec => (HWDEC_CHOICES[plat].includes(v) ? v : 'hw');
@@ -98,12 +134,12 @@ export function mpvDecoding(plat: MpvPlatform, p: Partial<Record<DecodingKey, un
   } else {
     if (hw === 'hwfirst') out.hwdec = 'auto'; else if (hw === 'hwcopy') out.hwdec = 'auto-copy'; else if (hw === 'sw') out.hwdec = 'no';
     if (d.deband) out.deband = 'yes';
-    if (d.gpuNext) out.vo = 'gpu-next,gpu';
+    // (The compatible renderer when chosen; else mpv's newer one — the shell's own gpu-next.)
+    if (d.pcRenderer === 'gpu') out.vo = 'gpu'; else if (d.gpuNext) out.vo = 'gpu-next,gpu';
     if (d.yuv420p) out.vf = 'format=yuv420p';
     // (mpv on a computer cannot change the screen's mode: it times the frames to the screen's own rate instead.)
     if (d.matchRefresh) out['video-sync'] = 'display-resample';
   }
-  if (d.mpvAssPlain) out['sub-ass-override'] = 'force';
   if (d.mpvAssRes === 'video') out['blend-subtitles'] = 'video';
   if (d.mpvAssScale) out['sub-ass-scale-with-window'] = 'yes';
   return allowedOnly(plat, out);
@@ -138,4 +174,24 @@ export function refreshModeFor(fps: number, modes: DisplayMode[], current: Displ
   if (current && fits(current.hz)) return null;
   const best = same.filter((m) => fits(m.hz)).sort((a, b) => a.hz - b.hz)[0];
   return best ?? null;
+}
+
+/** (A computer) a big source — 12 GB or more, or named 4K / 2160p / UHD / remux —: the shell gives mpv its larger
+ *  cache and read-ahead for it. */
+export function highBitrate(o: { size?: number | null; title?: string | null }): boolean {
+  if (typeof o.size === 'number' && o.size >= 12 * 1024 ** 3) return true;
+  return /(?:^|[^a-z0-9])(?:2160p?|4320p?|4k|8k|uhd|remux)(?:[^a-z0-9]|$)/i.test(o.title ?? '');
+}
+
+const RISKY = /^(scripts?|load-script|input-ipc-server|input-conf|input-cmdlist|ytdl-raw-options)$/i;
+/** The reader's mpv.conf read as mpv would: lines it can take, lines it cannot, and the keys that load code or open a
+ *  door (scripts, an IPC server, input files, yt-dlp's raw options). */
+export function validateMpvConf(raw: string): { valid: number; skipped: number; risky: string[] } {
+  let valid = 0, skipped = 0; const risky: string[] = [];
+  for (const line of raw.split('\n')) {
+    const l = line.trim(); if (!l || l.startsWith('#')) continue;
+    const body = l.replace(/^--/, ''); const key = body.split('=')[0].trim();
+    if (/^[a-z0-9-]+(=.*)?$/i.test(body) && key) { valid++; if (RISKY.test(key)) risky.push(key); } else skipped++;
+  }
+  return { valid, skipped, risky };
 }

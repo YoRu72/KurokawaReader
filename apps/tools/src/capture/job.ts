@@ -7,7 +7,7 @@ import type { Chapter, CueLite, Pick, GifMoment, ScanResult, PickOptions, GifOpt
 import type { Recipe } from './recipe';
 import type { Cue } from '../player/subs';
 import type { SubStyle } from '../player/clipArgs';
-import { captureIO, scanMedia, workDir, type CaptureIO, type ProbeInfo, type SubPlan } from './io';
+import { captureIO, scanMedia, workDir, type CaptureIO, type FrameAsk, type ProbeInfo, type SubPlan } from './io';
 import { scanVideo, scanKey } from './scan';
 import { pickStills, pickGifMoments, nearest, freshStills, freshGifs, seenSlots, seenGifSlots, nextSeed } from './pick';
 import { batchNames, folderName, parseEpisode, safePart, unique } from './naming';
@@ -88,7 +88,11 @@ export async function subPlan(io: CaptureIO, s: CaptureSource, r: Recipe, probe:
   }
   if (!ass) return null;
   const F = await import('../player/fonts'); const { assDefaultFont } = await import('./clipPlan');
-  const sub = `capfonts-${id}`; const uth = await UTHMAN().catch(() => null); const first = await io.tempBytes('KT-Uthman.ttf', uth ?? new Uint8Array(0), sub); made.push(first);
+  // (One face per script for the lines whose font is missing — subFallback.ts; never a system font.)
+  const sub = `capfonts-${id}`; const SB = await import('../player/subFallback'); const st = SB.scriptTexts(ass);
+  const arF = await SB.fallbackFile(st.ar || '\u0639\u0631\u0628\u064a').catch(() => null); const otF = await SB.fallbackFile(st.other || 'Latin').catch(() => null); const fb = st.ar.length > st.other.length ? arF : otF;
+  const first = await io.tempBytes(arF?.name ?? 'KT-Uthman.ttf', arF?.bytes ?? (await UTHMAN().catch(() => new Uint8Array(0))), sub); made.push(first);
+  if (otF && otF.name !== arF?.name) made.push(await io.tempBytes(otF.name, otF.bytes, sub));
   try { const FS = await import('../player/fontSources'); made.push(await io.tempBytes(FS.LATIN_FILE, await FS.latinFileBytes(), sub)); } catch { /* without the Latin companion */ }
   const dir = first.replace(/[\\/][^\\/]*$/, '');
   const have = new Set<string>();
@@ -97,7 +101,8 @@ export async function subPlan(io: CaptureIO, s: CaptureSource, r: Recipe, probe:
   const used = F.fontsUsed(ass).filter((x) => !have.has(x.toLowerCase()) && ![...have].some((h) => h.toLowerCase() === x.toLowerCase()));
   try { const lib = await F.fontFiles(used); for (const [fam, b] of Object.entries(lib)) { made.push(await io.tempBytes(`${fam.replace(/[^\w.-]+/g, '_')}.ttf`, b, sub)); have.add(fam); } } catch { /* none */ }
   // (Every line whose font is not here — Latin too — in the default font; the shell's rule too, burnplan.rs.)
-  const fixed = assDefaultFont(ass, have).ass; const assPath = await io.temp(`cap-${id}.ass`, fixed); made.push(assPath);
+  const miss = F.fontsUsed(ass).filter((x) => ![...have].some((h) => h.toLowerCase() === x.toLowerCase())); const lined = arF && otF ? SB.lineFaces(ass, miss, (a) => (a ? arF : otF).family) : ass;
+  for (const f of [arF, otF]) if (f) have.add(f.family); const fixed = assDefaultFont(lined, have, fb?.family).ass; const assPath = await io.temp(`cap-${id}.ass`, fixed); made.push(assPath);
   return { assPath, fontsDir: dir };
 }
 export async function extractSub(io: CaptureIO, src: string, out: string, id: string): Promise<string | null> {
@@ -135,12 +140,39 @@ export async function renderGrid(s: CaptureSource, r: Recipe, times: number[], s
   try {
     const probe = await io.probe(s.src); const plan = r.subs === 'drawn' && io.kind !== 'web' ? await subPlan(io, s, r, probe, id, made).catch(() => null) : null;
     const tileW = Math.max(160, Math.min(960, Math.ceil(r.grid_.width / Math.max(1, r.grid_.cols)))); const items: { image: Uint8Array; label: string; color?: [number, number, number] }[] = [];
-    for (const t of times) { const f = await io.frame(s.src, t, { width: r.width, format: 'jpg', quality: 80, subs: plan, tile: tileW }, `${id}-f`).catch(() => null); if (f?.tile) items.push({ image: f.tile, label: timeLabel(t), color: scan ? scan.samples[nearest(scan, t)]?.color : undefined }); }
+    const ask: FrameAsk = { width: r.width, format: 'jpg', quality: 80, subs: plan, tile: tileW }; const got: (Uint8Array | undefined)[] = times.map(() => undefined);
+    // (Many to each run; a run that cannot be made: one by one, a moment that fails left out, as before.)
+    try { await takeStills(io, s.src, times, () => ask, `${id}-f`, null, (i, f) => { got[i] = f.tile; }); }
+    catch { for (let i = 0; i < times.length; i++) got[i] = (await io.frame(s.src, times[i], ask, `${id}-f`).catch(() => null))?.tile; }
+    times.forEach((t, i) => { const tile = got[i]; if (tile) items.push({ image: tile, label: timeLabel(t), color: scan ? scan.samples[nearest(scan, t)]?.color : undefined }); });
     if (!items.length) return null; const { drawGrid } = await import('./gridDraw'); const ep = { ...parseEpisode(s.name), ...(s.meta ?? {}) } as { show: string; ep: string };
     const aspect = probe.width && probe.height ? probe.width / probe.height : 16 / 9;
     const sheets = await drawGrid(items, aspect, r.grid_, headerLine({ show: ep.show, ep: ep.ep, width: probe.width, height: probe.height, duration: scan?.duration ?? probe.duration, file: s.name }));
     return sheets[0]?.bytes ?? null;
   } finally { for (const p of made) await io.remove(p).catch(() => undefined); }
+}
+
+/** Exact frames at `ts`, each asked as `ask(i)` gives; `each` told of every one as it comes (in no set order). Where
+ *  the platform takes several in one ffmpeg run, a few to each run — two runs at once on a computer —, else one by
+ *  one; paused or cancelled between runs. */
+export async function takeStills(io: CaptureIO, src: string, ts: number[], ask: (i: number) => FrameAsk, id: string, c: { isCancelled(): boolean; waitIfPaused(): Promise<void> } | null, each: (i: number, f: { tile?: Uint8Array; bytes?: Uint8Array }) => void): Promise<void> {
+  const stop = () => !!c?.isCancelled();
+  if (!io.frames || ts.length < 2) {
+    for (let i = 0; i < ts.length; i++) { if (stop()) throw new Error('cancelled'); await c?.waitIfPaused(); each(i, await io.frame(src, ts[i], ask(i), id)); }
+    return;
+  }
+  const size = io.kind === 'pc' ? 8 : 4, lanes = io.kind === 'pc' ? 2 : 1; const batches: number[][] = [];
+  for (let i = 0; i < ts.length; i += size) batches.push(Array.from({ length: Math.min(size, ts.length - i) }, (_, k) => i + k));
+  let next = 0; let failed: unknown = null;
+  const lane = async (lid: string) => {
+    while (next < batches.length && !failed) {
+      if (stop()) throw new Error('cancelled'); await c?.waitIfPaused(); if (failed) return;
+      const b = batches[next++]; const r = await io.frames!(src, b.map((i) => ({ t: ts[i], o: ask(i) })), lid, stop);
+      b.forEach((i, k) => each(i, r[k] ?? {}));
+    }
+  };
+  const runs = await Promise.allSettled(Array.from({ length: Math.min(lanes, batches.length) }, (_, k) => lane(k ? `${id}${k + 1}` : id).catch((e) => { failed ??= e; throw e; })));
+  void runs; if (failed) throw failed;
 }
 
 /* ---------- All frames ---------- */
@@ -172,7 +204,7 @@ async function runAllIn(job: CaptureJob, c: Ctl, io: CaptureIO, written: string[
   if (io.kind === 'web') throw new Error('web');
   const probe = await io.probe(s.src); const est = job.estimate ?? await estimateAll(s, r, io);
   const dir = r.dest || await io.defaultDir(); const batch = folderName(r.folder.mode, s.name, r.folder.custom, await io.names(dir));
-  const staging = io.join(dir, `.${batch}.kt-part`); await io.mkdir(staging); written.push(staging);
+  const staging = io.join(dir, `.${batch}.kt-part`); notePartDir(dir); await io.mkdir(staging); written.push(staging);
   const chunks = est.spans.flatMap((sp) => A.chunkPlan(sp.a, sp.b, probe.fps || 24)); chunks.forEach((x, i) => { x.folder = String(i + 1).padStart(Math.max(3, String(chunks.length).length), '0'); });
   const ext = r.format; let n = 0; const total = Math.max(est.count, 1);
   for (let i = 0; i < chunks.length; i++) {
@@ -232,11 +264,48 @@ let gifEncoder: GifEncoder = autoGif;
 export function setGifEncoder(e: GifEncoder): void { gifEncoder = e; }
 export const currentGifEncoder = (): GifEncoder => gifEncoder;
 
+/* ---------- leftovers ---------- */
+const PART_DIRS = 'kt.capture.partDirs';
+/** A folder a run stages in («.<batch>.kt-part», «name.kt-part.ext»), recorded for the sweep below (the last 20). */
+function notePartDir(dir: string): void {
+  try { const xs = (JSON.parse(localStorage.getItem(PART_DIRS) ?? '[]') as string[]).filter((x) => x !== dir); xs.push(dir); localStorage.setItem(PART_DIRS, JSON.stringify(xs.slice(-20))); } catch { /* no storage: no sweep */ }
+}
+const isPart = (name: string): boolean => /^\..+\.kt-part$/.test(name) || /\.kt-part\.[a-z0-9]+$/i.test(name);
+/** What a run the app did not see end (killed, crashed) left behind — its staging folder or «.kt-part» files —
+ *  removed from the folders runs recorded, never while a run is under way; nothing else is touched. The count. */
+export async function sweepParts(io: CaptureIO = captureIO()): Promise<number> {
+  if (io.kind === 'web') return 0; let dirs: string[] = [];
+  try { dirs = JSON.parse(localStorage.getItem(PART_DIRS) ?? '[]') as string[]; } catch { return 0; }
+  const busy = () => jobs.some((j) => ['waiting', 'queued', 'running', 'paused'].includes(j.state)); let n = 0;
+  for (const d of dirs) {
+    if (busy()) return n;
+    for (const name of (await io.names(d)).filter(isPart)) { if (busy()) return n; await io.remove(io.join(d, name)).then(() => { n++; }, () => undefined); }
+  }
+  return n;
+}
+
 /* ---------- the queue ---------- */
 const jobs: CaptureJob[] = []; const watchers = new Set<(all: CaptureJob[]) => void>(); let running: CaptureJob | null = null;
 export const captureJobs = (): CaptureJob[] => jobs.slice();
 export function onCaptureJobs(fn: (all: CaptureJob[]) => void): () => void { watchers.add(fn); return () => watchers.delete(fn); }
-const tell = () => { for (const w of watchers) w(jobs.slice()); };
+const tell = () => { for (const w of watchers) w(jobs.slice()); keepAlive(); };
+/* A phone: a foreground service while the queue has work (KtService.Capture), so a run goes on with the screen off or
+   in another app; its notification brought up to date once a second at most, gone with the last run. */
+let kaOn = false, kaAt = 0, kaTimer: ReturnType<typeof setTimeout> | null = null, kaChain: Promise<void> = Promise.resolve();
+type KeepAlive = { captureKeepAlive?(o: { on: boolean; title: string; text: string; pct: number; channel: string }): Promise<void> };
+function keepAlive(): void {
+  const busy = jobs.filter((j) => ['waiting', 'queued', 'running', 'paused'].includes(j.state)); const on = busy.length > 0;
+  if (!on && !kaOn) return;
+  if (on && kaOn && Date.now() - kaAt < 1000) { kaTimer ??= setTimeout(() => { kaTimer = null; keepAlive(); }, 1000); return; }
+  if (!on && kaTimer) { clearTimeout(kaTimer); kaTimer = null; }
+  kaAt = Date.now(); kaOn = on; const cur = busy.find((j) => j.state === 'running') ?? busy[0];
+  const text = cur ? cur.source.name + (busy.length > 1 ? ` (+${busy.length - 1})` : '') : ''; const pct = cur ? Math.round((cur.overall ?? 0) * 100) : 0;
+  kaChain = kaChain.then(async () => {
+    if (captureIO().kind !== 'android') return;
+    const pl = (await import('../native')).ktPlugin() as unknown as KeepAlive | null; if (!pl?.captureKeepAlive) return;
+    const { t } = await import('../i18n'); await pl.captureKeepAlive({ on, title: t('capKeepAlive'), text, pct, channel: t('capSection') });
+  }).catch(() => undefined);
+}
 let seq = 0;
 /** A run queued. `picks`/`gifs`: the ones chosen in the preview (else picked anew from the scan). */
 export type JobTask = (job: CaptureJob, c: Ctl) => Promise<JobResult>;
@@ -245,7 +314,7 @@ export function enqueue(source: CaptureSource, recipe: Recipe, o: { picks?: Pick
   const job: CaptureJob = {
     id: `cap${Date.now().toString(36)}${(seq++).toString(36)}`, source, recipe, state: 'queued', phase: o.task ? 'clip' : 'scan', progress: 0, picks: o.picks, gifs: o.gifs, estimate: o.estimate, skip: o.skip, work: o.work && !o.task ? true : undefined, kind: o.task ? 'clip' : 'capture',
     on(fn) { subs.add(fn); return () => subs.delete(fn); },
-    cancel() { cancelled = true; unhook?.(); if (job.state === 'waiting' || job.state === 'queued') set('cancelled'); else { o.onCancel?.(); void captureIO().cancel(`${job.id}-scan`); void captureIO().cancel(`${job.id}-f`); void captureIO().cancel(`${job.id}-gif`); } wake?.(); },
+    cancel() { cancelled = true; unhook?.(); if (job.state === 'waiting' || job.state === 'queued') set('cancelled'); else { o.onCancel?.(); void captureIO().cancel(`${job.id}-scan`); void captureIO().cancel(`${job.id}-scan2`); void captureIO().cancel(`${job.id}-f`); void captureIO().cancel(`${job.id}-f2`); void captureIO().cancel(`${job.id}-gif`); } wake?.(); },
     pause() { if (job.state === 'running') { paused = true; set('paused'); } },
     resume() { if (paused) { paused = false; set('running'); wake?.(); } },
   };
@@ -299,6 +368,7 @@ async function runJob(job: CaptureJob, c: Ctl, seed: number): Promise<JobResult>
       batchFolder = folderName(r.folder.mode, s.name, r.folder.custom, existing); finalDir = io.join(dir, batchFolder);
       staging = io.join(dir, `.${batchFolder}.kt-part`); await io.mkdir(staging); stagingIsFolder = true; existing = [];
     } else finalDir = dir;
+    if (!web) notePartDir(dir);
     if (web && r.folder.make) batchFolder = folderName(r.folder.mode, s.name, r.folder.custom);
     const ext = r.format; const names = batchNames(r.naming, picks.map((p) => p.t), ext, ctx, existing);
     const taken = new Set<string>([...existing, ...names].map((x) => x.toLowerCase()));
@@ -307,15 +377,15 @@ async function runJob(job: CaptureJob, c: Ctl, seed: number): Promise<JobResult>
     const at = (name: string) => (stagingIsFolder ? io.join(staging, name) : io.join(finalDir, name.replace(/(\.[^.]+)$/, '.kt-part$1')));
     // The stills (and the grid's tiles from the same decode).
     const tileW = r.grid ? Math.max(160, Math.min(960, Math.ceil(r.grid_.width / Math.max(1, r.grid_.cols)))) : 0;
-    const tiles: (Uint8Array | null)[] = []; const outputs: { staged: string; name: string }[] = [];
-    for (let i = 0; i < picks.length; i++) {
-      if (c.isCancelled()) throw new Error('cancelled'); await c.waitIfPaused();
-      const out = r.stills && !web ? at(names[i]) : undefined;
-      const f = await io.frame(s.src, picks[i].t, { width: r.width, format: r.format, quality: r.quality, subs: plan, tile: tileW || undefined, out }, `${job.id}-f`);
-      if (out) { written.push(out); outputs.push({ staged: out, name: names[i] }); }
+    const tiles: (Uint8Array | null)[] = picks.map(() => null); const outputs: { staged: string; name: string }[] = [];
+    const outOf = (i: number) => (r.stills && !web ? at(names[i]) : undefined); let got = 0;
+    // (Each still's place counted as written before its run: a run stopped half-way leaves none of its batch behind.)
+    for (let i = 0; i < picks.length; i++) { const out = outOf(i); if (out) written.push(out); }
+    await takeStills(io, s.src, picks.map((p) => p.t), (i) => ({ width: r.width, format: r.format, quality: r.quality, subs: plan, tile: tileW || undefined, out: outOf(i) }), `${job.id}-f`, c, (i, f) => {
       if (web && r.stills && f.bytes) zipFiles.push({ name: names[i], bytes: f.bytes });
-      tiles.push(f.tile ?? null); c.progress('stills', (i + 1) / picks.length);
-    }
+      tiles[i] = f.tile ?? null; c.progress('stills', ++got / picks.length);
+    });
+    for (let i = 0; i < picks.length; i++) { const out = outOf(i); if (out) outputs.push({ staged: out, name: names[i] }); }
     // The grid.
     if (r.grid && tiles.some(Boolean)) {
       c.progress('grid', 0); const { drawGrid } = await import('./gridDraw');

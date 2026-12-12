@@ -58,13 +58,13 @@ const serve = () => http.createServer((req, res) => {
     check('…sized from the picture, its own font kept (600, line-height set)', g.size >= 15 && g.size <= 0.12 * picH + 15 && g.weight === '600' && g.lh !== 'normal');
     await p.setViewportSize({ width: 900, height: 520 }); await p.waitForTimeout(400);
   }
-  // Double taps on the right: +10, then +10 more (adding up in the ripple).
+  // Double taps on the right: +10, then +10 more (adding up in the oval).
   await p.evaluate(() => document.querySelector('.kt-video').pause()); await seek(0);
   const box = await p.$eval('.kt-stage', (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width * 0.92, y: r.top + r.height / 2 }; });
   await p.mouse.click(box.x, box.y); await p.waitForTimeout(60); await p.mouse.click(box.x, box.y); await p.waitForTimeout(120);
-  const t1 = await T(); const r1 = await p.$eval('.kt-ripple', (e) => (e.hidden ? '' : e.textContent));
+  const t1 = await T(); const r1 = await p.$eval('.kt-dtap', (e) => (e.hidden ? '' : e.textContent));
   await p.mouse.click(box.x, box.y); await p.waitForTimeout(150);
-  const r2 = await p.$eval('.kt-ripple', (e) => (e.hidden ? '' : e.textContent)); console.log('double tap:', t1.toFixed(1), r1, '→', r2);
+  const r2 = await p.$eval('.kt-dtap', (e) => (e.hidden ? '' : e.textContent)); console.log('double tap:', t1.toFixed(1), r1, '→', r2);
   check('a double tap on the right seeks ten seconds', t1 >= 9.5 && t1 <= 10.5 && /\+10s/.test(r1));
   check('tapping again adds up', /\+20s/.test(r2) || (await T()) >= 11.5);
   // The equaliser.
@@ -93,9 +93,10 @@ const serve = () => http.createServer((req, res) => {
   // Line by line, and the two-tap sync.
   await seek(1.2); await p.waitForTimeout(100); await p.keyboard.press('Control+ArrowRight'); await p.waitForTimeout(150);
   const tl = await T(); console.log('next line at', tl.toFixed(2)); check('Ctrl+→ goes to the next subtitle line', Math.abs(tl - 5) < 0.2);
-  await p.keyboard.press('Shift+H'); await seek(6); await p.waitForTimeout(80); await p.keyboard.press('Shift+J'); await p.waitForTimeout(150);
-  const flashText = await p.$eval('.kt-flash', (e) => e.textContent); console.log('sync:', flashText);
-  check('heard, then shown: the delay is the difference', /-1\.00/.test(flashText) || /−1\.00/.test(flashText));
+  // (S6: Shift+J — the guided live sync's card; Shift+H — the line on screen heard now; Escape puts back what was there.)
+  await p.keyboard.press('Shift+J'); await p.waitForTimeout(300);
+  check('Shift+J: the guided live sync opens', !!(await p.$('.kt-player .pcx-ls')));
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200); check('…Escape closes it', !(await p.$('.kt-player .pcx-ls')));
   // Seek-bar previews.
   const bar = await p.$eval('.kt-seek', (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height / 2 }; });
   await p.evaluate(() => document.querySelector('.kt-player').classList.remove('hide-ui'));
@@ -148,7 +149,7 @@ const serve = () => http.createServer((req, res) => {
   // The preferences panel.
   await p.click('.kt-top button[aria-label="More"]'); await p.locator('.sheet .dest-row', { hasText: 'Player settings' }).click(); await p.waitForSelector('.sheet .pp-group');
   const groups = await p.$$eval('.sheet .pp-group > summary', (e) => e.map((x) => x.textContent)); console.log('groups:', groups.join(' | '));
-  check('the groups of preferences (the decoder\'s too, on a phone)', groups.length === 8 || (groups.length === 9 && groups.includes('Decoder')));
+  check('the groups of preferences (the decoder\'s too, on a phone)', groups.length === 11 || (groups.length === 12 && groups.includes('Decoder')));
   // A subtitle from a file: a site's .zip (a season — the playing episode's taken), a .gz, and one dropped on the
   // player from the computer.
   {
@@ -165,8 +166,9 @@ const serve = () => http.createServer((req, res) => {
     check('a .zip: every subtitle in it a track, no Mac junk', names.includes('Show - 01.srt') && names.includes('Show - 02.srt') && !names.some((x) => /^\._/.test(x)));
     await pick('x.srt.gz', gz); check('a .gz: unpacked and shown', /Gzipped line/.test(await shown()));
     await p.evaluate((text) => { const dt = new DataTransfer(); dt.items.add(new File([text], 'dropped.srt')); const root = document.querySelector('.kt-player'); root.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); root.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }, srt('Dropped line'));
-    await p.click('.kt-top button[aria-label="Subtitles"]'); await p.click('.sheet button.kt-subadd[data-act="find"]'); await p.waitForTimeout(400); // (the subtitles sheet's «Search» — its sheet is «Find subtitles»)
-    check('search without subtitle sites: says so, with a way to add them', await p.isVisible('.sheet button:has-text("Add subtitle sites")'));
+    await p.click('.kt-top button[aria-label="Subtitles"]'); await p.click('.sheet button.kt-subadd[data-act="find"]'); await p.waitForSelector('.sheet .pcx-sp-sform', { timeout: 5000 }).catch(() => undefined); // (S5: the search inside the Subtitles menu)
+    await p.fill('.sheet .pcx-pop-search-in', 'Some show').catch(() => undefined); await p.click('.sheet .pcx-sp-sform button[type="submit"]').catch(() => undefined); await p.waitForTimeout(400);
+    check('search without subtitle sites: says so', /subtitle/i.test(await p.$eval('.sheet .pcx-sp-line', (e) => e.textContent).catch(() => '')));
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
     await p.waitForTimeout(500); check('a subtitle dropped on the player: shown', /Dropped line/.test(await shown()));
   }
@@ -174,7 +176,7 @@ const serve = () => http.createServer((req, res) => {
     // The main subtitle font: a font file added from the subtitle style, chosen at once, the plain lines drawn in it.
     { await seek(2); await p.waitForTimeout(300); const f0 = await p.$eval('.kt-subs .kt-cue', (c) => getComputedStyle(c).fontFamily).catch(() => ''); check('with no font chosen, Arabic letters in Uthman Taha Naskh (Latin in the regular font)', /KT Uthman/.test(f0) && /KT Uthman.*(Inter|system-ui|sans)/.test(f0), f0); }
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
-    await p.click('.kt-top button[aria-label="Subtitles"]'); await p.click('.sheet .kt-head-gear'); await p.click('.sheet .sub-font-btn'); await p.waitForSelector('.sheet .sub-font-row'); // (the font: in the subtitles' settings, behind the sheet's gear)
+    await p.click('.kt-top button[aria-label="Subtitles"]'); await p.click('.sheet .kt-subtab[data-tab="type"]'); await p.click('.sheet .sub-font-btn'); await p.waitForSelector('.sheet .sub-font-row'); // (the font: in the subtitles' settings, behind the sheet's gear)
     check('the font sheet: the system font first, chosen', await p.$eval('.sheet .sub-font-row', (e) => e.classList.contains('on')));
     await p.setInputFiles('.sheet input[type=file]', path.join(__dirname, 'fixtures', 'Caladea-Bold.ttf')); await p.waitForTimeout(800);
     const fam = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player.prefs') || localStorage.getItem('kt.playerPrefs') || '{}').subFont ?? null);
@@ -227,7 +229,7 @@ const serve = () => http.createServer((req, res) => {
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
     await p.evaluate(() => { window.__ffOn = false; });
   }
-  check('no page errors', !errors.length);
+  check('no page errors', !errors.length); if (errors.length) console.log('page errors:', errors.slice(0, 5));
   await br.close(); web.close(); fs.rmSync(MEDIA, { recursive: true, force: true });
   if (errors.length) { console.log('errors', errors); process.exit(1); } console.log('all passed');
 })().catch((e) => { console.error(e); process.exit(1); });

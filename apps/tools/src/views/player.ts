@@ -52,18 +52,19 @@ async function inApp(url: string, name: string, opts: PlayOpts): Promise<void> {
   if (!getSettings().addons.includes('player')) {
     // (Offered in the download card, with its ffmpeg; declined or offline: the system's own controls this time.)
     const { needAddon } = await import('../addons/need');
-    if (!(await needAddon('player', t('addonWhyPlayer')))) { bare(url, name, opts.task?.meta ?? opts.meta); return; }
+    // (Where mpv is the only player — Android, Windows —: another app plays it then, never the web view's.)
+    if (!(await needAddon('player', t('addonWhyPlayer')))) { const plat = nativePlatform(); if (plat === 'android' || plat === 'desktop') { if (!(await external(url, name, opts.localPath))) toast(t('stateFailed'), 'error'); return; } bare(url, name, opts.task?.meta ?? opts.meta); return; }
   }
-  // (The engine, on Android: the title's own choice, else the setting — Automatic by the rule of engineRule.ts —; mpv
-  // only when it is here. Elsewhere the web view's own.)
-  let engine: 'mpv' | 'web' = 'web'; let want: 'mpv' | 'web' = 'mpv';
-  if (nativePlatform() === 'android') {
-    const R = await import('../player/engineRule'); const { titleKeyOf } = await import('../player/source');
-    want = R.chooseEngine(getSettings().playerEngine, titleKeyOf({ url, name, ...opts }), R.hintsOf({ url, name, ...opts })).engine;
-    if (want === 'mpv') { const { mpvAvailable } = await import('../player/mpv'); if (await mpvAvailable()) engine = 'mpv'; }
+  // (mpv is the player: on Android shipped in the APK, on Windows with the program. Its files missing or damaged there
+  // are fetched again first (the repair pack), the card saying why; still not there, nothing plays and it is said — never
+  // the web view. A shell without it (the Linux/macOS dev shell, the browser and its tests): the web view's.)
+  let engine: 'mpv' | 'web' = 'web'; const plat = nativePlatform();
+  if (plat === 'android' || plat === 'desktop') {
+    const M = await import('../player/mpv'); const pr = await M.mpvProbe(); let here = pr.available;
+    const P = await import('../packs'); const only = plat === 'android' ? !!pr.bundled : P.mpvPackHere();
+    if (!here && only) { if (await P.ensurePacks(['mpv'], t(plat === 'android' ? 'packWhyMpvPhone' : 'packWhyMpvPc'), { start: true, force: true }).catch(() => false)) here = await M.mpvAvailable(); if (!here) { toast(t('mpvFilesMissing'), 'error', 8000); return; } }
+    if (here) engine = 'mpv';
   }
-  // (An MKV, AVI or other container the web view cannot decode — a black picture with sound at best — with no mpv here: the mpv pack offered once, the web view only if declined; not when the web view was chosen.)
-  if (nativePlatform() === 'android' && engine === 'web' && want === 'mpv' && /\.(mkv|avi|wmv|flv|ts|m2ts|mts|mpg|mpeg|ogv|rmvb)(\?|$)/i.test(opts.localPath ?? name ?? url)) { try { const { ensurePacks } = await import('../packs'); if (await ensurePacks(['mpv'], t('packWhyMpv'))) { const { mpvAvailable } = await import('../player/mpv'); if (await mpvAvailable()) engine = 'mpv'; } } catch { /* the web view then */ } }
   if (opts.start?.cancelled) return;
   const { start: _s, retry: _r, ...rest } = opts; void _s; void _r;
   const { openPlayer: full } = await import('../player/player'); full({ url, name, ...rest, engine });
@@ -79,7 +80,7 @@ async function external(url: string, name: string, localPath?: string): Promise<
   } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
   return false;
 }
-/** The browser's own <video> (when the Player add-on cannot be fetched). */
+/** The browser's own <video> (when the Player add-on cannot be fetched): the browser build and the Linux dev shell only. */
 function bare(url: string, name: string, meta?: { anilistId?: number; episode?: number }): void {
   const video = h('video', { src: url, controls: true, autoplay: true, playsinline: true, class: 'kt-video' }) as HTMLVideoElement;
   const root = h('div', { class: 'player-view', role: 'dialog', 'aria-label': name },

@@ -44,6 +44,7 @@ const EXEMPT = [
   ['size', '', 'a.inline', 'an inline text link inside a sentence (WCAG 2.5.8 allows it)'],
   ['size', '', 'button.dc-dot', 'the phone\'s classic hero (P03 restored it as it was): its dots mark a swiped carousel, 14 px apart — a full-size target each needs the phone redesign the owner previews first (P05); the computer\'s dots are full-size (styles/pclayout.css) and still checked', /^(p\d|land)/],
   ['dead', 'subs', 'button «Subtitle workshop»', 'asks the shell\'s own file picker for a subtitle first (the fixture\'s shell is a stub that picks nothing); tests/subs.cjs covers the workshop'],
+  ['dead', 'videos', 'button «Open a video file»', 'asks the shell\'s own file picker for a video (the fixture\'s shell is a stub that picks nothing); tests/novideo.cjs covers the path it opens'],
   ['dead', '', 'button «Open the browser»', 'opens the app\'s browser window outside the page: the fixture\'s shell is a stub, so nothing here changes (tests/browsewalk.cjs covers it)'],
   ['loading', 'files', 'div.spinner', 'the fixture has no storage to list: the page waits for the host and shows its own «still reading» card with Try again after 8 s (tests/filesstable.cjs); not a stuck page'],
   ['rtl', 'anime-entry', 'button.btn.text.small', 'the «Sign in» text button inside a wrapping sentence: the Arabic sentence breaks at another word, so the button ends its second line where the English one began it (a width effect, not hard-coded left/right)'],
@@ -60,15 +61,15 @@ const VIEWS = [
   ['subs', '#/subs'], ['subs-q', '#/subs?q=glass'],
   ['tv-discover', '#/tv?tab=discover'], ['tv-browse', '#/tv?tab=browse'], ['tv-schedule', '#/tv?tab=schedule'], ['tv-search', '#/tv?tab=search&q=glass'], ['tv-watchlist', '#/tv?tab=watchlist'], ['tv-title', '#/tv/series/tt3000001'], ['tv-movie', '#/tv/movie/tt3100007'],
   ['videos', '#/videos'], ['files', '#/files'], ['screen', '#/screen'], ['capture', '#/capture'], ['capture-link', '#/capture?link=' + encodeURIComponent('https://sky.walk.test/profile/mira.walk.test/post/p1')], ['battery', '#/battery'], ['courses', '#/courses'],
-  // (Every section of Settings on a phone too — the section's own card opens —, and the Player section's folded
-  // sub-groups one by one: a computer folds each open under its heading, a phone goes into one at a time.)
+  // (Every section of Settings, one page at a time on a phone too, and the Player section's sub-groups each a page of
+  // its own: #/settings/player/<sub>.)
   ...SETTINGS.map((s) => ['settings-' + s, '#/settings/' + s]),
   // (Sheets that Settings opens from its rows, audited open: the profiles, a new profile, the collections, the speed test.)
   ['settings-library>profiles', '#/settings/library', `document.querySelector('.prof-manage-btn')?.click()`],
   ['settings-library>profile-new', '#/settings/library', `(async () => { document.querySelector('.prof-manage-btn')?.click(); await new Promise((r) => setTimeout(r, 600)); document.querySelector('.sheet .prof-add')?.click(); })()`],
   ['settings-library>collections', '#/settings/library', `document.querySelector('.col-manage-btn')?.click()`],
   ['settings-downloads>speedtest', '#/settings/downloads', `document.querySelector('.speed-btn')?.click()`],
-  ...PLAYER_SUBS.map((g) => ['settings-player-' + g, '#/settings/player', `{ const s = document.querySelector('.set-subs'); s?.querySelectorAll('.set-sub.open').forEach((x) => { if (x.dataset.sub !== '${g}' && s.classList.contains('pc')) x.querySelector('.set-sub-head').click(); }); s?.__open?.('${g}'); }`]),
+  ...PLAYER_SUBS.map((g) => ['settings-player-' + g, '#/settings/player/' + g]),
 ];
 // buttons that open a sheet / menu / dialog of the view: clicked in turn, the sheet audited as its own view
 const TRIGGERS = [['.fab, .rail-fab', 'fab'], ['.pick-btn', 'picker'], ['button[aria-haspopup]', 'menu'], ['.topbar .icon-btn:not([data-icon="back"])', 'topbar-button'], ['.dc-hero-btn, .more-btn', 'hero-button']];
@@ -364,7 +365,6 @@ async function open(br, pl, lang, theme) {
       if (ONLY && !name.startsWith(ONLY)) continue; if (PART && (PART === 'settings') !== name.startsWith('settings-')) continue; if (SLICE && VIEWS.findIndex((v) => v[0] === name) % SLICE[1] !== SLICE[0]) continue;
       try {
         await p.evaluate((h) => { location.hash = h; }, hash); await wait(2300);
-        if (name.startsWith('settings-') && P.pc) await p.evaluate(() => document.querySelectorAll('.settings-view .card.folded, .settings-view .card:not(.open)').forEach((c) => c.querySelector('.card-title, h3')?.click())); await wait(150);
         if (prep) { await p.evaluate(prep); await wait(name.includes('>') ? 1100 : 500); }
         await runView(name);
         // sheets and menus this view opens with its own buttons

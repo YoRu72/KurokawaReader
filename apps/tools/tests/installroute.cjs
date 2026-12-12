@@ -19,7 +19,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.goto(`http://127.0.0.1:${port}/#/install?p=${encodeURIComponent('/data/cache/kt-install/Game 1.2.apk')}`);
   await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'info'), null, { timeout: 8000 }); await p.waitForSelector('.sheet');
   check('the app\'s installer opened on the file handed over', (await p.evaluate(() => window.__calls.find((c) => c[0] === 'info')[1])) === '/data/cache/kt-install/Game 1.2.apk' && /Example Game/.test(await p.textContent('.sheet')));
-  await p.goto(`http://127.0.0.1:${port}/#/settings`); await p.waitForSelector('#updates'); if (await p.$('#updates.collapsed')) await p.click('#updates h3');
+  await p.goto(`http://127.0.0.1:${port}/#/settings/updates`); await p.waitForSelector('#updates');
   await p.locator('#updates .row', { hasText: 'Install with' }).locator('.pick-btn').click(); await p.locator('.sheet .dest-row', { hasText: "Android's installer" }).last().click(); await p.waitForTimeout(200);
   check('the update installer chosen in Settings', await p.evaluate(() => localStorage.getItem('kt.update.installer')) === 'system');
   check('no page errors', !errors.length);

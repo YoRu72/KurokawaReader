@@ -58,6 +58,8 @@ libc = "0.2"
 [target.'cfg(target_os = "linux")'.dependencies]
 notify-rust = "4"
 webkit2gtk = "2"
+# (PC mpv's internal Linux test path, mpvwin/x11.rs: the window's X11 id for mpv's `wid` — Tauri's own 0.6.)
+raw-window-handle = "0.6"
 
 # (The original system, Windows: wry's own webview2-com and windows — the versions CI run 43599725459 resolved through
 # wry 0.57.2, in their semver slot, so Cargo unifies them with wry's —, for the `wv2` and `native-toast` features.)
@@ -90,7 +92,7 @@ rqbit = []
 #    (objc2-user-notifications 0.3 — not in the lock through tauri/wry/tao —, objc2 0.6, objc2-foundation 0.3, block2
 #    0.6) are not named here: only the not-required CI step «Hybrid and original try» adds them in its runner's copy and
 #    prints the compiler's word, as for librqbit.
-default = ["wv2"]
+default = ["wv2", "mpv"]
 wv2 = ["dep:webview2-com", "dep:windows"]
 native-toast = ["dep:windows", "windows/UI_Notifications", "windows/Data_Xml_Dom", "windows/Foundation", "windows/Foundation_Collections", "windows/Win32_UI_Shell"]
 wkgtk = []
@@ -99,6 +101,10 @@ mac-unc = []
 #    kt-battery's `wgi` feature, the `windows` crate's WinRT parts (the same 0.62 copy). OFF until CI compiles it
 #    (tauri-check.yml «Device battery — WGI compile try»); without it Xbox pads show XInput's coarse levels.
 battery-wgi = ["kt-battery/wgi"]
+#  - mpv (Windows): mpv inside the main window (mpvwin.rs) — libmpv-2.dll loaded at run time, never linked, so the
+#    program starts without it and the page keeps its own <video>; the windows crate's window, subclass and library
+#    calls, and WebView2's background through wry's webview2-com (kt_wv2_single).
+mpv = ["dep:windows", "dep:webview2-com", "windows/Win32_Foundation", "windows/Win32_System_LibraryLoader", "windows/Win32_UI_WindowsAndMessaging", "windows/Win32_UI_Shell", "windows/Win32_Graphics_Gdi", "windows/Win32_Graphics_Dxgi", "windows/Win32_Graphics_Dxgi_Common", "windows/Win32_Devices_Display", "windows/Win32_UI_HiDpi", "windows/Win32_UI_Accessibility"]
 
 [profile.release]
 opt-level = "s"

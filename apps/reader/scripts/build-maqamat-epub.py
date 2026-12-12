@@ -98,7 +98,7 @@ for i, (start, title) in enumerate(TOC):
     chapters.append((f'ch{i:02d}.xhtml', title, body, subs))
 
 css = """
-html { font-family: 'Uthman TN1', 'Amiri', 'Noto Naskh Arabic', serif; direction: rtl; }
+html { font-family: 'Uthman TN1', 'Noto Naskh Arabic', serif; direction: rtl; }
 body { margin: 1em; line-height: 1.9; }
 h2 { text-align: center; font-size: 1.5em; margin: 1.2em 0 .8em; }
 h3 { text-align: center; font-size: 1.15em; margin: 1.4em 0 .6em; color: #6b4a1a; }

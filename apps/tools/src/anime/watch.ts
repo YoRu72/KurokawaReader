@@ -105,6 +105,11 @@ async function animeTarget(a: Anime, ep: number, title: string, after?: () => vo
     list: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')),
     plain: () => plainEpisode(a, ep, title, undefined, after) };
 }
+/** An episode as picking by itself sees it, by its show's id (the player's stream switcher, src/player/pc/streams.ts). */
+export async function animeWatchTarget(anilistId: number, ep: number): Promise<import('../streams/autoplay').WatchTarget> {
+  const al = await import('../anilist'); const a = await al.media(anilistId);
+  const { titleOf } = await import('../views/anime'); return animeTarget(a, ep, `${titleOf(a)} · ${t('episodeN', { n: ep })}`);
+}
 /** The episode after `ep` for the player's next-episode card (src/streams/nextUp.ts): null when it has not aired. A
  *  download holding it, or a batch picked before that covers it, is ready — played as it is. */
 export async function nextUpAnime(anilistId: number, ep: number): Promise<import('../streams/nextUp').NextUp | null> {
@@ -112,7 +117,7 @@ export async function nextUpAnime(anilistId: number, ep: number): Promise<import
   const n = ep + 1; const aired = a.nextAiring ? a.nextAiring.episode - 1 : a.episodes ?? 0; if (!aired || n > aired) return null;
   const { titleOf } = await import('../views/anime'); const title = `${titleOf(a)} · ${t('episodeN', { n })}`;
   const plan = await watchPlan(a, n);
-  return { label: title, w: await animeTarget(a, n, title), ...(plan.task || plan.picked ? { ready: () => plainEpisode(a, n, title) } : {}) };
+  return { label: title, w: await animeTarget(a, n, title), ...(a.cover ? { thumb: a.cover } : {}), ...(plan.task || plan.picked ? { ready: () => plainEpisode(a, n, title) } : {}) };
 }
 async function plainEpisode(a: Anime, ep: number, title: string, release?: TorrentResult, after?: () => void): Promise<void> {
   // (As in the torrent-streaming app: the releases to choose from, the best one first — unless one is already here (or a batch

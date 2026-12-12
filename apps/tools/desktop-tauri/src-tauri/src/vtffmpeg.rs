@@ -224,7 +224,51 @@ pub fn gif_installed() -> Option<String> {
     }
     std::fs::read_to_string(dirs().packs.join(GIF_PACK).join(vt::PACK_MARKER)).ok().map(|t| t.trim().to_string())
 }
-/// packs.cjs status() (+ the «deno» and «gif» packs, which only this shell has).
+/// The «mpv» pack — libmpv-2.dll, the in-app player's mpv (mpvwin.rs loads it from here): beside the program (mpv/) in a
+/// portable copy or where the installer put it, else in the packs folder (an older copy, or the DLL deleted: mended there).
+pub fn mpv_pack_dir() -> PathBuf {
+    let exe = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    let beside = !crate::vtools::selftest_run()
+        && exe.as_ref().is_some_and(|d| d.join(kt_core::mpvrules::PORTABLE_MARKER).is_file() || d.join("mpv").join(kt_core::mpvrules::DLL_NAME).is_file());
+    kt_core::mpvrules::mpv_pack_dir(exe.as_deref(), &dirs().packs, beside)
+}
+fn pack_mpv() -> PathBuf {
+    mpv_pack_dir().join(kt_core::mpvrules::DLL_NAME)
+}
+/// The «mpv» pack's version when its library is there.
+pub fn mpv_installed() -> Option<String> {
+    if !pack_mpv().is_file() {
+        return None;
+    }
+    std::fs::read_to_string(mpv_pack_dir().join(vt::PACK_MARKER)).ok().map(|t| t.trim().to_string())
+}
+/// The «shaders» pack — mpv's GLSL shaders (desktop/shaders-pack.cjs): one gzipped JSON, unpacked into its folder.
+pub fn shaders_pack_dir() -> PathBuf {
+    dirs().packs.join("shaders")
+}
+fn pack_shaders() -> PathBuf {
+    shaders_pack_dir().join("shaders.json")
+}
+pub fn shaders_installed() -> Option<String> {
+    if !pack_shaders().is_file() {
+        return None;
+    }
+    std::fs::read_to_string(shaders_pack_dir().join(vt::PACK_MARKER)).ok().map(|t| t.trim().to_string())
+}
+/// The pack's JSON ({ files: { name: text } }) written out as files beside it; a name with a path in it is refused.
+fn unpack_shaders(json_path: &Path) -> Result<(), String> {
+    let v: Value = serde_json::from_slice(&std::fs::read(json_path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let files = v.get("files").and_then(|f| f.as_object()).ok_or("shaders: no files")?;
+    let dir = json_path.parent().ok_or("shaders: no folder")?;
+    for (name, text) in files {
+        if !kt_core::mpvrules::shader_name_ok(name) {
+            return Err(format!("shaders: bad name {}", name));
+        }
+        std::fs::write(dir.join(name), text.as_str().unwrap_or_default()).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+/// packs.cjs status() (+ the «deno», «gif» and «mpv» packs, which only this shell has).
 pub fn status() -> Value {
     let v = installed();
     let size = if v.is_some() { std::fs::metadata(pack_ffmpeg()).map(|m| m.len()).unwrap_or(0) } else { 0 };
@@ -232,7 +276,11 @@ pub fn status() -> Value {
     let dsize = if dv.is_some() { std::fs::metadata(pack_deno()).map(|m| m.len()).unwrap_or(0) } else { 0 };
     let gv = gif_installed();
     let gsize = if gv.is_some() { std::fs::metadata(pack_gif()).map(|m| m.len()).unwrap_or(0) } else { 0 };
-    json!({ "ffmpeg": { "version": v, "size": size }, "python": { "version": null, "size": 0 }, "deno": { "version": dv, "size": dsize }, "gif": { "version": gv, "size": gsize }, "platform": util::node_platform(), "arch": util::node_arch() })
+    let mv = mpv_installed();
+    let msize = if mv.is_some() { std::fs::metadata(pack_mpv()).map(|m| m.len()).unwrap_or(0) } else { 0 };
+    let sv = shaders_installed();
+    let ssize = if sv.is_some() { std::fs::metadata(pack_shaders()).map(|m| m.len()).unwrap_or(0) } else { 0 };
+    json!({ "ffmpeg": { "version": v, "size": size }, "python": { "version": null, "size": 0 }, "deno": { "version": dv, "size": dsize }, "gif": { "version": gv, "size": gsize }, "mpv": { "version": mv, "size": msize }, "shaders": { "version": sv, "size": ssize, "dir": lossy(&shaders_pack_dir()) }, "platform": util::node_platform(), "arch": util::node_arch() })
 }
 
 fn text(o: &Value, k: &str) -> String {
@@ -252,6 +300,10 @@ pub async fn install(app: &AppHandle, o: &Value) -> Result<(), String> {
         "deno" => (dirs().packs.join(vt::DENO_PACK), pack_deno()),
         // (The High-quality GIF add-on: the gzipped program alone, as deno's — the same fetch, SHA-256 and marker.)
         GIF_PACK => (dirs().packs.join(GIF_PACK), pack_gif()),
+        // (The in-app player's mpv: libmpv-2.dll gzipped, as deno's — the same fetch with resume, SHA-256 and marker.)
+        "mpv" => (mpv_pack_dir(), pack_mpv()),
+        // (mpv's shaders: one gzipped JSON — the same fetch and SHA-256 —, then written out as files.)
+        "shaders" => (shaders_pack_dir(), pack_shaders()),
         _ => return Err(format!("pack {}", name)),
     };
     let url = text(o, "url");
@@ -268,6 +320,8 @@ pub async fn install(app: &AppHandle, o: &Value) -> Result<(), String> {
     }
     let tmp = d.join("download.gz");
     let mark = d.join(vt::PACK_MARKER);
+    // (A fetch that failed or was cancelled leaves its file to be resumed by the next Download; any other end removes it.)
+    let mut keep = true;
     let r = async {
         std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
         let mut last = Instant::now() - Duration::from_secs(1);
@@ -280,6 +334,7 @@ pub async fn install(app: &AppHandle, o: &Value) -> Result<(), String> {
             }
         })
         .await?;
+        keep = false;
         let _ = app.emit("kt:packProgress", json!({ "name": name, "done": got.size, "total": got.size }));
         if flag.load(Ordering::SeqCst) {
             return Err("cancelled".to_string());
@@ -304,6 +359,9 @@ pub async fn install(app: &AppHandle, o: &Value) -> Result<(), String> {
             drop(out);
             vtproc::make_executable(&part).map_err(|e| e.to_string())?;
             std::fs::rename(&part, &dest).map_err(|e| e.to_string())?;
+            if dest.file_name().is_some_and(|n| n == "shaders.json") {
+                unpack_shaders(&dest)?;
+            }
             std::fs::write(&mark, ver).map_err(|e| e.to_string())?;
             Ok(())
         })
@@ -316,7 +374,9 @@ pub async fn install(app: &AppHandle, o: &Value) -> Result<(), String> {
             m.remove(&name);
         }
     }
-    let _ = std::fs::remove_file(&tmp);
+    if !keep {
+        let _ = std::fs::remove_file(&tmp);
+    }
     r
 }
 
@@ -402,7 +462,7 @@ pub async fn kt_pack_cancel(n: String) -> Result<(), String> {
 /// kt:packRemove(name).
 #[tauri::command]
 pub async fn kt_pack_remove(n: String) -> Result<(), String> {
-    let d = dirs().packs.join(&n);
+    let d = if n == "mpv" { mpv_pack_dir() } else { dirs().packs.join(&n) };
     // (Only a pack's own folder: a name with a separator or «..» is no pack.)
     if n.is_empty() || n.contains(['/', '\\']) || n.contains("..") {
         return Ok(());

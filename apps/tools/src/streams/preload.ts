@@ -1,11 +1,18 @@
 // The next episode's streams asked for before this one ends (Settings → Streaming, off by default): the same
 // search the page would start, kept as its session, so «Watch now» on the next episode has its answers at once.
-// Only an episode that has aired, and only online.
+// Only an episode that has aired, and only online. With streaming through debrid, its streams are checked with the
+// services and its first two cached links prepared (./resolve.ts), so it starts at once — the search then starts
+// 90 s before the end, Harbor's warm-up time.
 import { gather } from './gather';
 import { pickPrefs } from './pick';
+import { getSettings } from '../settings';
 
-/** How long before the end the search starts: the wait setting, at least 10 s, at most 30 s. */
-export const leadMs = (timeoutSeconds = pickPrefs().streamAutoPlayTimeoutSeconds): number => Math.min(30_000, Math.max(10_000, timeoutSeconds * 1000));
+/** Streaming through debrid: the next episode's search and its links' preparing start this long before the end
+ *  (Harbor's next-episode-prefetch.tsx WARM_BEFORE_END_SEC — a prepared link lasts two minutes). */
+export const WARM_BEFORE_END_MS = 90_000;
+/** How long before the end the search starts (the player's preLead mirrors it): 90 s when cached torrents stream
+ *  through debrid, else the wait setting, at least 10 s, at most 30 s. */
+export const leadMs = (timeoutSeconds = pickPrefs().streamAutoPlayTimeoutSeconds, debrid = pickPrefs().streamDebridCached && getSettings().addons.includes('debrid')): number => (debrid ? WARM_BEFORE_END_MS : Math.min(30_000, Math.max(10_000, timeoutSeconds * 1000)));
 const done = new Set<string>();
 export async function preloadNextSources(m: { anilistId?: number; imdbId?: string; season?: number; episode?: number }): Promise<void> {
   if (!pickPrefs().preloadNextEpisodeSources || (typeof navigator !== 'undefined' && navigator.onLine === false) || !m.episode) return;
@@ -14,11 +21,13 @@ export async function preloadNextSources(m: { anilistId?: number; imdbId?: strin
     const cm = await import('../tv/cinemeta'); const meta = await cm.meta('series', m.imdbId);
     const vs = (meta.videos ?? []).filter((v) => v.season > 0); const i = vs.findIndex((v) => v.season === m.season && v.episode === m.episode); const next = i >= 0 ? vs[i + 1] : undefined;
     if (!next || !cm.aired(next)) return;
-    await gather({ kind: 'title', type: 'series', metaId: meta.id, season: next.season, episode: next.episode, videoId: next.id, tmdbId: meta.tmdb });
+    const s = await gather({ kind: 'title', type: 'series', metaId: meta.id, season: next.season, episode: next.episode, videoId: next.id, tmdbId: meta.tmdb });
+    await (await import('./resolve')).warmSession(s, { season: next.season, episode: next.episode });
   } else if (m.anilistId) {
     const al = await import('../anilist'); const a = await al.media(m.anilistId);
     const aired = a.nextAiring ? a.nextAiring.episode - 1 : a.episodes ?? 0; if (aired && m.episode + 1 > aired) return;
     const { buildQuery } = await import('../anime/providers');
-    await gather({ kind: 'anime', query: await buildQuery(a, m.episode + 1) });
+    const s = await gather({ kind: 'anime', query: await buildQuery(a, m.episode + 1) });
+    await (await import('./resolve')).warmSession(s);
   }
 }

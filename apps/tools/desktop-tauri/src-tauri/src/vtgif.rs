@@ -26,7 +26,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::burnplan::{self as bp};
 use crate::gifenc;
-use crate::vtburn::{flag, fonts_folder, num, reason, request, safe_name, strings, text};
+use crate::vtburn::{fallback_family, flag, fonts_folder, num, reason, request, safe_name, strings, text};
 use crate::vtools::blocking;
 use crate::{vtffmpeg, vtproc};
 
@@ -150,8 +150,9 @@ pub(crate) fn frames_of_video(app: &AppHandle, id: &str, o: &Value, work: &Path,
             q.fonts_dir = Some(given_dir);
         } else {
             let fd = work.join("fonts");
-            let have = fonts_folder(id, &q.input, &fd, &strings(o, "fonts"), &text(o, "fallbackFont"));
-            let (fixed, changed) = bp::ass_default_font(&ass, &have, bp::FALLBACK_FAMILY);
+            let family = fallback_family(o);
+            let have = fonts_folder(id, &q.input, &fd, &strings(o, "fonts"), &text(o, "fallbackFont"), &family);
+            let (fixed, changed) = bp::ass_default_font(&ass, &have, &family);
             let ap = work.join("clip.ass");
             if let Err(e) = std::fs::write(&ap, fixed) {
                 return Err(json!({ "code": 1, "log": e.to_string() }));

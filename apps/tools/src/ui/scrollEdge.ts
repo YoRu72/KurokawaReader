@@ -1,7 +1,7 @@
 // The edge where a scrolled page or sheet passes under its header (UIHUNT2 «scroll-cut»): once the scroller under a
 // header has moved, the header shows the app's divider (styles/base.css `.scrolled`), so text is never cut hard under it.
 // One listener for the whole app (scroll does not bubble: caught on its way down), for every header and its scroller.
-const HEADS = '.sheet-head, .topbar, .filter-chips, .af-summary, .settings-head, .sheet-tabs';
+const HEADS = '.sheet-head, .topbar, .filter-chips, .af-summary, .sheet-tabs';
 /** The bottom edge: a sheet's scroller with more below fades out there (.more-below); read on scroll and when it changes size. */
 export function edgeBelow(sc: HTMLElement): void { const on = sc.scrollTop + sc.clientHeight < sc.scrollHeight - 1; if (sc.classList.contains('more-below') !== on) sc.classList.toggle('more-below', on); }
 let wired = false;

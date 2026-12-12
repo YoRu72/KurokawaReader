@@ -19,7 +19,7 @@ const ended = new Map<SvcId, string>();
 const busy = new Set<SvcId>();
 
 const sw = (label: string, on: boolean, set: (v: boolean) => void, cls: string, hint?: string, disabled = false): HTMLElement =>
-  h('label', { class: `row switch-row ${cls}` }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', checked: on, disabled, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
+  h('label', { class: `row switch-row ${cls}` }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, disabled, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 
 /** A masked field with a button that shows it (the value saved when it is left). */
 function secretField(label: string, value: string, cls: string, save: (v: string) => void, onType: (v: string) => void): HTMLElement {

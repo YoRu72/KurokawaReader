@@ -10,7 +10,7 @@
 // A stream copy («Fast, no re-encode») begins on the keyframe at or before A; when that keyframe is A itself and
 // nothing about the picture changes, the copy is used by itself (exact and fast).
 import { captureIO, type ProbeInfo, type SubPlan } from './io';
-import { enqueue, subPlan, extractSub, UTHMAN, currentGifEncoder, type CaptureJob, type JobResult, type Ctl } from './job';
+import { enqueue, subPlan, extractSub, currentGifEncoder, type CaptureJob, type JobResult, type Ctl } from './job';
 import { canCopy, clipAttempts, concatArgs, concatList, estimateClip, cropBox, GIF_MAX, softProblem, type ClipOutput, type ClipQuality, type ClipRequest, type ClipRes, type ClipShape, type ClipSubsMode } from './clipPlan';
 import { unique, safePart } from './naming';
 import { segTime, type Segment } from './segments';
@@ -151,9 +151,9 @@ async function clipTask(job: CaptureJob, c: Ctl, epId: string, segs: Segment[], 
   try {
     // The subtitles to burn in: for the shell, the text and the fonts handed over; for the page's own lists, the ASS
     // and its fonts folder made here (the same as the stills' — Arabic in missing fonts given Uthman Taha Naskh).
-    let burnText = ''; let fontPaths: string[] = []; let fallback = ''; let plan: SubPlan | null = null;
+    let burnText = ''; let fontPaths: string[] = []; let fallback = ''; let fallbackFamily = ''; let plan: SubPlan | null = null;
     if (spec.subs === 'burn') {
-      if (d?.burn && spec.output !== 'gif') ({ burnText, fontPaths, fallback } = await burnInputs(io, src, spec, probe, job.id, made));
+      if (d?.burn && spec.output !== 'gif') ({ burnText, fontPaths, fallback, fallbackFamily } = await burnInputs(io, src, spec, probe, job.id, made));
       else { plan = await subPlan(io, sourceOf(ep), { ...sectionRecipe(), subs: 'drawn', subFile: spec.subFile }, probe, job.id, made); if (!plan) throw new Error(t('capEdNoSubtitle')); }
       if (d?.burn && spec.output !== 'gif' && !burnText) throw new Error(t('capEdNoSubtitle'));
     }
@@ -173,7 +173,7 @@ async function clipTask(job: CaptureJob, c: Ctl, epId: string, segs: Segment[], 
         if (canCopy(req) && g.length === 1) { const kf = await keyframeFor(src, g[0].a); const frame = 1 / (probe.fps || 24); if (kf !== null && kf <= g[0].a + 0.01 && (spec.fast || g[0].a - kf <= frame * 0.6)) { req.copy = true; req.a = kf; } }
         else if (spec.fast && canCopy(req)) req.copy = true;
         if (d?.burn) {
-          const r = await d.burn({ id: runId, ...req, segments: g.map((s) => ({ a: s.a, b: s.b })), join: g.length > 1, assText: burnText || undefined, fonts: fontPaths, fallbackFont: fallback || undefined });
+          const r = await d.burn({ id: runId, ...req, segments: g.map((s) => ({ a: s.a, b: s.b })), join: g.length > 1, assText: burnText || undefined, fonts: fontPaths, fallbackFont: fallback || undefined, fallbackFamily: fallbackFamily || undefined });
           if (r.cancelled || c.isCancelled()) throw new Error('cancelled');
           if (r.code !== 0) throw new Error(r.log || `ffmpeg ${r.code}`);
           files.push(r.out || out); encoders.push(r.encoder ?? '');
@@ -221,20 +221,21 @@ async function runPlanned(io: ReturnType<typeof captureIO>, req: ClipRequest, g:
 
 /** For the shell: the subtitle text to burn in (the file's own text track, or the chosen file), the user's fonts it
  *  names and the app's Arabic fallback, written to temporary files. */
-async function burnInputs(io: ReturnType<typeof captureIO>, src: string, spec: ExportSpec, probe: ProbeInfo, id: string, made: string[]): Promise<{ burnText: string; fontPaths: string[]; fallback: string }> {
+async function burnInputs(io: ReturnType<typeof captureIO>, src: string, spec: ExportSpec, probe: ProbeInfo, id: string, made: string[]): Promise<{ burnText: string; fontPaths: string[]; fallback: string; fallbackFamily: string }> {
   let ass = '';
   if (spec.subFile) {
     const b = await io.read(spec.subFile); if (b) { const S = await import('../player/subs'); const text = S.decodeSubtitle(b);
       if (/\.(ass|ssa)$/i.test(spec.subFile)) ass = text; else { const { cuesToStyledAss } = await import('../player/clipArgs'); ass = cuesToStyledAss(S.parseCues(text, /\.vtt$/i.test(spec.subFile) ? 'vtt' : 'srt'), { font: '', size: 100, color: '#ffffff', outline: '#000000', outlineWidth: 2, bold: false, italic: false, pos: 100, background: 'none' }, probe.height || 1080); } }
   }
   if (!ass && probe.subs.some((x) => textSub(x.codec))) { const tmp = await io.temp(`cap-${id}-own.ass`, ''); made.push(tmp); ass = (await extractSub(io, src, tmp, id)) ?? ''; }
-  if (!ass) return { burnText: '', fontPaths: [], fallback: '' };
+  if (!ass) return { burnText: '', fontPaths: [], fallback: '', fallbackFamily: '' };
   const fontPaths: string[] = [];
   try { const F = await import('../player/fonts'); const lib = await F.fontFiles(F.fontsUsed(ass)); for (const [fam, b] of Object.entries(lib)) { const p = await io.tempBytes(`${fam.replace(/[^\w.-]+/g, '_')}.ttf`, b, `clipfonts-${id}`); made.push(p); fontPaths.push(p); } } catch { /* none of the user's */ }
-  let fallback = ''; try { const u = await UTHMAN(); fallback = await io.tempBytes('KT-Uthman.ttf', u, `clipfonts-${id}`); made.push(fallback); } catch { /* none */ }
+  // (The face for missing fonts: the user's, the placeholder, the app's own — subFallback.ts; never a system font.)
+  let fallback = '', fallbackFamily = ''; try { const SB = await import('../player/subFallback'); const fb = await SB.fallbackFile(SB.dialogueText(ass)); fallback = await io.tempBytes(fb.name, fb.bytes, `clipfonts-${id}`); fallbackFamily = fb.family; made.push(fallback); } catch { /* none */ }
   // (The Latin companion handed over with the fonts: Uthman has no Latin letters.)
   try { const FS = await import('../player/fontSources'); const lp = await io.tempBytes(FS.LATIN_FILE, await FS.latinFileBytes(), `clipfonts-${id}`); made.push(lp); fontPaths.push(lp); } catch { /* none */ }
-  return { burnText: ass, fontPaths, fallback };
+  return { burnText: ass, fontPaths, fallback, fallbackFamily };
 }
 /** Whether a shape is cut (for the panel's crop-position control). */
 export const shaped = (s: ExportSpec, probe: ProbeInfo | null): boolean => !!probe && !!cropBox(s.shape, s.cropPos, probe.width, probe.height);

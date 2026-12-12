@@ -20,6 +20,8 @@ const CASES = {
   nested: { sync: { files: ['Titles_Head.ttf', 'Titles_Deep_Body.otf', 'Signs_A.ttf', 'Signs_B.ttf'], skipped: {}, seen: 4 }, want: { n: 4, why: null } },
   octet: { sync: { files: ['plain-no-mime.ttf'], skipped: {}, seen: 1 }, want: { n: 1, why: null } },
   upper: { sync: { files: ['SHOUT.TTF', 'Other.OTF'], skipped: {}, seen: 2 }, want: { n: 2, fams: 2, why: null } },
+  // (A1: the family names read on the phone come back with the copy — the page reads no file for them.)
+  native: { sync: { files: ['plain-no-mime.ttf', 'SHOUT.TTF'], families: { 'plain-no-mime.ttf': ['Read On Phone'], 'SHOUT.TTF': ['Also Native', 'Also Native Bold'] }, skipped: {}, seen: 2 }, want: { n: 2, fams: 2, why: null } },
   thrown: { err: 'unreadable: SecurityException: Permission Denial', want: { n: 0, why: /could not be read — choose it again/ } },
   empty: { sync: { files: [], skipped: {}, seen: 0 }, want: { n: 0, why: /No font files in this folder or its subfolders/ } },
   skipped: { sync: { files: [], skipped: { woff2: 3, pfb: 1 }, seen: 4 }, want: { n: 0, why: /4 files skipped: unsupported type/ } },
@@ -38,9 +40,9 @@ const CASES = {
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', PluginHeaders: [], Plugins: { KurokawaTools: any({
         addListener: async () => ({ remove: () => undefined }), list: async () => ({ tasks: [] }), mpvAvailable: async () => ({ available: false }),
         pickDir: async () => ({ dir: 'content://com.android.externalstorage.documents/tree/primary%3AFonts', uri: 'content://com.android.externalstorage.documents/tree/primary%3AFonts', name: 'My Fonts', treeWritable: false }),
-        fontsSync: async () => { if (cs.err) throw new Error(cs.err); return { dir: DIR, files: files.map((f) => ({ path: f.path, size: f.size, mtime: 1 })), dropped: 0, droppedBytes: 0, archives: 0, name: 'My Fonts', skipped: cs.sync.skipped, seen: cs.sync.seen, authority: 'com.android.externalstorage.documents', sdk: 34 }; },
+        fontsSync: async () => { if (cs.err) throw new Error(cs.err); return { dir: DIR, files: files.map((f) => ({ path: f.path, size: f.size, mtime: 1, ...(cs.sync.families ? { families: cs.sync.families[f.name] } : {}) })), dropped: 0, droppedBytes: 0, archives: 0, name: 'My Fonts', skipped: cs.sync.skipped, seen: cs.sync.seen, authority: 'com.android.externalstorage.documents', sdk: 34 }; },
         listDir: async (o) => ({ entries: o.path === DIR ? files : [] }),
-        localUrl: async (o) => ({ url: /plain-no-mime|SHOUT/.test(o.path) ? `http://127.0.0.1:${port}/font/x.ttf` : `http://127.0.0.1:${port}/none/x.ttf` }), deviceInfo: async () => ({ sdk: 34 }),
+        localUrl: async (o) => (window.__reads = (window.__reads ?? 0) + 1, { url: /plain-no-mime|SHOUT/.test(o.path) ? `http://127.0.0.1:${port}/font/x.ttf` : `http://127.0.0.1:${port}/none/x.ttf` }), deviceInfo: async () => ({ sdk: 34 }),
       }) } };
     }, [cs, port, DIR]);
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
@@ -58,6 +60,7 @@ const CASES = {
     await p.evaluate(() => document.querySelector('[data-act="copy-details"]')?.click()); await p.waitForTimeout(200);
     const cp = await p.evaluate(() => window.__copied);
     ok(`${L} details copied: provider, API level, counts per extension`, !!cp && /com\.android\.externalstorage\.documents/.test(cp) && /API 34/.test(cp) && (cs.want.n ? /ttf/i.test(cp) : true), cp);
+    if (name === 'native') ok(`${L} the phone's family names shown, no font file read by the page`, /Read On Phone/.test(r.text) && /Also Native/.test(r.text) && !(await p.evaluate(() => window.__reads ?? 0)), [r.text.slice(0, 300), await p.evaluate(() => window.__reads ?? 0)]);
     if (cs.err) ok(`${L} details name the error's class`, /SecurityException/.test(cp ?? ''), cp);
     if (name === 'skipped') ok(`${L} skipped kinds counted`, /woff2 3/.test(cp ?? '') && /pfb 1/.test(cp ?? ''), cp);
     ok(`${L} no personal path in the details`, !!cp && !cp.includes('/data/') && !cp.includes('primary%3A'), cp);

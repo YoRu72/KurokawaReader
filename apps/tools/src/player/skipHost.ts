@@ -3,13 +3,15 @@
 // subtitles move up while it shows. After about 10 s it tucks into the controls (shown with them while the part
 // lasts). Enter or a gamepad's A button presses it. Pressing it jumps to the part's end (the credits: to a
 // post-credits scene when a source names one, else their end, and the next episode offered). Auto-skip (Settings →
-// Player → Skipping, each kind off by default): once per part per play, a toast «Skipped the intro · Undo» (Undo goes
-// back to the part's start and leaves it alone); never a part the viewer sought into on purpose.
-import { h, toast } from '../ui/dom';
+// Player → Skipping, each kind off by default): once per part per play; never a part the viewer sought into on purpose.
+// After a skip, pressed or automatic, the «Undo skip» pill for 4 s (as Harbor's; Shift+K on a computer): back to where
+// playback was, and that part never skipped by itself again this play. DOM over the picture: the same with mpv.
+import { h, icon } from '../ui/dom';
 import { t } from '../i18n';
+import { pillStack } from './endCard';
 import { request } from '../http';
-import { SkipState } from './skipState';
-import { labelKey, skippedKey, merge, EPISODE_KINDS, type Segment } from './segments';
+import { SkipState, UNDO_MS } from './skipState';
+import { labelKey, merge, EPISODE_KINDS, type Segment } from './segments';
 import { findSegments, chaptersProvider, timestampsProvider, fingerprintProvider, setFingerprintProvider, clearSegmentCache, type SegQuery } from './segSources';
 import { skipPrefs, segmentService } from './skipPrefs';
 import type { Chapter } from './chapterKinds';
@@ -35,16 +37,27 @@ export interface SkipHostOpts {
 export interface SkipHost {
   tick(t: number): void; segments(): Segment[]; onSegments(fn: (s: Segment[]) => void): void;
   /** A key from the player's own handler: true when it was the skip's. */ key(e: KeyboardEvent): boolean;
+  /** The skip button pressed by its own key (Ctrl+K, Enter): false when none shows. */ skip(): boolean;
+  /** «Undo skip» (its key): true when there was a skip to undo. */ undo(): boolean;
   stop(): void; el: HTMLElement;
 }
 
 export function attachSkip(o: SkipHostOpts): SkipHost {
   const state = new SkipState(o.now ?? (() => performance.now()));
   const label = h('span', { class: 'kt-skipseg-label' }); const bar = h('i', { class: 'kt-skipseg-bar', 'aria-hidden': 'true' });
-  const btn = h('button', { type: 'button', class: 'kt-skipseg', hidden: true, onclick: (e: Event) => { e.stopPropagation(); press(); } }, label, bar) as HTMLButtonElement;
-  for (const ev of ['pointerdown', 'pointerup', 'dblclick', 'touchstart', 'touchend']) btn.addEventListener(ev, (e) => e.stopPropagation());
-  o.root.append(btn);
-  let shown: Segment | null = null; let own = false; let started = false; let stopped = false; const subs: ((s: Segment[]) => void)[] = [];
+  const btn = h('button', { type: 'button', class: 'kt-skipseg', hidden: true, onclick: (e: Event) => { e.stopPropagation(); press(); } }, icon('fastForward'), label, bar) as HTMLButtonElement;
+  const xBtn = h('button', { type: 'button', class: 'kt-skipseg-x', hidden: true, 'aria-label': t('skipHide'), title: t('skipHide'), onclick: (e: Event) => { e.stopPropagation(); state.dismiss(); dismissed = shown; hide(); } }, icon('close')) as HTMLButtonElement;
+  const undoBtn = h('button', { type: 'button', class: 'kt-skipundo', hidden: true, onclick: (e: Event) => { e.stopPropagation(); undo(); } }, icon('undo'), h('span', null, t('undoSkip'))) as HTMLButtonElement;
+  // (One stack at the bottom end corner, above the controls: the end card on top, then the button and its X, or «Undo skip».)
+  const box = h('div', { class: 'kt-skipbox' }, btn, xBtn, undoBtn);
+  for (const ev of ['pointerdown', 'pointerup', 'dblclick', 'touchstart', 'touchend']) box.addEventListener(ev, (e) => e.stopPropagation());
+  pillStack(o.root).append(box);
+  let shown: Segment | null = null; let dismissed: Segment | null = null; let own = false; let started = false; let stopped = false; const subs: ((s: Segment[]) => void)[] = [];
+  let undoOf: { seg: Segment; from: number } | null = null; let undoT = 0;
+  const paintOn = () => o.root.classList.toggle('skip-on', !btn.hidden || !undoBtn.hidden);
+  function showUndo(seg: Segment, from: number): void { undoOf = { seg, from }; undoBtn.hidden = false; paintOn(); window.clearTimeout(undoT); undoT = window.setTimeout(hideUndo, UNDO_MS); }
+  function hideUndo(): void { undoOf = null; window.clearTimeout(undoT); undoBtn.hidden = true; paintOn(); }
+  function undo(): boolean { const u = undoOf; if (!u) return false; hideUndo(); seek(state.undo(u.seg, u.from)); return true; }
   const seek = (to: number) => { own = true; o.video.currentTime = to; };
   // (A seek the viewer made — the bar, a key, a chapter — after playback began: the part it lands in is theirs.)
   const onSeeking = () => { if (own) { own = false; return; } if (started) state.userSeek(o.video.currentTime); };
@@ -52,9 +65,9 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
   o.video.addEventListener('seeking', onSeeking); o.video.addEventListener('playing', onPlaying, { once: true });
   function press(): void {
     const seg = shown; if (!seg) return;
-    const to = state.press(seg); seek(to.to); hide(); if (to.offerNext) o.offerNext();
+    const from = o.video.currentTime; const to = state.press(seg); seek(to.to); hide(); showUndo(seg, from); if (to.offerNext) o.offerNext();
   }
-  function hide(): void { shown = null; btn.hidden = true; o.root.classList.remove('skip-on'); stopPad(); }
+  function hide(): void { shown = null; btn.hidden = true; xBtn.hidden = true; paintOn(); stopPad(); }
   // (A gamepad's A button — the standard mapping's first — pressed while the button shows.)
   let pad = 0; let padWas = true;
   const padDown = (): boolean => { try { return [...(navigator.getGamepads?.() ?? [])].some((g) => !!g?.buttons?.[0]?.pressed); } catch { return false; } };
@@ -96,20 +109,22 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
   }
   return {
     el: btn,
+    undo,
     tick(tm) {
       if (stopped || !state.segs.length) return;
+      if (undoOf && o.locked()) hideUndo();
       // (The silence a seek of our own just left is not «a part entered»: the quiet jump is ours.)
       const v = state.tick(tm, { controls: o.controls(), playing: !o.video.paused, scrubbing: o.scrubbing(), prefs: skipPrefs() });
       if (v.auto) {
         const a = v.auto; seek(a.to); hide();
-        if (!a.quiet) toast(t(skippedKey(a.kind)) + (a.seg.label ? ` · ${a.seg.label}` : ''), 'info', 6000, { label: t('undo'), run: () => seek(state.undo(a.seg)) });
+        if (!a.quiet) showUndo(a.seg, tm);
         if (a.offerNext) o.offerNext();
         return;
       }
       if (!v.seg || o.locked() || o.cardUp()) { if (shown) hide(); return; }
       if (shown !== v.seg) { shown = v.seg; label.textContent = t(labelKey(v.seg)) + (v.seg.label ? ` · ${v.seg.label}` : ''); btn.dataset.kind = v.seg.kind; }
-      btn.hidden = false; btn.classList.toggle('tucked', v.mode === 'tucked'); bar.style.width = `${Math.round((1 - v.progress) * 100)}%`;
-      o.root.classList.add('skip-on'); startPad();
+      btn.hidden = false; xBtn.hidden = dismissed === v.seg; btn.classList.toggle('tucked', v.mode === 'tucked'); bar.style.width = `${Math.round((1 - v.progress) * 100)}%`;
+      paintOn(); startPad();
     },
     segments: () => state.segs,
     onSegments(fn) { subs.push(fn); if (state.segs.length) fn(state.segs); },
@@ -118,6 +133,7 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
       const a = document.activeElement; if (a && a !== document.body && a.closest('button, input, select, textarea, a, [role=button]')) return false;
       e.preventDefault(); press(); return true;
     },
-    stop() { stopped = true; stopPad(); o.video.removeEventListener('seeking', onSeeking); btn.remove(); o.root.classList.remove('skip-on'); },
+    skip() { if (btn.hidden || !shown) return false; press(); return true; },
+    stop() { stopped = true; stopPad(); window.clearTimeout(undoT); o.video.removeEventListener('seeking', onSeeking); box.remove(); o.root.classList.remove('skip-on'); },
   };
 }

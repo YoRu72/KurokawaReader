@@ -51,6 +51,9 @@ const bundle = (name) => { esbuild.buildSync({ entryPoints: [path.join(__dirname
   ok('names cleaned and cut: direction overrides and markup dropped, at most 60 characters', (() => { const x = J(good); x.name = '\u202eevil\u202c <b>' + 'x'.repeat(200); const y = C.sanitise(x); return !/[\u202e\u202c<>]/.test(y.name) && [...y.name].length <= 60; })());
   ok('refused: a huge name list or a number where an object belongs (wrong types)', refused((x) => { x.dark = 5; }) && refused((x) => { x.dark.surfaces = 'red'; }) && refused((x) => { x.perBg = { bg: 'drift' }; }));
   ok('export → import keeps every extra (a pack round trip, data only)', await (async () => { const p = await pack(J(extra)); const { my } = await C.importTheme(p); const a = J(C.sanitise(J(extra))); delete a.id; delete a.at; const b = J(my); delete b.id; delete b.at; return JSON.stringify(a) === JSON.stringify(b); })());
+  // (G3, Harbor's «font:» line: a theme carries the interface's font pair by its name — never a font's bytes.)
+  ok('the font pair carried: kept and into the tokens; anything but a pair\'s name (a stack, a URL, a font\'s bytes, a number) dropped, the theme kept', (() => { const y = C.sanitise({ ...J(good), font: 'plex' }); const bad = ['"Inter", serif', 'https://x/y.ttf', 'data:font/ttf;base64,AAEAAAAKAIAAAwAgT1MvMg==', 5].map((f) => C.sanitise({ ...J(good), font: f })); return y.font === 'plex' && C.toDef(y).font === 'plex' && bad.every((b) => b.font === undefined && b.name === 'Mine'); })());
+  ok('export → import keeps the font pair; the file holds its name only', await (async () => { const p = await pack({ ...J(good), font: 'sentient-switzer' }); const { my } = await C.importTheme(p); const txt = new TextDecoder('latin1').decode(p); return my.font === 'sentient-switzer' && /"font":"sentient-switzer"/.test(txt) && !/base64|woff|truetype|\.ttf/i.test(txt); })());
   ok('refused: a wrong version, a missing mode, a bad id, a kind not in the list', refused((x) => { x.v = 2; }) && refused((x) => { delete x.dark; }) && refused((x) => { x.id = '../../x'; }) && refused((x) => { x.dark.bg.kind = 'css'; }));
   ok('refused: a number that is not a number (string, NaN, Infinity)', refused((x) => { x.dark.blur = '28px'; }) && refused((x) => { x.dark.sat = NaN; }) && refused((x) => { x.radius = Infinity; }));
   ok('held: numbers outside their ranges are brought into them; names lose markup and control characters', (() => { const x = J(good); x.dark.blur = 9999; x.dark.strength = -3; x.name = '<img src=x onerror=alert(1)>Bad\u0007name'; const s = C.sanitise(x); return s.dark.blur === 48 && s.dark.strength === 0 && !/[<>\u0007]/.test(s.name); })());
@@ -195,7 +198,8 @@ const bundle = (name) => { esbuild.buildSync({ entryPoints: [path.join(__dirname
     const [ch2] = await Promise.all([p.waitForEvent('filechooser'), p.click('.tg-mine-actions .btn.text')]); await ch2.setFiles(file);
     await p.waitForFunction(() => document.querySelectorAll('.tg-card.mine').length === 2);
     const after = await p.evaluate((id) => JSON.parse(localStorage.getItem('kt.myThemes')).find((x) => x.id !== id), id1);
-    const strip = (x) => { const y = J(x); delete y.id; delete y.at; for (const m of ['dark', 'light']) if (y[m]) delete y[m].bg.extremes; return y; };
+    const strip = (x) => { const y = J(x); delete y.id; delete y.at; delete y.font; for (const m of ['dark', 'light']) if (y[m]) delete y[m].bg.extremes; return y; };
+    ok(`export: the file carries the interface's font pair (the app's own here, by its name) ${tag}`, after.font === 'default' && !before.font, { before: before.font, after: after.font });
     ok(`export → import: the same theme (new id), its picture with it ${tag}`, JSON.stringify(strip(before)) === JSON.stringify(strip(after)) && await p.evaluate((id) => new Promise((res) => { const r = indexedDB.open('kurokawa-tools'); r.onsuccess = () => { const q = r.result.transaction('files').objectStore('files').getAllKeys(); q.onsuccess = () => res(q.result.some((k) => String(k).startsWith(`mytheme:${id}:`))); }; }), after.id), JSON.stringify([strip(before), strip(after)]).slice(0, 300));
 
     // A malicious file.
@@ -212,12 +216,24 @@ const bundle = (name) => { esbuild.buildSync({ entryPoints: [path.join(__dirname
     const fixedSave = await p.evaluate(() => { const l = JSON.parse(localStorage.getItem('kt.myThemes')); return l[l.length - 1]; });
     ok(`saved with text too faint: the contrast is corrected before it is kept, and a note says so ${tag}`, fixedSave.dark.strength > 0.05 && !!(await p.waitForFunction(() => [...document.querySelectorAll('.toast')].some((e) => /contrast|التباين/i.test(e.textContent)), null, { timeout: 5000 }).catch(() => null)), JSON.stringify(fixedSave.dark).slice(0, 120));
 
+    // (G3) A theme file with a font pair: put in use, the pair comes with it (the system's sans: nothing fetched).
+    { fs.writeFileSync(path.join(tmp, 'font.ktheme'), Buffer.from(await pack({ ...J(good), id: 'my-font1', name: 'With a font', font: 'system' })));
+      const [chf] = await Promise.all([p.waitForEvent('filechooser'), p.click('.tg-mine-actions .btn.text')]); await chf.setFiles(path.join(tmp, 'font.ktheme'));
+      await p.waitForFunction(() => (JSON.parse(localStorage.getItem('kt.myThemes')) || []).some((x) => x.name === 'With a font'));
+      const fid = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.myThemes')).find((x) => x.name === 'With a font')?.id);
+      await p.waitForSelector(`.tg-card[data-theme="${fid}"] .tg-pick`); await p.evaluate((id) => document.querySelector(`.tg-card[data-theme="${id}"] .tg-pick`)?.click(), fid);
+      await p.waitForFunction(() => document.documentElement.dataset.uiFont === 'system', null, { timeout: 8000 }).catch(() => undefined);
+      const st = await p.evaluate(() => ({ pair: JSON.parse(localStorage.getItem('kt.settings')).uiFontPair, ui: document.documentElement.dataset.uiFont, theme: JSON.parse(localStorage.getItem('kt.settings')).theme }));
+      ok(`a theme file with a font pair, put in use: the interface's font is that pair ${tag}`, st.pair === 'system' && st.ui === 'system' && st.theme === fid, st);
+    }
     // Reset appearance, with Undo.
     const inUse = await p.evaluate(() => document.documentElement.dataset.theme);
     await p.locator('#appearance .row', { hasText: lang === 'ar' ? 'أعِد ضبط المظهر' : 'Reset appearance' }).locator('button').click();
     await p.waitForFunction(() => document.documentElement.dataset.theme === 'classic');
+    ok(`Reset appearance takes the interface's font back to the app's own too ${tag}`, await p.evaluate(() => !JSON.parse(localStorage.getItem('kt.settings')).uiFontPair && !document.documentElement.dataset.uiFont));
     await p.click('.toast .toast-act'); await p.waitForFunction((id) => document.documentElement.dataset.theme === id, inUse);
     ok(`Reset appearance shows a snackbar; «Undo» puts the theme back ${tag}`, true);
+    ok(`… and the font pair the theme brought ${tag}`, await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).uiFontPair === 'system'));
     await ctx.close();
   }
   ok('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));

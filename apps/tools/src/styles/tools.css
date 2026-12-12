@@ -11,7 +11,7 @@ html.pc .view > :is(.topbar, .filter-chips) { padding-inline: max(var(--gut), ca
 html.pc .view > .filter-chips { padding-block: 4px 6px; }
 /* A mouse cannot swipe: on a computer the chip rows that scroll sideways on a phone wrap onto more lines. */
 html.pc :is(.chip-row.files-kinds, .filter-chips) { flex-wrap: wrap; overflow: visible; -webkit-mask: none; mask: none; }
-.topbar .title .count { margin-inline-start: 8px; font-size: 13px; color: var(--md-on-surface-dim); font-weight: 500; }
+.topbar .title .count { margin-inline-start: 8px; font-size: 13px; color: color-mix(in srgb, var(--md-on-surface-dim) 70%, var(--md-on-surface)); font-weight: 500; }
 
 /* Bottom navigation (phones) */
 .bottom-nav { position: fixed; inset-inline: 0; bottom: 0; z-index: 30; display: flex; justify-content: space-around; padding: 10px 8px calc(10px + var(--safe-bottom, 0px)); background: var(--md-surface-container); border-top: 1px solid color-mix(in srgb, var(--md-outline-variant) 40%, transparent); }
@@ -50,7 +50,7 @@ html.pc .fab { display: none; }
 .task-kind svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .task-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .task-name { font-weight: 600; font-size: 15px; color: var(--md-on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.task-line { font-size: 12.5px; color: var(--md-on-surface-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-line { font-size: 12.5px; color: color-mix(in srgb, var(--md-on-surface-dim) 70%, var(--md-on-surface)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* (D4/D4b: the line wraps between its parts instead of ending in «…» — the state, the sizes and the speed are never cut;
    on a narrow phone it may take a third line. A failure's reason, its first part, may wrap inside itself.) */
 .task-line { white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
@@ -122,7 +122,6 @@ html.pc .post-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)
 .add-files-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .add-files-head b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 /* Settings */
-.settings-body .card { margin-bottom: 14px; }
 .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .accent-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
 .swatch { width: 28px; height: 28px; border-radius: 50%; border: 0; cursor: pointer; box-shadow: inset 0 0 0 2px transparent; background: var(--sw, var(--md-primary)); position: relative; }
@@ -241,7 +240,6 @@ input, textarea, pre, code, .release-notes, .kv dd { -webkit-user-select: text; 
 .video-using { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
 .video-ffmpeg svg { width: 14px; height: 14px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 2; }
 .video-ask small { display: block; }
-.settings-body .card.collapsed { padding-block: 16px; }
 
 /* Torrent search: releases under the works they belong to */
 .search-body > * { flex: none; }
@@ -361,6 +359,39 @@ html.pc .settings-view .ext-settings .row:not([hidden]):not(.ext-args-row) { fle
 .task-list.look-minimal .task-bar { height: 3px; }
 .task-group { margin: 14px 4px 4px; font-size: 13px; font-weight: 600; color: var(--md-on-surface-variant); display: flex; align-items: center; gap: 8px; }
 .task-group small { font-weight: 400; }
+/* (D13: the folder in the status bar, and its «Saving to» sheet.) */
+.dl-status .dl-folder b { max-inline-size: 18ch; overflow: hidden; text-overflow: ellipsis; }
+.dl-saving-path { overflow-wrap: anywhere; }
+.show-group .sg-noimg svg { inline-size: 20px; block-size: 20px; }
+.dl-saving-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+/* (D12: the downloads not over yet, counted on the Downloads place.) */
+:is(.nav-pill, .rail-pill):has(> .dl-n) { position: relative; }
+.dl-n { position: absolute; inset-block-start: -4px; inset-inline-end: 8px; min-inline-size: 16px; block-size: 16px; padding-inline: 4px; box-sizing: border-box; border-radius: 8px; background: var(--md-primary); color: var(--md-on-primary); font: 700 10px/16px var(--font-ui); text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
+.rail-pill > .dl-n { inset-block-start: -7px; inset-inline-end: -9px; }
+@media (prefers-reduced-motion: no-preference) { html[data-glass] .nav-item:not(.active) .nav-pill > .dl-n { transform: scaleX(1.39); } }
+/* (D12: a computer's quick list beside the sidebar.) */
+.dl-popover { position: fixed; z-index: 60; inline-size: 340px; max-block-size: min(70vh, 480px); display: flex; flex-direction: column; border-radius: 16px; background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: 0 18px 50px -15px rgb(0 0 0 / .55), 0 0 0 1px color-mix(in srgb, var(--md-outline) 35%, transparent); overflow: hidden; }
+.dlp-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 4px 16px; font-size: 14px; }
+.dlp-list { overflow-y: auto; padding: 4px 6px 8px; display: flex; flex-direction: column; gap: 2px; }
+.dlp-list .hint { padding: 8px 10px; }
+.dlp-row { display: flex; align-items: center; gap: 4px; border-radius: 12px; }
+.dlp-row:hover { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
+.dlp-main { all: unset; flex: 1; cursor: pointer; min-inline-size: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 12px; }
+.dlp-main:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.dlp-name { font-size: 13px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dlp-bar { display: block; block-size: 4px; border-radius: 2px; background: color-mix(in srgb, var(--md-on-surface) 12%, transparent); overflow: hidden; }
+.dlp-bar i { display: block; block-size: 100%; background: var(--md-primary); border-radius: 2px; }
+.dlp-line { font-size: 11px; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.dlp-row.state-failed .dlp-line { color: var(--md-error); }
+.dlp-row.state-done .dlp-line { color: var(--md-primary); }
+.dlp-acts { display: flex; flex: none; }
+.filter-chips .chip-n { margin-inline-start: 6px; font-weight: 400; opacity: .75; }
+/* (Downloads grouped by show: the cover, the title as a way to the show, episodes · size.) */
+.task-group.show-group { margin: 16px 4px 6px; gap: 12px; }
+.show-group > img, .show-group .sg-noimg { inline-size: 36px; block-size: 52px; border-radius: 6px; object-fit: cover; flex: none; background: var(--md-surface-container-high); display: grid; place-items: center; }
+.show-group .sg-go { all: unset; flex: 1; cursor: pointer; display: flex; flex-direction: column; justify-content: center; min-inline-size: 0; min-block-size: 52px; gap: 2px; border-radius: 8px; }
+.show-group .sg-title { font-size: 14px; font-weight: 600; color: var(--md-on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.show-group .sg-go:hover .sg-title, .show-group .sg-go:focus-visible .sg-title { text-decoration: underline; }
 .dl-search { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
 .dl-search input { flex: 1; min-width: 0; }
 .opt-badge { position: relative; }
@@ -593,7 +624,6 @@ html.mini .bottom-nav, html.mini .nav-rail { display: none !important; }
 .settings-view .row > input[type=number]{ flex: none; width: 5.5em; max-width: 34vw; height: var(--tap, 40px); min-height: 0; padding: 0 12px; border-radius: 12px; text-align: center; box-sizing: border-box; font-size: 15px; }
 .settings-view .row > input[type=text], .settings-view .row > input[type=url], .settings-view .row > input[type=password] { flex: 1 1 100%; min-width: 0; height: var(--tap, 40px); min-height: 0; border-radius: 12px; box-sizing: border-box; }
 /* The search and the section chips stay over the page as it scrolls, on a solid ground (nothing shows above or under them). */
-.settings-view .settings-head { top: -8px; background: var(--md-surface); box-shadow: 0 6px 8px -8px rgb(0 0 0 / .45); padding-bottom: 8px; }
 .settings-view .card > .row:not([hidden]), .settings-view .card details > .row:not([hidden]), .settings-view .card :not(.row) > .row:not([hidden]):not(.switch-row):not(.kt-key-row) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 44px; }
 .settings-view .card .row > span:first-child { flex: 1 1 11em; }
 .settings-view .card .row > :not(span):last-child { margin-inline-start: auto; }
@@ -622,12 +652,6 @@ html.mini .bottom-nav, html.mini .nav-rail { display: none !important; }
 .task-detail { overflow-x: hidden; }
 
 /* Settings' bar of tabs: every setting, the app's own, each add-on's — one row that scrolls sideways. */
-.settings-view .settings-tabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 10px; margin-bottom: 4px; }
-.settings-view .settings-tabs::-webkit-scrollbar { display: none; }
-.settings-view .settings-tabs[hidden] { display: none; }
-.settings-view .settings-tabs .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 20px; }
-.settings-view .settings-tabs .chip svg { width: 18px; height: 18px; }
-.settings-view .settings-tabs .chip.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 600; }
 
 /* The update sheet: each version's notes folded under its number, the newest open; a bar that runs while unsure. */
 .upd-versions { display: flex; flex-direction: column; gap: 6px; max-height: 42vh; overflow: auto; margin-bottom: 12px; }
@@ -978,7 +1002,7 @@ html.pc .files-view.has-clip .files-body { padding-bottom: 96px; }
 .files-viewer-img { max-width: 100%; max-height: 100%; object-fit: contain; transition: transform .05s linear; user-select: none; }
 .files-viewer-stage > * { grid-area: 1 / 1; }
 .files-viewer-stage > [hidden] { display: none; }
-.files-viewer-play { width: 72px; height: 72px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgb(0 0 0 / .55); color: #fff; cursor: pointer; }
+.files-viewer-play { width: 72px; height: 72px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgb(0 0 0 / .55); color: #fff; cursor: pointer; z-index: 1; /* (over the still, which a transform lifts) */ }
 .files-viewer-play .icon, .files-viewer-play svg { width: 36px; height: 36px; }
 .files-viewer-bar { align-items: center; justify-content: center; gap: 12px; padding: 8px; }
 .files-trash-row .files-main { min-width: 0; }
@@ -1030,49 +1054,6 @@ html.pc .topbar .icon-btn:hover { background: color-mix(in srgb, var(--md-on-sur
 html.pc .topbar .icon-btn[data-icon='back'] { margin-inline-start: -8px; }
 html[dir='rtl'] .topbar .title > span:first-child { letter-spacing: 0; }
 [dir='rtl'] .files-crumbs { justify-content: flex-end; }
-
-/* Settings on a computer: two columns — the sections (and the add-on tabs, and the search) in a column at the side
-   that stays in view, the cards beside it — instead of a header pinned over the page. */
-html.pc .view.settings-view { --col: 1240px; }
-html.pc .settings-view .settings-body { display: grid; grid-template-columns: 236px minmax(0, 1fr); column-gap: 32px; align-items: start; align-content: start; }
-html.pc .settings-view .settings-body > :not(.settings-head) { grid-column: 2; }
-html.pc .settings-view .settings-head { grid-column: 1; grid-row: 1 / span 400; position: sticky; top: 0; margin: 0; padding: 4px 0 24px; background: none; box-shadow: none; max-height: calc(100vh - 110px); overflow: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 10px; }
-html.pc .settings-view .settings-head .settings-search { order: -1; margin: 0; flex: none; height: 44px; min-height: 44px; box-sizing: border-box; padding: 0 16px; font-size: 14px; }
-html.pc .settings-view :is(.settings-tabs, .settings-nav) { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 2px; overflow: visible; padding: 0; margin: 0; -webkit-mask: none; mask: none; }
-html.pc .settings-view .settings-tabs { padding-bottom: 10px; border-bottom: 1px solid var(--md-outline-variant); }
-html.pc .settings-view :is(.settings-tabs, .settings-nav) .chip { justify-content: flex-start; height: 38px; padding: 0 14px; border-radius: var(--sh-full); background: none; border: 0; font-size: 14px; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.pc .settings-view :is(.settings-tabs, .settings-nav) .chip:hover { background: color-mix(in srgb, var(--md-on-surface) 7%, transparent); }
-html.pc .settings-view :is(.settings-tabs, .settings-nav) .chip.on, html.pc .settings-view :is(.settings-tabs, .settings-nav) .chip[aria-selected='true'] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 650; }
-
-/* One section at a time (the side list picks it): its name as the page's heading — no fold arrow, nothing to click
-   — and its settings as rows of a list, each a line with a hairline between, sized for a mouse. */
-html.pc .settings-body.pc-one > .card { background: none; box-shadow: none; border: 0; padding: 0; margin: 0; }
-html.pc .settings-view .card > h3.card-title { cursor: default; pointer-events: none; }
-html.pc .settings-view .card > h3.card-title > svg { display: none; }
-html.pc .settings-body.pc-one > .card > h3.card-title { font-size: 26px; font-weight: 700; letter-spacing: -.01em; text-transform: none; color: var(--md-on-surface); margin: 6px 0 16px; padding: 0; }
-html.pc[dir='rtl'] .settings-body.pc-one > .card > h3.card-title { letter-spacing: 0; }
-html.pc .settings-body.pc-one > .card > :not(h3) { background: var(--md-surface-container); margin: 0; padding: 12px 18px; border-radius: 0; }
-html.pc .settings-body.pc-one > .card > :not(h3) + :not(h3) { border-top: 1px solid color-mix(in srgb, var(--md-on-surface) 7%, transparent); }
-html.pc .settings-body.pc-one > .card > h3 + :not(h3) { border-top-left-radius: 14px; border-top-right-radius: 14px; }
-html.pc .settings-body.pc-one > .card > :not(h3):last-child { border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; }
-html.pc .settings-body.pc-one > .card > p.hint { background: none; padding: 4px 4px 12px; border: 0 !important; }
-html.pc .settings-body.pc-one > .card > p.hint + :not(h3) { border-top: 0; border-top-left-radius: 14px; border-top-right-radius: 14px; }
-html.pc .settings-body.pc-one > .card > :not(h3):has(+ p.hint) { border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; margin-bottom: 14px; }
-
-/* A computer's setting row: its name and note at the start, its control at the end on the same line — a choice a
-   dropdown of its own width, not a bar across the page. */
-html.pc .settings-view .card { gap: 0; }
-html.pc .settings-view .card > .row:not([hidden]) { flex-wrap: nowrap; min-height: 60px; gap: 24px; box-sizing: border-box; }
-/* (Rows touch rows on a computer — a divider parts them —, and a switch row is a target from edge to edge: a row of
-   controls keeps --tap-gap inside its top and bottom, so its controls — a wrapped set of chips, two stacked controls —
-   stay --tap-gap from the next row whatever it is.) */
-html.pc .settings-view .card > :is(.row, .field, .kept-sites-box):not([hidden]):not(.switch-row) { padding-block: var(--tap-gap, 8px); }
-html.pc .settings-view .card .row > span:first-child { flex: 1 1 auto; min-width: 0; }
-html.pc .settings-view .card .row > .pick-btn { width: auto; flex: 0 1 auto; min-width: 200px; max-width: 360px; min-height: var(--tap, 40px); padding: 0 12px 0 14px; border-radius: 10px; font-size: 14px; background: var(--md-surface-container-high); }
-html.pc .settings-view .card .row > .pick-btn:hover { background: color-mix(in srgb, var(--md-on-surface) 10%, var(--md-surface-container-high)); }
-html.pc .settings-view .card .row > input[type=number], html.pc .settings-view .card .row > input[type=text] { min-height: var(--tap, 40px); border-radius: 10px; }
-html.pc .settings-view .card > .switch-row { min-height: 60px; box-sizing: border-box; }
-html.pc .settings-view .card .row small.src, html.pc .settings-view .card .switch-row small { font-size: 12.5px; }
 
 /* The icon cropper: the picture under a square frame, the shape it will have drawn over it; zoom, turn, shape, fill. */
 .icon-crop .sheet-body { display: flex; flex-direction: column; gap: 12px; }
@@ -1146,11 +1127,6 @@ html.kb-open .view .body { padding-bottom: 12px; }
 .bottom-nav[data-count="6"], .bottom-nav[data-count="7"], .bottom-nav[data-count="8"], .bottom-nav[data-count="9"] { align-items: center; }
 .bottom-nav[data-count="6"] .nav-item.active .nav-label, .bottom-nav[data-count="7"] .nav-item.active .nav-label, .bottom-nav[data-count="8"] .nav-item.active .nav-label, .bottom-nav[data-count="9"] .nav-item.active .nav-label { font-size: 12px; overflow: visible; max-width: none; }
 .bottom-nav[data-count="6"] .nav-item, .bottom-nav[data-count="7"] .nav-item, .bottom-nav[data-count="8"] .nav-item, .bottom-nav[data-count="9"] .nav-item { min-height: 52px; justify-content: center; }
-/* Settings on a phone: the sections as one tight list, in sentence case — not a column of capitals far apart. */
-html:not(.pc) .settings-body .card { margin-bottom: 8px; }
-html:not(.pc) .settings-body .card.collapsed { padding-block: 13px; }
-html:not(.pc) .settings-body .card > h3.card-title { text-transform: none; letter-spacing: 0; font-size: 15.5px; font-weight: 600; color: var(--md-on-surface); }
-html:not(.pc) .settings-body .card.collapsed > h3.card-title svg { margin-inline-start: auto; order: 2; }
 /* A download swiped aside: the action it will do shown under it. */
 .task-card { touch-action: pan-y; position: relative; overflow: hidden; }
 .task-card > .swipe-under { position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; padding: 0 24px; font: 600 13.5px var(--font-ui); z-index: 0; }
@@ -2059,38 +2035,11 @@ html.pc .lk-thumb { width: 100%; height: auto; aspect-ratio: 1; }
 html.pc svg.lk-thumb { padding: 30%; }
 html.pc .lk-tick { position: absolute; top: 12px; inset-inline-end: 12px; background: rgb(0 0 0 / .45); border-color: #fff; }
 html.pc .lk-cap { padding: 0 4px 4px; }
-/* P15: Settings → Player in sub-groups (settingsGroups.ts): a computer folds each open and shut; a phone lists them and
-   goes into one (a back row on top). The search's «jump to» list, and the row lit after a jump. */
-.set-subs { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); }
-.set-sub { border-radius: var(--sh-lg, 16px); background: var(--md-surface-container-low); overflow: hidden; }
-.set-sub-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 14px; text-align: start; font: 600 15px var(--font-ui); color: var(--md-on-surface); background: none; border: 0; border-radius: inherit; cursor: pointer; }
-html.pc .set-sub-head { min-height: 44px; }
-.set-sub-head { scroll-margin-top: calc(var(--head-h, 0px) + 8px); }
-.set-sub-head svg { width: 20px; height: 20px; flex: none; transition: transform var(--dur-short, .15s) ease; }
-.set-subs.pc .set-sub:not(.open) .set-sub-head svg { transform: rotate(-90deg); }
-.set-subs.pc .set-sub:not(.open) .set-sub-head:dir(rtl) svg { transform: rotate(90deg); }
-.set-subs.phone .set-sub-head:dir(rtl) svg, .settings-jump:dir(rtl) svg { transform: scaleX(-1); }
+/* Settings → Player in sub-groups (settingsGroups.ts): each a page of its own (settingspc.css). */
 .set-sub-body .pp-part.pp-flat > .pp-group > summary { display: none; }
-.set-sub-head:hover { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
-.set-sub-head:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
-.set-sub-body { padding: var(--tap-gap, 8px) 14px 12px; display: flex; flex-direction: column; }
 /* (A group's own heading inside its sub-group of the same name: kept for screen readers, not shown twice.) */
 .set-sub-body > .kt-set-rows > h4:first-child { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-.set-subs.phone .set-sub.open { background: none; }
-.set-subs.phone .set-sub.open > .set-sub-head { color: var(--md-primary); padding-inline: 4px; }
-.set-subs.phone .set-sub.open > .set-sub-body { padding-inline: 0; }
-.set-subs.searching .set-sub-head { pointer-events: none; }
-.set-subs.searching .set-sub-head svg { visibility: hidden; }
 .set-sub-body .pp-part { padding: 0; }
-.settings-results { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; padding: 8px; border-radius: var(--sh-lg, 16px); background: var(--md-surface-container); }
-.settings-results-n { margin: 2px 8px 4px; }
-.settings-jump { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px; border-radius: 12px; text-align: start; background: none; border: 0; color: var(--md-on-surface); cursor: pointer; font: 500 15px var(--font-ui); }
-html.pc .settings-jump { min-height: 40px; }
-.settings-jump .grow { display: flex; flex-direction: column; min-width: 0; }
-.settings-jump svg { width: 18px; height: 18px; flex: none; color: var(--md-on-surface-variant); }
-.settings-jump:hover, .settings-jump:focus-visible { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); outline: none; }
-.settings-hit { border-radius: 12px; animation: settings-hit 2.4s ease-out; }
-@keyframes settings-hit { 0%, 55% { background: color-mix(in srgb, var(--md-primary) 22%, transparent); box-shadow: 0 0 0 2px var(--md-primary); } 100% { background: transparent; box-shadow: 0 0 0 2px transparent; } }
 /* P15: the accent swatches as targets of 40 px (computer) / 48 px (phone), the colour a circle inside; the live preview. */
 .accent-swatches { gap: var(--tap-gap, 8px); }
 .accent-swatches .swatch { width: 40px; height: 40px; display: grid; place-items: center; background: none; box-shadow: none; border-radius: 50%; padding: 0; }

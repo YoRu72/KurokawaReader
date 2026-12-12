@@ -6,6 +6,7 @@
 //   · with the connection gone the rows show the offline card (its title, its line, «Retry»), not a failure; «Retry»
 //     while still offline keeps the card; the card reads right-to-left in Arabic; the button and the text do not touch;
 //   · when the connection comes back every row that was offline asks again BY ITSELF (a forced refresh) and fills;
+//   · (D15) a finished video among the downloads: started offline elsewhere, the Downloads opened once; the card says they still play, with a way there;
 //   · a title the app has marked seen shows the «Watched» mark at the top corner of its card (the end side: left in
 //     Arabic), named for a reader, readable on a white and a black picture, not touching the rank badge; a title not seen
 //     has none; a part-watched wide card has its bar at the foot (4 px, a tenth full here);
@@ -94,6 +95,28 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
       ok(`${tag}: the page raised no error`, errs.length === 0, errs);
       await ctx.close();
     }
+    // ---- 4. (D15) offline with a finished video among the downloads: started on another page, the Downloads opened once;
+    // the card says the downloads still play and leads to them.
+    { const tag = `${lang} phone412 downloads`; const has = new RegExp(`offlineHasDownloads:\\s*"((?:[^"\\\\]|\\\\.)*)"`).exec(fs.readFileSync(path.join(__dirname, '..', 'src', 'i18n', `${lang}.ts`), 'utf8'))?.[1];
+      const ctx = await br.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true }); const p = await ctx.newPage(); p.setDefaultTimeout(15000); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+      await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1:') ? r.continue() : r.fulfill({ status: 404, headers: cors, body: '' })));
+      await p.addInitScript(({ l }) => {
+        localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime', 'tv'], lang: l })); localStorage.setItem('kr.lang', l); localStorage.setItem('kt.tv.tab', 'discover'); localStorage.setItem('kt.update.lastCheck', String(Date.now()));
+        const tasks = [{ id: 'v', kind: 'torrent', name: 'Film 3 (2024).mkv', source: {}, dir: '/d', state: 'done', done: 1e9, total: 1e9, downSpeed: 0, upSpeed: 0, addedAt: Date.now(), files: [{ index: 0, path: 'Film 3 (2024).mkv', size: 1e9, done: 1e9, priority: 1 }], meta: {} }];
+        const plugin = new Proxy({ addListener: () => ({ remove() {} }), list: async () => ({ tasks }) }, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
+        window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
+        // (Started with no connection: the page told so — the app's own files still served, as the phone's are.)
+        Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => false });
+      }, { l: lang });
+      await p.goto(`${base}#/tv?tab=discover`).catch(() => undefined); await p.waitForFunction(() => /^#\/?$/.test(location.hash || '#/') && !!document.querySelector('.downloads-view'), null, { timeout: 15000 }).catch(() => undefined);
+      ok(`${tag}: started offline on TV & Movies with a video here → the Downloads opened`, await p.evaluate(() => /^#\/?$/.test(location.hash || '#/') && !!document.querySelector('.downloads-view')), await p.evaluate(() => location.hash));
+      await p.evaluate(() => { location.hash = '#/tv?tab=discover'; }); await p.waitForSelector('.kc-offline .kc-to-dl', { timeout: 10000 }).catch(() => undefined); await sleep(300);
+      const c = await p.evaluate(() => { const k = document.querySelector('.kc-offline'); const b = k?.querySelector('.kc-to-dl'); const r = b?.getBoundingClientRect(); return { hint: k?.querySelector('.kc-offline-text span')?.textContent, btn: !!b, h: r?.height ?? 0, w: r?.width ?? 0 }; });
+      ok(`${tag}: the card: «${has}» and a «Downloads» button (≥ 48 px)`, c.hint === has && c.btn && c.h >= 47.5 && c.w >= 47.5, c);
+      await p.evaluate(() => document.querySelector('.kc-offline')?.scrollIntoView({ block: 'center' })); await sleep(200); await p.screenshot({ path: path.join(SHOTS, `${PRE}offline-downloads-${lang}.png`) });
+      await p.click('.kc-offline .kc-to-dl'); await sleep(300);
+      ok(`${tag}: it leads to the Downloads`, await p.evaluate(() => /^#\/?$/.test(location.hash || '#/')), await p.evaluate(() => location.hash));
+      ok(`${tag}: the page raised no error`, errs.length === 0, errs); await ctx.close(); }
   }
   await br.close(); web.close(); console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
 })();

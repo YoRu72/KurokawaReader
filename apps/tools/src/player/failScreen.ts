@@ -1,9 +1,10 @@
 // The end of recovery: what went wrong, in a sentence; what was tried, in order; and the ways on — another source,
 // try again, an outside player (a computer), the details copied. Put away without a choice before the video ever
 // started, the player is left with it: never a dead black screen behind.
-import { h, icon, openSheet, toast } from '../ui/dom';
+import { h, icon, toast } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import type { Tried } from './recovery';
+import { openMenu } from './menu/host';
 
 export interface FailScreen {
   why: string; tried: Tried[];
@@ -17,7 +18,7 @@ export interface FailScreen {
 }
 export function showFailure(o: FailScreen): { close(): void } {
   let acted = false;
-  const sh = openSheet(t('recoverFailTitle'), t('close'), { stack: true, onClose: () => { if (!acted && o.startup) o.leave(); } });
+  const sh = openMenu(t('recoverFailTitle'), { stack: true, onClose: () => { if (!acted && o.startup) o.leave(); } });
   sh.body.classList.add('kt-problem', 'kt-fail');
   const act = (label: string, ic: string, cls: string, fn: () => void, keep = false) => h('button', { type: 'button', class: `btn ${cls}`, onclick: () => { if (keep) { fn(); return; } acted = true; sh.close(); fn(); } }, icon(ic), label);
   const list = o.tried.length ? h('div', { class: 'kt-fail-tried' }, h('h4', null, t('recoverTried', { n: localDigits(o.tried.length) })),

@@ -11,7 +11,7 @@ export type Texture = 'none' | 'paper' | 'linen' | 'parchment';
 export type UiMode = 'system' | 'light' | 'dark' | 'page';
 export type Accent = 'graphite' | 'aqua' | 'teal' | 'gold' | 'coral' | 'rose' | 'mint' | 'violet' | 'olive' | 'sand' | 'mono' | 'custom';
 export type Orientation = 'auto' | 'portrait' | 'landscape';
-export type LatinFont = 'merriweather' | 'termes' | 'lora' | 'literata' | 'garamond' | 'crimson' | 'gelasio' | 'vollkorn' | 'bitter' | 'sourceserif' | 'atkinson' | 'inter' | 'serif' | 'sans' | 'publisher' | (string & {});
+export type LatinFont = 'merriweather' | 'termes' | 'classic' | 'lora' | 'literata' | 'garamond' | 'crimson' | 'gelasio' | 'vollkorn' | 'bitter' | 'sourceserif' | 'atkinson' | 'inter' | 'serif' | 'sans' | 'publisher' | (string & {});
 export type ArabicFont = 'uthman' | 'sultan' | 'naskh' | 'publisher' | (string & {});
 export type TapAction = 'none' | 'menu' | 'next' | 'prev' | 'nextChapter' | 'prevChapter' | 'bookmark' | 'toc' | 'search' | 'options' | 'speak' | 'autoScroll' | 'fullscreen' | 'dayNight' | 'statusLine';
 /** The reading bar's items as it came before they could be chosen: the chapter and the page in it at the start;
@@ -737,6 +737,8 @@ export function onSettingsChange(fn: (s: VisualSettings) => void): () => void {
   return () => listeners.delete(fn);
 }
 
+/** «Classic»'s stack (also its button's face in the options). */
+export const CLASSIC = "'Book Antiqua', 'Palatino Linotype', Palatino, 'TeX Gyre Pagella', serif";
 const LATIN: Record<string, string> = {
   merriweather: "'Merriweather'",
   termes: "'TeX Gyre Termes'",
@@ -750,6 +752,9 @@ const LATIN: Record<string, string> = {
   sourceserif: "'Source Serif'",
   atkinson: "'Atkinson Hyperlegible'",
   inter: "'Inter'",
+  // (Harbor's «Classic»: the system's Book Antiqua or Palatino, else TeX Gyre Pagella when it was downloaded — an
+  // optional font, fontextras.ts —, else the serif. Nothing is fetched by choosing it.)
+  classic: CLASSIC,
   serif: 'Georgia, "Times New Roman", serif',
   sans: 'system-ui, -apple-system, "Segoe UI", sans-serif',
   publisher: 'inherit',
@@ -886,7 +891,7 @@ export async function applyOrientation(s: VisualSettings = current): Promise<voi
 /** A reading font the slim package left out: fetched and registered the first time it is chosen (said when it
  *  cannot be, offline). */
 export function warmFonts(s: VisualSettings = current): void {
-  const fam = LATIN[s.latinFont]; if (!fam || /^(serif|sans|publisher)$/.test(s.latinFont)) return;
+  const fam = LATIN[s.latinFont]; if (!fam || /^(serif|sans|publisher|classic)$/.test(s.latinFont)) return;
   void ensureFont(fam).then((ok) => { if (!ok) window.dispatchEvent(new CustomEvent('kr:font-missing', { detail: fam })); });
 }
 export function applySettings(root: HTMLElement, s: VisualSettings = current): void {

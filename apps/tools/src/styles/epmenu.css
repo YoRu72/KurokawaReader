@@ -1,0 +1,15 @@
+/* A show's episode downloads menu (src/views/epDownloadsMenu.ts). Theme colours only; logical sides (mirrored in RTL). */
+.ep-menu-dl .sheet-body { display: flex; flex-direction: column; gap: 2px; }
+:root:root .ep-menu-dl .dest-row + .dest-row { margin-top: 0; }
+.ep-menu-dl .dest-row { grid-template-columns: auto 1fr auto; min-height: 48px; text-align: start; border: 0; background: none; color: inherit; font: inherit; width: 100%; }
+html.pc .ep-menu-dl.as-menu .dest-row { min-height: 44px; }
+.ep-menu-dl .dest-row:not(:disabled):hover { background: var(--md-surface-container-high); }
+.ep-menu-dl .dest-row:disabled { opacity: .55; cursor: default; }
+.ep-menu-dl .dest-row > svg { align-self: start; margin-top: 2px; color: var(--md-on-surface-variant); }
+.ep-menu-dl .dest-row .grow { display: flex; flex-direction: column; min-width: 0; }
+.ep-menu-dl .ep-menu-l { font-weight: 500; }
+.ep-menu-dl .dest-row .src { font-size: 12.5px; line-height: 1.35; white-space: normal; }
+.ep-menu-dl .ep-menu-auto { display: grid; gap: 12px; padding: 8px 12px; cursor: pointer; }
+.ep-menu-dl .ep-menu-auto:has(input:checked) > svg, .ep-menu-dl .ep-menu-auto:has(input:checked) .ep-menu-l { color: var(--md-primary); }
+.ep-menu-dl .ep-menu-sep { border: 0; border-top: 1px solid var(--md-outline-variant); margin: 4px 6px; }
+html.pc .ep-menu-dl.as-menu { min-width: 260px; max-width: 320px; }

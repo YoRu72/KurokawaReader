@@ -289,6 +289,46 @@ pub async fn kt_write_temp_bytes(o: Value) -> Result<String, String> {
     Ok(lossy(&f))
 }
 
+/// kt:writeBytes({ path, b64 }): the bytes written to the path, its folder made if missing (Capture's grid sheet: no
+/// temporary file and no ffmpeg run to copy it into place).
+#[tauri::command]
+pub async fn kt_write_bytes(o: Value) -> Result<Value, String> {
+    let p = text_of(&o, "path");
+    if p.is_empty() {
+        return Err("no path".to_string());
+    }
+    let bytes = util::b64_decode(&text_of(&o, "b64"));
+    if let Some(d) = std::path::Path::new(&p).parent() {
+        if !d.as_os_str().is_empty() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+    }
+    std::fs::write(&p, &bytes).map_err(|e| e.to_string())?;
+    Ok(json!({ "ok": true }))
+}
+
+/// kt:saveBytes({ dir, name, b64 }): the bytes written to <download folder>/dir/name, its folders made → { path }. The
+/// path is kept inside the download folder (kt_core::savebytes::confine).
+#[tauri::command]
+pub async fn kt_save_bytes(app: AppHandle, o: Value) -> Result<Value, String> {
+    let f = kt_core::savebytes::confine(&default_dir(&app), &text_of(&o, "dir"), &text_of(&o, "name"))?;
+    let bytes = util::b64_decode(&text_of(&o, "b64"));
+    if bytes.is_empty() {
+        return Err("no bytes".to_string());
+    }
+    if let Some(d) = f.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&f, &bytes).map_err(|e| e.to_string())?;
+    Ok(json!({ "path": lossy(&f) }))
+}
+
+/// kt:revealPath(p): the file shown in its folder, selected where this build's opener can.
+#[tauri::command]
+pub async fn kt_reveal_path(app: AppHandle, p: String) -> Result<(), String> {
+    crate::filecmds::reveal(&app, &p)
+}
+
 #[tauri::command]
 pub async fn kt_remove_file(p: String) -> Result<Value, String> {
     files::remove_file(&p);

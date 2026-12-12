@@ -174,6 +174,26 @@ export function fitOf(ws: SpeechWindow[], sp: Span[], scale: number, shift: numb
   const L = Math.round(shift / FRAME); const base = mn - Math.abs(L) - 2; const T = subTrack(sp, scale, 1, base, mx - base + Math.abs(L) + 4);
   return scores(F, T, base, L, L)[0];
 }
+/** (S8) Each signal alone at a given mapping — the voice level's r and the voice onsets' r —: two independent signals
+ *  agreeing when both find the line there (syncGate.ts). */
+export function signalsAt(ws: SpeechWindow[], sp: Span[], scale: number, shift: number): { lvl: number; ons: number } {
+  const F = framesOf(ws, 1); const n = F.abs.length; if (!n) return { lvl: 0, ons: 0 }; let mn = F.abs[0], mx = F.abs[0]; for (const a of F.abs) { if (a < mn) mn = a; if (a > mx) mx = a; }
+  const L = Math.round(shift / FRAME); const base = mn - Math.abs(L) - 2; const T = subTrack(sp, scale, 1, base, mx - base + Math.abs(L) + 4); const idx = Int32Array.from(F.abs, (x) => x - base);
+  const st = (v: Float64Array) => { let s = 0, ss = 0; for (let k = 0; k < n; k++) { s += v[k]; ss += v[k] * v[k]; } return [s, ss - (s * s) / n]; };
+  const [s1, v1] = st(F.lvl); const [s2, v2] = st(F.ons);
+  return { lvl: pearson(F.lvl, idx, T.lvl, L, s1, v1), ons: pearson(F.ons, idx, T.ons, L, s2, v2) };
+}
+/** (S8) The share of the dialogue lines inside the sound read that land on speech (a third of the line or more) at a
+ *  mapping — Harbor's cue-on-speech coverage. */
+export function coverageOf(ws: SpeechWindow[], sp: Span[], scale: number, shift: number): number {
+  let n = 0, on = 0;
+  for (const x of sp) {
+    const s = x.start * scale + shift, e = x.end * scale + shift; const w = ws.find((y) => s >= y.start && e <= y.start + y.on.length * FRAME); if (!w) continue;
+    const i0 = Math.floor((s - w.start) / FRAME), i1 = Math.ceil((e - w.start) / FRAME); let k = 0; for (let i = i0; i < i1; i++) k += w.on[i] ?? 0;
+    n++; if (k >= (i1 - i0) / 3) on++;
+  }
+  return n ? on / n : 0;
+}
 /** The subtitle's shift and scale against the speech, or why it cannot be told (then nothing is to change). */
 export function alignSpeech(ws: SpeechWindow[], sp: Span[]): SyncResult {
   const frames = ws.reduce((n, w) => n + w.on.length, 0); const speech = ws.reduce((n, w) => n + w.on.reduce((a, b) => a + b, 0), 0);

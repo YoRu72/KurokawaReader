@@ -153,21 +153,39 @@ export function formatRanges(pages: number[]): string {
   return out.join(', ');
 }
 
-export function parseRanges(text: string, count: number): number[] {
-  const out: number[] = [];
-  const norm = text.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0)).replace(/[０-９]/g, (d) => String(d.charCodeAt(0) - 0xff10))
-    .replace(/[–—~〜～－]/g, '-').replace(/[،؛，、；;]/g, ',');
-  for (const part of norm.split(/[,\s]+/).filter(Boolean)) {
-    const m = part.match(/^(\d*)\s*-\s*(\d*)$/);
-    if (m) {
+// (What phone keyboards give: Arabic-Indic, Persian and full-width digits; direction and zero-width marks an Arabic
+// keyboard puts around digits; every dash; «،» «٫» «٬» «.» «/» … between ranges; spaces around a dash.)
+const normRanges = (text: string) => text
+  .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0)).replace(/[０-９]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+  .replace(/[­؜᠎​-‏‪-‮⁠-⁩﻿]/g, '')
+  .replace(/[‐-―−⁓﹘﹣－۔ـ~〜～]/g, '-')
+  .replace(/[،؍؛٫٬，、；;.·•・/+&|]/g, ',')
+  .replace(/\s*-\s*/g, '-');
+
+/** The typed page numbers read: the pages (0-based, in the order written) and the parts that could not be read or
+ *  name no page of the `count`. `typing`: the field is still being typed in, so a last part that may be unfinished
+ *  — «327-» (to the end) or «327-3» (backwards) — is held back. */
+export function readRanges(text: string, count: number, typing = false): { pages: number[]; bad: string[]; held: boolean } {
+  const pages: number[] = []; const bad: string[] = [];
+  const norm = normRanges(text); const parts = norm.split(/[,\s]+/).filter(Boolean);
+  let held = false;
+  parts.forEach((part, k) => {
+    const m = part.match(/^(\d*)-(\d*)$/);
+    if (m && (m[1] || m[2])) {
       const a = m[1] ? +m[1] : 1, b = m[2] ? +m[2] : count;
+      if (typing && k === parts.length - 1 && /[\d-]$/.test(norm) && (!m[2] || a > b)) { held = true; return; }
       const [lo, hi] = [Math.max(1, Math.min(a, b)), Math.min(count, Math.max(a, b))];
+      if (lo > hi) { bad.push(part); return; }
       const seq: number[] = []; for (let p = lo; p <= hi; p++) seq.push(p - 1);
-      out.push(...(a > b ? seq.reverse() : seq));
-    } else if (/^\d+$/.test(part)) { const p = +part; if (p >= 1 && p <= count) out.push(p - 1); }
-  }
-  return out;
+      pages.push(...(a > b ? seq.reverse() : seq));
+    } else if (/^\d+$/.test(part)) { const p = +part; if (p >= 1 && p <= count) pages.push(p - 1); else bad.push(part); }
+    else if (part !== '-') bad.push(part);
+  });
+  return { pages, bad, held };
 }
+export const parseRanges = (text: string, count: number): number[] => readRanges(text, count).pages;
+/** The parts of typed page numbers that could not be read (or name no page). */
+export const rangeProblems = (text: string, count: number): string[] => readRanges(text, count).bad;
 
 /** The reader's ink drawn into the pages themselves (points are fractions of the page as shown, so a page's
  *  /Rotate is undone first). */

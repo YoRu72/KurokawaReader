@@ -90,13 +90,19 @@ async fn text_now(url: &str, accept: Option<&str>) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&b).into_owned())
 }
 
-/// `url` fetched into `part` (a `.part` file, removed first unless `keep` says it is this address's to resume).
+/// `url` fetched into `part` (a `.part` file, kept from an earlier try at the same address — `<part>.src` names it —
+/// and taken up where it stopped; else removed first). Left in place when the tries run out or on a cancel, so the next
+/// fetch resumes it; the caller checks the SHA-256 and removes it on a mismatch.
 /// `on_progress(done, total)` after each piece; `cancel` checked between pieces → Err("cancelled").
 pub async fn fetch<F: FnMut(u64, u64)>(url: &str, part: &Path, cancel: &AtomicBool, mut on_progress: F) -> Result<Fetched, String> {
     if let Some(d) = part.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    let _ = std::fs::remove_file(part);
+    let src = PathBuf::from(format!("{}.src", part.to_string_lossy()));
+    if std::fs::read_to_string(&src).ok().as_deref() != Some(url) {
+        let _ = std::fs::remove_file(part);
+        std::fs::write(&src, url).map_err(|e| e.to_string())?;
+    }
     let client = net::client()?;
     let mut last_error = String::new();
     // (The digest as the bytes come; after a resume the file is read whole again.)
@@ -128,6 +134,7 @@ pub async fn fetch<F: FnMut(u64, u64)>(url: &str, part: &Path, cancel: &AtomicBo
                 let m = format!("HTTP {}", s);
                 if vt::final_error(&m) {
                     let _ = std::fs::remove_file(part);
+                    let _ = std::fs::remove_file(&src);
                     return Err(m);
                 }
                 last_error = m;
@@ -136,6 +143,7 @@ pub async fn fetch<F: FnMut(u64, u64)>(url: &str, part: &Path, cancel: &AtomicBo
             logic::Resume::Done => {
                 // (416 «nothing more»: what is kept is whole.)
                 let sha = sha256_file(part)?;
+                let _ = std::fs::remove_file(&src);
                 return Ok(Fetched { path: part.to_path_buf(), size: have, sha256: sha });
             }
             logic::Resume::Append => {
@@ -153,8 +161,6 @@ pub async fn fetch<F: FnMut(u64, u64)>(url: &str, part: &Path, cancel: &AtomicBo
         let mut broke = false;
         loop {
             if cancel.load(Ordering::SeqCst) {
-                drop(out);
-                let _ = std::fs::remove_file(part);
                 return Err("cancelled".to_string());
             }
             match resp.chunk().await {
@@ -187,8 +193,8 @@ pub async fn fetch<F: FnMut(u64, u64)>(url: &str, part: &Path, cancel: &AtomicBo
             Some(h) => util::hex(h.finalize().as_slice()),
             None => sha256_file(part)?,
         };
+        let _ = std::fs::remove_file(&src);
         return Ok(Fetched { path: part.to_path_buf(), size: got, sha256: sha });
     }
-    let _ = std::fs::remove_file(part);
     Err(if last_error.is_empty() { "download failed".to_string() } else { last_error })
 }

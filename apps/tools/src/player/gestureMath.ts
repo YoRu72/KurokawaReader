@@ -80,3 +80,55 @@ export const volumeLabel = (v: Vol): { pct: number; steps: string; boost: number
 export const brightnessStart = (windowLevel: number, systemLevel: number): number => (windowLevel >= 0 ? windowLevel : systemLevel >= 0 ? systemLevel : 0.5);
 /** The window's brightness during a vertical drag (0…1). */
 export const brightnessDrag = (start: number, startY: number, y: number): number => Math.max(0, Math.min(1, start + (startY - y) * SENS));
+
+/** A still touch becomes a long press after this long, if it stayed within this many pixels of where it began. */
+export const LONG_PRESS_MS = 500, LONG_PRESS_STILL_PX = 10;
+/** The held speed is reached, and given back on release, in this many steps this far apart (no audio-filter stutter). */
+export const RAMP_STEPS = 5, RAMP_STEP_MS = 16;
+/** The speeds a sideways swipe moves through while held; it counts once the finger is this far from where it held. */
+export const SPEED_PRESETS = [0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4] as const;
+export const PRESET_SWIPE_PX = 10;
+/** The speeds of a ramp from one speed to another, the last one exactly the target. */
+export const rampSteps = (from: number, to: number): number[] => Array.from({ length: RAMP_STEPS }, (_, i) => (i === RAMP_STEPS - 1 ? to : from + ((to - from) * (i + 1)) / RAMP_STEPS));
+/** The held speed after a sideways swipe of `dx` on a screen `width` wide: the whole width moves 9 × 3.5 presets from
+ *  the held one (1× when it is not a preset); before the swipe counts, the held speed. */
+export function presetSpeed(held: number, dx: number, width: number): number {
+  if (Math.abs(dx) < PRESET_SWIPE_PX || !(width > 0)) return held;
+  const n = SPEED_PRESETS.length; let i0 = SPEED_PRESETS.findIndex((s) => Math.abs(s - held) < 0.01); if (i0 < 0) i0 = 3;
+  return SPEED_PRESETS[Math.max(0, Math.min(n - 1, i0 + Math.trunc((dx / width) * (n - 1) * 3.5)))];
+}
+/** Two fingers become a pinch once they have settled this long and their distance changed by more than this. */
+export const PINCH_SETTLE_MS = 40, PINCH_START_PX = 5;
+/** The zoom as a power of two (0 = as it is): each frame adds ln(distance ratio) × 1.2, held in −1…3. */
+export const pinchZoom = (z: number, d: number, prev: number): number => (prev > 0 && d > 0 ? Math.max(-1, Math.min(3, z + Math.log(d / prev) * 1.2)) : z);
+/** A sideways swipe that starts in the top or bottom quarter of the picture, a subtitle on, goes from line to line once
+ *  it is this long: to the right the line before, to the left the next one. */
+export const SUB_SEEK_ZONE = 0.25, SUB_SEEK_PX = 50;
+export const inSubSeekZone = (y: number, h: number): boolean => y < h * SUB_SEEK_ZONE || y > h - h * SUB_SEEK_ZONE;
+
+// ---- (A9) the held speed locked; four fingers; the subtitles mpv draws moved and sized by touch
+/** While the speed is held: a swipe up this far keeps it after the finger lifts, down this far lets it go; «Swipe up to
+ *  lock» shows after 2 s of holding, the first few times only. */
+export const SPEED_LOCK_PX = 60, LOCK_HINT_AFTER_MS = 2000, LOCK_HINTS = 3;
+/** The lock's turn for a vertical move while held: 'lock', 'unlock' or nothing. */
+export const lockTurn = (dy: number, locked: boolean): 'lock' | 'unlock' | null => (!locked && dy < -SPEED_LOCK_PX ? 'lock' : locked && dy > SPEED_LOCK_PX ? 'unlock' : null);
+/** Four fingers down together and lifted without moving (each within this many px): the More menu. */
+export const FOUR_TAP_SLOP = 16, FOUR_TAP_MS = 500;
+/** mpv's subtitle box as the touch finds it (another player's estimate): `pos` sub-pos 0–150, `scale` sub-scale,
+ *  `lines` the lines on screen (sub-text), the picture's top and height on the stage. The box's bottom is where mpv puts
+ *  the line's bottom ((height − 12/720 of it) × place / 100), each line 55 units tall at 720 (sub-font-size) times the
+ *  scale, and 34 units of room around it so a finger finds it. */
+export interface SubGeo { pos: number; scale: number; lines: number; vrT: number; vrH: number }
+export function subBox(g: SubGeo): { top: number; bottom: number } | null {
+  if (!(g.lines > 0) || !(g.vrH > 0)) return null; const u = g.vrH / 720;
+  const bottom = g.vrT + (g.vrH - 12 * u) * Math.min(150, Math.max(0, g.pos)) / 100; const tall = g.lines * 55 * Math.max(0.1, g.scale) * u * 1.15;
+  return { top: bottom - tall - 34 * u, bottom: bottom + 34 * u };
+}
+/** The lines in mpv's sub-text (its ASS tags left out; an empty one none). */
+export const subLines = (text: string | null | undefined): number => (text ?? '').replace(/\{[^}]*\}/g, '').split(/\n|\\N/).filter((l) => l.trim()).length;
+/** A drag claims the subtitle unless it runs sideways: |dx| × 2.75 under |dy| × 2 (another player's claim ratio). */
+export const SUB_CLAIM = 2.75;
+/** The place after a drag of `dy` px on a picture `vrH` tall: mpv's 0–150, whole numbers. */
+export const subDragPos = (p0: number, dy: number, vrH: number): number => Math.max(0, Math.min(150, Math.round(p0 + (dy / Math.max(1, vrH)) * 100)));
+/** The size after a pinch from `d0` to `d` px (a base under 8 px ignored): 40–250 % in steps of 5. */
+export const subPinchSize = (s0: number, d: number, d0: number): number => (d0 < 8 ? s0 : Math.max(40, Math.min(250, Math.round((s0 * d) / d0 / 5) * 5)));

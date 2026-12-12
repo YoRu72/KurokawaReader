@@ -16,7 +16,7 @@ import { SCENE_GROUPS, MIX_GROUPS, sceneEntry, type SceneGroup } from '../theme/
 import '../theme/palettes';
 
 const row = (label: string, control: Node, hint?: string) => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control);
-const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: string) => { const c = h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }); return h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), c); };
+const toggle = (label: string, on: boolean, set: (v: boolean) => void, hint?: string) => { const c = h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }); return h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), c); };
 // (Olive, gold and sand are yellow or amber: no longer offered — still shown while one is the accent in use, so it can
 //  be seen and changed.)
 const ACCENTS: Accent[] = ['graphite', 'mono', 'teal', 'aqua', 'mint', 'coral', 'rose', 'violet'];
@@ -40,6 +40,10 @@ function useTheme(id: string, own: boolean): void {
   const accent: Accent = takeOwn ? 'theme' : cur.accent === 'theme' ? (cur.accentPrev ?? 'graphite') : cur.accent;
   updateSettings({ theme: id, themeChosen: true, accent, accentPrev: takeOwn && cur.accent !== 'theme' ? cur.accent : cur.accentPrev });
   reloadThemePictures();
+  // (A theme that came as a file with its interface font pair — Harbor's «font:» — brings the pair; a font of the
+  // reader's own, when one is chosen, stays over it.)
+  const pair = next.custom ? next.font : undefined;
+  if (pair) void import('../theme/uiFont').then((m) => { if (m.UI_PAIRS.some((p) => p.id === pair) && getSettings().theme === id) updateSettings({ uiFontPair: pair === 'default' ? undefined : pair }); });
 }
 /** A file chosen by the reader (null when the chooser was closed). */
 function pickFile(accept: string): Promise<Blob | null> {
@@ -72,9 +76,11 @@ export function editorDeps(rerender: () => void): EditorDeps {
     keys: (handler) => undoScope(handler),
     // (A computer's backgrounds, for the theme's colours per background.)
     backgrounds: { current: () => { const b = getSettings().animBg; return pc() && b && b !== 'off' ? b : null; }, name: bgName },
+    // (A theme passed on as a file carries the interface's font pair — its name only.)
+    uiFont: () => getSettings().uiFontPair ?? 'default',
   };
 }
-const RESET_KEYS = ['theme', 'themeChosen', 'glassBlur', 'amoled', 'accent', 'accentCustom', 'accentPrev', 'darkTone', 'uiMode', 'uiScale', 'glassRail', 'menuStyle', 'glassBattery', 'themeKeepColours', 'animBg', 'animBgLevel', 'animBgWhere', 'animBgTint', 'animBgReact'] as const;
+const RESET_KEYS = ['theme', 'themeChosen', 'glassBlur', 'amoled', 'accent', 'accentCustom', 'accentPrev', 'darkTone', 'uiMode', 'uiScale', 'glassRail', 'menuStyle', 'glassBattery', 'themeKeepColours', 'animBg', 'animBgLevel', 'animBgWhere', 'animBgTint', 'animBgReact', 'uiFontPair', 'uiFontOwn'] as const;
 type AnimPref = NonNullable<Settings['animBg']>; type AnimLevel = NonNullable<Settings['animBgLevel']>;
 /** «Your pictures and videos» chosen in the row while none of them is the background yet: the library shown. */
 let libShown = false;
@@ -234,6 +240,13 @@ function themePreviewRow(): HTMLElement {
       h('div', { class: 'tp-row' }, h('span', { class: 'btn primary small tp-btn' }, icon('play'), t('play')), h('span', { class: 'chip small on tp-chip' }, t('themePreviewChip')), h('label', { class: 'tp-switch switch-row' }, sw)),
       h('div', { class: 'task-bar tp-bar' }, h('i', { style: { width: '62%' } }))));
 }
+/** «Interface font»: the font pairs and the reader's own fonts (views/uiFontGrid.ts, loaded when opened). */
+function uiFontRow(): HTMLElement {
+  const label = h('span', { class: 'pick-label', dir: 'auto' }); const grid = () => import('./uiFontGrid');
+  const paint = () => void grid().then((m) => { label.textContent = m.uiFontNow(); }); paint();
+  const r = row(t('uifRow'), h('button', { type: 'button', class: 'pick-btn', 'data-row': 'uifont', 'aria-haspopup': 'dialog', onclick: () => void grid().then((m) => m.openUiFontSheet(paint)) }, label, icon('chevronDown')), t('uifRowHint'));
+  r.dataset.keys = t('uifKeys'); return r;
+}
 export function appearanceCard(rerender: () => void): HTMLElement {
   const s = getSettings(); const def = themeById(s.theme);
   const pc = document.documentElement.classList.contains('pc');
@@ -280,13 +293,14 @@ export function appearanceCard(rerender: () => void): HTMLElement {
     ...(pc ? animRows(rerender) : []),
     def.force ? row(t('uiMode'), h('span', { class: 'src' }, t(def.force === 'dark' ? 'themeDarkOnly' : 'themeLightOnly'))) : row(t('uiMode'), pickButton(t('uiMode'), [['system', t('uiSystem')], ['light', t('uiLight')], ['dark', t('uiDark')]], s.uiMode, (v) => { updateSettings({ uiMode: v as UiMode }); rerender(); }, t('close')), t('uiModeHint')),
     // («AMOLED black»: a phone's and a computer's; over the dark tone, which it makes needless while on.)
-    def.force === 'light' ? null : h('label', { class: 'row switch-row amoled-row' }, h('span', null, t('amoledBlack'), h('small', { class: 'src' }, t('amoledBlackHint'))), h('input', { type: 'checkbox', class: 'amoled-switch', checked: !!s.amoled, onchange: (e: Event) => { updateSettings({ amoled: (e.target as HTMLInputElement).checked || undefined }); rerender(); } })),
+    def.force === 'light' ? null : h('label', { class: 'row switch-row amoled-row' }, h('span', null, t('amoledBlack'), h('small', { class: 'src' }, t('amoledBlackHint'))), h('input', { type: 'checkbox', role: 'switch', class: 'amoled-switch', checked: !!s.amoled, onchange: (e: Event) => { updateSettings({ amoled: (e.target as HTMLInputElement).checked || undefined }); rerender(); } })),
     followsTone && !s.amoled ? row(t('darkTone'), pickButton(t('darkTone'), [['default', t('darkToneDefault')], ['grey', t('darkToneGrey')], ['black', t('darkToneBlack')]], s.darkTone, (v) => { updateSettings({ darkTone: v as DarkTone }); rerender(); }, t('close'))) : null,
     row(t('accent'), swatches, ownColours ? t('accentThemeHint') : undefined),
+    uiFontRow(),
     themePreviewRow(),
     h('div', { class: 'row' }, h('span', null, t('appearanceReset'), h('small', { class: 'src' }, t('appearanceResetHint'))), h('button', { type: 'button', class: 'btn text small', onclick: () => {
       const cur = getSettings(); const before = Object.fromEntries(RESET_KEYS.map((k) => [k, cur[k]])) as Partial<Settings>;
-      updateSettings({ theme: DEFAULT_THEME, themeChosen: undefined, glassBlur: 'auto', amoled: undefined, accent: 'graphite', accentCustom: '#7fb8ff', accentPrev: undefined, darkTone: 'default', uiMode: 'system', uiScale: 100, glassRail: undefined, menuStyle: undefined, glassBattery: undefined, themeKeepColours: undefined, animBg: undefined, animBgLevel: undefined, animBgWhere: undefined, animBgTint: undefined, animBgReact: undefined }); reloadThemePictures(); rerender();
+      updateSettings({ theme: DEFAULT_THEME, themeChosen: undefined, glassBlur: 'auto', amoled: undefined, accent: 'graphite', accentCustom: '#7fb8ff', accentPrev: undefined, darkTone: 'default', uiMode: 'system', uiScale: 100, glassRail: undefined, menuStyle: undefined, glassBattery: undefined, themeKeepColours: undefined, animBg: undefined, animBgLevel: undefined, animBgWhere: undefined, animBgTint: undefined, animBgReact: undefined, uiFontPair: undefined, uiFontOwn: undefined }); reloadThemePictures(); rerender();
       toast(t('appearanceResetDone'), 'info', 6000, { label: t('undo'), run: () => { updateSettings(before); reloadThemePictures(); rerender(); } });
     } }, icon('refresh'), t('appearanceReset'))),
     def.by ? h('div', { class: 'row theme-credit' }, h('span', null, t('themeBy', { who: def.by }), h('small', { class: 'src' }, t('themeLicence'))), h('button', { type: 'button', class: 'btn text small', onclick: () => void import('./licences').then((m) => m.licencesSheet()) }, icon('info'), t('licenses'))) : null);

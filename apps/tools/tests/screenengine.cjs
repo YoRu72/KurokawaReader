@@ -26,14 +26,14 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
       const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
     }, o);
-    await p.goto(base + '#/settings'); await p.waitForSelector('.settings-body > .card'); await p.waitForTimeout(600);
+    await p.goto(base + '#/settings'); await p.waitForSelector('.settings-body > .card', { state: 'attached' }); await p.waitForTimeout(600);
     return { p, ctx };
   };
 
   // A phone with the core: the row, Classic by default.
   let { p, ctx } = await open({ kind: 'phone', core: '0.3.0' });
   check('phone with the core: «Advanced» is there', !!(await p.$('#advanced')));
-  if (await p.$('#advanced.collapsed')) await p.click('#advanced h3');
+  if (await p.$('#advanced') && !/advanced$/.test(await p.evaluate(() => location.hash))) { await p.evaluate(() => { location.hash = '#/settings/advanced'; }); await p.waitForSelector('#advanced:not([hidden])'); await p.waitForTimeout(300); }
   const txt = await p.$eval('#advanced', (e) => e.textContent);
   check('it names the screen translator engine, Classic chosen by default', /Screen translator engine/.test(txt) && /Classic/.test(await p.$eval('#advanced .screen-engine-row button', (e) => e.textContent)), txt);
   check('the engine in use and the count handed back', /in use: Classic · handed back to Classic: 3/.test(txt), txt);
@@ -47,7 +47,7 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   await ctx.close();
   // The same phone in Arabic.
   ({ p, ctx } = await open({ kind: 'phone', core: '0.3.0', lang: 'ar' }));
-  if (await p.$('#advanced.collapsed')) await p.click('#advanced h3');
+  if (await p.$('#advanced') && !/advanced$/.test(await p.evaluate(() => location.hash))) { await p.evaluate(() => { location.hash = '#/settings/advanced'; }); await p.waitForSelector('#advanced:not([hidden])'); await p.waitForTimeout(300); }
   const ar = await p.$eval('#advanced', (e) => e.textContent);
   check('Arabic: the row in Arabic, the count as «العدد»', /محرّك مترجم الشاشة/.test(ar) && /الكلاسيكيّ، العدد: ٣|الكلاسيكيّ، العدد: 3/.test(ar), ar);
   await ctx.close();

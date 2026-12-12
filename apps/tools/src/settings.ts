@@ -35,6 +35,12 @@ export interface Settings {
   glassBattery?: boolean; glassRail?: boolean;
   /** A computer: the menu as the side panel with names ('panel', the default) or a slim floating rail of icons ('rail'). */
   menuStyle?: 'panel' | 'rail';
+  /** The interface's font pair (theme/uiFont.ts; unset: the app's own Inter and Sultan) and a font of the reader's own
+   *  over it (a family of the app's fonts). */
+  uiFontPair?: string; uiFontOwn?: string;
+  /** The font one's own AniList profile page is shown in, in this app (views/aniProfileFont.ts): a Google Fonts family;
+   *  unset: the app's font. */
+  profileFont?: string;
   /** A computer: the animated background (theme/animbg.ts) — off unless chosen —, how much it moves, and the seed its
    *  shapes and places come from (fixed: the same background each start). */
   animBg?: 'off' | 'match' | 'drift' | 'flow' | `scene:${string}`; animBgLevel?: 'full' | 'reduced' | 'still'; animBgSeed?: number;
@@ -146,8 +152,6 @@ export interface Settings {
   /** Auto-find (the player's «Find subtitles automatically», kept in its preferences): the installed sources switched
    *  off for it (add-on ids), whether only the languages above may be applied (default on), Wi-Fi only on a phone (default on). */
   subAutoOff?: string[]; subAutoOnly?: boolean; subAutoWifi?: boolean;
-  /** Settings shown as one list, or with a bar of tabs above: all, the app's own, each add-on's. */
-  settingsLayout: 'tabs' | 'list';
   /** The Videos tab (the Player add-on's library: the phone's videos, the recent ones, media servers). */
   videosTab?: boolean;
   /** Media servers (a media server, WebDAV) the library browses. */
@@ -185,7 +189,7 @@ export interface Settings {
   net?: Partial<import('./downloads/net').NetPrefs>;
   miniAuto?: boolean;
   /** A folder of fonts for styled subtitles (the Player add-on). */
-  playerFontsDir?: string; /** A phone: the font folder chosen with the system picker (its tree address, its name, the copy kept for the player at most this many MB). */ playerFontsTree?: string; playerFontsName?: string; playerFontsCapMb?: number; /** A computer's installed fonts used for styled subtitles (on unless turned off). */ playerSystemFonts?: boolean; /** Slow mode on: the limits it replaced, put back when it is turned off. */ slowMode?: { prev?: { down: number; up: number } }; /** Finished entries cleared from the list after this many days (0: never; the files stay). */ dlAutoClean?: number; /** When downloads may run (Wi-Fi only, not on a low battery) and the computer's side (kept awake, when all are done). */ power?: import('./downloads/power').Power; /** The player's engine on Android: mpv (when its pack is here; the default) or the web view's own. */ playerEngine?: 'auto' | 'mpv' | 'web'; /** Android: a source that fails on one engine is tried once on the other (on unless turned off). */ engineSwitchOnError?: boolean; /** A computer: the outside mpv, when one is found, when the in-app player cannot play a source (on unless turned off). */ recoverExternal?: boolean; /** mpv's buffering (src/player/buffer.ts), clamped per platform when read. */ playerBuffer?: Partial<import('./player/buffer').BufferPrefs>; /** Skip segments (src/player/skipPrefs.ts): the buttons, auto-skip per kind (all off), the shared skip-times source (on; an empty address is its built-in one). */ playerSkip?: { buttons?: boolean; auto?: Partial<Record<import('./player/segments').SkipKind, boolean>>; /** The shared skip-times source asked (on unless turned off). */ shared?: boolean; /** An address of one's own (unset or '': the built-in one). */ base?: string; /** Intros and credits found by sound in a local series (on a computer on, on a phone off, unless set). */ sound?: boolean }; /** A quiet overlay after 5 s paused (on unless turned off). */ playerPauseOverlay?: boolean; /** The system's media controls and a keyboard's media keys (on unless turned off). */ playerMediaKeys?: boolean; /** The next-episode card's timing and «Still watching?» (src/player/nextRules.ts). */ playerNext?: Partial<import('./player/nextRules').NextPrefs>;
+  playerFontsDir?: string; /** A phone: the font folder chosen with the system picker (its tree address, its name, the copy kept for the player at most this many MB). */ playerFontsTree?: string; playerFontsName?: string; playerFontsCapMb?: number; /** A computer's installed fonts used for styled subtitles (on unless turned off). */ playerSystemFonts?: boolean; /** Online fonts (src/player/fontNet): fetching a subtitle's missing fonts (on unless turned off), the sources' order and on/off (unset: all, built-in order), Wi-Fi only on a phone (off), trial and commercial fonts skipped (on), similar open fonts for faces on no open source (on). */ onlineFonts?: { enabled?: boolean; sources?: { id: string; on: boolean }[]; wifiOnly?: boolean; twins?: boolean; keep?: boolean }; /** Slow mode on: the limits it replaced, put back when it is turned off. */ slowMode?: { prev?: { down: number; up: number } }; /** Finished entries cleared from the list after this many days (0: never; the files stay). */ dlAutoClean?: number; /** When downloads may run (Wi-Fi only, not on a low battery) and the computer's side (kept awake, when all are done). */ power?: import('./downloads/power').Power; /** mpv's buffering (src/player/buffer.ts), clamped per platform when read. */ playerBuffer?: Partial<import('./player/buffer').BufferPrefs>; /** Skip segments (src/player/skipPrefs.ts): the buttons, auto-skip per kind (all off), the shared skip-times source (on; an empty address is its built-in one). */ playerSkip?: { buttons?: boolean; auto?: Partial<Record<import('./player/segments').SkipKind, boolean>>; /** The shared skip-times source asked (on unless turned off). */ shared?: boolean; /** An address of one's own (unset or '': the built-in one). */ base?: string; /** Intros and credits found by sound in a local series (on a computer on, on a phone off, unless set). */ sound?: boolean }; /** A quiet overlay after 5 s paused (on unless turned off). */ playerPauseOverlay?: boolean; /** The system's media controls and a keyboard's media keys (on unless turned off). */ playerMediaKeys?: boolean; /** The next-episode card's timing and «Still watching?» (src/player/nextRules.ts). */ playerNext?: Partial<import('./player/nextRules').NextPrefs>;
   /** More folders for the anime library. */
   animeLibraryDirs?: string[];
   /** another app's «hide spoilers»: episodes past the one you are on keep their titles and pictures hidden. */
@@ -208,6 +212,10 @@ export interface Settings {
   episodeCache?: { mode: 'keep' | 'watched' | 'days'; days: number };
   /** another app's review of the picks before a range is added. */
   animeReview?: boolean;
+  /** Download season: the release groups typed in order of preference (any spelling; the smart pick tries them first). */
+  seasonGroups?: string[];
+  /** Download season: the groups taken a season or episodes from (or picked by hand) there, and when (a small bonus next time; at most 20). */
+  seasonLearned?: Record<string, number>;
   /** The TV & Movies add-on: the stream service's options, and the series followed. */
   tv?: Partial<import('./tv/torrentio').TvPrefs>;
   tvFollows?: import('./tv/library').Follow[];
@@ -255,7 +263,7 @@ const DEFAULTS: Settings = {
   aria2: { url: 'http://127.0.0.1:6800/jsonrpc', secret: '', use: false },
   autoUpdateCheck: true, updateChannel: 'stable', notifyDone: true, notifyFailed: true, incognito: false, addons: [], addonSettings: {},
   anilistClientId: '', anilistPending: {}, anilistAutoProgress: true, animeRepos: [], animeAuto: [], animeQuality: '1080', animeAdult: false, animeTitleLang: 'preferred',
-  subLangs: [], settingsLayout: 'tabs', autoUnpackSubs: true, autoUnpackAll: false, debridDefault: false, debridTransfers: [],
+  subLangs: [], autoUnpackSubs: true, autoUnpackAll: false, debridDefault: false, debridTransfers: [],
   categories: [], useCategoryFolders: false, sort: 'added', clipboardWatch: false, torrent: { dht: true, lsd: true, upnp: true, natpmp: true, enc: 'enabled', seedRatio: 0, seedMinutes: 0 }, doh: 'off', secureScreen: false, playerWith: 'ask', archiveKeepFree: -1, archiveVerifyFirst: true, archiveCloseWhenDone: true, videoQuality: 'best', videoContainer: 'mp4', videoEmbedThumb: true, videoSponsor: false, schedule: { enabled: false, start: '01:00', stop: '07:00', days: [] },
   titleBarKind: 'own', titleBarClear: false, titleBarName: true,
 };
@@ -347,6 +355,9 @@ async function picturesOf(def: ThemeDef, own: string[]): Promise<Record<string, 
   return out;
 }
 const isPcNow = () => typeof document !== 'undefined' && document.documentElement.classList.contains('pc');
+// (Handed in by main.ts, so this module — read by nearly every other — never reaches the font files itself.)
+let uiFontModule: (() => Promise<typeof import('./theme/uiFont')>) | null = null;
+export function setUiFontModule(load: typeof uiFontModule): void { uiFontModule = load; }
 export function applyChrome(s: Settings = current): void {
   const wantLight = s.uiMode === 'light' ? true : s.uiMode === 'dark' ? false : !!mql?.matches;
   const html = document.documentElement;
@@ -369,6 +380,8 @@ export function applyChrome(s: Settings = current): void {
   if (s.glassRail === false) html.dataset.railGlass = 'off'; else delete html.dataset.railGlass;
   // (The menu's style: read by the CSS only on a computer — html.pc[data-menu='rail'], styles/pclayout.css.)
   html.dataset.menu = s.menuStyle === 'rail' ? 'rail' : 'panel';
+  // (The interface's font: its module only when one is chosen, or to give the app's own back.)
+  if (uiFontModule && (s.uiFontPair || s.uiFontOwn || html.dataset.uiFont)) void uiFontModule().then((m) => m.applyUiFont(s.uiFontPair, s.uiFontOwn));
   const roles = ['--md-primary', '--md-on-primary', '--md-primary-container', '--md-on-primary-container', '--md-secondary-container', '--md-on-secondary-container', '--md-tertiary-container', '--md-on-tertiary-container'];
   if (s.accent === 'custom') applyCustomAccent(html, s.accentCustom, light); else if (!useThemeColours) roles.forEach((k) => html.style.removeProperty(k));
   // (A theme's own colours while one background is shown — a computer's — over the accent.)

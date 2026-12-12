@@ -142,7 +142,8 @@ export function settingsView(): HTMLElement {
       site('Google Fonts', 'https://fonts.google.com/'),
       site('Font Squirrel', 'https://www.fontsquirrel.com/'),
       site('Fontsource', 'https://fontsource.org/'),
-      site('Amiri · Scheherazade · Noto Naskh (GitHub)', 'https://github.com/aliftype/amiri/releases')));
+      site('Scheherazade New (SIL)', 'https://software.sil.org/scheherazade/'),
+      site('Noto Naskh Arabic', 'https://fonts.google.com/noto/specimen/Noto+Naskh+Arabic')));
   }
 
   async function systemFontsSheet() {

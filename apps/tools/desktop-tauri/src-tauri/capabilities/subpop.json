@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "subpop",
+  "description": "The player's subtitles window (src/subpop.rs, kt-subpop): the page on #/subpop listens for kt:subpopCue and is dragged by its body; the app's own kt_* commands need no permission. No file system, shell or network permissions.",
+  "windows": ["kt-subpop"],
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
+}

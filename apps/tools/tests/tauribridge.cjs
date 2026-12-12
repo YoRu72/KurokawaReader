@@ -39,7 +39,7 @@ const SLICE = ['retryEngine', 'add', 'pause', 'resume', 'remove', 'setFiles', 's
 const RENAMED = { titleBar: 'kt_title_bar' };
 // (The Tauri shell's own: no channel in the preload; the page uses them where they are.)
 const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel', ['o']], filesAnswer: ['kt_files_answer', ['o']],
-  updateDownload: ['kt_update_download', ['o']], updateInstall: ['kt_update_install', []], homeDir: ['kt_home_dir', []], filesRoots: ['kt_files_roots', []], filesStat: ['kt_files_stat', ['o']], filesMkdir: ['kt_files_mkdir', ['o']], filesRename: ['kt_files_rename', ['o']], videoJsRuntime: ['kt_video_js_runtime', []],
+  updateDownload: ['kt_update_download', ['o']], updateInstall: ['kt_update_install', []], homeDir: ['kt_home_dir', []], filesRoots: ['kt_files_roots', []], filesStat: ['kt_files_stat', ['o']], writeBytes: ['kt_write_bytes', ['o']], filesMkdir: ['kt_files_mkdir', ['o']], filesRename: ['kt_files_rename', ['o']], videoJsRuntime: ['kt_video_js_runtime', []],
   // (Tools 0.21: fast file search — filesearch.rs.)
   fileSearchStatus: ['kt_fsearch_status', []], fileSearch: ['kt_fsearch_query', ['o']], fileSearchAdd: ['kt_fsearch_add', ['o']], fileSearchRemove: ['kt_fsearch_remove', ['o']],
   fileSearchExclude: ['kt_fsearch_exclude', ['o']], fileSearchRebuild: ['kt_fsearch_rebuild', []], fileSearchForget: ['kt_fsearch_forget', []], fileSearchPause: ['kt_fsearch_pause', ['o']],
@@ -60,9 +60,24 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   // (Tools 0.24, Capture: the editor's clips — vtburn.rs; the app's own GIF encoder — vtgif.rs; the High-quality GIF add-on — vtgifpack.rs.)
   burn: ['kt_burn', ['o']], burnCancel: ['kt_burn_cancel', ['id']], burnEncoders: ['kt_burn_encoders', []],
   gif: ['kt_gif', ['o']], gifStills: ['kt_gif_stills', ['o']], gifCancel: ['kt_gif_cancel', ['id']],
-  gifAddon: ['kt_gif_addon', ['o']], gifAddonCancel: ['kt_gif_addon_cancel', ['id']], gifAddonStatus: ['kt_gif_addon_status', []] };
+  gifAddon: ['kt_gif_addon', ['o']], gifAddonCancel: ['kt_gif_addon_cancel', ['id']], gifAddonStatus: ['kt_gif_addon_status', []],
+  // (FONTNET-E: fetched fonts installed for this Windows account — fontinstall.rs.)
+  fontInstall: ['kt_font_install', ['o']], fontUninstall: ['kt_font_uninstall', ['o']], fontInstalled: ['kt_font_installed', ['o']],
+  // (FONTNET-G: a source's check page in a window of its own whose downloads the app picks up — fontwindow.rs.)
+  fontWindow: ['kt_font_window', ['o']], fontWindowFiles: ['kt_font_window_files', ['o']], fontWindowGo: ['kt_font_window_go', ['o']], fontWindowClear: ['kt_font_window_clear', ['o']],
+  // (PC mpv, Windows: mpvwin.rs — the Android plugin's mpv methods with the same objects, src/player/mpv.ts.)
+  mpvAvailable: ['kt_mpv_available', []], mpvOpen: ['kt_mpv_open', ['o']], mpvCommand: ['kt_mpv_command', ['o']], mpvFontRemove: ['kt_mpv_font_remove', ['name']], mpvSet: ['kt_mpv_set', ['o']], mpvGet: ['kt_mpv_get', ['o']],
+  mpvClose: ['kt_mpv_close', []], mpvTimeRate: ['kt_mpv_time_rate', ['o']], mpvShot: ['kt_mpv_shot', ['o']], mpvFrame: ['kt_mpv_frame', ['o']], mpvRect: ['kt_mpv_rect', ['o']], mpvBox: ['kt_mpv_box', ['o']], mpvStill: ['kt_mpv_still', ['o']], mpvBg: ['kt_mpv_bg', ['o']], mpvAudioDevices: ['kt_mpv_audio_devices', []], mpvLog: ['kt_mpv_log', []], mpvPipEnter: ['kt_mpv_pip_enter', ['o']], mpvPipExit: ['kt_mpv_pip_exit', ['o']], mpvPipFullscreen: ['kt_mpv_pip_fullscreen', []], mpvMonitors: ['kt_mpv_monitors', []], mpvWindowFront: ['kt_mpv_window_front', []],
+  // (A saved frame under the download folder, and shown in its folder: commands.rs kt_save_bytes / kt_reveal_path.)
+  saveBytes: ['kt_save_bytes', ['o']], revealPath: ['kt_reveal_path', ['p']],
+  // (The player's subtitles window: subpop.rs.)
+  subpopOpen: ['kt_subpop_open', []], subpopClose: ['kt_subpop_close', []], subpopPush: ['kt_subpop_push', ['cue']], subpopIsOpen: ['kt_subpop_is_open', []], subpopReady: ['kt_subpop_ready', []], subpopSize: ['kt_subpop_size', ['o']],
+  // (SVP: svp.rs.)
+  svpStatus: ['kt_svp_status', []], svpLaunch: ['kt_svp_launch', []], svpEnsureRunning: ['kt_svp_ensure_running', []], svpApply: ['kt_svp_apply', ['o']],
+  // (The music engine: mpvwin.rs → music.rs.)
+  musicPlay: ['kt_music_play', ['o']], musicCommand: ['kt_music_command', ['o']], musicStop: ['kt_music_stop', []] };
 // (The shell's own events: no channel in the preload.)
-const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell'];   // (onShell: DL1-C's tray actions, close note and question.)
+const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell', 'onMpv', 'onSubpopCue', 'onSubpopReady', 'onSubpopClosed', 'onMusic'];   // (onShell: DL1-C's tray actions, close note and question.)
 // (Preload methods the Tauri bridge has none of. Empty since Tools 0.21 P11 ported the safe-extraction engine —
 // archivePreflight, archiveShelf, archiveJob: extractcmds.rs over kt-core's extractjob.rs —; kept so a new Electron-only
 // call has to be named here.)
@@ -166,7 +181,7 @@ function loadBridge(boot) {
 
   // The shell's own methods: each one command, its object under «o».
   const ownSamples = { filesJob: { id: 'fj-1', op: 'move', paths: ['/a/x', '/a/D'], dest: '/b', conflict: 'ask' }, filesCancel: { id: 'fj-1' }, filesAnswer: { id: 'fj-1', answer: 'keepAll' },
-    updateDownload: { beta: false }, filesStat: { path: '/a/x' }, filesMkdir: { path: '/a/New' }, filesRename: { path: '/a/x', name: 'y' },
+    updateDownload: { beta: false }, filesStat: { path: '/a/x' }, writeBytes: { path: '/a/x.png', b64: 'AAEC' }, filesMkdir: { path: '/a/New' }, filesRename: { path: '/a/x', name: 'y' },
     fileSearch: { text: 'report ext:pdf', kinds: ['document'], sizeMin: 1024, sizeMax: 1048576, after: 1700000000000, before: 1800000000000, sort: 'date', desc: true, limit: 500 },
     fileSearchAdd: { path: '/a/Videos' }, fileSearchRemove: { path: '/a/Videos' }, fileSearchExclude: { root: '/a/Videos', path: '/a/Videos/old', remove: false }, fileSearchPause: { paused: true, pauseOnBattery: false },
     batteryRefresh: { key: 'hid:046D:C547:s:A1' }, batteryHistory: { key: 'hid:046D:C547:s:A1', range: 'week' }, batteryHistoryClear: { key: 'bt:{A}' }, batterySettings: { set: { names: { 'bt:{A}': 'Desk mouse' }, noQuery: ['hid:1'], background: true, startup: true, thresholds: { 'bt:{A}': 15 } } },
@@ -175,7 +190,13 @@ function loadBridge(boot) {
     batteryTeachStart: { id: 'hid:1234:5678:c:x|FF00:0001:1', seconds: 600, o: 'sheet-1a2b' }, batteryTeachClose: { o: 'sheet-1a2b' }, batteryTeachMark: { mark: 'full' }, batteryTeachSave: { level: 0, charging: 1, name: 'Desk pad', kind: 'controller' },
     burn: { id: 'c1-clip', src: '/v/a.mkv', segs: [{ from: 12.5, to: 40 }], out: '/v/a clip.mp4', subs: '/v/a.ass', encoder: 'libx264' }, burnCancel: 'c1-clip',
     gif: { id: 'g1', src: '/v/a.mkv', from: 12.5, to: 16, width: 480, fps: 15, out: '/v/a.gif' }, gifStills: { id: 'g2', frames: ['/t/1.png', '/t/2.png'], delay: 500, out: '/v/s.gif' }, gifCancel: 'g1',
-    gifAddon: { id: 'g3', kind: 'video', src: '/v/a.mkv', from: 12.5, to: 16, quality: 'balanced', loop: 0, out: '/v/b.gif' }, gifAddonCancel: 'g3' };
+    gifAddon: { id: 'g3', kind: 'video', src: '/v/a.mkv', from: 12.5, to: 16, quality: 'balanced', loop: 0, out: '/v/b.gif' }, gifAddonCancel: 'g3',
+    fontInstall: { files: [{ name: 'Alder.ttf', title: 'Alder Made Up', b64: 'AAEC' }] }, fontUninstall: { paths: ['C:\\f\\Alder.ttf'] }, fontInstalled: {},
+    fontWindow: { id: 'fw-1', url: 'https://fonts.example.invalid/face/a.htm', title: 'T', hosts: ['fonts.example.invalid'] }, fontWindowFiles: { id: 'fw-1' }, fontWindowGo: { id: 'fw-1', url: 'https://fonts.example.invalid/get/a.ttf' }, fontWindowClear: { id: 'fw-1' } ,
+    mpvOpen: { url: 'C:\\v\\a b.mkv', options: { paused: false, start: '12.5', slang: 'ara,ar', 'http-header-fields': 'Referer: https://h/' } }, mpvCommand: { args: ['seek', '12.500', 'absolute'] }, mpvFontRemove: 'Made Up (1).ttf', mpvSet: { name: 'volume', value: '80' },
+    mpvGet: { name: 'time-pos' }, mpvTimeRate: { ms: 1000 }, mpvShot: { name: 'Show 01 12.5s.png', subs: true }, mpvFrame: { subs: false, format: 'png' }, mpvPipEnter: { w: 1920, h: 1080 }, mpvPipExit: { show: true }, mpvBox: { left: 10, top: 60, width: 640, height: 360, clipLeft: 10, clipTop: 60, clipWidth: 640, clipHeight: 300, radius: 18, show: true, cssViewW: 1100, cssViewH: 740 }, mpvStill: { path: 'C:\\v\\a b.mkv', px: 240 }, mpvBg: { op: 'set', name: 'pause', value: 'yes' }, mpvRect: { cssLeft: 0, cssTop: 40, cssWidth: 1100, cssHeight: 619, cssViewW: 1100, cssViewH: 740 },
+    saveBytes: { dir: 'Screenshots/Frieren', name: 'Frieren 01 03.12.500.png', b64: 'AAEC' }, revealPath: '/d/Kurokawa/Screenshots/Frieren/Frieren 01 03.12.500.png',
+    subpopPush: { text: 'A line', lang: 'en', paused: false }, subpopSize: { big: true }, svpApply: { target: '48' }, musicPlay: { urls: ['C:\\m\\a.flac', 'C:\\m\\b.flac'], index: 1, volume: 80, replayGain: 'track' }, musicCommand: { op: 'seek', pos: 12.5 } };
   for (const [m, [cmd, ks]] of Object.entries(OWN)) {
     tCalls = []; await kt[m](ownSamples[m]);
     tCalls = tCalls.filter((c) => c.cmd !== 'kt_state');
@@ -281,6 +302,12 @@ function loadBridge(boot) {
 
   // Device battery: kt:battery to onBattery's callback until it is removed.
   {
+    // (PC mpv: kt:mpv to onMpv's callback until it is removed.)
+    const gotM = []; const offM = fresh.onMpv((x) => gotM.push(x)); await new Promise((ok) => setTimeout(ok, 5));
+    listeners['kt:mpv'][0]({ event: 'kt:mpv', payload: { prop: 'time-pos', value: 12.5 } }); offM();
+    for (const f of listeners['kt:mpv'] || []) f({ event: 'kt:mpv', payload: { event: 'end' } });
+    assert.deepEqual(JSON.parse(JSON.stringify(gotM)), [{ prop: 'time-pos', value: 12.5 }]);
+    assert.equal((listeners['kt:mpv'] || []).length, 0, 'kt:mpv unlistened');
     const got = []; const offB = fresh.onBattery((x) => got.push(x)); await new Promise((ok) => setTimeout(ok, 5));
     listeners['kt:battery'][0]({ event: 'kt:battery', payload: { now: 5, devices: [{ key: 'bt:{A}' }] } }); offB();
     for (const f of listeners['kt:battery'] || []) f({ event: 'kt:battery', payload: { now: 6, devices: [] } });
@@ -407,7 +434,7 @@ function loadBridge(boot) {
   // (A pretend disk for the P3 checks: files by path, folders implied by them; the jobs with the phone's rules, enough
   // for the script's checks — questions, apply-to-all, skip, into itself, pace + cancel, moves, deletes.)
   function fakeDisk() {
-    const files = new Map(); const fileSubs = []; const jobs = {}; const early = new Set(); const zips = new Map(); const arcSubs = [];
+    const files = new Map(); const fileSubs = []; const jobs = {}; const early = new Set(); const zips = new Map(); const arcSubs = []; const fontLists = {};
     // (A stored zip's names, from its central directory.)
     const zipNames = (raw) => { const b = Buffer.from(raw, 'latin1'); const e = b.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6])); if (e < 0) return []; const out = []; let p = b.readUInt32LE(e + 16); for (let k = 0; k < b.readUInt16LE(e + 10); k++) { const nl = b.readUInt16LE(p + 28); out.push(b.subarray(p + 46, p + 46 + nl).toString('utf8')); p += 46 + nl + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32); } return out; };
     const under = (d) => [...files.keys()].filter((k) => k.startsWith(d + '/'));
@@ -455,6 +482,10 @@ function loadBridge(boot) {
       archiveList: async (o) => { const z = zips.get(o.path) || zipNames(files.get(o.path) || '').map((n) => [n, '']); const evil = z.map((e) => e[0]).find((n) => n.startsWith('../')); return { format: 'zip', entries: z.map(([p, d]) => ({ path: p, size: Buffer.from(d, 'latin1').length, dir: false, mtime: Date.now() })), total: 0, encrypted: false, inPlaceOk: true, resumable: false, largest: 0, free: 5e9, ...(evil ? { unsafe: evil } : {}) }; },
       archiveExtract: async (o) => { const z = zips.get(o.path) || zipNames(files.get(o.path) || '').map((n) => [n, '']); const evil = z.map((e) => e[0]).find((n) => n.startsWith('../')); if (evil) throw new Error('unsafePath ' + evil); const want = (n) => !o.only || o.only.some((w) => n === w || (w.endsWith('/') && n.startsWith(w))); let n = 0; for (const [p, d] of z) if (want(p)) { files.set(o.dest + '/' + p, d); n++; } if (o.inPlace) { files.delete(o.path); zips.delete(o.path); } return { files: n, dest: o.dest }; },
       archiveTest: async (o) => ({ ok: true, files: (zips.get(o.path) || []).length, bad: [] }),
+      // (FONTNET-E: install for this account, the TEMP variant — the same bytes skipped, the app's own list removed.)
+      fontInstall: async (o) => { if (!o.test) throw new Error('windowsOnly'); const d = o.test + '/Fonts'; const mine = fontLists[o.test] = fontLists[o.test] || []; return { state: 'ok', files: o.files.map((f) => { const there = [...files.keys()].find((k) => k.startsWith(d + '/') && files.get(k) === f.b64); if (there) return { name: f.name, result: 'alreadyThere', path: there, reason: '' }; const p = d + '/' + f.name; files.set(p, f.b64); mine.push(p); return { name: f.name, result: 'installed', path: p, reason: '' }; }) }; },
+      fontInstalled: async (o) => ({ state: 'ok', fonts: (fontLists[o.test] || []).filter((p) => files.has(p)).map((p) => ({ path: p })) }),
+      fontUninstall: async (o) => { const mine = fontLists[o.test] || []; const out = mine.map((p) => { files.delete(p); return { name: base(p), result: 'removed', path: p, reason: '' }; }); fontLists[o.test] = []; return { state: 'ok', files: out }; },
       archiveExisting: async (o) => ({ existing: o.names.filter((n) => !n.startsWith('..') && files.has(o.dest + '/' + n)) }),
       onArchiveProgress: (cb) => { arcSubs.push(cb); return () => { const i = arcSubs.indexOf(cb); if (i >= 0) arcSubs.splice(i, 1); }; },
     };
@@ -472,6 +503,15 @@ function loadBridge(boot) {
       // (Stage P7: the pretend browser — its window, what it hands the app.)
       browse: async (o) => { desk.br = { url: o.url }; return true; }, onBrowser: (cb) => { desk.brSubs = [cb]; return () => { desk.brSubs = []; }; },
       captureUrl: (o) => new Promise((ok) => { desk.capture = { o, ok }; }), siteWindow: async (o) => /^https:\/\//.test(o.url),
+      // (FONTNET-G: the pretend font window — sent only to a host on its list; the self-test's font «downloaded» into its folder.)
+      fontWindow: (o) => new Promise((ok) => { desk.fw = desk.fw || {}; desk.fw[o.id] = { o, ok, open: true, files: [] }; }),
+      fontWindowFiles: async (o) => { const w = (desk.fw || {})[o.id]; return { open: !!(w && w.open), files: w ? w.files.slice() : [] }; },
+      fontWindowGo: async (o) => { const w = (desk.fw || {})[o.id]; let h = ''; try { h = new URL(o.url).host; } catch (e) { return false; } if (!w || !w.open || !w.o.hosts.includes(h)) return false;
+        if (/\/site\/font\.ttf$/.test(o.url)) { const b = '\x00\x01\x00\x00' + '\x00'.repeat(8) + ' kurokawa selftest font'; const p = `/tmp/fontwin/${o.id}/1-kt-selftest-font.ttf`; disk.files.set(p, b); w.files.push({ path: p, name: 'kt-selftest-font.ttf', bytes: b.length }); } return true; },
+      fontWindowClear: async (o) => { for (const k of [...disk.files.keys()]) if (k.startsWith(`/tmp/fontwin/${o.id}/`)) disk.files.delete(k); if (desk.fw) delete desk.fw[o.id]; return true; },
+      // (PC mpv: the CI runner's case — no libmpv-2.dll; the real methods' objects.)
+      mpvAvailable: async () => ({ available: false, reason: 'libmpv-2.dll not found' }), mpvOpen: async (o) => { if (!o || typeof o.url !== 'string' || typeof o.options !== 'object') throw new Error('bad open'); throw new Error('libmpv-2.dll not found'); },
+      mpvGet: async (o) => ({ value: o && typeof o.name === 'string' ? null : 'bad' }), mpvClose: async () => undefined,
     };
     const push = () => subs.forEach((f) => f(task ? [JSON.parse(JSON.stringify(task))] : []));
     const later = (f) => setTimeout(f, 5);
@@ -482,7 +522,7 @@ function loadBridge(boot) {
       writeTemp: async () => '/tmp/kt-selftest.txt', pathInfo: async () => ({ exists: true, dir: false, size: 3 }),
       readFile: async (p) => (disk.files.has(p) ? new Uint8Array(Buffer.from(disk.files.get(p), 'latin1')).buffer : p.endsWith('.txt') ? new Uint8Array([97, 98, 99]).buffer : new Uint8Array([0, 1, 2, 255]).buffer),
       writeTempBytes: async (o) => { if (/mega/.test(o.name)) { disk.files.set('/tmp/kt-selftest/' + o.name, Buffer.from(o.b64, 'base64').toString('latin1')); return '/tmp/kt-selftest/' + o.name; } return '/tmp/kt-selftest/kt-selftest.bin'; },
-      ...Object.fromEntries(['writeText', 'deletePath', 'archiveFree', 'fontDirs', 'fontIndex', 'megaDecrypt', 'filesJob', 'filesCancel', 'filesAnswer', 'onFilesJob', 'homeDir', 'filesRoots', 'filesStat', 'filesMkdir', 'filesRename', '__write', 'archiveCreate', 'archiveList', 'archiveExtract', 'archiveTest', 'archiveExisting', 'onArchiveProgress'].map((k) => [k, disk[k]])),
+      ...Object.fromEntries(['writeText', 'deletePath', 'archiveFree', 'fontDirs', 'fontIndex', 'megaDecrypt', 'filesJob', 'filesCancel', 'filesAnswer', 'onFilesJob', 'homeDir', 'filesRoots', 'filesStat', 'filesMkdir', 'filesRename', 'fontInstall', 'fontInstalled', 'fontUninstall', '__write', 'archiveCreate', 'archiveList', 'archiveExtract', 'archiveTest', 'archiveExisting', 'onArchiveProgress'].map((k) => [k, disk[k]])),
       hashFile: async (p) => (p.endsWith('.txt') ? { ...lib.ABC, size: 3 } : { sha256: cfg.bigSha256, size: cfg.bigSize }),
       removeFile: async (p) => { disk.files.delete(p); }, exists: async (ps) => ps.map((p) => disk.has(p) || p.includes('renamed')),
       // (Stage P8: the pretend resolver — the made-up name found while it is chosen —, the probe, the updater.)
@@ -534,7 +574,7 @@ function loadBridge(boot) {
     const deskAct = (o) => (o.act === 'closeAct' ? (D.prefs.keepRunning && trayShown() ? 'hide' : (o.moving || 0) > 0 ? 'ask' : 'quit') : o.act === 'state' ? { trayPossible: true, tray: trayShown(), keepRunning: D.prefs.keepRunning, shortcuts: true, single: true, progressApi: true, os: 'linux', bound: D.bound } : o.act === 'hotkey' ? (D.hk.forEach((f) => f({ mode: o.mode, text: '' })), true)
       : o.act === 'progress' ? true : o.act === 'awake' ? { awake: !!o.on, alive: !!o.on, how: 'systemd-inhibit' } : o.act === 'notify' ? true : o.act === 'windows' ? [{ label: 'main', visible: true, decorated: false }, ...(D.mini ? [{ label: 'mini', visible: true, decorated: false }] : [])]
       : o.act === 'second' ? (D.openLog.push(o.args[0], 'data:application/x-bittorrent;base64,ZDQ6aW5mb2Rl'), { ended: true, code: 0 }) : undefined);
-    const env = { openLog: () => D.openLog, sleep: () => new Promise((ok) => setTimeout(ok, 2)), invoke: (cmd, args) => { sent2.push({ cmd, args }); if (cmd === 'kt_selftest_desk') return Promise.resolve(deskAct(args.o)); if (cmd === 'kt_selftest_site') return Promise.resolve(siteAct(args.o)); if (cmd === 'kt_selftest_browse') return Promise.resolve(brAct(args.o)); return Promise.resolve(cmd === 'kt_boot_times' ? { paint: 180, ready: 420, now: 900, line: 'paint 180 ms · ready 420 ms', colourAtStart: true } : cmd === 'kt_selftest_icon' ? { png: kt2.__icon() ? 9 : null, ico: [], dir: '/c', last: { window: true }, setIcon: true } : cmd === 'kt_selftest_write' ? kt2.__write(args) : cmd === 'kt_selftest_updatedl' ? { size: cfg.largeSize, resumedFrom: 1048576, ok: true, refused: 'kt-update:checksum', removedWhenRefused: true, noChecksum: 'kt-update:nochecksum', kind: 'bare', file: null } : undefined); }, doc, now: () => Date.now() };
+    const env = { openLog: () => D.openLog, sleep: () => new Promise((ok) => setTimeout(ok, 2)), invoke: (cmd, args) => { sent2.push({ cmd, args }); if (cmd === 'kt_selftest_desk') return Promise.resolve(deskAct(args.o)); if (cmd === 'kt_selftest_site') return Promise.resolve(siteAct(args.o)); if (cmd === 'kt_selftest_fontwin') { const w = (D.fw || {})[args.o.id]; if (w && args.o.act === 'close') { w.open = false; w.ok({ files: w.files.slice() }); } return Promise.resolve(true); } if (cmd === 'kt_selftest_browse') return Promise.resolve(brAct(args.o)); return Promise.resolve(cmd === 'kt_boot_times' ? { paint: 180, ready: 420, now: 900, line: 'paint 180 ms · ready 420 ms', colourAtStart: true } : cmd === 'kt_selftest_icon' ? { png: kt2.__icon() ? 9 : null, ico: [], dir: '/c', last: { window: true }, setIcon: true } : cmd === 'kt_selftest_write' ? kt2.__write(args) : cmd === 'kt_selftest_updatedl' ? { size: cfg.largeSize, resumedFrom: 1048576, ok: true, refused: 'kt-update:checksum', removedWhenRefused: true, noChecksum: 'kt-update:nochecksum', kind: 'bare', file: null } : undefined); }, doc, now: () => Date.now() };
     { const inv0 = env.invoke; env.invoke = (cmd, args) => (cmd === 'kt_selftest_screen' ? (sent2.push({ cmd, args }), Promise.resolve().then(() => SCR.act(args.o))) : inv0(cmd, args)); env.pixels = SCR.pixels; }
     // (The hybrid — hybridtest.rs, notifier.rs, mediawatch.rs, cookiecarry.rs, packadopt.rs — as their rules answer: the
     // notice's click sent as kt:openTask, the probe naming /h/clip a video, a made-up cookie set, the stand-ins taken.)
@@ -568,8 +608,8 @@ function loadBridge(boot) {
     assert.equal(lib.verdict(res), bad ? 1 : 0);
     assert.ok(res.some((r) => r.name === 'remove' && r.ok) && res.some((r) => r.name === 'kt:tasks events' && r.ok));
     const p7 = res.filter((r) => /^archives:/.test(r.name));
-    const p6r = res.filter((r) => /^desktop:/.test(r.name));   // (12 since DL1-C: «closing the window follows «Keep running in the background»».)
-    assert.ok(p6r.length === 12 && p6r.every((r) => r.ok), 'the P6 checks against the pretend shell: ' + JSON.stringify(p6r.filter((r) => !r.ok)));
+    const p6r = res.filter((r) => /^desktop:/.test(r.name));   // (12 since DL1-C: «closing the window follows «Keep running in the background»»; 13 with FONTNET-G's font window; 14 with PC mpv's.)
+    assert.ok(p6r.length === 14 && p6r.some((r) => /font window/.test(r.name)) && p6r.some((r) => /mpvAvailable/.test(r.name)) && p6r.every((r) => r.ok), 'the P6 checks against the pretend shell: ' + JSON.stringify(p6r.filter((r) => !r.ok)));
     const p7b = res.filter((r) => /^browser:/.test(r.name));
     assert.ok(p7b.length === 7 && p7b.filter((r) => r.name !== 'browser: the app\'s requests carry the browser\'s cookies').every((r) => r.ok), 'the P7 browser checks against the pretend browser: ' + JSON.stringify(p7b.filter((r) => !r.ok)));
     assert.ok(sent2.filter((c) => c.cmd === 'kt_selftest_desk').every((c) => c.args && c.args.o && typeof c.args.o.act === 'string'), 'kt_selftest_desk takes its object under «o»');

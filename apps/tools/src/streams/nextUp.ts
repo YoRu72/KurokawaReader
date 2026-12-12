@@ -1,12 +1,13 @@
 // The next episode, offered as the one playing nears its end (the player's «Play the next one» on — Player settings):
-// a card over the picture with a countdown, «Play now» and Cancel. When the countdown runs out the next episode's
+// a small card at the bottom end corner with a countdown, «Play now» and its X. When the countdown runs out the next episode's
 // stream is picked as Settings → Streaming says — a download already holding it first, then the last link, the
 // release group, the mode, the sources preloaded — and played with the same failing-over rules (autoplay.ts).
 // «I choose» with nothing ready and no next-episode playing: no countdown, the card offers «Choose a release».
-import { h, icon } from '../ui/dom';
+import { h } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { pickPrefs, bingeOf, lastLink, lastLinkKey, isEffectivelyEnabled, effectivePrefs, type PickPrefs } from './pick';
 import type { WatchTarget } from './autoplay';
+import { endCard, pillBtn } from '../player/endCard';
 
 export interface NextUp {
   /** The next episode's name (the show · S01E02, or · Episode 2). */
@@ -14,6 +15,8 @@ export interface NextUp {
   w: WatchTarget;
   /** A download (preloaded, or picked before) already holds it: played as it is. */
   ready?: () => Promise<void>;
+  /** The episode's still or the show's cover, when known. */
+  thumb?: string;
 }
 /** The card shows this long before the end; the countdown is this long. */
 export const LEAD_S = 20; export const COUNTDOWN_S = 10;
@@ -50,57 +53,50 @@ export async function playNext(n: NextUp, countdown = false): Promise<void> {
 }
 
 export interface NextCard { el: HTMLElement; auto: boolean; remove: () => void; live: () => boolean; /** The countdown stopped (any input): the card stays, waiting for a press. */ stop: () => void }
-/** The card, put into the player. `running` says whether the countdown may go on (the video playing, or ended);
- *  `leave` closes the player before the next one starts (or the list opens). `ask`: «Still watching?» first
- *  (src/player/nextRules.ts), answered within a minute or the card goes; `onAuto`: the countdown ran out. */
-/** How far a finger takes the card before it is put away (px). */
-export const SWIPE_PX = 60;
-export function nextCard(host: HTMLElement, n: NextUp, o: { running: () => boolean; leave: () => void; prefs?: PickPrefs; ask?: () => boolean; onAuto?: () => void; onAnswer?: (stay: boolean) => void }): NextCard {
+export { SWIPE_PX } from '../player/endCard';
+/** The next episode started now (the player left first): played when it may start by itself, else its list. */
+export function goNext(n: NextUp, leave: () => void, prefs?: PickPrefs): void {
+  const p = prefs ?? pickPrefs(); leave();
+  if (autoNext(p, { parentId: n.w.parentId, key: lastLinkKey(n.w.type, n.w.videoId, n.w.parentId, n.w.season, n.w.episode), ready: !!n.ready })) void playNext(n); else n.w.list();
+}
+/** The card, put into the player (its frame — small, closable by X, Esc, Back or a swipe — is src/player/endCard.ts):
+ *  the still (or a placeholder), «Starts in N s» over the show's name and the episode, «Play now», the countdown's bar
+ *  filling along the bottom (smoothly, paused while a mouse rests on the card). `running` says whether the countdown
+ *  may go on (the video playing, or ended); `leave` closes the player before the next one starts (or the list opens).
+ *  `ask`: «Still watching?» first (src/player/nextRules.ts), answered within a minute or the card goes; `onAuto`: the
+ *  countdown ran out. */
+export function nextCard(host: HTMLElement, n: NextUp, o: { running: () => boolean; leave: () => void; prefs?: PickPrefs; ask?: () => boolean; onAuto?: () => void; onAnswer?: (stay: boolean) => void; onInput?: () => void }): NextCard {
   const p = o.prefs ?? pickPrefs();
   const auto = autoNext(p, { parentId: n.w.parentId, key: lastLinkKey(n.w.type, n.w.videoId, n.w.parentId, n.w.season, n.w.episode), ready: !!n.ready });
-  let left = COUNTDOWN_S; let gone = false; let timer = 0; let stopped = false;
-  const count = h('span', { class: 'kt-next-count', 'aria-live': 'polite' });
-  const ring = h('span', { class: 'kt-next-ring', 'aria-hidden': 'true' }, h('i'));
-  const go = (fn: () => void) => { if (gone) return; remove(); o.leave(); fn(); };
-  const el = h('div', { class: 'kt-next' + (auto ? ' auto' : ' manual'), role: 'dialog', 'aria-label': t('nextUpTitle', { name: n.label }) },
-    h('div', { class: 'kt-next-text' }, h('b', { dir: 'auto' }, t('nextUpTitle', { name: n.label })), auto ? count : h('small', null, t('nextUpManual'))),
-    h('div', { class: 'kt-next-actions' },
-      auto ? h('button', { type: 'button', class: 'btn primary small kt-next-play', onclick: () => go(() => void playNext(n)) }, ring, icon('play'), t('nextUpPlay'))
-        : h('button', { type: 'button', class: 'btn primary small kt-next-choose', onclick: () => go(() => n.w.list()) }, icon('list'), t('epChoose')),
-      h('button', { type: 'button', class: 'btn tonal small kt-next-cancel', onclick: () => remove() }, t('cancel'))));
-  // (Taps on the card are the card's: not a tap on the picture that shows or hides the controls.)
-  for (const ev of ['pointerdown', 'pointerup', 'click', 'dblclick', 'touchstart', 'touchend']) el.addEventListener(ev, (e) => e.stopPropagation());
-  const paint = () => { count.textContent = t('nextUpIn', { n: localDigits(left) }); (ring.firstChild as HTMLElement).style.width = `${Math.round(((COUNTDOWN_S - left) / COUNTDOWN_S) * 100)}%`; };
-  function remove() { if (gone) return; gone = true; window.clearInterval(timer); window.removeEventListener('keydown', onEsc, true); el.remove(); }
-  // (P15: put away without a choice — Esc on a computer (before the player's own Esc, which would close it), a swipe
-  // down or sideways on a phone past 60 px (it follows the finger, and comes back when let go short). Its buttons stay
-  // the buttons: a drag starts only off them.)
-  const onEsc = (e: KeyboardEvent) => { if (e.key !== 'Escape' || gone || document.querySelector('.sheet')) return; e.preventDefault(); e.stopImmediatePropagation(); remove(); };
-  window.addEventListener('keydown', onEsc, true);
-  el.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' || (e.target as Element).closest('button')) return;
-    const x0 = e.clientX, y0 = e.clientY; let dx = 0, dy = 0; try { el.setPointerCapture(e.pointerId); } catch { /* a pointer the page made */ } el.classList.add('dragging');
-    const mv = (ev: PointerEvent) => { dx = ev.clientX - x0; dy = Math.max(0, ev.clientY - y0); const side = Math.abs(dx) > dy; el.style.transform = side ? `translateX(${dx}px)` : `translateY(${dy}px)`; el.style.opacity = String(Math.max(0.3, 1 - Math.max(Math.abs(side ? dx : dy)) / 200)); };
-    const up = (ev: Event) => {
-      el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); el.classList.remove('dragging');
-      const away = ev.type === 'pointerup' && (dy > SWIPE_PX || Math.abs(dx) > SWIPE_PX);
-      if (!away) { el.style.transform = ''; el.style.opacity = ''; return; }
-      el.style.transform = Math.abs(dx) > dy ? `translateX(${Math.sign(dx) * 120}%)` : 'translateY(120%)'; el.style.opacity = '0'; el.classList.add('leaving');
-      window.setTimeout(remove, 180);
-    };
-    el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-  });
-  const countdown = () => { paint(); timer = window.setInterval(() => { if (gone || !el.isConnected) { remove(); return; } if (stopped || !o.running()) return; left--; paint(); if (left <= 0) go(() => { o.onAuto?.(); void playNext(n, true); }); }, 1000); };
-  host.append(el);
+  const TICK = 50; let left = COUNTDOWN_S * 1000; let timer = 0; let stopped = false; let hovered = false;
+  const cut = n.label.lastIndexOf(' · '); const show = cut > 0 ? n.label.slice(0, cut) : n.label; const ep = cut > 0 ? n.label.slice(cut + 3) : '';
+  const card = endCard(host, { cls: (auto ? 'auto' : 'manual') + (n.thumb ? '' : ' nothumb'), label: t('nextUpTitle', { name: n.label }), thumb: n.thumb ?? '', thumbText: ep, onRemove: () => window.clearInterval(timer) });
+  const { el, eyebrow, title, sub, acts, bar } = card; const remove = card.remove;
+  // (A mouse on the card pauses the countdown the whole time it is there — from entering, or its first move when the card
+  // came up under it — until it leaves; a touch or press on the card off its buttons is input like any other in the
+  // player: the countdown stops.)
+  for (const ev of ['pointerenter', 'pointermove'] as const) el.addEventListener(ev, (e) => { if (e.pointerType === 'mouse') hovered = true; });
+  el.addEventListener('pointerdown', (e) => { if ((e.target as Element).closest('button')) return; o.onInput?.(); stop(); });
+  el.addEventListener('pointerleave', () => { hovered = false; });
+  const count = h('span', { class: 'kt-next-count', 'aria-live': 'polite' }); const idle = h('span', null, t('upNext'));
+  const fill = bar.firstChild as HTMLElement;
+  const go = (fn: () => void) => { if (!card.live()) return; remove(true); o.leave(); fn(); };
+  const play = auto ? pillBtn('kt-next-play', true, t('nextUpPlay'), () => go(() => void playNext(n)), 'play')
+    : pillBtn('kt-next-choose', true, t('epChoose'), () => go(() => n.w.list()), 'list', t('nextUpManual'));
+  const showNext = () => { eyebrow.replaceChildren(...(auto ? [count] : []), idle); idle.hidden = auto; title.textContent = show; sub.textContent = ep; sub.hidden = !ep; acts.replaceChildren(play); };
+  const paint = () => { count.textContent = t('nextUpIn', { n: localDigits(Math.max(0, Math.ceil(left / 1000))) }); fill.style.width = `${Math.min(100, ((COUNTDOWN_S * 1000 - left) / (COUNTDOWN_S * 1000)) * 100)}%`; };
+  const countdown = () => {
+    bar.hidden = false; paint();
+    timer = window.setInterval(() => { if (!card.live()) { remove(true); return; } if (stopped || hovered || !o.running()) return; left -= TICK; paint(); if (left <= 0) { window.clearInterval(timer); go(() => { o.onAuto?.(); void playNext(n, true); }); } }, TICK);
+  };
   if (auto && o.ask?.()) {
     // «Still watching?»: the countdown waits for an answer; none within a minute → the card goes (the normal end).
-    const body = el.firstChild as HTMLElement; const acts = el.lastChild as HTMLElement; const keep = [...body.childNodes, ...acts.childNodes];
-    let wait = 60; const line = h('small', { 'aria-live': 'polite' }, t('stillWatchingBody', { n: localDigits(wait) }));
-    el.classList.add('ask'); body.replaceChildren(h('b', null, t('stillWatchingTitle')), line);
-    const answer = (stay: boolean) => { window.clearInterval(timer); o.onAnswer?.(stay); if (!stay) { remove(); return; } el.classList.remove('ask'); body.replaceChildren(...keep.slice(0, 2)); acts.replaceChildren(...keep.slice(2)); countdown(); };
-    acts.replaceChildren(h('button', { type: 'button', class: 'btn primary small kt-still-yes', onclick: () => answer(true) }, t('stillWatchingYes')), h('button', { type: 'button', class: 'btn tonal small kt-still-no', onclick: () => answer(false) }, t('stillWatchingNo')));
-    timer = window.setInterval(() => { if (gone || !el.isConnected) { remove(); return; } wait--; line.textContent = t('stillWatchingBody', { n: localDigits(wait) }); if (wait <= 0) answer(false); }, 1000);
-  } else if (auto) countdown();
-  const stop = () => { if (!auto || stopped || gone || el.classList.contains('ask')) return; stopped = true; el.classList.add('stopped'); count.hidden = true; };
-  return { el, auto, remove, live: () => !gone, stop };
+    let wait = 60; const line = h('span', { 'aria-live': 'polite' }, t('stillWatchingBody', { n: localDigits(wait) }));
+    el.classList.add('ask'); eyebrow.replaceChildren(line); title.textContent = t('stillWatchingTitle'); sub.hidden = true;
+    const answer = (stay: boolean) => { window.clearInterval(timer); o.onAnswer?.(stay); if (!stay) { remove(); return; } el.classList.remove('ask'); showNext(); countdown(); };
+    acts.replaceChildren(pillBtn('kt-still-yes', true, t('stillWatchingYes'), () => answer(true)), pillBtn('kt-still-no', false, t('stillWatchingNo'), () => answer(false)));
+    timer = window.setInterval(() => { if (!card.live()) { remove(true); return; } wait--; line.textContent = t('stillWatchingBody', { n: localDigits(wait) }); if (wait <= 0) answer(false); }, 1000);
+  } else { showNext(); if (auto) countdown(); }
+  const stop = () => { if (!auto || stopped || !card.live() || el.classList.contains('ask')) return; stopped = true; el.classList.add('stopped'); count.hidden = true; idle.hidden = false; bar.hidden = true; };
+  return { el, auto, remove, live: card.live, stop };
 }

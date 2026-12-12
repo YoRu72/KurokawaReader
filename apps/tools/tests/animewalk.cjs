@@ -53,7 +53,7 @@ function answer(q, mode) {
 }
 function gql(req, res, body) {
   S.n++; let q = {}; try { q = JSON.parse(body); } catch { /* none */ } if (/season: \$season/.test(q.query || '')) S.seasonN++;
-  const key = (q.query || '').slice(0, 60) + JSON.stringify(q.variables || {}); const nth = (S.seen.set(key, (S.seen.get(key) || 0) + 1), S.seen.get(key));
+  const key = (q.query || '').slice(0, 60) + JSON.stringify({ ...q.variables, start: undefined, end: undefined }); const nth = (S.seen.set(key, (S.seen.get(key) || 0) + 1), S.seen.get(key));
   const send = (status, obj, extra = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...extra }); res.end(typeof obj === 'string' ? obj : JSON.stringify(obj)); };
   const m = S.mode;
   if (m === 'never') { held.add(res); return; }
@@ -87,6 +87,15 @@ const TABS = {
 const CASES = ['ok', 'empty', 'odd', 'never', 'slow', '429', '500x2', 'cut', 'garbage', 'firstslow', 'offline'];
 const COMBOS = [{ w: 360, h: 800, lang: 'en', phone: true }, { w: 412, h: 915, lang: 'ar', phone: true }, { w: 1280, h: 800, lang: 'en', phone: false }, { w: 360, h: 800, lang: 'ar', phone: true }, { w: 412, h: 915, lang: 'en', phone: true }, { w: 1280, h: 800, lang: 'ar', phone: false }];
 
+// (A virtual grid draws only the rows near the screen: scrolled through, every card it draws is counted once.)
+const drawnAll = (p, sel) => p.evaluate(async (sel) => {
+  const seen = new Set(); const take = () => document.querySelectorAll(sel).forEach((e) => { const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0) seen.add(e.textContent.trim()); });
+  const g = document.querySelector('.vgrid'); take(); if (!g) return seen.size;
+  let sc = document.scrollingElement; for (let e = g.parentElement; e; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight) { sc = e; break; } }
+  const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  for (let k = 0; k < 80; k++) { const was = sc.scrollTop; sc.scrollTop += sc.clientHeight / 2; await frame(); take(); if (sc.scrollTop === was) break; }
+  sc.scrollTop = 0; await frame(); return seen.size;
+}, sel);
 const see = (p, tab) => p.evaluate(([sel, disc]) => {
   const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
   const notes = [...document.querySelectorAll('.net-note')].filter(vis); const note = notes[0];
@@ -132,36 +141,10 @@ async function newPage(combo, hold) {
 }
 const release = () => { for (const r of held) { try { r.destroy(); } catch { /* gone */ } } held.clear(); };
 
-// ---- the season's rating table (replaces the old S/A/B/C strip): at most 10 rows in descending score, an odd item left
-// out or drawn whole, no colour in the orange/yellow hues, rows tall enough to press, the phone's five rows and «See all»,
-// the computer's two columns, the header folding (and remembered).
+// ---- «Top rated this season» was removed (0.27.0): neither it nor the old S/A/B/C strip is drawn.
 async function ratingWalk(p, check, combo, shots, label) {
-  // (Closed until opened since 0.26.7 — tests/toprated.cjs —: opened first, then walked as before.)
-  if (await p.evaluate(() => { const b = document.querySelector('.rt'); return !!b && !b.classList.contains('open'); })) await p.click('.rt-head');
-  const r = await p.evaluate(() => {
-    const parse = (c) => { const m = /rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:[,/ ]+([\d.]+))?/.exec(c); if (!m) return null; return { r: +m[1] / 255, g: +m[2] / 255, b: +m[3] / 255, a: m[4] === undefined ? 1 : +m[4] }; };
-    const hsl = ({ r, g, b }) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; if (!d) return { h: 0, s: 0 }; const s = d / (1 - Math.abs(2 * l - 1)); let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; return { h, s }; };
-    const box = document.querySelector('.rt'); if (!box) return { none: true, strip: !!document.querySelector('.tier-strip') };
-    const bad = []; for (const el of [box, ...box.querySelectorAll('*')]) { const cs = getComputedStyle(el); for (const k of ['backgroundColor', 'color', 'borderTopColor']) { const c = parse(cs[k]); if (!c || c.a < 0.05) continue; const { h, s } = hsl(c); if (h >= 25 && h <= 65 && s > 0.2) bad.push(`${el.className}:${k}:${cs[k]}`); } }
-    const rows = [...box.querySelectorAll('.rt-row')]; const vis = rows.filter((x) => x.getBoundingClientRect().height > 0);
-    const scores = rows.map((x) => Number((x.querySelector('.rt-score').textContent || '').replace(/[^0-9]/g, '')));
-    const xs = [...new Set(vis.map((x) => Math.round(x.getBoundingClientRect().left)))];
-    return { strip: !!document.querySelector('.tier-strip'), n: rows.length, vis: vis.length, scores, minH: Math.min(...vis.map((x) => x.getBoundingClientRect().height)), cols: xs.length, bad, head: box.querySelector('.rt-head').textContent, titles: rows.map((x) => x.querySelector('.rt-title').textContent), more: !!box.querySelector('.rt-more') && box.querySelector('.rt-more').getBoundingClientRect().height > 0, moreH: box.querySelector('.rt-more') ? box.querySelector('.rt-more').getBoundingClientRect().height : 0, over: document.documentElement.scrollWidth > innerWidth + 1 };
-  });
-  check(`${label}the old tier strip is gone`, !r.strip, r);
-  if (r.none) { check(`${label}a rating table is drawn`, false, r); return; }
-  check(`${label}the rating table has 1 to 10 rows (${r.n}), scores descending ${r.scores.join(',')}`, r.n >= 1 && r.n <= 10 && r.scores.every((x, i) => i === 0 || r.scores[i - 1] >= x), r);
-  check(`${label}no row without a title`, r.titles.every((x) => x.trim().length > 0), r.titles);
-  check(`${label}no colour in hue 25-65 (saturation above a fifth)`, r.bad.length === 0, r.bad.slice(0, 4));
-  check(`${label}rows at least 40 px tall (${Math.round(r.minH)})`, r.minH >= 40, r.minH);
-  check(`${label}no sideways scroll`, !r.over, r);
-  if (combo.phone) check(`${label}phone: five rows and «See all» (${r.vis} shown, ${r.n} in all)`, r.vis === Math.min(5, r.n) && (r.n <= 5 || (r.more && r.moreH >= 40)), r);
-  else check(`${label}computer: every row, two columns (${r.vis} shown, ${r.cols} columns)`, r.vis === r.n && (r.n <= 5 || r.cols === 2), r);
-  if (combo.phone && r.n > 5) { await p.click('.rt-more'); const v2 = await p.evaluate(() => [...document.querySelectorAll('.rt-row')].filter((x) => x.getBoundingClientRect().height > 0).length); check(`${label}«See all» shows all (${v2})`, v2 === r.n, v2); }
-  await p.click('.rt-head'); const closed = await p.evaluate(() => ({ open: document.querySelector('.rt').classList.contains('open'), vis: [...document.querySelectorAll('.rt-row')].some((x) => x.getBoundingClientRect().height > 0), saved: localStorage.getItem('kt.anime.rtOpen') }));
-  check(`${label}the header folds it and the choice is kept`, !closed.open && !closed.vis && closed.saved === '0', closed);
-  await p.click('.rt-head'); const opened = await p.evaluate(() => ({ open: document.querySelector('.rt').classList.contains('open'), saved: localStorage.getItem('kt.anime.rtOpen') })); check(`${label}opened again`, opened.open && opened.saved === '1', opened);
-  if (shots && (combo.phone || combo.lang === 'en')) { await p.evaluate(() => document.querySelector('.rt').scrollIntoView({ block: 'start' })); await p.waitForTimeout(150); await p.screenshot({ path: path.join(OUT, combo.phone ? `ST2-rating-${combo.lang}.png` : 'ST2-rating-pc.png') }); }
+  const r = await p.evaluate(() => ({ none: true, table: !!document.querySelector('.rt'), strip: !!document.querySelector('.tier-strip') }));
+  check(`${label}no rating table, no tier strip`, !r.table && !r.strip, r);
   return r;
 }
 
@@ -185,13 +168,13 @@ async function walk(tab, cs, combo, shots) {
     } else {
       if (cs === '429') S.ra = 2;
       const s = cs === '429' ? await (async () => { await p.waitForTimeout(1200); return see(p, tab); })() : cs === '500x2' ? await waitFor(p, tab, (x) => x.content > 0 || x.failText || x.noteBad, 12000) : await settledE(p, tab);
-      if (cs === 'ok' || cs === 'firstslow') { saw.push(`${s.content} items`); check('the list appears, no failure', s.content > 0 && !s.failText && !s.noteBad && !s.timedOut, s); if (tab === 'season' && cs === 'ok') { const rt = await ratingWalk(p, check, combo, shots, 'rating: '); saw.push(rt && !rt.none ? `rating table ${rt.n} rows` : 'no rating table'); } }
+      if (cs === 'ok' || cs === 'firstslow') { saw.push(`${s.content} items`); check('the list appears, no failure', s.content > 0 && !s.failText && !s.noteBad && !s.timedOut, s); if (tab === 'season' && cs === 'ok') { await ratingWalk(p, check, combo, shots, 'rating: '); saw.push('no rating table'); } }
       else if (cs === 'empty') {
         const emptyOk = T.discover || tab === 'diary' || tab === 'entry' ? true : !!s.empty; saw.push(T.discover || tab === 'diary' ? `${s.content} items, no failure` : tab === 'entry' ? `${said(s) || s.text.slice(0, 80)}` : `"${s.empty}"`);
         check('an empty list says so (no spinner, no failure)', !s.spinner && !s.timedOut && (tab === 'entry' ? s.retry : emptyOk && !s.failText && !s.noteBad), s);
       } else if (cs === 'odd') {
-        const need = tab === 'entry' ? 1 : tab === 'diary' ? 1 : tab === 'schedule' ? 10 : VALID_MIN - 2; saw.push(`${s.content} items drawn, nothing blank`);
-        check('odd items: the rest kept, the list not blank', (s.content >= need || (tab === 'diary' && !s.failText)) && !s.timedOut && !s.failText && !s.noteBad, s);
+        const need = tab === 'entry' ? 1 : tab === 'diary' ? 1 : tab === 'schedule' ? 10 : VALID_MIN - 2; const all = await drawnAll(p, T.content); saw.push(`${all} items drawn, nothing blank`);
+        check('odd items: the rest kept, the list not blank', (all >= need && s.content > 0 || (tab === 'diary' && !s.failText)) && !s.timedOut && !s.failText && !s.noteBad, s);
         if (tab === 'season') await ratingWalk(p, check, combo, false, 'rating (odd items): ');
         if (tab === 'season') { // (the sort chip walked on to «For you», and the leftovers chip: neither blanks the list)
           for (const pick of ['sort', 'leftovers']) { await p.evaluate((w) => { const chips = [...document.querySelectorAll('.season-head .chip')]; (w === 'sort' ? chips[chips.length - 1] : chips[0]).click(); }, pick); const s3 = await settledE(p, tab); check(`odd items after the ${pick} chip`, !s3.timedOut && s3.content >= 1 && !s3.failText, s3); }
@@ -229,7 +212,7 @@ async function cached(tab, combo, shots) {
   const T = TABS[tab]; const say = SAY[combo.lang]; const name = `${tab} cached ${combo.w}x${combo.h}${combo.phone ? '' : ' pc'} ${combo.lang}`; const { ctx, p, base } = await newPage(combo); const saw = [];
   try {
     await p.goto(base + '/' + T.hash); const s = await settledE(p, tab); ok(`${name}: first load fine`, s.content > 0 && !s.failText, s);
-    await p.waitForTimeout(400); const kept = await p.evaluate(() => { const ix = JSON.parse(localStorage.getItem('kt.cache.animeIdx') || '{}'); const ks = Object.keys(ix); return ks.length ? ks.reduce((n, k) => n + (localStorage.getItem('kt.cache.animeList.' + k) || '').length, 0) : 0; }); ok(`${name}: the answer was kept (${kept} chars, at most 600000)`, kept > 0 && kept <= 600000, kept);
+    await p.waitForTimeout(400); const kept = await p.evaluate(() => { const ix = JSON.parse(localStorage.getItem('kt.cache.animeIdx') || '{}'); return Object.values(ix).reduce((n, x) => n + (x.n || 0), 0); }); ok(`${name}: the answer was kept (${kept} chars, at most 8000000)`, kept > 0 && kept <= 8000000, kept);
     // (A list fetched a moment ago is shown again without asking since 0.26.7 — tests/animefresh.cjs —: made two hours old.)
     await p.evaluate(() => { const ix = JSON.parse(localStorage.getItem('kt.cache.animeIdx') || '{}'); for (const k of Object.keys(ix)) { ix[k].at -= 7200000; const e = JSON.parse(localStorage.getItem('kt.cache.animeList.' + k) || 'null'); if (e) { e.at -= 7200000; localStorage.setItem('kt.cache.animeList.' + k, JSON.stringify(e)); } } localStorage.setItem('kt.cache.animeIdx', JSON.stringify(ix)); });
     S.mode = 'never'; const t0 = Date.now(); await p.reload(); const s1 = await waitFor(p, tab, (x) => x.content > 0, 3000); const ms = Date.now() - t0;
@@ -247,22 +230,25 @@ async function cached(tab, combo, shots) {
   log.push({ tab, cs: 'cached (catalogue gone on the next visit)', combo, saw: saw.join(' → ') });
 }
 
-// ---- the cap of the kept lists (anime/listCache.ts run on its own with a stand-in for the device's storage)
+// ---- the cap of the kept lists (anime/listCache.ts run on its own with a stand-in for the device's storage; no
+// IndexedDB here: the lists are kept in memory, the index in localStorage)
 async function cap() {
   const store = new Map(); globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } };
+  // (Its own imports name no extension, as the bundler reads them: «./idbCache» found as «./idbCache.ts».)
+  require('node:module').registerHooks?.({ resolve: (spec, ctx, next) => { try { return next(spec, ctx); } catch (e) { if (/^\.\.?\//.test(spec)) return next(spec + '.ts', ctx); throw e; } } });
   let C; try { C = await import(require('node:url').pathToFileURL(path.join(ROOT, 'src/anime/listCache.ts')).href); } catch (e) { console.log('skip  cap (this node cannot read .ts: ' + String(e.message).slice(0, 80) + ')'); return; }
-  for (let i = 0; i < 30; i++) C.keep('k' + i, { r: 'x'.repeat(40000) });
+  const big = 'x'.repeat(Math.floor(C.MAX_CHARS / 30));
+  for (let i = 0; i < 60; i++) C.keep('k' + i, { r: big });
   const idx = () => JSON.parse(store.get('kt.cache.animeIdx') || '{}');
-  const lists = () => [...store.keys()].filter((k) => k.startsWith('kt.cache.animeList.')).map((k) => k.slice('kt.cache.animeList.'.length));
-  const kept = lists(); const n = kept.length; const chars = kept.reduce((a, k) => a + store.get('kt.cache.animeList.' + k).length, 0);
-  ok(`cap: thirty lists of 40 000 characters kept one after another: ${n} stay (at most ${C.MAX_LISTS}), ${chars} characters (at most ${C.MAX_CHARS}); the newest is there; the index matches`, n <= C.MAX_LISTS && chars <= C.MAX_CHARS && kept.includes('k29') && !kept.includes('k0') && Object.keys(idx()).sort().join() === kept.sort().join(), [n, chars]);
-  C.keep('big', { r: 'y'.repeat(300000) }); ok('cap: one list over 250 000 characters is not kept', !lists().includes('big') && !('big' in idx()));
-  ok('cap: a kept list is read back with its time', !!C.cached('k29') && typeof C.cached('k29').at === 'number' && C.cached('nothing') === null);
-  { let writes = 0; const set0 = globalThis.localStorage.setItem; globalThis.localStorage.setItem = (k, v) => { writes += String(v).length; set0(k, v); }; C.keep('small', [1, 2, 3]); globalThis.localStorage.setItem = set0;
-    ok(`cap: keeping a small list writes only it and the index (${writes} characters written, not the other lists)`, writes < 5000, writes); }
-  { store.clear(); store.set('kt.cache.animeLists', JSON.stringify({ old1: { at: 5, v: [1] }, bad: 7 })); const C2 = await import(require('node:url').pathToFileURL(path.join(ROOT, 'src/anime/listCache.ts')).href + '?fresh=1');
-    ok('cap: the lists kept by the build before (one blob) are moved into their own keys once', C2.cached('old1') && C2.cached('old1').v[0] === 1 && C2.cached('bad') === null && !store.has('kt.cache.animeLists'));
-    store.set('kt.cache.animeList.x', '{not json'); store.set('kt.cache.animeIdx', JSON.stringify({ ...JSON.parse(store.get('kt.cache.animeIdx')), x: { at: 1, n: 9 } }));
+  const kept = Object.keys(idx()); const n = kept.length; const chars = kept.reduce((a, k) => a + idx()[k].n, 0);
+  ok(`cap: sixty large lists kept one after another: ${n} stay (at most ${C.MAX_LISTS}), ${chars} characters (at most ${C.MAX_CHARS}); the newest is there, the oldest gone, each readable`, n <= C.MAX_LISTS && chars <= C.MAX_CHARS && kept.includes('k59') && !kept.includes('k0') && kept.every((k) => !!C.cached(k)) && C.cached('k0') === null, [n, chars]);
+  C.keep('big', { r: 'y'.repeat(C.MAX_ONE + 1) }); ok(`cap: one list over ${C.MAX_ONE} characters is not kept`, !('big' in idx()) && C.cached('big') === null);
+  ok('cap: a kept list is read back with its time', !!C.cached('k59') && typeof C.cached('k59').at === 'number' && C.cached('nothing') === null);
+  { let writes = 0; const set0 = globalThis.localStorage.setItem; globalThis.localStorage.setItem = (k, v) => { writes += String(v).length; set0(k, v); }; C.keep('small', { r: 'z'.repeat(50000) }); globalThis.localStorage.setItem = set0;
+    ok(`cap: keeping a list writes only the small index to localStorage (${writes} characters), the list itself goes to IndexedDB`, writes < 5000, writes); }
+  { store.clear(); store.set('kt.cache.animeLists', JSON.stringify({ old1: { at: 5, v: [1] }, bad: 7 })); store.set('kt.cache.animeIdx', JSON.stringify({ old2: { at: 6, n: 9 }, x: { at: 1, n: 9 } })); store.set('kt.cache.animeList.old2', JSON.stringify({ at: 6, v: [2] })); store.set('kt.cache.animeList.x', '{not json');
+    const C2 = await import(require('node:url').pathToFileURL(path.join(ROOT, 'src/anime/listCache.ts')).href + '?fresh=1');
+    ok('cap: the lists kept in localStorage by the builds before (one blob, a key each) are moved once, and taken off localStorage', C2.cached('old1')?.v[0] === 1 && C2.cached('old2')?.v[0] === 2 && C2.cached('bad') === null && !store.has('kt.cache.animeLists') && ![...store.keys()].some((k) => k.startsWith('kt.cache.animeList.')));
     ok('cap: a damaged list reads as nothing, and is written over', C2.cached('x') === null && (C2.keep('x', 1), C2.cached('x').v === 1)); }
   delete globalThis.localStorage;
 }

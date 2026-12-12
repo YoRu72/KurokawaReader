@@ -388,6 +388,91 @@ on libmpv, licensed under the Apache License, Version 2.0 (<http://www.apache.or
   device, the brightness starting from the system's level, 0.05 s per pixel for a sideways seek with keyframe seeks
   sent at most every 40 ms (150 ms for a stream) while dragging — in `src/player/gestureMath.ts`,
   `src/player/deviceLevels.ts` and `native/android/KtLevels.java`.
+- The phone player's bottom row (Tools 0.27) follows REX Player's layout, read at commit `626e6f4f020a815354d0e957e3b0fac50d37dc92`
+  (9 Dec 2026): `ui/player/controls/PlayerControls.kt`
+  (the button row above the seek bar), `RegionRenderer.kt`, `NodeRow.kt`, `components/ControlsButton.kt` (ControlsGroup:
+  buttons grouped in capsules, the bottom-left region from the start, the bottom-right at the end) and the default regions
+  in `preferences/AppearancePreferences.kt` (lock, rotation, speed; repeat and A-B; picture-in-picture, aspect ratio).
+  Ported as our own TypeScript and CSS, no file copied: `src/player/chrome/phone.ts`, `src/styles/anime.css`.
+
+## libmpv on Windows (shipped with the program, and the mpv pack)
+
+On Windows the in-app player is mpv: the installer and the portable zip carry `libmpv-2.dll` in the program's `mpv`
+folder, with a `SOURCE.txt` beside it naming the build, its SHA-256 and where its source is. When that file is missing
+or damaged the program downloads the same file again (the «mpv» pack) from this version's release. It is the
+unmodified library from shinchiro's mpv-winbuild-cmake build `20261020` (`mpv-dev-x86_64-20261020-git-6a262d11f6.7z`),
+mpv v0.41.0-1224-g6a262d11f with FFmpeg and the other libraries it links. That build is licensed under the GNU General
+Public License, version 3 or later; the full text is in [LICENSE](LICENSE).
+
+Its source: mpv at <https://github.com/mpv-player/mpv/tree/6a262d11f6>, and the build scripts with the versions of
+every library they fetch at <https://github.com/shinchiro/mpv-winbuild-cmake>. **Written offer:** for three years
+after we last distribute this library (in the installer, the portable zip or the pack), anyone who has it may ask us for the complete corresponding source code (as
+GPL-3.0 section 6 defines it) by opening an issue at <https://github.com/YoRu72/KurokawaReader/issues>; we will provide
+it for no more than the cost of making and sending it.
+
+## libmpv on Android (shipped in the APK, and the mpv pack)
+
+On Android the in-app player is mpv: the APK carries, for each processor (`arm64-v8a`, `armeabi-v7a`, `x86_64`),
+`libmpv.so`, mpv-android's JNI glue `libplayer.so`, FFmpeg's `libavcodec`, `libavdevice`, `libavfilter`, `libavformat`,
+`libavutil`, `libswresample`, `libswscale` and `libc++_shared.so`. When they are missing or do not load the app
+downloads the same files again (the «mpv» pack) from this version's release. They are the unmodified libraries of
+mpv-android's release `2026-09-17` (commit `fdf74f6830c47dbaa8a22ac79726e8303f1db5af`), taken from its
+`app-default-<abi>-release.apk` files, each checked against its SHA-256 (`scripts/mpvpack.py`).
+
+- **mpv-android** (the JNI glue and the build scripts) — © 2016 Ilya Zhuravlev, sfan5, MIT License:
+  <https://github.com/mpv-android/mpv-android>.
+- **mpv** — GNU General Public License, version 2 or later; and **FFmpeg** (its CI pins `n9.0`), configured with `--enable-gpl
+  --enable-version3`, so the whole is under the GNU General Public License, version 3 or later; the full text is in
+  [LICENSE](LICENSE).
+- Linked into them as that build fetches them: libass (ISC), HarfBuzz (MIT), FriBidi (LGPL-2.1-or-later), FreeType
+  (FreeType License), fontconfig (MIT-style), libunibreak (zlib), libplacebo (LGPL-2.1-or-later), dav1d (BSD-2-Clause),
+  Mbed TLS (Apache-2.0), libxml2 (MIT), libcurl (curl License), Lua 5.2 (MIT); the NDK's libc++ (Apache-2.0 with LLVM
+  exceptions).
+
+Their source: the build scripts with every library's version at
+<https://github.com/mpv-android/mpv-android/tree/2026-09-17/buildscripts>. **Written offer:** for three years after we
+last distribute these libraries (in the APK or the pack), anyone who has them may ask us for the complete corresponding
+source code (as GPL-3.0 section 6 defines it) by opening an issue at <https://github.com/YoRu72/KurokawaReader/issues>;
+we will provide it for no more than the cost of making and sending it.
+
+## mpv shaders (the shaders pack)
+
+On a computer the in-app player's mpv can download its GLSL shaders (the «shaders» pack) from this version's release.
+They are not in this repository or the installer; `desktop/shaders-pack.cjs` fetches each, unmodified, at the revision
+named below and checks its SHA-256 (`desktop/shaders-pack.sha256.json`). Each keeps its own licence header.
+
+- **Anime4K** — © 2019-2021 bloc97, MIT License. <https://github.com/bloc97/Anime4K> at `7684e958`.
+- **FSRCNNX** — © 2017-2021 igv, GNU Lesser General Public License 3.0 or later. <https://github.com/igv/FSRCNN-TensorFlow>, release `1.1`.
+- **AMD FidelityFX Super Resolution (FSR)** and **Contrast Adaptive Sharpening (CAS)** — © 2017-2024 Advanced Micro Devices, Inc., MIT License; mpv ports by agyild: <https://gist.github.com/agyild/82219c545228d70c5604f865ce0b0ce5> (`f69ed591`), <https://gist.github.com/agyild/bbb4e58298b2f86aa24da3032a0d2ee6> (`99d7dbeb`).
+- **NVIDIA Image Scaling (NIS)** — © 2022 NVIDIA Corporation & affiliates, MIT License; mpv port by agyild: <https://gist.github.com/agyild/7e8951915b2bf24526a9343d951db214> (`9d270a44`).
+- **Snapdragon Game Super Resolution (SGSR)** — © 2023 Qualcomm Innovation Center, Inc., BSD 3-Clause License; mpv port by agyild: <https://gist.github.com/agyild/7715b6b1f38427839d58f80884902cab> (`0ac71744`).
+- **KrigBilateral** and **SSimSuperRes** — by Shiandow, GNU Lesser General Public License 3.0 or later: <https://gist.github.com/igv/a015fc885d5c22e6891820ad89555637> (`03806482`), <https://gist.github.com/igv/2364ffa6e81540f29cb7ab4c9bc05b6b> (`15d93440`).
+- **Adaptive Sharpen** — © 2015-2021 bacondither, MIT License: <https://gist.github.com/igv/8a77e4eb8276753b54bb94c1c50c317e> (`572f5909`).
+- **RAVU Lite** and **NNEDI3** prescalers — bjin, GNU Lesser General Public License 3.0 or later: <https://github.com/bjin/mpv-prescalers> at `b3f0a59d`.
+- **hdr-toys** — © 2023 natural-harmonia-gropius, MIT License: <https://github.com/natural-harmonia-gropius/hdr-toys> at `c8868fb6`.
+
+The LGPL shaders are distributed as their own source text, unmodified; the licence texts are at <https://www.gnu.org/licenses/lgpl-3.0.html> and <https://www.gnu.org/licenses/gpl-3.0.html>.
+
+## Fonts
+
+Shipped with the app (`src/assets/fonts/`):
+
+- **Inter** (`Inter.woff2`, `Inter-Regular.ttf`) — Copyright 2016 The Inter Project Authors (<https://github.com/rsms/inter>), SIL Open Font License 1.1: <https://openfontlicense.org>; the licence's full text: [LICENSES/OFL-Inter.txt](LICENSES/OFL-Inter.txt).
+- **KFGQPC Uthman Taha Naskh** (`UthmanTN1.ttf`, `UthmanTN1.woff2`) — Copyright (c) 2008 King Fahd Glorious Quran Printing Complex (<http://fonts.qurancomplex.gov.sa>). Its own licence (the electronic end-user licence agreement in the font's name table) grants, free of cost, the rights to use, copy and distribute it, provided it is not sold, modified, altered, translated, reverse engineered, decompiled or disassembled; it is provided «as is», without warranty.
+- **Sultan** (`Sultan-Medium.woff2`) — the font's own notice reads «Generated by Sultan Almaktari, Aden, Yemen, 2003; modified, Ghayaty al firdaws 2020». It names no licence.
+- **AL-Mohanad** (`AL-Mohanad.woff2`) — the font's own notice names no author's licence.
+
+Fetched at build time and bundled with the program and the APK (`scripts/fetch-fonts.mjs`, each file pinned by SHA-256, never committed), and the same families loaded from Google Fonts when chosen in the app:
+
+- **Fredoka** (`Fredoka-Variable.ttf`) — Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One). This Font Software is licensed under the SIL Open Font License, Version 1.1 (<https://scripts.sil.org/OFL>); full text: [LICENSES/OFL-Fredoka.txt](LICENSES/OFL-Fredoka.txt).
+- **Vazirmatn** (`Vazirmatn-Variable.ttf`) — Copyright 2015 The Vazirmatn Project Authors (https://github.com/rastikerdar/vazirmatn). This Font Software is licensed under the SIL Open Font License, Version 1.1 (<https://scripts.sil.org/OFL>); full text: [LICENSES/OFL-Vazirmatn.txt](LICENSES/OFL-Vazirmatn.txt).
+- **Noto Sans JP** (`NotoSansJP-Regular.otf`, `NotoSansJP-Bold.otf`) — © 2014-2021 Adobe (http://www.adobe.com/). This Font Software is licensed under the SIL Open Font License, Version 1.1, and is distributed on an «AS IS» basis, without warranties or conditions of any kind (<https://scripts.sil.org/OFL>); full text: [LICENSES/OFL-NotoSansJP.txt](LICENSES/OFL-NotoSansJP.txt).
+
+Loaded from the web only when chosen as the interface font or a subtitle font (never shipped): **Fraunces**, **IBM Plex Sans** and **Plus Jakarta Sans** (SIL Open Font License 1.1, through Google Fonts); **Sentient**, **Switzer**, **General Sans** and **Cabinet Grotesk** (the Indian Type Foundry's Fontshare free font licence, through Fontshare).
+
+Fetched on the device the first time its place in the app shows (never shipped, never in this repository; listed with its size and SHA-256 in `repo/tools/fonts.json`): **Wonderful Fonty Cure** (`WonderfulFontyCure-4nnoD.ttf`, the anime Top 10's rank numerals) — freeware (<https://www.fontspace.com/wonderful-fonty-cure-font-f114117>), from Harbor's repository (<https://github.com/crazyrabbit0/harbor>) at `925f6020`.
+
+The SIL Open Font License 1.1 text: <https://openfontlicense.org/open-font-license-official-text/>; each bundled OFL font's own copy, with its copyright line, is in [LICENSES/](LICENSES/).
 
 ## Other notices
 

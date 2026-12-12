@@ -18,8 +18,9 @@ import java.io.File;
 import is.xyz.mpv.MPVLib;
 
 /**
- * The Player add-on's engine on Android: mpv (libmpv, as mpv-android and the players built on it use it),
- * from the mpv pack. Its picture is drawn on a TextureView put behind the app's web view, which
+ * The Player add-on's engine on Android, and its only one: mpv (libmpv, as mpv-android and the players built on it use
+ * it), shipped in the APK (lib/<abi>/, put there at build time — scripts/mpvpack.py --bundle); the mpv pack only
+ * repairs it. Its picture is drawn on a TextureView put behind the app's web view, which
  * turns see-through while it plays, so the player's own controls, gestures and subtitles stay on top as they are.
  * mpv plays what the web view cannot: AC-3, E-AC-3, DTS, TrueHD, HEVC and 10-bit video, every Matroska feature,
  * the subtitles inside the file (ASS drawn by libass). The page drives it with commands and properties and hears
@@ -34,6 +35,9 @@ final class KtMpv {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private volatile boolean created = false; private android.view.TextureView view; private android.view.Surface surface; private WebView web; private android.graphics.drawable.Drawable webBg; private boolean bgSaved = false; private String pendingUrl; private Events events;
     private String voInUse = "gpu";
+    /** (A box of the page — Capture's editor —) the picture drawn over the page in the box's place only, the page left
+     *  opaque; else the whole screen under the see-through page (the player). */
+    private boolean boxed = false;
     /** The video output was switched off when the surface went (the player closed, the app left): it must be switched
      *  back on with the next surface, a file waiting or not — else the next file plays its sound over a black picture. */
     private boolean voOff = false;
@@ -45,23 +49,40 @@ final class KtMpv {
     // open-options:begin
     static final String[][] OPEN_OPTIONS = {
         { "aid", "auto" }, { "sid", "auto" }, { "alang", "" }, { "slang", "" }, { "speed", "1" }, { "volume", null }, { "user-agent", "libmpv" }, { "http-header-fields", "" },
-        { "hwdec", null }, { "deband", null }, { "vf", "" }, { "sub-ass-override", "scale" }, { "blend-subtitles", "no" }, { "sub-ass-scale-with-window", "no" },
+        { "hwdec", null }, { "deband", null }, { "vf", "" }, { "video-sync", "audio" }, { "sub-ass-override", "scale" }, { "blend-subtitles", "no" }, { "sub-ass-scale-with-window", "no" },
         { "audio-channels", null }, { "volume-max", "130" },
-        { "cache", "=base" }, { "cache-secs", "1000" }, { "demuxer-readahead-secs", "1" }, { "demuxer-max-bytes", "=base" },
-        { "sub-fonts-dir", null }, { "sub-font", null }, { "sub-ass-style-overrides", "" },
+        { "cache", "=base" }, { "cache-secs", "1000" }, { "demuxer-readahead-secs", "1" }, { "demuxer-max-bytes", "=base" }, { "demuxer-max-back-bytes", "=base" }, { "cache-pause-initial", "=base" }, { "cache-pause-wait", "=base" },
+        { "sub-fonts-dir", null }, { "sub-font", null }, { "sub-ass-style-overrides", "Encoding=-1" }, { "sub-font-provider", "auto" },
         { "sub-use-margins", "no" }, { "sub-ass-force-margins", "no" }, { "sub-pos", "100" },
+        { "sub-fps", "0" },
+        { "sub-scale", null }, { "sub-color", null }, { "sub-border-color", null }, { "sub-border-size", null }, { "sub-back-color", null }, { "sub-border-style", null }, { "sub-shadow-offset", null },
+        { "sub-bold", null }, { "sub-italic", null }, { "secondary-sub-pos", null }, { "secondary-sub-scale", null }, { "sub-align-x", null }, { "sub-spacing", null }, { "sub-vsfilter-bidi-compat", null }, { "sub-codepage", null },
     };
     // open-options:end
     private final java.util.Map<String, String> base = new java.util.HashMap<>();
+    private volatile long logSecond = 0; private volatile int logCount = 0;
     private final java.util.Map<String, String> early = new java.util.LinkedHashMap<>();
 
+    /** The repair pack's libraries (fetched when the APK's own are missing or do not load). */
     static File libDir(android.content.Context ctx) { return new File(KtPacks.dir(ctx, "mpv"), "usr/lib"); }
-    static boolean available(android.content.Context ctx) { return KtPacks.installed(ctx, "mpv") != null && libDir(ctx).isDirectory(); }
+    /** mpv's libraries in the APK, extracted on install (useLegacyPackaging). */
+    static boolean bundled(android.content.Context ctx) { File d = new File(ctx.getApplicationInfo().nativeLibraryDir); return new File(d, "libmpv.so").isFile() && new File(d, "libplayer.so").isFile(); }
+    static boolean available(android.content.Context ctx) { return why(ctx) == null; }
+    /** Null once mpv's libraries are loaded — the APK's own first, the repair pack's when those are missing or do not
+     *  load —, else why not (told to the page, which then offers the pack again). */
+    static synchronized String why(android.content.Context ctx) {
+        if (MPVLib.isLoaded()) return null;
+        String err;
+        if (bundled(ctx)) { try { MPVLib.loadBundled(); return null; } catch (Throwable e) { err = "libmpv in the APK: " + e.getMessage(); } }
+        else err = "libmpv.so is not in this APK";
+        if (KtPacks.installed(ctx, "mpv") != null && libDir(ctx).isDirectory()) { try { MPVLib.load(libDir(ctx)); return null; } catch (Throwable e) { err += "; mpv pack: " + e.getMessage(); } }
+        return err;
+    }
 
     /** mpv made once for the app's life (its native side allows one), with phone-minded options. */
     private void ensure(Activity a) {
         if (created) return;
-        MPVLib.load(libDir(a));
+        String no = why(a); if (no != null) throw new IllegalStateException("mpv: " + no);
         MPVLib.create(a.getApplicationContext());
         MPVLib.setOptionString("config", "no");
         MPVLib.setOptionString("profile", "fast");
@@ -81,14 +102,20 @@ final class KtMpv {
         // (Subtitles: libass for the file's own and those added; the page's renderer is left for the ones it draws.)
         MPVLib.setOptionString("sub-auto", "no");
         MPVLib.setOptionString("embeddedfonts", "yes");
+        // (Arabic and other joined scripts shaped by HarfBuzz, whatever the build's default.)
+        MPVLib.setOptionString("sub-ass-shaper", "complex");
         // (PLY2) Plain subtitles inside the picture, never in the black bars (the bottom of an upright phone's screen).
         MPVLib.setOptionString("sub-use-margins", "no"); MPVLib.setOptionString("sub-ass-force-margins", "no");
-        // (PLY2) The fonts folder (the reader's folder copied here, the app's own fonts) known before any file loads —
+        // (Fonts and sizes: the system's fonts for a font a styled subtitle names that neither the fonts
+        // folder nor the video has; a plain line's base size 32 of 720 — the reader's size is sub-scale — and margin 12.)
+        MPVLib.setOptionString("sub-font-provider", "auto"); MPVLib.setOptionString("sub-font-size", "32"); MPVLib.setOptionString("sub-margin-y", "12");
+        // (PLY2) The fonts folder (the reader's folder copied here, as REX-Player does; the app's own fonts) known before any file loads —
         // the page sends it again with each open; libass reads it when it builds its renderer.
-        try { File fd = new File(a.getFilesDir(), "subfonts"); fd.mkdirs(); MPVLib.setOptionString("sub-fonts-dir", fd.getAbsolutePath()); } catch (Throwable ignored) {}
+        try { File fd = new File(a.getFilesDir(), "subfonts"); fd.mkdirs(); final android.content.Context ac = a.getApplicationContext(); new Thread(() -> seedFonts(ac, fd), "kt-fontseed").start(); MPVLib.setOptionString("sub-fonts-dir", fd.getAbsolutePath()); } catch (Throwable ignored) {}
         long megs = Build.VERSION.SDK_INT >= 27 ? 64 : 32;
         MPVLib.setOptionString("demuxer-max-bytes", String.valueOf(megs << 20)); base.put("demuxer-max-bytes", String.valueOf(megs << 20));
-        MPVLib.setOptionString("demuxer-max-back-bytes", String.valueOf(megs << 20));
+        MPVLib.setOptionString("demuxer-max-back-bytes", String.valueOf(megs << 20)); base.put("demuxer-max-back-bytes", String.valueOf(megs << 20));
+        base.put("cache-pause-initial", "no"); base.put("cache-pause-wait", "1");
         MPVLib.setOptionString("cache", "yes"); base.put("cache", "yes");
         // (Saved frames go through shot() below: written by mpv into the app's own cache — always writable — and then
         // handed to the phone's picture store. A public folder written by path fails silently on Android 11+.)
@@ -112,7 +139,14 @@ final class KtMpv {
             @Override public void eventProperty(String property, double value) { tell(property, value); }
             @Override public void event(int id) { try { JSONObject o = new JSONObject(); o.put("event", id == MPVLib.MPV_EVENT_FILE_LOADED ? "loaded" : id == MPVLib.MPV_EVENT_END_FILE ? "end" : id == MPVLib.MPV_EVENT_PLAYBACK_RESTART ? "restart" : id == MPVLib.MPV_EVENT_SEEK ? "seek" : id == MPVLib.MPV_EVENT_START_FILE ? "start" : "e" + id); Events e = events; if (e != null) e.on(o); } catch (Exception ignored) {} }
         });
-        MPVLib.addLogObserver((prefix, level, text) -> { if (level <= 20) { try { JSONObject o = new JSONObject(); o.put("log", prefix + ": " + text.trim()); Events e = events; if (e != null) e.on(o); } catch (Exception ignored) {} } });
+        // (Errors, and — A1 — libass's own lines up to «v» (its font choices, «fontselect»), at most 60 a second, for the
+        // fonts' «Copy details».)
+        MPVLib.addLogObserver((prefix, level, text) -> {
+            boolean ass = level <= 50 && prefix != null && prefix.contains("ass");
+            if (level > 20 && !ass) return;
+            long now = android.os.SystemClock.uptimeMillis(); if (now - logSecond >= 1000) { logSecond = now; logCount = 0; } if (ass && level > 20 && ++logCount > 60) return;
+            try { JSONObject o = new JSONObject(); o.put("log", prefix + ": " + text.trim()); Events e = events; if (e != null) e.on(o); } catch (Exception ignored) {}
+        });
         synchronized (early) { created = true; for (java.util.Map.Entry<String, String> kv : early.entrySet()) MPVLib.setPropertyString(kv.getKey(), kv.getValue()); early.clear(); }
     }
     /** (PERF1) The two properties mpv changes at every frame — the place and the cache's end — sent to the page at most
@@ -165,7 +199,8 @@ final class KtMpv {
                 // (A different output asked for: taken now when a surface is there, else when the next one comes.)
                 { String vo = opt.optString("vo", ""); if (!vo.isEmpty() && !vo.equals(voInUse)) { voInUse = vo; if (surface != null && !voOff) MPVLib.setPropertyString("vo", vo); else voOff = true; } }
                 if (opt.optBoolean("paused", false)) MPVLib.setPropertyBoolean("pause", true); else MPVLib.setPropertyBoolean("pause", false);
-                web = webView; if (!bgSaved) { webBg = webView.getBackground(); bgSaved = true; }
+                boolean box = opt.optBoolean("box", false);
+                web = webView; if (!box && !bgSaved) { webBg = webView.getBackground(); bgSaved = true; }
                 // (A TextureView, drawn in the window like any view — under the see-through page —: a SurfaceView's «hole»
                 // stayed black under the web view on some phones, the sound playing with no picture.)
                 if (view == null) {
@@ -183,11 +218,19 @@ final class KtMpv {
                     });
                 }
                 ViewGroup parent = (ViewGroup) webView.getParent();
-                if (view.getParent() == null && parent != null) parent.addView(view, 0, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                webView.setBackgroundColor(Color.TRANSPARENT);
+                // (The other place than last time: taken out and put in again — its surface comes back with it, the file then loads.)
+                if (view.getParent() != null && boxed != box) { ((ViewGroup) view.getParent()).removeView(view); }
+                boxed = box;
+                if (view.getParent() == null && parent != null) {
+                    if (box) { view.setX(0); view.setY(0); view.setClipBounds(null); parent.addView(view, new ViewGroup.LayoutParams(1, 1)); }
+                    else { view.setX(0); view.setY(0); view.setClipBounds(null); view.setClipToOutline(false); parent.addView(view, 0, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)); }
+                }
+                if (!box) webView.setBackgroundColor(Color.TRANSPARENT);
                 if (view.isAvailable() && surface != null) { voOn(); MPVLib.command(new String[] { "loadfile", url }); }
                 else pendingUrl = url;
-                view.setVisibility(View.VISIBLE);
+                // (A box shows once the page has said where it is — box() —; never touched: the page under it takes the fingers.)
+                view.setClickable(false); view.setFocusable(false);
+                view.setVisibility(box ? View.INVISIBLE : View.VISIBLE);
             } catch (Throwable e) {
                 Log.w(TAG, "open", e);
                 try { JSONObject o = new JSONObject(); o.put("error", String.valueOf(e.getMessage() == null ? e : e.getMessage())); if (ev != null) ev.on(o); } catch (Exception ignored) {}
@@ -203,6 +246,25 @@ final class KtMpv {
             pendingUrl = null; events = null;
         });
     }
+    /** (A box) where the picture goes: the box in the page's CSS pixels (`dpr` device pixels each), the part of it to
+     *  show (`c*`, the rest scrolled away or under the page's own bars), its corners' radius, and whether it shows at all
+     *  (a sheet or a menu over the box hides it: the picture is drawn over the page). */
+    void box(final double l, final double t, final double w, final double h, final double cl, final double ct, final double cw, final double ch, final double dpr, final double radius, final boolean show) {
+        ui.post(() -> {
+            try {
+                if (view == null || !boxed || web == null || view.getParent() == null) return;
+                final int pw = Math.max(1, (int) Math.round(w * dpr)), ph = Math.max(1, (int) Math.round(h * dpr));
+                ViewGroup.LayoutParams lp = view.getLayoutParams();
+                if (lp != null && (lp.width != pw || lp.height != ph)) { lp.width = pw; lp.height = ph; view.setLayoutParams(lp); }
+                view.setX((float) (web.getX() + l * dpr)); view.setY((float) (web.getY() + t * dpr));
+                view.setClipBounds(new android.graphics.Rect((int) Math.round((cl - l) * dpr), (int) Math.round((ct - t) * dpr), (int) Math.round((cl + cw - l) * dpr), (int) Math.round((ct + ch - t) * dpr)));
+                final float r = (float) (radius * dpr);
+                view.setOutlineProvider(new android.view.ViewOutlineProvider() { @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), r); } });
+                view.setClipToOutline(r > 0);
+                view.setVisibility(show && cw > 0 && ch > 0 ? View.VISIBLE : View.INVISIBLE);
+            } catch (Throwable e) { Log.w(TAG, "box", e); }
+        });
+    }
     void command(JSONArray args) throws Exception {
         if (!created) throw new IllegalStateException("mpv not started");
         String[] a = new String[args.length()]; for (int i = 0; i < a.length; i++) a[i] = args.getString(i);
@@ -211,8 +273,11 @@ final class KtMpv {
     /** The frame on screen saved as a picture: mpv writes it (with the subtitles drawn on it, or the picture alone)
      *  into the cache, then it is published to Pictures/Kurokawa — by MediaStore on Android 10+, as a file before.
      *  Returns { name, uri, path? }; throws with a readable reason when anything fails (nothing is said «saved» unknown). */
-    org.json.JSONObject shot(android.content.Context ctx, String name, boolean subs) throws Exception {
+    org.json.JSONObject shot(android.content.Context ctx, String name, boolean subs, String sub) throws Exception {
         if (!created) throw new IllegalStateException("mpv not started");
+        // (A show's own folder under Pictures/Kurokawa — one name, no path in it; none: Pictures/Kurokawa.)
+        String folder = (sub == null ? "" : sub).replaceAll("[\\\\/:*?\"<>|\\u0000-\\u001f]+", " ").trim().replaceAll("^\\.+", "");
+        if (folder.length() > 80) folder = folder.substring(0, 80).trim();
         String clean = (name == null ? "" : name).replaceAll("[\\\\/:*?\"<>|\\u0000-\\u001f]+", " ").trim();
         if (clean.isEmpty()) clean = "frame.png";
         boolean jpg = clean.toLowerCase(java.util.Locale.ROOT).matches(".*\\.jpe?g$");
@@ -229,7 +294,7 @@ final class KtMpv {
                 android.content.ContentValues cv = new android.content.ContentValues();
                 cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, clean);
                 cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
-                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Kurokawa");
+                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Kurokawa" + (folder.isEmpty() ? "" : "/" + folder));
                 cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
                 android.net.Uri u = cr.insert(android.provider.MediaStore.Images.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), cv);
                 if (u == null) throw new java.io.IOException("the picture store refused the file");
@@ -243,7 +308,7 @@ final class KtMpv {
                 try (android.database.Cursor c = cr.query(u, new String[] { android.provider.MediaStore.MediaColumns.DISPLAY_NAME }, null, null, null)) { if (c != null && c.moveToFirst() && c.getString(0) != null) given = c.getString(0); } catch (Throwable ignored) {}
                 r.put("name", given); r.put("uri", u.toString()); r.put("mime", mime);
             } else {
-                File pics = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "Kurokawa");
+                File pics = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "Kurokawa"); if (!folder.isEmpty()) pics = new File(pics, folder);
                 if (!pics.isDirectory() && !pics.mkdirs()) throw new java.io.IOException("cannot make " + pics.getAbsolutePath());
                 File f = new File(pics, clean); String stem = clean.replaceAll("\\.[^.]+$", ""), ext = clean.substring(stem.length());
                 for (int i = 1; f.exists(); i++) f = new File(pics, stem + " (" + i + ")" + ext);
@@ -259,4 +324,16 @@ final class KtMpv {
      *  is there, never dropped. */
     void set(String name, String value) { synchronized (early) { if (!created) { early.put(name, value); return; } } MPVLib.setPropertyString(name, value); }
     String getString(String name) { return created ? MPVLib.getPropertyString(name) : null; }
+    /** The subtitle faces the APK carries (assets/fonts/: Fredoka, Vazirmatn, Noto Sans JP — scripts/fetch-fonts.mjs) put in
+     *  mpv's fonts folder as «kt-<name>» (kept by fontsForget), each only when missing or of another size. */
+    private static void seedFonts(android.content.Context c, File dir) {
+        String[] names; try { names = c.getAssets().list("fonts"); } catch (Exception e) { return; }
+        if (names == null) return;
+        for (String n : names) {
+            if (!n.matches("(?i).+\\.(ttf|otf|ttc)$")) continue;
+            File to = new File(dir, "kt-" + n);
+            try (android.content.res.AssetFileDescriptor fd = c.getAssets().openFd("fonts/" + n)) { if (to.length() == fd.getLength()) continue; } catch (Exception ignored) { /* a compressed asset: copied below */ }
+            try (java.io.InputStream in = c.getAssets().open("fonts/" + n); java.io.OutputStream out = new java.io.FileOutputStream(to)) { byte[] b = new byte[65536]; int k; while ((k = in.read(b)) > 0) out.write(b, 0, k); } catch (Exception e) { to.delete(); }
+        }
+    }
 }

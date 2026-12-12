@@ -40,7 +40,9 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
   if (!pics.some((x) => /thetvdb\.com\/e2/.test(x))) errors.push('episode pictures from ani.zip');
   await p.screenshot({ path: 'shot-anime-entry.png' });
   p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('console:', m.text().slice(0, 300)); });
-  await p.locator('.ep-row:not(.future)').nth(4).locator('button[aria-label="Find torrents"]').evaluate((b) => b.click()); await p.waitForSelector('.sheet'); await p.waitForTimeout(3000);
+  // (An episode's torrents: its row's menu → «Choose a release…».)
+  const findTorrents = async () => { await p.locator('.ep-row:not(.future)').nth(4).locator('.ep-actions button[aria-label="Episode options"]').evaluate((b) => b.click()); await p.waitForSelector('.ep-menu .dest-row[data-act="magnet"]'); await p.click('.ep-menu .dest-row[data-act="magnet"]'); };
+  await findTorrents(); await p.waitForSelector('.sheet'); await p.waitForTimeout(3000);
   console.log('sheet:', (await p.$eval('.sheet', (e) => e.innerText)).slice(0, 600));
   await p.waitForSelector('.torrent-list .result-row'); await p.waitForFunction(() => !document.querySelector('.provider-chips .busy'));
   console.log('chips:', await p.$$eval('.provider-chips .chip', (e) => e.map((x) => x.className + ' ' + x.title)).then((x) => x.join(' | ')));
@@ -72,7 +74,7 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
   {
     let hits = 0; const count = (r) => { if (/nyaa\.si|torrentio|animetosho|releases\.moe/.test(r.url())) hits++; }; p.on('request', count);
     await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
-    const t0 = Date.now(); await p.locator('.ep-row:not(.future)').nth(4).locator('button[aria-label="Find torrents"]').evaluate((b) => b.click());
+    const t0 = Date.now(); await findTorrents();
     await p.waitForSelector('.torrent-list .result-row'); await p.waitForFunction(() => !document.querySelector('.provider-chips .busy'));
     const ms = Date.now() - t0; p.off('request', count); console.log('again:', hits, 'requests,', ms, 'ms');
     if (hits !== 0 || ms > 3000) errors.push('the same episode again: answered from what was found');
@@ -91,7 +93,7 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
   if (!Object.values(picked).length) errors.push('the release picked to watch remembered');
   // A range reviewed before adding (another app's): episodes 4–5, each with its pick.
   await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
-  await p.locator('.anime-episodes .btn.primary').first().click(); await p.waitForSelector('.sheet .num-row');
+  await p.click('.anime-episodes .ep-dl-menu'); await p.click('.ep-menu-choose'); await p.waitForSelector('.sheet .num-row');
   await p.fill('.sheet .num-row input >> nth=0', '4'); await p.dispatchEvent('.sheet .num-row input >> nth=0', 'change'); await p.fill('.sheet .num-row input >> nth=1', '5'); await p.dispatchEvent('.sheet .num-row input >> nth=1', 'change');
   await p.click('.sheet .btn.primary'); await p.waitForSelector('.range-row.review', { timeout: 30000 }); await p.waitForTimeout(4000);
   const review = await p.$$eval('.range-row.review', (r) => r.map((x) => x.innerText.replace(/\s+/g, ' ').slice(0, 90)));

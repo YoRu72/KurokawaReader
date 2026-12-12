@@ -63,6 +63,12 @@ ok('an API error reaches the caller (the command line turns it into found=false)
 // the command line, with no token: found=false and exit 0
 const cli = spawnSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname), 'find-green-preflight.mjs'), 'reader', '--github-output', path.join(dir, 'out.txt')], { cwd: dir, encoding: 'utf8', env: { ...process.env, GITHUB_TOKEN: '', GH_TOKEN: '', GITHUB_REPOSITORY: '' } });
 ok('the command line without a token says found=false and exits 0', cli.status === 0 && /found=false/.test(fs.readFileSync(path.join(dir, 'out.txt'), 'utf8')), cli);
+// notes written after the green run: the app's docs/ folder is not part of the signature, any other change of the app is
+git('checkout', '-q', '-b', 'work-z', work); put('apps/reader/docs/notes/v1.md', 'notes'); git('add', '-A'); git('commit', '-qm', 'notes'); const notes = git('rev-parse', 'HEAD');
+put('apps/reader/docsx.txt', '1'); git('add', '-A'); git('commit', '-qm', 'not docs'); const notDocs = git('rev-parse', 'HEAD');
+ok('the app\'s docs/ folder does not change the signature, another file of the app does', signature('reader', notes, dir) === signature('reader', work, dir) && signature('reader', notDocs, dir) !== signature('reader', work, dir));
+r = await findGreen({ app: 'reader', sha: notes, cwd: dir, api: mkApi([run(1, work)], { 1: verdict('Preflight verdict [full: reader]') }) });
+ok('a green full run before the notes were written stands in', r.found && r.sha === work, r);
 void main1;
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

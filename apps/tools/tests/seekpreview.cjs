@@ -44,6 +44,18 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const a = S.sheetArgs('/v/x.mkv', p, 1, '/tmp/o.jpg');
   ok('ffmpeg: key frames only, from the sheet\'s start for its 30 pictures, 160 px, 10 × 3, one picture', a.includes('-skip_frame') && a[a.indexOf('-ss') + 1] === '300' && a[a.indexOf('-t') + 1] === '300' && /fps=1\/10.*scale=160:-2,tile=10x3/.test(a[a.indexOf('-vf') + 1]) && a[a.indexOf('-frames:v') + 1] === '1' && a[a.length - 1] === '/tmp/o.jpg', a);
   const last = S.sheetArgs('/v/x.mkv', p, 4, '/tmp/o.jpg'); ok('the last sheet: only the pictures left', last[last.indexOf('-t') + 1] === String((142 - 120) * 10));
+  const hv = S.sheetArgs('/v/x.mkv', p, 1, '/tmp/o.jpg', true); const hvf = hv[hv.indexOf('-vf') + 1];
+  ok('an HDR video: tone-mapped (linear, BT.709, Hable) after the pick and before the scale', hvf.startsWith('fps=1/10:round=down,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,scale=160:-2,tile=10x3'), hvf);
+  // (This ffmpeg runs the HDR sheet on a PQ / BT.2020 clip: a picture comes out (the plain one too). No ffmpeg here: skipped.)
+  let haveFf = true; try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); } catch { haveFf = false; console.log('ffmpeg not available — the HDR sheet check skipped'); }
+  if (haveFf) try {
+    const T = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-hdr-')); const clip = path.join(T, 'hdr.mkv');
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=1', '-t', '30', '-pix_fmt', 'yuv420p10le', '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', '-c:v', 'ffv1', clip]);
+    const pl = S.spritePlan(30); const o1 = path.join(T, 'tm.jpg'); const o0 = path.join(T, 'raw.jpg');
+    execFileSync('ffmpeg', S.sheetArgs(clip, pl, 0, o1, true)); execFileSync('ffmpeg', S.sheetArgs(clip, pl, 0, o0, false));
+    ok('ffmpeg: the HDR sheet made by this ffmpeg', fs.existsSync(o1) && fs.statSync(o1).size > 1000 && fs.existsSync(o0));
+    fs.rmSync(T, { recursive: true, force: true });
+  } catch (e) { ok('ffmpeg: the HDR sheet made by this ffmpeg', false, String(e.message).slice(0, 300)); }
 
   // ---- in a browser
   let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('skip (no playwright)'); end(); return; }
@@ -100,7 +112,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const play = async (pg, url, file) => { for (let i = 0; i < 5; i++) { await pg.evaluate(([u, f]) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Lantern Grove - 02', ...(f ? { path: f } : {}) } })), [url, file]); if (await pg.waitForSelector('.kt-player', { timeout: 3000 }).then(() => true, () => false)) break; }
     await pg.waitForFunction(() => document.querySelector('.kt-video')?.duration > 500, null, { timeout: 15000 }).catch(() => undefined); };
   const at = async (pg, frac) => { await pg.evaluate(() => { document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()); document.querySelector('.kt-player')?.classList.remove('hide-ui'); }); const b = await pg.$eval('.kt-seek', (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, rtl: getComputedStyle(e).direction === 'rtl' }; }); return { x: b.x + (b.rtl ? 1 - frac : frac) * b.w, y: b.y + b.h / 2 }; };
-  const view = (pg) => pg.evaluate(() => { const e = document.querySelector('.kt-preview'); const pic = e?.querySelector('.kt-preview-pic'); const bub = document.querySelector('.kt-bubble');
+  const view = (pg) => pg.evaluate(() => { const e = document.querySelector('.kt-preview'); const pic = e?.querySelector('.kt-preview-pic'); const bub = document.querySelector('.kt-bubble:not([hidden]), .pcx-pill:not([hidden])');   // (a computer's pill: pc/seekBar.ts)
     return { shown: !!e && !e.hidden, label: e?.querySelector('b')?.textContent, pic: !!pic && !pic.hidden, exact: pic?.dataset.exact, picW: pic && !pic.hidden ? pic.clientWidth : 0, bg: pic?.style.backgroundImage ?? '', pos: pic?.style.backgroundPosition, bubble: !!bub && !bub.hidden && bub.textContent }; });
 
   for (const kind of ['pc', 'phone']) for (const lang of ['en', 'ar']) {
@@ -131,8 +143,8 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
       await leave(); await shot(pg, 'seekbar-found');
       await pg.evaluate(() => document.querySelector('.kt-player .kt-top button')?.click()); await sleep(300);
       // (Settings → Player rows: the cache now holds the sheets.)
-      await pg.goto(`${BASE}/#/settings/player`); await pg.waitForSelector('.kt-extra-rows', { state: 'attached', timeout: 15000 }).catch(() => undefined); await showGroup(pg, 'extra'); await sleep(500);
-      // (The rows sit in two sub-groups — While playing, Skipping —: each read while it is shown; a phone shows one at a time.)
+      await pg.goto(`${BASE}/#/settings/player`); await pg.waitForSelector('.kt-prev-rows', { state: 'attached', timeout: 15000 }).catch(() => undefined); await showGroup(pg, 'prev'); await sleep(500);
+      // (The rows sit in two sub-groups — Seek bar, Skipping —: each read while it is shown; a phone shows one at a time.)
       const read = () => pg.evaluate(() => { const r = (sel) => document.querySelector(sel); const box = (e) => (e ? e.getBoundingClientRect() : null);
         const sw = (id) => { const l = document.querySelector(`[data-skip="${id}"]`); const i = l?.querySelector('input'); return l ? { on: i.checked, role: i.getAttribute('role'), h: box(l).height } : null; };
         const clear = r('.kt-prev-clear'); const forget = r('.kt-found-forget');
@@ -145,14 +157,14 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
       ok(`${tag}: the preview cache's size shown, «Clear» on, ≥ ${MIN} px`, rows.clear && !rows.clear.dis && rows.clear.h >= MIN - 0.5 && /\d/.test(rows.size || ''), rows);
       ok(`${tag}: «Forget found intros» on, ≥ ${MIN} px`, rows.forget && !rows.forget.dis && rows.forget.h >= MIN - 0.5, rows.forget);
       await pg.evaluate(() => document.querySelector('[data-skip="sound"]')?.scrollIntoView({ block: 'center' })); await sleep(200); await shot(pg, 'settings-skip');
-      await showGroup(pg, 'extra'); await pg.evaluate(() => document.querySelector('.kt-extra-rows')?.scrollIntoView({ block: 'center' })); await sleep(200); await shot(pg, 'settings-previews');
-      const scols = await pg.$$eval('.kt-extra-rows *, .kt-skip-rows *', (es) => es.flatMap((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]));
+      await showGroup(pg, 'prev'); await pg.evaluate(() => document.querySelector('.kt-prev-rows')?.scrollIntoView({ block: 'center' })); await sleep(200); await shot(pg, 'settings-previews');
+      const scols = await pg.$$eval('.kt-prev-rows *, .kt-skip-rows *', (es) => es.flatMap((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]));
       ok(`${tag}: settings rows — nothing yellow, amber or orange`, !scols.some(warm), scols.filter(warm));
       await showGroup(pg, 'skip'); await pg.click('.kt-found-forget'); await sleep(300);
       ok(`${tag}: forgotten — the button off, a toast with Undo`, await pg.evaluate(() => !!document.querySelector('.kt-found-forget')?.disabled && !localStorage.getItem('kt.player.introprint') && !!document.querySelector('.toast button')));
       await pg.evaluate(() => document.querySelector('.toast button')?.click()); await sleep(300);
       ok(`${tag}: …Undo brings them back`, await pg.evaluate(() => !!localStorage.getItem('kt.player.introprint') && !document.querySelector('.kt-found-forget')?.disabled));
-      await showGroup(pg, 'extra'); await pg.click('.kt-prev-clear'); await sleep(400);
+      await showGroup(pg, 'prev'); await pg.click('.kt-prev-clear'); await sleep(400);
       ok(`${tag}: «Clear» — the cache emptied, the button off`, await pg.evaluate(() => !localStorage.getItem('kt.player.seekprev') && !!document.querySelector('.kt-prev-clear')?.disabled));
       await ctx.close(); }
     // (A phone on battery: no sheets until «Also on battery».)
@@ -175,7 +187,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
       ok(`${tag}: chapters — the marks' colours: nothing yellow, amber or orange`, !marks.some((m) => warm(m.bg)), marks.map((m) => m.bg));
       const ticks = await pg.$$eval('.kt-seek .kt-chapter', (es) => es.map((e) => Math.round(parseFloat(e.style.insetInlineStart))));
       ok(`${tag}: chapters — a tick at each chapter after the first (sponsor marker left out): ${ticks.join(',')}`, JSON.stringify(ticks) === JSON.stringify([5, 20, 55, 90]), ticks);
-      const pill = async (f) => { const q = await at(pg, f); await pg.mouse.move(q.x, q.y); if (kind !== 'pc') { await pg.mouse.down(); await pg.mouse.move(q.x + 1, q.y); } await sleep(200); const v = await pg.evaluate(() => { const b = [...document.querySelectorAll('.kt-preview:not([hidden]) b, .kt-bubble:not([hidden])')][0]; return b ? { all: b.textContent, chap: b.querySelector('.kt-pill-chap')?.textContent ?? '' } : null; }); if (kind !== 'pc') await pg.mouse.up(); else await pg.mouse.move(5, 5); await sleep(100); return v; };
+      const pill = async (f) => { const q = await at(pg, f); await pg.mouse.move(q.x, q.y); if (kind !== 'pc') { await pg.mouse.down(); await pg.mouse.move(q.x + 1, q.y); } await sleep(200); const v = await pg.evaluate(() => { const b = [...document.querySelectorAll('.kt-preview:not([hidden]) b, .kt-bubble:not([hidden]), .pcx-pill:not([hidden])')][0]; return b ? { all: b.textContent, chap: b.querySelector('.kt-pill-chap')?.textContent ?? '' } : null; }); if (kind !== 'pc') await pg.mouse.up(); else await pg.mouse.move(5, 5); await sleep(100); return v; };
       let v = await pill(0.35); ok(`${tag}: the pill over «Part A» names it under the time (${v && v.all})`, !!v && v.chap === 'Part A' && /\d:\d\d/.test(v.all.replace(/[٠-٩]/g, '0')), v);
       if (SHOTS) { const q = await at(pg, 0.35); await pg.mouse.move(q.x, q.y); if (kind !== 'pc') { await pg.mouse.down(); await pg.mouse.move(q.x + 1, q.y); } await sleep(250); await pg.screenshot({ path: path.join(SHOTS, `P15-seek-marks-${W}-${lang}.png`) }); if (kind !== 'pc') await pg.mouse.up(); }
       v = await pill(0.95); ok(`${tag}: an untitled chapter — «${lang === 'ar' ? 'الفصل' : 'Chapter'} 5» (the sponsor marker not counted)`, !!v && /5|٥/.test(v.chap) && v.chap.includes(lang === 'ar' ? 'الفصل' : 'Chapter'), v);
@@ -183,7 +195,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
     // (A file with no chapters: no tick, no part but what sound found, the pill the time alone.)
     { const { p: pg, ctx } = await page(kind, lang, { charging: true, prefs: { seekPreview: false } }); await play(pg, `${BASE}/media/clip.webm`, FILE); await sleep(2500);
       const q = await at(pg, 0.4); await pg.mouse.move(q.x, q.y); if (kind !== 'pc') { await pg.mouse.down(); await pg.mouse.move(q.x + 1, q.y); } await sleep(200);
-      const r = await pg.evaluate(() => ({ ticks: document.querySelectorAll('.kt-seek .kt-chapter').length, marks: document.querySelectorAll('.kt-seek .kt-segmark').length, chap: document.querySelectorAll('.kt-pill-chap').length, txt: [...document.querySelectorAll('.kt-preview:not([hidden]) b, .kt-bubble:not([hidden])')].map((b) => b.textContent).join('|') }));
+      const r = await pg.evaluate(() => ({ ticks: document.querySelectorAll('.kt-seek .kt-chapter').length, marks: document.querySelectorAll('.kt-seek .kt-segmark').length, chap: document.querySelectorAll('.kt-pill-chap').length, txt: [...document.querySelectorAll('.kt-preview:not([hidden]) b, .kt-bubble:not([hidden]), .pcx-pill:not([hidden])')].map((b) => b.textContent).join('|') }));
       ok(`${tag}: no chapters — no tick, no mark, the pill the time alone (${r.txt})`, r.ticks === 0 && r.marks === 0 && r.chap === 0 && /^\d+:\d\d$/.test(r.txt.replace(/[٠-٩]/g, '0')), r);
       if (kind !== 'pc') await pg.mouse.up(); await ctx.close(); }
     // (A stream: the time alone, no sheets.)
@@ -204,7 +216,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
       const fr = await pg.waitForFunction(() => { const v = document.querySelector('.kt-player video.kt-video'); return v && v.duration > 100 ? v.duration : null; }, null, { timeout: 35000 }).then((x) => x.jsonValue(), () => 0);
       await sleep(3000);
       const q = await at(pg, 0.4); await pg.mouse.move(q.x, q.y); if (kind !== 'pc') { await pg.mouse.down(); await pg.mouse.move(q.x + 1, q.y); } await sleep(250);
-      const r = await pg.evaluate(() => ({ ticks: document.querySelectorAll('.kt-seek .kt-chapter').length, marks: [...document.querySelectorAll('.kt-seek .kt-segmark')].map((e) => e.dataset.kind + ':' + e.dataset.src), chap: document.querySelectorAll('.kt-pill-chap').length, txt: [...document.querySelectorAll('.kt-preview:not([hidden]) b, .kt-bubble:not([hidden])')].map((b) => b.textContent).join('|') }));
+      const r = await pg.evaluate(() => ({ ticks: document.querySelectorAll('.kt-seek .kt-chapter').length, marks: [...document.querySelectorAll('.kt-seek .kt-segmark')].map((e) => e.dataset.kind + ':' + e.dataset.src), chap: document.querySelectorAll('.kt-pill-chap').length, txt: [...document.querySelectorAll('.kt-preview:not([hidden]) b, .kt-bubble:not([hidden]), .pcx-pill:not([hidden])')].map((b) => b.textContent).join('|') }));
       console.log(`${tag}: duration ${Number(fr).toFixed(1)} s → ${JSON.stringify(r)}`);
       ok(`${tag}: the file played (its length known)`, fr > 100, fr);
       if (!chs.length) ok(`${tag}: no chapters in the file — no false tick or mark on the bar, the pill the time alone`, r.ticks === 0 && r.marks.length === 0 && r.chap === 0 && /^\d+:\d\d$/.test(r.txt), r);

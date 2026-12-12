@@ -3,10 +3,11 @@
 // graph (audio.ts), the same preset as mpv's audio filter and volume (the Android engine), whether the graph is
 // needed at all (Normal at ≤ 100 % with nothing else asked: the sound goes straight out), and the audio track and
 // delay remembered per title (the show, or the file).
-export type AudioPreset = 'normal' | 'voice' | 'night' | 'bass';
-export const AUDIO_PRESETS: AudioPreset[] = ['normal', 'voice', 'night', 'bass'];
-/** The volume's ceiling: 200 %. */
+export type AudioPreset = 'normal' | 'voice' | 'night' | 'bass' | 'lessBass';
+export const AUDIO_PRESETS: AudioPreset[] = ['normal', 'voice', 'night', 'bass', 'lessBass'];
+/** The volume's ceiling: 200 % (the web view's graph, the phone's mpv); a computer's mpv: 600 %, mpv's own ceiling there. */
 export const BOOST_MAX = 2;
+export const BOOST_MAX_PC_MPV = 6;
 
 export interface PresetFilter { type: 'highpass' | 'lowshelf' | 'peaking' | 'highshelf'; f: number; q: number; g: number }
 export interface PresetComp { threshold: number; knee: number; ratio: number; attack: number; release: number }
@@ -14,30 +15,44 @@ export interface PresetShape { filters: PresetFilter[]; comp?: PresetComp; /** d
 
 export const PRESET_SHAPES: Record<AudioPreset, PresetShape> = {
   normal: { filters: [], makeup: 0 },
-  // (Speech forward: the rumble cut, the boom lowered, the presence band raised; a light compressor keeps it even.)
-  voice: { filters: [{ type: 'highpass', f: 100, q: 0.7, g: 0 }, { type: 'peaking', f: 250, q: 1, g: -3 }, { type: 'peaking', f: 2500, q: 1, g: 6 }, { type: 'peaking', f: 4500, q: 1.2, g: 3 }], comp: { threshold: -24, knee: 12, ratio: 3, attack: 0.01, release: 0.25 }, makeup: 1 },
-  // (Night: loud and quiet brought together — a strong compressor and its makeup gain; the deepest bass eased.)
-  night: { filters: [{ type: 'lowshelf', f: 80, q: 0.7, g: -4 }], comp: { threshold: -32, knee: 18, ratio: 10, attack: 0.003, release: 0.25 }, makeup: 8 },
-  // (Bass: a low shelf raised, the whole lowered a little so it does not clip.)
-  bass: { filters: [{ type: 'lowshelf', f: 110, q: 0.7, g: 8 }, { type: 'peaking', f: 60, q: 0.9, g: 2 }], makeup: -3 },
+  // (Speech forward: the boom lowered 3 dB at 300 Hz, the presence raised 5 dB at 2.8 kHz.)
+  voice: { filters: [{ type: 'peaking', f: 300, q: 1, g: -3 }, { type: 'peaking', f: 2800, q: 1, g: 5 }], makeup: 0 },
+  // (Night: loud and quiet brought together — a compressor, ratio 3 from -20 dB, 20 ms / 300 ms, and 4 dB of makeup.)
+  night: { filters: [], comp: { threshold: -20, knee: 9.03, ratio: 3, attack: 0.02, release: 0.3 }, makeup: 4 },
+  // (Bass: a low shelf at 110 Hz raised 7 dB.)
+  bass: { filters: [{ type: 'lowshelf', f: 110, q: 0.6, g: 7 }], makeup: 0 },
+  // (Less bass: the same shelf lowered 8 dB — thin speakers, neighbours.)
+  lessBass: { filters: [{ type: 'lowshelf', f: 110, q: 0.6, g: -8 }], makeup: 0 },
 };
 export const isPreset = (v: unknown): v is AudioPreset => typeof v === 'string' && (AUDIO_PRESETS as string[]).includes(v);
-export const clampBoost = (v: number): number => (isFinite(v) ? Math.max(0, Math.min(BOOST_MAX, v)) : 1);
+export const clampBoost = (v: number, max = BOOST_MAX): number => (isFinite(v) ? Math.max(0, Math.min(max, v)) : 1);
 /** The audio graph needed: a preset other than Normal, the volume past 100 %, or one of the other sound choices. */
 export const graphNeeded = (o: { preset: AudioPreset; gain: number; others: boolean }): boolean => o.preset !== 'normal' || o.gain > 1.001 || o.others;
 
 const n = (x: number): string => String(Math.round(x * 1000) / 1000);
-/** A preset as mpv's `af` (one lavfi graph; '' for Normal) and its volume (0…200, the boost and the makeup in it). */
-export function mpvAudio(o: { preset: AudioPreset; volume: number }): { af: string; volume: number } {
+/** The equaliser's bands (Hz) as audio.ts has them: the first a low shelf, the last a high shelf. */
+const EQ_HZ = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+/** A preset, and the player's other sound choices — the equaliser, loudness evened out, mono, the balance —, as mpv's
+ *  `af` (one lavfi graph, a limiter last; '' when nothing is asked) and its volume (0…200). */
+export function mpvAudio(o: { preset: AudioPreset; volume: number; eq?: { on: boolean; bands: number[]; pre: number }; normalize?: boolean; mono?: boolean; balance?: number }): { af: string; volume: number } {
   const s = PRESET_SHAPES[o.preset] ?? PRESET_SHAPES.normal; const parts: string[] = [];
+  if (o.eq?.on) {
+    if (o.eq.pre) parts.push(`volume=${n(o.eq.pre)}dB`);
+    o.eq.bands.forEach((g, i) => { if (!g || i >= EQ_HZ.length) return; const f = EQ_HZ[i]; parts.push(i === 0 ? `bass=g=${n(g)}:f=${f}` : i === EQ_HZ.length - 1 ? `treble=g=${n(g)}:f=${f}` : `equalizer=f=${f}:t=q:w=1.1:g=${n(g)}`); });
+  }
   for (const f of s.filters) {
     if (f.type === 'highpass') parts.push(`highpass=f=${n(f.f)}`);
-    else if (f.type === 'lowshelf') parts.push(`bass=g=${n(f.g)}:f=${n(f.f)}`);
+    else if (f.type === 'lowshelf') parts.push(`bass=g=${n(f.g)}:f=${n(f.f)}:w=${n(f.q)}`);
     else if (f.type === 'highshelf') parts.push(`treble=g=${n(f.g)}:f=${n(f.f)}`);
     else parts.push(`equalizer=f=${n(f.f)}:t=q:w=${n(f.q)}:g=${n(f.g)}`);
   }
-  if (s.comp) parts.push(`acompressor=threshold=${n(Math.pow(10, s.comp.threshold / 20))}:ratio=${n(s.comp.ratio)}:attack=${n(s.comp.attack * 1000)}:release=${n(s.comp.release * 1000)}:knee=${n(Math.min(8, Math.max(1, s.comp.knee / 3)))}:makeup=${n(Math.max(1, Math.pow(10, Math.max(0, s.makeup) / 20)))}`);
+  if (s.comp) parts.push(`acompressor=threshold=${n(Math.pow(10, s.comp.threshold / 20))}:ratio=${n(s.comp.ratio)}:attack=${n(s.comp.attack * 1000)}:release=${n(s.comp.release * 1000)}:makeup=${n(Math.max(1, Math.pow(10, Math.max(0, s.makeup) / 20)))}`);
   else if (s.makeup) parts.push(`volume=${n(s.makeup)}dB`);
+  // (Frame length × window size is the look-ahead the sound waits on at each start and seek: 250 ms × 15.)
+  if (o.normalize) parts.push('dynaudnorm=f=250:g=15:p=0.9:m=4:b=1');
+  if (o.mono) parts.push('aformat=channel_layouts=mono');
+  const bal = Math.max(-100, Math.min(100, o.balance ?? 0)); if (bal) parts.push(`stereotools=balance_out=${n(bal / 100)}`);
+  if (parts.length) parts.push('alimiter=limit=0.97');
   return { af: parts.length ? `lavfi=[${parts.join(',')}]` : '', volume: Math.round(clampBoost(o.volume) * 100) };
 }
 

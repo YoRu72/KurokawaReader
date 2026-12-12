@@ -1,0 +1,20 @@
+# The keep rule for fetched fonts (saved to the phone's fonts folder, installed for a Windows account), one table for
+# its three copies: src/player/fontNet/keep.ts, native/android/KtFontWalk.java planKeep, desktop-tauri fontkeep.rs.
+# plan|<incoming name>:<size>:<sha>|<there: name:size:sha;…, sha «-» = not read>|<already:NAME | write:NAME>
+# safe|<name>|<safe name>
+plan|Alder.ttf:100:aa||write:Alder.ttf
+plan|Alder.ttf:100:aa|Alder.ttf:100:-|already:Alder.ttf
+plan|Alder.ttf:100:aa|Alder.ttf:100:aa|already:Alder.ttf
+plan|Alder.ttf:100:aa|Alder.ttf:90:-|write:Alder (2).ttf
+plan|Alder.ttf:100:aa|Alder.ttf:100:bb|write:Alder (2).ttf
+plan|Alder.ttf:100:aa|Other.ttf:100:aa|already:Other.ttf
+plan|Alder.ttf:100:aa|Alder.ttf:7:-;Alder (2).ttf:8:-|write:Alder (3).ttf
+plan|Alder.ttf:100:aa|ALDER.TTF:7:-|write:Alder (2).ttf
+plan|Alder:100:aa|Alder:7:-|write:Alder (2)
+plan|Alder.ttf:100:aa|alder.TTF:100:-|already:alder.TTF
+plan|Alder.ttf:100:aa|Birch.ttf:100:bb;Cedar.otf:5:-|write:Alder.ttf
+plan|Alder Bold.otf:2048:cc|Alder Bold.otf:2048:dd;Alder Bold (2).otf:2048:cc|already:Alder Bold (2).otf
+safe|a/b:c.ttf|a_b_c.ttf
+safe|a<>|b.otf|a_b.otf
+safe|.hidden.ttf|hidden.ttf
+safe||font.ttf

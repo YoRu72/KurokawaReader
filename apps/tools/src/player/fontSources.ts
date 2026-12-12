@@ -6,7 +6,8 @@
 import { db } from '../db';
 import { getSettings } from '../settings';
 import { readLocal } from './files';
-import { DEFAULT_SUB_FONT, resolveFonts, type FontFile, type FontKind, type FontReport } from './fontResolve';
+import { getPrefs } from './prefs';
+import { UTHMAN_SUB_FONT, resolveFonts, type FontFile, type FontKind, type FontReport } from './fontResolve';
 
 export interface FontContext {
   /** The video's own file (its attachments read by ffmpeg), when there is one on the device. */
@@ -26,7 +27,8 @@ export const BUNDLED_FILE = 'KT-Uthman.ttf';
 /** The default Latin companion: Uthman Taha Naskh has no Latin letters, so a line in the default font (or in a font
  *  found nowhere) has its Latin letters drawn by the app's own Inter — never «whatever the system has». The page has it
  *  as its interface font ('Inter'); mpv and ffmpeg/libass get Inter-Regular.ttf (a static Regular copy of the bundled
- *  Inter.woff2) in the same fonts folder as Uthman, where libass's glyph fallback finds it before any system font.
+ *  Inter.woff2) in the same fonts folder as Uthman; mpv, with the system's fonts off, gets both renamed into one family
+ *  as well (fontSet.ts) — its libass fills a missing letter only from fonts of the same family.
  *  Uthman keeps its own digits and punctuation (it has 0-9, ٠-٩, «» ، ؛ ؟ . , : ; ! ( ) -) on every engine. */
 export const LATIN_FAMILY = 'Inter';
 export const LATIN_FILE = 'KT-Latin.ttf';
@@ -62,13 +64,27 @@ export async function gatherFonts(ctx: FontContext): Promise<FontFile[]> {
   for (const x of await F.library().catch(() => [])) files.push({ kind: 'folder', names: x.families, ref: `db:${x.id}`, size: x.size });
   const st = getSettings();
   if (st.playerFontsDir) { const ix = (await F.folderIndex().catch(() => null)) ?? []; for (const x of ix) files.push({ kind: 'folder', names: x.families, ref: `path:${x.path}`, size: x.size }); }
-  if (st.playerSystemFonts !== false && window.kurokawaTools) for (const x of await F.systemFonts().catch(() => [])) files.push({ kind: 'computer', names: x.families, ref: `path:${x.path}`, size: x.size });
-  files.push({ kind: 'bundled', names: [DEFAULT_SUB_FONT, 'KT Uthman', 'Uthman Taha Naskh'], ref: BUNDLED_REF });
+  // (A computer's installed fonts only with «Never use system fonts for subtitles» off — subFallback.ts.)
+  if (st.playerSystemFonts !== false && getPrefs().subNoSystemFonts !== true) for (const x of await F.systemFonts().catch(() => [])) files.push({ kind: 'computer', names: x.families, ref: `path:${x.path}`, size: x.size });
+  files.push({ kind: 'bundled', names: [UTHMAN_SUB_FONT, 'KT Uthman', 'Uthman Taha Naskh'], ref: BUNDLED_REF });
   return files;
 }
 
+/** The bundled CJK face (Noto Sans JP) as put in mpv's fonts folder at start (desktop-tauri fontseed.rs, KtMpv.java). */
+export const CJK_FILE = 'kt-NotoSansJP-Regular.otf';
+export async function cjkBytes(dirNow?: string | null): Promise<Uint8Array | null> {
+  const dir = dirNow || (await import('./subFont')).mpvFontsDirNow(); if (!dir) return null;
+  return readLocal(`${dir.replace(/[\\/]+$/, '')}/${CJK_FILE}`).catch(() => null);
+}
+let cjkHere = false;
+/** Whether that face is there (read once it is; asked again while it is not — the folder known only after mpv's first open). */
+export async function cjkSeeded(dirNow?: string | null): Promise<boolean> { if (!cjkHere) cjkHere = ((await cjkBytes(dirNow).catch(() => null))?.length ?? 0) > 1000; return cjkHere; }
+/** Fonts embedded in a subtitle's own [Fonts] part (assFonts.ts), by reference. */
+const inAss = new Map<string, Uint8Array>();
 /** A font's bytes by its reference. */
 export async function fontBytes(ref: string): Promise<Uint8Array | null> {
+  if (ref.startsWith('assfont:')) return inAss.get(ref) ?? null;
+  if (ref === 'cjk') return cjkBytes().catch(() => null);
   if (ref === BUNDLED_REF) return bundledFileBytes().catch(() => null);
   if (ref.startsWith('path:')) return readLocal(ref.slice(5)).catch(() => null);
   if (ref.startsWith('db:')) { const b = await db.getFile(`font:${ref.slice(3)}`).catch(() => null); return b ? new Uint8Array(await b.arrayBuffer()) : null; }
@@ -85,16 +101,50 @@ export async function fontUrl(ref: string, made: string[]): Promise<string | nul
 /** The fonts a styled subtitle names, the default when it names none it can find, and its report. */
 export async function resolveFor(ass: string, ctx: FontContext): Promise<{ report: FontReport; files: FontFile[] }> {
   const F = await import('./fonts'); const files = await gatherFonts(ctx);
-  return { report: resolveFonts(F.fontsUsed(ass), files), files };
+  // (The subtitle's own embedded fonts — its [Fonts] part — are the file's own, as a video's attachments are.)
+  for (const f of (await import('./assFonts')).assSectionFonts(ass)) { const ref = `assfont:${f.name}:${f.bytes.length}`; inAss.set(ref, f.bytes); files.unshift({ kind: 'file', names: F.familyNames(f.bytes), ref, size: f.bytes.length }); }
+  const report = resolveFonts(F.fontsUsed(ass), files);
+  // (A system font is taken only when it has the subtitle's letters: one that would leave them to the system's own
+  // glyph fallback counts as missing.)
+  const sys = Object.entries(report.found).filter(([, p]) => p.kind === 'computer');
+  if (sys.length) {
+    const { sampleOf, covers } = await import('./fontCover'); const { dialogueText } = await import('./subFallback'); const cps = sampleOf(dialogueText(ass), 40);
+    for (const [k, p] of sys) { const b = await fontBytes(p.refs[0]).catch(() => null); if (b && covers(b, cps) === false) { delete report.found[k]; report.counts.computer--; report.missing.push((report.asked ?? []).find((x) => x.toLowerCase() === k) ?? k); } }
+  }
+  return { report, files };
 }
 /** For the page's renderer: every file of each found font (all its faces: libass picks bold and italic), and the
  *  default font as its fallback — never the renderer's own Latin-only one. */
-export async function rendererFonts(ass: string, ctx: FontContext, made: string[]): Promise<{ urls: string[]; fallback: { name: string; url: string }; report: FontReport }> {
+export async function rendererFonts(ass: string, ctx: FontContext, made: string[]): Promise<{ urls: string[]; fallback: { name: string; url: string; family: string }; report: FontReport; faces: Record<string, string> }> {
   const { report } = await resolveFor(ass, ctx); const urls: string[] = [];
   for (const pick of Object.values(report.found)) for (const ref of pick.refs) { if (ref === BUNDLED_REF) continue; const u = await fontUrl(ref, made); if (u && !urls.includes(u)) urls.push(u); }
   // (The Latin companion loaded too, for the default's missing Latin letters.)
   const lu = await latinUrl().catch(() => ''); if (lu && !urls.includes(lu)) urls.push(lu);
-  return { urls, fallback: { name: DEFAULT_SUB_FONT.toLowerCase(), url: await bundledUrl() }, report };
+  // (The fallback: the user's font, the placeholder, the app's own — subFallback.ts; never a system font.)
+  // One face per script (an Arabic file's Latin lines, a Latin file's Arabic ones): each style whose font is missing
+  // given the face for its lines (assStyle.ts, through the renderer's setStyle); the renderer's fallback the face of most.
+  const SB = await import('./subFallback'); const st = SB.scriptTexts(ass);
+  const faceUrl = async (fb: import('./subFallback').FallbackFace): Promise<string | null> => (fb.ref === 'bundled' ? bundledUrl() : fb.ref === 'latin' ? lu || null : fontUrl(fb.ref, made));
+  const arF = await SB.fallbackFor(st.ar || '\u0639\u0631\u0628\u064a'); const otF = await SB.fallbackFor(st.other || 'Latin');
+  const main = st.ar.length > st.other.length ? arF : otF; const url = await faceUrl(main).catch(() => null);
+  for (const f of [arF, otF]) { const u = await faceUrl(f).catch(() => null); if (u && !urls.includes(u)) urls.push(u); }
+  const faces = SB.styleFaces(ass, report.missing, (a) => (a ? arF : otF).family);
+  // (The fallback as mpv's font set — fontSet.ts —: the face of the file's main script first, the other script's face
+  // renamed into the same family after it, so a letter the first lacks comes from the second and the digits are the
+  // first's, never a whole other font's.)
+  const set = await fallbackSet(main, main === arF ? otF : arF, made).catch(() => null);
+  if (set) { for (const u of set) if (!urls.includes(u)) urls.push(u); return { urls, fallback: { name: main.family.toLowerCase(), url: set[0], family: main.family }, report, faces }; }
+  return { urls, fallback: url ? { name: main.family.toLowerCase(), url, family: main.family } : { name: UTHMAN_SUB_FONT.toLowerCase(), url: await bundledUrl(), family: UTHMAN_SUB_FONT }, report, faces };
+}
+/** Two faces as one family named as the first (TrueType / OpenType only; null when the first is not): their addresses. */
+async function fallbackSet(first: import('./subFallback').FallbackFace, second: import('./subFallback').FallbackFace, made: string[]): Promise<string[] | null> {
+  const S = await import('./fontSet');
+  const bytesOf = (fb: import('./subFallback').FallbackFace): Promise<Uint8Array | null> => (fb.ref === 'bundled' ? bundledFileBytes() : fb.ref === 'latin' ? latinFileBytes() : fontBytes(fb.ref));
+  const a = await bytesOf(first); const b = first.family === second.family ? null : await bytesOf(second).catch(() => null); if (!a) return null;
+  const box = first.ref === 'bundled' && second.ref === 'latin' ? S.lineBox(a) : null;
+  const files = [S.intoSet(a, 0, first.family), b ? S.intoSet(b, 1, first.family, box ? { scale: S.LATIN_BESIDE_UTHMAN, box } : undefined) : null];
+  if (!files[0]) return null;
+  return files.filter((f): f is Uint8Array => !!f).map((f) => { const u = URL.createObjectURL(new Blob([f as Uint8Array<ArrayBuffer>], { type: 'font/ttf' })); made.push(u); return u; });
 }
 /** For ffmpeg/libass (saved frames, clips, Capture) and mpv: the found fonts' bytes by a file name, with the default
  *  font among them. */

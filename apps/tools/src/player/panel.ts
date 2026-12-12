@@ -1,34 +1,47 @@
-// The player's preferences, in groups (Gestures, Controls, Playback, Subtitles, Audio,
-// Video): one panel, shown in the player's own sheet and on the Player add-on's page in Settings.
-import { DECODING_KEYS } from './mpvOptions';
+// The player's preferences, in groups (Appearance, Layout, Seek bar, Gestures, Controls, Playback, Chapters, Subtitles,
+// Audio, Video, Recovery & stats): one panel, shown in the player's own sheet and on the Player add-on's page in Settings.
+import { DECODING_KEYS, validateMpvConf } from './mpvOptions';
 import { markDecodingChanged } from './decodingState';
-import { engineRows } from './recoverRows';
 import { fontRows as subFontRows } from './subFont';
-import { subLangRows } from './langRows';
-import { h, pickButton } from '../ui/dom';
+import { audioDeviceRow } from './audioDeviceRow';
+import { subFpsOptions } from './subFps';
+import { h, icon, pickButton } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
-import { getPrefs, updatePrefs, resetPrefs, isPhone, DEFAULT_PREFS, type PlayerPrefs, type TapAction } from './prefs';
+import { getPrefs, updatePrefs, resetPrefs, isPhone, DEFAULT_PREFS, SEEK_STEP_OPTIONS, type PlayerPrefs, type TapAction } from './prefs';
 import { getSettings, updateSettings } from '../settings';
 import { valueSlider, fmt as sliderFmt } from '../ui/valueSlider';
 import { nativePlatform } from '../native';
+import { subPrefs, setSubPrefs, type SubPrefs, type OffsetPos } from './subPrefs';
+import { addableSpeed, CURATED_SLEEP } from './pc/speedMenu';
 
 type K = keyof PlayerPrefs;
 export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined): HTMLElement {
   const p = getPrefs();
+  // (mpv.conf lines that load code or open a door — scripts, an IPC server, input files, yt-dlp's raw options — said
+  // under the box, with lines it cannot read.)
+  const confWarn = h('small', { class: 'src kt-conf-warn', role: 'status', hidden: true });
+  const confCheck = (raw: string) => { const c = validateMpvConf(raw); const parts = [...(c.risky.length ? [t('ppMpvConfRisky', { keys: c.risky.join(', ') })] : []), ...(c.skipped ? [t('ppMpvConfSkipped', { n: localDigits(c.skipped) })] : [])]; confWarn.textContent = parts.join(' '); confWarn.hidden = !parts.length; };
+  confCheck(p.mpvConf ?? '');
   const set = (o: Partial<PlayerPrefs>) => { updatePrefs(o); if (Object.keys(o).some((k) => (DECODING_KEYS as string[]).includes(k))) markDecodingChanged(); onChange(Object.keys(o) as K[]); };
   const num = (label: string, key: K, min: number, max: number, step = 1, hint?: string) => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'number', min: String(min), max: String(max), step: String(step), value: String(p[key]), style: { width: '6em' }, onchange: (e: Event) => { const v = Math.max(min, Math.min(max, Number((e.target as HTMLInputElement).value) || 0)); set({ [key]: v } as Partial<PlayerPrefs>); } }));
   // (0.26.7) A slider with its value beside its label (ui/slider.ts): a tap on the value types it, reset when changed.
   const vnum = (label: string, key: K, min: number, max: number, step: number, format: (v: number) => string, hint?: string) => valueSlider({ label, hint, min, max, step, value: Number(p[key]), def: Number(DEFAULT_PREFS[key]), format, typed: true, cls: `kt-vs-${String(key)}`, onInput: (v) => set({ [key]: v } as Partial<PlayerPrefs>) }).el;
-  const sw = (label: string, key: K, hint?: string) => h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', checked: !!p[key], onchange: (e: Event) => set({ [key]: (e.target as HTMLInputElement).checked } as Partial<PlayerPrefs>) }));
+  const sw = (label: string, key: K, hint?: string) => h('label', { class: 'row switch-row', 'data-pref': String(key) }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: !!p[key], onchange: (e: Event) => set({ [key]: (e.target as HTMLInputElement).checked } as Partial<PlayerPrefs>) }));
   const pick = <T extends string>(label: string, key: K, opts: [T, string][]) => h('div', { class: 'row' }, h('span', null, label), pickButton(label, opts, String(p[key]) as T, (v) => set({ [key]: (/^\d+$/.test(v) && typeof DEFAULT_PREFS[key] === 'number' ? Number(v) : v) } as Partial<PlayerPrefs>), t('close')));
   const colour = (label: string, key: K) => h('div', { class: 'row' }, h('span', null, label), h('input', { type: 'color', value: String(p[key]), oninput: (e: Event) => set({ [key]: (e.target as HTMLInputElement).value } as Partial<PlayerPrefs>) }));
   const langList = (label: string, hint: string, get: () => string[], put: (v: string[]) => void) => h('div', { class: 'row' }, h('span', null, label, h('small', { class: 'src' }, hint)), h('input', { type: 'text', dir: 'ltr', value: get().join(', '), placeholder: 'ar, en, ja', style: { width: '10em' }, onchange: (e: Event) => put((e.target as HTMLInputElement).value.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[a-z]{2,3}$/.test(x))) }));
+  // (A computer's speed menu: the speeds and sleep minutes the reader added to its lists, typed here too.)
+  const numList = (label: string, hint: string, key: 'pcSpeeds' | 'pcSleepMins', ok: (v: number, kept: number[]) => number | null) => h('div', { class: 'row', 'data-pref': key }, h('span', null, label, h('small', { class: 'src' }, hint)),
+    h('input', { type: 'text', dir: 'ltr', inputmode: 'decimal', 'aria-label': label, value: p[key].join(', '), placeholder: '—', style: { width: '10em' }, onchange: (e: Event) => {
+      const kept: number[] = []; for (const x of (e.target as HTMLInputElement).value.split(/[\s,،]+/)) { const v = ok(Number(x), kept); if (x && v !== null) kept.push(v); }
+      kept.sort((a, b) => a - b); (e.target as HTMLInputElement).value = kept.join(', '); set({ [key]: kept } as Partial<PlayerPrefs>); } }));
   // (A finger's vertical drags — volume on one side, brightness on the other — are the phone's; a computer has its wheel and keys.)
   const touchRows = (...r: HTMLElement[]): HTMLElement[] => (document.documentElement.classList.contains('pc') ? [] : r);
   // (Rows that only concern a phone — its system bars, its turn, its floating window, the brightness its finger sets, two
   // fingers' zoom —: not offered on a computer, where they would do nothing.)
   const phoneRows = touchRows;
+  const pcRows = (...r: HTMLElement[]): HTMLElement[] => (document.documentElement.classList.contains('pc') ? r : []);
   const taps: [TapAction, string][] = [['seek', t('tapSeek')], ['playpause', t('tapPlayPause')], ['chapter', t('tapChapter')], ['none', t('tapNothing')]];
   const group = (title: string, keys: K[], ...rows: HTMLElement[]) => h('details', { class: 'pp-group', 'data-g': String(keys[0]) }, h('summary', null, h('b', null, title)), ...rows,
     h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: (e: Event) => {
@@ -41,7 +54,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       reset(); offerUndo(t('groupReset', { name: title }), () => { updatePrefs(JSON.parse(JSON.stringify(was)) as Partial<PlayerPrefs>); onChange(keys); redraw(); }, reset);
     } }, t('reset'))));
   // (The bar's tools — the Layout page —: ticked on or off, moved up or down, as in the player's own sheet.)
-  const TOOL_NAMES: [string, string][] = [['chapters', t('toolChaptersBookmarks')], ['speed', t('playbackSpeed')], ['decoder', t('toolDecoder')], ['rotation', t('toolScreenRotation')], ['frames', t('toolFrames')], ['zoom', t('toolZoom')], ['pip', t('pip')], ['aspect', t('toolAspect')], ['lock', t('lockScreen')], ['audio', t('audioTracks')], ['subs', t('navSubs')], ['chapter', t('toolCurrentChapter')], ['repeat', t('repeatMode')], ['shuffle', t('toolShuffle')], ['flipH', t('toolFlipH')], ['flipV', t('toolFlipV')], ['ab', t('toolAbLoop')], ['skip', t('toolCustomSkip')], ['background', t('backgroundPlay')], ['ambient', t('ambientMode')], ['sleep', t('sleepTimer')], ['quality', t('toolQuality')], ['cut', t('toolCut')], ['shot', t('screenshot')], ['capture', t('capTool')], ['bookmark', t('addBookmark')], ['jump', t('jumpToTime')], ['info', t('mediaInfo')], ['stats', t('statsOverlay')], ['keys', t('shortcutsTitle')], ['copyTime', t('copyTime')]];
+  const TOOL_NAMES: [string, string][] = [['chapters', t('toolChaptersBookmarks')], ['speed', t('playbackSpeed')], ['decoder', t('toolDecoder')], ['rotation', t('toolScreenRotation')], ['frames', t('toolFramesAb')], ['zoom', t('toolZoom')], ['pip', t('pip')], ['aspect', t('toolAspect')], ['lock', t('lockScreen')], ['audio', t('audioTracks')], ['subs', t('navSubs')], ['chapter', t('toolCurrentChapter')], ['repeat', t('repeatMode')], ['shuffle', t('toolShuffle')], ['flipH', t('toolFlipH')], ['flipV', t('toolFlipV')], ['ab', t('toolAbLoop')], ['skip', t('toolCustomSkip')], ['background', t('backgroundPlay')], ['ambient', t('ambientMode')], ['sleep', t('sleepTimer')], ['quality', t('toolQuality')], ['cut', t('toolCut')], ['shot', t('screenshot')], ['capture', t('capTool')], ['bookmark', t('addBookmark')], ['jump', t('jumpToTime')], ['info', t('mediaInfo')], ['stats', t('statsOverlay')], ['keys', t('shortcutsTitle')], ['copyTime', t('copyTime')]];
   const layoutList = h('div', { class: 'dest-list pp-layout' });
   const drawLayout = () => { const bar = getPrefs().bar; const all = [...bar.map((id) => TOOL_NAMES.find((x) => x[0] === id)).filter((x): x is [string, string] => !!x), ...TOOL_NAMES.filter((x) => !bar.includes(x[0]))];
     layoutList.replaceChildren(...all.map(([id, label]) => { const on = bar.includes(id); const i = bar.indexOf(id);
@@ -66,48 +79,100 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
   // (The settings search: the rows whose words match are shown, their groups opened; the rest hidden.)
   const search = h('input', { type: 'search', class: 'pp-search', placeholder: t('settingsSearch'), oninput: () => { const q = search.value.trim().toLowerCase(); const panel = search.closest('.pp-panel'); if (!panel) return; for (const g of panel.querySelectorAll<HTMLDetailsElement>('.pp-group')) { let any = false; for (const row of g.querySelectorAll<HTMLElement>(':scope > .row, :scope > .switch-row, :scope > .dest-list > .dest-row, :scope > .hint')) { const hit = !q || (row.textContent ?? '').toLowerCase().includes(q); row.classList.toggle('pp-hidden', !hit); any ||= hit; } g.classList.toggle('pp-hidden', !!q && !any); if (q && any) g.open = true; } } }) as HTMLInputElement;
   return h('div', { class: 'pp-panel' }, search,
-    group(t('ppAppearance'), ['accent', 'seekStyle', 'controlsDim', 'showTitle', 'chapterMarks', 'controlSize', 'showClock', 'showRemaining'],
-      accentRow, pick(t('ppSeekStyle'), 'seekStyle', [['thin', t('ppSeekThin')], ['thick', t('ppSeekThick')], ['rounded', t('ppSeekRounded')], ['simple', t('ppSeekSimple')], ['wave', t('ppSeekWave')]]), sw(t('ppGlass'), 'glassControls'), sw(t('ppReduceMotion'), 'reduceMotion'), sw(t('ppAlwaysDark'), 'alwaysDark'), num(t('ppControlsDim'), 'controlsDim', 0, 100, 5, '%'),
-      pick(t('ppControlSize'), 'controlSize', [['small', t('ppSizeSmall')], ['normal', t('ppSizeNormal')], ['large', t('ppSizeLarge')]]), sw(t('ppShowTitle'), 'showTitle'), sw(t('ppChapterMarks'), 'chapterMarks'), sw(t('showClock'), 'showClock'), sw(t('showRemaining'), 'showRemaining')),
-    group(t('ppLayout'), ['bar', 'topTools', 'portraitTools', 'seekBelowButtons'], h('p', { class: 'hint' }, t('playerLayoutHint')), groupsList, sw(t('ppSeekBelow'), 'seekBelowButtons')),
-    group(t('ppGestures'), ['doubleTapSeek', 'tapLeft', 'tapCentre', 'tapRight', 'doubleTapArea', 'swipeSeek', 'swipeVolume', 'swipeBrightness', 'swapSides', 'swipeSensitivity', 'pinchZoom', 'longPressSpeed', 'holdSwipeSpeed', 'rememberHoldSpeed'],
-      pick(t('ppSingleTap'), 'singleTap', [['controls', t('ppSingleTapControls')], ['playpause', t('tapPlayPause')]]), num(t('doubleTapSeek'), 'doubleTapSeek', 3, 120), pick(t('tapLeft'), 'tapLeft', taps), pick(t('tapCentre'), 'tapCentre', taps), pick(t('tapRight'), 'tapRight', taps), num(t('doubleTapArea'), 'doubleTapArea', 15, 45, 5),
+    group(t('ppAppearance'), ['accent', 'glassControls', 'reduceMotion', 'alwaysDark', 'controlsDim', 'showTitle', 'controlSize', 'showClock', 'showRemaining'],
+      accentRow, sw(t('ppGlass'), 'glassControls'), sw(t('ppReduceMotion'), 'reduceMotion'), sw(t('ppAlwaysDark'), 'alwaysDark'), num(t('ppControlsDim'), 'controlsDim', 0, 100, 5, '%'),
+      pick(t('ppControlSize'), 'controlSize', [['small', t('ppSizeSmall')], ['normal', t('ppSizeNormal')], ['large', t('ppSizeLarge')]]), sw(t('ppShowTitle'), 'showTitle'), sw(t('showClock'), 'showClock'), sw(t('showRemaining'), 'showRemaining')),
+    group(t('ppLayout'), ['bar', 'topTools', 'portraitTools', 'seekBelowButtons'], h('p', { class: 'hint' }, t('playerLayoutHint')), groupsList,
+      // (A computer's choice: a phone's button row is above the seek bar always, as REX Player's.)
+      ...pcRows(sw(t('ppSeekBelow'), 'seekBelowButtons'))),
+    group(t('setSeekBar'), ['seekStyle', 'heatmap'],
+      pick(t('setBarStyle'), 'seekStyle', [['thin', t('ppSeekThin')], ['thick', t('ppSeekThick')], ['rounded', t('ppSeekRounded')], ['simple', t('ppSeekSimple')], ['wave', t('ppSeekWave')]]), sw(t('heatmap'), 'heatmap', t('heatmapHint'))),
+    group(t('ppGestures'), ['doubleTapSeek', 'singleTap', 'pcClick', 'pcSpeedWheel', 'tapLeft', 'tapCentre', 'tapRight', 'reverseDoubleTap', 'doubleTapArea', 'swipeSeek', 'swipeVolume', 'swipeBrightness', 'swapSides', 'swipeSensitivity', 'pinchZoom', 'longPressSpeed', 'holdSwipeSpeed', 'rememberHoldSpeed', 'fourFingerMore'],
+      // (A finger's tap on a phone; a computer's click — play or pause at once by default — and the wheel over the speed button.)
+      ...touchRows(pick(t('ppSingleTap'), 'singleTap', [['controls', t('ppSingleTapControls')], ['playpause', t('tapPlayPause')]])),
+      ...pcRows(pick(t('pcClickSetting'), 'pcClick', [['playpause', t('tapPlayPause')], ['controls', t('ppSingleTapControls')]]), sw(t('pcSpeedWheelSetting'), 'pcSpeedWheel', t('pcSpeedWheelHint'))), num(t('doubleTapSeek'), 'doubleTapSeek', 3, 120), pick(t('tapLeft'), 'tapLeft', taps), pick(t('tapCentre'), 'tapCentre', taps), pick(t('tapRight'), 'tapRight', taps), ...touchRows(sw(t('reverseDoubleTap'), 'reverseDoubleTap', t('reverseDoubleTapHint'))), num(t('doubleTapArea'), 'doubleTapArea', 15, 45, 5),
       sw(t('swipeSeek'), 'swipeSeek'), num(t('swipeSensitivity'), 'swipeSensitivity', 25, 400, 25, t('swipeSensitivityHint')), ...touchRows(sw(t('swipeVolume'), 'swipeVolume'), sw(t('swipeBrightness'), 'swipeBrightness'), sw(t('swapSides'), 'swapSides', t('swapSidesHint'))), ...phoneRows(sw(t('pinchZoom'), 'pinchZoom'), sw(t('ppPanZoomed'), 'panZoomed')), sw(t('ppSubtitleSwipe'), 'subtitleSwipe', t('ppSubtitleSwipeHint')),
-      num(t('longPressSpeed'), 'longPressSpeed', 1.25, 8, 0.25), sw(t('holdSwipeSpeed'), 'holdSwipeSpeed', t('holdSwipeSpeedHint')), sw(t('rememberHoldSpeed'), 'rememberHoldSpeed')),
-    group(t('ppControls'), ['controlsTimeout', 'seekPreview', 'abMarker', 'shotOpens', 'frameSubs', 'clipSubs', 'skipAmount', 'skipSponsor', 'skipSilence', 'heatmap'],
-      num(t('controlsTimeout'), 'controlsTimeout', 1, 30, 0.5, t('secondsUnit')), sw(t('seekPreview'), 'seekPreview', t('seekPreviewHint')),
+      num(t('longPressSpeed'), 'longPressSpeed', 1.25, 8, 0.25), sw(t('holdSwipeSpeed'), 'holdSwipeSpeed', t('holdSwipeSpeedHint')), sw(t('rememberHoldSpeed'), 'rememberHoldSpeed'), ...touchRows(sw(t('fourFingerMore'), 'fourFingerMore'))),
+    group(t('ppControls'), ['controlsTimeout', 'keyboardPauseShowsControls', 'seekStepBack', 'seekStepFwd', 'seekStepShort', 'seekStepLong', 'seekPreview', 'abMarker', 'abSeparate', 'shotOpens', 'frameSubs', 'clipSubs', 'skipAmount', 'skipSponsor', 'skipSilence'],
+      // (A phone's wait; a computer's bars keep another player's timings — chromeVis.ts —, a play or pause by key as set.)
+      ...phoneRows(num(t('controlsTimeout'), 'controlsTimeout', 1, 30, 0.5, t('secondsUnit'))), ...pcRows(sw(t('keyboardPauseShowsControls'), 'keyboardPauseShowsControls', t('keyboardPauseShowsControlsHint')),
+        // (The seek buttons' steps — their menu changes them too —, the short and the long one: the arrows, Ctrl+Shift and Shift with them.)
+        ...([['seekStepBack', 'ppSeekStepBack'], ['seekStepFwd', 'ppSeekStepFwd'], ['seekStepShort', 'pcxShortSeek'], ['seekStepLong', 'pcxLongSeek']] as [K, 'pcxShortSeek'][]).map(([k, l]) => pick(t(l), k, SEEK_STEP_OPTIONS.map((n) => [String(n), t('pcxNs', { n: localDigits(n) })] as [string, string])))), sw(t('seekPreview'), 'seekPreview', t('seekPreviewHint')),
       // (The floating A|B marker: on a computer by default, on a phone once switched on.)
-      h('label', { class: 'row switch-row' }, h('span', null, t('abMarkerSetting'), h('small', { class: 'src' }, t('abMarkerHint'))), h('input', { type: 'checkbox', 'data-pref': 'abMarker', checked: (p.abMarker ?? 'auto') === 'on' || ((p.abMarker ?? 'auto') === 'auto' && document.documentElement.classList.contains('pc')), onchange: (e: Event) => { set({ abMarker: (e.target as HTMLInputElement).checked ? 'on' : 'off' }); window.dispatchEvent(new Event('kt-abmarker')); } })),
+      h('label', { class: 'row switch-row' }, h('span', null, t('abMarkerSetting'), h('small', { class: 'src' }, t('abMarkerHint'))), h('input', { type: 'checkbox', role: 'switch', 'data-pref': 'abMarker', checked: (p.abMarker ?? 'auto') === 'on' || ((p.abMarker ?? 'auto') === 'auto' && document.documentElement.classList.contains('pc')), onchange: (e: Event) => { set({ abMarker: (e.target as HTMLInputElement).checked ? 'on' : 'off' }); window.dispatchEvent(new Event('kt-abmarker')); } })),
+      // (Frames and A/B are one tool; the old A/B button beside it when asked.)
+      sw(t('ppAbSeparate'), 'abSeparate', t('ppAbSeparateHint')),
       // (PL1: the camera button opens the «Save frame» sheet, or straight the floating frame strip.)
       pick(t('shotOpens'), 'shotOpens', [['sheet', t('shotOpensSheet')], ['strip', t('shotOpensStrip')]]),
       // (PL1: two stored choices — a picture's and a clip's —, the strips' subtitles buttons and the sheets mirror them.)
       sw(t('picSubsSetting'), 'frameSubs'), sw(t('clipSubsSetting'), 'clipSubs'),
-      num(t('skipAhead'), 'skipAmount', 5, 300, 5), pick(t('skipSponsor'), 'skipSponsor', [['button', t('autoSkipButton')], ['auto', t('autoSkipAuto')], ['off', t('autoSkipOff')]]), sw(t('skipSilence'), 'skipSilence', t('skipSilenceHint')), sw(t('heatmap'), 'heatmap', t('heatmapHint'))),
-    group(t('ppPlayback'), ['resume', 'defaultSpeed', 'autoplayNext', 'repeat', 'closeAtEnd', 'watchedAt', 'markWatched', 'keepScreenOn', 'backgroundPlay', 'pipOnLeave', 'orientation', 'autoRotateFull', 'rememberBrightness', 'pitchCorrection', 'rememberAspect', 'autoQueueFolder', 'immersive'],
+      num(t('skipAhead'), 'skipAmount', 5, 300, 5), pick(t('skipSponsor'), 'skipSponsor', [['button', t('autoSkipButton')], ['auto', t('autoSkipAuto')], ['off', t('autoSkipOff')]]), sw(t('skipSilence'), 'skipSilence', t('skipSilenceHint'))),
+    group(t('ppPlayback'), ['resume', 'defaultSpeed', 'pcSpeeds', 'pcSleepMins', 'autoplayNext', 'repeat', 'closeAtEnd', 'watchedAt', 'markWatched', 'keepScreenOn', 'backgroundPlay', 'pipOnLeave', 'orientation', 'autoRotateFull', 'rememberBrightness', 'pitchCorrection', 'rememberAspect', 'autoQueueFolder', 'immersive'],
       sw(t('ppRememberAspect'), 'rememberAspect'), sw(t('ppAutoQueue'), 'autoQueueFolder', t('ppAutoQueueHint')), ...phoneRows(pick(t('ppImmersive'), 'immersive', [['both', t('ppImmersiveBoth')], ['status', t('ppImmersiveStatus')], ['none', t('ppImmersiveNone')]])),
-      pick(t('resumePlayback'), 'resume', [['always', t('resumeAlways')], ['ask', t('resumeAsk')], ['never', t('resumeNever')]]), num(t('defaultSpeed'), 'defaultSpeed', 0.25, 4, 0.05), sw(t('pitchCorrection'), 'pitchCorrection'),
+      pick(t('resumePlayback'), 'resume', [['always', t('resumeAlways')], ['ask', t('resumeAsk')], ['never', t('resumeNever')]]), num(t('defaultSpeed'), 'defaultSpeed', 0.25, 4, 0.05),
+      ...pcRows(numList(t('pcSpeedsSetting'), t('pcSpeedsHint'), 'pcSpeeds', (v, kept) => addableSpeed(v, kept)), numList(t('pcSleepSetting'), t('pcSleepHint'), 'pcSleepMins', (v, kept) => { const m = Math.round(v); return Number.isFinite(m) && m >= 1 && m <= 1440 && !CURATED_SLEEP.includes(m) && !kept.includes(m) ? m : null; })),
+      sw(t('pitchCorrection'), 'pitchCorrection'),
       sw(t('autoplayNext'), 'autoplayNext'), pick(t('repeatMode'), 'repeat', [['off', t('repeatOff')], ['all', t('repeatAll')], ['one', t('repeatOne')]]), sw(t('closeAtEnd'), 'closeAtEnd'),
       num(t('watchedAt'), 'watchedAt', 50, 100, 5), sw(t('markWatchedAuto'), 'markWatched'), sw(t('keepScreenOn'), 'keepScreenOn'), sw(t('backgroundPlay'), 'backgroundPlay', t('backgroundPlayHint')), ...phoneRows(sw(t('pipOnLeave'), 'pipOnLeave', t('pipOnLeaveHint')), sw(t('rememberBrightness'), 'rememberBrightness'),
-      pick(t('orientation'), 'orientation', [['auto', t('orientationAuto')], ['landscape', t('orientationLandscape')], ['sensor', t('orientationSensor')]])),
+      pick(t('orientation'), 'orientation', [['auto', t('orientationAuto')], ['landscape', t('orientationLandscape')], ['sensor', t('orientationSensor')], ['video', t('orientationVideo')]])),
       // (Phones only: a computer has no turn to follow.)
       ...(isPhone() ? [sw(t('ppAutoRotateFull'), 'autoRotateFull', t('ppAutoRotateFullHint'))] : [])),
-    group(t('ppSubtitles'), ['autoSubs', 'subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subFont', 'subFontAss', 'subBold', 'subItalic', 'subPos', 'sub2Pos', 'sub2Size', 'subSpeed', 'subForceLtr', 'subAssOverride', 'subCodepage'],
-      subLangRows(),
-      sw(t('autoSubs'), 'autoSubs', t('autoSubsHint')),
-      vnum(t('subSize'), 'subSize', 40, 250, 5, sliderFmt.pct), colour(t('subColor'), 'subColor'), colour(t('subOutlineColor'), 'subOutline'), vnum(t('subOutlineWidth'), 'subOutlineWidth', 0, 8, 0.5, sliderFmt.px),
-      pick(t('subBackground'), 'subBackground', [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]]), vnum(t('subBgOpacity'), 'subBgOpacity', 0, 100, 5, sliderFmt.pct),
+    group(t('setChapters'), ['chapterMarks'], sw(t('ppChapterMarks'), 'chapterMarks')),
+    group(t('ppSubtitles'), ['subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subFont', 'subBold', 'subItalic', 'subPos', 'subSpeed', 'subFps', 'subForceLtr', 'subCodepage'],
+      // (A7: a phone sets the look in the player's Subtitles menu — its tabs —; here only on a computer.)
+      ...pcRows(vnum(t('subSize'), 'subSize', 40, 250, 5, sliderFmt.pct), colour(t('subColor'), 'subColor'), colour(t('subOutlineColor'), 'subOutline'), vnum(t('subOutlineWidth'), 'subOutlineWidth', 0, 8, 0.5, sliderFmt.px),
+        pick(t('subBackground'), 'subBackground', [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]]), vnum(t('subBgOpacity'), 'subBgOpacity', 0, 100, 5, sliderFmt.pct)),
       ...subFontRows(() => undefined),
-      sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), vnum(t('subPosition'), 'subPos', 0, 100, 1, sliderFmt.pct), vnum(t('sub2Position'), 'sub2Pos', 0, 100, 1, sliderFmt.pct), vnum(t('sub2Size'), 'sub2Size', 40, 200, 5, sliderFmt.pct),
-      num(t('subSpeed'), 'subSpeed', 0.5, 2, 0.001, t('subSpeedHint')), sw(t('subForceLtr'), 'subForceLtr'), sw(t('subAssOverride'), 'subAssOverride', t('subAssOverrideHint'))),
-    group(t('ppAudio'), ['audioLangs', 'audioChannels', 'volumeBoost', 'normalize', 'mono', 'balance', 'audioDelay'],
-      langList(t('audioPreferredLangs'), t('audioPreferredLangsHint'), () => getPrefs().audioLangs, (v) => set({ audioLangs: v })), pick(t('audioChannels'), 'audioChannels', [['auto', t('audioChannelsAuto')], ['stereo', t('audioChannelsStereo')]]),
-      num(t('volumeBoost'), 'volumeBoost', 0, 100, 10, '%'), sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'), num(t('audioBalance'), 'balance', -100, 100, 5, t('audioBalanceHint')), num(t('audioDelay'), 'audioDelay', 0, 5, 0.05, t('audioDelayHint'))),
+      ...pcRows(sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), vnum(t('subPosition'), 'subPos', 0, 100, 1, sliderFmt.pct)),
+      num(t('subSpeed'), 'subSpeed', 0.5, 2, 0.001, t('subSpeedHint')), pick(t('subFps'), 'subFps', subFpsOptions({ none: t('subFpsNone'), auto: t('subFpsAuto') }, null)), ...pcRows(sw(t('subForceLtr'), 'subForceLtr')),
+      ),
+    group(t('ppAudio'), ['audioLangs', 'audioOriginal', 'audioChannels', 'volumeBoost', 'audioDevice', 'normalize', 'mono', 'balance', 'audioDelay'],
+      langList(t('audioPreferredLangs'), t('audioPreferredLangsHint'), () => getPrefs().audioLangs, (v) => set({ audioLangs: v })), sw(t('audioOriginal'), 'audioOriginal', t('audioOriginalHint')), pick(t('audioChannels'), 'audioChannels', [['auto', t('audioChannelsAuto')], ['stereo', t('audioChannelsStereo')]]),
+      num(t('volumeBoost'), 'volumeBoost', 0, nativePlatform() === 'desktop' ? 500 : 100, 10, '%'), ...(nativePlatform() === 'desktop' ? [audioDeviceRow()] : []), sw(t('normalizeAudio'), 'normalize', t('normalizeAudioHint')), sw(t('monoAudio'), 'mono'), num(t('audioBalance'), 'balance', -100, 100, 5, t('audioBalanceHint')), num(t('audioDelay'), 'audioDelay', 0, 5, 0.05, t('audioDelayHint'))),
     ...(nativePlatform() === 'android' ? [group(t('toolDecoder'), ['hwdec', 'deband', 'gpuNext'],
-      ...engineRows('android', () => undefined),
       pick(t('toolDecoder'), 'hwdec', [['hw', t('decoderHw')], ['direct', t('decoderDirect')], ['sw', t('decoderSoftware')]]), sw(t('decoderDeband'), 'deband', t('decoderDebandHint')), sw(t('decoderGpuNext'), 'gpuNext', t('decoderGpuNextHint')),
-      h('label', { class: 'field' }, h('span', null, t('ppMpvConf'), h('small', { class: 'src' }, t('ppMpvConfHint'))), h('textarea', { rows: 4, dir: 'ltr', spellcheck: 'false', placeholder: 'cache-secs=60\nsub-ass-override=force', onchange: (e: Event) => set({ mpvConf: (e.target as HTMLTextAreaElement).value }) }, p.mpvConf ?? '')))] : []),
+      h('label', { class: 'field' }, h('span', null, t('ppMpvConf'), h('small', { class: 'src' }, t('ppMpvConfHint'))), h('textarea', { rows: 4, dir: 'ltr', spellcheck: 'false', placeholder: 'cache-secs=60\nsub-ass-override=force', oninput: (e: Event) => confCheck((e.target as HTMLTextAreaElement).value), onchange: (e: Event) => set({ mpvConf: (e.target as HTMLTextAreaElement).value }) }, p.mpvConf ?? ''), confWarn))] : []),
     group(t('ppVideo'), ['aspect', 'ambient'],
       pick(t('defaultAspect'), 'aspect', (['fit', 'fill', 'stretch', '16:9', '4:3', '21:9'] as PlayerPrefs['aspect'][]).map((a) => [a, a === 'fit' ? t('aspectFit') : a === 'fill' ? t('aspectFill') : a === 'stretch' ? t('aspectStretch') : localDigits(a)] as [string, string])),
       sw(t('ambientMode'), 'ambient', t('ambientModeHint'))),
+    group(t('setRecoveryStats'), ['recoverBlack', 'recoverStuck', 'statsAtOpen'],
+      sw(t('recoverBlackSetting'), 'recoverBlack', t('recoverBlackHint')), sw(t('recoverStuckSetting'), 'recoverStuck', t('recoverStuckHint')), sw(t('statsAtOpenSetting'), 'statsAtOpen', t('statsAtOpenHint'))),
   );
+}
+
+/** (S11) Settings → Player → Subtitles, as Harbor's subtitle pages: «Dual subtitles», «Choosing a track», «Turning them
+ *  on», sound descriptions, styled (ASS) subtitles, the sync indicator, auto-sync and «Reset subtitle style» (the style
+ *  rows themselves are the group above). The languages and the automatic search are the Subtitles card's (one place
+ *  each). The same values as the computer's subtitle panel and the phone's menu. */
+export function subtitleSections(): HTMLElement {
+  const sp = subPrefs();
+  const sw = (label: string, hint: string, on: boolean, put: (v: boolean) => void, key: string) => h('label', { class: 'row switch-row', 'data-pref': key }, h('span', null, label, h('small', { class: 'src' }, hint)), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => put((e.target as HTMLInputElement).checked) }));
+  const pill = (o: Partial<SubPrefs['offsetPill']>) => setSubPrefs({ offsetPill: { ...subPrefs().offsetPill, ...o } });
+  const POS: OffsetPos[] = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
+  const lazy = (cls: string, mk: () => Promise<HTMLElement>) => { const box = h('div', { class: cls }); void mk().then((el) => box.replaceWith(el)); return box; };
+  const section = (key: string, title: string, hint: string | null, ...rows: Node[]) => h('section', { class: 'kt-subsec', 'data-sec': key }, h('h4', { class: 'kt-subsec-head' }, title), ...(hint ? [h('p', { class: 'hint' }, hint)] : []), ...rows);
+  // («Reset subtitle style»: the look back to the defaults — never the font choice, which is the reader's own.)
+  const reset = h('button', { type: 'button', class: 'btn tonal small kt-subreset', 'data-act': 'sub-reset', onclick: () => {
+    const keys: (keyof PlayerPrefs)[] = ['subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subBold', 'subItalic', 'subPos'];
+    const was = { p: Object.fromEntries(keys.map((k) => [k, getPrefs()[k]])) as Partial<PlayerPrefs>, s: { align: subPrefs().align, spacing: subPrefs().spacing, assMode: subPrefs().assMode, assNormalize: subPrefs().assNormalize } };
+    const put = (p: Partial<PlayerPrefs>, s: Partial<SubPrefs>) => { updatePrefs(p); setSubPrefs(s); window.dispatchEvent(new Event('kt-subsprefs')); };
+    resetPrefs(keys); setSubPrefs({ align: 'center', spacing: 0, assMode: 'no', assNormalize: false }); window.dispatchEvent(new Event('kt-subsprefs'));
+    offerUndo(t('subResetDone'), () => put(was.p, was.s), () => { resetPrefs(keys); put({}, { align: 'center', spacing: 0, assMode: 'no', assNormalize: false }); });
+  } }, icon('undo'), t('subResetStyle'));
+  return h('div', { class: 'pp-panel pp-part pp-flat kt-subchoice-rows' }, h('details', { class: 'pp-group', open: true }, h('summary', null, h('b', null, t('dualTitle'))),
+    lazy('kt-dual-slot', async () => (await import('./dualRows')).dualRows()),
+    section('choosing', t('subChoosing'), t('subChoosingHint'),
+      sw(t('subPreferEmbedded'), t('subPreferEmbeddedHint'), sp.preferEmbedded, (v) => setSubPrefs({ preferEmbedded: v }), 'preferEmbedded'),
+      sw(t('subForcedNative'), t('subForcedNativeHint'), sp.forcedWhenNativeAudio, (v) => setSubPrefs({ forcedWhenNativeAudio: v }), 'forcedWhenNativeAudio'),
+      sw(t('subAutoUpgrade'), t('subAutoUpgradeHint'), sp.autoUpgrade, (v) => setSubPrefs({ autoUpgrade: v }), 'autoUpgrade')),
+    section('turning', t('subTurningOn'), t('subTurningOnHint'),
+      sw(t('subStartOff'), t('subStartOffHint'), sp.startOff, (v) => setSubPrefs({ startOff: v }), 'startOff')),
+    section('sdh', t('subSdhTitle'), null, sw(t('subHideSdh'), t('subHideSdhHint'), sp.hideSdh, (v) => { setSubPrefs({ hideSdh: v }); window.dispatchEvent(new Event('kt-subsprefs')); }, 'hideSdh')),
+    lazy('kt-assmode-slot', async () => (await import('./assModeRows')).assModeRows({ normalize: true })),
+    section('pill', t('psPill'), null,
+      sw(t('psPillOn'), t('psPillHint'), sp.offsetPill.on, (v) => pill({ on: v }), 'offsetPill'),
+      h('div', { class: 'row' }, h('span', null, t('psPillWhere')), pickButton(t('psPillWhere'), POS.map((x) => [x, t(`psPos_${x.replace('-', '_')}` as 'psPos_top')] as [OffsetPos, string]), sp.offsetPill.pos, (v) => pill({ pos: v }), t('close'))),
+      h('div', { class: 'row' }, h('span', null, t('psPillSize')), pickButton(t('psPillSize'), [['small', t('psSmall')], ['medium', t('psMedium')], ['large', t('psLarge')]] as ['small' | 'medium' | 'large', string][], sp.offsetPill.size, (v) => pill({ size: v }), t('close')))),
+    lazy('kt-autosync-slot', async () => (await import('./autoSyncRows')).autoSyncRows()),
+    section('reset', t('subResetStyle'), t('subResetHint'), h('div', { class: 'row-actions' }, reset))));
 }

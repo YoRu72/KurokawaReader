@@ -2,6 +2,9 @@
 .anime-body { display: flex; flex-direction: column; gap: 14px; }
 .anime-body > *, .subs-body > * { flex: none; }
 /* (the grid's columns and gaps: .kc-grid, styles/cards.css) */
+/* (a long grid: only the rows near the screen drawn, each at its place — ui/vgrid.ts) */
+.vgrid { position: relative; }
+.vgrid > .vgrid-row { position: absolute; top: 0; inset-inline-start: 0; width: 100%; }
 .anime-card { display: flex; flex-direction: column; gap: 8px; text-align: start; padding: 0; background: none; border-radius: var(--sh-lg); transition: transform var(--dur-short) var(--ease-spring); }
 .anime-card:active { transform: scale(.97); }
 .anime-cover { position: relative; aspect-ratio: 2 / 3; border-radius: var(--card-radius, var(--sh-lg)); overflow: hidden; background: var(--cover-color, var(--md-surface-container-high)); display: grid; place-items: center; color: var(--md-on-surface-variant); }
@@ -111,7 +114,7 @@
 /* (Inside the picture, above the controls only where the picture reaches under them.) */
 .kt-player:not(.hide-ui) .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(var(--kt-bottom-h, 110px) + 10px)); }
 /* (Sized from the picture, as players do — about a nineteenth of its height —, not from the screen.) */
-.kt-cue { font: 600 clamp(15px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100), 84px) / 1.3 var(--sub-font) 'KT Uthman', 'Inter', var(--font-ui), system-ui, sans-serif; color: var(--sub-color); padding: 1px 8px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.kt-cue { font: 600 clamp(15px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100), 84px) / 1.3 var(--sub-font) 'KT Uthman', 'Inter'; color: var(--sub-color); padding: 1px 8px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .kt-player.sub-bold .kt-cue { font-weight: 800; }
 .kt-player[data-sub-bg='shadow'] .kt-cue { text-shadow: 0 0 4px #000, 0 2px 3px #000, 0 0 10px rgb(0 0 0 / .8); }
 .kt-player[data-sub-bg='box'] .kt-cue { background: rgb(0 0 0 / .6); }
@@ -124,7 +127,7 @@
 .kt-player .icon-btn { color: #fff; }
 .kt-title { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kt-row { display: flex; align-items: center; gap: 10px; }
-.kt-row.buttons { gap: 2px; flex-wrap: wrap; }
+.kt-row.buttons { gap: 4px; flex-wrap: nowrap; }
 .kt-time { font-variant-numeric: tabular-nums; font-size: 13px; min-width: 3em; direction: ltr; }
 .kt-time.end { text-align: end; }
 .kt-seek { position: relative; flex: 1; height: 40px; cursor: pointer; touch-action: none; }
@@ -135,17 +138,20 @@
 .kt-knob { position: absolute; top: 14px; width: 12px; height: 12px; margin-inline-start: -6px; border-radius: 50%; background: var(--md-primary); box-shadow: 0 0 0 4px rgb(0 0 0 / .3); }
 .kt-mark { position: absolute; top: 6px; width: 3px; height: 16px; background: #ce93d8; margin-inline-start: -1px; }
 .kt-mark.b { background: #4fc3f7; }
-.kt-play { width: 52px; height: 52px; }
-.kt-play svg { width: 30px; height: 30px; }
 .kt-chip { flex: none; white-space: nowrap; height: 40px; min-width: 40px; padding: 0 12px; border-radius: 20px; background: rgb(255 255 255 / .14); color: #fff; font-size: 13px; font-weight: 600; }
 .kt-chip.on { background: var(--md-primary); color: var(--md-on-primary); }
 .kt-centre { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .kt-centre.busy::after { content: ''; width: 48px; height: 48px; border-radius: 50%; border: 4px solid rgb(255 255 255 / .3); border-top-color: #fff; animation: spin .8s linear infinite; }
 .kt-flash { position: absolute; top: 18%; padding: 8px 16px; border-radius: 12px; background: rgb(0 0 0 / .6); font-size: 18px; font-weight: 600; opacity: 0; transition: opacity .15s; direction: ltr; }
 .kt-flash.on { opacity: 1; }
-.kt-unlock { position: absolute; inset-inline-start: 16px; bottom: calc(24px + var(--safe-bottom, 0px)); background: rgb(0 0 0 / .5); color: #fff; z-index: 3; transition: opacity .4s; }
-.kt-unlock.faded { opacity: .25; }
-.speed-out { min-width: 3em; text-align: center; }
+/* (A10) Slide to unlock (phone/unlock.ts): a 200 × 64 track at the bottom, a 56 px knob, the words fading as it moves. */
+.kt-slideunlock { position: absolute; left: 50%; bottom: calc(28px + var(--safe-bottom, 0px)); transform: translateX(-50%); z-index: 4; width: 200px; height: 64px; padding: 4px; box-sizing: border-box; border-radius: 20px; background: rgb(24 26 31 / .65); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); display: flex; align-items: center; }
+.kt-slideunlock[hidden] { display: none; }
+.kt-su-text { position: absolute; inset-block: 0; inset-inline: 59px 8px; display: grid; place-items: center; color: rgb(255 255 255 / .75); font: 500 15px var(--font-ui); pointer-events: none; white-space: nowrap; }
+.kt-su-knob { all: unset; box-sizing: border-box; position: relative; flex: none; width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; background: var(--md-primary); color: var(--md-on-primary); touch-action: none; cursor: grab; }
+.kt-su-knob svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; }
+.kt-su-knob.back { transition: transform .3s ease-out; }
+.kt-su-knob:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .cut-opts { display: flex; flex-direction: column; gap: 6px; }
 /* (CUT1) «Burn subtitles»: a full-width switch row above the cut button — 48 px on a phone, 40 on a computer. */
 .sheet-actions .cut-burn { flex: 1 1 100%; min-height: 48px; margin: 0 0 4px; }
@@ -211,25 +217,6 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .plan-chip { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--md-secondary-container); color: var(--md-on-secondary-container); cursor: pointer; }
 .plan-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; }
 .plan-chip.busy { opacity: .5; } .plan-chip.done { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); cursor: default; }
-.rt { margin-bottom: 16px; border-radius: var(--sh-lg); background: var(--md-surface-container-low); overflow: hidden; }
-.rt-head { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 14px; cursor: pointer; font-weight: 600; color: var(--md-on-surface); }
-.rt-head .grow { flex: 1; min-width: 0; } .rt-head svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform .2s; } .rt:not(.open) .rt-head svg { transform: rotate(-90deg); } [dir=rtl] .rt:not(.open) .rt-head svg { transform: rotate(90deg); }
-.rt-head:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
-.rt-body { display: none; padding: 0 8px 8px; } .rt.open .rt-body { display: block; }
-.rt-list { display: grid; grid-template-columns: 1fr; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.rt-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 4px 8px; border-radius: var(--sh-md, 12px); cursor: pointer; }
-.rt-row:hover { background: var(--md-surface-container); } .rt-row:focus-visible { outline: 2px solid var(--md-primary); }
-.rt-rank { flex: none; width: 24px; text-align: center; font-weight: 700; color: var(--md-on-surface-variant); }
-.rt-cover { flex: none; width: 32px; height: 44px; border-radius: 6px; overflow: hidden; background: var(--md-surface-container-high); display: grid; place-items: center; } .rt-cover img { width: 100%; height: 100%; object-fit: cover; } .rt-cover svg { width: 16px; height: 16px; }
-.rt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.rt-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rt-bar { height: 4px; border-radius: 2px; background: var(--md-surface-container-highest); overflow: hidden; } .rt-bar i { display: block; height: 100%; background: var(--md-primary); border-radius: 2px; }
-.rt-mark { flex: none; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rt-mark.s-current, .rt-mark.s-repeating { background: var(--md-primary); color: var(--md-on-primary); } .rt-mark.s-completed { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
-.rt-score { flex: none; min-width: 48px; text-align: center; padding: 4px 10px; border-radius: 999px; font-weight: 700; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
-.rt-more { margin: 4px auto 0; display: flex; min-height: 40px; }
-@media (max-width: 899.98px) { .rt:not(.all) .rt-row.extra { display: none; } .rt.all .rt-more { display: none; } }
-@media (min-width: 900px) { .rt-list { grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, auto); grid-auto-flow: column; column-gap: 12px; } .rt-more { display: none; } }
 .diary { display: flex; flex-direction: column; gap: 12px; }
 .heatmap { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 12px); grid-auto-columns: 12px; gap: 3px; overflow-x: auto; padding-bottom: 4px; direction: ltr; }
 .hm { all: unset; width: 12px; height: 12px; border-radius: 3px; background: var(--md-surface-container-high); cursor: pointer; }
@@ -327,18 +314,17 @@ html.pc .tf-cat > summary { min-height: 40px; }
 
 /* The player, round 3 (other players'): subtitle outline and opacity, a second track on top, the seek
    ripple, previews over the bar, bookmarks on it, a clock, the equaliser, «sound only». */
-.kt-player { --sub-outline: #000; --sub-outline-w: 2px; --sub-bg-a: .6; --sub2-lift: 0; --sub2-size: 85; }
+.kt-player { --sub-outline: #000; --sub-outline-w: 2px; --sub-bg-a: .6; --sub2-scale: .85; }
 .kt-player[data-sub-bg='shadow'] .kt-cue { text-shadow: 0 0 var(--sub-outline-w) var(--sub-outline), 0 0 calc(var(--sub-outline-w) * 1.5) var(--sub-outline), 0 2px 3px rgb(0 0 0 / .8); }
 .kt-player[data-sub-bg='none'] .kt-cue { text-shadow: none; -webkit-text-stroke: calc(var(--sub-outline-w) * .6) var(--sub-outline); paint-order: stroke fill; }
 .kt-player[data-sub-bg='box'] .kt-cue { background: rgb(0 0 0 / var(--sub-bg-a)); }
 .kt-player.sub-italic .kt-cue { font-style: italic; }
-.kt-player.has-sub2 .kt-subs.top { top: calc(var(--vr-t, 0px) + var(--vr-h, 100%) * (.04 + var(--sub2-lift))); }
-.kt-player.has-sub2 .kt-subs.top .kt-cue { font-size: clamp(13px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100 * var(--sub2-size) / 100), 72px); opacity: .92; }
+/* (S9) The second subtitle: at the top of the picture, or just above the main line (drawn in the main box, first),
+   at its own size against the main one. */
+.kt-player .kt-cue.kt-cue2 { font-size: clamp(11px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100 * var(--sub2-scale)), 96px); opacity: .92; }
 .kt-subs .kt-cue { pointer-events: auto; }
+.kt-cue .kt-lat { font-family: var(--sub-font-lat, 'Inter'); }
 .kt-clock { font: 600 14px var(--font-ui); opacity: .85; padding: 0 6px; }
-.kt-ripple { position: absolute; top: 0; bottom: 0; width: 34%; display: flex; align-items: center; justify-content: center; font: 700 20px var(--font-ui); color: #fff; background: radial-gradient(circle at center, rgb(255 255 255 / .18), transparent 70%); pointer-events: none; z-index: 3; animation: kt-ripple .5s ease-out; }
-.kt-ripple.left { left: 0; border-radius: 0 50% 50% 0; } .kt-ripple.right { right: 0; border-radius: 50% 0 0 50%; }
-@keyframes kt-ripple { from { opacity: .3; } to { opacity: 1; } }
 .kt-bottom .kt-row:first-child { position: relative; }
 .kt-preview { position: absolute; bottom: calc(100% + 10px); width: 164px; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; z-index: 4; direction: ltr; }
 .kt-preview[hidden], .kt-preview-pic[hidden] { display: none; }
@@ -347,7 +333,6 @@ html.pc .tf-cat > summary { min-height: 40px; }
 .kt-seek .kt-bm { position: absolute; top: -3px; bottom: -3px; width: 3px; border-radius: 2px; background: #ce93d8; transform: translateX(-50%); pointer-events: none; }
 .kt-player.picture-off .kt-video { opacity: 0; }
 .kt-player.picture-off .kt-stage::after { content: '♪'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 72px; opacity: .25; }
-.kt-player.holding .kt-flash { opacity: 1; }
 .kt-eq { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; height: 170px; margin: 8px 0 14px; direction: ltr; }
 .kt-eq-band { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
 .kt-eq-band input[type=range] { writing-mode: vertical-lr; direction: rtl; width: 28px; flex: 1; min-height: 0; }
@@ -432,17 +417,23 @@ body:has(.sheet) .get-card.watch-card { opacity: 0; pointer-events: none; }
 .chip-sep { width: 1px; align-self: stretch; background: var(--outline-variant, rgba(127,127,127,.35)); margin: 2px 4px; }
 
 /* mpv: its picture is under the page (a surface behind the web view), so the page is see-through while it plays —
-   the player's own controls and subtitles over it, the rest of the app hidden. */
+   the player's own controls, subtitles and panels (Capture, its viewer, the clip tray, tooltips) over it, the rest of the app hidden. */
 html.kt-mpv-on, html.kt-mpv-on body { background: transparent !important; }
 /* (The glass themes' background is painted by body::before: hidden too, or it covers mpv's picture under the page.) */
 html.kt-mpv-on body::before { display: none !important; }
-html.kt-mpv-on body > :not(.kt-player):not(.sheet):not(.scrim):not(.sheet-scrim):not(.toast):not(.get-card):not(dialog):not(script):not(style) { visibility: hidden !important; }
+html.kt-mpv-on body > :not(.kt-player):not(.sheet):not(.scrim):not(.sheet-scrim):not(.toast):not(.get-card):not(.kt-cap-panel):not(.cap-viewer):not(.clip-tray):not(.kt-tip):not(dialog):not(script):not(style) { visibility: hidden !important; }
 html.kt-mpv-on .kt-player, html.kt-mpv-on .kt-stage { background: transparent !important; }
+/* (In the browser's full screen the player is in the top layer over its ::backdrop, which the browser paints black.) */
+html.kt-mpv-on .kt-player:fullscreen::backdrop { background: transparent !important; }
 /* (The stand-in element for mpv's picture is a «.kt-video», which the page paints black: see-through, or it is a black sheet over the picture.) */
 html.kt-mpv-on .kt-mpv-video, .kt-mpv-video { background: transparent !important; filter: none !important; }
 /* (The ambient glow fills the stage with an inset shadow: over mpv's picture, which is under the page, that is a black sheet.) */
 html.kt-mpv-on .kt-player.ambient .kt-stage { box-shadow: none !important; }
 .kt-mpv-video { position: absolute; inset: 0; pointer-events: none; }
+/* (Windows: mpv's picture in the floating window — the player opaque again, a card where the picture was.) */
+html.kt-mpv-on.kt-mpv-away .kt-player, html.kt-mpv-on.kt-mpv-away .kt-stage { background: #000 !important; }
+.kt-pipnote { position: absolute; inset: 0; z-index: 30; margin: auto; width: max-content; max-width: 80%; height: max-content; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 22px 28px; border-radius: 18px; background: var(--md-surface-container-high); color: var(--md-on-surface); text-align: center; pointer-events: auto; }
+.kt-pipnote p { margin: 0; font-size: 15px; font-weight: 500; }
 
 /* another player's tools: the bar's chosen ones, the grid of all of them, frame navigation */
 .kt-tools { display: inline-flex; align-items: center; gap: 2px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 60vw; }
@@ -457,7 +448,15 @@ html.kt-mpv-on .kt-player.ambient .kt-stage { box-shadow: none !important; }
 .kt-frame-info { font-variant-numeric: tabular-nums; text-align: center; font-size: 15px; margin: 4px 0 10px; }
 .kt-frame-row { display: flex; justify-content: center; gap: 8px; margin-bottom: 12px; }
 .kt-frame-row .chip { min-width: 56px; justify-content: center; font-variant-numeric: tabular-nums; }
-.kt-player .kt-stats { position: absolute; top: 56px; inset-inline-start: 12px; z-index: 5; margin: 0; padding: 8px 10px; border-radius: 10px; background: rgb(0 0 0 / .6); color: #e8f0ff; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; pointer-events: none; white-space: pre; }
+/* The playback stats (player/stats.ts): 24 px from the start, 80 px from the top, 320 px at most, one row a number. */
+.kt-player .kt-stats { position: absolute; display: block; margin: 0; top: 80px; inset-inline-start: 24px; z-index: 20; max-width: 320px; box-sizing: border-box; padding: 16px; border-radius: 16px; border: 1px solid rgb(255 255 255 / .08); background: rgb(16 18 24 / .85); color: #eceef3; font: 11.5px/1.625 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; box-shadow: 0 18px 50px -15px rgb(0 0 0 / .7); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); pointer-events: none; animation: kt-stats-in .2s ease-out; }
+.kt-player .kt-stats-head { margin: 0 0 8px; font-size: 10px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: rgb(236 238 243 / .5); }
+.kt-player .kt-stats-list { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.kt-player .kt-stats-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; min-width: 0; }
+.kt-player .kt-stats-row dt { flex: none; color: rgb(236 238 243 / .62); }
+.kt-player .kt-stats-row dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; font-variant-numeric: tabular-nums; }
+@keyframes kt-stats-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .kt-player .kt-stats { animation: none; } }
 kbd { display: inline-block; min-width: 2.2em; padding: 2px 8px; border-radius: 6px; background: var(--surface-2, rgba(127,127,127,.15)); font: 600 13px ui-monospace, Menlo, Consolas, monospace; text-align: center; }
 .search-history { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 12px; }
 .search-history .hint svg { width: 14px; height: 14px; vertical-align: -2px; margin-inline-end: 4px; }
@@ -496,7 +495,7 @@ kbd { display: inline-block; min-width: 2.2em; padding: 2px 8px; border-radius: 
 .pp-search { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
 .pp-hidden { display: none !important; }
 /* another player's extra looks: the seek bar under the buttons, glass controls, fewer animations, always dark, more seek styles */
-.kt-player.seek-below .kt-bottom { display: flex; flex-direction: column-reverse; }
+.kt-player.seek-below .kt-bottom:not(.kt-phc) { display: flex; flex-direction: column-reverse; }   /* (a phone's row is above the seek bar always, as REX Player's) */
 .kt-player.glass .kt-top, .kt-player.glass .kt-bottom { backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); background: rgb(20 20 24 / .35) !important; }
 .kt-player.reduce-motion *, .kt-player.reduce-motion *::before, .kt-player.reduce-motion *::after { transition: none !important; animation: none !important; }
 .kt-player.always-dark { color-scheme: dark; --md-surface: #111; --md-on-surface: #eee; --md-surface-container: #1d1f24; --md-surface-container-high: #272a30; --md-outline-variant: #44464f; }   /* (the floating strips and pills read these: a dark pill under the light text in the light theme too) */
@@ -555,10 +554,14 @@ html.pc .dc-arrow { display: inline-grid; }
 .dc-poster { all: unset; flex: none; scroll-snap-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .dc-poster-pic { position: relative; border-radius: var(--card-radius); overflow: hidden; background: var(--cover-color, var(--md-surface-container-high)); display: grid; place-items: center; color: var(--md-on-surface-variant); transition: transform var(--dur-short, .15s) var(--ease-spring), box-shadow .2s; }
 .dc-poster-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.anime-cover > svg, .dc-poster-pic > svg { width: 36px; height: 36px; stroke-width: 1.6; }
+.plate > svg { color: rgb(255 255 255 / .35); }
 .dc-poster:hover .dc-poster-pic, .dc-poster:focus-visible .dc-poster-pic { transform: translateY(-3px); box-shadow: 0 10px 26px rgb(0 0 0 / .35); }
 .dc-poster:active .dc-poster-pic { transform: scale(.96); }
 .dc-badge { position: absolute; top: 0; inset-inline: 0; margin: 0 auto; width: max-content; max-width: 88%; padding: 4px 10px; border-radius: 0 0 var(--sh-sm) var(--sh-sm); font-size: 12px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgb(18 18 20 / .78); color: #fff; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 1; }
 .dc-badge.k-rank { background: var(--md-primary); color: var(--md-on-primary); }
+/* (Harbor's anime Top 10: the rank numeral in the anime display face — --font-anime, fonts.css.) */
+.dc-badge.k-top { font-family: var(--font-anime); font-size: 17px; font-weight: 700; line-height: 1.1; padding: 3px 12px 4px; letter-spacing: .01em; }
 .dc-badge.k-new { background: rgb(240 240 240 / .92); color: #111; }
 .dc-badge.k-live { background: color-mix(in srgb, #2f9e8f 72%, #000); color: #fff; } /* (UIHUNT2: the same teal, deep enough for white 12 px text ≥ 4.5:1) */
 .dc-overlay { position: absolute; inset-inline: 0; bottom: 0; padding: 26px 8px 10px; text-align: center; font-size: 13px; font-weight: 700; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / .78)); z-index: 1; }
@@ -568,6 +571,10 @@ html.pc .dc-arrow { display: inline-grid; }
 .dc-tile:active { transform: scale(.97); }
 .dc-tile-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .5s ease; }
 .dc-tile:hover .dc-tile-img { transform: scale(1.05); }
+/* Pictures fade in once loaded, in boxes already laid out (nothing moves). */
+img.fade { opacity: 0; transition: opacity .25s ease; }
+img.fade.in { opacity: 1; }
+.dc-tile-img.fade { transition: opacity .25s ease, transform .5s ease; }
 .dc-tile-shade { position: absolute; inset: 0; background: linear-gradient(to top, rgb(0 0 0 / .78), rgb(0 0 0 / .15) 65%, transparent); }
 .dc-tile-text { position: absolute; inset-inline: 14px; bottom: 12px; display: grid; color: #fff; text-shadow: 0 2px 10px rgb(0 0 0 / .6); }
 .dc-tile-label { font-size: 26px; line-height: 1; font-weight: 900; letter-spacing: -.01em; text-transform: uppercase; font-stretch: condensed; }
@@ -594,18 +601,19 @@ html.pc .dc-arrow { display: inline-grid; }
 .studio-link { color: var(--md-primary); font-weight: 600; text-decoration: none; }
 .studio-box:empty { display: none; }
 .studio-box .dc-rail { margin-bottom: 8px; }
-@media (prefers-reduced-motion: reduce) { .dc-hero.skeleton { animation: none; } .dc-tile-img, .dc-poster-pic, .dc-dot { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .dc-hero.skeleton { animation: none; } .dc-tile-img, .dc-poster-pic, .dc-dot, img.fade, .dc-tile-img.fade { transition: none; } }
 
-/* The player's sheets (chapters, subtitles, audio, more): compact, as another player's — a side panel when the phone is on
-   its side, a short sheet otherwise; the rows smaller. */
+/* The player's sheets (menu/host.ts openMenu): compact — a panel along the end edge when the phone is on its side,
+   min(420px, 50vw) wide; a short bottom sheet otherwise (a tall one for tabs); the rows smaller. */
 body:has(> .kt-player) > .sheet { max-width: 560px; max-height: 62vh; }
+@media (orientation: portrait) { html:not(.pc) body:has(> .kt-player) > .sheet.kt-menu-tall { max-height: 86vh; } }
 body:has(> .kt-player) > .sheet .sheet-head { padding: 2px 8px 2px 18px; }
 body:has(> .kt-player) > .sheet .sheet-head h3 { font-size: 16px; }
 body:has(> .kt-player) > .sheet .sheet-body { padding: 4px 12px 10px; font-size: 14px; line-height: 1.45; }
 body:has(> .kt-player) > .sheet .dest-row { padding: 7px 10px; gap: 10px; font-size: 14px; }
 body:has(> .kt-player) > .sheet .ep-num { width: 30px; height: 30px; border-radius: 8px; font-size: 13px; }
 @media (orientation: landscape) {
-  body:has(> .kt-player) > .sheet, html.pc body:has(> .kt-player) > .sheet { inset: 0 0 0 auto; margin: 0; width: min(380px, 46vw); max-width: none; height: 100%; max-height: none; border-radius: var(--sh-xl) 0 0 var(--sh-xl); padding-bottom: 0; animation: side-in-rtl var(--dur-long) var(--ease-emph-decel); }
+  body:has(> .kt-player) > .sheet, html.pc body:has(> .kt-player) > .sheet { inset: 0 0 0 auto; margin: 0; width: min(420px, 50vw); max-width: none; height: 100%; max-height: none; border-radius: var(--sh-xl) 0 0 var(--sh-xl); padding-bottom: 0; animation: side-in-rtl var(--dur-long) var(--ease-emph-decel); }
   /* (PLY2b: the side panel ends above the phone's navigation area — its rows never scroll under it.) */
   body:has(> .kt-player) > .sheet:not(.as-menu) { padding-bottom: var(--safe-bottom, 0px); box-sizing: border-box; }
   [dir='rtl'] body:has(> .kt-player) > .sheet, html.pc[dir='rtl'] body:has(> .kt-player) > .sheet { inset: 0 auto 0 0; border-radius: 0 var(--sh-xl) var(--sh-xl) 0; animation-name: side-in; }
@@ -628,7 +636,7 @@ html.pc .kt-fp-btn:hover { background: rgb(255 255 255 / .12); }
 .kt-fp-btn b { font-weight: 600; }
 .kt-player.kt-pip .kt-framepad { display: none; }
 @media (orientation: portrait) { .kt-framepad { bottom: 170px; } }
-.kt-framepad.kt-shotpad { align-items: stretch; gap: 10px; width: min(340px, calc(100vw - 32px)); box-sizing: border-box; padding: 12px; border-radius: 20px; color: #fff; background: rgb(24 24 28 / .88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgb(255 255 255 / .08); font: 14px/1.35 var(--font-ui), system-ui, sans-serif; }
+.kt-framepad.kt-shotpad { z-index: 8; align-items: stretch; gap: 10px; width: min(340px, calc(100vw - 32px)); box-sizing: border-box; padding: 12px; border-radius: 20px; color: #fff; background: rgb(24 24 28 / .88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgb(255 255 255 / .08); font: 14px/1.35 var(--font-ui), system-ui, sans-serif; }
 .kt-fp-head { display: flex; align-items: center; gap: 8px; }
 .kt-fp-title { font-size: 15px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 /* (PL1: the time pill shrinks before the title wraps — one line at 360–412 px.) */
@@ -642,22 +650,11 @@ html.pc .kt-fp-btn:hover { background: rgb(255 255 255 / .12); }
 .kt-fp-seg { display: flex; gap: 6px; }
 .kt-fp-segbtn { all: unset; box-sizing: border-box; min-width: 64px; height: 40px; padding: 0 12px; display: grid; place-items: center; border-radius: 999px; border: 1px solid rgb(255 255 255 / .28); font-weight: 600; cursor: pointer; }
 .kt-fp-segbtn.on { background: var(--md-primary); border-color: var(--md-primary); color: var(--md-on-primary); }
-.kt-fp-segbtn:focus-visible, .kt-bigplay:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.kt-fp-segbtn:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
 .kt-fp-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .kt-fp-acts .btn { min-height: 48px; height: auto; white-space: normal; justify-content: center; text-align: center; line-height: 1.2; padding: 6px 12px; gap: 8px; min-width: 0; }
 .kt-fp-acts .btn svg { flex: none; }
 @media (max-height: 520px) { .kt-framepad.kt-shotpad { bottom: 12px; max-height: calc(100% - 24px - var(--safe-top, 0px)); overflow-y: auto; gap: 8px; padding: 10px; } }
-/* The big play/pause in the middle: with the controls, gone with them (a tap that played or paused shows it a moment). */
-.kt-centre { z-index: 1; }
-.kt-bigplay { all: unset; box-sizing: border-box; position: relative; pointer-events: auto; width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; color: #fff; cursor: pointer; background: rgb(0 0 0 / .42); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 2px 12px rgb(0 0 0 / .3); transition: opacity .2s, transform .2s; z-index: 1; }
-.kt-bigplay svg { width: 40px; height: 40px; fill: currentColor; }
-.kt-bigplay:active { transform: scale(.94); }
-html.pc .kt-bigplay { width: 64px; height: 64px; } html.pc .kt-bigplay svg { width: 34px; height: 34px; }
-html.pc .kt-bigplay:hover { background: rgb(0 0 0 / .58); }
-.kt-player[data-size='small'] .kt-bigplay { width: 60px; height: 60px; } .kt-player[data-size='large'] .kt-bigplay { width: 84px; height: 84px; }
-.kt-player.hide-ui:not(.big-flash) .kt-bigplay { opacity: 0; pointer-events: none; transform: scale(.9); }
-.kt-player.big-flash.hide-ui .kt-bigplay { pointer-events: none; }
-.kt-player.locked .kt-bigplay, .kt-player.kt-pip .kt-bigplay, .kt-player.holding .kt-bigplay, .kt-centre.busy .kt-bigplay { display: none; }
 
 /* The filters' studio list: a search box over a list of rows to tick, the ticked first. */
 .studio-picker .sheet-body { display: flex; flex-direction: column; gap: 8px; }
@@ -672,18 +669,7 @@ html.pc .kt-bigplay:hover { background: rgb(0 0 0 / .58); }
 .sp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-row small { white-space: nowrap; }
 
-/* ---------- The player on a computer ----------
-   The volume by the play button (a phone has its gestures), deeper shades behind the bars so their buttons read on
-   any picture, round hover marks, and the chips of the bar in one glassy look instead of the picture's colours. */
-.kt-vol { display: none; }
-html.pc .kt-vol { display: inline-flex; align-items: center; gap: 2px; margin-inline-start: 4px; }
-html.pc .kt-vol-slider { width: 0; opacity: 0; margin: 0; accent-color: #fff; cursor: pointer; transition: width .18s, opacity .18s; }
-html.pc .kt-vol:hover .kt-vol-slider, html.pc .kt-vol-slider:focus-visible { width: 96px; opacity: 1; }
-html.pc .kt-top { background: linear-gradient(rgb(0 0 0 / .78), rgb(0 0 0 / .35) 60%, transparent); padding-bottom: 28px; }
-html.pc .kt-bottom { background: linear-gradient(transparent, rgb(0 0 0 / .55) 35%, rgb(0 0 0 / .85)); padding-top: 40px; }
-html.pc .kt-player .kt-top .icon-btn:hover, html.pc .kt-player .kt-bottom .icon-btn:hover { background: rgb(255 255 255 / .14); }
-html.pc .kt-player .kt-bottom .chip, html.pc .kt-player .kt-bottom .kt-chip { background: rgb(255 255 255 / .14); color: #fff; backdrop-filter: blur(8px); }
-html.pc .kt-player .kt-bottom .chip:hover, html.pc .kt-player .kt-bottom .kt-chip:hover { background: rgb(255 255 255 / .24); }
+/* The volume slider is a computer's (styles/playerpc.css); a phone has its gestures. */
 
 /* A subtitle file dragged over the player (a computer): the frame lit up as the place to let go. */
 .kt-player.kt-drop::after { content: ''; position: absolute; inset: 12px; border: 2px dashed rgba(255,255,255,.85); border-radius: 20px; background: rgba(255,255,255,.06); pointer-events: none; z-index: 50; }
@@ -709,7 +695,81 @@ html.pc .kt-player .kt-bottom .chip:hover, html.pc .kt-player .kt-bottom .kt-chi
 .kt-fontdet-row > svg { width: 20px; height: 20px; grid-row: span 2; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .kt-fontdet-name { font-weight: 600; overflow-wrap: anywhere; } .kt-fontdet-where { color: var(--md-on-surface-variant); }
 .kt-fontdet-row.missing { background: var(--md-error-container); color: var(--md-on-error-container); } .kt-fontdet-row.missing .kt-fontdet-where { color: inherit; }
-.kt-fonts-text { display: flex; gap: 8px; align-items: flex-start; line-height: 1.45; }
+.kt-fonts-text { display: flex; gap: 8px; align-items: flex-start; line-height: 1.45; align-self: stretch; min-width: 0; }
+.kt-fonts-text > svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kt-fonts-text > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.kt-fonts-line { min-width: 0; max-width: 100%; box-sizing: border-box; } .kt-fonts-line > .hint { overflow-wrap: anywhere; }
+/* (FONTNET-B) Online fonts: the player's Fonts list and the Settings group. */
+.kt-fn-sheet .kt-fn-switch { margin-bottom: 4px; }
+.kt-fontdet-row.has-act { grid-template-columns: 24px 1fr; row-gap: 2px; }
+.kt-fontdet-lines { grid-column: 2; display: flex; flex-direction: column; min-width: 0; }
+.kt-fontdet-net { display: flex; align-items: center; gap: 8px; color: var(--md-on-surface-variant); }
+.kt-fn-sheet .kt-fontdet-row.missing { background: var(--md-surface-container-high); color: inherit; } .kt-fn-sheet .kt-fontdet-row.missing .kt-fontdet-where { color: var(--md-on-surface-variant); }
+.kt-fn-sheet .kt-fontdet-row.missing .kt-fontdet-net, .kt-fn-sheet .kt-fontdet-row.missing > svg { color: var(--md-error); }
+.kt-fontdet-act { grid-column: 2; display: flex; justify-content: flex-end; margin-top: 8px; }
+.kt-fontdet-act > .btn { min-height: 48px; height: auto; }
+.kt-fontdet-row[data-net='saved'] > svg, .kt-fontdet-row[data-net='searching'] > svg { color: var(--md-primary); }
+.kt-fn-ring { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--md-primary) 25%, transparent); border-top-color: var(--md-primary); animation: net-spin .9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .kt-fn-ring { animation-duration: 3s; } }
+/* (A computer: a narrower dialog, two-line rows with the action at the row's end.) */
+html.pc .sheet.kt-fn-sheet, html.pc body:has(> .kt-player) > .sheet.kt-fn-sheet { width: min(520px, calc(100vw - 64px)); }
+html.pc .kt-fontdet-row.has-act { grid-template-columns: 24px 1fr auto; }
+html.pc .kt-fontdet-row.has-act > svg { grid-row: 1 / span 2; align-self: center; }
+html.pc .kt-fn-sheet .kt-fontdet-where, html.pc .kt-fn-sheet .kt-fontdet-net > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+html.pc .kt-fn-sheet .kt-fontdet-net { min-width: 0; }
+html.pc .kt-fontdet-act { grid-column: 3; grid-row: 1 / span 2; align-self: center; margin: 0; margin-inline-start: 12px; align-self: center; }
+html.pc .kt-fontdet-act > .btn { min-height: 40px; }
+.kt-fn-group { border-top: 1px solid var(--md-outline-variant); margin-top: 8px; padding-top: 12px; }
+.kt-fn-rest[hidden] { display: none; }
+.kt-fn-rest { display: flex; flex-direction: column; gap: 8px; }
+.kt-fn-sources { display: flex; flex-direction: column; gap: 8px; }
+.kt-fn-sub { font-weight: 600; margin-top: 4px; } .kt-fn-sub > small { font-weight: 400; }
+.kt-fn-group .kt-fn-src { flex-wrap: nowrap; }
+/* (Ten sources or more) The list scrolls in its own box, about six rows high; each row's name with the scripts it covers. */
+.kt-fn-srcs { display: flex; flex-direction: column; gap: 8px; max-height: min(392px, 60vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-inline-end: 2px; }
+.kt-fn-srcs > .kt-fn-src { flex: none; }
+.kt-fn-src > .kt-fn-src-name { flex: 1 1 0; }
+.kt-fn-src > .kt-fn-move, .kt-fn-src > .kt-fn-src-sw { flex: none; width: auto; }
+/* (A phone) the name on a line of its own, the arrows and the switch beneath it: a long host name is not cut up. */
+html:not(.pc) .kt-fn-group .kt-fn-src { flex-wrap: wrap; row-gap: 0; padding-block: 8px 4px; }
+html:not(.pc) .kt-fn-src > .kt-fn-src-name { flex: 1 1 100%; }
+.kt-fn-src-text { display: flex; flex-direction: column; min-width: 0; }
+.kt-fn-src-label { overflow-wrap: anywhere; align-self: flex-start; }
+.kt-fn-src-covers { color: var(--md-on-surface-variant); }
+.kt-fn-above { color: var(--md-on-surface-variant); }
+.kt-fn-src { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 4px 12px; border-radius: 14px; background: var(--md-surface-container-high); }
+.kt-fn-src-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.kt-fn-pos { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 13px; font-weight: 600; }
+.kt-fn-src-sw { display: grid; place-items: center; min-width: 56px; min-height: 48px; flex: none; cursor: pointer; } html.pc .kt-fn-src-sw { min-height: 40px; }
+.kt-fn-move { display: flex; gap: 8px; flex: none; }
+.kt-fn-move > .icon-btn { width: 48px; height: 48px; }
+.kt-fn-move > .icon-btn:disabled { opacity: .38; }
+html.pc .kt-fn-move > .icon-btn { width: 40px; height: 40px; }
+.kt-fn-cache { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.kt-fn-cache-text { flex: 1 1 180px; min-width: 0; }
+.kt-fn-clear { min-height: 48px; } html.pc .kt-fn-clear { min-height: 40px; height: 40px; }
+/* (FONTNET-E) «Save all» / «Install all» beside «Clear»: equal widths on a line of their own; the result line; the badge. */
+.kt-fn-btns { display: flex; flex: none; }
+.kt-fn-btns.two { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.kt-fn-btns > .btn { min-height: 48px; height: auto; min-width: 0; justify-content: center; white-space: normal; text-align: center; line-height: 1.25; padding-block: 6px; }
+html.pc .kt-fn-btns > .btn { min-height: 40px; }
+.kt-fn-keepline { margin: 0; color: var(--md-on-surface-variant); overflow-wrap: anywhere; }
+.kt-fn-keepline[hidden] { display: none; }
+.kt-fn-busy .kt-fn-btns > .btn, .kt-fn-busy .kt-fn-font > .icon-btn { opacity: .6; pointer-events: none; }
+.kt-fn-badge { display: inline-block; margin-inline-start: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; vertical-align: middle; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.kt-fn-acts { display: flex; align-items: center; gap: 12px; }
+.kt-fn-acts > .btn { min-height: 48px; height: auto; }
+.kt-fn-acts > .icon-btn { width: 48px; height: 48px; flex: none; }
+html.pc .kt-fn-acts > .btn { min-height: 40px; } html.pc .kt-fn-acts > .icon-btn { width: 40px; height: 40px; }
+.kt-fn-list { display: flex; flex-direction: column; gap: 8px; }
+.kt-fn-font { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 12px; padding-inline: 12px 4px; border-radius: 14px; background: var(--md-surface-container-high); min-height: 56px; }
+.kt-fn-font > svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kt-fn-font-text { display: flex; flex-direction: column; min-width: 0; }
+.kt-fn-font-name { font-weight: 600; overflow-wrap: anywhere; }
+.kt-fn-font > .icon-btn { width: 48px; height: 48px; } html.pc .kt-fn-font > .icon-btn { width: 40px; height: 40px; }
+/* (FONTNET-G) The PC check sheet: «Fetch the font in that window now?» — equal buttons, 40 px targets, 8 px apart. */
+.kt-fn-fetch .sheet-actions { gap: 8px; } .kt-fn-fetch .sheet-actions > .btn { flex: 1 1 0; min-height: 40px; }
+.kt-fn-fetch .sheet-head .icon-btn { width: 40px; height: 40px; }
 .kt-fonts-text .icon { flex: none; margin-top: 2px; }
 .kt-fontdir-group { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; }
 .kt-fontdir-title { font-weight: 600; }
@@ -848,7 +908,6 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 .ep-chip.s-gone { background: var(--md-error-container); color: var(--md-on-error-container); }
 .ep-row .ep-prog { margin-top: 3px; }
 .ep-summary { margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
-.ep-main-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .ep-filters { display: flex; align-items: center; gap: 6px; padding: 8px 0 4px; }
 .ep-extras { margin-top: 10px; border-top: 1px solid var(--md-outline-variant); padding-top: 8px; }
 .ep-extras summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; color: var(--md-on-surface-variant); }
@@ -874,8 +933,6 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
   .ep-row { gap: 10px; }
   .ep-row .ep-pic { width: 96px; }
   .ep-actions .ep-wide { display: none; }
-  .ep-main-actions { flex-direction: column; align-items: stretch; }
-  .ep-main-actions > .btn { flex: none; justify-content: center; min-height: 48px; }
 }
 @media (max-width: 380px) { .ep-row .ep-pic { width: 84px; } .ep-row { gap: 8px; } }
 /* (A computer: wider pictures, and a grid when chosen — remembered on this device.) */
@@ -884,6 +941,25 @@ html.pc .ep-grid { display: grid; grid-template-columns: repeat(auto-fill, minma
 html.pc .ep-grid .ep-row { flex-direction: column; align-items: stretch; border: 1px solid var(--md-outline-variant); border-radius: 16px; padding: 8px; gap: 8px; }
 html.pc .ep-grid .ep-row .ep-pic { width: 100%; }
 html.pc .ep-grid .ep-actions { justify-content: flex-end; }
+/* (Episodes selected to delete together: a tick on each downloaded one's picture, the others dimmed, the row's buttons
+   put away; the bar above the bottom bar on a phone, at the window's foot on a computer.) */
+.ep-tick { display: none; position: absolute; z-index: 1; inset-block-start: 6px; inset-inline-end: 6px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: rgb(0 0 0 / .45); place-items: center; color: var(--md-on-primary); }
+.ep-tick svg { width: 16px; height: 16px; visibility: hidden; }
+.ep-selecting .ep-row:not(.nosel) .ep-tick { display: grid; }
+.ep-selecting .ep-row.picked .ep-tick { background: var(--md-primary); border-color: var(--md-primary); }
+.ep-selecting .ep-row.picked .ep-tick svg { visibility: visible; }
+.ep-selecting .ep-row { user-select: none; -webkit-user-select: none; }
+.ep-selecting .ep-row.picked { background: color-mix(in srgb, var(--md-primary) 14%, transparent); border-radius: 12px; }
+.ep-selecting .ep-row.nosel { opacity: .4; cursor: default; }
+.ep-selecting .ep-actions { display: none; }
+.ep-selecting > .body { padding-bottom: calc(160px + var(--safe-bottom, 0px)); }
+.ep-selbar .ep-sel-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ep-selbar .ep-sel-acts .btn { min-height: 48px; min-width: 112px; justify-content: center; }
+html.pc .ep-selbar .ep-sel-acts .btn { min-height: 40px; }
+html.pc .ep-selbar { position: absolute; inset-inline: 24px; bottom: 16px; }
+html.pc .ep-selecting > .body { padding-bottom: 96px; }
+.ep-selbar > .icon-btn { min-width: 48px; min-height: 48px; }
+html.pc .ep-selbar > .icon-btn { min-width: 40px; min-height: 40px; }
 /* (0.21 P7) The subtitles sheet's pack row: its name, its place and its count each on a line of their own (they ran
    together). */
 .pack-current .grow { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
@@ -893,27 +969,24 @@ html.pc .ep-grid .ep-actions { justify-content: flex-end; }
    with a gap at a phone's width, never against the card's edge. */
 .pack-sheet .row-actions { gap: 12px; }
 .anime-episodes > .card-head { flex-wrap: wrap; row-gap: 10px; column-gap: 10px; }
+.anime-episodes > .card-head .ep-dl-pair { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .anime-episodes > .card-head > .btn { flex: none; }
 /* (A file with no audio track and the like: a small notice under the player's top bar — player.ts notice().) */
 .kt-notice { position: absolute; top: calc(64px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 6; max-width: min(90vw, 520px); padding: 10px 18px; border-radius: 999px; background: rgba(18, 20, 24, 0.82); color: #f1f3f6; font-size: 14px; line-height: 1.4; text-align: center; pointer-events: none; }
 .kt-notice[hidden] { display: none; }
-/* The next episode's card (src/streams/nextUp.ts): at the end side, above the controls; a phone's full width. */
-.kt-next { position: absolute; inset-inline-end: 16px; bottom: calc(96px + var(--safe-bottom, 0px)); z-index: 7; width: min(360px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 16px; background: rgba(18, 20, 24, 0.9); color: #f1f3f6; box-shadow: 0 6px 24px rgb(0 0 0 / .4); }
-.kt-next-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .kt-next-text b { overflow-wrap: anywhere; } .kt-next-text small { opacity: .8; }
-.kt-next-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; } .kt-next-actions .btn { min-height: 40px; min-width: 0; width: 100%; justify-content: center; white-space: normal; text-align: center; }
-.kt-next-play { position: relative; overflow: hidden; } .kt-next-ring { position: absolute; inset: auto 0 0 0; height: 3px; background: rgb(255 255 255 / .25); } .kt-next-ring i { display: block; height: 100%; width: 0; background: #fff; transition: width 1s linear; }
-html:not(.pc) .kt-next { inset-inline: 12px; width: auto; }
 .kt-problem p.kt-problem-msg { margin: 4px 0 12px; line-height: 1.55; }
 
 /* The level at the side while the volume or brightness changes; the time bubble on the seek bar; the one-time hint */
-.kt-level { position: absolute; top: 50%; right: 28px; transform: translateY(-50%); z-index: 4; width: 56px; padding: 12px 0; display: flex; flex-direction: column; align-items: center; gap: 10px; border-radius: 28px; background: rgb(0 0 0 / .55); backdrop-filter: blur(8px); pointer-events: none; direction: ltr; }
+.kt-level { position: absolute; top: 50%; right: 28px; transform: translateY(-50%); z-index: 4; min-width: 56px; max-width: 132px; box-sizing: border-box; padding: 12px 8px; display: flex; flex-direction: column; align-items: center; gap: 10px; border-radius: 28px; background: rgb(0 0 0 / .55); backdrop-filter: blur(8px); pointer-events: none; direction: ltr; }
 .kt-level.left { right: auto; left: 28px; }
 .kt-level[hidden] { display: none; }
 .kt-level-icon svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
-.kt-level-track { position: relative; width: 8px; height: 140px; border-radius: 4px; background: rgb(255 255 255 / .25); overflow: hidden; }
-.kt-level-fill { position: absolute; inset-inline: 0; bottom: 0; background: var(--kt-accent, var(--md-primary)); border-radius: 4px; transition: height .06s linear; }
+.kt-level-track { position: relative; width: 32px; height: 120px; border-radius: 16px; background: rgb(255 255 255 / .25); overflow: hidden; animation: kt-level-grow .15s ease-out; }
+@keyframes kt-level-grow { from { width: 22px; } }
+.kt-level-fill { position: absolute; inset-inline: 0; bottom: 0; background: var(--kt-accent, var(--md-primary)); border-radius: 0; transition: height .06s linear; }
 .kt-level.over .kt-level-fill { background: var(--md-tertiary, #fff); }
-.kt-level b { font: 700 12px var(--font-ui); font-variant-numeric: tabular-nums; }
+.kt-level b { font: 700 12px/1.3 var(--font-ui); font-variant-numeric: tabular-nums; text-align: center; overflow-wrap: anywhere; }
 .kt-bubble { position: absolute; bottom: calc(100% + 2px); padding: 4px 10px; border-radius: 10px; background: rgb(0 0 0 / .72); font: 700 13px var(--font-ui); font-variant-numeric: tabular-nums; direction: ltr; white-space: nowrap; pointer-events: none; z-index: 4; }
 .kt-bubble[hidden] { display: none; }
 .kt-hint { position: absolute; inset-inline: 24px; margin-inline: auto; max-width: 420px; bottom: calc(var(--kt-bottom-h, 110px) + 24px); padding: 12px 18px; border-radius: 20px; background: rgb(0 0 0 / .74); color: #fff; font: 500 14px/1.45 var(--font-ui); text-align: center; pointer-events: none; z-index: 5; }
@@ -923,9 +996,60 @@ html:not(.pc) .kt-next { inset-inline: 12px; width: auto; }
 
 .kt-transport { display: inline-flex; align-items: center; gap: 2px; }
 .kt-player .kt-tools { max-width: none; overflow: visible; }
+/* (A5) A phone's chrome as another player's capsules (chrome/phone.ts): the title and the tools in two capsules at the
+   top (two lines upright), the centre cluster, the chapter pill and the skip chip, the button row, the seek row. */
+.kt-centre { z-index: 1; }
+.kt-top.kt-phc { flex-wrap: wrap; align-items: center; gap: 8px; padding: calc(8px + var(--safe-top, 0px)) 10px 8px; }
+.kt-cap { display: inline-flex; align-items: center; height: 48px; min-width: 0; padding: 0 2px; box-sizing: border-box; border-radius: 24px; background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.kt-cap .icon-btn, .kt-top .kt-cap .kt-top-tools .icon-btn { width: 44px; height: 44px; }
+.kt-cap-div { flex: none; width: 1px; height: 16px; background: rgb(255 255 255 / .18); }
+.kt-ph-head { flex: 0 1 auto; }
+.kt-ph-head .kt-title { flex: 0 1 auto; padding-inline: 10px 14px; font: 500 15px/1.5 var(--font-ui); }
+.kt-ph-pos { flex: none; margin-inline-start: -8px; padding-inline-end: 14px; font: 500 13px var(--font-ui); opacity: .72; }
+.kt-ph-tools { flex: none; margin-inline-start: auto; }
+.kt-ph-tools .kt-top-tools { gap: 0; }
+.kt-top.kt-phc .kt-clock { flex: none; font: 500 14px var(--font-ui); font-variant-numeric: tabular-nums; }
+@media (orientation: portrait) { .kt-top.kt-phc::after { content: ''; order: 2; flex-basis: 100%; } .kt-ph-tools { order: 3; } }
+.kt-ctr { display: flex; align-items: center; gap: 18px; pointer-events: none; transition: opacity .25s; }
+.kt-ctr > * { pointer-events: auto; }
+.kt-ctr .icon-btn { width: 52px; height: 52px; border-radius: 50%; background: rgb(24 26 31 / .5); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.kt-ctr .icon-btn svg { width: 26px; height: 26px; }
+.kt-ctr .kt-play { width: 68px; height: 68px; }
+.kt-ctr .kt-play svg { width: 36px; height: 36px; fill: currentColor; }
+.kt-ctr .icon-btn[hidden] { display: none; }
+.kt-player.hide-ui:not(.big-flash) .kt-ctr { opacity: 0; } .kt-player.hide-ui .kt-ctr > * { pointer-events: none; }
+.kt-player.big-flash.hide-ui .kt-ctr > :not(.kt-play) { visibility: hidden; }
+.kt-player.locked .kt-ctr, .kt-player.kt-pip .kt-ctr, .kt-player.holding .kt-ctr { display: none; }
+.kt-ph-chips { display: flex; align-items: center; gap: 8px; }
+.kt-ph-chips:not(:has(.kt-chap:not([hidden]), .kt-ph-skip > *)) { display: none; }
+.kt-chap { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 72%; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); color: #fff; font: 500 13px var(--font-ui); cursor: pointer; }
+.kt-chap[hidden] { display: none; }
+.kt-bottom.kt-phc { padding-inline: 10px; } .kt-bottom.kt-phc .kt-custom:empty { display: none; }
+/* (The bottom row as REX Player's, PlayerControls.kt / RegionRenderer.kt: capsules of buttons above the seek row — the
+   left ones from the start a gap apart, the right one at the end; each button's touch 48px, the capsule as tall.) */
+.kt-bottom.kt-phc .kt-row.buttons { gap: 8px; }
+/* (Upright, REX's nine 48 px buttons are wider than the phone: the row scrolls sideways under a finger, no scrollbar, the
+   page behind still; a fade at the end that has more.) */
+.kt-bottom.kt-phc .kt-row.buttons { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x; }
+.kt-bottom.kt-phc .kt-row.buttons::-webkit-scrollbar { display: none; }
+.kt-bottom.kt-phc .kt-row.buttons.more-r { --kt-fr: transparent; } .kt-bottom.kt-phc .kt-row.buttons.more-l { --kt-fl: transparent; }
+.kt-bottom.kt-phc .kt-row.buttons:is(.more-l, .more-r) { -webkit-mask-image: linear-gradient(to right, var(--kt-fl, #000), #000 32px, #000 calc(100% - 32px), var(--kt-fr, #000)); mask-image: linear-gradient(to right, var(--kt-fl, #000), #000 32px, #000 calc(100% - 32px), var(--kt-fr, #000)); }
+.kt-bottom.kt-phc .kt-ph-cap { flex: none; height: 48px; padding: 0; } .kt-bottom.kt-phc .kt-ph-cap:not(:has(> *)) { display: none; }
+.kt-bottom.kt-phc .kt-ph-cap.right { margin-inline-start: auto; }
+.kt-bottom.kt-phc .kt-ph-cap .icon-btn { width: 48px; height: 48px; } .kt-player[data-size='large'] .kt-bottom.kt-phc .kt-ph-cap .icon-btn { width: 52px; height: 52px; }
+.kt-player[data-size='large'] .kt-bottom.kt-phc .kt-ph-cap { height: 52px; }
+.kt-bottom.kt-phc .kt-row.buttons .kt-chip { min-width: 56px; padding: 0 8px; }
+.kt-bottom.kt-phc .kt-ph-cap .kt-chip { height: 48px; border-radius: 24px; }
+.kt-bottom.kt-phc .kt-ph-cap .kt-chip:not(.on) { background: transparent; box-shadow: none; }
+.kt-bottom.kt-phc .kt-chip:not(.on) { background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); }
+.kt-chap svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.kt-chap-n { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.kt-chap-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kt-chap:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+@media (max-height: 420px) { .kt-bottom.kt-phc .kt-ph-chips { position: absolute; inset-inline: 10px; bottom: calc(100% - 2px); } .kt-ctr { gap: 14px; } .kt-ctr .icon-btn { width: 48px; height: 48px; } .kt-ctr .kt-play { width: 60px; height: 60px; } .kt-top.kt-phc { padding-bottom: 0; } }
 @media (max-width: 340px) { .kt-top { gap: 2px; padding-inline: 6px; } .kt-top .kt-title { min-width: 48px; } }
 /* A short screen (a phone turned sideways): the bars lean closer so the picture keeps its room */
-@media (max-height: 420px) { .kt-top { padding-top: calc(4px + var(--safe-top, 0px)); padding-bottom: 0; } .kt-bottom { gap: 0; padding-bottom: calc(6px + var(--safe-bottom, 0px)); } html.pc .kt-top { padding-bottom: 0; } html.pc .kt-bottom { padding-top: 0; } .kt-play { width: 44px; height: 44px; } }
+@media (max-height: 420px) { .kt-top { padding-top: calc(4px + var(--safe-top, 0px)); padding-bottom: 0; } .kt-bottom { gap: 0; padding-bottom: calc(6px + var(--safe-bottom, 0px)); } }
 
 /* The catalogue slow, busy or away: the strip above a list (refreshing / the wait asked for / the failure kept beside what is shown) and the full failure. */
 .net-note { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px; border-radius: var(--sh-lg); background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 14px; line-height: 1.45; min-height: 48px; }
@@ -938,7 +1062,8 @@ html:not(.pc) .kt-next { inset-inline: 12px; width: auto; }
 .net-note .mini-spinner { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2.5px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; animation: net-spin .9s linear infinite; }
 @keyframes net-spin { to { transform: rotate(360deg); } }
 .net-btn { min-width: 128px; flex: none; }
-.net-fail { margin-top: 4vh; }
+.net-fail { margin-top: 0; padding-top: calc(28px + 4vh); } /* (padding, not a margin: a margin would fold through the box and move it) */
+.kc-row > .net-fail { flex: 1 0 100%; margin: 0 auto; padding-top: 12px; }
 .net-fail > svg { width: 40px; height: 40px; fill: none; stroke: var(--md-on-surface-variant); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .net-box { min-height: 40px; }
 /* (0.26.7) The refreshing mark: a thin moving line over the list's top edge, out of the flow — nothing below it moves. */
@@ -959,8 +1084,7 @@ html:not(.pc) .kt-next { inset-inline: 12px; width: auto; }
 .kt-start-actions { position: absolute; inset-inline: 0; bottom: calc(24px + var(--safe-bottom, 0px)); display: flex; justify-content: center; z-index: 3; }
 .kt-start-actions .btn { min-width: 160px; min-height: 48px; justify-content: center; }
 .kt-dl { position: absolute; inset-inline: 16px; top: calc(100% - 6px); display: flex; flex-wrap: wrap; gap: 0 6px; align-items: center; min-height: 20px; padding-inline: 4px; font: 500 12px/1.4 var(--font-ui), system-ui, sans-serif; color: rgb(255 255 255 / .92); font-variant-numeric: tabular-nums; }
-.kt-dl[hidden] { display: none; } html.pc .kt-dl { top: calc(100% - 26px); } .kt-dl bdi { white-space: nowrap; } .kt-dl .sep { opacity: .6; }
-.kt-dl-bar { flex: 0 0 100%; height: 3px; border-radius: 2px; background: rgb(255 255 255 / .22); overflow: hidden; } .kt-dl-bar i { display: block; height: 100%; width: 0; background: #fff; transition: width .5s; }
+.kt-dl[hidden] { display: none; } .kt-dl bdi { white-space: nowrap; } .kt-dl .sep { opacity: .6; }
 .kt-player.hide-ui .kt-dl, .kt-player.kt-pip .kt-dl { visibility: hidden; }
 .kt-keep .kt-keep-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0 8px; }
 .kt-keep .kt-keep-actions .btn { width: 100%; justify-content: center; min-height: 48px; height: auto; white-space: normal; text-align: center; }
@@ -1045,8 +1169,7 @@ html:not(.pc) .kt-next { inset-inline: 12px; width: auto; }
 /* «Heard» and «Shown»: one row, equal widths, starting where the other timing controls start. */
 .sheet .row-actions.kt-sync-ear { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; max-width: 24em; justify-self: start; align-self: start; margin: 8px 0 0; }
 .sheet .kt-sync-ear > .btn { min-height: 48px; min-width: 0; justify-content: center; }
-html.pc .sheet .kt-sync-ear > .btn { min-height: 40px; }
-html.pc .kt-sync .kt-sync-speech, html.pc .kt-sync-result .kt-sync-undo { min-height: 40px; } html.pc .sheet .progress-ctl .icon-btn { min-width: 40px; min-height: 40px; }
+html.pc .sheet .progress-ctl .icon-btn { min-width: 40px; min-height: 40px; }
 .kt-sub-offer { position: absolute; top: calc(64px + env(safe-area-inset-top, 0px)); inset-inline: 12px; margin-inline: auto; max-width: 520px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px 10px 16px; border-radius: 20px; background: rgb(18 20 24 / .88); color: #f1f3f6; font-size: 14px; line-height: 1.4; }
 .kt-sub-offer .grow { flex: 1 1 180px; min-width: 0; }
 .kt-sub-offer .btn { min-height: 40px; }
@@ -1174,6 +1297,15 @@ html.pc .kt-fs-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--m
 @media (prefers-reduced-motion: reduce) { .stream-skel::after { animation: none; } }
 .result-row.last-used { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .rel-tag.t-last { background: var(--md-primary); color: var(--md-on-primary); }
+/* Cached on a debrid service (src/views/streamList.ts): a short label hung under the row's icon at its start, out of
+   the flow so nothing moves when the answer comes. */
+.stream-lead { position: relative; flex: none; width: 30px; height: 20px; display: grid; place-items: center; }
+.stream-lead > svg { width: 20px; height: 20px; fill: none; stroke: var(--md-primary); stroke-width: 1.9; }
+.stream-lead > .t-cached { position: absolute; top: calc(100% + 3px); inset-inline: -6px; margin-inline: auto; width: fit-content; font-size: 11px; padding: 2px 4px; border-radius: 5px; white-space: nowrap; background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.stream-lead > .t-cached:not(.checked) { background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); box-shadow: inset 0 0 0 1px var(--md-outline-variant); }
+.rel-tag.t-dl.k-done { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.rel-tag.t-dl.k-downloading { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.debrid-health { margin-inline-start: 8px; vertical-align: middle; } .debrid-health.h-active { background: var(--md-secondary-container); color: var(--md-on-secondary-container); } .debrid-health.h-expiring { background: var(--md-tertiary-container, var(--md-primary-container)); color: var(--md-on-tertiary-container, var(--md-on-primary-container)); } .debrid-health.h-expired { background: var(--md-error-container); color: var(--md-on-error-container); }
 .result-play { flex: none; }
 .chip.failed { color: var(--md-error); }
 .stream-regex { width: 100%; box-sizing: border-box; font-family: var(--font-mono, monospace); }
@@ -1183,22 +1315,99 @@ html.pc .kt-fs-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--m
 .stream-pick-names .chip-row { margin: 4px 0 8px; }
 html.pc .stream-sheet-list .result-row { padding: 8px 10px; }
 html.pc .stream-group-head { padding-inline: 10px; }
-/* Skip segments (src/player/skipHost.ts): a pill at the end side, above the controls — never over them —; the
-   subtitles move up while it shows; tucked (after ~10 s) it shows only with the controls, flat, beside them. */
-.kt-skipseg { position: absolute; inset-inline-end: 24px; bottom: calc(40px + var(--safe-bottom, 0px)); z-index: 6; min-height: 48px; min-width: 120px; padding: 0 22px; overflow: hidden; border-radius: 999px; border: 0; background: color-mix(in srgb, #fff 94%, transparent); color: #111; font: 600 15px var(--font-ui); box-shadow: 0 6px 20px rgb(0 0 0 / .35); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-.kt-skipseg[hidden] { display: none; }
-.kt-skipseg:focus-visible { outline: 3px solid var(--md-primary); outline-offset: 3px; }
-.kt-skipseg-bar { position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; width: 100%; background: rgb(0 0 0 / .35); transition: width .3s linear; }
-.kt-player:not(.hide-ui) .kt-skipseg { bottom: calc(var(--kt-bottom-h, 110px) + 12px); }
+/* Skip segments (src/player/skipHost.ts): a pill at the end side, above the controls — never over them —, with its X;
+   «Undo skip» there after a skip. Dark glass, as Harbor's; the subtitles move up while it shows; quiet (tucked) after
+   ~10 s; put away by its X it shows only with the controls. */
+/* The one stack at the bottom end corner above the controls (src/player/endCard.ts pillStack): the end card on top,
+   the skip pill (or «Undo skip») under it. */
+.kt-pillstack { position: absolute; inset-inline-end: 24px; bottom: calc(40px + var(--safe-bottom, 0px)); z-index: 7; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: calc(100% - 48px); pointer-events: none; }
+.kt-player:not(.hide-ui) .kt-pillstack { bottom: calc(var(--kt-bottom-h, 110px) + 12px); }
+.kt-skipbox { display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.kt-skipbox > button { pointer-events: auto; }
+.kt-skipseg, .kt-skipundo { position: relative; min-height: 48px; padding: 0 20px 2px; overflow: hidden; border-radius: 999px; border: 1px solid rgb(255 255 255 / .12); background: rgb(14 16 20 / .72); -webkit-backdrop-filter: blur(18px) saturate(1.25); backdrop-filter: blur(18px) saturate(1.25); color: #fff; font: 600 15px var(--font-ui); box-shadow: inset 0 1px 0 rgb(255 255 255 / .1), 0 6px 20px rgb(0 0 0 / .35); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.kt-skipseg svg, .kt-skipundo svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.kt-skipseg-x { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 999px; border: 1px solid rgb(255 255 255 / .12); background: rgb(14 16 20 / .72); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); color: rgb(255 255 255 / .75); cursor: pointer; }
+.kt-skipseg-x:hover { color: #fff; } .kt-skipseg-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.kt-skipbox > [hidden] { display: none; } [dir='rtl'] .kt-skipundo svg { transform: scaleX(-1); }
+.kt-skipseg:active, .kt-skipundo:active { transform: scale(.97); }
+.kt-skipseg:focus-visible, .kt-skipundo:focus-visible, .kt-skipseg-x:focus-visible { outline: 3px solid var(--md-primary); outline-offset: 3px; }
+.kt-skipseg-bar { position: absolute; inset-inline-start: 16px; bottom: 3px; height: 2.5px; width: calc(100% - 32px); max-width: calc(100% - 32px); border-radius: 2px; background: #fff; box-shadow: 0 0 8px rgb(255 255 255 / .9); transition: width .3s linear; }
 .kt-skipseg.tucked { background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: none; }
 .kt-skipseg.tucked .kt-skipseg-bar { display: none; }
-html.pc .kt-skipseg { min-height: 44px; }
+html.pc .kt-skipseg, html.pc .kt-skipundo { min-height: 44px; } html.pc .kt-skipseg-x { width: 40px; height: 40px; }
 .kt-player.skip-on.hide-ui .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(40px + 48px + 16px + var(--safe-bottom, 0px))); }
 .kt-player.skip-on:not(.hide-ui) .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(var(--kt-bottom-h, 110px) + 12px + 48px + 16px)); }
-/* The next card: «Still watching?», a countdown stopped by input; a film's post-play screen. */
-.kt-next.stopped .kt-next-ring { display: none; }
-.kt-next.ask .kt-next-text b { font-size: 17px; }
-.kt-next-actions .btn { min-height: 48px; } html.pc .kt-next-actions .btn { min-height: 40px; }
+/* The end card (src/player/endCard.ts — the next episode, «Still watching?», a film's post-play): 360 px on a computer,
+   the still at the start; dark translucent glass, a solid fallback; «Starts in N s» over the title; a white pill to
+   play; the countdown's bar along the bottom. Narrow or short screens: no still, one row, 280 px at most. */
+.kt-next { pointer-events: auto; position: relative; box-sizing: border-box; display: flex; width: 360px; max-width: 100%; overflow: hidden; border-radius: 16px; border: 1px solid rgb(255 255 255 / .15); background: rgb(0 0 0 / .8); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: 0 24px 60px -15px rgb(0 0 0 / .9); color: #fff; font-family: var(--font-ui); transition: opacity .2s ease-out, transform .2s ease-out; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .kt-next { background: rgb(10 12 16 / .96); } }
+.kt-next.enter, .kt-next.leaving { opacity: 0; transform: translateY(8px); }
+.kt-next.dragging { transition: none; } html:not(.pc) .kt-next { touch-action: none; }
+.kt-next [hidden] { display: none !important; }
+.kt-next-thumb { position: relative; flex: none; width: 148px; aspect-ratio: 16 / 10; overflow: hidden; display: grid; place-items: center; background: rgb(255 255 255 / .05); }
+.kt-next-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.kt-next-thumb span { padding: 0 8px; text-align: center; font-size: 11px; text-transform: uppercase; letter-spacing: .18em; color: rgb(255 255 255 / .45); }
+.kt-next-thumb::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to right, transparent 50%, rgb(0 0 0 / .6)); }
+[dir='rtl'] .kt-next-thumb::after { background: linear-gradient(to left, transparent 50%, rgb(0 0 0 / .6)); }
+.kt-next-body { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'text x' 'acts acts'; column-gap: 8px; row-gap: 6px; align-content: space-between; padding: 12px 16px; }
+.kt-next-text { grid-area: text; min-width: 0; line-height: 1.5; }
+.kt-next-eyebrow { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .16em; color: rgb(255 255 255 / .55); }
+[dir='rtl'] .kt-next-eyebrow, [dir='rtl'] .kt-next-thumb span { letter-spacing: 0; }
+.kt-next-title { margin-top: 2px; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kt-next-sub { font-size: 11.5px; color: rgb(255 255 255 / .55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kt-next-close { grid-area: x; align-self: start; display: grid; place-items: center; width: 40px; height: 40px; margin: -8px; padding: 0; border: 0; background: none; color: rgb(255 255 255 / .6); cursor: pointer; }
+html:not(.pc) .kt-next-close { width: 48px; height: 48px; margin: -12px; }
+.kt-next-close > span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; transition: background-color .15s, color .15s; }
+.kt-next-close:hover { color: #fff; } .kt-next-close:hover > span { background: rgb(255 255 255 / .1); }
+.kt-next-close:focus-visible { outline: none; color: #fff; } .kt-next-close:focus-visible > span { outline: 2px solid var(--md-primary); }
+.kt-next-close svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.kt-next-actions { grid-area: acts; display: flex; flex-wrap: wrap; gap: 6px; }
+.kt-next-btn { display: inline-flex; align-items: center; min-height: 40px; margin-block: -2px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+html:not(.pc) .kt-next-btn { min-height: 48px; margin-block: -6px; }
+.kt-next-pill { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 999px; background: rgb(255 255 255 / .12); color: #fff; font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: opacity .15s, background-color .15s, transform .1s; }
+.kt-next-btn.primary .kt-next-pill { background: #fff; color: #000; }
+.kt-next-btn:hover .kt-next-pill { background: rgb(255 255 255 / .18); } .kt-next-btn.primary:hover .kt-next-pill { background: #fff; opacity: .9; }
+.kt-next-btn:active .kt-next-pill { transform: scale(.97); }
+.kt-next-btn:focus-visible { outline: none; } .kt-next-btn:focus-visible .kt-next-pill { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.kt-next-pill svg { flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.kt-next-play svg { fill: currentColor; } .kt-postplay .kt-next-pill svg { display: none; }
+.kt-next-bar { position: absolute; left: 12px; right: 12px; bottom: 5px; height: 2px; overflow: hidden; border-radius: 999px; background: rgb(255 255 255 / .14); }
+.kt-next-bar i { display: block; height: 100%; width: 0; border-radius: 999px; background: rgb(255 255 255 / .85); transition: width 50ms linear; }
+.kt-next.ask .kt-next-thumb { display: none; }
+.kt-next.ask, .kt-postplay { width: max-content; max-width: min(360px, 100%); }
+/* A phone (narrow or short screens): the still small and rounded at the start (none without one), the title on up to
+   two lines, «S01E02» beside the white pill, a clear X in the top end corner; ≤ 104 px tall. A film's post-play:
+   its three buttons side by side, equal, icon over label. */
+@media (max-width: 599px), (max-height: 479px) {
+  .kt-pillstack { inset-inline-end: 16px; max-width: calc(100% - 32px); }
+  .kt-next { width: min(328px, calc(100vw - 32px)); align-items: center; }
+  .kt-next.ask { width: max-content; max-width: min(328px, 100%); }
+  .kt-next-thumb { width: 96px; margin-inline-start: 8px; aspect-ratio: 16 / 9; border-radius: 8px; }
+  .kt-next-thumb::after { display: none; }
+  .kt-next.nothumb .kt-next-thumb { display: none; }
+  .kt-next-body { align-self: stretch; grid-template-columns: minmax(0, 1fr) auto 24px; grid-template-areas: 'eye eye .' 'title title .' 'sub acts acts'; row-gap: 0; column-gap: 8px; align-content: center; padding: 7px 12px 9px; }
+  .kt-next-text { display: contents; }
+  .kt-next-eyebrow { grid-area: eye; font-size: 10px; line-height: 14px; }
+  .kt-next-title { grid-area: title; margin: 1px 0 3px; font-size: 13px; line-height: 16px; white-space: normal; overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .kt-next-sub { grid-area: sub; align-self: center; font-size: 11.5px; }
+  .kt-next-actions { grid-area: acts; justify-content: flex-end; }
+  .kt-next-btn { margin-block: -8px; }
+  .kt-next-pill { height: 32px; padding: 0 14px; }
+  .kt-next-close { position: absolute; top: 0; inset-inline-end: 0; z-index: 1; width: 48px; height: 48px; margin: 0; color: rgb(255 255 255 / .75); }
+  html:not(.pc) .kt-next-close { margin: 0; }
+  .kt-next-close > span { width: 32px; height: 32px; }
+  .kt-next-close svg { width: 20px; height: 20px; stroke-width: 2; }
+  .kt-next.ask .kt-next-body, .kt-postplay .kt-next-body { grid-template-columns: minmax(0, 1fr) 24px; grid-template-areas: 'eye .' 'title .' 'acts acts'; }
+  .kt-next.ask .kt-next-actions { justify-content: flex-start; gap: 8px; margin-top: 4px; }
+  .kt-postplay { width: min(328px, calc(100vw - 32px)); }
+  .kt-postplay .kt-next-title { margin-top: 4px; }
+  .kt-postplay .kt-next-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 4px; }
+  .kt-postplay .kt-next-btn { margin-block: 0; min-width: 0; width: 100%; }
+  .kt-postplay .kt-next-pill { flex-direction: column; justify-content: center; gap: 3px; width: 100%; height: auto; min-height: 48px; padding: 6px 6px; border-radius: 14px; font-size: 11.5px; line-height: 1.2; white-space: normal; text-align: center; }
+  .kt-postplay .kt-next-pill svg { display: block; width: 16px; height: 16px; }
+}
+@media (min-width: 600px) and (max-height: 479px) { .kt-next, .kt-postplay { width: min(340px, calc(100vw - 32px)); } .kt-next.ask { max-width: min(340px, 100%); } }
 /* The 3-2-1 before the next episode plays (src/player/starting.ts). */
 .kt-start.counting .kt-centre { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
 .kt-count-big { font: 700 64px/1 var(--font-ui); color: #fff; font-variant-numeric: tabular-nums; }
@@ -1223,11 +1432,10 @@ html.pc .kt-skipseg { min-height: 44px; }
 @keyframes kt-pause-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .kt-pause-ov { animation: none; } }
 /* P08: the sound presets — equal buttons in one row (two rows of two on a narrow phone), none touching. */
-.kt-presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 6px 0 12px; }
+.kt-presets { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 6px 0 12px; }
 .kt-presets .btn { min-height: 48px; min-width: 0; width: 100%; justify-content: center; text-align: center; white-space: normal; }
-html.pc .kt-presets .btn { min-height: 40px; }
 .kt-presets .btn[aria-pressed='true'] { background: var(--md-inverse-surface, #e3e3e6); color: var(--md-inverse-on-surface, #2f3033); }
-@media (max-width: 480px) { html:not(.pc) .kt-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { html:not(.pc) .kt-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 /* Settings → Player → Skipping: «Forget found intros» on a line of its own, at the start. */
 .kt-skip-rows .kt-found-row { display: flex; margin: 4px 0 8px; }
@@ -1266,17 +1474,12 @@ html.pc .stream-resume { min-height: 44px; }
 .stream-tools .stream-sort { flex: 1 1 0; width: auto; min-width: 0; }
 html.pc .stream-tools .stream-sort { flex: 0 1 auto; }
 .stream-tools .stream-refresh { flex: none; }
-/* P15: the next-episode card above the bottom controls whatever their height (never over them); it follows a finger
-   that swipes it away on a phone. */
-.kt-player .kt-next { bottom: max(calc(96px + var(--safe-bottom, 0px)), calc(var(--kt-bottom-h, 0px) + 12px)); transition: transform .18s ease, opacity .18s ease; }
-html:not(.pc) .kt-player .kt-next { touch-action: none; }
-.kt-player .kt-next.dragging { transition: none; }
 /* (PL1) Settings → Player → Shortcuts (src/player/keyRows.ts) */
 .kt-keys-box .row-actions { align-items: center; }
 .kt-keys-box .search-input { flex: 1 1 200px; min-width: 0; }
 /* (PERF1) one clean two-column list: the action at the start, its keys in one column at the end (the «+» last),
    Reset in a fixed trailing cell (empty when unchanged) so nothing jumps; rows 40 px; group headers stick. */
-.kt-keys-group { position: sticky; top: var(--kt-keys-sticky, 0px); z-index: 2; margin: 0; padding: 12px 0 4px; font-size: 13px; color: var(--md-on-surface-variant); background: var(--md-surface-container-low); }
+.kt-keys-group { position: sticky; top: 0; z-index: 2; margin: 0; padding: 12px 0 4px; font-size: 13px; color: var(--md-on-surface-variant); background: var(--md-surface-container-low); }
 .kt-keys { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); } /* (GAP1: the rows stand --tap-gap apart, the container owns the space) */
 .kt-keys .kt-key-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 76px; align-items: center; column-gap: 12px; min-height: 40px; padding: 0; margin: 0; }
 .kt-keys .kt-key-row > .grow { min-width: 0; text-align: start; }
@@ -1290,6 +1493,10 @@ html:not(.pc) .kt-player .kt-next { touch-action: none; }
 .kt-key-chip.capturing { border-color: var(--md-primary); color: var(--md-primary); font-family: inherit; }
 .kt-key-chip:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
 .kt-keys-note { display: block; }
+/* (P12) A key another action has, said in its row while the key is still asked for (player/keyRows.ts) */
+.kt-keys-conflict { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; padding: 6px 6px 6px 12px; border-radius: 10px; background: color-mix(in srgb, var(--md-error, #ba1a1a) 12%, transparent); color: var(--md-error, #ba1a1a); font-size: 13px; }
+.kt-keys-conflict-acts { display: inline-flex; gap: 4px; margin-inline-start: auto; }
+.kt-key-row.warn { padding-block: 6px; }
 .kt-fs-btn[aria-pressed='true'] { background: var(--md-primary-container, #3a4473); color: var(--md-on-primary-container, #dde1ff); }
 .kt-key-chip.add svg { width: 18px; height: 18px; }
 /* (PERF1) Settings → Player → Subtitles: the preferred subtitle languages as an ordered list (player/langRows.ts) */
@@ -1308,13 +1515,25 @@ html.pc .kt-sublang-add { min-height: 40px; }
 .kt-sublang-sheet .kt-sublang-picks { max-height: 60vh; overflow-y: auto; }
 .kt-sublang-sheet .kt-sublang-pick { min-height: 48px; }
 html.pc .kt-sublang-sheet .kt-sublang-pick { min-height: 40px; }
+/* The subtitle font picker: the hint, the search field and the list spaced as the other pickers; each title in the
+   interface's font unless its own face is loaded (subFont.ts previewIn); a row's state on one line. */
+.kt-fontpick-sheet .sheet-body { display: flex; flex-direction: column; gap: 12px; }
+.kt-fontpick-sheet .sheet-body > .hint { margin: 0; }
+.kt-fontpick-sheet .sheet-body > .search-input { flex: none; }
+.kt-fontpick-sheet .sheet-body > .row-actions { margin-top: 0; }
+.kt-fontlist .sub-font-sample { display: block; font-family: var(--font-ui); font-size: 15px; line-height: 1.4; }
+.kt-fontlist .sub-font-row .grow { min-width: 0; }
+.kt-fontlist .sub-font-row .src { display: block; font-family: var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kt-fontlist .sub-font-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.kt-fontlist .kt-ph-rowact { justify-self: end; width: auto; white-space: nowrap; }
+.sub-font-now { font-family: var(--font-ui); }
 
 /* ---------- (GAP2) the player's own surfaces: controls never touch (--tap-gap), the space on the container ---------- */
 .kt-row.buttons, .kt-tools, .kt-top-tools, .kt-bottom { gap: var(--tap-gap, 8px); }
 @media (max-width: 340px) { .kt-top { gap: var(--tap-gap, 8px); padding-inline: 2px; } .kt-top .kt-title { min-width: 40px; } }
 .progress-ctl { gap: var(--tap-gap, 8px); }
 .progress-ctl > output { display: inline-grid; place-items: center; min-width: 4.5em; min-height: 48px; padding: 0 8px; font-variant-numeric: tabular-nums; } html.pc .progress-ctl > output { min-height: 40px; } /* (UIHUNT2: the stepper's value box — a written value reads as part of the control) */
-.kt-delay-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tap-gap, 8px); } .kt-delay-ctl > .btn { min-height: 48px; } html.pc .kt-delay-ctl > .btn { min-height: 40px; } /* (UIHUNT2: «No delay» beside the stepper, not a second value in it) */
+.kt-delay-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tap-gap, 8px); } .kt-delay-ctl > .btn { min-height: 48px; } /* (UIHUNT2: «No delay» beside the stepper, not a second value in it) */
 .cut-opts, .cut-nudges, .kt-shotpad .kt-fp-nav, .kt-fp-seg { gap: var(--tap-gap, 8px); }
 .cut-end { gap: var(--tap-gap, 8px) 10px; }
 body:has(.kt-player) .sheet:not(.as-menu):not(.update-sheet) > .sheet-head { padding-bottom: var(--tap-gap, 8px); }
@@ -1328,22 +1547,61 @@ html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
 
 /* (The chosen filters above the results: one row, sideways, «Clear all» at its end.) */
 .chip-row.wrap.anime-active { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; } .anime-active::-webkit-scrollbar { display: none; }
-/* (PLY2) The subtitles list: a square check box per track (M3 checkbox: 18 px box, 2 px outline, 2 px corners, the
-   primary fill and an on-primary tick when on; the whole 48 px row is its target; a visible focus ring). */
-.kt-sublist .kt-subrow { min-height: 48px; align-items: center; gap: 12px; }
-input.kt-check { appearance: none; -webkit-appearance: none; flex: 0 0 18px; width: 18px; height: 18px; margin: 15px; border: 2px solid var(--md-on-surface-variant, #c4c7c5); border-radius: 2px; background: transparent; display: grid; place-content: center; cursor: pointer; }
-input.kt-check:checked { background: var(--md-primary); border-color: var(--md-primary); }
-input.kt-check:checked::after { content: ''; width: 10px; height: 5px; border: solid var(--md-on-primary, #fff); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
-/* (The focus ring on the ROW, so the focused box looks like every other box.) */
-input.kt-check:focus-visible { outline: none; }
-.kt-subrow:has(input.kt-check:focus-visible) { outline: 2px solid var(--md-primary); outline-offset: 1px; }
-.kt-subs-off { margin: 4px 0 8px; }
-.kt-sublist .kt-subrow > .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-/* (PLY2b) The Subtitles sheet: tracks only, the settings behind the gear beside the close button. */
-.kt-subsheet .sheet-head .kt-head-gear { margin: 0; }
+/* (A7) A phone's Subtitles menu as another player's: the tabs under its head (a line that scrolls sideways when narrow),
+   each track a card with its marks and a switch at the end, the colour cards (swatches, then R/G/B), the looks. */
+.kt-subtabs { display: flex; gap: 2px; flex: none; padding: 0 8px 8px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--md-outline-variant); }
+.kt-subtabs::-webkit-scrollbar { display: none; }
+.kt-subtab { all: unset; box-sizing: border-box; flex: 1 0 auto; justify-content: center; min-height: 40px; padding: 0 8px; border-radius: 20px; display: inline-flex; align-items: center; font: 600 13px var(--font-ui); color: var(--md-on-surface-variant); cursor: pointer; }
+.kt-subtab[aria-selected='true'] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.kt-subtab:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.kt-sublist .kt-subrow { min-height: 56px; align-items: center; gap: 12px; }
+.kt-sublist .kt-subrow > .grow { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.kt-submarks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .kt-subsheet .kt-subhead { margin: 10px 4px 4px; font-size: 13px; font-weight: 650; letter-spacing: .01em; color: var(--md-primary); }
+.kt-colr { display: grid; gap: 4px; padding: 10px 12px; margin-bottom: 10px; border-radius: 16px; background: var(--md-surface-container-high); }
+.kt-colr-now { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(128 128 128 / .5); }
+.kt-swatches { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0 6px; }
+.kt-swatch { all: unset; box-sizing: border-box; width: 40px; height: 40px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(128 128 128 / .5); cursor: pointer; }
+.kt-swatch[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--md-surface-container-high), 0 0 0 4px var(--md-primary); }
+.kt-swatch:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 3px; }
+.kt-delay-chips { display: flex; flex-wrap: nowrap; gap: 8px; margin: 6px 0 0; } .kt-delay-chips .chip { flex: 1 1 0; min-width: 0; padding: 0 4px; justify-content: center; }
+.kt-looks { display: grid; gap: 6px; }
+.kt-look { gap: 12px; min-height: 56px; border-radius: 14px; background: var(--md-surface-container-high); }
+.kt-look.on { background: color-mix(in srgb, var(--md-primary-container) 55%, transparent); }
+.kt-look-swatch { flex: none; width: 48px; height: 36px; border-radius: 10px; display: grid; place-items: center; font: 700 17px var(--font-ui); }
+.kt-look-save { gap: 8px; margin-top: 10px; } .kt-look-save .kt-look-name { flex: 1; min-width: 0; }
+/* (A8) A phone's speed, audio and playlist menus (menu/speed.ts, menu/audio.ts, menu/playlist.ts). */
+.kt-speed-head { display: flex; align-items: center; justify-content: center; gap: 20px; margin: 4px 0 2px; }
+.kt-speed-now { min-width: 4em; text-align: center; font: 700 30px/1.2 var(--font-ui); font-variant-numeric: tabular-nums; }
+.kt-speed-chips, .kt-sleep-chips { flex-wrap: wrap; }
+.kt-sleep-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.kt-sleep-left { font-variant-numeric: tabular-nums; color: var(--md-primary); }
+.kt-sleep-cancel[hidden] { display: none; }
+.kt-audio-search, .kt-pl-search { width: 100%; box-sizing: border-box; margin: 0 0 8px; }
+.kt-audiolist { display: grid; gap: 6px; margin-bottom: 8px; }
+/* (The delay's value as wide as «−100.0 s» from the start: its hint never rewraps under a moving thumb.) */
+.kt-vs-audiodelay .kt-vs-val { min-width: 5.6em; justify-content: center; text-align: center; }
+.kt-vs-audiodelay .kt-vs-reset[hidden] { display: inline-flex !important; visibility: hidden; } /* (its room kept: the hint below the label would wrap when it shows, and the slider would jump mid-drag) */
+.kt-audiorow { min-height: 56px; gap: 12px; border-radius: 14px; background: var(--md-surface-container-high); }
+.kt-audiorow.on { background: color-mix(in srgb, var(--md-primary-container) 55%, transparent); }
+.kt-audiorow > .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kt-plrow[aria-current='true'] .name { font-weight: 700; }
+/* ---- a saved frame's card (pc/shot.ts), a computer's and a phone's */
+.kt-player .pcx-shot { position: absolute; z-index: 40; top: 96px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 48px); box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 14px; border: 1px solid rgb(255 255 255 / .2); background: rgb(0 0 0 / .8); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); color: #fff; font: 500 12.5px var(--font-ui); animation: pcx-shot-in 200ms ease-out; transition: opacity 200ms ease-out; }
+.kt-player .pcx-shot.out { opacity: 0; }
+@keyframes pcx-shot-in { from { opacity: 0; } }
+.kt-player .pcx-shot-img { flex: none; width: 72px; height: 40px; object-fit: cover; border-radius: 8px; background: #000; }
+.kt-player .pcx-shot-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-end: 2px; }
+.kt-player .pcx-shot-b { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 4px 12px; border: 0; border-radius: 999px; background: rgb(255 255 255 / .15); color: #fff; font: 600 12px var(--font-ui); cursor: pointer; transition: background-color 150ms; }
+.kt-player .pcx-shot-b:hover { background: rgb(255 255 255 / .25); }
+.kt-player .pcx-shot-b:focus-visible { outline: 2px solid var(--kt-accent, var(--md-primary)); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .kt-player .pcx-shot { animation: none; transition: none; } }
+/* (A12) The card on a phone: under the top bar, 40 px buttons for a finger, the camera in place of the picture. */
+html:not(.pc) .kt-player .pcx-shot { top: calc(136px + var(--safe-top, 0px)); } @media (orientation: landscape) { html:not(.pc) .kt-player .pcx-shot { top: calc(72px + var(--safe-top, 0px)); } }
+html:not(.pc) .kt-player .pcx-shot-b { min-height: 40px; padding: 4px 16px; }
+.kt-player .pcx-shot > svg { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
 .kt-sublist { display: grid; gap: 6px; }
-.kt-sublist .kt-subrow { padding: 4px 12px 4px 0; border-radius: 14px; background: var(--md-surface-container-high); border: 1px solid transparent; column-gap: 4px; }
+.kt-sublist .kt-subrow { padding: 6px 12px 6px 14px; border-radius: 14px; background: var(--md-surface-container-high); border: 1px solid transparent; column-gap: 4px; }
 .kt-sublist .kt-subrow.on { background: color-mix(in srgb, var(--md-primary-container) 55%, transparent); border-color: color-mix(in srgb, var(--md-primary) 60%, transparent); color: var(--md-on-primary-container); }
 .kt-sublist .kt-subrow .name { font-size: 15px; font-weight: 550; line-height: 1.3; overflow-wrap: anywhere; }
 .kt-sublist .kt-subrow.on .name { font-weight: 700; }
@@ -1357,16 +1615,8 @@ input.kt-check:focus-visible { outline: none; }
 .kt-sub-adds > .kt-subadd { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; min-width: 0; padding: 6px 2px; border-radius: 16px; font-size: 12px; line-height: 1.15; white-space: normal; text-align: center; overflow-wrap: anywhere; }
 .kt-sub-adds > .kt-subadd > span { max-width: 100%; }
 .kt-sub-adds > .kt-subadd svg { width: 20px; height: 20px; }
-html.pc .kt-sub-adds > .kt-subadd { min-height: 48px; }
-/* (A computer: the tracks as a compact menu at the subtitles button.) */
-html.pc body:has(> .kt-player) > .sheet.as-menu.kt-subsheet { inset: auto; width: min(380px, calc(100vw - 32px)); max-width: none; height: auto; max-height: min(76vh, 600px); border-radius: 16px; }
-html.pc .sheet.as-menu.kt-subsheet .sheet-head { padding: 6px 6px 2px 14px; }
-html[dir='rtl'].pc .sheet.as-menu.kt-subsheet .sheet-head { padding: 6px 14px 2px 6px; }
-html.pc .sheet.as-menu.kt-subsheet .sheet-head h3 { flex: 1; font-size: 15px; font-weight: 650; color: var(--md-on-surface); }
-html.pc .sheet.as-menu.kt-subsheet .sheet-head .icon-btn { display: inline-grid; width: 40px; height: 40px; }
-html.pc .sheet.as-menu.kt-subsheet .kt-subrow { min-height: 40px; }
 /* (PLY2b) The subtitle settings leave the picture visible — the change is seen live on the playing video. */
-body:has(> .kt-player) > .sheet-scrim:has(+ .sheet.kt-subsettings) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+body:has(> .kt-player) > .sheet-scrim:has(+ .sheet.kt-subprefs) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* (PLY2b) While a sheet or menu is open over the player, the floating strip does not peek out from behind it. */
 body:has(> .sheet) .kt-player .kt-fstrip { visibility: hidden; }
@@ -1383,3 +1633,120 @@ html[lang='ar'] .kt-subsheet :is(.kt-subhead, .kt-submeta, .kt-subadd, .sheet-he
 html.pc .kt-player .kt-hint { top: max(72px, calc(var(--vr-t, 0px) + var(--vr-h, 100vh) * .14)); bottom: auto; }
 /* (KEYS1) A key read as a word in Arabic (المسافة): no tracking, the app's Arabic face for its letters. */
 html[lang='ar'] :is(.kt-key-chip, .sheet kbd) { letter-spacing: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, var(--font-ui, sans-serif); }
+.kt-fab-modes .dest-row svg:last-child { color: var(--md-primary); }
+/* (The A–B range on the seek bar, its two handles labelled — dragged to move A or B.) */
+.kt-seek .kt-abrange { position: absolute; top: 11px; height: 18px; box-sizing: border-box; border: 2px solid rgb(255 255 255 / .85); border-radius: 4px; background: rgb(255 255 255 / .1); pointer-events: none; z-index: 1; }
+.kt-seek .kt-mark::before { content: attr(data-l); position: absolute; left: 10px; top: -20px; width: 20px; height: 18px; border-radius: 6px; background: #e3e8f2; color: #14171c; font: 700 12px/18px system-ui, sans-serif; text-align: center; }
+.cut-abtrim { width: 100%; justify-content: center; margin-top: 8px; }
+/* (The up-next card's countdown line: on a computer it runs beside the still, never over it; on a phone a little more
+   room under the «Play now» pill.) */
+@media not ((max-width: 599px) or (max-height: 479px)) { .kt-next:not(.ask) .kt-next-bar { left: 160px; right: 12px; } html[dir='rtl'] .kt-next:not(.ask) .kt-next-bar { left: 12px; right: 160px; } }
+@media (max-width: 599px), (max-height: 479px) { .kt-next .kt-next-body { padding-bottom: 12px; } }
+
+/* The delete sheet's choices: one grouped list, rows edge to edge with a hairline between them. */
+.ep-del-opts { display: flex; flex-direction: column; margin-top: 12px; border-radius: 16px; overflow: hidden; background: var(--md-surface-container-high); }
+/* (The row's grid of tools.css — auto auto 1fr — has a column more than icon · label: two here, the icon's 24 px column
+   lined up in every row; tap.css's gap between rows and its own height overridden.) */
+:root:root .ep-del-opts > .dest-row { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 16px; width: 100%; min-height: 56px; margin: 0; padding: 8px 16px; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: start; }
+:root:root .ep-del-opts > .dest-row + .dest-row { margin-top: 0; border-top: 1px solid var(--md-outline-variant); }
+:root:root .ep-del-opts > .dest-row.danger { color: var(--md-error); }
+.ep-del-opts > .dest-row svg { width: 22px; height: 22px; justify-self: center; }
+.ep-del-opts > .dest-row:hover, .ep-del-opts > .dest-row:focus-visible { background: color-mix(in srgb, currentColor 8%, transparent); }
+.ep-del-opts > .dest-row:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+html.pc:root:root .ep-del-opts > .dest-row { min-height: 48px; }
+/* (A phone held upright: the frame pad and the A/B strip in the band under the picture, the subtitle line lifted over them.) */
+.kt-player.floats-low .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), var(--kt-floats-h, 0px)) !important; }
+/* (The frame pad's row at the A/B strip's scale — the same targets, gaps and pill — so the two read as one pair.) */
+.kt-framepad:not(.kt-shotpad) .kt-fp-row { gap: var(--tap-gap, 8px); padding: var(--tap-gap, 8px); }
+.kt-framepad:not(.kt-shotpad) .kt-fp-btn { width: 48px; height: 48px; }
+html.pc .kt-framepad:not(.kt-shotpad) .kt-fp-btn { width: 40px; height: 40px; }
+/* (S9) Dual subtitles: a row's «2nd» (48 px), the row shown second, and the settings' preview of where the lines sit. */
+.kt-sublist .kt-sub2nd { flex: none; min-width: 48px; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; color: var(--md-on-surface-variant); font: 700 11px/1 var(--font-ui); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.kt-sublist .kt-sub2nd svg { width: 16px; height: 16px; }
+.kt-sublist .kt-sub2nd.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.kt-sublist .kt-subrow.second { border-color: color-mix(in srgb, var(--md-secondary-container) 90%, var(--md-outline)); }
+.kt-submark2 { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.kt-dual-head { margin: 14px 4px 2px; }
+.kt-dual-more { display: grid; gap: 10px; }
+.kt-dual-place .chip { min-height: 40px; }
+.kt-dual-preview { position: relative; height: 112px; max-width: 520px; border-radius: 10px; background: #111; color: #fff; overflow: hidden; font-family: var(--font-ui); }
+.kt-dual-preview .kt-dual-top { position: absolute; inset-inline: 0; top: 12px; display: flex; justify-content: center; padding: 0 12px; }
+.kt-dual-preview .kt-dual-bottom { position: absolute; inset-inline: 0; bottom: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 12px; }
+.kt-dual-preview .kt-dual-main { font-size: 16.5px; font-weight: 600; line-height: 24px; }
+.kt-dual-preview .kt-dual-2nd { opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* (S10) «Styled (ASS) subtitles»: three choices, each a 48 px block with its line of what it does. */
+.kt-assmode-head { margin: 14px 4px 6px; }
+.kt-assmode-list { display: grid; gap: 6px; }
+.kt-assmode-choice { all: unset; box-sizing: border-box; display: flex; align-items: flex-start; gap: 12px; min-height: 48px; padding: 10px 12px; border-radius: 14px; background: var(--md-surface-container-high); border: 1px solid transparent; cursor: pointer; }
+.kt-assmode-choice:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.kt-assmode-choice .grow { display: grid; gap: 2px; min-width: 0; }
+.kt-assmode-choice small { color: var(--md-on-surface-variant); font-size: 12.5px; line-height: 1.35; }
+.kt-assmode-dot { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--md-outline); box-sizing: border-box; }
+.kt-assmode-choice.on { background: color-mix(in srgb, var(--md-primary-container) 55%, transparent); border-color: color-mix(in srgb, var(--md-primary) 60%, transparent); }
+.kt-assmode-choice.on .kt-assmode-dot { border-color: var(--md-primary); background: radial-gradient(circle, var(--md-primary) 45%, transparent 50%); }
+/* (S8) Auto-sync: «Apply automatically» nested under its switch. */
+.kt-autosync-head { margin: 14px 4px 2px; }
+.kt-autosync-more { margin-inline-start: 16px; padding-inline-start: 12px; border-inline-start: 2px solid var(--md-outline-variant); }
+/* (S7) The sync pill on a phone (a computer's is in playerpc.css): the same nine places, clear of the bars. */
+html:not(.pc) .kt-player .pcx-offset { position: absolute; z-index: 30; pointer-events: none; opacity: 0; transform: translateY(8px); transition: opacity 100ms ease-out, transform 100ms ease-out; }
+html:not(.pc) .kt-player .pcx-offset.on { opacity: 1; transform: none; transition-duration: 150ms; }
+html:not(.pc) .kt-player .pcx-offset-in { display: flex; align-items: center; gap: 10px; color: #fff; filter: drop-shadow(0 2px 5px rgb(0 0 0 / .9)); font: 500 13px var(--font-ui); white-space: nowrap; }
+html:not(.pc) .kt-player .pcx-offset-in svg { color: rgb(255 255 255 / .8); }
+html:not(.pc) .kt-player .pcx-offset-l { color: rgb(255 255 255 / .75); }
+html:not(.pc) .kt-player .pcx-offset-in i { width: 1px; height: 14px; background: rgb(255 255 255 / .35); }
+html:not(.pc) .kt-player .pcx-offset-in b { min-width: 64px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+html:not(.pc) .kt-player .pcx-offset[data-size='small'] .pcx-offset-in { gap: 8px; font-size: 11.5px; } html:not(.pc) .kt-player .pcx-offset[data-size='large'] .pcx-offset-in { gap: 12px; font-size: 15px; }
+html:not(.pc) .kt-player .pcx-offset[data-pos^='top'] { top: calc(var(--safe-top, 0px) + 72px); } html:not(.pc) .kt-player .pcx-offset[data-pos^='bottom'] { bottom: calc(var(--kt-bottom-h, 110px) + 24px); }
+html:not(.pc) .kt-player .pcx-offset:is([data-pos='left'], [data-pos='center'], [data-pos='right']) { top: 50%; margin-top: -10px; }
+html:not(.pc) .kt-player .pcx-offset[data-pos$='left'] { left: 16px; } html:not(.pc) .kt-player .pcx-offset[data-pos$='right'] { right: 16px; }
+html:not(.pc) .kt-player .pcx-offset:is([data-pos='top'], [data-pos='center'], [data-pos='bottom']) { left: 50%; margin-left: -120px; width: 240px; display: flex; justify-content: center; }
+@media (prefers-reduced-motion: reduce) { html:not(.pc) .kt-player .pcx-offset { transition: none; transform: none; } }
+/* (S6) Guided live sync on a phone: a card over the top of the picture, 48 px targets. */
+html:not(.pc) .kt-player .pcx-ls { position: absolute; z-index: 44; top: calc(var(--safe-top, 0px) + 56px); inset-inline: 10px; max-height: calc(100% - var(--kt-bottom-h, 110px) - 80px); display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 16px; background: rgb(24 25 28 / .96); color: #fff; font: 400 13.5px var(--font-ui); box-shadow: 0 10px 30px -12px rgb(0 0 0 / .7); overflow: hidden; }
+html:not(.pc) .kt-player .pcx-ls button { all: unset; box-sizing: border-box; cursor: pointer; }
+html:not(.pc) .kt-player .pcx-ls button:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+html:not(.pc) .kt-player .pcx-ls-head { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+html:not(.pc) .kt-player .pcx-ls-head .grow, html:not(.pc) .kt-player .pcx-ls-foot .grow { flex: 1; }
+html:not(.pc) .kt-player .pcx-ls :is(.pcx-ls-state, .pcx-ls-warn) { margin: 0; line-height: 1.45; color: rgb(255 255 255 / .75); }
+html:not(.pc) .kt-player .pcx-ls-warn { color: #fca5a5; } html:not(.pc) .kt-player .pcx-ls-warn[hidden] { display: none; }
+html:not(.pc) .kt-player .pcx-ls-list { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
+html:not(.pc) .kt-player .pcx-ls-row { display: flex; align-items: center; gap: 8px; padding: 2px 4px 2px 8px; border-radius: 10px; min-height: 48px; }
+html:not(.pc) .kt-player .pcx-ls-row.now { background: rgb(255 255 255 / .1); }
+html:not(.pc) .kt-player .pcx-ls-time { flex: none; width: 44px; font: 500 12px ui-monospace, monospace; color: rgb(255 255 255 / .55); }
+html:not(.pc) .kt-player .pcx-ls-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+html:not(.pc) .kt-player .pcx-ls .pcx-sp-use { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-height: 40px; min-width: 48px; padding: 4px 14px; border-radius: 999px; background: var(--md-primary); color: var(--md-on-primary); font: 600 13px var(--font-ui); }
+html:not(.pc) .kt-player .pcx-ls .pcx-sp-use.ghost { background: rgb(255 255 255 / .1); color: #fff; }
+html:not(.pc) .kt-player .pcx-ls .pcx-delay-steps { display: flex; gap: 8px; } html:not(.pc) .kt-player .pcx-ls .pcx-delay-steps i { display: none; }
+html:not(.pc) .kt-player .pcx-ls .pcx-delay-step { flex: 1; min-height: 48px; display: grid; place-items: center; border-radius: 12px; background: rgb(255 255 255 / .1); font: 600 14px var(--font-ui); }
+html:not(.pc) .kt-player .pcx-ls .pcx-pop-close { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 999px; }
+html:not(.pc) .kt-player .pcx-ls-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+html:not(.pc) .kt-player .pcx-ls-foot .pcx-sp-use { min-height: 48px; }
+/* (S5) The phone's search inside the Subtitles menu (pc/subSearch.ts's section, the sheet's colours, 48 px targets). */
+.kt-find-head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; } .kt-find-head .kt-subhead { margin: 0; }
+.kt-find-back { min-height: 48px; } html[dir='rtl'] .kt-find-back svg { transform: scaleX(-1); }
+.kt-subsheet .pcx-sp-search { display: flex; flex-direction: column; gap: 8px; }
+.kt-subsheet .pcx-sp-sform { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kt-subsheet .pcx-pop-search { flex: 1 1 200px; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; border-radius: 14px; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); box-sizing: border-box; }
+.kt-subsheet .pcx-pop-search-in { all: unset; flex: 1; min-width: 0; font: 400 15px var(--font-ui); color: var(--md-on-surface); }
+.kt-subsheet .pcx-sp-num { all: unset; box-sizing: border-box; width: 64px; min-height: 48px; padding: 0 10px; border-radius: 14px; background: var(--md-surface-container-high); font: 400 15px var(--font-ui); color: var(--md-on-surface); text-align: center; }
+.kt-subsheet .pcx-sp-num[hidden] { display: none; }
+.kt-subsheet .pcx-sp-search button { all: unset; box-sizing: border-box; cursor: pointer; }
+.kt-subsheet .pcx-sp-search .pcx-sp-use { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 0 18px; border-radius: 999px; background: var(--md-primary); color: var(--md-on-primary); font: 600 14px var(--font-ui); }
+.kt-subsheet .pcx-sp-search .pcx-sp-use.ghost { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.kt-subsheet .pcx-sp-line { display: flex; align-items: center; gap: 8px; margin: 0; font: 400 13px var(--font-ui); color: var(--md-on-surface-variant); } .kt-subsheet .pcx-sp-line:empty { display: none; }
+.kt-subsheet .pcx-sp-results { display: flex; flex-direction: column; gap: 6px; }
+.kt-subsheet .pcx-sp-search .pcx-sp-res { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 10px; border-radius: 14px; background: var(--md-surface-container-high); }
+.kt-subsheet .pcx-sp-res.busy { opacity: .6; } .kt-subsheet .pcx-sp-res.done { outline: 2px solid var(--md-primary); } .kt-subsheet .pcx-sp-res.fail { outline: 2px solid var(--md-error); }
+.kt-subsheet .pcx-sp-badge { flex: none; min-width: 34px; padding: 3px 6px; border-radius: 8px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font: 700 11px var(--font-ui); text-align: center; }
+.kt-subsheet .pcx-sp-res .pcx-track-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.kt-subsheet .pcx-track-title { font: 500 14px/1.35 var(--font-ui); color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kt-subsheet .pcx-sp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font: 400 12px/1.4 var(--font-ui); color: var(--md-on-surface-variant); }
+.kt-subsheet .pcx-sp-tag { padding: 0 5px; border-radius: 5px; font: 700 11px/1.5 var(--font-ui); background: var(--md-surface-container-highest); }
+.kt-subsheet .pcx-sp-est { flex: none; min-width: 44px; text-align: end; font: 600 12.5px var(--font-ui); font-variant-numeric: tabular-nums; color: var(--md-on-surface); }
+.kt-subsheet .pcx-sp-est .acc { color: var(--md-primary); } .kt-subsheet .pcx-sp-est .mute { color: var(--md-on-surface-variant); }
+.kt-subsheet .pcx-sp-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 4px; color: var(--md-on-surface-variant); } .kt-subsheet .pcx-sp-empty p { margin: 0; }
+.kt-subsheet .pcx-sp-search .pcx-sp-again { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; border-radius: 14px; background: var(--md-surface-container); color: var(--md-on-surface-variant); }
+.kt-subsheet .pcx-sp-spin svg { animation: spin 1s linear infinite; }
+/* (S11) Settings → Player → Subtitles: Harbor's sections, each a heading and its line. */
+.kt-subsec { margin-top: 18px; } .kt-subsec-head { margin: 0 4px 2px; }
+html:not(.pc) .kt-player .pcx-offset { z-index: 46; } html:not(.pc) .kt-player .pcx-offset-in { padding: 6px 14px; border-radius: 999px; background: rgb(0 0 0 / .62); filter: none; }

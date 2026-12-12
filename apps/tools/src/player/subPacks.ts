@@ -5,6 +5,7 @@
 // shift, and files chosen by hand for single episodes.
 import { ktPlugin } from '../native';
 import { readLocal } from './files';
+import { safeArchivePath, subFileLimit, isZip, isGzip } from './subPack';
 import { SUB_RE, FONT_RE, packItems, rankFiles, learnCorrection, learnKey, groupOf, langOfName, type PackItem, type Want, type Ranked, type Learned } from './subMatch';
 
 /** A place of a show's subtitles: a folder by its path (read live: files added later are found), a folder tree the
@@ -67,6 +68,11 @@ async function treeRoot(uri: string): Promise<string> {
 }
 /** The granted trees (their names, for the sheet). */
 export async function treeName(uri: string): Promise<string | undefined> { try { const v = ktPlugin() as unknown as Vfs | null; return (await v?.vfsRoots?.())?.trees?.find((x) => x.uri === uri)?.name; } catch { return undefined; } }
+/** (An archive) what one file may weigh: a subtitle as a download's (subPack.ts SUB_LIMITS), a font 40 MB; a name that
+ *  leaves the archive's folder is never taken, and what came out is checked again (its size, no archive inside). */
+const packLimit = (ref: string): number => (SUB_RE.test(ref) ? subFileLimit(ref) : 40e6);
+const takeable = (name: string, size: number): boolean => safeArchivePath(name) && size <= packLimit(name);
+const within = (ref: string, b: Uint8Array | null): Uint8Array | null => (b && b.length <= packLimit(ref) && !isZip(b) && !isGzip(b) ? b : null);
 const zips = new Map<string, Blob>(); const keepZip = (k: string, b: Blob) => { zips.delete(k); zips.set(k, b); while (zips.size > 2) zips.delete(zips.keys().next().value!); };
 /** The archives read whole, let go (the player closed). */
 export function forgetZips(): void { zips.clear(); }
@@ -87,9 +93,9 @@ async function scanOne(src: PackSource): Promise<PackScan> {
   } else if (/\.zip$/i.test(src.path)) {
     const bytes = await readLocal(src.path); if (!bytes) throw new Error('unreadable');
     const blob = new Blob([bytes as BlobPart]); keepZip(src.path, blob);
-    const { zipEntries } = await import('../ipa/zip'); for (const e of await zipEntries(blob)) if (!e.name.endsWith('/') && e.usize < 40e6) take(e.name, e.name);
+    const { zipEntries } = await import('../ipa/zip'); for (const e of await zipEntries(blob)) if (!e.name.endsWith('/') && takeable(e.name, e.usize)) take(e.name, e.name);
   } else {
-    const { listArchive } = await import('../archives'); for (const e of (await listArchive(src.path)).entries) if (!e.dir) take(e.path, e.path);
+    const { listArchive } = await import('../archives'); for (const e of (await listArchive(src.path)).entries) if (!e.dir && takeable(e.path, e.size)) take(e.path, e.path);
   }
   const items = packItems(subs.map((s) => s.rel)); const byRel = new Map(subs.map((s) => [s.rel, s.ref]));
   return { files: items.map((i) => ({ ...i, src, ref: byRel.get(i.path)! })), fonts: fonts.map((f) => ({ path: f.rel, batch: false, src, ref: f.ref })) };
@@ -108,10 +114,11 @@ export async function readPackFile(f: PackFile): Promise<Uint8Array | null> {
   if (f.src.kind === 'tree') { const v = ktPlugin() as unknown as Vfs | null; const r = await v?.vfsFetch?.({ path: `${await treeRoot(f.src.path)}/${f.ref}`, jobId: `sp${Date.now().toString(36)}` }); return r?.path ? readLocal(r.path) : null; }
   if (/\.zip$/i.test(f.src.path)) {
     let blob = zips.get(f.src.path); if (!blob) { const b = await readLocal(f.src.path); if (!b) return null; blob = new Blob([b as BlobPart]); } keepZip(f.src.path, blob);
-    const { zipEntries, zipRead } = await import('../ipa/zip'); const e = (await zipEntries(blob)).find((x) => x.name === f.ref); return e ? zipRead(blob, e) : null;
+    const { zipEntries, zipRead } = await import('../ipa/zip'); const e = (await zipEntries(blob)).find((x) => x.name === f.ref); return e && takeable(e.name, e.usize) ? within(f.ref, await zipRead(blob, e)) : null;
   }
+  if (!safeArchivePath(f.ref)) return null;
   const { extractArchiveJob } = await import('../archives'); const r = await extractArchiveJob({ path: f.src.path, dest: 'cache:', only: [f.ref], replace: 'replace' }).done;
-  return readLocal(`${r.dest.replace(/[\\/]$/, '')}/${f.ref}`);
+  return within(f.ref, await readLocal(`${r.dest.replace(/[\\/]$/, '')}/${f.ref}`));
 }
 /** What is wanted of the pack for an episode: its season's length and the episodes before it (when the show's page
  *  told them), and the user's shift. */

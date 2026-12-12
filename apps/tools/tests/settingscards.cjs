@@ -10,7 +10,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   const open = async (addons) => {
     const p = await br.newPage({ viewport: { width: 400, height: 860 } }); p.on('pageerror', (e) => errors.push(e.message));
     await p.addInitScript((a) => { localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.settings', JSON.stringify({ addons: a, subLangs: ['en', 'ar', 'ja'] })); }, addons);
-    await p.goto(`http://127.0.0.1:${port}/#/settings`); await p.waitForSelector('.settings-view .card'); await p.waitForTimeout(500); return p;
+    await p.goto(`http://127.0.0.1:${port}/#/settings`); await p.waitForSelector('.settings-view .card', { state: 'attached' }); await p.waitForTimeout(500); return p;
   };
   let p = await open([]);
   check('no AniList or episode cards without the add-ons (subtitle languages stay: the player is built in)', !(await p.$('#anilist')) && !(await p.$('#episodes')));
@@ -21,7 +21,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   check('the AniList card offers to link', await p.$eval('#anilist', (e) => !!e.querySelector('button.btn.primary')));
   check('Watched episodes card with the Anime add-on', await p.$eval('#episodes', (e) => /After watching/.test(e.textContent) && /Delete the watched ones/.test(e.textContent)).catch(() => false));
   check('the Anime card no longer repeats the account', !(await p.$eval('#anime', (e) => /anilist\.co\/settings\/developer/.test(e.innerHTML))));
-  await p.click('#sublangs h3').catch(() => undefined); await p.waitForTimeout(200);
+  await p.evaluate(() => { location.hash = '#/settings/sublangs'; }); await p.waitForSelector('#sublangs:not([hidden])'); await p.waitForTimeout(200);
   await p.waitForSelector('#sublangs .kt-sublang-row', { timeout: 5000 }).catch(() => undefined);
   const rows = () => p.$$eval('#sublangs .kt-sublang-row', (c) => c.map((x) => x.dataset.k));
   const before = await rows(); console.log('languages:', before.join(' | ')); check('the languages in order, the first without «up»', before.length === 3 && (await p.$eval('#sublangs .kt-sublang-row:first-child .ro-up', (b) => b.disabled)));

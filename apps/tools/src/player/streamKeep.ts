@@ -2,11 +2,12 @@
 // question — keep it or delete it from the cache — unless a choice was remembered (Settings → Streaming). Only a
 // download the stream itself made is asked about, never a finished download the user started on purpose, and never one
 // that got no data. Several episodes streamed in one sitting (the next one playing on) are asked about once, at the end.
-import { h, openSheet, toast } from '../ui/dom';
+import { h, toast } from '../ui/dom';
 import { t, formatBytes } from '../i18n';
 import { getEngine } from '../engine';
 import { getSettings, updateSettings } from '../settings';
 import type { Task } from '../engine/types';
+import { openMenu } from './menu/host';
 
 const MADE = 'kt.stream.made';
 const readMade = (): string[] => { try { const v = JSON.parse(localStorage.getItem(MADE) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(-200) : []; } catch { return []; } };
@@ -57,7 +58,7 @@ function sheet(tasks: Task[]): Promise<void> {
   return new Promise((done) => {
     const many = tasks.length > 1; const keepIt = new Map<string, boolean>(tasks.map((x) => [x.id, true]));
     let remember = false; let finished = false;
-    const sh = openSheet(many ? t('keepEpisodesTitle') : t('keepEpisodeTitle'), t('close'), { stack: true, onClose: () => { if (!finished) { finished = true; for (const x of tasks) unmark(x.id); done(); } } });
+    const sh = openMenu(many ? t('keepEpisodesTitle') : t('keepEpisodeTitle'), { stack: true, onClose: () => { if (!finished) { finished = true; for (const x of tasks) unmark(x.id); done(); } } });
     sh.el.classList.add('kt-keep');
     const finish = async (choice: 'keep' | 'delete' | 'each') => {
       if (finished) return; finished = true;

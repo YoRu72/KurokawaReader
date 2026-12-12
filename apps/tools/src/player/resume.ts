@@ -1,10 +1,11 @@
 // Where a video was left: the place, speed and subtitle kept under its key (prefs.ts's memory), where it starts again
 // when it opens, and the question «Continue from …?» when that is the choice.
-import { h, openSheet } from '../ui/dom';
+import { h } from '../ui/dom';
 import { t } from '../i18n';
 import { remember, type PlayerPrefs, type VideoMemory } from './prefs';
 import { fmtTime, type PlayerSource } from './source';
 import { resumeAllowed } from './nextRules';
+import { openMenu } from './menu/host';
 
 /** What is kept of the playback now. */
 export interface PlaceNow { pos: number; duration: number; speed: number; sub?: string; subDelay: number }
@@ -25,6 +26,6 @@ export function startChoice(o: { startAt?: number; mem?: VideoMemory; duration: 
 }
 /** «Continue from …?»: from the start, or from the place kept. */
 export function askResume(pos: number, seek: (s: number) => void): void {
-  const sh = openSheet(t('resumeTitle'), t('close')); sh.body.append(h('p', null, t('resumeBody', { t: fmtTime(pos) })));
+  const sh = openMenu(t('resumeTitle')); sh.body.append(h('p', null, t('resumeBody', { t: fmtTime(pos) })));
   sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { sh.close(); } }, t('resumeFromStart')), h('button', { type: 'button', class: 'btn primary', onclick: () => { seek(pos); sh.close(); } }, t('resumeContinue')));
 }

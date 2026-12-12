@@ -9,7 +9,7 @@ import { ktPlugin, listen, openExternal } from './native';
 import { REPO, APP_VERSION } from './repo';
 import { request } from './http';
 
-export type PackName = 'python' | 'ffmpeg' | 'mpv' | 'deno' | 'gif';
+export type PackName = 'python' | 'ffmpeg' | 'mpv' | 'deno' | 'gif' | 'shaders';
 type Status = Record<PackName, { version: string | null; size: number }> & { abi?: string; platform?: string; arch?: string };
 /** The High-quality GIF add-on («gif»): a separate open-source program the app runs (never part of the app), built
  *  from its own source by .github/workflows/pack-gif.yml. Credited by name, with its source and licence, in this
@@ -25,7 +25,9 @@ export const packsHere = (): boolean => !!(plug() || desk());
 /** The packs this platform has (the desktop has only ffmpeg: yt-dlp there is a single program). */
 // (The Tauri shell also has «deno», yt-dlp's JavaScript runtime — Electron gives yt-dlp its own Node.)
 // (Tools 0.24: «gif», the High-quality GIF add-on, where the shell or the phone can run it — kt:gifAddon / gifPack.)
-export const packNames = (): PackName[] => (desk() ? ['ffmpeg', ...((window.kurokawaTools as unknown as { videoJsRuntime?: unknown })?.videoJsRuntime ? ['deno' as PackName] : []), ...(gifPackHere() ? ['gif' as PackName] : [])] : plug() ? ['python', 'ffmpeg', 'mpv', ...(gifPackHere() ? ['gif' as PackName] : [])] : []);
+export const packNames = (): PackName[] => (desk() ? ['ffmpeg', ...(mpvPackHere() ? ['mpv', 'shaders'] as PackName[] : []), ...((window.kurokawaTools as unknown as { videoJsRuntime?: unknown })?.videoJsRuntime ? ['deno' as PackName] : []), ...(gifPackHere() ? ['gif' as PackName] : [])] : plug() ? ['python', 'ffmpeg', 'mpv', ...(gifPackHere() ? ['gif' as PackName] : [])] : []);
+/** Whether this computer gets the in-app player's mpv as a pack (Windows, a shell with mpv inside the window). */
+export function mpvPackHere(): boolean { const d = window.kurokawaTools as unknown as { mpvAvailable?: unknown; packStatus?: unknown; os?: string } | undefined; return !!d?.packStatus && typeof d.mpvAvailable === 'function' && (d.os === 'windows' || d.os === 'win32'); }
 /** Whether this build can run the High-quality GIF add-on (a computer's shell with kt:gifAddon, a phone with gifPack). */
 export function gifPackHere(): boolean { const d = window.kurokawaTools as unknown as { gifAddon?: unknown; packStatus?: unknown } | undefined; if (d?.packStatus) return typeof d.gifAddon === 'function'; const p = ktPlugin() as unknown as { gifPack?: unknown; packStatus?: unknown } | null; return !!p?.packStatus && typeof p.gifPack === 'function'; }
 
@@ -35,12 +37,15 @@ let kept: { at: number; p: Promise<Status | null> } | null = null;
 export function statusKept(): Promise<Status | null> { if (kept && Date.now() - kept.at < 3000) return kept.p; const p = status(); kept = { at: Date.now(), p }; p.catch(() => { kept = null; }); return p; }
 export function forgetStatus(): void { kept = null; }
 
-type Entry = { file: string; size: number; sha256: string };
+type Entry = { file: string; size: number; sha256: string; /** A pack of its own build (the computer's mpv): its version. */ version?: string };
 type Manifest = { ydl?: string; version?: string; versions?: Record<string, string>; packs: Record<string, Record<string, Entry>>; credits?: Record<string, { name: string; source: string; licence: string; tag?: string; commit?: string }> };
 /** A pack's version in this release's file (the mpv pack has its own; the others are youtubedl-android's). */
 const versionOf = (m: Manifest, n: PackName): string | undefined => m.versions?.[n] ?? m.ydl ?? m.version;
 let manifest: Promise<Manifest> | null = null;
-const base = () => `https://github.com/${REPO}/releases/download/tools-v${APP_VERSION}/`;
+// (Test hook, tests/drive/mpvwin.mjs: a loopback server stands in for the release, which does not exist before it is
+// made. Only an http://127.0.0.1: address is taken, and only code already running in the page can set it.)
+const testBase = (): string | null => { const b = (window as unknown as { __KT_TEST_PACKS_BASE__?: unknown }).__KT_TEST_PACKS_BASE__; return typeof b === 'string' && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(b) ? b : null; };
+const base = () => testBase() ?? `https://github.com/${REPO}/releases/download/tools-v${APP_VERSION}/`;
 /** What this release offers: its packs file (Android), or the desktop's ffmpeg with its checksum beside it. */
 async function readManifest(): Promise<Manifest> {
   manifest ??= (async () => {
@@ -53,50 +58,55 @@ async function readManifest(): Promise<Manifest> {
 async function entryFor(name: PackName, st: Status): Promise<{ url: string; size: number; sha256: string; version: string }> {
   const m = await readManifest();
   const key = st.abi ?? `${st.platform}-${st.arch}`;
-  const e = m.packs[name]?.[key]; if (!e) throw new Error(t('packNoneForDevice', { what: key }));
-  return { url: base() + e.file, size: e.size, sha256: e.sha256, version: versionOf(m, name) ?? APP_VERSION };
+  const e = m.packs[name]?.[key] ?? m.packs[name]?.any; if (!e) throw new Error(t('packNoneForDevice', { what: key }));
+  return { url: base() + e.file, size: e.size, sha256: e.sha256, version: e.version ?? versionOf(m, name) ?? APP_VERSION };
 }
 /** Packs that are missing (or older than this release's). */
 async function missing(names: PackName[], st: Status): Promise<PackName[]> {
   const out: PackName[] = [];
-  for (const n of names) { const v = st[n]?.version; if (!v) { out.push(n); continue; } try { const m = await readManifest(); const want = versionOf(m, n); if (want && v !== want) out.push(n); } catch { /* offline: the one here will do */ } }
+  for (const n of names) { const v = st[n]?.version; if (!v) { out.push(n); continue; } try { const m = await readManifest(); const want = (m.packs[n]?.[st.abi ?? `${st.platform}-${st.arch}`] ?? m.packs[n]?.any)?.version ?? versionOf(m, n); if (want && v !== want) out.push(n); } catch { /* offline: the one here will do */ } }
   return out;
 }
-export const packLabel = (n: PackName): string => (n === 'python' ? t('packPython') : n === 'mpv' ? t('packMpv') : n === 'deno' ? t('packDeno') : n === 'gif' ? t('packGif') : t('packFfmpeg'));
+export const packLabel = (n: PackName): string => (n === 'python' ? t('packPython') : n === 'mpv' ? t('packMpv') : n === 'shaders' ? t('packShaders') : n === 'deno' ? t('packDeno') : n === 'gif' ? t('packGif') : t('packFfmpeg'));
 /** The size this release's pack has for this device (null: none, or offline). */
 export async function packOfferSize(n: PackName): Promise<number | null> { try { const st = await statusKept(); if (!st) return null; return (await entryFor(n, st)).size; } catch { return null; } }
 /** The add-on's credit: the release's packs file's when it has one, else the one this build knows. */
 export async function gifCredit(): Promise<{ name: string; source: string; licence: string; tag?: string; commit?: string }> { try { return (await readManifest()).credits?.gif ?? GIF_ADDON_CREDIT; } catch { return GIF_ADDON_CREDIT; } }
 
 /** The packs among `names` that have to be fetched, with where from and how big (null: nothing to fetch). */
-export async function packsToFetch(names: PackName[]): Promise<{ n: PackName; e: Awaited<ReturnType<typeof entryFor>> }[]> {
+export async function packsToFetch(names: PackName[], force = false): Promise<{ n: PackName; e: Awaited<ReturnType<typeof entryFor>> }[]> {
   const st = await statusKept(); if (!st) return [];
-  const need = await missing(names.filter((n) => packNames().includes(n)), st); if (!need.length) return [];
-  // (The mpv pack is the player's better engine, not a must: a release or a phone without it plays with the web view.
+  const want = names.filter((n) => packNames().includes(n)); const need = force ? want : await missing(want, st); if (!need.length) return [];
+  // (The mpv pack only repairs mpv shipped with the app (the APK, the Windows program): a release without it is no error.
   // The High-quality GIF add-on likewise: without it GIFs are made by the app's own encoder.)
-  const got = await Promise.all(need.map(async (n) => { try { return { n, e: await entryFor(n, st) }; } catch (err) { if (n === 'mpv' || n === 'gif') return null; throw err; } }));
+  const got = await Promise.all(need.map(async (n) => { try { return { n, e: await entryFor(n, st) }; } catch (err) { if (n === 'mpv' || n === 'gif' || n === 'shaders') return null; throw err; } }));
   return got.filter((x): x is { n: PackName; e: Awaited<ReturnType<typeof entryFor>> } => !!x);
 }
 let runningPack: PackName | null = null;
+// (The pack coming now and how far — for a row elsewhere that shows it, Settings' engine row; null when none is.)
+let nowProg: Prog | null = null; const nowFns = new Set<() => void>();
+const setNow = (p: Prog | null) => { nowProg = p; nowFns.forEach((f) => f()); };
+export const packNow = (): Prog | null => nowProg;
+export function onPackNow(fn: () => void): () => void { nowFns.add(fn); return () => { nowFns.delete(fn); }; }
 export function cancelPack(): void { if (!runningPack) return; const d = desk(); if (d) void d.packCancel(runningPack); else void plug()?.packCancel({ name: runningPack }); }
 /** Downloads the packs one after another; `progress(i, done, total)` for the i-th. */
 export async function fetchPacks(list: { n: PackName; e: Awaited<ReturnType<typeof entryFor>> }[], progress: (i: number, done: number, total: number) => void): Promise<void> {
   forgetStatus();
   const d = desk(); let i = 0;
-  const onP = (p: Prog) => { const k = list.findIndex((x) => x.n === p.name); if (k >= 0) progress(k, p.done, p.total || list[k].e.size); };
+  const onP = (p: Prog) => { const k = list.findIndex((x) => x.n === p.name); if (k >= 0) { progress(k, p.done, p.total || list[k].e.size); setNow({ name: p.name, done: p.done, total: p.total || list[k].e.size }); } };
   const off: { remove(): void } | (() => void) = d ? d.onPackProgress(onP) : await listen<Prog>(plug()! as never, 'packProgress', onP);
   try {
     for (const r of list) {
-      runningPack = r.n; progress(i, 0, r.e.size);
+      runningPack = r.n; progress(i, 0, r.e.size); setNow({ name: r.n, done: 0, total: r.e.size });
       if (d) await d.packInstall({ name: r.n, url: r.e.url, sha256: r.e.sha256, version: r.e.version }); else await plug()!.packInstall({ name: r.n, url: r.e.url, sha256: r.e.sha256, version: r.e.version });
       progress(i, r.e.size, r.e.size); i++;
     }
-  } finally { runningPack = null; forgetStatus(); if (typeof off === 'function') off(); else off.remove(); }
+  } finally { runningPack = null; setNow(null); forgetStatus(); if (typeof off === 'function') off(); else off.remove(); }
 }
 /** Makes sure the packs are here: the download card offers them (with their size) and shows them coming. */
-export async function ensurePacks(names: PackName[], why: string, opts: { start?: boolean } = {}): Promise<boolean> {
+export async function ensurePacks(names: PackName[], why: string, opts: { start?: boolean; /** Fetched again even when the one here looks current (a damaged mpv). */ force?: boolean } = {}): Promise<boolean> {
   let list: Awaited<ReturnType<typeof packsToFetch>>;
-  try { list = await packsToFetch(names); } catch (e) { toast(t('packUnavailable', { why: String((e as Error).message ?? e) }), 'error', 7000); return false; }
+  try { list = await packsToFetch(names, opts.force); } catch (e) { toast(t('packUnavailable', { why: String((e as Error).message ?? e) }), 'error', 7000); return false; }
   if (!list.length) return true;
   const { getCard } = await import('./ui/getCard');
   return getCard({ icon: 'download', title: list.map((x) => packLabel(x.n)).join(' + '), why: `${why} ${t('packWhyShort')}`, steps: list.map((x) => ({ label: packLabel(x.n), size: x.e.size })), run: (p) => fetchPacks(list, p), cancel: cancelPack, start: opts.start });
@@ -126,7 +136,8 @@ export function packsCard(): HTMLElement | null {
   const list = h('div', { class: 'addons-list' });
   const draw = async () => {
     const st = await status().catch(() => null); if (!st) return;
-    list.replaceChildren(...packNames().map((n) => packRow(n, st, () => void draw())));
+    // (A phone: mpv ships in the APK — its repair pack listed only when one is here, to be removed.)
+    list.replaceChildren(...packNames().filter((n) => n !== 'mpv' || desk() || !!st.mpv?.version).map((n) => packRow(n, st, () => void draw())));
   };
   void draw();
   return h('div', { class: 'packs' }, h('p', { class: 'hint' }, t('packsHint')), list);

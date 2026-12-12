@@ -20,8 +20,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
     };
     window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }) }, PluginHeaders: [] };
   }, lang);
-  await p.goto(`http://127.0.0.1:${port}/#/settings`); await p.waitForSelector('#anilist');
-  await p.evaluate(() => { const c = document.querySelector('#anilist'); if (c?.classList.contains('collapsed')) c.querySelector('h3')?.click(); });
+  await p.goto(`http://127.0.0.1:${port}/#/settings/anilist`); await p.waitForSelector('#anilist');
   // One tap: AniList's sign-in and «Authorize» in the app's window with the app's own client.
   await p.click('#anilist .btn.primary'); await p.waitForSelector('#anilist .track-user', { timeout: 8000 });
   const first = await p.evaluate(() => window.__opened[0]); console.log('one tap:', first);

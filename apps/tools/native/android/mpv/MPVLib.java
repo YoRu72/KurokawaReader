@@ -10,9 +10,9 @@ import java.util.List;
 
 /**
  * libmpv, as mpv-android builds it (its libmpv.so and its JNI glue libplayer.so, MIT): the same class name and
- * methods its native code binds to, written in Java for this app. Its libraries are not in the APK: they come with
- * the mpv pack (the Player add-on's engine), and are loaded from where the pack was unpacked — the ones the others
- * need first, so that each finds its own already there.
+ * methods its native code binds to, written in Java for this app. Its libraries ship in the APK (loadBundled); the
+ * mpv pack, fetched only to repair them, is loaded from where it was unpacked — the ones the others need first, so
+ * that each finds its own already there.
  */
 @SuppressWarnings("unused")
 public final class MPVLib {
@@ -37,6 +37,12 @@ public final class MPVLib {
             if (!progress) break;
         }
         if (!left.isEmpty()) throw last != null ? last : new UnsatisfiedLinkError("mpv pack: " + left);
+        loaded = true;
+    }
+    /** The APK's own libraries: libmpv, then its JNI glue; the linker finds the ones they need beside them. */
+    public static synchronized void loadBundled() {
+        if (loaded) return;
+        System.loadLibrary("mpv"); System.loadLibrary("player");
         loaded = true;
     }
     private static int rank(String n) { return n.equals("libplayer.so") ? 3 : n.equals("libmpv.so") ? 2 : n.startsWith("libc++") ? 0 : 1; }
