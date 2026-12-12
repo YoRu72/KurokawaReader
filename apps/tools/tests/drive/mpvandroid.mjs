@@ -248,7 +248,7 @@ async function tapTool(id) {
 async function tapAt(fx, fy, double = false) {
   await ensureCal(); const vw = await ev(() => [innerWidth, innerHeight]);
   const x = cal.x + (fx <= 1 ? fx * vw[0] : fx) * cal.dpr, y = cal.y + (fy <= 1 ? fy * vw[1] : fy) * cal.dpr;
-  if (double) { touchDev(); const t0 = Date.now(); const how = doubleTap(x, y); log(`   double tap at ${Math.round(x)},${Math.round(y)} (${how}) took ${Date.now() - t0} ms`); }
+  if (double) { const t0 = Date.now(); const how = doubleTap(x, y); log(`   double tap at ${Math.round(x)},${Math.round(y)} (${how}) took ${Date.now() - t0} ms`); }
   else tap(x, y);
   return { x, y };
 }
@@ -269,7 +269,7 @@ function touchDev() {
   log('   touchscreen: ' + JSON.stringify(touch)); return touch;
 }
 function doubleTap(x, y) {
-  const t = touchDev(); const g = cal;
+  const t = process.env.KT_RAW_TOUCH === '1' ? touchDev() : null; const g = cal;
   if (!t || !g || g.w > g.h) { sh(`input tap ${Math.round(x)} ${Math.round(y)}; input tap ${Math.round(x)} ${Math.round(y)}`); return 'two input taps'; }
   // (struct input_event on a 64-bit kernel: 16 bytes of time — ignored on a write —, type, code, value; one write each for
   // a finger down and a finger up, «cat» into the device: a few ms each, where sendevent took 50 ms an event.)
@@ -411,12 +411,16 @@ async function main() {
   await step('4c double tap at the right seeks forward, at the left back (real taps)', async () => {
     await hideControls(); await mpvCmd('seek', '40', 'absolute'); await sleep(1500);
     const by = await ev(() => { try { return JSON.parse(localStorage.getItem('kt.player') || '{}').doubleTapSeek ?? 10; } catch { return 10; } });
-    const t0 = Number(await get('time-pos')); await tapAt(0.88, 0.45, true); await sleep(1300); const t1 = Number(await get('time-pos'));
+    // (Two «input tap» are two processes: their gap is near the page's 300 ms for a double tap on a busy emulator —
+    // up to three tries each way, every try written in the note.)
+    const tries = [];
+    const dbl = async (fx, want) => { let a = 0, b = 0; for (let i = 0; i < 3; i++) { a = Number(await get('time-pos')); await tapAt(fx, 0.45, true); await sleep(1300); b = Number(await get('time-pos')); tries.push(`${fx < 0.5 ? 'left' : 'right'} ${a.toFixed(1)}→${b.toFixed(1)}`); if (want(b - a)) break; await sleep(1500); } return [a, b]; };
+    const [t0, t1] = await dbl(0.88, (d) => d > by - 3);
     const s = await shot('double-tap-right');
-    await sleep(1200); const t2 = Number(await get('time-pos')); await tapAt(0.12, 0.45, true); await sleep(1300); const t3 = Number(await get('time-pos'));
+    await sleep(1200); const [t2, t3] = await dbl(0.12, (d) => d < -(by - 4));
     const fwd = t1 - t0, back = t3 - t2;
     must(fwd > by - 3, `right double tap: ${t0.toFixed(1)} → ${t1.toFixed(1)}`); must(back < -(by - 4), `left double tap: ${t2.toFixed(1)} → ${t3.toFixed(1)}`);
-    return { shot: s.file, note: `step ${by} s; right ${t0.toFixed(1)} → ${t1.toFixed(1)} (${fwd.toFixed(1)}); left ${t2.toFixed(1)} → ${t3.toFixed(1)} (${back.toFixed(1)})` };
+    return { shot: s.file, note: `tries ${tries.join(', ')}; step ${by} s; right ${t0.toFixed(1)} → ${t1.toFixed(1)} (${fwd.toFixed(1)}); left ${t2.toFixed(1)} → ${t3.toFixed(1)} (${back.toFixed(1)})` };
   });
 
   // 5. the bottom row, upright and sideways
@@ -500,8 +504,10 @@ async function main() {
     if (!(await mpvOn())) await openVideo();
     await showControls(); await tapSel('.kt-player [data-fixed="lock"]'); await sleep(700);
     must(await ev(() => document.querySelector('.kt-player').classList.contains('locked')), 'not locked');
-    const p0 = await get('pause'); await tapAt(0.5, 0.45); await sleep(500);
-    const shown = await ev(() => { const e = document.querySelector('.kt-slideunlock'); return !!e && !e.hidden; }); const s = await shot('locked-slider'); const p1 = await get('pause');
+    // (The lock shows the track by itself for 2 s: let go first, then the tap that brings it back.)
+    await until(() => ev(() => !!document.querySelector('.kt-slideunlock')?.hidden), 4000);
+    const p0 = await get('pause'); await tapAt(0.5, 0.45);
+    const shown = await until(() => ev(() => { const e = document.querySelector('.kt-slideunlock'); return !!e && !e.hidden; }), 1500, 150); const s = await shot('locked-slider'); const p1 = await get('pause');
     must(shown, 'no «Slide to unlock» after a tap'); must(p0 === p1, `a tap while locked changed pause ${p0} → ${p1}`);
     // (The track hides 2 s after the last touch: shown again by a tap — once it has hidden —, its knob read and swiped
     // at once, the picture taken while the finger slides.)
@@ -630,7 +636,8 @@ async function fonts() {
       await page.waitForSelector('.sub-font-btn[data-row="subfont"]', { timeout: 8000 }); await ev(() => document.querySelector('.sub-font-btn[data-row="subfont"]').scrollIntoView({ block: 'center' })); await sleep(400);
       const fb = await cssRect('.sub-font-btn[data-row="subfont"]'); await ensureCal(); await shot('subs-type-tab', {}, fb ? (() => { const r = toScreen(fb); return { x: 0, y: r.y - 120, w: cal.w, h: r.h + 240 }; })() : null);
       fs.writeFileSync(path.join(OUT, 'subs-type-row.json'), JSON.stringify(await ev(() => { const b = document.querySelector('.sub-font-btn[data-row="subfont"]'); const row = b.closest('.row'); const R = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((v) => +v.toFixed(1)); }; return { button: R(b), row: row && R(row), kids: row ? [...row.querySelectorAll('*')].map((e) => [e.tagName + '.' + e.className, R(e)]) : [] }; }), null, 1));
-      await tapSel('.sub-font-btn[data-row="subfont"]');
+      await tapSel('.sub-font-btn[data-row="subfont"]'); await sleep(1500); await shot('font-picker');
+      fs.writeFileSync(path.join(OUT, 'font-picker-rows.json'), JSON.stringify(await ev(() => [...document.querySelectorAll('.sub-font-row')].map((r) => r.dataset.font)), null, 1));
       await page.waitForSelector('.sub-font-row[data-font="KT Drive Test"]', { timeout: 8000 }); await ev(() => document.querySelector('.sub-font-row[data-font="KT Drive Test"]').scrollIntoView({ block: 'center' })); await sleep(500);
       await shot('fonts-menu'); await tapSel('.sub-font-row[data-font="KT Drive Test"]'); await sleep(2500);
       if ((await prefFont()) !== 'KT Drive Test') throw new Error('the tap did not choose it');
