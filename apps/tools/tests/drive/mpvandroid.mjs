@@ -356,12 +356,16 @@ async function bottomRegion() { await ensureCal(); const r = await cssRect('.kt-
 async function main() {
   // 1. launch, home
   await step('1 launch: the app starts, its page attached over DevTools, the home screen', async () => {
-    await launch('main'); await settings('en'); await reload();
+    // (Once again when the emulator kills the app at its start — Play services' own process dying under a cold emulator's
+    // memory takes the apps that use its font provider with it —, said in the note.)
+    let again = '';
+    try { await launch('main'); await settings('en'); await reload(); }
+    catch (e) { again = `; started a second time (${String(e.message || e).split('\n')[0].slice(0, 80)})`; log('   launch again: ' + again); await sleep(8000); sh(`am force-stop ${PKG}`); await launch('main-again'); await settings('en'); await reload(); }
     await ev(() => { location.hash = '#/'; }); await sleep(1500); await calibrate();
     const s = await shot('home', { all: { x: 0, y: 0, w: cal.w, h: cal.h } });
     const nav = await ev(() => [...document.querySelectorAll('.bottom-nav .nav-label, .nav-rail .nav-label')].map((e) => e.textContent.trim()).filter(Boolean));
     must(nav.length >= 3, 'no navigation on the home screen: ' + JSON.stringify(nav)); must(picture(s.regions.all), 'the screen is flat');
-    return { shot: s.file, note: `${await ev(() => location.href)}; navigation ${nav.join(' · ')}; screen ${s.w}×${s.h}, dpr ${cal.dpr}` };
+    return { shot: s.file, note: `${await ev(() => location.href)}${again}; navigation ${nav.join(' · ')}; screen ${s.w}×${s.h}, dpr ${cal.dpr}` };
   });
   if (!page) return;
   windows('home');
