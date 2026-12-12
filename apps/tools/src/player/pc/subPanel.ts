@@ -24,7 +24,7 @@ import { SUBTITLE_FPS_PRESETS, validateSubtitleFps, formatSubtitleFps, subFpsOpt
 
 export interface PanelRow { id: string; slot: Slot; name: string; lang?: string; fmt: string; external: boolean; imported: boolean; forced: boolean; sdh: boolean; isDefault: boolean; machine: boolean; synced: boolean; on: boolean; second: boolean }
 export type SyncView = { phase: 'idle' } | { phase: 'working'; done: number; of: number } | { phase: SyncPhase; by?: number; scaled?: boolean };
-export interface SearchAsk { title: string; anilistId?: number; imdbId?: string; season?: number; episode?: number; videoName?: string; showKey?: string | null; series: boolean }
+export interface SearchAsk { title: string; /** The file's year (a film's). */ year?: number; anilistId?: number; imdbId?: string; season?: number; episode?: number; videoName?: string; showKey?: string | null; series: boolean }
 export interface SubPanelHost {
   rows(): PanelRow[]; langName(code?: string): string;
   pick(slot: Slot | null): Promise<void>; second(slot: Slot | null): Promise<void>;

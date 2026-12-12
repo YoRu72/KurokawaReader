@@ -45,6 +45,7 @@
       "pickwalk.cjs": 644,
       "animewalk.cjs": 904,
       "subauto.cjs": 1060,
+      "subautofind.cjs": 600,
       "capturewalk.cjs": 660,
       "capturesection.cjs": 400,
       "captureeditor.cjs": 400

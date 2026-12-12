@@ -29,5 +29,6 @@ export async function needAddon(id: string, why: string, opts: { start?: boolean
     cancel: cancelPack, start: opts.start,
   });
   if (ok) toast(t('addonInstalledToast', { name }));
+  if (ok && (e.kind === 'subtitles' || e.kind === 'subtitle-source')) void import('../subs/autoOffer').then((m) => m.offerAuto(2500));
   return ok;
 }

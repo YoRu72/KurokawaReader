@@ -805,7 +805,7 @@ export function subtitlesPart(c: SubsCtx) {
   const loadPicked = async (files: { name: string; bytes: Uint8Array }[], lang?: string): Promise<boolean> => { let first: SubTrack | null = null; for (const f of files.slice(0, 40)) { const tr = await addTrackFromBytes(f.name, f.bytes, lang); first ??= tr; } if (!first) return false; byHand(); showChose(first); await useTrack(first); toast(t('subsLoaded', { name: first.name })); return true; };
   /** (S5) What the search inside the subtitles panel and the phone's menu asks of the player (pc/subSearch.ts). */
   const videoNameNow = () => (src.localPath ?? src.name).split(/[\\/]/).pop();
-  async function searchAskNow(): Promise<import('./pc/subPanel').SearchAsk> { const meta = src.task?.meta ?? src.meta; const { parseFilename } = await import('../anime/anitomy'); const parsed = parseFilename(src.name); const s0 = await showMeta(); const pk = (await import('./subPacks')).packOf(s0.key); return { title: meta?.title ?? pk?.title ?? parsed.title ?? '', anilistId: meta?.anilistId, imdbId: meta?.imdbId, season: meta?.season ?? parsed.season, episode: meta?.episode ?? parsed.episode, videoName: videoNameNow(), showKey: s0.key, series: (meta?.season ?? parsed.season) !== undefined }; }
+  async function searchAskNow(): Promise<import('./pc/subPanel').SearchAsk> { const meta = src.task?.meta ?? src.meta; const { parseFilename } = await import('../anime/anitomy'); const parsed = parseFilename(src.name); const s0 = await showMeta(); const pk = (await import('./subPacks')).packOf(s0.key); return { title: meta?.title ?? pk?.title ?? (parsed.title ? (await import('../subs/lookup')).fileTitle(parsed.title, parsed.year) : ''), year: meta?.title ? undefined : parsed.year, anilistId: meta?.anilistId, imdbId: meta?.imdbId, season: meta?.season ?? parsed.season, episode: meta?.episode ?? parsed.episode, videoName: videoNameNow(), showKey: s0.key, series: (meta?.season ?? parsed.season) !== undefined }; }
   async function streamNow(): Promise<() => import('../subs/releaseMatch').ReleaseTags> { const R = await import('../subs/releaseMatch'); const meta = src.task?.meta ?? src.meta; return () => R.streamTags({ release: videoNameNow(), season: meta?.season, episode: meta?.episode }); }
   async function pcPanel(): Promise<void> {
     const api = c.api; if (!api) return; const [P0, R, SB] = await Promise.all([import('./pc/subPanel'), import('../subs/releaseMatch'), import('./pc/subStyleBar')]); if (c.gone()) return;
@@ -921,8 +921,11 @@ export function subtitlesPart(c: SubsCtx) {
     drawList(); mpv?.onTracks(() => { if (list.isConnected) drawList(); });
     window.addEventListener('kt-subslots', function on() { if (!list.isConnected) { window.removeEventListener('kt-subslots', on); return; } drawList(); });
     const packBox = await packRows(() => sh.close()); const autoBox = autoRows(() => sh.close()); const autoGetBox = h('div', { class: 'dest-list' });
-    if (ownLangs().count && autoState?.state !== 'looking' && getSettings().addons.includes('subtitles')) autoGetBox.append(h('button', { type: 'button', class: 'dest-row kt-auto-get', onclick: () => { sh.close(); void runAuto(false).then(() => { if (!c.gone()) void subsSheet().then(() => document.querySelector('.sheet .kt-auto')?.scrollIntoView({ block: 'start' })); }); } }, icon('search'), h('span', { class: 'name' }, t('subGetOther'))));
-    return [list, ...(autoGetBox.firstChild ? [autoGetBox] : []), fontsLine(sh.close), ...(autoBox ? [autoBox] : []), ...(packBox ? [packBox] : []), addHead, hint, adds, fileIn];
+    if (ownLangs().count && autoState?.state !== 'looking') autoGetBox.append(h('button', { type: 'button', class: 'dest-row kt-auto-get', onclick: () => { sh.close(); void runAuto(false).then(() => { if (!c.gone()) void subsSheet().then(() => document.querySelector('.sheet .kt-auto')?.scrollIntoView({ block: 'start' })); }); } }, icon('search'), h('span', { class: 'name' }, t('subGetOther'))));
+    // («Find subtitles automatically» here, under the ways to add one — where it is looked for —, as well as in Settings.)
+    const autoSw = h('label', { class: 'dest-row switch-row kt-auto-switch' }, h('span', { class: 'grow' }, h('span', { class: 'name' }, t('subAutoOn')), h('small', { class: 'src' }, t('subAutoMenuHint'))),
+      h('input', { type: 'checkbox', role: 'switch', class: 'kt-auto-sw', checked: !!getPrefs().autoSubs, 'aria-label': t('subAutoOn'), onchange: (e: Event) => void setAuto((e.target as HTMLInputElement).checked) }));
+    return [list, ...(autoGetBox.firstChild ? [autoGetBox] : []), fontsLine(sh.close), ...(autoBox ? [autoBox] : []), ...(packBox ? [packBox] : []), addHead, hint, adds, autoSw, fileIn];
   }
   /** The settings tabs: the type (font, size, weight, outline, background), the colours (swatches and R/G/B), the
    *  rest (place, the second subtitle, how styled subtitles take the style, the encoding, how a track is chosen, the
@@ -1210,14 +1213,27 @@ export function subtitlesPart(c: SubsCtx) {
     const A = await import('../subs/auto'); const mine = () => chosenByHand || offNow() || (!!current && !ownTracks.has(current.id));
     const { parseFilename } = await import('../anime/anitomy'); const m = src.task?.meta ?? src.meta; const parsed = parseFilename(src.name);
     autoState = { state: 'looking' }; refreshAuto();
-    const res = await A.autoFind({ title: m?.title ?? parsed.title ?? '', anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, episode: m?.episode ?? parsed.episode, videoName: (m as { filename?: string } | undefined)?.filename ?? (src.localPath ?? src.name).split(/[\\/]/).pop(), videoSize: (m as { videoSize?: number } | undefined)?.videoSize, duration: video.duration > 0 ? video.duration : undefined, stop: () => c.gone() || (apply && mine()) });
+    const res = await A.autoFind({ title: m?.title ?? parsed.title ?? '', year: m?.title ? undefined : parsed.year, anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, episode: m?.episode ?? parsed.episode, videoName: (m as { filename?: string } | undefined)?.filename ?? (src.localPath ?? src.name).split(/[\\/]/).pop(), videoSize: (m as { videoSize?: number } | undefined)?.videoSize, duration: video.duration > 0 ? video.duration : undefined, stop: () => c.gone() || (apply && mine()) });
     if (c.gone()) return;
     autoState = { state: !res.cands.length && res.errors.length && res.errors.length >= res.sources ? 'failed' : 'done', res }; refreshAuto();
+    if (apply && !res.applied && !mine()) autoNotice(res);
     if (!apply || !res.applied || mine()) return;
     const tr = await addTrackFromBytes(res.applied.file.name, res.applied.file.bytes, res.applied.r.language); if (!tr || c.gone() || mine()) return;
     await useTrack(tr); autoTrack = tr.id;
     const s = await showMeta(); if (s.key) (await import('../subs/search')).rememberApplied(s.key, m?.season ?? parsed.season, m?.episode ?? parsed.episode, res.applied.r);
-    toast(t('subAutoFound'), 'info', 8000, { label: t('packGuessChange'), run: () => void subsSheet().then(() => document.querySelector('.sheet .kt-auto')?.scrollIntoView({ block: 'start' })) });
+    // (Which one, briefly: its language and its source — «Change» shows the others found.)
+    const L = res.applied.r.language; toast(t('subAutoFrom', { lang: langName(L) || (L ?? '?').toUpperCase(), site: res.applied.r.site }), 'info', 8000, { label: t('packGuessChange'), run: () => void subsSheet().then(() => document.querySelector('.sheet .kt-auto')?.scrollIntoView({ block: 'start' })) });
+  }
+  /** Said once per video when the search by itself applied nothing: no source installed (with «Get them»), every source
+   *  failed (why, in plain words), nothing found, or nothing sure among what was found (with «Show»). */
+  function autoNotice(res: import('../subs/auto').AutoResult): void {
+    const SAID = 'kt.tmp.subAutoSaid'; const id = (src.localPath ?? src.url ?? src.name).slice(-300); let said: string[] = [];
+    try { said = JSON.parse(sessionStorage.getItem(SAID) ?? '[]') as string[]; if (said.includes(id)) return; sessionStorage.setItem(SAID, JSON.stringify([...said, id].slice(-200))); } catch { /* */ }
+    const show = { label: t('subAutoShow'), run: () => void subsSheet().then(() => document.querySelector('.sheet .kt-auto')?.scrollIntoView({ block: 'start' })) };
+    if (!res.sources) toast(t('subAutoNoSourceNote'), 'info', 9000, { label: t('subAutoGetSources'), run: () => void import('../addons/need').then((N) => N.needAddon('subtitles', t('subAutoHint'), { start: true })) });
+    else if (!res.cands.length && res.errors.length && res.errors.length >= res.sources) toast(t('subAutoFailed', { why: res.errors.slice(0, 2).join(' · ') }), 'error', 9000, show);
+    else if (!res.cands.length) toast(t('subAutoNoneFound'), 'info', 6000);
+    else toast(t('subAutoNoneSure', { n: localDigits(res.cands.length) }), 'info', 9000, show);
   }
   /** «No subtitle in your language — look for one?» on the subtitles button: once per episode; «Don't ask for this
    *  show» kept. */
@@ -1231,6 +1247,15 @@ export function subtitlesPart(c: SubsCtx) {
     root.append(el); window.setTimeout(() => el.remove(), 20000);
   }
   let autoTrack = '';
+  /** The switch turned on in the player: with no source installed the Subtitles add-on offered first; then this video
+   *  searched at once when it has nothing of its own. */
+  async function setAuto(on: boolean): Promise<void> {
+    updatePrefs({ autoSubs: on }); if (!on) return;
+    const S = await import('../subs/search');
+    if (!(await S.subtitleSources()).length && !(await (await import('../addons/need')).needAddon('subtitles', t('subAutoHint')))) return;
+    if (!c.gone() && !autoState) void autoSubs();
+  }
+  const onAutoOn = () => { if (!c.gone() && !autoState) void autoSubs(); }; window.addEventListener('kt-subauto', onAutoOn);
   /** The subtitles button's dot: how many were found when none was applied. */
   function refreshAuto(): void {
     const b = subsBtn(); if (!b) return; b.querySelector('.kt-dot')?.remove();
@@ -1241,6 +1266,9 @@ export function subtitlesPart(c: SubsCtx) {
    *  from every source (marked by source); one tap applies it (the user's choice). */
   function autoRows(close: () => void): HTMLElement | null {
     if (!autoState) return null; const box = h('div', { class: 'kt-auto' }, h('h4', null, t('subAutoTitle')));
+    // (The sources that did not answer, each by name and why in plain words, with what it asks — a key, the site's check.)
+    const failed = autoState.state !== 'looking' ? autoState.res?.failed ?? [] : [];
+    if (failed.length) { const fx = h('div', { class: 'kt-auto-fails' }); void import('../subs/why').then((W) => fx.replaceChildren(...failed.map(({ a, e }) => { const fix = W.fixFor(e, a, () => { close(); autoState = null; void autoSubs(true); }); return h('div', { class: 'kt-auto-fail row', dataset: { id: a.id } }, h('small', { class: 'src grow', dir: 'auto' }, W.plainWhy(e, a.name)), fix ? h('button', { type: 'button', class: 'btn text small kt-auto-fix', onclick: () => { close(); fix.run(); } }, fix.label) : null); }))); queueMicrotask(() => box.append(fx)); }
     if (autoState.state === 'looking') box.append(h('p', { class: 'src kt-auto-wait' }, h('span', { class: 'spinner tiny' }), ' ', t('subAutoLooking')));
     else if (autoState.state === 'failed') box.append(h('p', { class: 'src kt-auto-fail' }, t('subAutoFailed', { why: autoState.res?.errors.join(' · ') ?? '' })), h('button', { type: 'button', class: 'btn tonal small kt-auto-retry', onclick: () => { close(); autoState = null; void autoSubs(true); } }, icon('refresh'), t('subsTryAgain')));
     else {
@@ -1253,7 +1281,7 @@ export function subtitlesPart(c: SubsCtx) {
   }
   return {
     /** (0.26.7) The window listeners let go when the player closes (a closed player is never kept alive by them). */
-    dispose(): void { window.removeEventListener('kt-subsprefs', onSubsPrefs); window.clearTimeout(secondTimer); pop?.dispose(); pop = null; liftWatch.disconnect(); window.removeEventListener('kt-fonts-ready', onFontsReady); releaseOnline?.(); releaseOnline = null; stopRetry?.(); stopRetry = null; },
+    dispose(): void { window.removeEventListener('kt-subsprefs', onSubsPrefs); window.removeEventListener('kt-subauto', onAutoOn); window.clearTimeout(secondTimer); pop?.dispose(); pop = null; liftWatch.disconnect(); window.removeEventListener('kt-fonts-ready', onFontsReady); releaseOnline?.(); releaseOnline = null; stopRetry?.(); stopRetry = null; },
     get tracks() { return tracks; }, get current() { return current; }, get secondary() { return secondary; }, get ass() { return ass; }, get packFonts() { return packFonts; }, get fontReport() { return fontReport; }, fontCtx: () => fontCtx(current),
     get subDelay() { return subDelay; }, set subDelay(v: number) { subDelay = v; }, get subScale() { return subScale; }, speedNow, setTiming,
     /** The remembered timing at the start: put back at once only when it names no subtitle (an older memory). */

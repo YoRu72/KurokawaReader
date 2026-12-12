@@ -11,6 +11,10 @@ export default {
   async search(q) {
     const r = await q.fetch(`${BASE}/subtitles/searchbytitle?query=${encodeURIComponent(q.imdbId || q.title)}&l=`); const text = await r.text(); if (!r.ok || botCheck(text)) throw new Error(why(r, text));
     const d = doc(text); let links = Array.from(d.querySelectorAll('li div.title a')).map((a) => ({ href: a.getAttribute('href'), text: a.textContent.trim() })).filter((x) => x.href);
+    // (The search lists other works with a like name — «Fool Me Once» beside «Fool Night» —: those named for the work
+    // kept, when there are any.)
+    const norm = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''); const names = [q.title, ...(q.titles || [])].map(norm).filter((x) => x.length >= 3);
+    const named = links.filter((x) => names.some((n) => norm(x.text).includes(n))); if (named.length && !q.imdbId) links = named;
     if (q.kind !== 'movie' && q.season) { const want = links.filter((x) => new RegExp(`\\b(${ord[q.season] || 'zz'} Season|Season ${q.season}\\b|S${String(q.season).padStart(2, '0')})`, 'i').test(x.text)); if (want.length) links = want; }
     const out = [];
     for (const l of links.slice(0, 2)) for (const lang of q.languages) {
@@ -18,8 +22,11 @@ export default {
       for (const item of Array.from(dd.querySelectorAll('li.item'))) {
         const rel = Array.from(item.querySelectorAll('ul.scrolllist li')).map((x) => x.textContent.trim()).filter(Boolean); const a = item.querySelector('a.download');
         if (!a || !rel.length) continue; const text = rel.join(' ');
-        if (q.episode) { const m = /S(\d{1,2})E(\d{1,3})/i.exec(text) || /\b-\s*(\d{1,3})\b/.exec(text); if (m && Number(m[2] ?? m[1]) !== q.episode && !/complete|season|batch/i.test(text)) continue; }
-        out.push({ title: rel[0], note: rel.slice(1, 4).join(' / ') || undefined, language: lang, site: 'Subf2m', hi: !!item.querySelector('.hi'), page: `${BASE}${a.getAttribute('href')}`, resolve: { page: `${BASE}${a.getAttribute('href')}` }, archive: 'zip' });
+        // (An anime's «Show - 21» or «Episode 21» read too: other episodes left out, this one marked.)
+        const want = q.animeEpisode ?? q.episode; const m = /S(\d{1,2})E(\d{1,4})/i.exec(text) || /(?:\bEp(?:isode)?\.?\s*|[-_ .]E)(\d{1,4})\b/i.exec(text) || /\s-\s*(\d{1,4})(?:v\d)?\b/.exec(text); const ep = m ? Number(m[2] ?? m[1]) : undefined;
+        const whole = /complete|season|batch/i.test(text) && !/S\d{1,2}E\d/i.test(text);
+        if (want && ep !== undefined && ep !== want && ep !== q.episode && !whole) continue;
+        out.push({ episode: ep === want || ep === q.episode ? ep : undefined, title: rel[0], note: rel.slice(1, 4).join(' / ') || undefined, language: lang, site: 'Subf2m', hi: !!item.querySelector('.hi'), page: `${BASE}${a.getAttribute('href')}`, resolve: { page: `${BASE}${a.getAttribute('href')}` }, archive: 'zip' });
       }
     }
     return out;

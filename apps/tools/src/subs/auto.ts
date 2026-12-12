@@ -16,7 +16,9 @@ import type { SubQuery, SubResult, RankedSub } from './search';
 
 /** The score a result must reach (this episode, 100, and a language on the list, 20 or more). */
 export const AUTO_FLOOR = 120;
-export const autoOn = (): boolean => !!getPrefs().autoSubs && getSettings().addons.includes('subtitles');
+// (Any installed source counts — the Subtitles add-on's, or a manifest add-on that serves subtitles —; with none, the
+// player says so once and offers them.)
+export const autoOn = (): boolean => !!getPrefs().autoSubs;
 /** A phone on a metered (or mobile) connection with «Wi-Fi only» on: not now. */
 export async function networkAllows(): Promise<boolean> {
   if (nativePlatform() !== 'android' || getSettings().subAutoWifi === false) return true;
@@ -24,20 +26,23 @@ export async function networkAllows(): Promise<boolean> {
   return !metered() && c?.type !== 'cellular';
 }
 export interface AutoFile { name: string; bytes: Uint8Array }
-export interface AutoResult { applied?: { r: SubResult; file: AutoFile; files: AutoFile[] }; cands: RankedSub[]; errors: string[]; sources: number; query?: SubQuery }
-export interface AutoAsk { title: string; anilistId?: number; imdbId?: string; season?: number; episode?: number; videoName?: string; /** The stream's own size (its add-on's hint), for the sources that match by it. */ videoSize?: number; duration?: number; stop: () => boolean }
+export interface AutoResult { applied?: { r: SubResult; file: AutoFile; files: AutoFile[] }; cands: RankedSub[]; /** Each failed source said in plain words. */ errors: string[]; failed: { a: import('../addons').AddonEntry; e: Error }[]; sources: number; query?: SubQuery }
+export interface AutoAsk { title: string; /** The file's year (a film's). */ year?: number; anilistId?: number; imdbId?: string; season?: number; episode?: number; videoName?: string; /** The stream's own size (its add-on's hint), for the sources that match by it. */ videoSize?: number; duration?: number; stop: () => boolean }
 
 /** One background search for the episode; never throws (errors are in the result). */
 export async function autoFind(o: AutoAsk): Promise<AutoResult> {
-  const out: AutoResult = { cands: [], errors: [], sources: 0 };
+  const out: AutoResult = { cands: [], errors: [], failed: [], sources: 0 };
   try {
-    const S = await import('./search'); const { lookup, enrich } = await import('./lookup');
+    const S = await import('./search'); const { lookup, enrich, bestCard, fileTitle } = await import('./lookup');
     const off = new Set(getSettings().subAutoOff ?? []); const only = (a: { id: string }) => !off.has(a.id);
     const srcs = (await S.subtitleSources()).filter(only); out.sources = srcs.length; if (!srcs.length || o.stop()) return out;
-    const cards = o.anilistId ? await lookup(`anilist:${o.anilistId}`) : o.imdbId ? await lookup(o.imdbId) : await lookup(o.title); if (!cards.length || o.stop()) return out;
-    const c = await enrich(cards[0]); if (o.stop()) return out;
+    const words = fileTitle(o.title, o.year);
+    const cards = o.anilistId ? await lookup(`anilist:${o.anilistId}`) : o.imdbId ? await lookup(o.imdbId) : await lookup(words); if (o.stop()) return out;
+    const card = bestCard(cards, words, { season: o.season, episode: o.episode, year: o.year }); if (!card) return out;
+    const c = await enrich(card); if (o.stop()) return out;
     const langs = getSettings().subLangs; const query = S.queryFor(c, o.season, o.episode, langs); if (o.videoName) query.fileName = o.videoName; if (o.videoSize) query.videoSize = o.videoSize; out.query = query;
-    const found = await S.searchSubtitles(query, (a, res) => { if (res instanceof Error) out.errors.push(`${a.name}: ${res.message.replace(/^[^:]*:\s*/, '')}`); }, only);
+    const { plainWhy } = await import('./why');
+    const found = await S.searchSubtitles(query, (a, res) => { if (res instanceof Error) { out.errors.push(plainWhy(res, a.name)); out.failed.push({ a, e: res }); } }, only);
     if (o.stop()) return out;
     out.cands = await S.rankForEpisode(found, { langs, episode: o.episode, season: o.season, videoName: o.videoName });
     out.applied = await choose(out.cands, query, o, langs);

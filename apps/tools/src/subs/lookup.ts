@@ -50,6 +50,8 @@ export async function lookup(q: string, adult = false, only?: 'anime' | 'video')
   return out;
 }
 
+export { bestCard, fileTitle, type CardHint } from './cardPick';
+
 /** Every id the sites could want, filled in from the mapping services for an anime. */
 export async function enrich(c: TitleCard): Promise<TitleCard> {
   if (c.kind === 'anime' && c.ids.anilist) { const ids = await al.idsOf(c.ids.anilist).catch(() => ({} as al.IdMap)); c.ids = { ...c.ids, imdb: c.ids.imdb ?? ids.imdb, tvdb: c.ids.tvdb ?? ids.tvdb, anidb: c.ids.anidb ?? ids.anidb, kitsu: c.ids.kitsu ?? ids.kitsu, mal: c.ids.mal ?? ids.mal, tmdb: c.ids.tmdb ?? ids.tmdb }; }

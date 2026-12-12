@@ -32,9 +32,10 @@ async function searchOne(a: AddonEntry, q: SubQuery): Promise<SubResult[]> {
   if (a.id.startsWith(M.MANIFEST)) { const p = (await M.manifestSubSources()).find((x) => `${M.MANIFEST}${x.id}` === a.id); return p ? M.searchManifest(p, q) : []; }
   const m = await load(a.id); return m.search(q, { settings: addonSettings(a), lang: getSettings().subLangs[0] ?? 'en' });
 }
+/** (A list emptied by hand still searches — in English —: the sources ask once per language, and none would be asked.) */
 export function queryFor(c: TitleCard, season: number | undefined, episode: number | undefined, languages: string[]): SubQuery {
   const mapped = c.kind === 'anime' && episode ? c.epMap?.[episode] : undefined;
-  return { title: c.title, titles: c.titles, year: c.year, kind: c.kind, imdbId: c.ids.imdb, anilistId: c.ids.anilist, malId: c.ids.mal, tvdbId: c.ids.tvdb, anidbAid: c.ids.anidb, kitsuId: c.ids.kitsu, season: mapped ? mapped.s : c.kind === 'series' ? season ?? 1 : season, episode: mapped ? mapped.e : episode, animeEpisode: c.kind === 'anime' ? episode : undefined, languages, fetch: addonFetch() as SubQuery['fetch'] };
+  return { title: c.title, titles: c.titles, year: c.year, kind: c.kind, imdbId: c.ids.imdb, anilistId: c.ids.anilist, malId: c.ids.mal, tvdbId: c.ids.tvdb, anidbAid: c.ids.anidb, kitsuId: c.ids.kitsu, season: mapped ? mapped.s : c.kind === 'series' ? season ?? 1 : season, episode: mapped ? mapped.e : episode, animeEpisode: c.kind === 'anime' ? episode : undefined, languages: languages.length ? languages : ['en'], fetch: addonFetch() as SubQuery['fetch'] };
 }
 const timeout = <T>(p: Promise<T>, ms: number, what: string) => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${what}: timed out`)), ms))]);
 

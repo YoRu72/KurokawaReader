@@ -482,10 +482,10 @@
       "descriptions": {
         "ar": "subsource.net — الأفلام والمسلسلات والأنمي؛ بلا مفتاح."
       },
-      "version": "0.2.1",
+      "version": "0.2.2",
       "module": "subs/subsource.mjs",
-      "sha256": "969f7e590dc0ea0dc3c6f536a8c35c64e478b6c99926e17de3300b121fcaa8d6",
-      "size": 4316,
+      "sha256": "4401eabf4543300d74380ce9d44e8dd6bf8786316a443a67d586d9d759767c1f",
+      "size": 4656,
       "icon": "subtitles"
     },
     {
@@ -527,10 +527,10 @@
       "descriptions": {
         "ar": "subf2m.co (خلف Subscene)؛ بلا مفتاح — وقد يرفض الموقع الطلبات الآلية."
       },
-      "version": "0.1.1",
+      "version": "0.1.2",
       "module": "subs/subf2m.mjs",
-      "sha256": "acd12f14815503632bd02a123401ecc278363ca39d68e0786e149a5c71c4db22",
-      "size": 3412,
+      "sha256": "959f0e0a731f18aff955240293c5e6c6a557a431918659d021ed130a43d48571",
+      "size": 4270,
       "icon": "subtitles"
     },
     {

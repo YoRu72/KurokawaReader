@@ -1754,6 +1754,13 @@ html:not(.pc) .kt-player .pcx-ls-foot .pcx-sp-use { min-height: 48px; }
 .kt-subsheet .pcx-sp-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 4px; color: var(--md-on-surface-variant); } .kt-subsheet .pcx-sp-empty p { margin: 0; }
 .kt-subsheet .pcx-sp-search .pcx-sp-again { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; border-radius: 14px; background: var(--md-surface-container); color: var(--md-on-surface-variant); }
 .kt-subsheet .pcx-sp-spin svg { animation: spin 1s linear infinite; }
+.kt-subsheet .pcx-sp-fails { display: flex; flex-direction: column; gap: 6px; width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--md-error) 10%, var(--md-surface-container)); color: var(--md-on-surface); }
+.kt-subsheet .pcx-sp-fails-head { margin: 0; font: 600 13px var(--font-ui); color: var(--md-error); }
+.kt-subsheet .pcx-sp-fail { display: flex; align-items: center; gap: 10px; } .kt-subsheet .pcx-sp-fail small { flex: 1; min-width: 0; font: 400 12.5px/1.45 var(--font-ui); overflow-wrap: anywhere; }
+.kt-subsheet .pcx-sp-search .pcx-sp-fix { flex: none; padding: 0 14px; font-size: 13px; }
+/* «Find subtitles automatically» under the ways to add one; the sources that failed in «Found automatically». */
+.kt-auto-switch { margin-top: 10px; min-height: 56px; } .kt-auto-switch .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .kt-auto-switch small { white-space: normal; }
+.kt-auto-fails { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; } .kt-auto-fail { align-items: center; gap: 8px; } .kt-auto-fail small { overflow-wrap: anywhere; } .kt-auto-fix { flex: none; min-height: 48px; }
 /* (S11) Settings → Player → Subtitles: Harbor's sections, each a heading and its line. */
 .kt-subsec { margin-top: 18px; } .kt-subsec-head { margin: 0 4px 2px; }
 html:not(.pc) .kt-player .pcx-offset { z-index: 46; } html:not(.pc) .kt-player .pcx-offset-in { padding: 6px 14px; border-radius: 999px; background: rgb(0 0 0 / .62); filter: none; }

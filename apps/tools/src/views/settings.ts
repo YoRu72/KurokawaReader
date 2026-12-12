@@ -291,10 +291,12 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
           btn.addEventListener('click', async () => { btn.disabled = true; try { if (on && !upd.includes(a.id)) {
             // (undo-redo) Turned off at once, its files and packs deleted only when the Undo is over (and not if it is back by then).
             const fam = [a.id, ...(a.children ?? [])]; const was = [...getSettings().addons]; const off = () => { updateSettings({ addons: getSettings().addons.filter((x) => !fam.includes(x)) }); void drawAddons(); }; off();
-            void import('../ui/undo').then((u) => u.offerUndo(t('addonRemovedToast', { name: nameOf(a, lang) }), () => { updateSettings({ addons: was }); void drawAddons(); }, off, { commit: async () => { if (!getSettings().addons.includes(a.id)) await uninstall(a.id); } })); return; } else { await install(a.id); toast(t('addonInstalledToast', { name: nameOf(a, lang) })); } await drawAddons(); } catch (e) { if ((e as Error).name !== 'AbortError') toast(String((e as Error).message ?? e), 'error'); btn.disabled = false; } });
+            void import('../ui/undo').then((u) => u.offerUndo(t('addonRemovedToast', { name: nameOf(a, lang) }), () => { updateSettings({ addons: was }); void drawAddons(); }, off, { commit: async () => { if (!getSettings().addons.includes(a.id)) await uninstall(a.id); } })); return; } else { await install(a.id); toast(t('addonInstalledToast', { name: nameOf(a, lang) })); if (a.kind === 'subtitles' || a.kind === 'subtitle-source') void import('../subs/autoOffer').then((m) => m.offerAuto(2500)); } await drawAddons(); } catch (e) { if ((e as Error).name !== 'AbortError') toast(String((e as Error).message ?? e), 'error'); btn.disabled = false; } });
           const kids = (a.children ?? []).map((id) => ix.addons.find((x) => x.id === id)).filter(Boolean) as AddonEntry[];
           const withSettings = [a, ...kids].filter((x) => x.settings?.length && installed(x.id));
-          const gear = withSettings.length ? iconButton('settings', t('addonSettings'), () => addonSettingsSheet(withSettings, lang), { text: true }) : null;
+          // (The Subtitles add-on always has its gear: «Find subtitles automatically» is there, keys or none.)
+          const subsGroup = a.kind === 'subtitles' && installed(a.id);
+          const gear = withSettings.length || subsGroup ? iconButton('settings', t('addonSettings'), () => addonSettingsSheet(withSettings.length ? withSettings : [a], lang), { text: true }) : null;
           return h('div', { class: 'addon-row' + (child ? ' child' : ''), dataset: { id: a.id } }, icon(a.icon ?? 'puzzle'), h('div', { class: 'grow' }, h('b', { dir: 'auto' }, nameOf(a, lang)), ...clampable(h('small', { class: 'src', dir: 'auto' }, descOf(a, lang)), t('more'), t('showLess')), lineOf(a), kids.length ? h('small', { class: 'src' }, t('addonIncludesN', { n: localDigits(kids.length) })) : null), h('div', { class: 'row-btns' }, gear, btn));
         };
         addonsBox.replaceChildren(...parents.map((a) => rowOf(a)));
@@ -540,6 +542,8 @@ export function addonSettingsSheet(list: AddonEntry[], lang: string, opts: { not
   const sh = openSheet(t('addonSettings'), t('close'));
   if (opts.note) sh.body.append(opts.note);
   if (opts.done) sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { sh.close(); opts.done!(); } }, icon('search'), t('searchAgain')));
+  // (The subtitle sources' settings: «Find subtitles automatically» first — one of the places it is looked for.)
+  if (list.some((a) => a.kind === 'subtitles' || a.kind === 'subtitle-source')) sh.body.append(h('label', { class: 'row switch-row sub-auto-on' }, h('span', { class: 'grow' }, t('subAutoOn'), h('small', { class: 'src' }, t('subAutoMenuHint'))), h('input', { type: 'checkbox', role: 'switch', checked: !!getPrefs().autoSubs, onchange: (e: Event) => updatePrefs({ autoSubs: (e.target as HTMLInputElement).checked }) })));
   addonFields(sh.body, list, lang);
 }
 /** The options of add-ons (each under its name), saved as they change — in a sheet, or on an add-on's tab. */
