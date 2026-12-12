@@ -27,8 +27,30 @@ env:
   APP: apps/tools
 
 jobs:
+  # (Is this push a release of this app? A merge that touches shared/** or repo/** starts both release workflows: the merge
+  # message's «[tools only]» / «[reader only]» says which app is meant, and the other workflow stops here, green, with one line
+  # in the summary and nothing built or published — scripts/release-guard.mjs. No marker, or a manual run: built as always.)
+  guard:
+    name: Meant for this app
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.g.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: "scripts\napps/tools/package.json", sparse-checkout-cone-mode: false }
+      - id: g
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_MSG: ${{ github.event.head_commit.message }}
+          PUSH_MSGS: ${{ toJSON(github.event.commits.*.message) }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/release-guard.mjs tools --github-output "$GITHUB_OUTPUT"
+
   version:
     name: Version
+    needs: guard
+    if: needs.guard.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
