@@ -32,6 +32,11 @@
   --font-cjk: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', 'PingFang SC', 'Microsoft YaHei UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK JP', 'Noto Sans CJK SC', 'Noto Sans CJK KR', 'Noto Sans JP', 'Noto Sans SC', 'Noto Sans KR', 'Source Han Sans', sans-serif;
   --font-ui: 'Inter', 'Sultan', system-ui, -apple-system, 'Segoe UI', var(--font-cjk);
   --font-ui-ar: 'Sultan', 'Inter', 'Noto Naskh Arabic', system-ui, sans-serif;
+  /* Harbor's role faces (its src/index.css). --font-anime: the anime Top 10's rank numerals in Wonderful Fonty Cure —
+     not shipped: fetched on the device the first time they show (theme/displayFaces.ts, repo/tools/fonts.json), the
+     app's own font meanwhile. --font-mono: code and file names, the system's monospace (nothing fetched). */
+  --font-anime: 'WonderfulFontyCure', var(--font-ui);
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', 'Consolas', 'Menlo', monospace;
 }
 html[dir='rtl'] { --font-ui: var(--font-ui-ar); }
 /* Chinese, Japanese and Korean interfaces use the platform's own CJK sans; reading text in those scripts falls back to it too. */

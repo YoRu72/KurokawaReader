@@ -1,0 +1,18 @@
+{
+  "kurokawa": "fonts",
+  "app": "tools",
+  "format": 1,
+  "_": "Harbor's display faces that Kurokawa Tools does not ship, each for one role of the interface (a CSS variable): fetched by the app from Harbor's repository at a pinned commit the first time its surface is shown, checked against size and SHA-256, kept on the device. Until then the app's own font stands in. No font file lives in this repository.",
+  "fonts": [
+    {
+      "id": "anime",
+      "name": "Wonderful Fonty Cure",
+      "family": "WonderfulFontyCure",
+      "role": "--font-anime",
+      "harbor": "the anime Top 10 rank numerals (src/components/top-rank-card.tsx AnimeRankCard, --font-anime in src/index.css); freeware (src/assets/fonts/info.txt)",
+      "faces": [
+        { "url": "https://raw.githubusercontent.com/crazyrabbit0/harbor/925f60203b541c9b10d824d25b5a34d2b12e78b5/src/assets/fonts/WonderfulFontyCure-4nnoD.ttf", "weight": "400 900", "style": "normal", "size": 57864, "sha256": "a2d3850f978d77e22abd70301f377b042ae0745ed3c4c15823eeea9ee37e1876" }
+      ]
+    }
+  ]
+}

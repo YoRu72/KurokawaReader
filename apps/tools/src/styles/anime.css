@@ -560,6 +560,8 @@ html.pc .dc-arrow { display: inline-grid; }
 .dc-poster:active .dc-poster-pic { transform: scale(.96); }
 .dc-badge { position: absolute; top: 0; inset-inline: 0; margin: 0 auto; width: max-content; max-width: 88%; padding: 4px 10px; border-radius: 0 0 var(--sh-sm) var(--sh-sm); font-size: 12px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgb(18 18 20 / .78); color: #fff; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 1; }
 .dc-badge.k-rank { background: var(--md-primary); color: var(--md-on-primary); }
+/* (Harbor's anime Top 10: the rank numeral in the anime display face — --font-anime, fonts.css.) */
+.dc-badge.k-top { font-family: var(--font-anime); font-size: 17px; font-weight: 700; line-height: 1.1; padding: 3px 12px 4px; letter-spacing: .01em; }
 .dc-badge.k-new { background: rgb(240 240 240 / .92); color: #111; }
 .dc-badge.k-live { background: color-mix(in srgb, #2f9e8f 72%, #000); color: #fff; } /* (UIHUNT2: the same teal, deep enough for white 12 px text ≥ 4.5:1) */
 .dc-overlay { position: absolute; inset-inline: 0; bottom: 0; padding: 26px 8px 10px; text-align: center; font-size: 13px; font-weight: 700; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / .78)); z-index: 1; }

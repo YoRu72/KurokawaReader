@@ -133,7 +133,9 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     trending.row.querySelectorAll<HTMLImageElement>('img').forEach((im, i) => { if (i < 6 && im.loading !== 'eager') { im.loading = 'eager'; im.setAttribute('fetchpriority', 'high'); } });
     airing.fill(each(out(d.airing), (a) => { const b = airingBadge(a); return land(a, { ...seenOf(a), sub: a.nextAiring ? t('animeNextEp', { n: a.nextAiring.episode, t: fmtUntil(a.nextAiring.airingAt - Date.now() / 1000) }) : yearsOf(a), color: a.color, badge: b?.text, badgeKind: b?.kind, overlay: overlayOf(a) }); }));
     season.fill(each(out(d.season), (a) => land(a, { ...seenOf(a), sub: a.episodes ? countEpisodes(a.episodes) : yearsOf(a), color: a.color, overlay: overlayOf(a) })));
-    top10.fill(each(out(d.top), (a, i) => land(a, { ...seenOf(a), sub: yearsOf(a), color: a.color, badge: `#${localDigits(i + 1)}`, badgeKind: 'plain', overlay: overlayOf(a) })));
+    // (Harbor's anime Top 10: the rank numerals in its display face, --font-anime — fetched once, the app's font meanwhile.)
+    top10.fill(each(out(d.top), (a, i) => land(a, { ...seenOf(a), sub: yearsOf(a), color: a.color, badge: `#${localDigits(i + 1)}`, badgeKind: 'top', overlay: overlayOf(a) })));
+    if (d.top.length) void import('../theme/displayFaces').then((m) => m.ensureFace('anime'));
     movies.fill(each(out(d.movies), (a) => land(a, { ...seenOf(a), sub: yearsOf(a), color: a.color, overlay: score10(a) })));
   };
   // (The page's own request: the last good page painted at once with the quiet «refreshing» mark; AniList asked without

@@ -470,6 +470,8 @@ Fetched at build time and bundled with the program and the APK (`scripts/fetch-f
 
 Loaded from the web only when chosen as the interface font or a subtitle font (never shipped): **Fraunces**, **IBM Plex Sans** and **Plus Jakarta Sans** (SIL Open Font License 1.1, through Google Fonts); **Sentient**, **Switzer**, **General Sans** and **Cabinet Grotesk** (the Indian Type Foundry's Fontshare free font licence, through Fontshare).
 
+Fetched on the device the first time its place in the app shows (never shipped, never in this repository; listed with its size and SHA-256 in `repo/tools/fonts.json`): **Wonderful Fonty Cure** (`WonderfulFontyCure-4nnoD.ttf`, the anime Top 10's rank numerals) — freeware (<https://www.fontspace.com/wonderful-fonty-cure-font-f114117>), from Harbor's repository (<https://github.com/crazyrabbit0/harbor>) at `925f6020`.
+
 The SIL Open Font License 1.1 text: <https://openfontlicense.org/open-font-license-official-text/>.
 
 ## Other notices

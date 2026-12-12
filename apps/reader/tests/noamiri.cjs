@@ -15,6 +15,7 @@ const ALLOWED = [
   ['apps/reader/src/fonts.ts', /'arabic'/],
   ['apps/tools/src/views/aniProfileFont.ts', /notOffered/],
   ['apps/tools/src/player/fontNet/normalise.ts', /NEVER/],
+  ['apps/tools/src/theme/displayFaces.ts', /banned|never offered/],
 ];
 const hits = [];
 const walk = (d) => { if (!fs.existsSync(d)) return; for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name === 'node_modules' || e.name.startsWith('.')) continue; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (TEXT.test(e.name) && fs.statSync(p).size < 4 << 20) { const rel = path.relative(ROOT, p).split(path.sep).join('/'); fs.readFileSync(p, 'utf8').split('\n').forEach((l, i) => { if (/amiri/i.test(l)) hits.push({ rel, line: i + 1, text: l.trim().slice(0, 160) }); }); } } };

@@ -9,7 +9,7 @@ import { t } from '../i18n';
 import { shapeOfKind, skeletonCards, markWatched, progressBar, withRating } from './cards';
 import { isOffline, offlineCard, failCard, onBackOnline, onNet } from './offline';
 
-export interface PosterItem { /** the title's key (the hero follows a card by it) */ key?: string; /** «landscape»: the 16:9 card of the home rows — the wide picture, the logo (or the name) over it */ shape?: 'landscape'; backdrop?: string; logo?: string; image?: string; title: string; sub?: string; badge?: string; badgeKind?: 'rank' | 'new' | 'live' | 'soon' | 'plain'; overlay?: string; color?: string; /** seen to the end: the «Watched» mark */ watched?: boolean; /** part-watched (0..1): the bar */ progress?: number; onClick: () => void }
+export interface PosterItem { /** the title's key (the hero follows a card by it) */ key?: string; /** «landscape»: the 16:9 card of the home rows — the wide picture, the logo (or the name) over it */ shape?: 'landscape'; backdrop?: string; logo?: string; image?: string; title: string; sub?: string; badge?: string; badgeKind?: 'rank' | 'new' | 'live' | 'soon' | 'plain' | 'top'; overlay?: string; color?: string; /** seen to the end: the «Watched» mark */ watched?: boolean; /** part-watched (0..1): the bar */ progress?: number; onClick: () => void }
 export interface TileItem { /** kept across repaints (the label by default) */ key?: string; image?: string; label: string; sub?: string; color?: string; onClick: () => void }
 export interface ContinueItem { key?: string; image?: string; title: string; line?: string; chip?: string; progress?: number; watched?: boolean; onClick: () => void }
 
