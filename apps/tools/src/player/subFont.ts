@@ -275,7 +275,7 @@ export function fontRows(changed: () => void): HTMLElement[] {
     await draw();
   };
   return [
-    h('div', { class: 'row' }, h('span', null, t('subFontDefault'), h('small', { class: 'src' }, t('subFontDefaultHint'))), h('button', { type: 'button', class: 'btn tonal small sub-font-btn', 'data-row': 'subfont', onclick: () => void choose() }, icon('type'), name)),
+    h('div', { class: 'row', 'data-keys': t('subFontKeys') }, h('span', null, t('subFontDefault'), h('small', { class: 'src' }, t('subFontDefaultHint'))), h('button', { type: 'button', class: 'btn tonal small sub-font-btn', 'data-row': 'subfont', onclick: () => void choose() }, icon('type'), name)),
     noSystemRow(changed),
     ...placeholderRows(),
   ];

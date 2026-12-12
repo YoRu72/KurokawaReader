@@ -5036,6 +5036,7 @@ export const ar: Partial<Strings> = {
   // (PL1) BEGIN — subtitle fonts, the floating strips, the player's shortcuts
   subFontDefault: "خطّ الترجمة الافتراضي",
   subFontDefaultHint: "تُكتَب به الترجمات العادية، وإليه تعود المنسَّقة إذا لم يوجد خطٌّ سمَّته.",
+  subFontKeys: "خط مخصص، رفع خط، خط عربي، خطك الخاص، خط الترجمة",
   subFontBundled: "⁨{name}⁩ (الافتراضي)",
   subFontBundledHint: "مضمَّن في التطبيق",
   fontsDirPhone2: "مجلد الخطوط على هذا الهاتف",
@@ -5930,6 +5931,7 @@ export const ar: Partial<Strings> = {
   // (fonts: interface font pairs, subtitle font presets and preview)
   uifRow: "خط الواجهة",
   uifRowHint: "الخط الذي تُكتب به كلمات التطبيق. تبقى الحروف العربية والصينية واليابانية والكورية بخطوطها.",
+  uifKeys: "زوج خطوط، خط مخصص، رفع خط، خطك الخاص، نوع الخط",
   uifHint: "يجعل الزوجُ للعناوين خطًّا ولباقي النص خطًّا آخر. تُجلَب خطوط الويب للزوج أول مرة تُعرَض؛ ومن غير اتصال تُستعمل خطوط التطبيق. أضف خطَّك لتستعمله فوق الزوج.",
   uifDefault: "خط كوروكاوا الافتراضي",
   uifSystem: "خط النظام",

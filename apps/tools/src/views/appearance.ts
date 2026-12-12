@@ -244,7 +244,8 @@ function themePreviewRow(): HTMLElement {
 function uiFontRow(): HTMLElement {
   const label = h('span', { class: 'pick-label', dir: 'auto' }); const grid = () => import('./uiFontGrid');
   const paint = () => void grid().then((m) => { label.textContent = m.uiFontNow(); }); paint();
-  return row(t('uifRow'), h('button', { type: 'button', class: 'pick-btn', 'data-row': 'uifont', 'aria-haspopup': 'dialog', onclick: () => void grid().then((m) => m.openUiFontSheet(paint)) }, label, icon('chevronDown')), t('uifRowHint'));
+  const r = row(t('uifRow'), h('button', { type: 'button', class: 'pick-btn', 'data-row': 'uifont', 'aria-haspopup': 'dialog', onclick: () => void grid().then((m) => m.openUiFontSheet(paint)) }, label, icon('chevronDown')), t('uifRowHint'));
+  r.dataset.keys = t('uifKeys'); return r;
 }
 export function appearanceCard(rerender: () => void): HTMLElement {
   const s = getSettings(); const def = themeById(s.theme);

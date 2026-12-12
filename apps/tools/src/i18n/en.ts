@@ -5041,6 +5041,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   // (PL1) BEGIN — subtitle fonts, the floating strips, the player's shortcuts
   subFontDefault: "Default subtitle font",
   subFontDefaultHint: "Plain subtitles are drawn in it, and styled ones fall back to it when a font they name is not found.",
+  subFontKeys: "custom font, upload font, arabic font, your own font, typeface",
   subFontBundled: "{name} (default)",
   subFontBundledHint: "Comes with the app",
   fontsDirPhone2: "Font folder on this phone",
@@ -5935,6 +5936,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   // (fonts: interface font pairs, subtitle font presets and preview)
   uifRow: "Interface font",
   uifRowHint: "The typeface of the app's own words. Arabic, Chinese, Japanese and Korean letters keep their own fonts.",
+  uifKeys: "font pair, custom font, upload font, your own font, typeface",
   uifHint: "A pair gives headings one face and the rest another. A pair's web fonts are fetched the first time they are shown; without a connection the app's own fonts are used. Add your own font to use it over the pair.",
   uifDefault: "Kurokawa default",
   uifSystem: "System",

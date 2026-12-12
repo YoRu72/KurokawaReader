@@ -42,7 +42,8 @@ export function playerGroups(go?: (id: PlayerSub) => void): PlayerGroups {
 /** The rows a search finds, for the «jump to» list: the deepest rows whose words hold `q`, at most `max`. */
 export function foundRows(root: HTMLElement, q: string, max = 12): HTMLElement[] {
   const all = Array.from(root.querySelectorAll<HTMLElement>('.card .row, .card .switch-row, .card label.field, .card .field, .card .addon-row'));
-  const hits = all.filter((r) => (r.textContent ?? '').toLowerCase().includes(q));
+  // (A row's own words, and the other words it is looked for by — Harbor's search keywords: «font pair», «upload font» …)
+  const hits = all.filter((r) => `${r.textContent ?? ''} ${r.dataset.keys ?? ''}`.toLowerCase().includes(q));
   return hits.filter((r) => !hits.some((o) => o !== r && r.contains(o))).slice(0, max);
 }
 /** A row's own words (its label, not its hint or its control's). */

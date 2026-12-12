@@ -3973,6 +3973,7 @@ export const zh: Partial<Strings> = {
   // (PL1) BEGIN — subtitle fonts, the floating strips, the player's shortcuts
   subFontDefault: "默认字幕字体",
   subFontDefaultHint: "普通字幕用它显示；样式字幕指定的字体找不到时也用它。",
+  subFontKeys: "自定义字体、上传字体、阿拉伯文字体、自己的字体、字幕字体",
   subFontBundled: "{name}（默认）",
   subFontBundledHint: "随应用附带",
   fontsDirPhone2: "此手机上的字体文件夹",
@@ -4873,6 +4874,7 @@ export const zh: Partial<Strings> = {
   // (fonts: interface font pairs, subtitle font presets and preview)
   uifRow: "界面字体",
   uifRowHint: "应用自身文字所用的字体。阿拉伯文、中文、日文和韩文字符保持各自的字体。",
+  uifKeys: "字体搭配、自定义字体、上传字体、自己的字体、字型",
   uifHint: "字体组合为标题和正文分别使用不同字体。组合的网络字体在首次显示时获取；没有网络时使用应用自带字体。添加你自己的字体，可覆盖在组合之上使用。",
   uifDefault: "Kurokawa 默认",
   uifSystem: "系统",

@@ -3973,6 +3973,7 @@ export const ja: Partial<Strings> = {
   // (PL1) BEGIN — subtitle fonts, the floating strips, the player's shortcuts
   subFontDefault: "既定の字幕フォント",
   subFontDefaultHint: "通常の字幕はこのフォントで表示され、スタイル付き字幕も指定フォントが見つからないときはこれを使います。",
+  subFontKeys: "カスタムフォント、フォントのアップロード、アラビア語フォント、自分のフォント、字幕フォント",
   subFontBundled: "{name}（既定）",
   subFontBundledHint: "アプリに同梱",
   fontsDirPhone2: "このスマートフォンのフォントフォルダー",
@@ -4873,6 +4874,7 @@ export const ja: Partial<Strings> = {
   // (fonts: interface font pairs, subtitle font presets and preview)
   uifRow: "インターフェースのフォント",
   uifRowHint: "アプリ自身の文字の書体です。アラビア文字・中国語・日本語・韓国語の文字はそれぞれのフォントのままです。",
+  uifKeys: "フォントペア、カスタムフォント、フォントのアップロード、自分のフォント、書体",
   uifHint: "ペアは見出しと本文に別々の書体を使います。ペアのウェブフォントは初めて表示したときに取得され、接続がないときはアプリのフォントを使います。自分のフォントを追加すると、ペアの上に使えます。",
   uifDefault: "Kurokawa の既定",
   uifSystem: "システム",

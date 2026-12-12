@@ -3973,6 +3973,7 @@ export const ko: Partial<Strings> = {
   // (PL1) BEGIN — subtitle fonts, the floating strips, the player's shortcuts
   subFontDefault: "기본 자막 글꼴",
   subFontDefaultHint: "일반 자막은 이 글꼴로 표시되고, 스타일 자막도 지정한 글꼴이 없으면 이 글꼴을 씁니다.",
+  subFontKeys: "사용자 글꼴, 글꼴 업로드, 아랍어 글꼴, 내 글꼴, 자막 글꼴",
   subFontBundled: "{name} (기본)",
   subFontBundledHint: "앱에 포함됨",
   fontsDirPhone2: "이 휴대폰의 글꼴 폴더",
@@ -4873,6 +4874,7 @@ export const ko: Partial<Strings> = {
   // (fonts: interface font pairs, subtitle font presets and preview)
   uifRow: "인터페이스 글꼴",
   uifRowHint: "앱 자체 글자의 서체입니다. 아랍어, 중국어, 일본어, 한국어 글자는 각자의 글꼴을 유지합니다.",
+  uifKeys: "글꼴 쌍, 사용자 글꼴, 글꼴 업로드, 내 글꼴, 서체",
   uifHint: "쌍은 제목과 나머지 글에 서로 다른 서체를 씁니다. 쌍의 웹 글꼴은 처음 보일 때 받아 오며, 연결이 없으면 앱의 글꼴을 씁니다. 내 글꼴을 추가하면 쌍 위에 쓸 수 있습니다.",
   uifDefault: "Kurokawa 기본",
   uifSystem: "시스템",

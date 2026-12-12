@@ -42,6 +42,13 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     const capped = (await p.$$('.kset-rail-results .kset-rail-kid')).length;
     const nSet = await p.evaluate(() => { const h = [...document.querySelectorAll('.kset-rail-results > h2')].pop(); let n = 0; for (let e = h?.nextElementSibling; e; e = e.nextElementSibling) n++; return n; });
     check(`${lang}: at most 24 settings listed`, capped > 0 && nSet <= 24, { capped, nSet });
+    // (Harbor's font search words — «subtitle font», «upload font», «font pair», «custom font», «arabic font» — each finds
+    // the font rows: the interface's font, the default subtitle font.)
+    { const UIF = lang === 'ar' ? 'خط الواجهة' : 'Interface font'; const SUBF = lang === 'ar' ? 'خطّ الترجمة الافتراضي' : 'Default subtitle font';
+      const words = lang === 'ar' ? [['خط الترجمة', [SUBF]], ['رفع خط', [UIF, SUBF]], ['زوج خطوط', [UIF]], ['خط مخصص', [UIF, SUBF]], ['خط عربي', [SUBF]]] : [['subtitle font', [SUBF]], ['upload font', [UIF, SUBF]], ['font pair', [UIF]], ['custom font', [UIF, SUBF]], ['arabic font', [SUBF]]];
+      const miss = [];
+      for (const [w, want] of words) { await p.fill('.settings-search', w); await p.waitForTimeout(200); const got = await p.$$eval('.kset-rail-results .kset-rail-kid .kset-rail-label', (x) => x.map((e) => e.textContent.trim())); if (!want.every((n) => got.includes(n))) miss.push({ w, got }); }
+      check(`${lang}: Harbor's font search words find the font rows`, miss.length === 0, miss); }
     await p.fill('.settings-search', 'zzqxv'); await p.waitForTimeout(200);
     check(`${lang}: nothing found says so`, (await p.isVisible('.kset-rail-empty')) && (await p.$$('.kset-rail-results .kset-rail-kid')).length === 0);
     await p.keyboard.press('Escape'); await p.waitForTimeout(150); v = await shown();
