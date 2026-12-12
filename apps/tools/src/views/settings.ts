@@ -12,7 +12,7 @@ import { t, getLang, getLangPref, setLangPref, LANGS, formatBytes, localDigits, 
 import { BUILT_IN, getSettings, updateSettings } from '../settings';
 import { appearanceCard } from './appearance';
 import { releaseGalleryLive } from '../theme/galleryLive';
-import { navigate } from '../router';
+import { navigate, replaceAddress } from '../router';
 import { onBack, pushLayer } from '../ui/backstack';
 import { APP_VERSION, REPO, SITE_URL } from '../repo';
 import { nativePlatform, ktPlugin, openExternal } from '../native';
@@ -87,7 +87,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   const railTop = new Map<string, number>();
   let rail: Rail | null = null; let pgroups: PlayerGroups | null = null;
   const cardOf = (id: string) => body.querySelector<HTMLElement>(`:scope > .card#${CSS.escape(id.split('/')[0])}`);
-  const address = (id: string) => { try { history.replaceState(null, '', `#/settings${id ? `/${id}` : ''}`); } catch { /* not ours */ } };
+  const address = (id: string) => replaceAddress(`/settings${id ? `/${id}` : ''}`);
   const showSec = (id: string) => {
     const again = id === pcSec && !search.value && level === 'page';
     if (level !== 'page' && rail) railTop.set(band, rail.el.scrollTop);
