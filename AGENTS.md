@@ -9,6 +9,7 @@ How agents work in this repository. One person owns it, reads results on a phone
 - Check finished work with the tests that cover what changed. The whole suite is long (a full CI run is 4 to 8 shards of about 25 minutes), so run it once per finished piece, not per edit.
 - Browser tests share one browser and its ports, so two at once fail each other: run one at a time, and wait for another agent's run to end.
 - Context is the budget. Lockfiles, build output, generated or vendored code and long logs are rarely worth reading whole.
+- Before a push that is meant to go green, run the static preflight (`node scripts/preflight.mjs <app> --no-tests`) and `node scripts/preflight.mjs <app> --quick` for every app the diff touches.
 - If something outside your reach blocks the task (a denied host, a missing tool or key, a failing check you did not cause), say what it is and what you tried, then carry on with the rest.
 
 ## Delegating
@@ -38,7 +39,7 @@ Code is on this repo's branches: `work-1126` newest work, `main` released (creat
 - `shared/shell-rs` shared Rust; `repo/` add-on/theme/scene catalogue; `scripts/` preflight + release; `.github/workflows/` CI.
 - Per app (`cd apps/<app>`): `npm run typecheck`, `npm run build`, one test: `node tests/<name>.cjs` (reader takes `en`/`ar`).
 - Whole suite: `node scripts/preflight.mjs <reader|tools>`.
-- CI is cheap by default on `work-*` branches; `[full]` in the commit message runs everything. Use it only when Rust/Java changed or before a release. On any other branch nothing runs on a push: start «Preflight» by hand (Actions → Run workflow).
-- Releasing: bump the version and write the notes in the last commit (after a bump every push is a full run; `[full]` is then implied). A flaky shard: «Re-run failed jobs», don't push again.
+- CI is cheap by default on `work-*` branches; `[full]` in the head commit message runs everything (about 20 min of tests, the Windows Tauri check about 30) on any branch but `main`. Use it only when Rust/Java changed or before a release. On other branches a push without `[full]` runs nothing.
+- Releasing: `node scripts/release.mjs <app> <version>` (dry run; `--notes-ok --write` to do it) bumps, checks, commits with `[full]`, pushes, waits for the green full Preflight (a version-only bump reuses an earlier green run) and prints the merge with `[<app> only]`, which stops the other app's release workflow. A flaky shard: «Re-run failed jobs», don't push again.
 - Before review or merge read `REVIEW.md` (only rules whose trigger matches the diff); releasing: `docs/RELEASING.md`.
 - Strings go in all five languages (`en ar ja ko zh`). Never commit `package-lock.json` or `ktscene.wasm`.

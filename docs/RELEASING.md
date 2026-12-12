@@ -17,7 +17,12 @@ command here and by the **Preflight** workflow on the work branch.
    ```
    (`--quick` while working: build, type check, budgets, parity checks, the tests your diff touches and a small smoke
    set. Run the full one before you push for the last time.) Exit code 0 means no new failure.
-5. **Push the work branch** (`work-*`) with `[full]` in the head commit's message, or start the **Preflight** workflow by
+   **Steps 2 to 5 in one command:** `node scripts/release.mjs <tools|reader> <version>` (a dry run; `--write` does it). It
+   bumps (release-prep), stops until you have written the notes (run it again with `--notes-ok`), runs the release check and
+   the static preflight, commits `chore(<app>): release <version> [full]`, pushes the work branch, finds or waits for the
+   green full Preflight (an earlier green run of the same files counts at once: see «What the release repeats»), and prints
+   the exact merge command, with `[<app> only]` in the merge message. It never pushes to `main`.
+5. **Push the work branch** (`work-*`, or any branch but `main`) with `[full]` in the head commit's message, or start the **Preflight** workflow by
    hand, and wait for it to be green. It runs the full preflight on Linux, and also compiles what cannot be compiled
    anywhere else: the Android code, the Rust (Tauri) shells with their runtime self-test, and, for Tools, the Rust core
    for Android. You can also start it by hand: Actions → Preflight → Run workflow (app: tools, reader or all).
@@ -25,9 +30,11 @@ command here and by the **Preflight** workflow on the work branch.
 7. **Merge to `main`.** The release workflows start by themselves (see «How a push releases»).
 8. After the release is built, report the file sizes.
 
-**Habits that save the long runs.** A version bump makes every later push of the branch a full run (about half an hour),
-so bump the version and write the notes in the **last** commit, after a local `node scripts/preflight.mjs <app>` is
-clean. Do not add `[full]` on a release branch: it is implied. When one shard fails on a flaky test, use **Re-run failed
+**Habits that save the long runs.** A version bump makes every later push of the branch a full run (about 20 minutes of
+tests; the Windows Tauri check takes longer), so bump the version and write the notes in the **last** commit, after a local `node scripts/preflight.mjs <app>` is
+clean. The bump itself needs no second full run: when the bump commit differs from a commit with a green full Preflight
+only by the version value of the two `package.json` files and by `docs/`, its push runs the quick preflight and names the
+earlier run, and the release on `main` uses that run (`scripts/find-green-preflight.mjs`). A manual run is always full. When one shard fails on a flaky test, use **Re-run failed
 jobs** on that run instead of pushing again: the release looks at the latest attempt of the run, so the re-run's verdict
 counts.
 
@@ -35,6 +42,9 @@ counts.
 
 The **Preflight** workflow is cheap on an ordinary push and complete on request:
 
+- **Other branches** (`ccr-*`, `claude/*`, anything but `main`): a push does nothing (the run's jobs are all skipped)
+  unless its head commit message contains **`[full]`**; then the full run, as below. A silent push never cancels a full run
+  of its branch in progress.
 - **Every push** to a `work-*` branch that changes `apps/**`, `shared/**` or `repo/**`: the **quick** preflight on Linux
   (build, type check, string parity, version and notes, budgets, the tests that **this push** touches and a smoke set; a
   new branch or a forced push, whose old head is not in the history, falls back to the branch's diff against `main`;
@@ -54,17 +64,25 @@ The **Preflight** workflow is cheap on an ordinary push and complete on request:
 The tests of an app are split over parallel machines (**shards**), because they cannot share one: they use fixed ports and
 shared temp folders, but separate machines do not. `node scripts/preflight.mjs <app> --shard i/n` runs the i-th of n
 slices. The split is by measured seconds (`scripts/preflight.timings.json`: test name and arguments → seconds), greedy,
-longest test first, so every shard takes about as long; the same inputs always give the same split. A full run uses
-one shard per 25 planned minutes, 4 to 8 per app (Tools 8, Reader 5 today), a quick run 1, or 2 when its planned tests take more than 12 minutes. Build, tsc and the static checks run
+longest test first, so every shard takes about as long; the same inputs always give the same split. How many shards:
+`scripts/preflight-plan.mjs`, in the workflow's Plan. Tools: one per 12 planned minutes, 4 to 16; the Reader: one per 25, 4 to 8;
+a quick run: one per 12, from 1 up to the same caps. Then the fewest shards that are as fast: the longest test sets a floor
+(Tools' `gesturewalk.cjs`, about 19 minutes), so Tools runs 13 shards today, not 16 (16 would finish no sooner and each shard costs about a
+minute of set-up). With both apps in one run, Reader + Tools shards stay at 16 or fewer (Reader 5, Tools 11). GitHub runs 20
+jobs at once for this account; the Plan's summary says when more want to start and some wait in the queue. The Plan fails at
+once, naming the shard, when a shard's planned time does not fit the shard job's 75-minute limit. The split is printed without
+running anything: `node scripts/preflight.mjs tools --list` (its `suggested` field) and `--list --shard i/n`. Build, tsc and the static checks run
 in shard 1 only (its planned time includes them); every shard builds what its tests need. A test the config splits into parts
 (`parts` in `scripts/preflight.config.json`; Reader's `uihunt.cjs` runs as `uihunt.cjs en` and `uihunt.cjs ar`) is timed and
 placed part by part.
 
 - `node scripts/preflight.mjs reader --list --shard 2/4` prints that shard's planned tests and seconds as JSON and runs
   nothing; without `--shard` it prints the whole plan.
-- The job **Preflight verdict** waits for every shard, merges their results into ONE table in the run's summary (every FAIL,
-  KNOWN, FIXED, FLAKY and WARN row with its app and shard, and how the tests were chosen), and fails when any row is a FAIL or
-  a shard left no result (a cancelled shard is a failure, not a silence). That job is the single result to read, and the one to
+- The job **Preflight verdict** waits for every shard and for the drives, merges their results into ONE table in the run's summary (every FAIL,
+  KNOWN, FIXED, FLAKY and WARN row with its app and shard, and how the tests were chosen), and fails when any row is a FAIL,
+  a shard left no result (a cancelled shard is a failure, not a silence), or a **Windows drive** / **Android drive** that ran
+  failed or was cancelled (a drive not asked for is skipped and not counted). The Windows drive comes after the Windows
+  Tauri check, so on a run with that check the verdict ends after it. That job is the single result to read, and the one to
   require. Its name carries what the run covered: `Preflight verdict [full: reader,tools]`, or `[full: none]` for a quick run.
 - **Whole logs.** For every FAIL and FLAKY test the complete output is kept as `preflight-logs/<test>.log`; each shard uploads
   that folder, the tests' pictures and the run's text as the artifact `logs-<app>-<shard>` (7 days), and its result as
@@ -81,7 +99,9 @@ placed part by part.
 Before its long test chain, `release.yml` and `release-tools.yml` ask GitHub (the job's own token, `scripts/find-green-preflight.mjs`)
 for a **green full Preflight of the same files**: a run whose `Preflight verdict [full: …]` job succeeded and names this app,
 on a commit whose git trees are identical to the released commit's for `apps/<app>` (its `docs/` folder left out, so notes
-written after the green run need no new one; `release-check.mjs` still checks them), `shared`, `repo`, `.github/actions` and
+written after the green run need no new one; `release-check.mjs` still checks them; and the `"version"` value of
+`apps/<app>/package.json` and `apps/<app>/desktop/package.json` left out, every other byte of those two files compared, so the
+version bump needs no new one either), `shared`, `repo`, `.github/actions` and
 the release workflow of that app (the merge commit's second parent, the work branch's head, is the usual match; the
 checkout keeps two commits so it can be compared).
 
@@ -192,27 +212,33 @@ A push to `main` starts a release workflow by the paths it changes:
 
 Both can also be started by hand («Run workflow»).
 
-So a merge that touches `shared/**` starts **both**, whichever app you meant. The other app's workflow does not make
-a new version: it rebuilds the version already in its `package.json` and refreshes that existing release with the new
-builds (they now contain the shared change, but the version number did not move). That is the unwanted second one. Choose
-before you merge:
+So a merge that touches `shared/**` or `repo/**` starts **both**, whichever app you meant. Each release workflow's first
+job, **Meant for this app** (`scripts/release-guard.mjs`), stops the one that is not meant — green, one line in the summary,
+nothing built or published:
 
-- **Both apps are meant to ship the shared change:** bump both versions, write both notes, run `preflight all`, merge
-  once. Two workflows, two new releases. This is the clean way.
-- **Only one app is meant to ship it:** merge, then open the Actions tab at once and **cancel the other app's run**
-  (it only publishes in its last step, so there is time). Its release stays as it was.
-- Keep `shared/` changes out of a release that does not need them: do them on their own branch, and merge that branch
-  together with the app releases that need it.
+- The head commit's message contains **`[tools only]`**: the Reader's workflow skips. **`[reader only]`**: Tools' skips.
+  `scripts/release.mjs` writes the marker into the merge message it prints.
+- A commit of the push other than the head carries the other app's marker, and this app's version already has a published
+  release: it skips too (there is nothing new to publish).
+- No marker, both markers, or a manual run: built as always. Without a marker the other app's workflow rebuilds the version
+  already in its `package.json` and refreshes that release with the new builds.
 
-Check the Actions tab after the merge: you should see exactly the workflows you meant to start. (A guard in the release
-workflows, for example skipping a push whose commit message says «[tools only]», would remove the manual cancel; it is not
-there, because the release workflows are not changed by the preflight work.)
+**Both apps are meant to ship the shared change:** bump both versions, write both notes, run `preflight all`, merge once
+without a marker. Two workflows, two new releases. Check the Actions tab after the merge: you should see exactly the
+workflows you meant to run (a skipped one shows only its guard job).
 
 ## Files
 
 - `scripts/preflight.mjs`: the preflight; `scripts/preflight.config.json`: time limits, smoke sets, budget patterns, size limit, test parts;
   `scripts/preflight.timings.json`: seconds per test for the shard split; `scripts/preflight-verdict.mjs`: the merged table.
 - `scripts/find-green-preflight.mjs`, `scripts/rerun-unstarted.mjs` (with their `.test.mjs`): what the release workflows ask GitHub.
+- `scripts/preflight-plan.mjs`: the shard counts and the split (`planShards`, shared with `preflight.mjs`); `scripts/release-guard.mjs`:
+  which release workflow skips; `scripts/release.mjs`: the one release command; `scripts/gradle-build.sh`: the Android builds,
+  tried once more only after a failed download (each with its `.test.mjs`).
+- Caches: the Windows Tauri jobs (`tauri-check.yml`, `release-tools.yml`) share one `Swatinem/rust-cache` key (OS, toolchain,
+  the Cargo.toml files: Cargo.lock is not committed), so a new branch starts from main's release cache; the app's own crate
+  is always built afresh. The Android jobs keep Gradle's downloads (`actions/setup-java`, `cache: gradle`, keyed on the app's
+  `package.json` and `native/android/overlay.mjs`).
 - `scripts/release-prep.mjs`: a `##` heading directly followed by `###` sub-headings is not an empty section (`--finish` kept
   removing it); it prints the headings it keeps before writing, and refuses, exit 1, to drop a heading that has text or a
   sub-heading under it (`scripts/release-prep-headings.test.mjs`).
