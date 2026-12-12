@@ -229,16 +229,23 @@ export function openPlayer(src: PlayerSource): void {
   const barsPlug = ktPlugin() as unknown as { systemBars?(o: { mode: 'both' | 'status' | 'show' }): Promise<void> } | null; if (P.immersive !== 'none') void barsPlug?.systemBars?.({ mode: P.immersive === 'status' ? 'status' : 'both' }).catch(() => undefined);
   // (The screen's turn: the phone's own when the app is on one — the web view's lock does not always let go —, else the
   // browser's; put back to what the phone does by itself when the player closes.)
-  const turnScreen = async (to: 'landscape' | 'portrait' | 'auto'): Promise<void> => {
-    const n = ktPlugin() as unknown as { orientation?(o: { to: string }): Promise<void> } | null;
-    if (n?.orientation) { await n.orientation({ to }); return; }
+  // (0.27.1: «device» — the phone's sensor as the system allows it, while the player is up —; «auto» — the app's own turn
+  // given back —; `release`: a lock of the rotate button lets go once the phone is held that way — KtPlugin.orientation.)
+  const turnScreen = async (to: 'landscape' | 'portrait' | 'device' | 'auto', release = false): Promise<void> => {
+    const n = ktPlugin() as unknown as { orientation?(o: { to: string; release?: boolean }): Promise<void> } | null;
+    if (n?.orientation) { await n.orientation(release ? { to, release } : { to }); return; }
     const o = screen.orientation as ScreenOrientation & { lock?(x: string): Promise<void>; unlock?(): void };
-    if (to === 'auto') o.unlock?.(); else await o.lock!(to);
+    if (to === 'auto' || to === 'device') o.unlock?.(); else await o.lock!(to);
   };
-  // («Turn the screen»: always sideways, or — «As the video» — sideways for a wide video and upright for a tall one, once its size is known.)
-  const prefTurn = (): 'landscape' | 'portrait' | 'auto' => { const o = getPrefs().orientation; return o === 'auto' ? 'auto' : o === 'video' ? (video.videoHeight > video.videoWidth * 1.05 ? 'portrait' : 'landscape') : 'landscape'; };
-  if (P.orientation === 'video') video.addEventListener('loadedmetadata', () => { if (!playerGone) void turnScreen(prefTurn()).catch(() => undefined); }, { once: true });
-  else if (P.orientation !== 'auto') void turnScreen('landscape').catch(() => undefined);
+  // («Turn the screen»: as the phone is held (the default), always sideways (either way), or — «As the video» — sideways
+  // for a wide video and upright for a tall one once its size is known: the phone's mpv tells «loadedmetadata» before
+  // the picture's size, so a size still 0×0 waits for the first «resize».)
+  const tallVideo = (): boolean => video.videoHeight > video.videoWidth * 1.05;
+  const prefTurn = (): 'landscape' | 'portrait' | 'device' => { const o = getPrefs().orientation; return o === 'auto' ? 'device' : o === 'video' ? (tallVideo() ? 'portrait' : 'landscape') : 'landscape'; };
+  if (P.orientation === 'video') {
+    let turned = false; const byShape = (): void => { if (turned || playerGone || !(video.videoWidth > 0 && video.videoHeight > 0)) return; turned = true; void turnScreen(prefTurn()).catch(() => undefined); };
+    listen(video, 'loadedmetadata', byShape); listen(video, 'resize', byShape);
+  } else void turnScreen(prefTurn()).catch(() => undefined);
   const clockTick = () => { clock.textContent = new Date().toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' }); };
   // (Battery: the clock and the ambient light tick only while the video plays on a visible page; paused or hidden, no
   // timer runs — the clock is set again when it shows.)
@@ -1406,7 +1413,7 @@ export function openPlayer(src: PlayerSource): void {
   /** The screen's turn: as the phone is held, landscape, portrait — kept locked so. */
   function cycleOrientation() {
     const next = orientLock === 'any' ? 'landscape' : orientLock === 'landscape' ? 'portrait' : 'any'; orientLock = next;
-    void turnScreen(next === 'any' ? 'auto' : next).catch(() => toast(t('rotationUnavailable'), 'error'));
+    void turnScreen(next === 'any' ? 'device' : next).catch(() => toast(t('rotationUnavailable'), 'error'));
     flashText(next === 'any' ? t('orientationAuto') : next === 'landscape' ? t('orientationLandscape') : t('orientationPortrait'));
   }
 
@@ -1414,7 +1421,8 @@ export function openPlayer(src: PlayerSource): void {
   /** The phone's rotate button: upright ↔ sideways, locked so (sideways, «Rotate for full screen» takes the full screen as a turn of the phone would). */
   function rotateTurn() {
     const next = landscape.matches ? 'portrait' : 'landscape'; orientLock = next;
-    void turnScreen(next).catch(() => toast(t('rotationUnavailable'), 'error'));
+    // (Following the device: the lock lets go once the phone is held this way, and the sensor turns the player again.)
+    void turnScreen(next, getPrefs().orientation === 'auto').catch(() => toast(t('rotationUnavailable'), 'error'));
     flashText(next === 'landscape' ? t('orientationLandscape') : t('orientationPortrait'));
   }
   /** The picture's zoom (and its pan put back). */
