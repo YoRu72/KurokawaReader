@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { findGreen, fullAppsOf, signature } from './find-green-preflight.mjs';
+import { findGreen, fullAppsOf, signature, versionless } from './find-green-preflight.mjs';
 
 let fails = 0;
 const ok = (name, cond, extra) => { console.log((cond ? 'ok   ' : 'FAIL ') + name + (cond ? '' : ' ' + JSON.stringify(extra ?? ''))); if (!cond) fails++; };
@@ -69,6 +69,26 @@ put('apps/reader/docsx.txt', '1'); git('add', '-A'); git('commit', '-qm', 'not d
 ok('the app\'s docs/ folder does not change the signature, another file of the app does', signature('reader', notes, dir) === signature('reader', work, dir) && signature('reader', notDocs, dir) !== signature('reader', work, dir));
 r = await findGreen({ app: 'reader', sha: notes, cwd: dir, api: mkApi([run(1, work)], { 1: verdict('Preflight verdict [full: reader]') }) });
 ok('a green full run before the notes were written stands in', r.found && r.sha === work, r);
+// a release's version bump: only the «version» value of apps/<app>/package.json and apps/<app>/desktop/package.json may differ
+const pj = (v, extra = '') => `{\n  "name": "kurokawa-tools",\n  "version": "${v}",\n  "private": true${extra}\n}\n`;
+git('checkout', '-q', '-b', 'work-v', base); put('apps/tools/package.json', pj('1.0.0')); put('apps/tools/desktop/package.json', pj('1.0.0')); put('apps/tools/desktop/x.cjs', '1'); git('add', '-A'); git('commit', '-qm', 'tools work'); const tw = git('rev-parse', 'HEAD');
+const variant = (name, files) => { git('checkout', '-q', '-B', 'work-v-' + name, tw); for (const [f, t] of Object.entries(files)) put(f, t); git('add', '-A'); git('commit', '-qm', name); return git('rev-parse', 'HEAD'); };
+const bumped = variant('bump', { 'apps/tools/package.json': pj('1.1.0'), 'apps/tools/desktop/package.json': pj('1.1.0') });
+ok('a version-only bump of both package.json files keeps the signature', signature('tools', bumped, dir) === signature('tools', tw, dir));
+r = await findGreen({ app: 'tools', sha: bumped, cwd: dir, api: mkApi([run(7, tw)], { 7: verdict('Preflight verdict [full: tools]') }) });
+ok('a green full run before the version bump stands in', r.found && r.sha === tw && r.run_id === 7, r);
+const otherField = variant('field', { 'apps/tools/package.json': pj('1.1.0', ',\n  "x": 1') });
+const otherDesk = variant('desk', { 'apps/tools/desktop/package.json': pj('1.0.0', ',\n  "x": 1') });
+const space = variant('space', { 'apps/tools/package.json': pj('1.1.0').replace('"private": true', '"private":  true') });
+const deskFile = variant('deskfile', { 'apps/tools/package.json': pj('1.1.0'), 'apps/tools/desktop/package.json': pj('1.1.0'), 'apps/tools/desktop/x.cjs': '2' });
+const nested = variant('nested', { 'apps/tools/package.json': '{\n  "engines": {\n    "version": "9"\n  },\n  "version": "1.0.0"\n}\n' });
+const nested2 = variant('nested2', { 'apps/tools/package.json': '{\n  "engines": {\n    "version": "8"\n  },\n  "version": "1.0.0"\n}\n' });
+ok('any other change of package.json (a field, a space) does not keep it', signature('tools', otherField, dir) !== signature('tools', tw, dir) && signature('tools', space, dir) !== signature('tools', tw, dir));
+ok('any other change of desktop/package.json or of another desktop file does not keep it', signature('tools', otherDesk, dir) !== signature('tools', tw, dir) && signature('tools', deskFile, dir) !== signature('tools', tw, dir));
+ok('a nested «version» before the top-level one is not taken for it (raw text compared)', signature('tools', nested, dir) !== signature('tools', nested2, dir));
+r = await findGreen({ app: 'tools', sha: otherField, cwd: dir, api: mkApi([run(8, tw)], { 8: verdict('Preflight verdict [full: tools]') }) });
+ok('so a green run before another package.json change does not stand in', !r.found && /other files/.test(r.reason), r);
+ok('versionless: the top-level version only, valid JSON only', versionless(pj('2.0.0')) === pj('*') && versionless('{"version": "1"') === '{"version": "1"' && versionless('{ "a": 1 }') === '{ "a": 1 }');
 void main1;
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

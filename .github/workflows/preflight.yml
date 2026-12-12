@@ -77,6 +77,8 @@ jobs:
   plan:
     name: Plan
     runs-on: ubuntu-latest
+    # (actions: read — the lookup of an earlier green full run of the same files, find-green-preflight.mjs.)
+    permissions: { contents: read, actions: read }
     outputs:
       tools: ${{ steps.p.outputs.tools }}
       reader: ${{ steps.p.outputs.reader }}
@@ -105,6 +107,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           QUICK_IN: ${{ inputs.quick }}
           HEAD_MSG: ${{ github.event.head_commit.message }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -u
           out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; echo "$1=$2"; }
@@ -149,8 +152,24 @@ jobs:
             if [ -n "$now" ] && [ "$was" != "$now" ]; then bumped="$bumped $a ${was:-none}->$now"; fi
           done
           if [ -n "$bumped" ] && [ $full != true ]; then full=true; echo "release branch (version bumped:$bumped): the full preflight, as with [full]"; fi
-          out quick $([ $full = true ] && echo false || echo true)
           has() { grep -qE "$2" "$1"; }
+          # No second full run for the same files: when every app this run covers already has a green FULL Preflight of
+          # the same files — the version value of its two package.json files and its docs/ aside (scripts/find-green-preflight.mjs,
+          # the lookup the release makes) —, a release's bump commit runs the quick preflight (version parity, notes, smoke)
+          # and the summary names the run that stands in. A manual run is always full.
+          if [ $full = true ]; then
+            reuse=''; every=true
+            for a in tools reader; do
+              has "$RUNNER_TEMP/branch.txt" "^(apps/$a/|shared/|repo/)" || continue
+              node scripts/find-green-preflight.mjs $a --sha HEAD --github-output "$RUNNER_TEMP/green-$a.txt" || true
+              if grep -q '^found=true$' "$RUNNER_TEMP/green-$a.txt" 2>/dev/null; then reuse="$reuse $a: run $(sed -n 's/^run_id=//p' "$RUNNER_TEMP/green-$a.txt")"; else every=false; fi
+            done
+            if [ $every = true ] && [ -n "$reuse" ]; then
+              full=false
+              echo "### A green full Preflight of these files stands in (${reuse# }): this push runs the quick preflight" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          out quick $([ $full = true ] && echo false || echo true)
           tf() { if "$@"; then echo true; else echo false; fi; }
           B="$RUNNER_TEMP/branch.txt"; P="$RUNNER_TEMP/push.txt"
           out tools $(tf has "$B" '^(apps/tools/|shared/|repo/)')
