@@ -207,8 +207,10 @@ jobs:
           QUICK: ${{ steps.p.outputs.quick }}
           DIFF_FROM: ${{ steps.p.outputs.diff_from }}
           DIFF_NOTE: ${{ steps.p.outputs.diff_note }}
-          # (the jobs that start beside the shards, for the «jobs wait in the queue» line: GitHub runs 20 at once here)
-          OTHER: ${{ steps.p.outputs.android_tools }} ${{ steps.p.outputs.android_reader }} ${{ steps.p.outputs.tauri_tools }} ${{ steps.p.outputs.tauri_reader }} ${{ steps.p.outputs.rust_android }} ${{ inputs.androdrive == true }}
+          # (the jobs that start beside the shards, for the «jobs wait in the queue» line: GitHub runs 20 at once here; the Tools
+          # Tauri check is three Windows machines that start together — build, self-test, installer —, and the Windows drive
+          # starts with them too, waiting for the build's program)
+          OTHER: ${{ steps.p.outputs.android_tools }} ${{ steps.p.outputs.android_reader }} ${{ steps.p.outputs.tauri_tools }} ${{ steps.p.outputs.tauri_tools }} ${{ steps.p.outputs.tauri_tools }} ${{ steps.p.outputs.tauri_reader }} ${{ steps.p.outputs.rust_android }} ${{ inputs.androdrive == true }} ${{ inputs.windrive == true }}
         run: |
           set -u
           other=$(printf '%s\n' $OTHER | grep -c '^true$' || true)
@@ -320,10 +322,11 @@ jobs:
   # results into one table in the summary and fails when any row is a FAIL, a shard left no result, or a drive that ran failed or
   # was cancelled (a drive not asked for is skipped and not counted). The job's name carries what the run covered («full:
   # reader,tools», or «full: none» for a quick run): the release workflows read it (find-green-preflight.mjs).
-  # (The Windows drive needs the Tauri check, so on a run with the Tauri check this job ends after it, drive asked for or not.)
+  # (It also waits for the Tools Tauri check — its three Windows jobs —, so on a run with that check it ends after it, drive asked
+  # for or not; the check's own result is read in its jobs, not counted here.)
   verdict:
     name: "Preflight verdict [full: ${{ needs.plan.outputs.full_apps }}]"
-    needs: [plan, preflight, windrive, androdrive]
+    needs: [plan, preflight, windrive, androdrive, tauri-tools]
     # (Also when a shard failed; not when the whole run was cancelled by a newer push: then nobody wants a verdict; not on a
     # silent push, whose plan was skipped.)
     if: ${{ !cancelled() && needs.plan.result != 'skipped' }}
@@ -380,6 +383,8 @@ jobs:
     name: Tauri check (Tools)
     needs: plan
     if: needs.plan.outputs.tauri_tools == 'true'
+    # (actions: read — its self-test and installer jobs wait for, and download, the build job's artifacts of this run.)
+    permissions: { contents: read, actions: read }
     uses: ./.github/workflows/tauri-check.yml
   tauri-reader:
     name: Tauri check (Reader)
@@ -392,18 +397,20 @@ jobs:
     if: needs.plan.outputs.rust_android == 'true'
     uses: ./.github/workflows/android-rust-check.yml
 
-  # (By hand only — input windrive —, never on a push or «[full]»: its pictures need a person to look at them, and it
-  # waits for the whole Tauri check. The real Windows app driven with the real libmpv — tests/drive/mpvwin.mjs —, its
-  # whole-desktop pictures as the artifact windrive-shots, a ready-to-run portable test copy as KurokawaTools-windows-test.)
+  # (By hand only — input windrive —, never on a push or «[full]»: its pictures need a person to look at them. It starts with
+  # the Tauri check, makes its test media meanwhile and goes on the moment the check's «Windows build» has uploaded the
+  # program (scripts/wait-artifact.mjs), not after the check's self-test and installer jobs. The real Windows app driven
+  # with the real libmpv — tests/drive/mpvwin.mjs —, its whole-desktop pictures as the artifact windrive-shots, a
+  # ready-to-run portable test copy as KurokawaTools-windows-test.)
   windrive:
     name: Windows drive (mpv in the real app)
-    needs: [plan, tauri-tools]
-    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.windrive && (needs.plan.outputs.tauri_tools == 'true' || inputs.windrive_exe_run != '') }}
+    needs: plan
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.windrive && (needs.plan.outputs.tauri_tools == 'true' || inputs.windrive_exe_run != '') }}
     runs-on: windows-latest
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 45
+    timeout-minutes: 75
     defaults:
       run:
         shell: bash
@@ -411,18 +418,39 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - uses: actions/download-artifact@v4
-        with: { name: tauri-tools-exe, path: '${{ runner.temp }}/exe', run-id: '${{ inputs.windrive_exe_run || github.run_id }}', github-token: '${{ github.token }}' }
       # (The pinned shinchiro libmpv, SHA-256 checked, made into the release's mpv pack — desktop/mpv-pack.cjs; never committed.)
       - name: libmpv (pinned) and its pack
         working-directory: apps/tools/desktop
         run: node mpv-pack.cjs && ls -la out
+      # (While the program is being built: the test copies with an empty stand-in for it, and the test media.)
       - name: Test copies and test media
-        run: bash apps/tools/tests/drive/windrive-prep.sh "$RUNNER_TEMP" "$RUNNER_TEMP/exe" apps/tools/desktop/out
+        run: |
+          mkdir -p "$RUNNER_TEMP/exe-standin" && : > "$RUNNER_TEMP/exe-standin/kurokawa-tools.exe"
+          bash apps/tools/tests/drive/windrive-prep.sh "$RUNNER_TEMP" "$RUNNER_TEMP/exe-standin" apps/tools/desktop/out
       - name: Playwright (the CDP client only)
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null
           for i in 1 2 3; do npm install --no-audit --no-fund playwright-core@1.64.1 >/dev/null && break; sleep 15; done
+      - name: Wait for the Tauri check's program
+        if: inputs.windrive_exe_run == ''
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
+        run: node scripts/wait-artifact.mjs --name tauri-tools-exe --job 'Windows build' --timeout-min 60 --require
+      - uses: actions/download-artifact@v4
+        with: { name: tauri-tools-exe, path: '${{ runner.temp }}/exe', run-id: '${{ inputs.windrive_exe_run || github.run_id }}', github-token: '${{ github.token }}' }
+      # (The program into the two places windrive-prep.sh put the stand-in; should they not be there as two empty files — the
+      # script changed —, the script is run again with the program.)
+      - name: The program into the test copies
+        run: |
+          exe=$(find "$RUNNER_TEMP/exe" -name kurokawa-tools.exe | head -1); [ -s "$exe" ] || { echo "no kurokawa-tools.exe in the artifact"; exit 1; }
+          a="$RUNNER_TEMP/KurokawaTools-windows-test/Kurokawa Tools.exe"; b="$RUNNER_TEMP/packtest/kurokawa-tools.exe"
+          rm -rf "$RUNNER_TEMP/exe-standin"
+          if [ -f "$a" ] && [ ! -s "$a" ] && [ -f "$b" ] && [ ! -s "$b" ] && [ "$(find "$RUNNER_TEMP" -type f -iname '*.exe' -size 0 | wc -l)" = 2 ]; then
+            cp "$exe" "$a"; cp "$exe" "$b"; echo "the program ($(wc -c < "$exe") bytes) into the test copy and packtest/"
+          else
+            echo "the stand-in is not where expected: windrive-prep.sh again, with the program"
+            bash apps/tools/tests/drive/windrive-prep.sh "$RUNNER_TEMP" "$RUNNER_TEMP/exe" apps/tools/desktop/out
+          fi
+          [ -s "$a" ] && [ -s "$b" ] && [ -z "$(find "$RUNNER_TEMP" -type f \( -iname 'kurokawa-tools.exe' -o -iname 'Kurokawa Tools.exe' \) -size 0)" ] || { echo "an empty stand-in is left"; exit 1; }
       - name: Drive
         id: drive
         continue-on-error: true

@@ -6,7 +6,7 @@
 import { h, icon, toast } from '../ui/dom';
 import { t } from '../i18n';
 import { ktPlugin } from '../native';
-import { navigate, previousPath } from '../router';
+import { navigate, goPrev } from '../router';
 import { filesPane } from './files';
 import { parsePick } from './pickLogic';
 
@@ -22,7 +22,7 @@ export function pickView(): HTMLElement & { dispose?: () => void } {
   const host = h('div', { class: 'pick-host', style: { display: 'contents' } }, h('div', { class: 'center' }, h('div', { class: 'spinner' }))) as HTMLElement & { dispose?: () => void };
   const p = ktPlugin() as unknown as PickPlug | null;
   let inner: (HTMLElement & { dispose?: () => void }) | null = null; let answered = false; let gone = false; let id = '';
-  const leave = () => { document.documentElement.classList.remove('picking'); if (previousPath()) history.back(); else navigate('/', true); };
+  const leave = () => { document.documentElement.classList.remove('picking'); if (!goPrev()) navigate('/', true); };
   /** The answer, once: the paths chosen, or none. */
   const answer = (paths: string[]) => { if (answered) return; answered = true; void p?.pickDone?.({ paths, id }).catch(() => undefined); };
   /** The files chosen handed back — unless one cannot be given a link, or is no longer there (Android says which and

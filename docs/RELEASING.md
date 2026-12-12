@@ -31,7 +31,7 @@ command here and by the **Preflight** workflow on the work branch.
 8. After the release is built, report the file sizes.
 
 **Habits that save the long runs.** A version bump makes every later push of the branch a full run (about 20 minutes of
-tests; the Windows Tauri check takes longer), so bump the version and write the notes in the **last** commit, after a local `node scripts/preflight.mjs <app>` is
+tests; the Windows Tauri check about as long), so bump the version and write the notes in the **last** commit, after a local `node scripts/preflight.mjs <app>` is
 clean. The bump itself needs no second full run: when the bump commit differs from a commit with a green full Preflight
 only by the version value of the two `package.json` files and by `docs/`, its push runs the quick preflight and names the
 earlier run, and the release on `main` uses that run (`scripts/find-green-preflight.mjs`). A manual run is always full. When one shard fails on a flaky test, use **Re-run failed
@@ -69,7 +69,9 @@ longest test first, so every shard takes about as long; the same inputs always g
 a quick run: one per 12, from 1 up to the same caps. Then the fewest shards that are as fast: the longest test sets a floor
 (Tools' `gesturewalk.cjs`, about 19 minutes), so Tools runs 13 shards today, not 16 (16 would finish no sooner and each shard costs about a
 minute of set-up). With both apps in one run, Reader + Tools shards stay at 16 or fewer (Reader 5, Tools 11). GitHub runs 20
-jobs at once for this account; the Plan's summary says when more want to start and some wait in the queue. The Plan fails at
+jobs at once for this account; the Plan's summary says when more want to start and some wait in the queue (a full Tools run:
+13 shards, Android compile, Rust core, the three Windows Tauri jobs and, when asked, the Windows drive: 18 or 19, none wait;
+`all` with both Tauri checks and the drive: about 24, a few wait for the first jobs to end). The Plan fails at
 once, naming the shard, when a shard's planned time does not fit the shard job's 75-minute limit. The split is printed without
 running anything: `node scripts/preflight.mjs tools --list` (its `suggested` field) and `--list --shard i/n`. Build, tsc and the static checks run
 in shard 1 only (its planned time includes them); every shard builds what its tests need. A test the config splits into parts
@@ -81,9 +83,17 @@ placed part by part.
 - The job **Preflight verdict** waits for every shard and for the drives, merges their results into ONE table in the run's summary (every FAIL,
   KNOWN, FIXED, FLAKY and WARN row with its app and shard, and how the tests were chosen), and fails when any row is a FAIL,
   a shard left no result (a cancelled shard is a failure, not a silence), or a **Windows drive** / **Android drive** that ran
-  failed or was cancelled (a drive not asked for is skipped and not counted). The Windows drive comes after the Windows
-  Tauri check, so on a run with that check the verdict ends after it. That job is the single result to read, and the one to
-  require. Its name carries what the run covered: `Preflight verdict [full: reader,tools]`, or `[full: none]` for a quick run.
+  failed or was cancelled (a drive not asked for is skipped and not counted). It also waits for the Tools Tauri check, so on a
+  run with that check the verdict ends after it (the check's own jobs carry its result). That job is the single result to read, and the one to
+  require.
+- **The Windows chain (Tools).** «Tauri check (Tools)» is three Windows machines that start together: **Windows build**
+  (builds once, uploads the program the moment it exists, then the installers and the setup program), **Windows self-test**
+  (the std-only Rust tests while it waits, then the runtime self-test of that program) and **Windows installer and setup
+  program** (makes the installer test's second, higher-version build meanwhile — a different program: its version is compiled
+  in — then runs `installtest.ps1` and `setuptest.ps1` on the build's installers). The **Windows drive** starts with them,
+  makes its test media and goes on as soon as the program is uploaded. Each waits with `scripts/wait-artifact.mjs` and stops at
+  once if the build ended without the artifact. About 11 minutes to the program, so the chain ends at about 18 (the drive);
+  with a cold Rust cache about 22. Only the build job saves the Rust cache; the installer job restores it. Its name carries what the run covered: `Preflight verdict [full: reader,tools]`, or `[full: none]` for a quick run.
 - **Whole logs.** For every FAIL and FLAKY test the complete output is kept as `preflight-logs/<test>.log`; each shard uploads
   that folder, the tests' pictures and the run's text as the artifact `logs-<app>-<shard>` (7 days), and its result as
   `pf-json-<app>-<shard>`. The table keeps only a test's last lines; the artifact has the rest.
@@ -168,7 +178,7 @@ failed in the run, it is probably flaky: run with `--retry`, and look at it befo
 
 ## «Passed on retry» in the Windows self-test
 
-The Windows job of **Tauri check** (`tauri-check.yml`, «Self-test (Windows)») runs the app and lets it check itself. Two of
+The **Windows self-test** job of **Tauri check** (`tauri-check.yml`, «Self-test (Windows)») runs the app and lets it check itself. Two of
 its screen-translator rows used to fail now and then on the runner with no change of code (2026-11-15). They now try
 again once, and say so:
 
@@ -235,7 +245,8 @@ workflows you meant to run (a skipped one shows only its guard job).
 - `scripts/preflight-plan.mjs`: the shard counts and the split (`planShards`, shared with `preflight.mjs`); `scripts/release-guard.mjs`:
   which release workflow skips; `scripts/release.mjs`: the one release command; `scripts/gradle-build.sh`: the Android builds,
   tried once more only after a failed download (each with its `.test.mjs`).
-- Caches: the Windows Tauri jobs (`tauri-check.yml`, `release-tools.yml`) share one `Swatinem/rust-cache` key (OS, toolchain,
+- `scripts/wait-artifact.mjs` (with its `.test.mjs`): a job waits for an artifact another job of the same run uploads.
+- Caches: the Windows Tauri jobs (`tauri-check.yml` «Windows build», which saves it, and «Windows installer and setup program», which only restores it; `release-tools.yml`) share one `Swatinem/rust-cache` key (OS, toolchain,
   the Cargo.toml files: Cargo.lock is not committed), so a new branch starts from main's release cache; the app's own crate
   is always built afresh. The Android jobs keep Gradle's downloads (`actions/setup-java`, `cache: gradle`, keyed on the app's
   `package.json` and `native/android/overlay.mjs`).

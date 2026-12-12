@@ -58,16 +58,38 @@ export function parseRoute(hash = location.hash): Route {
   return { name: 'downloads', filter: sp.get('f') ?? undefined };
 }
 const current = () => location.hash.replace(/^#/, '') || '/';
+// (The app keeps its own history — `stack` — and never steps through the browser's: a place is shown by changing the
+// address in place, so Android's WebView, the browser's Back or a mouse's back button cannot replay every screen ever
+// seen; ui/backnav.ts turns such a step back into the app's own Back.)
 const stack: string[] = [current()];
-let pushing: string | null = null; let move: 'push' | 'pop' | 'replace' | 'start' = 'start';
+/** Where Back came from, for forward (the mouse's forward button, Alt+→); a new place clears it. */
+const ahead: string[] = [];
+let move: 'push' | 'pop' | 'replace' | 'start' = 'start';
 export const lastMove = () => move;
-/** The place before this one in the app's own history (what the browser's Back would show), if any. */
+/** The place before this one in the app's own history, if any. */
 export const previousPath = (): string | undefined => stack[stack.length - 2];
-export function navigate(path: string, replace = false): void {
-  const target = `#${path}`;
-  if (replace) { move = 'replace'; stack[stack.length - 1] = path; location.replace(target); return; }
-  pushing = path; location.hash = target;
+function show(path: string, how: 'push' | 'pop' | 'replace'): void {
+  if (how === 'push') stack.push(path); else if (how === 'pop') stack.pop(); else stack[stack.length - 1] = path;
+  move = how; const oldURL = location.href;
+  if (path === current()) return;
+  history.replaceState(history.state, '', `#${path}`);
+  // (Told a moment later, as the browser tells a new address.)
+  const ev = new HashChangeEvent('hashchange', { oldURL, newURL: location.href }); (ev as HashChangeEvent & { kt?: 1 }).kt = 1;
+  setTimeout(() => window.dispatchEvent(ev), 0);
 }
+export function navigate(path: string, replace = false): void {
+  if (!replace) ahead.length = 0;
+  show(path, replace || path === current() ? 'replace' : 'push');
+}
+/** The address changed in place (a sub-page of a view), nothing shown anew. */
+export function replaceAddress(path: string): void { stack[stack.length - 1] = path; try { history.replaceState(history.state, '', `#${path}`); } catch { /* not ours */ } }
+/** Back to the place before this one in the app's history; false when there is none. */
+export function goPrev(): boolean {
+  if (stack.length < 2) return false;
+  ahead.push(current()); show(stack[stack.length - 2], 'pop'); return true;
+}
+/** Forward again to where Back came from; false when there is nothing. */
+export function goAhead(): boolean { const p = ahead.pop(); if (p === undefined) return false; show(p, 'push'); return true; }
 /** The tab a place lives under — every place named here, so a new one cannot be left to fall under another tab. */
 export function sectionOfRoute(r: Route): string {
   switch (r.name) {
@@ -90,22 +112,22 @@ export const sectionOf = (path: string): string => sectionOfRoute(parseRoute(`#$
  *  between two tabs. */
 export function back(fallback = '/'): void {
   const prev = stack[stack.length - 2];
-  if (stack.length > 1 && prev !== undefined && sectionOf(prev) === sectionOf(current()) && prev !== current()) { history.back(); return; }
+  if (prev !== undefined && sectionOf(prev) === sectionOf(current()) && prev !== current()) { goPrev(); return; }
   navigate(fallback, true);
 }
-/** Up one level of a drill-down to `parent`: back through the history when that is where it came from, else
- *  the parent put in place of this one — so a folder left does not stay behind in the history. */
+/** Up one level of a drill-down to `parent`: back when that is where it came from, else the parent in place of this one. */
 export function up(parent: string): void {
-  if (stack.length > 1 && stack[stack.length - 2] === parent) { history.back(); return; }
+  if (stack[stack.length - 2] === parent) { goPrev(); return; }
   navigate(parent, true);
 }
-window.addEventListener('hashchange', () => {
+// (An address set from outside — a link, the phone's hand-over, a test —: a new place, the app's history grows by it.)
+window.addEventListener('hashchange', (e) => {
   const now = current();
-  if (pushing === now) { stack.push(now); move = 'push'; pushing = null; }
-  else if (stack.length > 1 && stack[stack.length - 2] === now) { stack.pop(); move = 'pop'; }
-  else if (move !== 'replace') { stack.push(now); move = 'push'; }
+  if ((e as HashChangeEvent & { kt?: 1 }).kt) { /* the app's own */ }
+  else if (now === stack[stack.length - 1]) return;
+  else if (stack[stack.length - 2] === now) { stack.pop(); move = 'pop'; }
+  else { stack.push(now); move = 'push'; ahead.length = 0; }
   listeners.forEach((fn) => fn(parseRoute()));
-  move = move === 'replace' ? 'push' : move;
 });
 export function onRoute(fn: (r: Route) => void): () => void { listeners.add(fn); return () => listeners.delete(fn); }
 /** The router's own history and listeners (player/returnTo.ts puts them back after the app started again). */
