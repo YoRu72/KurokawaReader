@@ -1015,6 +1015,8 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-ph-tools .kt-top-tools { gap: 0; }
 .kt-top.kt-phc .kt-clock { flex: none; font: 500 14px var(--font-ui); font-variant-numeric: tabular-nums; }
 @media (orientation: portrait) { .kt-top.kt-phc::after { content: ''; order: 2; flex-basis: 100%; } .kt-ph-tools { order: 3; } }
+/* (Sideways the name and the tools share one line: a long name is cut short, it never pushes the tools under it.) */
+@media (orientation: landscape) { .kt-top.kt-phc { flex-wrap: nowrap; } }
 .kt-ctr { display: flex; align-items: center; gap: 18px; pointer-events: none; transition: opacity .25s; }
 .kt-ctr > * { pointer-events: auto; }
 .kt-ctr .icon-btn { width: 52px; height: 52px; border-radius: 50%; background: rgb(24 26 31 / .5); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
