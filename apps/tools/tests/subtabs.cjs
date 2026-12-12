@@ -60,7 +60,7 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
     await tab('misc'); ok(`${LANG}: More has the place and «Dual subtitles» (S9)`, await p.evaluate(() => !!document.querySelector('.sheet .kt-vs-subpos') && !!document.querySelector('.sheet .kt-dual')));
     await tab('delay'); n = await mark(); await p.evaluate(() => [...document.querySelectorAll('.sheet .kt-delay-chips .chip')][3].click()); await p.waitForTimeout(100);
     s = await setsSince(n); ok(`${LANG}: the +0.1 s chip → sub-delay 0.1`, s.some((x) => x[1] === 'sub-delay' && Math.abs(Number(x[2]) - 0.1) < 1e-6), s);
-    await tab('looks'); n = await mark(); await p.evaluate(() => [...document.querySelectorAll('.sheet .kt-look')][1].click()); await p.waitForTimeout(150);
+    await tab('looks'); ok(`${LANG}: the last tab, picked, is whole inside the row (not cut at the edge)`, await p.evaluate(() => { const r = document.querySelector('.sheet .kt-subtabs').getBoundingClientRect(); const b = document.querySelector('.sheet .kt-subtab[aria-selected="true"]').getBoundingClientRect(); return b.left >= r.left + 6 && b.right <= r.right - 6; })); n = await mark(); await p.evaluate(() => [...document.querySelectorAll('.sheet .kt-look')][1].click()); await p.waitForTimeout(150);
     s = await setsSince(n); ok(`${LANG}: a look (Foreign, 125 %) → sub-scale 1.25`, s.some((x) => x[1] === 'sub-scale' && x[2] === '1.25'), s);
     ok(`${LANG}: no page errors`, !errs.length, errs);
     await ctx.close();

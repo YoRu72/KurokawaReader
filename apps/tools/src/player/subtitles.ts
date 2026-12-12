@@ -868,7 +868,9 @@ export function subtitlesPart(c: SubsCtx) {
       for (const b of tabs.children) { const on = (b as HTMLElement).dataset.tab === k; b.setAttribute('aria-selected', String(on)); (b as HTMLElement).tabIndex = on ? 0 : -1; }
       const nodes = k === 'tracks' ? await tracksTab(sh) : await settingsTab(sh, k); if (my !== seq || !sh.el.isConnected) return;
       sh.el.classList.toggle('kt-subprefs', k !== 'tracks'); sh.body.replaceChildren(...nodes); sh.body.scrollTop = 0;
-      (tabs.querySelector('[aria-selected="true"]') as HTMLElement | null)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      // (Whole and with its neighbour in sight, also when the sheet was still sliding in at the first ask.)
+      const reveal = () => (tabs.querySelector('[aria-selected="true"]') as HTMLElement | null)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+      reveal(); requestAnimationFrame(reveal);
     };
     tabs.append(...keys.map(([k, label]) => h('button', { type: 'button', role: 'tab', class: 'kt-subtab', 'data-tab': k, 'aria-selected': 'false', onclick: () => void show(k) }, label)));
     tabs.addEventListener('keydown', (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; const i = keys.findIndex(([k]) => k === lastTab); const rtl = getComputedStyle(tabs).direction === 'rtl'; const d = (e.key === 'ArrowRight') !== rtl ? 1 : -1; const n = keys[(i + d + keys.length) % keys.length][0]; e.preventDefault(); void show(n).then(() => (tabs.querySelector(`[data-tab="${n}"]`) as HTMLElement | null)?.focus()); });
