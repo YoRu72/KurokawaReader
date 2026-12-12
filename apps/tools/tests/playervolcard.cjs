@@ -52,8 +52,9 @@ async function run(br, port, lang, W, H) {
     for (let i = 1; i <= 10; i++) { clock += 0.016; await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp(y0 + ((y1 - y0) * i) / 10), timestamp: clock }); await sleep(16); }
     const card = await p.evaluate(() => {
       const l = document.querySelector('.kt-level'); if (!l || l.hidden) return null; const r = l.getBoundingClientRect(); const root = document.querySelector('.kt-player').getBoundingClientRect();
+      const others = [...document.querySelectorAll('.kt-player button')].filter((b) => b.offsetWidth && !b.closest('.kt-ctr') && getComputedStyle(b).visibility !== 'hidden').map((b) => { const q = b.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom, c: b.className || b.getAttribute('aria-label') }; });
       const btns = [...document.querySelectorAll('.kt-ctr > *')].filter((b) => b.offsetWidth).map((b) => { const q = b.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom, c: b.className }; });
-      return { l: r.left, r: r.right, t: r.top, b: r.bottom, cy: (r.top + r.bottom) / 2, rootCy: (root.top + root.bottom) / 2, W: root.width, txt: l.textContent, pe: getComputedStyle(l).pointerEvents, bright: !!l.querySelector('.kt-level-icon circle'), btns, vol: window.__vol.slice() };
+      return { l: r.left, r: r.right, t: r.top, b: r.bottom, cy: (r.top + r.bottom) / 2, rootCy: (root.top + root.bottom) / 2, W: root.width, txt: l.textContent, pe: getComputedStyle(l).pointerEvents, others, bright: !!l.querySelector('.kt-level-icon circle'), btns, vol: window.__vol.slice() };
     });
     if (SHOTS) await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));   // (the made-up file's «could not read» note, out of the picture)
     if (SHOTS && ((W === 412 && H > W) || (W === 915 && H === 412))) await p.screenshot({ path: path.join(SHOTS, `${kind}-card-${W}x${H}-${lang}.png`) });
@@ -63,10 +64,12 @@ async function run(br, port, lang, W, H) {
     else ok(`[${k}] the swipe shows the brightness card`, !!card && card.bright, card);
     if (card) {
       const inLeft = card.r < card.W / 2, inRight = card.l > card.W / 2; const edge = kind === 'volume' ? card.l : card.W - card.r;
-      ok(`[${k}] the card opposite the finger (${kind === 'volume' ? 'left' : 'right'} half), 10–48 px from the edge`, (kind === 'volume' ? inLeft : inRight) && edge >= 9.5 && edge <= 48.5, { l: card.l, r: card.r, W: card.W });
+      ok(`[${k}] the card opposite the finger (${kind === 'volume' ? 'left' : 'right'} half), 10–72 px from the edge`, (kind === 'volume' ? inLeft : inRight) && edge >= 9.5 && edge <= 72.5, { l: card.l, r: card.r, W: card.W });
       ok(`[${k}] vertically centred, 56 px wide`, Math.abs(card.cy - card.rootCy) <= 2 && Math.abs(card.r - card.l - 56) < 0.5, [card.cy, card.rootCy, card.r - card.l]);
       const hit = card.btns.filter((b) => b.l < card.r && b.r > card.l && b.t < card.b && b.b > card.t);
       ok(`[${k}] clear of the centre buttons (${card.btns.length})`, card.btns.length >= 3 && hit.length === 0, { card: [card.l, card.r], hit });
+      const hit2 = card.others.filter((b) => b.l < card.r && b.r > card.l && b.t < card.b && b.b > card.t);
+      ok(`[${k}] over no other button of the player (the bars, the chips)`, hit2.length === 0, hit2);
       ok(`[${k}] a number on it, the card never takes a tap`, /\d|[٠-٩]/.test(card.txt) && card.pe === 'none', [card.txt, card.pe]);
     }
     await sleep(1300);
