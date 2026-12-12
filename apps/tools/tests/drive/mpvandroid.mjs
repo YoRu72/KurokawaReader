@@ -222,7 +222,7 @@ const calKey = async () => { const g = grab(); const v = await ev(() => [innerWi
 async function ensureCal() { const k = await calKey(); if (!cal || cal.key !== k) { await calibrate(); cal.key = await calKey(); } return cal; }
 const toScreen = (r) => ({ x: cal.x + r.left * cal.dpr, y: cal.y + r.top * cal.dpr, w: r.width * cal.dpr, h: r.height * cal.dpr });
 const cssRect = (sel) => ev((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return r.width || r.height ? { left: r.left, top: r.top, width: r.width, height: r.height } : null; }, sel);
-async function tapSel(sel) {
+async function tapSel(sel, strict = false) {
   await ensureCal();
   // (The calibration's tap takes a moment: the player's bars may have hidden meanwhile — shown again; an element out of
   // its scroller's view brought into it.)
@@ -231,7 +231,7 @@ async function tapSel(sel) {
   const r = await cssRect(sel); must(r, 'nothing to tap: ' + sel);
   // (What the page has under that point, said in the log when it is not the element meant.)
   const hit = await ev(([s, x, y]) => { const e = document.elementFromPoint(x, y); const t = document.querySelector(s); return !e ? 'nothing' : t && (t === e || t.contains(e)) ? '' : `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 60)}`; }, [sel, r.left + r.width / 2, r.top + r.height / 2]);
-  if (hit) log(`   tap ${sel}: ${hit} is on top of it`);
+  if (hit) { log(`   tap ${sel}: ${hit} is on top of it`); if (strict) throw new Error(`${hit} is on top of ${sel}: not tapped`); }
   // (A sheet still sliding in, a page still laying out: the box read until it holds still.)
   let r2 = r; for (let i = 0; i < 12; i++) { await sleep(150); const n = await cssRect(sel); if (n && r2 && Math.abs(n.left - r2.left) < 0.5 && Math.abs(n.top - r2.top) < 0.5 && Math.abs(n.width - r2.width) < 0.5) break; r2 = n; }
   must(r2, 'nothing to tap: ' + sel);
@@ -478,8 +478,9 @@ async function main() {
     must(got, 'no new file in /sdcard/Pictures/Kurokawa; toasts ' + JSON.stringify(toasts));
     const f = got[0]; adb('pull', f, path.join(OUT, 'saved-frame' + path.extname(f)));
     const size = fs.statSync(path.join(OUT, 'saved-frame' + path.extname(f))).size; must(size > 2000, 'tiny file ' + size);
-    // (The sheet the camera may open, closed: Back.)
-    if (await ev(() => !!document.querySelector('.sheet'))) { key(4); await sleep(800); }
+    // (The pad, and a sheet the camera may open, closed: its ✕, else Back.)
+    if (await ev(() => !!document.querySelector('.kt-shotpad'))) { await tapSel('.kt-shotpad [data-icon="close"]').catch(() => key(4)); await sleep(800); }
+    if (await ev(() => !!document.querySelector('.sheet, .kt-shotpad'))) { key(4); await sleep(800); }
     return { shot: `${s.file}, saved-frame${path.extname(f)}`, note: `from ${from}; ${f} (${size} bytes); toasts ${JSON.stringify(toasts)}` };
   });
 
@@ -636,7 +637,7 @@ async function fonts() {
       await page.waitForSelector('.sub-font-btn[data-row="subfont"]', { timeout: 8000 }); await ev(() => document.querySelector('.sub-font-btn[data-row="subfont"]').scrollIntoView({ block: 'center' })); await sleep(400);
       const fb = await cssRect('.sub-font-btn[data-row="subfont"]'); await ensureCal(); await shot('subs-type-tab', {}, fb ? (() => { const r = toScreen(fb); return { x: 0, y: r.y - 120, w: cal.w, h: r.h + 240 }; })() : null);
       fs.writeFileSync(path.join(OUT, 'subs-type-row.json'), JSON.stringify(await ev(() => { const b = document.querySelector('.sub-font-btn[data-row="subfont"]'); const row = b.closest('.row'); const R = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((v) => +v.toFixed(1)); }; return { button: R(b), row: row && R(row), kids: row ? [...row.querySelectorAll('*')].map((e) => [e.tagName + '.' + e.className, R(e)]) : [] }; }), null, 1));
-      await tapSel('.sub-font-btn[data-row="subfont"]'); await sleep(1500); await shot('font-picker');
+      await tapSel('.sub-font-btn[data-row="subfont"]', true); await sleep(1500); await shot('font-picker');
       fs.writeFileSync(path.join(OUT, 'font-picker-rows.json'), JSON.stringify(await ev(() => [...document.querySelectorAll('.sub-font-row')].map((r) => r.dataset.font)), null, 1));
       await page.waitForSelector('.sub-font-row[data-font="KT Drive Test"]', { timeout: 8000 }); await ev(() => document.querySelector('.sub-font-row[data-font="KT Drive Test"]').scrollIntoView({ block: 'center' })); await sleep(500);
       await shot('fonts-menu'); await tapSel('.sub-font-row[data-font="KT Drive Test"]'); await sleep(2500);
