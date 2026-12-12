@@ -267,7 +267,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
+        with: { distribution: temurin, java-version: 17, cache: gradle, cache-dependency-path: "apps/tools/package.json\napps/tools/native/android/overlay.mjs" }
       - run: npm install
       - run: npm run build
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
@@ -324,7 +324,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          cd android && sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties && sed -i '/^org.gradle.jvmargs=/d' gradle.properties && echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g' >> gradle.properties && chmod +x gradlew && (./gradlew --version >/dev/null 2>&1 || ./gradlew --version >/dev/null 2>&1 || true) && ./gradlew assembleRelease --no-daemon 2>&1 | tee $RUNNER_TEMP/android-build.log | grep -vE "^\s*$" | tail -n 400
+          cd android && sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties && sed -i '/^org.gradle.jvmargs=/d' gradle.properties && echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g' >> gradle.properties && chmod +x gradlew && (./gradlew --version >/dev/null 2>&1 || ./gradlew --version >/dev/null 2>&1 || true) && bash "$GITHUB_WORKSPACE/scripts/gradle-build.sh" $RUNNER_TEMP/android-build.log assembleRelease --no-daemon | grep -vE "^\s*$" | tail -n 400
       - name: Report failure
         if: failure()
         env: { GH_TOKEN: "${{ github.token }}" }
@@ -347,7 +347,7 @@ jobs:
         run: |
           set -o pipefail
           node native/android/a11y.mjs
-          cd android && ./gradlew assembleRelease --no-daemon 2>&1 | tee $RUNNER_TEMP/android-a11y.log | grep -vE "^\s*$" | tail -n 200
+          cd android && bash "$GITHUB_WORKSPACE/scripts/gradle-build.sh" $RUNNER_TEMP/android-a11y.log assembleRelease --no-daemon | grep -vE "^\s*$" | tail -n 200
       - name: Collect the a11y APKs
         run: |
           V=${{ needs.version.outputs.v }}
